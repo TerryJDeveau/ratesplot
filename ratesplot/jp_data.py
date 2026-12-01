@@ -25,7 +25,7 @@ robots.txt:
 * Debt (decision 188 (4)): general government's loans and debt securities
   (liabilities) in the flow of funds, 100 million yen, quarterly from 1997 Q4
   (``FOF_FFAS420L200`` + ``L300``), and before it the fiscal years' March
-  figures from March 1981 (``FOF_FFYS420L200`` + ``L300``: the Bank's year Y
+  figures from March 1980 (``FOF_FFYS420L200`` + ``L300``: the Bank's year Y
   is the fiscal year ending March Y+1, equal to the quarterly (Y+1) Q1 in all
   29 years both hold). Not consolidated: central government (x = 1), local
   governments (2) and the social security funds (3) add up to it exactly.
@@ -359,7 +359,7 @@ def _sector_debt(sector: str) -> pd.Series:
 
 @downloads_of("Bank of Japan government debt")
 def fetch_debt(config: PlotConfig) -> pd.DataFrame | None:
-    """Return general government's loans and debt securities (decision 188 (4)): the March figures from 1981, the quarters from 1997 Q4; None, with a warning, if the Bank fails."""
+    """Return general government's loans and debt securities (decision 188 (4)): the March figures from 1980, the quarters from 1997 Q4; None, with a warning, if the Bank fails."""
     if not config.include_debt:
         return None
     try:

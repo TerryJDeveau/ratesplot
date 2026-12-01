@@ -48,7 +48,7 @@ Eurostat), each series measured before it was drawn:
   each year dated by its last day), since France's quarterly interest is
   published for S13 alone (measured 2026-11-20); Portugal's, Italy's,
   Spain's and the Netherlands' levels the same way, though Portugal's
-  levels' quarters begin in 2008.
+  levels' quarterly interest begins only in 2008 (their debt in 2000).
 
 The policy rate is the euro area's (``rates``, Germany's functions), and the
 mortgage rates the ECB's for the nation (``rates.EURO_MORTGAGE_SERIES``).
@@ -646,7 +646,7 @@ def fetch_interest(nation: EuroNation, config: PlotConfig) -> pd.DataFrame | Non
 
 @downloads_of("Eurostat debt and interest by level of government")
 def fetch_components(nation: EuroNation, config: PlotConfig) -> pd.DataFrame | None:
-    """Return debt and TTM interest by level of government (--debt:LETTERS): debt from Eurostat's quarters (from 2000), interest from its years (from 1995).
+    """Return debt and TTM interest by level of government (--debt:LETTERS): debt from Eurostat's quarters (from 2000; Spain's from 1995), interest from its years (from 1995).
 
     A level whose series fails is left out, with a warning.
     """
