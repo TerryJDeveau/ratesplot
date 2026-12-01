@@ -71,6 +71,11 @@ DEFAULT_YIELD_YLIM = (-0.3, 7.5)
 DEFAULT_MACRO_YLIM = (10_000_000_000, 100_000_000_000_000)
 DEFAULT_RELATIVE_YLIM = (0.1, 1_000.0)
 DEFAULT_PER_CAPITA_YLIM = (1.0, 1_000_000.0)
+# The amounts' fallbacks for a currency whose unit is small, multiplied (batch 50.5, decision 194): set for a currency
+# worth about a hundredth of a dollar or less, so a nation's amounts stay inside them with one end set. The yen's are a
+# hundred times the others' (Japan's debt, ¥1,273.8 trillion in 2026-Q2, is past the 100 trillion that suits the
+# dollar, the pound and the euro). Percent of GDP is no currency's and takes none.
+MACRO_YLIM_SCALES = {"JPY": 100.0}
 
 # Yield axis (linear): padding is a fraction of the *displayed* span, clamped
 # to an absolute minimum so a flat series still gets visible breathing room.
@@ -2728,19 +2733,21 @@ class PlotConfig:
         """True when the user pinned either end of the right axis."""
         return self.macro_bottom is not None or self.macro_top is not None
 
-    @property
-    def default_macro_ylim(self) -> tuple[float, float]:
-        """Return the right axis's fallback limits, in the units of its measure.
+    def default_macro_ylim(self, currency: str = "") -> tuple[float, float]:
+        """Return the right axis's fallback limits, in the units of its measure, for a chart whose own currency is ``currency``.
 
-        On a chart in the master currency (batch 30) the amounts' defaults
-        are the nation's own converted, so that its lines stay where they
-        are when the master changes, only the ticks, labels and read-outs
-        changing (plan 30.1): one of Top and Bottom pinned leaves the other
-        end at this default (``axes.set_macro_ylim``).
+        The amounts' defaults are scaled for a currency with a small unit
+        (``MACRO_YLIM_SCALES``, batch 50.5: the yen's a hundred times the
+        others'). On a chart in the master currency (batch 30) they are the
+        nation's own converted, so that its lines stay where they are when
+        the master changes, only the ticks, labels and read-outs changing
+        (plan 30.1): one of Top and Bottom pinned leaves the other end at
+        this default (``axes.set_macro_ylim``).
         """
         if self.relative:
             return DEFAULT_RELATIVE_YLIM
         low, high = DEFAULT_PER_CAPITA_YLIM if self.per_capita else DEFAULT_MACRO_YLIM
+        scale = MACRO_YLIM_SCALES.get(currency, 1.0)
         if self.master_conversion is not None:
-            return low * self.master_conversion.rate, high * self.master_conversion.rate
-        return low, high
+            scale *= self.master_conversion.rate
+        return low * scale, high * scale

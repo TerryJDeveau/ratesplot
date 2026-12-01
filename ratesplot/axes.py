@@ -32,6 +32,7 @@ from .config import (
     YIELD_TOP_PAD_FRACTION,
     CountryMetadata,
     PlotConfig,
+    nation_by_key,
 )
 
 # Largest-first so the first matching scale wins; the last, no suffix, below a thousand.
@@ -427,12 +428,13 @@ def set_yield_ylim(ax: Axes, config: PlotConfig) -> None:
     ax.set_ylim(low - pad_low, high + pad_high)
 
 
-def set_macro_ylim(ax: Axes, config: PlotConfig) -> None:
+def set_macro_ylim(ax: Axes, config: PlotConfig, currency: str = "") -> None:
     """Apply explicit limits, or pad the data range logarithmically.
 
-    Fallbacks are in the units of the axis's measure (``config.default_macro_ylim``).
+    Fallbacks are in the units of the axis's measure, scaled for the chart's
+    own ``currency`` (``config.default_macro_ylim``).
     """
-    default_low, default_high = config.default_macro_ylim
+    default_low, default_high = config.default_macro_ylim(currency)
     if config.has_explicit_macro_limits:
         # A single pinned bound keeps the default for the other end rather than
         # mixing user and data-driven values on one axis.
@@ -694,6 +696,8 @@ def apply_axes_formatting(
     ax_yield.grid(True, which="minor", linestyle=":", alpha=0.22, linewidth=grid_width)
 
     label = left_label or config.left_axis_label
+    nation = nation_by_key(metadata.key)
+    currency = nation.currency if nation is not None else ""
     for extra in extra_axes:
         configure_extra_axis(extra.axes, config, extra)
         set_extra_ylim(extra.axes)
@@ -709,7 +713,7 @@ def apply_axes_formatting(
         configure_yield_axis(ax_yield, font_scale=scale, label=label)
         set_yield_ylim(ax_yield, config)
         configure_macro_axis(ax_macro, metadata, config)
-        set_macro_ylim(ax_macro, config)
+        set_macro_ylim(ax_macro, config, currency)
     elif config.has_left_axis_series:
         configure_yield_axis(ax_yield, font_scale=scale, label=label)
         set_yield_ylim(ax_yield, config)
@@ -717,7 +721,7 @@ def apply_axes_formatting(
         ax_macro.set_ylim(ax_yield.get_ylim())
     elif config.has_macro_series:
         configure_macro_axis(ax_macro, metadata, config)
-        set_macro_ylim(ax_macro, config)
+        set_macro_ylim(ax_macro, config, currency)
         configure_macro_axis(ax_yield, metadata, config)
         ax_yield.set_ylim(ax_macro.get_ylim())
     else:

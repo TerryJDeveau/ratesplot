@@ -24,7 +24,7 @@ At the start it draws GDP, debt and interest on the right axis, and the 2-, 3- a
 
 ## Its own controls
 
-Under Portugal's chart in the window, and under "Portugal only" on the page, are the controls that set its chart alone: the policy rates and mortgage terms it draws, its levels of government, and the [limits of its axes](?help=limits): Min and Max on the left, Top and Bottom on the right, in € unless another currency is named by its code (USD20t). On the command line each is written after Portugal's prefix, `--pt:` or `--prt:`, as in `--pt:max:8`.
+Under Portugal's chart in the window, and under "Portugal only" on the page, are the controls that set its chart alone: the yield terms, spreads, policy rates and mortgage terms it draws, its levels of government, and the [limits of its axes](?help=limits): Min and Max on the left, Top and Bottom on the right, in € unless another currency is named by its code (USD20t). On the command line each is written after Portugal's prefix, `--pt:` or `--prt:`, as in `--pt:max:8`.
 
 ## The other nations
 

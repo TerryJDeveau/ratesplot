@@ -1835,6 +1835,16 @@ def _with_term(terms: tuple[str, ...], added: str) -> tuple[str, ...]:
     return tuple(term for term in MORTGAGE_TERMS if term in terms or term == added)
 
 
+# The switches of the curves of ``ratesplot.rates``, drawn on the yield axis
+# with the yields (``PlotConfig.has_left_axis_series``).
+LEFT_AXIS_RATES = ("policy", "inflation", "mortgages", "spreads")
+
+
+def yield_axis_idle(flags: Mapping[str, bool]) -> bool:
+    """True when nothing is drawn on the yield axis, so Min and Max change no chart: greyed (batch 28.1) and left out of the written line (batch 50.5)."""
+    return not flags.get("yield", True) and not any(flags.get(name, False) for name in LEFT_AXIS_RATES)
+
+
 def idle_margins(payloads: Mapping[str, str], flags: Mapping[str, bool]) -> frozenset[str]:
     """Return the keys of the nations' margins that change nothing ("cdn:prime-margin"): their charts draw no such term.
 
@@ -2490,7 +2500,8 @@ def command_line_tokens(payloads: Mapping[str, str], flags: Mapping[str, bool]) 
     Options left at their defaults are omitted. The GUI passes every option,
     blanks included; blank values are omitted too, and so are values that
     change nothing on any chart (``idle_options``: Top and Bottom, the levels
-    and the tolerance with no curve to act on), whose fields the window and
+    and the tolerance with no curve to act on; Min and Max with nothing on the
+    yield axis, ``yield_axis_idle``, batch 50.5), whose fields the window and
     the page grey out and keep for when a curve is chosen again.
     """
     defaults, default_flags = choices_from_config(PlotConfig())
@@ -2501,6 +2512,8 @@ def command_line_tokens(payloads: Mapping[str, str], flags: Mapping[str, bool]) 
         inflation=flags.get("inflation", False), fx=flags.get("fx", False),
     )
     idle_keys = idle_margins(payloads, flags) | idle_aggregates(payloads, flags)
+    if yield_axis_idle(flags):
+        idle = idle | {"min", "max"}
     payloads = {key: text for key, text in payloads.items() if key.split(":")[-1] not in idle and key not in idle_keys}
     # The automatic refresh's minutes are greyed where it brings nothing new
     # (batch 11.3); its box is written, as every greyed tick is.

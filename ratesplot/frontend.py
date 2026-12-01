@@ -92,6 +92,7 @@ from .options import (
     latest_idle_reasons,
     margin_options,
     master_idle_reason,
+    yield_axis_idle,
     list_switch,
     nation_choice,
     nation_view,
@@ -817,14 +818,9 @@ def idle_control_reasons(flags: Mapping[str, bool]) -> dict[str, str]:
         reasons |= dict.fromkeys(("base", "base-nation", "ttm"), unticked("compare"))
     if not flags.get("yield", True):
         reasons["yields"] = unticked("yield")
-        if not any(flags.get(name, False) for name in _LEFT_AXIS_RATES):
-            reasons |= dict.fromkeys(("min", "max"), "nothing is drawn on the yield axis: no yields, spreads, policy rates, inflation or mortgage rates")
+    if yield_axis_idle(flags):
+        reasons |= dict.fromkeys(("min", "max"), "nothing is drawn on the yield axis: no yields, spreads, policy rates, inflation or mortgage rates")
     return reasons
-
-
-# The switches of the curves of ``ratesplot.rates``, drawn on the yield axis
-# with the yields (``PlotConfig.has_left_axis_series``).
-_LEFT_AXIS_RATES = ("policy", "inflation", "mortgages", "spreads")
 
 
 def idle_choices(payloads: Mapping[str, str], flags: Mapping[str, bool]) -> frozenset[str]:
