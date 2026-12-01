@@ -322,6 +322,39 @@ def check_fx() -> None:
     check("greyed, its tick still written", "--fx" in command_line_tokens(base_payloads, one), command_line_tokens(base_payloads, one))
 
 
+def _a_yield_limit(token: str) -> bool:
+    """Whether a written token sets Min or Max: "--max:6", or a nation's "--cdn:max:7"."""
+    parts = token.lstrip("-").split(":")
+    return parts[0] in ("max", "min") or (len(parts) == 3 and parts[1] in ("max", "min"))
+
+
+def check_yield_limits() -> None:
+    """Min and Max, every chart's and each nation's: written exactly while something is drawn on the yield axis, their texts kept (batch 50.5)."""
+    print("-- Min and Max in the written line")
+    base_payloads, base_flags = choices_from_config(PlotConfig())
+    shown = [nation for nation in NATIONS if nation.shown_by_default]
+    payloads = {**base_payloads, "max": "6", "min": "1"}
+    payloads |= {nation_choice(nation, by_name(name)): text for nation in shown for name, text in (("max", "7"), ("min", "2"))}
+    switches = ("yield", "policy", "inflation", "mortgages", "spreads")
+    combinations = disagreements = greyed_seen = 0
+    first_disagreement = None
+    for states in itertools.product((False, True), repeat=len(switches)):
+        flags = {**base_flags, **dict(zip(switches, states))}
+        greyed = "max" in idle_choices(payloads, flags) and "min" in idle_choices(payloads, flags)
+        written = [token for token in command_line_tokens(payloads, flags) if _a_yield_limit(token)]
+        combinations += 1
+        greyed_seen += greyed
+        if greyed != (not any(states)) or bool(written) == greyed:
+            disagreements += 1
+            first_disagreement = first_disagreement or (dict(zip(switches, states)), greyed, written)
+    check(f"{combinations} combinations of the yield axis's curves ({greyed_seen} greyed): Min and Max written exactly where not greyed",
+          disagreements == 0, first_disagreement)
+    nothing = {**base_flags, **dict.fromkeys(switches, False)}
+    check("greyed: the shared and each nation's left out, their texts kept",
+          not any(_a_yield_limit(token) for token in command_line_tokens(payloads, nothing))
+          and payloads["max"] == "6", command_line_tokens(payloads, nothing))
+
+
 def main() -> int:
     check_texts()
     check_topics()
@@ -330,6 +363,7 @@ def main() -> int:
     check_all_ticks()
     check_master()
     check_fx()
+    check_yield_limits()
     failed = results.count(False)
     print(f"\n{len(results) - failed} of {len(results)} checks passed")
     return 1 if failed else 0
