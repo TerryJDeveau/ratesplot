@@ -61,7 +61,7 @@ import pandas as pd
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from ratesplot import announced, bake, baked, cdn_data, de_archive_data, de_data, euro_data, jp_data, latest, payments, prices, rates, uk_archive_data, uk_data, us_data  # noqa: E402
+from ratesplot import announced, au_data, bake, baked, cdn_data, de_archive_data, de_data, euro_data, jp_data, latest, payments, prices, rates, uk_archive_data, uk_data, us_data  # noqa: E402
 from ratesplot.cli import parse_args  # noqa: E402
 from ratesplot.config import (  # noqa: E402
     CDN_DEBT_COLUMN,
@@ -79,6 +79,7 @@ from ratesplot.config import (  # noqa: E402
     UK_NET_DEBT_COLUMN,
     DE_DEBT_COLUMN,
     DE_INTEREST_COLUMN,
+    AU,
     JP,
     YIELD_COLUMNS,
     YIELD_TERMS,
@@ -130,6 +131,12 @@ MONTHLY = 100
 # the next does; more for the U.S. until its November figures (about
 # 2026-12-10), since without an index for 2025-10 it has no rise for 2026-10.
 PRICES = 105
+# The Reserve Bank of Australia's table F2 (batch 14.3): updated about once a week (2026-11-27's to 2026-11-25), so
+# its last day is up to about nine days old, eleven after a holiday.
+RBA_WEEKLY = 12
+# The ABS's estimated resident population: a quarter's comes out about five and a half months after it ends (2026-Q1
+# in September), and stays the newest for another quarter: up to about nine months.
+ABS_POPULATION = 290
 # BEA's annual state and local interest: a calendar year is published the
 # following autumn and stays the newest for another year.
 ANNUAL = 700
@@ -867,6 +874,114 @@ def _jp_joins(_config: PlotConfig) -> tuple[pd.Timestamp | None, str]:
     return None, "; ".join(notes)
 
 
+# Australia (batch 14.3, decision 195, ``au_data``): its own sources.
+_AU_TERMS = tuple(term for term, column in YIELD_TERMS.items() if column in au_data.AU_YIELD_COLUMNS)
+
+
+def _au_yields(config: PlotConfig) -> tuple[pd.Timestamp | None, str]:
+    frame = au_data.fetch_yields(replace(config, yield_terms=_AU_TERMS))
+    columns = tuple(au_data.AU_YIELD_COLUMNS)
+    return _last(_all_yields(frame, columns)), ", ".join(f"{column} {frame[column].dropna().iloc[-1]:.3f}" for column in columns)
+
+
+def _au_column(fetch: Callable[[PlotConfig], pd.DataFrame | None], column: str, *, components: str = "") -> Callable[[PlotConfig], tuple[pd.Timestamp | None, str]]:
+    """One of Australia's macro curves, through its own fetcher; the note gives its newest value."""
+
+    def run(config: PlotConfig) -> tuple[pd.Timestamp | None, str]:
+        frame = fetch(replace(config, components=components) if components else config)
+        series = None if frame is None or column not in frame.columns else frame[column].dropna()
+        if series is None or series.empty:
+            return None, "no values"
+        return _last(series), f"A${series.iloc[-1] / 1e9:,.1f} billion, from {series.index[0]:%Y-%m-%d}"
+
+    return run
+
+
+def _au_population(_config: PlotConfig) -> tuple[pd.Timestamp | None, str]:
+    people = au_data.fetch_population()
+    return _last(people), f"{people.iloc[-1] / 1e6:.2f} million, from {people.index[0]:%Y-%m-%d}; each quarter's end, June 30 before 1981-Q3"
+
+
+def _au_payments(_config: PlotConfig) -> tuple[pd.Timestamp | None, str]:
+    frame = payments.fetch_payments("au", "current").set_index("DATE")
+    credits, debits = frame.iloc[:, 0], frame.iloc[:, 1]
+    return _last(frame), (f"credits A${credits.iloc[-1] / 1e9:,.1f} billion, debits A${debits.iloc[-1] / 1e9:,.1f} billion "
+                          f"over the four quarters to {frame.index[-1]:%Y-%m-%d}, from {frame.index[0]:%Y-%m-%d}")
+
+
+def _au_joins(_config: PlotConfig) -> tuple[pd.Timestamp | None, str]:
+    """Australia's series against another source of the same figures (batch 14.3): a note, not a pass or fail.
+
+    The Reserve Bank's 10-year, each month's average of its daily yields,
+    against the OECD's monthly 10-year on FRED; the two levels against
+    general government's debt; the balance of payments' credits less debits
+    against the ABS's current account balance; the quarterly consumer price
+    index against the monthly one where both are; FRED's population against
+    the ABS's June figures.
+    """
+    notes = []
+    code = "IRLTLT01AUM156N"
+    oecd = fetch_fred_csv(code).set_index("DATE")[code].dropna()
+    oecd.index = pd.DatetimeIndex(oecd.index).strftime("%Y-%m")
+    current = au_data.rba_frame("f2")
+    daily = au_data.rba_daily("FCMYGBAG10D", current).dropna()
+    months = daily.groupby(daily.index.strftime("%Y-%m")).mean().iloc[:-1]  # the month under way is not yet whole
+    both = oecd.index.intersection(months.index)
+    gap = (oecd[both] - months[both]).abs()
+    notes.append(f"10-year: the Reserve Bank's daily, each month's average, less FRED {code} (the OECD's), mean {gap.mean():.3f}, "
+                 f"largest {gap.max():.3f} ({gap.idxmax()}), {len(both)} months, {both[0]} to {both[-1]}")
+    total = au_data.sheet_sum("debt")
+    levels = (au_data.sheet_sum("debt_f") + au_data.sheet_sum("debt_n")).reindex(total.index)
+    ratio = (levels / total - 1).dropna()
+    notes.append(f"debt: the national and state and local levels over general government, {ratio.min():+.2%} to {ratio.max():+.2%} "
+                 f"over {len(ratio)} quarters (each level consolidated within itself)")
+    credits, debits = au_data.payments_quarters("current")
+    balance_key = au_data.abs_payments_key("100")
+    balance = au_data.abs_download(au_data.ABS_PAYMENTS_FLOW, balance_key)[au_data.abs_code(au_data.ABS_PAYMENTS_FLOW, balance_key)]
+    gap = (credits - debits - balance).dropna().abs()
+    notes.append(f"payments: credits less debits against the current account balance, largest gap A${gap.max() / 1e6:,.0f} million "
+                 f"over {len(gap)} quarters")
+    quarterly = baked.read_series(au_data.ABS_BAKED_SOURCE, au_data.abs_code(*au_data.ABS_CPI_QUARTERLY))
+    monthly = au_data.abs_series(*au_data.ABS_CPI_MONTHLY, revised=False)
+    means = monthly.groupby(monthly.index.to_period("Q")).agg(["mean", "count"])
+    means = means.loc[means["count"] == 3, "mean"]
+    means.index = means.index.to_timestamp(how="end").normalize()
+    common = quarterly.index.intersection(means.index)
+    ratio = quarterly[common] / means[common]
+    notes.append(f"consumer prices: the quarterly index over the monthly one's quarters, {ratio.min():.4f} to {ratio.max():.4f} "
+                 f"over {len(common)} quarters")
+    code = au_data.AU_POPULATION_SERIES
+    world = fetch_fred_csv(code).set_index("DATE")[code].dropna()
+    world.index = pd.DatetimeIndex(world.index) + pd.DateOffset(months=5, days=29)
+    june = au_data.abs_series(*au_data.ABS_POPULATION, revised=True)
+    common = world.index.intersection(june.index)
+    gap = (world[common] / june[common] - 1).abs()
+    notes.append(f"population: FRED {code} over the ABS's June figure, largest gap {gap.max():.1e} over {len(common)} years")
+    return None, "; ".join(notes)
+
+
+def _au_checks() -> tuple[Check, ...]:
+    """Australia's checks (batch 14.3, ``au_data``): its yields, cash rates, debt and levels, interest, GDP, balance of payments, prices, population, and its series against other sources."""
+    return (
+        Check("rba_au", "Reserve Bank of Australia table F2, Australian Government bond yields, 2 3 5 10 years", RBA_WEEKLY, _au_yields),
+        Check("rba_au_target", "Reserve Bank of Australia cash rate target (daily; the policy rate)", DAILY, _rate(rates.au_policy_target)),
+        Check("rba_au_interbank", "Reserve Bank of Australia interbank overnight cash rate (daily; the market's)", DAILY, _rate(rates.au_policy_market)),
+        Check("abs_au_debt", "ABS financial accounts, general government loans and debt securities (quarterly, its bake)", QUARTERLY,
+              _au_column(au_data.fetch_debt, AU.debt_column)),
+        Check("abs_au_national", "ABS financial accounts, national government (its bake)", QUARTERLY,
+              _au_column(au_data.fetch_components, component_column("debt", "f"), components="fn")),
+        Check("abs_au_state_local", "ABS financial accounts, state and local government (its bake)", QUARTERLY,
+              _au_column(au_data.fetch_components, component_column("debt", "n"), components="fn")),
+        Check("abs_au_interest", "ABS national accounts, general government interest payable on debt (four quarters, its bake)", QUARTERLY,
+              _au_column(au_data.fetch_interest, AU.interest_column)),
+        Check("abs_au_gdp", "ABS GDP at current prices (four quarters' sums)", QUARTERLY, _au_column(au_data.fetch_gdp, GDP_COLUMN)),
+        Check("abs_au_bop", "ABS balance of payments, current account credits and debits (four quarters' sums, --payments)", QUARTERLY, _au_payments),
+        Check("abs_au_cpi", "ABS Australian consumer prices, 12-month rise (--inflation)", PRICES, _rate(partial(rates.inflation_rate, "au"))),
+        Check("abs_au_population", "ABS estimated resident population (quarterly; FRED's World Bank figures before 1981)", ABS_POPULATION, _au_population),
+        Check("au_joins", "Australian series against another source of the same figures (a measurement)", None, _au_joins),
+    )
+
+
 def _jp_checks() -> tuple[Check, ...]:
     """Japan's checks (batch 14.3, ``jp_data``): its yields, call rate, debt and levels, GDP, balance of payments, prices, population, and its series against other sources."""
     return (
@@ -1054,6 +1169,8 @@ CHECKS: tuple[Check, ...] = (
     *(check for nation in euro_data.EURO_NATIONS.values() for check in _euro_checks(nation)),
     # Japan (batch 14.3, ``jp_data``).
     *_jp_checks(),
+    # Australia (batch 14.3, ``au_data``).
+    *_au_checks(),
 )
 
 
