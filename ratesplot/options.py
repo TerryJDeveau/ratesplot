@@ -73,6 +73,7 @@ from .config import (
     DEFAULT_YIELD_TERMS,
     EARLIEST_DATA_START,
     EARLIEST_DATE,
+    EURO_NATION_KEYS,
     MAX_AUTO_REFRESH_MINUTES,
     MIN_AUTO_REFRESH_MINUTES,
     MIN_CANVAS_PX,
@@ -995,8 +996,17 @@ _COMPARE_CHOICES = (
 )
 # The base nation's boxes (batch 26.3; Terry, 2026-11-12: "a copy of the
 # national option boxes"), one at a time, each written by its first code.
-_BASE_CHOICES = (("", tuple((nation.codes[0], nation.name) for nation in NATIONS[:2])),
-                 ("", tuple((nation.codes[0], nation.name) for nation in NATIONS[2:])))
+# In rows: Canada and the U.S., Europe's nations, then the others (Japan,
+# Australia). One row of all but the first two set the window's column width
+# through the comparison's block: Australia's box (9.22) had widened it 75 px.
+_EUROPEAN_KEYS = ("uk", "de", *EURO_NATION_KEYS)
+_BASE_CHOICES = tuple(
+    ("", tuple((nation.codes[0], nation.name) for nation in row))
+    for row in (NATIONS[:2],
+                [nation for nation in NATIONS[2:] if nation.key in _EUROPEAN_KEYS],
+                [nation for nation in NATIONS[2:] if nation.key not in _EUROPEAN_KEYS])
+    if row
+)
 
 # Help-listing sections, in display order: key -> heading (and any notes).
 # The GUI titles its panels with the heading up to the first " (" or ":".
