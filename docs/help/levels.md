@@ -98,7 +98,7 @@ Central and Local, debt alone: no interest is drawn for Japan. The Bank of Japan
 
 ## Australia
 
-National and State & local ("n", the states, territories and local governments together, as Canada's non-federal), debt and interest; none ticked, the default, draws the total. Each level is consolidated within itself, the total across the levels, so the two add up to a little more than the total: 0.2 % in 2026-Q2.
+National and State & local ("n", the states, territories and local governments together, as Canada's non-federal), debt and interest; none ticked, the default, draws the total. Each level is consolidated within itself, the total across the levels, so the two add up to more than the total by the levels' loans to each other: 0.2 % in 2026-Q2, as much as 22 % in 1989 and 1990.
 
 - **Debt, from 1988-Q2.** The ABS's financial accounts (5232.0), each level's liabilities in loans and debt securities, amounts outstanding at each quarter's end, as for the total ([Aggregate public debt](?help=debt)): the national government's (table 30) and state and local government's (table 32). In 2026-Q2 A$928.2 billion and A$551.4 billion, against the total's A$1,477.2 billion.
 - **Interest, from 1973-Q2.** The ABS's national accounts (5206.0), each level's interest payable on its debt ("other interest"), from 1972-Q3: the national government's (table 18), and state and local government's to the other sectors and to the Commonwealth (table 19). The sum of four quarters: A$38.4 billion and A$19.8 billion in the year to 2026-Q2.

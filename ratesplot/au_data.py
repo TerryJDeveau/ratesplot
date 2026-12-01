@@ -26,7 +26,8 @@ the one header it documents for its CSV answer (``config.ABS_API_SESSION``):
   one name paper, bonds issued in Australia and offshore, short- and long-term
   loans. Its levels (``--debt:LETTERS``): the national government (table 30)
   and state and local government together (table 32), each consolidated within
-  itself, the whole across them (the levels add up to 0.2 % more).
+  itself, the whole across them (the levels add up to more by their loans
+  to each other: 0.2 % in 2026-Q2, up to 22 % in 1989 and 1990).
 * Interest (decision 195 (5)): general government's interest payable on its
   debt (5206.0, table 17, "other interest", leaving out the interest on
   unfunded superannuation), $ million a quarter, from 1959-Q3; its levels'
@@ -37,7 +38,7 @@ the one header it documents for its CSV answer (``config.ABS_API_SESSION``):
   (``ANA_AGG``), four quarters' sums, from 1959-Q3. The estimated resident
   population at each quarter's end (``ERP_Q``) from 1981-Q3, and before it the
   World Bank's figure each June 30 on FRED (``POPTOTAUA647NWDB``, from 1960),
-  which is the ABS's June figure (equal in 1982 and 1983). The balance of
+  within 0.05 % of the ABS's June figure in the 44 years both have. The balance of
   payments (``BOP``) a quarter from 1959-Q3: credits are goods and services,
   primary and secondary income credits; debits the three debits (the ABS's
   negative, read as amounts). Four quarters' sums, as the others' quarters.
