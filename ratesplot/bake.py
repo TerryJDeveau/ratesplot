@@ -82,6 +82,7 @@ from .cdn_data import (
 )
 from .config import (
     ARCHIVE_BEGIN_MARKER,
+    RBA_HISTORY_URLS,
     ARCHIVE_CALIBRATION_END_YEAR,
     ARCHIVE_END_MARKER,
     ARCHIVED_CDN_FEDERAL_DEBT_TABLE,
@@ -188,6 +189,24 @@ from .euro_data import (
     webstat_download,
 )
 from .fx import FX_SERIES
+from .au_data import (
+    ABS_BAKED_SOURCE,
+    AU_POPULATION_SERIES,
+    ABS_PAYMENT_ITEMS,
+    ABS_PAYMENTS_FLOW,
+    ABS_SERIES_READ,
+    ABS_SHEET_SERIES_READ,
+    ABS_SHEETS,
+    ABS_SHEETS_SOURCE,
+    RBA_BAKED_SOURCE,
+    RBA_HISTORY_SOURCE,
+    RBA_TABLES,
+    abs_code,
+    abs_download,
+    abs_payments_key,
+    rba_download,
+    sheets_download,
+)
 from .jp_data import (
     BOJ_BAKED_SOURCE,
     BOJ_SERIES_READ,
@@ -203,7 +222,7 @@ from .jp_data import (
     mof_download,
 )
 from .payments import US_OLD_BALANCE_SERIES, US_OLD_PAYMENTS_SERIES, US_PAYMENTS_SERIES
-from .http import canadian_get, de_get, fetch_fred_csv, get_if_published, uk_get
+from .http import au_get, canadian_get, de_get, fetch_fred_csv, get_if_published, uk_get
 from .rates import (
     CDN_BANK_RATE_SERIES,
     CDN_CORRA_SERIES,
@@ -3070,6 +3089,8 @@ _FRED_SERIES_TITLES = {
     "DEXJPUS": "Japanese Yen to U.S. Dollar Spot Exchange Rate; daily",
     "JPNNGDP": "Gross Domestic Product for Japan (billions of yen, seasonally adjusted annual rate); quarterly",
     "POPTOTJPA647NWDB": "Population, Total for Japan; annual",
+    "DEXUSAL": "U.S. Dollars to Australian Dollar Spot Exchange Rate; daily",
+    "POPTOTAUA647NWDB": "Population, Total for Australia; annual",
     # The balance of payments (batch 23, ``payments``), read from each series' page 2026-11-11.
     "IEAX": "Exports of goods and services and income receipts (credits); quarterly",
     "IEAM": "Imports of goods and services and income receipts (debits); quarterly",
@@ -3100,7 +3121,7 @@ def fred_baked_codes() -> list[str]:
         FRED_CDN_GDP_SERIES, *FX_SERIES,
         *(code for pair in (*US_PAYMENTS_SERIES.values(), *US_OLD_PAYMENTS_SERIES.values()) for code in pair), US_OLD_BALANCE_SERIES,
         *(code for nation in EURO_NATIONS.values() for code in (nation.cpi_history_series, *nation.yield_series.values())),
-        JP_GDP_SERIES, JP_POPULATION_SERIES,
+        JP_GDP_SERIES, JP_POPULATION_SERIES, AU_POPULATION_SERIES,
     })
 
 
@@ -3790,6 +3811,249 @@ def bake_imf_history(folder: Path | None = None, *, accept_withdrawn: bool = Fal
 
     titles = {IMF_CPI_KEY: "Consumer price index, all items, Japan, index 2020 = 100; monthly"}
     return _bake_live_series(IMF_BAKED_SOURCE, titles, download, comment, folder, accept_withdrawn)
+
+
+# Australia's sources (batch 14.3, decision 195): the Reserve Bank's tables, the ABS's data API and its spreadsheets.
+_RBA_TITLES = {
+    "FCMYGBAG2D": "Australian Government 2 year bond, interpolated; daily, per cent per annum",
+    "FCMYGBAG3D": "Australian Government 3 year bond, interpolated; daily, per cent per annum",
+    "FCMYGBAG5D": "Australian Government 5 year bond, interpolated; daily, per cent per annum",
+    "FCMYGBAG10D": "Australian Government 10 year bond, interpolated; daily, per cent per annum",
+    "FCMYGBAG2": "Australian Government 2 year bond, interpolated; monthly, per cent per annum",
+    "FCMYGBAG3": "Australian Government 3 year bond, interpolated; monthly, per cent per annum",
+    "FCMYGBAG5": "Australian Government 5 year bond, interpolated; monthly, per cent per annum",
+    "FCMYGBAG10": "Australian Government 10 year bond, interpolated; monthly, per cent per annum",
+    "FIRMMCRTD": "Cash Rate Target; daily, per cent",
+    "FIRMMCRID": "Interbank Overnight Cash Rate; daily, per cent",
+}
+# The old .xls history (``config.RBA_HISTORY_URLS``): each file and the series read of it.
+RBA_HISTORY_READ = {
+    "f1": ("FIRMMCRTD", "FIRMMCRID"),
+    "f2": ("FCMYGBAG2D", "FCMYGBAG3D", "FCMYGBAG5D", "FCMYGBAG10D"),
+    "f2m": ("FCMYGBAG2", "FCMYGBAG3", "FCMYGBAG5", "FCMYGBAG10"),
+}
+_ABS_TITLES = {
+    "ANA_AGG.M3.GPM.10.AUS.Q": "Gross domestic product, current prices, original; quarterly, $",
+    "ERP_Q.1.3.TOT.AUS.Q": "Estimated resident population, persons, Australia; at each quarter's end",
+    "CPI.1.10001.10.50.Q": "Consumer price index, all groups, weighted average of eight capital cities, 2011-12 = 100; quarterly",
+    "CPI.1.10001.10.50.M": "Monthly consumer price index, all groups, Australia, Sep 2025 = 100; monthly",
+    "BOP.1.110.10.Q": "Balance of payments, goods and services credits, current prices, original; quarterly, $",
+    "BOP.1.120.10.Q": "Balance of payments, goods and services debits (negative), current prices, original; quarterly, $",
+    "BOP.1.8710.10.Q": "Balance of payments, primary income credits, current prices, original; quarterly, $",
+    "BOP.1.8720.10.Q": "Balance of payments, primary income debits (negative), current prices, original; quarterly, $",
+    "BOP.1.8110.10.Q": "Balance of payments, secondary income credits, current prices, original; quarterly, $",
+    "BOP.1.8210.10.Q": "Balance of payments, secondary income debits (negative), current prices, original; quarterly, $",
+}
+
+
+def rba_baked_codes() -> list[str]:
+    """The names of the Reserve Bank's baked files from its table CSVs (``au_data.RBA_TABLES``), by Series ID."""
+    return sorted(code for codes in RBA_TABLES.values() for code in codes)
+
+
+def rbahist_baked_codes() -> list[str]:
+    """The names of the Reserve Bank's old .xls history's baked files (``RBA_HISTORY_READ``), by Series ID."""
+    return sorted(code for codes in RBA_HISTORY_READ.values() for code in codes)
+
+
+def abs_baked_codes() -> list[str]:
+    """The names of the ABS data API's baked files (``au_data.ABS_SERIES_READ``): the flow and the key."""
+    return sorted(abs_code(flow, key) for flow, key in ABS_SERIES_READ)
+
+
+def absxl_baked_codes() -> list[str]:
+    """The names of the ABS spreadsheets' baked files (``au_data.ABS_SHEET_SERIES_READ``), by Series ID."""
+    return sorted(code for _what, code in ABS_SHEET_SERIES_READ)
+
+
+def bake_rba_history(folder: Path | None = None, *, accept_withdrawn: bool = False) -> list[SeriesBake]:
+    """Bake the Reserve Bank's series read of its tables F1 and F2, whole, into ``ratesplot/data/rba/`` (batch 14.3).
+
+    As every live source is baked (``_bake_live_series``). Each table's CSV is
+    read once (``au_data.rba_download``), each day dated by itself; a day
+    without a value left out. The tables' old .xls history is ``rbahist``'s.
+    """
+    print("Baking the Reserve Bank of Australia's tables …")
+    tables: dict[str, pd.DataFrame] = {}
+
+    def download(code: str) -> pd.Series:
+        table = next(table for table, codes in RBA_TABLES.items() if code in codes)
+        if table not in tables:
+            tables[table] = rba_download(table)
+        return tables[table][code].dropna().astype(float)
+
+    def comment(code: str, title: str) -> str:
+        table = next(table for table, codes in RBA_TABLES.items() if code in codes)
+        return (
+            f"Reserve Bank of Australia, statistical table {table.upper()} ({table}-data.csv), series {code}: {title}.\n"
+            "Every value the table gives, as ratesplot.au_data reads it: each day dated by itself.\n"
+            "Written by tools/bake_archives.py --only rba (ratesplot.bake), read by ratesplot.baked;\n"
+            "not edited by hand."
+        )
+
+    titles = {code: _RBA_TITLES[code] for code in rba_baked_codes()}
+    return _bake_live_series(RBA_BAKED_SOURCE, titles, download, comment, folder, accept_withdrawn)
+
+
+def parse_rba_xls(content: bytes) -> pd.DataFrame:
+    """Return one of the Reserve Bank's old .xls history tables as a frame: a column per Series ID, each row dated by its own day (needs xlrd).
+
+    Its Data sheet: rows named in column A (Title, …, then "Series ID", or
+    "Mnemonic" in F2's), then a row per day or month-end, its date an Excel
+    date in column A. A range ("17.00 to 17.50": the cash rate target's first
+    months of 1990, its target then a range) is read as its midpoint.
+    """
+    import xlrd  # the bake alone reads these: not in requirements.txt (the daily job installs it)
+
+    book = xlrd.open_workbook(file_contents=content)
+    sheet = book.sheet_by_name("Data")
+    ids = next((sheet.row_values(r) for r in range(min(sheet.nrows, 30))
+                if str(sheet.cell_value(r, 0)).strip() in ("Series ID", "Mnemonic")), None)
+    if ids is None:
+        raise ValueError("expected the Reserve Bank's row starting 'Series ID' or 'Mnemonic'")
+    rows = [r for r in range(sheet.nrows) if sheet.cell_type(r, 0) == xlrd.XL_CELL_DATE]
+    days = pd.DatetimeIndex([xlrd.xldate_as_datetime(sheet.cell_value(r, 0), book.datemode) for r in rows], name=DATE_COLUMN)
+
+    def value(cell: object) -> float:
+        if isinstance(cell, str):
+            found = re.fullmatch(r"\s*(-?[\d.]+)\s+to\s+(-?[\d.]+)\s*", cell)
+            if found:
+                return (float(found.group(1)) + float(found.group(2))) / 2
+            try:
+                return float(cell)
+            except ValueError:  # a note, or nothing: no value
+                return float("nan")
+        return float(cell)
+
+    columns = {}
+    for c, code in enumerate(ids):
+        if c == 0 or not str(code).strip():
+            continue
+        values = [value(sheet.cell_value(r, c)) if c < sheet.row_len(r) else float("nan") for r in rows]
+        columns[str(code).strip()] = pd.Series(values, index=days, dtype=float)
+    return pd.DataFrame(columns).sort_index()
+
+
+def bake_rbahist_history(folder: Path | None = None, *, accept_withdrawn: bool = False) -> list[SeriesBake]:
+    """Bake the Reserve Bank's old .xls history of the series read, whole, into ``ratesplot/data/rbahist/`` (batch 14.3).
+
+    Its three files (``config.RBA_HISTORY_URLS``: F1 daily to 2010, F2
+    daily 1995 to 2013, F2 monthly before) no longer change: baked once, by
+    this alone, never by the daily job; a drawing reads the bake. Each row
+    dated by its own day (a month's last business day before 1995).
+    """
+    print("Baking the Reserve Bank of Australia's old history …")
+    files: dict[str, pd.DataFrame] = {}
+
+    def download(code: str) -> pd.Series:
+        name = next(name for name, codes in RBA_HISTORY_READ.items() if code in codes)
+        if name not in files:
+            files[name] = parse_rba_xls(au_get(RBA_HISTORY_URLS[name]).content)
+        return files[name][code].dropna().astype(float)
+
+    def comment(code: str, title: str) -> str:
+        name = next(name for name, codes in RBA_HISTORY_READ.items() if code in codes)
+        return (
+            f"Reserve Bank of Australia, historical data, {RBA_HISTORY_URLS[name].rsplit('/', 1)[1]}, series {code}: {title}.\n"
+            "Every value the file gives, as ratesplot.bake reads it: each row dated by its own day (a range, the\n"
+            "cash rate target's in 1990 to August 1, as its midpoint).\n"
+            "Written by tools/bake_archives.py --only rbahist (ratesplot.bake), read by ratesplot.baked;\n"
+            "not edited by hand; the file no longer changes, and the daily job does not bake it."
+        )
+
+    titles = {code: _RBA_TITLES[code] for code in rbahist_baked_codes()}
+    return _bake_live_series(RBA_HISTORY_SOURCE, titles, download, comment, folder, accept_withdrawn)
+
+
+def bake_abs_history(folder: Path | None = None, *, accept_withdrawn: bool = False) -> list[SeriesBake]:
+    """Bake the ABS data API's series read, whole, into ``ratesplot/data/abs/`` (batch 14.3).
+
+    As every live source is baked (``_bake_live_series``). The balance of
+    payments' items are asked together (one request), each other series
+    alone: five requests. A quarter dated by its last day, a month by its
+    first; in units (the ABS's $ million times a million).
+    """
+    print("Baking the ABS's data API series …")
+    answered: dict[str, pd.Series] = {}
+
+    def download(code: str) -> pd.Series:
+        if code not in answered:
+            flow, key = next((flow, key) for flow, key in ABS_SERIES_READ if abs_code(flow, key) == code)
+            if flow == ABS_PAYMENTS_FLOW:
+                key = abs_payments_key("+".join(ABS_PAYMENT_ITEMS))
+            answered.update(abs_download(flow, key))
+        if code not in answered:
+            raise ValueError(f"the ABS gave no value of {code}")
+        return answered[code].astype(float)
+
+    def comment(code: str, title: str) -> str:
+        return (
+            f"ABS, data API, series {code}: {title}.\n"
+            "Every value the ABS gives, as ratesplot.au_data reads it: a quarter dated by its last day, a month by its\n"
+            "first; in units.\n"
+            "Written by tools/bake_archives.py --only abs (ratesplot.bake), read by ratesplot.baked;\n"
+            "not edited by hand."
+        )
+
+    titles = {code: _ABS_TITLES[code] for code in abs_baked_codes()}
+    return _bake_live_series(ABS_BAKED_SOURCE, titles, download, comment, folder, accept_withdrawn)
+
+
+def bake_absxl_history(folder: Path | None = None, *, accept_withdrawn: bool = False) -> list[SeriesBake]:
+    """Bake the ABS spreadsheets' series read (debt and interest), whole, into ``ratesplot/data/absxl/`` (batch 14.3).
+
+    As every live source is baked (``_bake_live_series``). Each release
+    page is read once to find its folder (``au_data.release_folder``), each
+    workbook once: two pages and six workbooks. A quarter dated by its last
+    day, in $ million as the workbook gives it. A drawing reads this bake
+    alone; the daily job keeps it current.
+    """
+    print("Baking the ABS's spreadsheets …")
+    pages: dict[str, str] = {}
+    workbooks: dict[str, dict[str, pd.Series]] = {}
+
+    def download(code: str) -> pd.Series:
+        what = next(what for what, read in ABS_SHEET_SERIES_READ if read == code)
+        name = ABS_SHEETS[what][1]
+        if name not in workbooks:
+            workbooks[name] = sheets_download(what, pages)
+        if code not in workbooks[name]:
+            raise ValueError(f"the ABS's {name} holds no series {code}")
+        return workbooks[name][code].astype(float)
+
+    def comment(code: str, title: str) -> str:
+        what = next(what for what, read in ABS_SHEET_SERIES_READ if read == code)
+        return (
+            f"ABS, {ABS_SHEETS[what][1]} (its latest release), Series ID {code}: {title}.\n"
+            "Every value the workbook gives, as ratesplot.au_data reads it: a quarter dated by its last day, $ million.\n"
+            "Written by tools/bake_archives.py --only absxl (ratesplot.bake), read by ratesplot.baked;\n"
+            "not edited by hand."
+        )
+
+    titles = {code: _ABSXL_TITLES[code] for code in absxl_baked_codes()}
+    return _bake_live_series(ABS_SHEETS_SOURCE, titles, download, comment, folder, accept_withdrawn)
+
+
+_ABSXL_TITLES = {
+    "A3416708F": "General government; liabilities, amounts outstanding at end of period; one name paper issued in Australia, all counterparty sectors; $ million",
+    "A3403130F": "General government; liabilities, amounts outstanding at end of period; bonds, etc. issued in Australia, all counterparty sectors; $ million",
+    "A3399971L": "General government; liabilities, amounts outstanding at end of period; bonds, etc. issued offshore, all counterparty sectors; $ million",
+    "A3422282W": "General government; liabilities, amounts outstanding at end of period; short term loans and placements, all counterparty sectors; $ million",
+    "A3402380C": "General government; liabilities, amounts outstanding at end of period; long term loans and placements, all counterparty sectors; $ million",
+    "A3426527F": "National general government; liabilities, amounts outstanding at end of period; one name paper issued in Australia, all counterparty sectors; $ million",
+    "A3429809J": "National general government; liabilities, amounts outstanding at end of period; bonds, etc. issued in Australia, all counterparty sectors; $ million",
+    "A3431234W": "National general government; liabilities, amounts outstanding at end of period; bonds, etc. issued offshore, all counterparty sectors; $ million",
+    "A3429833J": "National general government; liabilities, amounts outstanding at end of period; short term loans and placements, all counterparty sectors; $ million",
+    "A3427856L": "National general government; liabilities, amounts outstanding at end of period; long term loans and placements, all counterparty sectors; $ million",
+    "A3424715C": "State and local general government; liabilities, amounts outstanding at end of period; one name paper issued in Australia, all counterparty sectors; $ million",
+    "A3426545K": "State and local general government; liabilities, amounts outstanding at end of period; bonds, etc. issued in Australia, all counterparty sectors; $ million",
+    "A3430703J": "State and local general government; liabilities, amounts outstanding at end of period; short term loans and placements, all counterparty sectors; $ million",
+    "A3428981T": "State and local general government; liabilities, amounts outstanding at end of period; long term loans and placements, all counterparty sectors; $ million",
+    "A2302108X": "General government income account; property income payable, interest, other interest; original, $ million a quarter",
+    "A2302143F": "National general government income account; property income payable, interest, other interest; original, $ million a quarter",
+    "A2302175X": "State and local general government income account; property income payable, other interest, other sectors; original, $ million a quarter",
+    "A2302174W": "State and local general government income account; property income payable, other interest, Commonwealth general government; original, $ million a quarter",
+}
 
 
 def bake_statcan_history(folder: Path | None = None, *, accept_withdrawn: bool = False) -> list[SeriesBake]:

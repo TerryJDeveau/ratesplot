@@ -96,6 +96,10 @@ sys.path.insert(0, str(ROOT))
 
 from ratesplot import http  # noqa: E402
 from ratesplot.bake import (  # noqa: E402
+    bake_abs_history,
+    bake_absxl_history,
+    bake_rba_history,
+    bake_rbahist_history,
     bake_bbk_history,
     bake_boc_history,
     bake_boe_history,
@@ -133,12 +137,16 @@ BAKES = {
     "mof": bake_mof_history,
     "boj": bake_boj_history,
     "imf": bake_imf_history,
+    "rba": bake_rba_history,
+    "rbahist": bake_rbahist_history,
+    "abs": bake_abs_history,
+    "absxl": bake_absxl_history,
 }
 
 
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--only", choices=sorted(BAKES), help="bake one nation's archives, or one live source's history (boe, boc, fred, ecb, eurostat, ons, bbk, statcan, bpstat, webstat, mof, boj, imf)")
+    parser.add_argument("--only", choices=sorted(BAKES), help="bake one nation's archives, or one live source's history (boe, boc, fred, ecb, eurostat, ons, bbk, statcan, bpstat, webstat, mof, boj, imf, rba, rbahist, abs, absxl)")
     parser.add_argument("--us-hist-fin", action="store_true", help="read the Census historical database itself and write its extract before the U.S. bake (Windows: pyodbc and the Microsoft Access ODBC driver)")
     parser.add_argument("--uk-workbook", type=Path, help="the UK millennium workbook already on disk (not downloaded)")
     parser.add_argument("--de-csv", type=Path, help="the Bundesbank's WU0004 download already on disk (not downloaded)")

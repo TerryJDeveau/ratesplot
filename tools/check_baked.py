@@ -68,7 +68,7 @@ import pandas as pd
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from ratesplot import bake, baked, cdn_data, config, de_data, euro_data, jp_data, payments, rates, uk_data, us_data  # noqa: E402
+from ratesplot import au_data, bake, baked, cdn_data, config, de_data, euro_data, jp_data, payments, rates, uk_data, us_data  # noqa: E402
 from ratesplot.config import DATE_COLUMN  # noqa: E402
 
 RESULTS: list[bool] = []
@@ -111,6 +111,10 @@ def check_files() -> None:
         ("Ministry of Finance", jp_data.MOF_BAKED_SOURCE, bake.mof_baked_codes()),
         ("Bank of Japan", jp_data.BOJ_BAKED_SOURCE, bake.boj_baked_codes()),
         ("IMF", jp_data.IMF_BAKED_SOURCE, bake.imf_baked_codes()),
+        ("Reserve Bank of Australia", au_data.RBA_BAKED_SOURCE, bake.rba_baked_codes()),
+        ("Reserve Bank of Australia (old history)", au_data.RBA_HISTORY_SOURCE, bake.rbahist_baked_codes()),
+        ("ABS", au_data.ABS_BAKED_SOURCE, bake.abs_baked_codes()),
+        ("ABS spreadsheets", au_data.ABS_SHEETS_SOURCE, bake.absxl_baked_codes()),
     ):
         found = {path.stem for path in (baked.DATA_FOLDER / source).glob("*.csv")}
         codes = set(read)
@@ -408,6 +412,8 @@ def check_stopped_declared() -> None:
            for code in (*(code for pair in payments.US_OLD_PAYMENTS_SERIES.values() for code in pair), payments.US_OLD_BALANCE_SERIES)},
         # Each euro-area nation's national consumer price index before the harmonised one (batch 14.3's third stage).
         **{(us_data.FRED_BAKED_SOURCE, nation.cpi_history_series): nation.cpi_history_stopped for nation in euro_data.EURO_NATIONS.values()},
+        # Australia's quarterly consumer price index, stopped with 2025-Q3 (batch 14.3).
+        (au_data.ABS_BAKED_SOURCE, au_data.abs_code(*au_data.ABS_CPI_QUARTERLY)): au_data.ABS_CPI_STOPPED,
     }
     ends = {key: baked.read_series(*key).last_valid_index() for key in declared}
     wrong = {"/".join(key): f"{ends[key]:%Y-%m-%d}, declared {end:%Y-%m-%d}" for key, end in declared.items() if ends[key] != end}
