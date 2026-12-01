@@ -183,6 +183,7 @@ from .de_data import (
     west_german_own_populations,
 )
 from .euro_data import (
+    EURO_NATIONS,
     FRANCE,
     ITALY,
     NETHERLANDS,
@@ -231,6 +232,40 @@ def warn_series_coverage(start_date: pd.Timestamp, series_earliest: dict[str, pd
     print(f"  Warning: requested start {start_date.date()} is earlier than the first available observation for:")
     for name, earliest in late_series:
         print(f"    • {name} begins {earliest.date()}")
+
+
+# The right axis's measures, by the word that names each in a coverage warning's
+# name (before its bracket: "Federal CDN Public Debt", "TTM Nominal GDP", "GDP /
+# Interest", "Gross debt"), and the field that says the chart draws it; GDP's
+# also while it divides (-r, ``needs_gdp``). A name with none of the words is a yield's, always kept.
+_COVERAGE_MEASURES = (("debt", "include_debt"), ("gdp", "needs_gdp"), ("interest", "include_interest"))
+
+
+def drawn_inputs(series_earliest: dict[str, pd.Timestamp], config: PlotConfig) -> dict[str, pd.Timestamp]:
+    """Return the inputs of ``series_earliest`` the chart draws: a name of debt, GDP or interest only while it is (batch 50.5).
+
+    Decision 194 (Terry, 2026-12-01): each nation's list named its debt, GDP
+    and interest under --no-debt --no-gdp too, so the warning that a Start
+    comes before a curve's first figure named curves not drawn.
+    """
+    def drawn(name: str) -> bool:
+        words = name.split(" (")[0].lower()
+        named = [field for word, field in _COVERAGE_MEASURES if word in words]
+        return not named or any(getattr(config, field) for field in named)
+
+    return {name: first for name, first in series_earliest.items() if drawn(name)}
+
+
+def inputs_earliest(key: str, config: PlotConfig) -> dict[str, pd.Timestamp]:
+    """Return nation ``key``'s inputs that its chart draws, each with its first observation, for the coverage warning (batch 50.5)."""
+    if key in EURO_NATIONS:
+        earliest = series_earliest(EURO_NATIONS[key], config)
+    else:
+        earliest = {
+            "cdn": cdn_series_earliest, "us": us_series_earliest, "uk": uk_series_earliest,
+            "de": de_series_earliest, "jp": jp_data.series_earliest,
+        }[key](config)
+    return drawn_inputs(earliest, config)
 
 
 def warn_macro_limits_coverage(
@@ -1498,7 +1533,7 @@ def prepare_cdn(config: PlotConfig) -> tuple[pd.DataFrame, pd.DataFrame, list[Ra
     _require_start(config)
     _warn_no_yields("cdn", config)
     _note_gross_debt_drawn("cdn", config)
-    warn_series_coverage(config.start, cdn_series_earliest(config))
+    warn_series_coverage(config.start, inputs_earliest("cdn", config))
     yields, quote_time = extend_cdn_yields(fetch_cdn_yields(config), config)
     rates = rate_curves("cdn", yields, config)
     # A spread is cut where its yields are (from the start): their own coverage is the one warned about.
@@ -1542,7 +1577,7 @@ def prepare_us(config: PlotConfig) -> tuple[pd.DataFrame, pd.DataFrame, list[Rat
     _require_start(config)
     _warn_no_yields("us", config)
     _note_gross_debt_drawn("us", config)
-    warn_series_coverage(config.start, us_series_earliest(config))
+    warn_series_coverage(config.start, inputs_earliest("us", config))
     yields, quote_time = extend_us_yields(fetch_us_yields(config), config)
     if not yields.empty:
         yields = yields.loc[yields[DATE_COLUMN] <= config.end]
@@ -1582,7 +1617,7 @@ def prepare_uk(config: PlotConfig) -> tuple[pd.DataFrame, pd.DataFrame, list[Rat
     _require_start(config)
     _warn_no_yields("uk", config)
     _note_gross_debt_drawn("uk", config)
-    warn_series_coverage(config.start, uk_series_earliest(config))
+    warn_series_coverage(config.start, inputs_earliest("uk", config))
     yields, quote_time = extend_cdn_yields(fetch_uk_yields(config), config, "uk", "UK")
     rates = rate_curves("uk", yields, config)
     warn_series_coverage(config.start, {curve.label: curve.first for curve in rates if not curve.spread})
@@ -1626,7 +1661,7 @@ def prepare_de(config: PlotConfig) -> tuple[pd.DataFrame, pd.DataFrame, list[Rat
     _require_start(config)
     _warn_no_yields("de", config)
     _note_gross_debt_drawn("de", config)
-    warn_series_coverage(config.start, de_series_earliest(config))
+    warn_series_coverage(config.start, inputs_earliest("de", config))
     yields, quote_time = extend_cdn_yields(fetch_de_yields(config), config, "de", "German")
     rates = rate_curves("de", yields, config)
     warn_series_coverage(config.start, {curve.label: curve.first for curve in rates if not curve.spread})
@@ -1671,7 +1706,7 @@ def _euro_preparer(
         _require_start(config)
         _warn_no_yields(key, config)
         _note_gross_debt_drawn(key, config)
-        warn_series_coverage(config.start, series_earliest(nation, config))
+        warn_series_coverage(config.start, inputs_earliest(key, config))
         yields = fetch_yields(nation, config)
         rates = rate_curves(key, yields, config)
         warn_series_coverage(config.start, {curve.label: curve.first for curve in rates if not curve.spread})
@@ -1722,7 +1757,7 @@ def prepare_jp(config: PlotConfig) -> tuple[pd.DataFrame, pd.DataFrame, list[Rat
     _require_start(config)
     _warn_no_yields("jp", config)
     _note_gross_debt_drawn("jp", config)
-    warn_series_coverage(config.start, jp_data.series_earliest(config))
+    warn_series_coverage(config.start, inputs_earliest("jp", config))
     yields = jp_data.fetch_yields(config)
     rates = rate_curves("jp", yields, config)
     warn_series_coverage(config.start, {curve.label: curve.first for curve in rates if not curve.spread})
