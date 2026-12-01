@@ -645,6 +645,32 @@ CASES: dict[str, list[str]] = {
     "fr_y10_1960": ["--na:fr", "--y:10", "--no-gdp", "--no-debt", "--no-interest", "-s:1960"],
     "fr_y_sp2005": ["--na:fr", "--sp:10y-2y,30y-10y", "--no-gdp", "--no-debt", "--no-interest", "-l", "-s:2005"],
     "fr_y2026": ["--na:fr", "--y:1,2,3,5,7,10,20,30", "--no-gdp", "--no-debt", "--no-interest", "-s:2026"],
+    # Batch 14.3, decision 195: Australia, on readers of its own (au_data), by its prefix --aus: and from
+    # --nations:au; its yields month-end before 1995 (the 10-year from 1969), daily after (the 2-, 3- and 5-year's gap of
+    # 2013), its debt from 1988, its GDP and interest from 1960, its cash rates from 1976, its consumer prices from 1948
+    # (the quarterly index joined to the monthly one in 2024), its balance of payments from 1959, no mortgage rate.
+    "au_default": ["--na:au"],
+    "au1970_l": ["--na:au", "-s:1970", "-l"],
+    "au_rates": ["--gdp", "--debt", "--yield", "--na:au", "--policy", "--sp", "-l", "-s:1998"],
+    "au_policy1976": ["--na:au", "--policy:target,market", "--inf", "-l", "-s:1976"],
+    "au_y2013": ["--na:au", "--y:2,3,5,10", "--no-gdp", "--no-debt", "--no-interest", "-s:2013", "-e:2014-06-30"],
+    "au_y_all": ["--na:au", "--y:2,3,5,10", "--no-gdp", "--no-debt", "--no-interest", "-l", "-s:1969"],
+    "au_r1990": ["--na:au", "-r", "-s:1990"],
+    "au_p1990": ["--na:au", "-p", "-s:1990"],
+    "au_lv": ["--na:au", "--d:fn", "--i:fn", "-l", "-s:1988"],
+    "au_reg1990": ["--na:au", "--reg", "-s:1990"],
+    "au_nat": ["--gdp", "--debt", "--yield", "--na:au", "--aus:max:6", "--aus:top:3t", "-s:2005"],
+    "au_cpi1948": ["--na:au", "--cpi", "-l", "-s:1948"],
+    "au_inf2020": ["--na:au", "--inf", "--policy", "--no-gdp", "--no-debt", "--no-interest", "-s:2020"],
+    "au_constant": ["--na:au", "--constant", "-p", "-l", "-s:1990"],
+    "au_pay1960": ["--na:au", "--pay", "-s:1960"],
+    "au_pay_trade_r": ["--na:au", "--pay:trade", "-r", "-l", "-s:1990"],
+    "au_us_master": ["--na:us,au", "--master:usd", "-s:2000"],
+    "au_us_fx": ["--na:us,au", "--fx", "--no-gdp", "--no-debt", "--no-interest", "-s:2000"],
+    "all11": ["--na:ca,us,gb,de,fr,pt,it,es,nl,jp,au", "-s:2010"],
+    "cmp_au": ["--na:jp,au", "--com", "-s:1995"],
+    "cmp_cur_au": ["--na:jp,au", "--com:current", "-l", "-s:1997"],
+    "cmp_cpi_au": ["--na:us,au", "--com:cpi", "-l", "-s:1960"],
 }
 
 

@@ -136,6 +136,8 @@ _GROWTH = {  # id -> (start, freq, first, last), FRED's units
     # Japan's GDP (billions of yen, SAAR) and population (batch 14.3).
     "JPNNGDP": ("1994-01-01", "QS", 500_000.0, 680_000.0),
     "POPTOTJPA647NWDB": ("1960-01-01", "YS", 94_000_000.0, 124_000_000.0),
+    # Australia's population before the ABS's quarters (batch 14.3).
+    "POPTOTAUA647NWDB": ("1960-01-01", "YS", 10_300_000.0, 27_200_000.0),
 }
 # The balance of payments (batch 23, ``ratesplot.payments``): id -> (start, end, first, last, sign), quarterly, FRED's
 # units: BPM6 in millions from 1999; BPM5 in billions 1960 to 2014-Q1 (stopped), its debits negative. BOPBCA,
@@ -166,6 +168,7 @@ _FX = {
     "DEXUSEU": ("1999-01-04", "2026-09-30", "B", 1.18, 1.16),
     "EXGEUS": ("1971-01-01", "2001-12-01", "MS", 3.64, 2.19),
     "DEXJPUS": ("1971-01-04", "2026-09-30", "B", 358.0, 147.0),
+    "DEXUSAL": ("1971-01-04", "2026-09-30", "B", 1.19, 0.66),
 }
 
 @dataclass(frozen=True, eq=False)
@@ -1272,6 +1275,102 @@ def imf_cpi() -> bytes:
             f'<Series>{observations}</Series></message:DataSet></message:StructureSpecificData>').encode()
 
 
+# Australia (batch 14.3, decision 195, ``ratesplot.au_data``): its yields and cash rates, GDP, population, balance of
+# payments and consumer prices, each in its source's own layout, its rates a little above the U.S.' as Australia's are.
+_AU_OFFSET = 0.8
+_AU_DAILY = {"FCMYGBAG2D": 2, "FCMYGBAG3D": 3, "FCMYGBAG5D": 5, "FCMYGBAG10D": 10}
+# Each term's first day in the table's CSV (the 2-, 3- and 5-year's gap of 2013 kept), and in its old history.
+_AU_CSV_FROM = {"FCMYGBAG2D": "2013-09-02", "FCMYGBAG3D": "2013-09-02", "FCMYGBAG5D": "2013-09-02", "FCMYGBAG10D": "2013-05-20"}
+_AU_MONTHLY_FROM = {"FCMYGBAG2": "1995-01-31", "FCMYGBAG3": "1992-06-30", "FCMYGBAG5": "1972-01-31", "FCMYGBAG10": "1969-07-31"}
+_AU_ABS = {  # key -> (first period, frequency, first value, last value, UNIT_MULT)
+    "M3.GPM.10.AUS.Q": ("1959-07-01", "QS", 1_000.0, 740_000.0, 6),
+    "1.3.TOT.AUS.Q": ("1981-07-01", "QS", 14_990_000.0, 27_920_000.0, 0),
+    "1.10001.10.50.Q": ("1948-07-01", "QS", 2.5, 143.6, 0),
+    "1.10001.10.50.M": ("2024-04-01", "MS", 96.4, 103.9, 0),
+    "1.110.10.Q": ("1959-07-01", "QS", 500.0, 176_000.0, 6),
+    "1.120.10.Q": ("1959-07-01", "QS", -530.0, -194_000.0, 6),
+    "1.8710.10.Q": ("1959-07-01", "QS", 20.0, 32_000.0, 6),
+    "1.8720.10.Q": ("1959-07-01", "QS", -60.0, -59_600.0, 6),
+    "1.8110.10.Q": ("1959-07-01", "QS", 10.0, 4_900.0, 6),
+    "1.8210.10.Q": ("1959-07-01", "QS", -15.0, -5_100.0, 6),
+}
+# The spreadsheets' series, $ million: (first quarter, first value, last value).
+_AU_SHEETS = {
+    **dict.fromkeys(("A3416708F", "A3399971L", "A3426527F", "A3431234W", "A3424715C"), ("1988-04-01", 1_000.0, 30_000.0)),
+    **dict.fromkeys(("A3403130F", "A3429809J"), ("1988-04-01", 60_000.0, 890_000.0)),
+    **dict.fromkeys(("A3422282W", "A3402380C", "A3429833J", "A3427856L", "A3426545K", "A3430703J", "A3428981T"),
+                    ("1988-04-01", 8_000.0, 200_000.0)),
+    "A2302108X": ("1959-07-01", 40.0, 15_700.0),
+    "A2302143F": ("1972-07-01", 200.0, 10_300.0),
+    "A2302175X": ("1972-07-01", 150.0, 5_400.0),
+    "A2302174W": ("1972-07-01", 30.0, 14.0),
+}
+
+
+def au_yields(code: str, days: pd.DatetimeIndex) -> pd.Series:
+    """A synthetic Australian yield of the term ``code`` names ("FCMYGBAG10D", or the monthly "FCMYGBAG10") at ``days``."""
+    years = _AU_DAILY[code if code.endswith("D") else code + "D"]
+    return pd.Series(_yield_path(f"AU{years}", days, years, _AU_OFFSET), index=days)
+
+
+def au_cash_rates(days: pd.DatetimeIndex) -> pd.DataFrame:
+    """The cash rate target (quarter points) and the interbank overnight cash rate (the target, a few points off it on some days)."""
+    target = _quarter_points(_anchors(_SHORT, days) + _AU_OFFSET)
+    market = np.round(target + _noise("AU_CASH", len(days), 0.02), 2)
+    return pd.DataFrame({"FIRMMCRTD": target, "FIRMMCRID": market}, index=days)
+
+
+def rba(url: str) -> bytes:
+    """One of the Reserve Bank's table CSVs (``au_data.parse_rba_csv``): a title line, rows named in the first column, the
+    Series ID row, then a row a business day ``20-May-2013``; an empty field before a series' first day."""
+    if url.endswith("/f2-data.csv"):
+        days = pd.bdate_range("2013-05-20", "2026-09-30")
+        frame = pd.DataFrame({code: au_yields(code, days).where(days >= pd.Timestamp(first)) for code, first in _AU_CSV_FROM.items()})
+        title = "F2 CAPITAL MARKET YIELDS \u2013 GOVERNMENT BONDS"
+    else:
+        frame = au_cash_rates(pd.bdate_range("2011-01-04", "2026-09-30"))
+        title = "F1 INTEREST RATES AND YIELDS \u2013 MONEY MARKET"
+    codes = list(frame.columns)
+    lines = [title, "Title," + ",".join(f"synthetic {code}" for code in codes), "Frequency," + ",".join("Daily" for _ in codes),
+             "", "Source," + ",".join("RBA" for _ in codes), "Series ID," + ",".join(codes)]
+    for day, row in frame.iterrows():
+        lines.append(f"{day:%d-%b-%Y}," + ",".join("" if pd.isna(value) else f"{value:g}" for value in row))
+    return ("\r\n".join(lines) + "\r\n").encode("cp1252")
+
+
+def _abs_period(day: pd.Timestamp, frequency: str) -> str:
+    """A period as the ABS writes it: a quarter 2026-Q2, a month 2026-10."""
+    return f"{day:%Y}-Q{day.quarter}" if frequency == "QS" else f"{day:%Y-%m}"
+
+
+def abs_api(url: str) -> bytes:
+    """The ABS data API's SDMX-CSV answer for the key asked (``au_data.parse_abs_csv``), an item list joined by "+" answered
+    item by item; whole, whatever period it is asked from."""
+    flow, key = url.split("/rest/data/")[1].split("/")
+    parts = key.split(".")
+    keys = [".".join([*parts[:1], item, *parts[2:]]) for item in parts[1].split("+")] if "+" in key else [key]
+    names = [f"D{n}" for n in range(len(parts))]
+    lines = [",".join(["DATAFLOW", *names, "TIME_PERIOD", "OBS_VALUE", "UNIT_MEASURE", "UNIT_MULT"])]
+    for each in keys:
+        first, frequency, start, end, multiplier = _AU_ABS[each]
+        last = "2025-07-01" if each == "1.10001.10.50.Q" else "2026-09-01" if frequency == "MS" else "2026-04-01"
+        dates = pd.date_range(first, last, freq=frequency)
+        sign = -1.0 if start < 0 else 1.0
+        values = sign * np.round(_growth(dates, abs(start), abs(end), f"ABS{each}"), 2 if multiplier == 0 and start < 1000 else 0)
+        for day, value in zip(dates, values):
+            lines.append(",".join([flow.replace(",", ":", 1).replace(",", "(") + ")", *each.split("."), _abs_period(day, frequency),
+                                    f"{value:.12g}", "AUD", str(multiplier)]))
+    return ("\n".join(lines) + "\n").encode()
+
+
+def au_sheet(code: str) -> pd.Series:
+    """One synthetic series of the ABS's spreadsheets, $ million, each quarter dated by its last day."""
+    first, start, end = _AU_SHEETS[code]
+    quarters = pd.date_range(first, "2026-04-01", freq="QS")
+    values = np.round(_growth(quarters, start, end, f"ABSXL{code}"))
+    return pd.Series(values, index=pd.DatetimeIndex([day + pd.offsets.QuarterEnd(0) for day in quarters]))
+
+
 def synth(key: tuple):
     """Return the synthetic answer to one download-cache key; KeyError for a source with none."""
     if key[0] == "fred":
@@ -1305,6 +1404,10 @@ def synth(key: tuple):
         return _response(boj(params))
     if "api.imf.org/external/sdmx/2.1/data/IMF.STA,CPI/JPN" in url:
         return _response(imf_cpi())
+    if "rba.gov.au/statistics/tables/csv/" in url:
+        return _response(rba(url))
+    if "data.api.abs.gov.au/rest/data/" in url:
+        return _response(abs_api(url))
     raise KeyError(f"no synthetic source for {key!r}")
 
 
@@ -1430,6 +1533,30 @@ def install_synthetic_bake(folder: Path) -> bool:
         for db, code in jp_data.BOJ_SERIES_READ:
             bake(jp_data.BOJ_BAKED_SOURCE, code, jp_data.parse_boj_csv(boj((("code", code), ("db", db))))[0][code])
         bake(jp_data.IMF_BAKED_SOURCE, jp_data.IMF_CPI_KEY, jp_data.parse_imf_monthly(imf_cpi(), jp_data.IMF_CPI_KEY))
+    # Australia's (batch 14.3; a tree before it reads no such file): the tables' CSVs and the data API's series as a
+    # drawing reads them, the old history and the spreadsheets, which a drawing reads from their bake alone, directly.
+    try:
+        au_data = importlib.import_module("ratesplot.au_data")
+    except ModuleNotFoundError:
+        au_data = None
+    if au_data is not None:
+        for table in au_data.RBA_TABLES:
+            frame = au_data.parse_rba_csv(rba(f"https://www.rba.gov.au/statistics/tables/csv/{table}-data.csv"))
+            for code in au_data.RBA_TABLES[table]:
+                bake(au_data.RBA_BAKED_SOURCE, code, frame[code])
+        history_days = pd.bdate_range("1995-01-03", "2013-05-17")
+        for code in _AU_DAILY:
+            bake(au_data.RBA_HISTORY_SOURCE, code, au_yields(code, history_days))
+        for code, first in _AU_MONTHLY_FROM.items():
+            bake(au_data.RBA_HISTORY_SOURCE, code, au_yields(code, pd.date_range(first, "2013-05-31", freq="ME")))
+        rates = au_cash_rates(pd.bdate_range("1976-04-07", "2010-12-31"))
+        bake(au_data.RBA_HISTORY_SOURCE, "FIRMMCRID", rates["FIRMMCRID"])
+        bake(au_data.RBA_HISTORY_SOURCE, "FIRMMCRTD", rates["FIRMMCRTD"].loc["1990-01-23":])
+        for flow, key in au_data.ABS_SERIES_READ:
+            answered = au_data.parse_abs_csv(abs_api(f"https://data.api.abs.gov.au/rest/data/ABS,{flow}/{key}"), flow)
+            bake(au_data.ABS_BAKED_SOURCE, au_data.abs_code(flow, key), answered[au_data.abs_code(flow, key)])
+        for _what, code in au_data.ABS_SHEET_SERIES_READ:
+            bake(au_data.ABS_SHEETS_SOURCE, code, au_sheet(code))
     baked.DATA_FOLDER = folder
     baked.forget_read_files()
     return True
