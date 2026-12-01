@@ -29,6 +29,8 @@ import requests
 from urllib3.exceptions import MaxRetryError, ProtocolError
 
 from .config import (
+    ABS_API_SESSION,
+    AU_SESSION,
     BPSTAT_SESSION,
     JP_SESSION,
     CANADIAN_SESSION,
@@ -1349,6 +1351,48 @@ def jp_get(
     response = _session_get(JP_SESSION, "jp", url, params, timeout=timeout)
     assert response is not None  # only missing_ok returns None
     return response
+
+
+def au_get(
+    url: str,
+    params: dict | None = None,
+    *,
+    timeout: int = HTTP_TIMEOUT_SECONDS,
+) -> requests.Response:
+    """GET a Reserve Bank of Australia or ABS site URL for Australia (``au_data``, batch 14.3), asked once more and cached as the others are."""
+    response = _session_get(AU_SESSION, "au", url, params, timeout=timeout)
+    assert response is not None  # only missing_ok returns None
+    return response
+
+
+def abs_api_get(
+    url: str,
+    params: dict | None = None,
+    *,
+    timeout: int = HTTP_TIMEOUT_SECONDS,
+) -> requests.Response:
+    """GET an ABS data API URL (``au_data.abs_download``, batch 14.3), its answer SDMX-CSV (``config.ABS_API_SESSION``), asked once more and cached as the others are."""
+    response = _session_get(ABS_API_SESSION, "abs", url, params, timeout=timeout)
+    assert response is not None  # only missing_ok returns None
+    return response
+
+
+def au_page_get(url: str, *, timeout: int = HTTP_TIMEOUT_SECONDS) -> requests.Response:
+    """GET one of the ABS's latest-release pages (``au_data.sheets_download``, batch 14.3), which link its spreadsheets.
+
+    A web page is its answer, so it is not read as an outage page. Asked once
+    more for a dropped connection or a server error, as the others are; used
+    by the bake alone, so not cached.
+    """
+
+    def attempt() -> requests.Response:
+        with host_turn(url):
+            response = AU_SESSION.get(url, timeout=timeout)
+        response.raise_for_status()
+        return response
+
+    log_download(url)
+    return _with_retries("Au request", attempt)
 
 
 class NoWebstatKey(RuntimeError):

@@ -62,6 +62,7 @@ from .cdn_data import (
     fetch_cdn_yields,
 )
 from .config import (
+    AU,
     CANADIAN_YIELD_HIST_END,
     CANVAS_DPI,
     CDN,
@@ -198,7 +199,7 @@ from .euro_data import (
     fetch_yields,
     series_earliest,
 )
-from . import jp_data
+from . import au_data, jp_data
 from .uk_data import (
     YIELD_HISTORY_ATTR,
     fetch_uk_components,
@@ -263,7 +264,7 @@ def inputs_earliest(key: str, config: PlotConfig) -> dict[str, pd.Timestamp]:
     else:
         earliest = {
             "cdn": cdn_series_earliest, "us": us_series_earliest, "uk": uk_series_earliest,
-            "de": de_series_earliest, "jp": jp_data.series_earliest,
+            "de": de_series_earliest, "jp": jp_data.series_earliest, "au": au_data.series_earliest,
         }[key](config)
     return drawn_inputs(earliest, config)
 
@@ -440,6 +441,8 @@ add_es_yield_lines = partial(add_euro_yield_lines, key="es")
 add_nl_yield_lines = partial(add_euro_yield_lines, key="nl")
 # Japan (batch 14.3): its daily yields, drawn as a euro-area nation's daily ones are.
 add_jp_yield_lines = partial(add_euro_yield_lines, key="jp")
+# Australia (batch 14.3): its month-end yields before 1995 as steps, its daily ones after, as a euro-area nation's.
+add_au_yield_lines = partial(add_euro_yield_lines, key="au")
 
 
 def add_stepped_yield_lines(
@@ -1781,6 +1784,42 @@ def prepare_jp(config: PlotConfig) -> tuple[pd.DataFrame, pd.DataFrame, list[Rat
     return yields, expressed, rates
 
 
+@_with_chart_end
+def prepare_au(config: PlotConfig) -> tuple[pd.DataFrame, pd.DataFrame, list[RateCurve]]:
+    """Fetch and align all selected Australian inputs, in the configured measure; return ``(yields, macro, rates)`` (batch 14.3, ``au_data``).
+
+    As Japan's: the Reserve Bank's yields, month-end before 1995 and daily
+    after, not run on with --cur (no quote of Australia's is read); the macro
+    curves aligned on their dates and projected to a chart's last day as
+    Germany's are; the balance of payments the ABS's quarters.
+    """
+    _require_start(config)
+    _warn_no_yields("au", config)
+    _note_gross_debt_drawn("au", config)
+    warn_series_coverage(config.start, inputs_earliest("au", config))
+    yields = au_data.fetch_yields(config)
+    rates = rate_curves("au", yields, config)
+    warn_series_coverage(config.start, {curve.label: curve.first for curve in rates if not curve.spread})
+    if _levels_drawn("au", config):
+        series = (au_data.fetch_components(config), au_data.fetch_gdp(config))
+    else:
+        series = (au_data.fetch_debt(config), au_data.fetch_gdp(config), au_data.fetch_interest(config))
+    series += (_payments("au", config),)
+    parts = [part for part in series if part is not None]
+    observed = {column: observed_through(part[column].dropna().index) for part in parts for column in part.columns}
+    history = pd.concat(parts, axis=1) if parts else pd.DataFrame()
+    aligned = align_macro(yields, series, config)
+    macro = project_to_now(aligned, observed, config, history)
+    projected = macro.attrs.get(PROJECTION_ATTR, {})
+    population, population_from = _population(au_data.fetch_population() if config.per_capita or config.population else None, config)
+    yields.attrs[QUOTE_TIME_ATTR] = None
+    prices, prices_from = _consumer_prices("au", config)
+    expressed = express(macro, config, AU, population, prices, None, prices_through=prices_from)
+    expressed.attrs[PROJECTION_ATTR] = projected
+    expressed.attrs[EXTRA_CURVES_ATTR] = _extra_curves("au", config, population, population_from)
+    return yields, expressed, rates
+
+
 @dataclass(frozen=True)
 class Country:
     """Everything needed to produce one country's chart."""
@@ -1793,7 +1832,7 @@ class Country:
 
 
 # In drawing order (Canadian, then U.S., then the UK's, Germany's, France's, Portugal's, Italy's, Spain's, the
-# Netherlands' and Japan's), as the command line always has.
+# Netherlands', Japan's and Australia's), as the command line always has.
 COUNTRIES: tuple[Country, ...] = (
     Country("cdn", "show_cdn", CDN, prepare_cdn, add_canadian_yield_lines),
     Country("us", "show_us", US, prepare_us, add_us_yield_lines),
@@ -1805,6 +1844,7 @@ COUNTRIES: tuple[Country, ...] = (
     Country("es", "show_es", ES, prepare_es, add_es_yield_lines),
     Country("nl", "show_nl", NL, prepare_nl, add_nl_yield_lines),
     Country("jp", "show_jp", JP, prepare_jp, add_jp_yield_lines),
+    Country("au", "show_au", AU, prepare_au, add_au_yield_lines),
 )
 
 
@@ -2246,3 +2286,4 @@ run_it = partial(run_euro_nation, "it")
 run_es = partial(run_euro_nation, "es")
 run_nl = partial(run_euro_nation, "nl")
 run_jp = partial(run_euro_nation, "jp")  # not a euro-area nation, but drawn by its Country the same way
+run_au = partial(run_euro_nation, "au")

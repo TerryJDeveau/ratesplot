@@ -234,6 +234,31 @@ MOF_CURRENT_URL = "https://www.mof.go.jp/english/policy/jgbs/reference/interest_
 # a ``startDate`` (``YYYYMM``; ``YYYYQQ`` for a quarterly series, ``YYYY`` for an annual one, measured 2026-11-26); its
 # answer CSV (``jp_data.parse_boj_csv``). Japan's call rate, flow of funds and balance of payments.
 BOJ_DATA_URL = "https://www.stat-search.boj.or.jp/api/v1/getDataCode"
+# Australia (batch 14.3, decisions 194 and 195; Terry, 2026-12-01: the Reserve Bank, the ABS and the AOFM allowed, a
+# few plain requests each, never varying headers). The Reserve Bank's tables F1 and F2 as CSV, read whole: the
+# daily cash rates from 2011 and bond yields from 2013 (``au_data.parse_rba_csv``); their old .xls history is baked
+# once, by the bake alone (``RBA_HISTORY_URLS``, read with xlrd).
+RBA_CSV_URLS = {
+    "f1": "https://www.rba.gov.au/statistics/tables/csv/f1-data.csv",
+    "f2": "https://www.rba.gov.au/statistics/tables/csv/f2-data.csv",
+}
+RBA_HISTORY_URLS = {
+    "f1": "https://www.rba.gov.au/statistics/tables/xls-hist/f01dhist.xls",
+    "f2": "https://www.rba.gov.au/statistics/tables/xls-hist/f02dhist.xls",
+    "f2m": "https://www.rba.gov.au/statistics/tables/xls-hist/f02histhist.xls",
+}
+# The ABS's data API (no key): one dataflow's series by key, from a ``startPeriod`` (2024-Q3, 2024-10); its answer
+# SDMX-CSV, asked by the Accept header the ABS documents (``ABS_API_SESSION``; ``au_data.parse_abs_csv``).
+# Australia's GDP, population, balance of payments and consumer prices. Its robots.txt answers CloudFront's
+# "Request blocked" page while its data answers: not a refusal of the data (measured 2026-12-01).
+ABS_DATA_URL = "https://data.api.abs.gov.au/rest/data/{flow}/{key}"
+# The ABS's site: the latest release of the financial accounts (5232.0: debt) and of the national accounts'
+# income (5206.0: interest), each page linking its spreadsheets in the release's folder (``au_data.release_folder``).
+ABS_SITE = "https://www.abs.gov.au"
+ABS_RELEASE_PAGES = {
+    "finance": ABS_SITE + "/statistics/economy/national-accounts/australian-national-accounts-finance-and-wealth/latest-release",
+    "income": ABS_SITE + "/statistics/economy/national-accounts/australian-national-accounts-national-income-expenditure-and-product/latest-release",
+}
 
 # Each source's name in the message log, by the host its requests go to: a
 # source that fails gets one warning per drawing, which names it once (batch
@@ -259,6 +284,9 @@ SOURCE_NAMES = {
     WEBSTAT_HOST: "Banque de France",
     "www.mof.go.jp": "Ministry of Finance",
     "www.stat-search.boj.or.jp": "Bank of Japan",
+    "www.rba.gov.au": "Reserve Bank of Australia",
+    "data.api.abs.gov.au": "ABS",
+    "www.abs.gov.au": "ABS",
 }
 
 _BROWSER_HEADERS = {
@@ -299,6 +327,12 @@ WEBSTAT_SESSION = requests.Session()
 # it, and the IMF for its consumer prices: a session of their own with python-requests' own headers, the requests
 # the probe of 2026-11-26 was made with; never varied.
 JP_SESSION = requests.Session()
+# Australia's sources (batch 14.3, decision 194): the Reserve Bank and the ABS's site, with python-requests' own
+# headers, as the probe of 2026-12-01 asked them; the ABS's data API with the one header it documents for its CSV
+# answer, as the probe asked it. Never varied.
+AU_SESSION = requests.Session()
+ABS_API_SESSION = requests.Session()
+ABS_API_SESSION.headers.update({"Accept": "application/vnd.sdmx.data+csv"})
 # The quote feed is an extra: one quick try (asked once more only as every
 # request is, RETRY_WAIT_SECONDS), then the chart is drawn without it (with a
 # warning).
@@ -703,6 +737,9 @@ NL_INTEREST_COLUMN = "TTM Dutch Interest Paid (€)"
 # Japan (batch 14.3, decision 188): no interest is drawn (none quarterly), its column named for the kinds alone.
 JP_DEBT_COLUMN = "Total Japanese Debt (¥)"
 JP_INTEREST_COLUMN = "TTM Japanese Interest Paid (¥)"
+# Australia (batch 14.3, decision 195).
+AU_DEBT_COLUMN = "Total Australian Debt (A$)"
+AU_INTEREST_COLUMN = "TTM Australian Interest Paid (A$)"
 
 # --payments[:LIST] (batch 23; Terry, 2026-10-24, decisions 61 and 62): the
 # money coming into a nation against the money going out, as two curves on the
@@ -781,10 +818,11 @@ COMPARE_DEFAULT_CURRENCY = "USD"
 # Each nation's colour on the comparison chart: red for Canada and blue for
 # the U.S., the first two of matplotlib's cycle as they are of the yields';
 # purple for the UK, near-black for Germany, orange for France, green for Portugal, cyan for Italy, olive for Spain,
-# brown for the Netherlands (batch 14.3), pink for Japan (decision 188). A nation added later gets one.
+# brown for the Netherlands (batch 14.3), pink for Japan (decision 188), gold for Australia (decision 195). A nation
+# added later gets one.
 COMPARE_COLOURS = {
     "cdn": "#d62728", "us": "#1f77b4", "uk": "#7b3fa0", "de": "#2b2b2b", "fr": "#ff7f0e", "pt": "#2ca02c", "it": "#17becf",
-    "es": "#bcbd22", "nl": "#8c564b", "jp": "#e377c2",
+    "es": "#bcbd22", "nl": "#8c564b", "jp": "#e377c2", "au": "#d4a017",
 }
 # The base nation (batch 26.3; Terry, 2026-11-12, decision 147: "a “Base
 # nation” option ... One of the nations should be “on” by default"): drawn
@@ -1023,7 +1061,7 @@ PRICE_INDEX_ADJUSTED_TITLE = "Seasonally Adjusted Consumer Price Index"
 PRICE_INDEX_AXIS_LABEL = "Consumer Price Index ({base}, Log Scale)"
 PRICE_INDEX_BASES = {
     "us": "1982-84 = 100", "cdn": "2002 = 100", "uk": "2015 = 100", "de": "2020 = 100", "fr": "2025 = 100", "pt": "2025 = 100",
-    "it": "2025 = 100", "es": "2025 = 100", "nl": "2025 = 100", "jp": "2020 = 100",
+    "it": "2025 = 100", "es": "2025 = 100", "nl": "2025 = 100", "jp": "2020 = 100", "au": "Sep 2025 = 100",
 }
 # The nations whose statistics office publishes a seasonally adjusted index
 # (--cpi:sa): every nation but the UK and France (Eurostat's harmonised index,
@@ -1049,7 +1087,10 @@ POPULATION_AXIS_LABEL = "Population (Persons, Log Scale)"
 # purple; the Canadian dollar's first try, chocolate, was too near the 2-year
 # yield's orange), thinner than the amounts, a day's rate being jagged; held to
 # the next rate, in steps, so an older month's or year's average spans its period.
-FX_COLOURS = {"USD": "#008b8b", "CAD": "#283593", "GBP": "#a0336e", "EUR": "#5b6c2f", "JPY": "#b22222"}  # the yen: firebrick (14.3)
+FX_COLOURS = {
+    "USD": "#008b8b", "CAD": "#283593", "GBP": "#a0336e", "EUR": "#5b6c2f", "JPY": "#b22222",  # the yen: firebrick (14.3)
+    "AUD": "#b8860b",  # the Australian dollar: dark goldenrod (decision 195)
+}
 FX_STYLE = {"linewidth": 1.5} | SERIES_KINDS["fx"].drawstyle
 FX_LABEL = "{own} per {other}"
 FX_TITLE = "Exchange Rate"
@@ -1168,7 +1209,7 @@ SPREAD_AXIS_LABEL = "Yield and Spread (%)"
 # which the window and the page also show right of a nation's Top and Bottom
 # boxes (batch 18.1, Terry 2026-10-14: "a $ (or other national currency
 # symbol) drawn to the right of the Top/Bot value boxes").
-CURRENCY_SYMBOLS = {"CAD": "C$", "USD": "$", "GBP": "£", "EUR": "€", "JPY": "¥"}
+CURRENCY_SYMBOLS = {"CAD": "C$", "USD": "$", "GBP": "£", "EUR": "€", "JPY": "¥", "AUD": "A$"}
 # The symbol a chart converted to another nation's currency writes its
 # amounts with (--master, batch 30): unmistakable there, "US$" on the
 # Canadian chart, where "$" alone would read as Canadian dollars; the U.S.
@@ -1512,6 +1553,28 @@ NATIONS: tuple[Nation, ...] = (
         level_boxes=(("f", "Central"), ("m", "Local")),
         own_defaults=(
             ("yield_terms", ("1y", "3y", "10y", "30y")),
+            ("mortgage_terms", ()),
+            ("spread_pairs", (("10y", "2y"),)),
+        ),
+    ),
+    # Australia (batch 14.3, decision 195): drawn only when asked for;
+    # named by --nations:au (or aus), a value for it alone "--aus:max:8"
+    # (au only in --nations, as Germany's de: --au is --auto-refresh).
+    # Its own readers (ratesplot.au_data): the Reserve Bank's yields at 2,
+    # 3, 5 and 10 years, daily from 1995 (the 10-year monthly from 1969);
+    # 2, 3 and 10 ticked at the start and 10y-2y its spread, as plan batch
+    # 50.2 sets each nation's (the 2-year its shortest). The national
+    # government and state and local government together, "n" as
+    # Canada's non-federal. No mortgage rate (Terry, 2026-12-01). Its
+    # policy rate the cash rate target, the interbank overnight cash rate
+    # its market rate.
+    Nation(
+        "au", "Australia", ("au", "aus"), ("2y", "3y", "5y", "10y"), "Australian",
+        shown_by_default=False, list_only_codes=("au",), market_timezone="Australia/Sydney", currency="AUD",
+        overnight_rate="cash rate",
+        level_boxes=(("f", "National"), ("n", "State & local")),
+        own_defaults=(
+            ("yield_terms", ("2y", "3y", "10y")),
             ("mortgage_terms", ()),
             ("spread_pairs", (("10y", "2y"),)),
         ),
@@ -2261,6 +2324,28 @@ JP = CountryMetadata(
     component_debt_title="{} Japanese Public Debt",
 )
 
+# Australia (batch 14.3, decision 195, ratesplot.au_data).
+AU = CountryMetadata(
+    key="au",
+    country_name="Australia",
+    currency_prefix=CURRENCY_SYMBOLS["AUD"],
+    # The Reserve Bank's yields on Australian Government bonds, interpolated.
+    yield_title="Australian Government Bond Yields",
+    title_nation="Australian",
+    title_short="AUS",
+    debt_column=AU_DEBT_COLUMN,
+    # General government's loans and debt securities in the ABS's financial
+    # accounts (au_data).
+    debt_label="Australian General Government Debt (loans and securities)",
+    debt_title="Australian General Government Debt",
+    interest_column=AU_INTEREST_COLUMN,
+    interest_label="TTM Interest Paid",
+    # The national government, and state and local government together.
+    level_names=(("f", "National"), ("n", "State and Local"), ("p", "State"), ("m", "Local")),
+    component_debt_label="{} Australian Public Debt",
+    component_debt_title="{} Australian Public Debt",
+)
+
 
 def macro_column_kind(column: str) -> SeriesKind:
     """The kind (``SERIES_KINDS``, batch 42.1) of the series a right-axis column holds, for any nation; a column untagged is an error.
@@ -2270,7 +2355,7 @@ def macro_column_kind(column: str) -> SeriesKind:
     """
     keys = {component_column(kind, letter): f"{kind}_{letter}" for kind in ("debt", "interest") for letter in COMPONENT_LETTERS}
     keys |= dict(zip(PAYMENTS_COLUMNS, _PAYMENTS_KEYS))
-    for metadata in (CDN, US, UK, DE, FR, PT, IT, ES, NL, JP):
+    for metadata in (CDN, US, UK, DE, FR, PT, IT, ES, NL, JP, AU):
         keys |= {metadata.debt_column: "debt", metadata.gdp_column: "gdp", metadata.interest_column: "interest"}
         if metadata.federal_debt_column is not None:
             keys[metadata.federal_debt_column] = "federal_debt"
@@ -2421,6 +2506,8 @@ class PlotConfig:
     show_nl: bool = False
     # Japan's chart (batch 14.3): only when asked for (--nations:jp).
     show_jp: bool = False
+    # Australia's chart (batch 14.3): only when asked for (--nations:au).
+    show_au: bool = False
     # --debt:LETTERS / --interest:LETTERS: the levels of government to split
     # debt and interest into, as letters from COMPONENT_LETTERS in that order
     # ("" = the aggregate lines).
