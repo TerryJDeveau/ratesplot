@@ -258,7 +258,7 @@ CASES: list[list[str]] = [
     # case; a bare "$", another currency, none, or no value refused; no nation's own (--us:master); the last given
     # wins; taken with -r and with one nation, where it changes nothing (the record shows the field kept).
     ["--master:USD"], ["--mas:usd"], ["--mast:Cad"], ["--MASTER:gbp"], ["--master:EUR"], ["--master:US$"], ["--master:C$"],
-    ["--master:£"], ["--master:€"], ["--ma:usd"], ["--ma:8"], ["--master:$"], ["--master:JPY"], ["--master:AUD"], ["--master:A$"], ["--master:"], ["--master"],
+    ["--master:£"], ["--master:€"], ["--ma:usd"], ["--ma:8"], ["--master:$"], ["--master:JPY"], ["--master:"], ["--master"],
     ["--master:usd20t"], ["--us:master:usd"], ["--master:usd", "--master:cad"], ["--master:usd", "-r"], ["--master:usd", "-u"],
     ["--na:ca,us,gb,de", "--master:gbp", "--top:20t"], ["master:usd"],
     # Batch 13.6: the U.S. 3-year, named for the U.S. alone, in a spread of its own, and taken out again;
@@ -422,7 +422,7 @@ CASES: list[list[str]] = [
     ["--na:au", "--policy"], ["--na:au", "--po:target,market"], ["--na:au", "--cpi:sa"], ["--na:au", "--inf"],
     ["--na:au", "--master:aud"], ["--na:us,au", "--master:A$"], ["--na:jp,au", "--com"], ["--na:jp,au", "--com:mortgage"],
     ["--na:us,au", "--com", "--base:au"], ["--na:us,au", "--com", "--base:aus"], ["--austr:max:6"], ["--ausx:max:6"],
-    ["--na:au", "--aus:top:USD2t"], ["--na:au,jp", "--aus:max:9", "--jp:max:6"],
+    ["--na:au", "--aus:top:USD2t"], ["--na:au,jp", "--aus:max:9", "--jp:max:6"], ["--master:AUD"], ["--master:A$"],
 ]
 
 
