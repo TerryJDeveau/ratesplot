@@ -815,6 +815,30 @@ def check_fr(check: Check) -> None:
           (address(page), drawn))
 
 
+def check_es(check: Check) -> None:
+    """51.3: Spain's section draws: its three daily terms, its own default spread 10y-3y once, its policy boxes; a spread ticked is drawn."""
+    page = new_page("--yield --spreads --na:es --e:2026-09-01")
+    check("no exception (the spread 10y-3y once: a key twice stopped the page)", not page.exception, page.exception)
+    check("one chart drawn", charts_shown(page) == 1, charts_shown(page))
+    keys = [box.key for box in page.checkbox if box.key]
+    offered = sorted(key for key in keys if key.startswith("choice:es:yields:"))
+    check("Spain offers its three terms", offered == sorted(f"choice:es:yields:{term}" for term in ("3y", "5y", "10y")), offered)
+    ticked = [term for term in ("3y", "5y", "10y") if page.checkbox(key=f"choice:es:yields:{term}").value]
+    check("the 3- and 10-year ticked at the start", ticked == ["3y", "10y"], ticked)
+    spreads = [key for key in keys if key.startswith("choice:es:spread-pairs:")]
+    check("its spreads 10y-3y, its own default, ticked, then 10y-5y, each once",
+          spreads == ["choice:es:spread-pairs:10y-3y", "choice:es:spread-pairs:10y-5y"]
+          and page.checkbox(key="choice:es:spread-pairs:10y-3y").value and not page.checkbox(key="choice:es:spread-pairs:10y-5y").value,
+          spreads)
+    check("its policy boxes drawn after them", "choice:es:policy-terms:market" in keys, sorted(key for key in keys if key.startswith("choice:es:policy")))
+    page.checkbox(key="choice:es:spread-pairs:10y-5y").check()
+    page.run()
+    tokens = address(page).split()
+    drawn = drawn_config(config_from_choices(*sort_tokens(tokens)[:2]), "es").spread_pairs
+    check("10y-5y ticked: drawn with 10y-3y", not page.exception and set(drawn) == {("10y", "3y"), ("10y", "5y")} and charts_shown(page) == 1,
+          (address(page), drawn))
+
+
 def check_none_lists(check: Check) -> None:
     """2026-10-07: a list that leaves a nation none of its terms: its boxes all unticked, the address kept, a warning logged."""
 
@@ -2871,7 +2895,7 @@ def check_batch503(check: Check) -> None:
 
 PAGE_CHECKS = (
     check_address_and_rules, check_bad_addresses, check_view_buttons, check_calendars, check_size_boxes, check_choice_boxes,
-    check_nation_sections, check_uk, check_de, check_fr, check_none_lists, check_greyed, check_wrong_fields, check_layout,
+    check_nation_sections, check_uk, check_de, check_fr, check_es, check_none_lists, check_greyed, check_wrong_fields, check_layout,
     check_batch15, check_batch9, check_batch94, check_batch17, check_batch91, check_batch95, check_batch104, check_batch105,
     check_batch18, check_batch11, check_batch112, check_batch113, check_batch117, check_batch247, check_batch246,
     check_batch281, check_batch28s2, check_batch283, check_batch284, check_batch291, check_batch292, check_batch293,

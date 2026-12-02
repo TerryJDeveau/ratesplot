@@ -1169,7 +1169,10 @@ def choice_rows(option: Option, text: str, nation: Nation | None = None) -> list
     boxes its chart can draw, without the rows' captions ("U.S. only",
     "Canada"), which say whose they are, and in its own words where it has
     them ("market (SONIA)", ``_nation_box``). The real yields' row keeps its
-    caption (batch 13.3), which says what they are, not whose.
+    caption (batch 13.3), which says what they are, not whose. A nation's
+    own default that no offered row holds (Spain's spread 10y-3y, batch
+    51.3) is a row of its own, first, as the defaults' row is for every
+    chart: never an "other", which the page adds again from what it was given.
     """
     rows = [(caption, list(boxes)) for caption, boxes in option.choices]
     if nation is not None:
@@ -1178,6 +1181,9 @@ def choice_rows(option: Option, text: str, nation: Nation | None = None) -> list
             for caption, boxes in rows
         ]
         rows = [row for row in rows if row[1]]
+        offered = {value for _caption, boxes in rows for value, _box in boxes}
+        own = [(value, value.replace("-", "–")) for value in choice_values(option, "", nation) if value not in offered]
+        rows = ([("", own)] if own else []) + rows
     offered = {value for _caption, boxes in rows for value, _box in boxes}
     others = [(value, value.replace("-", "–")) for value in choice_values(option, text, nation) if value not in offered]
     return rows + ([("other", others)] if others else [])
