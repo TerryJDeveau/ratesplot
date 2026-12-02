@@ -2879,7 +2879,8 @@ def check_batch503(check: Check) -> None:
     maximum = at.text_input(key="value:jp:max")
     check("Japan's Max: the general text, More at the limits' top", "in yen" not in maximum.help
           and maximum.help.endswith("[More](?help=limits)"), maximum.help[-80:])
-    for topic, headings in (("yields", ("## Italy, Spain and the Netherlands", "## Japan", "## Australia")),
+    # Spain's yields a section of their own since 51.3 (9.25), Italy and the Netherlands sharing one.
+    for topic, headings in (("yields", ("## Spain", "## Italy and the Netherlands", "## Japan", "## Australia")),
                             ("spreads", ("## Japan", "## Australia")),
                             ("policy-rates", ("## France, Portugal, Italy, Spain and the Netherlands",)),
                             ("levels", ("## France", "## Portugal", "## Italy", "## Spain", "## The Netherlands", "## Japan",
