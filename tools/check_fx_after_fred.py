@@ -1,0 +1,151 @@
+#!/usr/bin/env python3
+"""Check the exchange rates after FRED's last day (batch 51.1, ``ratesplot.fx``), with no network.
+
+FRED's rates and Valet's group of daily rates are stood in for by made-up series, so these hold whatever the sources
+say today:
+
+* a date FRED reaches: FRED's rate, and Valet not asked (no chart ending before FRED's last day changes, and none asks
+  anything new);
+* a date past FRED's last day: Valet's latest on or before it, named "Bank of Canada FXUSDCAD" (the Canadian dollar)
+  or "... over FXEURCAD" (through the Canadian dollar), its value Canadian dollars per U.S. dollar over Canadian
+  dollars per unit; Valet's days on or before FRED's last never read;
+* a date past FRED's last day before Valet's first day after it (a weekend): FRED's rate;
+* ``rate`` between two currencies past FRED's last day: the cross of Valet's two;
+* ``units_per_usd_history`` and ``units_per_unit``: Valet's days after FRED's last added only with ``until`` past it,
+  and only to ``until``;
+* Valet failing: FRED's rates, and its warning written once in a drawing however often a rate is asked.
+
+    python tools/check_fx_after_fred.py
+
+Exit status 0 only if every check passes.
+"""
+from __future__ import annotations
+
+import contextlib
+import io
+import sys
+from pathlib import Path
+
+import pandas as pd
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+
+from ratesplot import fx, http  # noqa: E402
+from ratesplot.config import DATE_COLUMN  # noqa: E402
+
+failures = 0
+passed = 0
+
+
+def check(name: str, ok: bool, detail: object = "") -> None:
+    global failures, passed
+    if ok:
+        passed += 1
+        print(f"ok   {name}")
+    else:
+        failures += 1
+        print(f"FAIL {name}  [{detail}]")
+
+
+# FRED's daily rates to Monday 2026-11-23, made up: CAD 1.40, USD per EUR 1.10, USD per GBP 1.30, JPY 150,
+# USD per AUD 0.65, each the same every business day.
+FRED_DAYS = pd.bdate_range("2026-11-02", "2026-11-23")
+FRED_LAST = FRED_DAYS[-1]
+FRED_VALUES = {"DEXCAUS": 1.40, "DEXUSEU": 1.10, "DEXUSUK": 1.30, "DEXJPUS": 150.0, "DEXUSAL": 0.65, "EXGEUS": 2.0}
+
+
+fred_asked: list[str] = []
+
+
+def fake_fred(series_id: str, revised: bool = False, stopped: pd.Timestamp | None = None) -> pd.DataFrame:
+    fred_asked.append(series_id)
+    days =pd.date_range("1990-01-01", "2001-12-01", freq="MS") if series_id == "EXGEUS" else FRED_DAYS
+    return pd.DataFrame({DATE_COLUMN: days, series_id: FRED_VALUES[series_id]})
+
+
+# Valet's group from 2026-11-16 to Tuesday 2026-12-01: CAD per USD 1.40 to FRED's last day, then 1.41, 1.42 ...;
+# CAD per EUR 1.50 throughout, so after FRED's last the euro's units per U.S. dollar are 1.41/1.50 and so on.
+VALET_DAYS = pd.bdate_range("2026-11-16", "2026-12-01")
+asked: list[str] = []
+valet_fails = False
+
+
+def fake_valet(group: str, start: str) -> pd.DataFrame:
+    asked.append(start)
+    if valet_fails:
+        raise RuntimeError("Valet down (made up)")
+    after = (VALET_DAYS > FRED_LAST).cumsum()
+    frame = pd.DataFrame({
+        "FXUSDCAD": [1.40 + 0.01 * n for n in after],
+        "FXEURCAD": 1.50, "FXGBPCAD": 1.80, "FXJPYCAD": 0.0095, "FXAUDCAD": 0.92,
+    }, index=VALET_DAYS)
+    return frame[frame.index >= pd.Timestamp(start)]
+
+
+fx.fred_series = fake_fred
+fx.valet_group_download = fake_valet
+
+# A date FRED reaches.
+asked.clear()
+found = fx.units_per_usd("CAD", pd.Timestamp("2026-11-20"))
+check("a date FRED reaches: FRED's rate", found is not None and found.value == 1.40 and found.source == "FRED DEXCAUS", found)
+check("a day FRED has a rate for: FRED asked once, as before batch 51.1 (no look for its last day)", fred_asked == ["DEXCAUS"], fred_asked)
+found = fx.units_per_usd("CAD", FRED_LAST)
+check("FRED's last day itself: FRED's rate", found is not None and found.source == "FRED DEXCAUS" and found.dated == FRED_LAST, found)
+check("Valet not asked for a date FRED reaches", asked == [], asked)
+
+# Past FRED's last day.
+found = fx.units_per_usd("CAD", pd.Timestamp("2026-12-01"))
+check("past FRED's last day: Valet's latest, named", found is not None and abs(found.value - 1.46) < 1e-9
+      and found.dated == pd.Timestamp("2026-12-01") and found.source == "Bank of Canada FXUSDCAD", found)
+check("Valet asked from a week before FRED's last day", asked[-1:] == [(FRED_LAST - pd.Timedelta(days=7)).strftime("%Y-%m-%d")], asked)
+found = fx.units_per_usd("EUR", pd.Timestamp("2026-11-26"))
+check("the euro through the Canadian dollar: FXUSDCAD over FXEURCAD", found is not None and abs(found.value - 1.43 / 1.50) < 1e-9
+      and found.source == "Bank of Canada FXUSDCAD over FXEURCAD", found)
+found = fx.units_per_usd("GBP", pd.Timestamp("2026-11-29"))  # a Sunday: Friday's
+check("a weekend past FRED's last day: Valet's Friday", found is not None and found.dated == pd.Timestamp("2026-11-27")
+      and abs(found.value - 1.44 / 1.80) < 1e-9, found)
+cross = fx.rate("EUR", "CAD", pd.Timestamp("2026-12-01"))
+check("rate between two currencies past FRED's last day: Valet's cross (CAD per EUR 1.50)", cross is not None and abs(cross.value - 1.50) < 1e-9, cross)
+usd = fx.rate("CAD", "USD", pd.Timestamp("2026-12-01"))
+check("U.S. dollars per Canadian dollar past FRED's last day", usd is not None and abs(usd.value - 1 / 1.46) < 1e-9 and usd.source == "Bank of Canada FXUSDCAD", usd)
+
+# A Saturday right after FRED's last (a Monday here would be Valet's next day): none after it yet on a weekend before.
+saved = VALET_DAYS
+VALET_DAYS = pd.bdate_range("2026-11-16", "2026-11-23")  # Valet no further than FRED yet
+found = fx.units_per_usd("CAD", pd.Timestamp("2026-11-24"))
+check("past FRED's last day, Valet with no day after it yet: FRED's rate", found is not None and found.source == "FRED DEXCAUS", found)
+VALET_DAYS = saved
+
+# Histories.
+asked.clear()
+history = fx.units_per_usd_history("CAD")
+check("a history without until: FRED's alone, Valet not asked", history.index[-1] == FRED_LAST and asked == [], (history.index[-1], asked))
+history = fx.units_per_usd_history("CAD", until=pd.Timestamp("2026-11-20"))
+check("a history with until FRED reaches: Valet not asked", history.index[-1] == FRED_LAST and asked == [], (history.index[-1], asked))
+history = fx.units_per_usd_history("CAD", until=pd.Timestamp("2026-11-27"))
+tail = history[history.index > FRED_LAST]
+check("a history with until past FRED's last: Valet's days after it, to until",
+      list(tail.index) == list(pd.bdate_range("2026-11-24", "2026-11-27")) and abs(tail.iloc[-1] - 1.44) < 1e-9, tail)
+fred_part = history[(history.index >= FRED_DAYS[0]) & (history.index <= FRED_LAST)]
+check("FRED's days kept as they were", len(fred_part) == len(FRED_DAYS) and (fred_part == 1.40).all(), fred_part.tail(3))
+cross_history = fx.units_per_unit("CAD", "EUR", until=pd.Timestamp("2026-12-01"))
+check("units_per_unit with until: the cross after FRED's last (CAD per EUR 1.50)",
+      cross_history.index[-1] == pd.Timestamp("2026-12-01") and abs(cross_history.iloc[-1] - 1.50) < 1e-9, cross_history.tail(2))
+plain = fx.units_per_unit("CAD", "EUR")
+check("units_per_unit without until: FRED's last day its last", plain.index[-1] == FRED_LAST, plain.index[-1])
+
+# Valet failing: FRED's rate, its warning once in a drawing.
+valet_fails = True
+out = io.StringIO()
+with contextlib.redirect_stdout(out), http.drawing_downloads():
+    first = fx.units_per_usd("CAD", pd.Timestamp("2026-12-01"))
+    second = fx.units_per_usd("EUR", pd.Timestamp("2026-12-01"))
+written = out.getvalue().count("Bank of Canada's daily exchange rates unavailable")
+check("Valet failing: FRED's rates", first is not None and first.source == "FRED DEXCAUS" and second is not None
+      and second.source == "FRED DEXUSEU", (first, second))
+check("Valet failing: its warning once in a drawing", written == 1, out.getvalue())
+
+print(f"\n{passed} of {passed + failures} checks passed")
+sys.exit(1 if failures else 0)
