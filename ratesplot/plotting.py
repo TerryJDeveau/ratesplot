@@ -1405,7 +1405,7 @@ def _fx_curves(key: str, config: PlotConfig) -> tuple[ExtraCurve, ...]:
         return ()
     rates: dict[str, pd.Series] = {}
     for other in others:
-        values = units_per_unit(own, other)
+        values = units_per_unit(own, other, until=config.end)  # Valet's days after FRED's last, to the End (batch 51.1)
         label = FX_LABEL.format(own=own, other=other)
         if values.empty:
             print(f"  Warning: no exchange rate of {label}; it is not drawn.")

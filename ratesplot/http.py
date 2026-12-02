@@ -399,6 +399,21 @@ def baked_alone(label: str, failure: Exception, last: pd.Timestamp) -> None:
         drawing.fallback(_source_named(label), why).baked.setdefault(label, last)
 
 
+def warn_once(text: str) -> None:
+    """Write warning line ``text`` once in the drawing under way, whoever asks for it again; at once outside a drawing (batch 51.1).
+
+    For a source asked for each chart of a drawing, whose failure would
+    otherwise be written once per chart (``fx``'s newer rates).
+    """
+    drawing = getattr(_log_state, "drawing", None)
+    if drawing is not None:
+        with drawing.lock:
+            if text in drawing.warned:
+                return
+            drawing.warned.add(text)
+    print(text)
+
+
 def _why(failure: BaseException) -> str:
     return str(failure) or type(failure).__name__
 
@@ -524,6 +539,8 @@ class _Drawing:
     requests: list[tuple[str | None, tuple, float]] = field(default_factory=list)
     asked: dict[str, set[tuple]] = field(default_factory=dict)
     quote_seconds: float = 0.0
+    # The warnings ``warn_once`` has written in this drawing (batch 51.1).
+    warned: set[str] = field(default_factory=set)
 
     def copies_used(self) -> list[str]:
         """The sources drawn from their last good copies, each with the copy's date: "FRED Treasury yields (2026-10-21 18:30 UTC)"."""

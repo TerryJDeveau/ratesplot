@@ -61,7 +61,7 @@ import pandas as pd
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from ratesplot import announced, au_data, bake, baked, cdn_data, de_archive_data, de_data, euro_data, jp_data, latest, payments, prices, rates, uk_archive_data, uk_data, us_data  # noqa: E402
+from ratesplot import announced, au_data, bake, baked, cdn_data, de_archive_data, de_data, euro_data, fx, jp_data, latest, payments, prices, rates, uk_archive_data, uk_data, us_data  # noqa: E402
 from ratesplot.cli import parse_args  # noqa: E402
 from ratesplot.config import (  # noqa: E402
     CDN_DEBT_COLUMN,
@@ -224,6 +224,18 @@ def _cdn_population(_config: PlotConfig) -> tuple[pd.Timestamp | None, str]:
 def _market_debt(_config: PlotConfig) -> tuple[pd.Timestamp | None, str]:
     market = latest.cdn_market_debt(TODAY - pd.Timedelta(days=400))
     return _last(market), f"C${market.iloc[-1] / 1e12:.3f} trillion, from {market.index[0]:%Y-%m-%d}"
+
+
+def _fx_after_fred(_config: PlotConfig) -> tuple[pd.Timestamp | None, str]:
+    """Batch 51.1: each currency's newest day from Valet's daily rates after FRED's last (``fx._valet_after``), FRED's last beside it; the stalest of the five."""
+    lasts, notes = [], []
+    for currency in fx.VALET_FX_COLUMNS:
+        fred_last = fx._fred_last(currency)
+        newer = fx._valet_after(currency, fred_last)
+        newest = newer.index[-1] if not newer.empty else fred_last
+        lasts.append(newest)
+        notes.append(f"{currency} FRED to {fred_last:%Y-%m-%d}, Valet to {newest:%Y-%m-%d}")
+    return min(lasts), "; ".join(notes)
 
 
 def _ons_sooner(cdids: tuple[str, ...]) -> Callable[[PlotConfig], tuple[pd.Timestamp | None, str]]:
@@ -1032,6 +1044,7 @@ CHECKS: tuple[Check, ...] = (
     Check("boc", "Bank of Canada benchmark yields and daily 3-month bill (Valet)", DAILY, _cdn_yields),
     Check("boc_more", "Bank of Canada 1m 6m 1y bills, 3y 7y benchmarks (Valet; --yields:LIST)", DAILY, _cdn_extra_yields),
     Check("boc_debt", "Bank of Canada: GoC market debt outstanding (Valet)", DAILY, _market_debt),
+    Check("boc_fx", "Bank of Canada daily exchange rates after FRED's H.10 (Valet; master currency, comparison, --fx)", DAILY, _fx_after_fred),
     Check("statcan_debt", "StatCan 36-10-0467 general government gross debt", QUARTERLY, _cdn_column(cdn_data.fetch_cdn_debt, CDN_DEBT_COLUMN)),
     Check("statcan_gdp", "StatCan 36-10-0104 GDP", QUARTERLY, _cdn_column(cdn_data.fetch_cdn_gdp, GDP_COLUMN)),
     Check("statcan_interest", "StatCan 10-10-0015 interest", QUARTERLY, _cdn_column(cdn_data.fetch_cdn_interest, CDN_INTEREST_COLUMN)),
