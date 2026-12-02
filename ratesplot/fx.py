@@ -28,7 +28,21 @@ The six are baked with FRED's other series (``us_data.fred_series``,
 recent part, and nothing for a chart that ended more than a year ago
 (``baked.chart_ending``). Measured 2026-10-23: the daily rates' newest value
 was a week old (2026-10-16), FRED publishing the Federal Reserve's H.10 on
-Mondays; a chart ending today is converted at that rate.
+Mondays; on 2026-12-01 its newest was 2026-11-23, for every currency.
+
+After FRED's last day (batch 51.1, decision 198), the Bank of Canada's
+daily rates on Valet (``_valet_after``: the group FX_RATES_DAILY, each
+currency in Canadian dollars, FXUSDCAD the U.S. dollar's), through the
+Canadian dollar, published each business day about 16:30 ET; so a chart
+ending today is converted at the last business day's rate. Asked only for a
+date past FRED's last day, so no chart ending before it changes. Measured
+2026-12-01 over 2017-01-03 to 2026-11-23 (``G:\\Research\\Claude\\ratesplot_b511\\
+measure_fx.py``), each currency's units per U.S. dollar against FRED's on
+the days both have: the median of the absolute difference 0.051 % (the yen)
+to 0.066 % (the Australian dollar), 95 % of days within 0.17 % to 0.22 %;
+the ECB's euro reference rates, through the euro, 0.145 % to 0.184 %, 95 %
+within 0.54 % to 0.68 %. If Valet fails, FRED's rates alone, with a warning
+once a drawing.
 
 Before FRED's, the older rates (batch 18.4, ``_OLDER``), baked with the
 nations' history, so a chart before 1971 converts too. Each source is used
@@ -66,7 +80,9 @@ from dataclasses import dataclass
 import pandas as pd
 
 from .cdn_archive_data import EMBEDDED_CDN_PER_USD_HISTORY
+from .cdn_data import valet_group_download
 from .config import DATE_COLUMN, DEM_PER_EUR
+from .http import downloads_of, warn_once
 from .uk_archive_data import (
     EMBEDDED_UK_CAD_PER_GBP_HISTORY,
     EMBEDDED_UK_DEM_PER_GBP_HISTORY,
@@ -85,6 +101,14 @@ FX_USD_PER_AUD = "DEXUSAL"
 FX_DEM_ENDED = pd.Timestamp("2001-12-01")
 # Every FRED series read here, for the bake (``bake.fred_baked_codes``).
 FX_SERIES = (FX_CAD_PER_USD, FX_USD_PER_GBP, FX_USD_PER_EUR, FX_DEM_PER_USD, FX_JPY_PER_USD, FX_USD_PER_AUD)
+# After FRED's last day (batch 51.1): Valet's group of daily rates, each currency's column (Canadian dollars per unit;
+# the U.S. dollar's is the Canadian dollar's own rate), asked from a week before FRED's last day, so that the answer
+# holds a value even when the days after it hold none yet (Valet refuses an answer with no values:
+# ``cdn_data.valet_group_download``), and only its days after FRED's last are read.
+VALET_FX_GROUP = "FX_RATES_DAILY"
+VALET_FX_COLUMNS = {"CAD": "FXUSDCAD", "EUR": "FXEURCAD", "GBP": "FXGBPCAD", "JPY": "FXJPYCAD", "AUD": "FXAUDCAD"}
+VALET_FX_LOOKBACK_DAYS = 7
+VALET_FX_LABEL = "Bank of Canada daily exchange rates"
 
 # The Canadian dollar's first month, and its gold par with the pound until
 # J562 begins in 1913: $4.86 2/3 per pound.
@@ -191,19 +215,63 @@ def _from_fred(currency: str, on: pd.Timestamp) -> Rate | None:
     raise ValueError(f"no exchange rate for {currency!r}")
 
 
+def _fred_last(currency: str) -> pd.Timestamp:
+    """The last day of ``currency``'s daily rate on FRED (its H.10 series)."""
+    return _from_fred_history(currency)[0].index.max()
+
+
+def _valet_source(currency: str) -> str:
+    """How the message log names a rate from Valet: "Bank of Canada FXUSDCAD", "Bank of Canada FXUSDCAD over FXEURCAD"."""
+    cad = VALET_FX_COLUMNS["CAD"]
+    return f"Bank of Canada {cad}" if currency == "CAD" else f"Bank of Canada {cad} over {VALET_FX_COLUMNS[currency]}"
+
+
+def _valet_after(currency: str, last: pd.Timestamp) -> pd.Series:
+    """``currency``'s units per U.S. dollar from Valet's daily rates on the days after ``last`` (FRED's last day), oldest first (batch 51.1).
+
+    Through the Canadian dollar: Canadian dollars per U.S. dollar over
+    Canadian dollars per unit. One request a drawing (cached and kept as the
+    others are). Empty where Valet has no day after ``last`` yet, or fails:
+    FRED's rates are then used alone, with a warning once a drawing.
+    """
+    start = (last - pd.Timedelta(days=VALET_FX_LOOKBACK_DAYS)).strftime("%Y-%m-%d")
+    try:
+        with downloads_of(VALET_FX_LABEL):
+            frame = valet_group_download(VALET_FX_GROUP, start)
+        cad_per_usd = frame[VALET_FX_COLUMNS["CAD"]]
+        values = cad_per_usd if currency == "CAD" else cad_per_usd / frame[VALET_FX_COLUMNS[currency]]
+    except Exception as exc:  # noqa: BLE001 - any failure: FRED's rates alone, as before batch 51.1
+        warn_once(f"  Warning: the Bank of Canada's daily exchange rates unavailable ({exc}); FRED's rates used, to their last day.")
+        return pd.Series(dtype=float, index=pd.DatetimeIndex([]))  # dated, so it compares with a date as Valet's answer does
+    values = values.dropna().astype(float)
+    values.index = pd.to_datetime(values.index)
+    return values[values.index > last].sort_index()
+
+
+def _after_fred(currency: str, on: pd.Timestamp) -> Rate | None:
+    """``currency``'s units per U.S. dollar on ``on`` from Valet, where ``on`` is past FRED's last day and Valet has a day after it by then; else None (batch 51.1)."""
+    last = _fred_last(currency)
+    if on <= last:
+        return None
+    return _latest_value(_valet_after(currency, last), on, _valet_source(currency))
+
+
 def units_per_usd(currency: str, on: pd.Timestamp) -> Rate | None:
     """Return how many units of ``currency`` a U.S. dollar was worth on ``on`` (the latest rate by then), or None if none is known.
 
-    ``currency`` is an ISO 4217 code of ``config.CURRENCY_SYMBOLS``. FRED's
-    rates first, then the older ones (``_older``): a source is read only
-    where every newer one has no rate yet, so each is used only before the
-    next begins.
+    ``currency`` is an ISO 4217 code of ``config.CURRENCY_SYMBOLS``. Valet's
+    daily rates after FRED's last day (batch 51.1), FRED's rates, then the
+    older ones (``_older``): a source is read only where every newer one has
+    no rate yet, so each is used only before the next begins.
     """
     if currency == "USD":
         return Rate(1.0, on, "")
     found = _from_fred(currency, on)
     if found is not None:
-        return found
+        # Only a date FRED has no rate for (a weekend, a holiday, or past its last day) can be past its last day: FRED
+        # is then asked for its last day, and Valet only if ``on`` is past it, so a chart ending on a day FRED has
+        # asks nothing more than before batch 51.1.
+        return (_after_fred(currency, on) if found.dated < on else None) or found
     for older in _older(currency):
         found = _latest_value(older.values, on, older.source)
         if found is not None:
@@ -242,13 +310,15 @@ def _from_fred_history(currency: str) -> list[pd.Series]:
     raise ValueError(f"no exchange rate for {currency!r}")
 
 
-def units_per_usd_history(currency: str) -> pd.Series:
+def units_per_usd_history(currency: str, until: pd.Timestamp | None = None) -> pd.Series:
     """Return ``currency``'s units per U.S. dollar on every date its sources give one, oldest first (batch 14.2).
 
     ``units_per_usd``'s sources joined, newest first: each is read only
     before the first date of the ones after it, so a date's value is the one
     ``units_per_usd`` gives on it. A monthly or yearly average is dated by its
-    period's first day, as the older sources are.
+    period's first day, as the older sources are. With ``until`` past FRED's
+    last day, Valet's days after it are added, to ``until`` (batch 51.1); no
+    ``until``, or one FRED reaches, asks Valet nothing.
     """
     joined: pd.Series | None = None
     for part in [*_from_fred_history(currency), *(older.values for older in _older(currency))]:
@@ -258,26 +328,31 @@ def units_per_usd_history(currency: str) -> pd.Series:
         joined = part if joined is None else pd.concat([part.loc[part.index < joined.index[0]], joined])
     if joined is None:
         return pd.Series(dtype=float)
+    last = joined.index[-1]
+    if until is not None and until > last:
+        newer = _valet_after(currency, last)
+        joined = pd.concat([joined, newer[newer.index <= until]])
     return joined.rename(None).rename_axis(None)
 
 
-def units_per_unit(own: str, other: str) -> pd.Series:
+def units_per_unit(own: str, other: str, until: pd.Timestamp | None = None) -> pd.Series:
     """Return the units of currency ``own`` one unit of ``other`` was worth, by date, from the first date both have a rate (batch 14.2, --fx).
 
     Through the U.S. dollar, as ``rate`` takes it: on each date either
     currency has a rate, each one's latest by then, so the cross rate of a
     daily rate and a monthly average (the mark's, before the euro's daily
     rate in 1999) changes with each. "CAD per USD": ``units_per_unit("CAD",
-    "USD")``.
+    "USD")``. ``until``, the chart's End: Valet's days after FRED's last
+    added to it (``units_per_usd_history``, batch 51.1).
     """
     if own == other:
         raise ValueError(f"no exchange rate of {own!r} with itself")
     if other == "USD":
-        return units_per_usd_history(own)
-    per_other = units_per_usd_history(other)
+        return units_per_usd_history(own, until)
+    per_other = units_per_usd_history(other, until)
     if own == "USD":
         return (1.0 / per_other).rename(None)
-    per_own = units_per_usd_history(own)
+    per_own = units_per_usd_history(own, until)
     if per_own.empty or per_other.empty:
         return pd.Series(dtype=float)
     dates = per_own.index.union(per_other.index)
