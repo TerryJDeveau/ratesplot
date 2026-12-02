@@ -679,6 +679,12 @@ CASES: dict[str, list[str]] = {
     "cmp_gdp_eur_own_pc": ["--na:ca,us,gb,de", "--com:gdp", "--master:EUR", "--compare-p", "-s:1995"],
     "cmp_debt_pc_own_total": ["--na:ca,us", "--com:debt", "-p", "--no-compare-p", "-s:2000"],
     "cmp_cur_own_pc_con": ["--na:us,gb", "--com:current", "--compare-p", "--compare-c", "-s:2000"],
+    # Batch 51.3 (decision 202): Spain's daily yields from the Banco de España: its three terms from 1985, the 10-year
+    # the OECD's monthly averages before 1991-11-11, the 3- and 5-year's gaps before 1996 breaks; its default spread
+    # 10y-3y; its 3-year compared with Portugal's and Germany's.
+    "es_daily_1985": ["--na:es", "--y:3,5,10", "--no-debt", "--no-gdp", "--no-interest", "-s:1985"],
+    "es_spread": ["--na:es", "--sp", "-l", "-s:2005"],
+    "cmp_3y_es": ["--na:de,pt,es", "--com:3y", "-s:2000"],
 }
 
 

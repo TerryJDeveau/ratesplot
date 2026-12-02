@@ -3419,11 +3419,11 @@ def check_batch133(check: Check) -> None:
     """Batch 13.3: the real yields as terms of their own: each panel offers its nation's, none ticked; a box ticked is written and drawn, dashed, in its nominal term's colour; a real yield alone."""
     with window(f"--na:ca,us,gb,de -s:2015 --no-gdp --no-debt --no-interest {END}") as w:
         app = w.app
-        # A nation offering one yield term has no list in its panel (Italy's, Spain's and the Netherlands' 10-year,
-        # batch 14.3); Portugal's five daily terms have one since 9.13, France's eight since 9.14.
+        # A nation offering one yield term has no list in its panel (Italy's and the Netherlands' 10-year, batch 14.3);
+        # Portugal's five daily terms have one since 9.13, France's eight since 9.14, Spain's three since 9.25.
         listed = tuple(n for n in NATION_KEYS if f"{n}:yields" in app.choice_editors)
-        check("Italy, Spain and the Netherlands: one term, no yields list; Portugal's and France's listed",
-              not {"it", "es", "nl"} & set(listed) and {"pt", "fr"} <= set(listed) and len(listed) == len(NATION_KEYS) - 3,
+        check("Italy and the Netherlands: one term, no yields list; Portugal's, France's and Spain's listed",
+              not {"it", "nl"} & set(listed) and {"pt", "fr", "es"} <= set(listed) and len(listed) == len(NATION_KEYS) - 2,
               listed)
 
         def editor(nation: str):
@@ -3432,6 +3432,9 @@ def check_batch133(check: Check) -> None:
         pt_boxes = {value: box.get() for value, box in editor("pt").boxes.items()}
         check("Portugal's panel: its five terms, 2, 3 and 10 ticked at the start (9.13, batch 50.2)",
               pt_boxes == {"2y": True, "3y": True, "5y": False, "7y": False, "10y": True}, pt_boxes)
+        es_boxes = {value: box.get() for value, box in editor("es").boxes.items()}
+        check("Spain's panel: its three terms, the 3- and 10-year ticked at the start (9.25, batch 51.3)",
+              es_boxes == {"3y": True, "5y": False, "10y": True}, es_boxes)
         fr_boxes = {value: box.get() for value, box in editor("fr").boxes.items()}
         check("France's panel: its eight terms, the 1-, 3-, 10- and 30-year ticked at the start (9.14, batch 50.2)",
               fr_boxes == {"1y": True, "2y": False, "3y": True, "5y": False, "7y": False, "10y": True, "20y": False,
@@ -3439,7 +3442,7 @@ def check_batch133(check: Check) -> None:
         real = {n: [value for value in editor(n).boxes if value.startswith("r")] for n in listed}
         check("each panel offers its nation's real terms", real == {
             "cdn": ["r30"], "us": ["r5", "r7", "r10", "r20", "r30"], "uk": ["r5", "r7", "r10", "r20", "r30"], "de": ["r5", "r7", "r10"],
-            "fr": [], "pt": [], "jp": [], "au": [],
+            "fr": [], "pt": [], "es": [], "jp": [], "au": [],
         }, real)
         check("r30 alone ticked at the start, where a nation has it (batch 50.2)",
               {(n, value) for n in listed for value in real[n] if editor(n).boxes[value].get()}

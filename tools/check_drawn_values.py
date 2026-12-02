@@ -247,6 +247,13 @@ CASES: dict[str, list[str]] = {
     # so the join is in the window), and with Daily values on.
     "fr_daily_yields": ["--na:fr", "-s:2000", "--y:1,2,3,5,7,10,20,30", "--no-debt", "--no-gdp", "--no-interest"],
     "daily_fr_yields": ["--na:fr", "-s:2010", "--y:1,2,3,5,7,10,20,30", "--no-debt", "--no-gdp", "--no-interest", "--daily"],
+    # 9.25 (batch 51.3): Spain's three daily terms from the Banco de España, the 10-year the OECD's monthly averages
+    # before 1991-11-11 (from 1985, so the join and the 3- and 5-year's gaps before 1996 are in the window), and with
+    # Daily values on.
+    "es_daily_yields": ["--na:es", "-s:1985", "--y:3,5,10", "--no-debt", "--no-gdp", "--no-interest"],
+    "daily_es_yields": ["--na:es", "-s:2010", "--y:3,5,10", "--no-debt", "--no-gdp", "--no-interest", "--daily"],
+    # Its three spreads from 1985: 5y-3y daily from 1988-09; 10y-3y and 10y-5y with the 10-year monthly before 1991-11-11.
+    "es_spreads": ["--na:es", "-s:1985", "--y:3,5,10", "--sp:10y-3y,10y-5y,5y-3y", "--no-debt", "--no-gdp", "--no-interest"],
     # Batch 16: Germany's GDP from 1950, each figure worked out here across every join (1960, 1970, 1991), in euros
     # and per person (the published figures to 1959; West Germany's population through 1990 and 1991); and per
     # person beside a yield, where a figure first shows on a later chart date (1959's on 1960-01-01).
@@ -376,6 +383,12 @@ def webstat(key: str, **kwargs) -> Source:
     return Source(f"Webstat {key}", lambda: _clean(euro_data.webstat_download(key)), **kwargs)
 
 
+def bde(code: str, **kwargs) -> Source:
+    # The Banco de España's whole table (9.25), not its bake and recent part (``euro_data.bde_series``), which the
+    # drawing reads.
+    return Source(f"Banco de España {code}", lambda: _clean(euro_data.bde_download((code,))[code].dropna()), **kwargs)
+
+
 def bpstat(series_id: str, **kwargs) -> Source:
     # BPstat's whole series (9.13), not its bake and recent part (``euro_data.bpstat_series``), which the drawing reads.
     return Source(f"BPstat {series_id}", lambda: _clean(euro_data.bpstat_download(series_id)), **kwargs)
@@ -470,6 +483,13 @@ WEBSTAT_YIELDS = {
            for column in ("1-Year", "2-Year", "3-Year", "5-Year", "7-Year", "10-Year", "20-Year", "30-Year")},
 }
 WEBSTAT_DAILY_FROM = pd.Timestamp("2004-11-03")
+# Spain's daily yields since 9.25: the Banco de España's series of each term in its table ti_1_3, and the first day the
+# 10-year's is drawn from (its one figure of 1989-07-18 left out), before which the OECD's monthly 10-year
+# (``EURO_YIELDS``) is drawn (written out here, not taken from ``euro_data``).
+BDE_YIELDS = {
+    "es": {"3-Year": "D_G0B1F0ZN", "5-Year": "D_G0B1F0ZO", "10-Year": "D_G0B1F0ZP"},
+}
+BDE_DAILY_FROM = pd.Timestamp("1991-11-11")
 
 
 def eurostat_yield(geo: str, **kwargs) -> Source:
@@ -562,6 +582,14 @@ def yield_sources(nation: str, column: str) -> list[Source]:
                 within(rba_history(code[:-1], carry_days=MONTHLY_CARRY_DAYS), f"built in: {code[:-1]} before 1995", end=AU_DAILY_FROM)]
     if nation in BPSTAT_YIELDS:  # 9.13: Portugal's, day by day
         return [bpstat(BPSTAT_YIELDS[nation][column])]
+    if nation in BDE_YIELDS:  # 9.25: Spain's, day by day; its 10-year the OECD's monthly before 1991-11-11
+        if column != "10-Year":
+            return [bde(BDE_YIELDS[nation][column])]
+        code, _history = EURO_YIELDS[nation]
+        return [within(bde(BDE_YIELDS[nation][column]), f"Banco de España from {BDE_DAILY_FROM:%Y-%m-%d}",
+                       start=BDE_DAILY_FROM),
+                within(fred(code, monthly=True, carry_days=MONTHLY_CARRY_DAYS),
+                       f"FRED {code} before {BDE_DAILY_FROM:%Y-%m-%d}", end=BDE_DAILY_FROM)]
     if nation in WEBSTAT_YIELDS:  # 9.14: France's, day by day; its 10-year the OECD's monthly before
         sources = [webstat(WEBSTAT_YIELDS[nation][column])]
         if column == "10-Year":
@@ -907,7 +935,7 @@ def check_case(name: str, tokens: list[str]) -> bool:
                         read[source.name] = pd.Series(dtype=float)
                         print(f"  {key:4} {line.label[:44]:44} note  {source.name} could not be read ({exc})", file=sys.__stdout__)
             result = match(line.values, sources, read)
-            if line.label.endswith(" Yield") and (key in EURO_YIELDS or key in BPSTAT_YIELDS or key in WEBSTAT_YIELDS) and not line.values.empty:
+            if line.label.endswith(" Yield") and (key in EURO_YIELDS or key in BPSTAT_YIELDS or key in WEBSTAT_YIELDS or key in BDE_YIELDS) and not line.values.empty:
                 # 9.10: a euro yield is drawn from where its sources begin in the window (a join lost would leave out its
                 # first years, and every point left would still match).
                 begins = min((values.index[0] for values in read.values() if not values.empty), default=None)

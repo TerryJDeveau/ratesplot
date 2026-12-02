@@ -109,8 +109,9 @@ BPSTAT_WEEKLY = 12
 # Each nation's daily 10-year (``euro_data.EuroNation.daily_yields``): how far its monthly averages may stand from the
 # OECD's monthly 10-year on FRED before a warning (measured 2026-11-23 and 24): Portugal's equal to 0.006 in 399 of 400
 # months; France's (Webstat's, 9.14) interpolated at ten years between two OATs, the OECD's a benchmark bond, up to 0.12
-# apart (2017-11) from 2008 to 2023, within 0.005 from 2025.
-DAILY_AGAINST_OECD = {"pt": 0.02, "fr": 0.15}
+# apart (2017-11) from 2008 to 2023, within 0.005 from 2025; Spain's (the Banco de España's, 9.25) equal to 0.0006 in all
+# 421 months (measured 2026-12-02).
+DAILY_AGAINST_OECD = {"pt": 0.02, "fr": 0.15, "es": 0.02}
 # A quarter's figures come out one to three months after it ends and stay the
 # newest until the next quarter's do: up to about half a year.
 QUARTERLY = 200
@@ -645,7 +646,7 @@ def _euro_yields(nation: euro_data.EuroNation, config: PlotConfig) -> tuple[pd.T
 
 
 def _daily_yields(nation: euro_data.EuroNation, config: PlotConfig) -> tuple[pd.Timestamp | None, str]:
-    """Each of the nation's daily terms (BPstat's, 9.13; Webstat's, 9.14): its last day and value, as drawn; the age the 10-year's."""
+    """Each of the nation's daily terms (BPstat's, 9.13; Webstat's, 9.14; the Banco de España's, 9.25): its last day and value, as drawn; the age the 10-year's."""
     terms = tuple(term for term, column in YIELD_TERMS.items() if column in nation.daily_yields)
     frame = euro_data.fetch_yields(nation, replace(config, yield_terms=terms, start=min(nation.yield_earliest.values())))
     missing = [column for column in nation.daily_yields if column not in frame.columns]
@@ -736,7 +737,7 @@ def _euro_joins(nation: euro_data.EuroNation, _config: PlotConfig) -> tuple[pd.T
     """
     notes = []
     # The OECD's 10-year on FRED: drawn for each nation but Portugal, whose daily 10-year (BPstat, 9.13) is measured
-    # against it instead, month by month.
+    # against it instead, month by month, as France's (9.14) and Spain's (9.25) are after their daily ones begin.
     code = nation.yield_series.get("10-Year", f"IRLTLT01{nation.geo}M156N")
     oecd = fetch_fred_csv(code).set_index("DATE")[code].dropna()
     oecd.index = pd.DatetimeIndex(oecd.index).strftime("%Y-%m")
