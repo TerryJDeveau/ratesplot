@@ -787,6 +787,26 @@ COMPARE_OTHER_MEASURES = {
 }
 COMPARE_MEASURES = (*YIELD_TERMS, *COMPARE_OTHER_MEASURES)
 DEFAULT_COMPARE_MEASURES = ("10y",)
+# The comparison's own measure of amounts (batch 51.2, decision 199), in the order of the nations' fields: the
+# PlotConfig fields of its three, and the nations' fields each stands in for.
+COMPARE_UNIT_FIELDS = ("compare_relative", "compare_per_capita", "compare_constant")
+NATION_UNIT_FIELDS = ("relative", "per_capita", "constant_prices")
+
+
+def compared_units(own: tuple[bool | None, ...], nations: tuple[bool, ...]) -> tuple[bool, bool, bool]:
+    """The comparison's (% of GDP, per capita, constant prices) from its own, each None where not given, and the nations'.
+
+    % of GDP excludes the other two, as the nations' -r does: the comparison's own % of GDP ticked unticks its other
+    two, and one of those ticked unticks its % of GDP, before the nations' fill what is left unsaid. So
+    ``-p --compare-relative`` compares shares of GDP, and ``-r --compare-per-capita`` amounts per person.
+    """
+    relative, per_capita, constant = own
+    if relative:
+        per_capita = False if per_capita is None else per_capita
+        constant = False if constant is None else constant
+    elif relative is None and (per_capita or constant):
+        relative = False
+    return tuple(given if given is not None else theirs for given, theirs in zip((relative, per_capita, constant), nations))
 # Each nation's headline mortgage rate on the comparison chart (batch 47.4, decision 154: no term is common to all
 # four), its MORTGAGE_TERMS key and the words the legend gives it: "United Kingdom (2-year fixed)". Canada's 5-year
 # conventional (posted) rate, the U.S. 30-year fixed, the UK's 2-year fixed at 75 % loan to value, Germany's fixed
@@ -2488,6 +2508,13 @@ class PlotConfig:
     # months to each date compared, in % or in percentage points; a flag, off
     # until named.
     ttm: bool = False
+    # The comparison's own -r, -p and --constant (batch 51.2; Terry, 2026-12-01, decision 199: the Compare tab's own
+    # As % of GDP, Per capita and Inflation adjusted, apart from the nations'): --compare-relative,
+    # --compare-per-capita and --compare-constant, each with a --no- form; None where not given, the nations' then
+    # (``compare_units``), so a line from before 9.24 compares as it did.
+    compare_relative: bool | None = None
+    compare_per_capita: bool | None = None
+    compare_constant: bool | None = None
     show_cdn: bool = True
     show_us: bool = True
     # The UK's chart (batch 3): only when asked for (--uk, --nations:gb).
@@ -2625,6 +2652,14 @@ class PlotConfig:
     def ttm_change(self) -> bool:
         """True where the comparison chart draws each nation's TTM change (--ttm, batch 47.3), not the measure itself."""
         return self.compare and self.ttm
+
+    @property
+    def compare_units(self) -> tuple[bool, bool, bool]:
+        """The comparison's -r, -p and --constant (batch 51.2): its own where given, else the nations' (``compared_units``)."""
+        return compared_units(
+            (self.compare_relative, self.compare_per_capita, self.compare_constant),
+            (self.relative, self.per_capita, self.constant_prices),
+        )
 
     def same_chart(self, other: PlotConfig | None) -> bool:
         """Whether ``other`` draws the same charts as this: it may differ in what draws nothing, the hover read-out (batch 11.2) and the automatic refresh (11.3)."""

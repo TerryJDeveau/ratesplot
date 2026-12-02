@@ -210,6 +210,7 @@ from .frontend import (  # noqa: E402
     REMEMBER_HELP,
     REMEMBER_LABEL,
     RESET_HELP,
+    SELECTED_GROUND,
     UNZOOM_HELP,
     HELP_KEY,
     TAB_TITLES,
@@ -254,6 +255,7 @@ from .frontend import (  # noqa: E402
     master_text,
     master_ticked,
     nation_boxes,
+    nations_units,
     option_help_lines,
     topic_help_lines,
     more_section,
@@ -277,6 +279,7 @@ from .frontend import (  # noqa: E402
 )
 from .options import (  # noqa: E402
     AMOUNT_BOXES,
+    COMPARE_UNITS,
     EXTRA_BOXES,
     NO_VERSION_TOKEN,
     OPTIONS,
@@ -1619,12 +1622,21 @@ def _country_changed(name: str) -> None:
 def _compare_changed(name: str) -> None:
     """"Compare the nations" ticked by hand: its tab is shown once its chart is drawn, as a nation's is (batch 17.4), and with it the comparison's block (batch 26.2).
 
-    The help group's other box, "Base nation" (batch 26.3), changes no tab.
+    The help group's other box, "Base nation" (batch 26.3), changes no tab. Its own measure of amounts (batch 51.2;
+    Terry, 2026-12-01, decision 199): at its opening, the nations' ticks of that moment (``frontend.nations_units``);
+    each of its three ticked unticks those it excludes, as the nations' do (``excluded_measures``).
     """
+    if name in COMPARE_UNITS:
+        if st.session_state[_FLAG + name]:
+            for other in excluded_measures(name):
+                st.session_state[_FLAG + other] = False
+        return
     if name != "compare":
         return
     if st.session_state[_FLAG + name]:
         st.session_state[_TICKED] = COMPARE_KEY
+        for own, ticked in nations_units(_snapshot()[1]).items():
+            st.session_state[_FLAG + own] = ticked
     elif st.session_state.get(_TICKED) == COMPARE_KEY:
         del st.session_state[_TICKED]
 
@@ -2952,6 +2964,9 @@ def _auto_refresh_tick(config: PlotConfig) -> None:
 # The open sidebar's widest raised from Streamlit's 600 px (SIDEBAR_WIDEST_PX, ``_SIDEBAR_JS``);
 # a folded one keeps Streamlit's style, which hides it.
 # A list under its flag indented (batch 47.1, ``_INDENT_KEY``).
+# The tab in front on NG_analysis's light blue (batch 51.2; Terry's item 5 of 2026-12-01, decision 198), its rules
+# copied from NG_analysis's page (``ng_analysis.web``'s style): ``frontend.SELECTED_GROUND``, its text dark in either
+# theme, each tab given room beside its title so the ground shows.
 # A tip set apart from the sidebar (batch 46.1; Terry, 2026-11-12: "the
 # background colour for the "i" help box is the same as the sidebar
 # background. It should be somewhat different (but still in theme)"):
@@ -2998,8 +3013,10 @@ div[role="tooltip"]:has(> div[data-testid="stTooltipContent"])::after { top: 100
 @keyframes ratesplot-wait-turn { to { transform: rotate(360deg); } }
 section[data-testid="stSidebar"][aria-expanded="true"] { max-width: min(SIDEBAR_WIDEST_PXpx, 90vw) !important; }
 [class*="st-key-INDENT_KEY"] { padding-left: INDENT_REMrem; box-sizing: border-box; }
+[data-testid="stTab"] { padding: 0 0.6rem; }
+[data-testid="stTab"][aria-selected="true"] { background-color: SELECTED_GROUND; color: #262730; border-radius: 0.3rem 0.3rem 0 0; }
 </style>""".replace("SIDEBAR_WIDEST_PX", str(SIDEBAR_WIDEST_PX)).replace("INDENT_KEY", _INDENT_KEY).replace("INDENT_REM", str(_INDENT_REM)).replace(
-    "TIP_SHADE_PERCENT", str(TIP_SHADE_PERCENT)).replace("TIP_BRIDGE_PX", str(TIP_BRIDGE_PX))
+    "TIP_SHADE_PERCENT", str(TIP_SHADE_PERCENT)).replace("TIP_BRIDGE_PX", str(TIP_BRIDGE_PX)).replace("SELECTED_GROUND", SELECTED_GROUND)
 _WAIT_ICON = f'<div class="ratesplot-wait-icon" style="color: {WAIT_COLOUR}"></div>'
 
 

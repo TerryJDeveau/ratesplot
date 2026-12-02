@@ -423,6 +423,19 @@ CASES: list[list[str]] = [
     ["--na:au", "--master:aud"], ["--na:us,au", "--master:A$"], ["--na:jp,au", "--com"], ["--na:jp,au", "--com:mortgage"],
     ["--na:us,au", "--com", "--base:au"], ["--na:us,au", "--com", "--base:aus"], ["--austr:max:6"], ["--ausx:max:6"],
     ["--na:au", "--aus:top:USD2t"], ["--na:au,jp", "--aus:max:9", "--jp:max:6"], ["--master:AUD"], ["--master:A$"],
+    # Batch 51.2, decision 199: the comparison's own measure of amounts, --compare-relative, --compare-per-capita and
+    # --compare-constant, each spelled from "compare-" and a letter (at least 8 letters: --com and --compare stay the
+    # comparison's), with a --no- form; the nations' where not given; % of GDP excluding the other two; greyed where it
+    # changes nothing (a rate compared; GDP's % of GDP); with the comparison off, none.
+    ["--com:debt", "--compare-relative"], ["--com:debt", "--compare-r"], ["--com:debt", "--comparer"], ["--com:debt", "--compare-"],
+    ["--com:debt", "--compare-per-capita"], ["--com:debt", "--compare-p"], ["--com:debt", "--compare-percap"],
+    ["--com:debt", "--compare-constant"], ["--com:debt", "--compare-c"], ["--com:debt", "--compare-con"],
+    ["--com:debt", "-p", "--no-compare-p"], ["--com:debt", "-p", "--compare-r"], ["--com:debt", "-r", "--compare-p"],
+    ["--com:debt", "-r", "--compare-c"], ["--com:debt", "--compare-r", "--compare-p"], ["--com:debt", "--compare-r", "--compare-c"],
+    ["--com:debt", "--compare-p", "--compare-c"], ["--com:debt", "-p", "--con", "--no-compare-c"], ["--com:debt", "-r", "--no-compare-r"],
+    ["--com:policy", "--compare-p"], ["--com:gdp", "-r", "--compare-r"], ["--com:gdp", "--compare-r", "--compare-p"],
+    ["--compare-p"], ["--no-com", "--compare-r"], ["--com", "--compare"], ["--compare-r:1"], ["--com:current", "-p", "--compare-r"],
+    ["--com:debt", "--yields:10", "-r", "--compare-r"], ["--com:debt", "--compare-relative", "--no-compare-relative"],
 ]
 
 

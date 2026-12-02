@@ -1051,6 +1051,61 @@ def check_batch263(check: Check) -> None:
     check("on Canada's tab, no base nation's block; its choice kept", "flag:base" not in keys and "--base:gb" in address(at).split(), address(at))
 
 
+def check_batch512(check: Check) -> None:
+    """Batch 51.2 (decisions 198, 199): the Compare tab's own measure of amounts, kept by the cookie only with the comparison on; its groups a row each; the tab in front light blue."""
+    units = options.COMPARE_UNITS
+
+    def own(at: AppTest) -> list[bool]:
+        return [at.checkbox(key=f"flag:{name}").value for name in units]
+
+    def written(line: str) -> list[str]:
+        return [token for token in line.split() if token.startswith(("--compare-", "--no-compare-"))]
+
+    at = new_page("-c -u -p --e:2026-09-01")
+    keys = [box.key for box in at.checkbox if box.key]
+    check("on a nation's tab, the nations' measure boxes; the comparison's own not",
+          "flag:per-capita" in keys and not any(f"flag:{name}" in keys for name in units), keys[-10:])
+    at.checkbox(key="flag:compare").check()
+    at.run()
+    keys = [box.key for box in at.checkbox if box.key]
+    check("“Compare the nations” ticked: on its tab its own three after the base nation's boxes, the nations' left out",
+          not at.exception and at.session_state["tab"] == "Compare" and all(f"flag:{name}" in keys for name in units)
+          and keys.index(f"flag:{units[0]}") > keys.index("choice:base-nation:au")
+          and not any(f"flag:{name}" in keys for name in options.NATION_UNITS), keys[-8:])
+    check("at its opening, the nations' ticks of that moment (Per capita), greyed with the 10-year compared",
+          own(at) == [False, True, False] and all(at.checkbox(key=f"flag:{name}").disabled for name in units), own(at))
+    at.checkbox(key="choice:compare-measure:debt").check()
+    at.run()
+    check("debt compared: live, none of its own in the address", not any(at.checkbox(key=f"flag:{name}").disabled for name in units)
+          and not written(address(at)), address(at))
+    at.checkbox(key="flag:compare-per-capita").uncheck()
+    at.run()
+    check("its Per capita unticked: --no-compare-per-capita in the address, the nations' --per-capita kept",
+          written(address(at)) == ["--no-compare-per-capita"] and "--per-capita" in address(at).split(), address(at))
+    check("… and in the line the cookie keeps", written((memory(at) or {}).get("line", "")) == ["--no-compare-per-capita"], memory(at))
+    at.checkbox(key="flag:compare-constant").check()
+    at.run()
+    at.checkbox(key="flag:compare-relative").check()
+    at.run()
+    check("its % of GDP ticked: its other two unticked, --compare-relative", own(at) == [True, False, False]
+          and written(address(at)) == ["--compare-relative"], (own(at), address(at)))
+    at.checkbox(key="flag:compare").uncheck()
+    at.run()
+    check("“Compare the nations” unticked: none of its own in the address or the cookie's line",
+          not written(address(at)) and not written((memory(at) or {}).get("line", "")), address(at))
+    at.checkbox(key="flag:compare").check()
+    at.run()
+    check("ticked again: the nations' ticks of that moment again", own(at) == [False, True, False], own(at))
+    kept = urllib.parse.quote("-c -u -p --com:debt --no-compare-p --e:2026-09-01")
+    back = new_page(heard=kept)
+    check("a line kept with the comparison on gives its own back at the next visit, the nations' Per capita as it was",
+          not back.exception and back.checkbox(key="flag:per-capita").value and "--no-compare-per-capita" in address(back).split(), address(back))
+    rows = [len(boxes) for _caption, boxes in frontend.choice_rows(options.by_name("compare-measure"), "")]
+    check("its list: each heading's boxes in one row, which wraps on its own", rows == [0, 11, 0, 5, 0, 8, 0, 2], rows)
+    check("the tab in front on NG_analysis's light blue", f'[data-testid="stTab"][aria-selected="true"] {{ background-color: {frontend.SELECTED_GROUND};'
+          in web._INFO_ICON_STYLE and frontend.SELECTED_GROUND == "#cce8ff")
+
+
 def check_batch473(check: Check) -> None:
     """Batch 47.3 (decision 159): “TTM % change” on the tab Compare, first in the comparison's block (a block's boxes before its lists); written."""
     at = new_page("--com --e:2026-09-01")
@@ -2822,7 +2877,7 @@ PAGE_CHECKS = (
     check_batch281, check_batch28s2, check_batch283, check_batch284, check_batch291, check_batch292, check_batch293,
     check_batch31, check_batch324, check_batch34, check_batch30, check_line_help, check_start_stopped, check_batch134,
     check_batch135, check_batch133, check_batch35, check_wait_colour, check_batch37, check_batch38, check_batch262,
-    check_batch263, check_batch473, check_batch46, check_batch141, check_batch142, check_batch503,
+    check_batch263, check_batch512, check_batch473, check_batch46, check_batch141, check_batch142, check_batch503,
 )
 
 

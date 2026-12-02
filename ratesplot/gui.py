@@ -166,6 +166,8 @@ from .frontend import (
     REMEMBER_HELP,
     REMEMBER_LABEL,
     RESET_HELP,
+    SELECTED_EDGE,
+    SELECTED_GROUND,
     STATE_VERSION,
     TAB_TITLES,
     UNZOOM_HELP,
@@ -211,6 +213,7 @@ from .frontend import (
     master_ticked,
     nation_boxes,
     nation_of,
+    nations_units,
     option_help_lines,
     topic_help_lines,
     more_section,
@@ -241,6 +244,7 @@ from .frontend import (
 from .monitors import Rect
 from .options import (
     AMOUNT_BOXES,
+    COMPARE_UNITS,
     EXTRA_BOXES,
     Kind,
     Option,
@@ -295,6 +299,10 @@ _HINT_FOREGROUND = "#8c8c8c"
 _INFO_FOREGROUND = "#1a5fb4"
 _INFO_WRAP_PX = 420
 _FIELD_BACKGROUND = "SystemWindow" if sys.platform == "win32" else "white"
+# The tab in front on a light blue ground (batch 51.2; Terry's item 5 of 2026-12-01, decision 198: as NG_analysis's),
+# copied from NG_analysis's ``gui._tab_style`` (its TAB_HOVER and its frontend's colours, ``frontend.SELECTED_GROUND``).
+_TAB_HOVER = "#e5f3ff"  # a tab under the pointer, lighter than the one in front
+_TAB_STYLE = "Chart.TNotebook"
 _GEOMETRY_PATTERN = re.compile(r"^(\d+)x(\d+)\+(-?\d+)\+(-?\d+)$")
 # A remembered window is put back where it was if this much of its title bar
 # (the band this tall below its top edge) is on a monitor: enough to grab
@@ -664,7 +672,50 @@ class _ChoicesEditor:
         self.widgets: list[ttk.Checkbutton] = []
         self.rows = 0
         self.syncing = False
+        # Grouped (batch 51.2; Terry's item 6 of 2026-12-01, decision 198): a list in the column whose rows are under
+        # headings (the comparison's), each heading's boxes in a grid of their own that flows (``_Flow``), as many to
+        # a row as the column's width gives them (``fit``), so that no group widens another's columns.
+        self.grouped = nation is None and any(not boxes for _caption, boxes in option.choices)
+        self.flows: list[_Flow] = []
+        self.headings: list[ttk.Frame] = []
+        self._group: ttk.Frame | None = None
         self.payload.trace_add("write", lambda *_args: self._payload_changed())
+
+    def _add_grouped_row(self, caption: str, boxes: list[tuple[str, str]]) -> None:
+        """A grouped list's row: a heading (a caption) starts a group of its own; its boxes flow in a grid of their own under it."""
+        if caption or self._group is None:
+            self._group = ttk.Frame(self.frame)
+            self._group.grid(row=self.rows, column=0, sticky="w", pady=(4 if self.rows else 0, 0))
+            self.rows += 1
+            if caption:
+                head = ttk.Frame(self._group)  # the heading, and the list's ⓘ beside the first
+                head.grid(row=0, column=0, sticky="w")
+                ttk.Label(head, text=caption).pack(side="left")
+                self.headings.append(head)
+        if not boxes:
+            return
+        cells = ttk.Frame(self._group)
+        cells.grid(row=len(self._group.grid_slaves()), column=0, sticky="w")
+        flow = _Flow(cells, pady=0)
+        for value, text in boxes:
+            variable = tk.BooleanVar(value=False)
+            self.boxes[value] = variable
+            check = ttk.Checkbutton(cells, text=text, variable=variable, command=lambda v=value: self.box_changed(v))
+            _Tooltip(check, _tooltip_text(self.option), info=True)  # the list's ⓘ gives the same
+            self.widgets.append(check)
+            flow.add(check)
+        flow.arrange(1)  # the narrowest until the column's width is known (``fit``)
+        self.flows.append(flow)
+
+    def least_width(self) -> int:
+        """A grouped list's width with each group's boxes one to a row: its share of the column's narrowest (``_Flow.width_for``)."""
+        return max([flow.width_for(1) for flow in self.flows] + [head.winfo_reqwidth() for head in self.headings] + [1])
+
+    def fit(self, width: int) -> None:
+        """Lay each group's boxes out in the most columns that fit ``width`` pixels (a grouped list's)."""
+        for flow in self.flows:
+            fitting = [columns for columns in range(1, flow.most_columns() + 1) if flow.width_for(columns) <= width]
+            flow.arrange(max(fitting, default=1))
 
     def add_row(self, caption: str, boxes: list[tuple[str, str]]) -> None:
         """Add one row of boxes, its caption at the left; a caption with no boxes is a heading over the rows after it (batch 26.2).
@@ -676,7 +727,11 @@ class _ChoicesEditor:
         stand beside a lone box. Headings and captions in the text's own colour
         (batch 50.1): the grey of before read as a control turned off (Terry,
         2026-11-26, decision 189: "The word “real” appears greyed-out").
+        A grouped list (the comparison's, batch 51.2) by ``_add_grouped_row``.
         """
+        if self.grouped:
+            self._add_grouped_row(caption, boxes)
+            return
         if not boxes:
             ttk.Label(self.frame, text=caption).grid(
                 row=self.rows, column=0, columnspan=_SPANNED, sticky="w", pady=(4 if self.rows else 0, 0)
@@ -892,10 +947,12 @@ class _Flow:
         widths: dict[int, int] = {}
         wide = 0
         for cell, _row, column, is_wide in self._places(columns):
+            # A cell that flows within (the comparison's grouped list, batch 51.2) gives the least it can take.
+            needed = cell.least_width() if hasattr(cell, "least_width") else cell.winfo_reqwidth()
             if is_wide:
-                wide = max(wide, cell.winfo_reqwidth())
+                wide = max(wide, needed)
             else:
-                widths[column] = max(widths.get(column, 0), cell.winfo_reqwidth())
+                widths[column] = max(widths.get(column, 0), needed)
         return max(wide, sum(widths.values()) + _CELL_GAP_PX * max(0, len(widths) - 1))
 
     def fit(self, width: int) -> None:
@@ -935,6 +992,26 @@ def _block_overhead(frame: ttk.Frame) -> int:
         _overheads[kind] = probe.winfo_reqwidth() - 100
         probe.destroy()
     return _overheads[kind]
+
+
+def _tab_style(style: ttk.Style, background: str | None) -> None:
+    """The charts' tabs (``_TAB_STYLE``, batch 51.2): the one in front on ``SELECTED_GROUND`` edged in ``SELECTED_EDGE``, the others on the window's own ground.
+
+    NG_analysis's ``gui._tab_style``, copied (Terry, 2026-12-01, decision 198): the tab is the default theme's element,
+    since the vista theme's is an image that takes no colour; made once for each Tk.
+    """
+    try:
+        style.element_create("Chart.Notebook.tab", "from", "default")
+    except tk.TclError:  # made already, for an earlier window of this Tk
+        pass
+    style.layout(f"{_TAB_STYLE}.Tab", [("Chart.Notebook.tab", {"sticky": "nswe", "children": [
+        ("Notebook.padding", {"side": "top", "sticky": "nswe", "children": [("Notebook.label", {"side": "top", "sticky": ""})]})]})])
+    ground = background or "#f0f0f0"
+    style.configure(f"{_TAB_STYLE}.Tab", padding=(6, 2), borderwidth=1, background=ground, bordercolor="#d9d9d9", lightcolor=ground,
+                    darkcolor="#d9d9d9", focuscolor=ground)
+    style.map(f"{_TAB_STYLE}.Tab", background=[("selected", SELECTED_GROUND), ("active", _TAB_HOVER)],
+              bordercolor=[("selected", SELECTED_EDGE)], lightcolor=[("selected", SELECTED_GROUND)],
+              darkcolor=[("selected", SELECTED_EDGE)], expand=[("selected", (1, 1, 1, 0))])
 
 
 def _tooltip_text(option: Option, key: str | None = None) -> str:
@@ -1247,7 +1324,10 @@ class RatesPlotApp:
         charts = ttk.Frame(self.paned, padding=(2, 8, 8, 8))
         charts.rowconfigure(0, weight=1)
         charts.columnconfigure(0, weight=1)
-        self.notebook = ttk.Notebook(charts)
+        # The tab in front on NG_analysis's light blue (batch 51.2, ``_tab_style``).
+        style = ttk.Style(self.root)
+        _tab_style(style, style.lookup("TFrame", "background") or None)
+        self.notebook = ttk.Notebook(charts, style=_TAB_STYLE)
         self.notebook.grid(row=0, column=0, sticky="nsew")
         for country in CHARTS:
             self._build_tab(country)
@@ -1612,7 +1692,16 @@ class RatesPlotApp:
         for caption, boxes in choice_rows(option, "", nation):
             editor.add_row(caption, boxes)
         self.choice_editors[key] = editor
-        if nation is None and option.turns_on:
+        if editor.grouped:
+            # The comparison's (batch 51.2): its ⓘ beside its first heading; its groups laid out again to the block's
+            # width, less its padding and the indent; the column's narrowest measured with them one to a row
+            # (``_Flow.width_for``, ``least_width``).
+            self._info_mark(editor.headings[0], key, option, tip).pack(side="left", padx=(3, 0))
+            block = frame.master
+            indent = 22 if indent and option.turns_on else 0
+            block.bind("<Configure>", lambda event: editor.fit(event.width - _block_overhead(block) - indent), add="+")
+            frame.least_width = lambda: editor.least_width() + indent
+        elif nation is None and option.turns_on:
             # A list with no label of its own, under its check box: its ⓘ ends its first row of boxes.
             self._info_mark(box, key, option, tip).grid(row=0, column=99, sticky="w")
         if nation is None or option.fields != ("mortgage_terms",):
@@ -2158,8 +2247,16 @@ class RatesPlotApp:
             # Likewise "Compare the nations" (batch 26.2): its tab once drawn, which shows the comparison's block.
             if self.flag_vars[name].get():
                 self._ticked_nation = COMPARE_KEY
+                # Its own measure of amounts (batch 51.2; Terry, 2026-12-01, decision 199): at its opening, the
+                # nations' ticks of that moment.
+                for own, ticked in nations_units(self._snapshot()[1]).items():
+                    self.flag_vars[own].set(ticked)
             elif self._ticked_nation == COMPARE_KEY:
                 self._ticked_nation = None
+        if name in COMPARE_UNITS and self.flag_vars[name].get():
+            # Its own, as the nations' (batch 51.2): % of GDP alone; per capita and constant prices together or alone.
+            for other in excluded_measures(name):
+                self.flag_vars[other].set(False)
         units = [option.name for option in options_in("units") if option.name in self.flag_vars]
         if name in units:
             # % of GDP alone; per capita and constant prices together or
@@ -3282,6 +3379,11 @@ class RatesPlotApp:
             flags = {**flags, "hover": self.flag_vars["hover"].get(), "auto-refresh": self.flag_vars["auto-refresh"].get()}
             # --no-ver lasts for this window (batch 37.2): at the next start no control could take it off.
             flags.pop("version", None)
+            # The comparison's own measure of amounts (batch 51.2; Terry, 2026-12-01, decision 199): kept only with
+            # the comparison on; left with it off, none, so its next opening takes the nations' ticks then
+            # (``frontend.starting_choices``), as the page's line leaves them out (``options._compare_unit_tokens``).
+            if not flags.get("compare", False):
+                flags = {name: value for name, value in flags.items() if name not in COMPARE_UNITS}
             payloads = {**payloads, "auto-refresh-minutes": self.payload_vars["auto-refresh-minutes"].get()}
             settings = {
                 "payloads": payloads,

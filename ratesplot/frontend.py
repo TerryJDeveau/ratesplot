@@ -70,8 +70,10 @@ from .config import (
 from .export import marked_amounts_currency, marked_dates_only
 from .options import (
     AUTO_REFRESH_OPTIONS,
+    COMPARE_UNITS,
     GROUPS,
     GROUPS_CHOSEN_TOGETHER,
+    NATION_UNITS,
     OPTIONS,
     Kind,
     NONE_ITEM,
@@ -80,6 +82,7 @@ from .options import (
     auto_refresh_idle,
     by_name,
     choices_from_config,
+    compare_unit_idle_reasons,
     config_from_choices,
     format_dollar_bound,
     fx_idle_reason,
@@ -141,6 +144,9 @@ CONTROL_BLOCKS: tuple[tuple[str, str | None, tuple[str, ...]], ...] = (
     ("compare", group_title("compare"), ()),
     # The base nation (batch 26.3): its box and the nations' under it, after the measure, untitled: the box names it.
     ("base", None, ()),
+    # The comparison's own measure of amounts (batch 51.2, decision 199), titled as the nations' block it stands
+    # apart from, which the tab Compare leaves out (``NATIONS_ONLY_BLOCKS``).
+    ("compare-units", group_title("units"), ()),
     ("curves", group_title("curves"), ()),
     ("units", group_title("units"), ()),
     ("regression", None, ()),
@@ -157,6 +163,11 @@ LIMITS = tuple(name for column in LIMIT_COLUMNS for name in column)
 _YIELD_LIMITS = LIMIT_COLUMNS[0]
 # The heading over a nation's limits, with an ⓘ of its own (batch 50.1; Terry, 2026-11-26, decision 189: "Put a
 # heading to say “Axis Limits” above the “Max” ... “Top” block"), in sentence case as every label of the program is.
+# The tab in front, in the window and on the page (batch 51.2; Terry's item 5 of 2026-12-01, decision 198: "light blue,
+# as NG_analysis's"): NG_analysis's ground and edge (its ``frontend.SELECTED_GROUND`` and ``SELECTED_EDGE``, the vista
+# theme's selected Toolbutton, measured on its picture).
+SELECTED_GROUND = "#cce8ff"
+SELECTED_EDGE = "#99d1ff"
 LIMITS_HEADING = "Axis limits"
 LIMITS_TOPIC = "limits"
 LIMITS_HELP = (
@@ -177,8 +188,9 @@ LIMITS_HELP = (
 # "Compare the nations", the measure of amounts, the regression segments, the
 # line labels and the latest data, the dates and the canvas, greyed by the
 # usual rules where they change nothing. A block left out keeps its values.
-COMPARE_ONLY_BLOCKS = frozenset({"compare", "base"})  # the base nation's since batch 26.3
-NATIONS_ONLY_BLOCKS = frozenset({"curves", "rates"})
+# Since batch 51.2 (decision 199) the comparison's own measure of amounts on its tab, the nations' on theirs.
+COMPARE_ONLY_BLOCKS = frozenset({"compare", "base", "compare-units"})  # the base nation's since batch 26.3
+NATIONS_ONLY_BLOCKS = frozenset({"curves", "rates", "units"})
 
 
 def block_shown(key: str, tab: str | None) -> bool:
@@ -468,6 +480,10 @@ def starting_choices(
             elif any(key in cli_payloads for key in keys):
                 flags[all_tick(name)] = False
         flags.update(settled_all_ticks(payloads, flags))
+        # The comparison's own measure of amounts (batch 51.2, decision 199): as remembered, kept only while the
+        # comparison was on (``gui.App._remember``), or as the command line gives it; else the nations' as they act.
+        given = set(cli_flags) | (set(state.get("flags", {})) if use_state else set())
+        flags.update({name: value for name, value in nations_units(flags).items() if name not in given})
         # --no-ver (batch 37.2) has no control: carried in the flags for the
         # window or the page to keep. Only from the command line, never from
         # what is remembered, since no control could take it off again.
@@ -521,6 +537,21 @@ def remember_from_command_line(config: PlotConfig, cli_payloads: dict[str, str],
 def nation_boxes() -> dict[str, str]:
     """Return each nation's box in the window and on the page: its option's name -> the nation's key ("germany": "de")."""
     return {switch_of(nation): nation.key for nation in NATIONS}
+
+
+def nations_units(flags: Mapping[str, bool]) -> dict[str, bool]:
+    """The comparison's own measure of amounts as the nations' boxes give it (batch 51.2), by the comparison's box names.
+
+    Terry's ruling (2026-12-01, decision 199): at the Compare tab's opening with none of its own saved, "whatever is
+    ticked in the main menu at that time". Read as the nations' boxes act: % of GDP and Inflation adjusted ticked but
+    greyed give the comparison nothing, as a line naming them gives it nothing (``options.config_from_choices``
+    clears the two where idle; Per capita it keeps).
+    """
+    idle = idle_control_reasons(flags)
+    return {
+        own: bool(flags.get(theirs, False)) and (theirs == "per-capita" or theirs not in idle)
+        for own, theirs in zip(COMPARE_UNITS, NATION_UNITS)
+    }
 
 
 def reset_choices(flags: Mapping[str, bool]) -> Choices:
@@ -836,7 +867,11 @@ def idle_choices(payloads: Mapping[str, str], flags: Mapping[str, bool]) -> froz
 
 def idle_choice_reasons(payloads: Mapping[str, str], flags: Mapping[str, bool]) -> dict[str, str]:
     """Return ``idle_choices``' names, each with why it is greyed; one greyed by both gives ``idle_control_reasons``' (batch 29.1)."""
-    return latest_idle_reasons(_texts_in_effect(payloads, flags), flags) | idle_control_reasons(flags)
+    return (
+        latest_idle_reasons(_texts_in_effect(payloads, flags), flags)
+        | compare_unit_idle_reasons(payloads, flags)
+        | idle_control_reasons(flags)
+    )
 
 
 # Every option ``idle_controls`` and ``idle_choices`` can grey out: those idle
@@ -848,6 +883,7 @@ GREYABLE_OPTIONS = (
     frozenset(idle_option_reasons(False, False, False))
     | {"gdp", "aggregate", "yields", "min", "max", "current", "master", "cpi-adjustment", "base", "base-nation", "ttm", "fx"}
     | AUTO_REFRESH_OPTIONS
+    | set(COMPARE_UNITS)  # the comparison's own measure of amounts (batch 51.2)
 )
 
 

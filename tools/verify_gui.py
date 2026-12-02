@@ -2893,15 +2893,18 @@ def check_batch262(check: Check) -> None:
         w.tick("compare", True)
         w.settle()
         check("“Compare the nations” ticked: its tab current once drawn", app._current_tab_key() == "compare", app._current_tab_key())
-        check("on it, the comparison's block; no curves' or rates' block, the order kept",
-              shown() == [key for key in every if key not in ("curves", "rates")], shown())
+        # Since batch 51.2 the nations' measure of amounts is left out there too, the comparison's own in its place.
+        check("on it, the comparison's block; no curves' or rates' block, nor the nations' measure (51.2), the order kept",
+              shown() == [key for key in every if key not in ("curves", "rates", "units")], shown())
         editor = app.choice_editors["compare-measure"]
         labels = {widget.cget("text") for widget in editor.widgets}
         check("its boxes named in full", {"Public debt", "TTM GDP", "TTM interest paid on public debt"} <= labels, sorted(labels))
         headings = ["Bond yields", "Real bond yields (inflation-linked)", "Other measures"]
-        texts = [child.cget("text") for child in editor.frame.winfo_children() if isinstance(child, ttk.Label)]
+        # Each heading its group's since batch 51.2 (``gui._ChoicesEditor.headings``).
+        heading_labels = [head.winfo_children()[0] for head in editor.headings]
+        texts = [label.cget("text") for label in heading_labels]
         check("its three headings, in order", [text for text in texts if text in headings] == headings, texts[:8])
-        greys = [str(child.cget("foreground")) for child in editor.frame.winfo_children() if isinstance(child, ttk.Label) and child.cget("text") in headings]
+        greys = [str(label.cget("foreground")) for label in heading_labels if label.cget("text") in headings]
         check("… in the text's own colour, not grey (batch 50.1)", greys == ["", "", ""], greys)
         app.notebook.select(app.tabs["cdn"])
         w.pump(5)
@@ -2945,6 +2948,138 @@ def check_batch263(check: Check) -> None:
         w.tick("compare", False)
         w.settle()
         check("“Compare the nations” unticked: “Base nation” greyed", not enabled(app.flag_boxes["base"]))
+
+
+def check_batch512(check: Check) -> None:
+    """Batch 51.2 (decisions 198, 199): the Compare tab's own measure of amounts and its remembering; its groups of boxes flowing; the tab in front light blue."""
+    folder_root = str(temp_folders.make("verify_gui_b512"))
+    appdata = os.environ["APPDATA"]
+    os.environ["APPDATA"] = folder_root
+    units = options.COMPARE_UNITS
+
+    def title(app) -> str:
+        figure = app.figures["compare"][0]
+        return figure.axes[0].get_title() or " ".join(text.get_text() for text in figure.texts)
+
+    def written(w) -> list[str]:
+        return [token for token in w.command_tokens() if token.startswith(("--compare-", "--no-compare-"))]
+
+    def next_start(state: dict) -> dict[str, bool]:
+        """The flags a window started with no command line gets from ``state`` (``frontend.starting_choices``)."""
+        payloads, flags, _parser = cli.parse_choices([])
+        return frontend.starting_choices(cli.config_from_choices(payloads, flags), payloads, flags, state)[0][1]
+
+    try:
+        with window(f"-c -u -p -s:2015 {END}") as w:
+            app = w.app
+            frames = app.block_frames
+            own = lambda: tuple(app.flag_vars[name].get() for name in units)  # noqa: E731
+
+            def shown() -> list[str]:
+                packed = frames["country"].master.pack_slaves()
+                return [key for frame in packed for key, block in frames.items() if block is frame]
+
+            style = ttk.Style(app.root)
+            backgrounds = style.map(f"{gui._TAB_STYLE}.Tab", "background")
+            check("51.2: the tab in front on NG_analysis's light blue, a tab under the pointer lighter",
+                  str(app.notebook.cget("style")) == gui._TAB_STYLE and ("selected", frontend.SELECTED_GROUND) in [tuple(map(str, pair)) for pair in backgrounds]
+                  and frontend.SELECTED_GROUND == "#cce8ff" and gui._TAB_HOVER == "#e5f3ff", backgrounds)
+            check("on a nation's tab, the nations' measure block; the comparison's own not", "units" in shown() and "compare-units" not in shown(), shown())
+            w.tick("compare", True)
+            w.settle()
+            check("“Compare the nations” ticked: on its tab its own measure block, after the base nation's, the nations' left out",
+                  app._current_tab_key() == "compare" and shown().index("compare-units") == shown().index("base") + 1 and "units" not in shown(), shown())
+            check("… titled as the nations' block, its boxes named as theirs",
+                  frames["compare-units"].cget("text") == frames["units"].cget("text")
+                  and [app.flag_boxes[name].cget("text") for name in units] == ["As % of GDP", "Per capita", "Inflation adjusted"])
+            check("at its opening, the nations' ticks of that moment (Per capita); greyed with the 10-year compared, the default",
+                  own() == (False, True, False) and not any(enabled(app.flag_boxes[name]) for name in units), own())
+            editor = app.choice_editors["compare-measure"]
+            editor.boxes["debt"].set(True)
+            editor.box_changed("debt")
+            w.settle()
+            check("debt compared: live, none of its own written, the comparison per person as the nations' are",
+                  all(enabled(app.flag_boxes[name]) for name in units) and not written(w) and "per Capita" in title(app), (written(w), title(app)))
+            w.tick("compare-per-capita", False)
+            w.settle()
+            check("its Per capita unticked: --no-compare-per-capita written, the comparison in total, the nations' per person kept",
+                  written(w) == ["--no-compare-per-capita"] and "per Capita" not in title(app) and app.flag_vars["per-capita"].get(), (written(w), title(app)))
+            check("… the written line gives the window's config", cli.parse_args(w.command_tokens()) == cli.config_from_choices(
+                {key: text for key, text in app._snapshot()[0].items() if text.strip()}, app._snapshot()[1]))
+            w.tick("compare-constant", True)
+            w.tick("compare-relative", True)
+            w.settle()
+            check("its % of GDP ticked: its other two unticked, as the nations' are; --compare-relative written",
+                  own() == (True, False, False) and written(w) == ["--compare-relative"] and "% of TTM GDP" in title(app), (own(), written(w), title(app)))
+            w.tick("compare", False)
+            w.settle()
+            check("“Compare the nations” unticked: none of its own written", not written(w), written(w))
+            w.tick("compare", True)
+            w.settle()
+            check("ticked again: the nations' ticks of that moment again", own() == (False, True, False), own())
+            editor.boxes["policy"].set(True)
+            editor.box_changed("policy")
+            w.settle()
+            reason = frontend.greyed_reason("compare-per-capita", *app._snapshot())
+            check("a rate compared: its three greyed, saying why", not any(enabled(app.flag_boxes[name]) for name in units)
+                  and "not one" in reason, reason)
+            editor.boxes["gdp"].set(True)
+            editor.box_changed("gdp")
+            w.settle()
+            check("GDP compared: its % of GDP alone greyed", [enabled(app.flag_boxes[name]) for name in units] == [False, True, True],
+                  frontend.greyed_reason("compare-relative", *app._snapshot()))
+            editor.boxes["debt"].set(True)
+            editor.box_changed("debt")
+            w.tick("compare-per-capita", False)
+            w.tick("compare-constant", True)
+            w.settle()
+            app.remember.set(True)
+            app._remember()
+            state, _note, _path = frontend.load_state()
+            kept = {name: state.get("flags", {}).get(name) for name in units}
+            check("left with the comparison on and Remember ticked: its own kept", kept == dict(zip(units, (False, False, True))), kept)
+            started = next_start(state)
+            check("… and given back at the next opening, the nations' Per capita as it was",
+                  tuple(started[name] for name in units) == (False, False, True) and started["per-capita"] and started["compare"],
+                  {name: started[name] for name in (*units, "per-capita", "compare")})
+            w.tick("compare", False)
+            w.settle()
+            app._remember()
+            state, _note, _path = frontend.load_state()
+            check("left with it unticked: none of its own kept", not any(name in state.get("flags", {}) for name in units), state.get("flags", {}))
+            started = next_start({**state, "flags": {**state["flags"], "compare": True}})
+            check("… so its next opening takes the nations' ticks (Per capita)", tuple(started[name] for name in units) == (False, True, False),
+                  {name: started[name] for name in units})
+        with window(f"-c -u -s:2015 --com {END}") as w:
+            app = w.app
+            app.notebook.select(app.tabs["compare"])
+            w.pump(10)
+            editor = app.choice_editors["compare-measure"]
+            heads = [head.winfo_children()[0].cget("text") for head in editor.headings]
+            check("its list in four groups, each heading over a grid of its own",
+                  heads == ["Bond yields", "Real bond yields (inflation-linked)", "Other measures", "Balance of payments"]
+                  and len(editor.flows) == 4 and len({str(flow.frame) for flow in editor.flows}) == 4, heads)
+            terms = [widget.cget("text") for widget in editor.flows[0].frame.winfo_children()]
+            check("the terms in their order", terms == ["1m", "3m", "6m", "1y", "2y", "3y", "5y", "7y", "10y", "20y", "30y"], terms)
+            wide = [flow.columns for flow in editor.flows]
+            check("at the column's width, each group as many to a row as fit: the terms and the other measures several",
+                  wide[0] > 3 and wide[2] >= 2, wide)
+            longest = next(widget for widget in editor.widgets if widget.cget("text") == "TTM interest paid on public debt")
+            first_term = editor.flows[0].frame.grid_bbox(0, 0)[2]
+            check("no group's long name widens another's columns: the terms' first column narrower than “TTM interest paid…”",
+                  first_term < longest.winfo_reqwidth(), (first_term, longest.winfo_reqwidth()))
+            editor.fit(longest.winfo_reqwidth() + 20)  # read at once: the block's next <Configure> fits them to it again
+            narrow = [flow.columns for flow in editor.flows]
+            check("narrower, fewer to a row: the other measures one to a row where “TTM interest paid…” alone fits",
+                  narrow[0] < wide[0] and narrow[2] == 1 and all(flow.width_for(flow.columns) <= longest.winfo_reqwidth() + 20 for flow in editor.flows), narrow)
+            editor.fit(10_000)
+            check("wider, every group's boxes in one row", [flow.columns for flow in editor.flows] == [11, 5, 8, 2], [flow.columns for flow in editor.flows])
+            ones = {key: flow.width_for(1) + gui._block_overhead(flow.frame) for key, flow in app.flows}
+            check("its block's least width, its groups one to a row, sets no width of the column's: another block needs more",
+                  ones["compare"] < max(ones.values()) and ones["compare"] == editor.least_width() + gui._block_overhead(app.block_frames["compare"])
+                  or ones["compare"] < max(ones.values()), ones)
+    finally:
+        os.environ["APPDATA"] = appdata
 
 
 def check_batch473(check: Check) -> None:
@@ -3598,6 +3733,7 @@ WINDOW_CHECKS: dict[str, Callable[[Check], None]] = {
     "batch23": check_batch23,
     "batch262": check_batch262,
     "batch263": check_batch263,
+    "batch512": check_batch512,
     "batch473": check_batch473,
     "batch141": check_batch141,
     "batch142": check_batch142,
