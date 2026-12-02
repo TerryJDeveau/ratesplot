@@ -69,6 +69,7 @@ from ratesplot import http  # noqa: E402
 from ratesplot.bake import (  # noqa: E402
     SeriesBake,
     bake_bbk_history,
+    bake_bde_history,
     bake_boc_history,
     bake_boe_history,
     bake_abs_history,
@@ -102,6 +103,7 @@ LIVE_BAKES = {
     "statcan": ("Statistics Canada", bake_statcan_history),
     "bpstat": ("Banco de Portugal", bake_bpstat_history),
     "webstat": ("Banque de France", bake_webstat_history),
+    "bde": ("Banco de España", bake_bde_history),
     "mof": ("Ministry of Finance", bake_mof_history),
     "boj": ("Bank of Japan", bake_boj_history),
     "imf": ("IMF", bake_imf_history),

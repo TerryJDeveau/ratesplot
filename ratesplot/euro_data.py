@@ -24,6 +24,13 @@ Eurostat), each series measured before it was drawn:
   Terry's key) at 1, 2, 3, 5, 7, 10, 20 and 30 years, from 2004-11 (the
   30-year 2006-10); its 10-year the OECD's monthly averages before, from
   1960, as Germany's terms are monthly before their daily values.
+* Spain's yields too (9.25, batch 51.3, decision 202): the Banco de España's
+  daily yields of the State's bonds on the secondary market at 3, 5 and 10
+  years (its table ti_1_3, one CSV for the three, ``parse_bde``), the
+  3-year from 1987-08, the 5-year 1988-09, the 10-year 1991-11
+  (``EuroNation.daily_from``), its OECD monthly averages before, from 1980.
+  Each month's average of the 10-year equals the OECD's to 0.0006 in all
+  421 months both have (measured 2026-12-02).
 * General government gross debt (Maastricht, consolidated): the ECB's year
   ends (``GFS``, the series Germany's chart reads, with the nation's code)
   1995 to 1999, then Eurostat's quarters (``gov_10q_ggdebt``, S13) from
@@ -62,11 +69,15 @@ national price index, stopped, is its bake alone.
 """
 from __future__ import annotations
 
+import csv
+import io
 from dataclasses import dataclass, field
+from typing import Callable
 
 import pandas as pd
 
 from .config import (
+    BDE_TABLE_URL,
     BPSTAT_DATA_URL,
     COMPONENT_LETTERS,
     DATE_COLUMN,
@@ -87,7 +98,7 @@ from .config import (
     PlotConfig,
     component_column,
 )
-from .baked import read_series, with_recent_part
+from .baked import frame_with_recent_part, read_series, with_recent_part
 from .de_data import (
     EUROSTAT_BAKED_SOURCE,
     GENERAL_GOVERNMENT,
@@ -99,12 +110,14 @@ from .de_data import (
 )
 from .de_data import _before as before  # Germany's join: history until the live series begins
 from .de_data import _DAILY_FILL_LIMIT  # Germany's daily yields' fill: a longer gap is a break
-from .http import bpstat_get, downloads_of, webstat_get
+from .http import bde_get, bpstat_get, downloads_of, webstat_get
 from .joins import ttm_sum
 from .us_data import fred_series
 
 # A quarter's population is dated this many days after the quarter begins, as Germany's.
 _QUARTER_MIDDLE_DAYS = 45
+# The longest a daily yield is carried past its last figure, in days, whatever the rows between (9.25): a week.
+_DAILY_CARRY_LIMIT = pd.Timedelta(days=7)
 
 # The Banco de Portugal's BPstat (9.13, decision 183): its baked files, ``ratesplot/data/bpstat/ID.csv``, and the
 # dataset of Portugal's daily yields, (domain, dataset): domain 26, the secondary market; Treasury bonds at a fixed
@@ -116,6 +129,11 @@ BPSTAT_YIELD_DATASET = (26, "690b7b36fd36c0dbe249c48cbbc39524")
 # 2026-11-24: 1, 2, 3, 5, 7, 10, 15, 20, 25 and 30 years).
 WEBSTAT_BAKED_SOURCE = "webstat"
 WEBSTAT_YIELD_KEY = "FM.D.FR.EUR.FR2.BB.FRMOYTEC{years}.HSTA"
+# The Banco de España (9.25, batch 51.3): its baked files, ``ratesplot/data/bde/CODE.csv``, and the table of its
+# Boletín Estadístico holding Spain's daily yields: ti_1_3, interest rates on the secondary market for Spanish
+# securities (the State's bonds at 3, 5, 10 and 15 years and its bills at 1 to 12 months; measured 2026-12-02).
+BDE_BAKED_SOURCE = "bde"
+BDE_YIELD_TABLE = "ti_1_3"
 
 
 @dataclass(frozen=True, eq=False)
@@ -156,8 +174,13 @@ class EuroNation:
     # ``BPSTAT_YIELD_DATASET``; France's from Webstat (9.14), its series keys. A column in ``yield_series`` too is
     # that monthly series until the daily one begins, drawn as steps (France's 10-year, as Germany's terms).
     daily_yields: dict[str, str] = field(default_factory=dict)
-    # The service of ``daily_yields``: its baked source's name, ``BPSTAT_BAKED_SOURCE`` or ``WEBSTAT_BAKED_SOURCE``.
+    # The service of ``daily_yields``: its baked source's name, ``BPSTAT_BAKED_SOURCE``, ``WEBSTAT_BAKED_SOURCE`` or
+    # ``BDE_BAKED_SOURCE``.
     daily_source: str = BPSTAT_BAKED_SOURCE
+    # The first day a daily yield is drawn from, where its service's figures before it stand apart (Spain's 10-year:
+    # one figure on 1989-07-18, then none until 1991-11-11); before it, the term's monthly averages in ``yield_series``,
+    # if any. A term not named here is drawn from its first daily figure.
+    daily_from: dict[str, pd.Timestamp] = field(default_factory=dict)
 
 
 # France (batch 14.3, decision 171, 9.3; its balance of payments 9.4, its consumer prices before 1996 9.5, its series
@@ -289,13 +312,26 @@ ITALY = EuroNation(
 # debt consolidated within it alone. The national price index (``ESPCPIALLMINMEI``) 1954-03 to 2025-03: in the 339
 # months both have a 12-month rise, the harmonised index's runs below the national one's by 0.01 point on average,
 # 1.59 apart at most (2001-08).
+# Its yields since 9.25 (batch 51.3, decision 202): the Banco de España's daily yields of the State's bonds on the
+# secondary market, its table ti_1_3, measured 2026-12-02 (``G:\Research\Claude\ratesplot_b513\probe\measure_es.py``,
+# from the whole table), each to 2026-11-30, three decimals: the 10-year (D_G0B1F0ZP) 8,873 figures from 1989-07-18,
+# but one figure then none for 846 days, so drawn from 1991-11-11, holiday gaps alone after (8 days at most); the
+# 3-year (D_G0B1F0ZN) from 1987-08-03, the 5-year (D_G0B1F0ZO) from 1988-09-12, no gap over five days since 2015,
+# before 1996 a few of three to eight weeks and one of 27 (the 5-year, 1990-02-13 to 1990-08-23), drawn as breaks. Each month's average of the 10-year equals the OECD's
+# monthly 10-year (``IRLTLT01ESM156N``, drawn alone before 9.25) to 0.0006 in all 421 months both have, 1989-07 to
+# 2026-10, so the OECD's is drawn before 1991-11-11 alone. Left out: the 15-year (no such term on the chart) and the
+# bills, quoted only on the days they trade (gaps of two to three weeks every year).
 SPAIN = EuroNation(
     key="es",
     name="Spain",
     adjective="Spanish",
     geo="ES",
     yield_series={"10-Year": "IRLTLT01ESM156N"},
-    yield_earliest={"10-Year": pd.Timestamp("1980-01-01")},
+    daily_yields={"3-Year": "D_G0B1F0ZN", "5-Year": "D_G0B1F0ZO", "10-Year": "D_G0B1F0ZP"},
+    daily_source=BDE_BAKED_SOURCE,
+    daily_from={"10-Year": pd.Timestamp("1991-11-11")},
+    yield_earliest={"3-Year": pd.Timestamp("1987-08-03"), "5-Year": pd.Timestamp("1988-09-12"),
+                    "10-Year": pd.Timestamp("1980-01-01")},
     ecb_annual_debt=("GFS", "A.N.ES.W0.S13.S1.C.L.LE.GD.T._Z.XDC._T.F.V.N._T", "XDC"),
     level_sectors={"f": ("S1311",), "n": ("S1312", "S1313"), "p": ("S1312",), "m": ("S1313",)},
     cpi_history_series="ESPCPIALLMINMEI",
@@ -359,7 +395,8 @@ def series_earliest(nation: EuroNation, config: PlotConfig) -> dict[str, pd.Time
 
 
 # The name of each service of daily yields (``EuroNation.daily_source``) in messages.
-_DAILY_SOURCE_NAMES = {BPSTAT_BAKED_SOURCE: "Banco de Portugal", WEBSTAT_BAKED_SOURCE: "Banque de France"}
+_DAILY_SOURCE_NAMES = {BPSTAT_BAKED_SOURCE: "Banco de Portugal", WEBSTAT_BAKED_SOURCE: "Banque de France",
+                       BDE_BAKED_SOURCE: "Banco de España"}
 
 
 def parse_bpstat(data: dict, series_id: str) -> pd.Series:
@@ -468,8 +505,88 @@ def webstat_series(series_key: str) -> pd.Series:
     )
 
 
+# The Banco de España's months, as its tables write them in Spanish ("30 NOV 2026").
+_BDE_MONTHS = {name: number for number, name in enumerate(
+    ("ENE", "FEB", "MAR", "ABR", "MAY", "JUN", "JUL", "AGO", "SEP", "OCT", "NOV", "DIC"), start=1)}
+# The rows of a Banco de España table before its days, by the first cell's words, and the words its series must have.
+_BDE_CODE_ROW = "CÓDIGO DE LA SERIE"
+_BDE_UNITS_ROW = "DESCRIPCIÓN DE LAS UNIDADES"
+_BDE_FREQUENCY_ROW = "FRECUENCIA"
+_BDE_PERCENT = "Porcentaje"
+_BDE_DAILY = "DIARIA"
+# A day without a figure.
+_BDE_NO_VALUE = "_"
+
+
+def parse_bde(text: str, codes: tuple[str, ...]) -> pd.DataFrame:
+    """Return series ``codes`` of a Banco de España table from its CSV: a column each, every day dated by itself, in percent.
+
+    The table's first row names its series (``CÓDIGO DE LA SERIE``); rows
+    describing them follow, each named in its first cell, then a row a day
+    ("30 NOV 2026", every calendar day), then the rows of its sources and
+    notes, which name no day. Each of ``codes`` must be among the series, in
+    percent ("Porcentaje") and daily ("DIARIA"). A day without a figure
+    ("_") is NaN; a day none of ``codes`` has a figure for is left out.
+    """
+    rows = list(csv.reader(io.StringIO(text)))
+    if not rows or rows[0][0].strip() != _BDE_CODE_ROW:
+        raise ValueError(f"expected a Banco de España table, its first row {_BDE_CODE_ROW!r}")
+    named = [cell.strip() for cell in rows[0]]
+    missing = [code for code in codes if code not in named]
+    if missing:
+        raise ValueError(f"Banco de España series not in the table: {', '.join(missing)}")
+    places = [named.index(code) for code in codes]
+    described = {row[0].strip(): row for row in rows[1:] if row and row[0].strip() in (_BDE_UNITS_ROW, _BDE_FREQUENCY_ROW)}
+    for row_name, wanted in ((_BDE_UNITS_ROW, _BDE_PERCENT), (_BDE_FREQUENCY_ROW, _BDE_DAILY)):
+        found = [described.get(row_name, [])[place].strip() if place < len(described.get(row_name, [])) else None
+                 for place in places]
+        if any(value != wanted for value in found):
+            raise ValueError(f"expected Banco de España series {', '.join(codes)} {wanted}, found {found}")
+    days, values = [], []
+    for row in rows[1:]:
+        parts = row[0].split() if row else []
+        if len(parts) != 3 or parts[1] not in _BDE_MONTHS or not parts[0].isdigit() or not parts[2].isdigit():
+            continue
+        days.append(pd.Timestamp(int(parts[2]), _BDE_MONTHS[parts[1]], int(parts[0])))
+        values.append([None if place >= len(row) or row[place].strip() in ("", _BDE_NO_VALUE) else row[place].strip()
+                       for place in places])
+    frame = pd.DataFrame(values, index=pd.DatetimeIndex(days, name=DATE_COLUMN), columns=list(codes), dtype=object)
+    frame = frame.apply(pd.to_numeric, errors="raise").astype(float)
+    return frame.dropna(how="all").sort_index()
+
+
+def bde_download(codes: tuple[str, ...], start: pd.Timestamp | None = None) -> pd.DataFrame:
+    """Ask the Banco de España for table ``BDE_YIELD_TABLE``, always whole, and return series ``codes`` of it (``parse_bde``), from ``start`` if given."""
+    response = bde_get(BDE_TABLE_URL.format(table=BDE_YIELD_TABLE))
+    # ISO 8859-15, as the Bank writes its tables (its €STR is byte A4); the series codes and figures are ASCII.
+    frame = parse_bde(response.content.decode("iso-8859-15"), codes)
+    return frame if start is None else frame.loc[frame.index >= start]
+
+
+def bde_frame(codes: tuple[str, ...]) -> pd.DataFrame:
+    """Return series ``codes`` of the Banco de España's table: their baked history (``ratesplot/data/bde/``), then their last two months, from one request.
+
+    As every live source (``baked.frame_with_recent_part``: one request gives
+    the table's series together): market yields, not revised, so the recent
+    part is the last two months; with the Bank failing, the bake alone, with
+    a warning; a series not baked has the table asked for whole.
+    """
+    return frame_with_recent_part(
+        BDE_BAKED_SOURCE,
+        codes,
+        f"Banco de España table {BDE_YIELD_TABLE}",
+        lambda start: bde_download(codes, start),
+        RECENT_PART_UNREVISED,
+    )
+
+
+def bde_series(code: str) -> pd.Series:
+    """Return one series of the Banco de España's table (``bde_frame``), a day without a figure left out."""
+    return bde_frame((code,))[code].dropna()
+
+
 # Each service of daily yields (``EuroNation.daily_source``): one of its series, by its code.
-_DAILY_SERIES = {BPSTAT_BAKED_SOURCE: bpstat_series, WEBSTAT_BAKED_SOURCE: webstat_series}
+_DAILY_SERIES = {BPSTAT_BAKED_SOURCE: bpstat_series, WEBSTAT_BAKED_SOURCE: webstat_series, BDE_BAKED_SOURCE: bde_series}
 
 
 def daily_series(nation: EuroNation, column: str) -> pd.Series:
@@ -478,19 +595,48 @@ def daily_series(nation: EuroNation, column: str) -> pd.Series:
 
 
 def daily_source_name(nation: EuroNation) -> str:
-    """The name of the service of the nation's daily yields in messages: "Banco de Portugal", "Banque de France"."""
+    """The name of the service of the nation's daily yields in messages: "Banco de Portugal", "Banque de France", "Banco de España"."""
     return _DAILY_SOURCE_NAMES[nation.daily_source]
 
 
+def _daily_reader(nation: EuroNation, columns: list[str]) -> Callable[[str], pd.Series]:
+    """Return the reader of the nation's daily yields among ``columns``, a term at a time (``daily_series``).
+
+    The Banco de España's table gives every term in one answer: it is asked
+    once, at the first term read, for all the daily terms of ``columns``
+    (``bde_frame``), and its failure is raised again for each, so a drawing
+    with the download cache off (a command line with -s) downloads it once,
+    not once a term. Every other service is asked a term at a time.
+    """
+    if nation.daily_source != BDE_BAKED_SOURCE:
+        return lambda column: daily_series(nation, column)
+    codes = tuple(nation.daily_yields[column] for column in columns if column in nation.daily_yields)
+    answer: list[pd.DataFrame | Exception] = []
+
+    def read(column: str) -> pd.Series:
+        if not answer:
+            try:
+                answer.append(bde_frame(codes))
+            except Exception as exc:
+                answer.append(exc)
+        if isinstance(answer[0], Exception):
+            raise answer[0]
+        return answer[0][nation.daily_yields[column]].dropna()
+
+    return read
+
+
 def fetch_yields(nation: EuroNation, config: PlotConfig) -> pd.DataFrame:
-    """Return the nation's yields, date-indexed: each term's monthly averages (FRED), drawn as steps, its daily yields (Portugal's, BPstat; France's, Webstat), or both.
+    """Return the nation's yields, date-indexed: each term's monthly averages (FRED), drawn as steps, its daily yields (Portugal's, BPstat; France's, Webstat; Spain's, the Banco de España), or both.
 
     The columns are the chosen ones it has (``config.fetched_yield_columns``),
     trimmed to the window; ``attrs[YIELD_HISTORY_ATTR]`` gives each column's
     last monthly date (its values to there drawn as steps); a daily column has
     none, so it is drawn as a line (``plotting.add_stepped_yield_lines``). A
-    term with both (France's 10-year, 9.14) is its monthly averages until
-    the daily series begins, as Germany's terms are (``de_data.fetch_de_yields``).
+    term with both (France's 10-year, 9.14; Spain's, 9.25) is its monthly
+    averages until the daily series begins, as Germany's terms are
+    (``de_data.fetch_de_yields``), the daily series from its day in
+    ``EuroNation.daily_from`` where it has one.
     A daily term is carried over a missing day for three rows at most, as
     Germany's daily yields are, so a longer gap is a break. A term whose
     series fails is drawn from the other, or left out, with a warning.
@@ -504,6 +650,7 @@ def fetch_yields(nation: EuroNation, config: PlotConfig) -> pd.DataFrame:
     columns: dict[str, pd.Series] = {}
     history_through: dict[str, pd.Timestamp] = {}
     daily_columns: list[str] = []
+    read_daily = _daily_reader(nation, chosen)
     for column in chosen:
         daily = monthly = None
         both = column in nation.daily_yields and column in nation.yield_series
@@ -511,10 +658,12 @@ def fetch_yields(nation: EuroNation, config: PlotConfig) -> pd.DataFrame:
         if column in nation.daily_yields:
             series_id = nation.daily_yields[column]
             try:
-                daily = daily_series(nation, column)
+                daily = read_daily(column)
             except Exception as exc:
                 print(f"  Warning: {daily_source_name(nation)} {series_id} ({nation.adjective} {column} "
                       f"yield) unavailable ({exc}); {then}.")
+            if daily is not None and column in nation.daily_from:
+                daily = daily.loc[daily.index >= nation.daily_from[column]]
             if daily is not None and daily.empty:
                 daily = None
         if column in nation.yield_series:
@@ -541,9 +690,21 @@ def fetch_yields(nation: EuroNation, config: PlotConfig) -> pd.DataFrame:
     if not columns:
         return pd.DataFrame()
     frame = pd.concat(columns, axis=1).sort_index()
+    # A daily term is carried over the rows of the other daily terms alone, never into a row that is only another
+    # term's monthly figure (Spain's 10-year before 1991-11, its first of each month): carried there, a 3-year quoted
+    # three weeks before would be read as that day's (9.25). Portugal and France have no such row.
+    daily_rows = frame.index.isin(pd.DatetimeIndex(sorted(set().union(*(
+        columns[column].index[columns[column].index > history_through.get(column, pd.Timestamp.min)]
+        for column in daily_columns)))))
+    # Nor is a term carried more than a week of days past its last figure, however few rows lie between: Spain's terms
+    # before 1996 are each quoted on days the others are not, so three rows could be weeks (9.25). Portugal's and
+    # France's carries are 6 days at most (measured 2026-12-02), so theirs are unchanged.
     for column in daily_columns:
-        daily_part = frame.index > history_through.get(column, pd.Timestamp.min)
-        frame.loc[daily_part, column] = frame.loc[daily_part, column].ffill(limit=_DAILY_FILL_LIMIT)
+        daily_part = daily_rows & (frame.index > history_through.get(column, pd.Timestamp.min))
+        values = frame.loc[daily_part, column]
+        last_figure = pd.Series(values.index.where(values.notna()), index=values.index).ffill()
+        stale = values.isna() & ((values.index - last_figure) > _DAILY_CARRY_LIMIT)
+        frame.loc[daily_part, column] = values.ffill(limit=_DAILY_FILL_LIMIT).mask(stale)
     frame = frame.rename_axis(DATE_COLUMN).loc[config.start : config.end]
     frame.attrs[YIELD_HISTORY_ATTR] = history_through
     return frame
