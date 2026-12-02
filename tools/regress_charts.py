@@ -671,6 +671,14 @@ CASES: dict[str, list[str]] = {
     "cmp_au": ["--na:jp,au", "--com", "-s:1995"],
     "cmp_cur_au": ["--na:jp,au", "--com:current", "-l", "-s:1997"],
     "cmp_cpi_au": ["--na:us,au", "--com:cpi", "-l", "-s:1960"],
+    # Batch 51.2 (decision 199): the comparison's own measure of amounts. Its own % of GDP and per capita draw the
+    # comparison as cmp_debt_r_reg's -r and cmp_gdp_eur_pc's -p do (the nations' charts in total); the nations per
+    # person with the comparison in total; the comparison's balances per person at constant prices, the nations'
+    # nominal and in total.
+    "cmp_debt_own_r_reg": ["--na:ca,us,gb,de", "--com:debt", "--compare-r", "--reg", "-s:1990"],
+    "cmp_gdp_eur_own_pc": ["--na:ca,us,gb,de", "--com:gdp", "--master:EUR", "--compare-p", "-s:1995"],
+    "cmp_debt_pc_own_total": ["--na:ca,us", "--com:debt", "-p", "--no-compare-p", "-s:2000"],
+    "cmp_cur_own_pc_con": ["--na:us,gb", "--com:current", "--compare-p", "--compare-c", "-s:2000"],
 }
 
 
