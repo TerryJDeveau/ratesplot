@@ -54,6 +54,7 @@ from .de_data import ecb_series
 from .frames import at_middle_of_month
 from .de_data import YIELD_HISTORY_ATTR as DE_YIELD_HISTORY_ATTR
 from .http import downloads_of
+from .au_data import cash_rates as au_cash_rates
 from .jp_data import call_rate as jp_call_rate
 from .latest import project_series
 from .prices import consumer_prices, inflation, twelve_month_rise
@@ -947,6 +948,36 @@ def jp_policy_market(style: dict = POLICY_RATE_STYLE) -> RateCurve | None:
     return _jp_call_rate(style, "policy_market", OVERNIGHT_RATE_NAMED)
 
 
+def au_policy_target() -> RateCurve | None:
+    """Return Australia's policy rate (batch 14.3, decision 195 (3)): the Reserve Bank's cash rate target, daily from 1990-01-23 (its first months a range, drawn at its midpoint); None, with a warning, if the Bank fails with nothing baked.
+
+    A day's target holds until the next day's (``holds_of("policy")``).
+    """
+    try:
+        target, _market = au_cash_rates()
+    except Exception as exc:
+        print(f"  Warning: Reserve Bank of Australia cash rate target unavailable ({exc}); not drawn.")
+        return None
+    values = _clean(target)
+    if values.empty:
+        return None
+    return RateCurve("policy", "Cash Rate Target", values, POLICY_RATE_STYLE, title="Policy Rate", holds=holding(values, holds_of("policy")))
+
+
+def au_policy_market(style: dict = POLICY_RATE_STYLE) -> RateCurve | None:
+    """Return Australia's overnight rate: the Reserve Bank's interbank overnight cash rate, daily from 1976-04-07; None, with a warning, if the Bank fails with nothing baked."""
+    try:
+        _target, market = au_cash_rates()
+    except Exception as exc:
+        print(f"  Warning: Reserve Bank of Australia interbank overnight cash rate unavailable ({exc}); not drawn.")
+        return None
+    values = _clean(market)
+    if values.empty:
+        return None
+    return RateCurve("policy_market", OVERNIGHT_RATE_NAMED.format("Interbank Overnight Cash Rate"), values, style, title="Policy Rate",
+                     holds=holding(values, holds_of("policy_market")))
+
+
 def de_policy_market(style: dict = POLICY_RATE_STYLE) -> RateCurve | None:
     """Return the euro area's overnight rate: EONIA until €STR begins, then €STR (``DE_ESTR``); None if both fail.
 
@@ -1279,11 +1310,11 @@ def with_followed(
 # rate, as Germany's.
 _POLICY_TARGETS = {
     "us": us_policy_target, "cdn": cdn_policy_target, "uk": uk_policy_target, "de": de_policy_target,
-    **dict.fromkeys(EURO_NATION_KEYS, euro_policy_target), "jp": jp_policy_target,
+    **dict.fromkeys(EURO_NATION_KEYS, euro_policy_target), "jp": jp_policy_target, "au": au_policy_target,
 }
 _POLICY_MARKETS = {
     "us": us_policy_market, "cdn": cdn_policy_market, "uk": uk_policy_market, "de": de_policy_market,
-    **dict.fromkeys(EURO_NATION_KEYS, de_policy_market), "jp": jp_policy_market,
+    **dict.fromkeys(EURO_NATION_KEYS, de_policy_market), "jp": jp_policy_market, "au": au_policy_market,
 }
 # The nations whose overnight market rate is their policy rate (Japan's call rate, decision 188 (3)): with "target"
 # chosen, "market" draws nothing more.

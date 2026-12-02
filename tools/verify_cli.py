@@ -414,6 +414,15 @@ CASES: list[list[str]] = [
     ["--na:jp", "--po:target,market"], ["--na:jp", "--cpi:sa"], ["--na:jp", "--inf"], ["--na:jp", "--master:jpy"],
     ["--na:us,jp", "--master:¥"], ["--na:de,jp", "--com"], ["--na:de,jp", "--com:mortgage"], ["--na:us,jp", "--com", "--base:jp"],
     ["--japa:max:6"], ["--jpnx:max:6"], ["--na:jp", "--jp:top:USD3t"], ["--na:jp,nl", "--jp:max:9", "--nl:max:6"],
+    # Batch 14.3, decision 195: Australia, on readers of its own: --nations:au (or aus), its prefix --aus: alone (--au
+    # is --auto-refresh, as Germany's de is --debt), its levels f and n, its four terms, no mortgage rate.
+    ["--na:au"], ["--na:aus"], ["--na:ca,us,gb,de,fr,pt,it,es,nl,jp,au"], ["--na:au", "--aus:max:9"], ["--na:au", "--aus:top:3t"],
+    ["--na:au", "--au:max:9"], ["--na:au", "--au:30"], ["--na:au", "--aus:d:fn"], ["--na:au", "--aus:d:p"], ["--na:au", "--aus:i:n"],
+    ["--na:au", "--aus:y:2,10"], ["--na:au", "--aus:y:1,30"], ["--na:au", "--aus:mo:var"], ["--na:au", "--mo"], ["--na:au", "--sp"],
+    ["--na:au", "--policy"], ["--na:au", "--po:target,market"], ["--na:au", "--cpi:sa"], ["--na:au", "--inf"],
+    ["--na:au", "--master:aud"], ["--na:us,au", "--master:A$"], ["--na:jp,au", "--com"], ["--na:jp,au", "--com:mortgage"],
+    ["--na:us,au", "--com", "--base:au"], ["--na:us,au", "--com", "--base:aus"], ["--austr:max:6"], ["--ausx:max:6"],
+    ["--na:au", "--aus:top:USD2t"], ["--na:au,jp", "--aus:max:9", "--jp:max:6"], ["--master:AUD"], ["--master:A$"],
 ]
 
 

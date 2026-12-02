@@ -97,7 +97,7 @@ sys.path.insert(0, str(ROOT / "tools"))
 
 from regress_charts import PINNED_END, install_disk_cache  # noqa: E402
 
-from ratesplot import cdn_data, cli, de_data, euro_data, http, jp_data, rates, uk_data, us_data  # noqa: E402
+from ratesplot import au_data, baked, cdn_data, cli, de_data, euro_data, http, jp_data, rates, uk_data, us_data  # noqa: E402
 from ratesplot.cdn_hist_yields import build_cdn_hist_yields  # noqa: E402
 from ratesplot.de_archive_data import (  # noqa: E402
     EMBEDDED_DE_DISCOUNT_RATE_CHANGES,
@@ -310,6 +310,19 @@ CASES: dict[str, list[str]] = {
     "jp_constant": ["--na:jp", "-s:1980", "--constant", "--no-yield"],
     "daily_jp_constant": ["--na:jp", "-s:1980", "--constant", "--no-yield", "--daily"],
     "jp_population": ["--na:jp", "-s:1960", "--pop", "--no-yield", "--no-debt", "--no-gdp", "--no-interest", "--daily"],
+    # 14.3, decision 195: Australia's sources, each read whole: its four terms from 1969 (month-end before 1995, the
+    # 2-, 3- and 5-year's gap of 2013) and with Daily values on, its cash rate target and interbank rate, its prices (the
+    # quarterly index held for its months, the monthly one from 2024-04, its rise worked out here), its amounts at
+    # constant prices, its population.
+    "au_yields": ["--na:au", "-s:1969", "--y:2,3,5,10", "--no-debt", "--no-gdp", "--no-interest"],
+    "daily_au_yields": ["--na:au", "-s:2010", "--y:2,3,5,10", "--no-debt", "--no-gdp", "--no-interest", "--daily"],
+    "au_policy": ["--na:au", "-s:1990", "--po:target", "--no-yield", "--no-debt", "--no-gdp", "--no-interest"],
+    "au_market": ["--na:au", "-s:1976", "--po:market", "--no-yield", "--no-debt", "--no-gdp", "--no-interest"],
+    "au_prices": ["--na:au", "-s:1948", "--inf", "--cpi", "--no-yield", "--no-debt", "--no-gdp", "--no-interest"],
+    "daily_au_prices": ["--na:au", "-s:2015", "--inf", "--cpi", "--no-yield", "--no-debt", "--no-gdp", "--no-interest", "--daily"],
+    "au_constant": ["--na:au", "-s:1988", "--constant", "--no-yield"],
+    "daily_au_constant": ["--na:au", "-s:1988", "--constant", "--no-yield", "--daily"],
+    "au_population": ["--na:au", "-s:1960", "--pop", "--no-yield", "--no-debt", "--no-gdp", "--no-interest", "--daily"],
 }
 
 
@@ -508,10 +521,45 @@ def jp_call_rate() -> list[Source]:
     ]
 
 
+# Australia (batch 14.3, decision 195): the Reserve Bank's series of each term, written out here, not taken from
+# ``au_data``; its table CSVs asked whole, its old .xls history read from its bake (built into the program).
+AU_RBA_DAILY = {"2-Year": "FCMYGBAG2D", "3-Year": "FCMYGBAG3D", "5-Year": "FCMYGBAG5D", "10-Year": "FCMYGBAG10D"}
+AU_DAILY_FROM = pd.Timestamp("1995-01-03")
+
+
+@functools.cache
+def _rba_whole(table: str) -> pd.DataFrame:
+    """One of the Reserve Bank's table CSVs whole (``au_data.rba_download``), read once for every series."""
+    return au_data.rba_download(table)
+
+
+def rba(table: str, code: str, **kwargs) -> Source:
+    return Source(f"Reserve Bank of Australia {table.upper()} {code}", lambda: _clean(_rba_whole(table)[code]), **kwargs)
+
+
+def rba_history(code: str, **kwargs) -> Source:
+    return Source(f"built in: the Reserve Bank's old history {code}", lambda: _clean(baked.read_series("rbahist", code)), **kwargs)
+
+
+def abs_whole(flow: str, key: str) -> pd.Series:
+    """One ABS data API series asked whole (``au_data.abs_download``)."""
+    return _clean(au_data.abs_download(flow, key)[f"{flow.split(',')[0]}.{key}"])
+
+
+def au_price_source() -> Source:
+    """Australia's consumer price index read on its own: the ABS's quarterly and monthly indexes asked whole, joined by the program's own rule (``au_data.with_quarterly_index``)."""
+    return Source("ABS CPI quarterly (scaled, held for its months) and monthly",
+                  lambda: au_data.with_quarterly_index(abs_whole("CPI,1.1.0", "1.10001.10.50.Q"), abs_whole("CPI,2.0.0", "1.10001.10.50.M")))
+
+
 def yield_sources(nation: str, column: str) -> list[Source]:
     """The sources of one nation's yield term, newest first."""
     if nation == "jp":  # 14.3: the Ministry of Finance's, day by day
         return [mof(column)]
+    if nation == "au":  # 14.3: the Reserve Bank's, day by day from 1995, each month's last business day before
+        code = AU_RBA_DAILY[column]
+        return [rba("f2", code), rba_history(code),
+                within(rba_history(code[:-1], carry_days=MONTHLY_CARRY_DAYS), f"built in: {code[:-1]} before 1995", end=AU_DAILY_FROM)]
     if nation in BPSTAT_YIELDS:  # 9.13: Portugal's, day by day
         return [bpstat(BPSTAT_YIELDS[nation][column])]
     if nation in WEBSTAT_YIELDS:  # 9.14: France's, day by day; its 10-year the OECD's monthly before
@@ -581,6 +629,10 @@ def policy_sources(nation: str, key: str) -> list[Source]:
     """A policy term's sources (batch 9.1): the official rate's (``key`` "policy") or the market's ("policy_market")."""
     if nation == "jp":  # 14.3: the call rate, both
         return jp_call_rate()
+    if nation == "au":  # 14.3: the cash rate target (announced: no limit to its carry), the interbank rate (observed)
+        if key == "policy_market":
+            return [rba("f1", "FIRMMCRID"), rba_history("FIRMMCRID")]
+        return [rba("f1", "FIRMMCRTD", carry_days=None), rba_history("FIRMMCRTD", carry_days=None)]
     if key == "policy_market":
         return {
             "us": lambda: [fred(rates.US_MARKET_SERIES)],
@@ -644,6 +696,7 @@ def inflation_sources(nation: str) -> list[Source]:
         "cdn": lambda: statcan("18100004", "v41690973", "CPI"),
         "de": german_price_source,
         "jp": imf_jp_cpi,
+        "au": au_price_source,
     }[nation]()
     return [rise_of(index, f"{index.name}, its 12-month rise")]
 
@@ -953,6 +1006,7 @@ def price_index(nation: str) -> pd.Series:
             "cdn": statcan("18100004", "v41690973", "CPI"),
             "de": german_price_source(),
             "jp": imf_jp_cpi(),
+            "au": au_price_source(),
         }[nation].read()
     return values.groupby(values.index.to_period("M")).last()
 
@@ -1192,6 +1246,11 @@ def population(nation: str) -> pd.Series:
 
     if nation == "us":
         return fred(us_data.US_POPULATION_SERIES_ID).read() * 1000.0
+    if nation == "au":  # 14.3: the ABS's quarters, each at its end, and before them the World Bank's June figures on FRED
+        quarters = abs_whole("ERP_Q,1.0.0", "1.3.TOT.AUS.Q")
+        years = fred("POPTOTAUA647NWDB").read()
+        years = years.set_axis(years.index + pd.DateOffset(months=5, days=29))
+        return pd.concat([years.loc[years.index < quarters.index[0]], quarters])
     if nation == "jp":  # 14.3: the World Bank's midyear estimates on FRED, each year dated by its middle
         values = fred("POPTOTJPA647NWDB").read()
         return values.set_axis(values.index + pd.DateOffset(months=6))

@@ -67,6 +67,15 @@ The 1-, 2-, 3-, 5-, 7-, 10-, 20- and 30-year, no real yields; ticked at the star
 
 Japan has no 1-month, 3-month or 6-month in the program.
 
+## Australia
+
+The 2-, 3-, 5- and 10-year, no real yields; ticked at the start: 2y, 3y and 10y. The Reserve Bank of Australia's yields on Australian Government bonds, interpolated: daily from 1995-01-03, each month's last business day before (the 10-year from 1969-07, the 5-year from 1972-01, the 3-year from 1992-06).
+
+- **1995 on: the Reserve Bank's daily yields.** Its table F2, daily: from 2013 its CSV ([f2-data.csv](https://www.rba.gov.au/statistics/tables/csv/f2-data.csv)), before it its old daily history (f02dhist.xls, 1995-01-03 to 2013-05-17), built into the program. The 2-, 3- and 5-year have no figure from 2013-05-20 to 2013-08-30, so their lines break there. Its indexed bond is not drawn: its term is not constant. There are no quotes during the day for Australia: its yields end at the Bank's last day published, some days back ([its page](?help=australia)).
+- **1969 to 1994: each month's last business day.** The Bank's old monthly history (f02histhist.xls), drawn as steps, as the other nations' months are.
+
+Australia has no 1-month, 3-month, 6-month, 1-, 7-, 20- or 30-year in the program.
+
 ## Real yields
 
 The yield of a government bond whose payments rise with consumer prices: what the market pays above inflation, known when the bond is bought. The terms r5, r7, r10, r20 and r30, a row of their own, none ticked at the start, are drawn in the colour of the nominal term of the same length, in long dashes. They are the bonds' own yields, not a nominal yield less past inflation, which uses inflation nobody knew when the bond was bought ([Inflation](?help=inflation) draws that rise beside them). The quote feed has no real yields, so they end at their last official value. A nominal term less a real one, such as 10y-r10 typed in [Yield spreads](?help=spreads), is the inflation the market allows for.

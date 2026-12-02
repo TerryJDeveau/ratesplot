@@ -57,6 +57,13 @@ target and market (call rate) draw the same rate, the Bank of Japan's uncollater
 
 The call rate is also Japan's overnight market rate: "market" alone draws the same rate, named as the overnight rate, and with "target" ticked it is drawn once.
 
+## Australia
+
+target (the cash rate target) and market (the interbank overnight cash rate), from the Reserve Bank of Australia's table F1, both daily. target is ticked at the start.
+
+- **target, from 1990-01-23: the cash rate target.** The Reserve Bank's target for the overnight interbank rate (its series FIRMMCRTD): from 2011 the table's CSV ([f1-data.csv](https://www.rba.gov.au/statistics/tables/csv/f1-data.csv)), before it its old history (f01dhist.xls), built into the program. Until 1990-08-01 the target was a range half a point wide (17.00 to 17.50 at first), drawn at its midpoint.
+- **market, from 1976-04-07: the interbank overnight cash rate** (FIRMMCRID), each day's. In the 1980s it jumped on a few days of tight money, end-of-June days among them: 12 days above 25 %, the highest 85 % on 1983-03-08. They are drawn as the Bank gives them; a Max set on the left axis keeps them off the chart.
+
 ## How the program keeps these figures
 
 Each source's figures are kept in the program as the source published them. A job on GitHub asks every live source each day and adds the new figures; a revision of older ones waits for review before it is taken. When a chart is drawn, the program takes only the newest figures from each source and draws the older ones from what it holds: those from 24 months before the last figure it holds where the source revises its figures (GDP, debt, interest, population and the mortgage rates from surveys), from two months before where it doesn't (the yields, and the rates that are set or traded). If a source doesn't answer, the chart is drawn from what the program holds, with a warning naming the source and its last date. Statistics Canada is checked once a day: on a day it doesn't answer, it is asked nothing more until the next day in Ottawa, and where another source publishes the same figures (the consumer price index at the Bank of Canada, GDP in the IMF's copy at FRED, interest, consolidated and federal, at the IMF itself), that source's newer figures follow Statistics Canada's last, and the warning names them. The sources that have stopped (Statistics Canada's old tables, Historical Statistics of Canada, the Bank of Canada's historical tables, the Bank of England's dataset, and the series the Federal Reserve, the Bundesbank and the ECB no longer update) are kept as they were last published, and asked nothing.

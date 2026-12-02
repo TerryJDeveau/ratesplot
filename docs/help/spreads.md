@@ -42,6 +42,12 @@ None of their own: each has the 10-year alone, so there is no pair. The spread w
 
 So 5y–2y is the one pair drawn before 1986. There are no quotes during the day for Japan: each spread ends at the Ministry's last day, the day before.
 
+## Australia
+
+10y–2y ticked at the start; 5y–2y and 10y–5y offered (no 3-month or 30-year). The Reserve Bank's yields: 10y–5y from 1972-01 (month-end before 1995), 10y–2y and 5y–2y from 1995-01-03, daily.
+
+The pairs with the 2- or 5-year break from 2013-05-20 to 2013-08-30, where those terms have no figure. There are no quotes during the day for Australia: each spread ends at the Bank's last day published.
+
 ## How the program keeps these figures
 
 Each source's figures are kept in the program as the source published them. A job on GitHub asks every live source each day and adds the new figures; a revision of older ones waits for review before it is taken. When a chart is drawn, the program takes only the newest figures from each source and draws the older ones from what it holds: those from 24 months before the last figure it holds where the source revises its figures (GDP, debt, interest, population and the mortgage rates from surveys), from two months before where it doesn't (the yields, and the rates that are set or traded). If a source doesn't answer, the chart is drawn from what the program holds, with a warning naming the source and its last date. Statistics Canada is checked once a day: on a day it doesn't answer, it is asked nothing more until the next day in Ottawa, and where another source publishes the same figures (the consumer price index at the Bank of Canada, GDP in the IMF's copy at FRED, interest, consolidated and federal, at the IMF itself), that source's newer figures follow Statistics Canada's last, and the warning names them. The sources that have stopped (Statistics Canada's old tables, Historical Statistics of Canada, the Bank of Canada's historical tables, the Bank of England's dataset, and the series the Federal Reserve, the Bundesbank and the ECB no longer update) are kept as they were last published, and asked nothing.

@@ -71,6 +71,8 @@ from ratesplot.bake import (  # noqa: E402
     bake_bbk_history,
     bake_boc_history,
     bake_boe_history,
+    bake_abs_history,
+    bake_absxl_history,
     bake_boj_history,
     bake_bpstat_history,
     bake_changes,
@@ -79,6 +81,7 @@ from ratesplot.bake import (  # noqa: E402
     bake_fred_history,
     bake_imf_history,
     bake_mof_history,
+    bake_rba_history,
     bake_ons_history,
     bake_statcan_history,
     bake_webstat_history,
@@ -102,6 +105,11 @@ LIVE_BAKES = {
     "mof": ("Ministry of Finance", bake_mof_history),
     "boj": ("Bank of Japan", bake_boj_history),
     "imf": ("IMF", bake_imf_history),
+    # Australia (batch 14.3): the Reserve Bank's tables, the ABS's data API and its spreadsheets; the Reserve
+    # Bank's old .xls history (rbahist) no longer changes and is not baked here.
+    "rba": ("Reserve Bank of Australia", bake_rba_history),
+    "abs": ("ABS", bake_abs_history),
+    "absxl": ("ABS spreadsheets", bake_absxl_history),
 }
 # The U.S. Census's state and local debt (23.3): a data module, not a file per series; its two
 # levels reported as two series of it. Their "source" sends them to review (``destination``).
