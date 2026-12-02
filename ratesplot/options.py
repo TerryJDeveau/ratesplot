@@ -999,28 +999,27 @@ _AGGREGATE_CHOICES = (
 # after it (``frontend.choice_rows``); a third, "Other measures", keeps the
 # real yields' heading from seeming to cover the rest. A row of one box spans
 # the block in the window, so a long name widens no column of the terms'.
-# Its rows of terms as they were laid out from the five defaults of before batch 50.2, which changed the defaults
-# (decision 189) and left this block as it was.
-_COMPARE_TERM_ROWS = (("3m", "2y", "5y", "10y", "30y"), ("1m", "6m", "1y"), ("3y", "7y", "20y"))
+# Batch 51.2 (Terry's item 6 of 2026-12-01, decision 198: the boxes spread over the column): each heading's boxes in
+# one row, which flows on its own, as many to a row as the column's width gives them (the window's
+# ``gui._ChoicesEditor`` in its grouped form, a ``_Flow`` for each; the page's row a wrapping container), so that no
+# group's long name widens another's columns or the column. The terms in their order, as the nations' are. Before it,
+# one grid for all: the terms five, three and three to a row, the other measures one to a row (batch 47.4: a row of
+# two shared its grid columns with the terms, and "Current account balance" widened the window's column; verify_gui's
+# 31.2, Refresh 273 px, Reset 274).
 _COMPARE_CHOICES = (
     ("Bond yields", ()),
-    *(("", tuple((term, term) for term in row)) for row in _COMPARE_TERM_ROWS),
+    ("", tuple((term, term) for term in NOMINAL_YIELD_TERMS)),
     ("Real bond yields (inflation-linked)", ()),
     ("", tuple((term, term) for term in REAL_YIELD_TERMS)),
     ("Other measures", ()),
-    ("", (("policy", "Policy rate"),)),
-    ("", (("mortgage", "Mortgage rate"),)),
-    ("", (("inflation", "Inflation"),)),
-    ("", (("cpi", "Consumer price index"),)),
-    ("", (("debt", "Public debt"), ("gdp", "TTM GDP"))),
-    ("", (("interest", "TTM interest paid on public debt"),)),
-    ("", (("population", "Population"),)),
-    # Batch 47.4: the balance of payments' two balances under a heading of their own, as the nations' charts offer
-    # the pair; one to a row, since a row of two shares its grid columns with "Public debt" and "TTM GDP" and
-    # "Current account balance" widened the window's column (verify_gui's 31.2: Refresh 273 px, Reset 274).
+    ("", (
+        ("policy", "Policy rate"), ("mortgage", "Mortgage rate"), ("inflation", "Inflation"),
+        ("cpi", "Consumer price index"), ("debt", "Public debt"), ("gdp", "TTM GDP"),
+        ("interest", "TTM interest paid on public debt"), ("population", "Population"),
+    )),
+    # Batch 47.4: the balance of payments' two balances under a heading of their own, as the nations' charts offer the pair.
     ("Balance of payments", ()),
-    ("", (("current", "Current account balance"),)),
-    ("", (("trade", "Trade balance"),)),
+    ("", (("current", "Current account balance"), ("trade", "Trade balance"))),
 )
 # The base nation's boxes (batch 26.3; Terry, 2026-11-12: "a copy of the
 # national option boxes"), one at a time, each written by its first code.

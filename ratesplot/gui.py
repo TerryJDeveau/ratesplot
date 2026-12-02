@@ -666,7 +666,50 @@ class _ChoicesEditor:
         self.widgets: list[ttk.Checkbutton] = []
         self.rows = 0
         self.syncing = False
+        # Grouped (batch 51.2; Terry's item 6 of 2026-12-01, decision 198): a list in the column whose rows are under
+        # headings (the comparison's), each heading's boxes in a grid of their own that flows (``_Flow``), as many to
+        # a row as the column's width gives them (``fit``), so that no group widens another's columns.
+        self.grouped = nation is None and any(not boxes for _caption, boxes in option.choices)
+        self.flows: list[_Flow] = []
+        self.headings: list[ttk.Frame] = []
+        self._group: ttk.Frame | None = None
         self.payload.trace_add("write", lambda *_args: self._payload_changed())
+
+    def _add_grouped_row(self, caption: str, boxes: list[tuple[str, str]]) -> None:
+        """A grouped list's row: a heading (a caption) starts a group of its own; its boxes flow in a grid of their own under it."""
+        if caption or self._group is None:
+            self._group = ttk.Frame(self.frame)
+            self._group.grid(row=self.rows, column=0, sticky="w", pady=(4 if self.rows else 0, 0))
+            self.rows += 1
+            if caption:
+                head = ttk.Frame(self._group)  # the heading, and the list's ⓘ beside the first
+                head.grid(row=0, column=0, sticky="w")
+                ttk.Label(head, text=caption).pack(side="left")
+                self.headings.append(head)
+        if not boxes:
+            return
+        cells = ttk.Frame(self._group)
+        cells.grid(row=len(self._group.grid_slaves()), column=0, sticky="w")
+        flow = _Flow(cells, pady=0)
+        for value, text in boxes:
+            variable = tk.BooleanVar(value=False)
+            self.boxes[value] = variable
+            check = ttk.Checkbutton(cells, text=text, variable=variable, command=lambda v=value: self.box_changed(v))
+            _Tooltip(check, _tooltip_text(self.option), info=True)  # the list's ⓘ gives the same
+            self.widgets.append(check)
+            flow.add(check)
+        flow.arrange(1)  # the narrowest until the column's width is known (``fit``)
+        self.flows.append(flow)
+
+    def least_width(self) -> int:
+        """A grouped list's width with each group's boxes one to a row: its share of the column's narrowest (``_Flow.width_for``)."""
+        return max([flow.width_for(1) for flow in self.flows] + [head.winfo_reqwidth() for head in self.headings] + [1])
+
+    def fit(self, width: int) -> None:
+        """Lay each group's boxes out in the most columns that fit ``width`` pixels (a grouped list's)."""
+        for flow in self.flows:
+            fitting = [columns for columns in range(1, flow.most_columns() + 1) if flow.width_for(columns) <= width]
+            flow.arrange(max(fitting, default=1))
 
     def add_row(self, caption: str, boxes: list[tuple[str, str]]) -> None:
         """Add one row of boxes, its caption at the left; a caption with no boxes is a heading over the rows after it (batch 26.2).
@@ -678,7 +721,11 @@ class _ChoicesEditor:
         stand beside a lone box. Headings and captions in the text's own colour
         (batch 50.1): the grey of before read as a control turned off (Terry,
         2026-11-26, decision 189: "The word “real” appears greyed-out").
+        A grouped list (the comparison's, batch 51.2) by ``_add_grouped_row``.
         """
+        if self.grouped:
+            self._add_grouped_row(caption, boxes)
+            return
         if not boxes:
             ttk.Label(self.frame, text=caption).grid(
                 row=self.rows, column=0, columnspan=_SPANNED, sticky="w", pady=(4 if self.rows else 0, 0)
@@ -894,10 +941,12 @@ class _Flow:
         widths: dict[int, int] = {}
         wide = 0
         for cell, _row, column, is_wide in self._places(columns):
+            # A cell that flows within (the comparison's grouped list, batch 51.2) gives the least it can take.
+            needed = cell.least_width() if hasattr(cell, "least_width") else cell.winfo_reqwidth()
             if is_wide:
-                wide = max(wide, cell.winfo_reqwidth())
+                wide = max(wide, needed)
             else:
-                widths[column] = max(widths.get(column, 0), cell.winfo_reqwidth())
+                widths[column] = max(widths.get(column, 0), needed)
         return max(wide, sum(widths.values()) + _CELL_GAP_PX * max(0, len(widths) - 1))
 
     def fit(self, width: int) -> None:
@@ -1614,7 +1663,16 @@ class RatesPlotApp:
         for caption, boxes in choice_rows(option, "", nation):
             editor.add_row(caption, boxes)
         self.choice_editors[key] = editor
-        if nation is None and option.turns_on:
+        if editor.grouped:
+            # The comparison's (batch 51.2): its ⓘ beside its first heading; its groups laid out again to the block's
+            # width, less its padding and the indent; the column's narrowest measured with them one to a row
+            # (``_Flow.width_for``, ``least_width``).
+            self._info_mark(editor.headings[0], key, option, tip).pack(side="left", padx=(3, 0))
+            block = frame.master
+            indent = 22 if indent and option.turns_on else 0
+            block.bind("<Configure>", lambda event: editor.fit(event.width - _block_overhead(block) - indent), add="+")
+            frame.least_width = lambda: editor.least_width() + indent
+        elif nation is None and option.turns_on:
             # A list with no label of its own, under its check box: its ⓘ ends its first row of boxes.
             self._info_mark(box, key, option, tip).grid(row=0, column=99, sticky="w")
         if nation is None or option.fields != ("mortgage_terms",):
