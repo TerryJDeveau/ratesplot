@@ -210,6 +210,7 @@ from .frontend import (  # noqa: E402
     REMEMBER_HELP,
     REMEMBER_LABEL,
     RESET_HELP,
+    SELECTED_GROUND,
     UNZOOM_HELP,
     HELP_KEY,
     TAB_TITLES,
@@ -2963,6 +2964,9 @@ def _auto_refresh_tick(config: PlotConfig) -> None:
 # The open sidebar's widest raised from Streamlit's 600 px (SIDEBAR_WIDEST_PX, ``_SIDEBAR_JS``);
 # a folded one keeps Streamlit's style, which hides it.
 # A list under its flag indented (batch 47.1, ``_INDENT_KEY``).
+# The tab in front on NG_analysis's light blue (batch 51.2; Terry's item 5 of 2026-12-01, decision 198), its rules
+# copied from NG_analysis's page (``ng_analysis.web``'s style): ``frontend.SELECTED_GROUND``, its text dark in either
+# theme, each tab given room beside its title so the ground shows.
 # A tip set apart from the sidebar (batch 46.1; Terry, 2026-11-12: "the
 # background colour for the "i" help box is the same as the sidebar
 # background. It should be somewhat different (but still in theme)"):
@@ -3009,8 +3013,10 @@ div[role="tooltip"]:has(> div[data-testid="stTooltipContent"])::after { top: 100
 @keyframes ratesplot-wait-turn { to { transform: rotate(360deg); } }
 section[data-testid="stSidebar"][aria-expanded="true"] { max-width: min(SIDEBAR_WIDEST_PXpx, 90vw) !important; }
 [class*="st-key-INDENT_KEY"] { padding-left: INDENT_REMrem; box-sizing: border-box; }
+[data-testid="stTab"] { padding: 0 0.6rem; }
+[data-testid="stTab"][aria-selected="true"] { background-color: SELECTED_GROUND; color: #262730; border-radius: 0.3rem 0.3rem 0 0; }
 </style>""".replace("SIDEBAR_WIDEST_PX", str(SIDEBAR_WIDEST_PX)).replace("INDENT_KEY", _INDENT_KEY).replace("INDENT_REM", str(_INDENT_REM)).replace(
-    "TIP_SHADE_PERCENT", str(TIP_SHADE_PERCENT)).replace("TIP_BRIDGE_PX", str(TIP_BRIDGE_PX))
+    "TIP_SHADE_PERCENT", str(TIP_SHADE_PERCENT)).replace("TIP_BRIDGE_PX", str(TIP_BRIDGE_PX)).replace("SELECTED_GROUND", SELECTED_GROUND)
 _WAIT_ICON = f'<div class="ratesplot-wait-icon" style="color: {WAIT_COLOUR}"></div>'
 
 

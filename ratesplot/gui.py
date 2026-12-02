@@ -166,6 +166,8 @@ from .frontend import (
     REMEMBER_HELP,
     REMEMBER_LABEL,
     RESET_HELP,
+    SELECTED_EDGE,
+    SELECTED_GROUND,
     STATE_VERSION,
     TAB_TITLES,
     UNZOOM_HELP,
@@ -297,6 +299,10 @@ _HINT_FOREGROUND = "#8c8c8c"
 _INFO_FOREGROUND = "#1a5fb4"
 _INFO_WRAP_PX = 420
 _FIELD_BACKGROUND = "SystemWindow" if sys.platform == "win32" else "white"
+# The tab in front on a light blue ground (batch 51.2; Terry's item 5 of 2026-12-01, decision 198: as NG_analysis's),
+# copied from NG_analysis's ``gui._tab_style`` (its TAB_HOVER and its frontend's colours, ``frontend.SELECTED_GROUND``).
+_TAB_HOVER = "#e5f3ff"  # a tab under the pointer, lighter than the one in front
+_TAB_STYLE = "Chart.TNotebook"
 _GEOMETRY_PATTERN = re.compile(r"^(\d+)x(\d+)\+(-?\d+)\+(-?\d+)$")
 # A remembered window is put back where it was if this much of its title bar
 # (the band this tall below its top edge) is on a monitor: enough to grab
@@ -988,6 +994,26 @@ def _block_overhead(frame: ttk.Frame) -> int:
     return _overheads[kind]
 
 
+def _tab_style(style: ttk.Style, background: str | None) -> None:
+    """The charts' tabs (``_TAB_STYLE``, batch 51.2): the one in front on ``SELECTED_GROUND`` edged in ``SELECTED_EDGE``, the others on the window's own ground.
+
+    NG_analysis's ``gui._tab_style``, copied (Terry, 2026-12-01, decision 198): the tab is the default theme's element,
+    since the vista theme's is an image that takes no colour; made once for each Tk.
+    """
+    try:
+        style.element_create("Chart.Notebook.tab", "from", "default")
+    except tk.TclError:  # made already, for an earlier window of this Tk
+        pass
+    style.layout(f"{_TAB_STYLE}.Tab", [("Chart.Notebook.tab", {"sticky": "nswe", "children": [
+        ("Notebook.padding", {"side": "top", "sticky": "nswe", "children": [("Notebook.label", {"side": "top", "sticky": ""})]})]})])
+    ground = background or "#f0f0f0"
+    style.configure(f"{_TAB_STYLE}.Tab", padding=(6, 2), borderwidth=1, background=ground, bordercolor="#d9d9d9", lightcolor=ground,
+                    darkcolor="#d9d9d9", focuscolor=ground)
+    style.map(f"{_TAB_STYLE}.Tab", background=[("selected", SELECTED_GROUND), ("active", _TAB_HOVER)],
+              bordercolor=[("selected", SELECTED_EDGE)], lightcolor=[("selected", SELECTED_GROUND)],
+              darkcolor=[("selected", SELECTED_EDGE)], expand=[("selected", (1, 1, 1, 0))])
+
+
 def _tooltip_text(option: Option, key: str | None = None) -> str:
     """Return an option's group notes, its help text, a nation's own lines where ``key`` is its control (batch 50.3) and its command-line spelling, one per line."""
     return "\n".join(option_help_lines(option, key))
@@ -1298,7 +1324,10 @@ class RatesPlotApp:
         charts = ttk.Frame(self.paned, padding=(2, 8, 8, 8))
         charts.rowconfigure(0, weight=1)
         charts.columnconfigure(0, weight=1)
-        self.notebook = ttk.Notebook(charts)
+        # The tab in front on NG_analysis's light blue (batch 51.2, ``_tab_style``).
+        style = ttk.Style(self.root)
+        _tab_style(style, style.lookup("TFrame", "background") or None)
+        self.notebook = ttk.Notebook(charts, style=_TAB_STYLE)
         self.notebook.grid(row=0, column=0, sticky="nsew")
         for country in CHARTS:
             self._build_tab(country)

@@ -163,6 +163,11 @@ LIMITS = tuple(name for column in LIMIT_COLUMNS for name in column)
 _YIELD_LIMITS = LIMIT_COLUMNS[0]
 # The heading over a nation's limits, with an ⓘ of its own (batch 50.1; Terry, 2026-11-26, decision 189: "Put a
 # heading to say “Axis Limits” above the “Max” ... “Top” block"), in sentence case as every label of the program is.
+# The tab in front, in the window and on the page (batch 51.2; Terry's item 5 of 2026-12-01, decision 198: "light blue,
+# as NG_analysis's"): NG_analysis's ground and edge (its ``frontend.SELECTED_GROUND`` and ``SELECTED_EDGE``, the vista
+# theme's selected Toolbutton, measured on its picture).
+SELECTED_GROUND = "#cce8ff"
+SELECTED_EDGE = "#99d1ff"
 LIMITS_HEADING = "Axis limits"
 LIMITS_TOPIC = "limits"
 LIMITS_HELP = (
