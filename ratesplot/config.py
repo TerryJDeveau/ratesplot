@@ -225,6 +225,11 @@ BPSTAT_DATA_URL = "https://bpstat.bportugal.pt/data/v1/domains/{domain}/datasets
 WEBSTAT_EXPORT_URL = "https://webstat.banque-france.fr/api/explore/v2.1/catalog/datasets/observations/exports/json"
 WEBSTAT_HOST = "webstat.banque-france.fr"
 WEBSTAT_KEY_VARIABLE = "WEBSTAT_API_KEY"
+# The Banco de España's statistics (no key; batch 51.3, decision 202, under Terry's standing yes to sources whose terms
+# allow programs, 2026-11-24): each table of its Boletín Estadístico as one CSV, whole, the day's figures added each
+# business day (``euro_data.parse_bde``). Table ti_1_3, the secondary market's yields, holds Spain's daily yields
+# (``euro_data.SPAIN``). Its legal notice allows any use that reproduces the figures faithfully and names the Bank.
+BDE_TABLE_URL = "https://www.bde.es/webbe/es/estadisticas/compartido/datos/csv/{table}.csv"
 # Japan (batch 14.3, decision 188; Terry's decision 183, 2026-11-23: two hosts the program had not asked, a few plain
 # requests each, never varying headers). The Ministry of Finance's JGB yields at constant maturities, daily: the
 # history to the last month's end and the current month to the day before, two CSV files (``jp_data.parse_mof_csv``).
@@ -282,6 +287,7 @@ SOURCE_NAMES = {
     "api.imf.org": "IMF",
     "bpstat.bportugal.pt": "Banco de Portugal",
     WEBSTAT_HOST: "Banque de France",
+    "www.bde.es": "Banco de España",
     "www.mof.go.jp": "Ministry of Finance",
     "www.stat-search.boj.or.jp": "Bank of Japan",
     "www.rba.gov.au": "Reserve Bank of Australia",
@@ -323,6 +329,9 @@ BPSTAT_SESSION = requests.Session()
 # The Banque de France's Webstat (9.14): a session of its own with python-requests' own headers, as it was measured
 # (2026-11-24); its key goes in each request's header, never in the session's (``http.webstat_get``).
 WEBSTAT_SESSION = requests.Session()
+# The Banco de España (batch 51.3): a session of its own with python-requests' own headers, as it was measured
+# (2026-12-02); never varied.
+BDE_SESSION = requests.Session()
 # Japan's sources (batch 14.3, decision 188): the Ministry of Finance and the Bank of Japan, two hosts first asked for
 # it, and the IMF for its consumer prices: a session of their own with python-requests' own headers, the requests
 # the probe of 2026-11-26 was made with; never varied.
@@ -1526,19 +1535,26 @@ NATIONS: tuple[Nation, ...] = (
     ),
     # Spain (batch 14.3, decision 180): as France, on the same code
     # (ratesplot.euro_data); named by --nations:es (or esp), a value for it
-    # alone "--es:max:8". The OECD's monthly 10-year from 1980; central,
+    # alone "--es:max:8". Three daily yields from the Banco de España since
+    # 9.25 (batch 51.3, decision 202): its State bonds' yields on the
+    # secondary market at 3, 5 and 10 years (the 3-year from 1987-08, the
+    # 5-year 1988-09, the 10-year 1991-11, the OECD's monthly averages before,
+    # from 1980); 3 and 10 ticked at the start and 10y-3y its spread, by plan
+    # batch 50.2's rule (no 1-year, no 2-year, no 30-year). Central,
     # regional (the autonomous communities, Eurostat's state level) and
     # local government, as Germany's, "n" the regional and local together;
     # the variable rate ticked at the start, as Portugal's, the three fixed
     # bands offered beside it.
     Nation(
-        "es", "Spain", ("es", "esp"), ("10y",), "Spanish",
+        "es", "Spain", ("es", "esp"), ("3y", "5y", "10y"), "Spanish",
         shown_by_default=False, market_timezone="Europe/Madrid", currency="EUR", overnight_rate="€STR",
         level_boxes=(("f", "Central"), ("p", "Regional"), ("m", "Local"), ("n", "Regional & Local")),
         own_defaults=(
-            ("yield_terms", ("10y",)),
+            # Batch 51.3 (decision 202): its 3-year for the 1-year and the 3-year, its 10-year for the 10- and 30-year;
+            # 10y-3y, having no 2-year (before: the 10-year alone and no spread).
+            ("yield_terms", ("3y", "10y")),
             ("mortgage_terms", ("var",)),
-            ("spread_pairs", ()),
+            ("spread_pairs", (("10y", "3y"),)),
         ),
     ),
     # The Netherlands (batch 14.3, decision 182): as France, on the same
@@ -2279,9 +2295,9 @@ ES = CountryMetadata(
     key="es",
     country_name="Spain",
     currency_prefix=CURRENCY_SYMBOLS["EUR"],
-    # The OECD's long-term rate: the 10-year benchmark bond's yield, a
-    # monthly average.
-    yield_title="Spanish Government 10-Year Yield (monthly average)",
+    # The Banco de España's daily yields of the State's bonds on the
+    # secondary market (batch 51.3); the OECD's monthly 10-year before 1991-11.
+    yield_title="Spanish Government Bond Yields",
     title_nation="Spanish",
     title_short="ESP",
     debt_column=ES_DEBT_COLUMN,

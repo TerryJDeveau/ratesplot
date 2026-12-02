@@ -436,6 +436,12 @@ CASES: list[list[str]] = [
     ["--com:policy", "--compare-p"], ["--com:gdp", "-r", "--compare-r"], ["--com:gdp", "--compare-r", "--compare-p"],
     ["--compare-p"], ["--no-com", "--compare-r"], ["--com", "--compare"], ["--compare-r:1"], ["--com:current", "-p", "--compare-r"],
     ["--com:debt", "--yields:10", "-r", "--compare-r"], ["--com:debt", "--compare-relative", "--no-compare-relative"],
+    # Batch 51.3, decision 202: Spain's three daily terms from the Banco de España (3, 5 and 10 years): its own
+    # defaults (3 and 10, the spread 10y-3y), each term alone, a term it lacks (2-year, 30-year) noted, its spreads
+    # named, a spread of a term it lacks, the comparison of its 3-year with Portugal's.
+    ["--na:es", "--es:y:3,5,10"], ["--na:es", "--es:y:5"], ["--na:es", "--esp:y:3"], ["--na:es", "--es:y:2,30"],
+    ["--na:es", "--sp", "--es:sp:10-5"], ["--na:es", "--sp", "--es:sp:10-2"], ["--na:es", "--sp", "--es:sp:5-3,10-3"],
+    ["--na:es", "--es:sp:none"], ["--na:es,pt", "--com:3y"], ["--na:es,de", "--y:3,10", "--sp"],
 ]
 
 

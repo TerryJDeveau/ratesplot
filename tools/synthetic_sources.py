@@ -33,6 +33,7 @@ the "no synthetic answer" line).
 
 from __future__ import annotations
 
+import csv
 import hashlib
 import importlib
 import io
@@ -198,9 +199,9 @@ class _EuroSynthetic:
     mortgage_bands: tuple[str, ...] = ("I", "O", "P")  # the ECB's bands of its mortgage rates (rates.EURO_MORTGAGE_SERIES)
     # Eurostat's convergence-criterion yield, first and last, monthly from 1980-01 (decision 178: Italy's), or None.
     yield_history_path: tuple[float, float] | None = None
-    # Daily yields on BPstat (9.13, Portugal's) or Webstat (9.14, France's), by series id: (term in years, first day,
-    # gaps as (first, last) days with no value); Portugal's ``yield_series`` then empty, no FRED yield; France's 10-year
-    # FRED's monthly before its daily one.
+    # Daily yields on BPstat (9.13, Portugal's), Webstat (9.14, France's) or the Banco de España's table (9.25, Spain's),
+    # by series id: (term in years, first day, gaps as (first, last) days with no value); Portugal's ``yield_series``
+    # then empty, no FRED yield; France's and Spain's 10-year FRED's monthly before its daily one.
     daily_yields: dict[str, tuple[float, str, tuple[tuple[str, str], ...]]] = field(default_factory=dict)
     daily_source: str = "bpstat"  # the service of ``daily_yields`` (``euro_data.EuroNation.daily_source``)
 
@@ -298,6 +299,15 @@ _EURO = {
             ("GS", "CRE"): (30_000, 168_000), ("GS", "DEB"): (33_000, 153_000),
         },
         payments_from="1993Q1", months_from="2008-01", mortgage_bands=("I", "O", "P", "F"),
+        # Its three daily terms in the Banco de España's table (9.25), from the table's first days, with its gaps: the
+        # 10-year's one figure of 1989-07-18 before none until 1991-11-11 (drawn from there, ``EuroNation.daily_from``),
+        # and a month in the 3-year, so a break is drawn.
+        daily_yields={
+            "D_G0B1F0ZN": (3, "1987-08-03", (("1995-01-25", "1995-02-23"),)),
+            "D_G0B1F0ZO": (5, "1988-09-12", ()),
+            "D_G0B1F0ZP": (10, "1989-07-18", (("1989-07-19", "1991-11-10"),)),
+        },
+        daily_source="bde",
     ),
     # The Netherlands' (batch 14.3, decision 182): the same shapes, its yields and mortgage rates a little below
     # Spain's; no state level; its balance of payments from 2003-Q2 (its months never asked: none exist).
@@ -327,6 +337,9 @@ _BPSTAT_YIELDS = {series_id: (euro, term) for euro in _EURO.values() if euro.dai
 # Each daily yield on Webstat (9.14), by series key, as BPstat's.
 _WEBSTAT_YIELDS = {key: (euro, term) for euro in _EURO.values() if euro.daily_source == "webstat"
                    for key, term in euro.daily_yields.items()}
+# Each daily yield in the Banco de España's table (9.25), by series code, as BPstat's.
+_BDE_YIELDS = {code: (euro, term) for euro in _EURO.values() if euro.daily_source == "bde"
+               for code, term in euro.daily_yields.items()}
 _EURO_CPIS = {euro.cpi_series: euro for euro in _EURO.values()}
 
 # Every FRED series ``fred`` answers.
@@ -998,6 +1011,44 @@ def webstat_series(key: str) -> pd.Series:
     return pd.Series(_yield_path(key, dates, years, euro.offset), index=dates)
 
 
+def bde_series(code: str) -> pd.Series:
+    """One synthetic daily yield of the Banco de España's table (9.25): business days from its first day to 2026-09-30, its gaps left out."""
+    euro, (years, first, gaps) = _BDE_YIELDS[code]
+    dates = pd.bdate_range(first, "2026-09-30")
+    for start, end in gaps:
+        dates = dates[(dates < start) | (dates > end)]
+    return pd.Series(_yield_path(code, dates, years, euro.offset), index=dates)
+
+
+# The Banco de España's months, as its tables write them.
+_BDE_MONTHS = ("ENE", "FEB", "MAR", "ABR", "MAY", "JUN", "JUL", "AGO", "SEP", "OCT", "NOV", "DIC")
+
+
+def bde() -> bytes:
+    """The Banco de España's table ti_1_3 (``euro_data.parse_bde``), always whole, in its layout: rows naming and
+    describing its series, a row for every calendar day ("_" on a day without a figure), its sources and notes; in
+    ISO 8859-15, as the Bank's. A series of the real table the program does not read stands first, so a column is
+    found by its code."""
+    codes = ("D_DTES00B7", *_BDE_YIELDS)
+    series = {code: bde_series(code) for code in _BDE_YIELDS}
+    first = min(values.index[0] for values in series.values())
+    days = pd.date_range(first, "2026-09-30", freq="D")
+    out = io.StringIO()
+    writer = csv.writer(out, lineterminator="\r\n")
+    writer.writerow(["CÓDIGO DE LA SERIE", *codes])
+    writer.writerow(["NÚMERO SECUENCIAL", *(str(80395 + n) for n in range(len(codes)))])
+    writer.writerow(["ALIAS DE LA SERIE", *(f"TI_1_3.{n + 1}" for n in range(len(codes)))])
+    writer.writerow(["DESCRIPCIÓN DE LA SERIE", *(f"synthetic {code}" for code in codes)])
+    writer.writerow(["DESCRIPCIÓN DE LAS UNIDADES", *(["Porcentaje"] * len(codes))])
+    writer.writerow(["FRECUENCIA", *(["DIARIA"] * len(codes))])
+    for day in days:
+        writer.writerow([f"{day.day:02d} {_BDE_MONTHS[day.month - 1]} {day.year}", "_",
+                         *(f"{series[code][day]:.3f}" if day in series[code].index else "_" for code in _BDE_YIELDS)])
+    writer.writerow(["FUENTE", *([""] * len(codes))])
+    writer.writerow(["NOTAS", *([""] * len(codes))])
+    return out.getvalue().encode("iso-8859-15")
+
+
 def webstat(params: tuple) -> bytes:
     """Webstat's export of one series (``euro_data.parse_webstat``): a row for each calendar day, null on a day without
     a value (each weekend and gap), as Webstat's; from the day its query names, or whole."""
@@ -1398,6 +1449,8 @@ def synth(key: tuple):
         return _response(bpstat(params))
     if "webstat.banque-france.fr/api/explore/" in url:
         return _response(webstat(params))
+    if "www.bde.es/webbe/es/estadisticas/compartido/datos/csv/ti_1_3.csv" in url:
+        return _response(bde())
     if "mof.go.jp/english/policy/jgbs/" in url:
         return _response(mof(url))
     if "stat-search.boj.or.jp/api/v1/getDataCode" in url:
@@ -1468,6 +1521,8 @@ def install_synthetic_bake(folder: Path) -> bool:
         bake("bpstat", code, bpstat_series(code))
     for code in _WEBSTAT_YIELDS:  # France's daily yields (9.14)
         bake("webstat", code, webstat_series(code))
+    for code in _BDE_YIELDS:  # Spain's daily yields (9.25)
+        bake("bde", code, bde_series(code))
     de_data = importlib.import_module("ratesplot.de_data")
     for flow, key, unit in _ECB_SERIES:
         answer = ecb(f"https://data-api.ecb.europa.eu/service/data/{flow}/{key}").decode()

@@ -31,6 +31,7 @@ from urllib3.exceptions import MaxRetryError, ProtocolError
 from .config import (
     ABS_API_SESSION,
     AU_SESSION,
+    BDE_SESSION,
     BPSTAT_SESSION,
     JP_SESSION,
     CANADIAN_SESSION,
@@ -1354,6 +1355,18 @@ def bpstat_get(
 ) -> requests.Response:
     """GET a Banco de Portugal BPstat URL (``euro_data.bpstat_download``, 9.13), asked once more and cached as the others are."""
     response = _session_get(BPSTAT_SESSION, "bpstat", url, params, timeout=timeout)
+    assert response is not None  # only missing_ok returns None
+    return response
+
+
+def bde_get(
+    url: str,
+    params: dict | None = None,
+    *,
+    timeout: int = HTTP_TIMEOUT_SECONDS,
+) -> requests.Response:
+    """GET a Banco de España table (``euro_data.bde_download``, batch 51.3), asked once more and cached as the others are."""
+    response = _session_get(BDE_SESSION, "bde", url, params, timeout=timeout)
     assert response is not None  # only missing_ok returns None
     return response
 

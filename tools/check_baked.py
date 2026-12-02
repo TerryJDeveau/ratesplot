@@ -108,6 +108,7 @@ def check_files() -> None:
         ("Statistics Canada", cdn_data.STATCAN_BAKED_SOURCE, bake.statcan_baked_codes()),
         ("Banco de Portugal", euro_data.BPSTAT_BAKED_SOURCE, bake.bpstat_baked_codes()),
         ("Banque de France", euro_data.WEBSTAT_BAKED_SOURCE, bake.webstat_baked_codes()),
+        ("Banco de España", euro_data.BDE_BAKED_SOURCE, bake.bde_baked_codes()),
         ("Ministry of Finance", jp_data.MOF_BAKED_SOURCE, bake.mof_baked_codes()),
         ("Bank of Japan", jp_data.BOJ_BAKED_SOURCE, bake.boj_baked_codes()),
         ("IMF", jp_data.IMF_BAKED_SOURCE, bake.imf_baked_codes()),

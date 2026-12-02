@@ -181,10 +181,13 @@ from .de_data import (
     term_structure_key,
 )
 from .euro_data import (
+    BDE_BAKED_SOURCE,
+    BDE_YIELD_TABLE,
     BPSTAT_BAKED_SOURCE,
     BPSTAT_YIELD_DATASET,
     EURO_NATIONS,
     WEBSTAT_BAKED_SOURCE,
+    bde_download,
     bpstat_download,
     webstat_download,
 )
@@ -3684,6 +3687,61 @@ def bake_webstat_history(folder: Path | None = None, *, accept_withdrawn: bool =
         )
 
     return _bake_live_series(WEBSTAT_BAKED_SOURCE, webstat_baked_series(), download, comment, folder, accept_withdrawn)
+
+
+# The Banco de España's title of each term's series (``euro_data.EuroNation.daily_yields``), its table's description
+# (``DESCRIPCIÓN DE LA SERIE``) in English, as its web service gives it (read 2026-12-02).
+_BDE_TERM_WORDS = {"3-Year": "3", "5-Year": "5", "10-Year": "10"}
+
+
+def bde_baked_series() -> dict[str, str]:
+    """Every Banco de España series the program reads (Spain's daily yields, 9.25), by its file's name (the series code): its title."""
+    return dict(sorted(
+        (code, f"Interest rates. Secondary market for Spanish securities. {_BDE_TERM_WORDS[column]}-year bond yield "
+               "(daily data)")
+        for nation in EURO_NATIONS.values() if nation.daily_source == BDE_BAKED_SOURCE
+        for column, code in nation.daily_yields.items()
+    ))
+
+
+def bde_baked_codes() -> list[str]:
+    """The names of the Banco de España's baked files (``bde_baked_series``), the series codes."""
+    return sorted(bde_baked_series())
+
+
+def bake_bde_history(folder: Path | None = None, *, accept_withdrawn: bool = False) -> list[SeriesBake]:
+    """Bake every Banco de España series the program reads, whole, into ``ratesplot/data/bde/`` (9.25, batch 51.3).
+
+    As every live source is baked (``_bake_live_series``: ``folder``,
+    ``accept_withdrawn``, what is printed and returned). Each series as
+    ``euro_data.parse_bde`` reads it: each day dated by itself, in percent,
+    a day without a figure left out. The table holds them all, so it is
+    downloaded once for the bake and each series read from that answer; if
+    that one download fails, every series keeps its file.
+    """
+    print("Baking the Banco de España's series …")
+    codes = tuple(bde_baked_codes())
+    table: list[pd.DataFrame | Exception] = []
+
+    def download(code: str) -> pd.Series:
+        if not table:
+            try:
+                table.append(bde_download(codes))
+            except Exception as exc:
+                table.append(exc)
+        if isinstance(table[0], Exception):
+            raise table[0]
+        return table[0][code].dropna()
+
+    def comment(code: str, title: str) -> str:
+        return (
+            f"Banco de España, Boletín Estadístico table {BDE_YIELD_TABLE}, series {code}: {title}.\n"
+            "Every value the table gives, as ratesplot.euro_data reads it: each day dated by itself, in percent.\n"
+            "Written by tools/bake_archives.py --only bde (ratesplot.bake), read by ratesplot.baked;\n"
+            "not edited by hand."
+        )
+
+    return _bake_live_series(BDE_BAKED_SOURCE, bde_baked_series(), download, comment, folder, accept_withdrawn)
 
 
 # Japan's three new sources (batch 14.3, decision 188): the Ministry of Finance's yields, the Bank of Japan's series
