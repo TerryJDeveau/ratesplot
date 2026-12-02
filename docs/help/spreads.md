@@ -32,7 +32,11 @@ The program's 10y–2y and 10y–3m agree with FRED's own spread series ([T10Y2Y
 
 10y–2y ticked at the start; 5y–2y and 10y–5y offered. The Banco de Portugal's yields, daily, from 1993-07 (the 5-year's pairs from 1994-02), broken where the 2-year has gaps: several months a year before 1998, and 2002-07 to 2003-02. In 2011 and early 2012 the 2-year yielded up to 8 points more than the 10-year.
 
-## Italy, Spain and the Netherlands
+## Spain
+
+10y–3y ticked at the start, Spain having no 2-year; 5y–3y and 10y–5y offered. The Banco de España's yields, daily: 5y–3y from 1988-09; 10y–3y and 10y–5y daily from 1991-11, and before it, where the 10-year is a monthly average, monthly steps, each the month's average less the shorter term's figure on its first day.
+
+## Italy and the Netherlands
 
 None of their own: each has the 10-year alone, so there is no pair. The spread watched for them is the 10-year over Germany's, which [the comparison chart](?help=compare) draws with Germany as the base nation.
 
