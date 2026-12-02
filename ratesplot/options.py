@@ -50,6 +50,7 @@ import textwrap
 from dataclasses import dataclass
 from enum import Enum
 from functools import partial
+from itertools import product
 from typing import Callable, Mapping
 
 import pandas as pd
@@ -57,6 +58,7 @@ import pandas as pd
 from .config import (
     COMPARE_MEASURES,
     COMPARE_OTHER_MEASURES,
+    COMPARE_UNIT_FIELDS,
     COMPONENT_LETTERS,
     COMPONENT_SYNONYMS,
     CURRENCY_SYMBOLS,
@@ -81,6 +83,7 @@ from .config import (
     MIN_WINDOW_DAYS,
     MORTGAGE_MARGINS,
     MORTGAGE_TERMS,
+    NATION_UNIT_FIELDS,
     NATIONS,
     NOMINAL_YIELD_TERMS,
     PAYMENTS_ITEMS,
@@ -93,6 +96,8 @@ from .config import (
     YIELD_TERMS,
     Nation,
     PlotConfig,
+    compare_kind,
+    compared_units,
     nation_by_key,
 )
 from .export import FORMATS, format_of
@@ -739,12 +744,35 @@ def check_single_measure(values: Mapping[str, object]) -> None:
         raise ValueError("-r (% of GDP) and --constant cannot be combined: a share of GDP is free of inflation already")
 
 
+def check_compare_units(values: Mapping[str, object]) -> None:
+    """Reject the comparison's own % of GDP with its own per capita or constant prices (batch 51.2), as ``check_single_measure`` does the nations'.
+
+    Only the comparison's own, given: one of them given leaves the rest to follow (``config.compared_units``).
+    """
+    relative, per_capita, constant = (values[field] for field in COMPARE_UNIT_FIELDS)
+    if relative and per_capita:
+        raise ValueError("--compare-relative (% of GDP) and --compare-per-capita cannot be combined; choose one")
+    if relative and constant:
+        raise ValueError(
+            "--compare-relative (% of GDP) and --compare-constant cannot be combined: a share of GDP is free of inflation already"
+        )
+
+
+# The comparison's own measure of amounts (batch 51.2), by option name, in the order of ``COMPARE_UNIT_FIELDS``, and
+# the nations' option each stands apart from.
+COMPARE_UNITS = ("compare-relative", "compare-per-capita", "compare-constant")
+NATION_UNITS = ("relative", "per-capita", "constant")
+
+
 def excluded_measures(name: str) -> tuple[str, ...]:
-    """The measures (the "units" group's tick boxes) that ticking ``name`` unticks in the window and on the page.
+    """The measures that ticking ``name`` unticks in the window and on the page: the "units" group's tick boxes, or the comparison's own (batch 51.2).
 
     -r excludes the others (``check_single_measure``); per capita and
-    constant prices combine (batch 13.2: real debt per person).
+    constant prices combine (batch 13.2: real debt per person). The
+    comparison's own three likewise among themselves (``check_compare_units``).
     """
+    if name in COMPARE_UNITS:
+        return tuple(COMPARE_UNITS[NATION_UNITS.index(other)] for other in excluded_measures(NATION_UNITS[COMPARE_UNITS.index(name)]))
     measures = tuple(option.name for option in options_in("units") if option.kind is not Kind.VALUE and option.name != name)
     return measures if name == "relative" else tuple(other for other in measures if other == "relative")
 
@@ -1176,6 +1204,28 @@ OPTIONS: tuple[Option, ...] = (
         "each nation's change over the twelve\nmonths to each date compared: % for an\n"
         "amount, the price index or the\npopulation, percentage points for a rate",
         names=("ttm",), shortest=3, label="TTM % change", topic="compare",
+    ),
+    # Batch 51.2 (Terry, 2026-12-01, decision 199): the Compare tab's own As % of GDP, Per capita and Inflation
+    # adjusted, apart from the nations' Measure block, which then acts on the nations' charts alone. Flags with a
+    # --no- form, None where not given: the nations' then (``config.compared_units``), so a line from before 9.24
+    # compares as it did, and the written line names them only where they differ from the nations' in effect
+    # (``_compare_unit_tokens``). In a block of their own on the tab Compare alone (``frontend.block_shown``).
+    # Spelled from "compare-" plus a letter: at least 8 letters, so that --com and --compare stay the comparison's.
+    Option(
+        "compare-relative", Kind.FLAG, ("compare_relative",), "compare", "--compare-r / --no-compare-r",
+        "the comparison's amounts as % of TTM\nGDP (--compare-relative), apart from\n-r, which then acts on the nations'\n"
+        "charts alone; not with the two below;\nwhere not given, -r's",
+        names=("compare-relative",), shortest=8, label="As % of GDP", panel="compare-units", topic="compare",
+    ),
+    Option(
+        "compare-per-capita", Kind.FLAG, ("compare_per_capita",), "compare", "--compare-p / --no-compare-p",
+        "the comparison's amounts per person\n(--compare-per-capita), apart from -p;\nwhere not given, -p's",
+        names=("compare-per-capita",), shortest=8, label="Per capita", panel="compare-units", topic="compare",
+    ),
+    Option(
+        "compare-constant", Kind.FLAG, ("compare_constant",), "compare", "--compare-c / --no-compare-c",
+        "the comparison's amounts at constant\nprices (--compare-constant), apart from\n--constant; where not given, --constant's",
+        names=("compare-constant",), shortest=8, label="Inflation adjusted", panel="compare-units", topic="compare",
     ),
     # Curves. The listing order here is the help order; the selection rule is
     # in ``config_from_choices``.
@@ -2103,6 +2153,7 @@ def config_from_choices(payloads: Mapping[str, str], flags: Mapping[str, bool]) 
         values.update({nation.show_field: nation.shown_by_default for nation in NATIONS})
 
     check_single_measure(values)
+    check_compare_units(values)
     check_right_axis_kinds(values)
     # -r divides debt and interest by GDP. With neither drawn it has nothing
     # to act on, and GDP, if chosen, is drawn in dollars, as without -r
@@ -2137,6 +2188,21 @@ def config_from_choices(payloads: Mapping[str, str], flags: Mapping[str, bool]) 
     # Likewise the base nation with the base off (batch 26.3).
     if not values["base"]:
         values["base_nations"] = DEFAULT_BASE_NATIONS
+    # And the comparison's own measure of amounts with it off (batch 51.2): none of its own, so its next opening
+    # takes the nations' (decision 199), as the written line leaves them out then.
+    if not values["compare"]:
+        values.update(dict.fromkeys(COMPARE_UNIT_FIELDS))
+    # Where they change nothing, greyed (``compare_unit_idle_reasons``): none of its own, as the written line leaves
+    # them out then. A rate, the price index or the population compared, all three; GDP, its % of GDP.
+    elif compare_kind(values["compare_measures"][0]) not in ("amount", "balance"):
+        values.update(dict.fromkeys(COMPARE_UNIT_FIELDS))
+    else:
+        # The fewest of its own that give what was chosen, so that the window's choices, which give all three, and the
+        # line it writes, which gives the fewest (``_compare_unit_tokens``), make one config.
+        nations = tuple(values[field] for field in NATION_UNIT_FIELDS)
+        wanted = compared_units(tuple(values[field] for field in COMPARE_UNIT_FIELDS), nations)
+        counted = (1, 2) if values["compare_measures"][0] == "gdp" else (0, 1, 2)
+        values.update(zip(COMPARE_UNIT_FIELDS, _fewest_own(wanted, nations, counted)))
     check_macro_bound_units(payloads, values)
     values["nation_settings"] = _nation_settings(payloads, values)
     return PlotConfig(**values)
@@ -2342,6 +2408,9 @@ def choices_from_config(config: PlotConfig) -> tuple[dict[str, str], dict[str, b
                 getattr(defaults, field) for field in option.fields
             )
             payloads[option.name] = "" if at_moving_default else option.format(field_values, config)
+        elif option.name in COMPARE_UNITS:
+            # The comparison's own (batch 51.2): the nations' where none is its own (decision 199).
+            flags[option.name] = config.compare_units[COMPARE_UNITS.index(option.name)]
         else:
             flags[option.name] = bool(field_values[0])
     return payloads, flags
@@ -2620,18 +2689,90 @@ def command_line_tokens(payloads: Mapping[str, str], flags: Mapping[str, bool]) 
             values.append(shorter or f"{spelling}:{text}")
             note_named(option, values[-1:])
 
-    # On/off flags in the window (--cur, --reg): only when not at their default.
+    # On/off flags in the window (--cur, --reg): only when not at their default. The comparison's own measure of
+    # amounts where it differs from the nations' (batch 51.2).
     for option in options_of(Kind.FLAG):
-        if option.name in stood_for:
+        if option.name in stood_for or option.name in COMPARE_UNITS:
             continue
         if option.in_gui and option.name in flags and flags[option.name] != default_flags[option.name]:
             tokens.append(f"--{option.name}" if flags[option.name] else f"--no-{option.name}")
+    tokens += _compare_unit_tokens(payloads, flags, idle)
     # --no-ver has no control (batch 37.2): the window and the page started
     # with it keep it in their flags, and write it, so a copy of the line keeps it.
     if flags.get("version") is False:
         tokens.append(NO_VERSION_TOKEN)
     tokens[curves_at:curves_at] = _curve_tokens(flags, stood_for, named_by_values)
     return tokens + values
+
+
+def _compared_measure(payloads: Mapping[str, str]) -> str | None:
+    """The measure the comparison's field names (blank: the default), or None where it names none (a typing slip)."""
+    text = payloads.get("compare-measure", "").strip()
+    try:
+        return parse_compare_measure(text)[0] if text else DEFAULT_COMPARE_MEASURES[0]
+    except ValueError:
+        return None
+
+
+def compare_unit_idle_reasons(payloads: Mapping[str, str], flags: Mapping[str, bool]) -> dict[str, str]:
+    """The comparison's own measure of amounts that changes nothing (batch 51.2), each with why, a clause to follow "Greyed because".
+
+    It acts on the amounts compared, debt, GDP, interest and the balances (``compare.solo_config``): with the
+    comparison off, or a rate, the price index or the population compared, all three; with GDP compared, its % of
+    GDP, GDP being compared as an amount.
+    """
+    if not flags.get("compare", False):
+        return dict.fromkeys(COMPARE_UNITS, unticked("compare"))
+    measure = _compared_measure(payloads)
+    if measure is None:
+        return {}
+    if compare_kind(measure) not in ("amount", "balance"):
+        return dict.fromkeys(
+            COMPARE_UNITS,
+            "it acts on the amounts compared (debt, GDP, interest and the balances of payments), and the measure compared is not one",
+        )
+    if measure == "gdp":
+        return {"compare-relative": "GDP is compared as an amount, never as a share of itself"}
+    return {}
+
+
+def _compare_unit_tokens(payloads: Mapping[str, str], flags: Mapping[str, bool], idle: frozenset[str]) -> list[str]:
+    """The fewest of --compare-relative, --compare-per-capita and --compare-constant (or their --no- forms) that give the comparison its own measure (batch 51.2).
+
+    None while the comparison is off (decision 199: its own are then forgotten, and its next opening takes the
+    nations'). Each box is judged against what the nations' give it where none is written: -r and --constant as
+    they act, cleared where idle (``config_from_choices``), and the exclusions of ``config.compared_units``. A
+    greyed box changes nothing (``compare_unit_idle_reasons``), so it asks for nothing.
+    """
+    if not flags.get("compare", False):
+        return []
+    nations = (
+        bool(flags.get("relative", False)) and "relative" not in idle,
+        bool(flags.get("per-capita", False)),
+        bool(flags.get("constant", False)) and "constant" not in idle,
+    )
+    greyed = compare_unit_idle_reasons(payloads, flags)
+    wanted = tuple(bool(flags.get(name, theirs)) for name, theirs in zip(COMPARE_UNITS, nations))
+    counted = tuple(index for index, name in enumerate(COMPARE_UNITS) if name not in greyed)
+    own = _fewest_own(wanted, nations, counted)
+    return [f"--{name}" if given else f"--no-{name}" for name, given in zip(COMPARE_UNITS, own) if given is not None]
+
+
+def _fewest_own(wanted: tuple[bool, ...], nations: tuple[bool, ...], counted: tuple[int, ...]) -> tuple[bool | None, ...]:
+    """The comparison's own three with the fewest given (each True, False or None) that ``config.compared_units`` turns into ``wanted`` at the places ``counted``, the nations' ``nations`` filling the rest.
+
+    The first found of the fewest, in the order None, True, False at each place; none refused by
+    ``check_compare_units``. Three places of three values: 27 tried.
+    """
+    best: tuple[bool | None, ...] | None = None
+    for own in product((None, True, False), repeat=len(COMPARE_UNITS)):
+        if own[0] and (own[1] or own[2]):
+            continue  # refused (``check_compare_units``)
+        units = compared_units(own, nations)
+        if all(units[index] == wanted[index] for index in counted):
+            if best is None or sum(given is not None for given in own) < sum(given is not None for given in best):
+                best = own
+    return best if best is not None else (None,) * len(COMPARE_UNITS)
 
 
 def _curve_tokens(flags: Mapping[str, bool], stood_for: set[str], named_by_values: set[str]) -> list[str]:

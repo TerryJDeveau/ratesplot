@@ -254,6 +254,7 @@ from .frontend import (  # noqa: E402
     master_text,
     master_ticked,
     nation_boxes,
+    nations_units,
     option_help_lines,
     topic_help_lines,
     more_section,
@@ -277,6 +278,7 @@ from .frontend import (  # noqa: E402
 )
 from .options import (  # noqa: E402
     AMOUNT_BOXES,
+    COMPARE_UNITS,
     EXTRA_BOXES,
     NO_VERSION_TOKEN,
     OPTIONS,
@@ -1619,12 +1621,21 @@ def _country_changed(name: str) -> None:
 def _compare_changed(name: str) -> None:
     """"Compare the nations" ticked by hand: its tab is shown once its chart is drawn, as a nation's is (batch 17.4), and with it the comparison's block (batch 26.2).
 
-    The help group's other box, "Base nation" (batch 26.3), changes no tab.
+    The help group's other box, "Base nation" (batch 26.3), changes no tab. Its own measure of amounts (batch 51.2;
+    Terry, 2026-12-01, decision 199): at its opening, the nations' ticks of that moment (``frontend.nations_units``);
+    each of its three ticked unticks those it excludes, as the nations' do (``excluded_measures``).
     """
+    if name in COMPARE_UNITS:
+        if st.session_state[_FLAG + name]:
+            for other in excluded_measures(name):
+                st.session_state[_FLAG + other] = False
+        return
     if name != "compare":
         return
     if st.session_state[_FLAG + name]:
         st.session_state[_TICKED] = COMPARE_KEY
+        for own, ticked in nations_units(_snapshot()[1]).items():
+            st.session_state[_FLAG + own] = ticked
     elif st.session_state.get(_TICKED) == COMPARE_KEY:
         del st.session_state[_TICKED]
 

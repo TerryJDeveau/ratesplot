@@ -89,6 +89,7 @@ from .config import (
     DEFAULT_DEBT_AGGREGATES,
     MACRO_PLOT_STYLES,
     MARKET_TIMEZONE,
+    NATION_UNIT_FIELDS,
     PROJECTION_ALPHA,
     PROJECTION_KEY_COLOR,
     PROJECTION_LABEL,
@@ -260,8 +261,20 @@ def solo_config(config: PlotConfig) -> PlotConfig:
     )
 
 
+def with_compared_units(config: PlotConfig) -> PlotConfig:
+    """``config`` with the comparison's own -r, -p and --constant in the nations' fields (batch 51.2, decision 199).
+
+    The Compare tab's own As % of GDP, Per capita and Inflation adjusted, the nations' where none is given
+    (``PlotConfig.compare_units``): the comparison then reads the three fields as it did when they were the
+    nations' alone, so a line from before 9.24 draws as it did.
+    """
+    units = dict(zip(NATION_UNIT_FIELDS, config.compare_units))
+    return config if all(getattr(config, name) == value for name, value in units.items()) else replace(config, **units)
+
+
 def compared_currency(config: PlotConfig) -> str | None:
     """The currency the comparison chart's amounts are in: the master's, else ``COMPARE_DEFAULT_CURRENCY``; None where it draws no amount, or a share of GDP."""
+    config = with_compared_units(config)
     solo = solo_config(config)
     if compare_kind(config.compare_measure) not in _AMOUNTS or solo.relative:
         return None
@@ -310,6 +323,7 @@ def draw_compare(ax_yield: Axes, config: PlotConfig) -> None:
     or a bare Agg one (``build_figure``). See the module's docstring.
     """
     figure = ax_yield.figure
+    config = with_compared_units(config)
     measure = config.compare_measure
     kind = compare_kind(measure)
     solo = solo_config(config)

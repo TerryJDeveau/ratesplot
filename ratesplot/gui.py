@@ -211,6 +211,7 @@ from .frontend import (
     master_ticked,
     nation_boxes,
     nation_of,
+    nations_units,
     option_help_lines,
     topic_help_lines,
     more_section,
@@ -241,6 +242,7 @@ from .frontend import (
 from .monitors import Rect
 from .options import (
     AMOUNT_BOXES,
+    COMPARE_UNITS,
     EXTRA_BOXES,
     Kind,
     Option,
@@ -2158,8 +2160,16 @@ class RatesPlotApp:
             # Likewise "Compare the nations" (batch 26.2): its tab once drawn, which shows the comparison's block.
             if self.flag_vars[name].get():
                 self._ticked_nation = COMPARE_KEY
+                # Its own measure of amounts (batch 51.2; Terry, 2026-12-01, decision 199): at its opening, the
+                # nations' ticks of that moment.
+                for own, ticked in nations_units(self._snapshot()[1]).items():
+                    self.flag_vars[own].set(ticked)
             elif self._ticked_nation == COMPARE_KEY:
                 self._ticked_nation = None
+        if name in COMPARE_UNITS and self.flag_vars[name].get():
+            # Its own, as the nations' (batch 51.2): % of GDP alone; per capita and constant prices together or alone.
+            for other in excluded_measures(name):
+                self.flag_vars[other].set(False)
         units = [option.name for option in options_in("units") if option.name in self.flag_vars]
         if name in units:
             # % of GDP alone; per capita and constant prices together or
@@ -3282,6 +3292,11 @@ class RatesPlotApp:
             flags = {**flags, "hover": self.flag_vars["hover"].get(), "auto-refresh": self.flag_vars["auto-refresh"].get()}
             # --no-ver lasts for this window (batch 37.2): at the next start no control could take it off.
             flags.pop("version", None)
+            # The comparison's own measure of amounts (batch 51.2; Terry, 2026-12-01, decision 199): kept only with
+            # the comparison on; left with it off, none, so its next opening takes the nations' ticks then
+            # (``frontend.starting_choices``), as the page's line leaves them out (``options._compare_unit_tokens``).
+            if not flags.get("compare", False):
+                flags = {name: value for name, value in flags.items() if name not in COMPARE_UNITS}
             payloads = {**payloads, "auto-refresh-minutes": self.payload_vars["auto-refresh-minutes"].get()}
             settings = {
                 "payloads": payloads,
