@@ -1,4 +1,4 @@
-# ratesplot: bond yields and public debt
+# RatesPlot: Interest rates and related time series, by nation
 
 Government bond yields against public debt, TTM GDP, and interest outlays, for Canada and the
 United States, and when asked for the United Kingdom, Germany, France, Portugal, Italy, Spain, the Netherlands, Japan and Australia, on

@@ -306,12 +306,14 @@ from .refresh import Ticker  # noqa: E402
 from .version import version_text  # noqa: E402
 from .wait import WAIT_COLOUR, Figures, Wait  # noqa: E402
 
-PAGE_TITLE = "Bond Yields and Public Debt"
+# The page's title and its tab's, and the window's (gui.WINDOW_TITLE): Terry, 2026-12-08 (batch 52.1, decision 204):
+# "change it to “RatesPlot: Interest rates and related time series, by nation”? This can also be the name of the browser tab".
+PAGE_TITLE = "RatesPlot: Interest rates and related time series, by nation"
+# Under the title: what the charts draw, for every nation, so it holds as nations are added (it named four until 9.27).
 PAGE_SUMMARY = (
-    "Government bond yields against public debt, GDP, and interest outlays, for Canada and the "
-    "United States, from Statistics Canada, the Bank of Canada, FRED, the U.S. Treasury and the "
-    "U.S. Census Bureau; and, when ticked, for the United Kingdom, from the Bank of England and the "
-    "Office for National Statistics, and for Germany, from the Deutsche Bundesbank, the ECB and Eurostat. Choose the charts in the panel on the left (the » button on a phone); "
+    "Government bond yields, policy rates and mortgage rates beside public debt, GDP, interest paid, the balance of "
+    "payments and prices, for each nation ticked, from its statistical agency, its central bank and its treasury "
+    "(the ⓘ beside each control names them). Choose the charts in the panel on the left (the » button on a phone); "
     "each change redraws them."
 )
 _SCRIPT_NAME = "ratesplot.py"
@@ -2990,6 +2992,9 @@ def _auto_refresh_tick(config: PlotConfig) -> None:
 # wrapper (fixed, ``pointer-events: none``, its own taken back by the
 # strips), not from the tip itself, which scrolls (``overflow: auto``,
 # 300 px at most) and so would clip them.
+# The space above the page's title (batch 52.1; Terry, 2026-12-08: "remove that white space"): Streamlit's main column
+# starts 6rem down, under a white header 60 px tall; the title's text now starts just under it (measured in Chrome).
+MAIN_TOP_REM = 1
 _INFO_ICON_STYLE = """<style>
 div.stTooltipContent[data-testid="stTooltipContent"] {
   background-image: linear-gradient(rgb(from currentColor r g b / TIP_SHADE_PERCENT%), rgb(from currentColor r g b / TIP_SHADE_PERCENT%));
@@ -3014,9 +3019,11 @@ div[role="tooltip"]:has(> div[data-testid="stTooltipContent"])::after { top: 100
 section[data-testid="stSidebar"][aria-expanded="true"] { max-width: min(SIDEBAR_WIDEST_PXpx, 90vw) !important; }
 [class*="st-key-INDENT_KEY"] { padding-left: INDENT_REMrem; box-sizing: border-box; }
 [data-testid="stTab"] { padding: 0 0.6rem; }
+[data-testid="stMainBlockContainer"] { padding-top: MAIN_TOP_REMrem; }
 [data-testid="stTab"][aria-selected="true"] { background-color: SELECTED_GROUND; color: #262730; border-radius: 0.3rem 0.3rem 0 0; }
 </style>""".replace("SIDEBAR_WIDEST_PX", str(SIDEBAR_WIDEST_PX)).replace("INDENT_KEY", _INDENT_KEY).replace("INDENT_REM", str(_INDENT_REM)).replace(
-    "TIP_SHADE_PERCENT", str(TIP_SHADE_PERCENT)).replace("TIP_BRIDGE_PX", str(TIP_BRIDGE_PX)).replace("SELECTED_GROUND", SELECTED_GROUND)
+    "TIP_SHADE_PERCENT", str(TIP_SHADE_PERCENT)).replace("TIP_BRIDGE_PX", str(TIP_BRIDGE_PX)).replace("SELECTED_GROUND", SELECTED_GROUND).replace(
+    "MAIN_TOP_REM", str(MAIN_TOP_REM))
 _WAIT_ICON = f'<div class="ratesplot-wait-icon" style="color: {WAIT_COLOUR}"></div>'
 
 

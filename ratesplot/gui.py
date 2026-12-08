@@ -268,7 +268,8 @@ from .refresh import Ticker
 from .version import version_text
 from .wait import WAIT_COLOUR, Figures, Wait
 
-WINDOW_TITLE = "Rates plot: yields, public debt, GDP & interest"
+# The page's title too (web.PAGE_TITLE; batch 52.1, Terry, 2026-12-08, decision 204).
+WINDOW_TITLE = "RatesPlot: Interest rates and related time series, by nation"
 _SCRIPT_NAME = "ratesplot.py"
 # Pause after the last keystroke in a text field before the chart is redrawn,
 # so typing "2001" does not try to draw 2, 20 and 200 on the way.
