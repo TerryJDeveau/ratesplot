@@ -1130,9 +1130,10 @@ def yield_spreads(country: str, yields: pd.DataFrame, config: PlotConfig) -> lis
     """Return the chosen spreads (``config.spread_pairs``), each the first term's yield less the second's.
 
     Taken from the country's prepared yields, so with --cur they run on to
-    the day's quotes. A value is drawn where both terms have one. Canada's
-    yields are monthly before 2001, so its spreads are steps there, as its
-    yields are. A pair with a term the country has no yield for is named and
+    the day's quotes. A value is drawn where both terms have one, and its
+    line is broken where either has a gap, as theirs are
+    (``plotting._broken_at_gaps``, decision 203). Canada's yields are
+    monthly before 2001, so its spreads are steps there, as its yields are. A pair with a term the country has no yield for is named and
     left out, and the colours go to the pairs drawn, in order; with none of
     the pairs its terms make, one warning says so.
     """

@@ -2,7 +2,7 @@
 
 The yield of each nation's government bonds, by their term to maturity, in percent a year, drawn on the left axis. Bond yields draws them; Yield terms chooses the terms, from 1 month to 30 years: by default the 1- and 3-month, the 1-, 3-, 10- and 30-year and the 30-year real yield wherever a nation has them; where it lacks one, a near term of its own stands in (the UK's 5-year for the 3-year and its 20-year for the 30-year, Portugal's 2-year for the 1-year), so the UK draws 5, 10 and 20 years and r30, Germany, France and Japan 1, 3, 10 and 30 years, Portugal 2, 3 and 10, Italy, Spain and the Netherlands their 10-year. A real yield that begins after the chart's start is drawn from where it begins: it doesn't hold back the start a chart finds for itself. A term a nation's sources don't have is named in the log and left off its chart. The difference between two terms is drawn by [Yield spreads](?help=spreads), and with [the latest values](?help=latest-values) each line runs on to the day's quotes. The last row of terms, r5 to r30, is the real yields, described below.
 
-A yield published once a month is drawn as a step held for its month, a daily one as a line. A gap of up to three days in a daily series (a holiday, a missing print) is bridged; a longer one is a break in the line.
+A yield published once a month is drawn as a step held for its month, a daily one as a line. A gap of fewer than ten days without a figure in a daily series (a weekend, a holiday, a missing print) is bridged; a longer one is a break in the line, and in each [spread](?help=spreads) taken from it.
 
 ## Canada
 
@@ -43,10 +43,10 @@ Germany has no 1-month, 3-month or 6-month in the program.
 
 ## Portugal
 
-The 2-, 3-, 5-, 7- and 10-year, no real yields; ticked at the start: 2y, 3y and 10y, the 2-year standing in for the 1-year. The Banco de Portugal's yields of fixed-rate Treasury bonds by residual maturity, on BPstat, daily from 1993-07-16, the 5-year from 1994-02-04. Before 1998 the shorter terms miss months each year, each gap a break in its line.
+The 2-, 3-, 5-, 7- and 10-year, no real yields; ticked at the start: 2y, 3y and 10y, the 2-year standing in for the 1-year. The Banco de Portugal's yields of fixed-rate Treasury bonds by residual maturity, on BPstat, daily from 1993-07-16, the 5-year from 1994-02-04. To 1998 the shorter terms miss months each year, each gap a break in its line.
 
 - **1993 on: the Banco de Portugal's yields.** Yields of Portuguese Treasury bonds at a fixed rate by residual maturity, the average of the day's quotes (from LSEG), daily, in the Banco de Portugal's statistics database [BPstat](https://bpstat.bportugal.pt/) (domain "Secondary market"): the 2-, 3-, 7- and 10-year from 1993-07-16, the 5-year from 1994-02-04. Each month's average of the 10-year equals the OECD's monthly long-term interest rate for Portugal ([IRLTLT01PTM156N](https://fred.stlouisfed.org/series/IRLTLT01PTM156N)) to 0.006 in 399 of 400 months; the chart drew that monthly average before version 9.13.
-- **Gaps.** Before 1998 the 2-, 3- and 5-year miss several months each year; the 2-year misses 2002-07-17 to 2003-02-13, the 7-year 1993-10-22 to 1995-12-27 and 2015-02-03 to 2016-04-19. Each gap is a break in its line. BPstat's 4-year is not drawn (the program has no such term).
+- **Gaps.** To 1998 the 2- and 3-year miss several months each year, the 5-year to 1997; the 2-year misses 2002-07-17 to 2003-02-13, the 7-year 1993-10-22 to 1995-12-27 and 2015-02-03 to 2016-04-19. Each gap is a break in its line. BPstat's 4-year is not drawn (the program has no such term).
 
 ## France
 
@@ -69,7 +69,7 @@ The 10-year alone, a monthly average drawn across its month: so no other term, a
 
 ## Japan
 
-The 1-, 2-, 3-, 5-, 7-, 10-, 20- and 30-year, no real yields; ticked at the start: 1y, 3y, 10y and 30y. The Ministry of Finance's yields of Japanese government bonds at constant maturities, daily: the 1-, 2-, 3-, 5- and 7-year from 1974-09-24, the 10-year from 1986-07-05, the 20-year from 1986-12-01, the 30-year from 1999-09-02.
+The 1-, 2-, 3-, 5-, 7-, 10-, 20- and 30-year, no real yields; ticked at the start: 1y, 3y, 10y and 30y. The Ministry of Finance's yields of Japanese government bonds at constant maturities, daily: the 1-, 2-, 3-, 5- and 7-year from 1974-09-24, the 10-year from 1986-07-05, the 20-year from 1986-12-01, the 30-year from 1999-09-02. The 1-, 2- and 3-year have no figures from 1978-05-25 (the 3-year to 1978-08-21, the 2-year to 1979-08-21, the 1-year to 1980-08-21), and no term has any over the holidays of 2019-04-27 to 2019-05-06; each gap is a break in its line.
 
 - **1974 on: the Ministry of Finance's yields.** The yields of Japanese government bonds (JGBs) at constant maturities, daily, in two files the Ministry publishes: the history to the last month's end ([jgbcme_all.csv](https://www.mof.go.jp/english/policy/jgbs/reference/interest_rate/historical/jgbcme_all.csv)) and the current month to the day before ([jgbcme.csv](https://www.mof.go.jp/english/policy/jgbs/reference/interest_rate/jgbcme.csv)). Its 15-, 25- and 40-year are not drawn (the program has no such terms). There are no quotes during the day for Japan: its yields end at the Ministry's last day, the day before ([its page](?help=japan)).
 

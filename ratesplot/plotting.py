@@ -398,7 +398,9 @@ def _broken_at_gaps(series: pd.Series) -> pd.Series:
     The U.S.' yields have their gaps' rows, without a value; the others have
     no row for a day without one, so a line drawn from them would run straight
     across any gap (the UK's real 20-year has none from 1988-10 to 1992-04,
-    batch 13.3).
+    batch 13.3). A spread's daily values too (``add_rate_lines``, decision
+    203): it has a value only where both its yields do, so it breaks wherever
+    either of them does (Spain's 5y–3y over the 5-year's gap of 1990).
     """
     gaps = series.index.to_series().diff() > DAILY_YIELD_GAP
     if not gaps.any():
@@ -530,7 +532,9 @@ def add_rate_lines(
     spread is drawn from the value in effect at the window's start
     (``rates.in_window``). Where ``steps_until`` is set, the part up to it is
     drawn as steps and the rest as a line in the same colour, as the Canadian
-    yields are. A spread's stretches below zero (an inverted curve) are
+    yields are. A spread's daily line (the rest, or the whole without
+    ``steps_until``) is broken where either of its yields has a gap, as the
+    yields' own lines are (``_broken_at_gaps``). A spread's stretches below zero (an inverted curve) are
     shaded between it and zero, in its colour. A curve with ``color_of`` (a
     mortgage) takes the colour of that yield's line among ``yield_lines``
     when it is drawn, so the two match whatever colour the yield was given.
@@ -583,11 +587,12 @@ def add_rate_lines(
             faint = {key: value for key, value in style.items() if key != "drawstyle"} | {"alpha": PROJECTION_ALPHA}
             parts = [(projection[0], style, reading, False), (projection[1], faint, _projected_reading(reading), True)]
         elif curve.steps_until is None:
-            parts = [(values, style, reading, False)]
+            parts = [(_broken_at_gaps(values) if curve.spread else values, style, reading, False)]
         else:
             monthly = values.loc[values.index <= curve.steps_until]
             daily = values.loc[values.index > curve.steps_until]
-            parts = [(monthly, style | _MONTHLY_YIELD, reading, False), (daily, style, reading, False)]
+            parts = [(monthly, style | _MONTHLY_YIELD, reading, False),
+                     (_broken_at_gaps(daily) if curve.spread else daily, style, reading, False)]
         name = legend_label(curve, config)
         exported = f"{name}, lower limit" if curve.upper is not None else name
         first: Line2D | None = None

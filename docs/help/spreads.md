@@ -2,7 +2,7 @@
 
 The difference between two of a nation's bond yields, the first less the second, in percentage points, drawn as thick lines on the left axis. Where a spread is below zero, the shorter term yielding more than the longer (an inverted curve), the stretch between it and zero is shaded. Yield spreads draws them; Spreads chooses the pairs: by default 10y–2y wherever a nation has both terms, the UK 10y–5y (it has no 2-year), Italy, Spain and the Netherlands none (one term each). 10y–3m, which forecasts recessions better in the research (the New York Fed's model uses it), is a box away. For the euro area's nations the spread most watched is the 10-year over Germany's, which [the comparison chart](?help=compare) draws with Germany as the base nation. Each nation's panel has a box for each of these and for 30y–10y, 2y–3m, 5y–2y, 30y–2y, 20y–10y and 20y–5y that its terms allow, and the command line takes any pair of the terms in [Bond yields](?help=yields), as `--spreads:7-1m`, the real ones too: `--spreads:10y-r10` is a nominal yield less the real one. The colours go to the spreads drawn, in the order given.
 
-Each spread is taken from the yields as the chart has them: the same sources and dates, a value wherever both terms have one. So a spread is a monthly step where either of its yields is monthly, and with [the latest values](?help=latest-values) it runs on to the day's quotes. A pair with a term a nation doesn't have is named in the log and left off its chart. An end label gives a spread in basis points, hundredths of a percentage point: "+47 pts" is 0.47 points.
+Each spread is taken from the yields as the chart has them: the same sources and dates, a value wherever both terms have one. Where either term has a gap, the spread breaks with it, as [the yields](?help=yields) do: a break wherever either has gone ten days or more without a figure. So a spread is a monthly step where either of its yields is monthly, and with [the latest values](?help=latest-values) it runs on to the day's quotes. A pair with a term a nation doesn't have is named in the log and left off its chart. An end label gives a spread in basis points, hundredths of a percentage point: "+47 pts" is 0.47 points.
 
 ## Canada
 
@@ -12,7 +12,7 @@ Before 2001 the 2-year is the 1 to 3 year average until 1982-05, the 5-year the 
 
 ## The United States
 
-10y–2y ticked at the start; 10y–3m, 30y–10y, 2y–3m, 5y–2y, 30y–2y, 10y–5y, 20y–10y and 20y–5y offered. The Treasury's constant-maturity yields, daily: 10y–2y from 1976-06, 30y–10y from 1977-02, 10y–3m from 1981-09.
+10y–2y ticked at the start; 10y–3m, 30y–10y, 2y–3m, 5y–2y, 30y–2y, 10y–5y, 20y–10y and 20y–5y offered. The Treasury's constant-maturity yields, daily: 10y–2y from 1976-06, 30y–10y from 1977-02, 10y–3m from 1981-09. The pairs with the 20-year break from 1987-01 to 1993-09, where it has no figures.
 
 The program's 10y–2y and 10y–3m agree with FRED's own spread series ([T10Y2Y](https://fred.stlouisfed.org/series/T10Y2Y), [T10Y3M](https://fred.stlouisfed.org/series/T10Y3M)) on every day but five, all in the 1990s, on which FRED's spread is not the difference of the yields it publishes; the program's source checks compare them again.
 
@@ -30,11 +30,11 @@ The program's 10y–2y and 10y–3m agree with FRED's own spread series ([T10Y2Y
 
 ## Portugal
 
-10y–2y ticked at the start; 5y–2y and 10y–5y offered. The Banco de Portugal's yields, daily, from 1993-07 (the 5-year's pairs from 1994-02), broken where the 2-year has gaps: several months a year before 1998, and 2002-07 to 2003-02. In 2011 and early 2012 the 2-year yielded up to 8 points more than the 10-year.
+10y–2y ticked at the start; 5y–2y and 10y–5y offered. The Banco de Portugal's yields, daily, from 1993-07 (the 5-year's pairs from 1994-02), each broken where either of its terms has a gap: the 2-year's pairs where it misses several months a year to 1998, and 2002-07 to 2003-02; the 5-year's where it misses some months a year to 1997. In 2011 and early 2012 the 2-year yielded up to 8 points more than the 10-year.
 
 ## Spain
 
-10y–3y ticked at the start, Spain having no 2-year; 5y–3y and 10y–5y offered. The Banco de España's yields, daily: 5y–3y from 1988-09; 10y–3y and 10y–5y daily from 1991-11, and before it, where the 10-year is a monthly average, monthly steps, each the month's average less the shorter term's figure on its first day.
+10y–3y ticked at the start, Spain having no 2-year; 5y–3y and 10y–5y offered. The Banco de España's yields, daily: 5y–3y from 1988-09; 10y–3y and 10y–5y daily from 1991-11, and before it, where the 10-year is a monthly average, monthly steps, each the month's average less the shorter term's figure on its first day. Each is broken where either of its terms has a gap: 5y–3y a dozen times before 1996 (the 5-year's 1990-02-13 to 1990-08-23 the longest), 10y–3y where the 3-year misses 1995-01-25 to 1995-02-23.
 
 ## Italy and the Netherlands
 
@@ -44,7 +44,7 @@ None of their own: each has the 10-year alone, so there is no pair. The spread w
 
 10y–2y ticked at the start; 30y–10y, 5y–2y, 30y–2y, 10y–5y, 20y–10y and 20y–5y offered (no 3-month). The Ministry of Finance's yields, daily: 5y–2y from 1974-09-24, 10y–2y and 10y–5y from 1986-07-05, 20y–10y and 20y–5y from 1986-12-01, 30y–10y and 30y–2y from 1999-09-02.
 
-So 5y–2y is the one pair drawn before 1986. There are no quotes during the day for Japan: each spread ends at the Ministry's last day, the day before.
+So 5y–2y is the one pair drawn before 1986, and it breaks from 1978-05 to 1979-08, where the 2-year has no figures. Every pair breaks over the holidays of 2019-04-27 to 2019-05-06, ten days with no figure, as the yields do. There are no quotes during the day for Japan: each spread ends at the Ministry's last day, the day before.
 
 ## Australia
 
