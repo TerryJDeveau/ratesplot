@@ -31,8 +31,9 @@ upper limits, drawn unlabelled after its lower, against the same sources.
 A curve joined from several sources is found by the label the window gives
 it (``rates.legend_label``).
 
-A spread is checked against the two yields drawn with it, point by point.
-Each line is reported with the sources that explain it and the dates each
+A spread is checked against the two yields drawn with it, point by point,
+and its line never runs straight across a gap of more than DAILY_YIELD_GAP
+(decision 203: it breaks where either of its yields does). Each line is reported with the sources that explain it and the dates each
 covers, so every join and stand-in is in the open, and with its carried
 points (how many, the longest). The right-axis curves are derived (four-
 quarter sums, splices, projections to the chart's end): they are listed with
@@ -109,6 +110,7 @@ from ratesplot.de_archive_data import (  # noqa: E402
 from ratesplot.cdn_archive_data import EMBEDDED_CDN_POPULATION_HISTORY  # noqa: E402
 from ratesplot.config import (  # noqa: E402
     BOC_FINANCIAL_MARKET_TABLE,
+    DAILY_YIELD_GAP,
     POPULATION_LABEL,
     PRICE_INDEX_ADJUSTED_LABEL,
     PRICE_INDEX_LABEL,
@@ -330,6 +332,10 @@ CASES: dict[str, list[str]] = {
     "au_constant": ["--na:au", "-s:1988", "--constant", "--no-yield"],
     "daily_au_constant": ["--na:au", "-s:1988", "--constant", "--no-yield", "--daily"],
     "au_population": ["--na:au", "-s:1960", "--pop", "--no-yield", "--no-debt", "--no-gdp", "--no-interest", "--daily"],
+    # Batch 51.5, decision 203: spreads broken where either of their yields has a gap (``runs_across_gaps``): the U.S.'
+    # pairs with the 20-year over its gap of 1987-1993, Portugal's over its 2-year's and 5-year's gaps to 2003.
+    "spread_gaps": ["--na:us,pt", "-s:1980", "--e:2005", "--y:2,5,10,20", "--sp:10y-2y,5y-2y,10y-5y,20y-10y,20y-5y",
+                    "--no-debt", "--no-gdp", "--no-interest"],
 }
 
 
@@ -864,6 +870,33 @@ def spread_failures(drawn: pd.Series, first: pd.Series, second: pd.Series) -> li
     ]
 
 
+def runs_across_gaps(axes, label: str) -> list[str]:
+    """Where the curve ``label``'s lines drawn straight (not its monthly steps) join two points more than ``DAILY_YIELD_GAP`` apart with no break between them.
+
+    Its parts as ``drawn_curves`` puts them together: the labelled line and
+    the "_nolegend_" lines after it. A spread has a value only where both its
+    yields do, so such a run is a gap in one of them drawn across (decision
+    203), where the yields' own lines break (``plotting._broken_at_gaps``).
+    """
+    found: list[str] = []
+    owner = None
+    for line in axes.get_lines():
+        name = line.get_label()
+        if not name.startswith("_"):
+            owner = name
+        elif name != "_nolegend_":
+            continue
+        if owner != label or line.get_drawstyle() != "default":
+            continue
+        dates = pd.DatetimeIndex(line.get_xdata())
+        values = np.asarray(line.get_ydata(), dtype=float)
+        joined = ~np.isnan(values[1:]) & ~np.isnan(values[:-1])
+        across = joined & np.asarray((dates[1:] - dates[:-1]) > DAILY_YIELD_GAP)  # as durations: the index's unit varies
+        found += [f"drawn straight across {dates[i]:%Y-%m-%d} to {dates[i + 1]:%Y-%m-%d}, a gap in its yields"
+                  for i in np.flatnonzero(across)]
+    return found
+
+
 def span(dates: list[pd.Timestamp]) -> str:
     return f"{min(dates):%Y-%m-%d}..{max(dates):%Y-%m-%d} ({len(dates):,})"
 
@@ -896,8 +929,10 @@ def check_case(name: str, tokens: list[str]) -> bool:
                     passed = False
                     continue
                 failures = spread_failures(line.values, yields[columns[0]], yields[columns[1]])
+                failures += runs_across_gaps(figure.axes[0], line.label)
                 status = "FAIL" if failures else "OK"
-                print(f"  {key:4} {line.label[:44]:44} {status:5} {len(line.values):,} points, each {columns[0]} less {columns[1]} as drawn")
+                print(f"  {key:4} {line.label[:44]:44} {status:5} {len(line.values):,} points, each {columns[0]} less {columns[1]} as drawn,"
+                      " broken at its yields' gaps")
                 for failure in failures[:3]:
                     print(f"         {failure}")
                 passed &= not failures
