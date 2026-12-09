@@ -450,6 +450,13 @@ CASES: list[list[str]] = [
     ["--ger:y:t10", "--na:de"], ["--na:fr,jp", "--y:t5,t7,t10,t20,t30"], ["--na:pt,es,it,nl,au", "--y:t5,t10"],
     ["--na:it", "--it:y:t10"], ["--na:au", "--aus:y:t20"], ["--sp:10y-t10"], ["--sp:t10-t5"], ["--us:sp:10-t10"], ["--com:t10"],
     ["--y:10,t10", "--no-y:t10"], ["--no-y:t10"], ["--y:r30,t10"], ["--na:ca,us,gb,de", "--y:r10,t10"],
+    # Batch 51.6, decision 209: the second made-up real rate, i5 to i30 (i10y read too, in any case; i3, i10m, i and it10
+    # refused), each nation's own list refusing a term it has no nominal yield of; never in a spread or the comparison.
+    ["--y:i10"], ["--y:i10y"], ["--y:I10"], ["--y:10,t10,i10"], ["--y:i5,i7,i10,i20,i30"], ["--y:i3"], ["--y:i10m"], ["--y:i"],
+    ["--y:it10"], ["--cdn:y:i5,i7,i10,i30"], ["--cdn:y:i20"], ["--us:y:i5,i7,i10,i20,i30"], ["--uk:y:i5,i10,i20"], ["--uk:y:i30"],
+    ["--ger:y:i10,i30", "--na:de"], ["--na:pt,es,it,nl,au", "--y:i5,i10"], ["--na:it", "--it:y:i10"], ["--na:it", "--it:y:i5"],
+    ["--na:au", "--aus:y:i20"], ["--sp:10y-i10"], ["--sp:i10-i5"], ["--us:sp:10-i10"], ["--com:i10"], ["--y:10,i10", "--no-y:i10"],
+    ["--no-y:i10"], ["--y:r30,t10,i30"],
 ]
 
 

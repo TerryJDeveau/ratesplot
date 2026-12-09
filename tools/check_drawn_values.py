@@ -35,7 +35,10 @@ A spread is checked against the two yields drawn with it, point by point,
 and its line never runs straight across a gap of more than DAILY_YIELD_GAP
 (decision 203: it breaks where either of its yields does). A yield less the inflation target (batch 51.4 (b)) is
 checked likewise against the nominal yield drawn with it, less its central bank's target on each date as written
-out here from the banks' statements (``made_up_target``), never before the first. Each line is reported with the sources that explain it and the dates each
+out here from the banks' statements (``made_up_target``), never before the first. A yield less later inflation (batch
+51.6) so too, less the average yearly rise of the nation's price index over the term's years after the date, worked out
+here from the index read on its own (``made_up_later``), and its dots where that term runs past the index's last month
+and only there. Each line is reported with the sources that explain it and the dates each
 covers, so every join and stand-in is in the open, and with its carried
 points (how many, the longest). The right-axis curves are derived (four-
 quarter sums, splices, projections to the chart's end): they are listed with
@@ -343,6 +346,14 @@ CASES: dict[str, list[str]] = {
     # set in force that day, as written out here from the banks' own statements (``made_up_target``), none before.
     "less_target": ["--na:ca,de,fr,pt,it,es,nl,jp,au", "-s:1988", "--y:5,7,10,20,30,t5,t7,t10,t20,t30",
                     "--no-gdp", "--no-debt", "--no-interest"],
+    # Batch 51.6 (decision 209): the second made-up real rate, every one offered, beside its nominal term on every nation,
+    # from before every index and every nominal yield of its kind: each point the nominal drawn less the index's average
+    # yearly rise over the term's years after it, as worked out here (``made_up_later``), those still to come at the
+    # bank's target today with the index's usual seasonal swing, dotted from the first month whose term isn't over. And
+    # on a chart ending in 2005, whose terms' years are read past its End.
+    "less_later": ["--na:ca,us,gb,de,fr,pt,it,es,nl,jp,au", "-s:1910", "--y:5,7,10,20,30,i5,i7,i10,i20,i30",
+                   "--no-gdp", "--no-debt", "--no-interest"],
+    "less_later_2005": ["--na:us,gb,jp", "-s:1990", "--e:2005", "--y:5,10,20,i5,i10,i20", "--no-gdp", "--no-debt", "--no-interest"],
 }
 
 
@@ -925,6 +936,80 @@ def less_target_failures(nation: str, drawn: pd.Series, nominal: pd.Series) -> l
     return failures
 
 
+# Batch 51.6: the yield less later inflation, worked out here on its own: the target each bank has in force today, read
+# from its own page 2026-12-09 (not from ratesplot.targets), and the index read by ``price_index``.
+LESS_LATER_SUFFIX = " Yield Less Later Inflation"
+_TARGET_TODAY = {"au": 2.5}  # the others 2
+
+
+def made_up_later(index: pd.Series, month: pd.Period, years: int, target: float) -> float | None:
+    """The average yearly rise, in percent, of a monthly price ``index`` (by ``Period``) over the ``years`` after ``month``; None before it begins.
+
+    A month after its last: the last figure, up ``target`` percent a year, times how far that calendar month has stood
+    from an even rise since the last figure's own month, on average over the eight years before (a geometric mean).
+    """
+    last = index.index[-1]
+
+    def figure(at: pd.Period) -> float:
+        if at in index.index:
+            return float(index[at])
+        if at < last:  # the U.S.' 2025-10: midway between its neighbours'
+            return float(np.sqrt(index[at - 1] * index[at + 1]))
+        ahead = (at - last).n
+        into = ahead % 12
+        apart = []
+        for back in range(1, 9):
+            since = last - 12 * back
+            even = (figure(since + 12) / figure(since)) ** (into / 12)
+            apart.append(figure(since + into) / figure(since) / even)
+        return float(index[last]) * (1 + target / 100) ** (ahead / 12) * float(np.prod(apart)) ** (1 / 8)
+
+    if month < index.index[0]:
+        return None
+    return ((figure(month + 12 * years) / figure(month)) ** (1 / years) - 1) * 100
+
+
+def less_later_failures(nation: str, axes, label: str, drawn: pd.Series, nominal: pd.Series, years: int) -> list[str]:
+    """Each point of a yield less later inflation against the nominal yield drawn on its date less the term's inflation; none before the index, none lost after; its dots where the term isn't over."""
+    index = price_index(nation)
+    target = _TARGET_TODAY.get(nation, 2.0)
+    nominal = nominal.groupby(level=0).last()
+    rises: dict[pd.Period, float | None] = {}
+
+    def rise(date: pd.Timestamp) -> float | None:
+        month = date.to_period("M")
+        if month not in rises:
+            rises[month] = made_up_later(index, month, years, target)
+        return rises[month]
+
+    failures = []
+    for date, value in drawn.groupby(level=0).last().items():
+        less = rise(date)
+        if less is None:
+            failures.append(f"{date:%Y-%m-%d} {value:g}: drawn before the price index begins")
+        elif date not in nominal.index:
+            failures.append(f"{date:%Y-%m-%d} {value:g}: no nominal yield drawn that day")
+        elif not np.isclose(value, nominal[date] - less, rtol=0, atol=1e-6):
+            failures.append(f"{date:%Y-%m-%d} {value:g}: the nominal drawn less the later inflation gives {nominal[date] - less:g}")
+    lost = [date for date in nominal.index if rise(date) is not None and date not in drawn.index]
+    failures += [f"{date:%Y-%m-%d}: a nominal yield drawn, with a price index, with no point here" for date in lost[:3]]
+    # Its dots: from the first month whose term runs past the index's last, and every such month.
+    first_over = (index.index[-1] - 12 * years + 1).start_time
+    owner = None
+    for line in axes.get_lines():
+        name = line.get_label()
+        owner = name if not name.startswith("_") else owner
+        if owner != label or (name.startswith("_") and name != "_nolegend_"):
+            continue
+        dates = pd.DatetimeIndex(line.get_xdata())[~np.isnan(np.asarray(line.get_ydata(), dtype=float))]
+        dotted = line._unscaled_dash_pattern[1] is not None and len(line._unscaled_dash_pattern[1]) == 2
+        # The two stretches share one point, where they meet.
+        wrong = dates[1:][dates[1:] < first_over] if dotted else dates[:-1][dates[:-1] >= first_over]
+        if len(wrong):
+            failures.append(f"{wrong[0]:%Y-%m-%d}: {'dotted' if dotted else 'not dotted'}, the first term not over being {first_over:%Y-%m}'s")
+    return failures
+
+
 def runs_across_gaps(axes, label: str) -> list[str]:
     """Where the curve ``label``'s lines drawn straight (not its monthly steps) join two points more than ``DAILY_YIELD_GAP`` apart with no break between them.
 
@@ -1004,6 +1089,22 @@ def check_case(name: str, tokens: list[str]) -> bool:
                 first = f" from {line.values.index[0]:%Y-%m-%d}" if not line.values.empty else ""
                 print(f"  {key:4} {line.label[:44]:44} {status:5} {len(line.values):,} points{first}, each the {column} drawn less"
                       " its bank's target that day, broken at its gaps")
+                for failure in failures[:3]:
+                    print(f"         {failure}")
+                passed &= not failures
+                continue
+            if line.label.endswith(LESS_LATER_SUFFIX):
+                column = line.label.removesuffix(LESS_LATER_SUFFIX)
+                if column not in yields:
+                    print(f"  {key:4} {line.label[:44]:44} FAIL  its nominal yield is not drawn ({column})")
+                    passed = False
+                    continue
+                failures = less_later_failures(key, figure.axes[0], line.label, line.values, yields[column], int(column.split("-")[0]))
+                failures += runs_across_gaps(figure.axes[0], line.label)
+                status = "FAIL" if failures else "OK"
+                first = f" from {line.values.index[0]:%Y-%m-%d}" if not line.values.empty else ""
+                print(f"  {key:4} {line.label[:44]:44} {status:5} {len(line.values):,} points{first}, each the {column} drawn less"
+                      " the inflation of its term's years, dotted where they aren't over")
                 for failure in failures[:3]:
                     print(f"         {failure}")
                 passed &= not failures

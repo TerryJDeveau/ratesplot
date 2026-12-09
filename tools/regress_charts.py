@@ -696,6 +696,22 @@ CASES: dict[str, list[str]] = {
     "less_target_amounts": ["--gdp", "--debt", "--interest", "--na:fr,jp", "--y:10,t10", "-r", "-s:2005"],
     "less_target_auto": ["--na:jp", "--y:2,10,t10", "--no-gdp", "--no-debt", "--no-interest"],
     "less_target_us_uk": ["--na:ca,us,gb", "--y:10,t10", "--no-gdp", "--no-debt", "--no-interest", "-l", "-s:2015"],
+    # Batch 51.6 (decision 209): the second made-up real rate, each nominal term less the inflation of its own years, those
+    # still to come at today's target. Canada's 30-year, its market r30 and it from 1951, the dots beginning in its monthly
+    # steps, with end labels (two dashed curves of one colour); Canada's 5- and 10-year with both made-up rates; the U.S.
+    # and the UK, which have no yield less the target; the euro area's six and Japan; alone, the title saying so, and with
+    # the target's alone, its title; a chart ending in 2005, every term's years read past its End; beside the amounts
+    # under -r; the automatic start not held back by them; a window all in the dots.
+    "less_later_ca30": ["--na:ca", "--y:30,r30,i30", "--no-gdp", "--no-debt", "--no-interest", "-l", "-s:1951"],
+    "less_later_ca": ["--na:ca", "--y:5,10,t5,t10,i5,i10", "--no-gdp", "--no-debt", "--no-interest", "-l", "-s:1975"],
+    "less_later_us_uk": ["--na:us,gb", "--y:10,r10,i5,i10,i20,i30", "--no-gdp", "--no-debt", "--no-interest", "-l", "-s:1935"],
+    "less_later_euro": ["--na:de,fr,pt,it,es,nl,jp", "--y:10,i5,i7,i10,i20,i30", "--no-gdp", "--no-debt", "--no-interest", "-s:1970"],
+    "less_later_alone": ["--na:au,it", "--y:i5,i10", "--no-gdp", "--no-debt", "--no-interest", "-s:1965"],
+    "less_later_both": ["--na:ca,jp", "--y:t10,i10", "--no-gdp", "--no-debt", "--no-interest", "-s:1990"],
+    "less_later_2005": ["--na:us,ca", "--y:10,i5,i10,i30", "--no-gdp", "--no-debt", "--no-interest", "-l", "-s:1990", "-e:2005"],
+    "less_later_amounts": ["--gdp", "--debt", "--interest", "--na:us,fr", "--y:10,i10", "-r", "-s:1980"],
+    "less_later_auto": ["--na:gb", "--y:10,i10,i20", "--no-gdp", "--no-debt", "--no-interest"],
+    "less_later_dots": ["--na:us", "--y:10,i10", "--no-gdp", "--no-debt", "--no-interest", "-l", "-s:2020"],
 }
 
 
