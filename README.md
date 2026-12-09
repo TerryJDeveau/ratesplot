@@ -1,4 +1,4 @@
-# ratesplot: bond yields and public debt
+# RatesPlot: Interest rates and related time series, by nation
 
 Government bond yields against public debt, TTM GDP, and interest outlays, for Canada and the
 United States, and when asked for the United Kingdom, Germany, France, Portugal, Italy, Spain, the Netherlands, Japan and Australia, on
@@ -42,7 +42,7 @@ Service instead, which gives the same values.
 
 - **The web page** (`ratesplot/web.py`): open <https://ratesplot.streamlit.app> and choose
   the charts in the panel on the left. Drag a box on a chart to zoom to it, or turn the mouse
-  wheel over it to zoom the dates about the pointer, or drag with the right or middle button to
+  wheel over it with Ctrl held to zoom the dates about the pointer, or drag with the right or middle button to
   move it; buttons move the dates and undo a zoom; each date has a calendar; the size keeps its shape when you change one side. Unzoom goes
   back to the charts before the first zoom or move since the last Reset. The page's
   address holds the chart's settings, so a chart can be bookmarked or

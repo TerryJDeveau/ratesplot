@@ -799,12 +799,15 @@ def _end_label_format(curve: RateCurve, config: PlotConfig) -> ValueFormatter:
 
 
 def yield_axis_legend(yield_lines: list[Line2D], rate_lines: list[tuple[Line2D, RateCurve]]) -> list[Line2D]:
-    """Return the yield axis's legend entries: the yields longest term first, the policy rate, inflation, the mortgages, the spreads.
+    """Return the yield axis's legend entries: the mortgages, the yields longest term first, the policy rate, inflation, the spreads.
 
     Batch 17.2 (Terry, 2026-10-15): the longer terms higher in the legend,
     "sorting downward to the shorter terms. Most of the time, this would echo
     the vertical placement of the curves in the plot". The mortgages likewise
-    (``config.MORTGAGE_LEGEND_ORDER``). The spreads keep their order, since
+    (``config.MORTGAGE_LEGEND_ORDER``), and first since batch 52.3 (Terry,
+    2026-12-08: "put them higher-up in the legend than the other rates,
+    since they typically are higher in the plotted time series"): above
+    the yields too, which they run above. The spreads keep their order, since
     each one's colour goes by its place (``rates.yield_spreads``). Only the
     legend is ordered: the lines are drawn as before, so where they cross,
     the same one is on top. A curve drawn with its band (the U.S. target
@@ -825,9 +828,9 @@ def yield_axis_legend(yield_lines: list[Line2D], rate_lines: list[tuple[Line2D, 
             return 0, 2  # after the policy rates, as its box follows theirs (batch 13.1)
         return 2, 0
 
-    return yields + [
-        _BandKey.like(line) if getattr(line, _BAND_ATTR, False) else line for line, _curve in sorted(rate_lines, key=place)
-    ]
+    entries = [(_BandKey.like(line) if getattr(line, _BAND_ATTR, False) else line, curve) for line, curve in sorted(rate_lines, key=place)]
+    mortgages = [entry for entry, curve in entries if curve.key.startswith("mortgage_")]
+    return mortgages + yields + [entry for entry, curve in entries if not curve.key.startswith("mortgage_")]
 
 
 def drawn_date_span(axes: Iterable[Axes]) -> tuple[pd.Timestamp, pd.Timestamp] | None:

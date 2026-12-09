@@ -1130,14 +1130,42 @@ def check_batch512(check: Check) -> None:
           in web._INFO_ICON_STYLE and frontend.SELECTED_GROUND == "#cce8ff")
 
 
+def check_batch52(check: Check) -> None:
+    """Batch 52 (decision 204): the title and its tab, the space above it, the base nation's boxes without an ⓘ, a live box's outline."""
+    title = "RatesPlot: Interest rates and related time series, by nation"
+    at = new_page("--na:ca,us --com --base --e:2026-09-01")
+    check("no exception", not at.exception, at.exception)
+    check("52.1: the title, the page's and its tab's, as the window's", web.PAGE_TITLE == title == gui_title()
+          and any(header.value == title for header in at.header), [header.value for header in at.header])
+    check("52.1: the space above the title cut to 1rem",
+          '[data-testid="stMainBlockContainer"] { padding-top: 1rem; }' in web._INFO_ICON_STYLE)
+    at.session_state["tab"] = "Compare"
+    at.run()
+    boxes = [box for box in at.checkbox if box.key and box.key.startswith("choice:base-nation:")]
+    helped = [box.key for box in boxes if box.help]
+    check("52.2: no box of the base nation's list with a help of its own", len(boxes) == len(options.NATIONS) and not helped
+          and frontend.HELP_ON_ITS_FLAG == {"base-nation"}, (len(boxes), helped))
+    check("52.6: a live unticked box's outline darker than a greyed one's (0.65 of the text's colour; Streamlit's 0.2)",
+          '[data-testid="stCheckbox"] label:has(input:enabled:not(:checked)) > div:not([data-testid]) {' in web._INFO_ICON_STYLE
+          and "border-color: rgb(from currentColor r g b / 0.65);" in web._INFO_ICON_STYLE)
+
+
+def gui_title() -> str:
+    """The window's title, read from its module without starting Tk."""
+    import ratesplot.gui as gui  # noqa: PLC0415 (tkinter is loaded only here)
+
+    return gui.WINDOW_TITLE
+
+
 def check_batch473(check: Check) -> None:
-    """Batch 47.3 (decision 159): “TTM % change” on the tab Compare, first in the comparison's block (a block's boxes before its lists); written."""
+    """Batch 47.3 (decision 159): “TTM % change” on the tab Compare; written. Since batch 52.2 after the measure's boxes, as in the window."""
     at = new_page("--com --e:2026-09-01")
     at.session_state["tab"] = "Compare"  # as a click on its tab leaves it
     at.run()
     keys = [box.key for box in at.checkbox if box.key]
-    check("on the tab Compare, “TTM % change” after “Compare the nations” and before the measure's boxes, unticked and live",
-          "flag:ttm" in keys and keys.index("flag:compare") < keys.index("flag:ttm") < keys.index("choice:compare-measure:10y")
+    measures = [index for index, key in enumerate(keys) if key.startswith("choice:compare-measure:")]
+    check("on the tab Compare, “TTM % change” after the measure's boxes (batch 52.2) and before the base nation, unticked and live",
+          "flag:ttm" in keys and measures and max(measures) < keys.index("flag:ttm") < keys.index("flag:base")
           and not at.checkbox(key="flag:ttm").value and not at.checkbox(key="flag:ttm").disabled, keys[:12])
     at.checkbox(key="flag:ttm").check()
     at.run()
@@ -1765,11 +1793,13 @@ def check_batch247(check: Check) -> None:
     """Batch 24.7: the wheel over a chart; its script's numbers and words, and what a turn sent from the browser does."""
     at = new_page("-c -s:2001 --e:2019")
     check("no exception", not at.exception, at.exception)
-    check("the hint names the wheel, in the window's words", any("wheel: zoom dates" in caption.value for caption in at.caption),
+    check("the hint names Ctrl and the wheel, in the window's words (batch 52.4)",
+          any("Ctrl+wheel: zoom dates" in caption.value for caption in at.caption),
           [caption.value for caption in at.caption][:3])
     script = web._CHART_JS
-    check("the chart's script takes the wheel, its pause, factor and words the window's",
-          'addEventListener("wheel"' in script and "__" not in script
+    check("the chart's script takes Ctrl and the wheel alone (batch 52.4), its pause, factor and words the window's",
+          'addEventListener("wheel"' in script and "if (!event.ctrlKey || event.deltaY === 0) return;" in script
+          and "pageWheel" not in script and "__" not in script
           and f"const WHEEL_DELAY_MS = {frontend.WHEEL_DELAY_MS};" in script
           and f"const WHEEL_ZOOM_FACTOR = {frontend.WHEEL_ZOOM_FACTOR};" in script
           and f"const WHEEL_WORDS = {json.dumps(frontend.WHEEL_ZOOM_WORDS)};" in script)
@@ -2903,6 +2933,7 @@ PAGE_CHECKS = (
     check_batch31, check_batch324, check_batch34, check_batch30, check_line_help, check_start_stopped, check_batch134,
     check_batch135, check_batch133, check_batch35, check_wait_colour, check_batch37, check_batch38, check_batch262,
     check_batch263, check_batch512, check_batch473, check_batch46, check_batch141, check_batch142, check_batch503,
+    check_batch52,
 )
 
 

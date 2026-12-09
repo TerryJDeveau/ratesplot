@@ -1183,7 +1183,8 @@ OPTIONS: tuple[Option, ...] = (
     # tab Compare alone (``frontend.block_shown``). At least "bas".
     Option(
         "base", Kind.FLAG, ("base",), "compare", "--base / --no-base",
-        "the comparison drawn against one nation,\nflat at 0, the others above or below it\n(the U.S. unless --base:NATION)",
+        "the comparison drawn against one nation:\nits curve flat at 0, each other nation's\nthe difference from it, above or below;\n"
+        "the U.S. unless --base:NATION names\nanother (the boxes under this one, one\nat a time, greyed until this is ticked)",
         names=("base",), shortest=3, label="Base nation", panel="base", topic="compare",
     ),
     Option(

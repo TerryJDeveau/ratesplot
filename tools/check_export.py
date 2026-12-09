@@ -273,13 +273,13 @@ def check_version_saved(check) -> None:
     check("the images unchanged by --no-ver", all((folder / f"with_{code}.png").read_bytes() == (folder / f"plain_{code}.png").read_bytes() for code in ("ca", "us")))
     said = saved("ver.csv", "--ver")
     check("--ver with --save: the version printed first, as --save does, and the files saved",
-          said.startswith(f"ratesplot {version_text()}\n") and (folder / "ver_ca.csv").read_bytes() == (folder / "with_ca.csv").read_bytes(), said[:200])
+          said.startswith(f"RatesPlot {version_text()}\n") and (folder / "ver_ca.csv").read_bytes() == (folder / "with_ca.csv").read_bytes(), said[:200])
     before = sorted(path.name for path in folder.iterdir())
     printed = io.StringIO()
     with contextlib.redirect_stdout(printed):
         cli.main(["--ver"])
     check("--ver alone: the version printed, nothing else, nothing written",
-          printed.getvalue() == f"ratesplot {version_text()}\n" and sorted(path.name for path in folder.iterdir()) == before, printed.getvalue())
+          printed.getvalue() == f"RatesPlot {version_text()}\n" and sorted(path.name for path in folder.iterdir()) == before, printed.getvalue())
 
 
 def main(argv: list[str]) -> int:

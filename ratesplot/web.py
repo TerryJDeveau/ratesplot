@@ -99,11 +99,11 @@ Zoom and dates
     yield Min and Max and the right axis's Top and Bottom (the window's
     rules, ``frontend.zoom_updates``). The chart is a small in-page component
     (``_chart_component``) because ``st.image`` reports no mouse events.
-    The wheel over a chart zooms the dates about the pointer, as in the
-    window (batch 24.7, ``_wheel_turned``, ``frontend.scale_dates_updates``):
-    the notches are collected and applied once the wheel has been still for
-    350 ms, one drawing for each turn; over a chart the page does not
-    scroll, and Ctrl and the wheel is the browser's own zoom.
+    Ctrl and the wheel over a chart zoom the dates about the pointer, as in
+    the window (batch 24.7, ``_wheel_turned``, ``frontend.scale_dates_updates``;
+    Ctrl since batch 52.4): the notches are collected and applied once the
+    wheel has been still for 350 ms, one drawing for each turn. The plain
+    wheel scrolls the page, over a chart too.
     "◀ Earlier" and "Later ▶" move the dates by half the window, "Zoom out"
     doubles their span (``frontend.move_dates_updates``: between 1600 and
     today, keeping the span). "Back" undoes one zoom, move, Unzoom or Reset;
@@ -192,6 +192,7 @@ from .console import this_thread_output_to  # noqa: E402
 from .export import EXPORT_CHOICES, IMAGE_FORMATS, MIME_TYPES  # noqa: E402
 from .frontend import (  # noqa: E402
     ADDRESS_KEY,
+    AFTER_ITS_LISTS,
     BACK_HELP,
     BLANK_DATE_WORDS,
     COMMAND_LINE_HELP,
@@ -199,6 +200,7 @@ from .frontend import (  # noqa: E402
     COMMAND_LINE_TOPIC,
     EXPORT_HELP,
     EXPORT_LABEL,
+    HELP_ON_ITS_FLAG,
     LIMIT_COLUMNS,
     LIMITS,
     LIMITS_HEADING,
@@ -306,12 +308,14 @@ from .refresh import Ticker  # noqa: E402
 from .version import version_text  # noqa: E402
 from .wait import WAIT_COLOUR, Figures, Wait  # noqa: E402
 
-PAGE_TITLE = "Bond Yields and Public Debt"
+# The page's title and its tab's, and the window's (gui.WINDOW_TITLE): Terry, 2026-12-08 (batch 52.1, decision 204):
+# "change it to “RatesPlot: Interest rates and related time series, by nation”? This can also be the name of the browser tab".
+PAGE_TITLE = "RatesPlot: Interest rates and related time series, by nation"
+# Under the title: what the charts draw, for every nation, so it holds as nations are added (it named four until 9.27).
 PAGE_SUMMARY = (
-    "Government bond yields against public debt, GDP, and interest outlays, for Canada and the "
-    "United States, from Statistics Canada, the Bank of Canada, FRED, the U.S. Treasury and the "
-    "U.S. Census Bureau; and, when ticked, for the United Kingdom, from the Bank of England and the "
-    "Office for National Statistics, and for Germany, from the Deutsche Bundesbank, the ECB and Eurostat. Choose the charts in the panel on the left (the » button on a phone); "
+    "Government bond yields, policy rates and mortgage rates beside public debt, GDP, interest paid, the balance of "
+    "payments and prices, for each nation ticked, from its statistical agency, its central bank and its treasury "
+    "(the ⓘ beside each control names them). Choose the charts in the panel on the left (the » button on a phone); "
     "each change redraws them."
 )
 _SCRIPT_NAME = "ratesplot.py"
@@ -375,7 +379,7 @@ _HISTORY_LIMIT = 50
 # The window's words and bars (Terry, 2026-10-08); the pan as in the window since 35.4.
 _ZOOM_HINT = (
     "Drag pointer: zoom to box (its width sets the dates, its height the axes' limits) | "
-    "right/middle click-drag: pan | wheel: zoom dates | buttons: move the dates | Back: undo a zoom"
+    "right/middle click-drag: pan | Ctrl+wheel: zoom dates | buttons: move the dates | Back: undo a zoom"
 )
 # How far a pan may say the pointer moved, in pictures: a drag is held to the
 # screen, so a check on what reaches the server (a phone-sized picture on a wide screen stays within this).
@@ -502,15 +506,17 @@ class Drawing:
 # shown beside the pointer in the window's words, and once the wheel has
 # been still for frontend.WHEEL_DELAY_MS the notches and the pointer's place
 # (a fraction of the width) are sent once; _wheel_turned zooms by them. The
-# page does not scroll while the wheel turns over the picture. A turn begun
-# off the picture is the page's scroll, and stays so while its notches keep
-# coming (gaps under the same pause), though the page brings the picture
-# under the pointer: otherwise scrolling down the page with the pointer in
-# the middle ended in a zoom (found in a browser, 2026-10-27; Chrome scrolls
-# such a turn before the page's script sees it, and then hands it to the
-# picture, not cancelable, the sign that is used). Ctrl and the
-# wheel is left to the browser (its zoom, and a trackpad's pinch), and so is
-# a sideways scroll. A turn not yet sent when the page runs again is dropped.
+# page does not zoom itself while Ctrl and the wheel turn over the picture.
+# Since batch 52.4 (Terry, 2026-12-08: "only perform the current function of
+# zooming in-and-out on the time axis when ctrl-wheel-zoom is activated, and
+# keep the more standard vertical scroll of the whole page behaviour for
+# wheel-zoom without ctrl") only Ctrl and the wheel zoom, and a trackpad's
+# pinch, which Chrome sends as Ctrl and the wheel; the plain wheel and a
+# sideways scroll are left to the browser, which scrolls the page. (Until
+# then the plain wheel zoomed, and a turn begun off the picture had to be
+# told apart, so that scrolling down the page did not end in a zoom.) The
+# browser's own zoom stays at Ctrl and the wheel anywhere off a chart, and
+# at Ctrl + and Ctrl -. A turn not yet sent when the page runs again is dropped.
 #
 # Streamlit builds the component's element afresh on every run of the page
 # (measured with Streamlit 1.64: a new parent element each run, and the
@@ -917,23 +923,11 @@ export default function (component) {
     }
   };
 
-  // A turn begun off the picture scrolls the page, and goes on scrolling it
-  // while its notches keep coming, though the page brings the picture under
-  // the pointer: only a turn begun on the picture zooms.
-  let pageWheelAt = -Infinity;
-  const pageWheel = (event) => { if (!event.composedPath().includes(img)) pageWheelAt = event.timeStamp; };
-  document.addEventListener("wheel", pageWheel, { passive: true, capture: true });
+  // Ctrl and the wheel (or a trackpad's pinch) zoom the dates; the plain wheel is the page's scroll (batch 52.4).
   let notches = 0, wheelX = 0, wheelTimer = null;
   img.addEventListener("wheel", (event) => {
-    if (event.ctrlKey || event.deltaY === 0) return;
-    // Not cancelable: the browser has scrolled the page already (a turn begun
-    // where nothing holds the wheel), and only then found the picture under
-    // the pointer.
-    if (!event.cancelable || (wheelTimer === null && event.timeStamp - pageWheelAt < WHEEL_DELAY_MS)) {
-      pageWheelAt = event.timeStamp;  // the page's scroll, carried on
-      return;
-    }
-    event.preventDefault();
+    if (!event.ctrlKey || event.deltaY === 0) return;
+    event.preventDefault();  // not the browser's own zoom, over the picture
     if (start || panFrom !== null) return;  // a box is being dragged, or the chart panned
     controller.stop();
     notches -= event.deltaY / (event.deltaMode === 1 ? 3 : event.deltaMode === 2 ? 1 : 100);
@@ -956,7 +950,6 @@ export default function (component) {
   return () => {
     controller.stop();
     clearTimeout(wheelTimer);
-    document.removeEventListener("wheel", pageWheel, { capture: true });
     URL.revokeObjectURL(url);
   };
 }
@@ -2253,7 +2246,9 @@ def _choices_control(where, option: Option, nation: Nation | None = None) -> Non
                 disabled=disabled,
                 on_change=_choice_changed,
                 args=(key, value),
-                help=_help(option, key=key) if not labelled and number == first and position == len(boxes) - 1 else None,
+                help=_help(option, key=key)
+                if not labelled and number == first and position == len(boxes) - 1 and option.name not in HELP_ON_ITS_FLAG
+                else None,
             )
         if margin:
             _value_control(row, margin, key=nation_choice(nation, margin), label="margin (pts)", width=_MARGIN_FIELD_PX)
@@ -2311,7 +2306,8 @@ def _controls() -> None:
             option.turns_on: option for option in members if option.kind is Kind.VALUE and option.turns_on in names
         }
         values = [option for option in members if option.kind is Kind.VALUE and option not in attached.values()]
-        flags = [option for option in members if option.kind is not Kind.VALUE]
+        flags = [option for option in members if option.kind is not Kind.VALUE and option.name not in AFTER_ITS_LISTS]
+        after_lists = [option for option in members if option.kind is not Kind.VALUE and option.name in AFTER_ITS_LISTS]
         # Every block's boxes as many to a row as fit, as in the window
         # (Terry, 2026-10-08): two at the sidebar's default width, more when
         # it is dragged wider, one on a phone; each row filled before the
@@ -2359,6 +2355,10 @@ def _controls() -> None:
                 _choices_control(bar, option)
             elif option.editor == "size":
                 _size_control(bar, option)
+        # TTM % change after the comparison's measures, as in the window (batch 52.2).
+        row = bar.container(horizontal=True, wrap=True) if after_lists else None
+        for option in after_lists:
+            _flag_control(row, option)
     # Only a ticked nation's section, as the window shows a tab only for a
     # ticked nation (batch 28.1). Terry, 2026-10-26: "remove the national
     # sub-panel from the interface completely, if the box isn't ticked, as
@@ -2990,6 +2990,13 @@ def _auto_refresh_tick(config: PlotConfig) -> None:
 # wrapper (fixed, ``pointer-events: none``, its own taken back by the
 # strips), not from the tip itself, which scrolls (``overflow: auto``,
 # 300 px at most) and so would clip them.
+# The space above the page's title (batch 52.1; Terry, 2026-12-08: "remove that white space"): Streamlit's main column
+# starts 6rem down, under a white header 60 px tall; the title's text now starts just under it (measured in Chrome).
+MAIN_TOP_REM = 1
+# A live tick box's outline (batch 52.6; Terry, 2026-12-08: "on the window, the active ones are distinctly darker. I'd
+# like to change the page to be like that too"): Streamlit draws every unticked box's edge in the text's colour at 0.2,
+# live or greyed (measured in Chrome); a live one's now at this, a greyed one's left at 0.2. A ticked box is filled.
+BOX_EDGE_ALPHA = 0.65
 _INFO_ICON_STYLE = """<style>
 div.stTooltipContent[data-testid="stTooltipContent"] {
   background-image: linear-gradient(rgb(from currentColor r g b / TIP_SHADE_PERCENT%), rgb(from currentColor r g b / TIP_SHADE_PERCENT%));
@@ -3014,9 +3021,14 @@ div[role="tooltip"]:has(> div[data-testid="stTooltipContent"])::after { top: 100
 section[data-testid="stSidebar"][aria-expanded="true"] { max-width: min(SIDEBAR_WIDEST_PXpx, 90vw) !important; }
 [class*="st-key-INDENT_KEY"] { padding-left: INDENT_REMrem; box-sizing: border-box; }
 [data-testid="stTab"] { padding: 0 0.6rem; }
+[data-testid="stMainBlockContainer"] { padding-top: MAIN_TOP_REMrem; }
+[data-testid="stCheckbox"] label:has(input:enabled:not(:checked)) > div:not([data-testid]) {
+  border-color: rgb(from currentColor r g b / BOX_EDGE_ALPHA);
+}
 [data-testid="stTab"][aria-selected="true"] { background-color: SELECTED_GROUND; color: #262730; border-radius: 0.3rem 0.3rem 0 0; }
 </style>""".replace("SIDEBAR_WIDEST_PX", str(SIDEBAR_WIDEST_PX)).replace("INDENT_KEY", _INDENT_KEY).replace("INDENT_REM", str(_INDENT_REM)).replace(
-    "TIP_SHADE_PERCENT", str(TIP_SHADE_PERCENT)).replace("TIP_BRIDGE_PX", str(TIP_BRIDGE_PX)).replace("SELECTED_GROUND", SELECTED_GROUND)
+    "TIP_SHADE_PERCENT", str(TIP_SHADE_PERCENT)).replace("TIP_BRIDGE_PX", str(TIP_BRIDGE_PX)).replace("SELECTED_GROUND", SELECTED_GROUND).replace(
+    "MAIN_TOP_REM", str(MAIN_TOP_REM)).replace("BOX_EDGE_ALPHA", str(BOX_EDGE_ALPHA))
 _WAIT_ICON = f'<div class="ratesplot-wait-icon" style="color: {WAIT_COLOUR}"></div>'
 
 

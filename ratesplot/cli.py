@@ -378,9 +378,10 @@ def main(argv: list[str] | None = None) -> None:
         from .version import version_text  # the window's and the page's text (batch 11.7)
 
         # --save shows no window, so its first line says which build wrote
-        # the files (Terry, 2026-10-28): "ratesplot v6.21, build: 1a2b3c4".
+        # the files (Terry, 2026-10-28): "ratesplot v6.21, build: 1a2b3c4"; RatesPlot in camel case since 9.27
+        # (batch 52.1; Terry, 2026-12-08: "use the camel case convention for the word “RatesPlot” wherever possible").
         # --ver with --save goes on and saves (batch 37.2; until then it printed and stopped).
-        print(f"ratesplot {version_text()}")
+        print(f"RatesPlot {version_text()}")
         if config.version and config.save is None:
             return
     if config.gui and config.save is None:
