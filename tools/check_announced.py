@@ -24,7 +24,12 @@
   2.20 above, each note said once with the target drawn too;
 * the drawing (``plotting.add_rate_lines``): the announced stretch a piece
   of its own with its riser, the hover read-out's "(announced)" on it alone,
-  Export chart's values day by day.
+  Export chart's values day by day;
+* the Bank of Canada's feed as a visitor's browser read it (2026-12-09, the
+  Bank's site refusing the web page's server): what is taken from a browser
+  and what is not, used in place of asking the server and for that drawing
+  alone, a failure and a last good copy noted for the page, and which feeds
+  change a chart (``http.handed_over``, ``note_unread``).
 
 The live check of the same feeds is ``tools/check_sources.py``.
 
@@ -54,7 +59,8 @@ import pandas as pd  # noqa: E402
 from matplotlib.backends.backend_agg import FigureCanvasAgg  # noqa: E402
 from matplotlib.figure import Figure  # noqa: E402
 
-from ratesplot import announced, cli, endlabels, export, hover, plotting, rates  # noqa: E402
+from ratesplot import announced, cli, endlabels, export, hover, http, plotting, rates  # noqa: E402
+from ratesplot.console import this_thread_output_to  # noqa: E402
 from ratesplot.config import POLICY_RATE_STYLE, PlotConfig  # noqa: E402
 from ratesplot.axes import format_yield  # noqa: E402
 
@@ -562,9 +568,73 @@ def check_drawing() -> None:
           and all(abs(y - 2.5) < 0.03 for _text, y in texts), texts)
 
 
+def check_browser_feed() -> None:
+    """The Bank of Canada's feed read by the visitor's browser, the server refused it (2026-12-09)."""
+    feed, body, end = announced.BOC_PRESS_RELEASES_FEED, (FIXTURES / "boc_press_releases.xml").read_bytes(), DAY("2026-11-01")
+    text = body.decode("utf-8")
+    check("a browser's text is taken as the feed, its bytes as fetched", announced.browser_feed(text) == body)
+    refused = {"nothing": "", "blanks": "  \n", "no text": None, "a number": 5, "too long": "x" * (announced.BROWSER_FEED_MOST_CHARACTERS + 1),
+               "a document type": '<?xml version="1.0"?><!DOCTYPE a [<!ENTITY b "c">]><a>&b;</a>', "an entity": "<a><!entity b></a>"}
+    for why, sent in refused.items():
+        check(f"… refused: {why}", announced.browser_feed(sent) is None)
+    check("only the Bank of Canada's feed is one a browser may read", announced.OPEN_TO_BROWSERS == {feed})
+    real = announced.canadian_get
+    try:
+        asked = announced.canadian_get = _Feed(fail=True)
+        lines: list[str] = []
+        with this_thread_output_to(lines.append), http.drawing_downloads() as drawing:
+            curve = rates.with_announced("cdn", target_curve(), end)
+        check("the server refused, nothing handed over: the series alone, its bank's feed and the series' last day noted",
+              curve.announced is None and drawing.unread == {feed: DAY("2026-10-27")}, drawing.unread)
+        check("… and the log's warning as before", any("Bank of Canada press releases unavailable (refused)" in line for line in lines), lines)
+        asked.asked.clear()
+        lines.clear()
+        handed = {feed: http.HandedOver(body, 1_781_000_000.0)}
+        with this_thread_output_to(lines.append), http.drawing_downloads(handed) as drawing:
+            with this_thread_output_to(None):  # as the blank End's and the automatic start's trial passes read it
+                rates.with_announced("cdn", target_curve(), end)
+            curve, _same = http.in_parallel([lambda: rates.with_announced("cdn", target_curve(), end)] * 2)
+        check("handed over: the change drawn, the server not asked, nothing noted",
+              curve.announced == DAY("2026-10-29") and not asked.asked and not drawing.unread, (asked.asked, drawing.unread))
+        said = [line for line in lines if "read by this browser" in line]
+        check("… said once in the log, though first read silently, with the time the browser read it",
+              said == ["2026-06-09 10:13:20 -> Bank of Canada press releases, read by this browser\n"], lines)
+        with this_thread_output_to(lambda _text: None), http.drawing_downloads() as drawing:
+            curve = rates.with_announced("cdn", target_curve(), end)
+        check("the next drawing, another visitor's: not used", curve.announced is None and asked.asked == [feed], asked.asked)
+
+        def copied(url: str, *_args: object, **_kwargs: object) -> object:
+            http._log_state.drawing.failed[("canadian", url, ())] = ConnectionError("refused")  # as ``_cached`` leaves it
+            return type("Response", (), {"content": body})()
+
+        announced.canadian_get = copied
+        with this_thread_output_to(lambda _text: None), http.drawing_downloads() as drawing:
+            curve = rates.with_announced("cdn", target_curve(), end)
+        check("refused but a last good copy read: drawn from it, and noted all the same",
+              curve.announced == DAY("2026-10-29") and drawing.unread == {feed: DAY("2026-10-27")}, drawing.unread)
+    finally:
+        announced.canadian_get = real
+    changes = rates.announces_a_change
+    check("a rise after the series' last day changes the chart; one it has does not",
+          changes(feed, body, DAY("2026-10-27")) and not changes(feed, body, DAY("2026-10-29")))
+    held = boc_feed(("2026-12-09", "Bank of Canada maintains policy rate", BOC_SENTENCES[0][0]))
+    check("a hold does not", not changes(feed, held, DAY("2026-12-08")))
+    unread = boc_feed(("2026-12-09", "Bank of Canada raises policy rate", BOC_REFUSED[-1][1]))
+    check("a release about the rate that cannot be read does, for its warning", changes(feed, unread, DAY("2026-12-08")))
+    for why, wrong in (("a web page", b"<html><body>Sorry"), ("XML with no release in it", b"<a><b/></a>")):
+        try:
+            changes(feed, wrong, DAY("2026-12-08"))
+        except Exception:
+            check(f"{why} is not the feed", True)
+        else:
+            check(f"{why} is not the feed", False)
+    check("whose they are, and what the log calls them", rates.announcing_bank(feed) == "the Bank of Canada"
+          and rates.announcements_called(announced.BOE_NEWS_FEED) == "Bank of England news")
+
+
 def main() -> int:
     for group in (check_saved_feeds, check_wordings, check_joined, check_with_announced, check_blank_end, check_followed,
-                  check_rate_curves, check_drawing):
+                  check_rate_curves, check_drawing, check_browser_feed):
         print(f"-- {group.__doc__.splitlines()[0]}")
         try:
             group()
