@@ -707,6 +707,15 @@ YIELD_TERMS = {
     "t10": "10-Year Yield Less Target",
     "t20": "20-Year Yield Less Target",
     "t30": "30-Year Yield Less Target",
+    # The second one (batch 51.6; Terry, 2026-12-09, decision 209: "Yes, build it"): the nominal term's yield less the
+    # inflation of its own term's years to come, as measured since, the years not yet over taken at today's target
+    # (ratesplot.later_inflation): what a bond bought that day and held to its end earned above inflation, and no
+    # market's rN. Every nation, for each of its nominal terms of 5 to 30 years (_with_less_later).
+    "i5": "5-Year Yield Less Later Inflation",
+    "i7": "7-Year Yield Less Later Inflation",
+    "i10": "10-Year Yield Less Later Inflation",
+    "i20": "20-Year Yield Less Later Inflation",
+    "i30": "30-Year Yield Less Later Inflation",
 }
 # Terry, 2026-11-26 (batch 50.2, decision 189): "The default yield terms should be all the following 1m, 3m, 1y,
 # 3y, 10y, 30y, and r30 for every nation that supports them"; a nation lacking one has its own defaults
@@ -714,19 +723,29 @@ YIELD_TERMS = {
 DEFAULT_YIELD_TERMS = ("1m", "3m", "1y", "3y", "10y", "30y", "r30")
 REAL_YIELD_TERMS = ("r5", "r7", "r10", "r20", "r30")
 REAL_YIELD_ROW = "real"  # their row of boxes' caption (options._YIELD_CHOICES)
-# Batch 51.4 (b): the made-up real rates, written t10 (t10y read too), each drawn from its nominal term.
+# Batches 51.4 (b) and 51.6: the made-up real rates, written t10 and i10 (t10y and i10y read too), each drawn from its
+# nominal term.
 LESS_TARGET_TERMS = ("t5", "t7", "t10", "t20", "t30")
 LESS_TARGET_ROW = "less target"  # their row of boxes' caption, under the real row
-LESS_TARGET_NOMINAL = {term: f"{term[1:]}y" for term in LESS_TARGET_TERMS}
-LESS_TARGET_COLUMNS = tuple(YIELD_TERMS[term] for term in LESS_TARGET_TERMS)
-NOMINAL_YIELD_TERMS = tuple(term for term in YIELD_TERMS if term not in REAL_YIELD_TERMS and term not in LESS_TARGET_TERMS)
+LESS_LATER_TERMS = ("i5", "i7", "i10", "i20", "i30")
+LESS_LATER_ROW = "less later inflation"  # under the target's row
+MADE_UP_TERMS = (*LESS_TARGET_TERMS, *LESS_LATER_TERMS)
+MADE_UP_NOMINAL = {term: f"{term[1:]}y" for term in MADE_UP_TERMS}
+MADE_UP_COLUMNS = tuple(YIELD_TERMS[term] for term in MADE_UP_TERMS)
+NOMINAL_YIELD_TERMS = tuple(term for term in YIELD_TERMS if term not in REAL_YIELD_TERMS and term not in MADE_UP_TERMS)
 # The terms a market quotes, nominal and real: every term but the made-up ones (the Compare tab's, --spreads').
 MARKET_YIELD_TERMS = (*NOMINAL_YIELD_TERMS, *REAL_YIELD_TERMS)
 
 
 def yield_label(column: str) -> str:
     """The legend's name of a yield column: "10-Year Yield", "10-Year Real Yield"; a made-up real rate's its column, "10-Year Yield Less Target"."""
-    return column if column in LESS_TARGET_COLUMNS else f"{column} Yield"
+    return column if column in MADE_UP_COLUMNS else f"{column} Yield"
+
+
+def _with_less_later(*terms: str) -> tuple[str, ...]:
+    """A nation's yield terms ``terms``, and after them a yield less later inflation for each nominal one of 5 to 30 years (batch 51.6, decision 209): every nation has a consumer price index."""
+    return (*terms, *(term for term in LESS_LATER_TERMS if MADE_UP_NOMINAL[term] in terms))
+
 
 GDP_COLUMN = "TTM Nominal GDP ($)"
 CDN_DEBT_COLUMN = "Total Canadian Debt ($)"
@@ -815,7 +834,7 @@ COMPARE_OTHER_MEASURES = {
     "current": ("balance", "TTM Current Account Balances"),
     "trade": ("balance", "TTM Trade Balances"),
 }
-# The made-up real rates left out at first (batch 51.4 (b), decision 206).
+# The made-up real rates left out at first (batch 51.4 (b), decision 206; 51.6, decision 209).
 COMPARE_MEASURES = (*MARKET_YIELD_TERMS, *COMPARE_OTHER_MEASURES)
 DEFAULT_COMPARE_MEASURES = ("10y",)
 # The comparison's own measure of amounts (batch 51.2, decision 199), in the order of the nations' fields: the
@@ -925,6 +944,17 @@ REAL_YIELD_STYLE = {"linestyle": (0, (6, 2))}
 # A made-up real rate (batch 51.4 (b), decision 206): its nominal term's colour in short dashes, apart from the real
 # yields' long ones and the mortgages' (matplotlib's "--", about 3.7 on and 1.6 off).
 LESS_TARGET_STYLE = {"linestyle": (0, (2, 1.5))}
+# The yield less later inflation (batch 51.6, decision 209): a dash and two dots, apart from the variable mortgage's
+# dash and dot; from the first month whose term is not yet over, finer dots, the legend saying once what they are.
+LESS_LATER_STYLE = {"linestyle": (0, (5, 1.3, 1, 1.3, 1, 1.3))}
+YEARS_TO_COME_STYLE = {"linestyle": (0, (1, 1.2))}
+
+
+def years_to_come_label(target: float) -> str:
+    """The grey legend entry's words for a yield less later inflation where some of its term's years are still to come: "Years to come at the 2% target"."""
+    return f"Years to come at the {target:g}% target"
+
+
 # The left axis's label (PlotConfig.left_axis_label): with the yields drawn,
 # or else with only other rates on it (--policy, --mortgages).
 YIELD_AXIS_LABEL = "Bond Yield (%)"
@@ -1449,14 +1479,16 @@ NATIONS: tuple[Nation, ...] = (
     # Each nation's made-up real rates (batch 51.4 (b), decision 206): t5 to t30 where it has the nominal term and no
     # market real yield of it (Canada t5 t7 t10, Germany t20 t30, France and Japan all five, Portugal t5 t7 t10, Spain
     # and Australia t5 t10, Italy and the Netherlands t10; the U.S. and the UK none), each drawn from its nominal term
-    # less its central bank's inflation target (ratesplot.targets).
+    # less its central bank's inflation target (ratesplot.targets). And after them, for every nation, i5 to i30 for each
+    # nominal term of 5 to 30 years it has (batch 51.6, decision 209; _with_less_later).
     Nation(
-        "cdn", "Canada", ("ca", "cdn"), (*(term for term in NOMINAL_YIELD_TERMS if term != "20y"), "r30", "t5", "t7", "t10"), "Canadian",
+        "cdn", "Canada", ("ca", "cdn"),
+        _with_less_later(*(term for term in NOMINAL_YIELD_TERMS if term != "20y"), "r30", "t5", "t7", "t10"), "Canadian",
         market_timezone="America/Toronto", currency="CAD", overnight_rate="CORRA",
         level_boxes=(("f", "Federal"), ("p", "Provincial"), ("m", "Municipal"), ("n", "Non-federal")),
     ),
     Nation(
-        "us", "United States", ("us",), MARKET_YIELD_TERMS, "U.S.",
+        "us", "United States", ("us",), _with_less_later(*MARKET_YIELD_TERMS), "U.S.",
         market_timezone="America/New_York", currency="USD", overnight_rate="fed funds",
         level_boxes=(("f", "Federal"), ("p", "State"), ("m", "Local"), ("n", "State & Local")),
     ),
@@ -1469,7 +1501,7 @@ NATIONS: tuple[Nation, ...] = (
     # with them since batch 9.5, as the plan said: "five UK mortgage lines
     # when mortgages are ticked"), the 10y-5y and 20y-10y spreads.
     Nation(
-        "uk", "United Kingdom", ("gb", "uk"), ("5y", "10y", "20y", *REAL_YIELD_TERMS), "UK", shown_by_default=False,
+        "uk", "United Kingdom", ("gb", "uk"), _with_less_later("5y", "10y", "20y", *REAL_YIELD_TERMS), "UK", shown_by_default=False,
         market_timezone="Europe/London", currency="GBP", debt_aggregates=DEBT_AGGREGATES, overnight_rate="SONIA",
         # Central and local government: the devolved governments are inside
         # central government in its accounts (CountryMetadata UK, uk_data).
@@ -1491,7 +1523,8 @@ NATIONS: tuple[Nation, ...] = (
     # and all three fixation bands as its mortgage rates (batch 10.2, as the
     # UK's; its usual fixation, 5 to 10 years, alone before).
     Nation(
-        "de", "Germany", ("de", "ger", "deu"), ("1y", "2y", "3y", "5y", "7y", "10y", "20y", "30y", "r5", "r7", "r10", "t20", "t30"), "German",
+        "de", "Germany", ("de", "ger", "deu"),
+        _with_less_later("1y", "2y", "3y", "5y", "7y", "10y", "20y", "30y", "r5", "r7", "r10", "t20", "t30"), "German",
         shown_by_default=False, list_only_codes=("de",), market_timezone="Europe/Berlin", currency="EUR",
         overnight_rate="€STR",
         level_boxes=(("f", "Federal"), ("p", "Länder"), ("m", "Local"), ("n", "Länder & Local")),
@@ -1517,7 +1550,8 @@ NATIONS: tuple[Nation, ...] = (
     # security funds are no level of the chart, as Germany's). Its mortgage
     # bands are Germany's (the ECB's).
     Nation(
-        "fr", "France", ("fr", "fra"), ("1y", "2y", "3y", "5y", "7y", "10y", "20y", "30y", *LESS_TARGET_TERMS), "French",
+        "fr", "France", ("fr", "fra"),
+        _with_less_later("1y", "2y", "3y", "5y", "7y", "10y", "20y", "30y", *LESS_TARGET_TERMS), "French",
         shown_by_default=False, market_timezone="Europe/Paris", currency="EUR", overnight_rate="€STR",
         level_boxes=(("f", "Central"), ("m", "Local")),
         own_defaults=(
@@ -1536,7 +1570,7 @@ NATIONS: tuple[Nation, ...] = (
     # level); the variable rate ticked at the start, Germany's three fixed
     # bands offered beside it.
     Nation(
-        "pt", "Portugal", ("pt", "prt"), ("2y", "3y", "5y", "7y", "10y", "t5", "t7", "t10"), "Portuguese",
+        "pt", "Portugal", ("pt", "prt"), _with_less_later("2y", "3y", "5y", "7y", "10y", "t5", "t7", "t10"), "Portuguese",
         shown_by_default=False, market_timezone="Europe/Lisbon", currency="EUR", overnight_rate="€STR",
         level_boxes=(("f", "Central"), ("m", "Local")),
         own_defaults=(
@@ -1554,7 +1588,7 @@ NATIONS: tuple[Nation, ...] = (
     # ticked at the start, complete from 2003 as theirs are, the variable
     # rate offered beside them.
     Nation(
-        "it", "Italy", ("it", "ita"), ("10y", "t10"), "Italian",
+        "it", "Italy", ("it", "ita"), _with_less_later("10y", "t10"), "Italian",
         shown_by_default=False, market_timezone="Europe/Rome", currency="EUR", overnight_rate="€STR",
         level_boxes=(("f", "Central"), ("m", "Local")),
         own_defaults=(
@@ -1576,7 +1610,7 @@ NATIONS: tuple[Nation, ...] = (
     # the variable rate ticked at the start, as Portugal's, the three fixed
     # bands offered beside it.
     Nation(
-        "es", "Spain", ("es", "esp"), ("3y", "5y", "10y", "t5", "t10"), "Spanish",
+        "es", "Spain", ("es", "esp"), _with_less_later("3y", "5y", "10y", "t5", "t10"), "Spanish",
         shown_by_default=False, market_timezone="Europe/Madrid", currency="EUR", overnight_rate="€STR",
         level_boxes=(("f", "Central"), ("p", "Regional"), ("m", "Local"), ("n", "Regional & Local")),
         own_defaults=(
@@ -1593,7 +1627,7 @@ NATIONS: tuple[Nation, ...] = (
     # central and local government; the three fixed bands ticked at the
     # start, as Germany's, France's and Italy's, the variable rate offered.
     Nation(
-        "nl", "Netherlands", ("nl", "nld"), ("10y", "t10"), "Dutch",
+        "nl", "Netherlands", ("nl", "nld"), _with_less_later("10y", "t10"), "Dutch",
         shown_by_default=False, market_timezone="Europe/Amsterdam", currency="EUR", overnight_rate="€STR",
         level_boxes=(("f", "Central"), ("m", "Local")),
         own_defaults=(
@@ -1614,7 +1648,8 @@ NATIONS: tuple[Nation, ...] = (
     # source, the Japan Housing Finance Agency, is a host not asked). Its
     # policy rate the call rate, which is its overnight rate too.
     Nation(
-        "jp", "Japan", ("jp", "jpn"), ("1y", "2y", "3y", "5y", "7y", "10y", "20y", "30y", *LESS_TARGET_TERMS), "Japanese",
+        "jp", "Japan", ("jp", "jpn"),
+        _with_less_later("1y", "2y", "3y", "5y", "7y", "10y", "20y", "30y", *LESS_TARGET_TERMS), "Japanese",
         shown_by_default=False, market_timezone="Asia/Tokyo", currency="JPY", overnight_rate="call rate",
         level_boxes=(("f", "Central"), ("m", "Local")),
         own_defaults=(
@@ -1635,7 +1670,7 @@ NATIONS: tuple[Nation, ...] = (
     # policy rate the cash rate target, the interbank overnight cash rate
     # its market rate.
     Nation(
-        "au", "Australia", ("au", "aus"), ("2y", "3y", "5y", "10y", "t5", "t10"), "Australian",
+        "au", "Australia", ("au", "aus"), _with_less_later("2y", "3y", "5y", "10y", "t5", "t10"), "Australian",
         shown_by_default=False, list_only_codes=("au",), market_timezone="Australia/Sydney", currency="AUD",
         overnight_rate="cash rate",
         level_boxes=(("f", "National"), ("n", "State & local")),
@@ -1718,6 +1753,12 @@ TERM_COLORS = {
     "t10": "#d62728",
     "t20": "#17becf",
     "t30": "#9467bd",
+    # The yields less later inflation (batch 51.6): the same colours, in LESS_LATER_STYLE's dash and dots.
+    "i5": "#2ca02c",
+    "i7": "#bcbd22",
+    "i10": "#d62728",
+    "i20": "#17becf",
+    "i30": "#9467bd",
 }
 
 # The same three semantic macro curves are drawn on both country charts, plus
@@ -2047,7 +2088,8 @@ class CountryMetadata:
         Federal Real Yields". With only made-up real rates drawn (batch 51.4 (b)) it
         says "Yields Less Target", their source's parenthesis kept after it, as they
         are drawn from its nominal yields: "German Federal Yields Less Target
-        (Svensson fitted)".
+        (Svensson fitted)"; "Yields Less Later Inflation" with only those (batch
+        51.6), "Yields Less Target and Less Later Inflation" with both kinds.
         """
         yield_phrase = self.yield_title
         real_drawn = [term for term in config.yield_terms if term in REAL_YIELD_TERMS]
@@ -2055,10 +2097,12 @@ class CountryMetadata:
             yield_phrase = yield_phrase.split(" (")[0]
             if len(real_drawn) == len(config.yield_terms):
                 yield_phrase = yield_phrase.replace(" Yields", " Real Yields")
-        less_drawn = [term for term in config.yield_terms if term in LESS_TARGET_TERMS]
-        if less_drawn and len(less_drawn) == len(config.yield_terms):
+        made_up_drawn = [term for term in config.yield_terms if term in MADE_UP_TERMS]
+        if made_up_drawn and len(made_up_drawn) == len(config.yield_terms):
+            less = [words for words, terms in (("Less Target", LESS_TARGET_TERMS), ("Less Later Inflation", LESS_LATER_TERMS))
+                    if any(term in terms for term in made_up_drawn)]
             head, bracket, source = yield_phrase.partition(" (")
-            yield_phrase = f"{head} Less Target{bracket}{source}"
+            yield_phrase = f"{head} {' and '.join(less)}{bracket}{source}"
         drawn = set(macro_keys_drawn)
         if "debt" in drawn:
             drawn.discard("federal_debt")
@@ -2863,11 +2907,11 @@ class PlotConfig:
     def fetched_yield_columns(self) -> tuple[str, ...]:
         """Return the yield columns to fetch: those drawn, and those the spreads are taken from, in drawing order.
 
-        A made-up real rate (batch 51.4 (b)) is fetched as its nominal term, which it is drawn from (``targets``).
+        A made-up real rate (batches 51.4 (b), 51.6) is fetched as its nominal term, which it is drawn from (``targets``).
         """
         spread_terms = {term for pair in self.spread_pairs for term in pair} if self.spreads else set()
         drawn = set(self.yield_terms) if self.include_yield else set()
-        asked = {LESS_TARGET_NOMINAL.get(term, term) for term in drawn | spread_terms}
+        asked = {MADE_UP_NOMINAL.get(term, term) for term in drawn | spread_terms}
         return tuple(column for term, column in YIELD_TERMS.items() if term in asked)
 
     @property
