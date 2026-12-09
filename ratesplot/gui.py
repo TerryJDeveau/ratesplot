@@ -338,7 +338,7 @@ _WAIT_GAP_PX = 10
 # The Preview's note wraps at the column's width, never narrower than this.
 _NOTE_WRAP_PX = 150
 # Terry's wording, 2026-10-08: "Drag pointer", "right/middle click", bars between.
-_ZOOM_HINT = "Drag pointer: zoom to box | right/middle click-drag: pan | wheel: zoom dates"
+_ZOOM_HINT = "Drag pointer: zoom to box | right/middle click-drag: pan | Ctrl+wheel: zoom dates"
 # What "Remember my settings" (batch 24.6) governs in the remembered state:
 # the chart's choices, the preview's, and the column's width (batch 31.1;
 # Terry, 2026-10-28: "The default width of the main option panel ... is
@@ -1949,7 +1949,11 @@ class RatesPlotApp:
             canvas.bind(f"<ButtonPress-{button}>", lambda event: self._drag_start(key, event, "pan"))
             canvas.bind(f"<B{button}-Motion>", lambda event: self._drag_motion(key, event))
             canvas.bind(f"<ButtonRelease-{button}>", lambda event: self._drag_end(key, event))
-        canvas.bind("<MouseWheel>", lambda event: self._wheel_turned(key, event))
+        # Ctrl and the wheel zoom the dates (batch 24.7; Ctrl since batch 52.4, Terry, 2026-12-08); the plain wheel
+        # scrolls the chart, as its scroll bars do, and Shift and the wheel sideways, where it is larger than its tab.
+        canvas.bind("<Control-MouseWheel>", lambda event: self._wheel_turned(key, event))
+        canvas.bind("<MouseWheel>", lambda event: self._wheel_scrolled(event, canvas.yview_scroll))
+        canvas.bind("<Shift-MouseWheel>", lambda event: self._wheel_scrolled(event, canvas.xview_scroll))
         # A move with no button held (a drag's moves have the bindings above).
         canvas.bind("<Motion>", lambda event: self._hovered(key, event))
         canvas.bind("<Leave>", lambda _event: self.hover.moved(None, 0.0, 0.0))
@@ -2875,8 +2879,14 @@ class RatesPlotApp:
         else:
             self._refresh_view(key)  # put the picture back where it was
 
+    def _wheel_scrolled(self, event: tk.Event, scroll: Callable[[int, str], None]) -> None:
+        """The plain wheel over a chart (batch 52.4): a unit a notch, as its scroll bar moves it; nothing where it fits its tab."""
+        self.hover.stop()
+        # Not "break": the bindings on every widget still see the turn (a turn takes the keyboard, batch 31.9).
+        scroll(-1 if event.delta > 0 else 1, "units")
+
     def _wheel_turned(self, key: str, event: tk.Event) -> None:
-        """Collect wheel notches; zoom the dates about the pointer once the wheel stops."""
+        """Collect the notches of Ctrl and the wheel; zoom the dates about the pointer once the wheel stops."""
         self.hover.stop()
         point = self._image_point(key, event)
         if point is None:

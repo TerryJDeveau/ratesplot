@@ -1754,16 +1754,23 @@ def check_hover(check: Check) -> None:
     check("a plain window's chart saved with the read-out shown: the same bytes", saved.getvalue() == clean.getvalue())
 
 
-def wheel_over(w: Window, widget: tk.Misc, notches: float, x: float | None = None, y: float | None = None) -> None:
-    """The wheel turned ``notches`` over ``widget`` (at x, y in it, else its middle), as Windows sends it: 120 a notch, positive away."""
+def wheel_over(w: Window, widget: tk.Misc, notches: float, x: float | None = None, y: float | None = None, state: int = 0) -> None:
+    """The wheel turned ``notches`` over ``widget`` (at x, y in it, else its middle), as Windows sends it: 120 a notch, positive away.
+
+    ``state``: the keys held, as Tk's mask (``CTRL``, ``SHIFT``).
+    """
     w.root.update()
     x = widget.winfo_width() / 2 if x is None else x
     y = widget.winfo_height() / 2 if y is None else y
     widget.event_generate(
-        "<MouseWheel>", delta=round(notches * 120), x=round(x), y=round(y),
+        "<MouseWheel>", delta=round(notches * 120), x=round(x), y=round(y), state=state,
         rootx=widget.winfo_rootx() + round(x), rooty=widget.winfo_rooty() + round(y),
     )
     w.root.update()
+
+
+# Tk's masks of the keys held with the wheel (batch 52.4: Ctrl and the wheel zoom a chart, Shift and the wheel scroll it sideways).
+SHIFT, CTRL = 0x0001, 0x0004
 
 
 def wheel_stopped(w: Window) -> None:
@@ -1776,7 +1783,8 @@ def wheel_stopped(w: Window) -> None:
 
 
 def check_wheel(check: Check) -> None:
-    """Batch 24.7: the wheel over each scrolling area (the column, the log, a chart's scroll bars) scrolls it alone; over a chart, a zoom."""
+    """Batch 24.7: the wheel over each scrolling area (the column, the log, a chart's scroll bars) scrolls it alone; over a chart, with
+    Ctrl, a zoom (batch 52.4); the plain wheel over a chart scrolls it where it is larger than its tab, Shift and the wheel sideways."""
     with window(f"-c -s:2001 {END}", size=placed("1728x640")) as w:
         app, key = w.app, "cdn"
         column = app._scroll
@@ -1829,8 +1837,11 @@ def check_wheel(check: Check) -> None:
         event_y = top_px + (g_top + g_bottom) / 2 * scale - canvas.canvasy(0)
         history = len(app.history)
         wheel_over(w, canvas, 1, event_x, event_y)
-        wheel_over(w, canvas, 1, event_x, event_y)
-        check("over the chart: two notches collected, nothing applied yet",
+        check("over the chart, the plain wheel: no zoom, nothing collected (batch 52.4)",
+              view_fields(w) == fields and app._wheel is None, (view_fields(w), app._wheel))
+        wheel_over(w, canvas, 1, event_x, event_y, state=CTRL)
+        wheel_over(w, canvas, 1, event_x, event_y, state=CTRL)
+        check("over the chart, Ctrl and the wheel: two notches collected, nothing applied yet",
               view_fields(w) == fields and app.status.get() == frontend.wheel_zoom_text(2), app.status.get())
         point = app._image_point(key, _Event(event_x, event_y))
         expected = frontend.scale_dates_updates(geometry, frontend.WHEEL_ZOOM_FACTOR ** 2, point[0])
@@ -1838,7 +1849,7 @@ def check_wheel(check: Check) -> None:
         check("once it stops: one zoom of the dates about the pointer",
               (w.text("start"), w.text("end")) == (expected["start"], expected["end"]) and len(app.history) == history + 1,
               (w.text("start"), w.text("end"), expected, len(app.history) - history))
-        wheel_over(w, canvas, -40, event_x, event_y)
+        wheel_over(w, canvas, -40, event_x, event_y, state=CTRL)
         wheel_stopped(w)
         check("forty notches out at once: the dates from the earliest date (1600 since batch 28.3) to today",
               (w.text("start"), w.text("end")) == ("1600-01-01", ""), (w.text("start"), w.text("end")))
@@ -1852,6 +1863,14 @@ def check_wheel(check: Check) -> None:
             before = view()
             wheel_over(w, bar, -1)
             check(f"at actual size, over the chart's {name} scroll bar: the chart scrolls, nothing zoomed",
+                  view()[0] > before[0] and view_fields(w) == fields and app._wheel is None, (before, view()))
+        # Over the chart itself (batch 52.4): the plain wheel scrolls it down, Shift and the wheel sideways, nothing zoomed.
+        canvas.yview_moveto(0)
+        canvas.xview_moveto(0)
+        for name, state, view in (("the plain wheel", 0, canvas.yview), ("Shift and the wheel", SHIFT, canvas.xview)):
+            before = view()
+            wheel_over(w, canvas, -1, state=state)
+            check(f"at actual size, over the chart, {name}: the chart scrolls, nothing zoomed",
                   view()[0] > before[0] and view_fields(w) == fields and app._wheel is None, (before, view()))
 
 

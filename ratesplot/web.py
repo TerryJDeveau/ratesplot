@@ -99,11 +99,11 @@ Zoom and dates
     yield Min and Max and the right axis's Top and Bottom (the window's
     rules, ``frontend.zoom_updates``). The chart is a small in-page component
     (``_chart_component``) because ``st.image`` reports no mouse events.
-    The wheel over a chart zooms the dates about the pointer, as in the
-    window (batch 24.7, ``_wheel_turned``, ``frontend.scale_dates_updates``):
-    the notches are collected and applied once the wheel has been still for
-    350 ms, one drawing for each turn; over a chart the page does not
-    scroll, and Ctrl and the wheel is the browser's own zoom.
+    Ctrl and the wheel over a chart zoom the dates about the pointer, as in
+    the window (batch 24.7, ``_wheel_turned``, ``frontend.scale_dates_updates``;
+    Ctrl since batch 52.4): the notches are collected and applied once the
+    wheel has been still for 350 ms, one drawing for each turn. The plain
+    wheel scrolls the page, over a chart too.
     "◀ Earlier" and "Later ▶" move the dates by half the window, "Zoom out"
     doubles their span (``frontend.move_dates_updates``: between 1600 and
     today, keeping the span). "Back" undoes one zoom, move, Unzoom or Reset;
@@ -379,7 +379,7 @@ _HISTORY_LIMIT = 50
 # The window's words and bars (Terry, 2026-10-08); the pan as in the window since 35.4.
 _ZOOM_HINT = (
     "Drag pointer: zoom to box (its width sets the dates, its height the axes' limits) | "
-    "right/middle click-drag: pan | wheel: zoom dates | buttons: move the dates | Back: undo a zoom"
+    "right/middle click-drag: pan | Ctrl+wheel: zoom dates | buttons: move the dates | Back: undo a zoom"
 )
 # How far a pan may say the pointer moved, in pictures: a drag is held to the
 # screen, so a check on what reaches the server (a phone-sized picture on a wide screen stays within this).
@@ -506,15 +506,17 @@ class Drawing:
 # shown beside the pointer in the window's words, and once the wheel has
 # been still for frontend.WHEEL_DELAY_MS the notches and the pointer's place
 # (a fraction of the width) are sent once; _wheel_turned zooms by them. The
-# page does not scroll while the wheel turns over the picture. A turn begun
-# off the picture is the page's scroll, and stays so while its notches keep
-# coming (gaps under the same pause), though the page brings the picture
-# under the pointer: otherwise scrolling down the page with the pointer in
-# the middle ended in a zoom (found in a browser, 2026-10-27; Chrome scrolls
-# such a turn before the page's script sees it, and then hands it to the
-# picture, not cancelable, the sign that is used). Ctrl and the
-# wheel is left to the browser (its zoom, and a trackpad's pinch), and so is
-# a sideways scroll. A turn not yet sent when the page runs again is dropped.
+# page does not zoom itself while Ctrl and the wheel turn over the picture.
+# Since batch 52.4 (Terry, 2026-12-08: "only perform the current function of
+# zooming in-and-out on the time axis when ctrl-wheel-zoom is activated, and
+# keep the more standard vertical scroll of the whole page behaviour for
+# wheel-zoom without ctrl") only Ctrl and the wheel zoom, and a trackpad's
+# pinch, which Chrome sends as Ctrl and the wheel; the plain wheel and a
+# sideways scroll are left to the browser, which scrolls the page. (Until
+# then the plain wheel zoomed, and a turn begun off the picture had to be
+# told apart, so that scrolling down the page did not end in a zoom.) The
+# browser's own zoom stays at Ctrl and the wheel anywhere off a chart, and
+# at Ctrl + and Ctrl -. A turn not yet sent when the page runs again is dropped.
 #
 # Streamlit builds the component's element afresh on every run of the page
 # (measured with Streamlit 1.64: a new parent element each run, and the
@@ -921,23 +923,11 @@ export default function (component) {
     }
   };
 
-  // A turn begun off the picture scrolls the page, and goes on scrolling it
-  // while its notches keep coming, though the page brings the picture under
-  // the pointer: only a turn begun on the picture zooms.
-  let pageWheelAt = -Infinity;
-  const pageWheel = (event) => { if (!event.composedPath().includes(img)) pageWheelAt = event.timeStamp; };
-  document.addEventListener("wheel", pageWheel, { passive: true, capture: true });
+  // Ctrl and the wheel (or a trackpad's pinch) zoom the dates; the plain wheel is the page's scroll (batch 52.4).
   let notches = 0, wheelX = 0, wheelTimer = null;
   img.addEventListener("wheel", (event) => {
-    if (event.ctrlKey || event.deltaY === 0) return;
-    // Not cancelable: the browser has scrolled the page already (a turn begun
-    // where nothing holds the wheel), and only then found the picture under
-    // the pointer.
-    if (!event.cancelable || (wheelTimer === null && event.timeStamp - pageWheelAt < WHEEL_DELAY_MS)) {
-      pageWheelAt = event.timeStamp;  // the page's scroll, carried on
-      return;
-    }
-    event.preventDefault();
+    if (!event.ctrlKey || event.deltaY === 0) return;
+    event.preventDefault();  // not the browser's own zoom, over the picture
     if (start || panFrom !== null) return;  // a box is being dragged, or the chart panned
     controller.stop();
     notches -= event.deltaY / (event.deltaMode === 1 ? 3 : event.deltaMode === 2 ? 1 : 100);
@@ -960,7 +950,6 @@ export default function (component) {
   return () => {
     controller.stop();
     clearTimeout(wheelTimer);
-    document.removeEventListener("wheel", pageWheel, { capture: true });
     URL.revokeObjectURL(url);
   };
 }

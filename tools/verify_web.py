@@ -1765,11 +1765,13 @@ def check_batch247(check: Check) -> None:
     """Batch 24.7: the wheel over a chart; its script's numbers and words, and what a turn sent from the browser does."""
     at = new_page("-c -s:2001 --e:2019")
     check("no exception", not at.exception, at.exception)
-    check("the hint names the wheel, in the window's words", any("wheel: zoom dates" in caption.value for caption in at.caption),
+    check("the hint names Ctrl and the wheel, in the window's words (batch 52.4)",
+          any("Ctrl+wheel: zoom dates" in caption.value for caption in at.caption),
           [caption.value for caption in at.caption][:3])
     script = web._CHART_JS
-    check("the chart's script takes the wheel, its pause, factor and words the window's",
-          'addEventListener("wheel"' in script and "__" not in script
+    check("the chart's script takes Ctrl and the wheel alone (batch 52.4), its pause, factor and words the window's",
+          'addEventListener("wheel"' in script and "if (!event.ctrlKey || event.deltaY === 0) return;" in script
+          and "pageWheel" not in script and "__" not in script
           and f"const WHEEL_DELAY_MS = {frontend.WHEEL_DELAY_MS};" in script
           and f"const WHEEL_ZOOM_FACTOR = {frontend.WHEEL_ZOOM_FACTOR};" in script
           and f"const WHEEL_WORDS = {json.dumps(frontend.WHEEL_ZOOM_WORDS)};" in script)
