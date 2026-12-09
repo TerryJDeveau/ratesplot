@@ -2993,6 +2993,10 @@ def _auto_refresh_tick(config: PlotConfig) -> None:
 # The space above the page's title (batch 52.1; Terry, 2026-12-08: "remove that white space"): Streamlit's main column
 # starts 6rem down, under a white header 60 px tall; the title's text now starts just under it (measured in Chrome).
 MAIN_TOP_REM = 1
+# A live tick box's outline (batch 52.6; Terry, 2026-12-08: "on the window, the active ones are distinctly darker. I'd
+# like to change the page to be like that too"): Streamlit draws every unticked box's edge in the text's colour at 0.2,
+# live or greyed (measured in Chrome); a live one's now at this, a greyed one's left at 0.2. A ticked box is filled.
+BOX_EDGE_ALPHA = 0.65
 _INFO_ICON_STYLE = """<style>
 div.stTooltipContent[data-testid="stTooltipContent"] {
   background-image: linear-gradient(rgb(from currentColor r g b / TIP_SHADE_PERCENT%), rgb(from currentColor r g b / TIP_SHADE_PERCENT%));
@@ -3018,10 +3022,13 @@ section[data-testid="stSidebar"][aria-expanded="true"] { max-width: min(SIDEBAR_
 [class*="st-key-INDENT_KEY"] { padding-left: INDENT_REMrem; box-sizing: border-box; }
 [data-testid="stTab"] { padding: 0 0.6rem; }
 [data-testid="stMainBlockContainer"] { padding-top: MAIN_TOP_REMrem; }
+[data-testid="stCheckbox"] label:has(input:enabled:not(:checked)) > div:not([data-testid]) {
+  border-color: rgb(from currentColor r g b / BOX_EDGE_ALPHA);
+}
 [data-testid="stTab"][aria-selected="true"] { background-color: SELECTED_GROUND; color: #262730; border-radius: 0.3rem 0.3rem 0 0; }
 </style>""".replace("SIDEBAR_WIDEST_PX", str(SIDEBAR_WIDEST_PX)).replace("INDENT_KEY", _INDENT_KEY).replace("INDENT_REM", str(_INDENT_REM)).replace(
     "TIP_SHADE_PERCENT", str(TIP_SHADE_PERCENT)).replace("TIP_BRIDGE_PX", str(TIP_BRIDGE_PX)).replace("SELECTED_GROUND", SELECTED_GROUND).replace(
-    "MAIN_TOP_REM", str(MAIN_TOP_REM))
+    "MAIN_TOP_REM", str(MAIN_TOP_REM)).replace("BOX_EDGE_ALPHA", str(BOX_EDGE_ALPHA))
 _WAIT_ICON = f'<div class="ratesplot-wait-icon" style="color: {WAIT_COLOUR}"></div>'
 
 

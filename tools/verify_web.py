@@ -1130,6 +1130,33 @@ def check_batch512(check: Check) -> None:
           in web._INFO_ICON_STYLE and frontend.SELECTED_GROUND == "#cce8ff")
 
 
+def check_batch52(check: Check) -> None:
+    """Batch 52 (decision 204): the title and its tab, the space above it, the base nation's boxes without an ⓘ, a live box's outline."""
+    title = "RatesPlot: Interest rates and related time series, by nation"
+    at = new_page("--na:ca,us --com --base --e:2026-09-01")
+    check("no exception", not at.exception, at.exception)
+    check("52.1: the title, the page's and its tab's, as the window's", web.PAGE_TITLE == title == gui_title()
+          and any(header.value == title for header in at.header), [header.value for header in at.header])
+    check("52.1: the space above the title cut to 1rem",
+          '[data-testid="stMainBlockContainer"] { padding-top: 1rem; }' in web._INFO_ICON_STYLE)
+    at.session_state["tab"] = "Compare"
+    at.run()
+    boxes = [box for box in at.checkbox if box.key and box.key.startswith("choice:base-nation:")]
+    helped = [box.key for box in boxes if box.help]
+    check("52.2: no box of the base nation's list with a help of its own", len(boxes) == len(options.NATIONS) and not helped
+          and frontend.HELP_ON_ITS_FLAG == {"base-nation"}, (len(boxes), helped))
+    check("52.6: a live unticked box's outline darker than a greyed one's (0.65 of the text's colour; Streamlit's 0.2)",
+          '[data-testid="stCheckbox"] label:has(input:enabled:not(:checked)) > div:not([data-testid]) {' in web._INFO_ICON_STYLE
+          and "border-color: rgb(from currentColor r g b / 0.65);" in web._INFO_ICON_STYLE)
+
+
+def gui_title() -> str:
+    """The window's title, read from its module without starting Tk."""
+    import ratesplot.gui as gui  # noqa: PLC0415 (tkinter is loaded only here)
+
+    return gui.WINDOW_TITLE
+
+
 def check_batch473(check: Check) -> None:
     """Batch 47.3 (decision 159): “TTM % change” on the tab Compare; written. Since batch 52.2 after the measure's boxes, as in the window."""
     at = new_page("--com --e:2026-09-01")
@@ -2906,6 +2933,7 @@ PAGE_CHECKS = (
     check_batch31, check_batch324, check_batch34, check_batch30, check_line_help, check_start_stopped, check_batch134,
     check_batch135, check_batch133, check_batch35, check_wait_colour, check_batch37, check_batch38, check_batch262,
     check_batch263, check_batch512, check_batch473, check_batch46, check_batch141, check_batch142, check_batch503,
+    check_batch52,
 )
 
 
