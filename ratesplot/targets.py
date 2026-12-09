@@ -51,13 +51,17 @@ class InflationTarget:
 
 # Bank of Canada Review, March 1991, "Targets for reducing inflation": on 26 February 1991 the Governor and the
 # Minister of Finance set out targets for the 12-month rise in the CPI of 3% by the end of 1992, 2 1/2% by the middle
-# of 1994 and 2% by the end of 1995, each "the midpoint of a target band of plus or minus one percentage point"; no
-# target for 1991 itself. The first held from the announcement, then a straight line between the targets' dates, as
-# the Bank's own chart of the path drew it (its Chart I). In December 1993 the range of 1 to 3% was set from the end of
-# 1995 (extended in 1998); its 2% midpoint renewed in 2001 and each five years since, most recently to 2031.
+# of 1994 and 2% by the end of 1995, each "the midpoint of a target band of plus or minus one percentage point", with
+# "no explicit target" for 1991 itself. The path is the one the Bank's own chart drew (its Chart I; Terry, 2026-12-09):
+# the band's midpoint, straight between the targets' dates, and before the first the band it drew for the interim from
+# December 1990, about 4.8 on the day of the announcement and 3.8, its "interim guidepost", in December 1991. These two
+# are read off the scanned chart, good to about 0.1 (the three targets read off it the same way: 3.02, 2.50, 1.98), and
+# leave out the effect of the GST of January 1991, as the Bank's interim band does. In December 1993 the range of 1 to
+# 3% was set from the end of 1995 (extended in 1998); its 2% midpoint renewed in 2001 and each five years since, most
+# recently to 2031.
 BANK_OF_CANADA = InflationTarget(
     "the Bank of Canada",
-    (("1991-02-26", 3.0), ("1992-12-31", 3.0), ("1994-06-30", 2.5), ("1995-12-31", 2.0)),
+    (("1991-02-26", 4.8), ("1991-12-31", 3.8), ("1992-12-31", 3.0), ("1994-06-30", 2.5), ("1995-12-31", 2.0)),
     (
         "https://www.bankofcanada.ca/wp-content/uploads/2011/12/bocreview-mar1991.pdf",
         "https://www.bankofcanada.ca/1998/02/inflation-control-targets-extended/",
