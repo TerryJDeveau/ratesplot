@@ -2214,8 +2214,11 @@ def check_batch291(check: Check) -> None:
         app, root = w.app, w.root
         # The master currency's text (batch 30) has no field: its controls are its box in each nation's panel.
         controls = set(app.flag_boxes) | set(app.payload_vars) - {"master"} | {f"{key}:master" for key in app.master_boxes}
-        missing = sorted(controls - set(app.info_marks))
-        check(f"an ⓘ beside each of the {len(controls)} controls", not missing, missing)
+        # But a list whose flag's ⓘ gives its help whole (batch 52.2, the base nation's): none of its own.
+        missing = sorted(controls - set(app.info_marks) - frontend.HELP_ON_ITS_FLAG)
+        check(f"an ⓘ beside each of the {len(controls)} controls, but the lists whose flag's ⓘ holds their help", not missing, missing)
+        check("none beside such a list (batch 52.2)", not (frontend.HELP_ON_ITS_FLAG & set(app.info_marks)),
+              sorted(frontend.HELP_ON_ITS_FLAG & set(app.info_marks)))
         check("% of GDP greyed, its ⓘ not (never greyed)",
               app.flag_boxes["relative"].instate(["disabled"]) and not app.info_marks["relative"].instate(["disabled"]))
         app.info_marks["relative"].event_generate("<Button-1>")
