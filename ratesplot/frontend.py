@@ -191,6 +191,12 @@ LIMITS_HELP = (
 # Since batch 51.2 (decision 199) the comparison's own measure of amounts on its tab, the nations' on theirs.
 COMPARE_ONLY_BLOCKS = frozenset({"compare", "base", "compare-units"})  # the base nation's since batch 26.3
 NATIONS_ONLY_BLOCKS = frozenset({"curves", "rates", "units"})
+# A list under its flag whose help the flag's ⓘ gives whole: no ⓘ of its own at the end of its first row (batch 52.2;
+# Terry, 2026-12-08: the base nation's "very nearly duplicates the information on the “Base nation” “i”").
+HELP_ON_ITS_FLAG = frozenset({"base-nation"})
+# A block's boxes laid out after its lists on the page, as the window has them (batch 52.2; Terry, 2026-12-08: TTM %
+# change "following the BOP block", as in the window's Compare tab). Every other block's boxes come first.
+AFTER_ITS_LISTS = frozenset({"ttm"})
 
 
 def block_shown(key: str, tab: str | None) -> bool:

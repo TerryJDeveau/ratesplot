@@ -154,6 +154,7 @@ from .frontend import (
     EXPORT_HELP,
     EXPORT_LABEL,
     GREYABLE_OPTIONS,
+    HELP_ON_ITS_FLAG,
     LIMIT_COLUMNS,
     LIMITS,
     LIMITS_HEADING,
@@ -1702,8 +1703,9 @@ class RatesPlotApp:
             indent = 22 if indent and option.turns_on else 0
             block.bind("<Configure>", lambda event: editor.fit(event.width - _block_overhead(block) - indent), add="+")
             frame.least_width = lambda: editor.least_width() + indent
-        elif nation is None and option.turns_on:
-            # A list with no label of its own, under its check box: its ⓘ ends its first row of boxes.
+        elif nation is None and option.turns_on and option.name not in HELP_ON_ITS_FLAG:
+            # A list with no label of its own, under its check box: its ⓘ ends its first row of boxes; none where its
+            # flag's ⓘ gives its help whole (the base nation's, batch 52.2).
             self._info_mark(box, key, option, tip).grid(row=0, column=99, sticky="w")
         if nation is None or option.fields != ("mortgage_terms",):
             return

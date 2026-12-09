@@ -192,6 +192,7 @@ from .console import this_thread_output_to  # noqa: E402
 from .export import EXPORT_CHOICES, IMAGE_FORMATS, MIME_TYPES  # noqa: E402
 from .frontend import (  # noqa: E402
     ADDRESS_KEY,
+    AFTER_ITS_LISTS,
     BACK_HELP,
     BLANK_DATE_WORDS,
     COMMAND_LINE_HELP,
@@ -199,6 +200,7 @@ from .frontend import (  # noqa: E402
     COMMAND_LINE_TOPIC,
     EXPORT_HELP,
     EXPORT_LABEL,
+    HELP_ON_ITS_FLAG,
     LIMIT_COLUMNS,
     LIMITS,
     LIMITS_HEADING,
@@ -2255,7 +2257,9 @@ def _choices_control(where, option: Option, nation: Nation | None = None) -> Non
                 disabled=disabled,
                 on_change=_choice_changed,
                 args=(key, value),
-                help=_help(option, key=key) if not labelled and number == first and position == len(boxes) - 1 else None,
+                help=_help(option, key=key)
+                if not labelled and number == first and position == len(boxes) - 1 and option.name not in HELP_ON_ITS_FLAG
+                else None,
             )
         if margin:
             _value_control(row, margin, key=nation_choice(nation, margin), label="margin (pts)", width=_MARGIN_FIELD_PX)
@@ -2313,7 +2317,8 @@ def _controls() -> None:
             option.turns_on: option for option in members if option.kind is Kind.VALUE and option.turns_on in names
         }
         values = [option for option in members if option.kind is Kind.VALUE and option not in attached.values()]
-        flags = [option for option in members if option.kind is not Kind.VALUE]
+        flags = [option for option in members if option.kind is not Kind.VALUE and option.name not in AFTER_ITS_LISTS]
+        after_lists = [option for option in members if option.kind is not Kind.VALUE and option.name in AFTER_ITS_LISTS]
         # Every block's boxes as many to a row as fit, as in the window
         # (Terry, 2026-10-08): two at the sidebar's default width, more when
         # it is dragged wider, one on a phone; each row filled before the
@@ -2361,6 +2366,10 @@ def _controls() -> None:
                 _choices_control(bar, option)
             elif option.editor == "size":
                 _size_control(bar, option)
+        # TTM % change after the comparison's measures, as in the window (batch 52.2).
+        row = bar.container(horizontal=True, wrap=True) if after_lists else None
+        for option in after_lists:
+            _flag_control(row, option)
     # Only a ticked nation's section, as the window shows a tab only for a
     # ticked nation (batch 28.1). Terry, 2026-10-26: "remove the national
     # sub-panel from the interface completely, if the box isn't ticked, as
