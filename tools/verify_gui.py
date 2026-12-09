@@ -3442,29 +3442,33 @@ def check_batch133(check: Check) -> None:
     with window(f"--na:ca,us,gb,de -s:2015 --no-gdp --no-debt --no-interest {END}") as w:
         app = w.app
         # A nation offering one yield term has no list in its panel (Italy's and the Netherlands' 10-year, batch 14.3);
-        # Portugal's five daily terms have one since 9.13, France's eight since 9.14, Spain's three since 9.25.
+        # Portugal's five daily terms have one since 9.13, France's eight since 9.14, Spain's three since 9.25; Italy's and
+        # the Netherlands' since batch 51.4 (b), their 10-year beside t10, the 10-year less the target.
         listed = tuple(n for n in NATION_KEYS if f"{n}:yields" in app.choice_editors)
-        check("Italy and the Netherlands: one term, no yields list; Portugal's, France's and Spain's listed",
-              not {"it", "nl"} & set(listed) and {"pt", "fr", "es"} <= set(listed) and len(listed) == len(NATION_KEYS) - 2,
-              listed)
+        check("every nation a yields list: Italy's and the Netherlands' since batch 51.4 (b), their 10-year and t10",
+              set(listed) == set(NATION_KEYS), listed)
 
         def editor(nation: str):
             return app.choice_editors[f"{nation}:yields"]
 
-        pt_boxes = {value: box.get() for value, box in editor("pt").boxes.items()}
+        def nominal(nation: str) -> dict[str, bool]:
+            """Its market terms' boxes, ticked or not: the yields less the target (batch 51.4 (b)) are batch514's."""
+            return {value: box.get() for value, box in editor(nation).boxes.items() if not value.startswith("t")}
+
+        pt_boxes = nominal("pt")
         check("Portugal's panel: its five terms, 2, 3 and 10 ticked at the start (9.13, batch 50.2)",
               pt_boxes == {"2y": True, "3y": True, "5y": False, "7y": False, "10y": True}, pt_boxes)
-        es_boxes = {value: box.get() for value, box in editor("es").boxes.items()}
+        es_boxes = nominal("es")
         check("Spain's panel: its three terms, the 3- and 10-year ticked at the start (9.25, batch 51.3)",
               es_boxes == {"3y": True, "5y": False, "10y": True}, es_boxes)
-        fr_boxes = {value: box.get() for value, box in editor("fr").boxes.items()}
+        fr_boxes = nominal("fr")
         check("France's panel: its eight terms, the 1-, 3-, 10- and 30-year ticked at the start (9.14, batch 50.2)",
               fr_boxes == {"1y": True, "2y": False, "3y": True, "5y": False, "7y": False, "10y": True, "20y": False,
                            "30y": True}, fr_boxes)
         real = {n: [value for value in editor(n).boxes if value.startswith("r")] for n in listed}
         check("each panel offers its nation's real terms", real == {
             "cdn": ["r30"], "us": ["r5", "r7", "r10", "r20", "r30"], "uk": ["r5", "r7", "r10", "r20", "r30"], "de": ["r5", "r7", "r10"],
-            "fr": [], "pt": [], "es": [], "jp": [], "au": [],
+            "fr": [], "pt": [], "it": [], "es": [], "nl": [], "jp": [], "au": [],
         }, real)
         check("r30 alone ticked at the start, where a nation has it (batch 50.2)",
               {(n, value) for n in listed for value in real[n] if editor(n).boxes[value].get()}
@@ -3472,7 +3476,7 @@ def check_batch133(check: Check) -> None:
         check("a box's caption is its term", str(editor("us").widgets[list(editor("us").boxes).index("r10")].cget("text")) == "r10")
         captioned = {n: any(widget.winfo_class() == "TLabel" and str(widget.cget("text")) == "real:" for widget in all_widgets(editor(n).frame))
                      for n in listed}
-        check("the row captioned “real:” in each panel offering real terms, none in France's or Portugal's (no real yields)",
+        check("the row captioned “real:” in each panel offering real terms, none in the others' (no real yields)",
               captioned == {n: bool(real[n]) for n in listed}, captioned)
         greys = {str(widget.cget("foreground")) for widget in all_widgets(editor("us").frame) if widget.winfo_class() == "TLabel" and str(widget.cget("text")) == "real:"}
         check("“real:” in the text's own colour, not grey (batch 50.1)", greys == {""}, greys)
@@ -3713,6 +3717,46 @@ def check_batch503(check: Check) -> None:
             window_.destroy()
 
 
+def check_batch514(check: Check) -> None:
+    """Batch 51.4 (b): the yields less the inflation target: each panel offers its nation's under a row "less target:", none ticked; t10 ticked is written and drawn, in short dashes in the 10-year's colour; alone, the title says so."""
+    with window(f"--na:ca,us,gb,de,fr,pt,it,es,nl,jp,au -s:2015 --no-gdp --no-debt --no-interest {END}") as w:
+        app = w.app
+
+        def editor(nation: str):
+            return app.choice_editors[f"{nation}:yields"]
+
+        listed = tuple(n for n in NATION_KEYS if f"{n}:yields" in app.choice_editors)
+        check("every nation has a yields list: Italy and the Netherlands too, their 10-year and t10", set(listed) == set(NATION_KEYS), listed)
+        made_up = {n: [value for value in editor(n).boxes if value.startswith("t")] for n in listed}
+        every = ["t5", "t7", "t10", "t20", "t30"]
+        check("each panel offers its nation's yields less the target", made_up == {
+            "cdn": ["t5", "t7", "t10"], "us": [], "uk": [], "de": ["t20", "t30"], "fr": every, "pt": ["t5", "t7", "t10"],
+            "it": ["t10"], "es": ["t5", "t10"], "nl": ["t10"], "jp": every, "au": ["t5", "t10"],
+        }, made_up)
+        check("none ticked at the start", not any(editor(n).boxes[value].get() for n in listed for value in made_up[n]))
+        captioned = {n: any(widget.winfo_class() == "TLabel" and str(widget.cget("text")) == "less target:" for widget in all_widgets(editor(n).frame))
+                     for n in listed}
+        check("the row captioned “less target:” in each panel offering one, none in the U.S.' or the UK's",
+              captioned == {n: bool(made_up[n]) for n in listed}, captioned)
+        editor("cdn").boxes["t10"].set(True)
+        editor("cdn").box_changed("t10")
+        w.settle()
+        config = options.drawn_config(cli.parse_args(["--no-gui", *w.command_tokens()]), "cdn")
+        check("t10 ticked for Canada: written, and drawn with its defaults",
+              config.yield_terms == ("1m", "3m", "1y", "3y", "10y", "30y", "r30", "t10"), w.command_tokens())
+        lines = {line.get_label(): line for axis in app.figures["cdn"][0].axes for line in axis.get_lines()}
+        made = lines.get("10-Year Yield Less Target")
+        check("drawn in short dashes of its own, in the nominal 10-year's colour",
+              made is not None and made.get_linestyle() != "-" and made.get_color() == lines["10-Year Yield"].get_color()
+              and made._unscaled_dash_pattern != lines["30-Year Real Yield"]._unscaled_dash_pattern, sorted(lines))
+        check("its charts the written line's", w.written_draws_the_same(), w.command_tokens())
+    with window(f"--na:jp --y:t10 -s:2015 --no-gdp --no-debt --no-interest {END}") as w:
+        check("a yield less the target alone: its box the one ticked",
+              [value for value, variable in w.app.choice_editors["jp:yields"].boxes.items() if variable.get()] == ["t10"])
+        check("the title says so", "Yields Less Target" in w.app.figures["jp"][0].texts[0].get_text() if w.app.figures["jp"][0].texts else False,
+              [text.get_text() for text in w.app.figures["jp"][0].texts])
+
+
 WINDOW_CHECKS: dict[str, Callable[[Check], None]] = {
     "view": check_view,
     "reset": check_reset,
@@ -3763,6 +3807,7 @@ WINDOW_CHECKS: dict[str, Callable[[Check], None]] = {
     "batch141": check_batch141,
     "batch142": check_batch142,
     "batch501": check_batch501,
+    "batch514": check_batch514,
 }
 
 

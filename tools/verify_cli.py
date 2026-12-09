@@ -442,6 +442,14 @@ CASES: list[list[str]] = [
     ["--na:es", "--es:y:3,5,10"], ["--na:es", "--es:y:5"], ["--na:es", "--esp:y:3"], ["--na:es", "--es:y:2,30"],
     ["--na:es", "--sp", "--es:sp:10-5"], ["--na:es", "--sp", "--es:sp:10-2"], ["--na:es", "--sp", "--es:sp:5-3,10-3"],
     ["--na:es", "--es:sp:none"], ["--na:es,pt", "--com:3y"], ["--na:es,de", "--y:3,10", "--sp"],
+    # Batch 51.4 (b), decision 206: the made-up real rates, t5 to t30 (t10y read too, in any case; t3, t10m, t and tt10
+    # refused); a nation's own list refusing a term it lacks (the U.S. and the UK none, Germany only t20 and t30); never
+    # in a spread or the comparison; dropped by --no-yields; beside the real yields.
+    ["--y:t10"], ["--y:t10y"], ["--y:T10"], ["--y:10,t10"], ["--y:t5,t7,t10,t20,t30"], ["--y:t3"], ["--y:t10m"], ["--y:t"],
+    ["--y:tt10"], ["--cdn:y:t5,t7,t10"], ["--cdn:y:t30"], ["--us:y:t10"], ["--uk:y:t10"], ["--ger:y:t20,t30", "--na:de"],
+    ["--ger:y:t10", "--na:de"], ["--na:fr,jp", "--y:t5,t7,t10,t20,t30"], ["--na:pt,es,it,nl,au", "--y:t5,t10"],
+    ["--na:it", "--it:y:t10"], ["--na:au", "--aus:y:t20"], ["--sp:10y-t10"], ["--sp:t10-t5"], ["--us:sp:10-t10"], ["--com:t10"],
+    ["--y:10,t10", "--no-y:t10"], ["--no-y:t10"], ["--y:r30,t10"], ["--na:ca,us,gb,de", "--y:r10,t10"],
 ]
 
 

@@ -685,6 +685,17 @@ CASES: dict[str, list[str]] = {
     "es_daily_1985": ["--na:es", "--y:3,5,10", "--no-debt", "--no-gdp", "--no-interest", "-s:1985"],
     "es_spread": ["--na:es", "--sp", "-l", "-s:2005"],
     "cmp_3y_es": ["--na:de,pt,es", "--com:3y", "-s:2000"],
+    # Batch 51.4 (b) (decision 206): the made-up real rate, each nominal term less its central bank's inflation target.
+    # Canada's three beside their nominal terms and its market r30, from before its first target (1991-02-26), with end
+    # labels; the euro area's six from 1995, none before the ECB's start (1999); alone on three charts, each title saying
+    # so, Japan's from 2013; beside the amounts under -r; the automatic start not held back by them; the U.S. and the UK,
+    # which have the market's real yields, left without, Canada's drawn beside them.
+    "less_target_ca": ["--na:ca", "--y:5,10,t5,t7,t10,r30", "--no-gdp", "--no-debt", "--no-interest", "-l", "-s:1988"],
+    "less_target_euro": ["--na:de,fr,pt,it,es,nl", "--y:10,t5,t7,t10,t20,t30", "--no-gdp", "--no-debt", "--no-interest", "-s:1995"],
+    "less_target_alone": ["--na:de,jp,au", "--y:t5,t10,t20,t30", "--no-gdp", "--no-debt", "--no-interest", "-s:1990"],
+    "less_target_amounts": ["--gdp", "--debt", "--interest", "--na:fr,jp", "--y:10,t10", "-r", "-s:2005"],
+    "less_target_auto": ["--na:jp", "--y:2,10,t10", "--no-gdp", "--no-debt", "--no-interest"],
+    "less_target_us_uk": ["--na:ca,us,gb", "--y:10,t10", "--no-gdp", "--no-debt", "--no-interest", "-l", "-s:2015"],
 }
 
 

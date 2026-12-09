@@ -2924,6 +2924,48 @@ def check_batch503(check: Check) -> None:
               shown[:60])
 
 
+def check_batch514(check: Check) -> None:
+    """Batch 51.4 (b): the yields less the inflation target: each nation offers its own under a row "less target", none ticked; a box ticked is in the address and drawn; never a spread; the help."""
+    at = new_page("--na:ca,us,gb,de,fr,pt,it,es,nl,jp,au --e:2026-09-01")
+    check("no exception", not at.exception, at.exception)
+    keys = {box.key for box in at.checkbox if box.key}
+    offered = {
+        nation: {key.rsplit(":", 1)[1] for key in keys if key.startswith(f"choice:{nation}:yields:t")}
+        for nation in NATION_KEYS
+    }
+    every = {"t5", "t7", "t10", "t20", "t30"}
+    check("each nation offers its own yields less the target", offered == {
+        "cdn": {"t5", "t7", "t10"}, "us": set(), "uk": set(), "de": {"t20", "t30"}, "fr": every, "pt": {"t5", "t7", "t10"},
+        "it": {"t10"}, "es": {"t5", "t10"}, "nl": {"t10"}, "jp": every, "au": {"t5", "t10"},
+    }, offered)
+    check("none ticked at the start",
+          not any(at.checkbox(key=f"choice:{nation}:yields:{term}").value for nation, terms in offered.items() for term in terms))
+    check("Italy's and the Netherlands' 10-year now a box beside t10, unticked",
+          at.checkbox(key="choice:it:yields:10y").value and at.checkbox(key="choice:nl:yields:10y").value)
+    shown = sum(bool(terms) for terms in offered.values())
+    check("the row captioned “less target” in each section offering one, not grey",
+          sum(block.value == "less target" for block in at.markdown) == shown and not any(block.value == "less target" for block in at.caption),
+          [block.value for block in at.markdown if "target" in block.value])
+    at.checkbox(key="choice:cdn:yields:t10").check().run()
+    tokens = address(at).split()
+    config = config_from_choices(*sort_tokens(tokens)[:2])
+    check("t10 ticked for Canada: in the address, drawn with its defaults, the U.S.' chart unchanged",
+          not at.exception and drawn_config(config, "cdn").yield_terms == ("1m", "3m", "1y", "3y", "10y", "30y", "r30", "t10")
+          and "t10" not in drawn_config(config, "us").yield_terms, address(at))
+    at = new_page("--na:jp --y:t10 --e:2026-09-01")
+    check("an address of a yield less the target alone: its box ticked, the 10-year's not, and it draws",
+          not at.exception and at.checkbox(key="choice:jp:yields:t10").value and not at.checkbox(key="choice:jp:yields:10y").value)
+    spreads = [box.key for box in at.checkbox if box.key and box.key.startswith("choice:") and ":spread-pairs:" in box.key and "t" in box.key.rsplit(":", 1)[1]]
+    check("no spread box of one", spreads == [], spreads)
+    view = new_page("--e:2026-09-01")
+    view.query_params["help"] = "yields"
+    view.run()
+    text = "\n".join(block.value for block in view.markdown)
+    check("?help=yields: its section on the yields less the target, each bank's target and source",
+          not view.exception and "## Yields less the inflation target" in text
+          and all(word in text for word in ("bocreview-mar1991", "pr981013_1", "boj.or.jp", "sp-gov-310393", "0.61")), text[:60])
+
+
 PAGE_CHECKS = (
     check_address_and_rules, check_bad_addresses, check_view_buttons, check_calendars, check_size_boxes, check_choice_boxes,
     check_nation_sections, check_uk, check_de, check_fr, check_es, check_none_lists, check_greyed, check_wrong_fields, check_layout,
@@ -2933,7 +2975,7 @@ PAGE_CHECKS = (
     check_batch31, check_batch324, check_batch34, check_batch30, check_line_help, check_start_stopped, check_batch134,
     check_batch135, check_batch133, check_batch35, check_wait_colour, check_batch37, check_batch38, check_batch262,
     check_batch263, check_batch512, check_batch473, check_batch46, check_batch141, check_batch142, check_batch503,
-    check_batch52,
+    check_batch52, check_batch514,
 )
 
 
