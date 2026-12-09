@@ -33,7 +33,9 @@ it (``rates.legend_label``).
 
 A spread is checked against the two yields drawn with it, point by point,
 and its line never runs straight across a gap of more than DAILY_YIELD_GAP
-(decision 203: it breaks where either of its yields does). Each line is reported with the sources that explain it and the dates each
+(decision 203: it breaks where either of its yields does). A yield less the inflation target (batch 51.4 (b)) is
+checked likewise against the nominal yield drawn with it, less its central bank's target on each date as written
+out here from the banks' statements (``made_up_target``), never before the first. Each line is reported with the sources that explain it and the dates each
 covers, so every join and stand-in is in the open, and with its carried
 points (how many, the longest). The right-axis curves are derived (four-
 quarter sums, splices, projections to the chart's end): they are listed with
@@ -336,6 +338,11 @@ CASES: dict[str, list[str]] = {
     # pairs with the 20-year over its gap of 1987-1993, Portugal's over its 2-year's and 5-year's gaps to 2003.
     "spread_gaps": ["--na:us,pt", "-s:1980", "--e:2005", "--y:2,5,10,20", "--sp:10y-2y,5y-2y,10y-5y,20y-10y,20y-5y",
                     "--no-debt", "--no-gdp", "--no-interest"],
+    # Batch 51.4 (b) (decision 206): the made-up real rate, every one offered, beside its nominal term on each of the nine
+    # nations that have one, from before every bank's first target: each point the nominal drawn less the target its bank
+    # set in force that day, as written out here from the banks' own statements (``made_up_target``), none before.
+    "less_target": ["--na:ca,de,fr,pt,it,es,nl,jp,au", "-s:1988", "--y:5,7,10,20,30,t5,t7,t10,t20,t30",
+                    "--no-gdp", "--no-debt", "--no-interest"],
 }
 
 
@@ -870,6 +877,54 @@ def spread_failures(drawn: pd.Series, first: pd.Series, second: pd.Series) -> li
     ]
 
 
+# Batch 51.4 (b): each nation's central bank's inflation target, written out here on its own from the banks' statements
+# read 2026-12-09 (not from ratesplot.targets): the first day each took effect, and how it ran from there.
+LESS_TARGET_SUFFIX = " Yield Less Target"
+_ECB_NATIONS = ("de", "fr", "pt", "it", "es", "nl")
+
+
+def made_up_target(nation: str, day: pd.Timestamp) -> float | None:
+    """The inflation target of ``nation``'s central bank in force on ``day``, as the bank set it; None before its first."""
+    if nation == "cdn":
+        # Bank of Canada Review, March 1991: from 26 February 1991, 3% by the end of 1992, 2 1/2 by mid-1994, 2 by the end
+        # of 1995, the path between them a straight line as the Bank's chart drew it; 2 since.
+        steps = [("1992-12-31", 3.0), ("1994-06-30", 2.5), ("1995-12-31", 2.0)]
+        if day < pd.Timestamp("1991-02-26"):
+            return None
+        if day <= pd.Timestamp(steps[0][0]):
+            return 3.0
+        for (since, was), (until, becomes) in zip(steps, steps[1:]):
+            if day <= pd.Timestamp(until):
+                share = (day - pd.Timestamp(since)) / (pd.Timestamp(until) - pd.Timestamp(since))
+                return was + (becomes - was) * share
+        return 2.0
+    first, value = {
+        **{key: ("1999-01-01", 2.0) for key in _ECB_NATIONS},  # the ECB's "below 2%", from its first day of policy
+        "jp": ("2013-01-22", 2.0),  # the Bank of Japan's "price stability target"
+        "au": ("1993-03-31", 2.5),  # the Reserve Bank of Australia's 2 to 3%, at its midpoint
+    }.get(nation, (None, None))
+    if first is None or day < pd.Timestamp(first):
+        return None
+    return value
+
+
+def less_target_failures(nation: str, drawn: pd.Series, nominal: pd.Series) -> list[str]:
+    """Each point of a made-up real rate against the nominal yield drawn on its date less the target then; none before the first, none lost after."""
+    nominal = nominal.groupby(level=0).last()
+    failures = []
+    for date, value in drawn.groupby(level=0).last().items():
+        target = made_up_target(nation, date)
+        if target is None:
+            failures.append(f"{date:%Y-%m-%d} {value:g}: drawn before the bank's first target")
+        elif date not in nominal.index:
+            failures.append(f"{date:%Y-%m-%d} {value:g}: no nominal yield drawn that day")
+        elif not np.isclose(value, nominal[date] - target, rtol=0, atol=1e-6):
+            failures.append(f"{date:%Y-%m-%d} {value:g}: the nominal drawn less the target gives {nominal[date] - target:g}")
+    lost = [date for date in nominal.index if made_up_target(nation, date) is not None and date not in drawn.index]
+    failures += [f"{date:%Y-%m-%d}: a nominal yield drawn, under a target, with no point here" for date in lost[:3]]
+    return failures
+
+
 def runs_across_gaps(axes, label: str) -> list[str]:
     """Where the curve ``label``'s lines drawn straight (not its monthly steps) join two points more than ``DAILY_YIELD_GAP`` apart with no break between them.
 
@@ -933,6 +988,22 @@ def check_case(name: str, tokens: list[str]) -> bool:
                 status = "FAIL" if failures else "OK"
                 print(f"  {key:4} {line.label[:44]:44} {status:5} {len(line.values):,} points, each {columns[0]} less {columns[1]} as drawn,"
                       " broken at its yields' gaps")
+                for failure in failures[:3]:
+                    print(f"         {failure}")
+                passed &= not failures
+                continue
+            if line.label.endswith(LESS_TARGET_SUFFIX):
+                column = line.label.removesuffix(LESS_TARGET_SUFFIX)
+                if column not in yields:
+                    print(f"  {key:4} {line.label[:44]:44} FAIL  its nominal yield is not drawn ({column})")
+                    passed = False
+                    continue
+                failures = less_target_failures(key, line.values, yields[column])
+                failures += runs_across_gaps(figure.axes[0], line.label)
+                status = "FAIL" if failures else "OK"
+                first = f" from {line.values.index[0]:%Y-%m-%d}" if not line.values.empty else ""
+                print(f"  {key:4} {line.label[:44]:44} {status:5} {len(line.values):,} points{first}, each the {column} drawn less"
+                      " its bank's target that day, broken at its gaps")
                 for failure in failures[:3]:
                     print(f"         {failure}")
                 passed &= not failures
