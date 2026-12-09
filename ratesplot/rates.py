@@ -31,6 +31,7 @@ from .config import (
     DATE_COLUMN,
     EURO_NATION_KEYS,
     INFLATION_STYLE,
+    LESS_TARGET_TERMS,
     MORTGAGE_MARGINS,
     MORTGAGE_OWN_COLORS,
     MORTGAGE_STYLE,
@@ -1139,7 +1140,9 @@ def yield_spreads(country: str, yields: pd.DataFrame, config: PlotConfig) -> lis
     """
     nation = nation_by_key(country)
     if not nation.view("spread_pairs", config.spread_pairs):
-        warn_none_drawn(country, "spread", f"no spread chosen is of two of its yield terms ({','.join(nation.yield_terms)})")
+        # Its market terms (batch 51.4 (b)): a yield less the target is never in a spread.
+        terms = ",".join(term for term in nation.yield_terms if term not in LESS_TARGET_TERMS)
+        warn_none_drawn(country, "spread", f"no spread chosen is of two of its yield terms ({terms})")
         return []
     if yields.empty:
         return []
