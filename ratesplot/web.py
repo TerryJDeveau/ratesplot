@@ -524,6 +524,11 @@ class Drawing:
 # runs: the picture's object URL is released by that function, and the
 # picture is given its size from the PNG's header, so that the browser keeps
 # its place while decoding it and the page does not jump.
+# Except where a message newly above the charts moves the chart down with no
+# new drawing: the script then runs again in the element that holds its
+# picture already, and the page showed the chart twice, one under the other
+# (found 2026-12-09 in Chrome; "At least one country must stay selected."
+# did it too). So the script takes away any picture there before its own.
 #
 # The hover read-out (batch 11.2): while it is on, the PNG's bytes are
 # followed by where the chart's lines run and what they say
@@ -758,6 +763,8 @@ export default function (component) {
   frame.className = "chart";
   frame.innerHTML = '<img alt="Chart" draggable="false"><div class="band"></div>'
     + '<div class="readout"></div><div class="wheel"></div>';
+  // Never two (see above). Its children, not ":scope > .chart": the parent is a shadow root, where :scope matches nothing.
+  for (const earlier of [...parentElement.children]) if (earlier.className === "chart") earlier.remove();
   parentElement.appendChild(frame);
   const img = frame.querySelector("img");
   const band = frame.querySelector(".band");
