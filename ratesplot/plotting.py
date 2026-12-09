@@ -103,6 +103,8 @@ from .config import (
     SERIES_KINDS,
     PROJECTION_KEY_COLOR,
     PROJECTION_LABEL_PREFIX,
+    LESS_TARGET_STYLE,
+    LESS_TARGET_TERMS,
     REAL_YIELD_STYLE,
     REAL_YIELD_TERMS,
     SPREAD_AXIS_LABEL,
@@ -123,6 +125,7 @@ from .config import (
     MasterConversion,
     PlotConfig,
     nation_by_key,
+    yield_label,
     projection_label,
 )
 from .console import this_thread_output_to
@@ -210,6 +213,7 @@ from .uk_data import (
     fetch_uk_yields,
     uk_series_earliest,
 )
+from .targets import first_days, market_config, with_less_target
 from .us_data import fetch_us_macro, fetch_us_population, fetch_us_yields, us_series_earliest
 
 YieldLineDrawer = Callable[[Axes, pd.DataFrame, PlotConfig], list[Line2D]]
@@ -258,15 +262,19 @@ def drawn_inputs(series_earliest: dict[str, pd.Timestamp], config: PlotConfig) -
 
 
 def inputs_earliest(key: str, config: PlotConfig) -> dict[str, pd.Timestamp]:
-    """Return nation ``key``'s inputs that its chart draws, each with its first observation, for the coverage warning (batch 50.5)."""
+    """Return nation ``key``'s inputs that its chart draws, each with its first observation, for the coverage warning (batch 50.5).
+
+    A made-up real rate (batch 51.4 (b)) by its nominal term's input, and by its bank's first target (``targets.first_days``).
+    """
+    market = market_config(key, config, quiet=True)
     if key in EURO_NATIONS:
-        earliest = series_earliest(EURO_NATIONS[key], config)
+        earliest = series_earliest(EURO_NATIONS[key], market)
     else:
         earliest = {
             "cdn": cdn_series_earliest, "us": us_series_earliest, "uk": uk_series_earliest,
             "de": de_series_earliest, "jp": jp_data.series_earliest, "au": au_data.series_earliest,
-        }[key](config)
-    return drawn_inputs(earliest, config)
+        }[key](market)
+    return drawn_inputs(earliest | first_days(key, config, earliest), config)
 
 
 def warn_macro_limits_coverage(
@@ -389,7 +397,8 @@ def _yield_style(column: str, config: PlotConfig, nation_key: str) -> dict:
     were chosen for both charts or for it alone (``options.nation_view``).
     """
     term = next(key for key, name in YIELD_TERMS.items() if name == column)
-    return YIELD_LINE_STYLE | {"color": TERM_COLORS[term]} | (REAL_YIELD_STYLE if term in REAL_YIELD_TERMS else {})
+    dashes = REAL_YIELD_STYLE if term in REAL_YIELD_TERMS else LESS_TARGET_STYLE if term in LESS_TARGET_TERMS else {}
+    return YIELD_LINE_STYLE | {"color": TERM_COLORS[term]} | dashes
 
 
 def _broken_at_gaps(series: pd.Series) -> pd.Series:
@@ -475,7 +484,7 @@ def add_stepped_yield_lines(
         through = history_through(column)
         historical = series.loc[:through] if through is not None else series.iloc[:0]
         current = series.loc[series.index > through] if through is not None else series
-        label = f"{column} Yield"
+        label = yield_label(column)
         color = None
 
         if not historical.empty:
@@ -515,9 +524,10 @@ def add_us_yield_lines(ax: Axes, yields: pd.DataFrame, config: PlotConfig) -> li
     lines: list[Line2D] = []
     for column in config.yield_columns:
         if column in data.columns:
-            (line,) = ax.plot(data[DATE_COLUMN], data[column], label=f"{column} Yield", **_yield_style(column, config, "us"))
+            label = yield_label(column)
+            (line,) = ax.plot(data[DATE_COLUMN], data[column], label=label, **_yield_style(column, config, "us"))
             mark_reading(line, format_yield, quoted=True)
-            lines.append(mark_series(line, f"{column} Yield", YIELD_AXIS))
+            lines.append(mark_series(line, label, YIELD_AXIS))
     return lines
 
 
@@ -813,9 +823,10 @@ def yield_axis_legend(yield_lines: list[Line2D], rate_lines: list[tuple[Line2D, 
     the same one is on top. A curve drawn with its band (the U.S. target
     range) is entered as the band (``_BandKey``, batch 24.4).
     """
-    # The real yields after the nominal ones, which they run below (batch 13.3).
-    names = [YIELD_TERMS[term] for term in (*reversed(NOMINAL_YIELD_TERMS), *reversed(REAL_YIELD_TERMS))]
-    longest_first = {f"{name} Yield": rank for rank, name in enumerate(names)}
+    # The real yields after the nominal ones, which they run below (batch 13.3); the made-up real rates after them
+    # (batch 51.4 (b)).
+    terms = (*reversed(NOMINAL_YIELD_TERMS), *reversed(REAL_YIELD_TERMS), *reversed(LESS_TARGET_TERMS))
+    longest_first = {yield_label(YIELD_TERMS[term]): rank for rank, term in enumerate(terms)}
     yields = sorted(yield_lines, key=lambda line: longest_first.get(line.get_label(), len(longest_first)))
 
     def place(item: tuple[Line2D, RateCurve]) -> tuple[int, int]:
@@ -1545,7 +1556,9 @@ def prepare_cdn(config: PlotConfig) -> tuple[pd.DataFrame, pd.DataFrame, list[Ra
     _warn_no_yields("cdn", config)
     _note_gross_debt_drawn("cdn", config)
     warn_series_coverage(config.start, inputs_earliest("cdn", config))
-    yields, quote_time = extend_cdn_yields(fetch_cdn_yields(config), config)
+    market = market_config("cdn", config)
+    yields, quote_time = extend_cdn_yields(fetch_cdn_yields(market), market)
+    yields = with_less_target(yields, "cdn", config)
     rates = rate_curves("cdn", yields, config)
     # A spread is cut where its yields are (from the start): their own coverage is the one warned about.
     warn_series_coverage(config.start, {curve.label: curve.first for curve in rates if not curve.spread})
@@ -1589,7 +1602,8 @@ def prepare_us(config: PlotConfig) -> tuple[pd.DataFrame, pd.DataFrame, list[Rat
     _warn_no_yields("us", config)
     _note_gross_debt_drawn("us", config)
     warn_series_coverage(config.start, inputs_earliest("us", config))
-    yields, quote_time = extend_us_yields(fetch_us_yields(config), config)
+    market = market_config("us", config)
+    yields, quote_time = extend_us_yields(fetch_us_yields(market), market)
     if not yields.empty:
         yields = yields.loc[yields[DATE_COLUMN] <= config.end]
     last_yield_date = yields[DATE_COLUMN].max() if not yields.empty else config.end
@@ -1629,7 +1643,8 @@ def prepare_uk(config: PlotConfig) -> tuple[pd.DataFrame, pd.DataFrame, list[Rat
     _warn_no_yields("uk", config)
     _note_gross_debt_drawn("uk", config)
     warn_series_coverage(config.start, inputs_earliest("uk", config))
-    yields, quote_time = extend_cdn_yields(fetch_uk_yields(config), config, "uk", "UK")
+    market = market_config("uk", config)
+    yields, quote_time = extend_cdn_yields(fetch_uk_yields(market), market, "uk", "UK")
     rates = rate_curves("uk", yields, config)
     warn_series_coverage(config.start, {curve.label: curve.first for curve in rates if not curve.spread})
     if _levels_drawn("uk", config):
@@ -1673,7 +1688,9 @@ def prepare_de(config: PlotConfig) -> tuple[pd.DataFrame, pd.DataFrame, list[Rat
     _warn_no_yields("de", config)
     _note_gross_debt_drawn("de", config)
     warn_series_coverage(config.start, inputs_earliest("de", config))
-    yields, quote_time = extend_cdn_yields(fetch_de_yields(config), config, "de", "German")
+    market = market_config("de", config)
+    yields, quote_time = extend_cdn_yields(fetch_de_yields(market), market, "de", "German")
+    yields = with_less_target(yields, "de", config)
     rates = rate_curves("de", yields, config)
     warn_series_coverage(config.start, {curve.label: curve.first for curve in rates if not curve.spread})
     if _levels_drawn("de", config):
@@ -1718,7 +1735,7 @@ def _euro_preparer(
         _warn_no_yields(key, config)
         _note_gross_debt_drawn(key, config)
         warn_series_coverage(config.start, inputs_earliest(key, config))
-        yields = fetch_yields(nation, config)
+        yields = with_less_target(fetch_yields(nation, market_config(key, config)), key, config)
         rates = rate_curves(key, yields, config)
         warn_series_coverage(config.start, {curve.label: curve.first for curve in rates if not curve.spread})
         if _levels_drawn(key, config):
@@ -1769,7 +1786,7 @@ def prepare_jp(config: PlotConfig) -> tuple[pd.DataFrame, pd.DataFrame, list[Rat
     _warn_no_yields("jp", config)
     _note_gross_debt_drawn("jp", config)
     warn_series_coverage(config.start, inputs_earliest("jp", config))
-    yields = jp_data.fetch_yields(config)
+    yields = with_less_target(jp_data.fetch_yields(market_config("jp", config)), "jp", config)
     rates = rate_curves("jp", yields, config)
     warn_series_coverage(config.start, {curve.label: curve.first for curve in rates if not curve.spread})
     if _levels_drawn("jp", config):
@@ -1805,7 +1822,7 @@ def prepare_au(config: PlotConfig) -> tuple[pd.DataFrame, pd.DataFrame, list[Rat
     _warn_no_yields("au", config)
     _note_gross_debt_drawn("au", config)
     warn_series_coverage(config.start, inputs_earliest("au", config))
-    yields = au_data.fetch_yields(config)
+    yields = with_less_target(au_data.fetch_yields(market_config("au", config)), "au", config)
     rates = rate_curves("au", yields, config)
     warn_series_coverage(config.start, {curve.label: curve.first for curve in rates if not curve.spread})
     if _levels_drawn("au", config):
@@ -1924,7 +1941,7 @@ def curve_first_dates(
     if config.yield_columns and not yields.empty:
         dates = pd.DatetimeIndex(yields[DATE_COLUMN] if DATE_COLUMN in yields.columns else yields.index)
         for column in config.yield_columns:
-            note(yields, dates, column, f"{column} Yield")
+            note(yields, dates, column, yield_label(column))
     if not macro.empty:
         dates = pd.DatetimeIndex(macro[DATE_COLUMN])
         for _key, enabled, column, label in metadata.macro_specs(config):
@@ -2045,9 +2062,15 @@ def resolve_start(config: PlotConfig) -> PlotConfig:
     # The real yields never hold the automatic start back (batch 50.2; Terry, 2026-11-26, decision 189: "Yes,
     # exempt them"): young markets in every nation (the U.S. 30-year from 2010, the UK's from 2016), one that
     # begins later is drawn from where it begins, the coverage warning naming it. Unless they are all there is.
-    real = {f"{YIELD_TERMS[term]} Yield" for term in REAL_YIELD_TERMS}
-    held = {curve: first for curve, first in firsts.items() if curve[1] not in real}
-    but_real = " but the real yields" if held and len(held) < len(firsts) else ""
+    # Nor do the made-up real rates (batch 51.4 (b)), which begin at their bank's first target; the message names
+    # which of the two were passed over.
+    exempt = {
+        kind: {yield_label(YIELD_TERMS[term]) for term in terms}
+        for kind, terms in (("the real yields", REAL_YIELD_TERMS), ("the yields less the target", LESS_TARGET_TERMS))
+    }
+    held = {curve: first for curve, first in firsts.items() if not any(curve[1] in labels for labels in exempt.values())}
+    passed_over = [kind for kind, labels in exempt.items() if any(curve[1] in labels for curve in firsts)]
+    but_real = f" but {' and '.join(passed_over)}" if held and len(held) < len(firsts) else ""
     if held:
         firsts = held
 
