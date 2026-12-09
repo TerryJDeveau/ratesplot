@@ -803,7 +803,8 @@ def check_fr(check: Check) -> None:
     terms = ("1y", "2y", "3y", "5y", "7y", "10y", "20y", "30y")
     keys = {box.key for box in page.checkbox if box.key}
     offered = sorted(key for key in keys if key.startswith("choice:fr:yields:"))
-    check("France offers its eight terms", offered == sorted(f"choice:fr:yields:{term}" for term in terms), offered)
+    made_up = ("t5", "t7", "t10", "t20", "t30")  # its yields less the target (batch 51.4 (b))
+    check("France offers its eight terms, and t5 to t30 (51.4 (b))", offered == sorted(f"choice:fr:yields:{term}" for term in terms + made_up), offered)
     ticked = [term for term in terms if page.checkbox(key=f"choice:fr:yields:{term}").value]
     check("the 1-, 3-, 10- and 30-year ticked at the start (batch 50.2)", ticked == ["1y", "3y", "10y", "30y"], ticked)
     page.checkbox(key="choice:fr:yields:2y").check()
@@ -822,7 +823,8 @@ def check_es(check: Check) -> None:
     check("one chart drawn", charts_shown(page) == 1, charts_shown(page))
     keys = [box.key for box in page.checkbox if box.key]
     offered = sorted(key for key in keys if key.startswith("choice:es:yields:"))
-    check("Spain offers its three terms", offered == sorted(f"choice:es:yields:{term}" for term in ("3y", "5y", "10y")), offered)
+    check("Spain offers its three terms, and t5 and t10 (51.4 (b))",
+          offered == sorted(f"choice:es:yields:{term}" for term in ("3y", "5y", "10y", "t5", "t10")), offered)
     ticked = [term for term in ("3y", "5y", "10y") if page.checkbox(key=f"choice:es:yields:{term}").value]
     check("the 3- and 10-year ticked at the start", ticked == ["3y", "10y"], ticked)
     spreads = [key for key in keys if key.startswith("choice:es:spread-pairs:")]
@@ -1239,8 +1241,8 @@ def check_batch9(check: Check) -> None:
     keys = {box.key for box in at.checkbox if box.key}
     canada = {key for key in keys if key.startswith("choice:cdn:yields:")}
     united = {key for key in keys if key.startswith("choice:us:yields:")}
-    wanted = {f"choice:cdn:yields:{term}" for term in ("1m", "3m", "6m", "1y", "2y", "3y", "5y", "7y", "10y", "30y", "r30")}
-    check("Canada offers 1m 3m 6m 1y 2y 3y 5y 7y 10y 30y and r30 (13.3), not 20y", canada == wanted, sorted(canada))
+    wanted = {f"choice:cdn:yields:{term}" for term in ("1m", "3m", "6m", "1y", "2y", "3y", "5y", "7y", "10y", "30y", "r30", "t5", "t7", "t10")}
+    check("Canada offers 1m 3m 6m 1y 2y 3y 5y 7y 10y 30y, r30 (13.3) and t5 t7 t10 (51.4 (b)), not 20y", canada == wanted, sorted(canada))
     check("13.6: the U.S. offers all eleven nominal, 3y too, and five real (13.3)", "choice:us:yields:3y" in united and len(united) == 16, sorted(united))
     check("… its 3y ticked (a default term since batch 50.2)", at.checkbox(key="choice:us:yields:3y").value)
     ticked = {key.rsplit(":", 1)[1] for key in canada if at.checkbox(key=key).value}
