@@ -1,4 +1,4 @@
-"""The central banks' inflation targets, and the made-up real rate drawn from them: "N-year less target" (batch 51.4 (b)).
+"""The central banks' inflation targets, and the made-up real rates: "N-year less target" (batch 51.4 (b)) and "less later inflation" (51.6).
 
 Terry, 2026-12-09 (decision 206, "Yes, the target"), after a test of three made-up real rates against the market's
 real yields where both exist (the U.S., the UK, Canada and Germany, monthly, 2003 to 2026-09): the nominal yield of
@@ -11,8 +11,13 @@ yield less the target its central bank had in force that day. It is the nominal 
 no movement of its own, and never the market's r10.
 
 Each bank's own target from the day it took effect, read from the bank's own statement on 2026-12-09 (its address
-beside it); a range at its midpoint; nothing before a nation's first target. The Fed's and the Bank of England's are
-not here: the U.S. and the UK have a market real yield at every nominal term they have.
+beside it); a range at its midpoint; nothing before a nation's first target. The U.S. and the UK draw no yield less the
+target, having a market real yield at every nominal term they have; their targets in force today are here for the
+second made-up real rate.
+
+That one (batch 51.6, Terry the same day, decision 209: "Yes, build it") is the nominal yield less the inflation of its
+own term's years to come, as measured since (``later_inflation``), the years not yet over taken at today's target: the
+codes ``config.LESS_LATER_TERMS``, for every nation and each nominal term of 5 to 30 years it has.
 """
 
 from __future__ import annotations
@@ -25,13 +30,21 @@ import pandas as pd
 from .config import (
     DATE_COLUMN,
     EURO_NATION_KEYS,
-    LESS_TARGET_NOMINAL,
+    LESS_LATER_TERMS,
     LESS_TARGET_TERMS,
+    MADE_UP_NOMINAL,
+    MADE_UP_TERMS,
     YIELD_TERMS,
     PlotConfig,
     nation_by_key,
 )
 from .de_data import YIELD_HISTORY_ATTR
+from .later_inflation import first_to_come, yearly_rise_after
+from .prices import consumer_prices
+
+# On a nation's yields with a yield less later inflation (batch 51.6): the target its years to come are taken at, and
+# each such column's first day whose term is not yet over, ``(2.0, {"10-Year Yield Less Later Inflation": 2016-11-01})``.
+YEARS_TO_COME_ATTR = "years_to_come"
 
 
 @dataclass(frozen=True)
@@ -98,9 +111,34 @@ RESERVE_BANK_OF_AUSTRALIA = InflationTarget(
         "https://www.rba.gov.au/monetary-policy/framework/stmt-conduct-mp-9-2025-07-10.html",
     ),
 )
+# The Federal Reserve's longer-run goal of 2 percent, first stated on 25 January 2012 and reaffirmed since, the latest on
+# 27 January 2026: "as measured by the annual change in the price index for personal consumption expenditures",
+# an index other than the CPI drawn here, which has risen a little faster; taken as it stands (decision 209's calls).
+# Read for the years to come alone: no U.S. yield less the target is drawn.
+FEDERAL_RESERVE = InflationTarget(
+    "the Federal Reserve",
+    (("2012-01-25", 2.0),),
+    (
+        "https://www.federalreserve.gov/newsevents/pressreleases/monetary20120125c.htm",
+        "https://www.federalreserve.gov/monetarypolicy/files/FOMC_LongerRunGoals.pdf",
+    ),
+)
+# The Bank of England's 2% on the CPI, in force today, from the remit of 10 December 2003 ("the New Inflation Target").
+# The targets before it, from 1992, were on the retail prices index and are left out: this one is read for the years to
+# come alone, as the Federal Reserve's is.
+BANK_OF_ENGLAND = InflationTarget(
+    "the Bank of England",
+    (("2003-12-10", 2.0),),
+    (
+        "https://www.bankofengland.co.uk/monetary-policy/inflation",
+        "https://www.bankofengland.co.uk/letter/2003/chancellor-letter-101203",
+    ),
+)
 # Each nation's central bank, by nation key: Germany and the euro area's other nations the ECB's.
 TARGETS: dict[str, InflationTarget] = {
     "cdn": BANK_OF_CANADA,
+    "us": FEDERAL_RESERVE,
+    "uk": BANK_OF_ENGLAND,
     "de": EUROPEAN_CENTRAL_BANK,
     **{key: EUROPEAN_CENTRAL_BANK for key in EURO_NATION_KEYS},
     "jp": BANK_OF_JAPAN,
@@ -122,12 +160,17 @@ def target_on(key: str, dates: pd.DatetimeIndex | pd.Series) -> np.ndarray:
     return values
 
 
+def target_today(key: str) -> float:
+    """The target of nation ``key``'s central bank in force now, in percent: its last."""
+    return TARGETS[key].knots[-1][1]
+
+
 def _offered(key: str, config: PlotConfig) -> tuple[str, ...]:
     """The made-up real rates nation ``key``'s chart draws: those chosen that it offers."""
     if not config.include_yield:
         return ()
     nation = nation_by_key(key)
-    return tuple(term for term in config.yield_terms if term in LESS_TARGET_TERMS and term in nation.yield_terms)
+    return tuple(term for term in config.yield_terms if term in MADE_UP_TERMS and term in nation.yield_terms)
 
 
 def market_config(key: str, config: PlotConfig, *, quiet: bool = False) -> PlotConfig:
@@ -137,7 +180,7 @@ def market_config(key: str, config: PlotConfig, *, quiet: bool = False) -> PlotC
     of it), where the chart draws other yields (with none, ``plotting._warn_no_yields`` warns); ``quiet``, without.
     Without a made-up rate chosen, ``config`` itself.
     """
-    chosen = [term for term in config.yield_terms if term in LESS_TARGET_TERMS]
+    chosen = [term for term in config.yield_terms if term in MADE_UP_TERMS]
     if not chosen:
         return config
     nation = nation_by_key(key)
@@ -148,57 +191,89 @@ def market_config(key: str, config: PlotConfig, *, quiet: bool = False) -> PlotC
                 continue
             years = term[1:]
             why = (
-                f"it has the market's {years}-year real yield (r{years})" if f"r{years}" in nation.yield_terms
+                f"it has the market's {years}-year real yield (r{years})"
+                if term in LESS_TARGET_TERMS and f"r{years}" in nation.yield_terms
                 else f"it has no {years}-year yield"
             )
             print(f"  Note: no {nation.adjective} {YIELD_TERMS[term]}: {why}; the {nation.adjective} chart is drawn without it.")
-    market = {term for term in config.yield_terms if term not in LESS_TARGET_TERMS} | {LESS_TARGET_NOMINAL[term] for term in offered}
+    market = {term for term in config.yield_terms if term not in MADE_UP_TERMS} | {MADE_UP_NOMINAL[term] for term in offered}
     return replace(config, yield_terms=tuple(term for term in YIELD_TERMS if term in market))
 
 
-def with_less_target(yields: pd.DataFrame, key: str, config: PlotConfig) -> pd.DataFrame:
+def with_made_up_rates(yields: pd.DataFrame, key: str, config: PlotConfig) -> pd.DataFrame:
     """Return nation ``key``'s yields, fetched with ``market_config``, with a column for each made-up real rate drawn.
 
     Each is its nominal term's values less the target in force on each row's date (``target_on``), blank before the
-    bank's first; its monthly part as long as the nominal's (``YIELD_HISTORY_ATTR``), so it is drawn as the nominal is,
-    as steps and then a line. A nominal column fetched for it alone is dropped, so the frame holds what it would
-    without the made-up rates, and those.
+    bank's first, or (batch 51.6) less the average inflation of the term's years after it
+    (``later_inflation.yearly_rise_after``), blank before the nation's consumer price index, with its first day whose
+    term is not yet over in ``attrs[YEARS_TO_COME_ATTR]``; its monthly part as long as the nominal's
+    (``YIELD_HISTORY_ATTR``), so it is drawn as the nominal is, as steps and then a line. A nominal column fetched for
+    it alone is dropped, so the frame holds what it would without the made-up rates, and those. Without the index (its
+    source down) the yields less later inflation are left off, with a warning.
     """
     terms = _offered(key, config)
     if not terms or yields.empty:
         return yields
-    plain =replace(config, yield_terms=tuple(term for term in config.yield_terms if term not in LESS_TARGET_TERMS))
-    for_these_alone = {YIELD_TERMS[LESS_TARGET_NOMINAL[term]] for term in terms} - set(plain.fetched_yield_columns)
+    plain = replace(config, yield_terms=tuple(term for term in config.yield_terms if term not in MADE_UP_TERMS))
+    for_these_alone = {YIELD_TERMS[MADE_UP_NOMINAL[term]] for term in terms} - set(plain.fetched_yield_columns)
+    index = None
+    if any(term in LESS_LATER_TERMS for term in terms):
+        try:
+            index = consumer_prices(key)
+        except Exception as exc:  # noqa: BLE001 - any source failure: the chart without them
+            print(f"  Warning: {nation_by_key(key).adjective} consumer price index unavailable ({exc}); no yield less later inflation drawn.")
+            terms = tuple(term for term in terms if term not in LESS_LATER_TERMS)
     frame = yields.copy()
     frame.attrs = dict(yields.attrs)
     history = dict(frame.attrs.get(YIELD_HISTORY_ATTR, {}))
-    dates = frame[DATE_COLUMN] if DATE_COLUMN in frame.columns else frame.index
-    target = target_on(key, dates)
+    dates = pd.DatetimeIndex(frame[DATE_COLUMN] if DATE_COLUMN in frame.columns else frame.index)
+    to_come: dict[str, pd.Timestamp] = {}
     for term in terms:
-        nominal = YIELD_TERMS[LESS_TARGET_NOMINAL[term]]
+        nominal = YIELD_TERMS[MADE_UP_NOMINAL[term]]
         if nominal not in frame.columns:
             continue
         column = YIELD_TERMS[term]
-        frame[column] = frame[nominal].to_numpy(dtype=float) - target
+        if term in LESS_TARGET_TERMS:
+            less = target_on(key, dates)
+        else:
+            years = int(term[1:])
+            less = yearly_rise_after(index, dates, years, target_today(key))
+            to_come[column] = first_to_come(index, years)
+        frame[column] = frame[nominal].to_numpy(dtype=float) - less
         if nominal in history:
             history[column] = history[nominal]
     if YIELD_HISTORY_ATTR in frame.attrs:
         frame.attrs[YIELD_HISTORY_ATTR] = history
+    if to_come:
+        frame.attrs[YEARS_TO_COME_ATTR] = (target_today(key), to_come)
     return frame.drop(columns=[column for column in for_these_alone if column in frame.columns])
 
 
 def first_days(key: str, config: PlotConfig, inputs: dict[str, pd.Timestamp]) -> dict[str, pd.Timestamp]:
     """Return each made-up real rate nation ``key``'s chart draws, by its name for the coverage warning, with its first day.
 
-    Its first day is its bank's first target's, or its nominal yield's first among ``inputs`` (the nation's inputs by
-    name, "5-Year Yield (Banque de France, daily)"), whichever is later: France's 5-year begins in 2004, after the ECB.
+    Its first day is its bank's first target's, or (batch 51.6, a yield less later inflation) its nation's consumer price
+    index's first month's, or its nominal yield's first among ``inputs`` (the nation's inputs by name, "5-Year Yield
+    (Banque de France, daily)"), whichever is later: France's 5-year begins in 2004, after the ECB. Without the index
+    (its source down) a yield less later inflation isn't drawn and has no entry.
     """
+    terms = _offered(key, config)
     target = TARGETS.get(key)
-    if target is None:
-        return {}
+    prices_from = None
+    if any(term in LESS_LATER_TERMS for term in terms):
+        try:
+            prices_from = pd.Timestamp(consumer_prices(key).index[0])
+        except Exception:  # noqa: BLE001 - warned of where the rates are made (with_made_up_rates)
+            pass
     firsts = {}
-    for term in _offered(key, config):
-        nominal = f"{YIELD_TERMS[LESS_TARGET_NOMINAL[term]]} Yield"
+    for term in terms:
+        since, what = (
+            (target.start, f"{target.bank}'s target from {target.start.date()}") if term in LESS_TARGET_TERMS
+            else (prices_from, "" if prices_from is None else f"consumer prices from {prices_from:%Y-%m}")
+        )
+        if since is None:
+            continue
+        nominal = f"{YIELD_TERMS[MADE_UP_NOMINAL[term]]} Yield"
         begins = [first for name, first in inputs.items() if name == nominal or name.startswith(f"{nominal} ")]
-        firsts[f"{YIELD_TERMS[term]} ({target.bank}'s target from {target.start.date()})"] = max(target.start, min(begins, default=target.start))
+        firsts[f"{YIELD_TERMS[term]} ({what})"] = max(since, min(begins, default=since))
     return firsts

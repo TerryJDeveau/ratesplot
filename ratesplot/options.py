@@ -89,8 +89,11 @@ from .config import (
     PAYMENTS_ITEMS,
     PER_NATION_FIELDS,
     POLICY_TERMS,
+    LESS_LATER_ROW,
+    LESS_LATER_TERMS,
     LESS_TARGET_ROW,
     LESS_TARGET_TERMS,
+    MADE_UP_TERMS,
     MARKET_YIELD_TERMS,
     REAL_YIELD_ROW,
     REAL_YIELD_TERMS,
@@ -266,15 +269,16 @@ parse_prime_margin = partial(parse_margin, spelling="--prime", base="the prime r
 parse_tracker_margin = partial(parse_margin, spelling="--tracker", base="Bank Rate", examples=("1.75", "1"))
 
 
-_TERM_SPEC = re.compile(r"^([rt]?)(\d+)\s*([my]?)$")
+_TERM_SPEC = re.compile(r"^([rti]?)(\d+)\s*([my]?)$")
 
 
 def parse_term(spec: str, *, kind: str) -> str:
-    """Parse one yield term, ``3m``, ``2``, ``5y``, ``10``, a real yield's ``r10`` or a made-up real rate's ``t10``, to its key in ``YIELD_TERMS`` ("3m", "2y", "r10", "t10" …).
+    """Parse one yield term, ``3m``, ``2``, ``5y``, ``10``, a real yield's ``r10`` or a made-up real rate's ``t10`` or ``i10``, to its key in ``YIELD_TERMS`` ("3m", "2y", "r10", "t10" …).
 
     Years unless ``m`` (months) is given; a real yield and a made-up real rate
-    (the nominal yield less the inflation target, batch 51.4 (b)) are in years
-    only, their ``y`` left off the key. ``kind`` names the option in messages.
+    (the nominal yield less the inflation target, batch 51.4 (b), or less later
+    inflation, 51.6) are in years only, their ``y`` left off the key. ``kind``
+    names the option in messages.
     """
     match = _TERM_SPEC.match(spec.strip().lower())
     key = None
@@ -465,11 +469,13 @@ def parse_spreads(spec: str) -> tuple[tuple[str, str], ...]:
         if len(legs) != 2:
             raise ValueError(f"invalid --spreads pair {item!r}: write two terms joined by '-', e.g. 10y-2y")
         pair = (parse_term(legs[0], kind="--spreads"), parse_term(legs[1], kind="--spreads"))
-        made_up = [term for term in pair if term in LESS_TARGET_TERMS]
+        made_up = [term for term in pair if term in MADE_UP_TERMS]
         if made_up:
-            # Batch 51.4 (b): the nominal yield less a constant target; against its nominal term it is the target itself.
+            # Batch 51.4 (b): the nominal yield less a constant target, or (51.6) less an average of later inflation;
+            # against its nominal term it is the target, or that average, itself.
+            less = "the inflation target" if made_up[0] in LESS_TARGET_TERMS else "later inflation"
             raise ValueError(
-                f"invalid --spreads pair {item!r}: {made_up[0]} is a yield less the inflation target, not a market's "
+                f"invalid --spreads pair {item!r}: {made_up[0]} is a yield less {less}, not a market's "
                 "yield; a spread is of two market yields (nominal or real)"
             )
         if pair[0] == pair[1]:
@@ -964,6 +970,8 @@ _YIELD_CHOICES = (
     (REAL_YIELD_ROW, tuple((term, term) for term in REAL_YIELD_TERMS)),
     # Batch 51.4 (b): the made-up real rates, under the real yields, each nation offering those it has.
     (LESS_TARGET_ROW, tuple((term, term) for term in LESS_TARGET_TERMS)),
+    # Batch 51.6: the second made-up real rate, every nation's nominal terms of 5 to 30 years.
+    (LESS_LATER_ROW, tuple((term, term) for term in LESS_LATER_TERMS)),
 )
 _MORTGAGE_CHOICES = (
     ("U.S.", (("30", "30y"), ("15", "15y"))),
@@ -1380,7 +1388,8 @@ OPTIONS: tuple[Option, ...] = (
         f"{','.join(DEFAULT_YIELD_TERMS)}); Canada\nhas all but 20 (1m 6m 1 3 7 from 2001),\nthe U.S. all, "
         "the UK 5 10 20 (its\ndefault 5 10 20 r30), Germany 1 2 3 5 7\n10 20 30 (its default 1 3 10 30); real\n"
         "yields: r5 r7 r10 r20 r30, the U.S. and\nthe UK all, Germany r5 r7 r10, Canada r30;\n"
-        "less target (the nominal yield less the\ninflation target, where no real yield\ntrades): t5 t7 t10 t20 t30",
+        "less target (the nominal yield less the\ninflation target, where no real yield\ntrades): t5 t7 t10 t20 t30; less later\n"
+        "inflation (less what prices then rose by\nover the term, the years to come at the\ntarget): i5 i7 i10 i20 i30",
         names=("yields",), parse=partial(parse_terms, kind="--yields"), label="Yield terms", format=format_terms,
         editor="choices", choices=_YIELD_CHOICES, topic="yields",
     ),
@@ -1897,7 +1906,7 @@ def _check_nation_terms(nation: Nation, field: str, values: Mapping[str, object]
     lacking = [term for term in terms if term not in nation.yield_terms]
     if lacking:
         # A spread's terms are market yields (batch 51.4 (b)): its message lists no made-up real rate.
-        listed = nation.yield_terms if field == "yield_terms" else [term for term in nation.yield_terms if term not in LESS_TARGET_TERMS]
+        listed = nation.yield_terms if field == "yield_terms" else [term for term in nation.yield_terms if term not in MADE_UP_TERMS]
         raise ValueError(f"{nation.name} has no {lacking[0]} yield (its terms: {','.join(listed)})")
 
 

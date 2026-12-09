@@ -3452,8 +3452,8 @@ def check_batch133(check: Check) -> None:
             return app.choice_editors[f"{nation}:yields"]
 
         def nominal(nation: str) -> dict[str, bool]:
-            """Its market terms' boxes, ticked or not: the yields less the target (batch 51.4 (b)) are batch514's."""
-            return {value: box.get() for value, box in editor(nation).boxes.items() if not value.startswith("t")}
+            """Its market terms' boxes, ticked or not: the yields less the target (batch 51.4 (b)) are batch514's, less later inflation (51.6) batch516's."""
+            return {value: box.get() for value, box in editor(nation).boxes.items() if not value.startswith(("t", "i"))}
 
         pt_boxes = nominal("pt")
         check("Portugal's panel: its five terms, 2, 3 and 10 ticked at the start (9.13, batch 50.2)",
@@ -3757,6 +3757,47 @@ def check_batch514(check: Check) -> None:
               [text.get_text() for text in w.app.figures["jp"][0].texts])
 
 
+def check_batch516(check: Check) -> None:
+    """Batch 51.6: the yields less later inflation: each panel offers one for each nominal term of 5 to 30 years under a row "less inflation:", none ticked; i10 ticked is written and drawn, a dash and two dots, then finer dots the legend names; alone, the title says so."""
+    with window(f"--na:ca,us,gb,de,fr,pt,it,es,nl,jp,au -s:2010 --no-gdp --no-debt --no-interest {END}") as w:
+        app = w.app
+
+        def editor(nation: str):
+            return app.choice_editors[f"{nation}:yields"]
+
+        made_up = {n: [value for value in editor(n).boxes if value.startswith("i")] for n in NATION_KEYS}
+        every = ["i5", "i7", "i10", "i20", "i30"]
+        check("each panel offers its nation's yields less later inflation", made_up == {
+            "cdn": ["i5", "i7", "i10", "i30"], "us": every, "uk": ["i5", "i10", "i20"], "de": every, "fr": every,
+            "pt": ["i5", "i7", "i10"], "it": ["i10"], "es": ["i5", "i10"], "nl": ["i10"], "jp": every, "au": ["i5", "i10"],
+        }, made_up)
+        check("none ticked at the start", not any(editor(n).boxes[value].get() for n in made_up for value in made_up[n]))
+        captioned = [n for n in NATION_KEYS if any(widget.winfo_class() == "TLabel" and str(widget.cget("text")) == "less inflation:"
+                                                   for widget in all_widgets(editor(n).frame))]
+        check("the row captioned “less inflation:” in every panel", captioned == list(NATION_KEYS), captioned)
+        editor("us").boxes["i10"].set(True)
+        editor("us").box_changed("i10")
+        w.settle()
+        config = options.drawn_config(cli.parse_args(["--no-gui", *w.command_tokens()]), "us")
+        check("i10 ticked for the U.S.: written, and drawn with its defaults",
+              config.yield_terms == ("1m", "3m", "1y", "3y", "10y", "30y", "r30", "i10"), w.command_tokens())
+        axis = app.figures["us"][0].axes[0]
+        lines = {line.get_label(): line for line in axis.get_lines()}
+        made = lines.get("10-Year Yield Less Later Inflation")
+        legend = [text.get_text() for figure_axis in app.figures["us"][0].axes if figure_axis.get_legend() for text in figure_axis.get_legend().get_texts()]
+        check("drawn in a dash and two dots, in the nominal 10-year's colour",
+              made is not None and len(made._unscaled_dash_pattern[1] or ()) == 6 and made.get_color() == lines["10-Year Yield"].get_color(), sorted(lines))
+        dotted = [line for line in axis.get_lines() if line.get_label() == "_nolegend_" and len(line._unscaled_dash_pattern[1] or ()) == 2]
+        check("then in finer dots of the same colour, which the legend names",
+              len(dotted) == 1 and dotted[0].get_color() == made.get_color() and "Years to come at the 2% target" in legend, legend)
+        check("its charts the written line's", w.written_draws_the_same(), w.command_tokens())
+    with window(f"--na:gb --y:i10 -s:2000 --no-gdp --no-debt --no-interest {END}") as w:
+        check("a yield less later inflation alone: its box the one ticked",
+              [value for value, variable in w.app.choice_editors["uk:yields"].boxes.items() if variable.get()] == ["i10"])
+        check("the title says so", "Yields Less Later Inflation" in w.app.figures["uk"][0].texts[0].get_text() if w.app.figures["uk"][0].texts else False,
+              [text.get_text() for text in w.app.figures["uk"][0].texts])
+
+
 WINDOW_CHECKS: dict[str, Callable[[Check], None]] = {
     "view": check_view,
     "reset": check_reset,
@@ -3808,6 +3849,7 @@ WINDOW_CHECKS: dict[str, Callable[[Check], None]] = {
     "batch142": check_batch142,
     "batch501": check_batch501,
     "batch514": check_batch514,
+    "batch516": check_batch516,
 }
 
 

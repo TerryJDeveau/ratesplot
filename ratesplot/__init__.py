@@ -60,6 +60,11 @@ rates             the yield axis's other curves, each only when chosen: policy r
 announced         policy rates as announced (batch 32): Canada's and the UK's change
                   read from the bank's own release, drawn before its series has it;
                   carried to the prime rate and the UK tracker (32.5, rates)
+targets           the central banks' inflation targets, and the made-up real rates: each
+                  nominal yield less the target (batch 51.4 (b)) or less later inflation
+                  (51.6), made from a nation's yields after they are fetched
+later_inflation   the average yearly rise in consumer prices over the years after a date,
+                  those still to come at the target in force today (batch 51.6)
 fx                exchange rates, for Top and Bottom given in another currency
                   (batch 18.3): FRED's from 1971, older ones baked (18.4)
 measures          the right-axis measure: dollars, % of GDP (-r) or per person (-p)
@@ -116,4 +121,4 @@ window is opened, so --no-gui and the web page never load tkinter.
 # build, in a commit of its own made before the push (the daily data job's commits leave it). It counts from 0 at
 # the first work on batch 11: its four pushes of 2026-10-27 made 6.4. Shown with the commit the program was
 # started from (version.version_text).
-__version__ = "9.29"
+__version__ = "9.30"

@@ -806,8 +806,9 @@ def check_fr(check: Check) -> None:
     terms = ("1y", "2y", "3y", "5y", "7y", "10y", "20y", "30y")
     keys = {box.key for box in page.checkbox if box.key}
     offered = sorted(key for key in keys if key.startswith("choice:fr:yields:"))
-    made_up = ("t5", "t7", "t10", "t20", "t30")  # its yields less the target (batch 51.4 (b))
-    check("France offers its eight terms, and t5 to t30 (51.4 (b))", offered == sorted(f"choice:fr:yields:{term}" for term in terms + made_up), offered)
+    # Its yields less the target (batch 51.4 (b)) and less later inflation (51.6).
+    made_up = ("t5", "t7", "t10", "t20", "t30", "i5", "i7", "i10", "i20", "i30")
+    check("France offers its eight terms, t5 to t30 (51.4 (b)) and i5 to i30 (51.6)", offered == sorted(f"choice:fr:yields:{term}" for term in terms + made_up), offered)
     ticked = [term for term in terms if page.checkbox(key=f"choice:fr:yields:{term}").value]
     check("the 1-, 3-, 10- and 30-year ticked at the start (batch 50.2)", ticked == ["1y", "3y", "10y", "30y"], ticked)
     page.checkbox(key="choice:fr:yields:2y").check()
@@ -826,8 +827,8 @@ def check_es(check: Check) -> None:
     check("one chart drawn", charts_shown(page) == 1, charts_shown(page))
     keys = [box.key for box in page.checkbox if box.key]
     offered = sorted(key for key in keys if key.startswith("choice:es:yields:"))
-    check("Spain offers its three terms, and t5 and t10 (51.4 (b))",
-          offered == sorted(f"choice:es:yields:{term}" for term in ("3y", "5y", "10y", "t5", "t10")), offered)
+    check("Spain offers its three terms, t5 and t10 (51.4 (b)), and i5 and i10 (51.6)",
+          offered == sorted(f"choice:es:yields:{term}" for term in ("3y", "5y", "10y", "t5", "t10", "i5", "i10")), offered)
     ticked = [term for term in ("3y", "5y", "10y") if page.checkbox(key=f"choice:es:yields:{term}").value]
     check("the 3- and 10-year ticked at the start", ticked == ["3y", "10y"], ticked)
     spreads = [key for key in keys if key.startswith("choice:es:spread-pairs:")]
@@ -1244,9 +1245,11 @@ def check_batch9(check: Check) -> None:
     keys = {box.key for box in at.checkbox if box.key}
     canada = {key for key in keys if key.startswith("choice:cdn:yields:")}
     united = {key for key in keys if key.startswith("choice:us:yields:")}
-    wanted = {f"choice:cdn:yields:{term}" for term in ("1m", "3m", "6m", "1y", "2y", "3y", "5y", "7y", "10y", "30y", "r30", "t5", "t7", "t10")}
-    check("Canada offers 1m 3m 6m 1y 2y 3y 5y 7y 10y 30y, r30 (13.3) and t5 t7 t10 (51.4 (b)), not 20y", canada == wanted, sorted(canada))
-    check("13.6: the U.S. offers all eleven nominal, 3y too, and five real (13.3)", "choice:us:yields:3y" in united and len(united) == 16, sorted(united))
+    wanted = {f"choice:cdn:yields:{term}" for term in ("1m", "3m", "6m", "1y", "2y", "3y", "5y", "7y", "10y", "30y", "r30", "t5", "t7", "t10", "i5", "i7", "i10", "i30")}
+    check("Canada offers 1m 3m 6m 1y 2y 3y 5y 7y 10y 30y, r30 (13.3), t5 t7 t10 (51.4 (b)) and i5 i7 i10 i30 (51.6), not 20y",
+          canada == wanted, sorted(canada))
+    check("13.6: the U.S. offers all eleven nominal, 3y too, five real (13.3) and five less later inflation (51.6)",
+          "choice:us:yields:3y" in united and len(united) == 21, sorted(united))
     check("… its 3y ticked (a default term since batch 50.2)", at.checkbox(key="choice:us:yields:3y").value)
     ticked = {key.rsplit(":", 1)[1] for key in canada if at.checkbox(key=key).value}
     check("Canada's seven defaults ticked (batch 50.2), its other terms not", ticked == {"1m", "3m", "1y", "3y", "10y", "30y", "r30"},
@@ -2971,6 +2974,46 @@ def check_batch514(check: Check) -> None:
           and all(word in text for word in ("bocreview-mar1991", "pr981013_1", "boj.or.jp", "sp-gov-310393", "0.61")), text[:60])
 
 
+def check_batch516(check: Check) -> None:
+    """Batch 51.6: the yields less later inflation: each nation offers one for each nominal term of 5 to 30 years, under a row "less inflation", none ticked; a box ticked is in the address and drawn; never a spread; the help."""
+    at = new_page("--na:ca,us,gb,de,fr,pt,it,es,nl,jp,au --e:2026-09-01")
+    check("no exception", not at.exception, at.exception)
+    keys = {box.key for box in at.checkbox if box.key}
+    offered = {
+        nation: {key.rsplit(":", 1)[1] for key in keys if key.startswith(f"choice:{nation}:yields:i")}
+        for nation in NATION_KEYS
+    }
+    every = {"i5", "i7", "i10", "i20", "i30"}
+    check("each nation offers its own yields less later inflation", offered == {
+        "cdn": {"i5", "i7", "i10", "i30"}, "us": every, "uk": {"i5", "i10", "i20"}, "de": every, "fr": every,
+        "pt": {"i5", "i7", "i10"}, "it": {"i10"}, "es": {"i5", "i10"}, "nl": {"i10"}, "jp": every, "au": {"i5", "i10"},
+    }, offered)
+    check("none ticked at the start",
+          not any(at.checkbox(key=f"choice:{nation}:yields:{term}").value for nation, terms in offered.items() for term in terms))
+    check("the row captioned “less inflation” in each section, not grey",
+          sum(block.value == "less inflation" for block in at.markdown) == len(NATION_KEYS)
+          and not any(block.value == "less inflation" for block in at.caption),
+          [block.value for block in at.markdown if "inflation" in block.value][:20])
+    at.checkbox(key="choice:us:yields:i10").check().run()
+    tokens = address(at).split()
+    config = config_from_choices(*sort_tokens(tokens)[:2])
+    check("i10 ticked for the U.S.: in the address, drawn with its defaults, Canada's chart unchanged",
+          not at.exception and drawn_config(config, "us").yield_terms == ("1m", "3m", "1y", "3y", "10y", "30y", "r30", "i10")
+          and "i10" not in drawn_config(config, "cdn").yield_terms, address(at))
+    at = new_page("--na:gb --y:i10 --e:2026-09-01")
+    check("an address of a yield less later inflation alone: its box ticked, the 10-year's not, and it draws",
+          not at.exception and at.checkbox(key="choice:uk:yields:i10").value and not at.checkbox(key="choice:uk:yields:10y").value)
+    spreads = [box.key for box in at.checkbox if box.key and box.key.startswith("choice:") and ":spread-pairs:" in box.key and "i" in box.key.rsplit(":", 1)[1]]
+    check("no spread box of one", spreads == [], spreads)
+    view = new_page("--e:2026-09-01")
+    view.query_params["help"] = "yields"
+    view.run()
+    text = "\n".join(block.value for block in view.markdown)
+    check("?help=yields: its section on the yields less later inflation, the two banks' targets and their sources",
+          not view.exception and "## Yields less later inflation" in text
+          and all(word in text for word in ("FOMC_LongerRunGoals", "bankofengland.co.uk/monetary-policy/inflation", "12.87", "0.58")), text[:60])
+
+
 def feeds_asked(at: AppTest) -> list[dict]:
     """What the page's last run asked the visitor's browser to read (``web._ask_for_feeds``): each asker's data."""
     return [json.loads(element.proto.json) for element in at.get("bidi_component") if "-feeds:" in element.proto.id]
@@ -3097,7 +3140,7 @@ PAGE_CHECKS = (
     check_batch31, check_batch324, check_batch34, check_batch30, check_line_help, check_start_stopped, check_batch134,
     check_batch135, check_batch133, check_batch35, check_wait_colour, check_batch37, check_batch38, check_batch262,
     check_batch263, check_batch512, check_batch473, check_batch46, check_batch141, check_batch142, check_batch503,
-    check_batch52, check_batch514, check_refused_feed,
+    check_batch52, check_batch514, check_batch516, check_refused_feed,
 )
 
 
