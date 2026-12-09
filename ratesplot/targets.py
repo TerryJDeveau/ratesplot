@@ -111,8 +111,8 @@ RESERVE_BANK_OF_AUSTRALIA = InflationTarget(
         "https://www.rba.gov.au/monetary-policy/framework/stmt-conduct-mp-9-2025-07-10.html",
     ),
 )
-# The Federal Reserve's longer-run goal of 2 percent, first stated on 25 January 2012 and reaffirmed each January since
-# (2026-01-27 the latest): "as measured by the annual change in the price index for personal consumption expenditures",
+# The Federal Reserve's longer-run goal of 2 percent, first stated on 25 January 2012 and reaffirmed since, the latest on
+# 27 January 2026: "as measured by the annual change in the price index for personal consumption expenditures",
 # an index other than the CPI drawn here, which has risen a little faster; taken as it stands (decision 209's calls).
 # Read for the years to come alone: no U.S. yield less the target is drawn.
 FEDERAL_RESERVE = InflationTarget(

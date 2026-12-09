@@ -728,7 +728,9 @@ REAL_YIELD_ROW = "real"  # their row of boxes' caption (options._YIELD_CHOICES)
 LESS_TARGET_TERMS = ("t5", "t7", "t10", "t20", "t30")
 LESS_TARGET_ROW = "less target"  # their row of boxes' caption, under the real row
 LESS_LATER_TERMS = ("i5", "i7", "i10", "i20", "i30")
-LESS_LATER_ROW = "less later inflation"  # under the target's row
+# Their row's caption, under the target's: short, since "less later inflation" widened the list by 39 px or more and the
+# U.S. panel's lists then took a second row at 1,728 px (measured 2026-12-09); the legend names them whole.
+LESS_LATER_ROW = "less inflation"
 MADE_UP_TERMS = (*LESS_TARGET_TERMS, *LESS_LATER_TERMS)
 MADE_UP_NOMINAL = {term: f"{term[1:]}y" for term in MADE_UP_TERMS}
 MADE_UP_COLUMNS = tuple(YIELD_TERMS[term] for term in MADE_UP_TERMS)
