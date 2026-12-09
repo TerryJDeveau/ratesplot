@@ -55,6 +55,8 @@ import logging
 import re
 import struct
 import sys
+import time
+import types
 import urllib.parse
 import zlib
 from dataclasses import replace
@@ -75,6 +77,7 @@ import verify_charts  # noqa: E402  (first: it sets the Agg backend before pyplo
 import numpy as np  # noqa: E402
 import pandas as pd  # noqa: E402
 import streamlit.testing.v1.app_test as app_test_module  # noqa: E402
+from matplotlib.legend import Legend  # noqa: E402
 import synthetic_sources  # noqa: E402
 from regress_charts import CASES, PINNED_END, install_disk_cache  # noqa: E402
 from streamlit.runtime.media_file_manager import MediaFileManager  # noqa: E402
@@ -82,7 +85,7 @@ from streamlit.runtime.memory_media_file_storage import MemoryMediaFileStorage  
 from streamlit.testing.v1 import AppTest  # noqa: E402
 
 import ratesplot  # noqa: E402
-from ratesplot import cli, frontend, hover, http, options, plotting, web  # noqa: E402
+from ratesplot import announced, cli, frontend, hover, http, options, plotting, rates, web  # noqa: E402
 from ratesplot.cli import sort_tokens  # noqa: E402
 from ratesplot.config import COMPARE_KEY, NATIONS, WEB_PAGE_ADDRESS, PlotConfig  # noqa: E402
 from ratesplot.frontend import move_dates_updates, starting_choices  # noqa: E402
@@ -2968,6 +2971,123 @@ def check_batch514(check: Check) -> None:
           and all(word in text for word in ("bocreview-mar1991", "pr981013_1", "boj.or.jp", "sp-gov-310393", "0.61")), text[:60])
 
 
+def feeds_asked(at: AppTest) -> list[dict]:
+    """What the page's last run asked the visitor's browser to read (``web._ask_for_feeds``): each asker's data."""
+    return [json.loads(element.proto.json) for element in at.get("bidi_component") if "-feeds:" in element.proto.id]
+
+
+def check_refused_feed(check: Check) -> None:
+    """2026-12-09: the Bank of Canada's announcements, refused to the page's server, read by the visitor's browser; said above the charts if no one can."""
+    feed, real = announced.BOC_PRESS_RELEASES_FEED, announced.canadian_get
+    asked: list[str] = []
+
+    def refused(url: str, *args: object, **kwargs: object) -> object:
+        if url != feed:
+            return real(url, *args, **kwargs)
+        asked.append(url)
+        raise ConnectionError("403 Client Error: Forbidden")
+
+    def warned(at: AppTest) -> list[str]:
+        return [box.value for box in at.warning if "announcements could not be read" in box.value]
+
+    def release(day: pd.Timestamp, verb: str, rate: float) -> str:
+        return ('<?xml version="1.0"?><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns="http://purl.org/rss/1.0/" '
+                'xmlns:cb="http://www.cbwiki.net/wiki/index.php/Specification_1.2/"><item><title>Bank of Canada policy rate</title>'
+                f"<description>The Bank of Canada today {verb} {rate:g}%, with the Bank Rate at {rate + 0.25:g}%.</description>"
+                f"<cb:news><cb:occurrenceDate>{day:%Y-%m-%d}</cb:occurrenceDate></cb:news></item></rdf:RDF>")
+
+    class Session(dict):
+        """The session's state as ``web._feed_answered`` reads and writes it, outside a run of the page."""
+
+    def answer(at: AppTest, sent: object) -> Session:
+        state = Session({web._DRAWING: at.session_state[web._DRAWING]})
+        if web._FEEDS in at.session_state:
+            state[web._FEEDS] = at.session_state[web._FEEDS]
+        page, web.st = web.st, types.SimpleNamespace(session_state=state)
+        try:
+            web._feed_answered(feed, sent)
+        finally:
+            web.st = page
+        return state
+
+    def told(at: AppTest, state: Session) -> None:
+        for key, value in state.items():
+            at.session_state[key] = value
+        at.run()
+
+    end = pd.Timestamp.today().normalize() + pd.Timedelta(days=20)
+    chart = f"-c --policy -s:2026-01-01 --e:{end:%Y-%m-%d}"
+    announced.canadian_get = refused
+    try:
+        at = new_page(chart)
+        drawing = at.session_state[web._DRAWING]
+        last = drawing.unread.get(feed)
+        check("refused: the drawing notes the feed and the series' last day", not at.exception and last is not None and drawing.error is None,
+              drawing.unread)
+        data = feeds_asked(at)
+        check("… the browser asked for it, once for this drawing; nothing said above the chart until it answers",
+              [(d["url"], d["ask"]) for d in data] == [(feed, f"{feed} {drawing.finished.value}")] and not warned(at), data)
+        check("… the chart drawn meanwhile without a change announced", "Target for the Overnight Rate" in legend_text(drawing)
+              and "Announced" not in legend_text(drawing), legend_text(drawing))
+
+        for why, sent in (("nothing", ""), ("a web page", "<html><body>Sorry"), ("no text", None)):
+            state = answer(at, sent)
+            check(f"the browser sends {why}: kept as not read, nothing drawn again, the log says so",
+                  state[web._FEEDS][feed].body is None and web._FORCE not in state
+                  and state[web._DRAWING].log.endswith("-> Bank of Canada press releases, asked by this browser: not read either\n"),
+                  state[web._DRAWING].log[-120:])
+        count = len(asked)
+        told(at, answer(at, ""))
+        check("… the chart stays, the notice above it names the bank and the day, the browser not asked again",
+              not at.exception and len(asked) == count and charts_shown(at) == 1 and not feeds_asked(at)
+              and warned(at) == [f"The Bank of Canada's announcements could not be read, so a change of its policy rate announced after "
+                                 f"{last:%Y-%m-%d} is not on the chart (details in the message log below)."], warned(at))
+
+        at = new_page(chart)
+        before = at.session_state[web._DRAWING]
+        series = float(rates._ANNOUNCING["cdn"].published().iloc[-1])
+        day = last + pd.Timedelta(days=1)
+        state = answer(at, release(day, "held its target for the overnight rate at", series))
+        check("the browser reads the feed, the rate held: nothing drawn again, no notice, the log says so",
+              web._FORCE not in state and state[web._FEEDS][feed].body is not None
+              and state[web._DRAWING].log.endswith(f"asked by this browser: no change since {last:%Y-%m-%d}\n"), state[web._DRAWING].log[-120:])
+        rate = series + 0.25
+        state = answer(at, release(day, "increased its target for the overnight rate by 25 basis points to", rate))
+        check("a rise: the charts drawn again", state.get(web._FORCE) is True and state[web._DRAWING] is before)
+        count = len(asked)
+        told(at, state)
+        after = at.session_state[web._DRAWING]
+        from_day = f"Announced from {day + pd.Timedelta(days=1):%Y-%m-%d}"
+        check("… with it, read from what the browser handed over, the server not asked again, nothing said above the chart",
+              not at.exception and after.finished != before.finished and len(asked) == count and not after.unread and not warned(at)
+              and not feeds_asked(at) and from_day in legend_text(after) and "press releases, read by this browser" in after.log
+              and f"{rate:.2f}% from {day + pd.Timedelta(days=1):%Y-%m-%d}" in after.log, (legend_text(after), after.log[-400:]))
+        at.checkbox(key="flag:label").check().run()
+        check("another chart within the hour: the same answer used, neither asked again",
+              not at.exception and len(asked) == count and not feeds_asked(at) and from_day in legend_text(at.session_state[web._DRAWING]))
+        heard = at.session_state[web._FEEDS][feed]
+        at.session_state[web._FEEDS] = {feed: replace(heard, read=time.time() - web.DOWNLOAD_MAX_AGE_SECONDS - 60)}
+        button(at, "Refresh").click().run()
+        check("an answer older than a download is kept: the server asked again, then the browser",
+              not at.exception and len(asked) > count and len(feeds_asked(at)) == 1, (len(asked) - count, feeds_asked(at)))
+        other = new_page(chart)
+        check("another visitor has none of it: asked for themselves", from_day not in legend_text(other.session_state[web._DRAWING])
+              and len(feeds_asked(other)) == 1)
+        plain = new_page("-c --policy -s:2020 --e:2021")
+        check("a chart ending before the series does asks no one", not plain.session_state[web._DRAWING].unread and not feeds_asked(plain)
+              and not warned(plain))
+    finally:
+        announced.canadian_get = real
+    at = new_page(chart)
+    check("the server answered: the browser not asked", not at.session_state[web._DRAWING].unread and not feeds_asked(at) and not warned(at))
+
+
+def legend_text(drawing: web.Drawing) -> str:
+    """The words of Canada's chart's legends in ``drawing``."""
+    figure = drawing.figures["cdn"]
+    return " | ".join(text.get_text() for artist in figure.findobj(Legend) for text in artist.get_texts())
+
+
 PAGE_CHECKS = (
     check_address_and_rules, check_bad_addresses, check_view_buttons, check_calendars, check_size_boxes, check_choice_boxes,
     check_nation_sections, check_uk, check_de, check_fr, check_es, check_none_lists, check_greyed, check_wrong_fields, check_layout,
@@ -2977,7 +3097,7 @@ PAGE_CHECKS = (
     check_batch31, check_batch324, check_batch34, check_batch30, check_line_help, check_start_stopped, check_batch134,
     check_batch135, check_batch133, check_batch35, check_wait_colour, check_batch37, check_batch38, check_batch262,
     check_batch263, check_batch512, check_batch473, check_batch46, check_batch141, check_batch142, check_batch503,
-    check_batch52, check_batch514,
+    check_batch52, check_batch514, check_refused_feed,
 )
 
 

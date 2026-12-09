@@ -134,6 +134,17 @@ Downloads
     as XLSX, CSV or TSV, or a workbook of every chart. The file is made on
     the click (``_export_bytes``).
 
+Announcements the server is refused
+    The Bank of Canada's site may answer this page's server 403 Forbidden for
+    its press releases, from which a change of policy rate is read before the
+    Bank's own series has it (batch 32). Its feed lets any page's script read
+    it, so the visitor's browser then does (``_ask_for_feeds``), once for each
+    drawing that needed it, and the charts are drawn again only if it names a
+    change they lack. What a browser sends is checked
+    (``announced.browser_feed``) and used for that visitor's drawings alone,
+    for as long as a download is kept. Announcements no one could read are
+    said above the charts, not only in the log (2026-12-09).
+
 The hover read-out
     As in the window (batch 11.2, ``hover``): the pointer resting on a line
     shows its name, date, value and change (batch 44) by the pointer, worked out in the
@@ -172,6 +183,7 @@ from streamlit.runtime.scriptrunner import get_script_run_ctx  # noqa: E402
 from matplotlib.figure import Figure  # noqa: E402
 
 from . import export, hover, http  # noqa: E402
+from .announced import BROWSER_FEED_MOST_CHARACTERS, OPEN_TO_BROWSERS, browser_feed  # noqa: E402
 from .cli import sort_tokens  # noqa: E402
 from .config import (  # noqa: E402
     COMPARE_KEY,
@@ -304,6 +316,7 @@ from .options import (  # noqa: E402
 from .compare import CHARTS  # noqa: E402
 from .compare import build_chart as build_figure  # noqa: E402
 from .plotting import resolve_start  # noqa: E402
+from .rates import announcements_called, announces_a_change, announcing_bank  # noqa: E402
 from .refresh import Ticker  # noqa: E402
 from .version import version_text  # noqa: E402
 from .wait import WAIT_COLOUR, Figures, Wait  # noqa: E402
@@ -424,6 +437,7 @@ _EXPORT = "export"       # the format last chosen under any chart, by its captio
 _EXPORT_MENU = "export:"  # + country key: the format menu under that nation's chart
 _IDLE = "idle"           # the options greyed out, judged once as the controls are laid out (frontend.idle_choices)
 _REASONS = "reasons"     # why each greyed control is greyed, by key, judged with _IDLE (frontend.greyed_reasons, batch 29.1)
+_FEEDS = "feeds"         # the announcements this visitor's browser read, by address: a _HeardFeed each
 _AUTO_TICKER = "auto_ticker"  # the automatic refresh's Ticker for this visitor (batch 11.3)
 _AUTO_LAID_OUT = "auto_laid_out"  # True while its fragment runs as part of the whole page's run
 # The calendar's first day: the earliest date a chart shows (config.EARLIEST_DATE, batch 28.3).
@@ -478,6 +492,9 @@ class Drawing:
     # while the read-out is on (``_chart_bytes``). Made with the drawing, so
     # ticking the box again sends it without drawing anything.
     readouts: dict[str, bytes]
+    # The banks' announcements (their address) the server could not read ->
+    # the last day the bank's own series holds (``http.note_unread``).
+    unread: dict[str, pd.Timestamp] = field(default_factory=dict)
 
     def chart_key(self, key: str) -> str:
         """The session key of ``key``'s chart in this drawing (a new drawing, a new chart: no stale box)."""
@@ -1268,6 +1285,101 @@ export default function (component) {
   width.tell();
 }
 """
+
+
+# A bank's announcements read by the visitor's browser (2026-12-09), where the
+# server is refused them and the feed lets any page's script read it. A
+# component with nothing to show, laid out only while a drawing's question is
+# open. Its script asks once for each drawing (``ask``), however many times
+# the page runs meanwhile and lays it out again (the answer's promise kept in
+# ``window``), without cookies, and sends the text, or "" for a refusal, a
+# failure, no answer in time or one too long to be the feed.
+_FEED_WAIT_MS = 15_000
+_FEED_JS = """
+export default function (component) {
+  const { url, ask, most, wait } = component.data;
+  const answers = (window.ratesplotFeeds ??= {});
+  answers[ask] ??= fetch(url, { credentials: "omit", signal: AbortSignal.timeout(wait) })
+    .then((answer) => (answer.ok ? answer.text() : ""))
+    .then((text) => (text.length <= most ? text : ""))
+    .catch(() => "");
+  answers[ask].then((text) => component.setTriggerValue("feed", text));
+}
+"""
+
+
+@dataclass(frozen=True)
+class _HeardFeed:
+    """What this visitor's browser answered for a bank's announcements (``_ask_for_feeds``)."""
+
+    drawing: int  # the drawing it was asked for (its ``finished.value``)
+    body: bytes | None  # None: it could not read them either
+    read: float  # when (time.time())
+
+
+def _feeds_handed() -> dict[str, http.HandedOver]:
+    """The announcements this visitor's browser read, for its next drawing: as long as a download is kept (``DOWNLOAD_MAX_AGE_SECONDS``)."""
+    oldest = time.time() - DOWNLOAD_MAX_AGE_SECONDS
+    return {
+        feed: http.HandedOver(heard.body, heard.read)
+        for feed, heard in (st.session_state.get(_FEEDS) or {}).items()
+        if heard.body is not None and heard.read >= oldest
+    }
+
+
+def _answer_for(drawing: Drawing, feed: str) -> _HeardFeed | None:
+    """The browser's answer for ``feed`` asked for ``drawing``; None until it has come."""
+    heard = (st.session_state.get(_FEEDS) or {}).get(feed)
+    return heard if heard is not None and heard.drawing == drawing.finished.value else None
+
+
+def _feed_unheard(drawing: Drawing, feed: str) -> bool:
+    """Whether no one could read ``feed`` for ``drawing``: the server could not, and the browser may not or could not."""
+    if feed not in OPEN_TO_BROWSERS:
+        return True
+    heard = _answer_for(drawing, feed)
+    return heard is not None and heard.body is None
+
+
+def _feed_answered(feed: str, sent: object) -> None:
+    """Keep the browser's answer ``sent`` for ``feed``, asked for the drawing shown; that drawing made again if it names a change the drawing lacks."""
+    state = st.session_state
+    drawing: Drawing | None = state.get(_DRAWING)
+    if drawing is None or feed not in drawing.unread or _answer_for(drawing, feed) is not None:
+        return  # a later drawing had it, or a second answer to the same question
+    last = drawing.unread[feed]
+    body = browser_feed(sent)
+    changed = False
+    if body is not None:
+        try:
+            changed = announces_a_change(feed, body, last)
+        except Exception:  # not the feed: as if it had not answered
+            body = None
+    heard = _HeardFeed(drawing.finished.value, body, time.time())
+    state[_FEEDS] = {**(state.get(_FEEDS) or {}), feed: heard}
+    if changed:
+        state[_FORCE] = True
+        return
+    said = f"no change since {last:%Y-%m-%d}" if body is not None else "not read either"
+    when = pd.Timestamp(heard.read, unit="s")
+    line = f"{when:%Y-%m-%d %H:%M:%S} -> {announcements_called(feed)}, asked by this browser: {said}\n"
+    state[_DRAWING] = replace(drawing, log=drawing.log + line)
+
+
+def _feed_told(key: str, feed: str) -> None:
+    """The page's script has sent its answer for ``feed`` (``_FEED_JS``)."""
+    _feed_answered(feed, (st.session_state.get(key) or {}).get("feed"))
+
+
+def _ask_for_feeds(drawing: Drawing) -> None:
+    """Ask the visitor's browser for the announcements the server could not read for ``drawing``; its answer runs the page again (``_feed_told``)."""
+    for feed in drawing.unread:
+        if feed not in OPEN_TO_BROWSERS or _answer_for(drawing, feed) is not None:
+            continue
+        asker = st.components.v2.component("ratesplot_feed", js=_FEED_JS)
+        key = f"{_FEEDS}:{feed}"
+        data = {"url": feed, "ask": f"{feed} {drawing.finished.value}", "most": BROWSER_FEED_MOST_CHARACTERS, "wait": _FEED_WAIT_MS}
+        asker(key=key, data=data, on_feed_change=functools.partial(_feed_told, key, feed))
 
 
 def _width_told() -> None:
@@ -2537,6 +2649,7 @@ class _Job:
     wait: Wait
     stopped: threading.Event = field(default_factory=threading.Event)  # left behind: stop between charts, nothing kept
     done: threading.Event = field(default_factory=threading.Event)
+    handed: dict[str, http.HandedOver] = field(default_factory=dict)  # the announcements this visitor's browser read
     drawing: Drawing | None = None
     failure: Exception | None = None  # what ``_draw`` did not expect, raised on the page as it was before batch 35.2
 
@@ -2626,7 +2739,7 @@ def _draw(config: PlotConfig, tokens: tuple[str, ...], job: _Job | None = None) 
     error: str | None = None
     failed: dict[str, str] = {}
     # Each real download logged, and those reused counted, once the turn has come (http.drawing_downloads).
-    with this_thread_output_to(lines.append), _turn(job) as taken, http.drawing_downloads() as downloads:
+    with this_thread_output_to(lines.append), _turn(job) as taken, http.drawing_downloads(job.handed) as downloads:
         if taken:
             job.wait.began_work(downloads)
             try:
@@ -2675,6 +2788,7 @@ def _draw(config: PlotConfig, tokens: tuple[str, ...], job: _Job | None = None) 
         seconds=time.perf_counter() - began,
         finished=pd.Timestamp.now(tz=MARKET_TIMEZONE),
         readouts=readouts,
+        unread=dict(downloads.unread),
     )
 
 
@@ -2696,6 +2810,7 @@ def _start_job(config: PlotConfig, tokens: tuple[str, ...], began: float | None 
     none waits in the line that has no thread.
     """
     job = _new_job(config, tokens, began)
+    job.handed = _feeds_handed()
     st.session_state[_JOB] = job
     with _DRAWINGS_LOCK:
         _DRAWINGS.append(job)
@@ -2851,6 +2966,12 @@ def _show(drawing: Drawing, config: PlotConfig | None = None) -> None:
             + "; ".join(drawing.copies)
             + " (details in the message log below)."
         )
+    for feed, last in drawing.unread.items():
+        if drawing.pngs and _feed_unheard(drawing, feed):
+            st.warning(
+                f"The {announcing_bank(feed).removeprefix('the ')}'s announcements could not be read, so a change of its policy rate announced"
+                f" after {last:%Y-%m-%d} is not on the chart (details in the message log below)."
+            )
     if drawing.pngs:
         _view_buttons(drawing)
         show_chart = _chart_component()
@@ -3167,6 +3288,7 @@ def main() -> None:
     drawing = state.get(_DRAWING)
     if drawing is not None:
         _show(drawing, config)
+        _ask_for_feeds(drawing)
 
     with st.expander("Every option, as the command line spells it"):
         st.code(help_epilog(), language=None)

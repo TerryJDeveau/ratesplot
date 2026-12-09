@@ -49,6 +49,16 @@ points") must follow from the rate in force before it. A release that names
 the rate but does not read so, or two on one day, is a warning and adds
 nothing (``joined``). A change already in the bank's own series is compared
 with it, with a warning if the two differ; the series' value is drawn.
+
+On the web page (2026-12-09): the Bank of Canada's site answered the page's
+server 403 Forbidden for its press releases, though not for Valet, so a rise
+announced that morning was missing from the live page while Buddug drew it.
+Its feed says any page's script may read it (``Access-Control-Allow-Origin:
+*``), so where the server is refused the visitor's own browser reads it and
+hands it to that visitor's drawings (``OPEN_TO_BROWSERS``,
+``http.handed_over``, ``web._ask_for_feeds``), where it is read with the same
+care as here. The Bank of England's feed allows no page's script (measured
+the same day); refused, it would leave the notice above the chart alone.
 """
 
 from __future__ import annotations
@@ -61,10 +71,14 @@ from dataclasses import dataclass
 
 import pandas as pd
 
-from .http import canadian_get, uk_get
+from .http import canadian_get, handed_over, uk_get
 
 BOC_PRESS_RELEASES_FEED = "https://www.bankofcanada.ca/content_type/press-releases/feed/"
 BOE_NEWS_FEED = "https://www.bankofengland.co.uk/rss/news"
+# The feeds a web page's script may read, as their answers say (measured 2026-12-09).
+OPEN_TO_BROWSERS = frozenset({BOC_PRESS_RELEASES_FEED})
+# The longest text taken from a browser as a feed: the Bank of Canada's is 12,465 characters.
+BROWSER_FEED_MOST_CHARACTERS = 200_000
 # The Bank of England dates its decisions by London's day.
 BOE_TIMEZONE = "Europe/London"
 # A rate read outside this range is not a policy rate misprinted but a misreading.
@@ -212,9 +226,27 @@ def read_boe_feed(body: bytes) -> Releases:
     return Releases("the Bank of England", tuple(found), tuple(unread))
 
 
+def browser_feed(sent: object) -> bytes | None:
+    """A feed as a visitor's browser sent it, as bytes to read; None for anything that cannot be one.
+
+    What a browser sends is not trusted: text alone, no longer than
+    ``BROWSER_FEED_MOST_CHARACTERS``, and with no document type of its own,
+    which the feeds lack and which could define entities that swell as they
+    are read.
+    """
+    if not isinstance(sent, str) or not sent.strip() or len(sent) > BROWSER_FEED_MOST_CHARACTERS:
+        return None
+    if "<!doctype" in sent.lower() or "<!entity" in sent.lower():
+        return None
+    return sent.encode("utf-8", errors="replace")
+
+
 def boc_releases(bank_rate_above: float) -> Releases:
-    """The Bank of Canada's press releases (``read_boc_feed``), asked once, cached and retried as every source is."""
-    return read_boc_feed(canadian_get(BOC_PRESS_RELEASES_FEED).content, bank_rate_above)
+    """The Bank of Canada's press releases (``read_boc_feed``), asked once, cached and retried as every source is; or as the visitor's browser read them."""
+    body = handed_over(BOC_PRESS_RELEASES_FEED, "Bank of Canada press releases")
+    if body is None:
+        body = canadian_get(BOC_PRESS_RELEASES_FEED).content
+    return read_boc_feed(body, bank_rate_above)
 
 
 def boe_releases() -> Releases:
@@ -288,6 +320,13 @@ def joined(
         return published, None
     added = pd.Series([rate for _date, rate in accepted], index=pd.DatetimeIndex([date for date, _rate in accepted]))
     return pd.concat([published, added]), accepted[0][0]
+
+
+def says_a_change_after(releases: Releases, last: pd.Timestamp) -> bool:
+    """Whether ``releases`` name a change of rate in effect after ``last``, or one about the rate that cannot be read (its warning is then due)."""
+    return any(announcement.effective > last and announcement.direction != 0 for announcement in releases.found) or any(
+        unread.effective > last for unread in releases.unread
+    )
 
 
 def announcements_needed(published: pd.Series, end: pd.Timestamp) -> bool:
