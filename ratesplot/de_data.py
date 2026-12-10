@@ -353,7 +353,7 @@ EUROSTAT_QUERIES = {
     # decision 178: Italy's 10-year before the OECD's first month, ``euro_data.EuroNation.yield_history_from``).
     # Measured 2026-11-22: Italy's from 1980-01, equal to the OECD's to 0.005 in all 428 months both have, with no
     # step where the OECD's begins (13.78, 13.77 at 1991-03). Its one measure sits in ``int_rt`` (MCBY), there being
-    # no unit dimension (``EUROSTAT_UNIT_DIMENSIONS``).
+    # no unit dimension (``EUROSTAT_UNIT_DIMENSIONS``). Finland's whole 10-year too (decision 210).
     "irt_lt_mcby_m": ({"geo": "DE"}, "MCBY"),
 }
 _EUROSTAT_MULTIPLIER = {"MIO_NAC": MILLION, "CP_MNAC": MILLION, "THS_PER": THOUSAND, "NR": 1, "I25": 1, "MCBY": 1}
@@ -408,12 +408,12 @@ EURO_EUROSTAT_SERIES_READ: dict[str, tuple[dict[str, str], ...]] = {
     "bop_c6_m": _EURO_PAYMENTS_READ,
 }
 # The euro-area nations' codes (``euro_data.EURO_NATIONS``' ``geo``, in its order).
-EURO_GEOS = ("FR", "PT", "IT", "ES", "NL")
-# The euro nations whose 10-year reaches back before the OECD's by Eurostat's convergence-criterion yield (decision
-# 178: Italy's; ``euro_data.EuroNation.yield_history_from``, checked alike by ``tools/check_baked.py``), and the one
-# series read for it, baked as the others are.
-EURO_YIELD_HISTORY_GEOS = ("IT",)
-EURO_YIELD_HISTORY_READ: dict[str, tuple[dict[str, str], ...]] = {"irt_lt_mcby_m": ({},)}
+EURO_GEOS = ("FR", "PT", "IT", "ES", "NL", "FI")
+# The euro nations whose 10-year reads Eurostat's convergence-criterion yield: before the OECD's begins (decision 178:
+# Italy's; ``euro_data.EuroNation.yield_history_from``), or alone (decision 210: Finland's; ``convergence_yield``),
+# checked alike by ``tools/check_baked.py``; and the one series read for it, baked as the others are.
+EURO_CONVERGENCE_YIELD_GEOS = ("IT", "FI")
+EURO_CONVERGENCE_YIELD_READ: dict[str, tuple[dict[str, str], ...]] = {"irt_lt_mcby_m": ({},)}
 # The euro nations with a state level (S1312: Spain's autonomous communities, decision 180), whose debt by quarter and
 # interest by year are read beside the two levels every one has (``euro_data.EuroNation.level_sectors``' "p" and "n",
 # checked alike by ``tools/check_baked.py``).
@@ -430,12 +430,12 @@ EURO_MONTHS_MISSING = {"ES": ("GS",), "NL": ("CA", "GS")}
 
 
 def _euro_series_read(geo: str) -> dict[str, tuple[dict[str, str], ...]]:
-    """A euro nation's Eurostat series read: ``EURO_EUROSTAT_SERIES_READ`` with its state level, its 10-year's history and without its months missing."""
+    """A euro nation's Eurostat series read: ``EURO_EUROSTAT_SERIES_READ`` with its state level, its convergence yield and without its months missing."""
     read = dict(EURO_EUROSTAT_SERIES_READ)
     if geo in EURO_STATE_LEVEL_GEOS:
         read |= {dataset: read[dataset] + extra for dataset, extra in EURO_STATE_LEVEL_READ.items()}
-    if geo in EURO_YIELD_HISTORY_GEOS:
-        read |= EURO_YIELD_HISTORY_READ
+    if geo in EURO_CONVERGENCE_YIELD_GEOS:
+        read |= EURO_CONVERGENCE_YIELD_READ
     missing = EURO_MONTHS_MISSING.get(geo, ())
     read["bop_c6_m"] = tuple(chosen for chosen in read["bop_c6_m"] if chosen["bop_item"] not in missing)
     return read

@@ -108,6 +108,10 @@ The sources, measured 2026-11-11 from Buddug (the batch's measurement note):
   within 1 million in all 93 quarters; ``bop_c6_m`` holds neither pair (all
   429 months of each empty, measured 2026-11-23): both end at their
   quarters (``de_data.EURO_MONTHS_MISSING``).
+* Finland (batch 14.3, decision 210): the same datasets for geo FI,
+  ``bop_c6_q`` from 1995-Q1, credits less debits equal to the balance
+  within 1 million in all 126 quarters; ``bop_c6_m`` from 2006-01, both
+  pairs (measured 2026-12-10).
 * Japan (batch 14.3, decision 188): the Bank of Japan's BP01, BPM6, monthly
   from 1996-01, 100 million yen, not seasonally adjusted: credits the goods
   exports, services credit, primary and secondary income credit; debits the
@@ -156,7 +160,7 @@ from .us_data import fred_series
 
 # The nations whose balance of payments is drawn (batch 23's stages): a chart
 # of another prints a note and draws none.
-PAYMENTS_NATIONS = ("us", "cdn", "uk", "de", "fr", "pt", "it", "es", "nl", "jp", "au")
+PAYMENTS_NATIONS = ("us", "cdn", "uk", "de", "fr", "pt", "it", "es", "nl", "jp", "au", "fi")
 
 # FRED's BEA series, BPM6, from 1999-Q1, millions of dollars a quarter,
 # seasonally adjusted: (credits, debits) of each pair.
@@ -206,7 +210,7 @@ EURO_PAYMENTS_ITEMS = {"current": "CA", "trade": "GS"}
 EURO_PAYMENTS_FLOWS = ("CRE", "DEB")
 EURO_PAYMENTS_EARLIEST = {
     "fr": pd.Timestamp("1999-01-01"), "pt": pd.Timestamp("1996-01-01"), "it": pd.Timestamp("1995-01-01"),
-    "es": pd.Timestamp("1993-01-01"), "nl": pd.Timestamp("2003-04-01"),
+    "es": pd.Timestamp("1993-01-01"), "nl": pd.Timestamp("2003-04-01"), "fi": pd.Timestamp("1995-01-01"),
 }
 _MONTHS_IN_A_QUARTER = 3
 

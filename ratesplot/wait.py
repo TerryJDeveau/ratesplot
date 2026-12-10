@@ -117,6 +117,8 @@ _STARTING_ASKED = {
     # Australia's (batch 14.3, decision 195), counted from its default chart's requests with every series baked:
     # the Reserve Bank's table F2, the ABS's GDP (debt and interest are read from their bake alone).
     "au": {"www.rba.gov.au": 1, "data.api.abs.gov.au": 1},
+    # Finland's (batch 14.3, decision 210), the Netherlands' requests but its 10-year Eurostat's.
+    "fi": {"data-api.ecb.europa.eu": 1, "ec.europa.eu": 4},
 }
 # Below this the words change: "nearly done" rather than "about 0 s".
 _NEARLY_DONE_SECONDS = 1.0

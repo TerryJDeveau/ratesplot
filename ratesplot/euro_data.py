@@ -3,7 +3,7 @@
 Each nation is an ``EuroNation`` (below, its sources noted above it), and the
 fetchers take it: France (decision 171, 9.3), Portugal (decision 175, 9.7),
 Italy (decision 177, 9.9), Spain (decision 180, 9.11), the Netherlands
-(decision 182, 9.12). All on hosts the program already asks (FRED, the ECB,
+(decision 182, 9.12), Finland (decision 210, 9.32). All on hosts the program already asks (FRED, the ECB,
 Eurostat), each series measured before it was drawn:
 
 * The 10-year yield: the OECD's long-term interest rate on FRED
@@ -54,8 +54,9 @@ Eurostat), each series measured before it was drawn:
   quarters; their interest its yearly accounts (``gov_10a_main``, from 1995,
   each year dated by its last day), since France's quarterly interest is
   published for S13 alone (measured 2026-11-20); Portugal's, Italy's,
-  Spain's and the Netherlands' levels the same way, though Portugal's
-  levels' quarterly interest begins only in 2008 (their debt in 2000).
+  Spain's, the Netherlands' and Finland's levels the same way, though
+  Portugal's levels' quarterly interest begins only in 2008 (their debt in
+  2000) and Finland's in 1999, its yearly accounts in 1975.
 
 The policy rate is the euro area's (``rates``, Germany's functions), and the
 mortgage rates the ECB's for the nation (``rates.EURO_MORTGAGE_SERIES``).
@@ -85,6 +86,8 @@ from .config import (
     FR_INTEREST_COLUMN,
     ES_DEBT_COLUMN,
     ES_INTEREST_COLUMN,
+    FI_DEBT_COLUMN,
+    FI_INTEREST_COLUMN,
     GDP_COLUMN,
     IT_DEBT_COLUMN,
     IT_INTEREST_COLUMN,
@@ -114,6 +117,8 @@ from .http import bde_get, bpstat_get, downloads_of, webstat_get
 from .joins import ttm_sum
 from .us_data import fred_series
 
+# Eurostat's monthly 10-year yield by the EMU convergence criterion, a government bond's average over the month.
+CONVERGENCE_YIELD_DATASET = "irt_lt_mcby_m"
 # A quarter's population is dated this many days after the quarter begins, as Germany's.
 _QUARTER_MIDDLE_DAYS = 45
 # The longest a daily yield is carried past its last figure, in days, whatever the rows between (9.25): a week.
@@ -146,7 +151,7 @@ class EuroNation:
     adjective: str
     # Eurostat's and the ECB's code for it, in place of Germany's DE in the same queries.
     geo: str
-    # The yields it has (the OECD's monthly 10-year on FRED), by column, and the first month of each.
+    # The yields it has on FRED (the OECD's monthly 10-year), by column, and the first month of each yield it has.
     yield_series: dict[str, str]
     yield_earliest: dict[str, pd.Timestamp]
     # The ECB's annual general government debt: Germany's series (``de_data.ECB_ANNUAL_DEBT``) with the nation's
@@ -166,10 +171,13 @@ class EuroNation:
     # (``series_earliest`` adds the chosen yields).
     series_earliest: dict[str, pd.Timestamp]
     # The first month of Eurostat's convergence-criterion yield (``irt_lt_mcby_m``) joined before the OECD's 10-year
-    # (``_yield_history``; the nation's code in ``de_data.EURO_YIELD_HISTORY_GEOS``), or None: no join (decision 178,
+    # (``_yield_history``; the nation's code in ``de_data.EURO_CONVERGENCE_YIELD_GEOS``), or None: no join (decision 178,
     # Italy's alone: France's runs 0.4 to 1.2 points above the OECD's 1980 to 1986, a different bond; Portugal's falls
     # 2.4 points where the OECD's begins).
     yield_history_from: pd.Timestamp | None = None
+    # The 10-year drawn from that Eurostat yield alone, whole, the OECD's copy not read (decision 210; the nation's code
+    # in ``de_data.EURO_CONVERGENCE_YIELD_GEOS`` too); its ``yield_series`` is then empty.
+    convergence_yield: bool = False
     # Daily yields, by column, drawn day by day: Portugal's from BPstat (9.13), the series ids in
     # ``BPSTAT_YIELD_DATASET``; France's from Webstat (9.14), its series keys. A column in ``yield_series`` too is
     # that monthly series until the daily one begins, drawn as steps (France's 10-year, as Germany's terms).
@@ -181,6 +189,11 @@ class EuroNation:
     # one figure on 1989-07-18, then none until 1991-11-11); before it, the term's monthly averages in ``yield_series``,
     # if any. A term not named here is drawn from its first daily figure.
     daily_from: dict[str, pd.Timestamp] = field(default_factory=dict)
+
+    @property
+    def monthly_yields(self) -> tuple[str, ...]:
+        """The columns with a monthly yield: the OECD's on FRED (``yield_series``), or the 10-year from Eurostat (``convergence_yield``)."""
+        return (*self.yield_series, *(("10-Year",) if self.convergence_yield else ()))
 
 
 # France (batch 14.3, decision 171, 9.3; its balance of payments 9.4, its consumer prices before 1996 9.5, its series
@@ -375,21 +388,53 @@ NETHERLANDS = EuroNation(
     },
 )
 
+# Finland (batch 14.3, decision 210, 9.32), the sixth. Measured 2026-12-10 (``G:\Research\Claude\ratesplot_b143fi\``:
+# ``yield_gap2.py``, ``probe_fi.py``, ``measure_cpi_fi.py``, ``bop_fi.py``, ``float_fi.py``). The 10-year Eurostat's
+# convergence yield alone: 1987-11 on, none missing, equal to the ECB's copy to 0.005 in all 423 months both have;
+# the OECD's on FRED (``IRLTLT01FIM156N``, from 1988-01) lacks 1990-02, stands up to 0.63 points away in ten months
+# of 1990 and 1991, and gives 2.41 for 2022-12 where the other two give 2.71. Debt from 1995 (the ECB's year ends,
+# Eurostat's quarters from 2000), GDP and the population from 1990, interest from 1999 (Eurostat's quarters of S13;
+# the levels' interest the yearly accounts', from 1975, as France's otherwise); markkas before 1999 at 5.94573. No
+# state level (S1312 empty). The national price index (``FINCPIALLMINMEI``) 1955-01 to 2025-03: in the 339 months
+# both have a 12-month rise, the harmonised index's runs above the national one's by 0.04 point on average, 2.53
+# apart at most (2023-11).
+FINLAND = EuroNation(
+    key="fi",
+    name="Finland",
+    adjective="Finnish",
+    geo="FI",
+    yield_series={},
+    convergence_yield=True,
+    yield_earliest={"10-Year": pd.Timestamp("1987-11-01")},
+    ecb_annual_debt=("GFS", "A.N.FI.W0.S13.S1.C.L.LE.GD.T._Z.XDC._T.F.V.N._T", "XDC"),
+    level_sectors={"f": ("S1311",), "m": ("S1313",)},
+    cpi_history_series="FINCPIALLMINMEI",
+    cpi_history_stopped=pd.Timestamp("2025-03-01"),
+    debt_column=FI_DEBT_COLUMN,
+    interest_column=FI_INTEREST_COLUMN,
+    series_earliest={
+        "Finnish General Government Debt (the ECB's year ends from 1995, Eurostat's quarters from 2000)": pd.Timestamp("1995-12-31"),
+        "TTM Nominal GDP (Eurostat's quarters from 1990)": pd.Timestamp("1990-12-31"),
+        "TTM Finnish Interest Payable (Eurostat's quarters from 1999)": pd.Timestamp("1999-12-31"),
+    },
+)
+
 # Every nation of this module, by its key.
-EURO_NATIONS = {nation.key: nation for nation in (FRANCE, PORTUGAL, ITALY, SPAIN, NETHERLANDS)}
+EURO_NATIONS = {nation.key: nation for nation in (FRANCE, PORTUGAL, ITALY, SPAIN, NETHERLANDS, FINLAND)}
 
 
 def series_earliest(nation: EuroNation, config: PlotConfig) -> dict[str, pd.Timestamp]:
     """Return the first observation of the nation's inputs, by name, for the coverage warning: the chosen yields it has, then the rest."""
     daily_name = _DAILY_SOURCE_NAMES[nation.daily_source]
     earliest = {
-        (f"{column} Yield (Eurostat's convergence yield, then the OECD's; monthly averages)" if nation.yield_history_from
+        (f"{column} Yield (Eurostat's convergence yield, monthly average)" if nation.convergence_yield
+         else f"{column} Yield (Eurostat's convergence yield, then the OECD's; monthly averages)" if nation.yield_history_from
          else f"{column} Yield (the OECD's monthly averages, then the {daily_name}'s daily)"
          if column in nation.daily_yields and column in nation.yield_series
          else f"{column} Yield ({daily_name}, daily)" if column in nation.daily_yields
          else f"{column} Yield (OECD, monthly average)"): nation.yield_earliest[column]
         for column in config.fetched_yield_columns
-        if column in nation.yield_series or column in nation.daily_yields
+        if column in nation.monthly_yields or column in nation.daily_yields
     }
     return {**earliest, **nation.series_earliest}
 
@@ -627,7 +672,7 @@ def _daily_reader(nation: EuroNation, columns: list[str]) -> Callable[[str], pd.
 
 
 def fetch_yields(nation: EuroNation, config: PlotConfig) -> pd.DataFrame:
-    """Return the nation's yields, date-indexed: each term's monthly averages (FRED), drawn as steps, its daily yields (Portugal's, BPstat; France's, Webstat; Spain's, the Banco de España), or both.
+    """Return the nation's yields, date-indexed: each term's monthly averages (FRED; Finland's, Eurostat), drawn as steps, its daily yields (Portugal's, BPstat; France's, Webstat; Spain's, the Banco de España), or both.
 
     The columns are the chosen ones it has (``config.fetched_yield_columns``),
     trimmed to the window; ``attrs[YIELD_HISTORY_ATTR]`` gives each column's
@@ -642,9 +687,9 @@ def fetch_yields(nation: EuroNation, config: PlotConfig) -> pd.DataFrame:
     series fails is drawn from the other, or left out, with a warning.
     """
     chosen = [column for column in config.fetched_yield_columns
-              if column in nation.yield_series or column in nation.daily_yields]
+              if column in nation.monthly_yields or column in nation.daily_yields]
     absent = [column for column in config.yield_columns
-              if column not in nation.yield_series and column not in nation.daily_yields]
+              if column not in nation.monthly_yields and column not in nation.daily_yields]
     if absent and len(absent) < len(config.yield_columns):  # none left: plotting._warn_no_yields
         print(f"  Note: no {nation.adjective} {', '.join(absent)} yield; the {nation.adjective} chart is drawn without it.")
     columns: dict[str, pd.Series] = {}
@@ -653,7 +698,7 @@ def fetch_yields(nation: EuroNation, config: PlotConfig) -> pd.DataFrame:
     read_daily = _daily_reader(nation, chosen)
     for column in chosen:
         daily = monthly = None
-        both = column in nation.daily_yields and column in nation.yield_series
+        both = column in nation.daily_yields and column in nation.monthly_yields
         then = "drawn without it" if both else "not drawn"
         if column in nation.daily_yields:
             series_id = nation.daily_yields[column]
@@ -666,15 +711,13 @@ def fetch_yields(nation: EuroNation, config: PlotConfig) -> pd.DataFrame:
                 daily = daily.loc[daily.index >= nation.daily_from[column]]
             if daily is not None and daily.empty:
                 daily = None
-        if column in nation.yield_series:
-            series_id = nation.yield_series[column]
+        if column in nation.monthly_yields:
+            name = f"Eurostat {CONVERGENCE_YIELD_DATASET}" if nation.convergence_yield else f"FRED {nation.yield_series[column]}"
             try:
-                frame = fred_series(series_id, revised=False)
+                values = _monthly_yield(nation, column)
             except Exception as exc:
-                print(f"  Warning: FRED {series_id} ({nation.adjective} {column} yield) unavailable ({exc}); {then}.")
+                print(f"  Warning: {name} ({nation.adjective} {column} yield) unavailable ({exc}); {then}.")
             else:
-                values = pd.to_numeric(frame.set_index(DATE_COLUMN)[series_id], errors="coerce").dropna()
-                values = values.set_axis(pd.DatetimeIndex(values.index, name=DATE_COLUMN))
                 if column == "10-Year" and nation.yield_history_from is not None:
                     values = before(_yield_history(nation), values)
                 if daily is not None:  # the monthly averages until the daily series begins
@@ -710,6 +753,22 @@ def fetch_yields(nation: EuroNation, config: PlotConfig) -> pd.DataFrame:
     return frame
 
 
+def _monthly_yield(nation: EuroNation, column: str) -> pd.Series:
+    """Return one of the nation's monthly yields, each month dated by its first day: the OECD's on FRED, or the 10-year from Eurostat (``EuroNation.convergence_yield``); raises if its source has nothing."""
+    if nation.convergence_yield:
+        return _by_first_day(eurostat_series(CONVERGENCE_YIELD_DATASET, geo=nation.geo))
+    series_id = nation.yield_series[column]
+    frame = fred_series(series_id, revised=False)
+    values = pd.to_numeric(frame.set_index(DATE_COLUMN)[series_id], errors="coerce").dropna()
+    return values.set_axis(pd.DatetimeIndex(values.index, name=DATE_COLUMN))
+
+
+def _by_first_day(months: pd.Series) -> pd.Series:
+    """Return Eurostat's months, dated by their last days, dated by their first, as FRED dates the OECD's; a month without a value left out."""
+    months = months.dropna()
+    return months.set_axis(pd.DatetimeIndex(months.index).to_period("M").to_timestamp().rename(DATE_COLUMN))
+
+
 def _yield_history(nation: EuroNation) -> pd.Series | None:
     """Return Eurostat's convergence-criterion yield for the nation from ``yield_history_from``, each month dated by its first day, as FRED dates the OECD's: the 10-year before the OECD's begins (decision 178).
 
@@ -717,11 +776,11 @@ def _yield_history(nation: EuroNation) -> pd.Series | None:
     OECD's first are drawn (``de_data._before``), and those (1980 to 1991)
     are long past revision, so a drawing asking Eurostat for its newest
     months would bring nothing it draws. The daily job keeps the bake, as it
-    keeps every Eurostat series read (``de_data.EURO_YIELD_HISTORY_READ``).
+    keeps every Eurostat series read (``de_data.EURO_CONVERGENCE_YIELD_READ``).
     With no bake, the dataset is asked for whole (``eurostat_series``); if
     that fails, a warning, and the OECD's alone.
     """
-    dataset = "irt_lt_mcby_m"
+    dataset = CONVERGENCE_YIELD_DATASET
     values = read_series(EUROSTAT_BAKED_SOURCE, eurostat_code(dataset, **eurostat_names(nation.geo)))
     if values is None or values.empty:
         try:
@@ -730,9 +789,7 @@ def _yield_history(nation: EuroNation) -> pd.Series | None:
             print(f"  Warning: Eurostat {dataset} ({nation.adjective} 10-year before the OECD's) unavailable ({exc}); "
                   "the OECD's alone.")
             return None
-    values = values.dropna()
-    values.index = pd.DatetimeIndex(values.index).to_period("M").to_timestamp().rename(DATE_COLUMN)
-    return values.loc[nation.yield_history_from:]
+    return _by_first_day(values).loc[nation.yield_history_from:]
 
 
 def _quarterly_debt(nation: EuroNation, sectors: tuple[str, ...]) -> pd.Series:
@@ -807,7 +864,7 @@ def fetch_interest(nation: EuroNation, config: PlotConfig) -> pd.DataFrame | Non
 
 @downloads_of("Eurostat debt and interest by level of government")
 def fetch_components(nation: EuroNation, config: PlotConfig) -> pd.DataFrame | None:
-    """Return debt and TTM interest by level of government (--debt:LETTERS): debt from Eurostat's quarters (from 2000; Spain's from 1995), interest from its years (from 1995).
+    """Return debt and TTM interest by level of government (--debt:LETTERS): debt from Eurostat's quarters (from 2000; Spain's from 1995), interest from its years (from 1995; Finland's from 1975).
 
     A level whose series fails is left out, with a warning.
     """

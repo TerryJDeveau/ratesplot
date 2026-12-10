@@ -39,7 +39,9 @@ all-items index, not seasonally adjusted, monthly:
 * Australia (batch 14.3, decision 195): the ABS's monthly index from 2024-04
   (Sep 2025 = 100), and before it its quarterly index from 1948-Q3, scaled
   to it at 2024-Q2, each quarter's figure held for its three months
-  (``au_data.fetch_consumer_prices``), unadjusted.
+  (``au_data.fetch_consumer_prices``), unadjusted;
+* Finland (batch 14.3, decision 210): as France's, its national index from
+  1955-01.
 
 The seasonally adjusted indexes (13.4), on the same bases: FRED CPIAUCSL from
 1947-01, Statistics Canada's 18-10-0006 (v41690914) from 1992-01 and the
@@ -174,7 +176,7 @@ _EURO_READERS = {key: partial(fetch_consumer_prices, nation) for key, nation in 
 
 
 def consumer_prices(country: str, *, adjusted: bool = False) -> pd.Series:
-    """Return one country's consumer price index ("cdn", "us", "uk", "de", "fr", "pt", "it", "es", "nl", "jp" or "au"), each month dated by its first day; raises if its source has nothing.
+    """Return one country's consumer price index ("cdn", "us", "uk", "de", "fr", "pt", "it", "es", "nl", "jp", "au" or "fi"), each month dated by its first day; raises if its source has nothing.
 
     Each in its own base year: --constant divides by it and multiplies by
     its value in one month (``measures.in_constant_prices``), so the base
@@ -204,7 +206,7 @@ def uk_inflation() -> pd.Series:
 
 
 def inflation(country: str) -> pd.Series:
-    """Return one country's 12-month rise in consumer prices ("cdn", "us", "uk", "de", "fr", "pt", "it", "es", "nl", "jp" or "au"), in percent, each month dated by its first day; raises if its source has nothing."""
+    """Return one country's 12-month rise in consumer prices ("cdn", "us", "uk", "de", "fr", "pt", "it", "es", "nl", "jp", "au" or "fi"), in percent, each month dated by its first day; raises if its source has nothing."""
     if country == "uk":
         return uk_inflation()
     index = {"us": us_consumer_prices, "cdn": cdn_consumer_prices, "de": fetch_de_consumer_prices, **_EURO_READERS,

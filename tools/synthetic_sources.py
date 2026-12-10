@@ -197,8 +197,11 @@ class _EuroSynthetic:
     payments_from: str  # its first quarter
     months_from: str  # its first month
     mortgage_bands: tuple[str, ...] = ("I", "O", "P")  # the ECB's bands of its mortgage rates (rates.EURO_MORTGAGE_SERIES)
-    # Eurostat's convergence-criterion yield, first and last, monthly from 1980-01 (decision 178: Italy's), or None.
+    # Eurostat's convergence-criterion yield, first and last, monthly from ``convergence_from`` (decision 178: Italy's,
+    # before its FRED yield; decision 210: Finland's, with no FRED yield), or None.
     yield_history_path: tuple[float, float] | None = None
+    convergence_from: str = "1980-01"
+    yearly_interest_from: int = 1995  # the first year of its yearly accounts (Finland's 1975)
     # Daily yields on BPstat (9.13, Portugal's), Webstat (9.14, France's) or the Banco de España's table (9.25, Spain's),
     # by series id: (term in years, first day, gaps as (first, last) days with no value); Portugal's ``yield_series``
     # then empty, no FRED yield; France's and Spain's 10-year FRED's monthly before its daily one.
@@ -327,6 +330,26 @@ _EURO = {
             ("GS", "CRE"): (74_000, 260_000), ("GS", "DEB"): (66_000, 230_000),
         },
         payments_from="2003Q2", months_from="2008-01", mortgage_bands=("I", "O", "P", "F"),
+    ),
+    # Finland's (batch 14.3, decision 210): the same shapes, its mortgage rates a little above the Netherlands'; its
+    # 10-year Eurostat's alone, no FRED yield; its levels' interest by year from 1975.
+    "FI": _EuroSynthetic(
+        key="fi", geo="FI", offset=-0.2, yield_series="", yield_from="1987-11-01",
+        cpi_series="FINCPIALLMINMEI", cpi_last="2025-03-01", cpi_path=(5.2, 123.0),
+        sector_shares={"S13": 1.0, "S1311": 0.85, "S1313": 0.153, "S1314": 0.005},
+        eurostat_paths={
+            "gov_10q_ggdebt": ("2000Q1", 62_600, 259_600),
+            "gov_10q_ggnfa": ("1999Q1", 950, 1_345),
+            "namq_10_gdp": ("1990Q1", 21_500, 72_300),
+            "namq_10_pe": ("1990Q1", 4_970, 5_663),
+        },
+        hicp_path=(58.4, 103.3), yearly_interest_path=(104, 4_560), gfs_early_path=(54_000, 56_500),
+        payments_paths={
+            ("CA", "CRE"): (9_000, 43_400), ("CA", "DEB"): (8_500, 42_100),
+            ("GS", "CRE"): (8_000, 34_600), ("GS", "DEB"): (6_700, 32_900),
+        },
+        payments_from="1995Q1", months_from="2006-01", mortgage_bands=("I", "O", "P", "F"),
+        yield_history_path=(10.5, 3.8), convergence_from="1987-11", yearly_interest_from=1975,
     ),
 }
 # Each nation's FRED series, by code.
@@ -1125,7 +1148,8 @@ _EUROSTAT_SERIES = {
         *((f"{dataset}.{item}.{geo}.{flow}", (dataset, {"bop_item": item, "stk_flow": flow}, geo))
           for dataset in ("bop_c6_q", "bop_c6_m") for item in ("CA", "GS") for flow in ("CRE", "DEB")),
     )},
-    # Italy's 10-year before the OECD's (decision 178); a tree whose de_data has no such query skips it.
+    # Italy's 10-year before the OECD's (decision 178), Finland's whole (210); a tree whose de_data has no such query
+    # skips it.
     **{f"irt_lt_mcby_m.{geo}": ("irt_lt_mcby_m", {}, geo) for geo, euro in _EURO.items() if euro.yield_history_path},
 }
 
@@ -1175,8 +1199,8 @@ def eurostat(url: str, params: tuple) -> bytes:
         euro = _EURO[geo]
         shares = euro.sector_shares
         if dataset == "irt_lt_mcby_m" and euro.yield_history_path:
-            # The convergence-criterion yield (decision 178): monthly from 1980-01, its measure in int_rt.
-            months = pd.period_range("1980-01", "2026-09", freq="M")
+            # The convergence-criterion yield (decisions 178 and 210): monthly, its measure in int_rt.
+            months = pd.period_range(euro.convergence_from, "2026-09", freq="M")
             times = [f"{month.year}-{month.month:02d}" for month in months]
             level = dict(zip(times, np.round(_growth(months.to_timestamp(), *euro.yield_history_path, f"{euro.key}_mcby"), 3)))
             dims = [("freq", ["M"]), ("int_rt", ["MCBY"]), ("geo", [geo]), ("time", times)]
@@ -1187,8 +1211,8 @@ def eurostat(url: str, params: tuple) -> bytes:
             index = dict(zip(times, _growth(months.to_timestamp(), *euro.hicp_path, f"{euro.key}_hicp")))
             return _jsonstat("HICP", [("freq", ["M"]), ("unit", [unit]), *fixed, ("geo", [geo]), ("time", times)], lambda c: index[c["time"]])
         if dataset == "gov_10a_main":
-            # Each subsector's yearly interest (its levels' interest), 1995 to 2025.
-            times = [str(year) for year in range(1995, 2026)]
+            # Each subsector's yearly interest (its levels' interest), to 2025.
+            times = [str(year) for year in range(euro.yearly_interest_from, 2026)]
             yearly = path(f"{euro.key}_gov_10a_main", times, *euro.yearly_interest_path)
             dims = [("freq", ["A"]), ("unit", [unit]), ("sector", list(shares)), *fixed, ("geo", [geo]), ("time", times)]
             return _jsonstat(dataset, dims, lambda c: yearly[c["time"]] * shares[c["sector"]])

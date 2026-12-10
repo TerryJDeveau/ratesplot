@@ -712,6 +712,34 @@ CASES: dict[str, list[str]] = {
     "less_later_amounts": ["--gdp", "--debt", "--interest", "--na:us,fr", "--y:10,i10", "-r", "-s:1980"],
     "less_later_auto": ["--na:gb", "--y:10,i10,i20", "--no-gdp", "--no-debt", "--no-interest"],
     "less_later_dots": ["--na:us", "--y:10,i10", "--no-gdp", "--no-debt", "--no-interest", "-l", "-s:2020"],
+    # Batch 14.3, decision 210: Finland, on the shared code (euro_data), by its prefix --fi: and from --nations:fi; its
+    # 10-year Eurostat's from 1987-11; its GDP from 1990, its levels' interest from 1975, its variable mortgage rate at
+    # the start, its balance of payments from 1995, each pair's months after its last quarter; all twelve nations.
+    "fi_default": ["--na:fi"],
+    "fi1985_l": ["--na:fi", "-s:1985", "-l"],
+    "fi_rates": ["--gdp", "--debt", "--interest", "--yield", "--na:fi", "--policy", "--mo", "-l", "-s:2003"],
+    "fi_mo_all": ["--na:fi", "--mo:var,1-5,5-10,over10", "-l", "-s:2000"],
+    "fi_r1990": ["--na:fi", "-r", "-s:1990"],
+    "fi_p1990": ["--na:fi", "-p", "-s:1990"],
+    "fi_lv": ["--na:fi", "--d:fm", "-i", "-s:1975", "-l"],
+    "fi_lv_m": ["--na:fi", "--d:m", "-i", "-p", "-s:1990"],
+    "fi_reg1990": ["--na:fi", "--reg", "-s:1990"],
+    "fi_nat": ["--gdp", "--debt", "--interest", "--yield", "--na:fi", "--fi:max:9", "--fin:top:400b", "-s:2005"],
+    "fi_inf_cpi1955": ["--na:fi", "--inf", "--cpi", "--policy", "-l", "-s:1955"],
+    "fi_pop": ["--na:fi", "--pop", "-l", "--reg", "-s:1990"],
+    "fi_constant": ["--na:fi", "--constant", "-p", "-l", "-s:1990"],
+    "fi_constant_reg": ["--na:fi", "--constant", "--gdp", "--reg", "-s:1990"],
+    "fi_pay1995": ["--na:fi", "--pay", "-s:1995"],
+    "fi_pay_trade_r": ["--na:fi", "--pay:trade", "-r", "-l", "-s:1995"],
+    "fi_pay_master": ["--na:us,fi", "--pay:trade", "--master:usd", "-s:2008"],
+    "fi_fx": ["--na:us,fi", "--fx", "-l", "-s:2000"],
+    "fi_made_up": ["--na:fi", "--y:10,t10,i10", "--no-gdp", "--no-debt", "--no-interest", "-l", "-s:1985"],
+    "all12": ["--na:ca,us,gb,de,fr,pt,it,es,nl,jp,au,fi", "-s:2010"],
+    "cmp_mort_fi": ["--na:ca,us,gb,de,fr,pt,it,es,nl,fi", "--com:mortgage", "-l", "-s:2015"],
+    "cmp_fi": ["--na:de,fi", "--com", "-s:1990"],
+    "cmp_cur_fi": ["--na:nl,fi", "--com:current", "-l", "-s:1996"],
+    "cmp_cpi_fi": ["--na:fr,fi", "--com:cpi", "-l", "-s:1960"],
+    "cmp_trade_base_fi": ["--na:fr,it", "--com:trade", "--base:fi", "-r", "-s:1998"],
 }
 
 

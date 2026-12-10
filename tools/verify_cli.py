@@ -457,6 +457,16 @@ CASES: list[list[str]] = [
     ["--ger:y:i10,i30", "--na:de"], ["--na:pt,es,it,nl,au", "--y:i5,i10"], ["--na:it", "--it:y:i10"], ["--na:it", "--it:y:i5"],
     ["--na:au", "--aus:y:i20"], ["--sp:10y-i10"], ["--sp:i10-i5"], ["--us:sp:10-i10"], ["--com:i10"], ["--y:10,i10", "--no-y:i10"],
     ["--no-y:i10"], ["--y:r30,t10,i30"],
+    # Batch 14.3, decision 210: Finland, as the Netherlands: --nations:fi (or fin), its prefixes --fi: and --fin:, its own
+    # defaults (its variable mortgage rate), its two levels (f and m) and two it lacks (p, n), a term it lacks, t10 and
+    # i10, --cpi:sa, the comparison and a base with it, all twelve nations; "--finl" and "--finx" name no nation.
+    ["--na:fi"], ["--na:fin"], ["--na:ca,us,gb,de,fr,pt,it,es,nl,jp,au,fi"], ["--na:fi", "--fi:max:9"], ["--na:fi", "--fin:top:400b"],
+    ["--na:fi", "--fi:d:fm"], ["--na:fi", "--fi:d:p"], ["--na:fi", "--fi:d:n"], ["--na:fi", "--fi:y:2,10"], ["--na:fi", "--fi:y:t10,i10"],
+    ["--na:fi", "--fi:y:i5"], ["--na:fi", "--fi:mo:1-5"], ["--na:fi", "--fi:mo:var,over10"], ["--na:de,es,fi", "--mo:var"],
+    ["--na:fi", "--mo"], ["--na:fi", "--sp"], ["--na:fi", "--policy"], ["--na:fi", "--cpi:sa"], ["--na:fi", "--inf"],
+    ["--na:nl,fi", "--com"], ["--na:pt,fi", "--com:mortgage"], ["--na:us,fi", "--com", "--base:fi"],
+    ["--na:fi", "--master:eur"], ["--finl:max:6"], ["--finx:max:6"], ["--na:fi", "--fi:top:USD400b"],
+    ["--na:fi,nl", "--fi:max:9", "--nl:max:6"],
 ]
 
 
