@@ -407,12 +407,15 @@ EURO_EUROSTAT_SERIES_READ: dict[str, tuple[dict[str, str], ...]] = {
     "bop_c6_q": _EURO_PAYMENTS_READ,
     "bop_c6_m": _EURO_PAYMENTS_READ,
 }
-# The euro-area nations' codes (``euro_data.EURO_NATIONS``' ``geo``, in its order).
+# The euro-area nations' codes (``euro_data.EURO_NATIONS``' ``geo``, in its order), and with them those of the nations
+# beside the euro area read the same way (``euro_data.EUROSTAT_NATIONS``: Denmark, decision 212).
 EURO_GEOS = ("FR", "PT", "IT", "ES", "NL", "FI", "IE")
+EUROSTAT_GEOS = (*EURO_GEOS, "DK")
 # The euro nations whose 10-year reads Eurostat's convergence-criterion yield: before the OECD's begins (decision 178:
-# Italy's; ``euro_data.EuroNation.yield_history_from``), or alone (decision 210: Finland's; ``convergence_yield``),
+# Italy's; ``euro_data.EuroNation.yield_history_from``), or alone (decisions 210 and 212: Finland's and Denmark's;
+# ``convergence_yield``),
 # checked alike by ``tools/check_baked.py``; and the one series read for it, baked as the others are.
-EURO_CONVERGENCE_YIELD_GEOS = ("IT", "FI")
+EURO_CONVERGENCE_YIELD_GEOS = ("IT", "FI", "DK")
 EURO_CONVERGENCE_YIELD_READ: dict[str, tuple[dict[str, str], ...]] = {"irt_lt_mcby_m": ({},)}
 # The euro nations with a state level (S1312: Spain's autonomous communities, decision 180), whose debt by quarter and
 # interest by year are read beside the two levels every one has (``euro_data.EuroNation.level_sectors``' "p" and "n",
@@ -444,7 +447,7 @@ def _euro_series_read(geo: str) -> dict[str, tuple[dict[str, str], ...]]:
 # Every nation's series read, by its Eurostat code. Germany's files carry no code (named before France's were baked).
 EUROSTAT_SERIES_READ_BY_GEO = {
     "DE": EUROSTAT_SERIES_READ,
-    **{geo: _euro_series_read(geo) for geo in EURO_GEOS},
+    **{geo: _euro_series_read(geo) for geo in EUROSTAT_GEOS},
 }
 EUROSTAT_BAKED_SOURCE = "eurostat"
 

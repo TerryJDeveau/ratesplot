@@ -21,9 +21,12 @@ Every rate goes through the U.S. dollar, as FRED quotes them
 * the yen (batch 14.3, decision 188), FRED DEXJPUS (yen per U.S. dollar,
   daily from 1971-01-04); no older rate: Japan's amounts begin in 1981;
 * the Australian dollar (batch 14.3, decision 195), FRED DEXUSAL (U.S.
-  dollars per Australian dollar, daily from 1971-01-04); no older rate.
+  dollars per Australian dollar, daily from 1971-01-04); no older rate;
+* the Danish krone (batch 14.3, decision 212), FRED DEXDNUS (kroner per
+  U.S. dollar, daily from 1971-01-04); no older rate: Denmark's amounts
+  begin in 1995.
 
-The six are baked with FRED's other series (``us_data.fred_series``,
+The seven are baked with FRED's other series (``us_data.fred_series``,
 ``tools/bake_archives.py --only fred``): a drawing asks FRED only for their
 recent part, and nothing for a chart that ended more than a year ago
 (``baked.chart_ending``). Measured 2026-10-23: the daily rates' newest value
@@ -42,7 +45,12 @@ the days both have: the median of the absolute difference 0.051 % (the yen)
 to 0.066 % (the Australian dollar), 95 % of days within 0.17 % to 0.22 %;
 the ECB's euro reference rates, through the euro, 0.145 % to 0.184 %, 95 %
 within 0.54 % to 0.68 %. If Valet fails, FRED's rates alone, with a warning
-once a drawing.
+once a drawing. Valet has no rate of the krone, which Danmarks Nationalbank
+holds to the euro: its days after FRED's last are the euro's, at the krone's
+last price in euros (``_krone_per_euro``, the median of FRED's last ten days).
+Measured 2026-12-10 over 2017 to 2026-12-04 (``ratesplot_b143dk\\fx_dkk.py``):
+that price moves by 0.017 % in five business days (the median; 95 % of them
+within 0.082 %), less than Valet's rates differ from FRED's.
 
 Before FRED's, the older rates (batch 18.4, ``_OLDER``), baked with the
 nations' history, so a chart before 1971 converts too. Each source is used
@@ -96,11 +104,12 @@ FX_USD_PER_EUR = "DEXUSEU"
 FX_DEM_PER_USD = "EXGEUS"
 FX_JPY_PER_USD = "DEXJPUS"
 FX_USD_PER_AUD = "DEXUSAL"
+FX_DKK_PER_USD = "DEXDNUS"
 # EXGEUS's last month (FRED, measured 2026-10-23): the mark gave way to the
 # euro, so the series has stopped and is read from its bake alone (19.3).
 FX_DEM_ENDED = pd.Timestamp("2001-12-01")
 # Every FRED series read here, for the bake (``bake.fred_baked_codes``).
-FX_SERIES = (FX_CAD_PER_USD, FX_USD_PER_GBP, FX_USD_PER_EUR, FX_DEM_PER_USD, FX_JPY_PER_USD, FX_USD_PER_AUD)
+FX_SERIES = (FX_CAD_PER_USD, FX_USD_PER_GBP, FX_USD_PER_EUR, FX_DEM_PER_USD, FX_JPY_PER_USD, FX_USD_PER_AUD, FX_DKK_PER_USD)
 # After FRED's last day (batch 51.1): Valet's group of daily rates, each currency's column (Canadian dollars per unit;
 # the U.S. dollar's is the Canadian dollar's own rate), asked from a week before FRED's last day, so that the answer
 # holds a value even when the days after it hold none yet (Valet refuses an answer with no values:
@@ -108,6 +117,11 @@ FX_SERIES = (FX_CAD_PER_USD, FX_USD_PER_GBP, FX_USD_PER_EUR, FX_DEM_PER_USD, FX_
 VALET_FX_GROUP = "FX_RATES_DAILY"
 VALET_FX_COLUMNS = {"CAD": "FXUSDCAD", "EUR": "FXEURCAD", "GBP": "FXGBPCAD", "JPY": "FXJPYCAD", "AUD": "FXAUDCAD"}
 VALET_FX_LOOKBACK_DAYS = 7
+# The currencies held to the euro that Valet has no rate of (decision 212: the krone), each one's price in euros taken
+# from its last days on FRED: so many of them, their median, so that one day's odd value (FRED's krone stood 1.4 % out on
+# single days) moves nothing.
+HELD_TO_THE_EURO = ("DKK",)
+_EURO_PRICE_DAYS = 10
 VALET_FX_LABEL = "Bank of Canada daily exchange rates"
 
 # The Canadian dollar's first month, and its gold par with the pound until
@@ -173,7 +187,7 @@ def _older(currency: str) -> tuple[_Older, ...]:
             _Older(marks / DEM_PER_EUR, f"BoE millennium M14 over M15 at {DEM_PER_EUR} marks per euro"),
             _Older(parities / DEM_PER_EUR, f"the mark's parity at {DEM_PER_EUR} marks per euro"),
         )
-    if currency in ("JPY", "AUD"):  # none before FRED's: Japan's amounts begin in 1981, Australia's GDP in 1960
+    if currency in ("JPY", "AUD", "DKK"):  # none before FRED's: Japan's amounts begin in 1981, Australia's GDP in 1960, Denmark's in 1995
         return ()
     raise ValueError(f"no exchange rate for {currency!r}")
 
@@ -209,6 +223,8 @@ def _from_fred(currency: str, on: pd.Timestamp) -> Rate | None:
         return Rate(marks.value / DEM_PER_EUR, marks.dated, f"{marks.source} at {DEM_PER_EUR} marks per euro")
     if currency == "JPY":
         return _latest(FX_JPY_PER_USD, on)
+    if currency == "DKK":
+        return _latest(FX_DKK_PER_USD, on)
     if currency == "AUD":
         per_dollar = _latest(FX_USD_PER_AUD, on)
         return None if per_dollar is None else Rate(1.0 / per_dollar.value, per_dollar.dated, per_dollar.source)
@@ -223,7 +239,15 @@ def _fred_last(currency: str) -> pd.Timestamp:
 def _valet_source(currency: str) -> str:
     """How the message log names a rate from Valet: "Bank of Canada FXUSDCAD", "Bank of Canada FXUSDCAD over FXEURCAD"."""
     cad = VALET_FX_COLUMNS["CAD"]
+    if currency in HELD_TO_THE_EURO:
+        return f"{_valet_source('EUR')}, at the {currency} per EUR of FRED's last days"
     return f"Bank of Canada {cad}" if currency == "CAD" else f"Bank of Canada {cad} over {VALET_FX_COLUMNS[currency]}"
+
+
+def _per_euro(currency: str) -> float:
+    """Units of ``currency`` (one of ``HELD_TO_THE_EURO``) per euro: the median of FRED's last ``_EURO_PRICE_DAYS`` days both have."""
+    own, euro = _from_fred_history(currency)[0], _from_fred_history("EUR")[0]
+    return float((own / euro).dropna().iloc[-_EURO_PRICE_DAYS:].median())
 
 
 def _valet_after(currency: str, last: pd.Timestamp) -> pd.Series:
@@ -231,9 +255,13 @@ def _valet_after(currency: str, last: pd.Timestamp) -> pd.Series:
 
     Through the Canadian dollar: Canadian dollars per U.S. dollar over
     Canadian dollars per unit. One request a drawing (cached and kept as the
-    others are). Empty where Valet has no day after ``last`` yet, or fails:
+    others are). A currency of ``HELD_TO_THE_EURO``: the euro's, at its price in
+    euros (``_per_euro``). Empty where Valet has no day after ``last`` yet, or fails:
     FRED's rates are then used alone, with a warning once a drawing.
     """
+    if currency in HELD_TO_THE_EURO:
+        euro = _valet_after("EUR", last)
+        return euro * _per_euro(currency) if len(euro) else euro
     start = (last - pd.Timedelta(days=VALET_FX_LOOKBACK_DAYS)).strftime("%Y-%m-%d")
     try:
         with downloads_of(VALET_FX_LABEL):
@@ -305,6 +333,8 @@ def _from_fred_history(currency: str) -> list[pd.Series]:
         return [1.0 / series(FX_USD_PER_EUR), series(FX_DEM_PER_USD, stopped=FX_DEM_ENDED) / DEM_PER_EUR]
     if currency == "JPY":
         return [series(FX_JPY_PER_USD)]
+    if currency == "DKK":
+        return [series(FX_DKK_PER_USD)]
     if currency == "AUD":
         return [1.0 / series(FX_USD_PER_AUD)]
     raise ValueError(f"no exchange rate for {currency!r}")

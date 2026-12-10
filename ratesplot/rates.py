@@ -67,6 +67,7 @@ from .frames import at_middle_of_month
 from .de_data import YIELD_HISTORY_ATTR as DE_YIELD_HISTORY_ATTR
 from .http import downloads_of, failed_in_this_drawing, note_unread
 from .au_data import cash_rates as au_cash_rates
+from .dk_data import overnight_rates as dk_overnight_rates, policy_rates as dk_policy_rates
 from .jp_data import call_rate as jp_call_rate
 from .latest import project_series
 from .prices import consumer_prices, inflation, twelve_month_rise
@@ -213,6 +214,11 @@ DE_MORTGAGE_SERIES = {"1-5": "M.DE.B.A2C.I.R.A.2250.EUR.N", "5-10": "M.DE.B.A2C.
 # the others by under 1 (measured 2026-12-10). Ireland's (decision 211): the variable rate from 2000-01, none missing,
 # over 1 to 5 years 2000-01 to 2002-12 (both the ECB's estimates to then) and again from 2017-07, over 5 to 10 years
 # from 2017-07, none moving a point in a month; over 10 years none (the ECB answers 404; measured 2026-12-10).
+# Denmark's (decision 212), of its loans in kroner: each band from 2003-01, none missing but over 5 to 10 years two
+# (2025-06 and 2026-06); its variable rate jumps by up to 1.94 points in a month to 2019-01, the bands fixed for over 1 to 5 and over
+# 10 years by under 1; each fixed band within 0.09 point of the mortgage banks' rate with its administration charge in
+# Statistics Denmark's table DNRNURI, on average from 2013-10, the variable one above it, the banks' own dearer loans
+# counted with it (measured 2026-12-10).
 EURO_MORTGAGE_SERIES = {
     "fr": {"1-5": "M.FR.B.A2C.I.R.A.2250.EUR.N", "5-10": "M.FR.B.A2C.O.R.A.2250.EUR.N", "over10": "M.FR.B.A2C.P.R.A.2250.EUR.N",
            "var": "M.FR.B.A2C.F.R.A.2250.EUR.N"},
@@ -227,6 +233,8 @@ EURO_MORTGAGE_SERIES = {
     "fi": {"1-5": "M.FI.B.A2C.I.R.A.2250.EUR.N", "5-10": "M.FI.B.A2C.O.R.A.2250.EUR.N", "over10": "M.FI.B.A2C.P.R.A.2250.EUR.N",
            "var": "M.FI.B.A2C.F.R.A.2250.EUR.N"},
     "ie": {"1-5": "M.IE.B.A2C.I.R.A.2250.EUR.N", "5-10": "M.IE.B.A2C.O.R.A.2250.EUR.N", "var": "M.IE.B.A2C.F.R.A.2250.EUR.N"},
+    "dk": {"1-5": "M.DK.B.A2C.I.R.A.2250.DKK.N", "5-10": "M.DK.B.A2C.O.R.A.2250.DKK.N", "over10": "M.DK.B.A2C.P.R.A.2250.DKK.N",
+           "var": "M.DK.B.A2C.F.R.A.2250.DKK.N"},
 }
 # The ECB's flow of the MFI interest rate statistics and the unit its mortgage
 # rates are given in (a rate per year), for every band of DE_MORTGAGE_SERIES.
@@ -998,6 +1006,35 @@ def au_policy_market(style: dict = POLICY_RATE_STYLE) -> RateCurve | None:
                      holds=holding(values, holds_of("policy_market")))
 
 
+def dk_policy_target() -> RateCurve | None:
+    """Return Denmark's policy rate (batch 14.3, decision 212 (4)): the Nationalbank's discount rate, daily from 1987-08-03, then its rate on certificates of deposit from 1992-04-01 (``dk_data``); None, with a warning, if Statistics Denmark fails with nothing baked.
+
+    A day's rate holds until the next day's (``holds_of("policy")``).
+    """
+    try:
+        discount, certificates = dk_policy_rates()
+    except Exception as exc:
+        print(f"  Warning: Statistics Denmark's official rates of Danmarks Nationalbank unavailable ({exc}); not drawn.")
+        return None
+    values = _clean(pd.concat([discount, certificates]))
+    parts = _parts((discount, "Discount Rate", "Discount Rate"), (certificates, "Certificates of Deposit Rate", "Certificates of Deposit Rate"))
+    return RateCurve("policy", _named(parts), values, POLICY_RATE_STYLE, title="Policy Rate", holds=holding(values, holds_of("policy")),
+                     parts=parts)
+
+
+def dk_policy_market(style: dict = POLICY_RATE_STYLE) -> RateCurve | None:
+    """Return Denmark's overnight rate (decision 212 (5)): pre-DESTR, the Nationalbank's trial of it, from 2017-03-01, then DESTR from 2022-04-01 (``dk_data``); None, with a warning, if Statistics Denmark fails with nothing baked."""
+    try:
+        trial, destr = dk_overnight_rates()
+    except Exception as exc:
+        print(f"  Warning: Statistics Denmark's DESTR unavailable ({exc}); not drawn.")
+        return None
+    values = _clean(pd.concat([trial, destr]))
+    parts = _parts((trial, "pre-DESTR", "pre-DESTR"), (destr, "DESTR", "DESTR"))
+    return RateCurve("policy_market", OVERNIGHT_RATE_NAMED.format(_named(parts)), values, style, title="Policy Rate",
+                     holds=holding(values, holds_of("policy_market")), parts=parts, named_in=OVERNIGHT_RATE_NAMED)
+
+
 def de_policy_market(style: dict = POLICY_RATE_STYLE) -> RateCurve | None:
     """Return the euro area's overnight rate: EONIA until €STR begins, then €STR (``DE_ESTR``); None if both fail.
 
@@ -1039,7 +1076,7 @@ def _de_mortgage(term: str) -> pd.Series:
 
 
 def _euro_mortgage(country: str, term: str) -> pd.Series:
-    """Return one mortgage band's monthly rate of a euro-area nation after Germany (the ECB's, ``EURO_MORTGAGE_SERIES``), dated by each month's first day, as Germany's are."""
+    """Return one mortgage band's monthly rate of a euro-area nation after Germany, or of Denmark (the ECB's, ``EURO_MORTGAGE_SERIES``), dated by each month's first day, as Germany's are."""
     monthly = ecb_series(DE_MORTGAGE_FLOW, EURO_MORTGAGE_SERIES[country][term], DE_MORTGAGE_UNIT, revised=True)
     return _clean(monthly.set_axis(monthly.index.to_period("M").start_time))
 
@@ -1099,7 +1136,7 @@ def mortgage_rate(term: str, country: str | None = None, margin: float = 0.0) ->
             values = _uk_mortgage(term)
         elif country == "de":
             values = _de_mortgage(term)
-        elif country in EURO_NATION_KEYS:
+        elif country in EURO_MORTGAGE_SERIES:
             values = _euro_mortgage(country, term)
         else:
             values = _fred(code) if country == "us" else _valet(code)
@@ -1369,10 +1406,12 @@ def with_followed(
 _POLICY_TARGETS = {
     "us": us_policy_target, "cdn": cdn_policy_target, "uk": uk_policy_target, "de": de_policy_target,
     **dict.fromkeys(EURO_NATION_KEYS, euro_policy_target), "jp": jp_policy_target, "au": au_policy_target,
+    "dk": dk_policy_target,
 }
 _POLICY_MARKETS = {
     "us": us_policy_market, "cdn": cdn_policy_market, "uk": uk_policy_market, "de": de_policy_market,
     **dict.fromkeys(EURO_NATION_KEYS, de_policy_market), "jp": jp_policy_market, "au": au_policy_market,
+    "dk": dk_policy_market,
 }
 # The nations whose overnight market rate is their policy rate (Japan's call rate, decision 188 (3)): with "target"
 # chosen, "market" draws nothing more.

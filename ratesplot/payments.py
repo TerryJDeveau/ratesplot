@@ -117,6 +117,11 @@ The sources, measured 2026-11-11 from Buddug (the batch's measurement note):
   within 1 million in all 98 quarters; ``bop_c6_m`` holds neither pair
   (all 429 months of each empty, measured 2026-12-10), as the
   Netherlands'.
+* Denmark (batch 14.3, decision 212): the same datasets for geo DK, in
+  kroner, ``bop_c6_q`` from 2005-Q1, ``bop_c6_m`` from 2005-01, both
+  pairs, whose three months add up to the quarter within 3.1 billion
+  (about 0.5 %; the months are revised later than the quarters) in all 86
+  quarters (measured 2026-12-10).
 * Japan (batch 14.3, decision 188): the Bank of Japan's BP01, BPM6, monthly
   from 1996-01, 100 million yen, not seasonally adjusted: credits the goods
   exports, services credit, primary and secondary income credit; debits the
@@ -154,7 +159,7 @@ from .config import (
     nation_by_key,
 )
 from .de_data import DE_PAYMENTS_SERIES, DE_PAYMENTS_SIDES, EURO_MONTHS_MISSING, bundesbank_series, eurostat_series
-from .euro_data import EURO_NATIONS, EuroNation
+from .euro_data import EUROSTAT_NATIONS, EuroNation
 from .frames import at_quarter_end, rows_to_frame
 from .http import downloads_of
 from .au_data import AU_PAYMENTS_EARLIEST, payments_quarters as au_payments_quarters
@@ -165,7 +170,7 @@ from .us_data import fred_series
 
 # The nations whose balance of payments is drawn (batch 23's stages): a chart
 # of another prints a note and draws none.
-PAYMENTS_NATIONS = ("us", "cdn", "uk", "de", "fr", "pt", "it", "es", "nl", "jp", "au", "fi", "ie")
+PAYMENTS_NATIONS = ("us", "cdn", "uk", "de", "fr", "pt", "it", "es", "nl", "jp", "au", "fi", "ie", "dk")
 
 # FRED's BEA series, BPM6, from 1999-Q1, millions of dollars a quarter,
 # seasonally adjusted: (credits, debits) of each pair.
@@ -216,7 +221,7 @@ EURO_PAYMENTS_FLOWS = ("CRE", "DEB")
 EURO_PAYMENTS_EARLIEST = {
     "fr": pd.Timestamp("1999-01-01"), "pt": pd.Timestamp("1996-01-01"), "it": pd.Timestamp("1995-01-01"),
     "es": pd.Timestamp("1993-01-01"), "nl": pd.Timestamp("2003-04-01"), "fi": pd.Timestamp("1995-01-01"),
-    "ie": pd.Timestamp("2002-01-01"),
+    "ie": pd.Timestamp("2002-01-01"), "dk": pd.Timestamp("2005-01-01"),
 }
 _MONTHS_IN_A_QUARTER = 3
 
@@ -325,7 +330,7 @@ def _de_months(item: str) -> tuple[pd.Series, pd.Series]:
 
 
 def _euro_quarters(nation: EuroNation, item: str) -> tuple[pd.Series, pd.Series]:
-    """A euro-area nation's credits and debits of pair ``item``, each a quarter's flow in euros, dated by its last day: Eurostat's quarters, then its months' whole quarters (the module's docstring)."""
+    """A euro-area nation's or Denmark's credits and debits of pair ``item``, each a quarter's flow in its own currency, dated by its last day: Eurostat's quarters, then its months' whole quarters (the module's docstring)."""
     sides = []
     for flow in EURO_PAYMENTS_FLOWS:
         quarters = eurostat_series("bop_c6_q", geo=nation.geo, bop_item=EURO_PAYMENTS_ITEMS[item], stk_flow=flow)
@@ -360,7 +365,7 @@ def _with_eurostat_months(nation: EuroNation, quarters: pd.Series, item: str, fl
 # or for Germany a month's.
 _QUARTERS = {
     "us": _us_quarters, "cdn": _cdn_quarters, "uk": _uk_quarters,
-    **{key: partial(_euro_quarters, nation) for key, nation in EURO_NATIONS.items()}, "au": au_payments_quarters,
+    **{key: partial(_euro_quarters, nation) for key, nation in EUROSTAT_NATIONS.items()}, "au": au_payments_quarters,
 }
 _MONTHS = {"de": _de_months, "jp": jp_payments_months}
 
@@ -414,7 +419,7 @@ def fetch_payments(key: str, item: str) -> pd.DataFrame | None:
 # 43.3c), so that it steers the current account's projection
 # (``latest._trade_steered``);
 # Germany's figures are monthly already, trade's and the current account's alike;
-# France's, Portugal's and Italy's months reach as far for both pairs; Spain's trade stops at its quarters, before
+# France's, Portugal's, Italy's, Finland's and Denmark's months reach as far for both pairs; Spain's trade stops at its quarters, before
 # its current account's months (``de_data.EURO_MONTHS_MISSING``), so it cannot steer it; the Netherlands' both pairs
 # end at their quarters; Japan's months reach as far for both pairs, as Australia's quarters do.
 TRADE_STEERED_NATIONS = ("us", "cdn", "uk")
