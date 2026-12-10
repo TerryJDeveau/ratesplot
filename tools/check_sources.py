@@ -736,7 +736,8 @@ def _euro_joins(nation: euro_data.EuroNation, _config: PlotConfig) -> tuple[pd.T
     levels' yearly interest against the total's.
     """
     notes = []
-    # The OECD's 10-year on FRED: drawn for each nation but Portugal, whose daily 10-year (BPstat, 9.13) is measured
+    # The OECD's 10-year on FRED: drawn for each nation but Finland, whose 10-year is Eurostat's (decision 210; measured
+    # against the OECD's below, as every nation's), and Portugal, whose daily 10-year (BPstat, 9.13) is measured
     # against it instead, month by month, as France's (9.14) and Spain's (9.25) are after their daily ones begin.
     code = nation.yield_series.get("10-Year", f"IRLTLT01{nation.geo}M156N")
     oecd = fetch_fred_csv(code).set_index("DATE")[code].dropna()
@@ -787,6 +788,8 @@ def _euro_checks(nation: euro_data.EuroNation) -> tuple[Check, ...]:
         *((Check(f"{nation.daily_source}_{key}", f"{euro_data.daily_source_name(nation)} {adjective} daily yields, "
                  f"{', '.join(nation.daily_yields)}", BPSTAT_WEEKLY if nation.daily_source == euro_data.BPSTAT_BAKED_SOURCE
                  else DAILY, partial(_daily_yields, nation)),) if nation.daily_yields else
+          (Check(f"est_{key}10", f"Eurostat {euro_data.CONVERGENCE_YIELD_DATASET} {adjective} 10-year (convergence criterion, monthly average)",
+                 MONTHLY, partial(_euro_yields, nation)),) if nation.convergence_yield else
           (Check(f"fred_{key}10", f"FRED {nation.yield_series['10-Year']} {adjective} 10-year (OECD, monthly average)", MONTHLY,
                  partial(_euro_yields, nation)),)),
         *(Check(f"ecb_{key}_mortgage{_EURO_BAND_NAMES[term][0]}", f"ECB MIR {adjective} housing loans, {_EURO_BAND_NAMES[term][1]}", MONTHLY,
