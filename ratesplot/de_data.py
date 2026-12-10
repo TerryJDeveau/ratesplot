@@ -409,11 +409,11 @@ EURO_EUROSTAT_SERIES_READ: dict[str, tuple[dict[str, str], ...]] = {
 }
 # The euro-area nations' codes (``euro_data.EURO_NATIONS``' ``geo``, in its order).
 EURO_GEOS = ("FR", "PT", "IT", "ES", "NL")
-# The euro nations whose 10-year reaches back before the OECD's by Eurostat's convergence-criterion yield (decision
-# 178: Italy's; ``euro_data.EuroNation.yield_history_from``, checked alike by ``tools/check_baked.py``), and the one
-# series read for it, baked as the others are.
-EURO_YIELD_HISTORY_GEOS = ("IT",)
-EURO_YIELD_HISTORY_READ: dict[str, tuple[dict[str, str], ...]] = {"irt_lt_mcby_m": ({},)}
+# The euro nations whose 10-year reads Eurostat's convergence-criterion yield: before the OECD's begins (decision 178:
+# Italy's; ``euro_data.EuroNation.yield_history_from``), or alone (``convergence_yield``), checked alike by
+# ``tools/check_baked.py``; and the one series read for it, baked as the others are.
+EURO_CONVERGENCE_YIELD_GEOS = ("IT",)
+EURO_CONVERGENCE_YIELD_READ: dict[str, tuple[dict[str, str], ...]] = {"irt_lt_mcby_m": ({},)}
 # The euro nations with a state level (S1312: Spain's autonomous communities, decision 180), whose debt by quarter and
 # interest by year are read beside the two levels every one has (``euro_data.EuroNation.level_sectors``' "p" and "n",
 # checked alike by ``tools/check_baked.py``).
@@ -430,12 +430,12 @@ EURO_MONTHS_MISSING = {"ES": ("GS",), "NL": ("CA", "GS")}
 
 
 def _euro_series_read(geo: str) -> dict[str, tuple[dict[str, str], ...]]:
-    """A euro nation's Eurostat series read: ``EURO_EUROSTAT_SERIES_READ`` with its state level, its 10-year's history and without its months missing."""
+    """A euro nation's Eurostat series read: ``EURO_EUROSTAT_SERIES_READ`` with its state level, its convergence yield and without its months missing."""
     read = dict(EURO_EUROSTAT_SERIES_READ)
     if geo in EURO_STATE_LEVEL_GEOS:
         read |= {dataset: read[dataset] + extra for dataset, extra in EURO_STATE_LEVEL_READ.items()}
-    if geo in EURO_YIELD_HISTORY_GEOS:
-        read |= EURO_YIELD_HISTORY_READ
+    if geo in EURO_CONVERGENCE_YIELD_GEOS:
+        read |= EURO_CONVERGENCE_YIELD_READ
     missing = EURO_MONTHS_MISSING.get(geo, ())
     read["bop_c6_m"] = tuple(chosen for chosen in read["bop_c6_m"] if chosen["bop_item"] not in missing)
     return read

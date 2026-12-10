@@ -162,6 +162,7 @@ from .de_data import (
     DE_YIELD_SERIES,
     ECB_ANNUAL_DEBT,
     ECB_BAKED_SOURCE,
+    EURO_CONVERGENCE_YIELD_GEOS,
     EUROSTAT_BAKED_SOURCE,
     EUROSTAT_QUERIES,
     EUROSTAT_SERIES_READ_BY_GEO,
@@ -3298,10 +3299,11 @@ _EUROSTAT_SERIES_TITLES = {
     # The euro area's nations after Germany (batch 14.3's fourth stage, ``de_data.EURO_EUROSTAT_SERIES_READ``), read
     # from each dataset's answer (France's 2026-11-22).
     **{code: title for nation in EURO_NATIONS.values() for code, title in _euro_eurostat_titles(nation.geo, nation.name)},
-    # Italy's 10-year before the OECD's (decision 178, ``de_data.EURO_YIELD_HISTORY_READ``), from its answer 2026-11-22.
+    # The convergence yields read (decision 178, Italy's before the OECD's; ``de_data.EURO_CONVERGENCE_YIELD_READ``), from
+    # its answer 2026-11-22.
     **{f"irt_lt_mcby_m.{nation.geo}": f"EMU convergence criterion series - monthly data: EMU convergence criterion bond yields, "
                                        f"{nation.name}; monthly"
-       for nation in EURO_NATIONS.values() if nation.yield_history_from is not None},
+       for nation in EURO_NATIONS.values() if nation.geo in EURO_CONVERGENCE_YIELD_GEOS},
     # Spain's regional level (decision 180, ``de_data.EURO_STATE_LEVEL_READ``): Eurostat's labels, as Germany's S1312.
     **{code: title for nation in EURO_NATIONS.values() if "p" in nation.level_sectors for code, title in (
         (f"gov_10q_ggdebt.{nation.geo}.S1312",
