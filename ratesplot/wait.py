@@ -91,6 +91,7 @@ _STARTING_HOST_SECONDS = {
     "api.statistiken.bundesbank.de": 0.5,
     "data-api.ecb.europa.eu": 0.5,
     "ec.europa.eu": 1.5,
+    "api.statbank.dk": 5.0,  # about 5 s whatever is asked (measured 2026-12-10)
 }
 _UNKNOWN_HOST_SECONDS = 1.0
 # How many requests each nation's default chart asks of each host, counted cold
@@ -121,6 +122,8 @@ _STARTING_ASKED = {
     "fi": {"data-api.ecb.europa.eu": 1, "ec.europa.eu": 4},
     # Ireland's (batch 14.3, decision 211), the same requests as France's.
     "ie": {"fred.stlouisfed.org": 1, "data-api.ecb.europa.eu": 1, "ec.europa.eu": 3},
+    # Denmark's (batch 14.3, decision 212), the same requests as Finland's (its policy rate is not in its default chart).
+    "dk": {"data-api.ecb.europa.eu": 1, "ec.europa.eu": 4},
 }
 # Below this the words change: "nearly done" rather than "about 0 s".
 _NEARLY_DONE_SECONDS = 1.0

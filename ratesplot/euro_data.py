@@ -1,10 +1,12 @@
-"""The euro area's nations after Germany (batch 14.3, decisions 155, 171): Germany's code paths with each nation's code in place of DE.
+"""The euro area's nations after Germany, and Denmark (batch 14.3, decisions 155, 171, 212): Germany's code paths with each nation's code in place of DE.
 
 Each nation is an ``EuroNation`` (below, its sources noted above it), and the
 fetchers take it: France (decision 171, 9.3), Portugal (decision 175, 9.7),
 Italy (decision 177, 9.9), Spain (decision 180, 9.11), the Netherlands
 (decision 182, 9.12), Finland (decision 210, 9.32), Ireland (decision 211,
-9.33). All on hosts the program already asks (FRED, the ECB, Eurostat), each series measured before it was drawn:
+9.33), and Denmark (decision 212), in Eurostat's tables as they are but
+outside the euro area, with a currency and a policy rate of its own
+(``dk_data``). All on hosts the program already asks (FRED, the ECB, Eurostat), each series measured before it was drawn:
 
 * The 10-year yield: the OECD's long-term interest rate on FRED
   (``IRLTLT01..M156N``), a monthly average, dated by each month's first day
@@ -56,14 +58,16 @@ Italy (decision 177, 9.9), Spain (decision 180, 9.11), the Netherlands
   quarters; their interest its yearly accounts (``gov_10a_main``, from 1995,
   each year dated by its last day), since France's quarterly interest is
   published for S13 alone (measured 2026-11-20); Portugal's, Italy's,
-  Spain's, the Netherlands', Finland's and Ireland's levels the same way, though
+  Spain's, the Netherlands', Finland's, Ireland's and Denmark's levels the same way, though
   Portugal's levels' quarterly interest begins only in 2008 (their debt in
   2000) and Finland's in 1999, its yearly accounts in 1975.
 
-The policy rate is the euro area's (``rates``, Germany's functions), and the
+The policy rate is the euro area's (``rates``, Germany's functions; Denmark's
+its own central bank's, ``dk_data``), and the
 mortgage rates the ECB's for the nation (``rates.EURO_MORTGAGE_SERIES``).
 Amounts in euros (national currency: before 1999 the nation's own currency at
-its conversion rate, as the ECB and Eurostat publish them). Every series is
+its conversion rate, as the ECB and Eurostat publish them), Denmark's in
+kroner. Every series is
 baked, as Germany's are (batch 14.3's fourth stage, 9.6, 2026-11-22): a
 drawing asks FRED for the yield's last two months, the ECB for the debt's and
 the mortgage rates' last 24 months, and Eurostat for each dataset's last 24
@@ -84,6 +88,8 @@ from .config import (
     BPSTAT_DATA_URL,
     COMPONENT_LETTERS,
     DATE_COLUMN,
+    DK_DEBT_COLUMN,
+    DK_INTEREST_COLUMN,
     FR_DEBT_COLUMN,
     FR_INTEREST_COLUMN,
     ES_DEBT_COLUMN,
@@ -149,7 +155,7 @@ BDE_YIELD_TABLE = "ti_1_3"
 
 @dataclass(frozen=True, eq=False)
 class EuroNation:
-    """One nation of the euro area drawn on Germany's code paths: its codes, its series and the words its messages use."""
+    """One nation drawn on Germany's code paths, of the euro area or (Denmark) beside it in Eurostat's tables: its codes, its series and the words its messages use."""
 
     # The program's key ("fr": ``config.NATIONS``), its name and adjective in messages.
     key: str
@@ -463,8 +469,41 @@ IRELAND = EuroNation(
     },
 )
 
-# Every nation of this module, by its key.
+# Denmark (batch 14.3, decision 212), not of the euro area: its amounts in kroner, its policy and overnight rates its own
+# (``dk_data``), the rest Eurostat's and the ECB's for DK. Measured 2026-12-10 (``G:\Research\Claude\ratesplot_b143dk\``:
+# ``look_euro.py``, ``look_mir.py``, ``measure_cpi_dk.py``). The 10-year Eurostat's convergence yield alone, as
+# Finland's: 1983-06 on, none missing, equal to the OECD's on FRED (from 1987-01) and to the ECB's copy to 0.005 in
+# every month; Statistics Denmark's own 10-year (MPK3, from 1987-01) is another measure, up to 0.74 points away. No
+# daily yields (its table DNRENTM's stopped in 2012-11). Debt from 1995 (the ECB's year ends, Eurostat's quarters from
+# 2000), GDP and the population from 1995, interest from 1999 (Eurostat's quarters of S13; the levels' interest the
+# yearly accounts', from 1995, as France's). No state level (S1312 empty); the social security funds owe 0.4 billion.
+# The national price index (``DNKCPIALLMINMEI``) 1967-01 to 2025-04, monthly: in the 340 months both have a 12-month
+# rise, the harmonised index's runs below the national one's by 0.10 point on average, 1.26 apart at most (2022-10).
+DENMARK = EuroNation(
+    key="dk",
+    name="Denmark",
+    adjective="Danish",
+    geo="DK",
+    yield_series={},
+    convergence_yield=True,
+    yield_earliest={"10-Year": pd.Timestamp("1983-06-01")},
+    ecb_annual_debt=("GFS", "A.N.DK.W0.S13.S1.C.L.LE.GD.T._Z.XDC._T.F.V.N._T", "XDC"),
+    level_sectors={"f": ("S1311",), "m": ("S1313",)},
+    cpi_history_series="DNKCPIALLMINMEI",
+    cpi_history_stopped=pd.Timestamp("2025-04-01"),
+    debt_column=DK_DEBT_COLUMN,
+    interest_column=DK_INTEREST_COLUMN,
+    series_earliest={
+        "Danish General Government Debt (the ECB's year ends from 1995, Eurostat's quarters from 2000)": pd.Timestamp("1995-12-31"),
+        "TTM Nominal GDP (Eurostat's quarters from 1995)": pd.Timestamp("1995-12-31"),
+        "TTM Danish Interest Payable (Eurostat's quarters from 1999)": pd.Timestamp("1999-12-31"),
+    },
+)
+
+# The euro area's nations, by their keys (``config.EURO_NATION_KEYS``).
 EURO_NATIONS = {nation.key: nation for nation in (FRANCE, PORTUGAL, ITALY, SPAIN, NETHERLANDS, FINLAND, IRELAND)}
+# Every nation of this module, by its key (``config.EUROSTAT_NATION_KEYS``): the euro area's, then Denmark.
+EUROSTAT_NATIONS = {**EURO_NATIONS, DENMARK.key: DENMARK}
 
 
 def series_earliest(nation: EuroNation, config: PlotConfig) -> dict[str, pd.Timestamp]:

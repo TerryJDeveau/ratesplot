@@ -113,6 +113,7 @@ from .config import (
     SPREAD_INVERSION_ALPHA,
     TERM_COLORS,
     DE,
+    DK,
     ES,
     FI,
     FR,
@@ -193,7 +194,8 @@ from .de_data import (
     west_german_own_populations,
 )
 from .euro_data import (
-    EURO_NATIONS,
+    EUROSTAT_NATIONS,
+    DENMARK,
     FINLAND,
     FRANCE,
     IRELAND,
@@ -276,8 +278,8 @@ def inputs_earliest(key: str, config: PlotConfig) -> dict[str, pd.Timestamp]:
     first month (51.6; ``targets.first_days``).
     """
     market = market_config(key, config, quiet=True)
-    if key in EURO_NATIONS:
-        earliest = series_earliest(EURO_NATIONS[key], market)
+    if key in EUROSTAT_NATIONS:
+        earliest = series_earliest(EUROSTAT_NATIONS[key], market)
     else:
         earliest = {
             "cdn": cdn_series_earliest, "us": us_series_earliest, "uk": uk_series_earliest,
@@ -519,6 +521,7 @@ add_es_yield_lines = partial(add_euro_yield_lines, key="es")
 add_nl_yield_lines = partial(add_euro_yield_lines, key="nl")
 add_fi_yield_lines = partial(add_euro_yield_lines, key="fi")
 add_ie_yield_lines = partial(add_euro_yield_lines, key="ie")
+add_dk_yield_lines = partial(add_euro_yield_lines, key="dk")
 # Japan (batch 14.3): its daily yields, drawn as a euro-area nation's daily ones are.
 add_jp_yield_lines = partial(add_euro_yield_lines, key="jp")
 # Australia (batch 14.3): its month-end yields before 1995 as steps, its daily ones after, as a euro-area nation's.
@@ -1772,7 +1775,7 @@ def prepare_de(config: PlotConfig) -> tuple[pd.DataFrame, pd.DataFrame, list[Rat
 def _euro_preparer(
     nation: EuroNation, metadata: CountryMetadata
 ) -> Callable[[PlotConfig], tuple[pd.DataFrame, pd.DataFrame, list[RateCurve]]]:
-    """Return the preparation of a euro-area nation's chart (batch 14.3, ``euro_data``), named ``prepare_KEY``.
+    """Return the preparation of a euro-area nation's chart, or Denmark's (batch 14.3, ``euro_data``), named ``prepare_KEY``.
 
     As ``prepare_de``: date-indexed yields (each monthly term's last date
     recorded in ``attrs[de_data.YIELD_HISTORY_ATTR]``; Portugal's daily since
@@ -1825,6 +1828,7 @@ prepare_es = _euro_preparer(SPAIN, ES)
 prepare_nl = _euro_preparer(NETHERLANDS, NL)
 prepare_fi = _euro_preparer(FINLAND, FI)
 prepare_ie = _euro_preparer(IRELAND, IE)
+prepare_dk = _euro_preparer(DENMARK, DK)
 
 
 @_with_chart_end
@@ -1912,7 +1916,7 @@ class Country:
 
 
 # In drawing order (Canadian, then U.S., then the UK's, Germany's, France's, Portugal's, Italy's, Spain's, the
-# Netherlands', Japan's, Australia's, Finland's and Ireland's), as the command line always has.
+# Netherlands', Japan's, Australia's, Finland's, Ireland's and Denmark's), as the command line always has.
 COUNTRIES: tuple[Country, ...] = (
     Country("cdn", "show_cdn", CDN, prepare_cdn, add_canadian_yield_lines),
     Country("us", "show_us", US, prepare_us, add_us_yield_lines),
@@ -1927,6 +1931,7 @@ COUNTRIES: tuple[Country, ...] = (
     Country("au", "show_au", AU, prepare_au, add_au_yield_lines),
     Country("fi", "show_fi", FI, prepare_fi, add_fi_yield_lines),
     Country("ie", "show_ie", IE, prepare_ie, add_ie_yield_lines),
+    Country("dk", "show_dk", DK, prepare_dk, add_dk_yield_lines),
 )
 
 
@@ -2381,3 +2386,4 @@ run_jp = partial(run_euro_nation, "jp")  # not a euro-area nation, but drawn by 
 run_au = partial(run_euro_nation, "au")
 run_fi = partial(run_euro_nation, "fi")
 run_ie = partial(run_euro_nation, "ie")
+run_dk = partial(run_euro_nation, "dk")

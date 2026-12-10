@@ -138,7 +138,12 @@ BANK_OF_ENGLAND = InflationTarget(
         "https://www.bankofengland.co.uk/letter/2003/chancellor-letter-101203",
     ),
 )
-# Each nation's central bank, by nation key: Germany and the euro area's other nations the ECB's.
+# Each nation's central bank, by nation key: Germany and the euro area's other nations the ECB's. Denmark's the ECB's
+# too, read for the years to come alone, as the Federal Reserve's is (decision 212): Danmarks Nationalbank sets no
+# inflation target but holds the krone to the euro, which is to bring Denmark the ECB's close to 2%, in its own words
+# (https://www.nationalbanken.dk/en/what-we-do/stable-prices-monetary-policy-and-the-danish-economy/
+# learn-about-inflation-interest-rates-and-the-fixed-exchange-rate-policy, read 2026-12-10); no Danish yield less the
+# target is drawn.
 TARGETS: dict[str, InflationTarget] = {
     "cdn": BANK_OF_CANADA,
     "us": FEDERAL_RESERVE,
@@ -147,6 +152,7 @@ TARGETS: dict[str, InflationTarget] = {
     **{key: EUROPEAN_CENTRAL_BANK for key in EURO_NATION_KEYS},
     "jp": BANK_OF_JAPAN,
     "au": RESERVE_BANK_OF_AUSTRALIA,
+    "dk": EUROPEAN_CENTRAL_BANK,
 }
 
 
@@ -180,8 +186,8 @@ def _offered(key: str, config: PlotConfig) -> tuple[str, ...]:
 def market_config(key: str, config: PlotConfig, *, quiet: bool = False) -> PlotConfig:
     """Return the config nation ``key``'s yields are fetched with: each made-up real rate it offers as its nominal term.
 
-    One it does not offer is left off with a note, saying why (its market real yield of the term, or no nominal yield
-    of it), where the chart draws other yields (with none, ``plotting._warn_no_yields`` warns); ``quiet``, without.
+    One it does not offer is left off with a note, saying why (its market real yield of the term, no inflation target of
+    its central bank's, or no nominal yield of it), where the chart draws other yields (with none, ``plotting._warn_no_yields`` warns); ``quiet``, without.
     Without a made-up rate chosen, ``config`` itself.
     """
     chosen = [term for term in config.yield_terms if term in MADE_UP_TERMS]
@@ -197,6 +203,8 @@ def market_config(key: str, config: PlotConfig, *, quiet: bool = False) -> PlotC
             why = (
                 f"it has the market's {years}-year real yield (r{years})"
                 if term in LESS_TARGET_TERMS and f"r{years}" in nation.yield_terms
+                else "its central bank sets no inflation target of its own"
+                if term in LESS_TARGET_TERMS and MADE_UP_NOMINAL[term] in nation.yield_terms
                 else f"it has no {years}-year yield"
             )
             print(f"  Note: no {nation.adjective} {YIELD_TERMS[term]}: {why}; the {nation.adjective} chart is drawn without it.")

@@ -478,6 +478,18 @@ CASES: list[list[str]] = [
     ["--na:nl,ie", "--com"], ["--na:pt,ie", "--com:mortgage"], ["--na:us,ie", "--com", "--base:ie"],
     ["--na:ie", "--master:eur"], ["--irel:max:6"], ["--irx:max:6"], ["--na:ie", "--ie:top:USD800b"],
     ["--na:ie,nl", "--ie:max:9", "--nl:max:6"],
+    # Batch 14.3, decision 212: Denmark, as Ireland: --nations:dk (or dnk), its prefixes --dk: and --dnk:, its own
+    # defaults (its mortgage rates fixed over 1 to 5 and over 10 years), its two levels (f and m) and two it lacks (p,
+    # n), a yield term it lacks, t10 (none: no inflation target) and i10, its policy rates, the krone as the master and
+    # in a limit by its code and its mark, the comparison and a base with it, all fourteen nations; "--denm" and
+    # "--dkx" name no nation; "--de" still --debt.
+    ["--na:dk"], ["--na:dnk"], ["--na:ca,us,gb,de,fr,pt,it,es,nl,jp,au,fi,ie,dk"], ["--na:dk", "--dk:max:9"], ["--na:dk", "--dnk:top:4t"],
+    ["--na:dk", "--dk:d:fm"], ["--na:dk", "--dk:d:p"], ["--na:dk", "--dk:d:n"], ["--na:dk", "--dk:y:2,10"], ["--na:dk", "--dk:y:t10"],
+    ["--na:dk", "--dk:y:10,t10,i10"], ["--na:dk,fi", "--y:t10"], ["--na:dk", "--dk:mo:1-5"], ["--na:dk", "--dk:mo:var,5-10"], ["--na:dk,ie", "--mo:over10"],
+    ["--na:dk", "--mo"], ["--na:dk", "--sp"], ["--na:dk", "--policy"], ["--na:dk", "--po:target,market"], ["--na:dk", "--cpi:sa"],
+    ["--na:nl,dk", "--com"], ["--na:pt,dk", "--com:mortgage"], ["--na:us,dk", "--com", "--base:dk"], ["--na:us,dk", "--fx"],
+    ["--na:us,dk", "--master:dkk"], ["--na:us,dk", "--master:DKr"], ["--master:kr"], ["--na:us,dk", "--us:top:DKK200t"], ["--na:dk", "--dk:top:DKr4t"],
+    ["--na:dk", "--dk:top:EUR500b"], ["--denm:max:6"], ["--dkx:max:6"], ["--na:dk", "--de"], ["--na:dk,nl", "--dk:max:9", "--nl:max:6"],
 ]
 
 

@@ -33,6 +33,7 @@ from .config import (
     AU_SESSION,
     BDE_SESSION,
     BPSTAT_SESSION,
+    DK_SESSION,
     JP_SESSION,
     CANADIAN_SESSION,
     DE_SESSION,
@@ -1418,6 +1419,18 @@ def bde_get(
 ) -> requests.Response:
     """GET a Banco de España table (``euro_data.bde_download``, batch 51.3), asked once more and cached as the others are."""
     response = _session_get(BDE_SESSION, "bde", url, params, timeout=timeout)
+    assert response is not None  # only missing_ok returns None
+    return response
+
+
+def dk_get(
+    url: str,
+    params: dict | None = None,
+    *,
+    timeout: int = HTTP_TIMEOUT_SECONDS,
+) -> requests.Response:
+    """GET a Statistics Denmark data API URL (``dk_data.statbank_download``, batch 14.3), asked once more and cached as the others are."""
+    response = _session_get(DK_SESSION, "dk", url, params, timeout=timeout)
     assert response is not None  # only missing_ok returns None
     return response
 

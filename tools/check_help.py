@@ -148,6 +148,20 @@ LONGEST_OWN_LINES = 700
 MARGINS = {"cdn": ("prime-margin",), "us": ("prime-margin",), "uk": ("tracker-margin",)}
 
 
+def some_nations_ticked(boxes: dict[str, str]) -> list[tuple[bool, ...]]:
+    """The nations' boxes ticked in the combinations that can tell one rule from another: any one, two or three, all but one, all, and each currency's nations.
+
+    Every combination, until the fourteenth nation (decision 212) made them
+    16,383, doubling with each nation. What the boxes grey goes by how many
+    are ticked and whether two currencies are among them.
+    """
+    names = list(boxes)
+    currencies = {name: next(nation.currency for nation in NATIONS if nation.key == key) for name, key in boxes.items()}
+    chosen = [set(some) for count in (1, 2, 3, len(names) - 1, len(names)) for some in itertools.combinations(names, count)]
+    chosen += [{name for name in names if currencies[name] == currency} for currency in sorted(set(currencies.values()))]
+    return list(dict.fromkeys(tuple(name in some for name in names) for some in chosen))
+
+
 def check_nation_sections() -> None:
     """Each nation's panel: its controls' topics each have its section, opened by its own short paragraph, which the ⓘ shows (batch 50.3)."""
     print("-- each nation's own help (batch 50.3)")
@@ -259,9 +273,7 @@ def check_master() -> None:
     boxes = nation_boxes()
     combinations = disagreements = greyed_seen = 0
     first_disagreement = None
-    for ticked in itertools.product((False, True), repeat=len(boxes)):
-        if not any(ticked):
-            continue  # the window keeps one nation ticked
+    for ticked in some_nations_ticked(boxes):  # one at least: the window keeps one nation ticked
         for debt, gdp, interest, relative in itertools.product((False, True), repeat=4):
             flags = {**base_flags, **dict(zip(boxes, ticked)), "debt": debt, "gdp": gdp, "interest": interest, "relative": relative}
             # Plan 30.2: "Greyed while fewer than two nations are ticked, while -r has effect, and while no chart draws an amount".
@@ -302,9 +314,7 @@ def check_fx() -> None:
     currencies = {name: next(nation.currency for nation in NATIONS if nation.key == key) for name, key in boxes.items()}
     combinations = disagreements = greyed_seen = 0
     first_disagreement = None
-    for ticked in itertools.product((False, True), repeat=len(boxes)):
-        if not any(ticked):
-            continue  # the window keeps one nation ticked
+    for ticked in some_nations_ticked(boxes):  # one at least: the window keeps one nation ticked
         for fx in (False, True):
             flags = {**base_flags, **dict(zip(boxes, ticked)), "fx": fx}
             greyed = len({currencies[name] for name, on in zip(boxes, ticked) if on}) < 2

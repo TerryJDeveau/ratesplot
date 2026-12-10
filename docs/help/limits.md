@@ -8,19 +8,19 @@ In percent, as plain numbers: `--max:8`, `--min:-0.5`. A negative Min is allowed
 
 ## Top and Bottom: the right axis
 
-- **An amount** in the chart's own currency (C$ for Canada, $ for the U.S., £ for the UK, € for the euro nations, ¥ for Japan, A$ for Australia), with k, m, b or t for thousands, millions, billions or trillions; a number alone is billions: `--top:20t`, `--bottom:500` (500 billion). Under [Per capita](?help=per-capita) the amounts are per person (`--top:100k`).
+- **An amount** in the chart's own currency (C$ for Canada, $ for the U.S., £ for the UK, € for the euro nations, ¥ for Japan, A$ for Australia, DKr for Denmark), with k, m, b or t for thousands, millions, billions or trillions; a number alone is billions: `--top:20t`, `--bottom:500` (500 billion). Under [Per capita](?help=per-capita) the amounts are per person (`--top:100k`).
 - **A percentage** under [As % of GDP](?help=percent-of-gdp): `--top:150%`. An amount is refused there, a percentage elsewhere, and the boxes are cleared when the measure changes. The unit beside each box shows the currency, and is blank under % of GDP.
 
 With one of the two set, the other end is not fitted to the curves but set at a fixed default, so that this axis never mixes a limit chosen with one taken from the data: 10 billion or 100 trillion, 0.1 % or 1,000 % under % of GDP, 1 or 1 million per person (in yen a hundred times these). For a close view, set both. Both boxes are greyed while no curve is drawn on the right axis.
 
 ## A limit in another currency
 
-Top and Bottom can be given in another nation's currency by its code first: `USD20t`, `CAD5t`, `GBP2t`, `EUR3t`, `JPY400t`; `US$`, `C$`, `£`, `€` and `¥` are accepted too, and written back as the code. A `$` alone is refused, since it doesn't say whose dollars (and on a command line `$20t` is read as a variable). The chart converts the amount at the exchange rate of its End date, the latest on or before it, and the log gives the rate: a chart with a fixed End draws the same each time, one ending today follows the rate.
+Top and Bottom can be given in another nation's currency by its code first: `USD20t`, `CAD5t`, `GBP2t`, `EUR3t`, `JPY400t`, `AUD3t`, `DKK3t`; `US$`, `C$`, `£`, `€`, `¥`, `A$` and `DKr` are accepted too, and written back as the code. A `$` alone is refused, since it doesn't say whose dollars (and on a command line `$20t` is read as a variable). The chart converts the amount at the exchange rate of its End date, the latest on or before it, and the log gives the rate: a chart with a fixed End draws the same each time, one ending today follows the rate.
 
 Every rate goes through the U.S. dollar; [Exchange rates](?help=exchange-rates) draws them:
 
-- **From 1971:** the Federal Reserve Board's daily rates (H.10), on FRED: [Canadian dollars](https://fred.stlouisfed.org/series/DEXCAUS) and [pounds](https://fred.stlouisfed.org/series/DEXUSUK) from 1971-01-04, [euros](https://fred.stlouisfed.org/series/DEXUSEU) from 1999-01-04, [yen](https://fred.stlouisfed.org/series/DEXJPUS) and [Australian dollars](https://fred.stlouisfed.org/series/DEXUSAL) from 1971-01-04; before the euro, the [Deutsche mark](https://fred.stlouisfed.org/series/EXGEUS) (monthly averages) at its fixed 1.95583 marks to the euro. FRED adds the H.10 rates once a week, a week or two behind.
-- **After FRED's last day:** the Bank of Canada's [daily exchange rates](https://www.bankofcanada.ca/rates/exchange/daily-exchange-rates/), through the Canadian dollar, published each business day about 16:30 ET, so a chart ending today is converted at the last business day's rate; the log names the source of each rate it gives.
+- **From 1971:** the Federal Reserve Board's daily rates (H.10), on FRED: [Canadian dollars](https://fred.stlouisfed.org/series/DEXCAUS) and [pounds](https://fred.stlouisfed.org/series/DEXUSUK) from 1971-01-04, [euros](https://fred.stlouisfed.org/series/DEXUSEU) from 1999-01-04, [yen](https://fred.stlouisfed.org/series/DEXJPUS) and [Australian dollars](https://fred.stlouisfed.org/series/DEXUSAL) and [Danish kroner](https://fred.stlouisfed.org/series/DEXDNUS) from 1971-01-04; before the euro, the [Deutsche mark](https://fred.stlouisfed.org/series/EXGEUS) (monthly averages) at its fixed 1.95583 marks to the euro. FRED adds the H.10 rates once a week, a week or two behind.
+- **After FRED's last day:** the Bank of Canada's [daily exchange rates](https://www.bankofcanada.ca/rates/exchange/daily-exchange-rates/), through the Canadian dollar, published each business day about 16:30 ET, so a chart ending today is converted at the last business day's rate; the log names the source of each rate it gives. The Bank has no rate of the krone: those days are the euro's, at the krone's last price in euros ([Exchange rates](?help=exchange-rates)).
 - **The pound before 1971:** U.S. dollars per pound, monthly from 1791, from the Bank of England's dataset "A millennium of macroeconomic data" ([research datasets](https://www.bankofengland.co.uk/statistics/research-datasets)).
 - **The Canadian dollar before 1971:** from 1858 at the gold par of $4.86⅔ to the pound; 1913 to 1962 each year's average from Historical Statistics of Canada (table J562); 1963 to 1970 the millennium dataset's monthly rate against the pound.
 - **The euro before 1971:** the mark's official parities with the U.S. dollar from 1948-06-21 (3⅓ marks to the dollar, then 4.20 from 1949-09-19 and 4.00 from 1961-03-06), and 1963 to 1970 the millennium dataset's rate against the pound, each at 1.95583 marks to the euro.
@@ -39,7 +39,7 @@ A box dragged over a chart sets that chart's limits from its height, and Start a
 
 ## Each nation's own
 
-The limits are each nation's own, under its chart in the window and in its section on the page ([Canada](?help=canada), [the United States](?help=united-states), [the United Kingdom](?help=united-kingdom), [Germany](?help=germany), [France](?help=france), [Portugal](?help=portugal), [Italy](?help=italy), [Spain](?help=spain), [the Netherlands](?help=netherlands), [Japan](?help=japan), [Australia](?help=australia), [Finland](?help=finland), [Ireland](?help=ireland)). On the command line a limit with no prefix is for every chart (`--max:8`); a nation's prefix sets its chart alone (`--us:max:8`, `--cdn:top:5t`). Each nation's Top and Bottom are in its own currency:
+The limits are each nation's own, under its chart in the window and in its section on the page ([Canada](?help=canada), [the United States](?help=united-states), [the United Kingdom](?help=united-kingdom), [Germany](?help=germany), [France](?help=france), [Portugal](?help=portugal), [Italy](?help=italy), [Spain](?help=spain), [the Netherlands](?help=netherlands), [Japan](?help=japan), [Australia](?help=australia), [Finland](?help=finland), [Ireland](?help=ireland), [Denmark](?help=denmark)). On the command line a limit with no prefix is for every chart (`--max:8`); a nation's prefix sets its chart alone (`--us:max:8`, `--cdn:top:5t`). Each nation's Top and Bottom are in its own currency:
 
 ### Canada
 
@@ -92,3 +92,7 @@ Top and Bottom are in euros, €, with k, m, b or t for thousands to trillions; 
 ### Ireland
 
 Top and Bottom are in euros, €, with k, m, b or t for thousands to trillions; a number alone is billions: `--ie:top:800b`. Amounts before 1999 are Irish pounds at 0.787564 to the euro, so a limit is in euros throughout. Another nation's currency is named by its code (USD800b), converted at the chart's End date.
+
+### Denmark
+
+Top and Bottom are in Danish kroner, DKr, with k, m, b or t for thousands to trillions; a number alone is billions: `--dk:top:4t`. Another nation's currency is named by its code (EUR500b), converted at the chart's End date.

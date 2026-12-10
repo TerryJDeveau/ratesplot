@@ -186,7 +186,7 @@ from .euro_data import (
     BDE_YIELD_TABLE,
     BPSTAT_BAKED_SOURCE,
     BPSTAT_YIELD_DATASET,
-    EURO_NATIONS,
+    EUROSTAT_NATIONS,
     WEBSTAT_BAKED_SOURCE,
     bde_download,
     bpstat_download,
@@ -211,6 +211,7 @@ from .au_data import (
     rba_download,
     sheets_download,
 )
+from .dk_data import CERTIFICATES_RATE, DESTR, DISCOUNT_RATE, PRE_DESTR, STATBANK_BAKED_SOURCE, STATBANK_RATES_TABLE, STATBANK_SERIES_READ, statbank_download
 from .jp_data import (
     BOJ_BAKED_SOURCE,
     BOJ_SERIES_READ,
@@ -3094,6 +3095,7 @@ _FRED_SERIES_TITLES = {
     "JPNNGDP": "Gross Domestic Product for Japan (billions of yen, seasonally adjusted annual rate); quarterly",
     "POPTOTJPA647NWDB": "Population, Total for Japan; annual",
     "DEXUSAL": "U.S. Dollars to Australian Dollar Spot Exchange Rate; daily",
+    "DEXDNUS": "Danish Kroner to U.S. Dollar Spot Exchange Rate; daily",
     "POPTOTAUA647NWDB": "Population, Total for Australia; annual",
     # The balance of payments (batch 23, ``payments``), read from each series' page 2026-11-11.
     "IEAX": "Exports of goods and services and income receipts (credits); quarterly",
@@ -3109,9 +3111,9 @@ _FRED_SERIES_TITLES = {
     # third stage) and the 10-year yield (its fourth; Portugal's from BPstat since 9.13, none on FRED), each read from
     # its page (France's 2026-11-21 and 2026-11-22).
     **{nation.cpi_history_series: f"Consumer Price Indices (CPIs, HICPs), COICOP 1999: Consumer Price Index: Total for {nation.name}; monthly"
-       for nation in EURO_NATIONS.values()},
+       for nation in EUROSTAT_NATIONS.values()},
     **{code: f"Interest Rates: Long-Term Government Bond Yields: 10-Year: Main (Including Benchmark) for {nation.name}; monthly"
-       for nation in EURO_NATIONS.values() for code in nation.yield_series.values()},
+       for nation in EUROSTAT_NATIONS.values() for code in nation.yield_series.values()},
 }
 
 
@@ -3124,7 +3126,7 @@ def fred_baked_codes() -> list[str]:
         US_MONTHLY_EFFECTIVE_SERIES, US_TARGET_SERIES, *US_TARGET_RANGE_SERIES, US_MARKET_SERIES, *US_MORTGAGE_SERIES.values(),
         FRED_CDN_GDP_SERIES, *FX_SERIES,
         *(code for pair in (*US_PAYMENTS_SERIES.values(), *US_OLD_PAYMENTS_SERIES.values()) for code in pair), US_OLD_BALANCE_SERIES,
-        *(code for nation in EURO_NATIONS.values() for code in (nation.cpi_history_series, *nation.yield_series.values())),
+        *(code for nation in EUROSTAT_NATIONS.values() for code in (nation.cpi_history_series, *nation.yield_series.values())),
         JP_GDP_SERIES, JP_POPULATION_SERIES, AU_POPULATION_SERIES,
     })
 
@@ -3165,7 +3167,7 @@ def bake_fred_history(folder: Path | None = None, *, accept_withdrawn: bool = Fa
 # series' answer 2026-10-22. A series read but not named here stops the bake (KeyError).
 # The euro-area nations' mortgage bands (``rates.EURO_MORTGAGE_SERIES``) in the words of the ECB's titles, read from each
 # series' answer (France's 2026-11-22, Portugal's variable rate and Italy's bands the same day, Spain's and the
-# Netherlands' 2026-11-23, Finland's and Ireland's 2026-12-10).
+# Netherlands' 2026-11-23, Finland's, Ireland's and Denmark's 2026-12-10).
 _EURO_MORTGAGE_BANDS = {
     "1-5": "fixation period of over one & up to five years",
     "5-10": "fixation period of over five & up to ten years",
@@ -3198,17 +3200,17 @@ _ECB_SERIES_TITLES = {
     # The euro area's nations after Germany (batch 14.3's fourth stage, ``euro_data``, ``rates``), read from each
     # series' answer (France's 2026-11-22).
     **{f"{nation.ecb_annual_debt[0]}.{nation.ecb_annual_debt[1]}": f"Government debt (consolidated), {nation.name}, general government; annual"
-       for nation in EURO_NATIONS.values()},
+       for nation in EUROSTAT_NATIONS.values()},
     **{f"{DE_MORTGAGE_FLOW}.{code}":
        f"Bank interest rates on loans to households for house purchase, {_EURO_MORTGAGE_BANDS[term]} (new business), {nation.name}; monthly"
-       for key, nation in EURO_NATIONS.items() for term, code in EURO_MORTGAGE_SERIES[key].items()},
+       for key, nation in EUROSTAT_NATIONS.items() for term, code in EURO_MORTGAGE_SERIES[key].items()},
 }
 
 
 def ecb_baked_series() -> dict[str, tuple[str, str, str]]:
     """Every ECB Data Portal series the program reads, by its file's name (``FLOW.KEY``): its flow, key and unit. The annual debt (``de_data``, ``euro_data``); the policy, market and mortgage rates (``rates``), Germany's and each euro-area nation's after it."""
     series = [ECB_ANNUAL_DEBT, DE_POLICY_FIXED, DE_POLICY_MINIMUM_BID, DE_EONIA, DE_ESTR,
-              *(nation.ecb_annual_debt for nation in EURO_NATIONS.values()),
+              *(nation.ecb_annual_debt for nation in EUROSTAT_NATIONS.values()),
               *((DE_MORTGAGE_FLOW, key, DE_MORTGAGE_UNIT)
                 for key in (*DE_MORTGAGE_SERIES.values(), *(code for bands in EURO_MORTGAGE_SERIES.values() for code in bands.values())))]
     return {f"{flow}.{key}": (flow, key, unit) for flow, key, unit in sorted(series)}
@@ -3298,14 +3300,14 @@ _EUROSTAT_SERIES_TITLES = {
                  "(dated here by the year's last day, as every period is; de_data dates it by 1 January)",
     # The euro area's nations after Germany (batch 14.3's fourth stage, ``de_data.EURO_EUROSTAT_SERIES_READ``), read
     # from each dataset's answer (France's 2026-11-22).
-    **{code: title for nation in EURO_NATIONS.values() for code, title in _euro_eurostat_titles(nation.geo, nation.name)},
+    **{code: title for nation in EUROSTAT_NATIONS.values() for code, title in _euro_eurostat_titles(nation.geo, nation.name)},
     # The convergence yields read (decision 178, Italy's before the OECD's; ``de_data.EURO_CONVERGENCE_YIELD_READ``), from
     # its answer 2026-11-22; Finland's alone (decision 210), from its answer 2026-12-10.
     **{f"irt_lt_mcby_m.{nation.geo}": f"EMU convergence criterion series - monthly data: EMU convergence criterion bond yields, "
                                        f"{nation.name}; monthly"
-       for nation in EURO_NATIONS.values() if nation.geo in EURO_CONVERGENCE_YIELD_GEOS},
+       for nation in EUROSTAT_NATIONS.values() if nation.geo in EURO_CONVERGENCE_YIELD_GEOS},
     # Spain's regional level (decision 180, ``de_data.EURO_STATE_LEVEL_READ``): Eurostat's labels, as Germany's S1312.
-    **{code: title for nation in EURO_NATIONS.values() if "p" in nation.level_sectors for code, title in (
+    **{code: title for nation in EUROSTAT_NATIONS.values() if "p" in nation.level_sectors for code, title in (
         (f"gov_10q_ggdebt.{nation.geo}.S1312",
          f"Quarterly government debt: Government consolidated gross debt, State government, {nation.name}; quarterly"),
         (f"gov_10a_main.{nation.geo}.S1312",
@@ -3616,7 +3618,7 @@ def bpstat_baked_series() -> dict[str, str]:
     return dict(sorted(
         (series_id, f"Yield on Treasury bonds with fixed rate and residual maturity of {_BPSTAT_TERM_WORDS[column]}, "
                     f"{nation.name}; daily")
-        for nation in EURO_NATIONS.values() if nation.daily_source == BPSTAT_BAKED_SOURCE
+        for nation in EUROSTAT_NATIONS.values() if nation.daily_source == BPSTAT_BAKED_SOURCE
         for column, series_id in nation.daily_yields.items()
     ))
 
@@ -3656,7 +3658,7 @@ def webstat_baked_series() -> dict[str, str]:
     return dict(sorted(
         (key, f"Benchmark bond - French {column.split('-')[0]} year{'' if column == '1-Year' else 's'} Constant Maturity "
               f"Treasury average (TEC {column.split('-')[0]}); daily")
-        for nation in EURO_NATIONS.values() if nation.daily_source == WEBSTAT_BAKED_SOURCE
+        for nation in EUROSTAT_NATIONS.values() if nation.daily_source == WEBSTAT_BAKED_SOURCE
         for column, key in nation.daily_yields.items()
     ))
 
@@ -3701,7 +3703,7 @@ def bde_baked_series() -> dict[str, str]:
     return dict(sorted(
         (code, f"Interest rates. Secondary market for Spanish securities. {_BDE_TERM_WORDS[column]}-year bond yield "
                "(daily data)")
-        for nation in EURO_NATIONS.values() if nation.daily_source == BDE_BAKED_SOURCE
+        for nation in EUROSTAT_NATIONS.values() if nation.daily_source == BDE_BAKED_SOURCE
         for column, code in nation.daily_yields.items()
     ))
 
@@ -3744,6 +3746,55 @@ def bake_bde_history(folder: Path | None = None, *, accept_withdrawn: bool = Fal
         )
 
     return _bake_live_series(BDE_BAKED_SOURCE, bde_baked_series(), download, comment, folder, accept_withdrawn)
+
+
+# Each of Statistics Denmark's series the program reads (``dk_data``), in the words of its table DNRENTD (read 2026-12-10).
+_STATBANK_TITLES = {
+    DISCOUNT_RATE: "The Nationalbanks official rates - Discount rate (Aug. 1987-)",
+    CERTIFICATES_RATE: "The Nationalbanks official rates - Certificates of deposit (Jan 1992-)",
+    PRE_DESTR: "Reference interest rate - preDESTR, rate (March 2017 - March 2022)",
+    DESTR: "DESTR Reference interest rate published by Danmarks Nationalbank",
+}
+
+
+def statbank_baked_codes() -> list[str]:
+    """The names of Statistics Denmark's baked files: every series read (``dk_data.STATBANK_SERIES_READ``), by code."""
+    return sorted(STATBANK_SERIES_READ)
+
+
+def bake_statbank_history(folder: Path | None = None, *, accept_withdrawn: bool = False) -> list[SeriesBake]:
+    """Bake every Statistics Denmark series the program reads, whole, into ``ratesplot/data/statbank/`` (batch 14.3, decision 212).
+
+    As every live source is baked (``_bake_live_series``: ``folder``,
+    ``accept_withdrawn``, what is printed and returned). Each series as
+    ``dk_data.parse_statbank`` reads it: each day dated by itself, in percent,
+    from its first day to its last, a day without a figure left out. One request gives
+    them all (about a minute), so if it fails every series keeps its file.
+    """
+    print("Baking Statistics Denmark's series …")
+    table: list[pd.DataFrame | Exception] = []
+
+    def download(code: str) -> pd.Series:
+        if not table:
+            try:
+                table.append(statbank_download(STATBANK_SERIES_READ))
+            except Exception as exc:
+                table.append(exc)
+        if isinstance(table[0], Exception):
+            raise table[0]
+        return table[0][code].dropna()
+
+    def comment(code: str, title: str) -> str:
+        return (
+            f"Statistics Denmark, table {STATBANK_RATES_TABLE} (Danmarks Nationalbank's figures), series {code}: {title}; business days.\n"
+            "Every value the table gives on the series' own days (0 outside them, which is no figure), as ratesplot.dk_data reads it:\n"
+            "each day dated by itself, in percent.\n"
+            "Written by tools/bake_archives.py --only statbank (ratesplot.bake), read by ratesplot.baked;\n"
+            "not edited by hand."
+        )
+
+    titles = {code: _STATBANK_TITLES[code] for code in statbank_baked_codes()}
+    return _bake_live_series(STATBANK_BAKED_SOURCE, titles, download, comment, folder, accept_withdrawn)
 
 
 # Japan's three new sources (batch 14.3, decision 188): the Ministry of Finance's yields, the Bank of Japan's series

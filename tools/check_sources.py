@@ -61,7 +61,7 @@ import pandas as pd
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from ratesplot import announced, au_data, bake, baked, cdn_data, de_archive_data, de_data, euro_data, fx, jp_data, latest, payments, prices, rates, uk_archive_data, uk_data, us_data  # noqa: E402
+from ratesplot import announced, au_data, bake, baked, cdn_data, de_archive_data, de_data, dk_data, euro_data, fx, jp_data, latest, payments, prices, rates, uk_archive_data, uk_data, us_data  # noqa: E402
 from ratesplot.cli import parse_args  # noqa: E402
 from ratesplot.config import (  # noqa: E402
     CDN_DEBT_COLUMN,
@@ -85,6 +85,7 @@ from ratesplot.config import (  # noqa: E402
     YIELD_TERMS,
     PlotConfig,
     component_column,
+    nation_by_key,
 )
 from ratesplot.frames import at_quarter_end  # noqa: E402
 from ratesplot.http import fetch_fred_csv  # noqa: E402
@@ -695,6 +696,17 @@ def _euro_population(nation: euro_data.EuroNation, _config: PlotConfig) -> tuple
     return _last(people), f"{people.iloc[-1] / 1e6:.2f} million, from {people.index[0]:%Y-%m-%d}; a quarter dated by its middle"
 
 
+def _in_its_currency(nation: euro_data.EuroNation, run: Callable[[PlotConfig], tuple[pd.Timestamp | None, str]]) -> Callable[[PlotConfig], tuple[pd.Timestamp | None, str]]:
+    """``run``, its note's amounts marked with the nation's currency where it is not the euro (Denmark's, decision 212)."""
+    symbol = nation_by_key(nation.key).currency_symbol
+
+    def marked(config: PlotConfig) -> tuple[pd.Timestamp | None, str]:
+        last, note = run(config)
+        return last, note.replace("€", symbol)
+
+    return run if symbol == "€" else marked
+
+
 def _euro_payments(nation: euro_data.EuroNation, _config: PlotConfig) -> tuple[pd.Timestamp | None, str]:
     """Batch 14.3's second stage: the nation's current account as the program reads it (``payments.fetch_payments``), its newest four-quarter sums."""
     frame = payments.fetch_payments(nation.key, "current").set_index("DATE")
@@ -748,7 +760,7 @@ def _euro_joins(nation: euro_data.EuroNation, _config: PlotConfig) -> tuple[pd.T
     levels' yearly interest against the total's.
     """
     notes = []
-    # The OECD's 10-year on FRED: drawn for each nation but Finland, whose 10-year is Eurostat's (decision 210; measured
+    # The OECD's 10-year on FRED: drawn for each nation but Finland and Denmark, whose 10-year is Eurostat's (decisions 210, 212; measured
     # against the OECD's below, as every nation's), and Portugal, whose daily 10-year (BPstat, 9.13) is measured
     # against it instead, month by month, as France's (9.14) and Spain's (9.25) are after their daily ones begin.
     code = nation.yield_series.get("10-Year", f"IRLTLT01{nation.geo}M156N")
@@ -790,6 +802,26 @@ _EURO_BAND_NAMES = {
     "1-5": ("1_5", "fixed over 1 to 5 years"), "5-10": ("5_10", "fixed over 5 to 10 years"), "over10": ("10", "fixed over 10 years"),
     "var": ("_var", "variable or fixed up to 1 year"),
 }
+
+
+def _dk_rates_note(_config: PlotConfig) -> tuple[pd.Timestamp | None, str]:
+    """Statistics Denmark's four series as drawn, each with its days (``dk_data``, decision 212): the newest the certificates' rate's."""
+    discount, certificates = dk_data.policy_rates()
+    trial, destr = dk_data.overnight_rates()
+    return _last(certificates), "; ".join(
+        f"{name} {values.index[0]:%Y-%m-%d} to {values.index[-1]:%Y-%m-%d}, {len(values)} days, last {values.iloc[-1]:g}"
+        for name, values in (("certificates of deposit", certificates), ("discount rate before them", discount), ("DESTR", destr), ("pre-DESTR", trial)))
+
+
+def _dk_checks() -> tuple[Check, ...]:
+    """Denmark's checks (batch 14.3, decision 212): the euro nations' (``euro_data``), and its own policy and overnight rates (``dk_data``)."""
+    nation = euro_data.DENMARK
+    return (
+        *(replace(check, run=_in_its_currency(nation, check.run)) for check in _euro_checks(nation)),
+        Check("dst_dk_policy", "Statistics Denmark DNRENTD, Danmarks Nationalbank's policy rate (daily)", DAILY, _rate(rates.dk_policy_target)),
+        Check("dst_dk_overnight", "Statistics Denmark DNRENTD, DESTR and its forerunner (daily; the market's)", DAILY, _rate(rates.dk_policy_market)),
+        Check("dst_dk_series", "Statistics Denmark DNRENTD, each series' own days", DAILY, _dk_rates_note),
+    )
 
 
 def _euro_checks(nation: euro_data.EuroNation) -> tuple[Check, ...]:
@@ -1197,6 +1229,8 @@ CHECKS: tuple[Check, ...] = (
     Check("de_fred", "FRED German series still to be measured (a note)", None, _de_fred),
     # The euro area's nations after Germany (batch 14.3, ``euro_data``): each one's checks.
     *(check for nation in euro_data.EURO_NATIONS.values() for check in _euro_checks(nation)),
+    # Denmark (batch 14.3, decision 212), beside the euro area.
+    *_dk_checks(),
     # Japan (batch 14.3, ``jp_data``).
     *_jp_checks(),
     # Australia (batch 14.3, ``au_data``).
