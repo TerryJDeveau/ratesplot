@@ -265,6 +265,11 @@ ABS_RELEASE_PAGES = {
     "income": ABS_SITE + "/statistics/economy/national-accounts/australian-national-accounts-national-income-expenditure-and-product/latest-release",
 }
 
+# Statistics Denmark's data API (no key; Terry's decision 205, 2026-12-09; CC BY 4.0, the source named with the table's
+# code): one table's cells by the codes of its variables, CSV (``dk_data``). Denmark's policy and overnight rates, its
+# table DNRENTD.
+STATBANK_DATA_URL = "https://api.statbank.dk/v1/data/{table}/CSV"
+
 # Each source's name in the message log, by the host its requests go to: a
 # source that fails gets one warning per drawing, which names it once (batch
 # 19.4, Terry's decision 53, 2026-10-22; ``http.drawing_downloads``). Each
@@ -293,6 +298,7 @@ SOURCE_NAMES = {
     "www.rba.gov.au": "Reserve Bank of Australia",
     "data.api.abs.gov.au": "ABS",
     "www.abs.gov.au": "ABS",
+    "api.statbank.dk": "Statistics Denmark",
 }
 
 _BROWSER_HEADERS = {
@@ -342,6 +348,9 @@ JP_SESSION = requests.Session()
 AU_SESSION = requests.Session()
 ABS_API_SESSION = requests.Session()
 ABS_API_SESSION.headers.update({"Accept": "application/vnd.sdmx.data+csv"})
+# Statistics Denmark (batch 14.3, decision 212): a session of its own with python-requests' own headers, as it was
+# measured (2026-12-10); never varied.
+DK_SESSION = requests.Session()
 # The quote feed is an extra: one quick try (asked once more only as every
 # request is, RETRY_WAIT_SECONDS), then the chart is drawn without it (with a
 # warning).

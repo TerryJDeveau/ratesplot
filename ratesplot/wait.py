@@ -91,6 +91,7 @@ _STARTING_HOST_SECONDS = {
     "api.statistiken.bundesbank.de": 0.5,
     "data-api.ecb.europa.eu": 0.5,
     "ec.europa.eu": 1.5,
+    "api.statbank.dk": 5.0,  # about 5 s whatever is asked (measured 2026-12-10)
 }
 _UNKNOWN_HOST_SECONDS = 1.0
 # How many requests each nation's default chart asks of each host, counted cold

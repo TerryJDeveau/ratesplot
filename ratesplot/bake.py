@@ -211,6 +211,7 @@ from .au_data import (
     rba_download,
     sheets_download,
 )
+from .dk_data import CERTIFICATES_RATE, DESTR, DISCOUNT_RATE, PRE_DESTR, STATBANK_BAKED_SOURCE, STATBANK_RATES_TABLE, STATBANK_SERIES_READ, statbank_download
 from .jp_data import (
     BOJ_BAKED_SOURCE,
     BOJ_SERIES_READ,
@@ -3744,6 +3745,55 @@ def bake_bde_history(folder: Path | None = None, *, accept_withdrawn: bool = Fal
         )
 
     return _bake_live_series(BDE_BAKED_SOURCE, bde_baked_series(), download, comment, folder, accept_withdrawn)
+
+
+# Each of Statistics Denmark's series the program reads (``dk_data``), in the words of its table DNRENTD (read 2026-12-10).
+_STATBANK_TITLES = {
+    DISCOUNT_RATE: "The Nationalbanks official rates - Discount rate (Aug. 1987-)",
+    CERTIFICATES_RATE: "The Nationalbanks official rates - Certificates of deposit (Jan 1992-)",
+    PRE_DESTR: "Reference interest rate - preDESTR, rate (March 2017 - March 2022)",
+    DESTR: "DESTR Reference interest rate published by Danmarks Nationalbank",
+}
+
+
+def statbank_baked_codes() -> list[str]:
+    """The names of Statistics Denmark's baked files: every series read (``dk_data.STATBANK_SERIES_READ``), by code."""
+    return sorted(STATBANK_SERIES_READ)
+
+
+def bake_statbank_history(folder: Path | None = None, *, accept_withdrawn: bool = False) -> list[SeriesBake]:
+    """Bake every Statistics Denmark series the program reads, whole, into ``ratesplot/data/statbank/`` (batch 14.3, decision 212).
+
+    As every live source is baked (``_bake_live_series``: ``folder``,
+    ``accept_withdrawn``, what is printed and returned). Each series as
+    ``dk_data.parse_statbank`` reads it: each day dated by itself, in percent,
+    from its first day to its last, a day without a figure left out. One request gives
+    them all (about a minute), so if it fails every series keeps its file.
+    """
+    print("Baking Statistics Denmark's series …")
+    table: list[pd.DataFrame | Exception] = []
+
+    def download(code: str) -> pd.Series:
+        if not table:
+            try:
+                table.append(statbank_download(STATBANK_SERIES_READ))
+            except Exception as exc:
+                table.append(exc)
+        if isinstance(table[0], Exception):
+            raise table[0]
+        return table[0][code].dropna()
+
+    def comment(code: str, title: str) -> str:
+        return (
+            f"Statistics Denmark, table {STATBANK_RATES_TABLE} (Danmarks Nationalbank's figures), series {code}: {title}; business days.\n"
+            "Every value the table gives on the series' own days (0 outside them, which is no figure), as ratesplot.dk_data reads it:\n"
+            "each day dated by itself, in percent.\n"
+            "Written by tools/bake_archives.py --only statbank (ratesplot.bake), read by ratesplot.baked;\n"
+            "not edited by hand."
+        )
+
+    titles = {code: _STATBANK_TITLES[code] for code in statbank_baked_codes()}
+    return _bake_live_series(STATBANK_BAKED_SOURCE, titles, download, comment, folder, accept_withdrawn)
 
 
 # Japan's three new sources (batch 14.3, decision 188): the Ministry of Finance's yields, the Bank of Japan's series

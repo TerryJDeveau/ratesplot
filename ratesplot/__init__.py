@@ -51,6 +51,8 @@ euro_data         the euro area's nations after Germany (batch 14.3): France, Po
                   Italy, Spain, the Netherlands, Finland and Ireland on Germany's code
                   paths, each one's code in the same queries
                   (EuroNation, EURO_NATIONS)
+dk_data           Statistics Denmark's fetch for Denmark's policy and overnight rates
+                  (batch 14.3); the rest of its chart is euro_data's
 de_archive_data   baked German history: the Bundesbank's yield on public debt
                   securities before 1972 (rewritten by tools/bake_archives.py)
 uk_archive_data   baked UK history from the Bank of England's "A millennium of
