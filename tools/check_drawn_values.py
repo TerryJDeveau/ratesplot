@@ -898,12 +898,11 @@ def made_up_target(nation: str, day: pd.Timestamp) -> float | None:
     """The inflation target of ``nation``'s central bank in force on ``day``, as the bank set it; None before its first."""
     if nation == "cdn":
         # Bank of Canada Review, March 1991: from 26 February 1991, 3% by the end of 1992, 2 1/2 by mid-1994, 2 by the end
-        # of 1995, the path between them a straight line as the Bank's chart drew it; 2 since.
-        steps = [("1992-12-31", 3.0), ("1994-06-30", 2.5), ("1995-12-31", 2.0)]
-        if day < pd.Timestamp("1991-02-26"):
+        # of 1995, the path between them a straight line as the Bank's chart drew it; before the first the midpoint of
+        # the band that chart drew for the interim, 4.8 that day and 3.8 at the end of 1991 (read off it); 2 since.
+        steps = [("1991-02-26", 4.8), ("1991-12-31", 3.8), ("1992-12-31", 3.0), ("1994-06-30", 2.5), ("1995-12-31", 2.0)]
+        if day < pd.Timestamp(steps[0][0]):
             return None
-        if day <= pd.Timestamp(steps[0][0]):
-            return 3.0
         for (since, was), (until, becomes) in zip(steps, steps[1:]):
             if day <= pd.Timestamp(until):
                 share = (day - pd.Timestamp(since)) / (pd.Timestamp(until) - pd.Timestamp(since))
