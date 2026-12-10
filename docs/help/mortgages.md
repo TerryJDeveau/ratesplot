@@ -1,6 +1,6 @@
 # Mortgage rates
 
-Rates on loans for buying a home, in percent a year, drawn on the left axis as dashed steps: each in the colour of the bond yield of its term where the program has one (the 5-year mortgage as the 5-year yield), the variable rates dash-dotted, the prime rate dotted. Mortgage rates draws them; Mortgage terms chooses the terms: by default the U.S. 30-year, Canada's 5-year, all five of the UK's, the three fixed periods of Germany, France, Italy and the Netherlands, and the variable rate of Portugal and Spain. A term is drawn on its own nation's chart only.
+Rates on loans for buying a home, in percent a year, drawn on the left axis as dashed steps: each in the colour of the bond yield of its term where the program has one (the 5-year mortgage as the 5-year yield), the variable rates dash-dotted, the prime rate dotted. Mortgage rates draws them; Mortgage terms chooses the terms: by default the U.S. 30-year, Canada's 5-year, all five of the UK's, the three fixed periods of Germany, France, Italy and the Netherlands, and the variable rate of Portugal, Spain and Finland. A term is drawn on its own nation's chart only.
 
 The kind of rate differs from nation to nation, so a level on one chart isn't the same measure as on another: survey averages of the rates offered in the U.S., the major banks' posted rates in Canada, quoted rates in the UK, and averages of the rates on new loans in Germany and the other euro nations.
 
@@ -80,6 +80,13 @@ None. Japan's mortgage rates are published by the Japan Housing Finance Agency (
 ## Australia
 
 None for now (Terry, 2026-12-01). The Reserve Bank's tables of lending rates carry other firms' data, CANSTAR's (F5) and APRA's (F6), which the Bank's terms leave to them; the comparison of mortgage rates leaves Australia off, with a note.
+
+## Finland
+
+variable, ticked at the start: the ECB's rate on new loans to households in Finland for house purchase, at a variable rate or one fixed for up to a year, monthly from 2000-01, none missing. 1–5y from 2000-01, 5–10y and over 10y from 2003-01 are offered beside it. The ECB flags the figures before 2003 as estimates.
+
+- **The variable rate, from 2000-01.** The ECB's bank interest rate statistics for Finland, as Portugal's: the rate on new loans to households for house purchase at a variable rate or fixed for up to a year ([variable or up to 1 year](https://data.ecb.europa.eu/data/datasets/MIR/MIR.M.FI.B.A2C.F.R.A.2250.EUR.N)). It is what most Finnish borrowers take: 94% of new housing loans in January 2026 had a Euribor as their reference rate ([the Bank of Finland](https://www.suomenpankki.fi/en/statistics/statistical-news/mfi-balance-sheet/2026/average-interest-rate-on-housing-loans-has-levelled-off/)). The legend says "(new loans, avg.)". It moves by 0.91 points at most from one month to the next (2008-12), and is the comparison chart's mortgage rate for Finland.
+- **The fixed rates.** The same statistics by the period the rate is fixed for: [over 1 to 5 years](https://data.ecb.europa.eu/data/datasets/MIR/MIR.M.FI.B.A2C.I.R.A.2250.EUR.N) from 2000-01, [over 5 to 10](https://data.ecb.europa.eu/data/datasets/MIR/MIR.M.FI.B.A2C.O.R.A.2250.EUR.N) and [over 10](https://data.ecb.europa.eu/data/datasets/MIR/MIR.M.FI.B.A2C.P.R.A.2250.EUR.N) from 2003-01, every month there. Few loans are made at them, and they jump about more: over 5 to 10 years by up to 1.57 points from one month to the next (2023-10).
 
 ## How the program keeps these figures
 

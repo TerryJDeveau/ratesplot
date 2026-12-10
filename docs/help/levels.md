@@ -1,6 +1,6 @@
 # Debt and interest by level of government
 
-With a level ticked in a nation's panel, its chart draws [debt](?help=debt) and [interest](?help=interest) for each level ticked instead of the nation's total, each level a line of its own. None ticked draws the totals. The levels each nation offers are its own: Canada's federal, provincial, municipal and non-federal (provincial and municipal together); the U.S.' federal, state, local, and state and local together; the UK's central and local; Germany's federal, Länder, local, and Länder and local together; Spain's central, regional (its autonomous communities), local, and regional and local together; France's, Portugal's, Italy's and the Netherlands' central and local; Japan's central and local, its debt alone (the Bank of Japan's flow of funds; no interest is drawn for Japan). The euro area's nations after Germany are described on their own pages.
+With a level ticked in a nation's panel, its chart draws [debt](?help=debt) and [interest](?help=interest) for each level ticked instead of the nation's total, each level a line of its own. None ticked draws the totals. The levels each nation offers are its own: Canada's federal, provincial, municipal and non-federal (provincial and municipal together); the U.S.' federal, state, local, and state and local together; the UK's central and local; Germany's federal, Länder, local, and Länder and local together; Spain's central, regional (its autonomous communities), local, and regional and local together; France's, Portugal's, Italy's, the Netherlands' and Finland's central and local; Japan's central and local, its debt alone (the Bank of Japan's flow of funds; no interest is drawn for Japan). The euro area's nations after Germany are described on their own pages.
 
 A level's figures are that government's own. Debt one level owes another is in the borrower's figures, but netted out of the total where the total is consolidated, so the levels need not add up to the total, and usually add up to more. The same holds for interest.
 
@@ -102,6 +102,13 @@ National and State & local ("n", the states, territories and local governments t
 
 - **Debt, from 1988-Q2.** The ABS's financial accounts (5232.0), each level's liabilities in loans and debt securities, amounts outstanding at each quarter's end, as for the total ([Aggregate public debt](?help=debt)): the national government's (table 30) and state and local government's (table 32). In 2026-Q2 A$928.2 billion and A$551.4 billion, against the total's A$1,477.2 billion.
 - **Interest, from 1973-Q2.** The ABS's national accounts (5206.0), each level's interest payable on its debt ("other interest"), from 1972-Q3: the national government's (table 18), and state and local government's to the other sectors and to the Commonwealth (table 19). The sum of four quarters: A$38.4 billion and A$19.8 billion in the year to 2026-Q2.
+
+## Finland
+
+Central and Local: no state level, and the social security funds are no level of the chart. None ticked, the default, draws the totals. Eurostat's figures by subsector: debt quarterly from 2000, interest yearly from 1975, where the total's begins in 1999.
+
+- **Debt.** Eurostat's dataset [gov_10q_ggdebt](https://ec.europa.eu/eurostat/databrowser/view/gov_10q_ggdebt/default/table?lang=en), gross debt by subsector, quarterly from 2000: central government (S.1311), €220 billion in 2026-Q2, and local government (S.1313), €40 billion. Each subsector's debt is consolidated within it but not with the others. Eurostat has no state level for Finland (S.1312 is empty); the social security funds (S.1314), €1 billion, are left out.
+- **Interest.** Eurostat's yearly accounts, dataset [gov_10a_main](https://ec.europa.eu/eurostat/databrowser/view/gov_10a_main/default/table?lang=en), interest payable (D.41) by the same subsectors, from 1975, each year's drawn at its last day as the twelve months to it, as France's. From 1999 each year's equals the sum of its four quarters.
 
 ## How the program keeps these figures
 
