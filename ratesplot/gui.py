@@ -305,6 +305,15 @@ _FIELD_BACKGROUND = "SystemWindow" if sys.platform == "win32" else "white"
 # copied from NG_analysis's ``gui._tab_style`` (its TAB_HOVER and its frontend's colours, ``frontend.SELECTED_GROUND``).
 _TAB_HOVER = "#e5f3ff"  # a tab under the pointer, lighter than the one in front
 _TAB_STYLE = "Chart.TNotebook"
+# The tabs' captions (batch 14.3, decision 211): ttk squeezes each tab where they ask for more than the notebook's
+# width, cutting every caption's end off. Thirteen nations and the comparison ask 1,005 px of the 960 a window 1,728
+# wide leaves them; so the names' room at each side narrows, and where that isn't enough the nations' codes stand for
+# their names (``_tab_captions``). In pixels: the room at a caption's side, as ever and narrowed; a tab's two edges;
+# the row's own margin (both measured, 2026-12-10).
+_TAB_PADDING_PX = 6
+_TAB_NARROW_PADDING_PX = 2
+_TAB_EDGES_PX = 2
+_TABS_MARGIN_PX = 8
 _GEOMETRY_PATTERN = re.compile(r"^(\d+)x(\d+)\+(-?\d+)\+(-?\d+)$")
 # A remembered window is put back where it was if this much of its title bar
 # (the band this tall below its top edge) is on a monitor: enough to grab
@@ -1009,11 +1018,25 @@ def _tab_style(style: ttk.Style, background: str | None) -> None:
     style.layout(f"{_TAB_STYLE}.Tab", [("Chart.Notebook.tab", {"sticky": "nswe", "children": [
         ("Notebook.padding", {"side": "top", "sticky": "nswe", "children": [("Notebook.label", {"side": "top", "sticky": ""})]})]})])
     ground = background or "#f0f0f0"
-    style.configure(f"{_TAB_STYLE}.Tab", padding=(6, 2), borderwidth=1, background=ground, bordercolor="#d9d9d9", lightcolor=ground,
+    style.configure(f"{_TAB_STYLE}.Tab", padding=(_TAB_PADDING_PX, 2), borderwidth=1, background=ground, bordercolor="#d9d9d9", lightcolor=ground,
                     darkcolor="#d9d9d9", focuscolor=ground)
     style.map(f"{_TAB_STYLE}.Tab", background=[("selected", SELECTED_GROUND), ("active", _TAB_HOVER)],
               bordercolor=[("selected", SELECTED_EDGE)], lightcolor=[("selected", SELECTED_GROUND)],
               darkcolor=[("selected", SELECTED_EDGE)], expand=[("selected", (1, 1, 1, 0))])
+
+
+def _tab_captions(keys: list[str], width: int, measure: Callable[[str], int]) -> tuple[dict[str, str], int]:
+    """The captions of the charts' tabs shown (``keys``), each whole within ``width`` px, and the room at their sides.
+
+    Each nation's name, with the tabs' usual room or a narrower one; where
+    neither fits, its code as --nations: takes it ("GB"). ``measure``: a
+    text's width in the tabs' font.
+    """
+    names = {key: TAB_TITLES.get(key, key) for key in keys}
+    for padding in (_TAB_PADDING_PX, _TAB_NARROW_PADDING_PX):
+        if _TABS_MARGIN_PX + sum(measure(name) + 2 * padding + _TAB_EDGES_PX for name in names.values()) <= width:
+            return names, padding
+    return names | {nation.key: nation.codes[0].upper() for nation in NATIONS if nation.key in names}, _TAB_PADDING_PX
 
 
 def _tooltip_text(option: Option, key: str | None = None) -> str:
@@ -1331,8 +1354,10 @@ class RatesPlotApp:
         _tab_style(style, style.lookup("TFrame", "background") or None)
         self.notebook = ttk.Notebook(charts, style=_TAB_STYLE)
         self.notebook.grid(row=0, column=0, sticky="nsew")
+        self._tab_padding = _TAB_PADDING_PX
         for country in CHARTS:
             self._build_tab(country)
+        self.notebook.bind("<Configure>", lambda _event: self._fit_tabs(), add="+")
         # The column's blocks follow the tab in front (batch 26.2), from the first.
         self.notebook.bind("<<NotebookTabChanged>>", self._show_blocks, add="+")
         self._show_blocks()
@@ -1965,6 +1990,20 @@ class RatesPlotApp:
         self.canvases[key] = canvas
         self.scrollbars[key] = (x_scroll, y_scroll)
 
+    def _fit_tabs(self) -> None:
+        """Caption the tabs shown so that each is whole in the notebook's width (``_tab_captions``): when it changes, and when a chart is added or taken away."""
+        width = self.notebook.winfo_width()
+        if width <= 1:  # not laid out yet: its <Configure> comes
+            return
+        shown = [key for key, tab in self.tabs.items() if str(self.notebook.tab(tab, "state")) != "hidden"]
+        captions, padding = _tab_captions(shown, width, tkfont.nametofont("TkDefaultFont").measure)
+        for key, caption in captions.items():
+            if self.notebook.tab(self.tabs[key], "text") != caption:
+                self.notebook.tab(self.tabs[key], text=caption)
+        if padding != self._tab_padding:
+            self._tab_padding = padding
+            ttk.Style(self.root).configure(f"{_TAB_STYLE}.Tab", padding=(padding, 2))
+
     def _build_nation_panel(self, tab: ttk.Frame, nation: Nation) -> None:
         """The nation's own controls, under its chart (``frontend.NATION_OPTIONS``).
 
@@ -2546,6 +2585,7 @@ class RatesPlotApp:
         current = self._current_tab_key()
         for country in CHARTS:
             self.notebook.tab(self.tabs[country.key], state="normal" if country in countries else "hidden")
+        self._fit_tabs()
         key = current_tab([country.key for country in countries], current)
         if key is not None and key != self._current_tab_key():
             self.notebook.select(self.tabs[key])
