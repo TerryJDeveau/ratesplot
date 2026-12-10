@@ -119,6 +119,8 @@ _STARTING_ASKED = {
     "au": {"www.rba.gov.au": 1, "data.api.abs.gov.au": 1},
     # Finland's (batch 14.3, decision 210), the Netherlands' requests but its 10-year Eurostat's.
     "fi": {"data-api.ecb.europa.eu": 1, "ec.europa.eu": 4},
+    # Ireland's (batch 14.3, decision 211), the same requests as France's.
+    "ie": {"fred.stlouisfed.org": 1, "data-api.ecb.europa.eu": 1, "ec.europa.eu": 3},
 }
 # Below this the words change: "nearly done" rather than "about 0 s".
 _NEARLY_DONE_SECONDS = 1.0

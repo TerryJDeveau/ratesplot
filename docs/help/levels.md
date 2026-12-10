@@ -1,6 +1,6 @@
 # Debt and interest by level of government
 
-With a level ticked in a nation's panel, its chart draws [debt](?help=debt) and [interest](?help=interest) for each level ticked instead of the nation's total, each level a line of its own. None ticked draws the totals. The levels each nation offers are its own: Canada's federal, provincial, municipal and non-federal (provincial and municipal together); the U.S.' federal, state, local, and state and local together; the UK's central and local; Germany's federal, Länder, local, and Länder and local together; Spain's central, regional (its autonomous communities), local, and regional and local together; France's, Portugal's, Italy's, the Netherlands' and Finland's central and local; Japan's central and local, its debt alone (the Bank of Japan's flow of funds; no interest is drawn for Japan). The euro area's nations after Germany are described on their own pages.
+With a level ticked in a nation's panel, its chart draws [debt](?help=debt) and [interest](?help=interest) for each level ticked instead of the nation's total, each level a line of its own. None ticked draws the totals. The levels each nation offers are its own: Canada's federal, provincial, municipal and non-federal (provincial and municipal together); the U.S.' federal, state, local, and state and local together; the UK's central and local; Germany's federal, Länder, local, and Länder and local together; Spain's central, regional (its autonomous communities), local, and regional and local together; France's, Portugal's, Italy's, the Netherlands', Finland's and Ireland's central and local; Japan's central and local, its debt alone (the Bank of Japan's flow of funds; no interest is drawn for Japan). The euro area's nations after Germany are described on their own pages.
 
 A level's figures are that government's own. Debt one level owes another is in the borrower's figures, but netted out of the total where the total is consolidated, so the levels need not add up to the total, and usually add up to more. The same holds for interest.
 
@@ -109,6 +109,13 @@ Central and Local: no state level, and the social security funds are no level of
 
 - **Debt.** Eurostat's dataset [gov_10q_ggdebt](https://ec.europa.eu/eurostat/databrowser/view/gov_10q_ggdebt/default/table?lang=en), gross debt by subsector, quarterly from 2000: central government (S.1311), €220 billion in 2026-Q2, and local government (S.1313), €40 billion. Each subsector's debt is consolidated within it but not with the others. Eurostat has no state level for Finland (S.1312 is empty); the social security funds (S.1314), €1 billion, are left out.
 - **Interest.** Eurostat's yearly accounts, dataset [gov_10a_main](https://ec.europa.eu/eurostat/databrowser/view/gov_10a_main/default/table?lang=en), interest payable (D.41) by the same subsectors, from 1975, each year's drawn at its last day as the twelve months to it, as France's. From 1999 each year's equals the sum of its four quarters.
+
+## Ireland
+
+Central and Local: no state level. None ticked, the default, draws the totals. Eurostat's figures by subsector: debt quarterly from 2000, interest yearly from 1995, where the total's begins in 2002.
+
+- **Debt.** Eurostat's dataset [gov_10q_ggdebt](https://ec.europa.eu/eurostat/databrowser/view/gov_10q_ggdebt/default/table?lang=en), gross debt by subsector, quarterly from 2000: central government (S.1311), €212 billion in 2026-Q2, and local government (S.1313), €15 billion, of a total of €206 billion. Each subsector's debt is consolidated within it but not with the others, so central government's alone runs above the total. Eurostat has no state level for Ireland (S.1312 is empty), and the social security funds (S.1314) owe nothing.
+- **Interest.** Eurostat's yearly accounts, dataset [gov_10a_main](https://ec.europa.eu/eurostat/databrowser/view/gov_10a_main/default/table?lang=en), interest payable (D.41) by the same subsectors, from 1995, each year's drawn at its last day as the twelve months to it, as France's. Eurostat's quarters hold Ireland's interest for general government alone.
 
 ## How the program keeps these figures
 

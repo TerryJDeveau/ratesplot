@@ -322,7 +322,7 @@ def format_terms(values: tuple, _config: PlotConfig) -> str:
 
 
 def parse_mortgage_terms(spec: str) -> tuple[str, ...]:
-    """Parse ``--mortgages:LIST``: terms of ``MORTGAGE_TERMS`` (30 15 U.S.; 5 3 1 5v Canada; prime both; 2f 3f 5f svr tracker UK; 1-5 5-10 over10 var Germany, France, Portugal, Italy, Spain, the Netherlands, Finland), in that order.
+    """Parse ``--mortgages:LIST``: terms of ``MORTGAGE_TERMS`` (30 15 U.S.; 5 3 1 5v Canada; prime both; 2f 3f 5f svr tracker UK; 1-5 5-10 over10 var Germany, France, Portugal, Italy, Spain, the Netherlands, Finland, Ireland, the last without over10), in that order.
 
     A "y" after the years is accepted ("30y"), and repeats are harmless; "none" is none.
     """
@@ -340,8 +340,8 @@ def parse_mortgage_terms(spec: str) -> tuple[str, ...]:
                 "5-year variable), prime (Canada and the U.S.: the banks' prime rate), 2f, 3f, 5f, svr or "
                 "tracker (UK, fixed for 2, 3 or 5 years; svr the standard variable rate; tracker Bank Rate "
                 "plus a margin), 1-5, 5-10 or over10 "
-                "(Germany, France, Portugal, Italy, Spain, the Netherlands and Finland, fixed for over 1 to 5, over 5 to 10, or "
-                "over 10 years), or var "
+                "(Germany, France, Portugal, Italy, Spain, the Netherlands, Finland and Ireland, fixed for over 1 to 5, over 5 to "
+                "10, or over 10 years, Ireland none over 10), or var "
                 "(the same nations' variable rate or fixed up to a year)"
             )
         chosen.add(term)
@@ -397,7 +397,7 @@ def parse_compare_measure(spec: str) -> tuple[str, ...]:
 
 
 def parse_base_nation(spec: str) -> tuple[str, ...]:
-    """Parse ``--base:NATION`` (batch 26.3): one nation's code, as --nations takes it (ca or cdn, us, gb or uk, de, ger or deu, fr or fra, pt or prt, it or ita, es or esp, nl or nld, jp or jpn, au or aus, fi or fin), to its key.
+    """Parse ``--base:NATION`` (batch 26.3): one nation's code, as --nations takes it (ca or cdn, us, gb or uk, de, ger or deu, fr or fra, pt or prt, it or ita, es or esp, nl or nld, jp or jpn, au or aus, fi or fin, ie or irl), to its key.
 
     One at a time: a list of two is refused, as is "none" (--no-base draws
     the comparison without a base).
@@ -486,7 +486,7 @@ def parse_spreads(spec: str) -> tuple[tuple[str, str], ...]:
 
 
 def parse_nations(spec: str) -> tuple[str, ...]:
-    """Parse ``--nations:LIST``: nations' codes (ca or cdn, us, gb or uk, de, ger or deu, fr or fra, pt or prt, it or ita, es or esp, nl or nld, jp or jpn, au or aus, fi or fin), to their keys
+    """Parse ``--nations:LIST``: nations' codes (ca or cdn, us, gb or uk, de, ger or deu, fr or fra, pt or prt, it or ita, es or esp, nl or nld, jp or jpn, au or aus, fi or fin, ie or irl), to their keys
     in ``NATIONS`` order."""
     codes = [item.strip().lower() for item in spec.split(",") if item.strip()]
     if not codes:
@@ -983,11 +983,11 @@ _MORTGAGE_CHOICES = (
     ("UK", (("2f", "2y"), ("3f", "3y"), ("5f", "5y"), ("svr", "SVR"))),
     # On a row of its own, as the prime rate is, with its margin's field (batch 9.5).
     ("UK, plus a margin", (("tracker", "tracker"),)),
-    # The euro area's nations' bands (Germany's, batch 4; France's, Portugal's, Italy's, Spain's, the Netherlands' and
-    # Finland's, 14.3); a nation's panel shows no caption.
+    # The euro area's nations' bands (Germany's, batch 4; France's, Portugal's, Italy's, Spain's, the Netherlands',
+    # Finland's and Ireland's, 14.3; Ireland's the first two); a nation's panel shows no caption.
     ("Euro area", (("1-5", "1–5y"), ("5-10", "5–10y"), ("over10", "over 10y"))),
     # Their variable rate (Portugal's, 14.3; Germany's and France's, 9.8; Italy's, 9.9; Spain's, 9.11; the
-    # Netherlands', 9.12; Finland's, 9.32), on a row of its own: each panel shows it
+    # Netherlands', 9.12; Finland's, 9.32; Ireland's, 9.33), on a row of its own: each panel shows it
     # under the three bands above.
     ("Euro area, variable", (("var", "variable"),)),
 )
@@ -1175,13 +1175,19 @@ OPTIONS: tuple[Option, ...] = (
         "Finland's chart (only when named; with\n-c or -u, those too)",
         names=("finland",), shortest=3, label="Finland", command_line=False, topic="finland",
     ),
+    # Batch 14.3: Ireland (decision 211), as France.
+    Option(
+        "ireland", Kind.SWITCH, ("show_ie",), "country", "--nations:ie",
+        "Ireland's chart (only when named; with\n-c or -u, those too)",
+        names=("ireland",), shortest=3, label="Ireland", command_line=False, topic="ireland",
+    ),
     # The same by the nations' codes, for when there are more than two
     # (batch 2). The command line turns it into the switches of the nations it
     # names (``cli.sort_tokens``), so it sets no field of its own and has no
     # control: the window and the page show the switches.
     Option(
         "nations", Kind.VALUE, (), "country", "--nations:LIST / --na:LIST",
-        "the charts of these nations only, by\ncode: ca or cdn, us, gb or uk, de, ger\nor deu, fr or fra, pt or prt, it or ita,\nes or esp, nl or nld, jp or jpn, au or\naus, fi or fin (--nations:ca,us,gb,de);\nthe only way to name the UK's, Germany's,\nFrance's, Portugal's, Italy's, Spain's,\nthe Netherlands', Japan's, Australia's\nand Finland's",
+        "the charts of these nations only, by\ncode: ca or cdn, us, gb or uk, de, ger\nor deu, fr or fra, pt or prt, it or ita,\nes or esp, nl or nld, jp or jpn, au or\naus, fi or fin, ie or irl\n(--nations:ca,us,gb,de); the only way to\nname the UK's, Germany's, France's,\nPortugal's, Italy's, Spain's, the\nNetherlands', Japan's, Australia's,\nFinland's and Ireland's",
         names=("nations",), shortest=2, parse=parse_nations, in_gui=False,
     ),
     # Batch 26 (Terry, 2026-11-11, decision 146: "Let's try your proposals. It
@@ -1415,7 +1421,7 @@ OPTIONS: tuple[Option, ...] = (
         "policy", Kind.FLAG, ("policy_rates",), "rates", "--policy / --no-policy",
         "each country's policy rate, the central\nbank's official rate: the fed funds\n"
         "target (a range from 2008, the monthly\naverage before 1982-09); the Bank Rate,\n"
-        "the overnight target from 1996; the UK's\nBank Rate; Germany's: the Bundesbank's\ndiscount rate, the ECB's main\nrefinancing rate from 1999; France's,\nPortugal's, Italy's, Spain's, the\nNetherlands' and Finland's: the ECB's,\nfrom 1999;\nJapan's: the call rate, from 1960;\nAustralia's: the cash rate target, from\n1990",
+        "the overnight target from 1996; the UK's\nBank Rate; Germany's: the Bundesbank's\ndiscount rate, the ECB's main\nrefinancing rate from 1999; France's,\nPortugal's, Italy's, Spain's, the\nNetherlands', Finland's and Ireland's:\nthe ECB's, from 1999;\nJapan's: the call rate, from 1960;\nAustralia's: the cash rate target, from\n1990",
         names=("policy-rates",), shortest=2, label="Policy rate", topic="policy-rates",
     ),
     # Batch 9.1 (Terry, decision 27): the official rate by default, the
@@ -1442,7 +1448,7 @@ OPTIONS: tuple[Option, ...] = (
     Option(
         "mortgages", Kind.FLAG, ("mortgages",), "rates", "--mortgages / --no-mortgages",
         "mortgage rates, dashed in the colour of\nthe yield of their term: U.S. survey\n"
-        "averages; Canadian posted rates; UK\nquoted rates; German, French,\nPortuguese, Italian, Spanish, Dutch and\nFinnish averages of new loans",
+        "averages; Canadian posted rates; UK\nquoted rates; German, French,\nPortuguese, Italian, Spanish, Dutch,\nFinnish and Irish averages of new loans",
         names=("mortgages",), shortest=2, label="Mortgage rates", topic="mortgages",
     ),
     Option(
@@ -1450,8 +1456,8 @@ OPTIONS: tuple[Option, ...] = (
         "the terms: 30 15 (U.S.), 5 3 1 5v\n(Canada; 5v variable, broker average),\nprime (Canada and the U.S.: the banks'\nprime rate),\n"
         "2f 3f 5f svr tracker (UK: fixed 2, 3, 5\nyears; svr the standard variable rate,\nquoted from 1995, the millennium\n"
         "dataset's variable mortgage rate from\n1939; tracker Bank Rate plus a margin,\nfrom 1997),\n"
-        "1-5 5-10 over10 (Germany, France,\nPortugal, Italy, Spain, the Netherlands\nand Finland: fixed over 1 to 5, over 5\nto 10, over 10 years), var (the same\nseven: the variable rate or fixed up to\na year);\n"
-        f"default {','.join(DEFAULT_MORTGAGE_TERMS)} (the UK's: all its terms;\nGermany's, France's, Italy's and the\nNetherlands': their three fixed bands;\nPortugal's, Spain's and Finland's var);\nturns --mortgages on",
+        "1-5 5-10 over10 (Germany, France,\nPortugal, Italy, Spain, the\nNetherlands, Finland and Ireland: fixed\nover 1 to 5, over 5 to 10, over 10\nyears, Ireland none over 10), var (the\nsame eight: the variable rate or fixed\nup to a year);\n"
+        f"default {','.join(DEFAULT_MORTGAGE_TERMS)} (the UK's: all its terms;\nGermany's, France's, Italy's and the\nNetherlands': their three fixed bands;\nPortugal's, Spain's and Finland's var;\nIreland's 1-5 and var);\nturns --mortgages on",
         names=("mortgages",), shortest=2, parse=parse_mortgage_terms, turns_on="mortgages",
         label="Mortgage terms", format=format_terms, editor="choices", choices=_MORTGAGE_CHOICES,
         topic="mortgages",
@@ -2848,9 +2854,9 @@ _HELP_MIN_GAP = 3  # a spelling longer than the column still gets this many spac
 _HELP_INTRO = """\
 Run with no flags to open the interactive window with both charts (Canadian,
 then U.S.; the UK's, Germany's, France's, Portugal's, Italy's, Spain's, the
-Netherlands', Japan's, Australia's and Finland's when asked for, --nations:gb,
---nations:de and so on, which -c and -u may join). Flags set the window's
-starting values.
+Netherlands', Japan's, Australia's, Finland's and Ireland's when asked for,
+--nations:gb, --nations:de and so on, which -c and -u may join). Flags set the
+window's starting values.
 
 Names are case-insensitive, the dashes in front are optional, and any leading
 part of a name will do: -r, --rel and --relative are the same. A name is never
@@ -2868,7 +2874,7 @@ the settings remembered, with the options named laid over them.
 """
 _HELP_NATIONS = (
     "A nation's code in front sets a value for its chart only: --us:top:20t, --cdn:yields:2,10, "
-    "--us:no-y:30 (codes ca or cdn, us, gb or uk, ger or deu, fr or fra, pt or prt, it or ita, es or esp, nl or nld, jp or jpn, aus, and fi or fin, written in full; Germany's de and Australia's au only in "
+    "--us:no-y:30 (codes ca or cdn, us, gb or uk, ger or deu, fr or fra, pt or prt, it or ita, es or esp, nl or nld, jp or jpn, aus, fi or fin, and ie or irl, written in full; Germany's de and Australia's au only in "
     "--nations, since --de is --debt and --au --auto-refresh). It goes on {names}; the nation's own value replaces the one for both charts. "
     "A nation's own list may be none (--cdn:yields:none). A list for every chart draws on each chart the items that "
     "nation has; a chart left none of them draws none, with a warning (-c --yields:7,20)."

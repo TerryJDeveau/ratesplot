@@ -704,10 +704,22 @@ def _euro_payments(nation: euro_data.EuroNation, _config: PlotConfig) -> tuple[p
 
 
 def _euro_payments_months(nation: euro_data.EuroNation, _config: PlotConfig) -> tuple[pd.Timestamp | None, str]:
-    """Batch 14.3's second stage: Eurostat's balance of payments of the nation each month (``payments._with_eurostat_months``), its newest month, and how far its quarters' sums stand from the quarters they extend."""
+    """Batch 14.3's second stage: Eurostat's balance of payments of the nation each month (``payments._with_eurostat_months``), its newest month, and how far its quarters' sums stand from the quarters they extend.
+
+    A pair whose months hold no figure (``de_data.EURO_MONTHS_MISSING``: Spain's trade, the Netherlands' and Ireland's
+    both) is never read by the program: here it must be empty still, so a month Eurostat begins to publish shows.
+    """
     notes, lasts = [], []
+    missing = de_data.EURO_MONTHS_MISSING.get(nation.geo, ())
     for code in payments.EURO_PAYMENTS_ITEMS.values():
         for flow in payments.EURO_PAYMENTS_FLOWS:
+            if code in missing:
+                found = _eurostat_flat("bop_c6_m", {"geo": nation.geo, "currency": "MIO_NAC", "bop_item": code, "stk_flow": flow,
+                                                    "partner": "WRL_REST", "sector10": "S1", "sectpart": "S1"})
+                if len(found):
+                    raise ValueError(f"{code} {flow} has {len(found)} months now ({found.index[0]} to {found.index[-1]}): de_data.EURO_MONTHS_MISSING says none")
+                notes.append(f"{code} {flow}: no month published, as declared")
+                continue
             months = de_data.eurostat_series("bop_c6_m", geo=nation.geo, bop_item=code, stk_flow=flow)
             quarters = de_data.eurostat_series("bop_c6_q", geo=nation.geo, bop_item=code, stk_flow=flow)
             whole = months.resample("QE").agg(["sum", "count"])
@@ -715,7 +727,7 @@ def _euro_payments_months(nation: euro_data.EuroNation, _config: PlotConfig) -> 
             lasts.append(months.index[-1])
             notes.append(f"{code} {flow} to {months.index[-1]:%Y-%m} (quarters to {quarters.index[-1]:%Y-%m}), "
                          f"quarters' sums within {gap.max() / 1e6:.0f} million of them over {len(gap)}")
-    return min(lasts), "; ".join(notes)
+    return min(lasts, default=None), "; ".join(notes)
 
 
 def _eurostat_flat(dataset: str, params: dict[str, str]) -> pd.Series:
@@ -810,7 +822,8 @@ def _euro_checks(nation: euro_data.EuroNation) -> tuple[Check, ...]:
               partial(_euro_cpi_history, nation)),
         Check(f"est_{key}_bop", f"Eurostat bop_c6_q {adjective} current account credits and debits (four-quarter sums, --payments)", QUARTERLY,
               partial(_euro_payments, nation)),
-        Check(f"est_{key}_bop_months", f"Eurostat bop_c6_m {adjective} balance of payments each month (the quarters after bop_c6_q's last)", MONTHLY,
+        Check(f"est_{key}_bop_months", f"Eurostat bop_c6_m {adjective} balance of payments each month (the quarters after bop_c6_q's last)",
+              None if set(payments.EURO_PAYMENTS_ITEMS.values()) <= set(de_data.EURO_MONTHS_MISSING.get(nation.geo, ())) else MONTHLY,
               partial(_euro_payments_months, nation)),
         Check(f"{key}_joins", f"{adjective} series against another source of the same figures (a measurement)", None, partial(_euro_joins, nation)),
     )

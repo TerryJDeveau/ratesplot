@@ -14,6 +14,10 @@ Each ratio is taken when its debt or interest is observed, and held until the ne
 
 Where GDP is missing the ratio is missing too. Canada's federal debt runs from 1867, but its GDP only from 1926, so the debt shows as a share of GDP from 1926.
 
+## Ireland's GDP
+
+Ireland's GDP is swollen by multinational companies whose profits, patents and leased aircraft are booked there, so every share of it reads low: its general government debt at the end of 2025 was 35% of GDP, but 63% of modified gross national income (GNI*), the Central Statistics Office's measure of the domestic economy, which was 55.4% of GDP that year. The chart divides by GDP, as for every nation ([Ireland](?help=ireland)).
+
 ## The axis
 
 The right axis reads "Percent of TTM GDP (Log Scale)". On a log axis a ratio growing at a steady rate is a straight line, and with [Regression segments](?help=regression) ticked each segment's label gives the ratio's own growth, in % a year.

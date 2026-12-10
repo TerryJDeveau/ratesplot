@@ -186,9 +186,9 @@ def check_nation_sections() -> None:
           and more_section("yields", "yields") is None)
     check("a heading naming several nations is each one's (the euro nations' policy rates)",
           all(help_section("policy-rates", nation) is not None and help_section("policy-rates", nation).heading
-              == "France, Portugal, Italy, Spain, the Netherlands and Finland" for nation in NATIONS if nation.key in EURO_NATION_KEYS))
+              == "France, Portugal, Italy, Spain, the Netherlands, Finland and Ireland" for nation in NATIONS if nation.key in EURO_NATION_KEYS))
     check("the anchor is Streamlit's: lower case, spaces as hyphens, punctuation out",
-          heading_anchor("France, Portugal, Italy, Spain, the Netherlands and Finland") == "france-portugal-italy-spain-the-netherlands-and-finland"
+          heading_anchor("France, Portugal, Italy, Spain, the Netherlands, Finland and Ireland") == "france-portugal-italy-spain-the-netherlands-finland-and-ireland"
           and heading_anchor("The United States") == "the-united-states")
 
 

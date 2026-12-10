@@ -3,8 +3,8 @@
 Each nation is an ``EuroNation`` (below, its sources noted above it), and the
 fetchers take it: France (decision 171, 9.3), Portugal (decision 175, 9.7),
 Italy (decision 177, 9.9), Spain (decision 180, 9.11), the Netherlands
-(decision 182, 9.12), Finland (decision 210, 9.32). All on hosts the program already asks (FRED, the ECB,
-Eurostat), each series measured before it was drawn:
+(decision 182, 9.12), Finland (decision 210, 9.32), Ireland (decision 211,
+9.33). All on hosts the program already asks (FRED, the ECB, Eurostat), each series measured before it was drawn:
 
 * The 10-year yield: the OECD's long-term interest rate on FRED
   (``IRLTLT01..M156N``), a monthly average, dated by each month's first day
@@ -45,7 +45,9 @@ Eurostat), each series measured before it was drawn:
   index, all items, 2025 = 100 (``prc_hicp_minr``), from 1996-01; unadjusted.
   Before it, the nation's national consumer price index as the OECD published
   it on FRED (``...CPIALLMINMEI``, from 1955-01, stopped), scaled to the
-  harmonised index at its first month (``with_older_index``).
+  harmonised index at its first month (``with_older_index``); a quarterly
+  one held for each quarter's three months and scaled at the first month
+  both measured (``EuroNation.cpi_history_quarterly``).
 * Levels of government: central government (S1311) and local (S1313). No
   state level (S1312 is empty) but Spain's, its autonomous communities
   (``EuroNation.level_sectors``' "p", "n" the regional and local
@@ -54,7 +56,7 @@ Eurostat), each series measured before it was drawn:
   quarters; their interest its yearly accounts (``gov_10a_main``, from 1995,
   each year dated by its last day), since France's quarterly interest is
   published for S13 alone (measured 2026-11-20); Portugal's, Italy's,
-  Spain's, the Netherlands' and Finland's levels the same way, though
+  Spain's, the Netherlands', Finland's and Ireland's levels the same way, though
   Portugal's levels' quarterly interest begins only in 2008 (their debt in
   2000) and Finland's in 1999, its yearly accounts in 1975.
 
@@ -89,6 +91,8 @@ from .config import (
     FI_DEBT_COLUMN,
     FI_INTEREST_COLUMN,
     GDP_COLUMN,
+    IE_DEBT_COLUMN,
+    IE_INTEREST_COLUMN,
     IT_DEBT_COLUMN,
     IT_INTEREST_COLUMN,
     NL_DEBT_COLUMN,
@@ -119,6 +123,8 @@ from .us_data import fred_series
 
 # Eurostat's monthly 10-year yield by the EMU convergence criterion, a government bond's average over the month.
 CONVERGENCE_YIELD_DATASET = "irt_lt_mcby_m"
+# The months a quarterly consumer price index measures, each quarter's middle one (``EuroNation.cpi_history_quarterly``).
+_QUARTER_MIDDLE_MONTHS = (2, 5, 8, 11)
 # A quarter's population is dated this many days after the quarter begins, as Germany's.
 _QUARTER_MIDDLE_DAYS = 45
 # The longest a daily yield is carried past its last figure, in days, whatever the rows between (9.25): a week.
@@ -189,6 +195,9 @@ class EuroNation:
     # one figure on 1989-07-18, then none until 1991-11-11); before it, the term's monthly averages in ``yield_series``,
     # if any. A term not named here is drawn from its first daily figure.
     daily_from: dict[str, pd.Timestamp] = field(default_factory=dict)
+    # The national price index (``cpi_history_series``) was quarterly until the harmonised one began, each figure its
+    # quarter's middle month's (``_held_by_quarter``, decision 211).
+    cpi_history_quarterly: bool = False
 
     @property
     def monthly_yields(self) -> tuple[str, ...]:
@@ -419,8 +428,43 @@ FINLAND = EuroNation(
     },
 )
 
+# Ireland (batch 14.3, decision 211, 9.33), the seventh. Measured 2026-12-10 (``G:\Research\Claude\ratesplot_b143ie\``:
+# ``look1.py``, ``look2.py``, ``look3.py``, ``bop_ie.py``, ``float_ie.py``, ``share.py``). The 10-year the OECD's on
+# FRED, 1970-12 on, none missing: equal to the ECB's and Eurostat's from 1993-01 to 0.013; in the 53 months before it
+# that Eurostat's has (from 1988-08) 0.36 points above it on average, 0.94 at most (1992-09). Debt from 1995 (the ECB's
+# year ends, Eurostat's quarters from 2000), GDP and the population from 1995, interest from 2002 (Eurostat's quarters
+# of S13; its yearly accounts, the levels' too, from 1995); Irish pounds before 1999 at 0.787564. No state level (S1312
+# empty); the social security funds owe nothing. GDP is swollen by multinationals' accounts (up 36% in 2015 alone): the
+# CSO's modified GNI was 55.4% of it in 2025, so ratios to GDP read low. The national price index
+# (``IRLCPIALLMINMEI``) 1955-02 to 2025-04 was quarterly until 1996-11, each figure its quarter's middle month's
+# (those months alone on FRED to 1975-11, each figure repeated for its quarter's others after), so it is held by
+# quarter and scaled at 1996-02: the rises of 1996 then stand 0.07 point from the national index's own on average,
+# 0.82 scaled at 1996-01. In the 340 months both have a 12-month rise (from 1997-01), the harmonised index's runs
+# below the national one's by 0.18 point on average, up to 3.61 apart (2009-10: mortgage interest is in the national
+# index alone).
+IRELAND = EuroNation(
+    key="ie",
+    name="Ireland",
+    adjective="Irish",
+    geo="IE",
+    yield_series={"10-Year": "IRLTLT01IEM156N"},
+    yield_earliest={"10-Year": pd.Timestamp("1970-12-01")},
+    ecb_annual_debt=("GFS", "A.N.IE.W0.S13.S1.C.L.LE.GD.T._Z.XDC._T.F.V.N._T", "XDC"),
+    level_sectors={"f": ("S1311",), "m": ("S1313",)},
+    cpi_history_series="IRLCPIALLMINMEI",
+    cpi_history_stopped=pd.Timestamp("2025-04-01"),
+    cpi_history_quarterly=True,
+    debt_column=IE_DEBT_COLUMN,
+    interest_column=IE_INTEREST_COLUMN,
+    series_earliest={
+        "Irish General Government Debt (the ECB's year ends from 1995, Eurostat's quarters from 2000)": pd.Timestamp("1995-12-31"),
+        "TTM Nominal GDP (Eurostat's quarters from 1995)": pd.Timestamp("1995-12-31"),
+        "TTM Irish Interest Payable (Eurostat's quarters from 2002)": pd.Timestamp("2002-12-31"),
+    },
+)
+
 # Every nation of this module, by its key.
-EURO_NATIONS = {nation.key: nation for nation in (FRANCE, PORTUGAL, ITALY, SPAIN, NETHERLANDS, FINLAND)}
+EURO_NATIONS = {nation.key: nation for nation in (FRANCE, PORTUGAL, ITALY, SPAIN, NETHERLANDS, FINLAND, IRELAND)}
 
 
 def series_earliest(nation: EuroNation, config: PlotConfig) -> dict[str, pd.Timestamp]:
@@ -891,7 +935,11 @@ def with_older_index(nation: EuroNation, harmonised: pd.Series) -> pd.Series:
     The national index (``EuroNation.cpi_history_series``) is scaled to the
     harmonised one at the month where the harmonised one begins, so each keeps
     its own rises and no level is lost, as Germany's older indexes are joined
-    (``de_data.with_west_germany``). The rises of the first 12 months after
+    (``de_data.with_west_germany``). A quarterly index
+    (``cpi_history_quarterly``) is held for each quarter's three months and
+    scaled at the first month both measured, a quarter's middle one: at the
+    harmonised index's first month it has that quarter's figure, of a month
+    later. The rises of the first 12 months after
     the join are the harmonised index over the scaled national one a year
     before. If the national index cannot be read, or does not hold the
     harmonised index's first month, ``harmonised`` is returned alone, with a
@@ -905,12 +953,26 @@ def with_older_index(nation: EuroNation, harmonised: pd.Series) -> pd.Series:
         return harmonised
     national = pd.to_numeric(frame.set_index(DATE_COLUMN)[code], errors="coerce").dropna()
     national = national.set_axis(pd.DatetimeIndex(national.index, name=DATE_COLUMN).to_period("M").start_time)
-    join = harmonised.index[0]
+    first = join = harmonised.index[0]
+    if nation.cpi_history_quarterly:
+        national = _held_by_quarter(national)
+        join = harmonised.index[harmonised.index.month.isin(_QUARTER_MIDDLE_MONTHS)][0]
     if join not in national.index:
-        print(f"  Warning: {nation.name}'s harmonised consumer prices begin {join:%Y-%m-%d}, where FRED {code} has no value; drawn without it.")
+        print(f"  Warning: {nation.name}'s harmonised consumer prices begin {first:%Y-%m-%d}, where FRED {code} has no value; drawn without it.")
         return harmonised
-    older = national * (harmonised.iloc[0] / national.loc[join])
-    return pd.concat([older.loc[older.index < join], harmonised]).rename(harmonised.name)
+    older = national * (harmonised.loc[join] / national.loc[join])
+    return pd.concat([older.loc[older.index < first], harmonised]).rename(harmonised.name)
+
+
+def _held_by_quarter(index: pd.Series) -> pd.Series:
+    """Return a quarterly price index (month starts) by month: each quarter's figure, its middle month's, held for its three months, as Australia's is (``au_data.with_quarterly_index``).
+
+    FRED's copy may hold the middle months alone, or repeat each for its
+    quarter's others: only the middle months are read.
+    """
+    middles = index.loc[index.index.month.isin(_QUARTER_MIDDLE_MONTHS)]
+    held = {day + pd.DateOffset(months=offset): value for day, value in middles.items() for offset in (-1, 0, 1)}
+    return pd.Series(held, dtype=float).rename_axis(index.index.name).rename(index.name)
 
 
 @downloads_of("Eurostat consumer prices")

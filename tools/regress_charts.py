@@ -740,6 +740,35 @@ CASES: dict[str, list[str]] = {
     "cmp_cur_fi": ["--na:nl,fi", "--com:current", "-l", "-s:1996"],
     "cmp_cpi_fi": ["--na:fr,fi", "--com:cpi", "-l", "-s:1960"],
     "cmp_trade_base_fi": ["--na:fr,it", "--com:trade", "--base:fi", "-r", "-s:1998"],
+    # Batch 14.3, decision 211: Ireland, on the shared code (euro_data), by its prefix --ie: and from --nations:ie; its
+    # 10-year from 1970-12, its variable and 1-to-5-year mortgage rates at the start (the second broken 2003 to 2017-06),
+    # none over 10 years, its price index quarterly before 1996, its balance of payments by quarters alone from 2002;
+    # all thirteen nations.
+    "ie_default": ["--na:ie"],
+    "ie1970_l": ["--na:ie", "-s:1970", "-l"],
+    "ie_rates": ["--gdp", "--debt", "--interest", "--yield", "--na:ie", "--policy", "--mo", "-l", "-s:2003"],
+    "ie_mo_all": ["--na:ie", "--mo:var,1-5,5-10,over10", "-l", "-s:2000"],
+    "ie_r1995": ["--na:ie", "-r", "-s:1995"],
+    "ie_p1995": ["--na:ie", "-p", "-s:1995"],
+    "ie_lv": ["--na:ie", "--d:fm", "-i", "-s:1995", "-l"],
+    "ie_lv_m": ["--na:ie", "--d:m", "-i", "-p", "-s:1995"],
+    "ie_reg1995": ["--na:ie", "--reg", "-s:1995"],
+    "ie_nat": ["--gdp", "--debt", "--interest", "--yield", "--na:ie", "--ie:max:9", "--irl:top:800b", "-s:2005"],
+    "ie_inf_cpi1955": ["--na:ie", "--inf", "--cpi", "--policy", "-l", "-s:1955"],
+    "ie_cpi1990": ["--na:ie", "--inf", "--cpi", "-l", "-s:1990", "--e:2000"],
+    "ie_pop": ["--na:ie", "--pop", "-l", "--reg", "-s:1995"],
+    "ie_constant": ["--na:ie", "--constant", "-p", "-l", "-s:1995"],
+    "ie_pay2002": ["--na:ie", "--pay", "-s:2002"],
+    "ie_pay_trade_r": ["--na:ie", "--pay:trade", "-r", "-l", "-s:2002"],
+    "ie_pay_master": ["--na:us,ie", "--pay:trade", "--master:usd", "-s:2008"],
+    "ie_fx": ["--na:us,ie", "--fx", "-l", "-s:2000"],
+    "ie_made_up": ["--na:ie", "--y:10,t10,i10", "--no-gdp", "--no-debt", "--no-interest", "-l", "-s:1970"],
+    "all13": ["--na:ca,us,gb,de,fr,pt,it,es,nl,jp,au,fi,ie", "-s:2010"],
+    "cmp_mort_ie": ["--na:ca,us,gb,de,fr,pt,it,es,nl,fi,ie", "--com:mortgage", "-l", "-s:2015"],
+    "cmp_ie": ["--na:gb,ie", "--com", "-s:1970"],
+    "cmp_debt_r_ie": ["--na:pt,ie", "--com:debt", "--compare-relative", "-l", "-s:1995"],
+    "cmp_cpi_ie": ["--na:fr,ie", "--com:cpi", "-l", "-s:1960"],
+    "cmp_trade_base_ie": ["--na:fr,it", "--com:trade", "--base:ie", "-r", "-s:2003"],
 }
 
 

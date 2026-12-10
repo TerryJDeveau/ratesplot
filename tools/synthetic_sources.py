@@ -351,6 +351,25 @@ _EURO = {
         payments_from="1995Q1", months_from="2006-01", mortgage_bands=("I", "O", "P", "F"),
         yield_history_path=(10.5, 3.8), convergence_from="1987-11", yearly_interest_from=1975,
     ),
+    # Ireland's (batch 14.3, decision 211): the same shapes, its yields and mortgage rates a little above Finland's; its
+    # balance of payments from 2002 (its months never asked: none exist); no mortgage rate for over 10 years.
+    "IE": _EuroSynthetic(
+        key="ie", geo="IE", offset=0.1, yield_series="IRLTLT01IEM156N", yield_from="1970-12-01",
+        cpi_series="IRLCPIALLMINMEI", cpi_last="2025-04-01", cpi_path=(4.2, 122.0),
+        sector_shares={"S13": 1.0, "S1311": 1.03, "S1313": 0.075, "S1314": 0.0},
+        eurostat_paths={
+            "gov_10q_ggdebt": ("2000Q1", 43_600, 205_900),
+            "gov_10q_ggnfa": ("2002Q1", 520, 724),
+            "namq_10_gdp": ("1995Q1", 13_150, 161_500),
+            "namq_10_pe": ("1995Q1", 3_597, 5_539),
+        },
+        hicp_path=(55.9, 105.0), yearly_interest_path=(2_815, 2_928), gfs_early_path=(43_500, 43_200),
+        payments_paths={
+            ("CA", "CRE"): (40_000, 325_700), ("CA", "DEB"): (39_500, 306_000),
+            ("GS", "CRE"): (31_000, 242_400), ("GS", "DEB"): (26_000, 180_600),
+        },
+        payments_from="2002Q1", months_from="2008-01", mortgage_bands=("I", "O", "F"),
+    ),
 }
 # Each nation's FRED series, by code.
 _EURO_YIELDS = {euro.yield_series: euro for euro in _EURO.values() if euro.yield_series}
