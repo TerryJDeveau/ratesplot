@@ -119,8 +119,8 @@ The sources, measured 2026-11-11 from Buddug (the batch's measurement note):
   Netherlands'.
 * Denmark (batch 14.3, decision 212): the same datasets for geo DK, in
   kroner, ``bop_c6_q`` from 2005-Q1, ``bop_c6_m`` from 2005-01, both
-  pairs, whose three months add up to the quarter within 3.1 billion
-  (about 0.5 %; the months are revised later than the quarters) in all 86
+  pairs, whose three months add up to the quarter within 0.17 % in the
+  quarters to 2024 and 0.54 % since, the months revised after the
   quarters (measured 2026-12-10).
 * Japan (batch 14.3, decision 188): the Bank of Japan's BP01, BPM6, monthly
   from 1996-01, 100 million yen, not seasonally adjusted: credits the goods
