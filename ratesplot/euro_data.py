@@ -3,8 +3,8 @@
 Each nation is an ``EuroNation`` (below, its sources noted above it), and the
 fetchers take it: France (decision 171, 9.3), Portugal (decision 175, 9.7),
 Italy (decision 177, 9.9), Spain (decision 180, 9.11), the Netherlands
-(decision 182, 9.12), Finland (decision 210, 9.32). All on hosts the program already asks (FRED, the ECB,
-Eurostat), each series measured before it was drawn:
+(decision 182, 9.12), Finland (decision 210, 9.32), Ireland (decision 211,
+9.33). All on hosts the program already asks (FRED, the ECB, Eurostat), each series measured before it was drawn:
 
 * The 10-year yield: the OECD's long-term interest rate on FRED
   (``IRLTLT01..M156N``), a monthly average, dated by each month's first day
@@ -56,7 +56,7 @@ Eurostat), each series measured before it was drawn:
   quarters; their interest its yearly accounts (``gov_10a_main``, from 1995,
   each year dated by its last day), since France's quarterly interest is
   published for S13 alone (measured 2026-11-20); Portugal's, Italy's,
-  Spain's, the Netherlands' and Finland's levels the same way, though
+  Spain's, the Netherlands', Finland's and Ireland's levels the same way, though
   Portugal's levels' quarterly interest begins only in 2008 (their debt in
   2000) and Finland's in 1999, its yearly accounts in 1975.
 
@@ -91,6 +91,8 @@ from .config import (
     FI_DEBT_COLUMN,
     FI_INTEREST_COLUMN,
     GDP_COLUMN,
+    IE_DEBT_COLUMN,
+    IE_INTEREST_COLUMN,
     IT_DEBT_COLUMN,
     IT_INTEREST_COLUMN,
     NL_DEBT_COLUMN,
@@ -426,8 +428,43 @@ FINLAND = EuroNation(
     },
 )
 
+# Ireland (batch 14.3, decision 211, 9.33), the seventh. Measured 2026-12-10 (``G:\Research\Claude\ratesplot_b143ie\``:
+# ``look1.py``, ``look2.py``, ``look3.py``, ``bop_ie.py``, ``float_ie.py``, ``share.py``). The 10-year the OECD's on
+# FRED, 1970-12 on, none missing: equal to the ECB's and Eurostat's from 1993-01 to 0.013; in the 53 months before it
+# that Eurostat's has (from 1988-08) 0.36 points above it on average, 0.94 at most (1992-09). Debt from 1995 (the ECB's
+# year ends, Eurostat's quarters from 2000), GDP and the population from 1995, interest from 2002 (Eurostat's quarters
+# of S13; its yearly accounts, the levels' too, from 1995); Irish pounds before 1999 at 0.787564. No state level (S1312
+# empty); the social security funds owe nothing. GDP is swollen by multinationals' accounts (up 36% in 2015 alone): the
+# CSO's modified GNI was 55.4% of it in 2025, so ratios to GDP read low. The national price index
+# (``IRLCPIALLMINMEI``) 1955-02 to 2025-04 was quarterly until 1996-11, each figure its quarter's middle month's
+# (those months alone on FRED to 1975-11, each figure repeated for its quarter's others after), so it is held by
+# quarter and scaled at 1996-02: the rises of 1996 then stand 0.07 point from the national index's own on average,
+# 0.82 scaled at 1996-01. In the 340 months both have a 12-month rise (from 1997-01), the harmonised index's runs
+# below the national one's by 0.18 point on average, up to 3.61 apart (2009-10: mortgage interest is in the national
+# index alone).
+IRELAND = EuroNation(
+    key="ie",
+    name="Ireland",
+    adjective="Irish",
+    geo="IE",
+    yield_series={"10-Year": "IRLTLT01IEM156N"},
+    yield_earliest={"10-Year": pd.Timestamp("1970-12-01")},
+    ecb_annual_debt=("GFS", "A.N.IE.W0.S13.S1.C.L.LE.GD.T._Z.XDC._T.F.V.N._T", "XDC"),
+    level_sectors={"f": ("S1311",), "m": ("S1313",)},
+    cpi_history_series="IRLCPIALLMINMEI",
+    cpi_history_stopped=pd.Timestamp("2025-04-01"),
+    cpi_history_quarterly=True,
+    debt_column=IE_DEBT_COLUMN,
+    interest_column=IE_INTEREST_COLUMN,
+    series_earliest={
+        "Irish General Government Debt (the ECB's year ends from 1995, Eurostat's quarters from 2000)": pd.Timestamp("1995-12-31"),
+        "TTM Nominal GDP (Eurostat's quarters from 1995)": pd.Timestamp("1995-12-31"),
+        "TTM Irish Interest Payable (Eurostat's quarters from 2002)": pd.Timestamp("2002-12-31"),
+    },
+)
+
 # Every nation of this module, by its key.
-EURO_NATIONS = {nation.key: nation for nation in (FRANCE, PORTUGAL, ITALY, SPAIN, NETHERLANDS, FINLAND)}
+EURO_NATIONS = {nation.key: nation for nation in (FRANCE, PORTUGAL, ITALY, SPAIN, NETHERLANDS, FINLAND, IRELAND)}
 
 
 def series_earliest(nation: EuroNation, config: PlotConfig) -> dict[str, pd.Timestamp]:

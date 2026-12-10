@@ -210,7 +210,9 @@ DE_MORTGAGE_SERIES = {"1-5": "M.DE.B.A2C.I.R.A.2250.EUR.N", "5-10": "M.DE.B.A2C.
 # 2002-12), over 10 years from 2003-01, none missing, none moving a point in a month (measured 2026-11-23).
 # Finland's (decision 210): over 1 to 5 years and the variable rate from 2000-01 (estimates to 2002-12), over 5 to 10
 # and over 10 years from 2003-01, none missing; its over 5 to 10 years moves by up to 1.57 points in a month (2023-10),
-# the others by under 1 (measured 2026-12-10).
+# the others by under 1 (measured 2026-12-10). Ireland's (decision 211): the variable rate from 2000-01, none missing,
+# over 1 to 5 years 2000-01 to 2002-12 (both the ECB's estimates to then) and again from 2017-07, over 5 to 10 years
+# from 2017-07, none moving a point in a month; over 10 years none (the ECB answers 404; measured 2026-12-10).
 EURO_MORTGAGE_SERIES = {
     "fr": {"1-5": "M.FR.B.A2C.I.R.A.2250.EUR.N", "5-10": "M.FR.B.A2C.O.R.A.2250.EUR.N", "over10": "M.FR.B.A2C.P.R.A.2250.EUR.N",
            "var": "M.FR.B.A2C.F.R.A.2250.EUR.N"},
@@ -224,6 +226,7 @@ EURO_MORTGAGE_SERIES = {
            "var": "M.NL.B.A2C.F.R.A.2250.EUR.N"},
     "fi": {"1-5": "M.FI.B.A2C.I.R.A.2250.EUR.N", "5-10": "M.FI.B.A2C.O.R.A.2250.EUR.N", "over10": "M.FI.B.A2C.P.R.A.2250.EUR.N",
            "var": "M.FI.B.A2C.F.R.A.2250.EUR.N"},
+    "ie": {"1-5": "M.IE.B.A2C.I.R.A.2250.EUR.N", "5-10": "M.IE.B.A2C.O.R.A.2250.EUR.N", "var": "M.IE.B.A2C.F.R.A.2250.EUR.N"},
 }
 # The ECB's flow of the MFI interest rate statistics and the unit its mortgage
 # rates are given in (a rate per year), for every band of DE_MORTGAGE_SERIES.
