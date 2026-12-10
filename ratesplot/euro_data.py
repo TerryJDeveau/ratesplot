@@ -45,7 +45,9 @@ Eurostat), each series measured before it was drawn:
   index, all items, 2025 = 100 (``prc_hicp_minr``), from 1996-01; unadjusted.
   Before it, the nation's national consumer price index as the OECD published
   it on FRED (``...CPIALLMINMEI``, from 1955-01, stopped), scaled to the
-  harmonised index at its first month (``with_older_index``).
+  harmonised index at its first month (``with_older_index``); a quarterly
+  one held for each quarter's three months and scaled at the first month
+  both measured (``EuroNation.cpi_history_quarterly``).
 * Levels of government: central government (S1311) and local (S1313). No
   state level (S1312 is empty) but Spain's, its autonomous communities
   (``EuroNation.level_sectors``' "p", "n" the regional and local
@@ -119,6 +121,8 @@ from .us_data import fred_series
 
 # Eurostat's monthly 10-year yield by the EMU convergence criterion, a government bond's average over the month.
 CONVERGENCE_YIELD_DATASET = "irt_lt_mcby_m"
+# The months a quarterly consumer price index measures, each quarter's middle one (``EuroNation.cpi_history_quarterly``).
+_QUARTER_MIDDLE_MONTHS = (2, 5, 8, 11)
 # A quarter's population is dated this many days after the quarter begins, as Germany's.
 _QUARTER_MIDDLE_DAYS = 45
 # The longest a daily yield is carried past its last figure, in days, whatever the rows between (9.25): a week.
@@ -189,6 +193,9 @@ class EuroNation:
     # one figure on 1989-07-18, then none until 1991-11-11); before it, the term's monthly averages in ``yield_series``,
     # if any. A term not named here is drawn from its first daily figure.
     daily_from: dict[str, pd.Timestamp] = field(default_factory=dict)
+    # The national price index (``cpi_history_series``) was quarterly until the harmonised one began, each figure its
+    # quarter's middle month's (``_held_by_quarter``, decision 211).
+    cpi_history_quarterly: bool = False
 
     @property
     def monthly_yields(self) -> tuple[str, ...]:
@@ -891,7 +898,11 @@ def with_older_index(nation: EuroNation, harmonised: pd.Series) -> pd.Series:
     The national index (``EuroNation.cpi_history_series``) is scaled to the
     harmonised one at the month where the harmonised one begins, so each keeps
     its own rises and no level is lost, as Germany's older indexes are joined
-    (``de_data.with_west_germany``). The rises of the first 12 months after
+    (``de_data.with_west_germany``). A quarterly index
+    (``cpi_history_quarterly``) is held for each quarter's three months and
+    scaled at the first month both measured, a quarter's middle one: at the
+    harmonised index's first month it has that quarter's figure, of a month
+    later. The rises of the first 12 months after
     the join are the harmonised index over the scaled national one a year
     before. If the national index cannot be read, or does not hold the
     harmonised index's first month, ``harmonised`` is returned alone, with a
@@ -905,12 +916,26 @@ def with_older_index(nation: EuroNation, harmonised: pd.Series) -> pd.Series:
         return harmonised
     national = pd.to_numeric(frame.set_index(DATE_COLUMN)[code], errors="coerce").dropna()
     national = national.set_axis(pd.DatetimeIndex(national.index, name=DATE_COLUMN).to_period("M").start_time)
-    join = harmonised.index[0]
+    first = join = harmonised.index[0]
+    if nation.cpi_history_quarterly:
+        national = _held_by_quarter(national)
+        join = harmonised.index[harmonised.index.month.isin(_QUARTER_MIDDLE_MONTHS)][0]
     if join not in national.index:
-        print(f"  Warning: {nation.name}'s harmonised consumer prices begin {join:%Y-%m-%d}, where FRED {code} has no value; drawn without it.")
+        print(f"  Warning: {nation.name}'s harmonised consumer prices begin {first:%Y-%m-%d}, where FRED {code} has no value; drawn without it.")
         return harmonised
-    older = national * (harmonised.iloc[0] / national.loc[join])
-    return pd.concat([older.loc[older.index < join], harmonised]).rename(harmonised.name)
+    older = national * (harmonised.loc[join] / national.loc[join])
+    return pd.concat([older.loc[older.index < first], harmonised]).rename(harmonised.name)
+
+
+def _held_by_quarter(index: pd.Series) -> pd.Series:
+    """Return a quarterly price index (month starts) by month: each quarter's figure, its middle month's, held for its three months, as Australia's is (``au_data.with_quarterly_index``).
+
+    FRED's copy may hold the middle months alone, or repeat each for its
+    quarter's others: only the middle months are read.
+    """
+    middles = index.loc[index.index.month.isin(_QUARTER_MIDDLE_MONTHS)]
+    held = {day + pd.DateOffset(months=offset): value for day, value in middles.items() for offset in (-1, 0, 1)}
+    return pd.Series(held, dtype=float).rename_axis(index.index.name).rename(index.name)
 
 
 @downloads_of("Eurostat consumer prices")
