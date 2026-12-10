@@ -21,7 +21,18 @@ from typing import NamedTuple
 
 import pandas as pd
 
-from .announced import Releases, announcements_needed, boc_releases, boe_releases, joined
+from .announced import (
+    BOC_PRESS_RELEASES_FEED,
+    BOE_NEWS_FEED,
+    Releases,
+    announcements_needed,
+    boc_releases,
+    boe_releases,
+    joined,
+    read_boc_feed,
+    read_boe_feed,
+    says_a_change_after,
+)
 from .baked import read_series
 from .cdn_data import BOC_VALET_FROM, STATCAN_BAKED_SOURCE, boc_valet_series, statcan_download
 from .config import (
@@ -31,7 +42,7 @@ from .config import (
     DATE_COLUMN,
     EURO_NATION_KEYS,
     INFLATION_STYLE,
-    LESS_TARGET_TERMS,
+    MADE_UP_TERMS,
     MORTGAGE_MARGINS,
     MORTGAGE_OWN_COLORS,
     MORTGAGE_STYLE,
@@ -54,7 +65,7 @@ from .de_archive_data import EMBEDDED_DE_DISCOUNT_RATE_CHANGES, EMBEDDED_DE_MORT
 from .de_data import ecb_series
 from .frames import at_middle_of_month
 from .de_data import YIELD_HISTORY_ATTR as DE_YIELD_HISTORY_ATTR
-from .http import downloads_of
+from .http import downloads_of, failed_in_this_drawing, note_unread
 from .au_data import cash_rates as au_cash_rates
 from .jp_data import call_rate as jp_call_rate
 from .latest import project_series
@@ -1140,8 +1151,8 @@ def yield_spreads(country: str, yields: pd.DataFrame, config: PlotConfig) -> lis
     """
     nation = nation_by_key(country)
     if not nation.view("spread_pairs", config.spread_pairs):
-        # Its market terms (batch 51.4 (b)): a yield less the target is never in a spread.
-        terms = ",".join(term for term in nation.yield_terms if term not in LESS_TARGET_TERMS)
+        # Its market terms (batch 51.4 (b)): a made-up real rate is never in a spread.
+        terms = ",".join(term for term in nation.yield_terms if term not in MADE_UP_TERMS)
         warn_none_drawn(country, "spread", f"no spread chosen is of two of its yield terms ({terms})")
         return []
     if yields.empty:
@@ -1186,6 +1197,9 @@ class _Announcing(NamedTuple):
     called: str  # what the releases are called when they fail
     series: str  # the bank's own series of the target, as the messages name it
     published: Callable[[], pd.Series]  # that series, the target's last part, which the announcements are joined to
+    feed: str  # the releases' address
+    bank: str  # whose they are, as the page names it
+    read: Callable[[bytes], Releases]  # the feed's reader
 
 
 # Each nation whose policy target is read from its bank's announcements too
@@ -1194,10 +1208,37 @@ class _Announcing(NamedTuple):
 # is to be seen at its next change.
 _ANNOUNCING: dict[str, _Announcing] = {
     "cdn": _Announcing(lambda: boc_releases(CDN_BANK_RATE_ABOVE_TARGET), "Bank of Canada press releases",
-                       f"Valet's {CDN_TARGET_SERIES}", lambda: _valet(CDN_TARGET_SERIES)),
+                       f"Valet's {CDN_TARGET_SERIES}", lambda: _valet(CDN_TARGET_SERIES),
+                       BOC_PRESS_RELEASES_FEED, "the Bank of Canada", lambda body: read_boc_feed(body, CDN_BANK_RATE_ABOVE_TARGET)),
     "uk": _Announcing(boe_releases, "Bank of England news", f"the Bank of England's {UK_POLICY_SERIES}",
-                      lambda: _clean(iadb_series(UK_POLICY_SERIES))),
+                      lambda: _clean(iadb_series(UK_POLICY_SERIES)), BOE_NEWS_FEED, "the Bank of England", read_boe_feed),
 }
+
+
+def _announcing_at(feed: str) -> _Announcing:
+    """The record of the nation whose bank's announcements are at address ``feed``."""
+    return next(announcing for announcing in _ANNOUNCING.values() if announcing.feed == feed)
+
+
+def announcing_bank(feed: str) -> str:
+    """Whose announcements address ``feed`` holds: "the Bank of Canada"."""
+    return _announcing_at(feed).bank
+
+
+def announcements_called(feed: str) -> str:
+    """What the message log calls the announcements at address ``feed``: "Bank of Canada press releases"."""
+    return _announcing_at(feed).called
+
+
+def announces_a_change(feed: str, body: bytes, last: pd.Timestamp) -> bool:
+    """Whether ``body``, read at address ``feed``, names a change of rate in effect after ``last`` (``announced.says_a_change_after``).
+
+    For the web page, to draw again only where a feed its visitor's browser
+    read changes the chart. Raises where ``body`` is not the feed.
+    """
+    if b"<item" not in body:
+        raise ValueError("no releases in it")
+    return says_a_change_after(_announcing_at(feed).read(body), last)
 
 
 def _announced_values(
@@ -1209,7 +1250,9 @@ def _announced_values(
     day (``announced.announcements_needed``), for a nation in
     ``_ANNOUNCING`` (``announced.joined`` says what is read and checked). If
     the releases cannot be had, the series alone, with a warning. ``say``:
-    where the messages go.
+    where the messages go. Releases not had from their source, or had only
+    as a last good copy, are noted in the drawing (``http.note_unread``), for
+    the web page to say so and to ask the visitor's browser for them.
     """
     if country not in _ANNOUNCING or not announcements_needed(published, end):
         return published, None
@@ -1217,9 +1260,12 @@ def _announced_values(
     try:
         found = announcing.releases()
     except Exception as exc:
+        note_unread(announcing.feed, published.index[-1])
         say(f"  Warning: {announcing.called} unavailable ({exc}); a change announced since "
             f"{published.index[-1]:%Y-%m-%d} is not drawn.")
         return published, None
+    if failed_in_this_drawing(announcing.feed):  # a last good copy answered: an announcement since is not in it
+        note_unread(announcing.feed, published.index[-1])
     return joined(published, found, announcing.series, end, say)
 
 

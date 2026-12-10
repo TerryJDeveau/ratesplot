@@ -63,6 +63,7 @@ from .config import (
     MIN_CANVAS_PX,
     MIN_WINDOW_DAYS,
     NATIONS,
+    LESS_LATER_ROW,
     LESS_TARGET_ROW,
     REAL_YIELD_ROW,
     Nation,
@@ -1177,7 +1178,8 @@ def choice_rows(option: Option, text: str, nation: Nation | None = None) -> list
     "Canada"), which say whose they are, and in its own words where it has
     them ("market (SONIA)", ``_nation_box``). The real yields' row keeps its
     caption (batch 13.3), which says what they are, not whose, as the made-up
-    real rates' row does ("less target", batch 51.4 (b)). A nation's
+    real rates' rows do ("less target", batch 51.4 (b); "less inflation",
+    51.6). A nation's
     own default that no offered row holds (Spain's spread 10y-3y, batch
     51.3) is a row of its own, first, as the defaults' row is for every
     chart: never an "other", which the page adds again from what it was given.
@@ -1185,7 +1187,7 @@ def choice_rows(option: Option, text: str, nation: Nation | None = None) -> list
     rows = [(caption, list(boxes)) for caption, boxes in option.choices]
     if nation is not None:
         rows = [
-            (caption if caption in (REAL_YIELD_ROW, LESS_TARGET_ROW) else "", [_nation_box(nation, option, box) for box in boxes if _offers(nation, option, box[0])])
+            (caption if caption in (REAL_YIELD_ROW, LESS_TARGET_ROW, LESS_LATER_ROW) else "", [_nation_box(nation, option, box) for box in boxes if _offers(nation, option, box[0])])
             for caption, boxes in rows
         ]
         rows = [row for row in rows if row[1]]

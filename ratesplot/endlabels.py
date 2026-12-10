@@ -62,6 +62,7 @@ from matplotlib.lines import Line2D
 from matplotlib.transforms import Bbox
 
 from .config import LEGEND_FS, PlotConfig
+from .export import series_of
 
 # Turns a curve's last value into its label text (see plotting.draw_country).
 ValueFormatter = Callable[[float], str]
@@ -158,20 +159,25 @@ def _curve_end(line: Line2D) -> tuple[float, float] | None:
 
     A curve can be drawn in pieces: the Canadian yields are monthly steps to
     2000 and a daily line after it, and with --projections a right-axis curve's
-    projection to today follows its data. The later pieces have the same
-    colour and dashes and are hidden from the legend (their labels start with
-    "_", matplotlib's mark for that). Such pieces on the same axes are part of
-    the curve, so its end is where the last of them ends. The dashes matter:
-    federal debt before 1933 is dotted black and the aggregate solid black.
+    projection to today follows its data. The later pieces are hidden from the
+    legend (their labels start with "_", matplotlib's mark for that) and are
+    marked as the same curve (``export.mark_series``). Such pieces on the same
+    axes are part of the curve, so its end is where the last of them ends. Not
+    by their colour and dashes, as before batch 51.6: matplotlib gives every
+    pattern of dashes of one's own the one name "--", so Canada's r30 and a
+    made-up real rate of the 30-year were each other's pieces. A line not
+    marked (a check's own) still goes by them.
     """
-    pieces = [line] + [
-        other
-        for other in line.axes.get_lines()
-        if other is not line
-        and other.get_label().startswith("_")
-        and same_color(other.get_color(), line.get_color())
-        and other.get_linestyle() == line.get_linestyle()
-    ]
+    curve = series_of(line)
+
+    def is_piece(other: Line2D) -> bool:
+        if other is line or not other.get_label().startswith("_"):
+            return False
+        if curve is not None:
+            return series_of(other) == curve
+        return same_color(other.get_color(), line.get_color()) and other.get_linestyle() == line.get_linestyle()
+
+    pieces = [line, *(other for other in line.axes.get_lines() if is_piece(other))]
     end: tuple[float, float] | None = None
     for piece in pieces:
         xy = np.asarray(piece.get_xydata(), dtype=float)  # dates already converted to numbers

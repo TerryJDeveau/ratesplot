@@ -21,7 +21,7 @@ import urllib.request
 from dataclasses import dataclass, field
 from datetime import date, datetime, timezone
 from pathlib import Path
-from typing import Callable, Iterator, Sequence, TypeVar
+from typing import Callable, Iterator, Mapping, Sequence, TypeVar
 from urllib.parse import urlsplit
 
 import pandas as pd
@@ -511,6 +511,14 @@ class _Fallback:
         return " ".join(parts) + "\n"
 
 
+@dataclass(frozen=True)
+class HandedOver:
+    """A source's answer read by a visitor's browser, for that visitor's drawings alone (``handed_over``)."""
+
+    body: bytes
+    read: float  # when (time.time())
+
+
 @dataclass
 class _Drawing:
     """One drawing's download log (``drawing_downloads``)."""
@@ -542,6 +550,12 @@ class _Drawing:
     quote_seconds: float = 0.0
     # The warnings ``warn_once`` has written in this drawing (batch 51.1).
     warned: set[str] = field(default_factory=set)
+    # Answers the visitor's browser read, by address (``handed_over``); those used, so each is logged once.
+    handed: Mapping[str, HandedOver] = field(default_factory=dict)
+    handed_used: set[str] = field(default_factory=set)
+    # A bank's announcements (their address) not had from their source in this
+    # drawing -> the last day the bank's own series holds (``note_unread``).
+    unread: dict[str, pd.Timestamp] = field(default_factory=dict)
 
     def copies_used(self) -> list[str]:
         """The sources drawn from their last good copies, each with the copy's date: "FRED Treasury yields (2026-10-21 18:30 UTC)"."""
@@ -607,9 +621,46 @@ def _note_reused(key: tuple, fetched_at: float, fetched_wall: float) -> None:
         drawing.reused[key] = fetched_wall
 
 
+def handed_over(url: str, label: str) -> bytes | None:
+    """``url``'s answer as the visitor's browser read it, if the calling thread's drawing was given one; None if not.
+
+    The web page's, for a source that refuses the page's server and lets any
+    page's script read it (``announced.OPEN_TO_BROWSERS``, 2026-12-09). It
+    belongs to that visitor's drawing alone: never put in the downloads kept,
+    which every visitor shares, nor in the last good copies. Logged once a
+    drawing under ``label``, with the time the browser read it.
+    """
+    drawing = getattr(_log_state, "drawing", None)
+    if drawing is None or url not in drawing.handed:
+        return None
+    answer = drawing.handed[url]
+    with drawing.lock:
+        first = url not in drawing.handed_used
+        drawing.handed_used.add(url)
+    if first:
+        drawing.write(f"{datetime.fromtimestamp(answer.read, timezone.utc):%Y-%m-%d %H:%M:%S} -> {label}, read by this browser\n")
+    return answer.body
+
+
+def failed_in_this_drawing(url: str) -> bool:
+    """Whether a request to ``url`` failed in the calling thread's drawing, though a last good copy may have answered in its place."""
+    drawing = getattr(_log_state, "drawing", None)
+    return drawing is not None and any(key[0] != "fred" and key[1] == url for key in list(drawing.failed))
+
+
+def note_unread(url: str, last: pd.Timestamp) -> None:
+    """Record in the calling thread's drawing that a bank's announcements at ``url`` could not be had, its own series ending ``last``."""
+    drawing = getattr(_log_state, "drawing", None)
+    if drawing is not None:
+        with drawing.lock:
+            drawing.unread[url] = min(last, drawing.unread.get(url, last))
+
+
 @contextlib.contextmanager
-def drawing_downloads() -> Iterator[_Drawing]:
+def drawing_downloads(handed: Mapping[str, HandedOver] | None = None) -> Iterator[_Drawing]:
     """Log the downloads of one drawing (see above), and end with how many earlier ones it reused.
+
+    ``handed``: the answers the visitor's browser read (``handed_over``).
 
     The window's worker, a web visitor's drawing and the command line's
     run each wrap their whole drawing in this, the trial pass included;
@@ -627,7 +678,7 @@ def drawing_downloads() -> Iterator[_Drawing]:
     yielded, so the window and the page can name the copies too
     (``_Drawing.copies_used``).
     """
-    drawing = _Drawing(write=current_writer(), began=time.monotonic())
+    drawing = _Drawing(write=current_writer(), began=time.monotonic(), handed=handed or {})
     previous = getattr(_log_state, "drawing", None)
     _log_state.drawing = drawing
     try:

@@ -103,6 +103,8 @@ from .config import (
     SERIES_KINDS,
     PROJECTION_KEY_COLOR,
     PROJECTION_LABEL_PREFIX,
+    LESS_LATER_STYLE,
+    LESS_LATER_TERMS,
     LESS_TARGET_STYLE,
     LESS_TARGET_TERMS,
     REAL_YIELD_STYLE,
@@ -127,6 +129,8 @@ from .config import (
     nation_by_key,
     yield_label,
     projection_label,
+    YEARS_TO_COME_STYLE,
+    years_to_come_label,
 )
 from .console import this_thread_output_to
 from .endlabels import ValueFormatter
@@ -213,7 +217,7 @@ from .uk_data import (
     fetch_uk_yields,
     uk_series_earliest,
 )
-from .targets import first_days, market_config, with_less_target
+from .targets import YEARS_TO_COME_ATTR, first_days, market_config, with_made_up_rates
 from .us_data import fetch_us_macro, fetch_us_population, fetch_us_yields, us_series_earliest
 
 YieldLineDrawer = Callable[[Axes, pd.DataFrame, PlotConfig], list[Line2D]]
@@ -264,7 +268,8 @@ def drawn_inputs(series_earliest: dict[str, pd.Timestamp], config: PlotConfig) -
 def inputs_earliest(key: str, config: PlotConfig) -> dict[str, pd.Timestamp]:
     """Return nation ``key``'s inputs that its chart draws, each with its first observation, for the coverage warning (batch 50.5).
 
-    A made-up real rate (batch 51.4 (b)) by its nominal term's input, and by its bank's first target (``targets.first_days``).
+    A made-up real rate by its nominal term's input, and by its bank's first target (batch 51.4 (b)) or its index's
+    first month (51.6; ``targets.first_days``).
     """
     market = market_config(key, config, quiet=True)
     if key in EURO_NATIONS:
@@ -397,8 +402,66 @@ def _yield_style(column: str, config: PlotConfig, nation_key: str) -> dict:
     were chosen for both charts or for it alone (``options.nation_view``).
     """
     term = next(key for key, name in YIELD_TERMS.items() if name == column)
-    dashes = REAL_YIELD_STYLE if term in REAL_YIELD_TERMS else LESS_TARGET_STYLE if term in LESS_TARGET_TERMS else {}
+    dashes = (
+        REAL_YIELD_STYLE if term in REAL_YIELD_TERMS else LESS_TARGET_STYLE if term in LESS_TARGET_TERMS
+        else LESS_LATER_STYLE if term in LESS_LATER_TERMS else {}
+    )
     return YIELD_LINE_STYLE | {"color": TERM_COLORS[term]} | dashes
+
+
+# A piece of a yield less later inflation whose term's years are not all over
+# carries the target they are taken at: ``draw_country`` says so in the legend.
+_YEARS_TO_COME_ATTR = "_ratesplot_years_to_come"
+
+
+def _draw_yield_pieces(
+    ax: Axes, column: str, pieces: list[tuple[pd.Series, dict]], yields: pd.DataFrame, config: PlotConfig, nation_key: str
+) -> Line2D | None:
+    """Draw one yield column's ``pieces``, each with its form (``_MONTHLY_YIELD``'s steps, or {} for a line); return its legend line, the first drawn, or None.
+
+    Every piece is in the column's colour and marked as the one curve, the
+    first alone in the legend. A yield less later inflation (batch 51.6) is
+    drawn apart from the first month whose term's years are not all over
+    (``yields.attrs[targets.YEARS_TO_COME_ATTR]``): in finer dots
+    (``YEARS_TO_COME_STYLE``), read out as "1.78% (years to come at 2%)".
+    """
+    target, firsts = yields.attrs.get(YEARS_TO_COME_ATTR, (None, {}))
+    first_to_come = firsts.get(column)
+    label = yield_label(column)
+    legend_line: Line2D | None = None
+    for values, form in pieces:
+        parts = [(values, False)] if first_to_come is None else _apart_to_come(values, first_to_come, steps=bool(form))
+        for part, to_come in parts:
+            if part.empty:
+                continue
+            style = _yield_style(column, config, nation_key) | form | (YEARS_TO_COME_STYLE if to_come else {})
+            if legend_line is not None:
+                style |= {"color": legend_line.get_color()}
+            (line,) = ax.plot(part.index, part.to_numpy(), label=label if legend_line is None else "_nolegend_", **style)
+            mark_series(line, label, YIELD_AXIS)
+            mark_reading(line, partial(_years_to_come_reading, target=target) if to_come else format_yield, quoted=True)
+            if to_come:
+                setattr(line, _YEARS_TO_COME_ATTR, target)
+            legend_line = legend_line or line
+    return legend_line
+
+
+def _apart_to_come(values: pd.Series, first: pd.Timestamp, *, steps: bool) -> list[tuple[pd.Series, bool]]:
+    """``values`` as the stretch before ``first`` and the one from it (batch 51.6), each with whether it is the later.
+
+    Together they draw what the whole would: steps parted as an announced
+    rate's are (``_apart_at``), a line's later stretch begun at the earlier's
+    last point.
+    """
+    before, after = values.loc[values.index < first], values.loc[values.index >= first]
+    if not before.empty and not after.empty:
+        before, after = _apart_at(values, first) if steps else (before, pd.concat([before.iloc[-1:], after]))
+    return [(before, False), (after, True)]
+
+
+def _years_to_come_reading(value: float, *, target: float) -> str:
+    """How the read-out writes a yield less later inflation where some of its term's years are still to come: "1.78% (years to come at 2%)"."""
+    return f"{format_yield(value)} (years to come at {target:g}%)"
 
 
 def _broken_at_gaps(series: pd.Series) -> pd.Series:
@@ -467,7 +530,8 @@ def add_stepped_yield_lines(
 
     ``history_through(column)`` is the last date of that column's monthly
     history (None: it has none). The daily segment reuses the history
-    segment's colour and is hidden from the legend so each tenor appears once.
+    segment's colour and is hidden from the legend so each tenor appears once
+    (``_draw_yield_pieces``).
     """
     if not config.yield_columns or yields.empty:
         return []
@@ -484,30 +548,9 @@ def add_stepped_yield_lines(
         through = history_through(column)
         historical = series.loc[:through] if through is not None else series.iloc[:0]
         current = series.loc[series.index > through] if through is not None else series
-        label = yield_label(column)
-        color = None
-
-        if not historical.empty:
-            (line,) = ax.plot(
-                historical.index, historical.values, label=label, **(_yield_style(column, config, nation_key) | _MONTHLY_YIELD)
-            )
-            mark_series(line, label, YIELD_AXIS)
-            mark_reading(line, format_yield, quoted=True)
-            color = line.get_color()
+        line = _draw_yield_pieces(ax, column, [(historical, _MONTHLY_YIELD), (_broken_at_gaps(current), {})], yields, config, nation_key)
+        if line is not None:
             legend_lines.append(line)
-
-        if not current.empty:
-            current = _broken_at_gaps(current)
-            (line,) = ax.plot(
-                current.index,
-                current.values,
-                label="_nolegend_" if color is not None else label,
-                **(_yield_style(column, config, nation_key) | ({"color": color} if color is not None else {})),
-            )
-            mark_series(line, label, YIELD_AXIS)
-            mark_reading(line, format_yield, quoted=True)
-            if color is None:
-                legend_lines.append(line)
 
     return legend_lines
 
@@ -520,15 +563,9 @@ def add_us_yield_lines(ax: Axes, yields: pd.DataFrame, config: PlotConfig) -> li
     if not config.yield_columns or yields.empty:
         return []
 
-    data = filter_to_date_range(yields, DATE_COLUMN, config)
-    lines: list[Line2D] = []
-    for column in config.yield_columns:
-        if column in data.columns:
-            label = yield_label(column)
-            (line,) = ax.plot(data[DATE_COLUMN], data[column], label=label, **_yield_style(column, config, "us"))
-            mark_reading(line, format_yield, quoted=True)
-            lines.append(mark_series(line, label, YIELD_AXIS))
-    return lines
+    data = filter_to_date_range(yields, DATE_COLUMN, config).set_index(DATE_COLUMN)
+    drawn = [_draw_yield_pieces(ax, column, [(data[column], {})], yields, config, "us") for column in config.yield_columns if column in data.columns]
+    return [line for line in drawn if line is not None]
 
 
 def add_rate_lines(
@@ -824,8 +861,10 @@ def yield_axis_legend(yield_lines: list[Line2D], rate_lines: list[tuple[Line2D, 
     range) is entered as the band (``_BandKey``, batch 24.4).
     """
     # The real yields after the nominal ones, which they run below (batch 13.3); the made-up real rates after them
-    # (batch 51.4 (b)).
-    terms = (*reversed(NOMINAL_YIELD_TERMS), *reversed(REAL_YIELD_TERMS), *reversed(LESS_TARGET_TERMS))
+    # (batch 51.4 (b)), the target's and then later inflation's (51.6).
+    terms = (
+        *reversed(NOMINAL_YIELD_TERMS), *reversed(REAL_YIELD_TERMS), *reversed(LESS_TARGET_TERMS), *reversed(LESS_LATER_TERMS)
+    )
     longest_first = {yield_label(YIELD_TERMS[term]): rank for rank, term in enumerate(terms)}
     yields = sorted(yield_lines, key=lambda line: longest_first.get(line.get_label(), len(longest_first)))
 
@@ -1042,6 +1081,12 @@ def draw_country(
         legend_macro.append(Line2D([], [], color=PROJECTION_KEY_COLOR, linewidth=width, alpha=PROJECTION_ALPHA, label=label))
     if rate_labels:
         legend_macro.append(regression_legend_entry(config))
+    legend_yield = yield_axis_legend(yield_lines, rate_lines)
+    # A yield less later inflation whose term's years are not all over (batch 51.6): one entry says what the finer dots are.
+    taken_at = [getattr(line, _YEARS_TO_COME_ATTR) for line in ax_yield.get_lines() if hasattr(line, _YEARS_TO_COME_ATTR)]
+    if taken_at:
+        legend_yield.append(Line2D([], [], color=PROJECTION_KEY_COLOR, linewidth=YIELD_LINE_STYLE["linewidth"] * config.line_scale,
+                                   label=years_to_come_label(taken_at[0]), **YEARS_TO_COME_STYLE))
     # The title names only what is on the chart, and the subtitle only the
     # dates it covers; the legend keeps yields and macro curves as separate
     # column groups. In the title the spreads come straight after the yields
@@ -1063,7 +1108,7 @@ def draw_country(
         mark_quote_time(ax_yield.figure, quote_time, nation_by_key(metadata.key).market_timezone)
     finish_legend_and_title(
         ax_yield,
-        [yield_axis_legend(yield_lines, rate_lines), legend_macro],
+        [legend_yield, legend_macro],
         title,
         config,
         drawn_date_span((ax_yield, ax_macro) + tuple(axis.axes for axis in extra_axes)),
@@ -1558,7 +1603,7 @@ def prepare_cdn(config: PlotConfig) -> tuple[pd.DataFrame, pd.DataFrame, list[Ra
     warn_series_coverage(config.start, inputs_earliest("cdn", config))
     market = market_config("cdn", config)
     yields, quote_time = extend_cdn_yields(fetch_cdn_yields(market), market)
-    yields = with_less_target(yields, "cdn", config)
+    yields = with_made_up_rates(yields, "cdn", config)
     rates = rate_curves("cdn", yields, config)
     # A spread is cut where its yields are (from the start): their own coverage is the one warned about.
     warn_series_coverage(config.start, {curve.label: curve.first for curve in rates if not curve.spread})
@@ -1606,6 +1651,7 @@ def prepare_us(config: PlotConfig) -> tuple[pd.DataFrame, pd.DataFrame, list[Rat
     yields, quote_time = extend_us_yields(fetch_us_yields(market), market)
     if not yields.empty:
         yields = yields.loc[yields[DATE_COLUMN] <= config.end]
+    yields = with_made_up_rates(yields, "us", config)
     last_yield_date = yields[DATE_COLUMN].max() if not yields.empty else config.end
     rates = rate_curves("us", yields, config)
     # A spread is cut where its yields are (from the start): their own coverage is the one warned about.
@@ -1645,6 +1691,7 @@ def prepare_uk(config: PlotConfig) -> tuple[pd.DataFrame, pd.DataFrame, list[Rat
     warn_series_coverage(config.start, inputs_earliest("uk", config))
     market = market_config("uk", config)
     yields, quote_time = extend_cdn_yields(fetch_uk_yields(market), market, "uk", "UK")
+    yields = with_made_up_rates(yields, "uk", config)
     rates = rate_curves("uk", yields, config)
     warn_series_coverage(config.start, {curve.label: curve.first for curve in rates if not curve.spread})
     if _levels_drawn("uk", config):
@@ -1690,7 +1737,7 @@ def prepare_de(config: PlotConfig) -> tuple[pd.DataFrame, pd.DataFrame, list[Rat
     warn_series_coverage(config.start, inputs_earliest("de", config))
     market = market_config("de", config)
     yields, quote_time = extend_cdn_yields(fetch_de_yields(market), market, "de", "German")
-    yields = with_less_target(yields, "de", config)
+    yields = with_made_up_rates(yields, "de", config)
     rates = rate_curves("de", yields, config)
     warn_series_coverage(config.start, {curve.label: curve.first for curve in rates if not curve.spread})
     if _levels_drawn("de", config):
@@ -1735,7 +1782,7 @@ def _euro_preparer(
         _warn_no_yields(key, config)
         _note_gross_debt_drawn(key, config)
         warn_series_coverage(config.start, inputs_earliest(key, config))
-        yields = with_less_target(fetch_yields(nation, market_config(key, config)), key, config)
+        yields = with_made_up_rates(fetch_yields(nation, market_config(key, config)), key, config)
         rates = rate_curves(key, yields, config)
         warn_series_coverage(config.start, {curve.label: curve.first for curve in rates if not curve.spread})
         if _levels_drawn(key, config):
@@ -1786,7 +1833,7 @@ def prepare_jp(config: PlotConfig) -> tuple[pd.DataFrame, pd.DataFrame, list[Rat
     _warn_no_yields("jp", config)
     _note_gross_debt_drawn("jp", config)
     warn_series_coverage(config.start, inputs_earliest("jp", config))
-    yields = with_less_target(jp_data.fetch_yields(market_config("jp", config)), "jp", config)
+    yields = with_made_up_rates(jp_data.fetch_yields(market_config("jp", config)), "jp", config)
     rates = rate_curves("jp", yields, config)
     warn_series_coverage(config.start, {curve.label: curve.first for curve in rates if not curve.spread})
     if _levels_drawn("jp", config):
@@ -1822,7 +1869,7 @@ def prepare_au(config: PlotConfig) -> tuple[pd.DataFrame, pd.DataFrame, list[Rat
     _warn_no_yields("au", config)
     _note_gross_debt_drawn("au", config)
     warn_series_coverage(config.start, inputs_earliest("au", config))
-    yields = with_less_target(au_data.fetch_yields(market_config("au", config)), "au", config)
+    yields = with_made_up_rates(au_data.fetch_yields(market_config("au", config)), "au", config)
     rates = rate_curves("au", yields, config)
     warn_series_coverage(config.start, {curve.label: curve.first for curve in rates if not curve.spread})
     if _levels_drawn("au", config):
@@ -2062,11 +2109,15 @@ def resolve_start(config: PlotConfig) -> PlotConfig:
     # The real yields never hold the automatic start back (batch 50.2; Terry, 2026-11-26, decision 189: "Yes,
     # exempt them"): young markets in every nation (the U.S. 30-year from 2010, the UK's from 2016), one that
     # begins later is drawn from where it begins, the coverage warning naming it. Unless they are all there is.
-    # Nor do the made-up real rates (batch 51.4 (b)), which begin at their bank's first target; the message names
-    # which of the two were passed over.
+    # Nor do the made-up real rates, which begin at their bank's first target (batch 51.4 (b)) or at their nation's
+    # index (51.6); the message names which were passed over.
     exempt = {
         kind: {yield_label(YIELD_TERMS[term]) for term in terms}
-        for kind, terms in (("the real yields", REAL_YIELD_TERMS), ("the yields less the target", LESS_TARGET_TERMS))
+        for kind, terms in (
+            ("the real yields", REAL_YIELD_TERMS),
+            ("the yields less the target", LESS_TARGET_TERMS),
+            ("the yields less later inflation", LESS_LATER_TERMS),
+        )
     }
     held = {curve: first for curve, first in firsts.items() if not any(curve[1] in labels for labels in exempt.values())}
     passed_over = [kind for kind, labels in exempt.items() if any(curve[1] in labels for curve in firsts)]
