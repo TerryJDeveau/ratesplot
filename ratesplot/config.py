@@ -892,7 +892,7 @@ COMPARE_MORTGAGE_TERMS = {
     "fi": ("var", "variable rate"),
     # Ireland (batch 14.3, decision 211): its variable rate, the one band complete from 2000-01 and the only one the ECB
     # publishes from 2003 to 2017-06. Now 94% of new agreements are at a fixed rate (the Central Bank of Ireland,
-    # 2026-09), about nine tenths of new lending fixed for over 1 to 5 years (worked out from the ECB's total rate).
+    # 2026-10), about nine tenths of new lending fixed for over 1 to 5 years (worked out from the ECB's total rate).
     "ie": ("var", "variable rate"),
 }
 # The currency the amounts are compared in when no master currency is chosen
