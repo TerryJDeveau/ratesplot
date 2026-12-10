@@ -39,7 +39,7 @@ A box dragged over a chart sets that chart's limits from its height, and Start a
 
 ## Each nation's own
 
-The limits are each nation's own, under its chart in the window and in its section on the page ([Canada](?help=canada), [the United States](?help=united-states), [the United Kingdom](?help=united-kingdom), [Germany](?help=germany), [France](?help=france), [Portugal](?help=portugal), [Italy](?help=italy), [Spain](?help=spain), [the Netherlands](?help=netherlands), [Japan](?help=japan), [Australia](?help=australia), [Finland](?help=finland)). On the command line a limit with no prefix is for every chart (`--max:8`); a nation's prefix sets its chart alone (`--us:max:8`, `--cdn:top:5t`). Each nation's Top and Bottom are in its own currency:
+The limits are each nation's own, under its chart in the window and in its section on the page ([Canada](?help=canada), [the United States](?help=united-states), [the United Kingdom](?help=united-kingdom), [Germany](?help=germany), [France](?help=france), [Portugal](?help=portugal), [Italy](?help=italy), [Spain](?help=spain), [the Netherlands](?help=netherlands), [Japan](?help=japan), [Australia](?help=australia), [Finland](?help=finland), [Ireland](?help=ireland)). On the command line a limit with no prefix is for every chart (`--max:8`); a nation's prefix sets its chart alone (`--us:max:8`, `--cdn:top:5t`). Each nation's Top and Bottom are in its own currency:
 
 ### Canada
 
@@ -88,3 +88,7 @@ Top and Bottom are in Australian dollars, A$, with k, m, b or t for thousands to
 ### Finland
 
 Top and Bottom are in euros, €, with k, m, b or t for thousands to trillions; a number alone is billions: `--fi:top:400b`. Amounts before 1999 are Finnish markkas at 5.94573 to the euro, so a limit is in euros throughout. Another nation's currency is named by its code (USD400b), converted at the chart's End date.
+
+### Ireland
+
+Top and Bottom are in euros, €, with k, m, b or t for thousands to trillions; a number alone is billions: `--ie:top:800b`. Amounts before 1999 are Irish pounds at 0.787564 to the euro, so a limit is in euros throughout. Another nation's currency is named by its code (USD800b), converted at the chart's End date.

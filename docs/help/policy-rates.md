@@ -39,7 +39,7 @@ target, ticked at the start: the Bundesbank's discount rate from 1948-07 (the Ba
 
 The German rates are the euro area's from 1999.
 
-## France, Portugal, Italy, Spain, the Netherlands and Finland
+## France, Portugal, Italy, Spain, the Netherlands, Finland and Ireland
 
 target, ticked at the start: the ECB's main refinancing rate, the euro area's, from 1999-01-01; nothing is drawn before 1999, the program having none of the national central banks' own rates. market (€STR): the euro area's overnight rate, EONIA from 1999-01-04, €STR from 2019-10-01. Both are the lines Germany's chart draws from 1999.
 
