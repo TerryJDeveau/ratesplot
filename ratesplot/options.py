@@ -1046,13 +1046,17 @@ _COMPARE_CHOICES = (
 # The base nation's boxes (batch 26.3; Terry, 2026-11-12: "a copy of the
 # national option boxes"), one at a time, each written by its first code.
 # In rows: Canada and the U.S., Europe's nations, then the others (Japan,
-# Australia). One row of all but the first two set the window's column width
-# through the comparison's block: Australia's box (9.22) had widened it 75 px.
+# Australia). The longest row sets the window's column width through the
+# comparison's block: Australia's box (9.22) in one row with Europe's had
+# widened it 75 px, and an eighth European's (Finland, 14.3) would by 80, so
+# Europe's nations go on to another row after seven.
 _EUROPEAN_KEYS = ("uk", "de", *EURO_NATION_KEYS)
+_EUROPEANS_A_ROW = 7
+_EUROPEANS = [nation for nation in NATIONS if nation.key in _EUROPEAN_KEYS]
 _BASE_CHOICES = tuple(
     ("", tuple((nation.codes[0], nation.name) for nation in row))
     for row in (NATIONS[:2],
-                [nation for nation in NATIONS[2:] if nation.key in _EUROPEAN_KEYS],
+                *(_EUROPEANS[first : first + _EUROPEANS_A_ROW] for first in range(0, len(_EUROPEANS), _EUROPEANS_A_ROW)),
                 [nation for nation in NATIONS[2:] if nation.key not in _EUROPEAN_KEYS])
     if row
 )
