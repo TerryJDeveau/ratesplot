@@ -170,6 +170,7 @@ _FX = {
     "EXGEUS": ("1971-01-01", "2001-12-01", "MS", 3.64, 2.19),
     "DEXJPUS": ("1971-01-04", "2026-09-30", "B", 358.0, 147.0),
     "DEXUSAL": ("1971-01-04", "2026-09-30", "B", 1.19, 0.66),
+    "DEXDNUS": ("1971-01-04", "2026-09-30", "B", 7.49, 6.90),
 }
 
 @dataclass(frozen=True, eq=False)
@@ -207,6 +208,7 @@ class _EuroSynthetic:
     # then empty, no FRED yield; France's and Spain's 10-year FRED's monthly before its daily one.
     daily_yields: dict[str, tuple[float, str, tuple[tuple[str, str], ...]]] = field(default_factory=dict)
     daily_source: str = "bpstat"  # the service of ``daily_yields`` (``euro_data.EuroNation.daily_source``)
+    currency: str = "EUR"  # of its loans, in the keys of its mortgage rates (Denmark's DKK)
 
 
 # The euro area's nations after Germany, by Eurostat's code. France's (batch 14.3): no state level, the social security
@@ -369,6 +371,26 @@ _EURO = {
             ("GS", "CRE"): (31_000, 242_400), ("GS", "DEB"): (26_000, 180_600),
         },
         payments_from="2002Q1", months_from="2008-01", mortgage_bands=("I", "O", "F"),
+    ),
+    # Denmark's (batch 14.3, decision 212), beside the euro area: the same shapes in kroner, its 10-year Eurostat's alone
+    # as Finland's, its price index from 1967, its balance of payments from 2005; its policy rates ``statbank``'s.
+    "DK": _EuroSynthetic(
+        key="dk", geo="DK", offset=-0.2, yield_series="", yield_from="1983-06-01",
+        cpi_series="DNKCPIALLMINMEI", cpi_last="2025-04-01", cpi_path=(10.9, 120.3),
+        sector_shares={"S13": 1.0, "S1311": 0.755, "S1313": 0.328, "S1314": 0.0004},
+        eurostat_paths={
+            "gov_10q_ggdebt": ("2000Q1", 733_700, 857_400),
+            "gov_10q_ggnfa": ("1999Q1", 12_670, 5_720),
+            "namq_10_gdp": ("1995Q1", 254_000, 805_000),
+            "namq_10_pe": ("1995Q1", 5_217, 6_042),
+        },
+        hicp_path=(58.0, 103.1), yearly_interest_path=(61_800, 24_800), gfs_early_path=(740_000, 704_700),
+        payments_paths={
+            ("CA", "CRE"): (205_300, 675_300), ("CA", "DEB"): (199_600, 576_900),
+            ("GS", "CRE"): (168_700, 577_000), ("GS", "DEB"): (150_200, 497_900),
+        },
+        payments_from="2005Q1", months_from="2005-01", mortgage_bands=("I", "O", "P", "F"),
+        yield_history_path=(14.3, 3.2), convergence_from="1983-06", currency="DKK",
     ),
 }
 # Each nation's FRED series, by code.
@@ -970,7 +992,7 @@ _ECB_SERIES = (
     # The euro-area nations' after Germany (batch 14.3: rates.EURO_MORTGAGE_SERIES, euro_data's ecb_annual_debt), baked
     # from France's fourth stage.
     *(series for geo, euro in _EURO.items() for series in (
-        *(("MIR", f"M.{geo}.B.A2C.{band}.R.A.2250.EUR.N", "PCPA") for band in euro.mortgage_bands),
+        *(("MIR", f"M.{geo}.B.A2C.{band}.R.A.2250.{euro.currency}.N", "PCPA") for band in euro.mortgage_bands),
         ("GFS", f"A.N.{geo}.W0.S13.S1.C.L.LE.GD.T._Z.XDC._T.F.V.N._T", "XDC"),
     )),
 )
@@ -1504,7 +1526,33 @@ def synth(key: tuple):
         return _response(rba(url))
     if "data.api.abs.gov.au/rest/data/" in url:
         return _response(abs_api(url))
+    if "api.statbank.dk/v1/data/DNRENTD/CSV" in url:
+        return _response(statbank(params))
     raise KeyError(f"no synthetic source for {key!r}")
+
+
+# Denmark's policy and overnight rates (batch 14.3, decision 212, ``ratesplot.dk_data``), Statistics Denmark's table
+# DNRENTD: each series' first day and last, or None where it goes on; outside them the table gives 0.0000 for the
+# overnight rates, ".." for the rest, as it does.
+_STATBANK_DAYS = {
+    "ODKNAA": ("1987-08-03", None), "OIBNAA": ("1992-04-01", None), "PDRNAA": ("2017-03-01", "2022-03-31"), "DESNAA": ("2022-04-01", None),
+}
+
+
+def statbank(params: tuple) -> bytes:
+    """Statistics Denmark's CSV answer for the series asked, whole whatever days are asked (``Tid``), as the other baked sources' are."""
+    days = pd.bdate_range("1983-05-10", "2026-09-30")
+    official = _quarter_points(_anchors(_SHORT, days) + 0.3)
+    lines = ["LAND;OPGOER;INSTRUMENT;TID;INDHOLD"]
+    for code in dict(params)["INSTRUMENT"].split(","):
+        first, last = (None if day is None else pd.Timestamp(day) for day in _STATBANK_DAYS[code])
+        overnight = code in ("PDRNAA", "DESNAA")
+        values = np.round(official + _noise("statbank" + code, len(days), 0.01) - 0.05, 4) if overnight else official
+        for day, value in zip(days, values):
+            within = day >= first and (last is None or day <= last)
+            text = f"{value:.4f}" if within else "0.0000" if overnight else ".."
+            lines.append(f"DK;E;{code};{day:%YM%mD%d};{text}")
+    return ("\ufeff" + "\r\n".join(lines) + "\r\n").encode("utf-8")
 
 
 def _refused(*_args, **_kwargs):
@@ -1655,6 +1703,16 @@ def install_synthetic_bake(folder: Path) -> bool:
             bake(au_data.ABS_BAKED_SOURCE, au_data.abs_code(flow, key), answered[au_data.abs_code(flow, key)])
         for _what, code in au_data.ABS_SHEET_SERIES_READ:
             bake(au_data.ABS_SHEETS_SOURCE, code, au_sheet(code))
+    # Denmark's rates (batch 14.3, decision 212; a tree before it reads no such file).
+    try:
+        dk_data = importlib.import_module("ratesplot.dk_data")
+    except ModuleNotFoundError:
+        dk_data = None
+    if dk_data is not None:
+        codes = dk_data.STATBANK_SERIES_READ
+        table = dk_data.parse_statbank(statbank((("INSTRUMENT", ",".join(codes)),)).decode("utf-8-sig"), codes)
+        for code in codes:
+            bake(dk_data.STATBANK_BAKED_SOURCE, code, table[code])
     baked.DATA_FOLDER = folder
     baked.forget_read_files()
     return True

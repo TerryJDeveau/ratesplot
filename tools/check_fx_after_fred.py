@@ -13,6 +13,8 @@ say today:
 * ``rate`` between two currencies past FRED's last day: the cross of Valet's two;
 * ``units_per_usd_history`` and ``units_per_unit``: Valet's days after FRED's last added only with ``until`` past it,
   and only to ``until``;
+* a currency held to the euro that Valet has no rate of (the Danish krone, decision 212): the euro's days after FRED's
+  last, at the median of its last ten prices in euros on FRED, one odd day among them moving nothing;
 * Valet failing: FRED's rates, and its warning written once in a drawing however often a rate is asked.
 
     python tools/check_fx_after_fred.py
@@ -49,10 +51,11 @@ def check(name: str, ok: bool, detail: object = "") -> None:
 
 
 # FRED's daily rates to Monday 2026-11-23, made up: CAD 1.40, USD per EUR 1.10, USD per GBP 1.30, JPY 150,
-# USD per AUD 0.65, each the same every business day.
+# USD per AUD 0.65, DKK 6.80 (7.48 per euro) but for one odd day, each the same every business day.
 FRED_DAYS = pd.bdate_range("2026-11-02", "2026-11-23")
 FRED_LAST = FRED_DAYS[-1]
-FRED_VALUES = {"DEXCAUS": 1.40, "DEXUSEU": 1.10, "DEXUSUK": 1.30, "DEXJPUS": 150.0, "DEXUSAL": 0.65, "EXGEUS": 2.0}
+FRED_VALUES = {"DEXCAUS": 1.40, "DEXUSEU": 1.10, "DEXUSUK": 1.30, "DEXJPUS": 150.0, "DEXUSAL": 0.65, "EXGEUS": 2.0, "DEXDNUS": 6.80}
+ODD_DAY, ODD_KRONE = FRED_DAYS[-3], 6.90
 
 
 fred_asked: list[str] = []
@@ -61,7 +64,10 @@ fred_asked: list[str] = []
 def fake_fred(series_id: str, revised: bool = False, stopped: pd.Timestamp | None = None) -> pd.DataFrame:
     fred_asked.append(series_id)
     days =pd.date_range("1990-01-01", "2001-12-01", freq="MS") if series_id == "EXGEUS" else FRED_DAYS
-    return pd.DataFrame({DATE_COLUMN: days, series_id: FRED_VALUES[series_id]})
+    frame = pd.DataFrame({DATE_COLUMN: days, series_id: FRED_VALUES[series_id]})
+    if series_id == "DEXDNUS":
+        frame.loc[frame[DATE_COLUMN] == ODD_DAY, series_id] = ODD_KRONE
+    return frame
 
 
 # Valet's group from 2026-11-16 to Tuesday 2026-12-01: CAD per USD 1.40 to FRED's last day, then 1.41, 1.42 ...;
@@ -111,6 +117,17 @@ check("rate between two currencies past FRED's last day: Valet's cross (CAD per 
 usd = fx.rate("CAD", "USD", pd.Timestamp("2026-12-01"))
 check("U.S. dollars per Canadian dollar past FRED's last day", usd is not None and abs(usd.value - 1 / 1.46) < 1e-9 and usd.source == "Bank of Canada FXUSDCAD", usd)
 
+# The krone, held to the euro, which Valet has no rate of: the euro's at 7.48 kroner.
+found = fx.units_per_usd("DKK", pd.Timestamp("2026-12-01"))
+check("the krone past FRED's last day: the euro's rate at FRED's last kroner per euro, the odd day left aside",
+      found is not None and abs(found.value - 1.46 / 1.50 * 7.48) < 1e-9 and found.dated == pd.Timestamp("2026-12-01")
+      and found.source == "Bank of Canada FXUSDCAD over FXEURCAD, at the DKK per EUR of FRED's last days", found)
+found = fx.units_per_usd("DKK", ODD_DAY)
+check("the krone on a day FRED reaches: FRED's own, the odd one too", found is not None and found.value == ODD_KRONE and found.source == "FRED DEXDNUS", found)
+krone = fx.units_per_unit("DKK", "EUR", until=pd.Timestamp("2026-12-01"))
+check("kroner per euro after FRED's last: 7.48 to until",
+      krone.index[-1] == pd.Timestamp("2026-12-01") and (krone[krone.index > FRED_LAST] - 7.48).abs().max() < 1e-9, krone.tail(3))
+
 # A Saturday right after FRED's last (a Monday here would be Valet's next day): none after it yet on a weekend before.
 saved = VALET_DAYS
 VALET_DAYS = pd.bdate_range("2026-11-16", "2026-11-23")  # Valet no further than FRED yet
@@ -142,9 +159,10 @@ out = io.StringIO()
 with contextlib.redirect_stdout(out), http.drawing_downloads():
     first = fx.units_per_usd("CAD", pd.Timestamp("2026-12-01"))
     second = fx.units_per_usd("EUR", pd.Timestamp("2026-12-01"))
+    third = fx.units_per_usd("DKK", pd.Timestamp("2026-12-01"))
 written = out.getvalue().count("Bank of Canada's daily exchange rates unavailable")
 check("Valet failing: FRED's rates", first is not None and first.source == "FRED DEXCAUS" and second is not None
-      and second.source == "FRED DEXUSEU", (first, second))
+      and second.source == "FRED DEXUSEU" and third is not None and third.source == "FRED DEXDNUS", (first, second, third))
 check("Valet failing: its warning once in a drawing", written == 1, out.getvalue())
 
 print(f"\n{passed} of {passed + failures} checks passed")

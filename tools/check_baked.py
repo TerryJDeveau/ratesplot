@@ -413,7 +413,7 @@ def check_stopped_declared() -> None:
         **{(us_data.FRED_BAKED_SOURCE, code): payments.US_OLD_PAYMENTS_STOPPED
            for code in (*(code for pair in payments.US_OLD_PAYMENTS_SERIES.values() for code in pair), payments.US_OLD_BALANCE_SERIES)},
         # Each euro-area nation's national consumer price index before the harmonised one (batch 14.3's third stage).
-        **{(us_data.FRED_BAKED_SOURCE, nation.cpi_history_series): nation.cpi_history_stopped for nation in euro_data.EURO_NATIONS.values()},
+        **{(us_data.FRED_BAKED_SOURCE, nation.cpi_history_series): nation.cpi_history_stopped for nation in euro_data.EUROSTAT_NATIONS.values()},
         # Australia's quarterly consumer price index, stopped with 2025-Q3 (batch 14.3).
         (au_data.ABS_BAKED_SOURCE, au_data.abs_code(*au_data.ABS_CPI_QUARTERLY)): au_data.ABS_CPI_STOPPED,
         # The Danish overnight rate's trial, which DESTR took the place of (batch 14.3, decision 212).
@@ -433,7 +433,9 @@ def check_euro_reads_listed() -> None:
     The levels from each ``euro_data.EuroNation``'s ``level_sectors``, the
     balance of payments' items and flows from ``payments``; the rest as
     ``euro_data`` reads them. The nations themselves: ``euro_data``'s, in
-    ``config.EURO_NATION_KEYS`` and ``de_data.EURO_GEOS``, in the same order.
+    ``config.EURO_NATION_KEYS`` and ``de_data.EURO_GEOS``, in the same order;
+    and with them the nations beside the euro area (Denmark, decision 212), in
+    ``config.EUROSTAT_NATION_KEYS`` and ``de_data.EUROSTAT_GEOS``.
     """
     nations = euro_data.EURO_NATIONS
     check(f"the euro area's nations after Germany alike in euro_data, config and de_data ({', '.join(nations)})",
@@ -441,6 +443,13 @@ def check_euro_reads_listed() -> None:
           and all(key == nation.key for key, nation in nations.items()),
           {"euro_data": [(key, nation.key, nation.geo) for key, nation in nations.items()], "config": config.EURO_NATION_KEYS,
            "de_data": de_data.EURO_GEOS})
+
+    nations = euro_data.EUROSTAT_NATIONS
+    check(f"and with them those beside the euro area ({', '.join(key for key in nations if key not in euro_data.EURO_NATIONS)})",
+          tuple(nations) == config.EUROSTAT_NATION_KEYS and tuple(nation.geo for nation in nations.values()) == de_data.EUROSTAT_GEOS
+          and all(key == nation.key for key, nation in nations.items()),
+          {"euro_data": [(key, nation.key, nation.geo) for key, nation in nations.items()], "config": config.EUROSTAT_NATION_KEYS,
+           "de_data": de_data.EUROSTAT_GEOS})
 
     def as_set(chosen: dict[str, list[dict[str, str]]]) -> set[tuple]:
         return {(dataset, tuple(sorted(each.items()))) for dataset, every in chosen.items() for each in every}
