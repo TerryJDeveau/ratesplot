@@ -396,8 +396,7 @@ def check_reset(check: Check) -> None:
         app._reset()
         w.settle()
         check("Reset: the nation boxes as they were", {name: app.flag_vars[name].get() for name in nations} == nations
-              == {"cdn": True, "us": False, "uk": False, "germany": True, "france": False, "portugal": False, "italy": False,
-                 "spain": False, "netherlands": False, "japan": False, "australia": False, "finland": False}, nations)
+              == {name: name in ("cdn", "germany") for name in frontend.nation_boxes()} and len(nations) == len(NATIONS), nations)
         check("Reset: the rest at the defaults (the policy rate off, Canada's Max blank, the default size)",
               not app.flag_vars["policy"].get() and w.text("cdn:max") == "" and w.text("dimensions") == "2048x1536",
               (app.flag_vars["policy"].get(), w.text("cdn:max"), w.text("dimensions")))
@@ -411,8 +410,7 @@ def check_reset(check: Check) -> None:
         # An unticked nation's last chart is kept off screen, its tab hidden: the tabs say what is shown.
         tabs = {key: app.notebook.tab(app.tabs[key], "state") for key in NATION_KEYS}
         check("Reset: Canada's and Germany's tabs shown, the others hidden",
-              tabs == {"cdn": "normal", "us": "hidden", "uk": "hidden", "de": "normal", "fr": "hidden", "pt": "hidden", "it": "hidden",
-                      "es": "hidden", "nl": "hidden", "jp": "hidden", "au": "hidden", "fi": "hidden", "ie": "hidden"}, tabs)
+              tabs == {key: "normal" if key in ("cdn", "de") else "hidden" for key in NATION_KEYS}, tabs)
         app._back()
         w.settle()
         check("Back after Reset: the choices as before", app._snapshot() == before)
