@@ -1050,10 +1050,12 @@ _COMPARE_CHOICES = (
 # Australia). The longest row sets the window's column width through the
 # comparison's block: Australia's box (9.22) in one row with Europe's had
 # widened it 75 px, and an eighth European's (Finland, 14.3) would by 80, so
-# Europe's nations go on to another row after seven.
+# Europe's nations go on to another row after seven, that row by name: the boxes stand in columns, and Denmark's
+# (decision 212) after Ireland's, under France's, would widen its column, and the window's, by 17 px.
 _EUROPEAN_KEYS = ("uk", "de", *EUROSTAT_NATION_KEYS)
 _EUROPEANS_A_ROW = 7
 _EUROPEANS = [nation for nation in NATIONS if nation.key in _EUROPEAN_KEYS]
+_EUROPEANS[_EUROPEANS_A_ROW:] = sorted(_EUROPEANS[_EUROPEANS_A_ROW:], key=lambda nation: nation.name)
 _BASE_CHOICES = tuple(
     ("", tuple((nation.codes[0], nation.name) for nation in row))
     for row in (NATIONS[:2],

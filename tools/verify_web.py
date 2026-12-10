@@ -1069,7 +1069,7 @@ def check_batch263(check: Check) -> None:
     nations = [key for key in keys if key.startswith("choice:base-nation:")]
     check("on the tab Compare, “Base nation” after the measure, its nations under it",
           "flag:base" in keys and keys.index("flag:base") > keys.index("choice:compare-measure:population")
-          and nations == [f"choice:base-nation:{code}" for code in ("ca", "us", "gb", "de", "fr", "pt", "it", "es", "nl", "fi", "ie", "dk", "jp", "au")], keys[-14:])
+          and nations == [f"choice:base-nation:{code}" for code in ("ca", "us", "gb", "de", "fr", "pt", "it", "es", "nl", "dk", "fi", "ie", "jp", "au")], keys[-14:])
     check("the U.S. ticked by default, the boxes greyed while “Base nation” is unticked",
           at.checkbox(key="choice:base-nation:us").value and all(at.checkbox(key=key).disabled for key in nations))
     at.checkbox(key="flag:base").check()

@@ -817,7 +817,7 @@ def _dk_checks() -> tuple[Check, ...]:
     """Denmark's checks (batch 14.3, decision 212): the euro nations' (``euro_data``), and its own policy and overnight rates (``dk_data``)."""
     nation = euro_data.DENMARK
     return (
-        *(Check(check.name, check.what, check.oldest, _in_its_currency(nation, check.run)) for check in _euro_checks(nation)),
+        *(replace(check, run=_in_its_currency(nation, check.run)) for check in _euro_checks(nation)),
         Check("dst_dk_policy", "Statistics Denmark DNRENTD, Danmarks Nationalbank's policy rate (daily)", DAILY, _rate(rates.dk_policy_target)),
         Check("dst_dk_overnight", "Statistics Denmark DNRENTD, DESTR and its forerunner (daily; the market's)", DAILY, _rate(rates.dk_policy_market)),
         Check("dst_dk_series", "Statistics Denmark DNRENTD, each series' own days", DAILY, _dk_rates_note),

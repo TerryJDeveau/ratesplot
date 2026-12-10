@@ -2960,7 +2960,7 @@ def check_batch263(check: Check) -> None:
         editor = app.choice_editors["base-nation"]
         check("its nations' boxes, the U.S. ticked, greyed while “Base nation” is unticked",
               [widget.cget("text") for widget in editor.widgets] == ["Canada", "United States", "United Kingdom", "Germany", "France", "Portugal", "Italy",
-                                                                 "Spain", "Netherlands", "Finland", "Ireland", "Denmark", "Japan", "Australia"]
+                                                                 "Spain", "Netherlands", "Denmark", "Finland", "Ireland", "Japan", "Australia"]
               and [value for value, variable in editor.boxes.items() if variable.get()] == ["us"]
               and not any(enabled(widget) for widget in editor.widgets))
         w.tick("base", True)
