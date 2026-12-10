@@ -86,6 +86,7 @@ os.environ["APPDATA"] = SCRATCH_APPDATA
 
 import verify_charts  # noqa: E402  (first: it sets the Agg backend before pyplot is imported)
 import tkinter as tk  # noqa: E402
+from tkinter import font as tkfont  # noqa: E402
 from tkinter import ttk  # noqa: E402
 
 import matplotlib.dates as mdates  # noqa: E402
@@ -136,6 +137,8 @@ CHART_CASES = (
     "au_rates", "au_lv", "au_nat", "all11", "cmp_au",
     # Batch 14.3, decision 210: Finland, the same as the euro nations, all twelve nations.
     "fi_rates", "fi_lv", "fi_nat", "all12", "cmp_mort_fi",
+    # Batch 14.3, decision 211: Ireland, the same as Finland, all thirteen nations.
+    "ie_rates", "ie_lv", "ie_nat", "all13", "cmp_mort_ie",
 )
 
 NATION_KEYS = tuple(nation.key for nation in NATIONS)  # in drawing order, as the window's tabs
@@ -409,7 +412,7 @@ def check_reset(check: Check) -> None:
         tabs = {key: app.notebook.tab(app.tabs[key], "state") for key in NATION_KEYS}
         check("Reset: Canada's and Germany's tabs shown, the others hidden",
               tabs == {"cdn": "normal", "us": "hidden", "uk": "hidden", "de": "normal", "fr": "hidden", "pt": "hidden", "it": "hidden",
-                      "es": "hidden", "nl": "hidden", "jp": "hidden", "au": "hidden", "fi": "hidden"}, tabs)
+                      "es": "hidden", "nl": "hidden", "jp": "hidden", "au": "hidden", "fi": "hidden", "ie": "hidden"}, tabs)
         app._back()
         w.settle()
         check("Back after Reset: the choices as before", app._snapshot() == before)
@@ -919,7 +922,7 @@ def check_policy_terms(check: Check) -> None:
               captions == {"cdn": "market (CORRA)", "us": "market (fed funds)", "uk": "market (SONIA)", "de": "market (€STR)",
                            "fr": "market (€STR)", "pt": "market (€STR)", "it": "market (€STR)",
                            "es": "market (€STR)", "nl": "market (€STR)", "jp": "market (call rate)", "au": "market (cash rate)",
-                           "fi": "market (€STR)"},
+                           "fi": "market (€STR)", "ie": "market (€STR)"},
               captions)
         check("the target ticked in each", all(ticked(n) == ["target"] for n in NATION_KEYS), {n: ticked(n) for n in NATION_KEYS})
         check("greyed while the policy rate is off", all(not enabled(widget) for n in NATION_KEYS for widget in editor(n).widgets))
@@ -956,6 +959,7 @@ LEVEL_CAPTIONS = {
     "jp": ["Central", "Local"],
     "au": ["National", "State & local"],
     "fi": ["Central", "Local"],
+    "ie": ["Central", "Local"],
 }
 
 
@@ -1063,7 +1067,7 @@ def check_limits(check: Check) -> None:
                         "fr:max": "%", "fr:top": "€", "pt:max": "%", "pt:top": "€",
                         "it:max": "%", "it:top": "€", "es:max": "%", "es:top": "€",
                         "nl:max": "%", "nl:top": "€", "jp:max": "%", "jp:top": "¥", "au:max": "%", "au:top": "A$",
-                        "fi:max": "%", "fi:top": "€"},
+                        "fi:max": "%", "fi:top": "€", "ie:max": "%", "ie:top": "€"},
               units)
         check("every All box greyed while its box is blank", all(all_greyed(key) for key in app.all_boxes))
         w.typed("us:max", "8")
@@ -2731,13 +2735,14 @@ def check_batch30(check: Check) -> None:
             "pt": "Use EUR as the master currency", "it": "Use EUR as the master currency",
             "es": "Use EUR as the master currency", "nl": "Use EUR as the master currency",
             "jp": "Use JPY as the master currency", "au": "Use AUD as the master currency",
-            "fi": "Use EUR as the master currency"}, labels)
+            "fi": "Use EUR as the master currency", "ie": "Use EUR as the master currency"}, labels)
         check("none ticked, none greyed with two nations", all(t == (False, False) for t in ticks().values()), ticks())
         tick("us", True)
         check("the U.S.' ticked: --master:USD, the others unticked", "--master:USD" in w.command_tokens()
               and ticks() == {"cdn": (False, False), "us": (True, False), "uk": (False, False), "de": (False, False), "fr": (False, False),
                               "pt": (False, False), "it": (False, False), "es": (False, False),
-                              "nl": (False, False), "jp": (False, False), "au": (False, False), "fi": (False, False)}, ticks())
+                              "nl": (False, False), "jp": (False, False), "au": (False, False), "fi": (False, False),
+                              "ie": (False, False)}, ticks())
         figure = app.figures["cdn"][0]
         check("the Canadian chart drawn in U.S. dollars, the rate on its axis", figure.axes[1].get_ylabel().startswith("Nominal USD (at ")
               and any(label.get_text().startswith("US$") for label in figure.axes[1].get_yticklabels()), figure.axes[1].get_ylabel())
@@ -2952,7 +2957,7 @@ def check_batch263(check: Check) -> None:
         editor = app.choice_editors["base-nation"]
         check("its nations' boxes, the U.S. ticked, greyed while “Base nation” is unticked",
               [widget.cget("text") for widget in editor.widgets] == ["Canada", "United States", "United Kingdom", "Germany", "France", "Portugal", "Italy",
-                                                                 "Spain", "Netherlands", "Finland", "Japan", "Australia"]
+                                                                 "Spain", "Netherlands", "Finland", "Ireland", "Japan", "Australia"]
               and [value for value, variable in editor.boxes.items() if variable.get()] == ["us"]
               and not any(enabled(widget) for widget in editor.widgets))
         w.tick("base", True)
@@ -3474,7 +3479,7 @@ def check_batch133(check: Check) -> None:
         real = {n: [value for value in editor(n).boxes if value.startswith("r")] for n in listed}
         check("each panel offers its nation's real terms", real == {
             "cdn": ["r30"], "us": ["r5", "r7", "r10", "r20", "r30"], "uk": ["r5", "r7", "r10", "r20", "r30"], "de": ["r5", "r7", "r10"],
-            "fr": [], "pt": [], "it": [], "es": [], "nl": [], "jp": [], "au": [], "fi": [],
+            "fr": [], "pt": [], "it": [], "es": [], "nl": [], "jp": [], "au": [], "fi": [], "ie": [],
         }, real)
         check("r30 alone ticked at the start, where a nation has it (batch 50.2)",
               {(n, value) for n in listed for value in real[n] if editor(n).boxes[value].get()}
@@ -3725,7 +3730,7 @@ def check_batch503(check: Check) -> None:
 
 def check_batch514(check: Check) -> None:
     """Batch 51.4 (b): the yields less the inflation target: each panel offers its nation's under a row "less target:", none ticked; t10 ticked is written and drawn, in short dashes in the 10-year's colour; alone, the title says so."""
-    with window(f"--na:ca,us,gb,de,fr,pt,it,es,nl,jp,au,fi -s:2015 --no-gdp --no-debt --no-interest {END}") as w:
+    with window(f"--na:ca,us,gb,de,fr,pt,it,es,nl,jp,au,fi,ie -s:2015 --no-gdp --no-debt --no-interest {END}") as w:
         app = w.app
 
         def editor(nation: str):
@@ -3738,6 +3743,7 @@ def check_batch514(check: Check) -> None:
         check("each panel offers its nation's yields less the target", made_up == {
             "cdn": ["t5", "t7", "t10"], "us": [], "uk": [], "de": ["t20", "t30"], "fr": every, "pt": ["t5", "t7", "t10"],
             "it": ["t10"], "es": ["t5", "t10"], "nl": ["t10"], "jp": every, "au": ["t5", "t10"], "fi": ["t10"],
+            "ie": ["t10"],
         }, made_up)
         check("none ticked at the start", not any(editor(n).boxes[value].get() for n in listed for value in made_up[n]))
         captioned = {n: any(widget.winfo_class() == "TLabel" and str(widget.cget("text")) == "less target:" for widget in all_widgets(editor(n).frame))
@@ -3756,6 +3762,28 @@ def check_batch514(check: Check) -> None:
               made is not None and made.get_linestyle() != "-" and made.get_color() == lines["10-Year Yield"].get_color()
               and made._unscaled_dash_pattern != lines["30-Year Real Yield"]._unscaled_dash_pattern, sorted(lines))
         check("its charts the written line's", w.written_draws_the_same(), w.command_tokens())
+        # 14.3 (decision 211): the tabs' captions whole with every nation ticked, the codes where the names don't fit.
+        measure = tkfont.nametofont("TkDefaultFont", app.root).measure
+
+        def tabs() -> tuple[list[str], int, int]:
+            shown = [str(app.notebook.tab(tab, "text")) for tab in app.tabs.values() if str(app.notebook.tab(tab, "state")) != "hidden"]
+            padding = int(str(ttk.Style(app.root).lookup(f"{gui._TAB_STYLE}.Tab", "padding")[0]))
+            return shown, 8 + sum(measure(text) + 2 * padding + 2 for text in shown), app.notebook.winfo_width()
+
+        names = [frontend.TAB_TITLES[key] for key in NATION_KEYS]
+        wide = app.root.geometry()
+        shown, asked, width = tabs()
+        check("every nation ticked: each tab's caption whole in the notebook's width", asked <= width and len(shown) == len(names), tabs())
+        app.root.geometry(f"1500x{app.root.winfo_height()}")
+        w.pump()
+        shown, asked, width = tabs()
+        check("a narrower window: the nations' codes, whole", shown == [nation.codes[0].upper() for nation in NATIONS] and asked <= width, tabs())
+        app.root.geometry(f"2400x{app.root.winfo_height()}")
+        w.pump()
+        shown, asked, width = tabs()
+        check("a wider one: their names again", shown == names and asked <= width, tabs())
+        app.root.geometry(wide)
+        w.pump()
     with window(f"--na:jp --y:t10 -s:2015 --no-gdp --no-debt --no-interest {END}") as w:
         check("a yield less the target alone: its box the one ticked",
               [value for value, variable in w.app.choice_editors["jp:yields"].boxes.items() if variable.get()] == ["t10"])
@@ -3765,7 +3793,7 @@ def check_batch514(check: Check) -> None:
 
 def check_batch516(check: Check) -> None:
     """Batch 51.6: the yields less later inflation: each panel offers one for each nominal term of 5 to 30 years under a row "less inflation:", none ticked; i10 ticked is written and drawn, a dash and two dots, then finer dots the legend names; alone, the title says so."""
-    with window(f"--na:ca,us,gb,de,fr,pt,it,es,nl,jp,au,fi -s:2010 --no-gdp --no-debt --no-interest {END}") as w:
+    with window(f"--na:ca,us,gb,de,fr,pt,it,es,nl,jp,au,fi,ie -s:2010 --no-gdp --no-debt --no-interest {END}") as w:
         app = w.app
 
         def editor(nation: str):
@@ -3776,7 +3804,7 @@ def check_batch516(check: Check) -> None:
         check("each panel offers its nation's yields less later inflation", made_up == {
             "cdn": ["i5", "i7", "i10", "i30"], "us": every, "uk": ["i5", "i10", "i20"], "de": every, "fr": every,
             "pt": ["i5", "i7", "i10"], "it": ["i10"], "es": ["i5", "i10"], "nl": ["i10"], "jp": every, "au": ["i5", "i10"],
-            "fi": ["i10"],
+            "fi": ["i10"], "ie": ["i10"],
         }, made_up)
         check("none ticked at the start", not any(editor(n).boxes[value].get() for n in made_up for value in made_up[n]))
         captioned = [n for n in NATION_KEYS if any(widget.winfo_class() == "TLabel" and str(widget.cget("text")) == "less inflation:"

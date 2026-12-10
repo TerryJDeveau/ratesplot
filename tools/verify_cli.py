@@ -467,6 +467,17 @@ CASES: list[list[str]] = [
     ["--na:nl,fi", "--com"], ["--na:pt,fi", "--com:mortgage"], ["--na:us,fi", "--com", "--base:fi"],
     ["--na:fi", "--master:eur"], ["--finl:max:6"], ["--finx:max:6"], ["--na:fi", "--fi:top:USD400b"],
     ["--na:fi,nl", "--fi:max:9", "--nl:max:6"],
+    # Batch 14.3, decision 211: Ireland, as Finland: --nations:ie (or irl), its prefixes --ie: and --irl:, its own
+    # defaults (its 1-to-5-year and variable mortgage rates), its two levels (f and m) and two it lacks (p, n), a
+    # mortgage band and a yield term it lacks, t10 and i10, --cpi:sa, the comparison and a base with it, all thirteen
+    # nations; "--irel" and "--irx" name no nation.
+    ["--na:ie"], ["--na:irl"], ["--na:ca,us,gb,de,fr,pt,it,es,nl,jp,au,fi,ie"], ["--na:ie", "--ie:max:9"], ["--na:ie", "--irl:top:800b"],
+    ["--na:ie", "--ie:d:fm"], ["--na:ie", "--ie:d:p"], ["--na:ie", "--ie:d:n"], ["--na:ie", "--ie:y:2,10"], ["--na:ie", "--ie:y:t10,i10"],
+    ["--na:ie", "--ie:y:i5"], ["--na:ie", "--ie:mo:1-5"], ["--na:ie", "--ie:mo:over10"], ["--na:ie", "--ie:mo:var,5-10"], ["--na:de,ie", "--mo:over10"],
+    ["--na:ie", "--mo"], ["--na:ie", "--sp"], ["--na:ie", "--policy"], ["--na:ie", "--cpi:sa"], ["--na:ie", "--inf"],
+    ["--na:nl,ie", "--com"], ["--na:pt,ie", "--com:mortgage"], ["--na:us,ie", "--com", "--base:ie"],
+    ["--na:ie", "--master:eur"], ["--irel:max:6"], ["--irx:max:6"], ["--na:ie", "--ie:top:USD800b"],
+    ["--na:ie,nl", "--ie:max:9", "--nl:max:6"],
 ]
 
 
