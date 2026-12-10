@@ -3165,7 +3165,7 @@ def bake_fred_history(folder: Path | None = None, *, accept_withdrawn: bool = Fa
 # series' answer 2026-10-22. A series read but not named here stops the bake (KeyError).
 # The euro-area nations' mortgage bands (``rates.EURO_MORTGAGE_SERIES``) in the words of the ECB's titles, read from each
 # series' answer (France's 2026-11-22, Portugal's variable rate and Italy's bands the same day, Spain's and the
-# Netherlands' 2026-11-23).
+# Netherlands' 2026-11-23, Finland's 2026-12-10).
 _EURO_MORTGAGE_BANDS = {
     "1-5": "fixation period of over one & up to five years",
     "5-10": "fixation period of over five & up to ten years",
@@ -3300,7 +3300,7 @@ _EUROSTAT_SERIES_TITLES = {
     # from each dataset's answer (France's 2026-11-22).
     **{code: title for nation in EURO_NATIONS.values() for code, title in _euro_eurostat_titles(nation.geo, nation.name)},
     # The convergence yields read (decision 178, Italy's before the OECD's; ``de_data.EURO_CONVERGENCE_YIELD_READ``), from
-    # its answer 2026-11-22.
+    # its answer 2026-11-22; Finland's alone (decision 210), from its answer 2026-12-10.
     **{f"irt_lt_mcby_m.{nation.geo}": f"EMU convergence criterion series - monthly data: EMU convergence criterion bond yields, "
                                        f"{nation.name}; monthly"
        for nation in EURO_NATIONS.values() if nation.geo in EURO_CONVERGENCE_YIELD_GEOS},

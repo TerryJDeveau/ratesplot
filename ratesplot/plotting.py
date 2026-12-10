@@ -114,6 +114,7 @@ from .config import (
     TERM_COLORS,
     DE,
     ES,
+    FI,
     FR,
     IT,
     JP,
@@ -192,6 +193,7 @@ from .de_data import (
 )
 from .euro_data import (
     EURO_NATIONS,
+    FINLAND,
     FRANCE,
     ITALY,
     NETHERLANDS,
@@ -513,6 +515,7 @@ add_pt_yield_lines = partial(add_euro_yield_lines, key="pt")
 add_it_yield_lines = partial(add_euro_yield_lines, key="it")
 add_es_yield_lines = partial(add_euro_yield_lines, key="es")
 add_nl_yield_lines = partial(add_euro_yield_lines, key="nl")
+add_fi_yield_lines = partial(add_euro_yield_lines, key="fi")
 # Japan (batch 14.3): its daily yields, drawn as a euro-area nation's daily ones are.
 add_jp_yield_lines = partial(add_euro_yield_lines, key="jp")
 # Australia (batch 14.3): its month-end yields before 1995 as steps, its daily ones after, as a euro-area nation's.
@@ -1817,6 +1820,7 @@ prepare_pt = _euro_preparer(PORTUGAL, PT)
 prepare_it = _euro_preparer(ITALY, IT)
 prepare_es = _euro_preparer(SPAIN, ES)
 prepare_nl = _euro_preparer(NETHERLANDS, NL)
+prepare_fi = _euro_preparer(FINLAND, FI)
 
 
 @_with_chart_end
@@ -1904,7 +1908,7 @@ class Country:
 
 
 # In drawing order (Canadian, then U.S., then the UK's, Germany's, France's, Portugal's, Italy's, Spain's, the
-# Netherlands', Japan's and Australia's), as the command line always has.
+# Netherlands', Japan's, Australia's and Finland's), as the command line always has.
 COUNTRIES: tuple[Country, ...] = (
     Country("cdn", "show_cdn", CDN, prepare_cdn, add_canadian_yield_lines),
     Country("us", "show_us", US, prepare_us, add_us_yield_lines),
@@ -1917,6 +1921,7 @@ COUNTRIES: tuple[Country, ...] = (
     Country("nl", "show_nl", NL, prepare_nl, add_nl_yield_lines),
     Country("jp", "show_jp", JP, prepare_jp, add_jp_yield_lines),
     Country("au", "show_au", AU, prepare_au, add_au_yield_lines),
+    Country("fi", "show_fi", FI, prepare_fi, add_fi_yield_lines),
 )
 
 
@@ -2369,3 +2374,4 @@ run_es = partial(run_euro_nation, "es")
 run_nl = partial(run_euro_nation, "nl")
 run_jp = partial(run_euro_nation, "jp")  # not a euro-area nation, but drawn by its Country the same way
 run_au = partial(run_euro_nation, "au")
+run_fi = partial(run_euro_nation, "fi")

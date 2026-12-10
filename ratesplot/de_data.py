@@ -353,7 +353,7 @@ EUROSTAT_QUERIES = {
     # decision 178: Italy's 10-year before the OECD's first month, ``euro_data.EuroNation.yield_history_from``).
     # Measured 2026-11-22: Italy's from 1980-01, equal to the OECD's to 0.005 in all 428 months both have, with no
     # step where the OECD's begins (13.78, 13.77 at 1991-03). Its one measure sits in ``int_rt`` (MCBY), there being
-    # no unit dimension (``EUROSTAT_UNIT_DIMENSIONS``).
+    # no unit dimension (``EUROSTAT_UNIT_DIMENSIONS``). Finland's whole 10-year too (decision 210).
     "irt_lt_mcby_m": ({"geo": "DE"}, "MCBY"),
 }
 _EUROSTAT_MULTIPLIER = {"MIO_NAC": MILLION, "CP_MNAC": MILLION, "THS_PER": THOUSAND, "NR": 1, "I25": 1, "MCBY": 1}
@@ -408,11 +408,11 @@ EURO_EUROSTAT_SERIES_READ: dict[str, tuple[dict[str, str], ...]] = {
     "bop_c6_m": _EURO_PAYMENTS_READ,
 }
 # The euro-area nations' codes (``euro_data.EURO_NATIONS``' ``geo``, in its order).
-EURO_GEOS = ("FR", "PT", "IT", "ES", "NL")
+EURO_GEOS = ("FR", "PT", "IT", "ES", "NL", "FI")
 # The euro nations whose 10-year reads Eurostat's convergence-criterion yield: before the OECD's begins (decision 178:
-# Italy's; ``euro_data.EuroNation.yield_history_from``), or alone (``convergence_yield``), checked alike by
-# ``tools/check_baked.py``; and the one series read for it, baked as the others are.
-EURO_CONVERGENCE_YIELD_GEOS = ("IT",)
+# Italy's; ``euro_data.EuroNation.yield_history_from``), or alone (decision 210: Finland's; ``convergence_yield``),
+# checked alike by ``tools/check_baked.py``; and the one series read for it, baked as the others are.
+EURO_CONVERGENCE_YIELD_GEOS = ("IT", "FI")
 EURO_CONVERGENCE_YIELD_READ: dict[str, tuple[dict[str, str], ...]] = {"irt_lt_mcby_m": ({},)}
 # The euro nations with a state level (S1312: Spain's autonomous communities, decision 180), whose debt by quarter and
 # interest by year are read beside the two levels every one has (``euro_data.EuroNation.level_sectors``' "p" and "n",

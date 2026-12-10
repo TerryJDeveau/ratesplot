@@ -3,7 +3,7 @@
 Each nation is an ``EuroNation`` (below, its sources noted above it), and the
 fetchers take it: France (decision 171, 9.3), Portugal (decision 175, 9.7),
 Italy (decision 177, 9.9), Spain (decision 180, 9.11), the Netherlands
-(decision 182, 9.12). All on hosts the program already asks (FRED, the ECB,
+(decision 182, 9.12), Finland (decision 210, 9.32). All on hosts the program already asks (FRED, the ECB,
 Eurostat), each series measured before it was drawn:
 
 * The 10-year yield: the OECD's long-term interest rate on FRED
@@ -54,8 +54,9 @@ Eurostat), each series measured before it was drawn:
   quarters; their interest its yearly accounts (``gov_10a_main``, from 1995,
   each year dated by its last day), since France's quarterly interest is
   published for S13 alone (measured 2026-11-20); Portugal's, Italy's,
-  Spain's and the Netherlands' levels the same way, though Portugal's
-  levels' quarterly interest begins only in 2008 (their debt in 2000).
+  Spain's, the Netherlands' and Finland's levels the same way, though
+  Portugal's levels' quarterly interest begins only in 2008 (their debt in
+  2000) and Finland's in 1999, its yearly accounts in 1975.
 
 The policy rate is the euro area's (``rates``, Germany's functions), and the
 mortgage rates the ECB's for the nation (``rates.EURO_MORTGAGE_SERIES``).
@@ -85,6 +86,8 @@ from .config import (
     FR_INTEREST_COLUMN,
     ES_DEBT_COLUMN,
     ES_INTEREST_COLUMN,
+    FI_DEBT_COLUMN,
+    FI_INTEREST_COLUMN,
     GDP_COLUMN,
     IT_DEBT_COLUMN,
     IT_INTEREST_COLUMN,
@@ -385,8 +388,39 @@ NETHERLANDS = EuroNation(
     },
 )
 
+# Finland (batch 14.3, decision 210, 9.32), the sixth. Measured 2026-12-10 (``G:\Research\Claude\ratesplot_b143fi\``:
+# ``yield_gap2.py``, ``probe_fi.py``, ``measure_cpi_fi.py``, ``bop_fi.py``, ``float_fi.py``). The 10-year Eurostat's
+# convergence yield alone: 1987-11 on, none missing, equal to the ECB's copy to 0.005 in all 423 months both have;
+# the OECD's on FRED (``IRLTLT01FIM156N``, from 1988-01) lacks 1990-02, stands up to 0.63 points away in ten months
+# of 1990 and 1991, and gives 2.41 for 2022-12 where the other two give 2.71. Debt from 1995 (the ECB's year ends,
+# Eurostat's quarters from 2000), GDP and the population from 1990, interest from 1999 (Eurostat's quarters of S13;
+# the levels' interest the yearly accounts', from 1975, as France's otherwise); markkas before 1999 at 5.94573. No
+# state level (S1312 empty). The national price index (``FINCPIALLMINMEI``) 1955-01 to 2025-03: in the 339 months
+# both have a 12-month rise, the harmonised index's runs above the national one's by 0.04 point on average, 2.53
+# apart at most (2023-11).
+FINLAND = EuroNation(
+    key="fi",
+    name="Finland",
+    adjective="Finnish",
+    geo="FI",
+    yield_series={},
+    convergence_yield=True,
+    yield_earliest={"10-Year": pd.Timestamp("1987-11-01")},
+    ecb_annual_debt=("GFS", "A.N.FI.W0.S13.S1.C.L.LE.GD.T._Z.XDC._T.F.V.N._T", "XDC"),
+    level_sectors={"f": ("S1311",), "m": ("S1313",)},
+    cpi_history_series="FINCPIALLMINMEI",
+    cpi_history_stopped=pd.Timestamp("2025-03-01"),
+    debt_column=FI_DEBT_COLUMN,
+    interest_column=FI_INTEREST_COLUMN,
+    series_earliest={
+        "Finnish General Government Debt (the ECB's year ends from 1995, Eurostat's quarters from 2000)": pd.Timestamp("1995-12-31"),
+        "TTM Nominal GDP (Eurostat's quarters from 1990)": pd.Timestamp("1990-12-31"),
+        "TTM Finnish Interest Payable (Eurostat's quarters from 1999)": pd.Timestamp("1999-12-31"),
+    },
+)
+
 # Every nation of this module, by its key.
-EURO_NATIONS = {nation.key: nation for nation in (FRANCE, PORTUGAL, ITALY, SPAIN, NETHERLANDS)}
+EURO_NATIONS = {nation.key: nation for nation in (FRANCE, PORTUGAL, ITALY, SPAIN, NETHERLANDS, FINLAND)}
 
 
 def series_earliest(nation: EuroNation, config: PlotConfig) -> dict[str, pd.Timestamp]:
@@ -830,7 +864,7 @@ def fetch_interest(nation: EuroNation, config: PlotConfig) -> pd.DataFrame | Non
 
 @downloads_of("Eurostat debt and interest by level of government")
 def fetch_components(nation: EuroNation, config: PlotConfig) -> pd.DataFrame | None:
-    """Return debt and TTM interest by level of government (--debt:LETTERS): debt from Eurostat's quarters (from 2000; Spain's from 1995), interest from its years (from 1995).
+    """Return debt and TTM interest by level of government (--debt:LETTERS): debt from Eurostat's quarters (from 2000; Spain's from 1995), interest from its years (from 1995; Finland's from 1975).
 
     A level whose series fails is left out, with a warning.
     """
