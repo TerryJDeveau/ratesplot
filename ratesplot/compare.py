@@ -739,6 +739,11 @@ def _drawn_lines(curve: _Drawn) -> list[Line2D]:
     return sorted(lines, key=lambda line: float(np.nanmin(np.asarray(line.get_xydata(), dtype=float)[:, 0])))
 
 
+def _drawn_bands(curve: _Drawn) -> list[Artist]:
+    """A curve's shaded bands (the U.S. target range's) still drawn: one taken off by the TTM change is not taken off again against a base."""
+    return [artist for artist in curve.artists if not isinstance(artist, Line2D) and artist.axes is not None]
+
+
 def _pieces(lines: list[Line2D]) -> list[tuple[np.ndarray, np.ndarray, bool]]:
     """Each line's points and whether it is stepped, copied: what ``_value_at`` reads, unchanged when the lines are."""
     pieces = []
@@ -828,7 +833,7 @@ def _against_base(ax: Axes, drawn: list[_Drawn], points: bool, amount_format=Non
     differs = points or amount_format is not None
     phrase = "less" if differs else "% above or below"
     for curve in drawn:
-        shading = [artist for artist in curve.artists if not isinstance(artist, Line2D)]
+        shading = _drawn_bands(curve)
         uppers = {line for line in _drawn_lines(curve) if _upper(line)}  # told before their names change below
         for line in _drawn_lines(curve):
             if curve is base and line in uppers:
@@ -971,7 +976,7 @@ def _ttm_change(drawn: list[_Drawn], points: bool, start: pd.Timestamp | None, a
             limit = _value_at(high, x)
             return np.where(np.isfinite(limit), (value + limit) / 2.0, value)
 
-        for band in [artist for artist in curve.artists if not isinstance(artist, Line2D)]:
+        for band in _drawn_bands(curve):
             band.remove()
         for line in uppers:
             line.remove()

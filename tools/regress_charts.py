@@ -429,6 +429,10 @@ CASES: dict[str, list[str]] = {
     "cmp_debt_ttm_reg": ["--na:ca,us,gb,de", "--com:debt", "--ttm", "--reg", "-l", "-s:2005"],
     "cmp_debt_r_ttm_base_de": ["--na:ca,us,gb", "--com:debt", "-r", "--ttm", "--base:de", "-s:2005"],
     "cmp_pop_ttm": ["--na:ca,us,gb,de", "--com:pop", "--ttm", "-s:1990"],
+    # The policy rates' TTM changes against a base, the U.S. target range among them: its band taken off once
+    # (Terry's crash of 2026-12-11, "list.remove(x): x not in list"); against the U.S. as the base too.
+    "cmp_pol_ttm_base_jp": ["--na:ca,us,gb,de", "--com:pol", "--ttm", "--base:jp", "--policy", "-l", "-s:2015"],
+    "cmp_pol_ttm_base_us": ["--na:ca,gb", "--com:pol", "--ttm", "--base", "--policy", "-s:2015"],
     # Batch 47.4 (decision 154): each nation's headline mortgage rate with end labels; the price index rebased to 100,
     # against the U.S. and as TTM changes (each nation's inflation); the current account balance in US$ with end
     # labels and --reg drawing nothing, against Germany unticked, and as TTM changes per person; the trade balance as
