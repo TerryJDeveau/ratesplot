@@ -69,7 +69,7 @@ from .de_archive_data import EMBEDDED_DE_DISCOUNT_RATE_CHANGES, EMBEDDED_DE_MORT
 from .de_data import ecb_series
 from .frames import at_middle_of_month
 from .de_data import YIELD_HISTORY_ATTR as DE_YIELD_HISTORY_ATTR
-from .http import downloads_of, failed_in_this_drawing, note_unread
+from .http import asked_fresh, downloads_of, failed_in_this_drawing, never_reused, note_unread
 from .au_data import cash_rates as au_cash_rates
 from .dk_data import overnight_rates as dk_overnight_rates, policy_rates as dk_policy_rates
 from .no_data import SSB_MORTGAGE_BANDS, mortgage_rates as no_mortgage_rates, policy_rates as no_policy_rates, ssb_code
@@ -1354,6 +1354,7 @@ def _announced_values(
     return joined(published, found, _ANNOUNCING[country].series, end, say)
 
 
+@asked_fresh()  # never answered by a young copy (batch 54.8 (b), safeguard 1)
 def _releases(country: str, last: pd.Timestamp, say: Callable[[str], None]) -> Releases | None:
     """Nation ``country``'s bank's releases past ``last``, its series' last day; None, with a warning, if they cannot be had (``_announced_values``)."""
     announcing = _ANNOUNCING[country]
@@ -1474,16 +1475,20 @@ def with_followed(
 # Each nation's policy terms (batch 9.1).
 # The euro area's nations after Germany (batch 14.3): the ECB's main refinancing rate, and the euro area's market
 # rate, as Germany's.
-_POLICY_TARGETS = {
+# Each asked of its source at every drawing, never answered by a young copy kept on disk (batch 54.8 (b), safeguard 1:
+# a rate decision shown as soon as it is published), as the banks' announcements are (``_releases``).
+_POLICY_TARGETS = {key: asked_fresh()(target) for key, target in {
     "us": us_policy_target, "cdn": cdn_policy_target, "uk": uk_policy_target, "de": de_policy_target,
     **dict.fromkeys(EURO_NATION_KEYS, euro_policy_target), "jp": jp_policy_target, "au": au_policy_target,
     "dk": dk_policy_target, "no": no_policy_target,
-}
-_POLICY_MARKETS = {
+}.items()}
+_POLICY_MARKETS = {key: asked_fresh()(market) for key, market in {
     "us": us_policy_market, "cdn": cdn_policy_market, "uk": uk_policy_market, "de": de_policy_market,
     **dict.fromkeys(EURO_NATION_KEYS, de_policy_market), "jp": jp_policy_market, "au": au_policy_market,
     "dk": dk_policy_market, "no": no_policy_market,
-}
+}.items()}
+# FRED's, which the U.S. chart's request of many (``plotting.prepare_us``) asks outside those functions.
+never_reused(US_MARKET_SERIES, US_MONTHLY_EFFECTIVE_SERIES, US_TARGET_SERIES, *US_TARGET_RANGE_SERIES)
 # The nations whose overnight market rate is their policy rate (Japan's call rate, decision 188 (3)): with "target"
 # chosen, "market" draws nothing more.
 _MARKET_IS_TARGET = ("jp",)

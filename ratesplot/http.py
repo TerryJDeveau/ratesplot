@@ -391,6 +391,114 @@ def _copy_used(key: tuple, fetched_wall: float, failure: Exception) -> None:
         copies[label] = min(fetched_wall, copies.get(label, fetched_wall))
 
 
+# ---------------------------------------------------------------------------
+# A young copy used again, across runs (batch 54.8 (b))
+# ---------------------------------------------------------------------------
+# Terry, 2026-12-15 (decision 216): "Do we keep an internal table of what data
+# requests are possible, when it was last requested (i.e., we have the data
+# stored or cached somewhere) and when it will be considered stale? If data is
+# needed, the table is checked, and if it isn't stale, the stored or cached data
+# is used?" The last good copies are that table: a file for each request, with
+# the time it was downloaded. Until this batch a copy answered only for a
+# request that failed ("the live request is always made first", above), so
+# each run of the window or the command line asked everything again. Now a
+# copy younger than its host's span (``reuse_seconds``) answers in place of
+# its request, across runs: an hour for a host publishing daily, six for one
+# asked only for monthly, quarterly or yearly figures. It sets decision 48's
+# rule aside for these copies alone; decision 48 itself stands. Terry, the same
+# day: "Keep 54.8 (b) with the safeguards", which are:
+# (1) the policy rates' own series and the banks' announcements are never
+#     answered by a copy (``asked_fresh``, ``never_reused``), nor the quotes of
+#     the moment (never kept), so a rate decision shows as soon as it is
+#     published, as batch 32 was built to do;
+# (2) the spans above;
+# (3) a drawing that used such copies says so at its end, naming them and the
+#     oldest's time (``drawing_downloads``), apart from a copy drawn for a
+#     failure, which keeps its warning;
+# (4) Refresh and the automatic refresh (``forget_downloads_older_than``) ask
+#     again every request whose copy was kept before them;
+# (5) a copy past its span is kept as before, decision 48's fallback, never
+#     removed by age;
+# (6) the wait line counts such a request as kept (``download_is_kept``).
+# Only where the copies are on (the window, the page, the command line): the
+# harnesses, which replace ``_cached``, and tools/check_sources.py, which must
+# see a source fail, never meet one.
+REUSE_SECONDS = 3600
+_LONGER_REUSE_SECONDS = 6 * 3600
+# The hosts asked only for monthly, quarterly or yearly figures (a policy rate among them is never reused).
+_REUSE_SECONDS_BY_HOST = dict.fromkeys(
+    ("ec.europa.eu", "www.ons.gov.uk", STATCAN_HOST, "data.api.abs.gov.au", "data.ssb.no", "api.statbank.dk",
+     "www.stat-search.boj.or.jp"),
+    _LONGER_REUSE_SECONDS,
+)
+_reused_not_before = 0.0  # time.time(): no copy kept before it answers in place of its request (a Refresh's)
+_fresh_keys: set[tuple] = set()  # requests made under ``asked_fresh`` in this process
+_fresh_fred_series: set[str] = set()  # FRED series never answered by a copy (``never_reused``)
+
+
+def reuse_seconds(host: str) -> float:
+    """How long a copy of a request to ``host`` answers in place of the request (above)."""
+    return _REUSE_SECONDS_BY_HOST.get(host, REUSE_SECONDS)
+
+
+@contextlib.contextmanager
+def asked_fresh() -> Iterator[None]:
+    """Within it (or a function it decorates), the calling thread's requests are never answered by a young copy (safeguard 1): the policy rates' and the banks' announcements."""
+    depth = getattr(_log_state, "fresh", 0)
+    _log_state.fresh = depth + 1
+    try:
+        yield
+    finally:
+        _log_state.fresh = depth
+
+
+def never_reused(*fred_series: str) -> None:
+    """Never answer FRED ``fred_series`` by a young copy, wherever they are asked (safeguard 1): a policy rate's own series, which a request of many (``fetch_fred_together``) may bring outside ``asked_fresh``."""
+    _fresh_fred_series.update(fred_series)
+
+
+def _fresh(key: tuple) -> bool:
+    """Whether request ``key`` is always asked of its source, never answered by a young copy (safeguard 1)."""
+    return (bool(getattr(_log_state, "fresh", 0)) or key in _fresh_keys
+            or (key[0] == "fred" and len(key) > 1 and key[1] in _fresh_fred_series))
+
+
+def _young_by_its_file(key: tuple) -> bool:
+    """Whether ``key``'s copy looks young enough to answer for it, by its file's time alone (``download_is_kept``, the wait line's)."""
+    if _copies_folder is None or _fresh(key):
+        return False
+    try:
+        written = _copy_path(key).stat().st_mtime
+    except OSError:
+        return False
+    return written >= _reused_not_before and time.time() - written < reuse_seconds(host_of(key))
+
+
+def _young_copy(key: tuple) -> tuple[float, object] | None:
+    """``(when it was downloaded, the copy)`` kept for ``key`` if it is young enough to answer in place of its request (above); None otherwise."""
+    if not _young_by_its_file(key):
+        return None
+    kept = _last_good_copy(key)
+    if kept is None:
+        return None
+    fetched_wall = kept[0]
+    if fetched_wall < _reused_not_before or time.time() - fetched_wall >= reuse_seconds(host_of(key)):
+        return None
+    return kept
+
+
+def _copy_reused(key: tuple, fetched_wall: float) -> None:
+    """Record that ``key``'s young copy answered in place of its request: in the drawing's line at its end (safeguard 3), else at once."""
+    label = _copy_label(key)
+    drawing = getattr(_log_state, "drawing", None)
+    if drawing is None:
+        print(f"  Note: {label}: its copy downloaded {_utc_text(fetched_wall)} used again (younger than its source's span).")
+        return
+    with drawing.lock:
+        drawing.reused_copies[label] = min(fetched_wall, drawing.reused_copies.get(label, fetched_wall))
+        drawing.reused_copy_keys.add(key)
+
+
 def baked_alone(label: str, failure: Exception, last: pd.Timestamp) -> None:
     """Record that series ``label``'s recent part failed and its bake alone is drawn, to ``last``: in its source's warning at the drawing's end, else at once.
 
@@ -554,6 +662,10 @@ class _Drawing:
     requests: list[tuple[str | None, tuple, float]] = field(default_factory=list)
     asked: dict[str, set[tuple]] = field(default_factory=dict)
     quote_seconds: float = 0.0
+    # A group of downloads (its label) answered by young copies kept on disk in place of
+    # its requests (batch 54.8 (b), ``_copy_reused``) -> when the oldest was downloaded (time.time()).
+    reused_copies: dict[str, float] = field(default_factory=dict)
+    reused_copy_keys: set[tuple] = field(default_factory=set)  # their requests: not counted again as "Reused"
     # The warnings ``warn_once`` has written in this drawing (batch 51.1).
     warned: set[str] = field(default_factory=set)
     # Answers the visitor's browser read, by address (``handed_over``); those used, so each is logged once.
@@ -626,7 +738,7 @@ def log_download(fallback: str, began: float | None = None) -> None:
 def _note_reused(key: tuple, fetched_at: float, fetched_wall: float) -> None:
     """Count a cached download served again, if it was fetched before the calling thread's drawing began."""
     drawing = getattr(_log_state, "drawing", None)
-    if drawing is not None and fetched_at < drawing.began:
+    if drawing is not None and fetched_at < drawing.began and key not in drawing.reused_copy_keys:
         drawing.reused[key] = fetched_wall
 
 
@@ -696,6 +808,12 @@ def drawing_downloads(handed: Mapping[str, HandedOver] | None = None) -> Iterato
         _log_state.drawing = previous
         for (name, why), fallback in drawing.fallbacks.items():
             drawing.write(fallback.warning(name, why))
+        if drawing.reused_copies:  # batch 54.8 (b), safeguard 3: named, with the oldest's time
+            labels = sorted(drawing.reused_copies, key=drawing.reused_copies.__getitem__)
+            drawing.write(
+                f"Copies kept on disk used again, each younger than its source's span (an hour; six for a monthly or "
+                f"quarterly source), the oldest downloaded {_utc_text(drawing.reused_copies[labels[0]])}: {'; '.join(labels)}\n"
+            )
         if drawing.reused:
             oldest = datetime.fromtimestamp(min(drawing.reused.values()), timezone.utc)
             # Always with its date, as the download lines are (Terry, 2026-10-24,
@@ -769,11 +887,12 @@ def note_quote_seconds(seconds: float) -> None:
 
 
 def download_is_kept(key: tuple) -> bool:
-    """Whether a request (its cache key) would be answered from the kept downloads now, by ``_cached``'s own rule (batch 35.1)."""
+    """Whether a request (its cache key) would be answered from the kept downloads now, by ``_cached``'s own rule (batch 35.1); or by its young copy on disk (54.8 (b), safeguard 6)."""
     with _download_cache_lock:
-        if _download_cache is None or key not in _download_cache:
-            return False
-        return _download_cache_max_age is None or time.monotonic() - _download_cache[key][0] <= _download_cache_max_age
+        if _download_cache is not None and key in _download_cache:
+            if _download_cache_max_age is None or time.monotonic() - _download_cache[key][0] <= _download_cache_max_age:
+                return True
+    return _young_by_its_file(key)
 
 
 def enable_download_cache(max_age_seconds: float | None = None) -> None:
@@ -791,7 +910,14 @@ def download_cache_on() -> bool:
 
 
 def forget_downloads_older_than(seconds: float) -> int:
-    """Forget the cached downloads fetched more than ``seconds`` ago; return how many (the window's Refresh)."""
+    """Forget the cached downloads fetched more than ``seconds`` ago; return how many (the window's Refresh, the automatic refresh).
+
+    No copy kept on disk before now answers in place of its request after it
+    (batch 54.8 (b), safeguard 4: "Refresh and the automatic refresh ask
+    everything again").
+    """
+    global _reused_not_before
+    _reused_not_before = time.time()
     with _download_cache_lock:
         if _download_cache is None:
             return 0
@@ -969,12 +1095,22 @@ def _cached(key: tuple, download: Callable[[], T]) -> T:
     nation = getattr(_log_state, "nation", None)
     if drawing is not None and nation is not None:
         drawing.asked.setdefault(nation, set()).add(key)
+    if getattr(_log_state, "fresh", 0):
+        _fresh_keys.add(key)
     with _download_cache_lock:
         if _download_cache is not None and key in _download_cache:
             fetched_at, fetched_wall, result = _download_cache[key]
             if _download_cache_max_age is None or time.monotonic() - fetched_at <= _download_cache_max_age:
                 _note_reused(key, fetched_at, fetched_wall)
                 return result  # type: ignore[return-value]
+    young = _young_copy(key)
+    if young is not None:  # batch 54.8 (b): kept, as if downloaded when it was, so it ages as it would have
+        fetched_wall, result = young
+        _copy_reused(key, fetched_wall)
+        with _download_cache_lock:
+            if _download_cache is not None:
+                _download_cache[key] = (time.monotonic() - max(time.time() - fetched_wall, 0.0), fetched_wall, result)
+        return result  # type: ignore[return-value]
     host = host_of(key)
     earlier = drawing.failed.get(key) if drawing is not None else None
     if earlier is None and drawing is not None:
