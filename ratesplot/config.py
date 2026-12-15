@@ -270,6 +270,13 @@ ABS_RELEASE_PAGES = {
 # table DNRENTD.
 STATBANK_DATA_URL = "https://api.statbank.dk/v1/data/{table}/CSV"
 
+# Norway's two hosts first asked for it (batch 14.3, decision 215; allowed by Terry's decision 205, 2026-12-09), no key:
+# the BIS's data API, a flow's series by its key, CSV (``no_data``: Norway's policy rate, the central bank policy rates'
+# daily series); Statistics Norway's (PxWeb), a table's cells asked by a POST of its codes, JSON-stat (``no_data``:
+# Norway's mortgage rates, its table 10748; CC BY 4.0, the source named with the table's code).
+BIS_DATA_URL = "https://stats.bis.org/api/v1/data/{flow}/{key}/all"
+SSB_TABLE_URL = "https://data.ssb.no/api/v0/en/table/{table}"
+
 # Each source's name in the message log, by the host its requests go to: a
 # source that fails gets one warning per drawing, which names it once (batch
 # 19.4, Terry's decision 53, 2026-10-22; ``http.drawing_downloads``). Each
@@ -299,6 +306,8 @@ SOURCE_NAMES = {
     "data.api.abs.gov.au": "ABS",
     "www.abs.gov.au": "ABS",
     "api.statbank.dk": "Statistics Denmark",
+    "stats.bis.org": "BIS",
+    "data.ssb.no": "Statistics Norway",
     "www.federalreserve.gov": "Federal Reserve",
 }
 
@@ -352,6 +361,9 @@ ABS_API_SESSION.headers.update({"Accept": "application/vnd.sdmx.data+csv"})
 # Statistics Denmark (batch 14.3, decision 212): a session of its own with python-requests' own headers, as it was
 # measured (2026-12-10); never varied.
 DK_SESSION = requests.Session()
+# Norway's (batch 14.3, decision 215): the BIS and Statistics Norway, a session of their own with python-requests' own
+# headers, as they were measured (2026-12-15); never varied.
+NO_SESSION = requests.Session()
 # The Federal Reserve Board's site (batch 32.7, decision 213): its monetary press releases' feed, a decision's
 # statement and its implementation note, with python-requests' own headers, as they were measured (2026-12-15);
 # never varied.
@@ -805,6 +817,8 @@ IE_DEBT_COLUMN = "Total Irish Debt (€)"
 IE_INTEREST_COLUMN = "TTM Irish Interest Paid (€)"
 DK_DEBT_COLUMN = "Total Danish Debt (DKr)"
 DK_INTEREST_COLUMN = "TTM Danish Interest Paid (DKr)"
+NO_DEBT_COLUMN = "Total Norwegian Debt (NKr)"
+NO_INTEREST_COLUMN = "TTM Norwegian Interest Paid (NKr)"
 # Japan (batch 14.3, decision 188): no interest is drawn (none quarterly), its column named for the kinds alone.
 JP_DEBT_COLUMN = "Total Japanese Debt (¥)"
 JP_INTEREST_COLUMN = "TTM Japanese Interest Paid (¥)"
@@ -914,6 +928,9 @@ COMPARE_MORTGAGE_TERMS = {
     # households in every year from 2014 to 2024 (Statistics Denmark's DNRNURI: 45 to 77%; 31% in 2026), complete from
     # 2003-01, no month moving a point.
     "dk": ("over10", "fixed over 10 years"),
+    # Norway (batch 14.3, decision 215): its floating rate (fixed for up to 3 months), almost all of its new lending
+    # (the total within 0.12 point of it in every month from 2013-12; Statistics Norway's table 10748).
+    "no": ("var", "floating rate"),
 }
 # The currency the amounts are compared in when no master currency is chosen
 # (--master, batch 30): every nation's converted at the End's rate.
@@ -925,11 +942,12 @@ COMPARE_DEFAULT_CURRENCY = "USD"
 # for Finland (decision 210: of the colours tried, the farthest from the others by CIEDE2000, 27 from the nearest,
 # where the closest pair before it, Spain's and Australia's, is 16 apart), dark olive for Ireland (decision 211, chosen
 # the same way: 27 from Portugal's, the nearest), burgundy for Denmark (decision 212: of those tried that a thin line
-# shows well, the farthest, 21 from the Netherlands'). A nation added later gets one.
+# shows well, the farthest, 21 from the Netherlands'), navy for Norway (decision 215, chosen the same way: 22 from the
+# UK's, the nearest; the blue of its flag). A nation added later gets one.
 COMPARE_COLOURS = {
     "cdn": "#d62728", "us": "#1f77b4", "uk": "#7b3fa0", "de": "#2b2b2b", "fr": "#ff7f0e", "pt": "#2ca02c", "it": "#17becf",
     "es": "#bcbd22", "nl": "#8c564b", "jp": "#e377c2", "au": "#d4a017", "fi": "#00695c",
-    "ie": "#606000", "dk": "#800040",
+    "ie": "#606000", "dk": "#800040", "no": "#002060",
 }
 # The base nation (batch 26.3; Terry, 2026-11-12, decision 147: "a “Base
 # nation” option ... One of the nations should be “on” by default"): drawn
@@ -1108,6 +1126,7 @@ SERIES_KINDS = {
     "mortgage_fi": SeriesKind(MARKET, "month"),
     "mortgage_ie": SeriesKind(MARKET, "month"),
     "mortgage_dk": SeriesKind(MARKET, "month"),
+    "mortgage_no": SeriesKind(MARKET, "month"),
     "inflation": SeriesKind(SMOOTH, "month"),  # a month's 12-month rise, taken from the price index
     # The right axis: stocks are moments, flows the sums of their windows.
     "debt": SeriesKind(SMOOTH, held=True),
@@ -1188,6 +1207,7 @@ PRICE_INDEX_BASES = {
     "us": "1982-84 = 100", "cdn": "2002 = 100", "uk": "2015 = 100", "de": "2020 = 100", "fr": "2025 = 100", "pt": "2025 = 100",
     "it": "2025 = 100", "es": "2025 = 100", "nl": "2025 = 100", "jp": "2020 = 100", "au": "Sep 2025 = 100",
     "fi": "2025 = 100", "ie": "2025 = 100", "dk": "2025 = 100",
+    "no": "2025 = 100",
 }
 # The nations whose statistics office publishes a seasonally adjusted index
 # (--cpi:sa): every nation but the UK and France (Eurostat's harmonised index,
@@ -1217,6 +1237,7 @@ FX_COLOURS = {
     "USD": "#008b8b", "CAD": "#283593", "GBP": "#a0336e", "EUR": "#5b6c2f", "JPY": "#b22222",  # the yen: firebrick (14.3)
     "AUD": "#b8860b",  # the Australian dollar: dark goldenrod (decision 195)
     "DKK": "#204040",  # the Danish krone: dark slate (decision 212)
+    "NOK": "#a0a0e0",  # the Norwegian krone: lavender (decision 215, chosen as the Danish krone's was)
 }
 FX_STYLE = {"linewidth": 1.5} | SERIES_KINDS["fx"].drawstyle
 FX_LABEL = "{own} per {other}"
@@ -1270,6 +1291,12 @@ MORTGAGE_TERMS = {
     "1-5": (("de", "fr", "pt", "it", "es", "nl", "fi", "ie", "dk"), "5y"),
     "5-10": (("de", "fr", "pt", "it", "es", "nl", "fi", "ie", "dk"), "10y"),
     "over10": (("de", "fr", "pt", "it", "es", "nl", "fi", "dk"), "20y"),
+    # Norway (batch 14.3, decision 215): its own bands, Statistics Norway's table 10748, new loans secured on dwellings
+    # to households by the period the rate is fixed for: 1 to 3 years, 3 to 5 years, over 5 years, each from 2013-12,
+    # none missing (measured 2026-12-15). Coloured as the yield of the band's top, over 5 years the 10-year's.
+    "1-3": (("no",), "3y"),
+    "3-5": (("no",), "5y"),
+    "over5": (("no",), "10y"),
     # Portugal's variable rate (batch 14.3, decision 175): the same statistics' band of a variable rate or a fixation
     # of up to one year (the ECB's F), complete from 2000-01, where Portugal's fixed bands miss 57 months and jump by
     # up to 8.7 points before 2013 (measured 2026-11-22). Coloured as the yield of its top, the 1-year, as the bands
@@ -1282,7 +1309,9 @@ MORTGAGE_TERMS = {
     # Finland's (decision 210): complete from 2000-01, its largest month-to-month change 0.91 points, ticked at the start.
     # Ireland's (decision 211): complete from 2000-01, its largest 0.63 points, ticked at the start beside 1-5.
     # Denmark's (decision 212): complete from 2003-01, its largest 1.94 points (2014-12), offered.
-    "var": (("de", "fr", "pt", "it", "es", "nl", "fi", "ie", "dk"), "1y"),
+    # Norway's (decision 215): its floating rate (fixed for up to 3 months), Statistics Norway's, from 2013-12, none
+    # missing, ticked at the start.
+    "var": (("de", "fr", "pt", "it", "es", "nl", "fi", "ie", "dk", "no"), "1y"),
 }
 DEFAULT_MORTGAGE_TERMS = ("30", "5")
 # The terms drawn plus a margin in points, each with a box beside its tick
@@ -1300,7 +1329,7 @@ DEFAULT_TRACKER_MARGIN = 1.75
 # Terry 2026-10-15: "this would echo the vertical placement of the curves");
 # they are drawn, and written on the command line, in MORTGAGE_TERMS' order.
 MORTGAGE_LEGEND_ORDER = (
-    "30", "15", "5", "3", "1", "5v", "prime", "5f", "3f", "2f", "svr", "tracker", "over10", "5-10", "1-5", "var",
+    "30", "15", "5", "3", "1", "5v", "prime", "5f", "3f", "2f", "svr", "tracker", "over10", "5-10", "1-5", "over5", "3-5", "1-3", "var",
 )
 assert sorted(MORTGAGE_LEGEND_ORDER) == sorted(MORTGAGE_TERMS)
 # The SVR has the prime rate's colour, a variable base rate as it is; the
@@ -1314,7 +1343,7 @@ MORTGAGE_OWN_COLORS = {"15": "#556b2f", "prime": "#696969", "svr": "#696969", "t
 # 5-year's colour, and the UK tracker, as it shares the policy rate's.
 MORTGAGE_STYLE = {"linewidth": 1.5, "linestyle": "--"} | _one_drawstyle(
     "mortgage_us", "mortgage_cdn", "mortgage_cdn_history", "mortgage_uk", "mortgage_de", "mortgage_fr", "mortgage_pt", "mortgage_it", "prime",
-    "tracker", "mortgage_es", "mortgage_nl", "mortgage_fi", "mortgage_ie", "mortgage_dk",
+    "tracker", "mortgage_es", "mortgage_nl", "mortgage_fi", "mortgage_ie", "mortgage_dk", "mortgage_no",
 )
 VARIABLE_MORTGAGE_STYLE = MORTGAGE_STYLE | {"linestyle": "-."}
 # The prime rate: dotted, a base rate rather than a mortgage of a term.
@@ -1341,7 +1370,7 @@ SPREAD_AXIS_LABEL = "Yield and Spread (%)"
 # which the window and the page also show right of a nation's Top and Bottom
 # boxes (batch 18.1, Terry 2026-10-14: "a $ (or other national currency
 # symbol) drawn to the right of the Top/Bot value boxes").
-CURRENCY_SYMBOLS = {"CAD": "C$", "USD": "$", "GBP": "£", "EUR": "€", "JPY": "¥", "AUD": "A$", "DKK": "DKr"}
+CURRENCY_SYMBOLS = {"CAD": "C$", "USD": "$", "GBP": "£", "EUR": "€", "JPY": "¥", "AUD": "A$", "DKK": "DKr", "NOK": "NKr"}
 # The symbol a chart converted to another nation's currency writes its
 # amounts with (--master, batch 30): unmistakable there, "US$" on the
 # Canadian chart, where "$" alone would read as Canadian dollars; the U.S.
@@ -1525,7 +1554,7 @@ NATIONS: tuple[Nation, ...] = (
     # yields (batch 13.3): Canada's one Real Return Bond yield, the U.S.' five.
     # Each nation's made-up real rates (batch 51.4 (b), decision 206): t5 to t30 where it has the nominal term and no
     # market real yield of it (Canada t5 t7 t10, Germany t20 t30, France and Japan all five, Portugal t5 t7 t10, Spain
-    # and Australia t5 t10, Italy, the Netherlands, Finland and Ireland t10; the U.S. and the UK none, and Denmark none,
+    # and Australia t5 t10, Italy, the Netherlands, Finland, Ireland and Norway t10; the U.S. and the UK none, and Denmark none,
     # its central bank holding the krone to the euro with no inflation target of its own), each from its nominal
     # term less its central bank's inflation target (ratesplot.targets). And after them, for every nation, i5 to i30 for each
     # nominal term of 5 to 30 years it has (batch 51.6, decision 209; _with_less_later).
@@ -1776,6 +1805,24 @@ NATIONS: tuple[Nation, ...] = (
             ("spread_pairs", ()),
         ),
     ),
+    # Norway (batch 14.3, decision 215): not of the European Union, its
+    # krone and its policy rate its own (ratesplot.no_data), the rest on the
+    # same code (ratesplot.euro_data); named by --nations:no (or nor), a
+    # value for it alone "--nor:max:8", never "--no:", which would spell the
+    # --no-... options. The OECD's monthly 10-year from 1985-01; central and
+    # local government; its floating mortgage rate ticked at the start, the
+    # three fixed bands offered; no overnight rate (NOWA is on Norges Bank's
+    # data host only), so its "market" box says none.
+    Nation(
+        "no", "Norway", ("no", "nor"), _with_less_later("10y", "t10"), "Norwegian",
+        shown_by_default=False, list_only_codes=("no",), market_timezone="Europe/Oslo", currency="NOK", overnight_rate="none",
+        level_boxes=(("f", "Central"), ("m", "Local")),
+        own_defaults=(
+            ("yield_terms", ("10y",)),
+            ("mortgage_terms", ("var",)),
+            ("spread_pairs", ()),
+        ),
+    ),
 )
 
 
@@ -1796,8 +1843,8 @@ def nation_by_key(key: str) -> Nation | None:
 # ``EURO_NATIONS``, the same keys): the euro area's policy rates, the ECB's mortgage bands, Eurostat's series.
 EURO_NATION_KEYS = ("fr", "pt", "it", "es", "nl", "fi", "ie")
 # Europe's nations drawn on the same code from the same Eurostat series, the euro area's and those with a currency and a
-# central bank of their own (``euro_data.EUROSTAT_NATIONS``, the same keys): Denmark (decision 212).
-EUROSTAT_NATION_KEYS = (*EURO_NATION_KEYS, "dk")
+# central bank of their own (``euro_data.EUROSTAT_NATIONS``, the same keys): Denmark (decision 212) and Norway (215).
+EUROSTAT_NATION_KEYS = (*EURO_NATION_KEYS, "dk", "no")
 
 
 # The currency Top and Bottom are given in (batch 18.3): None for the chart's
@@ -2638,6 +2685,29 @@ DK = CountryMetadata(
     component_debt_title="{} Danish Public Debt",
 )
 
+# Norway (batch 14.3, decision 215, ratesplot.euro_data): as France, in kroner.
+NO = CountryMetadata(
+    key="no",
+    country_name="Norway",
+    currency_prefix=CURRENCY_SYMBOLS["NOK"],
+    # The OECD's long-term interest rate, the government's 10-year bonds, a
+    # monthly average (as Ireland's).
+    yield_title="Norwegian Government 10-Year Yield (monthly average)",
+    title_nation="Norwegian",
+    title_short="NOR",
+    debt_column=NO_DEBT_COLUMN,
+    debt_label="Norwegian General Government Gross Debt",
+    debt_title="Norwegian General Government Gross Debt",
+    interest_column=NO_INTEREST_COLUMN,
+    # D.41 payable by general government, consolidated, as Germany's.
+    interest_label="TTM Interest Payable",
+    # Central and local government; no state level, and no social security
+    # funds (both empty in Eurostat's tables).
+    level_names=(("f", "Central"), ("n", "Local"), ("p", "Regional"), ("m", "Local")),
+    component_debt_label="{} Norwegian Public Debt",
+    component_debt_title="{} Norwegian Public Debt",
+)
+
 
 def macro_column_kind(column: str) -> SeriesKind:
     """The kind (``SERIES_KINDS``, batch 42.1) of the series a right-axis column holds, for any nation; a column untagged is an error.
@@ -2647,7 +2717,7 @@ def macro_column_kind(column: str) -> SeriesKind:
     """
     keys = {component_column(kind, letter): f"{kind}_{letter}" for kind in ("debt", "interest") for letter in COMPONENT_LETTERS}
     keys |= dict(zip(PAYMENTS_COLUMNS, _PAYMENTS_KEYS))
-    for metadata in (CDN, US, UK, DE, FR, PT, IT, ES, NL, JP, AU, FI, IE, DK):
+    for metadata in (CDN, US, UK, DE, FR, PT, IT, ES, NL, JP, AU, FI, IE, DK, NO):
         keys |= {metadata.debt_column: "debt", metadata.gdp_column: "gdp", metadata.interest_column: "interest"}
         if metadata.federal_debt_column is not None:
             keys[metadata.federal_debt_column] = "federal_debt"
@@ -2813,6 +2883,8 @@ class PlotConfig:
     show_ie: bool = False
     # Denmark's chart (batch 14.3): only when asked for (--nations:dk).
     show_dk: bool = False
+    # Norway's chart (batch 14.3): only when asked for (--nations:no).
+    show_no: bool = False
     # --debt:LETTERS / --interest:LETTERS: the levels of government to split
     # debt and interest into, as letters from COMPONENT_LETTERS in that order
     # ("" = the aggregate lines).

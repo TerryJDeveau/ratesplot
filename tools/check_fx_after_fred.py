@@ -15,6 +15,7 @@ say today:
   and only to ``until``;
 * a currency held to the euro that Valet has no rate of (the Danish krone, decision 212): the euro's days after FRED's
   last, at the median of its last ten prices in euros on FRED, one odd day among them moving nothing;
+* the Norwegian krone, which floats (decision 215): Valet's FXNOKCAD, through the Canadian dollar as the others;
 * Valet failing: FRED's rates, and its warning written once in a drawing however often a rate is asked.
 
     python tools/check_fx_after_fred.py
@@ -51,10 +52,10 @@ def check(name: str, ok: bool, detail: object = "") -> None:
 
 
 # FRED's daily rates to Monday 2026-11-23, made up: CAD 1.40, USD per EUR 1.10, USD per GBP 1.30, JPY 150,
-# USD per AUD 0.65, DKK 6.80 (7.48 per euro) but for one odd day, each the same every business day.
+# USD per AUD 0.65, DKK 6.80 (7.48 per euro) but for one odd day, NOK 10.0, each the same every business day.
 FRED_DAYS = pd.bdate_range("2026-11-02", "2026-11-23")
 FRED_LAST = FRED_DAYS[-1]
-FRED_VALUES = {"DEXCAUS": 1.40, "DEXUSEU": 1.10, "DEXUSUK": 1.30, "DEXJPUS": 150.0, "DEXUSAL": 0.65, "EXGEUS": 2.0, "DEXDNUS": 6.80}
+FRED_VALUES = {"DEXCAUS": 1.40, "DEXUSEU": 1.10, "DEXUSUK": 1.30, "DEXJPUS": 150.0, "DEXUSAL": 0.65, "EXGEUS": 2.0, "DEXDNUS": 6.80, "DEXNOUS": 10.0}
 ODD_DAY, ODD_KRONE = FRED_DAYS[-3], 6.90
 
 
@@ -84,7 +85,7 @@ def fake_valet(group: str, start: str) -> pd.DataFrame:
     after = (VALET_DAYS > FRED_LAST).cumsum()
     frame = pd.DataFrame({
         "FXUSDCAD": [1.40 + 0.01 * n for n in after],
-        "FXEURCAD": 1.50, "FXGBPCAD": 1.80, "FXJPYCAD": 0.0095, "FXAUDCAD": 0.92,
+        "FXEURCAD": 1.50, "FXGBPCAD": 1.80, "FXJPYCAD": 0.0095, "FXAUDCAD": 0.92, "FXNOKCAD": 0.135,
     }, index=VALET_DAYS)
     return frame[frame.index >= pd.Timestamp(start)]
 
@@ -128,6 +129,13 @@ krone = fx.units_per_unit("DKK", "EUR", until=pd.Timestamp("2026-12-01"))
 check("kroner per euro after FRED's last: 7.48 to until",
       krone.index[-1] == pd.Timestamp("2026-12-01") and (krone[krone.index > FRED_LAST] - 7.48).abs().max() < 1e-9, krone.tail(3))
 
+# The Norwegian krone, on Valet (decision 215): FXUSDCAD over FXNOKCAD past FRED's last day, FRED's own before.
+found = fx.units_per_usd("NOK", pd.Timestamp("2026-12-01"))
+check("the Norwegian krone past FRED's last day: FXUSDCAD over FXNOKCAD", found is not None and abs(found.value - 1.46 / 0.135) < 1e-9
+      and found.dated == pd.Timestamp("2026-12-01") and found.source == "Bank of Canada FXUSDCAD over FXNOKCAD", found)
+found = fx.units_per_usd("NOK", pd.Timestamp("2026-11-20"))
+check("the Norwegian krone on a day FRED reaches: FRED's own", found is not None and found.value == 10.0 and found.source == "FRED DEXNOUS", found)
+
 # A Saturday right after FRED's last (a Monday here would be Valet's next day): none after it yet on a weekend before.
 saved = VALET_DAYS
 VALET_DAYS = pd.bdate_range("2026-11-16", "2026-11-23")  # Valet no further than FRED yet
@@ -160,9 +168,11 @@ with contextlib.redirect_stdout(out), http.drawing_downloads():
     first = fx.units_per_usd("CAD", pd.Timestamp("2026-12-01"))
     second = fx.units_per_usd("EUR", pd.Timestamp("2026-12-01"))
     third = fx.units_per_usd("DKK", pd.Timestamp("2026-12-01"))
+    fourth = fx.units_per_usd("NOK", pd.Timestamp("2026-12-01"))
 written = out.getvalue().count("Bank of Canada's daily exchange rates unavailable")
 check("Valet failing: FRED's rates", first is not None and first.source == "FRED DEXCAUS" and second is not None
-      and second.source == "FRED DEXUSEU" and third is not None and third.source == "FRED DEXDNUS", (first, second, third))
+      and second.source == "FRED DEXUSEU" and third is not None and third.source == "FRED DEXDNUS"
+      and fourth is not None and fourth.source == "FRED DEXNOUS", (first, second, third, fourth))
 check("Valet failing: its warning once in a drawing", written == 1, out.getvalue())
 
 print(f"\n{passed} of {passed + failures} checks passed")

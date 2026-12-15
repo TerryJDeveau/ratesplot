@@ -138,6 +138,19 @@ BANK_OF_ENGLAND = InflationTarget(
         "https://www.bankofengland.co.uk/letter/2003/chancellor-letter-101203",
     ),
 )
+# Norges Bank's: "annual consumer price inflation of approximately 2.5 per cent over time", from the mandate of 29 March
+# 2001; "close to 2 per cent over time" from the Regulation on Monetary Policy in force from 2 March 2018 (Norges Bank
+# Papers 3/2024, its monetary policy handbook, and its strategy page, read 2026-12-15). A step: 2.5 to the day before,
+# 2 from that day (decision 215 (6)).
+NORGES_BANK = InflationTarget(
+    "Norges Bank",
+    (("2001-03-29", 2.5), ("2018-03-01", 2.5), ("2018-03-02", 2.0)),
+    (
+        "https://www.norges-bank.no/en/news-events/publications/Norges-Bank-Papers/2024/Papers-3-2024-monetary-handbook/"
+        "web-report-papers-3-2024-monetary-handbook/",
+        "https://www.norges-bank.no/en/topics/monetary-policy/monetary-policy-strategy/",
+    ),
+)
 # Each nation's central bank, by nation key: Germany and the euro area's other nations the ECB's. Denmark's the ECB's
 # too, read for the years to come alone, as the Federal Reserve's is (decision 212): Danmarks Nationalbank sets no
 # inflation target but holds the krone to the euro, which is to bring Denmark the ECB's close to 2%, in its own words
@@ -153,6 +166,7 @@ TARGETS: dict[str, InflationTarget] = {
     "jp": BANK_OF_JAPAN,
     "au": RESERVE_BANK_OF_AUSTRALIA,
     "dk": EUROPEAN_CENTRAL_BANK,
+    "no": NORGES_BANK,
 }
 
 

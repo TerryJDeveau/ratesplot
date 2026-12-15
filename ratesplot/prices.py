@@ -47,7 +47,9 @@ all-items index, not seasonally adjusted, monthly:
   months, scaled to the harmonised index at 1996-02, the first month both
   measured;
 * Denmark (batch 14.3, decision 212): as France's, its national index from
-  1967-01.
+  1967-01;
+* Norway (batch 14.3, decision 215): as France's, its national index from
+  1955-01, the harmonised index from 2000-01.
 
 The seasonally adjusted indexes (13.4), on the same bases: FRED CPIAUCSL from
 1947-01, Statistics Canada's 18-10-0006 (v41690914) from 1992-01 and the
@@ -182,7 +184,7 @@ _EURO_READERS = {key: partial(fetch_consumer_prices, nation) for key, nation in 
 
 
 def consumer_prices(country: str, *, adjusted: bool = False) -> pd.Series:
-    """Return one country's consumer price index ("cdn", "us", "uk", "de", "fr", "pt", "it", "es", "nl", "jp", "au", "fi", "ie" or "dk"), each month dated by its first day; raises if its source has nothing.
+    """Return one country's consumer price index ("cdn", "us", "uk", "de", "fr", "pt", "it", "es", "nl", "jp", "au", "fi", "ie", "dk" or "no"), each month dated by its first day; raises if its source has nothing.
 
     Each in its own base year: --constant divides by it and multiplies by
     its value in one month (``measures.in_constant_prices``), so the base
@@ -212,7 +214,7 @@ def uk_inflation() -> pd.Series:
 
 
 def inflation(country: str) -> pd.Series:
-    """Return one country's 12-month rise in consumer prices ("cdn", "us", "uk", "de", "fr", "pt", "it", "es", "nl", "jp", "au", "fi", "ie" or "dk"), in percent, each month dated by its first day; raises if its source has nothing."""
+    """Return one country's 12-month rise in consumer prices ("cdn", "us", "uk", "de", "fr", "pt", "it", "es", "nl", "jp", "au", "fi", "ie", "dk" or "no"), in percent, each month dated by its first day; raises if its source has nothing."""
     if country == "uk":
         return uk_inflation()
     index = {"us": us_consumer_prices, "cdn": cdn_consumer_prices, "de": fetch_de_consumer_prices, **_EURO_READERS,

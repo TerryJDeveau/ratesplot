@@ -114,6 +114,7 @@ from .config import (
     TERM_COLORS,
     DE,
     DK,
+    NO,
     ES,
     FI,
     FR,
@@ -201,6 +202,7 @@ from .euro_data import (
     IRELAND,
     ITALY,
     NETHERLANDS,
+    NORWAY,
     PORTUGAL,
     SPAIN,
     EuroNation,
@@ -522,6 +524,7 @@ add_nl_yield_lines = partial(add_euro_yield_lines, key="nl")
 add_fi_yield_lines = partial(add_euro_yield_lines, key="fi")
 add_ie_yield_lines = partial(add_euro_yield_lines, key="ie")
 add_dk_yield_lines = partial(add_euro_yield_lines, key="dk")
+add_no_yield_lines = partial(add_euro_yield_lines, key="no")
 # Japan (batch 14.3): its daily yields, drawn as a euro-area nation's daily ones are.
 add_jp_yield_lines = partial(add_euro_yield_lines, key="jp")
 # Australia (batch 14.3): its month-end yields before 1995 as steps, its daily ones after, as a euro-area nation's.
@@ -1784,7 +1787,7 @@ def prepare_de(config: PlotConfig) -> tuple[pd.DataFrame, pd.DataFrame, list[Rat
 def _euro_preparer(
     nation: EuroNation, metadata: CountryMetadata
 ) -> Callable[[PlotConfig], tuple[pd.DataFrame, pd.DataFrame, list[RateCurve]]]:
-    """Return the preparation of a euro-area nation's chart, or Denmark's (batch 14.3, ``euro_data``), named ``prepare_KEY``.
+    """Return the preparation of a euro-area nation's chart, or Denmark's or Norway's (batch 14.3, ``euro_data``), named ``prepare_KEY``.
 
     As ``prepare_de``: date-indexed yields (each monthly term's last date
     recorded in ``attrs[de_data.YIELD_HISTORY_ATTR]``; Portugal's daily since
@@ -1838,6 +1841,7 @@ prepare_nl = _euro_preparer(NETHERLANDS, NL)
 prepare_fi = _euro_preparer(FINLAND, FI)
 prepare_ie = _euro_preparer(IRELAND, IE)
 prepare_dk = _euro_preparer(DENMARK, DK)
+prepare_no = _euro_preparer(NORWAY, NO)
 
 
 @_with_chart_end
@@ -1925,7 +1929,7 @@ class Country:
 
 
 # In drawing order (Canadian, then U.S., then the UK's, Germany's, France's, Portugal's, Italy's, Spain's, the
-# Netherlands', Japan's, Australia's, Finland's, Ireland's and Denmark's), as the command line always has.
+# Netherlands', Japan's, Australia's, Finland's, Ireland's, Denmark's and Norway's), as the command line always has.
 COUNTRIES: tuple[Country, ...] = (
     Country("cdn", "show_cdn", CDN, prepare_cdn, add_canadian_yield_lines),
     Country("us", "show_us", US, prepare_us, add_us_yield_lines),
@@ -1941,6 +1945,7 @@ COUNTRIES: tuple[Country, ...] = (
     Country("fi", "show_fi", FI, prepare_fi, add_fi_yield_lines),
     Country("ie", "show_ie", IE, prepare_ie, add_ie_yield_lines),
     Country("dk", "show_dk", DK, prepare_dk, add_dk_yield_lines),
+    Country("no", "show_no", NO, prepare_no, add_no_yield_lines),
 )
 
 
@@ -2396,3 +2401,4 @@ run_au = partial(run_euro_nation, "au")
 run_fi = partial(run_euro_nation, "fi")
 run_ie = partial(run_euro_nation, "ie")
 run_dk = partial(run_euro_nation, "dk")
+run_no = partial(run_euro_nation, "no")

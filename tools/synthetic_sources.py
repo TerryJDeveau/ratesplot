@@ -171,6 +171,7 @@ _FX = {
     "DEXJPUS": ("1971-01-04", "2026-09-30", "B", 358.0, 147.0),
     "DEXUSAL": ("1971-01-04", "2026-09-30", "B", 1.19, 0.66),
     "DEXDNUS": ("1971-01-04", "2026-09-30", "B", 7.49, 6.90),
+    "DEXNOUS": ("1971-01-04", "2026-09-30", "B", 7.14, 9.97),
 }
 
 @dataclass(frozen=True, eq=False)
@@ -209,6 +210,8 @@ class _EuroSynthetic:
     daily_yields: dict[str, tuple[float, str, tuple[tuple[str, str], ...]]] = field(default_factory=dict)
     daily_source: str = "bpstat"  # the service of ``daily_yields`` (``euro_data.EuroNation.daily_source``)
     currency: str = "EUR"  # of its loans, in the keys of its mortgage rates (Denmark's DKK)
+    hicp_from: str = "1996-01"  # the harmonised index's first month (Norway's 2000-01)
+    ecb_annual: bool = True  # the ECB's year ends asked (its GFS); Norway's none (decision 215)
 
 
 # The euro area's nations after Germany, by Eurostat's code. France's (batch 14.3): no state level, the social security
@@ -391,6 +394,28 @@ _EURO = {
         },
         payments_from="2005Q1", months_from="2005-01", mortgage_bands=("I", "O", "P", "F"),
         yield_history_path=(14.3, 3.2), convergence_from="1983-06", currency="DKK",
+    ),
+    # Norway's (batch 14.3, decision 215), beside the euro area: the same shapes in kroner, its 10-year the OECD's on
+    # FRED from 1985, its debt from 2000 with no year ends of the ECB's, its interest from 2002, its GDP from 1978, its
+    # harmonised index from 2000-01, its balance of payments from 2012 (its months never asked: none exist), no ECB
+    # mortgage rates (Statistics Norway's, ``ssb``); its policy rate the BIS's (``bis``).
+    "NO": _EuroSynthetic(
+        key="no", geo="NO", offset=0.4, yield_series="IRLTLT01NOM156N", yield_from="1985-01-01",
+        cpi_series="NORCPIALLMINMEI", cpi_last="2025-04-01", cpi_path=(7.24, 137.0),
+        sector_shares={"S13": 1.0, "S1311": 0.74, "S1313": 0.26},
+        eurostat_paths={
+            "gov_10q_ggdebt": ("2000Q1", 319_100, 3_427_400),
+            "gov_10q_ggnfa": ("2002Q1", 7_000, 23_500),
+            "namq_10_gdp": ("1978Q1", 56_400, 1_464_400),
+            "namq_10_pe": ("1995Q1", 4_351, 5_635),
+        },
+        hicp_path=(54.6, 104.2), yearly_interest_path=(25_300, 81_700), gfs_early_path=(1.0, 1.0),
+        payments_paths={
+            ("CA", "CRE"): (380_900, 961_900), ("CA", "DEB"): (259_200, 681_800),
+            ("GS", "CRE"): (323_400, 700_300), ("GS", "DEB"): (193_000, 467_100),
+        },
+        payments_from="2012Q1", months_from="2012-01", mortgage_bands=(), currency="NOK", hicp_from="2000-01",
+        ecb_annual=False,
     ),
 }
 # Each nation's FRED series, by code.
@@ -990,10 +1015,10 @@ _ECB_SERIES = (
     ("MIR", "M.DE.B.A2C.F.R.A.2250.EUR.N", "PCPA"),  # Germany's variable rate (9.8, decision 176)
     ("GFS", "A.N.DE.W0.S13.S1.C.L.LE.GD.T._Z.XDC._T.F.V.N._T", "XDC"),
     # The euro-area nations' after Germany (batch 14.3: rates.EURO_MORTGAGE_SERIES, euro_data's ecb_annual_debt), baked
-    # from France's fourth stage.
+    # from France's fourth stage; Norway has neither (decision 215).
     *(series for geo, euro in _EURO.items() for series in (
         *(("MIR", f"M.{geo}.B.A2C.{band}.R.A.2250.{euro.currency}.N", "PCPA") for band in euro.mortgage_bands),
-        ("GFS", f"A.N.{geo}.W0.S13.S1.C.L.LE.GD.T._Z.XDC._T.F.V.N._T", "XDC"),
+        *((("GFS", f"A.N.{geo}.W0.S13.S1.C.L.LE.GD.T._Z.XDC._T.F.V.N._T", "XDC"),) if euro.ecb_annual else ()),
     )),
 )
 
@@ -1247,7 +1272,7 @@ def eurostat(url: str, params: tuple) -> bytes:
             dims = [("freq", ["M"]), ("int_rt", ["MCBY"]), ("geo", [geo]), ("time", times)]
             return _jsonstat("EMU convergence criterion series", dims, lambda c: level[c["time"]])
         if dataset == "prc_hicp_minr":
-            months = pd.period_range("1996-01", "2026-09", freq="M")
+            months = pd.period_range(euro.hicp_from, "2026-09", freq="M")
             times = [f"{month.year}-{month.month:02d}" for month in months]
             index = dict(zip(times, _growth(months.to_timestamp(), *euro.hicp_path, f"{euro.key}_hicp")))
             return _jsonstat("HICP", [("freq", ["M"]), ("unit", [unit]), *fixed, ("geo", [geo]), ("time", times)], lambda c: index[c["time"]])
@@ -1528,6 +1553,10 @@ def synth(key: tuple):
         return _response(abs_api(url))
     if "api.statbank.dk/v1/data/DNRENTD/CSV" in url:
         return _response(statbank(params))
+    if "stats.bis.org/api/v1/data/WS_CBPOL/D.NO/" in url:
+        return _response(bis())
+    if "data.ssb.no/api/v0/en/table/10748" in url:  # a POST: its payload the key's third part (http.ssb_post)
+        return _response(ssb(json.loads(params)))
     raise KeyError(f"no synthetic source for {key!r}")
 
 
@@ -1553,6 +1582,42 @@ def statbank(params: tuple) -> bytes:
             text = f"{value:.4f}" if within else "0.0000" if overnight else ".."
             lines.append(f"DK;E;{code};{day:%YM%mD%d};{text}")
     return ("\ufeff" + "\r\n".join(lines) + "\r\n").encode("utf-8")
+
+
+# Norway's policy rate (batch 14.3, decision 215, ``ratesplot.no_data``): the BIS's daily series, every calendar day
+# from 1986-03-03, NaN on weekends as the BIS gives it; the credit facility rate's 30 and 50 % of 1986-05, as published.
+def bis() -> bytes:
+    """The BIS's CSV answer for Norway's policy rate (``no_data.parse_bis_csv``), whole whatever days are asked (``startPeriod``), as the other baked sources' are."""
+    days = pd.date_range("1986-03-03", "2026-09-30", freq="D")
+    values = pd.Series(_quarter_points(_anchors(_SHORT, days) + 0.8), index=days)
+    values["1986-05-05":"1986-05-06"] = 30.0
+    values["1986-05-07":"1986-05-11"] = 50.0
+    lines = ["FREQ,REF_AREA,TIME_PERIOD,OBS_VALUE"]
+    for day, value in values.items():
+        lines.append(f"D,NO,{day:%Y-%m-%d},{'NaN' if day.dayofweek >= 5 else f'{value:g}'}")
+    return ("\r\n".join(lines) + "\r\n").encode("utf-8")
+
+
+# Norway's mortgage rates (batch 14.3, decision 215, ``ratesplot.no_data``): Statistics Norway's table 10748, each band
+# (its code of the variable Rentebinding) as a yield of so many years, monthly from 2013-12.
+_SSB_BAND_YEARS = {"08": 0.25, "10": 2.0, "11": 4.0, "06": 10.0}
+
+
+def ssb(payload: dict) -> bytes:
+    """Statistics Norway's JSON-stat 2.0 answer to a POST of table 10748 (``no_data._ssb_query``): the bands asked, in their order, every month whatever months are asked (``Tid``), as the other baked sources' are."""
+    chosen = {item["code"]: item["selection"]["values"] for item in payload["query"]}
+    months = pd.date_range("2013-12-01", "2026-09-01", freq="MS")
+    bands = chosen["Rentebinding"]
+    ids = ["Utlanstype", "Sektor", "Rentebinding", "ContentsCode", "Tid"]
+    categories = {**{name: chosen[name] for name in ids[:-1]}, "Tid": [f"{month:%Y}M{month:%m}" for month in months]}
+    values = [value for band in bands for value in np.round(_yield_path("ssb" + band, months, _SSB_BAND_YEARS[band], 0.4) + 1.6, 2)]
+    answer = {
+        "version": "2.0", "class": "dataset", "label": "10748: Interest rates on new loans secured on dwellings", "source": "Statistics Norway",
+        "id": ids, "size": [len(categories[name]) for name in ids],
+        "dimension": {name: {"label": name, "category": {"index": {code: place for place, code in enumerate(categories[name])}}} for name in ids},
+        "value": [float(value) for value in values],
+    }
+    return json.dumps(answer).encode("utf-8")
 
 
 def _refused(*_args, **_kwargs):
@@ -1713,6 +1778,16 @@ def install_synthetic_bake(folder: Path) -> bool:
         table = dk_data.parse_statbank(statbank((("INSTRUMENT", ",".join(codes)),)).decode("utf-8-sig"), codes)
         for code in codes:
             bake(dk_data.STATBANK_BAKED_SOURCE, code, table[code])
+    # Norway's policy rate and mortgage rates (batch 14.3, decision 215; a tree before it reads no such file).
+    try:
+        no_data = importlib.import_module("ratesplot.no_data")
+    except ModuleNotFoundError:
+        no_data = None
+    if no_data is not None:
+        bake(no_data.BIS_BAKED_SOURCE, no_data.BIS_POLICY_CODE, no_data.parse_bis_csv(bis().decode("utf-8")))
+        table = no_data.parse_ssb_jsonstat(json.loads(ssb(no_data._ssb_query("*"))))
+        for code in no_data.SSB_SERIES_READ:
+            bake(no_data.SSB_BAKED_SOURCE, code, table[code])
     baked.DATA_FOLDER = folder
     baked.forget_read_files()
     return True

@@ -1,6 +1,6 @@
 # Mortgage rates
 
-Rates on loans for buying a home, in percent a year, drawn on the left axis as dashed steps: each in the colour of the bond yield of its term where the program has one (the 5-year mortgage as the 5-year yield), the variable rates dash-dotted, the prime rate dotted. Mortgage rates draws them; Mortgage terms chooses the terms: by default the U.S. 30-year, Canada's 5-year, all five of the UK's, the three fixed periods of Germany, France, Italy and the Netherlands, the variable rate of Portugal, Spain and Finland, both the variable rate and the one fixed for over 1 to 5 years of Ireland, and the ones fixed for over 1 to 5 and over 10 years of Denmark. A term is drawn on its own nation's chart only.
+Rates on loans for buying a home, in percent a year, drawn on the left axis as dashed steps: each in the colour of the bond yield of its term where the program has one (the 5-year mortgage as the 5-year yield), the variable rates dash-dotted, the prime rate dotted. Mortgage rates draws them; Mortgage terms chooses the terms: by default the U.S. 30-year, Canada's 5-year, all five of the UK's, the three fixed periods of Germany, France, Italy and the Netherlands, the variable rate of Portugal, Spain and Finland, both the variable rate and the one fixed for over 1 to 5 years of Ireland, the ones fixed for over 1 to 5 and over 10 years of Denmark, and the floating rate of Norway. A term is drawn on its own nation's chart only.
 
 The kind of rate differs from nation to nation, so a level on one chart isn't the same measure as on another: survey averages of the rates offered in the U.S., the major banks' posted rates in Canada, quoted rates in the UK, and averages of the rates on new loans in Germany and the other euro nations.
 
@@ -106,6 +106,15 @@ Most Danish home loans come from mortgage banks, which sell bonds of the same te
 - **Fixed for over 1 to 5 years.** The same statistics ([over 1 to 5 years](https://data.ecb.europa.eu/data/datasets/MIR/MIR.M.DK.B.A2C.I.R.A.2250.DKK.N)): loans whose rate is set anew every three or five years, above all.
 - **The variable rate.** A variable rate, or one fixed for up to a year ([variable or up to 1 year](https://data.ecb.europa.eu/data/datasets/MIR/MIR.M.DK.B.A2C.F.R.A.2250.DKK.N)). It jumps from month to month, by up to 1.94 points (2014-12), mostly before 2019: the cheaper mortgage banks' loans and the dearer ones of ordinary banks are averaged by how much of each was lent that month.
 - **Fixed for over 5 to 10 years.** The same statistics ([over 5 to 10](https://data.ecb.europa.eu/data/datasets/MIR/MIR.M.DK.B.A2C.O.R.A.2250.DKK.N)). Few loans are made at it; it lacks June 2025 and June 2026, where its line breaks.
+
+## Norway
+
+variable, ticked at the start: Statistics Norway's rate on new loans to households secured on dwellings, at a floating rate (fixed for up to 3 months), monthly from 2013-12, none missing (table [10748](https://www.ssb.no/en/statbank/table/10748)). 1–3y, 3–5y and over 5y, the rates fixed for 1 to 3 years, 3 to 5 years and over 5 years, from 2013-12 too, are offered beside it, Norway's own periods (`1-3`, `3-5`, `over5`).
+
+Almost all new home loans in Norway are at a floating rate: the rate on all new loans secured on dwellings has stood within 0.12 point of the floating one in every month from 2013-12 (measured 2026-12-15). Each is an average over the banks' and mortgage companies' new loans that month, repayment loans and credit lines together. The ECB publishes no Norwegian rates.
+
+- **Floating.** Fixed for up to 3 months. It moves by 0.54 points at most from one month to the next (2020-04), and is the comparison chart's mortgage rate for Norway. The legend says "(new loans, avg.)".
+- **Fixed for 1 to 3 years, 3 to 5 years, over 5 years.** The same table's other periods, each coloured as the yield of its top (the 3-, 5- and 10-year). Over 5 years has stood 0.21 point above 3 to 5 years on average. The table's rate fixed for 3 to 12 months stopped in 2017-06 and is not drawn.
 
 ## How the program keeps these figures
 

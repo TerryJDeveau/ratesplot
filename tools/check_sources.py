@@ -61,7 +61,7 @@ import pandas as pd
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from ratesplot import announced, au_data, bake, baked, cdn_data, de_archive_data, de_data, dk_data, euro_data, fx, jp_data, latest, payments, prices, rates, uk_archive_data, uk_data, us_data  # noqa: E402
+from ratesplot import announced, au_data, bake, baked, cdn_data, de_archive_data, de_data, dk_data, euro_data, fx, jp_data, latest, no_data, payments, prices, rates, uk_archive_data, uk_data, us_data  # noqa: E402
 from ratesplot.cli import parse_args  # noqa: E402
 from ratesplot.config import (  # noqa: E402
     CDN_DEBT_COLUMN,
@@ -764,7 +764,8 @@ def _eurostat_flat(dataset: str, params: dict[str, str]) -> pd.Series:
     data = de_data.de_get(de_data.EUROSTAT_DATASET_URL.format(dataset=dataset), params).json()
     order = data["dimension"]["time"]["category"]["index"]
     times = sorted(order, key=order.get)
-    assert all(size == 1 for dim, size in zip(data["id"], data["size"]) if dim != "time"), data["size"]
+    # A series Eurostat holds nothing of may come with a dimension of no categories (Norway's months, decision 215): empty.
+    assert all(size <= 1 for dim, size in zip(data["id"], data["size"]) if dim != "time"), data["size"]
     return pd.Series({time: data["value"][str(i)] for i, time in enumerate(times) if str(i) in data["value"]}, dtype=float)
 
 
@@ -795,22 +796,29 @@ def _euro_joins(nation: euro_data.EuroNation, _config: PlotConfig) -> tuple[pd.T
         if gap.max() > DAILY_AGAINST_OECD[nation.key]:
             print(f"  Warning: {nation.adjective} 10-year: the {source}'s monthly average is {gap.max():.3f} from the OECD's in "
                   f"{gap.idxmax()}.")
-    eurostat = _eurostat_flat("irt_lt_mcby_m", {"geo": nation.geo})
-    both = oecd.index.intersection(eurostat.index)
-    gap = (oecd[both] - eurostat[both]).abs()
-    notes.append(f"10-year: FRED less Eurostat's convergence yield, largest {gap.max():.2f} ({gap.idxmax()}), "
-                 f"{int((gap > 0.005).sum())} of {len(both)} months apart, {both[0]} to {both[-1]} (Eurostat's from {eurostat.index[0]})")
-    annual = de_data.ecb_series(*nation.ecb_annual_debt, revised=True)
-    quarters = de_data.eurostat_series("gov_10q_ggdebt", geo=nation.geo, sector=de_data.GENERAL_GOVERNMENT)
-    common = annual.index.intersection(quarters.index)
-    notes.append(f"debt: ECB year-ends against Eurostat's fourth quarters, largest gap {(annual[common] / quarters[common] - 1).abs().max():.1e} over {len(common)} years")
+    # Norway has no convergence yield in Eurostat's table, and no year-ends in the ECB's (decision 215).
+    if nation is euro_data.NORWAY:
+        notes.append("10-year: Eurostat has no convergence yield; debt: the ECB has no year-ends")
+    else:
+        eurostat = _eurostat_flat("irt_lt_mcby_m", {"geo": nation.geo})
+        both = oecd.index.intersection(eurostat.index)
+        gap = (oecd[both] - eurostat[both]).abs()
+        notes.append(f"10-year: FRED less Eurostat's convergence yield, largest {gap.max():.2f} ({gap.idxmax()}), "
+                     f"{int((gap > 0.005).sum())} of {len(both)} months apart, {both[0]} to {both[-1]} (Eurostat's from {eurostat.index[0]})")
+        annual = de_data.ecb_series(*nation.ecb_annual_debt, revised=True)
+        quarters = de_data.eurostat_series("gov_10q_ggdebt", geo=nation.geo, sector=de_data.GENERAL_GOVERNMENT)
+        common = annual.index.intersection(quarters.index)
+        notes.append(f"debt: ECB year-ends against Eurostat's fourth quarters, largest gap {(annual[common] / quarters[common] - 1).abs().max():.1e} over {len(common)} years")
     yearly = de_data.eurostat_series("gov_10a_main", geo=nation.geo, sector=de_data.GENERAL_GOVERNMENT)
     sums = de_data.ttm_sum(de_data.eurostat_series("gov_10q_ggnfa", geo=nation.geo, sector=de_data.GENERAL_GOVERNMENT))
     both = yearly.index.intersection(sums.index)
     notes.append(f"interest: yearly against four-quarter sums, largest gap {(yearly[both] / sums[both] - 1).abs().max():.1e} over {len(both)} years")
-    levels = sum(de_data.eurostat_series("gov_10a_main", geo=nation.geo, sector=sector) for sector in ("S1311", "S1313", "S1314"))
+    # Norway has no social security funds in Eurostat's tables (decision 215 (7)).
+    sectors = {"S1311": "central", "S1313": "local", **({} if nation is euro_data.NORWAY else {"S1314": "social security funds"})}
+    levels = sum(de_data.eurostat_series("gov_10a_main", geo=nation.geo, sector=sector) for sector in sectors)
     share = (levels / yearly - 1).dropna()
-    notes.append(f"interest: central, local and social security funds unconsolidated over the total, {share.min():+.1%} to {share.max():+.1%}")
+    words = ", ".join(list(sectors.values())[:-1]) + " and " + list(sectors.values())[-1]
+    notes.append(f"interest: {words} unconsolidated over the total, {share.min():+.1%} to {share.max():+.1%}")
     return None, "; ".join(notes)
 
 
@@ -841,6 +849,33 @@ def _dk_checks() -> tuple[Check, ...]:
     )
 
 
+def _no_rates_note(_config: PlotConfig) -> tuple[pd.Timestamp | None, str]:
+    """The BIS's two parts of Norway's policy rate as drawn, each with its days (``no_data``, decision 215): the newest the deposit rate's."""
+    credit, deposit = no_data.policy_rates()
+    return _last(deposit), "; ".join(
+        f"{name} {values.index[0]:%Y-%m-%d} to {values.index[-1]:%Y-%m-%d}, {len(values)} days, last {values.iloc[-1]:g}"
+        for name, values in (("sight deposit rate", deposit), ("credit facility rate before it", credit)))
+
+
+# Norway's mortgage bands (``no_data.SSB_MORTGAGE_BANDS``): each check's name and its words.
+_NO_BAND_NAMES = {
+    "var": ("_var", "floating (fixed up to 3 months)"), "1-3": ("1_3", "fixed 1 to 3 years"), "3-5": ("3_5", "fixed 3 to 5 years"),
+    "over5": ("5", "fixed over 5 years"),
+}
+
+
+def _no_checks() -> tuple[Check, ...]:
+    """Norway's checks (batch 14.3, decision 215): the euro nations' (``euro_data``) in kroner, its policy rate (the BIS's) and its mortgage rates (Statistics Norway's, ``no_data``)."""
+    nation = euro_data.NORWAY
+    return (
+        *(replace(check, run=_in_its_currency(nation, check.run)) for check in _euro_checks(nation)),
+        Check("bis_no_policy", "BIS WS_CBPOL D.NO, Norges Bank's policy rate (daily)", DAILY, _rate(rates.no_policy_target)),
+        Check("bis_no_parts", "BIS WS_CBPOL D.NO, its two parts' own days", DAILY, _no_rates_note),
+        *(Check(f"ssb_no_mortgage{_NO_BAND_NAMES[term][0]}", f"Statistics Norway 10748 Norwegian new housing loans, {_NO_BAND_NAMES[term][1]}",
+                MONTHLY, _rate(partial(rates.mortgage_rate, term, "no"))) for term in no_data.SSB_MORTGAGE_BANDS),
+    )
+
+
 def _euro_checks(nation: euro_data.EuroNation) -> tuple[Check, ...]:
     """A euro-area nation's checks (batch 14.3, ``euro_data``), named by its key ("fred_fr10"): its yield, mortgages, debt, GDP, interest, levels, population, prices, balance of payments, and its series against other sources. The policy rates are Germany's (the euro area's)."""
     key, adjective = nation.key, nation.adjective
@@ -854,8 +889,9 @@ def _euro_checks(nation: euro_data.EuroNation) -> tuple[Check, ...]:
           (Check(f"fred_{key}10", f"FRED {nation.yield_series['10-Year']} {adjective} 10-year (OECD, monthly average)", MONTHLY,
                  partial(_euro_yields, nation)),)),
         *(Check(f"ecb_{key}_mortgage{_EURO_BAND_NAMES[term][0]}", f"ECB MIR {adjective} housing loans, {_EURO_BAND_NAMES[term][1]}", MONTHLY,
-                _rate(partial(rates.mortgage_rate, term, key))) for term in rates.EURO_MORTGAGE_SERIES[key]),
-        Check(f"ecb_{key}_debt_annual", f"ECB GFS {adjective} debt, year-ends (before 2000)", None, partial(_euro_annual_debt, nation)),
+                _rate(partial(rates.mortgage_rate, term, key))) for term in rates.EURO_MORTGAGE_SERIES.get(key, {})),
+        *((Check(f"ecb_{key}_debt_annual", f"ECB GFS {adjective} debt, year-ends (before 2000)", None, partial(_euro_annual_debt, nation)),)
+          if nation.ecb_annual_debt is not None else ()),
         Check(f"est_{key}_debt", f"Eurostat gov_10q_ggdebt {adjective} debt (quarterly)", QUARTERLY, _de_column(partial(euro_data.fetch_debt, nation), nation.debt_column)),
         Check(f"est_{key}_gdp", f"Eurostat namq_10_gdp {adjective} GDP (four-quarter sums)", QUARTERLY, _de_column(partial(euro_data.fetch_gdp, nation), GDP_COLUMN)),
         Check(f"est_{key}_interest", f"Eurostat gov_10q_ggnfa {adjective} interest (four-quarter sums)", QUARTERLY,
@@ -1250,6 +1286,8 @@ CHECKS: tuple[Check, ...] = (
     *(check for nation in euro_data.EURO_NATIONS.values() for check in _euro_checks(nation)),
     # Denmark (batch 14.3, decision 212), beside the euro area.
     *_dk_checks(),
+    # Norway (batch 14.3, decision 215), beside the euro area.
+    *_no_checks(),
     # Japan (batch 14.3, ``jp_data``).
     *_jp_checks(),
     # Australia (batch 14.3, ``au_data``).

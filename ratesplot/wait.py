@@ -92,6 +92,9 @@ _STARTING_HOST_SECONDS = {
     "data-api.ecb.europa.eu": 0.5,
     "ec.europa.eu": 1.5,
     "api.statbank.dk": 5.0,  # about 5 s whatever is asked (measured 2026-12-10)
+    # Norway's (decision 215): the BIS's last months 0.6 s, Statistics Norway's table 1.3 s (measured 2026-12-15).
+    "stats.bis.org": 0.6,
+    "data.ssb.no": 1.3,
 }
 _UNKNOWN_HOST_SECONDS = 1.0
 # How many requests each nation's default chart asks of each host, counted cold
@@ -124,6 +127,8 @@ _STARTING_ASKED = {
     "ie": {"fred.stlouisfed.org": 1, "data-api.ecb.europa.eu": 1, "ec.europa.eu": 3},
     # Denmark's (batch 14.3, decision 212), the same requests as Finland's (its policy rate is not in its default chart).
     "dk": {"data-api.ecb.europa.eu": 1, "ec.europa.eu": 4},
+    # Norway's (batch 14.3, decision 215): FRED's 10-year, Eurostat's debt, GDP and interest (no ECB year ends).
+    "no": {"fred.stlouisfed.org": 1, "ec.europa.eu": 3},
 }
 # Below this the words change: "nearly done" rather than "about 0 s".
 _NEARLY_DONE_SECONDS = 1.0

@@ -1,12 +1,12 @@
-"""The euro area's nations after Germany, and Denmark (batch 14.3, decisions 155, 171, 212): Germany's code paths with each nation's code in place of DE.
+"""The euro area's nations after Germany, and Denmark and Norway (batch 14.3, decisions 155, 171, 212, 215): Germany's code paths with each nation's code in place of DE.
 
 Each nation is an ``EuroNation`` (below, its sources noted above it), and the
 fetchers take it: France (decision 171, 9.3), Portugal (decision 175, 9.7),
 Italy (decision 177, 9.9), Spain (decision 180, 9.11), the Netherlands
 (decision 182, 9.12), Finland (decision 210, 9.32), Ireland (decision 211,
-9.33), and Denmark (decision 212), in Eurostat's tables as they are but
-outside the euro area, with a currency and a policy rate of its own
-(``dk_data``). All on hosts the program already asks (FRED, the ECB, Eurostat), each series measured before it was drawn:
+9.33), and Denmark (decision 212) and Norway (decision 215), in Eurostat's
+tables as they are but outside the euro area, each with a currency and a
+policy rate of its own (``dk_data``, ``no_data``). All on hosts the program already asks (FRED, the ECB, Eurostat), each series measured before it was drawn:
 
 * The 10-year yield: the OECD's long-term interest rate on FRED
   (``IRLTLT01..M156N``), a monthly average, dated by each month's first day
@@ -58,16 +58,17 @@ outside the euro area, with a currency and a policy rate of its own
   quarters; their interest its yearly accounts (``gov_10a_main``, from 1995,
   each year dated by its last day), since France's quarterly interest is
   published for S13 alone (measured 2026-11-20); Portugal's, Italy's,
-  Spain's, the Netherlands', Finland's, Ireland's and Denmark's levels the same way, though
+  Spain's, the Netherlands', Finland's, Ireland's, Denmark's and Norway's levels the same way, though
   Portugal's levels' quarterly interest begins only in 2008 (their debt in
   2000) and Finland's in 1999, its yearly accounts in 1975.
 
 The policy rate is the euro area's (``rates``, Germany's functions; Denmark's
-its own central bank's, ``dk_data``), and the
-mortgage rates the ECB's for the nation (``rates.EURO_MORTGAGE_SERIES``).
+and Norway's their own central banks', ``dk_data``, ``no_data``), and the
+mortgage rates the ECB's for the nation (``rates.EURO_MORTGAGE_SERIES``;
+Norway's Statistics Norway's, ``no_data``).
 Amounts in euros (national currency: before 1999 the nation's own currency at
-its conversion rate, as the ECB and Eurostat publish them), Denmark's in
-kroner. Every series is
+its conversion rate, as the ECB and Eurostat publish them), Denmark's and
+Norway's in kroner. Every series is
 baked, as Germany's are (batch 14.3's fourth stage, 9.6, 2026-11-22): a
 drawing asks FRED for the yield's last two months, the ECB for the debt's and
 the mortgage rates' last 24 months, and Eurostat for each dataset's last 24
@@ -103,6 +104,8 @@ from .config import (
     IT_INTEREST_COLUMN,
     NL_DEBT_COLUMN,
     NL_INTEREST_COLUMN,
+    NO_DEBT_COLUMN,
+    NO_INTEREST_COLUMN,
     POPULATION_COLUMN,
     PT_DEBT_COLUMN,
     PT_INTEREST_COLUMN,
@@ -155,7 +158,7 @@ BDE_YIELD_TABLE = "ti_1_3"
 
 @dataclass(frozen=True, eq=False)
 class EuroNation:
-    """One nation drawn on Germany's code paths, of the euro area or (Denmark) beside it in Eurostat's tables: its codes, its series and the words its messages use."""
+    """One nation drawn on Germany's code paths, of the euro area or (Denmark, Norway) beside it in Eurostat's tables: its codes, its series and the words its messages use."""
 
     # The program's key ("fr": ``config.NATIONS``), its name and adjective in messages.
     key: str
@@ -167,8 +170,9 @@ class EuroNation:
     yield_series: dict[str, str]
     yield_earliest: dict[str, pd.Timestamp]
     # The ECB's annual general government debt: Germany's series (``de_data.ECB_ANNUAL_DEBT``) with the nation's
-    # code, in national currency (XDC).
-    ecb_annual_debt: tuple[str, str, str]
+    # code, in national currency (XDC); None where the ECB has none (Norway's, decision 215: debt from Eurostat's
+    # quarters alone).
+    ecb_annual_debt: tuple[str, str, str] | None
     # Levels of government (--debt:LETTERS): Eurostat's subsectors of each (several summed, as Germany's "n").
     level_sectors: dict[str, tuple[str, ...]]
     # The national consumer price index before Eurostat's harmonised one, all items, unadjusted, in the OECD's Main
@@ -500,10 +504,41 @@ DENMARK = EuroNation(
     },
 )
 
+# Norway (batch 14.3, decision 215), not of the European Union: its amounts in kroner, its policy rate the BIS's and
+# its mortgage rates Statistics Norway's (``no_data``), the rest Eurostat's and FRED's for NO. Measured 2026-12-15
+# (``G:\Research\Claude\ratesplot_b143no\``: ``look_no.py``, ``measure_no.py``). The 10-year the OECD's on FRED,
+# 1985-01 on, none missing (Eurostat has no Norwegian convergence yield, the ECB none; Norges Bank's daily yields are
+# on its data host only, which is not asked). Debt from Eurostat's quarters alone, 2000-Q1 on (the ECB has none), as
+# published: it jumps by +23 to +31% in the fourth quarters of 2021 and 2023 to 2025, each falling back a quarter
+# later, and in 2026-Q2. Interest from 2002 (Eurostat's quarters of S13; the levels' interest the yearly accounts', from 1995,
+# as France's). GDP from 1978, the whole economy (oil and gas in it); the population from 1995. No state level (S1312
+# empty), no social security funds (S1314 empty). The national price index (``NORCPIALLMINMEI``) 1955-01 to 2025-04,
+# equal to Statistics Norway's own in level and in every 12-month rise from 1980; the harmonised index from 2000-01
+# only, its 12-month rises 0.28 point from the national index's on average (0.99 at most, 2008-01).
+NORWAY = EuroNation(
+    key="no",
+    name="Norway",
+    adjective="Norwegian",
+    geo="NO",
+    yield_series={"10-Year": "IRLTLT01NOM156N"},
+    yield_earliest={"10-Year": pd.Timestamp("1985-01-01")},
+    ecb_annual_debt=None,
+    level_sectors={"f": ("S1311",), "m": ("S1313",)},
+    cpi_history_series="NORCPIALLMINMEI",
+    cpi_history_stopped=pd.Timestamp("2025-04-01"),
+    debt_column=NO_DEBT_COLUMN,
+    interest_column=NO_INTEREST_COLUMN,
+    series_earliest={
+        "Norwegian General Government Debt (Eurostat's quarters from 2000)": pd.Timestamp("2000-03-31"),
+        "TTM Nominal GDP (Eurostat's quarters from 1978)": pd.Timestamp("1978-12-31"),
+        "TTM Norwegian Interest Payable (Eurostat's quarters from 2002)": pd.Timestamp("2002-12-31"),
+    },
+)
+
 # The euro area's nations, by their keys (``config.EURO_NATION_KEYS``).
 EURO_NATIONS = {nation.key: nation for nation in (FRANCE, PORTUGAL, ITALY, SPAIN, NETHERLANDS, FINLAND, IRELAND)}
-# Every nation of this module, by its key (``config.EUROSTAT_NATION_KEYS``): the euro area's, then Denmark.
-EUROSTAT_NATIONS = {**EURO_NATIONS, DENMARK.key: DENMARK}
+# Every nation of this module, by its key (``config.EUROSTAT_NATION_KEYS``): the euro area's, then Denmark and Norway.
+EUROSTAT_NATIONS = {**EURO_NATIONS, DENMARK.key: DENMARK, NORWAY.key: NORWAY}
 
 
 def series_earliest(nation: EuroNation, config: PlotConfig) -> dict[str, pd.Timestamp]:
@@ -901,12 +936,13 @@ def _yearly_interest(nation: EuroNation, sectors: tuple[str, ...]) -> pd.Series:
 def fetch_debt(nation: EuroNation, config: PlotConfig) -> pd.DataFrame | None:
     """Return general government gross debt: the ECB's year ends (1995-1999), then Eurostat's quarters (2000-).
 
-    Either alone, with a warning, if the other fails; None if both do.
+    Either alone, with a warning, if the other fails; None if both do. A
+    nation the ECB has no year ends of (Norway's): Eurostat's quarters alone.
     """
     if not config.include_debt:
         return None
     try:
-        annual = ecb_series(*nation.ecb_annual_debt, revised=True)
+        annual = None if nation.ecb_annual_debt is None else ecb_series(*nation.ecb_annual_debt, revised=True)
     except Exception as exc:
         print(f"  Warning: ECB annual {nation.adjective} debt unavailable ({exc}); drawn from 2000.")
         annual = None
