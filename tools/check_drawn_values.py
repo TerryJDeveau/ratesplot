@@ -103,7 +103,7 @@ sys.path.insert(0, str(ROOT / "tools"))
 
 from regress_charts import PINNED_END, install_disk_cache  # noqa: E402
 
-from ratesplot import au_data, baked, cdn_data, cli, de_data, dk_data, euro_data, http, jp_data, rates, uk_data, us_data  # noqa: E402
+from ratesplot import au_data, baked, cdn_data, cli, de_data, dk_data, euro_data, http, jp_data, no_data, rates, uk_data, us_data  # noqa: E402
 from ratesplot.cdn_hist_yields import build_cdn_hist_yields  # noqa: E402
 from ratesplot.de_archive_data import (  # noqa: E402
     EMBEDDED_DE_DISCOUNT_RATE_CHANGES,
@@ -220,17 +220,17 @@ CASES: dict[str, list[str]] = {
     # Batch 13.2: the amounts at constant prices against the same charts in
     # current prices, the index worked out here: from 1910 (each nation's
     # index beginning inside the window, the UK's join in 1988, France's,
-    # Portugal's, Italy's, Spain's, the Netherlands', Finland's, Ireland's and Denmark's in 1996), per capita
+    # Portugal's, Italy's, Spain's, the Netherlands', Finland's, Ireland's and Denmark's in 1996, Norway's in 2000), per capita
     # from 1990, and in the master currency (both checks).
-    "constant": ["--na:ca,us,gb,de,fr,pt,it,es,nl,fi,ie,dk", "-s:1910", "--constant", "--no-yield"],
-    "constant_pc": ["--na:ca,us,gb,de,fr,pt,it,es,nl,fi,ie,dk", "-s:1990", "--constant", "-p", "--no-yield"],
+    "constant": ["--na:ca,us,gb,de,fr,pt,it,es,nl,fi,ie,dk,no", "-s:1910", "--constant", "--no-yield"],
+    "constant_pc": ["--na:ca,us,gb,de,fr,pt,it,es,nl,fi,ie,dk,no", "-s:1990", "--constant", "-p", "--no-yield"],
     "constant_master": ["--na:ca,us", "-s:2005", "--constant", "--master:usd", "--no-yield"],
     # Batch 13.4: the consumer price index, each point its month's index read
     # here: alone on the right axis from 1910 (each nation's index beginning
     # inside the window, the UK's join in 1988, France's in 1996), and seasonally adjusted on its
     # own axis outside the amounts per capita (the UK's and France's unadjusted, named so).
-    "cpi": ["--na:ca,us,gb,de,fr,pt,it,es,nl,fi,ie,dk", "-s:1910", "--cpi", "--no-yield", "--no-debt", "--no-gdp", "--no-interest"],
-    "cpi_sa": ["--gdp", "--debt", "--interest", "--na:ca,us,gb,de,fr,pt,it,es,nl,fi,ie,dk", "-s:1945", "--cpi:sa", "-p", "--no-yield"],
+    "cpi": ["--na:ca,us,gb,de,fr,pt,it,es,nl,fi,ie,dk,no", "-s:1910", "--cpi", "--no-yield", "--no-debt", "--no-gdp", "--no-interest"],
+    "cpi_sa": ["--gdp", "--debt", "--interest", "--na:ca,us,gb,de,fr,pt,it,es,nl,fi,ie,dk,no", "-s:1945", "--cpi:sa", "-p", "--no-yield"],
     # Batch 16: West Germany's prices, each month's index and rise worked out here,
     # the two joins (1962-01, 1991-01) inside the window.
     "de_inflation_1949": ["--na:de", "-s:1949", "--inf"],
@@ -244,8 +244,8 @@ CASES: dict[str, list[str]] = {
     # (decision 182).
     # Finland's from 1987-11, Eurostat's convergence yield alone (decision 210); Ireland's from 1970-12, the OECD's
     # (decision 211).
-    # Denmark's from 1983-06, Eurostat's as Finland's (decision 212).
-    "euro_yields": ["--na:fr,pt,it,es,nl,fi,ie,dk", "-s:1960", "--y:10"],
+    # Denmark's from 1983-06, Eurostat's as Finland's (decision 212); Norway's from 1985-01, the OECD's (decision 215).
+    "euro_yields": ["--na:fr,pt,it,es,nl,fi,ie,dk,no", "-s:1960", "--y:10"],
     # 9.8, decision 176: the euro nations' variable rate beside their fixed bands, each nation's read as its own
     # (Italy's since 9.9, decision 177; Spain's since 9.11, decision 180; the Netherlands' since 9.12, decision 182;
     # Finland's, decision 210; Ireland's, decision 211, its 1-to-5-year rate with a gap from 2003 to 2017-06;
@@ -307,16 +307,16 @@ CASES: dict[str, list[str]] = {
     # same line drawn without them (``check_filled``): inflation on the yield axis and the price index on its own axis,
     # each month pinned at its middle, across the U.S.' missing 2025-10 (a break) and to the End's straight line; the
     # price index seasonally adjusted, the UK's join (1988-89) inside; the population cut at the window's edges.
-    "daily_inflation_cpi": ["--gdp", "--debt", "--interest", "--na:ca,us,gb,de,fr,pt,it,es,nl,fi,ie,dk", "-s:2015", "--inf", "--cpi", "--no-yield", "--daily"],
-    "daily_cpi_sa": ["--na:ca,us,gb,de,fr,pt,it,es,nl,fi,ie,dk", "-s:1985", "--cpi:sa", "--no-yield", "--no-debt", "--no-gdp", "--no-interest", "--daily"],
-    "daily_population": ["--na:ca,us,gb,de,fr,pt,it,es,nl,fi,ie,dk", "-s:1960", "--pop", "--no-yield", "--no-debt", "--no-gdp", "--no-interest", "--daily"],
+    "daily_inflation_cpi": ["--gdp", "--debt", "--interest", "--na:ca,us,gb,de,fr,pt,it,es,nl,fi,ie,dk,no", "-s:2015", "--inf", "--cpi", "--no-yield", "--daily"],
+    "daily_cpi_sa": ["--na:ca,us,gb,de,fr,pt,it,es,nl,fi,ie,dk,no", "-s:1985", "--cpi:sa", "--no-yield", "--no-debt", "--no-gdp", "--no-interest", "--daily"],
+    "daily_population": ["--na:ca,us,gb,de,fr,pt,it,es,nl,fi,ie,dk,no", "-s:1960", "--pop", "--no-yield", "--no-debt", "--no-gdp", "--no-interest", "--daily"],
     # Daily values with --constant (2026-11-22, after 9.5 found France's amounts at constant prices drawn blank in 9.3
     # and 9.4, and amounts before an index began drawn): each amount the same chart's in current prices, drawn with
     # Daily values too, over the index filled in on the day it is observed (``check_daily_constant``): from 1900, the
     # amounts of Canada and the UK beginning before their indexes (1914-01, 1914-07), France's join (1996-01) inside;
     # and per capita from 1990.
-    "daily_constant": ["--na:ca,us,gb,de,fr,pt,it,es,nl,fi,ie,dk", "-s:1900", "--constant", "--no-yield", "--daily"],
-    "daily_constant_pc": ["--na:ca,us,gb,de,fr,pt,it,es,nl,fi,ie,dk", "-s:1990", "--constant", "-p", "--no-yield", "--daily"],
+    "daily_constant": ["--na:ca,us,gb,de,fr,pt,it,es,nl,fi,ie,dk,no", "-s:1900", "--constant", "--no-yield", "--daily"],
+    "daily_constant_pc": ["--na:ca,us,gb,de,fr,pt,it,es,nl,fi,ie,dk,no", "-s:1990", "--constant", "-p", "--no-yield", "--daily"],
     # 14.3, decision 190: Japan's sources, each read whole: its eight daily terms from 1974 and with Daily values on, its
     # call rate as target and as market (collateralized monthly from 1960, uncollateralized from 1985-07, daily from
     # 1998), its prices (the IMF's index, its rise worked out here), its amounts at constant prices, its population.
@@ -341,6 +341,10 @@ CASES: dict[str, list[str]] = {
     # pre-DESTR then DESTR from 2022-04-01 (decision 212).
     "dk_policy": ["--na:dk", "-s:1987", "--po:target", "--no-yield", "--no-debt", "--no-gdp", "--no-interest"],
     "dk_market": ["--na:dk", "-s:2017", "--po:market", "--no-yield", "--no-debt", "--no-gdp", "--no-interest"],
+    # Norway's policy rate, the BIS's: the credit facility rate, then the deposit rate from 1993-06-11, the 50 % of
+    # 1986-05 inside the window; its four mortgage bands, Statistics Norway's from 2013-12 (decision 215).
+    "no_policy": ["--na:no", "-s:1986", "--po:target", "--no-yield", "--no-debt", "--no-gdp", "--no-interest"],
+    "no_mortgages": ["--na:no", "-s:2013", "--mo:var,1-3,3-5,over5", "--no-yield", "--no-debt", "--no-gdp", "--no-interest"],
     "au_prices": ["--na:au", "-s:1948", "--inf", "--cpi", "--no-yield", "--no-debt", "--no-gdp", "--no-interest"],
     "daily_au_prices": ["--na:au", "-s:2015", "--inf", "--cpi", "--no-yield", "--no-debt", "--no-gdp", "--no-interest", "--daily"],
     "au_constant": ["--na:au", "-s:1988", "--constant", "--no-yield"],
@@ -350,17 +354,17 @@ CASES: dict[str, list[str]] = {
     # pairs with the 20-year over its gap of 1987-1993, Portugal's over its 2-year's and 5-year's gaps to 2003.
     "spread_gaps": ["--na:us,pt", "-s:1980", "--e:2005", "--y:2,5,10,20", "--sp:10y-2y,5y-2y,10y-5y,20y-10y,20y-5y",
                     "--no-debt", "--no-gdp", "--no-interest"],
-    # Batch 51.4 (b) (decision 206): the made-up real rate, every one offered, beside its nominal term on each of the eleven
+    # Batch 51.4 (b) (decision 206): the made-up real rate, every one offered, beside its nominal term on each of the twelve
     # nations that have one, from before every bank's first target: each point the nominal drawn less the target its bank
     # set in force that day, as written out here from the banks' own statements (``made_up_target``), none before.
-    "less_target": ["--na:ca,de,fr,pt,it,es,nl,jp,au,fi,ie", "-s:1988", "--y:5,7,10,20,30,t5,t7,t10,t20,t30",
+    "less_target": ["--na:ca,de,fr,pt,it,es,nl,jp,au,fi,ie,no", "-s:1988", "--y:5,7,10,20,30,t5,t7,t10,t20,t30",
                     "--no-gdp", "--no-debt", "--no-interest"],
     # Batch 51.6 (decision 209): the second made-up real rate, every one offered, beside its nominal term on every nation,
     # from before every index and every nominal yield of its kind: each point the nominal drawn less the index's average
     # yearly rise over the term's years after it, as worked out here (``made_up_later``), those still to come at the
     # bank's target today with the index's usual seasonal swing, dotted from the first month whose term isn't over. And
     # on a chart ending in 2005, whose terms' years are read past its End.
-    "less_later": ["--na:ca,us,gb,de,fr,pt,it,es,nl,jp,au,fi,ie,dk", "-s:1910", "--y:5,7,10,20,30,i5,i7,i10,i20,i30",
+    "less_later": ["--na:ca,us,gb,de,fr,pt,it,es,nl,jp,au,fi,ie,dk,no", "-s:1910", "--y:5,7,10,20,30,i5,i7,i10,i20,i30",
                    "--no-gdp", "--no-debt", "--no-interest"],
     "less_later_2005": ["--na:us,gb,jp", "-s:1990", "--e:2005", "--y:5,10,20,i5,i10,i20", "--no-gdp", "--no-debt", "--no-interest"],
 }
@@ -504,6 +508,7 @@ EURO_YIELDS = {
     "es": ("IRLTLT01ESM156N", None),
     "nl": ("IRLTLT01NLM156N", None),
     "ie": ("IRLTLT01IEM156N", None),
+    "no": ("IRLTLT01NOM156N", None),  # decision 215
 }
 # The nations whose 10-year is Eurostat's convergence-criterion yield alone (decision 210: Finland's; 212: Denmark's), by
 # Eurostat's code.
@@ -625,6 +630,34 @@ def statbank(code: str, **kwargs) -> Source:
     return Source(f"Statistics Denmark DNRENTD {code}", lambda: _clean(_statbank_whole()[code]), **kwargs)
 
 
+# Norway's policy rate and mortgage rates (batch 14.3, decision 215): the BIS's series, with the first day of its deposit
+# rate, and Statistics Norway's four bands by the table's codes, each written out here, not taken from ``no_data``; each
+# asked whole, once.
+NO_DEPOSIT_FROM = pd.Timestamp("1993-06-11")
+NO_SSB_BANDS = {"var": "10748.08", "1-3": "10748.10", "3-5": "10748.11", "over5": "10748.06"}
+
+
+@functools.cache
+def _bis_whole() -> pd.Series:
+    """The BIS's daily policy rate of Norway whole (``no_data.bis_download``), read once."""
+    return no_data.bis_download()
+
+
+@functools.cache
+def _ssb_whole() -> pd.DataFrame:
+    """Statistics Norway's table 10748, its four bands whole (``no_data.ssb_download``), read once for every band."""
+    return no_data.ssb_download()
+
+
+def bis_no(**kwargs) -> Source:
+    return Source("BIS WS_CBPOL D.NO", lambda: _clean(_bis_whole()), **kwargs)
+
+
+def ssb(term: str, **kwargs) -> Source:
+    code = NO_SSB_BANDS[term]
+    return Source(f"Statistics Norway {code}", lambda: _clean(_ssb_whole()[code]), **kwargs)
+
+
 def yield_sources(nation: str, column: str) -> list[Source]:
     """The sources of one nation's yield term, newest first."""
     if nation == "jp":  # 14.3: the Ministry of Finance's, day by day
@@ -721,6 +754,12 @@ def policy_sources(nation: str, key: str) -> list[Source]:
             return [statbank("DESNAA"), within(statbank("PDRNAA"), "Statistics Denmark PDRNAA before DESTR", end=DK_DESTR_FROM)]
         return [statbank("OIBNAA", carry_days=None),
                 within(statbank("ODKNAA", carry_days=None), "Statistics Denmark ODKNAA before the certificates", end=DK_CERTIFICATES_FROM)]
+    if nation == "no":  # decision 215: set rates (no limit to their carry), the credit facility rate before the deposit rate
+        if key == "policy_market":
+            return []  # none drawn: NOWA is on Norges Bank's data host alone
+        whole = bis_no(carry_days=None)
+        return [within(whole, f"BIS WS_CBPOL D.NO from {NO_DEPOSIT_FROM:%Y-%m-%d} (the deposit rate)", start=NO_DEPOSIT_FROM),
+                within(whole, f"BIS WS_CBPOL D.NO before {NO_DEPOSIT_FROM:%Y-%m-%d} (the credit facility rate)", end=NO_DEPOSIT_FROM)]
     if key == "policy_market":
         return {
             "us": lambda: [fred(rates.US_MARKET_SERIES)],
@@ -823,6 +862,8 @@ def mortgage_sources(term: str, nation: str) -> list[Source]:
         if term == "svr":
             sources.append(built_in("variable mortgage rate 1939-2017", EMBEDDED_UK_MORTGAGE_HISTORY, monthly=True, carry_days=MONTHLY_CARRY_DAYS))
         return sources
+    if nation == "no":  # decision 215: Statistics Norway's, monthly
+        return [ssb(term, monthly=True, carry_days=MONTHLY_CARRY_DAYS)]
     # The euro area's nations after Germany each their own (9.8: until then every euro nation was read as Germany's,
     # though no case drew another's mortgage rates).
     code = rates.DE_MORTGAGE_SERIES[term] if nation == "de" else rates.EURO_MORTGAGE_SERIES[nation][term]
@@ -944,6 +985,12 @@ def made_up_target(nation: str, day: pd.Timestamp) -> float | None:
                 share = (day - pd.Timestamp(since)) / (pd.Timestamp(until) - pd.Timestamp(since))
                 return was + (becomes - was) * share
         return 2.0
+    if nation == "no":
+        # Norges Bank's: "approximately 2.5 per cent" from the mandate of 29 March 2001; "close to 2 per cent" from the
+        # Regulation on Monetary Policy in force from 2 March 2018.
+        if day < pd.Timestamp("2001-03-29"):
+            return None
+        return 2.5 if day < pd.Timestamp("2018-03-02") else 2.0
     first, value = {
         **{key: ("1999-01-01", 2.0) for key in _ECB_NATIONS},  # the ECB's "below 2%", from its first day of policy
         "jp": ("2013-01-22", 2.0),  # the Bank of Japan's "price stability target"
@@ -1287,6 +1334,7 @@ EURO_PRICE_INDEXES = {
     "fr": ("FR", "FRACPIALLMINMEI"), "pt": ("PT", "PRTCPIALLMINMEI"), "it": ("IT", "ITACPIALLMINMEI"), "es": ("ES", "ESPCPIALLMINMEI"),
     "nl": ("NL", "NLDCPIALLMINMEI"), "fi": ("FI", "FINCPIALLMINMEI"), "ie": ("IE", "IRLCPIALLMINMEI"),
     "dk": ("DK", "DNKCPIALLMINMEI"),
+    "no": ("NO", "NORCPIALLMINMEI"),
 }
 # Those whose national index was quarterly until the harmonised one began (decision 211: Ireland's, its figures of
 # February, May, August and November), by Eurostat's code.
@@ -1294,7 +1342,7 @@ QUARTERLY_PRICE_INDEXES = ("IE",)
 
 
 def euro_price_index(geo: str, national_code: str) -> pd.Series:
-    """A euro-area nation's consumer price index read on its own (batch 14.3: France's, Portugal's, Italy's, Spain's, the Netherlands', Finland's, Ireland's, Denmark's), by month (a ``Period`` index): Eurostat's harmonised index (prc_hicp_minr) whole, and before its first month FRED's copy of the national index (the OECD's) scaled to it at that month (a quarterly one, ``QUARTERLY_PRICE_INDEXES``, each figure its quarter's, scaled at the harmonised one's first middle month of a quarter).
+    """A euro-area nation's consumer price index read on its own (batch 14.3: France's, Portugal's, Italy's, Spain's, the Netherlands', Finland's, Ireland's, Denmark's, Norway's), by month (a ``Period`` index): Eurostat's harmonised index (prc_hicp_minr) whole, and before its first month FRED's copy of the national index (the OECD's) scaled to it at that month (a quarterly one, ``QUARTERLY_PRICE_INDEXES``, each figure its quarter's, scaled at the harmonised one's first middle month of a quarter).
 
     FRED's series is asked here whole, not read from its bake as the drawing
     reads it (a stopped series, never asked there), so the check covers the

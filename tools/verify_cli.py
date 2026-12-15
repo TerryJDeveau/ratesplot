@@ -490,6 +490,19 @@ CASES: list[list[str]] = [
     ["--na:nl,dk", "--com"], ["--na:pt,dk", "--com:mortgage"], ["--na:us,dk", "--com", "--base:dk"], ["--na:us,dk", "--fx"],
     ["--na:us,dk", "--master:dkk"], ["--na:us,dk", "--master:DKr"], ["--master:kr"], ["--na:us,dk", "--us:top:DKK200t"], ["--na:dk", "--dk:top:DKr4t"],
     ["--na:dk", "--dk:top:EUR500b"], ["--denm:max:6"], ["--dkx:max:6"], ["--na:dk", "--de"], ["--na:dk,nl", "--dk:max:9", "--nl:max:6"],
+    # Batch 14.3, decision 215: Norway, as Denmark: --nations:no (or nor), its prefix --nor: alone (--no: would spell the
+    # --no-... options), its own defaults (its floating mortgage rate), its two levels (f and m) and two it lacks (p, n),
+    # a yield term it lacks, t10 (Norges Bank's target) and i10, its policy rate and no overnight rate (a note), its
+    # mortgage bands, the krone as the master and in a limit by its code and its mark, the comparison and a base with it,
+    # all fifteen nations; "--no:max:9" and "--norw:max:6" name no nation.
+    ["--na:no"], ["--na:nor"], ["--na:ca,us,gb,de,fr,pt,it,es,nl,jp,au,fi,ie,dk,no"], ["--na:no", "--nor:max:9"], ["--na:no", "--nor:top:NKr4t"],
+    ["--na:no", "--nor:d:fm"], ["--na:no", "--nor:d:p"], ["--na:no", "--nor:d:n"], ["--na:no", "--nor:y:2,10"], ["--na:no", "--nor:y:t10"],
+    ["--na:no", "--nor:y:10,t10,i10"], ["--na:no,dk", "--y:t10"], ["--na:no", "--nor:mo:1-3"], ["--na:no", "--nor:mo:var,over5"],
+    ["--na:no,dk", "--mo:over5"], ["--na:no", "--mo"], ["--na:no", "--sp"], ["--na:no", "--policy"], ["--na:no", "--po:market"],
+    ["--na:no", "--po:target,market"], ["--na:no", "--cpi:sa"], ["--na:dk,no", "--com"], ["--na:pt,no", "--com:mortgage"],
+    ["--na:us,no", "--com", "--base:no"], ["--na:us,no", "--fx"], ["--na:us,no", "--master:nok"], ["--na:us,no", "--master:NKr"],
+    ["--na:us,no", "--us:top:NOK200t"], ["--na:no", "--nor:top:EUR500b"], ["--na:no", "--no:max:9"], ["--norw:max:6"],
+    ["--na:no,nl", "--nor:max:9", "--nl:max:6"],
 ]
 
 
