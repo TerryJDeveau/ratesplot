@@ -299,6 +299,7 @@ SOURCE_NAMES = {
     "data.api.abs.gov.au": "ABS",
     "www.abs.gov.au": "ABS",
     "api.statbank.dk": "Statistics Denmark",
+    "www.federalreserve.gov": "Federal Reserve",
 }
 
 _BROWSER_HEADERS = {
@@ -351,6 +352,10 @@ ABS_API_SESSION.headers.update({"Accept": "application/vnd.sdmx.data+csv"})
 # Statistics Denmark (batch 14.3, decision 212): a session of its own with python-requests' own headers, as it was
 # measured (2026-12-10); never varied.
 DK_SESSION = requests.Session()
+# The Federal Reserve Board's site (batch 32.7, decision 213): its monetary press releases' feed, a decision's
+# statement and its implementation note, with python-requests' own headers, as they were measured (2026-12-15);
+# never varied.
+FED_SESSION = requests.Session()
 # The quote feed is an extra: one quick try (asked once more only as every
 # request is, RETRY_WAIT_SECONDS), then the chart is drawn without it (with a
 # warning).

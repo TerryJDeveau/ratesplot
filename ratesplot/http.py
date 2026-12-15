@@ -38,6 +38,7 @@ from .config import (
     CANADIAN_SESSION,
     DE_SESSION,
     DATE_COLUMN,
+    FED_SESSION,
     FRED_CSV_URL,
     HTTP_TIMEOUT_SECONDS,
     LATEST_SESSION,
@@ -1284,11 +1285,15 @@ def _session_get(
     cached: bool = True,
     missing_ok: bool = False,
     secret_headers: Callable[[], dict[str, str]] | None = None,
+    page: bool = False,
 ) -> requests.Response | None:
     """GET ``url`` through ``session``, asked once more for a dropped connection or a server error (``_with_retries``); cached under ``(tag, url, params)`` unless ``cached`` is False.
 
     With ``missing_ok`` a 404 returns None at once: the thing does not exist
     (yet), and asking again will not change that.
+    With ``page`` the answer is a web page by nature (the Federal Reserve's
+    statements, batch 32.7), so it is not read as an outage page
+    (``raise_if_web_page``); its reader checks what it holds.
     ``secret_headers`` (Webstat's key, 9.14): headers sent with this request
     alone, read as it is downloaded (so a harness answering from its own
     cache needs none), never part of the cache's key; the answer is returned
@@ -1315,7 +1320,7 @@ def _session_get(
             response.raise_for_status()
             # Not after a redirect: that is the source's own answer, which its
             # caller reads (the Bank of England's error page, uk_data.iadb_series).
-            if not response.history:
+            if not response.history and not page:
                 raise_if_web_page(url, response.content)
         return response
 
@@ -1431,6 +1436,13 @@ def dk_get(
 ) -> requests.Response:
     """GET a Statistics Denmark data API URL (``dk_data.statbank_download``, batch 14.3), asked once more and cached as the others are."""
     response = _session_get(DK_SESSION, "dk", url, params, timeout=timeout)
+    assert response is not None  # only missing_ok returns None
+    return response
+
+
+def fed_get(url: str, *, page: bool = False, timeout: int = HTTP_TIMEOUT_SECONDS) -> requests.Response:
+    """GET a Federal Reserve Board URL (``announced.fed_releases``, batch 32.7), asked once more and cached as the others are; ``page``: a statement or note, a web page by nature (``_session_get``)."""
+    response = _session_get(FED_SESSION, "fed", url, None, timeout=timeout, page=page)
     assert response is not None  # only missing_ok returns None
     return response
 

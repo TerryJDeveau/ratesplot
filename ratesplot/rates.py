@@ -24,11 +24,15 @@ import pandas as pd
 from .announced import (
     BOC_PRESS_RELEASES_FEED,
     BOE_NEWS_FEED,
+    FED_MONETARY_FEED,
     Releases,
     announcements_needed,
     boc_releases,
     boe_releases,
+    fed_feed_alone,
+    fed_releases,
     joined,
+    joined_range,
     read_boc_feed,
     read_boe_feed,
     says_a_change_after,
@@ -1238,7 +1242,7 @@ def _steps_until(yields: pd.DataFrame, columns: tuple[str, str]) -> pd.Timestamp
 class _Announcing(NamedTuple):
     """A nation whose policy target is read from its bank's announcements too (``_ANNOUNCING``)."""
 
-    releases: Callable[[], Releases]
+    releases: Callable[[pd.Timestamp], Releases]  # given the series' last day, which the Federal Reserve's reads past
     called: str  # what the releases are called when they fail
     series: str  # the bank's own series of the target, as the messages name it
     published: Callable[[], pd.Series]  # that series, the target's last part, which the announcements are joined to
@@ -1248,15 +1252,20 @@ class _Announcing(NamedTuple):
 
 
 # Each nation whose policy target is read from its bank's announcements too
-# (batch 32, decision 83). The U.S. needs none: FRED's range has a change's
-# day on the morning it takes effect (measured 2026-10-28, 32.3). The ECB's
-# is to be seen at its next change.
+# (batch 32, decision 83). The U.S. since 32.7 (decision 213): FRED's range
+# had a change's day on the morning it took effect until it missed the rise
+# in effect 2026-12-10; its target is a range, joined by ``_announced_range``,
+# and ``published`` gives its upper limit, which ends it as the lower does.
+# The ECB's is to be seen at its next change.
 _ANNOUNCING: dict[str, _Announcing] = {
-    "cdn": _Announcing(lambda: boc_releases(CDN_BANK_RATE_ABOVE_TARGET), "Bank of Canada press releases",
+    "cdn": _Announcing(lambda _last: boc_releases(CDN_BANK_RATE_ABOVE_TARGET), "Bank of Canada press releases",
                        f"Valet's {CDN_TARGET_SERIES}", lambda: _valet(CDN_TARGET_SERIES),
                        BOC_PRESS_RELEASES_FEED, "the Bank of Canada", lambda body: read_boc_feed(body, CDN_BANK_RATE_ABOVE_TARGET)),
-    "uk": _Announcing(boe_releases, "Bank of England news", f"the Bank of England's {UK_POLICY_SERIES}",
+    "uk": _Announcing(lambda _last: boe_releases(), "Bank of England news", f"the Bank of England's {UK_POLICY_SERIES}",
                       lambda: _clean(iadb_series(UK_POLICY_SERIES)), BOE_NEWS_FEED, "the Bank of England", read_boe_feed),
+    "us": _Announcing(fed_releases, "Federal Reserve press releases",
+                      f"FRED's {US_TARGET_RANGE_SERIES[0]} and {US_TARGET_RANGE_SERIES[1]}",
+                      lambda: _fred(US_TARGET_RANGE_SERIES[1]), FED_MONETARY_FEED, "the Federal Reserve", fed_feed_alone),
 }
 
 
@@ -1301,17 +1310,35 @@ def _announced_values(
     """
     if country not in _ANNOUNCING or not announcements_needed(published, end):
         return published, None
+    found = _releases(country, published.index[-1], say)
+    if found is None:
+        return published, None
+    return joined(published, found, _ANNOUNCING[country].series, end, say)
+
+
+def _releases(country: str, last: pd.Timestamp, say: Callable[[str], None]) -> Releases | None:
+    """Nation ``country``'s bank's releases past ``last``, its series' last day; None, with a warning, if they cannot be had (``_announced_values``)."""
     announcing = _ANNOUNCING[country]
     try:
-        found = announcing.releases()
+        found = announcing.releases(last)
     except Exception as exc:
-        note_unread(announcing.feed, published.index[-1])
+        note_unread(announcing.feed, last)
         say(f"  Warning: {announcing.called} unavailable ({exc}); a change announced since "
-            f"{published.index[-1]:%Y-%m-%d} is not drawn.")
-        return published, None
+            f"{last:%Y-%m-%d} is not drawn.")
+        return None
     if failed_in_this_drawing(announcing.feed):  # a last good copy answered: an announcement since is not in it
-        note_unread(announcing.feed, published.index[-1])
-    return joined(published, found, announcing.series, end, say)
+        note_unread(announcing.feed, last)
+    return found
+
+
+def _announced_range(
+    country: str, lower: pd.Series, upper: pd.Series, end: pd.Timestamp, say: Callable[[str], None] = print
+) -> tuple[pd.Series, pd.Series, pd.Timestamp | None]:
+    """``_announced_values`` for a target that is a range (the U.S.', 32.7): its limits with the changes announced, and the first such day (``announced.joined_range``)."""
+    found = _releases(country, upper.index[-1], say)
+    if found is None:
+        return lower, upper, None
+    return joined_range(lower, upper, found, _ANNOUNCING[country].series, end, say)
 
 
 def with_announced(country: str, curve: RateCurve | None, end: pd.Timestamp) -> RateCurve | None:
@@ -1319,16 +1346,22 @@ def with_announced(country: str, curve: RateCurve | None, end: pd.Timestamp) -> 
 
     Each change added (``_announced_values``) holds until changed, as the
     series' values do, and is drawn from the day it takes effect whenever
-    the End reaches it.
+    the End reaches it. A range (the U.S.', ``RateCurve.upper``; 32.7) gets
+    both its limits (``_announced_range``).
     """
     if curve is None or country not in _ANNOUNCING or not announcements_needed(curve.values, end):
         return curve
-    assert curve.upper is None and curve.holds is not None, curve.label  # Canada's and the UK's targets: one rate each day
-    values, first = _announced_values(country, curve.values, end)
+    assert curve.holds is not None, curve.label
+    if curve.upper is not None:
+        assert curve.upper.index[-1] == curve.values.index[-1], curve.label  # the limits end together (us_policy_target)
+        values, upper, first = _announced_range(country, curve.values, curve.upper, end)
+    else:
+        (values, first), upper = _announced_values(country, curve.values, end), None
     if first is None:
         return curve
     added = values.loc[values.index >= first]
-    return replace(curve, values=values, holds=pd.concat([curve.holds, holding(added, holds_of("policy"))]), announced=first)
+    return replace(curve, values=values, upper=upper if upper is not None else curve.upper,
+                   holds=pd.concat([curve.holds, holding(added, holds_of("policy"))]), announced=first)
 
 
 # The curves that follow a nation's policy target (batch 32.5, decision 90),

@@ -750,17 +750,26 @@ def _add_band(ax: Axes, curve: RateCurve, lower: pd.Series, config: PlotConfig, 
     lower line where the band begins; where they are equal (a single target)
     the shading has no height. Neither is in the legend; the lower line's
     entry shows the band instead (``_BandKey``). The upper line is marked for
-    Export chart as ``exported`` (``export.mark_series``). Returns whether
-    any band was drawn: none in a window of single targets only.
+    Export chart as ``exported`` (``export.mark_series``). A change drawn
+    from the bank's announcement (``RateCurve.announced``, 32.7) parts the
+    upper line as the lower is parted, read out as "4.25% (announced)".
+    Returns whether any band was drawn: none in a window of single targets
+    only.
     """
     upper = held_steps(curve, config, curve.upper)
     apart = ((upper - lower).abs() > 1e-9).to_numpy()  # NaN (a break) is not apart
     if not apart.any():
         return False
     edge = apart | np.append(apart[1:], False)
-    (line,) = ax.plot(upper.index, upper.where(edge).to_numpy(), label="_nolegend_", **style)
-    mark_series(line, exported, YIELD_AXIS)
-    mark_reading(line, format_yield, set_rate=_set_by_announcement(curve), history=curve.upper)
+    drawn = upper.where(edge)
+    # A change announced (batch 32.7, the U.S. range): its upper limits a piece of their own, read out as announced.
+    pieces = [(drawn, format_yield)] if curve.announced is None else list(zip(_apart_at(drawn, curve.announced), (format_yield, _announced_reading)))
+    for piece, reading in pieces:
+        if piece.empty:
+            continue
+        (line,) = ax.plot(piece.index, piece.to_numpy(), label="_nolegend_", **style)
+        mark_series(line, exported, YIELD_AXIS)
+        mark_reading(line, reading, set_rate=_set_by_announcement(curve), history=curve.upper)
     ax.fill_between(
         upper.index, lower.to_numpy(), upper.to_numpy(), step="post", color=style["color"], alpha=POLICY_BAND_ALPHA,
         linewidth=0, label="_nolegend_",

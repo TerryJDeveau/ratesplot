@@ -452,6 +452,23 @@ def _announced(fetch: Callable[[], announced.Releases], target: Callable[[], rat
     return run
 
 
+def _fed_announced(_config: PlotConfig) -> tuple[pd.Timestamp | None, str]:
+    """The Federal Reserve's newest decision (32.7) through the program's own readers: its feed, then that statement and note, joined to FRED's range as a chart would join them (a ``Warning:`` where they differ)."""
+    decisions = announced.read_fed_feed(announced.fed_get(announced.FED_MONETARY_FEED).content)
+    if not decisions.statements:
+        return None, f"no FOMC statement in the feed, {len(decisions.unread)} not readable"
+    newest = max(day for day, _link in decisions.statements)
+    found = announced.fed_releases(newest)  # asks the newest statement and its note
+    curve = rates.us_policy_target()
+    if curve is None:
+        return None, "FRED's range not fetched"
+    announced.joined_range(curve.values, curve.upper, found, f"FRED's {' and '.join(rates.US_TARGET_RANGE_SERIES)}", TODAY)
+    if not found.found:
+        return newest, f"the statement of {newest:%Y-%m-%d} not readable ({len(found.unread)} unread)"
+    last = found.found[0]
+    return last.announced, f"{announced.rate_text(last)} from {last.effective:%Y-%m-%d}: “{last.words}”"
+
+
 def _spread_crosscheck(series_id: str, pair: tuple[str, str]) -> Callable[[PlotConfig], tuple[pd.Timestamp | None, str]]:
     """The program's spread (``rates.yield_spreads``, from the DGS yields) against FRED's own series of it.
 
@@ -1125,6 +1142,8 @@ CHECKS: tuple[Check, ...] = (
     Check("boc_announced", "Bank of Canada press releases: the target as announced (--policy)", ANNOUNCED,
           _announced(lambda: announced.boc_releases(rates.CDN_BANK_RATE_ABOVE_TARGET), rates.cdn_policy_target,
                      f"Valet's {rates.CDN_TARGET_SERIES}")),
+    # Batch 32.7: the U.S. range as announced, read from the Federal Reserve's feed, statement and note.
+    Check("fed_announced", "Federal Reserve press releases: the target range as announced (--policy)", ANNOUNCED, _fed_announced),
     Check("policy_joins", "Policy rates: what their joins rest on (a measurement)", None, _policy_joins),
     Check("fred_mortgage30", "FRED MORTGAGE30US (--mortgages:30)", DAILY, _rate(partial(rates.mortgage_rate, "30"))),
     Check("fred_mortgage15", "FRED MORTGAGE15US (--mortgages:15)", DAILY, _rate(partial(rates.mortgage_rate, "15"))),
