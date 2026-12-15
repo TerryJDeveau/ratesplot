@@ -3107,6 +3107,7 @@ _FRED_SERIES_TITLES = {
     "POPTOTJPA647NWDB": "Population, Total for Japan; annual",
     "DEXUSAL": "U.S. Dollars to Australian Dollar Spot Exchange Rate; daily",
     "DEXDNUS": "Danish Kroner to U.S. Dollar Spot Exchange Rate; daily",
+    "DEXNOUS": "Norwegian Kroner to U.S. Dollar Spot Exchange Rate; daily",
     "POPTOTAUA647NWDB": "Population, Total for Australia; annual",
     # The balance of payments (batch 23, ``payments``), read from each series' page 2026-11-11.
     "IEAX": "Exports of goods and services and income receipts (credits); quarterly",
@@ -3211,17 +3212,17 @@ _ECB_SERIES_TITLES = {
     # The euro area's nations after Germany (batch 14.3's fourth stage, ``euro_data``, ``rates``), read from each
     # series' answer (France's 2026-11-22).
     **{f"{nation.ecb_annual_debt[0]}.{nation.ecb_annual_debt[1]}": f"Government debt (consolidated), {nation.name}, general government; annual"
-       for nation in EUROSTAT_NATIONS.values()},
+       for nation in EUROSTAT_NATIONS.values() if nation.ecb_annual_debt is not None},
     **{f"{DE_MORTGAGE_FLOW}.{code}":
        f"Bank interest rates on loans to households for house purchase, {_EURO_MORTGAGE_BANDS[term]} (new business), {nation.name}; monthly"
-       for key, nation in EUROSTAT_NATIONS.items() for term, code in EURO_MORTGAGE_SERIES[key].items()},
+       for key, nation in EUROSTAT_NATIONS.items() if key in EURO_MORTGAGE_SERIES for term, code in EURO_MORTGAGE_SERIES[key].items()},
 }
 
 
 def ecb_baked_series() -> dict[str, tuple[str, str, str]]:
     """Every ECB Data Portal series the program reads, by its file's name (``FLOW.KEY``): its flow, key and unit. The annual debt (``de_data``, ``euro_data``); the policy, market and mortgage rates (``rates``), Germany's and each euro-area nation's after it."""
     series = [ECB_ANNUAL_DEBT, DE_POLICY_FIXED, DE_POLICY_MINIMUM_BID, DE_EONIA, DE_ESTR,
-              *(nation.ecb_annual_debt for nation in EUROSTAT_NATIONS.values()),
+              *(nation.ecb_annual_debt for nation in EUROSTAT_NATIONS.values() if nation.ecb_annual_debt is not None),
               *((DE_MORTGAGE_FLOW, key, DE_MORTGAGE_UNIT)
                 for key in (*DE_MORTGAGE_SERIES.values(), *(code for bands in EURO_MORTGAGE_SERIES.values() for code in bands.values())))]
     return {f"{flow}.{key}": (flow, key, unit) for flow, key, unit in sorted(series)}

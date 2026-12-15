@@ -72,6 +72,7 @@ from .de_data import YIELD_HISTORY_ATTR as DE_YIELD_HISTORY_ATTR
 from .http import downloads_of, failed_in_this_drawing, note_unread
 from .au_data import cash_rates as au_cash_rates
 from .dk_data import overnight_rates as dk_overnight_rates, policy_rates as dk_policy_rates
+from .no_data import SSB_MORTGAGE_BANDS, mortgage_rates as no_mortgage_rates, policy_rates as no_policy_rates, ssb_code
 from .jp_data import call_rate as jp_call_rate
 from .latest import project_series
 from .prices import consumer_prices, inflation, twelve_month_rise
@@ -240,6 +241,11 @@ EURO_MORTGAGE_SERIES = {
     "dk": {"1-5": "M.DK.B.A2C.I.R.A.2250.DKK.N", "5-10": "M.DK.B.A2C.O.R.A.2250.DKK.N", "over10": "M.DK.B.A2C.P.R.A.2250.DKK.N",
            "var": "M.DK.B.A2C.F.R.A.2250.DKK.N"},
 }
+# Norway's (batch 14.3, decision 215): Statistics Norway's table 10748, new loans secured on dwellings to households,
+# by the period the rate is fixed for (``no_data``), each band from 2013-12, none missing; the floating rate (up to 3
+# months) equal to the total within 0.12 point, almost all new lending; over 5 years 0.21 above 3 to 5 on average
+# (measured 2026-12-15). Asked for their last two years, as the ECB's.
+NO_MORTGAGE_SERIES = {term: ssb_code(term) for term in SSB_MORTGAGE_BANDS}
 # The ECB's flow of the MFI interest rate statistics and the unit its mortgage
 # rates are given in (a rate per year), for every band of DE_MORTGAGE_SERIES.
 DE_MORTGAGE_FLOW = "MIR"
@@ -284,6 +290,10 @@ _MORTGAGE_LABELS = {
     "1-5": "1–5-Year Mortgage (new loans, avg.)",
     "5-10": "5–10-Year Mortgage (new loans, avg.)",
     "over10": "Over-10-Year Mortgage (new loans, avg.)",
+    # Norway's (decision 215), fixed for so many years.
+    "1-3": "1–3-Year Mortgage (new loans, avg.)",
+    "3-5": "3–5-Year Mortgage (new loans, avg.)",
+    "over5": "Over-5-Year Mortgage (new loans, avg.)",
     "var": "Variable-Rate Mortgage (new loans, avg.)",  # the euro nations' (14.3, 9.8): a variable rate or fixed up to a year
 }
 # The U.S. prime rate by the name the Federal Reserve's H.15 gives it.
@@ -1026,6 +1036,30 @@ def dk_policy_target() -> RateCurve | None:
                      parts=parts)
 
 
+def no_policy_target() -> RateCurve | None:
+    """Return Norway's policy rate (batch 14.3, decision 215 (4)): Norges Bank's credit facility rate, daily from 1986-03-03, then its sight deposit rate, the key policy rate, from 1993-06-11, as the BIS joins them (``no_data``); None, with a warning, if the BIS fails with nothing baked.
+
+    A day's rate holds until the next day's (``holds_of("policy")``). The
+    credit facility rate's 30 and 50 % of 1986-05 and 17 to 25 % of 1992-11
+    and 12, the krone's defences, are drawn as published.
+    """
+    try:
+        credit, deposit = no_policy_rates()
+    except Exception as exc:
+        print(f"  Warning: the BIS's policy rate of Norges Bank unavailable ({exc}); not drawn.")
+        return None
+    values = _clean(pd.concat([credit, deposit]))
+    parts = _parts((credit, "Credit Facility Rate", "Credit Facility Rate"), (deposit, "Sight Deposit Rate", "Sight Deposit Rate"))
+    return RateCurve("policy", _named(parts), values, POLICY_RATE_STYLE, title="Policy Rate", holds=holding(values, holds_of("policy")),
+                     parts=parts)
+
+
+def no_policy_market(style: dict = POLICY_RATE_STYLE) -> RateCurve | None:
+    """Return None, with a note (decision 215 (5)): Norway's overnight rate, NOWA, is published on Norges Bank's data host alone, which the program does not ask."""
+    print("  Note: no Norwegian overnight rate is drawn: NOWA is published on Norges Bank's data host alone, which is not asked.")
+    return None
+
+
 def dk_policy_market(style: dict = POLICY_RATE_STYLE) -> RateCurve | None:
     """Return Denmark's overnight rate (decision 212 (5)): pre-DESTR, the Nationalbank's trial of it, from 2017-03-01, then DESTR from 2022-04-01 (``dk_data``); None, with a warning, if Statistics Denmark fails with nothing baked."""
     try:
@@ -1134,6 +1168,7 @@ def mortgage_rate(term: str, country: str | None = None, margin: float = 0.0) ->
     label = _mortgage_label(term, country, margin)
     code = {
         "us": US_MORTGAGE_SERIES, "cdn": CDN_MORTGAGE_SERIES, "uk": UK_MORTGAGE_SERIES, "de": DE_MORTGAGE_SERIES, **EURO_MORTGAGE_SERIES,
+        "no": NO_MORTGAGE_SERIES,
     }[country][term]
     try:
         if country == "uk":
@@ -1142,6 +1177,8 @@ def mortgage_rate(term: str, country: str | None = None, margin: float = 0.0) ->
             values = _de_mortgage(term)
         elif country in EURO_MORTGAGE_SERIES:
             values = _euro_mortgage(country, term)
+        elif country == "no":
+            values = _clean(no_mortgage_rates(term))
         else:
             values = _fred(code) if country == "us" else _valet(code)
     except Exception as exc:
@@ -1439,12 +1476,12 @@ def with_followed(
 _POLICY_TARGETS = {
     "us": us_policy_target, "cdn": cdn_policy_target, "uk": uk_policy_target, "de": de_policy_target,
     **dict.fromkeys(EURO_NATION_KEYS, euro_policy_target), "jp": jp_policy_target, "au": au_policy_target,
-    "dk": dk_policy_target,
+    "dk": dk_policy_target, "no": no_policy_target,
 }
 _POLICY_MARKETS = {
     "us": us_policy_market, "cdn": cdn_policy_market, "uk": uk_policy_market, "de": de_policy_market,
     **dict.fromkeys(EURO_NATION_KEYS, de_policy_market), "jp": jp_policy_market, "au": au_policy_market,
-    "dk": dk_policy_market,
+    "dk": dk_policy_market, "no": no_policy_market,
 }
 # The nations whose overnight market rate is their policy rate (Japan's call rate, decision 188 (3)): with "target"
 # chosen, "market" draws nothing more.

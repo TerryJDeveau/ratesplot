@@ -408,9 +408,9 @@ EURO_EUROSTAT_SERIES_READ: dict[str, tuple[dict[str, str], ...]] = {
     "bop_c6_m": _EURO_PAYMENTS_READ,
 }
 # The euro-area nations' codes (``euro_data.EURO_NATIONS``' ``geo``, in its order), and with them those of the nations
-# beside the euro area read the same way (``euro_data.EUROSTAT_NATIONS``: Denmark, decision 212).
+# beside the euro area read the same way (``euro_data.EUROSTAT_NATIONS``: Denmark, decision 212; Norway, 215).
 EURO_GEOS = ("FR", "PT", "IT", "ES", "NL", "FI", "IE")
-EUROSTAT_GEOS = (*EURO_GEOS, "DK")
+EUROSTAT_GEOS = (*EURO_GEOS, "DK", "NO")
 # The euro nations whose 10-year reads Eurostat's convergence-criterion yield: before the OECD's begins (decision 178:
 # Italy's; ``euro_data.EuroNation.yield_history_from``), or alone (decisions 210 and 212: Finland's and Denmark's;
 # ``convergence_yield``),
@@ -429,7 +429,7 @@ EURO_STATE_LEVEL_READ: dict[str, tuple[dict[str, str], ...]] = {
 # of its months empty, measured 2026-11-23, its current account's from 2008-01; the Netherlands' both pairs, all 429
 # months of each empty, measured the same day, and Ireland's the same, measured 2026-12-10): not read, so that pair ends at its quarters
 # (``payments._with_eurostat_months``).
-EURO_MONTHS_MISSING = {"ES": ("GS",), "NL": ("CA", "GS"), "IE": ("CA", "GS")}
+EURO_MONTHS_MISSING = {"ES": ("GS",), "NL": ("CA", "GS"), "IE": ("CA", "GS"), "NO": ("CA", "GS")}
 
 
 def _euro_series_read(geo: str) -> dict[str, tuple[dict[str, str], ...]]:
