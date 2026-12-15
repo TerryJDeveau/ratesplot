@@ -70,6 +70,7 @@ import sys
 import time
 from collections import Counter
 import urllib.request
+import zipfile
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -191,8 +192,17 @@ def answering_get(_session, url, params=None, **_kwargs) -> requests.Response:
 
 
 def answering_urlopen(url, timeout=None) -> _Answer:
-    # The series' whole synthetic answer, whatever date it is asked from (``&cosd=``, batch 19.2).
-    return _Answer(synthetic_sources.fred(url.split("?id=", 1)[1].split("&", 1)[0]).to_csv(index=False).encode())
+    # The series' whole synthetic answer, whatever date it is asked from (``&cosd=``, batch 19.2). Several series asked
+    # together (batch 54.8 (a)): a zip, as FRED sends, with a CSV for each (FRED's has one for each frequency).
+    ids = url.split("?id=", 1)[1].split("&", 1)[0].split(",")
+    if len(ids) == 1:
+        return _Answer(synthetic_sources.fred(ids[0]).to_csv(index=False).encode())
+    packed = io.BytesIO()
+    with zipfile.ZipFile(packed, "w") as archive:
+        archive.writestr("README.txt", "FRED Graph Observations")
+        for series_id in ids:
+            archive.writestr(f"{series_id}.csv", synthetic_sources.fred(series_id).to_csv(index=False))
+    return _Answer(packed.getvalue())
 
 
 # Requests made to failing sources, by (how it failed, address, parameters); reset per drawing.

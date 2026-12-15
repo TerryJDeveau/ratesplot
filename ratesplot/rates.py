@@ -78,7 +78,7 @@ from .latest import project_series
 from .prices import consumer_prices, inflation, twelve_month_rise
 from .uk_archive_data import EMBEDDED_UK_BANK_RATE_HISTORY, EMBEDDED_UK_MORTGAGE_HISTORY
 from .uk_data import YIELD_HISTORY_ATTR, iadb_series
-from .us_data import fred_series
+from .us_data import US_CPI_SERIES_ID, fred_ahead, fred_series
 
 # Policy rates (--policy:LIST; batch 9.1, Terry's decision 27, 2026-10-13):
 # each central bank's official rate ("target", the default) and the overnight
@@ -703,6 +703,7 @@ def us_policy_target() -> RateCurve | None:
     if it is the monthly average.
     """
     low_code, high_code = US_TARGET_RANGE_SERIES
+    fred_ahead([(low_code, False), (high_code, False), (US_MONTHLY_EFFECTIVE_SERIES, False)])  # together (batch 54.8 (a))
     try:
         target, low, high = _fred(US_TARGET_SERIES, US_TARGET_ENDED), _fred(low_code), _fred(high_code)
     except Exception as exc:
@@ -1524,6 +1525,18 @@ def policy_target_last(country: str) -> pd.Timestamp | None:
         return None if values.empty else values.index[-1]
     curve = _POLICY_TARGETS[country]()
     return None if curve is None or curve.values.empty else curve.values.index[-1]
+
+
+def us_rate_series(config: PlotConfig) -> list[tuple[str, bool]]:
+    """The FRED series ``rate_curves`` reads for the U.S. chart of ``config``, as ``us_data.fred_ahead`` takes them: the policy rate's, the mortgage rates', the consumer prices' for --inflation."""
+    series = []
+    if config.policy_rates:
+        series += [US_MARKET_SERIES] if "market" in config.policy_terms else []
+        series += [*US_TARGET_RANGE_SERIES, US_MONTHLY_EFFECTIVE_SERIES] if "target" in config.policy_terms else []
+    if config.mortgages:
+        series += [US_MORTGAGE_SERIES[term] for term in config.mortgage_terms if "us" in MORTGAGE_TERMS[term][0]]
+    series += [US_CPI_SERIES_ID] if config.inflation else []
+    return [(series_id, series_id in _US_REVISED_SERIES) for series_id in series]
 
 
 def rate_curves(country: str, yields: pd.DataFrame, config: PlotConfig) -> list[RateCurve]:

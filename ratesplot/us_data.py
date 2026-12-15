@@ -16,10 +16,12 @@ the recent part; ``rates`` and ``cdn_data`` read theirs through it too.
 
 from __future__ import annotations
 
+from collections.abc import Iterable
+
 import numpy as np
 import pandas as pd
 
-from .baked import with_recent_part
+from .baked import recent_start, with_recent_part
 from .config import (
     BILLION,
     COMPONENT_LETTERS,
@@ -41,7 +43,7 @@ from .config import (
     macro_column_kind,
 )
 from .frames import at_quarter_end
-from .http import downloads_of, fetch_fred_csv
+from .http import download_cache_on, downloads_of, fetch_fred_csv, fetch_fred_together
 from .joins import carried as carried_onto_rows
 from .latest import extend_us_federal_debt, observed_through, project_to_now
 from .us_archive_data import EMBEDDED_US_DEBT_BY_LEVEL
@@ -138,6 +140,10 @@ US_CPI_SERIES_ID = "CPIAUCNS"
 # recomputes five years of seasonal factors with each January's figures.
 US_CPI_SA_SERIES_ID = "CPIAUCSL"
 
+# The message log's name for the U.S. chart's FRED series asked together before they are read (batch 54.8 (a),
+# ``plotting.prepare_us``): one request, or two past 12 series, in place of one for each.
+US_FRED_TOGETHER = "FRED U.S. series, asked together"
+
 # FRED's series are baked (batch 19.2) under ``ratesplot/data/fred/``
 # (``tools/bake_archives.py --only fred``): the U.S. series here and in
 # ``rates``, and Canada's GDP (``cdn_data``, when Statistics Canada fails).
@@ -172,6 +178,33 @@ def fred_series(series_id: str, *, revised: bool, stopped: pd.Timestamp | None =
     return values.rename(series_id).rename_axis(DATE_COLUMN).reset_index()
 
 
+def fred_ahead(series: Iterable[tuple[str, bool] | tuple[str, bool, pd.Timestamp | None]]) -> None:
+    """Ask FRED for the recent parts of ``series`` together (batch 54.8 (a), ``http.fetch_fred_together``), each ``(series_id, revised)`` or ``(series_id, revised, stopped)`` as ``fred_series`` takes it, before they are read in turn.
+
+    Each from the day ``fred_series`` would ask it from (``baked.recent_start``),
+    so reading it finds it kept; one with none to ask (stopped, not baked,
+    or the chart ending long before it) is left to its reading. Nothing
+    when the downloads are not kept.
+    """
+    if not download_cache_on():
+        return
+    wanted = []
+    for series_id, revised, *stopped in series:
+        start = recent_start(FRED_BAKED_SOURCE, series_id, RECENT_PART_REVISED if revised else RECENT_PART_UNREVISED,
+                             stopped=stopped[0] if stopped else None)
+        if start is not None:
+            wanted.append((series_id, start))
+    fetch_fred_together(wanted)
+
+
+def us_chart_series(config: PlotConfig, market: PlotConfig) -> list[tuple[str, bool]]:
+    """The FRED series of the U.S. chart of ``config`` this module reads, as ``fred_ahead`` takes them: the yields of ``market`` (``plotting.market_config``), debt, interest and GDP (``us_macro_series``), the population for -p and --population."""
+    series = [(US_YIELD_SERIES[label], False) for label in market.fetched_yield_columns if label in US_YIELD_SERIES]
+    series += us_macro_series(config) if config.has_macro_series else []
+    series += [(US_POPULATION_SERIES_ID, True)] if config.per_capita or config.population else []
+    return series
+
+
 def us_series_earliest(config: PlotConfig) -> dict[str, pd.Timestamp]:
     """Return the first observation of the U.S. inputs, by name, for the coverage warning.
 
@@ -203,6 +236,7 @@ def fetch_us_yields(config: PlotConfig) -> pd.DataFrame:
         print(f"  Note: no U.S. {', '.join(absent)} yield; the U.S. chart is drawn without it.")
     if not chosen:
         return pd.DataFrame()
+    fred_ahead((US_YIELD_SERIES[label], False) for label in chosen)  # asked together (batch 54.8 (a))
 
     # Yields are market quotes, not revised: two months asked for (batch 19.2).
     frames = [
@@ -357,6 +391,24 @@ def _fetch_us_interest_levels(letters: str, config: PlotConfig) -> list[pd.DataF
     return frames
 
 
+def us_macro_series(config: PlotConfig) -> list[tuple[str, bool]]:
+    """The FRED series ``fetch_us_macro`` reads for ``config``, as ``fred_ahead`` takes them (each revised): debt, interest, GDP, by its own tests."""
+    series = []
+    if config.include_debt:
+        series += [US_DEBT_SERIES_ID, US_STATE_LOCAL_DEBT_SERIES_ID]
+    if config.include_interest:
+        letters = config.components if config.components else ""
+        if not letters:
+            series.append(US_INTEREST_SERIES_ID)
+        else:
+            series += [US_FEDERAL_INTEREST_SERIES_ID] if "f" in letters else []
+            series += [US_STATE_LOCAL_INTEREST_SERIES_ID] if set(letters) & set("npm") else []
+            series += [US_STATE_INTEREST_SERIES_ID, US_LOCAL_INTEREST_SERIES_ID] if set(letters) & set("pm") else []
+    if config.needs_gdp:
+        series.append(US_GDP_SERIES_ID)
+    return [(series_id, True) for series_id in series]
+
+
 @downloads_of("FRED debt, GDP, and interest")
 def fetch_us_macro(
     config: PlotConfig,
@@ -380,6 +432,7 @@ def fetch_us_macro(
     """
     if not config.has_macro_series:
         return pd.DataFrame()
+    fred_ahead(us_macro_series(config))  # asked together (batch 54.8 (a))
 
     frames: list[pd.DataFrame] = []
 
