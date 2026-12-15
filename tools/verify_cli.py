@@ -503,6 +503,9 @@ CASES: list[list[str]] = [
     ["--na:us,no", "--com", "--base:no"], ["--na:us,no", "--fx"], ["--na:us,no", "--master:nok"], ["--na:us,no", "--master:NKr"],
     ["--na:us,no", "--us:top:NOK200t"], ["--na:no", "--nor:top:EUR500b"], ["--na:no", "--no:max:9"], ["--norw:max:6"],
     ["--na:no,nl", "--nor:max:9", "--nl:max:6"],
+    # Decision 220: each nation's ISO three-letter code, and "usa", the U.S.' sign on cars in international traffic;
+    # a one-letter sign (Germany's D) is no code.
+    ["--nations:usa,can,gbr"], ["--can:top:20t"], ["--gbr:top:20t"], ["--nations:d"], ["--base:gbr", "--com"],
 ]
 
 

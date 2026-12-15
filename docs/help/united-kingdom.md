@@ -1,6 +1,6 @@
 # The United Kingdom
 
-The UK's chart is drawn only when it is asked for: while its box is ticked, or when the command line names it, `--nations:gb` (or `uk`) alone or with others, as in `--nations:ca,us,gb`. Its amounts are in pounds sterling (£), its rates in percent a year. This page says what the chart holds for the UK; the page of each curve, linked below, gives its sources in full.
+The UK's chart is drawn only when it is asked for: while its box is ticked, or when the command line names it, `--nations:gb` (or `uk`, `gbr`) alone or with others, as in `--nations:ca,us,gb`. Its amounts are in pounds sterling (£), its rates in percent a year. This page says what the chart holds for the UK; the page of each curve, linked below, gives its sources in full.
 
 ## What the chart draws
 

@@ -70,6 +70,7 @@ import sys
 import time
 from collections import Counter
 import urllib.request
+import zipfile
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -191,8 +192,17 @@ def answering_get(_session, url, params=None, **_kwargs) -> requests.Response:
 
 
 def answering_urlopen(url, timeout=None) -> _Answer:
-    # The series' whole synthetic answer, whatever date it is asked from (``&cosd=``, batch 19.2).
-    return _Answer(synthetic_sources.fred(url.split("?id=", 1)[1].split("&", 1)[0]).to_csv(index=False).encode())
+    # The series' whole synthetic answer, whatever date it is asked from (``&cosd=``, batch 19.2). Several series asked
+    # together (batch 54.8 (a)): a zip, as FRED sends, with a CSV for each (FRED's has one for each frequency).
+    ids = url.split("?id=", 1)[1].split("&", 1)[0].split(",")
+    if len(ids) == 1:
+        return _Answer(synthetic_sources.fred(ids[0]).to_csv(index=False).encode())
+    packed = io.BytesIO()
+    with zipfile.ZipFile(packed, "w") as archive:
+        archive.writestr("README.txt", "FRED Graph Observations")
+        for series_id in ids:
+            archive.writestr(f"{series_id}.csv", synthetic_sources.fred(series_id).to_csv(index=False))
+    return _Answer(packed.getvalue())
 
 
 # Requests made to failing sources, by (how it failed, address, parameters); reset per drawing.
@@ -216,6 +226,57 @@ def failing_get(_session, url, params=None, **_kwargs) -> requests.Response:
 def failing_urlopen(url, timeout=None) -> _Answer:
     asked[("page", url, ())] += 1
     return _Answer(FRED_PAGE)
+
+
+def _fresh_request(request: tuple) -> bool:
+    """Whether a request ``asked`` counted is one never answered by a young copy (batch 54.8 (b), safeguard 1): a policy rate's, an announcement's."""
+    _how, url, params = request
+    if urlsplit(url).netloc == "fred.stlouisfed.org":
+        ids = url.split("?id=", 1)[1].split("&", 1)[0].split(",")
+        return all(series_id in http._fresh_fred_series or any(key[:2] == ("fred", series_id) for key in http._fresh_keys)
+                   for series_id in ids)
+    return any(key[0] != "fred" and key[1:] == (url, params) for key in http._fresh_keys)
+
+
+def check_young_copies(first: dict[str, dict[str, bytes]]) -> None:
+    """Batch 54.8 (b): a copy younger than its source's span answers in place of its request, and the drawing names it; the policy rates and the banks' announcements still asked; none after a Refresh."""
+    print("[last good] pass 1b: every source fails, but the copies are young (54.8 (b))")
+    requests.Session.get = failing_get  # type: ignore[assignment]
+    urllib.request.urlopen = failing_urlopen  # type: ignore[assignment]
+    asked.clear()
+    forget_day_marks()
+    pngs, not_drawn, copies, log, _flat = draw(CASES["default"])
+    check("young copies: the default charts drawn as in pass 1, byte for byte, nothing asked",
+          not not_drawn and pngs == first["default"] and not asked, (sorted(asked), not_drawn))
+    used = [line for line in log.splitlines() if line.startswith("Copies kept on disk used again")]
+    check("young copies: none named a failure's copy, no warning; one line naming those used again, the oldest's time (safeguard 3)",
+          not copies and not source_warnings(log) and len(used) == 1 and " UTC: " in used[0] and "FRED" in used[0],
+          (copies, used))
+    asked.clear()
+    forget_day_marks()
+    pngs, not_drawn, copies, log, _flat = draw(CASES["rates"])
+    others = sorted(request[1] for request in asked if not _fresh_request(request))
+    check("young copies: with --policy, every chart drawn as in pass 1; only the policy rates asked, their copies named (safeguard 1)",
+          not not_drawn and pngs == first["rates"] and bool(asked) and not others and bool(copies),
+          (others, not_drawn, copies))
+    keys = [pickle.loads(path.read_bytes())[0] for path in http._copies_folder.glob("*.pickle")]
+    fred = next(key for key in keys if key[0] == "fred" and not http._fresh(key))
+    eurostat = next(key for key in keys if http.host_of(key) == "ec.europa.eu")
+    check("young copies: the wait line counts such a request kept (safeguard 6)", http.download_is_kept(fred), fred)
+    with http.asked_fresh():
+        check("young copies: never under asked_fresh (safeguard 1)", http._young_copy(fred) is None)
+    hour = http.REUSE_SECONDS
+    http.REUSE_SECONDS = 0
+    try:
+        check("young copies: one past its span not used, a monthly source's of the same age still used (safeguard 2)",
+              http._young_copy(fred) is None and http._young_copy(eurostat) is not None, (fred, eurostat))
+    finally:
+        http.REUSE_SECONDS = hour
+    # As Refresh and the automatic refresh do (safeguard 4): every request whose copy was kept before them asked again,
+    # so pass 2 meets every source's failure as before.
+    http.forget_downloads_older_than(http.REUSE_SECONDS)
+    check("young copies: after a Refresh none used again (safeguard 4)",
+          not http.download_is_kept(fred) and http._young_copy(eurostat) is None)
 
 
 def check_asked_once(name: str) -> None:
@@ -605,6 +666,7 @@ def main() -> int:
         check(f"{name}: every chart drawn, no copy used", not not_drawn and not copies, (sorted(pngs), not_drawn, copies))
     kept = sorted(folder.glob("*.pickle"))
     check("a copy kept of every download", len(kept) >= 20, f"{len(kept)} copies")
+    check_young_copies(first)
 
     print("[last good] pass 2: every source fails; the copies drawn")
     requests.Session.get = failing_get  # type: ignore[assignment]

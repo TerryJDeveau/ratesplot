@@ -185,6 +185,27 @@ def _before_the_chart_ends(start: pd.Timestamp) -> bool:
     return end is None or start <= end + CHART_READS_PAST_END
 
 
+def _recent_start(baked: pd.Series, recent: pd.DateOffset, stopped: pd.Timestamp | None) -> pd.Timestamp | None:
+    """The day a baked series' recent part is asked from (``with_recent_part``); None where it is not asked: the series stopped, or the chart ending a year before that day."""
+    if stopped is not None:
+        return None
+    start = baked.last_valid_index() - recent
+    return start if _before_the_chart_ends(start) else None
+
+
+def recent_start(source: str, code: str, recent: pd.DateOffset, *, stopped: pd.Timestamp | None = None) -> pd.Timestamp | None:
+    """The day ``with_recent_part`` would ask series ``code``'s recent part from, by its own rule; None where it would ask none, or would ask for the whole series (not baked).
+
+    For asking several of a source's series in one request before each is
+    read (batch 54.8 (a), FRED's: ``us_data.fred_ahead``), each from the day
+    its own reading would ask, so that reading finds it kept.
+    """
+    baked = read_series(source, code)
+    if baked is None or baked.count() == 0:
+        return None
+    return _recent_start(baked, recent, stopped)
+
+
 def with_recent_part(
     source: str,
     code: str,
@@ -236,12 +257,10 @@ def with_recent_part(
     baked = read_series(source, code)
     if baked is None or baked.count() == 0:
         return fetch(None)
-    if stopped is not None:
+    start = _recent_start(baked, recent, stopped)
+    if start is None:
         return baked
     last = baked.last_valid_index()
-    start = last - recent
-    if not _before_the_chart_ends(start):
-        return baked
     try:
         live = fetch(start)
     except passes:

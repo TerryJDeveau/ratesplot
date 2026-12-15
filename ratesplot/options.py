@@ -398,7 +398,7 @@ def parse_compare_measure(spec: str) -> tuple[str, ...]:
 
 
 def parse_base_nation(spec: str) -> tuple[str, ...]:
-    """Parse ``--base:NATION`` (batch 26.3): one nation's code, as --nations takes it (ca or cdn, us, gb or uk, de, ger or deu, fr or fra, pt or prt, it or ita, es or esp, nl or nld, jp or jpn, au or aus, fi or fin, ie or irl, dk or dnk, no or nor), to its key.
+    """Parse ``--base:NATION`` (batch 26.3): one nation's code, as --nations takes it (ca, cdn or can, us or usa, gb, uk or gbr, de, ger or deu, fr or fra, pt or prt, it or ita, es or esp, nl or nld, jp or jpn, au or aus, fi or fin, ie or irl, dk or dnk, no or nor), to its key.
 
     One at a time: a list of two is refused, as is "none" (--no-base draws
     the comparison without a base).
@@ -487,7 +487,7 @@ def parse_spreads(spec: str) -> tuple[tuple[str, str], ...]:
 
 
 def parse_nations(spec: str) -> tuple[str, ...]:
-    """Parse ``--nations:LIST``: nations' codes (ca or cdn, us, gb or uk, de, ger or deu, fr or fra, pt or prt, it or ita, es or esp, nl or nld, jp or jpn, au or aus, fi or fin, ie or irl, dk or dnk, no or nor), to their keys
+    """Parse ``--nations:LIST``: nations' codes (ca, cdn or can, us or usa, gb, uk or gbr, de, ger or deu, fr or fra, pt or prt, it or ita, es or esp, nl or nld, jp or jpn, au or aus, fi or fin, ie or irl, dk or dnk, no or nor), to their keys
     in ``NATIONS`` order."""
     codes = [item.strip().lower() for item in spec.split(",") if item.strip()]
     if not codes:

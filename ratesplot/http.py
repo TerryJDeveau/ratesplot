@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import contextlib
+import csv
 import gzip
 import hashlib
 import html
@@ -18,10 +19,12 @@ import time
 import traceback
 import urllib.error
 import urllib.request
+import zipfile
 from dataclasses import dataclass, field
 from datetime import date, datetime, timezone
+from functools import partial
 from pathlib import Path
-from typing import Callable, Iterator, Mapping, Sequence, TypeVar
+from typing import Callable, Iterable, Iterator, Mapping, Sequence, TypeVar
 from urllib.parse import urlsplit
 
 import pandas as pd
@@ -388,6 +391,114 @@ def _copy_used(key: tuple, fetched_wall: float, failure: Exception) -> None:
         copies[label] = min(fetched_wall, copies.get(label, fetched_wall))
 
 
+# ---------------------------------------------------------------------------
+# A young copy used again, across runs (batch 54.8 (b))
+# ---------------------------------------------------------------------------
+# Terry, 2026-12-15 (decision 216): "Do we keep an internal table of what data
+# requests are possible, when it was last requested (i.e., we have the data
+# stored or cached somewhere) and when it will be considered stale? If data is
+# needed, the table is checked, and if it isn't stale, the stored or cached data
+# is used?" The last good copies are that table: a file for each request, with
+# the time it was downloaded. Until this batch a copy answered only for a
+# request that failed ("the live request is always made first", above), so
+# each run of the window or the command line asked everything again. Now a
+# copy younger than its host's span (``reuse_seconds``) answers in place of
+# its request, across runs: an hour for a host publishing daily, six for one
+# asked only for monthly, quarterly or yearly figures. It sets decision 48's
+# rule aside for these copies alone; decision 48 itself stands. Terry, the same
+# day: "Keep 54.8 (b) with the safeguards", which are:
+# (1) the policy rates' own series and the banks' announcements are never
+#     answered by a copy (``asked_fresh``, ``never_reused``), nor the quotes of
+#     the moment (never kept), so a rate decision shows as soon as it is
+#     published, as batch 32 was built to do;
+# (2) the spans above;
+# (3) a drawing that used such copies says so at its end, naming them and the
+#     oldest's time (``drawing_downloads``), apart from a copy drawn for a
+#     failure, which keeps its warning;
+# (4) Refresh and the automatic refresh (``forget_downloads_older_than``) ask
+#     again every request whose copy was kept before them;
+# (5) a copy past its span is kept as before, decision 48's fallback, never
+#     removed by age;
+# (6) the wait line counts such a request as kept (``download_is_kept``).
+# Only where the copies are on (the window, the page, the command line): the
+# harnesses, which replace ``_cached``, and tools/check_sources.py, which must
+# see a source fail, never meet one.
+REUSE_SECONDS = 3600
+_LONGER_REUSE_SECONDS = 6 * 3600
+# The hosts asked only for monthly, quarterly or yearly figures (a policy rate among them is never reused).
+_REUSE_SECONDS_BY_HOST = dict.fromkeys(
+    ("ec.europa.eu", "www.ons.gov.uk", STATCAN_HOST, "data.api.abs.gov.au", "data.ssb.no", "api.statbank.dk",
+     "www.stat-search.boj.or.jp"),
+    _LONGER_REUSE_SECONDS,
+)
+_reused_not_before = 0.0  # time.time(): no copy kept before it answers in place of its request (a Refresh's)
+_fresh_keys: set[tuple] = set()  # requests made under ``asked_fresh`` in this process
+_fresh_fred_series: set[str] = set()  # FRED series never answered by a copy (``never_reused``)
+
+
+def reuse_seconds(host: str) -> float:
+    """How long a copy of a request to ``host`` answers in place of the request (above)."""
+    return _REUSE_SECONDS_BY_HOST.get(host, REUSE_SECONDS)
+
+
+@contextlib.contextmanager
+def asked_fresh() -> Iterator[None]:
+    """Within it (or a function it decorates), the calling thread's requests are never answered by a young copy (safeguard 1): the policy rates' and the banks' announcements."""
+    depth = getattr(_log_state, "fresh", 0)
+    _log_state.fresh = depth + 1
+    try:
+        yield
+    finally:
+        _log_state.fresh = depth
+
+
+def never_reused(*fred_series: str) -> None:
+    """Never answer FRED ``fred_series`` by a young copy, wherever they are asked (safeguard 1): a policy rate's own series, which a request of many (``fetch_fred_together``) may bring outside ``asked_fresh``."""
+    _fresh_fred_series.update(fred_series)
+
+
+def _fresh(key: tuple) -> bool:
+    """Whether request ``key`` is always asked of its source, never answered by a young copy (safeguard 1)."""
+    return (bool(getattr(_log_state, "fresh", 0)) or key in _fresh_keys
+            or (key[0] == "fred" and len(key) > 1 and key[1] in _fresh_fred_series))
+
+
+def _young_by_its_file(key: tuple) -> bool:
+    """Whether ``key``'s copy looks young enough to answer for it, by its file's time alone (``download_is_kept``, the wait line's)."""
+    if _copies_folder is None or _fresh(key):
+        return False
+    try:
+        written = _copy_path(key).stat().st_mtime
+    except OSError:
+        return False
+    return written >= _reused_not_before and time.time() - written < reuse_seconds(host_of(key))
+
+
+def _young_copy(key: tuple) -> tuple[float, object] | None:
+    """``(when it was downloaded, the copy)`` kept for ``key`` if it is young enough to answer in place of its request (above); None otherwise."""
+    if not _young_by_its_file(key):
+        return None
+    kept = _last_good_copy(key)
+    if kept is None:
+        return None
+    fetched_wall = kept[0]
+    if fetched_wall < _reused_not_before or time.time() - fetched_wall >= reuse_seconds(host_of(key)):
+        return None
+    return kept
+
+
+def _copy_reused(key: tuple, fetched_wall: float) -> None:
+    """Record that ``key``'s young copy answered in place of its request: in the drawing's line at its end (safeguard 3), else at once."""
+    label = _copy_label(key)
+    drawing = getattr(_log_state, "drawing", None)
+    if drawing is None:
+        print(f"  Note: {label}: its copy downloaded {_utc_text(fetched_wall)} used again (younger than its source's span).")
+        return
+    with drawing.lock:
+        drawing.reused_copies[label] = min(fetched_wall, drawing.reused_copies.get(label, fetched_wall))
+        drawing.reused_copy_keys.add(key)
+
+
 def baked_alone(label: str, failure: Exception, last: pd.Timestamp) -> None:
     """Record that series ``label``'s recent part failed and its bake alone is drawn, to ``last``: in its source's warning at the drawing's end, else at once.
 
@@ -551,6 +662,10 @@ class _Drawing:
     requests: list[tuple[str | None, tuple, float]] = field(default_factory=list)
     asked: dict[str, set[tuple]] = field(default_factory=dict)
     quote_seconds: float = 0.0
+    # A group of downloads (its label) answered by young copies kept on disk in place of
+    # its requests (batch 54.8 (b), ``_copy_reused``) -> when the oldest was downloaded (time.time()).
+    reused_copies: dict[str, float] = field(default_factory=dict)
+    reused_copy_keys: set[tuple] = field(default_factory=set)  # their requests: not counted again as "Reused"
     # The warnings ``warn_once`` has written in this drawing (batch 51.1).
     warned: set[str] = field(default_factory=set)
     # Answers the visitor's browser read, by address (``handed_over``); those used, so each is logged once.
@@ -594,11 +709,13 @@ def downloads_of(label: str) -> Iterator[None]:
         groups.pop()
 
 
-def log_download(fallback: str) -> None:
+def log_download(fallback: str, began: float | None = None) -> None:
     """Log a real download about to begin, under its group's name, once per group.
 
     ``fallback`` names a download made outside any group (a source a later
-    change forgot to name), so none goes unlogged.
+    change forgot to name), so none goes unlogged. ``began`` (time.time()):
+    when it began, for one brought by a request another thread made
+    (FRED's, batch 54.8 (a)); now by default.
     """
     groups = _groups()
     if groups:
@@ -609,7 +726,8 @@ def log_download(fallback: str) -> None:
         label = group.label
     else:
         label = fallback
-    line = f"{datetime.now(timezone.utc):%Y-%m-%d %H:%M:%S} -> {label}\n"
+    when = datetime.now(timezone.utc) if began is None else datetime.fromtimestamp(began, timezone.utc)
+    line = f"{when:%Y-%m-%d %H:%M:%S} -> {label}\n"
     drawing = getattr(_log_state, "drawing", None)
     if drawing is not None:
         drawing.write(line)
@@ -620,7 +738,7 @@ def log_download(fallback: str) -> None:
 def _note_reused(key: tuple, fetched_at: float, fetched_wall: float) -> None:
     """Count a cached download served again, if it was fetched before the calling thread's drawing began."""
     drawing = getattr(_log_state, "drawing", None)
-    if drawing is not None and fetched_at < drawing.began:
+    if drawing is not None and fetched_at < drawing.began and key not in drawing.reused_copy_keys:
         drawing.reused[key] = fetched_wall
 
 
@@ -690,6 +808,12 @@ def drawing_downloads(handed: Mapping[str, HandedOver] | None = None) -> Iterato
         _log_state.drawing = previous
         for (name, why), fallback in drawing.fallbacks.items():
             drawing.write(fallback.warning(name, why))
+        if drawing.reused_copies:  # batch 54.8 (b), safeguard 3: named, with the oldest's time
+            labels = sorted(drawing.reused_copies, key=drawing.reused_copies.__getitem__)
+            drawing.write(
+                f"Copies kept on disk used again, each younger than its source's span (an hour; six for a monthly or "
+                f"quarterly source), the oldest downloaded {_utc_text(drawing.reused_copies[labels[0]])}: {'; '.join(labels)}\n"
+            )
         if drawing.reused:
             oldest = datetime.fromtimestamp(min(drawing.reused.values()), timezone.utc)
             # Always with its date, as the download lines are (Terry, 2026-10-24,
@@ -763,11 +887,12 @@ def note_quote_seconds(seconds: float) -> None:
 
 
 def download_is_kept(key: tuple) -> bool:
-    """Whether a request (its cache key) would be answered from the kept downloads now, by ``_cached``'s own rule (batch 35.1)."""
+    """Whether a request (its cache key) would be answered from the kept downloads now, by ``_cached``'s own rule (batch 35.1); or by its young copy on disk (54.8 (b), safeguard 6)."""
     with _download_cache_lock:
-        if _download_cache is None or key not in _download_cache:
-            return False
-        return _download_cache_max_age is None or time.monotonic() - _download_cache[key][0] <= _download_cache_max_age
+        if _download_cache is not None and key in _download_cache:
+            if _download_cache_max_age is None or time.monotonic() - _download_cache[key][0] <= _download_cache_max_age:
+                return True
+    return _young_by_its_file(key)
 
 
 def enable_download_cache(max_age_seconds: float | None = None) -> None:
@@ -785,7 +910,14 @@ def download_cache_on() -> bool:
 
 
 def forget_downloads_older_than(seconds: float) -> int:
-    """Forget the cached downloads fetched more than ``seconds`` ago; return how many (the window's Refresh)."""
+    """Forget the cached downloads fetched more than ``seconds`` ago; return how many (the window's Refresh, the automatic refresh).
+
+    No copy kept on disk before now answers in place of its request after it
+    (batch 54.8 (b), safeguard 4: "Refresh and the automatic refresh ask
+    everything again").
+    """
+    global _reused_not_before
+    _reused_not_before = time.time()
     with _download_cache_lock:
         if _download_cache is None:
             return 0
@@ -963,12 +1095,22 @@ def _cached(key: tuple, download: Callable[[], T]) -> T:
     nation = getattr(_log_state, "nation", None)
     if drawing is not None and nation is not None:
         drawing.asked.setdefault(nation, set()).add(key)
+    if getattr(_log_state, "fresh", 0):
+        _fresh_keys.add(key)
     with _download_cache_lock:
         if _download_cache is not None and key in _download_cache:
             fetched_at, fetched_wall, result = _download_cache[key]
             if _download_cache_max_age is None or time.monotonic() - fetched_at <= _download_cache_max_age:
                 _note_reused(key, fetched_at, fetched_wall)
                 return result  # type: ignore[return-value]
+    young = _young_copy(key)
+    if young is not None:  # batch 54.8 (b): kept, as if downloaded when it was, so it ages as it would have
+        fetched_wall, result = young
+        _copy_reused(key, fetched_wall)
+        with _download_cache_lock:
+            if _download_cache is not None:
+                _download_cache[key] = (time.monotonic() - max(time.time() - fetched_wall, 0.0), fetched_wall, result)
+        return result  # type: ignore[return-value]
     host = host_of(key)
     earlier = drawing.failed.get(key) if drawing is not None else None
     if earlier is None and drawing is not None:
@@ -982,10 +1124,13 @@ def _cached(key: tuple, download: Callable[[], T]) -> T:
             raise earlier.with_traceback(None)
         began = time.monotonic()
         turns_before = getattr(_log_state, "turns", 0.0)
+        _log_state.share = None
         result = download()
         if drawing is not None:
             seconds = time.monotonic() - began - (getattr(_log_state, "turns", 0.0) - turns_before)
-            drawing.requests.append((nation, key, seconds))
+            # A series of FRED's asked with others (batch 54.8 (a)): its share of the request's time, the same for each.
+            share = _log_state.share
+            drawing.requests.append((nation, key, seconds if share is None else share))
     except Exception as failure:
         if drawing is not None:
             drawing.failed[key] = failure
@@ -993,6 +1138,8 @@ def _cached(key: tuple, download: Callable[[], T]) -> T:
             _mark_down_today(host, failure)  # the day's check failed (batch 49)
         elif earlier is None and host in RATE_LIMITED_HOSTS and _too_many_requests(failure):
             _mark_down_today(host, failure)  # its quota spent (9.14): nothing more asked of it today
+        if getattr(_log_state, "ahead", False):
+            raise  # asked ahead of its reading (``fetch_fred_together``): the reading draws its copy, and names it
         kept = _last_good_copy(key) if _copies_folder is not None else None
         if kept is None:
             raise
@@ -1106,7 +1253,7 @@ _host_locks_lock = threading.Lock()
 
 
 @contextlib.contextmanager
-def host_turn(url: str) -> Iterator[None]:
+def host_turn(url: str, answered: threading.Event | None = None) -> Iterator[bool]:
     """Hold ``url``'s host for one request: another thread's request to the same host waits until it ends.
 
     In a drawing (``drawing_downloads``), a host that has failed as
@@ -1115,13 +1262,30 @@ def host_turn(url: str) -> Iterator[None]:
     let go, so the request of another thread waiting its turn is not made
     either. The request's checks of the answer (an outage page, a bot check)
     belong inside the turn for that reason.
+
+    ``answered`` (FRED's series asked together, batch 54.8 (a)): set while
+    this thread waits, it ends the wait without the turn, what was waited
+    for having come in another thread's request. Yields True with the turn,
+    False without it.
     """
     host = urlsplit(url).netloc
     with _host_locks_lock:
         lock = _host_locks.setdefault(host, threading.Lock())
     drawing = getattr(_log_state, "drawing", None)
     waiting_since = time.monotonic()
-    with lock:
+    if answered is None:
+        lock.acquire()
+    else:
+        taken = False
+        while not answered.is_set():
+            if lock.acquire(timeout=_ANSWERED_POLL_SECONDS):
+                taken = True  # answered just after, perhaps: the caller looks, and makes no request
+                break
+        if not taken:
+            _log_state.turns = getattr(_log_state, "turns", 0.0) + time.monotonic() - waiting_since
+            yield False
+            return
+    try:
         # The time waited here is another request's, not this one's (``_cached``, for the wait line).
         _log_state.turns = getattr(_log_state, "turns", 0.0) + time.monotonic() - waiting_since
         down = drawing.unavailable.get(host) if drawing is not None else None
@@ -1129,7 +1293,7 @@ def host_turn(url: str) -> Iterator[None]:
             # With this call's traceback only, as ``_cached`` raises a request's earlier failure.
             raise down.with_traceback(None)
         try:
-            yield
+            yield True
         except Exception as failure:
             if not hasattr(failure, _HOST_ATTRIBUTE):
                 # Which source failed, for a chart not drawn (``source_failure``); urllib's errors do not say.
@@ -1138,6 +1302,8 @@ def host_turn(url: str) -> Iterator[None]:
             if drawing is not None and _the_hosts_failure(url, failure):
                 drawing.unavailable.setdefault(host, failure)
             raise
+    finally:
+        lock.release()
 
 
 # The attribute ``host_turn`` gives a failure: the host it was asking.
@@ -1648,34 +1814,246 @@ def fetch_fred_csv(series_id: str, *, since: pd.Timestamp | None = None) -> pd.D
             (batch 19.2, ``us_data.fred_series``); None, the whole series
             (the bake, and the checks against FRED itself).
     """
-    url = f"{FRED_CSV_URL}?id={series_id}" + (f"&cosd={since:%Y-%m-%d}" if since is not None else "")
+    if since is not None:
+        # Asked with the others waiting for FRED's turn (batch 54.8 (a), below).
+        # Callers modify the frame they get, so each receives its own copy of the cached one.
+        return _cached(_fred_key(series_id, since), partial(_fred_answer, _FredAsked(series_id, since))).copy()
+    url = f"{FRED_CSV_URL}?id={series_id}"
 
     def attempt() -> pd.DataFrame:
         # The answer checked in FRED's turn, so its outage page marks it unavailable (host_turn).
         with host_turn(url):
-            with urllib.request.urlopen(url, timeout=HTTP_TIMEOUT_SECONDS) as response:
-                body = response.read()
-                # As pandas does for a URL: a gzip-encoded answer is unpacked.
-                if response.headers.get("Content-Encoding") == "gzip":
-                    body = gzip.decompress(body)
-            raise_if_web_page(url, body)
-        data = pd.read_csv(io.BytesIO(body))
-        if len(data.columns) < 2:
-            raise ValueError(f"FRED series {series_id} returned no value column")
-        # FRED's header is ``observation_date,<SERIES>``; normalise positionally
-        # so a header rename upstream cannot break the pipeline.
-        data = data.iloc[:, :2].set_axis([DATE_COLUMN, series_id], axis=1)
-        data[DATE_COLUMN] = pd.to_datetime(data[DATE_COLUMN])
-        data[series_id] = pd.to_numeric(data[series_id], errors="coerce")
-        return data
+            body = _fred_body(url)
+        return _fred_frame_alone(body, series_id)
 
     def download() -> pd.DataFrame:
         log_download(f"FRED {series_id}")
         return _with_retries(f"FRED {series_id} request", attempt)
 
-    # Callers modify the frame they get, so each receives its own copy of the cached one.
-    key = ("fred", series_id) if since is None else ("fred", series_id, f"{since:%Y-%m-%d}")
-    return _cached(key, download).copy()
+    return _cached(("fred", series_id), download).copy()
+
+
+def _fred_key(series_id: str, since: pd.Timestamp) -> tuple:
+    """The cache key of FRED series ``series_id``'s values from ``since`` on (``fetch_fred_csv``)."""
+    return ("fred", series_id, f"{since:%Y-%m-%d}")
+
+
+def _fred_body(url: str) -> bytes:
+    """FRED's answer to ``url``, read in the caller's turn (``host_turn``): a gzip-encoded one unpacked, a web page in its place raised (``SourcePage``)."""
+    with urllib.request.urlopen(url, timeout=HTTP_TIMEOUT_SECONDS) as response:
+        body = response.read()
+        # As pandas does for a URL: a gzip-encoded answer is unpacked.
+        if response.headers.get("Content-Encoding") == "gzip":
+            body = gzip.decompress(body)
+    raise_if_web_page(url, body)
+    return body
+
+
+def _fred_frame_alone(body: bytes, series_id: str) -> pd.DataFrame:
+    """FRED's answer for series ``series_id`` asked alone, as ``fetch_fred_csv`` gives it: a ``DATE`` column and the series'."""
+    data = pd.read_csv(io.BytesIO(body))
+    if len(data.columns) < 2:
+        raise ValueError(f"FRED series {series_id} returned no value column")
+    # FRED's header is ``observation_date,<SERIES>``; normalise positionally
+    # so a header rename upstream cannot break the pipeline.
+    data = data.iloc[:, :2].set_axis([DATE_COLUMN, series_id], axis=1)
+    data[DATE_COLUMN] = pd.to_datetime(data[DATE_COLUMN])
+    data[series_id] = pd.to_numeric(data[series_id], errors="coerce")
+    return data
+
+
+# ---------------------------------------------------------------------------
+# FRED asked for many series at once (batch 54.8 (a))
+# ---------------------------------------------------------------------------
+# Terry, 2026-12-15 (decision 216): "There seems to be a problem with data
+# requests being made over the Internet more than necessary." From about
+# 2026-12-10 FRED takes 8 to 9 s a request, however little it holds (from
+# GitHub's machines too), where it took well under a second: a cold drawing's
+# two dozen requests took about four minutes. Its graph CSV answers several
+# series in one request, each from its own start (``cosd`` given once for
+# each), at the cost of one. Measured 2026-12-15 (G:\Research\Claude\
+# ratesplot_b53\probe_1, probe_2): 12 series in 9.2 s; a 13th, and any after
+# it, left out without a word (``FRED_SERIES_A_REQUEST``). The answer is one
+# CSV, or a zip holding a CSV for each frequency ("daily.csv", "quarterly,_end_
+# of_period.csv"); in each, a column per series, blank wherever it has no
+# value: before its own start and after its last value too, where another
+# series of the file reaches further. FRED's answer for a series asked alone
+# runs from its first value to its last (a start on a holiday, 2026-11-11 or
+# -26, begins on the next day), so each series is read from its first row with
+# a value to its last: its answer asked alone, row for row, for each of 24
+# series of the program's at starts of their own (``_fred_frames``).
+#
+# So a request for one series' recent part (``fetch_fred_csv``) waits for
+# FRED's turn as before (``host_turn``), and whichever thread takes the turn
+# asks every series then waiting, 12 at most, its own first: the nations
+# prepared side by side (``in_parallel``) ask FRED together. A series brought
+# by another's request is its own download all the same: ``_cached`` keeps
+# it, its last good copy and its line in the log (at the request's time)
+# under its own key, so the harnesses' caches, the copies and the wait line
+# see each series as before; the wait line counts the request's time once,
+# shared among the series it brought (``_FredAsked.share``). A caller reading several series in turn asks them
+# together first (``fetch_fred_together``). A series asked whole (no start:
+# the bake, a series not yet baked) is asked alone, as before. A request of
+# many that FRED refuses (an error status other than a server's) is asked
+# again a series at a time, in the same turn, so one series withdrawn cannot
+# take its companions with it.
+FRED_SERIES_A_REQUEST = 12
+# How often a thread waiting for FRED's turn looks whether another's request brought what it waits for.
+_ANSWERED_POLL_SECONDS = 0.05
+
+
+@dataclass(eq=False)
+class _FredAsked:
+    """One FRED series' recent part to be asked (``_fred_answer``), and its answer once a request has brought it."""
+
+    series_id: str
+    since: pd.Timestamp
+    answered: threading.Event = field(default_factory=threading.Event)
+    frame: pd.DataFrame | None = None
+    failure: BaseException | None = None
+    by_another: bool = False  # brought by a request made for another series
+    began: float = 0.0  # when that request began (time.time()), for its line in the log
+    share: float = 0.0  # the request's time over the series it brought, for the wait line (``_cached``)
+
+
+_fred_waiting: list[_FredAsked] = []  # in the order they came
+_fred_waiting_lock = threading.Lock()
+
+
+def _fred_answer(asked: _FredAsked) -> pd.DataFrame:
+    """Download ``asked`` (``fetch_fred_csv``'s download): in FRED's turn, with every series then waiting; or brought by another thread's request meanwhile."""
+    with _fred_waiting_lock:
+        if not asked.answered.is_set() and asked not in _fred_waiting:
+            _fred_waiting.append(asked)
+    try:
+        with host_turn(FRED_CSV_URL, asked.answered) as turn:
+            if turn and not asked.answered.is_set():
+                with _fred_waiting_lock:
+                    batch = [asked] + [other for other in _fred_waiting if other is not asked][: FRED_SERIES_A_REQUEST - 1]
+                    for each in batch:
+                        if each in _fred_waiting:
+                            _fred_waiting.remove(each)
+                _ask_fred(batch)
+            elif turn and asked.failure is not None:
+                # In the turn, so the host is marked as the request's own failure marks it (another drawing's request).
+                raise asked.failure.with_traceback(None)
+    finally:
+        with _fred_waiting_lock:
+            if asked in _fred_waiting:  # its turn never came: FRED found unavailable in this drawing
+                _fred_waiting.remove(asked)
+    if asked.by_another:
+        log_download(f"FRED {asked.series_id}", began=asked.began)
+    _log_state.share = asked.share
+    if asked.failure is not None:
+        raise asked.failure.with_traceback(None)
+    assert asked.frame is not None
+    return asked.frame
+
+
+def _ask_fred(batch: list[_FredAsked]) -> None:
+    """Ask FRED for ``batch`` in one request, in the calling thread's turn: each one's answer or failure set, the first's failure raised."""
+    first = batch[0]
+    log_download(f"FRED {first.series_id}")
+    began = time.time()
+    for asked in batch[1:]:
+        asked.began, asked.by_another = began, True
+    ids = ",".join(asked.series_id for asked in batch)
+    url = f"{FRED_CSV_URL}?id={ids}&cosd={','.join(f'{asked.since:%Y-%m-%d}' for asked in batch)}"
+    timed = time.monotonic()
+    try:
+        body = _with_retries(f"FRED {ids} request", partial(_fred_body, url))
+        if len(batch) == 1:
+            answers: dict[str, pd.DataFrame | BaseException] = {first.series_id: _fred_frame_alone(body, first.series_id)}
+        else:
+            answers = dict(_fred_frames(body))
+    except Exception as failure:
+        if len(batch) == 1 or not _refused(failure):
+            for asked in batch:
+                asked.failure = failure
+                asked.answered.set()
+            raise
+        answers = {}
+        for asked in batch:  # one series withdrawn, perhaps: each asked alone
+            alone = f"{FRED_CSV_URL}?id={asked.series_id}&cosd={asked.since:%Y-%m-%d}"
+            try:
+                answers[asked.series_id] = _fred_frame_alone(
+                    _with_retries(f"FRED {asked.series_id} request", partial(_fred_body, alone)), asked.series_id
+                )
+            except Exception as alone_failure:  # noqa: BLE001 - that series' own failure, set on it
+                answers[asked.series_id] = alone_failure
+    share = (time.monotonic() - timed) / len(batch)
+    for asked in batch:
+        asked.share = share
+        answer = answers.get(asked.series_id)
+        if isinstance(answer, BaseException):
+            asked.failure = answer
+        elif answer is None:
+            asked.failure = ValueError(f"FRED series {asked.series_id} returned no value column")
+        else:
+            asked.frame = answer
+        asked.answered.set()
+    if first.failure is not None:
+        raise first.failure
+
+
+def _refused(failure: BaseException) -> bool:
+    """Whether ``failure`` is FRED's error status refusing the request itself (4xx), not a server's error or its being unavailable."""
+    return isinstance(failure, urllib.error.HTTPError) and 400 <= failure.code < 500 and failure.code != 429
+
+
+def _fred_frames(body: bytes) -> Iterator[tuple[str, pd.DataFrame]]:
+    """Each series in FRED's answer to a request of several, as ``fetch_fred_csv`` gives one asked alone: from its first row with a value to its last (above).
+
+    The answer is one CSV, or a zip with a CSV for each frequency. Each
+    series' rows are written out as its own answer's text and read as that
+    is (``_fred_frame_alone``), so its values and their type are the same
+    (a column of whole numbers reads as integers alone, as floats beside a
+    blank of another series' rows).
+    """
+    if body[:4] == b"PK\x03\x04":
+        with zipfile.ZipFile(io.BytesIO(body)) as archive:
+            files = [archive.read(name) for name in archive.namelist() if name.lower().endswith(".csv")]
+    else:
+        files = [body]
+    for raw in files:
+        header, *rows = list(csv.reader(io.StringIO(raw.decode("utf-8-sig"))))
+        rows = [row for row in rows if row]
+        for column, series_id in enumerate(header[1:], start=1):
+            valued = [index for index, row in enumerate(rows) if column < len(row) and row[column].strip() not in ("", ".")]
+            kept = rows[valued[0]: valued[-1] + 1] if valued else []
+            text = "\n".join([f"{header[0]},{series_id}", *(f"{row[0]},{row[column] if column < len(row) else ''}" for row in kept)])
+            yield series_id, _fred_frame_alone(f"{text}\n".encode(), series_id)
+
+
+def fetch_fred_together(wanted: Iterable[tuple[str, pd.Timestamp]]) -> None:
+    """Ask FRED for the recent parts ``wanted`` (series, start) together, 12 a request, each kept as its own request would keep it; for a caller about to read them in turn.
+
+    Each through ``_cached`` under its own key, so reading it then finds it
+    kept (the downloads kept), and the harnesses' caches answer it as
+    before. Nothing when the downloads are not kept (a command line with -s:
+    each is asked when read, as before), and none already kept. A failure is
+    left to the reading, which meets it again (``_cached``: not asked again
+    in the drawing; its last good copy).
+    """
+    if not download_cache_on():
+        return
+    pending = [(series_id, since) for series_id, since in dict.fromkeys(wanted) if not download_is_kept(_fred_key(series_id, since))]
+    if len(pending) < 2:
+        return  # one is asked when it is read
+    entries = [_FredAsked(series_id, since) for series_id, since in pending]
+    with _fred_waiting_lock:
+        _fred_waiting.extend(entries)
+    _log_state.ahead = True
+    try:
+        for asked in entries:
+            with contextlib.suppress(Exception):
+                _cached(_fred_key(asked.series_id, asked.since), partial(_fred_answer, asked))
+    finally:
+        _log_state.ahead = False
+        with _fred_waiting_lock:
+            for asked in entries:
+                if asked in _fred_waiting:  # answered from a harness's cache, or its request found FRED unavailable
+                    _fred_waiting.remove(asked)
 
 
 def parse_boc_csv(response_text: str, key: str = "date") -> pd.DataFrame:

@@ -146,7 +146,7 @@ from .hover import attach as attach_hover
 from .hover import detach as detach_hover
 from .hover import mark as mark_reading
 from .hover import mark_quote
-from .http import download_cache_on, in_parallel, task_for_nation
+from .http import download_cache_on, downloads_of, in_parallel, task_for_nation
 from .joins import align_macro
 from .latest import (
     PROJECTION_ATTR,
@@ -177,6 +177,7 @@ from .rates import (
     projection_points,
     projection_start,
     rate_curves,
+    us_rate_series,
     warn_none_drawn,
 )
 from .refresh import Ended as RefreshEnded
@@ -226,7 +227,15 @@ from .uk_data import (
     uk_series_earliest,
 )
 from .targets import YEARS_TO_COME_ATTR, first_days, market_config, with_made_up_rates
-from .us_data import fetch_us_macro, fetch_us_population, fetch_us_yields, us_series_earliest
+from .us_data import (
+    US_FRED_TOGETHER,
+    fetch_us_macro,
+    fetch_us_population,
+    fetch_us_yields,
+    fred_ahead,
+    us_chart_series,
+    us_series_earliest,
+)
 
 YieldLineDrawer = Callable[[Axes, pd.DataFrame, PlotConfig], list[Line2D]]
 # A chart's inputs prepared and the config they were prepared for, as
@@ -1656,6 +1665,18 @@ def prepare_cdn(config: PlotConfig) -> tuple[pd.DataFrame, pd.DataFrame, list[Ra
     return yields, expressed, rates
 
 
+def us_fred_ahead(config: PlotConfig) -> None:
+    """The U.S. chart's FRED series asked together (batch 54.8 (a)), in a request or two, so that each reading finds its own kept: those ``us_data`` reads and the rates' (``rates.us_rate_series``).
+
+    ``config`` is the U.S. chart's own (``for_nation``). Asked as a drawing
+    begins (``resolve_start``), before the End's own reading of the Fed's
+    range (``resolve_end``), and again by ``prepare_us``, which then finds
+    them kept. Nothing when the downloads are not kept (``us_data.fred_ahead``).
+    """
+    with chart_ending(config.end), downloads_of(US_FRED_TOGETHER):
+        fred_ahead([*us_chart_series(config, market_config("us", config, quiet=True)), *us_rate_series(config)])
+
+
 @_with_chart_end
 def prepare_us(config: PlotConfig) -> tuple[pd.DataFrame, pd.DataFrame, list[RateCurve]]:
     """Fetch all selected U.S. inputs, trimmed to the end date, in the configured measure; return ``(yields, macro, rates)``.
@@ -1669,6 +1690,7 @@ def prepare_us(config: PlotConfig) -> tuple[pd.DataFrame, pd.DataFrame, list[Rat
     _note_gross_debt_drawn("us", config)
     warn_series_coverage(config.start, inputs_earliest("us", config))
     market = market_config("us", config)
+    us_fred_ahead(config)  # asked already, as the drawing began, unless the downloads are not kept
     yields, quote_time = extend_us_yields(fetch_us_yields(market), market)
     if not yields.empty:
         yields = yields.loc[yields[DATE_COLUMN] <= config.end]
@@ -2113,8 +2135,12 @@ def resolve_start(config: PlotConfig) -> PlotConfig:
     there is no trial pass, and the downloads are made side by side all the
     same (``_download_side_by_side``).
 
-    The End is found first, since the automatic start depends on it.
+    The End is found first, since the automatic start depends on it. Before
+    it, the U.S. chart's FRED series are asked together (``us_fred_ahead``,
+    batch 54.8 (a)): the End's reading of the Fed's range among them.
     """
+    if config.show_us:
+        us_fred_ahead(config.for_nation("us"))
     config = resolve_end(config)
     if config.start is not None:
         _download_side_by_side(config)

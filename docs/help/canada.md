@@ -1,6 +1,6 @@
 # Canada
 
-Canada's chart is drawn while its box is ticked, as it is at the start, beside the United States'. On the command line `--cdn` (or `--canada`) draws Canada's chart alone, `--cdn --us` both, and `--nations:ca,gb` names it with others. Its amounts are in Canadian dollars (C$), its rates in percent a year. This page says what the chart holds for Canada; the page of each curve, linked below, gives its sources in full.
+Canada's chart is drawn while its box is ticked, as it is at the start, beside the United States'. On the command line `--cdn` (or `--canada`) draws Canada's chart alone, `--cdn --us` both, and `--nations:ca,gb` (or `cdn`, `can`) names it with others. Its amounts are in Canadian dollars (C$), its rates in percent a year. This page says what the chart holds for Canada; the page of each curve, linked below, gives its sources in full.
 
 ## What the chart draws
 

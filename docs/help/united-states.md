@@ -1,6 +1,6 @@
 # The United States
 
-The U.S. chart is drawn while its box is ticked, as it is at the start, beside Canada's. On the command line `--us` (or `--usa`) draws the U.S. chart alone, `--cdn --us` both, and `--nations:us,gb` names it with others. Its amounts are in U.S. dollars ($), its rates in percent a year. This page says what the chart holds for the United States; the page of each curve, linked below, gives its sources in full.
+The U.S. chart is drawn while its box is ticked, as it is at the start, beside Canada's. On the command line `--us` (or `--usa`) draws the U.S. chart alone, `--cdn --us` both, and `--nations:us,gb` (or `usa`) names it with others. Its amounts are in U.S. dollars ($), its rates in percent a year. This page says what the chart holds for the United States; the page of each curve, linked below, gives its sources in full.
 
 ## What the chart draws
 

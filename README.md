@@ -169,12 +169,24 @@ The web page's server keeps its copies only until it restarts. A
 curve on the right axis whose source has stopped (or is left with only its baked history) ends a
 year after its last figure instead of running on flat to the end of the chart.
 
+A copy also stands in for its download while it is young: younger than an hour, or six hours for
+a source asked only for monthly, quarterly or yearly figures (Eurostat, the ONS, Statistics
+Canada, the ABS, Statistics Norway, Statistics Denmark, the Bank of Japan's statistics), it is used
+without asking again, in the window, on the page and on the command line alike, so a chart drawn
+again soon after a restart asks its sources nothing new. The policy rates and the central banks'
+announcements are always asked, so a rate decision shows as soon as it is published; Refresh and
+the automatic refresh ask again whatever was kept before them. The message log names the copies
+used again, with the time the oldest was downloaded.
+
 The nations' sources are fetched side by side, but each source's server gets one request at
 a time from the program, and a request that fails is not made again until the next drawing. A
 failed request is asked once more, 2 seconds later, only when its connection drops part way or
 the server reports an error of its own. A series whose source has stopped (the fed funds target
 before its range, the ECB's minimum bid rate, EONIA) is drawn from its history built in, without
-asking. The daily job asks its sources by the same rules.
+asking. The daily job asks its sources by the same rules. FRED, which took some 9 seconds for any
+request in December 2026, is asked for the recent figures of up to 12 series at once, as its site
+allows: the U.S. chart's series come in one request where they took a dozen (the daily job, which
+reads each series whole, still asks them one at a time).
 
 In the window and on the page a blank field shows in grey the value it stands for (the
 automatic start, today's end, each chart's axis limits as drawn); a value typed in is black,
@@ -271,7 +283,7 @@ python -m pip install -r requirements.txt
 | `--tracker:2`, `--uk:tracker:1.25` | the UK's tracker mortgage (the term `tracker`, among the UK's mortgage terms by default): Bank Rate plus a margin in points, 1.75 unless given, from 1997, when the Bank of England first quoted a tracker rate; shown in the legend ("Tracker Mortgage (Bank Rate + 1.75)") |
 | `--top:20t`, `--bottom:USD500b` | the right axis's limits (k, m, b, t; billions unsuffixed), in each chart's own currency or in the one named, converted at the rate of the chart's end date; with `-r` a percentage of GDP (`--top:150%`) |
 | `--master:USD` | every chart's amounts in that currency (`CAD`, `USD`, `GBP`, `EUR`, `JPY`, `AUD`, `DKK`, `NOK`, or `C$`, `US$`, `£`, `€`, `¥`, `A$`, `DKr`, `NKr`), converted at the rate of each chart's end date, while a chart in it is drawn with another; not under `-r` (at least `--mas`, since `--ma` is shared with `--max`) |
-| `--us:max:8`, `--cdn:yields:2,10` | a value for one country's chart only (its code in front: `ca` or `cdn`, `us`, `gb` or `uk`, `ger` or `deu`, `fr` or `fra`; Germany's `de` names it only in `--nations`, since `--de` is `--debt`); a country's own list may be `none` (`--cdn:yields:none`); in the window and on the page each country's terms, levels of government and axis limits (and the UK's aggregate debts) have their own panel, as many to a row as fit |
+| `--us:max:8`, `--cdn:yields:2,10` | a value for one country's chart only (its code in front: `ca`, `cdn` or `can`, `us` or `usa`, `gb`, `uk` or `gbr`, `ger` or `deu`, `fr` or `fra`; Germany's `de` names it only in `--nations`, since `--de` is `--debt`); a country's own list may be `none` (`--cdn:yields:none`); in the window and on the page each country's terms, levels of government and axis limits (and the UK's aggregate debts) have their own panel, as many to a row as fit |
 | `-l` | each line's last value at its end (to three decimals where the third is not 0, as quotes and gilt yields are; a spread to a tenth of a point) |
 | `--reg`, `--reg:1` | each right-axis curve fitted by straight pieces, labelled with its growth in %/yr; each piece within 0.3 % of the axis height of the curve (or the percentage given), loosened where monthly figures would otherwise cut a curve into pieces of a few months (the message log says where) |
 | `-s:1990`, `-e:2020` | the date window (without `-s` it starts in 2000, or where the chosen curves all have data if later; the year is `DEFAULT_START_FLOOR` in `ratesplot/config.py`); no date before 1600-01-01, the earliest a chart shows |

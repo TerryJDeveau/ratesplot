@@ -1544,7 +1544,12 @@ class Nation:
 
 
 # In drawing order, as plotting.COUNTRIES. The codes are ISO 3166 two-letter
-# codes, plus the program's own "cdn".
+# codes, plus the program's own "cdn", Germany's "ger", and each nation's ISO
+# 3166 three-letter code; "usa" too, the U.S.' sign on cars in international
+# traffic (an oval, the UN's conventions), as "cdn", "aus", "fin" and "irl" are
+# the others' (Terry, 2026-12-15, decision 220: those signs accepted where they
+# clash with nothing; the one-letter signs, D, F, P, I, E, J, N, are left out:
+# "--d", "--e" and "--p" are other options).
 # Their market zones (batch 10.3): Toronto, New York (the same clock),
 # London (GMT, BST in summer) and Frankfurt (CET, CEST; the time-zone
 # database's Europe/Berlin).
@@ -1559,13 +1564,13 @@ NATIONS: tuple[Nation, ...] = (
     # term less its central bank's inflation target (ratesplot.targets). And after them, for every nation, i5 to i30 for each
     # nominal term of 5 to 30 years it has (batch 51.6, decision 209; _with_less_later).
     Nation(
-        "cdn", "Canada", ("ca", "cdn"),
+        "cdn", "Canada", ("ca", "cdn", "can"),
         _with_less_later(*(term for term in NOMINAL_YIELD_TERMS if term != "20y"), "r30", "t5", "t7", "t10"), "Canadian",
         market_timezone="America/Toronto", currency="CAD", overnight_rate="CORRA",
         level_boxes=(("f", "Federal"), ("p", "Provincial"), ("m", "Municipal"), ("n", "Non-federal")),
     ),
     Nation(
-        "us", "United States", ("us",), _with_less_later(*MARKET_YIELD_TERMS), "U.S.",
+        "us", "United States", ("us", "usa"), _with_less_later(*MARKET_YIELD_TERMS), "U.S.",
         market_timezone="America/New_York", currency="USD", overnight_rate="fed funds",
         level_boxes=(("f", "Federal"), ("p", "State"), ("m", "Local"), ("n", "State & Local")),
     ),
@@ -1578,7 +1583,7 @@ NATIONS: tuple[Nation, ...] = (
     # with them since batch 9.5, as the plan said: "five UK mortgage lines
     # when mortgages are ticked"), the 10y-5y and 20y-10y spreads.
     Nation(
-        "uk", "United Kingdom", ("gb", "uk"), _with_less_later("5y", "10y", "20y", *REAL_YIELD_TERMS), "UK", shown_by_default=False,
+        "uk", "United Kingdom", ("gb", "uk", "gbr"), _with_less_later("5y", "10y", "20y", *REAL_YIELD_TERMS), "UK", shown_by_default=False,
         market_timezone="Europe/London", currency="GBP", debt_aggregates=DEBT_AGGREGATES, overnight_rate="SONIA",
         # Central and local government: the devolved governments are inside
         # central government in its accounts (CountryMetadata UK, uk_data).
