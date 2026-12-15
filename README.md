@@ -169,12 +169,24 @@ The web page's server keeps its copies only until it restarts. A
 curve on the right axis whose source has stopped (or is left with only its baked history) ends a
 year after its last figure instead of running on flat to the end of the chart.
 
+A copy also stands in for its download while it is young: younger than an hour, or six hours for
+a source asked only for monthly, quarterly or yearly figures (Eurostat, the ONS, Statistics
+Canada, the ABS, Statistics Norway, Statistics Denmark, the Bank of Japan's statistics), it is used
+without asking again, in the window, on the page and on the command line alike, so a chart drawn
+again soon after a restart asks its sources nothing new. The policy rates and the central banks'
+announcements are always asked, so a rate decision shows as soon as it is published; Refresh and
+the automatic refresh ask again whatever was kept before them. The message log names the copies
+used again, with the time the oldest was downloaded.
+
 The nations' sources are fetched side by side, but each source's server gets one request at
 a time from the program, and a request that fails is not made again until the next drawing. A
 failed request is asked once more, 2 seconds later, only when its connection drops part way or
 the server reports an error of its own. A series whose source has stopped (the fed funds target
 before its range, the ECB's minimum bid rate, EONIA) is drawn from its history built in, without
-asking. The daily job asks its sources by the same rules.
+asking. The daily job asks its sources by the same rules. FRED, which took some 9 seconds for any
+request in December 2026, is asked for the recent figures of up to 12 series at once, as its site
+allows: the U.S. chart's series come in one request where they took a dozen (the daily job, which
+reads each series whole, still asks them one at a time).
 
 In the window and on the page a blank field shows in grey the value it stands for (the
 automatic start, today's end, each chart's axis limits as drawn); a value typed in is black,
