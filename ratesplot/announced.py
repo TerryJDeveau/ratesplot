@@ -12,9 +12,13 @@ target on the day after the announcement, when it takes effect, and posts
 each day's value the next business day, so the new target reached the chart
 a day after it took effect; the Bank of England's database (IUDBEDR) dates a
 change on the day the MPC announces it, in effect that day, and had only the
-day before at 17:06 UTC, a day behind. FRED's federal funds range has the
-day's value by 07:01 Central on the morning it takes effect, so the U.S.
-needs nothing (32.3); the ECB's is to be seen at its next change.
+day before at 17:06 UTC, a day behind. FRED's federal funds range had the
+day's value by 07:01 Central on the morning it took effect at the 16
+changes from 2022-06-16 to 2026-09-17, but missed the rise to 4 to 4¼ %
+in effect 2026-12-10 that day (its IORB had it); the chart carried 3.75 to
+4.00 on with no message. So the U.S. is read from the Federal Reserve's own
+announcements too (32.7, decision 213). The ECB's is to be seen at its next
+change.
 
 The sources, measured 2026-10-28 (both answer in under half a second; their
 robots.txt allows both addresses):
@@ -40,6 +44,29 @@ robots.txt allows both addresses):
   Summary and Minutes" ("Bank rate" in some), "Bank Rate reduced to 3.75%",
   "Bank Rate increased to 5.25%" (every title read, 2021 to 2026), linked to
   its Monetary Policy Summary. In effect that day, as IUDBEDR dates it.
+* The Federal Reserve Board's monetary press releases (32.7, measured
+  2026-12-11 and 12-15), RSS 2.0 (10 KB, fifteen items back about five
+  months; no robots.txt; public domain, the Board named as the source). A
+  decision is an item titled "Federal Reserve issues FOMC statement",
+  linked to ``/newsevents/pressreleases/monetaryYYYYMMDDa.htm``; the feed
+  gives no rate, so a decision newer than FRED's last day is read from two
+  more pages: the statement, "the Committee decided to raise the target
+  range for the federal funds rate by 1/4 percentage point to 4 to 4-1/4
+  percent" ("lower ... by 1/2 percentage point to 4-3/4 to 5 percent",
+  "maintain ... at 3-3/4 to 4 percent", "raise ... to 3-3/4 to 4 percent"
+  in 2022, "lower ... to 0 to 1/4 percent" on 2020-03-15; read in seven
+  statements, 2020 to 2026), and its implementation note, the same address
+  ending ``a1.htm``: "Effective December 10, 2026, the Federal Open Market
+  Committee directs the Desk to: Undertake open market operations as
+  necessary to maintain the federal funds rate in a target range of 4 to
+  4-1/4 percent". The two must give the same range, a quarter point wide,
+  and the note the day it takes effect (the next day in every one read).
+  ⚠ The statement names the range again where a dissenter "preferred to
+  raise the target range ... by 1/4 percentage point": only the sentence
+  "the Committee decided to" is read. ⚠ Since 2024 "4‑1/4" is written with
+  a non-breaking hyphen (U+2011). The feed allows no page's script
+  (no ``Access-Control-Allow-Origin``): on the web page only its server can
+  read it.
 
 A release is read with care: the rate must stand alone in the one place the
 form puts it, between 0 and 25 %; the Bank of Canada's Bank Rate, where the
@@ -64,6 +91,7 @@ the same day); refused, it would leave the notice above the chart alone.
 from __future__ import annotations
 
 import email.utils
+import html
 import re
 import xml.etree.ElementTree as ElementTree
 from collections.abc import Callable
@@ -71,10 +99,17 @@ from dataclasses import dataclass
 
 import pandas as pd
 
-from .http import canadian_get, handed_over, uk_get
+from .http import canadian_get, fed_get, handed_over, uk_get
 
 BOC_PRESS_RELEASES_FEED = "https://www.bankofcanada.ca/content_type/press-releases/feed/"
 BOE_NEWS_FEED = "https://www.bankofengland.co.uk/rss/news"
+FED_MONETARY_FEED = "https://www.federalreserve.gov/feeds/press_monetary.xml"
+# The width of the federal funds target range in every decision since 2008-12-16: a range read otherwise is a misreading.
+FED_RANGE_WIDTH = 0.25
+# The longest a decision of the FOMC has waited to take effect: the next day in every one read; a week is a misreading.
+FED_MOST_DAYS_TO_EFFECT = 7
+# The Federal Reserve dates its releases by Washington's day.
+FED_TIMEZONE = "America/New_York"
 # The feeds a web page's script may read, as their answers say (measured 2026-12-09).
 OPEN_TO_BROWSERS = frozenset({BOC_PRESS_RELEASES_FEED})
 # The longest text taken from a browser as a feed: the Bank of Canada's is 12,465 characters.
@@ -114,6 +149,21 @@ _BOC_ABOUT_RATE = re.compile(
 _BOE_TITLE = re.compile(rf"Bank Rate (?P<verb>{_VERB}) (?:to|at) (?P<rate>{_RATE})(?=\s+[-–]\s|\s*$)", re.IGNORECASE)
 _BOE_ABOUT_RATE = re.compile(r"^\s*Bank Rate\b", re.IGNORECASE)
 _BOE_DECISION_LINK = "/monetary-policy-summary-and-minutes/"
+# The Federal Reserve's (32.7): a rate as "4", "4-1/4" (the hyphen non-breaking since 2024) or "1/4".
+_FED_TITLE = re.compile(r"^\s*Federal Reserve issues FOMC statement\s*$", re.IGNORECASE)
+_FED_STATEMENT_LINK = re.compile(r"^https://www\.federalreserve\.gov/newsevents/pressreleases/monetary(?P<day>\d{8})a\.htm$")
+_FED_RATE = r"\d+(?:[-‑–]\d/\d)?|\d/\d"
+_FED_VERBS = {"raise": 1, "increase": 1, "lower": -1, "reduce": -1, "maintain": 0}
+_FED_DECISION = re.compile(
+    rf"\bthe Committee decided to (?P<verb>{'|'.join(_FED_VERBS)}) the target range for the federal funds rate"
+    rf"(?: by (?P<by>{_FED_RATE}) percentage points?)? (?:to|at) (?P<low>{_FED_RATE}) to (?P<high>{_FED_RATE}) percent\b",
+    re.IGNORECASE,
+)
+_FED_NOTE = re.compile(
+    r"\bEffective (?P<day>[A-Z][a-z]+ \d{1,2}, \d{4}), the Federal Open Market Committee directs the Desk to:? "
+    r"[Uu]ndertake open market operations as necessary to maintain the federal funds rate in a target range of "
+    rf"(?P<low>{_FED_RATE}) to (?P<high>{_FED_RATE}) percent\b"
+)
 
 
 @dataclass(frozen=True)
@@ -126,6 +176,14 @@ class Announcement:
     direction: int  # what the words say: 1 raised, -1 lowered, 0 held
     change: float | None  # the size the words give ("by 25 basis points": 0.25), None where they give none
     words: str  # what was read, for the messages
+    lower: float | None = None  # a range's lower limit (the Federal Reserve's, 32.7), ``rate`` its upper; None: one rate
+
+
+def rate_text(announcement: Announcement) -> str:
+    """How the messages write an announced rate: "2.50%", or a range "4.00% to 4.25%"."""
+    if announcement.lower is None:
+        return f"{announcement.rate:.2f}%"
+    return f"{announcement.lower:.2f}% to {announcement.rate:.2f}%"
 
 
 @dataclass(frozen=True)
@@ -226,6 +284,144 @@ def read_boe_feed(body: bytes) -> Releases:
     return Releases("the Bank of England", tuple(found), tuple(unread))
 
 
+def fed_rate_value(text: str) -> float:
+    """A rate as the Federal Reserve writes it (``_FED_RATE``): "4" 4.0, "4-1/4" 4.25 (any hyphen or dash), "1/4" 0.25."""
+    text = re.sub(r"[‑–]", "-", text.strip())
+    if "/" not in text:
+        return float(text)
+    whole, _, fraction = text.rpartition("-")
+    numerator, denominator = fraction.split("/")
+    return (int(whole) if whole else 0) + int(numerator) / int(denominator)
+
+
+def page_text(body: bytes) -> str:
+    """A web page's words, its tags, scripts and styles taken away and its spaces made single."""
+    page = body.decode("utf-8", errors="replace")
+    page = re.sub(r"(?is)<(script|style)\b[^>]*>.*?</\1\s*>", " ", page)
+    return " ".join(html.unescape(re.sub(r"<[^>]+>", " ", page)).split())
+
+
+@dataclass(frozen=True)
+class FedDecisions:
+    """What the Federal Reserve's feed says (``read_fed_feed``): each decision's day and statement, and the items that look like one but cannot be read."""
+
+    statements: tuple[tuple[pd.Timestamp, str], ...]  # (the day announced, its statement's address)
+    unread: tuple[Unread, ...]
+
+
+def read_fed_feed(body: bytes) -> FedDecisions:
+    """Read the Federal Reserve Board's monetary press releases (``FED_MONETARY_FEED``): its FOMC statements, by day.
+
+    The feed gives no rate: each statement and its implementation note are
+    read for one (``read_fed_decision``). The day is the statement's
+    address's ("monetary20261209a.htm"), which must be the item's own day in
+    Washington. An item titled as a statement whose address or day does not
+    read so is ``Unread``, in effect the day after it.
+    """
+    root = ElementTree.fromstring(body)
+    statements: list[tuple[pd.Timestamp, str]] = []
+    unread: list[Unread] = []
+    for item in root.iter("item"):
+        title = _words(item.findtext("title"))
+        if not _FED_TITLE.match(title):
+            continue
+        link = (item.findtext("link") or "").strip()
+        try:
+            published = email.utils.parsedate_to_datetime(item.findtext("pubDate") or "")
+        except (TypeError, ValueError):
+            continue  # undated
+        if published.tzinfo is None:
+            continue  # a time without its zone gives no day for certain
+        day = pd.Timestamp(published).tz_convert(FED_TIMEZONE).tz_localize(None).normalize()
+        match = _FED_STATEMENT_LINK.match(link)
+        if match is None or pd.Timestamp(match["day"]) != day:
+            unread.append(Unread(day, day + pd.Timedelta(days=1), f"{title} ({link or 'no address'})"))
+            continue
+        statements.append((day, link))
+    return FedDecisions(tuple(statements), tuple(unread))
+
+
+def read_fed_decision(announced: pd.Timestamp, statement: bytes, note: bytes) -> Announcement | Unread:
+    """Read an FOMC decision announced on day ``announced`` from its statement and its implementation note (both web pages).
+
+    Read with care: the statement's one sentence "the Committee decided to
+    raise|lower|maintain the target range ... (by X percentage point) to|at
+    A to B percent" (``_FED_DECISION``; a dissenter's "preferred to raise
+    the target range" is not it), the note's one "Effective <day>, ... in a
+    target range of A to B percent" (``_FED_NOTE``); the same range in
+    both, ``FED_RANGE_WIDTH`` wide and within ``RATE_RANGE``; the note's day
+    after the announcement, by at most ``FED_MOST_DAYS_TO_EFFECT``. An
+    ``Announcement`` of the range's upper limit (``rate``) and lower
+    (``lower``); otherwise ``Unread``, taken to be in effect the next day.
+    """
+    decisions = list(_FED_DECISION.finditer(page_text(statement)))
+    notes = list(_FED_NOTE.finditer(page_text(note)))
+    words = decisions[0].group(0) if len(decisions) == 1 else (
+        f"{len(decisions)} decisions on the target range in its statement" if decisions else "no decision on the target range in its statement"
+    )
+    unread = Unread(announced, announced + pd.Timedelta(days=1), words)
+    if len(decisions) != 1 or len(notes) != 1:
+        return unread
+    (decision,), (directive,) = decisions, notes
+    low, high = fed_rate_value(decision["low"]), fed_rate_value(decision["high"])
+    try:
+        effective = pd.Timestamp(pd.to_datetime(directive["day"], format="%B %d, %Y"))
+    except ValueError:
+        return unread
+    if (
+        abs(fed_rate_value(directive["low"]) - low) > 1e-9
+        or abs(fed_rate_value(directive["high"]) - high) > 1e-9
+        or abs(high - low - FED_RANGE_WIDTH) > 1e-9
+        or not (_plausible(low) and _plausible(high))
+        or not announced < effective <= announced + pd.Timedelta(days=FED_MOST_DAYS_TO_EFFECT)
+    ):
+        return Unread(announced, max(effective, announced + pd.Timedelta(days=1)), f"{words}; its note: “{directive.group(0)}”")
+    by = fed_rate_value(decision["by"]) if decision["by"] else None
+    return Announcement(announced, effective, high, _FED_VERBS[decision["verb"].lower()], by, words, lower=low)
+
+
+def fed_note_address(statement: str) -> str:
+    """A statement's implementation note: its address with "a1" for "a" (``monetary20261209a1.htm``)."""
+    return statement.removesuffix(".htm") + "1.htm"
+
+
+def fed_releases(last: pd.Timestamp) -> Releases:
+    """The Federal Reserve's decisions on the target range not yet in effect by ``last``, FRED's last day (32.7).
+
+    The feed (``read_fed_feed``) is asked once, cached and retried as every
+    source is; a decision announced on or after ``last`` is read from its
+    statement and note (``read_fed_decision``), each asked the same way, so
+    a drawing after a decision asks three pages, and one in the six weeks
+    between decisions only the feed. Any of them failing fails the whole.
+    """
+    decisions = read_fed_feed(fed_get(FED_MONETARY_FEED).content)
+    found: list[Announcement] = []
+    unread = list(decisions.unread)
+    for announced, statement in decisions.statements:
+        if announced < last:
+            continue  # in effect by the series' last day (the next day), which has it
+        read = read_fed_decision(
+            announced, fed_get(statement, page=True).content, fed_get(fed_note_address(statement), page=True).content
+        )
+        if isinstance(read, Announcement):
+            found.append(read)
+        else:
+            unread.append(read)
+    return Releases("the Federal Reserve", tuple(found), tuple(unread))
+
+
+def fed_feed_alone(body: bytes) -> Releases:
+    """The Federal Reserve's feed read alone (``read_fed_feed``), each statement a release still to be read (``Unread``), in effect the next day.
+
+    For ``rates.announces_a_change``, whose question is only whether the feed
+    names something after the series' last day; the rate is in the
+    statement, which the feed does not hold.
+    """
+    decisions = read_fed_feed(body)
+    pending = tuple(Unread(day, day + pd.Timedelta(days=1), f"its statement ({link})") for day, link in decisions.statements)
+    return Releases("the Federal Reserve", (), pending + decisions.unread)
+
+
 def browser_feed(sent: object) -> bytes | None:
     """A feed as a visitor's browser sent it, as bytes to read; None for anything that cannot be one.
 
@@ -291,7 +487,7 @@ def joined(
         same_day = by_day[day]
         if len(same_day) > 1:
             if same_day[0].effective > last:
-                rates = ", ".join(f"{announcement.rate:.2f}%" for announcement in same_day)
+                rates = ", ".join(rate_text(announcement) for announcement in same_day)
                 say(f"  Warning: {bank} announced {len(same_day)} policy rates on {day:%Y-%m-%d} ({rates}); "
                     "none of them drawn.")
             continue
@@ -300,8 +496,9 @@ def joined(
         if effective <= last:
             held = published.loc[published.index >= effective]
             if abs(float(held.iloc[0]) - rate) > 1e-9:
-                say(f"  Warning: {bank} announced {rate:.2f}% from {effective:%Y-%m-%d}, but {series} has "
-                    f"{float(held.iloc[0]):.2f}% on {held.index[0]:%Y-%m-%d}; the series drawn.")
+                limit = "" if announcement.lower is None else " as its upper limit"
+                say(f"  Warning: {bank} announced {rate_text(announcement)} from {effective:%Y-%m-%d}, but {series} has "
+                    f"{float(held.iloc[0]):.2f}%{limit} on {held.index[0]:%Y-%m-%d}; the series drawn.")
             continue
         before = accepted[-1][1] if accepted else float(published.iloc[-1])
         moved = rate - before
@@ -309,17 +506,46 @@ def joined(
         if direction != announcement.direction or (
             announcement.change is not None and abs(abs(moved) - announcement.change) > 1e-9
         ):
+            limit = "" if announcement.lower is None else " (the upper limit)"
             say(f"  Warning: {bank}'s release of {day:%Y-%m-%d} (“{announcement.words}”) does not follow from "
-                f"{before:.2f}% in force before it; no announced change drawn.")
+                f"{before:.2f}%{limit} in force before it; no announced change drawn.")
             continue
         if direction != 0:
             accepted.append((effective, rate))
             drawn = f"; not yet in {series}" if effective <= end else ", takes effect after the chart ends; not drawn"
-            say(f"  Note: {rate:.2f}% from {effective:%Y-%m-%d}, as {bank} announced on {day:%Y-%m-%d}{drawn}.")
+            say(f"  Note: {rate_text(announcement)} from {effective:%Y-%m-%d}, as {bank} announced on {day:%Y-%m-%d}{drawn}.")
     if not accepted:
         return published, None
     added = pd.Series([rate for _date, rate in accepted], index=pd.DatetimeIndex([date for date, _rate in accepted]))
     return pd.concat([published, added]), accepted[0][0]
+
+
+def joined_range(
+    lower: pd.Series, upper: pd.Series, releases: Releases, series: str, end: pd.Timestamp,
+    say: Callable[[str], None] = print,
+) -> tuple[pd.Series, pd.Series, pd.Timestamp | None]:
+    """``joined`` for a range (the Federal Reserve's, 32.7): ``lower`` and ``upper``, its limits on the same days, with the changes announced after their last day, and the first such day (None: none added).
+
+    The upper limit is joined as one rate is (``joined``, which checks and
+    says everything about it); each change added to it brings its
+    announcement's lower limit on the same day. A change already in force by
+    the series' last day is compared for its lower limit too.
+    """
+    last = upper.index[-1]
+    with_upper, first = joined(upper, releases, series, end, say)
+    for announcement in releases.found:
+        if announcement.lower is None or announcement.effective > last:
+            continue
+        held = lower.loc[lower.index >= announcement.effective]
+        if not held.empty and abs(float(held.iloc[0]) - announcement.lower) > 1e-9:
+            say(f"  Warning: {releases.bank} announced {rate_text(announcement)} from {announcement.effective:%Y-%m-%d}, but "
+                f"{series} has {float(held.iloc[0]):.2f}% as its lower limit on {held.index[0]:%Y-%m-%d}; the series drawn.")
+    if first is None:
+        return lower, upper, None
+    by_day = {announcement.effective: announcement.lower for announcement in releases.found}
+    added = with_upper.loc[with_upper.index > last]
+    lows = pd.Series([by_day[day] for day in added.index], index=added.index)
+    return pd.concat([lower, lows]), with_upper, first
 
 
 def says_a_change_after(releases: Releases, last: pd.Timestamp) -> bool:
