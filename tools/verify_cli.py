@@ -152,9 +152,6 @@ CASES: list[list[str]] = [
     ["-r", "--us:top:150%"], ["-r", "--us:top:20t"], ["--top:20t", "--us:bottom:30t"],
     ["--us:start:2000"], ["--us:reg"], ["--us:reg:2"], ["--us:top"], ["--us:zz:1"], ["--us:m:5"], ["--us:"],
     ["--u:top:20t"], ["--usa:top:20t"], ["--c:top:20t"], ["--canada:top:20t"], ["--cdn:x"], ["--us:dim:800"],
-    # Decision 220: each nation's ISO three-letter code, and "usa", the U.S.' sign on cars in international traffic;
-    # a one-letter sign (Germany's D) is no code.
-    ["--nations:usa,can,gbr"], ["--can:top:20t"], ["--gbr:top:20t"], ["--nations:d"], ["--base:gbr", "--com"],
     ["--us:top:20t", "--us:top:30t"], ["--us:yields:"],
     # The Canadian banks' prime rate, a mortgage-list term (batch 2).
     ["--mo:prime"], ["--mo:5,PRIME"], ["--cdn:mo:prime,5v"], ["--us:mo:prime"], ["--mo:pr"], ["--mo:primey"],
@@ -506,6 +503,9 @@ CASES: list[list[str]] = [
     ["--na:us,no", "--com", "--base:no"], ["--na:us,no", "--fx"], ["--na:us,no", "--master:nok"], ["--na:us,no", "--master:NKr"],
     ["--na:us,no", "--us:top:NOK200t"], ["--na:no", "--nor:top:EUR500b"], ["--na:no", "--no:max:9"], ["--norw:max:6"],
     ["--na:no,nl", "--nor:max:9", "--nl:max:6"],
+    # Decision 220: each nation's ISO three-letter code, and "usa", the U.S.' sign on cars in international traffic;
+    # a one-letter sign (Germany's D) is no code.
+    ["--nations:usa,can,gbr"], ["--can:top:20t"], ["--gbr:top:20t"], ["--nations:d"], ["--base:gbr", "--com"],
 ]
 
 
