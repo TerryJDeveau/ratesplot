@@ -270,6 +270,13 @@ ABS_RELEASE_PAGES = {
 # table DNRENTD.
 STATBANK_DATA_URL = "https://api.statbank.dk/v1/data/{table}/CSV"
 
+# Norway's two hosts first asked for it (batch 14.3, decision 215; allowed by Terry's decision 205, 2026-12-09), no key:
+# the BIS's data API, a flow's series by its key, CSV (``no_data``: Norway's policy rate, the central bank policy rates'
+# daily series); Statistics Norway's (PxWeb), a table's cells asked by a POST of its codes, JSON-stat (``no_data``:
+# Norway's mortgage rates, its table 10748; CC BY 4.0, the source named with the table's code).
+BIS_DATA_URL = "https://stats.bis.org/api/v1/data/{flow}/{key}/all"
+SSB_TABLE_URL = "https://data.ssb.no/api/v0/en/table/{table}"
+
 # Each source's name in the message log, by the host its requests go to: a
 # source that fails gets one warning per drawing, which names it once (batch
 # 19.4, Terry's decision 53, 2026-10-22; ``http.drawing_downloads``). Each
@@ -299,6 +306,8 @@ SOURCE_NAMES = {
     "data.api.abs.gov.au": "ABS",
     "www.abs.gov.au": "ABS",
     "api.statbank.dk": "Statistics Denmark",
+    "stats.bis.org": "BIS",
+    "data.ssb.no": "Statistics Norway",
     "www.federalreserve.gov": "Federal Reserve",
 }
 
@@ -352,6 +361,9 @@ ABS_API_SESSION.headers.update({"Accept": "application/vnd.sdmx.data+csv"})
 # Statistics Denmark (batch 14.3, decision 212): a session of its own with python-requests' own headers, as it was
 # measured (2026-12-10); never varied.
 DK_SESSION = requests.Session()
+# Norway's (batch 14.3, decision 215): the BIS and Statistics Norway, a session of their own with python-requests' own
+# headers, as they were measured (2026-12-15); never varied.
+NO_SESSION = requests.Session()
 # The Federal Reserve Board's site (batch 32.7, decision 213): its monetary press releases' feed, a decision's
 # statement and its implementation note, with python-requests' own headers, as they were measured (2026-12-15);
 # never varied.

@@ -212,6 +212,17 @@ from .au_data import (
     sheets_download,
 )
 from .dk_data import CERTIFICATES_RATE, DESTR, DISCOUNT_RATE, PRE_DESTR, STATBANK_BAKED_SOURCE, STATBANK_RATES_TABLE, STATBANK_SERIES_READ, statbank_download
+from .no_data import (
+    BIS_BAKED_SOURCE,
+    BIS_POLICY_CODE,
+    SSB_BAKED_SOURCE,
+    SSB_MORTGAGE_BANDS,
+    SSB_MORTGAGE_TABLE,
+    SSB_SERIES_READ,
+    bis_download,
+    ssb_code,
+    ssb_download,
+)
 from .jp_data import (
     BOJ_BAKED_SOURCE,
     BOJ_SERIES_READ,
@@ -3795,6 +3806,84 @@ def bake_statbank_history(folder: Path | None = None, *, accept_withdrawn: bool 
 
     titles = {code: _STATBANK_TITLES[code] for code in statbank_baked_codes()}
     return _bake_live_series(STATBANK_BAKED_SOURCE, titles, download, comment, folder, accept_withdrawn)
+
+
+def bis_baked_codes() -> list[str]:
+    """The names of the BIS's baked files: Norway's policy rate (``no_data.BIS_POLICY_CODE``)."""
+    return [BIS_POLICY_CODE]
+
+
+def bake_bis_history(folder: Path | None = None, *, accept_withdrawn: bool = False) -> list[SeriesBake]:
+    """Bake the BIS series the program reads, whole, into ``ratesplot/data/bis/`` (batch 14.3, decision 215): Norway's policy rate.
+
+    As every live source is baked (``_bake_live_series``: ``folder``,
+    ``accept_withdrawn``, what is printed and returned). As
+    ``no_data.parse_bis_csv`` reads it: each day dated by itself, in percent,
+    a day without a rate left out.
+    """
+    print("Baking the BIS's series …")
+
+    def comment(code: str, title: str) -> str:
+        return (
+            f"BIS, central bank policy rates, series {code}: {title}; daily, Norges Bank's figures.\n"
+            "From 1993-06-11 the deposit facility rate, from 1986-03-03 to 1993-06-10 the credit facility rate (the BIS's note).\n"
+            "Every value the BIS gives, as ratesplot.no_data reads it: each day dated by itself, in percent, a day without one left out.\n"
+            "Written by tools/bake_archives.py --only bis (ratesplot.bake), read by ratesplot.baked;\n"
+            "not edited by hand."
+        )
+
+    titles = {BIS_POLICY_CODE: "Central bank policy rates - Norway - Daily - End of period"}
+    return _bake_live_series(BIS_BAKED_SOURCE, titles, lambda _code: bis_download(), comment, folder, accept_withdrawn)
+
+
+# Each band of Statistics Norway's table 10748 the program reads (``no_data.SSB_MORTGAGE_BANDS``), in the table's words
+# (read 2026-12-15).
+_SSB_BAND_TITLES = {
+    "var": "Up to 3 months (floating interest)",
+    "1-3": "1 year - 3 years",
+    "3-5": "3 years - 5 years",
+    "over5": "Over 5 years",
+}
+
+
+def ssb_baked_codes() -> list[str]:
+    """The names of Statistics Norway's baked files: every series read (``no_data.SSB_SERIES_READ``), by code."""
+    return sorted(SSB_SERIES_READ)
+
+
+def bake_ssb_history(folder: Path | None = None, *, accept_withdrawn: bool = False) -> list[SeriesBake]:
+    """Bake every Statistics Norway series the program reads, whole, into ``ratesplot/data/ssb/`` (batch 14.3, decision 215).
+
+    As every live source is baked (``_bake_live_series``: ``folder``,
+    ``accept_withdrawn``, what is printed and returned). Each band as
+    ``no_data.parse_ssb_jsonstat`` reads it: each month dated by its first
+    day, in percent. One request gives them all, so if it fails every band
+    keeps its file.
+    """
+    print("Baking Statistics Norway's series …")
+    table: list[pd.DataFrame | Exception] = []
+
+    def download(code: str) -> pd.Series:
+        if not table:
+            try:
+                table.append(ssb_download())
+            except Exception as exc:
+                table.append(exc)
+        if isinstance(table[0], Exception):
+            raise table[0]
+        return table[0][code].dropna()
+
+    def comment(code: str, title: str) -> str:
+        return (
+            f"Statistics Norway, table {SSB_MORTGAGE_TABLE}, interest rates on new loans secured on dwellings, households, loans in total, "
+            f"series {code}: {title}; monthly, per cent.\n"
+            "Every value the table gives, as ratesplot.no_data reads it: each month dated by its first day.\n"
+            "Written by tools/bake_archives.py --only ssb (ratesplot.bake), read by ratesplot.baked;\n"
+            "not edited by hand."
+        )
+
+    titles = {ssb_code(term): f"Fixed interest period: {_SSB_BAND_TITLES[term]}" for term in SSB_MORTGAGE_BANDS}
+    return _bake_live_series(SSB_BAKED_SOURCE, titles, download, comment, folder, accept_withdrawn)
 
 
 # Japan's three new sources (batch 14.3, decision 188): the Ministry of Finance's yields, the Bank of Japan's series

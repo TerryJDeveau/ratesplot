@@ -92,6 +92,9 @@ _STARTING_HOST_SECONDS = {
     "data-api.ecb.europa.eu": 0.5,
     "ec.europa.eu": 1.5,
     "api.statbank.dk": 5.0,  # about 5 s whatever is asked (measured 2026-12-10)
+    # Norway's (decision 215): the BIS's last months 0.6 s, Statistics Norway's table 1.3 s (measured 2026-12-15).
+    "stats.bis.org": 0.6,
+    "data.ssb.no": 1.3,
 }
 _UNKNOWN_HOST_SECONDS = 1.0
 # How many requests each nation's default chart asks of each host, counted cold

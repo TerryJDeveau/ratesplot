@@ -42,6 +42,7 @@ from .config import (
     FRED_CSV_URL,
     HTTP_TIMEOUT_SECONDS,
     LATEST_SESSION,
+    NO_SESSION,
     RETRY_WAIT_SECONDS,
     SOURCE_NAMES,
     STATCAN_HOST,
@@ -1438,6 +1439,41 @@ def dk_get(
     response = _session_get(DK_SESSION, "dk", url, params, timeout=timeout)
     assert response is not None  # only missing_ok returns None
     return response
+
+
+def bis_get(
+    url: str,
+    params: dict | None = None,
+    *,
+    timeout: int = HTTP_TIMEOUT_SECONDS,
+) -> requests.Response:
+    """GET a BIS data API URL (``no_data.bis_download``, batch 14.3), asked once more and cached as the others are."""
+    response = _session_get(NO_SESSION, "bis", url, params, timeout=timeout)
+    assert response is not None  # only missing_ok returns None
+    return response
+
+
+def ssb_post(url: str, payload: object, *, timeout: int = HTTP_TIMEOUT_SECONDS) -> requests.Response:
+    """POST ``payload`` as JSON to a Statistics Norway table (``no_data.ssb_download``, batch 14.3): asked once more and cached as the GETs are.
+
+    Its API answers a table's cells only to a POST of the codes asked. The
+    cache's key holds the payload, so a drawing asks it once, and its last
+    good copy is kept as a GET's is.
+    """
+
+    def attempt() -> requests.Response:
+        with host_turn(url):
+            response = NO_SESSION.post(url, json=payload, timeout=timeout)
+            _raise_if_cloudflare_check(response, url)
+            response.raise_for_status()
+            raise_if_web_page(url, response.content)
+        return response
+
+    def download() -> requests.Response:
+        log_download(url)
+        return _with_retries("Ssb request", attempt)
+
+    return _cached(("ssb", url, json.dumps(payload, sort_keys=True)), download)
 
 
 def fed_get(url: str, *, page: bool = False, timeout: int = HTTP_TIMEOUT_SECONDS) -> requests.Response:
