@@ -509,8 +509,8 @@ DENMARK = EuroNation(
 # (``G:\Research\Claude\ratesplot_b143no\``: ``look_no.py``, ``measure_no.py``). The 10-year the OECD's on FRED,
 # 1985-01 on, none missing (Eurostat has no Norwegian convergence yield, the ECB none; Norges Bank's daily yields are
 # on its data host only, which is not asked). Debt from Eurostat's quarters alone, 2000-Q1 on (the ECB has none), as
-# published: it jumps at year ends, +23 to +31% in the fourth quarters of 2021 and 2023 to 2025, and falls back a
-# quarter later. Interest from 2002 (Eurostat's quarters of S13; the levels' interest the yearly accounts', from 1995,
+# published: it jumps by +23 to +31% in the fourth quarters of 2021 and 2023 to 2025, each falling back a quarter
+# later, and in 2026-Q2. Interest from 2002 (Eurostat's quarters of S13; the levels' interest the yearly accounts', from 1995,
 # as France's). GDP from 1978, the whole economy (oil and gas in it); the population from 1995. No state level (S1312
 # empty), no social security funds (S1314 empty). The national price index (``NORCPIALLMINMEI``) 1955-01 to 2025-04,
 # equal to Statistics Norway's own in level and in every 12-month rise from 1980; the harmonised index from 2000-01
