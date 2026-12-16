@@ -3175,7 +3175,8 @@ def check_batch512(check: Check) -> None:
             check("narrower, fewer to a row: the other measures one to a row where “TTM interest paid…” alone fits",
                   narrow[0] < wide[0] and narrow[2] == 1 and all(flow.width_for(flow.columns) <= longest.winfo_reqwidth() + 20 for flow in editor.flows), narrow)
             editor.fit(10_000)
-            check("wider, every group's boxes in one row", [flow.columns for flow in editor.flows] == [11, 5, 8, 2], [flow.columns for flow in editor.flows])
+            # Batch 54.1: the exchange rates the ninth of the other measures.
+            check("wider, every group's boxes in one row", [flow.columns for flow in editor.flows] == [11, 5, 9, 2], [flow.columns for flow in editor.flows])
             ones = {key: flow.width_for(1) + gui._block_overhead(flow.frame) for key, flow in app.flows}
             check("its block's least width, its groups one to a row, sets no width of the column's: another block needs more",
                   ones["compare"] < max(ones.values()) and ones["compare"] == editor.least_width() + gui._block_overhead(app.block_frames["compare"])
