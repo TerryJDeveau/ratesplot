@@ -839,6 +839,14 @@ CASES: dict[str, list[str]] = {
     "cmp_debt_r_no": ["--na:dk,no", "--com:debt", "--compare-relative", "-l", "-s:2000"],
     "cmp_cpi_no": ["--na:de,no", "--com:cpi", "-l", "-s:1955"],
     "cmp_trade_base_no": ["--na:fr,it", "--com:trade", "--base:no", "-r", "-s:2012"],
+    # Batch 54.1: the exchange rates compared, each at 100 on its first date in the window; the mark before the euro
+    # ("First Date"); a master and a base nation their reference; their TTM changes; the U.S. alone, none drawn.
+    "cmp_fx_l": ["--na:ca,us,gb,de,jp", "--com:fx", "-l", "-s:2005"],
+    "cmp_fx_old_reg": ["--na:ca,us,de", "--com:fx", "--reg", "-s:1990"],
+    "cmp_fx_master": ["--na:ca,us,gb,de", "--com:fx", "--master:EUR", "-s:2015"],
+    "cmp_fx_base_jp": ["--na:ca,us,gb", "--com:fx", "--base:jp", "-l", "-s:2010"],
+    "cmp_fx_ttm_base": ["--na:ca,us,gb,de,au", "--com:fx", "--ttm", "--base:gb", "-l", "-s:2012"],
+    "cmp_fx_us": ["--na:us", "--com:fx", "-s:2015"],
 }
 
 

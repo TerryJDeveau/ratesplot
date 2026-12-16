@@ -1139,7 +1139,8 @@ def check_batch512(check: Check) -> None:
     check("a line kept with the comparison on gives its own back at the next visit, the nations' Per capita as it was",
           not back.exception and back.checkbox(key="flag:per-capita").value and "--no-compare-per-capita" in address(back).split(), address(back))
     rows = [len(boxes) for _caption, boxes in frontend.choice_rows(options.by_name("compare-measure"), "")]
-    check("its list: each heading's boxes in one row, which wraps on its own", rows == [0, 11, 0, 5, 0, 8, 0, 2], rows)
+    # Batch 54.1: the exchange rates the ninth of the other measures.
+    check("its list: each heading's boxes in one row, which wraps on its own", rows == [0, 11, 0, 5, 0, 9, 0, 2], rows)
     check("the tab in front on NG_analysis's light blue", f'[data-testid="stTab"][aria-selected="true"] {{ background-color: {frontend.SELECTED_GROUND};'
           in web._INFO_ICON_STYLE and frontend.SELECTED_GROUND == "#cce8ff")
 
@@ -1188,6 +1189,31 @@ def check_batch473(check: Check) -> None:
     at.run()
     keys = [box.key for box in at.checkbox if box.key]
     check("on Canada's tab, no “TTM % change”; its choice kept", "flag:ttm" not in keys and "--ttm" in address(at).split(), address(at))
+
+
+def check_batch541(check: Check) -> None:
+    """Batch 54.1 (decision 216): “Exchange rates” on the tab Compare, after “Population”; written; the comparison's measure of amounts greyed with it; a base nation beside it."""
+    at = new_page("--na:ca,us,gb --com -s:2015 --e:2026-09-01")
+    at.session_state["tab"] = "Compare"  # as a click on its tab leaves it
+    at.run()
+    keys = [box.key for box in at.checkbox if box.key]
+    box = "choice:compare-measure:fx"
+    check("on the tab Compare, “Exchange rates” after “Population”, unticked and live",
+          box in keys and keys.index(box) == keys.index("choice:compare-measure:population") + 1
+          and at.checkbox(key=box).label == "Exchange rates" and not at.checkbox(key=box).value and not at.checkbox(key=box).disabled,
+          keys[-20:])
+    at.checkbox(key=box).check()
+    at.run()
+    check("ticked: no exception, --compare:fx in the address", not at.exception and "--compare:fx" in address(at).split(),
+          (at.exception, address(at)))
+    check("the comparison's As % of GDP, Per capita and Inflation adjusted greyed",
+          all(at.checkbox(key=f"flag:{name}").disabled for name in options.COMPARE_UNITS))
+    at.checkbox(key="flag:base").check()
+    at.run()
+    at.checkbox(key="choice:base-nation:gb").check()
+    at.run()
+    check("a base nation with it: no exception, --base:gb in the address", not at.exception and "--base:gb" in address(at).split(),
+          (at.exception, address(at)))
 
 
 def check_batch46(check: Check) -> None:
@@ -3184,7 +3210,7 @@ PAGE_CHECKS = (
     check_batch31, check_batch324, check_batch34, check_batch30, check_line_help, check_start_stopped, check_batch134,
     check_batch135, check_batch133, check_batch35, check_wait_colour, check_batch37, check_batch38, check_batch262,
     check_batch263, check_batch512, check_batch473, check_batch46, check_batch141, check_batch142, check_batch503,
-    check_batch52, check_batch514, check_batch516, check_refused_feed,
+    check_batch52, check_batch514, check_batch516, check_refused_feed, check_batch541,
 )
 
 

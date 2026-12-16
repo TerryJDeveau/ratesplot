@@ -506,6 +506,8 @@ CASES: list[list[str]] = [
     # Decision 220: each nation's ISO three-letter code, and "usa", the U.S.' sign on cars in international traffic;
     # a one-letter sign (Germany's D) is no code.
     ["--nations:usa,can,gbr"], ["--can:top:20t"], ["--gbr:top:20t"], ["--nations:d"], ["--base:gbr", "--com"],
+    # Batch 54.1: the exchange rates compared, spelled as --fx is; with --ttm and a base; -r greyed there.
+    ["--com:fx"], ["--com:f"], ["--com:fx", "--ttm", "--base:gb"], ["--com:fx", "-r"],
 ]
 
 
