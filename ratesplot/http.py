@@ -662,6 +662,9 @@ class _Drawing:
     requests: list[tuple[str | None, tuple, float]] = field(default_factory=list)
     asked: dict[str, set[tuple]] = field(default_factory=dict)
     quote_seconds: float = 0.0
+    # A request brought with others by one request of many (batch 54.8 (a)), its time in ``requests`` its share ->
+    # how many that request brought (batch 53.1: the wait line counts FRED's requests, not its series).
+    together: dict[tuple, int] = field(default_factory=dict)
     # A group of downloads (its label) answered by young copies kept on disk in place of
     # its requests (batch 54.8 (b), ``_copy_reused``) -> when the oldest was downloaded (time.time()).
     reused_copies: dict[str, float] = field(default_factory=dict)
@@ -886,13 +889,25 @@ def note_quote_seconds(seconds: float) -> None:
         drawing.quote_seconds += seconds
 
 
-def download_is_kept(key: tuple) -> bool:
-    """Whether a request (its cache key) would be answered from the kept downloads now, by ``_cached``'s own rule (batch 35.1); or by its young copy on disk (54.8 (b), safeguard 6)."""
+def download_is_kept(key: tuple, *, young: bool = True) -> bool:
+    """Whether a request (its cache key) would be answered from the kept downloads now, by ``_cached``'s own rule (batch 35.1); or by its young copy on disk (54.8 (b), safeguard 6), unless ``young`` is False (a request the wait line knows is always asked, batch 53.1)."""
     with _download_cache_lock:
         if _download_cache is not None and key in _download_cache:
             if _download_cache_max_age is None or time.monotonic() - _download_cache[key][0] <= _download_cache_max_age:
                 return True
-    return _young_by_its_file(key)
+    return young and _young_by_its_file(key)
+
+
+def always_asked(key: tuple) -> bool:
+    """Whether request ``key`` is known in this run to be always asked of its source, never answered by a young copy (safeguard 1; the wait line's, batch 53.1)."""
+    return _fresh(key)
+
+
+def answered_together(host: str, key: tuple | None = None) -> int:
+    """How many requests like ``key`` (any, None) one request to ``host`` can answer (batch 54.8 (a); the wait line's, 53.1): FRED's recent parts ``FRED_SERIES_A_REQUEST``, a series FRED is asked for whole and any other host's one."""
+    if host == FRED_HOST and (key is None or len(key) == 3):
+        return FRED_SERIES_A_REQUEST
+    return 1
 
 
 def enable_download_cache(max_age_seconds: float | None = None) -> None:
@@ -1131,6 +1146,8 @@ def _cached(key: tuple, download: Callable[[], T]) -> T:
             # A series of FRED's asked with others (batch 54.8 (a)): its share of the request's time, the same for each.
             share = _log_state.share
             drawing.requests.append((nation, key, seconds if share is None else share))
+            if share is not None:
+                drawing.together[key] = _log_state.together
     except Exception as failure:
         if drawing is not None:
             drawing.failed[key] = failure
@@ -1898,6 +1915,7 @@ def _fred_frame_alone(body: bytes, series_id: str) -> pd.DataFrame:
 # again a series at a time, in the same turn, so one series withdrawn cannot
 # take its companions with it.
 FRED_SERIES_A_REQUEST = 12
+FRED_HOST = urlsplit(FRED_CSV_URL).netloc
 # How often a thread waiting for FRED's turn looks whether another's request brought what it waits for.
 _ANSWERED_POLL_SECONDS = 0.05
 
@@ -1914,6 +1932,7 @@ class _FredAsked:
     by_another: bool = False  # brought by a request made for another series
     began: float = 0.0  # when that request began (time.time()), for its line in the log
     share: float = 0.0  # the request's time over the series it brought, for the wait line (``_cached``)
+    together: int = 1  # how many series that request brought (batch 53.1, ``_Drawing.together``)
 
 
 _fred_waiting: list[_FredAsked] = []  # in the order they came
@@ -1943,7 +1962,7 @@ def _fred_answer(asked: _FredAsked) -> pd.DataFrame:
                 _fred_waiting.remove(asked)
     if asked.by_another:
         log_download(f"FRED {asked.series_id}", began=asked.began)
-    _log_state.share = asked.share
+    _log_state.share, _log_state.together = asked.share, asked.together
     if asked.failure is not None:
         raise asked.failure.with_traceback(None)
     assert asked.frame is not None
@@ -1983,7 +2002,7 @@ def _ask_fred(batch: list[_FredAsked]) -> None:
                 answers[asked.series_id] = alone_failure
     share = (time.monotonic() - timed) / len(batch)
     for asked in batch:
-        asked.share = share
+        asked.share, asked.together = share, len(batch)
         answer = answers.get(asked.series_id)
         if isinstance(answer, BaseException):
             asked.failure = answer

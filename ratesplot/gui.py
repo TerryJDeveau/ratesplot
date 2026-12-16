@@ -2683,6 +2683,8 @@ class RatesPlotApp:
                 # The figure goes too, for Export chart; this thread does not touch it again.
                 self.messages.put(("chart", country.key, png, geometry, figure, drawn, lines))
         wait.finished()
+        if wait.recording:  # batch 53.1: asked for by ``wait.RECORD_VARIABLE``
+            self.messages.put(("log", wait.record_line()))
         self.messages.put(("done", config, drawn, not_drawn, downloads.copies_used()))
 
     def _poll(self) -> None:
