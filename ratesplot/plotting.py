@@ -139,7 +139,7 @@ from .console import this_thread_output_to
 from .endlabels import ValueFormatter
 from .export import FX_AXIS_PREFIX, INDEX_AXIS, MACRO_AXIS, POPULATION_AXIS, YIELD_AXIS, mark_amounts_currency, mark_price_base, mark_series
 from .frames import filter_to_date_range
-from .fx import Rate, rate, units_per_unit
+from .fx import Rate, fred_ahead_for, rate, units_per_unit
 from . import monitors
 from .hover import attach as attach_hover
 from .hover import detach as detach_hover
@@ -1501,6 +1501,7 @@ def _fx_curves(key: str, config: PlotConfig) -> tuple[ExtraCurve, ...]:
     if not others:
         print(f"  Note: --fx draws nothing on {nation.name}'s chart: no other nation ticked is in another currency.")
         return ()
+    fred_ahead_for((reference, *others))  # FRED's rates asked together (batch 54.1), then read in turn
     rates: dict[str, pd.Series] = {}
     for other in others:
         values = units_per_unit(reference, other, until=config.end)  # Valet's days after FRED's last, to the End (batch 51.1)
