@@ -301,7 +301,8 @@ def check_master() -> None:
         ("no amount with --fx, one currency", {**base_flags, "cdn": False, "us": False, "germany": True, "france": True, "debt": False, "gdp": False, "interest": False,
                                               "fx": True}, "no chart draws debt, GDP, interest or exchange rates, the amounts it converts and the rates it quotes"),
     ):
-        check(f"{label}: {expected}", greyed_reason(MASTER, base_payloads, flags) == expected, greyed_reason(MASTER, base_payloads, flags))
+        check(f"{label}: {expected or 'offered'}", (greyed_reason(MASTER, base_payloads, flags) or None) == expected,
+              greyed_reason(MASTER, base_payloads, flags))
     nations = {nation.key: nation for nation in NATIONS}
     usd = {**base_payloads, MASTER: "USD"}
     check("USD ticks the U.S. box alone", [key for key, nation in nations.items() if master_ticked(usd, nation)] == ["us"])
