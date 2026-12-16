@@ -1356,7 +1356,11 @@ PRIME_RATE_STYLE = MORTGAGE_STYLE | {"linestyle": ":", "linewidth": 1.8}
 # Terry, 2026-11-26 (batch 50.2, decision 189): "The default spread should be 10y-2y for all nations" where they
 # have both terms; 10y-3m and 30y-10y, ticked with it before, still offered (options._SPREAD_CHOICES).
 DEFAULT_SPREADS = (("10y", "2y"),)
-SPREAD_COLORS = ("#4b0082", "#c71585", "#000080", "#800000", "#008080")
+# Nine colours (batch 54.7, Terry, 2026-12-15: "When a lot of spreads are shown on the same chart, several of them
+# have very similar colours"), one for each spread a nation offers, chosen by CIEDE2000: at least 19.1 apart (26.3
+# among the first five) and 13.1 from any yield term's. Five before, indigo and navy 7.9 apart, teal the 3-year's own
+# and maroon 2.2 from interest's. Indigo kept first, so a chart of one spread (the default 10y-2y) is unchanged.
+SPREAD_COLORS = ("#4b0082", "#ee00ff", "#888822", "#aa2244", "#009977", "#5577ff", "#664400", "#dd6666", "#7722ff")
 SPREAD_STYLE = {"linewidth": 2.5} | SERIES_KINDS["spread"].drawstyle
 SPREAD_AXIS_LABEL = "Yield and Spread (%)"
 
