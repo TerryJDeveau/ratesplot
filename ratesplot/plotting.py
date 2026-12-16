@@ -161,7 +161,7 @@ from .latest import (
 )
 from .legend import finish_legend_and_title, quote_time_text
 from .measures import PRICE_BASE_ATTR, express
-from .payments import fetch_payments, payments_earliest, trade_for_projection
+from .payments import fetch_payments, payments_earliest, trade_for_projection, us_payments_series
 from .prices import consumer_prices, no_index_note
 from .rates import (
     HELD,
@@ -1666,7 +1666,7 @@ def prepare_cdn(config: PlotConfig) -> tuple[pd.DataFrame, pd.DataFrame, list[Ra
 
 
 def us_fred_ahead(config: PlotConfig) -> None:
-    """The U.S. chart's FRED series asked together (batch 54.8 (a)), in a request or two, so that each reading finds its own kept: those ``us_data`` reads and the rates' (``rates.us_rate_series``).
+    """The U.S. chart's FRED series asked together (batch 54.8 (a)), in a request or two, so that each reading finds its own kept: those ``us_data`` reads, the rates' (``rates.us_rate_series``) and the balance of payments' (``payments.us_payments_series``, batch 53.3).
 
     ``config`` is the U.S. chart's own (``for_nation``). Asked as a drawing
     begins (``resolve_start``), before the End's own reading of the Fed's
@@ -1674,7 +1674,7 @@ def us_fred_ahead(config: PlotConfig) -> None:
     them kept. Nothing when the downloads are not kept (``us_data.fred_ahead``).
     """
     with chart_ending(config.end), downloads_of(US_FRED_TOGETHER):
-        fred_ahead([*us_chart_series(config, market_config("us", config, quiet=True)), *us_rate_series(config)])
+        fred_ahead([*us_chart_series(config, market_config("us", config, quiet=True)), *us_rate_series(config), *us_payments_series(config)])
 
 
 @_with_chart_end

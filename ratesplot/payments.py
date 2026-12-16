@@ -428,6 +428,30 @@ def fetch_payments(key: str, item: str) -> pd.DataFrame | None:
 TRADE_STEERED_NATIONS = ("us", "cdn", "uk")
 
 
+def _trade_steers(key: str, config: PlotConfig) -> bool:
+    """Whether nation ``key``'s trade steers its current account's projection in a chart of ``config`` (``trade_for_projection``)."""
+    return bool(
+        key in TRADE_STEERED_NATIONS and config.payments and config.payments_items[0] == "current"
+        and config.projections and config.quotes_can_reach
+    )
+
+
+def us_payments_series(config: PlotConfig) -> list[tuple[str, bool]]:
+    """The U.S. chart's balance of payments series of FRED with a recent part to ask, as ``us_data.fred_ahead`` takes them (batch 53.3).
+
+    Its pair (``fetch_payments``) and the trade that steers its projection
+    (``trade_for_projection``): BPM6's quarters, revised. Found by 53.1's record,
+    2026-12-15: read in turn, each in a request of its own, they took four of
+    the 76 s FRED took in Terry's drawing of five nations with --payments. The
+    BPM5 series, stopped, and the monthly trade, not baked, are asked whole by
+    their readings, as before.
+    """
+    if not config.payments:
+        return []
+    items = dict.fromkeys([config.payments_items[0], *(["trade"] if _trade_steers("us", config) else [])])
+    return [(series_id, True) for item in items for series_id in US_PAYMENTS_SERIES[item]]
+
+
 def trade_for_projection(key: str, config: PlotConfig) -> pd.DataFrame | None:
     """Nation ``key``'s trade pair as twelve-month sums, date-indexed, to steer the current account's projection (``latest.project_to_now``); else None.
 
@@ -436,10 +460,7 @@ def trade_for_projection(key: str, config: PlotConfig) -> pd.DataFrame | None:
     ``TRADE_STEERED_NATIONS``: it serves the projection alone, as market debt
     does. A failure prints a warning; the pair then goes on at its own pace.
     """
-    if (
-        key not in TRADE_STEERED_NATIONS or not config.payments or config.payments_items[0] != "current"
-        or not config.projections or not config.quotes_can_reach
-    ):
+    if not _trade_steers(key, config):
         return None
     try:
         frame = fetch_payments(key, "trade")

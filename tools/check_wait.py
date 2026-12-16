@@ -75,39 +75,50 @@ def check_figures(check) -> None:
     check("a larger chart takes longer, a smaller less, not in proportion",
           figures.chart_seconds(800 * 600) < figures.chart == 1.0 < figures.chart_seconds(4096 * 3072) < 4 * figures.chart)
     check("every nation has its starting requests", set(figures.asked) == {"cdn", "us", "uk", "de", "fr", "pt", "it", "es", "nl", "jp", "au", "fi", "ie", "dk", "no"}, sorted(figures.asked))
+    check("every host a starting request names has its starting figure (53.1)",
+          {host for hosts in wait._STARTING_ASKED.values() for host in hosts} <= set(wait._STARTING_HOST_SECONDS))
     expected = figures.expected_requests(["uk"])
-    check("a nation not yet drawn: its starting count, at its host's figure",
-          sorted((host, len(each)) for host, each in expected.items()) == [("www.bankofengland.co.uk", 3), ("www.ons.gov.uk", 3)]
-          and expected["www.bankofengland.co.uk"][0] == (None, 15.0), expected)
+    boe = wait._STARTING_HOST_SECONDS["www.bankofengland.co.uk"]
+    check("a nation not yet drawn: its starting count, at its host's figure, the nation named",
+          {host: len(each) for host, each in expected.items()} == wait._STARTING_ASKED["uk"]
+          and expected["www.bankofengland.co.uk"][0] == ("uk", None, boe), expected)
     saved = figures.to_saved()
     again = wait.Figures(saved)
     check("written and read back: the same", again.to_saved() == saved)
-    edited = {"chart": "fast", "start": -1, "late": 1e9, "hosts": {"a.example": 2.0, "b.example": "x", 5: 1.0}, "asked": {"de": {"a.example": 2, "b.example": -1}, "uk": 3}, "other": 1}
+    edited = {"chart": "fast", "start": -1, "late": 1e9, "hosts": {"a.example": 2.0, "b.example": "x", 5: 1.0}, "asked": {"de": {"a.example": 2, "b.example": -1}, "uk": 3},
+              "requests": {"uk": [["get", HOST_A, [["series", "1"]]], "not a key", [], [True]], "de": "no"}, "always": [["get", HOST_A, [["series", "1"]]], 7], "other": 1}
     read = wait.Figures(edited)
     check("a settings file's nonsense left out", read.chart == wait.STARTING_CHART_SECONDS and read.start == wait.STARTING_START_SECONDS
           and read.late == wait.STARTING_LATE_SECONDS and read.hosts["a.example"] == 2.0 and "b.example" not in read.hosts
           and read.asked["de"] == {"a.example": 2} and read.asked["uk"] == wait._STARTING_ASKED["uk"], read.to_saved())
+    check("… a nation's requests and those always asked read back as keys (53.1)",
+          read._keys == {("uk", True): {key(HOST_A, "1")}} and read._always == {key(HOST_A, "1")}, (read._keys, read._always))
     check("no settings at all: the starting figures", wait.Figures(["a list"]).to_saved() == saved)
-    figures = wait.Figures()
+    figures = wait.Figures({"hosts": {"a.example": 1.0, "b.example": 1.0}})
     a, b = key(HOST_A, "1"), key(HOST_B, "2")
     figures.learn([("uk", a, 4.0)], {"uk": {a, b}}, 0.4, [3.0], [1.1])
     check("each figure moved a third of the way", abs(figures.chart - (1.0 + 2.0 / 3)) < 1e-9 and abs(figures.start - 0.2) < 1e-9 and abs(figures.late - 0.5) < 1e-9
           and abs(figures.hosts["a.example"] - 2.0) < 1e-9, figures.to_saved())
     check("a nation's requests are its last drawing's", figures.asked["uk"] == {"a.example": 1, "b.example": 1}, figures.asked["uk"])
     expected = figures.expected_requests(["uk"])
-    check("a request measured: its own last time, not its host's", expected["a.example"] == [(a, 4.0)], expected)
-    check("a request not measured (it was kept): its host's", expected["b.example"] == [(b, wait._UNKNOWN_HOST_SECONDS)], expected)
+    check("a request measured: its own last time, not its host's", expected["a.example"] == [("uk", a, 4.0)], expected)
+    check("a request not measured (it was kept): its host's", expected["b.example"] == [("uk", b, 1.0)], expected)
     figures.learn([], {"us": {a}}, None, [], [])
     check("a request two nations share counted once", sum(len(each) for each in figures.expected_requests(["uk", "us"]).values()) == 2)
+    check("the requests of a drawing reaching today saved, as lists (53.1)",
+          figures.to_saved()["requests"] == {"uk": [list(a[:2]) + [[list(a[2][0])]], list(b[:2]) + [[list(b[2][0])]]], "us": [list(a[:2]) + [[list(a[2][0])]]]},
+          figures.to_saved()["requests"])
+    check("… and read back: the same requests expected in a new run", wait.Figures(figures.to_saved()).expected_requests(["uk"]).keys() == expected.keys())
     past = wait.Figures()
     check("a chart ending in the past, not yet drawn: no requests expected", past.expected_requests(["uk"], live=False) == {}, past.expected_requests(["uk"], live=False))
     past.learn([], {}, None, [], [], nations=["uk"], live=False)
     check("… one that asked for nothing: nothing expected of it, its live row as it was",
           past.expected_requests(["uk"], live=False) == {} and past.asked["uk"] == wait._STARTING_ASKED["uk"]
-          and len(past.expected_requests(["uk"])["www.bankofengland.co.uk"]) == 3)
+          and len(past.expected_requests(["uk"])["www.bankofengland.co.uk"]) == wait._STARTING_ASKED["uk"]["www.bankofengland.co.uk"])
     past.learn([], {"uk": {a}}, None, [], [], live=False)
     check("… one that asked: its own request, the saved counts as they were",
           list(past.expected_requests(["uk"], live=False)) == ["a.example"] and past.asked["uk"] == wait._STARTING_ASKED["uk"], past.expected_requests(["uk"], live=False))
+    check("… and not saved: only a drawing reaching today's", "uk" not in past.to_saved()["requests"], past.to_saved()["requests"])
     past.learn([], {}, None, [], [], nations=["uk"])
     check("a chart reaching today that asked for nothing: nothing expected, the saved counts kept for a new run",
           past.expected_requests(["uk"]) == {} and past.asked["uk"] == wait._STARTING_ASKED["uk"])
@@ -123,20 +134,38 @@ def check_figures(check) -> None:
     finally:
         with http._download_cache_lock:
             http._download_cache.clear()
+    # A new run within the hour (53.1): the requests saved, a young copy on disk answers one (54.8 (b)).
+    young = key(HOST_A, "young")
+    always = key(HOST_B, "always")
+    http._keep_copy(young, "a copy")
+    http._keep_copy(always, "a copy")
+    restarted = wait.Figures({"requests": {"uk": [wait._key_saved(young), wait._key_saved(always)]}, "always": [wait._key_saved(always)]})
+    expected = restarted.expected_requests(["uk"])
+    check("a new run: a request its young copy answers not expected; one always asked is, its copy notwithstanding",
+          list(expected) == ["b.example"] and expected["b.example"][0][1] == always, expected)
+    learned = wait.Figures()
+    with http.asked_fresh():
+        http._fresh_keys.add(always)
+    learned.learn([], {"uk": {young, always}}, None, [], [])
+    check("… those always asked learned from the drawing (http.always_asked), and saved",
+          learned.to_saved()["always"] == [wait._key_saved(always)], learned.to_saved()["always"])
+    http._fresh_keys.discard(always)
 
 
 def check_sum(check) -> None:
     """The sum."""
-    figures = wait.Figures()
+    figures = wait.Figures({"hosts": {"a.example": 1.0, "b.example": 2.0}, "start": 0.1,
+                            "asked": {"x": {"a.example": 3, "b.example": 1}, "y": {"b.example": 2}}})
     pixels = DEFAULT_CANVAS_PX[0] * DEFAULT_CANVAS_PX[1]
-    whole = wait.Wait(figures, ["cdn"], pixels).remaining()
-    # Canada: the Bank's 6 at 1 s and Statistics Canada's 3 at 1 s, side by side: 6 s; its start 0.1 s; its chart 1 s.
-    check("the longest host's requests, the start's work and the chart", abs(whole - 7.1) < 1e-6, whole)
-    two = wait.Wait(figures, ["cdn", "us"], pixels).remaining()
-    check("two nations: their hosts side by side, each chart in turn", abs(two - (9.0 + 0.2 + 2.0)) < 1e-6, two)
-    quoted = wait.Wait(figures, ["cdn"], pixels, quotes=True).remaining()
+    whole = wait.Wait(figures, ["x"], pixels).remaining()
+    # x alone: its requests in turn, a's 3 at 1 s and b's 1 at 2 s: 5 s; its start 0.1 s; its chart 1 s.
+    check("one nation: its requests in turn, the start's work and the chart (53.1)", abs(whole - 6.1) < 1e-6, whole)
+    two = wait.Wait(figures, ["x", "y"], pixels).remaining()
+    # Side by side: host b's 3 requests 6 s, x's own 5 s, y's own 4 s: the longest, 6 s; two starts, two charts.
+    check("two nations: the longer of the longest host's and the longest nation's, each chart in turn", abs(two - (6.0 + 0.2 + 2.0)) < 1e-6, two)
+    quoted = wait.Wait(figures, ["x"], pixels, quotes=True).remaining()
     check("the quotes where they reach the chart", abs(quoted - (whole + wait.STARTING_LATE_SECONDS)) < 1e-6, quoted)
-    large = wait.Wait(figures, ["cdn"], 4 * pixels).remaining()
+    large = wait.Wait(figures, ["x"], 4 * pixels).remaining()
     check("a larger chart, a longer wait", large > whole, large)
     config = parse_args(["--na:ca,us", "-s:2001", "--e:2019"])
     check("a chart ending in the past: no quotes", wait.Wait.of_config(figures, config, ["cdn", "us"])._quotes is False)
@@ -144,14 +173,14 @@ def check_sum(check) -> None:
     check("a chart reaching today: of the kind that asks", wait.Wait.of_config(figures, parse_args(["-c"]), ["cdn"])._live is True)
     check("a start given with one nation: the chart makes the requests", wait.Wait.of_config(figures, parse_args(["-c", "-s:2001"]), ["cdn"])._side_by_side is False)
     check("a blank start with one nation: a first pass makes them", wait.Wait.of_config(figures, parse_args(["-c"]), ["cdn"])._side_by_side is True)
-    ahead = wait.Wait(figures, ["cdn"], pixels, ahead=lambda: 30.0).remaining()
+    ahead = wait.Wait(figures, ["x"], pixels, ahead=lambda: 30.0).remaining()
     check("the drawings ahead added", abs(ahead - (whole + 30.0)) < 1e-6, ahead)
-    behind = wait.Wait(figures, ["cdn"], pixels)
-    behind.then = wait.Wait(figures, ["us"], pixels).whole
-    check("a drawing queued behind added", abs(behind.remaining() - (whole + 9.0 + 0.1 + 1.0)) < 1e-6, behind.remaining())
+    behind = wait.Wait(figures, ["x"], pixels)
+    behind.then = wait.Wait(figures, ["y"], pixels).whole
+    check("a drawing queued behind added", abs(behind.remaining() - (whole + 4.0 + 0.1 + 1.0)) < 1e-6, behind.remaining())
     # A drawing's steps, the clock given.
-    downloads = SimpleNamespace(requests=[], asked={}, quote_seconds=0.0, failed={})
-    fixed = wait.Wait(figures, ["cdn"], pixels)
+    downloads = SimpleNamespace(requests=[], asked={}, quote_seconds=0.0, failed={}, together={})
+    fixed = wait.Wait(figures, ["x"], pixels)
     fixed.began_work(downloads)
     began = fixed._step_began
     check("its turn come: nothing ahead", abs(fixed.remaining(began) - whole) < 1e-3, fixed.remaining(began))
@@ -162,7 +191,7 @@ def check_sum(check) -> None:
     fixed.start_ended()
     now = fixed._progress_at
     check("the first pass over: the charts left", abs(fixed.remaining(now) - 1.0) < 1e-3, fixed.remaining(now))
-    fixed.chart_begun("cdn")
+    fixed.chart_begun("x")
     now = fixed._step_began
     check("in the last chart, overrun: never below 0", fixed.remaining(now + 60.0) == 0.0, fixed.remaining(now + 60.0))
     check("… its line says nearly done", "nearly done" in fixed.line(now + 60.0), fixed.line(now + 60.0))
@@ -172,27 +201,27 @@ def check_sum(check) -> None:
     figures = wait.Figures()
     a1, a2, b1 = key(HOST_A, "1"), key(HOST_A, "2"), key(HOST_B, "1")
     figures.learn([("uk", a1, 5.0), ("uk", a2, 6.0), ("uk", b1, 2.0)], {"uk": {a1, a2, b1}}, None, [], [])
-    downloads = SimpleNamespace(requests=[], asked={}, quote_seconds=0.0, failed={})
+    downloads = SimpleNamespace(requests=[], asked={}, quote_seconds=0.0, failed={}, together={})
     fixed = wait.Wait(figures, ["uk"], pixels)
     fixed.began_work(downloads)
-    check("the longest host's sum", abs(fixed._downloads_left() - 11.0) < 1e-9, fixed._downloads_left())
+    check("one nation's requests in turn: their sum", abs(fixed._downloads_left() - 13.0) < 1e-9, fixed._downloads_left())
     downloads.requests.append(("uk", a2, 6.0))
     fixed.remaining()
-    check("… a request ended: taken off", abs(fixed._downloads_left() - 5.0) < 1e-9, fixed._downloads_left())
+    check("… a request ended: taken off", abs(fixed._downloads_left() - 7.0) < 1e-9, fixed._downloads_left())
     downloads.requests.append(("uk", a1, 5.0))
     fixed.remaining()
     check("… that host done: the other's", abs(fixed._downloads_left() - 2.0) < 1e-9, fixed._downloads_left())
     # With only counts known (a nation not yet drawn).
     figures = wait.Figures({"hosts": {"a.example": 2.0}, "asked": {"de": {"a.example": 3}}})
-    downloads = SimpleNamespace(requests=[], asked={}, quote_seconds=0.0, failed={})
+    downloads = SimpleNamespace(requests=[], asked={}, quote_seconds=0.0, failed={}, together={})
     fixed = wait.Wait(figures, ["de"], pixels)
     fixed.began_work(downloads)
     downloads.requests.append(("de", a1, 1.0))
     fixed.remaining()
     check("… a count known: one taken off", abs(fixed._downloads_left() - 4.0) < 1e-9, fixed._downloads_left())
     # What a whole drawing teaches.
-    figures = wait.Figures()
-    downloads = SimpleNamespace(requests=[("uk", a1, 5.0)], asked={"uk": {a1}}, quote_seconds=0.0, failed={})
+    figures = wait.Figures({"hosts": {"a.example": 1.0}})
+    downloads = SimpleNamespace(requests=[("uk", a1, 5.0)], asked={"uk": {a1}}, quote_seconds=0.0, failed={}, together={})
     fixed = wait.Wait(figures, ["uk"], pixels, quotes=True)
     fixed.began_work(downloads)
     fixed._step_began -= 5.5  # the first pass: its 5 s request and 0.5 s of its own
@@ -207,7 +236,7 @@ def check_sum(check) -> None:
     check("the quotes", abs(figures.late - (0.2 + 0.3 / 3)) < 1e-6, figures.late)
     check("the host's", abs(figures.hosts["a.example"] - (1.0 + 4.0 / 3)) < 1e-6, figures.hosts["a.example"])
     failed = wait.Figures()
-    downloads = SimpleNamespace(requests=[], asked={}, quote_seconds=0.0, failed={a1: OSError("down")})
+    downloads = SimpleNamespace(requests=[], asked={}, quote_seconds=0.0, failed={a1: OSError("down")}, together={})
     fixed = wait.Wait(failed, ["uk"], pixels)
     fixed.began_work(downloads)
     fixed._step_began -= 90.0
@@ -217,6 +246,141 @@ def check_sum(check) -> None:
     fixed.chart_ended(False)
     fixed.finished()
     check("a source failing teaches nothing of the start or the chart", failed.start == wait.STARTING_START_SECONDS and failed.chart == wait.STARTING_CHART_SECONDS, failed.to_saved())
+
+
+def fred(series: str, since: str | None = "2026-01-01") -> tuple:
+    """A FRED series' cache key as ``http`` makes one: its recent part's, or the whole series' (``since`` None)."""
+    return ("fred", series) if since is None else ("fred", series, since)
+
+
+def check_together(check) -> None:
+    """FRED's requests of many (53.1)."""
+    fred_host = http.FRED_HOST
+    check("FRED's recent parts answered 12 to a request; a whole series and another host's one each",
+          http.answered_together(fred_host, fred("A")) == 12 and http.answered_together(fred_host) == 12
+          and http.answered_together(fred_host, fred("A", None)) == 1 and http.answered_together("a.example", key(HOST_A)) == 1)
+    figures = wait.Figures({"hosts": {fred_host: 9.0, "a.example": 1.0}, "asked": {"us": {fred_host: 11, "a.example": 2}, "fr": {fred_host: 1, "a.example": 3},
+                                                                                     "jp": {fred_host: 2}, "it": {fred_host: 1}}})
+    pixels = DEFAULT_CANVAS_PX[0] * DEFAULT_CANVAS_PX[1]
+    expected = figures.expected_requests(["fr"])
+    check("one FRED series: a request's time", abs(wait.downloads_seconds(expected) - (9.0 + 3.0)) < 1e-9, wait.downloads_seconds(expected))
+    thirteen = wait.downloads_seconds({fred_host: [("us", None, 9.0)] * 13}, "us")
+    check("13 FRED series asked first together: two requests", abs(thirteen - 18.0) < 1e-9, thirteen)
+    expected = figures.expected_requests(["jp"])
+    check("a nation's own FRED series, read in turn: a request each", abs(wait.downloads_seconds(expected) - 18.0) < 1e-9, wait.downloads_seconds(expected))
+    expected = figures.expected_requests(["fr", "it"])
+    check("… two nations' side by side: one request together", abs(wait.downloads_seconds(expected) - 12.0) < 1e-9, wait.downloads_seconds(expected))
+    expected = figures.expected_requests(["us", "fr"])
+    # The U.S. chart's 11 asked first, one request (9 s); then fr's own chain, FRED's one and a's 3 (12 s), against host a's 5.
+    check("the U.S. chart's FRED series asked first, on their own; then the nations side by side",
+          abs(wait.downloads_seconds(expected, "us") - (9.0 + 12.0)) < 1e-9, wait.downloads_seconds(expected, "us"))
+    check("… a Wait drawing the U.S. counts them first", abs(wait.Wait(figures, ["us", "fr"], pixels)._downloads_left() - 21.0) < 1e-9)
+    whole = wait.downloads_seconds({fred_host: [("us", fred("A", None), 9.0), ("us", fred("B", None), 9.0), ("us", fred("C"), 9.0)]}, "us")
+    check("a series asked whole: a request of its own, in its nation's turn", abs(whole - 27.0) < 1e-9, whole)
+    # A request of many as http notes it: each series its share, and how many the request brought.
+    a, b, c = fred("A"), fred("B"), fred("C")
+    learned = wait.Figures({"hosts": {fred_host: 6.0}})
+    learned.learn([(None, a, 3.0), (None, b, 3.0), (None, c, 3.0), ("fr", fred("D"), 9.0)], {"us": {a, b, c}, "fr": {fred("D")}}, None, [], [],
+                  together={a: 3, b: 3, c: 3})
+    check("a request of many moves FRED's figure once, by its whole time", abs(learned.hosts[fred_host] - (6.0 + 3.0 / 3 + (9.0 - 7.0) / 3)) < 1e-9, learned.hosts[fred_host])
+    check("… each of its series' own time that whole time", all(learned._request_seconds[each] == 9.0 for each in (a, b, c)), learned._request_seconds)
+    downloads = SimpleNamespace(requests=[(None, a, 3.0), (None, b, 3.0), ("us", fred("E", None), 8.0), ("fr", key(HOST_A), 1.0)],
+                                asked={"us": {a, b, fred("E", None)}, "fr": {key(HOST_A)}}, together={a: 2, b: 2})
+    measured = wait.measured_requests(downloads)
+    check("a drawing's requests measured: one asked before any nation by the nation whose it was, a request of many its whole time",
+          measured[fred_host] == [("us", a, 6.0), ("us", b, 6.0), ("us", fred("E", None), 8.0)] and measured["a.example"] == [("fr", key(HOST_A), 1.0)], measured)
+    check("… their time as the first pass makes them", abs(wait.downloads_seconds(measured, "us") - (6.0 + 8.0)) < 1e-9, wait.downloads_seconds(measured, "us"))
+    # As the U.S. chart's request of many ends, before any nation is named: counted ones of the U.S. taken off.
+    figures = wait.Figures({"hosts": {fred_host: 9.0}, "asked": {"us": {fred_host: 2}, "fr": {fred_host: 1}}})
+    downloads = SimpleNamespace(requests=[], asked={}, quote_seconds=0.0, failed={}, together={})
+    fixed = wait.Wait(figures, ["us", "fr"], pixels)
+    fixed.began_work(downloads)
+    downloads.requests.extend([(None, a, 4.5), (None, b, 4.5)])
+    fixed.remaining()
+    check("… a request made before any nation was named takes off one counted of the U.S.",
+          fixed._expected[fred_host] == [("fr", None, 9.0)], fixed._expected)
+    # The requests an option adds (53.1): the starting count alone.
+    check("the options that add requests", wait.options_of(parse_args(["--payments", "-p"])) == {"payments", "population"}
+          and wait.options_of(parse_args(["--population"])) == {"population"} and wait.options_of(parse_args([])) == frozenset(), wait.options_of(parse_args(["--payments", "-p"])))
+    starting = wait.Figures()
+    plain = starting.expected_requests(["us", "jp"])
+    added = starting.expected_requests(["us", "jp"], options={"payments", "population"})
+    check("… with the starting counts: the U.S. trade's two asked alone, Japan's population",
+          added[fred_host].count(("us", wait._ALONE, 9.0)) == 2 and added[fred_host].count(("jp", None, 9.0)) == plain[fred_host].count(("jp", None, 9.0)) + 1, added)
+    payments = starting.expected_requests(["us"], options={"payments"})
+    seconds = wait.downloads_seconds(payments, "us") - wait.downloads_seconds(starting.expected_requests(["us"]), "us")
+    check("… the two asked alone in the U.S. chart's turn, after its request of many", abs(seconds - 18.0) < 1.0, seconds)
+    check("… not with a count a drawing taught", figures.expected_requests(["us"], options={"payments"}) == figures.expected_requests(["us"]))
+    downloads = SimpleNamespace(requests=[], asked={}, quote_seconds=0.0, failed={}, together={})
+    fixed = wait.Wait(starting, ["us"], pixels, options={"payments"})
+    fixed.began_work(downloads)
+    downloads.requests.append(("us", fred("BOPTEXP", None), 9.0))
+    fixed.remaining()
+    check("… a series asked whole ending takes off one counted alone",
+          fixed._expected[fred_host].count(("us", wait._ALONE, 9.0)) == 1 and fixed._expected[fred_host].count(("us", None, 9.0)) == 11, fixed._expected[fred_host])
+
+
+def check_record(check) -> None:
+    """The record (53.1)."""
+    import json
+    import os
+
+    figures = wait.Figures({"hosts": {"a.example": 1.0}, "asked": {"uk": {"a.example": 2}}})
+    pixels = DEFAULT_CANVAS_PX[0] * DEFAULT_CANVAS_PX[1]
+    a1, a2 = key(HOST_A, "1"), key(HOST_A, "2")
+    folder = temp_folders.make("check_wait_record")
+    where = folder / "record.jsonl"
+    before = os.environ.get(wait.RECORD_VARIABLE)
+    try:
+        os.environ.pop(wait.RECORD_VARIABLE, None)
+        check("no record asked for: none kept", wait.Wait(figures, ["uk"], pixels).recording is False and wait.record_file() is None)
+        os.environ[wait.RECORD_VARIABLE] = str(where)
+        fixed = wait.Wait(figures, ["uk"], pixels, began=100.0)
+        check("the variable names a file: the record asked for", fixed.recording is True and wait.record_file() == where)
+        fixed.line(100.0)
+        downloads = SimpleNamespace(requests=[], asked={"uk": {a1, a2}}, quote_seconds=0.0, failed={}, together={})
+        fixed.began_work(downloads)
+        downloads.requests.extend([("uk", a1, 1.5), ("uk", a2, 1.5)])
+        fixed._step_began -= 3.2  # the first pass: 3.2 s, its turn come at once
+        fixed._turn_at -= 3.2
+        fixed.start_ended()
+        fixed.chart_begun("uk")
+        fixed._step_began -= 1.1
+        fixed.chart_ended(True)
+        check("no record before the drawing's end", fixed.record() is None and fixed.record_line() == "")
+        fixed.finished()
+        record = fixed.record()
+        check("the record: the first figure shown, the plan by host and the parts measured",
+              record is not None and record["expected"] == round(2.0 + 0.1 + 1.0, 3) and record["plan"]["hosts"] == {"a.example": [2, 2.0]}
+              and record["measured"]["hosts"] == {"a.example": [2, 3.0]} and record["measured"]["downloads"] == 3.0
+              and abs(record["measured"]["first_pass"] - 3.2) < 0.05 and abs(record["measured"]["charts"] - 1.1) < 0.05
+              and record["shown"][0] == [0.0, 3.1] and record["nations"] == ["uk"], record)
+        lines = where.read_text(encoding="utf-8").splitlines()
+        check("… added to the file, a line of JSON", len(lines) == 1 and json.loads(lines[0]) == record, lines)
+        line = fixed.record_line()
+        check("… and its summary for the message log",
+              line.startswith("Wait line's record (53.1): expected 3 s, taken ") and "the longest a.example 2 in 2.0 s" in line
+              and "the longest a.example 2 in 3.0 s" in line and line.endswith("Shown every 5 s: 3.\n"), line)
+        where.unlink()
+        os.environ[wait.RECORD_VARIABLE] = str(folder / "no such folder" / "record.jsonl")
+        failing = wait.Wait(figures, ["uk"], pixels)
+        failing.began_work(SimpleNamespace(requests=[], asked={}, quote_seconds=0.0, failed={}, together={}))
+        failing.start_ended()
+        failing.finished()
+        check("a record that cannot be written spoils nothing", failing.record() is not None)
+    finally:
+        if before is None:
+            os.environ.pop(wait.RECORD_VARIABLE, None)
+        else:
+            os.environ[wait.RECORD_VARIABLE] = before
+    with _Stand(0.0):
+        job = web._new_job(_config(1000, "-c"), ())
+        job.wait.recording = True
+        drawing = web._draw(job.config, (), job)
+        check("the page's drawing asked for its record: the summary at its log's end (web._draw)",
+              drawing.log.splitlines()[-1].startswith("Wait line's record (53.1): expected "), drawing.log)
+        drawing = web._draw(_config(1000, "-c"), ())
+        check("… and not when not asked", "Wait line's record" not in drawing.log, drawing.log)
 
 
 def check_steady(check) -> None:
@@ -413,7 +577,7 @@ def main() -> int:
     # requests of check_noted (a.example, b.example) were kept until batch 41.2: a folder of its own.
     temp_folders.begin(temp_folders.keep_asked())
     http.enable_last_good_copies(temp_folders.make("check_wait_copies"))
-    for group in (check_words, check_figures, check_sum, check_steady, check_noted, check_line_of_drawings):
+    for group in (check_words, check_figures, check_sum, check_together, check_steady, check_noted, check_line_of_drawings, check_record):
         print(f"-- {group.__doc__.splitlines()[0]}")
         try:
             group(check)

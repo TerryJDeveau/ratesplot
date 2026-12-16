@@ -319,7 +319,7 @@ from .plotting import resolve_start  # noqa: E402
 from .rates import announcements_called, announces_a_change, announcing_bank  # noqa: E402
 from .refresh import Ticker  # noqa: E402
 from .version import version_text  # noqa: E402
-from .wait import WAIT_COLOUR, Figures, Wait  # noqa: E402
+from .wait import RECORD_ADDRESS_KEY, WAIT_COLOUR, Figures, Wait  # noqa: E402
 
 # The page's title and its tab's, and the window's (gui.WINDOW_TITLE): Terry, 2026-12-08 (batch 52.1, decision 204):
 # "change it to “RatesPlot: Interest rates and related time series, by nation”? This can also be the name of the browser tab".
@@ -2774,6 +2774,8 @@ def _draw(config: PlotConfig, tokens: tuple[str, ...], job: _Job | None = None) 
                     job.wait.chart_ended(True)
     if drawn is not None and not job.stopped.is_set():
         job.wait.finished()
+        if job.wait.recording:  # batch 53.1: asked for by the address or ``wait.RECORD_VARIABLE``
+            lines.append(job.wait.record_line())
     return Drawing(
         config=config,
         drawn=drawn,
@@ -2811,6 +2813,8 @@ def _start_job(config: PlotConfig, tokens: tuple[str, ...], began: float | None 
     """
     job = _new_job(config, tokens, began)
     job.handed = _feeds_handed()
+    if st.query_params.get(RECORD_ADDRESS_KEY) is not None:  # batch 53.1: the record's summary in the message log
+        job.wait.recording = True
     st.session_state[_JOB] = job
     with _DRAWINGS_LOCK:
         _DRAWINGS.append(job)
