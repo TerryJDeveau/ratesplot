@@ -2743,6 +2743,20 @@ def check_batch30(check: Check) -> None:
             "jp": "Use JPY as the master currency", "au": "Use AUD as the master currency",
             "fi": "Use EUR as the master currency", "ie": "Use EUR as the master currency",
             "dk": "Use DKK as the master currency", "no": "Use NOK as the master currency"}, labels)
+
+        def title_row(nation) -> list[str]:
+            """The panel's title (its labelwidget): each widget's text, left to right, and whether the box and ⓘ are its own."""
+            panel = next(child for child in app.tabs[nation.key].winfo_children() if isinstance(child, ttk.LabelFrame))
+            title = root.nametowidget(panel.cget("labelwidget"))
+            row = sorted(title.grid_slaves(), key=lambda widget: int(widget.grid_info()["column"]))
+            return [str(widget.cget("text")) for widget in row] + [
+                row[1:] == [app.master_boxes[nation.key], app.info_marks[f"{nation.key}:master"]]]
+
+        # Batch 54.4 (Terry, 2026-12-15: "Move the ‘Use XXX as the master currency’ tick box to the same line as the
+        # ‘<tab-nation> only’ label, and just to the right of it"): the panel's title, the box, its ⓘ.
+        rows = {nation.key: title_row(nation) for nation in NATIONS}
+        check("each box in its panel's title, right of “<nation> only”, its ⓘ after it", all(
+            row == [f"{nation.name} only", labels[nation.key], "ⓘ", True] for nation, row in zip(NATIONS, rows.values())), rows)
         check("none ticked, none greyed with two nations", all(t == (False, False) for t in ticks().values()), ticks())
         tick("us", True)
         check("the U.S.' ticked: --master:USD, the others unticked", "--master:USD" in w.command_tokens()
