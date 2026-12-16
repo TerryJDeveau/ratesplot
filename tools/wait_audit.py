@@ -19,6 +19,9 @@ seconds a request (the median of the cold drawings'; FRED's the share of a reque
 it), each nation's requests by host (from the cold drawing of every nation's default chart), a chart's seconds at the
 default size and the first pass's own work for each nation.
 
+A case of ``DRAWN_FIRST`` is drawn cold after another command line in the same run (53.4: the default charts, then
+four nations with their rates and --payments, as found live 2026-12-16), its records left out of the starting figures.
+
 Run it when a nation or a source is added (53.2), with the new nation in the case ``all``:
 
     python tools/wait_audit.py                    every case
@@ -67,7 +70,13 @@ CASES: dict[str, list[str]] = {
     "all": [f"--nations:{ALL_NATIONS}"],
     "all_compare": [f"--nations:{ALL_NATIONS}", "--compare"],
     "past": ["--nations:ca,us,gb,de", "--e:2020-12-31"],
+    # 53.4, found live 2026-12-16 after a Reboot: four nations with their rates and --payments expected 10 s and took
+    # 43 s, the default charts drawn just before (``DRAWN_FIRST``).
+    "options_after": ["--nations:ca,us,gb,de", "--policy", "--mortgages", "--inflation", "--payments", "--compare:policy"],
 }
+# A case drawn after another command line in the same run, as a visitor's drawing follows the page's first (53.4): the
+# case -> that command line, drawn before its cold drawing, untimed. Its records are left out of the starting figures.
+DRAWN_FIRST: dict[str, list[str]] = {"options_after": []}
 SAMPLE_SECONDS = 0.5
 CHILD_TIMEOUT_SECONDS = 20 * 60
 # The plan's aim (53.1 (c)): within a quarter of the time taken or 10 s, whichever is larger.
@@ -94,6 +103,14 @@ def child(case: str, kind: str, copies: Path, record: Path) -> int:
         print(f"  Note: {note}")
     tokens = tuple(CASES[case])
     config = cli.parse_args(["--no-gui", *tokens])
+    if kind == "cold" and case in DRAWN_FIRST:  # the drawing before it in the same run (53.4)
+        first = tuple(DRAWN_FIRST[case])
+        first_config = cli.parse_args(["--no-gui", *first])
+        first_job = web._new_job(first_config, first)
+        web._draw(first_config, first, first_job)
+        first_made = first_job.wait.record()
+        print(f"{case} first ({' '.join(first) or 'the default charts'}): "
+              f"{'no record' if first_made is None else f'expected {first_made['expected']:.0f} s, taken {first_made['taken']:.1f} s'}")
     for each in (("cold", "warm") if kind == "cold" else ("restart",)):
         job = web._new_job(config, tokens)
         stop = threading.Event()
@@ -201,7 +218,7 @@ def report(records: list[dict]) -> None:
         some = [record for record in records if record["kind"] == kind]
         if some:
             print(f"{kind}: {sum(within_aim(record) for record in some)} of {len(some)} within the aim")
-    cold = [record for record in records if record["kind"] == "cold"]
+    cold = [record for record in records if record["kind"] == "cold" and record["case"] not in DRAWN_FIRST]
     if not cold:
         return
     by_host: dict[str, list[float]] = {}
@@ -245,7 +262,8 @@ def main() -> int:
     args = parser.parse_args()
     if args.list:
         for name, tokens in CASES.items():
-            print(f"{name:<13} {' '.join(tokens) or '(no options: the default charts)'}")
+            after = f"  (after {' '.join(DRAWN_FIRST[name]) or 'the default charts'})" if name in DRAWN_FIRST else ""
+            print(f"{name:<13} {' '.join(tokens) or '(no options: the default charts)'}{after}")
         return 0
     if args.report is not None:
         records = [json.loads(line) for line in args.report.read_text(encoding="utf-8").splitlines() if line.strip()]

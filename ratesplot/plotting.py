@@ -233,6 +233,7 @@ from .us_data import (
     fetch_us_population,
     fetch_us_yields,
     fred_ahead,
+    fred_ahead_keys,
     us_chart_series,
     us_series_earliest,
 )
@@ -1674,7 +1675,29 @@ def us_fred_ahead(config: PlotConfig) -> None:
     them kept. Nothing when the downloads are not kept (``us_data.fred_ahead``).
     """
     with chart_ending(config.end), downloads_of(US_FRED_TOGETHER):
-        fred_ahead([*us_chart_series(config, market_config("us", config, quiet=True)), *us_rate_series(config), *us_payments_series(config)])
+        fred_ahead(_us_fred_series(config))
+
+
+def _us_fred_series(config: PlotConfig) -> list[tuple]:
+    """The U.S. chart's FRED series ``us_fred_ahead`` asks together, as ``us_data.fred_ahead`` takes them (``config`` the chart's own)."""
+    return [*us_chart_series(config, market_config("us", config, quiet=True)), *us_rate_series(config), *us_payments_series(config)]
+
+
+def listed_ahead(config: PlotConfig) -> dict[str, list[tuple]]:
+    """The requests a drawing of ``config`` lists before it draws, by nation, for the wait line to count (batch 53.4):
+    the U.S. chart's FRED series asked together (``us_fred_ahead``), each by the key its request is kept under, those
+    with no recent part to ask left out. None when the downloads are not kept, since nothing is then asked together.
+
+    Found live 2026-12-16: four nations with their rates and --payments
+    expected 10 s and took 43 s, a drawing of the default charts just before
+    having taught the U.S. chart's requests, the series the options add to
+    them uncounted. Pure: read from the baked files, asking nothing.
+    """
+    if not config.show_us or not download_cache_on():
+        return {}
+    us = config.for_nation("us")
+    with chart_ending(us.end):
+        return {"us": fred_ahead_keys(_us_fred_series(us))}
 
 
 @_with_chart_end

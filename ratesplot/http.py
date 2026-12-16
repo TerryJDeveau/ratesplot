@@ -1834,7 +1834,7 @@ def fetch_fred_csv(series_id: str, *, since: pd.Timestamp | None = None) -> pd.D
     if since is not None:
         # Asked with the others waiting for FRED's turn (batch 54.8 (a), below).
         # Callers modify the frame they get, so each receives its own copy of the cached one.
-        return _cached(_fred_key(series_id, since), partial(_fred_answer, _FredAsked(series_id, since))).copy()
+        return _cached(fred_key(series_id, since), partial(_fred_answer, _FredAsked(series_id, since))).copy()
     url = f"{FRED_CSV_URL}?id={series_id}"
 
     def attempt() -> pd.DataFrame:
@@ -1850,8 +1850,8 @@ def fetch_fred_csv(series_id: str, *, since: pd.Timestamp | None = None) -> pd.D
     return _cached(("fred", series_id), download).copy()
 
 
-def _fred_key(series_id: str, since: pd.Timestamp) -> tuple:
-    """The cache key of FRED series ``series_id``'s values from ``since`` on (``fetch_fred_csv``)."""
+def fred_key(series_id: str, since: pd.Timestamp) -> tuple:
+    """The cache key of FRED series ``series_id``'s values from ``since`` on (``fetch_fred_csv``; the wait line's list, batch 53.4)."""
     return ("fred", series_id, f"{since:%Y-%m-%d}")
 
 
@@ -2056,7 +2056,7 @@ def fetch_fred_together(wanted: Iterable[tuple[str, pd.Timestamp]]) -> None:
     """
     if not download_cache_on():
         return
-    pending = [(series_id, since) for series_id, since in dict.fromkeys(wanted) if not download_is_kept(_fred_key(series_id, since))]
+    pending = [(series_id, since) for series_id, since in dict.fromkeys(wanted) if not download_is_kept(fred_key(series_id, since))]
     if len(pending) < 2:
         return  # one is asked when it is read
     entries = [_FredAsked(series_id, since) for series_id, since in pending]
@@ -2066,7 +2066,7 @@ def fetch_fred_together(wanted: Iterable[tuple[str, pd.Timestamp]]) -> None:
     try:
         for asked in entries:
             with contextlib.suppress(Exception):
-                _cached(_fred_key(asked.series_id, asked.since), partial(_fred_answer, asked))
+                _cached(fred_key(asked.series_id, asked.since), partial(_fred_answer, asked))
     finally:
         _log_state.ahead = False
         with _fred_waiting_lock:

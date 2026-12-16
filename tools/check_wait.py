@@ -91,8 +91,8 @@ def check_figures(check) -> None:
     check("a settings file's nonsense left out", read.chart == wait.STARTING_CHART_SECONDS and read.start == wait.STARTING_START_SECONDS
           and read.late == wait.STARTING_LATE_SECONDS and read.hosts["a.example"] == 2.0 and "b.example" not in read.hosts
           and read.asked["de"] == {"a.example": 2} and read.asked["uk"] == wait._STARTING_ASKED["uk"], read.to_saved())
-    check("… a nation's requests and those always asked read back as keys (53.1)",
-          read._keys == {("uk", True): {key(HOST_A, "1")}} and read._always == {key(HOST_A, "1")}, (read._keys, read._always))
+    check("… a nation's requests and those always asked read back as keys (53.1), taught with no option (53.4)",
+          read._keys == {("uk", True): {frozenset(): {key(HOST_A, "1")}}} and read._always == {key(HOST_A, "1")}, (read._keys, read._always))
     check("no settings at all: the starting figures", wait.Figures(["a list"]).to_saved() == saved)
     figures = wait.Figures({"hosts": {"a.example": 1.0, "b.example": 1.0}})
     a, b = key(HOST_A, "1"), key(HOST_B, "2")
@@ -310,7 +310,8 @@ def check_together(check) -> None:
     payments = starting.expected_requests(["us"], options={"payments"})
     seconds = wait.downloads_seconds(payments, "us") - wait.downloads_seconds(starting.expected_requests(["us"]), "us")
     check("… the two asked alone in the U.S. chart's turn, after its request of many", abs(seconds - 18.0) < 1.0, seconds)
-    check("… not with a count a drawing taught", figures.expected_requests(["us"], options={"payments"}) == figures.expected_requests(["us"]))
+    taught = wait.Figures({"hosts": {fred_host: 9.0}, "asked": {"us": {fred_host: 4}}, "asked_options": {"us": ["payments"]}})
+    check("… not with a count a drawing taught with the option (53.4)", taught.expected_requests(["us"], options={"payments"}) == taught.expected_requests(["us"]))
     downloads = SimpleNamespace(requests=[], asked={}, quote_seconds=0.0, failed={}, together={})
     fixed = wait.Wait(starting, ["us"], pixels, options={"payments"})
     fixed.began_work(downloads)
@@ -318,6 +319,115 @@ def check_together(check) -> None:
     fixed.remaining()
     check("… a series asked whole ending takes off one counted alone",
           fixed._expected[fred_host].count(("us", wait._ALONE, 9.0)) == 1 and fixed._expected[fred_host].count(("us", None, 9.0)) == 11, fixed._expected[fred_host])
+
+
+def check_options_kept(check) -> None:
+    """A nation's requests kept with the options that taught them, and the U.S. chart's list (53.4)."""
+    fred_host = http.FRED_HOST
+    pixels = DEFAULT_CANVAS_PX[0] * DEFAULT_CANVAS_PX[1]
+    check("the options that add requests include the yield axis's policy rates, mortgages and inflation",
+          wait.options_of(parse_args(["--policy", "--mortgages", "--inflation", "--payments"])) == {"policy", "mortgages", "inflation", "payments"},
+          wait.options_of(parse_args(["--policy", "--mortgages", "--inflation", "--payments"])))
+    a, b, c, d = fred("A"), fred("B"), fred("C"), fred("D")
+    whole = fred("BOPTEXP", None)
+    treasury = key(HOST_A, "treasury")
+    figures = wait.Figures({"hosts": {fred_host: 9.0, "a.example": 1.0}})
+    figures.learn([], {"us": {a, b, treasury}}, None, [], [])
+    figures.learn([], {"us": {a, b, c, whole, treasury}}, None, [], [], options={"payments"})
+    check("a nation's requests kept for each set of options", figures._keys[("us", True)] == {frozenset(): {a, b, treasury}, frozenset({"payments"}): {a, b, c, whole, treasury}},
+          figures._keys)
+    plain = figures.expected_requests(["us"])
+    check("… a drawing with none expects those taught with none", {each for _n, each, _s in plain[fred_host]} == {a, b}, plain)
+    paid = figures.expected_requests(["us"], options={"payments"})
+    check("… one with the option, those taught with it", {each for _n, each, _s in paid[fred_host]} == {a, b, c, whole}, paid)
+    more = figures.expected_requests(["us"], options={"payments", "policy"})
+    check("… one with more options, those of the nearest set it adds to, and the table's for the rest",
+          {each for _n, each, _s in more[fred_host]} == {a, b, c, whole}, more)
+    figures.learn([], {"us": {a}}, None, [], [], options={"policy"})
+    nearest = figures.expected_requests(["us"], options={"policy", "inflation"})
+    check("… the nearest is the one with most of the drawing's options",
+          {each for _n, each, _s in nearest[fred_host]} == {a}, nearest)
+    fewer = figures.expected_requests(["us"], options={"inflation"})
+    check("… those taught with none are within any drawing's", {each for _n, each, _s in fewer[fred_host]} == {a, b}, fewer)
+    other = wait.Figures({"hosts": {fred_host: 9.0}})
+    other.learn([], {"us": {c}}, None, [], [], options={"payments"})
+    other.learn([], {"us": {d}}, None, [], [], options={"policy"})
+    newest = other.expected_requests(["us"], options={"inflation"})
+    check("… none within the drawing's: the newest", newest == {fred_host: [("us", d, 9.0)]}, newest)
+    # Found live 2026-12-16: the default charts drawn, then the U.S. with options; its known requests kept, the
+    # options' FRED series counted from the drawing's list and the table.
+    default = wait.Figures({"hosts": {fred_host: 9.0, "a.example": 1.0}})
+    default.learn([], {"us": {a, b, treasury}}, None, [], [])
+    http.enable_download_cache(max_age_seconds=3600)
+    try:
+        with http._download_cache_lock:
+            for each in (a, b, treasury):
+                http._download_cache[each] = (time.monotonic(), time.time(), "body")
+        options = {"payments", "policy"}
+        before = default.expected_requests(["us"], options=options)
+        check("… before 53.4's list: the default charts' requests kept, the options' two asked alone the table's",
+              before == {fred_host: [("us", wait._ALONE, 9.0)] * 2}, before)
+        listed = {"us": [a, c, d]}
+        after = default.expected_requests(["us"], options=options, listed=listed)
+        check("… with the drawing's list: the new series it asks together counted too, the kept ones not",
+              sorted(after[fred_host], key=repr) == sorted([("us", c, 9.0), ("us", d, 9.0), ("us", wait._ALONE, 9.0), ("us", wait._ALONE, 9.0)], key=repr), after)
+        seconds = wait.Wait(default, ["us"], pixels, options=options, listed=listed)._downloads_left()
+        check("… a request of many for the two, then the two asked alone: 27 s", abs(seconds - 27.0) < 1e-9, seconds)
+        dropped = default.expected_requests(["us"], listed={"us": [a]})
+        check("… a series the list no longer names, asked together, not counted", dropped == {}, dropped)
+    finally:
+        with http._download_cache_lock:
+            http._download_cache.clear()
+    starting = wait.Figures()
+    listed = {"us": [c, d, fred("E")]}
+    counted = starting.expected_requests(["us"], options={"payments"}, listed=listed)
+    check("a nation not yet drawn, with a list: its count's FRED requests replaced by the list, the table's asked alone kept",
+          sorted(counted[fred_host], key=repr) == sorted([("us", c, 9.0), ("us", d, 9.0), ("us", fred("E"), 9.0), ("us", wait._ALONE, 9.0), ("us", wait._ALONE, 9.0)], key=repr)
+          and {host: len(each) for host, each in counted.items() if host != fred_host} == {host: count for host, count in wait._STARTING_ASKED["us"].items() if host != fred_host},
+          counted)
+    taught = wait.Figures({"asked": {"us": {fred_host: 13, "a.example": 1}}, "asked_options": {"us": ["payments"]}})
+    again = taught.expected_requests(["us"], options={"payments"}, listed=listed)
+    check("… a count taught with the option: its two asked alone counted once, from the table",
+          [kind for _n, kind, _s in again[fred_host]].count(wait._ALONE) == 2 and len(again[fred_host]) == 5 and len(again["a.example"]) == 1, again)
+    check("… with no list (the downloads not kept): the count as it was", len(taught.expected_requests(["us"], options={"payments"})[fred_host]) == 13)
+    # Written and read back (the window's settings file).
+    saved = figures.to_saved()
+    check("the newest requests saved with their options, the count with its own",
+          saved["request_options"] == {"us": ["policy"]} and "asked_options" not in default.to_saved()
+          and saved["asked_options"] == {"us": ["policy"]}, (saved.get("request_options"), saved.get("asked_options")))
+    read = wait.Figures(saved)
+    check("… and read back: the same", read.to_saved() == saved and read._keys == {("us", True): {frozenset({"policy"}): {a}}}, read.to_saved())
+    nonsense = wait.Figures({"requests": {"us": [wait._key_saved(a)]}, "request_options": {"us": "policy"}, "asked": {"us": {fred_host: 3}}, "asked_options": {"us": [1]}})
+    check("… options that are not a list of names: that nation's requests and count left out",
+          nonsense._keys == {} and nonsense.asked["us"] == wait._STARTING_ASKED["us"], (nonsense._keys, nonsense.asked["us"]))
+    # The U.S. chart's list is the keys us_fred_ahead asks, with the downloads kept; none without them.
+    from ratesplot import plotting, us_data
+
+    asked: list[tuple] = []
+    real = us_data.fetch_fred_together
+    us_data.fetch_fred_together = lambda wanted: asked.extend(http.fred_key(series_id, since) for series_id, since in wanted)
+    http.enable_download_cache(max_age_seconds=3600)
+    try:
+        for tokens in ([], ["--payments", "--policy", "--mortgages", "--inflation", "-p"], ["-u", "--e:2020-12-31"]):
+            config = parse_args(["--no-gui", *tokens])
+            asked.clear()
+            plotting.us_fred_ahead(config.for_nation("us"))
+            listed = plotting.listed_ahead(config).get("us", [])
+            check(f"the U.S. chart's list is what us_fred_ahead asks ({' '.join(tokens) or 'the default charts'}: {len(listed)})",
+                  listed == list(dict.fromkeys(asked)) and all(each[0] == "fred" and len(each) == 3 for each in listed), (listed, asked))
+        check("… a chart without the U.S.: no list", plotting.listed_ahead(parse_args(["--no-gui", "-c"])) == {})
+        with http._download_cache_lock:
+            kept = http._download_cache
+            http._download_cache = None
+        try:
+            check("… the downloads not kept: no list", plotting.listed_ahead(parse_args(["--no-gui"])) == {})
+        finally:
+            with http._download_cache_lock:
+                http._download_cache = kept
+    finally:
+        us_data.fetch_fred_together = real
+        with http._download_cache_lock:
+            http._download_cache.clear()
 
 
 def check_record(check) -> None:
@@ -577,7 +687,7 @@ def main() -> int:
     # requests of check_noted (a.example, b.example) were kept until batch 41.2: a folder of its own.
     temp_folders.begin(temp_folders.keep_asked())
     http.enable_last_good_copies(temp_folders.make("check_wait_copies"))
-    for group in (check_words, check_figures, check_sum, check_together, check_steady, check_noted, check_line_of_drawings, check_record):
+    for group in (check_words, check_figures, check_sum, check_together, check_options_kept, check_steady, check_noted, check_line_of_drawings, check_record):
         print(f"-- {group.__doc__.splitlines()[0]}")
         try:
             group(check)
