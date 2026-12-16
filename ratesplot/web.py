@@ -459,6 +459,10 @@ _FLAG_FIELD_PX = 170
 # the page's 16 px to the rem: its boxes start under the flag's text.
 _INDENT_KEY = "ratesplot-indent-"
 _INDENT_REM = 1.4
+# A nation's heading and its master currency box in one row (batch 54.4): the row's container's key starts with this,
+# and the page's style rules the row's foot as a heading's grey divider is (Streamlit's, measured in Chrome: 2 px,
+# #a3a8b8, 8 px under the text), so the rule spans the sidebar whether the box sits beside the heading or wraps under it.
+_NATION_HEAD_KEY = "ratesplot-nation-head-"
 # How much of the theme's text colour a tip's background takes, set apart
 # from the sidebar's (batch 46.1, _INFO_ICON_STYLE).
 TIP_SHADE_PERCENT = 8
@@ -2539,9 +2543,12 @@ def _nation_controls(bar, nation: Nation) -> None:
     order (``frontend.panel_lists``), then its axis limits as in the window: the yield axis's Max above
     its Min, beside the right axis's Top above its Bottom (Terry, 2026-10-12;
     ``LIMIT_COLUMNS``), each field with its unit and its "All" box on its
-    right (batch 18, ``_limit_control``).
+    right (batch 18, ``_limit_control``). The master currency's box beside the heading, as in the window (batch 54.4),
+    wrapping under it where the sidebar is too narrow; after the limits before.
     """
-    bar.subheader(f"{nation.name} only", divider="gray")
+    head = bar.container(key=_NATION_HEAD_KEY + nation.key, horizontal=True, vertical_alignment="center")
+    head.subheader(f"{nation.name} only", width="content")
+    _master_control(head, nation)
     for option in panel_lists(nation):
         if option.editor == "levels":
             _levels_control(bar, option, nation)
@@ -2552,7 +2559,6 @@ def _nation_controls(bar, nation: Nation) -> None:
     for row in zip(*LIMIT_COLUMNS):  # (max, top), then (min, bottom)
         for column, name in zip(bar.columns(2), row):
             _limit_control(column, nation, by_name(name))
-    _master_control(bar, nation)
 
 
 def _master_box(nation: Nation) -> str:
@@ -3153,13 +3159,14 @@ div[role="tooltip"]:has(> div[data-testid="stTooltipContent"])::after { top: 100
 @keyframes ratesplot-wait-turn { to { transform: rotate(360deg); } }
 section[data-testid="stSidebar"][aria-expanded="true"] { max-width: min(SIDEBAR_WIDEST_PXpx, 90vw) !important; }
 [class*="st-key-INDENT_KEY"] { padding-left: INDENT_REMrem; box-sizing: border-box; }
+[class*="st-key-NATION_HEAD_KEY"] { border-bottom: 2px solid #a3a8b8; padding-bottom: 8px; }
 [data-testid="stTab"] { padding: 0 0.6rem; }
 [data-testid="stMainBlockContainer"] { padding-top: MAIN_TOP_REMrem; }
 [data-testid="stCheckbox"] label:has(input:enabled:not(:checked)) > div:not([data-testid]) {
   border-color: rgb(from currentColor r g b / BOX_EDGE_ALPHA);
 }
 [data-testid="stTab"][aria-selected="true"] { background-color: SELECTED_GROUND; color: #262730; border-radius: 0.3rem 0.3rem 0 0; }
-</style>""".replace("SIDEBAR_WIDEST_PX", str(SIDEBAR_WIDEST_PX)).replace("INDENT_KEY", _INDENT_KEY).replace("INDENT_REM", str(_INDENT_REM)).replace(
+</style>""".replace("SIDEBAR_WIDEST_PX", str(SIDEBAR_WIDEST_PX)).replace("NATION_HEAD_KEY", _NATION_HEAD_KEY).replace("INDENT_KEY", _INDENT_KEY).replace("INDENT_REM", str(_INDENT_REM)).replace(
     "TIP_SHADE_PERCENT", str(TIP_SHADE_PERCENT)).replace("TIP_BRIDGE_PX", str(TIP_BRIDGE_PX)).replace("SELECTED_GROUND", SELECTED_GROUND).replace(
     "MAIN_TOP_REM", str(MAIN_TOP_REM)).replace("BOX_EDGE_ALPHA", str(BOX_EDGE_ALPHA))
 _WAIT_ICON = f'<div class="ratesplot-wait-icon" style="color: {WAIT_COLOUR}"></div>'

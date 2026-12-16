@@ -1,12 +1,12 @@
 # The master currency
 
-Each chart draws its amounts (debt, GDP, interest and the balance of payments, their levels, per person, and their projections to today) in its own nation's currency. With a master currency, every chart drawn with it draws them in that one currency instead, so that the nations' curves read in one unit.
+Each chart draws its amounts (debt, GDP, interest and the balance of payments, their levels, per person, and their projections to today) in its own nation's currency. With a master currency, every chart drawn with it draws them in that one currency instead, so that the nations' curves read in one unit. The [exchange rates](?help=exchange-rates) are quoted in it too: on the master's own chart against every other currency ticked, as without a master, and on every other chart one line, the master per unit of that chart's currency ("USD per CAD" on Canada's chart under USD).
 
 ## The box
 
-In each nation's panel, "Use CAD as the master currency" (with that nation's own currency). One box at most is ticked: ticking one unticks the others. On the command line it is `--master:CODE`, at least `--mas` (`--ma` is shared with `--max`): `--master:USD`, with `CAD`, `GBP`, `EUR`, `JPY`, `AUD`, `DKK`, `NOK`, or `US$`, `C$`, `£`, `€`, `¥`, `A$`, `DKr`, `NKr`, in either case. There is no nation's own form (`--us:master` is refused): the master is every chart's.
+In each nation's panel, beside its title ("Canada only"), "Use CAD as the master currency" (with that nation's own currency). One box at most is ticked: ticking one unticks the others. On the command line it is `--master:CODE`, at least `--mas` (`--ma` is shared with `--max`): `--master:USD`, with `CAD`, `GBP`, `EUR`, `JPY`, `AUD`, `DKK`, `NOK`, or `US$`, `C$`, `£`, `€`, `¥`, `A$`, `DKr`, `NKr`, in either case. There is no nation's own form (`--us:master` is refused): the master is every chart's.
 
-The box is greyed, keeping its tick, while fewer than two nations are ticked, while [% of GDP](?help=percent-of-gdp) is in effect (a share of GDP is in no currency), and while no chart draws debt, GDP or interest. A nation unticked keeps its box's tick, and its currency is not applied while it isn't drawn. The command line leaves out a master that changes nothing, and a command line that gives one says so in the log.
+The box is greyed, keeping its tick, while fewer than two nations are ticked, and, unless the exchange rates are drawn, while [% of GDP](?help=percent-of-gdp) is in effect (a share of GDP is in no currency) and while no chart draws debt, GDP or interest. With the exchange rates drawn it changes only them under % of GDP, or with no amount drawn. A nation unticked keeps its box's tick, and its currency is not applied while it isn't drawn. The command line leaves out a master that changes nothing, and a command line that gives one says so in the log.
 
 ## The conversion
 

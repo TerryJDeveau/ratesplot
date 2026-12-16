@@ -91,13 +91,12 @@ from .config import (
     POPULATION_STYLE,
     POPULATION_TITLE,
     FX_AXIS_LABEL,
-    FX_AXIS_LABEL_REBASED,
+    FX_AXIS_LABEL_EACH,
     FX_COLOURS,
     FX_LABEL,
-    FX_REBASED_EACH,
     FX_STYLE,
     FX_TITLE,
-    FX_TITLE_REBASED,
+    FX_TITLE_MANY,
     PROJECTION_ALPHA,
     SEASONALLY_ADJUSTED_NATIONS,
     SERIES_KINDS,
@@ -1480,57 +1479,51 @@ def _extra_curves(
 
 
 def _fx_curves(key: str, config: PlotConfig) -> tuple[ExtraCurve, ...]:
-    """Nation ``key``'s exchange rates for --fx (batch 14.2): units of its currency per unit of each other ticked nation's (``PlotConfig.fx_currencies``, ``fx.units_per_unit``); none without --fx.
+    """Nation ``key``'s exchange rates for --fx (batch 14.2): units of the reference currency per unit of each other (``PlotConfig.fx_reference``, ``fx.units_per_unit``); none without --fx.
 
     Terry, 2026-10-06: "the exchange rates of all the tabbed nations against
     the current tab's currency, on a dimensionless log scale on the right".
-    One currency: its rate as quoted, "CAD per USD". Two or more: each at 100
-    on its first date in the window (the plan's 14.2), so the axis compares
-    their rises and falls and --reg gives each one's in %/yr. All on one
-    axis (``ExtraCurve.axis_group``). The coverage warning names one where
-    the chart begins before it (the euro's from 1948-06-21).
+    Each as quoted, "CAD per USD" (batch 54.2; Terry, 2026-12-15: "not
+    normalized to 100 at the start of the time window"; each was set to 100
+    from 14.2 to 54.2 where two or more were drawn), so --reg gives each
+    one's rise or fall in %/yr. The reference is the chart's own currency, or
+    the master's under a master, where a chart in another currency draws one
+    line, the master per unit of its own. All on one axis
+    (``ExtraCurve.axis_group``), its label the rate's with one line, "CAD per
+    Unit of Each Currency" with more. The coverage warning names one where
+    the chart begins before it (the euro's from 1948-06-21). Each line in its
+    other currency's colour, so it keeps it on every chart.
     """
     if not config.fx:
         return ()
     nation = nation_by_key(key)
-    own = nation.currency
-    others = config.fx_currencies(key)
+    reference, others = config.fx_reference(key)
     if not others:
         print(f"  Note: --fx draws nothing on {nation.name}'s chart: no other nation ticked is in another currency.")
         return ()
     rates: dict[str, pd.Series] = {}
     for other in others:
-        values = units_per_unit(own, other, until=config.end)  # Valet's days after FRED's last, to the End (batch 51.1)
-        label = FX_LABEL.format(own=own, other=other)
+        values = units_per_unit(reference, other, until=config.end)  # Valet's days after FRED's last, to the End (batch 51.1)
+        label = FX_LABEL.format(own=reference, other=other)
         if values.empty:
             print(f"  Warning: no exchange rate of {label}; it is not drawn.")
             continue
         warn_series_coverage(config.start, {f"{label} (--fx)": values.index[0]})
         rates[other] = values
-    rebased = len(rates) > 1
-    firsts = {other: _first_in_window(values, config) for other, values in rates.items()}
-    shared_first = set(firsts.values())
-    base_words = (
-        f"{next(iter(shared_first)):%Y-%m-%d}" if len(shared_first) == 1 and None not in shared_first else FX_REBASED_EACH
-    )
+    many = len(rates) > 1
     curves = []
     for other, values in rates.items():
-        label = FX_LABEL.format(own=own, other=other)
-        unit = label
-        if rebased:
-            first = firsts[other] if firsts[other] is not None else values.index[0]
-            values = values / float(values.loc[first]) * 100.0
-            unit = f"index, {first:%Y-%m-%d} = 100"
+        label = FX_LABEL.format(own=reference, other=other)
         curves.append(
             ExtraCurve(
                 values,
                 label=label,
-                title=FX_TITLE_REBASED if rebased else FX_TITLE,
-                axis_label=FX_AXIS_LABEL_REBASED.format(base=base_words) if rebased else FX_AXIS_LABEL.format(own=own, other=other),
+                title=FX_TITLE_MANY if many else FX_TITLE,
+                axis_label=FX_AXIS_LABEL_EACH.format(own=reference) if many else FX_AXIS_LABEL.format(own=reference, other=other),
                 style=FX_STYLE | {"color": FX_COLOURS[other]},
-                value_format=format_index if rebased else format_fx,
+                value_format=format_fx,
                 tick_format=format_index_tick,
-                export_axis=FX_AXIS_PREFIX + unit,
+                export_axis=FX_AXIS_PREFIX + label,
                 kind="fx",
                 axis_group="fx",
             )

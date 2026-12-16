@@ -271,28 +271,38 @@ def check_master() -> None:
     print("-- the master currency's boxes")
     base_payloads, base_flags = choices_from_config(PlotConfig())
     boxes = nation_boxes()
+    currencies = {name: next(nation.currency for nation in NATIONS if nation.key == key) for name, key in boxes.items()}
     combinations = disagreements = greyed_seen = 0
     first_disagreement = None
     for ticked in some_nations_ticked(boxes):  # one at least: the window keeps one nation ticked
-        for debt, gdp, interest, relative in itertools.product((False, True), repeat=4):
-            flags = {**base_flags, **dict(zip(boxes, ticked)), "debt": debt, "gdp": gdp, "interest": interest, "relative": relative}
-            # Plan 30.2: "Greyed while fewer than two nations are ticked, while -r has effect, and while no chart draws an amount".
-            greyed = sum(ticked) < 2 or (relative and (debt or interest)) or not (debt or gdp or interest)
+        # The exchange rates drawn: --fx with a second currency ticked (``options.fx_idle_reason``).
+        two_currencies = len({currencies[name] for name, on in zip(boxes, ticked) if on}) > 1
+        for debt, gdp, interest, relative, fx in itertools.product((False, True), repeat=5):
+            flags = {**base_flags, **dict(zip(boxes, ticked)), "debt": debt, "gdp": gdp, "interest": interest, "relative": relative,
+                     "fx": fx}
+            # Plan 30.2: "Greyed while fewer than two nations are ticked, while -r has effect, and while no chart draws an amount";
+            # batch 54.2: not for the last two while the exchange rates are drawn, which the master is the reference of.
+            greyed = sum(ticked) < 2 or (not (fx and two_currencies) and ((relative and (debt or interest)) or not (debt or gdp or interest)))
             reason = greyed_reason(MASTER, base_payloads, flags)
             combinations += 1
             greyed_seen += greyed
             if greyed != (MASTER in idle_choices(base_payloads, flags)) or greyed != bool(reason):
                 disagreements += 1
-                first_disagreement = first_disagreement or (ticked, debt, gdp, interest, relative, reason)
+                first_disagreement = first_disagreement or (ticked, debt, gdp, interest, relative, fx, reason)
     check(f"{combinations} combinations of nations and curves ({greyed_seen} greyed): greyed by the plan's rules, a reason exactly there",
           disagreements == 0, first_disagreement)
     two = {**base_flags, "cdn": True, "us": True}
     for label, flags, expected in (
         ("one nation", {**base_flags, "cdn": True, "us": False}, "only one nation's chart is drawn"),
         ("% of GDP", {**two, "relative": True}, "% of GDP is in effect, and a share of GDP is in no currency"),
-        ("no amount", {**two, "debt": False, "gdp": False, "interest": False}, "no chart draws debt, GDP or interest, the amounts it converts"),
+        ("no amount", {**two, "debt": False, "gdp": False, "interest": False}, "no chart draws debt, GDP, interest or exchange rates, the amounts it converts and the rates it quotes"),
+        ("% of GDP with --fx", {**two, "relative": True, "fx": True}, None),
+        ("no amount with --fx", {**two, "debt": False, "gdp": False, "interest": False, "fx": True}, None),
+        ("no amount with --fx, one currency", {**base_flags, "cdn": False, "us": False, "germany": True, "france": True, "debt": False, "gdp": False, "interest": False,
+                                              "fx": True}, "no chart draws debt, GDP, interest or exchange rates, the amounts it converts and the rates it quotes"),
     ):
-        check(f"{label}: {expected}", greyed_reason(MASTER, base_payloads, flags) == expected, greyed_reason(MASTER, base_payloads, flags))
+        check(f"{label}: {expected or 'offered'}", (greyed_reason(MASTER, base_payloads, flags) or None) == expected,
+              greyed_reason(MASTER, base_payloads, flags))
     nations = {nation.key: nation for nation in NATIONS}
     usd = {**base_payloads, MASTER: "USD"}
     check("USD ticks the U.S. box alone", [key for key, nation in nations.items() if master_ticked(usd, nation)] == ["us"])

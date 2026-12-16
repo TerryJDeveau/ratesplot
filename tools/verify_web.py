@@ -2417,6 +2417,22 @@ def check_batch30(check: Check) -> None:
     check("a box in each nation's section shown, its own currency's code, none ticked, none greyed", not at.exception
           and labels == ["Use CAD as the master currency", "Use USD as the master currency"]
           and ticks(at) == {"cdn": (False, False), "us": (False, False)}, (labels, ticks(at)))
+
+    def heading_rows(node) -> dict[str, list]:
+        """Each nation's heading row (batch 54.4, ``web._NATION_HEAD_KEY``): wrapping, horizontal; its elements, in order."""
+        rows = {}
+        for child in getattr(node, "children", {}).values():
+            proto = getattr(child, "proto", None)
+            if proto is not None and str(getattr(proto, "id", "")).count(web._NATION_HEAD_KEY):
+                flex = proto.flex_container
+                rows[proto.id.rsplit(web._NATION_HEAD_KEY, 1)[1]] = [flex.direction == flex.HORIZONTAL, flex.wrap] + [
+                    getattr(element, "key", None) or element.value for element in child.children.values()]
+            rows |= heading_rows(child)
+        return rows
+
+    # Batch 54.4 (Terry, 2026-12-15): the box beside "<nation> only", in a row that wraps on a narrow sidebar.
+    check("each nation's box beside its heading, in one row that wraps", heading_rows(at.sidebar) == {
+        "cdn": [True, True, "Canada only", "master:cdn:"], "us": [True, True, "United States only", "master:us:"]}, heading_rows(at.sidebar))
     at.checkbox(key="master:us:").check().run()
     check("the U.S.' ticked: --master:USD, Canada's left unticked", not at.exception and master_of(at) == "USD"
           and "--master:USD" in address(at) and ticks(at) == {"cdn": (False, False), "us": (True, False)}, (address(at), ticks(at)))
@@ -2574,6 +2590,12 @@ def check_batch142(check: Check) -> None:
           and "--fx" in address(at).split() and config_from_choices(*sort_tokens(address(at).split())[:2]).fx,
           (address(at), ticked(at)))
     check("its box enabled with two nations", not at.checkbox(key="flag:fx").disabled)
+    # Batch 54.2: the master's boxes live with the rates alone (no amount drawn); USD ticked, Canada's chart one line.
+    check("the master's boxes live with the rates alone", not at.checkbox(key="master:cdn:").disabled
+          and not at.checkbox(key="master:us:").disabled)
+    at.checkbox(key="master:us:").check().run()
+    check("USD the master with the rates alone: in the address", not at.exception and "--master:USD" in address(at).split(), address(at))
+    at.checkbox(key="master:us:").uncheck().run()
     at.checkbox(key="flag:cpi").check().run()
     check("“Price index (CPI)” ticked: the rates kept", not at.exception and ticked(at) == (False, True, False, True), ticked(at))
     at.checkbox(key="flag:population").check().run()

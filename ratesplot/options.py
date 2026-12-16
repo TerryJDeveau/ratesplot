@@ -1361,16 +1361,18 @@ OPTIONS: tuple[Option, ...] = (
     # tabbed nations against the current tab's currency, on a dimensionless
     # log scale on the right"): on each chart, units of its currency per unit
     # of each other ticked nation's (``PlotConfig.fx_currencies``), on an axis
-    # of their own, one kind of unit however many (``right_axis_kinds``); two or
-    # more each at 100 on its first date drawn. A flag, off until named, and a
+    # of their own, one kind of unit however many (``right_axis_kinds``), each
+    # as quoted (batch 54.2; each at 100 on its first date drawn where two or
+    # more were, from 14.2 to 54.2), the master's on every chart but its own
+    # (``PlotConfig.fx_reference``). A flag, off until named, and a
     # series under the series rule (batch 38.2). "--fx", since --cur already
     # means the latest values (the plan's 14.2).
     Option(
         "fx", Kind.FLAG, ("fx",), "extra", "--fx / --no-fx",
         "the exchange rates of the other nations\nticked against each chart's currency, in\n"
-        "its units per unit of each (\"CAD per\nUSD\"), on a log axis of their own; two\nor more "
-        "each at 100 on its first date\ndrawn; FRED's daily rates from 1971, the\nolder ones before "
-        "them; with --cpi or\n--population only when no debt, GDP,\ninterest or --payments is drawn",
+        "its units per unit of each (\"CAD per\nUSD\"), each as quoted, on a log axis of\n"
+        "their own; with --master, every chart\nbut the master's draws one, the master's\nunits per unit of its own; FRED's daily\n"
+        "rates from 1971, the older ones before\nthem; with --cpi or --population only\nwhen no debt, GDP, interest or\n--payments is drawn",
         names=("fx",), shortest=2, label="Exchange rates", panel="curves", topic="exchange-rates",
     ),
     # Curve sub-options: debt and interest by level of government ("--d:" is
@@ -1553,12 +1555,12 @@ OPTIONS: tuple[Option, ...] = (
     # the master currency", ``editor`` "master"), not in the column
     # (``panel`` "nation", which no block of the column has). At least
     # "mas": "--ma" is shared with --max; --currency would have made --cur
-    # ambiguous with --current.
+    # ambiguous with --current. --fx's reference on every chart but its own (batch 54.2, ``PlotConfig.fx_reference``).
     Option(
         "master", Kind.VALUE, ("master_currency",), "units", "--master:CODE / --mas:CODE",
         "every chart's amounts in this currency\n(CAD, USD, GBP, EUR, JPY, AUD, DKK,\nNOK, or C$ US$ £ € ¥ A$ DKr NKr),\n"
         "converted at the rate of its End date,\nwhile a chart in it is drawn with another;\n"
-        "Top and Bottom keep their own; not with -r",
+        "Top and Bottom keep their own; not with\n-r; --fx's rates quoted in it, even with\n-r: one line on each chart but its own",
         names=("master",), shortest=3, parse=parse_master_currency, label="Master currency",
         format=format_master_currency, editor="master", panel="nation", topic="master-currency",
     ),

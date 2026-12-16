@@ -2013,10 +2013,17 @@ class RatesPlotApp:
         They set that chart only;
         the curves' own boxes (yields, spreads, mortgages on or off) stay in
         the column, for both charts (Terry, 2026-10-06: a panel under each
-        tab, ready for more nations). Last, the master currency's box (batch
-        30.2), which is every chart's.
+        tab, ready for more nations). The master currency's box (batch
+        30.2), which is every chart's, in the panel's title, right of "<nation>
+        only" (batch 54.4; Terry, 2026-12-15: "Move the ‘Use XXX as the master
+        currency’ tick box to the same line as the ‘<tab-nation> only’ label,
+        and just to the right of it"); after the limits before.
         """
-        frame = ttk.LabelFrame(tab, text=f"{nation.name} only", padding=(8, 2))
+        frame = ttk.LabelFrame(tab, padding=(8, 2))
+        title = ttk.Frame(frame)
+        ttk.Label(title, text=f"{nation.name} only", style="TLabelframe.Label").grid(row=0, column=0, sticky="w")
+        self._add_master_box(title, nation, column=1)
+        frame.configure(labelwidget=title)
         frame.grid(row=2, column=0, columnspan=2, sticky="ew", pady=(4, 0))
         # Each list a cell, in the order both front ends give them
         # (``frontend.panel_lists``), then the limits: as many to a row as the
@@ -2057,12 +2064,9 @@ class RatesPlotApp:
                 # Top and Bottom wider: an amount may carry its currency's code ("USD1.25t", batch 18.3).
                 self._add_value_control(cell, 0, option, entry_width=9 if axis else 7, pady=1, key=key)
                 self._add_limit_extras(cell, key)
-        master = ttk.Frame(frame)
-        self._add_master_box(master, nation)
-        flow.add(master)
 
-    def _add_master_box(self, cell: ttk.Frame, nation: Nation) -> None:
-        """The master currency's box in ``nation``'s panel (batch 30.2): "Use CAD as the master currency".
+    def _add_master_box(self, cell: ttk.Frame, nation: Nation, column: int = 0) -> None:
+        """The master currency's box in ``nation``'s panel (batch 30.2): "Use CAD as the master currency", from ``column`` of ``cell``.
 
         Terry, 2026-10-28: an option in each nation's block "that says “Use
         XXX as the master currency” (greyed-out when only one nation is
@@ -2076,11 +2080,11 @@ class RatesPlotApp:
         variable = tk.BooleanVar(value=False)
         self.master_vars[nation.key] = variable
         box = ttk.Checkbutton(cell, text=master_label(nation), variable=variable, command=lambda: self._master_ticked(nation))
-        box.grid(row=0, column=0, sticky="w")
+        box.grid(row=0, column=column, sticky="w", padx=(12, 0) if column else 0)
         self.master_boxes[nation.key] = box
         tip = _tooltip_text(option)
         _Tooltip(box, tip, info=True)
-        self._info_mark(cell, nation_choice(nation, option), option, tip).grid(row=0, column=1, sticky="w", padx=(1, 0))
+        self._info_mark(cell, nation_choice(nation, option), option, tip).grid(row=0, column=column + 1, sticky="w", padx=(1, 0))
 
     def _master_ticked(self, nation: Nation) -> None:
         """``nation``'s master currency box ticked or unticked: its currency the master, or none (``frontend.master_text``); the other boxes follow."""

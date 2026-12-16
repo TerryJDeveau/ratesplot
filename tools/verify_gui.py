@@ -2743,6 +2743,20 @@ def check_batch30(check: Check) -> None:
             "jp": "Use JPY as the master currency", "au": "Use AUD as the master currency",
             "fi": "Use EUR as the master currency", "ie": "Use EUR as the master currency",
             "dk": "Use DKK as the master currency", "no": "Use NOK as the master currency"}, labels)
+
+        def title_row(nation) -> list[str]:
+            """The panel's title (its labelwidget): each widget's text, left to right, and whether the box and ⓘ are its own."""
+            panel = next(child for child in app.tabs[nation.key].winfo_children() if isinstance(child, ttk.LabelFrame))
+            title = root.nametowidget(panel.cget("labelwidget"))
+            row = sorted(title.grid_slaves(), key=lambda widget: int(widget.grid_info()["column"]))
+            return [str(widget.cget("text")) for widget in row] + [
+                row[1:] == [app.master_boxes[nation.key], app.info_marks[f"{nation.key}:master"]]]
+
+        # Batch 54.4 (Terry, 2026-12-15: "Move the ‘Use XXX as the master currency’ tick box to the same line as the
+        # ‘<tab-nation> only’ label, and just to the right of it"): the panel's title, the box, its ⓘ.
+        rows = {nation.key: title_row(nation) for nation in NATIONS}
+        check("each box in its panel's title, right of “<nation> only”, its ⓘ after it", all(
+            row == [f"{nation.name} only", labels[nation.key], "ⓘ", True] for nation, row in zip(NATIONS, rows.values())), rows)
         check("none ticked, none greyed with two nations", all(t == (False, False) for t in ticks().values()), ticks())
         tick("us", True)
         check("the U.S.' ticked: --master:USD, the others unticked", "--master:USD" in w.command_tokens()
@@ -3286,15 +3300,34 @@ def check_batch142(check: Check) -> None:
         def labels_on(axes) -> set[str]:
             return {line.get_label() for line in axes.get_lines() if not line.get_label().startswith("_")}
 
-        def fx_axis():
-            return next((axis for axis in app.figures["cdn"][0].axes if "CAD per USD" in labels_on(axis)), None)
+        def fx_axis(key: str = "cdn", label: str = "CAD per USD"):
+            return next((axis for axis in app.figures[key][0].axes if label in labels_on(axis)), None)
 
         axis = fx_axis()
-        check("the exchange rates alone: CAD per USD and CAD per GBP on one axis, at 100 on the Start",
+        # Each as quoted since batch 54.2 (at 100 on the Start from 14.2).
+        check("the exchange rates alone: CAD per USD and CAD per GBP on one axis, each as quoted",
               app.flag_vars["fx"].get() and axis is not None and {"CAD per USD", "CAD per GBP"} <= labels_on(axis)
-              and "= 100" in axis.get_ylabel(), None if axis is None else (labels_on(axis), axis.get_ylabel()))
+              and axis.get_ylabel() == "CAD per Unit of Each Currency (Log Scale)", None if axis is None else (labels_on(axis), axis.get_ylabel()))
         check("its box enabled with three nations", not app.flag_boxes["fx"].instate(["disabled"]))
         check("its chart the written line's", w.written_draws_the_same(("cdn",)))
+        # Batch 54.2 (Terry, 2026-12-15: "on the other national tabs, only show one series: the tab-nation / XXX"): the
+        # master's boxes live with the rates alone, no amount drawn; USD ticked, Canada's chart draws one line.
+        shown = ("cdn", "us", "uk")
+        check("the master's boxes live with the exchange rates alone", not any(app.master_boxes[key].instate(["disabled"]) for key in shown))
+        app.master_vars["us"].set(True)
+        app._master_ticked(next(nation for nation in NATIONS if nation.key == "us"))
+        w.settle()
+        canada, states = fx_axis("cdn", "USD per CAD"), fx_axis("us", "USD per CAD")
+        check("USD the master: Canada's chart USD per CAD alone, the U.S.' USD per CAD and per GBP", "--master:USD" in w.command_tokens()
+              and canada is not None and labels_on(canada) == {"USD per CAD"} and canada.get_ylabel() == "USD per CAD (Log Scale)"
+              and states is not None and labels_on(states) == {"USD per CAD", "USD per GBP"},
+              (w.command_tokens(), canada and labels_on(canada), states and labels_on(states)))
+        check("their charts the written line's", w.written_draws_the_same(shown))
+        app.master_vars["us"].set(False)
+        app._master_ticked(next(nation for nation in NATIONS if nation.key == "us"))
+        w.settle()
+        check("unticked: Canada's chart CAD per USD and per GBP again", "--master" not in " ".join(w.command_tokens())
+              and fx_axis() is not None and {"CAD per USD", "CAD per GBP"} <= labels_on(fx_axis()), w.command_tokens())
         w.tick("cpi", True)
         w.settle()
         index_axis = next((axis for axis in app.figures["cdn"][0].axes if "Consumer price index" in labels_on(axis)), None)
