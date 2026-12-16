@@ -2590,6 +2590,12 @@ def check_batch142(check: Check) -> None:
           and "--fx" in address(at).split() and config_from_choices(*sort_tokens(address(at).split())[:2]).fx,
           (address(at), ticked(at)))
     check("its box enabled with two nations", not at.checkbox(key="flag:fx").disabled)
+    # Batch 54.2: the master's boxes live with the rates alone (no amount drawn); USD ticked, Canada's chart one line.
+    check("the master's boxes live with the rates alone", not at.checkbox(key="master:cdn:").disabled
+          and not at.checkbox(key="master:us:").disabled)
+    at.checkbox(key="master:us:").check().run()
+    check("USD the master with the rates alone: in the address", not at.exception and "--master:USD" in address(at).split(), address(at))
+    at.checkbox(key="master:us:").uncheck().run()
     at.checkbox(key="flag:cpi").check().run()
     check("“Price index (CPI)” ticked: the rates kept", not at.exception and ticked(at) == (False, True, False, True), ticked(at))
     at.checkbox(key="flag:population").check().run()

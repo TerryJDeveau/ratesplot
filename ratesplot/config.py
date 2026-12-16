@@ -1224,11 +1224,16 @@ POPULATION_TITLE = "Population"
 POPULATION_AXIS_LABEL = "Population (Persons, Log Scale)"
 # --fx (batch 14.2; Terry asked 2026-10-06): the exchange rates of the other
 # ticked nations' currencies against the chart's own, as units of its
-# currency per unit of each ("CAD per USD"), on a log axis of their own. One
-# currency: its rate as quoted; two or more: each at 100 on its first date
-# drawn, since the rates differ widely (the plan's 14.2: 157 yen against 0.75
-# pounds per dollar), so the axis reads "Exchange Rates (2000-01-03 = 100, Log
-# Scale)". Each currency in a colour no other curve has (the comparison
+# currency per unit of each ("CAD per USD"), on a log axis of their own, each
+# as quoted (batch 54.2; Terry, 2026-12-15: "show the absolute
+# other-nation/tab-nation exchange rates, not normalized to 100 at the start of
+# the time window"), so with two or more the axis reads "CAD per Unit of Each
+# Currency (Log Scale)". From 14.2 to 54.2 two or more were each set to 100 on
+# its first date drawn, since the rates differ widely (157 yen against 0.75
+# pounds per dollar): the Compare tab's exchange rates are (54.1). Under a
+# master currency the master is the reference on every chart but its own,
+# which draws one line, the master per unit of the chart's currency
+# (``PlotConfig.fx_reference``). Each currency in a colour no other curve has (the comparison
 # chart's colours for the nations are the default yields' blue, red and
 # purple; the Canadian dollar's first try, chocolate, was too near the 2-year
 # yield's orange), thinner than the amounts, a day's rate being jagged; held to
@@ -1242,8 +1247,10 @@ FX_COLOURS = {
 FX_STYLE = {"linewidth": 1.5} | SERIES_KINDS["fx"].drawstyle
 FX_LABEL = "{own} per {other}"
 FX_TITLE = "Exchange Rate"
-FX_TITLE_REBASED = "Exchange Rates"
+FX_TITLE_MANY = "Exchange Rates"
 FX_AXIS_LABEL = "{own} per {other} (Log Scale)"
+FX_AXIS_LABEL_EACH = "{own} per Unit of Each Currency (Log Scale)"
+# Each at 100 on its first date drawn, as --fx drew two or more from 14.2 to 54.2: for the Compare tab's (54.1).
 FX_AXIS_LABEL_REBASED = "Exchange Rates ({base} = 100, Log Scale)"
 # The base where the currencies' first dates drawn differ (one beginning
 # after the Start: the euro's rate in 1948).
@@ -3038,15 +3045,20 @@ class PlotConfig:
         window's and the page's boxes, ``frontend.idle_control_reasons``) the
         first three alone; with one, also a master no chart drawn is in (its
         nation unticked: "its currency is not applied while it is not
-        drawn").
+        drawn"). With --fx drawn (batch 54.2) the master is the exchange
+        rates' reference on every chart but its own (``fx_reference``), under
+        % of GDP and with no amount drawn too: only the amounts' conversion
+        stops there (``master_for``).
         """
         shown = [nation for nation in NATIONS if getattr(self, nation.show_field)]
         if len(shown) < 2:
             return "only one nation's chart is drawn"
-        if self.relative:
+        # The exchange rates drawn: a second currency ticked (``options.fx_idle_reason``).
+        fx = self.fx and len({nation.currency for nation in shown}) > 1
+        if self.relative and not fx:
             return "% of GDP is in effect, and a share of GDP is in no currency"
-        if not self.has_macro_series:
-            return "no chart draws debt, GDP or interest, the amounts it converts"
+        if not self.has_macro_series and not fx:
+            return "no chart draws debt, GDP, interest or exchange rates, the amounts it converts and the rates it quotes"
         if self.master_currency is not None and not any(nation.currency == self.master_currency for nation in shown):
             return f"no chart in {self.master_currency} is drawn"
         return None
@@ -3057,10 +3069,13 @@ class PlotConfig:
         Each chart but those in the master's own currency, while the master
         has effect (``master_brings_nothing``); so under -r, or on charts
         drawing no amount, no rate is asked for (Terry, 2026-10-21: no
-        request a drawing does not need).
+        request a drawing does not need). Those two said here since --fx gives
+        the master effect without them (batch 54.2, ``fx_reference``).
         """
         nation = nation_by_key(key)
         if self.master_currency is None or nation is None or nation.currency == self.master_currency:
+            return None
+        if self.relative or not self.has_macro_series:
             return None
         return None if self.master_brings_nothing is not None else self.master_currency
 
@@ -3212,6 +3227,24 @@ class PlotConfig:
         own = nation_by_key(key).currency
         shown = [nation for nation in NATIONS if getattr(self, nation.show_field)]
         return tuple(dict.fromkeys(nation.currency for nation in shown if nation.currency != own))
+
+    def fx_reference(self, key: str) -> tuple[str, tuple[str, ...]]:
+        """The currency nation ``key``'s exchange rates are quoted in, and those quoted per unit (batch 54.2); no others without --fx.
+
+        Terry, 2026-12-15: "If ‘Use XXX as the master currency’ is ticked, on
+        the XXX national tab show the exchange rate series of all the other
+        nations, but on the other national tabs, only show one series: the
+        tab-nation / XXX." So while the master has effect
+        (``master_brings_nothing``) a chart in another currency draws one
+        rate, the master per unit of its own ("USD per CAD"); a chart in the
+        master's currency, or any chart with no master, its own per unit of
+        each other currency ticked (``fx_currencies``).
+        """
+        own = nation_by_key(key).currency
+        master = self.master_currency if self.master_brings_nothing is None else None
+        if self.fx and master is not None and master != own:
+            return master, (own,)
+        return own, self.fx_currencies(key)
 
     @property
     def has_explicit_macro_limits(self) -> bool:
