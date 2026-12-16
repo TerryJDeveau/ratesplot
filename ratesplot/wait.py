@@ -21,7 +21,10 @@ The time still expected is the sum of the parts, each from the drawings before:
   last time, or its host's. The kinds are a chart reaching today and one ending
   before it, since a chart ending before the baked history's end asks for
   nothing (batch 19.2 (b); found 2026-11-04, a chart ending in 2020 promised
-  50 s, the starting figures, and took 6). The nations are prepared side by
+  50 s, the starting figures, and took 6); and of the same options that add
+  requests (``options_of``), or the nearest, with the table's for the rest,
+  the U.S. chart's FRED series asked together counted from the drawing's own
+  list (``plotting.listed_ahead``; batch 53.4). The nations are prepared side by
   side, a thread each, each nation's requests in turn, and each host's
   requests in turn (``http.host_turn``, ``plotting._download_side_by_side``),
   so this part is the longer of the longest host's sum and the longest
@@ -157,8 +160,9 @@ _ALONE = ("alone",)
 # The requests an option adds to a nation's default chart that cost the most: FRED's, each in a request of its own,
 # 8 to 10 s (measured 2026-12-15, the case terry_1211 of ``tools/wait_audit.py``): with --payments the U.S. trade each
 # month, BOPTEXP and BOPTIMP, asked whole (the trade or the current account's projection reads them); with -p or
-# --population Japan's and Australia's population. Added to a nation's starting count alone: a count a drawing
-# taught, or the requests themselves, hold them already. option -> nation -> [(host, requests, None or _ALONE)].
+# --population Japan's and Australia's population. Added where the drawing's options add to those that taught the
+# nation's count or its requests (batch 53.4): those hold them already. option -> nation -> [(host, requests, None or
+# _ALONE)]. The U.S. chart's FRED series asked together are not here: a drawing lists them (``Wait``'s ``listed``).
 _STARTING_OPTION_ASKED: dict[str, dict[str, list[tuple[str, int, tuple | None]]]] = {
     "payments": {"us": [("fred.stlouisfed.org", 2, _ALONE)]},
     "population": {"jp": [("fred.stlouisfed.org", 1, None)], "au": [("fred.stlouisfed.org", 1, None)]},
@@ -166,8 +170,24 @@ _STARTING_OPTION_ASKED: dict[str, dict[str, list[tuple[str, int, tuple | None]]]
 
 
 def options_of(config: PlotConfig) -> frozenset[str]:
-    """The options of ``config`` that add requests ``_STARTING_OPTION_ASKED`` counts."""
-    return frozenset(name for name, on in (("payments", config.payments), ("population", config.per_capita or config.population)) if on)
+    """The options of ``config`` that add requests to a nation's chart: those ``_STARTING_OPTION_ASKED`` counts, and the
+    yield axis's policy rates, mortgage rates and inflation (batch 53.4), each nation's requests kept with them."""
+    return frozenset(name for name, on in (
+        ("payments", config.payments),
+        ("population", config.per_capita or config.population),
+        ("policy", config.policy_rates),
+        ("mortgages", config.mortgages),
+        ("inflation", config.inflation),
+    ) if on)
+
+
+def _option_names(value: object) -> frozenset[str] | None:
+    """Options as the settings file keeps them (a list of names), or None if ``value`` is not one."""
+    if not isinstance(value, list) or not all(isinstance(name, str) for name in value):
+        return None
+    return frozenset(value)
+
+
 # Below this the words change: "nearly done" rather than "about 0 s".
 _NEARLY_DONE_SECONDS = 1.0
 # Seconds below this, minutes from it (the plan: "seconds below about 90 s").
@@ -321,7 +341,11 @@ class Figures:
     cannot be read is left at its starting figure. The window's file keeps each
     nation's requests too (batch 53.1), so that its first drawing after a
     restart within the hour knows which of them a young copy answers (54.8 (b)),
-    and which are always asked; not their times.
+    and which are always asked; not their times. A nation's requests are kept
+    with the options that taught them (``options_of``, batch 53.4), its count
+    too: found live 2026-12-16, four nations with their rates and --payments
+    expected 10 s and took 43 s, a drawing of the default charts just before
+    having taught the U.S. chart's requests, the options' own uncounted.
     """
 
     def __init__(self, saved: object = None) -> None:
@@ -331,8 +355,11 @@ class Figures:
         self.late = STARTING_LATE_SECONDS  # seconds a chart spends on its quotes and any request of its own
         self.hosts = dict(_STARTING_HOST_SECONDS)  # host -> seconds a request takes (FRED's: a request of one or many)
         self.asked = {nation: dict(hosts) for nation, hosts in _STARTING_ASKED.items()}  # nation -> host -> requests
-        # (nation, whether its chart reaches today) -> the requests it last asked for (those reaching today saved).
-        self._keys: dict[tuple[str, bool], set[tuple]] = {}
+        self._asked_options: dict[str, frozenset[str]] = {}  # nation -> the options its count was taught with (none: the starting count's)
+        # (nation, whether its chart reaches today) -> the options of a drawing -> the requests it last asked for with
+        # them; the newest options of each (the newest reaching today saved).
+        self._keys: dict[tuple[str, bool], dict[frozenset[str], set[tuple]]] = {}
+        self._newest: dict[tuple[str, bool], frozenset[str]] = {}
         self._always: set[tuple] = set()  # those always asked of their source, never answered by a young copy (saved)
         self._request_seconds: dict[tuple, float] = {}  # request -> its last time (not saved)
         if isinstance(saved, Mapping):
@@ -351,31 +378,45 @@ class Figures:
                 if isinstance(host, str) and figure is not None:
                     self.hosts[host] = figure
         asked = saved.get("asked")
+        # The options each nation's count and requests were taught with (53.4); a file written before them, none.
+        asked_options = saved.get("asked_options")
+        asked_options = asked_options if isinstance(asked_options, Mapping) else {}
+        request_options = saved.get("request_options")
+        request_options = request_options if isinstance(request_options, Mapping) else {}
         if isinstance(asked, Mapping):
             for nation, hosts in asked.items():
                 if isinstance(nation, str) and isinstance(hosts, Mapping):
                     counts = {host: count for host, count in hosts.items() if isinstance(host, str) and isinstance(count, int) and 0 < count < 1000}
-                    if counts:
+                    options = _option_names(asked_options.get(nation, []))
+                    if counts and options is not None:
                         self.asked[nation] = counts
+                        if options:
+                            self._asked_options[nation] = options
         requests = saved.get("requests")
         if isinstance(requests, Mapping):
             for nation, keys in requests.items():
                 if isinstance(nation, str) and isinstance(keys, list):
                     read = {key for key in map(_key_read, keys) if key is not None}
-                    if read:
-                        self._keys[(nation, True)] = read
+                    options = _option_names(request_options.get(nation, []))
+                    if read and options is not None:
+                        self._keys[(nation, True)] = {options: read}
+                        self._newest[(nation, True)] = options
         always = saved.get("always")
         if isinstance(always, list):
             self._always = {key for key in map(_key_read, always) if key is not None}
 
     def to_saved(self) -> dict:
-        """The figures as the settings file keeps them (plain numbers and names; each nation's requests as lists)."""
+        """The figures as the settings file keeps them (plain numbers and names; each nation's requests as lists, its
+        newest drawing's reaching today, with the options they were taught with where there were any)."""
         with self._lock:
-            requests = {
-                nation: [saved for saved in map(_key_saved, sorted(keys, key=repr)) if saved is not None]
-                for (nation, live), keys in sorted(self._keys.items()) if live and keys
-            }
-            return {
+            requests, request_options = {}, {}
+            for (nation, live), options in sorted(self._newest.items()):
+                keys = self._keys[(nation, live)][options]
+                if live and keys:
+                    requests[nation] = [saved for saved in map(_key_saved, sorted(keys, key=repr)) if saved is not None]
+                    if options:
+                        request_options[nation] = sorted(options)
+            written = {
                 "chart": round(self.chart, 3),
                 "start": round(self.start, 3),
                 "late": round(self.late, 3),
@@ -384,45 +425,93 @@ class Figures:
                 "requests": requests,
                 "always": [saved for saved in map(_key_saved, sorted(self._always, key=repr)) if saved is not None],
             }
+            if self._asked_options:
+                written["asked_options"] = {nation: sorted(options) for nation, options in sorted(self._asked_options.items())}
+            if request_options:
+                written["request_options"] = request_options
+            return written
 
     def chart_seconds(self, pixels: int) -> float:
         """One chart's expected time at ``pixels``, its downloads and quotes aside."""
         return self.chart * _size_factor(pixels)
 
-    def expected_requests(self, nations: Iterable[str], live: bool = True, options: Iterable[str] = ()) -> dict[str, list[Expected]]:
+    def _known(self, nation: str, live: bool, options: frozenset[str]) -> tuple[frozenset[str], set[tuple]] | None:
+        """The requests ``nation`` asked for at a drawing of this kind, and that drawing's options: one with ``options``;
+        else the one whose options ``options`` add to most nearly (the most of them; the newest of equals); else the
+        newest; None if it has not been drawn (batch 53.4)."""
+        taught = self._keys.get((nation, live))
+        if not taught:
+            return None
+        if options in taught:
+            return options, taught[options]
+        newest = self._newest[(nation, live)]
+        fewer = [each for each in taught if each <= options]
+        chosen = max(fewer, key=lambda each: (len(each), each == newest)) if fewer else newest
+        return chosen, taught[chosen]
+
+    def expected_requests(
+        self,
+        nations: Iterable[str],
+        live: bool = True,
+        options: Iterable[str] = (),
+        listed: Mapping[str, Iterable[tuple]] | None = None,
+    ) -> dict[str, list[Expected]]:
         """The requests the nations' charts should make now, by host: [(the nation, its key or None where only a count is known, seconds)].
 
         A nation whose requests are known (drawn in this run, or in the
         window's last run): those of its last drawing of this kind (``live``:
-        its chart reaches today) not kept, in memory or by a young copy, a
-        request always asked of its source never counted as kept by its copy.
-        A nation not yet drawn: the count last saved, or the starting one,
-        every request to be made, if its chart reaches today; else none, from
-        the baked history; with the starting count, those ``options`` add
-        (``_STARTING_OPTION_ASKED``).
+        its chart reaches today) with ``options``, or with the options nearest
+        them (``_known``), not kept, in memory or by a young copy, a request
+        always asked of its source never counted as kept by its copy. A nation
+        not yet drawn: the count last saved, or the starting one, every request
+        to be made, if its chart reaches today; else none, from the baked
+        history. With either, those the drawing's ``options`` add to the
+        options that taught them (``_STARTING_OPTION_ASKED``). ``listed``: the
+        requests a nation's chart lists before it is drawn (the U.S. chart's
+        FRED series asked together, ``plotting.listed_ahead``, batch 53.4),
+        those not kept counted in place of the ones asked together of their
+        host that its count or its known requests hold.
         """
+        options = frozenset(options)
+        listed = listed or {}
         with self._lock:
             expected: dict[str, list[Expected]] = {}
             seen: set[tuple] = set()
+
+            def add(nation: str, key: tuple) -> None:
+                if key in seen or download_is_kept(key, young=key not in self._always):
+                    return
+                seen.add(key)
+                host = host_of(key)
+                expected.setdefault(host, []).append((nation, key, self._request_seconds.get(key, self.hosts.get(host, _UNKNOWN_HOST_SECONDS))))
+
+            def counted(nation: str, host: str, count: int, kind: tuple | None = None) -> None:
+                expected.setdefault(host, []).extend([(nation, kind, self.hosts.get(host, _UNKNOWN_HOST_SECONDS))] * count)
+
             for nation in nations:
-                keys = self._keys.get((nation, live))
-                if keys is None:
+                lists = tuple(listed.get(nation, ()))
+                listed_hosts = {host_of(key) for key in lists}
+                known = self._known(nation, live, options)
+                if known is None:
+                    taught = self._asked_options.get(nation, frozenset())
                     for host, count in (self.asked.get(nation, {}) if live else {}).items():
-                        seconds = self.hosts.get(host, _UNKNOWN_HOST_SECONDS)
-                        expected.setdefault(host, []).extend([(nation, None, seconds)] * count)
-                    if live and self.asked.get(nation) == _STARTING_ASKED.get(nation):
-                        for option in options:
-                            for host, count, kind in _STARTING_OPTION_ASKED.get(option, {}).get(nation, []):
-                                seconds = self.hosts.get(host, _UNKNOWN_HOST_SECONDS)
-                                expected.setdefault(host, []).extend([(nation, kind, seconds)] * count)
-                    continue
-                for key in keys:
-                    if key in seen or download_is_kept(key, young=key not in self._always):
-                        continue
-                    seen.add(key)
-                    host = host_of(key)
-                    seconds = self._request_seconds.get(key, self.hosts.get(host, _UNKNOWN_HOST_SECONDS))
-                    expected.setdefault(host, []).append((nation, key, seconds))
+                        if host not in listed_hosts:  # there the list names them, and the table those asked alone
+                            counted(nation, host, count)
+                    added = {option for option in options if live and option not in taught}
+                    added |= {option for option in options & taught if live and listed_hosts}
+                else:
+                    taught, keys = known
+                    for key in keys:
+                        host = host_of(key)
+                        if host not in listed_hosts or answered_together(host, key) == 1:
+                            add(nation, key)
+                    added = set(options - taught) if live else set()
+                for option in sorted(added):
+                    for host, count, kind in _STARTING_OPTION_ASKED.get(option, {}).get(nation, []):
+                        if option not in taught or host in listed_hosts:
+                            counted(nation, host, count, kind)
+                for key in lists:
+                    add(nation, key)
             return expected
 
     def learn(
@@ -436,6 +525,7 @@ class Figures:
         nations: Iterable[str] = (),
         live: bool = True,
         together: Mapping[tuple, int] | None = None,
+        options: Iterable[str] = (),
     ) -> None:
         """Move each figure towards one drawing's measurements.
 
@@ -446,9 +536,11 @@ class Figures:
         of its own; ``live``: whether its charts reach today; ``together``: a
         request brought by a request of many -> how many it brought (its time in
         ``requests`` being its share), a host's figure moved once for each such
-        request, by its whole time. Only the requests of a drawing reaching today are saved.
+        request, by its whole time; ``options``: the drawing's (``options_of``), kept with each nation's requests and
+        count (batch 53.4). Only the requests of a drawing reaching today are saved.
         """
         together = together or {}
+        options = frozenset(options)
         with self._lock:
             moved: set[tuple[str, float, int]] = set()
             for _nation, key, seconds in requests:
@@ -463,7 +555,8 @@ class Figures:
                 self.hosts[host] = _towards(self.hosts.get(host, _UNKNOWN_HOST_SECONDS), whole)
             for nation in {*nations, *asked}:
                 keys = asked.get(nation, set())
-                self._keys[(nation, live)] = set(keys)
+                self._keys.setdefault((nation, live), {})[options] = set(keys)
+                self._newest[(nation, live)] = options
                 self._always.difference_update(keys)
                 self._always.update(key for key in keys if always_asked(key))
                 counts: dict[str, int] = {}
@@ -472,6 +565,10 @@ class Figures:
                     counts[host] = counts.get(host, 0) + 1
                 if live and counts:
                     self.asked[nation] = counts
+                    if options:
+                        self._asked_options[nation] = options
+                    else:
+                        self._asked_options.pop(nation, None)
             if start is not None:
                 self.start = _towards(self.start, start)
             for chart in charts:
@@ -514,7 +611,9 @@ class Wait:
     A front end's own thread calls ``line`` and ``remaining`` meanwhile.
     ``ahead``: what is left of the drawings before this one (the page);
     ``began``: when the wait began, where it began before this drawing (the
-    window's queued one, ``then`` on the one before it).
+    window's queued one, ``then`` on the one before it); ``listed``: the
+    requests each nation's chart lists before it is drawn, by nation
+    (``Figures.expected_requests``, batch 53.4).
     """
 
     def __init__(
@@ -527,6 +626,7 @@ class Wait:
         side_by_side: bool = True,
         live: bool = True,
         options: Iterable[str] = (),
+        listed: Mapping[str, Iterable[tuple]] | None = None,
         ahead: Callable[[], float] | None = None,
         began: float | None = None,
     ) -> None:
@@ -541,10 +641,12 @@ class Wait:
         self._side_by_side = side_by_side
         self._live = live
         self._first = _ASKED_FIRST if _ASKED_FIRST in self._nations else None  # its FRED series asked before the others
-        self._options = frozenset(options)  # those that add requests no starting count holds (``options_of``)
+        self._options = frozenset(options)  # those that add requests to a nation's chart (``options_of``)
+        # The requests each nation's chart lists before it is drawn (``plotting.listed_ahead``, batch 53.4).
+        self._listed = {nation: tuple(keys) for nation, keys in (listed or {}).items()}
         self._ahead = ahead
         self._lock = threading.Lock()
-        self._expected = figures.expected_requests(self._nations, live, self._options)
+        self._expected = figures.expected_requests(self._nations, live, self._options, self._listed)
         self._start_own = figures.start * len(self._nations)
         self._charts_left = len(self._nations)
         self._chart_time = figures.chart_seconds(pixels) + (figures.late if quotes else 0.0)
@@ -580,10 +682,12 @@ class Wait:
         config: PlotConfig,
         nations: Iterable[str],
         *,
+        listed: Mapping[str, Iterable[tuple]] | None = None,
         ahead: Callable[[], float] | None = None,
         began: float | None = None,
     ) -> Wait:
-        """The wait for drawing ``config``, the charts of ``nations``: the quotes by the refresh's own rule (they reach the chart or not)."""
+        """The wait for drawing ``config``, the charts of ``nations``: the quotes by the refresh's own rule (they reach the chart or not);
+        ``listed``: the requests its charts list before they are drawn (``plotting.listed_ahead``, batch 53.4)."""
         nations = list(nations)
         return cls(
             figures,
@@ -593,6 +697,7 @@ class Wait:
             side_by_side=config.start is None or len(nations) >= 2,
             live=config.end >= pd.Timestamp.today().normalize(),
             options=options_of(config),
+            listed=listed,
             ahead=ahead,
             began=began,
         )
@@ -601,7 +706,7 @@ class Wait:
 
     def began_work(self, downloads: _Drawing) -> None:
         """The drawing's turn has come: what it should download is judged again, a drawing before it having perhaps kept them."""
-        expected = self._figures.expected_requests(self._nations, self._live, self._options)
+        expected = self._figures.expected_requests(self._nations, self._live, self._options, self._listed)
         now = time.monotonic()
         with self._lock:
             self._expected = expected
@@ -685,6 +790,7 @@ class Wait:
             nations=self._nations,
             live=self._live,
             together=downloads.together,
+            options=self._options,
         )
 
     # -- what the front ends ask ---------------------------------------------

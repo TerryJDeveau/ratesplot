@@ -264,7 +264,7 @@ from .options import (
 # Every chart, the comparison chart's too (batch 26), drawn by one call; named as the harnesses replace it.
 from .compare import CHARTS, CompareChart
 from .compare import build_chart as build_figure
-from .plotting import Country, resolve_start
+from .plotting import Country, listed_ahead, resolve_start
 from .refresh import Ticker
 from .version import version_text
 from .wait import WAIT_COLOUR, Figures, Wait
@@ -2562,7 +2562,7 @@ class RatesPlotApp:
             self._pending_forced = self._pending_forced or force
             self.status.set("Will redraw with the new settings when the current drawing finishes …")
             if self._wait is not None:  # the drawing queued is part of the wait (batch 35.3)
-                self._wait.then = Wait.of_config(self._wait_figures, config, self._nations_of(config)).whole
+                self._wait.then = Wait.of_config(self._wait_figures, config, self._nations_of(config), listed=listed_ahead(config)).whole
             return
         # The hover read-out's box alone draws nothing (batch 11.2, ``PlotConfig.same_chart``).
         if config.same_chart(self.shown_config):
@@ -2589,7 +2589,7 @@ class RatesPlotApp:
         key = current_tab([country.key for country in countries], current)
         if key is not None and key != self._current_tab_key():
             self.notebook.select(self.tabs[key])
-        wait = Wait.of_config(self._wait_figures, config, [country.key for country in countries], began=waiting_since)
+        wait = Wait.of_config(self._wait_figures, config, [country.key for country in countries], listed=listed_ahead(config), began=waiting_since)
         # What is really downloaded is logged line by line, and what is
         # reused counted at the end (http.drawing_downloads).
         start = "the automatic start" if config.start is None else f"{config.start:%Y-%m-%d}"

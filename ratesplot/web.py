@@ -315,7 +315,7 @@ from .options import (  # noqa: E402
 # Every chart, the comparison chart's too (batch 26), drawn by one call; named as the harnesses replace it.
 from .compare import CHARTS  # noqa: E402
 from .compare import build_chart as build_figure  # noqa: E402
-from .plotting import resolve_start  # noqa: E402
+from .plotting import listed_ahead, resolve_start  # noqa: E402
 from .rates import announcements_called, announces_a_change, announcing_bank  # noqa: E402
 from .refresh import Ticker  # noqa: E402
 from .version import version_text  # noqa: E402
@@ -2667,7 +2667,8 @@ def _new_job(config: PlotConfig, tokens: tuple[str, ...], began: float | None = 
             before = _DRAWINGS[: _DRAWINGS.index(job)] if job in _DRAWINGS else list(_DRAWINGS)
         return sum(other.wait.own_remaining() for other in before)
 
-    job = _Job(config, tokens, Wait.of_config(_FIGURES, config, _nations_of(config), ahead=ahead, began=began))
+    wait = Wait.of_config(_FIGURES, config, _nations_of(config), listed=listed_ahead(config), ahead=ahead, began=began)
+    job = _Job(config, tokens, wait)
     return job
 
 

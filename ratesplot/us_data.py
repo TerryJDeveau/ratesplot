@@ -43,7 +43,7 @@ from .config import (
     macro_column_kind,
 )
 from .frames import at_quarter_end
-from .http import download_cache_on, downloads_of, fetch_fred_csv, fetch_fred_together
+from .http import download_cache_on, downloads_of, fetch_fred_csv, fetch_fred_together, fred_key
 from .joins import carried as carried_onto_rows
 from .latest import extend_us_federal_debt, observed_through, project_to_now
 from .us_archive_data import EMBEDDED_US_DEBT_BY_LEVEL
@@ -188,13 +188,26 @@ def fred_ahead(series: Iterable[tuple[str, bool] | tuple[str, bool, pd.Timestamp
     """
     if not download_cache_on():
         return
+    fetch_fred_together(_ahead_wanted(series))
+
+
+def _ahead_wanted(series: Iterable[tuple[str, bool] | tuple[str, bool, pd.Timestamp | None]]) -> list[tuple[str, pd.Timestamp]]:
+    """Each of ``series`` (as ``fred_ahead`` takes them) with a recent part to ask, and the day it is asked from."""
     wanted = []
     for series_id, revised, *stopped in series:
         start = recent_start(FRED_BAKED_SOURCE, series_id, RECENT_PART_REVISED if revised else RECENT_PART_UNREVISED,
                              stopped=stopped[0] if stopped else None)
         if start is not None:
             wanted.append((series_id, start))
-    fetch_fred_together(wanted)
+    return wanted
+
+
+def fred_ahead_keys(series: Iterable[tuple[str, bool] | tuple[str, bool, pd.Timestamp | None]]) -> list[tuple]:
+    """The cache keys of the requests ``fred_ahead(series)`` makes, for the wait line to count before they are made
+    (batch 53.4, ``plotting.listed_ahead``); none when the downloads are not kept, as it then asks none together."""
+    if not download_cache_on():
+        return []
+    return [fred_key(series_id, start) for series_id, start in dict.fromkeys(_ahead_wanted(series))]
 
 
 def us_chart_series(config: PlotConfig, market: PlotConfig) -> list[tuple[str, bool]]:
