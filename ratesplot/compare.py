@@ -55,6 +55,15 @@ nation's currency, else the master's, else the U.S. dollar), set to 100 on
 its first date in the window, in its currency's colour as on the nations'
 charts. A base nation chooses the reference alone: its currency has no
 curve, and none is drawn against it.
+
+A spread (batch 54.5 (b), ``_draw_spread``) is a pair of market terms,
+"10y-2y": each nation's drawn as its chart draws it (``rates.yield_spreads``,
+``plotting.add_rate_lines``), monthly steps where a term is monthly, broken
+where either term has a gap, on the yield axis, but without the shading of its
+inverted stretches, which a dozen nations' would pile on one another: a 0 line
+marks where a spread changes sign, as a balance's does. A nation without both
+terms is left off. Its value, its difference from a base nation's and its
+TTM change are written in points, as a spread is quoted ("+36 pts").
 """
 
 from __future__ import annotations
@@ -83,6 +92,7 @@ from .axes import (
     format_index_tick,
     format_percent,
     format_population,
+    format_spread,
     format_yield,
 )
 from .baked import chart_ending
@@ -127,6 +137,7 @@ from .config import (
     PAYMENTS_DEBITS_COLUMN,
     PROJECTION_LABEL_PREFIX,
     SERIES_KINDS,
+    SPREAD_COMPARE_AXIS_LABEL,
     UK,
     US,
     YEARS_TO_COME_STYLE,
@@ -137,6 +148,7 @@ from .config import (
     Nation,
     PlotConfig,
     compare_kind,
+    compare_spread,
     compare_title,
     measure_title_suffix,
     nation_by_key,
@@ -260,6 +272,11 @@ def solo_config(config: PlotConfig) -> PlotConfig:
     curves = dict(_EVERY_CURVE_OFF)
     if kind == "yield":
         curves |= {"include_yield": True, "yield_terms": (measure,)}
+    elif kind == "spread":
+        # Batch 54.5 (b): the pair alone, its yields fetched for it (``PlotConfig.fetched_yield_columns``), none drawn;
+        # its two terms the yield terms too, so the coverage warning names no other (``cdn_series_earliest``).
+        pair = compare_spread(measure)
+        curves |= {"spreads": True, "spread_pairs": (pair,), "yield_terms": pair}
     elif measure == "policy":
         curves |= {"policy_rates": True, "policy_terms": ("target",)}
     elif measure == "mortgage":
@@ -383,8 +400,10 @@ def draw_compare(ax_yield: Axes, config: PlotConfig) -> None:
     solo = solo_config(config)
     currency = compared_currency(config)
     ax_macro = ax_yield.twinx()
-    # A balance (batch 47.4) on the yield axis too: linear, since it changes sign, where the amounts' axis is log.
-    on_left = kind in ("yield", "rate", "balance")
+    # A balance (batch 47.4) on the yield axis too: linear, since it changes sign, where the amounts' axis is log; a
+    # spread (54.5 (b)) where the nations' charts draw it.
+    on_left = kind in ("yield", "spread", "rate", "balance")
+    pair = compare_spread(measure)
     print(f"--- the comparison chart: {compare_title(measure)}")
     drawn: list[_Drawn] = []
     quotes: list[pd.Timestamp] = []
@@ -406,6 +425,10 @@ def draw_compare(ax_yield: Axes, config: PlotConfig) -> None:
         if kind == "yield" and measure not in nation.yield_terms and measure not in MADE_UP_TERMS:
             print(f"  Note: {nation.name} has no {YIELD_TERMS[measure]} yield; it is left off the comparison.")
             return None
+        lacked = [term for term in pair or () if term not in nation.yield_terms]
+        if lacked:  # a spread (batch 54.5 (b)) needs both its terms: told before anything is read
+            print(f"  Note: {nation.name} has no {YIELD_TERMS[lacked[0]]} yield; it is left off the comparison.")
+            return None
         own = solo if currency is None else _in_currency(solo, nation, currency)
         if own is None:
             return None
@@ -424,8 +447,9 @@ def draw_compare(ax_yield: Axes, config: PlotConfig) -> None:
             print(f"  Warning: {nation.name} is left off the comparison: {why}")
             return None
         before = _artists(ax_yield, ax_macro)
-        if kind == "yield":
-            curve = _draw_yield(country, ax_yield, yields, own, nation)
+        if kind in ("yield", "spread"):
+            # A spread runs on to the day's quotes, as the yields it is taken from do.
+            curve = _draw_yield(country, ax_yield, yields, own, nation) if kind == "yield" else _draw_spread(ax_yield, rates, own, nation)
             quote_time = yields.attrs.get(QUOTE_TIME_ATTR)
             if curve is not None and quote_time is not None:
                 quotes.append(quote_time)
@@ -480,19 +504,22 @@ def draw_compare(ax_yield: Axes, config: PlotConfig) -> None:
     # an amount, GDP, the population or the price index in per cent. A TTM change, in either, differs from the
     # base's in points. A balance (batch 47.4) differs from the base's in its currency, and changes against the size
     # of its year-ago value.
-    points = kind in ("yield", "rate") or (kind in _AMOUNTS and solo.relative)
+    points = kind in ("yield", "spread", "rate") or (kind in _AMOUNTS and solo.relative)
     balance_format = None
     if kind == "balance" and not points:
         balance_format = partial(format_currency, prefix=CURRENCY_SYMBOLS[currency])
+    # How a change or a difference is written: a balance's in its currency, a spread's in points as it is quoted
+    # (batch 54.5 (b): "+36 pts"), any other's in percent or percentage points.
+    written = format_spread if kind == "spread" else balance_format
     rebased_on = None
     if kind == "index" and not ttm and drawn:
         rebased_on = _rebased(drawn)  # each index 100 at the first date every nation has one
     if ttm:
         on_left = True
-        _ttm_change(drawn, points, config.start, balance_format)
+        _ttm_change(drawn, points, config.start, written)
     if base_key is not None:
         on_left = True
-        _against_base(ax_yield, drawn, points or (ttm and balance_format is None), balance_format)
+        _against_base(ax_yield, drawn, points or (ttm and balance_format is None), written)
     if rebased_on is not None and extra_axis is not None:
         extra_axis = extra_axis._replace(label=f"Consumer price index ({rebased_on} = 100)")
 
@@ -508,7 +535,8 @@ def draw_compare(ax_yield: Axes, config: PlotConfig) -> None:
     if currency is not None:
         metadata = replace(metadata, currency_prefix=CURRENCY_SYMBOLS[currency])
     if base_key is None and not ttm and kind != "balance":
-        apply_axes_formatting(ax_yield, ax_macro, measured, metadata, None, () if extra_axis is None else (extra_axis,))
+        left_label = SPREAD_COMPARE_AXIS_LABEL if kind == "spread" else None  # no yield beside the spreads (54.5 (b))
+        apply_axes_formatting(ax_yield, ax_macro, measured, metadata, left_label, () if extra_axis is None else (extra_axis,))
     else:
         on_yield_axis = replace(measured, **(_EVERY_CURVE_OFF | {"include_yield": True, "yield_terms": ("10y",)}))
         in_its_currency = currency if balance_format is not None else None
@@ -571,9 +599,10 @@ def draw_compare(ax_yield: Axes, config: PlotConfig) -> None:
         short_title,
         None,
     )
-    if kind == "balance" and base_key is None:
-        # 0 marked (batch 47.4), a balance changing sign; drawn last, since a line across the axes in their own
-        # fractions would count as data from 1970 in the dates the subtitle gives (``drawn_date_span``).
+    if kind in ("balance", "spread") and base_key is None:
+        # 0 marked (batch 47.4), a balance changing sign, or a spread (54.5 (b)) in place of the shading of its
+        # inverted stretches; drawn last, since a line across the axes in their own fractions would count as data from
+        # 1970 in the dates the subtitle gives (``drawn_date_span``).
         ax_yield.axhline(0.0, color="black", linewidth=0.8 * measured.line_scale, zorder=1, label="_nolegend_")
 
 
@@ -617,6 +646,15 @@ def _draw_yield(country: Country, ax: Axes, yields: pd.DataFrame, own: PlotConfi
         if not hasattr(line, _YEARS_TO_COME_ATTR):
             line.set_linestyle(_SOLID["linestyle"])
     return _Drawn(nation, lines[:1], [(lines[0], format_yield)], own)
+
+
+def _draw_spread(ax: Axes, rates: list, own: PlotConfig, nation: Nation) -> _Drawn | None:
+    """A spread (batch 54.5 (b)), by ``plotting.add_rate_lines`` as the nation's chart draws it: its monthly stretch in steps, broken at gaps; without the shading of its inverted stretches (``draw_compare`` draws a 0 line)."""
+    pairs = add_rate_lines(ax, [curve for curve in rates if curve.spread], own, shade_inversions=False)
+    if not pairs:
+        return None
+    line, curve = pairs[0]
+    return _Drawn(nation, [], [(last_piece(line), _end_label_format(curve, own))], own, pairs=pairs)
 
 
 def _draw_rate(ax: Axes, rates: list, own: PlotConfig, nation: Nation) -> _Drawn | None:
