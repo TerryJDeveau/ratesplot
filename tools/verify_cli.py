@@ -508,6 +508,8 @@ CASES: list[list[str]] = [
     ["--nations:usa,can,gbr"], ["--can:top:20t"], ["--gbr:top:20t"], ["--nations:d"], ["--base:gbr", "--com"],
     # Batch 54.1: the exchange rates compared, spelled as --fx is; with --ttm and a base; -r greyed there.
     ["--com:fx"], ["--com:f"], ["--com:fx", "--ttm", "--base:gb"], ["--com:fx", "-r"],
+    # Batch 54.5 (a): the made-up real rates compared, t10y and r10y read as --yields reads them; i4 refused.
+    ["--com:t10"], ["--com:i30", "--base:gb"], ["--com:t10y"], ["--com:r10y"], ["--com:i4"],
 ]
 
 

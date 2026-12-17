@@ -1140,7 +1140,8 @@ def check_batch512(check: Check) -> None:
           not back.exception and back.checkbox(key="flag:per-capita").value and "--no-compare-per-capita" in address(back).split(), address(back))
     rows = [len(boxes) for _caption, boxes in frontend.choice_rows(options.by_name("compare-measure"), "")]
     # Batch 54.1: the exchange rates the ninth of the other measures.
-    check("its list: each heading's boxes in one row, which wraps on its own", rows == [0, 11, 0, 5, 0, 9, 0, 2], rows)
+    # Batch 54.5: the yields less target and less later inflation, two groups after the real yields.
+    check("its list: each heading's boxes in one row, which wraps on its own", rows == [0, 11, 0, 5, 0, 5, 0, 5, 0, 9, 0, 2], rows)
     check("the tab in front on NG_analysis's light blue", f'[data-testid="stTab"][aria-selected="true"] {{ background-color: {frontend.SELECTED_GROUND};'
           in web._INFO_ICON_STYLE and frontend.SELECTED_GROUND == "#cce8ff")
 
@@ -1214,6 +1215,28 @@ def check_batch541(check: Check) -> None:
     at.run()
     check("a base nation with it: no exception, --base:gb in the address", not at.exception and "--base:gb" in address(at).split(),
           (at.exception, address(at)))
+
+
+def check_batch545(check: Check) -> None:
+    """Batch 54.5 (a) (decision 216): the yields less target and less later inflation on the tab Compare, under their headings; written."""
+    at = new_page("--na:ca,us,gb,de,dk --com -s:2015 --e:2026-09-01")
+    at.session_state["tab"] = "Compare"  # as a click on its tab leaves it
+    at.run()
+    captions = [block.value for block in at.markdown]
+    heads = ["Real bond yields (inflation-linked)", "Bond yields less inflation target", "Bond yields less later inflation", "Other measures"]
+    check("on the tab Compare, the two headings after the real yields'", [caption for caption in captions if caption in heads] == heads,
+          captions[:16])
+    keys = [box.key for box in at.checkbox if box.key and box.key.startswith("choice:compare-measure:")]
+    made_up = [key.rsplit(":", 1)[1] for key in keys if key.rsplit(":", 1)[1][:1] in "ti" and key.rsplit(":", 1)[1][1:].isdigit()]
+    check("their boxes t5 to t30 and i5 to i30, after r30 and before the policy rate", made_up == [
+        "t5", "t7", "t10", "t20", "t30", "i5", "i7", "i10", "i20", "i30"] and keys.index("choice:compare-measure:t5")
+          == keys.index("choice:compare-measure:r30") + 1 and keys.index("choice:compare-measure:policy")
+          == keys.index("choice:compare-measure:i30") + 1, keys)
+    for term in ("t10", "i30"):
+        at.checkbox(key=f"choice:compare-measure:{term}").check()
+        at.run()
+        check(f"{term} ticked: no exception, --compare:{term} in the address", not at.exception and f"--compare:{term}" in address(at).split(),
+              (at.exception, address(at)))
 
 
 def check_batch46(check: Check) -> None:
@@ -3210,7 +3233,7 @@ PAGE_CHECKS = (
     check_batch31, check_batch324, check_batch34, check_batch30, check_line_help, check_start_stopped, check_batch134,
     check_batch135, check_batch133, check_batch35, check_wait_colour, check_batch37, check_batch38, check_batch262,
     check_batch263, check_batch512, check_batch473, check_batch46, check_batch141, check_batch142, check_batch503,
-    check_batch52, check_batch514, check_batch516, check_refused_feed, check_batch541,
+    check_batch52, check_batch514, check_batch516, check_refused_feed, check_batch541, check_batch545,
 )
 
 

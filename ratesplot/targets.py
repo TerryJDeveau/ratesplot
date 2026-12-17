@@ -189,12 +189,37 @@ def target_today(key: str) -> float:
     return TARGETS[key].knots[-1][1]
 
 
+def offers(key: str, term: str, compared: bool = False) -> bool:
+    """Whether nation ``key`` draws the yield term ``term``: one of its own terms, or on the comparison chart (``compared``;
+    batch 54.5, Terry, 2026-12-15, "(b) t10 for all") a yield less target wherever its central bank sets a target, a
+    market real yield of the term or not: the one its own chart leaves off for the market's real yield of the term (the
+    U.S.' and the UK's every one, Germany's 5- to 10-year, Canada's 30-year). Denmark's central bank sets none (its
+    ``TARGETS`` entry, the ECB's, is the years to come of a yield less later inflation alone)."""
+    nation = nation_by_key(key)
+    if term in nation.yield_terms:
+        return True
+    return (
+        compared and term in LESS_TARGET_TERMS and key in TARGETS
+        and MADE_UP_NOMINAL[term] in nation.yield_terms and f"r{term[1:]}" in nation.yield_terms
+    )
+
+
+def why_not_offered(key: str, term: str, compared: bool = False) -> str:
+    """Why nation ``key`` draws no ``term`` (``offers`` False): "it has the market's 10-year real yield (r10)", ..."""
+    nation = nation_by_key(key)
+    years = term[1:]
+    if term in LESS_TARGET_TERMS and f"r{years}" in nation.yield_terms and not compared:
+        return f"it has the market's {years}-year real yield (r{years})"
+    if term in LESS_TARGET_TERMS and MADE_UP_NOMINAL[term] in nation.yield_terms:
+        return "its central bank sets no inflation target of its own"
+    return f"it has no {years}-year yield"
+
+
 def _offered(key: str, config: PlotConfig) -> tuple[str, ...]:
-    """The made-up real rates nation ``key``'s chart draws: those chosen that it offers."""
+    """The made-up real rates nation ``key``'s chart draws: those chosen that it offers (``offers``)."""
     if not config.include_yield:
         return ()
-    nation = nation_by_key(key)
-    return tuple(term for term in config.yield_terms if term in MADE_UP_TERMS and term in nation.yield_terms)
+    return tuple(term for term in config.yield_terms if term in MADE_UP_TERMS and offers(key, term, config.compared))
 
 
 def market_config(key: str, config: PlotConfig, *, quiet: bool = False) -> PlotConfig:
@@ -213,14 +238,7 @@ def market_config(key: str, config: PlotConfig, *, quiet: bool = False) -> PlotC
         for term in chosen:
             if term in offered:
                 continue
-            years = term[1:]
-            why = (
-                f"it has the market's {years}-year real yield (r{years})"
-                if term in LESS_TARGET_TERMS and f"r{years}" in nation.yield_terms
-                else "its central bank sets no inflation target of its own"
-                if term in LESS_TARGET_TERMS and MADE_UP_NOMINAL[term] in nation.yield_terms
-                else f"it has no {years}-year yield"
-            )
+            why = why_not_offered(key, term, config.compared)
             print(f"  Note: no {nation.adjective} {YIELD_TERMS[term]}: {why}; the {nation.adjective} chart is drawn without it.")
     market = {term for term in config.yield_terms if term not in MADE_UP_TERMS} | {MADE_UP_NOMINAL[term] for term in offered}
     return replace(config, yield_terms=tuple(term for term in YIELD_TERMS if term in market))

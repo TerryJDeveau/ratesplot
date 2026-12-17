@@ -874,8 +874,11 @@ COMPARE_OTHER_MEASURES = {
     "current": ("balance", "TTM Current Account Balances"),
     "trade": ("balance", "TTM Trade Balances"),
 }
-# The made-up real rates left out at first (batch 51.4 (b), decision 206; 51.6, decision 209).
-COMPARE_MEASURES = (*MARKET_YIELD_TERMS, *COMPARE_OTHER_MEASURES)
+# The made-up real rates, left out at first (batch 51.4 (b), decision 206; 51.6, decision 209), compared since batch 54.5
+# (Terry, 2026-12-15: "Allow t<year> rates ... on the compare tab", decision 216): a t-term for every nation whose
+# central bank sets an inflation target, a market real yield of the term or not ("(b) t10 for all";
+# ``targets.offers``), an i-term for every nation with the nominal term.
+COMPARE_MEASURES = (*MARKET_YIELD_TERMS, *MADE_UP_TERMS, *COMPARE_OTHER_MEASURES)
 DEFAULT_COMPARE_MEASURES = ("10y",)
 # The comparison's own measure of amounts (batch 51.2, decision 199), in the order of the nations' fields: the
 # PlotConfig fields of its three, and the nations' fields each stands in for.
@@ -967,7 +970,9 @@ def compare_kind(measure: str) -> str:
 
 
 def compare_title(measure: str) -> str:
-    """The phrase after the nations in a comparison chart's title: "10-Year Yields", "Policy Rates", "Population"."""
+    """The phrase after the nations in a comparison chart's title: "10-Year Yields", "Policy Rates", "Population"; a made-up real rate's (batch 54.5) "10-Year Yields Less Target", "10-Year Yields Less Later Inflation"."""
+    if measure in MADE_UP_TERMS:
+        return f"{YIELD_TERMS[MADE_UP_NOMINAL[measure]]} Yields {YIELD_TERMS[measure].split(' Yield ', 1)[1]}"
     return f"{YIELD_TERMS[measure]} Yields" if measure in YIELD_TERMS else COMPARE_OTHER_MEASURES[measure][1]
 
 
@@ -2798,6 +2803,10 @@ class PlotConfig:
     # never by an option. None on the choices' config, and on a chart drawn
     # in its own currency.
     master_conversion: MasterConversion | None = None
+    # A nation prepared for the comparison chart (``compare.solo_config``; batch 54.5, decision 216): it then makes a
+    # yield less target wherever its central bank sets a target, a market real yield of the term or not
+    # (``targets.offers``). Never by an option; False on every nation's own chart.
+    compared: bool = False
     include_yield: bool = True
     # --policy: each country's policy rate on the yield axis (ratesplot.rates);
     # additive, not under the curve rule.

@@ -3004,6 +3004,45 @@ def check_batch263(check: Check) -> None:
         check("“Compare the nations” unticked: “Base nation” greyed", not enabled(app.flag_boxes["base"]))
 
 
+def check_batch545(check: Check) -> None:
+    """Batch 54.5 (a) (decision 216): the yields less target and less later inflation on the tab Compare; t10 for the U.S., the UK and Germany too, Denmark left off; the years to come in finer dots."""
+
+    def drawn(app) -> tuple[str, list[str], list[str]]:
+        """The comparison's title (with its dates), its curves' names in the legend, and the dash patterns of its lines with data."""
+        figure = app.figures["compare"][0]
+        title = figure.axes[0].get_title() or " ".join(text.get_text() for text in figure.texts)
+        legends = [ax.get_legend() for ax in figure.axes if ax.get_legend() is not None] + list(figure.legends)
+        names = [text.get_text() for legend in legends for text in legend.get_texts()]
+        styles = sorted({str(line.get_linestyle()) for line in figure.axes[0].get_lines() if export.series_of(line)})
+        return title, names, styles
+
+    with window(f"--na:ca,us,gb,de,dk -s:2015 --com {END}") as w:
+        app = w.app
+        app.notebook.select(app.tabs["compare"])
+        w.pump(5)
+        editor = app.choice_editors["compare-measure"]
+        heads = [head.winfo_children()[0].cget("text") for head in editor.headings]
+        rows = {head: [widget.cget("text") for widget in flow.frame.winfo_children()] for head, flow in zip(heads, editor.flows)}
+        check("two groups after the real yields: t5 to t30 and i5 to i30, under their headings",
+              rows.get("Bond yields less inflation target") == ["t5", "t7", "t10", "t20", "t30"]
+              and rows.get("Bond yields less later inflation") == ["i5", "i7", "i10", "i20", "i30"], rows)
+        editor.boxes["t10"].set(True)
+        editor.box_changed("t10")
+        w.settle()
+        title, names, styles = drawn(app)
+        check("t10 ticked: --compare:t10 written; the U.S., the UK and Germany drawn, Denmark left off; solid; the title's words",
+              "--compare:t10" in w.command_tokens() and title.startswith("Canadian, US, UK & German 10-Year Yields Less Target ")
+              and names == ["Canada", "United States", "United Kingdom", "Germany"] and styles == ["-"],
+              (w.command_tokens(), title, names, styles))
+        editor.boxes["i10"].set(True)
+        editor.box_changed("i10")
+        w.settle()
+        title, names, styles = drawn(app)
+        check("i10 ticked: every nation, Denmark too; the years to come in finer dots, the legend's grey entry at the one target",
+              "--compare:i10" in w.command_tokens() and title.startswith("Canadian, US, UK, German & Danish 10-Year Yields Less Later Inflation ")
+              and names[-1] == "Years to come at the 2% target" and len(styles) == 2, (title, names, styles))
+
+
 def check_batch541(check: Check) -> None:
     """Batch 54.1 (decision 216): “Exchange rates” among the comparison's other measures; a curve for each currency against USD, at 100 on the first date; a base nation their reference; their TTM changes."""
 
@@ -3020,7 +3059,7 @@ def check_batch541(check: Check) -> None:
         app.notebook.select(app.tabs["compare"])
         w.pump(5)
         editor = app.choice_editors["compare-measure"]
-        texts = [widget.cget("text") for widget in editor.flows[2].frame.winfo_children()]
+        texts = [widget.cget("text") for widget in editor.flows[4].frame.winfo_children()]  # the fifth group since 54.5
         check("“Exchange rates” among the other measures, after “Population”", texts[-2:] == ["Population", "Exchange rates"], texts)
         editor.boxes["fx"].set(True)
         editor.box_changed("fx")
@@ -3158,14 +3197,16 @@ def check_batch512(check: Check) -> None:
             w.pump(10)
             editor = app.choice_editors["compare-measure"]
             heads = [head.winfo_children()[0].cget("text") for head in editor.headings]
-            check("its list in four groups, each heading over a grid of its own",
-                  heads == ["Bond yields", "Real bond yields (inflation-linked)", "Other measures", "Balance of payments"]
-                  and len(editor.flows) == 4 and len({str(flow.frame) for flow in editor.flows}) == 4, heads)
+            # Batch 54.5: the yields less target and less later inflation, two groups after the real yields.
+            check("its list in six groups, each heading over a grid of its own",
+                  heads == ["Bond yields", "Real bond yields (inflation-linked)", "Bond yields less inflation target",
+                            "Bond yields less later inflation", "Other measures", "Balance of payments"]
+                  and len(editor.flows) == 6 and len({str(flow.frame) for flow in editor.flows}) == 6, heads)
             terms = [widget.cget("text") for widget in editor.flows[0].frame.winfo_children()]
             check("the terms in their order", terms == ["1m", "3m", "6m", "1y", "2y", "3y", "5y", "7y", "10y", "20y", "30y"], terms)
             wide = [flow.columns for flow in editor.flows]
             check("at the column's width, each group as many to a row as fit: the terms and the other measures several",
-                  wide[0] > 3 and wide[2] >= 2, wide)
+                  wide[0] > 3 and wide[4] >= 2, wide)
             longest = next(widget for widget in editor.widgets if widget.cget("text") == "TTM interest paid on public debt")
             first_term = editor.flows[0].frame.grid_bbox(0, 0)[2]
             check("no group's long name widens another's columns: the terms' first column narrower than “TTM interest paid…”",
@@ -3173,10 +3214,11 @@ def check_batch512(check: Check) -> None:
             editor.fit(longest.winfo_reqwidth() + 20)  # read at once: the block's next <Configure> fits them to it again
             narrow = [flow.columns for flow in editor.flows]
             check("narrower, fewer to a row: the other measures one to a row where “TTM interest paid…” alone fits",
-                  narrow[0] < wide[0] and narrow[2] == 1 and all(flow.width_for(flow.columns) <= longest.winfo_reqwidth() + 20 for flow in editor.flows), narrow)
+                  narrow[0] < wide[0] and narrow[4] == 1 and all(flow.width_for(flow.columns) <= longest.winfo_reqwidth() + 20 for flow in editor.flows), narrow)
             editor.fit(10_000)
             # Batch 54.1: the exchange rates the ninth of the other measures.
-            check("wider, every group's boxes in one row", [flow.columns for flow in editor.flows] == [11, 5, 9, 2], [flow.columns for flow in editor.flows])
+            check("wider, every group's boxes in one row", [flow.columns for flow in editor.flows] == [11, 5, 5, 5, 9, 2],
+                  [flow.columns for flow in editor.flows])
             ones = {key: flow.width_for(1) + gui._block_overhead(flow.frame) for key, flow in app.flows}
             check("its block's least width, its groups one to a row, sets no width of the column's: another block needs more",
                   ones["compare"] < max(ones.values()) and ones["compare"] == editor.least_width() + gui._block_overhead(app.block_frames["compare"])
@@ -3976,6 +4018,7 @@ WINDOW_CHECKS: dict[str, Callable[[Check], None]] = {
     "batch514": check_batch514,
     "batch516": check_batch516,
     "batch541": check_batch541,
+    "batch545": check_batch545,
 }
 
 
