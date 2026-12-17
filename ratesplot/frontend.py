@@ -82,10 +82,12 @@ from .options import (
     Option,
     adjusted_index_drawn,
     auto_refresh_idle,
+    base_total_idle_reasons,
     by_name,
     choices_from_config,
     compare_unit_idle_reasons,
     config_from_choices,
+    excluded_bases,
     format_dollar_bound,
     fx_idle_reason,
     group_title,
@@ -196,6 +198,10 @@ NATIONS_ONLY_BLOCKS = frozenset({"curves", "rates", "units"})
 # A list under its flag whose help the flag's ⓘ gives whole: no ⓘ of its own at the end of its first row (batch 52.2;
 # Terry, 2026-12-08: the base nation's "very nearly duplicates the information on the “Base nation” “i”").
 HELP_ON_ITS_FLAG = frozenset({"base-nation"})
+# A box laid out on another box's line, before that box's list (batch 54.3; Terry, 2026-12-15: "On the same line as
+# the ‘Base Nation’ tick box"): in the window, where a flag's list takes a row of its own under it. On the page a flag
+# and its list are one cell of the block's flow, so the box after it stands beside it with no rule of its own.
+ON_ITS_LINE = {"base-total": "base"}
 # A block's boxes laid out after its lists on the page, as the window has them (batch 52.2; Terry, 2026-12-08: TTM %
 # change "following the BOP block", as in the window's Compare tab). Every other block's boxes come first.
 AFTER_ITS_LISTS = frozenset({"ttm"})
@@ -466,6 +472,12 @@ def starting_choices(
             named = [option.name] + [nation_choice(nation, option) for nation in NATIONS]
             if option.turns_on in flags and any(name in cli_payloads for name in named):
                 flags[option.turns_on] = cli_config_flags[option.turns_on]
+        # The comparison's two bases exclude each other (batch 54.3): one ticked on the command line (--base:gb ticks
+        # "Base nation") unticks the other one remembered. The command line refuses both (``options.check_base``).
+        for name in ("base", "base-total"):
+            if cli_flags.get(name) or (name == "base" and "base-nation" in cli_payloads):
+                for other in excluded_bases(name):
+                    flags[other] = False
         # Remembered Top/Bottom are in the remembered measure's units (dollars,
         # percent, dollars per person). If the command line chose a different
         # measure they no longer apply, unless it gave them too; the other
@@ -854,7 +866,7 @@ def idle_control_reasons(flags: Mapping[str, bool]) -> dict[str, str]:
     # The base nation (batch 26.3; Terry, 2026-11-12: "greyed-out until
     # “Compare” is activated"): its box and its nations' while no comparison is drawn.
     if not flags.get("compare", False):
-        reasons |= dict.fromkeys(("base", "base-nation", "ttm"), unticked("compare"))
+        reasons |= dict.fromkeys(("base", "base-nation", "base-total", "ttm"), unticked("compare"))
     if not flags.get("yield", True):
         reasons["yields"] = unticked("yield")
     if yield_axis_idle(flags):
@@ -878,6 +890,7 @@ def idle_choice_reasons(payloads: Mapping[str, str], flags: Mapping[str, bool]) 
     return (
         latest_idle_reasons(_texts_in_effect(payloads, flags), flags)
         | compare_unit_idle_reasons(payloads, flags)
+        | base_total_idle_reasons(payloads, flags)
         | idle_control_reasons(flags)
     )
 
@@ -889,7 +902,8 @@ def idle_choice_reasons(payloads: Mapping[str, str], flags: Mapping[str, bool]) 
 # aggregate debts, by its key (``idle_nation_keys``).
 GREYABLE_OPTIONS = (
     frozenset(idle_option_reasons(False, False, False))
-    | {"gdp", "aggregate", "yields", "min", "max", "current", "master", "cpi-adjustment", "base", "base-nation", "ttm", "fx"}
+    | {"gdp", "aggregate", "yields", "min", "max", "current", "master", "cpi-adjustment", "base", "base-nation", "base-total",
+       "ttm", "fx"}
     | AUTO_REFRESH_OPTIONS
     | set(COMPARE_UNITS)  # the comparison's own measure of amounts (batch 51.2)
 )

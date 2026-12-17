@@ -56,6 +56,13 @@ its first date in the window, in its currency's colour as on the nations'
 charts. A base nation chooses the reference alone: its currency has no
 curve, and none is drawn against it.
 
+The shares of the nations' total (batch 54.3, --base-total, ``_shares``), in
+place of a base nation: each nation's debt, GDP, interest or population as a
+share of the total of the nations drawn, in %, on the yield axis, over the
+dates every nation has; nominal amounts each converted to the U.S. dollar at
+each date's rate (``fx.units_per_unit``), at the End's under --constant, as
+the amounts compared are. --ttm then gives each share's change in points.
+
 A spread (batch 54.5 (b), ``_draw_spread``) is a pair of market terms,
 "10y-2y": each nation's drawn as its chart draws it (``rates.yield_spreads``,
 ``plotting.add_rate_lines``), monthly steps where a term is monthly, broken
@@ -147,6 +154,7 @@ from .config import (
     MasterConversion,
     Nation,
     PlotConfig,
+    base_total_refusal,
     compare_kind,
     compare_spread,
     compare_title,
@@ -413,6 +421,16 @@ def draw_compare(ax_yield: Axes, config: PlotConfig) -> None:
     # cannot be drawn leaves the comparison drawn without a base. The TTM change (batch 47.3) on the yield axis too.
     base_key = config.base_nation
     ttm = config.ttm_change
+    # The shares of the nations' total (batch 54.3), in place of a base: drawn on the yield axis too, where the measure
+    # adds up (``config.base_total_refusal``); nominal amounts left in each nation's currency, to be converted at each
+    # date's rate (``_shares``), those at constant prices at the End's, as the amounts compared are.
+    shares = config.shares_of_total and base_key is None
+    if shares:
+        why = base_total_refusal(measure, solo.relative, solo.per_capita)
+        if why is not None:
+            print(f"  Note: the shares of the nations' total are not drawn: {why}.")
+            shares = False
+    per_date = shares and kind == "amount" and not solo.constant_prices
 
     def draw_one(country: Country, macro_axis: Axes) -> _Drawn | None:
         """One nation's curve of the measure, drawn, coloured and named for it; None, with a note, where it has none."""
@@ -429,7 +447,7 @@ def draw_compare(ax_yield: Axes, config: PlotConfig) -> None:
         if lacked:  # a spread (batch 54.5 (b)) needs both its terms: told before anything is read
             print(f"  Note: {nation.name} has no {YIELD_TERMS[lacked[0]]} yield; it is left off the comparison.")
             return None
-        own = solo if currency is None else _in_currency(solo, nation, currency)
+        own = solo if currency is None or per_date else _in_currency(solo, nation, currency)
         if own is None:
             return None
         if measure == "mortgage" and nation.key not in COMPARE_MORTGAGE_TERMS:
@@ -456,7 +474,7 @@ def draw_compare(ax_yield: Axes, config: PlotConfig) -> None:
         elif kind == "rate":
             curve = _draw_rate(ax_yield, rates, own, nation)
         elif kind == "amount":
-            curve = _draw_amount(macro_axis, macro, own, nation, country.metadata, currency)
+            curve = _draw_amount(macro_axis, macro, own, nation, country.metadata, nation.currency if per_date else currency)
             if price_base is None:  # --constant: the month the amounts are in, the same for every nation
                 price_base = macro.attrs.get(PRICE_BASE_ATTR)
         elif kind == "balance":
@@ -497,14 +515,17 @@ def draw_compare(ax_yield: Axes, config: PlotConfig) -> None:
             drawn.append(base_curve)
     for country in () if fx_reference is not None else COUNTRIES:
         if getattr(config, country.show_field) and country.key != base_key:
-            curve = draw_one(country, ax_yield if base_key or ttm else ax_macro)
+            curve = draw_one(country, ax_yield if base_key or ttm or shares else ax_macro)
             if curve is not None:
                 drawn.append(curve)
-    # A measure in percent (a yield, a rate, a share of GDP under -r) changes, and differs, in percentage points;
-    # an amount, GDP, the population or the price index in per cent. A TTM change, in either, differs from the
-    # base's in points. A balance (batch 47.4) differs from the base's in its currency, and changes against the size
-    # of its year-ago value.
-    points = kind in ("yield", "spread", "rate") or (kind in _AMOUNTS and solo.relative)
+    if shares and drawn:
+        on_left = True
+        drawn = _shares(drawn, solo.end if per_date else None)
+    # A measure in percent (a yield, a rate, a share of GDP under -r, a share of the nations' total) changes, and
+    # differs, in percentage points; an amount, GDP, the population or the price index in per cent. A TTM change, in
+    # either, differs from the base's in points. A balance (batch 47.4) differs from the base's in its currency, and
+    # changes against the size of its year-ago value.
+    points = kind in ("yield", "spread", "rate") or (kind in _AMOUNTS and solo.relative) or shares
     balance_format = None
     if kind == "balance" and not points:
         balance_format = partial(format_currency, prefix=CURRENCY_SYMBOLS[currency])
@@ -527,14 +548,14 @@ def draw_compare(ax_yield: Axes, config: PlotConfig) -> None:
     # changes, the yield axis alone, in percent, its label saying what; the dates from Start, not the year before
     # --ttm prepared from.
     measured = replace(solo, price_base=price_base, start=config.start)
-    in_currency = balance_format is not None or (not ttm and base_key is None)  # amounts, or a balance's differences
+    in_currency = balance_format is not None or (not ttm and base_key is None and not shares)  # amounts, or a balance's differences
     mark_amounts_currency(figure, currency if in_currency else None)
     mark_price_base(figure, price_base)
     mark_dates_only(figure)
     metadata = _METADATA_BY_CURRENCY[currency] if currency is not None else US
     if currency is not None:
         metadata = replace(metadata, currency_prefix=CURRENCY_SYMBOLS[currency])
-    if base_key is None and not ttm and kind != "balance":
+    if base_key is None and not ttm and not shares and kind != "balance":
         left_label = SPREAD_COMPARE_AXIS_LABEL if kind == "spread" else None  # no yield beside the spreads (54.5 (b))
         apply_axes_formatting(ax_yield, ax_macro, measured, metadata, left_label, () if extra_axis is None else (extra_axis,))
     else:
@@ -542,6 +563,8 @@ def draw_compare(ax_yield: Axes, config: PlotConfig) -> None:
         in_its_currency = currency if balance_format is not None else None
         if base_key:
             label = _base_axis_label(drawn[0].nation, points, ttm, in_its_currency)
+        elif shares:
+            label = SHARES_TTM_AXIS_LABEL if ttm else SHARES_AXIS_LABEL
         elif ttm:
             label = _ttm_axis_label(points, in_its_currency)
         else:
@@ -556,6 +579,8 @@ def draw_compare(ax_yield: Axes, config: PlotConfig) -> None:
     rate_labels: list[RateLabel] = []
     if measured.regression and base_key is not None and kind in ("amount", "count"):
         print("  Note: --reg draws no segments on a comparison against a base nation.")
+    elif measured.regression and shares:
+        print("  Note: --reg draws no segments on the shares of the nations' total.")
     elif measured.regression and ttm and kind in ("amount", "count", "fx"):
         print("  Note: --reg draws no segments on the comparison's TTM changes.")
     elif measured.regression and kind == "balance":
@@ -585,7 +610,7 @@ def draw_compare(ax_yield: Axes, config: PlotConfig) -> None:
         title = short_title = _fx_title(drawn, fx_reference, ttm)
     else:
         title, short_title = _titles(drawn, measure, measured, drawn[0].nation if base_key else None,
-                                     (points or balance_format is not None) if ttm else None)
+                                     (points or balance_format is not None) if ttm else None, shares)
     finish_legend_and_title(
         ax_yield,
         [handles, []] if on_left else [[], handles],
@@ -907,7 +932,8 @@ def _fx_title(drawn: list[_Drawn], reference: str, ttm: bool) -> str:
 
 
 def _titles(
-    drawn: list[_Drawn], measure: str, config: PlotConfig, base: Nation | None = None, ttm_points: bool | None = None
+    drawn: list[_Drawn], measure: str, config: PlotConfig, base: Nation | None = None, ttm_points: bool | None = None,
+    shares: bool = False,
 ) -> tuple[str, str]:
     """The chart's title and its short form: "Canadian, US, UK & German 10-Year Yields", "CDN, US, UK & DEU 10-Year Yields" (decision 50's words for each nation).
 
@@ -916,8 +942,12 @@ def _titles(
     "(base: US)"; the base alone where no other is drawn. ``ttm_points``, as
     TTM changes (batch 47.3): the measure's words end ", TTM Change" for a
     measure in percent (True), ", TTM % Change" for the others (False).
+    ``shares``, the shares of the nations' total (batch 54.3): ", Shares of
+    Their Total" after the measure's words, before the TTM change's.
     """
     phrase = compare_title(measure) + (measure_title_suffix(config) if compare_kind(measure) in _AMOUNTS else "")
+    if shares:
+        phrase += SHARES_TITLE
     if ttm_points is not None:
         phrase += ", TTM Change" if ttm_points else ", TTM % Change"
     if not drawn:
@@ -1106,6 +1136,139 @@ def _says_projected(formatter) -> bool:
         return formatter(1.0).startswith(PROJECTION_LABEL_PREFIX)
     except Exception:  # noqa: BLE001 - a formatter that takes no plain number marks nothing
         return False
+
+
+# ---------------------------------------------------------------------------
+# The shares of the nations' total (batch 54.3; Terry, 2026-12-15, decision
+# 216: "If ticked, this uses the total of the tab nations as the basis for the
+# horizontal line in the display. However, don't actually display a horizontal
+# line in this case, but show the tab nations' curves as positive percentages
+# of the tab-nation total.")
+# ---------------------------------------------------------------------------
+
+SHARES_TITLE = ", Shares of Their Total"
+SHARES_AXIS_LABEL = "Share of the nations' total (%)"
+SHARES_TTM_AXIS_LABEL = "TTM change in share of the nations' total (percentage points)"
+_SHARE_SAID = "share of the nations' total"
+
+
+def _day_numbers(index: pd.DatetimeIndex) -> np.ndarray:
+    """Dates as matplotlib day numbers, by numpy's datetimes in seconds, as the lines' own x are."""
+    seconds = (index.values.astype("datetime64[s]") - np.datetime64(get_epoch(), "s")).astype(np.int64)
+    return seconds / 86400.0
+
+
+def _date_of(x: float) -> str:
+    """A matplotlib day number as its date, "2001-03-31"."""
+    return str((np.datetime64(get_epoch(), "s") + np.timedelta64(int(round(x * 86400.0)), "s")).astype("datetime64[D]"))
+
+
+def _usd_per_unit(drawn: list[_Drawn], end: pd.Timestamp) -> dict[str, tuple[np.ndarray, np.ndarray]]:
+    """Each drawn nation's U.S. dollars per unit of its currency on every date its rates give one, by nation key, as day numbers and rates; none for a nation in dollars.
+
+    FRED's rates asked together first (``fx.fred_ahead_for``); Valet's days after FRED's last to the End
+    (``fx.units_per_unit``). The dollar is only the common unit: a share is the same in any.
+    """
+    currencies = {curve.nation.currency for curve in drawn} - {"USD"}
+    found: dict[str, tuple[np.ndarray, np.ndarray]] = {}
+    if not currencies:
+        return found
+    with chart_ending(end):  # a chart that ended long ago asks nothing for the recent part (19.2 (b))
+        fred_ahead_for(("USD", *sorted(currencies)))
+        for curve in drawn:
+            if curve.nation.currency == "USD":
+                continue
+            values = units_per_unit("USD", curve.nation.currency, until=end).dropna()
+            found[curve.nation.key] = (_day_numbers(values.index), values.to_numpy(dtype=float))
+            if not values.empty:
+                print(f"  {curve.nation.name}: {curve.nation.currency} in USD at each date's rate, from {values.index[0]:%Y-%m-%d}.")
+    return found
+
+
+def _rate_at(rates: tuple[np.ndarray, np.ndarray] | None, x: np.ndarray) -> np.ndarray:
+    """The rate in force at each date ``x`` (the last on or before it); 1 with no rates (a nation in dollars), NaN before the first."""
+    if rates is None:
+        return np.ones(len(x))
+    days, values = rates
+    at = np.searchsorted(days, x, side="right") - 1
+    return np.where(at >= 0, values[np.clip(at, 0, None)] if len(values) else np.nan, np.nan)
+
+
+def _shares(drawn: list[_Drawn], end: pd.Timestamp | None) -> list[_Drawn]:
+    """Make every curve of ``drawn`` its share of the drawn nations' total, in %; return the curves with a share left.
+
+    ``end``: the End, for nominal amounts converted at each date's rate (``_usd_per_unit``); None where the curves are
+    already in one currency (at the End's rate under --constant) or are counts (the population). At each date a
+    curve's value, in dollars, over the sum of every nation's then in force (a stepped piece's held to its next point),
+    × 100: only where every nation has a value, so the shares begin where the last nation's figures do, which the
+    log names. Each piece keeps its steps and its faintness, and is given the other nations' dates within its span, so
+    a change of the total shows where it falls. The read-out, Export chart and the line labels give the shares
+    ("23.4%"; "Canada: Aggregate Public Debt, share of the nations' total").
+    """
+    rates = _usd_per_unit(drawn, end) if end is not None else {}
+    pieces = {id(curve): _pieces(_drawn_lines(curve)) for curve in drawn}
+    dates = np.unique(np.concatenate([xs for each in pieces.values() for xs, _ys, _stepped in each]))
+    dates = dates[np.isfinite(dates)]
+
+    def in_dollars(curve: _Drawn, x: np.ndarray, own: np.ndarray | None = None) -> np.ndarray:
+        value = _value_at(pieces[id(curve)], x) if own is None else own
+        return value * _rate_at(rates.get(curve.nation.key), x)
+
+    def total_at(x: np.ndarray) -> np.ndarray:
+        return np.sum([in_dollars(curve, x) for curve in drawn], axis=0)  # NaN wherever a nation has none
+
+    # Where the shares begin: the latest of each nation's first figure, or its first rate.
+    firsts = []
+    for curve in drawn:
+        finite = [xs[np.isfinite(ys)] for xs, ys, _stepped in pieces[id(curve)]]
+        first = min((float(xs.min()) for xs in finite if len(xs)), default=np.nan)
+        what = "figure"
+        own_rates = rates.get(curve.nation.key)
+        if own_rates is not None and (not len(own_rates[0]) or own_rates[0][0] > first):
+            first, what = (own_rates[0][0] if len(own_rates[0]) else np.nan), "exchange rate"
+        firsts.append((first, curve.nation, what))
+    known = [entry for entry in firsts if np.isfinite(entry[0])]
+    if known and len(drawn) > 1:
+        first = max(entry[0] for entry in known)
+        setters = [f"{nation.name}'s first {what}" for when, nation, what in known if when == first]
+        if len(setters) == len(known):
+            print(f"  The shares of the nations' total begin {_date_of(first)}, where every nation's figures do.")
+        else:
+            print(f"  The shares of the nations' total begin {_date_of(first)}, {' and '.join(setters)}.")
+    writer = format_percent
+    kept: list[_Drawn] = []
+    for curve in drawn:
+        for line in _drawn_lines(curve):
+            xy = np.asarray(line.get_xydata(), dtype=float)
+            xs = xy[:, 0][np.isfinite(xy[:, 0])]
+            x = np.union1d(xs, dates[(dates >= xs.min()) & (dates <= xs.max())])
+            with np.errstate(invalid="ignore", divide="ignore"):
+                total = total_at(x)
+                y = np.where(total > 0, in_dollars(curve, x, _value_at([line], x)) / total * 100.0, np.nan)
+            if not np.isfinite(y).any():
+                line.remove()  # a piece wholly before the shares begin, or after they end
+                continue
+            line.set_data(x, y)
+            remark_reading(line, writer)
+            marked = series_of(line)
+            if marked is not None:
+                mark_series(line, f"{marked[0]}, {_SHARE_SAID}", YIELD_AXIS)
+        if not _drawn_lines(curve):
+            print(f"  Note: {curve.nation.name} has no figure while every other nation has one; it is left off the shares.")
+            continue
+        # The line labels write the shares, a projected amount's still marked "≈" (PROJECTION_LABEL_PREFIX).
+        curve.end_labels = [
+            (line, (lambda value: PROJECTION_LABEL_PREFIX + writer(value)) if _says_projected(formatter) else writer)
+            for line, formatter in curve.end_labels if line.axes is not None
+        ]
+        if any(handle.axes is None for handle in curve.handles):
+            # Its legend entry's line taken off (Canada's federal debt alone, before the shares begin): a plain line in
+            # its colour, as its first line still drawn.
+            first = _drawn_lines(curve)[0]
+            curve.handles = [Line2D([], [], color=first.get_color(), linewidth=first.get_linewidth(),
+                                    linestyle=first.get_linestyle(), label=curve.handles[0].get_label())]
+        kept.append(curve)
+    return kept
 
 
 # ---------------------------------------------------------------------------
