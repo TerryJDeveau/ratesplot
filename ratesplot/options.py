@@ -1235,10 +1235,10 @@ OPTIONS: tuple[Option, ...] = (
     ),
     Option(
         "compare-measure", Kind.VALUE, ("compare_measures",), "compare", "--compare:MEASURE / --com:MEASURE",
-        "the measure compared, one at a time: a\nyield term (10y, the default; 2y, r10 ...),\n"
-        "policy, mortgage, inflation, cpi, debt,\ngdp, interest, population, fx, current\n"
-        "or trade; -r, -p and --constant act\n"
-        "on the amounts, which are in the master\ncurrency (USD if none); turns --compare on",
+        "the measure compared, one at a time: a\nyield term (10y, the default; 2y, r10,\n"
+        "t10, i10 ...), policy, mortgage,\ninflation, cpi, debt, gdp, interest,\n"
+        "population, fx, current or trade; -r, -p\nand --constant act on the amounts, which\n"
+        "are in the master currency (USD if none);\nturns --compare on",
         names=("compare",), shortest=3, parse=parse_compare_measure, turns_on="compare", label="Measure compared",
         format=format_terms, editor="choices", choices=_COMPARE_CHOICES, topic="compare", one_at_a_time=True,
     ),
