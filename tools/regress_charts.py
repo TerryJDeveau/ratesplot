@@ -847,6 +847,13 @@ CASES: dict[str, list[str]] = {
     "cmp_fx_base_jp": ["--na:ca,us,gb", "--com:fx", "--base:jp", "-l", "-s:2010"],
     "cmp_fx_ttm_base": ["--na:ca,us,gb,de,au", "--com:fx", "--ttm", "--base:gb", "-l", "-s:2012"],
     "cmp_fx_us": ["--na:us", "--com:fx", "-s:2015"],
+    # Batch 54.5 (a): the made-up real rates compared; t10 for every nation with a target (the U.S., the UK and Germany
+    # too, Denmark left off), the years to come in finer dots at one target or at each bank's, a base, the TTM change.
+    "cmp_t10_all": ["--na:ca,us,gb,de,fr,jp,au,dk,no", "--com:t10", "-l", "-s:2000"],
+    "cmp_i10_each": ["--na:ca,us,gb,au", "--com:i10", "-s:1995"],
+    "cmp_i30_one": ["--na:ca,us", "--com:i30", "-l", "-s:1990"],
+    "cmp_t5_base": ["--na:ca,us,fr,pt", "--com:t5", "--base:us", "-s:2005"],
+    "cmp_i10_ttm": ["--na:ca,de,jp", "--com:i10", "--ttm", "-s:2010"],
 }
 
 

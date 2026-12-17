@@ -116,6 +116,7 @@ from .config import (
     FX_STYLE,
     FX_TITLE_MANY,
     MACRO_PLOT_STYLES,
+    MADE_UP_TERMS,
     NATIONS,
     MARKET_TIMEZONE,
     NATION_UNIT_FIELDS,
@@ -128,6 +129,8 @@ from .config import (
     SERIES_KINDS,
     UK,
     US,
+    YEARS_TO_COME_STYLE,
+    YIELD_LINE_STYLE,
     YIELD_TERMS,
     CountryMetadata,
     MasterConversion,
@@ -137,6 +140,7 @@ from .config import (
     compare_title,
     measure_title_suffix,
     nation_by_key,
+    years_to_come_label,
 )
 from .export import FX_AXIS_PREFIX, YIELD_AXIS, mark_amounts_currency, mark_dates_only, mark_price_base, mark_series, series_of
 from .frames import filter_to_date_range
@@ -164,10 +168,12 @@ from .plotting import (
 from .plotting import build_figure as build_nation_figure
 # The nations' charts' own helpers, shared rather than copied: how a rate's end
 # label is written (a band as its range), a plain window kept on its monitor, and
-# a series' first date in the window (each exchange rate's 100, batch 54.1).
-from .plotting import _end_label_format, _first_in_window, _kept_on_its_monitor
+# a series' first date in the window (each exchange rate's 100, batch 54.1), the mark of a yield less later
+# inflation's years to come (batch 54.5).
+from .plotting import _YEARS_TO_COME_ATTR, _end_label_format, _first_in_window, _kept_on_its_monitor
 from .regression import RateLabel, add_regression_segments
 from .regression import legend_entry as regression_legend_entry
+from .targets import offers, why_not_offered
 
 
 @dataclass(frozen=True)
@@ -281,6 +287,7 @@ def solo_config(config: PlotConfig) -> PlotConfig:
         **curves,
         **amounts,
         nation_settings=(),
+        compared=True,
         components="",
         debt_aggregates=DEFAULT_DEBT_AGGREGATES,
         master_currency=None,
@@ -392,7 +399,11 @@ def draw_compare(ax_yield: Axes, config: PlotConfig) -> None:
         """One nation's curve of the measure, drawn, coloured and named for it; None, with a note, where it has none."""
         nonlocal price_base, extra_axis
         nation = nation_by_key(country.key)
-        if kind == "yield" and measure not in nation.yield_terms:
+        if kind == "yield" and measure in MADE_UP_TERMS and not offers(nation.key, measure, compared=True):
+            why = why_not_offered(nation.key, measure, compared=True)
+            print(f"  Note: {nation.name} has no {YIELD_TERMS[measure]}: {why}; it is left off the comparison.")
+            return None
+        if kind == "yield" and measure not in nation.yield_terms and measure not in MADE_UP_TERMS:
             print(f"  Note: {nation.name} has no {YIELD_TERMS[measure]} yield; it is left off the comparison.")
             return None
         own = solo if currency is None else _in_currency(solo, nation, currency)
@@ -525,6 +536,15 @@ def draw_compare(ax_yield: Axes, config: PlotConfig) -> None:
         for curve in drawn:
             rate_labels += add_regression_segments(ax_macro, curve.frame, curve.fitted, curve.projected, curve.config)
     handles = [handle for curve in drawn for handle in curve.handles]
+    # A yield less later inflation's years to come (batch 54.5): one grey entry says what the finer dots are, as on a
+    # nation's chart; each nation's at its own bank's target today.
+    taken_at = sorted({getattr(line, _YEARS_TO_COME_ATTR) for curve in drawn for line in _drawn_lines(curve)
+                       if hasattr(line, _YEARS_TO_COME_ATTR)})
+    if taken_at:
+        handles.append(Line2D(
+            [], [], color=PROJECTION_KEY_COLOR, linewidth=YIELD_LINE_STYLE["linewidth"] * measured.line_scale,
+            label=years_to_come_label(taken_at[0]) if len(taken_at) == 1 else YEARS_TO_COME_EACH, **YEARS_TO_COME_STYLE,
+        ))
     if any(curve.projection_drawn for curve in drawn):
         width = max(style["linewidth"] for style in MACRO_PLOT_STYLES.values()) * measured.line_scale
         handles.append(Line2D([], [], color=PROJECTION_KEY_COLOR, linewidth=width, alpha=PROJECTION_ALPHA, label=PROJECTION_LABEL))
@@ -579,14 +599,23 @@ def _as_nation(added: set[Artist], nation: Nation) -> None:
                 mark_series(artist, f"{nation.name}: {marked[0]}", marked[1])
 
 
+# The legend's grey entry for the years to come where the nations' banks' targets differ (batch 54.5).
+YEARS_TO_COME_EACH = "Years to come at each bank's target"
+
+
 def _draw_yield(country: Country, ax: Axes, yields: pd.DataFrame, own: PlotConfig, nation: Nation) -> _Drawn | None:
-    """A yield term, by the nation's own yield drawer (its monthly history in steps, its daily data as a line), solid (``_SOLID``)."""
+    """A yield term, by the nation's own yield drawer (its monthly history in steps, its daily data as a line), solid (``_SOLID``).
+
+    A yield less later inflation's years to come keep their finer dots (batch 54.5), which say they are taken at the
+    target, not measured.
+    """
     before = len(ax.get_lines())
     lines = country.draw_yield_lines(ax, yields, own)
     if not lines:
         return None
     for line in ax.get_lines()[before:]:
-        line.set_linestyle(_SOLID["linestyle"])
+        if not hasattr(line, _YEARS_TO_COME_ATTR):
+            line.set_linestyle(_SOLID["linestyle"])
     return _Drawn(nation, lines[:1], [(lines[0], format_yield)], own)
 
 

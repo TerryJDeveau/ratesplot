@@ -385,10 +385,14 @@ def parse_compare_measure(spec: str) -> tuple[str, ...]:
     chosen = []
     for item in items:
         term = f"{item}y" if item.isdigit() else item
+        # A real yield or a made-up real rate with its y (r10y, t10y, i10y) as --yields reads it (batch 54.5).
+        match = _TERM_SPEC.match(item)
+        if match and match.group(1) and match.group(3) == "y":
+            term = f"{match.group(1)}{int(match.group(2))}"
         matches = [term] if term in COMPARE_MEASURES else [name for name in COMPARE_OTHER_MEASURES if name.startswith(item)]
         if len(matches) != 1:
             raise ValueError(
-                f"invalid --compare measure {item!r}: use a yield term (10y, 2y, r10 ...), "
+                f"invalid --compare measure {item!r}: use a yield term (10y, 2y, r10, t10, i10 ...), "
                 f"or {', '.join(COMPARE_OTHER_MEASURES)}"
             )
         chosen.append(matches[0])
@@ -1038,6 +1042,11 @@ _COMPARE_CHOICES = (
     ("", tuple((term, term) for term in NOMINAL_YIELD_TERMS)),
     ("Real bond yields (inflation-linked)", ()),
     ("", tuple((term, term) for term in REAL_YIELD_TERMS)),
+    # Batch 54.5 (Terry, 2026-12-15, decision 216): the made-up real rates, each under a heading saying what it is.
+    ("Bond yields less inflation target", ()),
+    ("", tuple((term, term) for term in LESS_TARGET_TERMS)),
+    ("Bond yields less later inflation", ()),
+    ("", tuple((term, term) for term in LESS_LATER_TERMS)),
     ("Other measures", ()),
     ("", (
         ("policy", "Policy rate"), ("mortgage", "Mortgage rate"), ("inflation", "Inflation"),
