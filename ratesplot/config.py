@@ -1510,6 +1510,10 @@ class Nation:
     # local government, "m".
     level_boxes: tuple[tuple[str, str], ...] = ()
     level_synonyms: tuple[tuple[str, str], ...] = ()
+    # Boxes its panel offers in a list beyond those the list offers every nation, (field, values) pairs: Spain's 5y-3y
+    # in its spreads (Terry, 2026-12-17, decision 227), its short spread having no 2-year. A row of their own after the
+    # list's rows (``frontend.choice_rows``), and boxes of the Compare tab's too (``options._COMPARE_SPREADS``).
+    own_boxes: tuple[tuple[str, tuple[str, ...]], ...] = ()
     # The currency its amounts are in (a key of CURRENCY_SYMBOLS).
     currency: str = ""
     # Its overnight market's rate, as its "market" policy box names it,
@@ -1740,6 +1744,8 @@ NATIONS: tuple[Nation, ...] = (
             ("mortgage_terms", ("var",)),
             ("spread_pairs", (("10y", "3y"),)),
         ),
+        # 5y-3y a box of its panel, as 10y-3y is (decision 227): its help had said so since 51.3, with no box.
+        own_boxes=(("spread_pairs", ("5y-3y",)),),
     ),
     # The Netherlands (batch 14.3, decision 182): as France, on the same
     # code (ratesplot.euro_data); named by --nations:nl (or nld), a value

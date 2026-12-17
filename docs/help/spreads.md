@@ -34,7 +34,7 @@ The program's 10y–2y and 10y–3m agree with FRED's own spread series ([T10Y2Y
 
 ## Spain
 
-10y–3y ticked at the start, Spain having no 2-year; 10y–5y offered, and 5y–3y from the command line (`--sp:5y-3y`), which its panel has no box for. The Banco de España's yields, daily: 5y–3y from 1988-09; 10y–3y and 10y–5y daily from 1991-11, and before it, where the 10-year is a monthly average, monthly steps, each the month's average less the shorter term's figure on its first day. Each is broken where either of its terms has a gap: 5y–3y a dozen times before 1996 (the 5-year's 1990-02-13 to 1990-08-23 the longest), 10y–3y where the 3-year misses 1995-01-25 to 1995-02-23.
+10y–3y ticked at the start, Spain having no 2-year; 10y–5y and 5y–3y offered. The Banco de España's yields, daily: 5y–3y from 1988-09; 10y–3y and 10y–5y daily from 1991-11, and before it, where the 10-year is a monthly average, monthly steps, each the month's average less the shorter term's figure on its first day. Each is broken where either of its terms has a gap: 5y–3y a dozen times before 1996 (the 5-year's 1990-02-13 to 1990-08-23 the longest), 10y–3y where the 3-year misses 1995-01-25 to 1995-02-23.
 
 ## Italy, the Netherlands, Finland, Ireland, Denmark and Norway
 
