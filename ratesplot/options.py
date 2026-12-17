@@ -272,13 +272,14 @@ parse_tracker_margin = partial(parse_margin, spelling="--tracker", base="Bank Ra
 _TERM_SPEC = re.compile(r"^([rti]?)(\d+)\s*([my]?)$")
 
 
-def parse_term(spec: str, *, kind: str) -> str:
+def parse_term(spec: str, *, kind: str, market: bool = False) -> str:
     """Parse one yield term, ``3m``, ``2``, ``5y``, ``10``, a real yield's ``r10`` or a made-up real rate's ``t10`` or ``i10``, to its key in ``YIELD_TERMS`` ("3m", "2y", "r10", "t10" …).
 
     Years unless ``m`` (months) is given; a real yield and a made-up real rate
     (the nominal yield less the inflation target, batch 51.4 (b), or less later
     inflation, 51.6) are in years only, their ``y`` left off the key. ``kind``
-    names the option in messages.
+    names the option in messages; ``market``, a spread's leg (--spreads', the
+    comparison's, batch 54.5 (b)), lists the market's terms alone in them.
     """
     match = _TERM_SPEC.match(spec.strip().lower())
     key = None
@@ -287,7 +288,7 @@ def parse_term(spec: str, *, kind: str) -> str:
         key = f"{int(count)}{unit or 'y'}" if not kind_letter else f"{kind_letter}{int(count)}" if unit != "m" else None
     if key not in YIELD_TERMS:
         # A spread is of market yields alone (batch 51.4 (b)): its message lists no made-up real rate.
-        terms = ", ".join(MARKET_YIELD_TERMS if kind == "--spreads" else YIELD_TERMS)
+        terms = ", ".join(MARKET_YIELD_TERMS if market else YIELD_TERMS)
         raise ValueError(f"invalid {kind} term {spec.strip()!r}: use {terms} (y may be left out)")
     return key
 
@@ -374,8 +375,9 @@ def parse_payments_items(spec: str) -> tuple[str, ...]:
 def parse_compare_measure(spec: str) -> tuple[str, ...]:
     """Parse ``--compare:MEASURE`` (batch 26): one measure of ``config.COMPARE_MEASURES``, a yield term or a name.
 
-    A yield term as --yields writes it ("10y", "r10"; "10" for "10y" too), or
-    a leading part of a name ("pol", "inf", "pop"), as an option's name is
+    A yield term as --yields writes it ("10y", "r10"; "10" for "10y" too), a
+    spread as --spreads writes one ("10y-2y", "10-3m"; batch 54.5 (b)), or a
+    leading part of a name ("pol", "inf", "pop"), as an option's name is
     spelled. One at a time, as the balance of payments' pairs are: a list of
     two is refused, as is "none" (--no-compare draws no comparison).
     """
@@ -384,6 +386,10 @@ def parse_compare_measure(spec: str) -> tuple[str, ...]:
         raise ValueError(f"--compare:{spec.strip()} names no measure (--no-compare draws no comparison chart)")
     chosen = []
     for item in items:
+        if "-" in item:
+            first, second = parse_spread_pair(item, kind="--compare", what="--compare spread")
+            chosen.append(f"{first}-{second}")
+            continue
         term = f"{item}y" if item.isdigit() else item
         # A real yield or a made-up real rate with its y (r10y, t10y, i10y) as --yields reads it (batch 54.5).
         match = _TERM_SPEC.match(item)
@@ -393,7 +399,7 @@ def parse_compare_measure(spec: str) -> tuple[str, ...]:
         if len(matches) != 1:
             raise ValueError(
                 f"invalid --compare measure {item!r}: use a yield term (10y, 2y, r10, t10, i10 ...), "
-                f"or {', '.join(COMPARE_OTHER_MEASURES)}"
+                f"a spread (10y-2y, 10y-3m ...), or {', '.join(COMPARE_OTHER_MEASURES)}"
             )
         chosen.append(matches[0])
     if len(set(chosen)) > 1:
@@ -470,24 +476,34 @@ def parse_spreads(spec: str) -> tuple[tuple[str, str], ...]:
         raise ValueError("empty --spreads list: name pairs such as 10y-2y,10y-3m")
     pairs: list[tuple[str, str]] = []
     for item in items:
-        legs = item.split("-")
-        if len(legs) != 2:
-            raise ValueError(f"invalid --spreads pair {item!r}: write two terms joined by '-', e.g. 10y-2y")
-        pair = (parse_term(legs[0], kind="--spreads"), parse_term(legs[1], kind="--spreads"))
-        made_up = [term for term in pair if term in MADE_UP_TERMS]
-        if made_up:
-            # Batch 51.4 (b): the nominal yield less a constant target, or (51.6) less an average of later inflation;
-            # against its nominal term it is the target, or that average, itself.
-            less = "the inflation target" if made_up[0] in LESS_TARGET_TERMS else "later inflation"
-            raise ValueError(
-                f"invalid --spreads pair {item!r}: {made_up[0]} is a yield less {less}, not a market's "
-                "yield; a spread is of two market yields (nominal or real)"
-            )
-        if pair[0] == pair[1]:
-            raise ValueError(f"invalid --spreads pair {item!r}: the two terms must differ")
+        pair = parse_spread_pair(item, kind="--spreads", what="--spreads pair")
         if pair not in pairs:
             pairs.append(pair)
     return tuple(pairs)
+
+
+def parse_spread_pair(item: str, *, kind: str, what: str) -> tuple[str, str]:
+    """Parse one spread, two market terms joined by "-" (``10y-2y``, ``10-3m``, ``10y-r10``), to its pair of ``YIELD_TERMS`` keys.
+
+    As --spreads takes each of its pairs, and --compare its spread (batch 54.5 (b)): ``kind`` names the option in a
+    term's message ("--spreads"), ``what`` the pair in the others' ("--spreads pair", "--compare spread").
+    """
+    legs = item.split("-")
+    if len(legs) != 2:
+        raise ValueError(f"invalid {what} {item!r}: write two terms joined by '-', e.g. 10y-2y")
+    pair = (parse_term(legs[0], kind=kind, market=True), parse_term(legs[1], kind=kind, market=True))
+    made_up = [term for term in pair if term in MADE_UP_TERMS]
+    if made_up:
+        # Batch 51.4 (b): the nominal yield less a constant target, or (51.6) less an average of later inflation;
+        # against its nominal term it is the target, or that average, itself.
+        less = "the inflation target" if made_up[0] in LESS_TARGET_TERMS else "later inflation"
+        raise ValueError(
+            f"invalid {what} {item!r}: {made_up[0]} is a yield less {less}, not a market's "
+            "yield; a spread is of two market yields (nominal or real)"
+        )
+    if pair[0] == pair[1]:
+        raise ValueError(f"invalid {what} {item!r}: the two terms must differ")
+    return pair
 
 
 def parse_nations(spec: str) -> tuple[str, ...]:
@@ -1011,6 +1027,12 @@ _SPREAD_CHOICES = (
     # The UK has only the 5-, 10- and 20-year (batch 3); the U.S. has them too.
     ("", tuple((f"{a}-{b}", f"{a}–{b}") for a, b in (("10y", "5y"), ("20y", "10y"), ("20y", "5y")))),
 )
+# The spreads the Compare tab's boxes offer (batch 54.5 (b)): each pair a nation's list offers, those of
+# ``_SPREAD_CHOICES`` in their order, then a nation's own default none of them is (Spain's 10y-3y, batch 51.3).
+_COMPARE_SPREADS = tuple(dict.fromkeys(
+    [tuple(value.split("-")) for _caption, boxes in _SPREAD_CHOICES for value, _box in boxes]
+    + [pair for nation in NATIONS for field, pairs in nation.own_defaults if field == "spread_pairs" for pair in pairs]
+))
 # The aggregate debts (batch 10.4), one to a row: only the UK's panel shows
 # them, the only nation with two (Terry, 2026-10-13: "a pair of tick boxes").
 _AGGREGATE_CHOICES = (
@@ -1047,6 +1069,10 @@ _COMPARE_CHOICES = (
     ("", tuple((term, term) for term in LESS_TARGET_TERMS)),
     ("Bond yields less later inflation", ()),
     ("", tuple((term, term) for term in LESS_LATER_TERMS)),
+    # Batch 54.5 (b) (decision 216): the spreads, each pair a nation's list offers (``_COMPARE_SPREADS``); a pair typed
+    # on the command line is a box of a row "other" (``frontend.choice_rows``).
+    ("Bond yield spreads", ()),
+    ("", tuple((f"{a}-{b}", f"{a}–{b}") for a, b in _COMPARE_SPREADS)),
     ("Other measures", ()),
     ("", (
         ("policy", "Policy rate"), ("mortgage", "Mortgage rate"), ("inflation", "Inflation"),
@@ -1236,9 +1262,9 @@ OPTIONS: tuple[Option, ...] = (
     Option(
         "compare-measure", Kind.VALUE, ("compare_measures",), "compare", "--compare:MEASURE / --com:MEASURE",
         "the measure compared, one at a time: a\nyield term (10y, the default; 2y, r10,\n"
-        "t10, i10 ...), policy, mortgage,\ninflation, cpi, debt, gdp, interest,\n"
-        "population, fx, current or trade; -r, -p\nand --constant act on the amounts, which\n"
-        "are in the master currency (USD if none);\nturns --compare on",
+        "t10, i10 ...), a spread (10y-2y ...),\npolicy, mortgage, inflation, cpi, debt,\n"
+        "gdp, interest, population, fx, current\nor trade; -r, -p and --constant act on\n"
+        "the amounts, in the master currency (USD\nif none); turns --compare on",
         names=("compare",), shortest=3, parse=parse_compare_measure, turns_on="compare", label="Measure compared",
         format=format_terms, editor="choices", choices=_COMPARE_CHOICES, topic="compare", one_at_a_time=True,
     ),

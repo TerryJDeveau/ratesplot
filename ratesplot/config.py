@@ -879,6 +879,11 @@ COMPARE_OTHER_MEASURES = {
 # central bank sets an inflation target, a market real yield of the term or not ("(b) t10 for all";
 # ``targets.offers``), an i-term for every nation with the nominal term.
 COMPARE_MEASURES = (*MARKET_YIELD_TERMS, *MADE_UP_TERMS, *COMPARE_OTHER_MEASURES)
+# The spreads compared (batch 54.5 (b); Terry, 2026-12-15: "Allow ... all spreads on the compare tab"): any pair of two
+# market terms, written as --spreads writes it, "10y-2y" (``compare_spread``), so they are not in COMPARE_MEASURES:
+# the Compare tab's boxes offer each pair the nations' spread lists offer (``options._COMPARE_SPREADS``), and the
+# command line any other (--compare:7y-1m). Kind "spread": each nation's drawn as its chart draws it, broken at gaps, on
+# the yield axis, with a 0 line in place of the shading of its inverted stretches (``compare._draw_spread``).
 DEFAULT_COMPARE_MEASURES = ("10y",)
 # The comparison's own measure of amounts (batch 51.2, decision 199), in the order of the nations' fields: the
 # PlotConfig fields of its three, and the nations' fields each stands in for.
@@ -964,13 +969,24 @@ COMPARE_COLOURS = {
 DEFAULT_BASE_NATIONS = ("us",)
 
 
+def compare_spread(measure: str) -> tuple[str, str] | None:
+    """The pair of yield terms a comparison measure is, a spread's (batch 54.5 (b)): "10y-2y" -> ("10y", "2y"); None for any other measure."""
+    first, dash, second = measure.partition("-")
+    return (first, second) if dash and first in YIELD_TERMS and second in YIELD_TERMS else None
+
+
 def compare_kind(measure: str) -> str:
-    """The kind of curve a comparison measure is (``COMPARE_OTHER_MEASURES``): "yield", "rate", "amount", "count", "index", "balance" or "fx"."""
+    """The kind of curve a comparison measure is (``COMPARE_OTHER_MEASURES``): "yield", "spread", "rate", "amount", "count", "index", "balance" or "fx"."""
+    if compare_spread(measure) is not None:
+        return "spread"
     return "yield" if measure in YIELD_TERMS else COMPARE_OTHER_MEASURES[measure][0]
 
 
 def compare_title(measure: str) -> str:
-    """The phrase after the nations in a comparison chart's title: "10-Year Yields", "Policy Rates", "Population"; a made-up real rate's (batch 54.5) "10-Year Yields Less Target", "10-Year Yields Less Later Inflation"."""
+    """The phrase after the nations in a comparison chart's title: "10-Year Yields", "Policy Rates", "Population"; a made-up real rate's (batch 54.5) "10-Year Yields Less Target", "10-Year Yields Less Later Inflation"; a spread's (54.5 (b)) "10Y–2Y Spreads", as its legend names one."""
+    pair = compare_spread(measure)
+    if pair is not None:
+        return f"{pair[0].upper()}–{pair[1].upper()} Spreads"
     if measure in MADE_UP_TERMS:
         return f"{YIELD_TERMS[MADE_UP_NOMINAL[measure]]} Yields {YIELD_TERMS[measure].split(' Yield ', 1)[1]}"
     return f"{YIELD_TERMS[measure]} Yields" if measure in YIELD_TERMS else COMPARE_OTHER_MEASURES[measure][1]
@@ -1379,6 +1395,8 @@ DEFAULT_SPREADS = (("10y", "2y"),)
 SPREAD_COLORS = ("#4b0082", "#ee00ff", "#888822", "#aa2244", "#009977", "#5577ff", "#664400", "#dd6666", "#7722ff")
 SPREAD_STYLE = {"linewidth": 2.5} | SERIES_KINDS["spread"].drawstyle
 SPREAD_AXIS_LABEL = "Yield and Spread (%)"
+# The comparison chart's left axis when a spread is compared (batch 54.5 (b)): spreads alone, no yield beside them.
+SPREAD_COMPARE_AXIS_LABEL = "Yield Spread (%)"
 
 
 # ---------------------------------------------------------------------------

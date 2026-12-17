@@ -590,7 +590,8 @@ def add_us_yield_lines(ax: Axes, yields: pd.DataFrame, config: PlotConfig) -> li
 
 
 def add_rate_lines(
-    ax: Axes, rates: Iterable[RateCurve], config: PlotConfig, yield_lines: Iterable[Line2D] = ()
+    ax: Axes, rates: Iterable[RateCurve], config: PlotConfig, yield_lines: Iterable[Line2D] = (), *,
+    shade_inversions: bool = True,
 ) -> list[tuple[Line2D, RateCurve]]:
     """Plot the yield axis's other curves (``ratesplot.rates``); return each drawn curve's legend line with it.
 
@@ -603,7 +604,8 @@ def add_rate_lines(
     yields are. A spread's daily line (the rest, or the whole without
     ``steps_until``) is broken where either of its yields has a gap, as the
     yields' own lines are (``_broken_at_gaps``). A spread's stretches below zero (an inverted curve) are
-    shaded between it and zero, in its colour. A curve with ``color_of`` (a
+    shaded between it and zero, in its colour, unless ``shade_inversions`` is False (the comparison chart's
+    spreads, batch 54.5 (b), whose 0 line takes the shading's place). A curve with ``color_of`` (a
     mortgage) takes the colour of that yield's line among ``yield_lines``
     when it is drawn, so the two match whatever colour the yield was given.
     A band (``RateCurve.upper``, the U.S. target range) gets its upper
@@ -677,7 +679,7 @@ def add_rate_lines(
                          set_rate=set_rate, history=history)
             first = first or drawn_line
             setattr(first, _LAST_PIECE_ATTR, drawn_line)  # where its end label starts (``last_piece``)
-            if curve.spread:
+            if curve.spread and shade_inversions:
                 as_steps = part_style.get("drawstyle") == "steps-post"
                 ax.fill_between(
                     part.index, part.to_numpy(), 0.0, where=part.to_numpy() < 0, interpolate=not as_steps,

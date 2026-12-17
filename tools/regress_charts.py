@@ -854,6 +854,14 @@ CASES: dict[str, list[str]] = {
     "cmp_i30_one": ["--na:ca,us", "--com:i30", "-l", "-s:1990"],
     "cmp_t5_base": ["--na:ca,us,fr,pt", "--com:t5", "--base:us", "-s:2005"],
     "cmp_i10_ttm": ["--na:ca,de,jp", "--com:i10", "--ttm", "-s:2010"],
+    # Batch 54.5 (b): the spreads compared, a 0 line in place of the shading; the UK and Spain left off 10y-2y; Canada's
+    # monthly steps before 2001; Spain's 5y-3y broken at its gaps; a base, the TTM change; a typed pair of a real term.
+    "cmp_sp_10y2y": ["--na:ca,us,gb,de,fr,pt,es,jp,au", "--com:10y-2y", "-l", "-s:2000"],
+    "cmp_sp_10y3m": ["--na:ca,us", "--com:10y-3m", "-l", "-s:1990"],
+    "cmp_sp_es_gaps": ["--na:es,us", "--com:5y-3y", "-s:1988", "-e:1996"],
+    "cmp_sp_base_de": ["--na:ca,us,gb,de,jp", "--com:10y-5y", "--base:de", "-l", "-s:2010"],
+    "cmp_sp_ttm": ["--na:ca,us,de", "--com:10y-2y", "--ttm", "-l", "-s:2015"],
+    "cmp_sp_real": ["--na:us,gb,de", "--com:10y-r10", "-s:2010"],
 }
 
 
