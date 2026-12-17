@@ -510,6 +510,10 @@ CASES: list[list[str]] = [
     ["--com:fx"], ["--com:f"], ["--com:fx", "--ttm", "--base:gb"], ["--com:fx", "-r"],
     # Batch 54.5 (a): the made-up real rates compared, t10y and r10y read as --yields reads them; i4 refused.
     ["--com:t10"], ["--com:i30", "--base:gb"], ["--com:t10y"], ["--com:r10y"], ["--com:i4"],
+    # Batch 54.5 (b): a spread compared, spelled as --spreads spells one; a made-up leg, a repeated term and two
+    # measures refused; a pair no box offers, with a base.
+    ["--com:10y-2y"], ["--com:10-3m"], ["--com:10y-t10"], ["--com:2y-2y"], ["--com:10y-2y,5y-2y"],
+    ["--com:7y-1m", "--base:gb"],
 ]
 
 
