@@ -1183,6 +1183,8 @@ def choice_rows(option: Option, text: str, nation: Nation | None = None) -> list
     own default that no offered row holds (Spain's spread 10y-3y, batch
     51.3) is a row of its own, first, as the defaults' row is for every
     chart: never an "other", which the page adds again from what it was given.
+    A box a nation offers beyond the list's (``Nation.own_boxes``: Spain's
+    5y-3y, decision 227) is a row of its own after the offered rows.
     """
     rows = [(caption, list(boxes)) for caption, boxes in option.choices]
     if nation is not None:
@@ -1194,6 +1196,11 @@ def choice_rows(option: Option, text: str, nation: Nation | None = None) -> list
         offered = {value for _caption, boxes in rows for value, _box in boxes}
         own = [(value, value.replace("-", "–")) for value in choice_values(option, "", nation) if value not in offered]
         rows = ([("", own)] if own else []) + rows
+        # Boxes of its own beyond the list's (``Nation.own_boxes``, decision 227: Spain's 5y-3y), a row after them.
+        offered |= {value for value, _box in own}
+        extra = [(value, value.replace("-", "–")) for value in dict(nation.own_boxes).get(option.fields[0], ())
+                 if value not in offered and _offers(nation, option, value)]
+        rows = rows + ([("", extra)] if extra else [])
     offered = {value for _caption, boxes in rows for value, _box in boxes}
     others = [(value, value.replace("-", "–")) for value in choice_values(option, text, nation) if value not in offered]
     return rows + ([("other", others)] if others else [])

@@ -1028,10 +1028,13 @@ _SPREAD_CHOICES = (
     ("", tuple((f"{a}-{b}", f"{a}–{b}") for a, b in (("10y", "5y"), ("20y", "10y"), ("20y", "5y")))),
 )
 # The spreads the Compare tab's boxes offer (batch 54.5 (b)): each pair a nation's list offers, those of
-# ``_SPREAD_CHOICES`` in their order, then a nation's own default none of them is (Spain's 10y-3y, batch 51.3).
+# ``_SPREAD_CHOICES`` in their order, then a nation's own default none of them is (Spain's 10y-3y, batch 51.3), then a
+# box of a nation's own (``Nation.own_boxes``: Spain's 5y-3y, decision 227).
 _COMPARE_SPREADS = tuple(dict.fromkeys(
     [tuple(value.split("-")) for _caption, boxes in _SPREAD_CHOICES for value, _box in boxes]
     + [pair for nation in NATIONS for field, pairs in nation.own_defaults if field == "spread_pairs" for pair in pairs]
+    + [tuple(value.split("-")) for nation in NATIONS for field, values in nation.own_boxes if field == "spread_pairs"
+       for value in values]
 ))
 # The aggregate debts (batch 10.4), one to a row: only the UK's panel shows
 # them, the only nation with two (Terry, 2026-10-13: "a pair of tick boxes").
