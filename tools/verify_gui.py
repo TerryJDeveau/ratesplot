@@ -104,7 +104,7 @@ from regress_charts import CASES, PINNED_END, install_disk_cache  # noqa: E402
 import ratesplot  # noqa: E402
 from ratesplot import cli, export, frontend, gui, hover, http, monitors, options, wait  # noqa: E402
 from ratesplot.axes import format_population, format_yield  # noqa: E402
-from ratesplot.config import COMPARE_KEY, NATIONS, WEB_PAGE_ADDRESS  # noqa: E402
+from ratesplot.config import COMPARE_KEY, FX_COLOURS, NATIONS, WEB_PAGE_ADDRESS  # noqa: E402
 from ratesplot.console import this_thread_output_to  # noqa: E402
 from ratesplot.plotting import COUNTRIES, build_figure, mark_quote_time, resolve_start  # noqa: E402
 from ratesplot.version import version_text  # noqa: E402
@@ -3004,6 +3004,54 @@ def check_batch263(check: Check) -> None:
         check("“Compare the nations” unticked: “Base nation” greyed", not enabled(app.flag_boxes["base"]))
 
 
+def check_batch541(check: Check) -> None:
+    """Batch 54.1 (decision 216): “Exchange rates” among the comparison's other measures; a curve for each currency against USD, at 100 on the first date; a base nation their reference; their TTM changes."""
+
+    def drawn(app) -> tuple[str, list[str], list[str], list[str]]:
+        """The comparison's title (with its dates, the figure's texts joined), its exported curves' names, their colours, and both axes' labels."""
+        figure = app.figures["compare"][0]
+        title = figure.axes[0].get_title() or " ".join(text.get_text() for text in figure.texts)
+        lines = [line for ax in figure.axes for line in ax.get_lines() if export.series_of(line)]
+        return (title, [export.series_of(line)[0] for line in lines], [line.get_color() for line in lines],
+                [ax.get_ylabel() for ax in figure.axes[:2]])
+
+    with window(f"--na:ca,us,gb,de -s:2015 --com {END}") as w:
+        app = w.app
+        app.notebook.select(app.tabs["compare"])
+        w.pump(5)
+        editor = app.choice_editors["compare-measure"]
+        texts = [widget.cget("text") for widget in editor.flows[2].frame.winfo_children()]
+        check("“Exchange rates” among the other measures, after “Population”", texts[-2:] == ["Population", "Exchange rates"], texts)
+        editor.boxes["fx"].set(True)
+        editor.box_changed("fx")
+        w.settle()
+        title, names, colours, labels = drawn(app)
+        check("ticked: --compare:fx written; a curve for each currency against USD, the euro once, in its currency's colour",
+              "--compare:fx" in w.command_tokens() and title.startswith("CAD, GBP & EUR Exchange Rates against USD ")
+              and names == ["USD per CAD", "USD per GBP", "USD per EUR"]
+              and colours == [FX_COLOURS[code] for code in ("CAD", "GBP", "EUR")], (w.command_tokens(), title, names, colours))
+        check("… each at 100 on the window's first date, the axis saying so", labels[1] == "Exchange Rates (2015-01-02 = 100, Log Scale)"
+              and all(abs(float(line.get_ydata()[0]) - 100.0) < 1e-9 for line in app.figures["compare"][0].axes[1].get_lines()
+                      if export.series_of(line)), labels)
+        check("the comparison's As % of GDP, Per capita and Inflation adjusted greyed",
+              not any(enabled(app.flag_boxes[name]) for name in options.COMPARE_UNITS))
+        w.tick("base", True)
+        w.settle()
+        base = app.choice_editors["base-nation"]
+        base.boxes["gb"].set(True)
+        base.box_changed("gb")
+        w.settle()
+        title, names, _colours, _labels = drawn(app)
+        check("the UK the base: its pound the reference, none drawn flat or against it", "--base:gb" in w.command_tokens()
+              and title.startswith("CAD, USD & EUR Exchange Rates against GBP ") and names == ["GBP per CAD", "GBP per USD", "GBP per EUR"],
+              (title, names))
+        w.tick("ttm", True)
+        w.settle()
+        title, names, _colours, labels = drawn(app)
+        check("“TTM % change” ticked: each rate's change, on the left axis", title.startswith("CAD, USD & EUR Exchange Rates against GBP, TTM % Change ")
+              and labels[0] == "TTM % change" and names and all(name.endswith(", TTM % change") for name in names), (title, names, labels))
+
+
 def check_batch512(check: Check) -> None:
     """Batch 51.2 (decisions 198, 199): the Compare tab's own measure of amounts and its remembering; its groups of boxes flowing; the tab in front light blue."""
     folder_root = str(temp_folders.make("verify_gui_b512"))
@@ -3127,7 +3175,8 @@ def check_batch512(check: Check) -> None:
             check("narrower, fewer to a row: the other measures one to a row where “TTM interest paid…” alone fits",
                   narrow[0] < wide[0] and narrow[2] == 1 and all(flow.width_for(flow.columns) <= longest.winfo_reqwidth() + 20 for flow in editor.flows), narrow)
             editor.fit(10_000)
-            check("wider, every group's boxes in one row", [flow.columns for flow in editor.flows] == [11, 5, 8, 2], [flow.columns for flow in editor.flows])
+            # Batch 54.1: the exchange rates the ninth of the other measures.
+            check("wider, every group's boxes in one row", [flow.columns for flow in editor.flows] == [11, 5, 9, 2], [flow.columns for flow in editor.flows])
             ones = {key: flow.width_for(1) + gui._block_overhead(flow.frame) for key, flow in app.flows}
             check("its block's least width, its groups one to a row, sets no width of the column's: another block needs more",
                   ones["compare"] < max(ones.values()) and ones["compare"] == editor.least_width() + gui._block_overhead(app.block_frames["compare"])
@@ -3926,6 +3975,7 @@ WINDOW_CHECKS: dict[str, Callable[[Check], None]] = {
     "batch501": check_batch501,
     "batch514": check_batch514,
     "batch516": check_batch516,
+    "batch541": check_batch541,
 }
 
 

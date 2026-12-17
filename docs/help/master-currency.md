@@ -1,6 +1,6 @@
 # The master currency
 
-Each chart draws its amounts (debt, GDP, interest and the balance of payments, their levels, per person, and their projections to today) in its own nation's currency. With a master currency, every chart drawn with it draws them in that one currency instead, so that the nations' curves read in one unit. The [exchange rates](?help=exchange-rates) are quoted in it too: on the master's own chart against every other currency ticked, as without a master, and on every other chart one line, the master per unit of that chart's currency ("USD per CAD" on Canada's chart under USD).
+Each chart draws its amounts (debt, GDP, interest and the balance of payments, their levels, per person, and their projections to today) in its own nation's currency. With a master currency, every chart drawn with it draws them in that one currency instead, so that the nations' curves read in one unit. The [exchange rates](?help=exchange-rates) are quoted in it too: on the master's own chart against every other currency ticked, as without a master, and on every other chart one line, the master per unit of that chart's currency ("USD per CAD" on Canada's chart under USD). On the [Compare tab](?help=compare) the master is the currency the amounts are compared in, and the exchange rates' reference unless a base nation is ticked.
 
 ## The box
 

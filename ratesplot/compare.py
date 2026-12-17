@@ -47,6 +47,14 @@ Two transforms of the curves as drawn: each nation's TTM change, --ttm
 (batch 47.3, ``_ttm_change``), and the difference from a base nation, --base
 (batch 26.3, ``_against_base``), the first before the second where both are
 asked for.
+
+The exchange rates (batch 54.1, ``_draw_fx``) are a currency's, not a
+nation's: a curve for each currency ticked, the euro once, each the
+reference's units per unit of it (``compared_fx_reference``: the base
+nation's currency, else the master's, else the U.S. dollar), set to 100 on
+its first date in the window, in its currency's colour as on the nations'
+charts. A base nation chooses the reference alone: its currency has no
+curve, and none is drawn against it.
 """
 
 from __future__ import annotations
@@ -66,7 +74,17 @@ from matplotlib.lines import Line2D
 from matplotlib.ticker import FuncFormatter
 
 from . import http
-from .axes import ExtraAxis, apply_axes_formatting, format_currency, format_percent, format_population, format_yield
+from .axes import (
+    ExtraAxis,
+    apply_axes_formatting,
+    format_currency,
+    format_fx,
+    format_index,
+    format_index_tick,
+    format_percent,
+    format_population,
+    format_yield,
+)
 from .baked import chart_ending
 from .endlabels import ValueFormatter
 from .config import (
@@ -91,7 +109,14 @@ from .config import (
     NL,
     PT,
     DEFAULT_DEBT_AGGREGATES,
+    FX_AXIS_LABEL_REBASED,
+    FX_COLOURS,
+    FX_LABEL,
+    FX_REBASED_EACH,
+    FX_STYLE,
+    FX_TITLE_MANY,
     MACRO_PLOT_STYLES,
+    NATIONS,
     MARKET_TIMEZONE,
     NATION_UNIT_FIELDS,
     PROJECTION_ALPHA,
@@ -113,9 +138,9 @@ from .config import (
     measure_title_suffix,
     nation_by_key,
 )
-from .export import YIELD_AXIS, mark_amounts_currency, mark_dates_only, mark_price_base, mark_series, series_of
+from .export import FX_AXIS_PREFIX, YIELD_AXIS, mark_amounts_currency, mark_dates_only, mark_price_base, mark_series, series_of
 from .frames import filter_to_date_range
-from .fx import rate
+from .fx import fred_ahead_for, rate, units_per_unit
 from .hover import attach as attach_hover
 from .hover import remark as remark_reading
 from .hover import rounded
@@ -133,12 +158,14 @@ from .plotting import (
     extra_points,
     last_piece,
     mark_quote_time,
+    warn_series_coverage,
     yield_axis_legend,
 )
 from .plotting import build_figure as build_nation_figure
 # The nations' charts' own helpers, shared rather than copied: how a rate's end
-# label is written (a band as its range), and a plain window kept on its monitor.
-from .plotting import _end_label_format, _kept_on_its_monitor
+# label is written (a band as its range), a plain window kept on its monitor, and
+# a series' first date in the window (each exchange rate's 100, batch 54.1).
+from .plotting import _end_label_format, _first_in_window, _kept_on_its_monitor
 from .regression import RateLabel, add_regression_segments
 from .regression import legend_entry as regression_legend_entry
 
@@ -240,6 +267,8 @@ def solo_config(config: PlotConfig) -> PlotConfig:
         curves |= {f"include_{measure}": True}
     elif kind == "balance":
         curves |= {"payments": True, "payments_items": (measure,)}
+    elif kind == "fx":
+        curves |= {"fx": True}  # batch 54.1: no nation is prepared for it (``_draw_fx``)
     else:
         curves |= {"population": True}
     amounts = {} if kind in _AMOUNTS else {"relative": False, "per_capita": False, "constant_prices": False}
@@ -282,6 +311,20 @@ def compared_currency(config: PlotConfig) -> str | None:
     solo = solo_config(config)
     if compare_kind(config.compare_measure) not in _AMOUNTS or solo.relative:
         return None
+    return config.master_currency or COMPARE_DEFAULT_CURRENCY
+
+
+def compared_fx_reference(config: PlotConfig) -> str:
+    """The currency the comparison's exchange rates are quoted in (batch 54.1): the base nation's, else the master's, else ``COMPARE_DEFAULT_CURRENCY``.
+
+    Terry, 2026-12-15: "If a ‘Base Nation’ is selected, use it as the
+    denominator for the exchange rate ratios. If no ‘Base Nation’ is
+    selected, but a ‘Master currency’ is selected, then use that. If neither
+    is specified, then use USD." Each line is the reference's units per unit
+    of another currency, so a rising line is that currency gaining on it.
+    """
+    if config.base_nation is not None:
+        return nation_by_key(config.base_nation).currency
     return config.master_currency or COMPARE_DEFAULT_CURRENCY
 
 
@@ -403,6 +446,12 @@ def draw_compare(ax_yield: Axes, config: PlotConfig) -> None:
             handle.set_label(named)
         return curve
 
+    # The exchange rates (batch 54.1): a curve for each currency, not each nation, by a drawer of their own; a base
+    # nation their reference alone, drawn neither flat nor against.
+    fx_reference = compared_fx_reference(config) if kind == "fx" else None
+    if fx_reference is not None:
+        drawn, extra_axis = _draw_fx(ax_yield if ttm else ax_macro, config, solo, fx_reference, ttm)
+        base_key = None
     if base_key is not None:
         base_country = next(country for country in COUNTRIES if country.key == base_key)
         base_curve = draw_one(base_country, ax_yield)
@@ -411,7 +460,7 @@ def draw_compare(ax_yield: Axes, config: PlotConfig) -> None:
             base_key = None
         else:
             drawn.append(base_curve)
-    for country in COUNTRIES:
+    for country in () if fx_reference is not None else COUNTRIES:
         if getattr(config, country.show_field) and country.key != base_key:
             curve = draw_one(country, ax_yield if base_key or ttm else ax_macro)
             if curve is not None:
@@ -468,7 +517,7 @@ def draw_compare(ax_yield: Axes, config: PlotConfig) -> None:
     rate_labels: list[RateLabel] = []
     if measured.regression and base_key is not None and kind in ("amount", "count"):
         print("  Note: --reg draws no segments on a comparison against a base nation.")
-    elif measured.regression and ttm and kind in ("amount", "count"):
+    elif measured.regression and ttm and kind in ("amount", "count", "fx"):
         print("  Note: --reg draws no segments on the comparison's TTM changes.")
     elif measured.regression and kind == "balance":
         print("  Note: --reg draws no segments on the balances, which change sign (its pieces fit a log axis).")
@@ -484,8 +533,11 @@ def draw_compare(ax_yield: Axes, config: PlotConfig) -> None:
     quote_time = max(quotes) if quotes else None
     if quote_time is not None:
         mark_quote_time(figure, quote_time, MARKET_TIMEZONE)
-    title, short_title = _titles(drawn, measure, measured, drawn[0].nation if base_key else None,
-                                 (points or balance_format is not None) if ttm else None)
+    if fx_reference is not None:
+        title = short_title = _fx_title(drawn, fx_reference, ttm)
+    else:
+        title, short_title = _titles(drawn, measure, measured, drawn[0].nation if base_key else None,
+                                     (points or balance_format is not None) if ttm else None)
     finish_legend_and_title(
         ax_yield,
         [handles, []] if on_left else [[], handles],
@@ -685,6 +737,106 @@ def _draw_count(ax: Axes, macro: pd.DataFrame, own: PlotConfig, nation: Nation) 
     projected = {} if extra.projected_from is None else {extra.label: extra.projected_from}
     return _Drawn(nation, [line], [(line, end_label)], own, fitted=[(line, extra.label)], frame=frame, projected=projected,
                   projection_drawn=drawn_from is not None), extra
+
+
+def _fx_currencies(config: PlotConfig, reference: str) -> dict[str, Nation]:
+    """The currencies the comparison's exchange rates are drawn for (batch 54.1): each ticked nation's once, in the nations' order, the reference's left out; each with the first nation ticked in it."""
+    found: dict[str, Nation] = {}
+    for nation in NATIONS:
+        if getattr(config, nation.show_field) and nation.currency != reference:
+            found.setdefault(nation.currency, nation)
+    return found
+
+
+def _draw_fx(ax: Axes, config: PlotConfig, own: PlotConfig, reference: str, ttm: bool) -> tuple[list[_Drawn], ExtraAxis | None]:
+    """The exchange rates compared (batch 54.1): a curve for each currency ticked but the reference, on ``ax``; with the axis they share.
+
+    Terry, 2026-12-15: "Add ‘Exchange Rates’ to the ‘Compare Nations’ tab and
+    have it work the same way that exchange rates currently work on the
+    national tabs", ruled the same day with "the normalized to 100 at the
+    start of the window method as present, so it serves a different purpose"
+    from the nations' charts' rates as quoted (54.2). So each is the
+    reference's units per unit of it (``fx.units_per_unit``, Valet's days
+    after FRED's last to the End), set to 100 on its first date in the
+    window (``plotting._first_in_window``), on a log axis, as --fx drew two
+    or more from 14.2 to 54.2; one currency too, the chart comparing their
+    moves rather than their levels. The axis names the date where every
+    currency's is the same, else "First Date" (the euro's from 1999). Drawn
+    as a nation's chart draws them (``plotting.add_macro_line``,
+    ``extra_points``), in each currency's colour (``FX_COLOURS``), named
+    "USD per CAD" in the legend, Export chart and the read-out. Under --ttm
+    (``ttm``) each is drawn as quoted, from a year before Start (``own``),
+    for ``_ttm_change`` to make its change in per cent. A currency with no
+    rate by the End is left off, with a line in the log saying why. FRED's
+    rates are asked together first (``fx.fred_ahead_for``).
+    """
+    rates: dict[str, tuple[Nation, pd.Series]] = {}
+    currencies = _fx_currencies(config, reference)
+    if not currencies:
+        print(f"  Note: the exchange rates compared draw nothing: no nation ticked is in another currency than {reference}.")
+    with chart_ending(own.end):  # a chart that ended long ago asks nothing for the recent part (19.2 (b))
+        fred_ahead_for((reference, *currencies))  # FRED's rates asked together, then read in turn
+    for other, nation in currencies.items():
+        label = FX_LABEL.format(own=reference, other=other)
+        with chart_ending(own.end):
+            values = units_per_unit(reference, other, until=own.end)
+        if values.empty:
+            print(f"  Warning: no exchange rate of {label}; it is left off the comparison.")
+            continue
+        warn_series_coverage(config.start, {f"{label} (the comparison)": values.index[0]})
+        rates[other] = (nation, values)
+    firsts = {} if ttm else {other: _first_in_window(values, config) for other, (_nation, values) in rates.items()}
+    shared_first = set(firsts.values())
+    base_words = f"{next(iter(shared_first)):%Y-%m-%d}" if len(shared_first) == 1 and None not in shared_first else FX_REBASED_EACH
+    axis_label = FX_AXIS_LABEL_REBASED.format(base=base_words)
+    drawn: list[_Drawn] = []
+    axis: ExtraAxis | None = None
+    for other, (nation, values) in rates.items():
+        label = FX_LABEL.format(own=reference, other=other)
+        unit = label
+        if not ttm:
+            first = firsts[other] if firsts[other] is not None else values.index[0]
+            values = values / float(values.loc[first]) * 100.0
+            unit = f"index, {first:%Y-%m-%d} = 100"
+        extra = ExtraCurve(
+            values,
+            label=label,
+            title=FX_TITLE_MANY,
+            axis_label=axis_label,
+            style=FX_STYLE | {"color": FX_COLOURS[other]},
+            value_format=format_fx if ttm else format_index,
+            tick_format=format_index_tick,
+            export_axis=FX_AXIS_PREFIX + unit,
+            kind="fx",
+            axis_group="fx",
+        )
+        frame = pd.DataFrame({DATE_COLUMN: values.index, label: values.to_numpy()})  # its figures, --reg's
+        in_range, drawn_from = extra_points(extra, own)
+        before = _artists(ax)
+        line = add_macro_line(
+            ax, in_range, enabled=True, column=label, label=label, style=extra.style, value_format=extra.value_format,
+            projected_from=drawn_from, axis=extra.export_axis, filled=own.daily and SERIES_KINDS["fx"].filled_in,
+            amount=format_population,  # a change in the read-out (batch 44), as on the nations' charts
+        )
+        if line is None:
+            print(f"  Note: {label} has no rate in the window; it is left off the comparison.")
+            continue
+        if axis is None:
+            axis = ExtraAxis(ax, axis_label, format_index_tick)
+        # Its lines kept, as ``draw_compare`` keeps a nation's: ``_ttm_change`` reads them there.
+        drawn.append(_Drawn(nation, [line], [(line, extra.value_format)], own, fitted=[(line, label)], frame=frame,
+                            artists=_artists(ax) - before))
+    return drawn, axis
+
+
+def _fx_title(drawn: list[_Drawn], reference: str, ttm: bool) -> str:
+    """The exchange rates' title (batch 54.1): "CAD, GBP & EUR Exchange Rates against USD", ", TTM % Change" after it under --ttm; its short form the same."""
+    phrase = f"Exchange Rates against {reference}" + (", TTM % Change" if ttm else "")
+    currencies = [curve.nation.currency for curve in drawn]
+    if not currencies:
+        return f"{phrase}: no other currency ticked has a rate"
+    named = currencies[0] if len(currencies) == 1 else f"{', '.join(currencies[:-1])} & {currencies[-1]}"
+    return f"{named} {phrase}"
 
 
 def _titles(

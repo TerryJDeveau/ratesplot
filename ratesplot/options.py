@@ -1043,6 +1043,7 @@ _COMPARE_CHOICES = (
         ("policy", "Policy rate"), ("mortgage", "Mortgage rate"), ("inflation", "Inflation"),
         ("cpi", "Consumer price index"), ("debt", "Public debt"), ("gdp", "TTM GDP"),
         ("interest", "TTM interest paid on public debt"), ("population", "Population"),
+        ("fx", "Exchange rates"),  # batch 54.1
     )),
     # Batch 47.4: the balance of payments' two balances under a heading of their own, as the nations' charts offer the pair.
     ("Balance of payments", ()),
@@ -1226,8 +1227,8 @@ OPTIONS: tuple[Option, ...] = (
     Option(
         "compare-measure", Kind.VALUE, ("compare_measures",), "compare", "--compare:MEASURE / --com:MEASURE",
         "the measure compared, one at a time: a\nyield term (10y, the default; 2y, r10 ...),\n"
-        "policy, mortgage, inflation, cpi, debt,\ngdp, interest, population, current or\n"
-        "trade; -r, -p and --constant act\n"
+        "policy, mortgage, inflation, cpi, debt,\ngdp, interest, population, fx, current\n"
+        "or trade; -r, -p and --constant act\n"
         "on the amounts, which are in the master\ncurrency (USD if none); turns --compare on",
         names=("compare",), shortest=3, parse=parse_compare_measure, turns_on="compare", label="Measure compared",
         format=format_terms, editor="choices", choices=_COMPARE_CHOICES, topic="compare", one_at_a_time=True,
@@ -1241,7 +1242,8 @@ OPTIONS: tuple[Option, ...] = (
     Option(
         "base", Kind.FLAG, ("base",), "compare", "--base / --no-base",
         "the comparison drawn against one nation:\nits curve flat at 0, each other nation's\nthe difference from it, above or below;\n"
-        "the U.S. unless --base:NATION names\nanother (the boxes under this one, one\nat a time, greyed until this is ticked)",
+        "the U.S. unless --base:NATION names\nanother (the boxes under this one, one\nat a time, greyed until this is ticked);\n"
+        "the exchange rates compared are quoted\nin its currency instead",
         names=("base",), shortest=3, label="Base nation", panel="base", topic="compare",
     ),
     Option(
@@ -1259,7 +1261,7 @@ OPTIONS: tuple[Option, ...] = (
     Option(
         "ttm", Kind.FLAG, ("ttm",), "compare", "--ttm / --no-ttm",
         "each nation's change over the twelve\nmonths to each date compared: % for an\n"
-        "amount, the price index or the\npopulation, percentage points for a rate",
+        "amount, an exchange rate, the price\nindex or the population, percentage\npoints for a rate",
         names=("ttm",), shortest=3, label="TTM % change", topic="compare",
     ),
     # Batch 51.2 (Terry, 2026-12-01, decision 199): the Compare tab's own As % of GDP, Per capita and Inflation

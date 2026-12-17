@@ -864,6 +864,10 @@ COMPARE_OTHER_MEASURES = {
     # Named in full since batch 26.2 (Terry, 2026-11-12: "Just “Interest” is too vague"; was "Interest Outlays").
     "interest": ("amount", "TTM Interest Paid on Public Debt"),
     "population": ("count", "Population"),
+    # Batch 54.1 (Terry's request of 2026-12-15, decision 216): the exchange rates, a curve for each currency ticked
+    # (the euro once), the base nation's currency, else the master's, else USD, per unit of it, each at 100 on its first
+    # date in the window, on a log axis ("fx", ``compare._draw_fx``).
+    "fx": ("fx", "Exchange Rates"),
     # Batch 47.4: the balance of payments as each nation's balance, money in
     # less money out over the trailing year, the pair --payments draws
     # ("balance": an amount that changes sign, on a linear axis with 0 marked).
@@ -958,7 +962,7 @@ DEFAULT_BASE_NATIONS = ("us",)
 
 
 def compare_kind(measure: str) -> str:
-    """The kind of curve a comparison measure is (``COMPARE_OTHER_MEASURES``): "yield", "rate", "amount", "count", "index" or "balance"."""
+    """The kind of curve a comparison measure is (``COMPARE_OTHER_MEASURES``): "yield", "rate", "amount", "count", "index", "balance" or "fx"."""
     return "yield" if measure in YIELD_TERMS else COMPARE_OTHER_MEASURES[measure][0]
 
 
@@ -1250,7 +1254,7 @@ FX_TITLE = "Exchange Rate"
 FX_TITLE_MANY = "Exchange Rates"
 FX_AXIS_LABEL = "{own} per {other} (Log Scale)"
 FX_AXIS_LABEL_EACH = "{own} per Unit of Each Currency (Log Scale)"
-# Each at 100 on its first date drawn, as --fx drew two or more from 14.2 to 54.2: for the Compare tab's (54.1).
+# Each at 100 on its first date drawn, as --fx drew two or more from 14.2 to 54.2: the Compare tab's (54.1).
 FX_AXIS_LABEL_REBASED = "Exchange Rates ({base} = 100, Log Scale)"
 # The base where the currencies' first dates drawn differ (one beginning
 # after the Start: the euro's rate in 1948).

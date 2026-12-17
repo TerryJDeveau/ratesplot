@@ -88,6 +88,7 @@ limit would be converted at on its date.
 from __future__ import annotations
 
 import functools
+from collections.abc import Iterable
 from dataclasses import dataclass
 
 import pandas as pd
@@ -101,7 +102,7 @@ from .uk_archive_data import (
     EMBEDDED_UK_DEM_PER_GBP_HISTORY,
     EMBEDDED_UK_USD_PER_GBP_HISTORY,
 )
-from .us_data import fred_series
+from .us_data import fred_ahead, fred_series
 
 FX_CAD_PER_USD = "DEXCAUS"
 FX_USD_PER_GBP = "DEXUSUK"
@@ -116,6 +117,18 @@ FX_NOK_PER_USD = "DEXNOUS"
 FX_DEM_ENDED = pd.Timestamp("2001-12-01")
 # Every FRED series read here, for the bake (``bake.fred_baked_codes``).
 FX_SERIES = (FX_CAD_PER_USD, FX_USD_PER_GBP, FX_USD_PER_EUR, FX_DEM_PER_USD, FX_JPY_PER_USD, FX_USD_PER_AUD, FX_DKK_PER_USD, FX_NOK_PER_USD)
+# Each currency's FRED series as ``us_data.fred_ahead`` takes them, (series, revised, stopped), those
+# ``_from_fred_history`` reads: asked together before they are read in turn (``fred_ahead_for``, batch 54.1).
+_FRED_SERIES_OF = {
+    "CAD": ((FX_CAD_PER_USD, False, None),),
+    "GBP": ((FX_USD_PER_GBP, False, None),),
+    "EUR": ((FX_USD_PER_EUR, False, None), (FX_DEM_PER_USD, False, FX_DEM_ENDED)),
+    "JPY": ((FX_JPY_PER_USD, False, None),),
+    "DKK": ((FX_DKK_PER_USD, False, None),),
+    "NOK": ((FX_NOK_PER_USD, False, None),),
+    "AUD": ((FX_USD_PER_AUD, False, None),),
+}
+FX_FRED_TOGETHER = "FRED exchange rates, asked together"
 # After FRED's last day (batch 51.1): Valet's group of daily rates, each currency's column (Canadian dollars per unit;
 # the U.S. dollar's is the Canadian dollar's own rate), asked from a week before FRED's last day, so that the answer
 # holds a value even when the days after it hold none yet (Valet refuses an answer with no values:
@@ -325,6 +338,19 @@ def rate(source: str, target: str, on: pd.Timestamp) -> Rate | None:
         return None
     sources = " and ".join(name for name in (to_source.source, to_target.source) if name)
     return Rate(to_target.value / to_source.value, min(to_source.dated, to_target.dated), sources)
+
+
+def fred_ahead_for(currencies: Iterable[str]) -> None:
+    """Ask FRED for the rates of ``currencies`` together (batch 54.8 (a), ``us_data.fred_ahead``), before ``units_per_usd_history`` reads them in turn.
+
+    For the comparison's exchange rates (batch 54.1) and --fx's on a
+    nation's chart: found 2026-12-16, four currencies asked one by one took
+    about 10 s each. Nothing for the U.S. dollar, or when the downloads are
+    not kept.
+    """
+    wanted = [series for currency in dict.fromkeys(currencies) for series in _FRED_SERIES_OF.get(currency, ())]
+    with downloads_of(FX_FRED_TOGETHER):
+        fred_ahead(wanted)
 
 
 def _from_fred_history(currency: str) -> list[pd.Series]:
