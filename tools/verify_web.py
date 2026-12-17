@@ -1228,9 +1228,10 @@ def check_batch545(check: Check) -> None:
           captions[:16])
     keys = [box.key for box in at.checkbox if box.key and box.key.startswith("choice:compare-measure:")]
     made_up = [key.rsplit(":", 1)[1] for key in keys if key.rsplit(":", 1)[1][:1] in "ti" and key.rsplit(":", 1)[1][1:].isdigit()]
-    check("their boxes t5 to t30 and i5 to i30, after r30 and before the policy rate", made_up == [
+    # Before the policy rate until 54.5 (b), before the spreads since.
+    check("their boxes t5 to t30 and i5 to i30, after r30 and before the spreads", made_up == [
         "t5", "t7", "t10", "t20", "t30", "i5", "i7", "i10", "i20", "i30"] and keys.index("choice:compare-measure:t5")
-          == keys.index("choice:compare-measure:r30") + 1 and keys.index("choice:compare-measure:policy")
+          == keys.index("choice:compare-measure:r30") + 1 and keys.index("choice:compare-measure:10y-2y")
           == keys.index("choice:compare-measure:i30") + 1, keys)
     for term in ("t10", "i30"):
         at.checkbox(key=f"choice:compare-measure:{term}").check()
