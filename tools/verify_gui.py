@@ -3011,8 +3011,8 @@ def check_batch545(check: Check) -> None:
         """The comparison's title (with its dates), its curves' names in the legend, and the dash patterns of its lines with data."""
         figure = app.figures["compare"][0]
         title = figure.axes[0].get_title() or " ".join(text.get_text() for text in figure.texts)
-        legend = figure.axes[0].get_legend()
-        names = [text.get_text() for text in legend.get_texts()] if legend else []
+        legends = [ax.get_legend() for ax in figure.axes if ax.get_legend() is not None] + list(figure.legends)
+        names = [text.get_text() for legend in legends for text in legend.get_texts()]
         styles = sorted({str(line.get_linestyle()) for line in figure.axes[0].get_lines() if export.series_of(line)})
         return title, names, styles
 
