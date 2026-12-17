@@ -1273,6 +1273,35 @@ def check_batch545b(check: Check) -> None:
           and "--compare:7y-1m" in address(typed).split(), (typed.exception, [box.key for box in others], address(typed)))
 
 
+def check_batch543(check: Check) -> None:
+    """Batch 54.3 (decision 216): “Base = total of tab nations” after “Base nation”, each unticking the other; written; greyed for a yield."""
+    at = new_page("--na:ca,us,gb,de --com:debt -s:2015 --e:2026-09-01")
+    at.session_state["tab"] = "Compare"  # as a click on its tab leaves it
+    at.run()
+    keys = [box.key for box in at.checkbox if box.key]
+    check("on the tab Compare, “Base = total of tab nations” after “Base nation” and its nations, live, unticked",
+          "flag:base-total" in keys and keys.index("flag:base-total") == keys.index("choice:base-nation:au") + 1
+          and at.checkbox(key="flag:base-total").label == "Base = total of tab nations"
+          and not at.checkbox(key="flag:base-total").disabled and not at.checkbox(key="flag:base-total").value, keys[-20:])
+    at.checkbox(key="flag:base-total").check()
+    at.run()
+    check("ticked: no exception, --base-total in the address", not at.exception and "--base-total" in address(at).split(),
+          (at.exception, address(at)))
+    at.checkbox(key="flag:base").check()
+    at.run()
+    check("“Base nation” ticked: “Base = total of tab nations” unticked, --base in the address alone",
+          not at.exception and not at.checkbox(key="flag:base-total").value
+          and "--base" in address(at).split() and "--base-total" not in address(at).split(), address(at))
+    at.checkbox(key="flag:base-total").check()
+    at.run()
+    check("ticked again: “Base nation” unticked", not at.checkbox(key="flag:base").value and "--base-total" in address(at).split(),
+          address(at))
+    at.checkbox(key="choice:compare-measure:10y").check()
+    at.run()
+    check("the 10-year yields compared: greyed, its tick kept", not at.exception and at.checkbox(key="flag:base-total").disabled
+          and at.checkbox(key="flag:base-total").value, (at.exception, address(at)))
+
+
 def check_batch46(check: Check) -> None:
     """Batch 46 (decision 150): the tips' shade and the strips bridging the gap to their ⓘ (46.1, 46.2); a tip's links kept live (46.2).
 
@@ -3268,6 +3297,7 @@ PAGE_CHECKS = (
     check_batch135, check_batch133, check_batch35, check_wait_colour, check_batch37, check_batch38, check_batch262,
     check_batch263, check_batch512, check_batch473, check_batch46, check_batch141, check_batch142, check_batch503,
     check_batch52, check_batch514, check_batch516, check_refused_feed, check_batch541, check_batch545, check_batch545b,
+    check_batch543,
 )
 
 

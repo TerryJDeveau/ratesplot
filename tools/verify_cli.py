@@ -514,6 +514,11 @@ CASES: list[list[str]] = [
     # measures refused; a pair no box offers, with a base.
     ["--com:10y-2y"], ["--com:10-3m"], ["--com:10y-t10"], ["--com:2y-2y"], ["--com:10y-2y,5y-2y"],
     ["--com:7y-1m", "--base:gb"],
+    # Batch 54.3: the shares of the nations' total, at least --base-t (--base and --bas stay the base nation's); refused
+    # beside a base; with -r, --ttm, the population; --no-base-total.
+    ["--com:debt", "--base-total"], ["--com:debt", "--base-t"], ["--com:debt", "--baset"], ["--com:debt", "--base-"],
+    ["--com:debt", "--bas"], ["--com:debt", "--base-total", "--base:gb"], ["--com:debt", "--base-total", "--base"],
+    ["--com:debt", "--base-total", "-r"], ["--com:pop", "--base-total", "--ttm"], ["--no-base-total"],
 ]
 
 

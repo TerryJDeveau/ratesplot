@@ -102,6 +102,7 @@ from .config import (
     YIELD_TERMS,
     Nation,
     PlotConfig,
+    base_total_refusal,
     compare_kind,
     compared_units,
     nation_by_key,
@@ -799,6 +800,23 @@ def check_compare_units(values: Mapping[str, object]) -> None:
         )
 
 
+def check_base(values: Mapping[str, object]) -> None:
+    """Reject --base with --base-total (batch 54.3): the comparison is drawn against one nation or as shares of the nations' total."""
+    if values["base"] and values["base_total"]:
+        raise ValueError(
+            "--base (against one nation) and --base-total (shares of the nations' total) cannot be combined; choose one"
+        )
+
+
+# The comparison's two bases (batch 54.3, decision 216): ticking one unticks the other, in the window and on the page.
+BASES = ("base", "base-total")
+
+
+def excluded_bases(name: str) -> tuple[str, ...]:
+    """The base that ticking ``name`` unticks (batch 54.3): "Base nation" and "Base = total of tab nations" exclude each other; none for any other box."""
+    return tuple(other for other in BASES if other != name) if name in BASES else ()
+
+
 # The comparison's own measure of amounts (batch 51.2), by option name, in the order of ``COMPARE_UNIT_FIELDS``, and
 # the nations' option each stands apart from.
 COMPARE_UNITS = ("compare-relative", "compare-per-capita", "compare-constant")
@@ -1290,6 +1308,16 @@ OPTIONS: tuple[Option, ...] = (
         names=("base",), shortest=3, parse=parse_base_nation, turns_on="base", label="Base nation's box",
         format=format_base_nation, editor="choices", choices=_BASE_CHOICES, panel="base", topic="compare",
         one_at_a_time=True,
+    ),
+    # Batch 54.3 (Terry, 2026-12-15, decision 216): "On the same line as the ‘Base Nation’ tick box in the ‘Compare
+    # Nations’ tab, and acting as an alternative to it, have a ‘Base = total of tab nations’ tick box." Each nation's
+    # share of the nations' total, in % (``compare._shares``); a flag, off until named, beside "Base nation" and
+    # excluding it (``excluded_bases``, ``check_base``). At least "base-t" ("--base" stays the base nation's).
+    Option(
+        "base-total", Kind.FLAG, ("base_total",), "compare", "--base-total / --no-base-total",
+        "each nation's share of the total of the\nnations drawn, in %, in place of a base\nnation: debt, GDP and interest "
+        "(at each\ndate's exchange rate, the End's under\n--constant) and the population",
+        names=("base-total",), shortest=5, label="Base = total of tab nations", panel="base", topic="compare",
     ),
     # Batch 47.3 (Terry's item 4 of 2026-11-17, decision 154): "TTM % change",
     # each nation's change over the twelve months to each date compared in
@@ -2257,6 +2285,7 @@ def config_from_choices(payloads: Mapping[str, str], flags: Mapping[str, bool]) 
 
     check_single_measure(values)
     check_compare_units(values)
+    check_base(values)
     check_right_axis_kinds(values)
     # -r divides debt and interest by GDP. With neither drawn it has nothing
     # to act on, and GDP, if chosen, is drawn in dollars, as without -r
@@ -2837,6 +2866,25 @@ def compare_unit_idle_reasons(payloads: Mapping[str, str], flags: Mapping[str, b
     if measure == "gdp":
         return {"compare-relative": "GDP is compared as an amount, never as a share of itself"}
     return {}
+
+
+def base_total_idle_reasons(payloads: Mapping[str, str], flags: Mapping[str, bool]) -> dict[str, str]:
+    """"Base = total of tab nations" greyed where the comparison cannot be drawn as shares of the nations' total (batch 54.3, ``config.base_total_refusal``), with why.
+
+    A measure that does not add up, or the comparison's % of GDP or per capita in effect (its own, else the nations',
+    ``config.compared_units``). With the comparison off it is greyed with the base nation's box
+    (``frontend.idle_control_reasons``).
+    """
+    if not flags.get("compare", False):
+        return {}
+    measure = _compared_measure(payloads)
+    if measure is None:
+        return {}
+    relative, per_capita, _constant = compared_units(
+        tuple(flags.get(name) for name in COMPARE_UNITS), tuple(bool(flags.get(name, False)) for name in NATION_UNITS)
+    )
+    why = base_total_refusal(measure, relative, per_capita)
+    return {} if why is None else {"base-total": why}
 
 
 def _compare_unit_tokens(payloads: Mapping[str, str], flags: Mapping[str, bool], idle: frozenset[str]) -> list[str]:

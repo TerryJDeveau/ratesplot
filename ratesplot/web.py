@@ -303,6 +303,7 @@ from .options import (  # noqa: E402
     command_line_tokens,
     curves_under_former_rule,
     config_from_choices,
+    excluded_bases,
     excluded_curves,
     excluded_measures,
     field_default,
@@ -1740,8 +1741,12 @@ def _compare_changed(name: str) -> None:
 
     The help group's other box, "Base nation" (batch 26.3), changes no tab. Its own measure of amounts (batch 51.2;
     Terry, 2026-12-01, decision 199): at its opening, the nations' ticks of that moment (``frontend.nations_units``);
-    each of its three ticked unticks those it excludes, as the nations' do (``excluded_measures``).
+    each of its three ticked unticks those it excludes, as the nations' do (``excluded_measures``). The two bases (batch
+    54.3): "Base = total of tab nations" ticked unticks "Base nation", and is ticked off by it (``excluded_bases``).
     """
+    if st.session_state[_FLAG + name]:
+        for other in excluded_bases(name):
+            st.session_state[_FLAG + other] = False
     if name in COMPARE_UNITS:
         if st.session_state[_FLAG + name]:
             for other in excluded_measures(name):

@@ -992,6 +992,29 @@ def compare_title(measure: str) -> str:
     return f"{YIELD_TERMS[measure]} Yields" if measure in YIELD_TERMS else COMPARE_OTHER_MEASURES[measure][1]
 
 
+# Batch 54.3 (Terry, 2026-12-15, decision 216): the measures whose nations' total has a meaning, amounts that add up.
+# Yields, rates, the price index, the exchange rates and anything per person or as % of GDP do not add; a balance of
+# payments changes sign, so a share of the balances' total can be meaningless.
+BASE_TOTAL_MEASURES = ("debt", "gdp", "interest", "population")
+
+
+def base_total_refusal(measure: str, relative: bool, per_capita: bool) -> str | None:
+    """Why the comparison of ``measure`` cannot be drawn as shares of the nations' total (batch 54.3), a clause to follow "Greyed because"; None where it can.
+
+    ``relative`` and ``per_capita``: the comparison's -r and -p as they act on it. GDP is compared as an amount under
+    -r (``compare.solo_config``) and the population under neither, so neither refuses them.
+    """
+    if measure not in BASE_TOTAL_MEASURES:
+        return "a total has a meaning only for amounts that add up (debt, GDP, interest and the population), and the measure compared is not one"
+    if measure == "population":
+        return None
+    if relative and measure != "gdp":
+        return "shares of GDP do not add up across nations"
+    if per_capita:
+        return "amounts per person do not add up across nations"
+    return None
+
+
 PAYMENTS_CREDITS_COLUMN = "TTM Credits ($)"
 PAYMENTS_DEBITS_COLUMN = "TTM Debits ($)"
 PAYMENTS_COLUMNS = (PAYMENTS_CREDITS_COLUMN, PAYMENTS_DEBITS_COLUMN)
@@ -2899,6 +2922,9 @@ class PlotConfig:
     # named, with its nation, one at a time (the U.S. by default).
     base: bool = False
     base_nations: tuple[str, ...] = DEFAULT_BASE_NATIONS
+    # --base-total (batch 54.3, decision 216): each nation's share of the total of the nations drawn, in %, in place of
+    # a base nation (``compare._shares``); a flag, off until named, that --base excludes (``check_base``).
+    base_total: bool = False
     # --ttm (batch 47.3, decision 154): each nation's change over the twelve
     # months to each date compared, in % or in percentage points; a flag, off
     # until named.
@@ -3050,6 +3076,11 @@ class PlotConfig:
     def base_nation(self) -> str | None:
         """The nation the comparison chart is drawn against, by key (--base:NATION, batch 26.3); None without a base or a comparison."""
         return self.base_nations[0] if self.compare and self.base else None
+
+    @property
+    def shares_of_total(self) -> bool:
+        """True where the comparison chart is asked to draw each nation's share of the nations' total (--base-total, batch 54.3); ``compare.draw_compare`` still draws the measure itself where ``base_total_refusal`` gives a reason."""
+        return self.compare and self.base_total
 
     @property
     def ttm_change(self) -> bool:

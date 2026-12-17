@@ -157,6 +157,7 @@ from .frontend import (
     HELP_ON_ITS_FLAG,
     LIMIT_COLUMNS,
     LIMITS,
+    ON_ITS_LINE,
     LIMITS_HEADING,
     LIMITS_HELP,
     LIMITS_TOPIC,
@@ -252,6 +253,7 @@ from .options import (
     by_name,
     command_line_tokens,
     config_from_choices,
+    excluded_bases,
     excluded_curves,
     excluded_measures,
     margin_options,
@@ -1518,9 +1520,12 @@ class RatesPlotApp:
             }
             rows: list[Option] = []
             for option in members:
-                if option in attached.values() or option in under.values():
+                if option in attached.values() or option in under.values() or option.name in ON_ITS_LINE:
                     continue
                 rows.append(option)
+                # A box on this one's line, before its list (batch 54.3: "Base = total of tab nations" beside "Base
+                # nation"): the next cell of the flow, where the list takes a row of its own.
+                rows += [beside for beside in members if ON_ITS_LINE.get(beside.name) == option.name]
                 if option.name in under:
                     rows.append(under[option.name])
             for option in rows:
@@ -2306,6 +2311,11 @@ class RatesPlotApp:
         if name in COMPARE_UNITS and self.flag_vars[name].get():
             # Its own, as the nations' (batch 51.2): % of GDP alone; per capita and constant prices together or alone.
             for other in excluded_measures(name):
+                self.flag_vars[other].set(False)
+        if self.flag_vars[name].get():
+            # The comparison's two bases (batch 54.3, decision 216): "Base = total of tab nations" ticked unticks "Base
+            # nation", and is ticked off by it.
+            for other in excluded_bases(name):
                 self.flag_vars[other].set(False)
         units = [option.name for option in options_in("units") if option.name in self.flag_vars]
         if name in units:
