@@ -3100,6 +3100,65 @@ def check_batch545b(check: Check) -> None:
               (texts, w.command_tokens()))
 
 
+def check_batch543(check: Check) -> None:
+    """Batch 54.3 (decision 216): “Base = total of tab nations” on Base nation's line, each unticking the other; the debt's shares of the nations' total, adding to 100; greyed for a yield and under per capita."""
+    from ratesplot.compare import _value_at  # the shares read as the chart reads them, a stepped piece's held
+
+    with window(f"--na:ca,us,gb,de -s:2015 --com:debt {END}") as w:
+        app = w.app
+        app.notebook.select(app.tabs["compare"])
+        w.pump(5)
+        base, total = app.flag_boxes["base"], app.flag_boxes["base-total"]
+        nations = app.choice_editors["base-nation"].widgets[0]
+        check("“Base = total of tab nations” on Base nation's line, after it and above its nations' boxes",
+              total.cget("text") == "Base = total of tab nations" and abs(total.winfo_rooty() - base.winfo_rooty()) <= 3
+              and total.winfo_rootx() > base.winfo_rootx() and nations.winfo_rooty() > total.winfo_rooty() + 5
+              and enabled(total) and not app.flag_vars["base-total"].get(),
+              (total.cget("text"), base.winfo_rootx(), base.winfo_rooty(), total.winfo_rootx(), total.winfo_rooty(), nations.winfo_rooty()))
+        w.tick("base-total", True)
+        w.settle()
+        figure = app.figures["compare"][0]
+        ax = figure.axes[0]
+        title = ax.get_title() or " ".join(text.get_text() for text in figure.texts)
+        lines = [line for line in ax.get_lines() if export.series_of(line)]
+        by_nation: dict[str, list] = {}
+        for line in lines:
+            by_nation.setdefault(export.series_of(line)[0].split(":")[0], []).append(line)
+        last = min(float(np.nanmax(np.asarray(line.get_xydata(), dtype=float)[:, 0])) for line in lines) if lines else 0.0
+        summed = sum(float(_value_at(group, np.array([last]))[0]) for group in by_nation.values())
+        check("ticked: --base-total written; four nations' shares on the left axis, adding to 100 %; the title and the axis say so",
+              "--base-total" in w.command_tokens() and "--base" not in w.command_tokens()
+              and sorted(by_nation) == ["Canada", "Germany", "United Kingdom", "United States"] and abs(summed - 100.0) < 1e-6
+              and all(export.series_of(line)[0].endswith(", share of the nations' total") for line in lines)
+              and "Aggregate Public Debt, Shares of Their Total" in title and ax.get_ylabel() == "Share of the nations' total (%)",
+              (w.command_tokens(), sorted(by_nation), summed, title, ax.get_ylabel()))
+        w.tick("base", True)
+        w.settle()
+        check("“Base nation” ticked: “Base = total of tab nations” unticked, --base written alone",
+              app.flag_vars["base"].get() and not app.flag_vars["base-total"].get()
+              and "--base" in w.command_tokens() and "--base-total" not in w.command_tokens(), w.command_tokens())
+        w.tick("base-total", True)
+        w.settle()
+        check("“Base = total of tab nations” ticked again: “Base nation” unticked",
+              app.flag_vars["base-total"].get() and not app.flag_vars["base"].get(), w.command_tokens())
+        w.tick("compare-per-capita", True)
+        w.settle()
+        payloads, flags = app._snapshot()
+        check("the comparison's Per capita ticked: greyed, its tick kept, the reason given",
+              not enabled(total) and app.flag_vars["base-total"].get()
+              and frontend.greyed_reason("base-total", payloads, flags) == "amounts per person do not add up across nations",
+              frontend.greyed_reason("base-total", payloads, flags))
+        w.tick("compare-per-capita", False)
+        editor = app.choice_editors["compare-measure"]
+        editor.boxes["10y"].set(True)
+        editor.box_changed("10y")
+        w.settle()
+        figure = app.figures["compare"][0]
+        title = figure.axes[0].get_title() or " ".join(text.get_text() for text in figure.texts)
+        check("the 10-year yields compared: greyed, the yields drawn as they are",
+              not enabled(total) and "Shares" not in title and title.startswith("Canadian, US, UK & German 10-Year Yields"), title)
+
+
 def check_batch541(check: Check) -> None:
     """Batch 54.1 (decision 216): “Exchange rates” among the comparison's other measures; a curve for each currency against USD, at 100 on the first date; a base nation their reference; their TTM changes."""
 
@@ -4078,6 +4137,7 @@ WINDOW_CHECKS: dict[str, Callable[[Check], None]] = {
     "batch541": check_batch541,
     "batch545": check_batch545,
     "batch545b": check_batch545b,
+    "batch543": check_batch543,
 }
 
 

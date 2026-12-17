@@ -862,6 +862,15 @@ CASES: dict[str, list[str]] = {
     "cmp_sp_base_de": ["--na:ca,us,gb,de,jp", "--com:10y-5y", "--base:de", "-l", "-s:2010"],
     "cmp_sp_ttm": ["--na:ca,us,de", "--com:10y-2y", "--ttm", "-l", "-s:2015"],
     "cmp_sp_real": ["--na:us,gb,de", "--com:10y-r10", "-s:2010"],
+    # Batch 54.3: each nation's share of the nations' total; nominal debt at each date's rate, GDP at the End's under
+    # --constant and under -r (compared as an amount), the population, interest's TTM change in points, a yield refused
+    # (drawn as without, a note in the log).
+    "cmp_share_debt": ["--na:ca,us,gb,de,fr,jp", "--com:debt", "--base-total", "-l", "-s:2000"],
+    "cmp_share_gdp_const": ["--na:ca,us,gb,de", "--com:gdp", "--base-total", "--constant", "-s:2005"],
+    "cmp_share_gdp_r": ["--na:ca,us,jp", "--com:gdp", "-r", "--base-total", "-s:1995"],
+    "cmp_share_pop": ["--na:ca,us,gb,de,fr,it,es,jp,au", "--com:pop", "--base-total", "-l", "-s:1990"],
+    "cmp_share_int_ttm": ["--na:ca,us,gb,de", "--com:interest", "--base-total", "--ttm", "-l", "-s:2012"],
+    "cmp_share_refused": ["--na:ca,us", "--com:10y", "--base-total", "-s:2015"],
 }
 
 
