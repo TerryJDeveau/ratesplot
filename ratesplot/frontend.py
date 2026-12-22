@@ -110,6 +110,7 @@ from .options import (
     parse_master_currency,
     per_nation,
     series_named,
+    series_switches,
     switch_of,
     unticked,
 )
@@ -459,14 +460,17 @@ def starting_choices(
                 key = nation_choice(nation, option)
                 if any(other.name in cli_payloads or nation_choice(nation, other) in cli_payloads for other in given):
                     payloads[key] = cli_config_payloads[key]
-        # Curves, and countries, are overridden as a group: on the command line
-        # "--gdp" means "GDP only", which the resolved config already reflects,
-        # and so does any series named (--policy, --yields:2,10, --debt:fp).
-        # The measure as given: -r without debt or interest has no effect
+        # Every series is overridden at once by one named (--policy, --yields:2,10, --debt:fp): on the command line
+        # "--gdp" means "GDP only", which the resolved config already reflects. Since batch 54.19 a series of any
+        # kind may be on by default, so the rates with the four curves; and a series switched off (--no-gdp, naming
+        # none) is laid over the others as they are, below, no longer over the four curves' defaults.
+        if series_given:
+            flags.update({option.name: cli_config_flags[option.name] for option in series_switches()})
+        # Countries are overridden as a group, and the measure, as given: -r without debt or interest has no effect
         # (``options.idle_options``), and stays ticked, greyed, as in the window.
         for group_name in GROUPS_CHOSEN_TOGETHER:
             group = [option.name for option in options_in(group_name) if option.name in flags]
-            if any(name in cli_flags for name in group) or (group_name == "curves" and series_given):
+            if any(name in cli_flags for name in group):
                 for name in group:
                     flags[name] = bool(cli_flags.get(name, False)) if group_name == "units" else cli_config_flags[name]
         for option in OPTIONS:

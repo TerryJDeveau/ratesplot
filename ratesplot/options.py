@@ -1153,8 +1153,8 @@ GROUPS: dict[str, str] = {
     "curves": (
         "Curve selection (naming any series, one of these or a rate, the price index\n"
         "or the population below, shows *only* the series named; ``--no-`` forms hide\n"
-        "those drawn by default: the 10-year\n"
-        "yield, the policy rate, inflation and the mortgage rates):"
+        "those drawn by default, the 10-year yield, the policy rate, inflation and the\n"
+        "mortgage rates):"
     ),
     "rates": (
         'Rates on the yield axis (policy, inflation and mortgages drawn by default,\n'
@@ -1860,12 +1860,13 @@ def options_in(group: str) -> list[Option]:
     return [option for option in OPTIONS if option.group == group]
 
 
-# Groups whose options are chosen together: naming one curve on the command
-# line means "only the named curves", naming one country "only the named
-# countries", and a measure is one choice however many switches offer it (see
-# ``config_from_choices``). So the GUI lets the command line override its
-# remembered choices a whole group at a time.
-GROUPS_CHOSEN_TOGETHER = ("curves", "country", "units")
+# Groups whose options are chosen together: naming one country on the command
+# line means "only the named countries", and a measure is one choice however
+# many switches offer it (see ``config_from_choices``). So the GUI lets the
+# command line override its remembered choices a whole group at a time. The
+# series, of every kind, have a rule of their own (``series_named``); the four
+# curves were a group here until any series could be on by default (batch 54.19).
+GROUPS_CHOSEN_TOGETHER = ("country", "units")
 
 
 def by_name(name: str) -> Option:
@@ -2399,7 +2400,7 @@ def config_from_choices(payloads: Mapping[str, str], flags: Mapping[str, bool]) 
 
     for option in options_of(Kind.SWITCH):
         values[option.fields[0]] = flags.get(option.name, False)
-    # No nation chosen: those drawn by default (Canada and the U.S.).
+    # No nation chosen: those drawn by default (Canada, the U.S. and the UK).
     if not any(values[nation.show_field] for nation in NATIONS):
         values.update({nation.show_field: nation.shown_by_default for nation in NATIONS})
 
@@ -3110,11 +3111,11 @@ _HELP_INDENT = "    "
 _HELP_COLUMN = 36  # width of the spellings column (fits "--interest:LETTERS / --i:LETTERS")
 _HELP_MIN_GAP = 3  # a spelling longer than the column still gets this many spaces
 _HELP_INTRO = """\
-Run with no flags to open the interactive window with both charts (Canadian,
-then U.S.; the UK's, Germany's, France's, Portugal's, Italy's, Spain's, the
+Run with no flags to open the interactive window with the charts of Canada, the
+U.S. and the UK (Germany's, France's, Portugal's, Italy's, Spain's, the
 Netherlands', Japan's, Australia's, Finland's, Ireland's, Denmark's and
-Norway's when asked for, --nations:gb, --nations:de and so on, which -c and
--u may join). Flags set the window's starting values.
+Norway's when asked for, --nations:de, --nations:fr and so on, which -c, -u and
+--uk may join). Flags set the window's starting values.
 
 Names are case-insensitive, the dashes in front are optional, and any leading
 part of a name will do: -r, --rel and --relative are the same. A name is never
@@ -3124,8 +3125,8 @@ not be given one (-r:1 is an error).
 
 Naming a series (--gdp, --policy, --yields:2,10, --mo:5) draws only the series
 named, and the window then starts from Reset's values rather than the settings
-it remembers, for Canada and the U.S. unless others are named, with "Remember my
-settings" unticked unless --rem is given. A line naming no series starts from
+it remembers, for Canada, the U.S. and the UK unless others are named, with
+"Remember my settings" unticked unless --rem is given. A line naming no series starts from
 the settings remembered, with the options named laid over them.
 
 {per_nation}
