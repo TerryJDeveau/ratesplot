@@ -626,7 +626,7 @@ ECB_MORTGAGE_RATES_DAYS = 28
 # The daily job's patience with the ECB (54.33): a longer wait, and a request it did not answer made again after a pause,
 # this many times in a pass at most, so that a day the ECB is down costs the job some minutes, not its half hour.
 ECB_HOST = "data-api.ecb.europa.eu"
-ECB_BAKE_TIMEOUT_SECONDS = 90
+ECB_BAKE_TIMEOUT_SECONDS = 180  # an answer has come after 166 s (2026-12-22)
 ECB_BAKE_PAUSE_SECONDS = 20
 ECB_BAKE_ASKED_AGAIN = 2
 # DBnomics's copy of the ECB's data (``ecb_stand_ins``): its data under the Open Database License, each source's own
