@@ -351,7 +351,7 @@ def zoom_middle(w: Window, key: str = "cdn", vertical: bool = True) -> None:
 
 def check_view(check: Check) -> None:
     """Batch 5 (2026-10-13): a zoom fills the fields; Unzoom and Back; the first view kept however long the history."""
-    with window(f"-c -s:2001 {END}") as w:
+    with window(f"-c {FOUR} -s:2001 {END}") as w:
         app = w.app
         check("at first: Back and Unzoom greyed", not enabled(app.back_button) and not enabled(app.unzoom_button))
         first = view_fields(w)
@@ -1552,7 +1552,7 @@ def check_hover(check: Check) -> None:
     check("controller: off the line before 0.5 s: nothing shown", events[-1] == "hide", events)
 
     # The window: a chart's lines read with each drawing; the read-out shown, followed and hidden.
-    with window(f"-u -s:2020 {END}") as w:
+    with window(f"-u {FOUR} --y:1m,3m,1,3,10,30,r30 --no-label -s:2020 {END}") as w:
         app = w.app
         box, projections = app.flag_boxes["hover"], app.flag_boxes["projections"]
 
@@ -2556,7 +2556,7 @@ def check_batch31(check: Check) -> None:
                 "Unzoom": frontend.UNZOOM_HELP, f"{frontend.EXPORT_LABEL}… (Ctrl+S)": frontend.EXPORT_HELP}
         check("Refresh, Reset, Back, Unzoom and Export chart: the page's tips, from frontend",
               all(tips.get(label) == text for label, text in page.items()), {label: tips.get(label) for label in page})
-        for kind, words in (("start", "Automatic when blank."), ("end", "Today when blank.")):
+        for kind, words in (("start", f"{frontend.blank_date_words()['start']} when blank."), ("end", "Today when blank.")):
             app.payload_vars[kind].set("2015" if kind == "start" else "2019")
             picker = gui.DatePicker(app.value_entries[kind], app.payload_vars[kind], kind, on_pick=lambda: None)
             try:
@@ -2949,7 +2949,7 @@ def check_batch262(check: Check) -> None:
         check("on a nation's tab every block but the comparison's, in order", shown() == nations_tab, shown())
         box = app.flag_boxes["compare"]
         check("“Compare the nations” in Country selection's block", str(box).startswith(str(frames["country"]) + "."), str(box))
-        w.tick("debt", False)
+        w.tick("debt", True)
         w.settle()
         w.tick("compare", True)
         w.settle()
@@ -2969,8 +2969,8 @@ def check_batch262(check: Check) -> None:
         check("… in the text's own colour, not grey (batch 50.1)", greys == ["", "", ""], greys)
         app.notebook.select(app.tabs["cdn"])
         w.pump(5)
-        check("back on Canada's tab: the curves' block again, debt still unticked; no comparison block",
-              shown() == nations_tab and not app.flag_vars["debt"].get(), shown())
+        check("back on Canada's tab: the curves' block again, debt still ticked; no comparison block",
+              shown() == nations_tab and app.flag_vars["debt"].get(), shown())
 
 
 def check_batch263(check: Check) -> None:
@@ -3436,7 +3436,7 @@ def check_batch134(check: Check) -> None:
 
 def check_batch135(check: Check) -> None:
     """Batch 13.5: "Population", one of it and "Price index (CPI)" at a time; the regression segments not greyed with it alone; its ⓘ's More; its chart the written line's."""
-    with window(f"-c -s:2015 {END}") as w:
+    with window(f"-c {FOUR} -s:2015 {END}") as w:
         app, root = w.app, w.root
 
         def has_curve(label: str) -> bool:
@@ -3722,23 +3722,21 @@ def check_batch133(check: Check) -> None:
             return {value: box.get() for value, box in editor(nation).boxes.items() if not value.startswith(("t", "i"))}
 
         pt_boxes = nominal("pt")
-        check("Portugal's panel: its five terms, 2, 3 and 10 ticked at the start (9.13, batch 50.2)",
-              pt_boxes == {"2y": True, "3y": True, "5y": False, "7y": False, "10y": True}, pt_boxes)
+        check("Portugal's panel: its five terms, the 10-year alone ticked at the start (54.19)",
+              pt_boxes == {"2y": False, "3y": False, "5y": False, "7y": False, "10y": True}, pt_boxes)
         es_boxes = nominal("es")
-        check("Spain's panel: its three terms, the 3- and 10-year ticked at the start (9.25, batch 51.3)",
-              es_boxes == {"3y": True, "5y": False, "10y": True}, es_boxes)
+        check("Spain's panel: its three terms, the 10-year alone ticked at the start (54.19)",
+              es_boxes == {"3y": False, "5y": False, "10y": True}, es_boxes)
         fr_boxes = nominal("fr")
-        check("France's panel: its eight terms, the 1-, 3-, 10- and 30-year ticked at the start (9.14, batch 50.2)",
-              fr_boxes == {"1y": True, "2y": False, "3y": True, "5y": False, "7y": False, "10y": True, "20y": False,
-                           "30y": True}, fr_boxes)
+        check("France's panel: its eight terms, the 10-year alone ticked at the start (54.19)",
+              fr_boxes == {"1y": False, "2y": False, "3y": False, "5y": False, "7y": False, "10y": True, "20y": False,
+                           "30y": False}, fr_boxes)
         real = {n: [value for value in editor(n).boxes if value.startswith("r")] for n in listed}
         check("each panel offers its nation's real terms", real == {
             "cdn": ["r30"], "us": ["r5", "r7", "r10", "r20", "r30"], "uk": ["r5", "r7", "r10", "r20", "r30"], "de": ["r5", "r7", "r10"],
             "fr": [], "pt": [], "it": [], "es": [], "nl": [], "jp": [], "au": [], "fi": [], "ie": [], "dk": [], "no": [],
         }, real)
-        check("r30 alone ticked at the start, where a nation has it (batch 50.2)",
-              {(n, value) for n in listed for value in real[n] if editor(n).boxes[value].get()}
-              == {(n, "r30") for n in listed if "r30" in real[n]})
+        check("none ticked at the start (54.19)", not any(editor(n).boxes[value].get() for n in listed for value in real[n]))
         check("a box's caption is its term", str(editor("us").widgets[list(editor("us").boxes).index("r10")].cget("text")) == "r10")
         captioned = {n: any(widget.winfo_class() == "TLabel" and str(widget.cget("text")) == "real:" for widget in all_widgets(editor(n).frame))
                      for n in listed}
@@ -3750,8 +3748,8 @@ def check_batch133(check: Check) -> None:
         editor("us").box_changed("r10")
         w.settle()
         config = options.drawn_config(cli.parse_args(["--no-gui", *w.command_tokens()]), "us")
-        check("r10 ticked for the U.S.: written, and drawn with its defaults",
-              config.yield_terms == ("1m", "3m", "1y", "3y", "10y", "30y", "r10", "r30"), w.command_tokens())
+        check("r10 ticked for the U.S.: written, and drawn with its 10-year",
+              config.yield_terms == ("10y", "r10"), w.command_tokens())
         check("the others' charts unchanged", "r10" not in options.drawn_config(cli.parse_args(["--no-gui", *w.command_tokens()]), "cdn").yield_terms)
         lines = {line.get_label(): line for axis in app.figures["us"][0].axes for line in axis.get_lines()}
         check("drawn dashed, in the nominal 10-year's colour", "10-Year Real Yield" in lines and lines["10-Year Real Yield"].get_linestyle() != "-"
@@ -4024,8 +4022,11 @@ def check_batch514(check: Check) -> None:
         editor("cdn").box_changed("t10")
         w.settle()
         config = options.drawn_config(cli.parse_args(["--no-gui", *w.command_tokens()]), "cdn")
-        check("t10 ticked for Canada: written, and drawn with its defaults",
-              config.yield_terms == ("1m", "3m", "1y", "3y", "10y", "30y", "r30", "t10"), w.command_tokens())
+        check("t10 ticked for Canada: written, and drawn with its 10-year",
+              config.yield_terms == ("10y", "t10"), w.command_tokens())
+        editor("cdn").boxes["r30"].set(True)  # a real yield beside it, whose dashes are others
+        editor("cdn").box_changed("r30")
+        w.settle()
         lines = {line.get_label(): line for axis in app.figures["cdn"][0].axes for line in axis.get_lines()}
         made = lines.get("10-Year Yield Less Target")
         check("drawn in short dashes of its own, in the nominal 10-year's colour",
@@ -4084,8 +4085,8 @@ def check_batch516(check: Check) -> None:
         editor("us").box_changed("i10")
         w.settle()
         config = options.drawn_config(cli.parse_args(["--no-gui", *w.command_tokens()]), "us")
-        check("i10 ticked for the U.S.: written, and drawn with its defaults",
-              config.yield_terms == ("1m", "3m", "1y", "3y", "10y", "30y", "r30", "i10"), w.command_tokens())
+        check("i10 ticked for the U.S.: written, and drawn with its 10-year",
+              config.yield_terms == ("10y", "i10"), w.command_tokens())
         axis = app.figures["us"][0].axes[0]
         lines = {line.get_label(): line for line in axis.get_lines()}
         made = lines.get("10-Year Yield Less Later Inflation")
