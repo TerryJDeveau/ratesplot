@@ -2364,15 +2364,23 @@ class CountryMetadata:
         are drawn from its nominal yields: "German Federal Yields Less Target
         (Svensson fitted)"; "Yields Less Later Inflation" with only those (batch
         51.6), "Yields Less Target and Less Later Inflation" with both kinds.
+
+        The terms judged are those the chart draws, the list as this nation
+        views it (``Nation.view``), not the list as given: ``--yields:10y,r30``
+        draws Germany's 10-year alone, and its title keeps "(Svensson fitted)"
+        (batch 54.19: with no nation keeping a yield list of its own, a list for
+        every chart naming a real term reached nations that lack it).
         """
         yield_phrase = self.yield_title
-        real_drawn = [term for term in config.yield_terms if term in REAL_YIELD_TERMS]
+        nation = nation_by_key(self.key)
+        terms = tuple(nation.view("yield_terms", config.yield_terms)) if nation is not None else tuple(config.yield_terms)
+        real_drawn = [term for term in terms if term in REAL_YIELD_TERMS]
         if real_drawn:
             yield_phrase = yield_phrase.split(" (")[0]
-            if len(real_drawn) == len(config.yield_terms):
+            if len(real_drawn) == len(terms):
                 yield_phrase = yield_phrase.replace(" Yields", " Real Yields")
-        made_up_drawn = [term for term in config.yield_terms if term in MADE_UP_TERMS]
-        if made_up_drawn and len(made_up_drawn) == len(config.yield_terms):
+        made_up_drawn = [term for term in terms if term in MADE_UP_TERMS]
+        if made_up_drawn and len(made_up_drawn) == len(terms):
             less = [words for words, terms in (("Less Target", LESS_TARGET_TERMS), ("Less Later Inflation", LESS_LATER_TERMS))
                     if any(term in terms for term in made_up_drawn)]
             head, bracket, source = yield_phrase.partition(" (")

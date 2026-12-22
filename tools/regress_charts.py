@@ -207,6 +207,9 @@ CASES: dict[str, list[str]] = {
     "de1956_l": ["--gdp", "--debt", "--interest", "--yield", "--yields:1m,3m,1y,3y,10y,30y,r30", "--na:de", "-s:1956", "-l"],
     "de_rates": ["--yields:1m,3m,1y,3y,10y,30y,r30", "--ger:mortgages:1-5,5-10,over10", "--gdp", "--debt", "--interest", "--yield", "--na:de", "--policy", "--mo", "--sp", "-l", "-s:2015"],
     "de_all_terms": ["--no-label", "--na:de", "--y:1,2,5,7,10,20,30", "--mo:1-5,5-10,over10", "--no-gdp", "--no-debt", "--no-interest", "-s:1995"],
+    # A real term Germany lacks named for every chart (batch 54.19): its 10-year alone drawn, and the title keeps
+    # "(Svensson fitted)", which it leaves off only where a real yield is drawn (CountryMetadata.title_for).
+    "de_r30_unlisted": ["--na:ca,de", "--yield", "--yields:10y,r30", "-s:2020"],
     "de_policy1999": ["--na:de", "--policy", "--no-yield", "--no-gdp", "--no-debt", "--no-interest", "-s:1999", "-l"],
     "de_r1991": ["--no-label", "--gdp", "--debt", "--interest", "--yield", "--yields:1m,3m,1y,3y,10y,30y,r30", "--na:de", "-r", "-s:1991"],
     "de_p1991": ["--no-label", "--gdp", "--debt", "--interest", "--yield", "--yields:1m,3m,1y,3y,10y,30y,r30", "--na:de", "-p", "-s:1991"],
