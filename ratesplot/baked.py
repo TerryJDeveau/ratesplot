@@ -46,7 +46,6 @@ asks for nothing (``chart_ending``): the bake holds every value it draws.
 from __future__ import annotations
 
 import contextlib
-import functools
 import io
 import os
 import threading
@@ -121,14 +120,34 @@ def write_series(path: Path, series: pd.Series, comment: str) -> None:
         temporary.unlink(missing_ok=True)
 
 
-@functools.lru_cache(maxsize=None)
+# Each file read, by its path: its stamp (modified time and size) when read, and the series (None: no file). A file is
+# read again when its stamp changes (batch 54.20): the web page runs for days between Reboots, and the cloud pulls each
+# of the daily job's commits into its copy, so the page draws each day's bake of FRED's series, which it asks nothing.
+_files_read: dict[Path, tuple[tuple[int, int] | None, pd.Series | None]] = {}
+_files_read_lock = threading.Lock()
+
+
 def _read(path: Path) -> pd.Series | None:
-    """The series baked at ``path``, read once per process; None if there is no file."""
+    """The series baked at ``path``, read again only when the file changes (above); None if there is no file."""
     try:
-        text = path.read_text(encoding="utf-8")
+        status = path.stat()
+        stamp: tuple[int, int] | None = (status.st_mtime_ns, status.st_size)
     except FileNotFoundError:
-        return None
-    return parse_series(text, path.stem)
+        stamp = None
+    with _files_read_lock:
+        known = _files_read.get(path)
+    if known is not None and known[0] == stamp:
+        return known[1]
+    if stamp is None:
+        series = None
+    else:
+        try:
+            series = parse_series(path.read_text(encoding="utf-8"), path.stem)
+        except FileNotFoundError:
+            stamp, series = None, None
+    with _files_read_lock:
+        _files_read[path] = (stamp, series)
+    return series
 
 
 def read_series(source: str, code: str) -> pd.Series | None:
@@ -139,7 +158,8 @@ def read_series(source: str, code: str) -> pd.Series | None:
 
 def forget_read_files() -> None:
     """Read the files again at their next use (a harness that has just written or moved them)."""
-    _read.cache_clear()
+    with _files_read_lock:
+        _files_read.clear()
 
 
 # The last day of the chart the calling thread is preparing (``chart_ending``), None outside one.
@@ -185,15 +205,17 @@ def _before_the_chart_ends(start: pd.Timestamp) -> bool:
     return end is None or start <= end + CHART_READS_PAST_END
 
 
-def _recent_start(baked: pd.Series, recent: pd.DateOffset, stopped: pd.Timestamp | None) -> pd.Timestamp | None:
-    """The day a baked series' recent part is asked from (``with_recent_part``); None where it is not asked: the series stopped, or the chart ending a year before that day."""
-    if stopped is not None:
+def _recent_start(baked: pd.Series, recent: pd.DateOffset, stopped: pd.Timestamp | None, bake_only: bool = False) -> pd.Timestamp | None:
+    """The day a baked series' recent part is asked from (``with_recent_part``); None where it is not asked: the series stopped, its source not asked (``bake_only``), or the chart ending a year before that day."""
+    if stopped is not None or bake_only:
         return None
     start = baked.last_valid_index() - recent
     return start if _before_the_chart_ends(start) else None
 
 
-def recent_start(source: str, code: str, recent: pd.DateOffset, *, stopped: pd.Timestamp | None = None) -> pd.Timestamp | None:
+def recent_start(
+    source: str, code: str, recent: pd.DateOffset, *, stopped: pd.Timestamp | None = None, bake_only: bool = False
+) -> pd.Timestamp | None:
     """The day ``with_recent_part`` would ask series ``code``'s recent part from, by its own rule; None where it would ask none, or would ask for the whole series (not baked).
 
     For asking several of a source's series in one request before each is
@@ -203,7 +225,7 @@ def recent_start(source: str, code: str, recent: pd.DateOffset, *, stopped: pd.T
     baked = read_series(source, code)
     if baked is None or baked.count() == 0:
         return None
-    return _recent_start(baked, recent, stopped)
+    return _recent_start(baked, recent, stopped, bake_only)
 
 
 def with_recent_part(
@@ -215,6 +237,7 @@ def with_recent_part(
     *,
     passes: tuple[type[Exception], ...] = (),
     stopped: pd.Timestamp | None = None,
+    bake_only: bool = False,
 ) -> pd.Series:
     """Return series ``code``: its baked history, then its recent part asked for live.
 
@@ -252,12 +275,14 @@ def with_recent_part(
 
     A chart that ends more than a year before the recent part's first day
     (``chart_ending``) gets the bake alone too, with no request and no
-    warning (19.2 (b)).
+    warning (19.2 (b)); so does a series whose source is not asked at all
+    (``bake_only``: FRED's on the web page, batch 54.20), as the daily job
+    leaves its bake.
     """
     baked = read_series(source, code)
     if baked is None or baked.count() == 0:
         return fetch(None)
-    start = _recent_start(baked, recent, stopped)
+    start = _recent_start(baked, recent, stopped, bake_only)
     if start is None:
         return baked
     last = baked.last_valid_index()
