@@ -88,9 +88,10 @@ nothing more in that drawing.
 from __future__ import annotations
 
 import csv
+import functools
 import io
 import re
-from typing import Mapping, NamedTuple
+from typing import Mapping, NamedTuple, Sequence
 
 import numpy as np
 import pandas as pd
@@ -104,7 +105,9 @@ from .config import (
     DE_DEBT_COLUMN,
     DE_INTEREST_COLUMN,
     DEM_PER_EUR,
+    ECB_MORTGAGE_RATES_DAYS,
     ECB_SERIES_URL,
+    ECB_TIMEOUT_SECONDS,
     EUROSTAT_DATASET_URL,
     GDP_COLUMN,
     MILLION,
@@ -658,7 +661,7 @@ def _ecb_start_period(key: str, day: pd.Timestamp) -> str:
     return f"{day:{_ECB_START_FORMS[frequency]}}"
 
 
-def ecb_download(flow: str, key: str, unit: str, start: pd.Timestamp | None = None) -> pd.Series:
+def ecb_download(flow: str, key: str, unit: str, start: pd.Timestamp | None = None, *, timeout: int = ECB_TIMEOUT_SECONDS) -> pd.Series:
     """Ask the ECB Data Portal for one series (``parse_ecb_csv``): every value, or those from the period holding ``start`` on.
 
     One request (cached and kept as the others are). The whole series is
@@ -670,10 +673,104 @@ def ecb_download(flow: str, key: str, unit: str, start: pd.Timestamp | None = No
     params = {"format": "csvdata"}
     if start is not None:
         params["startPeriod"] = _ecb_start_period(key, start)
-    response = de_get(ECB_SERIES_URL.format(flow=flow, key=key), params)
+    response = de_get(ECB_SERIES_URL.format(flow=flow, key=key), params, timeout=timeout)
     if not response.text.strip():
         raise ValueError(f"the ECB gave no values of {flow}.{key}" + (f" from {params['startPeriod']}" if start is not None else ""))
     return parse_ecb_csv(response.text, f"{flow}.{key}", unit)
+
+
+# The ECB answers many series in one request, a dimension's codes joined by "+", in the time it takes for one (54.33,
+# measured 2026-12-22 in a slow spell: the 35 mortgage series in 54 s, one of them in 25 s, the nine nations' debt in 6
+# and 45 s). So the mortgage rates of every nation are one request in a drawing, and the bake asks a flow at a time.
+def ecb_joined_key(keys: Sequence[str]) -> str:
+    """The key asking the ECB for all of ``keys`` (of one flow) at once: each dimension's codes, sorted, joined by "+".
+
+    It asks for every combination of them, so the answer may hold series not
+    among ``keys`` (Denmark's rates in euros), which its reader leaves out.
+    """
+    parts = [key.split(".") for key in keys]
+    if len({len(each) for each in parts}) != 1:
+        raise ValueError(f"ECB keys of different lengths cannot be asked together: {sorted(keys)}")
+    return ".".join("+".join(sorted(set(codes))) for codes in zip(*parts))
+
+
+@functools.lru_cache(maxsize=4)
+def _ecb_answer_by_series(body: bytes) -> dict[str, str]:
+    """An ECB csvdata answer of many series, cut into each one's own answer (``KEY``: its header and rows); the last few answers kept, since each series is read from the same one."""
+    if not body.strip():  # nothing in the range asked for (``ecb_download``)
+        return {}
+    header, *rows = body.decode("utf-8-sig").splitlines()
+    if header.split(",", 1)[0] != "KEY":
+        raise ValueError(f"expected an ECB csvdata answer beginning with KEY, found {header[:40]!r}")
+    found: dict[str, list[str]] = {}
+    for row in rows:
+        if row:
+            found.setdefault(row.split(",", 1)[0], [header]).append(row)
+    return {key: "\n".join(lines) + "\n" for key, lines in found.items()}
+
+
+def _ecb_answers(flow: str, keys: Sequence[str], start: pd.Timestamp | None, timeout: int) -> dict[str, str]:
+    """Ask the ECB for all of ``keys`` of ``flow`` in one request (above): each series' own answer by its name (``FLOW.KEY``), not yet parsed."""
+    params = {"format": "csvdata"}
+    if start is not None:
+        params["startPeriod"] = _ecb_start_period(keys[0], start)
+    return _ecb_answer_by_series(de_get(ECB_SERIES_URL.format(flow=flow, key=ecb_joined_key(keys)), params, timeout=timeout).content)
+
+
+def ecb_download_together(
+    flow: str, keys: Sequence[str], unit: str, start: pd.Timestamp | None = None, *, timeout: int = ECB_TIMEOUT_SECONDS
+) -> dict[str, pd.Series]:
+    """Ask the ECB for all of ``keys`` of ``flow`` in one request (above): key -> its series, as ``ecb_download`` returns each; one the answer lacks is left out."""
+    answers = _ecb_answers(flow, keys, start, timeout)
+    return {key: parse_ecb_csv(answers[f"{flow}.{key}"], f"{flow}.{key}", unit) for key in keys if f"{flow}.{key}" in answers}
+
+
+def _newer_month_possible(last: pd.Timestamp, today: pd.Timestamp | None = None) -> bool:
+    """Whether the ECB may have published the mortgage rates of the month after ``last`` by ``today``: not before ``ECB_MORTGAGE_RATES_DAYS`` after that month's end."""
+    today = pd.Timestamp.today().normalize() if today is None else today
+    return today >= last + pd.offsets.MonthEnd(1) + pd.Timedelta(days=ECB_MORTGAGE_RATES_DAYS)
+
+
+def ecb_mortgage_series(flow: str, key: str, unit: str, together: Sequence[str]) -> pd.Series:
+    """Return one of the ECB's monthly mortgage rates: its baked history, then its recent part, asked with that of all of ``together`` (every one the program reads).
+
+    Asked only when the ECB may have a month newer than the bake's last
+    (``_newer_month_possible``). Until then a drawing takes the bake alone,
+    with no request (54.33): the bake is made each day, and in its first two
+    months none of these series was revised but on the day a new month came
+    (2026-10-22 to 12-22: Portugal's 2026-09 with its 2026-10, 2026-12-07).
+    Then one request for them all, the same whichever is read, since their
+    bakes then end in the same month: a chart of every nation asks the ECB
+    for its mortgages once. One that ends earlier (a nation whose month comes
+    late, Portugal's for four days that December) is asked for from its own
+    day, and the others, whose bakes have the month, are not asked for.
+    """
+    baked = read_series(ECB_BAKED_SOURCE, f"{flow}.{key}")
+    if baked is not None and baked.count() and not _newer_month_possible(baked.last_valid_index()):
+        return baked
+
+    def fetch(start: pd.Timestamp | None) -> pd.Series:
+        if start is None:  # not baked: alone, and whole
+            return ecb_download(flow, key, unit)
+        answers = _ecb_answers(flow, together, start, ECB_TIMEOUT_SECONDS)
+        if f"{flow}.{key}" not in answers:
+            raise ValueError(f"the ECB gave no values of {flow}.{key} among {len(answers)} series asked together")
+        return parse_ecb_csv(answers[f"{flow}.{key}"], f"{flow}.{key}", unit)  # its own alone, of the 35
+
+    return with_recent_part(ECB_BAKED_SOURCE, f"{flow}.{key}", f"ECB {flow}.{key}", fetch, RECENT_PART_REVISED)
+
+
+def ecb_history(flow: str, key: str, unit: str) -> pd.Series:
+    """Return one ECB series from its bake alone, with no request; not baked, asked for whole.
+
+    For the yearly general government debt (54.33), which a chart draws only
+    before Eurostat's quarters begin in 2000 (``fetch_de_debt``,
+    ``euro_data.fetch_debt``): its recent part, asked for in each drawing
+    until 9.49, held nothing drawn unless Eurostat failed, and the bake, made
+    each day, holds that too.
+    """
+    baked = read_series(ECB_BAKED_SOURCE, f"{flow}.{key}")
+    return baked if baked is not None and baked.count() else ecb_download(flow, key, unit)
 
 
 def ecb_series(flow: str, key: str, unit: str, *, revised: bool, stopped: pd.Timestamp | None = None) -> pd.Series:
@@ -1060,7 +1157,7 @@ def fetch_de_debt(config: PlotConfig) -> pd.DataFrame | None:
     if not config.include_debt:
         return None
     try:
-        annual = ecb_series(*ECB_ANNUAL_DEBT, revised=True)
+        annual = ecb_history(*ECB_ANNUAL_DEBT)
     except Exception as exc:
         print(f"  Warning: ECB annual German debt unavailable ({exc}); drawn from 2000.")
         annual = None

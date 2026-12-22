@@ -112,10 +112,11 @@ FRED_DRAWN_IN_RATES = (
     "MORTGAGE30US", "GFDEBTN", "SLGSDODNS", "GDP", "A180RC1Q027SBEA",
 )
 # The ECB series the "rates" case draws (batch 19.2): Germany's policy rate (fixed, then the minimum
-# bid), its three mortgage bands and its year-end debt before 2000; not EONIA or €STR (the market rate).
+# bid) and its three mortgage bands, asked for since the made-up bake ends months ago; not EONIA or €STR (the
+# market rate), nor its year-end debt, drawn before 2000 alone and from its bake, never asked for (54.33).
 ECB_DRAWN_IN_RATES = (
     "FM.B.U2.EUR.4F.KR.MRR_FR.LEV", "MIR.M.DE.B.A2C.I.R.A.2250.EUR.N",
-    "MIR.M.DE.B.A2C.O.R.A.2250.EUR.N", "MIR.M.DE.B.A2C.P.R.A.2250.EUR.N", "GFS.A.N.DE.W0.S13.S1.C.L.LE.GD.T._Z.XDC._T.F.V.N._T",
+    "MIR.M.DE.B.A2C.O.R.A.2250.EUR.N", "MIR.M.DE.B.A2C.P.R.A.2250.EUR.N",
 )
 # The series the "rates" case draws whose source has stopped (19.3, declared in ``rates``): FRED's fed funds
 # target to 2008 and the ECB's minimum bid rate; each drawn from its bake alone, never asked, never named.

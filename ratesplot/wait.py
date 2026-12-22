@@ -137,21 +137,22 @@ _STARTING_HOST_SECONDS = {
 _UNKNOWN_HOST_SECONDS = 1.0
 # How many requests each nation's default chart asks of each host: counted in the cold drawing of all fifteen nations'
 # default charts, 2026-12-15 (``tools/wait_audit.py``, the case ``all``); a nation's own last drawing replaces its row.
+# The ECB's one a euro nation, for its yearly debt, is no longer made (54.33: drawn from its bake alone).
 _STARTING_ASKED = {
     "cdn": {"www.bankofcanada.ca": 8, "www150.statcan.gc.ca": 3},
     "us": {"fred.stlouisfed.org": 11, "home.treasury.gov": 2, "api.fiscaldata.treasury.gov": 1},
     "uk": {"www.bankofengland.co.uk": 4, "www.ons.gov.uk": 4},
-    "de": {"api.statistiken.bundesbank.de": 8, "data-api.ecb.europa.eu": 1, "ec.europa.eu": 4},
-    "fr": {"fred.stlouisfed.org": 1, "webstat.banque-france.fr": 4, "data-api.ecb.europa.eu": 1, "ec.europa.eu": 3},
-    "pt": {"bpstat.bportugal.pt": 3, "data-api.ecb.europa.eu": 1, "ec.europa.eu": 3},
-    "it": {"fred.stlouisfed.org": 1, "data-api.ecb.europa.eu": 1, "ec.europa.eu": 3},
-    "es": {"fred.stlouisfed.org": 1, "www.bde.es": 1, "data-api.ecb.europa.eu": 1, "ec.europa.eu": 3},
-    "nl": {"fred.stlouisfed.org": 1, "data-api.ecb.europa.eu": 1, "ec.europa.eu": 3},
+    "de": {"api.statistiken.bundesbank.de": 8, "ec.europa.eu": 4},
+    "fr": {"fred.stlouisfed.org": 1, "webstat.banque-france.fr": 4, "ec.europa.eu": 3},
+    "pt": {"bpstat.bportugal.pt": 3, "ec.europa.eu": 3},
+    "it": {"fred.stlouisfed.org": 1, "ec.europa.eu": 3},
+    "es": {"fred.stlouisfed.org": 1, "www.bde.es": 1, "ec.europa.eu": 3},
+    "nl": {"fred.stlouisfed.org": 1, "ec.europa.eu": 3},
     "jp": {"www.mof.go.jp": 1, "www.stat-search.boj.or.jp": 1, "fred.stlouisfed.org": 1},
     "au": {"www.rba.gov.au": 1, "data.api.abs.gov.au": 1},
-    "fi": {"data-api.ecb.europa.eu": 1, "ec.europa.eu": 4},
-    "ie": {"fred.stlouisfed.org": 1, "data-api.ecb.europa.eu": 1, "ec.europa.eu": 3},
-    "dk": {"data-api.ecb.europa.eu": 1, "ec.europa.eu": 4},
+    "fi": {"ec.europa.eu": 4},
+    "ie": {"fred.stlouisfed.org": 1, "ec.europa.eu": 3},
+    "dk": {"ec.europa.eu": 4},
     "no": {"fred.stlouisfed.org": 1, "ec.europa.eu": 3},
 }
 

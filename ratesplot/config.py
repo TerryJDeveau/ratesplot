@@ -616,6 +616,12 @@ BUNDESBANK_LONG_SERIES_PDF_URL = (
     "https://www.bundesbank.de/resource/blob/846346/6bfc076ef91cdb9d0600f257da83ca28/mL/2020-10-02-12-56-47-lange-zeitreihen-data.pdf"
 )
 ECB_SERIES_URL = "https://data-api.ecb.europa.eu/service/data/{flow}/{key}"
+# How long a drawing waits for the ECB (54.33): it answers in 4 s on a good day, but in a slow spell (each day but one
+# from 2026-12-17 to 12-22) in 25 to 55 s or not in 90, whatever is asked; its bake, a day old at most, is there to draw.
+ECB_TIMEOUT_SECONDS = 30
+# A month's mortgage rates are not published before this many days after its end (54.33): 31 at the least by the ECB's
+# calendar (euro area bank interest rate statistics, the reference months 2026-02 to 2027-02).
+ECB_MORTGAGE_RATES_DAYS = 28
 EUROSTAT_DATASET_URL = "https://ec.europa.eu/eurostat/api/dissemination/statistics/1.0/data/{dataset}"
 DE_ARCHIVE_BEGIN_MARKER = "# BEGIN AUTO-GENERATED GERMAN ARCHIVE DATA"
 DE_ARCHIVE_END_MARKER = "# END AUTO-GENERATED GERMAN ARCHIVE DATA"
