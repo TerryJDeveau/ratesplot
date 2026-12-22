@@ -205,8 +205,9 @@ NATIONS_ONLY_BLOCKS = frozenset({"curves", "rates", "units"})
 # Terry, 2026-12-08: the base nation's "very nearly duplicates the information on the “Base nation” “i”").
 HELP_ON_ITS_FLAG = frozenset({"base-nation"})
 # A box laid out on another box's line, before that box's list (batch 54.3; Terry, 2026-12-15: "On the same line as
-# the ‘Base Nation’ tick box"): in the window, where a flag's list takes a row of its own under it. On the page a flag
-# and its list are one cell of the block's flow, so the box after it stands beside it with no rule of its own.
+# the ‘Base Nation’ tick box"): in the window, where a flag's list takes a row of its own under it, and on the page,
+# where a flag and its list are one cell of the block's flow, the box on a line with the flag at the cell's top, the
+# list under both (9.51; from 9.46 to 9.50 the page put the box beside the whole cell, after the list's last box).
 ON_ITS_LINE = {"base-total": "base"}
 # A block's boxes laid out after its lists on the page, as the window has them (batch 52.2; Terry, 2026-12-08: TTM %
 # change "following the BOP block", as in the window's Compare tab). Every other block's boxes come first.

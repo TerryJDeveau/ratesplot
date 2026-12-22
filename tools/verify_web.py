@@ -1287,10 +1287,26 @@ def check_batch543(check: Check) -> None:
     at.session_state["tab"] = "Compare"  # as a click on its tab leaves it
     at.run()
     keys = [box.key for box in at.checkbox if box.key]
-    check("on the tab Compare, “Base = total of tab nations” after “Base nation” and its nations, live, unticked",
-          "flag:base-total" in keys and keys.index("flag:base-total") == keys.index("choice:base-nation:au") + 1
+    nations = [key for key in keys if key.startswith("choice:base-nation:")]
+    check("on the tab Compare, “Base = total of tab nations” right after “Base nation”, its nations after both "
+          "(9.51, as in the window), live, unticked",
+          "flag:base-total" in keys and keys.index("flag:base-total") == keys.index("flag:base") + 1 and nations
+          and keys.index(nations[0]) == keys.index("flag:base-total") + 1
           and at.checkbox(key="flag:base-total").label == "Base = total of tab nations"
           and not at.checkbox(key="flag:base-total").disabled and not at.checkbox(key="flag:base-total").value, keys[-20:])
+
+    def lines(node) -> list[list]:
+        """The keys of each horizontal block's own elements, through the tree."""
+        found = []
+        for child in getattr(node, "children", {}).values():
+            flex = getattr(getattr(child, "proto", None), "flex_container", None)
+            if flex is not None and flex.direction == flex.HORIZONTAL:
+                found.append([getattr(element, "key", None) for element in child.children.values()])
+            found += lines(child)
+        return found
+
+    check("… the two boxes alone in one line of their own (54.3's page layout)",
+          ["flag:base", "flag:base-total"] in lines(at.sidebar), [line for line in lines(at.sidebar) if "flag:base" in line])
     at.checkbox(key="flag:base-total").check()
     at.run()
     check("ticked: no exception, --base-total in the address", not at.exception and "--base-total" in address(at).split(),

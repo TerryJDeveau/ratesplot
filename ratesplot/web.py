@@ -222,6 +222,7 @@ from .frontend import (  # noqa: E402
     LIMITS_TOPIC,
     MASTER,
     NATION_OPTIONS,
+    ON_ITS_LINE,
     REFRESH_HELP,
     REMEMBER_HELP,
     REMEMBER_LABEL,
@@ -2460,6 +2461,11 @@ def _controls() -> None:
         values = [option for option in members if option.kind is Kind.VALUE and option not in attached.values()]
         flags = [option for option in members if option.kind is not Kind.VALUE and option.name not in AFTER_ITS_LISTS]
         after_lists = [option for option in members if option.kind is not Kind.VALUE and option.name in AFTER_ITS_LISTS]
+        # A box on another's line (54.3's page layout: "Base = total of tab nations" beside "Base nation", above the
+        # base's list, as in the window): laid out with that box, where it is in the block.
+        hosts = {option.name for option in flags}
+        beside = {name: [option for option in flags if ON_ITS_LINE.get(option.name) == name] for name in hosts}
+        flags = [option for option in flags if ON_ITS_LINE.get(option.name) not in hosts]
         # Every block's boxes as many to a row as fit, as in the window
         # (Terry, 2026-10-08): two at the sidebar's default width, more when
         # it is dragged wider, one on a phone; each row filled before the
@@ -2480,11 +2486,16 @@ def _controls() -> None:
         row = bar.container(horizontal=True, wrap=True) if flags else None
         for option in flags:
             value = attached.get(option.name)
-            if value is None:
+            if value is None and not beside[option.name]:
                 _flag_control(row, option)
                 continue
             cell = row.container(width="content", gap=None)
-            _flag_control(cell, option)
+            line = cell.container(horizontal=True, wrap=True) if beside[option.name] else cell
+            _flag_control(line, option)
+            for other in beside[option.name]:
+                _flag_control(line, other)
+            if value is None:
+                continue
             under = cell.container(key=_INDENT_KEY + value.name, gap=None)
             if value.editor == "choices":
                 _choices_control(under, value)
