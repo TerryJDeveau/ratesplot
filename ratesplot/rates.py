@@ -1576,8 +1576,11 @@ def rate_curves(country: str, yields: pd.DataFrame, config: PlotConfig) -> list[
         terms = [term for term in config.mortgage_terms if country in MORTGAGE_TERMS[term][0]]
         if not terms:
             own = ",".join(nation_by_key(country).mortgage_terms)
-            warn_none_drawn(country, "mortgage rate", f"none of its mortgage terms ({own}) is chosen" if own
-                            else "none is drawn for it (no source on a host the program asks)")
+            # A nation with no mortgage rate at all (Japan, Australia) is warned of only where the line names the rates
+            # (batch 54.35, decision 241: "Quiet it"); with them on by default, from 9.50 to 9.51 at every drawing.
+            if own or config.mortgages_named:
+                warn_none_drawn(country, "mortgage rate", f"none of its mortgage terms ({own}) is chosen" if own
+                                else "none is drawn for it (no source on a host the program asks)")
         else:
             with downloads_of(f"{adjective} mortgage rates"):
                 for term in terms:

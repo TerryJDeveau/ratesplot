@@ -2385,6 +2385,7 @@ def config_from_choices(payloads: Mapping[str, str], flags: Mapping[str, bool]) 
     # turns its flag on for the others but names nothing (--us:policy:none).
     named = series_named(payloads, flags)
     flags = {**turned_on, **dict.fromkeys(named, True), **flags}
+    values["mortgages_named"] = "mortgages" in named  # a nation with none warned of only then (batch 54.35)
 
     # The series (batch 38.2; batch 54.19 for a series on by default whatever its kind): with any named, only those
     # named are drawn, and with none, each as its default, less any switched off.

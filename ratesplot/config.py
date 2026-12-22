@@ -2938,6 +2938,12 @@ class PlotConfig:
     # MORTGAGE_TERMS chosen (each drawn on the chart of its country); additive.
     mortgages: bool = True
     mortgage_terms: tuple[str, ...] = DEFAULT_MORTGAGE_TERMS
+    # True where the line names the mortgage rates (--mortgages, a list of their terms for every chart or for one
+    # nation's), as the series rule reads it (``options.series_named``; batch 54.35, decision 241, Terry, 2026-12-22:
+    # "Quiet it"). A nation with no mortgage rate at all is warned of only then: with the rates on by default and
+    # nothing naming them (the factory settings) Japan and Australia draw none in silence. Not compared: it changes
+    # the message log, never a chart, and a line written back shortest may leave a default unnamed.
+    mortgages_named: bool = field(default=False, compare=False)
     # --prime:MARGIN (batch 9.4): the prime rate drawn plus this many points
     # (negative allowed), for the variable mortgages priced from it; 0 draws
     # the prime rate itself, as before. Per nation (--cdn:prime:-0.25).

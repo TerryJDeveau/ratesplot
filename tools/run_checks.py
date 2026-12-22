@@ -27,7 +27,7 @@ import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-SMALL = "units de_parsers wait requests projections export last_good baked coverage ecb".split()
+SMALL = "units de_parsers wait requests projections export last_good baked coverage ecb none_drawn".split()
 DRAWN, PAGE, WINDOW, REAL, MADE_UP, TRIPS = 4, 3, 4, 8, 6, 3  # parts of each
 
 
