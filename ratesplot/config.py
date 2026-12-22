@@ -929,8 +929,8 @@ COMPARE_OTHER_MEASURES = {
     "interest": ("amount", "TTM Interest Paid on Public Debt"),
     "population": ("count", "Population"),
     # Batch 54.1 (Terry's request of 2026-12-15, decision 216): the exchange rates, a curve for each currency ticked
-    # (the euro once), the base nation's currency, else the master's, else USD, per unit of it, each at 100 on its first
-    # date in the window, on a log axis ("fx", ``compare._draw_fx``).
+    # (the euro once), its units per unit of the reference, the base nation's currency, else the master's, else USD
+    # (decision 230: "CAD per JPY"), each at 100 on its first date in the window, on a log axis ("fx", ``compare._draw_fx``).
     "fx": ("fx", "Exchange Rates"),
     # Batch 47.4: the balance of payments as each nation's balance, money in
     # less money out over the trailing year, the pair --payments draws
@@ -1335,17 +1335,19 @@ POPULATION_LABEL = "Population"
 POPULATION_TITLE = "Population"
 POPULATION_AXIS_LABEL = "Population (Persons, Log Scale)"
 # --fx (batch 14.2; Terry asked 2026-10-06): the exchange rates of the other
-# ticked nations' currencies against the chart's own, as units of its
-# currency per unit of each ("CAD per USD"), on a log axis of their own, each
-# as quoted (batch 54.2; Terry, 2026-12-15: "show the absolute
-# other-nation/tab-nation exchange rates, not normalized to 100 at the start of
-# the time window"), so with two or more the axis reads "CAD per Unit of Each
-# Currency (Log Scale)". From 14.2 to 54.2 two or more were each set to 100 on
-# its first date drawn, since the rates differ widely (157 yen against 0.75
-# pounds per dollar): the Compare tab's exchange rates are (54.1). Under a
-# master currency the master is the reference on every chart but its own,
-# which draws one line, the master per unit of the chart's currency
-# (``PlotConfig.fx_reference``). Each currency in a colour no other curve has (the comparison
+# ticked nations' currencies against the chart's own, as units of each per
+# unit of the chart's currency ("CAD per USD" on the U.S. chart; decision 230,
+# Terry, 2026-12-18: "it should be <tab-currency> per USD", the way up 54.2
+# had drawn reversed), on a log axis of their own, each as quoted (batch 54.2;
+# Terry, 2026-12-15: "show the absolute other-nation/tab-nation exchange
+# rates, not normalized to 100 at the start of the time window"), so with two
+# or more the axis reads "Units of Each Currency per USD (Log Scale)". A line
+# rising is that currency losing value against the chart's. From 14.2 to 54.2
+# two or more were each set to 100 on its first date drawn, since the rates
+# differ widely (157 yen against 0.75 pounds per dollar): the Compare tab's
+# exchange rates are (54.1). Under a master currency the master is the
+# reference on every chart but its own, which draws one line, the chart's
+# currency per unit of the master (``PlotConfig.fx_reference``). Each currency in a colour no other curve has (the comparison
 # chart's colours for the nations are the default yields' blue, red and
 # purple; the Canadian dollar's first try, chocolate, was too near the 2-year
 # yield's orange), thinner than the amounts, a day's rate being jagged; held to
@@ -1357,11 +1359,11 @@ FX_COLOURS = {
     "NOK": "#a0a0e0",  # the Norwegian krone: lavender (decision 215, chosen as the Danish krone's was)
 }
 FX_STYLE = {"linewidth": 1.5} | SERIES_KINDS["fx"].drawstyle
-FX_LABEL = "{own} per {other}"
+FX_LABEL = "{other} per {reference}"  # the other currency's units per unit of the reference (decision 230)
 FX_TITLE = "Exchange Rate"
 FX_TITLE_MANY = "Exchange Rates"
-FX_AXIS_LABEL = "{own} per {other} (Log Scale)"
-FX_AXIS_LABEL_EACH = "{own} per Unit of Each Currency (Log Scale)"
+FX_AXIS_LABEL = "{other} per {reference} (Log Scale)"
+FX_AXIS_LABEL_EACH = "Units of Each Currency per {reference} (Log Scale)"
 # Each at 100 on its first date drawn, as --fx drew two or more from 14.2 to 54.2: the Compare tab's (54.1).
 FX_AXIS_LABEL_REBASED = "Exchange Rates ({base} = 100, Log Scale)"
 # The base where the currencies' first dates drawn differ (one beginning
@@ -3370,9 +3372,9 @@ class PlotConfig:
         nations, but on the other national tabs, only show one series: the
         tab-nation / XXX." So while the master has effect
         (``master_brings_nothing``) a chart in another currency draws one
-        rate, the master per unit of its own ("USD per CAD"); a chart in the
-        master's currency, or any chart with no master, its own per unit of
-        each other currency ticked (``fx_currencies``).
+        rate, its own per unit of the master ("CAD per USD", decision 230); a
+        chart in the master's currency, or any chart with no master, each
+        other currency ticked (``fx_currencies``) per unit of its own.
         """
         own = nation_by_key(key).currency
         master = self.master_currency if self.master_brings_nothing is None else None

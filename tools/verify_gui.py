@@ -3190,7 +3190,7 @@ def check_batch541(check: Check) -> None:
         title, names, colours, labels = drawn(app)
         check("ticked: --compare:fx written; a curve for each currency against USD, the euro once, in its currency's colour",
               "--compare:fx" in w.command_tokens() and title.startswith("CAD, GBP & EUR Exchange Rates against USD ")
-              and names == ["USD per CAD", "USD per GBP", "USD per EUR"]
+              and names == ["CAD per USD", "GBP per USD", "EUR per USD"]  # each per unit of the reference (decision 230)
               and colours == [FX_COLOURS[code] for code in ("CAD", "GBP", "EUR")], (w.command_tokens(), title, names, colours))
         check("… each at 100 on the window's first date, the axis saying so", labels[1] == "Exchange Rates (2015-01-02 = 100, Log Scale)"
               and all(abs(float(line.get_ydata()[0]) - 100.0) < 1e-9 for line in app.figures["compare"][0].axes[1].get_lines()
@@ -3205,7 +3205,7 @@ def check_batch541(check: Check) -> None:
         w.settle()
         title, names, _colours, _labels = drawn(app)
         check("the UK the base: its pound the reference, none drawn flat or against it", "--base:gb" in w.command_tokens()
-              and title.startswith("CAD, USD & EUR Exchange Rates against GBP ") and names == ["GBP per CAD", "GBP per USD", "GBP per EUR"],
+              and title.startswith("CAD, USD & EUR Exchange Rates against GBP ") and names == ["CAD per GBP", "USD per GBP", "EUR per GBP"],
               (title, names))
         w.tick("ttm", True)
         w.settle()
@@ -3515,14 +3515,14 @@ def check_batch142(check: Check) -> None:
         def labels_on(axes) -> set[str]:
             return {line.get_label() for line in axes.get_lines() if not line.get_label().startswith("_")}
 
-        def fx_axis(key: str = "cdn", label: str = "CAD per USD"):
+        def fx_axis(key: str = "cdn", label: str = "USD per CAD"):
             return next((axis for axis in app.figures[key][0].axes if label in labels_on(axis)), None)
 
         axis = fx_axis()
-        # Each as quoted since batch 54.2 (at 100 on the Start from 14.2).
-        check("the exchange rates alone: CAD per USD and CAD per GBP on one axis, each as quoted",
-              app.flag_vars["fx"].get() and axis is not None and {"CAD per USD", "CAD per GBP"} <= labels_on(axis)
-              and axis.get_ylabel() == "CAD per Unit of Each Currency (Log Scale)", None if axis is None else (labels_on(axis), axis.get_ylabel()))
+        # Each as quoted since batch 54.2 (at 100 on the Start from 14.2); each per unit of the chart's currency (decision 230).
+        check("the exchange rates alone: USD per CAD and GBP per CAD on one axis, each as quoted",
+              app.flag_vars["fx"].get() and axis is not None and {"USD per CAD", "GBP per CAD"} <= labels_on(axis)
+              and axis.get_ylabel() == "Units of Each Currency per CAD (Log Scale)", None if axis is None else (labels_on(axis), axis.get_ylabel()))
         check("its box enabled with three nations", not app.flag_boxes["fx"].instate(["disabled"]))
         check("its chart the written line's", w.written_draws_the_same(("cdn",)))
         # Batch 54.2 (Terry, 2026-12-15: "on the other national tabs, only show one series: the tab-nation / XXX"): the
@@ -3532,17 +3532,17 @@ def check_batch142(check: Check) -> None:
         app.master_vars["us"].set(True)
         app._master_ticked(next(nation for nation in NATIONS if nation.key == "us"))
         w.settle()
-        canada, states = fx_axis("cdn", "USD per CAD"), fx_axis("us", "USD per CAD")
-        check("USD the master: Canada's chart USD per CAD alone, the U.S.' USD per CAD and per GBP", "--master:USD" in w.command_tokens()
-              and canada is not None and labels_on(canada) == {"USD per CAD"} and canada.get_ylabel() == "USD per CAD (Log Scale)"
-              and states is not None and labels_on(states) == {"USD per CAD", "USD per GBP"},
+        canada, states = fx_axis("cdn", "CAD per USD"), fx_axis("us", "CAD per USD")
+        check("USD the master: Canada's chart CAD per USD alone, the U.S.' CAD and GBP per USD", "--master:USD" in w.command_tokens()
+              and canada is not None and labels_on(canada) == {"CAD per USD"} and canada.get_ylabel() == "CAD per USD (Log Scale)"
+              and states is not None and labels_on(states) == {"CAD per USD", "GBP per USD"},
               (w.command_tokens(), canada and labels_on(canada), states and labels_on(states)))
         check("their charts the written line's", w.written_draws_the_same(shown))
         app.master_vars["us"].set(False)
         app._master_ticked(next(nation for nation in NATIONS if nation.key == "us"))
         w.settle()
-        check("unticked: Canada's chart CAD per USD and per GBP again", "--master" not in " ".join(w.command_tokens())
-              and fx_axis() is not None and {"CAD per USD", "CAD per GBP"} <= labels_on(fx_axis()), w.command_tokens())
+        check("unticked: Canada's chart USD and GBP per CAD again", "--master" not in " ".join(w.command_tokens())
+              and fx_axis() is not None and {"USD per CAD", "GBP per CAD"} <= labels_on(fx_axis()), w.command_tokens())
         w.tick("cpi", True)
         w.settle()
         index_axis = next((axis for axis in app.figures["cdn"][0].axes if "Consumer price index" in labels_on(axis)), None)

@@ -1481,20 +1481,23 @@ def _extra_curves(
 
 
 def _fx_curves(key: str, config: PlotConfig) -> tuple[ExtraCurve, ...]:
-    """Nation ``key``'s exchange rates for --fx (batch 14.2): units of the reference currency per unit of each other (``PlotConfig.fx_reference``, ``fx.units_per_unit``); none without --fx.
+    """Nation ``key``'s exchange rates for --fx (batch 14.2): units of each other currency per unit of the reference (``PlotConfig.fx_reference``, ``fx.units_per_unit``); none without --fx.
 
     Terry, 2026-10-06: "the exchange rates of all the tabbed nations against
     the current tab's currency, on a dimensionless log scale on the right".
-    Each as quoted, "CAD per USD" (batch 54.2; Terry, 2026-12-15: "not
-    normalized to 100 at the start of the time window"; each was set to 100
-    from 14.2 to 54.2 where two or more were drawn), so --reg gives each
-    one's rise or fall in %/yr. The reference is the chart's own currency, or
-    the master's under a master, where a chart in another currency draws one
-    line, the master per unit of its own. All on one axis
-    (``ExtraCurve.axis_group``), its label the rate's with one line, "CAD per
-    Unit of Each Currency" with more. The coverage warning names one where
-    the chart begins before it (the euro's from 1948-06-21). Each line in its
-    other currency's colour, so it keeps it on every chart.
+    Each as quoted (batch 54.2; Terry, 2026-12-15: "not normalized to 100 at
+    the start of the time window"; each was set to 100 from 14.2 to 54.2
+    where two or more were drawn), so --reg gives each one's rise or fall in
+    %/yr; each the other currency per unit of the reference, "CAD per USD"
+    on the U.S. chart (decision 230; Terry, 2026-12-18: "it should be
+    <tab-currency> per USD"; 9.41 to 9.50 drew "USD per CAD" there). The
+    reference is the chart's own currency, or the master's under a master,
+    where a chart in another currency draws one line, its own per unit of the
+    master. All on one axis (``ExtraCurve.axis_group``), its label the
+    rate's with one line, "Units of Each Currency per USD" with more. The
+    coverage warning names one where the chart begins before it (the euro's
+    from 1948-06-21). Each line in its other currency's colour, so it keeps
+    it on every chart.
     """
     if not config.fx:
         return ()
@@ -1506,8 +1509,8 @@ def _fx_curves(key: str, config: PlotConfig) -> tuple[ExtraCurve, ...]:
     fred_ahead_for((reference, *others))  # FRED's rates asked together (batch 54.1), then read in turn
     rates: dict[str, pd.Series] = {}
     for other in others:
-        values = units_per_unit(reference, other, until=config.end)  # Valet's days after FRED's last, to the End (batch 51.1)
-        label = FX_LABEL.format(own=reference, other=other)
+        values = units_per_unit(other, reference, until=config.end)  # Valet's days after FRED's last, to the End (batch 51.1)
+        label = FX_LABEL.format(other=other, reference=reference)
         if values.empty:
             print(f"  Warning: no exchange rate of {label}; it is not drawn.")
             continue
@@ -1516,13 +1519,13 @@ def _fx_curves(key: str, config: PlotConfig) -> tuple[ExtraCurve, ...]:
     many = len(rates) > 1
     curves = []
     for other, values in rates.items():
-        label = FX_LABEL.format(own=reference, other=other)
+        label = FX_LABEL.format(other=other, reference=reference)
         curves.append(
             ExtraCurve(
                 values,
                 label=label,
                 title=FX_TITLE_MANY if many else FX_TITLE,
-                axis_label=FX_AXIS_LABEL_EACH.format(own=reference) if many else FX_AXIS_LABEL.format(own=reference, other=other),
+                axis_label=FX_AXIS_LABEL_EACH.format(reference=reference) if many else FX_AXIS_LABEL.format(other=other, reference=reference),
                 style=FX_STYLE | {"color": FX_COLOURS[other]},
                 value_format=format_fx,
                 tick_format=format_index_tick,

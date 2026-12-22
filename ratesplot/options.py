@@ -1445,20 +1445,21 @@ OPTIONS: tuple[Option, ...] = (
     ),
     # Batch 14.2 (Terry asked 2026-10-06: "the exchange rates of all the
     # tabbed nations against the current tab's currency, on a dimensionless
-    # log scale on the right"): on each chart, units of its currency per unit
-    # of each other ticked nation's (``PlotConfig.fx_currencies``), on an axis
-    # of their own, one kind of unit however many (``right_axis_kinds``), each
-    # as quoted (batch 54.2; each at 100 on its first date drawn where two or
-    # more were, from 14.2 to 54.2), the master's on every chart but its own
+    # log scale on the right"): on each chart, units of each other ticked
+    # nation's currency (``PlotConfig.fx_currencies``) per unit of its own
+    # (decision 230: "CAD per USD" on the U.S. chart), on an axis of their own,
+    # one kind of unit however many (``right_axis_kinds``), each as quoted
+    # (batch 54.2; each at 100 on its first date drawn where two or more were,
+    # from 14.2 to 54.2), against the master on every chart but its own
     # (``PlotConfig.fx_reference``). A flag, off until named, and a
     # series under the series rule (batch 38.2). "--fx", since --cur already
     # means the latest values (the plan's 14.2).
     Option(
         "fx", Kind.FLAG, ("fx",), "extra", "--fx / --no-fx",
-        "the exchange rates of the other nations\nticked against each chart's currency, in\n"
-        "its units per unit of each (\"CAD per\nUSD\"), each as quoted, on a log axis of\n"
-        "their own; with --master, every chart\nbut the master's draws one, the master's\nunits per unit of its own; FRED's daily\n"
-        "rates from 1971, the older ones before\nthem; with --cpi or --population only\nwhen no debt, GDP, interest or\n--payments is drawn",
+        "the exchange rates of the other nations\nticked against each chart's currency,\n"
+        "each one's units per unit of it (\"CAD\nper USD\" on the U.S. chart), each as\nquoted, on a log axis of their own; with\n"
+        "--master, every chart but the master's\ndraws one, its own units per unit of the\nmaster; FRED's daily rates from 1971,\n"
+        "the older ones before them; with --cpi\nor --population only when no debt, GDP,\ninterest or --payments is drawn",
         names=("fx",), shortest=2, label="Exchange rates", panel="curves", topic="exchange-rates",
     ),
     # Curve sub-options: debt and interest by level of government ("--d:" is
