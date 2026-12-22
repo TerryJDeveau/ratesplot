@@ -308,6 +308,7 @@ SOURCE_NAMES = {
     "www.bankofengland.co.uk": "Bank of England",
     "www.ons.gov.uk": "ONS",
     "data-api.ecb.europa.eu": "ECB",
+    "api.db.nomics.world": "DBnomics",
     "ec.europa.eu": "Eurostat",
     "api.statistiken.bundesbank.de": "Bundesbank",
     "www.bundesbank.de": "Bundesbank",
@@ -622,6 +623,15 @@ ECB_TIMEOUT_SECONDS = 30
 # A month's mortgage rates are not published before this many days after its end (54.33): 31 at the least by the ECB's
 # calendar (euro area bank interest rate statistics, the reference months 2026-02 to 2027-02).
 ECB_MORTGAGE_RATES_DAYS = 28
+# The daily job's patience with the ECB (54.33): a longer wait, and a request it did not answer made again after a pause,
+# this many times in a pass at most, so that a day the ECB is down costs the job some minutes, not its half hour.
+ECB_HOST = "data-api.ecb.europa.eu"
+ECB_BAKE_TIMEOUT_SECONDS = 90
+ECB_BAKE_PAUSE_SECONDS = 20
+ECB_BAKE_ASKED_AGAIN = 2
+# DBnomics's copy of the ECB's data (``ecb_stand_ins``): its data under the Open Database License, each source's own
+# terms with it (docs.db.nomics.world/legal-terms, read 2026-12-22).
+DBNOMICS_SERIES_URL = "https://api.db.nomics.world/v22/series"
 EUROSTAT_DATASET_URL = "https://ec.europa.eu/eurostat/api/dissemination/statistics/1.0/data/{dataset}"
 DE_ARCHIVE_BEGIN_MARKER = "# BEGIN AUTO-GENERATED GERMAN ARCHIVE DATA"
 DE_ARCHIVE_END_MARKER = "# END AUTO-GENERATED GERMAN ARCHIVE DATA"

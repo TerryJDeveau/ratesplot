@@ -24,7 +24,10 @@ exit code is then 1, after DIR is written, so the job publishes what did change 
 shows the run failed. The run asks as a drawing does (batch 19.3): a failed request asked
 once more only for a dropped connection or a server error, and a source that does not
 answer (a timeout, a refused connection, an outage page, a bot check) asked nothing more
-in the run, each of its other series failed with it.
+in the run, each of its other series failed with it. But the ECB, which failed five runs of
+six from 2026-12-17 to 12-22 (54.33): asked for a flow's series in one request, each made
+again after a pause if it is not answered, and once more after every other source, a series
+it still does not give taken from its stand-in (``ecb_second_pass``; ``ratesplot.ecb_stand_ins``).
 
 Last, the U.S. Census's state and local debt (plan item 23.3, ``bake_census``): the Census
 adds a fiscal year each summer. Each run asks only its listing for the next two years after
@@ -51,6 +54,7 @@ the exit code is 1. ``--dry-run`` prints the git and gh commands instead of runn
 from __future__ import annotations
 
 import argparse
+import collections
 import datetime as dt
 import os
 import shlex
@@ -66,6 +70,7 @@ sys.path.insert(0, str(ROOT))
 import pandas as pd  # noqa: E402
 
 from ratesplot import http  # noqa: E402
+from ratesplot.config import ECB_HOST  # noqa: E402
 from ratesplot.bake import (  # noqa: E402
     SeriesBake,
     bake_bbk_history,
@@ -205,7 +210,7 @@ def _row(name: str, result: SeriesBake) -> str:
     counts = (len(changes.added), len(changes.revised), len(changes.filled), len(changes.lost))
     last = f"{result.last:%Y-%m-%d}" if result.last is not None else ""
     return (f"| {name} | {result.code} | {result.values:,} | {last} | " + " | ".join(f"{count:,}" for count in counts)
-            + f" | {destination(result) or 'unchanged'} |")
+            + f" | {destination(result) or 'unchanged'}{f' (from {result.stand_in})' if result.stand_in else ''} |")
 
 
 def _paths(results: list[tuple[str, SeriesBake]]) -> str:
@@ -281,6 +286,26 @@ def write_outputs(out: Path, results: list[tuple[str, SeriesBake]], today: dt.da
     )
 
 
+def ecb_second_pass(results: list[tuple[str, SeriesBake]]) -> tuple[list[tuple[str, SeriesBake]], str | None]:
+    """``results`` with the ECB's series that failed baked again, and a line for the report; the same, and None, if none did (54.33).
+
+    After every other source, some minutes later: the ECB asked once more for
+    those alone, and one it still does not give taken from its stand-in
+    (``ratesplot.ecb_stand_ins``). So the run fails only if both do.
+    """
+    failed = [result.code for _name, result in results if result.source == "ecb" and result.error is not None]
+    if not failed:
+        return results, None
+    print(f"The ECB asked again for the {len(failed)} series it did not give")
+    http.ask_again(ECB_HOST)
+    second = {result.code: result for result in bake_ecb_history(accept_withdrawn=True, only=failed, copies=True)}
+    taken = collections.Counter(result.stand_in for result in second.values() if result.stand_in)
+    still = sum(result.error is not None for result in second.values())
+    line = (f"The ECB did not answer for {len(failed)} series at first. Asked again at the end, it gave {len(failed) - sum(taken.values()) - still}; "
+            + "".join(f"{count} from {name}; " for name, count in taken.items()) + f"{still} not had.")
+    return [(name, second.get(result.code, result) if result.source == "ecb" else result) for name, result in results], line
+
+
 def bake(out: Path, census: bool = False) -> int:
     """Every live source's bake, then the Census's (``bake_census``; ``census`` bakes it whatever is listed); DIR written; 1 if any failed."""
     results: list[tuple[str, SeriesBake]] = []
@@ -288,9 +313,10 @@ def bake(out: Path, census: bool = False) -> int:
     with http.drawing_downloads():
         for _folder, (name, bake_source) in LIVE_BAKES.items():
             results += [(name, result) for result in bake_source(accept_withdrawn=True)]
+        results, ecb_line = ecb_second_pass(results)
         census_results, census_line = bake_census(force=census)
     results += [(CENSUS_NAME, result) for result in census_results]
-    write_outputs(out, results, dt.datetime.now(dt.timezone.utc).date(), [census_line])
+    write_outputs(out, results, dt.datetime.now(dt.timezone.utc).date(), [*([ecb_line] if ecb_line else []), census_line])
     print((out / "report.md").read_text(encoding="utf-8"))
     return 1 if any(result.error is not None for _, result in results) else 0
 

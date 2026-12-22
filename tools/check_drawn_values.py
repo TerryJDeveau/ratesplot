@@ -105,6 +105,7 @@ import side_by_side  # noqa: E402
 from regress_charts import PINNED_END, install_disk_cache  # noqa: E402
 
 from ratesplot import au_data, baked, cdn_data, cli, de_data, dk_data, euro_data, http, jp_data, no_data, rates, uk_data, us_data  # noqa: E402
+from ratesplot.bake import ecb_baked_series  # noqa: E402
 from ratesplot.cdn_hist_yields import build_cdn_hist_yields  # noqa: E402
 from ratesplot.de_archive_data import (  # noqa: E402
     EMBEDDED_DE_DISCOUNT_RATE_CHANGES,
@@ -115,6 +116,7 @@ from ratesplot.de_archive_data import (  # noqa: E402
 )
 from ratesplot.cdn_archive_data import EMBEDDED_CDN_POPULATION_HISTORY  # noqa: E402
 from ratesplot.config import (  # noqa: E402
+    ECB_BAKE_TIMEOUT_SECONDS,
     BOC_FINANCIAL_MARKET_TABLE,
     DAILY_YIELD_GAP,
     POPULATION_LABEL,
@@ -441,8 +443,13 @@ def bundesbank(column: str, frequency: str, **kwargs) -> Source:
 
 
 def ecb(flow: str, key: str, unit: str, **kwargs) -> Source:
-    # The ECB's whole series, not its bake and recent part (``de_data.ecb_series``), which the drawing reads.
-    return Source(f"ECB {flow}.{key}", lambda: _clean(de_data.ecb_download(flow, key, unit)), **kwargs)
+    # The ECB's whole series, not its bake and recent part (``de_data.ecb_series``), which the drawing reads. Asked
+    # with every other of its flow, in one request (54.33), which the cases share: the ECB is slow to answer any.
+    def read() -> pd.Series:
+        keys = [other for each, other, _unit in ecb_baked_series().values() if each == flow]
+        return _clean(de_data.ecb_download_together(flow, keys, unit, timeout=ECB_BAKE_TIMEOUT_SECONDS)[key])
+
+    return Source(f"ECB {flow}.{key}", read, **kwargs)
 
 
 def statcan(table: str, vector: str, name: str, **kwargs) -> Source:
