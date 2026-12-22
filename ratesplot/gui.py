@@ -162,6 +162,7 @@ from .frontend import (
     LIMITS_HELP,
     LIMITS_TOPIC,
     MASTER,
+    MIN_CHARTS_PX,
     NATION_OPTIONS,
     DATES_TOPIC,
     REFRESH_HELP,
@@ -323,9 +324,9 @@ _GEOMETRY_PATTERN = re.compile(r"^(\d+)x(\d+)\+(-?\d+)\+(-?\d+)$")
 _TITLE_BAR_PX = 30
 _MIN_TITLE_ON_SCREEN_PX = 100
 # The column's handle (Terry, 2026-10-08: its width adjustable): the handle's
-# width, and the least the charts keep beside it.
+# width, and the least the charts keep beside it (the page's too, batch 54.11).
 _SASH_PX = 6
-_MIN_CHARTS_PX = 300
+_MIN_CHARTS_PX = MIN_CHARTS_PX
 # The controls' frame's padding in the column.
 _PANEL_PAD_PX = 8
 # The columns of a block's controls this far apart (``_Flow``).
@@ -955,17 +956,26 @@ class _Flow:
         place_run()
         return places
 
-    def width_for(self, columns: int) -> int:
-        """Return the width the cells need with up to ``columns`` columns (the block's padding and border not included)."""
+    def _column_widths(self, columns: int, beside: bool = False) -> tuple[dict[int, int], int]:
+        """The widths of the columns of cells with up to ``columns`` columns, and of the widest cell taking a row; ``beside``: a box and its field counted side by side."""
         widths: dict[int, int] = {}
         wide = 0
         for cell, _row, column, is_wide in self._places(columns):
-            # A cell that flows within (the comparison's grouped list, batch 51.2) gives the least it can take.
-            needed = cell.least_width() if hasattr(cell, "least_width") else cell.winfo_reqwidth()
+            # A cell that flows within (the comparison's grouped list, batch 51.2) gives the least it can take; a box
+            # and its field (54.15) theirs one under the other, unless counted ``beside``.
+            if beside and isinstance(cell, _BoxAndField):
+                needed = cell.beside_width()
+            else:
+                needed = cell.least_width() if hasattr(cell, "least_width") else cell.winfo_reqwidth()
             if is_wide:
                 wide = max(wide, needed)
             else:
                 widths[column] = max(widths.get(column, 0), needed)
+        return widths, wide
+
+    def width_for(self, columns: int, beside: bool = False) -> int:
+        """Return the width the cells need with up to ``columns`` columns (the block's padding and border not included); ``beside``: each box with its field beside it (54.15)."""
+        widths, wide = self._column_widths(columns, beside)
         return max(wide, sum(widths.values()) + _CELL_GAP_PX * max(0, len(widths) - 1))
 
     def fit(self, width: int) -> None:
@@ -973,6 +983,27 @@ class _Flow:
         inner = width - _block_overhead(self.frame)
         fitting = [columns for columns in range(1, self.most_columns() + 1) if self.width_for(columns) <= inner]
         self.arrange(max(fitting, default=1))
+        self._fit_fields(inner)
+
+    def _fit_fields(self, inner: int) -> None:
+        """Each box with its field (54.15): the field beside the box where its column can take both, under it otherwise.
+
+        The columns as laid out, each as wide as its widest cell at the least it
+        can take; what the block has to spare widens the column of a box whose
+        field goes beside it, one after another.
+        """
+        pairs = [(cell, column) for cell, _row, column, wide in self._places(self.columns) if isinstance(cell, _BoxAndField) and not wide]
+        if not pairs:
+            return
+        widths, _wide = self._column_widths(self.columns)
+        spare = inner - (sum(widths.values()) + _CELL_GAP_PX * max(0, len(widths) - 1))
+        for cell, column in pairs:
+            room = widths.get(column, 0) + max(0, spare)
+            beside = cell.beside_width() <= room
+            cell.lay_out(beside)
+            if beside:
+                spare -= max(0, cell.beside_width() - widths.get(column, 0))
+                widths[column] = max(widths.get(column, 0), cell.beside_width())
 
     def arrange(self, columns: int) -> None:
         if columns == self.columns:
@@ -989,6 +1020,49 @@ class _Flow:
     def used_columns(self) -> int:
         """How many columns the cells are in now."""
         return max((int(cell.grid_info().get("column", 0)) + 1 for cell, wide in self.cells if not wide and cell.grid_info()), default=1)
+
+
+class _BoxAndField(ttk.Frame):
+    """A flag's box and its text field, one cell of a block's flow (batch 54.15): the field beside the box where the column can take both, else under it.
+
+    Terry, 2026-12-18: "the ‘<box> minutes’ control element that pertains to
+    the ‘Automatic refresh’ tick box seems to migrate to different columns
+    independently of each other. We should keep them paired as we do ‘Seas.
+    adj.’ and ‘Price index (CPI)’." From 2026-10-08 to 9.50 the field was a
+    cell of its own after the box's (so that it went under the box in a narrow
+    column), and with several columns it could land in another column or row.
+    So the automatic refresh's minutes and the regression's tolerance. Under
+    the box the field is indented as a list under its flag is (22 px); beside
+    it, the flow's gap between them, as when they were two cells.
+    """
+
+    INDENT_PX = 22
+
+    def __init__(self, master: tk.Widget) -> None:
+        super().__init__(master)
+        self.box = ttk.Frame(self)
+        self.field = ttk.Frame(self)
+        self.beside: bool | None = None
+        self.lay_out(True)  # as the two cells stood at the window's default width
+
+    def least_width(self) -> int:
+        """The width it needs with the field under the box."""
+        return max(self.box.winfo_reqwidth(), self.INDENT_PX + self.field.winfo_reqwidth())
+
+    def beside_width(self) -> int:
+        """The width it needs with the field beside the box."""
+        return self.box.winfo_reqwidth() + _CELL_GAP_PX + self.field.winfo_reqwidth()
+
+    def lay_out(self, beside: bool) -> None:
+        """Put the field beside the box, or under it."""
+        if beside == self.beside:
+            return
+        self.beside = beside
+        self.box.grid(row=0, column=0, sticky="w")
+        if beside:
+            self.field.grid(row=0, column=1, sticky="w", padx=(_CELL_GAP_PX, 0))
+        else:
+            self.field.grid(row=1, column=0, columnspan=2, sticky="w", padx=(self.INDENT_PX, 0))
 
 
 _overheads: dict[str, int] = {}
@@ -1529,6 +1603,12 @@ class RatesPlotApp:
                 if option.name in under:
                     rows.append(under[option.name])
             for option in rows:
+                if option.kind is not Kind.VALUE and option.name in attached:
+                    # The box and its field one cell, never apart (54.15).
+                    pair = _BoxAndField(frame)
+                    self._add_flag_control(pair.box, 0, option, attached[option.name], pair.field)
+                    flow.add(pair)
+                    continue
                 cell = ttk.Frame(frame)
                 if option.kind is Kind.VALUE and option.editor == "choices":
                     self._add_choices_control(cell, 0, option, indent=option.turns_on in names)
@@ -1540,12 +1620,8 @@ class RatesPlotApp:
                     self._add_value_control(cell, 0, option, entry_width=_DATE_ENTRY_CHARS if option.editor == "date" else 16)
                     flow.add(cell)
                 else:
-                    value = attached.get(option.name)
-                    field = ttk.Frame(frame) if value is not None else None
-                    self._add_flag_control(cell, 0, option, value, field)
+                    self._add_flag_control(cell, 0, option)
                     flow.add(cell)
-                    if field is not None:
-                        flow.add(field)
             frame.bind("<Configure>", lambda event, flow=flow: flow.fit(event.width), add="+")
             self.flows.append((key, flow))
 
@@ -1579,14 +1655,14 @@ class RatesPlotApp:
     def _add_flag_control(
         self, cell: ttk.Frame, row: int, option: Option, value: Option | None = None, field: ttk.Frame | None = None
     ) -> None:
-        """A check box in ``cell``; with ``value``, that option's text field in ``field``, the cell after it.
+        """A check box in ``cell``; with ``value``, that option's text field in ``field``, beside or under it (``_BoxAndField``).
 
         The regression tolerance reads as one phrase with its box (Terry,
         2026-10-08: the box between the words): "Regression segments,
         tolerance [1] % of axis". Its label, "tolerance, % of axis", stays
         whole in messages and on the page, where a box cannot sit inside a
-        caption; here the box goes where its comma was. The field is a cell
-        of its own, so it goes under the check box when the column is narrow.
+        caption; here the box goes where its comma was. The field goes under
+        the check box when the column is narrow, in the box's own cell (54.15).
         """
         variable = tk.BooleanVar(value=False)
         self.flag_vars[option.name] = variable
@@ -1821,7 +1897,8 @@ class RatesPlotApp:
         self.root.update_idletasks()
         around = 2 * _PANEL_PAD_PX + self._scroll.winfo_reqwidth()  # the panel's padding, and room for its scroll bar
         one = [flow.width_for(1) + _block_overhead(flow.frame) for _key, flow in self.flows]
-        two = [flow.width_for(2) + _block_overhead(flow.frame) for key, flow in self.flows if key in _TWO_COLUMN_BLOCKS]
+        # A box and its field side by side there, as when they were two cells (54.15), so the default is as before.
+        two = [flow.width_for(2, beside=True) + _block_overhead(flow.frame) for key, flow in self.flows if key in _TWO_COLUMN_BLOCKS]
         bar = self._pinned.winfo_reqwidth() - self._bar.winfo_reqwidth() + self._bar_width(2)  # its padding, and two rows
         narrowest = max(max(one) + around, self._preview.winfo_reqwidth() + around, bar, self._top.winfo_reqwidth())
         default = max([narrowest, *(width + around for width in two)])
@@ -2292,10 +2369,15 @@ class RatesPlotApp:
                 self.flag_vars[other].set(False)
         if name in nation_boxes():
             # Batch 17.4: a nation ticked by hand gets its tab once its chart is
-            # drawn (``_show_chart``); unticked before that, it does not.
+            # drawn (``_show_chart``); unticked before that, it does not. Not
+            # from the tab Compare, in front or about to be (54.16; Terry,
+            # 2026-12-18: "This makes it easier to experiment on that tab by
+            # turning some nations on and off"): the nation's tab is added
+            # behind it.
             key = nation_boxes()[name]
             if self.flag_vars[name].get():
-                self._ticked_nation = key
+                if COMPARE_KEY not in (self._current_tab_key(), self._ticked_nation):
+                    self._ticked_nation = key
             elif self._ticked_nation == key:
                 self._ticked_nation = None
         if name == "compare":

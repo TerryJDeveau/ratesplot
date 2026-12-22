@@ -902,6 +902,21 @@ def check_tabs(check: Check) -> None:
         w.tick("germany", False)
         w.settle()
         check("ticked and unticked before drawn: the current tab kept", app._current_tab_key() == "us", app._current_tab_key())
+    # Batch 54.16 (Terry, 2026-12-18): from the tab Compare a nation ticked gets its tab behind it; from another, as above.
+    with window(f"{END} -s:2015 --na:ca,us --com") as w:
+        app = w.app
+        app.notebook.select(app.tabs["compare"])
+        w.pump(5)
+        w.tick("uk", True)
+        w.settle()
+        check("54.16: from the tab Compare, the UK ticked and drawn: its tab added, Compare still in front",
+              app._current_tab_key() == "compare" and "uk" in app.pngs and str(app.tabs["uk"]) in app.notebook.tabs(),
+              (app._current_tab_key(), sorted(app.pngs)))
+        app.notebook.select(app.tabs["us"])
+        w.root.update()
+        w.tick("germany", True)
+        w.settle()
+        check("54.16: from the U.S.' tab, Germany ticked: its tab in front, as before", app._current_tab_key() == "de", app._current_tab_key())
 
 
 def check_policy_terms(check: Check) -> None:
@@ -3107,6 +3122,60 @@ def check_batch545b(check: Check) -> None:
               (texts, w.command_tokens()))
 
 
+def check_batch5415(check: Check) -> None:
+    """Batch 54.15 (Terry, 2026-12-18): a box's field in the box's own cell, beside it where both fit, under it otherwise, at three widths."""
+    with window(f"-c {END}") as w:
+        app = w.app
+        w.pump(20)
+
+        def cell_of(widget):
+            while widget is not None and not isinstance(widget, gui._BoxAndField):
+                widget = widget.master
+            return widget
+
+        def placed() -> dict[str, object]:
+            """Each pair: in one cell, beside or under, and where the field stands from the box."""
+            found: dict[str, object] = {}
+            for name, field in (("auto-refresh", "auto-refresh-minutes"), ("regression", "regression-tolerance")):
+                box, entry = app.flag_boxes[name], app.value_entries[field]
+                cell = cell_of(box)
+                one = cell is not None and cell is cell_of(entry)
+                beside = None if cell is None else cell.beside
+                if beside:  # on the box's line, right of it
+                    where = abs(entry.winfo_rooty() - box.winfo_rooty()) <= 6 and entry.winfo_rootx() > box.winfo_rootx() + box.winfo_width()
+                else:  # under the box, indented from its left edge
+                    where = entry.winfo_rooty() >= box.winfo_rooty() + box.winfo_height() - 2 and entry.winfo_rootx() > box.winfo_rootx()
+                found[name] = (one, beside, where)
+            return found
+
+        first = app._current_column_width()
+        narrowest = int(app.paned.panecget(app.column, "minsize"))
+        seen = {}
+        for label, width in (("the narrowest", narrowest), ("the default", first), ("wide", first + 500)):
+            app.paned.sash_place(0, width, 0)
+            w.pump(30)
+            found = seen[label] = placed()
+            check(f"54.15, the column at {label} ({app._current_column_width()} px): the minutes and the tolerance each in "
+                  "its box's cell, where it says it is", all(one and where for one, _beside, where in found.values()), found)
+        check("54.15: wide, both beside their boxes", all(beside for _one, beside, _where in seen["wide"].values()), seen)
+        # The column's narrowest is set by wider blocks, so the box and its field still fit side by side there: the
+        # block holding the refresh laid out as if too narrow for that, then as it is.
+        app.paned.sash_place(0, first, 0)
+        w.pump(20)
+        pair = cell_of(app.flag_boxes["auto-refresh"])
+        flow = next(flow for _key, flow in app.flows if any(cell is pair for cell, _wide in flow.cells))
+        # Read as laid out, before Tk's next idle round: the block's own <Configure> would fit it to its width again.
+        flow.fit(pair.least_width() + gui._block_overhead(flow.frame))
+        box_at, field_at = pair.box.grid_info(), pair.field.grid_info()
+        padx = tuple(int(part) for part in re.findall(r"\d+", str(field_at["padx"])))
+        under = (pair.beside, int(box_at["row"]), int(field_at["row"]), int(field_at["column"]), padx)
+        check("54.15: in a block too narrow for both side by side, the minutes under their box, in its cell, indented 22 px",
+              under == (False, 0, 1, 0, (22, 0)) and flow.used_columns() == 1, (under, flow.used_columns()))
+        flow.fit(flow.frame.winfo_width())
+        w.pump(5)
+        check("… laid out as it is again: beside", placed()["auto-refresh"] == (True, True, True), placed())
+
+
 def check_batch543(check: Check) -> None:
     """Batch 54.3 (decision 216): “Base = total of tab nations” on Base nation's line, each unticking the other; the debt's shares of the nations' total, adding to 100; greyed for a yield and under per capita."""
     from ratesplot.compare import _value_at  # the shares read as the chart reads them, a stepped piece's held
@@ -3190,7 +3259,7 @@ def check_batch541(check: Check) -> None:
         title, names, colours, labels = drawn(app)
         check("ticked: --compare:fx written; a curve for each currency against USD, the euro once, in its currency's colour",
               "--compare:fx" in w.command_tokens() and title.startswith("CAD, GBP & EUR Exchange Rates against USD ")
-              and names == ["USD per CAD", "USD per GBP", "USD per EUR"]
+              and names == ["CAD per USD", "GBP per USD", "EUR per USD"]  # each per unit of the reference (decision 230)
               and colours == [FX_COLOURS[code] for code in ("CAD", "GBP", "EUR")], (w.command_tokens(), title, names, colours))
         check("… each at 100 on the window's first date, the axis saying so", labels[1] == "Exchange Rates (2015-01-02 = 100, Log Scale)"
               and all(abs(float(line.get_ydata()[0]) - 100.0) < 1e-9 for line in app.figures["compare"][0].axes[1].get_lines()
@@ -3205,7 +3274,7 @@ def check_batch541(check: Check) -> None:
         w.settle()
         title, names, _colours, _labels = drawn(app)
         check("the UK the base: its pound the reference, none drawn flat or against it", "--base:gb" in w.command_tokens()
-              and title.startswith("CAD, USD & EUR Exchange Rates against GBP ") and names == ["GBP per CAD", "GBP per USD", "GBP per EUR"],
+              and title.startswith("CAD, USD & EUR Exchange Rates against GBP ") and names == ["CAD per GBP", "USD per GBP", "EUR per GBP"],
               (title, names))
         w.tick("ttm", True)
         w.settle()
@@ -3352,14 +3421,24 @@ def check_batch512(check: Check) -> None:
 
 
 def check_batch473(check: Check) -> None:
-    """Batch 47.3 (decision 159): “TTM % change” in the comparison's block, first (a block's boxes before its lists); the chart's curves made TTM changes."""
+    """Batch 47.3 (decision 159): “TTM % change” on the tab Compare, since 54.12 in a block of its own, General options; the chart's curves made TTM changes."""
     with window(f"-c -u -s:2015 --com {END}") as w:
         app = w.app
         app.notebook.select(app.tabs["compare"])
         w.pump(5)
         box = app.flag_boxes["ttm"]
-        check("“TTM % change” in the comparison's block, unticked and live", str(box).startswith(str(app.block_frames["compare"]))
-              and not app.flag_vars["ttm"].get() and enabled(box), str(box))
+        frames = list(app.block_frames)
+        general = app.block_frames["general"]
+        shown = [key for key, frame in app.block_frames.items() if frame.winfo_manager()]
+        check("54.12: “TTM % change” in its own block “General options”, after the comparison's, unticked and live",
+              str(box).startswith(str(general)) and general.cget("text") == "General options"
+              and frames.index("general") == frames.index("compare-units") + 1 and "general" in shown
+              and not app.flag_vars["ttm"].get() and enabled(box), (str(box), frames, shown))
+        app.notebook.select(app.tabs["cdn"])
+        w.pump(5)
+        check("54.12: on Canada's tab no General options (until 54.17)", not general.winfo_manager())
+        app.notebook.select(app.tabs["compare"])
+        w.pump(5)
         w.tick("ttm", True)
         w.settle()
         figure = app.figures["compare"][0]
@@ -3515,14 +3594,14 @@ def check_batch142(check: Check) -> None:
         def labels_on(axes) -> set[str]:
             return {line.get_label() for line in axes.get_lines() if not line.get_label().startswith("_")}
 
-        def fx_axis(key: str = "cdn", label: str = "CAD per USD"):
+        def fx_axis(key: str = "cdn", label: str = "USD per CAD"):
             return next((axis for axis in app.figures[key][0].axes if label in labels_on(axis)), None)
 
         axis = fx_axis()
-        # Each as quoted since batch 54.2 (at 100 on the Start from 14.2).
-        check("the exchange rates alone: CAD per USD and CAD per GBP on one axis, each as quoted",
-              app.flag_vars["fx"].get() and axis is not None and {"CAD per USD", "CAD per GBP"} <= labels_on(axis)
-              and axis.get_ylabel() == "CAD per Unit of Each Currency (Log Scale)", None if axis is None else (labels_on(axis), axis.get_ylabel()))
+        # Each as quoted since batch 54.2 (at 100 on the Start from 14.2); each per unit of the chart's currency (decision 230).
+        check("the exchange rates alone: USD per CAD and GBP per CAD on one axis, each as quoted",
+              app.flag_vars["fx"].get() and axis is not None and {"USD per CAD", "GBP per CAD"} <= labels_on(axis)
+              and axis.get_ylabel() == "Units of Each Currency per CAD (Log Scale)", None if axis is None else (labels_on(axis), axis.get_ylabel()))
         check("its box enabled with three nations", not app.flag_boxes["fx"].instate(["disabled"]))
         check("its chart the written line's", w.written_draws_the_same(("cdn",)))
         # Batch 54.2 (Terry, 2026-12-15: "on the other national tabs, only show one series: the tab-nation / XXX"): the
@@ -3532,17 +3611,17 @@ def check_batch142(check: Check) -> None:
         app.master_vars["us"].set(True)
         app._master_ticked(next(nation for nation in NATIONS if nation.key == "us"))
         w.settle()
-        canada, states = fx_axis("cdn", "USD per CAD"), fx_axis("us", "USD per CAD")
-        check("USD the master: Canada's chart USD per CAD alone, the U.S.' USD per CAD and per GBP", "--master:USD" in w.command_tokens()
-              and canada is not None and labels_on(canada) == {"USD per CAD"} and canada.get_ylabel() == "USD per CAD (Log Scale)"
-              and states is not None and labels_on(states) == {"USD per CAD", "USD per GBP"},
+        canada, states = fx_axis("cdn", "CAD per USD"), fx_axis("us", "CAD per USD")
+        check("USD the master: Canada's chart CAD per USD alone, the U.S.' CAD and GBP per USD", "--master:USD" in w.command_tokens()
+              and canada is not None and labels_on(canada) == {"CAD per USD"} and canada.get_ylabel() == "CAD per USD (Log Scale)"
+              and states is not None and labels_on(states) == {"CAD per USD", "GBP per USD"},
               (w.command_tokens(), canada and labels_on(canada), states and labels_on(states)))
         check("their charts the written line's", w.written_draws_the_same(shown))
         app.master_vars["us"].set(False)
         app._master_ticked(next(nation for nation in NATIONS if nation.key == "us"))
         w.settle()
-        check("unticked: Canada's chart CAD per USD and per GBP again", "--master" not in " ".join(w.command_tokens())
-              and fx_axis() is not None and {"CAD per USD", "CAD per GBP"} <= labels_on(fx_axis()), w.command_tokens())
+        check("unticked: Canada's chart USD and GBP per CAD again", "--master" not in " ".join(w.command_tokens())
+              and fx_axis() is not None and {"USD per CAD", "GBP per CAD"} <= labels_on(fx_axis()), w.command_tokens())
         w.tick("cpi", True)
         w.settle()
         index_axis = next((axis for axis in app.figures["cdn"][0].axes if "Consumer price index" in labels_on(axis)), None)
@@ -4160,6 +4239,7 @@ WINDOW_CHECKS: dict[str, Callable[[Check], None]] = {
     "batch545": check_batch545,
     "batch545b": check_batch545b,
     "batch543": check_batch543,
+    "batch5415": check_batch5415,
 }
 
 

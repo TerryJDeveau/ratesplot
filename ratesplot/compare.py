@@ -49,9 +49,9 @@ Two transforms of the curves as drawn: each nation's TTM change, --ttm
 asked for.
 
 The exchange rates (batch 54.1, ``_draw_fx``) are a currency's, not a
-nation's: a curve for each currency ticked, the euro once, each the
-reference's units per unit of it (``compared_fx_reference``: the base
-nation's currency, else the master's, else the U.S. dollar), set to 100 on
+nation's: a curve for each currency ticked, the euro once, each its units
+per unit of the reference (``compared_fx_reference``: the base nation's
+currency, else the master's, else the U.S. dollar; decision 230), set to 100 on
 its first date in the window, in its currency's colour as on the nations'
 charts. A base nation chooses the reference alone: its currency has no
 curve, and none is drawn against it.
@@ -338,12 +338,24 @@ def with_compared_units(config: PlotConfig) -> PlotConfig:
 
 
 def compared_currency(config: PlotConfig) -> str | None:
-    """The currency the comparison chart's amounts are in: the master's, else ``COMPARE_DEFAULT_CURRENCY``; None where it draws no amount, or a share of GDP."""
+    """The currency the comparison chart's amounts are in: the master's, else the base nation's, else ``COMPARE_DEFAULT_CURRENCY``; None where it draws no amount, or a share of GDP.
+
+    Decision 231 (Terry, 2026-12-18, on Claude's advice that a master ticked
+    on purpose is never overridden by a base: "Yes, I agree ... This is an
+    improvement"): the base nation's currency second; up to 9.50 the
+    master's, else USD. Seen in the balances against a base with no master,
+    their differences in the base's currency; an amount against a base is a
+    ratio, the same in any one currency.
+    """
     config = with_compared_units(config)
     solo = solo_config(config)
     if compare_kind(config.compare_measure) not in _AMOUNTS or solo.relative:
         return None
-    return config.master_currency or COMPARE_DEFAULT_CURRENCY
+    if config.master_currency:
+        return config.master_currency
+    if config.base_nation is not None:
+        return nation_by_key(config.base_nation).currency
+    return COMPARE_DEFAULT_CURRENCY
 
 
 def compared_fx_reference(config: PlotConfig) -> str:
@@ -352,8 +364,10 @@ def compared_fx_reference(config: PlotConfig) -> str:
     Terry, 2026-12-15: "If a ‘Base Nation’ is selected, use it as the
     denominator for the exchange rate ratios. If no ‘Base Nation’ is
     selected, but a ‘Master currency’ is selected, then use that. If neither
-    is specified, then use USD." Each line is the reference's units per unit
-    of another currency, so a rising line is that currency gaining on it.
+    is specified, then use USD." Each line is another currency's units per
+    unit of the reference, "CAD per JPY" against Japan's yen (decision 230;
+    Terry, 2026-12-17: "as in tab-nation per XXX"; 9.42 to 9.50 drew the
+    inverse), so a rising line is that currency losing value against it.
     """
     if config.base_nation is not None:
         return nation_by_key(config.base_nation).currency
@@ -847,16 +861,16 @@ def _draw_fx(ax: Axes, config: PlotConfig, own: PlotConfig, reference: str, ttm:
     have it work the same way that exchange rates currently work on the
     national tabs", ruled the same day with "the normalized to 100 at the
     start of the window method as present, so it serves a different purpose"
-    from the nations' charts' rates as quoted (54.2). So each is the
-    reference's units per unit of it (``fx.units_per_unit``, Valet's days
-    after FRED's last to the End), set to 100 on its first date in the
+    from the nations' charts' rates as quoted (54.2). So each is its units
+    per unit of the reference (decision 230; ``fx.units_per_unit``, Valet's
+    days after FRED's last to the End), set to 100 on its first date in the
     window (``plotting._first_in_window``), on a log axis, as --fx drew two
     or more from 14.2 to 54.2; one currency too, the chart comparing their
     moves rather than their levels. The axis names the date where every
     currency's is the same, else "First Date" (the euro's from 1999). Drawn
     as a nation's chart draws them (``plotting.add_macro_line``,
     ``extra_points``), in each currency's colour (``FX_COLOURS``), named
-    "USD per CAD" in the legend, Export chart and the read-out. Under --ttm
+    "CAD per USD" in the legend, Export chart and the read-out. Under --ttm
     (``ttm``) each is drawn as quoted, from a year before Start (``own``),
     for ``_ttm_change`` to make its change in per cent. A currency with no
     rate by the End is left off, with a line in the log saying why. FRED's
@@ -869,9 +883,9 @@ def _draw_fx(ax: Axes, config: PlotConfig, own: PlotConfig, reference: str, ttm:
     with chart_ending(own.end):  # a chart that ended long ago asks nothing for the recent part (19.2 (b))
         fred_ahead_for((reference, *currencies))  # FRED's rates asked together, then read in turn
     for other, nation in currencies.items():
-        label = FX_LABEL.format(own=reference, other=other)
+        label = FX_LABEL.format(other=other, reference=reference)
         with chart_ending(own.end):
-            values = units_per_unit(reference, other, until=own.end)
+            values = units_per_unit(other, reference, until=own.end)
         if values.empty:
             print(f"  Warning: no exchange rate of {label}; it is left off the comparison.")
             continue
@@ -884,7 +898,7 @@ def _draw_fx(ax: Axes, config: PlotConfig, own: PlotConfig, reference: str, ttm:
     drawn: list[_Drawn] = []
     axis: ExtraAxis | None = None
     for other, (nation, values) in rates.items():
-        label = FX_LABEL.format(own=reference, other=other)
+        label = FX_LABEL.format(other=other, reference=reference)
         unit = label
         if not ttm:
             first = firsts[other] if firsts[other] is not None else values.index[0]

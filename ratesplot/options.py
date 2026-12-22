@@ -1303,7 +1303,7 @@ OPTIONS: tuple[Option, ...] = (
         "the measure compared, one at a time: a\nyield term (10y, the default; 2y, r10,\n"
         "t10, i10 ...), a spread (10y-2y ...),\npolicy, mortgage, inflation, cpi, debt,\n"
         "gdp, interest, population, fx, current\nor trade; -r, -p and --constant act on\n"
-        "the amounts, in the master currency (USD\nif none); turns --compare on",
+        "the amounts, in the master currency\n(else the base nation's, else USD);\nturns --compare on",
         names=("compare",), shortest=3, parse=parse_compare_measure, turns_on="compare", label="Measure compared",
         format=format_terms, editor="choices", choices=_COMPARE_CHOICES, topic="compare", one_at_a_time=True,
     ),
@@ -1317,7 +1317,7 @@ OPTIONS: tuple[Option, ...] = (
         "base", Kind.FLAG, ("base",), "compare", "--base / --no-base",
         "the comparison drawn against one nation:\nits curve flat at 0, each other nation's\nthe difference from it, above or below;\n"
         "the U.S. unless --base:NATION names\nanother (the boxes under this one, one\nat a time, greyed until this is ticked);\n"
-        "the exchange rates compared are quoted\nin its currency instead",
+        "the exchange rates compared are quoted\nin its currency, and with no master\ncurrency the amounts are in it too",
         names=("base",), shortest=3, label="Base nation", panel="base", topic="compare",
     ),
     Option(
@@ -1339,14 +1339,14 @@ OPTIONS: tuple[Option, ...] = (
     ),
     # Batch 47.3 (Terry's item 4 of 2026-11-17, decision 154): "TTM % change",
     # each nation's change over the twelve months to each date compared in
-    # place of the measure (``compare._ttm_change``); a flag, off until named,
-    # first in the comparison's block (a block's boxes come before its lists,
-    # in the window and on the page). At least "ttm".
+    # place of the measure (``compare._ttm_change``); a flag, off until named.
+    # In a block of its own, General options (batch 54.12, ``frontend.CONTROL_BLOCKS``), after the comparison's
+    # blocks; from 52.2 to 9.50 after the measure's lists in the comparison's. At least "ttm".
     Option(
         "ttm", Kind.FLAG, ("ttm",), "compare", "--ttm / --no-ttm",
         "each nation's change over the twelve\nmonths to each date compared: % for an\n"
         "amount, an exchange rate, the price\nindex or the population, percentage\npoints for a rate",
-        names=("ttm",), shortest=3, label="TTM % change", topic="compare",
+        names=("ttm",), shortest=3, label="TTM % change", panel="general", topic="compare",
     ),
     # Batch 51.2 (Terry, 2026-12-01, decision 199): the Compare tab's own As % of GDP, Per capita and Inflation
     # adjusted, apart from the nations' Measure block, which then acts on the nations' charts alone. Flags with a
@@ -1445,20 +1445,21 @@ OPTIONS: tuple[Option, ...] = (
     ),
     # Batch 14.2 (Terry asked 2026-10-06: "the exchange rates of all the
     # tabbed nations against the current tab's currency, on a dimensionless
-    # log scale on the right"): on each chart, units of its currency per unit
-    # of each other ticked nation's (``PlotConfig.fx_currencies``), on an axis
-    # of their own, one kind of unit however many (``right_axis_kinds``), each
-    # as quoted (batch 54.2; each at 100 on its first date drawn where two or
-    # more were, from 14.2 to 54.2), the master's on every chart but its own
+    # log scale on the right"): on each chart, units of each other ticked
+    # nation's currency (``PlotConfig.fx_currencies``) per unit of its own
+    # (decision 230: "CAD per USD" on the U.S. chart), on an axis of their own,
+    # one kind of unit however many (``right_axis_kinds``), each as quoted
+    # (batch 54.2; each at 100 on its first date drawn where two or more were,
+    # from 14.2 to 54.2), against the master on every chart but its own
     # (``PlotConfig.fx_reference``). A flag, off until named, and a
     # series under the series rule (batch 38.2). "--fx", since --cur already
     # means the latest values (the plan's 14.2).
     Option(
         "fx", Kind.FLAG, ("fx",), "extra", "--fx / --no-fx",
-        "the exchange rates of the other nations\nticked against each chart's currency, in\n"
-        "its units per unit of each (\"CAD per\nUSD\"), each as quoted, on a log axis of\n"
-        "their own; with --master, every chart\nbut the master's draws one, the master's\nunits per unit of its own; FRED's daily\n"
-        "rates from 1971, the older ones before\nthem; with --cpi or --population only\nwhen no debt, GDP, interest or\n--payments is drawn",
+        "the exchange rates of the other nations\nticked against each chart's currency,\n"
+        "each one's units per unit of it (\"CAD\nper USD\" on the U.S. chart), each as\nquoted, on a log axis of their own; with\n"
+        "--master, every chart but the master's\ndraws one, its own units per unit of the\nmaster; FRED's daily rates from 1971,\n"
+        "the older ones before them; with --cpi\nor --population only when no debt, GDP,\ninterest or --payments is drawn",
         names=("fx",), shortest=2, label="Exchange rates", panel="curves", topic="exchange-rates",
     ),
     # Curve sub-options: debt and interest by level of government ("--d:" is
@@ -2384,6 +2385,7 @@ def config_from_choices(payloads: Mapping[str, str], flags: Mapping[str, bool]) 
     # turns its flag on for the others but names nothing (--us:policy:none).
     named = series_named(payloads, flags)
     flags = {**turned_on, **dict.fromkeys(named, True), **flags}
+    values["mortgages_named"] = "mortgages" in named  # a nation with none warned of only then (batch 54.35)
 
     # The series (batch 38.2; batch 54.19 for a series on by default whatever its kind): with any named, only those
     # named are drawn, and with none, each as its default, less any switched off.

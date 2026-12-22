@@ -149,6 +149,7 @@ _PANEL_LISTS = ("yield_terms", "spread_pairs", "policy_terms", "mortgage_terms",
 # measure, the yields, spreads, policy rate and mortgages ticked in one
 # block, "Line labels" and "Latest data" one block without a title. --help
 # keeps its sections (``options.GROUPS``), which say what each option is.
+GENERAL_OPTIONS_TITLE = "General options"  # batch 54.12, in sentence case as every heading of the program
 CONTROL_BLOCKS: tuple[tuple[str, str | None, tuple[str, ...]], ...] = (
     ("country", group_title("country"), ()),
     ("compare", group_title("compare"), ()),
@@ -157,6 +158,10 @@ CONTROL_BLOCKS: tuple[tuple[str, str | None, tuple[str, ...]], ...] = (
     # The comparison's own measure of amounts (batch 51.2, decision 199), titled as the nations' block it stands
     # apart from, which the tab Compare leaves out (``NATIONS_ONLY_BLOCKS``).
     ("compare-units", group_title("units"), ()),
+    # General options (batch 54.12; Terry, 2026-12-18: "a new block on the compare tab called ‘General options’ which
+    # would be a block to hold the ‘TTM % change’ option"), after the comparison's own blocks; on the tab Compare
+    # alone until 54.17 puts it on every tab. TTM % change stood after the measure's lists from 52.2 to 9.50.
+    ("general", GENERAL_OPTIONS_TITLE, ()),
     ("curves", group_title("curves"), ()),
     ("units", group_title("units"), ()),
     ("regression", None, ()),
@@ -199,18 +204,20 @@ LIMITS_HELP = (
 # line labels and the latest data, the dates and the canvas, greyed by the
 # usual rules where they change nothing. A block left out keeps its values.
 # Since batch 51.2 (decision 199) the comparison's own measure of amounts on its tab, the nations' on theirs.
-COMPARE_ONLY_BLOCKS = frozenset({"compare", "base", "compare-units"})  # the base nation's since batch 26.3
+COMPARE_ONLY_BLOCKS = frozenset({"compare", "base", "compare-units", "general"})  # the base nation's since batch 26.3
 NATIONS_ONLY_BLOCKS = frozenset({"curves", "rates", "units"})
 # A list under its flag whose help the flag's ⓘ gives whole: no ⓘ of its own at the end of its first row (batch 52.2;
 # Terry, 2026-12-08: the base nation's "very nearly duplicates the information on the “Base nation” “i”").
 HELP_ON_ITS_FLAG = frozenset({"base-nation"})
 # A box laid out on another box's line, before that box's list (batch 54.3; Terry, 2026-12-15: "On the same line as
-# the ‘Base Nation’ tick box"): in the window, where a flag's list takes a row of its own under it. On the page a flag
-# and its list are one cell of the block's flow, so the box after it stands beside it with no rule of its own.
+# the ‘Base Nation’ tick box"): in the window, where a flag's list takes a row of its own under it, and on the page,
+# where a flag and its list are one cell of the block's flow, the box on a line with the flag at the cell's top, the
+# list under both (9.51; from 9.46 to 9.50 the page put the box beside the whole cell, after the list's last box).
 ON_ITS_LINE = {"base-total": "base"}
-# A block's boxes laid out after its lists on the page, as the window has them (batch 52.2; Terry, 2026-12-08: TTM %
-# change "following the BOP block", as in the window's Compare tab). Every other block's boxes come first.
-AFTER_ITS_LISTS = frozenset({"ttm"})
+# The least the charts keep beside the controls, in pixels: in the window beside its column (Terry, 2026-10-08: its
+# width adjustable), and on the page beside the sidebar dragged wide (batch 54.11; Terry, 2026-12-17: "I would like to
+# be able to widen the left panel even more, as I can in the desktop window").
+MIN_CHARTS_PX = 300
 
 
 def block_shown(key: str, tab: str | None) -> bool:

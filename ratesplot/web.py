@@ -207,7 +207,6 @@ from .export import EXPORT_CHOICES, IMAGE_FORMATS, MIME_TYPES  # noqa: E402
 from .frontend import (  # noqa: E402
     ADDRESS_KEY,
     blank_date_words,
-    AFTER_ITS_LISTS,
     BACK_HELP,
     COMMAND_LINE_HELP,
     COMMAND_LINE_LABEL,
@@ -221,7 +220,9 @@ from .frontend import (  # noqa: E402
     LIMITS_HELP,
     LIMITS_TOPIC,
     MASTER,
+    MIN_CHARTS_PX,
     NATION_OPTIONS,
+    ON_ITS_LINE,
     REFRESH_HELP,
     REMEMBER_HELP,
     REMEMBER_LABEL,
@@ -1139,8 +1140,8 @@ export default function (component) {
 # for a while): Streamlit 1.64 stops the sidebar at 600 px twice, in its
 # style (max-width: the lesser of 600 px and 90 % of the window) and when a
 # drag ends (its width snapped back to 600 and 600 kept), read in its
-# frontend's script. The page raises the first to SIDEBAR_WIDEST_PX
-# (``_INFO_ICON_STYLE``) and the same script undoes the second: the width a
+# frontend's script. The page raises the first (``_INFO_ICON_STYLE``) and
+# the same script undoes the second: the width a
 # drag ends at, read before Streamlit's own handler (``pointerup`` comes
 # before ``mouseup``), is put back once Streamlit has snapped it, and kept
 # under SIDEBAR_WIDER_KEY while it is past Streamlit's widest; a visit then
@@ -1150,6 +1151,17 @@ export default function (component) {
 # by the box. Measured in headless Chrome against a scratch page: a drag to
 # 1100 px stops at 800, one to 760 keeps 758, both through a reload; one
 # back to 448 is Streamlit's alone again.
+#
+# How wide (batch 54.11; Terry, 2026-12-17: "I would like to be able to widen
+# the left panel even more, as I can in the desktop window, to force the right
+# side (the chart) to shrink even more"): from 2026-11-11 to 9.50 at most
+# 800 px (Streamlit's 600 and a third more); now as wide as the window's
+# column may be, the browser window's width less the MIN_CHARTS_PX the charts
+# keep (``frontend.MIN_CHARTS_PX``, the window's too), and never narrower than
+# Streamlit's own widest, the lesser of 600 px and 90 % of the window, which
+# so still holds in a window under 900 px. Read from the window's width at
+# each drag and each visit, in the style and the script alike
+# (``sidebar_widest``).
 #
 # The same script keeps a tip's links live (batch 46.2; Terry, 2026-11-12:
 # "in many cases clicking 'more' did nothing ... If the link isn't really
@@ -1181,11 +1193,27 @@ function keepTipLinksLive() {
 SIDEBAR_WIDTH_KEY = "sidebarWidth"
 SIDEBAR_WIDER_KEY = "ratesplotSidebarWidth"
 STREAMLIT_SIDEBAR_WIDEST_PX = 600
-SIDEBAR_WIDEST_PX = 800  # Streamlit's 600 and a third more
+STREAMLIT_SIDEBAR_WIDEST_SHARE = 0.9  # of the browser window, Streamlit's own cap beside its 600 px
+
+
+def sidebar_widest(window_px: float) -> int:
+    """The open sidebar's widest in a browser window ``window_px`` wide (batch 54.11): the window less the charts' ``MIN_CHARTS_PX``, never under Streamlit's own widest there.
+
+    The style (``_INFO_ICON_STYLE``) and the script (``_SIDEBAR_JS``) work it
+    out the same way in the browser; this is the rule in one place, for the
+    checks.
+    """
+    own = min(STREAMLIT_SIDEBAR_WIDEST_PX, int(window_px * STREAMLIT_SIDEBAR_WIDEST_SHARE))
+    return max(own, int(window_px) - MIN_CHARTS_PX)
+
+
 _SIDEBAR_JS = _TIP_LINKS_JS + """
 export default function (component) {
   keepTipLinksLive();  // first: the lines below may return early
-  const { remember, key, widerKey, streamlitWidest, widest } = component.data;
+  const { remember, key, widerKey, streamlitWidest, streamlitShare, minCharts } = component.data;
+  // As sidebar_widest: the window less the charts' least, never under Streamlit's own widest (batch 54.11).
+  const widest = () => Math.max(Math.min(streamlitWidest, Math.floor(window.innerWidth * streamlitShare)),
+                                window.innerWidth - minCharts);
   const names = [key, widerKey];
   if (remember) {
     window.ratesplotSidebarKept = undefined;
@@ -1224,7 +1252,7 @@ export default function (component) {
   const widen = (width) => {
     const section = sidebar();
     if (section && width > streamlitWidest) {
-      section.style.setProperty("width", `${Math.min(width, widest, Math.floor(window.innerWidth * 0.9))}px`, "important");
+      section.style.setProperty("width", `${Math.min(width, widest())}px`, "important");
     }
   };
   if (!wider.listening) {
@@ -1261,7 +1289,8 @@ def _sidebar_keeper_data(remember: bool) -> dict[str, object]:
     """What the sidebar width's keeper is told (``_SIDEBAR_JS``)."""
     return {
         "remember": remember, "key": SIDEBAR_WIDTH_KEY, "widerKey": SIDEBAR_WIDER_KEY,
-        "streamlitWidest": STREAMLIT_SIDEBAR_WIDEST_PX, "widest": SIDEBAR_WIDEST_PX,
+        "streamlitWidest": STREAMLIT_SIDEBAR_WIDEST_PX, "streamlitShare": STREAMLIT_SIDEBAR_WIDEST_SHARE,
+        "minCharts": MIN_CHARTS_PX,
     }
 
 
@@ -1746,7 +1775,10 @@ def _country_changed(name: str) -> None:
     """Keep at least one country ticked (the command line's "none means both" would look like a bug); note one ticked.
 
     A nation ticked by hand gets its tab once its chart is drawn (batch
-    17.4, ``_show``); unticked before that, it does not.
+    17.4, ``_show``); unticked before that, it does not. Not from the tab
+    Compare, in front or about to be (54.16; Terry, 2026-12-18: "This makes it
+    easier to experiment on that tab by turning some nations on and off"):
+    the nation's tab is added behind it.
     """
     countries = [option.name for option in options_in("country") if option.in_gui]
     if not any(st.session_state[_FLAG + country] for country in countries):
@@ -1755,7 +1787,8 @@ def _country_changed(name: str) -> None:
         return
     key = nation_boxes()[name]
     if st.session_state[_FLAG + name]:
-        st.session_state[_TICKED] = key
+        if _tab_in_front() != COMPARE_KEY:
+            st.session_state[_TICKED] = key
     elif st.session_state.get(_TICKED) == key:
         del st.session_state[_TICKED]
 
@@ -2458,8 +2491,12 @@ def _controls() -> None:
             option.turns_on: option for option in members if option.kind is Kind.VALUE and option.turns_on in names
         }
         values = [option for option in members if option.kind is Kind.VALUE and option not in attached.values()]
-        flags = [option for option in members if option.kind is not Kind.VALUE and option.name not in AFTER_ITS_LISTS]
-        after_lists = [option for option in members if option.kind is not Kind.VALUE and option.name in AFTER_ITS_LISTS]
+        flags = [option for option in members if option.kind is not Kind.VALUE]
+        # A box on another's line (54.3's page layout: "Base = total of tab nations" beside "Base nation", above the
+        # base's list, as in the window): laid out with that box, where it is in the block.
+        hosts = {option.name for option in flags}
+        beside = {name: [option for option in flags if ON_ITS_LINE.get(option.name) == name] for name in hosts}
+        flags = [option for option in flags if ON_ITS_LINE.get(option.name) not in hosts]
         # Every block's boxes as many to a row as fit, as in the window
         # (Terry, 2026-10-08): two at the sidebar's default width, more when
         # it is dragged wider, one on a phone; each row filled before the
@@ -2480,11 +2517,16 @@ def _controls() -> None:
         row = bar.container(horizontal=True, wrap=True) if flags else None
         for option in flags:
             value = attached.get(option.name)
-            if value is None:
+            if value is None and not beside[option.name]:
                 _flag_control(row, option)
                 continue
             cell = row.container(width="content", gap=None)
-            _flag_control(cell, option)
+            line = cell.container(horizontal=True, wrap=True) if beside[option.name] else cell
+            _flag_control(line, option)
+            for other in beside[option.name]:
+                _flag_control(line, other)
+            if value is None:
+                continue
             under = cell.container(key=_INDENT_KEY + value.name, gap=None)
             if value.editor == "choices":
                 _choices_control(under, value)
@@ -2507,10 +2549,6 @@ def _controls() -> None:
                 _choices_control(bar, option)
             elif option.editor == "size":
                 _size_control(bar, option)
-        # TTM % change after the comparison's measures, as in the window (batch 52.2).
-        row = bar.container(horizontal=True, wrap=True) if after_lists else None
-        for option in after_lists:
-            _flag_control(row, option)
     # Only a ticked nation's section, as the window shows a tab only for a
     # ticked nation (batch 28.1). Terry, 2026-10-26: "remove the national
     # sub-panel from the interface completely, if the box isn't ticked, as
@@ -3129,8 +3167,10 @@ def _auto_refresh_tick(config: PlotConfig) -> None:
 # greyed out"): a greyed control's label colour, the text colour at 40 %,
 # reaches the ⓘ, which takes it back at full strength, in either theme.
 # The wait line's icon (batch 35.2): a ring turning in the text's colour, in either theme.
-# The open sidebar's widest raised from Streamlit's 600 px (SIDEBAR_WIDEST_PX, ``_SIDEBAR_JS``);
-# a folded one keeps Streamlit's style, which hides it.
+# The open sidebar's widest raised from Streamlit's 600 px (``sidebar_widest``, ``_SIDEBAR_JS``; batch 54.11: the
+# window less the charts' least, never under Streamlit's own widest); a folded one keeps Streamlit's style, which hides it.
+SIDEBAR_WIDEST_CSS = (f"max(min({STREAMLIT_SIDEBAR_WIDEST_PX}px, {round(STREAMLIT_SIDEBAR_WIDEST_SHARE * 100)}vw), "
+                      f"100vw - {MIN_CHARTS_PX}px)")
 # A list under its flag indented (batch 47.1, ``_INDENT_KEY``).
 # The tab in front on NG_analysis's light blue (batch 51.2; Terry's item 5 of 2026-12-01, decision 198), its rules
 # copied from NG_analysis's page (``ng_analysis.web``'s style): ``frontend.SELECTED_GROUND``, its text dark in either
@@ -3186,7 +3226,7 @@ div[role="tooltip"]:has(> div[data-testid="stTooltipContent"])::after { top: 100
   animation: ratesplot-wait-turn 1s linear infinite;
 }
 @keyframes ratesplot-wait-turn { to { transform: rotate(360deg); } }
-section[data-testid="stSidebar"][aria-expanded="true"] { max-width: min(SIDEBAR_WIDEST_PXpx, 90vw) !important; }
+section[data-testid="stSidebar"][aria-expanded="true"] { max-width: SIDEBAR_WIDEST_CSS !important; }
 [class*="st-key-INDENT_KEY"] { padding-left: INDENT_REMrem; box-sizing: border-box; }
 [class*="st-key-NATION_HEAD_KEY"] { border-bottom: 2px solid #a3a8b8; padding-bottom: 8px; }
 [data-testid="stTab"] { padding: 0 0.6rem; }
@@ -3195,7 +3235,7 @@ section[data-testid="stSidebar"][aria-expanded="true"] { max-width: min(SIDEBAR_
   border-color: rgb(from currentColor r g b / BOX_EDGE_ALPHA);
 }
 [data-testid="stTab"][aria-selected="true"] { background-color: SELECTED_GROUND; color: #262730; border-radius: 0.3rem 0.3rem 0 0; }
-</style>""".replace("SIDEBAR_WIDEST_PX", str(SIDEBAR_WIDEST_PX)).replace("NATION_HEAD_KEY", _NATION_HEAD_KEY).replace("INDENT_KEY", _INDENT_KEY).replace("INDENT_REM", str(_INDENT_REM)).replace(
+</style>""".replace("SIDEBAR_WIDEST_CSS", SIDEBAR_WIDEST_CSS).replace("NATION_HEAD_KEY", _NATION_HEAD_KEY).replace("INDENT_KEY", _INDENT_KEY).replace("INDENT_REM", str(_INDENT_REM)).replace(
     "TIP_SHADE_PERCENT", str(TIP_SHADE_PERCENT)).replace("TIP_BRIDGE_PX", str(TIP_BRIDGE_PX)).replace("SELECTED_GROUND", SELECTED_GROUND).replace(
     "MAIN_TOP_REM", str(MAIN_TOP_REM)).replace("BOX_EDGE_ALPHA", str(BOX_EDGE_ALPHA))
 _WAIT_ICON = f'<div class="ratesplot-wait-icon" style="color: {WAIT_COLOUR}"></div>'
