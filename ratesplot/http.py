@@ -46,9 +46,13 @@ from .config import (
     FRED_API_URL,
     FRED_CSV_URL,
     FRED_KEY_VARIABLE,
+    GITHUB_RAW_HOST,
+    GITHUB_SESSION,
     HTTP_TIMEOUT_SECONDS,
     LATEST_SESSION,
     NO_SESSION,
+    PUBLISHED_BAKE_TIMEOUT_SECONDS,
+    PUBLISHED_BAKE_URL,
     RETRY_WAIT_SECONDS,
     SOURCE_NAMES,
     STATCAN_HOST,
@@ -428,10 +432,11 @@ def _copy_used(key: tuple, fetched_wall: float, failure: Exception) -> None:
 # see a source fail, never meet one.
 REUSE_SECONDS = 3600
 _LONGER_REUSE_SECONDS = 6 * 3600
-# The hosts asked only for monthly, quarterly or yearly figures (a policy rate among them is never reused).
+# The hosts asked only for monthly, quarterly or yearly figures (a policy rate among them is never reused), and GitHub,
+# whose copy of the bake the daily job changes once a day (9.48).
 _REUSE_SECONDS_BY_HOST = dict.fromkeys(
     ("ec.europa.eu", "www.ons.gov.uk", STATCAN_HOST, "data.api.abs.gov.au", "data.ssb.no", "api.statbank.dk",
-     "www.stat-search.boj.or.jp"),
+     "www.stat-search.boj.or.jp", GITHUB_RAW_HOST),
     _LONGER_REUSE_SECONDS,
 )
 _reused_not_before = 0.0  # time.time(): no copy kept before it answers in place of its request (a Refresh's)
@@ -680,6 +685,8 @@ class _Drawing:
     # A bank's announcements (their address) not had from their source in this
     # drawing -> the last day the bank's own series holds (``note_unread``).
     unread: dict[str, pd.Timestamp] = field(default_factory=dict)
+    # The groups of downloads named once for the whole drawing, by label (``downloads_of``'s ``once``).
+    groups_once: dict[str, _Group] = field(default_factory=dict)
 
     def copies_used(self) -> list[str]:
         """The sources drawn from their last good copies, each with the copy's date: "FRED Treasury yields (2026-10-21 18:30 UTC)"."""
@@ -702,13 +709,22 @@ def _groups() -> list[_Group]:
 
 
 @contextlib.contextmanager
-def downloads_of(label: str) -> Iterator[None]:
+def downloads_of(label: str, *, once: bool = False) -> Iterator[None]:
     """Name the downloads the calling thread makes meanwhile, for the message log: one line for the group.
 
     The innermost group names a download. Usable as a decorator too.
+    ``once``: one line for the whole drawing, however many times it names a
+    group so (GitHub's copy of the bake, read a series at a time by each of
+    the curves drawn from it; 9.48).
     """
+    drawing = getattr(_log_state, "drawing", None)
+    if once and drawing is not None:
+        with drawing.lock:
+            group = drawing.groups_once.setdefault(label, _Group(label))
+    else:
+        group = _Group(label)
     groups = _groups()
-    groups.append(_Group(label))
+    groups.append(group)
     try:
         yield
     finally:
@@ -1782,6 +1798,30 @@ def webstat_get(
     return response
 
 
+# The message log's name for the bake read from GitHub (``published_bake``).
+PUBLISHED_BAKE_LABEL = "RatesPlot's daily copy of FRED's series, on GitHub"
+
+
+def published_bake(source: str, code: str) -> bytes:
+    """The file of series ``code`` of ``source`` as the daily job last baked it, from the repository on GitHub (54.20's page part, 9.48).
+
+    The web page's, for FRED's series, which it asks nothing
+    (``ask_fred_live``). Kept as every download is, its copy answering for
+    six hours (``reuse_seconds``); a wait of ``PUBLISHED_BAKE_TIMEOUT_SECONDS``
+    at most, the deployed file being there to draw (``baked.newer_published``).
+    """
+    with downloads_of(PUBLISHED_BAKE_LABEL, once=True):
+        url = PUBLISHED_BAKE_URL.format(source=source, code=code)
+        response = _session_get(GITHUB_SESSION, "github", url, None, timeout=PUBLISHED_BAKE_TIMEOUT_SECONDS)
+    assert response is not None  # None only for a 404 with missing_ok
+    return response.content
+
+
+def published_bake_key(source: str, code: str) -> tuple:
+    """The cache key of ``published_bake``'s request (the wait line's list)."""
+    return ("github", PUBLISHED_BAKE_URL.format(source=source, code=code), ())
+
+
 def latest_get(
     url: str,
     params: dict | None = None,
@@ -2029,8 +2069,9 @@ def ask_fred_live(on: bool) -> None:
 
     Decision 232 (Terry, 2026-12-20): the page asks FRED nothing, its graph
     CSV refusing programs and its API wanting each user's own key; it draws
-    FRED's series from the bake, which the daily job brings up to date and
-    the page reads again when the files change (``baked.read_series``).
+    FRED's series from the bake the daily job brings up to date, read from
+    the repository on GitHub where that reaches further than the page's own
+    copy (``baked.newer_published``, 9.48).
     """
     global _fred_live
     _fred_live = on

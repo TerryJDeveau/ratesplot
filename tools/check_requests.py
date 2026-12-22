@@ -47,7 +47,8 @@ the key in the address and nowhere in what is printed; a start asked as ``observ
 error it names (400) raised with its message, the key taken out; a 429 is FRED not answering, asked
 nothing more in the drawing. Without a key, Akamai's refusal of the graph CSV (a 403 from
 ``AkamaiGHost``) is a bot check: FRED asked nothing more in the drawing. With FRED not asked (the
-web page, ``http.ask_fred_live``): nothing asked, a series not baked refused, a baked one its bake.
+web page, ``http.ask_fred_live``): nothing asked, a series not baked refused. The daily bake read from GitHub in its
+place (9.48): the newer of it and the program's own file, that file with a warning where GitHub fails.
 The rest of these checks read FRED's graph CSV, the machine's own key (Terry's on Buddug) set aside.
 
 Then Cloudflare's challenge (9.15), the server standing in for Statistics Canada's host, checked
@@ -81,7 +82,7 @@ sys.path.insert(0, str(ROOT))
 
 import pandas as pd  # noqa: E402
 
-from ratesplot import baked, config, http, us_data  # noqa: E402
+from ratesplot import baked, cdn_data, config, http, us_data  # noqa: E402
 
 RESULTS: list[bool] = []
 API_TEST_KEY = "test-key-5420"
@@ -105,6 +106,7 @@ class Server:
         self.port = self.listener.getsockname()[1]
         self.asked: Counter = Counter()
         self.last_request: dict[str, bytes] = {}  # each kind's last request as received, its headers too
+        self.bakes: dict[str, bytes] = {}  # GitHub's files of the bake by SOURCE/CODE (9.48); a 404 for any other
         self.held: list[socket.socket] = []  # the hung connections, kept open
         self.arrived = threading.Event()  # set at each request
         threading.Thread(target=self._serve, daemon=True).start()
@@ -158,6 +160,9 @@ class Server:
         elif kind == "apierror":  # FRED's API naming what is wrong, the key in its message
             body = json.dumps({"error_code": 400, "error_message": f"Bad Request.  The value for variable api_key ({API_TEST_KEY}) is not registered."}).encode()
             self._send(connection, "400 Bad Request", body, "application/json")
+        elif kind == "bake":  # GitHub's copy of the daily bake (9.48)
+            body = self.bakes.get(path.removeprefix("/bake/").removesuffix(".csv"))
+            self._send(connection, "200 OK" if body is not None else "404 Not Found", body or b"404: Not Found", "text/plain; charset=utf-8")
         elif kind in ("404", "503", "429"):
             self._send(connection, {"404": "404 Not Found", "503": "503 Service Unavailable",
                                     "429": "429 Too Many Requests"}[kind], b"")
@@ -403,14 +408,85 @@ def check_fred_api(server: Server) -> None:
         server.asked.clear()
         with contextlib.redirect_stdout(io.StringIO()):
             refused = outcome_of(lambda url: http.fetch_fred_csv("X_api"), "")
-            series = us_data.fred_series("DGS10", revised=False).set_index("DATE")["DGS10"]
-        bake = baked.read_series(us_data.FRED_BAKED_SOURCE, "DGS10")
-        check(f"FRED not asked (the web page): nothing asked, a series not baked refused ({refused}), a baked one its bake alone",
-              not server.asked and refused == "FredNotAsked" and http.fred_api_key is not None
-              and series.index.equals(bake.index) and series.equals(bake.rename("DGS10")), dict(server.asked))
+        check(f"FRED not asked (the web page): nothing asked, a series not baked refused ({refused})",
+              not server.asked and refused == "FredNotAsked" and http.fred_api_key is not None, dict(server.asked))
     finally:
         http.ask_fred_live(True)
         http.fred_api_key, http.FRED_API_URL = key_reader, api_url
+
+
+def check_published_bake(server: Server) -> None:
+    """9.48: FRED not asked (the web page), its series the daily bake read from GitHub where that reaches further than the
+    program's own file, else that file; GitHub failing, that file with a warning naming GitHub; nothing asked for a series
+    stopped or a chart ending long before; one line in the log for the drawing; Canada's stand-in read so too."""
+    address, limit = http.PUBLISHED_BAKE_URL, http.PUBLISHED_BAKE_TIMEOUT_SECONDS
+    source = us_data.FRED_BAKED_SOURCE
+
+    def newer(code: str, days: int) -> pd.Series:
+        """The program's own bake of ``code`` with a first value revised and ``days`` more values."""
+        own = baked.read_series(source, code)
+        later = pd.Series([9.5 + day for day in range(days)], index=own.index[-1] + pd.to_timedelta(range(1, days + 1), "D"), dtype=float)
+        made = pd.concat([own, later]).rename(code).rename_axis("DATE")
+        made.iloc[0] = 77.0
+        server.bakes[f"{source}/{code}"] = baked.format_series(made, "as the job last baked it").encode()
+        return made
+
+    def drawn(*wanted: tuple[str, dict], ending: str | None = None) -> tuple[list[pd.Series], str]:
+        server.asked.clear()
+        printed = io.StringIO()
+        ends = baked.chart_ending(pd.Timestamp(ending)) if ending else contextlib.nullcontext()
+        with contextlib.redirect_stdout(printed), http.drawing_downloads(), ends:
+            frames = [us_data.fred_series(code, revised=False, **how).set_index("DATE")[code] for code, how in wanted]
+        return frames, printed.getvalue()
+
+    own = {code: baked.read_series(source, code) for code in ("DGS10", "DGS2", "DGS5")}
+    try:
+        http.ask_fred_live(False)
+        http.PUBLISHED_BAKE_URL = server.url("bake") + "/{source}/{code}.csv"
+        ahead = newer("DGS10", 2)
+        level = newer("DGS2", 0)
+        (ten, two), said = drawn(("DGS10", {}), ("DGS2", {}))
+        check("the page's FRED series: GitHub's bake whole where it reaches further, one request a series",
+              server.asked["bake"] == 2 and ten.equals(ahead) and ten.index.equals(ahead.index), dict(server.asked))
+        check("... the program's own file where it does not (a revision alone)", two.equals(own["DGS2"]) and level.iloc[0] != own["DGS2"].iloc[0])
+        check("... one line in the log for both, and no warning", said.count("->") == 1 and http.PUBLISHED_BAKE_LABEL in said and "Warning" not in said, said)
+        ten.iloc[-1] = -1.0
+        check("... a copy: changing it leaves the next reading as it was", drawn(("DGS10", {}))[0][0].equals(ahead))
+        last = own["DGS10"].last_valid_index()
+        (ten,), said = drawn(("DGS10", {"stopped": last}))
+        check("... a series stopped: its own file, nothing asked", ten.equals(own["DGS10"]) and not server.asked and not said, (dict(server.asked), said))
+        (ten,), said = drawn(("DGS10", {}), ending="2015-06-30")
+        check("... a chart ending long before: its own file, nothing asked", ten.equals(own["DGS10"]) and not server.asked and not said, (dict(server.asked), said))
+        (five,), said = drawn(("DGS5", {}))
+        check("... a file GitHub does not have: the program's own, with a warning naming GitHub and the series",
+              five.equals(own["DGS5"]) and "Warning: GitHub: 404" in said and f"FRED DGS5 to {own['DGS5'].last_valid_index():%Y-%m-%d}" in said, said)
+        for kind, why in (("429", "429"), ("hang", "timed out"), ("page", "")):
+            http.PUBLISHED_BAKE_URL = server.url(kind) + "/{source}/{code}.csv"
+            http.PUBLISHED_BAKE_TIMEOUT_SECONDS = TIMEOUT
+            (ten, two), said = drawn(("DGS10", {}), ("DGS2", {}))
+            check(f"... GitHub unavailable ({kind}): asked once, both the program's own, one warning",
+                  server.asked[kind] == 1 and ten.equals(own["DGS10"]) and two.equals(own["DGS2"])
+                  and said.count("Warning: GitHub") == 1 and "2 series drawn from their baked history" in said and why in said, (dict(server.asked), said))
+        http.PUBLISHED_BAKE_URL = server.url("bake") + "/{source}/{code}.csv"
+        http.enable_download_cache()
+        try:
+            drawn(("DGS10", {}))
+            asked = [key for key in http._download_cache]
+            wanted = us_data.fred_ahead_keys([("DGS10", False), ("DGS10", False), ("DFEDTAR", False, last)])
+            check("... the wait line's list the request it makes, once, none for a series stopped", wanted == asked == [http.published_bake_key(source, "DGS10")], (wanted, asked))
+            again, said = drawn(("DGS10", {}))
+            check("... kept, not asked again", not server.asked and again[0].equals(ahead), dict(server.asked))
+        finally:
+            http._download_cache = None
+        check("... its copy on disk answering for six hours", http.reuse_seconds("raw.githubusercontent.com") == 6 * 3600
+              and http.GITHUB_RAW_HOST in address)
+        gdp = newer("NGDPSAXDCCAQ", 1)
+        with contextlib.redirect_stdout(io.StringIO()):
+            stood_in = cdn_data._fred_stand_in("NGDPSAXDCCAQ", 4.0, gdp.index[-3])
+        check("... Canada's GDP stand-in too", stood_in.equals(gdp.iloc[-3:] * 4.0), stood_in.to_dict())
+    finally:
+        http.ask_fred_live(True)
+        http.PUBLISHED_BAKE_URL, http.PUBLISHED_BAKE_TIMEOUT_SECONDS = address, limit
 
 
 def check_challenged_apart(server: Server) -> None:
@@ -457,6 +533,7 @@ def main() -> int:
     check_webstat(server)
     http.fred_api_key = machine_key
     check_fred_api(server)
+    check_published_bake(server)
     http.fred_api_key = lambda: None
     check_challenged_apart(server)
     passed = sum(RESULTS)

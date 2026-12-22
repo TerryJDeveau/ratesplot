@@ -54,8 +54,8 @@ from typing import Callable, Iterator, Sequence
 
 import pandas as pd
 
-from .config import CHART_READS_PAST_END, DATE_COLUMN
-from .http import baked_alone
+from .config import CHART_READS_PAST_END, DATE_COLUMN, GITHUB_RAW_HOST
+from .http import baked_alone, published_bake, source_name
 
 # The package's data files; a harness may point it elsewhere (tools/synthetic_sources.py).
 DATA_FOLDER = Path(__file__).resolve().with_name("data")
@@ -121,8 +121,8 @@ def write_series(path: Path, series: pd.Series, comment: str) -> None:
 
 
 # Each file read, by its path: its stamp (modified time and size) when read, and the series (None: no file). A file is
-# read again when its stamp changes (batch 54.20): the web page runs for days between Reboots, and the cloud pulls each
-# of the daily job's commits into its copy, so the page draws each day's bake of FRED's series, which it asks nothing.
+# read again when its stamp changes (batch 54.20): the web page runs for days between Reboots, and the cloud pulls a
+# person's push into its copy meanwhile; not the daily job's commits, whose bakes ``newer_published`` reads.
 _files_read: dict[Path, tuple[tuple[int, int] | None, pd.Series | None]] = {}
 _files_read_lock = threading.Lock()
 
@@ -205,17 +205,15 @@ def _before_the_chart_ends(start: pd.Timestamp) -> bool:
     return end is None or start <= end + CHART_READS_PAST_END
 
 
-def _recent_start(baked: pd.Series, recent: pd.DateOffset, stopped: pd.Timestamp | None, bake_only: bool = False) -> pd.Timestamp | None:
-    """The day a baked series' recent part is asked from (``with_recent_part``); None where it is not asked: the series stopped, its source not asked (``bake_only``), or the chart ending a year before that day."""
-    if stopped is not None or bake_only:
+def _recent_start(baked: pd.Series, recent: pd.DateOffset, stopped: pd.Timestamp | None) -> pd.Timestamp | None:
+    """The day a baked series' recent part is asked from (``with_recent_part``); None where it is not asked: the series stopped, or the chart ending a year before that day."""
+    if stopped is not None:
         return None
     start = baked.last_valid_index() - recent
     return start if _before_the_chart_ends(start) else None
 
 
-def recent_start(
-    source: str, code: str, recent: pd.DateOffset, *, stopped: pd.Timestamp | None = None, bake_only: bool = False
-) -> pd.Timestamp | None:
+def recent_start(source: str, code: str, recent: pd.DateOffset, *, stopped: pd.Timestamp | None = None) -> pd.Timestamp | None:
     """The day ``with_recent_part`` would ask series ``code``'s recent part from, by its own rule; None where it would ask none, or would ask for the whole series (not baked).
 
     For asking several of a source's series in one request before each is
@@ -225,7 +223,40 @@ def recent_start(
     baked = read_series(source, code)
     if baked is None or baked.count() == 0:
         return None
-    return _recent_start(baked, recent, stopped, bake_only)
+    return _recent_start(baked, recent, stopped)
+
+
+# The last answer of ``http.published_bake`` parsed for each series: (its bytes, the series), so that a kept answer is
+# not parsed again at each drawing (the longest, 16,000 days, in some 20 ms).
+_published_read: dict[tuple[str, str], tuple[bytes, pd.Series]] = {}
+
+
+def newer_published(source: str, code: str, label: str, baked: pd.Series) -> pd.Series:
+    """``baked``, or the series as the daily job last baked it, read from the repository on GitHub, where that reaches further (54.20's page part, 9.48).
+
+    For a series whose source is not asked (FRED's on the web page): the
+    page's own files stay as its last Reboot left them, since the cloud does
+    not pull the job's commits (found live 2026-12-22: Rebooted at 08:52
+    UTC, the job's bake pushed at 08:58, the page still drew DGS10 to the
+    bake before at 09:11). The whole file is taken, its history with it, so
+    the series drawn is one day's bake, never two joined; one reaching no
+    further (a revision alone, which a person merges and the cloud then
+    pulls) leaves ``baked``. If GitHub fails, ``baked``, with a warning
+    naming GitHub, ``label`` ("FRED DGS10") and the last date drawn
+    (``http.baked_alone``), its last good copy before that, as any source's.
+    """
+    try:
+        body = published_bake(source, code)
+        known = _published_read.get((source, code))
+        if known is None or known[0] != body:
+            known = _published_read[(source, code)] = (body, parse_series(body.decode("utf-8"), code))
+        published = known[1]
+    except Exception as exc:
+        baked_alone(f"{source_name(GITHUB_RAW_HOST)} {label}", exc, baked.last_valid_index())
+        return baked
+    if published.count() and published.last_valid_index() > baked.last_valid_index():
+        return published.copy()
+    return baked
 
 
 def with_recent_part(
@@ -275,16 +306,19 @@ def with_recent_part(
 
     A chart that ends more than a year before the recent part's first day
     (``chart_ending``) gets the bake alone too, with no request and no
-    warning (19.2 (b)); so does a series whose source is not asked at all
-    (``bake_only``: FRED's on the web page, batch 54.20), as the daily job
-    leaves its bake.
+    warning (19.2 (b)). A series whose source is not asked at all
+    (``bake_only``: FRED's on the web page, batch 54.20) is its bake alone
+    too, but the newest the daily job has made (``newer_published``) where
+    a recent part would have been asked for.
     """
     baked = read_series(source, code)
     if baked is None or baked.count() == 0:
         return fetch(None)
-    start = _recent_start(baked, recent, stopped, bake_only)
+    start = _recent_start(baked, recent, stopped)
     if start is None:
         return baked
+    if bake_only:
+        return newer_published(source, code, label, baked)
     last = baked.last_valid_index()
     try:
         live = fetch(start)

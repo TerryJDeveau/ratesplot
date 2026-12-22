@@ -45,6 +45,9 @@ from ratesplot import http, web, wait  # noqa: E402
 # series a request), whatever key this machine has.
 http.ask_fred_live(True)
 http.fred_api_key = lambda: None
+# The two requests --payments added until the U.S. trade each month was baked (9.48): the table's one row of requests
+# asked alone, put back so that what counts such a row is still checked.
+wait._STARTING_OPTION_ASKED = {**wait._STARTING_OPTION_ASKED, "payments": {"us": [(http.FRED_HOST, 2, wait._ALONE)]}}
 from ratesplot.cli import parse_args  # noqa: E402
 from ratesplot.config import DEFAULT_CANVAS_PX  # noqa: E402
 
@@ -435,6 +438,38 @@ def check_options_kept(check) -> None:
             http._download_cache.clear()
 
 
+def check_page_counts(check) -> None:
+    """FRED not asked (the web page, 9.48): its requests counted as GitHub's, one a series."""
+    from ratesplot import plotting
+
+    fred_host, github = http.FRED_HOST, http.GITHUB_RAW_HOST
+    asked = wait._STARTING_ASKED
+    here = wait.Figures().expected_requests(["us", "fr", "jp"], options={"population"})
+    http.enable_download_cache(max_age_seconds=3600)
+    try:
+        http.ask_fred_live(False)
+        figures = wait.Figures()
+        page = figures.expected_requests(["us", "fr", "jp"], options={"population"})
+        count = asked["us"][fred_host] + asked["fr"][fred_host] + asked["jp"][fred_host] + 1  # Japan's population
+        check("the starting counts of FRED's requests GitHub's on the page, at its figure",
+              fred_host not in page and [seconds for _n, _k, seconds in page[github]] == [wait._STARTING_HOST_SECONDS[github]] * count
+              and len(here[fred_host]) == count and github not in here, (count, len(page.get(github, []))))
+        check("… the other hosts' as they were", {host: each for host, each in page.items() if host != github} == {host: each for host, each in here.items() if host != fred_host})
+        for tokens in ([], ["--payments", "--policy", "--mortgages", "--inflation", "-p"]):
+            config = parse_args(["--no-gui", *tokens])
+            listed = plotting.listed_ahead(config)
+            series = [each[0] for each in plotting._us_fred_series(config.for_nation("us")) if len(each) < 3 or each[2] is None]
+            check(f"… the U.S. chart's list its files on GitHub ({' '.join(tokens) or 'the default charts'}: {len(listed['us'])})",
+                  listed["us"] == [http.published_bake_key("fred", code) for code in dict.fromkeys(series)], (listed["us"], series))
+            counted = figures.expected_requests(["us"], listed=listed)
+            check("… counted in place of the starting count, a request each",
+                  len(counted[github]) == len(listed["us"]) and http.answered_together(github, listed["us"][0]) == 1 and fred_host not in counted, counted)
+    finally:
+        http.ask_fred_live(True)
+        with http._download_cache_lock:
+            http._download_cache.clear()
+
+
 def check_record(check) -> None:
     """The record (53.1)."""
     import json
@@ -692,7 +727,7 @@ def main() -> int:
     # requests of check_noted (a.example, b.example) were kept until batch 41.2: a folder of its own.
     temp_folders.begin(temp_folders.keep_asked())
     http.enable_last_good_copies(temp_folders.make("check_wait_copies"))
-    for group in (check_words, check_figures, check_sum, check_together, check_options_kept, check_steady, check_noted, check_line_of_drawings, check_record):
+    for group in (check_words, check_figures, check_sum, check_together, check_options_kept, check_page_counts, check_steady, check_noted, check_line_of_drawings, check_record):
         print(f"-- {group.__doc__.splitlines()[0]}")
         try:
             group(check)

@@ -237,7 +237,7 @@ from .jp_data import (
     imf_cpi_download,
     mof_download,
 )
-from .payments import US_OLD_BALANCE_SERIES, US_OLD_PAYMENTS_SERIES, US_PAYMENTS_SERIES
+from .payments import US_MONTHLY_TRADE_SERIES, US_OLD_BALANCE_SERIES, US_OLD_PAYMENTS_SERIES, US_PAYMENTS_SERIES
 from .http import au_get, canadian_get, de_get, fetch_fred_csv, get_if_published, uk_get
 from .rates import (
     CDN_BANK_RATE_SERIES,
@@ -3114,6 +3114,8 @@ _FRED_SERIES_TITLES = {
     "IEAM": "Imports of goods and services and income receipts (debits); quarterly",
     "IEAXGS": "Exports of goods and services; quarterly",
     "IEAMGS": "Imports of goods and services; quarterly",
+    "BOPTEXP": "Exports of Goods and Services, Balance of Payments Basis; monthly",  # these two read 2026-12-22 (9.48)
+    "BOPTIMP": "Imports of Goods and Services: Balance of Payments Basis; monthly",
     "BOPX": "Exports of Goods, Services and Income (DISCONTINUED); quarterly",
     "BOPM": "Imports of Goods, Services, and Income (DISCONTINUED); quarterly",
     "BOPXGS": "Exports of Goods and Services (DISCONTINUED); quarterly",
@@ -3138,6 +3140,7 @@ def fred_baked_codes() -> list[str]:
         US_MONTHLY_EFFECTIVE_SERIES, US_TARGET_SERIES, *US_TARGET_RANGE_SERIES, US_MARKET_SERIES, *US_MORTGAGE_SERIES.values(),
         FRED_CDN_GDP_SERIES, *FX_SERIES,
         *(code for pair in (*US_PAYMENTS_SERIES.values(), *US_OLD_PAYMENTS_SERIES.values()) for code in pair), US_OLD_BALANCE_SERIES,
+        *US_MONTHLY_TRADE_SERIES,
         *(code for nation in EUROSTAT_NATIONS.values() for code in (nation.cpi_history_series, *nation.yield_series.values())),
         JP_GDP_SERIES, JP_POPULATION_SERIES, AU_POPULATION_SERIES,
     })

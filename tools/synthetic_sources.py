@@ -141,13 +141,16 @@ _GROWTH = {  # id -> (start, freq, first, last), FRED's units
     "POPTOTAUA647NWDB": ("1960-01-01", "YS", 10_300_000.0, 27_200_000.0),
 }
 # The balance of payments (batch 23, ``ratesplot.payments``): id -> (start, end, first, last, sign), quarterly, FRED's
-# units: BPM6 in millions from 1999; BPM5 in billions 1960 to 2014-Q1 (stopped), its debits negative. BOPBCA,
+# units: BPM6 in millions from 1999 (and its trade each month from 1992); BPM5 in billions 1960 to 2014-Q1 (stopped), its debits negative. BOPBCA,
 # the older balance, is made from BOPX and BOPM in ``fred``, with net transfers paid of a billion a quarter.
 _PAYMENTS = {
     "IEAX": ("1999-01-01", "2026-04-01", 330_000.0, 1_300_000.0, 1),
     "IEAM": ("1999-01-01", "2026-04-01", 370_000.0, 1_500_000.0, 1),
     "IEAXGS": ("1999-01-01", "2026-04-01", 240_000.0, 790_000.0, 1),
     "IEAMGS": ("1999-01-01", "2026-04-01", 280_000.0, 1_000_000.0, 1),
+    # The trade each month (batch 43.3), to the BPM6 quarters' last month, so none of its quarters is newer than theirs.
+    "BOPTEXP": ("1992-01-01", "2026-06-01", 50_000.0, 264_000.0, 1),
+    "BOPTIMP": ("1992-01-01", "2026-06-01", 52_000.0, 334_000.0, 1),
     # Their last values aimed so that each path meets its BPM6 series' first value at the join, 1999-Q1.
     "BOPX": ("1960-01-01", "2014-01-01", 7.0, 1_390.0, 1),
     "BOPM": ("1960-01-01", "2014-01-01", 5.5, 1_870.0, -1),
@@ -481,7 +484,7 @@ def fred(series_id: str) -> pd.DataFrame:
         values = np.round(_growth(dates, first, last, series_id), 1)
     elif series_id in _PAYMENTS:
         start, end, first, last, sign = _PAYMENTS[series_id]
-        dates = pd.date_range(start, end, freq="QS")
+        dates = pd.date_range(start, end, freq="MS" if series_id.startswith("BOPT") else "QS")
         values = sign * np.round(_growth(dates, first, last, series_id), 3 if first < 1_000 else 0)
     elif series_id == "BOPBCA":
         credits, debits = (fred(code).set_index("DATE")[code] for code in ("BOPX", "BOPM"))
@@ -1517,6 +1520,9 @@ def synth(key: tuple):
     if key[0] == "fred":
         return fred(key[1])
     tag, url, params = key
+    if "raw.githubusercontent.com/" in url:  # the page's (9.48): the synthetic bake's own file, so none newer
+        baked = importlib.import_module("ratesplot.baked")
+        return _response(baked.data_file(*url.removesuffix(".csv").rsplit("/", 2)[1:]).read_bytes())
     if "bankofcanada.ca/valet" in url:
         return _response(valet(url, params))
     if "statcan.gc.ca/n1/tbl/csv/" in url:

@@ -43,7 +43,7 @@ from .config import (
     macro_column_kind,
 )
 from .frames import at_quarter_end
-from .http import download_cache_on, downloads_of, fetch_fred_csv, fetch_fred_together, fred_asked_live, fred_key
+from .http import download_cache_on, downloads_of, fetch_fred_csv, fetch_fred_together, fred_asked_live, fred_key, published_bake_key
 from .joins import carried as carried_onto_rows
 from .latest import extend_us_federal_debt, observed_through, project_to_now
 from .us_archive_data import EMBEDDED_US_DEBT_BY_LEVEL
@@ -165,8 +165,8 @@ def fred_series(series_id: str, *, revised: bool, stopped: pd.Timestamp | None =
     download: the yields' gap-filling counts them (``_US_YIELD_FILL_ROWS``).
     Measured 2026-10-22: the bake joined to its recent part is FRED's whole
     answer, row for row. On the web page, which asks FRED nothing (batch 54.20,
-    ``http.ask_fred_live``), the bake alone, as the daily job leaves it, with no
-    request and no warning.
+    ``http.ask_fred_live``), the bake alone, the newest the daily job has made
+    (``baked.newer_published``).
     """
 
     def fetch(since: pd.Timestamp | None) -> pd.Series:
@@ -198,7 +198,7 @@ def _ahead_wanted(series: Iterable[tuple[str, bool] | tuple[str, bool, pd.Timest
     wanted = []
     for series_id, revised, *stopped in series:
         start = recent_start(FRED_BAKED_SOURCE, series_id, RECENT_PART_REVISED if revised else RECENT_PART_UNREVISED,
-                             stopped=stopped[0] if stopped else None, bake_only=not fred_asked_live())
+                             stopped=stopped[0] if stopped else None)
         if start is not None:
             wanted.append((series_id, start))
     return wanted
@@ -206,9 +206,12 @@ def _ahead_wanted(series: Iterable[tuple[str, bool] | tuple[str, bool, pd.Timest
 
 def fred_ahead_keys(series: Iterable[tuple[str, bool] | tuple[str, bool, pd.Timestamp | None]]) -> list[tuple]:
     """The cache keys of the requests ``fred_ahead(series)`` makes, for the wait line to count before they are made
-    (batch 53.4, ``plotting.listed_ahead``); none when the downloads are not kept, as it then asks none together."""
+    (batch 53.4, ``plotting.listed_ahead``); none when the downloads are not kept, as it then asks none together. Where
+    FRED is not asked (the web page), the requests of GitHub that reading them makes in their place (9.48)."""
     if not download_cache_on():
         return []
+    if not fred_asked_live():
+        return [published_bake_key(FRED_BAKED_SOURCE, series_id) for series_id in dict.fromkeys(each for each, _ in _ahead_wanted(series))]
     return [fred_key(series_id, start) for series_id, start in dict.fromkeys(_ahead_wanted(series))]
 
 

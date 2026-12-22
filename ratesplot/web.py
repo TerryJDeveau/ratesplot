@@ -1544,7 +1544,7 @@ def _use_market_time_zone() -> None:
 
 _use_market_time_zone()
 http.enable_download_cache(max_age_seconds=DOWNLOAD_MAX_AGE_SECONDS)
-# FRED asked nothing (batch 54.20, decision 232): its series drawn from the daily bake, read again as the cloud pulls it.
+# FRED asked nothing (batch 54.20, decision 232): its series drawn from the daily bake, the newest read from GitHub (9.48).
 http.ask_fred_live(False)
 # Their folder's pass (batch 41.2) says nothing unless it meets an error: then a line in the server's log.
 _COPIES_NOTE = http.enable_last_good_copies()

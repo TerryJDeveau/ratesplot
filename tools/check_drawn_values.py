@@ -101,6 +101,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tools"))
 
+import side_by_side  # noqa: E402
 from regress_charts import PINNED_END, install_disk_cache  # noqa: E402
 
 from ratesplot import au_data, baked, cdn_data, cli, de_data, dk_data, euro_data, http, jp_data, no_data, rates, uk_data, us_data  # noqa: E402
@@ -1962,11 +1963,13 @@ def _column_of(term: str) -> str:
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--only", help="comma-separated case names")
+    parser.add_argument("--part", help="I/N: every Nth case from the Ith, for N runs side by side; with --cache and a new folder in "
+                                       "place of --live, so that they share each download")
     parser.add_argument("--live", action="store_true", help="fresh downloads instead of the regression cache")
     parser.add_argument("--cache", type=Path, help="download cache folder (default out/download_cache)")
     parser.add_argument("--list", action="store_true", help="list the cases and exit")
     args = parser.parse_args(argv)
-    names = args.only.split(",") if args.only else list(CASES)
+    names = side_by_side.part_of(args.only.split(",") if args.only else list(CASES), args.part)
     unknown = [name for name in names if name not in CASES]
     if unknown:
         parser.error(f"unknown case {unknown[0]} (cases: {', '.join(CASES)})")

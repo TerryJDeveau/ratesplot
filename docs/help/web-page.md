@@ -10,7 +10,7 @@ In the window, Copy beside the link puts it on the clipboard, and Go opens it in
 
 The same charts, drawn from the sources as they stand when the link is opened. With End left blank it draws up to that day, so the same link opened later shows the latest data; with a date typed, the same span ([Start and End](?help=dates)). On a narrow screen the page draws a smaller chart with larger text, but the link is the controls', so it draws the full-size chart on a wider one ([Size and layout](?help=layout)).
 
-On the web page FRED's series (most of the United States', some of the other nations') are drawn from the copy of their history that RatesPlot brings up to date each day, without asking FRED: its daily yields reach the last day FRED had then, usually the working day before ([The United States](?help=united-states)).
+On the web page FRED's series (most of the United States', some of the other nations') are drawn from the copy of their history that RatesPlot brings up to date each day, kept on GitHub, without asking FRED: its daily yields reach the last day FRED had then, usually the working day before ([The United States](?help=united-states)).
 
 The default charts' link ends `?chart=` with nothing after it. The page's address with no `?chart=` at all opens on the settings your browser remembers from your last visit, while "Remember my settings" was ticked, and otherwise on the default charts.
 

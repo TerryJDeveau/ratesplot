@@ -191,7 +191,9 @@ US_OLD_PAYMENTS_STOPPED = pd.Timestamp("2014-01-01")
 # it. Measured 2026-11-18: each quarter's three months add up to IEAXGS and
 # IEAMGS within a million in all 110 quarters from 1999; BOPTEXP and BOPTIMP
 # end 2026-09, IEAXGS and IEAMGS 2026 Q2. Only the whole quarters after the
-# quarterly series' last are taken. Not baked: only those quarters are read.
+# quarterly series' last are taken. Baked with the other FRED series since
+# 9.48 (54.20): the web page draws FRED's from the bake alone, so from 9.47
+# its trade stopped at the quarterly accounts, with a warning.
 US_MONTHLY_TRADE_SERIES = ("BOPTEXP", "BOPTIMP")
 # Where the BPM6 figures take over (FRED dates a quarter by its first day).
 US_PAYMENTS_JOIN = pd.Timestamp("1999-01-01")
@@ -443,13 +445,14 @@ def us_payments_series(config: PlotConfig) -> list[tuple[str, bool]]:
     (``trade_for_projection``): BPM6's quarters, revised. Found by 53.1's record,
     2026-12-15: read in turn, each in a request of its own, they took four of
     the 76 s FRED took in Terry's drawing of five nations with --payments. The
-    BPM5 series, stopped, and the monthly trade, not baked, are asked whole by
-    their readings, as before.
+    monthly trade that follows trade's quarters too, baked since 9.48. The BPM5
+    series, stopped, are their bake alone.
     """
     if not config.payments:
         return []
     items = dict.fromkeys([config.payments_items[0], *(["trade"] if _trade_steers("us", config) else [])])
-    return [(series_id, True) for item in items for series_id in US_PAYMENTS_SERIES[item]]
+    return [(series_id, True) for item in items
+            for series_id in (*US_PAYMENTS_SERIES[item], *(US_MONTHLY_TRADE_SERIES if item == "trade" else ()))]
 
 
 def trade_for_projection(key: str, config: PlotConfig) -> pd.DataFrame | None:
