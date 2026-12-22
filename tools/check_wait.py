@@ -113,6 +113,23 @@ def check_figures(check) -> None:
     check("a request not measured (it was kept): its host's", expected["b.example"] == [("uk", b, 1.0)], expected)
     figures.learn([], {"us": {a}}, None, [], [])
     check("a request two nations share counted once", sum(len(each) for each in figures.expected_requests(["uk", "us"]).values()) == 2)
+    # The euro nations' shared series in the starting counts (2026-12-22): the ECB's main refinancing rate, once.
+    ecb = "data-api.ecb.europa.eu"
+    starting = wait.Figures()
+    euro = ["de", "fr", "pt", "it", "es", "nl", "fi", "ie"]
+    check("the euro nations' starting counts each hold the ECB's one request, their shared policy rate",
+          ecb in wait._STARTING_SHARED and all(wait._STARTING_ASKED[nation].get(ecb) == 1 for nation in euro)
+          and not any(ecb in wait._STARTING_ASKED[nation] for nation in wait._STARTING_ASKED if nation not in euro))
+    check("… one euro nation: its request", [each[0] for each in starting.expected_requests(["fr"])[ecb]] == ["fr"], starting.expected_requests(["fr"]))
+    check("… eight: one request, the first nation's", [each[0] for each in starting.expected_requests(euro)[ecb]] == ["de"], starting.expected_requests(euro))
+    check("… the other hosts each nation's as before",
+          {host: len(each) for host, each in starting.expected_requests(["de", "fr"]).items() if host != ecb}
+          == {host: sum(wait._STARTING_ASKED[n].get(host, 0) for n in ("de", "fr")) for host in {*wait._STARTING_ASKED["de"], *wait._STARTING_ASKED["fr"]} if host != ecb})
+    rate = key("https://data-api.ecb.europa.eu/service/data/FM/B.U2.EUR.4F.KR.MRR_FR.LEV", "MRR")
+    drawn = wait.Figures()
+    drawn.learn([("de", rate, 0.5)], {"de": {rate}}, None, [], [])
+    check("… a nation drawn in the run asking it: its own request, none counted for the others",
+          drawn.expected_requests(["fr", "de", "it"])[ecb] == [("de", rate, 0.5)], drawn.expected_requests(["fr", "de", "it"]))
     check("the requests of a drawing reaching today saved, as lists (53.1)",
           figures.to_saved()["requests"] == {"uk": [list(a[:2]) + [[list(a[2][0])]], list(b[:2]) + [[list(b[2][0])]]], "us": [list(a[:2]) + [[list(a[2][0])]]]},
           figures.to_saved()["requests"])
@@ -180,7 +197,7 @@ def check_sum(check) -> None:
     check("… and of the kind that asks for little", wait.Wait.of_config(figures, config, ["cdn", "us"])._live is False)
     check("a chart reaching today: of the kind that asks", wait.Wait.of_config(figures, parse_args(["-c"]), ["cdn"])._live is True)
     check("a start given with one nation: the chart makes the requests", wait.Wait.of_config(figures, parse_args(["-c", "-s:2001"]), ["cdn"])._side_by_side is False)
-    check("a blank start with one nation: a first pass makes them", wait.Wait.of_config(figures, parse_args(["-c"]), ["cdn"])._side_by_side is True)
+    check("the automatic start with one nation: a first pass makes them", wait.Wait.of_config(figures, parse_args(["-c", "--start:auto"]), ["cdn"])._side_by_side is True)
     ahead = wait.Wait(figures, ["x"], pixels, ahead=lambda: 30.0).remaining()
     check("the drawings ahead added", abs(ahead - (whole + 30.0)) < 1e-6, ahead)
     behind = wait.Wait(figures, ["x"], pixels)
@@ -309,7 +326,8 @@ def check_together(check) -> None:
           fixed._expected[fred_host] == [("fr", None, 9.0)], fixed._expected)
     # The requests an option adds (53.1): the starting count alone.
     check("the options that add requests", wait.options_of(parse_args(["--payments", "-p"])) == {"payments", "population"}
-          and wait.options_of(parse_args(["--population"])) == {"population"} and wait.options_of(parse_args([])) == frozenset(), wait.options_of(parse_args(["--payments", "-p"])))
+          and wait.options_of(parse_args(["--population"])) == {"population"} and wait.options_of(parse_args(["--yield"])) == frozenset(), wait.options_of(parse_args(["--payments", "-p"])))
+    check("… the factory settings' three rates among them (batch 54.19)", wait.options_of(parse_args([])) == {"policy", "mortgages", "inflation"}, wait.options_of(parse_args([])))
     starting = wait.Figures()
     plain = starting.expected_requests(["us", "jp"])
     added = starting.expected_requests(["us", "jp"], options={"payments", "population"})
@@ -326,7 +344,8 @@ def check_together(check) -> None:
     downloads.requests.append(("us", fred("BOPTEXP", None), 9.0))
     fixed.remaining()
     check("… a series asked whole ending takes off one counted alone",
-          fixed._expected[fred_host].count(("us", wait._ALONE, 9.0)) == 1 and fixed._expected[fred_host].count(("us", None, 9.0)) == 11, fixed._expected[fred_host])
+          fixed._expected[fred_host].count(("us", wait._ALONE, 9.0)) == 1
+          and fixed._expected[fred_host].count(("us", None, 9.0)) == wait._STARTING_ASKED["us"][fred_host], fixed._expected[fred_host])
 
 
 def check_options_kept(check) -> None:
@@ -450,7 +469,8 @@ def check_page_counts(check) -> None:
         http.ask_fred_live(False)
         figures = wait.Figures()
         page = figures.expected_requests(["us", "fr", "jp"], options={"population"})
-        count = asked["us"][fred_host] + asked["fr"][fred_host] + asked["jp"][fred_host] + 1  # Japan's population
+        # Japan's population added to the counts (none of Japan's own since the factory settings, 54.19).
+        count = sum(asked[nation].get(fred_host, 0) for nation in ("us", "fr", "jp")) + 1
         check("the starting counts of FRED's requests GitHub's on the page, at its figure",
               fred_host not in page and [seconds for _n, _k, seconds in page[github]] == [wait._STARTING_HOST_SECONDS[github]] * count
               and len(here[fred_host]) == count and github not in here, (count, len(page.get(github, []))))

@@ -68,10 +68,12 @@ from .config import (
     REAL_YIELD_ROW,
     Nation,
     PlotConfig,
+    default_start,
 )
 from .export import marked_amounts_currency, marked_dates_only
 from .options import (
     AUTO_REFRESH_OPTIONS,
+    AUTO_START,
     COMPARE_UNITS,
     GROUPS,
     GROUPS_CHOSEN_TOGETHER,
@@ -108,6 +110,7 @@ from .options import (
     parse_master_currency,
     per_nation,
     series_named,
+    series_switches,
     switch_of,
     unticked,
 )
@@ -122,6 +125,9 @@ PNG_METADATA = {"Software": None}
 TAB_TITLES = {nation.key: nation.name for nation in NATIONS} | {COMPARE_KEY: COMPARE_TAB_TITLE}
 # The format of the window's remembered-settings file; a file of another version is ignored.
 STATE_VERSION = 1
+# Written in the file since the factory settings (batch 54.19): a file without it was written when a blank Start meant
+# the automatic start, so its blank Start is read as ``auto`` (``starting_choices``); its other fields are all written out.
+_FACTORY_KEY = "factory_settings"
 
 Choices = tuple[dict[str, str], dict[str, bool]]
 # The options each nation has its own control for (batch 2, Terry 2026-10-06:
@@ -339,7 +345,7 @@ def save_state(state: dict) -> str | None:
     temporary = path.with_name(f"{path.stem}.{os.getpid()}.tmp")
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
-        temporary.write_text(json.dumps(state, indent=2), encoding="utf-8")
+        temporary.write_text(json.dumps({**state, _FACTORY_KEY: True}, indent=2), encoding="utf-8")
         try:
             os.replace(temporary, path)
         except PermissionError:
@@ -414,6 +420,9 @@ def starting_choices(
     if state.get("payloads", {}).get("start") == _FORMER_DEFAULT_START:
         state = {**state, "payloads": {**state["payloads"], "start": ""}}
         notes.append(f"The remembered Start {_FORMER_DEFAULT_START} was the former default: now blank, the automatic start.")
+    if state and not state.get(_FACTORY_KEY) and not str(state.get("payloads", {}).get("start", "")).strip():
+        state = {**state, "payloads": {**state.get("payloads", {}), "start": AUTO_START}}
+        notes.append(f"The remembered Start was blank, the automatic start before the factory settings: now {AUTO_START}.")
     series_given = series_named(cli_payloads, cli_flags)
     if series_given and state:
         notes.append(f"A series is named, so the window starts from Reset's values, not the settings remembered in {remembered_in or state_path()}.")
@@ -451,14 +460,17 @@ def starting_choices(
                 key = nation_choice(nation, option)
                 if any(other.name in cli_payloads or nation_choice(nation, other) in cli_payloads for other in given):
                     payloads[key] = cli_config_payloads[key]
-        # Curves, and countries, are overridden as a group: on the command line
-        # "--gdp" means "GDP only", which the resolved config already reflects,
-        # and so does any series named (--policy, --yields:2,10, --debt:fp).
-        # The measure as given: -r without debt or interest has no effect
+        # Every series is overridden at once by one named (--policy, --yields:2,10, --debt:fp): on the command line
+        # "--gdp" means "GDP only", which the resolved config already reflects. Since batch 54.19 a series of any
+        # kind may be on by default, so the rates with the four curves; and a series switched off (--no-gdp, naming
+        # none) is laid over the others as they are, below, no longer over the four curves' defaults.
+        if series_given:
+            flags.update({option.name: cli_config_flags[option.name] for option in series_switches()})
+        # Countries are overridden as a group, and the measure, as given: -r without debt or interest has no effect
         # (``options.idle_options``), and stays ticked, greyed, as in the window.
         for group_name in GROUPS_CHOSEN_TOGETHER:
             group = [option.name for option in options_in(group_name) if option.name in flags]
-            if any(name in cli_flags for name in group) or (group_name == "curves" and series_given):
+            if any(name in cli_flags for name in group):
                 for name in group:
                     flags[name] = bool(cli_flags.get(name, False)) if group_name == "units" else cli_config_flags[name]
         for option in OPTIONS:
@@ -1640,7 +1652,12 @@ REMEMBER_HELP = (
 # Windows version, even though they do on the Web version"). The page's
 # download button is named as the window's button (batch 31.4).
 REFRESH_HELP = "Draw again with the latest data: the intraday quotes of the moment, and anything downloaded over an hour ago."
-RESET_HELP = "Back to the default charts."
+# The factory settings since batch 54.19 (Terry, 2026-12-18), the command line's defaults too.
+RESET_HELP = (
+    "Back to the factory settings: the 10-year yield, the policy rate, inflation and one mortgage rate for each nation, "
+    "the latest values labelled, from 2026-01-01 to today (from 2028, from 1 January of last year). "
+    "The nations ticked stay as they are."
+)
 # The date buttons, the page's and the window's alike (35.4, ``date_buttons``):
 # half the window either way, twice the span.
 DATE_STEP_FRACTION = 0.5
@@ -1673,8 +1690,12 @@ WEB_PAGE_TOPIC = "web-page"
 # The topics no option names (``help_text``): the two lines', with their labels.
 LINE_TOPICS = {COMMAND_LINE_TOPIC: COMMAND_LINE_LABEL, WEB_PAGE_TOPIC: WEB_PAGE_LABEL}
 # What a blank date field means, in its grey value on the page and in the tip
-# of the calendar's "Blank (default)" in both ("Today when blank.").
-BLANK_DATE_WORDS = {"start": "automatic", "end": "today"}
+# of the calendar's "Blank (default)" in both ("Today when blank."). The
+# Start's is the factory date since batch 54.19 ("automatic" before, which is
+# now typed "auto"); read when shown, as it moves (`config.default_start`).
+def blank_date_words() -> dict[str, str]:
+    """Return what a blank Start and a blank End mean now: the factory Start's date, and today."""
+    return {"start": f"{default_start():%Y-%m-%d}", "end": "today"}
 
 
 # ---------------------------------------------------------------------------

@@ -182,65 +182,65 @@ DAY_COUNT_EPOCH = pd.Timestamp("1970-01-01").as_unit("s")
 # recent windows with every term, mortgage, both policy terms and the
 # default spreads.
 CASES: dict[str, list[str]] = {
-    "ca_1960": ["--gdp", "--debt", "--interest", "--yield", "-c", "-s:1960", "--e:1985", "--policy", "--mo:5"],
-    "ca_1995": ["--gdp", "--debt", "--interest", "--yield", "-c", "-s:1995", "--e:2005", "--po:target,market", "--mo:5,3,1,prime"],
+    "ca_1960": ["--no-label", "--yields:1m,3m,1y,3y,10y,30y,r30", "--gdp", "--debt", "--interest", "--yield", "-c", "-s:1960", "--e:1985", "--policy", "--mo:5"],
+    "ca_1995": ["--no-label", "--yields:1m,3m,1y,3y,10y,30y,r30", "--gdp", "--debt", "--interest", "--yield", "-c", "-s:1995", "--e:2005", "--po:target,market", "--mo:5,3,1,prime"],
     # The 2-year added in batch 50.2 (decision 189): no longer a default term, and the default spread 10y-2y is
     # explained from the yields drawn.
-    "ca_2015": ["--gdp", "--debt", "--interest", "--yield", "--y:1m,3m,1y,2y,3y,10y,30y,r30", "-c", "-s:2015", "--po:target,market",
+    "ca_2015": ["--no-label", "--gdp", "--debt", "--interest", "--yield", "--y:1m,3m,1y,2y,3y,10y,30y,r30", "-c", "-s:2015", "--po:target,market",
                 "--mo:5,3,1,5v,prime", "--sp"],
     # Batch 9.3: every Canadian term across the start of the five new ones
     # (2001-01-02), and spreads of them.
-    "ca_terms": ["--gdp", "--debt", "--interest", "-c", "-s:2000-06-01", "--y:1m,3m,6m,1,2,3,5,7,10,30", "--sp:7y-1m,3y-6m"],
-    "us_1985": ["--gdp", "--debt", "--interest", "-u", "-s:1985", "--e:1995", "--y:3m,6m,1,2,5,7,10,20,30", "--policy", "--mo:30,15"],
-    "us_2000": ["--gdp", "--debt", "--interest", "-u", "-s:2000", "--e:2008", "--y:1m,3m,6m,1,2,5,7,10,20,30", "--sp:30y-10y,30y-2y"],
-    "us_2015": ["--gdp", "--debt", "--interest", "-u", "-s:2015", "--y:1m,3m,6m,1,2,5,7,10,20,30", "--po:target,market", "--mo:30,15", "--sp"],
+    "ca_terms": ["--no-label", "--gdp", "--debt", "--interest", "-c", "-s:2000-06-01", "--y:1m,3m,6m,1,2,3,5,7,10,30", "--sp:7y-1m,3y-6m"],
+    "us_1985": ["--no-label", "--gdp", "--debt", "--interest", "-u", "-s:1985", "--e:1995", "--y:3m,6m,1,2,5,7,10,20,30", "--policy", "--mo:30,15"],
+    "us_2000": ["--no-label", "--gdp", "--debt", "--interest", "-u", "-s:2000", "--e:2008", "--y:1m,3m,6m,1,2,5,7,10,20,30", "--sp:30y-10y,30y-2y"],
+    "us_2015": ["--no-label", "--gdp", "--debt", "--interest", "-u", "-s:2015", "--y:1m,3m,6m,1,2,5,7,10,20,30", "--po:target,market", "--mo:30,15", "--sp"],
     # Batch 13.6: the U.S. 3-year (FRED DGS3) and a spread of it.
-    "us_3y": ["--gdp", "--debt", "--interest", "-u", "-s:2015", "--y:2,3,5", "--sp:5y-3y"],
+    "us_3y": ["--no-label", "--gdp", "--debt", "--interest", "-u", "-s:2015", "--y:2,3,5", "--sp:5y-3y"],
     # Batch 9.1: the U.S. target across its three parts, and the market rate.
-    "us_policy": ["--gdp", "--debt", "--interest", "-u", "-s:1978", "--no-yield", "--po:target,market"],
+    "us_policy": ["--no-label", "--gdp", "--debt", "--interest", "-u", "-s:1978", "--no-yield", "--po:target,market"],
     # Batch 9.4: the prime rates plus a margin, each nation's own (the U.S.'
     # from FRED DPRIME, daily from 1955-08; Canada's below its prime).
-    "prime_margin": ["--gdp", "--debt", "--interest", "--yield", "-s:2005", "--mo:5v,30,prime", "--us:prime:0.5", "--cdn:prime:-0.25"],
-    "uk_1970": ["--gdp", "--debt", "--interest", "--yield", "--na:gb", "-s:1970", "--e:1990", "--policy", "--mo:svr"],
-    "uk_2015": ["--gdp", "--debt", "--interest", "--yield", "--na:gb", "-s:2015", "--po:target,market", "--mo:2f,3f,5f,svr", "--sp"],
+    "prime_margin": ["--nations:ca,us", "--no-label", "--yields:1m,3m,1y,3y,10y,30y,r30", "--gdp", "--debt", "--interest", "--yield", "-s:2005", "--mo:5v,30,prime", "--us:prime:0.5", "--cdn:prime:-0.25"],
+    "uk_1970": ["--no-label", "--yields:1m,3m,1y,3y,10y,30y,r30", "--uk:yields:5y,10y,20y,r30", "--gdp", "--debt", "--interest", "--yield", "--na:gb", "-s:1970", "--e:1990", "--policy", "--mo:svr"],
+    "uk_2015": ["--no-label", "--yields:1m,3m,1y,3y,10y,30y,r30", "--uk:yields:5y,10y,20y,r30", "--gdp", "--debt", "--interest", "--yield", "--na:gb", "-s:2015", "--po:target,market", "--mo:2f,3f,5f,svr", "--sp"],
     # Batch 9.5: the UK tracker, Bank Rate plus its margin, from where it begins (1997-01).
-    "uk_tracker": ["--gdp", "--debt", "--interest", "--yield", "--na:gb", "-s:1996-06-01", "--policy", "--mo:svr,tracker", "--uk:tracker:1.25"],
-    "de_1965": ["--na:de", "-s:1965", "--e:1980"],
+    "uk_tracker": ["--no-label", "--yields:1m,3m,1y,3y,10y,30y,r30", "--uk:yields:5y,10y,20y,r30", "--gdp", "--debt", "--interest", "--yield", "--na:gb", "-s:1996-06-01", "--policy", "--mo:svr,tracker", "--uk:tracker:1.25"],
+    "de_1965": ["--no-label", "--gdp", "--debt", "--interest", "--yield", "--yields:1m,3m,1y,3y,10y,30y,r30", "--na:de", "-s:1965", "--e:1980"],
     # Batch 9.6: the Bundesbank's discount rate, then the ECB's rate from 1999.
-    "de_policy": ["--gdp", "--debt", "--interest", "--na:de", "-s:1985", "--e:2004", "--policy", "--no-yield"],
-    "de_1998": ["--gdp", "--debt", "--interest", "--yield", "--na:de", "-s:1998", "--e:2010", "--po:target,market", "--mo:1-5,5-10,over10"],
-    "de_2015": ["--gdp", "--debt", "--interest", "--na:de", "-s:2015", "--y:1,2,3,5,7,10,20,30", "--po:target,market", "--mo:1-5,5-10,over10", "--sp"],
+    "de_policy": ["--no-label", "--gdp", "--debt", "--interest", "--na:de", "-s:1985", "--e:2004", "--policy", "--no-yield"],
+    "de_1998": ["--no-label", "--yields:1m,3m,1y,3y,10y,30y,r30", "--gdp", "--debt", "--interest", "--yield", "--na:de", "-s:1998", "--e:2010", "--po:target,market", "--mo:1-5,5-10,over10"],
+    "de_2015": ["--no-label", "--gdp", "--debt", "--interest", "--na:de", "-s:2015", "--y:1,2,3,5,7,10,20,30", "--po:target,market", "--mo:1-5,5-10,over10", "--sp"],
     # Batch 30: the master currency, its charts' right axes against the same
     # charts without it: U.S. dollars on all four, the yields unchanged; per
     # capita in Canadian dollars; euros in 1970, at the older rates through
     # the pound (M14 over M15) for the Canadian dollar and the mark.
-    "master_usd": ["--gdp", "--debt", "--interest", "--yield", "--na:ca,us,gb,de", "-s:2010", "--master:usd", "--po"],
-    "master_cad_p": ["--na:ca,us,gb", "-s:1990", "-p", "--master:cad"],
-    "master_eur_1970": ["--na:ca,de", "-s:1955", "--e:1970", "--master:eur"],
+    "master_usd": ["--no-label", "--yields:1m,3m,1y,3y,10y,30y,r30", "--uk:yields:5y,10y,20y,r30", "--gdp", "--debt", "--interest", "--yield", "--na:ca,us,gb,de", "-s:2010", "--master:usd", "--po"],
+    "master_cad_p": ["--no-label", "--gdp", "--debt", "--interest", "--yield", "--yields:1m,3m,1y,3y,10y,30y,r30", "--uk:yields:5y,10y,20y,r30", "--na:ca,us,gb", "-s:1990", "-p", "--master:cad"],
+    "master_eur_1970": ["--no-label", "--gdp", "--debt", "--interest", "--yield", "--yields:1m,3m,1y,3y,10y,30y,r30", "--na:ca,de", "-s:1955", "--e:1970", "--master:eur"],
     # Batch 13.1: the inflation curve, each month's rise worked out here from
     # its index (the UK's: the millennium index, then the ONS's own rate from
     # 1989), across the U.S.' missing 2025-10 and the UK's join.
-    "inflation": ["--gdp", "--debt", "--interest", "--na:ca,us,gb,de", "-s:1985", "--inf", "--no-yield"],
+    "inflation": ["--no-label", "--gdp", "--debt", "--interest", "--na:ca,us,gb,de", "-s:1985", "--inf", "--no-yield"],
     # Batch 13.2: the amounts at constant prices against the same charts in
     # current prices, the index worked out here: from 1910 (each nation's
     # index beginning inside the window, the UK's join in 1988, France's,
     # Portugal's, Italy's, Spain's, the Netherlands', Finland's, Ireland's and Denmark's in 1996, Norway's in 2000), per capita
     # from 1990, and in the master currency (both checks).
-    "constant": ["--na:ca,us,gb,de,fr,pt,it,es,nl,fi,ie,dk,no", "-s:1910", "--constant", "--no-yield"],
-    "constant_pc": ["--na:ca,us,gb,de,fr,pt,it,es,nl,fi,ie,dk,no", "-s:1990", "--constant", "-p", "--no-yield"],
-    "constant_master": ["--na:ca,us", "-s:2005", "--constant", "--master:usd", "--no-yield"],
+    "constant": ["--no-label", "--gdp", "--debt", "--interest", "--na:ca,us,gb,de,fr,pt,it,es,nl,fi,ie,dk,no", "-s:1910", "--constant", "--no-yield"],
+    "constant_pc": ["--no-label", "--gdp", "--debt", "--interest", "--na:ca,us,gb,de,fr,pt,it,es,nl,fi,ie,dk,no", "-s:1990", "--constant", "-p", "--no-yield"],
+    "constant_master": ["--no-label", "--gdp", "--debt", "--interest", "--na:ca,us", "-s:2005", "--constant", "--master:usd", "--no-yield"],
     # Batch 13.4: the consumer price index, each point its month's index read
     # here: alone on the right axis from 1910 (each nation's index beginning
     # inside the window, the UK's join in 1988, France's in 1996), and seasonally adjusted on its
     # own axis outside the amounts per capita (the UK's and France's unadjusted, named so).
-    "cpi": ["--na:ca,us,gb,de,fr,pt,it,es,nl,fi,ie,dk,no", "-s:1910", "--cpi", "--no-yield", "--no-debt", "--no-gdp", "--no-interest"],
-    "cpi_sa": ["--gdp", "--debt", "--interest", "--na:ca,us,gb,de,fr,pt,it,es,nl,fi,ie,dk,no", "-s:1945", "--cpi:sa", "-p", "--no-yield"],
+    "cpi": ["--no-label", "--na:ca,us,gb,de,fr,pt,it,es,nl,fi,ie,dk,no", "-s:1910", "--cpi", "--no-yield", "--no-debt", "--no-gdp", "--no-interest"],
+    "cpi_sa": ["--no-label", "--gdp", "--debt", "--interest", "--na:ca,us,gb,de,fr,pt,it,es,nl,fi,ie,dk,no", "-s:1945", "--cpi:sa", "-p", "--no-yield"],
     # Batch 16: West Germany's prices, each month's index and rise worked out here,
     # the two joins (1962-01, 1991-01) inside the window.
-    "de_inflation_1949": ["--na:de", "-s:1949", "--inf"],
-    "de_cpi_1948": ["--na:de", "-s:1948", "--cpi"],
+    "de_inflation_1949": ["--no-label", "--na:de", "-s:1949", "--inf"],
+    "de_cpi_1948": ["--no-label", "--na:de", "-s:1948", "--cpi"],
     # Batch 16: Germany's mortgage bands across the Bundesbank's older rates and the join to the ECB's (2003-01).
-    "de_mortgages_1982": ["--na:de", "-s:1982", "--e:2006", "--mo:1-5,5-10,over10"],
+    "de_mortgages_1982": ["--no-label", "--na:de", "-s:1982", "--e:2006", "--mo:1-5,5-10,over10"],
     # 9.10, decision 178: the euro nations' 10-year yields from their own sources (until then this tool read every
     # nation after Germany as Germany, though no case drew one): France's from 1960, Portugal's from 1993-07,
     # Italy's from 1980, Eurostat's convergence yield before the OECD's first month (1991-03); each must be drawn from
@@ -249,128 +249,128 @@ CASES: dict[str, list[str]] = {
     # Finland's from 1987-11, Eurostat's convergence yield alone (decision 210); Ireland's from 1970-12, the OECD's
     # (decision 211).
     # Denmark's from 1983-06, Eurostat's as Finland's (decision 212); Norway's from 1985-01, the OECD's (decision 215).
-    "euro_yields": ["--na:fr,pt,it,es,nl,fi,ie,dk,no", "-s:1960", "--y:10"],
+    "euro_yields": ["--no-label", "--na:fr,pt,it,es,nl,fi,ie,dk,no", "-s:1960", "--y:10"],
     # 9.8, decision 176: the euro nations' variable rate beside their fixed bands, each nation's read as its own
     # (Italy's since 9.9, decision 177; Spain's since 9.11, decision 180; the Netherlands' since 9.12, decision 182;
     # Finland's, decision 210; Ireland's, decision 211, its 1-to-5-year rate with a gap from 2003 to 2017-06;
     # Denmark's, decision 212, of loans in kroner).
-    "euro_mortgages": ["--na:de,fr,pt,it,es,nl,fi,ie,dk", "-s:2000", "--mo:var,1-5,5-10,over10"],
+    "euro_mortgages": ["--no-label", "--na:de,fr,pt,it,es,nl,fi,ie,dk", "-s:2000", "--mo:var,1-5,5-10,over10"],
     # 9.13: Portugal's five daily terms from BPstat, over their whole span (the gaps before 2003 breaks) and with Daily
     # values on (a market yield is not filled in: each line read day by day as drawn).
-    "pt_daily_yields": ["--na:pt", "-s:1993", "--y:2,3,5,7,10", "--no-debt", "--no-gdp", "--no-interest"],
-    "daily_pt_yields": ["--na:pt", "-s:2010", "--y:2,3,5,7,10", "--no-debt", "--no-gdp", "--no-interest", "--daily"],
+    "pt_daily_yields": ["--no-label", "--na:pt", "-s:1993", "--y:2,3,5,7,10", "--no-debt", "--no-gdp", "--no-interest"],
+    "daily_pt_yields": ["--no-label", "--na:pt", "-s:2010", "--y:2,3,5,7,10", "--no-debt", "--no-gdp", "--no-interest", "--daily"],
     # 9.14: France's eight daily terms from Webstat, the 10-year the OECD's monthly averages before 2004-11 (from 2000,
     # so the join is in the window), and with Daily values on.
-    "fr_daily_yields": ["--na:fr", "-s:2000", "--y:1,2,3,5,7,10,20,30", "--no-debt", "--no-gdp", "--no-interest"],
-    "daily_fr_yields": ["--na:fr", "-s:2010", "--y:1,2,3,5,7,10,20,30", "--no-debt", "--no-gdp", "--no-interest", "--daily"],
+    "fr_daily_yields": ["--no-label", "--na:fr", "-s:2000", "--y:1,2,3,5,7,10,20,30", "--no-debt", "--no-gdp", "--no-interest"],
+    "daily_fr_yields": ["--no-label", "--na:fr", "-s:2010", "--y:1,2,3,5,7,10,20,30", "--no-debt", "--no-gdp", "--no-interest", "--daily"],
     # 9.25 (batch 51.3): Spain's three daily terms from the Banco de España, the 10-year the OECD's monthly averages
     # before 1991-11-11 (from 1985, so the join and the 3- and 5-year's gaps before 1996 are in the window), and with
     # Daily values on.
-    "es_daily_yields": ["--na:es", "-s:1985", "--y:3,5,10", "--no-debt", "--no-gdp", "--no-interest"],
-    "daily_es_yields": ["--na:es", "-s:2010", "--y:3,5,10", "--no-debt", "--no-gdp", "--no-interest", "--daily"],
+    "es_daily_yields": ["--no-label", "--na:es", "-s:1985", "--y:3,5,10", "--no-debt", "--no-gdp", "--no-interest"],
+    "daily_es_yields": ["--no-label", "--na:es", "-s:2010", "--y:3,5,10", "--no-debt", "--no-gdp", "--no-interest", "--daily"],
     # Its three spreads from 1985: 5y-3y daily from 1988-09; 10y-3y and 10y-5y with the 10-year monthly before 1991-11-11.
-    "es_spreads": ["--na:es", "-s:1985", "--y:3,5,10", "--sp:10y-3y,10y-5y,5y-3y", "--no-debt", "--no-gdp", "--no-interest"],
+    "es_spreads": ["--no-label", "--na:es", "-s:1985", "--y:3,5,10", "--sp:10y-3y,10y-5y,5y-3y", "--no-debt", "--no-gdp", "--no-interest"],
     # Batch 16: Germany's GDP from 1950, each figure worked out here across every join (1960, 1970, 1991), in euros
     # and per person (the published figures to 1959; West Germany's population through 1990 and 1991); and per
     # person beside a yield, where a figure first shows on a later chart date (1959's on 1960-01-01).
-    "de_gdp_1950": ["--na:de", "-s:1950", "--e:2000", "--gdp"],
-    "de_gdp_1950_pc": ["--na:de", "-s:1950", "--e:2000", "--gdp", "-p"],
-    "de_gdp_1950_pc_yield": ["--na:de", "-s:1950", "--e:2000", "--gdp", "-p", "--y:10"],
-    "population": ["--na:ca,us,gb,de", "-s:1700", "--population", "--no-yield", "--no-debt", "--no-gdp", "--no-interest"],
-    "population_pc": ["--gdp", "--debt", "--interest", "--na:ca,us,gb,de", "-s:1960", "--pop", "-p", "--no-yield"],
+    "de_gdp_1950": ["--no-label", "--na:de", "-s:1950", "--e:2000", "--gdp"],
+    "de_gdp_1950_pc": ["--no-label", "--na:de", "-s:1950", "--e:2000", "--gdp", "-p"],
+    "de_gdp_1950_pc_yield": ["--no-label", "--na:de", "-s:1950", "--e:2000", "--gdp", "-p", "--y:10"],
+    "population": ["--no-label", "--na:ca,us,gb,de", "-s:1700", "--population", "--no-yield", "--no-debt", "--no-gdp", "--no-interest"],
+    "population_pc": ["--no-label", "--gdp", "--debt", "--interest", "--na:ca,us,gb,de", "-s:1960", "--pop", "-p", "--no-yield"],
     # Batch 13.3: the real yields, each nation's every one; Canada's monthly from 1991, then daily; the UK's
     # 20-year with its gaps; Germany's worked out here again, from each bond's own answer; and a spread of two.
-    "real_yields": ["--na:ca,us,gb,de", "-s:1985", "--y:r5,r7,r10,r20,r30", "--no-gdp", "--no-debt", "--no-interest"],
-    "real_breakeven": ["--na:us,gb,de", "-s:2012", "--y:10,r10", "--sp:10y-r10", "--no-gdp", "--no-debt", "--no-interest"],
+    "real_yields": ["--no-label", "--na:ca,us,gb,de", "-s:1985", "--y:r5,r7,r10,r20,r30", "--no-gdp", "--no-debt", "--no-interest"],
+    "real_breakeven": ["--no-label", "--na:us,gb,de", "-s:2012", "--y:10,r10", "--sp:10y-r10", "--no-gdp", "--no-debt", "--no-interest"],
     # Batch 16: Germany's debt from 1950, in total and by level, each figure worked out here across every join (1991 or
     # 2000), in euros, per person (the published figures to 1959; West Germany's population at 1990) and over GDP; and
     # per person beside a yield, where a figure first shows on a later chart date (1960's on 1961-01-01).
-    "de_debt_1950": ["--na:de", "-s:1950", "--e:2003", "--debt"],
-    "de_debt_1950_pc": ["--na:de", "-s:1950", "--e:2003", "--debt", "-p"],
-    "de_debt_1950_r": ["--na:de", "-s:1950", "--e:2003", "--debt", "-r"],
-    "de_debt_1950_pc_yield": ["--na:de", "-s:1950", "--e:2003", "--debt", "-p", "--y:10"],
-    "de_debt_levels": ["--na:de", "-s:1950", "--e:2003", "--debt:fpm"],
-    "de_debt_levels_pc": ["--na:de", "-s:1950", "--e:2003", "--debt:fpm", "-p"],
+    "de_debt_1950": ["--no-label", "--na:de", "-s:1950", "--e:2003", "--debt"],
+    "de_debt_1950_pc": ["--no-label", "--na:de", "-s:1950", "--e:2003", "--debt", "-p"],
+    "de_debt_1950_r": ["--no-label", "--na:de", "-s:1950", "--e:2003", "--debt", "-r"],
+    "de_debt_1950_pc_yield": ["--no-label", "--na:de", "-s:1950", "--e:2003", "--debt", "-p", "--y:10"],
+    "de_debt_levels": ["--no-label", "--na:de", "-s:1950", "--e:2003", "--debt:fpm"],
+    "de_debt_levels_pc": ["--no-label", "--na:de", "-s:1950", "--e:2003", "--debt:fpm", "-p"],
     # Batch 16 (16.6): Germany's interest from 1970, in total and by level, each figure worked out here across every
     # join (1991, 1995, 2002), in euros, per person (West Germany's population at 1990) and over GDP; and per person
     # beside a yield. Since 16.7 the total's start in 1965 draws the older edition's years to 1969.
-    "de_interest_1970": ["--na:de", "-s:1965", "--e:2005", "--interest"],
-    "de_interest_1970_pc": ["--na:de", "-s:1965", "--e:2005", "--interest", "-p"],
-    "de_interest_1970_r": ["--na:de", "-s:1965", "--e:2005", "--interest", "-r"],
-    "de_interest_1970_pc_yield": ["--na:de", "-s:1965", "--e:2005", "--interest", "-p", "--y:10"],
-    "de_interest_levels": ["--na:de", "-s:1965", "--e:2005", "--interest", "--debt:fpm", "--no-debt"],
-    "de_interest_levels_pc": ["--na:de", "-s:1965", "--e:2005", "--interest", "--debt:fpm", "--no-debt", "-p"],
+    "de_interest_1970": ["--no-label", "--na:de", "-s:1965", "--e:2005", "--interest"],
+    "de_interest_1970_pc": ["--no-label", "--na:de", "-s:1965", "--e:2005", "--interest", "-p"],
+    "de_interest_1970_r": ["--no-label", "--na:de", "-s:1965", "--e:2005", "--interest", "-r"],
+    "de_interest_1970_pc_yield": ["--no-label", "--na:de", "-s:1965", "--e:2005", "--interest", "-p", "--y:10"],
+    "de_interest_levels": ["--no-label", "--na:de", "-s:1965", "--e:2005", "--interest", "--debt:fpm", "--no-debt"],
+    "de_interest_levels_pc": ["--no-label", "--na:de", "-s:1965", "--e:2005", "--interest", "--debt:fpm", "--no-debt", "-p"],
     # 16.7: the total from 1950, across the older edition's years (the step at 1960) and its join at 1970, in euros,
     # per person (over GDP's people of the same narrow territory to 1959) and over GDP; starting before the first
     # figure, which must not be drawn early; and per person beside a yield.
-    "de_interest_1950": ["--na:de", "-s:1950", "--e:1975", "--interest"],
-    "de_interest_1950_pc": ["--na:de", "-s:1950", "--e:1975", "--interest", "-p"],
-    "de_interest_1950_r": ["--na:de", "-s:1950", "--e:1975", "--interest", "-r"],
-    "de_interest_1950_pc_yield": ["--na:de", "-s:1950", "--e:1975", "--interest", "-p", "--y:10"],
+    "de_interest_1950": ["--no-label", "--na:de", "-s:1950", "--e:1975", "--interest"],
+    "de_interest_1950_pc": ["--no-label", "--na:de", "-s:1950", "--e:1975", "--interest", "-p"],
+    "de_interest_1950_r": ["--no-label", "--na:de", "-s:1950", "--e:1975", "--interest", "-r"],
+    "de_interest_1950_pc_yield": ["--no-label", "--na:de", "-s:1950", "--e:1975", "--interest", "-p", "--y:10"],
     # Batch 42.2: Daily values on (the case's --daily wins over --no-daily), each line they fill in checked against the
     # same line drawn without them (``check_filled``): inflation on the yield axis and the price index on its own axis,
     # each month pinned at its middle, across the U.S.' missing 2025-10 (a break) and to the End's straight line; the
     # price index seasonally adjusted, the UK's join (1988-89) inside; the population cut at the window's edges.
-    "daily_inflation_cpi": ["--gdp", "--debt", "--interest", "--na:ca,us,gb,de,fr,pt,it,es,nl,fi,ie,dk,no", "-s:2015", "--inf", "--cpi", "--no-yield", "--daily"],
-    "daily_cpi_sa": ["--na:ca,us,gb,de,fr,pt,it,es,nl,fi,ie,dk,no", "-s:1985", "--cpi:sa", "--no-yield", "--no-debt", "--no-gdp", "--no-interest", "--daily"],
-    "daily_population": ["--na:ca,us,gb,de,fr,pt,it,es,nl,fi,ie,dk,no", "-s:1960", "--pop", "--no-yield", "--no-debt", "--no-gdp", "--no-interest", "--daily"],
+    "daily_inflation_cpi": ["--no-label", "--gdp", "--debt", "--interest", "--na:ca,us,gb,de,fr,pt,it,es,nl,fi,ie,dk,no", "-s:2015", "--inf", "--cpi", "--no-yield", "--daily"],
+    "daily_cpi_sa": ["--no-label", "--na:ca,us,gb,de,fr,pt,it,es,nl,fi,ie,dk,no", "-s:1985", "--cpi:sa", "--no-yield", "--no-debt", "--no-gdp", "--no-interest", "--daily"],
+    "daily_population": ["--no-label", "--na:ca,us,gb,de,fr,pt,it,es,nl,fi,ie,dk,no", "-s:1960", "--pop", "--no-yield", "--no-debt", "--no-gdp", "--no-interest", "--daily"],
     # Daily values with --constant (2026-11-22, after 9.5 found France's amounts at constant prices drawn blank in 9.3
     # and 9.4, and amounts before an index began drawn): each amount the same chart's in current prices, drawn with
     # Daily values too, over the index filled in on the day it is observed (``check_daily_constant``): from 1900, the
     # amounts of Canada and the UK beginning before their indexes (1914-01, 1914-07), France's join (1996-01) inside;
     # and per capita from 1990.
-    "daily_constant": ["--na:ca,us,gb,de,fr,pt,it,es,nl,fi,ie,dk,no", "-s:1900", "--constant", "--no-yield", "--daily"],
-    "daily_constant_pc": ["--na:ca,us,gb,de,fr,pt,it,es,nl,fi,ie,dk,no", "-s:1990", "--constant", "-p", "--no-yield", "--daily"],
+    "daily_constant": ["--no-label", "--gdp", "--debt", "--interest", "--na:ca,us,gb,de,fr,pt,it,es,nl,fi,ie,dk,no", "-s:1900", "--constant", "--no-yield", "--daily"],
+    "daily_constant_pc": ["--no-label", "--gdp", "--debt", "--interest", "--na:ca,us,gb,de,fr,pt,it,es,nl,fi,ie,dk,no", "-s:1990", "--constant", "-p", "--no-yield", "--daily"],
     # 14.3, decision 190: Japan's sources, each read whole: its eight daily terms from 1974 and with Daily values on, its
     # call rate as target and as market (collateralized monthly from 1960, uncollateralized from 1985-07, daily from
     # 1998), its prices (the IMF's index, its rise worked out here), its amounts at constant prices, its population.
-    "jp_yields": ["--na:jp", "-s:1974", "--y:1,2,3,5,7,10,20,30", "--no-debt", "--no-gdp", "--no-interest"],
-    "daily_jp_yields": ["--na:jp", "-s:2010", "--y:1,2,3,5,7,10,20,30", "--no-debt", "--no-gdp", "--no-interest", "--daily"],
-    "jp_policy": ["--na:jp", "-s:1960", "--po:target", "--no-yield", "--no-debt", "--no-gdp", "--no-interest"],
-    "jp_market": ["--na:jp", "-s:1960", "--po:market", "--no-yield", "--no-debt", "--no-gdp", "--no-interest"],
-    "jp_prices": ["--na:jp", "-s:1955", "--inf", "--cpi", "--no-yield", "--no-debt", "--no-gdp", "--no-interest"],
-    "daily_jp_prices": ["--na:jp", "-s:2015", "--inf", "--cpi", "--no-yield", "--no-debt", "--no-gdp", "--no-interest", "--daily"],
-    "jp_constant": ["--na:jp", "-s:1980", "--constant", "--no-yield"],
-    "daily_jp_constant": ["--na:jp", "-s:1980", "--constant", "--no-yield", "--daily"],
-    "jp_population": ["--na:jp", "-s:1960", "--pop", "--no-yield", "--no-debt", "--no-gdp", "--no-interest", "--daily"],
+    "jp_yields": ["--no-label", "--na:jp", "-s:1974", "--y:1,2,3,5,7,10,20,30", "--no-debt", "--no-gdp", "--no-interest"],
+    "daily_jp_yields": ["--no-label", "--na:jp", "-s:2010", "--y:1,2,3,5,7,10,20,30", "--no-debt", "--no-gdp", "--no-interest", "--daily"],
+    "jp_policy": ["--no-label", "--na:jp", "-s:1960", "--po:target", "--no-yield", "--no-debt", "--no-gdp", "--no-interest"],
+    "jp_market": ["--no-label", "--na:jp", "-s:1960", "--po:market", "--no-yield", "--no-debt", "--no-gdp", "--no-interest"],
+    "jp_prices": ["--no-label", "--na:jp", "-s:1955", "--inf", "--cpi", "--no-yield", "--no-debt", "--no-gdp", "--no-interest"],
+    "daily_jp_prices": ["--no-label", "--na:jp", "-s:2015", "--inf", "--cpi", "--no-yield", "--no-debt", "--no-gdp", "--no-interest", "--daily"],
+    "jp_constant": ["--no-label", "--gdp", "--debt", "--interest", "--na:jp", "-s:1980", "--constant", "--no-yield"],
+    "daily_jp_constant": ["--no-label", "--gdp", "--debt", "--interest", "--na:jp", "-s:1980", "--constant", "--no-yield", "--daily"],
+    "jp_population": ["--no-label", "--na:jp", "-s:1960", "--pop", "--no-yield", "--no-debt", "--no-gdp", "--no-interest", "--daily"],
     # 14.3, decision 195: Australia's sources, each read whole: its four terms from 1969 (month-end before 1995, the
     # 2-, 3- and 5-year's gap of 2013) and with Daily values on, its cash rate target and interbank rate, its prices (the
     # quarterly index held for its months, the monthly one from 2024-04, its rise worked out here), its amounts at
     # constant prices, its population.
-    "au_yields": ["--na:au", "-s:1969", "--y:2,3,5,10", "--no-debt", "--no-gdp", "--no-interest"],
-    "daily_au_yields": ["--na:au", "-s:2010", "--y:2,3,5,10", "--no-debt", "--no-gdp", "--no-interest", "--daily"],
-    "au_policy": ["--na:au", "-s:1990", "--po:target", "--no-yield", "--no-debt", "--no-gdp", "--no-interest"],
-    "au_market": ["--na:au", "-s:1976", "--po:market", "--no-yield", "--no-debt", "--no-gdp", "--no-interest"],
+    "au_yields": ["--no-label", "--na:au", "-s:1969", "--y:2,3,5,10", "--no-debt", "--no-gdp", "--no-interest"],
+    "daily_au_yields": ["--no-label", "--na:au", "-s:2010", "--y:2,3,5,10", "--no-debt", "--no-gdp", "--no-interest", "--daily"],
+    "au_policy": ["--no-label", "--na:au", "-s:1990", "--po:target", "--no-yield", "--no-debt", "--no-gdp", "--no-interest"],
+    "au_market": ["--no-label", "--na:au", "-s:1976", "--po:market", "--no-yield", "--no-debt", "--no-gdp", "--no-interest"],
     # Denmark's policy rate, the discount rate then the certificates of deposit's from 1992-04-01, and its overnight rate,
     # pre-DESTR then DESTR from 2022-04-01 (decision 212).
-    "dk_policy": ["--na:dk", "-s:1987", "--po:target", "--no-yield", "--no-debt", "--no-gdp", "--no-interest"],
-    "dk_market": ["--na:dk", "-s:2017", "--po:market", "--no-yield", "--no-debt", "--no-gdp", "--no-interest"],
+    "dk_policy": ["--no-label", "--na:dk", "-s:1987", "--po:target", "--no-yield", "--no-debt", "--no-gdp", "--no-interest"],
+    "dk_market": ["--no-label", "--na:dk", "-s:2017", "--po:market", "--no-yield", "--no-debt", "--no-gdp", "--no-interest"],
     # Norway's policy rate, the BIS's: the credit facility rate, then the deposit rate from 1993-06-11, the 50 % of
     # 1986-05 inside the window; its four mortgage bands, Statistics Norway's from 2013-12 (decision 215).
-    "no_policy": ["--na:no", "-s:1986", "--po:target", "--no-yield", "--no-debt", "--no-gdp", "--no-interest"],
-    "no_mortgages": ["--na:no", "-s:2013", "--mo:var,1-3,3-5,over5", "--no-yield", "--no-debt", "--no-gdp", "--no-interest"],
-    "au_prices": ["--na:au", "-s:1948", "--inf", "--cpi", "--no-yield", "--no-debt", "--no-gdp", "--no-interest"],
-    "daily_au_prices": ["--na:au", "-s:2015", "--inf", "--cpi", "--no-yield", "--no-debt", "--no-gdp", "--no-interest", "--daily"],
-    "au_constant": ["--na:au", "-s:1988", "--constant", "--no-yield"],
-    "daily_au_constant": ["--na:au", "-s:1988", "--constant", "--no-yield", "--daily"],
-    "au_population": ["--na:au", "-s:1960", "--pop", "--no-yield", "--no-debt", "--no-gdp", "--no-interest", "--daily"],
+    "no_policy": ["--no-label", "--na:no", "-s:1986", "--po:target", "--no-yield", "--no-debt", "--no-gdp", "--no-interest"],
+    "no_mortgages": ["--no-label", "--na:no", "-s:2013", "--mo:var,1-3,3-5,over5", "--no-yield", "--no-debt", "--no-gdp", "--no-interest"],
+    "au_prices": ["--no-label", "--na:au", "-s:1948", "--inf", "--cpi", "--no-yield", "--no-debt", "--no-gdp", "--no-interest"],
+    "daily_au_prices": ["--no-label", "--na:au", "-s:2015", "--inf", "--cpi", "--no-yield", "--no-debt", "--no-gdp", "--no-interest", "--daily"],
+    "au_constant": ["--no-label", "--gdp", "--debt", "--interest", "--na:au", "-s:1988", "--constant", "--no-yield"],
+    "daily_au_constant": ["--no-label", "--gdp", "--debt", "--interest", "--na:au", "-s:1988", "--constant", "--no-yield", "--daily"],
+    "au_population": ["--no-label", "--na:au", "-s:1960", "--pop", "--no-yield", "--no-debt", "--no-gdp", "--no-interest", "--daily"],
     # Batch 51.5, decision 203: spreads broken where either of their yields has a gap (``runs_across_gaps``): the U.S.'
     # pairs with the 20-year over its gap of 1987-1993, Portugal's over its 2-year's and 5-year's gaps to 2003.
-    "spread_gaps": ["--na:us,pt", "-s:1980", "--e:2005", "--y:2,5,10,20", "--sp:10y-2y,5y-2y,10y-5y,20y-10y,20y-5y",
+    "spread_gaps": ["--no-label", "--na:us,pt", "-s:1980", "--e:2005", "--y:2,5,10,20", "--sp:10y-2y,5y-2y,10y-5y,20y-10y,20y-5y",
                     "--no-debt", "--no-gdp", "--no-interest"],
     # Batch 51.4 (b) (decision 206): the made-up real rate, every one offered, beside its nominal term on each of the twelve
     # nations that have one, from before every bank's first target: each point the nominal drawn less the target its bank
     # set in force that day, as written out here from the banks' own statements (``made_up_target``), none before.
-    "less_target": ["--na:ca,de,fr,pt,it,es,nl,jp,au,fi,ie,no", "-s:1988", "--y:5,7,10,20,30,t5,t7,t10,t20,t30",
+    "less_target": ["--no-label", "--na:ca,de,fr,pt,it,es,nl,jp,au,fi,ie,no", "-s:1988", "--y:5,7,10,20,30,t5,t7,t10,t20,t30",
                     "--no-gdp", "--no-debt", "--no-interest"],
     # Batch 51.6 (decision 209): the second made-up real rate, every one offered, beside its nominal term on every nation,
     # from before every index and every nominal yield of its kind: each point the nominal drawn less the index's average
     # yearly rise over the term's years after it, as worked out here (``made_up_later``), those still to come at the
     # bank's target today with the index's usual seasonal swing, dotted from the first month whose term isn't over. And
     # on a chart ending in 2005, whose terms' years are read past its End.
-    "less_later": ["--na:ca,us,gb,de,fr,pt,it,es,nl,jp,au,fi,ie,dk,no", "-s:1910", "--y:5,7,10,20,30,i5,i7,i10,i20,i30",
+    "less_later": ["--no-label", "--na:ca,us,gb,de,fr,pt,it,es,nl,jp,au,fi,ie,dk,no", "-s:1910", "--y:5,7,10,20,30,i5,i7,i10,i20,i30",
                    "--no-gdp", "--no-debt", "--no-interest"],
-    "less_later_2005": ["--na:us,gb,jp", "-s:1990", "--e:2005", "--y:5,10,20,i5,i10,i20", "--no-gdp", "--no-debt", "--no-interest"],
+    "less_later_2005": ["--no-label", "--na:us,gb,jp", "-s:1990", "--e:2005", "--y:5,10,20,i5,i10,i20", "--no-gdp", "--no-debt", "--no-interest"],
 }
 
 

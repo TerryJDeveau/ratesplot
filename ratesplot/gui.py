@@ -146,8 +146,8 @@ from .console import this_thread_output_to
 from .export import EXPORT_CHOICES, IMAGE_FORMATS
 from .frontend import (
     ALL_TICKS,
+    blank_date_words,
     BACK_HELP,
-    BLANK_DATE_WORDS,
     COMMAND_LINE_HELP,
     COMMAND_LINE_LABEL,
     COMMAND_LINE_TOPIC,
@@ -549,7 +549,7 @@ class DatePicker:
         blank = ttk.Button(footer, text="Blank (default)", command=self._blank)
         blank.state(["!disabled"] if variable.get().strip() else ["disabled"])
         blank.pack(side="left", padx=4)
-        _Tooltip(blank, f"{BLANK_DATE_WORDS.get(kind, 'automatic').capitalize()} when blank.")  # the page's tip (batch 31.6)
+        _Tooltip(blank, f"{blank_date_words().get(kind, 'automatic').capitalize()} when blank.")  # the page's tip (batch 31.6)
         ttk.Button(footer, text="Cancel", command=self.top.destroy).pack(side="right")
 
         self._draw_days()

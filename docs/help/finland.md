@@ -4,7 +4,7 @@ Finland's chart is drawn only when it is asked for: while its box is ticked, or 
 
 ## What the chart draws
 
-At the start it draws GDP, debt and interest on the right axis, and the 10-year bond yield on the left; the policy rate, inflation, mortgage rates, the price index or the population when they are ticked.
+At the start it draws the 10-year bond yield, the policy rate, inflation and the variable mortgage rate on the left, each with its latest value at its end; GDP, debt and interest on the right axis, other yields and mortgage rates, yield spreads, the price index or the population when they are ticked.
 
 - [TTM nominal GDP](?help=gdp), from 1990: four-quarter sums of Eurostat's quarterly national accounts at current prices.
 - [Aggregate public debt](?help=debt), from 1995: general government consolidated gross debt, the ECB's year ends 1995 to 1999, then Eurostat's quarters from 2000-Q1.

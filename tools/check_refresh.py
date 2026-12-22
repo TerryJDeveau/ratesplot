@@ -93,18 +93,20 @@ def check_rule(check) -> None:
     check("no yield, a spread: something", config("--au", "--no-yield", "--sp").refresh_brings_nothing is None)
     check("Canada's 7-year alone, which has no quote: nothing", config("--au", "-c", "--yields:7").refresh_brings_nothing is not None)
     check("the U.S.'s none, Canada's own: something", config("--au", "--us:yields:none").refresh_brings_nothing is None)
-    check("both nations' none: nothing", config("--au", "--us:yields:none", "--cdn:yields:none").refresh_brings_nothing is not None)
-    check("the UK alone: its three quoted", config("--au", "--na:gb").quoted_columns("uk") == ("5-Year", "10-Year", "20-Year"),
-          config("--au", "--na:gb").quoted_columns("uk"))
+    check("both nations' none: nothing", config("--au", "-c", "-u", "--us:yields:none", "--cdn:yields:none").refresh_brings_nothing is not None)
+    every_uk = config("--au", "--na:gb", "--yields:5,10,20,r30").quoted_columns("uk")
+    check("the UK alone: its three quoted", every_uk == ("5-Year", "10-Year", "20-Year"), every_uk)
+    check("… its 10-year at the factory settings", config("--au", "--na:gb").quoted_columns("uk") == ("10-Year",))
 
 
 def check_hours(check) -> None:
     """The markets' hours, each chart's in its own zone."""
-    both = config()
+    both = config("-c", "-u")
     check("Tuesday 10:00 Toronto: within", refresh.in_market_hours(both, at("2026-10-27 10:00")))
     check("Tuesday 16:59 Toronto: within", refresh.in_market_hours(both, at("2026-10-27 16:59")))
     check("Tuesday 17:00 Toronto: outside", not refresh.in_market_hours(both, at("2026-10-27 17:00")))
     check("Tuesday 07:59 Toronto: outside", not refresh.in_market_hours(both, at("2026-10-27 07:59")))
+    check("… within for the factory settings' nations, the UK's market open", refresh.in_market_hours(config(), at("2026-10-27 07:59")))
     check("Saturday noon: outside", not refresh.in_market_hours(both, at("2026-10-31 12:00")))
     uk = config("--na:gb")
     check("the UK at 04:00 Toronto, 08:00 London: within", refresh.in_market_hours(uk, at("2026-10-27 04:00")))
@@ -135,12 +137,12 @@ def check_quote_state(check) -> None:
             "10-Year": None,
             "30-Year": {"last": "4.6%"},  # no time: unusable
         }
-        state = latest.quote_state(config("-u"))
+        state = latest.quote_state(config("-u", "--yields:3m,2,10,30"))
         check("the U.S.: one request", asked == ["us"], asked)
         check("the usable quote kept, the next session's and the unusable left out",
               [item[0] for item in state] == ["US3M"], state)
         asked.clear()
-        state = latest.quote_state(config("-u", f"-e:{TODAY - pd.Timedelta(days=1):%Y-%m-%d}"))
+        state = latest.quote_state(config("-u", "--yields:3m,2,10,30", f"-e:{TODAY - pd.Timedelta(days=1):%Y-%m-%d}"))
         check("a quote after the chart's end left out", state == (), state)
         asked.clear()
         latest.quote_state(config("--na:ca,us,gb", "--cdn:yields:none"))

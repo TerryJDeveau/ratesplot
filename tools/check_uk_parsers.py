@@ -70,6 +70,11 @@ FIXTURES = ROOT / "tools" / "uk_fixtures"
 RESULTS: list[bool] = []
 
 
+def drawing_amounts(**values) -> PlotConfig:
+    """A config drawing debt, GDP and interest, which the fetchers bring only for a chart that draws them (off by default since batch 54.19)."""
+    return PlotConfig(**{"include_debt": True, "include_gdp": True, "include_interest": True, **values})
+
+
 def check(label: str, condition: bool, detail: object = "") -> None:
     RESULTS.append(bool(condition))
     shown = f"  [{detail}]" if not condition or detail else ""
@@ -182,13 +187,13 @@ def check_fetchers() -> None:
     printed = io.StringIO()
     try:
         # Both aggregate debts: net debt is asked for only when chosen (batch 10.4).
-        config = PlotConfig(start=pd.Timestamp("1950-01-01"), end=pd.Timestamp("2026-10-07"), debt_aggregates=DEBT_AGGREGATES)
+        config = drawing_amounts(start=pd.Timestamp("1950-01-01"), end=pd.Timestamp("2026-10-07"), debt_aggregates=DEBT_AGGREGATES)
         with contextlib.redirect_stdout(printed):
             debt = uk_data.fetch_uk_debt(config)
             gdp = uk_data.fetch_uk_gdp(config)
             interest = uk_data.fetch_uk_interest(config)
             people = uk_data.fetch_uk_population()
-            local = uk_data.fetch_uk_components(PlotConfig(start=config.start, end=config.end, components="m", include_interest=False))
+            local = uk_data.fetch_uk_components(drawing_amounts(start=config.start, end=config.end, components="m", include_interest=False))
     finally:
         uk_data.uk_get = real_get
         baked.DATA_FOLDER = real_folder

@@ -96,10 +96,11 @@ from ratesplot.plotting import COUNTRIES, build_figure, resolve_start  # noqa: E
 # The charts: the defaults (automatic start); every nation with the rates on the yield axis;
 # levels of government per capita. The end pinned before the synthetic series end.
 CASES = {
-    "default": ["--e:2026-09-01"],
+    "default": ["--nations:ca,us", "--no-label", "--start:auto", "--gdp", "--debt", "--interest", "--yield", "--yields:1m,3m,1y,3y,10y,30y,r30", "--e:2026-09-01"],
     # The UK's net debt asked for (batch 10.4: gross alone by default), so its fallback stays tested.
-    "rates": ["--gdp", "--interest", "--yield", "--na:ca,us,gb,de", "--e:2026-09-01", "-s:2000", "--policy", "--mo", "--sp", "--uk:agg:gross,net"],
-    "levels": ["-c", "-u", "--e:2026-09-01", "-s:1990", "--debt:fp", "-p"],
+    # The former defaults it leaned on (batch 54.19) after its first token, which UK_RATES drops.
+    "rates": ["--gdp", "--no-label", "--yields:1m,3m,1y,3y,10y,30y,r30", "--uk:yields:5y,10y,20y,r30", "--uk:mortgages:2f,3f,5f,svr,tracker", "--ger:mortgages:1-5,5-10,over10", "--interest", "--yield", "--na:ca,us,gb,de", "--e:2026-09-01", "-s:2000", "--policy", "--mo", "--sp", "--uk:agg:gross,net"],
+    "levels": ["--no-label", "-c", "-u", "--e:2026-09-01", "-s:1990", "--debt:fp", "-p"],
 }
 
 # The FRED series the "rates" case draws (batch 19.2): in pass 3 each from its bake, named. Not

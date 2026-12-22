@@ -136,25 +136,34 @@ _STARTING_HOST_SECONDS = {
 }
 _UNKNOWN_HOST_SECONDS = 1.0
 # How many requests each nation's default chart asks of each host: counted in the cold drawing of all fifteen nations'
-# default charts, 2026-12-15 (``tools/wait_audit.py``, the case ``all``); a nation's own last drawing replaces its row.
-# The ECB's one a euro nation, for its yearly debt, is no longer made (54.33: drawn from its bake alone).
+# default charts on the factory settings (54.19, 9.50: the 10-year yield, the policy rate, inflation, one mortgage band),
+# 2026-12-22 (``tools/wait_audit.py``, the case ``all``); a nation's own last drawing replaces its row. FRED's series,
+# which that drawing read from GitHub, stand under FRED's name, a request a series (``_asked_in_place``). The ECB's one a
+# euro nation is its main refinancing rate, the policy rate (the first 5.3 s, the seven after it 0.1 s each); its yearly
+# debt is no longer asked for (54.33: drawn from its bake alone).
 _STARTING_ASKED = {
-    "cdn": {"www.bankofcanada.ca": 8, "www150.statcan.gc.ca": 3},
-    "us": {"fred.stlouisfed.org": 11, "home.treasury.gov": 2, "api.fiscaldata.treasury.gov": 1},
-    "uk": {"www.bankofengland.co.uk": 4, "www.ons.gov.uk": 4},
-    "de": {"api.statistiken.bundesbank.de": 8, "ec.europa.eu": 4},
-    "fr": {"fred.stlouisfed.org": 1, "webstat.banque-france.fr": 4, "ec.europa.eu": 3},
-    "pt": {"bpstat.bportugal.pt": 3, "ec.europa.eu": 3},
-    "it": {"fred.stlouisfed.org": 1, "ec.europa.eu": 3},
-    "es": {"fred.stlouisfed.org": 1, "www.bde.es": 1, "ec.europa.eu": 3},
-    "nl": {"fred.stlouisfed.org": 1, "ec.europa.eu": 3},
-    "jp": {"www.mof.go.jp": 1, "www.stat-search.boj.or.jp": 1, "fred.stlouisfed.org": 1},
-    "au": {"www.rba.gov.au": 1, "data.api.abs.gov.au": 1},
-    "fi": {"ec.europa.eu": 4},
-    "ie": {"fred.stlouisfed.org": 1, "ec.europa.eu": 3},
-    "dk": {"ec.europa.eu": 4},
-    "no": {"fred.stlouisfed.org": 1, "ec.europa.eu": 3},
+    "cdn": {"www.bankofcanada.ca": 8, "www150.statcan.gc.ca": 1},
+    "us": {"fred.stlouisfed.org": 6, "home.treasury.gov": 1, "www.federalreserve.gov": 1},
+    "uk": {"www.bankofengland.co.uk": 4, "www.ons.gov.uk": 2},
+    "de": {"api.statistiken.bundesbank.de": 3, "data-api.ecb.europa.eu": 1},
+    "fr": {"fred.stlouisfed.org": 1, "webstat.banque-france.fr": 1, "data-api.ecb.europa.eu": 1, "ec.europa.eu": 1},
+    "pt": {"bpstat.bportugal.pt": 1, "data-api.ecb.europa.eu": 1, "ec.europa.eu": 1},
+    "it": {"fred.stlouisfed.org": 1, "data-api.ecb.europa.eu": 1, "ec.europa.eu": 1},
+    "es": {"fred.stlouisfed.org": 1, "www.bde.es": 1, "data-api.ecb.europa.eu": 1, "ec.europa.eu": 1},
+    "nl": {"fred.stlouisfed.org": 1, "data-api.ecb.europa.eu": 1, "ec.europa.eu": 1},
+    "jp": {"www.mof.go.jp": 1, "www.stat-search.boj.or.jp": 3, "api.imf.org": 1},
+    "au": {"www.rba.gov.au": 2, "data.api.abs.gov.au": 1},
+    "fi": {"data-api.ecb.europa.eu": 1, "ec.europa.eu": 2},
+    "ie": {"fred.stlouisfed.org": 1, "data-api.ecb.europa.eu": 1, "ec.europa.eu": 1},
+    "dk": {"api.statbank.dk": 1, "ec.europa.eu": 2},
+    "no": {"fred.stlouisfed.org": 1, "stats.bis.org": 1, "data.ssb.no": 1, "ec.europa.eu": 1},
 }
+# The hosts whose starting count is one series the nations share: the ECB's main refinancing rate, the euro nations'
+# policy rate, asked by each of them and answered once, the others from its download (2026-12-22, the case ``all``:
+# counted for each of the eight, the cold estimate was 13 s over, the ECB's 2.6 s eight times). One request in a
+# drawing, however many of the nations are counted from the table; none where a nation drawn before in the run asked
+# that host (its request known by its key, kept or still to make).
+_STARTING_SHARED = frozenset({"data-api.ecb.europa.eu"})
 
 
 def _asked_in_place(host: str) -> str:
@@ -479,13 +488,18 @@ class Figures:
         requests a nation's chart lists before it is drawn (the U.S. chart's
         FRED series asked together, ``plotting.listed_ahead``, batch 53.4),
         those not kept counted in place of the ones asked together of their
-        host that its count or its known requests hold.
+        host that its count or its known requests hold. A host of
+        ``_STARTING_SHARED``: one request of the counts, however many nations
+        hold it, and none where a nation's known requests ask that host.
         """
+        nations = tuple(nations)
         options = frozenset(options)
         listed = listed or {}
         with self._lock:
             expected: dict[str, list[Expected]] = {}
             seen: set[tuple] = set()
+            knowns = {nation: self._known(nation, live, options) for nation in nations}
+            shared = {host_of(key) for known in knowns.values() if known is not None for key in known[1]} & _STARTING_SHARED
 
             def add(nation: str, key: tuple) -> None:
                 if key in seen or download_is_kept(key, young=key not in self._always):
@@ -500,12 +514,15 @@ class Figures:
             for nation in nations:
                 lists = tuple(listed.get(nation, ()))
                 listed_hosts = {host_of(key) for key in lists}
-                known = self._known(nation, live, options)
+                known = knowns[nation]
                 if known is None:
                     taught = self._asked_options.get(nation, frozenset())
                     for host, count in (self.asked.get(nation, {}) if live else {}).items():
                         host = _asked_in_place(host)
-                        if host not in listed_hosts:  # there the list names them, and the table those asked alone
+                        if host in _STARTING_SHARED:  # the shared series counted once (2026-12-22)
+                            count -= host in shared
+                            shared.add(host)
+                        if count > 0 and host not in listed_hosts:  # there the list names them, the table those asked alone
                             counted(nation, host, count)
                     added = {option for option in options if live and option not in taught}
                     added |= {option for option in options & taught if live and listed_hosts}

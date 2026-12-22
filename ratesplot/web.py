@@ -206,9 +206,9 @@ from .console import this_thread_output_to  # noqa: E402
 from .export import EXPORT_CHOICES, IMAGE_FORMATS, MIME_TYPES  # noqa: E402
 from .frontend import (  # noqa: E402
     ADDRESS_KEY,
+    blank_date_words,
     AFTER_ITS_LISTS,
     BACK_HELP,
-    BLANK_DATE_WORDS,
     COMMAND_LINE_HELP,
     COMMAND_LINE_LABEL,
     COMMAND_LINE_TOPIC,
@@ -304,6 +304,7 @@ from .options import (  # noqa: E402
     by_name,
     command_line_tokens,
     curves_under_former_rule,
+    under_former_defaults,
     config_from_choices,
     excluded_bases,
     excluded_curves,
@@ -357,8 +358,10 @@ REMEMBER_COOKIE = "ratesplot_settings"
 # makes up for each visit, so a tab unticked as it is left puts back the
 # settings from before its own write only (``_MEMORY_JS``).
 REMEMBER_BY_COOKIE = "ratesplot_settings_by"
-# In front of a line kept since batch 38, whose series rule is today's (``remembered_line``).
-_KEPT_LINE_MARK = "r38 "
+# In front of a line kept since the factory settings (batch 54.19), whose defaults are today's (``remembered_line``);
+# a line kept from batch 38 until then has the former mark, its series rule today's and its defaults the former.
+_KEPT_LINE_MARK = "r5419 "
+_FORMER_KEPT_LINE_MARK = "r38 "
 _REMEMBER_DAYS = 365
 # The one line under the box, saying what is kept (Terry, decision 60).
 _REMEMBER_LINE = (
@@ -370,13 +373,17 @@ _REMEMBER_LINE = (
 # default or automatic value in grey). The other blank fields mean
 # "automatic" (the axis limits) or are filled with their default.
 _PLACEHOLDERS = {
-    **BLANK_DATE_WORDS,
     "regression-tolerance": f"{DEFAULT_REGRESSION_TOLERANCE_PCT:g}",
     "auto-refresh-minutes": f"{DEFAULT_AUTO_REFRESH_MINUTES}",  # batch 11.3
     # The margins at their defaults: the prime margin's 0 (batch 9.4).
     **{margin.name: f"{field_default(margin.fields[0]):g}" for margin in margin_options().values()},
 }
 _DEFAULT_PLACEHOLDER = "automatic"
+
+
+def _placeholder(name: str) -> str:
+    """What a blank field of option `name` means, shown in it in grey: the dates' read when shown (the Start's moves, batch 54.19)."""
+    return {**blank_date_words(), **_PLACEHOLDERS}.get(name, _DEFAULT_PLACEHOLDER)
 # A margin's field beside its term's box in a nation's panel (batch 9.4, the
 # prime rate's): narrow, a number of points, so it stays on the box's row in
 # the sidebar.
@@ -1431,13 +1438,20 @@ def remembered_line(value: object) -> str:
     (``_KEPT_LINE_MARK``) and drew what the series rule then said: --policy, its
     rate added to the four curves, which it no longer means. So its curves are
     written out, and the settings a visitor had kept go on drawing the same
-    chart; the next line kept has the mark.
+    chart; the next line kept has the mark. A line kept before the factory
+    settings (batch 54.19; its mark ``_FORMER_KEPT_LINE_MARK``, or none) leaned
+    on the former defaults: each is written out (``options.under_former_defaults``).
     """
     line = urllib.parse.unquote(value) if isinstance(value, str) else ""
     if not line or line.startswith(_KEPT_LINE_MARK):
         return line.removeprefix(_KEPT_LINE_MARK)
-    payloads, flags, _unmatched, _misspelled = sort_tokens(line.split())
-    return " ".join([*line.split(), *curves_under_former_rule(payloads, flags)])
+    tokens = line.removeprefix(_FORMER_KEPT_LINE_MARK).split()
+    if not line.startswith(_FORMER_KEPT_LINE_MARK):
+        payloads, flags, _unmatched, _misspelled = sort_tokens(tokens)
+        tokens += curves_under_former_rule(payloads, flags)
+    # Kept before the factory settings (batch 54.19): each former default it leaned on written out.
+    payloads, flags, _unmatched, _misspelled = sort_tokens(tokens)
+    return " ".join([*tokens, *under_former_defaults(payloads, flags)])
 
 
 def _remembered_line() -> str | None:
@@ -2159,7 +2173,7 @@ def _value_control(where, option: Option, key: str | None = None, label: str | N
         on_change=_field_typed,
         args=(key,),
         help=_help(option, "Blank = default (shown in grey).", key),
-        placeholder=st.session_state.get(_HINTS, {}).get(key) or _PLACEHOLDERS.get(option.name, _DEFAULT_PLACEHOLDER),
+        placeholder=st.session_state.get(_HINTS, {}).get(key) or _placeholder(option.name),
         disabled=flag_off or option.name in _idle() or key in idle_nation_keys(*_snapshot()),
         width=width,
     )
@@ -2221,7 +2235,7 @@ def _date_control(where, option: Option) -> None:
             key=f"blank:{option.name}",
             on_click=_date_blanked,
             args=(option.name,),
-            help=_PLACEHOLDERS.get(option.name, _DEFAULT_PLACEHOLDER).capitalize() + " when blank.",
+            help=_placeholder(option.name).capitalize() + " when blank.",
             # Greyed while the field is blank already, where it would do nothing (batch 28.1).
             disabled=not st.session_state.get(_VALUE + option.name, "").strip(),
         )

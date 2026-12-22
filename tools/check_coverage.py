@@ -43,20 +43,21 @@ def main() -> int:
         if not ok:
             print(f"  FAIL {name}: {detail}")
 
+    yields = "--yields:1m,3m,1y,2y,3y,5y,10y,20y,30y,r30"
     lines = {
-        "defaults": [],
-        "none": ["--no-debt", "--no-gdp", "--no-interest"],
-        "debt": ["--no-gdp", "--no-interest"],
-        "gdp": ["--no-debt", "--no-interest"],
-        "interest": ["--no-debt", "--no-gdp"],
-        "relative": ["-r", "--no-gdp"],
+        "every": [yields, "--debt", "--gdp", "--interest"],
+        "none": [yields],
+        "debt": [yields, "--debt"],
+        "gdp": [yields, "--gdp"],
+        "interest": [yields, "--interest"],
+        "relative": [yields, "-r", "--debt", "--interest"],
     }
     nations = ",".join(nation.codes[0] for nation in NATIONS)
     configs = {label: parse_args(["--nations:" + nations, "-s:1600", *tokens]) for label, tokens in lines.items()}
     for nation in NATIONS:
-        every = inputs_earliest(nation.key, configs["defaults"].for_nation(nation.key))
+        every = inputs_earliest(nation.key, configs["every"].for_nation(nation.key))
         named = set().union(*map(_named, every)) if every else set()
-        check(f"{nation.name}, the defaults: its debt and GDP named", {"debt", "gdp"} <= named, every)
+        check(f"{nation.name}, all three drawn: its debt and GDP named", {"debt", "gdp"} <= named, every)
         odd = [name for name in every if not _named(name) and "yield" not in name.lower()]
         check(f"{nation.name}: each name a yield's or a measure's", not odd, odd)
         for label in ("none", "debt", "gdp", "interest"):
@@ -68,7 +69,7 @@ def main() -> int:
             check(f"{nation.name}, {label}: the yields and the measures drawn kept", not lost, lost)
         relative = inputs_earliest(nation.key, configs["relative"].for_nation(nation.key))
         gdp = [name for name in every if "gdp" in _named(name)]
-        check(f"{nation.name}, -r --no-gdp: GDP kept, its divisor", all(name in relative for name in gdp), gdp)
+        check(f"{nation.name}, -r without --gdp: GDP kept, its divisor", all(name in relative for name in gdp), gdp)
 
     print(f"[coverage] {sum(results)} of {len(results)} checks passed")
     return 0 if all(results) else 1

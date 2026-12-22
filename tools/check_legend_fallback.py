@@ -165,7 +165,7 @@ def check_alpha(check) -> None:
 def check_side_to_move(check) -> None:
     """Which limits may move: the upper if all are automatic, else the lower if all are (36.3)"""
     start, end = pd.Timestamp("2000-01-01"), pd.Timestamp("2020-01-01")
-    both = {"start": start, "end": end}  # the defaults draw both axes
+    both = {"start": start, "end": end, "include_debt": True}  # a curve on each axis (the defaults draw the left alone since batch 54.19)
     cases = [
         ("all blank: the upper", {}, "top"),
         ("Max set: the lower", {"yield_ymax": 5.0}, "bottom"),
