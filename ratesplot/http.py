@@ -18,6 +18,7 @@ import threading
 import time
 import traceback
 import urllib.error
+import urllib.parse
 import urllib.request
 import zipfile
 from dataclasses import dataclass, field
@@ -42,7 +43,9 @@ from .config import (
     DE_SESSION,
     DATE_COLUMN,
     FED_SESSION,
+    FRED_API_URL,
     FRED_CSV_URL,
+    FRED_KEY_VARIABLE,
     HTTP_TIMEOUT_SECONDS,
     LATEST_SESSION,
     NO_SESSION,
@@ -904,8 +907,8 @@ def always_asked(key: tuple) -> bool:
 
 
 def answered_together(host: str, key: tuple | None = None) -> int:
-    """How many requests like ``key`` (any, None) one request to ``host`` can answer (batch 54.8 (a); the wait line's, 53.1): FRED's recent parts ``FRED_SERIES_A_REQUEST``, a series FRED is asked for whole and any other host's one."""
-    if host == FRED_HOST and (key is None or len(key) == 3):
+    """How many requests like ``key`` (any, None) one request to ``host`` can answer (batch 54.8 (a); the wait line's, 53.1): FRED's recent parts ``FRED_SERIES_A_REQUEST`` from its graph CSV, a series FRED is asked for whole, a series of its API (54.20) and any other host's one."""
+    if host == FRED_HOST and (key is None or len(key) == 3) and fred_api_key() is None:
         return FRED_SERIES_A_REQUEST
     return 1
 
@@ -1004,7 +1007,9 @@ def _day_zone(host: str) -> str:
 
 
 def _too_many_requests(failure: BaseException) -> bool:
-    """Whether ``failure`` is a 429, Too Many Requests (requests' ``raise_for_status``)."""
+    """Whether ``failure`` is a 429, Too Many Requests (requests' ``raise_for_status``; urllib's, FRED's API, 54.20)."""
+    if isinstance(failure, urllib.error.HTTPError):
+        return failure.code == 429
     return (isinstance(failure, requests.HTTPError) and failure.response is not None
             and failure.response.status_code == 429)
 
@@ -1733,14 +1738,19 @@ def webstat_key() -> str | None:
     the daily job, the repository's secret. The key is never printed, logged
     or written: it goes in a request's header alone (``webstat_get``).
     """
-    key = os.environ.get(WEBSTAT_KEY_VARIABLE, "").strip()
+    return _users_key(WEBSTAT_KEY_VARIABLE)
+
+
+def _users_key(variable: str) -> str | None:
+    """The key in the environment variable ``variable``, else, on Windows, in the user's variable of that name in the registry; None without one (``webstat_key``, ``fred_api_key``)."""
+    key = os.environ.get(variable, "").strip()
     if key or sys.platform != "win32":
         return key or None
     try:
         import winreg
 
         with winreg.OpenKey(winreg.HKEY_CURRENT_USER, "Environment") as variables:
-            key, _kind = winreg.QueryValueEx(variables, WEBSTAT_KEY_VARIABLE)
+            key, _kind = winreg.QueryValueEx(variables, variable)
     except OSError:  # no such variable
         return None
     return str(key).strip() or None
@@ -1830,7 +1840,18 @@ def fetch_fred_csv(series_id: str, *, since: pd.Timestamp | None = None) -> pd.D
             first day), every row after. The recent part of a baked series
             (batch 19.2, ``us_data.fred_series``); None, the whole series
             (the bake, and the checks against FRED itself).
+
+    With a key (``fred_api_key``, batch 54.20) the series is asked of FRED's
+    API instead, one a request (``_fred_api_frame``): the same frame, row for
+    row, under the same cache key, so the copies, the harnesses' caches and
+    the wait line see it as before.
     """
+    if not _fred_live:
+        raise FredNotAsked(f"FRED {series_id}: FRED is not asked here; its series are drawn from the daily bake")
+    if fred_api_key() is not None:
+        if since is not None:
+            return _cached(fred_key(series_id, since), partial(_fred_api_download, series_id, since)).copy()
+        return _cached(("fred", series_id), partial(_fred_api_download, series_id, None)).copy()
     if since is not None:
         # Asked with the others waiting for FRED's turn (batch 54.8 (a), below).
         # Callers modify the frame they get, so each receives its own copy of the cached one.
@@ -1856,14 +1877,168 @@ def fred_key(series_id: str, since: pd.Timestamp) -> tuple:
 
 
 def _fred_body(url: str) -> bytes:
-    """FRED's answer to ``url``, read in the caller's turn (``host_turn``): a gzip-encoded one unpacked, a web page in its place raised (``SourcePage``)."""
-    with urllib.request.urlopen(url, timeout=HTTP_TIMEOUT_SECONDS) as response:
-        body = response.read()
-        # As pandas does for a URL: a gzip-encoded answer is unpacked.
-        if response.headers.get("Content-Encoding") == "gzip":
-            body = gzip.decompress(body)
+    """FRED's answer to ``url``, read in the caller's turn (``host_turn``): a gzip-encoded one unpacked, a web page in its place raised (``SourcePage``), Akamai's check ``BotCheck`` (54.20)."""
+    try:
+        with urllib.request.urlopen(url, timeout=HTTP_TIMEOUT_SECONDS) as response:
+            body = response.read()
+            # As pandas does for a URL: a gzip-encoded answer is unpacked.
+            if response.headers.get("Content-Encoding") == "gzip":
+                body = gzip.decompress(body)
+    except urllib.error.HTTPError as refusal:
+        _raise_if_akamai_check(refusal, url)
+        raise
     raise_if_web_page(url, body)
     return body
+
+
+# Akamai's: a 403 from its server (``Server: AkamaiGHost``) with its "Access Denied" page, FRED's graph CSV to every
+# program from between 2026-12-18 13:30 and 12-19 12:49 UTC (from GitHub's machines, Buddug and the page alike), after
+# 8 to 10 s. Counted as FRED unavailable (19.3; decision 232), so a drawing without a key asks it once.
+AKAMAI_CHECK = "Akamai's check, which FRED's graph CSV puts to every program; FRED's API needs a key (FRED_API_KEY)"
+
+
+def _raise_if_akamai_check(refusal: urllib.error.HTTPError, url: str) -> None:
+    """Raise ``BotCheck`` for Akamai's refusal in place of an answer (above), before its 403 reads as the request's own failure."""
+    if refusal.code == 403 and "akamai" in (refusal.headers.get("Server") or "").lower():
+        raise BotCheck(urlsplit(url).netloc, AKAMAI_CHECK) from None
+
+
+# ---------------------------------------------------------------------------
+# FRED's API, with the user's own key (batch 54.20, decision 232)
+# ---------------------------------------------------------------------------
+# One series a request (``FRED_API_URL``, its ``observations``), from
+# ``observation_start``: as the graph CSV's ``cosd``, from the period holding
+# it (measured 2026-12-22: GDP asked from 2025-08-15 began 2025-07-01). Each
+# answer is JSON, a value per date as text, "." where FRED lists a date
+# without one: its daily series' holidays, kept as the graph CSV keeps them,
+# and dates before a series' first value (GDP's four quarters of 1946,
+# Denmark's CPI's seven years from 1960), which the graph CSV leaves out, as
+# here: from the first row with a value to the last, as ``_fred_frames``.
+# It is written out as the graph CSV's text and read as that is
+# (``_fred_frame_alone``), so the frame is the graph CSV's, row for row:
+# checked against every baked series 2026-12-22 (tools/check_fred_api.py).
+# Ten of the OECD's series (the CPI of nine nations, Spain's 10-year yield)
+# had 655 values written with other last digits by the API than by the graph
+# CSV ("54.94911999999999" for "54.94912"), at most 4.4e-16 of the value: the
+# bake took the API's (54.20), so the daily job does not find them revised.
+# A request answers in about 0.3 to 0.9 s, so the series are asked one a
+# request in FRED's turn (``host_turn`` on ``FRED_CSV_URL``: FRED is one
+# source to the program, whichever address answers, and its host's marks,
+# copies and the wait line's figures stay FRED's).
+#
+# The key is in the address, FRED's only way of taking it; the address is
+# never printed, logged or written (urllib's errors do not hold it in their
+# text; a web page in place of the answer is named by its host alone). Its
+# errors page (read 2026-12-22): "Up to 120 requests per minute are allowed
+# before being served a 429 error code", and not complying "can result in a
+# temporary block". So its requests begin ``FRED_API_SPACING_SECONDS`` apart
+# at least, under 110 a minute, and a 429 marks FRED unavailable for the
+# drawing (``_too_many_requests``). An error FRED's API names (a series
+# withdrawn, a key not registered: status 400 with an ``error_message``) is
+# raised with its message, the key taken out if it held it.
+
+
+def fred_api_key() -> str | None:
+    """The user's own FRED API key (Terry's, 2026-12-20, decision 232), or None: the environment variable ``FRED_KEY_VARIABLE``, else, on Windows, the user's variable of that name (``webstat_key``'s rule).
+
+    None on the web page whatever its environment holds: the page draws FRED's
+    series from the daily bake (``ask_fred_live``), and FRED's terms want each
+    user's own key, never one shared through a page.
+    """
+    if not _fred_live:
+        return None
+    return _users_key(FRED_KEY_VARIABLE)
+
+
+FRED_API_SPACING_SECONDS = 0.55
+_fred_api_last = 0.0  # when its last request began (time.monotonic()), set in FRED's turn
+
+
+class FredNotAsked(RuntimeError):
+    """FRED is not asked here (``ask_fred_live``: the web page), and a series not in the bake was wanted of it."""
+
+
+class FredApiError(RuntimeError):
+    """FRED's API refused a request and said why (its ``error_message``): a series it does not have, a key it does not know."""
+
+
+def _fred_api_download(series_id: str, since: pd.Timestamp | None) -> pd.DataFrame:
+    """Download FRED series ``series_id`` from its API (``fetch_fred_csv`` with a key): every row, or those from ``since``'s period on."""
+    log_download(f"FRED {series_id}")
+    return _with_retries(f"FRED {series_id} request", partial(_fred_api_frame, series_id, since))
+
+
+def _fred_api_frame(series_id: str, since: pd.Timestamp | None) -> pd.DataFrame:
+    """One request to FRED's API in FRED's turn (above): the series as ``fetch_fred_csv`` gives it."""
+    key = fred_api_key()
+    if key is None:
+        raise FredApiError(f"no key: the environment variable {FRED_KEY_VARIABLE} is not set")
+    asked = {"series_id": series_id, "api_key": key, "file_type": "json"}
+    if since is not None:
+        asked["observation_start"] = f"{since:%Y-%m-%d}"
+    url = f"{FRED_API_URL}?{urllib.parse.urlencode(asked)}"
+    global _fred_api_last
+    with host_turn(FRED_CSV_URL):
+        pause = _fred_api_last + FRED_API_SPACING_SECONDS - time.monotonic()
+        if pause > 0:
+            time.sleep(pause)
+        _fred_api_last = time.monotonic()
+        try:
+            with urllib.request.urlopen(url, timeout=HTTP_TIMEOUT_SECONDS) as response:
+                body = response.read()
+                if response.headers.get("Content-Encoding") == "gzip":
+                    body = gzip.decompress(body)
+        except urllib.error.HTTPError as refusal:
+            said = _fred_api_message(refusal, key)
+            if said is not None and refusal.code == 400:
+                raise FredApiError(f"FRED's API: {said}") from None
+            raise
+        raise_if_web_page(FRED_API_URL, body)
+        return _fred_api_parse(body, series_id)
+
+
+def _fred_api_message(refusal: urllib.error.HTTPError, key: str) -> str | None:
+    """The ``error_message`` of FRED's API in ``refusal``'s answer, the key taken out; None if it has none."""
+    try:
+        said = json.loads(refusal.read()).get("error_message")
+    except (ValueError, OSError, AttributeError):
+        return None
+    if not isinstance(said, str):
+        return None
+    return " ".join(said.replace(key, "(the key)").split())
+
+
+def _fred_api_parse(body: bytes, series_id: str) -> pd.DataFrame:
+    """FRED's API answer for ``series_id`` as the graph CSV's frame (``_fred_frame_alone``): its dates and values written as that CSV's text, "." as an empty value."""
+    observations = json.loads(body).get("observations")
+    if not isinstance(observations, list):
+        raise ValueError(f"FRED series {series_id}: its API answered with no observations")
+    valued = [index for index, row in enumerate(observations) if row["value"] != "."]
+    kept = observations[valued[0]: valued[-1] + 1] if valued else []
+    rows = [f"{row['date']},{'' if row['value'] == '.' else row['value']}" for row in kept]
+    text = "\n".join([f"observation_date,{series_id}", *rows]) + "\n"
+    return _fred_frame_alone(text.encode(), series_id)
+
+
+# Whether FRED is asked at all (``ask_fred_live``): off on the web page.
+_fred_live = True
+
+
+def ask_fred_live(on: bool) -> None:
+    """Ask FRED for its series' recent parts (on), or draw them from the daily bake alone (off: the web page, batch 54.20).
+
+    Decision 232 (Terry, 2026-12-20): the page asks FRED nothing, its graph
+    CSV refusing programs and its API wanting each user's own key; it draws
+    FRED's series from the bake, which the daily job brings up to date and
+    the page reads again when the files change (``baked.read_series``).
+    """
+    global _fred_live
+    _fred_live = on
+
+
+def fred_asked_live() -> bool:
+    """Whether FRED's series' recent parts are asked of FRED (``ask_fred_live``)."""
+    return _fred_live
 
 
 def _fred_frame_alone(body: bytes, series_id: str) -> pd.DataFrame:
@@ -2054,9 +2229,18 @@ def fetch_fred_together(wanted: Iterable[tuple[str, pd.Timestamp]]) -> None:
     left to the reading, which meets it again (``_cached``: not asked again
     in the drawing; its last good copy).
     """
-    if not download_cache_on():
+    if not download_cache_on() or not _fred_live:
         return
     pending = [(series_id, since) for series_id, since in dict.fromkeys(wanted) if not download_is_kept(fred_key(series_id, since))]
+    if fred_api_key() is not None:  # its API (54.20): one a request, asked here in turn, so the drawing begins with them as before
+        _log_state.ahead = True
+        try:
+            for series_id, since in pending:
+                with contextlib.suppress(Exception):
+                    _cached(fred_key(series_id, since), partial(_fred_api_download, series_id, since))
+        finally:
+            _log_state.ahead = False
+        return
     if len(pending) < 2:
         return  # one is asked when it is read
     entries = [_FredAsked(series_id, since) for series_id, since in pending]

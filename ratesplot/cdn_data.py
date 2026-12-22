@@ -106,12 +106,13 @@ from .http import (
     canadian_post,
     downloads_of,
     fetch_fred_csv,
+    fred_asked_live,
     host_down_today,
     parse_boc_csv,
     stand_in_asked,
 )
 from .joins import align_macro, chain, dated_by_quarter_end, embedded_frame
-from .us_data import fred_series
+from .us_data import FRED_BAKED_SOURCE, fred_series
 
 # The Bank of Canada's Valet series are baked (batch 19.2) under
 # ``ratesplot/data/boc/`` (``tools/bake_archives.py --only boc``).
@@ -648,7 +649,11 @@ def _valet_stand_in(series_code: str, since: pd.Timestamp) -> pd.Series:
 
 
 def _fred_stand_in(series_id: str, factor: float, since: pd.Timestamp) -> pd.Series:
-    """A FRED series from ``since``'s period on, times ``factor`` (``http.fetch_fred_csv``)."""
+    """A FRED series from ``since``'s period on, times ``factor`` (``http.fetch_fred_csv``); on the web page, which asks FRED nothing, its bake's (54.20)."""
+    if not fred_asked_live():
+        baked = read_series(FRED_BAKED_SOURCE, series_id)
+        if baked is not None:
+            return baked.loc[baked.index >= since] * factor
     return fetch_fred_csv(series_id, since=since).set_index(DATE_COLUMN)[series_id] * factor
 
 

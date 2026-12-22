@@ -40,6 +40,11 @@ matplotlib.use("Agg")
 
 import temp_folders  # noqa: E402  (tools/, the script's own folder)
 from ratesplot import http, web, wait  # noqa: E402
+
+# web's import set FRED not asked (54.20), as on the page: these checks count its requests, of its graph CSV (up to 12
+# series a request), whatever key this machine has.
+http.ask_fred_live(True)
+http.fred_api_key = lambda: None
 from ratesplot.cli import parse_args  # noqa: E402
 from ratesplot.config import DEFAULT_CANVAS_PX  # noqa: E402
 

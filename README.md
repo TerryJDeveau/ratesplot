@@ -3,7 +3,11 @@
 Government bond yields against public debt, TTM GDP, and interest outlays, for Canada and the
 United States, and when asked for the United Kingdom, Germany, France, Portugal, Italy, Spain, the Netherlands, Japan, Australia,
 Finland, Ireland, Denmark and Norway, on one two-axis chart per country. The data come from their sources each time: Statistics Canada,
-the Bank of Canada, FRED,
+the Bank of Canada, FRED (read through its API, which needs a free key of your own, read from the environment variable
+`FRED_API_KEY`: since December 2026 FRED's graph download refuses programs, so without a key FRED's series are drawn
+from the history built into the program, with a warning; the web page asks FRED nothing and draws them from that
+history, which a daily job brings up to date. This product uses the FRED® API but is not endorsed or certified by the
+Federal Reserve Bank of St. Louis: [FRED® API Terms of Use](https://fred.stlouisfed.org/docs/api/terms_of_use.html)),
 the U.S. Treasury and the U.S. Census Bureau; the Bank of England and the Office for National
 Statistics for the UK; the Deutsche Bundesbank, the ECB and Eurostat for Germany; FRED (the OECD's
 10-year yield and national price index), the ECB and Eurostat for France, Portugal, Italy, Spain, the Netherlands, Finland

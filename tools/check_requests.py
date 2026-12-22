@@ -41,6 +41,15 @@ returned without its request, so no copy of it holds the key; a 429 is the host 
 answering, asked nothing more in the drawing, and marks it down until its day (UTC) ends,
 so the next drawing asks it nothing either (its terms: nothing asked after a 429).
 
+Then FRED's API (54.20, decision 232), the server standing in for it, with a test key: its JSON read as the
+graph CSV's frame (the rows before the first value and after the last left out, a holiday's kept),
+the key in the address and nowhere in what is printed; a start asked as ``observation_start``; an
+error it names (400) raised with its message, the key taken out; a 429 is FRED not answering, asked
+nothing more in the drawing. Without a key, Akamai's refusal of the graph CSV (a 403 from
+``AkamaiGHost``) is a bot check: FRED asked nothing more in the drawing. With FRED not asked (the
+web page, ``http.ask_fred_live``): nothing asked, a series not baked refused, a baked one its bake.
+The rest of these checks read FRED's graph CSV, the machine's own key (Terry's on Buddug) set aside.
+
 Then Cloudflare's challenge (9.15), the server standing in for Statistics Canada's host, checked
 once a day: met by a ZIP's address (``http.CHALLENGED_APART``) it is the ZIP's own, so the host is
 asked again in the drawing and not marked down for the day; met by any other of its addresses, the
@@ -57,6 +66,7 @@ from __future__ import annotations
 
 import contextlib
 import io
+import json
 import pickle
 import socket
 import struct
@@ -69,9 +79,12 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from ratesplot import config, http  # noqa: E402
+import pandas as pd  # noqa: E402
+
+from ratesplot import baked, config, http, us_data  # noqa: E402
 
 RESULTS: list[bool] = []
+API_TEST_KEY = "test-key-5420"
 TIMEOUT = 1  # the program's timeout here, in seconds (90 in use)
 
 
@@ -133,6 +146,18 @@ class Server:
             connection.sendall(b"HTTP/1.1 403 Forbidden\r\nCf-Mitigated: challenge\r\nContent-Type: text/html\r\n"
                                + f"Content-Length: {len(body)}\r\nConnection: close\r\n\r\n".encode() + body)
             connection.close()
+        elif kind == "akamai":  # Akamai's (54.20): a 403 from its server, its "Access Denied" page
+            body = b"<HTML><HEAD><TITLE>Access Denied</TITLE></HEAD><BODY>You don't have permission</BODY></HTML>"
+            connection.sendall(b"HTTP/1.1 403 Forbidden\r\nServer: AkamaiGHost\r\nContent-Type: text/html\r\n"
+                               + f"Content-Length: {len(body)}\r\nConnection: close\r\n\r\n".encode() + body)
+            connection.close()
+        elif kind == "api":  # FRED's API (54.20): a date before the first value, a holiday, one after the last
+            rows = [("1999-12-01", "."), ("2000-01-03", "1.5"), ("2000-01-04", "."), ("2000-01-05", "1.75"), ("2000-01-06", ".")]
+            body = json.dumps({"observations": [{"date": day, "value": value} for day, value in rows]}).encode()
+            self._send(connection, "200 OK", body, "application/json")
+        elif kind == "apierror":  # FRED's API naming what is wrong, the key in its message
+            body = json.dumps({"error_code": 400, "error_message": f"Bad Request.  The value for variable api_key ({API_TEST_KEY}) is not registered."}).encode()
+            self._send(connection, "400 Bad Request", body, "application/json")
         elif kind in ("404", "503", "429"):
             self._send(connection, {"404": "404 Not Found", "503": "503 Service Unavailable",
                                     "429": "429 Too Many Requests"}[kind], b"")
@@ -323,6 +348,71 @@ def check_webstat(server: Server) -> None:
         http._down_today.pop(host, None)
 
 
+def check_fred_api(server: Server) -> None:
+    """54.20: FRED's API with a key (its answer read as the graph CSV's, the key in the address alone, a 429 FRED down
+    for the drawing); without one, Akamai's refusal FRED down for the drawing; FRED not asked on the web page."""
+    key_reader, api_url = http.fred_api_key, http.FRED_API_URL
+    try:
+        http.FRED_CSV_URL = server.url("ok")  # FRED's host, as the program names it, the server's
+        http.fred_api_key = lambda: API_TEST_KEY
+        http.FRED_API_URL = server.url("api")
+        server.asked.clear()
+        printed = io.StringIO()
+        with contextlib.redirect_stdout(printed):
+            frame = http.fetch_fred_csv("X_api")
+            later = http.fetch_fred_csv("X_api2", since=pd.Timestamp("2000-01-04"))
+        sent = server.last_request.get("api", b"").split(b"\r\n", 1)[0].decode()
+        values = frame.set_index("DATE")["X_api"]
+        check("FRED's API: its answer read as the graph CSV's (from the first value to the last, a holiday kept)",
+              list(values.index.strftime("%Y-%m-%d")) == ["2000-01-03", "2000-01-04", "2000-01-05"]
+              and values.iloc[0] == 1.5 and pd.isna(values.iloc[1]) and values.iloc[2] == 1.75 and list(frame.columns) == ["DATE", "X_api"],
+              values.to_dict())
+        check("... one request a series, the key in its address and nowhere in what is printed",
+              server.asked["api"] == 2 and f"api_key={API_TEST_KEY}" in sent and "series_id=X_api2" in sent
+              and API_TEST_KEY not in printed.getvalue() and "FRED X_api" in printed.getvalue(), (dict(server.asked), printed.getvalue()))
+        check("... a start asked as observation_start", "observation_start=2000-01-04" in sent and len(later) == 3, sent)
+        check("... one series a request for the wait line (12 from the graph CSV without a key)",
+              http.answered_together(http.FRED_HOST, ("fred", "X", "2000-01-04")) == 1)
+        http.FRED_API_URL = server.url("apierror")
+        try:
+            with contextlib.redirect_stdout(io.StringIO()):
+                http.fetch_fred_csv("X_apierror")
+            said = "answered"
+        except Exception as exc:  # noqa: BLE001 - what is raised is checked
+            said = f"{type(exc).__name__}: {exc}"
+        check(f"... an error it names raised with its message, the key taken out ({said})",
+              said.startswith("FredApiError: FRED's API: Bad Request.") and "not registered" in said and API_TEST_KEY not in said, said)
+        http.FRED_API_URL = server.url("429")
+        server.asked.clear()
+        with contextlib.redirect_stdout(io.StringIO()), http.drawing_downloads():
+            first = outcome_of(lambda url: http.fetch_fred_csv("X_429"), "")
+            http.FRED_API_URL = server.url("api")
+            after = outcome_of(lambda url: http.fetch_fred_csv("X_after_429"), "")
+        check(f"... a 429 ({first}): FRED asked nothing more in the drawing ({after})",
+              server.asked["429"] == 1 and server.asked["api"] == 0 and first == after == "HTTPError", dict(server.asked))
+        http.fred_api_key = lambda: None
+        server.asked.clear()
+        with contextlib.redirect_stdout(io.StringIO()), http.drawing_downloads():
+            first = outcome_of(via_urllib, server.url("akamai"))
+            http.FRED_CSV_URL = server.url("ok")
+            after = outcome_of(lambda url: http.fetch_fred_csv("X_after_akamai"), "")
+        check(f"without a key, Akamai's refusal of the graph CSV a bot check ({first}): FRED asked nothing more in the drawing ({after})",
+              server.asked["akamai"] == 1 and server.asked["ok"] == 0 and first == after == "BotCheck", dict(server.asked))
+        http.fred_api_key = lambda: API_TEST_KEY
+        http.ask_fred_live(False)
+        server.asked.clear()
+        with contextlib.redirect_stdout(io.StringIO()):
+            refused = outcome_of(lambda url: http.fetch_fred_csv("X_api"), "")
+            series = us_data.fred_series("DGS10", revised=False).set_index("DATE")["DGS10"]
+        bake = baked.read_series(us_data.FRED_BAKED_SOURCE, "DGS10")
+        check(f"FRED not asked (the web page): nothing asked, a series not baked refused ({refused}), a baked one its bake alone",
+              not server.asked and refused == "FredNotAsked" and http.fred_api_key is not None
+              and series.index.equals(bake.index) and series.equals(bake.rename("DGS10")), dict(server.asked))
+    finally:
+        http.ask_fred_live(True)
+        http.fred_api_key, http.FRED_API_URL = key_reader, api_url
+
+
 def check_challenged_apart(server: Server) -> None:
     """9.15: a bot check met by a Statistics Canada ZIP's address is the ZIP's, not its host's; one met elsewhere marks the host.
 
@@ -357,12 +447,17 @@ def main() -> int:
     http._download_cache = None
     http._copies_folder = None
     http.HTTP_TIMEOUT_SECONDS = TIMEOUT  # FRED's reader reads it at each request
+    machine_key = http.fred_api_key
+    http.fred_api_key = lambda: None  # FRED's graph CSV, as these checks were written for (54.20): not this machine's key
     server = Server()
     print(f"[requests] a server on 127.0.0.1:{server.port}; the program's timeout {TIMEOUT} s")
     check_retries(server)
     check_hosts(server, Server())
     check_reused_line(server)
     check_webstat(server)
+    http.fred_api_key = machine_key
+    check_fred_api(server)
+    http.fred_api_key = lambda: None
     check_challenged_apart(server)
     passed = sum(RESULTS)
     print(f"[requests] {passed} of {len(RESULTS)} checks passed")

@@ -69,6 +69,9 @@ jobs:
           # The Banque de France's Webstat answers only with a key (9.14): the repository's secret, which
           # GitHub keeps out of the log; ratesplot.http.webstat_key reads it.
           WEBSTAT_API_KEY: ${{ secrets.WEBSTAT_API_KEY }}
+          # FRED's graph CSV refuses programs (Akamai's check, from 2026-12-18 or 19): its API, with Terry's own key (54.20,
+          # decision 232), the repository's secret; ratesplot.http.fred_api_key reads it, and it never reaches the log.
+          FRED_API_KEY: ${{ secrets.FRED_API_KEY }}
         run: |
           set +e
           python tools/rebake.py --out "$RUNNER_TEMP/rebake" $CENSUS

@@ -43,7 +43,7 @@ from .config import (
     macro_column_kind,
 )
 from .frames import at_quarter_end
-from .http import download_cache_on, downloads_of, fetch_fred_csv, fetch_fred_together, fred_key
+from .http import download_cache_on, downloads_of, fetch_fred_csv, fetch_fred_together, fred_asked_live, fred_key
 from .joins import carried as carried_onto_rows
 from .latest import extend_us_federal_debt, observed_through, project_to_now
 from .us_archive_data import EMBEDDED_US_DEBT_BY_LEVEL
@@ -164,7 +164,9 @@ def fred_series(series_id: str, *, revised: bool, stopped: pd.Timestamp | None =
     FRED lists without a value (its holidays) are kept, as in a whole
     download: the yields' gap-filling counts them (``_US_YIELD_FILL_ROWS``).
     Measured 2026-10-22: the bake joined to its recent part is FRED's whole
-    answer, row for row.
+    answer, row for row. On the web page, which asks FRED nothing (batch 54.20,
+    ``http.ask_fred_live``), the bake alone, as the daily job leaves it, with no
+    request and no warning.
     """
 
     def fetch(since: pd.Timestamp | None) -> pd.Series:
@@ -173,7 +175,7 @@ def fred_series(series_id: str, *, revised: bool, stopped: pd.Timestamp | None =
 
     values = with_recent_part(
         FRED_BAKED_SOURCE, series_id, f"FRED {series_id}", fetch, RECENT_PART_REVISED if revised else RECENT_PART_UNREVISED,
-        stopped=stopped,
+        stopped=stopped, bake_only=not fred_asked_live(),
     )
     return values.rename(series_id).rename_axis(DATE_COLUMN).reset_index()
 
@@ -196,7 +198,7 @@ def _ahead_wanted(series: Iterable[tuple[str, bool] | tuple[str, bool, pd.Timest
     wanted = []
     for series_id, revised, *stopped in series:
         start = recent_start(FRED_BAKED_SOURCE, series_id, RECENT_PART_REVISED if revised else RECENT_PART_UNREVISED,
-                             stopped=stopped[0] if stopped else None)
+                             stopped=stopped[0] if stopped else None, bake_only=not fred_asked_live())
         if start is not None:
             wanted.append((series_id, start))
     return wanted

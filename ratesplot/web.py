@@ -192,6 +192,8 @@ from .config import (  # noqa: E402
     DEFAULT_REGRESSION_TOLERANCE_PCT,
     DOWNLOAD_MAX_AGE_SECONDS,
     EARLIEST_DATE,
+    FRED_NOTICE,
+    FRED_TERMS_URL,
     MARKET_TIMEZONE,
     NATIONS,
     PHONE_CANVAS_PX,
@@ -333,6 +335,12 @@ PAGE_SUMMARY = (
     "each change redraws them."
 )
 _SCRIPT_NAME = "ratesplot.py"
+# FRED's notice (batch 54.20, decision 232; its terms of use ask an application for others to show it), at the page's
+# foot: the page draws FRED's series from the daily bake, which the daily job reads through FRED's API.
+FRED_PAGE_NOTE = (
+    "FRED's series are drawn from RatesPlot's copy of them, brought up to date each day. "
+    f"{FRED_NOTICE} [FRED® API Terms of Use]({FRED_TERMS_URL})."
+)
 # Go's tip (batch 34.1): the window's Go opens the page in the browser
 # (``gui._GO_TIP``); the page's opens a second tab of itself.
 _GO_HELP = "Open this chart in a new tab, a copy that goes on by itself; this tab is left as it is."
@@ -1536,6 +1544,8 @@ def _use_market_time_zone() -> None:
 
 _use_market_time_zone()
 http.enable_download_cache(max_age_seconds=DOWNLOAD_MAX_AGE_SECONDS)
+# FRED asked nothing (batch 54.20, decision 232): its series drawn from the daily bake, read again as the cloud pulls it.
+http.ask_fred_live(False)
 # Their folder's pass (batch 41.2) says nothing unless it meets an error: then a line in the server's log.
 _COPIES_NOTE = http.enable_last_good_copies()
 if _COPIES_NOTE:
@@ -3309,6 +3319,7 @@ def main() -> None:
 
     with st.expander("Every option, as the command line spells it"):
         st.code(help_epilog(), language=None)
+    st.caption(FRED_PAGE_NOTE)
     # The last good chart drawn with a curve on it, kept if the box is ticked
     # as the visit ends (batches 24.6 and 34.2, ``kept_line``): its line is
     # the address's. On every run, so its script knows the box. At the page's

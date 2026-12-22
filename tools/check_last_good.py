@@ -647,6 +647,10 @@ def check_zip_challenge() -> None:
 def main() -> int:
     # web's import turned on the page's memory cache, which would answer pass 2 from pass 1.
     http._download_cache = None
+    # And it set FRED not asked (54.20), as on the page: these checks ask it, of its graph CSV, which the stand-ins of
+    # urlopen answer as, whatever key this machine has.
+    http.ask_fred_live(True)
+    http.fred_api_key = lambda: None
     requests.Session.post = refused_post  # type: ignore[assignment]
     temp_folders.begin(temp_folders.keep_asked())
     print("[last good] the copies pruned (41.2), in a made-up folder")
