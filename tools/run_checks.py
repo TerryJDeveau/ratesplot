@@ -32,8 +32,9 @@ DRAWN, PAGE, WINDOW, REAL, MADE_UP = 4, 3, 4, 8, 6  # parts of each
 
 
 def jobs(log: Path, main: str, cli_before: Path | None, cache: Path, against: Path | None) -> list[tuple[str, int, str | None, list[str]]]:
-    """(name, slots, the job it waits for, command), the longest chains first."""
+    """(name, slots, the job it waits for (ending in _: every other job so begun), command), the longest chains first."""
     found = [*((f"gui_{i}", 1, None, ["verify_gui.py", "--place", "+988+-3800", "--part", f"{i}/{WINDOW}"]) for i in range(1, WINDOW + 1)),
+             ("gui_alone", 1, "gui_", ["verify_gui.py", "--place", "+988+-3800", "--only", "window", "--group", "wheel,batch35"]),
              ("tree", 1, None, ["regress_charts.py", f"{log}/export", "--commit", main, "--only", "default", "--cache", str(cache)])]
     for i in range(1, MADE_UP + 1):
         found.append((f"synth_{i}", 1, None, ["regress_charts.py", f"{log}/synth_after", "--synthetic", "--cache",
@@ -95,7 +96,8 @@ def main() -> int:
         free = args.slots - sum(slots for _process, slots, _began in running.values())
         for job in list(waiting):
             name, slots, after, command = job
-            if min(slots, args.slots) <= free and (after is None or after in ended or after not in names):
+            before = {other for other in names if other != name and (other.startswith(after) if after.endswith("_") else other == after)} if after else set()
+            if min(slots, args.slots) <= free and before <= ended.keys():
                 waiting.remove(job)
                 free -= slots
                 flags = getattr(subprocess, "BELOW_NORMAL_PRIORITY_CLASS", 0) if not name.startswith("gui") else 0  # Windows' alone
