@@ -22,6 +22,12 @@ At the start it draws GDP, aggregate public debt and interest on the right axis,
 - [Population](?help=population): the Bureau of Economic Analysis' population, quarterly from 1947, from FRED.
 - [Latest values](?help=latest-values): for the days FRED doesn't have yet, the Treasury's own daily yields, and its daily Debt to the Penny for federal debt; then the day's yields quoted by CNBC's feed, their time given in New York time.
 
+## FRED
+
+Most of these series, and some of the other nations', are read from FRED, the Federal Reserve Bank of St. Louis' database. Since December 2026 its graph download refuses programs, so the program reads FRED through its API, which takes a key of your own: free from FRED ([its API keys](https://fred.stlouisfed.org/docs/api/api_key.html)), put in the environment variable `FRED_API_KEY`. Without one, FRED's series are drawn to the last values of the program's own copy of their history. The web page asks FRED nothing: it draws FRED's series from that copy, which RatesPlot brings up to date each day.
+
+This product uses the FRED® API but is not endorsed or certified by the Federal Reserve Bank of St. Louis. [FRED® API Terms of Use](https://fred.stlouisfed.org/docs/api/terms_of_use.html).
+
 ## Its own controls
 
 Under the U.S. chart in the window, and under "United States only" on the page, are the controls that set its chart alone: the yield terms, spreads, policy rates and mortgage terms it draws (only those it has are offered), the prime rate's margin, its levels of government, and the [limits of its axes](?help=limits): Min and Max on the left, Top and Bottom on the right, in $ unless another currency is named by its code (CAD20t). On the command line each is written after the U.S. prefix, `--us:`, as in `--us:max:8` or `--us:yields:2y,10y`.
