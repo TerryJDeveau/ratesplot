@@ -207,7 +207,6 @@ from .export import EXPORT_CHOICES, IMAGE_FORMATS, MIME_TYPES  # noqa: E402
 from .frontend import (  # noqa: E402
     ADDRESS_KEY,
     blank_date_words,
-    AFTER_ITS_LISTS,
     BACK_HELP,
     COMMAND_LINE_HELP,
     COMMAND_LINE_LABEL,
@@ -2488,8 +2487,7 @@ def _controls() -> None:
             option.turns_on: option for option in members if option.kind is Kind.VALUE and option.turns_on in names
         }
         values = [option for option in members if option.kind is Kind.VALUE and option not in attached.values()]
-        flags = [option for option in members if option.kind is not Kind.VALUE and option.name not in AFTER_ITS_LISTS]
-        after_lists = [option for option in members if option.kind is not Kind.VALUE and option.name in AFTER_ITS_LISTS]
+        flags = [option for option in members if option.kind is not Kind.VALUE]
         # A box on another's line (54.3's page layout: "Base = total of tab nations" beside "Base nation", above the
         # base's list, as in the window): laid out with that box, where it is in the block.
         hosts = {option.name for option in flags}
@@ -2547,10 +2545,6 @@ def _controls() -> None:
                 _choices_control(bar, option)
             elif option.editor == "size":
                 _size_control(bar, option)
-        # TTM % change after the comparison's measures, as in the window (batch 52.2).
-        row = bar.container(horizontal=True, wrap=True) if after_lists else None
-        for option in after_lists:
-            _flag_control(row, option)
     # Only a ticked nation's section, as the window shows a tab only for a
     # ticked nation (batch 28.1). Terry, 2026-10-26: "remove the national
     # sub-panel from the interface completely, if the box isn't ticked, as

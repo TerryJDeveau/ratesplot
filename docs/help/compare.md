@@ -40,7 +40,7 @@ Ticking **Base = total of tab nations**, on Base nation's line and in place of i
 
 ## TTM % change
 
-Ticking **TTM % change**, first in the block Comparison chart, above the measure's boxes, compares each nation's change over the twelve months to each date in place of the measure itself: its value against its value on the same calendar day a year before (28 February for 29 February), a stepped series' the value then in force:
+Ticking **TTM % change**, in a block of its own, General options, after the comparison's other blocks, compares each nation's change over the twelve months to each date in place of the measure itself: its value against its value on the same calendar day a year before (28 February for 29 February), a stepped series' the value then in force:
 
 - a measure in percent (a yield, the policy rate, inflation, debt or interest as a share of GDP under [As % of GDP](?help=percent-of-gdp)): the change in percentage points, "+0.25%" where it rose by a quarter of a point;
 - a spread: the change in basis points, "+25 pts" where it rose by a quarter of a point;

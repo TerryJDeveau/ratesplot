@@ -1190,15 +1190,19 @@ def gui_title() -> str:
 
 
 def check_batch473(check: Check) -> None:
-    """Batch 47.3 (decision 159): “TTM % change” on the tab Compare; written. Since batch 52.2 after the measure's boxes, as in the window."""
+    """Batch 47.3 (decision 159): “TTM % change” on the tab Compare; written. Since 54.12 in a block of its own, General options, as in the window."""
     at = new_page("--com --e:2026-09-01")
     at.session_state["tab"] = "Compare"  # as a click on its tab leaves it
     at.run()
     keys = [box.key for box in at.checkbox if box.key]
     measures = [index for index, key in enumerate(keys) if key.startswith("choice:compare-measure:")]
-    check("on the tab Compare, “TTM % change” after the measure's boxes (batch 52.2) and before the base nation, unticked and live",
-          "flag:ttm" in keys and measures and max(measures) < keys.index("flag:ttm") < keys.index("flag:base")
-          and not at.checkbox(key="flag:ttm").value and not at.checkbox(key="flag:ttm").disabled, keys[:12])
+    units = [index for index, key in enumerate(keys) if key.startswith("flag:compare-")]
+    heads = [head.value for head in at.sidebar.subheader]
+    check("54.12: on the tab Compare, “TTM % change” under its own heading “General options”, after the comparison's "
+          "measure, base nation and Measure, unticked and live",
+          "flag:ttm" in keys and measures and units and max(measures) < keys.index("flag:base") < max(units) < keys.index("flag:ttm")
+          and "General options" in heads and heads.index("General options") == heads.index("Comparison chart") + 2
+          and not at.checkbox(key="flag:ttm").value and not at.checkbox(key="flag:ttm").disabled, (keys[:12], heads))
     at.checkbox(key="flag:ttm").check()
     at.run()
     check("ticked: no exception, --ttm in the address", not at.exception and "--ttm" in address(at).split(), (at.exception, address(at)))

@@ -3352,14 +3352,24 @@ def check_batch512(check: Check) -> None:
 
 
 def check_batch473(check: Check) -> None:
-    """Batch 47.3 (decision 159): “TTM % change” in the comparison's block, first (a block's boxes before its lists); the chart's curves made TTM changes."""
+    """Batch 47.3 (decision 159): “TTM % change” on the tab Compare, since 54.12 in a block of its own, General options; the chart's curves made TTM changes."""
     with window(f"-c -u -s:2015 --com {END}") as w:
         app = w.app
         app.notebook.select(app.tabs["compare"])
         w.pump(5)
         box = app.flag_boxes["ttm"]
-        check("“TTM % change” in the comparison's block, unticked and live", str(box).startswith(str(app.block_frames["compare"]))
-              and not app.flag_vars["ttm"].get() and enabled(box), str(box))
+        frames = list(app.block_frames)
+        general = app.block_frames["general"]
+        shown = [key for key, frame in app.block_frames.items() if frame.winfo_manager()]
+        check("54.12: “TTM % change” in its own block “General options”, after the comparison's, unticked and live",
+              str(box).startswith(str(general)) and general.cget("text") == "General options"
+              and frames.index("general") == frames.index("compare-units") + 1 and "general" in shown
+              and not app.flag_vars["ttm"].get() and enabled(box), (str(box), frames, shown))
+        app.notebook.select(app.tabs["cdn"])
+        w.pump(5)
+        check("54.12: on Canada's tab no General options (until 54.17)", not general.winfo_manager())
+        app.notebook.select(app.tabs["compare"])
+        w.pump(5)
         w.tick("ttm", True)
         w.settle()
         figure = app.figures["compare"][0]

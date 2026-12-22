@@ -1339,14 +1339,14 @@ OPTIONS: tuple[Option, ...] = (
     ),
     # Batch 47.3 (Terry's item 4 of 2026-11-17, decision 154): "TTM % change",
     # each nation's change over the twelve months to each date compared in
-    # place of the measure (``compare._ttm_change``); a flag, off until named,
-    # first in the comparison's block (a block's boxes come before its lists,
-    # in the window and on the page). At least "ttm".
+    # place of the measure (``compare._ttm_change``); a flag, off until named.
+    # In a block of its own, General options (batch 54.12, ``frontend.CONTROL_BLOCKS``), after the comparison's
+    # blocks; from 52.2 to 9.50 after the measure's lists in the comparison's. At least "ttm".
     Option(
         "ttm", Kind.FLAG, ("ttm",), "compare", "--ttm / --no-ttm",
         "each nation's change over the twelve\nmonths to each date compared: % for an\n"
         "amount, an exchange rate, the price\nindex or the population, percentage\npoints for a rate",
-        names=("ttm",), shortest=3, label="TTM % change", topic="compare",
+        names=("ttm",), shortest=3, label="TTM % change", panel="general", topic="compare",
     ),
     # Batch 51.2 (Terry, 2026-12-01, decision 199): the Compare tab's own As % of GDP, Per capita and Inflation
     # adjusted, apart from the nations' Measure block, which then acts on the nations' charts alone. Flags with a
