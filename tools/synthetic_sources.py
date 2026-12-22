@@ -1520,6 +1520,9 @@ def synth(key: tuple):
     if key[0] == "fred":
         return fred(key[1])
     tag, url, params = key
+    if "raw.githubusercontent.com/" in url:  # the page's (9.48): the synthetic bake's own file, so none newer
+        baked = importlib.import_module("ratesplot.baked")
+        return _response(baked.data_file(*url.removesuffix(".csv").rsplit("/", 2)[1:]).read_bytes())
     if "bankofcanada.ca/valet" in url:
         return _response(valet(url, params))
     if "statcan.gc.ca/n1/tbl/csv/" in url:

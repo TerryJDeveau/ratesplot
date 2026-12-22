@@ -204,6 +204,14 @@ FRED_KEY_VARIABLE = "FRED_API_KEY"
 # What FRED's terms of use ask an application for others to show, and the terms, linked beside it (the page, the help).
 FRED_NOTICE = "This product uses the FRED® API but is not endorsed or certified by the Federal Reserve Bank of St. Louis."
 FRED_TERMS_URL = "https://fred.stlouisfed.org/docs/api/terms_of_use.html"
+# The daily job's bake of a series as the repository on GitHub holds it now (54.20's page part, 9.48; public, no key):
+# the web page reads FRED's series there (``baked.newer_published``), since the cloud does not pull the job's commits
+# into the page's own copy (found live 2026-12-22), which stays as its last Reboot left it. Each file answered in about
+# 0.1 s (all 71 in 9.0 s, Buddug, 2026-12-22); GitHub lets a copy of one stand for 5 minutes. The page has the deployed
+# file to fall back on, so a hanging answer is not waited for long.
+PUBLISHED_BAKE_URL = "https://raw.githubusercontent.com/TerryJDeveau/ratesplot/main/ratesplot/data/{source}/{code}.csv"
+GITHUB_RAW_HOST = "raw.githubusercontent.com"
+PUBLISHED_BAKE_TIMEOUT_SECONDS = 10
 BOC_GROUP_URL = "https://www.bankofcanada.ca/valet/observations/group/{group}/csv"
 BOC_SERIES_URL = "https://www.bankofcanada.ca/valet/observations/{series_code}/csv"
 STATCAN_TABLE_URL = "https://www150.statcan.gc.ca/n1/tbl/csv/{table_id}-eng.zip"
@@ -320,6 +328,7 @@ SOURCE_NAMES = {
     "stats.bis.org": "BIS",
     "data.ssb.no": "Statistics Norway",
     "www.federalreserve.gov": "Federal Reserve",
+    GITHUB_RAW_HOST: "GitHub",
 }
 
 _BROWSER_HEADERS = {
@@ -367,6 +376,8 @@ JP_SESSION = requests.Session()
 # headers, as the probe of 2026-12-01 asked them; the ABS's data API with the one header it documents for its CSV
 # answer, as the probe asked it. Never varied.
 AU_SESSION = requests.Session()
+# The daily bake read from GitHub (9.48), with python-requests' own headers.
+GITHUB_SESSION = requests.Session()
 ABS_API_SESSION = requests.Session()
 ABS_API_SESSION.headers.update({"Accept": "application/vnd.sdmx.data+csv"})
 # Statistics Denmark (batch 14.3, decision 212): a session of its own with python-requests' own headers, as it was

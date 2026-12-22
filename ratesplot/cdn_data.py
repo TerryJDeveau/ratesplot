@@ -53,7 +53,7 @@ from .cdn_archive_data import (
     EMBEDDED_CDN_INTEREST_HISTORY_BY_LEVEL,
     EMBEDDED_CDN_POPULATION_HISTORY,
 )
-from .baked import frame_with_recent_part, read_series, with_recent_part
+from .baked import frame_with_recent_part, newer_published, read_series, with_recent_part
 from .cdn_hist_yields import build_cdn_hist_yields
 from .config import (
     ARCHIVED_CDN_PAYMENTS_VECTORS,
@@ -649,11 +649,12 @@ def _valet_stand_in(series_code: str, since: pd.Timestamp) -> pd.Series:
 
 
 def _fred_stand_in(series_id: str, factor: float, since: pd.Timestamp) -> pd.Series:
-    """A FRED series from ``since``'s period on, times ``factor`` (``http.fetch_fred_csv``); on the web page, which asks FRED nothing, its bake's (54.20)."""
+    """A FRED series from ``since``'s period on, times ``factor`` (``http.fetch_fred_csv``); on the web page, which asks FRED nothing, its newest bake's (54.20, ``baked.newer_published``)."""
     if not fred_asked_live():
         baked = read_series(FRED_BAKED_SOURCE, series_id)
         if baked is not None:
-            return baked.loc[baked.index >= since] * factor
+            newest = newer_published(FRED_BAKED_SOURCE, series_id, f"FRED {series_id}", baked)
+            return newest.loc[newest.index >= since] * factor
     return fetch_fred_csv(series_id, since=since).set_index(DATE_COLUMN)[series_id] * factor
 
 

@@ -78,8 +78,8 @@ from typing import TYPE_CHECKING
 
 import pandas as pd
 
-from .config import DEFAULT_CANVAS_PX, PlotConfig
-from .http import always_asked, answered_together, asking_for, download_is_kept, host_of
+from .config import DEFAULT_CANVAS_PX, GITHUB_RAW_HOST, PlotConfig
+from .http import FRED_HOST, always_asked, answered_together, asking_for, download_is_kept, fred_asked_live, host_of
 
 if TYPE_CHECKING:
     from .http import _Drawing
@@ -131,6 +131,8 @@ _STARTING_HOST_SECONDS = {
     # Norway's table (0.6 s and 1.3 s when it was added, 2026-12-15).
     "stats.bis.org": 1.3,
     "data.ssb.no": 2.2,
+    # The daily bake of FRED's series, which the web page reads there (9.48): the median of 71 files, 2026-12-22.
+    GITHUB_RAW_HOST: 0.1,
 }
 _UNKNOWN_HOST_SECONDS = 1.0
 # How many requests each nation's default chart asks of each host: counted in the cold drawing of all fifteen nations'
@@ -152,6 +154,13 @@ _STARTING_ASKED = {
     "dk": {"data-api.ecb.europa.eu": 1, "ec.europa.eu": 4},
     "no": {"fred.stlouisfed.org": 1, "ec.europa.eu": 3},
 }
+
+
+def _asked_in_place(host: str) -> str:
+    """The host a starting count's requests to ``host`` go to: GitHub, a request a series, for FRED's where FRED is not asked (the web page, 9.48)."""
+    return GITHUB_RAW_HOST if host == FRED_HOST and not fred_asked_live() else host
+
+
 # The nation whose FRED series are asked first, on their own, as a drawing begins (``plotting.us_fred_ahead``).
 _ASKED_FIRST = "us"
 # A request counted, its key not known: None, or this where its host answers several at once but not it (a series FRED
@@ -494,6 +503,7 @@ class Figures:
                 if known is None:
                     taught = self._asked_options.get(nation, frozenset())
                     for host, count in (self.asked.get(nation, {}) if live else {}).items():
+                        host = _asked_in_place(host)
                         if host not in listed_hosts:  # there the list names them, and the table those asked alone
                             counted(nation, host, count)
                     added = {option for option in options if live and option not in taught}
@@ -507,6 +517,7 @@ class Figures:
                     added = set(options - taught) if live else set()
                 for option in sorted(added):
                     for host, count, kind in _STARTING_OPTION_ASKED.get(option, {}).get(nation, []):
+                        host = _asked_in_place(host)
                         if option not in taught or host in listed_hosts:
                             counted(nation, host, count, kind)
                 for key in lists:
