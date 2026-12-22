@@ -2383,8 +2383,9 @@ def check_batch31(check: Check) -> None:
           and exports[0].proto.label == "Export chart" and exports[0].proto.help == web.EXPORT_HELP,
           [(b.proto.label, b.proto.help) for b in exports])
     # 31.1: the sidebar width's keeper, whose script puts back the width kept while the box is unticked (AppTest runs no script).
-    # 2026-11-11 (Terry): the keeper also widens the sidebar past Streamlit's 600 px, to 800.
-    wider = {"widerKey": "ratesplotSidebarWidth", "streamlitWidest": 600, "widest": 800}
+    # 2026-11-11 (Terry): the keeper also widens the sidebar past Streamlit's 600 px, to 800; since 54.11 to the browser
+    # window less the charts' 300 px, never under Streamlit's own widest.
+    wider = {"widerKey": "ratesplotSidebarWidth", "streamlitWidest": 600, "streamlitShare": 0.9, "minCharts": 300}
     check("31.1: the sidebar width's keeper laid out, told the box is ticked",
           sidebar_keeper(at) == {"remember": True, "key": "sidebarWidth", **wider}, sidebar_keeper(at))
     at.checkbox(key="remember").uncheck().run()
@@ -2394,9 +2395,18 @@ def check_batch31(check: Check) -> None:
     check("ticked again: told so", sidebar_keeper(at) == {"remember": True, "key": "sidebarWidth", **wider}, sidebar_keeper(at))
     check("the line under the box names the width", any("sidebar's width" in caption.value for caption in at.sidebar.caption))
     rules = [element.proto.body for element in at.get("html") if "stSidebar" in element.proto.body]
-    check("the open sidebar's widest raised to 800 px (2026-11-11)", len(rules) == 1
-          and 'section[data-testid="stSidebar"][aria-expanded="true"] { max-width: min(800px, 90vw) !important; }' in rules[0],
-          [rule[-160:] for rule in rules])
+    check("54.11: the open sidebar's widest the window less the charts' 300 px, never under Streamlit's own", len(rules) == 1
+          and ('section[data-testid="stSidebar"][aria-expanded="true"] { max-width: max(min(600px, 90vw), 100vw - 300px) '
+               '!important; }') in rules[0], [rule[-160:] for rule in rules])
+    # The rule worked out (the script's ``widest`` is the same expression): Streamlit's own in a narrow window.
+    widths = {window: web.sidebar_widest(window) for window in (500, 800, 900, 1280, 1920, 2560)}
+    check("54.11: the widest in windows 500 to 2560 px: 450, 600, 600, 980, 1620, 2260",
+          widths == {500: 450, 800: 600, 900: 600, 1280: 980, 1920: 1620, 2560: 2260}, widths)
+    script = web._SIDEBAR_JS
+    check("54.11: the script widens to its rule, read at each drag",
+          "Math.max(Math.min(streamlitWidest, Math.floor(window.innerWidth * streamlitShare)),\n"
+          "                                window.innerWidth - minCharts)" in script
+          and "Math.min(width, widest())" in script and "Math.min(width, widest," not in script, script[script.index("const widest"):][:200])
     bad = new_page("-c --start:nonsense")
     check("laid out with no chart drawn too", sidebar_keeper(bad) is not None, sidebar_keeper(bad))
 

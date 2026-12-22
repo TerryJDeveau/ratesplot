@@ -212,6 +212,10 @@ ON_ITS_LINE = {"base-total": "base"}
 # A block's boxes laid out after its lists on the page, as the window has them (batch 52.2; Terry, 2026-12-08: TTM %
 # change "following the BOP block", as in the window's Compare tab). Every other block's boxes come first.
 AFTER_ITS_LISTS = frozenset({"ttm"})
+# The least the charts keep beside the controls, in pixels: in the window beside its column (Terry, 2026-10-08: its
+# width adjustable), and on the page beside the sidebar dragged wide (batch 54.11; Terry, 2026-12-17: "I would like to
+# be able to widen the left panel even more, as I can in the desktop window").
+MIN_CHARTS_PX = 300
 
 
 def block_shown(key: str, tab: str | None) -> bool:

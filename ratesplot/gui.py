@@ -162,6 +162,7 @@ from .frontend import (
     LIMITS_HELP,
     LIMITS_TOPIC,
     MASTER,
+    MIN_CHARTS_PX,
     NATION_OPTIONS,
     DATES_TOPIC,
     REFRESH_HELP,
@@ -323,9 +324,9 @@ _GEOMETRY_PATTERN = re.compile(r"^(\d+)x(\d+)\+(-?\d+)\+(-?\d+)$")
 _TITLE_BAR_PX = 30
 _MIN_TITLE_ON_SCREEN_PX = 100
 # The column's handle (Terry, 2026-10-08: its width adjustable): the handle's
-# width, and the least the charts keep beside it.
+# width, and the least the charts keep beside it (the page's too, batch 54.11).
 _SASH_PX = 6
-_MIN_CHARTS_PX = 300
+_MIN_CHARTS_PX = MIN_CHARTS_PX
 # The controls' frame's padding in the column.
 _PANEL_PAD_PX = 8
 # The columns of a block's controls this far apart (``_Flow``).
