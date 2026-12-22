@@ -26,7 +26,7 @@ once more only for a dropped connection or a server error, and a source that doe
 answer (a timeout, a refused connection, an outage page, a bot check) asked nothing more
 in the run, each of its other series failed with it. But the ECB, which failed five runs of
 six from 2026-12-17 to 12-22 (54.33): asked for a flow's series in one request, each made
-again after a pause if it is not answered, and once more after every other source, a series
+again if it is not answered for some minutes, and again after every other source, a series
 it still does not give taken from its stand-in (``ecb_second_pass``; ``ratesplot.ecb_stand_ins``).
 
 Last, the U.S. Census's state and local debt (plan item 23.3, ``bake_census``): the Census

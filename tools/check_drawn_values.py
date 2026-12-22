@@ -117,6 +117,7 @@ from ratesplot.de_archive_data import (  # noqa: E402
 from ratesplot.cdn_archive_data import EMBEDDED_CDN_POPULATION_HISTORY  # noqa: E402
 from ratesplot.config import (  # noqa: E402
     ECB_BAKE_TIMEOUT_SECONDS,
+    ECB_HOST,
     BOC_FINANCIAL_MARKET_TABLE,
     DAILY_YIELD_GAP,
     POPULATION_LABEL,
@@ -447,7 +448,14 @@ def ecb(flow: str, key: str, unit: str, **kwargs) -> Source:
     # with every other of its flow, in one request (54.33), which the cases share: the ECB is slow to answer any.
     def read() -> pd.Series:
         keys = [other for each, other, _unit in ecb_baked_series().values() if each == flow]
-        return _clean(de_data.ecb_download_together(flow, keys, unit, timeout=ECB_BAKE_TIMEOUT_SECONDS)[key])
+        for tries_left in range(5, -1, -1):  # as the bake does: a request that hangs is made again (``bake._ecb_by_flow``)
+            try:
+                return _clean(de_data.ecb_download_together(flow, keys, unit, timeout=ECB_BAKE_TIMEOUT_SECONDS)[key])
+            except Exception as failure:  # noqa: BLE001 - the last one is raised
+                if not tries_left or not http.may_pass(failure):
+                    raise
+                http.ask_again(ECB_HOST)
+        raise AssertionError("the last try returns or raises")
 
     return Source(f"ECB {flow}.{key}", read, **kwargs)
 

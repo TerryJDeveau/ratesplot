@@ -81,8 +81,9 @@ from .cdn_data import (
     valet_group_download,
 )
 from .config import (
-    ECB_BAKE_ASKED_AGAIN,
+    ECB_BAKE_PASS_SECONDS,
     ECB_BAKE_PAUSE_SECONDS,
+    ECB_BAKE_SECOND_PASS_SECONDS,
     ECB_BAKE_TIMEOUT_SECONDS,
     ECB_HOST,
     ARCHIVE_BEGIN_MARKER,
@@ -3246,34 +3247,37 @@ def ecb_baked_codes() -> list[str]:
 _ECB_FLOWS_ASKED = ("EST", "FM", "MIR", "GFS", "EON")
 
 
-def _ecb_by_flow(series: dict[str, tuple[str, str, str]]) -> dict[str, pd.Series | Exception]:
+def _ecb_by_flow(series: dict[str, tuple[str, str, str]], seconds: float) -> dict[str, pd.Series | Exception]:
     """Every value of each of ``series`` (``ecb_baked_series``), asked of the ECB a flow at a time (54.33): five requests in place of 48; or the failure.
 
-    A request the ECB does not answer is made once more after a pause,
-    ``ECB_BAKE_ASKED_AGAIN`` times in all; once one has failed twice, the
-    flows after it are asked nothing in this pass (19.3's rule, ``http.host_turn``).
+    A flow the ECB does not answer in ``ECB_BAKE_TIMEOUT_SECONDS`` goes to
+    the end of the line and is asked for again, after a pause, until each is
+    had or ``seconds`` have passed: no request is begun after that, so the
+    pass ends within one wait of it. A refusal of the request itself (a 404)
+    is not made again.
     """
-    found: dict[str, pd.Series | Exception] = {}
     flows: dict[str, dict[str, str]] = {}
     for code, (flow, key, _unit) in series.items():
         flows.setdefault(flow, {})[code] = key
-    again = ECB_BAKE_ASKED_AGAIN
-    for flow in sorted(flows, key=_ECB_FLOWS_ASKED.index):
-        keys, unit = flows[flow], next(unit for each, _key, unit in series.values() if each == flow)
-        answer: dict[str, pd.Series] | Exception
+    units = {flow: unit for flow, _key, unit in series.values()}
+    answers: dict[str, dict[str, pd.Series] | Exception] = {}
+    line = sorted(flows, key=_ECB_FLOWS_ASKED.index)
+    began = time.monotonic()
+    while line and (not answers or time.monotonic() - began < seconds):
+        flow = line.pop(0)
+        if flow in answers:  # asked before, not answered
+            time.sleep(ECB_BAKE_PAUSE_SECONDS)
+        http.ask_again(ECB_HOST)  # another flow's silence is not this one's
         try:
-            answer = ecb_download_together(flow, list(keys.values()), unit, timeout=ECB_BAKE_TIMEOUT_SECONDS)
+            answers[flow] = ecb_download_together(flow, list(flows[flow].values()), units[flow], timeout=ECB_BAKE_TIMEOUT_SECONDS)
         except Exception as failure:  # noqa: BLE001 - reported with each of its series
-            answer = failure
-            if again and http.may_pass(failure):
-                again -= 1
-                print(f"  ECB flow {flow}: {failure}; asked again in {ECB_BAKE_PAUSE_SECONDS} s")
-                time.sleep(ECB_BAKE_PAUSE_SECONDS)
-                http.ask_again(ECB_HOST)
-                try:
-                    answer = ecb_download_together(flow, list(keys.values()), unit, timeout=ECB_BAKE_TIMEOUT_SECONDS)
-                except Exception as second:  # noqa: BLE001 - as above
-                    answer, again = second, 0
+            answers[flow] = failure
+            if http.may_pass(failure):
+                print(f"  ECB flow {flow}: {failure}; to be asked again")
+                line.append(flow)
+    found: dict[str, pd.Series | Exception] = {}
+    for flow, keys in flows.items():
+        answer = answers.get(flow, TimeoutError(f"not asked for: the ECB had taken {seconds:.0f} s over the others"))
         for code, key in keys.items():
             if isinstance(answer, Exception):
                 found[code] = answer
@@ -3299,7 +3303,7 @@ def bake_ecb_history(
     """
     print("Baking the ECB Data Portal's series …")
     series = {code: named for code, named in ecb_baked_series().items() if only is None or code in only}
-    answers = _ecb_by_flow(series)
+    answers = _ecb_by_flow(series, ECB_BAKE_SECOND_PASS_SECONDS if copies else ECB_BAKE_PASS_SECONDS)
     taken: dict[str, str] = {}
     if copies:
         for code, copy in stand_ins(code for code, answer in answers.items() if isinstance(answer, Exception)).items():

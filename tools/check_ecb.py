@@ -7,8 +7,8 @@ Offline, some seconds: the ECB's answers are ``tools/synthetic_sources.py``'s, i
 * When a month's mortgage rates may be out: never after the day the ECB's calendar gives.
 * A drawing: the yearly debt asks nothing; the mortgages nothing while no newer month can be out, then
   one request for every nation's, none again while it is kept.
-* The bake: a request a flow; one not answered made again after a pause; after two silences nothing more
-  asked; a refusal of the request itself not made again.
+* The bake: a request a flow; one not answered made again after the others, until a pass's time is spent, and
+  the pass over within a wait of it; a refusal of the request itself not made again.
 * The stand-ins: only values after the bake's last date; one unlike the bake refused; a rate on the days it changed.
 * The job's second pass: the ECB's own answer first, then the stand-ins; failed only when both are.
 
@@ -20,6 +20,7 @@ Usage (from the project root)::
 from __future__ import annotations
 
 import sys
+import time
 from collections import Counter
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -120,31 +121,66 @@ def check_drawing() -> None:
           not asked and all(each.index[0].year < 2000 for each in debts), dict(asked))
 
 
-def by_flow(*what: object) -> tuple[dict, dict]:
+class Clock:
+    """The bake's ``time``: a pause, and a request that hangs, take no time here but are counted."""
+
+    def __init__(self) -> None:
+        self.now = 0.0
+
+    def monotonic(self) -> float:
+        return self.now
+
+    def sleep(self, seconds: float) -> None:
+        self.now += seconds
+
+
+def by_flow(*what: object, seconds: float = bake.ECB_BAKE_PASS_SECONDS) -> tuple[dict, dict, float]:
+    """The bake's answers with the ECB's next requests met by ``what`` (None: answered), how often each flow was asked, and the seconds taken."""
     silences[:] = what
     asked.clear()
-    with http.drawing_downloads():
-        found = bake._ecb_by_flow(bake.ecb_baked_series())
-    silences.clear()
-    return found, dict(asked)
+    bake.time = clock = Clock()
+    real_get = http.DE_SESSION.get
+
+    def get(url: str, params: dict | None = None, *, timeout: float = 0, **named) -> requests.Response:
+        try:
+            return real_get(url, params, **named)
+        except requests.ReadTimeout:
+            clock.now += timeout
+            raise
+
+    http.DE_SESSION.get = get
+    try:
+        with http.drawing_downloads():
+            found = bake._ecb_by_flow(bake.ecb_baked_series(), seconds)
+    finally:
+        http.DE_SESSION.get, bake.time = real_get, time
+        silences.clear()
+    return found, dict(asked), clock.now
+
+
+def lost_flows(found: dict) -> set[str]:
+    return {code.split(".")[0] for code, each in found.items() if isinstance(each, Exception)}
 
 
 def check_bake() -> None:
     print("The bake")
     http._download_cache = None  # the bake keeps no download: each is asked for
     every = len(bake.ecb_baked_series())
-    found, made = by_flow()
+    found, made, _took = by_flow()
     check(f"{every} series in five requests, one a flow", made == {"EST": 1, "FM": 1, "MIR": 1, "GFS": 1, "EON": 1}, made)
-    check("all had", len(found) == every and not any(isinstance(each, Exception) for each in found.values()))
-    found, made = by_flow(None, silent())
-    check("one silence: that flow asked again, all had", made["FM"] == 2 and sum(made.values()) == 6
-          and not any(isinstance(each, Exception) for each in found.values()), made)
-    found, made = by_flow(None, None, silent(), silent())
-    lost = {code.split(".")[0] for code, each in found.items() if isinstance(each, Exception)}
-    check("two silences: nothing more asked, what came before kept", made == {"EST": 1, "FM": 1, "MIR": 2} and lost == {"MIR", "GFS", "EON"}, (made, lost))
-    found, made = by_flow(404)
-    lost = {code.split(".")[0] for code, each in found.items() if isinstance(each, Exception)}
-    check("a refusal: not asked again, the other flows asked", made["EST"] == 1 and sum(made.values()) == 5 and lost == {"EST"}, (made, lost))
+    check("all had", len(found) == every and not lost_flows(found))
+    found, made, took = by_flow(None, silent())
+    check("one silence: the others asked, then that flow again, all had", made["FM"] == 2 and sum(made.values()) == 6 and not lost_flows(found), made)
+    check("   a wait and a pause", took == bake.ECB_BAKE_TIMEOUT_SECONDS + bake.ECB_BAKE_PAUSE_SECONDS, took)
+    found, made, _took = by_flow(*(silent() for _ in range(6)))
+    check("six silences: all had in the end", sum(made.values()) == 11 and not lost_flows(found), made)
+    for seconds in (bake.ECB_BAKE_PASS_SECONDS, bake.ECB_BAKE_SECOND_PASS_SECONDS):
+        found, made, took = by_flow(*(silent() for _ in range(99)), seconds=seconds)
+        check(f"silent throughout: every flow asked, all lost, over within a wait and a pause of {seconds} s",
+              len(made) == 5 and len(lost_flows(found)) == 5 and seconds <= took <= seconds + bake.ECB_BAKE_TIMEOUT_SECONDS + bake.ECB_BAKE_PAUSE_SECONDS,
+              (made, took))
+    found, made, _took = by_flow(404)
+    check("a refusal: not asked again, the other flows asked", made["EST"] == 1 and sum(made.values()) == 5 and lost_flows(found) == {"EST"}, made)
 
 
 def raised(function, *arguments) -> bool:
@@ -184,9 +220,11 @@ def check_second_pass() -> None:
     written: list[str] = []
     real_write = baked.write_series
     baked.write_series = lambda path, _series, _comment: written.append(path.name)  # nothing written over the bake
+    bake.time = Clock()  # its pauses take no time here
+    bake.ECB_BAKE_SECOND_PASS_SECONDS = 60  # six pauses' worth: the silences themselves are not timed here
     try:
         bake.stand_ins = lambda wanted: {code: (baked.read_series(source, code), "a copy") if code[:3] == "MIR" else ValueError("none") for code in wanted}
-        for silence, expected in (([], {"had": 44, "copied": 0, "failed": 0}), ([silent(), silent()], {"had": 0, "copied": 35, "failed": 9})):
+        for silence, expected in (([], {"had": 44, "copied": 0, "failed": 0}), ([silent() for _ in range(99)], {"had": 0, "copied": 35, "failed": 9})):
             silences[:] = silence
             written.clear()
             with http.drawing_downloads():
@@ -198,13 +236,12 @@ def check_second_pass() -> None:
             check("   the report says so", line is not None and "44 series" in line, line)
         check("nothing failed: nothing asked", rebake.ecb_second_pass([each for each in first if each[1].error is None])[1] is None)
     finally:
-        rebake.bake_ecb_history, bake.stand_ins, baked.write_series = real_bake, real_copies, real_write
+        rebake.bake_ecb_history, bake.stand_ins, baked.write_series, bake.time = real_bake, real_copies, real_write, time
         silences.clear()
 
 
 def main() -> int:
     http.DE_SESSION.get = ecb_get
-    bake.ECB_BAKE_PAUSE_SECONDS = 0
     http.enable_download_cache()
     http._copies_folder = None  # no last good copy: this machine's own answers are not these checks'
     check_joined()
