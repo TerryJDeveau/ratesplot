@@ -45,6 +45,9 @@ from ratesplot import http, web, wait  # noqa: E402
 # series a request), whatever key this machine has.
 http.ask_fred_live(True)
 http.fred_api_key = lambda: None
+# The two requests --payments added until the U.S. trade each month was baked (9.48): the table's one row of requests
+# asked alone, put back so that what counts such a row is still checked.
+wait._STARTING_OPTION_ASKED = {**wait._STARTING_OPTION_ASKED, "payments": {"us": [(http.FRED_HOST, 2, wait._ALONE)]}}
 from ratesplot.cli import parse_args  # noqa: E402
 from ratesplot.config import DEFAULT_CANVAS_PX  # noqa: E402
 

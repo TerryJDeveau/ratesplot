@@ -158,13 +158,12 @@ _ASKED_FIRST = "us"
 # is asked for whole, ``http.answered_together``).
 _ALONE = ("alone",)
 # The requests an option adds to a nation's default chart that cost the most: FRED's, each in a request of its own,
-# 8 to 10 s (measured 2026-12-15, the case terry_1211 of ``tools/wait_audit.py``): with --payments the U.S. trade each
-# month, BOPTEXP and BOPTIMP, asked whole (the trade or the current account's projection reads them); with -p or
-# --population Japan's and Australia's population. Added where the drawing's options add to those that taught the
-# nation's count or its requests (batch 53.4): those hold them already. option -> nation -> [(host, requests, None or
-# _ALONE)]. The U.S. chart's FRED series asked together are not here: a drawing lists them (``Wait``'s ``listed``).
+# 8 to 10 s (measured 2026-12-15, the case terry_1211 of ``tools/wait_audit.py``): with -p or --population Japan's and
+# Australia's population. Added where the drawing's options add to those that taught the nation's count or its requests
+# (batch 53.4): those hold them already. option -> nation -> [(host, requests, None or _ALONE)]. The U.S. chart's FRED
+# series asked together are not here: a drawing lists them (``Wait``'s ``listed``), the U.S. trade each month, BOPTEXP
+# and BOPTIMP, among them since they are baked (9.48; asked whole before, two requests here with --payments).
 _STARTING_OPTION_ASKED: dict[str, dict[str, list[tuple[str, int, tuple | None]]]] = {
-    "payments": {"us": [("fred.stlouisfed.org", 2, _ALONE)]},
     "population": {"jp": [("fred.stlouisfed.org", 1, None)], "au": [("fred.stlouisfed.org", 1, None)]},
 }
 
