@@ -2883,9 +2883,12 @@ def command_line_tokens(payloads: Mapping[str, str], flags: Mapping[str, bool]) 
     # The curves go here, once the values are written: what they say depends on
     # whether those name a series (``_series_tokens``).
     curves_at = len(tokens)
-    # A nation drawn only when asked for, and not asked for, writes nothing
-    # (its fields stay in the window for when it is).
-    written_for = [n for n in NATIONS if n.shown_by_default or flags.get(switch_of(n), False)]
+    # A nation not drawn writes nothing (its fields stay in the window for when it is), so a value the nations drawn
+    # share is written once. With one drawn alone the nations of the default charts count too, so that its value goes
+    # after its code. (Until batch 54.19 Canada and the U.S., drawn or not, counted always; the UK, a default nation
+    # since, would have had --max:9 for the two written twice.)
+    drawn = [n for n in NATIONS if flags.get(switch_of(n), False)]
+    written_for = drawn if len(drawn) > 1 else [n for n in NATIONS if n.shown_by_default or n in drawn]
 
     # The measure and the line labels: each switch that is on, spelled out; the labels, a flag since batch 54.19, where
     # they were written as a switch, when not at their default.
