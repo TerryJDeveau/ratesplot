@@ -1,6 +1,6 @@
 # Latest value for each line (-l)
 
-Each curve's last value written at its end, in the curve's colour, on a white ground, so the chart can be read at its most recent date without the axes.
+Each curve's last value written at its end, in the curve's colour, on a white ground, so the chart can be read at its most recent date without the axes. On by default since version 9.50; `--no-label` leaves them off.
 
 ## How each value is written
 

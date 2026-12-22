@@ -1658,7 +1658,7 @@ OPTIONS: tuple[Option, ...] = (
     # writes it where it wrote the switch (``_WRITTEN_WITH_SWITCHES``).
     Option(
         "label", Kind.FLAG, ("end_labels",), "labels", "--L / -l / --label / --no-label",
-        "each line's last value at its end, in\nthe line's colour; the date axis is\nwidened to make room",
+        "on by default: each line's last value at\nits end, in the line's colour; the date\naxis is widened to make room",
         names=("label", "labels"), label="Show latest value for each line", topic="end-labels",
     ),
     # Regression segments on the right-axis curves (ratesplot.regression), in
