@@ -4,7 +4,7 @@ Australia's chart is drawn only when it is asked for: while its box is ticked, o
 
 ## What the chart draws
 
-At the start it draws GDP, debt and interest on the right axis, and the 2-, 3- and 10-year bond yields on the left; the policy rate, inflation, yield spreads (10y–2y ticked), the price index or the population when they are ticked.
+At the start it draws the 10-year bond yield, the policy rate and inflation on the left, each with its latest value at its end; GDP, debt and interest on the right axis, other yields, yield spreads, the price index or the population when they are ticked.
 
 - [TTM nominal GDP](?help=gdp), from 1960-Q2: the sum of four quarters of the ABS's gross domestic product at current prices, original (not seasonally adjusted), from its data API ([ANA_AGG M3.GPM.10.AUS.Q](https://data.api.abs.gov.au/rest/data/ABS,ANA_AGG,1.0.0/M3.GPM.10.AUS.Q), quarterly from 1959-Q3). A$2.93 trillion in the year to 2026-Q2.
 - [Aggregate public debt](?help=debt), from 1988-Q2: general government's loans and debt securities in the ABS's financial accounts (5232.0, table 28), amounts outstanding at each quarter's end, held by every counterparty sector: one name paper, bonds issued in Australia and offshore, and short- and long-term loans. A$1,477.2 billion in 2026-Q2, 50 % of GDP. Monetary gold and SDRs, currency, unfunded superannuation and other accounts payable are not debts here.

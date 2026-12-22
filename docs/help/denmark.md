@@ -8,7 +8,7 @@ Since 1982 Denmark has kept the krone's price fixed, first in Deutsche marks, an
 
 ## What the chart draws
 
-At the start it draws GDP, debt and interest on the right axis, and the 10-year bond yield on the left; the policy rate, inflation, mortgage rates, the price index or the population when they are ticked.
+At the start it draws the 10-year bond yield, the policy rate, inflation and the mortgage rate fixed for over 10 years on the left, each with its latest value at its end; GDP, debt and interest on the right axis, other yields and mortgage rates, yield spreads, the price index or the population when they are ticked.
 
 - [TTM nominal GDP](?help=gdp), from 1995: four-quarter sums of Eurostat's quarterly national accounts at current prices.
 - [Aggregate public debt](?help=debt), from 1995: general government consolidated gross debt, the ECB's year ends 1995 to 1999, then Eurostat's quarters from 2000-Q1.
@@ -18,7 +18,7 @@ At the start it draws GDP, debt and interest on the right axis, and the 10-year 
 - [Bond yields](?help=yields), from 1983-06: the 10-year alone, Eurostat's EMU convergence-criterion bond yield ([irt_lt_mcby_m](https://ec.europa.eu/eurostat/databrowser/view/irt_lt_mcby_m/default/table?lang=en)), a monthly average drawn across its month. The chart's End is then the first day of the last month published, where its last average is drawn as a point. It equals the OECD's on FRED (from 1987-01) and the ECB's copy to 0.005 in every month. No daily yields are drawn: Statistics Denmark's stopped in November 2012 (measured 2026-12-08). No other terms, no real yields, and so no yield spreads.
 - [Policy rates](?help=policy-rates): the Nationalbank's discount rate from 1987-08-03, then its rate on certificates of deposit from 1992-04-01; the overnight market's rate, DESTR, from 2022-04-01, and its forerunner from 2017-03-01.
 - [Inflation](?help=inflation), from 1968-01: the 12-month rise of Denmark's consumer prices, Eurostat's harmonised index from 1996 and the national index before it, scaled to it; the rises from 1997 are the harmonised index's alone.
-- [Mortgage rates](?help=mortgages), monthly from 2003-01: the ECB's rates on new loans in kroner to households in Denmark for house purchase. The rates fixed for over 10 years and for over 1 to 5 years are ticked at the start; the variable rate (a variable rate or one fixed for up to a year) and the rate fixed for over 5 to 10 years can be ticked beside them.
+- [Mortgage rates](?help=mortgages), monthly from 2003-01: the ECB's rates on new loans in kroner to households in Denmark for house purchase. The rate fixed for over 10 years is ticked at the start; the variable rate (a variable rate or one fixed for up to a year) and the rates fixed for over 1 to 5 and over 5 to 10 years can be ticked beside it.
 - [Per capita](?help=per-capita): divided by the population the Population box draws.
 - [Inflation adjusted](?help=constant-prices): at the consumer prices of one month, by the same index.
 - [Price index (CPI)](?help=price-index): Eurostat's harmonised index of consumer prices for Denmark from 1996-01, 2025 = 100, and before it, from 1967-01, the national index as the OECD published it, scaled to it; unadjusted; no seasonally adjusted index is offered.

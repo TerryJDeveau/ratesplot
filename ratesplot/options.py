@@ -76,6 +76,7 @@ from .config import (
     EARLIEST_DATA_START,
     EARLIEST_DATE,
     EUROSTAT_NATION_KEYS,
+    FACTORY_START,
     MAX_AUTO_REFRESH_MINUTES,
     MIN_AUTO_REFRESH_MINUTES,
     MIN_CANVAS_PX,
@@ -105,6 +106,7 @@ from .config import (
     base_total_refusal,
     compare_kind,
     compared_units,
+    default_start,
     nation_by_key,
 )
 from .export import FORMATS, format_of
@@ -117,9 +119,12 @@ _DATE_SPEC = re.compile(r"^(\d{4})(?:[-/](\d{1,2})(?:[-/](\d{1,2}))?)?$")
 # --start's help, from the floor (plotting.resolve_start); a floor before the
 # data begin never applies, and the help then reads as before 2026-10-06.
 _START_HELP = (
-    "first date (default: the first date on\nwhich every chosen curve has data)"
-    if DEFAULT_START_FLOOR < EARLIEST_DATA_START
-    else f"first date (default: {DEFAULT_START_FLOOR:%Y-%m-%d}, or the\nfirst date on which every chosen curve\nhas data, if later)"
+    f"first date (default {FACTORY_START:%Y-%m-%d} while no more\nthan 24 months back, then 1 January of\nlast year); "
+    + (
+        "auto: the first date on which\nevery chosen curve has data"
+        if DEFAULT_START_FLOOR < EARLIEST_DATA_START
+        else f"auto: {DEFAULT_START_FLOOR:%Y-%m-%d}, or the first date on\nwhich every chosen curve has data, if\nlater"
+    )
 )
 
 
@@ -665,8 +670,8 @@ def parse_macro_bound(spec: str, *, kind: str) -> tuple[float, str | None]:
 
 
 def format_date(values: tuple, _config: PlotConfig) -> str:
-    """Format a date field as ``YYYY-MM-DD``; blank for the automatic start (None)."""
-    return "" if values[0] is None else f"{values[0]:%Y-%m-%d}"
+    """Format a date field as ``YYYY-MM-DD``; ``auto`` for the automatic start (None), no longer the default since batch 54.19."""
+    return AUTO_START if values[0] is None else f"{values[0]:%Y-%m-%d}"
 
 
 def format_dimensions(values: tuple, _config: PlotConfig) -> str:
@@ -1148,11 +1153,12 @@ GROUPS: dict[str, str] = {
     "curves": (
         "Curve selection (naming any series, one of these or a rate, the price index\n"
         "or the population below, shows *only* the series named; ``--no-`` forms hide\n"
-        "curves from the default set of all four):"
+        "those drawn by default: the 10-year\n"
+        "yield, the policy rate, inflation and the mortgage rates):"
     ),
     "rates": (
-        'Rates on the yield axis (policy, inflation, mortgages, spreads; each only\n'
-        'when named, as a series is; at least "po", "inf", "mo", "sp"):'
+        'Rates on the yield axis (policy, inflation and mortgages drawn by default,\n'
+        'spreads when named; at least "po", "inf", "mo", "sp"):'
     ),
     "extra": (
         "The consumer price index or the population on an axis of its own (one of\n"
@@ -1503,7 +1509,7 @@ OPTIONS: tuple[Option, ...] = (
         "yields", Kind.VALUE, ("yield_terms",), "curves", "--yields:LIST / --y:LIST",
         "the yield terms drawn: 1m 3m 6m 1 2 3 5\n7 10 20 30 (years unless m; default\n"
         f"{','.join(DEFAULT_YIELD_TERMS)}); Canada\nhas all but 20 (1m 6m 1 3 7 from 2001),\nthe U.S. all, "
-        "the UK 5 10 20 (its\ndefault 5 10 20 r30), Germany 1 2 3 5 7\n10 20 30 (its default 1 3 10 30); real\n"
+        "the UK 5 10 20, Germany 1 2 3 5 7 10\n20 30; real\n"
         "yields: r5 r7 r10 r20 r30, the U.S. and\nthe UK all, Germany r5 r7 r10, Canada r30;\n"
         "less target (the nominal yield less the\ninflation target, where no real yield\ntrades): t5 t7 t10 t20 t30; less later\n"
         "inflation (less what prices then rose by\nover the term, the years to come at the\ntarget): i5 i7 i10 i20 i30",
@@ -1512,10 +1518,11 @@ OPTIONS: tuple[Option, ...] = (
     ),
     Option(
         "no-yields", Kind.VALUE, ("yield_terms",), "curves", "--no-yields:LIST / --no-y:LIST",
-        "drop these terms from the default five\n(or from --yields:LIST)",
+        "drop these terms from the default (or\nfrom --yields:LIST)",
         names=("yields",), parse=partial(parse_terms, kind="--no-yields"), removes=True, in_gui=False,
     ),
-    # The yield axis's other curves (ratesplot.rates). Flags, off until named,
+    # The yield axis's other curves (ratesplot.rates). Flags, on by default since batch 54.19 but spreads (off until
+    # named before),
     # and series under the series rule (batch 38.2, ``series_named``). At least
     # "po", so "-p" stays per capita.
     Option(
@@ -1558,7 +1565,7 @@ OPTIONS: tuple[Option, ...] = (
         "2f 3f 5f svr tracker (UK: fixed 2, 3, 5\nyears; svr the standard variable rate,\nquoted from 1995, the millennium\n"
         "dataset's variable mortgage rate from\n1939; tracker Bank Rate plus a margin,\nfrom 1997),\n"
         "1-5 5-10 over10 (Germany, France,\nPortugal, Italy, Spain, the\nNetherlands, Finland, Ireland and\nDenmark: fixed over 1 to 5, over 5 to\n10, over 10 years, Ireland none over\n10), 1-3 3-5 over5 (Norway: fixed 1 to\n3, 3 to 5, over 5 years), var (the\nsame ten: the variable rate or fixed up\nto a year, Norway's up to 3 months);\n"
-        f"default {','.join(DEFAULT_MORTGAGE_TERMS)} (the UK's: all its terms;\nGermany's, France's, Italy's and the\nNetherlands': their three fixed bands;\nPortugal's, Spain's and Finland's var;\nIreland's 1-5 and var; Denmark's 1-5 and\nover10; Norway's var);\nturns --mortgages on",
+        f"default {','.join(DEFAULT_MORTGAGE_TERMS)}, one for each nation: the\nUK's 2f, Germany's and the Netherlands'\n5-10, France's, Italy's and Denmark's\nover10, Ireland's 1-5, Portugal's,\nSpain's, Finland's and Norway's var;\nturns --mortgages on",
         names=("mortgages",), shortest=2, parse=parse_mortgage_terms, turns_on="mortgages",
         label="Mortgage terms", format=format_terms, editor="choices", choices=_MORTGAGE_CHOICES,
         topic="mortgages",
@@ -1984,6 +1991,96 @@ def curves_under_former_rule(payloads: Mapping[str, str], flags: Mapping[str, bo
     return [f"--{option.name}" if option in on else f"--no-{option.name}" for option in curves]
 
 
+# What a line said by saying nothing before the factory settings of batch 54.19 (version 9.50): Canada's and the U.S.'
+# charts, no line labels, the automatic start, the four curves and no rate, and these lists.
+FORMER_NATIONS = ("cdn", "us")
+FORMER_SERIES = ("gdp", "debt", "interest", "yield")
+FORMER_YIELD_TERMS = ("1m", "3m", "1y", "3y", "10y", "30y", "r30")
+FORMER_OWN_YIELD_TERMS = {
+    "uk": ("5y", "10y", "20y", "r30"), "de": ("1y", "3y", "10y", "30y"), "fr": ("1y", "3y", "10y", "30y"),
+    "pt": ("2y", "3y", "10y"), "it": ("10y",), "es": ("3y", "10y"), "nl": ("10y",), "jp": ("1y", "3y", "10y", "30y"),
+    "au": ("2y", "3y", "10y"), "fi": ("10y",), "ie": ("10y",), "dk": ("10y",), "no": ("10y",),
+}
+FORMER_OWN_MORTGAGE_TERMS = {
+    "uk": ("2f", "3f", "5f", "svr", "tracker"), "de": ("1-5", "5-10", "over10"), "fr": ("1-5", "5-10", "over10"),
+    "pt": ("var",), "it": ("1-5", "5-10", "over10"), "es": ("var",), "nl": ("1-5", "5-10", "over10"), "jp": (), "au": (),
+    "fi": ("var",), "ie": ("1-5", "var"), "dk": ("1-5", "over10"), "no": ("var",),
+}
+
+
+def under_former_defaults(payloads: Mapping[str, str], flags: Mapping[str, bool]) -> list[str]:
+    """Return the tokens that keep a line written before the factory settings (batch 54.19) drawing what it drew.
+
+    Each default the line leaned on is written out, and nothing it gave is
+    touched: the nations, the line labels off, the automatic start, the
+    series it drew where it named none (the four curves, less any switched
+    off; a line naming any draws those under either rule), and where the yields or the
+    mortgage rates are drawn and the line gives no list for every chart, the
+    former list, with each nation's own former list where it took one. Only
+    the nations drawn get a list of their own, as the line itself writes none
+    for another. For the page's cookie (``web.remembered_line``) and the
+    harnesses' cases, made explicit by it before the defaults changed.
+    """
+    tokens: list[str] = []
+    countries = [option.name for option in options_in("country")]
+    if not any(flags.get(name) for name in countries):
+        tokens.append("--nations:" + ",".join(nation_by_key(key).codes[0] for key in FORMER_NATIONS))
+        shown = set(FORMER_NATIONS)
+    else:
+        shown = {nation.key for nation in NATIONS if flags.get(switch_of(nation))}
+    if "label" not in flags:
+        tokens.append("--no-label")
+    if "start" not in payloads:
+        tokens.append(f"--start:{AUTO_START}")
+    named = series_named(payloads, flags)
+    turned_on = {
+        option.turns_on: True
+        for option in options_of(Kind.VALUE)
+        if option.turns_on
+        and (option.name in payloads or any(nation_choice(nation, option) in payloads for nation in NATIONS))
+    }
+    given = {**turned_on, **dict.fromkeys(named, True), **flags}
+    drawn = [
+        option.name for option in series_switches()
+        if given.get(option.name, not named and option.name in FORMER_SERIES) is True
+    ]
+    # A line naming a series draws those named under either rule; one naming none drew the four curves, so they are
+    # named now (or, all switched off, today's defaults are).
+    if not named:
+        tokens += [f"--{name}" for name in drawn] or [
+            f"--no-{option.name}" for option in series_switches() if field_default(option.fields[0]) and flags.get(option.name) is not False
+        ]
+    # The lists. A removal (--no-yields:30, as the window writes a list it keeps with the curve off) is taken from the
+    # former list, so that is written whenever the line gives none, the curve drawn or not.
+    for switch, field, every, remover, former, own_former in (
+        ("yield", "yield_terms", "yields", "no-yields", FORMER_YIELD_TERMS, FORMER_OWN_YIELD_TERMS),
+        ("mortgages", "mortgage_terms", "mortgage-terms", None, DEFAULT_MORTGAGE_TERMS, FORMER_OWN_MORTGAGE_TERMS),
+    ):
+        removal = remover is not None and remover in payloads
+        if every in payloads or not (switch in drawn or removal):
+            continue
+        option = by_name(every)
+        spelling = option.usage.split(":")[0]
+        written = former != getattr(PlotConfig(), field)
+        if written:
+            # A list names its series: kept from naming one that was not drawn (a removal's, the curve off).
+            if switch not in drawn and flags.get(switch) is not False and f"--no-{switch}" not in tokens:
+                tokens.append(f"--no-{switch}")
+            tokens.append(f"{spelling}:{option.format((former,), PlotConfig())}")
+        if removal:
+            continue  # the list for every chart is not the default then, so no nation took its own
+        for nation in NATIONS:
+            if nation.key not in shown or nation_choice(nation, option) in payloads or nation.key not in own_former:
+                continue
+            # What the line now gives it: the former list as its chart views it, where written (a list for every chart
+            # off the default, so no nation's own default is taken), else its own default of today.
+            now = former if written else dict(nation.own_defaults).get(field, former)
+            if nation.view(field, own_former[nation.key]) != nation.view(field, now):
+                text = option.format((own_former[nation.key],), PlotConfig()) if own_former[nation.key] else NONE_ITEM
+                tokens.append(f"--{nation.prefix}:{spelling.lstrip('-')}:{text}")
+    return tokens
+
+
 def _removed(option: Option, spec: str, current: tuple) -> tuple:
     """Return ``current`` without the items ``spec`` names (``option.removes``); raise if it names none, one is not there or none is left."""
     dropped = option.parse(spec)
@@ -2249,6 +2346,11 @@ def config_from_choices(payloads: Mapping[str, str], flags: Mapping[str, bool]) 
     """
     values = dataclasses.asdict(PlotConfig())
     values["end_blank"] = "end" not in payloads  # today, or later (plotting.resolve_end, batch 32.4)
+    # The factory Start (batch 54.19) is found from the End once it is known, below: an End given alone moves it
+    # (``config.default_start``). Unset until then, so the End's check has no start to set it against.
+    start_given = "start" in payloads
+    if not start_given:
+        values["start"] = None
     for option in options_of(Kind.VALUE):
         if option.name in payloads and option.removes:
             values[option.fields[0]] = _removed(option, payloads[option.name], values[option.fields[0]])
@@ -2262,6 +2364,8 @@ def config_from_choices(payloads: Mapping[str, str], flags: Mapping[str, bool]) 
             values.update(zip(option.fields, parsed if len(option.fields) > 1 else (parsed,)))
         if option.check is not None:
             option.check(values)
+    if not start_given:
+        values["start"] = default_start(values["end"])
 
     given_parts = {curve: by_name(name).parse(payloads[name]) for name, curve in _PART_OPTIONS.items() if name in payloads}
     if len(set(given_parts.values())) > 1:

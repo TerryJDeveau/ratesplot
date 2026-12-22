@@ -59,6 +59,28 @@ def _today() -> pd.Timestamp:
     return pd.Timestamp.today().normalize()
 
 
+# The factory Start (batch 54.19; Terry, 2026-12-18: "Date window -- 2026-01-01 to today", "Fixed 2026-01-01"), held
+# while it is no more than 24 months back; after that, 1 January of last year, so the window is always 12 to 24 months
+# long ("the start of the year that is more than 12 months in the past, but less than 24 months in the past"). The
+# automatic start of before, the first date on which every chosen curve has data (no earlier than
+# DEFAULT_START_FLOOR), is --start:auto.
+FACTORY_START = pd.Timestamp("2026-01-01")
+
+
+def default_start(end: pd.Timestamp | None = None) -> pd.Timestamp:
+    """The Start where none is given, for a chart ending at ``end`` (today if None): FACTORY_START, or 1 January of the year before when that lies between 12 and 24 months back.
+
+    On 1 January itself no year begins strictly between 12 and 24 months back, so the day before's Start holds, two
+    years back: the first change is 2028-01-02, to 2027-01-01. An End given alone moves the window with it: where
+    FACTORY_START leaves less than MIN_WINDOW_DAYS before the End, the year's rule alone, from the End.
+    """
+    end = _today() if end is None else end
+    year = end.year - 2 if (end.month, end.day) == (1, 1) else end.year - 1
+    by_year = pd.Timestamp(year=year, month=1, day=1)
+    start = max(FACTORY_START, by_year)
+    return start if (end - start).days >= MIN_WINDOW_DAYS else by_year
+
+
 # ---------------------------------------------------------------------------
 # Axis behaviour
 # ---------------------------------------------------------------------------
@@ -784,10 +806,11 @@ YIELD_TERMS = {
     "i20": "20-Year Yield Less Later Inflation",
     "i30": "30-Year Yield Less Later Inflation",
 }
-# Terry, 2026-11-26 (batch 50.2, decision 189): "The default yield terms should be all the following 1m, 3m, 1y,
-# 3y, 10y, 30y, and r30 for every nation that supports them"; a nation lacking one has its own defaults
-# (Nation.own_defaults), a near term of its own in its place. The default five before were 3m 2y 5y 10y 30y.
-DEFAULT_YIELD_TERMS = ("1m", "3m", "1y", "3y", "10y", "30y", "r30")
+# The factory settings (batch 54.19; Terry, 2026-12-20: "the default bond yield term for all nations set to the 1
+# year, or closest term to it, and no other. I realize now that I should have said 10 year"): the 10-year alone,
+# which every nation has, so none needs a term of its own. Before: 1m 3m 1y 3y 10y 30y r30 (batch 50.2, decision
+# 189), each nation lacking one a near term of its own (Nation.own_defaults); before that 3m 2y 5y 10y 30y.
+DEFAULT_YIELD_TERMS = ("10y",)
 REAL_YIELD_TERMS = ("r5", "r7", "r10", "r20", "r30")
 REAL_YIELD_ROW = "real"  # their row of boxes' caption (options._YIELD_CHOICES)
 # Batches 51.4 (b) and 51.6: the made-up real rates, written t10 and i10 (t10y and i10y read too), each drawn from its
@@ -1543,8 +1566,10 @@ class Nation:
     yield_terms: tuple[str, ...]  # the YIELD_TERMS keys it has a series for
     adjective: str  # in messages: "no Canadian 7-Year yield"
     # Drawn when the command line names no nation. Canada and the U.S. are,
-    # as they always were; a nation added later is drawn only when asked for
-    # (batch 3: every existing command line draws what it drew).
+    # as they always were, and the UK since batch 54.19 (Terry's factory
+    # settings: "Country selection -- Canada, USA, UK"); a nation added later
+    # is drawn only when asked for (batch 3: every existing command line draws
+    # what it drew).
     shown_by_default: bool = True
     # Its own value of a list in PER_NATION_FIELDS, used while that list is
     # at the default for every chart (_LIST_DEFAULTS), where the default
@@ -1689,7 +1714,7 @@ NATIONS: tuple[Nation, ...] = (
     # with them since batch 9.5, as the plan said: "five UK mortgage lines
     # when mortgages are ticked"), the 10y-5y and 20y-10y spreads.
     Nation(
-        "uk", "United Kingdom", ("gb", "uk", "gbr"), _with_less_later("5y", "10y", "20y", *REAL_YIELD_TERMS), "UK", shown_by_default=False,
+        "uk", "United Kingdom", ("gb", "uk", "gbr"), _with_less_later("5y", "10y", "20y", *REAL_YIELD_TERMS), "UK",
         market_timezone="Europe/London", currency="GBP", debt_aggregates=DEBT_AGGREGATES, overnight_rate="SONIA",
         # Central and local government: the devolved governments are inside
         # central government in its accounts (CountryMetadata UK, uk_data).
@@ -1697,8 +1722,7 @@ NATIONS: tuple[Nation, ...] = (
         # Batch 50.2 (decision 189): Terry's default terms as near as it has them, its 5-year for the 3-year and its
         # 20-year for the 30-year, with its own r30; 10y-5y, having no 2-year (before: 5y 10y 20y; 10y-5y, 20y-10y).
         own_defaults=(
-            ("yield_terms", ("5y", "10y", "20y", "r30")),
-            ("mortgage_terms", ("2f", "3f", "5f", "svr", "tracker")),
+            ("mortgage_terms", ("2f",)),
             ("spread_pairs", (("10y", "5y"),)),
         ),
     ),
@@ -1719,8 +1743,7 @@ NATIONS: tuple[Nation, ...] = (
         # Batch 50.2 (decision 189): Terry's terms it has, the 3-year added from the Bundesbank's same flow; no bill
         # yield, and its real terms end at 10 years (before: 2y 5y 10y 30y; 10y-2y, 30y-10y).
         own_defaults=(
-            ("yield_terms", ("1y", "3y", "10y", "30y")),
-            ("mortgage_terms", ("1-5", "5-10", "over10")),
+            ("mortgage_terms", ("5-10",)),
             ("spread_pairs", (("10y", "2y"),)),
         ),
     ),
@@ -1743,8 +1766,7 @@ NATIONS: tuple[Nation, ...] = (
         shown_by_default=False, market_timezone="Europe/Paris", currency="EUR", overnight_rate="€STR",
         level_boxes=(("f", "Central"), ("m", "Local")),
         own_defaults=(
-            ("yield_terms", ("1y", "3y", "10y", "30y")),
-            ("mortgage_terms", ("1-5", "5-10", "over10")),
+            ("mortgage_terms", ("over10",)),
             ("spread_pairs", (("10y", "2y"),)),
         ),
     ),
@@ -1762,8 +1784,6 @@ NATIONS: tuple[Nation, ...] = (
         shown_by_default=False, market_timezone="Europe/Lisbon", currency="EUR", overnight_rate="€STR",
         level_boxes=(("f", "Central"), ("m", "Local")),
         own_defaults=(
-            # Batch 50.2 (decision 189): its 2-year for the 1-year, its shortest; its 10-year its longest (before: 2y 5y 10y).
-            ("yield_terms", ("2y", "3y", "10y")),
             ("mortgage_terms", ("var",)),
             ("spread_pairs", (("10y", "2y"),)),
         ),
@@ -1780,8 +1800,7 @@ NATIONS: tuple[Nation, ...] = (
         shown_by_default=False, market_timezone="Europe/Rome", currency="EUR", overnight_rate="€STR",
         level_boxes=(("f", "Central"), ("m", "Local")),
         own_defaults=(
-            ("yield_terms", ("10y",)),
-            ("mortgage_terms", ("1-5", "5-10", "over10")),
+            ("mortgage_terms", ("over10",)),
             ("spread_pairs", ()),
         ),
     ),
@@ -1802,9 +1821,6 @@ NATIONS: tuple[Nation, ...] = (
         shown_by_default=False, market_timezone="Europe/Madrid", currency="EUR", overnight_rate="€STR",
         level_boxes=(("f", "Central"), ("p", "Regional"), ("m", "Local"), ("n", "Regional & Local")),
         own_defaults=(
-            # Batch 51.3 (decision 202): its 3-year for the 1-year and the 3-year, its 10-year for the 10- and 30-year;
-            # 10y-3y, having no 2-year (before: the 10-year alone and no spread).
-            ("yield_terms", ("3y", "10y")),
             ("mortgage_terms", ("var",)),
             ("spread_pairs", (("10y", "3y"),)),
         ),
@@ -1821,8 +1837,7 @@ NATIONS: tuple[Nation, ...] = (
         shown_by_default=False, market_timezone="Europe/Amsterdam", currency="EUR", overnight_rate="€STR",
         level_boxes=(("f", "Central"), ("m", "Local")),
         own_defaults=(
-            ("yield_terms", ("10y",)),
-            ("mortgage_terms", ("1-5", "5-10", "over10")),
+            ("mortgage_terms", ("5-10",)),
             ("spread_pairs", ()),
         ),
     ),
@@ -1843,7 +1858,6 @@ NATIONS: tuple[Nation, ...] = (
         shown_by_default=False, market_timezone="Asia/Tokyo", currency="JPY", overnight_rate="call rate",
         level_boxes=(("f", "Central"), ("m", "Local")),
         own_defaults=(
-            ("yield_terms", ("1y", "3y", "10y", "30y")),
             ("mortgage_terms", ()),
             ("spread_pairs", (("10y", "2y"),)),
         ),
@@ -1865,7 +1879,6 @@ NATIONS: tuple[Nation, ...] = (
         overnight_rate="cash rate",
         level_boxes=(("f", "National"), ("n", "State & local")),
         own_defaults=(
-            ("yield_terms", ("2y", "3y", "10y")),
             ("mortgage_terms", ()),
             ("spread_pairs", (("10y", "2y"),)),
         ),
@@ -1880,7 +1893,6 @@ NATIONS: tuple[Nation, ...] = (
         shown_by_default=False, market_timezone="Europe/Helsinki", currency="EUR", overnight_rate="€STR",
         level_boxes=(("f", "Central"), ("m", "Local")),
         own_defaults=(
-            ("yield_terms", ("10y",)),
             ("mortgage_terms", ("var",)),
             ("spread_pairs", ()),
         ),
@@ -1896,8 +1908,7 @@ NATIONS: tuple[Nation, ...] = (
         shown_by_default=False, market_timezone="Europe/Dublin", currency="EUR", overnight_rate="€STR",
         level_boxes=(("f", "Central"), ("m", "Local")),
         own_defaults=(
-            ("yield_terms", ("10y",)),
-            ("mortgage_terms", ("1-5", "var")),
+            ("mortgage_terms", ("1-5",)),
             ("spread_pairs", ()),
         ),
     ),
@@ -1913,8 +1924,7 @@ NATIONS: tuple[Nation, ...] = (
         shown_by_default=False, market_timezone="Europe/Copenhagen", currency="DKK", overnight_rate="DESTR",
         level_boxes=(("f", "Central"), ("m", "Local")),
         own_defaults=(
-            ("yield_terms", ("10y",)),
-            ("mortgage_terms", ("1-5", "over10")),
+            ("mortgage_terms", ("over10",)),
             ("spread_pairs", ()),
         ),
     ),
@@ -1931,7 +1941,6 @@ NATIONS: tuple[Nation, ...] = (
         shown_by_default=False, list_only_codes=("no",), market_timezone="Europe/Oslo", currency="NOK", overnight_rate="none",
         level_boxes=(("f", "Central"), ("m", "Local")),
         own_defaults=(
-            ("yield_terms", ("10y",)),
             ("mortgage_terms", ("var",)),
             ("spread_pairs", ()),
         ),
@@ -2853,11 +2862,13 @@ class PlotConfig:
     mutable global state to find out what the user asked for.
     """
 
-    # None: DEFAULT_START_FLOOR, or the first date on which every chosen
-    # curve has a value if that is later (Terry, 2026-09-29 and 2026-10-06),
-    # found from the data by plotting.resolve_start before the charts are
-    # prepared; nothing downstream of it sees None.
-    start: pd.Timestamp | None = None
+    # None (--start:auto): DEFAULT_START_FLOOR, or the first date on which
+    # every chosen curve has a value if that is later (Terry, 2026-09-29 and
+    # 2026-10-06), found from the data by plotting.resolve_start before the
+    # charts are prepared; nothing downstream of it sees None. The default
+    # since batch 54.19 the factory Start (``default_start``), a moving default
+    # as the End's is; until then the automatic start.
+    start: pd.Timestamp | None = field(default_factory=default_start)
     end: pd.Timestamp = field(default_factory=_today)
     # True when no End was given (--end; the window's or the page's field
     # blank), as options.config_from_choices sets it: the End is today until
@@ -2898,17 +2909,17 @@ class PlotConfig:
     include_yield: bool = True
     # --policy: each country's policy rate on the yield axis (ratesplot.rates);
     # additive, not under the curve rule.
-    policy_rates: bool = False
+    policy_rates: bool = True
     # --policy:LIST (batch 9.1): which of POLICY_TERMS, the official rate
     # ("target") and the market's overnight rate ("market"). Per nation
     # (--us:policy:market).
     policy_terms: tuple[str, ...] = DEFAULT_POLICY_TERMS
     # --inflation (batch 13.1): each country's 12-month rise in consumer
     # prices on the yield axis (ratesplot.rates); additive, as --policy is.
-    inflation: bool = False
+    inflation: bool = True
     # --mortgages[:LIST]: mortgage rates on the yield axis, the terms of
     # MORTGAGE_TERMS chosen (each drawn on the chart of its country); additive.
-    mortgages: bool = False
+    mortgages: bool = True
     mortgage_terms: tuple[str, ...] = DEFAULT_MORTGAGE_TERMS
     # --prime:MARGIN (batch 9.4): the prime rate drawn plus this many points
     # (negative allowed), for the variable mortgages priced from it; 0 draws
@@ -2928,9 +2939,9 @@ class PlotConfig:
     # simply not drawn on its chart, with a note (Canada has no 20-year,
     # Germany no 1-, 3- or 6-month: Nation.yield_terms).
     yield_terms: tuple[str, ...] = DEFAULT_YIELD_TERMS
-    include_debt: bool = True
-    include_gdp: bool = True
-    include_interest: bool = True
+    include_debt: bool = False
+    include_gdp: bool = False
+    include_interest: bool = False
     # --payments[:LIST] (batch 23): the balance of payments' pair on the right
     # axis, the item of PAYMENTS_ITEMS chosen (one at a time, decision 61); a
     # flag, off until named, measured as the other amounts are (-r, -p,
@@ -2980,7 +2991,7 @@ class PlotConfig:
     show_cdn: bool = True
     show_us: bool = True
     # The UK's chart (batch 3): only when asked for (--uk, --nations:gb).
-    show_uk: bool = False
+    show_uk: bool = True
     # Germany's chart (batch 4): only when asked for (--ger, --nations:de).
     show_de: bool = False
     # France's chart (batch 14.3): only when asked for (--nations:fr).
@@ -3031,7 +3042,7 @@ class PlotConfig:
     price_base: pd.Timestamp | None = None
     # -l: print each drawn line's last value at its right-hand end, in the
     # line's colour; the date axis is widened to make room (ratesplot.endlabels).
-    end_labels: bool = False
+    end_labels: bool = True
     # --reg: fit each drawn right-axis curve with the fewest straight pieces on
     # its log axis, each labelled with its growth in %/yr (ratesplot.regression).
     regression: bool = False

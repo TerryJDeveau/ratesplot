@@ -873,6 +873,14 @@ CASES: dict[str, list[str]] = {
     "cmp_share_pop": ["--gdp", "--debt", "--interest", "--yield", "--yields:1m,3m,1y,3y,10y,30y,r30", "--uk:yields:5y,10y,20y,r30", "--aus:yields:2y,3y,10y", "--na:ca,us,gb,de,fr,it,es,jp,au", "--com:pop", "--base-total", "-l", "-s:1990"],
     "cmp_share_int_ttm": ["--gdp", "--debt", "--interest", "--yield", "--yields:1m,3m,1y,3y,10y,30y,r30", "--uk:yields:5y,10y,20y,r30", "--na:ca,us,gb,de", "--com:interest", "--base-total", "--ttm", "-l", "-s:2012"],
     "cmp_share_refused": ["--no-label", "--gdp", "--debt", "--interest", "--yield", "--yields:1m,3m,1y,3y,10y,30y,r30", "--na:ca,us", "--com:10y", "--base-total", "-s:2015"],
+    # Batch 54.19, the factory settings: Canada, the U.S. and the UK, the 10-year, the policy rate, inflation and one
+    # mortgage rate each, the latest values labelled, from 2026-01-01; every nation's; an End given alone moving the
+    # Start back with it (2019-01-01); the automatic start; and the factory with debt added, a series named.
+    "factory": [],
+    "factory_all15": ["--nations:ca,us,gb,de,fr,pt,it,es,nl,jp,au,fi,ie,dk,no"],
+    "factory_end2020": ["--e:2020-06-01"],
+    "factory_auto": ["--start:auto"],
+    "factory_debt": ["--debt", "--yield", "--policy", "--inflation", "--mortgages"],
 }
 
 

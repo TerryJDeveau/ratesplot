@@ -1,10 +1,10 @@
 # The United States
 
-The U.S. chart is drawn while its box is ticked, as it is at the start, beside Canada's. On the command line `--us` (or `--usa`) draws the U.S. chart alone, `--cdn --us` both, and `--nations:us,gb` (or `usa`) names it with others. Its amounts are in U.S. dollars ($), its rates in percent a year. This page says what the chart holds for the United States; the page of each curve, linked below, gives its sources in full.
+The U.S. chart is drawn while its box is ticked, as it is at the start, beside Canada's and the UK's. On the command line `--us` (or `--usa`) draws the U.S. chart alone, `--cdn --us` both, and `--nations:us,gb` (or `usa`) names it with others. Its amounts are in U.S. dollars ($), its rates in percent a year. This page says what the chart holds for the United States; the page of each curve, linked below, gives its sources in full.
 
 ## What the chart draws
 
-At the start it draws GDP, aggregate public debt and interest on the right axis, and the 1- and 3-month, 1-, 3-, 10- and 30-year bond yields and the 30-year real yield (from 2010) on the left; the policy rate, inflation, mortgage rates, yield spreads, the price index or the population when they are ticked.
+At the start it draws the 10-year bond yield, the policy rate, inflation and the 30-year mortgage rate on the left, each with its latest value at its end; GDP, debt and interest on the right axis, other yields and mortgage rates, yield spreads, the price index or the population when they are ticked.
 
 - [TTM nominal GDP](?help=gdp), from 1947: the Bureau of Economic Analysis' GDP, read from FRED.
 - [Aggregate public debt](?help=debt), from 1966: the federal government's total public debt, from the Treasury, plus the state and local governments' debt securities and loans, from the Federal Reserve's Financial Accounts. What one government owes another isn't netted out, as it is in the other three nations' totals.

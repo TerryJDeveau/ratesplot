@@ -8,7 +8,7 @@ The krone floats, and Norges Bank sets its policy rate to keep inflation near a 
 
 ## What the chart draws
 
-At the start it draws GDP, debt and interest on the right axis, and the 10-year bond yield on the left; the policy rate, inflation, mortgage rates, the price index or the population when they are ticked.
+At the start it draws the 10-year bond yield, the policy rate, inflation and the floating mortgage rate on the left, each with its latest value at its end; GDP, debt and interest on the right axis, other yields and mortgage rates, yield spreads, the price index or the population when they are ticked.
 
 - [TTM nominal GDP](?help=gdp), from 1978: four-quarter sums of Eurostat's quarterly national accounts at current prices, the whole economy, its oil and gas included. Norway's own fiscal rule is measured on mainland GDP, without them, which is not drawn.
 - [Aggregate public debt](?help=debt), from 2000: general government consolidated gross debt, Eurostat's quarters from 2000-Q1 (the ECB publishes no year ends for Norway), NKr 3,427 billion in 2026-Q2, 61% of the year's GDP. As published, it jumps by 23 to 31% in some quarters, the fourth quarters of 2021 and of 2023 to 2025 and 2026-Q2, and each year-end jump falls back a quarter later (the cause not looked into).
