@@ -316,14 +316,15 @@ def check_master() -> None:
                 first_disagreement = first_disagreement or (ticked, debt, gdp, interest, relative, fx, reason)
     check(f"{combinations} combinations of nations and curves ({greyed_seen} greyed): greyed by the plan's rules, a reason exactly there",
           disagreements == 0, first_disagreement)
-    two = {**base_flags, "cdn": True, "us": True}
+    # Canada and the U.S. with the amounts drawn, which the master converts: off by default since the factory settings (batch 54.19), the UK on.
+    two = {**base_flags, "uk": False, "debt": True, "gdp": True, "interest": True}
     for label, flags, expected in (
-        ("one nation", {**base_flags, "cdn": True, "us": False}, "only one nation's chart is drawn"),
+        ("one nation", {**two, "us": False}, "only one nation's chart is drawn"),
         ("% of GDP", {**two, "relative": True}, "% of GDP is in effect, and a share of GDP is in no currency"),
         ("no amount", {**two, "debt": False, "gdp": False, "interest": False}, "no chart draws debt, GDP, interest or exchange rates, the amounts it converts and the rates it quotes"),
         ("% of GDP with --fx", {**two, "relative": True, "fx": True}, None),
         ("no amount with --fx", {**two, "debt": False, "gdp": False, "interest": False, "fx": True}, None),
-        ("no amount with --fx, one currency", {**base_flags, "cdn": False, "us": False, "germany": True, "france": True, "debt": False, "gdp": False, "interest": False,
+        ("no amount with --fx, one currency", {**two, "cdn": False, "us": False, "germany": True, "france": True, "debt": False, "gdp": False, "interest": False,
                                               "fx": True}, "no chart draws debt, GDP, interest or exchange rates, the amounts it converts and the rates it quotes"),
     ):
         check(f"{label}: {expected or 'offered'}", (greyed_reason(MASTER, base_payloads, flags) or None) == expected,
@@ -334,11 +335,15 @@ def check_master() -> None:
     check("a mark ticks it too (US$)", master_ticked({MASTER: "us$"}, nations["us"]))
     check("ticking Canada's makes CAD the master, unticking it none", (master_text(nations["cdn"], True), master_text(nations["cdn"], False)) == ("CAD", ""))
     check("its caption names the nation's currency", master_label(nations["uk"]) == "Use GBP as the master currency")
-    check("written while it has effect", command_line_tokens(usd, two) == ["--master:USD"], command_line_tokens(usd, two))
+    plain, written = command_line_tokens(base_payloads, two), command_line_tokens(usd, two)
+    check("written while it has effect, nothing else changed", [token for token in written if token not in plain] == ["--master:USD"]
+          and [token for token in plain if token not in written] == [], written)
     euro = {**base_payloads, MASTER: "EUR"}
     check("left out while its nation is unticked (EUR, Germany unticked)",
-          command_line_tokens(euro, two) == [] and MASTER not in drawn_payloads(euro, two), command_line_tokens(euro, two))
-    check("left out while greyed, its text kept", command_line_tokens(usd, {**two, "us": False}) == ["--C"] and usd[MASTER] == "USD")
+          command_line_tokens(euro, two) == plain and MASTER not in drawn_payloads(euro, two), command_line_tokens(euro, two))
+    alone = {**two, "us": False}
+    check("left out while greyed, its text kept", command_line_tokens(usd, alone) == command_line_tokens(base_payloads, alone) and usd[MASTER] == "USD",
+          command_line_tokens(usd, alone))
 
 
 def check_fx() -> None:
@@ -361,7 +366,7 @@ def check_fx() -> None:
                 first_disagreement = first_disagreement or (ticked, fx, reason)
     check(f"{combinations} combinations of nations ({greyed_seen} greyed): greyed where they share one currency, a reason exactly there",
           disagreements == 0, first_disagreement)
-    one = {**base_flags, "cdn": True, "us": False, "fx": True}
+    one = {**base_flags, "cdn": True, "us": False, "uk": False, "fx": True}
     check("one nation: its reason", greyed_reason("fx", base_payloads, one) == "an exchange rate needs a second nation ticked, in another currency",
           greyed_reason("fx", base_payloads, one))
     check("greyed, its tick still written", "--fx" in command_line_tokens(base_payloads, one), command_line_tokens(base_payloads, one))

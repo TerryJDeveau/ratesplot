@@ -20,13 +20,14 @@ warning message"): that nation's field now reads "none", as its chart draws
 
 Usage (from the project root)::
 
-    python tools/check_round_trip.py
+    python tools/check_round_trip.py                # --part 1/4 and so on, side by side
 
 Exit code 1 if any combination does not hold.
 """
 
 from __future__ import annotations
 
+import argparse
 import itertools
 import sys
 import urllib.parse
@@ -34,7 +35,9 @@ from dataclasses import replace
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT))
+sys.path[:0] = [str(ROOT), str(ROOT / "tools")]
+
+import side_by_side  # noqa: E402
 
 from ratesplot.cli import sort_tokens  # noqa: E402
 from ratesplot.config import NATIONS, WEB_PAGE_ADDRESS  # noqa: E402
@@ -49,16 +52,18 @@ _LISTS = {"yield_terms": "include_yield", "mortgage_terms": "mortgages", "spread
 
 # The nations drawn, and the lists and values given: for every chart, for
 # one nation, both; lists some nation has none of; removals; limits.
-NATION_SETS = ("-c", "-u", "-c -u", "--na:gb", "--na:de", "--na:ca,gb", "--na:us,de", "--na:ca,us,gb,de")
+NATION_SETS = ("", "-c", "-u", "-c -u", "--na:gb", "--na:de", "--na:ca,gb", "--na:us,de", "--na:ca,us,gb,de")
+# The four curves, drawn by default until the factory settings (batch 54.19): what a measure, a limit or a master currency acts on.
+FOUR = "--gdp --debt --interest --yield"
 VALUES = (
-    "", "--mo", "--sp", "--y:7,20", "--y:20", "--y:3m", "--y:1m,7", "--y:2,10", "--no-y:30", "--yields:3m,2,5,10,30",
+    "", "--mo", "--sp", "--y:7,20", "--y:20", "--y:3m", "--y:1m,7", "--y:2,10", "--y:3m,10,30 --no-y:30", "--yields:3m,2,5,10,30",
     "--mo:30", "--mo:5", "--mo:svr", "--mo:1-5", "--mo:30,svr", "--mo:30,5",
     "--sp:10-3m", "--sp:20-5", "--sp:7-1m", "--sp:30-2", "--sp:7-1m,10-2", "--sp:10-2,10-3m,30-10",
     "--us:y:7 --y:20", "--cdn:y:2 --y:7", "--y:7,20 --uk:y:10", "--y:1,7 --cdn:y:3m --uk:y:5",
-    "--us:no-y:30 --y:2,30", "--uk:no-y:20", "--ger:no-y:2 --us:y:1m",
+    "--us:no-y:30 --y:2,30", "--uk:no-y:20 --y:10,20", "--ger:no-y:2 --y:2,10 --us:y:1m",
     "--uk:mo:2f --mo:30", "--mo:15 --cdn:mo:prime --ger:mo:over10", "--y:20,30 --mo:svr,5-10",
     "--ger:sp:30-2 --sp:10-3m", "--sp:20-10 --cdn:sp:10-3m", "--sp:30-10 --us:sp:7-1m", "--y:7 --mo:15 --sp:7-1m",
-    "--max:6 --us:max:8", "--uk:top:5t --ger:top:4t", "-r --uk:top:150%", "--d:fpm --y:7",
+    "--max:6 --us:max:8", f"{FOUR} --uk:top:5t --ger:top:4t", f"{FOUR} -r --uk:top:150%", "--d:fpm --y:7",
     # A nation's own list of none (2026-10-07), alone, with every nation's, and with a list for every chart.
     "--cdn:y:none", "--cdn:y:none --us:y:none", "--uk:y:none --y:7", "--ger:mo:none --mo", "--us:mo:none --mo:30,5",
     "--cdn:sp:none --sp:10-2", "--cdn:mo:none --us:mo:none --uk:mo:none --ger:mo:none --mo",
@@ -82,20 +87,22 @@ VALUES = (
     "--cdn:d:fp --gdp", "--d:fp --cdn:i:f",
     # Top and Bottom in a currency (batch 18.3): for every chart, for one nation, a nation's own currency, two
     # currencies, per capita, a symbol typed.
-    "--top:USD20t", "--top:EUR2t --bottom:EUR50b", "--cdn:top:USD20t", "--us:top:USD20t", "--top:USD5t --bottom:CAD1t",
-    "-p --top:GBP100k", "--uk:top:C$3t --ger:bottom:£40b",
+    f"{FOUR} --top:USD20t", f"{FOUR} --top:EUR2t --bottom:EUR50b", f"{FOUR} --cdn:top:USD20t", f"{FOUR} --us:top:USD20t",
+    f"{FOUR} --top:USD5t --bottom:CAD1t",
+    f"{FOUR} -p --top:GBP100k", f"{FOUR} --uk:top:C$3t --ger:bottom:£40b",
     # The automatic refresh (batch 11.3): on, with its minutes, and greyed (its minutes then left off).
     "--au", "--au:10", "--au:10 --no-cur", "--au:10 -e:2026-09-01", "--au:15 --no-y --sp", "--au:20 --cdn:y:none",
     # The master currency (batch 30): each, a mark typed; with -r, -p and limits; with no amount drawn; its
     # nation not drawn (then left off the written line, as with one nation).
-    "--master:usd", "--master:CAD", "--master:£", "--master:eur", "--master:usd -r", "--master:cad -p --top:USD100k",
-    "--master:gbp --us:top:40t --bottom:CAD1t", "--master:usd --no-gdp --no-debt --no-interest", "--master:eur --cdn:d:fp",
+    f"{FOUR} --master:usd", f"{FOUR} --master:CAD", f"{FOUR} --master:£", f"{FOUR} --master:eur", f"{FOUR} --master:usd -r",
+    f"{FOUR} --master:cad -p --top:USD100k",
+    f"{FOUR} --master:gbp --us:top:40t --bottom:CAD1t", "--master:usd --no-gdp --no-debt --no-interest", "--master:eur --cdn:d:fp",
     # The inflation curve (batch 13.1): alone on the yield axis, beside the policy rate and every other rate,
     # and its "no" form.
     "--inf", "--inf --no-y", "--inf --po:target,market --mo --sp", "--no-inf --po",
     # Constant prices (batch 13.2): alone, with -p, with the master currency and a limit, greyed with no
     # right-axis curve, and its "no" form.
-    "--constant", "--con -p", "--con --master:usd --top:USD20t", "--con --no-gdp --no-debt --no-interest", "--no-con",
+    f"{FOUR} --constant", f"{FOUR} --con -p", f"{FOUR} --con --master:usd --top:USD20t", "--con --no-gdp --no-debt --no-interest", "--no-con",
     # The price index (batch 13.4): unadjusted and adjusted, beside the amounts or alone, with --reg, and the
     # "no" forms; adjusted with the UK alone, which publishes none (then left off the written line), and beside it.
     "--cpi", "--cpi:sa", "--cpi --yield --reg", "--cpi:sa --no-gdp --no-debt --no-interest -p", "--no-cpi",
@@ -106,7 +113,7 @@ VALUES = (
     "--cpi --reg:2 --no-gdp --no-debt --no-interest", "--no-pop", "--cpi --pop", "--cpi:sa --no-cpi --pop",
     # The exchange rates (batch 14.2): alone, with --reg (not idle with them alone), beside the index or the
     # population, beside the amounts, with one nation (greyed, its tick written), and the "no" form.
-    "--fx", "--fx --yield --reg", "--fx --cpi", "--fx --pop --reg:2", "--gdp --debt --interest --yield --fx",
+    "--fx", "--fx --yield --reg", "--fx --cpi", "--fx --pop --reg:2", f"{FOUR} --fx",
     "--nations:ca --fx", "--fx --no-fx", "--no-fx",
     # The real yields (batch 13.3): among the terms, alone, one nation's own, one a nation lacks, a spread of
     # nominal less real (no box offers it, so a box of its own), and taken out.
@@ -116,20 +123,27 @@ VALUES = (
     "--no-ver", "--no-ver --mo --us:y:2,10", "--ver",
     # Batch 38.2, the series rule: the whole set beside a rate or a list, a curve off with its list kept, the levels
     # beside the other curves, a list that is none, which names nothing; 38.1: --rem and --no-rem, written nowhere.
-    "--gdp --debt --interest --yield --po", "--gdp --debt --interest --y:2,10", "--gdp --debt --interest --no-yield --y:2,10",
-    "--gdp --no-yield --y:2,10 --po", "--gdp --no-debt --agg:net", "--gdp --debt --interest --yield --agg:net",
-    "--gdp --interest --yield --d:fp", "--no-debt --i:fp --yield", "--gdp --debt --interest --yield --mo --sp --inf",
-    "--gdp --debt --interest --yield --cpi", "--gdp --debt --interest --yield --pop", "--gdp --debt --interest --yield --cpi:sa",
-    "--no-gdp --no-debt --no-interest --no-yield --us:po:none", "--gdp --debt --interest --yield --us:po:none",
-    "--gdp --debt --interest --yield --prime:0.5", "--gdp --debt --interest --yield --uk:tracker:2",
+    f"{FOUR} --po", "--gdp --debt --interest --y:2,10", "--gdp --debt --interest --no-yield --y:2,10",
+    "--gdp --no-yield --y:2,10 --po", "--gdp --no-debt --agg:net", f"{FOUR} --agg:net",
+    "--gdp --interest --yield --d:fp", "--no-debt --i:fp --yield", f"{FOUR} --mo --sp --inf",
+    f"{FOUR} --cpi", f"{FOUR} --pop", f"{FOUR} --cpi:sa",
+    "--no-gdp --no-debt --no-interest --no-yield --us:po:none", f"{FOUR} --us:po:none",
+    f"{FOUR} --prime:0.5", f"{FOUR} --uk:tracker:2",
     "--rem", "--no-rem", "--rem --po", "--no-rem --gdp --y:2,10",
     # The balance of payments (batch 23): each pair, beside the amounts or alone, under -r, -p and constant prices
     # (not idle with it alone on the right axis), with --reg and a limit; the pair kept while it is off; the "no" form.
     "--payments", "--pay:trade", "--pay:trade --yield --reg", "--pay --no-gdp --no-debt --no-interest -r", "--pay:tr -p --con",
-    "--pay --top:5t", "--pay -r --top:30%", "--no-pay", "--pay:trade --no-pay", "--gdp --debt --interest --yield --pay:trade",
+    "--pay --top:5t", "--pay -r --top:30%", "--no-pay", "--pay:trade --no-pay", f"{FOUR} --pay:trade",
     # Daily values (batch 42.2): off, on, with the measures and the extra axis; greyed with no smooth series, kept.
-    "--no-da", "--da", "--no-daily -r", "--no-da -p --con", "--no-da --cpi --no-gdp --no-debt --no-interest",
+    "--no-da", "--da", f"{FOUR} --no-daily -r", f"{FOUR} --no-da -p --con", "--no-da --cpi --no-gdp --no-debt --no-interest",
     "--no-da --inf --no-y --no-gdp --no-debt --no-interest", "--no-da --no-gdp --no-debt --no-interest --po",
+    # The factory settings (batch 54.19): each default switched off, alone and with others, a series off by default beside
+    # one switched off, the lists of the defaults kept while they are off, the labels both ways, the automatic start and
+    # an End alone, which moves the default Start; and the former defaults written out.
+    "--no-po", "--no-inf", "--no-mo", "--no-po --no-inf --no-mo", "--no-yield --no-po --no-inf --no-mo", "--no-yield --no-mo --gdp",
+    "--no-mo --mo:5", "--no-po --po:market", "--no-yield --y:2,10 --no-po", "--no-y:10 --y:2,10", "--mo --us:mo:15", "--us:mo:none",
+    "--cdn:po:none", "--l", "--no-l", "--no-label --po", "--start:auto", "--s:auto --e:2020-06-01", "--e:2020-06-01", "--e:2026-01-04",
+    "--s:2026-01-01", "--s:2025-01-01 --e:2025-12-31", "--no-label --start:auto --gdp --debt --interest --yields:1m,3m,1,3,10,30,r30",
 )
 
 
@@ -220,18 +234,22 @@ def _drawn(config, key: str):
 
 
 def main() -> int:
-    checked, failed = 0, 0
-    for nations, values in itertools.product(NATION_SETS, VALUES):
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--part", help="I/N: every Nth line from the Ith, for N runs side by side")
+    args = parser.parse_args()
+    checked, failed, refused = 0, 0, 0
+    for nations, values in side_by_side.part_of(list(itertools.product(NATION_SETS, VALUES)), args.part):
         line = f"{nations} {values}".split()
         result = round_trip(line)
         if result is None:
+            refused += 1
             continue
         checked += 1
         written, differ = result
         if differ:
             failed += 1
             print(f"FAIL {' '.join(line)}  ->  {' '.join(written)}  [{', '.join(differ)}]")
-    print(f"[round trip] {checked - failed} of {checked} command lines come back drawing the same charts; {failed} FAIL")
+    print(f"[round trip] {checked - failed} of {checked} command lines come back drawing the same charts; {failed} FAIL ({refused} more the parser refuses)")
     return 1 if failed else 0
 
 

@@ -205,6 +205,8 @@ NATION_KEYS = tuple(nation.key for nation in NATIONS)  # in drawing order, as th
 VIEW_BUTTONS = ("◀ Back", "Unzoom", "◀ Earlier", "Later ▶", "Zoom out")
 
 Check = Callable[..., None]
+# The four curves, drawn by default until the factory settings (batch 54.19), for a group on what acts on the amounts.
+FOUR = "--gdp --debt --interest --yield"
 
 
 # ---------------------------------------------------------------------------
@@ -391,16 +393,16 @@ def _is_number(placeholder: str, suffixes: str = "") -> bool:
 
 def check_address_and_rules(check: Check) -> None:
     """A chart in the address; the rules between controls; a bad field; levels and tolerance; Reset."""
-    at = new_page("-c -r --reg --e:2026-09-01")
+    at = new_page(f"-c {FOUR} -r --reg --e:2026-09-01")
     check("no exception", not at.exception, at.exception)
     f = flags(at)
     check("address: Canada only, -r, --reg", f["cdn"] and not f["us"] and f["relative"] and f["regression"], f)
     check("GDP box disabled under -r", at.checkbox(key="flag:gdp").disabled)
     check("tolerance field enabled with --reg", not at.text_input(key="value:regression-tolerance").disabled)
     check("one chart drawn", charts_shown(at) == 1, charts_shown(at))
-    check("address kept", address(at) == "--C --relative --regression --end:2026-09-01", address(at))
+    check("address kept", address(at) == f"--C {FOUR} --relative --regression --end:2026-09-01", address(at))
     code = [c.value for c in at.code]
-    check("command line shown", any(v.startswith("python ratesplot.py --C --relative") for v in code), code[:1])
+    check("command line shown", any(v.startswith(f"python ratesplot.py --C {FOUR} --relative") for v in code), code[:1])
     # Blank fields show the value in effect in grey (Terry, 2026-10-08, decision 18).
     placeholder = at.text_input(key="value:start").placeholder
     check("start placeholder: the date found", _is_date(placeholder), placeholder)
@@ -431,7 +433,7 @@ def check_address_and_rules(check: Check) -> None:
     check("ticking -p unticks -r", f["per-capita"] and not f["relative"], f)
     top = at.text_input(key="value:cdn:top").value
     check("Top cleared by the measure change", top == "", top)
-    check("address follows", address(at) == "--C --per-capita --regression --end:2026-09-01", address(at))
+    check("address follows", address(at) == f"--C {FOUR} --per-capita --regression --end:2026-09-01", address(at))
     # Batch 13.2: constant prices combine with -p, and -r unticks both.
     at.checkbox(key="flag:constant").check()
     at.run()
@@ -458,12 +460,12 @@ def check_address_and_rules(check: Check) -> None:
     at.run()
     check("error for a bad start", any("Not drawn" in e.value for e in at.error), [e.value for e in at.error])
     check("previous chart still shown", charts_shown(at) == 1)
-    check("address unchanged", address(at) == "--C --per-capita --regression --end:2026-09-01", address(at))
+    check("address unchanged", address(at) == f"--C {FOUR} --per-capita --regression --end:2026-09-01", address(at))
     at.text_input(key="value:start").input("2001")
     at.run()
     check(
         "drawn again from 2001",
-        not at.error and address(at) == "--C --per-capita --regression --start:2001 --end:2026-09-01",
+        not at.error and address(at) == f"--C {FOUR} --per-capita --regression --start:2001 --end:2026-09-01",
         (address(at), [e.value for e in at.error]),
     )
 
@@ -494,6 +496,9 @@ def check_address_and_rules(check: Check) -> None:
     at.run()
     f = flags(at)
     check("reset: Canada still alone, no measure", f["cdn"] and not f["us"] and not f["relative"] and not f["per-capita"], f)
+    ticked = [name for name in ("gdp", "debt", "interest", "yield", "policy", "inflation", "mortgages", "spreads", "payments", "label") if f[name]]
+    check("reset: the factory settings' series, the line labels (batch 54.19)", ticked == ["yield", "policy", "inflation", "mortgages", "label"]
+          and address(at) == "--C", (ticked, address(at)))
     check("reset: one chart", charts_shown(at) == 1, charts_shown(at))
 
 
@@ -502,7 +507,7 @@ def check_bad_addresses(check: Check) -> None:
     bad = new_page("pizza -r:1 --e:2026-09-01")
     warnings = [w.value for w in bad.warning]
     check("bad address reported", any("pizza: not an option" in w and "takes no value" in w for w in warnings), warnings)
-    check("defaults drawn", charts_shown(bad) == 2, charts_shown(bad))
+    check("defaults drawn: Canada, the U.S. and the UK (54.19)", charts_shown(bad) == 3, charts_shown(bad))
     # Contradictory options (-r with -p): reported by config_from_choices.
     both = new_page("-r -p --e:2026-09-01")
     check("-r -p reported", bool(both.warning), [w.value for w in both.warning])
@@ -678,7 +683,7 @@ def check_choice_boxes(check: Check) -> None:
         prefix = f"choice:{name}:"
         return [box.key[len(prefix):] for box in at.checkbox if box.key and box.key.startswith(prefix) and box.value]
 
-    page = new_page("--gdp --debt --interest --yield -u --e:2026-09-01 --no-y:30 --mo:15 --sp:10-2,7-1m")
+    page = new_page("--gdp --debt --interest --yield -u --e:2026-09-01 --y:1m,3m,1,3,10,30,r30 --no-y:30 --mo:15 --sp:10-2,7-1m")
     check(
         "the address's lists ticked; a pair not offered gets its own box",
         ticked(page, "us:yields") == ["1m", "3m", "1y", "3y", "10y", "r30"]
@@ -720,7 +725,7 @@ def check_choice_boxes(check: Check) -> None:
 
 def check_nation_sections(check: Check) -> None:
     """Batch 2: each nation's own section: only its terms, its own limits, and the address they write."""
-    page = new_page("--gdp --debt --interest --e:2026-09-01 --us:max:9 --cdn:y:2,10 --mo")
+    page = new_page("--na:ca,us --gdp --debt --interest --e:2026-09-01 --us:max:9 --cdn:y:2,10 --mo")
     check("no exception", not page.exception, page.exception)
     keys = {box.key for box in page.checkbox if box.key}
     check(
@@ -733,10 +738,10 @@ def check_nation_sections(check: Check) -> None:
         "the address's values in each nation's fields",
         page.text_input(key="value:us:max").value == "9" and page.text_input(key="value:cdn:max").value == ""
         and page.checkbox(key="choice:cdn:yields:2y").value and not page.checkbox(key="choice:cdn:yields:30y").value
-        and page.checkbox(key="choice:us:yields:30y").value,
+        and page.checkbox(key="choice:us:yields:10y").value,
         (page.text_input(key="value:us:max").value, page.text_input(key="value:cdn:max").value),
     )
-    check("address kept", address(page) == "--gdp --debt --interest --mortgages --cdn:yields:2y,10y --end:2026-09-01 --us:max:9", address(page))
+    check("address kept", address(page) == "--C --U --gdp --debt --interest --mortgages --cdn:yields:2y,10y --end:2026-09-01 --us:max:9", address(page))
     page.text_input(key="value:cdn:max").input("9")
     page.run()
     check("the same value for both is written once", "--max:9" in address(page) and "--us:max" not in address(page), address(page))
@@ -761,9 +766,9 @@ def check_uk(check: Check) -> None:
         sorted(key for key in keys if key.startswith("choice:uk:")),
     )
     check(
-        "its own defaults ticked: all three terms, all five mortgage terms (batch 10.2; the tracker, 9.5)",
-        all(page.checkbox(key=f"choice:uk:yields:{term}").value for term in ("5y", "10y", "20y"))
-        and all(page.checkbox(key=f"choice:uk:mortgage-terms:{term}").value for term in ("2f", "3f", "5f", "svr", "tracker")),
+        "its defaults ticked: the 10-year of its three terms, the 2-year fixed of its five mortgage terms (54.19)",
+        [term for term in ("5y", "10y", "20y") if page.checkbox(key=f"choice:uk:yields:{term}").value] == ["10y"]
+        and [term for term in ("2f", "3f", "5f", "svr", "tracker") if page.checkbox(key=f"choice:uk:mortgage-terms:{term}").value] == ["2f"],
     )
     check("its value in its own field", page.text_input(key="value:uk:max").value == "9", page.text_input(key="value:uk:max").value)
     check("address kept", address(page) == "--nations:gb --end:2026-09-01 --uk:max:9", address(page))
@@ -789,19 +794,21 @@ def check_de(check: Check) -> None:
         sorted(key for key in keys if key.startswith("choice:de:")),
     )
     check(
-        "its own defaults ticked: 1 3 10 30 (batch 50.2), all three bands (batch 10.2)",
-        all(page.checkbox(key=f"choice:de:yields:{term}").value for term in ("1y", "3y", "10y", "30y"))
-        and not page.checkbox(key="choice:de:yields:2y").value and not page.checkbox(key="choice:de:yields:7y").value
-        and all(page.checkbox(key=f"choice:de:mortgage-terms:{term}").value for term in ("1-5", "5-10", "over10")),
+        "its defaults ticked: the 10-year, the band over 5 to 10 years (54.19)",
+        [term for term in ("1y", "2y", "3y", "5y", "7y", "10y", "20y", "30y") if page.checkbox(key=f"choice:de:yields:{term}").value] == ["10y"]
+        and [term for term in ("1-5", "5-10", "over10") if page.checkbox(key=f"choice:de:mortgage-terms:{term}").value] == ["5-10"],
     )
     check("its value in its own field", page.text_input(key="value:de:max").value == "6", page.text_input(key="value:de:max").value)
     check("address written with --ger:, not --de: (which is --debt:)",
           address(page) == "--nations:de --gdp --debt --interest --yield --mortgages --end:2026-09-01 --ger:max:6", address(page))
+    page.checkbox(key="choice:de:mortgage-terms:1-5").check()
+    page.checkbox(key="choice:de:mortgage-terms:over10").check()
+    page.run()
     page.checkbox(key="choice:de:mortgage-terms:1-5").uncheck()
     page.run()
     tokens = address(page).split()
     drawn = drawn_config(config_from_choices(*sort_tokens(tokens)[:2]), "de").mortgage_terms
-    check("a band unticked: the address draws Germany's other two", drawn == ("5-10", "over10"), (address(page), drawn))
+    check("all three bands ticked, one unticked: the address draws Germany's other two", drawn == ("5-10", "over10"), (address(page), drawn))
     page.checkbox(key="flag:uk").check()
     page.run()
     check("the UK ticked too: two charts", charts_shown(page) == 2, charts_shown(page))
@@ -819,13 +826,13 @@ def check_fr(check: Check) -> None:
     made_up = ("t5", "t7", "t10", "t20", "t30", "i5", "i7", "i10", "i20", "i30")
     check("France offers its eight terms, t5 to t30 (51.4 (b)) and i5 to i30 (51.6)", offered == sorted(f"choice:fr:yields:{term}" for term in terms + made_up), offered)
     ticked = [term for term in terms if page.checkbox(key=f"choice:fr:yields:{term}").value]
-    check("the 1-, 3-, 10- and 30-year ticked at the start (batch 50.2)", ticked == ["1y", "3y", "10y", "30y"], ticked)
+    check("the 10-year alone ticked at the start (54.19)", ticked == ["10y"], ticked)
     page.checkbox(key="choice:fr:yields:2y").check()
     page.run()
     tokens = address(page).split()
     drawn = drawn_config(config_from_choices(*sort_tokens(tokens)[:2]), "fr").yield_terms
-    check("the 2-year ticked: written in the address, drawn with the defaults",
-          "yields:1y,2y,3y,10y,30y" in address(page) and drawn == ("1y", "2y", "3y", "10y", "30y") and charts_shown(page) == 1,
+    check("the 2-year ticked: written in the address, drawn with the default",
+          "yields:2y,10y" in address(page) and drawn == ("2y", "10y") and charts_shown(page) == 1,
           (address(page), drawn))
 
 
@@ -839,7 +846,7 @@ def check_es(check: Check) -> None:
     check("Spain offers its three terms, t5 and t10 (51.4 (b)), and i5 and i10 (51.6)",
           offered == sorted(f"choice:es:yields:{term}" for term in ("3y", "5y", "10y", "t5", "t10", "i5", "i10")), offered)
     ticked = [term for term in ("3y", "5y", "10y") if page.checkbox(key=f"choice:es:yields:{term}").value]
-    check("the 3- and 10-year ticked at the start", ticked == ["3y", "10y"], ticked)
+    check("the 10-year alone ticked at the start (54.19)", ticked == ["10y"], ticked)
     spreads = [key for key in keys if key.startswith("choice:es:spread-pairs:")]
     # Decision 227: 5y-3y a box of its own after them.
     check("its spreads 10y-3y, its own default, ticked, then 10y-5y and its own 5y-3y, each once",
@@ -885,7 +892,7 @@ def check_none_lists(check: Check) -> None:
     own = new_page("--cdn:y:none --e:2026-09-01")
     check(
         "a nation's own none: its boxes unticked, the other's at its default, the address kept",
-        ticked(own, "cdn:yields") == [] and ticked(own, "us:yields") == ["1m", "3m", "1y", "3y", "10y", "30y", "r30"]
+        ticked(own, "cdn:yields") == [] and ticked(own, "us:yields") == ["10y"]
         and address(own) == "--cdn:yields:none --end:2026-09-01",
         (ticked(own, "cdn:yields"), address(own)),
     )
@@ -943,7 +950,7 @@ def check_wrong_fields(check: Check) -> None:
     def errors(at: AppTest) -> list[str]:
         return [e.value for e in at.error]
 
-    page = new_page("--e:2026-09-01 -c --cdn:max:3")
+    page = new_page(f"{FOUR} --e:2026-09-01 -c --cdn:max:3")
     check("no exception", not page.exception, page.exception)
     page.text_input(key="value:cdn:min").input("5")
     page.run()
@@ -1042,7 +1049,7 @@ def check_batch262(check: Check) -> None:
           (last_nation, keys[:8]))
     titles = [header.value for header in at.subheader]
     check("on a nation's tab, no comparison block", "Comparison chart" not in titles and "Curve selection" in titles, titles)
-    at.checkbox(key="flag:debt").uncheck()  # a curve's box, its value to be kept through the tab Compare
+    at.checkbox(key="flag:debt").check()  # a curve's box, its value to be kept through the tab Compare
     at.run()
     at.checkbox(key="flag:compare").check()
     at.run()
@@ -1067,8 +1074,8 @@ def check_batch262(check: Check) -> None:
     at.session_state["tab"] = "Canada"  # as a click on its tab leaves it
     at.run()
     titles = [header.value for header in at.subheader]
-    check("back on Canada's tab: the curves' block again, debt still unticked; no comparison block",
-          "Curve selection" in titles and "Comparison chart" not in titles and not at.checkbox(key="flag:debt").value, titles)
+    check("back on Canada's tab: the curves' block again, debt still ticked; no comparison block",
+          "Curve selection" in titles and "Comparison chart" not in titles and at.checkbox(key="flag:debt").value, titles)
 
 
 def check_batch263(check: Check) -> None:
@@ -1349,7 +1356,7 @@ def check_batch15(check: Check) -> None:
     )
     check("Save log file: the log as shown", log is not None and data.decode("utf-8") == log + "\n", (len(data), log and len(log)))
     # 15.5: a number typed without its 0 gets it, and the address follows.
-    at = new_page("--reg --e:2026-09-01")
+    at = new_page(f"{FOUR} --reg --e:2026-09-01")
     at.text_input(key="value:regression-tolerance").input(".3")
     at.run()
     at.text_input(key="value:cdn:min").input("-.5")
@@ -1371,21 +1378,19 @@ def check_batch9(check: Check) -> None:
           canada == wanted, sorted(canada))
     check("13.6: the U.S. offers all eleven nominal, 3y too, five real (13.3) and five less later inflation (51.6)",
           "choice:us:yields:3y" in united and len(united) == 21, sorted(united))
-    check("… its 3y ticked (a default term since batch 50.2)", at.checkbox(key="choice:us:yields:3y").value)
-    ticked = {key.rsplit(":", 1)[1] for key in canada if at.checkbox(key=key).value}
-    check("Canada's seven defaults ticked (batch 50.2), its other terms not", ticked == {"1m", "3m", "1y", "3y", "10y", "30y", "r30"},
-          sorted(ticked))
+    ticked = [key for key in sorted(canada | united) if at.checkbox(key=key).value]
+    check("the 10-year alone ticked in each (54.19)", ticked == ["choice:cdn:yields:10y", "choice:us:yields:10y"], ticked)
     at.checkbox(key="choice:cdn:yields:7y").check()
     at.run()
     tokens = address(at).split()
     drawn = drawn_config(config_from_choices(*sort_tokens(tokens)[:2]), "cdn").yield_terms
-    check("7y ticked: the address draws Canada's 7-year with the defaults", drawn == ("1m", "3m", "1y", "3y", "7y", "10y", "30y", "r30"),
+    check("7y ticked: the address draws Canada's 7-year with the default", drawn == ("7y", "10y"),
           (address(at), drawn))
 
 
 def check_batch94(check: Check) -> None:
     """Batch 9.4: a prime margin field beside Canada's and the U.S.' prime box, greyed while that nation draws no prime rate."""
-    at = new_page("--e:2026-09-01")
+    at = new_page("--na:ca,us --yield --e:2026-09-01")
     check("no exception", not at.exception, at.exception)
     fields = {field.key for field in at.text_input if field.key and field.key.endswith(":prime-margin")}
     check("a margin field for Canada and the U.S. only", fields == {"value:cdn:prime-margin", "value:us:prime-margin"}, sorted(fields))
@@ -1421,18 +1426,21 @@ def check_batch94(check: Check) -> None:
 
 
 def check_batch95(check: Check) -> None:
-    """Batch 9.5: the UK tracker's box, ticked by default, with its margin field beside it, greyed while the UK draws no tracker."""
-    at = new_page("--nations:gb --e:2026-09-01")
+    """Batch 9.5: the UK tracker's box, not ticked by default since 54.19, with its margin field beside it, greyed while the UK draws no tracker."""
+    at = new_page("--nations:gb --yield --e:2026-09-01")
     check("no exception", not at.exception, at.exception)
     fields = {field.key for field in at.text_input if field.key and field.key.endswith(":tracker-margin")}
     check("a tracker margin field for the UK only", fields == {"value:uk:tracker-margin"}, sorted(fields))
     box, field = "choice:uk:mortgage-terms:tracker", "value:uk:tracker-margin"
-    check("the tracker ticked by default (the UK's own list)", at.checkbox(key=box).value)
+    check("the tracker not ticked by default (the 2-year fixed is)", not at.checkbox(key=box).value and at.checkbox(key="choice:uk:mortgage-terms:2f").value)
     check("its grey value is the default margin, 1.75", at.text_input(key=field).placeholder == "1.75", at.text_input(key=field).placeholder)
     check("mortgages off: greyed", at.text_input(key=field).disabled)
     at.checkbox(key="flag:mortgages").check()
     at.run()
-    check("mortgages on, the tracker ticked: active", not at.text_input(key=field).disabled)
+    check("mortgages on, the tracker unticked: greyed", at.text_input(key=field).disabled)
+    at.checkbox(key=box).check()
+    at.run()
+    check("the tracker ticked: active", not at.text_input(key=field).disabled)
     at.text_input(key=field).input("2")
     at.run()
     drawn = drawn_config(config_from_choices(*sort_tokens(address(at).split())[:2]), "uk")
@@ -1448,7 +1456,7 @@ def check_batch95(check: Check) -> None:
 def check_batch91(check: Check) -> None:
     """Batch 9.1: each nation's policy terms, target and market, as boxes; the target ticked; greyed while the policy rate is off."""
     # Every nation ticked, so every nation's section is laid out (batch 28.1).
-    at = new_page("--na:ca,us,gb,de,fr,pt,it,es,nl,jp,au,fi,ie,dk,no --e:2026-09-01")
+    at = new_page("--yield --na:ca,us,gb,de,fr,pt,it,es,nl,jp,au,fi,ie,dk,no --e:2026-09-01")
     check("no exception", not at.exception, at.exception)
     boxes = {box.key for box in at.checkbox if box.key and ":policy-terms:" in box.key}
     wanted = {f"choice:{key}:policy-terms:{term}" for key in NATION_KEYS for term in ("target", "market")}
@@ -1492,7 +1500,7 @@ def check_batch91(check: Check) -> None:
 
 def check_batch104(check: Check) -> None:
     """Batch 10.4: the UK's gross and net debt as two boxes, gross ticked; greyed without debt or with a level; no other nation's."""
-    at = new_page("--nations:ca,gb --e:2026-09-01")
+    at = new_page(f"{FOUR} --nations:ca,gb --e:2026-09-01")
     check("no exception", not at.exception, at.exception)
     gross, net = "choice:uk:aggregate:gross", "choice:uk:aggregate:net"
     boxes = {box.key for box in at.checkbox if box.key and ":aggregate:" in box.key}
@@ -1537,7 +1545,7 @@ def check_batch104(check: Check) -> None:
 
 def check_batch105(check: Check) -> None:
     """Batch 10.5: the levels in each nation's section, named for its governments; a nation's own written after its code."""
-    at = new_page("--na:ca,us,gb,de --e:2026-09-01 -s:2005")
+    at = new_page(f"{FOUR} --na:ca,us,gb,de --e:2026-09-01 -s:2005")
     check("no exception", not at.exception, at.exception)
     wanted = {
         "cdn": ["Federal", "Provincial", "Municipal", "Non-federal"],
@@ -1596,7 +1604,7 @@ def check_batch105(check: Check) -> None:
 
 def check_batch17(check: Check) -> None:
     """Batch 17.4 and 17.5: a nation ticked by hand gets its tab once drawn; Reset leaves the nation boxes alone."""
-    at = new_page("--e:2026-09-01")
+    at = new_page("--na:ca,us --e:2026-09-01")
     check("no exception", not at.exception, at.exception)
     check("the first tab current at first", at.session_state["tab"] == "Canada", at.session_state["tab"])
     at.checkbox(key="flag:uk").check()
@@ -1630,7 +1638,7 @@ def check_batch17(check: Check) -> None:
 
 def check_batch18(check: Check) -> None:
     """Batch 18.1 to 18.3: each limit's unit on its right, and the "All" tick that copies it to every nation, an amount with its currency."""
-    at = new_page("--na:ca,us --e:2026-09-01 -s:2015")
+    at = new_page(f"{FOUR} --na:ca,us --e:2026-09-01 -s:2015")
     check("no exception", not at.exception, at.exception)
     labels = {name: at.text_input(key=f"value:us:{name}").label for name in ("max", "min", "top", "bottom")}
     check("the labels without %", labels == {"max": "Max", "min": "Min", "top": "Top", "bottom": "Bottom"}, labels)
@@ -1713,7 +1721,7 @@ def check_batch11(check: Check) -> None:
     """Batch 11.1: under each chart a menu of formats and Export chart, the file made on the click, the format shared by the tabs."""
     from openpyxl import load_workbook
 
-    at = new_page("-s:2015 --e:2026-09-01")
+    at = new_page("--na:ca,us -s:2015 --e:2026-09-01")
     check("no exception", not at.exception, at.exception)
     captions = [caption for caption, _extension, _every in web.EXPORT_CHOICES]
     menus = {box.key: box for box in at.selectbox if box.key and box.key.startswith("export:")}
@@ -1763,7 +1771,7 @@ def chart_bytes(at: AppTest, key: str) -> bytes:
 
 def check_batch112(check: Check) -> None:
     """Batch 11.2: the hover read-out's box; its data after each chart's PNG while it is on; unticked, nothing drawn again."""
-    at = new_page("-s:2015 --e:2026-09-01")
+    at = new_page("--na:ca,us -s:2015 --e:2026-09-01")
     check("no exception", not at.exception, at.exception)
     box = at.checkbox(key="flag:hover")
     check("a box Hover read-out, ticked", box.label == "Hover read-out" and box.value, (box.label, box.value))
@@ -1974,9 +1982,9 @@ def check_batch246(check: Check) -> None:
     at.checkbox(key="remember").uncheck().run()
     check("unticked: the keeper told so, nothing drawn again", memory(at) == told(address(at), False) and charts_shown(at) == 1
           and not at.exception, memory(at))
-    at.checkbox(key="flag:per-capita").check().run()
+    at.checkbox(key="flag:spreads").check().run()
     check("a chart drawn while unticked: given with the box unticked; the address follows it",
-          memory(at) == told(address(at), False) and "--per-capita" in address(at), memory(at))
+          memory(at) == told(address(at), False) and "--spreads" in address(at), memory(at))
     at.checkbox(key="remember").check().run()
     check("ticked again: the chart shown given, ticked", memory(at) == told(address(at), True), memory(at))
     script = web._MEMORY_JS
@@ -1994,7 +2002,7 @@ def check_batch246(check: Check) -> None:
           and any("Looking for the settings remembered" in caption.value for caption in waiting.caption)
           and ("ready" not in waiting.session_state or not waiting.session_state["ready"]),
           [caption.value for caption in waiting.caption])
-    waiting.session_state["heard"] = urllib.parse.quote("-u -s:2010 --e:2026-09-01")
+    waiting.session_state["heard"] = urllib.parse.quote(web._KEPT_LINE_MARK + "-u -s:2010 --e:2026-09-01")
     waiting.run()
     check("its answer: the visit starts from it", address(waiting) == "--U --start:2010 --end:2026-09-01" and charts_shown(waiting) == 1,
           address(waiting))
@@ -2002,7 +2010,7 @@ def check_batch246(check: Check) -> None:
     warnings = [w.value for w in alone.warning]
     check("nothing remembered, an address that cannot be read: the defaults, and the warning says so",
           address(alone) == "" and any("The default charts are shown instead." in w for w in warnings), warnings)
-    kept_line = urllib.parse.quote("-u -s:2010 --e:2026-09-01")
+    kept_line = urllib.parse.quote(web._KEPT_LINE_MARK + "-u -s:2010 --e:2026-09-01")
     bare = new_page(heard=kept_line)
     check("no address: the settings remembered drawn, and the address rewritten to them",
           address(bare) == "--U --start:2010 --end:2026-09-01" and charts_shown(bare) == 1 and not bare.warning,
@@ -2015,7 +2023,7 @@ def check_batch246(check: Check) -> None:
     check("an address that cannot be read: reported, and the settings remembered drawn",
           address(bad) == "--U --start:2010 --end:2026-09-01"
           and any("pizza: not an option" in w and "settings remembered from your last visit are shown" in w for w in warnings), warnings)
-    both = urllib.parse.quote("-s:2010 --e:2026-09-01")  # both nations, as the defaults
+    both = urllib.parse.quote(web._KEPT_LINE_MARK + "-s:2010 --e:2026-09-01")  # the defaults' nations
     reset = new_page(heard=both)
     button(reset, "Reset").click().run()
     check("Reset while ticked: the defaults given, their empty line removing the cookie as the visit ends",
@@ -2029,7 +2037,7 @@ def check_batch246(check: Check) -> None:
     warnings = [w.value for w in spoilt.warning]
     check("settings remembered that cannot be read: reported, and the defaults drawn (whose drawing removes the cookie)",
           any("--pizza: not an option" in w and "remembered from your last visit could not be used" in w for w in warnings)
-          and charts_shown(spoilt) == 2 and (memory(spoilt) or {}).get("line") == "", warnings)
+          and charts_shown(spoilt) == 3 and (memory(spoilt) or {}).get("line") == "", warnings)
 
 
 def check_batch281(check: Check) -> None:
@@ -2038,7 +2046,7 @@ def check_batch281(check: Check) -> None:
     def disabled(page: AppTest, key: str) -> bool:
         return next(box for box in [*page.checkbox, *page.text_input, *page.button] if box.key == key).disabled
 
-    at = new_page("--no-yield --e:2026-09-01")
+    at = new_page("--na:ca,us --gdp --debt --interest --e:2026-09-01")
     check("no exception", not at.exception, at.exception)
     terms = [box.key for box in at.checkbox if box.key and box.key.startswith("choice:cdn:yields:")]
     check("yields off: the yield terms greyed", terms and all(disabled(at, key) for key in terms), terms)
@@ -2092,28 +2100,28 @@ def check_batch281(check: Check) -> None:
 def check_batch28s2(check: Check) -> None:
     """Batch 28.2 and 28.5: Unzoom goes back no further than the last Reset; the chart's link in a box, ?chart= for the defaults."""
     at = new_page("-c -s:2001 --e:2019")
-    at.checkbox(key="flag:gdp").uncheck()
+    at.checkbox(key="flag:policy").uncheck()
     at.run()
     button(at, "Reset").click()
     at.run()
     check("a Reset with no zoom or move since: Unzoom greyed, Back possible",
-          not enabled(at)["Unzoom"] and enabled(at)["◀ Back"] and flags(at)["gdp"], enabled(at))
+          not enabled(at)["Unzoom"] and enabled(at)["◀ Back"] and flags(at)["policy"], enabled(at))
     button(at, "◀ Earlier").click()
     at.run()
     moved = address(at)
     check("a move after it: Unzoom possible", enabled(at)["Unzoom"] and "--start:" in moved, moved)
     button(at, "Unzoom").click()
     at.run()
-    check("Unzoom: the charts after the Reset, GDP still ticked, Unzoom greyed",
-          address(at) == "--C" and flags(at)["gdp"] and not enabled(at)["Unzoom"], (address(at), enabled(at)))
+    check("Unzoom: the charts after the Reset, the policy rate still ticked, Unzoom greyed",
+          address(at) == "--C" and flags(at)["policy"] and not enabled(at)["Unzoom"], (address(at), enabled(at)))
     button(at, "◀ Back").click()
     at.run()
     check("Back after Unzoom: the move again", address(at) == moved, address(at))
     for _ in range(2):  # the move, then the Reset
         button(at, "◀ Back").click()
         at.run()
-    check("Back undoes the Reset as before: GDP unticked, the dates typed; nothing left to undo",
-          not flags(at)["gdp"] and "--start:2001" in address(at) and not enabled(at)["◀ Back"] and not enabled(at)["Unzoom"],
+    check("Back undoes the Reset as before: the policy rate unticked, the dates typed; nothing left to undo",
+          not flags(at)["policy"] and "--start:2001" in address(at) and not enabled(at)["◀ Back"] and not enabled(at)["Unzoom"],
           (address(at), enabled(at)))
 
     page = new_page("-c -s:2001 --e:2019")
@@ -2126,9 +2134,9 @@ def check_batch28s2(check: Check) -> None:
           link in codes and command is not None and codes.index(link) == command + 1
           and "**Command line:**" in labels and "**Web page:**" in labels
           and not any("link, to share it" in caption.value for caption in page.caption), (link, codes))
-    defaults = new_page("", heard=urllib.parse.quote("-u -s:2010 --e:2026-09-01"))
+    defaults = new_page("", heard=urllib.parse.quote(web._KEPT_LINE_MARK + "-u -s:2010 --e:2026-09-01"))
     check("?chart= with nothing after it: the defaults, not the settings remembered, and its link ?chart=",
-          not defaults.exception and address(defaults) == "" and charts_shown(defaults) == 2 and "?chart=" in [c.value for c in defaults.code],
+          not defaults.exception and address(defaults) == "" and charts_shown(defaults) == 3 and "?chart=" in [c.value for c in defaults.code],
           (address(defaults), charts_shown(defaults)))
     check("chart_link: the cloud frame's /~/+/ cut; a slash after a bare host; the window's address the page's own",
           web.chart_link("https://ratesplot.streamlit.app/~/+/", ("--C", "--end:2025-01-01"))
@@ -2203,7 +2211,7 @@ def check_batch284(check: Check) -> None:
 
 def check_batch291(check: Check) -> None:
     """Batch 29.1: each "?" tip says why its control is greyed and ends with More to its topic; the help view at ?help=TOPIC."""
-    at = new_page("-c --no-debt --no-GDP --no-interest --e:2026-09-01")
+    at = new_page("-c --yield --e:2026-09-01")
     box = at.checkbox(key="flag:relative")
     check("% of GDP greyed, its tip saying why, then More to its topic", not at.exception and box.disabled
           and "Greyed because it acts on debt, interest and the balance of payments, and none is ticked." in box.help
@@ -2212,7 +2220,7 @@ def check_batch291(check: Check) -> None:
     # taken away for the while, so a control with nothing more to say is
     # still seen to have no More.
     with topic_taken_away("regression"):
-        segments = new_page("-c --no-debt --no-GDP --no-interest --e:2026-09-01").checkbox(key="flag:regression")
+        segments = new_page("-c --yield --e:2026-09-01").checkbox(key="flag:regression")
     check("Regression segments greyed, with no topic: why, and no More",
           "Greyed because" in segments.help and "[More]" not in segments.help, segments.help)
     check("a box not greyed: no reason", "Greyed because" not in at.checkbox(key="flag:cdn").help)
@@ -2391,7 +2399,7 @@ def check_batch324(check: Check) -> None:
         check("… the End field blank, its grey value that day; the address without an End",
               end.value == "" and end.proto.placeholder == f"{later:%Y-%m-%d}" and "--end" not in address(at),
               (end.proto.placeholder, address(at)))
-        at = new_page("-c -s:2026-06-01")
+        at = new_page("-c --yield -s:2026-06-01")
         check("no policy rate drawn: the blank End is today",
               at.session_state[web._DRAWING].drawn.end == pd.Timestamp.today().normalize(), at.session_state[web._DRAWING].drawn.end)
     finally:
@@ -2408,9 +2416,9 @@ def check_batch34(check: Check) -> None:
     link = "?" + urllib.parse.urlencode({"chart": address(at)})
     check("34.1: one Go, opening the link in the box beside it (AppTest gives no address: its query alone), with its tip",
           not at.exception and goes(at) == [("Go", link, web._GO_HELP)] and link in [code.value for code in at.code], goes(at))
-    at.checkbox(key="flag:per-capita").check().run()
+    at.checkbox(key="flag:spreads").check().run()
     check("a new drawing: Go opens its link", goes(at) == [("Go", "?" + urllib.parse.urlencode({"chart": address(at)}), web._GO_HELP)]
-          and "--per-capita" in address(at), goes(at))
+          and "--spreads" in address(at), goes(at))
     defaults = new_page("")
     check("the defaults: Go opens ?chart=, not the bare address that draws what the browser remembers",
           [url for _, url, _ in goes(defaults)] == ["?chart="], goes(defaults))
@@ -2433,14 +2441,14 @@ def check_batch34(check: Check) -> None:
     check("… and a visit whose only drawing failed: laid out, given none, so nothing is written",
           (memory(failed) or {}).get("line", "x") is None and failed.session_state[web._DRAWING].error is not None, memory(failed))
     at = new_page("-c -s:2001 --e:2019")
-    for curve in ("gdp", "debt", "interest", "yield"):
+    for curve in ("yield", "policy", "inflation", "mortgages"):
         at.checkbox(key="flag:" + curve).uncheck().run()
     empty = at.session_state[web._DRAWING]
     check("a chart with no curve (\"no series selected\"): drawn, the keeper given none, so the line before stays",
           not at.exception and empty.error is None and "--no-yield" in address(at) and (memory(at) or {}).get("line", "x") is None
           and web.kept_line(empty) is None, (address(at), memory(at)))
     at.checkbox(key="flag:debt").check().run()
-    check("… and a curve ticked again: its line given", (memory(at) or {}).get("line") == web._KEPT_LINE_MARK + address(at) and "--no-debt" not in address(at),
+    check("… and a curve ticked again: its line given", (memory(at) or {}).get("line") == web._KEPT_LINE_MARK + address(at) and "--debt" in address(at),
           memory(at))
     script = web._MEMORY_JS
     check("the script acts when the page is hidden or left, never on a run", 'addEventListener("pagehide", memory.leave)' in script
@@ -2476,7 +2484,7 @@ def check_start_stopped(check: Check) -> None:
             raise RerunException(RerunData(query_string=urllib.parse.urlencode({"chart": chart}), widget_states=WidgetStates()))
         return real(choices)
 
-    chart = "-c --reg -s:2001 --e:2019"
+    chart = f"-c {FOUR} --reg -s:2001 --e:2019"
     web._config_for = stopped
     try:
         at = new_page(chart)
@@ -2486,7 +2494,7 @@ def check_start_stopped(check: Check) -> None:
     check("stopped after the load: the next run loads them again, each box sent to the browser with its value, ticked",
           not at.exception and len(calls) >= 2 and all(sent.values()) and at.checkbox(key="flag:cdn").value
           and at.checkbox(key="flag:regression").value and at.session_state["ready"] and "--regression" in address(at), (sent, address(at)))
-    again = new_page("-c --reg -s:2001 --e:2019")
+    again = new_page(chart)
     again.checkbox(key="flag:per-capita").check().run()
     check("… and once ready, a later run sends no value of its own (the browser's stands)",
           not again.exception and not again.checkbox(key="flag:cdn").proto.set_value and again.checkbox(key="flag:cdn").value,
@@ -2525,7 +2533,7 @@ def check_batch30(check: Check) -> None:
     def master_of(page: AppTest) -> str | None:
         return config_from_choices(*sort_tokens(address(page).split())[:2]).master_currency
 
-    at = new_page("-s:2001 --e:2019")
+    at = new_page(f"{FOUR} --na:ca,us -s:2001 --e:2019")
     labels = sorted(box.label for box in at.checkbox if box.key and box.key.startswith("master:"))
     check("a box in each nation's section shown, its own currency's code, none ticked, none greyed", not at.exception
           and labels == ["Use CAD as the master currency", "Use USD as the master currency"]
@@ -2568,7 +2576,7 @@ def check_batch30(check: Check) -> None:
     check("unticked: no master, none ticked", master_of(at) is None and "--master" not in address(at)
           and ticks(at) == {"cdn": (False, False), "us": (False, False)}, (address(at), ticks(at)))
 
-    at = new_page("--master:usd -r -s:2001 --e:2019")
+    at = new_page(f"{FOUR} --na:ca,us --master:usd -r -s:2001 --e:2019")
     box = at.checkbox(key="master:us:")
     check("under % of GDP: greyed, keeping its tick, left off the address, its reason in its tip", not at.exception
           and (box.value, box.disabled) == (True, True) and "--master" not in address(at)
@@ -2577,7 +2585,7 @@ def check_batch30(check: Check) -> None:
     at.checkbox(key="flag:relative").uncheck().run()
     check("-r unticked: no longer greyed, the master back in the address", master_of(at) == "USD"
           and ticks(at)["us"] == (True, False), (address(at), ticks(at)))
-    at = new_page("-c --master:usd -s:2001 --e:2019")
+    at = new_page(f"{FOUR} -c --master:usd -s:2001 --e:2019")
     check("one nation: Canada's box greyed, the master (the U.S.', unticked) kept for when it is drawn",
           ticks(at) == {"cdn": (False, True)} and "--master" not in address(at)
           and at.session_state["value:master"].upper() == "USD", (address(at), ticks(at)))
@@ -2659,7 +2667,7 @@ def check_batch135(check: Check) -> None:
         config = config_from_choices(*sort_tokens(address(page).split())[:2])
         return config.price_index, config.population
 
-    at = new_page("-c -s:2015 --e:2019")
+    at = new_page(f"{FOUR} -c -s:2015 --e:2019")
     box = at.checkbox(key="flag:population")
     check("“Population” shown, unticked, not greyed, its tip ending with More to its page", not at.exception
           and box.label == "Population" and not box.value and not box.disabled and box.help.endswith("[More](?help=population)"),
@@ -2792,9 +2800,8 @@ def check_batch133(check: Check) -> None:
         "dk": set(),
         "no": set(),
     }, offered)
-    check("r30 alone ticked at the start, where a nation has it (batch 50.2)",
-          {(nation, term) for nation, terms in offered.items() for term in terms if at.checkbox(key=f"choice:{nation}:yields:{term}").value}
-          == {(nation, "r30") for nation, terms in offered.items() if "r30" in terms})
+    check("none ticked at the start (54.19; r30 where a nation had it since batch 50.2)",
+          not any(at.checkbox(key=f"choice:{nation}:yields:{term}").value for nation, terms in offered.items() for term in terms))
     check("a box's caption is its term", at.checkbox(key="choice:us:yields:r10").label == "r10", at.checkbox(key="choice:us:yields:r10").label)
     check("the row captioned “real”, in each of the four sections", sum(block.value == "real" for block in at.markdown) == 4, [block.value for block in at.markdown][:12])
     check("… in the text's own colour, not a grey caption (batch 50.1)", not any(block.value == "real" for block in at.caption))
@@ -2807,8 +2814,8 @@ def check_batch133(check: Check) -> None:
     at.checkbox(key="choice:us:yields:r10").check().run()
     tokens = address(at).split()
     config = config_from_choices(*sort_tokens(tokens)[:2])
-    check("r10 ticked for the U.S.: in the address, drawn with its defaults, the others' charts unchanged",
-          not at.exception and drawn_config(config, "us").yield_terms == ("1m", "3m", "1y", "3y", "10y", "30y", "r10", "r30")
+    check("r10 ticked for the U.S.: in the address, drawn with its 10-year, the others' charts unchanged",
+          not at.exception and drawn_config(config, "us").yield_terms == ("10y", "r10")
           and "r10" not in drawn_config(config, "cdn").yield_terms, address(at))
     at = new_page("--gdp --debt --interest -u --y:r10 --e:2026-09-01")
     check("an address of a real yield alone: its box ticked, the others not, and it draws",
@@ -2933,20 +2940,22 @@ def saved_subtitles(at: AppTest) -> dict[str, list[str]]:
 
 
 def check_batch38(check: Check) -> None:
-    """Batch 38: an address names its series alone; the box at a visit's start; a reload told from a link; a cookie kept under the former rule."""
+    """Batch 38: an address names its series alone; the box at a visit's start; a reload told from a link; a cookie kept under the former rule, or the former defaults (54.19)."""
     chart = "-c -s:2015 --e:2026-09-01"
 
     def box(at: AppTest) -> bool:
         return at.checkbox(key="remember").value
 
+    factory = ["yield", "policy", "inflation", "mortgages"]  # the series drawn by default (54.19)
+
     def curves(at: AppTest) -> list[str]:
-        return [name for name in ("gdp", "debt", "interest", "yield", "policy") if at.checkbox(key=f"flag:{name}").value]
+        return [name for name in ("gdp", "debt", "interest", *factory) if at.checkbox(key=f"flag:{name}").value]
 
     at = new_page(chart)
-    check("an address naming no series: the box ticked, the cookie not asked for, the four curves", not at.exception and box(at) and curves(at) == ["gdp", "debt", "interest", "yield"]
+    check("an address naming no series: the box ticked, the cookie not asked for, the factory settings' series", not at.exception and box(at) and curves(at) == factory
           and not reader_asked(at), (curves(at), address(at)))
     at = new_page(f"--no-rem {chart}")
-    check("--no-rem: the box unticked, the same chart, no word of it in the address", not at.exception and not box(at) and curves(at) == ["gdp", "debt", "interest", "yield"]
+    check("--no-rem: the box unticked, the same chart, no word of it in the address", not at.exception and not box(at) and curves(at) == factory
           and "rem" not in address(at) and memory(at)["remember"] is False, address(at))
 
     named = f"--policy {chart}"
@@ -2971,21 +2980,21 @@ def check_batch38(check: Check) -> None:
     at = new_page(f"{web.NO_VERSION_TOKEN} {written}", heard=own)
     check("... and with --no-ver in the address, which the cookie never keeps", not at.exception and box(at) and web.NO_VERSION_TOKEN in address(at), address(at))
 
-    # A series named by a value: the same; a removal names nothing.
+    # A series named by a value: the same; one switched off names nothing.
     at = new_page(f"--yields:2,10 {chart}")
     check("--yields:2,10: the yield curve alone, the box unticked", not at.exception and curves(at) == ["yield"] and not box(at), curves(at))
-    at = new_page(f"--no-yields:30 {chart}")
-    check("--no-yields:30 names nothing: the four curves, the box ticked", not at.exception and curves(at) == ["gdp", "debt", "interest", "yield"] and box(at), curves(at))
+    at = new_page(f"--no-policy {chart}")
+    check("--no-policy names nothing: the other three, the box ticked", not at.exception and curves(at) == ["yield", "inflation", "mortgages"] and box(at), curves(at))
 
-    # Writing the four with a rate: ticking one on the page, reading the address back.
+    # Writing the defaults with another series: ticking one on the page, reading the address back.
     at = new_page(chart)
-    at.checkbox(key="flag:policy").check().run()
+    at.checkbox(key="flag:gdp").check().run()
     written = address(at)
-    check("the policy rate ticked on the page beside the four: the address names all five", not at.exception
-          and written == "--C --gdp --debt --interest --yield --policy --start:2015 --end:2026-09-01", written)
+    check("GDP ticked on the page beside the factory settings' four: the address names all five", not at.exception
+          and written == "--C --gdp --yield --policy --inflation --mortgages --start:2015 --end:2026-09-01", written)
     check("... and the keeper keeps it, marked", memory(at)["line"] == web._KEPT_LINE_MARK + written, memory(at))
     again = new_page(written)
-    check("... which draws the same five", not again.exception and curves(again) == ["gdp", "debt", "interest", "yield", "policy"], curves(again))
+    check("... which draws the same five", not again.exception and curves(again) == ["gdp", *factory], curves(again))
 
     # The cookie: a line kept by 7.9 or before goes on drawing what it drew.
     for kept, drawn_then in (
@@ -3002,6 +3011,21 @@ def check_batch38(check: Check) -> None:
         check(f"a cookie from before batch 38, {kept[:40]}: draws what it drew, the box ticked", not at.exception and curves(at) == drawn_then and box(at) and charts_shown(at) == 1,
               (curves(at), [warning.value for warning in at.warning]))
         check("... and the next line kept has the mark", memory(at)["line"].startswith(web._KEPT_LINE_MARK), memory(at)["line"])
+    # A line kept from batch 38 to 9.49, its mark the former: it draws what it drew under the former defaults (54.19).
+    four, former_terms = ["gdp", "debt", "interest", "yield"], ["1m", "3m", "1y", "3y", "10y", "30y", "r30"]
+    dates = "--start:2015 --end:2026-09-01"
+    for kept, drawn_then, terms, charts, start in (
+        (f"--C {dates}", four, former_terms, 1, "2015"), (dates, four, former_terms, 2, "2015"), (f"--C --policy {dates}", ["policy"], None, 1, "2015"),
+        (f"--C --no-debt {dates}", ["gdp", "interest", "yield"], former_terms, 1, "2015"), (f"--C --yield --yields:2y,10y {dates}", ["yield"], ["2y", "10y"], 1, "2015"),
+        ("--C --mortgages --yield --end:2026-09-01", ["yield", "mortgages"], former_terms, 1, "auto"),
+    ):
+        at = new_page(None, heard=urllib.parse.quote(web._FORMER_KEPT_LINE_MARK + kept))
+        ticked = [term for term in ("1m", "3m", "1y", "2y", "3y", "5y", "10y", "30y", "r30") if at.checkbox(key=f"choice:cdn:yields:{term}").value]
+        check(f"a cookie from batch 38 to 9.49, {kept[:40]}: the series, the yield terms, the nations, no line labels, the start as then",
+              not at.exception and curves(at) == drawn_then and terms in (None, ticked) and charts_shown(at) == charts and box(at)
+              and not at.checkbox(key="flag:label").value and at.text_input(key="value:start").value == start,
+              (curves(at), ticked, charts_shown(at), at.text_input(key="value:start").value))
+        check("... and the next line kept has today's mark", memory(at)["line"].startswith(web._KEPT_LINE_MARK), memory(at)["line"])
     at = new_page(None, heard=urllib.parse.quote(web._KEPT_LINE_MARK + "--C --policy --start:2015 --end:2026-09-01"))
     check("a cookie since: as it says, the policy rate alone, the box ticked", not at.exception and curves(at) == ["policy"] and box(at), curves(at))
     check("remembered_line: nothing is nothing; what is not text is nothing", web.remembered_line("") == "" and web.remembered_line(None) == "")
@@ -3113,8 +3137,8 @@ def check_batch514(check: Check) -> None:
     at.checkbox(key="choice:cdn:yields:t10").check().run()
     tokens = address(at).split()
     config = config_from_choices(*sort_tokens(tokens)[:2])
-    check("t10 ticked for Canada: in the address, drawn with its defaults, the U.S.' chart unchanged",
-          not at.exception and drawn_config(config, "cdn").yield_terms == ("1m", "3m", "1y", "3y", "10y", "30y", "r30", "t10")
+    check("t10 ticked for Canada: in the address, drawn with its 10-year, the U.S.' chart unchanged",
+          not at.exception and drawn_config(config, "cdn").yield_terms == ("10y", "t10")
           and "t10" not in drawn_config(config, "us").yield_terms, address(at))
     at = new_page("--na:jp --y:t10 --e:2026-09-01")
     check("an address of a yield less the target alone: its box ticked, the 10-year's not, and it draws",
@@ -3154,8 +3178,8 @@ def check_batch516(check: Check) -> None:
     at.checkbox(key="choice:us:yields:i10").check().run()
     tokens = address(at).split()
     config = config_from_choices(*sort_tokens(tokens)[:2])
-    check("i10 ticked for the U.S.: in the address, drawn with its defaults, Canada's chart unchanged",
-          not at.exception and drawn_config(config, "us").yield_terms == ("1m", "3m", "1y", "3y", "10y", "30y", "r30", "i10")
+    check("i10 ticked for the U.S.: in the address, drawn with its 10-year, Canada's chart unchanged",
+          not at.exception and drawn_config(config, "us").yield_terms == ("10y", "i10")
           and "i10" not in drawn_config(config, "cdn").yield_terms, address(at))
     at = new_page("--na:gb --y:i10 --e:2026-09-01")
     check("an address of a yield less later inflation alone: its box ticked, the 10-year's not, and it draws",
@@ -3262,7 +3286,7 @@ def check_refused_feed(check: Check) -> None:
               not at.exception and after.finished != before.finished and len(asked) == count and not after.unread and not warned(at)
               and not feeds_asked(at) and from_day in legend_text(after) and "press releases, read by this browser" in after.log
               and f"{rate:.2f}% from {day + pd.Timedelta(days=1):%Y-%m-%d}" in after.log, (legend_text(after), after.log[-400:]))
-        at.checkbox(key="flag:label").check().run()
+        at.checkbox(key="flag:label").uncheck().run()
         check("another chart within the hour: the same answer used, neither asked again",
               not at.exception and len(asked) == count and not feeds_asked(at) and from_day in legend_text(at.session_state[web._DRAWING]))
         heard = at.session_state[web._FEEDS][feed]

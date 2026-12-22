@@ -67,6 +67,11 @@ RAW = ROOT / "tools" / "de_fixtures" / "raw"
 RESULTS: list[bool] = []
 
 
+def drawing_amounts(**values) -> PlotConfig:
+    """A config drawing debt, GDP and interest, which the fetchers bring only for a chart that draws them (off by default since batch 54.19)."""
+    return PlotConfig(**{"include_debt": True, "include_gdp": True, "include_interest": True, **values})
+
+
 def check(label: str, condition: bool, detail: object = "") -> None:
     RESULTS.append(bool(condition))
     shown = f"  [{detail}]" if not condition or detail else ""
@@ -293,7 +298,7 @@ def check_german_debt() -> None:
         raise RuntimeError("down")
 
     real_quarterly, real_ecb = de_data._quarterly_debt, de_data.ecb_history
-    config = PlotConfig(start=pd.Timestamp("1950-01-01"), end=pd.Timestamp("2005-01-01"))
+    config = drawing_amounts(start=pd.Timestamp("1950-01-01"), end=pd.Timestamp("2005-01-01"))
     said = io.StringIO()
     try:
         de_data._quarterly_debt = made_up.__getitem__
@@ -405,13 +410,13 @@ def check_german_interest() -> None:
         raise RuntimeError("down")
 
     real_series, real_ttm = de_data.eurostat_series, de_data._ttm_interest
-    config = PlotConfig(start=pd.Timestamp("1950-01-01"), end=pd.Timestamp("2005-01-01"), components="fpmn")
+    config = drawing_amounts(start=pd.Timestamp("1950-01-01"), end=pd.Timestamp("2005-01-01"), components="fpmn")
     said = io.StringIO()
     try:
         de_data.eurostat_series = lambda *_args, **_named: annual
         de_data._ttm_interest = lambda sectors: sums_live * {("S13",): 1.0, ("S1311",): 0.64, ("S1312",): 0.29, ("S1313",): 0.07}[tuple(sectors)]
         joined = de_data.fetch_de_interest(config)[DE_INTEREST_COLUMN]
-        levels = de_data.fetch_de_components(PlotConfig(start=config.start, end=config.end, components="fpmn", include_debt=False))
+        levels = de_data.fetch_de_components(drawing_amounts(start=config.start, end=config.end, components="fpmn", include_debt=False))
         with contextlib.redirect_stdout(said):
             de_data.eurostat_series = down
             no_annual = de_data.fetch_de_interest(config)[DE_INTEREST_COLUMN]
@@ -583,8 +588,8 @@ def check_west_gdp() -> None:
     real_series, de_data.eurostat_series = de_data.eurostat_series, down
     try:
         with contextlib.redirect_stdout(printed):
-            alone = de_data.fetch_de_gdp(PlotConfig(start=pd.Timestamp("1950-01-01"), end=pd.Timestamp("2026-10-07")))
-            relative = de_data.fetch_de_gdp(PlotConfig(start=pd.Timestamp("1950-01-01"), end=pd.Timestamp("2026-10-07"), relative=True))
+            alone = de_data.fetch_de_gdp(drawing_amounts(start=pd.Timestamp("1950-01-01"), end=pd.Timestamp("2026-10-07")))
+            relative = de_data.fetch_de_gdp(drawing_amounts(start=pd.Timestamp("1950-01-01"), end=pd.Timestamp("2026-10-07"), relative=True))
     finally:
         de_data.eurostat_series = real_series
     check("Eurostat down: West Germany's alone, to 1991-12-31, with a warning", alone is not None and alone[GDP_COLUMN].index[-1] == pd.Timestamp("1991-12-31")
@@ -714,7 +719,7 @@ def check_fetchers() -> None:
     baked.DATA_FOLDER = Path(no_bake.name)
     baked.forget_read_files()
     try:
-        config = PlotConfig(start=pd.Timestamp("1950-01-01"), end=pd.Timestamp("2026-10-07"), yield_terms=de_data.DE_YIELD_TERMS)
+        config = drawing_amounts(start=pd.Timestamp("1950-01-01"), end=pd.Timestamp("2026-10-07"), yield_terms=de_data.DE_YIELD_TERMS)
         yields = de_data.fetch_de_yields(config)
         through = yields.attrs[de_data.YIELD_HISTORY_ATTR]
         check("yields: the eight terms", list(yields.columns) == list(de_data.DE_YIELD_SERIES), list(yields.columns))
@@ -744,7 +749,7 @@ def check_fetchers() -> None:
         check("population: annual averages 1950 to 1959, then 1 January from 1960 (1991's the first unified), then mid-quarters (79,777 thousand on 1991-02-15)",
               people.index[0] == pd.Timestamp("1950-07-01") and people.loc["1959-07-01"] == 54_876_000 and people.loc["1960-01-01"] == 55_257_088
               and people.loc["1991-01-01"] == 79_753_227 and people.loc["1991-02-15"] == 79_777_000 and pd.Timestamp("1991-04-01") not in people.index)
-        levels = de_data.fetch_de_components(PlotConfig(start=config.start, end=config.end, components="fnpm"))
+        levels = de_data.fetch_de_components(drawing_amounts(start=config.start, end=config.end, components="fnpm"))
         n = levels[component_column("debt", "n")]
         check("levels: f n p m debt and interest; n is the Länder and local together",
               len(levels.columns) == 8 and (n == levels[component_column("debt", "p")] + levels[component_column("debt", "m")]).all())
@@ -794,7 +799,7 @@ def check_bot_check() -> None:
         asked.clear()
         printed = io.StringIO()
         with contextlib.redirect_stdout(printed):
-            yields = de_data.fetch_de_yields(PlotConfig(start=pd.Timestamp("1950-01-01"), yield_terms=de_data.DE_YIELD_TERMS))
+            yields = de_data.fetch_de_yields(drawing_amounts(start=pd.Timestamp("1950-01-01"), yield_terms=de_data.DE_YIELD_TERMS))
         return yields, [line.strip() for line in printed.getvalue().splitlines() if "Warning" in line]
 
     flow = de_data.BUNDESBANK_TERM_STRUCTURE_FLOW

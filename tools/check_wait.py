@@ -180,7 +180,7 @@ def check_sum(check) -> None:
     check("… and of the kind that asks for little", wait.Wait.of_config(figures, config, ["cdn", "us"])._live is False)
     check("a chart reaching today: of the kind that asks", wait.Wait.of_config(figures, parse_args(["-c"]), ["cdn"])._live is True)
     check("a start given with one nation: the chart makes the requests", wait.Wait.of_config(figures, parse_args(["-c", "-s:2001"]), ["cdn"])._side_by_side is False)
-    check("a blank start with one nation: a first pass makes them", wait.Wait.of_config(figures, parse_args(["-c"]), ["cdn"])._side_by_side is True)
+    check("the automatic start with one nation: a first pass makes them", wait.Wait.of_config(figures, parse_args(["-c", "--start:auto"]), ["cdn"])._side_by_side is True)
     ahead = wait.Wait(figures, ["x"], pixels, ahead=lambda: 30.0).remaining()
     check("the drawings ahead added", abs(ahead - (whole + 30.0)) < 1e-6, ahead)
     behind = wait.Wait(figures, ["x"], pixels)
@@ -309,7 +309,8 @@ def check_together(check) -> None:
           fixed._expected[fred_host] == [("fr", None, 9.0)], fixed._expected)
     # The requests an option adds (53.1): the starting count alone.
     check("the options that add requests", wait.options_of(parse_args(["--payments", "-p"])) == {"payments", "population"}
-          and wait.options_of(parse_args(["--population"])) == {"population"} and wait.options_of(parse_args([])) == frozenset(), wait.options_of(parse_args(["--payments", "-p"])))
+          and wait.options_of(parse_args(["--population"])) == {"population"} and wait.options_of(parse_args(["--yield"])) == frozenset(), wait.options_of(parse_args(["--payments", "-p"])))
+    check("… the factory settings' three rates among them (batch 54.19)", wait.options_of(parse_args([])) == {"policy", "mortgages", "inflation"}, wait.options_of(parse_args([])))
     starting = wait.Figures()
     plain = starting.expected_requests(["us", "jp"])
     added = starting.expected_requests(["us", "jp"], options={"payments", "population"})

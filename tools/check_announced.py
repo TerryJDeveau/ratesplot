@@ -344,7 +344,7 @@ def check_blank_end() -> None:
         check("an End given: kept, nothing asked", plotting.resolve_end(given).end == DAY("2026-10-28") and not feed.asked,
               feed.asked)
         check("no policy rate drawn: today, nothing asked",
-              plotting.resolve_end(parsed("-c")).end == today and not feed.asked, feed.asked)
+              plotting.resolve_end(parsed("-c", "--yield")).end == today and not feed.asked, feed.asked)
         check("Canada's market rate alone, not its target: today, nothing asked",
               plotting.resolve_end(parsed("-c", "--policy:market")).end == today and not feed.asked, feed.asked)
         check("the U.S. alone: its target holds nothing after today, and Canada's feed is not asked",
