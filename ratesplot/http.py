@@ -1391,6 +1391,20 @@ def _server_error(failure: BaseException) -> bool:
     return isinstance(failure, urllib.error.HTTPError) and failure.code >= 500
 
 
+def ask_again(host: str) -> None:
+    """Forget, in the calling thread's drawing, that ``host`` failed: it is asked again. For the daily job, which waits and asks the ECB once more (54.33, ``bake.bake_ecb_history``)."""
+    drawing = getattr(_log_state, "drawing", None)
+    if drawing is not None:
+        drawing.unavailable.pop(host, None)
+        for key in [key for key in drawing.failed if host_of(key) == host]:
+            del drawing.failed[key]
+
+
+def may_pass(failure: BaseException) -> bool:
+    """Whether ``failure`` may be over in a moment: its host not answering, or a server's error (5xx); not a refusal of the request itself."""
+    return _unavailable(failure) or _server_error(failure)
+
+
 def _unavailable(failure: BaseException) -> bool:
     """Whether ``failure`` says its host is not answering now: a timeout, a connection refused or never made, an outage page, a bot check, a 429 (9.14).
 

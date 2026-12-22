@@ -119,7 +119,7 @@ from .de_data import (
     EUROSTAT_BAKED_SOURCE,
     GENERAL_GOVERNMENT,
     YIELD_HISTORY_ATTR,
-    ecb_series,
+    ecb_history,
     eurostat_code,
     eurostat_names,
     eurostat_series,
@@ -942,7 +942,7 @@ def fetch_debt(nation: EuroNation, config: PlotConfig) -> pd.DataFrame | None:
     if not config.include_debt:
         return None
     try:
-        annual = None if nation.ecb_annual_debt is None else ecb_series(*nation.ecb_annual_debt, revised=True)
+        annual = None if nation.ecb_annual_debt is None else ecb_history(*nation.ecb_annual_debt)
     except Exception as exc:
         print(f"  Warning: ECB annual {nation.adjective} debt unavailable ({exc}); drawn from 2000.")
         annual = None

@@ -66,7 +66,7 @@ from .config import (
     nation_by_key,
 )
 from .de_archive_data import EMBEDDED_DE_DISCOUNT_RATE_CHANGES, EMBEDDED_DE_MORTGAGE_5Y_HISTORY, EMBEDDED_DE_MORTGAGE_10Y_HISTORY
-from .de_data import ecb_series
+from .de_data import ecb_mortgage_series, ecb_series
 from .frames import at_middle_of_month
 from .de_data import YIELD_HISTORY_ATTR as DE_YIELD_HISTORY_ATTR
 from .http import asked_fresh, downloads_of, failed_in_this_drawing, never_reused, note_unread
@@ -250,6 +250,8 @@ NO_MORTGAGE_SERIES = {term: ssb_code(term) for term in SSB_MORTGAGE_BANDS}
 # rates are given in (a rate per year), for every band of DE_MORTGAGE_SERIES.
 DE_MORTGAGE_FLOW = "MIR"
 DE_MORTGAGE_UNIT = "PCPA"
+# Every one of the ECB's mortgage series, asked for in one request (54.33, ``de_data.ecb_mortgage_series``).
+ECB_MORTGAGE_KEYS = tuple(sorted((*DE_MORTGAGE_SERIES.values(), *(key for bands in EURO_MORTGAGE_SERIES.values() for key in bands.values()))))
 # Before the ECB's reported rates (batch 16): the Bundesbank's effective rate on
 # new mortgages fixed for 5 years under the band ending at 5 years, and for 10
 # under the band ending at 10, each band drawn in the colour of the yield at its
@@ -1106,7 +1108,7 @@ def _de_mortgage(term: str) -> pd.Series:
     does not (``_uk_mortgage``); the help page says where it joins. Rates laid
     end to end, as published, unscaled: a rate has no level to carry.
     """
-    monthly = ecb_series(DE_MORTGAGE_FLOW, DE_MORTGAGE_SERIES[term], DE_MORTGAGE_UNIT, revised=True)
+    monthly = ecb_mortgage_series(DE_MORTGAGE_FLOW, DE_MORTGAGE_SERIES[term], DE_MORTGAGE_UNIT, ECB_MORTGAGE_KEYS)
     values = _clean(monthly.set_axis(monthly.index.to_period("M").start_time))
     if term not in DE_MORTGAGE_HISTORY:
         return values
@@ -1116,7 +1118,7 @@ def _de_mortgage(term: str) -> pd.Series:
 
 def _euro_mortgage(country: str, term: str) -> pd.Series:
     """Return one mortgage band's monthly rate of a euro-area nation after Germany, or of Denmark (the ECB's, ``EURO_MORTGAGE_SERIES``), dated by each month's first day, as Germany's are."""
-    monthly = ecb_series(DE_MORTGAGE_FLOW, EURO_MORTGAGE_SERIES[country][term], DE_MORTGAGE_UNIT, revised=True)
+    monthly = ecb_mortgage_series(DE_MORTGAGE_FLOW, EURO_MORTGAGE_SERIES[country][term], DE_MORTGAGE_UNIT, ECB_MORTGAGE_KEYS)
     return _clean(monthly.set_axis(monthly.index.to_period("M").start_time))
 
 

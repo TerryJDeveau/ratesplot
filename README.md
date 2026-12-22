@@ -27,8 +27,12 @@ Canada (`ratesplot/data/boe/`, `ratesplot/data/boc/`, `ratesplot/data/fred/`, `r
 one file per series): of each, a drawing asks the source only for the last
 two months, or the last 24 for a series that may be revised (the Bank of England's quoted mortgage
 rates, the Bank of Canada's brokers' variable rate, FRED's GDP, debt, interest, population and
-mortgage rates, the ECB's German debt and mortgage rates, and every Eurostat, ONS and Statistics
-Canada series: Germany's, the UK's and Canada's debt, interest, GDP and population). The ONS cannot
+mortgage rates, the ECB's mortgage rates, and every Eurostat, ONS and Statistics
+Canada series: Germany's, the UK's and Canada's debt, interest, GDP and population). The ECB is slow
+to answer on some days (in December 2026, up to a minute a request, or not at all), so it is asked
+as little as may be: all its nations' mortgage rates in one request, and only once a month newer
+than those built in can be out (it publishes a month's about five weeks after the month ends); its
+yearly debt, drawn only before 2000, not at all; and a drawing waits 30 seconds for it at most. The ONS cannot
 be asked for part of a series, so it is asked for the whole, as before, and only its last 24 months
 are taken. The Bundesbank's download is whole too, so the last two months of its yields are asked
 of its web service, which can be asked from a date; so are Statistics Canada's tables, whose last
@@ -43,7 +47,11 @@ history changed (a value revised, a date added within it, dates the source no lo
 to a pull request from the branch `rebake-review`, and merging it accepts the change. Statistics
 Canada's tables are baked from their ZIP files; a table whose ZIP meets the site's bot check (as
 every ZIP did on 2026-11-18, while the Web Data Service answered) is read whole from the Web Data
-Service instead, which gives the same values.
+Service instead, which gives the same values. The ECB's series are asked for in five requests, one
+for each of its data sets, each made again if it is not answered, and once more after every other
+source; what the ECB still does not give is taken from copies of its data, new values only: the
+mortgage rates and the yearly debt from [DBnomics](https://db.nomics.world), the euro short-term
+rate and the main refinancing rate from FRED (`ratesplot/ecb_stand_ins.py`).
 
 ## Three ways to run it
 
@@ -322,6 +330,8 @@ asked again and when a source is asked nothing more, against a server on the sam
 `check_monitors.py`, a window kept on its monitor, `check_help.py`, the help beside each control: its texts, its topics' files, and a reason given
 exactly where a control is greyed, and
 `check_baked.py`, the built-in history's files and how a drawing joins them to what it asks for;
+`check_ecb.py`, how the ECB is asked and what the daily job does when it does not answer;
+`run_checks.py`, all of them side by side in one bounded pool;
 `temp_folders.py`, which the checks that make folders in Temp use, removing them as they end,
 and `check_temp_folders.py`, its check)
 and the bake of the historical data (`bake_archives.py`), which also writes `ratesplot/data/`:

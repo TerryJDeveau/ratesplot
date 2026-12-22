@@ -51,12 +51,12 @@ import time
 import zipfile
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Callable
+from typing import Callable, Collection
 
 import numpy as np
 import pandas as pd
 
-from . import baked
+from . import baked, http
 from .cdn_data import (
     ARCHIVED_PAYMENTS_READ,
     BOC_3M_AUCTION_SERIES,
@@ -81,6 +81,10 @@ from .cdn_data import (
     valet_group_download,
 )
 from .config import (
+    ECB_BAKE_ASKED_AGAIN,
+    ECB_BAKE_PAUSE_SECONDS,
+    ECB_BAKE_TIMEOUT_SECONDS,
+    ECB_HOST,
     ARCHIVE_BEGIN_MARKER,
     RBA_HISTORY_URLS,
     ARCHIVE_CALIBRATION_END_YEAR,
@@ -173,7 +177,7 @@ from .de_data import (
     DE_PAYMENTS_SERIES,
     bundesbank_download,
     linked_bond_key,
-    ecb_download,
+    ecb_download_together,
     eurostat_code,
     eurostat_download,
     eurostat_names,
@@ -192,6 +196,7 @@ from .euro_data import (
     bpstat_download,
     webstat_download,
 )
+from .ecb_stand_ins import stand_ins
 from .fx import FX_SERIES
 from .au_data import (
     ABS_BAKED_SOURCE,
@@ -2872,6 +2877,7 @@ class SeriesBake:
     changes: SeriesChanges | None = None  # None: the download failed (``error``)
     error: str | None = None
     written: bool = False
+    stand_in: str | None = None  # where the values came from, if not from the source itself (54.33, the ECB's)
     values: int = 0  # in the download
     last: pd.Timestamp | None = None  # the download's last date
 
@@ -3236,8 +3242,54 @@ def ecb_baked_codes() -> list[str]:
     return sorted(ecb_baked_series())
 
 
-def bake_ecb_history(folder: Path | None = None, *, accept_withdrawn: bool = False) -> list[SeriesBake]:
+# The flows in the order the bake asks for them: the daily rates first, the stopped EONIA last.
+_ECB_FLOWS_ASKED = ("EST", "FM", "MIR", "GFS", "EON")
+
+
+def _ecb_by_flow(series: dict[str, tuple[str, str, str]]) -> dict[str, pd.Series | Exception]:
+    """Every value of each of ``series`` (``ecb_baked_series``), asked of the ECB a flow at a time (54.33): five requests in place of 48; or the failure.
+
+    A request the ECB does not answer is made once more after a pause,
+    ``ECB_BAKE_ASKED_AGAIN`` times in all; once one has failed twice, the
+    flows after it are asked nothing in this pass (19.3's rule, ``http.host_turn``).
+    """
+    found: dict[str, pd.Series | Exception] = {}
+    flows: dict[str, dict[str, str]] = {}
+    for code, (flow, key, _unit) in series.items():
+        flows.setdefault(flow, {})[code] = key
+    again = ECB_BAKE_ASKED_AGAIN
+    for flow in sorted(flows, key=_ECB_FLOWS_ASKED.index):
+        keys, unit = flows[flow], next(unit for each, _key, unit in series.values() if each == flow)
+        answer: dict[str, pd.Series] | Exception
+        try:
+            answer = ecb_download_together(flow, list(keys.values()), unit, timeout=ECB_BAKE_TIMEOUT_SECONDS)
+        except Exception as failure:  # noqa: BLE001 - reported with each of its series
+            answer = failure
+            if again and http.may_pass(failure):
+                again -= 1
+                print(f"  ECB flow {flow}: {failure}; asked again in {ECB_BAKE_PAUSE_SECONDS} s")
+                time.sleep(ECB_BAKE_PAUSE_SECONDS)
+                http.ask_again(ECB_HOST)
+                try:
+                    answer = ecb_download_together(flow, list(keys.values()), unit, timeout=ECB_BAKE_TIMEOUT_SECONDS)
+                except Exception as second:  # noqa: BLE001 - as above
+                    answer, again = second, 0
+        for code, key in keys.items():
+            if isinstance(answer, Exception):
+                found[code] = answer
+            else:
+                found[code] = answer.get(key, ValueError(f"the ECB gave no values of {code} among {len(answer)} series asked together"))
+    return found
+
+
+def bake_ecb_history(
+    folder: Path | None = None, *, accept_withdrawn: bool = False, only: Collection[str] | None = None, copies: bool = False
+) -> list[SeriesBake]:
     """Bake every ECB Data Portal series the program reads, whole, into ``ratesplot/data/ecb/`` (batch 19.2).
+
+    ``only`` bakes those series alone, and ``copies`` takes a series the ECB
+    does not give from its stand-in (``ecb_stand_ins``): the daily job's
+    second pass (54.33, ``tools/rebake.py``), after every other source.
 
     As every live source is baked (``_bake_live_series``: ``folder``,
     ``accept_withdrawn``, what is printed and returned). Each series as
@@ -3246,10 +3298,21 @@ def bake_ecb_history(folder: Path | None = None, *, accept_withdrawn: bool = Fal
     millions of euros written in euros), a period without a value left out.
     """
     print("Baking the ECB Data Portal's series …")
-    series = ecb_baked_series()
+    series = {code: named for code, named in ecb_baked_series().items() if only is None or code in only}
+    answers = _ecb_by_flow(series)
+    taken: dict[str, str] = {}
+    if copies:
+        for code, copy in stand_ins(code for code, answer in answers.items() if isinstance(answer, Exception)).items():
+            if isinstance(copy, Exception):
+                answers[code] = RuntimeError(f"{answers[code]}; its stand-in: {copy}")
+            else:
+                answers[code], taken[code] = copy
 
     def download(code: str) -> pd.Series:
-        return ecb_download(*series[code])
+        answer = answers[code]
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
 
     def comment(code: str, title: str) -> str:
         flow, key, unit = series[code]
@@ -3262,7 +3325,10 @@ def bake_ecb_history(folder: Path | None = None, *, accept_withdrawn: bool = Fal
         )
 
     titles = {code: _ECB_SERIES_TITLES[code] for code in series}
-    return _bake_live_series(ECB_BAKED_SOURCE, titles, download, comment, folder, accept_withdrawn)
+    results = _bake_live_series(ECB_BAKED_SOURCE, titles, download, comment, folder, accept_withdrawn)
+    for result in results:
+        result.stand_in = taken.get(result.code)
+    return results
 
 
 def _euro_eurostat_titles(geo: str, name: str) -> list[tuple[str, str]]:

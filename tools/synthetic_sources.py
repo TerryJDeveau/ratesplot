@@ -1026,6 +1026,17 @@ _ECB_SERIES = (
 )
 
 
+def ecb_together(url: str) -> bytes:
+    """An ECB answer of one key or of many asked together (54.33: a dimension's codes joined by "+"): each series the ECB has among them, one after another."""
+    flow, key = url.split("/service/data/")[1].split("/", 1)
+    if "+" not in key:
+        return ecb(url)
+    wanted = [set(codes.split("+")) for codes in key.split(".")]
+    answers = [ecb(f"https://data-api.ecb.europa.eu/service/data/{flow}/{known}") for each, known, _unit in _ECB_SERIES
+               if each == flow and len(parts := known.split(".")) == len(wanted) and all(part in codes for part, codes in zip(parts, wanted))]
+    return answers[0] + b"".join(answer.split(b"\n", 1)[1] for answer in answers[1:])
+
+
 def ecb(url: str) -> bytes:
     """An ECB csvdata answer: one row per observation, KEY, TIME_PERIOD, OBS_VALUE, its unit and multiplier.
 
@@ -1538,7 +1549,7 @@ def synth(key: tuple):
     if "api.statistiken.bundesbank.de/rest/download/" in url or "api.statistiken.bundesbank.de/rest/data/" in url:
         return _response(bundesbank(url))
     if "data-api.ecb.europa.eu/service/data/" in url:
-        return _response(ecb(url))
+        return _response(ecb_together(url))
     if "ec.europa.eu/eurostat/api/dissemination" in url:
         return _response(eurostat(url, params))
     if "bpstat.bportugal.pt/data/v1/" in url:

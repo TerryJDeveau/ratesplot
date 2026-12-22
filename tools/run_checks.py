@@ -1,0 +1,117 @@
+#!/usr/bin/env python3
+"""Run every harness in parts side by side, in one bounded pool (54.33; the set took 80 minutes in one line, about 40 so).
+
+A job starts when a slot is free and the job it waits for has ended: main's part of the regression set needs only the
+branch's same part (drawn first, so the shared cache holds the branch's answers), so nothing waits for a whole phase.
+Everything but the window's check runs below normal priority, so the computer stays usable; ``--slots`` is how many run
+at once (three fewer than the machine's threads). Logs, ``summary.txt`` and the charts go to ``OUT/TAG``.
+
+Usage (from the project root of the tree to check, a worktree of the branch, which must not change meanwhile)::
+
+    python tools/run_checks.py TAG MAIN_REV --out G:/Personal/Financial/Stocks/ratesplot/out
+    python tools/run_checks.py TAG MAIN_REV --only web_page_2,drawn_1      # some jobs, by their names in summary.txt
+
+``--out`` (default this tree's ``out``) also holds the regression set's download cache (``--cache``, a folder of it) and
+the command lines' last record (``--cli-before``, a file of it; none: recorded, not compared).
+"""
+
+from __future__ import annotations
+
+import argparse
+import collections
+import os
+import re
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+SMALL = "round_trip units de_parsers wait requests projections export last_good baked coverage ecb".split()
+DRAWN, PAGE, WINDOW, REAL, MADE_UP = 4, 3, 4, 8, 6  # parts of each
+
+
+def jobs(log: Path, main: str, cli_before: Path | None, cache: Path, against: Path | None) -> list[tuple[str, int, str | None, list[str]]]:
+    """(name, slots, the job it waits for (ending in _: every other job so begun), command), the longest chains first."""
+    found = [*((f"gui_{i}", 1, None, ["verify_gui.py", "--place", "+988+-3800", "--part", f"{i}/{WINDOW}"]) for i in range(1, WINDOW + 1)),
+             ("gui_alone", 1, "gui_", ["verify_gui.py", "--place", "+988+-3800", "--only", "window", "--group", "wheel,batch35"]),
+             ("tree", 1, None, ["regress_charts.py", f"{log}/export", "--commit", main, "--only", "default", "--cache", str(cache)])]
+    for i in range(1, MADE_UP + 1):
+        found.append((f"synth_{i}", 1, None, ["regress_charts.py", f"{log}/synth_after", "--synthetic", "--cache",
+                                              f"{log}/synth_cache_{i}", "--part", f"{i}/{MADE_UP}", *(["--compare", f"{against}/synth_after"] if against else [])]))
+    for i in range(1, REAL + 1):
+        found.append((f"regress_{i}", 1, None, ["regress_charts.py", f"{log}/after", "--cache", str(cache), "--part", f"{i}/{REAL}",
+                                                *(["--compare", f"{against}/after"] if against else [])]))
+    for i in range(1, MADE_UP + 1) if against is None else ():
+        found.append((f"main_synth_{i}", 1, f"synth_{i}",
+                      ["regress_charts.py", f"{log}/main_synth_after", "--commit", main, "--synthetic", "--cache",
+                       f"{log}/synth_main_cache_{i}", "--compare", f"{log}/synth_after", "--part", f"{i}/{MADE_UP}"]))
+    for i in range(1, REAL + 1) if against is None else ():
+        found.append((f"main_regress_{i}", 1, f"regress_{i}",
+                      ["regress_charts.py", f"{log}/main_after", "--commit", main, "--cache", str(cache), "--compare",
+                       f"{log}/after", "--part", f"{i}/{REAL}"]))
+    found += [(f"web_page_{i}", 1, None, ["verify_web.py", "--only", "page", "--part", f"{i}/{PAGE}"]) for i in range(1, PAGE + 1)]
+    found.append(("web_charts", 1, None, ["verify_web.py", "--only", "charts"]))
+    found += [(f"drawn_{i}", 1, None, ["check_drawn_values.py", "--cache", f"{log}/drawn_cache", "--part", f"{i}/{DRAWN}"])
+              for i in range(1, DRAWN + 1)]
+    found.append(("cli", 1, None, ["verify_cli.py", f"{log}/cli_after.txt", *(["--compare", str(cli_before)] if cli_before else [])]))
+    found += [(name, 1, None, [f"check_{name}.py"]) for name in SMALL]
+    found.append(("fx_after", 1, None, ["check_fx_after_fred.py"]))
+    found.append(("help", 8, None, ["check_help.py"]))  # a pool of ten processes of its own
+    return found
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("tag", help="the run's folder under --out")
+    parser.add_argument("main_rev", help="the revision the branch's charts are compared with")
+    parser.add_argument("--out", type=Path, default=ROOT / "out")
+    parser.add_argument("--cache", default="download_cache", help="the regression set's download cache, a folder of --out")
+    parser.add_argument("--cli-before", help="an earlier record of verify_cli.py, a file of --out")
+    parser.add_argument("--against", help="an earlier run's tag: the charts compared with that run's own, main's not drawn "
+                        "(a branch on top of one just checked with the same cache)")
+    parser.add_argument("--slots", type=int, default=max(2, (os.cpu_count() or 4) - 3))
+    parser.add_argument("--only", help="job names, comma-separated (a job waited for is not added)")
+    args = parser.parse_args()
+    out = args.out.resolve()
+    log = out / args.tag
+    log.mkdir(parents=True, exist_ok=True)
+    waiting = jobs(log, args.main_rev, out / args.cli_before if args.cli_before else None, out / args.cache,
+                   out / args.against if args.against else None)
+    if args.only:
+        waiting = [job for job in waiting if job[0] in args.only.split(",")]
+    names = {job[0] for job in waiting}
+    environment = os.environ | {"PYTHONIOENCODING": "utf-8", "OMP_NUM_THREADS": "1", "OPENBLAS_NUM_THREADS": "1"}
+    running: dict[str, tuple[subprocess.Popen, int, float]] = {}
+    ended: dict[str, int] = {}
+    summary = (log / "summary.txt").open("a", encoding="utf-8")
+    start = time.time()
+    while waiting or running:
+        for name, (process, _slots, began) in list(running.items()):
+            if process.poll() is not None:
+                del running[name]
+                ended[name] = process.returncode
+                line = f"{name} exit={process.returncode} {time.time() - began:.0f}s at {time.time() - start:.0f}s"
+                print(line, file=summary, flush=True)
+        free = args.slots - sum(slots for _process, slots, _began in running.values())
+        for job in list(waiting):
+            name, slots, after, command = job
+            before = {other for other in names if other != name and (other.startswith(after) if after.endswith("_") else other == after)} if after else set()
+            if min(slots, args.slots) <= free and before <= ended.keys():
+                waiting.remove(job)
+                free -= slots
+                flags = getattr(subprocess, "BELOW_NORMAL_PRIORITY_CLASS", 0) if not name.startswith("gui") else 0  # Windows' alone
+                with (log / f"{name}.log").open("wb") as sink:
+                    running[name] = (subprocess.Popen([sys.executable, f"tools/{command[0]}", *command[1:]], cwd=ROOT, env=environment,
+                                                      stdout=sink, stderr=subprocess.STDOUT, creationflags=flags), slots, time.time())
+        time.sleep(0.5)
+    print(f"all ended in {time.time() - start:.0f} s; exit codes not 0: {({n: c for n, c in ended.items() if c}) or 'none'}")
+    for which in ("main_regress", "main_synth") if args.against is None else ("regress", "synth"):
+        counts = collections.Counter(re.findall(r"chart_\d+\.png:([A-Z]+)", "".join(
+            path.read_text(encoding="utf-8", errors="replace") for path in log.glob(f"{which}_[0-9].log"))))
+        print(f"{which}: {dict(counts)}")
+    return 1 if any(ended.values()) else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

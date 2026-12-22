@@ -292,20 +292,20 @@ def check_german_debt() -> None:
     def down(*_args, **_named):
         raise RuntimeError("down")
 
-    real_quarterly, real_ecb = de_data._quarterly_debt, de_data.ecb_series
+    real_quarterly, real_ecb = de_data._quarterly_debt, de_data.ecb_history
     config = PlotConfig(start=pd.Timestamp("1950-01-01"), end=pd.Timestamp("2005-01-01"))
     said = io.StringIO()
     try:
         de_data._quarterly_debt = made_up.__getitem__
         federal, states, local, together = (de_data._debt_of_level(sectors) for sectors in (("S1311",), ("S1312",), ("S1313",), ("S1312", "S1313")))
         with contextlib.redirect_stdout(said):
-            de_data.ecb_series = down
+            de_data.ecb_history = down
             no_ecb = de_data.fetch_de_debt(config)[DE_DEBT_COLUMN]
-            de_data.ecb_series = lambda *_args, **_named: live
+            de_data.ecb_history = lambda *_args, **_named: live
             de_data._quarterly_debt = down
             no_eurostat = de_data.fetch_de_debt(config)[DE_DEBT_COLUMN]
     finally:
-        de_data._quarterly_debt, de_data.ecb_series = real_quarterly, real_ecb
+        de_data._quarterly_debt, de_data.ecb_history = real_quarterly, real_ecb
     check("down: the ECB gone, Eurostat's quarters alone, said so: West Germany's would be drawn straight across to them", no_ecb.index[0] == pd.Timestamp("2000-03-31") and "drawn from 2000" in said.getvalue(), no_ecb.index[0])
     check("down: Eurostat gone, West Germany's and the ECB's, said so", no_eurostat.index[0] == pd.Timestamp("1950-03-31") and no_eurostat.loc["1992-12-31"] == 705_567e6 and "year-end figures alone" in said.getvalue(), no_eurostat.index[-1])
     office_federal = de_data._debt_in_euros(de_archive_data.EMBEDDED_DE_DEBT_FEDERAL)
