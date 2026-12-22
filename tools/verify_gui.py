@@ -3122,6 +3122,60 @@ def check_batch545b(check: Check) -> None:
               (texts, w.command_tokens()))
 
 
+def check_batch5415(check: Check) -> None:
+    """Batch 54.15 (Terry, 2026-12-18): a box's field in the box's own cell, beside it where both fit, under it otherwise, at three widths."""
+    with window(f"-c {END}") as w:
+        app = w.app
+        w.pump(20)
+
+        def cell_of(widget):
+            while widget is not None and not isinstance(widget, gui._BoxAndField):
+                widget = widget.master
+            return widget
+
+        def placed() -> dict[str, object]:
+            """Each pair: in one cell, beside or under, and where the field stands from the box."""
+            found: dict[str, object] = {}
+            for name, field in (("auto-refresh", "auto-refresh-minutes"), ("regression", "regression-tolerance")):
+                box, entry = app.flag_boxes[name], app.value_entries[field]
+                cell = cell_of(box)
+                one = cell is not None and cell is cell_of(entry)
+                beside = None if cell is None else cell.beside
+                if beside:  # on the box's line, right of it
+                    where = abs(entry.winfo_rooty() - box.winfo_rooty()) <= 6 and entry.winfo_rootx() > box.winfo_rootx() + box.winfo_width()
+                else:  # under the box, indented from its left edge
+                    where = entry.winfo_rooty() >= box.winfo_rooty() + box.winfo_height() - 2 and entry.winfo_rootx() > box.winfo_rootx()
+                found[name] = (one, beside, where)
+            return found
+
+        first = app._current_column_width()
+        narrowest = int(app.paned.panecget(app.column, "minsize"))
+        seen = {}
+        for label, width in (("the narrowest", narrowest), ("the default", first), ("wide", first + 500)):
+            app.paned.sash_place(0, width, 0)
+            w.pump(30)
+            found = seen[label] = placed()
+            check(f"54.15, the column at {label} ({app._current_column_width()} px): the minutes and the tolerance each in "
+                  "its box's cell, where it says it is", all(one and where for one, _beside, where in found.values()), found)
+        check("54.15: wide, both beside their boxes", all(beside for _one, beside, _where in seen["wide"].values()), seen)
+        # The column's narrowest is set by wider blocks, so the box and its field still fit side by side there: the
+        # block holding the refresh laid out as if too narrow for that, then as it is.
+        app.paned.sash_place(0, first, 0)
+        w.pump(20)
+        pair = cell_of(app.flag_boxes["auto-refresh"])
+        flow = next(flow for _key, flow in app.flows if any(cell is pair for cell, _wide in flow.cells))
+        # Read as laid out, before Tk's next idle round: the block's own <Configure> would fit it to its width again.
+        flow.fit(pair.least_width() + gui._block_overhead(flow.frame))
+        box_at, field_at = pair.box.grid_info(), pair.field.grid_info()
+        padx = tuple(int(part) for part in re.findall(r"\d+", str(field_at["padx"])))
+        under = (pair.beside, int(box_at["row"]), int(field_at["row"]), int(field_at["column"]), padx)
+        check("54.15: in a block too narrow for both side by side, the minutes under their box, in its cell, indented 22 px",
+              under == (False, 0, 1, 0, (22, 0)) and flow.used_columns() == 1, (under, flow.used_columns()))
+        flow.fit(flow.frame.winfo_width())
+        w.pump(5)
+        check("… laid out as it is again: beside", placed()["auto-refresh"] == (True, True, True), placed())
+
+
 def check_batch543(check: Check) -> None:
     """Batch 54.3 (decision 216): “Base = total of tab nations” on Base nation's line, each unticking the other; the debt's shares of the nations' total, adding to 100; greyed for a yield and under per capita."""
     from ratesplot.compare import _value_at  # the shares read as the chart reads them, a stepped piece's held
@@ -4185,6 +4239,7 @@ WINDOW_CHECKS: dict[str, Callable[[Check], None]] = {
     "batch545": check_batch545,
     "batch545b": check_batch545b,
     "batch543": check_batch543,
+    "batch5415": check_batch5415,
 }
 
 
