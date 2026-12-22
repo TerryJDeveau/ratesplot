@@ -98,6 +98,7 @@ from matplotlib.backends.backend_agg import FigureCanvasAgg  # noqa: E402
 from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg  # noqa: E402
 from matplotlib.figure import Figure  # noqa: E402
 
+import side_by_side  # noqa: E402
 import synthetic_sources  # noqa: E402
 from regress_charts import CASES, PINNED_END, install_disk_cache  # noqa: E402
 
@@ -4168,6 +4169,7 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--only", choices=("charts", "window"), help="run one part only")
     parser.add_argument("--cases", help=f"comma-separated regression cases for the charts part (default: {','.join(CHART_CASES)})")
     parser.add_argument("--group", help=f"comma-separated groups for the window part (default: all, {','.join(WINDOW_CHECKS)})")
+    parser.add_argument("--part", help="I/N: every Nth chart case and every Nth group from the Ith, for N runs side by side (54.33)")
     parser.add_argument("--cache", type=Path, help="download cache folder (default out/download_cache, or out/synthetic_cache)")
     parser.add_argument(
         "--synthetic", action="store_true", help="made-up data in each source's format, no network (tools/synthetic_sources.py)"
@@ -4190,11 +4192,12 @@ def main(argv: list[str]) -> int:
     unknown = [name for name in cases if name not in CASES] + [name for name in groups if name not in WINDOW_CHECKS]
     if unknown:
         parser.error(f"unknown case or group: {', '.join(unknown)}")
+    cases, groups = tuple(side_by_side.part_of(cases, args.part)), side_by_side.part_of(groups, args.part)
     if args.list:
         for name in cases:
             print(f"{name:14} {' '.join(CASES[name])}")
-        for name, group in WINDOW_CHECKS.items():
-            print(f"{name:14} {group.__doc__.splitlines()[0]}")
+        for name in groups:
+            print(f"{name:14} {WINDOW_CHECKS[name].__doc__.splitlines()[0]}")
         return 0
 
     if args.synthetic:

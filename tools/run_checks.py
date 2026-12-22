@@ -28,12 +28,12 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 SMALL = "round_trip units de_parsers wait requests projections export last_good baked coverage ecb".split()
-DRAWN, PAGE, REAL, MADE_UP = 4, 3, 8, 6  # parts of each
+DRAWN, PAGE, WINDOW, REAL, MADE_UP = 4, 3, 4, 8, 6  # parts of each
 
 
 def jobs(log: Path, main: str, cli_before: Path | None, cache: Path, against: Path | None) -> list[tuple[str, int, str | None, list[str]]]:
     """(name, slots, the job it waits for, command), the longest chains first."""
-    found = [("gui", 1, None, ["verify_gui.py", "--place", "+988+-3800"]),
+    found = [*((f"gui_{i}", 1, None, ["verify_gui.py", "--place", "+988+-3800", "--part", f"{i}/{WINDOW}"]) for i in range(1, WINDOW + 1)),
              ("tree", 1, None, ["regress_charts.py", f"{log}/export", "--commit", main, "--only", "default", "--cache", str(cache)])]
     for i in range(1, MADE_UP + 1):
         found.append((f"synth_{i}", 1, None, ["regress_charts.py", f"{log}/synth_after", "--synthetic", "--cache",
@@ -98,7 +98,7 @@ def main() -> int:
             if min(slots, args.slots) <= free and (after is None or after in ended or after not in names):
                 waiting.remove(job)
                 free -= slots
-                flags = getattr(subprocess, "BELOW_NORMAL_PRIORITY_CLASS", 0) if name != "gui" else 0  # Windows' alone
+                flags = getattr(subprocess, "BELOW_NORMAL_PRIORITY_CLASS", 0) if not name.startswith("gui") else 0  # Windows' alone
                 with (log / f"{name}.log").open("wb") as sink:
                     running[name] = (subprocess.Popen([sys.executable, f"tools/{command[0]}", *command[1:]], cwd=ROOT, env=environment,
                                                       stdout=sink, stderr=subprocess.STDOUT, creationflags=flags), slots, time.time())
