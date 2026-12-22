@@ -1009,7 +1009,8 @@ COMPARE_MORTGAGE_TERMS = {
     "no": ("var", "floating rate"),
 }
 # The currency the amounts are compared in when no master currency is chosen
-# (--master, batch 30): every nation's converted at the End's rate.
+# (--master, batch 30) and no base nation (decision 231, ``compare.compared_currency``): every nation's converted at
+# the End's rate.
 COMPARE_DEFAULT_CURRENCY = "USD"
 # Each nation's colour on the comparison chart: red for Canada and blue for
 # the U.S., the first two of matplotlib's cycle as they are of the yields';

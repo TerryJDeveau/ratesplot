@@ -338,12 +338,24 @@ def with_compared_units(config: PlotConfig) -> PlotConfig:
 
 
 def compared_currency(config: PlotConfig) -> str | None:
-    """The currency the comparison chart's amounts are in: the master's, else ``COMPARE_DEFAULT_CURRENCY``; None where it draws no amount, or a share of GDP."""
+    """The currency the comparison chart's amounts are in: the master's, else the base nation's, else ``COMPARE_DEFAULT_CURRENCY``; None where it draws no amount, or a share of GDP.
+
+    Decision 231 (Terry, 2026-12-18, on Claude's advice that a master ticked
+    on purpose is never overridden by a base: "Yes, I agree ... This is an
+    improvement"): the base nation's currency second; up to 9.50 the
+    master's, else USD. Seen in the balances against a base with no master,
+    their differences in the base's currency; an amount against a base is a
+    ratio, the same in any one currency.
+    """
     config = with_compared_units(config)
     solo = solo_config(config)
     if compare_kind(config.compare_measure) not in _AMOUNTS or solo.relative:
         return None
-    return config.master_currency or COMPARE_DEFAULT_CURRENCY
+    if config.master_currency:
+        return config.master_currency
+    if config.base_nation is not None:
+        return nation_by_key(config.base_nation).currency
+    return COMPARE_DEFAULT_CURRENCY
 
 
 def compared_fx_reference(config: PlotConfig) -> str:

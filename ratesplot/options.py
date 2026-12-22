@@ -1303,7 +1303,7 @@ OPTIONS: tuple[Option, ...] = (
         "the measure compared, one at a time: a\nyield term (10y, the default; 2y, r10,\n"
         "t10, i10 ...), a spread (10y-2y ...),\npolicy, mortgage, inflation, cpi, debt,\n"
         "gdp, interest, population, fx, current\nor trade; -r, -p and --constant act on\n"
-        "the amounts, in the master currency (USD\nif none); turns --compare on",
+        "the amounts, in the master currency\n(else the base nation's, else USD);\nturns --compare on",
         names=("compare",), shortest=3, parse=parse_compare_measure, turns_on="compare", label="Measure compared",
         format=format_terms, editor="choices", choices=_COMPARE_CHOICES, topic="compare", one_at_a_time=True,
     ),
@@ -1317,7 +1317,7 @@ OPTIONS: tuple[Option, ...] = (
         "base", Kind.FLAG, ("base",), "compare", "--base / --no-base",
         "the comparison drawn against one nation:\nits curve flat at 0, each other nation's\nthe difference from it, above or below;\n"
         "the U.S. unless --base:NATION names\nanother (the boxes under this one, one\nat a time, greyed until this is ticked);\n"
-        "the exchange rates compared are quoted\nin its currency instead",
+        "the exchange rates compared are quoted\nin its currency, and with no master\ncurrency the amounts are in it too",
         names=("base",), shortest=3, label="Base nation", panel="base", topic="compare",
     ),
     Option(
