@@ -157,6 +157,18 @@ def parse_date_spec(spec: str, *, kind: str) -> pd.Timestamp:
     return date
 
 
+# --start:auto (batch 54.19): the automatic start, the first date on which every chosen curve has data, no earlier than
+# DEFAULT_START_FLOOR (plotting.resolve_start); None in PlotConfig.start.
+AUTO_START = "auto"
+
+
+def parse_start_spec(spec: str) -> pd.Timestamp | None:
+    """Parse a Start: a date as ``parse_date_spec`` takes it, or ``auto`` (any case) for the automatic start (None)."""
+    if spec.strip().lower() == AUTO_START:
+        return None
+    return parse_date_spec(spec, kind="start")
+
+
 def parse_dimensions_spec(spec: str) -> tuple[int, int]:
     """Parse ``W``, ``xH`` or ``WxH`` into ``(width, height)`` pixels, assuming 4:3 if needed."""
     value = spec.strip().lower()
@@ -1632,14 +1644,15 @@ OPTIONS: tuple[Option, ...] = (
         names=("master",), shortest=3, parse=parse_master_currency, label="Master currency",
         format=format_master_currency, editor="master", panel="nation", topic="master-currency",
     ),
-    # Value labels at the line ends: a switch like the measures, but in a
-    # group of its own, since it combines with either. The tick's wording is
-    # Terry's (2026-10-13, batch 15.1); --help keeps its own.
+    # Value labels at the line ends, in a group of its own, since it combines
+    # with either measure. The tick's wording is Terry's (2026-10-13, batch
+    # 15.1); --help keeps its own. A flag with a "no-" form since batch 54.19
+    # (a switch, on only, before), for a default that may be on; the line
+    # writes it where it wrote the switch (``_WRITTEN_WITH_SWITCHES``).
     Option(
-        "label", Kind.SWITCH, ("end_labels",), "labels", "--L / -l / --label",
+        "label", Kind.FLAG, ("end_labels",), "labels", "--L / -l / --label / --no-label",
         "each line's last value at its end, in\nthe line's colour; the date axis is\nwidened to make room",
-        names=("label", "labels"), flag="--L", flag_help="label each line's end with its last value",
-        label="Show latest value for each line", topic="end-labels",
+        names=("label", "labels"), label="Show latest value for each line", topic="end-labels",
     ),
     # Regression segments on the right-axis curves (ratesplot.regression), in
     # the same group, so the window keeps one panel for both. At least "reg",
@@ -1673,7 +1686,7 @@ OPTIONS: tuple[Option, ...] = (
     Option(
         "start", Kind.VALUE, ("start",), "dates", "--start:DATE / --s:DATE",
         _START_HELP,
-        names=("start",), parse=partial(parse_date_spec, kind="start"), label="Start", format=format_date,
+        names=("start",), parse=parse_start_spec, label="Start", format=format_date,
         editor="date", topic="dates",
     ),
     Option(
@@ -1928,7 +1941,7 @@ def _series_of_value(option: Option) -> Option | None:
 
 
 def series_named(payloads: Mapping[str, str], flags: Mapping[str, bool]) -> frozenset[str]:
-    """Return the names of the series switches these choices name; none named, the curves are the default four, less any switched off.
+    """Return the names of the series switches these choices name; none named, the series drawn by default are, less any switched off.
 
     Batch 38.2 (Terry, 2026-11-03): "On the CLI and (URL) switches like --gdp
     (and other such series selection switches), if any are selected, should
@@ -2202,10 +2215,10 @@ def config_from_choices(payloads: Mapping[str, str], flags: Mapping[str, bool]) 
 
     * Series: if any series is named (``series_named``: a curve, a rate, the
       price index or the population, by its switch or a value that names it),
-      only the series named are drawn; otherwise the four curves are, minus any
-      switched off. (With every switch given explicitly, as the GUI does, this is
-      simply "draw the ones switched on".)
-    * Countries: no country chosen means both charts.
+      only the series named are drawn; otherwise those drawn by default are, minus
+      any switched off. (With every switch given explicitly, as the GUI does, this
+      is simply "draw the ones switched on".)
+    * Countries: no country chosen means those drawn by default.
     * Curve sub-options: --debt:LETTERS and --interest:LETTERS set the same
       levels, so given on both they must agree. Each also names its curve,
       as --debt and --interest do, unless that curve's flag was given
@@ -2267,15 +2280,18 @@ def config_from_choices(payloads: Mapping[str, str], flags: Mapping[str, bool]) 
     named = series_named(payloads, flags)
     flags = {**turned_on, **dict.fromkeys(named, True), **flags}
 
+    # The series (batch 38.2; batch 54.19 for a series on by default whatever its kind): with any named, only those
+    # named are drawn, and with none, each as its default, less any switched off.
+    series = {option.name for option in series_switches()}
     for option in options_of(Kind.FLAG):
         if option.name in flags:
             values[option.fields[0]] = flags[option.name]
+        elif named and option.name in series:
+            values[option.fields[0]] = False
 
-    curves = {option.fields[0]: flags.get(option.name) for option in options_of(Kind.TOGGLE)}
-    if named:
-        values.update({field: chosen is True for field, chosen in curves.items()})
-    else:
-        values.update({field: chosen is not False for field, chosen in curves.items()})
+    for option in options_of(Kind.TOGGLE):
+        chosen = flags.get(option.name)
+        values[option.fields[0]] = chosen is True if named else values[option.fields[0]] if chosen is None else chosen
 
     for option in options_of(Kind.SWITCH):
         values[option.fields[0]] = flags.get(option.name, False)
@@ -2760,15 +2776,20 @@ def command_line_tokens(payloads: Mapping[str, str], flags: Mapping[str, bool]) 
             tokens.append("--nations:" + ",".join(nations[option.fields[0]].codes[0] for option in chosen))
 
     # The curves go here, once the values are written: what they say depends on
-    # whether those name a series (``_curve_tokens``).
+    # whether those name a series (``_series_tokens``).
     curves_at = len(tokens)
     # A nation drawn only when asked for, and not asked for, writes nothing
     # (its fields stay in the window for when it is).
     written_for = [n for n in NATIONS if n.shown_by_default or flags.get(switch_of(n), False)]
 
-    # The measure and the line labels: each switch that is on, spelled out.
+    # The measure and the line labels: each switch that is on, spelled out; the labels, a flag since batch 54.19, where
+    # they were written as a switch, when not at their default.
     tokens += [
         f"--{option.name}" for option in options_of(Kind.SWITCH) if option.group != "country" and flags.get(option.name)
+    ]
+    tokens += [
+        f"--{name}" if flags[name] else f"--no-{name}"
+        for name in _WRITTEN_WITH_SWITCHES if name in flags and flags[name] != default_flags[name]
     ]
     # Values, each by the first spelling the help shows (--dimensions:,
     # --reg:). The levels are written on a curve that is shown: --debt:fp, or
@@ -2821,10 +2842,17 @@ def command_line_tokens(payloads: Mapping[str, str], flags: Mapping[str, bool]) 
             values.append(shorter or f"{spelling}:{text}")
             note_named(option, values[-1:])
 
+    # The series, curves and rates alike, as their rule wants them written (``_series_tokens``): the curves where the
+    # countries end, the rates in their places among the flags.
+    series = _series_tokens(flags, default_flags, stood_for, named_by_values)
     # On/off flags in the window (--cur, --reg): only when not at their default. The comparison's own measure of
     # amounts where it differs from the nations' (batch 51.2).
     for option in options_of(Kind.FLAG):
-        if option.name in stood_for or option.name in COMPARE_UNITS:
+        if option.name in series:
+            if series[option.name]:
+                tokens.append(series[option.name])
+            continue
+        if option.name in stood_for or option.name in COMPARE_UNITS or option.name in _WRITTEN_WITH_SWITCHES:
             continue
         if option.in_gui and option.name in flags and flags[option.name] != default_flags[option.name]:
             tokens.append(f"--{option.name}" if flags[option.name] else f"--no-{option.name}")
@@ -2833,7 +2861,7 @@ def command_line_tokens(payloads: Mapping[str, str], flags: Mapping[str, bool]) 
     # with it keep it in their flags, and write it, so a copy of the line keeps it.
     if flags.get("version") is False:
         tokens.append(NO_VERSION_TOKEN)
-    tokens[curves_at:curves_at] = _curve_tokens(flags, stood_for, named_by_values)
+    tokens[curves_at:curves_at] = [series[option.name] for option in options_of(Kind.TOGGLE) if series[option.name]]
     return tokens + values
 
 
@@ -2926,31 +2954,48 @@ def _fewest_own(wanted: tuple[bool, ...], nations: tuple[bool, ...], counted: tu
     return best if best is not None else (None,) * len(COMPARE_UNITS)
 
 
-def _curve_tokens(flags: Mapping[str, bool], stood_for: set[str], named_by_values: set[str]) -> list[str]:
-    """Return the tokens for the four curves in a line whose other series are written: the fewest that draw just these (batch 38.2).
+# The flags the line writes among the switches, where they were written before they became flags (batch 54.19: the
+# line labels, a switch until then), so that a line keeps its order.
+_WRITTEN_WITH_SWITCHES = ("label",)
 
-    With no other series on and no value naming one, name the curves on or
-    negate those off, whichever is shorter (both mean the same under the series
-    rule; all off needs every "--no-"). Otherwise something on the line names a
-    series, so every curve on must be named too, or it would be hidden: the
-    whole set with the policy rate is --gdp --debt --interest --yield --policy.
-    A value names its own curve (--yields:2,10), so a curve off with its list
-    kept says so (--no-yield --yields:2,10). If all that shows an on rate is a
-    nation's "none" (--cdn:policy:none), which names nothing, every curve off is
-    written out, or all four would be drawn.
+
+def _series_tokens(
+    flags: Mapping[str, bool], default_flags: Mapping[str, bool], stood_for: set[str], named_by_values: set[str]
+) -> dict[str, str]:
+    """Return the token each series switch is written with ("" for none), the fewest that draw just these (batch 38.2; any series on by default, batch 54.19).
+
+    With every series on drawn by default and no value naming one, name the
+    series on or negate those drawn by default that are off, whichever is
+    shorter (both mean the same under the series rule; all off needs every
+    "--no-"). Otherwise something on the line names a series, so every series
+    on must be named too, or it would be hidden: the four curves with the
+    policy rate are --gdp --debt --interest --yield --policy. A value names its
+    own series (--yields:2,10, --po:market), so it is not named again, and a
+    series off with its list kept says so (--no-yield --yields:2,10). A rate
+    turned on by a nation's "none" alone (--cdn:policy:none) is named by
+    nothing; if nothing else is named either, the series drawn by default that
+    are off are written out, or they would be drawn.
     """
-    curves = options_of(Kind.TOGGLE)
-    on = [option for option in curves if flags.get(option.name, True)]
-    off = [option for option in curves if option not in on]
-    others_on = [option.name for option in series_switches() if option.kind is Kind.FLAG and flags.get(option.name)]
-    if named_by_values or others_on:
-        positive = [option for option in on if option.name not in named_by_values]
-        if not positive and not named_by_values and all(name in stood_for for name in others_on):
-            return [f"--no-{option.name}" for option in off]
-        return [f"--{option.name}" for option in positive] + [f"--no-{option.name}" for option in off if option.name in named_by_values]
-    if off and (not on or len(off) <= len(on)):
-        return [f"--no-{option.name}" for option in off]
-    return [f"--{option.name}" for option in on] if off else []
+    switches = series_switches()
+    on = {option.name: bool(flags.get(option.name, default_flags.get(option.name, False))) for option in switches}
+    by_default = {option.name for option in switches if default_flags.get(option.name, False)}
+    written = dict.fromkeys(on, "")
+    beyond = [name for name in on if on[name] and name not in by_default]
+    if named_by_values or beyond:
+        positive = [name for name in on if on[name] and name not in named_by_values and name not in stood_for]
+        if not positive and not named_by_values:
+            written.update({name: f"--no-{name}" for name in by_default if not on[name]})
+            return written
+        written.update({name: f"--{name}" for name in positive})
+        written.update({name: f"--no-{name}" for name in named_by_values if name in on and not on[name]})
+        return written
+    positive = [name for name in on if on[name] and name not in stood_for]
+    negative = [name for name in by_default if not on[name]]
+    if negative and (not positive or len(negative) <= len(positive)):
+        written.update({name: f"--no-{name}" for name in negative})
+    elif negative:
+        written.update({name: f"--{name}" for name in positive})
+    return written
 
 
 # ---------------------------------------------------------------------------
