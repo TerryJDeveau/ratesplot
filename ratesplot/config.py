@@ -1684,6 +1684,12 @@ class Nation:
 # Their market zones (batch 10.3): Toronto, New York (the same clock),
 # London (GMT, BST in summer) and Frankfurt (CET, CEST; the time-zone
 # database's Europe/Berlin).
+# Each nation's mortgage band of its own since batch 54.19 (Terry, 2026-12-18: "only one mortgage rate, whichever is
+# most popular in that nation"): its headline rate on the comparison chart (COMPARE_MORTGAGE_TERMS, each chosen with its
+# reason), but Ireland's over 1 to 5 years, what most of its borrowers take now, for the variable rate that chart takes
+# for its span. The bands' shares of new loans were not measured (the ECB's API timed out on 2026-12-22): Spain's and
+# Portugal's variable rates and Denmark's over 10 years are to check against the ECB's volumes. Canada and the U.S. take
+# the list for every chart (DEFAULT_MORTGAGE_TERMS), Japan and Australia have none.
 NATIONS: tuple[Nation, ...] = (
     # Canada: all terms but the 20-year (the Bank of Canada has none); the
     # U.S.: all of them (the 3-year, FRED's DGS3, since batch 13.6). Their real
@@ -1719,8 +1725,8 @@ NATIONS: tuple[Nation, ...] = (
         # Central and local government: the devolved governments are inside
         # central government in its accounts (CountryMetadata UK, uk_data).
         level_boxes=(("f", "Central"), ("m", "Local")), level_synonyms=(("n", "m"),),
-        # Batch 50.2 (decision 189): Terry's default terms as near as it has them, its 5-year for the 3-year and its
-        # 20-year for the 30-year, with its own r30; 10y-5y, having no 2-year (before: 5y 10y 20y; 10y-5y, 20y-10y).
+        # Its own defaults since batch 54.19 (the factory settings): its 2-year fixed mortgage, the one most taken; 10y-5y,
+        # having no 2-year. Its yields the 10-year, every chart's (its own 5y 10y 20y r30 from batch 50.2 until then).
         own_defaults=(
             ("mortgage_terms", ("2f",)),
             ("spread_pairs", (("10y", "5y"),)),
@@ -1740,8 +1746,8 @@ NATIONS: tuple[Nation, ...] = (
         shown_by_default=False, list_only_codes=("de",), market_timezone="Europe/Berlin", currency="EUR",
         overnight_rate="€STR",
         level_boxes=(("f", "Federal"), ("p", "Länder"), ("m", "Local"), ("n", "Länder & Local")),
-        # Batch 50.2 (decision 189): Terry's terms it has, the 3-year added from the Bundesbank's same flow; no bill
-        # yield, and its real terms end at 10 years (before: 2y 5y 10y 30y; 10y-2y, 30y-10y).
+        # Since batch 54.19 (the factory settings) its mortgage fixed over 5 and up to 10 years, its yields the 10-year,
+        # every chart's (its own 1y 3y 10y 30y from batch 50.2 until then).
         own_defaults=(
             ("mortgage_terms", ("5-10",)),
             ("spread_pairs", (("10y", "2y"),)),
