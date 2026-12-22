@@ -623,12 +623,15 @@ ECB_TIMEOUT_SECONDS = 30
 # A month's mortgage rates are not published before this many days after its end (54.33): 31 at the least by the ECB's
 # calendar (euro area bank interest rate statistics, the reference months 2026-02 to 2027-02).
 ECB_MORTGAGE_RATES_DAYS = 28
-# The daily job's patience with the ECB (54.33): a longer wait, and a request it did not answer made again after a pause,
-# this many times in a pass at most, so that a day the ECB is down costs the job some minutes, not its half hour.
+# The daily job's patience with the ECB (54.33): each of its requests waited for a short while and, not answered, made again
+# later, for this long in all, first and in the second pass. Of 67 requests sampled on 2026-12-22, 45 % were answered in 45 s
+# and 60 % in 180, so trying again after 45 s has an answer in 72 s on average, after 180 s in 112 (a request made again was
+# answered in 2 to 5 s where the one before had hung 180). The job has 30 minutes for everything, and takes 6 without the ECB.
 ECB_HOST = "data-api.ecb.europa.eu"
-ECB_BAKE_TIMEOUT_SECONDS = 180  # an answer has come after 166 s (2026-12-22)
-ECB_BAKE_PAUSE_SECONDS = 20
-ECB_BAKE_ASKED_AGAIN = 2
+ECB_BAKE_TIMEOUT_SECONDS = 45
+ECB_BAKE_PAUSE_SECONDS = 10
+ECB_BAKE_PASS_SECONDS = 420
+ECB_BAKE_SECOND_PASS_SECONDS = 240
 # DBnomics's copy of the ECB's data (``ecb_stand_ins``): its data under the Open Database License, each source's own
 # terms with it (docs.db.nomics.world/legal-terms, read 2026-12-22).
 DBNOMICS_SERIES_URL = "https://api.db.nomics.world/v22/series"
