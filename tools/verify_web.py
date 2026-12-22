@@ -78,6 +78,7 @@ import numpy as np  # noqa: E402
 import pandas as pd  # noqa: E402
 import streamlit.testing.v1.app_test as app_test_module  # noqa: E402
 from matplotlib.legend import Legend  # noqa: E402
+import side_by_side  # noqa: E402
 import synthetic_sources  # noqa: E402
 from regress_charts import CASES, PINNED_END, install_disk_cache  # noqa: E402
 from streamlit.runtime.media_file_manager import MediaFileManager  # noqa: E402
@@ -3301,8 +3302,8 @@ PAGE_CHECKS = (
 )
 
 
-def check_page() -> bool:
-    """Run every page check; True if all passed."""
+def check_page(groups=PAGE_CHECKS) -> bool:
+    """Run the page's checks, every group of them or those given; True if all passed."""
     results: list[bool] = []
 
     def check(label: str, condition: bool, detail: object = "") -> None:
@@ -3310,7 +3311,7 @@ def check_page() -> bool:
         shown = f"  [{detail}]" if not condition or detail else ""
         print(f"{'ok  ' if condition else 'FAIL'} {label}{shown}", flush=True)
 
-    for group in PAGE_CHECKS:
+    for group in groups:
         print(f"-- {group.__doc__.splitlines()[0]}")
         group(check)
     print(f"[web] page: {sum(results)} of {len(results)} checks passed")
@@ -3320,6 +3321,7 @@ def check_page() -> bool:
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--only", choices=("charts", "page"), help="run one part only")
+    parser.add_argument("--part", help="I/N: every Nth case, and every Nth group of the page's checks, from the Ith, for N runs side by side")
     parser.add_argument("--cases", help=f"comma-separated regression cases for the charts part (default: {','.join(CHART_CASES)})")
     parser.add_argument("--cache", type=Path, help="download cache folder (default out/download_cache, or out/synthetic_cache)")
     parser.add_argument(
@@ -3328,7 +3330,7 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--verbose", action="store_true", help="show the command line's own output")
     parser.add_argument("--list", action="store_true", help="list the chart cases and exit")
     args = parser.parse_args(argv)
-    cases = tuple(args.cases.split(",")) if args.cases else CHART_CASES
+    cases = tuple(side_by_side.part_of(args.cases.split(",") if args.cases else CHART_CASES, args.part))
     if args.list:
         for name in cases:
             print(f"{name:12} {' '.join(CASES[name])}")
@@ -3347,7 +3349,7 @@ def main(argv: list[str]) -> int:
         passed &= same
     if args.only in (None, "page"):
         print("[web] page: Streamlit's AppTest")
-        passed &= check_page()
+        passed &= check_page(side_by_side.part_of(PAGE_CHECKS, args.part))
     return 0 if passed else 1
 
 

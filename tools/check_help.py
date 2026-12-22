@@ -38,7 +38,9 @@ Exit code 1 on any FAIL.
 
 from __future__ import annotations
 
+import concurrent.futures
 import itertools
+import os
 import sys
 from pathlib import Path
 
@@ -206,16 +208,18 @@ def check_nation_sections() -> None:
           and heading_anchor("The United States") == "the-united-states")
 
 
-def check_reasons() -> None:
-    """A reason exactly where the window greys, over the switches and fields that grey things."""
-    print("-- the reasons against the greying")
-    base_payloads, base_flags = choices_from_config(PlotConfig())
-    switches = (
-        "debt", "gdp", "interest", "relative", "constant", "yield", "mortgages", "spreads", "policy", "inflation", "regression",
-        "current", "auto-refresh", "cpi", "population", "payments",
-    )
+# The switches whose every combination ``check_reasons`` tries; the first few named by each process's share.
+_SWITCHES = (
+    "debt", "gdp", "interest", "relative", "constant", "yield", "mortgages", "spreads", "policy", "inflation", "regression",
+    "current", "auto-refresh", "cpi", "population", "payments",
+)
+_SHARED_SWITCHES = 4
+
+
+def _reason_variants(base_payloads: dict) -> dict[str, dict]:
+    """The fields ``check_reasons`` tries the switches with, by name."""
     first_level = {nation.key: nation.level_boxes[0][0] for nation in NATIONS if nation.level_boxes}
-    variants = {
+    return {
         "the defaults": {},
         "End before today": {"end": "2020-01-01"},
         "levels for every nation, Canada's terms without prime": {
@@ -223,14 +227,23 @@ def check_reasons() -> None:
             nation_choice(next(nation for nation in NATIONS if nation.key == "cdn"), by_name("mortgage-terms")): "5",
         },
     }
+
+
+def _reasons_of(share: tuple[str, tuple[bool, ...]]) -> tuple[int, int, int, int, tuple | None]:
+    """One share of ``check_reasons``: a variant and the first switches' states, with every state of the others.
+
+    (combinations, controls, greyed, disagreements, the first disagreement)
+    """
+    name, first_states = share
+    base_payloads, base_flags = choices_from_config(PlotConfig())
+    payloads = {**base_payloads, **_reason_variants(base_payloads)[name]}
     keys = [key for key in (*base_payloads, *base_flags) if key not in ALL_TICKS]
     combinations = disagreements = greyed_seen = 0
     first_disagreement = None
-    for (name, fields), states in itertools.product(variants.items(), itertools.product((False, True), repeat=len(switches))):
-        flags = {**base_flags, **dict(zip(switches, states))}
+    for states in itertools.product((False, True), repeat=len(_SWITCHES) - len(first_states)):
+        flags = {**base_flags, **dict(zip(_SWITCHES, (*first_states, *states)))}
         if (flags["relative"] and (flags.get("per-capita") or flags["constant"])) or (flags["cpi"] and flags["population"]):
             continue
-        payloads = {**base_payloads, **fields}
         idle, nations = idle_choices(payloads, flags), idle_nation_keys(payloads, flags)
         reasons = greyed_reasons(keys, payloads, flags)
         combinations += 1
@@ -239,8 +252,20 @@ def check_reasons() -> None:
             greyed_seen += greyed
             if greyed != bool(reasons.get(key)):
                 disagreements += 1
-                first_disagreement = first_disagreement or (name, key, greyed, reasons.get(key), {s: flags[s] for s in switches})
-    check(f"{combinations} combinations, {len(keys)} controls each ({greyed_seen} greyed): a reason exactly where greyed",
+                first_disagreement = first_disagreement or (name, key, greyed, reasons.get(key), {s: flags[s] for s in _SWITCHES})
+    return combinations, len(keys), greyed_seen, disagreements, first_disagreement
+
+
+def check_reasons() -> None:
+    """A reason exactly where the window greys, over the switches and fields that grey things: in processes side by side (9.48), half an hour in one."""
+    print("-- the reasons against the greying")
+    base_payloads, base_flags = choices_from_config(PlotConfig())
+    shares = list(itertools.product(_reason_variants(base_payloads), itertools.product((False, True), repeat=_SHARED_SWITCHES)))
+    with concurrent.futures.ProcessPoolExecutor(max_workers=max(1, min(10, (os.cpu_count() or 2) - 4))) as pool:
+        found = list(pool.map(_reasons_of, shares))
+    combinations, greyed_seen, disagreements = (sum(each[i] for each in found) for i in (0, 2, 3))
+    first_disagreement = next((each[4] for each in found if each[4]), None)
+    check(f"{combinations} combinations, {found[0][1]} controls each ({greyed_seen} greyed): a reason exactly where greyed",
           disagreements == 0, first_disagreement)
     check("greyed_reason agrees with greyed_reasons", greyed_reason("relative", base_payloads, {**base_flags, "debt": False, "interest": False})
           == "it acts on debt, interest and the balance of payments, and none is ticked")

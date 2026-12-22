@@ -48,10 +48,12 @@ import pickle
 import subprocess
 import sys
 import tarfile
+import time
 from pathlib import Path
 
 # This tool's own copy, imported before an exported tree's tools/ is put on
 # the path: an older tree has none, and the data must be the same for both.
+import side_by_side  # noqa: E402
 import synthetic_sources  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -878,18 +880,26 @@ def install_disk_cache(http_module, cache_dir: Path) -> bool:
     """Replace the program's in-memory download cache with one pickle per request in ``cache_dir``.
 
     Returns False (and changes nothing) for a tree older than the cache, which
-    then downloads live on every run.
+    then downloads live on every run. Several harnesses, or the parts of one
+    (``side_by_side``), may share ``cache_dir`` at the same time: a request
+    not in it is made by one of them, the others waiting for its answer.
     """
     if not hasattr(http_module, "_cached"):
         return False
     cache_dir.mkdir(parents=True, exist_ok=True)
+    host_of = getattr(http_module, "host_of", lambda _key: "every host")  # a tree before batch 35.1 has none
 
     def disk_cached(key, download):
         path = cache_dir / (hashlib.sha1(repr(key).encode()).hexdigest() + ".pkl")
         if path.exists():
             return pickle.loads(path.read_bytes())
-        result = download()
-        path.write_bytes(pickle.dumps(result))
+        with side_by_side.host_asked_alone(cache_dir, host_of(key)):
+            if path.exists():  # another part's, while this one waited
+                return pickle.loads(path.read_bytes())
+            result = download()
+            side_by_side.whole_file(path, pickle.dumps(result))
+            if key[0] == "fred":  # its API's 120 requests a minute, counted by each process alone (http.FRED_API_SPACING_SECONDS)
+                time.sleep(getattr(http_module, "FRED_API_SPACING_SECONDS", 0.0))
         return result
 
     http_module._cached = disk_cached
@@ -922,6 +932,7 @@ def main(argv: list[str]) -> int:
     source.add_argument("--commit", help="render from this git revision (exported, working tree untouched)")
     source.add_argument("--root", type=Path, help="render from this project tree")
     parser.add_argument("--only", help="comma-separated case names")
+    parser.add_argument("--part", help="I/N: every Nth case from the Ith, for N runs side by side (tools/side_by_side.py)")
     parser.add_argument(
         "--extra", default="", help="tokens added to every case, e.g. --extra=--no-cur to prove a default-on option neutral"
     )
@@ -940,6 +951,7 @@ def main(argv: list[str]) -> int:
     if args.outdir is None:
         parser.error("OUTDIR is required")
     cases = CASES if not args.only else {name: CASES[name] for name in args.only.split(",")}
+    cases = {name: cases[name] for name in side_by_side.part_of(list(cases), args.part)}
 
     tree = export_commit(args.commit) if args.commit else (args.root.resolve() if args.root else ROOT)
     sys.path[:0] = [str(tree / "tools"), str(tree)]
