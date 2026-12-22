@@ -6,7 +6,7 @@ Finland, Ireland, Denmark and Norway, on one two-axis chart per country. The dat
 the Bank of Canada, FRED (read through its API, which needs a free key of your own, read from the environment variable
 `FRED_API_KEY`: since December 2026 FRED's graph download refuses programs, so without a key FRED's series are drawn
 from the history built into the program, with a warning; the web page asks FRED nothing and draws them from that
-history, which a daily job brings up to date. This product uses the FRED® API but is not endorsed or certified by the
+history, which a daily job brings up to date and the page reads from this repository on GitHub. This product uses the FRED® API but is not endorsed or certified by the
 Federal Reserve Bank of St. Louis: [FRED® API Terms of Use](https://fred.stlouisfed.org/docs/api/terms_of_use.html)),
 the U.S. Treasury and the U.S. Census Bureau; the Bank of England and the Office for National
 Statistics for the UK; the Deutsche Bundesbank, the ECB and Eurostat for Germany; FRED (the OECD's
@@ -175,7 +175,8 @@ year after its last figure instead of running on flat to the end of the chart.
 
 A copy also stands in for its download while it is young: younger than an hour, or six hours for
 a source asked only for monthly, quarterly or yearly figures (Eurostat, the ONS, Statistics
-Canada, the ABS, Statistics Norway, Statistics Denmark, the Bank of Japan's statistics), it is used
+Canada, the ABS, Statistics Norway, Statistics Denmark, the Bank of Japan's statistics) and for the
+page's daily copy of FRED's series, read from GitHub, it is used
 without asking again, in the window, on the page and on the command line alike, so a chart drawn
 again soon after a restart asks its sources nothing new. The policy rates and the central banks'
 announcements are always asked, so a rate decision shows as soon as it is published; Refresh and
