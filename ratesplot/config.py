@@ -193,6 +193,17 @@ RECENT_PART_REVISED = pd.DateOffset(months=24)
 CHART_READS_PAST_END = pd.DateOffset(years=1)
 
 FRED_CSV_URL = "https://fred.stlouisfed.org/graph/fredgraph.csv"
+# FRED's API (batch 54.20, Terry's decision 232, 2026-12-20): from 2026-12-18 or 19 its graph CSV answers programs with
+# Akamai's "Access Denied" page (403) after 8 to 10 s, a bot check never to be got past. Its API answers one series a
+# request at once, with a key: each user's own (FRED's terms: "All users of an application shall use their own API
+# key"), Terry's in his window and command line (his user variable) and in the daily job (the repository's secret),
+# never the web page's, which draws FRED's series from the daily bake (``http.ask_fred_live``). The key goes in the
+# address, FRED's only way of taking it, so an address with it is never printed, logged or written (``http.fred_api_key``).
+FRED_API_URL = "https://api.stlouisfed.org/fred/series/observations"
+FRED_KEY_VARIABLE = "FRED_API_KEY"
+# What FRED's terms of use ask an application for others to show, and the terms, linked beside it (the page, the help).
+FRED_NOTICE = "This product uses the FRED® API but is not endorsed or certified by the Federal Reserve Bank of St. Louis."
+FRED_TERMS_URL = "https://fred.stlouisfed.org/docs/api/terms_of_use.html"
 BOC_GROUP_URL = "https://www.bankofcanada.ca/valet/observations/group/{group}/csv"
 BOC_SERIES_URL = "https://www.bankofcanada.ca/valet/observations/{series_code}/csv"
 STATCAN_TABLE_URL = "https://www150.statcan.gc.ca/n1/tbl/csv/{table_id}-eng.zip"
