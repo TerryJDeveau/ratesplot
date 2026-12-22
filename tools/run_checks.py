@@ -27,15 +27,17 @@ import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-SMALL = "round_trip units de_parsers wait requests projections export last_good baked coverage ecb".split()
-DRAWN, PAGE, WINDOW, REAL, MADE_UP = 4, 3, 4, 8, 6  # parts of each
+SMALL = "units de_parsers wait requests projections export last_good baked coverage ecb".split()
+DRAWN, PAGE, WINDOW, REAL, MADE_UP, TRIPS = 4, 3, 4, 8, 6, 3  # parts of each
 
 
 def jobs(log: Path, main: str, cli_before: Path | None, cache: Path, against: Path | None) -> list[tuple[str, int, str | None, list[str]]]:
     """(name, slots, the job it waits for (ending in _: every other job so begun), command), the longest chains first."""
     found = [*((f"gui_{i}", 1, None, ["verify_gui.py", "--place", "+988+-3800", "--part", f"{i}/{WINDOW}"]) for i in range(1, WINDOW + 1)),
              ("gui_alone", 1, "gui_", ["verify_gui.py", "--place", "+988+-3800", "--only", "window", "--group", "wheel,batch35"]),
-             ("tree", 1, None, ["regress_charts.py", f"{log}/export", "--commit", main, "--only", "default", "--cache", str(cache)])]
+             # main's tree exported once for its parts below
+             *([("tree", 1, None, ["regress_charts.py", f"{log}/export", "--commit", main, "--only", "default", "--cache", str(cache)])]
+               if against is None else [])]
     for i in range(1, MADE_UP + 1):
         found.append((f"synth_{i}", 1, None, ["regress_charts.py", f"{log}/synth_after", "--synthetic", "--cache",
                                               f"{log}/synth_cache_{i}", "--part", f"{i}/{MADE_UP}", *(["--compare", f"{against}/synth_after"] if against else [])]))
@@ -55,6 +57,7 @@ def jobs(log: Path, main: str, cli_before: Path | None, cache: Path, against: Pa
     found += [(f"drawn_{i}", 1, None, ["check_drawn_values.py", "--cache", f"{log}/drawn_cache", "--part", f"{i}/{DRAWN}"])
               for i in range(1, DRAWN + 1)]
     found.append(("cli", 1, None, ["verify_cli.py", f"{log}/cli_after.txt", *(["--compare", str(cli_before)] if cli_before else [])]))
+    found += [(f"round_trip_{i}", 1, None, ["check_round_trip.py", "--part", f"{i}/{TRIPS}"]) for i in range(1, TRIPS + 1)]
     found += [(name, 1, None, [f"check_{name}.py"]) for name in SMALL]
     found.append(("fx_after", 1, None, ["check_fx_after_fred.py"]))
     found.append(("help", 8, None, ["check_help.py"]))  # a pool of ten processes of its own

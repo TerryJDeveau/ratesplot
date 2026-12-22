@@ -58,6 +58,7 @@ import csv
 import dataclasses
 import hashlib
 import io
+import json
 import os
 import re
 import sys
@@ -229,6 +230,10 @@ class Window:
         gui._Tooltip.shown = None
 
 
+# The four curves, drawn by default until the factory settings (batch 54.19), for a group on what acts on the amounts.
+FOUR = "--gdp --debt --interest --yield"
+
+
 def placed(dimensions: str, shift: int = 0) -> str:
     """A window's geometry: ``dimensions`` ("WxH") at the windows' place (``PLACE``), ``shift`` pixels right and down."""
     return f"{dimensions}+{PLACE[0] + shift}+{PLACE[1] + shift}"
@@ -383,7 +388,7 @@ def check_view(check: Check) -> None:
 
 def check_reset(check: Check) -> None:
     """Batches 5 and 17.5: Reset sets the defaults but leaves the nation boxes, the preview's settings too; Back undoes it."""
-    with window(f"-s:2015 --no-gdp --no-debt --no-interest {END} -dim:1600x900") as w:
+    with window(f"--na:ca,us --yield --debt -s:2015 {END} -dim:1600x900") as w:
         app = w.app
         editor = app.size_editors["dimensions"]
         w.tick("germany", True)
@@ -391,7 +396,7 @@ def check_reset(check: Check) -> None:
         w.tick("us", False)
         w.settle()
         w.typed("cdn:max", "9")
-        w.tick("policy", True)
+        w.tick("spreads", True)
         w.settle()
         nations = {name: app.flag_vars[name].get() for name in frontend.nation_boxes()}
         before = app._snapshot()
@@ -402,9 +407,11 @@ def check_reset(check: Check) -> None:
         w.settle()
         check("Reset: the nation boxes as they were", {name: app.flag_vars[name].get() for name in nations} == nations
               == {name: name in ("cdn", "germany") for name in frontend.nation_boxes()} and len(nations) == len(NATIONS), nations)
-        check("Reset: the rest at the defaults (the policy rate off, Canada's Max blank, the default size)",
-              not app.flag_vars["policy"].get() and w.text("cdn:max") == "" and w.text("dimensions") == "2048x1536",
-              (app.flag_vars["policy"].get(), w.text("cdn:max"), w.text("dimensions")))
+        series = [option.name for option in options.series_switches() if app.flag_vars[option.name].get()]
+        check("Reset: the rest at the factory settings (54.19): four series, the line labels, Canada's Max and the Start blank, the default size",
+              sorted(series) == ["inflation", "mortgages", "policy", "yield"] and app.flag_vars["label"].get() and w.text("cdn:max") == ""
+              and w.text("start") == "" and w.text("dimensions") == "2048x1536",
+              (series, w.text("cdn:max"), w.text("start"), w.text("dimensions")))
         # reset_choices names every nation's every field; the window has only the controls each nation has (no prime margin for the UK).
         (payloads, flags), (reset_payloads, reset_flags) = app._snapshot(), frontend.reset_choices(nations)
         check("Reset: every control as frontend.reset_choices gives",
@@ -566,7 +573,7 @@ RED = ("Error.TLabel", "Error.TEntry")
 
 def check_wrong_fields(check: Check) -> None:
     """Batch 6: a field that stops the drawing is red, label and text, the one changed last; a greyed field never."""
-    with window(f"-c {END} --cdn:max:3") as w:
+    with window(f"{FOUR} -c {END} --cdn:max:3") as w:
         app = w.app
         check("drawn at first", app.shown_config is not None, app.status.get())
         w.typed("cdn:min", "5")
@@ -626,10 +633,9 @@ def hint(w: Window, key: str) -> tuple[bool, str]:
 
 def check_grey_values(check: Check) -> None:
     """Batches 7 and 8: a blank field shows the value drawn in grey, hidden by typing, back when cleared, hidden while greyed."""
-    with window(f"-u --reg {END}", size=placed("1600x1000")) as w:
+    with window(f"-u {FOUR} --reg {END}", size=placed("1600x1000")) as w:
         w.pump()
-        # 2001-07-31 since batch 50.2 (decision 189): the U.S. 1-month bill's first day, the real yields not holding it back.
-        check("Start: the automatic start in grey", hint(w, "start") == (True, "2001-07-31"), hint(w, "start"))
+        check("Start: the factory Start in grey (54.19)", hint(w, "start") == (True, "2026-01-01"), hint(w, "start"))
         check("End typed: no grey value", not hint(w, "end")[0], hint(w, "end"))
         check("the tolerance: 0.3 in grey (batch 8)", hint(w, "regression-tolerance") == (True, "0.3"), hint(w, "regression-tolerance"))
         shown, text = hint(w, "us:max")
@@ -656,7 +662,7 @@ def check_typing(check: Check) -> None:
              "0.3": "0.3", "3": "3", "1.5": "1.5", "": "", ".": ".", "-.": "-.", "2000-01": "2000-01", "x.5": "x.5", "800x600": "800x600"}
     wrong = {typed: frontend.with_leading_zero(typed) for typed, wanted in cases.items() if frontend.with_leading_zero(typed) != wanted}
     check(f"the rule on {len(cases)} texts", not wrong, wrong)
-    with window(f"--reg {END}") as w:
+    with window(f"{FOUR} --reg {END}") as w:
         for key, typed, how, wanted in (
             ("regression-tolerance", ".3", "<Return>", "0.3"),
             ("cdn:min", "-.5", "<FocusOut>", "-0.5"),
@@ -772,7 +778,7 @@ def check_export(check: Check) -> None:
 
     folder = Path(SCRATCH_APPDATA) / "export"
     folder.mkdir(exist_ok=True)
-    with window(f"-s:2015 {END}") as w:
+    with window(f"--na:ca,us -s:2015 {END}") as w:
         app = w.app
         button = app.export_button
         check("the pinned bar's button: Export chart… (Ctrl+S)", str(button.cget("text")) == "Export chart… (Ctrl+S)"
@@ -874,7 +880,7 @@ def check_export(check: Check) -> None:
 
 def check_tabs(check: Check) -> None:
     """Batch 17.4: a nation ticked gets its tab once drawn; unticking the current one makes the first shown current."""
-    with window(f"{END} -s:2015 --no-gdp --no-debt --no-interest") as w:
+    with window(f"{END} -s:2015 --na:ca,us") as w:
         app = w.app
         check("the first tab current at first", app._current_tab_key() == "cdn", app._current_tab_key())
         w.tick("uk", True)
@@ -900,7 +906,7 @@ def check_tabs(check: Check) -> None:
 
 def check_policy_terms(check: Check) -> None:
     """Batch 9.1: each nation's panel has its policy terms, the target ticked, greyed while the policy rate is off."""
-    with window(f"{END} -s:2015 --no-gdp --no-debt --no-interest") as w:
+    with window(f"{END} -s:2015 --na:ca,us --yield") as w:
         app = w.app
 
         def editor(nation: str):
@@ -945,8 +951,8 @@ def check_policy_terms(check: Check) -> None:
         w.settle()
         app._reset()
         w.settle()
-        check("Reset: the target alone ticked, the policy rate off",
-              all(ticked(n) == ["target"] for n in NATION_KEYS) and not app.flag_vars["policy"].get(), {n: ticked(n) for n in NATION_KEYS})
+        check("Reset: the target alone ticked, the policy rate on, as the factory settings have it",
+              all(ticked(n) == ["target"] for n in NATION_KEYS) and app.flag_vars["policy"].get(), {n: ticked(n) for n in NATION_KEYS})
 
 
 # Named as the legends name them since batch 18.1 (Terry, 2026-10-23: "Rename the level boxes to match the legends (Länder, State & Local)").
@@ -971,7 +977,7 @@ LEVEL_CAPTIONS = {
 
 def check_levels(check: Check) -> None:
     """Batch 10.5: each nation's own levels of government in its panel, named for its governments, written per nation."""
-    with window(f"{END} -s:2005 --na:ca,us,gb,de --no-yield") as w:
+    with window(f"{END} -s:2005 --na:ca,us,gb,de --gdp --debt --interest") as w:
         app = w.app
 
         def tick(key: str, letter: str, on: bool) -> None:
@@ -1045,7 +1051,7 @@ def check_levels(check: Check) -> None:
 
 def check_limits(check: Check) -> None:
     """Batch 18: each limit's unit beside its box, and its All tick, which copies a limit to every nation (in a currency for Top and Bottom)."""
-    with window(f"{END} -s:2015 --na:ca,us") as w:
+    with window(f"{FOUR} {END} -s:2015 --na:ca,us") as w:
         app = w.app
         tokens = w.command_tokens
 
@@ -1176,7 +1182,7 @@ def check_limits(check: Check) -> None:
 def check_projections(check: Check) -> None:
     """Batch 11 (decisions 68 and 72): "Projections to today", on by default, a box and a switch with no connection to the quotes'."""
     # A chart ending today, so the projection applies; --no-cur, so no quote of the moment makes two drawings differ.
-    with window("-u --no-cur -s:2020") as w:
+    with window(f"-u {FOUR} --no-cur -s:2020") as w:
         app = w.app
         box, quotes = app.flag_boxes["projections"], app.flag_boxes["current"]
 
@@ -1899,7 +1905,7 @@ def check_not_drawn(check: Check) -> None:
             raise RuntimeError("made up by verify_gui")
         return real(country, drawn)
 
-    with window(f"-s:2015 {END}") as w:
+    with window(f"--na:ca,us -s:2015 {END}") as w:
         app = w.app
 
         def colour() -> str:
@@ -2037,7 +2043,7 @@ def check_remember(check: Check) -> None:
             state = kept()
             check("ticked, a typed start saved", state["payloads"]["start"] == "2005", brief(state))
             # A chart with no curve is never remembered (Terry, 2026-11-03: the page's rule, web.kept_line).
-            curves = ("gdp", "debt", "interest", "yield")
+            curves = ("gdp", "debt", "interest", "yield", "policy", "inflation", "mortgages")
             for curve in curves:
                 w.tick(curve, False)
             w.typed("start", "2007")
@@ -2089,7 +2095,7 @@ def check_remember(check: Check) -> None:
         root = new_root(SIZE)
         try:
             # The command line's curves off, as run_gui passes the options it named.
-            line = ["--no-gui", "-c", "--no-GDP", "--no-debt", "--no-interest", "--no-yield", END]
+            line = ["--no-gui", "-c", *(f"--no-{curve}" for curve in curves), END]
             choices = frontend.starting_choices(cli.parse_args(line), {}, {curve: False for curve in curves}, state)[0]
             started = Window.__new__(Window)
             started.root, started.app = root, gui.RatesPlotApp(root, choices, [], state, normal_geometry=SIZE)
@@ -2110,7 +2116,7 @@ def check_remember(check: Check) -> None:
 
 def check_batch281(check: Check) -> None:
     """Batch 28.1: greyed where they would do nothing: Min and Max, the yield terms, the quotes, the projections, Blank, All, Reset."""
-    with window(f"-c --no-yield {END}") as w:
+    with window(f"-c --gdp --debt --interest {END}") as w:
         app = w.app
         terms = app.choice_editors["cdn:yields"].widgets
         check("yields off: Canada's yield terms greyed", terms and not any(enabled(widget) for widget in terms))
@@ -2178,25 +2184,25 @@ def check_batch282(check: Check) -> None:
     """Batch 28.2: Unzoom goes back to the view before the first zoom since the last Reset, and is greyed while there is none."""
     with window(f"-c -s:2001 {END}") as w:
         app = w.app
-        w.tick("gdp", False)
+        w.tick("policy", False)
         w.settle()
         app._reset()
         w.settle()
         check("a Reset with no zoom since: Unzoom greyed, Back possible",
-              not enabled(app.unzoom_button) and enabled(app.back_button) and app.flag_vars["gdp"].get())
+              not enabled(app.unzoom_button) and enabled(app.back_button) and app.flag_vars["policy"].get())
         after_reset = app._snapshot()
         app._apply_view({"start": "2010-01-01"}, "Zoomed")
         w.settle()
         check("a zoom after it: Unzoom possible", enabled(app.unzoom_button))
         app._unzoom()
         w.settle()
-        check("Unzoom: the view after the Reset, GDP still ticked; Unzoom greyed",
-              app._snapshot() == after_reset and app.flag_vars["gdp"].get() and not enabled(app.unzoom_button))
+        check("Unzoom: the view after the Reset, the policy rate still ticked; Unzoom greyed",
+              app._snapshot() == after_reset and app.flag_vars["policy"].get() and not enabled(app.unzoom_button))
         for _ in range(3):  # Unzoom, the zoom, the Reset
             app._back()
             w.settle()
-        check("Back undoes them all, the Reset as before: GDP unticked, the dates typed",
-              not app.flag_vars["gdp"].get() and w.text("start") == "2001" and not app.history, (w.text("start"), len(app.history)))
+        check("Back undoes them all, the Reset as before: the policy rate unticked, the dates typed",
+              not app.flag_vars["policy"].get() and w.text("start") == "2001" and not app.history, (w.text("start"), len(app.history)))
         trimmed = [((("z",), {}), None)] * 3 + [((("r",), {}), ("fit", {}))] + [(((str(n),), {}), None) for n in range(60)]
         frontend.trim_history(trimmed, 50)
         check("past 50 steps: the oldest go, never the last Reset or the step after it",
@@ -2226,7 +2232,7 @@ def check_batch291(check: Check) -> None:
     def panel_buttons(app) -> dict[str, tk.Widget]:
         return {widget.cget("text"): widget for widget in all_widgets(app.info_panel) if widget.winfo_class() == "TButton"}
 
-    with window(f"-c -u --no-debt --no-GDP --no-interest {END}") as w:
+    with window(f"-c -u --yield {END}") as w:
         app, root = w.app, w.root
         # The master currency's text (batch 30) has no field: its controls are its box in each nation's panel.
         controls = set(app.flag_boxes) | set(app.payload_vars) - {"master"} | {f"{key}:master" for key in app.master_boxes}
@@ -2724,7 +2730,7 @@ def check_batch30(check: Check) -> None:
           == f"+{3548 - 300 - frame[0] - frame[2]}+{-2440 - 120 - frame[1] - frame[3]}")
     check("... with no monitors known, inside the primary screen as before",
           gui._beside((1500, -3000, 1514, -2986), 300, 120, [], (1920, 1080)) == "+1520+0")
-    with window(f"--na:ca,us -s:2010 {END}") as w:
+    with window(f"{FOUR} --na:ca,us -s:2010 {END}") as w:
         app, root = w.app, w.root
 
         def ticks() -> dict[str, tuple[bool, bool]]:
@@ -3826,7 +3832,7 @@ def check_batch38(check: Check) -> None:
     remembered = {
         "version": frontend.STATE_VERSION,
         "payloads": {**defaults_payloads, "start": "2005", "end": END.split(":")[1]},
-        "flags": {**defaults_flags, "policy": True, "regression": True, "uk": True},
+        "flags": {**defaults_flags, "spreads": True, "regression": True, "germany": True},
         "zoom": "actual",
         "geometry": SIZE,
         "save_folder": folder_root,
@@ -3835,14 +3841,14 @@ def check_batch38(check: Check) -> None:
         frontend.save_state(remembered)
         w = started("-c")
         app = w.app
-        check("a line naming no series: from the settings remembered, the box ticked", w.text("start") == "2005" and app.flag_vars["policy"].get()
+        check("a line naming no series: from the settings remembered, the box ticked", w.text("start") == "2005" and app.flag_vars["spreads"].get()
               and app.flag_vars["regression"].get() and app.zoom.get() == "actual" and app.remember.get() is True, app.command.get())
         check("... with what it names laid over them", nations(app) == ["cdn"], nations(app))
         w.close()
         frontend.save_state(remembered)
         w = started("--no-rem -c")
         app = w.app
-        check("--no-rem: the same settings, the box unticked", w.text("start") == "2005" and app.flag_vars["policy"].get() and app.remember.get() is False, app.command.get())
+        check("--no-rem: the same settings, the box unticked", w.text("start") == "2005" and app.flag_vars["spreads"].get() and app.remember.get() is False, app.command.get())
         check("... and written in no line", not any("rem" in token for token in w.command_tokens()) and "rem" not in app.web_address.get().split("?")[-1], app.web_address.get())
         w.close()
         check("... closing leaves the settings as they were", kept()["payloads"]["start"] == "2005", kept()["payloads"]["start"])
@@ -3850,9 +3856,9 @@ def check_batch38(check: Check) -> None:
         frontend.save_state(remembered)
         w = started(f"--gdp -s:2015 {END}")
         app = w.app
-        check("a line naming a series: GDP alone, nothing remembered: no policy rate, no regression segments", app.flag_vars["gdp"].get()
-              and not any(app.flag_vars[name].get() for name in ("debt", "interest", "yield", "policy", "regression")), app.command.get())
-        check("... Canada and the U.S., the UK remembered not", nations(app) == ["cdn", "us"], nations(app))
+        check("a line naming a series: GDP alone, nothing remembered: no spreads, no regression segments, none of the default series", app.flag_vars["gdp"].get()
+              and not any(app.flag_vars[name].get() for name in ("debt", "interest", "yield", "policy", "inflation", "mortgages", "spreads", "regression")), app.command.get())
+        check("... Canada, the U.S. and the UK, Germany remembered not", nations(app) == ["cdn", "us", "uk"], nations(app))
         check("... the start named, and every other field at Reset's", w.text("start") == "2015", w.text("start"))
         check("... the preview as Reset sets it", app.zoom.get() == "fit", app.zoom.get())
         check("... the box unticked", app.remember.get() is False)
@@ -3860,15 +3866,15 @@ def check_batch38(check: Check) -> None:
         check("... the command line says only what it drew", w.command_tokens() == ["--gdp", "--start:2015", "--end:" + END.split(":")[1]], w.command_tokens())
         w.close()
         after = kept()
-        check("closed with the box unticked: the settings remembered as they were", after["payloads"]["start"] == "2005" and after["flags"]["policy"] and after["zoom"] == "actual",
-              (after["payloads"]["start"], after["flags"]["policy"], after["zoom"]))
+        check("closed with the box unticked: the settings remembered as they were", after["payloads"]["start"] == "2005" and after["flags"]["spreads"] and after["zoom"] == "actual",
+              (after["payloads"]["start"], after["flags"]["spreads"], after["zoom"]))
         check("... the window's place and the save folder kept", after["geometry"] and after["save_folder"] == folder_root, after.get("save_folder"))
 
         frontend.save_state(remembered)
         w = started(f"--policy -c -s:2015 {END}")
         app = w.app
         check("--policy: the policy rate alone, no yields, no right axis", app.flag_vars["policy"].get()
-              and not any(app.flag_vars[name].get() for name in ("gdp", "debt", "interest", "yield")) and app.remember.get() is False, app.command.get())
+              and not any(app.flag_vars[name].get() for name in ("gdp", "debt", "interest", "yield", "inflation", "mortgages")) and app.remember.get() is False, app.command.get())
         app.remember.set(True)
         app._remember()
         check("the box ticked by hand: this chart kept", kept()["payloads"]["start"] == "2015" and kept()["flags"]["policy"] and not kept()["flags"]["gdp"], kept()["payloads"]["start"])
@@ -3883,12 +3889,26 @@ def check_batch38(check: Check) -> None:
         w.close()
         check("... so this chart is kept", kept()["payloads"]["start"] == "2016" and not kept()["flags"]["policy"], kept()["payloads"]["start"])
 
-        # --no-gdp names nothing: the remembered policy rate stays (today's rule).
-        frontend.save_state(remembered)
-        w = started("--no-gdp")
+        # --no-policy names nothing: the remembered spreads stay, and debt, off by default, stays as remembered (54.19).
+        frontend.save_state({**remembered, "flags": {**remembered["flags"], "debt": True}})
+        w = started("--no-policy")
         app = w.app
-        check("--no-gdp names nothing: the settings remembered, GDP off, the box ticked", w.text("start") == "2005" and app.flag_vars["policy"].get()
-              and not app.flag_vars["gdp"].get() and app.remember.get() is True, app.command.get())
+        check("--no-policy names nothing: the settings remembered, the policy rate off, the box ticked", w.text("start") == "2005"
+              and app.flag_vars["spreads"].get() and app.flag_vars["debt"].get() and app.flag_vars["yield"].get()
+              and not app.flag_vars["policy"].get() and app.remember.get() is True, app.command.get())
+        w.close()
+
+        # Settings kept before 9.50 (54.19), when a blank Start was the automatic one: every other field is written out in the file.
+        old = {**remembered, "payloads": {**remembered["payloads"], "start": ""}}
+        frontend.state_path().write_text(json.dumps(old), encoding="utf-8")
+        w = started("")
+        check("a file from before the factory settings, its Start blank: the automatic start, auto", w.text("start") == "auto"
+              and "--start:auto" in w.command_tokens(), (w.text("start"), w.command_tokens()))
+        w.close()
+        check("... kept so, the file marked", kept()["payloads"]["start"] == "auto" and kept().get(frontend._FACTORY_KEY) is True, kept()["payloads"]["start"])
+        frontend.save_state(old)
+        w = started("")
+        check("one kept since: a blank Start is the factory Start", w.text("start") == "" and not any("--start" in t for t in w.command_tokens()), w.command_tokens())
         w.close()
 
         # A run with no window (38.1).
@@ -3902,7 +3922,7 @@ def check_batch38(check: Check) -> None:
             cli.main([f"--save:{saved}", "-c", "-s:2017", END, "--rem"])
         after = kept()
         check("--save --rem: the run's choices written, Canada's, from the defaults", after["payloads"]["start"] == "2017" and after["flags"]["cdn"] and not after["flags"]["us"]
-              and not after["flags"]["policy"], (after["payloads"]["start"], after["flags"]["us"]))
+              and not after["flags"]["spreads"], (after["payloads"]["start"], after["flags"]["us"]))
         check("... the window's place and the save folder kept, and it says where", after["geometry"] == SIZE and after["save_folder"] == folder_root
               and str(frontend.state_path()) in printed.getvalue(), printed.getvalue()[-200:])
         check("... no flag of its own among them", "remember" not in after["flags"], sorted(after["flags"])[:4])
@@ -3910,7 +3930,7 @@ def check_batch38(check: Check) -> None:
         check("... and the next window starts from them", w.text("start") == "2017" and nations(w.app) == ["cdn"], w.text("start"))
         w.close()
         frontend.save_state(remembered)
-        line = ["--no-gdp", "--no-debt", "--no-interest", "--no-yield", "--rem"]
+        line = ["--no-yield", "--no-policy", "--no-inflation", "--no-mortgages", "--rem"]
         payloads, flags, _parser = cli.parse_choices(line)
         check("--rem with no curve: nothing written, the windows' rule", frontend.remember_from_command_line(cli.parse_args(line), payloads, flags) is None
               and kept()["payloads"]["start"] == "2005", kept()["payloads"]["start"])
