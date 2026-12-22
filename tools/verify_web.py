@@ -1654,6 +1654,20 @@ def check_batch17(check: Check) -> None:
           (f["cdn"], f["us"], f["uk"], f["germany"]) == (True, False, False, True), {key: f[key] for key in ("cdn", "us", "uk", "germany")})
     check("Reset: each nation's own fields reset", at.text_input(key="value:cdn:max").value == "", at.text_input(key="value:cdn:max").value)
     check("no exception, two charts", not at.exception and charts_shown(at) == 2, (at.exception, charts_shown(at)))
+    # Batch 54.16 (Terry, 2026-12-18): from the tab Compare a nation ticked gets its tab behind it; from another, as above.
+    at = new_page("--na:ca,us --com --e:2026-09-01")
+    at.session_state["tab"] = "Compare"  # as a click on its tab leaves it
+    at.run()
+    at.checkbox(key="flag:uk").check()
+    at.run()
+    check("54.16: from the tab Compare, the UK ticked: four charts, Compare still current", not at.exception
+          and charts_shown(at) == 4 and at.session_state["tab"] == "Compare", (charts_shown(at), at.session_state["tab"]))
+    at.session_state["tab"] = "United States"
+    at.run()
+    at.checkbox(key="flag:germany").check()
+    at.run()
+    check("54.16: from the U.S.' tab, Germany ticked: its tab current, as before", at.session_state["tab"] == "Germany",
+          at.session_state["tab"])
 
 
 def check_batch18(check: Check) -> None:

@@ -902,6 +902,21 @@ def check_tabs(check: Check) -> None:
         w.tick("germany", False)
         w.settle()
         check("ticked and unticked before drawn: the current tab kept", app._current_tab_key() == "us", app._current_tab_key())
+    # Batch 54.16 (Terry, 2026-12-18): from the tab Compare a nation ticked gets its tab behind it; from another, as above.
+    with window(f"{END} -s:2015 --na:ca,us --com") as w:
+        app = w.app
+        app.notebook.select(app.tabs["compare"])
+        w.pump(5)
+        w.tick("uk", True)
+        w.settle()
+        check("54.16: from the tab Compare, the UK ticked and drawn: its tab added, Compare still in front",
+              app._current_tab_key() == "compare" and "uk" in app.pngs and str(app.tabs["uk"]) in app.notebook.tabs(),
+              (app._current_tab_key(), sorted(app.pngs)))
+        app.notebook.select(app.tabs["us"])
+        w.root.update()
+        w.tick("germany", True)
+        w.settle()
+        check("54.16: from the U.S.' tab, Germany ticked: its tab in front, as before", app._current_tab_key() == "de", app._current_tab_key())
 
 
 def check_policy_terms(check: Check) -> None:

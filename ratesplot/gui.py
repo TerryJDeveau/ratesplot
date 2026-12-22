@@ -2293,10 +2293,15 @@ class RatesPlotApp:
                 self.flag_vars[other].set(False)
         if name in nation_boxes():
             # Batch 17.4: a nation ticked by hand gets its tab once its chart is
-            # drawn (``_show_chart``); unticked before that, it does not.
+            # drawn (``_show_chart``); unticked before that, it does not. Not
+            # from the tab Compare, in front or about to be (54.16; Terry,
+            # 2026-12-18: "This makes it easier to experiment on that tab by
+            # turning some nations on and off"): the nation's tab is added
+            # behind it.
             key = nation_boxes()[name]
             if self.flag_vars[name].get():
-                self._ticked_nation = key
+                if COMPARE_KEY not in (self._current_tab_key(), self._ticked_nation):
+                    self._ticked_nation = key
             elif self._ticked_nation == key:
                 self._ticked_nation = None
         if name == "compare":

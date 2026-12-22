@@ -1775,7 +1775,10 @@ def _country_changed(name: str) -> None:
     """Keep at least one country ticked (the command line's "none means both" would look like a bug); note one ticked.
 
     A nation ticked by hand gets its tab once its chart is drawn (batch
-    17.4, ``_show``); unticked before that, it does not.
+    17.4, ``_show``); unticked before that, it does not. Not from the tab
+    Compare, in front or about to be (54.16; Terry, 2026-12-18: "This makes it
+    easier to experiment on that tab by turning some nations on and off"):
+    the nation's tab is added behind it.
     """
     countries = [option.name for option in options_in("country") if option.in_gui]
     if not any(st.session_state[_FLAG + country] for country in countries):
@@ -1784,7 +1787,8 @@ def _country_changed(name: str) -> None:
         return
     key = nation_boxes()[name]
     if st.session_state[_FLAG + name]:
-        st.session_state[_TICKED] = key
+        if _tab_in_front() != COMPARE_KEY:
+            st.session_state[_TICKED] = key
     elif st.session_state.get(_TICKED) == key:
         del st.session_state[_TICKED]
 
