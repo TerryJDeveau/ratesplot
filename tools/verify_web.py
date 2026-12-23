@@ -1374,6 +1374,9 @@ def check_batch15(check: Check) -> None:
         name == f"ratesplot_log_{finished.tz_convert('UTC'):%Y-%m-%d_%H%M}Z.txt" and kind == "text/plain",
         (name, kind, str(finished)),
     )
+    logs = [block for block in at.expander if block.label == "Message log"]
+    check("Save log file beside the closed log, not in it (54.31)", len(logs) == 1 and not logs[0].proto.expanded and logs[0].code
+          and not logs[0].get("download_button"), [block.label for block in at.expander])
     check("Save log file: the log as shown", log is not None and data.decode("utf-8") == log + "\n", (len(data), log and len(log)))
     # 15.5: a number typed without its 0 gets it, and the address follows.
     at = new_page(f"{FOUR} --reg --e:2026-09-01")

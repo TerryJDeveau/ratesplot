@@ -3119,20 +3119,25 @@ def _show(drawing: Drawing, config: PlotConfig | None = None) -> None:
     row = st.container(horizontal=True, wrap=False, vertical_alignment="center")
     row.code(link, language=None, wrap_lines=True)
     row.link_button("Go", link, help=_GO_HELP, key="go")
-    with st.expander("Message log"):
-        log = drawing.log.rstrip() or "(nothing printed)"
+    # The log, and beside its heading the button that saves it, as the window's
+    # third button (Terry, 2026-10-13, batch 15.3): the log as shown, named by
+    # the drawing's time. Outside the log, as the window's is outside its own
+    # (54.31, decision 234; Terry, 2026-12-20: "without having to first open
+    # the log and scroll all the way to the bottom"), at the row's top, so it
+    # stays beside the heading with the log open.
+    log = drawing.log.rstrip() or "(nothing printed)"
+    row = st.container(horizontal=True, wrap=False, vertical_alignment="top")
+    with row.expander("Message log"):
         st.code(log, language=None, wrap_lines=True)
-        # Under the log, as the window's third button (Terry, 2026-10-13,
-        # batch 15.3): the log as shown, named by the drawing's time.
-        st.download_button(
-            "Save log file",
-            data=log + "\n",
-            file_name=saved_log_name(drawing.finished),
-            mime="text/plain",
-            on_click="ignore",
-            key="download:log",
-            help="Save this drawing's message log as a text file.",
-        )
+    row.download_button(
+        "Save log file",
+        data=log + "\n",
+        file_name=saved_log_name(drawing.finished),
+        mime="text/plain",
+        on_click="ignore",
+        key="download:log",
+        help="Save this drawing's message log as a text file.",
+    )
 
 
 def _auto_refresh(config: PlotConfig | None) -> None:

@@ -84,7 +84,7 @@ rate and the main refinancing rate from FRED (`ratesplot/ecb_stand_ins.py`).
   click or a turn of the wheel over it takes it (Ctrl+S, with or without Shift or Caps Lock, and F5
   then work). More's windows open over the window, on its monitor. The handle between the controls and the charts sets the controls'
   width, remembered with the settings, and each row of controls takes as many as fit it. "Save log file" saves the
-  message log as text (on the page, a button under the log). Its dialog and Export chart's open in
+  message log as text (on the page, beside the log, the file named in UTC and marked Z). Its dialog and Export chart's open in
   the folder last saved to, remembered with the settings, and the first time in Documents; never in
   the program's own folder, so nothing saved lands among the repository's files.
   While a chart is drawn, the page (above the charts) and the window (beside the build line) say
