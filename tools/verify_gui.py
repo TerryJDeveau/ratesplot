@@ -98,6 +98,7 @@ from matplotlib.colors import to_hex  # noqa: E402
 from matplotlib.backends.backend_agg import FigureCanvasAgg  # noqa: E402
 from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg  # noqa: E402
 from matplotlib.figure import Figure  # noqa: E402
+from matplotlib.text import Text  # noqa: E402
 
 import side_by_side  # noqa: E402
 import synthetic_sources  # noqa: E402
@@ -3178,7 +3179,7 @@ def check_batch5415(check: Check) -> None:
 
 def check_batch543(check: Check) -> None:
     """Batch 54.3 (decision 216): “Base = total of tab nations” on Base nation's line, each unticking the other; the debt's shares of the nations' total, adding to 100; greyed for a yield and under per capita."""
-    from ratesplot.compare import _value_at  # the shares read as the chart reads them, a stepped piece's held
+    from ratesplot.changes import value_at  # the shares read as the chart reads them, a stepped piece's held
 
     with window(f"--na:ca,us,gb,de -s:2015 --com:debt {END}") as w:
         app = w.app
@@ -3201,7 +3202,7 @@ def check_batch543(check: Check) -> None:
         for line in lines:
             by_nation.setdefault(export.series_of(line)[0].split(":")[0], []).append(line)
         last = min(float(np.nanmax(np.asarray(line.get_xydata(), dtype=float)[:, 0])) for line in lines) if lines else 0.0
-        summed = sum(float(_value_at(group, np.array([last]))[0]) for group in by_nation.values())
+        summed = sum(float(value_at(group, np.array([last]))[0]) for group in by_nation.values())
         check("ticked: --base-total written; four nations' shares on the left axis, adding to 100 %; the title and the axis say so",
               "--base-total" in w.command_tokens() and "--base" not in w.command_tokens()
               and sorted(by_nation) == ["Canada", "Germany", "United Kingdom", "United States"] and abs(summed - 100.0) < 1e-6
@@ -3468,7 +3469,7 @@ def check_batch512(check: Check) -> None:
 
 
 def check_batch473(check: Check) -> None:
-    """Batch 47.3 (decision 159): “TTM % change” on the tab Compare, since 54.12 in a block of its own, General options; the chart's curves made TTM changes."""
+    """Batch 47.3 (decision 159): “TTM % change” on the tab Compare, since 54.12 in a block of its own, General options, on every tab since 54.17; the chart's curves made TTM changes."""
     with window(f"-c -u -s:2015 --com {END}") as w:
         app = w.app
         app.notebook.select(app.tabs["compare"])
@@ -3479,11 +3480,13 @@ def check_batch473(check: Check) -> None:
         shown = [key for key, frame in app.block_frames.items() if frame.winfo_manager()]
         check("54.12: “TTM % change” in its own block “General options”, after the comparison's, unticked and live",
               str(box).startswith(str(general)) and general.cget("text") == "General options"
-              and frames.index("general") == frames.index("compare-units") + 1 and "general" in shown
+              and shown.index("general") == shown.index("compare-units") + 1
               and not app.flag_vars["ttm"].get() and enabled(box), (str(box), frames, shown))
         app.notebook.select(app.tabs["cdn"])
         w.pump(5)
-        check("54.12: on Canada's tab no General options (until 54.17)", not general.winfo_manager())
+        shown = [key for key, frame in app.block_frames.items() if frame.winfo_manager()]
+        check("54.17: on Canada's tab too, after the Measure block, the same box", "general" in shown
+              and shown.index("general") == shown.index("units") + 1 and enabled(box), shown)
         app.notebook.select(app.tabs["compare"])
         w.pump(5)
         w.tick("ttm", True)
@@ -3498,7 +3501,71 @@ def check_batch473(check: Check) -> None:
               figure.axes[0].get_ylabel())
         w.tick("compare", False)
         w.settle()
-        check("“Compare the nations” unticked: “TTM % change” greyed, still ticked", not enabled(box) and app.flag_vars["ttm"].get())
+        check("54.17: “Compare the nations” unticked: “TTM % change” live, still ticked, Canada's chart its changes", enabled(box)
+              and app.flag_vars["ttm"].get() and "TTM Change" in " ".join(text.get_text() for text in app.figures["cdn"][0].findobj(Text)))
+
+
+def check_batch5417(check: Check) -> None:
+    """Batches 54.17 and 54.18: General options on a nation's tab: what the TTM changes grey, a zoom moving the dates alone; the End date's exchange rates, greyed until an amount is converted."""
+    aside = ("min", "max", "top", "bottom")
+
+    def fields(w: Window) -> dict[str, bool]:
+        """Each limit field of Canada's, the segments' box and its tolerance: whether it is live."""
+        return {**{name: enabled(w.app.value_entries[f"cdn:{name}"]) for name in aside},
+                "regression": enabled(w.app.flag_boxes["regression"]), "tolerance": enabled(w.app.value_entries["regression-tolerance"])}
+
+    def labels(w: Window, key: str = "cdn") -> list[str]:
+        """The labels of the axes shown, the left one first."""
+        return [ax.get_ylabel() for ax in w.app.figures[key][0].axes if ax.yaxis.get_visible()]
+
+    with window(f"-c -u {FOUR} --reg:2 --cdn:top:4t --cdn:max:9 -s:2015 {END}") as w:
+        app = w.app
+        app.notebook.select(app.tabs["cdn"])
+        w.pump(5)
+        boxes = [str(widget.cget("text")) for widget in all_widgets(app.block_frames["general"]) if widget.winfo_class() == "TCheckbutton"]
+        check("General options: its two boxes, the second ticked at first, greyed with no amount converted",
+              boxes == ["TTM % change", "Use End date exchange rates"] and not app.flag_vars["ttm"].get() and app.flag_vars["end-rates"].get()
+              and enabled(app.flag_boxes["ttm"]) and not enabled(app.flag_boxes["end-rates"]), boxes)
+        check("the limits, the segments and their tolerance live", all(fields(w).values()), fields(w))
+        before = app.pngs["cdn"]
+        w.tick("ttm", True)
+        w.settle()
+        check("“TTM % change” ticked: all of them greyed, what was typed kept, left out of the line", not any(fields(w).values())
+              and (w.text("cdn:top"), w.text("cdn:max"), w.text("regression-tolerance")) == ("4t", "9", "2")
+              and {"--ttm", "--regression"} <= set(w.command_tokens()) and not any("top" in token or "max" in token for token in w.command_tokens()),
+              (fields(w), w.command_tokens()))
+        check("Canada's chart: points on the left, per cent on the right", labels(w) == ["TTM change (percentage points)", "TTM % change"], labels(w))
+        check("the written line draws it", w.written_draws_the_same(("cdn",)), w.command_tokens())
+        check("each chart's zoom moves the dates alone", all(geometry.dates_only for geometry in app.geometry.values()))
+        limits = view_fields(w)[2:]
+        start = w.text("start")
+        zoom_middle(w)
+        check("a zoom on it: the dates written, the four limits as they were", view_fields(w)[2:] == limits and w.text("start") != start, view_fields(w))
+        app._unzoom()
+        w.settle()
+        w.tick("ttm", False)
+        w.settle()
+        check("unticked: every field live, the chart as at first, byte for byte", all(fields(w).values()) and app.pngs["cdn"] == before, fields(w))
+        # 54.18: the U.S.' currency the master, Canada's amounts converted.
+        dollar = next(nation for nation in NATIONS if nation.key == "us")
+        app.master_vars["us"].set(True)
+        app._master_ticked(dollar)
+        w.settle()
+        rates, us_before = app.flag_boxes["end-rates"], app.pngs["us"]
+        check("USD the master: “Use End date exchange rates” live, still ticked", enabled(rates) and app.flag_vars["end-rates"].get())
+        w.tick("end-rates", False)
+        w.settle()
+        check("unticked: --no-end-rates written, Canada's axis says so, the U.S. chart the same", "--no-end-rates" in w.command_tokens()
+              and "USD (at each date's rate" in labels(w)[1] and app.pngs["us"] == us_before, (w.command_tokens(), labels(w)))
+        check("the written line draws both", w.written_draws_the_same(("cdn", "us")), w.command_tokens())
+        w.tick("ttm", True)
+        w.settle()
+        check("both: the changes are USD's own, the axis says so, the master's box live", enabled(app.master_boxes["us"])
+              and labels(w)[1] == "TTM % change (amounts in US$ at each date's rate)", labels(w))
+        w.tick("end-rates", True)
+        w.settle()
+        check("ticked again: a change the same in any currency, the master's box greyed, its tick kept", not enabled(app.master_boxes["us"])
+              and app.master_vars["us"].get() and labels(w)[1] == "TTM % change" and "--master:USD" not in w.command_tokens(), (labels(w), w.command_tokens()))
 
 
 def check_batch134(check: Check) -> None:
@@ -4345,6 +4412,7 @@ WINDOW_CHECKS: dict[str, Callable[[Check], None]] = {
     "batch543": check_batch543,
     "batch546": check_batch546,
     "batch5415": check_batch5415,
+    "batch5417": check_batch5417,
 }
 
 

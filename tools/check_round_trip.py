@@ -153,6 +153,16 @@ VALUES = (
     "--com:fx --master:cad", "--com:fx --base:gb --master:cad", "--com:debt --master:cad", "--com:debt --master:gbp -r --compare-p",
     "--com:interest --master:usd --base-total", "--com:gdp --base-total --compare-p --master:usd", "--com:debt --master:eur --ttm",
     "--com:cu --master:eur --base:us", "--com:10y --master:cad", f"{FOUR} --com:fx --master:gbp",
+    # The TTM changes on the nations' charts (batch 54.17): alone, beside limits and segments they set aside, under -r,
+    # with the master currency (greyed at the End's rate but for the balance of payments).
+    "--ttm", f"{FOUR} --ttm --max:8 --top:5t --reg:2", f"{FOUR} --ttm --us:top:USD20t --cdn:min:1", f"{FOUR} --ttm -r", f"{FOUR} --ttm --master:usd",
+    f"{FOUR} --pay --ttm --master:cad",
+    # Each amount at its own date's exchange rate (batch 54.18): the nations' charts in a master currency, with a limit, at
+    # constant prices and under --ttm; greyed with nothing converted, its tick written; the comparison's amounts, against a
+    # base, as TTM changes, a balance.
+    "--no-end-rates", "--end-rates", f"{FOUR} --no-end-rates", f"{FOUR} --master:usd --no-end-rates", f"{FOUR} --master:gbp --no-end-r --con --top:USD20t",
+    f"{FOUR} --master:usd --no-end-rates --ttm", "--com:debt --no-end-rates", "--com:debt --no-end-rates --base:de",
+    "--com:gdp --no-end-rates --ttm --master:cad", "--com:cu --no-end-rates --master:eur",
 )
 
 
@@ -256,6 +266,7 @@ def _compared(config) -> tuple | None:
         config.shares_of_total and base_total_refusal(measure, relative, per_capita) is None,
         config.compare_units if kind in ("amount", "balance") else None,
         compared_fx_reference(config) if kind == "fx" else compared_currency(config) if config.compared_in_master else None,
+        config.end_rates or config.end_rates_bring_nothing is not None,  # each date's rate, where an amount is converted (54.18)
     )
 
 

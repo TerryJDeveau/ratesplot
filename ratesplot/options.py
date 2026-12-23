@@ -1176,6 +1176,8 @@ GROUPS: dict[str, str] = {
     # Terry's words (2026-11-17, batch 47.1): the balance of payments has been
     # one of the amounts -r, -p and --constant act on since batch 23.
     "units": "Measure of debt, GDP, interest paid, and BOP:",
+    # Batch 54.17: what acts on every chart, the nations' and the comparison alike.
+    "general": 'General options, on every chart (at least "ttm", "end-r"):',
     "labels": "Line labels and regression segments (--reg needs at least \"reg\"):",
     "dates": "Date window (YYYY, YYYY-MM or YYYY-MM-DD; '/' also accepted):",
     "latest": "Latest data (at least \"cur\"; --auto-refresh \"au\"):",
@@ -1347,14 +1349,29 @@ OPTIONS: tuple[Option, ...] = (
     ),
     # Batch 47.3 (Terry's item 4 of 2026-11-17, decision 154): "TTM % change",
     # each nation's change over the twelve months to each date compared in
-    # place of the measure (``compare._ttm_change``); a flag, off until named.
-    # In a block of its own, General options (batch 54.12, ``frontend.CONTROL_BLOCKS``), after the comparison's
-    # blocks; from 52.2 to 9.50 after the measure's lists in the comparison's. At least "ttm".
+    # place of the measure (``compare._ttm_change``), and since batch 54.17
+    # each curve of every nation's chart too ("available on the national tabs
+    # also, where it would work the same way as it does on the compare tab",
+    # Terry, 2026-12-18; ``plotting._as_ttm_changes``); a flag, off until named.
+    # In a block of its own, General options (batch 54.12, ``frontend.CONTROL_BLOCKS``), on the Compare tab alone
+    # until 54.17; from 52.2 to 9.50 after the measure's lists in the comparison's. At least "ttm".
     Option(
-        "ttm", Kind.FLAG, ("ttm",), "compare", "--ttm / --no-ttm",
-        "each nation's change over the twelve\nmonths to each date compared: % for an\n"
-        "amount, an exchange rate, the price\nindex or the population, percentage\npoints for a rate",
-        names=("ttm",), shortest=3, label="TTM % change", panel="general", topic="compare",
+        "ttm", Kind.FLAG, ("ttm",), "general", "--ttm / --no-ttm",
+        "every curve drawn as its change over the\ntwelve months to each date, on every chart:\n"
+        "% for an amount, an exchange rate, the\nprice index or the population, percentage\n"
+        "points for a rate or a share of GDP, the\ncurrency for the balance of payments",
+        names=("ttm",), shortest=3, label="TTM % change", topic="general-options",
+    ),
+    # Batch 54.18 (Terry, 2026-12-18): "‘Use End date exchange rates’, which would be ticked on by default, and produce
+    # the existing behaviour, but if un-ticked, daily exchange rates would apply wherever they are need over the whole
+    # time window being displayed" (``measures.rates_on``). On by default, so the line writes --no-end-rates. At least
+    # "end-r": "--end" stays the End date.
+    Option(
+        "end-rates", Kind.FLAG, ("end_rates",), "general", "--end-rates / --no-end-rates",
+        "amounts in another currency (--master, the\ncomparison's) converted at the End date's\n"
+        "exchange rate; --no-end-rates, each at its\nown date's rate, the nearest where there is\n"
+        "none; at constant prices its month's average",
+        names=("end-rates",), shortest=4, label="Use End date exchange rates", topic="general-options",
     ),
     # Batch 51.2 (Terry, 2026-12-01, decision 199): the Compare tab's own As % of GDP, Per capita and Inflation
     # adjusted, apart from the nations' Measure block, which then acts on the nations' charts alone. Flags with a
@@ -2540,6 +2557,34 @@ def idle_option_reasons(
     return reasons
 
 
+def ttm_idle_reasons(flags: Mapping[str, bool]) -> dict[str, str]:
+    """The options that change nothing while the charts draw TTM changes (--ttm, batch 54.17), each with why, a clause to follow "Greyed because".
+
+    The axis limits are the curves' own, not their changes', so each axis
+    fits its changes (``plotting.chart_config``); the regression segments fit
+    a curve on a log axis, and a change is on none.
+    """
+    if not flags.get("ttm", False):
+        return {}
+    ticked = f"“{by_name('ttm').label}” is ticked"
+    return dict.fromkeys(("min", "max", "top", "bottom"), f"{ticked}, and each axis fits the changes drawn on it") | dict.fromkeys(
+        ("regression", "regression-tolerance"), f"{ticked}, and no segments are fitted to the changes"
+    )
+
+
+def end_rates_idle_reason(payloads: Mapping[str, str], flags: Mapping[str, bool]) -> str | None:
+    """Why "Use End date exchange rates" (--end-rates, batch 54.18) changes no chart of these choices (``PlotConfig.end_rates_bring_nothing``), or None when it may.
+
+    Judged with the box unticked, where the master currency acts on a TTM % change too. None where the choices draw nothing.
+    """
+    read = {key: text.strip() for key, text in payloads.items() if key in ("master", "compare-measure", "base-nation") and text.strip()}
+    try:
+        config = config_from_choices(read, {**flags, "end-rates": False})
+    except ValueError:
+        return None
+    return config.end_rates_bring_nothing
+
+
 def master_idle_reason(text: str, flags: Mapping[str, bool], payloads: Mapping[str, str] | None = None) -> str | None:
     """Return why the master currency ``text`` names (blank: none chosen) changes no chart under these flags, or None when it may (batch 30).
 
@@ -2745,6 +2790,13 @@ def drawn_config(config: PlotConfig, key: str) -> PlotConfig:
     # The master currency as far as it converts this chart (batch 30): none
     # on the master's own, under -r, with one nation (``PlotConfig.master_for``).
     viewed["master_currency"] = own.master_for(key)
+    # Each date's rate only where the chart is converted (batch 54.18, ``PlotConfig.end_rates_bring_nothing``).
+    if viewed["master_currency"] is None:
+        viewed["end_rates"] = True
+    # Under the TTM changes no limit and no segment's tolerance is read (batch 54.17, ``ttm_idle_reasons``).
+    if own.ttm:
+        viewed |= dict.fromkeys(("yield_ymin", "yield_ymax", "macro_bottom", "macro_top", "macro_bottom_currency", "macro_top_currency",
+                                 "regression_tolerance"))
     return dataclasses.replace(own, nation_settings=(), **viewed)
 
 
@@ -2866,6 +2918,7 @@ def command_line_tokens(payloads: Mapping[str, str], flags: Mapping[str, bool]) 
     idle_keys = idle_margins(payloads, flags) | idle_aggregates(payloads, flags)
     if yield_axis_idle(flags):
         idle = idle | {"min", "max"}
+    idle = idle | frozenset(ttm_idle_reasons(flags))
     payloads = {key: text for key, text in payloads.items() if key.split(":")[-1] not in idle and key not in idle_keys}
     # The automatic refresh's minutes are greyed where it brings nothing new
     # (batch 11.3); its box is written, as every greyed tick is.

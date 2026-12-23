@@ -15,7 +15,16 @@ from typing import Mapping
 import numpy as np
 import pandas as pd
 
-from .config import COMPONENT_LETTERS, DATE_COLUMN, PAYMENTS_COLUMNS, CountryMetadata, PlotConfig, component_column, nation_by_key
+from .config import (
+    COMPONENT_LETTERS,
+    DATE_COLUMN,
+    PAYMENTS_COLUMNS,
+    CountryMetadata,
+    PlotConfig,
+    component_column,
+    macro_column_kind,
+    nation_by_key,
+)
 from .frames import at_middle_of_month
 
 
@@ -63,7 +72,8 @@ def express(
     currency: the conversion comes after the measure (plan 30.1), so per
     capita it divides amounts already in the master currency by people, and
     at constant prices the nation's own prices are taken out before its
-    amounts are converted at the End's rate (plan 13.2's note).
+    amounts are converted at the End's rate (plan 13.2's note), or at each
+    date's (54.18).
     """
     if config.relative:
         return as_percent_of_gdp(macro, metadata)
@@ -177,6 +187,13 @@ def in_master_currency(macro: pd.DataFrame, config: PlotConfig, metadata: Countr
     axis each curve moves by the same distance, so its shape and its --reg
     slopes stay as they were, and the curves of several nations read in one
     unit while each keeps its own growth.
+
+    At each date's rate (--no-end-rates, batch 54.18; Terry, 2026-12-18:
+    "daily exchange rates would apply wherever they are need over the whole
+    time window being displayed") where the conversion has them
+    (``MasterConversion.by_date``): each row by the rate in force on its
+    date (``rates_on``), with a row on every date the rate changes
+    (``_rows_on``), so a curve moves with its currency between two figures.
     """
     master = config.master_conversion
     columns = _debt_and_interest_columns(macro, metadata)
@@ -184,8 +201,65 @@ def in_master_currency(macro: pd.DataFrame, config: PlotConfig, metadata: Countr
         columns.append(metadata.gdp_column)
     if master is None or config.relative or macro.empty or not columns:
         return macro
+    if master.by_date is None:
+        result = macro.copy()
+        result[columns] = result[columns] * master.rate
+        return result
+    result = _rows_on(macro, columns, master.by_date.index, config)
+    at = rates_on(result[DATE_COLUMN], master.by_date, monthly=master.monthly, filled=config.daily)
+    result[columns] = result[columns].mul(at, axis=0)
+    return result
+
+
+def rates_on(dates: pd.Series, rates: pd.Series, *, monthly: bool = False, filled: bool = False) -> pd.Series:
+    """Return the exchange rate each of ``dates`` is converted at (batch 54.18): the rate in force, the latest on or before it; before the first, the first.
+
+    Terry, 2026-12-18: "or the most recently available rate, whether forward
+    or backward in time from the required date". ``monthly``, for amounts at
+    constant prices: the average of the calendar month's rates, in place of
+    the day's, the price index being monthly ("we can take a monthly average
+    exchange rate, which should more-or-less have the same ultimate effect
+    ... as if the inflation adjustment had been made day-by-day"); a month
+    with none takes the one in force. ``filled`` (Daily values): each month's
+    average pinned at its middle and filled in between, as the price index
+    the amounts were divided by is (``index_on``), so neither steps from one
+    month to the next.
+    """
+    known = rates.dropna().sort_index()
+    if not monthly:
+        return held_on(dates, known).fillna(float(known.iloc[0]))
+    averages = known.groupby(known.index.to_period("M").to_timestamp()).mean()
+    return index_on(dates, averages, filled=filled).fillna(float(averages.iloc[0]))
+
+
+def _rows_on(macro: pd.DataFrame, columns: list[str], dates: pd.DatetimeIndex, config: PlotConfig) -> pd.DataFrame:
+    """Return ``macro`` with a row on each of ``dates`` within its span, each of ``columns`` carried onto it as it is drawn (batch 54.18).
+
+    A series filled in between its figures (Daily values) on the straight
+    line between the rows either side, where both have a value; one in steps,
+    the value of the row before. So converting each row by its date's rate
+    changes nothing else of a curve: a frame of quarterly rows (the U.S.')
+    would otherwise be drawn straight from one quarter's rate to the next's.
+    """
+    own = pd.DatetimeIndex(pd.to_datetime(macro[DATE_COLUMN]))
+    added = dates[(dates > own.min()) & (dates < own.max())].difference(own)
     result = macro.copy()
-    result[columns] = result[columns] * master.rate
+    if added.empty:
+        return result
+    known_when, when = microseconds(own), microseconds(added)
+    order = np.argsort(known_when, kind="stable")
+    known_when = known_when[order]
+    after = np.searchsorted(known_when, when, side="right")  # the row after each; there is one, and one before
+    share = (when - known_when[after - 1]) / (known_when[after] - known_when[after - 1])
+    rows = {DATE_COLUMN: added}
+    for column in columns:
+        values = macro[column].to_numpy(dtype=float)[order]
+        before = values[after - 1]
+        filled = config.daily and macro_column_kind(column).filled_in
+        rows[column] = before + share * (values[after] - before) if filled else before
+    attrs = dict(macro.attrs)
+    result = pd.concat([result, pd.DataFrame(rows)], ignore_index=True).sort_values(DATE_COLUMN, kind="stable", ignore_index=True)
+    result.attrs.update(attrs)
     return result
 
 

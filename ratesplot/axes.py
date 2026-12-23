@@ -345,21 +345,31 @@ def configure_macro_axis(ax: Axes, metadata: CountryMetadata, config: PlotConfig
 
 
 class ExtraAxis(NamedTuple):
-    """An extra axis and its curve's unit (the consumer price index, batch 13.4; the population, 13.5; each its own, 14.1): the axis, its label, how its ticks are written, and the least room above and below its curves (``_log_padded_limits``)."""
+    """An extra axis and its curve's unit (the consumer price index, batch 13.4; the population, 13.5; each its own, 14.1): the axis, its label, how its ticks are written, and the least room above and below its curves (``_log_padded_limits``).
+
+    ``linear``: an axis of changes, which fall as well as rise (--ttm on a
+    nation's chart, batch 54.17), in place of a log one.
+    """
 
     axes: Axes
     label: str
     tick_format: Callable[[float], str]
     min_pad_decades: float = MACRO_MIN_PAD_DECADES
+    linear: bool = False
 
 
 def configure_extra_axis(ax: Axes, config: PlotConfig, extra: ExtraAxis) -> None:
     """Configure the log axis of the extra axis's curve (batch 13.4), labelled and ticked as ``extra`` says.
 
     The macro axis's locator: on a log axis a straight stretch of the curve
-    is a steady rate of growth, and --reg's pieces give it in %/yr.
+    is a steady rate of growth, and --reg's pieces give it in %/yr. An axis
+    of changes (``ExtraAxis.linear``) is the yield axis's kind.
     """
     font_scale = config.font_scale
+    if extra.linear:
+        configure_yield_axis(ax, font_scale=font_scale, label=extra.label)
+        ax.yaxis.set_major_formatter(ticker.FuncFormatter(lambda value, _pos: extra.tick_format(value)))
+        return
     tick_fs = TICK_FS * font_scale
     ax.set_ylabel(extra.label, fontsize=LABEL_FS * font_scale, labelpad=AXIS_LABEL_PAD_PT * font_scale)
     ax.set_yscale("log")
@@ -385,9 +395,24 @@ def colour_axis(ax: Axes, colour: str, *, left: bool = False) -> None:
 
 def set_extra_ylim(extra: ExtraAxis) -> None:
     """Pad the extra curve's range logarithmically, as the macro axis's (batch 13.4), by the extra axis's own least; Top and Bottom are the macro axis's alone."""
-    limits = _log_padded_limits(extra.axes, extra.min_pad_decades)
+    limits = _linear_padded_limits(extra.axes) if extra.linear else _log_padded_limits(extra.axes, extra.min_pad_decades)
     if limits is not None:
         extra.axes.set_ylim(*limits)
+
+
+def _linear_padded_limits(ax: Axes) -> tuple[float, float] | None:
+    """The limits of an axis of changes drawn from its data (batch 54.17), in whatever unit: padded in the yield axis's shares; None without data."""
+    ax.relim()
+    if not ax.has_data():
+        return None
+    low, high = (float(value) for value in ax.dataLim.intervaly)
+    if not math.isfinite(low) or not math.isfinite(high):
+        return None
+    if low == high:
+        room = abs(low) * YIELD_TOP_PAD_FRACTION or 1.0  # a change that never changes: a flat line in the middle
+        return low - room, high + room
+    span = (high - low) / (1.0 - YIELD_BOTTOM_PAD_FRACTION - YIELD_TOP_PAD_FRACTION)
+    return low - YIELD_BOTTOM_PAD_FRACTION * span, high + YIELD_TOP_PAD_FRACTION * span
 
 
 def _log_padded_limits(ax: Axes, min_pad_decades: float = MACRO_MIN_PAD_DECADES) -> tuple[float, float] | None:

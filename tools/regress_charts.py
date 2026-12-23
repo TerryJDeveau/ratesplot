@@ -892,6 +892,31 @@ CASES: dict[str, list[str]] = {
     "factory_end2020": ["--e:2020-06-01"],
     "factory_auto": ["--start:auto"],
     "factory_debt": ["--debt", "--yield", "--policy", "--inflation", "--mortgages"],
+    # Batch 54.17, the TTM changes on the nations' charts: every kind of curve, the target range its midpoint; the exchange
+    # rates and the price index alone, on one axis; the amounts as
+    # % of GDP beside the population, on two right axes; the balance of payments' two curves, their gap shaded; steps without
+    # Daily values; the automatic start; limits, a tolerance and segments set aside; the levels of government.
+    "ttm_curves": ["--na:ca,us,de", "--gdp", "--debt", "--interest", "--yields:2y,10y", "--policy", "--inflation", "--mortgages", "--spreads:10y-2y",
+                   "--cpi", "--ttm", "-l", "-s:2010"],
+    "ttm_fx_cpi": ["--no-label", "--na:ca,us,de", "--fx", "--cpi", "--ttm", "-s:1995"],
+    "ttm_r_pop": ["--no-label", "--na:ca,us", "--debt", "--interest", "-r", "--pop", "--ttm", "-s:2000"],
+    "ttm_pay": ["--na:us,de", "--debt", "--pay", "--ttm", "-l", "-s:2005"],
+    "ttm_steps": ["--no-label", "--na:ca,gb", "--gdp", "--debt", "--cpi", "--inflation", "--no-daily", "--ttm", "-s:1995"],
+    "ttm_auto": ["--na:ca,us", "--debt", "--yield", "--ttm", "--start:auto"],
+    "ttm_limits": ["--no-label", "--na:ca", "--debt", "--yield", "--max:6", "--top:5t", "--reg:2", "--ttm", "-s:2010"],
+    "ttm_levels": ["--na:ca", "--d:fpm", "--ttm", "-l", "-s:2000"],
+    # Batch 54.18, each amount at its own date's exchange rate: from before the daily rates; with the segments, fitted to one
+    # figure a month; at constant prices, each month's average, the limits in a third currency; as TTM changes, the balance of
+    # payments' with them; and on the comparison: debt, against a base, GDP's TTM change, a balance.
+    "each_rate": ["--na:ca,us,jp", "--gdp", "--debt", "--master:usd", "--no-end-rates", "-l", "-s:1960"],
+    "each_rate_reg": ["--no-label", "--na:ca,us", "--gdp", "--debt", "--fx", "--master:usd", "--no-end-rates", "--reg", "-s:2000"],
+    "each_rate_const": ["--na:ca,gb", "--gdp", "--debt", "--constant", "-p", "--master:cad", "--no-end-rates", "--top:USD150k", "--bottom:USD10k", "-l", "-s:1990"],
+    "each_rate_const_steps": ["--no-label", "--na:ca,us", "--gdp", "--debt", "--constant", "--no-daily", "--master:usd", "--no-end-rates", "-s:2005"],
+    "each_rate_ttm": ["--na:ca,us", "--gdp", "--debt", "--pay", "--ttm", "--master:usd", "--no-end-rates", "-l", "-s:2005"],
+    "cmp_each_debt_reg": ["--na:ca,us,gb,jp", "--com:debt", "--no-end-rates", "--reg", "-l", "-s:1990"],
+    "cmp_each_base": ["--no-label", "--na:ca,us,gb", "--com:debt", "--base:de", "--no-end-rates", "-s:2000"],
+    "cmp_each_gdp_ttm": ["--na:ca,us,gb,jp", "--com:gdp", "--ttm", "--no-end-rates", "-l", "-s:2005"],
+    "cmp_each_current": ["--na:ca,gb,de", "--com:current", "--master:cad", "--no-end-rates", "-l", "-s:2005"],
 }
 
 

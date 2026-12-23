@@ -1,0 +1,34 @@
+# General options
+
+Two boxes that act on every chart, each nation's and the comparison: **TTM % change** and **Use End date exchange rates**. They stand after the Measure block on a nation's tab and after the comparison's own blocks on the Compare tab, and are one choice for all the tabs: ticked on one, a box is ticked on the others.
+
+## TTM % change
+
+Ticked, every curve is drawn as its change over the twelve months to each date in place of the curve itself: its value against its value on the same calendar day a year before (28 February for 29 February), a stepped series' the value then in force. On a nation's chart the changes are drawn in up to three units, each on an axis of its own:
+
+- on the left, in percentage points, the yields, the policy rate, inflation and the mortgage rates; the spreads too, their labels and read-out in points, as a spread is quoted;
+- on the right, in per cent, debt, GDP, interest, the price index, the population and the exchange rates, all on one axis, so that their rates of growth can be read against each other. Under [% of GDP](?help=percent-of-gdp) the amounts' changes are in percentage points of GDP, on the right axis, and the others' in per cent on an axis outside it;
+- in the chart's currency, the two curves of the [balance of payments](?help=payments), on an axis of their own. The gap between them is then the change in the balance: green where it rose over the twelve months, pink where it fell.
+
+The chart is read from a year before the Start date, so the window's first year has its change; with the automatic start, the window begins a year after the last curve does. The title ends ", TTM % Change", ", TTM Change" or, with both kinds drawn, ", TTM Changes". The U.S. target range is its midpoint. A stretch carried on to today with the [projections](?help=projections) stays faint, its line label marked "≈". The read-out, Export chart and the line labels give the changes.
+
+Each axis fits the changes drawn on it, so Min, Max, Top and Bottom are set aside while the box is ticked, their fields greyed and their values kept; a zoom or a pan on the chart moves the dates alone. The [regression segments](?help=regression) are not drawn on the changes, and their box is greyed.
+
+On the [Compare tab](?help=compare) each nation's change is compared, in the units given there.
+
+## Use End date exchange rates
+
+Ticked, as at first, every amount drawn in another currency than its own (a nation's chart in the [master currency](?help=master-currency), the amounts and balances compared) is converted at one rate, the End date's: the latest on or before it. A curve then keeps its shape whatever currency it is drawn in.
+
+Unticked, each amount is converted at its own date's rate: the rate in force that day, or, before the first rate there is, the first. The curves then move with the exchange rate from day to day, and show what the amounts were worth in that currency at the time. Canada's debt in US dollars falls in 2015 because the Canadian dollar did. The daily rates begin in 1971; before them the rates are monthly or yearly averages, or official parities.
+
+- [Inflation adjusted](?help=constant-prices) amounts are converted at the average rate of their month, since the price index they are adjusted by is monthly. With [Daily values](?help=daily) each month's average stands at its middle and is filled in between, as the index is.
+- A TTM % change is the same in any currency at one rate, so with this box ticked the master currency changes only the balance of payments' changes, and its box is greyed without them. Unticked, a TTM % change includes the currency's own over the twelve months, and the axis says which currency it is in.
+- The [regression segments](?help=regression) are fitted to one figure a month, its last, so that they follow the amount and its currency over months, not the rate from day to day. Their growth is the two together.
+- A Top or Bottom typed in another currency is converted at the End date's rate either way, being one number. The [shares of the nations' total](?help=compare) always use each date's rates, or at constant prices the End date's.
+
+The axis says how the amounts were converted ("at each date's rate", "at each month's average rate"), and the message log gives each currency's first rate and the End date's. The box is greyed while no amount drawn is converted.
+
+## On the command line
+
+`--ttm` draws the changes, on every chart; `--no-ttm` does not, as at first. `--no-end-rates`, at least `--no-end-r`, converts each amount at its own date's rate; `--end-rates` is as at first. `--end:DATE` stays the End date.

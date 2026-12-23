@@ -1,0 +1,225 @@
+"""A drawn curve's change over twelve months, and how a change or a difference is written (--ttm, batch 47.3; shared by the comparison and the nations' charts since 54.17).
+
+The curves are changed as they were drawn, line by line, so that whatever a
+drawer made of a series (its steps, its daily values, its projection to today,
+a band) is what its change is taken from. ``compare`` uses the same pieces for
+the difference from a base nation and the shares of the nations' total.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Iterable
+from dataclasses import dataclass
+from functools import partial
+
+import numpy as np
+import pandas as pd
+from matplotlib.artist import Artist
+from matplotlib.dates import get_epoch
+from matplotlib.lines import Line2D
+
+from .config import PROJECTION_LABEL_PREFIX
+from .export import YIELD_AXIS, mark_series, series_of
+from .hover import remark as remark_reading
+from .hover import rounded
+
+
+# A band's upper limits (the U.S. target range, ``plotting._add_band``), told by how they are exported.
+_UPPER_LIMIT = ", upper limit"
+
+
+def is_upper(line: Line2D) -> bool:
+    """Whether ``line`` is a band's upper limits (the U.S. target range's)."""
+    marked = series_of(line)
+    return marked is not None and marked[0].endswith(_UPPER_LIMIT)
+
+
+def pieces_of(lines: list[Line2D]) -> list[tuple[np.ndarray, np.ndarray, bool]]:
+    """Each line's points and whether it is stepped, copied: what ``value_at`` reads, unchanged when the lines are."""
+    pieces = []
+    for line in lines:
+        xy = np.array(line.get_xydata(), dtype=float)
+        pieces.append((xy[:, 0], xy[:, 1], line.get_drawstyle().startswith("steps")))
+    return pieces
+
+
+def value_at(lines: list[Line2D] | list[tuple[np.ndarray, np.ndarray, bool]], x: np.ndarray) -> np.ndarray:
+    """What ``lines``, the pieces of one curve (or their ``pieces_of``), draw at each date ``x`` (day numbers): NaN where none does.
+
+    A stepped piece holds each value to the next (the value in force), any
+    other runs straight between its points (its daily values, a projection);
+    a later piece wins where two meet. A break (NaN) stays one.
+    """
+    out = np.full(len(x), np.nan)
+    pieces = pieces_of(lines) if lines and isinstance(lines[0], Line2D) else lines
+    for xs, ys, stepped in pieces:
+        inside = (x >= xs[0]) & (x <= xs[-1])
+        if not inside.any():
+            continue
+        if stepped:
+            values = ys[np.searchsorted(xs, x[inside], side="right") - 1]
+        else:
+            values = np.interp(x[inside], xs, ys)  # NaN beside a break, as drawn
+        out[inside] = np.where(np.isfinite(values), values, out[inside])
+    return out
+
+
+def signed_percent(value: float, places: int) -> str:
+    """A difference as the chart writes it: "+0.85%", "−12.3%" (a true minus, decision 129), rounded half away from zero (decision 130)."""
+    figure = rounded(value, places)
+    sign = "+" if figure > 0 else "−" if figure < 0 else ""
+    return f"{sign}{abs(figure):.{places}f}%"
+
+
+def signed_amount(value: float, amount_format) -> str:
+    """A balance's difference as the chart writes it (batch 47.4): "+US$85.2B", "-US$12.0B" (the amount's own sign)."""
+    written = amount_format(value)
+    return f"+{written}" if value > 0 and not written.startswith("+") else written
+
+
+def says_projected(formatter) -> bool:
+    """True for a line label's formatter that marks a projection to today (``_draw_amount``'s, "≈" first)."""
+    try:
+        return formatter(1.0).startswith(PROJECTION_LABEL_PREFIX)
+    except Exception:  # noqa: BLE001 - a formatter that takes no plain number marks nothing
+        return False
+
+
+def years_on(x: np.ndarray, years: int) -> np.ndarray:
+    """Each date ``x`` (matplotlib day numbers) moved ``years`` years on (back where negative), to the same calendar day and time: 29 February to 28 February.
+
+    In numpy's datetimes, in seconds, which reach before 1677 (the UK's Bank
+    Rate starts in 1694), where pandas' nanosecond timestamps do not.
+    """
+    out = np.full(len(x), np.nan)
+    finite = np.isfinite(x)
+    if not finite.any():
+        return out
+    epoch = np.datetime64(get_epoch(), "s")
+    when = epoch + np.round(x[finite] * 86400.0).astype(np.int64).astype("timedelta64[s]")
+    day = when.astype("datetime64[D]")
+    month = day.astype("datetime64[M]")
+    moved = month + np.timedelta64(12 * years, "M")
+    length = ((moved + np.timedelta64(1, "M")).astype("datetime64[D]") - moved.astype("datetime64[D]")).astype(np.int64)
+    within = np.minimum((day - month.astype("datetime64[D]")).astype(np.int64), length - 1)
+    new_day = moved.astype("datetime64[D]") + within.astype("timedelta64[D]")
+    seconds = (new_day.astype("datetime64[s]") - epoch).astype(np.int64) + (when - day.astype("datetime64[s]")).astype(np.int64)
+    out[finite] = seconds / 86400.0
+    return out
+
+
+def day_number(when: pd.Timestamp) -> float:
+    """``when`` as a matplotlib day number, by numpy's datetimes (a Start before 1677 included)."""
+    seconds = (np.datetime64(when.to_datetime64(), "s") - np.datetime64(get_epoch(), "s")).astype(np.int64)
+    return float(seconds) / 86400.0
+
+
+@dataclass(frozen=True)
+class Change:
+    """How a curve's change over twelve months is taken and written.
+
+    ``differs``: now less then (a measure in percent, in percentage points;
+    an amount that changes sign, in its own unit); else in per cent of the
+    value then. ``writer`` writes it, signed. ``keeps_unit``: exported in the
+    curve's own unit, not in "%". ``amount``: how the read-out writes the size
+    of its own change where it is an amount's ("$64M"); None in bp or pp.
+    """
+
+    differs: bool
+    writer: Callable[[float], str]
+    keeps_unit: bool = False
+    amount: Callable[[float], str] | None = None
+
+    @property
+    def said(self) -> str:
+        """The words after a curve's name where it is exported and read out."""
+        return "TTM change" if self.differs else "TTM % change"
+
+
+# The labels of an axis of changes in percentage points, and of one in per cent.
+POINTS_AXIS_LABEL = "TTM change (percentage points)"
+PERCENT_AXIS_LABEL = "TTM % change"
+
+IN_POINTS = Change(True, partial(signed_percent, places=2))
+IN_PERCENT = Change(False, partial(signed_percent, places=1))
+
+
+def in_its_unit(value_format: Callable[[float], str], *, amount: bool = False) -> Change:
+    """A change in the curve's own unit, written by its ``value_format``: a spread's "+36 pts", or an ``amount``'s "+US$85.2B"."""
+    return Change(True, partial(signed_amount, amount_format=value_format), keeps_unit=True, amount=value_format if amount else None)
+
+
+def change_label(formatter: Callable[[float], str], change: Change) -> Callable[[float], str]:
+    """How a line label writes ``change`` where ``formatter`` wrote the value: a projected stretch's still marked "≈"."""
+    writer = change.writer
+    return (lambda value: PROJECTION_LABEL_PREFIX + writer(value)) if says_projected(formatter) else writer
+
+
+def in_place_of(line: Line2D, kept: list[Line2D], change: Change) -> Line2D | None:
+    """The piece that stands for a curve in the legend and for its line label once ``to_ttm_change`` kept ``kept``: ``line`` itself, else the first left of the same curve; None where nothing is left of it."""
+    if line in kept:
+        return line
+    marked = series_of(line)
+    return next((other for other in kept if marked is not None and (series_of(other) or ("",))[0] == f"{marked[0]}, {change.said}"), None)
+
+
+def to_ttm_change(lines: list[Line2D], bands: Iterable[Artist], change: Change, start: pd.Timestamp | None) -> list[Line2D]:
+    """Make one curve, its drawn pieces ``lines``, its change over the twelve months to each date, from ``start`` on; return the pieces left.
+
+    In per cent, (now ÷ then − 1) × 100, nothing where the year-ago value is
+    not above zero (as the read-out's Δ%, decision 145). The year-ago value is
+    the curve's on the same calendar day a year before (29 February's on 28
+    February), from any of its pieces, a stepped one's the value then in force.
+    Each piece keeps its steps and its faintness: it is given the dates a year
+    after the curve's own within its span, so a change a year ago shows where
+    it falls, and is cut at ``start`` (the curve was drawn from a year before
+    it). A band (the U.S. target range) is its midpoint: the upper limit's
+    lines and ``bands``, its shading, are taken off. The read-out and Export
+    chart write the changes. An amount that changes sign is changed in its own
+    unit (``Change.differs``), now less then, so that a deficit narrowing reads
+    as a rise. Not batch 47's planned change against the size of the year-ago
+    balance, (now − then) ÷ |then|: tried, it read −140,000 % where Canada's
+    current account had been near 0 a year before (2009, 2023).
+    """
+    start_x = -np.inf if start is None else day_number(start)
+    uppers = [line for line in lines if is_upper(line)]
+    lowers = [line for line in lines if not is_upper(line)]
+    # The curve's values copied before any line is changed: a piece's year-ago value may be another's.
+    low, high = pieces_of(lowers), pieces_of(uppers)
+    dates = np.unique(np.concatenate([xs for xs, _ys, _stepped in low + high]))
+    year_on = years_on(dates[np.isfinite(dates)], 1)
+
+    def curve_at(x: np.ndarray, own: np.ndarray | None = None) -> np.ndarray:
+        """The curve's value at ``x`` (``own``, a piece's, where given); a range's midpoint."""
+        value = value_at(low, x) if own is None else own
+        if not high:
+            return value
+        limit = value_at(high, x)
+        return np.where(np.isfinite(limit), (value + limit) / 2.0, value)
+
+    for artist in (*bands, *uppers):
+        artist.remove()
+    kept: list[Line2D] = []
+    for line in lowers:
+        xy = np.asarray(line.get_xydata(), dtype=float)
+        xs = xy[:, 0][np.isfinite(xy[:, 0])]
+        first, last = xs.min(), xs.max()
+        x = np.union1d(xs, year_on[(year_on >= first) & (year_on <= last)])
+        if first < start_x <= last:
+            x = np.union1d(x, [start_x])  # the value in force at Start, where the piece runs across it
+        x = x[x >= start_x]
+        now = curve_at(x, value_at([line], x))
+        then = curve_at(years_on(x, -1))
+        with np.errstate(invalid="ignore", divide="ignore"):
+            y = now - then if change.differs else np.where(then > 0, (now / then - 1.0) * 100.0, np.nan)
+        if not np.isfinite(y).any():
+            line.remove()  # a piece wholly before Start, or with no year before it
+            continue
+        line.set_data(x, y)
+        remark_reading(line, change.writer, amount=change.amount)
+        marked = series_of(line)
+        if marked is not None:
+            name = marked[0].replace(", lower limit", ", midpoint") if uppers else marked[0]
+            mark_series(line, f"{name}, {change.said}", marked[1] if change.keeps_unit else YIELD_AXIS)
+        kept.append(line)
+    return kept

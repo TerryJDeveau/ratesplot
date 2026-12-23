@@ -210,6 +210,11 @@ def observations(macro: pd.DataFrame, column: str, config: PlotConfig, projected
     row is never taken as an observation: the value there was observed
     before the window. Rows after ``projected_from`` (--projections) are projection,
     not data. Values a log axis cannot show (zero or less) are left out.
+
+    Amounts converted each at its own date's exchange rate (--no-end-rates,
+    batch 54.18) take a new value every day the rate moves; of those the
+    month's last alone is an observation, so that the pieces follow the
+    amount and its currency over months, not the rate from day to day.
     """
     if column not in macro.columns or macro.empty:
         return pd.Series(dtype=float)
@@ -219,7 +224,11 @@ def observations(macro: pd.DataFrame, column: str, config: PlotConfig, projected
     changed.iloc[0] = False
     last = config.end if projected_from is None else min(config.end, projected_from)
     keep = changed & (dates >= config.start) & (dates <= last) & (values > 0)
-    return pd.Series(values[keep].to_numpy(dtype=float), index=pd.DatetimeIndex(dates[keep]))
+    observed = pd.Series(values[keep].to_numpy(dtype=float), index=pd.DatetimeIndex(dates[keep]))
+    if config.master_conversion is None or config.master_conversion.by_date is None:
+        return observed
+    months = observed.index.to_period("M")
+    return observed[~months.duplicated(keep="last")]
 
 
 def time_weights(x: np.ndarray) -> np.ndarray:

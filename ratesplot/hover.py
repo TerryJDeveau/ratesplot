@@ -212,6 +212,9 @@ class _Mark:
     # On dates, how a change in an amount is written: a positive amount in the series' own unit, as its values are
     # ("$4.97B", "512K"); None for a series in percent, whose changes are in bp or pp.
     amount: Callable[[float], str] | None = None
+    # On dates, an amount that is itself a change or a difference, swinging about zero (``remark``): its change in its own
+    # unit alone, never a percentage of it.
+    signed: bool = False
     # On dates, a rate set by announcement: its last change and that change's date.
     set_rate: bool = False
     # Its whole series' changes, where its last change is looked up (a stretch drawn from the chart's start holds a
@@ -262,22 +265,27 @@ def mark(
         found = (days[at], values[at], values[at - 1])
     setattr(line, _MARK_ATTR, _Mark(
         value_format, when, provisional_from, changes if changes is not None else Changes(), projected, quoted, daily, amount,
-        set_rate, found,
+        set_rate=set_rate, history=found,
     ))
     return line
 
 
-def remark(line: Line2D, value_format: Callable[[float], str]) -> Line2D:
+def remark(line: Line2D, value_format: Callable[[float], str], *, amount: Callable[[float], str] | None = None) -> Line2D:
     """Record a new way of writing ``line``'s values, keeping a projection's, a quote's and a daily series' marks (ratesplot's batch 26.3).
 
     The comparison against a base nation makes each curve a difference
     ("+0.85%"), whose change is read in bp or pp from the observation before, as
     a series in percent's is: an amount's way of writing a change, and a set
-    rate's last change, no longer apply. A line with no mark keeps none.
+    rate's last change, no longer apply. ``amount``, for a difference or a change
+    in an amount's own unit (a balance against another's, in dollars): how its
+    size is written; its change is then read in that unit ("+$64M a day"), never
+    in pp nor as a percentage of a figure that swings about zero. A line with no
+    mark keeps none.
     """
     old: _Mark | None = getattr(line, _MARK_ATTR, None)
     if old is not None:
-        setattr(line, _MARK_ATTR, dataclasses.replace(old, value_format=value_format, amount=None, set_rate=False, history=None))
+        setattr(line, _MARK_ATTR, dataclasses.replace(
+            old, value_format=value_format, amount=amount, signed=amount is not None, set_rate=False, history=None))
     return line
 
 
@@ -411,7 +419,7 @@ def _figures(how: _Mark, now: float, before: float) -> str:
     if how.amount is None:
         return _hundredths(change, " pp")
     text = _amount_change(change, how.amount)
-    return f"{text}, {_hundredths(change / before * 100.0, '%')}" if before > 0 else text
+    return f"{text}, {_hundredths(change / before * 100.0, '%')}" if before > 0 and not how.signed else text
 
 
 def _change_a_day(how: _Mark, now: float, before: float) -> str:
@@ -428,7 +436,7 @@ def _change_a_day(how: _Mark, now: float, before: float) -> str:
         return "no change from the day before"
     if how.amount is None:
         return f"{_hundredths(change, ' pp')} a day (≈ {_hundredths(change * DAYS_A_YEAR, ' pp')}/yr)"
-    if before > 0:
+    if before > 0 and not how.signed:
         percent = change / before * 100.0
         return (f"{_amount_change(change, how.amount)}, {_hundredths(percent, '%')} a day "
                 f"(≈ {_hundredths(percent * DAYS_A_YEAR, '%')}/yr)")
