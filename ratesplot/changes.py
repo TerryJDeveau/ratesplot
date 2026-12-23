@@ -121,12 +121,14 @@ class Change:
     ``differs``: now less then (a measure in percent, in percentage points;
     an amount that changes sign, in its own unit); else in per cent of the
     value then. ``writer`` writes it, signed. ``keeps_unit``: exported in the
-    curve's own unit, not in "%".
+    curve's own unit, not in "%". ``amount``: how the read-out writes the size
+    of its own change where it is an amount's ("$64M"); None in bp or pp.
     """
 
     differs: bool
     writer: Callable[[float], str]
     keeps_unit: bool = False
+    amount: Callable[[float], str] | None = None
 
     @property
     def said(self) -> str:
@@ -138,15 +140,23 @@ IN_POINTS = Change(True, partial(signed_percent, places=2))
 IN_PERCENT = Change(False, partial(signed_percent, places=1))
 
 
-def in_its_unit(value_format: Callable[[float], str]) -> Change:
-    """A change in the curve's own unit, written by its ``value_format`` ("+US$85.2B", a spread's "+36 pts")."""
-    return Change(True, partial(signed_amount, amount_format=value_format), keeps_unit=True)
+def in_its_unit(value_format: Callable[[float], str], *, amount: bool = False) -> Change:
+    """A change in the curve's own unit, written by its ``value_format``: a spread's "+36 pts", or an ``amount``'s "+US$85.2B"."""
+    return Change(True, partial(signed_amount, amount_format=value_format), keeps_unit=True, amount=value_format if amount else None)
 
 
 def change_label(formatter: Callable[[float], str], change: Change) -> Callable[[float], str]:
     """How a line label writes ``change`` where ``formatter`` wrote the value: a projected stretch's still marked "≈"."""
     writer = change.writer
     return (lambda value: PROJECTION_LABEL_PREFIX + writer(value)) if says_projected(formatter) else writer
+
+
+def in_place_of(line: Line2D, kept: list[Line2D], change: Change) -> Line2D | None:
+    """The piece that stands for a curve in the legend and for its line label once ``to_ttm_change`` kept ``kept``: ``line`` itself, else the first left of the same curve; None where nothing is left of it."""
+    if line in kept:
+        return line
+    marked = series_of(line)
+    return next((other for other in kept if marked is not None and (series_of(other) or ("",))[0] == f"{marked[0]}, {change.said}"), None)
 
 
 def to_ttm_change(lines: list[Line2D], bands: Iterable[Artist], change: Change, start: pd.Timestamp | None) -> list[Line2D]:
@@ -202,7 +212,7 @@ def to_ttm_change(lines: list[Line2D], bands: Iterable[Artist], change: Change, 
             line.remove()  # a piece wholly before Start, or with no year before it
             continue
         line.set_data(x, y)
-        remark_reading(line, change.writer)
+        remark_reading(line, change.writer, amount=change.amount)
         marked = series_of(line)
         if marked is not None:
             name = marked[0].replace(", lower limit", ", midpoint") if uppers else marked[0]

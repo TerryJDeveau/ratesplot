@@ -111,8 +111,10 @@ from .baked import chart_ending
 from .changes import (
     IN_PERCENT,
     IN_POINTS,
+    Change,
     change_label,
     in_its_unit,
+    in_place_of,
     is_upper,
     pieces_of,
     says_projected,
@@ -568,15 +570,18 @@ def draw_compare(ax_yield: Axes, config: PlotConfig) -> None:
     # How a change or a difference is written: a balance's in its currency, a spread's in points as it is quoted
     # (batch 54.5 (b): "+36 pts"), any other's in percent or percentage points.
     written = format_spread if kind == "spread" else balance_format
+    change = IN_POINTS if points else IN_PERCENT
+    if written is not None:
+        change = in_its_unit(written, amount=balance_format is not None)
     rebased_on = None
     if kind == "index" and not ttm and drawn:
         rebased_on = _rebased(drawn)  # each index 100 at the first date every nation has one
     if ttm:
         on_left = True
-        _ttm_change(drawn, points, config.start, written)
+        _ttm_change(drawn, change, config.start)
     if base_key is not None:
         on_left = True
-        _against_base(ax_yield, drawn, points or (ttm and balance_format is None), written)
+        _against_base(ax_yield, drawn, points or (ttm and balance_format is None), written, change.amount)
     if rebased_on is not None and extra_axis is not None:
         extra_axis = extra_axis._replace(label=f"Consumer price index ({rebased_on} = 100)")
 
@@ -1046,14 +1051,16 @@ def _base_axis_label(base: Nation, points: bool, ttm: bool = False, currency: st
     return f"Difference from {base.name} (percentage points)" if points else f"% above or below {base.name}"
 
 
-def _against_base(ax: Axes, drawn: list[_Drawn], points: bool, amount_format=None) -> None:
+def _against_base(ax: Axes, drawn: list[_Drawn], points: bool, amount_format=None, amount: ValueFormatter | None = None) -> None:
     """Make every curve of ``drawn`` its difference from the first's, the base nation's, which is drawn flat at 0.
 
     ``points``: a measure in percent (a yield, a rate, a share of GDP under
     -r), its difference in percentage points; otherwise (an amount in a
     currency, GDP, the population) the percentage above or below the base's.
     ``amount_format``, a balance in a currency (batch 47.4): its difference
-    in that currency, written by it ("+US$85.2B"), its unit kept for Export.
+    in that currency, written by it ("+US$85.2B"), its unit kept for Export;
+    ``amount``, how the read-out writes that difference's own change (None in
+    bp or pp, a spread's too).
     At each date a curve's value less the base's then in force; before the
     base's first value, or past its last, nothing. Each curve keeps its
     pieces and their steps: a piece is given the base's dates within its own,
@@ -1098,7 +1105,7 @@ def _against_base(ax: Axes, drawn: list[_Drawn], points: bool, amount_format=Non
                 with np.errstate(invalid="ignore", divide="ignore"):
                     y = own - at_base if differs else np.where(at_base > 0, (own / at_base - 1.0) * 100.0, np.nan)
             line.set_data(x, y)
-            remark_reading(line, writer)
+            remark_reading(line, writer, amount=amount)
             marked = series_of(line)
             if marked is not None:
                 said = "the base" if curve is base else f"{phrase} {base.nation.name}"
@@ -1275,26 +1282,27 @@ def _ttm_axis_label(points: bool, currency: str | None = None) -> str:
     return "TTM change (percentage points)" if points else "TTM % change"
 
 
-def _ttm_change(drawn: list[_Drawn], points: bool, start: pd.Timestamp | None, amount_format=None) -> None:
+def _ttm_change(drawn: list[_Drawn], change: Change, start: pd.Timestamp | None) -> None:
     """Make every curve of ``drawn`` its change over the twelve months to each date, from Start on (``changes.to_ttm_change``).
 
-    ``points``: a measure in percent (a yield, a rate, a share of GDP under
-    -r), its change in percentage points; otherwise (an amount, GDP, the
-    population) its change in per cent. The curves were prepared from a year
-    before Start (``solo_config``). The read-out, Export chart and the line
-    labels write the changes ("+3.4%", "+0.25%"; "Canada: 10-Year Yield, TTM
-    change"). ``amount_format``, a balance in a currency (batch 47.4): its
-    change in that currency, written by it ("+US$85.2B").
+    ``change``: a measure in percent (a yield, a rate, a share of GDP under
+    -r), in percentage points; a balance (batch 47.4) in its currency, a
+    spread in points as it is quoted; any other (an amount, GDP, the
+    population) in per cent. The curves were prepared from a year before Start
+    (``solo_config``). The read-out, Export chart and the line labels write
+    the changes ("+3.4%", "+0.25%", "+US$85.2B"; "Canada: 10-Year Yield, TTM
+    change"). Where a curve's first piece lies wholly before Start (Canada's
+    monthly yields), its label goes to the first piece left.
     """
-    change = in_its_unit(amount_format) if amount_format is not None else IN_POINTS if points else IN_PERCENT
     for curve in drawn:
         lines = _drawn_lines(curve)
         if not lines:
             continue
         ranged = any(is_upper(line) for line in lines)
-        to_ttm_change(lines, _drawn_bands(curve), change, start)
+        kept = to_ttm_change(lines, _drawn_bands(curve), change, start)
         # The line labels write the changes, a projected stretch's still marked "≈" (PROJECTION_LABEL_PREFIX).
-        curve.end_labels = [(line, change_label(formatter, change)) for line, formatter in curve.end_labels if line.axes is not None]
+        labelled = [(in_place_of(line, kept, change), formatter) for line, formatter in curve.end_labels]
+        curve.end_labels = [(line, change_label(formatter, change)) for line, formatter in labelled if line is not None]
         if ranged:  # a range's legend entry a plain line in its colour, the band being gone
             first_line = next((line for line in _drawn_lines(curve)), None)
             if first_line is not None:
