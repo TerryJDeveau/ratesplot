@@ -201,6 +201,7 @@ from .ecb_stand_ins import stand_ins
 from .fx import FX_SERIES
 from .au_data import (
     ABS_BAKED_SOURCE,
+    AU_FACE_VALUE_DEBT_SERIES,
     AU_POPULATION_SERIES,
     ABS_PAYMENT_ITEMS,
     ABS_PAYMENTS_FLOW,
@@ -235,6 +236,7 @@ from .jp_data import (
     IMF_BAKED_SOURCE,
     IMF_CPI_FLOW,
     IMF_CPI_KEY,
+    JP_FACE_VALUE_DEBT_SERIES,
     JP_GDP_SERIES,
     JP_POPULATION_SERIES,
     JP_YIELD_COLUMNS,
@@ -3113,6 +3115,9 @@ _FRED_SERIES_TITLES = {
     "DEXJPUS": "Japanese Yen to U.S. Dollar Spot Exchange Rate; daily",
     "JPNNGDP": "Gross Domestic Product for Japan (billions of yen, seasonally adjusted annual rate); quarterly",
     "POPTOTJPA647NWDB": "Population, Total for Japan; annual",
+    # The BIS's (batch 54.37, decision 253), each read from its notes 2026-12-23.
+    "QJPGANXDCA": "Nominal Total Credit to General Government, Adjusted for Breaks, for Japan (billions of yen; the BIS's); quarterly, end of quarter",
+    "QAUGANXDCA": "Nominal Total Credit to General Government, Adjusted for Breaks, for Australia (billions of Australian dollars; the BIS's); quarterly, end of quarter",
     "DEXUSAL": "U.S. Dollars to Australian Dollar Spot Exchange Rate; daily",
     "DEXDNUS": "Danish Kroner to U.S. Dollar Spot Exchange Rate; daily",
     "DEXNOUS": "Norwegian Kroner to U.S. Dollar Spot Exchange Rate; daily",
@@ -3150,7 +3155,7 @@ def fred_baked_codes() -> list[str]:
         *(code for pair in (*US_PAYMENTS_SERIES.values(), *US_OLD_PAYMENTS_SERIES.values()) for code in pair), US_OLD_BALANCE_SERIES,
         *US_MONTHLY_TRADE_SERIES,
         *(code for nation in EUROSTAT_NATIONS.values() for code in (nation.cpi_history_series, *nation.yield_series.values())),
-        JP_GDP_SERIES, JP_POPULATION_SERIES, AU_POPULATION_SERIES,
+        JP_GDP_SERIES, JP_FACE_VALUE_DEBT_SERIES, JP_POPULATION_SERIES, AU_FACE_VALUE_DEBT_SERIES, AU_POPULATION_SERIES,
     })
 
 

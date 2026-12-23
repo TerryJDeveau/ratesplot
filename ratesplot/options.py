@@ -63,6 +63,7 @@ from .config import (
     COMPONENT_SYNONYMS,
     CURRENCY_SYMBOLS,
     DEBT_AGGREGATES,
+    DEBT_AGGREGATE_WORDS,
     DEFAULT_AUTO_REFRESH_MINUTES,
     DEFAULT_BASE_NATIONS,
     DEFAULT_COMPARE_MEASURES,
@@ -472,19 +473,19 @@ def parse_policy_terms(spec: str) -> tuple[str, ...]:
 
 
 def parse_debt_aggregates(spec: str) -> tuple[str, ...]:
-    """Parse ``--aggregate:LIST``: ``gross`` (general government gross debt) and ``net`` (the UK's public sector net debt), in that order.
+    """Parse ``--aggregate:LIST``: ``gross`` (general government gross debt), ``net`` (the UK's public sector net debt) and ``market`` (Japan's and Australia's gross debt at market value, batch 54.37), in that order.
 
     Repeats are harmless. Never none, not even a nation's own: drawing no
     debt is --no-debt's job (batch 10.4).
     """
     items = [item.strip().lower() for item in spec.split(",") if item.strip()]
     if not items or _is_none(spec):
-        raise ValueError("--aggregate names gross, net or both; to draw no debt use --no-debt")
+        raise ValueError("--aggregate names gross, net, market or several; to draw no debt use --no-debt")
     unknown = [item for item in items if item not in DEBT_AGGREGATES]
     if unknown:
         raise ValueError(
-            f"invalid --aggregate debt {unknown[0]!r}: use gross (general government gross debt) "
-            "or net (the UK's public sector net debt, ex banks), or both"
+            f"invalid --aggregate debt {unknown[0]!r}: use gross (general government gross debt), "
+            "net (the UK's public sector net debt, ex banks) or market (Japan's and Australia's at market value), or several"
         )
     return tuple(item for item in DEBT_AGGREGATES if item in items)
 
@@ -1078,11 +1079,14 @@ _COMPARE_SPREADS = tuple(dict.fromkeys(
     + [tuple(value.split("-")) for nation in NATIONS for field, values in nation.own_boxes if field == "spread_pairs"
        for value in values]
 ))
-# The aggregate debts (batch 10.4), one to a row: only the UK's panel shows
-# them, the only nation with two (Terry, 2026-10-13: "a pair of tick boxes").
+# The aggregate debts (batch 10.4), one to a row: only the panels of the
+# nations with two show them (Terry, 2026-10-13: "a pair of tick boxes"): the
+# UK's gross and net, Japan's and Australia's at face value and at market
+# value (batch 54.37; their gross box's caption in ``frontend._nation_box``).
 _AGGREGATE_CHOICES = (
     ("", (("gross", "Gross (general government)"),)),
     ("", (("net", "Net (public sector, ex banks)"),)),
+    ("", (("market", "Market value"),)),
 )
 # The comparison chart's measures (batch 26), one at a time. The boxes share
 # their columns across the rows, and the block may be no wider in one column
@@ -1508,8 +1512,9 @@ OPTIONS: tuple[Option, ...] = (
         "the same letters; given on both --debt\nand --interest they must agree",
         names=("interest",), parse=partial(parse_components, kind="interest"), in_gui=False,
     ),
-    # The aggregate debts (batch 10.4, decision 33): gross, and the UK's net
-    # too; gross alone by default. The debt curve's lines, as the yield terms
+    # The aggregate debts (batch 10.4, decision 33): gross, the UK's net too,
+    # and Japan's and Australia's at market value (batch 54.37); gross alone
+    # by default. The debt curve's lines, as the yield terms
     # are the yield curve's: the list names the debt curve (batch 38.2,
     # ``series_named``), and --no-debt hides whichever are chosen. Per nation (--uk:aggregate:net); a
     # nation with gross debt alone draws it whatever the list names
@@ -1517,7 +1522,8 @@ OPTIONS: tuple[Option, ...] = (
     Option(
         "aggregate", Kind.VALUE, ("debt_aggregates",), "curves", "--aggregate:LIST / --agg:LIST",
         "the aggregate debt drawn: gross (general\ngovernment, the default), net (the UK's\n"
-        "public sector net debt, ex banks), or\nboth; only the UK has net debt (the\nothers draw their gross debt)",
+        "public sector net debt, ex banks), market\n(Japan's and Australia's at market value,\n"
+        "their gross debt being at face value), or\nseveral; a nation without the one named\ndraws its gross debt",
         names=("aggregate",), shortest=3, parse=parse_debt_aggregates, label="Aggregate debts", format=format_terms,
         editor="choices", choices=_AGGREGATE_CHOICES, topic="debt",
     ),
@@ -2135,7 +2141,7 @@ def _check_nation_terms(nation: Nation, field: str, values: Mapping[str, object]
     if field == "debt_aggregates":
         foreign = [item for item in values[field] if item not in nation.debt_aggregates]
         if foreign:
-            raise ValueError(f"{nation.name} has no {foreign[0]} debt (its aggregate debt: {','.join(nation.debt_aggregates)})")
+            raise ValueError(f"{nation.name} has no {DEBT_AGGREGATE_WORDS[foreign[0]]} debt (its aggregate debt: {','.join(nation.debt_aggregates)})")
         return
     if field == "mortgage_terms":
         foreign = [term for term in values[field] if term not in nation.mortgage_terms]
@@ -2219,7 +2225,7 @@ def idle_aggregates(payloads: Mapping[str, str], flags: Mapping[str, bool]) -> f
     chosen (its own, else those for every chart), which replace the
     aggregate lines (``CountryMetadata.macro_specs``); and for a nation with
     gross debt alone, which draws it whatever the list names
-    (``Nation.view``). The window and the page grey the UK's boxes, keeping
+    (``Nation.view``). The window and the page grey the boxes, keeping
     their ticks, and the written command line leaves the list out
     (batch 10.4), as for a margin (``idle_margins``).
     """

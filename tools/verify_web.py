@@ -1641,6 +1641,41 @@ def check_batch104(check: Check) -> None:
           page.checkbox(key=gross).value and page.checkbox(key=net).value, address(page))
 
 
+def check_batch5437(check: Check) -> None:
+    """Batch 54.37 (decision 253): Japan's and Australia's debt at face value, ticked, and at market value, a box beside it in each one's section; greyed by a level, whose note says market value."""
+    at = new_page("--na:ca,jp,au --debt -s:2015 --e:2026-09-01")
+    check("no exception", not at.exception, at.exception)
+    boxes = {box.key: (box.label, box.value) for box in at.checkbox if box.key and ":aggregate:" in box.key}
+    wanted = {f"choice:{key}:aggregate:{item}": (label, item == "gross") for key in ("jp", "au") for item, label in (("gross", "Face value"), ("market", "Market value"))}
+    check("Japan's and Australia's sections alone have them, face value ticked", boxes == wanted, boxes)
+
+    def curves(page: AppTest, key: str) -> list[str]:
+        figure = page.session_state[web._DRAWING].figures[key]
+        return [web.export.series_of(line)[0] for axes in figure.axes for line in axes.get_lines() if web.export.series_of(line)]
+
+    check("each drawn at face value", curves(at, "jp") == ["Japanese General Government Debt (face value)"]
+          and curves(at, "au") == ["Australian General Government Debt (face value)"], (curves(at, "jp"), curves(at, "au")))
+    at.checkbox(key="choice:jp:aggregate:market").check()
+    at.run()
+    check("Japan's market value ticked: both drawn, Australia's as before, Japan's own in the address", not at.exception
+          and curves(at, "jp") == [f"Japanese General Government Debt ({value} value)" for value in ("face", "market")]
+          and curves(at, "au") == ["Australian General Government Debt (face value)"]
+          and "--jp:aggregate:gross,market" in address(at), (curves(at, "jp"), address(at)))
+    at.checkbox(key="choice:jp:aggregate:gross").uncheck()
+    at.run()
+    check("face value unticked: market value alone", curves(at, "jp") == ["Japanese General Government Debt (market value)"]
+          and "--jp:aggregate:market" in address(at), (curves(at, "jp"), address(at)))
+    at.checkbox(key="level:jp:f").check()
+    at.run()
+    check("a level ticked: Japan's boxes greyed, Australia's live, the list out of the address",
+          at.checkbox(key="choice:jp:aggregate:market").disabled and not at.checkbox(key="choice:au:aggregate:market").disabled
+          and "aggregate" not in address(at), address(at))
+    page = new_page("--na:ca,jp --debt --agg:market -s:2015 --e:2026-09-01")
+    check("--agg:market from the address: Japan's at market value, Canada's gross debt", not page.exception
+          and curves(page, "jp") == ["Japanese General Government Debt (market value)"] and curves(page, "cdn") == ["Aggregate CDN Public Debt"],
+          (curves(page, "jp"), curves(page, "cdn")))
+
+
 def check_batch105(check: Check) -> None:
     """Batch 10.5: the levels in each nation's section, named for its governments; a nation's own written after its code."""
     at = new_page(f"{FOUR} --na:ca,us,gb,de --e:2026-09-01 -s:2005")
@@ -3469,7 +3504,7 @@ PAGE_CHECKS = (
     check_batch135, check_batch133, check_batch35, check_wait_colour, check_batch37, check_batch38, check_batch262,
     check_batch263, check_batch512, check_batch473, check_batch46, check_batch141, check_batch142, check_batch503,
     check_batch52, check_batch514, check_batch516, check_refused_feed, check_batch541, check_batch545, check_batch545b,
-    check_batch543, check_batch546, check_batch5417,
+    check_batch543, check_batch546, check_batch5417, check_batch5437,
 )
 
 
@@ -3483,8 +3518,10 @@ def check_page(groups=PAGE_CHECKS) -> bool:
         print(f"{'ok  ' if condition else 'FAIL'} {label}{shown}", flush=True)
 
     for group in groups:
-        print(f"-- {group.__doc__.splitlines()[0]}")
+        print(f"-- {group.__name__}: {group.__doc__.splitlines()[0]}", flush=True)
+        began = time.monotonic()
         group(check)
+        print(f"   ({time.monotonic() - began:.0f} s)", flush=True)
     print(f"[web] page: {sum(results)} of {len(results)} checks passed")
     return all(results)
 

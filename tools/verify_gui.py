@@ -4312,6 +4312,39 @@ def check_batch514(check: Check) -> None:
               [text.get_text() for text in w.app.figures["jp"][0].texts])
 
 
+def check_batch5437(check: Check) -> None:
+    """Batch 54.37 (decision 253): Japan's and Australia's debt at face value, ticked, and at market value, a box beside it in each one's panel; both drawn, the written line's; greyed by a level."""
+    with window(f"--na:jp,au --debt -s:2015 {END}") as w:
+        app = w.app
+
+        def names(key: str) -> list[str]:
+            return [export.series_of(line)[0] for ax in app.figures[key][0].axes for line in ax.get_lines() if export.series_of(line)]
+
+        editors = {key.split(":")[0]: editor for key, editor in app.choice_editors.items() if key.endswith(":aggregate")}
+        check("a list for the UK, Japan and Australia alone", sorted(editors) == ["au", "jp", "uk"], sorted(editors))
+        captions = {key: [str(widget.cget("text")) for widget in editors[key].widgets if widget.winfo_class() == "TCheckbutton"] for key in ("jp", "au")}
+        check("two boxes, Face value ticked, Market value not", set(map(tuple, captions.values())) == {("Face value", "Market value")}
+              and all([editors[key].boxes[item].get() for item in ("gross", "market")] == [True, False] for key in captions), captions)
+        check("each drawn at face value", names("jp") == ["Japanese General Government Debt (face value)"]
+              and names("au") == ["Australian General Government Debt (face value)"], (names("jp"), names("au")))
+        editors["jp"].boxes["market"].set(True)
+        editors["jp"].box_changed("market")
+        w.settle()
+        check("Japan's market value ticked: both drawn, Australia's as before, Japan's own written",
+              names("jp") == [f"Japanese General Government Debt ({value} value)" for value in ("face", "market")]
+              and names("au") == ["Australian General Government Debt (face value)"]
+              and "--jp:aggregate:gross,market" in w.command_tokens(), (names("jp"), w.command_tokens()))
+        check("its charts the written line's", w.written_draws_the_same(("jp", "au")), w.command_tokens())
+        check("its boxes live while it has no level", all(enabled(widget) for widget in editors["jp"].widgets))
+        levels = app.level_editors["jp:debt-parts"]
+        levels.boxes["f"].set(True)
+        levels.box_changed()
+        w.settle()
+        check("a level ticked: Japan's boxes greyed, Australia's live, the list left out of the line",
+              not any(enabled(widget) for widget in editors["jp"].widgets) and all(enabled(widget) for widget in editors["au"].widgets)
+              and not any("aggregate" in token for token in w.command_tokens()), w.command_tokens())
+
+
 def check_batch516(check: Check) -> None:
     """Batch 51.6: the yields less later inflation: each panel offers one for each nominal term of 5 to 30 years under a row "less inflation:", none ticked; i10 ticked is written and drawn, a dash and two dots, then finer dots the legend names; alone, the title says so."""
     with window(f"--na:ca,us,gb,de,fr,pt,it,es,nl,jp,au,fi,ie,dk,no -s:2010 --no-gdp --no-debt --no-interest {END}") as w:
@@ -4413,6 +4446,7 @@ WINDOW_CHECKS: dict[str, Callable[[Check], None]] = {
     "batch546": check_batch546,
     "batch5415": check_batch5415,
     "batch5417": check_batch5417,
+    "batch5437": check_batch5437,
 }
 
 
@@ -4442,6 +4476,15 @@ def check_window(groups: list[str]) -> bool:
 # a notch of the wheel goes to the window under the pointer, which was another part's (2026-12-22), and the wait line's
 # place is read while the window is narrowed.
 ALONE = ("wheel", "batch35")
+# What each slow group took in a full run (2026-12-23, seconds; any other, and a chart case, about the last two), by which
+# ``--part`` shares them out: shared by their order, two parts took 40 minutes and the others 21 to 30.
+GROUP_SECONDS = {
+    "batch514": 1100, "batch516": 1088, "batch545": 344, "levels": 301, "batch31": 286, "limits": 244, "batch38": 204, "batch512": 168,
+    "remember": 157, "tabs": 154, "batch293": 138, "batch281": 125, "batch543": 99, "batch134": 95, "auto_refresh": 91, "batch133": 91,
+    "batch135": 88, "greyed": 85, "batch37": 80, "reset": 78, "batch30": 78, "batch291": 77, "typing": 74, "batch142": 74,
+    "batch545b": 71, "view": 70, "batch262": 68, "batch541": 65, "batch263": 61, "wrong_fields": 60, "batch5437": 60,
+}
+_OTHER_GROUP_SECONDS, _CHART_CASE_SECONDS = 46, 34
 
 
 def main(argv: list[str]) -> int:
@@ -4449,7 +4492,7 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--only", choices=("charts", "window"), help="run one part only")
     parser.add_argument("--cases", help=f"comma-separated regression cases for the charts part (default: {','.join(CHART_CASES)})")
     parser.add_argument("--group", help=f"comma-separated groups for the window part (default: all, {','.join(WINDOW_CHECKS)})")
-    parser.add_argument("--part", help="I/N: every Nth chart case and every Nth group from the Ith, for N runs side by side (54.33); "
+    parser.add_argument("--part", help="I/N: the chart cases and the groups shared by their time, for N runs side by side (54.33); "
                         f"without {' and '.join(ALONE)}, which need the screen to themselves")
     parser.add_argument("--cache", type=Path, help="download cache folder (default out/download_cache, or out/synthetic_cache)")
     parser.add_argument(
@@ -4475,7 +4518,11 @@ def main(argv: list[str]) -> int:
         parser.error(f"unknown case or group: {', '.join(unknown)}")
     if args.part:
         groups = [name for name in groups if name not in ALONE]
-    cases, groups = tuple(side_by_side.part_of(cases, args.part)), side_by_side.part_of(groups, args.part)
+    # Both kinds together, since a part runs both: each chart case, then each group.
+    every = [("case", name) for name in cases] + [("group", name) for name in groups]
+    every = side_by_side.part_by_time(
+        every, args.part, lambda one: _CHART_CASE_SECONDS if one[0] == "case" else GROUP_SECONDS.get(one[1], _OTHER_GROUP_SECONDS))
+    cases, groups = tuple(name for kind, name in every if kind == "case"), [name for kind, name in every if kind == "group"]
     if args.list:
         for name in cases:
             print(f"{name:14} {' '.join(CASES[name])}")

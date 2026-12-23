@@ -66,6 +66,7 @@ from ratesplot.cli import parse_args  # noqa: E402
 from ratesplot.config import (  # noqa: E402
     CDN_DEBT_COLUMN,
     CDN_INTEREST_COLUMN,
+    DEFAULT_DEBT_AGGREGATES,
     DEFAULT_TRACKER_MARGIN,
     GDP_COLUMN,
     MARKET_TIMEZONE,
@@ -139,6 +140,9 @@ RBA_WEEKLY = 12
 # The ABS's estimated resident population: a quarter's comes out about five and a half months after it ends (2026-Q1
 # in September), and stays the newest for another quarter: up to about nine months.
 ABS_POPULATION = 290
+# The BIS's credit to general government (batch 54.37): a quarter's comes out about five months after it ends (2026-Q2 on
+# 2026-12-07), and stays the newest until the next quarter's: up to about eight and a half months.
+BIS_CREDIT = 260
 # BEA's annual state and local interest: a calendar year is published the
 # following autumn and stays the newest for another year.
 ANNUAL = 700
@@ -924,11 +928,12 @@ def _jp_yields(config: PlotConfig) -> tuple[pd.Timestamp | None, str]:
     return _last(_all_yields(frame, columns)), ", ".join(f"{column} {frame[column].dropna().iloc[-1]:.3f}" for column in columns)
 
 
-def _jp_column(fetch: Callable[[PlotConfig], pd.DataFrame | None], column: str, *, components: str = "") -> Callable[[PlotConfig], tuple[pd.Timestamp | None, str]]:
+def _jp_column(fetch: Callable[[PlotConfig], pd.DataFrame | None], column: str, *, components: str = "",
+               aggregates: tuple[str, ...] = DEFAULT_DEBT_AGGREGATES) -> Callable[[PlotConfig], tuple[pd.Timestamp | None, str]]:
     """One of Japan's macro curves, through its own fetcher; the note gives its newest value."""
 
     def run(config: PlotConfig) -> tuple[pd.Timestamp | None, str]:
-        frame = fetch(replace(config, components=components) if components else config)
+        frame = fetch(replace(config, components=components, debt_aggregates=aggregates))
         series = None if frame is None or column not in frame.columns else frame[column].dropna()
         if series is None or series.empty:
             return None, "no values"
@@ -947,6 +952,15 @@ def _jp_payments(_config: PlotConfig) -> tuple[pd.Timestamp | None, str]:
     credits, debits = frame.iloc[:, 0], frame.iloc[:, 1]
     return _last(frame), (f"credits ¥{credits.iloc[-1] / 1e12:,.1f} trillion, debits ¥{debits.iloc[-1] / 1e12:,.1f} trillion "
                           f"over the twelve months to {frame.index[-1]:%Y-%m-%d}, from {frame.index[0]:%Y-%m-%d}")
+
+
+def _face_value_ratios(face_code: str, market_code: str, own: pd.Series, name: str) -> str:
+    """The BIS's debt at face value and at market value (FRED, billions) over the chart's own line at market value (``own``), at the first and the last quarter all have (batch 54.37)."""
+    face, market = us_data.fred_quarter_ends(face_code, 1e9), fetch_fred_csv(market_code).set_index("DATE")[market_code].dropna() * 1e9
+    market.index = pd.DatetimeIndex(market.index) + pd.offsets.QuarterEnd(0)
+    common = face.index.intersection(market.index).intersection(own.index)
+    ends = "; ".join(f"{day:%Y-%m-%d} {face[day] / own[day]:.3f} and {market[day] / own[day]:.3f}" for day in (common[0], common[-1]))
+    return f"debt at face and at market value ({face_code}, {market_code}) over {name}: {ends}"
 
 
 def _jp_joins(_config: PlotConfig) -> tuple[pd.Timestamp | None, str]:
@@ -979,6 +993,7 @@ def _jp_joins(_config: PlotConfig) -> tuple[pd.Timestamp | None, str]:
     levels = sum(parts[f"FOF_FFAS42{sector}L{item}"].reindex(total.index).fillna(0.0) for sector in "123" for item in jp_data.FF_ITEMS)
     notes.append(f"debt: central, local and the social security funds over general government, largest gap "
                  f"{(levels / total - 1).abs().max():.1e} over {len(total)} quarters")
+    notes.append(_face_value_ratios(jp_data.JP_FACE_VALUE_DEBT_SERIES, "QJPGAMXDCA", total * 1e8, "the flow of funds"))
     flows = jp_data.boj_download(jp_data.BOJ_PAYMENTS_DB, sorted({*jp_data.BOJ_PAYMENTS["current"][0], *jp_data.BOJ_PAYMENTS["current"][1], "BPBP6JYNCB"}))
     credit_codes, debit_codes = jp_data.BOJ_PAYMENTS["current"]
     balance = sum(flows[code] for code in credit_codes) - sum(flows[code] for code in debit_codes)
@@ -998,11 +1013,12 @@ def _au_yields(config: PlotConfig) -> tuple[pd.Timestamp | None, str]:
     return _last(_all_yields(frame, columns)), ", ".join(f"{column} {frame[column].dropna().iloc[-1]:.3f}" for column in columns)
 
 
-def _au_column(fetch: Callable[[PlotConfig], pd.DataFrame | None], column: str, *, components: str = "") -> Callable[[PlotConfig], tuple[pd.Timestamp | None, str]]:
+def _au_column(fetch: Callable[[PlotConfig], pd.DataFrame | None], column: str, *, components: str = "",
+               aggregates: tuple[str, ...] = DEFAULT_DEBT_AGGREGATES) -> Callable[[PlotConfig], tuple[pd.Timestamp | None, str]]:
     """One of Australia's macro curves, through its own fetcher; the note gives its newest value."""
 
     def run(config: PlotConfig) -> tuple[pd.Timestamp | None, str]:
-        frame = fetch(replace(config, components=components) if components else config)
+        frame = fetch(replace(config, components=components, debt_aggregates=aggregates))
         series = None if frame is None or column not in frame.columns else frame[column].dropna()
         if series is None or series.empty:
             return None, "no values"
@@ -1049,6 +1065,7 @@ def _au_joins(_config: PlotConfig) -> tuple[pd.Timestamp | None, str]:
     ratio = (levels / total - 1).dropna()
     notes.append(f"debt: the national and state and local levels over general government, {ratio.min():+.2%} to {ratio.max():+.2%} "
                  f"over {len(ratio)} quarters (each level consolidated within itself)")
+    notes.append(_face_value_ratios(au_data.AU_FACE_VALUE_DEBT_SERIES, "QAUGAMXDCA", total, "the ABS's"))
     credits, debits = au_data.payments_quarters("current")
     balance_key = au_data.abs_payments_key("100")
     balance = au_data.abs_download(au_data.ABS_PAYMENTS_FLOW, balance_key)[au_data.abs_code(au_data.ABS_PAYMENTS_FLOW, balance_key)]
@@ -1080,8 +1097,10 @@ def _au_checks() -> tuple[Check, ...]:
         Check("rba_au", "Reserve Bank of Australia table F2, Australian Government bond yields, 2 3 5 10 years", RBA_WEEKLY, _au_yields),
         Check("rba_au_target", "Reserve Bank of Australia cash rate target (daily; the policy rate)", DAILY, _rate(rates.au_policy_target)),
         Check("rba_au_interbank", "Reserve Bank of Australia interbank overnight cash rate (daily; the market's)", DAILY, _rate(rates.au_policy_market)),
-        Check("abs_au_debt", "ABS financial accounts, general government loans and debt securities (quarterly, its bake)", QUARTERLY,
+        Check("fred_au_debt", "FRED QAUGANXDCA Australian general government debt at face value (the BIS's, quarterly)", BIS_CREDIT,
               _au_column(au_data.fetch_debt, AU.debt_column)),
+        Check("abs_au_debt", "ABS financial accounts, general government loans and debt securities at market value (quarterly, its bake)", QUARTERLY,
+              _au_column(au_data.fetch_debt, AU.market_debt_column, aggregates=("market",))),
         Check("abs_au_national", "ABS financial accounts, national government (its bake)", QUARTERLY,
               _au_column(au_data.fetch_components, component_column("debt", "f"), components="fn")),
         Check("abs_au_state_local", "ABS financial accounts, state and local government (its bake)", QUARTERLY,
@@ -1101,8 +1120,10 @@ def _jp_checks() -> tuple[Check, ...]:
     return (
         Check("mof_jp", "Ministry of Finance Japanese daily yields, 1 2 3 5 7 10 20 30 years", DAILY, _jp_yields),
         Check("boj_jp_call", "Bank of Japan uncollateralized overnight call rate (daily; the policy rate)", DAILY, _rate(rates.jp_policy_target)),
-        Check("boj_jp_debt", "Bank of Japan flow of funds, general government loans and debt securities (quarterly)", QUARTERLY,
+        Check("fred_jp_debt", "FRED QJPGANXDCA Japanese general government debt at face value (the BIS's, quarterly; March figures before)", BIS_CREDIT,
               _jp_column(jp_data.fetch_debt, JP.debt_column)),
+        Check("boj_jp_debt", "Bank of Japan flow of funds, general government loans and debt securities at market value (quarterly)", QUARTERLY,
+              _jp_column(jp_data.fetch_debt, JP.market_debt_column, aggregates=("market",))),
         Check("boj_jp_central", "Bank of Japan flow of funds, central government", QUARTERLY,
               _jp_column(jp_data.fetch_components, component_column("debt", "f"), components="fm")),
         Check("boj_jp_local", "Bank of Japan flow of funds, local governments", QUARTERLY,

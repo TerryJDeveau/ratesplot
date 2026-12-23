@@ -68,6 +68,7 @@ from .config import (
     CANVAS_DPI,
     CDN,
     DATE_COLUMN,
+    DEBT_AGGREGATE_WORDS,
     DEFAULT_START_FLOOR,
     DAILY_YIELD_GAP,
     DEFAULT_CANVAS_PX,
@@ -2220,7 +2221,8 @@ def _note_gross_debt_drawn(country: str, config: PlotConfig) -> None:
     nation = nation_by_key(country)
     levels = nation.view("components", config.components)
     if config.include_debt and not levels and not set(config.debt_aggregates) & set(nation.debt_aggregates):
-        print(f"  Note: {nation.name} has no {' or '.join(config.debt_aggregates)} debt; its gross debt is drawn.")
+        words = " or ".join(DEBT_AGGREGATE_WORDS[item] for item in config.debt_aggregates)
+        print(f"  Note: {nation.name} has no {words} debt; its gross debt is drawn.")
 
 
 def _levels_drawn(country: str, config: PlotConfig) -> str:

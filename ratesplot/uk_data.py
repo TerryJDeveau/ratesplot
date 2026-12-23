@@ -606,7 +606,7 @@ def fetch_uk_debt(config: PlotConfig) -> pd.DataFrame | None:
     """Return the chosen aggregate debts, monthly: gross debt (BKPX) with the national debt alone before it, and net debt (HF6W).
 
     Each only when chosen (``--aggregate:LIST``, batch 10.4; gross alone by
-    default): the UK has both, so its list is what it draws. The national
+    default, and where the list names neither, ``Nation.view``). The national
     debt (``UK_NATIONAL_DEBT_COLUMN``) is kept as it is, a different
     quantity: its years before BKPX's first month. If the ONS fails, BKPX
     and HF6W are drawn from their bake (``ons_series``, batch 19.2); only
@@ -615,8 +615,9 @@ def fetch_uk_debt(config: PlotConfig) -> pd.DataFrame | None:
     """
     if not config.include_debt:
         return None
+    chosen = nation_by_key("uk").view("debt_aggregates", config.debt_aggregates)
     parts: list[pd.DataFrame] = []
-    if "gross" in config.debt_aggregates:
+    if "gross" in chosen:
         history = embedded_frame(EMBEDDED_UK_DEBT_HISTORY, UK_NATIONAL_DEBT_COLUMN)
         try:
             live = ons_series(UK_DEBT_SERIES).rename(UK_DEBT_COLUMN).to_frame()
@@ -627,7 +628,7 @@ def fetch_uk_debt(config: PlotConfig) -> pd.DataFrame | None:
             parts.append(live)
         if history is not None:
             parts.append(history if live is None else history.loc[history.index < live.index[0]])
-    if "net" in config.debt_aggregates:
+    if "net" in chosen:
         try:
             parts.append(ons_series(UK_NET_DEBT_SERIES).rename(UK_NET_DEBT_COLUMN).to_frame())
         except Exception as exc:

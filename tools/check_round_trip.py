@@ -82,6 +82,9 @@ VALUES = (
     # without debt, where they draw nothing; with a measure.
     "--agg:gross,net", "--agg:net", "--uk:agg:net", "--uk:agg:gross,net --agg:net", "--agg:net --d:f",
     "--agg:net --no-debt", "--uk:agg:net -r",
+    # Japan's and Australia's at market value (batch 54.37): for every chart, for one nation, beside the UK's net, with a level.
+    "--nations:jp,au --debt --agg:market", "--nations:jp,au --debt --jp:agg:gross,market", "--nations:gb,jp --debt --agg:net,market",
+    "--nations:ca,jp --debt --agg:market --aus:agg:market", "--nations:jp,au --aus:agg:market --d:f",
     # The levels for one nation (batch 10.5): alone, beside those for every chart, by --interest, the UK's
     # "n" and its missing "p", with a curve given.
     "--cdn:d:fp", "--d:fp --uk:d:f", "--d:fn", "--us:i:f --d:fpm", "--ger:d:pm --uk:d:fn", "--d:p",

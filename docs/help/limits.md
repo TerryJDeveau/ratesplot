@@ -81,7 +81,7 @@ Top and Bottom are in euros, €, with k, m, b or t for thousands to trillions; 
 
 ### Japan
 
-Top and Bottom are in yen, ¥, with k, m, b or t for thousands to trillions; a number alone is billions: `--jp:top:2000t`. Japan's debt is over ¥1,000 trillion (¥1,273.8 trillion in 2026-Q2), so with one of the two set the other falls back to a hundred times the other currencies' figures: ¥1 trillion or ¥10,000 trillion, ¥100 or ¥100 million per person. Another nation's currency is named by its code (USD10t), converted at the chart's End date.
+Top and Bottom are in yen, ¥, with k, m, b or t for thousands to trillions; a number alone is billions: `--jp:top:2000t`. Japan's debt is over ¥1,000 trillion (¥1,300.8 trillion in 2026-Q2), so with one of the two set the other falls back to a hundred times the other currencies' figures: ¥1 trillion or ¥10,000 trillion, ¥100 or ¥100 million per person. Another nation's currency is named by its code (USD10t), converted at the chart's End date.
 
 ### Australia
 

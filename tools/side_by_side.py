@@ -20,7 +20,7 @@ import os
 import re
 import threading
 import time
-from collections.abc import Iterator, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from pathlib import Path
 from typing import TypeVar
 
@@ -30,14 +30,37 @@ _held = threading.local()  # .hosts: the hosts the calling thread is asking (a d
 _POLL_SECONDS = 0.05
 
 
+def _which(part: str) -> tuple[int, int]:
+    """``I/N`` as its two numbers; any other text ends the run, saying what to write."""
+    found = re.fullmatch(r"([1-9]\d*)/([1-9]\d*)", part)
+    if found is None or int(found[1]) > int(found[2]):
+        raise SystemExit(f"--part {part}: write I/N, I from 1 to N (3/8)")
+    return int(found[1]), int(found[2])
+
+
 def part_of(cases: Sequence[T], part: str | None) -> list[T]:
     """Part ``I/N`` of ``cases``: every Nth from the Ith, in their order; all of them with None."""
     if part is None:
         return list(cases)
-    found = re.fullmatch(r"([1-9]\d*)/([1-9]\d*)", part)
-    if found is None or int(found[1]) > int(found[2]):
-        raise SystemExit(f"--part {part}: write I/N, I from 1 to N (3/8)")
-    return list(cases)[int(found[1]) - 1:: int(found[2])]
+    this, parts = _which(part)
+    return list(cases)[this - 1:: parts]
+
+
+def part_by_time(cases: Sequence[T], part: str | None, seconds: Callable[[T], float]) -> list[T]:
+    """Part ``I/N`` of ``cases`` shared so that the parts take about as long, in their order; all of them with None.
+
+    The longest first, each to the part with the least so far (``seconds``, as last measured), so
+    each case is in one part, whatever the measurements.
+    """
+    if part is None:
+        return list(cases)
+    this, parts = _which(part)
+    totals, shares = [0.0] * parts, [set() for _ in range(parts)]
+    for index in sorted(range(len(cases)), key=lambda at: -seconds(cases[at])):
+        least = totals.index(min(totals))
+        totals[least] += seconds(cases[index])
+        shares[least].add(index)
+    return [case for index, case in enumerate(cases) if index in shares[this - 1]]
 
 
 def whole_file(path: Path, body: bytes) -> None:

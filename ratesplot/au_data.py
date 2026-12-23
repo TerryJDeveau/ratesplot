@@ -20,14 +20,23 @@ the one header it documents for its CSV answer (``config.ABS_API_SESSION``):
   daily from 1990-01-23 (F1, ``FIRMMCRTD``), and the interbank overnight cash
   rate as its market rate, daily from 1976-04-07 (``FIRMMCRID``): the table's
   CSV from 2011-01-04, the old .xls history before, baked once as the yields'.
-* Debt (decision 195 (4)): general government's loans and debt securities in
+* Debt at face value, the default (batch 54.37; Terry, 2026-12-23, decision
+  253): the BIS's nominal total credit to general government (loans and debt
+  securities), on FRED (``QAUGANXDCA``), billions of dollars, quarterly from
+  1988-Q2: 1,514.5 at 2026-Q2. The figure is known for each June alone: the
+  BIS works out the quarters between, and may carry the newest on with the
+  IMF's forecasts (its documentation,
+  https://www.bis.org/statistics/totcredit/credgov_doc.pdf, 2026-12-07).
+* Debt at market value (``--aggregate:market``; decision 195 (4)): general
+  government's loans and debt securities in
   the ABS's financial accounts (5232.0, table 28), amounts outstanding at each
   quarter's end, held by all counterparty sectors, $ million, from 1988-Q2:
   one name paper, bonds issued in Australia and offshore, short- and long-term
   loans. Its levels (``--debt:LETTERS``): the national government (table 30)
   and state and local government together (table 32), each consolidated within
   itself, the whole across them (the levels add up to more by their loans
-  to each other: 0.2 % in 2026-Q2, up to 22 % in 1989 and 1990).
+  to each other: 0.2 % in 2026-Q2, up to 22 % in 1989 and 1990), at market
+  value alone.
 * Interest (decision 195 (5)): general government's interest payable on its
   debt (5206.0, table 17, "other interest", leaving out the interest on
   unfunded superannuation), $ million a quarter, from 1959-Q3; its levels'
@@ -72,6 +81,7 @@ from .config import (
     ABS_SITE,
     AU_DEBT_COLUMN,
     AU_INTEREST_COLUMN,
+    AU_MARKET_DEBT_COLUMN,
     COMPONENT_LETTERS,
     DATE_COLUMN,
     GDP_COLUMN,
@@ -82,11 +92,12 @@ from .config import (
     RECENT_PART_UNREVISED,
     PlotConfig,
     component_column,
+    nation_by_key,
 )
 from .de_data import YIELD_HISTORY_ATTR
 from .de_data import _DAILY_FILL_LIMIT  # Germany's daily yields' fill: a longer gap is a break
 from .http import abs_api_get, au_get, au_page_get, downloads_of
-from .us_data import fred_series
+from .us_data import fred_quarter_ends, fred_series
 
 # The baked files of each new source: ``ratesplot/data/rba/CODE.csv`` (the Reserve Bank's tables' CSVs, kept by the
 # daily job), ``rbahist/CODE.csv`` (its old .xls history, baked once), ``abs/KEY.csv`` (the data API's series),
@@ -165,12 +176,15 @@ ABS_SHEETS = {
 # The chart's levels (--debt:LETTERS): the national government, and state and local government together.
 AU_LEVELS = {"f": "_f", "n": "_n"}
 
-# FRED: the World Bank's population, each June 30 (the ABS's June figure), before the ABS's quarters.
+# FRED: the World Bank's population, each June 30 (the ABS's June figure), before the ABS's quarters; general
+# government's debt at face value (the BIS's nominal total credit to it, billions of dollars, batch 54.37).
 AU_POPULATION_SERIES = "POPTOTAUA647NWDB"
+AU_FACE_VALUE_DEBT_SERIES = "QAUGANXDCA"
+_BILLION = 1e9
 
 # The first observation of each input but the yields, for the coverage warning.
 AU_SERIES_EARLIEST = {
-    "Gross debt (ABS financial accounts, quarterly)": pd.Timestamp("1988-06-30"),
+    "Gross debt (quarterly)": pd.Timestamp("1988-06-30"),
     "TTM Nominal GDP (ABS national accounts)": pd.Timestamp("1960-06-30"),
     "TTM Interest Paid (ABS national accounts)": pd.Timestamp("1960-06-30"),
 }
@@ -507,17 +521,35 @@ def sheet_sum(what: str) -> pd.Series:
     return pd.concat(parts, axis=1).sum(axis=1, min_count=len(parts)).dropna() * MILLION
 
 
+@downloads_of("FRED debt")
+def _face_value_debt() -> pd.Series:
+    """General government's debt at face value, in dollars, dated by the quarter's end, from 1988-Q2: the BIS's, on FRED (batch 54.37)."""
+    return fred_quarter_ends(AU_FACE_VALUE_DEBT_SERIES, _BILLION)
+
+
 @downloads_of("ABS government debt")
+def _market_value_debt() -> pd.Series:
+    """General government's loans and debt securities in the ABS's financial accounts, in dollars (decision 195 (4)), quarterly from 1988-Q2."""
+    return sheet_sum("debt")
+
+
 def fetch_debt(config: PlotConfig) -> pd.DataFrame | None:
-    """Return general government's loans and debt securities (decision 195 (4)), quarterly from 1988-Q2; None, with a warning, if not baked."""
+    """Return the chosen aggregate debts of general government (``--aggregate:LIST``, batch 54.37): at face value, the default, and at market value; one whose source fails is left out, with a warning."""
     if not config.include_debt:
         return None
-    try:
-        values = sheet_sum("debt")
-    except Exception as exc:
-        print(f"  Warning: ABS financial accounts (Australian debt) unavailable ({exc}); not drawn.")
-        return None
-    return values.rename(AU_DEBT_COLUMN).to_frame()
+    chosen = nation_by_key("au").view("debt_aggregates", config.debt_aggregates)
+    parts: list[pd.Series] = []
+    for item, column, read, source in (
+        ("gross", AU_DEBT_COLUMN, _face_value_debt, f"FRED {AU_FACE_VALUE_DEBT_SERIES} (Australian debt)"),
+        ("market", AU_MARKET_DEBT_COLUMN, _market_value_debt, "ABS financial accounts (Australian debt at market value)"),
+    ):
+        if item not in chosen:
+            continue
+        try:
+            parts.append(read().rename(column))
+        except Exception as exc:
+            print(f"  Warning: {source} unavailable ({exc}); not drawn.")
+    return pd.concat(parts, axis=1).sort_index() if parts else None
 
 
 @downloads_of("ABS interest paid")
@@ -535,7 +567,9 @@ def fetch_interest(config: PlotConfig) -> pd.DataFrame | None:
 
 @downloads_of("ABS debt and interest by level of government")
 def fetch_components(config: PlotConfig) -> pd.DataFrame | None:
-    """Return debt and interest by level of government (--debt:LETTERS): the national government's, and state and local government's together. A level whose series is not baked is left out, with a warning."""
+    """Return debt and interest by level of government (--debt:LETTERS): the national government's, and state and local government's together; the debt at market value (a note, batch 54.37: at face value there is the total alone). A level whose series is not baked is left out, with a warning."""
+    if config.include_debt:
+        print("  Note: Australia's debt by level of government is at market value; at face value there is only the total.")
     columns: list[pd.Series] = []
     for letter in COMPONENT_LETTERS:
         if letter not in config.components or letter not in AU_LEVELS:

@@ -137,6 +137,9 @@ _GROWTH = {  # id -> (start, freq, first, last), FRED's units
     # Japan's GDP (billions of yen, SAAR) and population (batch 14.3).
     "JPNNGDP": ("1994-01-01", "QS", 500_000.0, 680_000.0),
     "POPTOTJPA647NWDB": ("1960-01-01", "YS", 94_000_000.0, 124_000_000.0),
+    # Japan's and Australia's debt at face value, the BIS's (batch 54.37), billions.
+    "QJPGANXDCA": ("1997-10-01", "QS", 400_000.0, 1_300_000.0),
+    "QAUGANXDCA": ("1988-04-01", "QS", 94.0, 1_515.0),
     # Australia's population before the ABS's quarters (batch 14.3).
     "POPTOTAUA647NWDB": ("1960-01-01", "YS", 10_300_000.0, 27_200_000.0),
 }
