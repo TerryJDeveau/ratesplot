@@ -65,6 +65,10 @@ once a day: met by a ZIP's address (``http.CHALLENGED_APART``) it is the ZIP's o
 asked again in the drawing and not marked down for the day; met by any other of its addresses, the
 host is asked nothing more and marked down.
 
+Then a drawing left behind, its choices changed (54.9, decision 216): the request under way finishes and is kept, those
+waiting their turn or yet to come are not made, no copy or warning stands for them and no host is marked; a request to be
+asked once more is not; another drawing waiting for a stopped one's request makes it.
+
 Then how long a download answers in place of its request (54.22, decisions 233 and 235), on the addresses the program
 asks: 61 minutes on, the ECB's monthly mortgage rates and the Bundesbank's monthly series not asked again (their addresses
 name the frequency), the same hosts' daily ones asked; the same through a Refresh, for the downloads kept in the process and
@@ -93,6 +97,7 @@ import time
 from collections import Counter
 from pathlib import Path
 from types import SimpleNamespace
+from typing import Callable
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -636,6 +641,118 @@ def check_challenged_apart(server: Server) -> None:
         http._down_today.pop(host, None)
 
 
+def check_left_behind(server: Server) -> None:
+    """54.9: a drawing whose choices have changed makes no more requests, and its stop is no source's failure."""
+    host = f"127.0.0.1:{server.port}"
+
+    def reader(address: str) -> Callable[[], str]:
+        """A task that reads ``address`` as the sources' readers do, any ``Exception`` drawn from what is held."""
+
+        def read() -> str:
+            try:
+                return via_requests(address).text
+            except Exception as exc:  # noqa: BLE001 - what a stop must not be taken for
+                return f"taken for a failure: {exc}"
+
+        return read
+
+    def left(tasks: list[Callable[[], str]], after: threading.Event, drawings: list) -> tuple[str, str]:
+        """Draw ``tasks`` side by side, the drawing left behind once ``after`` is set; return (how it ended, its log)."""
+        stopped, printed = threading.Event(), io.StringIO()
+        threading.Thread(target=lambda: after.wait(5) and stopped.set(), daemon=True).start()
+        try:
+            with contextlib.redirect_stdout(printed), http.drawing_downloads(stopped=stopped) as drawing:
+                drawings.append(drawing)
+                ended = str(http.in_parallel(tasks))
+        except http.DrawingStopped:
+            ended = "stopped"
+        return ended, printed.getvalue()
+
+    kept = http._copies_folder
+    try:
+        http.enable_download_cache()
+        server.asked.clear()
+        server.arrived.clear()
+        drawings: list = []
+
+        def later() -> str:
+            server.arrived.wait(5)  # the slow request has the host's turn
+            return reader(server.url("ok"))()
+
+        # A last good copy of the request never made: it must not be drawn.
+        http._copies_folder = temp_folders.make("check_requests_left")
+        ok_key = ("canadian", server.url("ok"), ())
+        http._keep_copy(ok_key, "its last good copy")
+        http._reused_not_before = time.time() + 1  # the copy too old to answer in place of the request
+        ended, log = left([reader(server.url("slow")), later, later], server.arrived, drawings)
+        check("a drawing left behind: the request under way finishes, those waiting their turn are not made",
+              ended == "stopped" and server.asked == Counter(slow=1), (ended, dict(server.asked)))
+        check("... no failure noted, no copy used, no host unavailable or marked, nothing left under way",
+              not drawings[0].failed and not drawings[0].copies and not drawings[0].unavailable and not http._under_way
+              and host not in http._down_today and "Warning" not in log and http.NOT_DRAWN not in log, (drawings[0].failed, log))
+        server.asked.clear()
+        with contextlib.redirect_stdout(io.StringIO()), http.drawing_downloads():
+            answers = http.in_parallel([reader(server.url("slow")), reader(server.url("ok"))])
+        check("... the next drawing finds what it downloaded, and asks the rest",
+              server.asked == Counter(ok=1) and all("1.5" in answer for answer in answers), (dict(server.asked), answers))
+
+        # Asked once more after a server's error: not once the drawing is left behind.
+        http._download_cache = {}
+        server.asked.clear()
+        server.arrived.clear()
+        wait_seconds, http.RETRY_WAIT_SECONDS = http.RETRY_WAIT_SECONDS, 0.3
+        try:
+            ended, log = left([reader(server.url("503"))], server.arrived, drawings)
+        finally:
+            http.RETRY_WAIT_SECONDS = wait_seconds
+        check("... a request to be asked once more is not", ended == "stopped" and server.asked["503"] == 1, (ended, dict(server.asked)))
+
+        # Another drawing (another visitor's) waiting for the stopped one's request makes it itself.
+        http._download_cache = {}
+        server.asked.clear()
+        server.arrived.clear()
+        joined, outcome = threading.Event(), []
+
+        def another() -> None:
+            joined.wait(5)
+            with http.drawing_downloads():
+                outcome.append(reader(server.url("ok"))())
+
+        def asks_then_left() -> str:
+            server.arrived.wait(5)
+            joined.set()  # its request is begun below, waiting for the host's turn behind the slow one
+            return reader(server.url("ok"))()
+
+        thread = threading.Thread(target=another)
+        with contextlib.redirect_stdout(io.StringIO()):
+            thread.start()
+            ended, _log = left([reader(server.url("slow")), asks_then_left], joined, drawings)
+            thread.join(10)
+        check("... another drawing waiting for that request makes it, once", ended == "stopped" and server.asked["ok"] == 1
+              and len(outcome) == 1 and "1.5" in outcome[0], (ended, dict(server.asked), outcome))
+
+        # FRED's series asked together: those waiting are forgotten, and the next drawing asks them.
+        http._download_cache = {}
+        http.FRED_CSV_URL = server.url("ok")
+        since = pd.Timestamp("2026-01-01")
+        stopped = threading.Event()
+        stopped.set()
+        server.asked.clear()
+        try:
+            with contextlib.redirect_stdout(io.StringIO()), http.drawing_downloads(stopped=stopped):
+                http.fetch_fred_together([("X_1", since), ("X_2", since)])
+            ended = "ended"
+        except http.DrawingStopped:
+            ended = "stopped"
+        check("... FRED's series asked together: none asked, none left waiting",
+              ended == "stopped" and not server.asked and not http._fred_waiting, (ended, dict(server.asked), http._fred_waiting))
+        with contextlib.redirect_stdout(io.StringIO()), http.drawing_downloads(stopped=threading.Event()):
+            answer = reader(server.url("ok"))()
+        check("a drawing not left behind draws as ever", "1.5" in answer, answer)
+    finally:
+        http._copies_folder, http._download_cache, http._reused_not_before = kept, None, 0.0
+
+
 def _asked_keys() -> dict[str, tuple[tuple, bool, bool]]:
     """Requests as the program makes them, by what they are: (cache key, whether its source publishes monthly or slower, whether six hours is its span)."""
 
@@ -744,6 +861,7 @@ def main() -> int:
         "webstat": lambda: check_webstat(server), "fred_api": lambda: check_fred_api(server),
         "bake": lambda: check_published_bake(server), "treasury": lambda: check_treasury(server),
         "challenged": lambda: check_challenged_apart(server), "spans": check_spans,
+        "left": lambda: check_left_behind(server),
     }
     asked_for = next((each.split("=", 1)[1].split(",") for each in sys.argv[1:] if each.startswith("--only=")), list(groups))
     for name in asked_for:

@@ -725,6 +725,8 @@ class _Drawing:
     unread: dict[str, pd.Timestamp] = field(default_factory=dict)
     # The groups of downloads named once for the whole drawing, by label (``downloads_of``'s ``once``).
     groups_once: dict[str, _Group] = field(default_factory=dict)
+    # Set by the front end once the choices drawn have changed (batch 54.9, ``stop_if_left_behind``); None: never stopped.
+    stopped: threading.Event | None = None
 
     def copies_used(self) -> list[str]:
         """The sources drawn from their last good copies, each with the copy's date: "FRED Treasury yields (2026-10-21 18:30 UTC)"."""
@@ -734,8 +736,61 @@ class _Drawing:
         """Source ``name``'s record for failure ``why`` (made at its first use); the caller holds ``lock``."""
         return self.fallbacks.setdefault((name, why), _Fallback())
 
+    def write_closing_lines(self) -> None:
+        """The drawing's last lines in the log (``drawing_downloads``): a warning for each source that failed, the copies and the downloads used again."""
+        for (name, why), fallback in self.fallbacks.items():
+            self.write(fallback.warning(name, why))
+        if self.reused_copies:  # batch 54.8 (b), safeguard 3: named, with the oldest's time
+            labels = sorted(self.reused_copies, key=self.reused_copies.__getitem__)
+            self.write(
+                f"Copies kept on disk used again, each younger than its source's span (an hour; six for a monthly or "
+                f"quarterly source), the oldest downloaded {_utc_text(self.reused_copies[labels[0]])}: {'; '.join(labels)}\n"
+            )
+        if self.reused:
+            oldest = datetime.fromtimestamp(min(self.reused.values()), timezone.utc)
+            # Always with its date, as the download lines are (Terry, 2026-10-24,
+            # batch 24.3): with the time alone on the day it was, a saved log
+            # read wrong where the date changed partway down, since the date was
+            # judged against today, not against the lines above it.
+            count = len(self.reused)
+            self.write(
+                f"Reused {count} earlier download{'' if count == 1 else 's'}, the oldest from {oldest:%Y-%m-%d %H:%M:%S} UTC\n"
+            )
+
 
 _log_state = threading.local()  # .groups: list[_Group]; .drawing: _Drawing | None
+
+
+# ---------------------------------------------------------------------------
+# A drawing left behind (batch 54.9)
+# ---------------------------------------------------------------------------
+# Terry, 2026-12-15 (decision 216): "if data is queued for download, but the
+# user ticks a box (or makes some other change) that means that data isn't
+# needed after all, does the pending download queue get edited so time isn't
+# wasted downloading data when the user has already moved on from that
+# request?" It did not: the window drew every chart of the old choices before
+# the new ones, and the page stopped only between charts, its downloads all
+# made. Now a drawing whose choices have changed stops before its next request
+# and between charts. A request already sent finishes, and is kept, as every
+# download made is: the next drawing often wants it.
+#
+# The stop is no source's failure: no last good copy or bake drawn for it, no
+# host marked down, no NOT DRAWN line, nothing taught to the wait line. About
+# a hundred readers catch ``Exception`` to draw a source's failure from what
+# is held, so the stop is not one (``DrawingStopped`` is a ``BaseException``,
+# as Streamlit's own stop of a page's run is): it passes them all, and
+# ``in_parallel`` carries it from its threads to the drawing's own.
+
+
+class DrawingStopped(BaseException):
+    """The calling thread's drawing has been left behind by its front end: raised in place of its next request, caught by its worker alone (above)."""
+
+
+def stop_if_left_behind() -> None:
+    """Raise ``DrawingStopped`` if the calling thread's drawing has been left behind (``drawing_downloads``'s ``stopped``)."""
+    drawing = getattr(_log_state, "drawing", None)
+    if drawing is not None and drawing.stopped is not None and drawing.stopped.is_set():
+        raise DrawingStopped("the choices drawn have changed")
 
 
 def _groups() -> list[_Group]:
@@ -838,10 +893,13 @@ def note_unread(url: str, last: pd.Timestamp) -> None:
 
 
 @contextlib.contextmanager
-def drawing_downloads(handed: Mapping[str, HandedOver] | None = None) -> Iterator[_Drawing]:
+def drawing_downloads(handed: Mapping[str, HandedOver] | None = None, stopped: threading.Event | None = None) -> Iterator[_Drawing]:
     """Log the downloads of one drawing (see above), and end with how many earlier ones it reused.
 
     ``handed``: the answers the visitor's browser read (``handed_over``).
+    ``stopped``: set by the front end once the choices drawn have changed; the
+    drawing then stops before its next request (``DrawingStopped``, batch
+    54.9), and none of its closing lines is written: they say what was drawn.
 
     The window's worker, a web visitor's drawing and the command line's
     run each wrap their whole drawing in this, the trial pass included;
@@ -859,31 +917,19 @@ def drawing_downloads(handed: Mapping[str, HandedOver] | None = None) -> Iterato
     yielded, so the window and the page can name the copies too
     (``_Drawing.copies_used``).
     """
-    drawing = _Drawing(write=current_writer(), began=time.monotonic(), handed=handed or {})
+    drawing = _Drawing(write=current_writer(), began=time.monotonic(), handed=handed or {}, stopped=stopped)
     previous = getattr(_log_state, "drawing", None)
     _log_state.drawing = drawing
+    left_behind = False
     try:
         yield drawing
+    except DrawingStopped:
+        left_behind = True
+        raise
     finally:
         _log_state.drawing = previous
-        for (name, why), fallback in drawing.fallbacks.items():
-            drawing.write(fallback.warning(name, why))
-        if drawing.reused_copies:  # batch 54.8 (b), safeguard 3: named, with the oldest's time
-            labels = sorted(drawing.reused_copies, key=drawing.reused_copies.__getitem__)
-            drawing.write(
-                f"Copies kept on disk used again, each younger than its source's span (an hour; six for a monthly or "
-                f"quarterly source), the oldest downloaded {_utc_text(drawing.reused_copies[labels[0]])}: {'; '.join(labels)}\n"
-            )
-        if drawing.reused:
-            oldest = datetime.fromtimestamp(min(drawing.reused.values()), timezone.utc)
-            # Always with its date, as the download lines are (Terry, 2026-10-24,
-            # batch 24.3): with the time alone on the day it was, a saved log
-            # read wrong where the date changed partway down, since the date was
-            # judged against today, not against the lines above it.
-            count = len(drawing.reused)
-            drawing.write(
-                f"Reused {count} earlier download{'' if count == 1 else 's'}, the oldest from {oldest:%Y-%m-%d %H:%M:%S} UTC\n"
-            )
+        if not left_behind:
+            drawing.write_closing_lines()
 
 
 def in_parallel(tasks: Sequence[Callable[[], T]]) -> list[T | Exception]:
@@ -898,17 +944,22 @@ def in_parallel(tasks: Sequence[Callable[[], T]]) -> list[T | Exception]:
     written where the calling thread's output goes once every task has
     ended, task by task in the order given, so the log reads as if they had
     run one after another. A task's exception is returned, not raised: the
-    caller decides what it means.
+    caller decides what it means. A drawing left behind (``DrawingStopped``,
+    batch 54.9) is raised here, once every task has ended: each stops at its
+    own next request.
     """
     drawing = getattr(_log_state, "drawing", None)
     printed: list[list[str]] = [[] for _ in tasks]
     outcomes: list[T | Exception | None] = [None] * len(tasks)
+    stops: list[DrawingStopped] = []
 
     def run(index: int) -> None:
         _log_state.drawing = drawing
         try:
             with this_thread_output_to(printed[index].append):
                 outcomes[index] = tasks[index]()
+        except DrawingStopped as stop:
+            stops.append(stop)
         except Exception as exc:
             outcomes[index] = exc
         finally:
@@ -919,6 +970,8 @@ def in_parallel(tasks: Sequence[Callable[[], T]]) -> list[T | Exception]:
         thread.start()
     for thread in threads:
         thread.join()
+    if stops:
+        raise stops[0].with_traceback(None)
     for text in printed:
         print("".join(text), end="")
     return outcomes  # type: ignore[return-value]  (every task has ended: no None is left)
@@ -1218,6 +1271,7 @@ def _failed_before(key: tuple) -> Exception | None:
 
 def _downloaded(key: tuple, download: Callable[[], T]) -> T:
     """Make ``key``'s request (``_cached``): its time noted for the wait line, its answer kept on disk (the last good copies) and in this process."""
+    stop_if_left_behind()  # another thread's request waited for, perhaps, before this one is made
     drawing = getattr(_log_state, "drawing", None)
     began = time.monotonic()
     turns_before = getattr(_log_state, "turns", 0.0)
@@ -1265,7 +1319,11 @@ def _cached(key: tuple, download: Callable[[], T]) -> T:
     unavailable in the drawing (batch 19.3, ``host_turn``): its failure is
     raised at once, before the download is logged, and the request's copy
     returned if it has one, as if the request itself had failed.
+
+    A drawing left behind stops here (batch 54.9, ``stop_if_left_behind``),
+    whether the request would be made or is kept.
     """
+    stop_if_left_behind()
     drawing = getattr(_log_state, "drawing", None)
     nation = getattr(_log_state, "nation", None)
     if drawing is not None and nation is not None:
@@ -1437,6 +1495,9 @@ def host_turn(url: str, answered: threading.Event | None = None) -> Iterator[boo
     this thread waits, it ends the wait without the turn, what was waited
     for having come in another thread's request. Yields True with the turn,
     False without it.
+
+    A drawing left behind while it waited makes no request (batch 54.9):
+    ``DrawingStopped`` in the turn's place, the host let go for the next.
     """
     host = urlsplit(url).netloc
     with _host_locks_lock:
@@ -1458,6 +1519,7 @@ def host_turn(url: str, answered: threading.Event | None = None) -> Iterator[boo
     try:
         # The time waited here is another request's, not this one's (``_cached``, for the wait line).
         _log_state.turns = getattr(_log_state, "turns", 0.0) + time.monotonic() - waiting_since
+        stop_if_left_behind()
         down = drawing.unavailable.get(host) if drawing is not None else None
         if down is not None:
             # With this call's traceback only, as ``_cached`` raises a request's earlier failure.
@@ -1583,6 +1645,7 @@ def _with_retries(describe: str, attempt_once: Callable[[], T]) -> T:
             raise
         print(f"  {describe} failed ({failure}); asked once more in {RETRY_WAIT_SECONDS} s …")
     time.sleep(RETRY_WAIT_SECONDS)
+    stop_if_left_behind()
     return attempt_once()
 
 
@@ -2336,6 +2399,7 @@ def _fred_answer(asked: _FredAsked) -> pd.DataFrame:
 def _ask_fred(batch: list[_FredAsked]) -> None:
     """Ask FRED for ``batch`` in one request, in the calling thread's turn: each one's answer or failure set, the first's failure raised."""
     first = batch[0]
+    first.by_another = False  # whatever a request stopped before its answer (``DrawingStopped``) had marked it
     log_download(f"FRED {first.series_id}")
     began = time.time()
     for asked in batch[1:]:
