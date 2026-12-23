@@ -84,6 +84,7 @@ from ratesplot.bake import (  # noqa: E402
     bake_changes,
     bake_ecb_history,
     bake_eurostat_history,
+    bake_frankfurter_history,
     bake_fred_history,
     bake_imf_history,
     bake_mof_history,
@@ -95,6 +96,7 @@ from ratesplot.bake import (  # noqa: E402
     bake_statcan_history,
     bake_treasury_history,
     bake_webstat_history,
+    bake_worldbank_history,
     bake_us_archives,
     baked_census_debt,
     census_years_listed,
@@ -126,6 +128,10 @@ LIVE_BAKES = {
     "rba": ("Reserve Bank of Australia", bake_rba_history),
     "abs": ("ABS", bake_abs_history),
     "absxl": ("ABS spreadsheets", bake_absxl_history),
+    # Gold and silver (54.13): each day's from Frankfurter, each month's from the World Bank; the U.S. Geological
+    # Survey's old silver (usgs) no longer changes and is not baked here.
+    "frankfurter": ("Frankfurter", bake_frankfurter_history),
+    "worldbank": ("World Bank", bake_worldbank_history),
 }
 # The U.S. Census's state and local debt (23.3): a data module, not a file per series; its two
 # levels reported as two series of it. Their "source" sends them to review (``destination``).

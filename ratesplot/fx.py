@@ -83,20 +83,28 @@ Batch 14.2 (--fx) draws the rates themselves: ``units_per_unit``, one
 currency's units per unit of another on every date either source has, built
 from the same series as ``rate``, so that each point drawn is the rate a
 limit would be converted at on its date.
+
+Gold and silver (54.13 and 54.14, 10.0) are currencies here too, XAU and XAG,
+a unit one troy ounce: units per U.S. dollar are ounces, the inverse of
+``metals.prices``. A chart that draws a metal's price gives the prices of
+the moment (``quotes``, ``metals.quotes_of_the_moment``), which are drawn on
+their day; a rate asked for a conversion takes the last daily price, as it
+takes the last daily rate of a currency.
 """
 
 from __future__ import annotations
 
 import functools
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 
 import pandas as pd
 
 from .cdn_archive_data import EMBEDDED_CDN_PER_USD_HISTORY
 from .cdn_data import valet_group_download
-from .config import DATE_COLUMN, DEM_PER_EUR
+from .config import DATE_COLUMN, DEM_PER_EUR, METAL_CODES
 from .http import downloads_of, warn_once
+from .metals import MetalQuote, price_source, prices
 from .uk_archive_data import (
     EMBEDDED_UK_CAD_PER_GBP_HISTORY,
     EMBEDDED_UK_DEM_PER_GBP_HISTORY,
@@ -316,6 +324,9 @@ def units_per_usd(currency: str, on: pd.Timestamp) -> Rate | None:
     """
     if currency == "USD":
         return Rate(1.0, on, "")
+    if currency in METAL_CODES:
+        price = _latest_value(prices(currency, on), on, "")
+        return None if price is None else Rate(1.0 / price.value, price.dated, price_source(currency, price.dated))
     found = _from_fred(currency, on)
     if found is not None:
         # Only a date FRED has no rate for (a weekend, a holiday, or past its last day) can be past its last day: FRED
@@ -377,7 +388,9 @@ def _from_fred_history(currency: str) -> list[pd.Series]:
     raise ValueError(f"no exchange rate for {currency!r}")
 
 
-def units_per_usd_history(currency: str, until: pd.Timestamp | None = None) -> pd.Series:
+def units_per_usd_history(
+    currency: str, until: pd.Timestamp | None = None, quotes: Mapping[str, MetalQuote] | None = None
+) -> pd.Series:
     """Return ``currency``'s units per U.S. dollar on every date its sources give one, oldest first (batch 14.2).
 
     ``units_per_usd``'s sources joined, newest first: each is read only
@@ -385,8 +398,12 @@ def units_per_usd_history(currency: str, until: pd.Timestamp | None = None) -> p
     ``units_per_usd`` gives on it. A monthly or yearly average is dated by its
     period's first day, as the older sources are. With ``until`` past FRED's
     last day, Valet's days after it are added, to ``until`` (batch 51.1); no
-    ``until``, or one FRED reaches, asks Valet nothing.
+    ``until``, or one FRED reaches, asks Valet nothing. A metal's ounces per
+    dollar are its prices' inverse, its price of the moment among them where
+    ``quotes`` has one.
     """
+    if currency in METAL_CODES:
+        return 1.0 / prices(currency, until, (quotes or {}).get(currency))
     joined: pd.Series | None = None
     for part in [*_from_fred_history(currency), *(older.values for older in _older(currency))]:
         part = part.dropna().sort_index()
@@ -402,7 +419,9 @@ def units_per_usd_history(currency: str, until: pd.Timestamp | None = None) -> p
     return joined.rename(None).rename_axis(None)
 
 
-def units_per_unit(own: str, other: str, until: pd.Timestamp | None = None) -> pd.Series:
+def units_per_unit(
+    own: str, other: str, until: pd.Timestamp | None = None, quotes: Mapping[str, MetalQuote] | None = None
+) -> pd.Series:
     """Return the units of currency ``own`` one unit of ``other`` was worth, by date, from the first date both have a rate (batch 14.2, --fx).
 
     Through the U.S. dollar, as ``rate`` takes it: on each date either
@@ -410,16 +429,17 @@ def units_per_unit(own: str, other: str, until: pd.Timestamp | None = None) -> p
     daily rate and a monthly average (the mark's, before the euro's daily
     rate in 1999) changes with each. "CAD per USD": ``units_per_unit("CAD",
     "USD")``. ``until``, the chart's End: Valet's days after FRED's last
-    added to it (``units_per_usd_history``, batch 51.1).
+    added to it (``units_per_usd_history``, batch 51.1). ``quotes``: the
+    metals' prices of the moment, for a chart that draws them.
     """
     if own == other:
         raise ValueError(f"no exchange rate of {own!r} with itself")
     if other == "USD":
-        return units_per_usd_history(own, until)
-    per_other = units_per_usd_history(other, until)
+        return units_per_usd_history(own, until, quotes)
+    per_other = units_per_usd_history(other, until, quotes)
     if own == "USD":
         return (1.0 / per_other).rename(None)
-    per_own = units_per_usd_history(own, until)
+    per_own = units_per_usd_history(own, until, quotes)
     if per_own.empty or per_other.empty:
         return pd.Series(dtype=float)
     dates = per_own.index.union(per_other.index)
