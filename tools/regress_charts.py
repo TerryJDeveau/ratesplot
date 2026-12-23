@@ -917,6 +917,8 @@ CASES: dict[str, list[str]] = {
     "cmp_each_base": ["--no-label", "--na:ca,us,gb", "--com:debt", "--base:de", "--no-end-rates", "-s:2000"],
     "cmp_each_gdp_ttm": ["--na:ca,us,gb,jp", "--com:gdp", "--ttm", "--no-end-rates", "-l", "-s:2005"],
     "cmp_each_current": ["--na:ca,gb,de", "--com:current", "--master:cad", "--no-end-rates", "-l", "-s:2005"],
+    # Batch 54.28: segments under a month, labelled with their own rise, the legend saying so.
+    "cmp_fx_reg_short": ["--no-label", "--na:us,gb,jp", "--com:fx", "--reg", "-s:2026-01-02"],
 }
 
 

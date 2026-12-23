@@ -12,7 +12,10 @@ compound annual rate instead, 100 (e^b - 1), which is what the curve grew
 by, on average, in each year of it (Terry asked for it on 2026-09-29): a
 slope of 30.0 %/yr is 35.0 %/yr compounded. A shorter piece keeps the
 slope: compounding a few months' growth into a year's would be
-extrapolation (``rate_text``).
+extrapolation (``rate_text``). One whose observations span less than a
+month is labelled with its own rise, "+2.6%", with no "/yr" (batch 54.28,
+decision 254): the euro's 11 days of 2026-02-26 to 03-09 were a rise of
+2.6 %, not a growth of 92 % a year; the legend's entry then says so.
 
 What is fitted
 --------------
@@ -103,6 +106,9 @@ _DAYS_PER_YEAR = 365.25
 # ones, span a year: 365 days, or 366 across a 29 February. Counted in whole
 # days, since 365 days is only 0.9993 of the 365.25-day years of ``x``.
 _COMPOUND_MIN_DAYS = 365
+# A piece spanning fewer days than this, the shortest month, is labelled with its own rise (54.28): two monthly figures,
+# 28 to 31 days apart, keep the yearly rate.
+_OWN_RISE_DAYS = 28
 # The circuit breaker (batch 8.3): a piece is short when its observations
 # span fewer days than this (a year, as for the compound rate: a shorter
 # piece measures little more than monthly figures' seasons), or than this
@@ -130,6 +136,7 @@ _ALPHA = 0.5
 _LINE_WIDTH_PT = 8.0
 _ZORDER = 1.5
 LEGEND_LABEL = "Regression segments, growth in %/yr"
+LEGEND_LABEL_OWN_RISE = f"{LEGEND_LABEL} (in % under a month)"  # where a piece is labelled with its own rise
 
 # The labels, in points before PlotConfig.font_scale: size, gap between the
 # piece's edge and the text, and the white halo that keeps grid lines out of
@@ -194,6 +201,7 @@ class RateLabel:
     piece: Line2D  # the pale line; its two points are the piece's ends
     text: str
     color: object  # the curve's own colour
+    own_rise: bool = False  # the text its own rise in %, not a yearly rate (``_OWN_RISE_DAYS``)
 
 
 # ---------------------------------------------------------------------------
@@ -468,18 +476,24 @@ def _span_text(days: float) -> str:
 
 
 def rate_text(slope: float, span_days: int) -> str:
-    """Write a piece's growth as %/yr with one decimal and its sign: ``+6.8%/yr``, ``−1.2%/yr``.
+    """Write a piece's growth as %/yr with one decimal and its sign: ``+6.8%/yr``, ``−1.2%/yr``; one under a month's as its own rise, ``+2.6%``.
 
     ``slope`` is in ln units per year, and ``span_days`` the days from the
     piece's first observation to its last. Over ``_COMPOUND_MIN_DAYS`` or
     more the rate is compounded, 100 (e^slope - 1); over fewer it is the
-    slope itself, 100 slope.
+    slope itself, 100 slope; over fewer than ``_OWN_RISE_DAYS`` what the
+    fitted line rises by from the one observation to the other (54.28).
     """
-    rate = math.expm1(slope) if span_days >= _COMPOUND_MIN_DAYS else slope
-    percent = round(100.0 * rate, 1)
+    own_rise = span_days < _OWN_RISE_DAYS
+    if own_rise:
+        growth = math.expm1(slope * span_days / _DAYS_PER_YEAR)
+    else:
+        growth = math.expm1(slope) if span_days >= _COMPOUND_MIN_DAYS else slope
+    percent = round(100.0 * growth, 1)
+    unit = "%" if own_rise else "%/yr"
     if percent == 0:
-        return "0.0%/yr"
-    return f"{percent:+.1f}%/yr".replace("-", "\N{MINUS SIGN}")
+        return f"0.0{unit}"
+    return f"{percent:+.1f}{unit}".replace("-", "\N{MINUS SIGN}")
 
 
 # ---------------------------------------------------------------------------
@@ -501,9 +515,10 @@ def _piece_style(color, config: PlotConfig) -> dict:
     }
 
 
-def legend_entry(config: PlotConfig) -> Line2D:
-    """The one legend entry for all the pieces: a grey piece and what the labels are."""
-    return Line2D([], [], label=LEGEND_LABEL, **_piece_style("black", config))
+def legend_entry(config: PlotConfig, labels: Iterable[RateLabel]) -> Line2D:
+    """The one legend entry for all the pieces: a grey piece and what their ``labels`` are."""
+    words = LEGEND_LABEL_OWN_RISE if any(label.own_rise for label in labels) else LEGEND_LABEL
+    return Line2D([], [], label=words, **_piece_style("black", config))
 
 
 def add_regression_segments(
@@ -551,7 +566,7 @@ def add_regression_segments(
                 **_piece_style(line.get_color(), config),
             )
             span_days = (dates[piece.last] - dates[piece.first]).days
-            labels.append(RateLabel(drawn, rate_text(piece.slope, span_days), line.get_color()))
+            labels.append(RateLabel(drawn, rate_text(piece.slope, span_days), line.get_color(), own_rise=span_days < _OWN_RISE_DAYS))
     return labels
 
 

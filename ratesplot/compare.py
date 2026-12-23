@@ -165,7 +165,6 @@ from .config import (
     NATION_UNIT_FIELDS,
     PROJECTION_ALPHA,
     PROJECTION_KEY_COLOR,
-    PROJECTION_LABEL,
     PAYMENTS_CREDITS_COLUMN,
     PAYMENTS_DEBITS_COLUMN,
     PROJECTION_LABEL_PREFIX,
@@ -187,6 +186,7 @@ from .config import (
     each_dates_rate,
     measure_title_suffix,
     nation_by_key,
+    projection_label,
     years_to_come_label,
 )
 from .export import DENSITY_AXIS, FX_AXIS_PREFIX, YIELD_AXIS, mark_amounts_currency, mark_dates_only, mark_price_base, mark_series, series_of
@@ -195,7 +195,7 @@ from .fx import fred_ahead_for, units_per_unit
 from .hover import attach as attach_hover
 from .hover import remark as remark_reading
 from .land import population_density
-from .latest import PROJECTION_ATTR, QUOTE_TIME_ATTR
+from .latest import LEVEL_ATTR, PROJECTION_ATTR, QUOTE_TIME_ATTR
 from .legend import finish_legend_and_title
 from .measures import PRICE_BASE_ATTR
 from .plotting import (
@@ -433,6 +433,7 @@ class _Drawn:
     frame: pd.DataFrame | None = None  # the frame --reg fits ``fitted`` from
     projected: dict = field(default_factory=dict)  # column -> its data's last date (--projections)
     projection_drawn: bool = False  # a projection to today drawn faint: the legend's grey entry says what it is
+    held_level: bool = False  # that projection a debt's held level at its last figure (54.25, ``latest.LEVEL_ATTR``)
     pairs: list = field(default_factory=list)  # a rate's (line, RateCurve), as ``plotting.add_rate_lines`` gives them
     artists: set = field(default_factory=set)  # every line and band it drew (batch 26.3: each made a difference from the base's)
 
@@ -650,9 +651,10 @@ def draw_compare(ax_yield: Axes, config: PlotConfig) -> None:
         ))
     if any(curve.projection_drawn for curve in drawn):
         width = max(style["linewidth"] for style in MACRO_PLOT_STYLES.values()) * measured.line_scale
-        handles.append(Line2D([], [], color=PROJECTION_KEY_COLOR, linewidth=width, alpha=PROJECTION_ALPHA, label=PROJECTION_LABEL))
+        words = projection_label(frozenset(), level=any(curve.held_level for curve in drawn))
+        handles.append(Line2D([], [], color=PROJECTION_KEY_COLOR, linewidth=width, alpha=PROJECTION_ALPHA, label=words))
     if rate_labels:
-        handles.append(regression_legend_entry(measured))
+        handles.append(regression_legend_entry(measured, rate_labels))
     quote_time = max(quotes) if quotes else None
     if quote_time is not None:
         mark_quote_time(figure, quote_time, MARKET_TIMEZONE)
@@ -778,7 +780,8 @@ def _draw_amount(
         for line, column in lines
     ]
     return _Drawn(nation, [lines[0][0]], end_labels, own, fitted=lines, frame=macro, projected=projected,
-                  projection_drawn=any(column in projected for _line, column in lines))
+                  projection_drawn=any(column in projected for _line, column in lines),
+                  held_level=any(column in macro.attrs.get(LEVEL_ATTR, []) for _line, column in lines))
 
 
 def _draw_balance(ax: Axes, macro: pd.DataFrame, own: PlotConfig, nation: Nation, currency: str | None) -> _Drawn | None:
