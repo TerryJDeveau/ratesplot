@@ -67,7 +67,7 @@ from .config import (
     RECENT_PART_UNREVISED,
     WORLD_BANK_COMMODITY_PAGE,
 )
-from .http import metals_get, warn_once
+from .http import downloads_of, metals_get, warn_once
 from .metal_quotes import MetalQuote
 from .uk_archive_data import EMBEDDED_UK_USD_PER_GBP_HISTORY
 from .uk_data import BOE_BAKED_SOURCE
@@ -180,12 +180,14 @@ def _daily(metal: str) -> pd.Series:
     def fetch(start: pd.Timestamp | None) -> pd.Series:
         start = FRANKFURTER_FROM[metal] if start is None else start
         try:
-            return frankfurter_download(metal, start)
+            with downloads_of(f"{METAL_NAMES[metal].lower()}'s daily price since the bake, Frankfurter"):
+                return frankfurter_download(metal, start)
         except Exception as exc:  # noqa: BLE001 - any failure: the second source, where there is one
             if metal != "XAU":
                 raise
             try:
-                values = _nbp_gold(start)
+                with downloads_of("gold's daily price since the bake, Poland's central bank"):
+                    values = _nbp_gold(start)
             except Exception:  # noqa: BLE001 - neither answers: Frankfurter's failure is the one to say
                 raise exc from None
             warn_once(f"  Warning: Frankfurter's gold prices unavailable ({exc}); Poland's central bank's since the last bake.")
