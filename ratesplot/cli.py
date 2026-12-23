@@ -358,8 +358,8 @@ def keep_saving(again: Callable[[], PlotConfig], files: export.SavedFiles, not_d
                 print(f"--- automatic refresh, {datetime.now():%Y-%m-%d %H:%M:%S}")
                 if not ticker.due(config):
                     continue
-                dropped = forget_old_downloads()
-                print(f"The latest quotes, and {dropped} download(s) over an hour old fetched again.")
+                said = forget_old_downloads()
+                print(f"{said[0].upper()}{said[1:]}.")
                 not_drawn = save_charts(config, files)
     except KeyboardInterrupt:
         print("Automatic refresh ended (Ctrl-C).")

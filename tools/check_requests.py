@@ -65,9 +65,15 @@ once a day: met by a ZIP's address (``http.CHALLENGED_APART``) it is the ZIP's o
 asked again in the drawing and not marked down for the day; met by any other of its addresses, the
 host is asked nothing more and marked down.
 
+Then how long a download answers in place of its request (54.22, decisions 233 and 235), on the addresses the program
+asks: 61 minutes on, the ECB's monthly mortgage rates and the Bundesbank's monthly series not asked again (their addresses
+name the frequency), the same hosts' daily ones asked; the same through a Refresh, for the downloads kept in the process and
+the copies on disk alike; six hours on, every one asked.
+
 Usage (from the project root)::
 
     python tools/check_requests.py
+    python tools/check_requests.py --only=spans,shared     # some of its groups (``main``): they stand apart
 
 Exit code 1 if any check fails. No network beyond this machine.
 """
@@ -77,6 +83,7 @@ from __future__ import annotations
 import contextlib
 import io
 import json
+import os
 import pickle
 import socket
 import struct
@@ -92,7 +99,8 @@ sys.path.insert(0, str(ROOT))
 
 import pandas as pd  # noqa: E402
 
-from ratesplot import baked, cdn_data, config, http, latest, us_data  # noqa: E402
+import temp_folders  # noqa: E402
+from ratesplot import baked, cdn_data, config, de_data, http, latest, rates, us_data  # noqa: E402
 
 RESULTS: list[bool] = []
 API_TEST_KEY = "test-key-5420"
@@ -628,7 +636,101 @@ def check_challenged_apart(server: Server) -> None:
         http._down_today.pop(host, None)
 
 
+def _asked_keys() -> dict[str, tuple[tuple, bool, bool]]:
+    """Requests as the program makes them, by what they are: (cache key, whether its source publishes monthly or slower, whether six hours is its span)."""
+
+    def get(tag: str, url: str, **params: str) -> tuple:
+        return (tag, url, tuple(sorted(params.items())))
+
+    ecb, bundesbank = config.ECB_SERIES_URL, config.BUNDESBANK_DATA_URL
+    mortgage = rates.DE_MORTGAGE_SERIES[next(iter(rates.DE_MORTGAGE_SERIES))]
+    return {
+        "the ECB's mortgage rate, one nation's": (get("de", ecb.format(flow="MIR", key=mortgage), startPeriod="2024-10"), True, True),
+        "the ECB's mortgage rates, every nation's in one request": (
+            get("de", ecb.format(flow="MIR", key=de_data.ecb_joined_key(rates.ECB_MORTGAGE_KEYS)), startPeriod="2024-10"), True, True),
+        "the ECB's yearly debt": (get("de", ecb.format(flow="GFS", key=de_data.ECB_ANNUAL_DEBT[1])), True, True),
+        "the ECB's €STR, daily": (get("de", ecb.format(flow="EST", key="B.EU000A2X2A25.WT")), False, False),
+        "the Bundesbank's price index, monthly": (get("de", bundesbank.format(flow="BBDP1", key="M.DE.N.VPI.C.A00000.I20.A")), True, True),
+        "the Bundesbank's yields, daily": (get("de", bundesbank.format(flow="BBSIS", key="D.I.ZST.ZI.EUR.S1311.B.A604.R10XX.R.A.A._Z._Z.A")), False, False),
+        "Eurostat's GDP": (get("de", config.EUROSTAT_DATASET_URL.format(dataset="namq_10_gdp"), geo="FR"), True, True),
+        "the IMF's price index for Japan": (get("jp", config.IMF_SDMX_URL.format(flow="IMF.STA,CPI", key="JPN.CPI._T.IX.M")), True, True),
+        "Statistics Denmark's daily rates": (get("dk", config.STATBANK_DATA_URL.format(table="DNRENTD")), False, False),
+        "FRED's 10-year yield": (("fred", "DGS10", "2026-10-16"), False, False),
+        "GitHub's daily bake": (http.published_bake_key("fred", "DGS10"), False, True),
+    }
+
+
+def check_spans() -> None:
+    """54.22: a download answers in place of its request for its source's span, read from the address where that names the frequency; decision 235: through a Refresh too."""
+    minutes = 60.0
+    kept = http._copies_folder, http._download_cache, http._reused_not_before
+    http._copies_folder = temp_folders.make("check_requests_copies")
+    asked: list[tuple] = []
+
+    def answered(key: tuple) -> str:
+        """What answers ``key``: "asked" (its source) or "kept"."""
+        with contextlib.redirect_stdout(io.StringIO()), http.drawing_downloads():
+            return http._cached(key, lambda: asked.append(key) or "asked")
+
+    def on_disk(key: tuple, age: float) -> None:
+        when = time.time() - age
+        path = http._copy_path(key)
+        path.write_bytes(pickle.dumps((key, when, "kept")))
+        os.utime(path, (when, when))
+
+    def in_process(key: tuple, age: float) -> None:
+        http._download_cache[key] = (time.monotonic() - age, time.time() - age, "kept")
+
+    try:
+        for what, (key, slow, six_hours) in _asked_keys().items():
+            http._download_cache, http._reused_not_before = None, 0.0
+            found = []
+            for age in (59 * minutes, 61 * minutes, 361 * minutes):
+                on_disk(key, age)
+                found.append(answered(key))
+            check(f"{what}: its copy {'an hour' if not six_hours else 'six hours'} in place of its request",
+                  found == ["kept", "kept" if six_hours else "asked", "asked"], found)
+            # Refresh, the copies on disk: a source that publishes monthly or slower keeps them for their span.
+            found = []
+            for age in (5 * minutes, 61 * minutes, 361 * minutes):
+                on_disk(key, age)
+                http.forget_downloads_older_than(http.REUSE_SECONDS)
+                found.append(answered(key))
+            check(f"... through a Refresh {'too' if slow else 'none'}", found == ["kept" if slow else "asked"] * 2 + ["asked"], found)
+            # ... and what this process keeps, as the window's has it (no copy on disk to answer instead).
+            http._copy_path(key).unlink()
+            found = []
+            for age in (59 * minutes, 61 * minutes, 361 * minutes):
+                http._download_cache = {}
+                in_process(key, age)
+                http.forget_downloads_older_than(http.REUSE_SECONDS)
+                found.append("kept" if key in http._download_cache else "dropped")
+            check("... and its download in this process", found == ["kept", "kept" if slow else "dropped", "dropped"], found)
+        key = _asked_keys()["Eurostat's GDP"][0]
+        http._download_cache = {}
+        in_process(key, 61 * minutes)
+        http._fresh_keys.add(key)  # as one asked under ``asked_fresh``: a policy rate's
+        http.forget_downloads_older_than(http.REUSE_SECONDS)
+        check("a request always asked of its source (safeguard 1) dropped at a Refresh, whatever its host", key not in http._download_cache)
+        http._fresh_keys.discard(key)
+        longer = http._LONGER_REUSE_SECONDS
+        http._LONGER_REUSE_SECONDS = 2 * http.REUSE_SECONDS
+        try:
+            http._download_cache = {}
+            in_process(key, 119 * minutes)
+            first = http.forget_downloads_older_than(http.REUSE_SECONDS)
+            in_process(key, 121 * minutes)
+            second = http.forget_downloads_older_than(http.REUSE_SECONDS)
+        finally:
+            http._LONGER_REUSE_SECONDS = longer
+        check("the span read from its setting (decision 235): at two hours, kept at 119 minutes and dropped at 121",
+              (first.dropped, first.kept, second.dropped, second.kept) == (0, 1, 1, 0), (first, second))
+    finally:
+        http._copies_folder, http._download_cache, http._reused_not_before = kept
+
+
 def main() -> int:
+    temp_folders.begin(temp_folders.keep_asked())
     http._download_cache = None
     http._copies_folder = None
     http.HTTP_TIMEOUT_SECONDS = TIMEOUT  # FRED's reader reads it at each request
@@ -636,18 +738,19 @@ def main() -> int:
     http.fred_api_key = lambda: None  # FRED's graph CSV, as these checks were written for (54.20): not this machine's key
     server = Server()
     print(f"[requests] a server on 127.0.0.1:{server.port}; the program's timeout {TIMEOUT} s")
-    check_retries(server)
-    check_hosts(server, Server())
-    check_reused_line(server)
-    check_shared(server)
-    check_webstat(server)
-    http.fred_api_key = machine_key
-    check_fred_api(server)
-    check_published_bake(server)
-    http.fred_api_key = lambda: None
-    check_treasury(server)
-    check_challenged_apart(server)
+    groups = {
+        "retries": lambda: check_retries(server), "hosts": lambda: check_hosts(server, Server()),
+        "reused": lambda: check_reused_line(server), "shared": lambda: check_shared(server),
+        "webstat": lambda: check_webstat(server), "fred_api": lambda: check_fred_api(server),
+        "bake": lambda: check_published_bake(server), "treasury": lambda: check_treasury(server),
+        "challenged": lambda: check_challenged_apart(server), "spans": check_spans,
+    }
+    asked_for = next((each.split("=", 1)[1].split(",") for each in sys.argv[1:] if each.startswith("--only=")), list(groups))
+    for name in asked_for:
+        http.fred_api_key = machine_key if name in ("fred_api", "bake") else lambda: None
+        groups[name]()
     passed = sum(RESULTS)
+    temp_folders.end(failed=passed != len(RESULTS))
     print(f"[requests] {passed} of {len(RESULTS)} checks passed")
     return 0 if passed == len(RESULTS) else 1
 

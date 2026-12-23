@@ -2395,8 +2395,7 @@ def _refresher(
             raise RefreshEnded(reason)
         if not ticker.due(config):
             return None
-        dropped = forget_old_downloads()
-        print(f"--- automatic refresh: the latest quotes, and {dropped} download(s) over an hour old fetched again")
+        print(f"--- automatic refresh: {forget_old_downloads()}")
         own = chart_config(config, key)
         return (*prepare(own), own)
 

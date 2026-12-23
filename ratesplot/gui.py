@@ -141,7 +141,7 @@ from PIL import Image, ImageTk
 from matplotlib.figure import Figure
 
 from . import export, hover, http, monitors
-from .config import COMPARE_KEY, DOWNLOAD_MAX_AGE_SECONDS, EARLIEST_DATE, NATIONS, WEB_PAGE_ADDRESS, Nation, PlotConfig
+from .config import COMPARE_KEY, EARLIEST_DATE, NATIONS, WEB_PAGE_ADDRESS, Nation, PlotConfig
 from .console import this_thread_output_to
 from .export import EXPORT_CHOICES, IMAGE_FORMATS
 from .frontend import (
@@ -268,7 +268,7 @@ from .options import (
 from .compare import CHARTS, CompareChart
 from .compare import build_chart as build_figure
 from .plotting import Country, listed_ahead, resolve_start
-from .refresh import Ticker
+from .refresh import Ticker, forget_old_downloads
 from .version import version_text
 from .wait import WAIT_COLOUR, Figures, Wait
 
@@ -3375,10 +3375,11 @@ class RatesPlotApp:
         The intraday quotes are fetched for every drawing anyway; the rest
         of the session's downloads are kept, and those older than
         ``DOWNLOAD_MAX_AGE_SECONDS`` are dropped here so the drawing fetches
-        them again, as the web page does for every drawing.
+        them again, as the web page does for every drawing; those of a
+        source that publishes monthly or slower only once past its span
+        (``refresh.forget_old_downloads``, decision 235).
         """
-        dropped = http.forget_downloads_older_than(DOWNLOAD_MAX_AGE_SECONDS)
-        self._append_log(f"--- refresh: the latest quotes, and {dropped} download(s) over an hour old fetched again\n")
+        self._append_log(f"--- refresh: {forget_old_downloads()}\n")
         self.request_redraw(force=True)
 
     # -- automatic refresh (batch 11.3) ---------------------------------------

@@ -1671,7 +1671,8 @@ REMEMBER_HELP = (
 # controls (buttons, etc.) don't have working "hover over" help on the
 # Windows version, even though they do on the Web version"). The page's
 # download button is named as the window's button (batch 31.4).
-REFRESH_HELP = "Draw again with the latest data: the intraday quotes of the moment, and anything downloaded over an hour ago."
+REFRESH_HELP = ("Draw again with the latest data: the intraday quotes of the moment, and anything downloaded over an hour ago, "
+                "or over six hours ago from a source that publishes monthly or less often.")
 # The factory settings since batch 54.19 (Terry, 2026-12-18), the command line's defaults too.
 RESET_HELP = (
     "Back to the factory settings: the 10-year yield, the policy rate, inflation and one mortgage rate for each nation, "

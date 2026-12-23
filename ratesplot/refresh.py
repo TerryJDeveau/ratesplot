@@ -3,7 +3,8 @@
 Terry's items of 2026-10-08 and 2026-10-12 (plan 11.3, decision 23): every
 MIN minutes, 5 when none is given and never more often, what Refresh does
 (the quotes of the moment, and anything downloaded over an hour ago fetched
-again), in the window, on the web page and in the plain matplotlib windows;
+again, but what a source that publishes monthly or slower gave within six
+hours: decision 235), in the window, on the web page and in the plain matplotlib windows;
 with --save the files are written again until Ctrl-C (``cli``).
 
 Outside market hours (``config.MARKET_HOURS``) a refresh draws again only
@@ -53,9 +54,17 @@ def in_market_hours(config: PlotConfig, now: pd.Timestamp | None = None) -> bool
     return False
 
 
-def forget_old_downloads() -> int:
-    """Refresh's first step: drop the downloads kept over an hour (``DOWNLOAD_MAX_AGE_SECONDS``), so the drawing fetches them again; return how many."""
-    return http.forget_downloads_older_than(DOWNLOAD_MAX_AGE_SECONDS)
+def forget_old_downloads() -> str:
+    """Refresh's first step: drop the downloads kept over an hour (``DOWNLOAD_MAX_AGE_SECONDS``), so the drawing fetches them again; return what it does, for the message log.
+
+    Those of a source that publishes monthly or slower are kept for its span
+    (batch 54.22, decision 235), and counted apart: "the latest quotes, and 12
+    download(s) over an hour old fetched again; 41 from monthly or slower
+    sources kept, each under 6 hours old".
+    """
+    dropped, kept = http.forget_downloads_older_than(DOWNLOAD_MAX_AGE_SECONDS)
+    said = f"the latest quotes, and {dropped} download(s) over an hour old fetched again"
+    return said + (f"; {kept} from monthly or slower sources kept, each under {http.longer_span_hours():g} hours old" if kept else "")
 
 
 class Ticker:

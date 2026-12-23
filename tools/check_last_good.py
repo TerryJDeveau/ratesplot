@@ -275,10 +275,13 @@ def check_young_copies(first: dict[str, dict[str, bytes]]) -> None:
     finally:
         http.REUSE_SECONDS = hour
     # As Refresh and the automatic refresh do (safeguard 4): every request whose copy was kept before them asked again,
-    # so pass 2 meets every source's failure as before.
+    # but a monthly or slower source's, within its span (54.22, decision 235).
     http.forget_downloads_older_than(http.REUSE_SECONDS)
-    check("young copies: after a Refresh none used again (safeguard 4)",
-          not http.download_is_kept(fred) and http._young_copy(eurostat) is None)
+    check("young copies: after a Refresh none used again (safeguard 4) but a monthly source's, within its span (decision 235)",
+          not http.download_is_kept(fred) and http._young_copy(fred) is None and http._young_copy(eurostat) is not None)
+    # Past that span too, from here on, so pass 2 meets every source's failure as before.
+    http._LONGER_REUSE_SECONDS = 0
+    check("young copies: that one past its span not used either", http._young_copy(eurostat) is None)
 
 
 def check_asked_once(name: str) -> None:

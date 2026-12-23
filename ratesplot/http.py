@@ -25,7 +25,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime, timezone
 from functools import partial
 from pathlib import Path
-from typing import Callable, Iterable, Iterator, Mapping, Sequence, TypeVar
+from typing import Callable, Iterable, Iterator, Mapping, NamedTuple, Sequence, TypeVar
 from urllib.parse import urlsplit
 
 import pandas as pd
@@ -37,11 +37,13 @@ from .config import (
     AU_SESSION,
     BDE_SESSION,
     BPSTAT_SESSION,
+    BUNDESBANK_DATA_URL,
     DK_SESSION,
     JP_SESSION,
     CANADIAN_SESSION,
     DE_SESSION,
     DATE_COLUMN,
+    ECB_HOST,
     FED_SESSION,
     FRED_API_URL,
     FRED_CSV_URL,
@@ -49,6 +51,7 @@ from .config import (
     GITHUB_RAW_HOST,
     GITHUB_SESSION,
     HTTP_TIMEOUT_SECONDS,
+    IMF_SDMX_URL,
     LATEST_SESSION,
     NO_SESSION,
     PUBLISHED_BAKE_TIMEOUT_SECONDS,
@@ -72,7 +75,8 @@ T = TypeVar("T")
 # Off by default: a command-line run downloads everything fresh, as it always
 # has. The GUI turns it on so that redrawing after a change re-processes what
 # was already downloaded instead of fetching it again; its Refresh button drops
-# what is older than an hour (``forget_downloads_older_than``).
+# what is older than an hour, or than its source's span where that publishes
+# monthly or slower (``forget_downloads_older_than``).
 # The command line turns it on for a run without --start, whose trial pass
 # (plotting.resolve_start) and drawing then share each download; it is still
 # fresh for every run.
@@ -423,30 +427,64 @@ def _copy_used(key: tuple, fetched_wall: float, failure: Exception) -> None:
 #     oldest's time (``drawing_downloads``), apart from a copy drawn for a
 #     failure, which keeps its warning;
 # (4) Refresh and the automatic refresh (``forget_downloads_older_than``) ask
-#     again every request whose copy was kept before them;
+#     again every request whose copy was kept before them, but those of a
+#     source that publishes monthly or slower (below);
 # (5) a copy past its span is kept as before, decision 48's fallback, never
 #     removed by age;
 # (6) the wait line counts such a request as kept (``download_is_kept``).
 # Only where the copies are on (the window, the page, the command line): the
 # harnesses, which replace ``_cached``, and tools/check_sources.py, which must
 # see a source fail, never meet one.
+#
+# The span by request, and through a Refresh (batch 54.22). On 2026-12-20 the
+# page asked the ECB for its monthly mortgage rates again 61 minutes after
+# downloading them: a span went by the host alone, and the ECB, which also
+# publishes daily rates, was not among those of six hours. The ECB's and the
+# Bundesbank's addresses name each series' frequency, the first code of its key
+# (.../MIR/M.DE.B.A2C..., .../BBSIS/D.I.ZST...), so theirs go by that
+# (``_names_a_slow_frequency``). FRED's do not, and its series keep an hour.
+# Terry, 2026-12-20 (decision 235): "keep things for the full six-hours (or
+# whatever the setting for that is, it could change), through a 'Refresh'
+# cycle, if it is known that those things will not have changed at the source
+# over that period of time". So a Refresh keeps what a source that publishes
+# monthly or slower gave, for its span (``_kept_through_refresh``): in this
+# process and on disk; and asks afresh what can change sooner, GitHub's copy of
+# the bake, changed once a day, with it.
 REUSE_SECONDS = 3600
 _LONGER_REUSE_SECONDS = 6 * 3600
-# The hosts asked only for monthly, quarterly or yearly figures (a policy rate among them is never reused), and GitHub,
-# whose copy of the bake the daily job changes once a day (9.48).
-_REUSE_SECONDS_BY_HOST = dict.fromkeys(
-    ("ec.europa.eu", "www.ons.gov.uk", STATCAN_HOST, "data.api.abs.gov.au", "data.ssb.no", "api.statbank.dk",
-     "www.stat-search.boj.or.jp", GITHUB_RAW_HOST),
-    _LONGER_REUSE_SECONDS,
-)
+# The hosts asked only for monthly, quarterly or yearly figures (a policy rate among them is never reused).
+_SLOW_HOSTS = frozenset(("ec.europa.eu", "www.ons.gov.uk", STATCAN_HOST, "data.api.abs.gov.au", "data.ssb.no",
+                         "www.stat-search.boj.or.jp", urlsplit(IMF_SDMX_URL).netloc))
+# The hosts whose addresses end with a series' key, its first code the frequency; and the codes slower than weekly.
+_FREQUENCY_FIRST_HOSTS = frozenset((ECB_HOST, urlsplit(BUNDESBANK_DATA_URL).netloc))
+_SLOW_FREQUENCIES = frozenset("MQSHA")  # monthly, quarterly, half-yearly (either letter), annual
 _reused_not_before = 0.0  # time.time(): no copy kept before it answers in place of its request (a Refresh's)
 _fresh_keys: set[tuple] = set()  # requests made under ``asked_fresh`` in this process
 _fresh_fred_series: set[str] = set()  # FRED series never answered by a copy (``never_reused``)
 
 
 def reuse_seconds(host: str) -> float:
-    """How long a copy of a request to ``host`` answers in place of the request (above)."""
-    return _REUSE_SECONDS_BY_HOST.get(host, REUSE_SECONDS)
+    """How long a copy of a request to ``host`` answers in place of the request (above), whatever is asked of it (``reuse_span``)."""
+    # GitHub's copy of the bake is changed by the daily job once a day (9.48).
+    return _LONGER_REUSE_SECONDS if host in _SLOW_HOSTS or host == GITHUB_RAW_HOST else REUSE_SECONDS
+
+
+def _names_a_slow_frequency(key: tuple) -> bool:
+    """Whether request ``key``'s address says that every series it asks for is monthly or slower (``_FREQUENCY_FIRST_HOSTS``; several joined by "+")."""
+    if host_of(key) not in _FREQUENCY_FIRST_HOSTS:
+        return False
+    codes = urlsplit(_url_of(key)).path.rsplit("/", 1)[-1].split(".", 1)[0].split("+")
+    return _SLOW_FREQUENCIES.issuperset(codes)
+
+
+def reuse_span(key: tuple) -> float:
+    """How long the answer to request ``key`` serves in place of the request (above): its host's span, or six hours where its address names a monthly or slower frequency (54.22)."""
+    return _LONGER_REUSE_SECONDS if _names_a_slow_frequency(key) else reuse_seconds(host_of(key))
+
+
+def _kept_through_refresh(key: tuple) -> bool:
+    """Whether a Refresh leaves request ``key``'s answer for its span (decision 235): its source publishes monthly or slower, and the request is not one always asked (safeguard 1)."""
+    return (host_of(key) in _SLOW_HOSTS or _names_a_slow_frequency(key)) and not _fresh(key)
 
 
 @contextlib.contextmanager
@@ -479,7 +517,12 @@ def _young_by_its_file(key: tuple) -> bool:
         written = _copy_path(key).stat().st_mtime
     except OSError:
         return False
-    return written >= _reused_not_before and time.time() - written < reuse_seconds(host_of(key))
+    return _young(key, written)
+
+
+def _young(key: tuple, downloaded: float) -> bool:
+    """Whether ``key``'s copy, ``downloaded`` then (time.time()), is within its span and not set aside by a Refresh since."""
+    return (downloaded >= _reused_not_before or _kept_through_refresh(key)) and time.time() - downloaded < reuse_span(key)
 
 
 def _young_copy(key: tuple) -> tuple[float, object] | None:
@@ -487,12 +530,7 @@ def _young_copy(key: tuple) -> tuple[float, object] | None:
     if not _young_by_its_file(key):
         return None
     kept = _last_good_copy(key)
-    if kept is None:
-        return None
-    fetched_wall = kept[0]
-    if fetched_wall < _reused_not_before or time.time() - fetched_wall >= reuse_seconds(host_of(key)):
-        return None
-    return kept
+    return kept if kept is not None and _young(key, kept[0]) else None
 
 
 def _copy_reused(key: tuple, fetched_wall: float) -> None:
@@ -943,23 +981,37 @@ def download_cache_on() -> bool:
     return _download_cache is not None
 
 
-def forget_downloads_older_than(seconds: float) -> int:
-    """Forget the cached downloads fetched more than ``seconds`` ago; return how many (the window's Refresh, the automatic refresh).
+class Forgotten(NamedTuple):
+    """What a Refresh did with the downloads older than an hour (``forget_downloads_older_than``)."""
+
+    dropped: int  # to be asked again
+    kept: int  # from a source that publishes monthly or slower, within its span (decision 235)
+
+
+def forget_downloads_older_than(seconds: float) -> Forgotten:
+    """Forget the cached downloads fetched more than ``seconds`` ago, but those within a longer span of their source's; return how many of each (the window's Refresh, the automatic refresh).
 
     No copy kept on disk before now answers in place of its request after it
     (batch 54.8 (b), safeguard 4: "Refresh and the automatic refresh ask
-    everything again").
+    everything again"), but those of a source that publishes monthly or
+    slower, for its span (batch 54.22, decision 235; ``_kept_through_refresh``).
     """
     global _reused_not_before
     _reused_not_before = time.time()
     with _download_cache_lock:
         if _download_cache is None:
-            return 0
+            return Forgotten(0, 0)
         now = time.monotonic()
-        old = [key for key, (fetched_at, _wall, _result) in _download_cache.items() if now - fetched_at > seconds]
-        for key in old:
+        old = {key: now - fetched_at for key, (fetched_at, _wall, _result) in _download_cache.items() if now - fetched_at > seconds}
+        dropped = [key for key, age in old.items() if not (_kept_through_refresh(key) and age < reuse_span(key))]
+        for key in dropped:
             del _download_cache[key]
-        return len(old)
+        return Forgotten(len(dropped), len(old) - len(dropped))
+
+
+def longer_span_hours() -> float:
+    """The span of a source that publishes monthly or slower, in hours, for the message log's words."""
+    return _LONGER_REUSE_SECONDS / 3600
 
 
 # ---------------------------------------------------------------------------
