@@ -452,6 +452,7 @@ _TAB = "tab"             # the charts' tabs: the title of the one shown
 _TICKED = "ticked"       # a nation ticked by hand, whose tab is shown once its chart is drawn (batch 17.4)
 _EXPORT = "export"       # the format last chosen under any chart, by its caption (batch 11.1)
 _EXPORT_MENU = "export:"  # + country key: the format menu under that nation's chart
+_EXPORT_NOW = "export_now"  # the format each of those menus holds, by country key: one dict, read by the clicks (``_export_bytes``)
 _IDLE = "idle"           # the options greyed out, judged once as the controls are laid out (frontend.idle_choices)
 _REASONS = "reasons"     # why each greyed control is greyed, by key, judged with _IDLE (frontend.greyed_reasons, batch 29.1)
 _FEEDS = "feeds"         # the announcements this visitor's browser read, by address: a _HeardFeed each
@@ -2967,8 +2968,14 @@ def _view_buttons(drawing: Drawing) -> None:
     st.caption(_ZOOM_HINT)
 
 
-def _export_bytes(drawing: Drawing, key: str, extension: str, every: bool) -> bytes:
+def _export_bytes(drawing: Drawing, key: str, extension: str, every: bool, caption: str, now: dict[str, str]) -> bytes:
     """The file a chart's download gives (batch 11.1, ``export``), made only when the button is clicked.
+
+    ``caption``: the format the button was laid out for, which fixed its
+    file's name and type; ``now``: the format each menu holds
+    (``_EXPORT_NOW``). A click that reaches a button laid out before the
+    menu's last choice is refused with a line under it, since its file would
+    be the earlier format's (54.30: a PNG where the menu read "SVG drawing").
 
     Streamlit runs this on a thread of its own, beside the page's next run.
     A PNG is the bytes drawn; JPG, PDF and SVG the figure saved again, with
@@ -2977,6 +2984,8 @@ def _export_bytes(drawing: Drawing, key: str, extension: str, every: bool) -> by
     The data read the figure's lines, which draws nothing. A workbook of
     every chart (``every``) has a sheet for each drawn, named as its tab.
     """
+    if now[key] != caption:
+        raise RuntimeError(f"the format has just been changed to {now[key]}; click {EXPORT_LABEL} again")
     if extension in IMAGE_FORMATS:
         if extension == ".png":
             return drawing.pngs[key]
@@ -2988,9 +2997,9 @@ def _export_bytes(drawing: Drawing, key: str, extension: str, every: bool) -> by
     return export.data_bytes(extension, sheets)
 
 
-def _export_chosen(menu: str) -> None:
-    """A format chosen under one chart: every chart's menu shows it from now on."""
-    st.session_state[_EXPORT] = st.session_state[menu]
+def _export_chosen(key: str) -> None:
+    """A format chosen under chart ``key``: every chart's menu shows it from now on (each when the page next lays it out)."""
+    st.session_state[_EXPORT] = st.session_state[_EXPORT_NOW][key] = st.session_state[_EXPORT_MENU + key]
 
 
 def _export_row(drawing: Drawing, key: str) -> None:
@@ -2999,6 +3008,13 @@ def _export_row(drawing: Drawing, key: str) -> None:
     The file is named as the window's Save PNG named it, with the format's
     extension (``frontend.saved_export_name``), and made only on the click
     (``_export_bytes``), so a page that is only looked at draws nothing more.
+
+    A fragment (``_show``), so a format chosen runs this row again, not the
+    page (54.30, decision 234). The page's run sends every chart again, and
+    until it reached this row the menu read "SVG drawing" beside a button
+    still laid out for the PNG: 2 s with four charts, between 3 and 7 s with
+    seven (measured on the live page, 2026-12-22, with --auto-refresh and
+    without), so Terry's clicks, with sixteen, saved PNGs.
     """
     types = {caption: (extension, every) for caption, extension, every in EXPORT_CHOICES}
     if st.session_state.get(_EXPORT) not in types:
@@ -3006,6 +3022,8 @@ def _export_row(drawing: Drawing, key: str) -> None:
     chosen = st.session_state[_EXPORT]
     menu = f"{_EXPORT_MENU}{key}"
     st.session_state[menu] = chosen  # set before the menu is laid out, so each tab's shows the format last chosen
+    now = st.session_state.setdefault(_EXPORT_NOW, {})
+    now[key] = chosen
     extension, every = types[chosen]
     row = st.container(horizontal=True, vertical_alignment="center", wrap=True)  # the button under the menu on a phone
     row.selectbox(
@@ -3013,13 +3031,13 @@ def _export_row(drawing: Drawing, key: str) -> None:
         list(types),
         key=menu,
         on_change=_export_chosen,
-        args=(menu,),
+        args=(key,),
         label_visibility="collapsed",
         width=300,
     )
     row.download_button(
         EXPORT_LABEL,
-        data=functools.partial(_export_bytes, drawing, key, extension, every),
+        data=functools.partial(_export_bytes, drawing, key, extension, every, chosen, now),
         file_name=saved_export_name(key, drawing.drawn, extension, every),
         mime=MIME_TYPES[extension],
         on_click="ignore",
@@ -3073,7 +3091,7 @@ def _show(drawing: Drawing, config: PlotConfig | None = None) -> None:
                     on_wheel_change=functools.partial(_wheel_turned, key),
                     on_pan_change=functools.partial(_panned, key),
                 )
-                _export_row(drawing, key)
+                st.fragment(_export_row)(drawing, key)
         narrow = drawing.drawn is not None and drawing.drawn.font_floor > PlotConfig().font_floor
         st.caption(
             f"Drawn at {drawing.finished:%Y-%m-%d %H:%M %Z} in {drawing.seconds:.1f} s"

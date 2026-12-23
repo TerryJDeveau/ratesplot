@@ -1777,7 +1777,20 @@ def check_batch11(check: Check) -> None:
     mimes = {".png": "image/png", ".jpg": "image/jpeg", ".pdf": "application/pdf", ".svg": "image/svg+xml", ".csv": "text/csv",
              ".tsv": "text/tab-separated-values", ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}
     for caption, extension, every in web.EXPORT_CHOICES[1:]:
-        at.selectbox(key="export:us").select(caption).run()
+        laid_out = next(b for b in at.get("download_button") if b.proto.id.endswith("-download:us")).proto.deferred_file_id
+        at.selectbox(key="export:us").select(caption)
+        # 54.30: a click on the button of the format before, the menu's choice already heard (as Streamlit hears it, before the run).
+        now = at.session_state["export_now"]
+        held, now["us"] = now["us"], caption
+        try:
+            _KeptMediaFileManager.last.execute_deferred(laid_out)
+            refused = "a file"
+        except Exception as failure:  # noqa: BLE001 - what the page writes under the button
+            refused = str(failure)
+        now["us"] = held
+        check(f"{caption} just chosen, the button still the earlier format's: refused, not that format's file",
+              f"changed to {caption}; click Export chart again" in refused, refused)
+        at.run()
         name, kind, data = clicked_download(at, "download:us")
         wanted = f"{'' if every else 'us_'}rates_2015-01-01_2026-09-01{extension}"
         if extension in starts:
