@@ -73,7 +73,9 @@ from ratesplot.frontend import (  # noqa: E402
     help_text,
     help_topics,
     idle_choices,
+    METAL_BOXES,
     idle_nation_keys,
+    tab_greyed,
     master_label,
     master_text,
     master_ticked,
@@ -84,7 +86,7 @@ from ratesplot.frontend import (  # noqa: E402
     panel_lists,
     topic_help_lines,
 )
-from ratesplot.options import OPTIONS, Kind, by_name, choices_from_config, command_line_tokens, config_from_choices, nation_choice  # noqa: E402
+from ratesplot.options import OPTIONS, Kind, base_items_idle_reasons, by_name, choices_from_config, command_line_tokens, config_from_choices, nation_choice  # noqa: E402
 
 results: list[bool] = []
 
@@ -103,7 +105,9 @@ def greyed_in_window(key: str, payloads: dict[str, str], flags: dict[str, bool],
     if option.turns_on not in flags and option.name not in GREYABLE_OPTIONS:
         return False
     off = option.turns_on in flags and not flags[option.turns_on]
-    return off or option.name in idle or key in nations
+    # A metal's Top and Bottom are its price's axis (54.14): only the TTM changes grey them.
+    prices = key in ("xau:top", "xau:bottom", "xag:top", "xag:bottom") and not flags.get("ttm", False)
+    return off or (option.name in idle and not prices) or key in nations
 
 
 def check_texts() -> None:
@@ -328,14 +332,15 @@ def _master_of(share: list[tuple[bool, ...]]) -> tuple[int, int, int, tuple | No
     combinations = disagreements = greyed_seen = 0
     first_disagreement = None
     for ticked in share:
-        # The exchange rates drawn: --fx with a second currency ticked (``options.fx_idle_reason``).
-        two_currencies = len({currencies[name] for name, on in zip(boxes, ticked) if on}) > 1
         for debt, gdp, interest, relative, fx in itertools.product((False, True), repeat=5):
             flags = {**base_flags, **dict(zip(boxes, ticked)), "debt": debt, "gdp": gdp, "interest": interest, "relative": relative,
                      "fx": fx}
+            # The charts drawn: a metal's with --fx alone (54.14), and the default nations' with none.
+            drawn = [name for name, on in zip(boxes, ticked) if on and (fx or name not in METAL_BOXES)] or ["cdn", "us", "uk"]
+            two_currencies = len({currencies[name] for name in drawn}) > 1
             # Plan 30.2: "Greyed while fewer than two nations are ticked, while -r has effect, and while no chart draws an amount";
             # batch 54.2: not for the last two while the exchange rates are drawn, which the master is the reference of.
-            greyed = sum(ticked) < 2 or (not (fx and two_currencies) and ((relative and (debt or interest)) or not (debt or gdp or interest)))
+            greyed = len(drawn) < 2 or (not (fx and two_currencies) and ((relative and (debt or interest)) or not (debt or gdp or interest)))
             reason = greyed_reason(MASTER, base_payloads, flags)
             combinations += 1
             greyed_seen += greyed
@@ -505,29 +510,28 @@ def check_general_options() -> None:
 
 
 def check_fx() -> None:
-    """The exchange rates' box (batch 14.2): greyed exactly while the nations ticked share one currency, with its reason; its tick kept and written."""
-    print("-- the exchange rates' box")
+    """The exchange rates' box, never greyed since gold's and silver's wait on it (54.14), and those two: greyed exactly while it is off, with their reason, their ticks kept and written."""
+    print("-- the exchange rates' box, and the metals'")
     base_payloads, base_flags = choices_from_config(PlotConfig())
     boxes = nation_boxes()
-    currencies = {name: next(nation.currency for nation in NATIONS if nation.key == key) for name, key in boxes.items()}
-    combinations = disagreements = greyed_seen = 0
-    first_disagreement = None
-    for ticked in some_nations_ticked(boxes):  # one at least: the window keeps one nation ticked
+    combinations, wrong = 0, []
+    for ticked in some_nations_ticked(boxes):
         for fx in (False, True):
             flags = {**base_flags, **dict(zip(boxes, ticked)), "fx": fx}
-            greyed = len({currencies[name] for name, on in zip(boxes, ticked) if on}) < 2
-            reason = greyed_reason("fx", base_payloads, flags)
+            idle = idle_choices(base_payloads, flags)
+            reasons = greyed_reasons(("fx", *METAL_BOXES), base_payloads, flags)
             combinations += 1
-            greyed_seen += greyed
-            if greyed != ("fx" in idle_choices(base_payloads, flags)) or greyed != bool(reason):
-                disagreements += 1
-                first_disagreement = first_disagreement or (ticked, fx, reason)
-    check(f"{combinations} combinations of nations ({greyed_seen} greyed): greyed where they share one currency, a reason exactly there",
-          disagreements == 0, first_disagreement)
-    one = {**base_flags, "cdn": True, "us": False, "uk": False, "fx": True}
-    check("one nation: its reason", greyed_reason("fx", base_payloads, one) == "an exchange rate needs a second nation ticked, in another currency",
-          greyed_reason("fx", base_payloads, one))
-    check("greyed, its tick still written", "--fx" in command_line_tokens(base_payloads, one), command_line_tokens(base_payloads, one))
+            if "fx" in idle or "fx" in reasons or any((name in idle) == fx or (name in reasons) == fx for name in METAL_BOXES):
+                wrong.append((ticked, fx, reasons))
+    check(f"{combinations} combinations of nations: the exchange rates' box live, the metals' greyed exactly while it is off", not wrong, wrong[:1])
+    off = {**base_flags, "gold": True, "fx": False}
+    check("their reason", greyed_reason("gold", base_payloads, off) == "“Exchange rates” is unticked", greyed_reason("gold", base_payloads, off))
+    check("greyed, a tick still written", "--nations:ca,us,gb,xau" in command_line_tokens(base_payloads, off), command_line_tokens(base_payloads, off))
+    base = {**base_flags, "compare": True, "base": True}
+    check("as a base, live while the exchange rates are compared alone",
+          sorted(base_items_idle_reasons({**base_payloads, "compare-measure": "debt"}, base)) == ["xag", "xau"]
+          and base_items_idle_reasons({**base_payloads, "compare-measure": "fx"}, base) == {})
+    check("their tabs greyed with their boxes, a nation's never", tab_greyed("xau", off) and not tab_greyed("xau", {**off, "fx": True}) and not tab_greyed("cdn", off))
 
 
 def _a_yield_limit(token: str) -> bool:

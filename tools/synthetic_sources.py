@@ -1577,7 +1577,28 @@ def synth(key: tuple):
         return _response(bis())
     if "data.ssb.no/api/v0/en/table/10748" in url:  # a POST: its payload the key's third part (http.ssb_post)
         return _response(ssb(json.loads(params)))
+    if "api.frankfurter.dev/v2/rates" in url:
+        return _response(frankfurter(params))
     raise KeyError(f"no synthetic source for {key!r}")
+
+
+# Gold and silver (54.13, ``ratesplot.metals``): a made-up dollar price a troy ounce, one path from which every source
+# answers, so that their joins are the program's own.
+_METAL_ENDS = {"XAU": (60.0, 3900.0), "XAG": (2.5, 44.0)}
+
+
+def metal_prices(metal: str, days: pd.DatetimeIndex) -> pd.Series:
+    first, last = _METAL_ENDS[metal]
+    every = pd.bdate_range("1960-01-01", "2026-10-01")
+    return pd.Series(np.round(_growth(every, first, last, "metal" + metal), 4), index=every).reindex(days, method="ffill")
+
+
+def frankfurter(params: tuple) -> bytes:
+    """Frankfurter's JSON for the metal and days asked, each weekday, Friday's repeated on the weekend, as it does."""
+    asked = dict(params)
+    days = pd.date_range(asked["from"], min(asked.get("to", "2026-10-01"), "2026-10-01"))
+    prices = metal_prices(asked["base"], days)
+    return json.dumps([{"date": f"{day:%Y-%m-%d}", "base": asked["base"], "quote": "USD", "rate": float(price)} for day, price in prices.items()]).encode()
 
 
 # Denmark's policy and overnight rates (batch 14.3, decision 212, ``ratesplot.dk_data``), Statistics Denmark's table
@@ -1808,6 +1829,20 @@ def install_synthetic_bake(folder: Path) -> bool:
         table = no_data.parse_ssb_jsonstat(json.loads(ssb(no_data._ssb_query("*"))))
         for code in no_data.SSB_SERIES_READ:
             bake(no_data.SSB_BAKED_SOURCE, code, table[code])
+    # Gold's and silver's (54.13; a tree before it reads no such file).
+    try:
+        metals = importlib.import_module("ratesplot.metals")
+    except ModuleNotFoundError:
+        metals = None
+    if metals is not None:
+        for metal, first in metals.FRANKFURTER_FROM.items():
+            bake(metals.FRANKFURTER_BAKED_SOURCE, metal, metal_prices(metal, pd.bdate_range(first, "2026-10-01")))
+            bake(metals.WORLD_BANK_BAKED_SOURCE, metal, metal_prices(metal, pd.date_range("1960-01-01", "2026-09-01", freq="MS")))
+        bake(uk_data.BOE_BAKED_SOURCE, metals.BOE_GOLD_SERIES, metal_prices("XAU", pd.bdate_range("1979-01-02", metals.BOE_GOLD_ENDED)))
+        years = pd.date_range("1833-01-01", "1933-01-01", freq="YS")
+        bake("fred", metals.NBER_SILVER_SERIES, pd.Series(np.linspace(1.3, 0.4, len(years)), index=years))
+        years = pd.date_range("1900-01-01", "1959-01-01", freq="YS")
+        bake(metals.USGS_BAKED_SOURCE, metals.USGS_SILVER_CODE, pd.Series(np.linspace(0.6, 0.9, len(years)), index=years))
     baked.DATA_FOLDER = folder
     baked.forget_read_files()
     return True

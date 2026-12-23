@@ -15,6 +15,8 @@ With one of the two set, the other end is not fitted to the curves but set at a 
 
 Under [TTM % change](?help=general-options) all four limits are greyed, their values kept: each axis fits the changes drawn on it.
 
+On [gold's and silver's](?help=gold-and-silver) charts Top and Bottom are the price axis's own numbers, `5000` or `5k`: a number alone is itself, not billions, and takes no currency. Max and Min are greyed there, and "All" passes the metals by.
+
 ## A limit in another currency
 
 Top and Bottom can be given in another nation's currency by its code first: `USD20t`, `CAD5t`, `GBP2t`, `EUR3t`, `JPY400t`, `AUD3t`, `DKK3t`, `NOK3t`; `US$`, `C$`, `£`, `€`, `¥`, `A$`, `DKr` and `NKr` are accepted too, and written back as the code. A `$` alone is refused, since it doesn't say whose dollars (and on a command line `$20t` is read as a variable). The chart converts the amount at the exchange rate of its End date, the latest on or before it, and the log gives the rate: a chart with a fixed End draws the same each time, one ending today follows the rate. So it is too where the amounts are each converted at their own date's rate ([Use End date exchange rates](?help=general-options) unticked), a limit being one number.
@@ -102,3 +104,11 @@ Top and Bottom are in Danish kroner, DKr, with k, m, b or t for thousands to tri
 ### Norway
 
 Top and Bottom are in Norwegian kroner, NKr, with k, m, b or t for thousands to trillions; a number alone is billions: `--nor:top:8t` (`no` names Norway in `--nations` alone, since `--no:` would begin the options that start with `--no-`). Another nation's currency is named by its code (EUR500b), converted at the chart's End date.
+
+### Gold
+
+Top and Bottom are the numbers of its price's axis, each currency's price of a troy ounce, as `5000` or `5k`: `--xau:top:5000` (or `--gold:top:5000`). They take no currency, and "All" passes them by. Max and Min are greyed: the chart has no yields.
+
+### Silver
+
+Top and Bottom are the numbers of its price's axis, each currency's price of a troy ounce, as `50`: `--xag:top:50` (or `--silver:top:50`). They take no currency, and "All" passes them by. Max and Min are greyed: the chart has no yields.

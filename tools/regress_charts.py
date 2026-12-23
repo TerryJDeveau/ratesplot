@@ -927,6 +927,21 @@ CASES: dict[str, list[str]] = {
     "jp_au_market": ["--no-label", "--na:ca,jp,au", "--debt", "--agg:market", "-s:1995"],
     "jp_market_r_ttm": ["--na:jp", "--debt", "--agg:gross,market", "-r", "--ttm", "-l", "-s:2000"],
     "jp_au_market_p_const": ["--no-label", "--na:jp,au", "--debt", "--agg:gross,market", "-p", "--constant", "--reg", "-s:1990"],
+    # 54.13 and 54.14 (10.0): gold and silver. Each metal's chart, today's years and from 1792; its own limits; as TTM
+    # changes; alone, in U.S. dollars; as the master at the End's price and at each date's, one with the rates drawn in it;
+    # as the base compared, as quoted and as TTM changes; among the currencies compared; and named without --fx, not drawn.
+    "metals": ["--na:ca,us,gb,xau,xag", "--fx", "-l", "-s:2000"],
+    "metals_old_reg": ["--na:us,xau,xag", "--fx", "--reg:8", "-l", "-s:1792", "--e:1975"],
+    "metals_limits": ["--no-label", "--na:us,de,xau", "--fx", "--xau:top:5000", "--xau:bottom:500", "-s:2015"],
+    "metals_ttm": ["--na:ca,us,xau", "--fx", "--ttm", "-l", "-s:2005"],
+    "metals_alone": ["--na:gold", "--fx", "-l", "-s:2020"],
+    "metals_master": ["--na:ca,us,gb,xau", "--master:gold", "--gdp", "--debt", "--interest", "-l", "-s:1970"],
+    "metals_master_each_fx": ["--na:ca,us,xag", "--master:XAG", "--debt", "-p", "--fx", "--no-end-rates", "-l", "-s:1960"],
+    "cmp_metals_base": ["--na:ca,us,gb,de", "--com:fx", "--base:gold", "-l", "-s:2005"],
+    "cmp_metals_base_ttm": ["--na:ca,jp", "--com:fx", "--base:silver", "--ttm", "-l", "-s:2010"],
+    "cmp_metals": ["--na:ca,us,xau,xag", "--fx", "--com:fx", "--reg:8", "-l", "-s:2010"],
+    "cmp_metals_debt": ["--na:ca,us,xag", "--com:debt", "--master:silver", "-l", "-s:1990"],
+    "metals_not_drawn": ["--na:ca,xau", "--debt", "--com:debt", "--base:silver", "-s:2010"],
 }
 
 

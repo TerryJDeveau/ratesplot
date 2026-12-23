@@ -1,0 +1,219 @@
+#!/usr/bin/env python3
+"""Check gold and silver without a network (54.13 and 54.14, 10.0): their sources' answers read, joined and stood in for, and the rules of their charts.
+
+The downloads are stood in for; the baked files are the package's own. What a
+drawing shows is checked by the regression set's ``metals`` cases, the
+window's and the page's groups of that name; what the sources answer today, by
+``tools/check_sources.py``.
+
+Usage (from the project root)::
+
+    python tools/check_metals.py
+"""
+
+from __future__ import annotations
+
+import contextlib
+import io
+import sys
+from pathlib import Path
+from unittest import mock
+
+import pandas as pd
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
+from ratesplot import axes, fx, metal_quotes, metals, options  # noqa: E402
+from ratesplot.config import METAL_CODES, NATIONS, TRUE_NATIONS, PlotConfig, nation_by_key, rate_label  # noqa: E402
+
+RESULTS: list[bool] = []
+DAY = pd.Timestamp
+
+
+def check(label: str, condition: bool, detail: object = "") -> None:
+    RESULTS.append(bool(condition))
+    print(f"{'ok  ' if condition else 'FAIL'} {label}" + (f"  [{detail}]" if not condition or detail != "" else ""))
+
+
+def raised(call) -> str:
+    """The message of the ValueError ``call`` raises, "" for none."""
+    try:
+        call()
+    except ValueError as exc:
+        return str(exc)
+    return ""
+
+
+def silently(call):
+    said = io.StringIO()
+    with contextlib.redirect_stdout(said):
+        result = call()
+    return result, said.getvalue()
+
+
+def rows(metal: str, prices: dict[str, float]) -> list[dict]:
+    return [{"date": day, "base": metal, "quote": "USD", "rate": price} for day, price in prices.items()]
+
+
+def check_readers() -> None:
+    print("-- the sources' answers")
+    read = metals.parse_frankfurter(rows("XAU", {"2026-12-18": 3600.0, "2026-12-19": 3600.0, "2026-12-20": 3600.5, "2026-12-21": 3610.0}), "XAU")
+    check("Frankfurter: its weekend days left out", list(read.index) == [DAY("2026-12-18"), DAY("2026-12-21")], list(read.index))
+    dated = metals._as_dated(read)
+    check("each value moved to the business day before, Monday's to Friday", list(dated.index) == [DAY("2026-12-17"), DAY("2026-12-18")], list(dated.index))
+    check("another metal's answer refused", "expected" in raised(lambda: metals.parse_frankfurter(rows("XAG", {"2026-12-18": 40.0}), "XAU")))
+    check("an empty answer refused", bool(raised(lambda: metals.parse_frankfurter([], "XAU"))))
+    address = "https://thedocs.worldbank.org/en/doc/abc-0050012027/related/CMO-Historical-Data-Monthly.xlsx"
+    check("the World Bank's workbook found on its page, whatever its edition", metals.world_bank_file_address(f'<a href="{address}">Monthly</a>') == address)
+    check("a page without it refused", bool(raised(lambda: metals.world_bank_file_address("<html></html>"))))
+
+
+def check_history() -> None:
+    print("-- the price on every date, from the baked files")
+    failing = mock.patch.object(metals, "metals_get", side_effect=ConnectionError("down"))
+    with failing:
+        prices, _said = silently(lambda: {metal: metals.prices(metal) for metal in METAL_CODES})
+    for metal, values in prices.items():
+        check(f"{metal}: in order, each date once, every price above 0", values.index.is_monotonic_increasing and values.index.is_unique and (values > 0).all())
+    # Known prices: the London fixings of the 1980 peak and of 2011's, the laws, the World Bank's and the Survey's averages.
+    for metal, day, known, within in (
+        ("XAU", "1800-01-01", 19.39, 0.01), ("XAU", "1900-01-01", 20.67, 0.01), ("XAU", "1950-01-01", 35.0, 0.0),
+        ("XAU", "1980-01-21", 850.0, 0.0), ("XAU", "2011-09-05", 1895.0, 0.01), ("XAU", "1864-07-15", 51.85, 0.01),
+        ("XAG", "1800-01-01", 1.2929, 0.0001), ("XAG", "1935-06-01", 0.6407, 0.001), ("XAG", "1980-01-15", 38.9, 0.5),
+    ):
+        found = float(prices[metal].asof(DAY(day)))
+        check(f"{metal} on {day}: {known}", abs(found - known) <= within, round(found, 4))
+    gold = prices["XAU"]
+    for before, after, most in (("1959-12-31", "1960-01-01", 0.01), ("1978-12-01", "1979-01-02", 0.10), ("2017-05-26", "2017-05-29", 0.01), ("1878-12-31", "1879-01-01", 0.01)):
+        step = abs(float(gold.asof(DAY(after)) / gold.asof(DAY(before))) - 1)
+        check(f"gold's sources meet at {after} within {most:.0%}", step <= most, f"{step:.2%}")
+    flat = gold.loc["1880":"1933"]
+    check("the legal price a point a year, flat", len(flat) >= 54 and flat.nunique() == 1, (len(flat), flat.nunique()))
+    ended = metals._joined([gold.loc[:"2020-01-31"]])
+    with failing, mock.patch.object(metals, "_daily", return_value=ended.loc["2017-05-29":]):
+        stopped, _said = silently(lambda: metals.prices("XAU"))
+    check("a daily source that stops: the World Bank's months after it", stopped.index[-1] >= DAY("2026-09-01") and stopped.loc["2020-02-01":].index.day.max() == 1,
+          stopped.index[-1])
+
+
+def check_stand_ins() -> None:
+    print("-- a source down")
+    last = metals.read_series(metals.FRANKFURTER_BAKED_SOURCE, "XAU").index[-1]
+
+    def answered(url: str, _params=None, **_kwargs):
+        if "frankfurter" in url:
+            raise ConnectionError("down")
+        days = [f"{day:%Y-%m-%d}" for day in pd.bdate_range(last - pd.Timedelta(days=10), last + pd.Timedelta(days=8))]
+        body = [{"data": day, "cena": 400.0} for day in days] if "cenyzlota" in url else {"rates": [{"effectiveDate": day, "mid": 4.0} for day in days]}
+        return mock.Mock(json=lambda: body)
+
+    with mock.patch.object(metals, "metals_get", side_effect=answered), mock.patch.object(metals, "warn_once", side_effect=print):
+        gold, said = silently(lambda: metals.prices("XAU"))
+        silver, _said = silently(lambda: metals.prices("XAG"))
+    check("Frankfurter down: gold's last days from Poland's central bank, in dollars an ounce, and said", abs(gold.iloc[-1] - 400.0 * 31.1034768 / 4.0) < 1e-6
+          and "Poland's central bank" in said, (round(float(gold.iloc[-1]), 2), said.strip()[:120]))
+    baked = metals.read_series(metals.FRANKFURTER_BAKED_SOURCE, "XAG")
+    check("silver's to the bake's last day", silver.index[-1] == baked.index[-1] - pd.offsets.BDay(1), silver.index[-1])
+
+
+def check_quotes() -> None:
+    print("-- the prices of the moment")
+    when = "2026-12-23T17:07:00.000-0500"
+    cnbc = {"FormattedQuoteResult": {"FormattedQuote": [{"symbol": "XAU=", "last": "3,620.81", "last_time": when}, {"symbol": "XAG=", "last": "42.32", "last_time": when}]}}
+    second = {"XAU": 3625.79, "XAG": 42.10}
+    asked: list[str] = []
+
+    def feed(first):
+        def get(url: str, _params=None, **_kwargs):
+            asked.append(url)
+            if "cnbc" in url:
+                if first is None:
+                    raise ConnectionError("down")
+                return mock.Mock(json=lambda: first)
+            metal = url.rsplit("/", 1)[1]
+            return mock.Mock(json=lambda: {"symbol": metal, "currency": "USD", "price": second[metal], "updatedAt": "2026-12-23T22:14:09Z"})
+        return get
+
+    def quotes(first) -> tuple[dict, list[str]]:
+        asked.clear()
+        with mock.patch.object(metal_quotes, "latest_get", side_effect=feed(first)):
+            return silently(lambda: metal_quotes.quotes_of_the_moment(METAL_CODES))[0], list(asked)
+
+    found, urls = quotes(cnbc)
+    check("CNBC's, one request for both, a comma in the price read", {metal: quote.price for metal, quote in found.items()} == {"XAU": 3620.81, "XAG": 42.32} and len(urls) == 1, urls)
+    check("drawn on Toronto's day", found["XAU"].day == DAY("2026-12-23"))
+    found, urls = quotes(None)
+    check("CNBC down: gold-api.com's", {metal: (quote.price, quote.source) for metal, quote in found.items()} == {metal: (price, "gold-api.com") for metal, price in second.items()}, urls)
+    found, _urls = quotes({"FormattedQuoteResult": {"FormattedQuote": cnbc["FormattedQuoteResult"]["FormattedQuote"][0]}})
+    check("CNBC without silver: silver's from gold-api.com, gold's CNBC's", (found["XAU"].source, found["XAG"].source) == ("CNBC", "gold-api.com"))
+    with mock.patch.object(metals, "metals_get", side_effect=ConnectionError("down")):
+        last = silently(lambda: metals.prices("XAU"))[0]
+        moment = pd.Timestamp("2026-12-30 12:00", tz="America/Toronto")
+        near = metal_quotes.MetalQuote(float(last.iloc[-1]) * 1.01, moment, "CNBC")
+        far = metal_quotes.MetalQuote(float(last.iloc[-1]) * 10, moment, "CNBC")
+        old = metal_quotes.MetalQuote(1.0, pd.Timestamp("2020-01-02 12:00", tz="America/Toronto"), "CNBC")
+        with_near, with_far, with_old = (silently(lambda quote=quote: metals.prices("XAU", quote=quote)) for quote in (near, far, old))
+        cut = silently(lambda: metals.prices("XAU", until=DAY("2026-12-29"), quote=near))[0]
+    check("a quote after the last daily price drawn on its day", with_near[0].index[-1] == DAY("2026-12-30") and len(with_near[0]) == len(last) + 1)
+    check("one ten times it left out, and said", len(with_far[0]) == len(last) and "far from the last daily one" in with_far[1], with_far[1].strip())
+    check("one before it, or after the chart's End, left out", len(with_old[0]) == len(last) and cut.index[-1] <= DAY("2026-12-29"))
+
+
+def check_rates() -> None:
+    print("-- a metal as a currency")
+    day = DAY("2011-09-05")
+    with mock.patch.object(metals, "metals_get", side_effect=ConnectionError("down")):
+        rate = silently(lambda: fx.rate("USD", "XAU", day))[0]
+        ratio = silently(lambda: fx.units_per_unit("XAG", "XAU", until=day))[0]
+        gold, silver = (silently(lambda metal=metal: metals.prices(metal))[0] for metal in METAL_CODES)
+    check("a dollar in ounces: the price's inverse, its source named", rate is not None and abs(1 / rate.value - float(gold.asof(day))) < 1e-9 and "Bank of England" in rate.source, rate)
+    check("silver per ounce of gold: the two prices' ratio", abs(float(ratio.iloc[-1]) - float(gold.asof(day) / silver.asof(day))) < 1e-9, float(ratio.iloc[-1]))
+    check("its names", [rate_label("CAD", "XAU"), rate_label("XAG", "XAU"), rate_label("CAD", "USD")] == ["CAD per oz Gold", "oz Silver per oz Gold", "CAD per USD"])
+    check("an amount in ounces: the unit after it, a loss's sign first", [axes.format_currency(1.07e10, "oz"), axes.format_currency(-5e6, "oz")] == ["10.7B oz", "-5M oz"])
+
+
+def config(line: str) -> PlotConfig:
+    from ratesplot.cli import sort_tokens
+
+    payloads, flags, unmatched, misspelled = sort_tokens(line.split())
+    assert not unmatched and not misspelled, (unmatched, misspelled)
+    return options.config_from_choices(payloads, flags)
+
+
+def check_rules() -> None:
+    print("-- when each is drawn, converted and a base")
+    check("two metals after the nations", [nation.key for nation in NATIONS if nation.metal] == ["xau", "xag"] and NATIONS[: len(TRUE_NATIONS)] == TRUE_NATIONS)
+    drawn = {line: [nation.key for nation in config(line).nations_drawn] for line in (
+        "--na:ca,xau --fx", "--na:ca,xau --debt", "--na:gold --fx", "--na:silver --debt")}
+    check("drawn with --fx alone; alone without it, the default nations", list(drawn.values()) == [["cdn", "xau"], ["cdn"], ["xau"], ["cdn", "us", "uk"]], drawn)
+    check("its tick kept while it is not drawn", config("--na:ca,xau --debt").show_xau)
+    quoted = {line: config(line).fx_reference("xau") for line in ("--na:ca,us,xau,xag --fx", "--na:gold --fx", "--na:ca,us,xau --fx --master:USD", "--na:ca,us,xau --fx --master:gold")}
+    check("gold's chart: every currency and silver; U.S. dollars alone; the master's alone; every currency as the master",
+          list(quoted.values()) == [("XAU", ("CAD", "USD", "XAG")), ("XAU", ("USD",)), ("XAU", ("USD",)), ("XAU", ("CAD", "USD"))], quoted)
+    check("a nation's chart without them; under gold as the master, in it", config("--na:ca,us,xau --fx").fx_reference("cdn") == ("CAD", ("USD",))
+          and config("--na:ca,us,xau --fx --master:gold").fx_reference("cdn") == ("XAU", ("CAD",)))
+    for line, effect in (("--na:ca,xau --debt --master:gold", "XAU"), ("--na:ca,us --debt --master:gold", None), ("--na:ca,us,xau --debt -r --master:gold", None)):
+        check(f"{line}: the master {effect or 'not applied'}", config(line).master_in_effect == effect, config(line).master_brings_nothing)
+    check("gold's own chart draws no amount and no yield", not config("--na:ca,xau --fx --debt --yield -r").for_nation("xau").has_macro_series
+          and not config("--na:ca,xau --fx --yield").for_nation("xau").has_left_axis_series)
+    check("a limit for every chart is the amounts', not the price's", config("--na:ca,xau --fx --debt --top:20t").for_nation("xau").macro_top is None)
+    check("its own is a plain number, k or not", [config(f"--na:ca,xau --fx --xau:top:{text}").for_nation("xau").macro_top for text in ("5000", "5k", "3,500")] == [5000.0, 5000.0, 3500.0])
+    for line in ("--na:ca,xau --fx --xau:max:5", "--na:ca,xau --fx --xau:top:USD5000", "--na:ca,xau --fx --xau:top:50%", "--na:ca,xau --fx --xau:top:10 --xau:bottom:20"):
+        check(f"{line.split()[-1]} refused", bool(raised(lambda line=line: config(line))), raised(lambda line=line: config(line))[:100])
+    base = config("--na:ca,us --com:fx --base:gold"), config("--na:ca,us --com:debt --base:gold")
+    check("a base of the exchange rates compared alone", base[0].base_nation == "xau" and base[1].base_nation is None and base[1].metal_base_idle)
+    check("the names in italics on a chart, as they were for what reads it back", axes.in_italics("CAD per oz Gold (US$5)") == r"CAD per oz $\mathit{Gold}$ (US\$5)"
+          and axes.as_plain(axes.in_italics("CAD per oz Gold (US$5)")) == "CAD per oz Gold (US$5)" and axes.in_italics("US$5") == "US$5")
+    check("no nation's currency read as a metal's", nation_by_key("us").currency not in METAL_CODES)
+
+
+def main() -> int:
+    for part in (check_readers, check_history, check_stand_ins, check_quotes, check_rates, check_rules):
+        part()
+    print(f"[metals] {sum(RESULTS)} of {len(RESULTS)} checks passed")
+    return 0 if all(RESULTS) else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

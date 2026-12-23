@@ -32,11 +32,11 @@ from regress_charts import PINNED_END, install_disk_cache  # noqa: E402
 from ratesplot import cli, compare, export, http  # noqa: E402
 from ratesplot.baked import read_series  # noqa: E402
 from ratesplot.cdn_archive_data import EMBEDDED_CDN_POPULATION_HISTORY  # noqa: E402
-from ratesplot.config import NATIONS  # noqa: E402
+from ratesplot.config import TRUE_NATIONS  # noqa: E402
 from ratesplot.land import LAND_AREAS, land_area_on, population_density  # noqa: E402
 from ratesplot.uk_archive_data import EMBEDDED_UK_POPULATION_HISTORY  # noqa: E402
 
-ALL = ",".join(nation.codes[0] for nation in NATIONS)
+ALL = ",".join(nation.codes[0] for nation in TRUE_NATIONS)
 # Another source's land area for today's territory, in km²: Eurostat's reg_area3 (L0008) for Europe's, 2024 or its last;
 # the 2021 Census, the 2010 State Area Measurements; for Japan and Australia their total areas less inland water by
 # the World Factbook 2023 (364,485 and 7,682,300).
@@ -78,7 +78,7 @@ def main(argv: list[str]) -> int:
             failed.append(name)
 
     print("The table")
-    keys = [nation.key for nation in NATIONS]
+    keys = [nation.key for nation in TRUE_NATIONS]
     check("every nation has its land area", sorted(LAND_AREAS) == sorted(keys), set(keys) ^ set(LAND_AREAS))
     for key, areas in LAND_AREAS.items():
         since = [area.since for area in areas]
@@ -123,7 +123,7 @@ def main(argv: list[str]) -> int:
     check("persons over the area of their own date", np.allclose(population_density("us", made), [10, 20]))
 
     print("The chart")
-    names = {nation.name: nation.key for nation in NATIONS}
+    names = {nation.name: nation.key for nation in TRUE_NATIONS}
     figure, densities = drawn("density")
     _figure, people = drawn("population")
     check("a curve for every nation", set(densities) == set(names) == set(people), set(names) ^ set(densities))

@@ -61,7 +61,7 @@ import pandas as pd
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from ratesplot import announced, au_data, bake, baked, cdn_data, de_archive_data, de_data, dk_data, euro_data, fx, jp_data, latest, no_data, payments, prices, rates, uk_archive_data, uk_data, us_data  # noqa: E402
+from ratesplot import announced, au_data, bake, baked, cdn_data, de_archive_data, de_data, dk_data, euro_data, fx, jp_data, latest, metal_quotes, metals, no_data, payments, prices, rates, uk_archive_data, uk_data, us_data  # noqa: E402
 from ratesplot.cli import parse_args  # noqa: E402
 from ratesplot.config import (  # noqa: E402
     CDN_DEBT_COLUMN,
@@ -868,6 +868,36 @@ _NO_BAND_NAMES = {
 }
 
 
+def _metal_days(metal: str, _config: PlotConfig) -> tuple[pd.Timestamp | None, str]:
+    """Frankfurter's last two weeks of a metal, beside the bake's last value."""
+    found = metals.frankfurter_download(metal, pd.Timestamp.today().normalize() - pd.Timedelta(days=14))
+    held = baked.read_series(metals.FRANKFURTER_BAKED_SOURCE, metal)
+    return found.index[-1], f"{found.iloc[-1]:,.2f}; baked to {held.index[-1]:%Y-%m-%d}, {held.iloc[-1]:,.2f}"
+
+
+def _second_gold(_config: PlotConfig) -> tuple[pd.Timestamp | None, str]:
+    """Poland's central bank's gold against Frankfurter's on the days both have."""
+    start = pd.Timestamp.today().normalize() - pd.Timedelta(days=28)
+    found = metals._nbp_gold(start)
+    apart = (found / metals.frankfurter_download("XAU", start) - 1).abs().dropna() * 100
+    return found.index[-1], f"{found.iloc[-1]:,.2f}; {apart.median():.2f} % from Frankfurter's, the median of {len(apart)} days"
+
+
+def _world_bank_metals(_config: PlotConfig) -> tuple[pd.Timestamp | None, str]:
+    found = metals.world_bank_download()
+    return _last(found), "; ".join(f"{metals.WORLD_BANK_COLUMNS[metal]} {found[metal].dropna().iloc[-1]:,.2f}" for metal in found)
+
+
+def _metal_quotes(_config: PlotConfig) -> tuple[pd.Timestamp | None, str]:
+    """CNBC's two prices, and gold-api.com's beside them."""
+    first = metal_quotes._cnbc_quotes(tuple(metals.WORLD_BANK_COLUMNS))
+    if set(first) != set(metals.WORLD_BANK_COLUMNS):
+        raise ValueError(f"unusable quotes: CNBC gave only {sorted(first)}")
+    second = {metal: metal_quotes._gold_api_quote(metal) for metal in first}
+    said = "; ".join(f"{metal} {first[metal].price:,.2f}, gold-api.com's {second[metal].price:,.2f}" for metal in first)
+    return max(quote.when for quote in first.values()).tz_localize(None), said
+
+
 def _no_checks() -> tuple[Check, ...]:
     """Norway's checks (batch 14.3, decision 215): the euro nations' (``euro_data``) in kroner, its policy rate (the BIS's) and its mortgage rates (Statistics Norway's, ``no_data``)."""
     nation = euro_data.NORWAY
@@ -1309,6 +1339,12 @@ CHECKS: tuple[Check, ...] = (
     *_dk_checks(),
     # Norway (batch 14.3, decision 215), beside the euro area.
     *_no_checks(),
+    # Gold and silver (54.13, ``metals``): each day's and its second source, each month's, the prices of the moment.
+    *(Check(f"frankfurter_{metal.lower()}", f"Frankfurter {metal}, dollars per troy ounce (daily)", DAILY,
+            partial(_metal_days, metal)) for metal in metals.WORLD_BANK_COLUMNS),
+    Check("nbp_gold", "Poland's central bank, gold in dollars per troy ounce (daily; gold's second source)", DAILY, _second_gold),
+    Check("worldbank_metals", "World Bank Pink Sheet, gold and silver (monthly)", MONTHLY, _world_bank_metals),
+    Check("cnbc_metals", "CNBC quote feed, gold and silver (unofficial), and gold-api.com's", QUOTES, _metal_quotes),
     # Japan (batch 14.3, ``jp_data``).
     *_jp_checks(),
     # Australia (batch 14.3, ``au_data``).

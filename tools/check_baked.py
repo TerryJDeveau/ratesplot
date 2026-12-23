@@ -68,7 +68,7 @@ import pandas as pd
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from ratesplot import au_data, bake, baked, cdn_data, config, de_data, dk_data, euro_data, jp_data, latest, no_data, payments, rates, uk_data, us_data  # noqa: E402
+from ratesplot import au_data, bake, baked, cdn_data, config, de_data, dk_data, euro_data, jp_data, latest, metals, no_data, payments, rates, uk_data, us_data  # noqa: E402
 from ratesplot.config import DATE_COLUMN  # noqa: E402
 
 RESULTS: list[bool] = []
@@ -120,6 +120,9 @@ def check_files() -> None:
         ("Reserve Bank of Australia (old history)", au_data.RBA_HISTORY_SOURCE, bake.rbahist_baked_codes()),
         ("ABS", au_data.ABS_BAKED_SOURCE, bake.abs_baked_codes()),
         ("ABS spreadsheets", au_data.ABS_SHEETS_SOURCE, bake.absxl_baked_codes()),
+        ("Frankfurter", metals.FRANKFURTER_BAKED_SOURCE, bake.frankfurter_baked_codes()),
+        ("World Bank", metals.WORLD_BANK_BAKED_SOURCE, bake.worldbank_baked_codes()),
+        ("U.S. Geological Survey", metals.USGS_BAKED_SOURCE, bake.usgs_baked_codes()),
     ):
         found = {path.stem for path in (baked.DATA_FOLDER / source).glob("*.csv")}
         codes = set(read)
@@ -421,6 +424,9 @@ def check_stopped_declared() -> None:
         (au_data.ABS_BAKED_SOURCE, au_data.abs_code(*au_data.ABS_CPI_QUARTERLY)): au_data.ABS_CPI_STOPPED,
         # The Danish overnight rate's trial, which DESTR took the place of (batch 14.3, decision 212).
         (dk_data.STATBANK_BAKED_SOURCE, dk_data.PRE_DESTR): dk_data.PRE_DESTR_STOPPED,
+        # Gold's London price at the Bank of England, and the NBER's old silver (54.13).
+        (uk_data.BOE_BAKED_SOURCE, metals.BOE_GOLD_SERIES): metals.BOE_GOLD_ENDED,
+        (us_data.FRED_BAKED_SOURCE, metals.NBER_SILVER_SERIES): metals.NBER_SILVER_ENDED,
     }
     ends = {key: baked.read_series(*key).last_valid_index() for key in declared}
     wrong = {"/".join(key): f"{ends[key]:%Y-%m-%d}, declared {end:%Y-%m-%d}" for key, end in declared.items() if ends[key] != end}
