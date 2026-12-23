@@ -108,6 +108,19 @@ from .axes import (
     format_yield,
 )
 from .baked import chart_ending
+from .changes import (
+    IN_PERCENT,
+    IN_POINTS,
+    change_label,
+    in_its_unit,
+    is_upper,
+    pieces_of,
+    says_projected,
+    signed_amount,
+    signed_percent,
+    to_ttm_change,
+    value_at,
+)
 from .endlabels import ValueFormatter
 from .config import (
     CANVAS_DPI,
@@ -175,7 +188,6 @@ from .frames import filter_to_date_range
 from .fx import fred_ahead_for, rate, units_per_unit
 from .hover import attach as attach_hover
 from .hover import remark as remark_reading
-from .hover import rounded
 from .land import population_density
 from .latest import PROJECTION_ATTR, QUOTE_TIME_ATTR
 from .legend import finish_legend_and_title
@@ -822,7 +834,7 @@ def _rebased(drawn: list[_Drawn]) -> str | None:
     common = max(firsts)
     for curve in drawn:
         lines = _drawn_lines(curve)
-        at = _value_at(lines, np.array([common]))[0] if lines else np.nan
+        at = value_at(lines, np.array([common]))[0] if lines else np.nan
         if not np.isfinite(at) or at <= 0:
             continue
         for line in lines:
@@ -1010,15 +1022,6 @@ def _titles(
 # would be % plus or minus around it")
 # ---------------------------------------------------------------------------
 
-# A band's upper limits (the U.S. target range, ``plotting._add_band``), told by how they are exported.
-_UPPER_LIMIT = ", upper limit"
-
-
-def _upper(line: Line2D) -> bool:
-    marked = series_of(line)
-    return marked is not None and marked[0].endswith(_UPPER_LIMIT)
-
-
 def _drawn_lines(curve: _Drawn) -> list[Line2D]:
     """A curve's lines with data still drawn, in the order they start."""
     lines = [
@@ -1031,49 +1034,6 @@ def _drawn_lines(curve: _Drawn) -> list[Line2D]:
 def _drawn_bands(curve: _Drawn) -> list[Artist]:
     """A curve's shaded bands (the U.S. target range's) still drawn: one taken off by the TTM change is not taken off again against a base."""
     return [artist for artist in curve.artists if not isinstance(artist, Line2D) and artist.axes is not None]
-
-
-def _pieces(lines: list[Line2D]) -> list[tuple[np.ndarray, np.ndarray, bool]]:
-    """Each line's points and whether it is stepped, copied: what ``_value_at`` reads, unchanged when the lines are."""
-    pieces = []
-    for line in lines:
-        xy = np.array(line.get_xydata(), dtype=float)
-        pieces.append((xy[:, 0], xy[:, 1], line.get_drawstyle().startswith("steps")))
-    return pieces
-
-
-def _value_at(lines: list[Line2D] | list[tuple[np.ndarray, np.ndarray, bool]], x: np.ndarray) -> np.ndarray:
-    """What ``lines``, the pieces of one curve (or their ``_pieces``), draw at each date ``x`` (day numbers): NaN where none does.
-
-    A stepped piece holds each value to the next (the value in force), any
-    other runs straight between its points (its daily values, a projection);
-    a later piece wins where two meet. A break (NaN) stays one.
-    """
-    out = np.full(len(x), np.nan)
-    pieces = _pieces(lines) if lines and isinstance(lines[0], Line2D) else lines
-    for xs, ys, stepped in pieces:
-        inside = (x >= xs[0]) & (x <= xs[-1])
-        if not inside.any():
-            continue
-        if stepped:
-            values = ys[np.searchsorted(xs, x[inside], side="right") - 1]
-        else:
-            values = np.interp(x[inside], xs, ys)  # NaN beside a break, as drawn
-        out[inside] = np.where(np.isfinite(values), values, out[inside])
-    return out
-
-
-def _signed_percent(value: float, places: int) -> str:
-    """A difference as the chart writes it: "+0.85%", "−12.3%" (a true minus, decision 129), rounded half away from zero (decision 130)."""
-    figure = rounded(value, places)
-    sign = "+" if figure > 0 else "−" if figure < 0 else ""
-    return f"{sign}{abs(figure):.{places}f}%"
-
-
-def _signed_amount(value: float, amount_format) -> str:
-    """A balance's difference as the chart writes it (batch 47.4): "+US$85.2B", "-US$12.0B" (the amount's own sign)."""
-    written = amount_format(value)
-    return f"+{written}" if value > 0 and not written.startswith("+") else written
 
 
 def _base_axis_label(base: Nation, points: bool, ttm: bool = False, currency: str | None = None) -> str:
@@ -1106,24 +1066,24 @@ def _against_base(ax: Axes, drawn: list[_Drawn], points: bool, amount_format=Non
     base = drawn[0]
     base_lines = _drawn_lines(base)
     # The base's values copied before any line is changed: its own are made 0 first.
-    lower = _pieces([line for line in base_lines if not _upper(line)])
-    upper = _pieces([line for line in base_lines if _upper(line)])
+    lower = pieces_of([line for line in base_lines if not is_upper(line)])
+    upper = pieces_of([line for line in base_lines if is_upper(line)])
     base_dates = np.unique(np.concatenate([xs for xs, _ys, _stepped in lower]))
 
     def base_at(x: np.ndarray) -> np.ndarray:
-        low = _value_at(lower, x)
-        high = _value_at(upper, x) if upper else np.full(len(x), np.nan)
+        low = value_at(lower, x)
+        high = value_at(upper, x) if upper else np.full(len(x), np.nan)
         return np.where(np.isfinite(high), (low + high) / 2.0, low)
 
     places = 2 if points else 1
-    writer = partial(_signed_percent, places=places)
+    writer = partial(signed_percent, places=places)
     if amount_format is not None:
-        writer = partial(_signed_amount, amount_format=amount_format)
+        writer = partial(signed_amount, amount_format=amount_format)
     differs = points or amount_format is not None
     phrase = "less" if differs else "% above or below"
     for curve in drawn:
         shading = _drawn_bands(curve)
-        uppers = {line for line in _drawn_lines(curve) if _upper(line)}  # told before their names change below
+        uppers = {line for line in _drawn_lines(curve) if is_upper(line)}  # told before their names change below
         for line in _drawn_lines(curve):
             if curve is base and line in uppers:
                 line.remove()  # the base is one line, at its midpoint
@@ -1134,7 +1094,7 @@ def _against_base(ax: Axes, drawn: list[_Drawn], points: bool, amount_format=Non
                 y = np.where(np.isfinite(xy[:, 1]) & np.isfinite(base_at(x)), 0.0, np.nan)
             else:
                 x = np.union1d(xy[:, 0], base_dates[(base_dates >= xy[0, 0]) & (base_dates <= xy[-1, 0])])
-                own, at_base = _value_at([line], x), base_at(x)
+                own, at_base = value_at([line], x), base_at(x)
                 with np.errstate(invalid="ignore", divide="ignore"):
                     y = own - at_base if differs else np.where(at_base > 0, (own / at_base - 1.0) * 100.0, np.nan)
             line.set_data(x, y)
@@ -1155,26 +1115,18 @@ def _against_base(ax: Axes, drawn: list[_Drawn], points: bool, amount_format=Non
                 continue
             lows = [line for line in lines if line not in uppers]
             x = np.unique(np.concatenate([np.asarray(line.get_xydata(), dtype=float)[:, 0] for line in lines]))
-            low, high = _value_at(lows, x), _value_at(limits, x)
+            low, high = value_at(lows, x), value_at(limits, x)
             ax.fill_between(x, low, high, where=np.isfinite(high), step="post", color=colour, alpha=alpha,
                             linewidth=0, label="_nolegend_")
         # The line labels write the differences, a projected amount's still marked "≈" (PROJECTION_LABEL_PREFIX).
         curve.end_labels = [
-            (line, (lambda value: PROJECTION_LABEL_PREFIX + writer(value)) if _says_projected(formatter) else writer)
+            (line, (lambda value: PROJECTION_LABEL_PREFIX + writer(value)) if says_projected(formatter) else writer)
             for line, formatter in curve.end_labels if line.axes is not None
         ]
     # The base's legend entry a plain line in its colour (a band's key no longer stands for anything drawn).
     first = next((line for line in _drawn_lines(base)), None)
     if first is not None:
         base.handles = [Line2D([], [], color=first.get_color(), linewidth=first.get_linewidth(), label=base.nation.name)]
-
-
-def _says_projected(formatter) -> bool:
-    """True for a line label's formatter that marks a projection to today (``_draw_amount``'s, "≈" first)."""
-    try:
-        return formatter(1.0).startswith(PROJECTION_LABEL_PREFIX)
-    except Exception:  # noqa: BLE001 - a formatter that takes no plain number marks nothing
-        return False
 
 
 # ---------------------------------------------------------------------------
@@ -1245,12 +1197,12 @@ def _shares(drawn: list[_Drawn], end: pd.Timestamp | None) -> list[_Drawn]:
     ("23.4%"; "Canada: Aggregate Public Debt, share of the nations' total").
     """
     rates = _usd_per_unit(drawn, end) if end is not None else {}
-    pieces = {id(curve): _pieces(_drawn_lines(curve)) for curve in drawn}
+    pieces = {id(curve): pieces_of(_drawn_lines(curve)) for curve in drawn}
     dates = np.unique(np.concatenate([xs for each in pieces.values() for xs, _ys, _stepped in each]))
     dates = dates[np.isfinite(dates)]
 
     def in_dollars(curve: _Drawn, x: np.ndarray, own: np.ndarray | None = None) -> np.ndarray:
-        value = _value_at(pieces[id(curve)], x) if own is None else own
+        value = value_at(pieces[id(curve)], x) if own is None else own
         return value * _rate_at(rates.get(curve.nation.key), x)
 
     def total_at(x: np.ndarray) -> np.ndarray:
@@ -1283,7 +1235,7 @@ def _shares(drawn: list[_Drawn], end: pd.Timestamp | None) -> list[_Drawn]:
             x = np.union1d(xs, dates[(dates >= xs.min()) & (dates <= xs.max())])
             with np.errstate(invalid="ignore", divide="ignore"):
                 total = total_at(x)
-                y = np.where(total > 0, in_dollars(curve, x, _value_at([line], x)) / total * 100.0, np.nan)
+                y = np.where(total > 0, in_dollars(curve, x, value_at([line], x)) / total * 100.0, np.nan)
             if not np.isfinite(y).any():
                 line.remove()  # a piece wholly before the shares begin, or after they end
                 continue
@@ -1297,7 +1249,7 @@ def _shares(drawn: list[_Drawn], end: pd.Timestamp | None) -> list[_Drawn]:
             continue
         # The line labels write the shares, a projected amount's still marked "≈" (PROJECTION_LABEL_PREFIX).
         curve.end_labels = [
-            (line, (lambda value: PROJECTION_LABEL_PREFIX + writer(value)) if _says_projected(formatter) else writer)
+            (line, (lambda value: PROJECTION_LABEL_PREFIX + writer(value)) if says_projected(formatter) else writer)
             for line, formatter in curve.end_labels if line.axes is not None
         ]
         if any(handle.axes is None for handle in curve.handles):
@@ -1316,35 +1268,6 @@ def _shares(drawn: list[_Drawn], end: pd.Timestamp | None) -> list[_Drawn]:
 # is the TTM % change in the named series that is compared")
 # ---------------------------------------------------------------------------
 
-def _years_on(x: np.ndarray, years: int) -> np.ndarray:
-    """Each date ``x`` (matplotlib day numbers) moved ``years`` years on (back where negative), to the same calendar day and time: 29 February to 28 February.
-
-    In numpy's datetimes, in seconds, which reach before 1677 (the UK's Bank
-    Rate starts in 1694), where pandas' nanosecond timestamps do not.
-    """
-    out = np.full(len(x), np.nan)
-    finite = np.isfinite(x)
-    if not finite.any():
-        return out
-    epoch = np.datetime64(get_epoch(), "s")
-    when = epoch + np.round(x[finite] * 86400.0).astype(np.int64).astype("timedelta64[s]")
-    day = when.astype("datetime64[D]")
-    month = day.astype("datetime64[M]")
-    moved = month + np.timedelta64(12 * years, "M")
-    length = ((moved + np.timedelta64(1, "M")).astype("datetime64[D]") - moved.astype("datetime64[D]")).astype(np.int64)
-    within = np.minimum((day - month.astype("datetime64[D]")).astype(np.int64), length - 1)
-    new_day = moved.astype("datetime64[D]") + within.astype("timedelta64[D]")
-    seconds = (new_day.astype("datetime64[s]") - epoch).astype(np.int64) + (when - day.astype("datetime64[s]")).astype(np.int64)
-    out[finite] = seconds / 86400.0
-    return out
-
-
-def _day_number(when: pd.Timestamp) -> float:
-    """``when`` as a matplotlib day number, by numpy's datetimes (a Start before 1677 included)."""
-    seconds = (np.datetime64(when.to_datetime64(), "s") - np.datetime64(get_epoch(), "s")).astype(np.int64)
-    return float(seconds) / 86400.0
-
-
 def _ttm_axis_label(points: bool, currency: str | None = None) -> str:
     """The yield axis's label for the TTM changes: "TTM change (percentage points)" for a measure in percent, "TTM change (US$)" for a balance (batch 47.4), else "TTM % change"."""
     if currency is not None:
@@ -1353,82 +1276,26 @@ def _ttm_axis_label(points: bool, currency: str | None = None) -> str:
 
 
 def _ttm_change(drawn: list[_Drawn], points: bool, start: pd.Timestamp | None, amount_format=None) -> None:
-    """Make every curve of ``drawn`` its change over the twelve months to each date, from Start on.
+    """Make every curve of ``drawn`` its change over the twelve months to each date, from Start on (``changes.to_ttm_change``).
 
     ``points``: a measure in percent (a yield, a rate, a share of GDP under
     -r), its change in percentage points; otherwise (an amount, GDP, the
-    population) its change in per cent, (now ÷ then − 1) × 100, nothing where
-    the year-ago value is not above zero (as the read-out's Δ%, decision 145).
-    The year-ago value is the curve's on the same calendar day a year before
-    (29 February's on 28 February), from any of its pieces, a stepped one's
-    the value then in force. Each piece keeps its steps and its faintness: it
-    is given the dates a year after the curve's own within its span, so a
-    change a year ago shows where it falls, and is cut at Start (the curves
-    were prepared from a year before it, ``solo_config``). The U.S. target
-    range is its midpoint: the upper limit and the band are taken off. The
-    read-out, Export chart and the line labels write the changes ("+3.4%",
-    "+0.25%"; "Canada: 10-Year Yield, TTM change"). ``amount_format``, a
-    balance in a currency (batch 47.4): its change in that currency, now less
-    then, so that a deficit narrowing reads as a rise, written by it
-    ("+US$85.2B"). Not the plan's change against the size of the year-ago
-    balance, (now − then) ÷ |then|: tried, it read −140,000 % where Canada's
-    current account had been near 0 a year before (2009, 2023).
+    population) its change in per cent. The curves were prepared from a year
+    before Start (``solo_config``). The read-out, Export chart and the line
+    labels write the changes ("+3.4%", "+0.25%"; "Canada: 10-Year Yield, TTM
+    change"). ``amount_format``, a balance in a currency (batch 47.4): its
+    change in that currency, written by it ("+US$85.2B").
     """
-    start_x = -np.inf if start is None else _day_number(start)
-    writer = partial(_signed_percent, places=2 if points else 1)
-    if amount_format is not None:
-        writer = partial(_signed_amount, amount_format=amount_format)
-    said = "TTM change" if points or amount_format is not None else "TTM % change"
+    change = in_its_unit(amount_format) if amount_format is not None else IN_POINTS if points else IN_PERCENT
     for curve in drawn:
         lines = _drawn_lines(curve)
         if not lines:
             continue
-        uppers = [line for line in lines if _upper(line)]
-        lowers = [line for line in lines if not _upper(line)]
-        # The curve's values copied before any line is changed: a piece's year-ago value may be another's.
-        low, high = _pieces(lowers), _pieces(uppers)
-        dates = np.unique(np.concatenate([xs for xs, _ys, _stepped in low + high]))
-        year_on = _years_on(dates[np.isfinite(dates)], 1)
-
-        def curve_at(x: np.ndarray, own: np.ndarray | None = None) -> np.ndarray:
-            """The curve's value at ``x`` (``own``, a piece's, where given); a range's midpoint."""
-            value = _value_at(low, x) if own is None else own
-            if not high:
-                return value
-            limit = _value_at(high, x)
-            return np.where(np.isfinite(limit), (value + limit) / 2.0, value)
-
-        for band in _drawn_bands(curve):
-            band.remove()
-        for line in uppers:
-            line.remove()
-        for line in lowers:
-            xy = np.asarray(line.get_xydata(), dtype=float)
-            xs = xy[:, 0][np.isfinite(xy[:, 0])]
-            first, last = xs.min(), xs.max()
-            x = np.union1d(xs, year_on[(year_on >= first) & (year_on <= last)])
-            if first < start_x <= last:
-                x = np.union1d(x, [start_x])  # the value in force at Start, where the piece runs across it
-            x = x[x >= start_x]
-            now = curve_at(x, _value_at([line], x))
-            then = curve_at(_years_on(x, -1))
-            with np.errstate(invalid="ignore", divide="ignore"):
-                y = now - then if points or amount_format is not None else np.where(then > 0, (now / then - 1.0) * 100.0, np.nan)
-            if not np.isfinite(y).any():
-                line.remove()  # a piece wholly before Start, or with no year before it
-                continue
-            line.set_data(x, y)
-            remark_reading(line, writer)
-            marked = series_of(line)
-            if marked is not None:
-                name = marked[0].replace(", lower limit", ", midpoint") if uppers else marked[0]
-                mark_series(line, f"{name}, {said}", YIELD_AXIS if amount_format is None else marked[1])
+        ranged = any(is_upper(line) for line in lines)
+        to_ttm_change(lines, _drawn_bands(curve), change, start)
         # The line labels write the changes, a projected stretch's still marked "≈" (PROJECTION_LABEL_PREFIX).
-        curve.end_labels = [
-            (line, (lambda value: PROJECTION_LABEL_PREFIX + writer(value)) if _says_projected(formatter) else writer)
-            for line, formatter in curve.end_labels if line.axes is not None
-        ]
-        if uppers:  # a range's legend entry a plain line in its colour, the band being gone
+        curve.end_labels = [(line, change_label(formatter, change)) for line, formatter in curve.end_labels if line.axes is not None]
+        if ranged:  # a range's legend entry a plain line in its colour, the band being gone
             first_line = next((line for line in _drawn_lines(curve)), None)
             if first_line is not None:
                 curve.handles = [Line2D([], [], color=first_line.get_color(), linewidth=first_line.get_linewidth(),
