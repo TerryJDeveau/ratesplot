@@ -54,6 +54,9 @@ euro_data         the euro area's nations after Germany (batch 14.3): France, Po
                   (EuroNation, EURO_NATIONS, EUROSTAT_NATIONS)
 dk_data           Statistics Denmark's fetch for Denmark's policy and overnight rates
                   (batch 14.3); the rest of its chart is euro_data's
+metals            gold's and silver's prices, U.S. dollars per troy ounce from 1792: their sources
+                  joined and stood in for, which fx reads as currencies (XAU, XAG)
+metal_quotes      their prices of the moment (CNBC, then gold-api.com)
 no_data           the BIS's fetch for Norway's policy rate and Statistics Norway's for
                   its mortgage rates (batch 14.3); the rest of its chart is euro_data's
 de_archive_data   baked German history: the Bundesbank's yield on public debt

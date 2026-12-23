@@ -252,11 +252,10 @@ def parse_usgs(content: bytes) -> pd.Series:
 # ---------------------------------------------------------------------------
 
 
-def _by_law(changes: Iterable[tuple[pd.Timestamp, float]], until: pd.Timestamp) -> pd.Series:
-    """A price set by law, on the day each took effect and on each 1 January it held to ``until``: a point a year, so that --reg fits it flat."""
+def _by_law(changes: Iterable[tuple[pd.Timestamp, float]]) -> pd.Series:
+    """A price set by law, by the day each took effect."""
     changes = tuple(changes)
-    series = pd.Series([value for _day, value in changes], index=pd.DatetimeIndex([day for day, _value in changes]), dtype=float)
-    return series.reindex(series.index.union(pd.date_range(series.index[0], until, freq="YS"))).ffill()
+    return pd.Series([value for _day, value in changes], index=pd.DatetimeIndex([day for day, _value in changes]), dtype=float)
 
 
 @functools.cache
@@ -268,10 +267,9 @@ def _dollars_per_pound() -> pd.Series:
 
 def _old_gold() -> pd.Series:
     """Gold before 1960: the legal price, but for the paper dollar's years."""
-    legal = _by_law(LEGAL_GOLD, pd.Timestamp("1959-12-31"))
+    legal = _by_law(LEGAL_GOLD)
     paper = _dollars_per_pound().loc[PAPER_DOLLAR[0] : PAPER_DOLLAR[1]] * POUNDS_PER_OUNCE
     resumed = pd.Series([legal.asof(paper.index[-1])], index=pd.DatetimeIndex([paper.index[-1] + pd.DateOffset(months=1)]))
-    legal = legal.loc[(legal.index < paper.index[0]) | (legal.index > resumed.index[0])]
     return pd.concat([legal, paper, resumed]).sort_index()
 
 
@@ -282,7 +280,7 @@ def _old_silver() -> pd.Series:
     pound = _dollars_per_pound().groupby(_dollars_per_pound().index.year).mean()
     london = london * pound.reindex(london.index.year).to_numpy() / DOLLARS_PER_POUND_AT_PAR
     survey = read_series(USGS_BAKED_SOURCE, USGS_SILVER_CODE)
-    return pd.concat([_by_law(LEGAL_SILVER, london.index[0] - pd.Timedelta(days=1)), london, survey]).sort_index()
+    return pd.concat([_by_law(LEGAL_SILVER), london, survey]).sort_index()
 
 
 def _joined(parts: Iterable[pd.Series]) -> pd.Series:

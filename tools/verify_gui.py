@@ -107,7 +107,7 @@ from regress_charts import CASES, PINNED_END, install_disk_cache  # noqa: E402
 import ratesplot  # noqa: E402
 from ratesplot import cli, export, frontend, gui, hover, http, monitors, options, wait  # noqa: E402
 from ratesplot.axes import format_population, format_yield  # noqa: E402
-from ratesplot.config import COMPARE_KEY, FX_COLOURS, NATIONS, WEB_PAGE_ADDRESS  # noqa: E402
+from ratesplot.config import COMPARE_KEY, FX_COLOURS, NATIONS, TRUE_NATIONS, WEB_PAGE_ADDRESS  # noqa: E402
 from ratesplot.console import this_thread_output_to  # noqa: E402
 from ratesplot.plotting import COUNTRIES, build_figure, mark_quote_time, resolve_start  # noqa: E402
 from ratesplot.version import version_text  # noqa: E402
@@ -148,7 +148,7 @@ CHART_CASES = (
     "no_rates", "no_lv", "no_nat", "no_master", "all15", "cmp_mort_no",
 )
 
-NATION_KEYS = tuple(nation.key for nation in NATIONS)  # in drawing order, as the window's tabs
+NATION_KEYS = tuple(nation.key for nation in TRUE_NATIONS)  # in drawing order, as the window's tabs
 # Where the windows open, their top left: --place's. They take the keyboard
 # focus and must not be covered (Terry, 2026-10-28: on Buddug, the upper left
 # of one of the upper monitors, his 2 or 3; "+988+-3800" is his 2's; ``placed``).
@@ -2777,9 +2777,9 @@ def check_batch30(check: Check) -> None:
 
         # Batch 54.4 (Terry, 2026-12-15: "Move the ‘Use XXX as the master currency’ tick box to the same line as the
         # ‘<tab-nation> only’ label, and just to the right of it"): the panel's title, the box, its ⓘ.
-        rows = {nation.key: title_row(nation) for nation in NATIONS}
+        rows = {nation.key: title_row(nation) for nation in TRUE_NATIONS}
         check("each box in its panel's title, right of “<nation> only”, its ⓘ after it", all(
-            row == [f"{nation.name} only", labels[nation.key], "ⓘ", True] for nation, row in zip(NATIONS, rows.values())), rows)
+            row == [f"{nation.name} only", labels[nation.key], "ⓘ", True] for nation, row in zip(TRUE_NATIONS, rows.values())), rows)
         check("none ticked, none greyed with two nations", all(t == (False, False) for t in ticks().values()), ticks())
         tick("us", True)
         check("the U.S.' ticked: --master:USD, the others unticked", "--master:USD" in w.command_tokens()
@@ -4298,7 +4298,7 @@ def check_batch514(check: Check) -> None:
         app.root.geometry(f"1500x{app.root.winfo_height()}")
         w.pump()
         shown, asked, width = tabs()
-        check("a narrower window: the nations' codes, whole", shown == [nation.codes[0].upper() for nation in NATIONS] and asked <= width, tabs())
+        check("a narrower window: the nations' codes, whole", shown == [nation.codes[0].upper() for nation in TRUE_NATIONS] and asked <= width, tabs())
         app.root.geometry(f"2400x{app.root.winfo_height()}")
         w.pump()
         shown, asked, width = tabs()

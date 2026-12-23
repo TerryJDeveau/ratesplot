@@ -88,7 +88,7 @@ from streamlit.testing.v1 import AppTest  # noqa: E402
 import ratesplot  # noqa: E402
 from ratesplot import announced, cli, frontend, hover, http, options, plotting, rates, web  # noqa: E402
 from ratesplot.cli import sort_tokens  # noqa: E402
-from ratesplot.config import COMPARE_KEY, NATIONS, WEB_PAGE_ADDRESS, PlotConfig  # noqa: E402
+from ratesplot.config import COMPARE_KEY, NATIONS, TRUE_NATIONS, WEB_PAGE_ADDRESS, PlotConfig  # noqa: E402
 from ratesplot.frontend import move_dates_updates, starting_choices  # noqa: E402
 from ratesplot.version import version_text  # noqa: E402
 from ratesplot.options import command_line_tokens, config_from_choices, drawn_config  # noqa: E402
@@ -201,7 +201,7 @@ CHART_CASES = (
     "no_rates", "no_lv", "no_nat", "no_master", "all15", "cmp_mort_no",
 )
 
-NATION_KEYS = tuple(nation.key for nation in NATIONS)  # in drawing order, as the page's tabs
+NATION_KEYS = tuple(nation.key for nation in TRUE_NATIONS)  # in drawing order, as the page's tabs
 VIEW_BUTTONS = ("◀ Back", "Unzoom", "◀ Earlier", "Later ▶", "Zoom out")
 
 Check = Callable[..., None]
@@ -1639,6 +1639,62 @@ def check_batch104(check: Check) -> None:
     page = new_page("--gdp --interest --yield --nations:gb --agg:gross,net --e:2026-09-01")
     check("--agg:gross,net from the address: both ticked",
           page.checkbox(key=gross).value and page.checkbox(key=net).value, address(page))
+
+
+def check_metals(check: Check) -> None:
+    """54.13 and 54.14 (10.0): gold's and silver's boxes, tabs and sections, as the window's: greyed, ticks kept, while the exchange rates are off, the last other tab then in front; the master kept; the bases of the exchange rates compared alone; their names in italics."""
+    at = new_page("--na:ca,us,xau --fx --debt -s:2015 --e:2026-09-01")
+    check("no exception", not at.exception, at.exception)
+
+    def titles() -> list[str]:
+        return [tab.label for tab in at.tabs]
+
+    def curves(key: str) -> list[str]:
+        figure = at.session_state[web._DRAWING].figures[key]
+        return [web.export.series_of(line)[0] for axes in figure.axes for line in axes.get_lines() if web.export.series_of(line)]
+
+    def heads() -> list[str]:
+        return [head.value for head in at.subheader if head.value.endswith("only")]
+
+    check("their boxes live, in italics", [(at.checkbox(key=f"flag:{name}").label, at.checkbox(key=f"flag:{name}").disabled) for name in ("gold", "silver")]
+          == [("*Gold*", False), ("*Silver*", False)])
+    check("gold's tab after the nations', in italics, and its section", titles() == ["Canada", "United States", "*Gold*"] and heads() == ["Canada only", "United States only", "*Gold* only"],
+          (titles(), heads()))
+    check("its price in each currency, no debt; the nations' charts without it", curves("xau") == ["CAD per oz Gold", "USD per oz Gold"] and "USD per CAD" in curves("cdn")
+          and not any("Gold" in name for name in curves("cdn")), (curves("xau"), curves("cdn")))
+    greyed = {name: at.text_input(key=f"value:xau:{name}").disabled for name in ("max", "min", "top", "bottom")}
+    check("its limits: Top and Bottom live, Max and Min greyed", greyed == {"max": True, "min": True, "top": False, "bottom": False}, greyed)
+    at.text_input(key="value:xau:top").set_value("5000")
+    at.checkbox(key="master:xau:").check()
+    at.run()
+    check("its Top in the address, and gold the master", "--xau:top:5000" in address(at) and "--master:XAU" in address(at), address(at))
+    at.session_state["tab"] = "United States"
+    at.run()
+    at.session_state["tab"] = "*Gold*"
+    at.run()
+    at.checkbox(key="flag:fx").uncheck()
+    at.run()
+    check("the exchange rates off: its box greyed, still ticked; its tab greyed, the United States in front", not at.exception and at.checkbox(key="flag:gold").disabled
+          and at.checkbox(key="flag:gold").value and titles() == ["Canada", "United States", ":gray[*Gold*]"] and at.session_state["tab"] == "United States",
+          (at.exception, titles(), at.session_state["tab"]))
+    ounces = at.session_state[web._DRAWING].figures["us"].axes[1].get_ylabel()
+    check("the master still gold, its section put away", "Troy Ounces" in ounces and heads() == ["Canada only", "United States only"] and "--master:XAU" in address(at), (ounces, heads()))
+    at.checkbox(key="flag:fx").check()
+    at.run()
+    check("on again: its tab and its Top as they were", titles()[-1] == "*Gold*" and at.text_input(key="value:xau:top").value == "5000", titles())
+    for name in ("cdn", "us"):
+        at.checkbox(key=f"flag:{name}").uncheck()
+        at.run()
+    at.checkbox(key="flag:fx").uncheck()
+    at.run()
+    check("gold alone: the exchange rates cannot be unticked", at.checkbox(key="flag:fx").value and titles() == ["*Gold*"], titles())
+    at = new_page("--na:ca,us --com:debt --base -s:2015 --e:2026-09-01")
+    bases = [at.checkbox(key=f"choice:base-nation:{code}") for code in ("xau", "xag", "us")]
+    check("under Base nation, greyed while debt is compared", [(box.label, box.disabled) for box in bases]
+          == [("*Gold* (troy oz)", True), ("*Silver* (troy oz)", True), ("United States", False)], [(box.label, box.disabled) for box in bases])
+    at = new_page("--na:ca,us --com:fx --base:gold -s:2015 --e:2026-09-01")
+    title = web.export.as_plain(at.session_state[web._DRAWING].figures["compare"]._suptitle.get_text())
+    check("gold the base from the address", title == "CAD & USD per Troy Ounce of Gold" and not at.checkbox(key="choice:base-nation:xag").disabled, title)
 
 
 def check_batch5437(check: Check) -> None:
@@ -3504,7 +3560,7 @@ PAGE_CHECKS = (
     check_batch135, check_batch133, check_batch35, check_wait_colour, check_batch37, check_batch38, check_batch262,
     check_batch263, check_batch512, check_batch473, check_batch46, check_batch141, check_batch142, check_batch503,
     check_batch52, check_batch514, check_batch516, check_refused_feed, check_batch541, check_batch545, check_batch545b,
-    check_batch543, check_batch546, check_batch5417, check_batch5437,
+    check_batch543, check_batch546, check_batch5417, check_batch5437, check_metals,
 )
 
 

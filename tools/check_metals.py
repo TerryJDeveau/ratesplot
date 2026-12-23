@@ -88,8 +88,6 @@ def check_history() -> None:
     for before, after, most in (("1959-12-31", "1960-01-01", 0.01), ("1978-12-01", "1979-01-02", 0.10), ("2017-05-26", "2017-05-29", 0.01), ("1878-12-31", "1879-01-01", 0.01)):
         step = abs(float(gold.asof(DAY(after)) / gold.asof(DAY(before))) - 1)
         check(f"gold's sources meet at {after} within {most:.0%}", step <= most, f"{step:.2%}")
-    flat = gold.loc["1880":"1933"]
-    check("the legal price a point a year, flat", len(flat) >= 54 and flat.nunique() == 1, (len(flat), flat.nunique()))
     ended = metals._joined([gold.loc[:"2020-01-31"]])
     with failing, mock.patch.object(metals, "_daily", return_value=ended.loc["2017-05-29":]):
         stopped, _said = silently(lambda: metals.prices("XAU"))

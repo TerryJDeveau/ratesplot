@@ -506,6 +506,12 @@ CASES: list[list[str]] = [
     # Decision 220: each nation's ISO three-letter code, and "usa", the U.S.' sign on cars in international traffic;
     # a one-letter sign (Germany's D) is no code.
     ["--nations:usa,can,gbr"], ["--can:top:20t"], ["--gbr:top:20t"], ["--nations:d"], ["--base:gbr", "--com"],
+    # 54.13 and 54.14 (10.0): gold and silver, by code and by name; not drawn without --fx; their own limits, plain
+    # numbers; as the master and as the base; what is refused.
+    ["--na:ca,xau", "--fx"], ["--na:gold,silver", "--fx"], ["--na:ca,us,xag", "--debt"], ["--na:xau"],
+    ["--na:ca,us,xau", "--fx", "--xau:top:5000", "--gold:bottom:1k"], ["--na:us,xau", "--fx", "--xau:max:5"], ["--na:us,xau", "--fx", "--xau:top:USD5000"],
+    ["--na:ca,us,xau", "--debt", "--master:gold"], ["--na:ca,us", "--debt", "--master:XAG"], ["--na:ca,us,xag", "--debt", "--mas:xag", "--top:XAG5b"],
+    ["--na:ca,us", "--com:fx", "--base:gold"], ["--na:ca,us", "--com:debt", "--base:xag"], ["--na:ca,us", "--com:fx", "--base:gold,silver"],
     # Batch 54.1: the exchange rates compared, spelled as --fx is; with --ttm and a base; -r greyed there.
     ["--com:fx"], ["--com:f"], ["--com:fx", "--ttm", "--base:gb"], ["--com:fx", "-r"],
     # Batch 54.5 (a): the made-up real rates compared, t10y and r10y read as --yields reads them; i4 refused.
