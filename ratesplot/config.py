@@ -1535,6 +1535,11 @@ def amounts_axis_label(currency: str, *, per_capita: bool = False, month: str | 
     return f"{kind} {currency}{per}{prices} ({scale})"
 
 
+def each_dates_rate(monthly: bool) -> str:
+    """The words for amounts each converted at its own date's rate (batch 54.18), or at constant prices at its month's average."""
+    return "at each month's average rate" if monthly else "at each date's rate"
+
+
 @dataclass(frozen=True)
 class MasterConversion:
     """One chart's amounts in the master currency (--master, batch 30): the currency, and the rate they were converted at.
@@ -1544,6 +1549,12 @@ class MasterConversion:
     ``dated`` is its date (a cross rate's older one) and ``source`` the
     series it is from. Set by ``plotting.chart_config`` on that chart's
     config alone (``PlotConfig.master_conversion``).
+
+    ``by_date`` (--no-end-rates, batch 54.18): the rates on every date there
+    is one, date-indexed, each amount then converted at its own date's
+    (``measures.in_master_currency``), or, ``monthly``, at its month's average
+    (amounts at constant prices); None, every amount at ``rate``. A limit in
+    another currency is converted at ``rate``, the End's, either way.
     """
 
     currency: str
@@ -1551,6 +1562,8 @@ class MasterConversion:
     rate: float
     dated: pd.Timestamp
     source: str
+    by_date: pd.Series | None = field(default=None, compare=False, repr=False)
+    monthly: bool = False
 
     @property
     def symbol(self) -> str:
@@ -1559,7 +1572,9 @@ class MasterConversion:
 
     @property
     def rate_text(self) -> str:
-        """The rate as the axis label gives it, the currency's code being named before it: "at 0.72134 per CAD, 2026-10-16"."""
+        """The rate as the axis label gives it, the currency's code being named before it: "at 0.72134 per CAD, 2026-10-16"; "at each date's rate", "at each month's average rate" (54.18)."""
+        if self.by_date is not None:
+            return each_dates_rate(self.monthly)
         return f"at {self.rate:.5g} per {self.own}, {self.dated:%Y-%m-%d}"
 
 
@@ -2166,6 +2181,11 @@ def _measure_suffixes(config: PlotConfig) -> tuple[str, str]:
 def measure_title_suffix(config: PlotConfig) -> str:
     """The end of a title naming amounts in the measure ``config`` asks for (``_measure_suffixes``): " as % of TTM GDP", " per Capita", "" for amounts (the comparison chart's, batch 26)."""
     return _measure_suffixes(config)[1]
+
+
+def ttm_title(title: str, *, in_percent: bool, in_points: bool) -> str:
+    """A chart's title where its curves are drawn as their TTM changes (--ttm): ", TTM % Change" after it where every change is in per cent, ", TTM Change" where none is, ", TTM Changes" where both are drawn (a nation's chart, batch 54.17)."""
+    return title + (", TTM Changes" if in_percent and in_points else ", TTM % Change" if in_percent else ", TTM Change")
 
 
 def _with_suffix(label: str, suffix: str) -> str:
@@ -3011,10 +3031,15 @@ class PlotConfig:
     # --base-total (batch 54.3, decision 216): each nation's share of the total of the nations drawn, in %, in place of
     # a base nation (``compare._shares``); a flag, off until named, that --base excludes (``check_base``).
     base_total: bool = False
-    # --ttm (batch 47.3, decision 154): each nation's change over the twelve
-    # months to each date compared, in % or in percentage points; a flag, off
-    # until named.
+    # --ttm (batch 47.3, decision 154): each curve's change over the twelve
+    # months to each date in place of the curve, in % or in percentage points,
+    # on the comparison and, since batch 54.17, on every nation's chart; a
+    # flag, off until named.
     ttm: bool = False
+    # --no-end-rates (batch 54.18; Terry, 2026-12-18): each amount converted to
+    # another currency at its own date's exchange rate, in place of the End
+    # date's for all of them; on by default.
+    end_rates: bool = True
     # The comparison's own -r, -p and --constant (batch 51.2; Terry, 2026-12-01, decision 199: the Compare tab's own
     # As % of GDP, Per capita and Inflation adjusted, apart from the nations'): --compare-relative,
     # --compare-per-capita and --compare-constant, each with a --no- form; None where not given, the nations' then
@@ -3217,9 +3242,47 @@ class PlotConfig:
             return "% of GDP is in effect, and a share of GDP is in no currency"
         if not self.has_macro_series and not fx:
             return "no chart draws debt, GDP, interest or exchange rates, the amounts it converts and the rates it quotes"
+        if not self.amounts_in_a_currency and not fx:
+            return "a TTM % change is the same in any currency while every amount is converted at the End date's exchange rate"
         if self.master_currency is not None and not any(nation.currency == self.master_currency for nation in shown):
             return f"no chart in {self.master_currency} is drawn"
         return None
+
+    @property
+    def amounts_in_a_currency(self) -> bool:
+        """Whether the nations' charts draw anything on the right axis that the currency it is in changes (batch 54.17).
+
+        No amount, and under -r a share of GDP, is in none; nor is an
+        amount's TTM % change at one rate for every date. The balance of
+        payments' changes are in a currency, and at each date's rate
+        (--no-end-rates) every change is.
+        """
+        if self.relative or not self.has_macro_series:
+            return False
+        return not self.ttm or self.payments or not self.end_rates
+
+    @property
+    def end_rates_bring_nothing(self) -> str | None:
+        """Return why "Use End date exchange rates" (--end-rates, batch 54.18) can change no chart, or None when it may: a clause to follow "Greyed because".
+
+        It acts where an amount is converted: a nation's chart in the
+        master currency (``master_for``), or the comparison's amounts and
+        balances of nations in more than one currency, or of one in another
+        than the comparison's. Not the shares of the nations' total, always
+        at each date's rate (at the End's at constant prices, 54.3).
+        """
+        shown = [nation for nation in NATIONS if getattr(self, nation.show_field)]
+        if any(self.for_nation(nation.key).master_for(nation.key) is not None for nation in shown):
+            return None
+        if self.show_compare and compare_kind(self.compare_measure) in ("amount", "balance"):
+            relative, per_capita, _constant = self.compare_units
+            measured = not relative or self.compare_measure == "gdp"
+            shares = self.shares_of_total and base_total_refusal(self.compare_measure, relative, per_capita) is None
+            based = nation_by_key(self.base_nation).currency if self.base_nation is not None else None
+            currency = self.master_in_effect or based or COMPARE_DEFAULT_CURRENCY
+            if measured and not shares and {nation.currency for nation in shown} | ({based} if based else set()) != {currency}:
+                return None
+        return "no amount drawn is converted to another currency"
 
     @property
     def compared_in_master(self) -> bool:
@@ -3228,7 +3291,8 @@ class PlotConfig:
         Not a share of GDP, nor an amount as a share of the nations' total,
         against a base nation or as its TTM change, each the same in any one
         currency; nor the rates of nations all in one currency, which quoted
-        in it have no curve.
+        in it have no curve. At each date's rate (--no-end-rates, 54.18) a TTM
+        change is a currency's own, against a base or not.
         """
         if not self.show_compare:
             return False
@@ -3242,7 +3306,11 @@ class PlotConfig:
             return False
         # Asked for as shares that do not add up, the measure itself is drawn (54.3).
         shares = self.shares_of_total and base_total_refusal(measure, relative, per_capita) is None
-        return kind == "balance" or not (self.base_nation is not None or shares or self.ttm_change)
+        if kind == "balance":
+            return True
+        if shares:
+            return False
+        return not self.end_rates if self.ttm_change else self.base_nation is None
 
     @property
     def master_in_effect(self) -> str | None:
@@ -3261,7 +3329,7 @@ class PlotConfig:
         nation = nation_by_key(key)
         if self.master_currency is None or nation is None or nation.currency == self.master_currency:
             return None
-        if self.relative or not self.has_macro_series:
+        if not self.amounts_in_a_currency:
             return None
         return self.master_in_effect
 

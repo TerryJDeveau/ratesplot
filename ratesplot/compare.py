@@ -39,7 +39,8 @@ the dates alone (``export.mark_dates_only``). The amounts are the aggregate
 constant prices under --constant (each nation's at its own prices), in the
 master currency or the U.S. dollar where none is chosen, each nation's
 converted at the rate of the End date (``fx.rate``, as batch 30 converts a
-chart), each rate said in the message log. GDP under -r, which divides by it,
+chart), or under --no-end-rates each amount at its own date's (54.18), each
+rate said in the message log. GDP under -r, which divides by it,
 is compared as an amount. The population is a count, the same under every
 measure. A nation that lacks the measure (the UK has no 2-year yield), or
 whose source fails, is left off with a line in the log saying why.
@@ -111,6 +112,8 @@ from .baked import chart_ending
 from .changes import (
     IN_PERCENT,
     IN_POINTS,
+    PERCENT_AXIS_LABEL,
+    POINTS_AXIS_LABEL,
     Change,
     change_label,
     in_its_unit,
@@ -181,13 +184,14 @@ from .config import (
     compare_kind,
     compare_spread,
     compare_title,
+    each_dates_rate,
     measure_title_suffix,
     nation_by_key,
     years_to_come_label,
 )
 from .export import DENSITY_AXIS, FX_AXIS_PREFIX, YIELD_AXIS, mark_amounts_currency, mark_dates_only, mark_price_base, mark_series, series_of
 from .frames import filter_to_date_range
-from .fx import fred_ahead_for, rate, units_per_unit
+from .fx import fred_ahead_for, units_per_unit
 from .hover import attach as attach_hover
 from .hover import remark as remark_reading
 from .land import population_density
@@ -201,10 +205,12 @@ from .plotting import (
     ExtraCurve,
     add_macro_line,
     add_rate_lines,
+    conversion_to,
     drawn_date_span,
     extra_points,
     last_piece,
     mark_quote_time,
+    rate_said,
     warn_series_coverage,
     yield_axis_legend,
 )
@@ -398,8 +404,8 @@ def compared_fx_reference(config: PlotConfig) -> str:
     return config.master_in_effect or COMPARE_DEFAULT_CURRENCY
 
 
-def _in_currency(solo: PlotConfig, nation: Nation, currency: str) -> PlotConfig | None:
-    """``solo`` with nation ``nation``'s amounts converted to ``currency`` at the End's rate (``fx.rate``), as batch 30's master currency is; None where no rate is known by the End.
+def _in_currency(solo: PlotConfig, nation: Nation, currency: str, *, by_date: bool = False) -> PlotConfig | None:
+    """``solo`` with nation ``nation``'s amounts converted to ``currency`` at the End's rate (``fx.rate``), as batch 30's master currency is, or with ``by_date`` (--no-end-rates, 54.18) each at its own date's; None where no rate is known.
 
     ``plotting.in_master_currency`` converts only while the master has effect
     on the nations' charts (``PlotConfig.master_for``); here every nation not
@@ -407,14 +413,12 @@ def _in_currency(solo: PlotConfig, nation: Nation, currency: str) -> PlotConfig 
     """
     if nation.currency == currency:
         return solo
-    # A chart that ended long ago asks nothing for the recent part (19.2 (b)).
-    with chart_ending(solo.end):
-        found = rate(nation.currency, currency, solo.end)
+    found = conversion_to(currency, nation.currency, solo, by_date=by_date)
     if found is None:
         print(f"  Warning: no {nation.currency} to {currency} rate on or before {solo.end:%Y-%m-%d}; {nation.name} is left off the comparison.")
         return None
-    print(f"  {nation.name} in {currency}: {found.value:.5g} {currency} per {nation.currency} on {found.dated:%Y-%m-%d} ({found.source}).")
-    return replace(solo, master_conversion=MasterConversion(currency, nation.currency, found.value, found.dated, found.source))
+    print(f"  {nation.name} in {currency}{rate_said(found)}.")
+    return replace(solo, master_conversion=found)
 
 
 @dataclass
@@ -485,7 +489,7 @@ def draw_compare(ax_yield: Axes, config: PlotConfig) -> None:
         if lacked:  # a spread (batch 54.5 (b)) needs both its terms: told before anything is read
             print(f"  Note: {nation.name} has no {YIELD_TERMS[lacked[0]]} yield; it is left off the comparison.")
             return None
-        own = solo if currency is None or per_date else _in_currency(solo, nation, currency)
+        own = solo if currency is None or per_date else _in_currency(solo, nation, currency, by_date=not (config.end_rates or shares))
         if own is None:
             return None
         if measure == "mortgage" and nation.key not in COMPARE_MORTGAGE_TERMS:
@@ -589,6 +593,11 @@ def draw_compare(ax_yield: Axes, config: PlotConfig) -> None:
     # changes, the yield axis alone, in percent, its label saying what; the dates from Start, not the year before
     # --ttm prepared from.
     measured = replace(solo, price_base=price_base, start=config.start)
+    # Each amount at its own date's rate (--no-end-rates, batch 54.18): the axis's label says so.
+    by_date = "" if currency is None or config.end_rates or shares else each_dates_rate(solo.constant_prices)
+    if by_date:
+        measured = replace(measured, master_conversion=MasterConversion(
+            currency, currency, 1.0, solo.end, "", pd.Series(dtype=float), monthly=solo.constant_prices))
     in_currency = balance_format is not None or (not ttm and base_key is None and not shares)  # amounts, or a balance's differences
     mark_amounts_currency(figure, currency if in_currency else None)
     mark_price_base(figure, price_base)
@@ -603,13 +612,13 @@ def draw_compare(ax_yield: Axes, config: PlotConfig) -> None:
         on_yield_axis = replace(measured, **(_EVERY_CURVE_OFF | {"include_yield": True, "yield_terms": ("10y",)}))
         in_its_currency = currency if balance_format is not None else None
         if base_key:
-            label = _base_axis_label(drawn[0].nation, points, ttm, in_its_currency)
+            label = _base_axis_label(drawn[0].nation, points, ttm, in_its_currency, by_date)
         elif shares:
             label = SHARES_TTM_AXIS_LABEL if ttm else SHARES_AXIS_LABEL
         elif ttm:
-            label = _ttm_axis_label(points, in_its_currency)
+            label = _ttm_axis_label(points, in_its_currency, f"{CURRENCY_SYMBOLS[currency]} {by_date}" if by_date else "")
         else:
-            label = _balance_axis_label(measure, measured, currency)
+            label = _balance_axis_label(measure, measured, currency, by_date)
         apply_axes_formatting(ax_yield, ax_macro, on_yield_axis, metadata, label)
         if balance_format is not None:
             # A balance's ticks in its currency (or in percent under -r, the yield axis's own), on both sides.
@@ -808,15 +817,15 @@ def _draw_balance(ax: Axes, macro: pd.DataFrame, own: PlotConfig, nation: Nation
     return _Drawn(nation, [line], [(line, end_label)], own, projected=projected, projection_drawn=bool(projected))
 
 
-def _balance_axis_label(measure: str, config: PlotConfig, currency: str | None) -> str:
-    """The yield axis's label for the balances (batch 47.4): "TTM current account balance (US$)", "... (% of GDP)", per person, at constant prices."""
+def _balance_axis_label(measure: str, config: PlotConfig, currency: str | None, by_date: str = "") -> str:
+    """The yield axis's label for the balances (batch 47.4): "TTM current account balance (US$)", "... (% of GDP)", per person, at constant prices; "(US$ at each date's rate)" (``by_date``, 54.18)."""
     words = _BALANCES[measure][2]
     if config.relative:
         return f"{words} (% of GDP)"
     unit = CURRENCY_SYMBOLS[currency] if currency is not None else "$"
     per = " per person" if config.per_capita else ""
     constant = ", constant prices" if config.constant_prices else ""
-    return f"{words}{per} ({unit}{constant})"
+    return f"{words}{per} ({unit}{f' {by_date}' if by_date else ''}{constant})"
 
 
 def _rebased(drawn: list[_Drawn]) -> str | None:
@@ -1041,14 +1050,15 @@ def _drawn_bands(curve: _Drawn) -> list[Artist]:
     return [artist for artist in curve.artists if not isinstance(artist, Line2D) and artist.axes is not None]
 
 
-def _base_axis_label(base: Nation, points: bool, ttm: bool = False, currency: str | None = None) -> str:
-    """The yield axis's label against a base nation: "Difference from United States (percentage points)", "% above or below Germany"; of TTM changes (batch 47.3), "TTM change, difference from United States (percentage points)"; of balances in a currency (47.4), "Difference from Germany (US$)"."""
+def _base_axis_label(base: Nation, points: bool, ttm: bool = False, currency: str | None = None, by_date: str = "") -> str:
+    """The yield axis's label against a base nation: "Difference from United States (percentage points)", "% above or below Germany"; of TTM changes (batch 47.3), "TTM change, difference from United States (percentage points)"; of balances in a currency (47.4), "Difference from Germany (US$)"; amounts converted at each date's rate (``by_date``, 54.18) say so after the unit."""
+    said = f", {by_date}" if by_date else ""
     if ttm:
         unit = "percentage points" if currency is None else CURRENCY_SYMBOLS[currency]
-        return f"TTM change, difference from {base.name} ({unit})"
+        return f"TTM change, difference from {base.name} ({unit}{said})"
     if currency is not None:
-        return f"Difference from {base.name} ({CURRENCY_SYMBOLS[currency]})"
-    return f"Difference from {base.name} (percentage points)" if points else f"% above or below {base.name}"
+        return f"Difference from {base.name} ({CURRENCY_SYMBOLS[currency]}{said})"
+    return f"Difference from {base.name} (percentage points)" if points else f"% above or below {base.name}{f' ({by_date})' if by_date else ''}"
 
 
 def _against_base(ax: Axes, drawn: list[_Drawn], points: bool, amount_format=None, amount: ValueFormatter | None = None) -> None:
@@ -1275,11 +1285,11 @@ def _shares(drawn: list[_Drawn], end: pd.Timestamp | None) -> list[_Drawn]:
 # is the TTM % change in the named series that is compared")
 # ---------------------------------------------------------------------------
 
-def _ttm_axis_label(points: bool, currency: str | None = None) -> str:
-    """The yield axis's label for the TTM changes: "TTM change (percentage points)" for a measure in percent, "TTM change (US$)" for a balance (batch 47.4), else "TTM % change"."""
+def _ttm_axis_label(points: bool, currency: str | None = None, dated: str = "") -> str:
+    """The yield axis's label for the TTM changes: "TTM change (percentage points)" for a measure in percent, "TTM change (US$)" for a balance (batch 47.4), else "TTM % change"; ``dated``, "US$ at each date's rate" where the amounts are so converted (54.18), the change being a currency's own then."""
     if currency is not None:
-        return f"TTM change ({CURRENCY_SYMBOLS[currency]})"
-    return "TTM change (percentage points)" if points else "TTM % change"
+        return f"TTM change ({dated or CURRENCY_SYMBOLS[currency]})"
+    return POINTS_AXIS_LABEL if points else PERCENT_AXIS_LABEL + (f" ({dated})" if dated else "")
 
 
 def _ttm_change(drawn: list[_Drawn], change: Change, start: pd.Timestamp | None) -> None:

@@ -51,6 +51,7 @@ from .axes import (
     format_yield,
 )
 from .baked import chart_ending
+from .changes import IN_PERCENT, IN_POINTS, PERCENT_AXIS_LABEL, POINTS_AXIS_LABEL, Change, change_label, in_its_unit, in_place_of, to_ttm_change, value_at
 from .cdn_data import (
     align_cdn_macro,
     cdn_series_earliest,
@@ -132,12 +133,24 @@ from .config import (
     nation_by_key,
     yield_label,
     projection_label,
+    ttm_title,
     YEARS_TO_COME_STYLE,
     years_to_come_label,
 )
 from .console import this_thread_output_to
 from .endlabels import ValueFormatter
-from .export import FX_AXIS_PREFIX, INDEX_AXIS, MACRO_AXIS, POPULATION_AXIS, YIELD_AXIS, mark_amounts_currency, mark_price_base, mark_series
+from .export import (
+    FX_AXIS_PREFIX,
+    INDEX_AXIS,
+    MACRO_AXIS,
+    POPULATION_AXIS,
+    YIELD_AXIS,
+    mark_amounts_currency,
+    mark_dates_only,
+    mark_price_base,
+    mark_series,
+    series_of,
+)
 from .frames import filter_to_date_range
 from .fx import Rate, fred_ahead_for, rate, units_per_unit
 from . import monitors
@@ -972,13 +985,18 @@ def draw_country(
     if config.constant_prices:
         config = replace(config, price_base=macro.attrs.get(PRICE_BASE_ATTR))
     mark_price_base(ax_yield.figure, config.price_base)
+    # Under --ttm (batch 54.17) every line is drawn from a year before Start, then made its change (``_as_ttm_changes``).
+    window, config = config, from_a_year_before(config)
+    if config.ttm:
+        print(f"  TTM % change: each curve's change over the twelve months to each date, read from {config.start:%Y-%m-%d}, a year before Start.")
     yield_lines = draw_yield_lines(ax_yield, yields, config)
     # Policy and mortgage rates and spreads (ratesplot.rates): on the yield
-    # axis, listed with the yields.
-    rate_lines = add_rate_lines(ax_yield, rates, config, yield_lines)
+    # axis, listed with the yields. A spread's change below 0 is no inversion, so none is shaded.
+    rate_lines = add_rate_lines(ax_yield, rates, config, yield_lines, shade_inversions=not config.ttm)
 
     ax_macro = ax_yield.twinx()
     macro_in_range = filter_to_date_range(macro, DATE_COLUMN, config)
+    right_changes = _ChangeAxes(ax_yield, ax_macro, config, metadata) if config.ttm else None
     macro_lines: list[Line2D] = []
     macro_keys_drawn: list[str] = []
     macro_columns_drawn: list[str] = []
@@ -989,8 +1007,10 @@ def draw_country(
     # a window before it begins (the UK's to 1900) it is there, empty.
     aggregate_debt = metadata.debt_column in macro.columns
     for style_key, enabled, column, label in metadata.macro_specs(config, aggregate_debt=aggregate_debt):
+        if not enabled or not _has_values(macro_in_range, column):
+            continue
         line = add_macro_line(
-            ax_macro,
+            ax_macro if right_changes is None else right_changes.axes_of(right_changes.unit_of(style_key)),
             macro_in_range,
             enabled=enabled,
             column=column,
@@ -1006,8 +1026,9 @@ def draw_country(
             macro_lines.append(line)
             macro_keys_drawn.append(style_key)
             macro_columns_drawn.append(column)
-    _shade_payments_gap(ax_macro, macro_in_range, macro_columns_drawn, projected,
-                        filled=config.daily and SERIES_KINDS["payments_credits"].filled_in)
+    payments_filled = config.daily and SERIES_KINDS["payments_credits"].filled_in
+    if right_changes is None:
+        _shade_payments_gap(ax_macro, macro_in_range, macro_columns_drawn, projected, filled=payments_filled)
 
     # The extra axes' curves (``ExtraCurve``; two kinds at most, nearest the
     # chart first, batch 14.1): the first takes the right axis when no curve of
@@ -1017,12 +1038,17 @@ def draw_country(
     drawn_extras: list[_DrawnExtra] = []
     group_axes: dict[str, ExtraAxis] = {}
     for extra in macro.attrs.get(EXTRA_CURVES_ATTR, ()):
-        shared = group_axes.get(extra.axis_group) if extra.axis_group is not None else None
-        right_free = not config.has_macro_series and all(drawn.axis.axes is not ax_macro for drawn in drawn_extras)
-        ax_extra = shared.axes if shared is not None else ax_macro if right_free else ax_yield.twinx()
         # Daily values (batch 42.2) and a projection to today (43.1): ``extra_points``.
         extra_frame = pd.DataFrame({DATE_COLUMN: extra.values.index, extra.label: extra.values.to_numpy()})  # its figures, --reg's
         extra_in_range, extra_from = extra_points(extra, config)
+        shared = group_axes.get(extra.axis_group) if extra.axis_group is not None else None
+        right_free = not config.has_macro_series and all(drawn.axis.axes is not ax_macro for drawn in drawn_extras)
+        if right_changes is not None:
+            if not _has_values(extra_in_range, extra.label):
+                continue
+            ax_extra = right_changes.axes_of(_ChangeAxes.PERCENT)  # its changes in per cent, as the amounts' are
+        else:
+            ax_extra = shared.axes if shared is not None else ax_macro if right_free else ax_yield.twinx()
         extra_line = add_macro_line(
             ax_extra,
             extra_in_range,
@@ -1047,6 +1073,30 @@ def draw_country(
             ax_extra.remove()  # nothing of the curve in the window
     # Each axis once, nearest the chart first.
     extra_axes = list({id(drawn.axis.axes): drawn.axis for drawn in drawn_extras}.values())
+    # --ttm (batch 54.17): every curve made its change, cut at Start; what is left of each, on the axes of the changes'
+    # units, takes the place of what was drawn.
+    config = window
+    axes_config = config
+    changed: _Changed | None = None
+    if right_changes is not None:
+        spreads = {legend_label(curve, config) for _line, curve in rate_lines if curve.spread}
+        changed = _as_ttm_changes(ax_yield, right_changes, spreads, config.start)
+        yield_lines = [line for line in map(changed.left_of, yield_lines) if line is not None]
+        rate_lines = [(line, curve) for line, curve in ((changed.left_of(line), curve) for line, curve in rate_lines) if line is not None]
+        amounts = [(line, *named) for line, *named in zip(map(changed.left_of, macro_lines), macro_keys_drawn, macro_columns_drawn) if line is not None]
+        macro_lines, macro_keys_drawn, macro_columns_drawn = ([amount[place] for amount in amounts] for place in range(3))
+        extra_axes = right_changes.drawn(any(key not in _PAYMENTS_STYLES for key in macro_keys_drawn))
+        axis_of = {id(axis.axes): axis for axis in extra_axes}
+        drawn_extras = [
+            drawn._replace(line=line, axis=axis_of[id(line.axes)])
+            for drawn, line in ((drawn, changed.left_of(drawn.line)) for drawn in drawn_extras) if line is not None
+        ]
+        pair = [line for line, key in zip(macro_lines, macro_keys_drawn) if key in _PAYMENTS_STYLES]
+        if len(pair) == len(_PAYMENTS_STYLES):
+            _shade_changes_gap(*(changed.pieces_of(line) for line in pair), filled=payments_filled)
+        # The right side is all changes, each unit's axis one of ``extra_axes``; no amounts' log axis is made.
+        axes_config = replace(config, include_debt=False, include_gdp=False, include_interest=False, payments=False)
+        mark_dates_only(ax_yield.figure)  # a zoom moves the dates alone: Min, Max, Top and Bottom are the curves' own
     outer_axes = [axis.axes for axis in extra_axes if axis.axes is not ax_macro]
     extra_lines = [drawn.line for drawn in drawn_extras]
 
@@ -1064,12 +1114,12 @@ def draw_country(
 
     # The left axis says "Spread" when one is drawn.
     left_label = SPREAD_AXIS_LABEL if any(curve.spread for _line, curve in rate_lines) else None
-    apply_axes_formatting(ax_yield, ax_macro, config, metadata, left_label, extra_axes)
+    apply_axes_formatting(ax_yield, ax_macro, axes_config, metadata, left_label if changed is None else POINTS_AXIS_LABEL, extra_axes)
     if outer_axes:
         _place_outside(outer_axes, ax_macro, config)
+    right_lines = macro_lines + extra_lines
     _colour_lone_axes(
-        [(ax_macro, macro_lines + [drawn.line for drawn in drawn_extras if drawn.axis.axes is ax_macro])]
-        + [(axes, [drawn.line for drawn in drawn_extras if drawn.axis.axes is axes]) for axes in outer_axes],
+        [(axes, [line for line in right_lines if line.axes is axes]) for axes in (ax_macro, *outer_axes)],
         len(yield_lines) + len(rate_lines) + len(macro_lines) + len(extra_lines),
         None if config.has_left_axis_series else ax_yield,
     )
@@ -1078,7 +1128,9 @@ def draw_country(
     # drawn now that the axis limits (which set the tolerance) are known; their
     # rate labels wait for the final layout (ratesplot.regression).
     rate_labels: list[RateLabel] = []
-    if config.regression:
+    if config.regression and changed is not None:
+        print("  Note: --reg draws no segments on the TTM changes.")
+    elif config.regression:
         rate_labels = add_regression_segments(ax_macro, macro, zip(macro_lines, macro_columns_drawn), projected, config)
         for drawn in drawn_extras:
             # On its own axis, whose height gives its tolerance (batch 13.4); its figures alone, not its projection.
@@ -1099,6 +1151,8 @@ def draw_country(
             (drawn.line, drawn.curve.value_format if drawn.drawn_from is None else _projected_reading(drawn.curve.value_format))
             for drawn in drawn_extras
         ]
+        if changed is not None:
+            end_labels = [(line, change_label(formatter, changed.change_of(line))) for line, formatter in end_labels]
     # One legend entry says what the faint stretches are, a right-axis curve's, an extra axis's or inflation's (batch
     # 43.1). Made after the line widths are scaled (apply_axes_formatting), so it matches them.
     legend_macro = list(macro_lines) + extra_lines
@@ -1135,6 +1189,8 @@ def draw_country(
     )
     title = metadata.title_for(**title_parts)
     short_title = metadata.title_for(**title_parts, short=True)
+    if changed is not None and changed.any:
+        title, short_title = (ttm_title(each, in_percent=changed.in_percent, in_points=changed.in_points) for each in (title, short_title))
     if quote_time is not None and yield_lines:
         # The hover read-out gives a quote's time on its day, as the subtitle does.
         mark_quote_time(ax_yield.figure, quote_time, nation_by_key(metadata.key).market_timezone)
@@ -1151,6 +1207,149 @@ def draw_country(
         short_title,
         (lambda: _place_outside(outer_axes, ax_macro, config)) if outer_axes else None,
     )
+
+
+def _has_values(data: pd.DataFrame, column: str) -> bool:
+    """Whether ``column`` of ``data`` has a value to draw (``add_macro_line`` draws none without)."""
+    return not data.empty and column in data.columns and bool(data[column].notna().any())
+
+
+# The balance of payments' two curves, by their styles' keys (``config.MACRO_PLOT_STYLES``).
+_PAYMENTS_STYLES = ("payments_credits", "payments_debits")
+
+
+class _ChangeAxes:
+    """The right side of a nation's chart of TTM changes (--ttm, batch 54.17): a linear axis for each unit the changes are in, the first drawn on the right axis, any other on an axis of its own outside it.
+
+    In per cent, debt, GDP, interest, the price index, the population and the
+    exchange rates, on one axis, so that their rates of growth are read
+    against each other; in percentage points, the amounts as % of GDP; in
+    their currency, the balance of payments' two curves, whose gap is then the
+    change in the balance (Terry, 2026-12-18, 54.17).
+    """
+
+    PERCENT, POINTS, AMOUNT = "percent", "points", "amount"
+
+    def __init__(self, ax_yield: Axes, ax_macro: Axes, config: PlotConfig, metadata: CountryMetadata) -> None:
+        self._ax_yield, self._ax_macro, self._config = ax_yield, ax_macro, config
+        self._axes: dict[str, Axes] = {}
+        self._metadata = metadata
+        amount_format = partial(format_currency, prefix=metadata.currency_prefix)
+        self._changes = {self.PERCENT: IN_PERCENT, self.POINTS: IN_POINTS, self.AMOUNT: in_its_unit(amount_format, amount=True)}
+        formats = {self.PERCENT: format_percent, self.POINTS: format_index_tick, self.AMOUNT: amount_format}
+        # A true minus, as matplotlib writes the left axis's.
+        self._tick_formats = {unit: lambda value, write=write: write(value).replace("-", "−", 1) for unit, write in formats.items()}
+
+    def unit_of(self, style_key: str) -> str:
+        """The unit of an amount's changes: percentage points under -r, else its currency for the balance of payments' two, per cent for any other."""
+        if self._config.relative:
+            return self.POINTS
+        return self.AMOUNT if style_key in _PAYMENTS_STYLES else self.PERCENT
+
+    def axes_of(self, unit: str) -> Axes:
+        """The axis of ``unit``, made when first asked for."""
+        if unit not in self._axes:
+            self._axes[unit] = self._ax_yield.twinx() if self._axes else self._ax_macro
+        return self._axes[unit]
+
+    def curves(self) -> list[tuple[Axes, Change]]:
+        """Each axis with how the curves on it are changed."""
+        return [(axes, self._changes[unit]) for unit, axes in self._axes.items()]
+
+    def drawn(self, amounts_in_percent: bool) -> list[ExtraAxis]:
+        """The axes with a change left on them, nearest the chart first; one with none is taken off."""
+        kept = []
+        for unit, axes in self._axes.items():
+            if any(series_of(line) is not None for line in axes.get_lines()):
+                kept.append(ExtraAxis(axes, self._label(unit, amounts_in_percent), self._tick_formats[unit], linear=True))
+            elif axes is self._ax_macro:
+                axes.yaxis.set_visible(False)  # another unit's axis stands outside it
+            else:
+                axes.remove()
+        return kept
+
+    def _label(self, unit: str, amounts_in_percent: bool) -> str:
+        conversion = self._config.master_conversion
+        if unit == self.POINTS:
+            return "TTM change in % of TTM GDP (percentage points)"
+        if unit == self.AMOUNT:
+            own = self._metadata.macro_axis_label(self._config).replace(" – Log Scale", "").replace(" (Log Scale)", "")
+            return f"TTM Change in {own}"
+        if amounts_in_percent and conversion is not None and conversion.by_date is not None:
+            return f"{PERCENT_AXIS_LABEL} (amounts in {conversion.symbol} {conversion.rate_text})"  # a currency's own then (54.18)
+        return PERCENT_AXIS_LABEL
+
+
+@dataclass(frozen=True)
+class _Changed:
+    """A nation's curves made their TTM changes (``_as_ttm_changes``): by each line drawn, what is left of its curve and how it was changed."""
+
+    curves: dict[int, tuple[list[Line2D], Change]]  # id(line) -> its curve's pieces left, its change
+
+    def left_of(self, line: Line2D) -> Line2D | None:
+        """The piece that stands for ``line``'s curve in the legend: itself, else the first left of it, named as it was; None where the curve is gone."""
+        kept, change = self.curves[id(line)]
+        left = in_place_of(line, kept, change)
+        if left is None:
+            return None
+        if left is not line:
+            left.set_label(line.get_label())
+        setattr(left, _LAST_PIECE_ATTR, kept[-1])
+        setattr(left, _BAND_ATTR, False)  # a range is its midpoint now: a plain line in the legend
+        return left
+
+    def pieces_of(self, line: Line2D) -> list[Line2D]:
+        return self.curves[id(line)][0]
+
+    def change_of(self, line: Line2D) -> Change:
+        return self.curves[id(line)][1]
+
+    @property
+    def any(self) -> bool:
+        return self.in_percent or self.in_points
+
+    @property
+    def in_percent(self) -> bool:
+        return any(kept and not change.differs for kept, change in self.curves.values())
+
+    @property
+    def in_points(self) -> bool:
+        return any(kept and change.differs for kept, change in self.curves.values())
+
+
+def _as_ttm_changes(ax_yield: Axes, right: _ChangeAxes, spreads: set[str], start: pd.Timestamp) -> _Changed:
+    """Make every curve drawn its change over the twelve months to each date, from ``start`` on (``changes.to_ttm_change``; batch 54.17).
+
+    The yield axis's in percentage points, a spread's (``spreads``, by name)
+    in points as it is quoted; the right side's as their axis says. A curve
+    is its pieces, told by the name they are exported by, a band's two limits
+    together; the bands (the U.S. target range's shading) are taken off.
+    """
+    curves: dict[int, tuple[list[Line2D], Change]] = {}
+    for axes, axis_change in [(ax_yield, IN_POINTS), *right.curves()]:
+        named: dict[str, list[Line2D]] = {}
+        for line in axes.get_lines():
+            named.setdefault(series_of(line)[0].removesuffix(", lower limit").removesuffix(", upper limit"), []).append(line)
+        bands = list(axes.collections)
+        for name, lines in named.items():
+            change = in_its_unit(format_spread) if axes is ax_yield and name in spreads else axis_change
+            lines = sorted((line for line in lines if len(line.get_xydata())), key=lambda line: float(np.nanmin(np.asarray(line.get_xydata(), dtype=float)[:, 0])))
+            kept = to_ttm_change(lines, bands, change, start)
+            bands = []
+            curves |= {id(line): (kept, change) for line in lines}
+    return _Changed(curves)
+
+
+def _shade_changes_gap(credits: list[Line2D], debits: list[Line2D], *, filled: bool) -> None:
+    """Shade the gap between the changes of the balance of payments' credits and debits as the gap between the two is (``_shade_payments_gap``; batch 54.17): green where the balance rose over the twelve months, pink where it fell; not across a projection."""
+    credits, debits = ([line for line in lines if line.get_alpha() != PROJECTION_ALPHA] for lines in (credits, debits))
+    if not credits or not debits:
+        return
+    x = np.unique(np.concatenate([np.asarray(line.get_xydata(), dtype=float)[:, 0] for line in (*credits, *debits)]))
+    pair = value_at(credits, x), value_at(debits, x)
+    both = np.isfinite(pair[0]) & np.isfinite(pair[1])
+    if both.any():
+        _shade_gap(credits[0].axes, x[both], pair[0][both], pair[1][both], filled=filled)
 
 
 def _shade_payments_gap(ax: Axes, macro: pd.DataFrame, columns_drawn: list[str], projected: dict, *, filled: bool = False) -> None:
@@ -1172,12 +1371,14 @@ def _shade_payments_gap(ax: Axes, macro: pd.DataFrame, columns_drawn: list[str],
     rows = macro.dropna(subset=list(PAYMENTS_COLUMNS))
     if observed_until is not None:
         rows = rows.loc[rows[DATE_COLUMN] <= observed_until]
-    if rows.empty:
-        return
+    if not rows.empty:
+        _shade_gap(ax, rows[DATE_COLUMN].to_numpy(), rows[credits_column].to_numpy(dtype=float),
+                   rows[debits_column].to_numpy(dtype=float), filled=filled)
+
+
+def _shade_gap(ax: Axes, x: np.ndarray, credits: np.ndarray, debits: np.ndarray, *, filled: bool) -> None:
+    """Shade the gap between ``credits`` and ``debits`` at the dates ``x`` (``_shade_payments_gap``): straight between them where ``filled``, else each held to the next."""
     if filled:
-        x = rows[DATE_COLUMN].to_numpy()
-        credits = rows[credits_column].to_numpy(dtype=float)
-        debits = rows[debits_column].to_numpy(dtype=float)
         for name, where in (("surplus", credits >= debits), ("deficit", credits <= debits)):
             if where.any():
                 ax.fill_between(
@@ -1188,11 +1389,8 @@ def _shade_payments_gap(ax: Axes, macro: pd.DataFrame, columns_drawn: list[str],
     # Each value held from its date to the next, as two points (the steps
     # written out): matplotlib's own steps with ``where`` leave out the last
     # step of each stretch, a gap wherever the sign changes.
-    dates = rows[DATE_COLUMN].to_numpy()
-    ends = np.append(dates[1:], dates[-1])
-    x = np.column_stack([dates, ends]).ravel()
-    credits = np.repeat(rows[credits_column].to_numpy(dtype=float), 2)
-    debits = np.repeat(rows[debits_column].to_numpy(dtype=float), 2)
+    x = np.column_stack([x, np.append(x[1:], x[-1])]).ravel()
+    credits, debits = np.repeat(credits, 2), np.repeat(debits, 2)
     for name, where in (("surplus", credits >= debits), ("deficit", credits < debits)):
         if where.any():
             ax.fill_between(
@@ -2003,6 +2201,13 @@ COUNTRIES: tuple[Country, ...] = (
 # ---------------------------------------------------------------------------
 
 
+def from_a_year_before(config: PlotConfig) -> PlotConfig:
+    """``config`` reading, and drawing its lines, from a year before Start where they are made their TTM changes (--ttm, batch 54.17), so that the window's first year has its change; as it is otherwise."""
+    if not config.ttm or config.start is None:
+        return config
+    return replace(config, start=config.start - pd.DateOffset(years=1))
+
+
 def _require_start(config: PlotConfig) -> None:
     """Refuse a config whose automatic start has not been found yet (``resolve_start``)."""
     if config.start is None:
@@ -2162,6 +2367,9 @@ def resolve_start(config: PlotConfig) -> PlotConfig:
     there is no trial pass, and the downloads are made side by side all the
     same (``_download_side_by_side``).
 
+    Under --ttm (batch 54.17) a curve counts from a year after its first
+    value, where its change over twelve months begins.
+
     The End is found first, since the automatic start depends on it. Before
     it, the U.S. chart's FRED series are asked together (``us_fred_ahead``,
     batch 54.8 (a)): the End's reading of the Fed's range among them.
@@ -2186,6 +2394,8 @@ def resolve_start(config: PlotConfig) -> PlotConfig:
             own = trial.for_nation(country.key)
             for label, first in curve_first_dates(yields, macro, rates, own, country.metadata).items():
                 firsts[(country.metadata.country_name, label)] = first
+    if config.ttm:  # a curve's change over twelve months begins a year after the curve (batch 54.17)
+        firsts = {curve: first + pd.DateOffset(years=1) for curve, first in firsts.items()}
     for which in unprepared:
         print(f"  Warning: no data could be prepared for the chart of {which}; the start is found without it.")
     # The real yields never hold the automatic start back (batch 50.2; Terry, 2026-11-26, decision 189: "Yes,
@@ -2207,6 +2417,8 @@ def resolve_start(config: PlotConfig) -> PlotConfig:
     if held:
         firsts = held
 
+    has = "has its change over twelve months" if config.ttm else "has data"
+
     def named(curves: list[tuple[str, str]]) -> str:
         """``5-Year Yield and 10-Year Yield (Canada)``, one bracket per country."""
         countries = dict.fromkeys(country for country, _label in curves)
@@ -2223,7 +2435,7 @@ def resolve_start(config: PlotConfig) -> PlotConfig:
         return replace(config, start=latest_start)
     start = max(whole.values())
     if start < DEFAULT_START_FLOOR <= latest_start:
-        print(f"Start {DEFAULT_START_FLOOR:%Y-%m-%d}, the default start; every chosen curve{but_real} has data by then{left_out}.")
+        print(f"Start {DEFAULT_START_FLOOR:%Y-%m-%d}, the default start; every chosen curve{but_real} {has} by then{left_out}.")
         return replace(config, start=DEFAULT_START_FLOOR)
     # The curves begin after the floor, or the chart ends too soon after it.
     before_floor = ""
@@ -2231,7 +2443,7 @@ def resolve_start(config: PlotConfig) -> PlotConfig:
         when = "before" if DEFAULT_START_FLOOR > config.end else f"less than {MIN_WINDOW_DAYS} days after"
         before_floor = f" (the chart ends {when} the default start, {DEFAULT_START_FLOOR:%Y-%m-%d})"
     last = [curve for curve, first in whole.items() if first == start]
-    print(f"Start {start:%Y-%m-%d}, the first date on which every chosen curve{but_real} has data{before_floor}; the last to begin: {named(last)}{left_out}.")
+    print(f"Start {start:%Y-%m-%d}, the first date on which every chosen curve{but_real} {has}{before_floor}; the last to begin: {named(last)}{left_out}.")
     return replace(config, start=start)
 
 
@@ -2250,7 +2462,7 @@ def _download_side_by_side(config: PlotConfig) -> None:
     chosen = [country for country in COUNTRIES if getattr(config, country.show_field)]
     if len(chosen) < 2 or not download_cache_on():
         return
-    quiet = replace(config, current=False)
+    quiet = from_a_year_before(replace(config, current=False))
     with this_thread_output_to(None):
         in_parallel([task_for_nation(country.key, partial(country.prepare, quiet.for_nation(country.key))) for country in chosen])
 
@@ -2265,14 +2477,22 @@ def chart_config(config: PlotConfig, key: str) -> PlotConfig:
     automatic start's trial pass and the downloads made side by side take
     the shared config, which converts nothing: a conversion moves no date.
     """
-    return limits_in_chart_currency(in_master_currency(config.for_nation(key), key), key)
+    own = config.for_nation(key)
+    if own.ttm:  # TTM changes (batch 54.17): the limits are the curves' own, and each axis fits its changes
+        own = replace(own, **dict.fromkeys(_LIMIT_FIELDS))
+    return limits_in_chart_currency(in_master_currency(own, key), key)
+
+
+# Min, Max, Bottom and Top, and the currencies of the last two.
+_LIMIT_FIELDS = ("yield_ymin", "yield_ymax", "macro_bottom", "macro_top", "macro_bottom_currency", "macro_top_currency")
 
 
 def in_master_currency(config: PlotConfig, key: str) -> PlotConfig:
     """Return nation ``key``'s chart config with its conversion to the master currency (``PlotConfig.master_conversion``; batch 30), if it is converted.
 
     Plan 30.1: each chart but the master's own, "at the rate of the End
-    date, the latest on or before it (fx.rate, as 18.3)"; the message log
+    date, the latest on or before it (fx.rate, as 18.3)", or each amount at
+    its own date's (--no-end-rates, 54.18; ``conversion_to``); the message log
     gives the rate as 18.3 gives a limit's. Where no rate is known by the
     End (the pound before 1791, the Canadian dollar before 1858, the euro
     before 1948-06-21) the chart stays in its own currency, with a warning.
@@ -2282,18 +2502,50 @@ def in_master_currency(config: PlotConfig, key: str) -> PlotConfig:
     if master is None:
         return replace(config, master_conversion=None) if config.master_conversion is not None else config
     nation = nation_by_key(key)
-    # A chart that ended long ago asks nothing for the recent part (19.2 (b)).
-    with chart_ending(config.end):
-        found = rate(nation.currency, master, config.end)
+    found = conversion_to(master, nation.currency, config, by_date=not config.end_rates)
     if found is None:
         print(
             f"  Warning: no {nation.currency} to {master} rate on or before {config.end:%Y-%m-%d}; "
             f"the {nation.adjective} chart is drawn in {nation.currency}, not the master currency."
         )
         return replace(config, master_conversion=None)
-    conversion = MasterConversion(master, nation.currency, found.value, found.dated, found.source)
-    print(f"  The {nation.adjective} chart in {master}, the master currency: {found.value:.5g} {master} per {nation.currency} on {found.dated:%Y-%m-%d} ({found.source}).")
-    return replace(config, master_conversion=conversion)
+    print(f"  The {nation.adjective} chart in {master}, the master currency{rate_said(found)}.")
+    return replace(config, master_conversion=found)
+
+
+def conversion_to(currency: str, own: str, config: PlotConfig, *, by_date: bool) -> MasterConversion | None:
+    """The conversion of amounts in ``own`` to ``currency`` on ``config``'s chart: at the End's rate, the latest on or before it (``fx.rate``); None where none is known by then.
+
+    ``by_date`` (--no-end-rates, batch 54.18): with the rate on every date
+    there is one, for each amount to be converted at its own date's, or at
+    constant prices at its month's average (``measures.rates_on``). A chart
+    ending before the first rate then takes the first ("whether forward or
+    backward in time from the required date").
+    """
+    # A chart that ended long ago asks nothing for the recent part (19.2 (b)).
+    end = config.end
+    with chart_ending(end):
+        rates = None
+        if by_date:
+            fred_ahead_for((currency, own))  # FRED's rates asked together, then read in turn
+            rates = units_per_unit(currency, own, until=end).dropna()
+        found = rate(own, currency, end)
+    if rates is None or rates.empty:
+        return None if found is None else MasterConversion(currency, own, found.value, found.dated, found.source)
+    if found is None:
+        found = Rate(float(rates.iloc[0]), rates.index[0], "the first there is")
+    return MasterConversion(currency, own, found.value, found.dated, found.source, rates, monthly=config.constant_prices)
+
+
+def rate_said(conversion: MasterConversion) -> str:
+    """How the message log says at what rate a chart is converted, after its currency: ": 0.72134 USD per CAD on 2026-10-16 (FRED DEXCAUS)"; at each date's (54.18) ", each amount at its own date's rate, from 1971-01-04 to ...", at constant prices its month's average."""
+    per = f"{conversion.currency} per {conversion.own}"
+    rates = conversion.by_date
+    if rates is None:
+        return f": {conversion.rate:.5g} {per} on {conversion.dated:%Y-%m-%d} ({conversion.source})"
+    which = "its month's average rate" if conversion.monthly else "its own date's rate"
+    return (f", each amount at {which}: {float(rates.iloc[0]):.5g} {per} on {rates.index[0]:%Y-%m-%d}, the first, "
+            f"to {conversion.rate:.5g} on {conversion.dated:%Y-%m-%d} ({conversion.source})")
 
 
 def limits_in_chart_currency(config: PlotConfig, key: str) -> PlotConfig:
@@ -2368,7 +2620,7 @@ def build_figure(country: Country, config: PlotConfig) -> Figure:
     figure = Figure(figsize=config.figsize_inches, dpi=CANVAS_DPI)
     FigureCanvasAgg(figure)
     ax_yield = figure.subplots()
-    yields, macro, rates = country.prepare(config)
+    yields, macro, rates = country.prepare(from_a_year_before(config))
     draw_country(ax_yield, yields, macro, rates, config, country.metadata, country.draw_yield_lines)
     return figure
 
@@ -2397,7 +2649,7 @@ def _refresher(
             return None
         print(f"--- automatic refresh: {forget_old_downloads()}")
         own = chart_config(config, key)
-        return (*prepare(own), own)
+        return (*prepare(from_a_year_before(own)), own)
 
     return refreshed
 
@@ -2405,7 +2657,7 @@ def _refresher(
 def run_cdn(config: PlotConfig, again: Callable[[], PlotConfig] | None = None) -> None:
     """Fetch all selected Canadian inputs and show the Canadian chart in a matplotlib window; ``again``: refreshed (``_refresher``)."""
     config = chart_config(config, CDN.key)
-    yields, macro, rates = prepare_cdn(config)
+    yields, macro, rates = prepare_cdn(from_a_year_before(config))
     plot_country(yields, macro, rates, config, CDN, add_canadian_yield_lines, _refresher(CDN.key, prepare_cdn, again))
     print("CDN chart finished.\n")
 
@@ -2413,7 +2665,7 @@ def run_cdn(config: PlotConfig, again: Callable[[], PlotConfig] | None = None) -
 def run_us(config: PlotConfig, again: Callable[[], PlotConfig] | None = None) -> None:
     """Fetch all selected U.S. inputs and show the U.S. chart in a matplotlib window; ``again``: refreshed (``_refresher``)."""
     config = chart_config(config, US.key)
-    yields, macro, rates = prepare_us(config)
+    yields, macro, rates = prepare_us(from_a_year_before(config))
     plot_country(yields, macro, rates, config, US, add_us_yield_lines, _refresher(US.key, prepare_us, again))
     print("US chart finished.\n")
 
@@ -2421,7 +2673,7 @@ def run_us(config: PlotConfig, again: Callable[[], PlotConfig] | None = None) ->
 def run_uk(config: PlotConfig, again: Callable[[], PlotConfig] | None = None) -> None:
     """Fetch all selected UK inputs and show the UK's chart in a matplotlib window; ``again``: refreshed (``_refresher``)."""
     config = chart_config(config, UK.key)
-    yields, macro, rates = prepare_uk(config)
+    yields, macro, rates = prepare_uk(from_a_year_before(config))
     plot_country(yields, macro, rates, config, UK, add_uk_yield_lines, _refresher(UK.key, prepare_uk, again))
     print("UK chart finished.\n")
 
@@ -2429,7 +2681,7 @@ def run_uk(config: PlotConfig, again: Callable[[], PlotConfig] | None = None) ->
 def run_de(config: PlotConfig, again: Callable[[], PlotConfig] | None = None) -> None:
     """Fetch all selected German inputs and show Germany's chart in a matplotlib window; ``again``: refreshed (``_refresher``)."""
     config = chart_config(config, DE.key)
-    yields, macro, rates = prepare_de(config)
+    yields, macro, rates = prepare_de(from_a_year_before(config))
     plot_country(yields, macro, rates, config, DE, add_de_yield_lines, _refresher(DE.key, prepare_de, again))
     print("German chart finished.\n")
 
@@ -2438,7 +2690,7 @@ def run_euro_nation(key: str, config: PlotConfig, again: Callable[[], PlotConfig
     """Fetch all selected inputs of a euro-area nation (``euro_data``, France's ``key`` "fr") and show its chart in a matplotlib window; ``again``: refreshed (``_refresher``)."""
     country = next(country for country in COUNTRIES if country.key == key)
     config = chart_config(config, key)
-    yields, macro, rates = country.prepare(config)
+    yields, macro, rates = country.prepare(from_a_year_before(config))
     plot_country(yields, macro, rates, config, country.metadata, country.draw_yield_lines, _refresher(key, country.prepare, again))
     print(f"{country.metadata.title_nation} chart finished.\n")
 

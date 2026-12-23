@@ -90,6 +90,7 @@ from .options import (
     choices_from_config,
     compare_unit_idle_reasons,
     config_from_choices,
+    end_rates_idle_reason,
     excluded_bases,
     format_dollar_bound,
     fx_idle_reason,
@@ -113,6 +114,7 @@ from .options import (
     series_named,
     series_switches,
     switch_of,
+    ttm_idle_reasons,
     unticked,
 )
 
@@ -150,7 +152,7 @@ _PANEL_LISTS = ("yield_terms", "spread_pairs", "policy_terms", "mortgage_terms",
 # measure, the yields, spreads, policy rate and mortgages ticked in one
 # block, "Line labels" and "Latest data" one block without a title. --help
 # keeps its sections (``options.GROUPS``), which say what each option is.
-GENERAL_OPTIONS_TITLE = "General options"  # batch 54.12, in sentence case as every heading of the program
+GENERAL_OPTIONS_TITLE = "General options"  # batch 54.12, in sentence case as every heading of the program; --help's says more
 CONTROL_BLOCKS: tuple[tuple[str, str | None, tuple[str, ...]], ...] = (
     ("country", group_title("country"), ()),
     ("compare", group_title("compare"), ()),
@@ -159,12 +161,12 @@ CONTROL_BLOCKS: tuple[tuple[str, str | None, tuple[str, ...]], ...] = (
     # The comparison's own measure of amounts (batch 51.2, decision 199), titled as the nations' block it stands
     # apart from, which the tab Compare leaves out (``NATIONS_ONLY_BLOCKS``).
     ("compare-units", group_title("units"), ()),
-    # General options (batch 54.12; Terry, 2026-12-18: "a new block on the compare tab called ‘General options’ which
-    # would be a block to hold the ‘TTM % change’ option"), after the comparison's own blocks; on the tab Compare
-    # alone until 54.17 puts it on every tab. TTM % change stood after the measure's lists from 52.2 to 9.50.
-    ("general", GENERAL_OPTIONS_TITLE, ()),
     ("curves", group_title("curves"), ()),
     ("units", group_title("units"), ()),
+    # General options (batch 54.12; Terry, 2026-12-18: "a new block on the compare tab called ‘General options’ which
+    # would be a block to hold the ‘TTM % change’ option"), after the measure of amounts, the comparison's own on its
+    # tab and the nations' on theirs: on every tab since 54.17 ("available on the national tabs also").
+    ("general", GENERAL_OPTIONS_TITLE, ()),
     ("regression", None, ()),
     ("rates", group_title("rates"), ("yield", "spreads", "policy", "inflation", "mortgages")),
     ("labels", None, ()),
@@ -205,7 +207,7 @@ LIMITS_HELP = (
 # line labels and the latest data, the dates and the canvas, greyed by the
 # usual rules where they change nothing. A block left out keeps its values.
 # Since batch 51.2 (decision 199) the comparison's own measure of amounts on its tab, the nations' on theirs.
-COMPARE_ONLY_BLOCKS = frozenset({"compare", "base", "compare-units", "general"})  # the base nation's since batch 26.3
+COMPARE_ONLY_BLOCKS = frozenset({"compare", "base", "compare-units"})  # the base nation's since batch 26.3
 NATIONS_ONLY_BLOCKS = frozenset({"curves", "rates", "units"})
 # A list under its flag whose help the flag's ⓘ gives whole: no ⓘ of its own at the end of its first row (batch 52.2;
 # Terry, 2026-12-08: the base nation's "very nearly duplicates the information on the “Base nation” “i”").
@@ -895,12 +897,13 @@ def idle_control_reasons(flags: Mapping[str, bool], payloads: Mapping[str, str] 
     # The base nation (batch 26.3; Terry, 2026-11-12: "greyed-out until
     # “Compare” is activated"): its box and its nations' while no comparison is drawn.
     if not flags.get("compare", False):
-        reasons |= dict.fromkeys(("base", "base-nation", "base-total", "ttm"), unticked("compare"))
+        reasons |= dict.fromkeys(("base", "base-nation", "base-total"), unticked("compare"))
     if not flags.get("yield", True):
         reasons["yields"] = unticked("yield")
     if yield_axis_idle(flags):
         reasons |= dict.fromkeys(("min", "max"), "nothing is drawn on the yield axis: no yields, spreads, policy rates, inflation or mortgage rates")
-    return reasons
+    # The limits and the regression segments under the TTM changes (batch 54.17).
+    return ttm_idle_reasons(flags) | reasons
 
 
 def idle_choices(payloads: Mapping[str, str], flags: Mapping[str, bool]) -> frozenset[str]:
@@ -916,8 +919,10 @@ def idle_choices(payloads: Mapping[str, str], flags: Mapping[str, bool]) -> froz
 
 def idle_choice_reasons(payloads: Mapping[str, str], flags: Mapping[str, bool]) -> dict[str, str]:
     """Return ``idle_choices``' names, each with why it is greyed; one greyed by both gives ``idle_control_reasons``' (batch 29.1)."""
+    end_rates = end_rates_idle_reason(payloads, flags)  # by the master, the measure compared and the base (batch 54.18)
     return (
-        latest_idle_reasons(_texts_in_effect(payloads, flags), flags)
+        ({} if end_rates is None else {"end-rates": end_rates})
+        | latest_idle_reasons(_texts_in_effect(payloads, flags), flags)
         | compare_unit_idle_reasons(payloads, flags)
         | base_total_idle_reasons(payloads, flags)
         | idle_control_reasons(flags, payloads)
@@ -932,7 +937,7 @@ def idle_choice_reasons(payloads: Mapping[str, str], flags: Mapping[str, bool]) 
 GREYABLE_OPTIONS = (
     frozenset(idle_option_reasons(False, False, False))
     | {"gdp", "aggregate", "yields", "min", "max", "current", "master", "cpi-adjustment", "base", "base-nation", "base-total",
-       "ttm", "fx"}
+       "end-rates", "fx"}
     | AUTO_REFRESH_OPTIONS
     | set(COMPARE_UNITS)  # the comparison's own measure of amounts (batch 51.2)
 )
@@ -1761,7 +1766,7 @@ class ChartGeometry:
     ``right_currency`` is the code of the currency the right axis's amounts
     are in when not its nation's own (the master's, batch 30), else "".
     ``dates_only``: a zoom or a pan moves the dates alone (the comparison
-    chart, batch 26, ``export.mark_dates_only``).
+    chart, batch 26, a nation's TTM changes, 54.17; ``export.mark_dates_only``).
     """
 
     box: tuple[float, float, float, float]
@@ -1916,7 +1921,7 @@ def field_hints(drawn: PlotConfig | None, geometries: Mapping[str, ChartGeometry
     hints["end"] = f"{drawn.end:%Y-%m-%d}"
     for nation in NATIONS:
         geometry = geometries.get(nation.key)
-        if geometry is None:
+        if geometry is None or geometry.dates_only:  # none, or its axes the TTM changes' (batch 54.17), no limit's units
             continue
         _left, top, _right, bottom = geometry.box
         texts = axis_updates(geometry, drawn.for_nation(nation.key), top, bottom)

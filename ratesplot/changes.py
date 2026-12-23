@@ -136,6 +136,10 @@ class Change:
         return "TTM change" if self.differs else "TTM % change"
 
 
+# The labels of an axis of changes in percentage points, and of one in per cent.
+POINTS_AXIS_LABEL = "TTM change (percentage points)"
+PERCENT_AXIS_LABEL = "TTM % change"
+
 IN_POINTS = Change(True, partial(signed_percent, places=2))
 IN_PERCENT = Change(False, partial(signed_percent, places=1))
 
