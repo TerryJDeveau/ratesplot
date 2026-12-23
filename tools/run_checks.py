@@ -11,7 +11,8 @@ Usage (from the project root of the tree to check, a worktree of the branch, whi
     python tools/run_checks.py TAG MAIN_REV --out G:/Personal/Financial/Stocks/ratesplot/out
     python tools/run_checks.py TAG MAIN_REV --only web_page_2,drawn_1      # some jobs, by their names in summary.txt
 
-``--out`` (default this tree's ``out``) also holds the regression set's download cache (``--cache``, a folder of it) and
+``--out`` (default this tree's ``out``) also holds the download cache of the regression set, the window and the page
+(``--cache``, a folder of it; each asked for itself until 9.59, and with a source down waited on it at every drawing) and
 the command lines' last record (``--cli-before``, a file of it; none: recorded, not compared).
 """
 
@@ -28,13 +29,15 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 SMALL = "units de_parsers wait requests projections export last_good baked coverage ecb none_drawn land right_axis".split()
-DRAWN, PAGE, PAGE_CHARTS, WINDOW, REAL, MADE_UP, TRIPS = 4, 3, 4, 6, 8, 6, 3  # parts of each
+DRAWN, PAGE, PAGE_CHARTS, WINDOW, REAL, MADE_UP, TRIPS = 4, 6, 4, 8, 8, 6, 3  # parts of each
 
 
 def jobs(log: Path, main: str, cli_before: Path | None, cache: Path, against: Path | None) -> list[tuple[str, int, str | None, list[str]]]:
     """(name, slots, the job it waits for (ending in _: every other job so begun), command), the longest chains first."""
-    found = [*((f"gui_{i}", 1, None, ["verify_gui.py", "--place", "+988+-3800", "--part", f"{i}/{WINDOW}"]) for i in range(1, WINDOW + 1)),
-             ("gui_alone", 1, "gui_", ["verify_gui.py", "--place", "+988+-3800", "--only", "window", "--group", "wheel,batch35"]),
+    found = [*((f"gui_{i}", 1, None, ["verify_gui.py", "--place", "+988+-3800", "--cache", str(cache), "--part", f"{i}/{WINDOW}"])
+                for i in range(1, WINDOW + 1)),
+             ("gui_alone", 1, "gui_", ["verify_gui.py", "--place", "+988+-3800", "--cache", str(cache), "--only", "window", "--group", "wheel,batch35"]),
+             *((f"web_page_{i}", 1, None, ["verify_web.py", "--only", "page", "--cache", str(cache), "--part", f"{i}/{PAGE}"]) for i in range(1, PAGE + 1)),
              # main's tree exported once for its parts below
              *([("tree", 1, None, ["regress_charts.py", f"{log}/export", "--commit", main, "--only", "default", "--cache", str(cache)])]
                if against is None else [])]
@@ -52,8 +55,7 @@ def jobs(log: Path, main: str, cli_before: Path | None, cache: Path, against: Pa
         found.append((f"main_regress_{i}", 1, f"regress_{i}",
                       ["regress_charts.py", f"{log}/main_after", "--commit", main, "--cache", str(cache), "--compare",
                        f"{log}/after", "--part", f"{i}/{REAL}"]))
-    found += [(f"web_page_{i}", 1, None, ["verify_web.py", "--only", "page", "--part", f"{i}/{PAGE}"]) for i in range(1, PAGE + 1)]
-    found += [(f"web_charts_{i}", 1, None, ["verify_web.py", "--only", "charts", "--part", f"{i}/{PAGE_CHARTS}"])
+    found += [(f"web_charts_{i}", 1, None, ["verify_web.py", "--only", "charts", "--cache", str(cache), "--part", f"{i}/{PAGE_CHARTS}"])
               for i in range(1, PAGE_CHARTS + 1)]
     found += [(f"drawn_{i}", 1, None, ["check_drawn_values.py", "--cache", f"{log}/drawn_cache", "--part", f"{i}/{DRAWN}"])
               for i in range(1, DRAWN + 1)]
