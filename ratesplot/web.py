@@ -84,7 +84,7 @@ The wait (batch 35.2)
     ended, and a spinner's text cannot be changed once shown. Each rewrite is a
     point where Streamlit can stop a run, so a click now takes effect at once:
     a new run with the same chart goes back to waiting for the same drawing, and
-    one with another chart stops it between charts (``main``), as a visitor
+    one with another chart stops it before its next request or chart (``main``), as a visitor
     gone does (``_visit_ended``), so the next drawing starts sooner.
     - What a drawing prints (progress, warnings, the start found) goes to
       that visitor's log only (``console``).
@@ -2721,11 +2721,16 @@ class _Job:
     config: PlotConfig
     tokens: tuple[str, ...]
     wait: Wait
-    stopped: threading.Event = field(default_factory=threading.Event)  # left behind: stop between charts, nothing kept
+    stopped: threading.Event = field(default_factory=threading.Event)  # left behind (``leave_behind``): nothing kept
     done: threading.Event = field(default_factory=threading.Event)
     handed: dict[str, http.HandedOver] = field(default_factory=dict)  # the announcements this visitor's browser read
     drawing: Drawing | None = None
     failure: Exception | None = None  # what ``_draw`` did not expect, raised on the page as it was before batch 35.2
+
+    def leave_behind(self) -> None:
+        """Stop the drawing: its choices have changed, or its visitor has gone. It ends before its next request or chart (batch 54.9; between charts alone until then)."""
+        self.stopped.set()
+        self.wait.leave_behind()
 
 
 def _new_job(config: PlotConfig, tokens: tuple[str, ...], began: float | None = None) -> _Job:
@@ -2797,8 +2802,9 @@ def _draw(config: PlotConfig, tokens: tuple[str, ...], job: _Job | None = None) 
     drawn from it, and named in ``Drawing.copies`` (batch 20).
 
     ``job``: the drawing as the page asked for it, on its worker (``_start_job``):
-    its wait told of each step (``wait.Wait``), and it stops between charts once
-    stopped, its Drawing then being nobody's. None: drawn here and now (the checks).
+    its wait told of each step (``wait.Wait``), and once stopped it ends before its
+    next request or chart (``http.DrawingStopped``, batch 54.9), its Drawing then
+    being nobody's. None: drawn here and now (the checks).
     """
     if job is None:
         job = _new_job(config, tokens)
@@ -2814,7 +2820,9 @@ def _draw(config: PlotConfig, tokens: tuple[str, ...], job: _Job | None = None) 
     error: str | None = None
     failed: dict[str, str] = {}
     # Each real download logged, and those reused counted, once the turn has come (http.drawing_downloads).
-    with this_thread_output_to(lines.append), _turn(job) as taken, http.drawing_downloads(job.handed) as downloads:
+    # Left behind (batch 54.9), it ends quietly: no failure of its own, and the turn is the next drawing's.
+    with (contextlib.suppress(http.DrawingStopped), this_thread_output_to(lines.append), _turn(job) as taken,
+          http.drawing_downloads(job.handed, job.stopped) as downloads):
         if taken:
             job.wait.began_work(downloads)
             try:
@@ -2827,8 +2835,7 @@ def _draw(config: PlotConfig, tokens: tuple[str, ...], job: _Job | None = None) 
                 for country in CHARTS:
                     if not getattr(drawn, country.show_field):
                         continue
-                    if job.stopped.is_set():  # left behind: the next drawing starts sooner (batch 35.2)
-                        break
+                    http.stop_if_left_behind()  # the next drawing starts sooner (batch 35.2)
                     job.wait.chart_begun(country.key)
                     try:
                         figure = build_figure(country, drawn)
@@ -2920,7 +2927,7 @@ def _await_drawing(job: _Job, slot: DeltaGenerator) -> None:
     shown = ""
     while not job.done.wait(_LINE_POLL_SECONDS):
         if _visit_ended():
-            job.stopped.set()
+            job.leave_behind()
             st.stop()
         if line is None:
             row = slot.container(horizontal=True, vertical_alignment="center", gap="small")
@@ -3354,13 +3361,13 @@ def main() -> None:
     waiting_since: float | None = None
     if job is not None and (job.stopped.is_set() or forced or config is None or not config.same_chart(job.config)):
         # Left behind by a changed control or a Refresh (whose downloads it may
-        # be using): stopped between charts, so the next drawing starts sooner (batch 35.2).
+        # be using): stopped before its next request or chart, so the next drawing starts sooner (batches 35.2, 54.9).
         # Its drawing never shown, its wait line is still up: the next one's
         # time so far counts on from it, starting again only once the line is
         # taken away (batch 50.1; Terry, 2026-11-26, decision 189: "The “so
         # far” amount only resets when the message is finally removed").
         waiting_since = job.wait.began
-        job.stopped.set()
+        job.leave_behind()
         del state[_JOB]
         job = None
     if config is not None and previous is not None and not forced and previous.config != config and config.same_chart(previous.config):

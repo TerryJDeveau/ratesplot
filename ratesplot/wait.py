@@ -690,6 +690,7 @@ class Wait:
         self._measured_start: float | None = None
         self._measured_charts: list[float] = []
         self._measured_lates: list[float] = []
+        self._left_behind = False  # stopped for other choices (``leave_behind``)
         self._shown: float | None = None
         self._shown_at = 0.0
         # The record (53.1): whether its summary goes to the message log (the page's ``?wait_record``; the variable's
@@ -821,6 +822,11 @@ class Wait:
             options=self._options,
         )
 
+    def leave_behind(self) -> None:
+        """The front end has stopped the drawing, its choices changed (batch 54.9): only the step under way is left of it (``own_remaining``)."""
+        with self._lock:
+            self._left_behind = True
+
     # -- what the front ends ask ---------------------------------------------
 
     def _take_requests(self, now: float) -> None:
@@ -871,6 +877,12 @@ class Wait:
         with self._lock:
             self._take_requests(now)
             in_step = now - self._progress_at
+            if self._left_behind:
+                if self._downloads is None:
+                    return 0.0
+                # The requests under way, one to a host at most, or the chart being drawn: it stops at its next request.
+                step = max((waiting[0][2] for waiting in self._expected.values() if waiting), default=0.0)
+                return max(max(step, self._chart_time if self._in_chart else 0.0) - in_step, 0.0)
             downloads = self._downloads_left()
             if self._downloads is None:  # its turn has not come
                 left = self._start_own + downloads + self._charts_left * self._chart_time

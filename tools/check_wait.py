@@ -15,7 +15,7 @@
   the host's turn, the nation asking, nothing for a failed request;
 * the page's drawings: one at a time in the order asked, a stopped one leaving
   the line, the message log naming a wait, what is left of those ahead counted,
-  a drawing stopped between charts teaching nothing.
+  a drawing stopped between charts, or before a request (54.9), teaching nothing.
 
     python tools/check_wait.py
 
@@ -727,6 +727,39 @@ def check_line_of_drawings(check) -> None:
         check("stopped: it ends", _until(lambda: job.done.is_set()))
         check("… between charts: the second not begun", stand.began == ["1000:cdn"], stand.began)
         check("… and it teaches nothing", web._FIGURES.to_saved() == figures_before)
+
+    # Batch 54.9: a request it would have made is not made, and the readers' ``except Exception`` does not take the stop for a failure.
+    with _Stand(0.0) as stand:
+        figures_before = web._FIGURES.to_saved()
+        reached, left_now, asked = threading.Event(), threading.Event(), []
+
+        def asks(country, drawn):
+            stand.began.append(country.key)
+            reached.set()
+            left_now.wait(5)
+            try:
+                http._cached(("test", "https://a.example/left_behind"), lambda: asked.append(1) or "answer")
+            except Exception as exc:  # noqa: BLE001 - as the readers of the sources do
+                stand.began.append(f"taken for a failure: {exc}")
+
+        web.build_figure = asks
+        job = _started(_config(1000))
+        check("a drawing about to ask a source", reached.wait(10))
+        before = job.wait.own_remaining()
+        job.leave_behind()
+        left = job.wait.own_remaining()
+        left_now.set()
+        check("left behind: of its wait only the step under way is left", left <= before and left <= web._FIGURES.chart_seconds(1000 * 900) + web._FIGURES.late, (before, left))
+        check("… it ends without the request, and without another chart",
+              _until(lambda: job.done.is_set()) and not asked and stand.began == ["cdn"], (asked, stand.began))
+        check("… no failure: nothing raised, no chart named as failed, no NOT DRAWN line, no traceback",
+              job.failure is None and job.drawing.error is None and not job.drawing.failed
+              and http.NOT_DRAWN not in job.drawing.log and "Traceback" not in job.drawing.log, (job.failure, job.drawing.failed, job.drawing.log))
+        check("… it teaches nothing, and the line and the lock are free",
+              web._FIGURES.to_saved() == figures_before and not web._DRAWINGS and not web._DRAWING_LOCK.locked())
+        waiting = web._new_job(_config(1100), ())
+        waiting.leave_behind()
+        check("one left behind before its turn: nothing left of its wait", waiting.wait.own_remaining() == 0.0, waiting.wait.own_remaining())
 
     with _Stand(0.0):
         web.build_figure = lambda country, drawn: (_ for _ in ()).throw(ValueError("a chart that cannot be drawn"))
