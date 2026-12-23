@@ -13,9 +13,11 @@ In percent, as plain numbers: `--max:8`, `--min:-0.5`. A negative Min is allowed
 
 With one of the two set, the other end is not fitted to the curves but set at a fixed default, so that this axis never mixes a limit chosen with one taken from the data: 10 billion or 100 trillion, 0.1 % or 1,000 % under % of GDP, 1 or 1 million per person (in yen a hundred times these). For a close view, set both. Both boxes are greyed while no curve is drawn on the right axis.
 
+Under [TTM % change](?help=general-options) all four limits are greyed, their values kept: each axis fits the changes drawn on it.
+
 ## A limit in another currency
 
-Top and Bottom can be given in another nation's currency by its code first: `USD20t`, `CAD5t`, `GBP2t`, `EUR3t`, `JPY400t`, `AUD3t`, `DKK3t`, `NOK3t`; `US$`, `C$`, `£`, `€`, `¥`, `A$`, `DKr` and `NKr` are accepted too, and written back as the code. A `$` alone is refused, since it doesn't say whose dollars (and on a command line `$20t` is read as a variable). The chart converts the amount at the exchange rate of its End date, the latest on or before it, and the log gives the rate: a chart with a fixed End draws the same each time, one ending today follows the rate.
+Top and Bottom can be given in another nation's currency by its code first: `USD20t`, `CAD5t`, `GBP2t`, `EUR3t`, `JPY400t`, `AUD3t`, `DKK3t`, `NOK3t`; `US$`, `C$`, `£`, `€`, `¥`, `A$`, `DKr` and `NKr` are accepted too, and written back as the code. A `$` alone is refused, since it doesn't say whose dollars (and on a command line `$20t` is read as a variable). The chart converts the amount at the exchange rate of its End date, the latest on or before it, and the log gives the rate: a chart with a fixed End draws the same each time, one ending today follows the rate. So it is too where the amounts are each converted at their own date's rate ([Use End date exchange rates](?help=general-options) unticked), a limit being one number.
 
 Every rate goes through the U.S. dollar; [Exchange rates](?help=exchange-rates) draws them:
 
@@ -35,7 +37,7 @@ Beside each limit, "All" copies its value into every other nation's box, so one 
 
 ## Zooming
 
-A box dragged over a chart sets that chart's limits from its height, and Start and End from its width; the other charts' limits are left as they are, unless the limit's "All" is ticked. Back undoes it.
+A box dragged over a chart sets that chart's limits from its height, and Start and End from its width; the other charts' limits are left as they are, unless the limit's "All" is ticked. On the comparison, and under TTM % change, it sets Start and End alone. Back undoes it.
 
 ## Each nation's own
 

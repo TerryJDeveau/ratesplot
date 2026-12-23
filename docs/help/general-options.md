@@ -24,6 +24,7 @@ Unticked, each amount is converted at its own date's rate: the rate in force tha
 
 - [Inflation adjusted](?help=constant-prices) amounts are converted at the average rate of their month, since the price index they are adjusted by is monthly. With [Daily values](?help=daily) each month's average stands at its middle and is filled in between, as the index is.
 - A TTM % change is the same in any currency at one rate, so with this box ticked the master currency changes only the balance of payments' changes, and its box is greyed without them. Unticked, a TTM % change includes the currency's own over the twelve months, and the axis says which currency it is in.
+- The [regression segments](?help=regression) are fitted to one figure a month, its last, so that they follow the amount and its currency over months, not the rate from day to day. Their growth is the two together.
 - A Top or Bottom typed in another currency is converted at the End date's rate either way, being one number. The [shares of the nations' total](?help=compare) always use each date's rates, or at constant prices the End date's.
 
 The axis says how the amounts were converted ("at each date's rate", "at each month's average rate"), and the message log gives each currency's first rate and the End date's. The box is greyed while no amount drawn is converted.
