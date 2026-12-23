@@ -65,6 +65,8 @@ the BEGIN/END markers of
 * ``ratesplot/data/statcan/``: Statistics Canada's live tables, in the same
   way (the eighth), each table's ZIP asked for once and each vector read of
   it a file, named by the vector.
+* ``ratesplot/data/treasury/``: the U.S. Treasury's Debt to the Penny from
+  2026-06-30 on, drawn only when the Treasury does not answer (54.32).
 
 Nothing is written for a country's archive module unless every one of its
 sources is extracted and the new module compiles.
@@ -118,6 +120,7 @@ from ratesplot.bake import (  # noqa: E402
     bake_ssb_history,
     bake_statbank_history,
     bake_statcan_history,
+    bake_treasury_history,
     bake_webstat_history,
     bake_uk_archives,
     bake_us_archives,
@@ -136,6 +139,7 @@ BAKES = {
     "ons": bake_ons_history,
     "bbk": bake_bbk_history,
     "statcan": bake_statcan_history,
+    "treasury": bake_treasury_history,
     "bpstat": bake_bpstat_history,
     "webstat": bake_webstat_history,
     "bde": bake_bde_history,
@@ -154,7 +158,7 @@ BAKES = {
 
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--only", choices=sorted(BAKES), help="bake one nation's archives, or one live source's history (boe, boc, fred, ecb, eurostat, ons, bbk, statcan, bpstat, webstat, bde, statbank, bis, ssb, mof, boj, imf, rba, rbahist, abs, absxl)")
+    parser.add_argument("--only", choices=sorted(BAKES), help="bake one nation's archives, or one live source's history (boe, boc, fred, ecb, eurostat, ons, bbk, statcan, treasury, bpstat, webstat, bde, statbank, bis, ssb, mof, boj, imf, rba, rbahist, abs, absxl)")
     parser.add_argument("--us-hist-fin", action="store_true", help="read the Census historical database itself and write its extract before the U.S. bake (Windows: pyodbc and the Microsoft Access ODBC driver)")
     parser.add_argument("--uk-workbook", type=Path, help="the UK millennium workbook already on disk (not downloaded)")
     parser.add_argument("--de-csv", type=Path, help="the Bundesbank's WU0004 download already on disk (not downloaded)")

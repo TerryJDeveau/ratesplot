@@ -93,6 +93,7 @@ from ratesplot.bake import (  # noqa: E402
     bake_ssb_history,
     bake_statbank_history,
     bake_statcan_history,
+    bake_treasury_history,
     bake_webstat_history,
     bake_us_archives,
     baked_census_debt,
@@ -109,6 +110,8 @@ LIVE_BAKES = {
     "ons": ("ONS", bake_ons_history),
     "bbk": ("Bundesbank", bake_bbk_history),
     "statcan": ("Statistics Canada", bake_statcan_history),
+    # Debt to the Penny's days, a stand-in for the days after the last quarter (54.32, ``latest.treasury_debt_from``).
+    "treasury": ("U.S. Treasury", bake_treasury_history),
     "bpstat": ("Banco de Portugal", bake_bpstat_history),
     "webstat": ("Banque de France", bake_webstat_history),
     "bde": ("Banco de España", bake_bde_history),

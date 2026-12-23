@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check which charts warn that they draw no mortgage rate (batch 54.35, decision 241), with no network.
+"""Check which charts warn that they draw no mortgage rate or spread, and name their price index (54.35, 54.26, 54.21), with no network.
 
 Terry, 2026-12-22, of Japan's and Australia's "Warning: no mortgage rate on the Japanese chart: none is drawn for it
 (no source on a host the program asks)", written at every drawing once the mortgage rates were on by default (9.50):
@@ -10,6 +10,12 @@ Terry, 2026-12-22, of Japan's and Australia's "Warning: no mortgage rate on the 
   for it", the others not;
 * a list naming none of a nation's terms (--mo:5, Canada's alone): every other nation with terms warned that none of
   its terms is chosen, as before.
+
+Then the spreads (54.26, decision 233: "no spread on the Italian chart: no spread chosen is of two of its yield terms
+(10y)", on each nation with the 10-year alone, whenever spreads were chosen for others): --spreads with a pair no nation
+has both terms of warns every nation with two market terms or more, and none with fewer. And --cpi:sa's note (54.21, the
+UK's words on every chart without an adjusted index): each nation's own name, the ONS's words the UK's alone, and the
+reason "Seas. adj." is greyed names the UK only where it is the only nation ticked.
 
 The rates themselves are not read: ``rates.mortgage_rate`` and ``rates.with_followed`` stand in, and the policy rates,
 inflation and the spreads are left out, so only what is drawn and what is said is checked.
@@ -32,9 +38,9 @@ sys.path.insert(0, str(ROOT))
 
 import pandas as pd  # noqa: E402
 
-from ratesplot import rates  # noqa: E402
+from ratesplot import frontend, plotting, rates  # noqa: E402
 from ratesplot.cli import sort_tokens  # noqa: E402
-from ratesplot.config import NATIONS  # noqa: E402
+from ratesplot.config import MADE_UP_TERMS, NATIONS, SEASONALLY_ADJUSTED_NATIONS, nation_by_key  # noqa: E402
 from ratesplot.options import config_from_choices, drawn_config  # noqa: E402
 
 NONE_AT_ALL = {"jp", "au"}  # the nations with no mortgage rate on a host the program asks (54.19)
@@ -55,6 +61,54 @@ def said(line: list[str], key: str) -> tuple[str, int]:
     with contextlib.redirect_stdout(out):
         curves = rates.rate_curves(key, pd.DataFrame(), config)
     return "\n".join(text for text in out.getvalue().splitlines() if "mortgage" in text), len(curves)
+
+
+def check_spreads(codes: dict[str, str]) -> None:
+    """54.26: no warning of spreads for a nation that can have none."""
+    terms = {nation.key: [term for term in nation.yield_terms if term not in MADE_UP_TERMS] for nation in NATIONS}
+    warned = {}
+    for key in codes:
+        # A list of none of its own pairs, as a list for every chart leaves it (Spain has no 2-year; none a 1-month 20-year pair of these).
+        config = replace(drawn_config(config_from_choices(*sort_tokens([f"--na:{codes[key]}", "--spreads"])[:2]), key), spread_pairs=(("x", "y"),))
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            curves = rates.yield_spreads(key, pd.DataFrame(), config)
+        warned[key] = "Warning: no spread" in out.getvalue()
+        if curves:
+            warned[key] = None
+    alone = {key for key, own in terms.items() if len(own) < 2}
+    check("54.26: no spread chosen of its terms: warned, but not a nation with the 10-year alone (Italy, the Netherlands, "
+          "Finland, Ireland, Denmark, Norway)", alone == {"it", "nl", "fi", "ie", "dk", "no"}
+          and warned == {key: key not in alone for key in codes}, warned)
+
+
+def check_adjusted_note(codes: dict[str, str]) -> None:
+    """54.21: the note of an index not seasonally adjusted names the chart's nation."""
+    index = pd.Series([100.0, 101.0], index=pd.to_datetime(["2026-10-01", "2026-11-01"]), name="made up")
+    real, plotting.consumer_prices = plotting.consumer_prices, lambda _key, adjusted=False: index
+    notes = {}
+    try:
+        for key, code in codes.items():
+            config = drawn_config(config_from_choices(*sort_tokens([f"--na:{code},ca", "--cpi:sa", "-s:2026-10-01", "--e:2026-11-15"])[:2]), key)
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                plotting._price_index(key, config)
+            notes[key] = " ".join(line.strip() for line in out.getvalue().splitlines() if "seasonally adjusted" in line)
+    finally:
+        plotting.consumer_prices = real
+    adjusted = set(SEASONALLY_ADJUSTED_NATIONS)
+    check("54.21: --cpi:sa: no note on the Canadian, U.S. and German charts", all((not notes[key]) == (key in adjusted) for key in codes), notes)
+    check("... the ONS's words on the UK's chart alone, each other's note its own nation's",
+          {key for key, note in notes.items() if "ONS" in note or "UK" in note} == {"uk"}
+          and all(f"on the {nation_by_key(key).adjective} chart" in note for key, note in notes.items() if key != "uk" and key not in adjusted), notes)
+    boxes = {key: name for name, key in frontend.nation_boxes().items()}
+    reasons = {}
+    for ticked in (("uk",), ("fr",), ("uk", "fr"), ("uk", "de")):
+        flags = {name: key in ticked for key, name in boxes.items()} | {"cpi": True}
+        reasons[ticked] = frontend.idle_control_reasons(flags).get("cpi-adjustment", "")
+    check("... Seas. adj.'s reason names the UK only where it alone is ticked; not greyed beside Germany",
+          "the UK is the only" in reasons[("uk",)] and all("Canadian, U.S. and German charts only" in reasons[ticked] for ticked in (("fr",), ("uk", "fr")))
+          and not reasons[("uk", "de")], reasons)
 
 
 def main() -> int:
@@ -87,6 +141,8 @@ def main() -> int:
         check("Japan's own list of none: nothing named, nothing said", own == "", own)
     finally:
         rates.mortgage_rate, rates.with_followed = real
+    check_spreads(codes)
+    check_adjusted_note(codes)
     print(f"[none_drawn] {sum(results)} of {len(results)} checks passed")
     return 0 if all(results) else 1
 

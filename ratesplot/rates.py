@@ -1236,13 +1236,15 @@ def yield_spreads(country: str, yields: pd.DataFrame, config: PlotConfig) -> lis
     (``plotting._broken_at_gaps``, decision 203). Canada's yields are
     monthly before 2001, so its spreads are steps there, as its yields are. A pair with a term the country has no yield for is named and
     left out, and the colours go to the pairs drawn, in order; with none of
-    the pairs its terms make, one warning says so.
+    the pairs its terms make, one warning says so, for a nation with two terms or more.
     """
     nation = nation_by_key(country)
     if not nation.view("spread_pairs", config.spread_pairs):
-        # Its market terms (batch 51.4 (b)): a made-up real rate is never in a spread.
-        terms = ",".join(term for term in nation.yield_terms if term not in MADE_UP_TERMS)
-        warn_none_drawn(country, "spread", f"no spread chosen is of two of its yield terms ({terms})")
+        # Its market terms (batch 51.4 (b)): a made-up real rate is never in a spread. With fewer than two no spread could
+        # be drawn whatever were chosen (Italy's 10-year alone), so nothing is said (54.26, decision 233).
+        terms = [term for term in nation.yield_terms if term not in MADE_UP_TERMS]
+        if len(terms) >= 2:
+            warn_none_drawn(country, "spread", f"no spread chosen is of two of its yield terms ({','.join(terms)})")
         return []
     if yields.empty:
         return []
@@ -1527,11 +1529,17 @@ def policy_target_last(country: str) -> pd.Timestamp | None:
     target has no values.
     """
     today = pd.Timestamp.today().normalize()
-    if country in _ANNOUNCING:
-        values, _first = _announced_values(country, _ANNOUNCING[country].published(), today + _TARGET_LOOK_AHEAD)
-        return None if values.empty else values.index[-1]
-    curve = _POLICY_TARGETS[country]()
+    with downloads_of(_policy_downloads(country)):  # the first to ask for them with a blank End, before ``rate_curves`` (54.24)
+        if country in _ANNOUNCING:
+            values, _first = _announced_values(country, _ANNOUNCING[country].published(), today + _TARGET_LOOK_AHEAD)
+            return None if values.empty else values.index[-1]
+        curve = _POLICY_TARGETS[country]()
     return None if curve is None or curve.values.empty else curve.values.index[-1]
+
+
+def _policy_downloads(country: str) -> str:
+    """The message log's name for the downloads of nation ``country``'s policy rates and its bank's announcements."""
+    return f"{nation_by_key(country).adjective} policy rate"
 
 
 def us_rate_series(config: PlotConfig) -> list[tuple[str, bool]]:
@@ -1559,7 +1567,7 @@ def rate_curves(country: str, yields: pd.DataFrame, config: PlotConfig) -> list[
     if config.policy_rates and not config.policy_terms:
         warn_none_drawn(country, "policy rate", f"none of its policy terms ({','.join(POLICY_TERMS)}) is chosen")
     elif config.policy_rates:
-        with downloads_of(f"{adjective} policy rate"):
+        with downloads_of(_policy_downloads(country)):
             # The market rate first, so the target's steps are drawn over its
             # daily moves (the legend lists the target first); drawn as the
             # policy rate was before batch 9.1 when it is drawn alone.

@@ -67,6 +67,7 @@ from .config import (
     LESS_TARGET_ROW,
     REAL_YIELD_ROW,
     Nation,
+    SEASONALLY_ADJUSTED_NATIONS,
     PlotConfig,
     default_start,
 )
@@ -868,9 +869,16 @@ def idle_control_reasons(flags: Mapping[str, bool]) -> dict[str, str]:
     )
     # The price index seasonally adjusted (batch 13.4): the ONS publishes
     # none, so with the UK the only nation ticked "Seas. adj." changes nothing
-    # (``options.adjusted_index_drawn``, which the written line follows too).
+    # (``options.adjusted_index_drawn``, which the written line follows too);
+    # nor with other nations whose adjusted index is not drawn (54.21).
     if flags.get("cpi", False) and not adjusted_index_drawn(flags):
-        reasons["cpi-adjustment"] = "the ONS publishes no seasonally adjusted price index, and the UK is the only nation ticked"
+        *others, last = [nation.adjective for nation in NATIONS if nation.key in SEASONALLY_ADJUSTED_NATIONS]
+        reasons["cpi-adjustment"] = (
+            "the ONS publishes no seasonally adjusted price index, and the UK is the only nation ticked"
+            if [key for box, key in nation_boxes().items() if flags.get(box, False)] == ["uk"]
+            else f"the seasonally adjusted price index is drawn on the {', '.join(others)} and {last} charts only, "
+            "and none of those nations is ticked"
+        )
     if flags.get("relative", False) and "relative" not in reasons:
         reasons["gdp"] = "under % of GDP, GDP is the divisor and is not drawn"
     # The exchange rates (batch 14.2): greyed where the nations ticked share one currency.
@@ -1579,10 +1587,15 @@ def saved_log_name(when: pd.Timestamp) -> str:
     """Return the file name the message log is saved under: ``ratesplot_log_2026-10-14_1015.txt``.
 
     Named by the minute ``when`` (Terry, 2026-10-14, batch 15.3): the
-    window's time of saving, the page's time of its drawing, whose log it
-    is. The window's log runs over many drawings, so no chart's dates.
+    window's time of saving, by the machine's clock (a ``when`` with no time
+    zone); the page's time of its drawing, whose log it is, in UTC as the
+    log's lines are, and marked so (54.27, decision 233):
+    ``ratesplot_log_2026-12-20_1835Z.txt``. The window's log runs over many
+    drawings, so no chart's dates.
     """
-    return f"ratesplot_log_{when:%Y-%m-%d_%H%M}.txt"
+    if when.tzinfo is None:
+        return f"ratesplot_log_{when:%Y-%m-%d_%H%M}.txt"
+    return f"ratesplot_log_{when.tz_convert('UTC'):%Y-%m-%d_%H%M}Z.txt"
 
 
 # The program's own folder: the repository's working folder when it is run from a clone (batch 11.5).

@@ -1368,12 +1368,15 @@ def check_batch15(check: Check) -> None:
     )
     name, kind, data = downloaded(at, "Save log file")
     log = next((c.value for c in at.code if c.value.startswith("--- drawing")), None)
+    finished = at.session_state["drawing"].finished
     check(
-        "Save log file: ratesplot_log_DATE_HHMM.txt, plain text",
-        name.startswith("ratesplot_log_") and name.endswith(".txt") and len(name) == len("ratesplot_log_2026-10-14_1015.txt")
-        and kind == "text/plain",
-        (name, kind),
+        "Save log file: ratesplot_log_DATE_HHMMZ.txt, the drawing's end in UTC (54.27), plain text",
+        name == f"ratesplot_log_{finished.tz_convert('UTC'):%Y-%m-%d_%H%M}Z.txt" and kind == "text/plain",
+        (name, kind, str(finished)),
     )
+    logs = [block for block in at.expander if block.label == "Message log"]
+    check("Save log file beside the closed log, not in it (54.31)", len(logs) == 1 and not logs[0].proto.expanded and logs[0].code
+          and not logs[0].get("download_button"), [block.label for block in at.expander])
     check("Save log file: the log as shown", log is not None and data.decode("utf-8") == log + "\n", (len(data), log and len(log)))
     # 15.5: a number typed without its 0 gets it, and the address follows.
     at = new_page(f"{FOUR} --reg --e:2026-09-01")
@@ -1777,7 +1780,20 @@ def check_batch11(check: Check) -> None:
     mimes = {".png": "image/png", ".jpg": "image/jpeg", ".pdf": "application/pdf", ".svg": "image/svg+xml", ".csv": "text/csv",
              ".tsv": "text/tab-separated-values", ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}
     for caption, extension, every in web.EXPORT_CHOICES[1:]:
-        at.selectbox(key="export:us").select(caption).run()
+        laid_out = next(b for b in at.get("download_button") if b.proto.id.endswith("-download:us")).proto.deferred_file_id
+        at.selectbox(key="export:us").select(caption)
+        # 54.30: a click on the button of the format before, the menu's choice already heard (as Streamlit hears it, before the run).
+        now = at.session_state["export_now"]
+        held, now["us"] = now["us"], caption
+        try:
+            _KeptMediaFileManager.last.execute_deferred(laid_out)
+            refused = "a file"
+        except Exception as failure:  # noqa: BLE001 - what the page writes under the button
+            refused = str(failure)
+        now["us"] = held
+        check(f"{caption} just chosen, the button still the earlier format's: refused, not that format's file",
+              f"changed to {caption}; click Export chart again" in refused, refused)
+        at.run()
         name, kind, data = clicked_download(at, "download:us")
         wanted = f"{'' if every else 'us_'}rates_2015-01-01_2026-09-01{extension}"
         if extension in starts:
@@ -1796,6 +1812,18 @@ def check_batch11(check: Check) -> None:
           name)
     check("choosing formats drew nothing, the address unchanged",
           at.session_state["drawing"].finished == finished and address(at) == chart, (address(at), chart))
+
+
+def check_batch54_tab(check: Check) -> None:
+    """54.29: an address naming the comparison opens on its tab, as the window does; any other on the first."""
+    shown = "-s:2026-06-01 --e:2026-09-01 --na:ca,us --yield --yields:10y"
+    for named, tab in ((f"{shown} --com:10y", "Compare"), (f"{shown} --compare", "Compare"), (shown, "Canada")):
+        at = new_page(named)
+        check(f"{named.removeprefix(shown).strip() or 'no comparison'} in the address: opened on {tab}", not at.exception
+              and at.session_state["tab"] == tab, (at.exception, at.session_state["tab"]))
+    at.checkbox(key="flag:compare").check()
+    at.run()
+    check("... then the comparison ticked by hand: its tab, as before", at.session_state["tab"] == "Compare", at.session_state["tab"])
 
 
 def chart_bytes(at: AppTest, key: str) -> bytes:
@@ -3360,7 +3388,7 @@ PAGE_CHECKS = (
     check_address_and_rules, check_bad_addresses, check_view_buttons, check_calendars, check_size_boxes, check_choice_boxes,
     check_nation_sections, check_uk, check_de, check_fr, check_es, check_none_lists, check_greyed, check_wrong_fields, check_layout,
     check_batch15, check_batch9, check_batch94, check_batch17, check_batch91, check_batch95, check_batch104, check_batch105,
-    check_batch18, check_batch11, check_batch112, check_batch113, check_batch117, check_batch247, check_batch246,
+    check_batch18, check_batch11, check_batch54_tab, check_batch112, check_batch113, check_batch117, check_batch247, check_batch246,
     check_batch281, check_batch28s2, check_batch283, check_batch284, check_batch291, check_batch292, check_batch293,
     check_batch31, check_batch324, check_batch34, check_batch30, check_line_help, check_start_stopped, check_batch134,
     check_batch135, check_batch133, check_batch35, check_wait_colour, check_batch37, check_batch38, check_batch262,

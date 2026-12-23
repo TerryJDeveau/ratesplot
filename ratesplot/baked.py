@@ -55,7 +55,7 @@ from typing import Callable, Iterator, Sequence
 import pandas as pd
 
 from .config import CHART_READS_PAST_END, DATE_COLUMN, GITHUB_RAW_HOST
-from .http import baked_alone, published_bake, source_name
+from .http import PUBLISHED_BAKE_LABEL, baked_alone, published_bake, source_name
 
 # The package's data files; a harness may point it elsewhere (tools/synthetic_sources.py).
 DATA_FOLDER = Path(__file__).resolve().with_name("data")
@@ -231,10 +231,12 @@ def recent_start(source: str, code: str, recent: pd.DateOffset, *, stopped: pd.T
 _published_read: dict[tuple[str, str], tuple[bytes, pd.Series]] = {}
 
 
-def newer_published(source: str, code: str, label: str, baked: pd.Series) -> pd.Series:
+def newer_published(source: str, code: str, label: str, baked: pd.Series, group: str = PUBLISHED_BAKE_LABEL) -> pd.Series:
     """``baked``, or the series as the daily job last baked it, read from the repository on GitHub, where that reaches further (54.20's page part, 9.48).
 
-    For a series whose source is not asked (FRED's on the web page): the
+    For a series whose source is not asked (FRED's on the web page), or did
+    not answer (the Treasury's daily debt, 54.32); ``group`` is the message
+    log's name for the download: the
     page's own files stay as its last Reboot left them, since the cloud does
     not pull the job's commits (found live 2026-12-22: Rebooted at 08:52
     UTC, the job's bake pushed at 08:58, the page still drew DGS10 to the
@@ -246,7 +248,7 @@ def newer_published(source: str, code: str, label: str, baked: pd.Series) -> pd.
     (``http.baked_alone``), its last good copy before that, as any source's.
     """
     try:
-        body = published_bake(source, code)
+        body = published_bake(source, code, group)
         known = _published_read.get((source, code))
         if known is None or known[0] != body:
             known = _published_read[(source, code)] = (body, parse_series(body.decode("utf-8"), code))

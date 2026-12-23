@@ -245,6 +245,7 @@ from .jp_data import (
 )
 from .payments import US_MONTHLY_TRADE_SERIES, US_OLD_BALANCE_SERIES, US_OLD_PAYMENTS_SERIES, US_PAYMENTS_SERIES
 from .http import au_get, canadian_get, de_get, fetch_fred_csv, get_if_published, uk_get
+from .latest import TREASURY_BAKED_SOURCE, TREASURY_DEBT_BAKED_FROM, TREASURY_DEBT_CODE, treasury_debt_download
 from .rates import (
     CDN_BANK_RATE_SERIES,
     CDN_CORRA_SERIES,
@@ -3880,6 +3881,36 @@ def bake_statbank_history(folder: Path | None = None, *, accept_withdrawn: bool 
 
     titles = {code: _STATBANK_TITLES[code] for code in statbank_baked_codes()}
     return _bake_live_series(STATBANK_BAKED_SOURCE, titles, download, comment, folder, accept_withdrawn)
+
+
+def treasury_baked_codes() -> list[str]:
+    """The name of the Treasury's baked file: Debt to the Penny's total (``latest.TREASURY_DEBT_CODE``)."""
+    return [TREASURY_DEBT_CODE]
+
+
+def bake_treasury_history(folder: Path | None = None, *, accept_withdrawn: bool = False) -> list[SeriesBake]:
+    """Bake Debt to the Penny's days from ``latest.TREASURY_DEBT_BAKED_FROM`` into ``ratesplot/data/treasury/`` (54.32, decision 234).
+
+    As every live source is baked (``_bake_live_series``: ``folder``,
+    ``accept_withdrawn``, what is printed and returned), but not whole: the
+    quarters before are FRED's (GFDEBTN), and only the days since the last of
+    them are drawn from it, when the Treasury does not answer
+    (``latest.treasury_debt_from``).
+    """
+    print("Baking the U.S. Treasury's daily debt …")
+
+    def comment(code: str, title: str) -> str:
+        return (
+            f"U.S. Treasury Fiscal Data, Debt to the Penny, {code}: {title}.\n"
+            f"Every business day the Treasury gives from {TREASURY_DEBT_BAKED_FROM:%Y-%m-%d} on, dated by itself, in dollars;\n"
+            "drawn after the last quarter only when the Treasury does not answer.\n"
+            "Written by tools/bake_archives.py --only treasury (ratesplot.bake), read by ratesplot.baked;\n"
+            "not edited by hand."
+        )
+
+    titles = {TREASURY_DEBT_CODE: "Total Public Debt Outstanding"}
+    return _bake_live_series(TREASURY_BAKED_SOURCE, titles, lambda _code: treasury_debt_download(TREASURY_DEBT_BAKED_FROM),
+                             comment, folder, accept_withdrawn)
 
 
 def bis_baked_codes() -> list[str]:

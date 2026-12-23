@@ -24,4 +24,4 @@ The quotes are asked for only when the End date is no more than four days before
 
 ## How the program asks for these figures
 
-None of them is kept in the program, and the daily job doesn't add them: the Treasury's figures are asked for when a chart needs them, the quotes afresh at every drawing, never taken from an earlier one. Once the regular sources publish the same days, the chart draws theirs instead.
+The Treasury's figures are asked for when a chart needs them, the quotes afresh at every drawing, never taken from an earlier one. Only the daily debt is kept in the program, its days since 2026-06-30 added by the daily job and drawn when the Treasury doesn't answer, with a warning in the message log. Once the regular sources publish the same days, the chart draws theirs instead.

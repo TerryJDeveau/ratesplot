@@ -206,6 +206,7 @@ def mof_yields() -> pd.DataFrame:
                                   MOF_RECENT_PART)
 
 
+@downloads_of("Ministry of Finance JGB yields")
 def fetch_yields(config: PlotConfig) -> pd.DataFrame:
     """Return Japan's chosen yields, date-indexed, each day by itself (the Ministry's), trimmed to the window.
 

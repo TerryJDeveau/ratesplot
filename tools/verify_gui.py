@@ -3922,6 +3922,13 @@ def check_batch38(check: Check) -> None:
               and app.flag_vars["regression"].get() and app.zoom.get() == "actual" and app.remember.get() is True, app.command.get())
         check("... with what it names laid over them", nations(app) == ["cdn"], nations(app))
         w.close()
+        # 54.29: a line naming the comparison opens on its tab, whatever tab is remembered; any other line on that one.
+        frontend.save_state(remembered | {"tab": "us"})
+        for line, front in (("--na:ca,us --com:10y", frontend.COMPARE_KEY), ("--na:ca,us --compare", frontend.COMPARE_KEY), ("--na:ca,us", "us")):
+            w = started(f"--no-rem {line}")
+            check(f"{line}: opened on the tab {front}", w.app._current_tab_key() == front, w.app._current_tab_key())
+            w.close()
+
         frontend.save_state(remembered)
         w = started("--no-rem -c")
         app = w.app

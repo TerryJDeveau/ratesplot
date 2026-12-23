@@ -243,6 +243,7 @@ def rba_daily(code: str, current: pd.DataFrame) -> pd.Series:
     return _joined(rba_history(code), current[code] if code in current else pd.Series(dtype=float)).rename(code)
 
 
+@downloads_of("Reserve Bank of Australia government bond yields")
 def fetch_yields(config: PlotConfig) -> pd.DataFrame:
     """Return Australia's chosen yields, date-indexed: each term's month-end values before 1995, then its daily ones, trimmed to the window.
 

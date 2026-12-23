@@ -106,7 +106,8 @@ from .config import (
     macro_column_kind,
     nation_by_key,
 )
-from .http import downloads_of, latest_get, note_quote_seconds, parse_boc_csv
+from .baked import newer_published, read_series
+from .http import PUBLISHED_BAKE_OF, baked_alone, downloads_of, latest_get, note_quote_seconds, parse_boc_csv
 
 # Where ``plotting.prepare_us`` / ``prepare_cdn`` record, in the yields frame's
 # ``attrs``, the time of the newest quote added (for the subtitle).
@@ -718,22 +719,56 @@ def treasury_yields_after(
     return data.loc[(data[DATE_COLUMN] > last) & (data[DATE_COLUMN] <= config.end)].reset_index(drop=True)
 
 
+# Debt to the Penny's days as the daily job bakes them (54.32, decision 234), ``ratesplot/data/treasury/``, drawn only
+# when the Treasury does not answer: on 2026-12-20 it answered the page 503 twice in an hour, and the page, whose disk
+# is new at each start, had no copy to draw, so the debt ended with its last quarter. From a fixed day on, so that each
+# bake only adds to the one before: FRED's last quarter is always later.
+TREASURY_BAKED_SOURCE = "treasury"
+TREASURY_DEBT_CODE = "tot_pub_debt_out_amt"
+TREASURY_DEBT_BAKED_FROM = pd.Timestamp("2026-06-30")
+_TREASURY_DEBT_LABEL = "U.S. Treasury daily debt"
+
+
 @downloads_of("U.S. Treasury daily debt, Debt to the Penny (--cur)")
 def treasury_debt_from(first: pd.Timestamp, config: PlotConfig) -> pd.Series:
-    """Return total public debt outstanding (dollars) each business day from ``first`` to ``config.end``."""
+    """Return total public debt outstanding (dollars) each business day from ``first`` to ``config.end``.
+
+    Asked of the Treasury; if it does not answer (nor has a last good copy),
+    the days the daily job baked, the newest bake read from GitHub
+    (``baked.newer_published``), with its source's warning at the drawing's
+    end (``http.baked_alone``). Raises the Treasury's failure where the bake
+    does not reach back to ``first`` or holds no day after it.
+    """
+    try:
+        debt = treasury_debt_download(first)
+    except Exception as failure:
+        baked = read_series(TREASURY_BAKED_SOURCE, TREASURY_DEBT_CODE)
+        if baked is None or baked.empty or first < baked.index[0]:
+            raise
+        debt = newer_published(TREASURY_BAKED_SOURCE, TREASURY_DEBT_CODE, _TREASURY_DEBT_LABEL, baked,
+                               PUBLISHED_BAKE_OF.format(what="the Treasury's daily debt"))
+        if debt.index[-1] <= first:
+            raise
+        baked_alone(_TREASURY_DEBT_LABEL, failure, debt.index[-1])
+        debt = debt.loc[debt.index >= first]
+    return debt.loc[debt.index <= config.end]
+
+
+def treasury_debt_download(first: pd.Timestamp) -> pd.Series:
+    """Ask the Treasury for total public debt outstanding (dollars) each business day from ``first`` on (``treasury_debt_from``; the bake)."""
     params = {
         "filter": f"record_date:gte:{first:%Y-%m-%d}",
-        "fields": "record_date,tot_pub_debt_out_amt",
+        "fields": f"record_date,{TREASURY_DEBT_CODE}",
         "sort": "record_date",
         "page[size]": 10000,
     }
     rows = latest_get(TREASURY_DEBT_TO_PENNY_URL, params).json()["data"]
-    debt = pd.Series(
-        [float(row["tot_pub_debt_out_amt"]) for row in rows],
+    return pd.Series(
+        [float(row[TREASURY_DEBT_CODE]) for row in rows],
         index=pd.DatetimeIndex([row["record_date"] for row in rows], name=DATE_COLUMN),
         dtype=float,
+        name=TREASURY_DEBT_CODE,
     )
-    return debt.loc[debt.index <= config.end]
 
 
 # Government of Canada market debt is between these (dollars): C$1.4-1.6
