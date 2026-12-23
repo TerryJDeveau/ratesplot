@@ -525,6 +525,10 @@ CASES: list[list[str]] = [
     ["--com:density", "--base-total"], ["--com:density", "-p"], ["--com:density,population"],
     # 9.55: a master currency with the comparison alone drawn in it; one no chart is in.
     ["--com:fx", "--master:CAD"], ["--com:debt", "--master:CAD"], ["--com:debt", "--master:EUR"], ["-c", "--com:debt", "--master:CAD"],
+    # Batches 54.17 and 54.18: --ttm on the nations' charts; the End date's exchange rates, on by default, at least "end-r"
+    # ("--end" the End date still); a value refused.
+    ["--ttm", "--debt", "--top:5t", "--reg:2"], ["--no-end-rates"], ["--no-end-r"], ["--end-rates"], ["--end-r"], ["--no-end-"], ["--no-end"],
+    ["--end-rates:no"], ["--no-end-rates", "--end:2020"], ["--debt", "--master:usd", "--no-end-rates", "--ttm"],
 ]
 
 

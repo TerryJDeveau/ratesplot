@@ -218,6 +218,10 @@ _SWITCHES = (
 _SHARED_SWITCHES = 4
 
 
+# The one variant of ``_reason_variants`` with a box ticked besides, tried apart from the switches: with them it would double their combinations.
+_TTM_VARIANT = "TTM % change ticked, limits typed"
+
+
 def _reason_variants(base_payloads: dict) -> dict[str, dict]:
     """The fields ``check_reasons`` tries the switches with, by name."""
     first_level = {nation.key: nation.level_boxes[0][0] for nation in NATIONS if nation.level_boxes}
@@ -228,6 +232,7 @@ def _reason_variants(base_payloads: dict) -> dict[str, dict]:
             **{nation_choice(nation, by_name("debt-parts")): letter for nation in NATIONS for key, letter in first_level.items() if key == nation.key},
             nation_choice(next(nation for nation in NATIONS if nation.key == "cdn"), by_name("mortgage-terms")): "5",
         },
+        _TTM_VARIANT: {"top": "5t", "max": "8", "regression-tolerance": "2"},  # batch 54.17
     }
 
 
@@ -238,6 +243,7 @@ def _reasons_of(share: tuple[str, tuple[bool, ...]]) -> tuple[int, int, int, int
     """
     name, first_states = share
     base_payloads, base_flags = choices_from_config(PlotConfig())
+    base_flags["ttm"] = name == _TTM_VARIANT
     payloads = {**base_payloads, **_reason_variants(base_payloads)[name]}
     keys = [key for key in (*base_payloads, *base_flags) if key not in ALL_TICKS]
     combinations = disagreements = greyed_seen = 0
@@ -245,6 +251,9 @@ def _reasons_of(share: tuple[str, tuple[bool, ...]]) -> tuple[int, int, int, int
     for states in itertools.product((False, True), repeat=len(_SWITCHES) - len(first_states)):
         flags = {**base_flags, **dict(zip(_SWITCHES, (*first_states, *states)))}
         if (flags["relative"] and (flags.get("per-capita") or flags["constant"])) or (flags["cpi"] and flags["population"]):
+            continue
+        # Under the TTM changes, a sixteenth of them: the yield axis's other curves together, interest with debt.
+        if flags["ttm"] and (flags["interest"] != flags["debt"] or len({flags[name] for name in ("mortgages", "spreads", "policy", "inflation")}) > 1):
             continue
         idle, nations = idle_choices(payloads, flags), idle_nation_keys(payloads, flags)
         reasons = greyed_reasons(keys, payloads, flags)
@@ -263,7 +272,7 @@ def check_reasons() -> None:
     print("-- the reasons against the greying")
     base_payloads, base_flags = choices_from_config(PlotConfig())
     shares = list(itertools.product(_reason_variants(base_payloads), itertools.product((False, True), repeat=_SHARED_SWITCHES)))
-    with concurrent.futures.ProcessPoolExecutor(max_workers=max(1, min(10, (os.cpu_count() or 2) - 4))) as pool:
+    with concurrent.futures.ProcessPoolExecutor(max_workers=_workers()) as pool:
         found = list(pool.map(_reasons_of, shares))
     combinations, greyed_seen, disagreements = (sum(each[i] for each in found) for i in (0, 2, 3))
     first_disagreement = next((each[4] for each in found if each[4]), None)
@@ -293,15 +302,19 @@ def check_all_ticks() -> None:
         check(f"{label}: {expected or 'offered'}", reason == expected and all_tick_offered(payloads, flags, key) == (not expected), reason)
 
 
-def check_master() -> None:
-    """The master currency's boxes (batch 30.2): greyed by the plan's three rules, written out again here, each with its reason."""
-    print("-- the master currency's boxes")
+def _workers() -> int:
+    """How many processes the long parts are shared among."""
+    return max(1, min(10, (os.cpu_count() or 2) - 4))
+
+
+def _master_of(share: list[tuple[bool, ...]]) -> tuple[int, int, int, tuple | None]:
+    """One share of ``check_master``'s combinations of nations: (combinations, greyed, disagreements, the first disagreement)."""
     base_payloads, base_flags = choices_from_config(PlotConfig())
     boxes = nation_boxes()
     currencies = {name: next(nation.currency for nation in NATIONS if nation.key == key) for name, key in boxes.items()}
     combinations = disagreements = greyed_seen = 0
     first_disagreement = None
-    for ticked in some_nations_ticked(boxes):  # one at least: the window keeps one nation ticked
+    for ticked in share:
         # The exchange rates drawn: --fx with a second currency ticked (``options.fx_idle_reason``).
         two_currencies = len({currencies[name] for name, on in zip(boxes, ticked) if on}) > 1
         for debt, gdp, interest, relative, fx in itertools.product((False, True), repeat=5):
@@ -316,6 +329,20 @@ def check_master() -> None:
             if greyed != (MASTER in idle_choices(base_payloads, flags)) or greyed != bool(reason):
                 disagreements += 1
                 first_disagreement = first_disagreement or (ticked, debt, gdp, interest, relative, fx, reason)
+    return combinations, greyed_seen, disagreements, first_disagreement
+
+
+def check_master() -> None:
+    """The master currency's boxes (batch 30.2): greyed by the plan's three rules, written out again here, each with its reason."""
+    print("-- the master currency's boxes")
+    base_payloads, base_flags = choices_from_config(PlotConfig())
+    boxes = nation_boxes()
+    currencies = {name: next(nation.currency for nation in NATIONS if nation.key == key) for name, key in boxes.items()}
+    every = some_nations_ticked(boxes)  # one at least: the window keeps one nation ticked
+    with concurrent.futures.ProcessPoolExecutor(max_workers=_workers()) as pool:
+        found = list(pool.map(_master_of, [every[i::4 * _workers()] for i in range(4 * _workers())]))
+    combinations, greyed_seen, disagreements = (sum(each[i] for each in found) for i in range(3))
+    first_disagreement = next((each[3] for each in found if each[3]), None)
     check(f"{combinations} combinations of nations and curves ({greyed_seen} greyed): greyed by the plan's rules, a reason exactly there",
           disagreements == 0, first_disagreement)
     # A comparison the master names the currency of (9.55), the nations' charts drawing no amount: the amounts but as a share
@@ -394,6 +421,76 @@ def check_master() -> None:
           command_line_tokens(usd, alone))
 
 
+def check_general_options() -> None:
+    """General options on the nations' tabs: what the TTM changes grey (batch 54.17), when "Use End date exchange rates" is live (54.18), and the master currency under both; each by its rule written out again here."""
+    print("-- TTM % change and the End date's exchange rates")
+    base_payloads, base_flags = choices_from_config(PlotConfig())
+    aside = {"min", "max", "top", "bottom", "regression", "regression-tolerance"}
+    drawn = {**base_flags, "debt": True, "gdp": True, "regression": True, "yield": True}
+    typed = {**base_payloads, "cdn:max": "8", "cdn:top": "5t", "regression-tolerance": "2"}
+    for ttm in (False, True):
+        flags = {**drawn, "ttm": ttm}
+        greyed = aside & set(idle_choices(typed, flags))
+        written = [token for token in command_line_tokens(typed, flags) if token.startswith(("--cdn:", "--reg"))]
+        check(f"the limits and the segments {'greyed' if ttm else 'live'} with --ttm {'on' if ttm else 'off'}, what is typed kept, "
+              f"{'left out of' if ttm else 'in'} the line", greyed == (aside if ttm else set())
+              and written == (["--regression"] if ttm else ["--reg:2", "--cdn:max:8", "--cdn:top:5t"]), (greyed, written))
+    reason = greyed_reason("top", typed, {**drawn, "ttm": True})
+    check("their reason names the box", reason == "“TTM % change” is ticked, and each axis fits the changes drawn on it", reason)
+    boxes = nation_boxes()
+    names = {key: name for name, key in boxes.items()}
+    currency_of = {nation.key: nation.currency for nation in NATIONS}
+    # One nation, two in one currency, two in two, none of them in the master: what the rules go by.
+    sets = (("cdn",), ("de", "fr"), ("cdn", "us"), ("cdn", "uk"), tuple(names))
+    combinations = greyed_seen = 0
+    wrong: dict[str, tuple] = {}
+    for some in sets:
+        ticked = {name: key in some for key, name in names.items()}
+        for debt, gdp, payments, relative, ttm, end_rates, master in itertools.product(*[(False, True)] * 6, ("", "USD")):
+            flags = {**base_flags, **ticked, "debt": debt, "gdp": gdp, "interest": False, "payments": payments, "relative": relative, "ttm": ttm,
+                     "end-rates": end_rates}
+            payloads = {**base_payloads, MASTER: master}
+            amounts = (debt or gdp or payments) and not (relative and (debt or payments))  # GDP alone is an amount under -r
+            # The master converts where two charts or more draw an amount; a per cent in one currency is the same in another.
+            master_live = len(some) > 1 and amounts and (not ttm or payments or not end_rates)
+            converted = master == "USD" and "us" in some and len(some) > 1 and amounts  # the other's; unticked, a TTM % change's too
+            for name, live in ((MASTER, master_live), ("end-rates", converted)):
+                if name == MASTER and master and "us" not in some:
+                    continue  # greyed as no chart's currency: ``check_master``'s own cases
+                combinations += 1
+                greyed_seen += not live
+                greyed = name in idle_choices(payloads, flags)
+                if greyed == live or greyed != bool(greyed_reason(name, payloads, flags)):
+                    wrong.setdefault(name, (some, debt, gdp, payments, relative, ttm, end_rates, master, live))
+        # The comparison's amounts and balances, converted where a nation's currency is not the one compared in.
+        for measure, against, unit, ttm, master in itertools.product(("10y", "cpi", "debt", "gdp", "current", "fx"), (None, "base", "base-total"),
+                                                                    (None, "relative", "per-capita"), (False, True), ("", "CAD")):
+            flags = {**base_flags, **ticked, "compare": True, "ttm": ttm, "end-rates": False}
+            flags |= {against: True} if against else {}
+            flags |= {f"compare-{unit}": True} if unit else {}
+            payloads = {**base_payloads, "compare-measure": measure, "base-nation": "de", MASTER: master}
+            currencies = {currency_of[key] for key in some} | ({"EUR"} if against == "base" else set())
+            compared_in = "CAD" if master and "cdn" in some else "EUR" if against == "base" else "USD"
+            live = (measure in ("debt", "gdp", "current") and not (unit == "relative" and measure != "gdp")
+                    and not (against == "base-total" and measure != "current" and unit != "per-capita") and currencies != {compared_in})
+            combinations += 1
+            greyed_seen += not live
+            greyed = "end-rates" in idle_choices(payloads, flags)
+            if greyed == live or greyed != bool(greyed_reason("end-rates", payloads, flags)):
+                wrong.setdefault("compared", (some, measure, against, unit, ttm, master, live))
+    check(f"{combinations} combinations ({greyed_seen} greyed): the End's rates live exactly where an amount is converted, the master under --ttm "
+          "where a change is a currency's own", not wrong, wrong)
+    two = {**base_flags, "uk": False, "debt": True, "ttm": True}
+    reason = greyed_reason(MASTER, base_payloads, two)
+    check("the master's reason under --ttm", reason
+          == "a TTM % change is the same in any currency while every amount is converted at the End date's exchange rate", reason)
+    usd = {**base_payloads, MASTER: "USD"}
+    check("the master left out of the line while greyed so, back with --no-end-rates", "--master:USD" not in command_line_tokens(usd, two)
+          and {"--master:USD", "--no-end-rates"} <= set(command_line_tokens(usd, {**two, "end-rates": False})), command_line_tokens(usd, two))
+    check("the End's rates' reason", greyed_reason("end-rates", base_payloads, two) == "no amount drawn is converted to another currency",
+          greyed_reason("end-rates", base_payloads, two))
+
+
 def check_fx() -> None:
     """The exchange rates' box (batch 14.2): greyed exactly while the nations ticked share one currency, with its reason; its tick kept and written."""
     print("-- the exchange rates' box")
@@ -460,6 +557,7 @@ def main() -> int:
     check_reasons()
     check_all_ticks()
     check_master()
+    check_general_options()
     check_fx()
     check_yield_limits()
     failed = results.count(False)

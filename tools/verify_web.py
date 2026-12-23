@@ -1190,7 +1190,7 @@ def gui_title() -> str:
 
 
 def check_batch473(check: Check) -> None:
-    """Batch 47.3 (decision 159): “TTM % change” on the tab Compare; written. Since 54.12 in a block of its own, General options, as in the window."""
+    """Batch 47.3 (decision 159): “TTM % change” on the tab Compare; written. Since 54.12 in a block of its own, General options, on every tab since 54.17, as in the window."""
     at = new_page("--com --e:2026-09-01")
     at.session_state["tab"] = "Compare"  # as a click on its tab leaves it
     at.run()
@@ -1209,7 +1209,45 @@ def check_batch473(check: Check) -> None:
     at.session_state["tab"] = "Canada"
     at.run()
     keys = [box.key for box in at.checkbox if box.key]
-    check("on Canada's tab, no “TTM % change”; its choice kept", "flag:ttm" not in keys and "--ttm" in address(at).split(), address(at))
+    heads = [head.value for head in at.sidebar.subheader]
+    check("54.17: on Canada's tab too, General options after the Measure block; its choice kept", "flag:ttm" in keys and at.checkbox(key="flag:ttm").value
+          and "General options" in heads and heads[heads.index("General options") - 1].startswith("Measure of ") and "--ttm" in address(at).split(),
+          (heads, address(at)))
+
+
+def check_batch5417(check: Check) -> None:
+    """Batches 54.17 and 54.18: General options on a nation's tab: what the TTM changes grey; the End date's exchange rates, greyed until an amount is converted."""
+    aside = [f"value:cdn:{name}" for name in ("min", "max", "top", "bottom")] + ["value:regression-tolerance", "flag:regression"]
+
+    def live(at: AppTest) -> set[str]:
+        return {widget.key for widget in [*at.checkbox, *at.text_input] if widget.key in (*aside, "flag:ttm", "flag:end-rates") and not widget.disabled}
+
+    def labels(at: AppTest) -> list[str]:
+        """Canada's chart's axes' labels, the left one first."""
+        return [ax.get_ylabel() for ax in at.session_state[web._DRAWING].figures["cdn"].axes if ax.yaxis.get_visible()]
+
+    line = f"-c -u {FOUR} --reg:2 --cdn:top:4t --cdn:max:9 -s:2015 --e:2026-09-01"
+    at = new_page(line)
+    first = address(at)
+    check("the limits, the segments and “TTM % change” live; “Use End date exchange rates” ticked, greyed with no amount converted", not at.exception
+          and live(at) == {*aside, "flag:ttm"} and at.checkbox(key="flag:end-rates").value and at.checkbox(key="flag:end-rates").label
+          == "Use End date exchange rates", live(at))
+    at.checkbox(key="flag:ttm").check().run()
+    tokens = address(at).split()
+    check("ticked: all of them greyed, what was typed kept, left out of the address", not at.exception and live(at) == {"flag:ttm"}
+          and at.text_input(key="value:cdn:top").value == "4t" and "--ttm" in tokens and "--regression" in tokens
+          and not any("top" in token or "max" in token for token in tokens), (live(at), tokens))
+    check("Canada's chart: points on the left, per cent on the right", labels(at) == ["TTM change (percentage points)", "TTM % change"], labels(at))
+    at.checkbox(key="flag:ttm").uncheck().run()
+    check("unticked: the address as at first", address(at) == first, address(at))
+    at.checkbox(key="master:us:").check().run()
+    check("USD the master: “Use End date exchange rates” live", "flag:end-rates" in live(at), live(at))
+    at.checkbox(key="flag:end-rates").uncheck().run()
+    check("unticked: --no-end-rates in the address, the axis says each date's rate", not at.exception and "--no-end-rates" in address(at).split()
+          and "USD (at each date's rate" in labels(at)[1], (address(at), labels(at)))
+    back = new_page(address(at))
+    check("the address opens the same", not back.exception and address(back) == address(at) and not back.checkbox(key="flag:end-rates").value
+          and labels(back) == labels(at), address(back))
 
 
 def check_batch541(check: Check) -> None:
@@ -3431,7 +3469,7 @@ PAGE_CHECKS = (
     check_batch135, check_batch133, check_batch35, check_wait_colour, check_batch37, check_batch38, check_batch262,
     check_batch263, check_batch512, check_batch473, check_batch46, check_batch141, check_batch142, check_batch503,
     check_batch52, check_batch514, check_batch516, check_refused_feed, check_batch541, check_batch545, check_batch545b,
-    check_batch543, check_batch546,
+    check_batch543, check_batch546, check_batch5417,
 )
 
 

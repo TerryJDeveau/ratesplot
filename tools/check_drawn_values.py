@@ -132,6 +132,7 @@ from ratesplot.config import (  # noqa: E402
     nation_by_key,
 )
 from ratesplot.console import this_thread_output_to  # noqa: E402
+from ratesplot.export import series_of  # noqa: E402
 from ratesplot.fx import rate  # noqa: E402
 from ratesplot.joins import embedded_frame  # noqa: E402
 from ratesplot.plotting import COUNTRIES, build_figure, resolve_start  # noqa: E402
@@ -229,6 +230,14 @@ CASES: dict[str, list[str]] = {
     "constant": ["--no-label", "--gdp", "--debt", "--interest", "--na:ca,us,gb,de,fr,pt,it,es,nl,fi,ie,dk,no", "-s:1910", "--constant", "--no-yield"],
     "constant_pc": ["--no-label", "--gdp", "--debt", "--interest", "--na:ca,us,gb,de,fr,pt,it,es,nl,fi,ie,dk,no", "-s:1990", "--constant", "-p", "--no-yield"],
     "constant_master": ["--no-label", "--gdp", "--debt", "--interest", "--na:ca,us", "-s:2005", "--constant", "--master:usd", "--no-yield"],
+    # Batches 54.17 and 54.18: Canada's amounts in USD each at its own date's rate, in steps, filled in, and at constant
+    # prices at its month's average (``check_each_rate``); a chart of TTM changes worked out again from the curves
+    # themselves (``check_ttm``), in steps and with Daily values.
+    "each_rate": ["--no-label", "--gdp", "--debt", "--interest", "--na:ca,us", "-s:2005", "--master:usd", "--no-end-rates"],
+    "each_rate_daily": ["--no-label", "--gdp", "--debt", "--na:ca,us", "-s:2005", "--master:usd", "--no-end-rates", "--daily"],
+    "each_rate_constant": ["--no-label", "--debt", "--na:ca,us", "-s:2005", "--master:usd", "--no-end-rates", "--constant"],
+    "ttm": ["--no-label", "--gdp", "--debt", "--interest", "--yields:2y,10y", "--policy", "--inflation", "--cpi", "--na:ca,us,gb", "-s:2000", "--ttm"],
+    "ttm_daily_r": ["--no-label", "--debt", "--interest", "-r", "--yields:10y", "--pop", "--na:ca,de", "-s:2005", "--ttm", "--daily"],
     # Batch 13.4: the consumer price index, each point its month's index read
     # here: alone on the right axis from 1910 (each nation's index beginning
     # inside the window, the UK's join in 1988, France's in 1996), and seasonally adjusted on its
@@ -911,7 +920,10 @@ def drawn_curves(axes) -> list[Drawn]:
     """The labelled curves on ``axes``, each with the unlabelled parts drawn after it in its colour."""
     curves: list[Drawn] = []
     for line in axes.get_lines():
-        x = pd.DatetimeIndex(line.get_xdata()).normalize()
+        x = line.get_xdata()
+        if np.issubdtype(np.asarray(x).dtype, np.floating):  # a TTM change's (54.17), matplotlib's day numbers
+            x = pd.Timestamp("1970-01-01") + pd.to_timedelta(x, unit="D")
+        x = pd.DatetimeIndex(x).normalize()
         values = pd.Series(np.asarray(line.get_ydata(), dtype=float), index=x).dropna()
         if line.get_label() == "_nolegend_" and curves:
             curves[-1].values = pd.concat([curves[-1].values, values]).sort_index()
@@ -1148,6 +1160,8 @@ def check_case(name: str, tokens: list[str]) -> bool:
         # The curves' labels and kinds, as the drawing prepared them.
         chosen_rates = {country.key: country.prepare(config.for_nation(country.key))[2] for country in COUNTRIES if country.key in figures}
     print(f"== {name}: {' '.join(tokens)} {PINNED_END}{'' if config.daily else ' ' + NO_DAILY}")
+    if config.ttm:  # no curve is its source's: each is checked against the curve it is the change of
+        return all([check_ttm(key, figure, config) for key, figure in figures.items()])
     passed = True
     references = _filled_references(tokens, config, figures) if config.daily else {}
     for key, figure in figures.items():
@@ -1274,8 +1288,8 @@ def check_case(name: str, tokens: list[str]) -> bool:
                 elif axis is figure.axes[1] and not line.values.empty and config.master_currency is None and not config.constant_prices:
                     print(f"  {key:4} {line.label[:44]:44} right axis, derived (not compared): {span(list(line.values.index))}")
         if config.master_currency is not None:
-            passed &= check_master(key, figure, config)
-        if config.constant_prices:
+            passed &= (check_master if config.end_rates else check_each_rate)(key, figure, config)
+        if config.constant_prices and config.end_rates:
             passed &= (check_daily_constant if config.daily else check_constant)(key, figure, config)
     # The drawing's warnings, each with the bulleted lines under it (the curves
     # it names), once: the curves were prepared twice, for the chart and above.
@@ -1323,6 +1337,110 @@ def check_master(key: str, figure, config) -> bool:
             f"x {factor:.5g} {target or nation.currency} per {nation.currency} (largest departure {worst:.1e})"
         )
     return passed
+
+
+def check_each_rate(key: str, figure, config) -> bool:
+    """A chart converted at each date's rate (--no-end-rates, batch 54.18): each right-axis point the same chart's own-currency curve on its date times the rate in force, worked out here from FRED's Canadian dollars per U.S. dollar; at constant prices, times the mean of its month's rates. True if every point is.
+
+    Canada's chart in USD, from 1971 on, where that series has every rate; the U.S.' own, unchanged.
+    """
+    with this_thread_output_to(None):
+        plain = build_figure(next(country for country in COUNTRIES if country.key == key), replace(config, master_currency=None))
+        published = us_data.fred_series("DEXCAUS", revised=False).set_index("DATE")["DEXCAUS"].dropna()
+    per_dollar = 1.0 / published  # the whole of the End's month, as its price index is
+    passed = True
+    plain_curves = {line.label: line.values for line in drawn_curves(plain.axes[1])}
+    for line in drawn_curves(figure.axes[1]):
+        if line.values.empty:
+            continue
+        own = plain_curves[line.label]
+        dates = line.values.index
+        if key == "us":
+            expected, said = own.reindex(dates), "its own currency's, unchanged"
+        else:
+            filled = own.reindex(own.index.union(dates))
+            filled = filled.interpolate(method="time") if config.daily else filled.ffill()
+            if config.constant_prices:
+                means = per_dollar.groupby(per_dollar.index.to_period("M")).mean()
+                rates_then, said = means.reindex(dates.to_period("M")).to_numpy(), "its month's mean rate"
+            else:
+                rates_then, said = per_dollar.reindex(per_dollar.index.union(dates)).ffill().reindex(dates).to_numpy(), "that day's rate"
+            expected = filled.reindex(dates) * rates_then
+            said = f"its own currency's x {said} ({len(set(np.round(rates_then, 9))):,} rates)"
+        off = (line.values / expected - 1.0).abs()
+        worst = float(off.max()) if expected.notna().all() else float("inf")
+        ok = worst <= TOLERANCE
+        passed &= ok
+        print(f"  {key:4} {line.label[:44]:44} {'OK' if ok else 'FAIL':5} {len(line.values):,} points, each {said} (largest departure {worst:.1e})")
+        for when in dates[~(off <= TOLERANCE)][:3]:
+            print(f"         {when:%Y-%m-%d}: drawn {line.values[when]:g}, worked out {expected[when]:g}")
+    return passed
+
+
+def check_ttm(key: str, figure, config) -> bool:
+    """A nation's chart of TTM changes (--ttm, batch 54.17): each point worked out again from the same chart drawn without it, from a year before; True if every point is.
+
+    Now against the same calendar day a year before (29 February's, the 28th): in points on the yield axis and under -r,
+    in per cent otherwise, the price index's and the population's always. The value of a curve's part in steps (Canada's
+    yields to 2000) is the one in force; of another, on the straight line between the points either side; of the U.S.
+    target range, the middle of its two limits.
+    """
+    start = pd.Timestamp(config.start)
+    with this_thread_output_to(None):
+        plain = build_figure(next(country for country in COUNTRIES if country.key == key),
+                             replace(config, ttm=False, start=start - pd.DateOffset(years=1)))
+    curves: dict[str, list[tuple[pd.Series, bool, bool]]] = {}  # each curve's parts: its values, in steps, a range's upper limit
+    for axis in plain.axes:
+        label = None
+        for line in axis.get_lines():
+            named = series_of(line)
+            if named is None:
+                continue
+            label = line.get_label() if not line.get_label().startswith("_") else label
+            values = pd.Series(np.asarray(line.get_ydata(), dtype=float), index=pd.DatetimeIndex(line.get_xdata()).normalize()).dropna()
+            if not values.empty:
+                values = values.loc[~values.index.duplicated(keep="last")].sort_index()
+                curves.setdefault(label, []).append((values, line.get_drawstyle().startswith("steps"), named[0].endswith(", upper limit")))
+
+    def value_on(dates: pd.DatetimeIndex, parts: list[tuple[pd.Series, bool, bool]], upper: bool = False) -> np.ndarray:
+        found = pd.Series(np.nan, index=dates.unique())  # 28 February's twice: 29 February's year-ago day too
+        for values, stepped, is_upper in parts:
+            if is_upper == upper:
+                every = values.reindex(values.index.union(found.index)).loc[values.index[0]:values.index[-1]]
+                every = every.ffill() if stepped else every.interpolate(method="time")
+                found = every.reindex(found.index).combine_first(found)
+        on = found.reindex(dates).to_numpy()
+        if upper or not any(is_upper for *_values, is_upper in parts):
+            return on
+        limit = value_on(dates, parts, upper=True)
+        return np.where(np.isfinite(limit), (on + limit) / 2, on)
+
+    passed = True
+    drawn = [(axis is figure.axes[0], line) for axis in figure.axes for line in drawn_curves(axis)]
+    for on_left, line in drawn:
+        if line.values.empty:
+            continue
+        points = line.values.loc[~line.values.index.duplicated(keep="last")]
+        if line.label not in curves:
+            print(f"  {key:4} {line.label[:44]:44} FAIL  no curve of that name drawn without --ttm")
+            passed = False
+            continue
+        dates = points.index
+        now, then = (value_on(on, curves[line.label]) for on in (dates, dates - pd.DateOffset(years=1)))
+        in_points = on_left or (config.relative and line.label not in (PRICE_INDEX_LABEL, PRICE_INDEX_ADJUSTED_LABEL, POPULATION_LABEL))
+        expected = now - then if in_points else (now / then - 1.0) * 100.0
+        off = np.abs(points.to_numpy() - expected)
+        worst = float(np.nanmax(off)) if np.isfinite(expected).all() else float("inf")
+        ok = worst <= 1e-6 and dates[0] >= start
+        passed &= ok
+        print(f"  {key:4} {line.label[:44]:44} {'OK' if ok else 'FAIL':5} {len(points):,} points, each the change {'in points' if in_points else 'in per cent'} "
+              f"on the same day a year before, {span(list(dates))} (largest departure {worst:.1e})")
+        for when in dates[~(off <= 1e-6)][:3]:
+            print(f"         {when:%Y-%m-%d}: drawn {points[when]:g}, worked out {expected[dates.get_loc(when)]:g}")
+    missing = [label for label, parts in curves.items() if parts[-1][0].loc[start:].size > 1 and label not in {line.label for _left, line in drawn}]
+    if missing:
+        print(f"  {key:4} FAIL  no change drawn of {', '.join(missing)}")
+    return passed and not missing
 
 
 def price_index(nation: str) -> pd.Series:
