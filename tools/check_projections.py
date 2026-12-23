@@ -3,7 +3,8 @@
 
 Made-up series stand in for the sources, so every figure checked is worked out here:
 
-* ``latest.project_series``: not with --projections off, on a chart ending before today, past 400 days, or for a
+* ``latest.project_series``: not with --projections off, on a chart ending before today, past 400 days (a yearly
+  series' limit is two years and a half, batch 54.36, and it is drawn in a window beginning after its last figure), or for a
   series not projected; a month's series a figure for each month through the month after the End's, dated by its first
   day, on the straight line from the last figure at its pace; a series of moments one figure, on the End;
 * the pace by the days between the two figures (``latest._per_day``), a missing month a year back taking the one before;
@@ -113,6 +114,39 @@ def main() -> int:
     check("a chart ending before today: not carried on", _quietly(latest.project_series, index, past, "price_index", "x")[1] is None)
     old = _monthly(end - pd.DateOffset(months=15), 40, 100.0, 0.25)
     check("a last figure more than 400 days old: not carried on", _quietly(latest.project_series, old, config, "price_index", "x")[1] is None)
+
+    def spaced(age: int, gap: int, figures: int = 5) -> pd.Series:
+        """``figures`` figures ``gap`` days apart, the last ``age`` days before the End, each 1 % of the first more than the one before."""
+        return pd.Series(1000.0 + 10.0 * np.arange(figures), index=end - pd.to_timedelta(age + gap * np.arange(figures - 1, -1, -1), unit="D"))
+
+    # Batch 54.36: a yearly series' own limit; the others keep theirs.
+    for label, series, wanted in (
+        ("a yearly figure 540 days old (Japan's population, 2026-12)", spaced(540, 365), True),
+        ("a yearly figure 812 days old, the longest wait for the next", spaced(812, 365), True),
+        ("a yearly figure two years and a half old, 913 days", spaced(913, 365), True), ("... and 914", spaced(914, 365), False),
+        ("a quarterly figure 400 days old", spaced(400, 91, 9), True), ("... and 401", spaced(401, 91, 9), False),
+        ("a monthly figure 401 days old", spaced(401, 30, 20), False),
+        ("yearly history, then quarters, 401 days old", pd.concat([spaced(401 + 273, 365), spaced(401, 91, 3)]), False),
+        ("two figures alone, a year apart, 540 days old: how often is not known", spaced(540, 365, 2), False),
+    ):
+        got = _quietly(latest.project_series, series, config, "population", "x")[1] is not None
+        check(f"{label}: {'carried on' if wanted else 'not carried on'}", got == wanted, got)
+    yearly = spaced(540, 365)
+    carried_far, yearly_from = _quietly(latest.project_series, yearly, config, "population", "x")
+    check("... to the End, on the line of its last year", np.isclose(carried_far.iloc[-1], 1040.0 + 10.0 / 365 * 540) and carried_far.index[-1] == end, carried_far.tail(2))
+    since = replace(config, start=end - pd.Timedelta(days=356))  # the default Start, 2026-01-01, stood so on 2026-12-23
+    drawn, taken_over = plotting.extra_points(plotting.ExtraCurve(
+        carried_far, label="Population", title="Population", axis_label="Persons", style={}, value_format=str, tick_format=str,
+        export_axis=POPULATION_AXIS, kind="population", projected_from=yearly_from), since)
+    drawn = drawn.loc[drawn[DATE_COLUMN] >= since.start]
+    check("... drawn across a window that begins after its last figure, all of it a projection", taken_over is not None and len(drawn) >= 2
+          and (drawn[DATE_COLUMN].min() - since.start).days <= 1 and drawn[DATE_COLUMN].max() == end and taken_over <= drawn[DATE_COLUMN].min(), (taken_over, drawn))
+    for label, age, wanted in (("540", 540, True), ("914", 914, False)):
+        sums = spaced(age, 365).rename(CDN.debt_column)
+        held = pd.DataFrame({DATE_COLUMN: [sums.index[-1], end], CDN.debt_column: [sums.iloc[-1]] * 2})
+        rows = _quietly(latest.project_to_now, held, {CDN.debt_column: sums.index[-1]}, config, sums.to_frame())
+        check(f"project_to_now: a yearly debt {label} days old {'carried on' if wanted else 'held'}",
+              np.isclose(rows[CDN.debt_column].iloc[-1], 1040.0 + (10.0 / 365 * age if wanted else 0.0)), rows)
     check("a series not projected (a policy rate): not carried on", _quietly(latest.project_series, index, config, "policy", "x")[1] is None)
 
     projected, start = _quietly(latest.project_series, index, config, "price_index", "x")
