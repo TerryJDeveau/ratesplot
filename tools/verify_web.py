@@ -1087,13 +1087,15 @@ def check_batch263(check: Check) -> None:
     nations = [key for key in keys if key.startswith("choice:base-nation:")]
     check("on the tab Compare, “Base nation” after the measure, its nations under it",
           "flag:base" in keys and keys.index("flag:base") > keys.index("choice:compare-measure:population")
-          and nations == [f"choice:base-nation:{code}" for code in ("ca", "us", "gb", "de", "fr", "pt", "it", "es", "nl", "dk", "fi", "ie", "no", "jp", "au")], keys[-15:])
+          and nations == [f"choice:base-nation:{code}" for code in (
+              "ca", "us", "gb", "de", "fr", "pt", "it", "es", "nl", "dk", "fi", "ie", "no", "jp", "au", "xau", "xag")], nations)
     check("the U.S. ticked by default, the boxes greyed while “Base nation” is unticked",
           at.checkbox(key="choice:base-nation:us").value and all(at.checkbox(key=key).disabled for key in nations))
     at.checkbox(key="flag:base").check()
     at.run()
-    check("ticked: no exception, --base in the address, the boxes live",
-          not at.exception and "--base" in address(at).split() and not any(at.checkbox(key=key).disabled for key in nations),
+    check("ticked: no exception, --base in the address, the nations' boxes live, the metals' greyed (54.13: the exchange rates' alone)",
+          not at.exception and "--base" in address(at).split()
+          and [key for key in nations if at.checkbox(key=key).disabled] == ["choice:base-nation:xau", "choice:base-nation:xag"],
           (at.exception, address(at)))
     at.checkbox(key="choice:base-nation:gb").check()
     at.run()
@@ -2965,7 +2967,8 @@ def check_batch142(check: Check) -> None:
     check("“Exchange rates” ticked, then debt: the population, then the rates unticked", not at.exception
           and ticked(at) == (True, True, False, False), ticked(at))
     at.checkbox(key="flag:us").uncheck().run()
-    check("one nation ticked: “Exchange rates” greyed", not at.exception and at.checkbox(key="flag:fx").disabled)
+    check("one nation ticked: “Exchange rates” live, as the metals' boxes wait on it (54.14)",
+          not at.exception and not at.checkbox(key="flag:fx").disabled)
 
     at = new_page("-c --fx --cpi --pop -s:2015 --e:2019")
     check("--fx --cpi --pop in an address: reported, as -r -p is, and the defaults drawn",

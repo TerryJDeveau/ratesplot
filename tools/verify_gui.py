@@ -2564,7 +2564,9 @@ def check_batch31(check: Check) -> None:
               and all(b.winfo_width() >= b.winfo_reqwidth() and b.winfo_rootx() + b.winfo_width() <= right for b in buttons),
               [(str(b.cget("text"))[:7], b.winfo_reqwidth(), b.winfo_width()) for b in buttons])
         found = [widget for widget in all_widgets(root) if widget.winfo_class() in BUTTON_CLASSES]
-        missing = [widget.cget("text") or str(widget) for widget in found if widget not in gui._Tooltip.tips]
+        # A metal's box is inside a frame with its caption's other words, and the frame has the tip (``gui._MixedCheck``).
+        missing = [widget.cget("text") or str(widget) for widget in found
+                   if (widget.master if isinstance(widget.master, gui._MixedCheck) else widget) not in gui._Tooltip.tips]
         check(f"every button and box in the window has a tip ({len(found)}, every nation's panel among them)",
               len(found) > 100 and not missing, missing)
         tips = {widget.cget("text"): gui._Tooltip.tips.get(widget) for widget in found if widget.winfo_class() == "TButton"}
@@ -2765,7 +2767,8 @@ def check_batch30(check: Check) -> None:
             "es": "Use EUR as the master currency", "nl": "Use EUR as the master currency",
             "jp": "Use JPY as the master currency", "au": "Use AUD as the master currency",
             "fi": "Use EUR as the master currency", "ie": "Use EUR as the master currency",
-            "dk": "Use DKK as the master currency", "no": "Use NOK as the master currency"}, labels)
+            "dk": "Use DKK as the master currency", "no": "Use NOK as the master currency",
+            "xau": "Use Gold as the master currency", "xag": "Use Silver as the master currency"}, labels)
 
         def title_row(nation) -> list[str]:
             """The panel's title (its labelwidget): each widget's text, left to right, and whether the box and ⓘ are its own."""
@@ -2786,7 +2789,8 @@ def check_batch30(check: Check) -> None:
               and ticks() == {"cdn": (False, False), "us": (True, False), "uk": (False, False), "de": (False, False), "fr": (False, False),
                               "pt": (False, False), "it": (False, False), "es": (False, False),
                               "nl": (False, False), "jp": (False, False), "au": (False, False), "fi": (False, False),
-                              "ie": (False, False), "dk": (False, False), "no": (False, False)}, ticks())
+                              "ie": (False, False), "dk": (False, False), "no": (False, False),
+                              "xau": (False, False), "xag": (False, False)}, ticks())
         figure = app.figures["cdn"][0]
         check("the Canadian chart drawn in U.S. dollars, the rate on its axis", figure.axes[1].get_ylabel().startswith("Nominal USD (at ")
               and any(label.get_text().startswith("US$") for label in figure.axes[1].get_yticklabels()), figure.axes[1].get_ylabel())
@@ -3001,14 +3005,17 @@ def check_batch263(check: Check) -> None:
         editor = app.choice_editors["base-nation"]
         check("its nations' boxes, the U.S. ticked, greyed while “Base nation” is unticked",
               [widget.cget("text") for widget in editor.widgets] == ["Canada", "United States", "United Kingdom", "Germany", "France", "Portugal", "Italy",
-                                                                 "Spain", "Netherlands", "Denmark", "Finland", "Ireland", "Norway", "Japan", "Australia"]
+                                                                 "Spain", "Netherlands", "Denmark", "Finland", "Ireland", "Norway", "Japan", "Australia",
+                                                                 "Gold (troy oz)", "Silver (troy oz)"]
               and [value for value, variable in editor.boxes.items() if variable.get()] == ["us"]
               and not any(enabled(widget) for widget in editor.widgets))
         w.tick("base", True)
         w.settle()
         title = app.figures["compare"][0].axes[0].get_title() or " ".join(text.get_text() for text in app.figures["compare"][0].texts)
-        check("ticked: --base written, its boxes live, the title naming the U.S.", "--base" in w.command_tokens()
-              and all(enabled(widget) for widget in editor.widgets) and "(base: United States)" in title, (w.command_tokens(), title))
+        greyed = [widget.cget("text") for widget in editor.widgets if not enabled(widget)]
+        check("ticked: --base written, the nations' boxes live, the metals' greyed (54.13: the exchange rates' alone), the title naming the U.S.",
+              "--base" in w.command_tokens() and greyed == ["Gold (troy oz)", "Silver (troy oz)"] and "(base: United States)" in title,
+              (w.command_tokens(), greyed, title))
         editor.boxes["gb"].set(True)
         editor.box_changed("gb")
         w.settle()
@@ -3763,8 +3770,8 @@ def check_batch142(check: Check) -> None:
         w.tick("us", False)
         w.tick("uk", False)
         w.settle()
-        check("one nation ticked: “Exchange rates” greyed, its tick kept", app.flag_boxes["fx"].instate(["disabled"])
-              and app.flag_vars["fx"].get())
+        check("one nation ticked: “Exchange rates” live, as the metals' boxes wait on it (54.14), its tick kept",
+              app.flag_boxes["fx"].instate(["!disabled"]) and app.flag_vars["fx"].get())
 
 
 def check_batch35(check: Check) -> None:
