@@ -150,6 +150,12 @@ STEERED_ATTR = "steered_by_market_debt"  # and since batch 43.3 the columns trad
 # a series that ended (federal debt alone, pre-1933) or a live source that
 # failed, leaving only the baked history.
 _PROJECTION_MAX_AGE_DAYS = 400
+# A yearly series' own limit, two years and a half (batch 54.36; Terry, 2026-12-23: "I approve. Build it in"): Japan's
+# population, the only one now, is an estimate for the middle of a year published the year after, so each has to last until
+# the next comes: about 730 days, 812 at the longest seen (FRED's vintages, 2015 to 2026). At 400 it had no line for eleven
+# months of every year, and none at all under the default Start. Yearly: its last figures further apart than this.
+_YEARLY_PROJECTION_MAX_AGE_DAYS = 913
+_YEARLY_GAP_DAYS = 300
 # The rate of a projection is the curve's change over this many days before its last observation.
 _PROJECTION_RATE_DAYS = 365
 # A sum over a trailing year (GDP, interest, the balance of payments' pair)
@@ -184,6 +190,13 @@ def observed_through(dates: pd.Index | pd.Series) -> pd.Timestamp | None:
     """
     stamps = pd.to_datetime(pd.Series(dates).dropna())
     return pd.Timestamp(stamps.max()) if len(stamps) else None
+
+
+def _recent_enough(known: pd.Series | None, start: pd.Timestamp, end: pd.Timestamp) -> bool:
+    """Whether a series whose last figure is ``start``'s is carried on to ``end``: no older than ``_PROJECTION_MAX_AGE_DAYS``, or, its last three figures each about a year apart, ``_YEARLY_PROJECTION_MAX_AGE_DAYS`` (batch 54.36). ``known``: its figures by their dates, in order (None: not known)."""
+    dates = known.loc[:start].dropna().index[-3:] if known is not None else ()
+    yearly = len(dates) == 3 and all((later - earlier).days >= _YEARLY_GAP_DAYS for earlier, later in zip(dates, dates[1:]))
+    return (end - start).days <= (_YEARLY_PROJECTION_MAX_AGE_DAYS if yearly else _PROJECTION_MAX_AGE_DAYS)
 
 
 def project_to_now(
@@ -221,7 +234,7 @@ def project_to_now(
         column: start
         for column, start in observed.items()
         if column in data.columns and macro_column_kind(column).projected and start is not None and start < end
-        and (end - start).days <= _PROJECTION_MAX_AGE_DAYS
+        and _recent_enough(history[column].sort_index() if column in history.columns else None, start, end)
     }
     if not starts:
         return data
@@ -284,9 +297,9 @@ def project_series(
     preparation fetches apart from the macro frame (for -p, --population,
     --cpi and --constant), and through the index the inflation curve
     (``rates.projected_inflation``). The same rule: only with --projections,
-    on a chart reaching today, a series whose last figure is less than
-    ``_PROJECTION_MAX_AGE_DAYS`` before the End, with a figure a year before
-    it (``_year_before``); from that figure by the formula batch 43.2's test
+    on a chart reaching today, a series whose last figure is recent enough
+    for how often it is published (``_recent_enough``), with a figure a year
+    before it (``_year_before``); from that figure by the formula batch 43.2's test
     chose for it (``_formula_for``). ``kind_key`` its kind
     (``config.SERIES_KINDS``): a series observed a month at a time (the price
     index) gets a figure for each month after its last, dated by the month's
@@ -302,7 +315,7 @@ def project_series(
     if not config.projections or known.empty or not SERIES_KINDS[kind_key].projected or not _quotes_can_reach(config):
         return values, None
     start = pd.Timestamp(known.index[-1])
-    if start >= end or (end - start).days > _PROJECTION_MAX_AGE_DAYS:
+    if start >= end or not _recent_enough(known, start, end):
         return values, None
     found = _year_before(known, start)
     if found is None:
