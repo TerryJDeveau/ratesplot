@@ -998,8 +998,8 @@ def check_layout(check: Check) -> None:
     titles = [header.value for header in at.subheader]
     # The comparison's block on its tab alone since batch 26.2 (``check_batch262``).
     wanted = [
-        "Country selection", "Curve selection", "Measure of debt, GDP, interest paid, and BOP", "Rates on the yield axis",
-        "Date window", "Final canvas size in pixels",
+        "Country selection", "Curve selection", "Measure of debt, GDP, interest paid, and BOP", "General options",  # its own since 54.17
+        "Rates on the yield axis", "Date window", "Final canvas size in pixels",
     ]
     check("the titled blocks in order", titles[: len(wanted)] == wanted, titles)
     order = [box.key.split(":", 1)[1] for box in at.checkbox if box.key and box.key.startswith("flag:")]

@@ -3179,7 +3179,7 @@ def check_batch5415(check: Check) -> None:
 
 def check_batch543(check: Check) -> None:
     """Batch 54.3 (decision 216): “Base = total of tab nations” on Base nation's line, each unticking the other; the debt's shares of the nations' total, adding to 100; greyed for a yield and under per capita."""
-    from ratesplot.compare import _value_at  # the shares read as the chart reads them, a stepped piece's held
+    from ratesplot.changes import value_at  # the shares read as the chart reads them, a stepped piece's held
 
     with window(f"--na:ca,us,gb,de -s:2015 --com:debt {END}") as w:
         app = w.app
@@ -3202,7 +3202,7 @@ def check_batch543(check: Check) -> None:
         for line in lines:
             by_nation.setdefault(export.series_of(line)[0].split(":")[0], []).append(line)
         last = min(float(np.nanmax(np.asarray(line.get_xydata(), dtype=float)[:, 0])) for line in lines) if lines else 0.0
-        summed = sum(float(_value_at(group, np.array([last]))[0]) for group in by_nation.values())
+        summed = sum(float(value_at(group, np.array([last]))[0]) for group in by_nation.values())
         check("ticked: --base-total written; four nations' shares on the left axis, adding to 100 %; the title and the axis say so",
               "--base-total" in w.command_tokens() and "--base" not in w.command_tokens()
               and sorted(by_nation) == ["Canada", "Germany", "United Kingdom", "United States"] and abs(summed - 100.0) < 1e-6
