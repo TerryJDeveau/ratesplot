@@ -25,7 +25,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime, timezone
 from functools import partial
 from pathlib import Path
-from typing import Callable, Iterable, Iterator, Mapping, Sequence, TypeVar
+from typing import Callable, Iterable, Iterator, Mapping, NamedTuple, Sequence, TypeVar
 from urllib.parse import urlsplit
 
 import pandas as pd
@@ -37,11 +37,13 @@ from .config import (
     AU_SESSION,
     BDE_SESSION,
     BPSTAT_SESSION,
+    BUNDESBANK_DATA_URL,
     DK_SESSION,
     JP_SESSION,
     CANADIAN_SESSION,
     DE_SESSION,
     DATE_COLUMN,
+    ECB_HOST,
     FED_SESSION,
     FRED_API_URL,
     FRED_CSV_URL,
@@ -49,6 +51,7 @@ from .config import (
     GITHUB_RAW_HOST,
     GITHUB_SESSION,
     HTTP_TIMEOUT_SECONDS,
+    IMF_SDMX_URL,
     LATEST_SESSION,
     NO_SESSION,
     PUBLISHED_BAKE_TIMEOUT_SECONDS,
@@ -72,7 +75,8 @@ T = TypeVar("T")
 # Off by default: a command-line run downloads everything fresh, as it always
 # has. The GUI turns it on so that redrawing after a change re-processes what
 # was already downloaded instead of fetching it again; its Refresh button drops
-# what is older than an hour (``forget_downloads_older_than``).
+# what is older than an hour, or than its source's span where that publishes
+# monthly or slower (``forget_downloads_older_than``).
 # The command line turns it on for a run without --start, whose trial pass
 # (plotting.resolve_start) and drawing then share each download; it is still
 # fresh for every run.
@@ -423,30 +427,64 @@ def _copy_used(key: tuple, fetched_wall: float, failure: Exception) -> None:
 #     oldest's time (``drawing_downloads``), apart from a copy drawn for a
 #     failure, which keeps its warning;
 # (4) Refresh and the automatic refresh (``forget_downloads_older_than``) ask
-#     again every request whose copy was kept before them;
+#     again every request whose copy was kept before them, but those of a
+#     source that publishes monthly or slower (below);
 # (5) a copy past its span is kept as before, decision 48's fallback, never
 #     removed by age;
 # (6) the wait line counts such a request as kept (``download_is_kept``).
 # Only where the copies are on (the window, the page, the command line): the
 # harnesses, which replace ``_cached``, and tools/check_sources.py, which must
 # see a source fail, never meet one.
+#
+# The span by request, and through a Refresh (batch 54.22). On 2026-12-20 the
+# page asked the ECB for its monthly mortgage rates again 61 minutes after
+# downloading them: a span went by the host alone, and the ECB, which also
+# publishes daily rates, was not among those of six hours. The ECB's and the
+# Bundesbank's addresses name each series' frequency, the first code of its key
+# (.../MIR/M.DE.B.A2C..., .../BBSIS/D.I.ZST...), so theirs go by that
+# (``_names_a_slow_frequency``). FRED's do not, and its series keep an hour.
+# Terry, 2026-12-20 (decision 235): "keep things for the full six-hours (or
+# whatever the setting for that is, it could change), through a 'Refresh'
+# cycle, if it is known that those things will not have changed at the source
+# over that period of time". So a Refresh keeps what a source that publishes
+# monthly or slower gave, for its span (``_kept_through_refresh``): in this
+# process and on disk; and asks afresh what can change sooner, GitHub's copy of
+# the bake, changed once a day, with it.
 REUSE_SECONDS = 3600
 _LONGER_REUSE_SECONDS = 6 * 3600
-# The hosts asked only for monthly, quarterly or yearly figures (a policy rate among them is never reused), and GitHub,
-# whose copy of the bake the daily job changes once a day (9.48).
-_REUSE_SECONDS_BY_HOST = dict.fromkeys(
-    ("ec.europa.eu", "www.ons.gov.uk", STATCAN_HOST, "data.api.abs.gov.au", "data.ssb.no", "api.statbank.dk",
-     "www.stat-search.boj.or.jp", GITHUB_RAW_HOST),
-    _LONGER_REUSE_SECONDS,
-)
+# The hosts asked only for monthly, quarterly or yearly figures (a policy rate among them is never reused).
+_SLOW_HOSTS = frozenset(("ec.europa.eu", "www.ons.gov.uk", STATCAN_HOST, "data.api.abs.gov.au", "data.ssb.no",
+                         "www.stat-search.boj.or.jp", urlsplit(IMF_SDMX_URL).netloc))
+# The hosts whose addresses end with a series' key, its first code the frequency; and the codes slower than weekly.
+_FREQUENCY_FIRST_HOSTS = frozenset((ECB_HOST, urlsplit(BUNDESBANK_DATA_URL).netloc))
+_SLOW_FREQUENCIES = frozenset("MQSHA")  # monthly, quarterly, half-yearly (either letter), annual
 _reused_not_before = 0.0  # time.time(): no copy kept before it answers in place of its request (a Refresh's)
 _fresh_keys: set[tuple] = set()  # requests made under ``asked_fresh`` in this process
 _fresh_fred_series: set[str] = set()  # FRED series never answered by a copy (``never_reused``)
 
 
 def reuse_seconds(host: str) -> float:
-    """How long a copy of a request to ``host`` answers in place of the request (above)."""
-    return _REUSE_SECONDS_BY_HOST.get(host, REUSE_SECONDS)
+    """How long a copy of a request to ``host`` answers in place of the request (above), whatever is asked of it (``reuse_span``)."""
+    # GitHub's copy of the bake is changed by the daily job once a day (9.48).
+    return _LONGER_REUSE_SECONDS if host in _SLOW_HOSTS or host == GITHUB_RAW_HOST else REUSE_SECONDS
+
+
+def _names_a_slow_frequency(key: tuple) -> bool:
+    """Whether request ``key``'s address says that every series it asks for is monthly or slower (``_FREQUENCY_FIRST_HOSTS``; several joined by "+")."""
+    if host_of(key) not in _FREQUENCY_FIRST_HOSTS:
+        return False
+    codes = urlsplit(_url_of(key)).path.rsplit("/", 1)[-1].split(".", 1)[0].split("+")
+    return _SLOW_FREQUENCIES.issuperset(codes)
+
+
+def reuse_span(key: tuple) -> float:
+    """How long the answer to request ``key`` serves in place of the request (above): its host's span, or six hours where its address names a monthly or slower frequency (54.22)."""
+    return _LONGER_REUSE_SECONDS if _names_a_slow_frequency(key) else reuse_seconds(host_of(key))
+
+
+def _kept_through_refresh(key: tuple) -> bool:
+    """Whether a Refresh leaves request ``key``'s answer for its span (decision 235): its source publishes monthly or slower, and the request is not one always asked (safeguard 1)."""
+    return (host_of(key) in _SLOW_HOSTS or _names_a_slow_frequency(key)) and not _fresh(key)
 
 
 @contextlib.contextmanager
@@ -479,7 +517,12 @@ def _young_by_its_file(key: tuple) -> bool:
         written = _copy_path(key).stat().st_mtime
     except OSError:
         return False
-    return written >= _reused_not_before and time.time() - written < reuse_seconds(host_of(key))
+    return _young(key, written)
+
+
+def _young(key: tuple, downloaded: float) -> bool:
+    """Whether ``key``'s copy, ``downloaded`` then (time.time()), is within its span and not set aside by a Refresh since."""
+    return (downloaded >= _reused_not_before or _kept_through_refresh(key)) and time.time() - downloaded < reuse_span(key)
 
 
 def _young_copy(key: tuple) -> tuple[float, object] | None:
@@ -487,12 +530,7 @@ def _young_copy(key: tuple) -> tuple[float, object] | None:
     if not _young_by_its_file(key):
         return None
     kept = _last_good_copy(key)
-    if kept is None:
-        return None
-    fetched_wall = kept[0]
-    if fetched_wall < _reused_not_before or time.time() - fetched_wall >= reuse_seconds(host_of(key)):
-        return None
-    return kept
+    return kept if kept is not None and _young(key, kept[0]) else None
 
 
 def _copy_reused(key: tuple, fetched_wall: float) -> None:
@@ -687,6 +725,8 @@ class _Drawing:
     unread: dict[str, pd.Timestamp] = field(default_factory=dict)
     # The groups of downloads named once for the whole drawing, by label (``downloads_of``'s ``once``).
     groups_once: dict[str, _Group] = field(default_factory=dict)
+    # Set by the front end once the choices drawn have changed (batch 54.9, ``stop_if_left_behind``); None: never stopped.
+    stopped: threading.Event | None = None
 
     def copies_used(self) -> list[str]:
         """The sources drawn from their last good copies, each with the copy's date: "FRED Treasury yields (2026-10-21 18:30 UTC)"."""
@@ -696,8 +736,61 @@ class _Drawing:
         """Source ``name``'s record for failure ``why`` (made at its first use); the caller holds ``lock``."""
         return self.fallbacks.setdefault((name, why), _Fallback())
 
+    def write_closing_lines(self) -> None:
+        """The drawing's last lines in the log (``drawing_downloads``): a warning for each source that failed, the copies and the downloads used again."""
+        for (name, why), fallback in self.fallbacks.items():
+            self.write(fallback.warning(name, why))
+        if self.reused_copies:  # batch 54.8 (b), safeguard 3: named, with the oldest's time
+            labels = sorted(self.reused_copies, key=self.reused_copies.__getitem__)
+            self.write(
+                f"Copies kept on disk used again, each younger than its source's span (an hour; six for a monthly or "
+                f"quarterly source), the oldest downloaded {_utc_text(self.reused_copies[labels[0]])}: {'; '.join(labels)}\n"
+            )
+        if self.reused:
+            oldest = datetime.fromtimestamp(min(self.reused.values()), timezone.utc)
+            # Always with its date, as the download lines are (Terry, 2026-10-24,
+            # batch 24.3): with the time alone on the day it was, a saved log
+            # read wrong where the date changed partway down, since the date was
+            # judged against today, not against the lines above it.
+            count = len(self.reused)
+            self.write(
+                f"Reused {count} earlier download{'' if count == 1 else 's'}, the oldest from {oldest:%Y-%m-%d %H:%M:%S} UTC\n"
+            )
+
 
 _log_state = threading.local()  # .groups: list[_Group]; .drawing: _Drawing | None
+
+
+# ---------------------------------------------------------------------------
+# A drawing left behind (batch 54.9)
+# ---------------------------------------------------------------------------
+# Terry, 2026-12-15 (decision 216): "if data is queued for download, but the
+# user ticks a box (or makes some other change) that means that data isn't
+# needed after all, does the pending download queue get edited so time isn't
+# wasted downloading data when the user has already moved on from that
+# request?" It did not: the window drew every chart of the old choices before
+# the new ones, and the page stopped only between charts, its downloads all
+# made. Now a drawing whose choices have changed stops before its next request
+# and between charts. A request already sent finishes, and is kept, as every
+# download made is: the next drawing often wants it.
+#
+# The stop is no source's failure: no last good copy or bake drawn for it, no
+# host marked down, no NOT DRAWN line, nothing taught to the wait line. About
+# a hundred readers catch ``Exception`` to draw a source's failure from what
+# is held, so the stop is not one (``DrawingStopped`` is a ``BaseException``,
+# as Streamlit's own stop of a page's run is): it passes them all, and
+# ``in_parallel`` carries it from its threads to the drawing's own.
+
+
+class DrawingStopped(BaseException):
+    """The calling thread's drawing has been left behind by its front end: raised in place of its next request, caught by its worker alone (above)."""
+
+
+def stop_if_left_behind() -> None:
+    """Raise ``DrawingStopped`` if the calling thread's drawing has been left behind (``drawing_downloads``'s ``stopped``)."""
+    drawing = getattr(_log_state, "drawing", None)
+    if drawing is not None and drawing.stopped is not None and drawing.stopped.is_set():
+        raise DrawingStopped("the choices drawn have changed")
 
 
 def _groups() -> list[_Group]:
@@ -800,10 +893,13 @@ def note_unread(url: str, last: pd.Timestamp) -> None:
 
 
 @contextlib.contextmanager
-def drawing_downloads(handed: Mapping[str, HandedOver] | None = None) -> Iterator[_Drawing]:
+def drawing_downloads(handed: Mapping[str, HandedOver] | None = None, stopped: threading.Event | None = None) -> Iterator[_Drawing]:
     """Log the downloads of one drawing (see above), and end with how many earlier ones it reused.
 
     ``handed``: the answers the visitor's browser read (``handed_over``).
+    ``stopped``: set by the front end once the choices drawn have changed; the
+    drawing then stops before its next request (``DrawingStopped``, batch
+    54.9), and none of its closing lines is written: they say what was drawn.
 
     The window's worker, a web visitor's drawing and the command line's
     run each wrap their whole drawing in this, the trial pass included;
@@ -821,31 +917,19 @@ def drawing_downloads(handed: Mapping[str, HandedOver] | None = None) -> Iterato
     yielded, so the window and the page can name the copies too
     (``_Drawing.copies_used``).
     """
-    drawing = _Drawing(write=current_writer(), began=time.monotonic(), handed=handed or {})
+    drawing = _Drawing(write=current_writer(), began=time.monotonic(), handed=handed or {}, stopped=stopped)
     previous = getattr(_log_state, "drawing", None)
     _log_state.drawing = drawing
+    left_behind = False
     try:
         yield drawing
+    except DrawingStopped:
+        left_behind = True
+        raise
     finally:
         _log_state.drawing = previous
-        for (name, why), fallback in drawing.fallbacks.items():
-            drawing.write(fallback.warning(name, why))
-        if drawing.reused_copies:  # batch 54.8 (b), safeguard 3: named, with the oldest's time
-            labels = sorted(drawing.reused_copies, key=drawing.reused_copies.__getitem__)
-            drawing.write(
-                f"Copies kept on disk used again, each younger than its source's span (an hour; six for a monthly or "
-                f"quarterly source), the oldest downloaded {_utc_text(drawing.reused_copies[labels[0]])}: {'; '.join(labels)}\n"
-            )
-        if drawing.reused:
-            oldest = datetime.fromtimestamp(min(drawing.reused.values()), timezone.utc)
-            # Always with its date, as the download lines are (Terry, 2026-10-24,
-            # batch 24.3): with the time alone on the day it was, a saved log
-            # read wrong where the date changed partway down, since the date was
-            # judged against today, not against the lines above it.
-            count = len(drawing.reused)
-            drawing.write(
-                f"Reused {count} earlier download{'' if count == 1 else 's'}, the oldest from {oldest:%Y-%m-%d %H:%M:%S} UTC\n"
-            )
+        if not left_behind:
+            drawing.write_closing_lines()
 
 
 def in_parallel(tasks: Sequence[Callable[[], T]]) -> list[T | Exception]:
@@ -860,17 +944,22 @@ def in_parallel(tasks: Sequence[Callable[[], T]]) -> list[T | Exception]:
     written where the calling thread's output goes once every task has
     ended, task by task in the order given, so the log reads as if they had
     run one after another. A task's exception is returned, not raised: the
-    caller decides what it means.
+    caller decides what it means. A drawing left behind (``DrawingStopped``,
+    batch 54.9) is raised here, once every task has ended: each stops at its
+    own next request.
     """
     drawing = getattr(_log_state, "drawing", None)
     printed: list[list[str]] = [[] for _ in tasks]
     outcomes: list[T | Exception | None] = [None] * len(tasks)
+    stops: list[DrawingStopped] = []
 
     def run(index: int) -> None:
         _log_state.drawing = drawing
         try:
             with this_thread_output_to(printed[index].append):
                 outcomes[index] = tasks[index]()
+        except DrawingStopped as stop:
+            stops.append(stop)
         except Exception as exc:
             outcomes[index] = exc
         finally:
@@ -881,6 +970,8 @@ def in_parallel(tasks: Sequence[Callable[[], T]]) -> list[T | Exception]:
         thread.start()
     for thread in threads:
         thread.join()
+    if stops:
+        raise stops[0].with_traceback(None)
     for text in printed:
         print("".join(text), end="")
     return outcomes  # type: ignore[return-value]  (every task has ended: no None is left)
@@ -943,23 +1034,37 @@ def download_cache_on() -> bool:
     return _download_cache is not None
 
 
-def forget_downloads_older_than(seconds: float) -> int:
-    """Forget the cached downloads fetched more than ``seconds`` ago; return how many (the window's Refresh, the automatic refresh).
+class Forgotten(NamedTuple):
+    """What a Refresh did with the downloads older than an hour (``forget_downloads_older_than``)."""
+
+    dropped: int  # to be asked again
+    kept: int  # from a source that publishes monthly or slower, within its span (decision 235)
+
+
+def forget_downloads_older_than(seconds: float) -> Forgotten:
+    """Forget the cached downloads fetched more than ``seconds`` ago, but those within a longer span of their source's; return how many of each (the window's Refresh, the automatic refresh).
 
     No copy kept on disk before now answers in place of its request after it
     (batch 54.8 (b), safeguard 4: "Refresh and the automatic refresh ask
-    everything again").
+    everything again"), but those of a source that publishes monthly or
+    slower, for its span (batch 54.22, decision 235; ``_kept_through_refresh``).
     """
     global _reused_not_before
     _reused_not_before = time.time()
     with _download_cache_lock:
         if _download_cache is None:
-            return 0
+            return Forgotten(0, 0)
         now = time.monotonic()
-        old = [key for key, (fetched_at, _wall, _result) in _download_cache.items() if now - fetched_at > seconds]
-        for key in old:
+        old = {key: now - fetched_at for key, (fetched_at, _wall, _result) in _download_cache.items() if now - fetched_at > seconds}
+        dropped = [key for key, age in old.items() if not (_kept_through_refresh(key) and age < reuse_span(key))]
+        for key in dropped:
             del _download_cache[key]
-        return len(old)
+        return Forgotten(len(dropped), len(old) - len(dropped))
+
+
+def longer_span_hours() -> float:
+    """The span of a source that publishes monthly or slower, in hours, for the message log's words."""
+    return _LONGER_REUSE_SECONDS / 3600
 
 
 # ---------------------------------------------------------------------------
@@ -1166,6 +1271,7 @@ def _failed_before(key: tuple) -> Exception | None:
 
 def _downloaded(key: tuple, download: Callable[[], T]) -> T:
     """Make ``key``'s request (``_cached``): its time noted for the wait line, its answer kept on disk (the last good copies) and in this process."""
+    stop_if_left_behind()  # another thread's request waited for, perhaps, before this one is made
     drawing = getattr(_log_state, "drawing", None)
     began = time.monotonic()
     turns_before = getattr(_log_state, "turns", 0.0)
@@ -1213,7 +1319,11 @@ def _cached(key: tuple, download: Callable[[], T]) -> T:
     unavailable in the drawing (batch 19.3, ``host_turn``): its failure is
     raised at once, before the download is logged, and the request's copy
     returned if it has one, as if the request itself had failed.
+
+    A drawing left behind stops here (batch 54.9, ``stop_if_left_behind``),
+    whether the request would be made or is kept.
     """
+    stop_if_left_behind()
     drawing = getattr(_log_state, "drawing", None)
     nation = getattr(_log_state, "nation", None)
     if drawing is not None and nation is not None:
@@ -1385,6 +1495,9 @@ def host_turn(url: str, answered: threading.Event | None = None) -> Iterator[boo
     this thread waits, it ends the wait without the turn, what was waited
     for having come in another thread's request. Yields True with the turn,
     False without it.
+
+    A drawing left behind while it waited makes no request (batch 54.9):
+    ``DrawingStopped`` in the turn's place, the host let go for the next.
     """
     host = urlsplit(url).netloc
     with _host_locks_lock:
@@ -1406,6 +1519,7 @@ def host_turn(url: str, answered: threading.Event | None = None) -> Iterator[boo
     try:
         # The time waited here is another request's, not this one's (``_cached``, for the wait line).
         _log_state.turns = getattr(_log_state, "turns", 0.0) + time.monotonic() - waiting_since
+        stop_if_left_behind()
         down = drawing.unavailable.get(host) if drawing is not None else None
         if down is not None:
             # With this call's traceback only, as ``_cached`` raises a request's earlier failure.
@@ -1531,6 +1645,7 @@ def _with_retries(describe: str, attempt_once: Callable[[], T]) -> T:
             raise
         print(f"  {describe} failed ({failure}); asked once more in {RETRY_WAIT_SECONDS} s …")
     time.sleep(RETRY_WAIT_SECONDS)
+    stop_if_left_behind()
     return attempt_once()
 
 
@@ -2284,6 +2399,7 @@ def _fred_answer(asked: _FredAsked) -> pd.DataFrame:
 def _ask_fred(batch: list[_FredAsked]) -> None:
     """Ask FRED for ``batch`` in one request, in the calling thread's turn: each one's answer or failure set, the first's failure raised."""
     first = batch[0]
+    first.by_another = False  # whatever a request stopped before its answer (``DrawingStopped``) had marked it
     log_download(f"FRED {first.series_id}")
     began = time.time()
     for asked in batch[1:]:

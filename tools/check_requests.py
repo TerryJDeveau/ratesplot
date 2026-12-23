@@ -65,9 +65,19 @@ once a day: met by a ZIP's address (``http.CHALLENGED_APART``) it is the ZIP's o
 asked again in the drawing and not marked down for the day; met by any other of its addresses, the
 host is asked nothing more and marked down.
 
+Then a drawing left behind, its choices changed (54.9, decision 216): the request under way finishes and is kept, those
+waiting their turn or yet to come are not made, no copy or warning stands for them and no host is marked; a request to be
+asked once more is not; another drawing waiting for a stopped one's request makes it.
+
+Then how long a download answers in place of its request (54.22, decisions 233 and 235), on the addresses the program
+asks: 61 minutes on, the ECB's monthly mortgage rates and the Bundesbank's monthly series not asked again (their addresses
+name the frequency), the same hosts' daily ones asked; the same through a Refresh, for the downloads kept in the process and
+the copies on disk alike; six hours on, every one asked.
+
 Usage (from the project root)::
 
     python tools/check_requests.py
+    python tools/check_requests.py --only=spans,shared     # some of its groups (``main``): they stand apart
 
 Exit code 1 if any check fails. No network beyond this machine.
 """
@@ -77,6 +87,7 @@ from __future__ import annotations
 import contextlib
 import io
 import json
+import os
 import pickle
 import socket
 import struct
@@ -86,13 +97,15 @@ import time
 from collections import Counter
 from pathlib import Path
 from types import SimpleNamespace
+from typing import Callable
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 import pandas as pd  # noqa: E402
 
-from ratesplot import baked, cdn_data, config, http, latest, us_data  # noqa: E402
+import temp_folders  # noqa: E402
+from ratesplot import baked, cdn_data, config, de_data, http, latest, rates, us_data  # noqa: E402
 
 RESULTS: list[bool] = []
 API_TEST_KEY = "test-key-5420"
@@ -628,7 +641,213 @@ def check_challenged_apart(server: Server) -> None:
         http._down_today.pop(host, None)
 
 
+def check_left_behind(server: Server) -> None:
+    """54.9: a drawing whose choices have changed makes no more requests, and its stop is no source's failure."""
+    host = f"127.0.0.1:{server.port}"
+
+    def reader(address: str) -> Callable[[], str]:
+        """A task that reads ``address`` as the sources' readers do, any ``Exception`` drawn from what is held."""
+
+        def read() -> str:
+            try:
+                return via_requests(address).text
+            except Exception as exc:  # noqa: BLE001 - what a stop must not be taken for
+                return f"taken for a failure: {exc}"
+
+        return read
+
+    def left(tasks: list[Callable[[], str]], after: threading.Event, drawings: list) -> tuple[str, str]:
+        """Draw ``tasks`` side by side, the drawing left behind once ``after`` is set; return (how it ended, its log)."""
+        stopped, printed = threading.Event(), io.StringIO()
+        threading.Thread(target=lambda: after.wait(5) and stopped.set(), daemon=True).start()
+        try:
+            with contextlib.redirect_stdout(printed), http.drawing_downloads(stopped=stopped) as drawing:
+                drawings.append(drawing)
+                ended = str(http.in_parallel(tasks))
+        except http.DrawingStopped:
+            ended = "stopped"
+        return ended, printed.getvalue()
+
+    kept = http._copies_folder
+    try:
+        http.enable_download_cache()
+        server.asked.clear()
+        server.arrived.clear()
+        drawings: list = []
+
+        def later() -> str:
+            server.arrived.wait(5)  # the slow request has the host's turn
+            return reader(server.url("ok"))()
+
+        # A last good copy of the request never made: it must not be drawn.
+        http._copies_folder = temp_folders.make("check_requests_left")
+        ok_key = ("canadian", server.url("ok"), ())
+        http._keep_copy(ok_key, "its last good copy")
+        http._reused_not_before = time.time() + 1  # the copy too old to answer in place of the request
+        ended, log = left([reader(server.url("slow")), later, later], server.arrived, drawings)
+        check("a drawing left behind: the request under way finishes, those waiting their turn are not made",
+              ended == "stopped" and server.asked == Counter(slow=1), (ended, dict(server.asked)))
+        check("... no failure noted, no copy used, no host unavailable or marked, nothing left under way",
+              not drawings[0].failed and not drawings[0].copies and not drawings[0].unavailable and not http._under_way
+              and host not in http._down_today and "Warning" not in log and http.NOT_DRAWN not in log, (drawings[0].failed, log))
+        server.asked.clear()
+        with contextlib.redirect_stdout(io.StringIO()), http.drawing_downloads():
+            answers = http.in_parallel([reader(server.url("slow")), reader(server.url("ok"))])
+        check("... the next drawing finds what it downloaded, and asks the rest",
+              server.asked == Counter(ok=1) and all("1.5" in answer for answer in answers), (dict(server.asked), answers))
+
+        # Asked once more after a server's error: not once the drawing is left behind.
+        http._download_cache = {}
+        server.asked.clear()
+        server.arrived.clear()
+        wait_seconds, http.RETRY_WAIT_SECONDS = http.RETRY_WAIT_SECONDS, 0.3
+        try:
+            ended, log = left([reader(server.url("503"))], server.arrived, drawings)
+        finally:
+            http.RETRY_WAIT_SECONDS = wait_seconds
+        check("... a request to be asked once more is not", ended == "stopped" and server.asked["503"] == 1, (ended, dict(server.asked)))
+
+        # Another drawing (another visitor's) waiting for the stopped one's request makes it itself.
+        http._download_cache = {}
+        server.asked.clear()
+        server.arrived.clear()
+        joined, outcome = threading.Event(), []
+
+        def another() -> None:
+            joined.wait(5)
+            with http.drawing_downloads():
+                outcome.append(reader(server.url("ok"))())
+
+        def asks_then_left() -> str:
+            server.arrived.wait(5)
+            joined.set()  # its request is begun below, waiting for the host's turn behind the slow one
+            return reader(server.url("ok"))()
+
+        thread = threading.Thread(target=another)
+        with contextlib.redirect_stdout(io.StringIO()):
+            thread.start()
+            ended, _log = left([reader(server.url("slow")), asks_then_left], joined, drawings)
+            thread.join(10)
+        check("... another drawing waiting for that request makes it, once", ended == "stopped" and server.asked["ok"] == 1
+              and len(outcome) == 1 and "1.5" in outcome[0], (ended, dict(server.asked), outcome))
+
+        # FRED's series asked together: those waiting are forgotten, and the next drawing asks them.
+        http._download_cache = {}
+        http.FRED_CSV_URL = server.url("ok")
+        since = pd.Timestamp("2026-01-01")
+        stopped = threading.Event()
+        stopped.set()
+        server.asked.clear()
+        try:
+            with contextlib.redirect_stdout(io.StringIO()), http.drawing_downloads(stopped=stopped):
+                http.fetch_fred_together([("X_1", since), ("X_2", since)])
+            ended = "ended"
+        except http.DrawingStopped:
+            ended = "stopped"
+        check("... FRED's series asked together: none asked, none left waiting",
+              ended == "stopped" and not server.asked and not http._fred_waiting, (ended, dict(server.asked), http._fred_waiting))
+        with contextlib.redirect_stdout(io.StringIO()), http.drawing_downloads(stopped=threading.Event()):
+            answer = reader(server.url("ok"))()
+        check("a drawing not left behind draws as ever", "1.5" in answer, answer)
+    finally:
+        http._copies_folder, http._download_cache, http._reused_not_before = kept, None, 0.0
+
+
+def _asked_keys() -> dict[str, tuple[tuple, bool, bool]]:
+    """Requests as the program makes them, by what they are: (cache key, whether its source publishes monthly or slower, whether six hours is its span)."""
+
+    def get(tag: str, url: str, **params: str) -> tuple:
+        return (tag, url, tuple(sorted(params.items())))
+
+    ecb, bundesbank = config.ECB_SERIES_URL, config.BUNDESBANK_DATA_URL
+    mortgage = rates.DE_MORTGAGE_SERIES[next(iter(rates.DE_MORTGAGE_SERIES))]
+    return {
+        "the ECB's mortgage rate, one nation's": (get("de", ecb.format(flow="MIR", key=mortgage), startPeriod="2024-10"), True, True),
+        "the ECB's mortgage rates, every nation's in one request": (
+            get("de", ecb.format(flow="MIR", key=de_data.ecb_joined_key(rates.ECB_MORTGAGE_KEYS)), startPeriod="2024-10"), True, True),
+        "the ECB's yearly debt": (get("de", ecb.format(flow="GFS", key=de_data.ECB_ANNUAL_DEBT[1])), True, True),
+        "the ECB's €STR, daily": (get("de", ecb.format(flow="EST", key="B.EU000A2X2A25.WT")), False, False),
+        "the Bundesbank's price index, monthly": (get("de", bundesbank.format(flow="BBDP1", key="M.DE.N.VPI.C.A00000.I20.A")), True, True),
+        "the Bundesbank's yields, daily": (get("de", bundesbank.format(flow="BBSIS", key="D.I.ZST.ZI.EUR.S1311.B.A604.R10XX.R.A.A._Z._Z.A")), False, False),
+        "Eurostat's GDP": (get("de", config.EUROSTAT_DATASET_URL.format(dataset="namq_10_gdp"), geo="FR"), True, True),
+        "the IMF's price index for Japan": (get("jp", config.IMF_SDMX_URL.format(flow="IMF.STA,CPI", key="JPN.CPI._T.IX.M")), True, True),
+        "Statistics Denmark's daily rates": (get("dk", config.STATBANK_DATA_URL.format(table="DNRENTD")), False, False),
+        "FRED's 10-year yield": (("fred", "DGS10", "2026-10-16"), False, False),
+        "GitHub's daily bake": (http.published_bake_key("fred", "DGS10"), False, True),
+    }
+
+
+def check_spans() -> None:
+    """54.22: a download answers in place of its request for its source's span, read from the address where that names the frequency; decision 235: through a Refresh too."""
+    minutes = 60.0
+    kept = http._copies_folder, http._download_cache, http._reused_not_before
+    http._copies_folder = temp_folders.make("check_requests_copies")
+    asked: list[tuple] = []
+
+    def answered(key: tuple) -> str:
+        """What answers ``key``: "asked" (its source) or "kept"."""
+        with contextlib.redirect_stdout(io.StringIO()), http.drawing_downloads():
+            return http._cached(key, lambda: asked.append(key) or "asked")
+
+    def on_disk(key: tuple, age: float) -> None:
+        when = time.time() - age
+        path = http._copy_path(key)
+        path.write_bytes(pickle.dumps((key, when, "kept")))
+        os.utime(path, (when, when))
+
+    def in_process(key: tuple, age: float) -> None:
+        http._download_cache[key] = (time.monotonic() - age, time.time() - age, "kept")
+
+    try:
+        for what, (key, slow, six_hours) in _asked_keys().items():
+            http._download_cache, http._reused_not_before = None, 0.0
+            found = []
+            for age in (59 * minutes, 61 * minutes, 361 * minutes):
+                on_disk(key, age)
+                found.append(answered(key))
+            check(f"{what}: its copy {'an hour' if not six_hours else 'six hours'} in place of its request",
+                  found == ["kept", "kept" if six_hours else "asked", "asked"], found)
+            # Refresh, the copies on disk: a source that publishes monthly or slower keeps them for their span.
+            found = []
+            for age in (5 * minutes, 61 * minutes, 361 * minutes):
+                on_disk(key, age)
+                http.forget_downloads_older_than(http.REUSE_SECONDS)
+                found.append(answered(key))
+            check(f"... through a Refresh {'too' if slow else 'none'}", found == ["kept" if slow else "asked"] * 2 + ["asked"], found)
+            # ... and what this process keeps, as the window's has it (no copy on disk to answer instead).
+            http._copy_path(key).unlink()
+            found = []
+            for age in (59 * minutes, 61 * minutes, 361 * minutes):
+                http._download_cache = {}
+                in_process(key, age)
+                http.forget_downloads_older_than(http.REUSE_SECONDS)
+                found.append("kept" if key in http._download_cache else "dropped")
+            check("... and its download in this process", found == ["kept", "kept" if slow else "dropped", "dropped"], found)
+        key = _asked_keys()["Eurostat's GDP"][0]
+        http._download_cache = {}
+        in_process(key, 61 * minutes)
+        http._fresh_keys.add(key)  # as one asked under ``asked_fresh``: a policy rate's
+        http.forget_downloads_older_than(http.REUSE_SECONDS)
+        check("a request always asked of its source (safeguard 1) dropped at a Refresh, whatever its host", key not in http._download_cache)
+        http._fresh_keys.discard(key)
+        longer = http._LONGER_REUSE_SECONDS
+        http._LONGER_REUSE_SECONDS = 2 * http.REUSE_SECONDS
+        try:
+            http._download_cache = {}
+            in_process(key, 119 * minutes)
+            first = http.forget_downloads_older_than(http.REUSE_SECONDS)
+            in_process(key, 121 * minutes)
+            second = http.forget_downloads_older_than(http.REUSE_SECONDS)
+        finally:
+            http._LONGER_REUSE_SECONDS = longer
+        check("the span read from its setting (decision 235): at two hours, kept at 119 minutes and dropped at 121",
+              (first.dropped, first.kept, second.dropped, second.kept) == (0, 1, 1, 0), (first, second))
+    finally:
+        http._copies_folder, http._download_cache, http._reused_not_before = kept
+
+
 def main() -> int:
+    temp_folders.begin(temp_folders.keep_asked())
     http._download_cache = None
     http._copies_folder = None
     http.HTTP_TIMEOUT_SECONDS = TIMEOUT  # FRED's reader reads it at each request
@@ -636,18 +855,20 @@ def main() -> int:
     http.fred_api_key = lambda: None  # FRED's graph CSV, as these checks were written for (54.20): not this machine's key
     server = Server()
     print(f"[requests] a server on 127.0.0.1:{server.port}; the program's timeout {TIMEOUT} s")
-    check_retries(server)
-    check_hosts(server, Server())
-    check_reused_line(server)
-    check_shared(server)
-    check_webstat(server)
-    http.fred_api_key = machine_key
-    check_fred_api(server)
-    check_published_bake(server)
-    http.fred_api_key = lambda: None
-    check_treasury(server)
-    check_challenged_apart(server)
+    groups = {
+        "retries": lambda: check_retries(server), "hosts": lambda: check_hosts(server, Server()),
+        "reused": lambda: check_reused_line(server), "shared": lambda: check_shared(server),
+        "webstat": lambda: check_webstat(server), "fred_api": lambda: check_fred_api(server),
+        "bake": lambda: check_published_bake(server), "treasury": lambda: check_treasury(server),
+        "challenged": lambda: check_challenged_apart(server), "spans": check_spans,
+        "left": lambda: check_left_behind(server),
+    }
+    asked_for = next((each.split("=", 1)[1].split(",") for each in sys.argv[1:] if each.startswith("--only=")), list(groups))
+    for name in asked_for:
+        http.fred_api_key = machine_key if name in ("fred_api", "bake") else lambda: None
+        groups[name]()
     passed = sum(RESULTS)
+    temp_folders.end(failed=passed != len(RESULTS))
     print(f"[requests] {passed} of {len(RESULTS)} checks passed")
     return 0 if passed == len(RESULTS) else 1
 

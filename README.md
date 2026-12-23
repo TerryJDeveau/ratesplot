@@ -143,7 +143,8 @@ text a click on the ⓘ shows; the buttons keep theirs.
 
 "Automatic refresh" (`--auto-refresh`, at least `--au`; off by default) does what Refresh does every
 5 minutes, or every so many minutes as given (`--au:10`; never fewer than 5): the intraday quotes
-of the moment, and anything downloaded over an hour ago fetched again. Outside market hours
+of the moment, and anything downloaded over an hour ago fetched again (over six hours ago, from a
+source that publishes monthly or less often). Outside market hours
 (8:00 to 17:00 on weekdays, in each chart's own market's time) it asks for the quotes first and
 draws again only when one has changed. It is greyed, its tick kept, where nothing new can come: the
 intraday quotes off, an End before today, or no chart showing a yield (or a spread) that the quotes
@@ -187,12 +188,14 @@ year after its last figure instead of running on flat to the end of the chart.
 
 A copy also stands in for its download while it is young: younger than an hour, or six hours for
 a source asked only for monthly, quarterly or yearly figures (Eurostat, the ONS, Statistics
-Canada, the ABS, Statistics Norway, Statistics Denmark, the Bank of Japan's statistics) and for the
+Canada, the ABS, Statistics Norway, the Bank of Japan's statistics, the IMF), for the ECB's and the
+Bundesbank's series of those frequencies (the euro area's mortgage rates among them) and for the
 page's daily copy of FRED's series, read from GitHub, it is used
 without asking again, in the window, on the page and on the command line alike, so a chart drawn
 again soon after a restart asks its sources nothing new. The policy rates and the central banks'
 announcements are always asked, so a rate decision shows as soon as it is published; Refresh and
-the automatic refresh ask again whatever was kept before them. The message log names the copies
+the automatic refresh ask again whatever was kept before them, but the monthly and slower figures,
+which they leave for their six hours. The message log names the copies
 used again, with the time the oldest was downloaded.
 
 The nations' sources are fetched side by side, but each source's server gets one request at

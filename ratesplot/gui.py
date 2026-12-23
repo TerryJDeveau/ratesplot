@@ -141,7 +141,7 @@ from PIL import Image, ImageTk
 from matplotlib.figure import Figure
 
 from . import export, hover, http, monitors
-from .config import COMPARE_KEY, DOWNLOAD_MAX_AGE_SECONDS, EARLIEST_DATE, NATIONS, WEB_PAGE_ADDRESS, Nation, PlotConfig
+from .config import COMPARE_KEY, EARLIEST_DATE, NATIONS, WEB_PAGE_ADDRESS, Nation, PlotConfig
 from .console import this_thread_output_to
 from .export import EXPORT_CHOICES, IMAGE_FORMATS
 from .frontend import (
@@ -268,7 +268,7 @@ from .options import (
 from .compare import CHARTS, CompareChart
 from .compare import build_chart as build_figure
 from .plotting import Country, listed_ahead, resolve_start
-from .refresh import Ticker
+from .refresh import Ticker, forget_old_downloads
 from .version import version_text
 from .wait import WAIT_COLOUR, Figures, Wait
 
@@ -1310,6 +1310,7 @@ class RatesPlotApp:
         self.rendering = False
         self.pending: tuple[PlotConfig, Choices] | None = None
         self._pending_forced = False  # a Refresh came during a drawing: draw again after it, even the same choices
+        self._stop = threading.Event()  # the drawing under way left behind by a change of the controls (batch 54.9)
         self.shown_config: PlotConfig | None = None
         # The shown charts' config with the automatic start filled in (the
         # dates they were drawn for); shown_config keeps a blank start blank.
@@ -2652,15 +2653,17 @@ class RatesPlotApp:
             # still queue a drawing, or the old view would replace it. A
             # Refresh asked for meanwhile is kept: the drawing under way may
             # be using the downloads it dropped.
-            if config.same_chart(self.target_config) and not force and not self._pending_forced:
-                self.pending = None
-                if self._wait is not None:
-                    self._wait.then = None
+            # The drawing under way is left behind (batch 54.9): it stops
+            # before its next request and between charts, so going back to
+            # its own choices afterwards queues them as any others.
+            if config.same_chart(self.target_config) and not force and not self._stop.is_set():
                 return
             self.pending = (config, snapshot)
             self._pending_forced = self._pending_forced or force
-            self.status.set("Will redraw with the new settings when the current drawing finishes …")
+            self._stop.set()
+            self.status.set("Will redraw with the new settings: the current drawing is being stopped …")
             if self._wait is not None:  # the drawing queued is part of the wait (batch 35.3)
+                self._wait.leave_behind()
                 self._wait.then = Wait.of_config(self._wait_figures, config, self._nations_of(config), listed=listed_ahead(config)).whole
             return
         # The hover read-out's box alone draws nothing (batch 11.2, ``PlotConfig.same_chart``).
@@ -2696,7 +2699,8 @@ class RatesPlotApp:
         if waiting_since is not None and time.monotonic() - waiting_since >= 1.0:  # as the page's log says it
             self._append_log(f"Waited {time.monotonic() - waiting_since:.0f} s for an earlier drawing.\n")
         self._show_wait(wait)
-        threading.Thread(target=self._render_worker, args=(config, countries, wait), daemon=True).start()
+        self._stop = threading.Event()
+        threading.Thread(target=self._render_worker, args=(config, countries, wait, self._stop), daemon=True).start()
 
     # -- the wait line (batch 35.3) -------------------------------------------
 
@@ -2741,8 +2745,15 @@ class RatesPlotApp:
         place = {"row": 0, "column": 1, "padx": (_WAIT_GAP_PX, 0)} if fits else {"row": 1, "column": 0, "padx": (0, 0)}
         self.wait_row.grid(sticky="w", **place)
 
-    def _render_worker(self, config: PlotConfig, countries: list[Country | CompareChart], wait: Wait) -> None:
-        """Worker thread: draw each country to PNG bytes and post them. Never touches Tk.
+    def _render_worker(self, config: PlotConfig, countries: list[Country | CompareChart], wait: Wait, stop: threading.Event) -> None:
+        """Worker thread: draw the charts (``_draw_charts``), unless the controls change first (``stop``, batch 54.9)."""
+        try:
+            self._draw_charts(config, countries, wait, stop)
+        except http.DrawingStopped:
+            self.messages.put(("stopped",))
+
+    def _draw_charts(self, config: PlotConfig, countries: list[Country | CompareChart], wait: Wait, stop: threading.Event) -> None:
+        """On the worker's thread: draw each country to PNG bytes and post them. Never touches Tk.
 
         A blank Start is found first, once for all the charts (``resolve_start``).
         What this thread prints goes to the message log (``console``), with a
@@ -2750,9 +2761,11 @@ class RatesPlotApp:
         thread's output goes to the console as before. A chart that cannot
         be drawn (its source down, 2026-10-21) is named, and the others are
         drawn; a source drawn from its last good copy (batch 20) is named in
-        the status line, once the drawing's log has its warning.
+        the status line, once the drawing's log has its warning. Once
+        ``stop`` is set it ends before its next request or chart
+        (``http.DrawingStopped``, batch 54.9).
         """
-        with this_thread_output_to(lambda text: self.messages.put(("log", text))), http.drawing_downloads() as downloads:
+        with this_thread_output_to(lambda text: self.messages.put(("log", text))), http.drawing_downloads(stopped=stop) as downloads:
             wait.began_work(downloads)
             try:
                 drawn = resolve_start(config)
@@ -2763,6 +2776,7 @@ class RatesPlotApp:
             wait.start_ended()
             not_drawn: dict[str, str] = {}
             for country in countries:
+                http.stop_if_left_behind()
                 wait.chart_begun(country.key)
                 try:
                     figure = build_figure(country, drawn)
@@ -2810,6 +2824,8 @@ class RatesPlotApp:
                         self._append_log(message[3])
                     self._append_log(message[4], _NOT_DRAWN_TAG)
                     self._render_finished(message[1], message[2])
+                elif kind == "stopped":
+                    self._render_stopped()
                 elif kind == "auto refresh":
                     self._auto_refresh_checked(message[1])
         except queue.Empty:
@@ -2878,6 +2894,22 @@ class RatesPlotApp:
             self.status.set(f"Drawing failed: {error} (details in the message log)")
             self.status_label.configure(foreground=_ERROR_FOREGROUND)
         self._update_view_buttons()  # the date buttons go by the chart drawn (35.4)
+        self._draw_queued()
+
+    def _render_stopped(self) -> None:
+        """The drawing under way has stopped, left behind by a change of the controls (batch 54.9): the one queued is drawn.
+
+        Some of the charts on the tabs may be the stopped drawing's, so no
+        choices are the ones shown: the drawing queued is made even where it
+        is the one shown before.
+        """
+        self.rendering = False
+        self._append_log("Stopped, the settings having changed: no more is asked for it; what it downloaded is kept.\n")
+        self.shown_config = None
+        self._draw_queued()
+
+    def _draw_queued(self) -> None:
+        """Begin the drawing queued behind the one that has ended, if the charts shown are not already its; else take the wait line away."""
         pending, self.pending = self.pending, None
         forced, self._pending_forced = self._pending_forced, False
         if pending is not None and (not pending[0].same_chart(self.shown_config) or forced):
@@ -3375,10 +3407,11 @@ class RatesPlotApp:
         The intraday quotes are fetched for every drawing anyway; the rest
         of the session's downloads are kept, and those older than
         ``DOWNLOAD_MAX_AGE_SECONDS`` are dropped here so the drawing fetches
-        them again, as the web page does for every drawing.
+        them again, as the web page does for every drawing; those of a
+        source that publishes monthly or slower only once past its span
+        (``refresh.forget_old_downloads``, decision 235).
         """
-        dropped = http.forget_downloads_older_than(DOWNLOAD_MAX_AGE_SECONDS)
-        self._append_log(f"--- refresh: the latest quotes, and {dropped} download(s) over an hour old fetched again\n")
+        self._append_log(f"--- refresh: {forget_old_downloads()}\n")
         self.request_redraw(force=True)
 
     # -- automatic refresh (batch 11.3) ---------------------------------------

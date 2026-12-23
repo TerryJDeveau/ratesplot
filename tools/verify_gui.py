@@ -3661,6 +3661,7 @@ def check_batch35(check: Check) -> None:
 
     def held(country, drawn):
         gate.wait(60)
+        http.stop_if_left_behind()  # as ``http._cached`` does at each request, which the harness stands in for (54.9)
         return real_build(country, drawn)
 
     gui.build_figure = held
@@ -3715,6 +3716,7 @@ def check_batch35(check: Check) -> None:
         check("a drawing queued: part of the wait", app.pending is not None and current.then is not None and current.then() > 0.0
               and abs(current.remaining() - current.own_remaining() - current.then()) < 0.1, (current.remaining(), current.own_remaining()))
         check("… the status line says so", "Will redraw" in app.status.get(), app.status.get())
+        check("… the drawing under way left behind (54.9)", app._stop.is_set())
         waited_from = current.began
         seen_after = None
         gate.set()
@@ -3726,6 +3728,54 @@ def check_batch35(check: Check) -> None:
             time.sleep(0.01)
         w.settle()
         check("… its wait carries on from when the wait began", seen_after is not None and seen_after.began == waited_from, seen_after)
+        log = app.log.get("1.0", "end")
+        check("… the one left behind stopped, and said so; no failure of it", log.count("Stopped, the settings having changed") == 1
+              and "NOT DRAWN" not in log and app.shown_config.start.year == 2017, (log[-600:], app.shown_config))
+
+        def begin(start: str) -> None:
+            """Ask for a drawing from ``start``, and wait until it is under way, held at its chart."""
+            gate.clear()
+            w.typed("start", start)
+            until = time.monotonic() + 30
+            while not (app.rendering and app.target_config.start.year == int(start)) and time.monotonic() < until:
+                root.update()
+                time.sleep(0.01)
+
+        def then(change) -> None:
+            """Make ``change`` while the drawing is held, wait for it to be queued, and let both go."""
+            change()
+            until = time.monotonic() + 5
+            while app.pending is None and time.monotonic() < until:
+                root.update()
+                time.sleep(0.01)
+            gate.set()
+            w.settle()
+
+        # Back to the chart shown while another is drawn: it is drawn again, as the tabs may hold the other's charts.
+        begin("2014")
+        then(lambda: w.typed("start", "2017"))
+        check("back to the chart shown, another being drawn: shown again", app.shown_config.start.year == 2017 and app.pending is None and app._wait is None
+              and app.status.get().startswith("Drawn"), (app.shown_config.start, app.status.get()))
+        # Away from the chart being drawn and back to it: stopped once, so queued as any other, and drawn.
+        begin("2013")
+        w.typed("start", "2012")
+        until = time.monotonic() + 5
+        while app.pending is None and time.monotonic() < until:
+            root.update()
+            time.sleep(0.01)
+        w.typed("start", "2013")
+        until = time.monotonic() + 5
+        while (app.pending is None or app.pending[0].start.year != 2013) and time.monotonic() < until:
+            root.update()
+            time.sleep(0.01)
+        queued = app.pending[0].start.year if app.pending is not None else None
+        gate.set()
+        w.settle()
+        check("away from the chart being drawn and back: queued again, and drawn", queued == 2013 and app.shown_config.start.year == 2013, (queued, app.shown_config.start))
+        # A Refresh during a drawing: the same choices drawn again.
+        begin("2011")
+        then(app._refresh)
+        check("a Refresh during a drawing: its choices drawn, the settings kept", app.shown_config.start.year == 2011 and not app._pending_forced, app.shown_config.start)
     finally:
         gate.set()
         gui.build_figure = real_build

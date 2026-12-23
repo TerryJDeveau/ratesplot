@@ -316,7 +316,7 @@ def check_command_line(check) -> None:
             return bool(plan.pop(0))
 
     cli.save_charts, cli.resolve_start, cli.time.sleep, cli.Ticker = save_charts, lambda drawn: drawn, sleep, Ticker
-    cli.forget_old_downloads = lambda: 0
+    cli.forget_old_downloads = lambda: "the latest quotes, and 0 download(s) over an hour old fetched again"
     try:
         printed = io.StringIO()
         with contextlib.redirect_stdout(printed):
@@ -356,7 +356,7 @@ def check_plain_window(check) -> None:
     prepared: list[PlotConfig] = []
     dropped: list[int] = []
     original = plotting.forget_old_downloads
-    plotting.forget_old_downloads = lambda: dropped.append(1) or 3
+    plotting.forget_old_downloads = lambda: dropped.append(1) or "3 dropped"
 
     def prepare(own):
         prepared.append(own)
