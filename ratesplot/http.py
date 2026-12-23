@@ -1892,19 +1892,21 @@ def webstat_get(
     return response
 
 
-# The message log's name for the bake read from GitHub (``published_bake``).
-PUBLISHED_BAKE_LABEL = "RatesPlot's daily copy of FRED's series, on GitHub"
+# The message log's name for the bake read from GitHub (``published_bake``): FRED's, and any other's by what it holds.
+PUBLISHED_BAKE_OF = "RatesPlot's daily copy of {what}, on GitHub"
+PUBLISHED_BAKE_LABEL = PUBLISHED_BAKE_OF.format(what="FRED's series")
 
 
-def published_bake(source: str, code: str) -> bytes:
+def published_bake(source: str, code: str, label: str = PUBLISHED_BAKE_LABEL) -> bytes:
     """The file of series ``code`` of ``source`` as the daily job last baked it, from the repository on GitHub (54.20's page part, 9.48).
 
     The web page's, for FRED's series, which it asks nothing
-    (``ask_fred_live``). Kept as every download is, its copy answering for
+    (``ask_fred_live``); and the Treasury's daily debt, anywhere, when the
+    Treasury does not answer (54.32, its own ``label``). Kept as every download is, its copy answering for
     six hours (``reuse_seconds``); a wait of ``PUBLISHED_BAKE_TIMEOUT_SECONDS``
     at most, the deployed file being there to draw (``baked.newer_published``).
     """
-    with downloads_of(PUBLISHED_BAKE_LABEL, once=True):
+    with downloads_of(label, once=True):
         url = PUBLISHED_BAKE_URL.format(source=source, code=code)
         response = _session_get(GITHUB_SESSION, "github", url, None, timeout=PUBLISHED_BAKE_TIMEOUT_SECONDS)
     assert response is not None  # None only for a 404 with missing_ok

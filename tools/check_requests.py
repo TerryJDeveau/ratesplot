@@ -56,6 +56,10 @@ web page, ``http.ask_fred_live``): nothing asked, a series not baked refused. Th
 place (9.48): the newer of it and the program's own file, that file with a warning where GitHub fails.
 The rest of these checks read FRED's graph CSV, the machine's own key (Terry's on Buddug) set aside.
 
+Then the U.S. Treasury's daily debt (54.32): the server answering 503, the days the daily job baked drawn in its place,
+the newer of the program's own file and GitHub's copy, one warning naming the Treasury; its failure raised where the bake
+begins later or ends sooner than the days wanted.
+
 Then Cloudflare's challenge (9.15), the server standing in for Statistics Canada's host, checked
 once a day: met by a ZIP's address (``http.CHALLENGED_APART``) it is the ZIP's own, so the host is
 asked again in the drawing and not marked down for the day; met by any other of its addresses, the
@@ -81,13 +85,14 @@ import threading
 import time
 from collections import Counter
 from pathlib import Path
+from types import SimpleNamespace
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 import pandas as pd  # noqa: E402
 
-from ratesplot import baked, cdn_data, config, http, us_data  # noqa: E402
+from ratesplot import baked, cdn_data, config, http, latest, us_data  # noqa: E402
 
 RESULTS: list[bool] = []
 API_TEST_KEY = "test-key-5420"
@@ -162,6 +167,10 @@ class Server:
             rows = [("1999-12-01", "."), ("2000-01-03", "1.5"), ("2000-01-04", "."), ("2000-01-05", "1.75"), ("2000-01-06", ".")]
             body = json.dumps({"observations": [{"date": day, "value": value} for day, value in rows]}).encode()
             self._send(connection, "200 OK", body, "application/json")
+        elif kind == "penny":  # the Treasury's Debt to the Penny (54.32)
+            rows = [{"record_date": "2026-09-30", "tot_pub_debt_out_amt": "38500000000000.00"},
+                    {"record_date": "2026-10-01", "tot_pub_debt_out_amt": "38600000000000.00"}]
+            self._send(connection, "200 OK", json.dumps({"data": rows}).encode(), "application/json")
         elif kind == "apierror":  # FRED's API naming what is wrong, the key in its message
             body = json.dumps({"error_code": 400, "error_message": f"Bad Request.  The value for variable api_key ({API_TEST_KEY}) is not registered."}).encode()
             self._send(connection, "400 Bad Request", body, "application/json")
@@ -545,6 +554,50 @@ def check_published_bake(server: Server) -> None:
         http.PUBLISHED_BAKE_URL, http.PUBLISHED_BAKE_TIMEOUT_SECONDS = address, limit
 
 
+def check_treasury(server: Server) -> None:
+    """54.32: Debt to the Penny's days from the bake when the Treasury does not answer, GitHub's where it reaches further."""
+    address, published = latest.TREASURY_DEBT_TO_PENNY_URL, http.PUBLISHED_BAKE_URL
+    source, code = latest.TREASURY_BAKED_SOURCE, latest.TREASURY_DEBT_CODE
+    own = baked.read_series(source, code)
+    config = SimpleNamespace(end=pd.Timestamp("2030-01-01"))
+    first = pd.Timestamp("2026-09-30")
+
+    def drawn(kind: str, start: pd.Timestamp = first) -> tuple[pd.Series | None, str]:
+        latest.TREASURY_DEBT_TO_PENNY_URL = server.url(kind)
+        server.asked.clear()
+        printed = io.StringIO()
+        with contextlib.redirect_stdout(printed), http.drawing_downloads():
+            try:
+                debt = latest.treasury_debt_from(start, config)
+            except Exception as failure:
+                return None, f"{type(failure).__name__}: {failure}"
+        return debt, printed.getvalue()
+
+    try:
+        http.PUBLISHED_BAKE_URL = server.url("bake") + "/{source}/{code}.csv"
+        debt, said = drawn("penny")
+        check("the Treasury answering: its own days, no warning, the bake not read", debt is not None and list(debt) == [38.5e12, 38.6e12]
+              and server.asked == {"penny": 1} and "Warning" not in said, (dict(server.asked), said))
+        later = pd.concat([own, pd.Series([4.2e13], index=[own.index[-1] + pd.Timedelta(days=1)])]).rename(code).rename_axis("DATE")
+        server.bakes[f"{source}/{code}"] = baked.format_series(later, "as the job last baked it").encode()
+        debt, said = drawn("503")
+        check("the Treasury's 503: the baked days from the day wanted, GitHub's copy reaching further; one warning, to its last day",
+              debt is not None and debt.equals(later.loc[first:]) and server.asked == {"503": 2, "bake": 1}
+              and said.count("Warning") == 1 and "Warning: U.S. Treasury: 503" in said and f"to {later.index[-1]:%Y-%m-%d}" in said,
+              (dict(server.asked), said))
+        lines = [line.split("-> ")[1] for line in said.splitlines() if "-> " in line]
+        check("... each download named, neither by its address", len(lines) == 2 and not any("http" in line for line in lines), lines)
+        del server.bakes[f"{source}/{code}"]
+        debt, said = drawn("503")
+        check("... GitHub without it: the program's own file, a warning for each", debt is not None and debt.equals(own.loc[first:])
+              and "Warning: GitHub: 404" in said and "Warning: U.S. Treasury: 503" in said, said)
+        for start, why in ((own.index[0] - pd.Timedelta(days=1), "before the bake begins"), (own.index[-1], "the bake's last day")):
+            debt, said = drawn("503", start)
+            check(f"... the days wanted from {why}: the Treasury's failure raised, as before", debt is None and "503" in said, said)
+    finally:
+        latest.TREASURY_DEBT_TO_PENNY_URL, http.PUBLISHED_BAKE_URL = address, published
+
+
 def check_challenged_apart(server: Server) -> None:
     """9.15: a bot check met by a Statistics Canada ZIP's address is the ZIP's, not its host's; one met elsewhere marks the host.
 
@@ -592,6 +645,7 @@ def main() -> int:
     check_fred_api(server)
     check_published_bake(server)
     http.fred_api_key = lambda: None
+    check_treasury(server)
     check_challenged_apart(server)
     passed = sum(RESULTS)
     print(f"[requests] {passed} of {len(RESULTS)} checks passed")

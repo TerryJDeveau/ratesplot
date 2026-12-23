@@ -112,7 +112,7 @@ prices -> {cdn_data, uk_data, us_data, de_data, uk_archive_data} (batch 13.1); p
 (batch 14.3); cdn_data -> us_data (FRED's
 Canadian GDP); plotting -> fx -> {us_data, cdn_archive_data, uk_archive_data};
 plotting, gui, web, http -> console;
-us_data -> latest; legend -> {axes, endlabels, regression, occupancy};
+{us_data, bake} -> latest -> {baked, http}; legend -> {axes, endlabels, regression, occupancy};
 regression -> occupancy; options -> config; {plotting, legend, options, cli,
 gui, web} -> export -> {config, version}; {plotting, compare, gui, web} -> hover -> export;
 {plotting, cli, gui, web} -> refresh -> {latest, http, config}; {plotting, gui} -> monitors;
