@@ -47,6 +47,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
+from ratesplot.cli import sort_tokens  # noqa: E402
+from ratesplot.compare import compared_currency, compared_fx_reference  # noqa: E402
 from ratesplot.config import EURO_NATION_KEYS, NATIONS, PlotConfig  # noqa: E402
 from ratesplot.frontend import (  # noqa: E402
     ALL_TICKS,
@@ -81,7 +83,7 @@ from ratesplot.frontend import (  # noqa: E402
     panel_lists,
     topic_help_lines,
 )
-from ratesplot.options import OPTIONS, Kind, by_name, choices_from_config, command_line_tokens, nation_choice  # noqa: E402
+from ratesplot.options import OPTIONS, Kind, by_name, choices_from_config, command_line_tokens, config_from_choices, nation_choice  # noqa: E402
 
 results: list[bool] = []
 
@@ -316,6 +318,34 @@ def check_master() -> None:
                 first_disagreement = first_disagreement or (ticked, debt, gdp, interest, relative, fx, reason)
     check(f"{combinations} combinations of nations and curves ({greyed_seen} greyed): greyed by the plan's rules, a reason exactly there",
           disagreements == 0, first_disagreement)
+    # A comparison the master names the currency of (9.55), the nations' charts drawing no amount: the amounts but as a share
+    # of GDP or of the nations' total, against a base or as a TTM change; a balance but as a share of GDP; the exchange rates
+    # of two currencies with no base. One nation's amounts too.
+    combinations = disagreements = greyed_seen = 0
+    first_disagreement = None
+    # One nation, two in one currency, two in two, all: what the rules go by.
+    keys = {key: name for name, key in boxes.items()}
+    for some in (("cdn",), ("de", "fr"), ("cdn", "us"), tuple(keys)):
+        ticked = tuple(key in some for key in boxes.values())
+        two_currencies = len({currencies[keys[key]] for key in some}) > 1
+        for measure, against, ttm, unit in itertools.product(("10y", "cpi", "debt", "gdp", "current", "population", "density", "fx"),
+                                                             (None, "base", "base-total"), (False, True), (None, "relative", "per-capita")):
+            flags = {**base_flags, **dict(zip(boxes, ticked)), "compare": True, "ttm": ttm}
+            flags |= {against: True} if against else {}
+            flags |= {f"compare-{unit}": True} if unit else {}
+            share_of_gdp = unit == "relative" and measure != "gdp"
+            shares = against == "base-total" and unit != "per-capita"  # per person they do not add up: the amounts drawn
+            live = (measure in ("debt", "gdp") and not share_of_gdp and against != "base" and not shares and not ttm
+                    or measure == "current" and not share_of_gdp or measure == "fx" and against != "base" and two_currencies)
+            payloads = {**base_payloads, "compare-measure": measure}
+            reason = greyed_reason(MASTER, payloads, flags)
+            combinations += 1
+            greyed_seen += not live
+            if live == (MASTER in idle_choices(payloads, flags)) or live == bool(reason):
+                disagreements += 1
+                first_disagreement = first_disagreement or (ticked, measure, against, ttm, unit, reason)
+    check(f"{combinations} comparisons, no amount on the nations' charts ({greyed_seen} greyed): live exactly where the comparison is drawn in the master",
+          disagreements == 0, first_disagreement)
     # Canada and the U.S. with the amounts drawn, which the master converts: off by default since the factory settings (batch 54.19), the UK on.
     two = {**base_flags, "uk": False, "debt": True, "gdp": True, "interest": True}
     for label, flags, expected in (
@@ -341,6 +371,24 @@ def check_master() -> None:
     euro = {**base_payloads, MASTER: "EUR"}
     check("left out while its nation is unticked (EUR, Germany unticked)",
           command_line_tokens(euro, two) == plain and MASTER not in drawn_payloads(euro, two), command_line_tokens(euro, two))
+    # The address of the page seen live on 9.54, --com:fx --master:CAD, drew against USD: the master was left out of it.
+    canadian = {**base_payloads, MASTER: "CAD"}
+    for measure, kept in (("fx", True), ("debt", True), ("10y", False)):
+        compared, flags = {**canadian, "compare-measure": measure}, {**base_flags, "compare": True}
+        check(f"--compare:{measure} alone: the master {'kept' if kept else 'left out'}",
+              ("--master:CAD" in command_line_tokens(compared, flags)) == kept == (MASTER in drawn_payloads(compared, flags)), command_line_tokens(compared, flags))
+    # What the exchange rates compared are quoted against (54.1): the base nation's currency, else a master's a nation drawn
+    # is in, else USD, the United States ticked or not (Terry, 2026-12-23: "USD is an exception where it can be used if no
+    # base nation and no master currency is selected"); and the amounts' currency likewise.
+    for line, wanted in (
+        ("--na:ca,gb --com:fx", "USD"), ("--na:ca,gb --com:fx --master:EUR", "USD"), ("--na:ca,gb --com:fx --master:CAD", "CAD"),
+        ("--na:ca,gb --com:fx --base:jp --master:CAD", "JPY"), ("--na:de,fr --com:fx --master:EUR", "USD"), ("--na:ca --com:fx --master:CAD", "USD"),
+        ("--na:ca,gb --com:debt", "USD"), ("--na:ca,gb --com:debt --master:EUR", "USD"), ("--na:ca --com:debt --master:CAD", "CAD"),
+        ("--na:ca,gb --com:current --base:jp", "JPY"), ("--na:ca,gb --com:current --base:jp --master:GBP", "GBP"),
+    ):
+        config = config_from_choices(*sort_tokens(line.split())[:2])
+        got = compared_fx_reference(config) if "fx" in line else compared_currency(config)
+        check(f"{line}: compared in {wanted}", got == wanted, got)
     alone = {**two, "us": False}
     check("left out while greyed, its text kept", command_line_tokens(usd, alone) == command_line_tokens(base_payloads, alone) and usd[MASTER] == "USD",
           command_line_tokens(usd, alone))

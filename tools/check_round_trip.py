@@ -40,7 +40,8 @@ sys.path[:0] = [str(ROOT), str(ROOT / "tools")]
 import side_by_side  # noqa: E402
 
 from ratesplot.cli import sort_tokens  # noqa: E402
-from ratesplot.config import NATIONS, WEB_PAGE_ADDRESS  # noqa: E402
+from ratesplot.compare import COMPARE_KEY, compared_currency, compared_fx_reference  # noqa: E402
+from ratesplot.config import NATIONS, WEB_PAGE_ADDRESS, base_total_refusal, compare_kind  # noqa: E402
 from ratesplot.frontend import (  # noqa: E402
     ADDRESS_KEY, NATION_OPTIONS, chart_link, choice_values, choices_text, drawn_payloads, level_letters, level_text,
     starting_choices,
@@ -144,6 +145,14 @@ VALUES = (
     "--no-mo --mo:5", "--no-po --po:market", "--no-yield --y:2,10 --no-po", "--no-y:10 --y:2,10", "--mo --us:mo:15", "--us:mo:none",
     "--cdn:po:none", "--l", "--no-l", "--no-label --po", "--start:auto", "--s:auto --e:2020-06-01", "--e:2020-06-01", "--e:2026-01-04",
     "--s:2026-01-01", "--s:2025-01-01 --e:2025-12-31", "--no-label --start:auto --gdp --debt --interest --yields:1m,3m,1,3,10,30,r30",
+    # The comparison (batch 26), drawn from choices of its own (``_compared``; here since 9.55): each kind of measure, a
+    # base nation, the shares of the total, the TTM change, its own measure of amounts; and the master currency with the
+    # comparison alone drawn in it, which the window and the page left out until 9.55, or drawn in no currency.
+    "--com", "--com:r10 --base:de", "--com:10y-2y --ttm", "--com:cpi --base", "--com:pop --base-total", "--com:density", "--com:density --base:gb --ttm",
+    "--com:debt --compare-r", "--com:debt -r --no-compare-r", "--com:gdp -p --con --gdp", "--com:trade --compare-c --base:gb",
+    "--com:fx --master:cad", "--com:fx --base:gb --master:cad", "--com:debt --master:cad", "--com:debt --master:gbp -r --compare-p",
+    "--com:interest --master:usd --base-total", "--com:gdp --base-total --compare-p --master:usd", "--com:debt --master:eur --ttm",
+    "--com:cu --master:eur --base:us", "--com:10y --master:cad", f"{FOUR} --com:fx --master:gbp",
 )
 
 
@@ -184,6 +193,8 @@ def round_trip(line: list[str]) -> tuple[list[str], list[str]] | None:
                     or (getattr(config, nation.show_field) and _drawn(config, nation.key) != _drawn(read, nation.key)))
                 and nation.key not in differ
             ]
+            if _compared(config) != _compared(read) and COMPARE_KEY not in differ:
+                differ.append(COMPARE_KEY)
     return written, differ
 
 
@@ -231,6 +242,21 @@ def _drawn(config, key: str):
         hidden["version"] = None  # --ver draws what no option draws, and is not written back (batch 37.2); --no-ver must be
     hidden["remember"] = None  # --rem and --no-rem draw nothing, and are never written back (batch 38.1)
     return replace(drawn, **hidden)
+
+
+def _compared(config) -> tuple | None:
+    """What the comparison chart is drawn from beside what the nations' charts share: its measure and base, what is drawn of it, its own measure of amounts, and the currency it is in; None without one."""
+    if not config.show_compare:
+        return None
+    measure = config.compare_measure
+    relative, per_capita, _constant = config.compare_units
+    kind = compare_kind(measure)
+    return (
+        measure, config.base_nation, config.ttm_change,
+        config.shares_of_total and base_total_refusal(measure, relative, per_capita) is None,
+        config.compare_units if kind in ("amount", "balance") else None,
+        compared_fx_reference(config) if kind == "fx" else compared_currency(config) if config.compared_in_master else None,
+    )
 
 
 def main() -> int:

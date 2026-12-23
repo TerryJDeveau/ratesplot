@@ -354,14 +354,15 @@ def compared_currency(config: PlotConfig) -> str | None:
     improvement"): the base nation's currency second; up to 9.50 the
     master's, else USD. Seen in the balances against a base with no master,
     their differences in the base's currency; an amount against a base is a
-    ratio, the same in any one currency.
+    ratio, the same in any one currency. A master no nation drawn is in is
+    not applied, as on the nations' charts (``PlotConfig.master_in_effect``).
     """
     config = with_compared_units(config)
     solo = solo_config(config)
     if compare_kind(config.compare_measure) not in _AMOUNTS or solo.relative:
         return None
-    if config.master_currency:
-        return config.master_currency
+    if config.master_in_effect:
+        return config.master_in_effect
     if config.base_nation is not None:
         return nation_by_key(config.base_nation).currency
     return COMPARE_DEFAULT_CURRENCY
@@ -380,7 +381,7 @@ def compared_fx_reference(config: PlotConfig) -> str:
     """
     if config.base_nation is not None:
         return nation_by_key(config.base_nation).currency
-    return config.master_currency or COMPARE_DEFAULT_CURRENCY
+    return config.master_in_effect or COMPARE_DEFAULT_CURRENCY
 
 
 def _in_currency(solo: PlotConfig, nation: Nation, currency: str) -> PlotConfig | None:

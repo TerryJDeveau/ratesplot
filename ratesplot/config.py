@@ -3205,10 +3205,11 @@ class PlotConfig:
         stops there (``master_for``). So it is with a comparison drawn in it
         (``compared_in_master``, 9.55): the nations' charts draw no amount at
         first since 9.50, and the box was greyed, and the page's master left
-        out, under a comparison the master names the currency of.
+        out, under a comparison the master names the currency of. One nation's
+        amounts compared are drawn in it too.
         """
         shown = [nation for nation in NATIONS if getattr(self, nation.show_field)]
-        if len(shown) < 2:
+        if len(shown) < 2 and not self.compared_in_master:
             return "only one nation's chart is drawn"
         # The exchange rates drawn: a second currency ticked (``options.fx_idle_reason``).
         fx = (self.fx and len({nation.currency for nation in shown}) > 1) or self.compared_in_master
@@ -3226,17 +3227,27 @@ class PlotConfig:
 
         Not a share of GDP, nor an amount as a share of the nations' total,
         against a base nation or as its TTM change, each the same in any one
-        currency.
+        currency; nor the rates of nations all in one currency, which quoted
+        in it have no curve.
         """
         if not self.show_compare:
             return False
         measure = self.compare_measure
         kind = compare_kind(measure)
         if kind == "fx":
-            return self.base_nation is None
-        if kind not in ("amount", "balance") or (self.compare_units[0] and measure != "gdp"):
+            currencies = {nation.currency for nation in NATIONS if getattr(self, nation.show_field)}
+            return self.base_nation is None and len(currencies) > 1
+        relative, per_capita, _constant = self.compare_units
+        if kind not in ("amount", "balance") or (relative and measure != "gdp"):
             return False
-        return kind == "balance" or not (self.base_nation is not None or self.shares_of_total or self.ttm_change)
+        # Asked for as shares that do not add up, the measure itself is drawn (54.3).
+        shares = self.shares_of_total and base_total_refusal(measure, relative, per_capita) is None
+        return kind == "balance" or not (self.base_nation is not None or shares or self.ttm_change)
+
+    @property
+    def master_in_effect(self) -> str | None:
+        """The master currency while it can change a chart (``master_brings_nothing``), else None: a master no chart drawn is in is not applied, on the comparison either (9.55; until then the command line alone compared in it, the window and the page in US$)."""
+        return self.master_currency if self.master_brings_nothing is None else None
 
     def master_for(self, key: str) -> str | None:
         """Return the master currency nation ``key``'s chart is converted to, or None while it is drawn in its own (batch 30).
@@ -3252,7 +3263,7 @@ class PlotConfig:
             return None
         if self.relative or not self.has_macro_series:
             return None
-        return None if self.master_brings_nothing is not None else self.master_currency
+        return self.master_in_effect
 
     @property
     def refresh_minutes(self) -> int:
@@ -3416,7 +3427,7 @@ class PlotConfig:
         other currency ticked (``fx_currencies``) per unit of its own.
         """
         own = nation_by_key(key).currency
-        master = self.master_currency if self.master_brings_nothing is None else None
+        master = self.master_in_effect
         if self.fx and master is not None and master != own:
             return master, (own,)
         return own, self.fx_currencies(key)
