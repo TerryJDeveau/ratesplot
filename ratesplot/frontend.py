@@ -1587,10 +1587,15 @@ def saved_log_name(when: pd.Timestamp) -> str:
     """Return the file name the message log is saved under: ``ratesplot_log_2026-10-14_1015.txt``.
 
     Named by the minute ``when`` (Terry, 2026-10-14, batch 15.3): the
-    window's time of saving, the page's time of its drawing, whose log it
-    is. The window's log runs over many drawings, so no chart's dates.
+    window's time of saving, by the machine's clock (a ``when`` with no time
+    zone); the page's time of its drawing, whose log it is, in UTC as the
+    log's lines are, and marked so (54.27, decision 233):
+    ``ratesplot_log_2026-12-20_1835Z.txt``. The window's log runs over many
+    drawings, so no chart's dates.
     """
-    return f"ratesplot_log_{when:%Y-%m-%d_%H%M}.txt"
+    if when.tzinfo is None:
+        return f"ratesplot_log_{when:%Y-%m-%d_%H%M}.txt"
+    return f"ratesplot_log_{when.tz_convert('UTC'):%Y-%m-%d_%H%M}Z.txt"
 
 
 # The program's own folder: the repository's working folder when it is run from a clone (batch 11.5).

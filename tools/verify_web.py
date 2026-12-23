@@ -1368,11 +1368,11 @@ def check_batch15(check: Check) -> None:
     )
     name, kind, data = downloaded(at, "Save log file")
     log = next((c.value for c in at.code if c.value.startswith("--- drawing")), None)
+    finished = at.session_state["drawing"].finished
     check(
-        "Save log file: ratesplot_log_DATE_HHMM.txt, plain text",
-        name.startswith("ratesplot_log_") and name.endswith(".txt") and len(name) == len("ratesplot_log_2026-10-14_1015.txt")
-        and kind == "text/plain",
-        (name, kind),
+        "Save log file: ratesplot_log_DATE_HHMMZ.txt, the drawing's end in UTC (54.27), plain text",
+        name == f"ratesplot_log_{finished.tz_convert('UTC'):%Y-%m-%d_%H%M}Z.txt" and kind == "text/plain",
+        (name, kind, str(finished)),
     )
     check("Save log file: the log as shown", log is not None and data.decode("utf-8") == log + "\n", (len(data), log and len(log)))
     # 15.5: a number typed without its 0 gets it, and the address follows.
