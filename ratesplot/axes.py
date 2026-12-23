@@ -345,11 +345,12 @@ def configure_macro_axis(ax: Axes, metadata: CountryMetadata, config: PlotConfig
 
 
 class ExtraAxis(NamedTuple):
-    """An extra axis and its curve's unit (the consumer price index, batch 13.4; the population, 13.5; each its own, 14.1): the axis, its label and how its ticks are written."""
+    """An extra axis and its curve's unit (the consumer price index, batch 13.4; the population, 13.5; each its own, 14.1): the axis, its label, how its ticks are written, and the least room above and below its curves (``_log_padded_limits``)."""
 
     axes: Axes
     label: str
     tick_format: Callable[[float], str]
+    min_pad_decades: float = MACRO_MIN_PAD_DECADES
 
 
 def configure_extra_axis(ax: Axes, config: PlotConfig, extra: ExtraAxis) -> None:
@@ -382,15 +383,15 @@ def colour_axis(ax: Axes, colour: str, *, left: bool = False) -> None:
         spine.set_color(colour)
 
 
-def set_extra_ylim(ax: Axes) -> None:
-    """Pad the extra curve's range logarithmically, as the macro axis's (batch 13.4); Top and Bottom are the macro axis's alone."""
-    limits = _log_padded_limits(ax)
+def set_extra_ylim(extra: ExtraAxis) -> None:
+    """Pad the extra curve's range logarithmically, as the macro axis's (batch 13.4), by the extra axis's own least; Top and Bottom are the macro axis's alone."""
+    limits = _log_padded_limits(extra.axes, extra.min_pad_decades)
     if limits is not None:
-        ax.set_ylim(*limits)
+        extra.axes.set_ylim(*limits)
 
 
-def _log_padded_limits(ax: Axes) -> tuple[float, float] | None:
-    """The limits of a log axis drawn from its data: their range widened by ``MACRO_PAD_FRACTION`` of its decades each way (at least ``MACRO_MIN_PAD_DECADES``); None without positive data."""
+def _log_padded_limits(ax: Axes, min_pad_decades: float = MACRO_MIN_PAD_DECADES) -> tuple[float, float] | None:
+    """The limits of a log axis drawn from its data: their range widened by ``MACRO_PAD_FRACTION`` of its decades each way (at least ``min_pad_decades``); None without positive data."""
     ax.relim()
     if not ax.has_data():
         return None
@@ -399,7 +400,7 @@ def _log_padded_limits(ax: Axes) -> tuple[float, float] | None:
         # Non-positive values cannot be shown on a log axis.
         return None
     log_low, log_high = np.log10(data_ymin), np.log10(data_ymax)
-    pad = max((log_high - log_low) * MACRO_PAD_FRACTION, MACRO_MIN_PAD_DECADES)
+    pad = max((log_high - log_low) * MACRO_PAD_FRACTION, min_pad_decades)
     return 10 ** (log_low - pad), 10 ** (log_high + pad)
 
 
@@ -700,7 +701,7 @@ def apply_axes_formatting(
     currency = nation.currency if nation is not None else ""
     for extra in extra_axes:
         configure_extra_axis(extra.axes, config, extra)
-        set_extra_ylim(extra.axes)
+        set_extra_ylim(extra)
     if ax_extra is ax_macro and ax_extra is not None:
         # An extra curve the only right-axis curve: drawn as it would be with others.
         if config.has_left_axis_series:
