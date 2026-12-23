@@ -3202,13 +3202,16 @@ class PlotConfig:
         drawn"). With --fx drawn (batch 54.2) the master is the exchange
         rates' reference on every chart but its own (``fx_reference``), under
         % of GDP and with no amount drawn too: only the amounts' conversion
-        stops there (``master_for``).
+        stops there (``master_for``). So it is with a comparison drawn in it
+        (``compared_in_master``, 9.55): the nations' charts draw no amount at
+        first since 9.50, and the box was greyed, and the page's master left
+        out, under a comparison the master names the currency of.
         """
         shown = [nation for nation in NATIONS if getattr(self, nation.show_field)]
         if len(shown) < 2:
             return "only one nation's chart is drawn"
         # The exchange rates drawn: a second currency ticked (``options.fx_idle_reason``).
-        fx = self.fx and len({nation.currency for nation in shown}) > 1
+        fx = (self.fx and len({nation.currency for nation in shown}) > 1) or self.compared_in_master
         if self.relative and not fx:
             return "% of GDP is in effect, and a share of GDP is in no currency"
         if not self.has_macro_series and not fx:
@@ -3216,6 +3219,24 @@ class PlotConfig:
         if self.master_currency is not None and not any(nation.currency == self.master_currency for nation in shown):
             return f"no chart in {self.master_currency} is drawn"
         return None
+
+    @property
+    def compared_in_master(self) -> bool:
+        """Whether the comparison chart draws what a master currency names the currency of (9.55): a balance, debt, GDP or interest as amounts, or the exchange rates with no base nation (``compare.compared_currency``, ``compare.compared_fx_reference``).
+
+        Not a share of GDP, nor an amount as a share of the nations' total,
+        against a base nation or as its TTM change, each the same in any one
+        currency.
+        """
+        if not self.show_compare:
+            return False
+        measure = self.compare_measure
+        kind = compare_kind(measure)
+        if kind == "fx":
+            return self.base_nation is None
+        if kind not in ("amount", "balance") or (self.compare_units[0] and measure != "gdp"):
+            return False
+        return kind == "balance" or not (self.base_nation is not None or self.shares_of_total or self.ttm_change)
 
     def master_for(self, key: str) -> str | None:
         """Return the master currency nation ``key``'s chart is converted to, or None while it is drawn in its own (batch 30).

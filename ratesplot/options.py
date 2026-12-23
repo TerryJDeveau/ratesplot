@@ -2540,7 +2540,7 @@ def idle_option_reasons(
     return reasons
 
 
-def master_idle_reason(text: str, flags: Mapping[str, bool]) -> str | None:
+def master_idle_reason(text: str, flags: Mapping[str, bool], payloads: Mapping[str, str] | None = None) -> str | None:
     """Return why the master currency ``text`` names (blank: none chosen) changes no chart under these flags, or None when it may (batch 30).
 
     ``PlotConfig.master_brings_nothing``, on the charts the flags draw.
@@ -2550,11 +2550,14 @@ def master_idle_reason(text: str, flags: Mapping[str, bool]) -> str | None:
     (plan 30.2: "its currency is not applied while it is not drawn"), for
     which the written command line leaves it out. None where the flags
     describe no chart (-r with -p) or the text names no currency: the
-    field is then as it is.
+    field is then as it is. ``payloads``, the fields' texts: the measure
+    compared is one of them, and the comparison may be drawn in the master
+    (``PlotConfig.compared_in_master``); without them, the default measure.
     """
+    compared = (payloads or {}).get("compare-measure", "").strip()
     try:
         currency = parse_master_currency(text) if text.strip() else None
-        config = config_from_choices({}, flags)
+        config = config_from_choices({"compare-measure": compared} if compared and flags.get("compare", False) else {}, flags)
     except ValueError:
         return None
     return dataclasses.replace(config, master_currency=currency).master_brings_nothing
@@ -2870,7 +2873,7 @@ def command_line_tokens(payloads: Mapping[str, str], flags: Mapping[str, bool]) 
         del payloads["auto-refresh-minutes"]
     # The master currency where it changes no chart (batch 30): greyed, or
     # its nation unticked.
-    if payloads.get("master", "").strip() and master_idle_reason(payloads["master"], flags) is not None:
+    if payloads.get("master", "").strip() and master_idle_reason(payloads["master"], flags, payloads) is not None:
         del payloads["master"]
     # The price index seasonally adjusted where it changes no chart (batch
     # 13.4): greyed with the UK the only nation ticked, its tick kept.
