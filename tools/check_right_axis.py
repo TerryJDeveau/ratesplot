@@ -214,7 +214,8 @@ def main(argv: list[str]) -> int:
     print("The price index's last month")
     # Daily values off: since 8.11 the index is filled in day by day between its months' middles, and batch 40's
     # holding across its month is what a chart without them draws.
-    index_axis = "-u --cpi --yields:10 --no-daily"
+    # A Start given: since 54.19 a blank one moves back with the End, and a chart of 2029 holds no index.
+    index_axis = "-u --cpi --yields:10 --no-daily -s:2025-01-01"
     def last_two(end: str) -> tuple[tuple[str, str], bool]:
         """The chart's last two points on the index's line, and whether they hold one value."""
         line = next(line for line in drawn([*index_axis.split(), end])[0]["us"].axes[1].get_lines() if not line.get_label().startswith("_"))
