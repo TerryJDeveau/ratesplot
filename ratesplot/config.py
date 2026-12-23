@@ -932,6 +932,9 @@ COMPARE_OTHER_MEASURES = {
     # Named in full since batch 26.2 (Terry, 2026-11-12: "Just “Interest” is too vague"; was "Interest Outlays").
     "interest": ("amount", "TTM Interest Paid on Public Debt"),
     "population": ("count", "Population"),
+    # Batch 54.6 (Terry's request of 2026-12-15, decision 216): the population over the land area of the territory it
+    # counts (``land.LAND_AREAS``), in persons per km², on a log axis; a count too, never divided by -r or -p.
+    "density": ("count", "Population Density"),
     # Batch 54.1 (Terry's request of 2026-12-15, decision 216): the exchange rates, a curve for each currency ticked
     # (the euro once), its units per unit of the reference, the base nation's currency, else the master's, else USD
     # (decision 230: "CAD per JPY"), each at 100 on its first date in the window, on a log axis ("fx", ``compare._draw_fx``).
@@ -1256,6 +1259,7 @@ SERIES_KINDS = {
     # The extra axis.
     "price_index": SeriesKind(SMOOTH, "month"),
     "population": SeriesKind(SMOOTH),
+    "density": SeriesKind(SMOOTH),  # the population's, over a land area (batch 54.6)
     # An exchange rate (--fx, batch 14.2): a day's rate, or before FRED's daily rates a month's or a year's
     # average, each held to the next.
     "fx": SeriesKind(MARKET, held=True),
@@ -1339,6 +1343,9 @@ POPULATION_STYLE = {"color": "#b8860b", "linewidth": 2.5} | SERIES_KINDS["popula
 POPULATION_LABEL = "Population"
 POPULATION_TITLE = "Population"
 POPULATION_AXIS_LABEL = "Population (Persons, Log Scale)"
+# The population density compared (batch 54.6): the Compare tab's alone, drawn as the population is.
+DENSITY_LABEL = "Population Density"
+DENSITY_AXIS_LABEL = "Population Density (Persons per km² of Land, Log Scale)"
 # --fx (batch 14.2; Terry asked 2026-10-06): the exchange rates of the other
 # ticked nations' currencies against the chart's own, as units of each per
 # unit of the chart's currency ("CAD per USD" on the U.S. chart; decision 230,

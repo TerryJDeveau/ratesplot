@@ -852,6 +852,14 @@ CASES: dict[str, list[str]] = {
     "cmp_fx_base_jp": ["--gdp", "--debt", "--interest", "--yield", "--yields:1m,3m,1y,3y,10y,30y,r30", "--uk:yields:5y,10y,20y,r30", "--na:ca,us,gb", "--com:fx", "--base:jp", "-l", "-s:2010"],
     "cmp_fx_ttm_base": ["--gdp", "--debt", "--interest", "--yield", "--yields:1m,3m,1y,3y,10y,30y,r30", "--uk:yields:5y,10y,20y,r30", "--aus:yields:2y,3y,10y", "--na:ca,us,gb,de,au", "--com:fx", "--ttm", "--base:gb", "-l", "-s:2012"],
     "cmp_fx_us": ["--no-label", "--gdp", "--debt", "--interest", "--yield", "--yields:1m,3m,1y,3y,10y,30y,r30", "--na:us", "--com:fx", "-s:2015"],
+    # Batch 54.6: the population density compared: every nation, its line labels; from 1700 with the segments, over the
+    # UK's steps of 1801 and 1922 (the denser Ireland in, then out) and Canada's of 1949; against a base over Germany's of
+    # 1990 and the U.S.' of 1960; its TTM changes; two nations carried on to today.
+    "cmp_density_l": ["--na:ca,us,gb,de,fr,pt,it,es,nl,jp,au,fi,ie,dk,no", "--com:density", "-l", "-s:1960"],
+    "cmp_density_old_reg": ["--na:ca,gb", "--com:density", "--reg", "-s:1700"],
+    "cmp_density_base_us": ["--na:ca,gb,de", "--com:density", "--base:us", "-l", "-s:1947"],
+    "cmp_density_ttm": ["--na:ca,us,de,no", "--com:density", "--ttm", "-l", "-s:1985"],
+    "cmp_density_short": ["--na:fr,no", "--com:density", "-s:2015"],
     # Batch 54.5 (a): the made-up real rates compared; t10 for every nation with a target (the U.S., the UK and Germany
     # too, Denmark left off), the years to come in finer dots at one target or at each bank's, a base, the TTM change.
     "cmp_t10_all": ["--gdp", "--debt", "--interest", "--yield", "--yields:1m,3m,1y,3y,10y,30y,r30", "--uk:yields:5y,10y,20y,r30", "--aus:yields:2y,3y,10y", "--na:ca,us,gb,de,fr,jp,au,dk,no", "--com:t10", "-l", "-s:2000"],

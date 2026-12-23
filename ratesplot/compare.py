@@ -25,6 +25,11 @@ charts (``axes.apply_axes_formatting``, ``legend.finish_legend_and_title``,
 charts' own, kept for the drawing by the window and the page, so the chart
 asks no source for anything new.
 
+The population density (batch 54.6, ``_as_density``) is the population's
+curve over the land area of the territory it counts, a cited table
+(``land.LAND_AREAS``) that asks no source either: it steps where the
+territory changes, as the population does.
+
 What a nation's chart chooses for itself (its panel: its terms, its limits,
 its levels) does not reach this chart, which compares one measure on the
 choices shared by every chart. Min, Max, Top and Bottom are the nations', so
@@ -115,6 +120,8 @@ from .config import (
     CURRENCY_SYMBOLS,
     DATE_COLUMN,
     DE,
+    DENSITY_AXIS_LABEL,
+    DENSITY_LABEL,
     DK,
     NO,
     ES,
@@ -163,12 +170,13 @@ from .config import (
     nation_by_key,
     years_to_come_label,
 )
-from .export import FX_AXIS_PREFIX, YIELD_AXIS, mark_amounts_currency, mark_dates_only, mark_price_base, mark_series, series_of
+from .export import DENSITY_AXIS, FX_AXIS_PREFIX, YIELD_AXIS, mark_amounts_currency, mark_dates_only, mark_price_base, mark_series, series_of
 from .frames import filter_to_date_range
 from .fx import fred_ahead_for, rate, units_per_unit
 from .hover import attach as attach_hover
 from .hover import remark as remark_reading
 from .hover import rounded
+from .land import population_density
 from .latest import PROJECTION_ATTR, QUOTE_TIME_ATTR
 from .legend import finish_legend_and_title
 from .measures import PRICE_BASE_ATTR
@@ -823,12 +831,27 @@ def _rebased(drawn: list[_Drawn]) -> str | None:
     return str((np.datetime64(get_epoch(), "s") + np.timedelta64(seconds, "s")).astype("datetime64[D]"))
 
 
+def _as_density(extra: ExtraCurve, nation: Nation) -> ExtraCurve:
+    """The population's curve ``extra`` as the nation's density (batch 54.6): its estimates, and its projection, over the land area of the territory each counts (``land.population_density``)."""
+    return replace(
+        extra,
+        values=population_density(nation.key, extra.values),
+        label=DENSITY_LABEL,
+        title=DENSITY_LABEL,
+        axis_label=DENSITY_AXIS_LABEL,
+        export_axis=DENSITY_AXIS,
+        kind="density",
+    )
+
+
 def _draw_count(ax: Axes, macro: pd.DataFrame, own: PlotConfig, nation: Nation) -> tuple[_Drawn | None, ExtraCurve | None]:
-    """The population, by ``plotting.add_macro_line``, as the nation's chart draws it on its extra axis (``plotting.extra_points``): through its points, filled in with daily values, carried on to today faint (batch 43.1)."""
+    """The population or its density (batch 54.6), by ``plotting.add_macro_line``, as the nation's chart draws it on its extra axis (``plotting.extra_points``): through its points, filled in with daily values, carried on to today faint (batch 43.1)."""
     # The solo config draws the measure's curve alone, so the nation's extra axes hold that one (batch 14.1).
     extra: ExtraCurve | None = next(iter(macro.attrs.get(EXTRA_CURVES_ATTR, ())), None)
     if extra is None:
         return None, None
+    if own.compare_measure == "density":
+        extra = _as_density(extra, nation)
     frame = pd.DataFrame({DATE_COLUMN: extra.values.index, extra.label: extra.values.to_numpy()})  # its figures, --reg's
     in_range, drawn_from = extra_points(extra, own)
     line = add_macro_line(
