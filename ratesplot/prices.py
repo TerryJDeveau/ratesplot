@@ -86,6 +86,7 @@ from .config import (
 from .de_data import fetch_de_consumer_prices
 from .euro_data import EUROSTAT_NATIONS, fetch_consumer_prices
 from .au_data import fetch_consumer_prices as au_consumer_prices
+from .http import downloads_of
 from .jp_data import fetch_consumer_prices as jp_consumer_prices
 from .uk_archive_data import EMBEDDED_UK_CPI_HISTORY
 from .uk_data import UK_CPI_SERIES, UK_INFLATION_SERIES, ons_series
@@ -191,16 +192,18 @@ def consumer_prices(country: str, *, adjusted: bool = False) -> pd.Series:
     year cancels. ``adjusted``: the seasonally adjusted index (13.4), for a
     nation of ``SEASONALLY_ADJUSTED_NATIONS`` only (a ValueError for the UK).
     """
-    if not adjusted:
-        reader = {
-            "us": us_consumer_prices, "cdn": cdn_consumer_prices, "uk": uk_consumer_prices, "de": fetch_de_consumer_prices,
-            **_EURO_READERS, "jp": jp_consumer_prices, "au": au_consumer_prices,
-        }
-        return _by_month(reader[country]())
-    if country not in SEASONALLY_ADJUSTED_NATIONS:
+    if adjusted and country not in SEASONALLY_ADJUSTED_NATIONS:
         raise ValueError(f"{country}: no seasonally adjusted consumer price index is published")
-    reader = {"us": us_consumer_prices, "cdn": cdn_consumer_prices, "de": fetch_de_consumer_prices}
-    return _by_month(reader[country](adjusted=True))
+    # Named for the message log as --inflation's are (``rates.rate_curves``); the Eurostat nations' readers name their own.
+    with downloads_of(f"{nation_by_key(country).adjective} consumer prices"):
+        if not adjusted:
+            reader = {
+                "us": us_consumer_prices, "cdn": cdn_consumer_prices, "uk": uk_consumer_prices, "de": fetch_de_consumer_prices,
+                **_EURO_READERS, "jp": jp_consumer_prices, "au": au_consumer_prices,
+            }
+            return _by_month(reader[country]())
+        reader = {"us": us_consumer_prices, "cdn": cdn_consumer_prices, "de": fetch_de_consumer_prices}
+        return _by_month(reader[country](adjusted=True))
 
 
 def uk_inflation() -> pd.Series:

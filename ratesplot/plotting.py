@@ -1850,7 +1850,9 @@ def _euro_preparer(
         _warn_no_yields(key, config)
         _note_gross_debt_drawn(key, config)
         warn_series_coverage(config.start, inputs_earliest(key, config))
-        yields = with_made_up_rates(fetch_yields(nation, market_config(key, config)), key, config)
+        with downloads_of(f"{nation.adjective} yields"):  # several sources' for some (France's, Spain's)
+            yields = fetch_yields(nation, market_config(key, config))
+        yields = with_made_up_rates(yields, key, config)
         rates = rate_curves(key, yields, config)
         warn_series_coverage(config.start, {curve.label: curve.first for curve in rates if not curve.spread})
         if _levels_drawn(key, config):

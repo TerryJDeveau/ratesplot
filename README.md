@@ -335,6 +335,8 @@ asked again and when a source is asked nothing more, against a server on the sam
 exactly where a control is greyed, and
 `check_baked.py`, the built-in history's files and how a drawing joins them to what it asks for;
 `check_ecb.py`, how the ECB is asked and what the daily job does when it does not answer;
+`check_none_drawn.py`, which charts warn of a curve they do not draw; `check_log_names.py`, every download a
+drawing makes named in the message log;
 `run_checks.py`, all of them side by side in one bounded pool;
 `temp_folders.py`, which the checks that make folders in Temp use, removing them as they end,
 and `check_temp_folders.py`, its check)

@@ -61,6 +61,7 @@ def jobs(log: Path, main: str, cli_before: Path | None, cache: Path, against: Pa
     found += [(name, 1, None, [f"check_{name}.py"]) for name in SMALL]
     found.append(("fx_after", 1, None, ["check_fx_after_fred.py"]))
     found.append(("help", 8, None, ["check_help.py"]))  # a pool of ten processes of its own
+    found.append(("log_names", 8, None, ["check_log_names.py"]))  # a pool of eight
     return found
 
 

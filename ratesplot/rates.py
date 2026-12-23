@@ -1529,11 +1529,17 @@ def policy_target_last(country: str) -> pd.Timestamp | None:
     target has no values.
     """
     today = pd.Timestamp.today().normalize()
-    if country in _ANNOUNCING:
-        values, _first = _announced_values(country, _ANNOUNCING[country].published(), today + _TARGET_LOOK_AHEAD)
-        return None if values.empty else values.index[-1]
-    curve = _POLICY_TARGETS[country]()
+    with downloads_of(_policy_downloads(country)):  # the first to ask for them with a blank End, before ``rate_curves`` (54.24)
+        if country in _ANNOUNCING:
+            values, _first = _announced_values(country, _ANNOUNCING[country].published(), today + _TARGET_LOOK_AHEAD)
+            return None if values.empty else values.index[-1]
+        curve = _POLICY_TARGETS[country]()
     return None if curve is None or curve.values.empty else curve.values.index[-1]
+
+
+def _policy_downloads(country: str) -> str:
+    """The message log's name for the downloads of nation ``country``'s policy rates and its bank's announcements."""
+    return f"{nation_by_key(country).adjective} policy rate"
 
 
 def us_rate_series(config: PlotConfig) -> list[tuple[str, bool]]:
@@ -1561,7 +1567,7 @@ def rate_curves(country: str, yields: pd.DataFrame, config: PlotConfig) -> list[
     if config.policy_rates and not config.policy_terms:
         warn_none_drawn(country, "policy rate", f"none of its policy terms ({','.join(POLICY_TERMS)}) is chosen")
     elif config.policy_rates:
-        with downloads_of(f"{adjective} policy rate"):
+        with downloads_of(_policy_downloads(country)):
             # The market rate first, so the target's steps are drawn over its
             # daily moves (the legend lists the target first); drawn as the
             # policy rate was before batch 9.1 when it is drawn alone.
