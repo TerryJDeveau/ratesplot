@@ -14,7 +14,8 @@ on 127.0.0.1 answers each address as its path says, and counts the requests it r
   hang     the connection held open, never answered (the program's timeout ends it);
   bad      a one-column CSV, which FRED's reader refuses;
   429      Too Many Requests (9.14);
-  challenge  Cloudflare's: a 403 whose Cf-Mitigated header says "challenge" (9.15).
+  challenge  Cloudflare's: a 403 whose Cf-Mitigated header says "challenge" (9.15);
+  slow     ok's CSV after half a second, slow404 not found after it (54.23).
 
 Each kind is asked through ``http.canadian_get`` (requests, as every source but FRED) and
 ``http.fetch_fred_csv`` (urllib, FRED's), and a refused connection (a port nothing listens
@@ -35,7 +36,11 @@ Then, with downloads kept: a drawing that serves a download again ends with "Reu
 earlier download, the oldest from YYYY-MM-DD HH:MM:SS UTC", the date always given, today's
 too (batch 24.3, Terry 2026-10-24: a saved log reads right where the date changed).
 
-Last, the Banque de France's Webstat (9.14, ``http.webstat_get``), the server standing in for
+Then a request asked by eight threads at once, as the euro area's nations ask the ECB's one policy rate (54.23,
+decision 233): one request, its answer or its failure every thread's, one line in the log; an interrupted thread's
+request made by the next.
+
+Then the Banque de France's Webstat (9.14, ``http.webstat_get``), the server standing in for
 it: without a key nothing is asked; a key is sent in the request's header and the answer
 returned without its request, so no copy of it holds the key; a 429 is the host not
 answering, asked nothing more in the drawing, and marks it down until its day (UTC) ends,
@@ -163,6 +168,9 @@ class Server:
         elif kind == "bake":  # GitHub's copy of the daily bake (9.48)
             body = self.bakes.get(path.removeprefix("/bake/").removesuffix(".csv"))
             self._send(connection, "200 OK" if body is not None else "404 Not Found", body or b"404: Not Found", "text/plain; charset=utf-8")
+        elif kind in ("slow", "slow404"):  # long enough for every thread to ask meanwhile (54.23)
+            time.sleep(0.5)
+            self._send(connection, *(("200 OK", b"observation_date,X\n2026-01-01,1.5\n") if kind == "slow" else ("404 Not Found", b"")))
         elif kind in ("404", "503", "429"):
             self._send(connection, {"404": "404 Not Found", "503": "503 Service Unavailable",
                                     "429": "429 Too Many Requests"}[kind], b"")
@@ -315,6 +323,54 @@ def check_reused_line(server: Server) -> None:
                   printed.getvalue().strip())
     finally:
         http._download_cache = None
+
+
+def check_shared(server: Server) -> None:
+    """A request eight threads ask at once is made once, and each takes its answer or its failure (54.23)."""
+    tasks = 8
+
+    def drawn(kind: str) -> tuple[int, list[object], int, int]:
+        """Eight tasks of one drawing asking ``kind``: the requests received, each task's outcome, the log's lines, the requests timed."""
+        before = server.asked[kind]
+        printed = io.StringIO()
+        with contextlib.redirect_stdout(printed), http.drawing_downloads() as drawing:
+            outcomes = http.in_parallel([lambda: via_requests(server.url(kind))] * tasks)
+        return server.asked[kind] - before, outcomes, printed.getvalue().count(" -> "), len(drawing.requests)
+
+    for kept in (True, False):  # the downloads kept, and not (a command line with -s)
+        if kept:
+            http.enable_download_cache()
+        try:
+            asked, outcomes, lines, timed = drawn("slow")
+        finally:
+            http._download_cache = None
+        texts = {getattr(outcome, "text", repr(outcome)) for outcome in outcomes}
+        check(f"{tasks} threads asking one address at once, the downloads {'kept' if kept else 'not kept'}: one request, "
+              "one answer, one line, timed once", (asked, len(texts), lines, timed) == (1, 1, 1, 1) and "1.5" in texts.pop(),
+              (asked, lines, timed))
+    asked, outcomes, lines, _timed = drawn("slow404")
+    check("... its failure shared too: one request, each thread refused, one line",
+          (asked, lines) == (1, 1) and all("404" in str(outcome) for outcome in outcomes), (asked, lines, str(outcomes[0])))
+
+    begun, calls = threading.Event(), []
+
+    def interrupted() -> str:
+        calls.append("interrupted")
+        begun.set()
+        time.sleep(0.3)
+        raise KeyboardInterrupt
+
+    def first() -> None:
+        with contextlib.suppress(KeyboardInterrupt):
+            http._cached(("test", server.url("interrupted")), interrupted)
+
+    thread = threading.Thread(target=first)
+    thread.start()
+    begun.wait(TIMEOUT)
+    answer = http._cached(("test", server.url("interrupted")), lambda: calls.append("asked again") or "answer")
+    thread.join()
+    check("... a thread interrupted in its request: the one waiting asks", (answer, calls) == ("answer", ["interrupted", "asked again"]), calls)
+    check("... nothing left under way", not http._under_way, list(http._under_way))
 
 
 def check_webstat(server: Server) -> None:
@@ -530,6 +586,7 @@ def main() -> int:
     check_retries(server)
     check_hosts(server, Server())
     check_reused_line(server)
+    check_shared(server)
     check_webstat(server)
     http.fred_api_key = machine_key
     check_fred_api(server)

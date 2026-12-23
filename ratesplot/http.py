@@ -1099,12 +1099,99 @@ def stand_in_asked(host: str, label: str, said: str) -> None:
         drawing.fallback(source_name(host), why).stand_ins[label] = said
 
 
+# ---------------------------------------------------------------------------
+# A request another thread is making (batch 54.23)
+# ---------------------------------------------------------------------------
+# Terry's log of 2026-12-20 named the ECB's main refinancing rate eight times
+# in one drawing: the euro area's nations, prepared side by side, each asked
+# for it before the first one's answer was kept (decision 233, "54.23 One
+# shared request"). So a thread asking for what another is downloading waits
+# for that download and takes its answer, or its failure, as if it had found
+# the download kept, or failed, a moment later: no request of its own, no
+# line in the log, no time for the wait line. The harnesses' stand-ins for
+# ``_cached`` do not do this.
+
+
+@dataclass(eq=False)
+class _UnderWay:
+    """A download one thread is making (``_cached``), for the threads asking the same request meanwhile."""
+
+    ended: threading.Event = field(default_factory=threading.Event)
+    answer: tuple[object] | None = None  # what it brought (None among the answers: a 404 asked for with ``missing_ok``)
+    failure: Exception | None = None  # why it brought nothing; neither, its thread was interrupted
+
+
+_under_way: dict[tuple, _UnderWay] = {}  # by request; read and written under ``_download_cache_lock``
+
+
+def _begun_or_joined(key: tuple) -> tuple[_UnderWay, bool]:
+    """``key``'s download, and whether the calling thread is to make it: begun for this thread, or another's once it has ended.
+
+    Called outside any host's turn (``host_turn``), so the thread waited for
+    can always take its own.
+    """
+    while True:
+        with _download_cache_lock:
+            under_way = _under_way.get(key)
+            if under_way is None:
+                under_way = _under_way[key] = _UnderWay()
+                return under_way, True
+        under_way.ended.wait()
+        if under_way.answer is not None or under_way.failure is not None:
+            return under_way, False
+
+
+def _kept_download(key: tuple) -> tuple[object] | None:
+    """``(the download,)`` this process keeps for ``key``, if it is young enough, counted for the message log; None without one."""
+    with _download_cache_lock:
+        if _download_cache is not None and key in _download_cache:
+            fetched_at, fetched_wall, result = _download_cache[key]
+            if _download_cache_max_age is None or time.monotonic() - fetched_at <= _download_cache_max_age:
+                _note_reused(key, fetched_at, fetched_wall)
+                return (result,)
+    return None
+
+
+def _failed_before(key: tuple) -> Exception | None:
+    """Why ``key`` is not to be asked: its own failure in the drawing under way, its host's, or its host's mark for the day; None if it may be."""
+    drawing = getattr(_log_state, "drawing", None)
+    host = host_of(key)
+    if drawing is not None:
+        failure = drawing.failed.get(key) or drawing.unavailable.get(host)
+        if failure is not None:
+            return failure
+    # Failed today's check (batch 49), or said 429 (9.14): not asked before the day ends.
+    return _checked_down(host) if host in DAILY_CHECKED_HOSTS or host in RATE_LIMITED_HOSTS else None
+
+
+def _downloaded(key: tuple, download: Callable[[], T]) -> T:
+    """Make ``key``'s request (``_cached``): its time noted for the wait line, its answer kept on disk (the last good copies) and in this process."""
+    drawing = getattr(_log_state, "drawing", None)
+    began = time.monotonic()
+    turns_before = getattr(_log_state, "turns", 0.0)
+    _log_state.share = None
+    result = download()
+    if drawing is not None:
+        seconds = time.monotonic() - began - (getattr(_log_state, "turns", 0.0) - turns_before)
+        # A series of FRED's asked with others (batch 54.8 (a)): its share of the request's time, the same for each.
+        share = _log_state.share
+        drawing.requests.append((getattr(_log_state, "nation", None), key, seconds if share is None else share))
+        if share is not None:
+            drawing.together[key] = _log_state.together
+    if _copies_folder is not None and result is not None:  # None: a 404 asked for with missing_ok
+        _keep_copy(key, result)
+    with _download_cache_lock:
+        if _download_cache is not None:
+            _download_cache[key] = (time.monotonic(), time.time(), result)
+    return result
+
+
 def _cached(key: tuple, download: Callable[[], T]) -> T:
     """Return the cached result for ``key``, downloading it first if needed (or if caching is off).
 
-    A result older than the cache's age limit is downloaded again. Two threads
-    asking for the same missing key at once both download it; the later one's
-    result is kept. That costs a duplicate download, never a wrong result.
+    A result older than the cache's age limit is downloaded again. Of threads
+    asking for the same missing key at once, one downloads it and the others
+    take its answer or its failure (batch 54.23, above).
     A result served again is counted for the message log (``_note_reused``);
     ``download`` logs a real one itself (``log_download``), so the harnesses'
     stand-ins for this function log what they really download, and nothing else.
@@ -1133,12 +1220,9 @@ def _cached(key: tuple, download: Callable[[], T]) -> T:
         drawing.asked.setdefault(nation, set()).add(key)
     if getattr(_log_state, "fresh", 0):
         _fresh_keys.add(key)
-    with _download_cache_lock:
-        if _download_cache is not None and key in _download_cache:
-            fetched_at, fetched_wall, result = _download_cache[key]
-            if _download_cache_max_age is None or time.monotonic() - fetched_at <= _download_cache_max_age:
-                _note_reused(key, fetched_at, fetched_wall)
-                return result  # type: ignore[return-value]
+    kept_now = _kept_download(key)
+    if kept_now is not None:
+        return kept_now[0]  # type: ignore[return-value]
     young = _young_copy(key)
     if young is not None:  # batch 54.8 (b): kept, as if downloaded when it was, so it ages as it would have
         fetched_wall, result = young
@@ -1147,49 +1231,45 @@ def _cached(key: tuple, download: Callable[[], T]) -> T:
             if _download_cache is not None:
                 _download_cache[key] = (time.monotonic() - max(time.time() - fetched_wall, 0.0), fetched_wall, result)
         return result  # type: ignore[return-value]
-    host = host_of(key)
-    earlier = drawing.failed.get(key) if drawing is not None else None
-    if earlier is None and drawing is not None:
-        earlier = drawing.unavailable.get(host)
-    if earlier is None and (host in DAILY_CHECKED_HOSTS or host in RATE_LIMITED_HOSTS):
-        earlier = _checked_down(host)  # failed today's check (batch 49), or said 429 (9.14): not asked before the day ends
-    try:
-        if earlier is not None:
-            # With this call's traceback only: the object is the one raised before, whose
-            # traceback (the first pass's, perhaps another thread's) each raise would extend.
-            raise earlier.with_traceback(None)
-        began = time.monotonic()
-        turns_before = getattr(_log_state, "turns", 0.0)
-        _log_state.share = None
-        result = download()
-        if drawing is not None:
-            seconds = time.monotonic() - began - (getattr(_log_state, "turns", 0.0) - turns_before)
-            # A series of FRED's asked with others (batch 54.8 (a)): its share of the request's time, the same for each.
-            share = _log_state.share
-            drawing.requests.append((nation, key, seconds if share is None else share))
-            if share is not None:
-                drawing.together[key] = _log_state.together
-    except Exception as failure:
-        if drawing is not None:
-            drawing.failed[key] = failure
-        if earlier is None and host in DAILY_CHECKED_HOSTS and _the_hosts_failure(_url_of(key), failure):
-            _mark_down_today(host, failure)  # the day's check failed (batch 49)
-        elif earlier is None and host in RATE_LIMITED_HOSTS and _too_many_requests(failure):
-            _mark_down_today(host, failure)  # its quota spent (9.14): nothing more asked of it today
-        if getattr(_log_state, "ahead", False):
-            raise  # asked ahead of its reading (``fetch_fred_together``): the reading draws its copy, and names it
-        kept = _last_good_copy(key) if _copies_folder is not None else None
-        if kept is None:
-            raise
-        fetched_wall, copy = kept
-        _copy_used(key, fetched_wall, failure)
-        return copy  # type: ignore[return-value]
-    if _copies_folder is not None and result is not None:  # None: a 404 asked for with missing_ok
-        _keep_copy(key, result)
-    with _download_cache_lock:
-        if _download_cache is not None:
-            _download_cache[key] = (time.monotonic(), time.time(), result)
-    return result
+    earlier = _failed_before(key)
+    first_met = False  # a failure of this thread's own request, which keeps its traceback
+    if earlier is None:
+        under_way, to_make = _begun_or_joined(key)
+        if to_make:
+            try:
+                under_way.answer = _kept_download(key)  # both looks again: another thread's may have ended since
+                under_way.failure = _failed_before(key) if under_way.answer is None else None
+                if under_way.answer is None and under_way.failure is None:
+                    under_way.answer = (_downloaded(key, download),)
+            except Exception as failure:
+                under_way.failure = failure
+                first_met = True
+                if drawing is not None:
+                    drawing.failed[key] = failure  # before it is let go, so no thread of the drawing asks again
+                host = host_of(key)
+                if host in DAILY_CHECKED_HOSTS and _the_hosts_failure(_url_of(key), failure):
+                    _mark_down_today(host, failure)  # the day's check failed (batch 49)
+                elif host in RATE_LIMITED_HOSTS and _too_many_requests(failure):
+                    _mark_down_today(host, failure)  # its quota spent (9.14): nothing more asked of it today
+            finally:
+                with _download_cache_lock:
+                    del _under_way[key]
+                under_way.ended.set()
+        if under_way.answer is not None:
+            return under_way.answer[0]  # type: ignore[return-value]
+        assert under_way.failure is not None
+        earlier = under_way.failure
+    if drawing is not None:
+        drawing.failed[key] = earlier  # its host's too, or that of another drawing's request joined
+    # Asked ahead of its reading (``fetch_fred_together``), it has no copy here: the reading draws its copy, and names it.
+    kept = _last_good_copy(key) if _copies_folder is not None and not getattr(_log_state, "ahead", False) else None
+    if kept is None:
+        # One met before is raised with this call's traceback only: the object is the one raised
+        # then, whose traceback (perhaps another thread's) each raise would extend.
+        raise earlier if first_met else earlier.with_traceback(None)
+    fetched_wall, copy = kept
+    _copy_used(key, fetched_wall, earlier)
+    return copy  # type: ignore[return-value]
 
 
 def host_of(key: tuple) -> str:
