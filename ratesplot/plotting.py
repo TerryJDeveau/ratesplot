@@ -1801,6 +1801,11 @@ def _population(population: pd.Series | None, config: PlotConfig) -> tuple[pd.Se
     return project_series(population, config, "population", "the population")
 
 
+def _projection_notes(macro: pd.DataFrame) -> dict[str, object]:
+    """What ``project_to_now`` recorded of ``macro``'s projections in its ``attrs``, for the frame in the chart's measure (``express``) to keep."""
+    return {name: macro.attrs[name] for name in (PROJECTION_ATTR, STEERED_ATTR) if name in macro.attrs}
+
+
 def _payments(key: str, config: PlotConfig) -> pd.DataFrame | None:
     """Nation ``key``'s balance of payments pair (--payments, batch 23; ``payments.fetch_payments``), date-indexed; None without --payments or where it is not drawn.
 
@@ -1855,15 +1860,13 @@ def prepare_cdn(config: PlotConfig) -> tuple[pd.DataFrame, pd.DataFrame, list[Ra
     macro = project_to_now(
         align_cdn_macro(yields, series, config), observed, config, history, market, trade=trade_for_projection("cdn", config)
     )
-    projected = macro.attrs.get(PROJECTION_ATTR, {})
-    steered = macro.attrs.get(STEERED_ATTR, [])
+    projection = _projection_notes(macro)
     population, population_from = _population(fetch_cdn_population() if config.per_capita or config.population else None, config)
     yields.attrs[QUOTE_TIME_ATTR] = quote_time
     prices, prices_from = _consumer_prices("cdn", config)
     expressed = express(macro, config, CDN, population, prices, prices_through=prices_from)
-    expressed.attrs[PROJECTION_ATTR] = projected
+    expressed.attrs.update(projection)
     expressed.attrs[EXTRA_CURVES_ATTR] = _extra_curves("cdn", config, population, population_from)
-    expressed.attrs[STEERED_ATTR] = steered
     return yields, expressed, rates
 
 
@@ -1928,17 +1931,15 @@ def prepare_us(config: PlotConfig) -> tuple[pd.DataFrame, pd.DataFrame, list[Rat
     macro = fetch_us_macro(
         config, last_yield_date, None if payments is None else payments.reset_index(), trade_for_projection("us", config)
     )
-    projected = macro.attrs.get(PROJECTION_ATTR, {})
-    steered = macro.attrs.get(STEERED_ATTR, [])
+    projection = _projection_notes(macro)
     if not macro.empty:
         macro = macro.loc[macro[DATE_COLUMN] <= config.end]
     population, population_from = _population(fetch_us_population() if config.per_capita or config.population else None, config)
     yields.attrs[QUOTE_TIME_ATTR] = quote_time
     prices, prices_from = _consumer_prices("us", config)
     expressed = express(macro, config, US, population, prices, prices_through=prices_from)
-    expressed.attrs[PROJECTION_ATTR] = projected
+    expressed.attrs.update(projection)
     expressed.attrs[EXTRA_CURVES_ATTR] = _extra_curves("us", config, population, population_from)
-    expressed.attrs[STEERED_ATTR] = steered
     return yields, expressed, rates
 
 
@@ -1976,15 +1977,13 @@ def prepare_uk(config: PlotConfig) -> tuple[pd.DataFrame, pd.DataFrame, list[Rat
         aligned.loc[aligned[UK.debt_column].notna(), UK.federal_debt_column] = np.nan
     # The current account's credits and debits steered by trade, which the monthly trade release gives a quarter sooner.
     macro = project_to_now(aligned, observed, config, history, trade=trade_for_projection("uk", config))
-    projected = macro.attrs.get(PROJECTION_ATTR, {})
-    steered = macro.attrs.get(STEERED_ATTR, [])
+    projection = _projection_notes(macro)
     population, population_from = _population(fetch_uk_population() if config.per_capita or config.population else None, config)
     yields.attrs[QUOTE_TIME_ATTR] = quote_time
     prices, prices_from = _consumer_prices("uk", config)
     expressed = express(macro, config, UK, population, prices, prices_through=prices_from)
-    expressed.attrs[PROJECTION_ATTR] = projected
+    expressed.attrs.update(projection)
     expressed.attrs[EXTRA_CURVES_ATTR] = _extra_curves("uk", config, population, population_from)
-    expressed.attrs[STEERED_ATTR] = steered
     return yields, expressed, rates
 
 
@@ -2017,7 +2016,7 @@ def prepare_de(config: PlotConfig) -> tuple[pd.DataFrame, pd.DataFrame, list[Rat
     history = pd.concat(parts, axis=1) if parts else pd.DataFrame()
     aligned = align_macro(yields, series, config)
     macro = project_to_now(aligned, observed, config, history)
-    projected = macro.attrs.get(PROJECTION_ATTR, {})
+    projection = _projection_notes(macro)
     population, population_from = _population(fetch_de_population() if config.per_capita or config.population else None, config)
     yields.attrs[QUOTE_TIME_ATTR] = quote_time
     # West Germany's GDP and debt and the population drawn cover other territories before 1960 and at unification (batch 16);
@@ -2025,7 +2024,7 @@ def prepare_de(config: PlotConfig) -> tuple[pd.DataFrame, pd.DataFrame, list[Rat
     own_populations = west_german_own_populations(population) if config.per_capita else None
     prices, prices_from = _consumer_prices("de", config)
     expressed = express(macro, config, DE, population, prices, own_populations, prices_through=prices_from)
-    expressed.attrs[PROJECTION_ATTR] = projected
+    expressed.attrs.update(projection)
     expressed.attrs[EXTRA_CURVES_ATTR] = _extra_curves("de", config, population, population_from)
     return yields, expressed, rates
 
@@ -2064,12 +2063,12 @@ def _euro_preparer(
         history = pd.concat(parts, axis=1) if parts else pd.DataFrame()
         aligned = align_macro(yields, series, config)
         macro = project_to_now(aligned, observed, config, history)
-        projected = macro.attrs.get(PROJECTION_ATTR, {})
+        projection = _projection_notes(macro)
         population, population_from = _population(fetch_population(nation) if config.per_capita or config.population else None, config)
         yields.attrs[QUOTE_TIME_ATTR] = None
         prices, prices_from = _consumer_prices(key, config)
         expressed = express(macro, config, metadata, population, prices, None, prices_through=prices_from)
-        expressed.attrs[PROJECTION_ATTR] = projected
+        expressed.attrs.update(projection)
         expressed.attrs[EXTRA_CURVES_ATTR] = _extra_curves(key, config, population, population_from)
         return yields, expressed, rates
 
@@ -2119,12 +2118,12 @@ def prepare_jp(config: PlotConfig) -> tuple[pd.DataFrame, pd.DataFrame, list[Rat
     history = pd.concat(parts, axis=1) if parts else pd.DataFrame()
     aligned = align_macro(yields, series, config)
     macro = project_to_now(aligned, observed, config, history)
-    projected = macro.attrs.get(PROJECTION_ATTR, {})
+    projection = _projection_notes(macro)
     population, population_from = _population(jp_data.fetch_population() if config.per_capita or config.population else None, config)
     yields.attrs[QUOTE_TIME_ATTR] = None
     prices, prices_from = _consumer_prices("jp", config)
     expressed = express(macro, config, JP, population, prices, None, prices_through=prices_from)
-    expressed.attrs[PROJECTION_ATTR] = projected
+    expressed.attrs.update(projection)
     expressed.attrs[EXTRA_CURVES_ATTR] = _extra_curves("jp", config, population, population_from)
     return yields, expressed, rates
 
@@ -2155,12 +2154,12 @@ def prepare_au(config: PlotConfig) -> tuple[pd.DataFrame, pd.DataFrame, list[Rat
     history = pd.concat(parts, axis=1) if parts else pd.DataFrame()
     aligned = align_macro(yields, series, config)
     macro = project_to_now(aligned, observed, config, history)
-    projected = macro.attrs.get(PROJECTION_ATTR, {})
+    projection = _projection_notes(macro)
     population, population_from = _population(au_data.fetch_population() if config.per_capita or config.population else None, config)
     yields.attrs[QUOTE_TIME_ATTR] = None
     prices, prices_from = _consumer_prices("au", config)
     expressed = express(macro, config, AU, population, prices, None, prices_through=prices_from)
-    expressed.attrs[PROJECTION_ATTR] = projected
+    expressed.attrs.update(projection)
     expressed.attrs[EXTRA_CURVES_ATTR] = _extra_curves("au", config, population, population_from)
     return yields, expressed, rates
 
