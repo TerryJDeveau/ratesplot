@@ -390,6 +390,11 @@ def parse_payments_items(spec: str) -> tuple[str, ...]:
     return (chosen[0],)
 
 
+# The leading parts "debt" alone began with until batch 54.6 added "density": still the debt's, so that a line written
+# before 9.55 draws what it drew.
+_COMPARE_DEBT_KEPT = ("d", "de")
+
+
 def parse_compare_measure(spec: str) -> tuple[str, ...]:
     """Parse ``--compare:MEASURE`` (batch 26): one measure of ``config.COMPARE_MEASURES``, a yield term or a name.
 
@@ -414,6 +419,8 @@ def parse_compare_measure(spec: str) -> tuple[str, ...]:
         if match and match.group(1) and match.group(3) == "y":
             term = f"{match.group(1)}{int(match.group(2))}"
         matches = [term] if term in COMPARE_MEASURES else [name for name in COMPARE_OTHER_MEASURES if name.startswith(item)]
+        if item in _COMPARE_DEBT_KEPT:
+            matches = ["debt"]
         if len(matches) != 1:
             raise ValueError(
                 f"invalid --compare measure {item!r}: use a yield term (10y, 2y, r10, t10, i10 ...), "
@@ -1116,6 +1123,7 @@ _COMPARE_CHOICES = (
         ("policy", "Policy rate"), ("mortgage", "Mortgage rate"), ("inflation", "Inflation"),
         ("cpi", "Consumer price index"), ("debt", "Public debt"), ("gdp", "TTM GDP"),
         ("interest", "TTM interest paid on public debt"), ("population", "Population"),
+        ("density", "Population density"),  # batch 54.6
         ("fx", "Exchange rates"),  # batch 54.1
     )),
     # Batch 47.4: the balance of payments' two balances under a heading of their own, as the nations' charts offer the pair.
@@ -1302,7 +1310,7 @@ OPTIONS: tuple[Option, ...] = (
         "compare-measure", Kind.VALUE, ("compare_measures",), "compare", "--compare:MEASURE / --com:MEASURE",
         "the measure compared, one at a time: a\nyield term (10y, the default; 2y, r10,\n"
         "t10, i10 ...), a spread (10y-2y ...),\npolicy, mortgage, inflation, cpi, debt,\n"
-        "gdp, interest, population, fx, current\nor trade; -r, -p and --constant act on\n"
+        "gdp, interest, population, density, fx,\ncurrent or trade; -r, -p and --constant act on\n"
         "the amounts, in the master currency\n(else the base nation's, else USD);\nturns --compare on",
         names=("compare",), shortest=3, parse=parse_compare_measure, turns_on="compare", label="Measure compared",
         format=format_terms, editor="choices", choices=_COMPARE_CHOICES, topic="compare", one_at_a_time=True,
@@ -2532,7 +2540,7 @@ def idle_option_reasons(
     return reasons
 
 
-def master_idle_reason(text: str, flags: Mapping[str, bool]) -> str | None:
+def master_idle_reason(text: str, flags: Mapping[str, bool], payloads: Mapping[str, str] | None = None) -> str | None:
     """Return why the master currency ``text`` names (blank: none chosen) changes no chart under these flags, or None when it may (batch 30).
 
     ``PlotConfig.master_brings_nothing``, on the charts the flags draw.
@@ -2542,11 +2550,14 @@ def master_idle_reason(text: str, flags: Mapping[str, bool]) -> str | None:
     (plan 30.2: "its currency is not applied while it is not drawn"), for
     which the written command line leaves it out. None where the flags
     describe no chart (-r with -p) or the text names no currency: the
-    field is then as it is.
+    field is then as it is. ``payloads``, the fields' texts: the measure
+    compared is one of them, and the comparison may be drawn in the master
+    (``PlotConfig.compared_in_master``); without them, the default measure.
     """
+    compared = (payloads or {}).get("compare-measure", "").strip()
     try:
         currency = parse_master_currency(text) if text.strip() else None
-        config = config_from_choices({}, flags)
+        config = config_from_choices({"compare-measure": compared} if compared and flags.get("compare", False) else {}, flags)
     except ValueError:
         return None
     return dataclasses.replace(config, master_currency=currency).master_brings_nothing
@@ -2862,7 +2873,7 @@ def command_line_tokens(payloads: Mapping[str, str], flags: Mapping[str, bool]) 
         del payloads["auto-refresh-minutes"]
     # The master currency where it changes no chart (batch 30): greyed, or
     # its nation unticked.
-    if payloads.get("master", "").strip() and master_idle_reason(payloads["master"], flags) is not None:
+    if payloads.get("master", "").strip() and master_idle_reason(payloads["master"], flags, payloads) is not None:
         del payloads["master"]
     # The price index seasonally adjusted where it changes no chart (batch
     # 13.4): greyed with the UK the only nation ticked, its tick kept.

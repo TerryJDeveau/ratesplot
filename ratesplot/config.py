@@ -932,6 +932,9 @@ COMPARE_OTHER_MEASURES = {
     # Named in full since batch 26.2 (Terry, 2026-11-12: "Just “Interest” is too vague"; was "Interest Outlays").
     "interest": ("amount", "TTM Interest Paid on Public Debt"),
     "population": ("count", "Population"),
+    # Batch 54.6 (Terry's request of 2026-12-15, decision 216): the population over the land area of the territory it
+    # counts (``land.LAND_AREAS``), in persons per km², on a log axis; a count too, never divided by -r or -p.
+    "density": ("count", "Population Density"),
     # Batch 54.1 (Terry's request of 2026-12-15, decision 216): the exchange rates, a curve for each currency ticked
     # (the euro once), its units per unit of the reference, the base nation's currency, else the master's, else USD
     # (decision 230: "CAD per JPY"), each at 100 on its first date in the window, on a log axis ("fx", ``compare._draw_fx``).
@@ -1256,6 +1259,7 @@ SERIES_KINDS = {
     # The extra axis.
     "price_index": SeriesKind(SMOOTH, "month"),
     "population": SeriesKind(SMOOTH),
+    "density": SeriesKind(SMOOTH),  # the population's, over a land area (batch 54.6)
     # An exchange rate (--fx, batch 14.2): a day's rate, or before FRED's daily rates a month's or a year's
     # average, each held to the next.
     "fx": SeriesKind(MARKET, held=True),
@@ -1339,6 +1343,9 @@ POPULATION_STYLE = {"color": "#b8860b", "linewidth": 2.5} | SERIES_KINDS["popula
 POPULATION_LABEL = "Population"
 POPULATION_TITLE = "Population"
 POPULATION_AXIS_LABEL = "Population (Persons, Log Scale)"
+# The population density compared (batch 54.6): the Compare tab's alone, drawn as the population is.
+DENSITY_LABEL = "Population Density"
+DENSITY_AXIS_LABEL = "Population Density (Persons per km² of Land, Log Scale)"
 # --fx (batch 14.2; Terry asked 2026-10-06): the exchange rates of the other
 # ticked nations' currencies against the chart's own, as units of each per
 # unit of the chart's currency ("CAD per USD" on the U.S. chart; decision 230,
@@ -3195,13 +3202,17 @@ class PlotConfig:
         drawn"). With --fx drawn (batch 54.2) the master is the exchange
         rates' reference on every chart but its own (``fx_reference``), under
         % of GDP and with no amount drawn too: only the amounts' conversion
-        stops there (``master_for``).
+        stops there (``master_for``). So it is with a comparison drawn in it
+        (``compared_in_master``, 9.55): the nations' charts draw no amount at
+        first since 9.50, and the box was greyed, and the page's master left
+        out, under a comparison the master names the currency of. One nation's
+        amounts compared are drawn in it too.
         """
         shown = [nation for nation in NATIONS if getattr(self, nation.show_field)]
-        if len(shown) < 2:
+        if len(shown) < 2 and not self.compared_in_master:
             return "only one nation's chart is drawn"
         # The exchange rates drawn: a second currency ticked (``options.fx_idle_reason``).
-        fx = self.fx and len({nation.currency for nation in shown}) > 1
+        fx = (self.fx and len({nation.currency for nation in shown}) > 1) or self.compared_in_master
         if self.relative and not fx:
             return "% of GDP is in effect, and a share of GDP is in no currency"
         if not self.has_macro_series and not fx:
@@ -3209,6 +3220,34 @@ class PlotConfig:
         if self.master_currency is not None and not any(nation.currency == self.master_currency for nation in shown):
             return f"no chart in {self.master_currency} is drawn"
         return None
+
+    @property
+    def compared_in_master(self) -> bool:
+        """Whether the comparison chart draws what a master currency names the currency of (9.55): a balance, debt, GDP or interest as amounts, or the exchange rates with no base nation (``compare.compared_currency``, ``compare.compared_fx_reference``).
+
+        Not a share of GDP, nor an amount as a share of the nations' total,
+        against a base nation or as its TTM change, each the same in any one
+        currency; nor the rates of nations all in one currency, which quoted
+        in it have no curve.
+        """
+        if not self.show_compare:
+            return False
+        measure = self.compare_measure
+        kind = compare_kind(measure)
+        if kind == "fx":
+            currencies = {nation.currency for nation in NATIONS if getattr(self, nation.show_field)}
+            return self.base_nation is None and len(currencies) > 1
+        relative, per_capita, _constant = self.compare_units
+        if kind not in ("amount", "balance") or (relative and measure != "gdp"):
+            return False
+        # Asked for as shares that do not add up, the measure itself is drawn (54.3).
+        shares = self.shares_of_total and base_total_refusal(measure, relative, per_capita) is None
+        return kind == "balance" or not (self.base_nation is not None or shares or self.ttm_change)
+
+    @property
+    def master_in_effect(self) -> str | None:
+        """The master currency while it can change a chart (``master_brings_nothing``), else None: a master no chart drawn is in is not applied, on the comparison either (9.55; until then the command line alone compared in it, the window and the page in US$)."""
+        return self.master_currency if self.master_brings_nothing is None else None
 
     def master_for(self, key: str) -> str | None:
         """Return the master currency nation ``key``'s chart is converted to, or None while it is drawn in its own (batch 30).
@@ -3224,7 +3263,7 @@ class PlotConfig:
             return None
         if self.relative or not self.has_macro_series:
             return None
-        return None if self.master_brings_nothing is not None else self.master_currency
+        return self.master_in_effect
 
     @property
     def refresh_minutes(self) -> int:
@@ -3388,7 +3427,7 @@ class PlotConfig:
         other currency ticked (``fx_currencies``) per unit of its own.
         """
         own = nation_by_key(key).currency
-        master = self.master_currency if self.master_brings_nothing is None else None
+        master = self.master_in_effect
         if self.fx and master is not None and master != own:
             return master, (own,)
         return own, self.fx_currencies(key)

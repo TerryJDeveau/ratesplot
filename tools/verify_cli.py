@@ -519,6 +519,12 @@ CASES: list[list[str]] = [
     ["--com:debt", "--base-total"], ["--com:debt", "--base-t"], ["--com:debt", "--baset"], ["--com:debt", "--base-"],
     ["--com:debt", "--bas"], ["--com:debt", "--base-total", "--base:gb"], ["--com:debt", "--base-total", "--base"],
     ["--com:debt", "--base-total", "-r"], ["--com:pop", "--base-total", "--ttm"], ["--no-base-total"],
+    # Batch 54.6: the population density compared, by three letters ("d" and "de" still the debt's), against a base, its
+    # TTM change, asked for as shares (which it has none of), beside a greyed -p.
+    ["--com:density"], ["--com:den"], ["--com:de"], ["--com:d"], ["--com:dx"], ["--com:density", "--base:us"], ["--com:density", "--ttm"],
+    ["--com:density", "--base-total"], ["--com:density", "-p"], ["--com:density,population"],
+    # 9.55: a master currency with the comparison alone drawn in it; one no chart is in.
+    ["--com:fx", "--master:CAD"], ["--com:debt", "--master:CAD"], ["--com:debt", "--master:EUR"], ["-c", "--com:debt", "--master:CAD"],
 ]
 
 

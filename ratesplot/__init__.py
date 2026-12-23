@@ -72,6 +72,8 @@ later_inflation   the average yearly rise in consumer prices over the years afte
                   those still to come at the target in force today (batch 51.6)
 fx                exchange rates, for Top and Bottom given in another currency
                   (batch 18.3): FRED's from 1971, older ones baked (18.4)
+land              each nation's land area by the territory its population counts, a cited
+                  table, for the population density compared (batch 54.6)
 measures          the right-axis measure: dollars, % of GDP (-r) or per person (-p)
 export            Export chart (batch 11.1): a chart as an image, or the data it shows
                   (XLSX, CSV, TSV), the format by the file's extension; each curve
@@ -116,7 +118,7 @@ plotting, gui, web, http -> console;
 regression -> occupancy; options -> config; {plotting, legend, options, cli,
 gui, web} -> export -> {config, version}; {plotting, compare, gui, web} -> hover -> export;
 {plotting, cli, gui, web} -> refresh -> {latest, http, config}; {plotting, gui} -> monitors;
-{cli, gui, web} -> compare -> {plotting and what it imports} (batch 26). Data modules never import
+{cli, gui, web} -> compare -> {plotting and what it imports, land} (batch 26). Data modules never import
 plotting. Nothing imports web or gui, and cli imports gui only when the
 window is opened, so --no-gui and the web page never load tkinter.
 """
@@ -126,4 +128,4 @@ window is opened, so --no-gui and the web page never load tkinter.
 # build, in a commit of its own made before the push (the daily data job's commits leave it). It counts from 0 at
 # the first work on batch 11: its four pushes of 2026-10-27 made 6.4. Shown with the commit the program was
 # started from (version.version_text).
-__version__ = "9.54"
+__version__ = "9.55"

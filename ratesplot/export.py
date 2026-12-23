@@ -103,6 +103,8 @@ MACRO_AXIS = "macro"
 INDEX_AXIS = "index"
 # The population's (batch 13.5), whichever axis it is drawn on: "persons".
 POPULATION_AXIS = "population"
+# The population density's (batch 54.6), on the comparison chart alone: "persons per km²".
+DENSITY_AXIS = "density"
 # An exchange rate's (batch 14.2): this, then its unit, "CAD per USD", or
 # "index, 2000-01-03 = 100" where several are drawn at 100 on their first date.
 FX_AXIS_PREFIX = "fx:"
@@ -268,6 +270,8 @@ def _unit(axis: str, figure: Figure, config: PlotConfig, nation_key: str) -> str
         return f"index, {PRICE_INDEX_BASES[nation_key]}"
     if axis == POPULATION_AXIS:
         return "persons"
+    if axis == DENSITY_AXIS:
+        return "persons per km²"
     if axis.startswith(FX_AXIS_PREFIX):
         return axis.removeprefix(FX_AXIS_PREFIX)
     return _macro_unit(figure, config, nation_key)

@@ -840,7 +840,7 @@ def master_text(nation: Nation, ticked: bool) -> str:
 # ---------------------------------------------------------------------------
 
 
-def idle_controls(flags: Mapping[str, bool]) -> frozenset[str]:
+def idle_controls(flags: Mapping[str, bool], payloads: Mapping[str, str] | None = None) -> frozenset[str]:
     """Return the options greyed out for these choices, by name.
 
     Those that change nothing on any chart (``options.idle_options``), and
@@ -853,14 +853,16 @@ def idle_controls(flags: Mapping[str, bool]) -> frozenset[str]:
     axis's range. A blank flag is its default (every curve on, the rates
     off).
     """
-    return frozenset(idle_control_reasons(flags))
+    return frozenset(idle_control_reasons(flags, payloads))
 
 
-def idle_control_reasons(flags: Mapping[str, bool]) -> dict[str, str]:
+def idle_control_reasons(flags: Mapping[str, bool], payloads: Mapping[str, str] | None = None) -> dict[str, str]:
     """Return ``idle_controls``' names, each with why it is greyed, a clause to follow "Greyed because" (batch 29.1).
 
     Each rule gives its reason where it greys, so that the reason the
     window's ⓘ panel and the page's "?" tip give cannot part from the rule.
+    ``payloads``, the fields' texts, for the master currency alone: the
+    measure compared, which may be drawn in it (``options.master_idle_reason``).
     """
     reasons = idle_option_reasons(
         flags.get("debt", True), flags.get("gdp", True), flags.get("interest", True),
@@ -887,7 +889,7 @@ def idle_control_reasons(flags: Mapping[str, bool]) -> dict[str, str]:
         reasons["fx"] = fx
     # The master currency's boxes (batch 30.2): fewer than two nations, % of
     # GDP in effect, no amount drawn (``options.master_idle_reason``).
-    master = master_idle_reason("", flags)
+    master = master_idle_reason("", flags, payloads)
     if master is not None:
         reasons[MASTER] = master
     # The base nation (batch 26.3; Terry, 2026-11-12: "greyed-out until
@@ -918,7 +920,7 @@ def idle_choice_reasons(payloads: Mapping[str, str], flags: Mapping[str, bool]) 
         latest_idle_reasons(_texts_in_effect(payloads, flags), flags)
         | compare_unit_idle_reasons(payloads, flags)
         | base_total_idle_reasons(payloads, flags)
-        | idle_control_reasons(flags)
+        | idle_control_reasons(flags, payloads)
     )
 
 
@@ -1029,7 +1031,7 @@ def drawn_payloads(payloads: Mapping[str, str], flags: Mapping[str, bool]) -> di
 
 def _texts_in_effect(payloads: Mapping[str, str], flags: Mapping[str, bool]) -> dict[str, str]:
     """``drawn_payloads`` but for the automatic refresh's rule, which is judged on these (``idle_choices``)."""
-    idle = idle_controls(flags)
+    idle = idle_controls(flags, payloads)
     idle_keys = idle_nation_keys(payloads, flags)
     drawn: dict[str, str] = {}
     for key, text in payloads.items():
@@ -1038,7 +1040,7 @@ def _texts_in_effect(payloads: Mapping[str, str], flags: Mapping[str, bool]) -> 
         if text.strip() and not off and option.name not in idle and key not in idle_keys:
             drawn[key] = text.strip()
     # A master currency whose nation is unticked changes nothing (batch 30.2).
-    if MASTER in drawn and master_idle_reason(drawn[MASTER], flags) is not None:
+    if MASTER in drawn and master_idle_reason(drawn[MASTER], flags, payloads) is not None:
         del drawn[MASTER]
     return drawn
 
