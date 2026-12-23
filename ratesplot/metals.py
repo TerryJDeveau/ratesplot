@@ -11,9 +11,7 @@ Surveyed 2026-12-23 (``G:\\Research\\Claude\\ratesplot_b5413\\metals_sources.md`
 holds every measurement below, the terms and the sources ruled out: Kitco and
 the LBMA's own files refuse programs, FRED's LBMA series were withdrawn in 2022).
 
-The price of the moment (--cur; ``quotes_of_the_moment``): CNBC's feed, the one
-the yields' quotes come from (``XAU=``, ``XAG=``), then gold-api.com (no key;
-0.1 % below CNBC's when measured).
+The price of the moment (--cur): ``metal_quotes``.
 
 Each day: Frankfurter (api.frankfurter.dev, no key, its data free to store), a
 blend of the daily rates some 17 central banks publish for gold and 11 for
@@ -56,27 +54,21 @@ import functools
 import io
 import re
 from collections.abc import Iterable
-from dataclasses import dataclass
 
 import pandas as pd
 
 from .baked import read_series, with_recent_part
 from .config import (
-    CNBC_QUOTE_URL,
     DATE_COLUMN,
     FRANKFURTER_URL,
-    GOLD_API_URL,
-    LATEST_QUOTE_TIMEOUT_SECONDS,
-    MARKET_TIMEZONE,
-    METAL_CODES,
     METAL_NAMES,
-    METAL_QUOTE_SYMBOLS,
     NBP_DOLLAR_URL,
     NBP_GOLD_URL,
     RECENT_PART_UNREVISED,
     WORLD_BANK_COMMODITY_PAGE,
 )
-from .http import downloads_of, latest_get, metals_get, warn_once
+from .http import metals_get, warn_once
+from .metal_quotes import MetalQuote
 from .uk_archive_data import EMBEDDED_UK_USD_PER_GBP_HISTORY
 from .uk_data import BOE_BAKED_SOURCE
 from .us_data import fred_series
@@ -120,20 +112,6 @@ POUNDS_PER_OUNCE = 3.89375 * 12 / 11
 DOLLARS_PER_POUND_AT_PAR = 73 / 15
 # A price of the moment is left out where it is this many times above or below the last daily one.
 _PLAUSIBLE_MOVE = 1.5
-
-
-@dataclass(frozen=True)
-class MetalQuote:
-    """A metal's price of the moment: U.S. dollars per troy ounce, when it was taken (in the markets' time zone), and from whom."""
-
-    price: float
-    when: pd.Timestamp
-    source: str
-
-    @property
-    def day(self) -> pd.Timestamp:
-        """The day it is drawn on: Toronto's, as the yields' quotes are dated."""
-        return self.when.tz_localize(None).normalize()
 
 
 # ---------------------------------------------------------------------------
@@ -274,10 +252,11 @@ def parse_usgs(content: bytes) -> pd.Series:
 # ---------------------------------------------------------------------------
 
 
-def _from(changes: Iterable[tuple[pd.Timestamp, float]]) -> pd.Series:
-    """A price set by law, by the day each took effect."""
+def _by_law(changes: Iterable[tuple[pd.Timestamp, float]], until: pd.Timestamp) -> pd.Series:
+    """A price set by law, on the day each took effect and on each 1 January it held to ``until``: a point a year, so that --reg fits it flat."""
     changes = tuple(changes)
-    return pd.Series([value for _day, value in changes], index=pd.DatetimeIndex([day for day, _value in changes]), dtype=float)
+    series = pd.Series([value for _day, value in changes], index=pd.DatetimeIndex([day for day, _value in changes]), dtype=float)
+    return series.reindex(series.index.union(pd.date_range(series.index[0], until, freq="YS"))).ffill()
 
 
 @functools.cache
@@ -289,9 +268,10 @@ def _dollars_per_pound() -> pd.Series:
 
 def _old_gold() -> pd.Series:
     """Gold before 1960: the legal price, but for the paper dollar's years."""
-    legal = _from(LEGAL_GOLD)
+    legal = _by_law(LEGAL_GOLD, pd.Timestamp("1959-12-31"))
     paper = _dollars_per_pound().loc[PAPER_DOLLAR[0] : PAPER_DOLLAR[1]] * POUNDS_PER_OUNCE
     resumed = pd.Series([legal.asof(paper.index[-1])], index=pd.DatetimeIndex([paper.index[-1] + pd.DateOffset(months=1)]))
+    legal = legal.loc[(legal.index < paper.index[0]) | (legal.index > resumed.index[0])]
     return pd.concat([legal, paper, resumed]).sort_index()
 
 
@@ -302,7 +282,7 @@ def _old_silver() -> pd.Series:
     pound = _dollars_per_pound().groupby(_dollars_per_pound().index.year).mean()
     london = london * pound.reindex(london.index.year).to_numpy() / DOLLARS_PER_POUND_AT_PAR
     survey = read_series(USGS_BAKED_SOURCE, USGS_SILVER_CODE)
-    return pd.concat([_from(LEGAL_SILVER), london, survey]).sort_index()
+    return pd.concat([_by_law(LEGAL_SILVER, london.index[0] - pd.Timedelta(days=1)), london, survey]).sort_index()
 
 
 def _joined(parts: Iterable[pd.Series]) -> pd.Series:
@@ -355,62 +335,3 @@ def price_source(metal: str, day: pd.Timestamp) -> str:
     if day >= _USGS_SILVER_FROM:
         return "U.S. Geological Survey, the year's average"
     return "NBER, the year's average" if day >= pd.Timestamp("1833-01-01") else "the legal price"
-
-
-# ---------------------------------------------------------------------------
-# The price of the moment
-# ---------------------------------------------------------------------------
-
-
-def _cnbc_quotes(metals: tuple[str, ...]) -> dict[str, MetalQuote]:
-    """CNBC's prices of ``metals``, one request; a metal it gives no usable price of is left out."""
-    params = {
-        "symbols": "|".join(METAL_QUOTE_SYMBOLS[metal] for metal in metals), "requestMethod": "itv", "noform": "1",
-        "partnerId": "2", "fund": "1", "exthrs": "1", "output": "json", "events": "1",
-    }
-    answer = latest_get(CNBC_QUOTE_URL, params, cached=False, timeout=LATEST_QUOTE_TIMEOUT_SECONDS).json()
-    quotes = answer["FormattedQuoteResult"]["FormattedQuote"]
-    by_symbol = {quote.get("symbol"): quote for quote in ([quotes] if isinstance(quotes, dict) else quotes)}
-    found = {}
-    for metal in metals:
-        try:
-            quote = by_symbol[METAL_QUOTE_SYMBOLS[metal]]
-            found[metal] = MetalQuote(
-                float(str(quote["last"]).replace(",", "")), pd.Timestamp(quote["last_time"]).tz_convert(MARKET_TIMEZONE), "CNBC")
-        except (KeyError, TypeError, ValueError):
-            continue
-    return found
-
-
-def _gold_api_quote(metal: str) -> MetalQuote:
-    """gold-api.com's price of ``metal``."""
-    answer = latest_get(GOLD_API_URL.format(metal=metal), cached=False, timeout=LATEST_QUOTE_TIMEOUT_SECONDS).json()
-    if answer.get("symbol") != metal or answer.get("currency") != "USD":
-        raise ValueError(f"expected {metal} in USD, found {answer.get('symbol')} in {answer.get('currency')}")
-    return MetalQuote(float(answer["price"]), pd.Timestamp(answer["updatedAt"]).tz_convert(MARKET_TIMEZONE), "gold-api.com")
-
-
-def quotes_of_the_moment(metals: Iterable[str]) -> dict[str, MetalQuote]:
-    """The price of the moment of each of ``metals``: CNBC's, in one request, and gold-api.com's for any it does not give; one neither gives is left out, with a warning.
-
-    Not cached, as the yields' quotes are not (``latest.fetch_quotes``).
-    """
-    wanted = tuple(metal for metal in METAL_CODES if metal in set(metals))
-    if not wanted:
-        return {}
-    found: dict[str, MetalQuote] = {}
-    why = "it gives none"
-    try:
-        with downloads_of("gold and silver prices of the moment, CNBC (--cur)"):
-            found = _cnbc_quotes(wanted)
-    except Exception as exc:  # noqa: BLE001 - any failure: the second source
-        why = str(exc) or type(exc).__name__
-    for metal in wanted:
-        if metal in found:
-            continue
-        try:
-            with downloads_of(f"{METAL_NAMES[metal].lower()}'s price of the moment, gold-api.com (--cur)"):
-                found[metal] = _gold_api_quote(metal)
-        except Exception as exc:  # noqa: BLE001 - an extra: the line ends at the last daily price
-            print(f"  Warning: no price of the moment of {METAL_NAMES[metal].lower()} (CNBC: {why}; gold-api.com: {exc}); its line ends at the last daily price.")
-    return found

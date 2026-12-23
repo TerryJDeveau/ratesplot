@@ -104,7 +104,8 @@ from .cdn_archive_data import EMBEDDED_CDN_PER_USD_HISTORY
 from .cdn_data import valet_group_download
 from .config import DATE_COLUMN, DEM_PER_EUR, METAL_CODES
 from .http import downloads_of, warn_once
-from .metals import MetalQuote, price_source, prices
+from .metal_quotes import MetalQuote
+from .metals import price_source, prices
 from .uk_archive_data import (
     EMBEDDED_UK_CAD_PER_GBP_HISTORY,
     EMBEDDED_UK_DEM_PER_GBP_HISTORY,

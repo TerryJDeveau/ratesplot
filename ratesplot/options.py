@@ -86,6 +86,8 @@ from .config import (
     MORTGAGE_MARGINS,
     MORTGAGE_TERMS,
     NATION_UNIT_FIELDS,
+    METAL_KEYS,
+    METAL_NAMES,
     NATIONS,
     NOMINAL_YIELD_TERMS,
     PAYMENTS_ITEMS,
@@ -101,6 +103,7 @@ from .config import (
     REAL_YIELD_TERMS,
     QUOTE_MAX_AGE_DAYS,
     SEASONALLY_ADJUSTED_NATIONS,
+    TRUE_NATIONS,
     YIELD_TERMS,
     Nation,
     PlotConfig,
@@ -434,7 +437,7 @@ def parse_compare_measure(spec: str) -> tuple[str, ...]:
 
 
 def parse_base_nation(spec: str) -> tuple[str, ...]:
-    """Parse ``--base:NATION`` (batch 26.3): one nation's code, as --nations takes it (ca, cdn or can, us or usa, gb, uk or gbr, de, ger or deu, fr or fra, pt or prt, it or ita, es or esp, nl or nld, jp or jpn, au or aus, fi or fin, ie or irl, dk or dnk, no or nor), to its key.
+    """Parse ``--base:NATION`` (batch 26.3): one nation's code, as --nations takes it (ca, cdn or can, us or usa, gb, uk or gbr, de, ger or deu, fr or fra, pt or prt, it or ita, es or esp, nl or nld, jp or jpn, au or aus, fi or fin, ie or irl, dk or dnk, no or nor), or a metal's (xau or gold, xag or silver; 54.13), to its key.
 
     One at a time: a list of two is refused, as is "none" (--no-base draws
     the comparison without a base).
@@ -533,7 +536,7 @@ def parse_spread_pair(item: str, *, kind: str, what: str) -> tuple[str, str]:
 
 
 def parse_nations(spec: str) -> tuple[str, ...]:
-    """Parse ``--nations:LIST``: nations' codes (ca, cdn or can, us or usa, gb, uk or gbr, de, ger or deu, fr or fra, pt or prt, it or ita, es or esp, nl or nld, jp or jpn, au or aus, fi or fin, ie or irl, dk or dnk, no or nor), to their keys
+    """Parse ``--nations:LIST``: nations' codes (ca, cdn or can, us or usa, gb, uk or gbr, de, ger or deu, fr or fra, pt or prt, it or ita, es or esp, nl or nld, jp or jpn, au or aus, fi or fin, ie or irl, dk or dnk, no or nor), and the metals' (xau or gold, xag or silver; 54.14), to their keys
     in ``NATIONS`` order."""
     codes = [item.strip().lower() for item in spec.split(",") if item.strip()]
     if not codes:
@@ -579,6 +582,7 @@ CURRENCY_MARKS = {
     CURRENCY_SYMBOLS["AUD"]: "AUD",  # the Australian dollar, A$ (batch 14.3)
     CURRENCY_SYMBOLS["DKK"]: "DKK",  # the Danish krone, DKr (batch 14.3, decision 212)
     CURRENCY_SYMBOLS["NOK"]: "NOK",  # the Norwegian krone, NKr (batch 14.3, decision 215)
+    **{name.upper(): code for code, name in METAL_NAMES.items()},  # gold and silver, by name too (54.14)
 }
 
 
@@ -591,14 +595,14 @@ def _currency_mark(spec: str) -> tuple[str | None, str]:
 
 
 def parse_master_currency(spec: str) -> str:
-    """Parse ``--master:CODE`` (batch 30): a currency's ISO code or its mark (``CURRENCY_MARKS``: CAD, USD, GBP, EUR, JPY, AUD, DKK, NOK; C$, US$, £, €, ¥, A$, DKr, NKr), in either case; return its code."""
+    """Parse ``--master:CODE`` (batch 30): a currency's ISO code or its mark (``CURRENCY_MARKS``: CAD, USD, GBP, EUR, JPY, AUD, DKK, NOK; C$, US$, £, €, ¥, A$, DKr, NKr), or a metal's (XAU or gold, XAG or silver; 54.14), in either case; return its code."""
     value = spec.strip()
     currency, rest = _currency_mark(value)
     if currency is not None and not rest:
         return currency
     if value.startswith("$"):
         raise ValueError(f"--master:{value}: say whose dollars, USD, CAD or AUD")
-    raise ValueError(f"--master:{value} names no currency: use CAD, USD, GBP, EUR, JPY, AUD, DKK or NOK (or C$, US$, £, €, ¥, A$, DKr, NKr)")
+    raise ValueError(f"--master:{value} names no currency: use CAD, USD, GBP, EUR, JPY, AUD, DKK or NOK (or C$, US$, £, €, ¥, A$, DKr, NKr), or XAU or XAG (gold, silver)")
 
 
 # --cpi:sa (batch 13.4): the one value the price index's adjustment takes.
@@ -667,6 +671,23 @@ def parse_macro_bound(spec: str, *, kind: str) -> tuple[float, str | None]:
     if parsed <= 0:
         raise ValueError(f"{kind} dollar limit must be positive, got {parsed}")
     return parsed * multiplier, currency
+
+
+def parse_price_bound(spec: str, *, kind: str) -> float:
+    """Parse a metal's Top or Bottom (54.14): a price as its axis writes it, ``5000`` or ``5k``, with no currency and no percentage.
+
+    A plain number is itself, not billions as an amount's is
+    (``parse_macro_bound``): the axis holds each currency's price of an ounce.
+    """
+    value = spec.strip().lower().replace(",", "")
+    multiplier = _DOLLAR_SUFFIX_MULTIPLIERS.get(value[-1:])
+    try:
+        parsed = float(value[:-1].strip() if multiplier is not None else value) * (multiplier or 1.0)
+    except ValueError:
+        raise ValueError(f"invalid {kind} price limit {spec!r}: a price as its axis writes it, such as 5000") from None
+    if parsed <= 0:
+        raise ValueError(f"{kind} price limit must be positive, got {parsed:g}")
+    return parsed
 
 
 # ---------------------------------------------------------------------------
@@ -1150,8 +1171,12 @@ _BASE_CHOICES = tuple(
     ("", tuple((nation.codes[0], nation.name) for nation in row))
     for row in (NATIONS[:2],
                 *(_EUROPEANS[first : first + _EUROPEANS_A_ROW] for first in range(0, len(_EUROPEANS), _EUROPEANS_A_ROW)),
-                [nation for nation in NATIONS[2:] if nation.key not in _EUROPEAN_KEYS])
+                [nation for nation in TRUE_NATIONS[2:] if nation.key not in _EUROPEAN_KEYS])
     if row
+) + (
+    # Gold and silver (54.13; Terry, 2026-12-17: "two additional ‘base nation’ options should be present: Gold and Silver
+    # (meaning one troy oz in each case)"), greyed unless the measure is the exchange rates (``base_items_idle_reasons``).
+    ("", tuple((nation.codes[0], f"{nation.name} (troy oz)") for nation in NATIONS if nation.metal)),
 )
 
 # Help-listing sections, in display order: key -> heading (and any notes).
@@ -1289,13 +1314,24 @@ OPTIONS: tuple[Option, ...] = (
         "Norway's chart (only when named; with\n-c or -u, those too)",
         names=("norway",), shortest=3, label="Norway", command_line=False, topic="norway",
     ),
+    # 54.14 (Terry, 2026-12-18): gold and silver, boxes like the nations', greyed unless the exchange rates are drawn.
+    Option(
+        "gold", Kind.SWITCH, ("show_xau",), "country", "--nations:xau",
+        "gold's chart, its price in each currency\n(only when named, and with --fx)",
+        names=("gold",), shortest=3, label="Gold", command_line=False, topic="gold-and-silver",
+    ),
+    Option(
+        "silver", Kind.SWITCH, ("show_xag",), "country", "--nations:xag",
+        "silver's chart, its price in each currency\n(only when named, and with --fx)",
+        names=("silver",), shortest=3, label="Silver", command_line=False, topic="gold-and-silver",
+    ),
     # The same by the nations' codes, for when there are more than two
     # (batch 2). The command line turns it into the switches of the nations it
     # names (``cli.sort_tokens``), so it sets no field of its own and has no
     # control: the window and the page show the switches.
     Option(
         "nations", Kind.VALUE, (), "country", "--nations:LIST / --na:LIST",
-        "the charts of these nations only, by\ncode: ca or cdn, us, gb or uk, de, ger\nor deu, fr or fra, pt or prt, it or ita,\nes or esp, nl or nld, jp or jpn, au or\naus, fi or fin, ie or irl, dk or dnk,\nno or nor (--nations:ca,us,gb,de); the\nonly way to name the UK's, Germany's,\nFrance's, Portugal's, Italy's, Spain's,\nthe Netherlands', Japan's, Australia's,\nFinland's, Ireland's, Denmark's and\nNorway's",
+        "the charts of these nations only, by\ncode: ca or cdn, us, gb or uk, de, ger\nor deu, fr or fra, pt or prt, it or ita,\nes or esp, nl or nld, jp or jpn, au or\naus, fi or fin, ie or irl, dk or dnk,\nno or nor (--nations:ca,us,gb,de); the\nonly way to name the UK's, Germany's,\nFrance's, Portugal's, Italy's, Spain's,\nthe Netherlands', Japan's, Australia's,\nFinland's, Ireland's, Denmark's and\nNorway's; and with --fx xau or gold, xag or\nsilver, the metal's price in each currency",
         names=("nations",), shortest=2, parse=parse_nations, in_gui=False,
     ),
     # Batch 26 (Terry, 2026-11-11, decision 146: "Let's try your proposals. It
@@ -1336,7 +1372,7 @@ OPTIONS: tuple[Option, ...] = (
     ),
     Option(
         "base-nation", Kind.VALUE, ("base_nations",), "compare", "--base:NATION",
-        "the base nation, by its code as --nations\ntakes it (ca, us, gb, de, fr, pt, it, es,\nnl, jp, au), one at a time; turns --base on",
+        "the base nation, by its code as --nations\ntakes it (ca, us, gb, de, fr, pt, it, es,\nnl, jp, au), one at a time; turns --base on;\nwith --compare:fx also gold or silver, a\ntroy ounce of it",
         names=("base",), shortest=3, parse=parse_base_nation, turns_on="base", label="Base nation's box",
         format=format_base_nation, editor="choices", choices=_BASE_CHOICES, panel="base", topic="compare",
         one_at_a_time=True,
@@ -1486,7 +1522,7 @@ OPTIONS: tuple[Option, ...] = (
     Option(
         "fx", Kind.FLAG, ("fx",), "extra", "--fx / --no-fx",
         "the exchange rates of the other nations\nticked against each chart's currency,\n"
-        "each one's units per unit of it (\"CAD\nper USD\" on the U.S. chart), each as\nquoted, on a log axis of their own; with\n"
+        "each one's units per unit of it (\"CAD\nper USD\" on the U.S. chart), each as\nquoted, on a log axis of their own; it also\ndraws the charts of gold and silver, where\n--nations names them; with\n"
         "--master, every chart but the master's\ndraws one, its own units per unit of the\nmaster; FRED's daily rates from 1971,\n"
         "the older ones before them; with --cpi\nor --population only when no debt, GDP,\ninterest or --payments is drawn",
         names=("fx",), shortest=2, label="Exchange rates", panel="curves", topic="exchange-rates",
@@ -1677,7 +1713,7 @@ OPTIONS: tuple[Option, ...] = (
     # ambiguous with --current. --fx's reference on every chart but its own (batch 54.2, ``PlotConfig.fx_reference``).
     Option(
         "master", Kind.VALUE, ("master_currency",), "units", "--master:CODE / --mas:CODE",
-        "every chart's amounts in this currency\n(CAD, USD, GBP, EUR, JPY, AUD, DKK,\nNOK, or C$ US$ £ € ¥ A$ DKr NKr),\n"
+        "every chart's amounts in this currency\n(CAD, USD, GBP, EUR, JPY, AUD, DKK,\nNOK, or C$ US$ £ € ¥ A$ DKr NKr), or in\ntroy ounces of gold or silver (XAU, XAG),\n"
         "converted at the rate of its End date,\nwhile a chart in it is drawn with another;\n"
         "Top and Bottom keep their own; not with\n-r; --fx's rates quoted in it, even with\n-r: one line on each chart but its own",
         names=("master",), shortest=3, parse=parse_master_currency, label="Master currency",
@@ -2273,6 +2309,11 @@ def _nation_settings(payloads: Mapping[str, str], values: Mapping[str, object]) 
         own = dict(values)
         given: dict[str, str] = {}
         try:
+            if nation.metal:
+                overrides = _metal_settings(nation, payloads)
+                if overrides:
+                    settings.append((nation.key, overrides))
+                continue
             for option in options_of(Kind.VALUE):
                 if not per_nation(option):
                     continue
@@ -2334,6 +2375,20 @@ def _nation_settings(payloads: Mapping[str, str], values: Mapping[str, object]) 
         if overrides:
             settings.append((nation.key, overrides))
     return tuple(settings)
+
+
+def _metal_settings(nation: Nation, payloads: Mapping[str, str]) -> tuple[tuple[str, float], ...]:
+    """A metal's own Top and Bottom (54.14, ``parse_price_bound``), the two values its chart has; raise ValueError for one that draws a curve it has not, or limits an axis it has not."""
+    limits: dict[str, float] = {}
+    for option in options_of(Kind.VALUE):
+        text = payloads.get(nation_choice(nation, option), "").strip() if per_nation(option) else ""
+        if option.name in ("top", "bottom") and text:
+            limits[option.fields[0]] = parse_price_bound(text, kind=option.name)
+        elif option.name in ("min", "max") and text:
+            raise ValueError(f"the chart draws its price alone, on the right axis: --{nation.prefix}:top and --{nation.prefix}:bottom set it")
+    if len(limits) == 2 and limits["macro_bottom"] >= limits["macro_top"]:
+        raise ValueError("bottom must be less than top")
+    return tuple(sorted(limits.items()))
 
 
 def config_from_choices(payloads: Mapping[str, str], flags: Mapping[str, bool]) -> PlotConfig:
@@ -2433,9 +2488,9 @@ def config_from_choices(payloads: Mapping[str, str], flags: Mapping[str, bool]) 
 
     for option in options_of(Kind.SWITCH):
         values[option.fields[0]] = flags.get(option.name, False)
-    # No nation chosen: those drawn by default (Canada, the U.S. and the UK).
-    if not any(values[nation.show_field] for nation in NATIONS):
-        values.update({nation.show_field: nation.shown_by_default for nation in NATIONS})
+    # No nation chosen: those drawn by default (Canada, the U.S. and the UK). A metal is one drawn only with --fx (54.14).
+    if not any(values[nation.show_field] for nation in (NATIONS if values["fx"] else TRUE_NATIONS)):
+        values.update({nation.show_field: nation.shown_by_default for nation in TRUE_NATIONS})
 
     check_single_measure(values)
     check_compare_units(values)
@@ -2626,13 +2681,19 @@ def adjusted_index_drawn(flags: Mapping[str, bool]) -> bool:
     return any(nation.show_field in ticked for nation in NATIONS if nation.key in SEASONALLY_ADJUSTED_NATIONS)
 
 
-def fx_idle_reason(flags: Mapping[str, bool]) -> str | None:
-    """Why the exchange rates (--fx, batch 14.2) draw nothing under these flags: the nations ticked are all in one currency (one nation, or none, which draws the defaults); None otherwise."""
-    ticked = {option.fields[0] for option in options_in("country") if flags.get(option.name)}
-    shown = [nation for nation in NATIONS if nation.show_field in ticked] or [nation for nation in NATIONS if nation.shown_by_default]
-    if len({nation.currency for nation in shown}) < 2:
-        return "an exchange rate needs a second nation ticked, in another currency"
-    return None
+def base_items_idle_reasons(payloads: Mapping[str, str], flags: Mapping[str, bool]) -> dict[str, str]:
+    """The boxes under "Base nation" that name no base for the measure compared, by their values ("xau"), each with why (54.13).
+
+    Gold and silver are the exchange rates' alone (Terry, 2026-12-17: "If
+    ‘Exchange rates’ is not selected, they would be greyed-out in the ‘Base
+    nation’ block"); one ticked keeps its tick. Empty with the comparison
+    off, where every box is greyed with the base's own.
+    """
+    measure = _compared_measure(payloads) if flags.get("compare", False) else None
+    if measure is None or compare_kind(measure) == "fx":
+        return {}
+    why = "a metal is a base of the exchange rates alone, and the measure compared is another"
+    return {nation.codes[0]: why for nation in NATIONS if nation.metal}
 
 
 def unticked(name: str) -> str:
@@ -2719,7 +2780,8 @@ def choices_from_config(config: PlotConfig) -> tuple[dict[str, str], dict[str, b
                 own = config.for_nation(nation.key)
                 value = nation_view(nation, option, getattr(own, option.fields[0]))
                 others = tuple(getattr(own, field) for field in option.fields[1:])
-                payloads[nation_choice(nation, option)] = option.format((value, *others), own)
+                payloads[nation_choice(nation, option)] = (
+                    "" if value is None else f"{value:.10g}" if nation.metal and option.name in ("top", "bottom") else option.format((value, *others), own))
         elif option.kind is Kind.VALUE:
             at_moving_default = any(field in moving for field in option.fields) and field_values == tuple(
                 getattr(defaults, field) for field in option.fields
@@ -2925,7 +2987,16 @@ def command_line_tokens(payloads: Mapping[str, str], flags: Mapping[str, bool]) 
     if yield_axis_idle(flags):
         idle = idle | {"min", "max"}
     idle = idle | frozenset(ttm_idle_reasons(flags))
-    payloads = {key: text for key, text in payloads.items() if key.split(":")[-1] not in idle and key not in idle_keys}
+    # A metal's limits (54.14), after its code, while its chart is drawn; nothing else of a metal's is a choice.
+    metals_limits = [] if not flags.get("fx", False) or flags.get("ttm", False) else [
+        f"--{nation.prefix}:{bound}:{text}"
+        for nation in NATIONS if nation.metal and flags.get(switch_of(nation), False)
+        for bound in ("top", "bottom") if (text := payloads.get(nation_choice(nation, by_name(bound)), "").strip())
+    ]
+    payloads = {
+        key: text for key, text in payloads.items()
+        if key.split(":")[-1] not in idle and key not in idle_keys and key.split(":")[0] not in METAL_KEYS
+    }
     # The automatic refresh's minutes are greyed where it brings nothing new
     # (batch 11.3); its box is written, as every greyed tick is.
     if payloads.get("auto-refresh-minutes", "").strip() and auto_refresh_idle(payloads, flags):
@@ -2959,8 +3030,8 @@ def command_line_tokens(payloads: Mapping[str, str], flags: Mapping[str, bool]) 
     # share is written once. With one drawn alone the nations of the default charts count too, so that its value goes
     # after its code. (Until batch 54.19 Canada and the U.S., drawn or not, counted always; the UK, a default nation
     # since, would have had --max:9 for the two written twice.)
-    drawn = [n for n in NATIONS if flags.get(switch_of(n), False)]
-    written_for = drawn if len(drawn) > 1 else [n for n in NATIONS if n.shown_by_default or n in drawn]
+    drawn = [n for n in TRUE_NATIONS if flags.get(switch_of(n), False)]
+    written_for = drawn if len(drawn) > 1 else [n for n in TRUE_NATIONS if n.shown_by_default or n in drawn]
 
     # The measure and the line labels: each switch that is on, spelled out; the labels, a flag since batch 54.19, where
     # they were written as a switch, when not at their default.
@@ -3042,7 +3113,7 @@ def command_line_tokens(payloads: Mapping[str, str], flags: Mapping[str, bool]) 
     if flags.get("version") is False:
         tokens.append(NO_VERSION_TOKEN)
     tokens[curves_at:curves_at] = [series[option.name] for option in options_of(Kind.TOGGLE) if series[option.name]]
-    return tokens + values
+    return tokens + values + metals_limits
 
 
 def _compared_measure(payloads: Mapping[str, str]) -> str | None:
@@ -3208,7 +3279,7 @@ the settings remembered, with the options named laid over them.
 """
 _HELP_NATIONS = (
     "A nation's code in front sets a value for its chart only: --us:top:20t, --cdn:yields:2,10, "
-    "--us:no-y:30 (codes ca or cdn, us, gb or uk, ger or deu, fr or fra, pt or prt, it or ita, es or esp, nl or nld, jp or jpn, aus, fi or fin, ie or irl, dk or dnk, and nor, written in full; Germany's de, Australia's au and "
+    "--us:no-y:30 (codes ca or cdn, us, gb or uk, ger or deu, fr or fra, pt or prt, it or ita, es or esp, nl or nld, jp or jpn, aus, fi or fin, ie or irl, dk or dnk, nor, and for a metal's limits xau or gold, xag or silver, written in full; Germany's de, Australia's au and "
     "Norway's no only in --nations, since --de is --debt, --au --auto-refresh and --no- the start of --no-yields). It goes on {names}; the nation's own value replaces the one for both charts. "
     "A nation's own list may be none (--cdn:yields:none). A list for every chart draws on each chart the items that "
     "nation has; a chart left none of them draws none, with a warning (-c --yields:7,20)."

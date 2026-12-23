@@ -54,7 +54,8 @@ from matplotlib.figure import Figure
 from matplotlib.lines import Line2D
 from matplotlib.text import Text
 
-from .config import MASTER_SYMBOLS, PRICE_INDEX_BASES, PlotConfig, nation_by_key
+from .axes import as_plain
+from .config import MASTER_SYMBOLS, METAL_NAMES, PRICE_INDEX_BASES, PlotConfig, nation_by_key, unit_words
 from .version import version_text
 
 # The file's extension -> matplotlib's format name.
@@ -256,7 +257,7 @@ def _macro_unit(figure: Figure, config: PlotConfig, nation_key: str) -> str:
     if config.relative and marked_amounts_currency(figure) is None:
         return "% of TTM GDP"
     code = amounts_currency(figure, nation_key)
-    currency = _CURRENCY_UNITS.get(code, code)
+    currency = unit_words(code) if code in METAL_NAMES else _CURRENCY_UNITS.get(code, code)
     unit = f"{currency} per person" if config.per_capita else currency
     month = marked_price_base(figure)
     return unit if month is None else f"{unit} at {month:%Y-%m} prices"
@@ -299,7 +300,7 @@ def chart_data(figure: Figure, config: PlotConfig, nation_key: str) -> ChartData
     days = days[(days >= start) & (days <= end)]
     columns = [_values_on(pieces, days) for pieces in curves.values()]
     units = tuple(_unit(axis, figure, config, nation_key) for _name, axis in curves)
-    title = figure._suptitle.get_text() if figure._suptitle is not None else ""
+    title = as_plain(figure._suptitle.get_text()) if figure._suptitle is not None else ""
     subtitle_text = getattr(figure, _SUBTITLE_ATTR, None)
     rows = tuple(
         tuple(None if np.isnan(column[row]) else float(column[row]) for column in columns) for row in range(len(days))

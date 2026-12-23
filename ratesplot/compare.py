@@ -141,6 +141,8 @@ from .config import (
     DENSITY_AXIS_LABEL,
     DENSITY_LABEL,
     DK,
+    METAL_KEYS,
+    METAL_NAMES,
     NO,
     ES,
     FI,
@@ -154,13 +156,11 @@ from .config import (
     DEFAULT_DEBT_AGGREGATES,
     FX_AXIS_LABEL_REBASED,
     FX_COLOURS,
-    FX_LABEL,
     FX_REBASED_EACH,
     FX_STYLE,
     FX_TITLE_MANY,
     MACRO_PLOT_STYLES,
     MADE_UP_TERMS,
-    NATIONS,
     MARKET_TIMEZONE,
     NATION_UNIT_FIELDS,
     PROJECTION_ALPHA,
@@ -188,6 +188,9 @@ from .config import (
     nation_by_key,
     projection_label,
     years_to_come_label,
+    XAG,
+    XAU,
+    rate_label,
 )
 from .export import DENSITY_AXIS, FX_AXIS_PREFIX, YIELD_AXIS, mark_amounts_currency, mark_dates_only, mark_price_base, mark_series, series_of
 from .frames import filter_to_date_range
@@ -213,6 +216,8 @@ from .plotting import (
     rate_said,
     warn_series_coverage,
     yield_axis_legend,
+    metals_now,
+    reference_words,
 )
 from .plotting import build_figure as build_nation_figure
 # The nations' charts' own helpers, shared rather than copied: how a rate's end
@@ -259,7 +264,7 @@ _BALANCES = {
 }
 # The nations' metadata by key (their words in the title), and by currency (the
 # right axis's label and its ticks' symbol for amounts in that currency).
-_METADATA = {metadata.key: metadata for metadata in (CDN, US, UK, DE, FR, PT, IT, ES, NL, JP, AU, FI, IE, DK, NO)}
+_METADATA = {metadata.key: metadata for metadata in (CDN, US, UK, DE, FR, PT, IT, ES, NL, JP, AU, FI, IE, DK, NO, XAU, XAG)}
 _METADATA_BY_CURRENCY = {nation_by_key(metadata.key).currency: metadata for metadata in _METADATA.values()}
 
 
@@ -542,6 +547,8 @@ def draw_compare(ax_yield: Axes, config: PlotConfig) -> None:
             handle.set_label(named)
         return curve
 
+    if config.metal_base_idle:  # gold or silver, the exchange rates' alone (54.13)
+        print(f"  Note: {nation_by_key(config.base_nations[0]).name} is a base of the exchange rates alone; the comparison is drawn without a base.")
     # The exchange rates (batch 54.1): a curve for each currency, not each nation, by a drawer of their own; a base
     # nation their reference alone, drawn neither flat nor against.
     fx_reference = compared_fx_reference(config) if kind == "fx" else None
@@ -557,7 +564,7 @@ def draw_compare(ax_yield: Axes, config: PlotConfig) -> None:
         else:
             drawn.append(base_curve)
     for country in () if fx_reference is not None else COUNTRIES:
-        if getattr(config, country.show_field) and country.key != base_key:
+        if country.key not in METAL_KEYS and getattr(config, country.show_field) and country.key != base_key:
             curve = draw_one(country, ax_yield if base_key or ttm or shares else ax_macro)
             if curve is not None:
                 drawn.append(curve)
@@ -902,8 +909,8 @@ def _draw_count(ax: Axes, macro: pd.DataFrame, own: PlotConfig, nation: Nation) 
 def _fx_currencies(config: PlotConfig, reference: str) -> dict[str, Nation]:
     """The currencies the comparison's exchange rates are drawn for (batch 54.1): each ticked nation's once, in the nations' order, the reference's left out; each with the first nation ticked in it."""
     found: dict[str, Nation] = {}
-    for nation in NATIONS:
-        if getattr(config, nation.show_field) and nation.currency != reference:
+    for nation in config.nations_drawn:  # gold and silver among them, ticked with --fx on (54.14)
+        if nation.currency != reference:
             found.setdefault(nation.currency, nation)
     return found
 
@@ -936,10 +943,11 @@ def _draw_fx(ax: Axes, config: PlotConfig, own: PlotConfig, reference: str, ttm:
         print(f"  Note: the exchange rates compared draw nothing: no nation ticked is in another currency than {reference}.")
     with chart_ending(own.end):  # a chart that ended long ago asks nothing for the recent part (19.2 (b))
         fred_ahead_for((reference, *currencies))  # FRED's rates asked together, then read in turn
+    quotes = metals_now((reference, *currencies), own)
     for other, nation in currencies.items():
-        label = FX_LABEL.format(other=other, reference=reference)
+        label = rate_label(other, reference)
         with chart_ending(own.end):
-            values = units_per_unit(other, reference, until=own.end)
+            values = units_per_unit(other, reference, until=own.end, quotes=quotes)
         if values.empty:
             print(f"  Warning: no exchange rate of {label}; it is left off the comparison.")
             continue
@@ -949,10 +957,12 @@ def _draw_fx(ax: Axes, config: PlotConfig, own: PlotConfig, reference: str, ttm:
     shared_first = set(firsts.values())
     base_words = f"{next(iter(shared_first)):%Y-%m-%d}" if len(shared_first) == 1 and None not in shared_first else FX_REBASED_EACH
     axis_label = FX_AXIS_LABEL_REBASED.format(base=base_words)
+    if reference in METAL_NAMES:  # the price of an ounce in each currency (54.13)
+        axis_label = axis_label.replace(FX_TITLE_MANY, f"Price of a {reference_words(reference)}")
     drawn: list[_Drawn] = []
     axis: ExtraAxis | None = None
     for other, (nation, values) in rates.items():
-        label = FX_LABEL.format(other=other, reference=reference)
+        label = rate_label(other, reference)
         unit = label
         if not ttm:
             first = firsts[other] if firsts[other] is not None else values.index[0]
@@ -991,8 +1001,10 @@ def _draw_fx(ax: Axes, config: PlotConfig, own: PlotConfig, reference: str, ttm:
 
 def _fx_title(drawn: list[_Drawn], reference: str, ttm: bool) -> str:
     """The exchange rates' title (batch 54.1): "CAD, GBP & EUR Exchange Rates against USD", ", TTM % Change" after it under --ttm; its short form the same."""
-    phrase = f"Exchange Rates against {reference}" + (", TTM % Change" if ttm else "")
-    currencies = [curve.nation.currency for curve in drawn]
+    # Against a metal (54.13): "CAD, USD & GBP per Troy Ounce of Gold".
+    against = f"per {reference_words(reference)}" if reference in METAL_NAMES else f"Exchange Rates against {reference}"
+    phrase = against + (", TTM % Change" if ttm else "")
+    currencies = [METAL_NAMES.get(curve.nation.currency, curve.nation.currency) for curve in drawn]
     if not currencies:
         return f"{phrase}: no other currency ticked has a rate"
     named = currencies[0] if len(currencies) == 1 else f"{', '.join(currencies[:-1])} & {currencies[-1]}"

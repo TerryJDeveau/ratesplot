@@ -3415,7 +3415,7 @@ class PlotConfig:
             nation.metal and nation.currency == self.master_currency and getattr(self, nation.show_field))]
         if len(shown) < 2 and not self.compared_in_master:
             return "only one nation's chart is drawn"
-        # The exchange rates drawn: a second currency ticked (``options.fx_idle_reason``).
+        # The exchange rates drawn: a second currency ticked.
         fx = (self.fx and len({nation.currency for nation in shown}) > 1) or self.compared_in_master
         if self.relative and not fx:
             return "% of GDP is in effect, and a share of GDP is in no currency"

@@ -112,6 +112,7 @@ from .config import (
 )
 from .baked import newer_published, read_series
 from .http import PUBLISHED_BAKE_OF, baked_alone, downloads_of, latest_get, note_quote_seconds, parse_boc_csv
+from .metal_quotes import quotes_of_the_moment
 
 # Where ``plotting.prepare_us`` / ``prepare_cdn`` record, in the yields frame's
 # ``attrs``, the time of the newest quote added (for the subtitle).
@@ -1003,7 +1004,7 @@ def quote_state(config: PlotConfig) -> tuple[tuple[str, str, str, str], ...]:
         if not getattr(config, nation.show_field):
             continue
         columns = config.quoted_columns(nation.key)
-        if not columns:
+        if not columns or nation.metal:
             continue
         quotes = fetch_quotes(nation.key, columns)
         for column, symbol in _quote_symbols(nation.key, columns).items():
@@ -1016,6 +1017,9 @@ def quote_state(config: PlotConfig) -> tuple[tuple[str, str, str, str], ...]:
             if when.hour >= _NEXT_SESSION_HOUR or when.tz_localize(None).normalize() > config.end:
                 continue
             state.append((symbol, last, str(quote.get("change", "")), str(quote["last_time"])))
+    # The metals' prices of the moment (54.14), where one of their charts is drawn.
+    metals = [nation.currency for nation in NATIONS if nation.metal and config.quoted_columns(nation.key)]
+    state += [(metal, f"{quote.price}", "", f"{quote.when}") for metal, quote in quotes_of_the_moment(metals).items() if quote.day <= config.end]
     return tuple(state)
 
 
