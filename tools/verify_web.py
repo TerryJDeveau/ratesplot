@@ -1798,6 +1798,18 @@ def check_batch11(check: Check) -> None:
           at.session_state["drawing"].finished == finished and address(at) == chart, (address(at), chart))
 
 
+def check_batch54_tab(check: Check) -> None:
+    """54.29: an address naming the comparison opens on its tab, as the window does; any other on the first."""
+    shown = "-s:2026-06-01 --e:2026-09-01 --na:ca,us --yield --yields:10y"
+    for named, tab in ((f"{shown} --com:10y", "Compare"), (f"{shown} --compare", "Compare"), (shown, "Canada")):
+        at = new_page(named)
+        check(f"{named.removeprefix(shown).strip() or 'no comparison'} in the address: opened on {tab}", not at.exception
+              and at.session_state["tab"] == tab, (at.exception, at.session_state["tab"]))
+    at.checkbox(key="flag:compare").check()
+    at.run()
+    check("... then the comparison ticked by hand: its tab, as before", at.session_state["tab"] == "Compare", at.session_state["tab"])
+
+
 def chart_bytes(at: AppTest, key: str) -> bytes:
     """What a nation's chart component got in the page's last run (its key holds "chart:KEY:")."""
     return next(c for c in at.get("bidi_component") if f"chart:{key}:" in c.proto.id).proto.bytes
@@ -3360,7 +3372,7 @@ PAGE_CHECKS = (
     check_address_and_rules, check_bad_addresses, check_view_buttons, check_calendars, check_size_boxes, check_choice_boxes,
     check_nation_sections, check_uk, check_de, check_fr, check_es, check_none_lists, check_greyed, check_wrong_fields, check_layout,
     check_batch15, check_batch9, check_batch94, check_batch17, check_batch91, check_batch95, check_batch104, check_batch105,
-    check_batch18, check_batch11, check_batch112, check_batch113, check_batch117, check_batch247, check_batch246,
+    check_batch18, check_batch11, check_batch54_tab, check_batch112, check_batch113, check_batch117, check_batch247, check_batch246,
     check_batch281, check_batch28s2, check_batch283, check_batch284, check_batch291, check_batch292, check_batch293,
     check_batch31, check_batch324, check_batch34, check_batch30, check_line_help, check_start_stopped, check_batch134,
     check_batch135, check_batch133, check_batch35, check_wait_colour, check_batch37, check_batch38, check_batch262,

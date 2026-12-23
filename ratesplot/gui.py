@@ -1209,6 +1209,7 @@ class RatesPlotApp:
         normal_geometry: str | None = None,
         remember: bool = True,
         from_reset: bool = False,
+        on_compare: bool = False,
     ) -> None:
         self.root = root
         self.messages: queue.Queue = queue.Queue()
@@ -1372,8 +1373,10 @@ class RatesPlotApp:
         self.zoom.trace_add("write", lambda *_args: self._update_view_buttons())
         for editor in self.size_editors.values():
             editor.keep_ratio.trace_add("write", lambda *_args: self._update_view_buttons())
-        if state.get("tab") in self.tabs:
-            self.notebook.select(self.tabs[state["tab"]])
+        # A command line naming the comparison opens on it (54.29), as the page's address does; else the tab remembered.
+        front = COMPARE_KEY if on_compare else state.get("tab")
+        if front in self.tabs:
+            self.notebook.select(self.tabs[front])
         for note in notes or []:
             self._append_log(note + "\n")
         self.root.protocol("WM_DELETE_WINDOW", self._close)
@@ -3787,8 +3790,12 @@ def _initial_geometry(root: tk.Tk, state: dict) -> str:
 
 
 def line_start(cli_payloads: dict[str, str], cli_flags: dict[str, bool]) -> dict[str, bool]:
-    """What a command line says of the window's start beyond its choices (batch 38): the box, and whether the preview starts at Reset's settings."""
-    return {"remember": remember_at_start(cli_payloads, cli_flags), "from_reset": bool(series_named(cli_payloads, cli_flags))}
+    """What a command line says of the window's start beyond its choices: the box, whether the preview starts at Reset's settings (batch 38), and whether it names the comparison, whose tab is then in front (54.29)."""
+    return {
+        "remember": remember_at_start(cli_payloads, cli_flags),
+        "from_reset": bool(series_named(cli_payloads, cli_flags)),
+        "on_compare": cli_flags.get("compare", "compare-measure" in cli_payloads),
+    }
 
 
 def run_gui(

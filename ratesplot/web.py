@@ -3276,6 +3276,8 @@ def main() -> None:
             return
         choices, state[_STARTED_FROM], state[_ADDRESS_PROBLEMS], state[_REMEMBERED_PROBLEMS], box = started
         _load_choices(choices)
+        if state[_STARTED_FROM] == "address" and choices[1].get("compare"):
+            state[_TICKED] = COMPARE_KEY  # an address naming the comparison opens on it, as the window does (54.29, decision 234)
         state[_NO_VERSION] = choices[1].get("version") is False
         state[_REMEMBER] = box  # as the address leaves it (batch 38), its off state never kept (decision 74)
 
