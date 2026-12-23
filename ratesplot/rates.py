@@ -1236,13 +1236,15 @@ def yield_spreads(country: str, yields: pd.DataFrame, config: PlotConfig) -> lis
     (``plotting._broken_at_gaps``, decision 203). Canada's yields are
     monthly before 2001, so its spreads are steps there, as its yields are. A pair with a term the country has no yield for is named and
     left out, and the colours go to the pairs drawn, in order; with none of
-    the pairs its terms make, one warning says so.
+    the pairs its terms make, one warning says so, for a nation with two terms or more.
     """
     nation = nation_by_key(country)
     if not nation.view("spread_pairs", config.spread_pairs):
-        # Its market terms (batch 51.4 (b)): a made-up real rate is never in a spread.
-        terms = ",".join(term for term in nation.yield_terms if term not in MADE_UP_TERMS)
-        warn_none_drawn(country, "spread", f"no spread chosen is of two of its yield terms ({terms})")
+        # Its market terms (batch 51.4 (b)): a made-up real rate is never in a spread. With fewer than two no spread could
+        # be drawn whatever were chosen (Italy's 10-year alone), so nothing is said (54.26, decision 233).
+        terms = [term for term in nation.yield_terms if term not in MADE_UP_TERMS]
+        if len(terms) >= 2:
+            warn_none_drawn(country, "spread", f"no spread chosen is of two of its yield terms ({','.join(terms)})")
         return []
     if yields.empty:
         return []
