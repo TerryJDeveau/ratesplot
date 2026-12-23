@@ -9,6 +9,8 @@ Each chart is drawn through ``plotting.build_figure`` from the regression set's 
   were;
 * 40.4: the inflation curve's name in the legend, and a character the output's encoding lacks not stopping the program;
 * 40.3: the note on a month with no index, on the charts that show one and no others;
+* 54.28: the room above and below the Compare tab's exchange rates, a floor of its own; the price indexes compared as they
+  were;
 * seen with batch 40: every y axis inside the picture on the charts that ran past it; the price index's last figure held across
   its month, or to the End if that comes first, and the population's line not held.
 
@@ -21,6 +23,7 @@ import io
 import sys
 from pathlib import Path
 
+import numpy as np
 from matplotlib.colors import to_hex
 from matplotlib.dates import num2date
 from matplotlib.legend import Legend
@@ -31,8 +34,8 @@ sys.path.insert(0, str(ROOT / "tools"))
 
 from regress_charts import PINNED_END, install_disk_cache  # noqa: E402
 
-from ratesplot import cli, http  # noqa: E402
-from ratesplot.config import MACRO_PLOT_STYLES  # noqa: E402
+from ratesplot import cli, compare, http  # noqa: E402
+from ratesplot.config import COMPARED_FX_MIN_PAD_DECADES, MACRO_MIN_PAD_DECADES, MACRO_PAD_FRACTION, MACRO_PLOT_STYLES  # noqa: E402
 from ratesplot.console import this_thread_output_to, tolerant_output  # noqa: E402
 from ratesplot.plotting import COUNTRIES, build_figure, resolve_start  # noqa: E402
 
@@ -230,6 +233,17 @@ def main(argv: list[str]) -> int:
     check("an End far off: across its own month and no further", held and ends[0].endswith("-01") and ends[1].endswith("-01") and ends[1] < "2027", (ends, held))
     population = [line for line in drawn(["-u", "--population", "--yields:10"])[0]["us"].axes[1].get_lines() if not line.get_label().startswith("_")][0].get_ydata()
     check("the population's line not held", population[-1] != population[-2], population[-2:])
+
+    for name, tokens, floor in (("the exchange rates compared", ["--na:ca,gb", "--com:fx"], COMPARED_FX_MIN_PAD_DECADES),
+                                ("the price indexes compared", ["--na:ca,us", "--com:cpi"], MACRO_MIN_PAD_DECADES)):
+        with this_thread_output_to(io.StringIO().write):
+            figure = compare.build_figure(cli.parse_args(["--no-gui", PINNED_END, "-s:2025-06-01", *tokens]))
+        left, right = figure.axes[:2]
+        low, high = np.log10(right.dataLim.intervaly)
+        below, above = low - np.log10(right.get_ylim()[0]), np.log10(right.get_ylim()[1]) - high
+        room = max((high - low) * MACRO_PAD_FRACTION, floor)
+        check(f"54.28: {name}: {room:.3f} of a decade above and below, the left axis the same",
+              np.allclose([below, above], room) and left.get_ylim() == right.get_ylim(), (below, above, high - low))
 
     print(f"[right axis] {total - len(failed)} of {total} checks passed")
     return 1 if failed else 0

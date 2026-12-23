@@ -107,6 +107,7 @@ from .endlabels import ValueFormatter
 from .config import (
     CANVAS_DPI,
     CDN,
+    COMPARED_FX_MIN_PAD_DECADES,
     COMPARE_COLOURS,
     COMPARE_DEFAULT_CURRENCY,
     COMPARE_KEY,
@@ -928,7 +929,7 @@ def _draw_fx(ax: Axes, config: PlotConfig, own: PlotConfig, reference: str, ttm:
             print(f"  Note: {label} has no rate in the window; it is left off the comparison.")
             continue
         if axis is None:
-            axis = ExtraAxis(ax, axis_label, format_index_tick)
+            axis = ExtraAxis(ax, axis_label, format_index_tick, COMPARED_FX_MIN_PAD_DECADES)
         # Its lines kept, as ``draw_compare`` keeps a nation's: ``_ttm_change`` reads them there.
         drawn.append(_Drawn(nation, [line], [(line, extra.value_format)], own, fitted=[(line, label)], frame=frame,
                             artists=_artists(ax) - before))

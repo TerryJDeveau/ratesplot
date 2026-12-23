@@ -109,6 +109,10 @@ YIELD_MIN_TOP_PAD = 0.08
 # Macro axis (log10): padding is expressed in decades.
 MACRO_PAD_FRACTION = 0.05
 MACRO_MIN_PAD_DECADES = 0.05
+# The Compare tab's exchange rates, each 100 on its first date, move a few per cent in a year: the floor above, 12 % of a
+# value each side, meant for amounts in dollars, left them two fifths of the height (54.28; Terry, 2026-12-23, shown the
+# chart both ways: "Trim the space"). Theirs is 2.3 % each side.
+COMPARED_FX_MIN_PAD_DECADES = 0.01
 
 # Date axis: small symmetric pad so lines do not touch the plot border.
 DATE_PAD_FRACTION = 0.015
