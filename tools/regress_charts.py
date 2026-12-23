@@ -919,6 +919,14 @@ CASES: dict[str, list[str]] = {
     "cmp_each_current": ["--na:ca,gb,de", "--com:current", "--master:cad", "--no-end-rates", "-l", "-s:2005"],
     # Batch 54.28: segments under a month, labelled with their own rise, the legend saying so.
     "cmp_fx_reg_short": ["--no-label", "--na:us,gb,jp", "--com:fx", "--reg", "-s:2026-01-02"],
+    # Batch 54.37 (decision 253): Japan's and Australia's debt at face value and at market value, both from their first
+    # figure (Japan's March figures joined to the BIS's at 1997 Q4); market value alone, which Canada answers with its gross
+    # debt and a note; both as TTM changes of % of GDP; both per person at constant prices, with segments.
+    "jp_face_market": ["--na:jp", "--gdp", "--debt", "--yields:10y", "--jp:agg:gross,market", "-l", "-s:1980"],
+    "au_face_market": ["--na:au", "--gdp", "--debt", "--interest", "--yields:10y", "--agg:gross,net,market", "-l", "-s:1988"],
+    "jp_au_market": ["--no-label", "--na:ca,jp,au", "--debt", "--agg:market", "-s:1995"],
+    "jp_market_r_ttm": ["--na:jp", "--debt", "--agg:gross,market", "-r", "--ttm", "-l", "-s:2000"],
+    "jp_au_market_p_const": ["--no-label", "--na:jp,au", "--debt", "--agg:gross,market", "-p", "--constant", "--reg", "-s:1990"],
 }
 
 

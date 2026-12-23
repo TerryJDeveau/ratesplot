@@ -68,6 +68,7 @@ from ratesplot.frontend import (  # noqa: E402
     help_address,
     help_blocks,
     help_link_topic,
+    choice_rows,
     help_section,
     help_text,
     help_topics,
@@ -194,6 +195,18 @@ def check_nation_sections() -> None:
         limits = help_section(LIMITS_TOPIC, nation)
         check(f"{nation.name}: the limits' heading's ⓘ adds its currency's paragraph",
               limits is not None and topic_help_lines("x", LIMITS_TOPIC, f"{nation.key}:{LIMITS_TOPIC}") == ("x", limits.plain))
+    # Japan's and Australia's debt at face value or market value (batch 54.37): the two boxes, each nation's own words on them.
+    aggregate = by_name("aggregate")
+    with_market = [nation for nation in NATIONS if "market" in nation.debt_aggregates]
+    check("market value: Japan's and Australia's, a box beside their face value", [nation.key for nation in with_market] == ["jp", "au"]
+          and all(choice_rows(aggregate, "", nation) == [("", [("gross", "Face value")]), ("", [("market", "Market value")])] for nation in with_market))
+    for nation in with_market:
+        section = help_section("debt", nation)
+        lines = option_help_lines(aggregate, nation_choice(nation, aggregate))
+        check(f"{nation.name}, Aggregate debts: its ⓘ says what the two are, short ({len(section.paragraph) if section else 0} characters), in its form",
+              section is not None and 0 < len(section.paragraph) <= LONGEST_OWN_LINES and section.plain in lines
+              and "Face value" in section.plain and "Market value" in section.plain
+              and lines[-1].startswith(f"Command line: --{nation.prefix}:aggregate:LIST"), lines)
     for name in sorted(GENERAL_IN_PANELS):
         lines = option_help_lines(by_name(name), f"cdn:{name}")
         check(f"{name}: every nation's alike, the general text, its command line in the nation's form",

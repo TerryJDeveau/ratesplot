@@ -529,6 +529,10 @@ CASES: list[list[str]] = [
     # ("--end" the End date still); a value refused.
     ["--ttm", "--debt", "--top:5t", "--reg:2"], ["--no-end-rates"], ["--no-end-r"], ["--end-rates"], ["--end-r"], ["--no-end-"], ["--no-end"],
     ["--end-rates:no"], ["--no-end-rates", "--end:2020"], ["--debt", "--master:usd", "--no-end-rates", "--ttm"],
+    # Batch 54.37: Japan's and Australia's debt at market value, for every chart and for one nation; a nation without it.
+    ["--agg:market"], ["--jp:agg:market"], ["--jpn:aggregate:gross,market"], ["--aus:agg:market,gross"], ["--agg:market,net,gross"],
+    ["--jp:agg:net"], ["--uk:agg:market"], ["--cdn:agg:market"], ["--agg:mark"], ["--na:jp", "--agg:market", "--d:f"],
+    ["--na:jp,au", "--jp:agg:market", "--no-debt"],
 ]
 
 

@@ -341,6 +341,9 @@ CASES: dict[str, list[str]] = {
     "daily_jp_prices": ["--no-label", "--na:jp", "-s:2015", "--inf", "--cpi", "--no-yield", "--no-debt", "--no-gdp", "--no-interest", "--daily"],
     "jp_constant": ["--no-label", "--gdp", "--debt", "--interest", "--na:jp", "-s:1980", "--constant", "--no-yield"],
     "daily_jp_constant": ["--no-label", "--gdp", "--debt", "--interest", "--na:jp", "-s:1980", "--constant", "--no-yield", "--daily"],
+    # 54.37, decision 253: Japan's debt at face value and at market value, each point worked out here from the BIS's and the
+    # Bank's own answers (``check_face_and_market``), the March figures' ramp to 1997 Q4 included.
+    "jp_debts": ["--no-label", "--na:jp", "-s:1980", "--debt", "--agg:gross,market"],
     "jp_population": ["--no-label", "--na:jp", "-s:1960", "--pop", "--no-yield", "--no-debt", "--no-gdp", "--no-interest", "--daily"],
     # 14.3, decision 195: Australia's sources, each read whole: its four terms from 1969 (month-end before 1995, the
     # 2-, 3- and 5-year's gap of 2013) and with Daily values on, its cash rate target and interbank rate, its prices (the
@@ -362,6 +365,7 @@ CASES: dict[str, list[str]] = {
     "daily_au_prices": ["--no-label", "--na:au", "-s:2015", "--inf", "--cpi", "--no-yield", "--no-debt", "--no-gdp", "--no-interest", "--daily"],
     "au_constant": ["--no-label", "--gdp", "--debt", "--interest", "--na:au", "-s:1988", "--constant", "--no-yield"],
     "daily_au_constant": ["--no-label", "--gdp", "--debt", "--interest", "--na:au", "-s:1988", "--constant", "--no-yield", "--daily"],
+    "au_debts": ["--no-label", "--na:au", "-s:1988", "--debt", "--agg:gross,market"],  # 54.37, as Japan's
     "au_population": ["--no-label", "--na:au", "-s:1960", "--pop", "--no-yield", "--no-debt", "--no-gdp", "--no-interest", "--daily"],
     # Batch 51.5, decision 203: spreads broken where either of their yields has a gap (``runs_across_gaps``): the U.S.'
     # pairs with the 20-year over its gap of 1987-1993, Portugal's over its 2-year's and 5-year's gaps to 2003.
@@ -1285,6 +1289,8 @@ def check_case(name: str, tokens: list[str]) -> bool:
                     passed &= check_german_debt(key, line, config)
                 elif name.startswith("de_interest_") and axis is figure.axes[1] and "Interest" in line.label:
                     passed &= check_german_interest(key, line, config)
+                elif name in ("jp_debts", "au_debts") and axis is figure.axes[1]:
+                    passed &= check_face_and_market(key, line, config)
                 elif axis is figure.axes[1] and not line.values.empty and config.master_currency is None and not config.constant_prices:
                     print(f"  {key:4} {line.label[:44]:44} right axis, derived (not compared): {span(list(line.values.index))}")
         if config.master_currency is not None:
@@ -1986,6 +1992,59 @@ def check_german_gdp(key: str, line: Drawn, config) -> bool:
     for failure in failures:
         print(f"         {failure}")
     return ok
+
+
+@functools.cache
+def face_and_market(key: str) -> dict[str, pd.Series]:
+    """Japan's or Australia's debt at face value and at market value (batch 54.37), by the words of its curve's name, worked out here on its own.
+
+    Face value: the BIS's on FRED, asked whole, billions, each quarter at its
+    last day. Japan's before 1997 Q4: the Bank's figures of each fiscal year
+    (dated here by the March they describe), times the ratio of the two at 1997 Q4 raised to 0, 1/4,
+    1/2, 3/4 and 1 from March 1993 to March 1997. Market value: the Bank's
+    figures of each fiscal year, then its quarters, 100 million yen; the
+    ABS's five series, from their bake (its spreadsheets are read by the bake alone), $ million.
+    """
+    def quarters_of(code: str) -> pd.Series:
+        values = fred(code).read() * 1e9
+        return values.set_axis(values.index.to_period("Q").end_time.normalize())
+
+    if key == "au":
+        parts = [baked.read_series("absxl", code) for code in ("A3416708F", "A3403130F", "A3399971L", "A3422282W", "A3402380C")]
+        return {"(face value)": quarters_of("QAUGANXDCA"), "(market value)": pd.concat(parts, axis=1).dropna().sum(axis=1) * 1e6}
+    answers = jp_data.boj_download("FF", ["FOF_FFAS420L200", "FOF_FFAS420L300"]) | jp_data.boj_download("FF", ["FOF_FFYS420L200", "FOF_FFYS420L300"])
+    quarters = (answers["FOF_FFAS420L200"] + answers["FOF_FFAS420L300"]).dropna() * 1e8
+    marches = (answers["FOF_FFYS420L200"] + answers["FOF_FFYS420L300"]).dropna() * 1e8
+    marches = marches.loc[:"1997-03-31"]
+    face, join = quarters_of("QJPGANXDCA"), pd.Timestamp("1997-12-31")
+    powers = [min(max(day.year - 1993, 0), 4) / 4 for day in marches.index]
+    raised = marches * (face[join] / quarters[join]) ** np.array(powers)
+    return {"(face value)": pd.concat([raised, face]), "(market value)": pd.concat([marches, quarters])}
+
+
+def check_face_and_market(key: str, line: Drawn, config) -> bool:
+    """Japan's or Australia's debt at face value or at market value (batch 54.37): each point the latest figure on or before it (``face_and_market``), the line from the first in the window, every one in it drawn; True if so."""
+    with this_thread_output_to(None):
+        found = face_and_market(key)
+    word = next((word for word in found if line.label.endswith(word)), None)
+    if word is None:
+        print(f"  {key:4} {line.label[:44]:44} FAIL  neither at face value nor at market value")
+        return False
+    figures = found[word].sort_index()
+    dates = line.values.index
+    expected = pd.Series(figures.asof(dates).to_numpy(), index=dates)
+    wrong = dates[~np.isclose(line.values.to_numpy(), expected.to_numpy(), rtol=1e-9, atol=0)]
+    failures = [f"{when:%Y-%m-%d} {line.values[when]:g}: worked out {expected[when]:g}" for when in wrong[:3]]
+    within = figures.loc[(figures.index >= pd.Timestamp(config.start)) & (figures.index <= dates[-1])]
+    missing = within.index.difference(dates)
+    failures += [f"{when:%Y-%m-%d}: a figure, not drawn" for when in missing[:3]]
+    if dates[0] != max(pd.Timestamp(config.start), figures.index[0]):
+        failures.append(f"drawn from {dates[0]:%Y-%m-%d}, its first figure {figures.index[0]:%Y-%m-%d}")
+    print(f"  {key:4} {line.label[:44]:44} {'FAIL' if failures else 'OK':5} {len(dates):,} points, each the latest of {len(within)} figures worked "
+          f"out here; {span(list(dates))}")
+    for failure in failures:
+        print(f"         {failure}")
+    return not failures
 
 
 def _each_point_is(key: str, line: Drawn, expected: pd.Series, config, what: str, said: str) -> bool:

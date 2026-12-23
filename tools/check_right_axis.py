@@ -58,6 +58,8 @@ COLOURS: dict[str, tuple[list[str], str, str | None]] = {
     "two levels and a yield": (["-u", "--debt:fs", "--yields:10"], BLACK, None),
     "the UK's net debt and a yield": (["--nations:gb", "--aggregate:net", "--yields:10"], NET, None),
     "the UK's gross and net debt and a yield": (["--nations:gb", "--aggregate:gross,net", "--yields:10"], BLACK, None),
+    "Japan's debt at market value and a yield": (["--nations:jp", "--aggregate:market", "--yields:10"], NET, None),
+    "Japan's debt at both values and a yield": (["--nations:jp", "--aggregate:gross,market", "--yields:10"], BLACK, None),
     "as % of GDP, interest and a yield": (["-u", "-r", "--interest", "--yields:10"], INTEREST, None),
     "--reg's pieces are not series": (["-u", "--gdp", "--yields:10", "--reg"], GDP, None),
     "the index on the right axis and a yield": (["-u", "--cpi", "--yields:10"], INDEX, None),

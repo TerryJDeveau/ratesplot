@@ -368,7 +368,8 @@ def main() -> int:
     check("half_year: on the straight line at the pace since the figure two quarters before",
           np.isclose(half, turning.iloc[-1] + half_pace * (end - ends[-1]).days), (half, half_pace))
     check("half_year: steeper than the year's after a turn", half > latest.straight(turning, pd.DatetimeIndex([end]))[0])
-    for key, days in (("gdp", 181), ("interest", 181), ("payments_credits", 181), ("payments_debits", 181), ("debt", 365), ("net_debt", 365)):
+    for key, days in (("gdp", 181), ("interest", 181), ("payments_credits", 181), ("payments_debits", 181), ("debt", 365), ("net_debt", 365),
+                      ("market_debt", 365)):
         check(f"_pace_span: {key} over {days} days", latest._pace_span(SERIES_KINDS[key])[0] == days, latest._pace_span(SERIES_KINDS[key]))
     debt = pd.Series(500.0 + 2.0 * np.arange(12), index=ends)
     history = pd.DataFrame({CDN.gdp_column: turning, CDN.debt_column: debt})
@@ -408,7 +409,7 @@ def main() -> int:
     before = pd.concat([moving(0.50, pd.date_range(end="1999-12-31", periods=80, freq="QE")), pd.Series(500.0, index=pd.date_range("2000-03-31", many[-1], freq="QE"))])
     check("_typical_move: the quarters before 2000 left out", latest._typical_move(before) == 0.0, latest._typical_move(before))
     check("a debt at every level, gross or net, and nothing else, may be held level",
-          {key for key, kind in SERIES_KINDS.items() if kind.is_debt} == {"debt", "federal_debt", "net_debt", *(f"debt_{letter}" for letter in COMPONENT_LETTERS)},
+          {key for key, kind in SERIES_KINDS.items() if kind.is_debt} == {"debt", "federal_debt", "net_debt", "market_debt", *(f"debt_{letter}" for letter in COMPONENT_LETTERS)},
           sorted(key for key, kind in SERIES_KINDS.items() if kind.is_debt))
     for by, level in ((0.10, True), (0.045, True), (0.035, False)):
         jumpy, swinging = moving(by), moving(by) * 3  # the same moves as a debt and as a GDP, which keeps its pace
