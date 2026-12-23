@@ -87,7 +87,6 @@ from .options import (
     Option,
     adjusted_index_drawn,
     auto_refresh_idle,
-    base_items_idle_reasons,
     base_total_idle_reasons,
     by_name,
     choices_from_config,
@@ -582,6 +581,15 @@ def remember_from_command_line(config: PlotConfig, cli_payloads: dict[str, str],
 METAL_BOXES = tuple(switch_of(nation) for nation in NATIONS if nation.metal)
 
 
+def none_drawn(flags: Mapping[str, bool]) -> bool:
+    """Whether these ticks choose no chart of their own, so that the default nations' would be drawn unticked: no nation, and no metal with the exchange rates on (54.14).
+
+    Both front ends then put back the box just unticked, a nation's, a
+    metal's or "Exchange rates": "At least one country must stay selected."
+    """
+    return not any(flags.get(switch_of(nation), False) for nation in (NATIONS if flags.get("fx", False) else TRUE_NATIONS))
+
+
 def tab_greyed(key: str, flags: Mapping[str, bool]) -> bool:
     """Whether chart ``key``'s tab is greyed, shown but not to be opened: a metal's, its box ticked, while the exchange rates are off (54.14).
 
@@ -672,15 +680,18 @@ def trim_history(history: list, limit: int) -> None:
         del history[index]
 
 
-def current_tab(shown: Sequence[str], current: str | None, ticked: str | None = None) -> str | None:
+def current_tab(shown: Sequence[str], current: str | None, ticked: str | None = None, before: str | None = None) -> str | None:
     """Return the tab (a nation's key) to make current among those ``shown`` after a drawing (batch 17.4).
 
     A newly ticked nation's (``ticked``), once its chart is drawn (Terry,
     2026-10-20: "once the tab for country Y is built and ready, that new tab
     should become the new current tab"); else the current one while it is
     shown; else, its nation unticked, the first. None if no tab is shown.
+    ``before``: the last tab in front that was not a metal's, taken where a
+    metal's is no longer to be opened (54.14; Terry, 2026-12-18: "back to
+    whatever was the most recent non-Gold and non-Silver tab").
     """
-    for key in (ticked, current):
+    for key in (ticked, current, before if current in METAL_KEYS else None):
         if key is not None and key in shown:
             return key
     return shown[0] if shown else None
@@ -986,7 +997,7 @@ def idle_nation_key_reasons(payloads: Mapping[str, str], flags: Mapping[str, boo
     return idle_margin_reasons(payloads, flags) | idle_aggregate_reasons(payloads, flags) | metals
 
 
-def _own_axis(key: str, flags: Mapping[str, bool]) -> bool:
+def own_axis(key: str, flags: Mapping[str, bool]) -> bool:
     """Whether ``key`` is a metal's Top or Bottom (54.14): its price's axis, which the amounts' rules do not grey, only the TTM changes'."""
     nation, option = nation_of(key), option_of(key)
     return nation is not None and nation.metal and option.name in ("top", "bottom") and not flags.get("ttm", False)
@@ -1019,7 +1030,7 @@ def greyed_reasons(keys: Collection[str], payloads: Mapping[str, str], flags: Ma
         if key in ALL_TICKS:
             continue
         option = option_of(key)
-        if _own_axis(key, flags):
+        if own_axis(key, flags):
             continue
         if option.name in idle:
             reasons[key] = idle[option.name]
@@ -1079,7 +1090,7 @@ def _texts_in_effect(payloads: Mapping[str, str], flags: Mapping[str, bool]) -> 
     for key, text in payloads.items():
         option = option_of(key)
         off = option.turns_on in flags and not flags[option.turns_on]
-        if text.strip() and not off and (option.name not in idle or _own_axis(key, flags)) and key not in idle_keys:
+        if text.strip() and not off and (option.name not in idle or own_axis(key, flags)) and key not in idle_keys:
             drawn[key] = text.strip()
     # A master currency whose nation is unticked changes nothing (batch 30.2).
     if MASTER in drawn and master_idle_reason(drawn[MASTER], flags, payloads) is not None:
@@ -1301,6 +1312,8 @@ def panel_lists(nation: Nation) -> list[Option]:
     debts only for the nations with two (batch 10.4): the UK, and Japan and
     Australia (54.37); a nation without the choice draws its gross debt.
     """
+    if nation.metal:  # its chart is its price alone (54.14)
+        return []
     lists = sorted(
         (option for option in NATION_OPTIONS if option.editor in ("choices", "levels")),
         key=lambda option: _PANEL_LISTS.index(option.fields[0]),

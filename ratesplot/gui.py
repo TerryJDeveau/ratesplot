@@ -131,17 +131,17 @@ import time
 import tkinter as tk
 import weakref
 import webbrowser
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from tkinter import filedialog, ttk
 from tkinter import font as tkfont
 
 import pandas as pd
-from PIL import Image, ImageTk
+from PIL import Image, ImageDraw, ImageFont, ImageTk
 
 from matplotlib.figure import Figure
 
 from . import export, hover, http, monitors
-from .config import COMPARE_KEY, EARLIEST_DATE, NATIONS, WEB_PAGE_ADDRESS, Nation, PlotConfig
+from .config import COMPARE_KEY, EARLIEST_DATE, METAL_KEYS, METAL_NAMES, NATIONS, WEB_PAGE_ADDRESS, Nation, PlotConfig
 from .console import this_thread_output_to
 from .export import EXPORT_CHOICES, IMAGE_FORMATS
 from .frontend import (
@@ -243,6 +243,8 @@ from .frontend import (
     wheel_zoom_text,
     with_leading_zero,
     zoom_updates,
+    none_drawn,
+    own_axis,
 )
 from .monitors import Rect
 from .options import (
@@ -263,6 +265,7 @@ from .options import (
     parse_auto_refresh_minutes,
     parse_date_spec,
     series_named,
+    base_items_idle_reasons,
 )
 # Every chart, the comparison chart's too (batch 26), drawn by one call; named as the harnesses replace it.
 from .compare import CHARTS, CompareChart
@@ -683,7 +686,8 @@ class _ChoicesEditor:
         self.on_change = on_change
         self.refuse = refuse
         self.boxes: dict[str, tk.BooleanVar] = {}
-        self.widgets: list[ttk.Checkbutton] = []
+        self.widgets: list[ttk.Checkbutton | _MixedCheck] = []
+        self.checks: dict[str, ttk.Checkbutton | _MixedCheck] = {}  # an ungrouped list's boxes by value
         self.rows = 0
         self.syncing = False
         # Grouped (batch 51.2; Terry's item 6 of 2026-12-01, decision 198): a list in the column whose rows are under
@@ -759,7 +763,8 @@ class _ChoicesEditor:
         for column, (value, text) in enumerate(boxes, start=1):
             variable = tk.BooleanVar(value=False)
             self.boxes[value] = variable
-            check = ttk.Checkbutton(self.frame, text=text, variable=variable, command=lambda v=value: self.box_changed(v))
+            check = _tick_box(self.frame, text, variable, lambda v=value: self.box_changed(v))
+            self.checks[value] = check
             check.grid(row=self.rows, column=column, columnspan=span, sticky="w", padx=(0, 6))
             _Tooltip(check, _tooltip_text(self.option), info=True)  # the list's ⓘ gives the same
             self.widgets.append(check)
@@ -1098,7 +1103,89 @@ def _tab_style(style: ttk.Style, background: str | None) -> None:
                     darkcolor="#d9d9d9", focuscolor=ground)
     style.map(f"{_TAB_STYLE}.Tab", background=[("selected", SELECTED_GROUND), ("active", _TAB_HOVER)],
               bordercolor=[("selected", SELECTED_EDGE)], lightcolor=[("selected", SELECTED_GROUND)],
-              darkcolor=[("selected", SELECTED_EDGE)], expand=[("selected", (1, 1, 1, 0))])
+              darkcolor=[("selected", SELECTED_EDGE)], foreground=[("disabled", _GREYED_TEXT)], expand=[("selected", (1, 1, 1, 0))])
+
+
+# Gold's and silver's names in italics in the window (decision 243; Terry, 2026-12-22: "in the app text labels and control
+# labels"): the styles of a tick box and of a word beside one (``_italic_styles``). ttk gives a widget one font, so a
+# caption of both kinds is several widgets (``_MixedCheck``), and a tab's is a picture of the word (``_italic_caption``).
+_ITALIC_CHECK_STYLE = "Italic.TCheckbutton"
+_ITALIC_LABEL_STYLE = "Italic.TLabel"
+_ITALIC_FONT_FILE = "segoeuii.ttf"  # Segoe UI Italic, Windows' own, as the window's font is Segoe UI
+_GREYED_TEXT = "#6d6d6d"  # a tab not to be opened, as Windows writes a greyed control
+
+
+def _italic_styles(style: ttk.Style) -> None:
+    """Make the italic styles, in the window's own font."""
+    font = tkfont.nametofont("TkDefaultFont").copy()
+    font.configure(slant="italic")
+    style._ratesplot_italic = font  # kept: Tk forgets a named font no Python object holds
+    for name in (_ITALIC_CHECK_STYLE, _ITALIC_LABEL_STYLE):
+        style.configure(name, font=font)
+
+
+def _italic_caption(root: tk.Misc, text: str, colour: str) -> ImageTk.PhotoImage | None:
+    """``text`` in the tabs' font, italic, as a picture on a clear ground (a tab's caption has no style of its own); None where the font's file is not found."""
+    font = tkfont.nametofont("TkDefaultFont")
+    size = font.actual("size")
+    pixels = -size if size < 0 else round(size * root.winfo_fpixels("1i") / 72)
+    try:
+        drawn = ImageFont.truetype(_ITALIC_FONT_FILE, pixels)
+    except OSError:
+        return None
+    width, height = round(drawn.getlength(text)) + 2, font.metrics("linespace")
+    image = Image.new("RGBA", (width, height), (255, 255, 255, 0))
+    ImageDraw.Draw(image).text((1, font.metrics("ascent")), text, font=drawn, fill=colour, anchor="ls")
+    return ImageTk.PhotoImage(image, master=root)
+
+
+class _MixedCheck(ttk.Frame):
+    """A tick box whose caption is upright in places and italic in others: the box with its first words, a label for each of the others, every one of which ticks it.
+
+    ``parts``: (words, italic) each. ``state`` greys them together, as a
+    ``ttk.Checkbutton``'s does; ``text`` is the whole caption.
+    """
+
+    def __init__(self, parent: tk.Misc, parts: Sequence[tuple[str, bool]], variable: tk.BooleanVar, command: Callable[[], None]) -> None:
+        super().__init__(parent)
+        (first, italic), *others = parts
+        self.text = " ".join(words for words, _italic in parts)
+        self.box = ttk.Checkbutton(
+            self, text=first, variable=variable, command=command, style=_ITALIC_CHECK_STYLE if italic else "TCheckbutton")
+        self.box.pack(side="left")
+        self.words = [ttk.Label(self, text=words, style=_ITALIC_LABEL_STYLE if italic else "TLabel") for words, italic in others]
+        for label in self.words:
+            label.pack(side="left")
+            label.bind("<Button-1>", lambda _event: self.box.invoke())
+
+    def state(self, statespec: Sequence[str] | None = None):
+        if statespec is None:
+            return self.box.state()
+        for label in self.words:
+            label.state(statespec)
+        return self.box.state(statespec)
+
+    def instate(self, statespec: Sequence[str], *args, **kwargs):
+        return self.box.instate(statespec, *args, **kwargs)
+
+    def invoke(self) -> None:
+        self.box.invoke()
+
+    def cget(self, key: str):
+        return self.text if key == "text" else super().cget(key)
+
+
+def _caption_parts(text: str) -> list[tuple[str, bool]]:
+    """A caption's parts for ``_MixedCheck``: a metal's name apart, italic."""
+    parts = re.split(rf"\b({'|'.join(METAL_NAMES.values())})\b", text)
+    return [(words.strip(), words in METAL_NAMES.values()) for words in parts if words.strip()]
+
+
+def _tick_box(parent: tk.Misc, text: str, variable: tk.BooleanVar, command: Callable[[], None]) -> ttk.Checkbutton | _MixedCheck:
+    """A tick box captioned ``text``, a metal's name in it in italics."""
+    if any(name in text.split() for name in METAL_NAMES.values()):
+        return _MixedCheck(parent, _caption_parts(text), variable, command)
+    return ttk.Checkbutton(parent, text=text, variable=variable, command=command)
 
 
 def _tab_captions(keys: list[str], width: int, measure: Callable[[str], int]) -> tuple[dict[str, str], int]:
@@ -1432,6 +1519,8 @@ class RatesPlotApp:
         # The tab in front on NG_analysis's light blue (batch 51.2, ``_tab_style``).
         style = ttk.Style(self.root)
         _tab_style(style, style.lookup("TFrame", "background") or None)
+        self._italic_captions: dict[str, tuple[ImageTk.PhotoImage, ...]] = {}  # a metal's tab's pictures, by its caption
+        self._last_nation_tab: str | None = None  # the last tab in front that was not a metal's (54.14)
         self.notebook = ttk.Notebook(charts, style=_TAB_STYLE)
         self.notebook.grid(row=0, column=0, sticky="nsew")
         self._tab_padding = _TAB_PADDING_PX
@@ -1571,6 +1660,7 @@ class RatesPlotApp:
         style.configure("Error.TLabel", foreground=_ERROR_FOREGROUND)
         style.configure("Error.TEntry", foreground=_ERROR_FOREGROUND)
         style.configure("Info.TLabel", foreground=_INFO_FOREGROUND)
+        _italic_styles(style)
 
         self.flows: list[tuple[str, _Flow]] = []
         # Each block's frame by its key, in order: those shown follow the tab in front (``_show_blocks``, batch 26.2).
@@ -1641,6 +1731,8 @@ class RatesPlotApp:
         if not getattr(self, "block_frames", None):
             return
         front = self._current_tab_key()
+        if front not in METAL_KEYS:
+            self._last_nation_tab = front
         frames = list(self.block_frames.values())
         wanted = [frame for key, frame in self.block_frames.items() if block_shown(key, front)]
         if [frame for frame in frames if frame.winfo_manager()] == wanted:
@@ -1670,12 +1762,8 @@ class RatesPlotApp:
         """
         variable = tk.BooleanVar(value=False)
         self.flag_vars[option.name] = variable
-        box = ttk.Checkbutton(
-            cell,
-            text=option.label if value is None else f"{option.label},",
-            variable=variable,
-            command=lambda name=option.name: self._flag_changed(name),
-        )
+        box = _tick_box(
+            cell, option.label if value is None else f"{option.label},", variable, lambda name=option.name: self._flag_changed(name))
         box.grid(row=row, column=0, sticky="w")
         self.flag_boxes[option.name] = box
         _Tooltip(box, _tooltip_text(option), info=True)
@@ -2073,8 +2161,19 @@ class RatesPlotApp:
             self._build_nation_panel(tab, nation)
         self.notebook.add(tab, text=TAB_TITLES.get(country.key, country.key))
         self.tabs[key] = tab
+        if key in METAL_KEYS:
+            self._italicise_tab(key, TAB_TITLES[key])
         self.canvases[key] = canvas
         self.scrollbars[key] = (x_scroll, y_scroll)
+
+    def _italicise_tab(self, key: str, caption: str) -> None:
+        """A metal's tab captioned by a picture of its name in italics, grey while the tab is not to be opened; its text stays under it, shown where no italic font is found."""
+        if caption not in self._italic_captions:
+            pictures = [_italic_caption(self.root, caption, colour) for colour in ("black", _GREYED_TEXT)]
+            self._italic_captions[caption] = tuple(picture for picture in pictures if picture is not None)
+        pictures = self._italic_captions[caption]
+        if pictures:
+            self.notebook.tab(self.tabs[key], image=(pictures[0], "disabled", pictures[1]), compound="image")
 
     def _fit_tabs(self) -> None:
         """Caption the tabs shown so that each is whole in the notebook's width (``_tab_captions``): when it changes, and when a chart is added or taken away."""
@@ -2086,6 +2185,8 @@ class RatesPlotApp:
         for key, caption in captions.items():
             if self.notebook.tab(self.tabs[key], "text") != caption:
                 self.notebook.tab(self.tabs[key], text=caption)
+                if key in METAL_KEYS:
+                    self._italicise_tab(key, caption)
         if padding != self._tab_padding:
             self._tab_padding = padding
             ttk.Style(self.root).configure(f"{_TAB_STYLE}.Tab", padding=(padding, 2))
@@ -2107,7 +2208,13 @@ class RatesPlotApp:
         """
         frame = ttk.LabelFrame(tab, padding=(8, 2))
         title = ttk.Frame(frame)
-        ttk.Label(title, text=f"{nation.name} only", style="TLabelframe.Label").grid(row=0, column=0, sticky="w")
+        if nation.metal:  # its name in italics, "only" upright (decision 243)
+            words = ttk.Frame(title)
+            words.grid(row=0, column=0, sticky="w")
+            ttk.Label(words, text=nation.name, style=_ITALIC_LABEL_STYLE).pack(side="left")
+            ttk.Label(words, text="only", style="TLabelframe.Label").pack(side="left", padx=(3, 0))
+        else:
+            ttk.Label(title, text=f"{nation.name} only", style="TLabelframe.Label").grid(row=0, column=0, sticky="w")
         self._add_master_box(title, nation, column=1)
         frame.configure(labelwidget=title)
         frame.grid(row=2, column=0, columnspan=2, sticky="ew", pady=(4, 0))
@@ -2165,7 +2272,7 @@ class RatesPlotApp:
         option = by_name(MASTER)
         variable = tk.BooleanVar(value=False)
         self.master_vars[nation.key] = variable
-        box = ttk.Checkbutton(cell, text=master_label(nation), variable=variable, command=lambda: self._master_ticked(nation))
+        box = _tick_box(cell, master_label(nation), variable, lambda: self._master_ticked(nation))
         box.grid(row=0, column=column, sticky="w", padx=(12, 0) if column else 0)
         self.master_boxes[nation.key] = box
         tip = _tooltip_text(option)
@@ -2359,8 +2466,9 @@ class RatesPlotApp:
             self.hover.stop()  # unticked: the read-out goes now (batch 11.2); no chart is drawn again
         # The command-line rule "no country means both" would make unticking
         # the last country draw both, which would look like a bug here.
+        # So would a metal left alone as "Exchange rates" is unticked (54.14).
         countries = [option.name for option in options_in("country") if option.in_gui]
-        if name in countries and not any(self.flag_vars[country].get() for country in countries):
+        if name in (*countries, "fx") and none_drawn(self._snapshot()[1]):
             self.flag_vars[name].set(True)
             self.status.set("At least one country must stay selected.")
             return
@@ -2456,7 +2564,7 @@ class RatesPlotApp:
             off = option.turns_on in flags and not flags[option.turns_on]
             if option.turns_on not in flags and option.name not in GREYABLE_OPTIONS:
                 continue
-            state = ["disabled"] if off or option.name in idle or key in idle_keys else ["!disabled"]
+            state = ["disabled"] if off or (option.name in idle and not own_axis(key, flags)) or key in idle_keys else ["!disabled"]
             if key in self.value_entries:
                 self.value_entries[key].state(state)
             if key in self.value_labels:
@@ -2465,6 +2573,9 @@ class RatesPlotApp:
                 self.unit_labels[key].state(state)
             if key in self.choice_editors:
                 self.choice_editors[key].set_state(state)
+                if key == "base-nation" and "!disabled" in state:  # gold and silver, the exchange rates' alone (54.13)
+                    for value in base_items_idle_reasons(self._snapshot()[0], flags):
+                        self.choice_editors[key].checks[value].state(["disabled"])
             if key in self.level_editors:
                 self.level_editors[key].set_state(state)
         self._update_limit_extras()
@@ -2684,11 +2795,18 @@ class RatesPlotApp:
         countries = [country for country in CHARTS if getattr(config, country.show_field)]
         # Tk makes the nearest tab current when the current one is hidden; the
         # first shown is made current instead (batch 17.4, as on the page).
+        # A metal ticked while the exchange rates are off keeps its tab, greyed (54.14, ``frontend.tab_greyed``).
         current = self._current_tab_key()
+        before = self._last_nation_tab
+        greyed = {nation.key for nation in NATIONS if nation.metal and getattr(config, nation.show_field) and not config.draws(nation)}
+        key = current_tab([country.key for country in countries], current, before=before)
+        if key is not None and key != current:  # before its tab goes, or Tk would bring its neighbour to the front
+            self.notebook.tab(self.tabs[key], state="normal")
+            self.notebook.select(self.tabs[key])
         for country in CHARTS:
-            self.notebook.tab(self.tabs[country.key], state="normal" if country in countries else "hidden")
+            self.notebook.tab(
+                self.tabs[country.key], state="normal" if country in countries else "disabled" if country.key in greyed else "hidden")
         self._fit_tabs()
-        key = current_tab([country.key for country in countries], current)
         if key is not None and key != self._current_tab_key():
             self.notebook.select(self.tabs[key])
         wait = Wait.of_config(self._wait_figures, config, [country.key for country in countries], listed=listed_ahead(config), began=waiting_since)
