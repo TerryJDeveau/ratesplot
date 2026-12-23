@@ -1434,9 +1434,9 @@ def _price_index(key: str, config: PlotConfig) -> ExtraCurve | None:
     """Nation ``key``'s consumer price index for --cpi (batch 13.4; ``prices.consumer_prices``); None without --cpi.
 
     The index monthly, each month dated by its first day. Under --cpi:sa the
-    adjusted index where one is published; where none is (the UK: the ONS
-    publishes none), the unadjusted one, with a note, its legend and title
-    saying which it is. The coverage warning names it where the chart begins
+    adjusted index where one is drawn (``SEASONALLY_ADJUSTED_NATIONS``); where
+    none is, the unadjusted one, with a note naming the nation (the UK's: the
+    ONS publishes none), its legend and title saying which it is. The coverage warning names it where the chart begins
     before it. With --projections, on a chart reaching today, carried on past
     its last month (batch 43.1, ``latest.project_series``).
     """
@@ -1444,8 +1444,11 @@ def _price_index(key: str, config: PlotConfig) -> ExtraCurve | None:
         return None
     adjusted = config.price_index_adjusted and key in SEASONALLY_ADJUSTED_NATIONS
     if config.price_index_adjusted and not adjusted:
+        # The ONS's own words for the UK; a nation's named otherwise (54.21: the UK's words were written on every chart).
         print("  Note: the ONS publishes no seasonally adjusted consumer price index; the UK's chart draws its "
-              "index not seasonally adjusted.")
+              "index not seasonally adjusted." if key == "uk" else
+              f"  Note: no seasonally adjusted consumer price index is drawn on the {nation_by_key(key).adjective} chart; "
+              "it draws its index not seasonally adjusted.")
     index = consumer_prices(key, adjusted=adjusted)
     warn_series_coverage(config.start, {"Consumer price index (--cpi)": index.index[0]})
     index, projected_from = project_series(
