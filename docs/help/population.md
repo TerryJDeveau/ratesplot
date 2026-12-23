@@ -17,6 +17,20 @@ These are the figures Per capita divides by; [its page](?help=per-capita) gives 
 - **The United Kingdom, from 1707.** The Bank of England's yearly figures to 1954 (Great Britain to 1800, with all of Ireland from 1801 to 1921, with Northern Ireland alone from 1922), then the ONS's quarterly figures.
 - **Germany, from 1950.** The Bundesbank's yearly averages to 1959, then Eurostat's counts on 1 January to 1990, both for West Germany with the Saarland and West Berlin, then Eurostat's quarterly figures for all of Germany from 1991, a step of 17 million at unification.
 
+## Population density
+
+The [Compare tab](?help=compare) compares the nations' population density as well: the population over the land area, in persons per km². The area is the land alone, without the major rivers and lakes, by the definition of the Food and Agriculture Organization of the United Nations (FAO), and it is the area of the territory whose people the figures above count. Each figure is one number for a territory, the latest published: the FAO's own figures move a little from year to year as the land is measured again, which is no change of territory.
+
+- **Canada**: 8,788,700 km²; 8,430,530 before 1949-04-01, without Newfoundland and Labrador.
+- **The United States**: 9,147,420 km²; 7,652,832 before 1960, without Alaska and Hawaii.
+- **The United Kingdom**: 241,930 km²; 310,820 from 1801 to 1921, with all of Ireland; 228,137 before 1801, Great Britain alone.
+- **Germany**: 349,430 km²; 244,280 before 1990-10-03, West Germany with West Berlin.
+- **France**: 633,886 km², Eurostat's figure, with the five overseas regions its population counts.
+- **Norway**: 304,034 km², the Norwegian Mapping Authority's figure for the mainland, without Svalbard and Jan Mayen, whose people its population leaves out.
+- **Portugal** 91,606 km², **Italy** 295,720, **Spain** 499,686, **the Netherlands** 33,670, **Japan** 364,500, **Australia** 7,688,287, **Finland** 304,000, **Ireland** 68,890, **Denmark** 40,000 (without Greenland and the Faroe Islands).
+
+These are the FAO's figures for 2024, through the World Bank, but for France's and Norway's. The parts that joined or left are from Statistics Canada, the U.S. Census Bureau and the Office for National Statistics; West Germany's area is The World Factbook's of 1990. A step in a density is a change of territory, not of how closely people live: the United Kingdom's rises from 151 to 183 persons per km² in 1922, when most of Ireland, less densely peopled, left; the United States' falls from 23 to 20 in 1960, with Alaska in; Germany's from 257 to 228 at unification.
+
 ## On the command line
 
-`--population`, at least `--pop` (`--po` is the policy rate). `--no-population` takes it off. As a series, `--population` alone draws the population alone: [Command line](?help=command-line).
+`--population`, at least `--pop` (`--po` is the policy rate). `--no-population` takes it off. As a series, `--population` alone draws the population alone: [Command line](?help=command-line). `--compare:density` compares the densities.

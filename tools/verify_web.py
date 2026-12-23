@@ -1155,9 +1155,9 @@ def check_batch512(check: Check) -> None:
     check("a line kept with the comparison on gives its own back at the next visit, the nations' Per capita as it was",
           not back.exception and back.checkbox(key="flag:per-capita").value and "--no-compare-per-capita" in address(back).split(), address(back))
     rows = [len(boxes) for _caption, boxes in frontend.choice_rows(options.by_name("compare-measure"), "")]
-    # Batch 54.1: the exchange rates the ninth of the other measures.
+    # Batch 54.1: the exchange rates the ninth of the other measures; the tenth since the population density (54.6).
     # Batch 54.5: the yields less target and less later inflation, two groups after the real yields; (b) the spreads, eleven with Spain's 5y-3y (decision 227).
-    check("its list: each heading's boxes in one row, which wraps on its own", rows == [0, 11, 0, 5, 0, 5, 0, 5, 0, 11, 0, 9, 0, 2], rows)
+    check("its list: each heading's boxes in one row, which wraps on its own", rows == [0, 11, 0, 5, 0, 5, 0, 5, 0, 11, 0, 10, 0, 2], rows)
     check("the tab in front on NG_analysis's light blue", f'[data-testid="stTab"][aria-selected="true"] {{ background-color: {frontend.SELECTED_GROUND};'
           in web._INFO_ICON_STYLE and frontend.SELECTED_GROUND == "#cce8ff")
 
@@ -1213,14 +1213,14 @@ def check_batch473(check: Check) -> None:
 
 
 def check_batch541(check: Check) -> None:
-    """Batch 54.1 (decision 216): “Exchange rates” on the tab Compare, after “Population”; written; the comparison's measure of amounts greyed with it; a base nation beside it."""
+    """Batch 54.1 (decision 216): “Exchange rates” on the tab Compare, after “Population density” (54.6); written; the comparison's measure of amounts greyed with it; a base nation beside it."""
     at = new_page("--na:ca,us,gb --com -s:2015 --e:2026-09-01")
     at.session_state["tab"] = "Compare"  # as a click on its tab leaves it
     at.run()
     keys = [box.key for box in at.checkbox if box.key]
     box = "choice:compare-measure:fx"
-    check("on the tab Compare, “Exchange rates” after “Population”, unticked and live",
-          box in keys and keys.index(box) == keys.index("choice:compare-measure:population") + 1
+    check("on the tab Compare, “Exchange rates” after “Population density”, unticked and live",
+          box in keys and keys.index(box) == keys.index("choice:compare-measure:density") + 1
           and at.checkbox(key=box).label == "Exchange rates" and not at.checkbox(key=box).value and not at.checkbox(key=box).disabled,
           keys[-20:])
     at.checkbox(key=box).check()
@@ -1235,6 +1235,43 @@ def check_batch541(check: Check) -> None:
     at.run()
     check("a base nation with it: no exception, --base:gb in the address", not at.exception and "--base:gb" in address(at).split(),
           (at.exception, address(at)))
+
+
+def check_batch546(check: Check) -> None:
+    """Batch 54.6 (decision 216): “Population density” on the tab Compare, after “Population”; written; and 9.55's mend, a master currency live and kept in the address where the comparison alone is drawn in it."""
+
+    def drawn(page: AppTest) -> tuple[str, list[str]]:
+        """The comparison's title (with its dates) and its exported curves' names."""
+        figure = page.session_state[web._DRAWING].figures["compare"]
+        title = figure.axes[0].get_title() or " ".join(text.get_text() for text in figure.texts)
+        return title, [web.export.series_of(line)[0] for ax in figure.axes for line in ax.get_lines() if web.export.series_of(line)]
+
+    at = new_page("--na:ca,us,gb --com -s:2015 --e:2026-09-01")
+    at.session_state["tab"] = "Compare"  # as a click on its tab leaves it
+    at.run()
+    keys = [box.key for box in at.checkbox if box.key]
+    box = "choice:compare-measure:density"
+    check("on the tab Compare, “Population density” after “Population”, unticked and live",
+          box in keys and keys.index(box) == keys.index("choice:compare-measure:population") + 1
+          and at.checkbox(key=box).label == "Population density" and not at.checkbox(key=box).value and not at.checkbox(key=box).disabled, keys[-20:])
+    at.checkbox(key=box).check()
+    at.run()
+    check("ticked: no exception, --compare:density in the address, each nation's density drawn", not at.exception
+          and "--compare:density" in address(at).split() and drawn(at)[1] == [
+              f"{name}: Population Density" for name in ("Canada", "United States", "United Kingdom")], (at.exception, address(at), drawn(at)))
+    check("the comparison's As % of GDP, Per capita and Inflation adjusted greyed, and the shares of the total",
+          all(at.checkbox(key=f"flag:{name}").disabled for name in (*options.COMPARE_UNITS, "base-total")))
+    # Seen live on 9.54: this address drew against USD, the master left out of it and its box greyed.
+    at = new_page("--na:ca,us,gb --com:fx --master:CAD -s:2015 --e:2026-09-01")
+    check("--com:fx --master:CAD with no amount drawn: the master kept in the address, the rates against CAD", not at.exception
+          and "--master:CAD" in address(at).split() and "Exchange Rates against CAD" in drawn(at)[0]
+          and drawn(at)[1] == ["USD per CAD", "GBP per CAD"], (at.exception, address(at), drawn(at)))
+    at.session_state["tab"] = "Canada"
+    at.run()
+    master = at.checkbox(key="master:cdn:")
+    check("… Canada's master box ticked and live", (master.value, master.disabled) == (True, False), (master.value, master.disabled))
+    master.uncheck().run()
+    check("unticked: against USD", not at.exception and "--master" not in address(at) and "Exchange Rates against USD" in drawn(at)[0], (address(at), drawn(at)))
 
 
 def check_batch545(check: Check) -> None:
@@ -3394,7 +3431,7 @@ PAGE_CHECKS = (
     check_batch135, check_batch133, check_batch35, check_wait_colour, check_batch37, check_batch38, check_batch262,
     check_batch263, check_batch512, check_batch473, check_batch46, check_batch141, check_batch142, check_batch503,
     check_batch52, check_batch514, check_batch516, check_refused_feed, check_batch541, check_batch545, check_batch545b,
-    check_batch543,
+    check_batch543, check_batch546,
 )
 
 

@@ -3252,7 +3252,8 @@ def check_batch541(check: Check) -> None:
         w.pump(5)
         editor = app.choice_editors["compare-measure"]
         texts = [widget.cget("text") for widget in editor.flows[5].frame.winfo_children()]  # the sixth group since 54.5 (b)
-        check("“Exchange rates” among the other measures, after “Population”", texts[-2:] == ["Population", "Exchange rates"], texts)
+        check("“Exchange rates” among the other measures, after “Population” and its density", texts[-3:] == [
+            "Population", "Population density", "Exchange rates"], texts)
         editor.boxes["fx"].set(True)
         editor.box_changed("fx")
         w.settle()
@@ -3281,6 +3282,52 @@ def check_batch541(check: Check) -> None:
         title, names, _colours, labels = drawn(app)
         check("“TTM % change” ticked: each rate's change, on the left axis", title.startswith("CAD, USD & EUR Exchange Rates against GBP, TTM % Change ")
               and labels[0] == "TTM % change" and names and all(name.endswith(", TTM % change") for name in names), (title, names, labels))
+
+
+def check_batch546(check: Check) -> None:
+    """Batch 54.6 (decision 216): “Population density” among the comparison's other measures; and 9.55's mend, a master currency live and written where the comparison alone is drawn in it."""
+
+    def comparison(app) -> tuple[str, list[str], list[str]]:
+        """The comparison's title (with its dates, the figure's texts joined), its exported curves' names and its axes' labels."""
+        figure = app.figures["compare"][0]
+        title = figure.axes[0].get_title() or " ".join(text.get_text() for text in figure.texts)
+        return title, [export.series_of(line)[0] for ax in figure.axes for line in ax.get_lines() if export.series_of(line)], [
+            ax.get_ylabel() for ax in figure.axes[:2]]
+
+    def choose(w, measure: str) -> None:
+        editor = w.app.choice_editors["compare-measure"]
+        editor.boxes[measure].set(True)
+        editor.box_changed(measure)
+        w.settle()
+
+    def masters(w) -> tuple[bool, bool]:
+        """Canada's master box: (ticked, live)."""
+        return w.app.master_vars["cdn"].get(), enabled(w.app.master_boxes["cdn"])
+
+    with window(f"--na:ca,us,gb -s:2015 --com --master:CAD {END}") as w:
+        app = w.app
+        app.notebook.select(app.tabs["compare"])
+        w.pump(5)
+        check("the 10-year yields compared, no amount drawn: Canada's master box ticked and greyed, no master written",
+              masters(w) == (True, False) and not any(t.startswith("--master") for t in w.command_tokens()), (masters(w), w.command_tokens()))
+        choose(w, "density")
+        title, names, labels = comparison(app)
+        check("“Population density” ticked: --compare:density written, a curve for each nation, the axis in persons per km²",
+              "--compare:density" in w.command_tokens() and "Population Density" in title
+              and names == [f"{name}: Population Density" for name in ("Canada", "United States", "United Kingdom")]
+              and labels[1] == "Population Density (Persons per km² of Land, Log Scale)", (w.command_tokens(), title, names, labels))
+        check("the comparison's As % of GDP, Per capita and Inflation adjusted greyed, and the shares of the total and the master",
+              not any(enabled(app.flag_boxes[name]) for name in (*options.COMPARE_UNITS, "base-total")) and masters(w) == (True, False))
+        choose(w, "fx")
+        title, names, _labels = comparison(app)
+        check("the exchange rates compared: the master's box live, --master:CAD written, the rates against CAD",
+              masters(w) == (True, True) and "--master:CAD" in w.command_tokens() and "Exchange Rates against CAD" in title
+              and names == ["USD per CAD", "GBP per CAD"], (masters(w), w.command_tokens(), title, names))
+        w.tick("cdn", False)
+        w.settle()
+        title, names, _labels = comparison(app)
+        check("Canada unticked: its master not applied nor written, the rates against USD", "Exchange Rates against USD" in title
+              and names == ["GBP per USD"] and not any(t.startswith("--master") for t in w.command_tokens()), (title, names, w.command_tokens()))
 
 
 def check_batch512(check: Check) -> None:
@@ -3409,8 +3456,8 @@ def check_batch512(check: Check) -> None:
             check("narrower, fewer to a row: the other measures one to a row where “TTM interest paid…” alone fits",
                   narrow[0] < wide[0] and narrow[5] == 1 and all(flow.width_for(flow.columns) <= longest.winfo_reqwidth() + 20 for flow in editor.flows), narrow)
             editor.fit(10_000)
-            # Batch 54.1: the exchange rates the ninth of the other measures; 54.5 (b), the spreads (eleven with Spain's 5y-3y, decision 227).
-            check("wider, every group's boxes in one row", [flow.columns for flow in editor.flows] == [11, 5, 5, 5, 11, 9, 2],
+            # Batch 54.1: the exchange rates the ninth of the other measures, the tenth since the population density (54.6); 54.5 (b), the spreads (eleven with Spain's 5y-3y, decision 227).
+            check("wider, every group's boxes in one row", [flow.columns for flow in editor.flows] == [11, 5, 5, 5, 11, 10, 2],
                   [flow.columns for flow in editor.flows])
             ones = {key: flow.width_for(1) + gui._block_overhead(flow.frame) for key, flow in app.flows}
             check("its block's least width, its groups one to a row, sets no width of the column's: another block needs more",
@@ -4296,6 +4343,7 @@ WINDOW_CHECKS: dict[str, Callable[[Check], None]] = {
     "batch545": check_batch545,
     "batch545b": check_batch545b,
     "batch543": check_batch543,
+    "batch546": check_batch546,
     "batch5415": check_batch5415,
 }
 

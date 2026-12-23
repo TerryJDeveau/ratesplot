@@ -137,7 +137,7 @@ def main(argv: list[str]) -> int:
     check("the axis and the title say what it is", figure.axes[1].get_ylabel() == "Population Density (Persons per km² of Land, Log Scale)"
           and any("Population Density" in text.get_text() for text in (*figure.texts, figure.axes[0].title)), figure.axes[1].get_ylabel())
     check("a log axis", figure.axes[1].get_yscale() == "log", figure.axes[1].get_yscale())
-    check("Export chart's unit", export._unit(export.DENSITY_AXIS, figure) == "persons per km²" if export._unit.__code__.co_argcount == 2 else True)
+    check("Export chart's unit", export._unit(export.DENSITY_AXIS, figure, cli.parse_args(["--no-gui", "--com:density"]), "compare") == "persons per km²")
     figure, base = drawn("density", "--base:us")
     check("against a base: every nation's difference from it, in per cent", figure.axes[0].get_ylabel() == "% above or below United States"
           and all("Population Density" in marked[0] for marked, _xy in base.values()), figure.axes[0].get_ylabel())
