@@ -24,7 +24,8 @@ Made-up series stand in for the sources, so every figure checked is worked out h
 * its later stage (batch 43.2, 8.27): how often a series is figured (``latest._figure_period``); the seasonal swing, the
   quarter's pace and the damped trend on a quarterly series, a date within a quarter between two quarters' figures;
   the half year's pace (``latest.half_year``); the right axis's span by kind (``latest._pace_span``), and
-  ``project_to_now`` carrying a sum over a trailing year at its half year's pace and debt at its year's, the message
+  ``project_to_now`` carrying a sum over a trailing year at its half year's pace and debt at its year's, a debt that
+  jumps about held level (54.25), the message
   log saying which;
 * batch 43.3's faster figures: the current account steered by trade (``latest._trade_steered``) on trade's last
   date, between its figures and past it, none where trade ends with the curve or is not known, through
@@ -58,11 +59,13 @@ sys.path.insert(0, str(ROOT))
 
 from ratesplot import latest, payments, plotting, rates, uk_data  # noqa: E402
 from ratesplot.config import (  # noqa: E402
+    COMPONENT_LETTERS,
     DATE_COLUMN,
     PAYMENTS_CREDITS_COLUMN,
     PAYMENTS_DEBITS_COLUMN,
     PROJECTION_ALPHA,
     PROJECTION_LABEL,
+    PROJECTION_LABEL_LEVEL,
     PROJECTION_LABEL_STEERED,
     PROJECTION_LABEL_TRADE,
     SERIES_KINDS,
@@ -385,6 +388,45 @@ def main() -> int:
     check("project_to_now: the message log says each curve's span",
           any(CDN.gdp_column in line and line.endswith("its pace over the half year before") for line in lines)
           and any(CDN.debt_column in line and line.endswith("its pace over the year before") for line in lines), lines)
+
+    # --- a debt that jumps about held level (batch 54.25, decision 252) ------------------------------------------------
+    print("A debt held level (latest._typical_move, project_to_now, the legend's words)")
+    many = pd.date_range(end=ends[-1], periods=40, freq="QE")
+
+    def moving(by: float, dates=many) -> pd.Series:
+        """Up by ``by`` in one quarter, back in the next: every quarter moves it by ``by``, or by/(1 + by) down."""
+        return pd.Series([500.0 * (1 + by * (i % 2)) for i in range(len(dates))], index=dates)
+
+    check("_typical_move: the median of the moves up and back, each of the figure before it",
+          np.isclose(latest._typical_move(moving(0.10)), np.median([0.10] * 20 + [0.10 / 1.10] * 19)), latest._typical_move(moving(0.10)))
+    check("_typical_move: a daily series by its quarters' last figures",
+          np.isclose(latest._typical_move(moving(0.10).resample("D").ffill()), latest._typical_move(moving(0.10))))
+    check("_typical_move: too few quarters say nothing", latest._typical_move(moving(0.10, many[-8:])) is None and latest._typical_move(moving(0.10, many[-9:])) is not None)
+    gap = moving(0.10).drop(many[20])
+    check("_typical_move: no change counted across a missing quarter",
+          np.isclose(latest._typical_move(gap), np.median([0.10] * 19 + [0.10 / 1.10] * 18)), latest._typical_move(gap))
+    before = pd.concat([moving(0.50, pd.date_range(end="1999-12-31", periods=80, freq="QE")), pd.Series(500.0, index=pd.date_range("2000-03-31", many[-1], freq="QE"))])
+    check("_typical_move: the quarters before 2000 left out", latest._typical_move(before) == 0.0, latest._typical_move(before))
+    check("a debt at every level, gross or net, and nothing else, may be held level",
+          {key for key, kind in SERIES_KINDS.items() if kind.is_debt} == {"debt", "federal_debt", "net_debt", *(f"debt_{letter}" for letter in COMPONENT_LETTERS)},
+          sorted(key for key, kind in SERIES_KINDS.items() if kind.is_debt))
+    for by, level in ((0.10, True), (0.045, True), (0.035, False)):
+        jumpy, swinging = moving(by), moving(by) * 3  # the same moves as a debt and as a GDP, which keeps its pace
+        level_rows = pd.DataFrame({DATE_COLUMN: list(many) + [end], CDN.debt_column: list(jumpy) + [jumpy.iloc[-1]], CDN.gdp_column: list(swinging) + [swinging.iloc[-1]]})
+        jumpy.iloc[-5] = level_rows.loc[len(many) - 5, CDN.debt_column] = 450.0  # so that the year's pace is not 0
+        swinging.iloc[-3] = level_rows.loc[len(many) - 3, CDN.gdp_column] = 1400.0
+        printed = io.StringIO()
+        with contextlib.redirect_stdout(printed):
+            held_rows = latest.project_to_now(level_rows, {CDN.debt_column: many[-1], CDN.gdp_column: many[-1]}, config,
+                                              pd.DataFrame({CDN.debt_column: jumpy, CDN.gdp_column: swinging}))
+        last = held_rows.loc[held_rows[DATE_COLUMN] == end].iloc[0]
+        check(f"project_to_now: a debt whose quarters move by {by:.1%} {'held level' if level else 'at its pace'}, a GDP so moving at its pace",
+              bool(last[CDN.debt_column] == jumpy.iloc[-1]) == level and last[CDN.gdp_column] != swinging.iloc[-1]
+              and held_rows.attrs[latest.LEVEL_ATTR] == ([CDN.debt_column] if level else []), (dict(last), held_rows.attrs[latest.LEVEL_ATTR]))
+        check("project_to_now: it is still a projection, drawn faint", held_rows.attrs[latest.PROJECTION_ATTR][CDN.debt_column] == many[-1])
+        check("project_to_now: the message log says which", ("level at that figure: a typical quarter moves it by" in printed.getvalue()) is level, printed.getvalue())
+    for steered_set, words in ((set(), PROJECTION_LABEL), ({PAYMENTS_CREDITS_COLUMN}, PROJECTION_LABEL_TRADE)):
+        check(f"the legend's words, a debt held level: {words + PROJECTION_LABEL_LEVEL!r}", projection_label(steered_set, level=True) == words + PROJECTION_LABEL_LEVEL)
 
     # --- faster figures (batch 43.3) ----------------------------------------------------------------------------------
     print("Faster figures (latest._trade_steered, payments.trade_for_projection, the sooner quarters, the legend's words)")

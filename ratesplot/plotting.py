@@ -161,6 +161,7 @@ from .hover import mark_quote
 from .http import download_cache_on, downloads_of, in_parallel, task_for_nation
 from .joins import align_macro
 from .latest import (
+    LEVEL_ATTR,
     PROJECTION_ATTR,
     QUOTE_TIME_ATTR,
     STEERED_ATTR,
@@ -1164,7 +1165,7 @@ def draw_country(
     ):
         width = max(style["linewidth"] for style in MACRO_PLOT_STYLES.values()) * config.line_scale
         steered = set(macro.attrs.get(STEERED_ATTR, [])) & set(macro_columns_drawn)
-        label = projection_label(steered)
+        label = projection_label(steered, level=bool(set(macro.attrs.get(LEVEL_ATTR, [])) & set(macro_columns_drawn)))
         legend_macro.append(Line2D([], [], color=PROJECTION_KEY_COLOR, linewidth=width, alpha=PROJECTION_ALPHA, label=label))
     if rate_labels:
         legend_macro.append(regression_legend_entry(config))
@@ -1803,7 +1804,7 @@ def _population(population: pd.Series | None, config: PlotConfig) -> tuple[pd.Se
 
 def _projection_notes(macro: pd.DataFrame) -> dict[str, object]:
     """What ``project_to_now`` recorded of ``macro``'s projections in its ``attrs``, for the frame in the chart's measure (``express``) to keep."""
-    return {name: macro.attrs[name] for name in (PROJECTION_ATTR, STEERED_ATTR) if name in macro.attrs}
+    return {name: macro.attrs[name] for name in (PROJECTION_ATTR, STEERED_ATTR, LEVEL_ATTR) if name in macro.attrs}
 
 
 def _payments(key: str, config: PlotConfig) -> pd.DataFrame | None:

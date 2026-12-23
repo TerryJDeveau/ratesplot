@@ -52,7 +52,11 @@ adjusted goes on with its seasonal swing (``seasonal``, ``_formula_for``),
 which beat the straight line for each nation; a sum over a trailing year
 (GDP, interest, the balance of payments' pair) at its pace over the half
 year before (``_pace_span``), which beat the year's for each nation, a
-year's pace lagging such a sum's turns.
+year's pace lagging such a sum's turns. A debt whose quarters typically
+move by more than 4 % is held level at its last figure (batch 54.25;
+Terry, 2026-12-23, decision 252: "Hold it flat"; ``_typical_move``): of the
+nations' debts, Norway's total and its central government's alone, whose
+jumps up and back no pace foresees.
 
 Canadian debt (the aggregate and the federal level) is not projected blind:
 the Bank of Canada counts the Government of Canada's market debt (bills and
@@ -146,6 +150,7 @@ _DEBT_JOIN_TOLERANCE = 0.001
 # them that follow market debt (``_market_steered``): [column, ...].
 PROJECTION_ATTR = "projected_from"
 STEERED_ATTR = "steered_by_market_debt"  # and since batch 43.3 the columns trade steers (``_trade_steered``)
+LEVEL_ATTR = "projected_level"  # the columns held level (``_LEVEL_TYPICAL_MOVE``): [column, ...]
 # A curve whose last observation is older than this is not projected: that is
 # a series that ended (federal debt alone, pre-1933) or a live source that
 # failed, leaving only the baked history.
@@ -163,6 +168,15 @@ _PROJECTION_RATE_DAYS = 365
 # the figure on or before this many days back is the one two quarters (six
 # months) before, whose spans run 181 to 184 days.
 _HALF_YEAR_DAYS = 181
+# A debt whose typical quarter since 2000 moves it by more than this fraction, up or down, is projected level at its last
+# figure (batch 54.25, decision 252; ``_typical_move``). Measured 2026-12-23 on every nation's debts, each level's too:
+# Norway's central government 6.3 %, its total 4.5; then Denmark's and Australia's central governments 3.2, every other
+# under 2.8. Tested on Norway's quarters since 2000, one and two ahead, the average error of its central government's
+# debt was 10.5 % held level, 12.3 at the year's pace, 11.3 at two years'; the other nations' did worse held level, on average.
+_LEVEL_TYPICAL_MOVE = 0.04
+_TYPICAL_MOVE_SINCE = pd.Timestamp("2000-01-01")
+# Fewer changes from quarter to quarter than this (two years') say nothing typical.
+_TYPICAL_MOVE_MIN_QUARTERS = 8
 # The Canadian debt curves steered by market debt (``_market_steered``).
 _MARKET_STEERED_COLUMNS = (CDN_DEBT_COLUMN, component_column("debt", "f"))
 # Market debt is read as the median of each day and the two before. Once a
@@ -216,7 +230,9 @@ def project_to_now(
     start after the year the pace is measured over. Along the way the value
     grows at the curve's own rate over that year, in a straight line as a
     debt clock does; a sum over a trailing year at its rate over the half
-    year (``_pace_span``, batch 43.2). With ``market`` (Canadian market debt, from
+    year (``_pace_span``, batch 43.2), and a debt that jumps about from quarter
+    to quarter stays level (``_LEVEL_TYPICAL_MOVE``, batch 54.25; recorded in
+    ``attrs[LEVEL_ATTR]``). With ``market`` (Canadian market debt, from
     ``market_debt_for_projection``) the Canadian debt curves follow it
     instead (``_market_steered``); with ``trade`` (the trade pair's
     twelve-month sums, date-indexed, from ``payments.trade_for_projection``)
@@ -253,6 +269,7 @@ def project_to_now(
     print(f"Projecting to {end:%Y-%m-%d} at each curve's pace before its last data (--projections):")
     projected: dict[str, pd.Timestamp] = {}
     steered_columns: list[str] = []
+    level_columns: list[str] = []
     for column, start in starts.items():
         if column not in history.columns:
             continue
@@ -260,7 +277,8 @@ def project_to_now(
         if found is None:
             continue
         (_base_date, value), earlier = found
-        days, words = _pace_span(macro_column_kind(column))
+        kind = macro_column_kind(column)
+        days, words = _pace_span(kind)
         paced = found if days == _PROJECTION_RATE_DAYS else _year_before(history[column], start, days)
         per_day = _per_day(*paced)
         later = (data[DATE_COLUMN] > start) & data[column].notna()
@@ -280,11 +298,18 @@ def project_to_now(
             steered_columns.append(column)
             print(f"  {column}: from {start:%Y-%m-%d}, {note}")
             continue
+        move = _typical_move(history[column]) if kind.is_debt else None
+        if move is not None and move > _LEVEL_TYPICAL_MOVE:
+            data.loc[later, column] = value
+            level_columns.append(column)
+            print(f"  {column}: from {start:%Y-%m-%d}, level at that figure: a typical quarter moves it by {move:.1%}, too much for a pace")
+            continue
         data.loc[later, column] = value + per_day * elapsed
         pace = per_day * 365 / value if value else float("nan")
         print(f"  {column}: from {start:%Y-%m-%d}, {pace:+.1%} a year, {words}")
     data.attrs[PROJECTION_ATTR] = projected
     data.attrs[STEERED_ATTR] = steered_columns
+    data.attrs[LEVEL_ATTR] = level_columns
     return data
 
 
@@ -380,11 +405,29 @@ def _pace_span(kind: SeriesKind) -> tuple[int, str]:
     aggregate; a year's change lags such a sum's turns, its figure a year
     back being the sum of the year before that. Debt (a stock, Canada's
     steered by market debt) and the rest: the year's, which nothing beat by
-    a tenth.
+    a tenth. A debt that jumps about has no pace: ``_typical_move``.
     """
     if kind.period == "12 months":
         return _HALF_YEAR_DAYS, "its pace over the half year before"
     return _PROJECTION_RATE_DAYS, "its pace over the year before"
+
+
+def _typical_move(series: pd.Series) -> float | None:
+    """The median change of ``series`` (date-indexed) from one quarter's last figure to the next's since 2000, up or down, as a fraction of the first; None with too few (``_TYPICAL_MOVE_MIN_QUARTERS``).
+
+    A debt's at more than ``_LEVEL_TYPICAL_MOVE`` is held level by
+    ``project_to_now`` (batch 54.25). By quarters whatever the series is
+    figured by, so a daily or monthly one is measured as a quarterly one;
+    only quarters next to each other count.
+    """
+    figures = series.dropna().sort_index().loc[_TYPICAL_MOVE_SINCE:]
+    figures = figures[figures > 0]
+    if figures.empty:
+        return None
+    # A quarter without a figure stays empty, so no change is counted across it.
+    quarters = figures.resample("QE").last()
+    moves = quarters.pct_change(fill_method=None).abs().dropna()
+    return float(moves.median()) if len(moves) >= _TYPICAL_MOVE_MIN_QUARTERS else None
 
 
 def _year_before(
