@@ -28,7 +28,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 SMALL = "units de_parsers wait requests projections export last_good baked coverage ecb none_drawn land right_axis".split()
-DRAWN, PAGE, WINDOW, REAL, MADE_UP, TRIPS = 4, 3, 4, 8, 6, 3  # parts of each
+DRAWN, PAGE, PAGE_CHARTS, WINDOW, REAL, MADE_UP, TRIPS = 4, 3, 4, 6, 8, 6, 3  # parts of each
 
 
 def jobs(log: Path, main: str, cli_before: Path | None, cache: Path, against: Path | None) -> list[tuple[str, int, str | None, list[str]]]:
@@ -53,7 +53,8 @@ def jobs(log: Path, main: str, cli_before: Path | None, cache: Path, against: Pa
                       ["regress_charts.py", f"{log}/main_after", "--commit", main, "--cache", str(cache), "--compare",
                        f"{log}/after", "--part", f"{i}/{REAL}"]))
     found += [(f"web_page_{i}", 1, None, ["verify_web.py", "--only", "page", "--part", f"{i}/{PAGE}"]) for i in range(1, PAGE + 1)]
-    found.append(("web_charts", 1, None, ["verify_web.py", "--only", "charts"]))
+    found += [(f"web_charts_{i}", 1, None, ["verify_web.py", "--only", "charts", "--part", f"{i}/{PAGE_CHARTS}"])
+              for i in range(1, PAGE_CHARTS + 1)]
     found += [(f"drawn_{i}", 1, None, ["check_drawn_values.py", "--cache", f"{log}/drawn_cache", "--part", f"{i}/{DRAWN}"])
               for i in range(1, DRAWN + 1)]
     found.append(("cli", 1, None, ["verify_cli.py", f"{log}/cli_after.txt", *(["--compare", str(cli_before)] if cli_before else [])]))
