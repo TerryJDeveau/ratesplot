@@ -516,8 +516,9 @@ def starting_choices(
         # writes (batch 18.2), so it ticks its "All" where every nation's box
         # shows it; one given for a nation (--us:max:9) unticks a remembered
         # one, whose boxes it changed. Then the rules (``settled_all_ticks``).
+        # A metal's limits are its own price's, which no "All" sets (54.14).
         for name in LIMITS:
-            keys = [nation_choice(nation, by_name(name)) for nation in NATIONS]
+            keys = [nation_choice(nation, by_name(name)) for nation in TRUE_NATIONS]
             if name in cli_payloads:
                 flags[all_tick(name)] = len({payloads[key] for key in keys}) == 1
             elif any(key in cli_payloads for key in keys):
