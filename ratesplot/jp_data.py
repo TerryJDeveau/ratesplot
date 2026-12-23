@@ -84,7 +84,7 @@ from .config import (
 from .de_data import YIELD_HISTORY_ATTR
 from .de_data import _DAILY_FILL_LIMIT  # Germany's daily yields' fill: a longer gap is a break
 from .http import downloads_of, jp_get
-from .us_data import fred_series
+from .us_data import fred_quarter_ends, fred_series
 
 # The baked files of each new source: ``ratesplot/data/mof/TERM.csv``, ``boj/CODE.csv``, ``imf/KEY.csv``.
 MOF_BAKED_SOURCE = "mof"
@@ -142,6 +142,7 @@ IMF_CPI_FLOW = "IMF.STA,CPI"
 IMF_CPI_KEY = "JPN.CPI._T.IX.M"
 # FRED: nominal GDP (billions of yen, SAAR) and the population (persons, annual).
 JP_GDP_SERIES = "JPNNGDP"
+_BILLION = 1e9
 JP_POPULATION_SERIES = "POPTOTJPA647NWDB"
 # A year's midyear population is dated by its middle (FRED dates it by its first day).
 _MIDYEAR = pd.DateOffset(months=6)
@@ -340,20 +341,25 @@ def call_rate() -> tuple[pd.Series, pd.Series, pd.Series]:
             boj_series(*BOJ_CALL_DAILY, revised=False))
 
 
+def _bake_alone(pattern: str, sector: str) -> pd.Series:
+    """A sector's loans and debt securities together, in the Bank's 100 million yen, from their bake alone (asked whole if not baked): figures long past revision."""
+    codes = [pattern.format(sector=sector, item=item) for item in FF_ITEMS]
+    bakes = [read_series(BOJ_BAKED_SOURCE, code) for code in codes]
+    if any(series is None or series.empty for series in bakes):
+        answered = boj_download("FF", codes)
+        bakes = [answered[code] for code in codes]
+    return pd.concat(bakes, axis=1).sum(axis=1, min_count=len(FF_ITEMS)).dropna()
+
+
 def _sector_debt(sector: str) -> pd.Series:
     """A sector's loans and debt securities together, in yen: the March figures before the quarterly series' first quarter, then the quarters.
 
-    The annual figures are read from their bake alone (asked whole if not
-    baked): only those before 1997 Q4 are drawn, long past revision.
+    The annual figures are read from their bake alone (``_bake_alone``):
+    only those before 1997 Q4 are drawn.
     """
     quarterly = boj_frame("FF", [_FF_QUARTERLY.format(sector=sector, item=item) for item in FF_ITEMS], revised=True)
     quarters = quarterly.sum(axis=1, min_count=len(FF_ITEMS)).dropna()
-    annual_codes = [_FF_ANNUAL.format(sector=sector, item=item) for item in FF_ITEMS]
-    bakes = [read_series(BOJ_BAKED_SOURCE, code) for code in annual_codes]
-    if any(series is None or series.empty for series in bakes):
-        answered = boj_download("FF", annual_codes)
-        bakes = [answered[code] for code in annual_codes]
-    years = pd.concat(bakes, axis=1).sum(axis=1, min_count=len(FF_ITEMS)).dropna()
+    years = _bake_alone(_FF_ANNUAL, sector)
     joined = pd.concat([years.loc[years.index < quarters.index[0]], quarters]) if len(quarters) else years
     return joined * _HUNDRED_MILLION
 
@@ -377,13 +383,10 @@ def fetch_gdp(config: PlotConfig) -> pd.DataFrame | None:
     if not config.needs_gdp:
         return None
     try:
-        frame = fred_series(JP_GDP_SERIES, revised=True)
+        saar = fred_quarter_ends(JP_GDP_SERIES, _BILLION)
     except Exception as exc:
         print(f"  Warning: FRED {JP_GDP_SERIES} (Japanese GDP) unavailable ({exc}); not drawn.")
         return None
-    saar = pd.to_numeric(frame.set_index(DATE_COLUMN)[JP_GDP_SERIES], errors="coerce").dropna() * 1e9
-    quarters = pd.DatetimeIndex(saar.index) + pd.offsets.QuarterEnd(0)
-    saar = saar.set_axis(pd.DatetimeIndex(quarters, name=DATE_COLUMN))
     return saar.rolling(4, min_periods=4).mean().dropna().rename(GDP_COLUMN).to_frame()
 
 
