@@ -22,7 +22,19 @@ robots.txt:
   publishes no series of the target itself. The call rate is Japan's
   overnight market rate too: ticked with "target", "market" draws nothing
   more (``rates``).
-* Debt (decision 188 (4)): general government's loans and debt securities
+* Debt at face value, the default (batch 54.37; Terry, 2026-12-23, decision
+  253): the BIS's nominal total credit to general government (loans and debt
+  securities), on FRED (``QJPGANXDCA``), billions of yen, quarterly from 1997
+  Q4. The BIS nets out what the parts of government owe each other, as the
+  European nations' debt does; for Japan in part, and at face value in the
+  proportion the market values give (its documentation,
+  https://www.bis.org/statistics/totcredit/credgov_doc.pdf, 2026-12-07).
+  1,300.8 trillion yen at 2026 Q2. Before 1997 Q4, the fiscal years' March
+  figures at market value, below, brought to its level by the ramp every
+  older source joins by (``joins.splice_archived_series``), the ratio that of
+  1997 Q4, 0.887: March 1993 as published, March 1997 times 0.887.
+* Debt at market value (``--aggregate:market``; decision 188 (4)): general
+  government's loans and debt securities
   (liabilities) in the flow of funds, 100 million yen, quarterly from 1997 Q4
   (``FOF_FFAS420L200`` + ``L300``), and before it the fiscal years' March
   figures from March 1980 (``FOF_FFYS420L200`` + ``L300``: the Bank's year Y
@@ -30,7 +42,8 @@ robots.txt:
   29 years both hold). Not consolidated: central government (x = 1), local
   governments (2) and the social security funds (3) add up to it exactly.
   ``L900``, "Total", holds the difference between assets and liabilities: not
-  a debt. 1,273.8 trillion yen at 2026 Q2, 185 % of GDP.
+  a debt. 1,273.8 trillion yen at 2026 Q2, 185 % of GDP. Its levels are at
+  market value alone.
 * GDP (decision 188 (5)): FRED's ``JPNNGDP``, nominal, seasonally adjusted
   at annual rates, billions of yen, quarterly from 1994 Q1; equal to the
   Cabinet Office's own table in all 131 quarters to 2026 Q3. The trailing
@@ -51,7 +64,7 @@ robots.txt:
   Bank's midyear estimates), annual from 1960, each year dated by its middle.
 
 Every series is baked (``ratesplot/data/mof``, ``boj``, ``imf``, and FRED's
-three with FRED's), so a drawing asks for its recent part alone
+four with FRED's), so a drawing asks for its recent part alone
 (``baked.with_recent_part``): the Ministry's current month's file alone while
 the bake reaches this month, the Bank's series from a date. A series not
 baked is asked for whole.
@@ -73,6 +86,7 @@ from .config import (
     GDP_COLUMN,
     IMF_SDMX_URL,
     JP_DEBT_COLUMN,
+    JP_MARKET_DEBT_COLUMN,
     MOF_CURRENT_URL,
     MOF_HISTORY_URL,
     POPULATION_COLUMN,
@@ -80,10 +94,12 @@ from .config import (
     RECENT_PART_UNREVISED,
     PlotConfig,
     component_column,
+    nation_by_key,
 )
 from .de_data import YIELD_HISTORY_ATTR
 from .de_data import _DAILY_FILL_LIMIT  # Germany's daily yields' fill: a longer gap is a break
 from .http import downloads_of, jp_get
+from .joins import splice_archived_series
 from .us_data import fred_quarter_ends, fred_series
 
 # The baked files of each new source: ``ratesplot/data/mof/TERM.csv``, ``boj/CODE.csv``, ``imf/KEY.csv``.
@@ -140,8 +156,10 @@ _HUNDRED_MILLION = 100_000_000
 # The IMF's consumer price index for Japan, all items, 2020 = 100, monthly (its CPI dataflow, version 5.0.0).
 IMF_CPI_FLOW = "IMF.STA,CPI"
 IMF_CPI_KEY = "JPN.CPI._T.IX.M"
-# FRED: nominal GDP (billions of yen, SAAR) and the population (persons, annual).
+# FRED: nominal GDP (billions of yen, SAAR), general government's debt at face value (the BIS's nominal total credit to
+# it, billions of yen, batch 54.37) and the population (persons, annual).
 JP_GDP_SERIES = "JPNNGDP"
+JP_FACE_VALUE_DEBT_SERIES = "QJPGANXDCA"
 _BILLION = 1e9
 JP_POPULATION_SERIES = "POPTOTJPA647NWDB"
 # A year's midyear population is dated by its middle (FRED dates it by its first day).
@@ -149,7 +167,7 @@ _MIDYEAR = pd.DateOffset(months=6)
 
 # The first observation of each input but the yields, for the coverage warning.
 JP_SERIES_EARLIEST = {
-    "Gross debt (Bank of Japan flow of funds: fiscal years to 1997, quarterly after)": pd.Timestamp("1980-03-31"),
+    "Gross debt (fiscal years to 1997, quarterly after)": pd.Timestamp("1980-03-31"),
     "TTM Nominal GDP (FRED JPNNGDP)": pd.Timestamp("1994-12-31"),
 }
 
@@ -364,17 +382,55 @@ def _sector_debt(sector: str) -> pd.Series:
     return joined * _HUNDRED_MILLION
 
 
+def with_march_figures(face: pd.Series, years: pd.Series, quarters: pd.Series) -> pd.Series:
+    """Return the debt at face value, before its first quarter the flow of funds' March figures brought to its level (batch 54.37).
+
+    ``years`` and ``quarters``: the flow of funds' March and quarterly
+    figures, at market value and not netted, in ``face``'s unit. The ratio is
+    that of the first quarter both have (1997 Q4: 0.887), so the rise into it
+    from March 1997 is the flow of funds' own, and the March figures reach it
+    by the ramp every older source joins by (``joins.splice_archived_series``):
+    March 1993 as published, March 1997 at the ratio. As published throughout,
+    the line would fall 5 % there, where the debt rose 7 %.
+    """
+    first = face.index[0]
+    older = pd.concat([years.loc[years.index < first], quarters.loc[quarters.index == first]])
+    return splice_archived_series(
+        older.to_frame(JP_DEBT_COLUMN), face.to_frame(JP_DEBT_COLUMN), JP_DEBT_COLUMN, calibration_end_year=first.year,
+    )[JP_DEBT_COLUMN]
+
+
+@downloads_of("FRED debt")
+def _face_value_debt() -> pd.Series:
+    """General government's debt at face value, in yen, dated by the quarter's end: the BIS's on FRED from 1997 Q4, the March figures from 1980 before it (``with_march_figures``)."""
+    face = fred_quarter_ends(JP_FACE_VALUE_DEBT_SERIES, _BILLION)
+    years, quarters = (_bake_alone(pattern, GENERAL_GOVERNMENT_SECTOR) * _HUNDRED_MILLION for pattern in (_FF_ANNUAL, _FF_QUARTERLY))
+    return with_march_figures(face, years, quarters)
+
+
 @downloads_of("Bank of Japan government debt")
+def _market_value_debt() -> pd.Series:
+    """General government's loans and debt securities in the flow of funds, in yen (decision 188 (4)): the March figures from 1980, the quarters from 1997 Q4."""
+    return _sector_debt(GENERAL_GOVERNMENT_SECTOR)
+
+
 def fetch_debt(config: PlotConfig) -> pd.DataFrame | None:
-    """Return general government's loans and debt securities (decision 188 (4)): the March figures from 1980, the quarters from 1997 Q4; None, with a warning, if the Bank fails."""
+    """Return the chosen aggregate debts of general government (``--aggregate:LIST``, batch 54.37): at face value, the default, and at market value; one whose source fails is left out, with a warning."""
     if not config.include_debt:
         return None
-    try:
-        values = _sector_debt(GENERAL_GOVERNMENT_SECTOR)
-    except Exception as exc:
-        print(f"  Warning: Bank of Japan flow of funds (Japanese debt) unavailable ({exc}); not drawn.")
-        return None
-    return values.rename(JP_DEBT_COLUMN).to_frame()
+    chosen = nation_by_key("jp").view("debt_aggregates", config.debt_aggregates)
+    parts: list[pd.Series] = []
+    for item, column, read, source in (
+        ("gross", JP_DEBT_COLUMN, _face_value_debt, f"FRED {JP_FACE_VALUE_DEBT_SERIES} (Japanese debt)"),
+        ("market", JP_MARKET_DEBT_COLUMN, _market_value_debt, "Bank of Japan flow of funds (Japanese debt at market value)"),
+    ):
+        if item not in chosen:
+            continue
+        try:
+            parts.append(read().rename(column))
+        except Exception as exc:
+            print(f"  Warning: {source} unavailable ({exc}); not drawn.")
+    return pd.concat(parts, axis=1).sort_index() if parts else None
 
 
 @downloads_of("FRED GDP")
@@ -399,11 +455,12 @@ def fetch_interest(config: PlotConfig) -> pd.DataFrame | None:
 
 @downloads_of("Bank of Japan debt by level of government")
 def fetch_components(config: PlotConfig) -> pd.DataFrame | None:
-    """Return debt by level of government (--debt:LETTERS): central and local government's loans and debt securities, as general government's; no interest (a note). A level whose series fails is left out, with a warning."""
+    """Return debt by level of government (--debt:LETTERS): central and local government's loans and debt securities in the flow of funds, at market value (a note, batch 54.37: at face value there is the total alone); no interest (a note). A level whose series fails is left out, with a warning."""
     if config.include_interest:
         print("  Note: no quarterly figures of Japan's interest paid are published; its levels are drawn without it.")
     if not config.include_debt:
         return None
+    print("  Note: Japan's debt by level of government is at market value; at face value there is only the total.")
     columns: list[pd.Series] = []
     for letter in COMPONENT_LETTERS:
         if letter not in config.components or letter not in JP_LEVEL_SECTORS:

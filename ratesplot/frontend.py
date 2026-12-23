@@ -613,7 +613,7 @@ def reset_changes_nothing(choices: Choices) -> bool:
 
     Text by text, the controls ``choices`` holds: ``reset_choices`` names
     every nation's every field, and a front end has only those each nation
-    has (the window no aggregate debts but the UK's). A greyed field's
+    has (the window no aggregate debts but those of the nations with two). A greyed field's
     text counts, since Reset clears it too. The preview's settings, which
     Reset also sets, are each front end's to add.
     """
@@ -1209,10 +1209,12 @@ def _offers(nation: Nation, option: Option, value: str) -> bool:
 
 
 def _nation_box(nation: Nation, option: Option, box: tuple[str, str]) -> tuple[str, str]:
-    """Return ``box`` as ``nation``'s panel captions it: the "market" policy box named for its rate, "market (CORRA)" (batch 24.5)."""
+    """Return ``box`` as ``nation``'s panel captions it: the "market" policy box named for its rate, "market (CORRA)" (batch 24.5); gross debt as "Face value" beside its market value (batch 54.37)."""
     value, caption = box
     if option.fields[0] == "policy_terms" and value == "market" and nation.overnight_rate:
         return value, f"{caption} ({nation.overnight_rate})"
+    if option.fields[0] == "debt_aggregates" and value == "gross" and "market" in nation.debt_aggregates:
+        return value, "Face value"
     return box
 
 
@@ -1259,8 +1261,8 @@ def panel_lists(nation: Nation) -> list[Option]:
 
     The tick-box lists (``Option.editor`` "choices") and the levels
     ("levels", the nation's own ``level_boxes``, batch 10.5). The aggregate
-    debts only for the UK, the only nation with two (batch 10.4); a nation
-    without the choice draws its gross debt.
+    debts only for the nations with two (batch 10.4): the UK, and Japan and
+    Australia (54.37); a nation without the choice draws its gross debt.
     """
     lists = sorted(
         (option for option in NATION_OPTIONS if option.editor in ("choices", "levels")),

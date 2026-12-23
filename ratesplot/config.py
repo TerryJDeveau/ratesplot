@@ -863,9 +863,14 @@ UK_NET_DEBT_COLUMN = "UK Net Debt (£)"
 # every nation has) and "net" (the UK's public sector net debt excluding the
 # public sector banks). Gross alone by default: gross debt is what the other
 # charts draw, and the measure international comparisons use. Before, the UK
-# drew both whenever debt was drawn (batch 3).
-DEBT_AGGREGATES = ("gross", "net")
+# drew both whenever debt was drawn (batch 3). "market" (batch 54.37; Terry,
+# 2026-12-23, decision 253): Japan's and Australia's gross debt with its
+# bonds at market prices, their "gross" being at face value, as the other
+# nations' is; before, the market value was all they had.
+DEBT_AGGREGATES = ("gross", "net", "market")
 DEFAULT_DEBT_AGGREGATES = ("gross",)
+# Each as a message names it, before "debt".
+DEBT_AGGREGATE_WORDS = {"gross": "gross", "net": "net", "market": "market-value"}
 UK_INTEREST_COLUMN = "TTM UK Interest Paid (£)"
 DE_DEBT_COLUMN = "Total German Debt (€)"
 DE_INTEREST_COLUMN = "TTM German Interest Paid (€)"
@@ -889,9 +894,11 @@ NO_DEBT_COLUMN = "Total Norwegian Debt (NKr)"
 NO_INTEREST_COLUMN = "TTM Norwegian Interest Paid (NKr)"
 # Japan (batch 14.3, decision 188): no interest is drawn (none quarterly), its column named for the kinds alone.
 JP_DEBT_COLUMN = "Total Japanese Debt (¥)"
+JP_MARKET_DEBT_COLUMN = "Japanese Debt at Market Value (¥)"  # beside it when chosen (--aggregate:market, batch 54.37)
 JP_INTEREST_COLUMN = "TTM Japanese Interest Paid (¥)"
 # Australia (batch 14.3, decision 195).
 AU_DEBT_COLUMN = "Total Australian Debt (A$)"
+AU_MARKET_DEBT_COLUMN = "Australian Debt at Market Value (A$)"  # as Japan's
 AU_INTEREST_COLUMN = "TTM Australian Interest Paid (A$)"
 
 # --payments[:LIST] (batch 23; Terry, 2026-10-24, decisions 61 and 62): the
@@ -1257,6 +1264,7 @@ SERIES_KINDS = {
     "debt": SeriesKind(SMOOTH, held=True),
     "federal_debt": SeriesKind(SMOOTH, held=True),
     "net_debt": SeriesKind(SMOOTH, held=True),
+    "market_debt": SeriesKind(SMOOTH, held=True),
     "gdp": SeriesKind(SMOOTH, "12 months"),
     "interest": SeriesKind(SMOOTH, "12 months"),
     "payments_credits": SeriesKind(SMOOTH, "12 months"),
@@ -1618,9 +1626,10 @@ class Nation:
     # 2026-10-08: London time on the UK's chart, not EDT). The quotes are
     # still dated by Toronto's day (MARKET_TIMEZONE), as the chart's end is.
     market_timezone: str = MARKET_TIMEZONE
-    # The aggregate debts it has (DEBT_AGGREGATES): gross, and the UK net
-    # too (batch 10.4). A nation with one has nothing to choose, so its panel
-    # offers no box for it.
+    # The aggregate debts it has (DEBT_AGGREGATES): gross, the UK net too
+    # (batch 10.4), Japan and Australia theirs at market value too (batch
+    # 54.37). A nation with one has nothing to choose, so its panel offers no
+    # box for it.
     debt_aggregates: tuple[str, ...] = DEFAULT_DEBT_AGGREGATES
     # Its levels of government (--debt:LETTERS; batch 10.5, Terry
     # 2026-10-13: "offering only the series that nation has"): the boxes in
@@ -1755,7 +1764,7 @@ NATIONS: tuple[Nation, ...] = (
     # when mortgages are ticked"), the 10y-5y and 20y-10y spreads.
     Nation(
         "uk", "United Kingdom", ("gb", "uk", "gbr"), _with_less_later("5y", "10y", "20y", *REAL_YIELD_TERMS), "UK",
-        market_timezone="Europe/London", currency="GBP", debt_aggregates=DEBT_AGGREGATES, overnight_rate="SONIA",
+        market_timezone="Europe/London", currency="GBP", debt_aggregates=("gross", "net"), overnight_rate="SONIA",
         # Central and local government: the devolved governments are inside
         # central government in its accounts (CountryMetadata UK, uk_data).
         level_boxes=(("f", "Central"), ("m", "Local")), level_synonyms=(("n", "m"),),
@@ -1896,6 +1905,7 @@ NATIONS: tuple[Nation, ...] = (
         "jp", "Japan", ("jp", "jpn"),
         _with_less_later("1y", "2y", "3y", "5y", "7y", "10y", "20y", "30y", *LESS_TARGET_TERMS), "Japanese",
         shown_by_default=False, market_timezone="Asia/Tokyo", currency="JPY", overnight_rate="call rate",
+        debt_aggregates=("gross", "market"),
         level_boxes=(("f", "Central"), ("m", "Local")),
         own_defaults=(
             ("mortgage_terms", ()),
@@ -1916,7 +1926,7 @@ NATIONS: tuple[Nation, ...] = (
     Nation(
         "au", "Australia", ("au", "aus"), _with_less_later("2y", "3y", "5y", "10y", "t5", "t10"), "Australian",
         shown_by_default=False, list_only_codes=("au",), market_timezone="Australia/Sydney", currency="AUD",
-        overnight_rate="cash rate",
+        overnight_rate="cash rate", debt_aggregates=("gross", "market"),
         level_boxes=(("f", "National"), ("n", "State & local")),
         own_defaults=(
             ("mortgage_terms", ()),
@@ -2015,7 +2025,7 @@ LIMIT_CURRENCY_FIELDS = ("macro_top_currency", "macro_bottom_currency")
 # The choices that can differ by nation (PlotConfig.for_nation): the yield
 # axis's lists, the axis limits (Top and Bottom are in each nation's own
 # currency unless given in another, so a limit right for one is wrong for the
-# other), the aggregate debts (batch 10.4: only the UK has a choice), and the
+# other), the aggregate debts (batch 10.4: the UK, Japan and Australia have a choice), and the
 # levels of government (batch 10.5, each nation's own in its panel).
 PER_NATION_FIELDS = (
     "yield_terms", "mortgage_terms", "spread_pairs", "yield_ymin", "yield_ymax", "macro_bottom", "macro_top",
@@ -2080,6 +2090,10 @@ MACRO_PLOT_STYLES = {
     # Net debt (the UK's, batch 3), drawn with gross debt: solid as debt is,
     # in slate grey, a colour no other right-axis curve has.
     "net_debt": {"color": "#708090", "linewidth": 2.5},
+    # Japan's and Australia's debt at market value (batch 54.37), beside their
+    # debt at face value as the UK's net is beside its gross, so in its style:
+    # no nation has both.
+    "market_debt": {"color": "#708090", "linewidth": 2.5},
     # The balance of payments (batch 23): money in and money out, in colours
     # no other right-axis curve has (debt black, GDP dark green, interest dark
     # red, net debt slate, the levels blue, brown, orange and teal), solid, so
@@ -2251,6 +2265,12 @@ class CountryMetadata:
     net_debt_label: str = ""
     net_debt_title: str = ""
     net_debt_alone_title: str = ""
+    # Gross debt with its bonds at market prices, drawn with the debt curve
+    # when chosen (batch 54.37; None: no such curve), its titles as net debt's.
+    market_debt_column: str | None = None
+    market_debt_label: str = ""
+    market_debt_title: str = ""
+    market_debt_alone_title: str = ""
     # The word the title phrases name the nation by, its adjective
     # ("Canadian", "German"; "US" and "UK" as they are), kept only in a
     # title's first phrase (batch 21, title_for). Terry, 2026-10-22 (batch
@@ -2309,7 +2329,8 @@ class CountryMetadata:
         The aggregate debts are those chosen that the nation has
         (``--aggregate:LIST``, ``Nation.view``; batch 10.4): gross debt, with
         the debt alone before it (Canada's federal debt to 1933, the UK's
-        national debt to 1975), and the UK's net debt.
+        national debt to 1975), the UK's net debt, and Japan's and
+        Australia's debt at market value (batch 54.37).
         """
         suffix = _measure_suffixes(config)[0]
         gdp_label = self.gdp_label if config.price_base is None else self.constant_gdp_label
@@ -2341,6 +2362,10 @@ class CountryMetadata:
             # Chosen with the debt curve, when among the aggregates; listed after gross debt.
             net = config.include_debt and "net" in aggregates
             specs.insert(1, ("net_debt", net, self.net_debt_column, self.net_debt_label))
+        if self.market_debt_column is not None:
+            # As net debt is (batch 54.37): chosen with the debt curve, listed after the debt at face value.
+            market = config.include_debt and "market" in aggregates
+            specs.insert(1, ("market_debt", market, self.market_debt_column, self.market_debt_label))
         if self.federal_debt_column is not None:
             # Chosen with gross debt, whose years before it it covers; listed
             # straight after it. Without the aggregate it is named by its
@@ -2441,6 +2466,7 @@ class CountryMetadata:
             "federal_debt": self.federal_debt_title,
             # Beside gross debt "Net Debt"; without it, named whole (batch 10.4).
             "net_debt": self.net_debt_title if "debt" in drawn else self.net_debt_alone_title,
+            "market_debt": self.market_debt_title if "debt" in drawn else self.market_debt_alone_title,
             "gdp": self.gdp_title,
             "interest": self.interest_title,
         }
@@ -2460,7 +2486,8 @@ class CountryMetadata:
         names = {kind: "" if by_level else self.level_name(levels[kind][0]) for kind in split}
         templates = {"debt": self.component_debt_title, "interest": self.component_interest_title}
         # The phrases that name the nation: the yields' and the debt's.
-        naming = {yield_phrase, self.debt_title, self.federal_debt_title} | ({self.net_debt_alone_title} - {""})
+        naming = {yield_phrase, self.debt_title, self.federal_debt_title} | (
+            {self.net_debt_alone_title, self.market_debt_alone_title} - {""})
         if len(split) == 2 and names["debt"] == names["interest"]:
             both = templates["debt"].format(names["debt"]).strip() + " and " + templates["interest"].format("").strip()
             naming.add(both)
@@ -2760,10 +2787,15 @@ JP = CountryMetadata(
     title_nation="Japanese",
     title_short="JPN",
     debt_column=JP_DEBT_COLUMN,
-    # General government's loans and debt securities in the Bank of Japan's
-    # flow of funds, not consolidated (jp_data).
-    debt_label="Japanese General Government Debt (loans and securities)",
+    # General government's loans and debt securities at face value, the BIS's
+    # (batch 54.37, decision 253); at market value, when chosen, the Bank of
+    # Japan's flow of funds, not consolidated (jp_data).
+    debt_label="Japanese General Government Debt (face value)",
     debt_title="Japanese General Government Debt",
+    market_debt_column=JP_MARKET_DEBT_COLUMN,
+    market_debt_label="Japanese General Government Debt (market value)",
+    market_debt_title="Debt at Market Value",
+    market_debt_alone_title="Japanese General Government Debt at Market Value",
     interest_column=JP_INTEREST_COLUMN,
     interest_label="TTM Interest Paid",
     # Central and local government; the social security funds are no level
@@ -2783,10 +2815,15 @@ AU = CountryMetadata(
     title_nation="Australian",
     title_short="AUS",
     debt_column=AU_DEBT_COLUMN,
-    # General government's loans and debt securities in the ABS's financial
-    # accounts (au_data).
-    debt_label="Australian General Government Debt (loans and securities)",
+    # General government's loans and debt securities at face value, the BIS's
+    # (batch 54.37, decision 253); at market value, when chosen, the ABS's
+    # financial accounts (au_data).
+    debt_label="Australian General Government Debt (face value)",
     debt_title="Australian General Government Debt",
+    market_debt_column=AU_MARKET_DEBT_COLUMN,
+    market_debt_label="Australian General Government Debt (market value)",
+    market_debt_title="Debt at Market Value",
+    market_debt_alone_title="Australian General Government Debt at Market Value",
     interest_column=AU_INTEREST_COLUMN,
     interest_label="TTM Interest Paid",
     # The national government, and state and local government together.
@@ -2903,6 +2940,8 @@ def macro_column_kind(column: str) -> SeriesKind:
             keys[metadata.federal_debt_column] = "federal_debt"
         if metadata.net_debt_column is not None:
             keys[metadata.net_debt_column] = "net_debt"
+        if metadata.market_debt_column is not None:
+            keys[metadata.market_debt_column] = "market_debt"
     assert column in keys, f"{column!r} has no kind in SERIES_KINDS"
     return SERIES_KINDS[keys[column]]
 
@@ -3091,7 +3130,8 @@ class PlotConfig:
     components: str = ""
     # --aggregate:LIST (batch 10.4): which aggregate debts are drawn
     # (DEBT_AGGREGATES), when debt is and no level is chosen. Per nation
-    # (--uk:aggregate:gross,net); only the UK has net debt (Nation.view).
+    # (--uk:aggregate:gross,net); only the UK has net debt, only Japan and
+    # Australia theirs at market value (Nation.view).
     debt_aggregates: tuple[str, ...] = DEFAULT_DEBT_AGGREGATES
     # -r: debt and interest as a percentage of TTM GDP, on a log percent axis;
     # GDP itself is not drawn.

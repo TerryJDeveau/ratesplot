@@ -181,7 +181,7 @@ def fred_series(series_id: str, *, revised: bool, stopped: pd.Timestamp | None =
 
 
 def fred_quarter_ends(series_id: str, unit: float) -> pd.Series:
-    """One quarterly FRED series another nation's figures are read from (revised), times ``unit``, each quarter dated by its last day (FRED dates it by its first): Japan's GDP."""
+    """One quarterly FRED series another nation's figures are read from (revised), times ``unit``, each quarter dated by its last day (FRED dates it by its first): Japan's GDP, and Japan's and Australia's debt at face value (batch 54.37)."""
     frame = fred_series(series_id, revised=True)
     values = pd.to_numeric(frame.set_index(DATE_COLUMN)[series_id], errors="coerce").dropna() * unit
     return values.set_axis(pd.DatetimeIndex(pd.DatetimeIndex(values.index) + pd.offsets.QuarterEnd(0), name=DATE_COLUMN))
