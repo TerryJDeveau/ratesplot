@@ -654,7 +654,7 @@ def draw_compare(ax_yield: Axes, config: PlotConfig) -> None:
         words = projection_label(frozenset(), level=any(curve.held_level for curve in drawn))
         handles.append(Line2D([], [], color=PROJECTION_KEY_COLOR, linewidth=width, alpha=PROJECTION_ALPHA, label=words))
     if rate_labels:
-        handles.append(regression_legend_entry(measured))
+        handles.append(regression_legend_entry(measured, rate_labels))
     quote_time = max(quotes) if quotes else None
     if quote_time is not None:
         mark_quote_time(figure, quote_time, MARKET_TIMEZONE)

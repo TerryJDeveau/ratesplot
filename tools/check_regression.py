@@ -188,6 +188,43 @@ def check_drawing(check) -> None:
     check("the last to the last observation", drawn and mdates.num2date(drawn[-1][1, 0]).date() == dates[-1].date(), drawn[-1:])
 
 
+def check_labels(check) -> None:
+    """The labels: a yearly rate, or under a month the piece's own rise (54.28)"""
+    minus = "\N{MINUS SIGN}"
+    for slope, days, text in (
+        (0.30, 366, "+35.0%/yr"),  # a year or more: compounded
+        (0.30, 365, "+35.0%/yr"),
+        (0.30, 364, "+30.0%/yr"),  # shorter: the slope
+        (-0.30, 31, f"{minus}30.0%/yr"),
+        (0.852, 28, "+85.2%/yr"),  # two monthly figures, February's
+        (0.852, 27, "+6.5%"),  # under a month: e^(0.852 * 27 / 365.25) - 1
+        (0.852, 11, "+2.6%"),  # the euro's 11 days in 2026
+        (-0.852, 11, f"{minus}2.5%"),
+        (0.01, 1, "0.0%"),
+        (0.0, 40, "0.0%/yr"),
+    ):
+        check(f"a slope of {slope} over {days} days: {text}", regression.rate_text(slope, days) == text, regression.rate_text(slope, days))
+    # Daily figures: level, 11 days' climb of 2.6 %, level.
+    dates = pd.date_range("2026-01-01", periods=200, freq="D")
+    z = np.concatenate([np.zeros(90), np.linspace(0.0, math.log(1.026), 12), np.full(98, math.log(1.026))]) + 1e-6 * np.arange(200)
+    config = PlotConfig(start=dates[0], end=dates[-1])
+    for name, values, own in (("a jump of 11 days", np.exp(z), True), ("a year's steady climb", np.exp(0.3 * np.arange(200) / 365.25), False)):
+        figure = Figure(figsize=(8, 6), dpi=100)
+        FigureCanvasAgg(figure)
+        ax = figure.add_subplot()
+        ax.set_yscale("log")
+        (line,) = ax.plot(dates, values, color="C3")
+        ax.set_ylim(0.9, 1.2)
+        macro = pd.DataFrame({DATE_COLUMN: dates, "curve": values})
+        labels = regression.add_regression_segments(ax, macro, [(line, "curve")], {}, config)
+        short = [label.text for label in labels if label.own_rise]
+        check(f"{name}: {'a piece labelled with its own rise' if own else 'yearly rates alone'}",
+              bool(short) == own and all(label.text.endswith("%/yr") != label.own_rise for label in labels), [label.text for label in labels])
+        words = regression.legend_entry(config, labels).get_label()
+        check(f"{name}: the legend says so" if own else f"{name}: the legend as before",
+              words == (regression.LEGEND_LABEL_OWN_RISE if own else regression.LEGEND_LABEL), words)
+
+
 def main() -> int:
     results: list[bool] = []
 
@@ -196,7 +233,7 @@ def main() -> int:
         shown = f"  [{detail}]" if not condition and detail != "" else ""
         print(f"{'ok  ' if condition else 'FAIL'} {label}{shown}", flush=True)
 
-    for group in (check_coverings, check_small, check_kink, check_jump, check_circuit_breaker, check_drawing):
+    for group in (check_coverings, check_small, check_kink, check_jump, check_circuit_breaker, check_drawing, check_labels):
         print(f"-- {group.__doc__.splitlines()[0]}")
         try:
             group(check)

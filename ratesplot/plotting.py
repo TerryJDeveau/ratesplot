@@ -1168,7 +1168,7 @@ def draw_country(
         label = projection_label(steered, level=bool(set(macro.attrs.get(LEVEL_ATTR, [])) & set(macro_columns_drawn)))
         legend_macro.append(Line2D([], [], color=PROJECTION_KEY_COLOR, linewidth=width, alpha=PROJECTION_ALPHA, label=label))
     if rate_labels:
-        legend_macro.append(regression_legend_entry(config))
+        legend_macro.append(regression_legend_entry(config, rate_labels))
     legend_yield = yield_axis_legend(yield_lines, rate_lines)
     # A yield less later inflation whose term's years are not all over (batch 51.6): one entry says what the finer dots are.
     taken_at = [getattr(line, _YEARS_TO_COME_ATTR) for line in ax_yield.get_lines() if hasattr(line, _YEARS_TO_COME_ATTR)]
