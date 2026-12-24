@@ -945,6 +945,11 @@ CASES: dict[str, list[str]] = {
     "metals_not_drawn": ["--na:ca,xau", "--debt", "--com:debt", "--base:silver", "-s:2010"],
     # 54.38 (10.1): gold and silver compared without the nations' own exchange rates: with the segments; against a
     # base nation; the two against each other.
+    # 54.43: Terry's chart of 2026-12-24, four currencies against the yen from 1971, 542 pieces at 0.3 %; the same tolerance typed.
+    "cmp_fx_swings": ["--na:ca,us,gb,de,jp", "--com:fx", "--base:jp", "--reg", "-l", "-s:1950"],
+    "cmp_fx_swings_typed": ["--no-label", "--na:us,jp", "--com:fx", "--base:jp", "--reg:0.3", "-s:2010"],
+    # 54.44: a metal's tab with one line (a master currency), in the metal's colour.
+    "metals_one_line": ["--na:ca,us,gb,xau,xag", "--master:USD", "--fx", "--reg", "-l", "-s:1950"],
     "cmp_metals_no_fx": ["--na:ca,us,gb,de,jp,xau,xag", "--com:fx", "--reg", "-l", "-s:2025"],
     "cmp_metals_no_fx_base": ["--na:ca,jp,xau", "--com:fx", "--base:jp", "-l", "-s:2015"],
     "cmp_metals_no_fx_ratio": ["--na:us,xau,xag", "--com:fx", "--base:gold", "-l", "-s:2000"],

@@ -195,10 +195,10 @@ from . import export, hover, http, redraw  # noqa: E402
 from .announced import BROWSER_FEED_MOST_CHARACTERS, OPEN_TO_BROWSERS, browser_feed  # noqa: E402
 from .cli import sort_tokens  # noqa: E402
 from .config import (  # noqa: E402
+    AUTO_REGRESSION_TOLERANCE,
     COMPARE_KEY,
     DEFAULT_AUTO_REFRESH_MINUTES,
     DEFAULT_CANVAS_PX,
-    DEFAULT_REGRESSION_TOLERANCE_PCT,
     DOWNLOAD_MAX_AGE_SECONDS,
     EARLIEST_DATE,
     FRED_NOTICE,
@@ -390,7 +390,7 @@ _REMEMBER_LINE = (
 # default or automatic value in grey). The other blank fields mean
 # "automatic" (the axis limits) or are filled with their default.
 _PLACEHOLDERS = {
-    "regression-tolerance": f"{DEFAULT_REGRESSION_TOLERANCE_PCT:g}",
+    "regression-tolerance": AUTO_REGRESSION_TOLERANCE,
     "auto-refresh-minutes": f"{DEFAULT_AUTO_REFRESH_MINUTES}",  # batch 11.3
     # The margins at their defaults: the prime margin's 0 (batch 9.4).
     **{margin.name: f"{field_default(margin.fields[0]):g}" for margin in margin_options().values()},

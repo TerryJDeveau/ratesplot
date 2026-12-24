@@ -8,7 +8,7 @@ Ticked, every curve is drawn as its change over the twelve months to each date i
 
 - on the left, in percentage points, the yields, the policy rate, inflation and the mortgage rates; the spreads too, their labels and read-out in points, as a spread is quoted;
 - on the right, in per cent, debt, GDP, interest, the price index, the population and the exchange rates, all on one axis, so that their rates of growth can be read against each other. Under [% of GDP](?help=percent-of-gdp) the amounts' changes are in percentage points of GDP, on the right axis, and the others' in per cent on an axis outside it;
-- in the chart's currency, the two curves of the [balance of payments](?help=payments), on an axis of their own. The gap between them is then the change in the balance: green where it rose over the twelve months, pink where it fell.
+- in the chart's currency, the two curves of the [balance of payments](?help=payments) and, in blue, their balance, on an axis of their own: above zero the balance rose over the twelve months, below it fell.
 
 Large changes in per cent are drawn as multiples, described below.
 

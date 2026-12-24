@@ -216,11 +216,11 @@ def a_nations_chart() -> None:
     check("the rates alone: both sides multiples, the legend plain", labels(figure) == [MULTIPLES_OF_A_YEAR] * 2 and not any("axis" in text for text in legend_of(figure)),
           (labels(figure), legend_of(figure)))
     figure, _config = drawn("kr", *korea, "--pay")
-    check("beside the balance of payments, nothing else on the left: its two curves, in won, take it", labels(figure) == ["TTM Change in Nominal KRW", MULTIPLES_OF_A_YEAR]
-          and len(on(figure, 0)) == 2 and len(figure.axes[0].collections) > 0, (labels(figure), on(figure, 0)))
+    check("beside the balance of payments, nothing else on the left: its two curves and their balance, in won, take it, nothing shaded (54.46)", labels(figure) == ["TTM Change in Nominal KRW", MULTIPLES_OF_A_YEAR]
+          and len(on(figure, 0)) == 3 and not figure.axes[0].collections, (labels(figure), on(figure, 0)))
     figure, _config = drawn("kr", *korea, "--pay", "--gdp")
     check("and with GDP on the left: outside the right axis", labels(figure) == ["TTM % change", MULTIPLES_OF_A_YEAR, "TTM Change in Nominal KRW"]
-          and sum(text.endswith("(outer right axis)") for text in legend_of(figure)) == 2, (labels(figure), legend_of(figure)))
+          and sum(text.endswith("(outer right axis)") for text in legend_of(figure)) == 3, (labels(figure), legend_of(figure)))
     figure, _config = drawn("kr", *korea, "--debt", "-r")
     check("under % of GDP, debt's change in points takes the left", labels(figure) == ["TTM change in % of TTM GDP (percentage points)", MULTIPLES_OF_A_YEAR], labels(figure))
     figure, _config = drawn("kr", "--na:ca,us,kr", "--fx", "--ttm", "--debt", "--gdp", "-s:2001", "--e:2012")

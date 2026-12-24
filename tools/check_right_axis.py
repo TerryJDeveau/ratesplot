@@ -9,6 +9,8 @@ Each chart is drawn through ``plotting.build_figure`` from the regression set's 
   were;
 * 40.4: the inflation curve's name in the legend, and a character the output's encoding lacks not stopping the program;
 * 40.3: the note on a month with no index, on the charts that show one and no others;
+* 54.45: a term an axis's title shortens in full where it fits; 54.46: the balance of payments' shading in the legend, each
+  colour the chart has;
 * 54.28: the room above and below the Compare tab's exchange rates, a floor of its own; the price indexes compared as they
   were;
 * seen with batch 40: every y axis inside the picture on the charts that ran past it; the price index's last figure held across
@@ -26,7 +28,9 @@ from pathlib import Path
 import numpy as np
 from matplotlib.colors import to_hex
 from matplotlib.dates import num2date
+from matplotlib.figure import Figure
 from matplotlib.legend import Legend
+from matplotlib.patches import Rectangle
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
@@ -34,7 +38,7 @@ sys.path.insert(0, str(ROOT / "tools"))
 
 from regress_charts import PINNED_END, install_disk_cache  # noqa: E402
 
-from ratesplot import cli, compare, http  # noqa: E402
+from ratesplot import cli, compare, export, http, plotting  # noqa: E402
 from ratesplot.config import COMPARED_FX_MIN_PAD_DECADES, MACRO_MIN_PAD_DECADES, MACRO_PAD_FRACTION, MACRO_PLOT_STYLES  # noqa: E402
 from ratesplot.console import this_thread_output_to, tolerant_output  # noqa: E402
 from ratesplot.plotting import COUNTRIES, build_figure, resolve_start  # noqa: E402
@@ -79,8 +83,8 @@ TITLES: dict[str, tuple[list[str], str]] = {
     "the UK": (["--nations:gb", "--debt"], "Nominal GBP (Log Scale)"),
     "Germany": (["--nations:de", "--debt", "-s:2010"], "Nominal EUR (Log Scale)"),
     "per capita": (["-u", "--debt", "-p"], "Nominal USD per Capita (Log Scale)"),
-    "inflation adjusted": (["-c", "--debt", "--constant"], "Inf. Adj. CAD at 2026-09 Prices (Log Scale)"),
-    "inflation adjusted per capita": (["-c", "--debt", "--constant", "-p"], "Inf. Adj. CAD per Capita at 2026-09 Prices (Log Scale)"),
+    "inflation adjusted": (["-c", "--debt", "--constant"], "Inflation Adjusted CAD at 2026-09 Prices (Log Scale)"),
+    "inflation adjusted per capita": (["-c", "--debt", "--constant", "-p"], "Inflation Adjusted CAD per Capita at 2026-09 Prices (Log Scale)"),
     "as % of GDP: no currency": (["-u", "--debt", "-r"], "Percent of TTM GDP (Log Scale)"),
 }
 MASTER_TITLES: dict[str, tuple[list[str], str, str]] = {
@@ -183,6 +187,63 @@ def main(argv: list[str]) -> int:
         check(name, label.startswith(before) and label.endswith(after) and label.count("USD") == 1, label)
     index_label = drawn(["-u", "--cpi", "--yields:10"])[0]["us"].axes[1].get_ylabel()
     check("the price index's axis as it was", index_label == "Consumer Price Index (1982-84 = 100, Log Scale)", index_label)
+
+    print("54.45: a term in the axis's title in full where it fits")
+    alone, converted = ["-c", "--debt", "--constant", "-p"], ["-c", "-u", "--debt", "--constant", "-p", "--master:USD"]  # the rate in the title too
+    for name, tokens, fits in (("3600x1800", alone, True), ("1600x800", alone, True), ("3600x1800, with a master's rate", converted, False)):
+        figure = drawn([*tokens, f"--dim:{name.split(',')[0]}"])[0]["cdn"]
+        titles, renderer = [axis.yaxis.label for axis in figure.axes[:2]], figure.canvas.get_renderer()
+        long = titles[1].get_window_extent(renderer).height / figure.axes[1].get_window_extent(renderer).height
+        check(f"at {name}: {'in full' if fits else 'short'}, the same on both sides, and no longer than the axis",
+              {title.get_text().startswith("Inflation Adjusted ") for title in titles if title.get_text()} == {fits} and long <= 1.0,
+              ([title.get_text() for title in titles], round(long, 2)))
+
+    print("54.46: the balance of payments' shading in the legend")
+
+    def entries(tokens: list[str]) -> tuple[list[str], list[str], int]:
+        """The legend's names on the one chart of ``tokens``, those of its patches, and how many colours of shading it holds."""
+        figure = next(iter(drawn(tokens)[0].values()))
+        legend = figure.findobj(Legend)[0]
+        pairs = [(text.get_text(), handle) for text, handle in zip(legend.get_texts(), legend.legend_handles) if text.get_text()]
+        shades = {area.get_label() for axis in figure.axes for area in axis.collections if str(area.get_label()).startswith("_payments_")}
+        return [name for name, _handle in pairs], [name for name, handle in pairs if isinstance(handle, Rectangle)], len(shades)
+
+    credits, debits = "Excess of credits over debits", "Excess of debits over credits"
+    pair = ["TTM Current Account Credits", "TTM Current Account Debits"]
+    for name, tokens, expected in (
+        ("the U.S. from 1960, the curves crossing: both", ["-u", "--payments", "-s:1960"], [credits, debits]),
+        ("without Daily values, in steps: both", ["-u", "--payments", "--no-daily", "-s:1960"], [credits, debits]),
+        ("the U.S. from 2010: debits over credits alone", ["-u", "--payments", "-s:2010"], [debits]),
+        ("Japan from 2015: credits over debits alone", ["--na:jp", "--payments", "-s:2015"], [credits]),
+        ("the U.S.' trade from 2010", ["-u", "--payments:trade", "-s:2010"], ["Excess of imports over exports"]),
+        ("the TTM changes: none, nothing shaded", ["-u", "--payments", "--ttm", "-s:1990"], []),
+        ("no balance of payments: none", ["-u", "--debt", "--gdp", "-s:2010"], []),
+    ):
+        names, patches, shades = entries(tokens)
+        check(name, patches == expected and (shades >= len(expected) if expected else shades == 0), (names, shades))
+    for tokens, label, unit in ((["-u", "--payments", "--ttm"], "TTM Current Account Balance", "TTM Change in Nominal USD"),
+                                (["-u", "--payments:trade", "--ttm"], "TTM Trade Balance", "TTM Change in Nominal USD"),
+                                (["-u", "--payments", "--ttm", "-r"], "TTM Current Account Balance / TTM GDP", "TTM change in % of TTM GDP (percentage points)"),
+                                (["-u", "--payments", "--ttm", "-p"], "TTM Current Account Balance per Capita", "TTM Change in Nominal USD per Capita")):
+        figure = next(iter(drawn([*tokens, "-s:1990"])[0].values()))
+        lines = {}
+        for line in figure.axes[1].get_lines():
+            if export.series_of(line) is not None and line.get_alpha() is None:
+                lines.setdefault(export.series_of(line)[0], np.asarray(line.get_xydata(), dtype=float))
+        money_in, money_out, balance = (next((xy for name, xy in lines.items() if words in name), np.empty((0, 2))) for words in
+                                        ((("Credits", "Debits") if "Current" in label else ("Exports", "Imports")) + (label,)))
+        same = len(balance) > 100 and np.allclose(balance[:, 1], np.interp(balance[:, 0], *money_in.T) - np.interp(balance[:, 0], *money_out.T), rtol=1e-6, atol=1e-6 * np.nanmax(np.abs(balance[:, 1])))
+        check(f"{' '.join(tokens)}: {label}, its change credits' less debits', through 0 on their axis",
+              same and any(name.startswith(label) for name in lines) and balance[:, 1].min() < 0 < balance[:, 1].max() and figure.axes[1].get_ylabel() == unit, (list(lines), figure.axes[1].get_ylabel()))
+    names, _patches, _shades = entries(["--payments", "--debt", "--gdp", "--interest", "--fx", "--na:us,ca", "-s:1960"])
+    where = [names.index(each) if each in names else -1 for each in (*pair, credits, debits)]
+    check("right after the two curves, others following", where == list(range(where[0], where[0] + 4)) and where[0] >= 0, names)
+    x, up_then_level = np.arange(3.0), np.array([1.0, 2.0, 2.0])
+    axis = Figure().add_subplot()
+    touching = [plotting._shade_gap(axis, x, up_then_level, np.array(below), filled=filled) for below, filled in
+                (([1.0, 1.0, 2.0], True), ([1.0, 2.0, 2.0], True), ([1.0, 2.0, 1.0], False), ([1.0, 2.0, 1.0], True))]
+    check("a colour counts where it lasts: not where the curves only touch, nor, held, on the last date alone",
+          touching == [("surplus",), (), (), ("surplus",)], touching)
 
     print("40.4: the inflation curve's name")
     legends = next(iter(drawn(["-u", "--inflation"])[0].values())).findobj(Legend)

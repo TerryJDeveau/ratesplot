@@ -182,6 +182,7 @@ from .config import (
     NATION_UNIT_FIELDS,
     PROJECTION_ALPHA,
     PROJECTION_KEY_COLOR,
+    PAYMENTS_BALANCE_LABELS,
     PAYMENTS_CREDITS_COLUMN,
     PAYMENTS_DEBITS_COLUMN,
     PROJECTION_LABEL_PREFIX,
@@ -276,8 +277,8 @@ _SOLID = {"linestyle": "-"}
 _AMOUNTS = ("amount", "balance")
 # The words of each balance (batch 47.4): its column, its name in the legend's place and Export chart, the axis's.
 _BALANCES = {
-    "current": ("TTM Current Account Balance ($)", "TTM Current Account Balance", "TTM current account balance"),
-    "trade": ("TTM Trade Balance ($)", "TTM Trade Balance", "TTM trade balance"),
+    "current": ("TTM Current Account Balance ($)", PAYMENTS_BALANCE_LABELS["current"], "TTM current account balance"),
+    "trade": ("TTM Trade Balance ($)", PAYMENTS_BALANCE_LABELS["trade"], "TTM trade balance"),
 }
 # The nations' metadata by key (their words in the title), and by currency (the
 # right axis's label and its ticks' symbol for amounts in that currency).

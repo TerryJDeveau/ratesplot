@@ -81,6 +81,8 @@ DEFAULT_CASES = (
     "u_pay_mix", "uk_pay_master",
     # Germany's, a sum each month, in U.S. dollars beside the U.S.'s, fitted.
     "de_pay_master_reg",
+    # Its TTM changes, the balance a third curve (54.46).
+    "ttm_pay",
 )
 # --save is run from the command line on these: two nations, then four with their own levels.
 SAVE_CASES = ("default", "nat_levels")
