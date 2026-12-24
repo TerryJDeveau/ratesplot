@@ -26,6 +26,15 @@ What is fitted
   not an observation there, and neither is --cur's projection to today (a
   straight line by construction): pieces run from the first observation in
   the window to the last.
+- In a window of more than 84 months, only the last observation of each
+  month, and the curve's first; in one of 84 months or fewer, every one
+  (54.40, Terry 2026-12-24). An exchange rate takes a new value every day,
+  and so does an amount filled in between its figures (Daily values): 28,000
+  of them from 1950. One rule for every curve, by the window's length, not
+  the curve's. A curve held at its monthly, quarterly or yearly figures has
+  one in a month at most, and the same pieces either way. The first is kept
+  so that the first piece begins where the curve does, not at the end of
+  that month: no stretch of the curve is left without a line (36.1).
 - Each observation is weighted by the time it stands for, half the gap to
   each neighbour, so the daily Treasury figures after FRED's last quarter
   count per year as the quarterly ones before them do, not ninety times more.
@@ -103,6 +112,8 @@ from .occupancy import CELL_PX, Raster, collect_display_samples
 _MIN_TOLERANCE = math.log1p(MIN_REGRESSION_TOLERANCE_PCT / 100)
 # A curve needs this many observations in the window to be fitted at all.
 _MIN_OBSERVATIONS = 3
+# In a window of more months than this a curve is fitted to its first and each month's last observation, else to every one (54.40).
+_DAILY_UP_TO_MONTHS = 84
 _DAYS_PER_YEAR = 365.25
 # A piece whose first and last observations are at least this many days
 # apart is labelled with the compound annual rate, a shorter one with the
@@ -223,10 +234,9 @@ def observations(macro: pd.DataFrame, column: str, config: PlotConfig, projected
     before the window. Rows after ``projected_from`` (--projections) are projection,
     not data. Values a log axis cannot show (zero or less) are left out.
 
-    Amounts converted each at its own date's exchange rate (--no-end-rates,
-    batch 54.18) take a new value every day the rate moves; of those the
-    month's last alone is an observation, so that the pieces follow the
-    amount and its currency over months, not the rate from day to day.
+    Where the window, Start to End as drawn, is longer than
+    ``_DAILY_UP_TO_MONTHS``, only the first observation and each month's last
+    are returned (54.40); a window of exactly that many months keeps them all.
     """
     if column not in macro.columns or macro.empty:
         return pd.Series(dtype=float)
@@ -237,10 +247,11 @@ def observations(macro: pd.DataFrame, column: str, config: PlotConfig, projected
     last = config.end if projected_from is None else min(config.end, projected_from)
     keep = changed & (dates >= config.start) & (dates <= last) & (values > 0)
     observed = pd.Series(values[keep].to_numpy(dtype=float), index=pd.DatetimeIndex(dates[keep]))
-    if config.master_conversion is None or config.master_conversion.by_date is None:
+    if config.end <= config.start + pd.DateOffset(months=_DAILY_UP_TO_MONTHS):
         return observed
-    months = observed.index.to_period("M")
-    return observed[~months.duplicated(keep="last")]
+    monthly = ~observed.index.to_period("M").duplicated(keep="last")
+    monthly[:1] = True
+    return observed[monthly]
 
 
 def time_weights(x: np.ndarray) -> np.ndarray:
