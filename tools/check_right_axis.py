@@ -240,7 +240,7 @@ def main(argv: list[str]) -> int:
     check("right after the two curves, others following", where == list(range(where[0], where[0] + 4)) and where[0] >= 0, names)
     x, up_then_level = np.arange(3.0), np.array([1.0, 2.0, 2.0])
     axis = Figure().add_subplot()
-    touching = [plotting._shade_gap(axis, x, up_then_level, np.array(below), filled=filled) for below, filled in
+    touching = [plotting._shade_gap(axis, x, up_then_level, np.array(below), 0.45, filled=filled) for below, filled in
                 (([1.0, 1.0, 2.0], True), ([1.0, 2.0, 2.0], True), ([1.0, 2.0, 1.0], False), ([1.0, 2.0, 1.0], True))]
     check("a colour counts where it lasts: not where the curves only touch, nor, held, on the last date alone",
           touching == [("surplus",), (), (), ("surplus",)], touching)
