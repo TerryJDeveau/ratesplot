@@ -203,6 +203,8 @@ CHART_CASES = (
     "no_rates", "no_lv", "no_nat", "no_master", "all15", "cmp_mort_no",
     # Batch 14.3, decision 260: South Korea, on readers of its own, its won too, all sixteen nations.
     "kr_rates", "kr_lv", "kr_nat", "kr_master", "all16", "cmp_kr",
+    # Batch 14.3, decision 264: India, on readers of its own, without interest or levels, its rupee too, all seventeen nations.
+    "in_rates", "in_lacks", "in_nat", "in_master", "all17", "cmp_in",
 )
 
 NATION_KEYS = tuple(nation.key for nation in TRUE_NATIONS)  # in drawing order, as the page's tabs
@@ -1124,7 +1126,7 @@ def check_batch263(check: Check) -> None:
     check("on the tab Compare, “Base nation” after the measure, its nations under it",
           "flag:base" in keys and keys.index("flag:base") > keys.index("choice:compare-measure:population")
           and nations == [f"choice:base-nation:{code}" for code in (
-              "ca", "us", "gb", "de", "fr", "pt", "it", "es", "nl", "dk", "fi", "ie", "no", "jp", "au", "kr", "xau", "xag")], nations)
+              "ca", "us", "gb", "de", "fr", "pt", "it", "es", "nl", "dk", "fi", "ie", "no", "jp", "au", "kr", "in", "xau", "xag")], nations)
     check("the U.S. ticked by default, the boxes greyed while “Base nation” is unticked",
           at.checkbox(key="choice:base-nation:us").value and all(at.checkbox(key=key).disabled for key in nations))
     at.checkbox(key="flag:base").check()
@@ -1592,7 +1594,7 @@ def check_batch95(check: Check) -> None:
 def check_batch91(check: Check) -> None:
     """Batch 9.1: each nation's policy terms, target and market, as boxes; the target ticked; greyed while the policy rate is off."""
     # Every nation ticked, so every nation's section is laid out (batch 28.1).
-    at = new_page("--yield --na:ca,us,gb,de,fr,pt,it,es,nl,jp,au,fi,ie,dk,no,kr --e:2026-09-01")
+    at = new_page("--yield --na:ca,us,gb,de,fr,pt,it,es,nl,jp,au,fi,ie,dk,no,kr,in --e:2026-09-01")
     check("no exception", not at.exception, at.exception)
     boxes = {box.key for box in at.checkbox if box.key and ":policy-terms:" in box.key}
     wanted = {f"choice:{key}:policy-terms:{term}" for key in NATION_KEYS for term in ("target", "market")}
@@ -1602,7 +1604,7 @@ def check_batch91(check: Check) -> None:
           labels == {"cdn": "market (CORRA)", "us": "market (fed funds)", "uk": "market (SONIA)", "de": "market (€STR)", "fr": "market (€STR)",
                     "pt": "market (€STR)", "it": "market (€STR)", "es": "market (€STR)",
                     "nl": "market (€STR)", "jp": "market (call rate)", "au": "market (cash rate)", "fi": "market (€STR)",
-                    "ie": "market (€STR)", "dk": "market (DESTR)", "no": "market (none)", "kr": "market (call rate)"},
+                    "ie": "market (€STR)", "dk": "market (DESTR)", "no": "market (none)", "kr": "market (call rate)", "in": "market (none)"},
           labels)
     targets = {f"choice:{key}:policy-terms:target" for key in NATION_KEYS}
     check("the target ticked in each, the market not", {key for key in boxes if at.checkbox(key=key).value} == targets)
@@ -1627,7 +1629,7 @@ def check_batch91(check: Check) -> None:
           at.checkbox(key="choice:cdn:policy-terms:target").value
           and any("untick “Policy rate”" in str(item.value) for item in list(at.info) + list(at.warning)), address(at))
     check("no exception, one drawing per chart", not at.exception and charts_shown(at) == len(NATION_KEYS), at.exception)
-    page = new_page("--gdp --debt --interest --yield --po:market --na:ca,us,gb,de,fr,pt,it,es,nl,jp,au,fi,ie,dk,no,kr --e:2026-09-01")
+    page = new_page("--gdp --debt --interest --yield --po:market --na:ca,us,gb,de,fr,pt,it,es,nl,jp,au,fi,ie,dk,no,kr,in --e:2026-09-01")
     markets = {f"choice:{key}:policy-terms:market" for key in NATION_KEYS}
     check("--po:market: the market ticked in every section, the target not",
           {key for key in wanted if page.checkbox(key=key).value} == markets and flags(page)["policy"],
@@ -1801,6 +1803,7 @@ def check_batch105(check: Check) -> None:
         "dk": [],
         "no": [],
         "kr": [],
+        "in": [],
     }
     captions = {
         key: [box.label for box in at.checkbox if box.key and box.key.startswith(f"level:{key}:")] for key in NATION_KEYS
@@ -3088,6 +3091,7 @@ def check_batch133(check: Check) -> None:
         "dk": set(),
         "no": set(),
         "kr": set(),
+        "in": set(),
     }, offered)
     check("none ticked at the start (54.19; r30 where a nation had it since batch 50.2)",
           not any(at.checkbox(key=f"choice:{nation}:yields:{term}").value for nation, terms in offered.items() for term in terms))
@@ -3493,14 +3497,14 @@ def check_batch503(check: Check) -> None:
           and maximum.help.endswith("[More](?help=limits)"), maximum.help[-80:])
     # Spain's yields a section of their own since 51.3 (9.25), Italy and the Netherlands sharing one.
     for topic, headings in (("yields", ("## Spain", "## Italy and the Netherlands", "## Japan", "## Australia", "## Finland",
-                                        "## Ireland", "## Denmark", "## Norway", "## South Korea")),
-                            ("spreads", ("## Italy, the Netherlands, Finland, Ireland, Denmark and Norway", "## Japan", "## Australia", "## South Korea")),
-                            ("policy-rates", ("## France, Portugal, Italy, Spain, the Netherlands, Finland and Ireland", "## Denmark", "## Norway", "## South Korea")),
-                            ("mortgages", ("## Denmark", "## Norway", "## South Korea")), ("inflation", ("## Denmark", "## Norway", "## South Korea")),
-                            ("debt", ("## Japan", "## Australia", "## South Korea")), ("interest", ("## Germany", "## South Korea")),
+                                        "## Ireland", "## Denmark", "## Norway", "## South Korea", "## India")),
+                            ("spreads", ("## Italy, the Netherlands, Finland, Ireland, Denmark and Norway", "## Japan", "## Australia", "## South Korea", "## India")),
+                            ("policy-rates", ("## France, Portugal, Italy, Spain, the Netherlands, Finland and Ireland", "## Denmark", "## Norway", "## South Korea", "## India")),
+                            ("mortgages", ("## Denmark", "## Norway", "## South Korea", "## India")), ("inflation", ("## Denmark", "## Norway", "## South Korea", "## India")),
+                            ("debt", ("## Japan", "## Australia", "## South Korea", "## India")), ("interest", ("## Germany", "## South Korea", "## India")),
                             ("levels", ("## France", "## Portugal", "## Italy", "## Spain", "## The Netherlands", "## Japan",
-                                        "## Australia", "## Finland", "## Ireland", "## Denmark", "## Norway", "## South Korea")),
-                            ("limits", ("### Canada", "### Japan", "### Australia", "### Finland", "### Ireland", "### Denmark", "### Norway", "### South Korea"))):
+                                        "## Australia", "## Finland", "## Ireland", "## Denmark", "## Norway", "## South Korea", "## India")),
+                            ("limits", ("### Canada", "### Japan", "### Australia", "### Finland", "### Ireland", "### Denmark", "### Norway", "### South Korea", "### India"))):
         view = AppTest.from_file(APP, default_timeout=TIMEOUT_SECONDS)
         view.query_params["help"] = topic
         view.run()
@@ -3511,7 +3515,7 @@ def check_batch503(check: Check) -> None:
 
 def check_batch514(check: Check) -> None:
     """Batch 51.4 (b): the yields less the inflation target: each nation offers its own under a row "less target", none ticked; a box ticked is in the address and drawn; never a spread; the help."""
-    at = new_page("--na:ca,us,gb,de,fr,pt,it,es,nl,jp,au,fi,ie,dk,no,kr --e:2026-09-01")
+    at = new_page("--na:ca,us,gb,de,fr,pt,it,es,nl,jp,au,fi,ie,dk,no,kr,in --e:2026-09-01")
     check("no exception", not at.exception, at.exception)
     keys = {box.key for box in at.checkbox if box.key}
     offered = {
@@ -3525,6 +3529,7 @@ def check_batch514(check: Check) -> None:
         "ie": {"t10"}, "dk": set(),  # no target of its own (decision 212)
         "no": {"t10"},  # Norges Bank's (decision 215)
         "kr": {"t10"},  # the Bank of Korea's (decision 260)
+        "in": {"t10"},  # the Reserve Bank of India's (decision 264)
     }, offered)
     check("none ticked at the start",
           not any(at.checkbox(key=f"choice:{nation}:yields:{term}").value for nation, terms in offered.items() for term in terms))
@@ -3556,7 +3561,7 @@ def check_batch514(check: Check) -> None:
 
 def check_batch516(check: Check) -> None:
     """Batch 51.6: the yields less later inflation: each nation offers one for each nominal term of 5 to 30 years, under a row "less inflation", none ticked; a box ticked is in the address and drawn; never a spread; the help."""
-    at = new_page("--na:ca,us,gb,de,fr,pt,it,es,nl,jp,au,fi,ie,dk,no,kr --e:2026-09-01")
+    at = new_page("--na:ca,us,gb,de,fr,pt,it,es,nl,jp,au,fi,ie,dk,no,kr,in --e:2026-09-01")
     check("no exception", not at.exception, at.exception)
     keys = {box.key for box in at.checkbox if box.key}
     offered = {
@@ -3567,7 +3572,7 @@ def check_batch516(check: Check) -> None:
     check("each nation offers its own yields less later inflation", offered == {
         "cdn": {"i5", "i7", "i10", "i30"}, "us": every, "uk": {"i5", "i10", "i20"}, "de": every, "fr": every,
         "pt": {"i5", "i7", "i10"}, "it": {"i10"}, "es": {"i5", "i10"}, "nl": {"i10"}, "jp": every, "au": {"i5", "i10"},
-        "fi": {"i10"}, "ie": {"i10"}, "dk": {"i10"}, "no": {"i10"}, "kr": {"i10"},
+        "fi": {"i10"}, "ie": {"i10"}, "dk": {"i10"}, "no": {"i10"}, "kr": {"i10"}, "in": {"i10"},
     }, offered)
     check("none ticked at the start",
           not any(at.checkbox(key=f"choice:{nation}:yields:{term}").value for nation, terms in offered.items() for term in terms))

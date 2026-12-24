@@ -74,7 +74,7 @@ import pandas as pd
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from ratesplot import au_data, bake, baked, bis_data, cdn_data, config, de_data, dk_data, euro_data, imf_data, jp_data, latest, metals, no_data, payments, rates, uk_data, us_data  # noqa: E402
+from ratesplot import au_data, bake, baked, bis_data, cdn_data, config, de_data, dk_data, euro_data, imf_data, in_data, jp_data, latest, metals, no_data, payments, rates, uk_data, us_data  # noqa: E402
 from ratesplot.config import DATE_COLUMN  # noqa: E402
 
 RESULTS: list[bool] = []
@@ -430,6 +430,8 @@ def check_stopped_declared() -> None:
         (au_data.ABS_BAKED_SOURCE, au_data.abs_code(*au_data.ABS_CPI_QUARTERLY)): au_data.ABS_CPI_STOPPED,
         # The Danish overnight rate's trial, which DESTR took the place of (batch 14.3, decision 212).
         (dk_data.STATBANK_BAKED_SOURCE, dk_data.PRE_DESTR): dk_data.PRE_DESTR_STOPPED,
+        # India's older 10-year and older GDP on FRED (batch 14.3, decision 264).
+        **{(us_data.FRED_BAKED_SOURCE, code): last for code, last in in_data.STOPPED.items()},
         # Gold's London price at the Bank of England, and the NBER's old silver (54.13).
         (uk_data.BOE_BAKED_SOURCE, metals.BOE_GOLD_SERIES): metals.BOE_GOLD_ENDED,
         (us_data.FRED_BAKED_SOURCE, metals.NBER_SILVER_SERIES): metals.NBER_SILVER_ENDED,

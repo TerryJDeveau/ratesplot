@@ -61,7 +61,7 @@ import pandas as pd
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from ratesplot import announced, au_data, bake, baked, cdn_data, de_archive_data, de_data, dk_data, euro_data, fx, imf_data, jp_data, kr_data, latest, metal_quotes, metals, no_data, payments, prices, rates, uk_archive_data, uk_data, us_data  # noqa: E402
+from ratesplot import announced, au_data, bake, baked, cdn_data, de_archive_data, de_data, dk_data, euro_data, fx, imf_data, in_data, jp_data, kr_data, latest, metal_quotes, metals, no_data, payments, prices, rates, uk_archive_data, uk_data, us_data  # noqa: E402
 from ratesplot.cli import parse_args  # noqa: E402
 from ratesplot.config import (  # noqa: E402
     CDN_DEBT_COLUMN,
@@ -82,6 +82,7 @@ from ratesplot.config import (  # noqa: E402
     DE_INTEREST_COLUMN,
     AU,
     JP,
+    IN,
     KR,
     YIELD_COLUMNS,
     YIELD_TERMS,
@@ -147,6 +148,8 @@ BIS_CREDIT = 260
 # The BIS's daily policy rate of South Korea (decision 260): its file of 2026-12-22 ended on 2026-12-07, Norway's on 12-16,
 # so each nation's days come in their own time.
 BIS_KOREA = 60
+# India's (decision 264): in the same file its days ended on 2026-10-19, nine weeks back.
+BIS_INDIA = 110
 # The IMF's yearly government finance statistics of South Korea: 2024's were the newest at the end of 2026.
 IMF_YEARLY = 1100
 # BEA's annual state and local interest: a calendar year is published the
@@ -1172,6 +1175,90 @@ def _jp_checks() -> tuple[Check, ...]:
     )
 
 
+# India (batch 14.3, decision 264, ``in_data``): its own sources.
+def _in_yields(config: PlotConfig) -> tuple[pd.Timestamp | None, str]:
+    frame = in_data.fetch_yields(replace(config, yield_terms=("10y",), start=TODAY - pd.DateOffset(years=1)))
+    values = frame["10-Year"].dropna()
+    return _last(values), f"10-Year {values.iloc[-1]:.3f}"
+
+
+def _in_column(fetch: Callable[[PlotConfig], pd.DataFrame | None], column: str) -> Callable[[PlotConfig], tuple[pd.Timestamp | None, str]]:
+    """One of India's macro curves, through its own fetcher; the note gives its newest value."""
+
+    def run(config: PlotConfig) -> tuple[pd.Timestamp | None, str]:
+        frame = fetch(config)
+        series = None if frame is None or column not in frame.columns else frame[column].dropna()
+        if series is None or series.empty:
+            return None, "no values"
+        return _last(series), f"INR {series.iloc[-1] / 1e12:,.1f} trillion, from {series.index[0]:%Y-%m-%d}"
+
+    return run
+
+
+def _in_rates_note(_config: PlotConfig) -> tuple[pd.Timestamp | None, str]:
+    """The BIS's two parts of India's policy rate, each with its days."""
+    bank, repo = in_data.policy_rates()
+    return _last(repo), (f"Bank Rate {bank.index[0]:%Y-%m-%d} to {bank.index[-1]:%Y-%m-%d} ({bank.iloc[-1]:g} %), "
+                         f"repo rate {repo.index[0]:%Y-%m-%d} ({repo.iloc[0]:g} %) to {repo.index[-1]:%Y-%m-%d} ({repo.iloc[-1]:g} %)")
+
+
+def _in_population(_config: PlotConfig) -> tuple[pd.Timestamp | None, str]:
+    people = in_data.fetch_population()
+    return _last(people), f"{people.iloc[-1] / 1e6:,.1f} million, from {people.index[0]:%Y-%m-%d}; a year dated by its middle"
+
+
+def _in_payments(_config: PlotConfig) -> tuple[pd.Timestamp | None, str]:
+    frame = payments.fetch_payments("in", "current").set_index("DATE")
+    credits, debits = frame.iloc[:, 0], frame.iloc[:, 1]
+    return _last(frame), (f"credits INR {credits.iloc[-1] / 1e12:,.1f} trillion, debits {debits.iloc[-1] / 1e12:,.1f} trillion "
+                          f"over the four quarters to {frame.index[-1]:%Y-%m-%d}, from {frame.index[0]:%Y-%m-%d}")
+
+
+def _in_joins(_config: PlotConfig) -> tuple[pd.Timestamp | None, str]:
+    """India's series where two are joined, and against another source of the same figures (batch 14.3, decision 264): a note, not a pass or fail.
+
+    The older 10-year against the newer over the months both have; the older
+    GDP over the newer, their trailing years to each March to 2020; the debt's
+    four changes in each fiscal year, which a straight line makes equal; the
+    balance of payments' credits less debits against the IMF's current account
+    balance.
+    """
+    notes = []
+    newer, older = us_data.fred_rates(in_data.IN_YIELD_SERIES["10-Year"]), us_data.fred_rates(in_data.IN_OLDER_YIELD_SERIES)
+    gap = (newer - older).dropna()
+    notes.append(f"the OECD's 10-year less the older rate, {gap.iloc[:12].mean():+.3f} over the first 12 months, {gap.abs().mean():.3f} apart on average, "
+                 f"{gap.abs().max():.2f} at most ({gap.abs().idxmax():%Y-%m}), {len(gap)} months")
+    sums = [us_data.fred_quarter_ends(code, unit).rolling(4).sum().dropna() for code, unit in ((in_data.IN_OLDER_GDP_SERIES, 1.0), (in_data.IN_GDP_SERIES, 1e6))]
+    ratio = (sums[0] / sums[1]).dropna()
+    marches = ratio.loc[(ratio.index.month == 3) & (ratio.index <= "2020-03-31")]
+    notes.append(f"GDP: the older series over the newer, trailing years to {len(marches)} Marches, {marches.min():.5f} to {marches.max():.5f} "
+                 f"({in_data.OLDER_GDP_OVER} taken); at the join {ratio.iloc[0]:.5f}")
+    changes = us_data.fred_quarter_ends(in_data.IN_DEBT_SERIES, 1e9).diff().dropna()
+    years = changes.groupby(changes.index.to_period("Q-MAR").qyear)
+    spread = ((years.max() - years.min()) / years.mean())[years.count() == 4]
+    notes.append(f"debt: the four changes of a fiscal year equal to {spread.max():.1e} of themselves in {len(spread)} years")
+    flows = imf_data.imf_frame(imf_data.IMF_BOP_FLOW, list(imf_data.imf_payments_keys("IND")))
+    balance = imf_data.imf_download(imf_data.IMF_BOP_FLOW, ["IND.NETCD_T.CAB.USD.Q"])["IND.NETCD_T.CAB.USD.Q"]
+    gap = (sum(flows[f"IND.CD_T.{item}.USD.Q"] - flows[f"IND.DB_T.{item}.USD.Q"] for item in imf_data.IMF_PAYMENTS_ITEMS["current"]) - balance).dropna().abs()
+    notes.append(f"payments: credits less debits against the current account balance, largest gap ${gap.max() / 1e6:,.1f} million over {len(gap)} quarters")
+    return None, "; ".join(notes)
+
+
+def _in_checks() -> tuple[Check, ...]:
+    """India's checks (batch 14.3, decision 264, ``in_data``): its yield, policy rate, debt, GDP, balance of payments, prices, population, and where its series are joined."""
+    return (
+        Check("fred_in10", "FRED INDIRLTLT01STM Indian 10-year (OECD, monthly average)", MONTHLY, _in_yields),
+        Check("bis_in_policy", "BIS WS_CBPOL D.IN, the Reserve Bank of India's Bank Rate and repo rate (daily)", BIS_INDIA, _in_rates_note),
+        Check("fred_in_debt", "FRED QINGANXDCA Indian general government debt at face value (the BIS's, quarterly)", BIS_CREDIT,
+              _in_column(in_data.fetch_debt, IN.debt_column)),
+        Check("fred_in_gdp", "FRED NGDPNSAXDCINQ Indian GDP (four quarters' sums; the OECD's to 2004)", QUARTERLY, _in_column(in_data.fetch_gdp, GDP_COLUMN)),
+        Check("imf_in_bop", "IMF BOP Indian current account credits and debits (four quarters' sums in rupees, --payments)", QUARTERLY, _in_payments),
+        Check("imf_in_cpi", "IMF Indian consumer prices, 12-month rise (--inflation)", PRICES, _rate(partial(rates.inflation_rate, "in"))),
+        Check("fred_in_population", "FRED POPTOTINA647NWDB Indian population (yearly, midyear)", ANNUAL, _in_population),
+        Check("in_joins", "Indian series where two are joined, and another source of the same figures (a measurement)", None, _in_joins),
+    )
+
+
 # South Korea (batch 14.3, decision 260, ``kr_data``): its own sources.
 def _kr_yields(config: PlotConfig) -> tuple[pd.Timestamp | None, str]:
     frame = kr_data.fetch_yields(replace(config, yield_terms=("10y",), start=TODAY - pd.DateOffset(years=1)))
@@ -1444,6 +1531,8 @@ CHECKS: tuple[Check, ...] = (
     *_au_checks(),
     # South Korea (batch 14.3, ``kr_data``).
     *_kr_checks(),
+    # India (batch 14.3, ``in_data``).
+    *_in_checks(),
 )
 
 

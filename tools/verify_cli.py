@@ -552,6 +552,17 @@ CASES: list[list[str]] = [
     ["--na:ca,us,jp,kr", "--com:debt", "--compare-relative"], ["--na:us,kr", "--com", "--base:kor"], ["--na:us,kr", "--fx"],
     ["--na:us,kr", "--master:krw"], ["--na:us,kr", "--master:\u20a9"], ["--na:us,kr", "--us:top:KRW2000t"], ["--na:kr", "--kr:top:\u20a95000t"],
     ["--na:kr", "--kr:top:USD2t"], ["--korea:max:6"], ["--na:kr,no", "--kr:max:9", "--nor:max:6"],
+    # Batch 14.3, decision 264: India: --nations:in (or ind), --ind: its prefix alone ("--in" is --interest); a level and a
+    # yield term it lacks, t10 and i10, its policy rate and no overnight rate, no mortgage rate, interest it lacks, the rupee
+    # as the master and in a limit by its code and its sign, the comparison and a base with it, all seventeen nations;
+    # "--india:max:9" names no nation.
+    ["--na:in"], ["--na:ind"], ["--na:ca,us,gb,de,fr,pt,it,es,nl,jp,au,fi,ie,dk,no,kr,in"], ["--na:in", "--ind:max:9"], ["--na:in", "--in:max:9"],
+    ["--ind"], ["--na:in", "--in"], ["--na:in", "--ind:d:f"], ["--na:in", "--d:f"], ["--na:in", "--ind:y:2,10"], ["--na:in", "--ind:y:10,t10,i10"],
+    ["--na:in,dk", "--y:t10"], ["--na:in", "--mo"], ["--na:in", "--ind:mo:var"], ["--na:in", "--sp"], ["--na:in", "--po:target,market"],
+    ["--na:in", "--cpi:sa"], ["--na:in", "--ind:agg:market"], ["--na:in", "--agg:market"], ["--na:ca,us,kr,in", "--com:debt", "--compare-relative"],
+    ["--na:us,in", "--com", "--base:in"], ["--na:us,in", "--fx"], ["--na:us,in", "--master:inr"], ["--na:us,in", "--master:\u20b9"],
+    ["--na:us,in", "--us:top:INR3000t"], ["--na:in", "--ind:top:\u20b9500t"], ["--na:in", "--ind:top:USD5t"], ["--india:max:9"],
+    ["--na:in,kr", "--ind:max:9", "--kr:max:6"],
 ]
 
 

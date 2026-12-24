@@ -856,6 +856,7 @@ def _asked_keys() -> dict[str, tuple[tuple, bool, bool]]:
         "Eurostat's GDP": (get("de", config.EUROSTAT_DATASET_URL.format(dataset="namq_10_gdp"), geo="FR"), True, True),
         "the IMF's price index for Japan": (get("jp", config.IMF_SDMX_URL.format(flow="IMF.STA,CPI", key="JPN.CPI._T.IX.M")), True, True),
         "the IMF's yearly interest of South Korea": (get("jp", config.IMF_SDMX_URL.format(flow="IMF.STA,GFS_SOO", key="KOR.S13.G2M.G24_T.XDC.A"), startPeriod="2022"), True, True),
+        "the IMF's quarterly balance of payments of India": (get("jp", config.IMF_SDMX_URL.format(flow="IMF.STA,BOP", key="IND.CD_T+DB_T.GS+IN1+IN2.USD.Q"), startPeriod="2024"), True, True),
         "Statistics Denmark's daily rates": (get("dk", config.STATBANK_DATA_URL.format(table="DNRENTD")), False, False),
         "FRED's 10-year yield": (("fred", "DGS10", "2026-10-16"), False, False),
         "GitHub's daily bake": (http.published_bake_key("fred", "DGS10"), False, True),
