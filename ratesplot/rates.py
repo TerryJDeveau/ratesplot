@@ -74,6 +74,7 @@ from .au_data import cash_rates as au_cash_rates
 from .dk_data import overnight_rates as dk_overnight_rates, policy_rates as dk_policy_rates
 from .no_data import SSB_MORTGAGE_BANDS, mortgage_rates as no_mortgage_rates, policy_rates as no_policy_rates, ssb_code
 from .jp_data import call_rate as jp_call_rate
+from .in_data import policy_rates as in_policy_rates
 from .kr_data import call_rate as kr_call_rate, policy_rates as kr_policy_rates
 from .latest import project_series
 from .prices import consumer_prices, inflation, twelve_month_rise
@@ -1092,6 +1093,36 @@ def kr_policy_market(style: dict = POLICY_RATE_STYLE) -> RateCurve | None:
                      holds=holding(values, holds_of("policy_monthly_average")))
 
 
+def in_policy_target() -> RateCurve | None:
+    """Return India's policy rate (batch 14.3, decision 264): the Reserve Bank of India's Bank Rate, daily from 1946-01-01, then its repo rate from 2001-04-03, as the BIS joins them (``in_data``); None, with a warning, if the BIS fails with nothing baked.
+
+    A day's rate holds until the next day's (``holds_of("policy")``), but the
+    last for its own day alone, not to the chart's end as another nation's:
+    India's days reach the BIS weeks late, so a change may stand between the
+    last of them and today (measured 2026-12-24: they ended with 2026-10-19 at
+    5.5 %, and the Reserve Bank had raised the rate on 2026-12-04). The line
+    steps from 7 to 8.5 % where the one rate gives way to the other.
+    """
+    try:
+        bank, repo = in_policy_rates()
+    except Exception as exc:
+        print(f"  Warning: the BIS's policy rate of the Reserve Bank of India unavailable ({exc}); not drawn.")
+        return None
+    values = _clean(pd.concat([bank, repo]))
+    if values.empty:
+        return None
+    holds = holding(values, holds_of("policy"))
+    holds.iloc[-1] = _OBSERVED_PERIODS["day"]
+    parts = _parts((bank, "Bank Rate", "Bank Rate"), (repo, "Repo Rate", "Repo Rate"))
+    return RateCurve("policy", _named(parts), values, POLICY_RATE_STYLE, title="Policy Rate", holds=holds, parts=parts)
+
+
+def in_policy_market(style: dict = POLICY_RATE_STYLE) -> RateCurve | None:
+    """Return None, with a note (decision 264): India's overnight rate, the call rate, is published by the Reserve Bank of India alone, which the program does not ask; FRED's series of that name is the Bank Rate (``in_data``)."""
+    print("  Note: no Indian overnight rate is drawn: the call rate is published by the Reserve Bank of India alone, which is not asked.")
+    return None
+
+
 def dk_policy_market(style: dict = POLICY_RATE_STYLE) -> RateCurve | None:
     """Return Denmark's overnight rate (decision 212 (5)): pre-DESTR, the Nationalbank's trial of it, from 2017-03-01, then DESTR from 2022-04-01 (``dk_data``); None, with a warning, if Statistics Denmark fails with nothing baked."""
     try:
@@ -1513,12 +1544,12 @@ def with_followed(
 _POLICY_TARGETS = {key: asked_fresh()(target) for key, target in {
     "us": us_policy_target, "cdn": cdn_policy_target, "uk": uk_policy_target, "de": de_policy_target,
     **dict.fromkeys(EURO_NATION_KEYS, euro_policy_target), "jp": jp_policy_target, "au": au_policy_target,
-    "dk": dk_policy_target, "no": no_policy_target, "kr": kr_policy_target,
+    "dk": dk_policy_target, "no": no_policy_target, "kr": kr_policy_target, "in": in_policy_target,
 }.items()}
 _POLICY_MARKETS = {key: asked_fresh()(market) for key, market in {
     "us": us_policy_market, "cdn": cdn_policy_market, "uk": uk_policy_market, "de": de_policy_market,
     **dict.fromkeys(EURO_NATION_KEYS, de_policy_market), "jp": jp_policy_market, "au": au_policy_market,
-    "dk": dk_policy_market, "no": no_policy_market, "kr": kr_policy_market,
+    "dk": dk_policy_market, "no": no_policy_market, "kr": kr_policy_market, "in": in_policy_market,
 }.items()}
 # FRED's, which the U.S. chart's request of many (``plotting.prepare_us``) asks outside those functions.
 never_reused(US_MARKET_SERIES, US_MONTHLY_EFFECTIVE_SERIES, US_TARGET_SERIES, *US_TARGET_RANGE_SERIES)
@@ -1613,7 +1644,7 @@ def rate_curves(country: str, yields: pd.DataFrame, config: PlotConfig) -> list[
         terms = [term for term in config.mortgage_terms if country in MORTGAGE_TERMS[term][0]]
         if not terms:
             own = ",".join(nation_by_key(country).mortgage_terms)
-            # A nation with no mortgage rate at all (Japan, Australia, South Korea) is warned of only where the line names the rates
+            # A nation with no mortgage rate at all (Japan, Australia, South Korea, India) is warned of only where the line names the rates
             # (batch 54.35, decision 241: "Quiet it"); with them on by default, from 9.50 to 9.51 at every drawing.
             if own or config.mortgages_named:
                 warn_none_drawn(country, "mortgage rate", f"none of its mortgage terms ({own}) is chosen" if own

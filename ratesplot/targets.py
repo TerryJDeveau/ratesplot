@@ -171,6 +171,19 @@ BANK_OF_KOREA = InflationTarget(
         "https://arxiv.org/pdf/2512.16068",
     ),
 )
+# The Reserve Bank of India's: 4% (2 to 6%) on the combined consumer price index, set by the government for five years
+# from 2016-08-05, and again from 2021-04-01 and from 2026-04-01, to 2031-03-31. The agreement of 2015-02-20 before it
+# named under 6% by January 2016 and 4% from 2016-17, not drawn (decision 264: the notified target alone). Read on the
+# Bank's own pages by the survey of 2026-12-24.
+RESERVE_BANK_OF_INDIA = InflationTarget(
+    "the Reserve Bank of India",
+    (("2016-08-05", 4.0),),
+    (
+        "https://www.rbi.org.in/Scripts/AnnualReportPublications.aspx?Id=1176",
+        "https://www.rbi.org.in/Scripts/PublicationsView.aspx?id=23171",
+        "https://www.rbi.org.in/Scripts/BS_ViewBulletin.aspx?Id=24174",
+    ),
+)
 # Each nation's central bank, by nation key: Germany and the euro area's other nations the ECB's. Denmark's the ECB's
 # too, read for the years to come alone, as the Federal Reserve's is (decision 212): Danmarks Nationalbank sets no
 # inflation target but holds the krone to the euro, which is to bring Denmark the ECB's close to 2%, in its own words
@@ -188,6 +201,7 @@ TARGETS: dict[str, InflationTarget] = {
     "dk": EUROPEAN_CENTRAL_BANK,
     "no": NORGES_BANK,
     "kr": BANK_OF_KOREA,
+    "in": RESERVE_BANK_OF_INDIA,
 }
 
 

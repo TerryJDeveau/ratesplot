@@ -98,7 +98,9 @@ DEFAULT_PER_CAPITA_YLIM = (1.0, 1_000_000.0)
 # hundred times the others' (Japan's debt, ¥1,273.8 trillion in 2026-Q2, is past the 100 trillion that suits the
 # dollar, the pound and the euro). Percent of GDP is no currency's and takes none. The won's too (decision 260): its
 # GDP, ₩3,159 trillion in 2026-Q3, and its interest, ₩36.8 trillion in 2024, lie inside ₩1 trillion to ₩10,000 trillion.
-MACRO_YLIM_SCALES = {"JPY": 100.0, "KRW": 100.0}
+# The rupee's ten times (decision 264): India's debt, ₹295.5 trillion in 2026-Q2, was ₹0.7 trillion in 1981, so they lie
+# inside ₹100 billion to ₹1,000 trillion.
+MACRO_YLIM_SCALES = {"JPY": 100.0, "KRW": 100.0, "INR": 10.0}
 
 # Yield axis (linear): padding is a fraction of the *displayed* span, clamped
 # to an absolute minimum so a flat series still gets visible breathing room.
@@ -320,7 +322,7 @@ ABS_RELEASE_PAGES = {
 STATBANK_DATA_URL = "https://api.statbank.dk/v1/data/{table}/CSV"
 
 # Norway's two hosts first asked for it (batch 14.3, decision 215; allowed by Terry's decision 205, 2026-12-09), no key:
-# the BIS's data API, a flow's series by its key, CSV (``bis_data``: Norway's policy rate and South Korea's, the central
+# the BIS's data API, a flow's series by its key, CSV (``bis_data``: Norway's, South Korea's and India's policy rates, the central
 # bank policy rates' daily series); Statistics Norway's (PxWeb), a table's cells asked by a POST of its codes, JSON-stat (``no_data``:
 # Norway's mortgage rates, its table 10748; CC BY 4.0, the source named with the table's code).
 BIS_DATA_URL = "https://stats.bis.org/api/v1/data/{flow}/{key}/all"
@@ -425,7 +427,7 @@ WEBSTAT_SESSION = requests.Session()
 # (2026-12-02); never varied.
 BDE_SESSION = requests.Session()
 # Japan's sources (batch 14.3, decision 188): the Ministry of Finance and the Bank of Japan, two hosts first asked for
-# it, and the IMF for its consumer prices (South Korea's figures too, ``imf_data``): a session of their own with
+# it, and the IMF for its consumer prices (South Korea's figures and India's too, ``imf_data``): a session of their own with
 # python-requests' own headers, the requests the probe of 2026-11-26 was made with; never varied.
 JP_SESSION = requests.Session()
 # Australia's sources (batch 14.3, decision 194): the Reserve Bank and the ABS's site, with python-requests' own
@@ -949,6 +951,10 @@ AU_INTEREST_COLUMN = "TTM Australian Interest Paid (A$)"
 KR_DEBT_COLUMN = "Total South Korean Debt (KRW)"
 KR_INTEREST_COLUMN = "TTM South Korean Interest Paid (KRW)"
 KR_CENTRAL_INTEREST_COLUMN = "TTM South Korean Central Government Interest Paid (KRW)"
+# India (batch 14.3, decision 264): no interest is drawn, its column named for the kinds alone, as Japan's; the code, not
+# ₹, as the won's.
+IN_DEBT_COLUMN = "Total Indian Debt (INR)"
+IN_INTEREST_COLUMN = "TTM Indian Interest Paid (INR)"
 
 # --payments[:LIST] (batch 23; Terry, 2026-10-24, decisions 61 and 62): the
 # money coming into a nation against the money going out, as two curves on the
@@ -1084,12 +1090,13 @@ COMPARE_DEFAULT_CURRENCY = "USD"
 # the same way: 27 from Portugal's, the nearest), burgundy for Denmark (decision 212: of those tried that a thin line
 # shows well, the farthest, 21 from the Netherlands'), navy for Norway (decision 215, chosen the same way: 22 from the
 # UK's, the nearest; the blue of its flag), periwinkle for South Korea (decision 260, chosen the same way, of the colours
-# light enough to stand off the dark ones and dark enough for a thin line: 21 from Japan's and the U.S.', the nearest).
-# A nation added later gets one.
+# light enough to stand off the dark ones and dark enough for a thin line: 21 from Japan's and the U.S.', the nearest),
+# ochre for India (decision 264, chosen the same way: 20 from the Netherlands', the nearest, 21 from France's; a light
+# coral 20 from Japan's shows a thin line less well). A nation added later gets one.
 COMPARE_COLOURS = {
     "cdn": "#d62728", "us": "#1f77b4", "uk": "#7b3fa0", "de": "#2b2b2b", "fr": "#ff7f0e", "pt": "#2ca02c", "it": "#17becf",
     "es": "#bcbd22", "nl": "#8c564b", "jp": "#e377c2", "au": "#d4a017", "fi": "#00695c",
-    "ie": "#606000", "dk": "#800040", "no": "#002060", "kr": "#9080f0",
+    "ie": "#606000", "dk": "#800040", "no": "#002060", "kr": "#9080f0", "in": "#a06000",
 }
 # The base nation (batch 26.3; Terry, 2026-11-12, decision 147: "a “Base
 # nation” option ... One of the nations should be “on” by default"): drawn
@@ -1393,7 +1400,7 @@ PRICE_INDEX_BASES = {
     "us": "1982-84 = 100", "cdn": "2002 = 100", "uk": "2015 = 100", "de": "2020 = 100", "fr": "2025 = 100", "pt": "2025 = 100",
     "it": "2025 = 100", "es": "2025 = 100", "nl": "2025 = 100", "jp": "2020 = 100", "au": "Sep 2025 = 100",
     "fi": "2025 = 100", "ie": "2025 = 100", "dk": "2025 = 100",
-    "no": "2025 = 100", "kr": "2020 = 100",
+    "no": "2025 = 100", "kr": "2020 = 100", "in": "2024 = 100",
 }
 # The nations whose statistics office publishes a seasonally adjusted index
 # (--cpi:sa): every nation but the UK and France (Eurostat's harmonised index,
@@ -1435,6 +1442,7 @@ FX_COLOURS = {
     "DKK": "#204040",  # the Danish krone: dark slate (decision 212)
     "NOK": "#a0a0e0",  # the Norwegian krone: lavender (decision 215, chosen as the Danish krone's was)
     "KRW": "#e08080",  # the won: light coral (decision 260, chosen as the krone's was: 24 from the nearest, silver's)
+    "INR": "#00c080",  # the rupee: emerald (decision 264, chosen as the won's was: 24 from the nearest, the U.S. dollar's)
     "XAU": "#e6a800",  # gold and silver (54.14): their own, brighter than the Australian dollar's goldenrod
     "XAG": "#8a8a8a",
 }
@@ -1579,7 +1587,7 @@ SPREAD_COMPARE_AXIS_LABEL = "Yield Spread (%)"
 # which the window and the page also show right of a nation's Top and Bottom
 # boxes (batch 18.1, Terry 2026-10-14: "a $ (or other national currency
 # symbol) drawn to the right of the Top/Bot value boxes").
-CURRENCY_SYMBOLS = {"CAD": "C$", "USD": "$", "GBP": "£", "EUR": "€", "JPY": "¥", "AUD": "A$", "DKK": "DKr", "NOK": "NKr", "KRW": "₩", "XAU": "oz", "XAG": "oz"}
+CURRENCY_SYMBOLS = {"CAD": "C$", "USD": "$", "GBP": "£", "EUR": "€", "JPY": "¥", "AUD": "A$", "DKK": "DKr", "NOK": "NKr", "KRW": "₩", "INR": "₹", "XAU": "oz", "XAG": "oz"}
 # Gold's and silver's symbol, a troy ounce, stands after the amount, "10.7B oz" (54.14; ``axes.format_currency``).
 SYMBOLS_AFTER = frozenset({"oz"})
 # The symbol a chart converted to another nation's currency writes its
@@ -1812,14 +1820,14 @@ class Nation:
 # reason), but Ireland's over 1 to 5 years, what most of its borrowers take now, for the variable rate that chart takes
 # for its span. The bands' shares of new loans were not measured (the ECB's API timed out on 2026-12-22): Spain's and
 # Portugal's variable rates and Denmark's over 10 years are to check against the ECB's volumes. Canada and the U.S. take
-# the list for every chart (DEFAULT_MORTGAGE_TERMS), Japan, Australia and South Korea have none.
+# the list for every chart (DEFAULT_MORTGAGE_TERMS), Japan, Australia, South Korea and India have none.
 NATIONS: tuple[Nation, ...] = (
     # Canada: all terms but the 20-year (the Bank of Canada has none); the
     # U.S.: all of them (the 3-year, FRED's DGS3, since batch 13.6). Their real
     # yields (batch 13.3): Canada's one Real Return Bond yield, the U.S.' five.
     # Each nation's made-up real rates (batch 51.4 (b), decision 206): t5 to t30 where it has the nominal term and no
     # market real yield of it (Canada t5 t7 t10, Germany t20 t30, France and Japan all five, Portugal t5 t7 t10, Spain
-    # and Australia t5 t10, Italy, the Netherlands, Finland, Ireland, Norway and South Korea t10; the U.S. and the UK none, and Denmark none,
+    # and Australia t5 t10, Italy, the Netherlands, Finland, Ireland, Norway, South Korea and India t10; the U.S. and the UK none, and Denmark none,
     # its central bank holding the krone to the euro with no inflation target of its own), each from its nominal
     # term less its central bank's inflation target (ratesplot.targets). And after them, for every nation, i5 to i30 for each
     # nominal term of 5 to 30 years it has (batch 51.6, decision 209; _with_less_later).
@@ -2087,6 +2095,22 @@ NATIONS: tuple[Nation, ...] = (
         "kr", "South Korea", ("kr", "kor", "rok"), _with_less_later("10y", "t10"), "South Korean",
         shown_by_default=False, market_timezone="Asia/Seoul", currency="KRW", overnight_rate="call rate",
         level_boxes=(("f", "Central"), ("m", "Local")),
+        own_defaults=(
+            ("mortgage_terms", ()),
+            ("spread_pairs", ()),
+        ),
+    ),
+    # India (batch 14.3, decision 264), its first stage: its own readers
+    # (ratesplot.in_data), FRED's series, the BIS's and the IMF's; named by
+    # --nations:in (or ind), a value for it alone "--ind:max:8", never
+    # "--in:", a leading part of --interest and --inflation. A monthly
+    # 10-year from 2005-01; no level of government, no interest paid, no
+    # overnight rate and no mortgage rate: they are published by the Reserve
+    # Bank of India alone, a host not asked, so its "market" box says none
+    # and its panel has no box of a level.
+    Nation(
+        "in", "India", ("in", "ind"), _with_less_later("10y", "t10"), "Indian",
+        shown_by_default=False, list_only_codes=("in",), market_timezone="Asia/Kolkata", currency="INR", overnight_rate="none",
         own_defaults=(
             ("mortgage_terms", ()),
             ("spread_pairs", ()),
@@ -3076,6 +3100,25 @@ KR = CountryMetadata(
     component_debt_title="{} South Korean Public Debt",
 )
 
+# India (batch 14.3, decision 264, ratesplot.in_data): no level of government, so no name of one.
+IN = CountryMetadata(
+    key="in",
+    country_name="India",
+    currency_prefix=CURRENCY_SYMBOLS["INR"],
+    # The OECD's long-term interest rate, the government's 10-year bonds, a
+    # monthly average (as Norway's); before 2011-12 the IMF's.
+    yield_title="Indian Government 10-Year Yield (monthly average)",
+    title_nation="Indian",
+    title_short="IND",
+    debt_column=IN_DEBT_COLUMN,
+    # The liabilities of the central and state governments at face value, the
+    # BIS's, named as Japan's and Australia's from the same source.
+    debt_label="Indian General Government Debt (face value)",
+    debt_title="Indian General Government Debt",
+    interest_column=IN_INTEREST_COLUMN,
+    interest_label="TTM Interest Paid",
+)
+
 
 def _metal_metadata(key: str, currency: str) -> CountryMetadata:
     """A metal's words (54.14): its chart draws no amount, so the debt's and interest's columns name nothing; its currency words the amounts of a chart in it."""
@@ -3098,7 +3141,7 @@ def macro_column_kind(column: str) -> SeriesKind:
     """
     keys = {component_column(kind, letter): f"{kind}_{letter}" for kind in ("debt", "interest") for letter in COMPONENT_LETTERS}
     keys |= dict(zip(PAYMENTS_COLUMNS, _PAYMENTS_KEYS))
-    for metadata in (CDN, US, UK, DE, FR, PT, IT, ES, NL, JP, AU, FI, IE, DK, NO, KR):
+    for metadata in (CDN, US, UK, DE, FR, PT, IT, ES, NL, JP, AU, FI, IE, DK, NO, KR, IN):
         keys |= {metadata.debt_column: "debt", metadata.gdp_column: "gdp", metadata.interest_column: "interest"}
         if metadata.federal_debt_column is not None:
             keys[metadata.federal_debt_column] = "federal_debt"
@@ -3300,6 +3343,8 @@ class PlotConfig:
     show_no: bool = False
     # South Korea's chart (batch 14.3): only when asked for (--nations:kr).
     show_kr: bool = False
+    # India's chart (batch 14.3): only when asked for (--nations:in).
+    show_in: bool = False
     # Gold's and silver's boxes (54.14): the tick, kept while --fx is off; the chart is drawn while it is on (``draws``).
     show_xau: bool = False
     show_xag: bool = False

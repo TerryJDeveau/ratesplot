@@ -261,6 +261,7 @@ from .jp_data import (
     boj_download,
     mof_download,
 )
+from .in_data import IN_CPI_KEY, IN_DEBT_SERIES, IN_FRED_SERIES, IN_IMF_READ, IN_OLDER_GDP_SERIES, IN_POLICY_KEY, IN_POPULATION_SERIES
 from .kr_data import (
     KR_CPI_KEY,
     KR_DEBT_SERIES,
@@ -3155,6 +3156,14 @@ _FRED_SERIES_TITLES = {
     KR_DEBT_SERIES: "Total Credit to General Government, Adjusted for Breaks, for Korea (billions of won, at market value; the BIS's); quarterly, end of quarter",
     "NGDPNSAXDCKRQ": "Nominal Gross Domestic Product (GDP) for Republic of Korea (millions of won, not seasonally adjusted); quarterly",
     KR_POPULATION_SERIES: "Population, Total for Republic of Korea; annual",
+    # India (batch 14.3, decision 264), read from FRED's own words of each series 2026-12-24.
+    "DEXINUS": "Indian Rupees to U.S. Dollar Spot Exchange Rate; daily",
+    "INDIRLTLT01STM": "Interest Rates: Long-Term Government Bond Yields: 10-Year: Main (Including Benchmark) for India; monthly",
+    "INTGSBINM193N": "Interest Rates, Government Securities, Government Bonds for India (the IMF's, stopped 2017-05); monthly",
+    IN_DEBT_SERIES: "Nominal Total Credit to General Government, Adjusted for Breaks, for India (billions of rupees; the BIS's); quarterly, end of quarter",
+    "NGDPNSAXDCINQ": "Nominal Gross Domestic Product (GDP) for India (millions of rupees, not seasonally adjusted); quarterly",
+    IN_OLDER_GDP_SERIES: "National Accounts: GDP by Expenditure: Current Prices: Gross Domestic Product: Total for India (rupees, seasonally adjusted, stopped 2023-Q3); quarterly",
+    IN_POPULATION_SERIES: "Population, Total for India; annual",
     # The balance of payments (batch 23, ``payments``), read from each series' page 2026-11-11.
     "IEAX": "Exports of goods and services and income receipts (credits); quarterly",
     "IEAM": "Imports of goods and services and income receipts (debits); quarterly",
@@ -3179,7 +3188,7 @@ _FRED_SERIES_TITLES = {
 
 
 def fred_baked_codes() -> list[str]:
-    """Every FRED series the program reads: the yields, debt, interest, GDP, population and consumer prices (``us_data``), the policy, mortgage and prime rates (``rates``), Canada's GDP (``cdn_data``, when Statistics Canada fails), the exchange rates (``fx``, batch 18.3), the balance of payments (``payments``, batch 23), and each euro-area nation's consumer prices before 1996 (``euro_data``, batch 14.3's third stage) and its yield (the fourth stage); South Korea's (``kr_data``, decision 260)."""
+    """Every FRED series the program reads: the yields, debt, interest, GDP, population and consumer prices (``us_data``), the policy, mortgage and prime rates (``rates``), Canada's GDP (``cdn_data``, when Statistics Canada fails), the exchange rates (``fx``, batch 18.3), the balance of payments (``payments``, batch 23), and each euro-area nation's consumer prices before 1996 (``euro_data``, batch 14.3's third stage) and its yield (the fourth stage); South Korea's (``kr_data``, decision 260) and India's (``in_data``, decision 264)."""
     return sorted({
         *US_YIELD_SERIES.values(), US_DEBT_SERIES_ID, US_STATE_LOCAL_DEBT_SERIES_ID, US_INTEREST_SERIES_ID,
         US_FEDERAL_INTEREST_SERIES_ID, US_STATE_LOCAL_INTEREST_SERIES_ID, US_STATE_INTEREST_SERIES_ID,
@@ -3190,7 +3199,7 @@ def fred_baked_codes() -> list[str]:
         *US_MONTHLY_TRADE_SERIES,
         *(code for nation in EUROSTAT_NATIONS.values() for code in (nation.cpi_history_series, *nation.yield_series.values())),
         NBER_SILVER_SERIES, JP_GDP_SERIES, JP_FACE_VALUE_DEBT_SERIES, JP_POPULATION_SERIES, AU_FACE_VALUE_DEBT_SERIES, AU_POPULATION_SERIES,
-        *KR_FRED_SERIES,
+        *KR_FRED_SERIES, *IN_FRED_SERIES,
     })
 
 
@@ -3964,16 +3973,20 @@ _BIS_POLICY_RATES = {
         KR_POLICY_KEY, "Central bank policy rates - Korea - Daily - End of period", "the Bank of Korea's figures",
         "From 2008-03-07 the Bank's base rate, from 1999-05-06 to 2008-03-06 its target for the overnight call rate (the BIS's note).",
     ),
+    bis_code(IN_POLICY_KEY): (
+        IN_POLICY_KEY, "Central bank policy rates - India - Daily - End of period", "the Reserve Bank of India's figures",
+        "From 2001-04-03 the official repo overnight rate, from 1946-01-01 to 2001-04-02 the Bank Rate (the BIS's note).",
+    ),
 }
 
 
 def bis_baked_codes() -> list[str]:
-    """The names of the BIS's baked files: Norway's and South Korea's policy rates (``no_data.BIS_POLICY_CODE``, ``kr_data.KR_POLICY_KEY``)."""
+    """The names of the BIS's baked files: Norway's, South Korea's and India's policy rates (``no_data.BIS_POLICY_CODE``, ``kr_data.KR_POLICY_KEY``, ``in_data.IN_POLICY_KEY``)."""
     return list(_BIS_POLICY_RATES)
 
 
 def bake_bis_history(folder: Path | None = None, *, accept_withdrawn: bool = False) -> list[SeriesBake]:
-    """Bake the BIS series the program reads, whole, into ``ratesplot/data/bis/`` (batch 14.3, decisions 215 and 260): Norway's and South Korea's policy rates.
+    """Bake the BIS series the program reads, whole, into ``ratesplot/data/bis/`` (batch 14.3, decisions 215, 260 and 264): Norway's, South Korea's and India's policy rates.
 
     As every live source is baked (``_bake_live_series``: ``folder``,
     ``accept_withdrawn``, what is printed and returned). As
@@ -4003,7 +4016,7 @@ def bake_bis_history(folder: Path | None = None, *, accept_withdrawn: bool = Fal
         return (
             f"BIS, central bank policy rates, series {code}: {title}; daily, {_BIS_POLICY_RATES[code][2]}.\n"
             f"{_BIS_POLICY_RATES[code][3]}\n"
-            "Every value the BIS gives, as ratesplot.no_data reads it: each day dated by itself, in percent, a day without one left out.\n"
+            f"Every value the BIS gives, as ratesplot.{'in_data' if code == bis_code(IN_POLICY_KEY) else 'no_data'} reads it: each day dated by itself, in percent, a day without one left out.\n"
             "Written by tools/bake_archives.py --only bis (ratesplot.bake), read by ratesplot.baked;\n"
             "not edited by hand."
         )
@@ -4207,11 +4220,11 @@ def boj_baked_codes() -> list[str]:
 
 
 def imf_baked_codes() -> list[str]:
-    """The names of the IMF's baked files: Japan's consumer price index (``jp_data.IMF_CPI_KEY``) and South Korea's series (``kr_data.KR_CPI_KEY``, ``KR_IMF_READ``)."""
-    return [IMF_CPI_KEY, KR_CPI_KEY, *(key for keys in KR_IMF_READ.values() for key in keys)]
+    """The names of the IMF's baked files: Japan's consumer price index (``jp_data.IMF_CPI_KEY``) and South Korea's and India's series (``kr_data.KR_CPI_KEY``, ``KR_IMF_READ``, ``in_data.IN_CPI_KEY``, ``IN_IMF_READ``)."""
+    return [IMF_CPI_KEY, KR_CPI_KEY, IN_CPI_KEY, *(key for read in (KR_IMF_READ, IN_IMF_READ) for keys in read.values() for key in keys)]
 
 
-# The IMF's words for the codes of South Korea's keys (its code lists, read 2026-12-24), for their files' titles.
+# The IMF's words for the codes of South Korea's and India's keys (its code lists, read 2026-12-24), for their files' titles.
 _IMF_SECTOR_TITLES = {"S13": "general government", "S1321": "central government including social security funds", "S1313MIXED": "local governments"}
 _IMF_ITEM_TITLES = {
     "GS": "goods and services", "IN1": "primary income", "IN2": "secondary income",
@@ -4220,11 +4233,14 @@ _IMF_ITEM_TITLES = {
 _IMF_SIDE_TITLES = {"CD_T": "credits", "DB_T": "debits"}
 
 
-def _imf_kr_title(key: str) -> str:
-    """The title of one of South Korea's IMF series but consumer prices (``kr_data.KR_IMF_READ``), put together from its key's codes."""
+_IMF_NATION_TITLES = {"KOR": "South Korea", "IND": "India"}
+
+
+def _imf_series_title(key: str) -> str:
+    """The title of one of South Korea's or India's IMF series but consumer prices (``kr_data.KR_IMF_READ``, ``in_data.IN_IMF_READ``), put together from its key's codes."""
     codes = key.split(".")
     if codes[3] == "USD":
-        return f"Balance of payments, {_IMF_ITEM_TITLES[codes[2]]}, {_IMF_SIDE_TITLES[codes[1]]}, South Korea, U.S. dollars; quarterly"
+        return f"Balance of payments, {_IMF_ITEM_TITLES[codes[2]]}, {_IMF_SIDE_TITLES[codes[1]]}, {_IMF_NATION_TITLES[codes[0]]}, U.S. dollars; quarterly"
     what = "Interest payable" if codes[3] == "G24_T" else f"Balance sheet, {_IMF_ITEM_TITLES[codes[3]]}"
     return f"{what}, {_IMF_SECTOR_TITLES[codes[1]]}, South Korea, won; annual"
 
@@ -4293,46 +4309,45 @@ def bake_boj_history(folder: Path | None = None, *, accept_withdrawn: bool = Fal
 
 
 def bake_imf_history(folder: Path | None = None, *, accept_withdrawn: bool = False) -> list[SeriesBake]:
-    """Bake the IMF's series the program reads, whole, into ``ratesplot/data/imf/`` (batch 14.3): Japan's and South Korea's consumer prices, each month dated by its first day, 2020 = 100, and South Korea's interest, debt by level and balance of payments, each period dated by its last day.
+    """Bake the IMF's series the program reads, whole, into ``ratesplot/data/imf/`` (batch 14.3): Japan's, South Korea's and India's consumer prices, each month dated by its first day, 2020 = 100 (India's 2024), South Korea's interest and debt by level, and South Korea's and India's balance of payments, each period dated by its last day.
 
-    South Korea's series of one dataflow are asked together, one request a
-    dataflow (``kr_data.KR_IMF_READ``), so if one fails all of its keep their
-    files.
+    One nation's series of one dataflow are asked together, one request
+    (``kr_data.KR_IMF_READ``, ``in_data.IN_IMF_READ``), so if one fails all of
+    them keep their files.
     """
     print("Baking the IMF's series …")
-    flows = {key: flow for flow, keys in KR_IMF_READ.items() for key in keys}
-    answered: dict[str, pd.DataFrame | Exception] = {}
+    asked = {key: (flow, keys) for read in (KR_IMF_READ, IN_IMF_READ) for flow, keys in read.items() for key in keys}
+    answered: dict[tuple[str, tuple[str, ...]], pd.DataFrame | Exception] = {}
+    prices = {
+        IMF_CPI_KEY: ("jp_data", "Consumer price index, all items, Japan, index 2020 = 100; monthly"),
+        KR_CPI_KEY: ("kr_data", "Consumer price index, all items, South Korea, index 2020 = 100; monthly"),
+        IN_CPI_KEY: ("in_data", "Consumer price index, all items, India, index 2024 = 100; monthly"),
+    }
 
     def download(code: str) -> pd.Series:
-        if code == IMF_CPI_KEY:
-            return imf_monthly_download(IMF_CPI_KEY).astype(float)
-        if code == KR_CPI_KEY:
-            return imf_monthly_download(KR_CPI_KEY).astype(float)
-        flow = flows[code]
-        if flow not in answered:
+        if code in prices:
+            return imf_monthly_download(code).astype(float)
+        together = asked[code]
+        if together not in answered:
             try:
-                answered[flow] = imf_download(flow, list(KR_IMF_READ[flow]))
+                answered[together] = imf_download(together[0], list(together[1]))
             except Exception as exc:
-                answered[flow] = exc
-        if isinstance(answered[flow], Exception):
-            raise answered[flow]
-        return answered[flow][code].dropna().astype(float)
+                answered[together] = exc
+        if isinstance(answered[together], Exception):
+            raise answered[together]
+        return answered[together][code].dropna().astype(float)
 
     def comment(code: str, title: str) -> str:
-        whose, dated = ("jp_data", "month dated by its first day") if code == IMF_CPI_KEY else (
-            "kr_data", "month dated by its first day" if code == KR_CPI_KEY else "period dated by its last day")
+        whose, dated = (prices[code][0], "month dated by its first day") if code in prices else (
+            "in_data" if code.startswith("IND.") else "kr_data", "period dated by its last day")
         return (
-            f"IMF, SDMX data service, dataflow {flows.get(code, IMF_CPI_FLOW)}, series {code}: {title}.\n"
+            f"IMF, SDMX data service, dataflow {asked[code][0] if code in asked else IMF_CPI_FLOW}, series {code}: {title}.\n"
             f"Every value the IMF gives, as ratesplot.{whose} reads it: each {dated}.\n"
             "Written by tools/bake_archives.py --only imf (ratesplot.bake), read by ratesplot.baked;\n"
             "not edited by hand."
         )
 
-    titles = {
-        IMF_CPI_KEY: "Consumer price index, all items, Japan, index 2020 = 100; monthly",
-        KR_CPI_KEY: "Consumer price index, all items, South Korea, index 2020 = 100; monthly",
-        **{key: _imf_kr_title(key) for key in flows},
-    }
+    titles = {**{code: title for code, (_whose, title) in prices.items()}, **{key: _imf_series_title(key) for key in asked}}
     return _bake_live_series(IMF_BAKED_SOURCE, titles, download, comment, folder, accept_withdrawn)
 
 
