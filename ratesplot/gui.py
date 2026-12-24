@@ -689,6 +689,7 @@ class _ChoicesEditor:
         self.widgets: list[ttk.Checkbutton | _MixedCheck] = []
         self.checks: dict[str, ttk.Checkbutton | _MixedCheck] = {}  # an ungrouped list's boxes by value
         self.rows = 0
+        self.widest: dict[int, int] = {}  # each column's widest box so far, in an ungrouped list
         self.syncing = False
         # Grouped (batch 51.2; Terry's item 6 of 2026-12-01, decision 198): a list in the column whose rows are under
         # headings (the comparison's), each heading's boxes in a grid of their own that flows (``_Flow``), as many to
@@ -742,10 +743,11 @@ class _ChoicesEditor:
         (``_SPANNED``): the comparison's "TTM interest paid on public debt"
         (decision 147) would otherwise widen the yield terms' first column, and
         the column with it. Not in a nation's panel, where a margin's field may
-        stand beside a lone box. A metal's box that ends its row spans the
-        columns after it, for the same reason: "Silver (troy oz)", under
-        "United States", would widen the second column by 7 px (54.13).
-        Headings and captions in the text's own colour
+        stand beside a lone box. A box that ends its row and is wider than
+        those above it in its column spans the columns after it, for the same
+        reason: "Silver (troy oz)", under "United States", would widen the
+        second column by 7 px (54.13), and "South Korea", under "France", the
+        third by 28 (decision 260). Headings and captions in the text's own colour
         (batch 50.1): the grey of before read as a control turned off (Terry,
         2026-11-26, decision 189: "The word “real” appears greyed-out").
         A grouped list (the comparison's, batch 51.2) by ``_add_grouped_row``.
@@ -768,8 +770,13 @@ class _ChoicesEditor:
             self.boxes[value] = variable
             check = _tick_box(self.frame, text, variable, lambda v=value: self.box_changed(v))
             self.checks[value] = check
-            if isinstance(check, _MixedCheck) and column == len(boxes) and self.nation is None:
+            # A mixed caption's width is not known until Tk lays it out, so a metal's box spans always.
+            if self.nation is None and column == len(boxes) and (
+                isinstance(check, _MixedCheck) or check.winfo_reqwidth() > self.widest.get(column, check.winfo_reqwidth())
+            ):
                 span = _SPANNED - column
+            elif span == 1 and not isinstance(check, _MixedCheck):
+                self.widest[column] = max(self.widest.get(column, 0), check.winfo_reqwidth())
             check.grid(row=self.rows, column=column, columnspan=span, sticky="w", padx=(0, 6))
             _Tooltip(check, _tooltip_text(self.option), info=True)  # the list's ⓘ gives the same
             self.widgets.append(check)
