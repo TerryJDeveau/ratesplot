@@ -93,6 +93,7 @@ from ratesplot.bake import (  # noqa: E402
     bake_qpsd_history,
     bake_rbi_history,
     bake_ons_history,
+    bake_banxico_history,
     bake_bis_history,
     bake_ssb_history,
     bake_statbank_history,
@@ -135,6 +136,9 @@ LIVE_BAKES = {
     "mofcn": ("China's Ministry of Finance", bake_mofcn_history),
     # The World Bank's debt statistics (decision 272), when a quarter may be new; no drawing asks for them.
     "qpsd": ("World Bank debt statistics", bake_qpsd_history),
+    # Banco de México's (batch 14.3), some 45 series in three requests, with the token of the repository's secret
+    # (BOM_QUERY_TOKEN); the page and every copy without a token draw this bake alone.
+    "banxico": ("Banco de México", bake_banxico_history),
     # Australia (batch 14.3): the Reserve Bank's tables, the ABS's data API and its spreadsheets; the Reserve
     # Bank's old .xls history (rbahist) no longer changes and is not baked here.
     "rba": ("Reserve Bank of Australia", bake_rba_history),
