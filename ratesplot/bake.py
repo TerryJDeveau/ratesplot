@@ -4419,6 +4419,61 @@ _RBI_TABLES = {
 }
 
 
+class _AskedInRuns:
+    """A run's reading of a source the bake alone may ask (``bake_asker``), whose pages are read a few a run: each file's series as it stands, what the run read of it, and what is left for the next.
+
+    ``name`` is the source's key in the daily job (``tools/rebake.py``), whose
+    ``LIVE_BAKES`` a refusal says to take it out of.
+    """
+
+    def __init__(self, source: str, codes: Collection[str], ask: bake_asker.Asker) -> None:
+        self.name, self.ask = source, ask
+        self.held = {code: baked.read_series(source, code) for code in codes}
+        self.made = dict(self.held)
+        self.read: dict[str, str | None] = {}  # each file read in this run -> its error, None if none
+        self.left: dict[str, None] = {}  # the files a page was left for the next run of, each once
+
+    def take(self, series: dict[str, pd.Series], *, over: bool) -> None:
+        """Put what a page gave into the files' series: in place of what they had (``over``), or where they had nothing."""
+        for code, values in series.items():
+            had = self.made[code]
+            if had is not None:
+                first, second = (values, had) if over else (had, values)
+                values = pd.concat([first, second.loc[~second.index.isin(first.index)]]).sort_index().rename(code)
+            self.made[code] = values
+            self.read.setdefault(code, None)
+
+    def step(self, codes: Collection[str], run: Callable[[], None]) -> None:
+        """Do ``run``, which reads the files ``codes``, unless the source has refused; a page over the run's requests is left for the next, one that fails fails them."""
+        if self.ask.refused:
+            return
+        try:
+            run()
+        except bake_asker.Budget:
+            self.left.update(dict.fromkeys(codes))
+        except bake_asker.NotYet as exc:
+            print(f"  {', '.join(codes)}: {exc}.")
+        except SourceRefused as exc:
+            print(f"  {exc}. Nothing more is asked of it in this run.")
+            self.read.update(dict.fromkeys(codes, f"{exc}: taken as no; take '{self.name}' out of tools/rebake.py's LIVE_BAKES"))
+        except Exception as exc:
+            self.read.update(dict.fromkeys(codes, str(exc) or type(exc).__name__))
+
+    def bake(self, titles: dict[str, str], comment: Callable[[str, str], str], folder: Path | None, accept_withdrawn: bool) -> list[SeriesBake]:
+        """Write the files read, of ``titles`` (``_bake_live_series``), saying first what is left for the next run, or that nothing was due."""
+        if self.left:
+            print(f"  {len(self.ask.asked)} requests made: the rest of {', '.join(self.left)} is left for the next run.")
+        elif not self.read:
+            print("  nothing due.")
+
+        def download(code: str) -> pd.Series:
+            if self.read[code] is not None:
+                raise ValueError(self.read[code])
+            return self.made[code].astype(float)
+
+        return _bake_live_series(self.name, {code: title for code, title in titles.items() if code in self.read}, download, comment, folder, accept_withdrawn)
+
+
 def rbi_baked_codes() -> list[str]:
     """The names of the Reserve Bank of India's baked files (``in_data.RBI_SERIES_READ``)."""
     return list(RBI_SERIES_READ)
@@ -4474,36 +4529,9 @@ def bake_rbi_history(
     print("Baking the Reserve Bank of India's series …")
     ask = ask or rbi_data.Asker()
     today = today or pd.Timestamp.now(tz="UTC").tz_localize(None).normalize()
-    held = {code: baked.read_series(RBI_BAKED_SOURCE, code) for code in RBI_SERIES_READ}
+    run = _AskedInRuns(RBI_BAKED_SOURCE, RBI_SERIES_READ, ask)
+    held = run.held
     editions = {code: _rbi_edition(code) for codes in _RBI_TABLES.values() for code in codes}
-    made = dict(held)
-    read: dict[str, str | None] = {}  # each file read in this run -> its error, None if none
-    left: dict[str, None] = {}  # the files a page was left for the next run of, each once
-
-    def take(series: dict[str, pd.Series], *, over: bool) -> None:
-        """Put what a page gave into the files' series: in place of what they had (``over``), or where they had nothing."""
-        for code, values in series.items():
-            had = made[code]
-            if had is not None:
-                first, second = (values, had) if over else (had, values)
-                values = pd.concat([first, second.loc[~second.index.isin(first.index)]]).sort_index().rename(code)
-            made[code] = values
-            read.setdefault(code, None)
-
-    def step(codes: tuple[str, ...], run: Callable[[], None]) -> None:
-        if ask.refused:
-            return
-        try:
-            run()
-        except bake_asker.Budget:
-            left.update(dict.fromkeys(codes))
-        except bake_asker.NotYet as exc:
-            print(f"  {', '.join(codes)}: {exc}.")
-        except SourceRefused as exc:
-            print(f"  {exc}. Nothing more is asked of it in this run.")
-            read.update(dict.fromkeys(codes, f"{exc}: taken as no; take 'rbi' out of tools/rebake.py's LIVE_BAKES"))
-        except Exception as exc:
-            read.update(dict.fromkeys(codes, str(exc) or type(exc).__name__))
 
     def weeks() -> None:
         edition = today - pd.Timedelta(days=(today.dayofweek - 4) % 7 or 7)  # the last Friday before today
@@ -4518,7 +4546,7 @@ def bake_rbi_history(
             if here != there:
                 print(f"  {RBI_REPO_RATE}: {here:g} % on {day:%Y-%m-%d}, where the BIS has {there:g} %: the BIS's is drawn.")
         # The same week a year before, the first, is for that comparison alone: within the file it would be a date added late.
-        take({RBI_REPO_RATE: rates.iloc[-5:]}, over=True)
+        run.take({RBI_REPO_RATE: rates.iloc[-5:]}, over=True)
 
     def loans() -> None:
         had, wanted = held[RBI_HOUSING_LOANS], today.to_period("M") - 2
@@ -4528,11 +4556,11 @@ def bake_rbi_history(
         if had is not None and had.index[-1].to_period("M") >= month.to_period("M") - 1:
             raise bake_asker.NotYet(f"the newest release is {month:%B %Y}'s, read already")
         workbook = rbi_data.release_workbook(ask(rbi_data.RELEASE_PAGE.format(id=release)))
-        take({RBI_HOUSING_LOANS: rbi_data.parse_housing_loans(ask(workbook))}, over=True)
+        run.take({RBI_HOUSING_LOANS: rbi_data.parse_housing_loans(ask(workbook))}, over=True)
 
     def older(page: rbi_data.OlderPage) -> None:
         if not any(held[code] is not None and page.first in held[code].index for code in _RBI_TABLES[page.title]):
-            take(_rbi_table(page.title, ask(page.address)), over=False)
+            run.take(_rbi_table(page.title, ask(page.address)), over=False)
 
     newest: dict[str, str] = {}
     found: dict[str, str] = {}
@@ -4552,21 +4580,16 @@ def bake_rbi_history(
             return
         if title not in found:
             raise ValueError(f"the Handbook of {newest['edition']} lists no table {title!r}")
-        take(_rbi_table(title, ask(rbi_data.TABLE_PAGE.format(id=found[title]))), over=True)
+        run.take(_rbi_table(title, ask(rbi_data.TABLE_PAGE.format(id=found[title]))), over=True)
         editions.update(dict.fromkeys(codes, newest["edition"]))
 
-    step((RBI_REPO_RATE,), weeks)
-    step((RBI_HOUSING_LOANS,), loans)
+    run.step((RBI_REPO_RATE,), weeks)
+    run.step((RBI_HOUSING_LOANS,), loans)
     for page in rbi_data.OLDER_PAGES:
-        step(_RBI_TABLES[page.title], partial(older, page))
-    step(tuple(editions), tables)
+        run.step(_RBI_TABLES[page.title], partial(older, page))
+    run.step(tuple(editions), tables)
     for title, codes in _RBI_TABLES.items():
-        step(codes, partial(table, title))
-
-    def download(code: str) -> pd.Series:
-        if read[code] is not None:
-            raise ValueError(read[code])
-        return made[code].astype(float)
+        run.step(codes, partial(table, title))
 
     def comment(code: str, title: str) -> str:
         publication, _title, dated = _RBI_TITLES[code]
@@ -4579,12 +4602,7 @@ def bake_rbi_history(
             "not edited by hand."
         )
 
-    if left:
-        print(f"  {len(ask.asked)} requests made: the rest of {', '.join(left)} is left for the next run.")
-    elif not read:
-        print("  nothing due.")
-    titles = {code: title for code, (_publication, title, _dated) in _RBI_TITLES.items() if code in read}
-    return _bake_live_series(RBI_BAKED_SOURCE, titles, download, comment, folder, accept_withdrawn)
+    return run.bake({code: title for code, (_publication, title, _dated) in _RBI_TITLES.items()}, comment, folder, accept_withdrawn)
 
 
 def mofcn_baked_codes() -> list[str]:
