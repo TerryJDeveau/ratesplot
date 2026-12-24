@@ -362,19 +362,22 @@ def check_drawing(check) -> None:
 
 
 def check_labels(check) -> None:
-    """The labels: a yearly rate, or under a month the piece's own rise (54.28)"""
+    """The labels: a yearly rate, or over a month or less the piece's own rise (54.28, 54.42)"""
     minus = "\N{MINUS SIGN}"
     for slope, days, text in (
         (0.30, 366, "+35.0%/yr"),  # a year or more: compounded
         (0.30, 365, "+35.0%/yr"),
         (0.30, 364, "+30.0%/yr"),  # shorter: the slope
-        (-0.30, 31, f"{minus}30.0%/yr"),
-        (0.852, 28, "+85.2%/yr"),  # two monthly figures, February's
-        (0.852, 27, "+6.5%"),  # under a month: e^(0.852 * 27 / 365.25) - 1
+        (-0.30, 36, f"{minus}30.0%/yr"),  # the shortest with a yearly rate
+        (-0.30, 35, f"{minus}2.8%"),  # a month between two last business days: e^(-0.30 * 35 / 365.25) - 1
+        (-2.546, 31, f"{minus}19.4%"),  # Germany's debt per person, 1991-11-30 to 12-31, once -254.6%/yr
+        (0.852, 28, "+6.7%"),  # two monthly figures, February's
+        (0.852, 27, "+6.5%"),  # e^(0.852 * 27 / 365.25) - 1
         (0.852, 11, "+2.6%"),  # the euro's 11 days in 2026
         (-0.852, 11, f"{minus}2.5%"),
         (0.01, 1, "0.0%"),
         (0.0, 40, "0.0%/yr"),
+        (0.0, 31, "0.0%"),
     ):
         check(f"a slope of {slope} over {days} days: {text}", regression.rate_text(slope, days) == text, regression.rate_text(slope, days))
     # Daily figures: level, 11 days' climb of 2.6 %, level.
@@ -396,6 +399,19 @@ def check_labels(check) -> None:
         words = regression.legend_entry(config, labels).get_label()
         check(f"{name}: the legend says so" if own else f"{name}: the legend as before",
               words == (regression.LEGEND_LABEL_OWN_RISE if own else regression.LEGEND_LABEL), words)
+    # Over 84 months, where a curve's points are a month apart: a fall of a fifth in one day.
+    dates = pd.date_range("2000-01-01", "2010-12-31", freq="D")
+    values = np.exp(0.05 * np.arange(len(dates)) / 365.25) * np.where(dates < "2006-05-17", 1.0, 0.8)
+    figure = Figure(figsize=(8, 6), dpi=100)
+    FigureCanvasAgg(figure)
+    ax = figure.add_subplot()
+    ax.set_yscale("log")
+    (line,) = ax.plot(dates, values, color="C3")
+    ax.set_ylim(0.5, 2)
+    config = PlotConfig(start=dates[0], end=dates[-1])
+    labels = regression.add_regression_segments(ax, pd.DataFrame({DATE_COLUMN: dates, "curve": values}), [(line, "curve")], {}, config)
+    check("a day's fall of a fifth between two months' ends: its own fall, the rest at 5.1 % a year",
+          [label.text for label in labels] == ["+5.1%/yr", f"{minus}19.7%", "+5.1%/yr"], [label.text for label in labels])
 
 
 def main() -> int:
