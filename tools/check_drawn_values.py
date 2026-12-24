@@ -237,6 +237,8 @@ CASES: dict[str, list[str]] = {
     "each_rate_daily": ["--no-label", "--gdp", "--debt", "--na:ca,us", "-s:2005", "--master:usd", "--no-end-rates", "--daily"],
     "each_rate_constant": ["--no-label", "--debt", "--na:ca,us", "-s:2005", "--master:usd", "--no-end-rates", "--constant"],
     "ttm": ["--no-label", "--gdp", "--debt", "--interest", "--yields:2y,10y", "--policy", "--inflation", "--cpi", "--na:ca,us,gb", "-s:2000", "--ttm"],
+    # Large changes as multiples (54.41): the won's rates of 1997 and 1998, debt and GDP on the left axis with the policy rate.
+    "ttm_multiples": ["--no-label", "--gdp", "--debt", "--policy", "--fx", "--na:us,jp,kr", "-s:1996", "--e:2004-12-31", "--ttm"],
     "ttm_daily_r": ["--no-label", "--debt", "--interest", "-r", "--yields:10y", "--pop", "--na:ca,de", "-s:2005", "--ttm", "--daily"],
     # Batch 13.4: the consumer price index, each point its month's index read
     # here: alone on the right axis from 1910 (each nation's index beginning
@@ -1496,7 +1498,8 @@ def check_ttm(key: str, figure, config) -> bool:
     """A nation's chart of TTM changes (--ttm, batch 54.17): each point worked out again from the same chart drawn without it, from a year before; True if every point is.
 
     Now against the same calendar day a year before (29 February's, the 28th): in points on the yield axis and under -r,
-    in per cent otherwise, the price index's and the population's always. The value of a curve's part in steps (Canada's
+    in per cent otherwise, the price index's, the population's and the exchange rates' always, on whichever axis (54.41: the
+    left one where another kind is drawn as multiples, itself still in per cent). The value of a curve's part in steps (Canada's
     yields to 2000) is the one in force; of another, on the straight line between the points either side; of the U.S.
     target range, the middle of its two limits.
     """
@@ -1505,6 +1508,7 @@ def check_ttm(key: str, figure, config) -> bool:
         plain = build_figure(next(country for country in COUNTRIES if country.key == key),
                              replace(config, ttm=False, start=start - pd.DateOffset(years=1)))
     curves: dict[str, list[tuple[pd.Series, bool, bool]]] = {}  # each curve's parts: its values, in steps, a range's upper limit
+    on_the_yield_axis = {line.label for line in drawn_curves(plain.axes[0])}  # drawn without --ttm: what changes in points
     for axis in plain.axes:
         label = None
         for line in axis.get_lines():
@@ -1531,8 +1535,8 @@ def check_ttm(key: str, figure, config) -> bool:
         return np.where(np.isfinite(limit), (on + limit) / 2, on)
 
     passed = True
-    drawn = [(axis is figure.axes[0], line) for axis in figure.axes for line in drawn_curves(axis)]
-    for on_left, line in drawn:
+    drawn = [line for axis in figure.axes for line in drawn_curves(axis)]
+    for line in drawn:
         if line.values.empty:
             continue
         points = line.values.loc[~line.values.index.duplicated(keep="last")]
@@ -1542,7 +1546,8 @@ def check_ttm(key: str, figure, config) -> bool:
             continue
         dates = points.index
         now, then = (value_on(on, curves[line.label]) for on in (dates, dates - pd.DateOffset(years=1)))
-        in_points = on_left or (config.relative and line.label not in (PRICE_INDEX_LABEL, PRICE_INDEX_ADJUSTED_LABEL, POPULATION_LABEL))
+        never_points = line.label in (PRICE_INDEX_LABEL, PRICE_INDEX_ADJUSTED_LABEL, POPULATION_LABEL) or " per " in line.label
+        in_points = line.label in on_the_yield_axis or (config.relative and not never_points)
         expected = now - then if in_points else (now / then - 1.0) * 100.0
         off = np.abs(points.to_numpy() - expected)
         worst = float(np.nanmax(off)) if np.isfinite(expected).all() else float("inf")
@@ -1552,7 +1557,7 @@ def check_ttm(key: str, figure, config) -> bool:
               f"on the same day a year before, {span(list(dates))} (largest departure {worst:.1e})")
         for when in dates[~(off <= 1e-6)][:3]:
             print(f"         {when:%Y-%m-%d}: drawn {points[when]:g}, worked out {expected[dates.get_loc(when)]:g}")
-    missing = [label for label, parts in curves.items() if parts[-1][0].loc[start:].size > 1 and label not in {line.label for _left, line in drawn}]
+    missing = [label for label, parts in curves.items() if parts[-1][0].loc[start:].size > 1 and label not in {line.label for line in drawn}]
     if missing:
         print(f"  {key:4} FAIL  no change drawn of {', '.join(missing)}")
     return passed and not missing
