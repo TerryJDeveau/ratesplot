@@ -57,7 +57,7 @@ from typing import Callable, Collection
 import numpy as np
 import pandas as pd
 
-from . import baked, http
+from . import bake_asker, baked, http
 from .cdn_data import (
     ARCHIVED_PAYMENTS_READ,
     BOC_3M_AUCTION_SERIES,
@@ -4471,9 +4471,9 @@ def bake_rbi_history(
             return
         try:
             run()
-        except rbi_data.Budget:
+        except bake_asker.Budget:
             left.update(dict.fromkeys(codes))
-        except rbi_data.NotYet as exc:
+        except bake_asker.NotYet as exc:
             print(f"  {', '.join(codes)}: {exc}.")
         except SourceRefused as exc:
             print(f"  {exc}. Nothing more is asked of it in this run.")
@@ -4502,7 +4502,7 @@ def bake_rbi_history(
             return
         month, release = rbi_data.newest_release(ask(rbi_data.LENDING_LIST))
         if had is not None and had.index[-1].to_period("M") >= month.to_period("M") - 1:
-            raise rbi_data.NotYet(f"the newest release is {month:%B %Y}'s, read already")
+            raise bake_asker.NotYet(f"the newest release is {month:%B %Y}'s, read already")
         workbook = rbi_data.release_workbook(ask(rbi_data.RELEASE_PAGE.format(id=release)))
         take({RBI_HOUSING_LOANS: rbi_data.parse_housing_loans(ask(workbook))}, over=True)
 

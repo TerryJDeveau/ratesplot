@@ -83,7 +83,7 @@ import requests
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from ratesplot import au_data, bake, baked, bis_data, cdn_data, config, de_data, dk_data, euro_data, http, imf_data, in_data, jp_data, latest, metals, no_data, payments, rates, rbi_data, uk_data, us_data  # noqa: E402
+from ratesplot import au_data, bake, bake_asker, baked, bis_data, cdn_data, config, de_data, dk_data, euro_data, http, imf_data, in_data, jp_data, latest, metals, no_data, payments, rates, rbi_data, uk_data, us_data  # noqa: E402
 from ratesplot.config import DATE_COLUMN  # noqa: E402
 
 RESULTS: list[bool] = []
@@ -714,11 +714,11 @@ def check_rbi(folder: Path) -> None:
     def files() -> dict[str, str]:
         return {path.name: path.read_text(encoding="utf-8") for path in sorted((folder / "rbi_made_up" / "rbi").glob("*.csv"))}
 
-    kept = baked.DATA_FOLDER, rbi_data.pdf_text, rbi_data.time.monotonic
+    kept = baked.DATA_FOLDER, rbi_data.pdf_text
     try:
         baked.DATA_FOLDER = folder / "rbi_made_up"
         rbi_data.pdf_text = lambda content: content.removeprefix(b"%PDF").decode()
-        rbi_data.time = type("Clock", (), {"monotonic": staticmethod(lambda: clock[0]), "sleep": staticmethod(lambda _seconds: None)})
+        bake_asker.time = type("Clock", (), {"monotonic": staticmethod(lambda: clock[0]), "sleep": staticmethod(lambda _seconds: None)})
         runs = []
         while not runs or runs[-1][1]:
             runs.append(run())
@@ -726,7 +726,7 @@ def check_rbi(folder: Path) -> None:
         check("the Reserve Bank of India's first bake: six requests a run at most, the rest left for the next, then nothing due",
               counts == [6, 6, 6, 3, 0] and all("left for the next run" in said for _made, _asked, said in runs[:3]) and "nothing due" in runs[-1][2]
               and all(result.written for made, _asked, _said in runs for result in made), counts)
-        check("... eight seconds between two requests", len(waits) == sum(counts) - 4 and min(waits) >= rbi_data.SPACING_SECONDS == 8, (len(waits), min(waits)))
+        check("... eight seconds between two requests", len(waits) == sum(counts) - 4 and min(waits) >= bake_asker.SPACING_SECONDS == 8, (len(waits), min(waits)))
         asked = [url for _made, run_asked, _said in runs for url in run_asked]
         check("... each page once, but the Handbook's list", sorted(url for url in asked if asked.count(url) > 1) == [rbi_data.HANDBOOK_LIST] * 2, len(asked))
         read = {code: baked.read_series("rbi", code) for code in in_data.RBI_SERIES_READ}
@@ -779,8 +779,8 @@ def check_rbi(folder: Path) -> None:
         check("a cell that is not a figure: its table fails, alone, its file left as it was", list(failed) == [states] and "12 345 p" in failed[states]
               and files()[f"{states}.csv"] == before[f"{states}.csv"], failed)
     finally:
-        baked.DATA_FOLDER, rbi_data.pdf_text = kept[:2]
-        rbi_data.time = time
+        baked.DATA_FOLDER, rbi_data.pdf_text = kept
+        bake_asker.time = time
         baked.forget_read_files()
 
     # Asked as it is: one request, a refusal known by its status; the Bank's site itself is not asked by any check.

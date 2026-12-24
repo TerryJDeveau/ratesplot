@@ -69,6 +69,8 @@ in_data           India's readers (batch 14.3): FRED's series, the BIS's policy 
                   figures from their bake alone
 rbi_data          the Reserve Bank of India's pages, read by the bake alone (batch 14.3): no
                   drawing asks the Bank anything
+bake_asker        how a source the bake alone may ask is asked (batch 14.3): its requests spaced,
+                  counted, none after a refusal
 de_archive_data   baked German history: the Bundesbank's yield on public debt
                   securities before 1972 (rewritten by tools/bake_archives.py)
 uk_archive_data   baked UK history from the Bank of England's "A millennium of
