@@ -987,6 +987,23 @@ CASES: dict[str, list[str]] = {
     "cmp_policy_kr": ["--na:jp,no,kr", "--com:policy", "-l", "-s:1999"],
     "cmp_density_kr": ["--na:jp,nl,kr", "--com:density", "-l", "-s:1960"],
     "cmp_fx_base_kr": ["--na:ca,us,jp", "--com:fx", "--base:kr", "-l", "-s:2005"],
+    # Large percentages as multiples (54.41): the density and GDP against Canada; debt per person against the U.S. at each
+    # date's rate; the same GDP over a later window without the U.S., in even steps; gold's and silver's TTM changes about
+    # 1980, and the currencies' prices of silver compared; South Korea's of 1997 and 1998, the won's rates as multiples
+    # beside debt, GDP and interest on the left axis, with the yields and the policy rate there too, beside the balance
+    # of payments in won on the left, or outside where the left is taken; and its later years, all in even steps.
+    "mult_density": ["--na:ca,us,gb,de,au,jp", "--com:density", "--base:ca", "-l", "-s:1950"],
+    "mult_gdp": ["--na:ca,us,gb,de,au,jp", "--com:gdp", "--base:ca", "-l", "-s:1950"],
+    "mult_debt_each": ["--no-label", "--na:ca,us,gb,de,au,jp", "--com:debt", "--base:us", "-p", "--no-end-rates", "-s:1950"],
+    "mult_not_gdp": ["--na:ca,gb,au,fr", "--com:gdp", "--base:ca", "-l", "-s:2005"],
+    "mult_metals": ["--na:ca,us,gb,xau,xag", "--fx", "--ttm", "-l", "-s:1974", "--e:1986"],
+    "mult_cmp_silver": ["--na:ca,us,jp", "--com:fx", "--base:silver", "--ttm", "-l", "-s:1974", "--e:1986"],
+    "mult_kr": ["--na:ca,us,jp,kr", "--debt", "--gdp", "--interest", "--fx", "--ttm", "-l", "-s:1993", "--e:2005"],
+    "mult_kr_rates": ["--na:ca,us,jp,kr", "--debt", "--gdp", "--yield", "--policy", "--fx", "--ttm", "-l", "-s:1993", "--e:2005"],
+    "mult_kr_pay": ["--na:us,kr", "--pay", "--fx", "--ttm", "-l", "-s:1993", "--e:2005"],
+    "mult_kr_pay_gdp": ["--no-label", "--na:us,kr", "--pay", "--gdp", "--yield", "--fx", "--ttm", "-s:1993", "--e:2005"],
+    "mult_kr_r": ["--na:us,kr", "--debt", "-r", "--fx", "--ttm", "-l", "-s:1993", "--e:2005"],
+    "mult_not_kr": ["--no-label", "--na:ca,us,jp,kr", "--debt", "--gdp", "--fx", "--ttm", "-s:2001", "--e:2012"],
 }
 
 

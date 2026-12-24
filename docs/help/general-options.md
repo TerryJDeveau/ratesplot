@@ -10,11 +10,23 @@ Ticked, every curve is drawn as its change over the twelve months to each date i
 - on the right, in per cent, debt, GDP, interest, the price index, the population and the exchange rates, all on one axis, so that their rates of growth can be read against each other. Under [% of GDP](?help=percent-of-gdp) the amounts' changes are in percentage points of GDP, on the right axis, and the others' in per cent on an axis outside it;
 - in the chart's currency, the two curves of the [balance of payments](?help=payments) and, in blue, their balance, on an axis of their own: above zero the balance rose over the twelve months, below it fell.
 
+Large changes in per cent are drawn as multiples, described below.
+
 The chart is read from a year before the Start date, so the window's first year has its change; with the automatic start, the window begins a year after the last curve does. The title ends ", TTM % Change", ", TTM Change" or, with both kinds drawn, ", TTM Changes". The U.S. target range is its midpoint. A stretch carried on to today with the [projections](?help=projections) stays faint, its line label marked "≈". The read-out, Export chart and the line labels give the changes.
 
 Each axis fits the changes drawn on it, so Min, Max, Top and Bottom are set aside while the box is ticked, their fields greyed and their values kept; a zoom or a pan on the chart moves the dates alone. The [regression segments](?help=regression) are not drawn on the changes, and their box is greyed.
 
 On the [Compare tab](?help=compare) each nation's change is compared, in the units given there.
+
+## Large percentages drawn as multiples
+
+On an axis in even steps, one curve at 7,000 % flattens every other. So changes and differences in per cent that go far are drawn as multiples, on a logarithmic axis: 0.1x is −90 %, 1x is 0 %, 2x is +100 %, 10x is +900 %, then 100x, 1Kx (a thousand times), 1Mx. It applies to a TTM % change, here and on the Compare tab, and to the percentages above or below a [base nation](?help=compare). The axis is named for what 1x is: "Multiple of a Year Earlier (Log Scale)", "Multiple of Canada (Log Scale)".
+
+The curves of one kind are judged together: on the Compare tab the measure compared; on a nation's chart debt, GDP, interest, the price index, the population or the exchange rates. They are drawn as multiples when more than a quarter of them go above 200 % or below −50 % anywhere between the Start and End dates, and none of them is ever at −100 % or below, which a logarithmic axis can't show. Exactly 200 % and exactly −50 % don't count, nor does the base nation's flat line. This is worked out at every drawing, so another window, another nation ticked or a refresh can change the axis.
+
+The multiples take the right axis. On a nation's chart, curves in per cent that stay in even steps are then on the left axis, with the yields' changes in percentage points when those are drawn; curves in another unit take the left axis when it is free, and otherwise an axis outside the right one. The legend then says after each name which axis it is on: "(left axis)", "(right axis)", "(outer right axis)". Where every curve is a multiple, both sides show the same axis and the legend says nothing.
+
+The line labels and the read-out give both, "8.1x (+710%)". Export chart writes the per cent. Differences in percentage points, yields, rates and shares of a total are never drawn as multiples.
 
 ## Use End date exchange rates
 

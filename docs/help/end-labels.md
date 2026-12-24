@@ -7,6 +7,7 @@ Each curve's last value written at its end, in the curve's colour, on a white gr
 - **Yields and rates** in percent to three decimals, a third decimal of 0 dropped: `3.70%`, `3.263%`. Three, since eighths of a point are still common.
 - **Spreads** in points to a tenth, the tenth dropped when it is 0: `+36 pts`, `+48.1 pts`.
 - **The right axis's curves** as its ticks write them: `C$4.15T`, `135%` under [As % of GDP](?help=percent-of-gdp), `C$99.5K` under [Per capita](?help=per-capita).
+- **Large percentages drawn [as multiples](?help=general-options)**, both ways: `8.1x (+710%)`, `0.766x (−23.4%)`; the per cent to a tenth below 100 %, whole from there.
 - **A projected value** with "≈" before it: `≈C$4.22T` ([Projections to today](?help=projections)).
 
 ## Where each goes
