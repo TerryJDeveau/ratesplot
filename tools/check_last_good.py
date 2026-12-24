@@ -306,8 +306,9 @@ _STAND_INS_PART = re.compile(r" Stand-ins asked for newer periods: (.*)\.$")
 
 
 def forget_day_marks() -> None:
-    """Forget the day's marks of a host down (batch 49), so a case meets its failures as a fresh day's drawing, as it did before."""
+    """Forget the day's marks of a host down (batch 49), and the failures held for ten minutes (54.39 (b)), so a case meets its failures as a fresh day's drawing, as it did before."""
     http._down_today.clear()
+    http.ask_failed_again()
     if http._copies_folder is not None:
         (http._copies_folder / http.DOWN_TODAY_FILE).unlink(missing_ok=True)
 

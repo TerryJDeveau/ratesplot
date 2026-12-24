@@ -54,17 +54,21 @@ def in_market_hours(config: PlotConfig, now: pd.Timestamp | None = None) -> bool
     return False
 
 
-def forget_old_downloads() -> str:
+def forget_old_downloads(failed_too: bool = False) -> str:
     """Refresh's first step: drop the downloads kept over an hour (``DOWNLOAD_MAX_AGE_SECONDS``), so the drawing fetches them again; return what it does, for the message log.
 
     Those of a source that publishes monthly or slower are kept for its span
     (batch 54.22, decision 235), and counted apart: "the latest quotes, and 12
     download(s) over an hour old fetched again; 41 from monthly or slower
-    sources kept, each under 6 hours old".
+    sources kept, each under 6 hours old". ``failed_too``: the Refresh button,
+    which also asks at once a source left alone for ten minutes after it
+    failed (54.39 (b), ``http.ask_failed_again``); an automatic refresh does not.
     """
     dropped, kept = http.forget_downloads_older_than(DOWNLOAD_MAX_AGE_SECONDS)
     said = f"the latest quotes, and {dropped} download(s) over an hour old fetched again"
-    return said + (f"; {kept} from monthly or slower sources kept, each under {http.longer_span_hours():g} hours old" if kept else "")
+    said += f"; {kept} from monthly or slower sources kept, each under {http.longer_span_hours():g} hours old" if kept else ""
+    failed = http.ask_failed_again() if failed_too else []
+    return said + (f"; asked again though it failed in the last ten minutes: {', '.join(failed)}" if failed else "")
 
 
 class Ticker:

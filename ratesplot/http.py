@@ -46,6 +46,7 @@ from .config import (
     ECB_HOST,
     FED_SESSION,
     FRED_API_URL,
+    FAILURE_HELD_SECONDS,
     FRED_CSV_URL,
     FRED_KEY_VARIABLE,
     GITHUB_RAW_HOST,
@@ -728,6 +729,8 @@ class _Drawing:
     groups_once: dict[str, _Group] = field(default_factory=dict)
     # Set by the front end once the choices drawn have changed (batch 54.9, ``stop_if_left_behind``); None: never stopped.
     stopped: threading.Event | None = None
+    # The sources (hosts) this drawing drew without because a failure is held -> until when (time.time()), 54.39 (b).
+    held: dict[str, float] = field(default_factory=dict)
 
     def copies_used(self) -> list[str]:
         """The sources drawn from their last good copies, each with the copy's date: "FRED Treasury yields (2026-10-21 18:30 UTC)"."""
@@ -741,6 +744,14 @@ class _Drawing:
         """The drawing's last lines in the log (``drawing_downloads``): a warning for each source that failed, the copies and the downloads used again."""
         for (name, why), fallback in self.fallbacks.items():
             self.write(fallback.warning(name, why))
+        if self.held and _download_cache is not None:  # 54.39 (b); not where the program ends with this drawing
+            until: dict[str, list[str]] = {}
+            for host, wall in sorted(self.held.items(), key=lambda item: item[1]):
+                until.setdefault(_utc_text(wall), []).append(source_name(host))
+            self.write("".join(
+                f"Not asked again before {when}, ten minutes after it failed (the Refresh button asks at once): {'; '.join(names)}\n"
+                for when, names in until.items()
+            ))
         if self.reused_copies:  # batch 54.8 (b), safeguard 3: named, with the oldest's time
             labels = sorted(self.reused_copies, key=self.reused_copies.__getitem__)
             self.write(
@@ -1206,6 +1217,85 @@ def stand_in_asked(host: str, label: str, said: str) -> None:
 
 
 # ---------------------------------------------------------------------------
+# A source that is down, left alone for ten minutes (54.39 (b))
+# ---------------------------------------------------------------------------
+# Terry's log of 2026-12-23: the Australian Bureau of Statistics, answering
+# 503, was asked nine times at each of four drawings running, 35 s each time
+# with every request's retry. "Are we still downloading too much, too
+# frequently?" A request that failed was remembered for its own drawing alone
+# (decision 52: "the next drawing tries again"). Now a server's error (5xx,
+# after its retry) holds its request, and a host not answering
+# (``_the_hosts_failure``) every request to it, for ``FAILURE_HELD_SECONDS``:
+# a later drawing meets the same failure at once and draws the last good copy
+# or the bake, with the usual warning. The Refresh button lets go of them all
+# (``ask_failed_again``); the automatic refresh, every few minutes, does not.
+# Kept for the process alone, and heeded only in a drawing. The first failure
+# object is the one met again, so a bot check stays one (19.3), and it carries
+# the time it is held until, so meeting it does not hold it longer.
+
+_held: dict[str | tuple, Exception] = {}  # a host, or a request's cache key -> the failure held
+_held_lock = threading.Lock()
+_HELD_UNTIL = "ratesplot_held_until"  # a held failure's attribute: (time.monotonic(), time.time()) when it is let go
+
+
+def _hold(what: str | tuple, failure: Exception) -> None:
+    """Hold ``failure`` against a host, or against one request (its cache key), for the drawings of the next ten minutes (above)."""
+    if getattr(failure, _HELD_UNTIL, None) is None:
+        try:
+            setattr(failure, _HELD_UNTIL, (time.monotonic() + FAILURE_HELD_SECONDS, time.time() + FAILURE_HELD_SECONDS))
+        except AttributeError:  # an exception that takes no attribute: asked again, as before
+            return
+    with _held_lock:
+        _held[what] = failure
+    drawing = getattr(_log_state, "drawing", None)
+    if drawing is not None:
+        drawing.held[what if isinstance(what, str) else host_of(what)] = getattr(failure, _HELD_UNTIL)[1]
+
+
+def _held_failure(*whats: str | tuple) -> Exception | None:
+    """The failure held against the first of ``whats`` (hosts, cache keys) that has one, noted for the drawing's closing lines; None if each may be asked."""
+    drawing = getattr(_log_state, "drawing", None)
+    if drawing is None:
+        return None
+    for what in whats:
+        failure = _failure_held(what)
+        if failure is not None:
+            drawing.held[what if isinstance(what, str) else host_of(what)] = getattr(failure, _HELD_UNTIL)[1]
+            return failure
+    return None
+
+
+def _failure_held(what: str | tuple) -> Exception | None:
+    """The failure held now against a host or a request, one whose ten minutes are over let go."""
+    with _held_lock:
+        failure = _held.get(what)
+        if failure is not None and time.monotonic() >= getattr(failure, _HELD_UNTIL)[0]:
+            del _held[what]
+            failure = None
+    return failure
+
+
+def is_held(key: tuple) -> bool:
+    """Whether request ``key`` would not be made now, it or its host having failed in the last ten minutes (the wait line's)."""
+    return _failure_held(key) is not None or host_is_held(host_of(key))
+
+
+def host_is_held(host: str) -> bool:
+    """Whether nothing would be asked of ``host`` now, it having not answered in the last ten minutes (the wait line's)."""
+    return _failure_held(host) is not None
+
+
+def ask_failed_again(host: str | None = None) -> list[str]:
+    """Let go of the failures held (above), every one or ``host``'s: the next drawing asks again. Return the sources they were of, by name."""
+    with _held_lock:
+        let_go = {what: what if isinstance(what, str) else host_of(what) for what in _held}
+        let_go = {what: its_host for what, its_host in let_go.items() if host is None or its_host == host}
+        for what in let_go:
+            del _held[what]
+    return sorted({source_name(its_host) for its_host in let_go.values()})
+
+
+# ---------------------------------------------------------------------------
 # A request another thread is making (batch 54.23)
 # ---------------------------------------------------------------------------
 # Terry's log of 2026-12-20 named the ECB's main refinancing rate eight times
@@ -1259,15 +1349,16 @@ def _kept_download(key: tuple) -> tuple[object] | None:
 
 
 def _failed_before(key: tuple) -> Exception | None:
-    """Why ``key`` is not to be asked: its own failure in the drawing under way, its host's, or its host's mark for the day; None if it may be."""
+    """Why ``key`` is not to be asked: its own failure in the drawing under way, its host's, either's held from one of the last ten minutes (54.39 (b)), or its host's mark for the day; None if it may be."""
     drawing = getattr(_log_state, "drawing", None)
     host = host_of(key)
     if drawing is not None:
         failure = drawing.failed.get(key) or drawing.unavailable.get(host)
         if failure is not None:
             return failure
-    # Failed today's check (batch 49), or said 429 (9.14): not asked before the day ends.
-    return _checked_down(host) if host in DAILY_CHECKED_HOSTS or host in RATE_LIMITED_HOSTS else None
+    # Failed today's check (batch 49), or said 429 (9.14): not asked before the day ends; else not for ten minutes (54.39 (b)).
+    marked = _checked_down(host) if host in DAILY_CHECKED_HOSTS or host in RATE_LIMITED_HOSTS else None
+    return marked or _held_failure(key, host)
 
 
 def _downloaded(key: tuple, download: Callable[[], T]) -> T:
@@ -1311,6 +1402,8 @@ def _cached(key: tuple, download: Callable[[], T]) -> T:
     nation asking (``asking_for``), and a real download's time, less the time it
     waited for its host's turn, so a host's figure is its own answer's.
 
+    Nor is one that failed with a server's error, or whose host did not
+    answer, in the ten minutes after it (54.39 (b), ``_hold``).
     A request that failed is not made again in the same drawing (Terry,
     2026-10-21: the program must not become a nuisance to the servers it
     asks): its failure is raised again, or its copy returned, at once. The
@@ -1357,6 +1450,8 @@ def _cached(key: tuple, download: Callable[[], T]) -> T:
                 first_met = True
                 if drawing is not None:
                     drawing.failed[key] = failure  # before it is let go, so no thread of the drawing asks again
+                    if may_pass(failure):  # the drawings of the next ten minutes do not either (54.39 (b))
+                        _hold(key, failure)
                 host = host_of(key)
                 if host in DAILY_CHECKED_HOSTS and _the_hosts_failure(_url_of(key), failure):
                     _mark_down_today(host, failure)  # the day's check failed (batch 49)
@@ -1521,7 +1616,8 @@ def host_turn(url: str, answered: threading.Event | None = None) -> Iterator[boo
         # The time waited here is another request's, not this one's (``_cached``, for the wait line).
         _log_state.turns = getattr(_log_state, "turns", 0.0) + time.monotonic() - waiting_since
         stop_if_left_behind()
-        down = drawing.unavailable.get(host) if drawing is not None else None
+        # Found so in this drawing, or in one of the last ten minutes (54.39 (b); the quotes come this way, never cached).
+        down = (drawing.unavailable.get(host) or _held_failure(host)) if drawing is not None else None
         if down is not None:
             # With this call's traceback only, as ``_cached`` raises a request's earlier failure.
             raise down.with_traceback(None)
@@ -1534,6 +1630,7 @@ def host_turn(url: str, answered: threading.Event | None = None) -> Iterator[boo
                     setattr(failure, _HOST_ATTRIBUTE, host)
             if drawing is not None and _the_hosts_failure(url, failure):
                 drawing.unavailable.setdefault(host, failure)
+                _hold(host, failure)
             raise
     finally:
         lock.release()
@@ -1593,6 +1690,7 @@ def ask_again(host: str) -> None:
         drawing.unavailable.pop(host, None)
         for key in [key for key in drawing.failed if host_of(key) == host]:
             del drawing.failed[key]
+    ask_failed_again(host)
 
 
 def may_pass(failure: BaseException) -> bool:
