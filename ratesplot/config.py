@@ -4039,3 +4039,14 @@ class PlotConfig:
         if self.master_conversion is not None:
             scale *= self.master_conversion.rate
         return low * scale, high * scale
+
+
+def with_compared_units(config: PlotConfig) -> PlotConfig:
+    """``config`` with the comparison's own -r, -p and --constant in the nations' fields (batch 51.2, decision 199).
+
+    The Compare tab's own As % of GDP, Per capita and Inflation adjusted, the nations' where none is given
+    (``PlotConfig.compare_units``): the comparison then reads the three fields as it did when they were the
+    nations' alone, so a line from before 9.24 draws as it did.
+    """
+    units = dict(zip(NATION_UNIT_FIELDS, config.compare_units))
+    return config if all(getattr(config, name) == value for name, value in units.items()) else replace(config, **units)

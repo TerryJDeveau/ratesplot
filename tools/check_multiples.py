@@ -6,8 +6,9 @@
 * The axis: its ticks from 0.1x to 1Mx, 1x wherever it is in view; the ticks between; the limits, and room made for a legend.
 * The comparison: against a base nation, the base's flat line not counted; both sides alike, named for the base; the same
   choices over two windows on two axes; a TTM change; differences in points, never.
-* A nation's chart of TTM changes: one kind as multiples on the right, the others in per cent on the left, with the
-  rates' changes in points or alone; another unit's curves on the left where it is free, else outside; the legend's words.
+* A nation's chart of TTM changes: one kind as multiples on the right, the others in per cent on the left, or with
+  rates there on an axis of their own next outside the right one; another unit's curves on the left where it is free,
+  else outside; the legend's words.
 * The curves keep their per cent: Export chart's figures and units, between two points on the line as drawn; the read-out
   and the line labels say both; the read-out's points on the drawn line, a projection's days between two points too.
 
@@ -206,9 +207,22 @@ def a_nations_chart() -> None:
     check("those in even steps labelled in per cent alone", len(ends) == 2 and all(re.fullmatch(r"[+−][\d.]+%", text) for text in ends), ends)
     read_and_exported(figure, config, "kr", "South Korea's", only=won)
 
-    figure, _config = drawn("kr", *korea, "--gdp", "--policy")
-    check("with the policy rate: its change in points on the left with GDP's in per cent, the label saying so",
-          labels(figure) == ["TTM change (rates in percentage points, others in %)", MULTIPLES_OF_A_YEAR] and len(on(figure, 0)) == 2, (labels(figure), on(figure, 0)))
+    figure, _config = drawn("kr", *korea, "--debt", "--gdp", "--policy")
+    check("with the policy rate: its change in points alone on the left, debt's and GDP's in per cent on an axis of their own (decision 270)",
+          labels(figure) == ["TTM change (percentage points)", MULTIPLES_OF_A_YEAR, "TTM % change"] and scales(figure) == ["linear", MULTIPLE_SCALE, "linear"]
+          and len(on(figure, 0)) == 1 and on(figure, 1) == won and len(on(figure, 2)) == 2, (labels(figure), scales(figure), [on(figure, side) for side in range(3)]))
+    said = [text.rsplit(" (", 1)[1] for text in legend_of(figure)]
+    check("the legend says so", sorted(said) == ["left axis)"] + ["outer right axis)"] * 2 + ["right axis)"] * 2, said)
+    figure, _config = drawn("kr", *korea, "--gdp", "--policy", "--pay")
+    # By where each stands, left to right: the figure keeps its axes in the order they were made.
+    stand = sorted(range(4), key=lambda side: figure.axes[side].yaxis.get_tightbbox(figure.canvas.get_renderer()).x0)
+    check("and with the balance of payments: outside that, three on the right", [figure.axes[side].get_ylabel() for side in stand]
+          == ["TTM change (percentage points)", MULTIPLES_OF_A_YEAR, "TTM % change", "TTM Change in Nominal KRW"]
+          and [len(on(figure, side)) for side in stand] == [1, 2, 1, 3], [(figure.axes[side].get_ylabel(), on(figure, side)) for side in stand])
+    said = [text.rsplit(" (", 1)[1] for text in legend_of(figure)]
+    check("the legend tells the three apart", sorted(said) == sorted(["left axis)", "middle right axis)"] + ["right axis)"] * 2 + ["outer right axis)"] * 3), said)
+    edges = [figure.axes[side].yaxis.get_tightbbox(figure.canvas.get_renderer()) for side in stand[1:]]
+    check("no axis over another, none past the picture's edge", all(nearer.x1 < further.x0 + 1 for nearer, further in zip(edges, edges[1:])) and edges[-1].x1 <= figure.bbox.x1, edges)
     figure, _config = drawn("kr", *korea, "--policy")
     check("with the policy rate alone: points on the left, the legend's words still there", labels(figure) == ["TTM change (percentage points)", MULTIPLES_OF_A_YEAR]
           and all(text.endswith(" axis)") for text in legend_of(figure)), (labels(figure), legend_of(figure)))

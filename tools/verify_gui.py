@@ -61,6 +61,7 @@ import io
 import json
 import os
 import re
+import subprocess
 import sys
 import threading
 import time
@@ -2437,6 +2438,38 @@ def check_batch293(check: Check) -> None:
               (app.topic_windows["limits"].title(), sorted(links)))
 
 
+# ``check_batch5447``'s window, in a process of its own: help pages open, no message taken for 7 s, then closed. No chart is drawn.
+_SILENT_THEN_CLOSED = """
+import ctypes, sys, time
+sys.path[:0] = [sys.argv[1], sys.argv[1] + "/tools"]
+import verify_gui
+from ratesplot import gui
+verify_gui.PLACE = (int(sys.argv[2]), int(sys.argv[3]))
+gui._enable_windows_dpi_awareness()
+gui.RatesPlotApp._start_render = lambda *_args, **_kwargs: None
+w = verify_gui.Window("-c", verify_gui.placed("1728x972"), settle=False)
+for topic in ("debt", "levels", "yields"):
+    w.app._show_topic(topic)
+w.pump()
+time.sleep(7)
+if sys.platform == "win32":
+    print("silent" if ctypes.windll.user32.IsHungAppWindow(ctypes.c_void_p(gui._frame_of(w.root))) else "answering", flush=True)
+w.close()
+print("closed", flush=True)
+verify_gui.temp_folders.end(failed=False)
+"""
+
+
+def check_batch5447(check: Check) -> None:
+    """Batch 54.47: closed with help pages open after 7 s without an answer to Windows, the window closes and Tk doesn't crash."""
+    done = subprocess.run([sys.executable, "-X", "faulthandler", "-c", _SILENT_THEN_CLOSED, str(ROOT), *map(str, PLACE)],
+                          capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=300)
+    if sys.platform == "win32":
+        check("the window silent long enough for Windows to call it not responding", "silent" in done.stdout.split(), "" if "silent" in done.stdout.split() else done.stdout[-300:])
+    check("closed, the program ending by itself", done.returncode == 0 and "closed" in done.stdout.split(),
+          (done.returncode, done.stderr[-600:]) if done.returncode else "")
+
+
 # The window's buttons and boxes, by Tk's class names, ttk's and Tk's own.
 BUTTON_CLASSES = {"TButton", "TCheckbutton", "TRadiobutton", "Button", "Checkbutton", "Radiobutton"}
 
@@ -4763,6 +4796,7 @@ WINDOW_CHECKS: dict[str, Callable[[Check], None]] = {
     "batch5417": check_batch5417,
     "batch5437": check_batch5437,
     "batch5441": check_batch5441,
+    "batch5447": check_batch5447,
     "metals": check_metals,
     "china": check_china,
 }
