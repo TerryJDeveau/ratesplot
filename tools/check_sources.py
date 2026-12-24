@@ -61,7 +61,7 @@ import pandas as pd
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from ratesplot import announced, au_data, bake, baked, cdn_data, de_archive_data, de_data, dk_data, euro_data, fx, jp_data, latest, metal_quotes, metals, no_data, payments, prices, rates, uk_archive_data, uk_data, us_data  # noqa: E402
+from ratesplot import announced, au_data, bake, baked, cdn_data, de_archive_data, de_data, dk_data, euro_data, fx, jp_data, kr_data, latest, metal_quotes, metals, no_data, payments, prices, rates, uk_archive_data, uk_data, us_data  # noqa: E402
 from ratesplot.cli import parse_args  # noqa: E402
 from ratesplot.config import (  # noqa: E402
     CDN_DEBT_COLUMN,
@@ -82,6 +82,7 @@ from ratesplot.config import (  # noqa: E402
     DE_INTEREST_COLUMN,
     AU,
     JP,
+    KR,
     YIELD_COLUMNS,
     YIELD_TERMS,
     PlotConfig,
@@ -143,6 +144,11 @@ ABS_POPULATION = 290
 # The BIS's credit to general government (batch 54.37): a quarter's comes out about five months after it ends (2026-Q2 on
 # 2026-12-07), and stays the newest until the next quarter's: up to about eight and a half months.
 BIS_CREDIT = 260
+# The BIS's daily policy rate of South Korea (decision 260): its file of 2026-12-22 ended on 2026-12-07, Norway's on 12-16,
+# so each nation's days come in their own time.
+BIS_KOREA = 60
+# The IMF's yearly government finance statistics of South Korea: 2024's were the newest at the end of 2026.
+IMF_YEARLY = 1100
 # BEA's annual state and local interest: a calendar year is published the
 # following autumn and stays the newest for another year.
 ANNUAL = 700
@@ -1166,6 +1172,93 @@ def _jp_checks() -> tuple[Check, ...]:
     )
 
 
+# South Korea (batch 14.3, decision 260, ``kr_data``): its own sources.
+def _kr_yields(config: PlotConfig) -> tuple[pd.Timestamp | None, str]:
+    frame = kr_data.fetch_yields(replace(config, yield_terms=("10y",), start=TODAY - pd.DateOffset(years=1)))
+    values = frame["10-Year"].dropna()
+    return _last(values), f"10-Year {values.iloc[-1]:.3f}"
+
+
+def _kr_column(fetch: Callable[[PlotConfig], pd.DataFrame | None], column: str, *, components: str = "") -> Callable[[PlotConfig], tuple[pd.Timestamp | None, str]]:
+    """One of South Korea's macro curves, through its own fetcher; the note gives its newest value."""
+
+    def run(config: PlotConfig) -> tuple[pd.Timestamp | None, str]:
+        frame = fetch(replace(config, components=components))
+        series = None if frame is None or column not in frame.columns else frame[column].dropna()
+        if series is None or series.empty:
+            return None, "no values"
+        return _last(series), f"KRW {series.iloc[-1] / 1e12:,.1f} trillion, from {series.index[0]:%Y-%m-%d}"
+
+    return run
+
+
+def _kr_population(_config: PlotConfig) -> tuple[pd.Timestamp | None, str]:
+    people = kr_data.fetch_population()
+    return _last(people), f"{people.iloc[-1] / 1e6:.2f} million, from {people.index[0]:%Y-%m-%d}; a year dated by its middle"
+
+
+def _kr_payments(_config: PlotConfig) -> tuple[pd.Timestamp | None, str]:
+    frame = payments.fetch_payments("kr", "current").set_index("DATE")
+    credits, debits = frame.iloc[:, 0], frame.iloc[:, 1]
+    return _last(frame), (f"credits KRW {credits.iloc[-1] / 1e12:,.1f} trillion, debits {debits.iloc[-1] / 1e12:,.1f} trillion "
+                          f"over the four quarters to {frame.index[-1]:%Y-%m-%d}, from {frame.index[0]:%Y-%m-%d}")
+
+
+def _kr_joins(_config: PlotConfig) -> tuple[pd.Timestamp | None, str]:
+    """South Korea's series against another source of the same figures (batch 14.3, decision 260): a note, not a pass or fail.
+
+    The policy rate's monthly mean against the call rate's; the BIS's debt at
+    market value against the IMF's debt securities and loans by level, at each
+    year's end; central government's interest against general government's;
+    the balance of payments' credits less debits against the IMF's current
+    account balance; the won's daily rate against the monthly averages before
+    it, each quarter's mean.
+    """
+    notes = []
+    policy, call = kr_data.policy_rates(), kr_data.call_rate()
+    means = policy.groupby(policy.index.to_period("M")).mean().iloc[1:]
+    gap = (call.set_axis(call.index.to_period("M")) - means).dropna()
+    notes.append(f"the call rate less the policy rate's mean over the month, mean {gap.mean():+.3f}, largest {gap.abs().max():.2f} ({gap.abs().idxmax()}), {len(gap)} months")
+    debt = us_data.fred_quarter_ends(kr_data.KR_DEBT_SERIES, 1e9)
+    levels = sum(kr_data._level_debt(sector) for sector in kr_data.KR_LEVEL_SECTORS.values())
+    ratio = (debt.reindex(levels.index) / levels).dropna()
+    notes.append(f"debt at market value over the two levels' at nominal value, {ratio.min():.3f} to {ratio.max():.3f} over {len(ratio)} years")
+    keys = [f"KOR.{sector}.G2M.G24_T.XDC.A" for sector in ("S13", "S1321")]
+    frame = kr_data.imf_frame(kr_data.IMF_OPERATIONS_FLOW, keys).dropna()
+    ratio = frame[keys[0]] / frame[keys[1]]
+    notes.append(f"interest: general government's over central government's, {ratio.iloc[0]:.3f} in {ratio.index[0]:%Y}, {ratio.min():.3f} to {ratio.max():.3f} since")
+    items = kr_data.KR_PAYMENTS_ITEMS["current"]
+    flows = kr_data.imf_frame(kr_data.IMF_BOP_FLOW, [f"KOR.{side}.{item}.USD.Q" for side in kr_data.KR_PAYMENTS_SIDES for item in items])
+    balance = kr_data.imf_download(kr_data.IMF_BOP_FLOW, ["KOR.NETCD_T.CAB.USD.Q"])["KOR.NETCD_T.CAB.USD.Q"]
+    gap = (sum(flows[f"KOR.CD_T.{item}.USD.Q"] - flows[f"KOR.DB_T.{item}.USD.Q"] for item in items) - balance).dropna().abs()
+    notes.append(f"payments: credits less debits against the current account balance, largest gap ${gap.max() / 1e6:,.1f} million over {len(gap)} quarters")
+    daily, months = (us_data.fred_series(code, revised=False).set_index("DATE")[code].dropna().resample("QE").mean() for code in ("DEXKOUS", kr_data.KR_OLDER_WON_SERIES))
+    gap = (daily.iloc[1:] / months - 1).dropna().abs()
+    notes.append(f"the won: each quarter's mean, daily over monthly, {gap.mean():.2%} apart on average, {gap.max():.2%} at most, over {len(gap)} quarters")
+    return None, "; ".join(notes)
+
+
+def _kr_checks() -> tuple[Check, ...]:
+    """South Korea's checks (batch 14.3, decision 260, ``kr_data``): its yield, policy rate and call rate, debt and levels, interest, GDP, balance of payments, prices, population, and its series against other sources."""
+    return (
+        Check("fred_kr10", "FRED IRLTLT01KRM156N South Korean 10-year (OECD, monthly average)", MONTHLY, _kr_yields),
+        Check("bis_kr_policy", "BIS WS_CBPOL D.KR, the Bank of Korea's base rate (daily)", BIS_KOREA, _rate(rates.kr_policy_target)),
+        Check("fred_kr_call", "FRED IRSTCI01KRM156N South Korean overnight call rate (OECD, monthly average; the market's)", MONTHLY, _rate(rates.kr_policy_market)),
+        Check("fred_kr_debt", "FRED QKRGAMXDCA South Korean general government debt at market value (the BIS's, quarterly)", BIS_CREDIT,
+              _kr_column(kr_data.fetch_debt, KR.debt_column)),
+        Check("fred_kr_gdp", "FRED NGDPNSAXDCKRQ South Korean GDP (four quarters' sums)", QUARTERLY, _kr_column(kr_data.fetch_gdp, GDP_COLUMN)),
+        Check("imf_kr_interest", "IMF GFS_SOO South Korean general government interest payable (yearly)", IMF_YEARLY, _kr_column(kr_data.fetch_interest, KR.interest_column)),
+        Check("imf_kr_central", "IMF GFS_BS South Korean central government debt (yearly)", IMF_YEARLY,
+              _kr_column(kr_data.fetch_components, component_column("debt", "f"), components="fm")),
+        Check("imf_kr_local", "IMF GFS_BS South Korean local government debt (yearly)", IMF_YEARLY,
+              _kr_column(kr_data.fetch_components, component_column("debt", "m"), components="fm")),
+        Check("imf_kr_bop", "IMF BOP South Korean current account credits and debits (four quarters' sums in won, --payments)", QUARTERLY, _kr_payments),
+        Check("imf_kr_cpi", "IMF South Korean consumer prices, 12-month rise (--inflation)", PRICES, _rate(partial(rates.inflation_rate, "kr"))),
+        Check("fred_kr_population", "FRED POPTOTKRA647NWDB South Korean population (yearly, midyear)", ANNUAL, _kr_population),
+        Check("kr_joins", "South Korean series against another source of the same figures (a measurement)", None, _kr_joins),
+    )
+
+
 # The FRED German series not fetched from the laptop on 2026-10-06 (timed out
 # with a browser's User-Agent; the program fetches FRED without one).
 _DE_FRED_SERIES = ("IRLTLT01DEM156N", "INTDSRDEM193N", "IR3TIB01DEM156N", "IRSTCI01DEM156N", "CPMNACSCAB1GQDE", "GGGDTADEA188N", "DEUPOPNDQ")
@@ -1349,6 +1442,8 @@ CHECKS: tuple[Check, ...] = (
     *_jp_checks(),
     # Australia (batch 14.3, ``au_data``).
     *_au_checks(),
+    # South Korea (batch 14.3, ``kr_data``).
+    *_kr_checks(),
 )
 
 

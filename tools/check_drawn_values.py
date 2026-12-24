@@ -104,7 +104,7 @@ sys.path.insert(0, str(ROOT / "tools"))
 import side_by_side  # noqa: E402
 from regress_charts import PINNED_END, install_disk_cache  # noqa: E402
 
-from ratesplot import au_data, baked, cdn_data, cli, de_data, dk_data, euro_data, http, jp_data, no_data, rates, uk_data, us_data  # noqa: E402
+from ratesplot import au_data, baked, cdn_data, cli, de_data, dk_data, euro_data, http, jp_data, kr_data, no_data, rates, uk_data, us_data  # noqa: E402
 from ratesplot.bake import ecb_baked_series  # noqa: E402
 from ratesplot.cdn_hist_yields import build_cdn_hist_yields  # noqa: E402
 from ratesplot.de_archive_data import (  # noqa: E402
@@ -367,6 +367,23 @@ CASES: dict[str, list[str]] = {
     "daily_au_constant": ["--no-label", "--gdp", "--debt", "--interest", "--na:au", "-s:1988", "--constant", "--no-yield", "--daily"],
     "au_debts": ["--no-label", "--na:au", "-s:1988", "--debt", "--agg:gross,market"],  # 54.37, as Japan's
     "au_population": ["--no-label", "--na:au", "-s:1960", "--pop", "--no-yield", "--no-debt", "--no-gdp", "--no-interest", "--daily"],
+    # 14.3, decision 260: South Korea's sources, each read whole: its 10-year from 2000-10 and it less the Bank of Korea's
+    # targets, its policy rate (the BIS's) and its call rate, its prices (the IMF's index, its rise worked out here), its
+    # amounts at constant prices, its population; and its amounts worked out here from the BIS's, the IMF's and FRED's own
+    # answers (``check_kr_amount``): the debt, the four quarters' GDP, general government's interest and central
+    # government's before 2007, the levels, the current account and trade in won.
+    "kr_yields": ["--no-label", "--na:kr", "-s:1998", "--y:10,t10,i10", "--no-debt", "--no-gdp", "--no-interest"],
+    "kr_policy": ["--no-label", "--na:kr", "-s:1999", "--po:target", "--no-yield", "--no-debt", "--no-gdp", "--no-interest"],
+    "kr_market": ["--no-label", "--na:kr", "-s:1990", "--po:market", "--no-yield", "--no-debt", "--no-gdp", "--no-interest"],
+    "kr_prices": ["--no-label", "--na:kr", "-s:1951", "--inf", "--cpi", "--no-yield", "--no-debt", "--no-gdp", "--no-interest"],
+    "daily_kr_prices": ["--no-label", "--na:kr", "-s:2015", "--inf", "--cpi", "--no-yield", "--no-debt", "--no-gdp", "--no-interest", "--daily"],
+    "kr_constant": ["--no-label", "--gdp", "--debt", "--interest", "--na:kr", "-s:1960", "--constant", "--no-yield"],
+    "daily_kr_constant": ["--no-label", "--gdp", "--debt", "--interest", "--na:kr", "-s:1960", "--constant", "--no-yield", "--daily"],
+    "kr_population": ["--no-label", "--na:kr", "-s:1960", "--pop", "--no-yield", "--no-debt", "--no-gdp", "--no-interest", "--daily"],
+    "kr_amounts": ["--no-label", "--gdp", "--debt", "--interest", "--na:kr", "-s:1960", "--no-yield"],
+    "kr_amounts_levels": ["--no-label", "--debt:fm", "--interest", "--na:kr", "-s:2000", "--no-yield"],
+    "kr_amounts_current": ["--no-label", "--na:kr", "-s:1976", "--pay", "--no-yield", "--no-debt", "--no-gdp", "--no-interest"],
+    "kr_amounts_trade": ["--no-label", "--na:kr", "-s:1976", "--pay:trade", "--no-yield", "--no-debt", "--no-gdp", "--no-interest"],
     # Batch 51.5, decision 203: spreads broken where either of their yields has a gap (``runs_across_gaps``): the U.S.'
     # pairs with the 20-year over its gap of 1987-1993, Portugal's over its 2-year's and 5-year's gaps to 2003.
     "spread_gaps": ["--no-label", "--na:us,pt", "-s:1980", "--e:2005", "--y:2,5,10,20", "--sp:10y-2y,5y-2y,10y-5y,20y-10y,20y-5y",
@@ -538,6 +555,7 @@ EURO_YIELDS = {
     "nl": ("IRLTLT01NLM156N", None),
     "ie": ("IRLTLT01IEM156N", None),
     "no": ("IRLTLT01NOM156N", None),  # decision 215
+    "kr": ("IRLTLT01KRM156N", None),  # decision 260: no euro nation, but its 10-year the OECD's as theirs
 }
 # The nations whose 10-year is Eurostat's convergence-criterion yield alone (decision 210: Finland's; 212: Denmark's), by
 # Eurostat's code.
@@ -687,6 +705,85 @@ def ssb(term: str, **kwargs) -> Source:
     return Source(f"Statistics Norway {code}", lambda: _clean(_ssb_whole()[code]), **kwargs)
 
 
+# South Korea's (batch 14.3, decision 260): the BIS's policy rate and the IMF's series asked whole, once each, their keys
+# written out here, not taken from ``kr_data``.
+@functools.cache
+def _bis_kr_whole() -> pd.Series:
+    """The BIS's daily policy rate of South Korea whole: its API's (``no_data.bis_download``), or its bulk file's where the API fails, as it did from 2026-12-24."""
+    try:
+        return no_data.bis_download(key="D.KR")
+    except Exception as exc:
+        print(f"  note: the BIS's API failed ({exc}); its bulk file read", file=sys.__stdout__)
+        return no_data.bis_bulk_download(["D.KR"])["D.KR"]
+
+
+@functools.cache
+def _imf_kr_whole(flow: str, keys: tuple[str, ...]) -> pd.DataFrame:
+    """South Korea's ``keys`` of one of the IMF's dataflows, whole, in one request (``kr_data.imf_download``)."""
+    return kr_data.imf_download(flow, list(keys))
+
+
+def imf_kr_cpi(**kwargs) -> Source:
+    return Source("IMF KOR.CPI._T.IX.M", lambda: _clean(kr_data.imf_cpi_download(None)), **kwargs)
+
+
+@functools.cache
+def kr_amounts() -> dict[str, pd.Series]:
+    """South Korea's right-axis curves in won, by the words that end or make up their names, each worked out here on its own from the sources' whole answers.
+
+    Debt: the BIS's at market value on FRED, billions, each quarter at its
+    last day. GDP: four quarters' sums, millions. Interest: general
+    government's, each year at its last day; central government's before it,
+    to the day before general government's first. The levels: central and
+    local, the debt securities and loans added up from 2012, the interest
+    from 2007. The balance of payments: the IMF's dollars, goods and
+    services, primary and secondary income, each quarter times the mean won
+    per dollar over it (FRED's daily rate from 1981-Q2, the OECD's monthly
+    average before), four quarters added up.
+    """
+    def ends(code: str, unit: float) -> pd.Series:
+        values = fred(code).read() * unit
+        return values.set_axis(values.index.to_period("Q").end_time.normalize())
+
+    def four(quarters: pd.Series) -> pd.Series:
+        rows = quarters.sort_index()
+        return pd.Series([rows.iloc[at - 3 : at + 1].sum() for at in range(3, len(rows))], index=rows.index[3:])
+
+    central, local = "KOR.S1321", "KOR.S1313MIXED"
+    interest = _imf_kr_whole("IMF.STA,GFS_SOO", tuple(f"{sector}.G2M.G24_T.XDC.A" for sector in ("KOR.S13", central, local)))
+    debt = _imf_kr_whole("IMF.STA,GFS_BS", tuple(f"{sector}.BS.{item}.XDC.A" for sector in (central, local) for item in ("F3_L_SP", "F4_L_SP")))
+    general = _clean(interest["KOR.S13.G2M.G24_T.XDC.A"])
+    before = _clean(interest[f"{central}.G2M.G24_T.XDC.A"])
+    found = {
+        "South Korean General Government Debt (market value)": ends("QKRGAMXDCA", 1e9),
+        "TTM Nominal GDP": four(ends("NGDPNSAXDCKRQ", 1e6)),
+        "TTM Interest Payable": general,
+        "TTM Central Government Interest (pre-2007)": before.loc[before.index < general.index[0]],
+        **{f"{name} TTM Interest Payable": _clean(interest[f"{sector}.G2M.G24_T.XDC.A"]).loc["2007":] for name, sector in (("Central", central), ("Local", local))},
+        **{f"{name} South Korean Public Debt": _clean(debt[f"{sector}.BS.F3_L_SP.XDC.A"]) + _clean(debt[f"{sector}.BS.F4_L_SP.XDC.A"])
+           for name, sector in (("Central", central), ("Local", local))},
+    }
+    flows = _imf_kr_whole("IMF.STA,BOP", tuple(f"KOR.{side}.{item}.USD.Q" for side in ("CD_T", "DB_T") for item in ("GS", "IN1", "IN2")))
+    daily, monthly = fred("DEXKOUS").read(), fred("CCUSMA02KRM618N").read()
+    won = {quarter: (daily if quarter >= pd.Period("1981Q2") else monthly).loc[quarter.start_time : quarter.end_time].mean()
+           for quarter in pd.PeriodIndex(flows.index, freq="Q")}
+    rate = pd.Series(list(won.values()), index=flows.index)
+    for side, whole, trade in (("CD_T", "TTM Current Account Credits", "TTM Exports"), ("DB_T", "TTM Current Account Debits", "TTM Imports")):
+        found[whole] = four(sum(flows[f"KOR.{side}.{item}.USD.Q"] for item in ("GS", "IN1", "IN2")) * rate)
+        found[trade] = four(flows[f"KOR.{side}.GS.USD.Q"] * rate)
+    return found
+
+
+def check_kr_amount(key: str, line: Drawn, config) -> bool:
+    """One of South Korea's right-axis curves (batch 14.3, decision 260), in steps: each point the latest figure on or before it (``kr_amounts``), the line from the first in the window, every one in it drawn; True if so."""
+    with this_thread_output_to(None):
+        found = kr_amounts()
+    if line.label not in found:
+        print(f"  {key:4} {line.label[:44]:44} FAIL  not worked out by this tool: add it to kr_amounts")
+        return False
+    return _each_the_latest(key, line, found[line.label].sort_index(), config)
+
+
 def yield_sources(nation: str, column: str) -> list[Source]:
     """The sources of one nation's yield term, newest first."""
     if nation == "jp":  # 14.3: the Ministry of Finance's, day by day
@@ -789,6 +886,10 @@ def policy_sources(nation: str, key: str) -> list[Source]:
         whole = bis_no(carry_days=None)
         return [within(whole, f"BIS WS_CBPOL D.NO from {NO_DEPOSIT_FROM:%Y-%m-%d} (the deposit rate)", start=NO_DEPOSIT_FROM),
                 within(whole, f"BIS WS_CBPOL D.NO before {NO_DEPOSIT_FROM:%Y-%m-%d} (the credit facility rate)", end=NO_DEPOSIT_FROM)]
+    if nation == "kr":  # decision 260: the base rate (set: no limit to its carry), the call rate's monthly averages
+        if key == "policy_market":
+            return [fred("IRSTCI01KRM156N", monthly=True, carry_days=MONTHLY_CARRY_DAYS)]
+        return [Source("BIS WS_CBPOL D.KR", lambda: _clean(_bis_kr_whole()), carry_days=None)]
     if key == "policy_market":
         return {
             "us": lambda: [fred(rates.US_MARKET_SERIES)],
@@ -853,6 +954,7 @@ def inflation_sources(nation: str) -> list[Source]:
         "de": german_price_source,
         "jp": imf_jp_cpi,
         "au": au_price_source,
+        "kr": imf_kr_cpi,
     }[nation]()
     return [rise_of(index, f"{index.name}, its 12-month rise")]
 
@@ -1023,6 +1125,11 @@ def made_up_target(nation: str, day: pd.Timestamp) -> float | None:
         if day < pd.Timestamp("2001-03-29"):
             return None
         return 2.5 if day < pd.Timestamp("2018-03-02") else 2.0
+    if nation == "kr":
+        # The Bank of Korea's: 9% from April 1998, 3% for 1999, 2.5% for 2000, 3% from 2001 (2.5 to 3.5% in some years,
+        # at its middle), 2% from 2016 (its own pages; BIS Papers 31 for the years to 2001).
+        since = [("1998-04-01", 9.0), ("1999-01-01", 3.0), ("2000-01-01", 2.5), ("2001-01-01", 3.0), ("2016-01-01", 2.0)]
+        return next((value for first, value in reversed(since) if day >= pd.Timestamp(first)), None)
     first, value = {
         **{key: ("1999-01-01", 2.0) for key in _ECB_NATIONS},  # the ECB's "below 2%", from its first day of policy
         "jp": ("2013-01-22", 2.0),  # the Bank of Japan's "price stability target"
@@ -1291,6 +1398,8 @@ def check_case(name: str, tokens: list[str]) -> bool:
                     passed &= check_german_interest(key, line, config)
                 elif name in ("jp_debts", "au_debts") and axis is figure.axes[1]:
                     passed &= check_face_and_market(key, line, config)
+                elif name.startswith("kr_amounts") and axis is figure.axes[1]:
+                    passed &= check_kr_amount(key, line, config)
                 elif axis is figure.axes[1] and not line.values.empty and config.master_currency is None and not config.constant_prices:
                     print(f"  {key:4} {line.label[:44]:44} right axis, derived (not compared): {span(list(line.values.index))}")
         if config.master_currency is not None:
@@ -1464,6 +1573,7 @@ def price_index(nation: str) -> pd.Series:
             "de": german_price_source(),
             "jp": imf_jp_cpi(),
             "au": au_price_source(),
+            "kr": imf_kr_cpi(),
         }[nation].read()
     return values.groupby(values.index.to_period("M")).last()
 
@@ -1719,8 +1829,8 @@ def population(nation: str) -> pd.Series:
         years = fred("POPTOTAUA647NWDB").read()
         years = years.set_axis(years.index + pd.DateOffset(months=5, days=29))
         return pd.concat([years.loc[years.index < quarters.index[0]], quarters])
-    if nation == "jp":  # 14.3: the World Bank's midyear estimates on FRED, each year dated by its middle
-        values = fred("POPTOTJPA647NWDB").read()
+    if nation in ("jp", "kr"):  # 14.3: the World Bank's midyear estimates on FRED, each year dated by its middle
+        values = fred({"jp": "POPTOTJPA647NWDB", "kr": "POPTOTKRA647NWDB"}[nation]).read()
         return values.set_axis(values.index + pd.DateOffset(months=6))
     if nation == "cdn":
         older = built_in("Canada's estimates", EMBEDDED_CDN_POPULATION_HISTORY).read()
@@ -2030,7 +2140,11 @@ def check_face_and_market(key: str, line: Drawn, config) -> bool:
     if word is None:
         print(f"  {key:4} {line.label[:44]:44} FAIL  neither at face value nor at market value")
         return False
-    figures = found[word].sort_index()
+    return _each_the_latest(key, line, found[word].sort_index(), config)
+
+
+def _each_the_latest(key: str, line: Drawn, figures: pd.Series, config) -> bool:
+    """Each point of ``line`` the latest of ``figures`` on or before it, the line from the first in the window, every one in it drawn; True if so, the outcome printed."""
     dates = line.values.index
     expected = pd.Series(figures.asof(dates).to_numpy(), index=dates)
     wrong = dates[~np.isclose(line.values.to_numpy(), expected.to_numpy(), rtol=1e-9, atol=0)]
