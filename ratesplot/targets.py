@@ -184,6 +184,19 @@ RESERVE_BANK_OF_INDIA = InflationTarget(
         "https://www.rbi.org.in/Scripts/BS_ViewBulletin.aspx?Id=24174",
     ),
 )
+# Banco de México's: 6.5% for the twelve months to December 2001 and 4.5 to December 2002, announced in October 2000 with
+# the "long-term target of 3%", plus or minus one point, for December 2003 and after it, defined in 2002 and in force
+# from 2003: on the consumer price index, all items. The yearly aims before 2001 were goals of a programme for the money
+# base, "not over 13%" for 1999 and "under 10%" for 2000, and are left out. Each from its year's first day (read
+# 2026-12-24). Steps.
+BANCO_DE_MEXICO = InflationTarget(
+    "Banco de México",
+    (("2001-01-01", 6.5), ("2001-12-31", 6.5), ("2002-01-01", 4.5), ("2002-12-31", 4.5), ("2003-01-01", 3.0)),
+    (
+        "https://www.banxico.org.mx/publications-and-press/banco-de-mexico-working-papers/%7B1683C4CF-EA38-3811-9728-462A03B45E2C%7D.pdf",
+        "https://www.banxico.org.mx/publicaciones-y-prensa/articulos-y-otras-publicaciones/%7B8A889C2B-A1B3-E3E2-E88F-1FBAD7281F6D%7D.pdf",
+    ),
+)
 # Each nation's central bank, by nation key: Germany and the euro area's other nations the ECB's. Denmark's the ECB's
 # too, read for the years to come alone, as the Federal Reserve's is (decision 212): Danmarks Nationalbank sets no
 # inflation target but holds the krone to the euro, which is to bring Denmark the ECB's close to 2%, in its own words
@@ -202,6 +215,7 @@ TARGETS: dict[str, InflationTarget] = {
     "no": NORGES_BANK,
     "kr": BANK_OF_KOREA,
     "in": RESERVE_BANK_OF_INDIA,
+    "mx": BANCO_DE_MEXICO,
 }
 
 

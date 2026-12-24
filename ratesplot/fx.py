@@ -36,9 +36,13 @@ Every rate goes through the U.S. dollar, as FRED quotes them
 * the yuan (batch 14.3, decision 271), FRED DEXCHUS (yuan per U.S. dollar,
   daily from 1981-01-02); no older rate: China's amounts begin in 1992. Its
   step of 1994-01-03, 5.81 to 8.72, is the day the official rate gave way to
-  the swap centres' (the two unified).
+  the swap centres' (the two unified);
+* the peso (batch 14.3), FRED DEXMXUS (pesos per U.S. dollar, daily from
+  1993-11-08), and before it Banco de México's own daily rate from 1954-04-19
+  (``_older``), in present pesos throughout (1 for 1,000 of those before
+  1993-01-01).
 
-The eleven are baked with FRED's other series (``us_data.fred_series``,
+The twelve are baked with FRED's other series (``us_data.fred_series``,
 ``tools/bake_archives.py --only fred``): a drawing asks FRED only for their
 recent part, and nothing for a chart that ended more than a year ago
 (``baked.chart_ending``). Measured 2026-10-23: the daily rates' newest value
@@ -71,7 +75,9 @@ average (measured 2026-12-24), enough for the days between FRED's releases. The
 rupee's (FXINRCAD) is to four figures too, one unit of the last 0.065 % of it:
 0.04 % from DEXINUS on average over 2,429 days, 0.93 % at most. The yuan's
 (FXCNYCAD) the same, one unit of the last 0.047 % of it: 0.03 % from DEXCHUS on
-average over 2,429 days, 1.50 % at most (2022-11-04).
+average over 2,429 days, 1.50 % at most (2022-11-04). The peso's (FXMXNCAD) the
+same, one unit of the last 0.014 % of it: 0.09 % from Banco de México's rate on
+average over 2,419 days, 1.3 % at most.
 
 Before FRED's, the older rates (batch 18.4, ``_OLDER``), baked with the
 nations' history, so a chart before 1971 converts too. Each source is used
@@ -116,6 +122,7 @@ from dataclasses import dataclass
 
 import pandas as pd
 
+from .baked import read_series
 from .cdn_archive_data import EMBEDDED_CDN_PER_USD_HISTORY
 from .cdn_data import valet_group_download
 from .config import DATE_COLUMN, DEM_PER_EUR, METAL_CODES
@@ -140,12 +147,13 @@ FX_NOK_PER_USD = "DEXNOUS"
 FX_KRW_PER_USD = "DEXKOUS"
 FX_INR_PER_USD = "DEXINUS"
 FX_CNY_PER_USD = "DEXCHUS"
+FX_MXN_PER_USD = "DEXMXUS"
 # EXGEUS's last month (FRED, measured 2026-10-23): the mark gave way to the
 # euro, so the series has stopped and is read from its bake alone (19.3).
 FX_DEM_ENDED = pd.Timestamp("2001-12-01")
 # Every FRED series read here, for the bake (``bake.fred_baked_codes``).
 FX_SERIES = (FX_CAD_PER_USD, FX_USD_PER_GBP, FX_USD_PER_EUR, FX_DEM_PER_USD, FX_JPY_PER_USD, FX_USD_PER_AUD, FX_DKK_PER_USD, FX_NOK_PER_USD,
-             FX_KRW_PER_USD, FX_INR_PER_USD, FX_CNY_PER_USD)
+             FX_KRW_PER_USD, FX_INR_PER_USD, FX_CNY_PER_USD, FX_MXN_PER_USD)
 # Each currency's FRED series as ``us_data.fred_ahead`` takes them, (series, revised, stopped), those
 # ``_from_fred_history`` reads: asked together before they are read in turn (``fred_ahead_for``, batch 54.1).
 _FRED_SERIES_OF = {
@@ -158,6 +166,7 @@ _FRED_SERIES_OF = {
     "KRW": ((FX_KRW_PER_USD, False, None),),
     "INR": ((FX_INR_PER_USD, False, None),),
     "CNY": ((FX_CNY_PER_USD, False, None),),
+    "MXN": ((FX_MXN_PER_USD, False, None),),
     "AUD": ((FX_USD_PER_AUD, False, None),),
 }
 FX_FRED_TOGETHER = "FRED exchange rates, asked together"
@@ -167,7 +176,7 @@ FX_FRED_TOGETHER = "FRED exchange rates, asked together"
 # ``cdn_data.valet_group_download``), and only its days after FRED's last are read.
 VALET_FX_GROUP = "FX_RATES_DAILY"
 VALET_FX_COLUMNS = {"CAD": "FXUSDCAD", "EUR": "FXEURCAD", "GBP": "FXGBPCAD", "JPY": "FXJPYCAD", "AUD": "FXAUDCAD", "NOK": "FXNOKCAD",
-                    "KRW": "FXKRWCAD", "INR": "FXINRCAD", "CNY": "FXCNYCAD"}
+                    "KRW": "FXKRWCAD", "INR": "FXINRCAD", "CNY": "FXCNYCAD", "MXN": "FXMXNCAD"}
 VALET_FX_LOOKBACK_DAYS = 7
 # The currencies held to the euro that Valet has no rate of (decision 212: the krone), each one's price in euros taken
 # from its last days on FRED: so many of them, their median, so that one day's odd value (FRED's krone stood 1.4 % out on
@@ -216,9 +225,28 @@ def _listed(rows: list[tuple[str, float]]) -> pd.Series:
     return pd.Series([value for _date, value in rows], index=pd.DatetimeIndex([date for date, _value in rows]), dtype=float)
 
 
-@functools.cache
+# Banco de México's daily rate of the peso since 1954, by its id (``mx_data``) and its baked file's folder.
+_BANXICO, _BANXICO_PESOS_PER_DOLLAR = "banxico", "SF63528"
+
+
 def _older(currency: str) -> tuple[_Older, ...]:
     """Return ``currency``'s older sources, newest first, each to be read only where the ones before it have no rate yet.
+
+    The peso's (batch 14.3) is a data file, Banco de México's, read from its
+    bake alone: only its days before FRED's first are ever drawn. ⚠ From
+    1982-08 to 1991-11 Mexico had several rates at once; this is the "free"
+    one. The OECD's monthly mean differs from its own by 3.8 % on average to
+    1987 (39 % in 1982-08), by 0.4 % after (measured 2026-12-24).
+    """
+    if currency != "MXN":
+        return _older_lists(currency)
+    pesos = read_series(_BANXICO, _BANXICO_PESOS_PER_DOLLAR)
+    return () if pesos is None else (_Older(pesos.dropna(), f"Banco de México {_BANXICO_PESOS_PER_DOLLAR}"),)
+
+
+@functools.cache
+def _older_lists(currency: str) -> tuple[_Older, ...]:
+    """``currency``'s older sources among the baked lists (``_older``).
 
     Built once from the baked lists. A cross rate through the pound divides
     two values of the same month (M14 and M15 have every month they span).
@@ -287,6 +315,8 @@ def _from_fred(currency: str, on: pd.Timestamp) -> Rate | None:
         return _latest(FX_INR_PER_USD, on)
     if currency == "CNY":
         return _latest(FX_CNY_PER_USD, on)
+    if currency == "MXN":
+        return _latest(FX_MXN_PER_USD, on)
     if currency == "AUD":
         per_dollar = _latest(FX_USD_PER_AUD, on)
         return None if per_dollar is None else Rate(1.0 / per_dollar.value, per_dollar.dated, per_dollar.source)
@@ -421,6 +451,8 @@ def _from_fred_history(currency: str) -> list[pd.Series]:
         return [series(FX_INR_PER_USD)]
     if currency == "CNY":
         return [series(FX_CNY_PER_USD)]
+    if currency == "MXN":
+        return [series(FX_MXN_PER_USD)]
     if currency == "AUD":
         return [1.0 / series(FX_USD_PER_AUD)]
     raise ValueError(f"no exchange rate for {currency!r}")

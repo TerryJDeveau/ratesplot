@@ -101,6 +101,7 @@ DEFAULT_PER_CAPITA_YLIM = (1.0, 1_000_000.0)
 # The rupee's ten times (decision 264): India's debt, ₹295.5 trillion in 2026-Q2, was ₹0.7 trillion in 1981, so they lie
 # inside ₹100 billion to ₹1,000 trillion. The yuan's ten times too (decision 271): China's debt and GDP passed
 # CN¥100 trillion in 2020 to 2023, and were CN¥1.3 and 2.7 trillion when their figures begin.
+# The peso needs none (batch 14.3): from 1990 Mexico's debt, GDP and interest lie between MX$80 billion and MX$38 trillion.
 MACRO_YLIM_SCALES = {"JPY": 100.0, "KRW": 100.0, "INR": 10.0, "CNY": 10.0}
 
 # Yield axis (linear): padding is a fraction of the *displayed* span, clamped
@@ -1030,6 +1031,11 @@ CN_DEBT_COLUMN = "Total Chinese Debt (CNY)"
 CN_IMF_DEBT_COLUMN = "Chinese Debt, IMF Estimate (CNY)"
 CN_INTEREST_COLUMN = "TTM Chinese Interest Paid (CNY)"
 CN_BUDGET_INTEREST_COLUMN = "TTM Chinese General Budget Interest Paid (CNY)"
+# Mexico (batch 14.3): general government's debt from 2008, and before it the federal government's alone, a curve of its
+# own, as the UK's national debt is; the interest the federal government's throughout.
+MX_DEBT_COLUMN = "Total Mexican Debt (MXN)"
+MX_FEDERAL_DEBT_COLUMN = "Mexican Federal Debt (MXN)"
+MX_INTEREST_COLUMN = "TTM Mexican Federal Interest Paid (MXN)"
 
 # --payments[:LIST] (batch 23; Terry, 2026-10-24, decisions 61 and 62): the
 # money coming into a nation against the money going out, as two curves on the
@@ -1153,11 +1159,16 @@ COMPARE_MORTGAGE_TERMS = {
     "no": ("var", "floating rate"),
     # India (batch 14.3, decision 264): the one rate the Reserve Bank of India publishes of new housing loans.
     "in": ("new", "new loans"),
+    # Mexico (batch 14.3): the one rate Banco de México publishes, a mean of those lenders offer.
+    "mx": ("15", "15-year, offered"),
 }
 # The currency the amounts are compared in when no master currency is chosen
 # (--master, batch 30) and no base nation (decision 231, ``compare.compared_currency``): every nation's converted at
 # the End's rate.
 COMPARE_DEFAULT_CURRENCY = "USD"
+# A nation's curve that is not of what the comparison's measure is of the others', named in brackets after the nation's in
+# the legend, as each mortgage rate is: Mexico's interest, the federal government's alone (batch 14.3).
+COMPARE_IN_PART = {("interest", "mx"): "federal"}
 # Each nation's colour on the comparison chart: red for Canada and blue for
 # the U.S., the first two of matplotlib's cycle as they are of the yields';
 # purple for the UK, near-black for Germany, orange for France, green for Portugal, cyan for Italy, olive for Spain,
@@ -1170,12 +1181,13 @@ COMPARE_DEFAULT_CURRENCY = "USD"
 # light enough to stand off the dark ones and dark enough for a thin line: 21 from Japan's and the U.S.', the nearest),
 # ochre for India (decision 264, chosen the same way: 20 from the Netherlands', the nearest, 21 from France's; a light
 # coral 20 from Japan's shows a thin line less well), raspberry for China (decision 271, chosen the same way: 20 from
-# Denmark's, Japan's and Canada's, the nearest; a grey and a light coral, 3 and 1 farther, show a thin line less well). A
-# nation added later gets one.
+# Denmark's, Japan's and Canada's, the nearest; a grey and a light coral, 3 and 1 farther, show a thin line less well),
+# dark green for Mexico (batch 14.3, chosen the same way: 20 from Ireland's, the nearest, 21 from Finland's). A nation
+# added later gets one.
 COMPARE_COLOURS = {
     "cdn": "#d62728", "us": "#1f77b4", "uk": "#7b3fa0", "de": "#2b2b2b", "fr": "#ff7f0e", "pt": "#2ca02c", "it": "#17becf",
     "es": "#bcbd22", "nl": "#8c564b", "jp": "#e377c2", "au": "#d4a017", "fi": "#00695c",
-    "ie": "#606000", "dk": "#800040", "no": "#002060", "kr": "#9080f0", "in": "#a06000", "cn": "#e00070",
+    "ie": "#606000", "dk": "#800040", "no": "#002060", "kr": "#9080f0", "in": "#a06000", "cn": "#e00070", "mx": "#004000",
 }
 # The base nation (batch 26.3; Terry, 2026-11-12, decision 147: "a “Base
 # nation” option ... One of the nations should be “on” by default"): drawn
@@ -1401,6 +1413,7 @@ SERIES_KINDS = {
     "mortgage_dk": SeriesKind(MARKET, "month"),
     "mortgage_no": SeriesKind(MARKET, "month"),
     "mortgage_in": SeriesKind(MARKET, "month"),
+    "mortgage_mx": SeriesKind(MARKET, "month"),
     "inflation": SeriesKind(SMOOTH, "month"),  # a month's 12-month rise, taken from the price index
     # The right axis: stocks are moments, flows the sums of their windows.
     "debt": SeriesKind(SMOOTH, held=True),
@@ -1486,7 +1499,7 @@ PRICE_INDEX_BASES = {
     "us": "1982-84 = 100", "cdn": "2002 = 100", "uk": "2015 = 100", "de": "2020 = 100", "fr": "2025 = 100", "pt": "2025 = 100",
     "it": "2025 = 100", "es": "2025 = 100", "nl": "2025 = 100", "jp": "2020 = 100", "au": "Sep 2025 = 100",
     "fi": "2025 = 100", "ie": "2025 = 100", "dk": "2025 = 100",
-    "no": "2025 = 100", "kr": "2020 = 100", "in": "2024 = 100", "cn": "2010 = 100",
+    "no": "2025 = 100", "kr": "2020 = 100", "in": "2024 = 100", "cn": "2010 = 100", "mx": "2nd half of Jul 2018 = 100",
 }
 # The nations whose statistics office publishes a seasonally adjusted index
 # (--cpi:sa): every nation but the UK and France (Eurostat's harmonised index,
@@ -1530,9 +1543,12 @@ FX_COLOURS = {
     "KRW": "#e08080",  # the won: light coral (decision 260, chosen as the krone's was: 24 from the nearest, silver's)
     "INR": "#00c080",  # the rupee: emerald (decision 264, chosen as the won's was: 24 from the nearest, the U.S. dollar's)
     "CNY": "#20a0e0",  # the yuan: sky blue (decision 271, chosen as the won's was: 22 from the nearest, the krone's)
+    "MXN": "#604000",  # the peso: brown (batch 14.3, chosen as the won's was: 22 from the nearest, the euro's)
     "XAU": "#e6a800",  # gold and silver (54.14): their own, brighter than the Australian dollar's goldenrod; a metal's chart's one line too (54.44)
     "XAG": "#8a8a8a",
 }
+# FRED's first day of the peso's rate (DEXMXUS); before it Banco de México's own (``fx._older``).
+PESO_RATE_ON_FRED_FROM = pd.Timestamp("1993-11-08")
 FX_STYLE = {"linewidth": 1.5} | SERIES_KINDS["fx"].drawstyle
 FX_LABEL = "{other} per {reference}"  # the other currency's units per unit of the reference (decision 230)
 FX_TITLE = "Exchange Rate"
@@ -1559,7 +1575,9 @@ FX_REBASED_EACH = "First Date"
 # own prime rate.
 MORTGAGE_TERMS = {
     "30": (("us",), "30y"),
-    "15": (("us",), None),
+    # Mexico's too (batch 14.3): the mean of the rates lenders offer on a 15-year loan at a fixed rate, Banco de México's,
+    # monthly from 2004-12, none missing, ticked at the start; its legend says that they are offers.
+    "15": (("us", "mx"), None),
     "5": (("cdn",), "5y"),
     # The 3-year yield's colour (batch 9.3), which is the colour the 3-year
     # mortgage had as its own before Canada had a 3-year yield.
@@ -1645,7 +1663,7 @@ MORTGAGE_OWN_COLORS = {"15": "#556b2f", "prime": "#696969", "svr": "#696969", "t
 # 5-year's colour, and the UK tracker, as it shares the policy rate's.
 MORTGAGE_STYLE = {"linewidth": 1.5, "linestyle": "--"} | _one_drawstyle(
     "mortgage_us", "mortgage_cdn", "mortgage_cdn_history", "mortgage_uk", "mortgage_de", "mortgage_fr", "mortgage_pt", "mortgage_it", "prime",
-    "tracker", "mortgage_es", "mortgage_nl", "mortgage_fi", "mortgage_ie", "mortgage_dk", "mortgage_no", "mortgage_in",
+    "tracker", "mortgage_es", "mortgage_nl", "mortgage_fi", "mortgage_ie", "mortgage_dk", "mortgage_no", "mortgage_in", "mortgage_mx",
 )
 VARIABLE_MORTGAGE_STYLE = MORTGAGE_STYLE | {"linestyle": "-."}
 # The prime rate: dotted, a base rate rather than a mortgage of a term.
@@ -1678,7 +1696,7 @@ SPREAD_COMPARE_AXIS_LABEL = "Yield Spread (%)"
 # which the window and the page also show right of a nation's Top and Bottom
 # boxes (batch 18.1, Terry 2026-10-14: "a $ (or other national currency
 # symbol) drawn to the right of the Top/Bot value boxes").
-CURRENCY_SYMBOLS = {"CAD": "C$", "USD": "$", "GBP": "£", "EUR": "€", "JPY": "¥", "AUD": "A$", "DKK": "DKr", "NOK": "NKr", "KRW": "₩", "INR": "₹", "CNY": "CN¥", "XAU": "oz", "XAG": "oz"}
+CURRENCY_SYMBOLS = {"CAD": "C$", "USD": "$", "GBP": "£", "EUR": "€", "JPY": "¥", "AUD": "A$", "DKK": "DKr", "NOK": "NKr", "KRW": "₩", "INR": "₹", "CNY": "CN¥", "MXN": "MX$", "XAU": "oz", "XAG": "oz"}
 # Gold's and silver's symbol, a troy ounce, stands after the amount, "10.7B oz" (54.14; ``axes.format_currency``).
 SYMBOLS_AFTER = frozenset({"oz"})
 # The symbol a chart converted to another nation's currency writes its
@@ -1928,7 +1946,8 @@ NATIONS: tuple[Nation, ...] = (
     # Each nation's made-up real rates (batch 51.4 (b), decision 206): t5 to t30 where it has the nominal term and no
     # market real yield of it (Canada t5 t7 t10, Germany t20 t30, France, Japan and India all five, Portugal t5 t7 t10, Spain
     # and Australia t5 t10, Italy, the Netherlands, Finland, Ireland, Norway and South Korea t10; the U.S. and the UK none, and Denmark none,
-    # its central bank holding the krone to the euro with no inflation target of its own, nor China, whose has none), each from its nominal
+    # its central bank holding the krone to the euro with no inflation target of its own, nor China, whose has none; Mexico t5 alone,
+    # its real yields being of 10, 20 and 30 years), each from its nominal
     # term less its central bank's inflation target (ratesplot.targets). And after them, for every nation, i5 to i30 for each
     # nominal term of 5 to 30 years it has (batch 51.6, decision 209; _with_less_later), but China's i30, no 30-year
     # term of its yields being over before 2036.
@@ -2235,6 +2254,26 @@ NATIONS: tuple[Nation, ...] = (
         level_boxes=(("f", "Central"), ("m", "Local")),
         own_defaults=(
             ("mortgage_terms", ()),
+        ),
+    ),
+    # Mexico (batch 14.3): its own readers (ratesplot.mx_data), Banco de
+    # México's data service, by Terry's token or from the daily bake, FRED's
+    # series, the IMF's, and the World Bank's debt from its bake; named by
+    # --nations:mx (or mex), a value for it alone "--mx:max:12". Daily yields
+    # from 2003-05, the bills' to 2 years as published and the bonds' worked
+    # out from their daily prices, the real ones of 10, 20 and 30 years too;
+    # its spread 10y-1y, since its 2-year begins in 2022; the federal
+    # government, and the states and municipalities together ("n", all but the
+    # federal, is they); the overnight TIIE; the one mortgage rate ticked at
+    # the start.
+    Nation(
+        "mx", "Mexico", ("mx", "mex"),
+        _with_less_later("1m", "3m", "6m", "1y", "2y", "3y", "5y", "10y", "20y", "30y", "r10", "r20", "r30", "t5"), "Mexican",
+        shown_by_default=False, market_timezone="America/Mexico_City", currency="MXN", overnight_rate="TIIE",
+        level_boxes=(("f", "Federal"), ("p", "State & Municipal")), level_synonyms=(("n", "p"),),
+        own_defaults=(
+            ("mortgage_terms", ("15",)),
+            ("spread_pairs", (("10y", "1y"),)),
         ),
     ),
     # Gold and silver (54.13, 54.14; Terry, 2026-12-17 and 18), last: no nation (``Nation.metal``), named by ISO 4217's
@@ -3305,6 +3344,34 @@ CN = CountryMetadata(
     component_debt_title="{} Chinese Public Debt",
 )
 
+# Mexico (batch 14.3, ratesplot.mx_data).
+MX = CountryMetadata(
+    key="mx",
+    country_name="Mexico",
+    currency_prefix=CURRENCY_SYMBOLS["MXN"],
+    # The bills' (Cetes) and the bonds' (Mbonos, Udibonos).
+    yield_title="Mexican Government Yields",
+    title_nation="Mexican",
+    title_short="MEX",
+    debt_column=MX_DEBT_COLUMN,
+    debt_label="Mexican General Government Debt",
+    debt_title="Mexican General Government Debt",
+    # The federal government's alone, for the years before the general
+    # government's is published.
+    federal_debt_column=MX_FEDERAL_DEBT_COLUMN,
+    federal_debt_label="Mexican Federal Debt (pre-2008)",
+    federal_debt_title="Mexican Federal Debt",
+    # The federal government's financing cost: the states' and municipalities'
+    # interest, 5 to 11 % of it more, is published once a year.
+    interest_column=MX_INTEREST_COLUMN,
+    interest_label="TTM Federal Interest Paid",
+    interest_title="Federal Interest Outlays",
+    level_names=(("f", "Federal"), ("n", "State & Municipal"), ("p", "State & Municipal"), ("m", "Municipal")),
+    component_debt_label="{} Mexican Public Debt",
+    component_interest_label="{} TTM Interest Paid",
+    component_debt_title="{} Mexican Public Debt",
+)
+
 
 def _metal_metadata(key: str, currency: str) -> CountryMetadata:
     """A metal's words (54.14): its chart draws no amount, so the debt's and interest's columns name nothing; its currency words the amounts of a chart in it."""
@@ -3327,7 +3394,7 @@ def macro_column_kind(column: str) -> SeriesKind:
     """
     keys = {component_column(kind, letter): f"{kind}_{letter}" for kind in ("debt", "interest") for letter in COMPONENT_LETTERS}
     keys |= dict(zip(PAYMENTS_COLUMNS, _PAYMENTS_KEYS))
-    for metadata in (CDN, US, UK, DE, FR, PT, IT, ES, NL, JP, AU, FI, IE, DK, NO, KR, IN, CN):
+    for metadata in (CDN, US, UK, DE, FR, PT, IT, ES, NL, JP, AU, FI, IE, DK, NO, KR, IN, CN, MX):
         keys |= {metadata.debt_column: "debt", metadata.gdp_column: "gdp", metadata.interest_column: "interest"}
         if metadata.federal_debt_column is not None:
             keys[metadata.federal_debt_column] = "federal_debt"
@@ -3535,6 +3602,8 @@ class PlotConfig:
     show_in: bool = False
     # China's chart (batch 14.3): only when asked for (--nations:cn).
     show_cn: bool = False
+    # Mexico's chart (batch 14.3): only when asked for (--nations:mx).
+    show_mx: bool = False
     # Gold's and silver's boxes (54.14): the tick, kept while --fx is off; the chart is drawn while it is on (``draws``).
     show_xau: bool = False
     show_xag: bool = False

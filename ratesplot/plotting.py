@@ -101,6 +101,7 @@ from .config import (
     PAYMENTS_SHADING_LABELS,
     MIN_WINDOW_DAYS,
     MORTGAGE_LEGEND_ORDER,
+    MX,
     NOMINAL_YIELD_TERMS,
     POLICY_BAND_ALPHA,
     PRICE_INDEX_ADJUSTED_LABEL,
@@ -264,7 +265,7 @@ from .euro_data import (
     fetch_yields,
     series_earliest,
 )
-from . import au_data, cn_data, in_data, jp_data, kr_data
+from . import au_data, cn_data, in_data, jp_data, kr_data, mx_data
 from .de_data import MONTHS_BROKEN_ATTR
 from .uk_data import (
     YIELD_HISTORY_ATTR,
@@ -347,6 +348,7 @@ def inputs_earliest(key: str, config: PlotConfig) -> dict[str, pd.Timestamp]:
             "cdn": cdn_series_earliest, "us": us_series_earliest, "uk": uk_series_earliest,
             "de": de_series_earliest, "jp": jp_data.series_earliest, "au": au_data.series_earliest,
             "kr": kr_data.series_earliest, "in": in_data.series_earliest, "cn": cn_data.series_earliest,
+            "mx": mx_data.series_earliest,
         }[key](market)
     return drawn_inputs(earliest | first_days(key, config, earliest), config)
 
@@ -607,6 +609,8 @@ add_kr_yield_lines = partial(add_euro_yield_lines, key="kr")
 add_in_yield_lines = partial(add_euro_yield_lines, key="in")
 # China (batch 14.3): daily throughout, a longer holiday than ``DAILY_YIELD_GAP`` a break.
 add_cn_yield_lines = partial(add_euro_yield_lines, key="cn")
+# Mexico (batch 14.3): the auctions' monthly means as steps, a month without one a break, then daily.
+add_mx_yield_lines = partial(add_euro_yield_lines, key="mx")
 
 
 def add_stepped_yield_lines(
@@ -2539,6 +2543,47 @@ def prepare_cn(config: PlotConfig) -> tuple[pd.DataFrame, pd.DataFrame, list[Rat
     return yields, expressed, rates
 
 
+@_with_chart_end
+def prepare_mx(config: PlotConfig) -> tuple[pd.DataFrame, pd.DataFrame, list[RateCurve]]:
+    """Fetch and align all selected Mexican inputs, in the configured measure; return ``(yields, macro, rates)`` (batch 14.3, ``mx_data``).
+
+    As China's, but that all Banco de México's series of the chart are asked
+    for together, with Terry's token, or read from the daily bake without one
+    (``mx_data.chart_asked_together``). The World Bank's debts are from their
+    bake alone. The federal government's debt gives way to general
+    government's where that begins.
+    """
+    _require_start(config)
+    with mx_data.chart_asked_together(config, market_config("mx", config, quiet=True)):
+        _warn_no_yields("mx", config)
+        _note_gross_debt_drawn("mx", config)
+        warn_series_coverage(config.start, inputs_earliest("mx", config))
+        yields = with_made_up_rates(mx_data.fetch_yields(market_config("mx", config)), "mx", config)
+        rates = rate_curves("mx", yields, config)
+        warn_series_coverage(config.start, {curve.label: curve.first for curve in rates if not curve.spread})
+        if _levels_drawn("mx", config):
+            series = (mx_data.fetch_components(config), mx_data.fetch_gdp(config))
+        else:
+            series = (mx_data.fetch_debt(config), mx_data.fetch_gdp(config), mx_data.fetch_interest(config))
+        series += (_payments("mx", config),)
+        parts = [part for part in series if part is not None]
+        observed = {column: observed_through(part[column].dropna().index) for part in parts for column in part.columns}
+        history = pd.concat(parts, axis=1) if parts else pd.DataFrame()
+        aligned = align_macro(yields, series, config)
+        # The federal debt alone is kept only until general government's begins, as the UK's national debt is.
+        if MX.federal_debt_column in aligned.columns and MX.debt_column in aligned.columns:
+            aligned.loc[aligned[MX.debt_column].notna(), MX.federal_debt_column] = np.nan
+        macro = project_to_now(aligned, observed, config, history)
+        projection = _projection_notes(macro)
+        population, population_from = _population(mx_data.fetch_population() if config.per_capita or config.population else None, config)
+        yields.attrs[QUOTE_TIME_ATTR] = None
+        prices, prices_from = _consumer_prices("mx", config)
+        expressed = express(macro, config, MX, population, prices, None, prices_through=prices_from)
+        expressed.attrs.update(projection)
+        expressed.attrs[EXTRA_CURVES_ATTR] = _extra_curves("mx", config, population, population_from)
+    return yields, expressed, rates
+
+
 @dataclass(frozen=True)
 class Country:
     """Everything needed to produce one country's chart."""
@@ -2551,8 +2596,8 @@ class Country:
 
 
 # In drawing order (Canadian, then U.S., then the UK's, Germany's, France's, Portugal's, Italy's, Spain's, the
-# Netherlands', Japan's, Australia's, Finland's, Ireland's, Denmark's, Norway's, South Korea's, India's and
-# China's), as the command line always has.
+# Netherlands', Japan's, Australia's, Finland's, Ireland's, Denmark's, Norway's, South Korea's, India's, China's
+# and Mexico's), as the command line always has.
 COUNTRIES: tuple[Country, ...] = (
     Country("cdn", "show_cdn", CDN, prepare_cdn, add_canadian_yield_lines),
     Country("us", "show_us", US, prepare_us, add_us_yield_lines),
@@ -2572,6 +2617,7 @@ COUNTRIES: tuple[Country, ...] = (
     Country("kr", "show_kr", KR, prepare_kr, add_kr_yield_lines),
     Country("in", "show_in", IN, prepare_in, add_in_yield_lines),
     Country("cn", "show_cn", CN, prepare_cn, add_cn_yield_lines),
+    Country("mx", "show_mx", MX, prepare_mx, add_mx_yield_lines),
     # Gold and silver (54.14), last: drawn while --fx is on (``PlotConfig.draws``).
     Country("xau", "draws_xau", XAU, partial(prepare_metal, key="xau"), add_metal_yield_lines),
     Country("xag", "draws_xag", XAG, partial(prepare_metal, key="xag"), add_metal_yield_lines),
@@ -3110,5 +3156,6 @@ run_no = partial(run_euro_nation, "no")
 run_kr = partial(run_euro_nation, "kr")
 run_in = partial(run_euro_nation, "in")
 run_cn = partial(run_euro_nation, "cn")
+run_mx = partial(run_euro_nation, "mx")
 run_xau = partial(run_euro_nation, "xau")  # gold's and silver's (54.14), the same way
 run_xag = partial(run_euro_nation, "xag")
