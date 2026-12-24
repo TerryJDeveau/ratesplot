@@ -942,6 +942,11 @@ CASES: dict[str, list[str]] = {
     "cmp_metals": ["--na:ca,us,xau,xag", "--fx", "--com:fx", "--reg:8", "-l", "-s:2010"],
     "cmp_metals_debt": ["--na:ca,us,xag", "--com:debt", "--master:silver", "-l", "-s:1990"],
     "metals_not_drawn": ["--na:ca,xau", "--debt", "--com:debt", "--base:silver", "-s:2010"],
+    # 54.38 (10.1): gold and silver compared without the nations' own exchange rates: with the segments; against a
+    # base nation; the two against each other.
+    "cmp_metals_no_fx": ["--na:ca,us,gb,de,jp,xau,xag", "--com:fx", "--reg", "-l", "-s:2025"],
+    "cmp_metals_no_fx_base": ["--na:ca,jp,xau", "--com:fx", "--base:jp", "-l", "-s:2015"],
+    "cmp_metals_no_fx_ratio": ["--na:us,xau,xag", "--com:fx", "--base:gold", "-l", "-s:2000"],
 }
 
 

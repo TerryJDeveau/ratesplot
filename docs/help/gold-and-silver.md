@@ -1,6 +1,6 @@
 # Gold and silver
 
-The price of a troy ounce of gold, or of silver, in each currency of the nations ticked. Their two boxes stand after the nations' under Country selection and work as a nation's does: each ticked gives the metal a tab and a chart of its own. They act while [Exchange rates](?help=exchange-rates) is ticked under Curve selection, and are greyed, keeping their ticks, while it is not; their tabs are greyed with them, and the last other tab comes to the front. A metal has no yields, no debt and no prices of its own, so its chart holds the exchange rates alone, whatever the others draw.
+The price of a troy ounce of gold, or of silver, in each currency of the nations ticked. Their two boxes stand after the nations' under Country selection and work as a nation's does: each ticked gives the metal a tab and a chart of its own. They act while [Exchange rates](?help=exchange-rates) is ticked under Curve selection, or while Exchange rates is the measure of the [Compare tab](?help=compare), whose chart a metal ticked then joins; with neither they are greyed, keeping their ticks. Their own tabs wait on the first alone: greyed while it is not ticked, the last other tab then coming to the front. A metal has no yields, no debt and no prices of its own, so its chart holds the exchange rates alone, whatever the others draw.
 
 ## The chart
 
@@ -16,7 +16,9 @@ With gold or silver as the master, every nation's debt, GDP, interest and balanc
 
 ## On the Compare tab
 
-Under Base nation, "Gold (troy oz)" and "Silver (troy oz)" stand after the nations. They are bases of the Exchange rates measure alone, and greyed for any other: each currency's price of an ounce, set to 100 on its first date in the chart, so the chart shows which currencies have lost most against the metal. A metal ticked under Country selection is compared as a currency is.
+Under Base nation, "Gold (troy oz)" and "Silver (troy oz)" stand after the nations. They are bases of the Exchange rates measure alone, and greyed for any other: each currency's price of an ounce, set to 100 on its first date in the chart, so the chart shows which currencies have lost most against the metal.
+
+A metal ticked under Country selection is compared as a currency is, whether or not Exchange rates is ticked under Curve selection: "oz Gold per USD", the ounces a dollar buys, set to 100 on its first date in the chart. It reads as every other line there does: a falling line is gold gaining value against the dollar, as a falling "CAD per USD" is the Canadian dollar gaining. For the metal's price itself, rising as gold gains, make it the base, or open its own tab.
 
 ## Where the prices come from
 
@@ -33,4 +35,4 @@ The program keeps a copy of every one of these, renewed each day, so a source th
 
 ## On the command line
 
-`--nations:ca,us,xau,xag --fx`, by the metals' codes or as `gold` and `silver`; without `--fx` they are ticked but not drawn. `--xau:top:5000` and `--xau:bottom:500` set gold's price axis. `--master:XAU` (or `gold`) draws the amounts in ounces while gold is among the nations named, and `--compare:fx --base:gold` compares the currencies against it.
+`--nations:ca,us,xau,xag --fx`, by the metals' codes or as `gold` and `silver`; without `--fx` their charts are not drawn. With `--compare:fx` they are curves on the comparison chart, `--fx` or not. `--xau:top:5000` and `--xau:bottom:500` set gold's price axis. `--master:XAU` (or `gold`) draws the amounts in ounces while gold is among the nations named, and `--compare:fx --base:gold` compares the currencies against it.

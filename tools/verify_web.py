@@ -1697,6 +1697,16 @@ def check_metals(check: Check) -> None:
     at = new_page("--na:ca,us --com:fx --base:gold -s:2015 --e:2026-09-01")
     title = web.export.as_plain(at.session_state[web._DRAWING].figures["compare"]._suptitle.get_text())
     check("gold the base from the address", title == "CAD & USD per Troy Ounce of Gold" and not at.checkbox(key="choice:base-nation:xag").disabled, title)
+    # 54.38 (Terry, 2026-12-23): the exchange rates compared, the nations' own off.
+    greyed_now = {}
+    for compared in ("debt", "fx"):
+        at = new_page(f"--na:ca,us --debt --com:{compared} -s:2015 --e:2026-09-01")
+        greyed_now[compared] = [at.checkbox(key=f"flag:{name}").disabled for name in ("gold", "silver")]
+    check("the boxes greyed while debt is compared, live while the exchange rates are", greyed_now == {"debt": [True, True], "fx": [False, False]}, greyed_now)
+    at.checkbox(key="flag:gold").check()
+    at.run()
+    check("gold ticked: a curve among those compared, its own tab greyed", not at.exception and curves("compare") == ["CAD per USD", "oz Gold per USD"]
+          and ":gray[*Gold*]" in titles() and "--fx" not in address(at), (curves("compare"), titles(), address(at)))
 
 
 def check_batch5437(check: Check) -> None:

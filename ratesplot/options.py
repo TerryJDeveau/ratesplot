@@ -1317,12 +1317,12 @@ OPTIONS: tuple[Option, ...] = (
     # 54.14 (Terry, 2026-12-18): gold and silver, boxes like the nations', greyed unless the exchange rates are drawn.
     Option(
         "gold", Kind.SWITCH, ("show_xau",), "country", "--nations:xau",
-        "gold's chart, its price in each currency\n(only when named, and with --fx)",
+        "gold's chart, its price in each currency\n(only when named, and with --fx); with\n--compare:fx, a curve on that chart too",
         names=("gold",), shortest=3, label="Gold", command_line=False, topic="gold-and-silver",
     ),
     Option(
         "silver", Kind.SWITCH, ("show_xag",), "country", "--nations:xag",
-        "silver's chart, its price in each currency\n(only when named, and with --fx)",
+        "silver's chart, its price in each currency\n(only when named, and with --fx); with\n--compare:fx, a curve on that chart too",
         names=("silver",), shortest=3, label="Silver", command_line=False, topic="gold-and-silver",
     ),
     # The same by the nations' codes, for when there are more than two
@@ -1331,7 +1331,7 @@ OPTIONS: tuple[Option, ...] = (
     # control: the window and the page show the switches.
     Option(
         "nations", Kind.VALUE, (), "country", "--nations:LIST / --na:LIST",
-        "the charts of these nations only, by\ncode: ca or cdn, us, gb or uk, de, ger\nor deu, fr or fra, pt or prt, it or ita,\nes or esp, nl or nld, jp or jpn, au or\naus, fi or fin, ie or irl, dk or dnk,\nno or nor (--nations:ca,us,gb,de); the\nonly way to name the UK's, Germany's,\nFrance's, Portugal's, Italy's, Spain's,\nthe Netherlands', Japan's, Australia's,\nFinland's, Ireland's, Denmark's and\nNorway's; and with --fx xau or gold, xag or\nsilver, the metal's price in each currency",
+        "the charts of these nations only, by\ncode: ca or cdn, us, gb or uk, de, ger\nor deu, fr or fra, pt or prt, it or ita,\nes or esp, nl or nld, jp or jpn, au or\naus, fi or fin, ie or irl, dk or dnk,\nno or nor (--nations:ca,us,gb,de); the\nonly way to name the UK's, Germany's,\nFrance's, Portugal's, Italy's, Spain's,\nthe Netherlands', Japan's, Australia's,\nFinland's, Ireland's, Denmark's and\nNorway's; and with --fx xau or gold, xag or\nsilver, the metal's price in each currency;\nwith --compare:fx, a curve on that chart",
         names=("nations",), shortest=2, parse=parse_nations, in_gui=False,
     ),
     # Batch 26 (Terry, 2026-11-11, decision 146: "Let's try your proposals. It
@@ -3123,6 +3123,12 @@ def _compared_measure(payloads: Mapping[str, str]) -> str | None:
         return parse_compare_measure(text)[0] if text else DEFAULT_COMPARE_MEASURES[0]
     except ValueError:
         return None
+
+
+def rates_compared(payloads: Mapping[str, str], flags: Mapping[str, bool]) -> bool:
+    """Whether these choices compare the exchange rates (--compare:fx), as ``PlotConfig.compares_rates`` says of a configuration."""
+    measure = _compared_measure(payloads) if flags.get("compare", False) else None
+    return measure is not None and compare_kind(measure) == "fx"
 
 
 def compare_unit_idle_reasons(payloads: Mapping[str, str], flags: Mapping[str, bool]) -> dict[str, str]:

@@ -539,6 +539,8 @@ CASES: list[list[str]] = [
     ["--agg:market"], ["--jp:agg:market"], ["--jpn:aggregate:gross,market"], ["--aus:agg:market,gross"], ["--agg:market,net,gross"],
     ["--jp:agg:net"], ["--uk:agg:market"], ["--cdn:agg:market"], ["--agg:mark"], ["--na:jp", "--agg:market", "--d:f"],
     ["--na:jp,au", "--jp:agg:market", "--no-debt"],
+    # 54.38: gold and silver compared without --fx, with it, and with a metal the base.
+    ["--na:ca,us,xau", "--com:fx"], ["--na:ca,us,xau,xag", "--com:fx", "--fx"], ["--na:us,xau,xag", "--com:fx", "--base:gold"],
 ]
 
 
