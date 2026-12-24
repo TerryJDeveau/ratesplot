@@ -1420,7 +1420,7 @@ SERIES_KINDS = {
     "federal_debt": SeriesKind(SMOOTH, held=True),
     "net_debt": SeriesKind(SMOOTH, held=True),
     "market_debt": SeriesKind(SMOOTH, held=True),
-    "imf_debt": SeriesKind(SMOOTH, held=True),
+    "second_debt": SeriesKind(SMOOTH, held=True),
     "gdp": SeriesKind(SMOOTH, "12 months"),
     "interest": SeriesKind(SMOOTH, "12 months"),
     "central_interest": SeriesKind(SMOOTH, "12 months"),  # South Korea's before 2007 (decision 260), China's before 2018
@@ -2386,8 +2386,8 @@ MACRO_PLOT_STYLES = {
     # debt at face value as the UK's net is beside its gross, so in its style:
     # no nation has both.
     "market_debt": {"color": "#708090", "linewidth": 2.5},
-    # China's debt as the IMF estimates it, beside the official one, the same.
-    "imf_debt": {"color": "#708090", "linewidth": 2.5},
+    # A nation's second debt beside its first, the same: China's as the IMF estimates it.
+    "second_debt": {"color": "#708090", "linewidth": 2.5},
     # The balance of payments (batch 23): money in and money out, in colours
     # no other right-axis curve has (debt black, GDP dark green, interest dark
     # red, net debt slate, the levels blue, brown, orange and teal), solid, so
@@ -2584,12 +2584,14 @@ class CountryMetadata:
     market_debt_label: str = ""
     market_debt_title: str = ""
     market_debt_alone_title: str = ""
-    # The debt as the IMF's staff estimate it, drawn with the debt curve when
-    # chosen (China's, decision 272; None: no such curve), its titles as net debt's.
-    imf_debt_column: str | None = None
-    imf_debt_label: str = ""
-    imf_debt_title: str = ""
-    imf_debt_alone_title: str = ""
+    # A second debt of a nation's own, drawn with the debt curve when chosen by
+    # its word in DEBT_AGGREGATES (China's as the IMF's staff estimate it, "imf",
+    # decision 272; None: no such curve), its titles as net debt's.
+    second_debt: str = ""
+    second_debt_column: str | None = None
+    second_debt_label: str = ""
+    second_debt_title: str = ""
+    second_debt_alone_title: str = ""
     # The word the title phrases name the nation by, its adjective
     # ("Canadian", "German"; "US" and "UK" as they are), kept only in a
     # title's first phrase (batch 21, title_for). Terry, 2026-10-22 (batch
@@ -2689,9 +2691,9 @@ class CountryMetadata:
             # As net debt is (batch 54.37): chosen with the debt curve, listed after the debt at face value.
             market = config.include_debt and "market" in aggregates
             specs.insert(1, ("market_debt", market, self.market_debt_column, self.market_debt_label))
-        if self.imf_debt_column is not None:
-            # The same (decision 272): listed after the official debt.
-            specs.insert(1, ("imf_debt", config.include_debt and "imf" in aggregates, self.imf_debt_column, self.imf_debt_label))
+        if self.second_debt_column is not None:
+            # The same (decision 272): listed after the nation's first.
+            specs.insert(1, ("second_debt", config.include_debt and self.second_debt in aggregates, self.second_debt_column, self.second_debt_label))
         if self.federal_debt_column is not None:
             # Chosen with gross debt, whose years before it it covers; listed
             # straight after it. Without the aggregate it is named by its
@@ -2795,7 +2797,7 @@ class CountryMetadata:
             # Beside gross debt "Net Debt"; without it, named whole (batch 10.4).
             "net_debt": self.net_debt_title if "debt" in drawn else self.net_debt_alone_title,
             "market_debt": self.market_debt_title if "debt" in drawn else self.market_debt_alone_title,
-            "imf_debt": self.imf_debt_title if "debt" in drawn else self.imf_debt_alone_title,
+            "second_debt": self.second_debt_title if "debt" in drawn else self.second_debt_alone_title,
             "gdp": self.gdp_title,
             "interest": self.interest_title,
             "central_interest": self.central_interest_title,
@@ -2817,7 +2819,7 @@ class CountryMetadata:
         templates = {"debt": self.component_debt_title, "interest": self.component_interest_title}
         # The phrases that name the nation: the yields' and the debt's.
         naming = {yield_phrase, self.debt_title, self.federal_debt_title} | (
-            {self.net_debt_alone_title, self.market_debt_alone_title, self.imf_debt_alone_title} - {""})
+            {self.net_debt_alone_title, self.market_debt_alone_title, self.second_debt_alone_title} - {""})
         if len(split) == 2 and names["debt"] == names["interest"]:
             both = templates["debt"].format(names["debt"]).strip() + " and " + templates["interest"].format("").strip()
             naming.add(both)
@@ -3328,10 +3330,11 @@ CN = CountryMetadata(
     debt_column=CN_DEBT_COLUMN,
     debt_label="Chinese General Government Debt (official)",
     debt_title="Chinese General Government Debt",
-    imf_debt_column=CN_IMF_DEBT_COLUMN,
-    imf_debt_label="Chinese General Government Debt (IMF estimate)",
-    imf_debt_title="Debt by the IMF's Estimate",
-    imf_debt_alone_title="Chinese General Government Debt by the IMF's Estimate",
+    second_debt="imf",
+    second_debt_column=CN_IMF_DEBT_COLUMN,
+    second_debt_label="Chinese General Government Debt (IMF estimate)",
+    second_debt_title="Debt by the IMF's Estimate",
+    second_debt_alone_title="Chinese General Government Debt by the IMF's Estimate",
     interest_column=CN_INTEREST_COLUMN,
     interest_label="TTM Interest Paid",
     # Without what local governments pay on their special debt, known from 2018.
@@ -3404,8 +3407,8 @@ def macro_column_kind(column: str) -> SeriesKind:
             keys[metadata.net_debt_column] = "net_debt"
         if metadata.market_debt_column is not None:
             keys[metadata.market_debt_column] = "market_debt"
-        if metadata.imf_debt_column is not None:
-            keys[metadata.imf_debt_column] = "imf_debt"
+        if metadata.second_debt_column is not None:
+            keys[metadata.second_debt_column] = "second_debt"
     assert column in keys, f"{column!r} has no kind in SERIES_KINDS"
     return SERIES_KINDS[keys[column]]
 

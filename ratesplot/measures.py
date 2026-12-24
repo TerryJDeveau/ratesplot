@@ -264,9 +264,9 @@ def _rows_on(macro: pd.DataFrame, columns: list[str], dates: pd.DatetimeIndex, c
 
 
 def _debt_and_interest_columns(macro: pd.DataFrame, metadata: CountryMetadata) -> list[str]:
-    """The amounts other than GDP present in ``macro``: the aggregates, federal debt alone, net debt, debt at market value or by the IMF's estimate, central government's interest alone, each level, and the balance of payments' pair (batch 23)."""
+    """The amounts other than GDP present in ``macro``: the aggregates, federal debt alone, net debt, debt at market value, a nation's second debt, central government's interest alone, each level, and the balance of payments' pair (batch 23)."""
     candidates = [metadata.debt_column, metadata.federal_debt_column, metadata.net_debt_column, metadata.market_debt_column,
-                  metadata.imf_debt_column, metadata.interest_column, metadata.central_interest_column] + [
+                  metadata.second_debt_column, metadata.interest_column, metadata.central_interest_column] + [
         component_column(kind, letter) for kind in ("debt", "interest") for letter in COMPONENT_LETTERS
     ] + list(PAYMENTS_COLUMNS)
     return [column for column in candidates if column is not None and column in macro.columns]

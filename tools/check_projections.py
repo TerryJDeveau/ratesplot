@@ -429,7 +429,7 @@ def main() -> int:
     check("... and goes on at its pace, not held level", not grown.attrs[latest.LEVEL_ATTR] and grown[CDN.debt_column].iloc[-1] > growing.iloc[-1] * 1.02
           and "its pace over the year before" in printed.getvalue(), printed.getvalue())
     check("a debt at every level, gross or net, and nothing else, may be held level",
-          {key for key, kind in SERIES_KINDS.items() if kind.is_debt} == {"debt", "federal_debt", "net_debt", "market_debt", "imf_debt", *(f"debt_{letter}" for letter in COMPONENT_LETTERS)},
+          {key for key, kind in SERIES_KINDS.items() if kind.is_debt} == {"debt", "federal_debt", "net_debt", "market_debt", "second_debt", *(f"debt_{letter}" for letter in COMPONENT_LETTERS)},
           sorted(key for key, kind in SERIES_KINDS.items() if kind.is_debt))
     for by, level in ((0.10, True), (0.045, True), (0.035, False)):
         jumpy, swinging = moving(by), moving(by) * 3  # the same moves as a debt and as a GDP, which keeps its pace

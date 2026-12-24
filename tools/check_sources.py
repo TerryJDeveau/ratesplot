@@ -1402,7 +1402,7 @@ def _cn_joins(_config: PlotConfig) -> tuple[pd.Timestamp | None, str]:
     notes.append(f"lending rate: {benchmark.iloc[-1]:g} % to {prime.iloc[0]:g} % at {prime.index[0]:%Y-%m-%d}; the longest stretch without a day {gaps.max().days} days, to {after:%Y-%m-%d}, "
                  f"{prime.loc[: after - pd.Timedelta(days=1)].iloc[-1]:g} % before and {prime[after]:g} % after")
     debts = cn_data.fetch_debt(replace(_config, include_debt=True, debt_aggregates=("gross", "imf")))
-    ratio = (debts[CN.imf_debt_column] / debts[CN.debt_column]).dropna()
+    ratio = (debts[CN.second_debt_column] / debts[CN.debt_column]).dropna()
     ratio = ratio.loc[ratio.index.month == 12]
     notes.append(f"debt: the IMF's estimate over the official one at {len(ratio)} year ends, {ratio.min():.2f} to {ratio.max():.2f}, {ratio.iloc[-1]:.2f} at the last")
     flows = imf_data.imf_frame(imf_data.IMF_BOP_FLOW, list(imf_data.imf_payments_keys("CHN")))
@@ -1430,7 +1430,7 @@ def _cn_checks() -> tuple[Check, ...]:
         Check("cn_official_debt", "Chinese official debt, central and local government (quarters' ends)", CN_OFFICIAL_DEBT,
               _cn_column(cn_data.fetch_debt, CN.debt_column, include_debt=True, debt_aggregates=("gross",))),
         Check("fred_cn_debt", "FRED QCNGANXDCA Chinese general government debt, the IMF's estimate (the BIS's, quarterly)", BIS_CREDIT,
-              _cn_column(cn_data.fetch_debt, CN.imf_debt_column, include_debt=True, debt_aggregates=("imf",))),
+              _cn_column(cn_data.fetch_debt, CN.second_debt_column, include_debt=True, debt_aggregates=("imf",))),
         Check("imf_cn_gdp", "IMF QNEA Chinese GDP (four quarters' sums)", QUARTERLY, _cn_column(cn_data.fetch_gdp, GDP_COLUMN)),
         Check("cn_interest", "Chinese interest paid: the IMF's, the yearbook's typed by hand (its new table each autumn) and the ministry's (yearly)", ANNUAL,
               _cn_column(cn_data.fetch_interest, CN.interest_column, include_interest=True)),
