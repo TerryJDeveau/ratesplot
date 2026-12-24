@@ -1861,7 +1861,7 @@ def bis_get(
     *,
     timeout: int = HTTP_TIMEOUT_SECONDS,
 ) -> requests.Response:
-    """GET a BIS data API URL (``no_data.bis_download``, batch 14.3), asked once more and cached as the others are."""
+    """GET a BIS data API URL (``no_data.bis_download``, batch 14.3) or its bulk file (``no_data.bis_bulk_download``), asked once more and cached as the others are."""
     response = _session_get(NO_SESSION, "bis", url, params, timeout=timeout)
     assert response is not None  # only missing_ok returns None
     return response

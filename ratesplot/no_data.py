@@ -33,26 +33,35 @@ for the policy rate's last two months and the mortgage rates' last two years
 """
 from __future__ import annotations
 
+import csv
 import io
 import json
+import zipfile
+from collections.abc import Iterable
 
 import pandas as pd
 
 from .baked import frame_with_recent_part, with_recent_part
-from .config import BIS_DATA_URL, DATE_COLUMN, RECENT_PART_REVISED, RECENT_PART_UNREVISED, SSB_TABLE_URL
+from .config import BIS_BULK_URL, BIS_DATA_URL, DATE_COLUMN, RECENT_PART_REVISED, RECENT_PART_UNREVISED, SSB_TABLE_URL
 from .http import bis_get, ssb_post
 
-# The BIS's baked file, ``ratesplot/data/bis/WS_CBPOL.D.NO.csv``: its flow and key.
+# The BIS's baked files, ``ratesplot/data/bis/WS_CBPOL.D.NO.csv``: their flow, and Norway's key, its frequency (D, daily)
+# and its reference area.
 BIS_BAKED_SOURCE = "bis"
 BIS_POLICY_FLOW = "WS_CBPOL"
 BIS_POLICY_KEY = "D.NO"
-BIS_POLICY_CODE = f"{BIS_POLICY_FLOW}.{BIS_POLICY_KEY}"
+
+
+def bis_code(key: str) -> str:
+    """The baked file's name of the BIS's policy rate ``key`` ("D.NO"): "WS_CBPOL.D.NO"."""
+    return f"{BIS_POLICY_FLOW}.{key}"
+
+
+BIS_POLICY_CODE = bis_code(BIS_POLICY_KEY)
 # The first day of the deposit facility rate in the BIS's series; the credit facility rate before it.
 DEPOSIT_RATE_FROM = pd.Timestamp("1993-06-11")
-# The columns of the BIS's CSV (``detail=dataonly``) and the values of its two codes for this series.
+# The columns of the BIS's CSV (``detail=dataonly``): the two codes of a series' key, then its days.
 _BIS_COLUMNS = ("FREQ", "REF_AREA", "TIME_PERIOD", "OBS_VALUE")
-_BIS_FREQUENCY = "D"
-_BIS_AREA = "NO"
 
 # Statistics Norway's baked files, ``ratesplot/data/ssb/10748.CODE.csv``, one a band: its table, and each band's code of
 # the table's variable "fixed interest period" (Rentebinding), by ``config.MORTGAGE_TERMS`` key.
@@ -76,8 +85,8 @@ def ssb_code(term: str) -> str:
 SSB_SERIES_READ = tuple(ssb_code(term) for term in SSB_MORTGAGE_BANDS)
 
 
-def parse_bis_csv(text: str) -> pd.Series:
-    """Return the BIS's daily policy rate of Norway from its CSV: each day dated by itself, in percent, a day without a rate left out.
+def parse_bis_csv(text: str, key: str = BIS_POLICY_KEY) -> pd.Series:
+    """Return the BIS's daily policy rate ``key`` (Norway's) from its CSV: each day dated by itself, in percent, a day without a rate left out.
 
     The columns ``FREQ,REF_AREA,TIME_PERIOD,OBS_VALUE``, the day as
     ``2026-12-09``, ``NaN`` for none. Another series, or other columns, is an
@@ -85,33 +94,72 @@ def parse_bis_csv(text: str) -> pd.Series:
     """
     frame = pd.read_csv(io.StringIO(text.lstrip("\ufeff")), dtype={"FREQ": str, "REF_AREA": str, "TIME_PERIOD": str})
     if tuple(frame.columns) != _BIS_COLUMNS:
-        raise ValueError(f"expected the BIS's {BIS_POLICY_CODE} as CSV, its columns {list(_BIS_COLUMNS)}, found {list(frame.columns)}")
-    other = frame.loc[(frame["FREQ"] != _BIS_FREQUENCY) | (frame["REF_AREA"] != _BIS_AREA)]
+        raise ValueError(f"expected the BIS's {bis_code(key)} as CSV, its columns {list(_BIS_COLUMNS)}, found {list(frame.columns)}")
+    frequency, area = key.split(".")
+    other = frame.loc[(frame["FREQ"] != frequency) | (frame["REF_AREA"] != area)]
     if not other.empty:
-        raise ValueError(f"expected the BIS's {BIS_POLICY_CODE}, found {other.iloc[0]['FREQ']}.{other.iloc[0]['REF_AREA']}")
+        raise ValueError(f"expected the BIS's {bis_code(key)}, found {other.iloc[0]['FREQ']}.{other.iloc[0]['REF_AREA']}")
     values = pd.to_numeric(frame["OBS_VALUE"], errors="raise")
     series = pd.Series(values.to_numpy(dtype=float), index=pd.DatetimeIndex(pd.to_datetime(frame["TIME_PERIOD"], format="%Y-%m-%d"), name=DATE_COLUMN))
-    return series.dropna().sort_index().rename(BIS_POLICY_CODE)
+    return series.dropna().sort_index().rename(bis_code(key))
 
 
-def bis_download(start: pd.Timestamp | None = None) -> pd.Series:
-    """Ask the BIS for Norway's daily policy rate (``parse_bis_csv``), from ``start`` or whole."""
+def bis_download(start: pd.Timestamp | None = None, key: str = BIS_POLICY_KEY) -> pd.Series:
+    """Ask the BIS for the daily policy rate ``key``, Norway's unless another's is given (``parse_bis_csv``), from ``start`` or whole."""
     params = {"format": "csv", "detail": "dataonly"}
     if start is not None:
         params["startPeriod"] = f"{start:%Y-%m-%d}"
-    answer = bis_get(BIS_DATA_URL.format(flow=BIS_POLICY_FLOW, key=BIS_POLICY_KEY), params)
-    series = parse_bis_csv(answer.content.decode("utf-8-sig"))
+    answer = bis_get(BIS_DATA_URL.format(flow=BIS_POLICY_FLOW, key=key), params)
+    series = parse_bis_csv(answer.content.decode("utf-8-sig"), key)
     return series if start is None else series.loc[series.index >= start]
+
+
+def parse_bis_bulk(content: bytes, keys: Iterable[str]) -> dict[str, pd.Series]:
+    """Return the BIS's daily policy rates ``keys`` from its bulk file of the flow (``config.BIS_BULK_URL``), as ``parse_bis_csv`` gives them: each day dated by itself, in percent, a day without a rate left out.
+
+    A zip of one CSV: a header of the series' attributes, ``FREQ`` and
+    ``REF_AREA`` among them, then every period, months and days alike; a row
+    a series, empty where it has no such period, ``NaN`` for a day without a
+    rate. A key the file lacks, or gives no rate of, is an error.
+    """
+    with zipfile.ZipFile(io.BytesIO(content)) as archive:
+        (name,) = archive.namelist()
+        with archive.open(name) as file:
+            rows = csv.reader(io.TextIOWrapper(file, "utf-8-sig"))
+            header = next(rows)
+            if not {"FREQ", "REF_AREA"} <= set(header):
+                raise ValueError(f"expected the BIS's bulk file of {BIS_POLICY_FLOW}, its columns FREQ and REF_AREA among them, found {header[:8]}")
+            frequency, area = header.index("FREQ"), header.index("REF_AREA")
+            wanted = {tuple(key.split(".")): key for key in keys}
+            found = {wanted[(row[frequency], row[area])]: row for row in rows if (row[frequency], row[area]) in wanted}
+    rates = {}
+    for key in wanted.values():
+        if key not in found:
+            raise ValueError(f"the BIS's bulk file of {BIS_POLICY_FLOW} has no series {key}")
+        days = {day: float(value) for day, value in zip(header, found[key]) if day[:4].isdigit() and value not in ("", "NaN")}
+        if not days:
+            raise ValueError(f"the BIS's bulk file of {BIS_POLICY_FLOW} gives no rate of {key}")
+        index = pd.DatetimeIndex(pd.to_datetime(list(days), format="%Y-%m-%d"), name=DATE_COLUMN)
+        rates[key] = pd.Series(list(days.values()), index=index, dtype=float).sort_index().rename(bis_code(key))
+    return rates
+
+
+def bis_bulk_download(keys: Iterable[str]) -> dict[str, pd.Series]:
+    """Ask the BIS for its bulk file of policy rates, 285 KB, and return the daily series ``keys`` (``parse_bis_bulk``): for the bake alone, when the API fails."""
+    return parse_bis_bulk(bis_get(BIS_BULK_URL.format(flow=BIS_POLICY_FLOW)).content, keys)
+
+
+def bis_policy_series(key: str) -> pd.Series:
+    """Return the BIS's daily policy rate ``key``: its bake, then the last two months asked (``baked.with_recent_part``): rates set, not revised."""
+    return with_recent_part(BIS_BAKED_SOURCE, bis_code(key), f"BIS {BIS_POLICY_FLOW} {key}", lambda start: bis_download(start, key), RECENT_PART_UNREVISED)
 
 
 def policy_rates() -> tuple[pd.Series, pd.Series]:
     """Return Norges Bank's credit facility rate, 1986-03-03 to 1993-06-10, and its deposit facility rate from 1993-06-11, as the BIS joins them.
 
-    The bake, then the last two months asked (``baked.with_recent_part``):
-    rates set, not revised.
+    The bake, then the last two months asked (``bis_policy_series``).
     """
-    values = with_recent_part(BIS_BAKED_SOURCE, BIS_POLICY_CODE, f"BIS {BIS_POLICY_FLOW} {BIS_POLICY_KEY}", bis_download, RECENT_PART_UNREVISED)
-    values = values.dropna()
+    values = bis_policy_series(BIS_POLICY_KEY).dropna()
     return values.loc[values.index < DEPOSIT_RATE_FROM], values.loc[values.index >= DEPOSIT_RATE_FROM]
 
 

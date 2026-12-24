@@ -240,10 +240,13 @@ from .metals import (
 from .no_data import (
     BIS_BAKED_SOURCE,
     BIS_POLICY_CODE,
+    BIS_POLICY_FLOW,
+    BIS_POLICY_KEY,
     SSB_BAKED_SOURCE,
     SSB_MORTGAGE_BANDS,
     SSB_MORTGAGE_TABLE,
     SSB_SERIES_READ,
+    bis_bulk_download,
     bis_download,
     ssb_code,
     ssb_download,
@@ -3938,9 +3941,19 @@ def bake_treasury_history(folder: Path | None = None, *, accept_withdrawn: bool 
                              comment, folder, accept_withdrawn)
 
 
+# The BIS's daily policy rates read, by their baked files' names: each one's key, its title in the BIS's words, and its
+# file's comment on whose figures they are and what the BIS joins in them (its notes, read 2026-12-15).
+_BIS_POLICY_RATES = {
+    BIS_POLICY_CODE: (
+        BIS_POLICY_KEY, "Central bank policy rates - Norway - Daily - End of period", "Norges Bank's figures",
+        "From 1993-06-11 the deposit facility rate, from 1986-03-03 to 1993-06-10 the credit facility rate (the BIS's note).",
+    ),
+}
+
+
 def bis_baked_codes() -> list[str]:
     """The names of the BIS's baked files: Norway's policy rate (``no_data.BIS_POLICY_CODE``)."""
-    return [BIS_POLICY_CODE]
+    return list(_BIS_POLICY_RATES)
 
 
 def bake_bis_history(folder: Path | None = None, *, accept_withdrawn: bool = False) -> list[SeriesBake]:
@@ -3950,20 +3963,37 @@ def bake_bis_history(folder: Path | None = None, *, accept_withdrawn: bool = Fal
     ``accept_withdrawn``, what is printed and returned). As
     ``no_data.parse_bis_csv`` reads it: each day dated by itself, in percent,
     a day without a rate left out.
+
+    A series its API does not give is read from the BIS's bulk file of the
+    flow (``no_data.bis_bulk_download``), the same figures on another host, and
+    a line says so; the file is asked for once. Where it ends before the bake
+    does, the bake's days after its last are kept.
     """
     print("Baking the BIS's series …")
+    bulk: list[dict[str, pd.Series]] = []
+
+    def download(code: str) -> pd.Series:
+        key = _BIS_POLICY_RATES[code][0]
+        try:
+            return bis_download(key=key)
+        except Exception as exc:
+            print(f"  {code}: the BIS's API failed ({exc}); read from its bulk file of {BIS_POLICY_FLOW} instead.")
+        if not bulk:
+            bulk.append(bis_bulk_download([key for key, *_words in _BIS_POLICY_RATES.values()]))
+        rates, held = bulk[0][key], baked.read_series(BIS_BAKED_SOURCE, code)
+        return rates if held is None else pd.concat([rates, held.loc[held.index > rates.index[-1]]]).rename(code)
 
     def comment(code: str, title: str) -> str:
         return (
-            f"BIS, central bank policy rates, series {code}: {title}; daily, Norges Bank's figures.\n"
-            "From 1993-06-11 the deposit facility rate, from 1986-03-03 to 1993-06-10 the credit facility rate (the BIS's note).\n"
+            f"BIS, central bank policy rates, series {code}: {title}; daily, {_BIS_POLICY_RATES[code][2]}.\n"
+            f"{_BIS_POLICY_RATES[code][3]}\n"
             "Every value the BIS gives, as ratesplot.no_data reads it: each day dated by itself, in percent, a day without one left out.\n"
             "Written by tools/bake_archives.py --only bis (ratesplot.bake), read by ratesplot.baked;\n"
             "not edited by hand."
         )
 
-    titles = {BIS_POLICY_CODE: "Central bank policy rates - Norway - Daily - End of period"}
-    return _bake_live_series(BIS_BAKED_SOURCE, titles, lambda _code: bis_download(), comment, folder, accept_withdrawn)
+    titles = {code: title for code, (_key, title, _whose, _joined) in _BIS_POLICY_RATES.items()}
+    return _bake_live_series(BIS_BAKED_SOURCE, titles, download, comment, folder, accept_withdrawn)
 
 
 # How long the first bake waits between two of its requests to Frankfurter, which answered 429 (too many) to eleven in

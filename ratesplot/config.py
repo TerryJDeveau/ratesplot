@@ -320,6 +320,10 @@ STATBANK_DATA_URL = "https://api.statbank.dk/v1/data/{table}/CSV"
 # daily series); Statistics Norway's (PxWeb), a table's cells asked by a POST of its codes, JSON-stat (``no_data``:
 # Norway's mortgage rates, its table 10748; CC BY 4.0, the source named with the table's code).
 BIS_DATA_URL = "https://stats.bis.org/api/v1/data/{flow}/{key}/all"
+# The same flow as one file for downloading, on the BIS's data portal (its page of them, https://data.bis.org/bulkdownload;
+# robots.txt open): a zip of one CSV, a row a series of every country, its periods across. The bake's second route, asked
+# only when the API fails, which answered 503 to every request from 2026-12-24 01:13 UTC (``no_data.bis_bulk_download``).
+BIS_BULK_URL = "https://data.bis.org/static/bulk/{flow}_csv_col.zip"
 SSB_TABLE_URL = "https://data.ssb.no/api/v0/en/table/{table}"
 
 # Gold and silver (54.13, 10.0; ``metals``, which says what each is read for), four hosts first asked for them, none
@@ -367,6 +371,7 @@ SOURCE_NAMES = {
     "www.abs.gov.au": "ABS",
     "api.statbank.dk": "Statistics Denmark",
     "stats.bis.org": "BIS",
+    "data.bis.org": "BIS",
     "data.ssb.no": "Statistics Norway",
     "api.frankfurter.dev": "Frankfurter",
     "api.gold-api.com": "gold-api.com",
