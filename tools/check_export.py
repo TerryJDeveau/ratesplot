@@ -15,7 +15,10 @@ the page and ``--save`` draw it. For each chart:
   force (its last point's), one drawn as a line a value between the two
   points' (the straight line between them, as the axis draws it);
 * the units row: the consumer price index's (batch 13.4) "index, <its
-  base>", on its own axis or the right axis's, and no other curve's;
+  base>", on its own axis or the right axis's, and no other curve's; on the
+  comparison chart "index, <a date> = 100", the first date every nation's
+  index has a value, each 100 on it; an amount's there by the comparison's
+  own -r, -p and --constant (``COMPARED_UNITS``), not the nations';
 * the CSV read back: every value to 15 significant digits, every blank where
   the chart has no line.
 
@@ -62,9 +65,10 @@ import synthetic_sources  # noqa: E402
 from regress_charts import CASES, PINNED_END, install_disk_cache  # noqa: E402
 
 from ratesplot import cli, export, http  # noqa: E402
-from ratesplot.config import POPULATION_LABEL, PRICE_INDEX_ADJUSTED_LABEL, PRICE_INDEX_BASES, PRICE_INDEX_LABEL, nation_by_key  # noqa: E402
+from ratesplot.compare import CHART, CHARTS, build_chart  # noqa: E402
+from ratesplot.config import COMPARE_KEY, COMPARE_TAB_TITLE, POPULATION_LABEL, PRICE_INDEX_ADJUSTED_LABEL, PRICE_INDEX_BASES, PRICE_INDEX_LABEL, nation_by_key  # noqa: E402
 from ratesplot.console import this_thread_output_to  # noqa: E402
-from ratesplot.plotting import COUNTRIES, build_figure, resolve_start  # noqa: E402
+from ratesplot.plotting import resolve_start  # noqa: E402
 from ratesplot.version import version_text  # noqa: E402
 
 # The defaults; Canada from 1867 (its monthly yields, then its daily ones) with
@@ -84,21 +88,29 @@ DEFAULT_CASES = (
     # Its TTM changes, the balance a third curve (54.46).
     "ttm_pay",
     "in_rates",  # the Reserve Bank of India's figures, acknowledged in the second row (decision 264)
+    "cmp_cpi_nl",  # the price indexes compared, rebased where the Netherlands' begins, after Start
 )
-# --save is run from the command line on these: two nations, then four with their own levels.
-SAVE_CASES = ("default", "nat_levels")
+# The comparison chart under its own -r, -p and --constant (batch 51.2), and the unit its amounts are exported in.
+COMPARED_UNITS = {
+    "cmp_debt_own_r_reg": "% of TTM GDP",
+    "cmp_gdp_eur_own_pc": "€ per person",
+    "cmp_cur_own_pc_con": "US$ per person at 2026-09 prices",
+    "cmp_debt_pc_own_total": "US$",  # the nations' charts per person, the comparison not
+}
+# --save is run from the command line on these: two nations, four with their own levels, then two and the comparison chart.
+SAVE_CASES = ("default", "nat_levels", "cmp_cpi_nl")
 OUT = ROOT / "out" / "check_export"
 DIGITS = 15  # the significant digits a CSV's numbers are written to (export._text)
 
 
 def _drawn(tokens: list[str]) -> list[tuple[str, object, object]]:
-    """Each chart a case draws: (nation key, figure, the nation's config), as the window draws them, their output dropped."""
+    """Each chart a case draws, the comparison chart among them: (its key, figure, its config), as the window draws them, their output dropped."""
     config = cli.parse_args(["--no-gui", *tokens])
     with this_thread_output_to(None):
         drawn = resolve_start(config)
         return [
-            (country.key, build_figure(country, drawn), drawn.for_nation(country.key))
-            for country in COUNTRIES
+            (country.key, build_chart(country, drawn), drawn.for_nation(country.key))
+            for country in CHARTS
             if getattr(drawn, country.show_field)
         ]
 
@@ -159,9 +171,17 @@ def check_chart(check, label: str, figure, config, key: str) -> None:
     check(f"{label}: the second row: the subtitle drawn, then the version", rows[1] == [f"{subtitle}; {version_text()}"], rows[1])
     plain = export.chart_data(figure, replace(config, version=False), key)
     check(f"{label}: under --no-ver the subtitle alone, the rest the same", plain == replace(data, subtitle=subtitle), plain.subtitle)
-    index_unit = f"index, {PRICE_INDEX_BASES[key]}"
-    is_index = [name in (PRICE_INDEX_LABEL, PRICE_INDEX_ADJUSTED_LABEL) for name, _axis in pieces]
+    is_index = [name.rpartition(": ")[2] in (PRICE_INDEX_LABEL, PRICE_INDEX_ADJUSTED_LABEL) for name, _axis in pieces]
     if any(is_index):
+        if key == COMPARE_KEY:
+            date, values = next((date, values) for date, values in zip(data.dates, data.values) if None not in values)
+            index_unit = f"index, {date:%Y-%m-%d} = 100"
+            # To 5 digits: a curve with no point of its own there is rebased by the straight line between two points and
+            # exported by the logarithm's, as its axis draws it.
+            check(f"{label}: every index 100 on {date:%Y-%m-%d}, the first date each has a value",
+                  all(math.isclose(value, 100.0, rel_tol=1e-5) for value in values), values)
+        else:
+            index_unit = f"index, {PRICE_INDEX_BASES[key]}"
         units = list(zip(data.names, data.units))
         check(f"{label}: the price index's unit {index_unit!r} in the units row, and no other curve's",
               all((unit == index_unit) == index for (_name, unit), index in zip(units, is_index))
@@ -194,14 +214,15 @@ def check_save(check, name: str) -> None:
         cli.main([*tokens, f"--save:{folder / 'rates.png'}"])
         cli.main([*tokens, f"--save:{folder / 'rates.xlsx'}"])
     drawn = list(_drawn(tokens))
-    codes = [nation_by_key(key).codes[0] for key, _figure, _config in drawn]
+    nations = [nation_by_key(key) for key, _figure, _config in drawn]  # None for the comparison chart
+    codes = [COMPARE_KEY if nation is None else nation.codes[0] for nation in nations]
     saved = [folder / f"rates_{code}.png" for code in codes]
     check(f"{name}: --save:rates.png wrote {', '.join(path.name for path in saved)}", all(path.exists() for path in saved),
           sorted(path.name for path in folder.iterdir()))
     same = [path.exists() and path.read_bytes() == chart.read_bytes() for path, chart in zip(saved, regression)]
     check(f"{name}: each PNG the regression set's, byte for byte", len(saved) == len(regression) and all(same), same)
     book = load_workbook(folder / "rates.xlsx")
-    titles = [nation_by_key(key).name for key, _figure, _config in drawn]
+    titles = [COMPARE_TAB_TITLE if nation is None else nation.name for nation in nations]
     check(f"{name}: --save:rates.xlsx, a sheet per chart named as its tab", book.sheetnames == titles, book.sheetnames)
     # Batch 33, the case Terry met (2026-10-28): --save:rates.xlsx again, in a
     # run of its own, keeps the first run's workbook and writes rates_1.xlsx.
@@ -287,6 +308,15 @@ def check_version_saved(check) -> None:
           printed.getvalue() == f"RatesPlot {version_text()}\n" and sorted(path.name for path in folder.iterdir()) == before, printed.getvalue())
 
 
+def check_compared_units(check, name: str) -> None:
+    """The comparison chart of case ``name`` alone, its amounts' unit the one its own -r, -p and --constant give (``COMPARED_UNITS``)."""
+    with this_thread_output_to(None):
+        config = resolve_start(cli.parse_args(["--no-gui", PINNED_END, *CASES[name]]))
+        figure = build_chart(CHART, config)
+    data = export.chart_data(figure, config.for_nation(COMPARE_KEY), COMPARE_KEY)
+    check(f"{name}: each of its {len(data.names)} curves in {COMPARED_UNITS[name]!r}", set(data.units) == {COMPARED_UNITS[name]}, data.units)
+
+
 def check_acknowledged(check) -> None:
     """India's chart of the Reserve Bank's figures or of none, and the comparison, by the curves they hold alone."""
     amounts, rates = "amounts", export.YIELD_AXIS
@@ -335,6 +365,9 @@ def main(argv: list[str]) -> int:
         print(f"-- --save on {name}: {' '.join(CASES[name]) or '(the defaults)'}")
         check_save(check, name)
     if not args.cases:
+        print("-- the comparison's amounts under its own -r, -p and --constant")
+        for name in COMPARED_UNITS:
+            check_compared_units(check, name)
         print("-- the Reserve Bank of India acknowledged where its figures are, and not elsewhere (decision 264)")
         check_acknowledged(check)
         print("-- the version in the saved data")

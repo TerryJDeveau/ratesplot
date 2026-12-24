@@ -57,7 +57,7 @@ from matplotlib.lines import Line2D
 from matplotlib.text import Text
 
 from .axes import MULTIPLE_SCALE, NOTHING_LEFT, as_plain
-from .config import COMPARE_KEY, IN, MASTER_SYMBOLS, METAL_NAMES, PRICE_INDEX_BASES, PlotConfig, compare_kind, nation_by_key, unit_words
+from .config import COMPARE_KEY, IN, MASTER_SYMBOLS, METAL_NAMES, PlotConfig, compare_kind, nation_by_key, unit_words, with_compared_units
 from .version import version_text
 
 # The file's extension -> matplotlib's format name.
@@ -101,9 +101,11 @@ _PRICE_BASE_ATTR = "_ratesplot_price_base"
 _DATES_ONLY_ATTR = "_ratesplot_dates_only"
 YIELD_AXIS = "yield"
 MACRO_AXIS = "macro"
-# The consumer price index's (batch 13.4), whichever axis it is drawn on: its
-# unit is the index's, "index, 2002 = 100", never the amounts'.
-INDEX_AXIS = "index"
+# The consumer price index's (batch 13.4), whichever axis it is drawn on: this,
+# then its unit, "index, 2002 = 100", never the amounts'. The unit goes with
+# the curve, not with the chart's key: the comparison chart draws several
+# nations' indexes, each rebased (``compare._rebased``).
+INDEX_AXIS_PREFIX = "index:"
 # The population's (batch 13.5), whichever axis it is drawn on: "persons".
 POPULATION_AXIS = "population"
 # The population density's (batch 54.6), on the comparison chart alone: "persons per km²".
@@ -118,7 +120,7 @@ _CURRENCY_UNITS = MASTER_SYMBOLS
 
 
 def mark_series(line: Line2D, name: str, axis: str) -> Line2D:
-    """Record that ``line`` is (a piece of) the curve exported as ``name``, on ``axis`` (``YIELD_AXIS``, ``MACRO_AXIS``, ``INDEX_AXIS``, ``POPULATION_AXIS``)."""
+    """Record that ``line`` is (a piece of) the curve exported as ``name``, on ``axis`` (``YIELD_AXIS``, ``MACRO_AXIS``, ``INDEX_AXIS_PREFIX`` and its unit, ``POPULATION_AXIS``)."""
     setattr(line, _SERIES_ATTR, (name, axis))
     return line
 
@@ -271,17 +273,16 @@ def _macro_unit(figure: Figure, config: PlotConfig, nation_key: str) -> str:
 
 
 def _unit(axis: str, figure: Figure, config: PlotConfig, nation_key: str) -> str:
-    """The unit of a curve drawn on ``axis``: "%" on the yield axis, the index's base for the price index, "persons" for the population, an exchange rate's own (batch 14.2), else the amounts' (``_macro_unit``)."""
+    """The unit of a curve drawn on ``axis``: "%" on the yield axis, "persons" for the population, a price index's or an exchange rate's own (batch 14.2), else the amounts' (``_macro_unit``)."""
     if axis == YIELD_AXIS:
         return "%"
-    if axis == INDEX_AXIS:
-        return f"index, {PRICE_INDEX_BASES[nation_key]}"
     if axis == POPULATION_AXIS:
         return "persons"
     if axis == DENSITY_AXIS:
         return "persons per km²"
-    if axis.startswith(FX_AXIS_PREFIX):
-        return axis.removeprefix(FX_AXIS_PREFIX)
+    for prefix in (INDEX_AXIS_PREFIX, FX_AXIS_PREFIX):
+        if axis.startswith(prefix):
+            return axis.removeprefix(prefix)
     return _macro_unit(figure, config, nation_key)
 
 
@@ -317,6 +318,8 @@ def _acknowledged(curves: Iterable[tuple[str, str]], config: PlotConfig, nation_
 
 def chart_data(figure: Figure, config: PlotConfig, nation_key: str) -> ChartData:
     """Return the data ``figure`` shows (see the module docstring); ``config`` is the nation's own (``for_nation``)."""
+    if nation_key == COMPARE_KEY:
+        config = with_compared_units(config)  # its own -r and -p name its amounts' unit, not the nations'
     curves = _pieces(figure)
     start, end = (mdates.date2num(pd.Timestamp(value).to_pydatetime()) for value in (config.start, config.end))
     days = np.unique(np.concatenate([piece.x for pieces in curves.values() for piece in pieces] or [np.empty(0)]))
