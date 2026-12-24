@@ -29,7 +29,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 SMALL = "units de_parsers wait requests projections export last_good baked coverage ecb none_drawn land right_axis metals".split()
-DRAWN, PAGE, PAGE_CHARTS, WINDOW, REAL, MADE_UP, TRIPS, LABELS = 4, 6, 4, 8, 8, 6, 3, 4  # parts of each
+DRAWN, PAGE, PAGE_CHARTS, WINDOW, REAL, MADE_UP, TRIPS, LABELS, SETTINGS = 4, 6, 4, 8, 8, 6, 3, 4, 3  # parts of each
 
 
 def jobs(log: Path, main: str, cli_before: Path | None, cache: Path, against: Path | None) -> list[tuple[str, int, str | None, list[str]]]:
@@ -68,6 +68,7 @@ def jobs(log: Path, main: str, cli_before: Path | None, cache: Path, against: Pa
     found.append(("fx_after", 1, None, ["check_fx_after_fred.py"]))
     found.append(("redraw", 1, None, ["check_redraw.py", "--cache", str(cache)]))
     found.append(("multiples", 1, None, ["check_multiples.py", "--cache", str(cache)]))
+    found += [(f"settings_{i}", 1, None, ["check_settings.py", "--cache", str(cache), "--part", f"{i}/{SETTINGS}"]) for i in range(1, SETTINGS + 1)]
     # The labels at the lines' ends and on the regression segments, in parts by their cases, and the segments' own rules.
     found += [(f"{name}_{i}", 1, None, [f"check_{name}.py", "--cache", str(cache), "--part", f"{i}/{LABELS}"])
               for name in ("end_labels", "reg_labels") for i in range(1, LABELS + 1)]

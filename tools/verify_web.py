@@ -3823,6 +3823,72 @@ def legend_text(drawing: web.Drawing) -> str:
     return " | ".join(text.get_text() for artist in figure.findobj(Legend) for text in artist.get_texts())
 
 
+def check_settings(check: Check) -> None:
+    """Batch 55: the program's own rules shown in place of the charts: each with its default, taken, refused in words, put back; a chart larger than the page draws."""
+    from ratesplot import settings, web_settings
+    from ratesplot.cli import parse_args
+    from ratesplot.compare import CHARTS, build_chart
+
+    def by_the_line(tokens: tuple[str, ...]) -> bytes:
+        """The U.S. chart the command line draws."""
+        with contextlib.redirect_stdout(io.StringIO()):
+            return web.png_bytes(build_chart(next(chart for chart in CHARTS if chart.key == "us"), parse_args([*tokens, "--no-gui"])))
+
+    at = new_page("-u --debt --gdp --reg -s:2005 --e:2026-09-01")
+    first = at.session_state[web._DRAWING]
+    check("no exception", not at.exception, at.exception)
+    check("the button, with none changed", any(each.label == "Settings" for each in at.sidebar.button))
+    at.button(key="settings").click().run()
+    boxes = {each.key.removeprefix(web_settings.BOX): each for each in at.text_input if each.key and each.key.startswith(web_settings.BOX)}
+    check("a click: the settings in place of the charts, a box for each", not at.exception and charts_shown(at) == 0
+          and set(boxes) == {setting.name for setting in settings.SETTINGS}, sorted(boxes))
+    check("each blank, its default in grey, its way back greyed", all(
+        boxes[setting.name].value == "" and boxes[setting.name].placeholder == setting.default_text
+        and at.button(key=f"default:{setting.name}").disabled for setting in settings.SETTINGS))
+    page = " ".join(each.value for each in at.markdown)
+    check("each fixed rule, its value and its name", all(rule.where in page and rule.says in page and rule.value_text in page
+                                                         for group in settings.FIXED for rule in group.rules))
+    check("the settings' keeper is still there", memory(at) is not None)
+    at.text_input(key="setting:segment-width").input("20").run()
+    at.text_input(key="setting:title-size").input("99").run()
+    check("a value taken, one out of bounds refused in words, no chart drawn yet", at.session_state["value:settings"] == "segment-width=20"
+          and any("from 14 to 48" in each.value for each in at.error) and at.text_input(key="setting:title-size").value == "99"
+          and at.session_state[web._DRAWING] is first, [each.value for each in at.error])
+    at.button(key="default:title-size").click().run()
+    check("put back: the refusal gone", not at.error and at.text_input(key="setting:title-size").value == "")
+    at.text_input(key="setting:size").input("1200x900").run()
+    check("the chart's size: its boxes go with it", at.session_state["value:dimensions"] == "1200x900"
+          and at.text_input(key="size:width").value == "1200", at.session_state["value:dimensions"])
+    at.button(key="settings:back").click().run()
+    drawing = at.session_state[web._DRAWING]
+    check("back to the charts, drawn once with them, as the line written draws it", not at.exception and charts_shown(at) == 1
+          and "--settings:size=1200x900,segment-width=20" in drawing.tokens and drawing.pngs["us"] == by_the_line(drawing.tokens), drawing.tokens)
+    check("the address has them, and the button counts them", "--settings:size=1200x900,segment-width=20" in at.query_params["chart"][0]
+          and at.button(key="settings").label == "Settings (2 changed)", at.query_params["chart"])
+    button(at, "Reset").click().run()
+    check("Reset leaves them", at.session_state["value:settings"] == "size=1200x900,segment-width=20" and at.session_state["value:dimensions"] == "1200x900"
+          and button(at, "Reset").disabled, at.session_state["value:settings"])
+    at.button(key="settings").click().run()
+    at.button(key="settings:reset").click().run()
+    check("all put back", at.session_state["value:settings"] == "" and at.session_state["value:dimensions"] == "2048x1536"
+          and at.button(key="settings:reset").disabled)
+
+    linked = new_page("-u --debt --gdp --reg -s:2005 --e:2026-09-01 --set:segment-width=20")
+    check("an address with a setting draws the command line's chart", linked.session_state[web._DRAWING].pngs["us"]
+          == by_the_line(("-u", "--debt", "--gdp", "--reg", "-s:2005", "--e:2026-09-01", "--settings:segment-width=20")))
+    refused = new_page("-u --yield -s:2005 --e:2026-09-01 --settings:title-size=99")
+    check("one with a value out of bounds is refused in words, the default charts drawn", any("from 14 to 48" in each.value for each in refused.warning),
+          [each.value for each in refused.warning])
+    large = new_page("-u --policy -s:2005 --e:2026-09-01 --dim:8000x6000")
+    drawing = large.session_state[web._DRAWING]
+    check("a chart larger than the page draws: at its shape, smaller, and said so; the line keeps its size",
+          web._png_size(drawing.pngs["us"]) == (4096, 3072) and "--dimensions:8000x6000" in drawing.tokens
+          and any("the web page draws no larger" in each.value and "8000 x 6000" in each.value for each in large.caption),
+          [each.value for each in large.caption if "Drawn" in each.value])
+    enormous = new_page("-u --policy -s:2005 --e:2026-09-01 --dim:60000x45000")
+    check("one past every bound is refused", any("maximum" in each.value for each in enormous.warning), [each.value for each in enormous.warning])
+
+
 PAGE_CHECKS = (
     check_address_and_rules, check_bad_addresses, check_view_buttons, check_calendars, check_size_boxes, check_choice_boxes,
     check_nation_sections, check_uk, check_de, check_fr, check_es, check_none_lists, check_greyed, check_wrong_fields, check_layout,
@@ -3833,7 +3899,7 @@ PAGE_CHECKS = (
     check_batch135, check_batch133, check_batch35, check_front_first, check_wait_colour, check_batch37, check_batch38, check_batch262,
     check_batch263, check_batch512, check_batch473, check_batch46, check_batch141, check_batch142, check_batch503,
     check_batch52, check_batch514, check_batch516, check_refused_feed, check_batch541, check_batch545, check_batch545b,
-    check_batch543, check_batch546, check_batch5417, check_batch5437, check_batch5441, check_metals, check_china, check_mexico,
+    check_batch543, check_batch546, check_batch5417, check_batch5437, check_batch5441, check_metals, check_china, check_mexico, check_settings,
 )
 
 
