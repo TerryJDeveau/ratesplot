@@ -73,7 +73,7 @@ from ratesplot.config import (  # noqa: E402
     PlotConfig,
     projection_label,
 )
-from ratesplot.export import INDEX_AXIS, POPULATION_AXIS, series_of  # noqa: E402
+from ratesplot.export import INDEX_AXIS_PREFIX, POPULATION_AXIS, series_of  # noqa: E402
 from ratesplot.hover import _MARK_ATTR  # noqa: E402
 from ratesplot.measures import PRICE_BASE_ATTR, in_constant_prices  # noqa: E402
 from ratesplot.options import idle_option_reasons  # noqa: E402
@@ -257,11 +257,12 @@ def main() -> int:
 
     # --- the drawing -------------------------------------------------------------------------------------------------
     print("The drawing (plotting.extra_points, add_macro_line, add_rate_lines)")
+    index_axis = f"{INDEX_AXIS_PREFIX}index, 2002 = 100"
     for daily in (True, False):
         drawn_config = replace(config, daily=daily)
         extra = plotting.ExtraCurve(projected, label="Consumer price index", title="CPI", axis_label="CPI", style={"color": "deeppink", "linewidth": 2.5},
                                     value_format=lambda value: f"{value:.1f}", tick_format=lambda value: f"{value:.0f}",
-                                    export_axis=INDEX_AXIS, kind="price_index", held_across_month=True, projected_from=start)
+                                    export_axis=index_axis, kind="price_index", held_across_month=True, projected_from=start)
         frame, at = plotting.extra_points(extra, drawn_config)
         form = "middles" if daily else "steps"
         check(f"{form}: the projection takes over where the last figure's line ends", at == rates.projection_start(start, form), at)
@@ -273,7 +274,7 @@ def main() -> int:
         pieces = ax.get_lines()
         faint = [piece for piece in pieces if piece.get_alpha() == PROJECTION_ALPHA]
         check(f"{form}: its figures solid and its projection faint", line is not None and len(pieces) == 2 and len(faint) == 1)
-        check(f"{form}: both pieces exported as the index, on its axis", all(series_of(piece) == (extra.label, INDEX_AXIS) for piece in pieces),
+        check(f"{form}: both pieces exported as the index, on its axis", all(series_of(piece) == (extra.label, index_axis) for piece in pieces),
               [series_of(piece) for piece in pieces])
     moments = plotting.ExtraCurve(carried, label="Population", title="Population", axis_label="Persons", style={"color": "darkgoldenrod"},
                                   value_format=str, tick_format=str, export_axis=POPULATION_AXIS, kind="population", projected_from=population_from)
