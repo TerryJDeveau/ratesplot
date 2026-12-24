@@ -184,7 +184,7 @@ from .config import (
     MACRO_PLOT_STYLES,
     MADE_UP_TERMS,
     MARKET_TIMEZONE,
-    PROJECTION_ALPHA,
+
     PROJECTION_KEY_COLOR,
     PAYMENTS_BALANCE_LABELS,
     PAYMENTS_CREDITS_COLUMN,
@@ -734,7 +734,7 @@ def draw_compare(ax_yield: Axes, config: PlotConfig) -> None:
     if any(curve.projection_drawn for curve in drawn):
         width = max(style["linewidth"] for style in MACRO_PLOT_STYLES.values()) * measured.line_scale
         words = projection_label(frozenset(), level=any(curve.held_level for curve in drawn))
-        handles.append(Line2D([], [], color=PROJECTION_KEY_COLOR, linewidth=width, alpha=PROJECTION_ALPHA, label=words))
+        handles.append(Line2D([], [], color=PROJECTION_KEY_COLOR, linewidth=width, alpha=measured.setting("projection-strength"), label=words))
     if rate_labels:
         handles.append(regression_legend_entry(measured, rate_labels))
     quote_time = max(quotes) if quotes else None
@@ -849,6 +849,7 @@ def _draw_amount(
             label=label,
             style=MACRO_PLOT_STYLES[style_key] | ({} if style_key in ("federal_debt", "central_interest") else _SOLID),
             value_format=macro_format,
+            strength=own.setting("projection-strength"),
             projected_from=projected.get(column),
             filled=own.daily and SERIES_KINDS[style_key].filled_in,
             # A change in the read-out (batch 44), as on the nation's chart: in the amounts' currency, under -r in bp or pp.
@@ -894,6 +895,7 @@ def _draw_balance(ax: Axes, macro: pd.DataFrame, own: PlotConfig, nation: Nation
         label=label,
         style=MACRO_PLOT_STYLES["payments_credits"] | _SOLID,
         value_format=macro_format,
+        strength=own.setting("projection-strength"),
         projected_from=projected.get(column),
         filled=own.daily and SERIES_KINDS["payments_credits"].filled_in,
         amount=None if own.relative else macro_format,  # a change in the read-out, as the pair's
@@ -976,7 +978,7 @@ def _draw_count(ax: Axes, macro: pd.DataFrame, own: PlotConfig, nation: Nation) 
     in_range, drawn_from = extra_points(extra, own)
     line = add_macro_line(
         ax, in_range, enabled=True, column=extra.label, label=extra.label, style=extra.style,
-        value_format=extra.value_format, projected_from=drawn_from, axis=extra.export_axis,
+        value_format=extra.value_format, projected_from=drawn_from, strength=own.setting("projection-strength"), axis=extra.export_axis,
         filled=own.daily and SERIES_KINDS[extra.kind].filled_in,
         amount=format_population,  # a change in the read-out (batch 44), as on the nation's chart
     )
@@ -1068,7 +1070,7 @@ def _draw_fx(ax: Axes, config: PlotConfig, own: PlotConfig, reference: str, ttm:
         before = _artists(ax)
         line = add_macro_line(
             ax, in_range, enabled=True, column=label, label=label, style=extra.style, value_format=extra.value_format,
-            projected_from=drawn_from, axis=extra.export_axis, filled=own.daily and SERIES_KINDS["fx"].filled_in,
+            projected_from=drawn_from, strength=own.setting("projection-strength"), axis=extra.export_axis, filled=own.daily and SERIES_KINDS["fx"].filled_in,
             amount=format_population,  # a change in the read-out (batch 44), as on the nations' charts
         )
         if line is None:
@@ -1252,7 +1254,7 @@ def _as_multiples(drawn: list[_Drawn], ax: Axes, config: PlotConfig, *, against_
     flat line, 1x by definition, which moves with them but isn't counted.
     """
     judged = drawn[1:] if against_base else drawn
-    if not wants_multiples(values_in_window(_drawn_lines(curve), config.start, config.end) for curve in judged):
+    if not wants_multiples((values_in_window(_drawn_lines(curve), config.start, config.end) for curve in judged), config):
         return False
     for curve in drawn:
         lines = _drawn_lines(curve)

@@ -77,10 +77,10 @@ def basis(config: PlotConfig, key: str) -> tuple:
     nations ticked, and the master's by the comparison too.
     """
     if key == COMPARE_KEY:
-        return drawn_from(replace(config, **_DRAW_NOTHING))
+        return drawn_from(replace(config, settings=config.drawn_settings, **_DRAW_NOTHING))
     own = config.for_nation(key)
     currencies = own.master_for(key), own.fx_reference(key) if own.fx else None
-    return replace(own, nation_settings=(), master_currency=None, **_DRAW_NOTHING, **_COMPARISON_ALONE, **_NATIONS_TICKED), *currencies
+    return replace(own, nation_settings=(), master_currency=None, settings=own.drawn_settings, **_DRAW_NOTHING, **_COMPARISON_ALONE, **_NATIONS_TICKED), *currencies
 
 
 @dataclass(frozen=True)
@@ -114,7 +114,7 @@ class Dates:
 
 def _dates_basis(config: PlotConfig) -> PlotConfig:
     """What the End and the automatic start are found from: every choice but the comparison's own (its curves count for neither) and what draws nothing."""
-    return replace(config, **(_DRAW_NOTHING | {"end_blank": config.end_blank}), **_COMPARISON_ALONE)
+    return replace(config, settings=config.drawn_settings, **(_DRAW_NOTHING | {"end_blank": config.end_blank}), **_COMPARISON_ALONE)
 
 
 @dataclass(frozen=True)

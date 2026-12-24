@@ -60,6 +60,7 @@ from .config import (
     COMPONENT_SYNONYMS,
     DEFAULT_AUTO_REFRESH_MINUTES,
     EARLIEST_DATE,
+    MAX_CANVAS_PX,
     MIN_CANVAS_PX,
     MIN_WINDOW_DAYS,
     METAL_KEYS,
@@ -73,6 +74,7 @@ from .config import (
     PlotConfig,
     default_start,
 )
+from .settings import SETTINGS_TOPIC, format_settings, help_list, settings_in
 from .export import marked_amounts_currency, marked_dates_only
 from .options import (
     AUTO_REFRESH_OPTIONS,
@@ -91,6 +93,7 @@ from .options import (
     by_name,
     choices_from_config,
     compare_unit_idle_reasons,
+    defaults_under,
     config_from_choices,
     end_rates_idle_reason,
     excluded_bases,
@@ -116,6 +119,7 @@ from .options import (
     series_named,
     series_switches,
     switch_of,
+    with_settings,
     ttm_idle_reasons,
     unticked,
 )
@@ -451,8 +455,11 @@ def starting_choices(
             for name, value in state.get("flags", {}).items():
                 if name in flags and isinstance(value, bool):
                     flags[name] = value
+        # The settings (batch 55) before the size, which stands at theirs until one is given.
+        if "settings" in cli_payloads:
+            payloads = with_settings(payloads, format_settings(settings_in(cli_payloads["settings"])))
         for name, text in cli_payloads.items():
-            if name in payloads:
+            if name in payloads and name != "settings":
                 payloads[name] = text
         # A list taken out of a field (--no-yields:30y) has no control of its
         # own: the field's control shows what the command line left.
@@ -625,13 +632,15 @@ def nations_units(flags: Mapping[str, bool]) -> dict[str, bool]:
     }
 
 
-def reset_choices(flags: Mapping[str, bool]) -> Choices:
-    """Return the choices Reset gives: every default, but the nation boxes as they are (batch 17.5).
+def reset_choices(flags: Mapping[str, bool], settings: str = "") -> Choices:
+    """Return the choices Reset gives: every default, but the nation boxes as they are (batch 17.5), and the settings (batch 55).
 
     Terry, 2026-10-20: "Pressing “Reset” should not tick or untick any nation
     tick-boxes." Each nation's own controls are reset with the rest.
+    ``settings``, the text of those changed, say what the defaults are (the
+    size among them), so they stay; their own window puts them back.
     """
-    payloads, defaults = choices_from_config(PlotConfig())
+    payloads, defaults = choices_from_config(defaults_under(settings))
     kept = {name: bool(flags[name]) for name in nation_boxes() if name in flags}
     # Every limit blank, so no "All" ticked (batch 18.2).
     return payloads, {**defaults, **dict.fromkeys(ALL_TICKS, False), **kept}
@@ -647,7 +656,7 @@ def reset_changes_nothing(choices: Choices) -> bool:
     Reset also sets, are each front end's to add.
     """
     payloads, flags = choices
-    reset_payloads, reset_flags = reset_choices(flags)
+    reset_payloads, reset_flags = reset_choices(flags, payloads.get("settings", ""))
     if any(text.strip() != reset_payloads.get(key, "").strip() for key, text in payloads.items()):
         return False
     return all(bool(value) == reset_flags.get(name, False) for name, value in flags.items() if name in reset_flags)
@@ -1175,14 +1184,14 @@ def size_boxes_at_fault(text: str) -> tuple[bool, bool]:
     """Return which of the width and height boxes a wrong ``WxH`` text is wrong in: (width, height).
 
     A box is wrong when it holds something other than digits, or a size
-    below the minimum; if neither is wrong by itself (a text the boxes do
+    below the minimum or above the maximum; if neither is wrong by itself (a text the boxes do
     not show), both are marked.
     """
     width, _x, height = text.strip().lower().partition("x")
 
     def wrong(part: str) -> bool:
         part = part.strip()
-        return bool(part) and (not part.isdigit() or int(part) < MIN_CANVAS_PX)
+        return bool(part) and (not part.isdigit() or not MIN_CANVAS_PX <= int(part) <= MAX_CANVAS_PX)
 
     faults = (wrong(width), wrong(height))
     return faults if any(faults) else (True, True)
@@ -1542,7 +1551,9 @@ def help_text(topic: str) -> str:
     """Return topic ``topic``'s Markdown; KeyError for a name no option or line gives (the page's address may hold anything)."""
     if topic not in help_topics() and topic not in LINE_TOPICS:
         raise KeyError(topic)
-    return (HELP_DIR / f"{topic}.md").read_text(encoding="utf-8")
+    text = (HELP_DIR / f"{topic}.md").read_text(encoding="utf-8")
+    # The settings themselves from their table (batch 55), so that their page can't fall behind the program.
+    return f"{text.rstrip()}\n\n{help_list()}\n" if topic == SETTINGS_TOPIC else text
 
 
 @dataclass(frozen=True)
@@ -1746,7 +1757,7 @@ REFRESH_HELP = ("Draw again with the latest data: the intraday quotes of the mom
 RESET_HELP = (
     "Back to the factory settings: the 10-year yield, the policy rate, inflation and one mortgage rate for each nation, "
     "the latest values labelled, from 2026-01-01 to today (from 2028, from 1 January of last year). "
-    "The nations ticked stay as they are."
+    "The nations ticked and the rules changed under Settings stay as they are."
 )
 # The date buttons, the page's and the window's alike (35.4, ``date_buttons``):
 # half the window either way, twice the span.
@@ -1783,9 +1794,9 @@ LINE_TOPICS = {COMMAND_LINE_TOPIC: COMMAND_LINE_LABEL, WEB_PAGE_TOPIC: WEB_PAGE_
 # of the calendar's "Blank (default)" in both ("Today when blank."). The
 # Start's is the factory date since batch 54.19 ("automatic" before, which is
 # now typed "auto"); read when shown, as it moves (`config.default_start`).
-def blank_date_words() -> dict[str, str]:
-    """Return what a blank Start and a blank End mean now: the factory Start's date, and today."""
-    return {"start": f"{default_start():%Y-%m-%d}", "end": "today"}
+def blank_date_words(settings: str = "") -> dict[str, str]:
+    """Return what a blank Start and a blank End mean now, under the settings of that text: the factory Start's date, and today."""
+    return {"start": f"{default_start(settings=settings_in(settings)):%Y-%m-%d}", "end": "today"}
 
 
 # ---------------------------------------------------------------------------

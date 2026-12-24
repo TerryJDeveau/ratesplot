@@ -14,6 +14,8 @@ from typing import Iterable
 import pandas as pd
 import requests
 
+from .settings import THROUGH_OTHER_FIELDS, Changed, value_in
+
 # ---------------------------------------------------------------------------
 # Canvas and date defaults
 # ---------------------------------------------------------------------------
@@ -52,6 +54,16 @@ MIN_WINDOW_DAYS = 7
 DEFAULT_CANVAS_PX = (2048, 1536)
 CANVAS_DPI = 100
 MIN_CANVAS_PX = 800
+# The largest canvas, each way (batch 55; Terry, 2026-12-24: "with certain bookends to avoid garbage and crashes"): until
+# then 60,000 x 45,000 was asked for as readily, some 11 GB. Measured on Buddug that day, a U.S. chart from 1990 with its
+# amounts, seven yields and --reg: at 8,192 each way 32 s and 0.4 GB more than at the default size, 5.3 MB as a PNG; at
+# 4,096 x 3,072, 6 s and 0.1 GB more. Pillow warns of a picture over 89 million pixels; this is 67.
+MAX_CANVAS_PX = 8192
+# The web page's own, for one chart each way and for all the charts of a visit together: its server is one of Streamlit
+# Community Cloud's, with 1 to 2.7 GB for every visitor, and each chart kept holds 4 bytes a pixel. A chart asked for
+# larger is drawn at its shape within them (``PlotConfig.for_page``), never smaller than the default size.
+PAGE_MAX_CANVAS_PX = 4096
+PAGE_MAX_TOTAL_MEGAPIXELS = 64
 
 
 def _today() -> pd.Timestamp:
@@ -67,17 +79,19 @@ def _today() -> pd.Timestamp:
 FACTORY_START = pd.Timestamp("2026-01-01")
 
 
-def default_start(end: pd.Timestamp | None = None) -> pd.Timestamp:
+def default_start(end: pd.Timestamp | None = None, settings: Changed = ()) -> pd.Timestamp:
     """The Start where none is given, for a chart ending at ``end`` (today if None): FACTORY_START, or 1 January of the year before when that lies between 12 and 24 months back.
 
     On 1 January itself no year begins strictly between 12 and 24 months back, so the day before's Start holds, two
     years back: the first change is 2028-01-02, to 2027-01-01. An End given alone moves the window with it: where
     FACTORY_START leaves less than MIN_WINDOW_DAYS before the End, the year's rule alone, from the End.
+    A date set in ``settings`` (batch 55, "start") stays where it is, but for an End so soon after it.
     """
     end = _today() if end is None else end
     year = end.year - 2 if (end.month, end.day) == (1, 1) else end.year - 1
     by_year = pd.Timestamp(year=year, month=1, day=1)
-    start = max(FACTORY_START, by_year)
+    own = value_in(settings, "start") if any(name == "start" for name, _value in settings) else None
+    start = max(FACTORY_START, by_year) if own is None else own
     return start if (end - start).days >= MIN_WINDOW_DAYS else by_year
 
 
@@ -3709,6 +3723,28 @@ class PlotConfig:
     # --save:FILE (batch 11.1): write the charts to FILE, the format by its
     # extension, and open no window (cli.save_charts).
     save: str | None = None
+    # --settings:NAME=VALUE,... (batch 55): the program's own rules that are
+    # changed, and to what, as shown (``settings.parse_settings``); none, each
+    # at its default. ``setting`` gives the value in force of any of them.
+    settings: Changed = ()
+
+    def setting(self, name: str) -> object:
+        """The value in force of the program's setting ``name`` (``settings.SETTINGS``), as the program uses it: the one chosen, else its default."""
+        return value_in(self.settings, name)
+
+    @property
+    def drawn_settings(self) -> Changed:
+        """The settings changed that a chart is drawn by, whatever the other choices are: not the default size and Start, which act through the fields they fill in (``Setting.draws``)."""
+        return tuple((name, value) for name, value in self.settings if name not in THROUGH_OTHER_FIELDS)
+
+    def for_page(self, charts: int) -> PlotConfig:
+        """These choices as the web page draws them with so many ``charts``: a canvas larger than its server can hold at its shape, smaller (``PAGE_MAX_CANVAS_PX``, ``PAGE_MAX_TOTAL_MEGAPIXELS``)."""
+        area, least = self.width_px * self.height_px, DEFAULT_CANVAS_PX[0] * DEFAULT_CANVAS_PX[1]
+        allowed = max(PAGE_MAX_TOTAL_MEGAPIXELS * 1e6 / max(1, charts), least)
+        share = min(1.0, PAGE_MAX_CANVAS_PX / max(self.width_px, self.height_px), (allowed / area) ** 0.5)
+        if share == 1.0:
+            return self
+        return replace(self, width_px=max(MIN_CANVAS_PX, int(self.width_px * share)), height_px=max(MIN_CANVAS_PX, int(self.height_px * share)))
 
     def for_nation(self, key: str) -> PlotConfig:
         """Return the config one nation's chart is drawn with: these choices, with that nation's own over them.
@@ -3809,7 +3845,7 @@ class PlotConfig:
         if other is None:
             return False
         neither = {"hover": True, "auto_refresh": False, "auto_refresh_minutes": None}
-        return replace(self, **neither) == replace(other, **neither)
+        return replace(self, **neither, settings=self.drawn_settings) == replace(other, **neither, settings=other.drawn_settings)
 
     @property
     def master_brings_nothing(self) -> str | None:

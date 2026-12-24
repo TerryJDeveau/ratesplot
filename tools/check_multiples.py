@@ -292,7 +292,7 @@ def the_projections() -> None:
     for nation, amounts in ((nation_by_key("cdn"), [10.0, 12.0, 14.0, 15.0]), (nation_by_key("us"), [40.0, 80.0, 90.0, 100.0])):
         before = set(left.get_lines())
         line = add_macro_line(left, pd.DataFrame({DATE_COLUMN: days, "debt": amounts}), enabled=True, column="debt", label=nation.name,
-                              style={"color": "black"}, value_format=str, projected_from=days[2])
+                              style={"color": "black"}, value_format=str, strength=0.4, projected_from=days[2])
         curve = compare._Drawn(nation, [line], [(line, lambda value: f"≈{value}")], config)
         curve.artists = set(left.get_lines()) - before
         curves.append(curve)

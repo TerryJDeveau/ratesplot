@@ -23,11 +23,11 @@ from .config import (
     AXIS_LABEL_PAD_PT,
     DATE_PAD_FRACTION,
     DEFAULT_YIELD_YLIM,
-    LABEL_FS,
+
     MACRO_MIN_PAD_DECADES,
     MACRO_PAD_FRACTION,
     MIN_DATE_PAD_DAYS,
-    TICK_FS,
+
     YIELD_AXIS_LABEL,
     YIELD_BOTTOM_PAD_FRACTION,
     YIELD_MIN_BOTTOM_PAD,
@@ -394,11 +394,17 @@ class _InMultiples(ticker.Locator):
         return [as_percent(multiple) for multiple in self._log_locator.tick_values(as_multiple(vmin), as_multiple(vmax))]
 
 
-def configure_yield_axis(ax: Axes, *, font_scale: float, label: str = YIELD_AXIS_LABEL) -> None:
+def _axis_type(config: PlotConfig) -> tuple[float, float, float]:
+    """The type of an axis's title and of its ticks, and the gap between them, in points: the settings' sizes (batch 55) by ``PlotConfig.font_scale``."""
+    scale = config.font_scale
+    return config.setting("axis-size") * scale, config.setting("tick-size") * scale, AXIS_LABEL_PAD_PT * scale
+
+
+def configure_yield_axis(ax: Axes, config: PlotConfig, *, label: str = YIELD_AXIS_LABEL) -> None:
     """Configure a linear percentage axis used for bond yields.
 
-    ``font_scale`` is ``PlotConfig.font_scale``, applied to the label, its pad
-    and the tick labels.
+    The label, its pad and the tick labels are as large as ``config`` has
+    them (``_axis_type``).
 
     Tick steps are restricted to 1, 2, 5 × 10ⁿ. Every such step is either a
     whole number or an exact divisor of 1, so whenever the visible range
@@ -406,12 +412,13 @@ def configure_yield_axis(ax: Axes, *, font_scale: float, label: str = YIELD_AXIS
     default step set also allows 1.5, 2.5, 3, 4, 6 and 8, which produce ticks
     like 0.6, 1.2, 1.8 … that skip the integers.)
     """
-    ax.set_ylabel(in_italics(label), fontsize=LABEL_FS * font_scale, labelpad=AXIS_LABEL_PAD_PT * font_scale)
+    label_fs, tick_fs, pad = _axis_type(config)
+    ax.set_ylabel(in_italics(label), fontsize=label_fs, labelpad=pad)
     ax.set_yscale("linear")
     ax.yaxis.set_major_locator(ticker.MaxNLocator(nbins=12, steps=[1, 2, 5, 10], prune=None))
     ax.yaxis.set_minor_locator(ticker.AutoMinorLocator(2))
     ax.yaxis.set_major_formatter(ticker.ScalarFormatter())
-    ax.tick_params(axis="y", which="both", labelsize=TICK_FS * font_scale)
+    ax.tick_params(axis="y", which="both", labelsize=tick_fs)
 
 
 def configure_macro_axis(ax: Axes, metadata: CountryMetadata, config: PlotConfig) -> None:
@@ -423,11 +430,8 @@ def configure_macro_axis(ax: Axes, metadata: CountryMetadata, config: PlotConfig
     ``config.font_scale``; the tick locator is given the *scaled* label
     size, because its spacing rules are counted in label heights.
     """
-    font_scale = config.font_scale
-    tick_fs = TICK_FS * font_scale
-    ax.set_ylabel(
-        in_italics(metadata.macro_axis_label(config)), fontsize=LABEL_FS * font_scale, labelpad=AXIS_LABEL_PAD_PT * font_scale
-    )
+    label_fs, tick_fs, pad = _axis_type(config)
+    ax.set_ylabel(in_italics(metadata.macro_axis_label(config)), fontsize=label_fs, labelpad=pad)
     ax.set_yscale("log")
     # Labelled major ticks are chosen for even spacing (see LogNiceLocator);
     # the remaining integer multiples carry the unlabelled minor grid. The
@@ -473,13 +477,12 @@ def configure_extra_axis(ax: Axes, config: PlotConfig, extra: ExtraAxis) -> None
     of changes (``ExtraAxis.linear``) is the yield axis's kind; one of
     multiples has the log axis's ticks at the multiples (54.41).
     """
-    font_scale = config.font_scale
     if extra.linear:
-        configure_yield_axis(ax, font_scale=font_scale, label=extra.label)
+        configure_yield_axis(ax, config, label=extra.label)
         ax.yaxis.set_major_formatter(ticker.FuncFormatter(lambda value, _pos: extra.tick_format(value)))
         return
-    tick_fs = TICK_FS * font_scale
-    ax.set_ylabel(in_italics(extra.label), fontsize=LABEL_FS * font_scale, labelpad=AXIS_LABEL_PAD_PT * font_scale)
+    label_fs, tick_fs, pad = _axis_type(config)
+    ax.set_ylabel(in_italics(extra.label), fontsize=label_fs, labelpad=pad)
     ax.set_yscale(MULTIPLE_SCALE if extra.multiples else "log")
     major = LogNiceLocator(tick_fs)
     minor = _ComplementLogLocator(major)
@@ -854,15 +857,15 @@ def apply_axes_formatting(
     ``ax_yield``, the left axis's own (TTM changes in a currency beside
     multiples, 54.41): the left then repeats nothing.
     """
-    scale = config.font_scale
+    label_fs, tick_fs, _pad = _axis_type(config)
     first = extra_axes[0] if extra_axes else None
     ax_extra = first.axes if first is not None else None
     outer = [extra.axes for extra in extra_axes if extra.axes not in (ax_macro, ax_yield)]
     on_the_left = any(extra.axes is ax_yield for extra in extra_axes)
     scale_line_widths(ax_yield, ax_macro, *outer, config.line_scale)
-    ax_yield.set_xlabel("Date", fontsize=LABEL_FS * scale)
-    ax_yield.tick_params(axis="both", which="major", labelsize=TICK_FS * scale)
-    ax_yield.tick_params(axis="both", which="minor", labelsize=(TICK_FS - 4) * scale)
+    ax_yield.set_xlabel("Date", fontsize=label_fs)
+    ax_yield.tick_params(axis="both", which="major", labelsize=tick_fs)
+    ax_yield.tick_params(axis="both", which="minor", labelsize=(config.setting("tick-size") - 4) * config.font_scale)
     major_dates = _date_locator(minticks=6, maxticks=12, thin_month_ends=True)
     ax_yield.xaxis.set_major_locator(major_dates)
     # The formatter is set explicitly, tied to that locator. Left to matplotlib,
@@ -889,20 +892,20 @@ def apply_axes_formatting(
         if on_the_left:
             pass  # configured with the extra axes above
         elif config.has_left_axis_series:
-            configure_yield_axis(ax_yield, font_scale=scale, label=label)
+            configure_yield_axis(ax_yield, config, label=label)
             set_yield_ylim(ax_yield, config)
         else:
             configure_extra_axis(ax_yield, config, first)
             ax_yield.set_ylim(ax_extra.get_ylim())
     elif config.has_left_axis_series and config.has_macro_series:
-        configure_yield_axis(ax_yield, font_scale=scale, label=label)
+        configure_yield_axis(ax_yield, config, label=label)
         set_yield_ylim(ax_yield, config)
         configure_macro_axis(ax_macro, metadata, config)
         set_macro_ylim(ax_macro, config, currency)
     elif config.has_left_axis_series:
-        configure_yield_axis(ax_yield, font_scale=scale, label=label)
+        configure_yield_axis(ax_yield, config, label=label)
         set_yield_ylim(ax_yield, config)
-        configure_yield_axis(ax_macro, font_scale=scale, label=label)
+        configure_yield_axis(ax_macro, config, label=label)
         ax_macro.set_ylim(ax_yield.get_ylim())
     elif config.has_macro_series:
         configure_macro_axis(ax_macro, metadata, config)

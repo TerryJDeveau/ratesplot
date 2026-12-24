@@ -82,6 +82,7 @@ from .config import (
     MARKET_VALUE_ALONE,
     MAX_AUTO_REFRESH_MINUTES,
     MIN_AUTO_REFRESH_MINUTES,
+    MAX_CANVAS_PX,
     MIN_CANVAS_PX,
     MIN_REGRESSION_TOLERANCE_PCT,
     MIN_WINDOW_DAYS,
@@ -116,6 +117,7 @@ from .config import (
     nation_by_key,
 )
 from .export import FORMATS, format_of
+from .settings import SETTINGS_LABEL, format_settings, parse_settings, settings_in
 
 _DOLLAR_SUFFIX_MULTIPLIERS = {"t": 1e12, "b": 1e9, "m": 1e6, "k": 1e3}
 _DEFAULT_DOLLAR_MULTIPLIER = 1e9
@@ -204,6 +206,8 @@ def parse_dimensions_spec(spec: str) -> tuple[int, int]:
 
     if min(width, height) < MIN_CANVAS_PX:
         raise ValueError(f"canvas {width}x{height} px is below minimum size of {MIN_CANVAS_PX} px")
+    if max(width, height) > MAX_CANVAS_PX:
+        raise ValueError(f"canvas {width}x{height} px is above maximum size of {MAX_CANVAS_PX} px")
     return width, height
 
 
@@ -1236,6 +1240,8 @@ GROUPS: dict[str, str] = {
         "Right-axis limits (suffixes k/m/b/t; unsuffixed values are billions;\n"
         "with -r, percentages such as 150%):"
     ),
+    # Batch 55: the program's own rules, in a window and on a page of their own.
+    "settings": 'The program\'s own rules, each with a default and bounds (at least "set"):',
     "interface": 'Interface (--gui spelled in full; --save at least "sa", --hover "ho"):',
 }
 
@@ -1800,7 +1806,7 @@ OPTIONS: tuple[Option, ...] = (
     # fields are known.
     Option(
         "dimensions", Kind.VALUE, ("width_px", "height_px"), "canvas", "--dimensions:WxH / --dim:W / --dim:xH",
-        f"(minimum {MIN_CANVAS_PX} px each way)", names=("dimensions",), shortest=3, parse=parse_dimensions_spec,
+        f"({MIN_CANVAS_PX} to {MAX_CANVAS_PX} px each way)", names=("dimensions",), shortest=3, parse=parse_dimensions_spec,
         label="Size", format=format_dimensions, editor="size", topic="layout",
     ),
     Option(
@@ -1905,6 +1911,19 @@ OPTIONS: tuple[Option, ...] = (
         "on by default: the pointer resting on a\nline shows its name, date, value and\nchange;\n"
         "in the window, unticked also hides the\ntips over controls with an (i) beside\nthem (a click on the (i) shows it)",
         names=("hover",), shortest=2, label="Hover read-out", panel="labels", topic="hover",
+    ),
+    # The program's own rules (batch 55, decisions 276 to 281; ``settings``):
+    # one option for all of them, so that the line, the address, the settings
+    # remembered, Back and Copy carry them as they carry the rest. No control
+    # in the column: a button, "Settings", opens a window of their own, and on
+    # the page a view of their own (``editor`` "settings"). At least "set":
+    # "--s:" is the start, "sp" the spreads, "sa" --save.
+    Option(
+        "settings", Kind.VALUE, ("settings",), "settings", "--settings:NAME=VALUE,... / --set:NAME=VALUE",
+        "the rules changed, and to what, as\nsize=1600x1200 or segment-months=120;\n"
+        "every other stays at its default (none:\nall do). Settings in the window and on\nthe page lists them, and those that are\nfixed",
+        names=("settings",), shortest=3, parse=parse_settings, label=SETTINGS_LABEL, format=lambda values, _config: format_settings(values[0]),
+        editor="settings", panel="window", topic="settings",
     ),
     # Interface. Spelled in full (Terry, 2026-09-24): "--g" is the GDP curve,
     # and "--gu" nothing.
@@ -2439,6 +2458,28 @@ def _metal_settings(nation: Nation, payloads: Mapping[str, str]) -> tuple[tuple[
     return tuple(sorted(limits.items()))
 
 
+def defaults_under(settings: str) -> PlotConfig:
+    """Every default with the settings that ``settings`` (the option's text) changes: they move the chart's size and its Start where none is given (batch 55)."""
+    changed = settings_in(settings)
+    config = PlotConfig(settings=changed)
+    width, height = config.setting("size")
+    return dataclasses.replace(config, width_px=width, height_px=height, start=default_start(settings=changed))
+
+
+def size_text(settings: str) -> str:
+    """The size a chart has while none is given, under the settings of that text: "2048x1536"."""
+    width, height = PlotConfig(settings=settings_in(settings)).setting("size")
+    return f"{width}x{height}"
+
+
+def with_settings(payloads: Mapping[str, str], settings: str) -> dict[str, str]:
+    """``payloads`` with the settings of that text in place of theirs: a size that stood at the default goes with it (its boxes always show one)."""
+    moved = {**payloads, "settings": settings}
+    if payloads.get("dimensions", "").strip() == size_text(payloads.get("settings", "")):
+        moved["dimensions"] = size_text(settings)
+    return moved
+
+
 def config_from_choices(payloads: Mapping[str, str], flags: Mapping[str, bool]) -> PlotConfig:
     """Build the PlotConfig the choices describe; raise ValueError naming the first problem.
 
@@ -2481,6 +2522,10 @@ def config_from_choices(payloads: Mapping[str, str], flags: Mapping[str, bool]) 
       (``check_macro_bound_units``, once the flags are known).
     """
     values = dataclasses.asdict(PlotConfig())
+    if payloads.get("settings", "").strip():  # the size it gives, where none is given (batch 55); the Start is found below
+        given = PlotConfig(settings=parse_settings(payloads["settings"]))
+        values["width_px"], values["height_px"] = given.setting("size")
+    payloads = {name: text for name, text in payloads.items() if name != "settings" or text.strip()}
     values["end_blank"] = "end" not in payloads  # today, or later (plotting.resolve_end, batch 32.4)
     # The factory Start (batch 54.19) is found from the End once it is known, below: an End given alone moves it
     # (``config.default_start``). Unset until then, so the End's check has no start to set it against.
@@ -2501,7 +2546,7 @@ def config_from_choices(payloads: Mapping[str, str], flags: Mapping[str, bool]) 
         if option.check is not None:
             option.check(values)
     if not start_given:
-        values["start"] = default_start(values["end"])
+        values["start"] = default_start(values["end"], values["settings"])
 
     given_parts = {curve: by_name(name).parse(payloads[name]) for name, curve in _PART_OPTIONS.items() if name in payloads}
     if len(set(given_parts.values())) > 1:
@@ -2811,7 +2856,7 @@ def choices_from_config(config: PlotConfig) -> tuple[dict[str, str], dict[str, b
     afresh, such as the end date "today"): written out as a date it would be
     remembered and frozen, and tomorrow's chart would stop at yesterday.
     """
-    defaults = PlotConfig()
+    defaults = defaults_under(format_settings(config.settings))
     moving = {field.name for field in dataclasses.fields(PlotConfig) if field.default_factory is not dataclasses.MISSING}
     payloads: dict[str, str] = {}
     flags: dict[str, bool] = {}
@@ -3024,7 +3069,8 @@ def command_line_tokens(payloads: Mapping[str, str], flags: Mapping[str, bool]) 
     yield axis, ``yield_axis_idle``, batch 50.5), whose fields the window and
     the page grey out and keep for when a curve is chosen again.
     """
-    defaults, default_flags = choices_from_config(PlotConfig())
+    defaults, default_flags = choices_from_config(defaults_under(payloads.get("settings", "")))
+    defaults["settings"] = ""  # written wherever any is changed
     tokens: list[str] = []
     idle = idle_options(
         flags.get("debt", True), flags.get("gdp", True), flags.get("interest", True),
