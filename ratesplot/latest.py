@@ -207,11 +207,15 @@ def observed_through(dates: pd.Index | pd.Series) -> pd.Timestamp | None:
     return pd.Timestamp(stamps.max()) if len(stamps) else None
 
 
-def _recent_enough(known: pd.Series | None, start: pd.Timestamp, end: pd.Timestamp) -> bool:
-    """Whether a series whose last figure is ``start``'s is carried on to ``end``: no older than ``_PROJECTION_MAX_AGE_DAYS``, or, its last three figures each about a year apart, ``_YEARLY_PROJECTION_MAX_AGE_DAYS`` (batch 54.36). ``known``: its figures by their dates, in order (None: not known)."""
+def _yearly(known: pd.Series | None, start: pd.Timestamp) -> bool:
+    """Whether a series is published by the year (batch 54.36): its last three figures to ``start`` each about a year apart. ``known``: its figures by their dates, in order (None: not known)."""
     dates = known.loc[:start].dropna().index[-3:] if known is not None else ()
-    yearly = len(dates) == 3 and all((later - earlier).days >= _YEARLY_GAP_DAYS for earlier, later in zip(dates, dates[1:]))
-    return (end - start).days <= (_YEARLY_PROJECTION_MAX_AGE_DAYS if yearly else _PROJECTION_MAX_AGE_DAYS)
+    return len(dates) == 3 and all((later - earlier).days >= _YEARLY_GAP_DAYS for earlier, later in zip(dates, dates[1:]))
+
+
+def _recent_enough(known: pd.Series | None, start: pd.Timestamp, end: pd.Timestamp) -> bool:
+    """Whether a series whose last figure is ``start``'s is carried on to ``end``: no older than ``_PROJECTION_MAX_AGE_DAYS``, or, one published by the year (``_yearly``), ``_YEARLY_PROJECTION_MAX_AGE_DAYS`` (batch 54.36)."""
+    return (end - start).days <= (_YEARLY_PROJECTION_MAX_AGE_DAYS if _yearly(known, start) else _PROJECTION_MAX_AGE_DAYS)
 
 
 def project_to_now(
@@ -282,7 +286,11 @@ def project_to_now(
         days, words = _pace_span(kind)
         paced = found if days == _PROJECTION_RATE_DAYS else _year_before(history[column], start, days)
         per_day = _per_day(*paced)
-        later = (data[DATE_COLUMN] > start) & data[column].notna()
+        later = data[DATE_COLUMN] > start
+        if not _yearly(history[column].sort_index(), start):
+            # Not past the year ``joins.align_macro`` holds a value for; a yearly figure's next takes longer (54.36;
+            # South Korea's interest for 2024 was its last at the end of 2026, decision 260).
+            later &= data[column].notna()
         elapsed = (data.loc[later, DATE_COLUMN] - start).dt.days
         steered = None
         if market is not None and column in _MARKET_STEERED_COLUMNS:
