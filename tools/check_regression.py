@@ -10,6 +10,8 @@
   side of it, with the rates either side unchanged;
 * the circuit breaker (``loosen_short_runs``) keeps its rule and the sharing,
   at both ends of a stretch it fits again;
+* the points fitted (54.40): every one in a window of 84 months or fewer, in a longer one the curve's first and each
+  month's last; a curve with one figure a month or fewer the same either way;
 * the quick form of the fit (54.39) gives the pieces of the plain one kept here, to the last bit, and a curve fitted
   before is not fitted again;
 * drawing: each piece begins on the date the one before it ends, the
@@ -43,7 +45,7 @@ from matplotlib.backends.backend_agg import FigureCanvasAgg  # noqa: E402
 from matplotlib.figure import Figure  # noqa: E402
 
 from ratesplot import regression  # noqa: E402
-from ratesplot.config import DATE_COLUMN, PlotConfig  # noqa: E402
+from ratesplot.config import DATE_COLUMN, MasterConversion, PlotConfig  # noqa: E402
 
 _TOLERANCE = math.log(1.01)
 
@@ -238,6 +240,40 @@ def check_circuit_breaker(check) -> None:
         check("and ends where the piece after it starts", any(p.first == stretch.last for p in pieces), stretch)
 
 
+def check_points(check) -> None:
+    """The points fitted: every one up to 84 months, over that the curve's first and each month's last (54.40)"""
+    def curve(dates) -> pd.DataFrame:
+        """A new value on every one of ``dates``, after the row carried to the window's start, which is no observation."""
+        return pd.DataFrame({DATE_COLUMN: [dates[0] - pd.Timedelta(days=1), *dates], "curve": 100.0 + np.arange(len(dates) + 1)})
+
+    def points(frame: pd.DataFrame, start: str, end: str, projected=None, **settings) -> pd.DatetimeIndex:
+        return regression.observations(frame, "curve", PlotConfig(start=pd.Timestamp(start), end=pd.Timestamp(end), **settings), projected).index
+
+    daily = curve(pd.date_range("2005-01-01", "2026-12-31", freq="D"))
+    exactly = points(daily, "2019-09-15", "2026-09-15")
+    check("exactly 84 months: every day", exactly.equals(pd.date_range("2019-09-15", "2026-09-15", freq="D")), len(exactly))
+    monthly = pd.DatetimeIndex([pd.Timestamp("2019-09-15"), *pd.date_range("2019-09-30", "2026-08-31", freq="ME"), pd.Timestamp("2026-09-16")])
+    over = points(daily, "2019-09-15", "2026-09-16")
+    check("a day more: the first day, each month's last and the last day", over.equals(monthly), (len(over), len(monthly)))
+    leap = [len(points(daily, "2012-02-29", end)) for end in ("2019-02-28", "2019-03-01")]
+    check("from a 29 February, its month's last day: 84 months end on a 28th", leap == [2557, 86], leap)
+    rates = MasterConversion("USD", "CAD", 0.7, pd.Timestamp("2026-09-15"), "a source", by_date=pd.Series([0.7], index=[pd.Timestamp("2019-01-01")]))
+    for name, end, alone in (("84 months", "2026-09-15", exactly), ("a day more", "2026-09-16", over)):
+        converted = points(daily, "2019-09-15", end, master_conversion=rates)
+        check(f"at each date's exchange rate, {name}: the same points", converted.equals(alone), len(converted))
+    for name, freq in (("monthly", "ME"), ("quarterly", "QE"), ("yearly", "YE")):
+        frame = curve(pd.date_range("2005-01-31", "2026-12-31", freq=freq))
+        short, long = points(frame, "2019-09-15", "2026-09-15"), points(frame, "2019-09-15", "2026-09-16")
+        check(f"a {name} curve: all its figures either side of 84 months", len(short) >= 6 and short.equals(long), (len(short), len(long)))
+    three_years = curve(pd.date_range("2020-01-10", "2022-12-31", freq="D"))
+    found = points(three_years, "2010-01-01", "2026-09-15")
+    check("three years of daily figures in a long window: monthly, by the window, from the curve's own first day",
+          found.equals(pd.DatetimeIndex([pd.Timestamp("2020-01-10"), *pd.date_range("2020-01-31", "2022-12-31", freq="ME")])), (len(found), found[:2]))
+    check("22 years of daily figures in a window of three: every day", len(points(daily, "2020-01-01", "2022-12-31")) == 1096)
+    found = points(daily, "2010-01-01", "2026-09-15", projected=pd.Timestamp("2026-06-10"))
+    check("a projection left out: the last point is the last figure's day", found[-1] == pd.Timestamp("2026-06-10") and found[-2] == pd.Timestamp("2026-05-31"), found[-2:])
+
+
 def check_drawing(check) -> None:
     """Drawing: each piece begins on the date the one before it ends"""
     dates = pd.date_range("2000-03-31", periods=100, freq="QE")
@@ -304,7 +340,7 @@ def main() -> int:
         shown = f"  [{detail}]" if not condition and detail != "" else ""
         print(f"{'ok  ' if condition else 'FAIL'} {label}{shown}", flush=True)
 
-    for group in (check_coverings, check_quick_form, check_small, check_kink, check_jump, check_circuit_breaker, check_drawing, check_labels):
+    for group in (check_coverings, check_quick_form, check_small, check_kink, check_jump, check_circuit_breaker, check_points, check_drawing, check_labels):
         print(f"-- {group.__doc__.splitlines()[0]}")
         try:
             group(check)

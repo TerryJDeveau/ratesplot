@@ -1175,8 +1175,7 @@ def draw_country(
         for drawn in drawn_extras:
             # On its own axis, whose height gives its tolerance (batch 13.4); its figures alone, not its projection.
             extra_projected = {} if drawn.curve.projected_from is None else {drawn.curve.label: drawn.curve.projected_from}
-            own = replace(config, master_conversion=None)  # in no converted currency: its figures as they are (``observations``, 54.18)
-            rate_labels += add_regression_segments(drawn.axis.axes, drawn.frame, [(drawn.line, drawn.curve.label)], extra_projected, own)
+            rate_labels += add_regression_segments(drawn.axis.axes, drawn.frame, [(drawn.line, drawn.curve.label)], extra_projected, config)
     # -l: every drawn curve gets its last value at its end, written as its
     # axis writes values: yields in percent, right-axis curves as the tick
     # labels there (dollars, or percent of GDP under -r); a projected value

@@ -905,9 +905,10 @@ CASES: dict[str, list[str]] = {
     "ttm_auto": ["--na:ca,us", "--debt", "--yield", "--ttm", "--start:auto"],
     "ttm_limits": ["--no-label", "--na:ca", "--debt", "--yield", "--max:6", "--top:5t", "--reg:2", "--ttm", "-s:2010"],
     "ttm_levels": ["--na:ca", "--d:fpm", "--ttm", "-l", "-s:2000"],
-    # Batch 54.18, each amount at its own date's exchange rate: from before the daily rates; with the segments, fitted to one
-    # figure a month; at constant prices, each month's average, the limits in a third currency; as TTM changes, the balance of
-    # payments' with them; and on the comparison: debt, against a base, GDP's TTM change, a balance.
+    # Batch 54.18, each amount at its own date's exchange rate: from before the daily rates; with the segments, over more than
+    # 84 months, so fitted to one figure a month (54.40); at constant prices, each month's average, the limits in a third
+    # currency; as TTM changes, the balance of payments' with them; and on the comparison: debt, against a base, GDP's TTM
+    # change, a balance.
     "each_rate": ["--na:ca,us,jp", "--gdp", "--debt", "--master:usd", "--no-end-rates", "-l", "-s:1960"],
     "each_rate_reg": ["--no-label", "--na:ca,us", "--gdp", "--debt", "--fx", "--master:usd", "--no-end-rates", "--reg", "-s:2000"],
     "each_rate_const": ["--na:ca,gb", "--gdp", "--debt", "--constant", "-p", "--master:cad", "--no-end-rates", "--top:USD150k", "--bottom:USD10k", "-l", "-s:1990"],
