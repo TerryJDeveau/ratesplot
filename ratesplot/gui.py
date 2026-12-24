@@ -150,6 +150,9 @@ from . import export, hover, http, monitors, redraw
 from .config import COMPARE_KEY, EARLIEST_DATE, METAL_KEYS, METAL_NAMES, NATIONS, WEB_PAGE_ADDRESS, Nation, PlotConfig
 from .console import this_thread_output_to
 from .export import EXPORT_CHOICES, IMAGE_FORMATS
+from .gui_settings import SIZE_PX as SETTINGS_SIZE_PX
+from .gui_settings import SettingsWindow
+from .settings import SETTINGS_HELP, SETTINGS_LABEL, SETTINGS_OPTION, SETTINGS_TOPIC, button_label
 from .frontend import (
     ALL_TICKS,
     blank_date_words,
@@ -272,6 +275,8 @@ from .options import (
     parse_date_spec,
     series_named,
     base_items_idle_reasons,
+    size_text,
+    with_settings,
 )
 # Every chart, the comparison chart's too (batch 26), drawn by one call; named as the harnesses replace it.
 from .compare import CHARTS, CompareChart
@@ -517,7 +522,7 @@ class DatePicker:
     _SELECTED = "#cfe3ff"
     _TODAY = "#fff2b3"
 
-    def __init__(self, anchor: tk.Widget, variable: tk.StringVar, kind: str, on_pick) -> None:
+    def __init__(self, anchor: tk.Widget, variable: tk.StringVar, kind: str, on_pick, settings: str = "") -> None:
         self.variable = variable
         self.on_pick = on_pick
         today = pd.Timestamp.today().normalize()
@@ -561,7 +566,7 @@ class DatePicker:
         blank = ttk.Button(footer, text="Blank (default)", command=self._blank)
         blank.state(["!disabled"] if variable.get().strip() else ["disabled"])
         blank.pack(side="left", padx=4)
-        _Tooltip(blank, f"{blank_date_words().get(kind, 'automatic').capitalize()} when blank.")  # the page's tip (batch 31.6)
+        _Tooltip(blank, f"{blank_date_words(settings).get(kind, 'automatic').capitalize()} when blank.")  # the page's tip (batch 31.6)
         ttk.Button(footer, text="Cancel", command=self.top.destroy).pack(side="right")
 
         self._draw_days()
@@ -1386,6 +1391,9 @@ class RatesPlotApp:
         # nation's panel, keyed by the nation, ticked where the text names
         # that nation's currency.
         self.payload_vars[MASTER] = tk.StringVar()
+        # The program's own rules changed (batch 55): their one text, and the window that shows them, once opened.
+        self.payload_vars[SETTINGS_OPTION] = tk.StringVar()
+        self.settings_window: SettingsWindow | None = None
         self.master_vars: dict[str, tk.BooleanVar] = {}
         self.master_boxes: dict[str, ttk.Checkbutton] = {}
         # Limit boxes blanked by typing, not yet by Return or by leaving the
@@ -1867,7 +1875,8 @@ class RatesPlotApp:
         if option.editor == "date":
             button = ttk.Button(
                 frame, text="📅", width=3,
-                command=lambda: DatePicker(entry, variable, option.name, on_pick=self.request_redraw),
+                command=lambda: DatePicker(
+                    entry, variable, option.name, on_pick=self.request_redraw, settings=self.payload_vars[SETTINGS_OPTION].get()),
             )
             button.grid(row=row, column=2, padx=(2, 0), pady=1)
             _Tooltip(button, "Pick a date from a calendar")
@@ -2118,7 +2127,8 @@ class RatesPlotApp:
 
         # Above the controls, under the version, as first in the page's
         # sidebar (batch 31.2): Refresh and Reset side by side, as wide as
-        # each other, and "Remember my settings" under them.
+        # each other, and "Remember my settings" under them; between, the
+        # program's own rules, with its ⓘ (batch 55).
         self._top = top
         buttons = ttk.Frame(top)
         buttons.pack(fill="x")
@@ -2130,8 +2140,17 @@ class RatesPlotApp:
         self.reset_button.grid(row=0, column=1, sticky="ew", padx=1, pady=1)
         _Tooltip(self.reset_button, RESET_HELP)
         self.remember_box = ttk.Checkbutton(buttons, text=REMEMBER_LABEL, variable=self.remember)
-        self.remember_box.grid(row=1, column=0, columnspan=2, sticky="w", padx=1, pady=(2, 0))
+        self.remember_box.grid(row=2, column=0, columnspan=2, sticky="w", padx=1, pady=(2, 0))
         _Tooltip(self.remember_box, _REMEMBER_TIP)
+        option = by_name(SETTINGS_OPTION)
+        row = ttk.Frame(buttons)
+        row.grid(row=1, column=0, columnspan=2, sticky="ew", padx=1, pady=1)
+        row.columnconfigure(0, weight=1)
+        self.settings_button = ttk.Button(row, text=SETTINGS_LABEL, command=self._open_settings)
+        self.settings_button.grid(row=0, column=0, sticky="ew")
+        _Tooltip(self.settings_button, SETTINGS_HELP, info=True)
+        self._info_mark(row, option.name, option, SETTINGS_HELP).grid(row=0, column=1, padx=(3, 2))
+        self.payload_vars[SETTINGS_OPTION].trace_add("write", lambda *_args: self._settings_changed())
 
         # The pinned bar under the controls: Export chart (Save PNG until
         # batch 11.1) and Save log file (Terry, 2026-10-14, batch 15.3), with
@@ -2152,6 +2171,32 @@ class RatesPlotApp:
         self._bar_rows = 0
         self._arrange_bar(1)
         self._bar.bind("<Configure>", lambda event: self._arrange_bar(1 if event.width >= self._bar_width(1) else 2), add="+")
+
+    def _open_settings(self) -> None:
+        """Open the program's own rules (batch 55, ``gui_settings``) in a window of their own, or bring it forward."""
+        if self.settings_window is not None and self.settings_window.open:
+            self.settings_window.window.deiconify()
+            self.settings_window.window.lift()
+            self.settings_window.window.focus_set()
+            return
+        self.settings_window = SettingsWindow(
+            self.root, _over_window(self.root, *SETTINGS_SIZE_PX), self.payload_vars[SETTINGS_OPTION], self._put_settings, _Hint,
+            lambda: self._show_topic(SETTINGS_TOPIC),
+        )
+
+    def _put_settings(self, text: str) -> None:
+        """Put the settings of ``text`` in force, and the size with them where it stood at theirs (``options.with_settings``); then draw."""
+        moved = with_settings({name: self.payload_vars[name].get() for name in (SETTINGS_OPTION, "dimensions")}, text)
+        self._append_log(f"--- {SETTINGS_LABEL}: {text or 'each at its default'}\n")
+        self._set_texts(moved)
+        self.request_redraw()
+
+    def _settings_changed(self) -> None:
+        """The settings' text changed, by their window, Back or Reset: the button's count, and the grey size the boxes show while blank."""
+        text = self.payload_vars[SETTINGS_OPTION].get()
+        self.settings_button.configure(text=button_label(text))
+        for hint, pixels in zip(self.size_hints, size_text(text).split("x")):
+            hint.set(pixels)
 
     def _bar_width(self, rows: int) -> int:
         """The width the pinned bar's buttons need in one row, or in two (the log's button under the other)."""
@@ -3741,7 +3786,8 @@ class RatesPlotApp:
         (``frontend.reset_choices``). Back undoes all of it.
         """
         self._remember_step(preview=True)
-        self._load_choices(reset_choices(self._snapshot()[1]))
+        payloads, flags = self._snapshot()
+        self._load_choices(reset_choices(flags, payloads[SETTINGS_OPTION]))
         self._set_preview(_DEFAULT_PREVIEW, {name: True for name in self.size_editors})
         self.request_redraw()
 

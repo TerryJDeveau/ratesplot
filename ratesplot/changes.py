@@ -19,7 +19,7 @@ from matplotlib.dates import get_epoch
 from matplotlib.lines import Line2D
 
 from .axes import NOTHING_LEFT, format_multiple
-from .config import PROJECTION_LABEL_PREFIX
+from .config import PROJECTION_LABEL_PREFIX, PlotConfig
 from .export import YIELD_AXIS, mark_series, series_of
 from .hover import remark as remark_reading
 from .hover import rounded
@@ -182,15 +182,18 @@ _MULTIPLES_UNDER = -50.0
 _REACH_NOISE = 1e-9
 
 
-def wants_multiples(curves: Iterable[np.ndarray]) -> bool:
+def wants_multiples(curves: Iterable[np.ndarray], config: PlotConfig | None = None) -> bool:
     """Whether curves of one kind, each its values in per cent in the window, are drawn as multiples: more than a quarter of them over 200 % or under -50 % somewhere, and none ever at -100 % or below.
 
     A curve with no value in the window isn't drawn, so it isn't counted; nor
     is a base nation's flat line, which the caller leaves out. The answer
     hangs on the values alone, so it is asked at every drawing (Terry,
     2026-12-24: "The rule is dynamic and has to be re-evaluated anytime any
-    chart is drawn that has pure percentage curves on it").
+    chart is drawn that has pure percentage curves on it"). The three figures
+    are settings (batch 55): ``config``'s, else the program's own.
     """
+    config = PlotConfig() if config is None else config
+    over, under, share = (config.setting(name) for name in ("multiples-over", "multiples-under", "multiples-share"))
     drawn = far = 0
     for values in curves:
         values = values[np.isfinite(values)]
@@ -199,8 +202,8 @@ def wants_multiples(curves: Iterable[np.ndarray]) -> bool:
         if values.min() <= NOTHING_LEFT:
             return False
         drawn += 1
-        far += bool(values.max() > _MULTIPLES_OVER + _REACH_NOISE or values.min() < _MULTIPLES_UNDER - _REACH_NOISE)
-    return far > _MULTIPLES_SHARE * drawn
+        far += bool(values.max() > over + _REACH_NOISE or values.min() < under - _REACH_NOISE)
+    return far > share * drawn
 
 
 def values_in_window(lines: list[Line2D], start: pd.Timestamp | None, end: pd.Timestamp) -> np.ndarray:

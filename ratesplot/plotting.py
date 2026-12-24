@@ -89,7 +89,7 @@ from .config import (
     CN,
     DATE_COLUMN,
     DEBT_AGGREGATE_WORDS,
-    DEFAULT_START_FLOOR,
+
     DAILY_YIELD_GAP,
     DEFAULT_CANVAS_PX,
     EARLIEST_DATA_START,
@@ -97,13 +97,13 @@ from .config import (
     PAYMENTS_BALANCE_COLUMN,
     PAYMENTS_COLUMNS,
     PAYMENTS_SHADING,
-    PAYMENTS_SHADING_ALPHA,
+
     PAYMENTS_SHADING_LABELS,
     MIN_WINDOW_DAYS,
     MORTGAGE_LEGEND_ORDER,
     MX,
     NOMINAL_YIELD_TERMS,
-    POLICY_BAND_ALPHA,
+
     PRICE_INDEX_ADJUSTED_LABEL,
     PRICE_INDEX_ADJUSTED_TITLE,
     PRICE_INDEX_AXIS_LABEL,
@@ -123,7 +123,7 @@ from .config import (
     FX_TITLE_MANY,
     HANDED_OVER_TO,
     MARKET_VALUE_ALONE,
-    PROJECTION_ALPHA,
+
     SEASONALLY_ADJUSTED_NATIONS,
     SERIES_KINDS,
     PROJECTION_KEY_COLOR,
@@ -135,7 +135,7 @@ from .config import (
     REAL_YIELD_STYLE,
     REAL_YIELD_TERMS,
     SPREAD_AXIS_LABEL,
-    SPREAD_INVERSION_ALPHA,
+
     TERM_COLORS,
     DE,
     DK,
@@ -394,6 +394,7 @@ def add_macro_line(
     label: str,
     style: dict,
     value_format: ValueFormatter,
+    strength: float,
     projected_from: pd.Timestamp | None = None,
     axis: str = MACRO_AXIS,
     filled: bool = False,
@@ -414,7 +415,8 @@ def add_macro_line(
 
     With ``projected_from`` (--projections, ``latest.project_to_now``) the rows after
     that date are a projection, not data: they are drawn as a straight,
-    fainter continuation, hidden from the legend, after the curve's steps.
+    fainter continuation, as strong as ``strength`` (the setting
+    "projection-strength"), hidden from the legend, after the curve's steps.
     Each piece is marked as the curve ``label`` for Export chart
     (``export.mark_series``), the projection with it, and for the hover
     read-out with ``value_format``, the projection's value "≈" as its end
@@ -431,7 +433,7 @@ def add_macro_line(
 
     observed = data.loc[data[DATE_COLUMN] <= projected_from]
     ahead = data.loc[data[DATE_COLUMN] >= projected_from]
-    faint = {key: value for key, value in style.items() if key != "drawstyle"} | {"alpha": PROJECTION_ALPHA}
+    faint = {key: value for key, value in style.items() if key != "drawstyle"} | {"alpha": strength}
 
     def projected_format(value: float) -> str:
         return PROJECTION_LABEL_PREFIX + value_format(value)
@@ -729,7 +731,7 @@ def add_rate_lines(
             published, announced = _apart_at(values, curve.announced)
             parts = [(published, style, reading, False), (announced, style, _announced_reading, False)]
         elif projection is not None:
-            faint = {key: value for key, value in style.items() if key != "drawstyle"} | {"alpha": PROJECTION_ALPHA}
+            faint = {key: value for key, value in style.items() if key != "drawstyle"} | {"alpha": config.setting("projection-strength")}
             parts = [(projection[0], style, reading, False), (projection[1], faint, _projected_reading(reading), True)]
         elif curve.steps_until is None:
             parts = [(_broken_at_gaps(values) if curve.spread else values, style, reading, False)]
@@ -760,12 +762,12 @@ def add_rate_lines(
                 as_steps = part_style.get("drawstyle") == "steps-post"
                 ax.fill_between(
                     part.index, part.to_numpy(), 0.0, where=part.to_numpy() < 0, interpolate=not as_steps,
-                    step="post" if as_steps else None, color=drawn_line.get_color(), alpha=SPREAD_INVERSION_ALPHA,
+                    step="post" if as_steps else None, color=drawn_line.get_color(), alpha=config.setting("inversion-strength"),
                     linewidth=0, label="_nolegend_",
                 )
         if first is not None and curve.upper is not None:
             if _add_band(ax, curve, values, config, style | {"color": first.get_color()}, f"{name}, upper limit"):
-                setattr(first, _BAND_ATTR, True)  # its legend entry shows the band (yield_axis_legend)
+                setattr(first, _BAND_ATTR, config.setting("range-strength"))  # its legend entry shows the band (yield_axis_legend)
         if first is not None:
             drawn.append((first, curve))
     return drawn
@@ -862,14 +864,14 @@ def _add_band(ax: Axes, curve: RateCurve, lower: pd.Series, config: PlotConfig, 
         mark_series(line, exported, YIELD_AXIS)
         mark_reading(line, reading, set_rate=_set_by_announcement(curve), history=curve.upper)
     ax.fill_between(
-        upper.index, lower.to_numpy(), upper.to_numpy(), step="post", color=style["color"], alpha=POLICY_BAND_ALPHA,
+        upper.index, lower.to_numpy(), upper.to_numpy(), step="post", color=style["color"], alpha=config.setting("range-strength"),
         linewidth=0, label="_nolegend_",
     )
     return True
 
 
 # A rate curve drawn with its band (``_add_band``): its first line carries
-# this attribute, and its legend entry is a ``_BandKey``.
+# this attribute, how strongly the band is drawn, and its legend entry is a ``_BandKey``.
 _BAND_ATTR = "_ratesplot_band"
 # A rate curve drawn in pieces (``add_rate_lines``): its first line, the
 # legend's, carries its last piece, where its end label (-l) starts.
@@ -904,6 +906,7 @@ class _BandKey(Line2D):
     def like(cls, line: Line2D) -> "_BandKey":
         key = cls([], [])
         key.update_from(line)  # colour, width, dashes and the label
+        setattr(key, _BAND_ATTR, getattr(line, _BAND_ATTR))
         return key
 
 
@@ -913,7 +916,7 @@ class _BandKeyHandler(HandlerBase):
     def create_artists(self, legend, orig_handle, xdescent, ydescent, width, height, fontsize, trans):
         left, bottom = -xdescent, -ydescent
         shading = Rectangle(
-            (left, bottom), width, height, facecolor=orig_handle.get_color(), alpha=POLICY_BAND_ALPHA, linewidth=0,
+            (left, bottom), width, height, facecolor=orig_handle.get_color(), alpha=getattr(orig_handle, _BAND_ATTR), linewidth=0,
             transform=trans,
         )
         floor = Line2D([left, left + width], [bottom, bottom])
@@ -1084,6 +1087,7 @@ def draw_country(
             label=label,
             style=MACRO_PLOT_STYLES[style_key],
             value_format=macro_format,
+            strength=config.setting("projection-strength"),
             projected_from=projected.get(column),
             filled=config.daily and SERIES_KINDS[style_key].filled_in,
             # A change in the read-out (batch 44): in the amounts' currency, with its percentage; under -r in bp or pp.
@@ -1096,7 +1100,7 @@ def draw_country(
     payments_filled = config.daily and SERIES_KINDS["payments_credits"].filled_in
     shading: tuple[str, ...] = ()  # the colours the gap between the balance of payments' curves has
     if right_changes is None:
-        shading = _shade_payments_gap(ax_macro, macro_in_range, macro_columns_drawn, projected, filled=payments_filled)
+        shading = _shade_payments_gap(ax_macro, macro_in_range, macro_columns_drawn, projected, config.setting("payments-strength"), filled=payments_filled)
     elif all(column in macro_columns_drawn for column in PAYMENTS_COLUMNS):
         # Their balance as a curve, not a shading (54.46; Terry, 2026-12-24: "a separate curve for the difference": the shading
         # stands in for a balance on "the log axis that can never go through zero. The TTM % doesn't have that issue"). As the
@@ -1113,6 +1117,7 @@ def draw_country(
             label=payments_balance_label(config),
             style=MACRO_PLOT_STYLES["payments_balance"],
             value_format=macro_format,
+            strength=config.setting("projection-strength"),
             projected_from=projected.get(PAYMENTS_BALANCE_COLUMN),
             filled=payments_filled,
             amount=None if config.relative else macro_format,
@@ -1149,6 +1154,7 @@ def draw_country(
             label=extra.label,
             style=extra.style,
             value_format=extra.value_format,
+            strength=config.setting("projection-strength"),
             projected_from=extra_from,
             axis=extra.export_axis,
             filled=config.daily and SERIES_KINDS[extra.kind].filled_in,
@@ -1262,12 +1268,12 @@ def draw_country(
         width = max(style["linewidth"] for style in MACRO_PLOT_STYLES.values()) * config.line_scale
         steered = set(macro.attrs.get(STEERED_ATTR, [])) & set(macro_columns_drawn)
         label = projection_label(steered, level=bool(set(macro.attrs.get(LEVEL_ATTR, [])) & set(macro_columns_drawn)))
-        legend_macro.append(Line2D([], [], color=PROJECTION_KEY_COLOR, linewidth=width, alpha=PROJECTION_ALPHA, label=label))
+        legend_macro.append(Line2D([], [], color=PROJECTION_KEY_COLOR, linewidth=width, alpha=config.setting("projection-strength"), label=label))
     if rate_labels:
         legend_macro.append(regression_legend_entry(config, rate_labels))
     if shading:
         pair = [line for line, key in zip(macro_lines, macro_keys_drawn) if key in _PAYMENTS_STYLES]
-        _add_shading_entries(legend_macro, pair, shading, PAYMENTS_SHADING_LABELS[config.payments_items[0]])
+        _add_shading_entries(legend_macro, pair, shading, PAYMENTS_SHADING_LABELS[config.payments_items[0]], config.setting("payments-strength"))
     legend_yield = yield_axis_legend(yield_lines, rate_lines) + [line for line in right_lines if line.axes is ax_yield]
     if any(axis.multiples for axis in extra_axes):
         _note_axes([*legend_yield, *legend_macro], ax_yield, ax_macro, outer_axes)
@@ -1503,11 +1509,11 @@ def _as_ttm_changes(ax_yield: Axes, right: _ChangeAxes, spreads: set[str], start
     return _Changed(curves)
 
 
-def _add_shading_entries(entries: list[Artist], pair: Sequence[Line2D], shading: Iterable[str], words: Mapping[str, str]) -> None:
-    """Put a patch of each colour of ``shading``, named by ``words``, in the legend's ``entries``, right after the balance of payments' curves ``pair`` (54.46)."""
+def _add_shading_entries(entries: list[Artist], pair: Sequence[Line2D], shading: Iterable[str], words: Mapping[str, str], strength: float) -> None:
+    """Put a patch of each colour of ``shading``, drawn as strongly as on the chart, named by ``words``, in the legend's ``entries``, right after the balance of payments' curves ``pair`` (54.46)."""
     after = max(place for place, entry in enumerate(entries) if any(entry is line for line in pair)) + 1
     entries[after:after] = [
-        Rectangle((0, 0), 1, 1, facecolor=PAYMENTS_SHADING[name], alpha=PAYMENTS_SHADING_ALPHA, linewidth=0, label=words[name]) for name in shading
+        Rectangle((0, 0), 1, 1, facecolor=PAYMENTS_SHADING[name], alpha=strength, linewidth=0, label=words[name]) for name in shading
     ]
 
 
@@ -1530,7 +1536,7 @@ def _with_multiples(right: _ChangeAxes, changed: _Changed, named: Iterable[tuple
             kinds.setdefault(_kind_judged(style_key), []).append(line)
     large = {
         kind for kind, lines in kinds.items()
-        if wants_multiples(values_in_window(changed.pieces_of(line), config.start, config.end) for line in lines)
+        if wants_multiples((values_in_window(changed.pieces_of(line), config.start, config.end) for line in lines), config)
     }
     if not large:
         return changed
@@ -1561,7 +1567,9 @@ def _note_axes(entries: Iterable[Artist], ax_yield: Axes, ax_macro: Axes, outer:
         note_entry(entry, names[id(entry.axes)])
 
 
-def _shade_payments_gap(ax: Axes, macro: pd.DataFrame, columns_drawn: list[str], projected: dict, *, filled: bool = False) -> tuple[str, ...]:
+def _shade_payments_gap(
+    ax: Axes, macro: pd.DataFrame, columns_drawn: list[str], projected: dict, strength: float, *, filled: bool = False
+) -> tuple[str, ...]:
     """Shade the gap between the balance of payments' two curves (batch 23): light green where credits are above debits, light pink where below. The colours drawn, by their names in ``PAYMENTS_SHADING``, for the legend (54.46).
 
     Plan 23 (Terry, 2026-10-24): "the area between them shaded light green
@@ -1583,10 +1591,10 @@ def _shade_payments_gap(ax: Axes, macro: pd.DataFrame, columns_drawn: list[str],
     if rows.empty:
         return ()
     return _shade_gap(ax, rows[DATE_COLUMN].to_numpy(), rows[credits_column].to_numpy(dtype=float),
-                      rows[debits_column].to_numpy(dtype=float), filled=filled)
+                      rows[debits_column].to_numpy(dtype=float), strength, filled=filled)
 
 
-def _shade_gap(ax: Axes, x: np.ndarray, credits: np.ndarray, debits: np.ndarray, *, filled: bool) -> tuple[str, ...]:
+def _shade_gap(ax: Axes, x: np.ndarray, credits: np.ndarray, debits: np.ndarray, strength: float, *, filled: bool) -> tuple[str, ...]:
     """Shade the gap between ``credits`` and ``debits`` at the dates ``x`` (``_shade_payments_gap``): straight between them where ``filled``, else each held to the next. The names of the colours that show.
 
     A colour shows where its curve is the higher one for some time: not where
@@ -1599,7 +1607,7 @@ def _shade_gap(ax: Axes, x: np.ndarray, credits: np.ndarray, debits: np.ndarray,
             if where.any():
                 ax.fill_between(
                     x, credits, debits, where=where, interpolate=True,
-                    color=PAYMENTS_SHADING[name], alpha=PAYMENTS_SHADING_ALPHA, linewidth=0, zorder=1, label=f"_payments_{name}",
+                    color=PAYMENTS_SHADING[name], alpha=strength, linewidth=0, zorder=1, label=f"_payments_{name}",
                 )
         return shown
     # Each value held from its date to the next, as two points (the steps
@@ -1611,7 +1619,7 @@ def _shade_gap(ax: Axes, x: np.ndarray, credits: np.ndarray, debits: np.ndarray,
         if where.any():
             ax.fill_between(
                 x, credits, debits, where=where, interpolate=False,
-                color=PAYMENTS_SHADING[name], alpha=PAYMENTS_SHADING_ALPHA, linewidth=0, zorder=1, label=f"_payments_{name}",
+                color=PAYMENTS_SHADING[name], alpha=strength, linewidth=0, zorder=1, label=f"_payments_{name}",
             )
     return shown
 
@@ -2871,14 +2879,15 @@ def resolve_start(config: PlotConfig, *, front: str | None = None) -> PlotConfig
         print(f"  Warning: no chosen curve begins by {latest_start:%Y-%m-%d}; the chart shows the last {MIN_WINDOW_DAYS} days{left_out}.")
         return replace(config, start=latest_start)
     start = max(whole.values())
-    if start < DEFAULT_START_FLOOR <= latest_start:
-        print(f"Start {DEFAULT_START_FLOOR:%Y-%m-%d}, the default start; every chosen curve{but_real} {has} by then{left_out}.")
-        return replace(config, start=DEFAULT_START_FLOOR)
+    floor = config.setting("auto-start")
+    if start < floor <= latest_start:
+        print(f"Start {floor:%Y-%m-%d}, the default start; every chosen curve{but_real} {has} by then{left_out}.")
+        return replace(config, start=floor)
     # The curves begin after the floor, or the chart ends too soon after it.
     before_floor = ""
-    if DEFAULT_START_FLOOR > latest_start:
-        when = "before" if DEFAULT_START_FLOOR > config.end else f"less than {MIN_WINDOW_DAYS} days after"
-        before_floor = f" (the chart ends {when} the default start, {DEFAULT_START_FLOOR:%Y-%m-%d})"
+    if floor > latest_start:
+        when = "before" if floor > config.end else f"less than {MIN_WINDOW_DAYS} days after"
+        before_floor = f" (the chart ends {when} the default start, {floor:%Y-%m-%d})"
     last = [curve for curve, first in whole.items() if first == start]
     print(f"Start {start:%Y-%m-%d}, the first date on which every chosen curve{but_real} {has}{before_floor}; the last to begin: {named(last)}{left_out}.")
     return replace(config, start=start)

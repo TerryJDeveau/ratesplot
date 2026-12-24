@@ -198,7 +198,7 @@ from .config import (  # noqa: E402
     AUTO_REGRESSION_TOLERANCE,
     COMPARE_KEY,
     DEFAULT_AUTO_REFRESH_MINUTES,
-    DEFAULT_CANVAS_PX,
+
     DOWNLOAD_MAX_AGE_SECONDS,
     EARLIEST_DATE,
     FRED_NOTICE,
@@ -331,14 +331,18 @@ from .options import (  # noqa: E402
     options_in,
     parse_date_spec,
     base_items_idle_reasons,
+    size_text,
     unticked,
+    with_settings,
 )
+from . import web_settings  # noqa: E402
 # Every chart, the comparison chart's too (batch 26), drawn by one call; named as the harnesses replace it.
-from .compare import CompareChart  # noqa: E402
+from .compare import CHARTS, CompareChart  # noqa: E402
 from .compare import build_chart as build_figure  # noqa: E402
 from .plotting import Country, resolve_start  # noqa: E402
 from .rates import announcements_called, announces_a_change, announcing_bank  # noqa: E402
 from .refresh import Ticker  # noqa: E402
+from .settings import SETTINGS_HELP, SETTINGS_OPTION, SETTINGS_TOPIC, button_label, with_setting  # noqa: E402
 from .version import version_text  # noqa: E402
 from .wait import OTHERS_COLOUR, RECORD_ADDRESS_KEY, WAIT_COLOUR, Figures, Wait  # noqa: E402
 
@@ -400,7 +404,12 @@ _DEFAULT_PLACEHOLDER = "automatic"
 
 def _placeholder(name: str) -> str:
     """What a blank field of option `name` means, shown in it in grey: the dates' read when shown (the Start's moves, batch 54.19)."""
-    return {**blank_date_words(), **_PLACEHOLDERS}.get(name, _DEFAULT_PLACEHOLDER)
+    return {**blank_date_words(_settings_text()), **_PLACEHOLDERS}.get(name, _DEFAULT_PLACEHOLDER)
+
+
+def _settings_text() -> str:
+    """This visit's settings changed (batch 55), as their option writes them; "" for none."""
+    return str(st.session_state.get(_VALUE + SETTINGS_OPTION, ""))
 # A margin's field beside its term's box in a nation's panel (batch 9.4, the
 # prime rate's): narrow, a number of points, so it stays on the box's row in
 # the sidebar.
@@ -478,6 +487,8 @@ _REASONS = "reasons"     # why each greyed control is greyed, by key, judged wit
 _FEEDS = "feeds"         # the announcements this visitor's browser read, by address: a _HeardFeed each
 _AUTO_TICKER = "auto_ticker"  # the automatic refresh's Ticker for this visitor (batch 11.3)
 _AUTO_LAID_OUT = "auto_laid_out"  # True while its fragment runs as part of the whole page's run
+_SETTINGS_OPEN = "settings_open"  # the program's own rules shown in place of the charts (batch 55, ``web_settings``)
+_SETTINGS_WRONG = "settings_wrong"  # what was typed there and refused: why, by the setting's name
 # The calendar's first day: the earliest date a chart shows (config.EARLIEST_DATE, batch 28.3).
 _CALENDAR_FIRST = EARLIEST_DATE.date()
 # Its last day: as far as the window's calendar reaches (its years to 2100).
@@ -1481,13 +1492,13 @@ def for_screen(config: PlotConfig, narrow: bool) -> PlotConfig:
     Below ``PHONE_WIDTH_PX`` the text is never smaller than
     ``PHONE_FONT_SCALE`` of its default size, and the canvas is
     ``PHONE_CANVAS_PX`` unless a size other than the default is given (the
-    size field holds the default, 2048x1536, until one is). The chart's command line,
+    size field holds the default, 2048x1536 or the setting's, until one is). The chart's command line,
     its link and the address are the controls' as before, so they draw the
     full-size chart; the line under the chart says so.
     """
     if not narrow:
         return config
-    default = (config.width_px, config.height_px) == DEFAULT_CANVAS_PX
+    default = (config.width_px, config.height_px) == config.setting("size")
     size = {"width_px": PHONE_CANVAS_PX[0], "height_px": PHONE_CANVAS_PX[1]} if default else {}
     return replace(config, font_floor=PHONE_FONT_SCALE, **size)
 
@@ -1967,9 +1978,47 @@ def _reset() -> None:
     (``frontend.reset_choices``).
     """
     _remember_view(lock=True)
-    _load_choices(reset_choices(_snapshot()[1]))
+    _load_choices(reset_choices(_snapshot()[1], _settings_text()))
     _set_lock(True)
     st.query_params.clear()
+
+
+def _put_settings(text: str) -> None:
+    """Put the settings of ``text`` in force, and the size with them where it stood at theirs (``options.with_settings``)."""
+    moved = with_settings({name: str(st.session_state.get(_VALUE + name, "")) for name in (SETTINGS_OPTION, "dimensions")}, text)
+    for name, value in moved.items():
+        st.session_state[_VALUE + name] = value
+    _size_boxes_from_text("dimensions")
+
+
+def _setting_typed(name: str) -> None:
+    """A value typed in setting ``name``'s box: in force, or refused under it in words, what was in force staying."""
+    wrong = st.session_state.setdefault(_SETTINGS_WRONG, {})
+    try:
+        text = with_setting(_settings_text(), name, str(web_settings.box_setting(name)))
+    except ValueError as refused:
+        wrong[name] = str(refused)
+        return
+    wrong.pop(name, None)
+    _put_settings(text)
+
+
+def _setting_to_default(name: str) -> None:
+    """Setting ``name`` back at its default."""
+    st.session_state.setdefault(_SETTINGS_WRONG, {}).pop(name, None)
+    _put_settings(with_setting(_settings_text(), name, ""))
+
+
+def _settings_reset() -> None:
+    """Every setting back at its default."""
+    st.session_state[_SETTINGS_WRONG] = {}
+    _put_settings("")
+
+
+def _show_settings(shown: bool) -> None:
+    """The settings in place of the charts, or the charts again."""
+    st.session_state[_SETTINGS_OPEN] = shown
+    st.session_state[_SETTINGS_WRONG] = {}
 
 
 def _force_redraw() -> None:
@@ -2414,13 +2463,13 @@ def _size_control(where, option: Option) -> None:
     wrong = st.session_state.get(_WRONG, {})
     # Which box is wrong, red alone (Terry, 2026-10-12: he was not sure at once which was).
     faults = size_boxes_at_fault(st.session_state.get(_VALUE + option.name, "")) if option.name in wrong else (False, False)
-    for (which, placeholder), fault in zip((("width", PlotConfig().width_px), ("height", PlotConfig().height_px)), faults):
+    for which, placeholder, fault in zip(("width", "height"), size_text(_settings_text()).split("x"), faults):
         row.text_input(
             _red_if_wrong(f"{which.capitalize()} (px)", fault),
             value=str(_now(_SIZE + which, "")),
             key=_SIZE + which,
             help=tip,
-            placeholder=str(placeholder),
+            placeholder=placeholder,
             on_change=_size_box_changed,
             args=(option.name, which),
         )
@@ -2531,6 +2580,12 @@ def _controls() -> None:
     # Greyed at the defaults, the size lock ticked among them, where it would do nothing (batch 28.1).
     at_reset = reset_changes_nothing(_snapshot()) and st.session_state.get(_SIZE + "lock", True)
     buttons[1].button("Reset", on_click=_reset, help=RESET_HELP, width="stretch", disabled=at_reset)
+    # The program's own rules (batch 55), a view of this visit in place of the charts, and the way back.
+    if st.session_state.get(_SETTINGS_OPEN):
+        bar.button(web_settings.BACK_LABEL, key="settings:back in the sidebar", on_click=_show_settings, args=(False,), width="stretch")
+    else:
+        bar.button(button_label(_settings_text()), key="settings", on_click=_show_settings, args=(True,), help=_line_help(SETTINGS_HELP, SETTINGS_TOPIC),
+                   width="stretch")
     # Changing it draws nothing: it governs only the cookie (batch 24.6).
     bar.checkbox(REMEMBER_LABEL, value=bool(_now(_REMEMBER, True)), key=_REMEMBER, help=REMEMBER_HELP)
     bar.caption(_REMEMBER_LINE)
@@ -3220,6 +3275,16 @@ _BEING_DRAWN = "This chart is being drawn, and will be shown here as soon as it 
 _NOT_YET_DRAWN = "This chart was not drawn before the settings changed; it will be once they can be drawn."
 
 
+def _size_asked(drawing: Drawing) -> tuple[int, int] | None:
+    """The size ``drawing``'s command line asks for where the page drew it smaller (``PlotConfig.for_page``), else None."""
+    if drawing.drawn is None:
+        return None
+    payloads, flags, _unmatched, _misspelled = sort_tokens(list(drawing.tokens))
+    asked = config_from_choices(payloads, flags)
+    larger = asked.width_px * asked.height_px > drawing.drawn.width_px * drawing.drawn.height_px
+    return (asked.width_px, asked.height_px) if larger else None
+
+
 def _show(drawing: Drawing, config: PlotConfig | None = None, under_way: bool = False) -> None:
     """The charts, one tab per country, each with its format menu and download button; then the command line and log.
 
@@ -3283,12 +3348,18 @@ def _show(drawing: Drawing, config: PlotConfig | None = None, under_way: bool = 
                 )
                 st.fragment(_export_row)(drawing, key)
         narrow = drawing.drawn is not None and drawing.drawn.font_floor > PlotConfig().font_floor
+        # A size asked for past what the page draws (batch 55): the size typed, against the size drawn.
+        asked = _size_asked(drawing)
         st.caption(
             f"Drawn at {drawing.finished:%Y-%m-%d %H:%M %Z} in {drawing.seconds:.1f} s"
             + (
                 f", for a narrow screen: {drawing.drawn.width_px} x {drawing.drawn.height_px} px and larger text, as"
                 " Export chart gives it; the command line and the web page's link below draw the full-size chart"
-                if narrow else ""
+                if narrow else
+                f", at {drawing.drawn.width_px} x {drawing.drawn.height_px} px, as Export chart gives it: the web page draws no larger"
+                f" with {len(drawing.pngs) + len(drawing.pending)} chart{'s' if len(drawing.pngs) + len(drawing.pending) != 1 else ''};"
+                f" the command line below draws {asked[0]} x {asked[1]} px on your own computer"
+                if asked is not None else ""
             )
             + ("; the other tabs are being drawn" if drawing.pending and under_way else "")
             + "."
@@ -3502,7 +3573,9 @@ def main() -> None:
     choices = _snapshot()
     config, problems = _config_for(choices)
     if config is not None:
+        # Drawn for the screen it is looked at on, and no larger than the page's server can hold (batch 55).
         config = for_screen(config, bool(state.get(_NARROW)))
+        config = config.for_page(sum(bool(getattr(config, chart.show_field)) for chart in CHARTS))
     st.html(_INFO_ICON_STYLE)
     _controls()
     if loading:
@@ -3540,6 +3613,15 @@ def main() -> None:
         )
     if state.get(_NOTICE):
         st.info(state.pop(_NOTICE))
+    if state.get(_SETTINGS_OPEN):
+        # In place of the charts, which are drawn on the way back, once, whatever is changed here. The settings' keeper
+        # stays on the page, with the last chart's line, as below.
+        web_settings.show(
+            _settings_text(), state.get(_SETTINGS_WRONG, {}), help_address(SETTINGS_TOPIC),
+            settle=_setting_typed, to_default=_setting_to_default, reset=_settings_reset, close=functools.partial(_show_settings, False),
+        )
+        _remember_settings(kept_line(state.get(_DRAWING)), bool(state.get(_REMEMBER)))
+        return
 
     wait_slot = st.empty()  # the wait line's (``_await_drawing``)
     previous: Drawing | None = state.get(_DRAWING)

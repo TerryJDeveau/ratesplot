@@ -123,6 +123,10 @@ VALUES = (
     # nominal less real (no box offers it, so a box of its own), and taken out.
     "--y:r10", "--y:10,r10", "--y:r5,r7,r10,r20,r30", "--us:y:r5,r30", "--cdn:y:r30 --y:10", "--uk:y:r20 --y:r10", "--ger:y:r7",
     "--sp:10y-r10", "--y:10,r10 --sp:10y-r10", "--y:10,r10 --no-y:r10", "--y:r30 --mo --po",
+    # The settings (batch 55): one, several, the size with none typed and one typed, the Start blank and given, at its default, none.
+    "--set:segment-months=120", "--settings:size=1600x1200,title-size=30 --reg", "--set:size=1600x1200 --dim:1200x900",
+    "--set:size=1600x1200 --dim:2048x1536", "--set:start=2010", "--set:start=2010 -s:2015", "--set:title-size=24", "--set:none",
+    f"{FOUR} --set:multiples-share=100,projection-days=31 --ttm",
     # --no-ver (batch 37.2): no control, but kept in the written line and the address; --ver changes neither.
     "--no-ver", "--no-ver --mo --us:y:2,10", "--ver",
     # Batch 38.2, the series rule: the whole set beside a rate or a list, a curve off with its list kept, the levels

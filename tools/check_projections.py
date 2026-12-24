@@ -270,7 +270,7 @@ def main() -> int:
         figure = Figure()
         ax = figure.add_subplot()
         line = plotting.add_macro_line(ax, frame, enabled=True, column=extra.label, label=extra.label, style=extra.style,
-                                       value_format=extra.value_format, projected_from=at, axis=extra.export_axis, filled=daily)
+                                       value_format=extra.value_format, strength=PROJECTION_ALPHA, projected_from=at, axis=extra.export_axis, filled=daily)
         pieces = ax.get_lines()
         faint = [piece for piece in pieces if piece.get_alpha() == PROJECTION_ALPHA]
         check(f"{form}: its figures solid and its projection faint", line is not None and len(pieces) == 2 and len(faint) == 1)

@@ -4,6 +4,11 @@ Package layout
 --------------
 config            constants, per-country metadata, HTTP session, PlotConfig; the
                   nations (Nation, NATIONS) and the choices each may have its own of
+settings          the program's own rules (batch 55): those that may be changed, with their
+                  bounds, those shown and fixed, those left out; --settings' text. Read by
+                  config, and by every drawing module through PlotConfig.setting; it imports
+                  none of them as it loads
+gui_settings, web_settings  its window, and its page
 frames            small DataFrame helpers shared by the layers below
 http              GET helpers (a failed request asked once more only if dropped or 5xx; a
                   source that does not answer asked nothing more in the drawing), FRED CSV
@@ -146,7 +151,8 @@ prices -> {cdn_data, uk_data, us_data, de_data, uk_archive_data} (batch 13.1); p
 Canadian GDP); plotting -> fx -> {us_data, cdn_archive_data, uk_archive_data};
 plotting, gui, web, http -> console;
 {us_data, bake} -> latest -> {baked, http}; legend -> {axes, endlabels, regression, occupancy, http};
-regression -> {occupancy, http} (http: a drawing left behind stops, 54.39); options -> config; {plotting, legend, options, cli,
+regression -> {occupancy, http} (http: a drawing left behind stops, 54.39); options -> config -> settings;
+gui -> gui_settings -> settings; web -> web_settings -> settings (batch 55); {plotting, legend, options, cli,
 gui, web} -> export -> {config, version}; {plotting, compare, gui, web} -> hover -> export;
 {plotting, cli, gui, web} -> refresh -> {latest, http, config}; {plotting, gui} -> monitors;
 {cli, gui, web} -> compare -> {plotting and what it imports, land} (batch 26). Data modules never import
@@ -159,4 +165,4 @@ window is opened, so --no-gui and the web page never load tkinter.
 # build, in a commit of its own made before the push (the daily data job's commits leave it). It counts from 0 at
 # the first work on batch 11: its four pushes of 2026-10-27 made 6.4. Shown with the commit the program was
 # started from (version.version_text).
-__version__ = "10.13"
+__version__ = "10.14"

@@ -51,7 +51,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
-from typing import Callable, Sequence
+from typing import Callable, NamedTuple, Sequence
 
 import matplotlib.pyplot as plt
 import numpy as np
@@ -209,7 +209,21 @@ def arrange_legend_groups(groups: Sequence[Sequence[Artist]], ncols: int) -> tup
     return handles, len(handles) // rows
 
 
-def _draw_legend(ax: Axes, handles: Sequence[Artist], *, ncols: int, fontsize: float, anchor: tuple[float, float]) -> Legend:
+class LegendLook(NamedTuple):
+    """The legend's type, in points before the font scale, and how strongly its ground covers what is under it: settings (batch 55)."""
+
+    size: float = LEGEND_FS
+    ground: float = _LEGEND_FRAME_ALPHA
+
+    @classmethod
+    def of(cls, config: PlotConfig) -> LegendLook:
+        """As ``config`` has them."""
+        return cls(config.setting("legend-size"), config.setting("legend-strength"))
+
+
+def _draw_legend(
+    ax: Axes, handles: Sequence[Artist], *, ncols: int, fontsize: float, anchor: tuple[float, float], ground: float = _LEGEND_FRAME_ALPHA
+) -> Legend:
     """Draw the legend with its upper-left corner at ``anchor`` (``ax``'s axes fraction).
 
     ``borderaxespad=0``: matplotlib otherwise sets the legend half a font size
@@ -232,7 +246,7 @@ def _draw_legend(ax: Axes, handles: Sequence[Artist], *, ncols: int, fontsize: f
         borderaxespad=0.0,
         ncols=ncols,
         fontsize=fontsize,
-        framealpha=_LEGEND_FRAME_ALPHA,
+        framealpha=ground,
     )
 
 
@@ -479,7 +493,9 @@ def _side_to_move(config: PlotConfig) -> str | None:
     return None
 
 
-def _search_shapes(ax: Axes, groups: Sequence[Sequence[Artist]], font_scale: float, obstacles: Sequence[Bbox]) -> _Search:
+def _search_shapes(
+    ax: Axes, groups: Sequence[Sequence[Artist]], font_scale: float, obstacles: Sequence[Bbox], look: LegendLook = LegendLook()
+) -> _Search:
     """Try each shape of the legend in preference order: the first that fits free, and those that fit only over a line."""
     renderer = ax.figure.canvas.get_renderer()
     target = round(_TARGET_MARGIN_PX * font_scale / CELL_PX)
@@ -490,7 +506,7 @@ def _search_shapes(ax: Axes, groups: Sequence[Sequence[Artist]], font_scale: flo
     measured: set[tuple[int, float]] = set()
     crowded: list[_Shape] = []
     for reduction in _FONT_SIZE_REDUCTIONS_PT:
-        fontsize = (LEGEND_FS - reduction) * font_scale
+        fontsize = (look.size - reduction) * font_scale
         for requested_cols in _COLUMN_PREFERENCE:
             handles, ncols = arrange_legend_groups(groups, requested_cols)
             if (ncols, fontsize) in measured:
@@ -516,11 +532,13 @@ def _search_shapes(ax: Axes, groups: Sequence[Sequence[Artist]], font_scale: flo
 
 
 def auto_place_legend(
-    ax: Axes, groups: Sequence[Sequence[Artist]], font_scale: float, obstacles: Sequence[Bbox] = (), room: _Room | None = None
+    ax: Axes, groups: Sequence[Sequence[Artist]], font_scale: float, obstacles: Sequence[Bbox] = (), room: _Room | None = None,
+    look: LegendLook = LegendLook(),
 ) -> Legend | None:
     """Place the legend where it obscures the plotted lines (and ``obstacles``, display boxes) least. See module docstring.
 
     ``room``: how to make room for it, where the limits may move (step 6).
+    ``look``: its type and its ground.
     """
     if not arrange_legend_groups(groups, _COLUMN_PREFERENCE[0])[0]:
         return None
@@ -528,7 +546,7 @@ def auto_place_legend(
     stop_if_left_behind()  # a slow step: a chart left behind ends here (54.39)
     figure.canvas.draw()  # data→display transforms must be final before sampling
     edge_cells = math.ceil(_EDGE_PADDING_PX * font_scale / CELL_PX)
-    search = _search_shapes(ax, groups, font_scale, obstacles)
+    search = _search_shapes(ax, groups, font_scale, obstacles, look)
     best, grid = search.best, search.grid
 
     if best is None and search.crowded:
@@ -546,7 +564,7 @@ def auto_place_legend(
             obstacles = room.make(share)
             curves_have /= 1.0 + share
             figure.canvas.draw()
-            search = _search_shapes(ax, groups, font_scale, obstacles)
+            search = _search_shapes(ax, groups, font_scale, obstacles, look)
             best, grid = search.best, search.grid
             if best is None and search.crowded:
                 tiers = _busy_tiers(ax, grid, obstacles)
@@ -565,7 +583,7 @@ def auto_place_legend(
     if best is None:
         # Nothing fits inside the axes at all; fall back to matplotlib's default corner.
         handles, ncols = arrange_legend_groups(groups, _COLUMN_PREFERENCE[0])
-        return _draw_legend(ax, handles, ncols=ncols, fontsize=LEGEND_FS * font_scale, anchor=(0.02, 0.98))
+        return _draw_legend(ax, handles, ncols=ncols, fontsize=look.size * font_scale, anchor=(0.02, 0.98), ground=look.ground)
 
     # Convert the chosen cell to the legend's upper-left corner in axes fraction.
     upper_left_display = (
@@ -573,7 +591,7 @@ def auto_place_legend(
         grid.y0 + (best.row + best.height) * CELL_PX,
     )
     x_axes, y_axes = ax.transAxes.inverted().transform(upper_left_display)
-    return _draw_legend(ax, best.handles, ncols=best.ncols, fontsize=best.fontsize, anchor=(float(x_axes), float(y_axes)))
+    return _draw_legend(ax, best.handles, ncols=best.ncols, fontsize=best.fontsize, anchor=(float(x_axes), float(y_axes)), ground=look.ground)
 
 
 # ---------------------------------------------------------------------------
@@ -621,8 +639,8 @@ def _shrink_title_to_fit(title_artist: Text) -> None:
         title_width = title_artist.get_window_extent(figure.canvas.get_renderer()).width
 
 
-def _place_title(figure: Figure, title: str, short_title: str | None, scale: float) -> Text:
-    """Put ``title`` at the top of ``figure`` at the size ``scale`` gives it, shrunk to fit; return the title.
+def _place_title(figure: Figure, title: str, short_title: str | None, full_size: float) -> Text:
+    """Put ``title`` at the top of ``figure`` at ``full_size`` points, shrunk to fit; return the title.
 
     ``short_title`` (the nation by its short form) takes its place only where
     ``title`` would have to shrink below ``_TITLE_ABBREVIATE_BELOW`` of that
@@ -635,7 +653,7 @@ def _place_title(figure: Figure, title: str, short_title: str | None, scale: flo
     adjective fits at 19.48 pt (27.22 and 27.06 px, both drawn at 27 px)
     would change the wording and spare nothing.
     """
-    full_size = TITLE_FS * scale
+
     title, short_title = in_italics(title, bold=True), in_italics(short_title, bold=True) if short_title else short_title
     title_artist = figure.suptitle(title, fontsize=full_size, fontweight="bold", y=_TITLE_TOP_Y, va="top")
     _shrink_title_to_fit(title_artist)
@@ -751,11 +769,12 @@ def finish_legend_and_title(
     figure = ax.figure
     scale = config.font_scale
     figure_height = figure.get_figheight()
-    title_artist = _place_title(figure, title, short_title, scale)
+    title_size = config.setting("title-size")
+    title_artist = _place_title(figure, title, short_title, title_size * scale)
 
     # The subtitle follows the title's actual size, so a shrunken title does
     # not leave a gap above the date range.
-    subtitle_fs = (TITLE_FS - _SUBTITLE_FS_REDUCTION_PT) * scale
+    subtitle_fs = (title_size - _SUBTITLE_FS_REDUCTION_PT) * scale
     subtitle_y = _TITLE_TOP_Y - _SUBTITLE_DROP_TITLE_SIZES * title_artist.get_fontsize() / 72.0 / max(figure_height, 0.1)
     subtitle = f"{first:%Y-%m-%d} – {last:%Y-%m-%d}"
     # The quotes are dated by Toronto's day (latest.intraday_yields_after),
@@ -809,4 +828,4 @@ def finish_legend_and_title(
         return place_labels()
 
     side = _side_to_move(config)
-    auto_place_legend(ax, legend_groups, scale, obstacles, None if side is None else _Room(side, make_room))
+    auto_place_legend(ax, legend_groups, scale, obstacles, None if side is None else _Room(side, make_room), LegendLook.of(config))

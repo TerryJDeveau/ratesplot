@@ -117,12 +117,11 @@ from matplotlib.colors import to_rgb
 from matplotlib.lines import Line2D
 from matplotlib.transforms import Bbox
 
-from .config import DATE_COLUMN, DEFAULT_REGRESSION_TOLERANCE_PCT, MIN_REGRESSION_TOLERANCE_PCT, REGRESSION_SWING_FACTOR, PlotConfig
+from .config import DATE_COLUMN, DEFAULT_REGRESSION_TOLERANCE_PCT, REGRESSION_SWING_FACTOR, PlotConfig
 from .http import stop_if_left_behind
 from .occupancy import CELL_PX, Raster, collect_display_samples
 
-# The floor of the tolerance in ln units: 1 % of the value is ln 1.01.
-_MIN_TOLERANCE = math.log1p(MIN_REGRESSION_TOLERANCE_PCT / 100)
+
 # A curve needs this many observations in the window to be fitted at all.
 _MIN_OBSERVATIONS = 3
 # In a window of more months than this a curve is fitted to its first and each month's last observation, else to every one (54.40).
@@ -177,6 +176,9 @@ _HALO_PT = 2.5
 # counting what it would cover, in pixels.
 _STEP_PX = CELL_PX
 _AREA_SAMPLE_PX = CELL_PX / 2
+# Points of labels' areas counted at once: a long piece on a large canvas has thousands of candidates of tens of thousands
+# of points each, 8 GB together at 10,240 x 7,680 px (measured 2026-12-24). Taken in blocks they cover the same cells.
+_AREA_POINTS_AT_ONCE = 1_000_000
 _SAMPLES_PER_CELL = (CELL_PX / _AREA_SAMPLE_PX) ** 2
 # What covering a cell costs, counted in cells of a curve (1: the halo keeps
 # the digits readable across a curve): another piece's band this much (the
@@ -249,8 +251,9 @@ def observations(macro: pd.DataFrame, column: str, config: PlotConfig, projected
     not data. Values a log axis cannot show (zero or less) are left out.
 
     Where the window, Start to End as drawn, is longer than
-    ``_DAILY_UP_TO_MONTHS``, only the first observation and each month's last
-    are returned (54.40); a window of exactly that many months keeps them all.
+    ``_DAILY_UP_TO_MONTHS`` (the setting "segment-months", batch 55), only the
+    first observation and each month's last are returned (54.40); a window of
+    exactly that many months keeps them all.
     """
     if column not in macro.columns or macro.empty:
         return pd.Series(dtype=float)
@@ -261,7 +264,7 @@ def observations(macro: pd.DataFrame, column: str, config: PlotConfig, projected
     last = config.end if projected_from is None else min(config.end, projected_from)
     keep = changed & (dates >= config.start) & (dates <= last) & (values > 0)
     observed = pd.Series(values[keep].to_numpy(dtype=float), index=pd.DatetimeIndex(dates[keep]))
-    if config.end <= config.start + pd.DateOffset(months=_DAILY_UP_TO_MONTHS):
+    if config.end <= config.start + pd.DateOffset(months=config.setting("segment-months")):
         return observed
     monthly = ~observed.index.to_period("M").duplicated(keep="last")
     monthly[:1] = True
@@ -462,7 +465,7 @@ class Loosened:
     first: int
     last: int
     tolerance: float  # ln units
-    capped: bool  # the most allowed (``_MAX_LOOSENING``), and still some pieces short
+    capped: bool  # the most allowed (the setting "segment-loosening"), and still some pieces short
 
 
 def min_piece_days(config: PlotConfig) -> float:
@@ -472,7 +475,7 @@ def min_piece_days(config: PlotConfig) -> float:
 
 
 def loosen_short_runs(
-    x: np.ndarray, z: np.ndarray, w: np.ndarray, pieces: Sequence[Piece], tolerance: float, min_days: float
+    x: np.ndarray, z: np.ndarray, w: np.ndarray, pieces: Sequence[Piece], tolerance: float, min_days: float, most: float = _MAX_LOOSENING
 ) -> tuple[list[Piece], list[Loosened]]:
     """Fit every run of ``_SHORT_RUN`` or more short pieces again, as loosely as its pieces need to be long.
 
@@ -480,8 +483,9 @@ def loosen_short_runs(
     its observations span fewer than ``min_days`` days. Each run of short
     pieces in a row is fitted again on its own with the least tolerance at
     which every piece in it spans ``min_days`` or more (or the run is one
-    piece), up to ``_MAX_LOOSENING`` times ``tolerance``; the other pieces
-    are kept. Returns the pieces, and the stretches loosened.
+    piece), up to ``most`` times ``tolerance`` (the setting
+    "segment-loosening"); the other pieces are kept. Returns the pieces, and
+    the stretches loosened.
     """
     days = np.rint((x - x[0]) * _DAYS_PER_YEAR)
     short = [days[piece.last] - days[piece.first] < min_days for piece in pieces]
@@ -498,7 +502,7 @@ def loosen_short_runs(
             continue
         first, last = pieces[index].first, pieces[end - 1].last
         loose, refitted, capped = _least_tolerance(
-            x[first : last + 1], z[first : last + 1], w[first : last + 1], tolerance, min_days
+            x[first : last + 1], z[first : last + 1], w[first : last + 1], tolerance, min_days, most
         )
         # The refitted pieces count from the stretch's first observation; their lines use the same x.
         kept.extend(Piece(piece.first + first, piece.last + first, piece.slope, piece.intercept) for piece in refitted)
@@ -508,17 +512,17 @@ def loosen_short_runs(
 
 
 def _least_tolerance(
-    x: np.ndarray, z: np.ndarray, w: np.ndarray, tolerance: float, min_days: float
+    x: np.ndarray, z: np.ndarray, w: np.ndarray, tolerance: float, min_days: float, most_times: float
 ) -> tuple[float, list[Piece], bool]:
     """The least tolerance above ``tolerance`` at which ``fit_pieces`` gives no piece shorter than ``min_days``, and those pieces.
 
     Found by growing the tolerance half again at a time until the pieces are
     long enough (one piece always is), then halving the last step
-    ``_LOOSEN_STEPS`` times. It is never more than ``_MAX_LOOSENING`` times
+    ``_LOOSEN_STEPS`` times. It is never more than ``most_times`` times
     ``tolerance``: where that is not enough, the pieces at that tolerance,
     and True.
     """
-    most = tolerance * _MAX_LOOSENING
+    most = tolerance * most_times
     days = np.rint((x - x[0]) * _DAYS_PER_YEAR)
 
     def fitted(trial: float) -> tuple[list[Piece], bool]:
@@ -549,15 +553,17 @@ _fits: OrderedDict[bytes, tuple[tuple[Piece, ...], tuple[Loosened, ...]]] = Orde
 _fits_lock = threading.Lock()  # the page's drawings and exports run on threads of their own
 
 
-def fitted_segments(x: np.ndarray, z: np.ndarray, w: np.ndarray, tolerance: float, min_days: float) -> tuple[tuple[Piece, ...], tuple[Loosened, ...]]:
+def fitted_segments(
+    x: np.ndarray, z: np.ndarray, w: np.ndarray, tolerance: float, min_days: float, most: float = _MAX_LOOSENING
+) -> tuple[tuple[Piece, ...], tuple[Loosened, ...]]:
     """A curve's pieces (``fit_pieces``) with its runs of short ones loosened (``loosen_short_runs``): fitted now, or as fitted before from the same numbers, to the last bit."""
-    made_from = hashlib.sha256(np.concatenate((x, z, w, [tolerance, min_days])).tobytes()).digest()
+    made_from = hashlib.sha256(np.concatenate((x, z, w, [tolerance, min_days, most])).tobytes()).digest()
     with _fits_lock:
         found = _fits.get(made_from)
         if found is not None:
             _fits.move_to_end(made_from)
             return found
-    pieces, loosened = loosen_short_runs(x, z, w, fit_pieces(x, z, w, tolerance), tolerance, min_days)
+    pieces, loosened = loosen_short_runs(x, z, w, fit_pieces(x, z, w, tolerance), tolerance, min_days, most)
     with _fits_lock:
         found = _fits[made_from] = tuple(pieces), tuple(loosened)
         while len(_fits) > _FITS_KEPT:
@@ -569,12 +575,13 @@ def tolerance_for(ax: Axes, config: PlotConfig) -> float:
     """Return the fitting tolerance in ln units for curves on ``ax`` (a log axis with its limits set).
 
     It is the chosen percentage of the axis height (--reg:TOL, else the
-    default), but never below ``_MIN_TOLERANCE``.
+    default), but never below a share of the value (1 % is ln 1.01; the
+    setting "segment-floor").
     """
     low, high = ax.get_ylim()
     span = abs(math.log(high / low)) if low > 0 and high > 0 else 0.0
     percent = DEFAULT_REGRESSION_TOLERANCE_PCT if config.regression_tolerance is None else config.regression_tolerance
-    return max(percent / 100 * span, _MIN_TOLERANCE)
+    return max(percent / 100 * span, math.log1p(config.setting("segment-floor") / 100))
 
 
 def typical_swing(x: np.ndarray, z: np.ndarray) -> float:
@@ -596,9 +603,9 @@ def typical_swing(x: np.ndarray, z: np.ndarray) -> float:
     return float(np.median(changes / np.sqrt(1 / steps[1:] + 1 / steps[:-1])) / 0.6745)
 
 
-def swing_tolerance(x: np.ndarray, z: np.ndarray) -> float:
-    """The tolerance a curve's own swings ask for, in ln units (54.43): ``REGRESSION_SWING_FACTOR`` times ``typical_swing`` times the root of the years it spans."""
-    return REGRESSION_SWING_FACTOR * typical_swing(x, z) * math.sqrt(x[-1] - x[0])
+def swing_tolerance(x: np.ndarray, z: np.ndarray, factor: float = REGRESSION_SWING_FACTOR) -> float:
+    """The tolerance a curve's own swings ask for, in ln units (54.43): ``factor`` (the setting "segment-swing") times ``typical_swing`` times the root of the years it spans."""
+    return factor * typical_swing(x, z) * math.sqrt(x[-1] - x[0])
 
 
 def _percent(tolerance: float) -> str:
@@ -648,8 +655,8 @@ def _lighter(color) -> tuple[float, float, float]:
 def _piece_style(color, config: PlotConfig) -> dict:
     return {
         "color": _lighter(color),
-        "alpha": _ALPHA,
-        "linewidth": _LINE_WIDTH_PT * config.line_scale,
+        "alpha": config.setting("segment-strength"),
+        "linewidth": config.setting("segment-width") * config.line_scale,
         "solid_capstyle": "butt",
     }
 
@@ -678,7 +685,7 @@ def add_regression_segments(
     message log says so.
     """
     nominal = tolerance_for(ax, config)
-    min_days = min_piece_days(config)
+    min_days, most = min_piece_days(config), config.setting("segment-loosening")
     labels: list[RateLabel] = []
     for line, column in curves:
         observed = observations(macro, column, config, projected.get(column))
@@ -689,10 +696,10 @@ def add_regression_segments(
         z = np.log(observed.to_numpy())
         weights = time_weights(x)
         tolerance = nominal
-        pieces, loosened = fitted_segments(x, z, weights, tolerance, min_days)
-        own = swing_tolerance(x, z) if config.regression_tolerance is None else 0.0
+        pieces, loosened = fitted_segments(x, z, weights, tolerance, min_days, most)
+        own = swing_tolerance(x, z, config.setting("segment-swing")) if config.regression_tolerance is None else 0.0
         if own > nominal:
-            fewer = fitted_segments(x, z, weights, own, min_days)
+            fewer = fitted_segments(x, z, weights, own, min_days, most)
             if len(fewer[0]) < len(pieces):
                 print(
                     f"Regression segments: {line.get_label()}: tolerance ±{_percent(nominal)} widened to ±{_percent(own)}, "
@@ -872,7 +879,8 @@ def add_rate_labels(ax: Axes, labels: Sequence[RateLabel], config: PlotConfig, o
     renderer = figure.canvas.get_renderer()
     px_per_pt = figure.dpi / 72.0
     pieces = [label.piece for label in labels]
-    band_px = _LINE_WIDTH_PT * config.line_scale * px_per_pt
+    band_px = config.setting("segment-width") * config.line_scale * px_per_pt
+    label_fs = config.setting("rate-size")
     layers = _Layers(
         ax, collect_display_samples(ax, exclude=pieces), [_piece_points(piece, band_px) for piece in pieces], obstacles
     )
@@ -890,7 +898,7 @@ def add_rate_labels(ax: Axes, labels: Sequence[RateLabel], config: PlotConfig, o
         probe = label.piece.axes.annotate(label.text, xy=(0, 0), xycoords="data", annotation_clip=False)
         measured = {}
         for size in (1.0, *_SMALLER_SIZES):
-            probe.set_fontsize(_LABEL_FS * config.font_scale * size)
+            probe.set_fontsize(label_fs * config.font_scale * size)
             box = probe.get_window_extent(renderer)
             measured[size] = (box.width + 2 * halo_px, box.height + 2 * halo_px)
         probe.remove()
@@ -913,16 +921,26 @@ def add_rate_labels(ax: Axes, labels: Sequence[RateLabel], config: PlotConfig, o
         anchors = start + centre_all[:, None] * along + (sides * stand_all)[:, None] * normal
         # Below the piece the label's far side is downwards.
         below = sides < 0
-        area = np.concatenate(
-            [_label_area(anchors[~below], along, normal, width, height), _label_area(anchors[below], along, -normal, width, height)]
-        )
-        inside = np.all(
-            (area[..., 0] >= frame.x0) & (area[..., 0] <= frame.x1) & (area[..., 1] >= frame.y0) & (area[..., 1] <= frame.y1),
-            axis=1,
-        )
+
+        def area_of(chosen: slice) -> np.ndarray:
+            """The areas of some candidates, all on one side of the piece."""
+            return _label_area(anchors[chosen], along, -normal if below[chosen.start] else normal, width, height)
+
+        at_once = max(1, _AREA_POINTS_AT_ONCE // area_of(slice(0, 1)).shape[1])
+        a_side = len(centre_grid)
+        inside, covered = np.zeros(2 * a_side, dtype=bool), np.zeros((2 * a_side, 3))
+        for side in (0, a_side):
+            for first in range(side, side + a_side, at_once):
+                block = slice(first, min(first + at_once, side + a_side))
+                area = area_of(block)
+                inside[block] = np.all(
+                    (area[..., 0] >= frame.x0) & (area[..., 0] <= frame.x1) & (area[..., 1] >= frame.y0) & (area[..., 1] <= frame.y1),
+                    axis=1,
+                )
+                if inside[block].any():
+                    covered[block] = layers.covered(area, index)
         if not inside.any():
             return None
-        covered = layers.covered(area, index)
         costs = fixed + _LIFT_COST_CELLS * lift_all + _BELOW_COST_CELLS * below
         score = covered @ _COVER_COSTS + costs
         score[~inside] = np.inf
@@ -930,7 +948,7 @@ def add_rate_labels(ax: Axes, labels: Sequence[RateLabel], config: PlotConfig, o
         best = int(np.lexsort((off_middle, score))[0])
         on_piece = start + centre_all[best] * along
         return _Spot(
-            area=area[best], covered=covered[best], fixed=float(costs[best]), centre=float(centre_all[best]),
+            area=area_of(slice(best, best + 1))[0], covered=covered[best], fixed=float(costs[best]), centre=float(centre_all[best]),
             off_middle=float(off_middle[best]), side=float(sides[best]), stand_off=float(stand_all[best]), size=size,
             leader=_leader_points(on_piece, sides[best] * normal, edge_px, stand_all[best]) if leader else None,
         )
@@ -991,7 +1009,7 @@ def add_rate_labels(ax: Axes, labels: Sequence[RateLabel], config: PlotConfig, o
         text = label.piece.axes.annotate(
             label.text, xy=tuple(to_data.transform(point)), xycoords="data",
             xytext=(float(shift_pt[0]), float(shift_pt[1])), textcoords="offset points",
-            fontsize=_LABEL_FS * config.font_scale * spot.size, color=label.color, ha="center",
+            fontsize=label_fs * config.font_scale * spot.size, color=label.color, ha="center",
             va="bottom" if spot.side > 0 else "top", rotation=math.degrees(math.atan2(along[1], along[0])),
             rotation_mode="anchor", annotation_clip=False,
             path_effects=[patheffects.withStroke(linewidth=_HALO_PT * config.font_scale, foreground="white")],

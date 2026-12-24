@@ -2044,7 +2044,7 @@ def check_remember(check: Check) -> None:
             app = w.app
             box = app.remember_box
             check("the box, ticked at the start, in the page's words, under Reset", app.remember.get() is True
-                  and box.cget("text") == frontend.REMEMBER_LABEL and int(box.grid_info()["row"]) == 1, box.cget("text"))
+                  and box.cget("text") == frontend.REMEMBER_LABEL and int(box.grid_info()["row"]) == 2, box.cget("text"))
             check("its tip says what it does, and what is kept either way", frontend.REMEMBER_HELP in gui._REMEMBER_TIP
                   and "save folder" in gui._REMEMBER_TIP and bool(box.bind("<Enter>")))
             first = kept()
@@ -4776,6 +4776,91 @@ def check_batch516(check: Check) -> None:
               [text.get_text() for text in w.app.figures["uk"][0].texts])
 
 
+def check_settings(check: Check) -> None:
+    """Batch 55: the program's own rules in a window of their own: each with its default, taken, refused in words, put back; the fixed ones in grey."""
+    from ratesplot import settings
+
+    with window(f"-u --debt --gdp --reg -s:2005 {END}") as w:
+        app, root = w.app, w.root
+        check("the button, with none changed", app.settings_button.cget("text") == "Settings", app.settings_button.cget("text"))
+        app.settings_button.invoke()
+        w.pump()
+        shown = app.settings_window
+        check("a click opens its window, a row for each setting", shown is not None and shown.open
+              and set(shown.rows) == {setting.name for setting in settings.SETTINGS}, shown and sorted(shown.rows))
+        rows = shown.rows
+        check("each box blank, its default in grey, its way back greyed", all(
+            row.text.get() == "" and row.hint.text == row.setting.default_text and row.default.instate(["disabled"]) for row in rows.values()))
+        check("nothing to put back", shown.all_defaults.instate(["disabled"]))
+        app.settings_button.invoke()
+        check("a second click: the same window", app.settings_window is shown)
+
+        def typed(name: str, text: str) -> None:
+            """Type a value in a row and press Enter."""
+            rows[name].text.set(text)
+            rows[name].settle()
+            root.update()
+
+        before = dict(app.pngs)
+        typed("segment-width", "20")
+        w.settle()
+        check("a value taken: the chart drawn with it, as the line written draws it", app.pngs != before
+              and "--settings:segment-width=20" in w.command_tokens() and w.written_draws_the_same(), w.command_tokens())
+        check("the web page's address has it", "segment-width%3D20" in app.web_address.get(), app.web_address.get())
+        check("the button counts it", app.settings_button.cget("text") == "Settings (1 changed)" and rows["segment-width"].default.instate(["!disabled"]))
+        drawn = drawings(w)
+        typed("title-size", "99")
+        w.pump()
+        check("one out of bounds refused under its box, in words, and what was in force stays",
+              "from 14 to 48" in rows["title-size"].refusal.cget("text") and rows["title-size"].refusal.winfo_manager() == "grid"
+              and str(rows["title-size"].entry.cget("style")) == "Error.TEntry" and w.text("settings") == "segment-width=20" and drawings(w) == drawn,
+              (rows["title-size"].refusal.cget("text"), w.text("settings")))
+        typed("title-size", "24")
+        root.update()
+        check("the default typed: blank again, the refusal gone", rows["title-size"].text.get() == "" and not rows["title-size"].refusal.winfo_manager())
+        typed("size", "1200x900")
+        w.settle()
+        boxes = tuple(entry.get() for entry in app.size_entries["dimensions"])
+        check("the chart's size: its boxes go with it, and the line writes the setting alone", boxes == ("1200", "900")
+              and "--settings:size=1200x900,segment-width=20" in w.command_tokens() and not any("--dim" in token for token in w.command_tokens())
+              and app.images["us"].size == (1200, 900), (boxes, w.command_tokens()))
+        app._reset()
+        w.settle()
+        check("Reset leaves them, and is greyed then", w.text("settings") == "size=1200x900,segment-width=20" and w.text("dimensions") == "1200x900"
+              and app.reset_button.instate(["disabled"]), w.text("settings"))
+        rows["segment-width"].to_default()
+        w.settle()
+        check("one put back alone", w.text("settings") == "size=1200x900" and rows["segment-width"].text.get() == "")
+        app._remember()
+        check("remembered with the rest", frontend.load_state()[0].get("payloads", {}).get("settings") == "size=1200x900")
+        group = next(group for group in settings.FIXED if group.title == "Downloads")
+        folded = shown.groups["Downloads"]
+        check("the fixed rules are folded", not folded.unfolded and not folded.body.winfo_children())
+        folded.heading.event_generate("<Button-1>")
+        root.update()
+        words = [widget.cget("text") for widget in all_widgets(folded.body) if widget.winfo_class() == "TLabel"]
+        check("unfolded: each with its value, its name in the program and why they are fixed, and no box", folded.unfolded and group.why in words
+              and all(text in words for rule in group.rules for text in (rule.says, rule.value_text, rule.where))
+              and not any(widget.winfo_class() in ("TEntry", "TButton") for widget in all_widgets(folded.body)), words[:6])
+        shown.all_defaults.invoke()
+        w.settle()
+        check("all put back: the chart, the size and the line as at first", w.text("settings") == "" and w.text("dimensions") == "2048x1536"
+              and not any("--settings" in token for token in w.command_tokens()) and app.settings_button.cget("text") == "Settings", w.command_tokens())
+        shown.window.focus_force()
+        root.update()
+        shown.window.event_generate("<Escape>")
+        root.update()
+        check("Escape shuts it", not shown.open)
+        w.typed("settings", "tick-size=30")  # as Back or a remembered state writes it: no window to follow it
+        w.settle()
+        app._open_settings()
+        w.pump()
+        check("opened again, it shows what is in force", app.settings_window.rows["tick-size"].text.get() == "30")
+    with window(f"-u --yield -s:2015 --settings:title-size=40,segment-months=12 {END}") as w:
+        check("a command line's: counted, and drawn as the line draws it", w.app.settings_button.cget("text") == "Settings (2 changed)"
+              and w.written_draws_the_same(), w.command_tokens())
+
+
 WINDOW_CHECKS: dict[str, Callable[[Check], None]] = {
     "view": check_view,
     "reset": check_reset,
@@ -4842,6 +4927,7 @@ WINDOW_CHECKS: dict[str, Callable[[Check], None]] = {
     "metals": check_metals,
     "china": check_china,
     "mexico": check_mexico,
+    "settings": check_settings,
 }
 
 

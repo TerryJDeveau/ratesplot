@@ -61,7 +61,7 @@ from matplotlib.figure import Figure
 from matplotlib.lines import Line2D
 from matplotlib.transforms import Bbox
 
-from .config import LEGEND_FS, PlotConfig
+from .config import PlotConfig
 from .export import series_of
 
 # Turns a curve's last value into its label text (see plotting.draw_country).
@@ -464,7 +464,8 @@ def add_end_labels(ax: Axes, curves: Sequence[tuple[Line2D, ValueFormatter]], co
     figure = ax.figure
     renderer = figure.canvas.get_renderer()
     left, right = ax.get_xlim()
-    fontsizes = [LEGEND_FS * config.font_scale] * len(labels)
+    full_size = config.setting("legend-size")  # the legend's type (``config.LEGEND_FS`` unless set, batch 55)
+    fontsizes = [full_size * config.font_scale] * len(labels)
     gaps_pt = [_GAP_PT] * len(labels)
 
     def lay_out() -> _Layout:
@@ -472,7 +473,7 @@ def add_end_labels(ax: Axes, curves: Sequence[tuple[Line2D, ValueFormatter]], co
 
     def sized() -> tuple[_Layout, set[int]]:
         """Steps 1 to 4 of the module's docstring, from the legend's size: the layout, and the labels given leaders."""
-        fontsizes[:] = [LEGEND_FS * config.font_scale] * len(labels)
+        fontsizes[:] = [full_size * config.font_scale] * len(labels)
         gaps_pt[:] = [_GAP_PT] * len(labels)
         # Stacks are found at the legend's size and keep one size each, so the
         # labels of a stack match even if a smaller font lets them part.
@@ -483,7 +484,7 @@ def add_end_labels(ax: Axes, curves: Sequence[tuple[Line2D, ValueFormatter]], co
                 break
             for stack in crowded:
                 for index in stack:
-                    fontsizes[index] = (LEGEND_FS - reduction) * config.font_scale
+                    fontsizes[index] = (full_size - reduction) * config.font_scale
             layout = lay_out()
             crowded = [stack for stack in crowded if layout.crowded(stack)]
         # Still crowded at the smallest size: stand off, with leader lines.

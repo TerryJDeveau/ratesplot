@@ -216,9 +216,9 @@ def _yearly(known: pd.Series | None, start: pd.Timestamp) -> bool:
     return len(dates) == 3 and all((later - earlier).days >= _YEARLY_GAP_DAYS for earlier, later in zip(dates, dates[1:]))
 
 
-def _recent_enough(known: pd.Series | None, start: pd.Timestamp, end: pd.Timestamp) -> bool:
+def _recent_enough(known: pd.Series | None, start: pd.Timestamp, end: pd.Timestamp, config: PlotConfig) -> bool:
     """Whether a series whose last figure is ``start``'s is carried on to ``end``: no older than ``_PROJECTION_MAX_AGE_DAYS``, or, one published by the year (``_yearly``), ``_YEARLY_PROJECTION_MAX_AGE_DAYS`` (batch 54.36)."""
-    return (end - start).days <= (_YEARLY_PROJECTION_MAX_AGE_DAYS if _yearly(known, start) else _PROJECTION_MAX_AGE_DAYS)
+    return (end - start).days <= config.setting("projection-days-yearly" if _yearly(known, start) else "projection-days")
 
 
 def project_to_now(
@@ -258,7 +258,7 @@ def project_to_now(
         column: start
         for column, start in observed.items()
         if column in data.columns and macro_column_kind(column).projected and start is not None and start < end
-        and _recent_enough(history[column].sort_index() if column in history.columns else None, start, end)
+        and _recent_enough(history[column].sort_index() if column in history.columns else None, start, end, config)
     }
     if not starts:
         return data
@@ -311,7 +311,7 @@ def project_to_now(
             print(f"  {column}: from {start:%Y-%m-%d}, {note}")
             continue
         move = _typical_move(history[column]) if kind.is_debt else None
-        if move is not None and move > _LEVEL_TYPICAL_MOVE and not _grows_steadily(history[column], move):
+        if move is not None and move > config.setting("projection-level") and not _grows_steadily(history[column], move):
             data.loc[later, column] = value
             level_columns.append(column)
             print(f"  {column}: from {start:%Y-%m-%d}, level at that figure: a typical quarter moves it by {move:.1%}, too much for a pace")
@@ -352,7 +352,7 @@ def project_series(
     if not config.projections or known.empty or not SERIES_KINDS[kind_key].projected or not _quotes_can_reach(config):
         return values, None
     start = pd.Timestamp(known.index[-1])
-    if start >= end or not _recent_enough(known, start, end):
+    if start >= end or not _recent_enough(known, start, end, config):
         return values, None
     found = _year_before(known, start)
     if found is None:

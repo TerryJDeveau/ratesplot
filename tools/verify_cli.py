@@ -254,6 +254,16 @@ CASES: list[list[str]] = [
     ["--au", "--no-cur"], ["--au", "--no-yields"], ["--au", "--no-yields", "--sp"], ["--au", "-e:2020-01-01"],
     # Batch 11.7: --version, in the option table; "--v" and "--ve" refused until batch 37.1 made -v a spelling of it.
     ["--version"], ["--ver"], ["--VERSION"], ["--vers"], ["--v"], ["--ve"], ["--version:1"], ["--version", "-c"],
+    # Batch 55 (decisions 276 to 281): --settings:NAME=VALUE, at least "set" ("--s:" is the start, "sa" --save, "sp" the
+    # spreads); a leading part of a name, either case, the last of two; at its default nothing; none; out of bounds,
+    # unknown, shared by several, or not NAME=VALUE, refused. And the largest canvas, 8192 each way.
+    ["--settings:segment-months=120"], ["--set:segment-m=120"], ["--SET:Segment_Months=120"], ["--sett:size=1600x1200"], ["--se:size=1600x1200"],
+    ["--settings"], ["--settings:"], ["--no-settings"], ["--us:settings:title-size=30"], ["--settings:none"], ["--set:title-size=24"],
+    ["--set:title-size=30,title-size=20"], ["--set:title-size=49"], ["--set:title-size=large"], ["--set:segment-months=1.5"], ["--set:segment=1"],
+    ["--set:colour=1"], ["--set:title-size"], ["--set:title-size=30,"], ["--set:multiples-share=30%"], ["--set:multiples-under=-75"],
+    ["--set:start=2010"], ["--set:start=2010", "-e:2005"], ["--set:start=2999"], ["--set:auto-start=1950", "--start:auto"], ["--set:size=1600x1200", "--dim:1000x900"],
+    ["--set:size=700x700"], ["--set:size=9000x900"], ["--dim:8192x8192"], ["--dim:8193x8192"], ["--dim:60000x45000"], ["--dim:x8000"],
+
     # Batch 30 (decisions 77 and 78): --master:CODE, at least "mas" ("--ma" is --max); a code or a mark, in either
     # case; a bare "$", another currency, none, or no value refused; no nation's own (--us:master); the last given
     # wins; taken with -r and with one nation, where it changes nothing (the record shows the field kept).
