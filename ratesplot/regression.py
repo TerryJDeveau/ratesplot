@@ -12,10 +12,13 @@ compound annual rate instead, 100 (e^b - 1), which is what the curve grew
 by, on average, in each year of it (Terry asked for it on 2026-09-29): a
 slope of 30.0 %/yr is 35.0 %/yr compounded. A shorter piece keeps the
 slope: compounding a few months' growth into a year's would be
-extrapolation (``rate_text``). One whose observations span less than a
-month is labelled with its own rise, "+2.6%", with no "/yr" (batch 54.28,
-decision 254): the euro's 11 days of 2026-02-26 to 03-09 were a rise of
-2.6 %, not a growth of 92 % a year; the legend's entry then says so.
+extrapolation (``rate_text``). One whose observations span a month or less
+is labelled with its own rise, "+2.6%", with no "/yr" (batch 54.28; a whole
+month too since 54.42, Terry 2026-12-24, decision 266): the euro's 11 days
+of 2026-02-26 to 03-09 were a rise of 2.6 %, not a growth of 92 % a year,
+and Germany's debt per person fell by 20.1 % in a day at the end of 1991,
+which between two months' ends read -254.6 %/yr. The legend's entry then
+says so.
 
 What is fitted
 --------------
@@ -121,9 +124,10 @@ _DAYS_PER_YEAR = 365.25
 # ones, span a year: 365 days, or 366 across a 29 February. Counted in whole
 # days, since 365 days is only 0.9993 of the 365.25-day years of ``x``.
 _COMPOUND_MIN_DAYS = 365
-# A piece spanning fewer days than this, the shortest month, is labelled with its own rise (54.28): two monthly figures,
-# 28 to 31 days apart, keep the yearly rate.
-_OWN_RISE_DAYS = 28
+# A piece spanning no more days than this, a month, is labelled with its own rise (54.28, 54.42). The last business days of
+# two successive months are up to 35 days apart (11,700 such steps of the regression set's curves: 25 to 35 days, and
+# two months' 56 or more), so a limit of 31 would leave one in six its yearly rate.
+_OWN_RISE_DAYS = 35
 # The circuit breaker (batch 8.3): a piece is short when its observations
 # span fewer days than this (a year, as for the compound rate: a shorter
 # piece measures little more than monthly figures' seasons), or than this
@@ -151,7 +155,7 @@ _ALPHA = 0.5
 _LINE_WIDTH_PT = 8.0
 _ZORDER = 1.5
 LEGEND_LABEL = "Regression segments, growth in %/yr"
-LEGEND_LABEL_OWN_RISE = f"{LEGEND_LABEL} (in % under a month)"  # where a piece is labelled with its own rise
+LEGEND_LABEL_OWN_RISE = f"{LEGEND_LABEL} (in % for a month or less)"  # where a piece is labelled with its own rise
 
 # The labels, in points before PlotConfig.font_scale: size, gap between the
 # piece's edge and the text, and the white halo that keeps grid lines out of
@@ -577,15 +581,15 @@ def _span_text(days: float) -> str:
 
 
 def rate_text(slope: float, span_days: int) -> str:
-    """Write a piece's growth as %/yr with one decimal and its sign: ``+6.8%/yr``, ``−1.2%/yr``; one under a month's as its own rise, ``+2.6%``.
+    """Write a piece's growth as %/yr with one decimal and its sign: ``+6.8%/yr``, ``−1.2%/yr``; one of a month or less as its own rise, ``+2.6%``.
 
     ``slope`` is in ln units per year, and ``span_days`` the days from the
     piece's first observation to its last. Over ``_COMPOUND_MIN_DAYS`` or
     more the rate is compounded, 100 (e^slope - 1); over fewer it is the
-    slope itself, 100 slope; over fewer than ``_OWN_RISE_DAYS`` what the
+    slope itself, 100 slope; over ``_OWN_RISE_DAYS`` or fewer what the
     fitted line rises by from the one observation to the other (54.28).
     """
-    own_rise = span_days < _OWN_RISE_DAYS
+    own_rise = span_days <= _OWN_RISE_DAYS
     if own_rise:
         growth = math.expm1(slope * span_days / _DAYS_PER_YEAR)
     else:
@@ -667,7 +671,7 @@ def add_regression_segments(
                 **_piece_style(line.get_color(), config),
             )
             span_days = (dates[piece.last] - dates[piece.first]).days
-            labels.append(RateLabel(drawn, rate_text(piece.slope, span_days), line.get_color(), own_rise=span_days < _OWN_RISE_DAYS))
+            labels.append(RateLabel(drawn, rate_text(piece.slope, span_days), line.get_color(), own_rise=span_days <= _OWN_RISE_DAYS))
     return labels
 
 
