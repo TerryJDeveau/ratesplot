@@ -59,7 +59,13 @@ Offline, in seconds:
   the release of another month refused; an old page that doesn't answer left for
   the next run; a refusal ending the run, every file as it was;
 * the World Bank's (``bake.bake_qpsd_history``): asked for only on a Monday once a
-  quarter may be out, a quarter without a figure left out, another series refused.
+  quarter may be out, a quarter without a figure left out, another series refused;
+* the bake of Banco de México's (``bake.bake_banxico_history``, batch 14.3), on
+  made-up answers: the service's answer read, a yield worked out from a bond's
+  price against one worked out a coupon at a time, the days whose price is wrong
+  left out and named, every series in three requests, one that fails keeping
+  its files, and nothing asked without a token; a month's own amount of a sum
+  since January.
 
 The live checks: ``tools/check_sources.py`` draws through the bake and its
 recent part; ``tools/check_drawn_values.py`` checks every drawn value against
@@ -89,13 +95,15 @@ from functools import partial
 from pathlib import Path
 from typing import Callable
 
+import numpy as np
 import pandas as pd
 import requests
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from ratesplot import au_data, bake, bake_asker, baked, bis_data, cdn_data, cn_data, config, de_data, dk_data, euro_data, http, imf_data, in_data, jp_data, latest, metals, mofcn_data, no_data, payments, qpsd_data, rates, rbi_data, uk_data, us_data  # noqa: E402
+import synthetic_sources  # noqa: E402  (Banco de México's answers made up; no matplotlib, which the daily job has not)
+from ratesplot import au_data, banxico_data, bake, bake_asker, baked, bis_data, cdn_data, cn_data, config, de_data, dk_data, euro_data, http, imf_data, in_data, jp_data, latest, metals, mofcn_data, mx_data, no_data, payments, qpsd_data, rates, rbi_data, uk_data, us_data  # noqa: E402
 from ratesplot.config import DATE_COLUMN  # noqa: E402
 
 RESULTS: list[bool] = []
@@ -136,6 +144,7 @@ def check_files() -> None:
         ("Banco de Portugal", euro_data.BPSTAT_BAKED_SOURCE, bake.bpstat_baked_codes()),
         ("Banque de France", euro_data.WEBSTAT_BAKED_SOURCE, bake.webstat_baked_codes()),
         ("Banco de España", euro_data.BDE_BAKED_SOURCE, bake.bde_baked_codes()),
+        ("Banco de México", banxico_data.SIE_BAKED_SOURCE, bake.banxico_baked_codes()),
         ("Statistics Denmark", dk_data.STATBANK_BAKED_SOURCE, bake.statbank_baked_codes()),
         ("U.S. Treasury", latest.TREASURY_BAKED_SOURCE, bake.treasury_baked_codes()),
         ("BIS", bis_data.BIS_BAKED_SOURCE, bake.bis_baked_codes()),
@@ -1009,16 +1018,17 @@ def check_mofcn(folder: Path) -> None:
     country, series = code.split(".", 1)
     answers = {"YR2025Q4": 41.0e12, "YR2026Q2": None, "YR2026Q1": 42.0e12}
 
-    def answer(of: str = series) -> bytes:
+    def answer(of: str = series, whose: str = country) -> bytes:
         return json.dumps({"page": 1, "pages": 1, "source": {"data": [
-            {"variable": [{"concept": "Country", "id": country}, {"concept": "Series", "id": of}, {"concept": "Time", "id": time_of}], "value": value}
+            {"variable": [{"concept": "Country", "id": whose}, {"concept": "Series", "id": of}, {"concept": "Time", "id": time_of}], "value": value}
             for time_of, value in answers.items()]}}).encode()
 
     asked, real = [], http.qpsd_get
     kept = baked.DATA_FOLDER
     try:
         baked.DATA_FOLDER = folder / "qpsd_made_up"
-        qpsd_data.qpsd_get = lambda url: (asked.append(url), type("Answer", (), {"content": answer()}))[1]
+        named = re.compile(r"/country/(\w+)/series/([\w.]+)/")
+        qpsd_data.qpsd_get = lambda url: (asked.append(url), type("Answer", (), {"content": answer(named.search(url)[2], named.search(url)[1])}))[1]
         counts = []
         for day in ("2026-12-23", "2026-10-07", "2026-10-12", "2026-10-13"):  # nothing baked; a Wednesday; a Monday past the 100 days; a Tuesday
             baked.forget_read_files()
@@ -1026,8 +1036,8 @@ def check_mofcn(folder: Path) -> None:
                 bake.bake_qpsd_history(today=pd.Timestamp(day))
             counts.append(len(asked))
         baked.forget_read_files()
-        check("the World Bank's debt of China's central government: whole with nothing baked, then only on a Monday, 100 days after the quarter it lacks",
-              counts == [1, 1, 2, 2] and baked.read_series("qpsd", code).to_dict() == {pd.Timestamp("2025-12-31"): 41.0e12, pd.Timestamp("2026-03-31"): 42.0e12}, counts)
+        check("the World Bank's debts, China's central government's and Mexico's three: whole with nothing baked, then only on a Monday, 100 days after the quarter they lack",
+              counts == [4, 4, 8, 8] and set(bake.qpsd_baked_codes()) == {path.stem for path in (baked.DATA_FOLDER / "qpsd").glob("*.csv")} and baked.read_series("qpsd", code).to_dict() == {pd.Timestamp("2025-12-31"): 41.0e12, pd.Timestamp("2026-03-31"): 42.0e12}, counts)
         try:
             qpsd_data.parse_qpsd(answer("DP.DOD.DECT.CR.GG"), code)
             wrong = "read"
@@ -1037,6 +1047,126 @@ def check_mofcn(folder: Path) -> None:
               and "CC BY 4.0" in baked.data_file("qpsd", code).read_text(encoding="utf-8"), wrong)
     finally:
         baked.DATA_FOLDER, qpsd_data.qpsd_get = kept, real
+        baked.forget_read_files()
+
+
+def check_banxico(folder: Path) -> None:
+    """Batch 14.3: Banco de México's answers read, the yields worked out from its prices, and their bake."""
+    answer = synthetic_sources.sie
+    address = "https://www.banxico.org.mx/SieAPIRest/service/v1/series/{}/datos"
+
+    def raised(run) -> str:
+        try:
+            run()
+        except Exception as exc:
+            return str(exc) or type(exc).__name__
+        return ""
+
+    def made_up(rows: list[tuple[str, str]], code: str = "SF1") -> bytes:
+        return json.dumps({"bmx": {"series": [{"idSerie": code, "titulo": "", "datos": [{"fecha": day, "dato": value} for day, value in rows]}]}}).encode()
+
+    read = banxico_data.parse_sie(made_up([("02/11/2026", "1,234.50"), ("01/11/2026", "N/E"), ("30/10/2026", "9.27")]), ["SF1"])["SF1"]
+    check("Banco de México's answer: a day as day/month/year, a comma for the thousands, N/E no figure, oldest first",
+          read.to_dict() == {pd.Timestamp("2026-10-30"): 9.27, pd.Timestamp("2026-11-02"): 1234.5}, read.to_dict())
+    check("... a series not in it, and a date given twice, refused", "no series SF2" in raised(lambda: banxico_data.parse_sie(made_up([]), ["SF2"]))
+          and "twice" in raised(lambda: banxico_data.parse_sie(made_up([("01/11/2026", "1"), ("01/11/2026", "2")]), ["SF1"])))
+    empty = banxico_data.parse_sie(answer(address.format("SF61745") + "/2030-01-01/2099-12-31"), ["SF61745"])["SF61745"]
+    check("... one with no figure in the span asked: empty, no failure", empty.empty and isinstance(empty.index, pd.DatetimeIndex))
+    check("a chart's ids in requests of twenty, each once", [len(ids) for ids in banxico_data.in_requests([*(f"SF{n}" for n in range(45)), "SF3"])] == [20, 20, 5])
+
+    # A bond at its coupon's rate is worth its face value on a coupon's day; a second working of the price, a coupon at a time, in
+    # synthetic_sources, whose yields come back from it to the fourth decimal.
+    par = mx_data.clean_price(np.array([8.0, 8.0]), np.array([182.0, 1820.0]), np.array([8.0, 8.0]))
+    check("a bond yielding its coupon's rate, on a coupon's day: worth 100", np.allclose(par, 100.0, atol=1e-9), par.tolist())
+    whole = {code: synthetic_sources.sie_series(code).dropna() for ids in mx_data.MX_SIE_READ.values() for code in ids}
+    worst = {}
+    for ids, (name, years, first, real) in synthetic_sources._SIE_BONDS.items():
+        column = next(column for column, codes in (mx_data.BONDS | mx_data.REAL_BONDS).items() if codes == ids)
+        worked = mx_data.bond_yield(column, whole)
+        wanted = pd.Series(synthetic_sources._yield_path(name, worked.index, years, synthetic_sources._MX_REAL_OFFSET if real else synthetic_sources._MX_OFFSET), index=worked.index)
+        off = (worked - wanted).abs().drop(pd.DatetimeIndex(list(synthetic_sources._SIE_WRONG.get(name, {}))))
+        worst[column] = float(off.max())
+    check("every term's yield worked out from its price, the real ones' over the UDI: the one the price was made from", max(worst.values()) < 1e-9, worst)
+
+    days = pd.bdate_range("2026-01-05", periods=6)
+    def terms(*moves: tuple[float, ...]) -> dict[str, pd.Series]:
+        return {f"{n}": pd.Series(np.array(values) + 8.0 + n, index=days) for n, values in enumerate(moves)}
+    still = (0.0, 0.01, 0.0, 0.01, 0.0, 0.0)
+    cases = {
+        "one term off both neighbours by a quarter point, another still: left out": (terms((0, 0, 0.3, 0, 0, 0), still), {"0": [days[2]], "1": []}),
+        "every term off alike: kept": (terms((0, 0, 0.3, 0, 0, 0), (0, 0, 0.2, 0, 0, 0)), {"0": [], "1": []}),
+        "off by less than a quarter point: kept": (terms((0, 0, 0.24, 0, 0, 0), still), {"0": [], "1": []}),
+        "a step that stays: kept": (terms((0, 0, 0.3, 0.3, 0.3, 0.3), still), {"0": [], "1": []}),
+        "the last day, with no day after it: kept": (terms((0, 0, 0, 0, 0, -0.9), still), {"0": [], "1": []}),
+        "a fall, the other term rising that day: left out": (terms((0, 0, -0.3, 0, 0, 0), (0, 0, 0.2, 0, 0, 0)), {"0": [days[2]], "1": []}),
+    }
+    for words, (yields, wanted) in cases.items():
+        found = mx_data.wrong_price_days(yields)
+        check(f"a wrong price: {words}", found == wanted, found)
+    sums = mx_data.of_the_month(series({"2025-11-01": 90.0, "2025-12-01": 100.0, "2026-01-01": 7.0, "2026-02-01": 15.0, "2026-04-01": 40.0}))
+    check("a month's own amount of a sum since January: January's as it is, the others' less the month before's, none after a missing one",
+          sums.to_dict() == {pd.Timestamp("2025-12-01"): 10.0, pd.Timestamp("2026-01-01"): 7.0, pd.Timestamp("2026-02-01"): 8.0}, sums.to_dict())
+
+    asked: list[str] = []
+    fails: list[str] = []
+
+    def get(url: str, **_words) -> object:
+        asked.append(url)
+        if any(code in url for code in fails):
+            raise ConnectionError("no answer")
+        return type("Answer", (), {"content": answer(url)})
+
+    def run(**words) -> tuple[dict[str, bake.SeriesBake], str]:
+        asked.clear()
+        baked.forget_read_files()
+        said = io.StringIO()
+        with contextlib.redirect_stdout(said):
+            made = bake.bake_banxico_history(**words)
+        baked.forget_read_files()
+        return {result.code: result for result in made}, said.getvalue()
+
+    kept = baked.DATA_FOLDER, banxico_data.banxico_get, http.banxico_token
+    try:
+        baked.DATA_FOLDER = folder / "banxico_made_up"
+        banxico_data.banxico_get = get
+        made, said = run()
+        ids = [code for url in asked for code in url.split("/series/")[1].split("/")[0].split(",")]
+        check("Banco de México's bake: every series whole in three requests, twenty at most in one, each once", len(asked) == 3 and all(url.endswith("/datos") for url in asked)
+              and len(ids) == len(set(ids)) == len({code for each in mx_data.MX_SIE_READ.values() for code in each}) and max(url.count(",") for url in asked) == 19, len(ids))
+        check("... a file for each the program reads", set(made) == set(bake.banxico_baked_codes()) and all(result.written for result in made.values()), len(made))
+        text = baked.data_file("banxico", "YIELD.10Y").read_text(encoding="utf-8")
+        ten = baked.read_series("banxico", "YIELD.10Y")
+        check("... the 10-year's yields without the two days its price is wrong, named in its comment and printed", "2008-12-24, 2026-06-12" in text.split("date,value")[0]
+              and "YIELD.10Y: 2 days left out, their price taken as wrong: 2008-12-24, 2026-06-12" in said and not ten.index.isin(["2008-12-24", "2026-06-12"]).any(), said.splitlines()[1:3])
+        texts = [path.read_text(encoding="utf-8") for path in (baked.DATA_FOLDER / "banxico").glob("*.csv")]
+        check("... every file names Banco de México with its address, as its terms ask", all(each.startswith("# Banco de México (www.banxico.org.mx), ") for each in texts), len(texts))
+        year = baked.read_series("banxico", "SF45473")
+        check("... the others as published: the 364-day bill's zeros, the interest's sums since January", (year == 0).sum() == 4
+              and baked.read_series("banxico", "SG72").equals(whole["SG72"].rename("SG72").rename_axis(DATE_COLUMN)), int((year == 0).sum()))
+
+        before = {path.name: path.read_bytes() for path in (baked.DATA_FOLDER / "banxico").glob("*.csv")}
+        fails.append("SP68257")
+        made, said = run()
+        failed = {code for code, result in made.items() if result.error}
+        lost = {code for code, each in mx_data.MX_SIE_READ.items() if any(one in next(url for url in asked if "SP68257" in url) for one in each)}
+        check("... a request that fails: the files of its series kept, the real yields among them, the others baked", failed == lost and "YIELD.R10" in failed and "YIELD.10Y" not in failed
+              and {path.name: path.read_bytes() for path in (baked.DATA_FOLDER / "banxico").glob("*.csv")} == before, sorted(failed))
+        fails.clear()
+
+        # A price of the last day, wrong, is seen so a day later: a day withdrawn, which the daily job sends to a person.
+        longer = pd.concat([ten, series({f"{ten.index[-1] + pd.Timedelta(days=1):%Y-%m-%d}": 1.0})]).rename("YIELD.10Y")
+        baked.write_series(baked.data_file("banxico", "YIELD.10Y"), longer, "made up")
+        refused = run()[0]["YIELD.10Y"]
+        taken = run(accept_withdrawn=True)[0]["YIELD.10Y"]
+        check("... a day baked and since taken as wrong: its file kept, or written for a person to merge", not refused.written and refused.changes.refused is not None and taken.written, refused.changes.refused)
+
+        banxico_data.banxico_get, http.banxico_token = kept[1], lambda: None
+        before = {path.name: path.read_bytes() for path in (baked.DATA_FOLDER / "banxico").glob("*.csv")}
+        made, _said = run()
+        check("... without a token: nothing asked, each series failed and its file kept", all("BOM_QUERY_TOKEN is not set" in (result.error or "") for result in made.values())
+              and {path.name: path.read_bytes() for path in (baked.DATA_FOLDER / "banxico").glob("*.csv")} == before, {result.error for result in made.values()})
+    finally:
+        baked.DATA_FOLDER, banxico_data.banxico_get, http.banxico_token = kept
         baked.forget_read_files()
 
 
@@ -1050,6 +1180,7 @@ def main() -> int:
         check_bis_bulk(Path(temporary))
         check_rbi(Path(temporary))
         check_mofcn(Path(temporary))
+        check_banxico(Path(temporary))
     check_report()
     passed = sum(RESULTS)
     print(f"[baked] {passed} of {len(RESULTS)} checks passed")

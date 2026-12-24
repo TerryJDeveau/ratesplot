@@ -104,7 +104,7 @@ sys.path.insert(0, str(ROOT / "tools"))
 import side_by_side  # noqa: E402
 from regress_charts import PINNED_END, install_disk_cache  # noqa: E402
 
-from ratesplot import au_data, baked, bis_data, cdn_data, cli, de_data, dk_data, euro_data, http, imf_data, jp_data, no_data, rates, uk_data, us_data  # noqa: E402
+from ratesplot import au_data, banxico_data, baked, bis_data, cdn_data, cli, de_data, dk_data, euro_data, http, imf_data, jp_data, no_data, rates, uk_data, us_data  # noqa: E402
 from ratesplot.bake import ecb_baked_series  # noqa: E402
 from ratesplot.cdn_hist_yields import build_cdn_hist_yields  # noqa: E402
 from ratesplot.de_archive_data import (  # noqa: E402
@@ -440,6 +440,24 @@ CASES: dict[str, list[str]] = {
     "cn_amounts_levels": ["--no-label", "--debt:fm", "--interest", "--na:cn", "-s:2002", "--no-yield"],
     "cn_amounts_current": ["--no-label", "--na:cn", "-s:2005", "--pay", "--no-yield", "--no-debt", "--no-gdp", "--no-interest"],
     "cn_amounts_trade": ["--no-label", "--na:cn", "-s:2005", "--pay:trade", "--no-yield", "--no-debt", "--no-gdp", "--no-interest"],
+    # 14.3: Mexico's: its yields, the bonds' worked out here from Banco de México's prices a coupon at a time, the auctions'
+    # months before them, and the days left out for a wrong price, by the rule worked out here; its rates; its prices, the IMF's
+    # scaled before 1969; its amounts at constant prices, its population; and its amounts worked out here (``check_worked_out``):
+    # the federal debt before general government's, GDP by the year and then four quarters', twelve months' interest from the
+    # sums since January, the levels, the current account and trade in pesos, at Banco de México's rate before FRED's.
+    "mx_yields": ["--no-label", "--na:mx", "-s:1978", "--y:1m,3m,6m,1,2,3,5,10,20,30,r10,r20,r30,t5,i5,i10,i20,i30", "--no-debt", "--no-gdp", "--no-interest"],
+    "mx_policy": ["--no-label", "--na:mx", "-s:1998", "--po:target,market", "--no-yield", "--no-debt", "--no-gdp", "--no-interest"],
+    "mx_mortgage": ["--no-label", "--na:us,mx", "-s:2004", "--mo:15", "--no-yield", "--no-debt", "--no-gdp", "--no-interest"],
+    "mx_spreads": ["--no-label", "--na:mx", "-s:2001", "--y:3m,1,10", "--sp:10-1,10-3m", "--no-debt", "--no-gdp", "--no-interest"],
+    "mx_prices": ["--no-label", "--na:mx", "-s:1957", "--inf", "--cpi", "--no-yield", "--no-debt", "--no-gdp", "--no-interest"],
+    "daily_mx_prices": ["--no-label", "--na:mx", "-s:1965", "--inf", "--cpi", "--no-yield", "--no-debt", "--no-gdp", "--no-interest", "--daily"],
+    "mx_constant": ["--no-label", "--gdp", "--debt", "--interest", "--na:mx", "-s:1957", "--constant", "--no-yield"],
+    "daily_mx_constant": ["--no-label", "--gdp", "--debt", "--interest", "--na:mx", "-s:1957", "--constant", "--no-yield", "--daily"],
+    "mx_population": ["--no-label", "--na:mx", "-s:1960", "--pop", "--no-yield", "--no-debt", "--no-gdp", "--no-interest", "--daily"],
+    "mx_amounts": ["--no-label", "--gdp", "--debt", "--agg:gross,public", "--interest", "--na:mx", "-s:1950", "--no-yield"],
+    "mx_amounts_levels": ["--no-label", "--debt:fp", "--interest", "--na:mx", "-s:1977", "--no-yield"],
+    "mx_amounts_current": ["--no-label", "--na:mx", "-s:1979", "--pay", "--no-yield", "--no-debt", "--no-gdp", "--no-interest"],
+    "mx_amounts_trade": ["--no-label", "--na:mx", "-s:1979", "--pay:trade", "--no-yield", "--no-debt", "--no-gdp", "--no-interest"],
 }
 
 
@@ -502,6 +520,73 @@ def bde(code: str, **kwargs) -> Source:
 def bpstat(series_id: str, **kwargs) -> Source:
     # BPstat's whole series (9.13), not its bake and recent part (``euro_data.bpstat_series``), which the drawing reads.
     return Source(f"BPstat {series_id}", lambda: _clean(euro_data.bpstat_download(series_id)), **kwargs)
+
+
+# Banco de México's series (batch 14.3), written out here, not taken from ``mx_data``: a term's bill, or its bond's days left,
+# clean price and coupon; the auctions' monthly means before 2003-05-16; the unit the real bonds are paid in; the rest.
+MX_BILLS = {"1-Month": "SF45470", "3-Month": "SF45471", "6-Month": "SF45472", "1-Year": "SF45473", "2-Year": "SF349889"}
+MX_BONDS = {
+    "3-Year": ("SF45427", "SF45448", "SF45475"), "5-Year": ("SF45428", "SF45450", "SF45476"), "10-Year": ("SF45430", "SF45454", "SF45478"),
+    "20-Year": ("SF45431", "SF45456", "SF45479"), "30-Year": ("SF60720", "SF60721", "SF60723"), "10-Year Real": ("SF45432", "SF45458", "SF45480"),
+    "20-Year Real": ("SF50761", "SF50765", "SF50763"), "30-Year Real": ("SF50762", "SF50767", "SF50764"),
+}
+MX_MONTHS = {"1-Month": "SF282", "3-Month": "SF3338", "6-Month": "SF3270", "1-Year": "SF3367", "3-Year": "SF17990", "5-Year": "SF18608", "10-Year": "SF30057"}
+MX_DAILY_FROM = pd.Timestamp("2003-05-16")
+MX_OTHERS = ("SP68257", "SF61745", "SF331451", "SF43773", "SF43426", "SP1", "SG72", "SF63528")
+
+
+@functools.cache
+def _sie_whole() -> dict[str, pd.Series]:
+    """Every series read of Banco de México's, whole, in three requests, not their bakes and recent parts (``banxico_data.sie_series``), which the drawing reads."""
+    ids = sorted({*MX_BILLS.values(), *MX_MONTHS.values(), *MX_OTHERS, *(code for bond in MX_BONDS.values() for code in bond)})
+    found: dict[str, pd.Series] = {}
+    for first in range(0, len(ids), 20):
+        found |= banxico_data.sie_download(tuple(ids[first : first + 20]))
+    return found
+
+
+def sie(code: str, **kwargs) -> Source:
+    return Source(f"Banco de México {code}", lambda: _clean(_sie_whole()[code]), **kwargs)
+
+
+@functools.cache
+def mx_bond_yield(column: str) -> pd.Series:
+    """A Mexican bond's yield worked out here from its price, in percent to 4 decimals: every coupon still to come (182/360 of its rate, 182 days apart) and the face value discounted one by one, less the interest accrued, met by Newton's steps."""
+    days, clean, coupon = (_clean(_sie_whole()[code]) for code in MX_BONDS[column])
+    table = pd.concat([days, clean, coupon], axis=1, keys=["days", "clean", "coupon"]).dropna()
+    price = table["clean"] / _clean(_sie_whole()["SP68257"]).reindex(table.index) if column.endswith("Real") else table["clean"]
+    left, paid = table["days"].to_numpy(), table["coupon"].to_numpy() * 182 / 360
+    first = (left - 1) % 182 + 1  # days to the next coupon
+    dues = first[:, None] + 182.0 * np.arange(int(left.max() // 182) + 1)[None, :]
+    flows = np.where(dues <= left[:, None], paid[:, None] + np.where(dues == left[:, None], 100.0, 0.0), 0.0)
+    accrued = paid * (182 - first) / 182
+    rate = np.full(len(table), 0.04)  # of one 182-day period
+    for _ in range(50):
+        worth = flows * (1 + rate[:, None]) ** (-dues / 182)
+        rate += (worth.sum(axis=1) - accrued - price.to_numpy()) / (worth * dues / 182).sum(axis=1) * (1 + rate)
+    return pd.Series(np.round(rate * 360 / 182 * 100, 4), index=table.index)
+
+
+@functools.cache
+def mx_wrong_days() -> dict[str, set[pd.Timestamp]]:
+    """The days each fixed-rate bond's price is taken as wrong, worked out here: its yield a quarter point or more from the day before's and the day after's, both above or both below, and another term's less than 0.05 that way."""
+    terms = [column for column in MX_BONDS if not column.endswith("Real")]
+    apart: dict[str, dict[pd.Timestamp, float]] = {}
+    for column in terms:
+        values = mx_bond_yield(column)
+        steps = {}
+        for at in range(1, len(values) - 1):
+            before, after = values.iloc[at] - values.iloc[at - 1], values.iloc[at] - values.iloc[at + 1]
+            steps[values.index[at]] = min(before, after) if before > 0 and after > 0 else max(before, after) if before < 0 and after < 0 else 0.0
+        steps |= {values.index[0]: 0.0, values.index[-1]: 0.0}
+        apart[column] = steps
+    found = {}
+    for column in terms:
+        found[column] = {
+            day for day, off in apart[column].items()
+            if abs(off) >= 0.25 and any((apart[other][day] if off > 0 else -apart[other][day]) < 0.05 for other in terms if other != column and day in apart[other])
+        }
+    return found
 
 
 def bundesbank(column: str, frequency: str, **kwargs) -> Source:
@@ -922,6 +1007,63 @@ def cn_amounts() -> dict[str, pd.Series]:
     return found
 
 
+def mx_price_source(**kwargs) -> Source:
+    """Mexico's index of consumer prices (batch 14.3): Banco de México's copy, and before its first month the IMF's times the ratio of the two in that month."""
+    def read() -> pd.Series:
+        own, older = _clean(_sie_whole()["SP1"]), _clean(imf_data.imf_monthly_download("MEX.CPI._T.SRP_IX.M"))
+        return pd.concat([older.loc[older.index < own.index[0]] / older[own.index[0]] * own.iloc[0], own])
+
+    return Source("Banco de México SP1, the IMF's MEX.CPI._T.SRP_IX.M before 1969", read, **kwargs)
+
+
+@functools.cache
+def mx_amounts() -> dict[str, pd.Series]:
+    """Mexico's right-axis curves in pesos (batch 14.3), by their names, each worked out here on its own from the sources' whole answers, the World Bank's from the file the daily job writes.
+
+    Debt: general government's, the World Bank's; the federal government's,
+    the BIS's on FRED (billions), to the first of those. GDP: the IMF's
+    yearly figures to 1992, then four quarters' sums. Federal interest over
+    twelve months: the year's sum so far, and the last year's whole less its
+    sum to the same month. The states' and municipalities': the two together,
+    from 2008. The balance of payments: the IMF's dollars, each quarter times
+    the mean pesos per dollar over it, FRED's daily rate from its first day,
+    Banco de México's before.
+    """
+    def four(quarters: pd.Series) -> pd.Series:
+        rows = quarters.sort_index()
+        return pd.Series([rows.iloc[at - 3 : at + 1].sum() for at in range(3, len(rows))], index=rows.index[3:])
+
+    general = baked_file("qpsd", "MEX.DP.DOD.DECT.CR.GG", "World Bank").read()
+    federal = fred("QMXGANXDCA").read() * 1e9
+    federal = federal.set_axis(federal.index.to_period("Q").end_time.normalize())
+    quarters = four(_clean(_imf_whole("IMF.STA,QNEA", ("MEX.B1GQ.V.NSA.XDC.Q",))["MEX.B1GQ.V.NSA.XDC.Q"]))
+    years = _clean(_imf_whole("IMF.FAD,GDD", ("MEX.B1GQ_V_XDC.A",))["MEX.B1GQ_V_XDC.A"])
+    so_far = _clean(_sie_whole()["SG72"])
+    interest = {}
+    for month, value in so_far.items():
+        if month.month == 12:
+            interest[month] = value
+        elif month.year > so_far.index[0].year:
+            interest[month] = value + so_far[pd.Timestamp(month.year - 1, 12, 1)] - so_far[month - pd.DateOffset(years=1)]
+    interest = pd.Series({month + pd.offsets.MonthEnd(0): value * 1e6 for month, value in interest.items()})
+    states = _imf_whole("IMF.STA,GFS_SOO", ("MEX.S1312MIXED.G2M.G24_T.XDC.A", "MEX.S1313MIXED.G2M.G24_T.XDC.A"))
+    found = {
+        "Mexican Public Sector Debt (incl. Pemex, state banks)": baked_file("qpsd", "MEX.DP.DOD.DECT.CR.PS", "World Bank").read(),
+        "Mexican General Government Debt": general, "Mexican Federal Debt (pre-2008)": federal.loc[: general.index[0]],
+        "TTM Nominal GDP": pd.concat([years.loc[:"1992"], quarters]), "TTM Federal Interest Paid": interest,
+        "Federal Mexican Public Debt": federal, "State & Municipal Mexican Public Debt": baked_file("qpsd", "MEX.DP.DOD.DECT.CR.BC", "World Bank").read(),
+        "Federal TTM Interest Paid": interest, "State & Municipal TTM Interest Paid": (states.iloc[:, 0] + states.iloc[:, 1]).dropna().loc["2008":],
+    }
+    flows = _imf_whole("IMF.STA,BOP", tuple(f"MEX.{side}.{item}.USD.Q" for side in ("CD_T", "DB_T") for item in ("GS", "IN1", "IN2")))
+    newer, older = fred("DEXMXUS").read(), _clean(_sie_whole()["SF63528"])
+    daily = pd.concat([older.loc[older.index < newer.index[0]], newer])
+    rate = pd.Series([daily.loc[quarter.start_time : quarter.end_time].mean() for quarter in pd.PeriodIndex(flows.index, freq="Q")], index=flows.index)
+    for side, whole, trade in (("CD_T", "TTM Current Account Credits", "TTM Exports"), ("DB_T", "TTM Current Account Debits", "TTM Imports")):
+        found[whole] = four(sum(flows[f"MEX.{side}.{item}.USD.Q"] for item in ("GS", "IN1", "IN2")) * rate)
+        found[trade] = four(flows[f"MEX.{side}.GS.USD.Q"] * rate)
+    return found
+
+
 def imf_kr_cpi(**kwargs) -> Source:
     return Source("IMF KOR.CPI._T.IX.M", lambda: _clean(imf_data.imf_monthly_download("KOR.CPI._T.IX.M")), **kwargs)
 
@@ -974,9 +1116,9 @@ def kr_amounts() -> dict[str, pd.Series]:
 
 
 def check_worked_out(key: str, line: Drawn, config) -> bool:
-    """One of South Korea's, India's or China's right-axis curves (batch 14.3, decisions 260, 264 and 271), in steps: each point the latest figure on or before it (``kr_amounts``, ``in_amounts``, ``cn_amounts``), the line from the first in the window, every one in it drawn; True if so."""
+    """One of South Korea's, India's, China's or Mexico's right-axis curves (batch 14.3, decisions 260, 264 and 271), in steps: each point the latest figure on or before it (``kr_amounts``, ``in_amounts``, ``cn_amounts``, ``mx_amounts``), the line from the first in the window, every one in it drawn; True if so."""
     with this_thread_output_to(None):
-        found = {"kr": kr_amounts, "in": in_amounts, "cn": cn_amounts}[key]()
+        found = {"kr": kr_amounts, "in": in_amounts, "cn": cn_amounts, "mx": mx_amounts}[key]()
     if line.label not in found:
         print(f"  {key:4} {line.label[:44]:44} FAIL  not worked out by this tool: add it to {key}_amounts")
         return False
@@ -1012,6 +1154,15 @@ def yield_sources(nation: str, column: str) -> list[Source]:
         return [eurostat_yield(EUROSTAT_YIELDS[nation], monthly=True, carry_days=MONTHLY_CARRY_DAYS)]
     if nation == "cn":  # decision 271: the ministry's curve, day by day
         return [mofcn(f"YIELD.{CN_TERMS[column]}")]
+    if nation == "mx":  # 14.3: the bills' as published, a zero no figure; the bonds' worked out here; the auctions' months before
+        if column in MX_BILLS:
+            whole = sie(MX_BILLS[column])
+            daily = Source(whole.name, lambda: whole.read().loc[lambda values: values != 0])
+        else:
+            daily = Source(f"the {column} worked out from Banco de México {', '.join(MX_BONDS[column])}", lambda: mx_bond_yield(column))
+        if column not in MX_MONTHS:
+            return [daily]
+        return [daily, within(sie(MX_MONTHS[column], monthly=True, carry_days=MONTHLY_CARRY_DAYS), f"Banco de México {MX_MONTHS[column]} before {MX_DAILY_FROM:%Y-%m-%d}", end=MX_DAILY_FROM)]
     if nation == "in":  # decision 264
         month_end = rbi(IN_RBI_TERMS[column], monthly=True, carry_days=MONTHLY_CARRY_DAYS)
         if column != "10-Year":
@@ -1104,6 +1255,10 @@ def policy_sources(nation: str, key: str) -> list[Source]:
         whole, since = Source("BIS WS_CBPOL D.CN", lambda: _clean(_bis_cn_whole())), pd.Timestamp("2019-08-20")
         return [within(whole, "BIS WS_CBPOL D.CN from 2019-08-20 (the loan prime rate)", start=since),
                 within(whole, "BIS WS_CBPOL D.CN before 2019-08-20 (the benchmark lending rate)", end=since)]
+    if nation == "mx":  # 14.3: the target (set: no limit to its carry); the TIIE, the bank funding rate before it (observed)
+        if key == "policy_market":
+            return [sie("SF331451"), within(sie("SF43773"), "Banco de México SF43773 before the TIIE's first day", end=pd.Timestamp("2006-01-02"))]
+        return [sie("SF61745", carry_days=None)]
     if nation == "in":  # decision 264: the Bank Rate, then the repo rate, which ends with the last week known (a week's carry at most)
         if key == "policy_market":
             return [rbi("CALL_RATE", monthly=True, carry_days=MONTHLY_CARRY_DAYS)]
@@ -1182,6 +1337,7 @@ def inflation_sources(nation: str) -> list[Source]:
         "kr": imf_kr_cpi,
         "in": imf_in_cpi,
         "cn": imf_cn_cpi,
+        "mx": mx_price_source,
     }[nation]()
     return [rise_of(index, f"{index.name}, its 12-month rise")]
 
@@ -1222,6 +1378,8 @@ def mortgage_sources(term: str, nation: str) -> list[Source]:
         return sources
     if nation == "no":  # decision 215: Statistics Norway's, monthly
         return [ssb(term, monthly=True, carry_days=MONTHLY_CARRY_DAYS)]
+    if nation == "mx":  # 14.3: Banco de México's mean of the rates offered, monthly
+        return [sie("SF43426", monthly=True, carry_days=MONTHLY_CARRY_DAYS)]
     if nation == "in":  # decision 264: the Reserve Bank of India's, monthly
         return [rbi("HOUSING_LOANS", monthly=True, carry_days=MONTHLY_CARRY_DAYS)]
     # The euro area's nations after Germany each their own (9.8: until then every euro nation was read as Germany's,
@@ -1319,7 +1477,7 @@ def match(drawn: pd.Series, sources: list[Source], read: dict[str, pd.Series]) -
 
 
 def spread_failures(drawn: pd.Series, first: pd.Series, second: pd.Series, *, months_broken: bool = False) -> list[str]:
-    """Each drawn spread point against the two yields drawn, at its date; with ``months_broken`` (India's, decision 264) the last day of a run of months too, which holds its month's."""
+    """Each drawn spread point against the two yields drawn, at its date; with ``months_broken`` (India's, decision 264, and Mexico's before 2003) the last day of a run of months too, which holds its month's."""
     both = first.groupby(level=0).last() - second.groupby(level=0).last()
     expected = both.reindex(drawn.index)
     if months_broken:
@@ -1364,11 +1522,14 @@ def made_up_target(nation: str, day: pd.Timestamp) -> float | None:
         # at its middle), 2% from 2016 (its own pages; BIS Papers 31 for the years to 2001).
         since = [("1998-04-01", 9.0), ("1999-01-01", 3.0), ("2000-01-01", 2.5), ("2001-01-01", 3.0), ("2016-01-01", 2.0)]
         return next((value for first, value in reversed(since) if day >= pd.Timestamp(first)), None)
+    if nation == "mx" and day.year in (2001, 2002):  # the aims for December of each
+        return {2001: 6.5, 2002: 4.5}[day.year]
     first, value = {
         **{key: ("1999-01-01", 2.0) for key in _ECB_NATIONS},  # the ECB's "below 2%", from its first day of policy
         "jp": ("2013-01-22", 2.0),  # the Bank of Japan's "price stability target"
         "au": ("1993-03-31", 2.5),  # the Reserve Bank of Australia's 2 to 3%, at its midpoint
         "in": ("2016-08-05", 4.0),  # the Reserve Bank of India's, set by its government (2 to 6%)
+        "mx": ("2003-01-01", 3.0),  # Banco de México's (±1); the two years before it apart, above
     }.get(nation, (None, None))
     if first is None or day < pd.Timestamp(first):
         return None
@@ -1395,7 +1556,7 @@ def less_target_failures(nation: str, drawn: pd.Series, nominal: pd.Series) -> l
 # Batch 51.6: the yield less later inflation, worked out here on its own: the target each bank has in force today, read
 # from its own page 2026-12-09 (not from ratesplot.targets), and the index read by ``price_index``.
 LESS_LATER_SUFFIX = " Yield Less Later Inflation"
-_TARGET_TODAY = {"au": 2.5, "in": 4.0, "cn": None}  # the others 2; China's bank has none, so no month after the index's last
+_TARGET_TODAY = {"au": 2.5, "in": 4.0, "mx": 3.0, "cn": None}  # the others 2; China's bank has none, so no month after the index's last
 
 
 def made_up_later(index: pd.Series, month: pd.Period, years: int, target: float | None) -> float | None:
@@ -1526,7 +1687,7 @@ def check_case(name: str, tokens: list[str]) -> bool:
                     print(f"  {key:4} {line.label[:44]:44} FAIL  a yield it is taken from is not drawn ({', '.join(columns)})")
                     passed = False
                     continue
-                failures = spread_failures(line.values, yields[columns[0]], yields[columns[1]], months_broken=key == "in")
+                failures = spread_failures(line.values, yields[columns[0]], yields[columns[1]], months_broken=key in ("in", "mx"))
                 failures += runs_across_gaps(figure.axes[0], line.label)
                 status = "FAIL" if failures else "OK"
                 print(f"  {key:4} {line.label[:44]:44} {status:5} {len(line.values):,} points, each {columns[0]} less {columns[1]} as drawn,"
@@ -1600,13 +1761,20 @@ def check_case(name: str, tokens: list[str]) -> bool:
                         read[source.name] = pd.Series(dtype=float)
                         print(f"  {key:4} {line.label[:44]:44} note  {source.name} could not be read ({exc})", file=sys.__stdout__)
             result = match(line.values, sources, read)
-            if line.label.endswith(" Yield") and (key in EURO_YIELDS or key in EUROSTAT_YIELDS or key in BPSTAT_YIELDS or key in WEBSTAT_YIELDS or key in BDE_YIELDS or key in ("in", "cn")) and not line.values.empty:
+            if line.label.endswith(" Yield") and (key in EURO_YIELDS or key in EUROSTAT_YIELDS or key in BPSTAT_YIELDS or key in WEBSTAT_YIELDS or key in BDE_YIELDS or key in ("in", "cn", "mx")) and not line.values.empty:
                 # 9.10: a euro yield is drawn from where its sources begin in the window (a join lost would leave out its
                 # first years, and every point left would still match).
                 begins = min((values.index[0] for values in read.values() if not values.empty), default=None)
                 wanted = max(begins, config.start).to_period("M") if begins is not None else None
                 if wanted is not None and line.values.index[0].to_period("M") > wanted:
                     result.failures.append(f"drawn from {line.values.index[0]:%Y-%m}, its sources from {wanted}")
+                if key == "mx" and (column := line.label.removesuffix(" Yield")) in MX_BONDS:
+                    # Every day with a price drawn but those whose price is wrong, by the rule worked out here.
+                    with this_thread_output_to(None):
+                        priced, wrong = mx_bond_yield(column), mx_wrong_days().get(column, set())
+                    lacking = set(priced.loc[config.start : config.end].index) - set(line.values.index)
+                    if lacking != {day for day in wrong if config.start <= day <= config.end}:
+                        result.failures.append(f"days with a price not drawn {sorted(f'{day:%Y-%m-%d}' for day in lacking)[:6]}, those whose price is wrong {sorted(f'{day:%Y-%m-%d}' for day in wrong)[:6]}")
             parts = [f"{source} {span(dates)}" for source, dates in result.explained.items()]
             carried = [f"{len(gaps):,} carried from {source} (longest {max(gaps)} days)" for source, gaps in result.carried.items()]
             status = "FAIL" if result.failures else "OK"
@@ -1633,7 +1801,7 @@ def check_case(name: str, tokens: list[str]) -> bool:
                     passed &= check_german_interest(key, line, config)
                 elif name in ("jp_debts", "au_debts") and axis is figure.axes[1]:
                     passed &= check_face_and_market(key, line, config)
-                elif name.startswith(("kr_amounts", "in_amounts", "cn_amounts")) and axis is figure.axes[1]:
+                elif name.startswith(("kr_amounts", "in_amounts", "cn_amounts", "mx_amounts")) and axis is figure.axes[1]:
                     passed &= check_worked_out(key, line, config)
                 elif axis is figure.axes[1] and not line.values.empty and config.master_currency is None and not config.constant_prices:
                     print(f"  {key:4} {line.label[:44]:44} right axis, derived (not compared): {span(list(line.values.index))}")
@@ -1814,6 +1982,7 @@ def price_index(nation: str) -> pd.Series:
             "kr": imf_kr_cpi(),
             "in": imf_in_cpi(),
             "cn": imf_cn_cpi(),
+            "mx": mx_price_source(),
         }[nation].read()
     return values.groupby(values.index.to_period("M")).last()
 
@@ -2069,8 +2238,8 @@ def population(nation: str) -> pd.Series:
         years = fred("POPTOTAUA647NWDB").read()
         years = years.set_axis(years.index + pd.DateOffset(months=5, days=29))
         return pd.concat([years.loc[years.index < quarters.index[0]], quarters])
-    if nation in ("jp", "kr", "in", "cn"):  # 14.3: the World Bank's midyear estimates on FRED, each year dated by its middle
-        values = fred({"jp": "POPTOTJPA647NWDB", "kr": "POPTOTKRA647NWDB", "in": "POPTOTINA647NWDB", "cn": "POPTOTCNA647NWDB"}[nation]).read()
+    if nation in ("jp", "kr", "in", "cn", "mx"):  # 14.3: the World Bank's midyear estimates on FRED, each year dated by its middle
+        values = fred({"jp": "POPTOTJPA647NWDB", "kr": "POPTOTKRA647NWDB", "in": "POPTOTINA647NWDB", "cn": "POPTOTCNA647NWDB", "mx": "POPTOTMXA647NWDB"}[nation]).read()
         return values.set_axis(values.index + pd.DateOffset(months=6))
     if nation == "cdn":
         older = built_in("Canada's estimates", EMBEDDED_CDN_POPULATION_HISTORY).read()

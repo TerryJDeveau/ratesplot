@@ -154,6 +154,8 @@ CHART_CASES = (
     "in_rates", "in_lv", "in_nat", "in_master", "all17", "cmp_in",
     # Batch 14.3, decisions 271 and 272: China, on readers of its own, its two debts, its yuan too, all eighteen nations.
     "cn_rates", "cn_imf", "cn_lv", "cn_nat", "cn_master", "all18", "cmp_cn",
+    # Batch 14.3: Mexico, on readers of its own, its peso too, all nineteen nations.
+    "mx_rates", "mx_lv", "mx_nat", "mx_master", "mx_y1978", "mx_public", "all19", "cmp_mx",
 )
 
 NATION_KEYS = tuple(nation.key for nation in TRUE_NATIONS)  # in drawing order, as the window's tabs
@@ -956,7 +958,7 @@ def check_policy_terms(check: Check) -> None:
                            "fr": "market (€STR)", "pt": "market (€STR)", "it": "market (€STR)",
                            "es": "market (€STR)", "nl": "market (€STR)", "jp": "market (call rate)", "au": "market (cash rate)",
                            "fi": "market (€STR)", "ie": "market (€STR)", "dk": "market (DESTR)",
-                           "no": "market (none)", "kr": "market (call rate)", "in": "market (call rate)", "cn": "market (none)"},
+                           "no": "market (none)", "kr": "market (call rate)", "in": "market (call rate)", "cn": "market (none)", "mx": "market (TIIE)"},
               captions)
         official = {n: str(editor(n).widgets[list(editor(n).boxes).index("target")].cget("text")) for n in NATION_KEYS}
         check("each nation's other box “target”, but China's “lending rate”, which its rate is (decision 271)",
@@ -1002,6 +1004,7 @@ LEVEL_CAPTIONS = {
     "kr": ["Central", "Local"],
     "in": ["Central", "State"],
     "cn": ["Central", "Local"],
+    "mx": ["Federal", "State & Municipal"],
 }
 
 
@@ -1111,7 +1114,8 @@ def check_limits(check: Check) -> None:
                         "nl:max": "%", "nl:top": "€", "jp:max": "%", "jp:top": "¥", "au:max": "%", "au:top": "A$",
                         "fi:max": "%", "fi:top": "€", "ie:max": "%", "ie:top": "€",
                         "dk:max": "%", "dk:top": "DKr", "no:max": "%", "no:top": "NKr",
-                        "kr:max": "%", "kr:top": "₩", "in:max": "%", "in:top": "₹", "cn:max": "%", "cn:top": "CN¥"},
+                        "kr:max": "%", "kr:top": "₩", "in:max": "%", "in:top": "₹", "cn:max": "%", "cn:top": "CN¥",
+                        "mx:max": "%", "mx:top": "MX$"},
               units)
         check("every All box greyed while its box is blank", all(all_greyed(key) for key in app.all_boxes))
         w.typed("us:max", "8")
@@ -2816,7 +2820,7 @@ def check_batch30(check: Check) -> None:
             "fi": "Use EUR as the master currency", "ie": "Use EUR as the master currency",
             "dk": "Use DKK as the master currency", "no": "Use NOK as the master currency",
             "kr": "Use KRW as the master currency", "in": "Use INR as the master currency",
-            "cn": "Use CNY as the master currency",
+            "cn": "Use CNY as the master currency", "mx": "Use MXN as the master currency",
             "xau": "Use Gold as the master currency", "xag": "Use Silver as the master currency"}, labels)
 
         def title_row(nation) -> list[str]:
@@ -2838,7 +2842,7 @@ def check_batch30(check: Check) -> None:
               and ticks() == {"cdn": (False, False), "us": (True, False), "uk": (False, False), "de": (False, False), "fr": (False, False),
                               "pt": (False, False), "it": (False, False), "es": (False, False),
                               "nl": (False, False), "jp": (False, False), "au": (False, False), "fi": (False, False),
-                              "ie": (False, False), "dk": (False, False), "no": (False, False), "kr": (False, False), "in": (False, False), "cn": (False, False),
+                              "ie": (False, False), "dk": (False, False), "no": (False, False), "kr": (False, False), "in": (False, False), "cn": (False, False), "mx": (False, False),
                               "xau": (False, False), "xag": (False, False)}, ticks())
         figure = app.figures["cdn"][0]
         check("the Canadian chart drawn in U.S. dollars, the rate on its axis", figure.axes[1].get_ylabel().startswith("Nominal USD (at ")
@@ -3054,7 +3058,7 @@ def check_batch263(check: Check) -> None:
         editor = app.choice_editors["base-nation"]
         check("its nations' boxes, the U.S. ticked, greyed while “Base nation” is unticked",
               [widget.cget("text") for widget in editor.widgets] == ["Canada", "United States", "United Kingdom", "Germany", "France", "Portugal", "Italy",
-                                                                 "Spain", "Netherlands", "Denmark", "Finland", "Ireland", "Norway", "Japan", "Australia", "South Korea", "India", "China",
+                                                                 "Spain", "Netherlands", "Denmark", "Finland", "Ireland", "Norway", "Japan", "Australia", "South Korea", "India", "China", "Mexico",
                                                                  "Gold (troy oz)", "Silver (troy oz)"]
               and [value for value, variable in editor.boxes.items() if variable.get()] == ["us"]
               and not any(enabled(widget) for widget in editor.widgets))
@@ -4149,6 +4153,7 @@ def check_batch133(check: Check) -> None:
         check("each panel offers its nation's real terms", real == {
             "cdn": ["r30"], "us": ["r5", "r7", "r10", "r20", "r30"], "uk": ["r5", "r7", "r10", "r20", "r30"], "de": ["r5", "r7", "r10"],
             "fr": [], "pt": [], "it": [], "es": [], "nl": [], "jp": [], "au": [], "fi": [], "ie": [], "dk": [], "no": [], "kr": [], "in": [], "cn": [],
+            "mx": ["r10", "r20", "r30"],
         }, real)
         check("none ticked at the start (54.19)", not any(editor(n).boxes[value].get() for n in listed for value in real[n]))
         check("a box's caption is its term", str(editor("us").widgets[list(editor("us").boxes).index("r10")].cget("text")) == "r10")
@@ -4418,7 +4423,7 @@ def check_batch503(check: Check) -> None:
 
 def check_batch514(check: Check) -> None:
     """Batch 51.4 (b): the yields less the inflation target: each panel offers its nation's under a row "less target:", none ticked; t10 ticked is written and drawn, in short dashes in the 10-year's colour; alone, the title says so."""
-    with window(f"--na:ca,us,gb,de,fr,pt,it,es,nl,jp,au,fi,ie,dk,no,kr,in,cn -s:2015 --no-gdp --no-debt --no-interest {END}") as w:
+    with window(f"--na:ca,us,gb,de,fr,pt,it,es,nl,jp,au,fi,ie,dk,no,kr,in,cn,mx -s:2015 --no-gdp --no-debt --no-interest {END}") as w:
         app = w.app
 
         def editor(nation: str):
@@ -4436,6 +4441,7 @@ def check_batch514(check: Check) -> None:
             "kr": ["t10"],  # the Bank of Korea's (decision 260)
             "in": every,  # the Reserve Bank of India's (decision 264)
             "cn": [],  # no target of its central bank's (decision 271)
+            "mx": ["t5"],  # Banco de México's; its real yields stand at 10, 20 and 30 years (batch 14.3)
         }, made_up)
         check("none ticked at the start", not any(editor(n).boxes[value].get() for n in listed for value in made_up[n]))
         captioned = {n: any(widget.winfo_class() == "TLabel" and str(widget.cget("text")) == "less target:" for widget in all_widgets(editor(n).frame))
@@ -4518,7 +4524,7 @@ def check_batch5437(check: Check) -> None:
             return [export.series_of(line)[0] for ax in app.figures[key][0].axes for line in ax.get_lines() if export.series_of(line)]
 
         editors = {key.split(":")[0]: editor for key, editor in app.choice_editors.items() if key.endswith(":aggregate")}
-        check("a list for the UK, Japan, Australia and China alone", sorted(editors) == ["au", "cn", "jp", "uk"], sorted(editors))
+        check("a list for the UK, Japan, Australia, China and Mexico alone", sorted(editors) == ["au", "cn", "jp", "mx", "uk"], sorted(editors))
         captions = {key: [str(widget.cget("text")) for widget in editors[key].widgets if widget.winfo_class() == "TCheckbutton"] for key in ("jp", "au")}
         check("two boxes, Face value ticked, Market value not", set(map(tuple, captions.values())) == {("Face value", "Market value")}
               and all([editors[key].boxes[item].get() for item in ("gross", "market")] == [True, False] for key in captions), captions)
@@ -4569,6 +4575,41 @@ def check_china(check: Check) -> None:
         w.settle()
         check("a level ticked: both greyed, the list left out of the line", not any(enabled(widget) for widget in editor.widgets)
               and not any("aggregate" in token for token in w.command_tokens()), w.command_tokens())
+
+
+def check_mexico(check: Check) -> None:
+    """Batch 14.3, decision 274: Mexico's panel: general government's debt ticked and the public sector's a box beside it, both drawn, the written line's; its yields, real ones among them, its own spread first; no list of one mortgage rate; its levels."""
+    with window(f"--na:mx --debt --policy --yield --mortgages -s:2015 {END}") as w:
+        app = w.app
+
+        def names() -> list[str]:
+            return [export.series_of(line)[0] for ax in app.figures["mx"][0].axes for line in ax.get_lines() if export.series_of(line)]
+
+        def captions(key: str) -> list[str]:
+            return [str(widget.cget("text")) for widget in app.choice_editors[key].widgets if widget.winfo_class() == "TCheckbutton"]
+
+        editor = app.choice_editors["mx:aggregate"]
+        check("two boxes, General government ticked, Public sector not", captions("mx:aggregate") == ["General government", "Public sector"]
+              and [editor.boxes[item].get() for item in ("gross", "public")] == [True, False], captions("mx:aggregate"))
+        general, public = "Mexican General Government Debt", "Mexican Public Sector Debt (incl. Pemex, state banks)"
+        check("general government's drawn, not the public sector's, with the target rate and the mortgage rate offered", general in names() and public not in names()
+              and {"Banco de M\u00e9xico Target Rate", "15-Year Mortgage (rates offered, avg.)"} <= set(names()), names())
+        editor.boxes["public"].set(True)
+        editor.box_changed("public")
+        w.settle()
+        check("the public sector's ticked: both drawn, and written", {general, public} <= set(names()) and any("aggregate:gross,public" in token for token in w.command_tokens()),
+              (names(), w.command_tokens()))
+        check("its chart the written line's", w.written_draws_the_same(("mx",)), w.command_tokens())
+        check("its yields: ten nominal, three real, one less the target, four less later inflation", set(app.choice_editors["mx:yields"].boxes) == {"1m", "3m", "6m", "1y", "2y", "3y", "5y", "10y", "20y", "30y", "r10", "r20", "r30", "t5", "i5", "i10", "i20", "i30"},
+              list(app.choice_editors["mx:yields"].boxes))
+        check("its own spread, 10y\u20131y, the first box", captions("mx:spread-pairs")[:1] == ["10y\u20131y"], captions("mx:spread-pairs"))
+        check("one mortgage rate, so no list of them", "mx:mortgage-terms" not in app.choice_editors, sorted(key for key in app.choice_editors if key.startswith("mx:")))
+        levels = app.level_editors["mx:debt-parts"]
+        levels.boxes["p"].set(True)
+        levels.box_changed()
+        w.settle()
+        check("a level ticked: both debts greyed, the list left out of the line, the states' and municipalities' drawn", not any(enabled(widget) for widget in editor.widgets)
+              and not any("aggregate" in token for token in w.command_tokens()) and "State & Municipal Mexican Public Debt" in names(), (w.command_tokens(), names()))
 
 
 def check_metals(check: Check) -> None:
@@ -4694,7 +4735,7 @@ def check_metals(check: Check) -> None:
 
 def check_batch516(check: Check) -> None:
     """Batch 51.6: the yields less later inflation: each panel offers one for each nominal term of 5 to 30 years under a row "less inflation:", none ticked; i10 ticked is written and drawn, a dash and two dots, then finer dots the legend names; alone, the title says so."""
-    with window(f"--na:ca,us,gb,de,fr,pt,it,es,nl,jp,au,fi,ie,dk,no,kr,in,cn -s:2010 --no-gdp --no-debt --no-interest {END}") as w:
+    with window(f"--na:ca,us,gb,de,fr,pt,it,es,nl,jp,au,fi,ie,dk,no,kr,in,cn,mx -s:2010 --no-gdp --no-debt --no-interest {END}") as w:
         app = w.app
 
         def editor(nation: str):
@@ -4706,6 +4747,7 @@ def check_batch516(check: Check) -> None:
             "cdn": ["i5", "i7", "i10", "i30"], "us": every, "uk": ["i5", "i10", "i20"], "de": every, "fr": every,
             "pt": ["i5", "i7", "i10"], "it": ["i10"], "es": ["i5", "i10"], "nl": ["i10"], "jp": every, "au": ["i5", "i10"],
             "fi": ["i10"], "ie": ["i10"], "dk": ["i10"], "no": ["i10"], "kr": ["i10"], "in": every, "cn": ["i5", "i7", "i10"],
+            "mx": ["i5", "i10", "i20", "i30"],
         }, made_up)
         check("none ticked at the start", not any(editor(n).boxes[value].get() for n in made_up for value in made_up[n]))
         captioned = [n for n in NATION_KEYS if any(widget.winfo_class() == "TLabel" and str(widget.cget("text")) == "less inflation:"
@@ -4799,6 +4841,7 @@ WINDOW_CHECKS: dict[str, Callable[[Check], None]] = {
     "batch5447": check_batch5447,
     "metals": check_metals,
     "china": check_china,
+    "mexico": check_mexico,
 }
 
 

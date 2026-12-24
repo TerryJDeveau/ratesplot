@@ -89,6 +89,7 @@ DEFAULT_CASES = (
     "ttm_pay",
     "in_rates",  # the Reserve Bank of India's figures, acknowledged in the second row (decision 264)
     "cn_rates",  # China's Ministry of Finance's and the others', the same (decisions 271 and 272)
+    "mx_rates",  # Banco de México's and the World Bank's, the same (batch 14.3)
     "cmp_cpi_nl",  # the price indexes compared, rebased where the Netherlands' begins, after Start
 )
 # The comparison chart under its own -r, -p and --constant (batch 51.2), and the unit its amounts are exported in.
@@ -170,6 +171,7 @@ def check_chart(check, label: str, figure, config, key: str) -> None:
     subtitle += {  # their cases here hold the figures (decisions 264, 271 and 272)
         "in": "; with figures of the Reserve Bank of India, as it published them",
         "cn": "; with figures of China's Ministry of Finance, the World Bank, China's National Bureau of Statistics and the IMF",
+        "mx": "; with figures of Banco de México (www.banxico.org.mx) and the World Bank",
     }.get(key, "")
     check(f"{label}: the second row: the subtitle drawn, then the version", rows[1] == [f"{subtitle}; {version_text()}"], rows[1])
     plain = export.chart_data(figure, replace(config, version=False), key)
@@ -349,6 +351,20 @@ def check_acknowledged(check) -> None:
         said("cn", names, axis, wanted)
     for measure, name, wanted in (("10y", "China", ministry), ("debt", "China", debt), ("interest", "China", interest), ("gdp", "China", ""), ("inflation", "China", "")):
         compared("cn", measure, name, wanted)
+    # Mexico's (batch 14.3): Banco de México with its address, as its terms ask, and the World Bank.
+    banxico, world_bank = "with figures of Banco de México (www.banxico.org.mx)", "with figures of the World Bank"
+    for names, axis, wanted in ((["10-Year Yield"], rates, banxico), (["Inflation (CPI, 12-month \u0394%)"], rates, banxico), (["Consumer price index"], amounts, banxico),
+                                (["TTM Federal Interest Paid / TTM GDP"], amounts, banxico), (["Mexican General Government Debt"], amounts, world_bank),
+                                (["Mexican Public Sector Debt (incl. Pemex, state banks)"], amounts, world_bank),
+                                (["State & Municipal Mexican Public Debt"], amounts, world_bank), (["State & Municipal TTM Interest Paid", "Federal Mexican Public Debt", "TTM Nominal GDP"], amounts, "")):
+        said("mx", names, axis, wanted)
+    for measure, name, wanted in (("10y", "Mexico", banxico), ("mortgage", "Mexico (15-year, offered)", banxico), ("interest", "Mexico (federal)", banxico),
+                                  ("inflation", "Mexico", banxico), ("debt", "Mexico", world_bank), ("gdp", "Mexico", "")):
+        compared("mx", measure, name, wanted)
+    # The peso's rate before FRED's first day is Banco de México's too, on any nation's chart.
+    for start, wanted in (("1980", banxico), ("2000", "")):
+        found = export._acknowledged([("MXN per USD", amounts), ("CAD per USD", amounts)], cli.parse_args(["--no-gui", "--na:us,mx", "--fx", f"-s:{start}"]), "us")
+        check(f"us: the peso's rate from {start}: {'acknowledged' if wanted else 'nothing to say'}", found == wanted, found)
 
 
 def main(argv: list[str]) -> int:
@@ -387,7 +403,7 @@ def main(argv: list[str]) -> int:
         print("-- the comparison's amounts under its own -r, -p and --constant")
         for name in COMPARED_UNITS:
             check_compared_units(check, name)
-        print("-- the Reserve Bank of India and China's Ministry of Finance acknowledged where their figures are, and not elsewhere (decisions 264, 271 and 272)")
+        print("-- the Reserve Bank of India, China's Ministry of Finance and Banco de México acknowledged where their figures are, and not elsewhere (decisions 264, 271 and 272, batch 14.3)")
         check_acknowledged(check)
         print("-- the version in the saved data")
         check_version_saved(check)

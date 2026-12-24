@@ -157,6 +157,9 @@ _GROWTH = {  # id -> (start, freq, first, last), FRED's units
     # China's debt by the IMF's estimate (the BIS's, billions of yuan) and population (batch 14.3, decision 271).
     "QCNGANXDCA": ("1995-10-01", "QS", 1_320.0, 146_000.0),
     "POPTOTCNA647NWDB": ("1960-01-01", "YS", 667_000_000.0, 1_407_000_000.0),
+    # Mexico's federal debt (the BIS's, billions of pesos) and population (batch 14.3).
+    "QMXGANXDCA": ("1990-10-01", "QS", 343.0, 18_159.0),
+    "POPTOTMXA647NWDB": ("1960-01-01", "YS", 36_725_000.0, 131_947_000.0),
 }
 _GROWTH_ENDS = {"INDGDPNQDSMEI": "2023-07-01"}  # a series that has stopped
 # The balance of payments (batch 23, ``ratesplot.payments``): id -> (start, end, first, last, sign), quarterly, FRED's
@@ -199,6 +202,7 @@ _FX = {
     "CCUSMA02KRM618N": ("1957-01-01", "2026-09-01", "MS", 50.0, 1_390.0),
     "DEXINUS": ("1973-01-02", "2026-09-30", "B", 8.0, 92.0),  # the rupee (decision 264)
     "DEXCHUS": ("1981-01-02", "2026-09-30", "B", 1.53, 6.7),  # the yuan (decision 271)
+    "DEXMXUS": ("1993-11-08", "2026-09-30", "B", 3.15, 20.1),  # the peso (batch 14.3)
 }
 
 @dataclass(frozen=True, eq=False)
@@ -1469,8 +1473,8 @@ def imf_cpi() -> bytes:
             f'<Series>{observations}</Series></message:DataSet></message:StructureSpecificData>').encode()
 
 
-# South Korea's, India's and China's series of the IMF's (batch 14.3, decisions 260, 264 and 271, ``ratesplot.kr_data``,
-# ``in_data``, ``cn_data``): key -> (first period, last period, first value, last value), won, yuan or U.S. dollars; the years before a sector's first listed
+# South Korea's, India's, China's and Mexico's series of the IMF's (batch 14.3, decisions 260, 264 and 271, ``ratesplot.kr_data``,
+# ``in_data``, ``cn_data``, ``mx_data``): key -> (first period, last period, first value, last value), won, yuan, pesos or U.S. dollars; the years before a sector's first listed
 # without a value, as the IMF's are.
 _IMF_SERIES = {
     "KOR.CPI._T.IX.M": ("1951-08", "2026-09", 0.13, 120.0),
@@ -1504,6 +1508,17 @@ _IMF_SERIES = {
     "CHN.DB_T.GS.USD.Q": ("2005-Q1", "2026-Q2", 160e9, 850e9),
     "CHN.DB_T.IN1.USD.Q": ("2005-Q1", "2026-Q2", 12e9, 100e9),
     "CHN.DB_T.IN2.USD.Q": ("2005-Q1", "2026-Q2", 0.6e9, 9e9),
+    "MEX.CPI._T.SRP_IX.M": ("1957-01", "2026-08", 0.0092, 199.0),
+    "MEX.B1GQ.V.NSA.XDC.Q": ("1993-Q1", "2026-Q2", 0.40e12, 9.4e12),
+    "MEX.B1GQ_V_XDC.A": ("1950", "2024", 43e6, 33.7e12),
+    "MEX.S1312MIXED.G2M.G24_T.XDC.A": ("1972", "2024", 1e6, 68e9),
+    "MEX.S1313MIXED.G2M.G24_T.XDC.A": ("1990", "2024", 0.2e9, 3.8e9),
+    "MEX.CD_T.GS.USD.Q": ("1979-Q1", "2026-Q2", 3.4e9, 175e9),
+    "MEX.CD_T.IN1.USD.Q": ("1979-Q1", "2026-Q2", 0.2e9, 6e9),
+    "MEX.CD_T.IN2.USD.Q": ("1979-Q1", "2026-Q2", 0.1e9, 16e9),
+    "MEX.DB_T.GS.USD.Q": ("1979-Q1", "2026-Q2", 3.9e9, 178e9),
+    "MEX.DB_T.IN1.USD.Q": ("1979-Q1", "2026-Q2", 1.0e9, 17e9),
+    "MEX.DB_T.IN2.USD.Q": ("1979-Q1", "2026-Q2", 5e6, 0.4e9),
 }
 _IMF_DIMENSIONS = {
     "CPI": ("COUNTRY", "INDEX_TYPE", "COICOP_1999", "TYPE_OF_TRANSFORMATION", "FREQUENCY"),
@@ -1511,12 +1526,13 @@ _IMF_DIMENSIONS = {
     "QNEA": ("COUNTRY", "INDICATOR", "PRICE_TYPE", "S_ADJUSTMENT", "TYPE_OF_TRANSFORMATION", "FREQUENCY"),
     "GFS_SOO": ("COUNTRY", "SECTOR", "GFS_GRP", "INDICATOR", "TYPE_OF_TRANSFORMATION", "FREQUENCY"),
     "GFS_BS": ("COUNTRY", "SECTOR", "GFS_GRP", "INDICATOR", "TYPE_OF_TRANSFORMATION", "FREQUENCY"),
+    "GDD": ("COUNTRY", "INDICATOR", "FREQUENCY"),
 }
 
 
 def imf_series(url: str) -> bytes:
-    """The IMF's SDMX answer for South Korea's, India's or China's series asked (``imf_data.parse_imf_series``, ``parse_imf_monthly``), whole whatever year is asked from: a ``Series`` a key, its dimensions in its attributes."""
-    flow, asked = url.split("/data/IMF.STA,", 1)[1].split("/", 1)
+    """The IMF's SDMX answer for South Korea's, India's, China's or Mexico's series asked (``imf_data.parse_imf_series``, ``parse_imf_monthly``), whole whatever year is asked from: a ``Series`` a key, its dimensions in its attributes."""
+    flow, asked = url.split("/data/", 1)[1].split(",", 1)[1].split("/", 1)
     series = []
     for codes in itertools.product(*(part.split("+") for part in asked.split("."))):
         key = ".".join(codes)
@@ -1668,7 +1684,7 @@ def synth(key: tuple):
         return _response(boj(params))
     if "api.imf.org/external/sdmx/2.1/data/IMF.STA,CPI/JPN" in url:
         return _response(imf_cpi())
-    if "api.imf.org/external/sdmx/2.1/data/IMF.STA," in url and ("/KOR." in url or "/IND." in url or "/CHN." in url):
+    if "api.imf.org/external/sdmx/2.1/data/IMF." in url and any(f"/{nation}." in url for nation in ("KOR", "IND", "CHN", "MEX")):
         return _response(imf_series(url))
     if "rba.gov.au/statistics/tables/csv/" in url:
         return _response(rba(url))
@@ -1686,6 +1702,8 @@ def synth(key: tuple):
         return _response(bis_cn())
     if "data.ssb.no/api/v0/en/table/10748" in url:  # a POST: its payload the key's third part (http.ssb_post)
         return _response(ssb(json.loads(params)))
+    if "banxico.org.mx/SieAPIRest/service/v1/series/" in url:
+        return _response(sie(url))
     if "api.frankfurter.dev/v2/rates" in url:
         return _response(frankfurter(params))
     raise KeyError(f"no synthetic source for {key!r}")
@@ -1835,10 +1853,134 @@ def mofcn_series(code: str) -> pd.Series:
     return pd.Series(values, index=pd.DatetimeIndex(dates, name="DATE"), dtype=float)
 
 
+# Mexico's debts of the World Bank's (batch 14.3): general government's, the states' and municipalities', and the public sector's, pesos.
+_QPSD_MX = {"MEX.DP.DOD.DECT.CR.GG": (2.59e12, 18.8e12), "MEX.DP.DOD.DECT.CR.BC": (0.18e12, 0.66e12), "MEX.DP.DOD.DECT.CR.PS": (2.86e12, 21.0e12)}
+
+
 def qpsd_series(code: str) -> pd.Series:
-    """The World Bank's debt of China's central government as the bake holds it: half-years to 2019, then quarters, 2022's last lacking."""
+    """The World Bank's debt of China's central government as the bake holds it: half-years to 2019, then quarters, 2022's last lacking; Mexico's (``_QPSD_MX``), every quarter from 2008."""
+    if code in _QPSD_MX:
+        dates = pd.date_range("2008-03-31", "2026-03-31", freq="QE")
+        return pd.Series(np.round(_growth(dates, *_QPSD_MX[code], code), -5), index=pd.DatetimeIndex(dates, name="DATE"), dtype=float)
     dates = pd.date_range("2009-12-31", "2018-12-31", freq="2QE").union(pd.date_range("2019-06-30", "2026-03-31", freq="QE")).drop(pd.Timestamp("2022-12-31"))
     return pd.Series(np.round(_growth(dates, 6.0e12, 42.3e12, code), -8), index=pd.DatetimeIndex(dates, name="DATE"), dtype=float)
+
+
+# Banco de México's series (batch 14.3, ``ratesplot.banxico_data``, ``mx_data``), by their ids. The bills' yields, daily: the
+# term in years, and the first day. The bonds, daily: the term, the first day, whether real, and each one's part (its days
+# left, its clean price or its coupon), a new bond every two years; the yield is ``_yield_path``'s, and the price is worked out
+# from it here, a coupon at a time, not by the program's own rule.
+_MX_OFFSET, _MX_REAL_OFFSET = 4.0, 0.5
+_SIE_BILLS = {"SF45470": (28 / 365, "2003-05-16"), "SF45471": (0.25, "2003-05-16"), "SF45472": (0.5, "2003-05-16"), "SF45473": (1.0, "2003-05-16"),
+              "SF349889": (2.0, "2022-10-13")}
+_SIE_BONDS = {
+    ids: (name, years, first, real) for name, years, first, real, ids in (
+        ("MX3", 3, "2003-05-16", False, ("SF45427", "SF45448", "SF45475")), ("MX5", 5, "2003-05-16", False, ("SF45428", "SF45450", "SF45476")),
+        ("MX10", 10, "2003-05-16", False, ("SF45430", "SF45454", "SF45478")), ("MX20", 20, "2003-10-30", False, ("SF45431", "SF45456", "SF45479")),
+        ("MX30", 30, "2006-10-26", False, ("SF60720", "SF60721", "SF60723")), ("MXR10", 10, "2003-05-16", True, ("SF45432", "SF45458", "SF45480")),
+        ("MXR20", 20, "2005-12-29", True, ("SF50761", "SF50765", "SF50763")), ("MXR30", 30, "2005-12-29", True, ("SF50762", "SF50767", "SF50764")),
+    )
+}
+# The days a term has no price: the 5-year a month of 2022, the real 20-year from 2008 to 2021. The days its price is wrong, by
+# how many points of yield, one of them in the last two months of the bake, where a drawing asks for it again.
+_SIE_NO_PRICE = {"MX5": ("2022-03-07", "2022-04-06"), "MXR20": ("2008-01-09", "2021-04-21")}
+_SIE_WRONG = {"MX10": {"2008-12-24": 0.8, "2026-06-12": -0.6}}
+# The auctions' monthly means: the term, the first month, and the months without one.
+_SIE_MONTHLY = {
+    "SF282": (28 / 365, "1982-09-01", ("1983-07-01", "1985-02-01")), "SF3338": (0.25, "1978-01-01", None), "SF3270": (0.5, "1984-09-01", ("1985-07-01", "1987-03-01")),
+    "SF3367": (1.0, "1990-11-01", ("1995-03-01", "1995-04-01")), "SF17990": (3, "2000-01-01", None), "SF18608": (5, "2000-05-01", ("2000-06-01", "2000-07-01")),
+    "SF30057": (10, "2001-07-01", ("2001-08-01", "2001-09-01")),
+}
+
+
+def _sie_udi() -> pd.Series:
+    """The unit the real bonds are paid in, every calendar day, to a week past the others' last."""
+    days = pd.date_range("1995-04-04", "2026-10-10", freq="D")
+    return pd.Series(np.round(_growth(days, 1.0, 8.9, "SP68257"), 6), index=days)
+
+
+def _sie_bond(ids: tuple[str, ...]) -> dict[str, pd.Series]:
+    """One term's bonds: the days left, the clean price (in pesos, a real one's times the UDI) and the coupon, by their ids."""
+    name, years, first, real = _SIE_BONDS[ids]
+    days = pd.bdate_range(first, "2026-09-30")
+    if name in _SIE_NO_PRICE:
+        days = days[(days < _SIE_NO_PRICE[name][0]) | (days > _SIE_NO_PRICE[name][1])]
+    rates = _yield_path(name, days, years, _MX_REAL_OFFSET if real else _MX_OFFSET)
+    for day, by in _SIE_WRONG.get(name, {}).items():
+        rates[days == pd.Timestamp(day)] += by
+    started = (days - pd.Timestamp(first)).days.to_numpy()
+    left = (years * 364 - started % 728).astype(float)  # a new bond every two years
+    coupon = np.where((started // 728) % 2 == 0, 8.0, 7.5) / (2.0 if real else 1.0)
+    period, paid = rates / 100 * 182 / 360, coupon * 182 / 360
+    to_next = left - 182 * (np.ceil(left / 182) - 1)
+    price = -paid * (182 - to_next) / 182
+    for at in range(int(np.ceil(left.max() / 182))):
+        due = to_next + 182 * at
+        worth = (paid + np.where(due == left, 100.0, 0.0)) / (1 + period) ** (due / 182)
+        price = price + np.where(due <= left, worth, 0.0)
+    if real:
+        price = price * _sie_udi().reindex(days).to_numpy()
+    return dict(zip(ids, (pd.Series(part, index=days) for part in (left, np.round(price, 6), coupon))))
+
+
+def sie_series(code: str) -> pd.Series:
+    """One of Banco de México's series whole, NaN where the service writes "N/E"."""
+    for ids in _SIE_BONDS:
+        if code in ids:
+            return _sie_bond(ids)[code]
+    if code in _SIE_BILLS:
+        years, first = _SIE_BILLS[code]
+        days = pd.bdate_range(first, "2026-09-30")
+        values = pd.Series(_yield_path(code, days, years, _MX_OFFSET), index=days)
+        if code == "SF45473":
+            values.loc["2014-12-11":"2014-12-16"] = 0.0  # no figure, as the service has them
+        return values
+    if code in _SIE_MONTHLY:
+        years, first, without = _SIE_MONTHLY[code]
+        months = pd.date_range("1978-01-01" if first < "1990" else "1990-01-01" if first < "2000" else "2000-01-01", "2026-09-01", freq="MS")
+        values = pd.Series(_yield_path(code, months, years, _MX_OFFSET), index=months).where(months >= first)
+        return values if without is None else values.where((months < without[0]) | (months > without[1]))
+    if code == "SP68257":
+        return _sie_udi()
+    if code == "SF61745":  # the target, every calendar day
+        days = pd.date_range("2008-01-21", "2026-09-30", freq="D")
+        return pd.Series(_quarter_points(_anchors(_SHORT, days) + _MX_OFFSET), index=days)
+    if code in ("SF331451", "SF43773"):
+        days = pd.bdate_range("2006-01-02" if code == "SF331451" else "1998-11-03", "2026-09-30")
+        return pd.Series(np.round(_anchors(_SHORT, days) + _MX_OFFSET + 0.03 + _noise(code, len(days), 0.02), 2), index=days)
+    if code == "SF43426":
+        months = pd.date_range("2004-01-01", "2026-08-01", freq="MS")
+        return pd.Series(np.round(_anchors(_SHORT, months) + 8.0 + _noise(code, len(months), 0.02), 2), index=months).where(months >= "2004-12-01")
+    if code == "SP1":  # the IMF's (``_IMF_SERIES``) on another base, a month more, from 1969
+        months = pd.date_range("1957-01-01", "2026-09-01", freq="MS")
+        imf = pd.period_range(*_IMF_SERIES["MEX.CPI._T.SRP_IX.M"][:2], freq="M")
+        index = _growth(imf.to_timestamp(), *_IMF_SERIES["MEX.CPI._T.SRP_IX.M"][2:], "MEX.CPI._T.SRP_IX.M")
+        values = pd.Series(np.append(index, index[-1] * 1.004), index=months) * 0.74
+        return values.loc["1969":].round(6)
+    if code == "SG72":  # the sum since January, millions of pesos
+        months = pd.date_range("1977-01-01", "2026-08-01", freq="MS")
+        own = pd.Series(np.round(_growth(months, 2.4, 98_000.0, code), 1), index=months)
+        return own.groupby(months.year).cumsum().round(1)
+    if code == "SF63528":  # the peso's rate since 1954, fixed at first, in present pesos
+        days = pd.bdate_range("1954-04-19", "2026-09-30")
+        return pd.Series(np.round(_anchors([("1976-08-31", 0.0125), ("1982-02-01", 0.027), ("1988-01-01", 2.2), ("1994-11-30", 3.4), ("1995-12-31", 7.7), ("2026-09-30", 20.1)], days), 5), index=days)
+    raise KeyError(f"no synthetic series {code} of Banco de México")
+
+
+def sie(url: str) -> bytes:
+    """The service's JSON answer (``banxico_data.parse_sie``) for the series and the span its address names: a day as "23/12/2026", a comma for the thousands, "N/E" for no figure; a series with none in the span without its "datos"."""
+    asked = url.split("/series/", 1)[1].split("/")
+    codes, span = asked[0].split(","), asked[2:]
+    if len(codes) > 20:
+        raise KeyError("Banco de México's service answers at most 20 series a request")
+    series = []
+    for code in codes:
+        values = sie_series(code)
+        if span:
+            values = values.loc[span[0] : span[1]]
+        rows = [{"fecha": f"{day:%d/%m/%Y}", "dato": "N/E" if pd.isna(value) else f"{value:,.6f}"} for day, value in values.items()]
+        series.append({"idSerie": code, "titulo": f"synthetic {code}"} | ({"datos": rows} if rows else {}))
+    return json.dumps({"bmx": {"series": series}}).encode()
 
 
 # Norway's mortgage rates (batch 14.3, decision 215, ``ratesplot.no_data``): Statistics Norway's table 10748, each band
@@ -2088,6 +2230,32 @@ def install_synthetic_bake(folder: Path) -> bool:
         for code in cn_data.MOFCN_SERIES_READ:
             bake(cn_data.MOFCN_BAKED_SOURCE, code, mofcn_series(code))
         bake(cn_data.QPSD_BAKED_SOURCE, cn_data.CENTRAL_DEBT_CODE, qpsd_series(cn_data.CENTRAL_DEBT_CODE))
+    # Mexico's (batch 14.3; a tree before it reads no such file). Banco de México's by the program's own bake of the made-up
+    # answers, so that its wrong prices are left out as the daily job leaves them.
+    try:
+        mx_data, banxico_data = (importlib.import_module(f"ratesplot.{name}") for name in ("mx_data", "banxico_data"))
+    except ModuleNotFoundError:
+        mx_data = None
+    if mx_data is not None:
+        address = "https://api.imf.org/external/sdmx/2.1/data/{}/{}"
+        bake(imf_data.IMF_BAKED_SOURCE, mx_data.MX_CPI_KEY,
+             imf_data.parse_imf_monthly(imf_series(address.format(imf_data.IMF_CPI_FLOW, mx_data.MX_CPI_KEY)), mx_data.MX_CPI_KEY))
+        for flow, keys in mx_data.MX_IMF_READ.items():
+            for key in keys:
+                bake(imf_data.IMF_BAKED_SOURCE, key, imf_data.parse_imf_series(imf_series(address.format(flow, key)), flow)[key])
+        for code in _QPSD_MX:
+            bake(mx_data.MX_QPSD_SOURCE, code, qpsd_series(code))
+        answers = {code: sie_series(code).dropna() for ids in mx_data.MX_SIE_READ.values() for code in ids}
+        yields = {column: mx_data.bond_yield(column, answers) for column in (*mx_data.BONDS, *mx_data.REAL_BONDS)}
+        wrong = mx_data.wrong_price_days({column: yields[column] for column in mx_data.BONDS})
+        for column, values in yields.items():
+            bake(banxico_data.SIE_BAKED_SOURCE, mx_data.yield_code(column), values.drop(wrong.get(column, [])))
+        for code, ids in mx_data.MX_SIE_READ.items():
+            if ids == (code,):
+                bake(banxico_data.SIE_BAKED_SOURCE, code, answers[code])
+        # A made-up token, so that a drawing asks as Terry's does, whatever this machine has.
+        for module in ("http", "banxico_data", "wait"):
+            importlib.import_module(f"ratesplot.{module}").banxico_token = lambda: "synthetic"
     # Gold's and silver's (54.13; a tree before it reads no such file).
     try:
         metals = importlib.import_module("ratesplot.metals")

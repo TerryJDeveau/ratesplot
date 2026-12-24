@@ -55,6 +55,9 @@ nothing more in the drawing. Without a key, Akamai's refusal of the graph CSV (a
 web page, ``http.ask_fred_live``): nothing asked, a series not baked refused. The daily bake read from GitHub in its
 place (9.48): the newer of it and the program's own file, that file with a warning where GitHub fails. The same for the
 series no drawing may ask their source for (decision 271), and only where the program's own file may be behind.
+Then Banco de México's data service (batch 14.3, ``banxico_data``), on its made-up answers and bake (``synthetic_sources``): its
+token in the request's header alone, a chart's series in one request, two past twenty, the days its bake left out still out;
+without a token nothing asked and nothing said, the daily job's newer bake drawn from GitHub; the bake alone where it fails.
 The rest of these checks read FRED's graph CSV, the machine's own key (Terry's on Buddug) set aside.
 
 Then the U.S. Treasury's daily debt (54.32): the server answering 503, the days the daily job baked drawn in its place,
@@ -109,8 +112,9 @@ sys.path.insert(0, str(ROOT))
 
 import pandas as pd  # noqa: E402
 
+import synthetic_sources  # noqa: E402
 import temp_folders  # noqa: E402
-from ratesplot import baked, cdn_data, cli, cn_data, config, de_data, http, in_data, latest, plotting, rates, us_data  # noqa: E402
+from ratesplot import banxico_data, baked, cdn_data, cli, cn_data, config, de_data, http, in_data, latest, mx_data, plotting, rates, us_data, wait  # noqa: E402
 
 RESULTS: list[bool] = []
 API_TEST_KEY = "test-key-5420"
@@ -134,6 +138,7 @@ class Server:
         self.port = self.listener.getsockname()[1]
         self.asked: Counter = Counter()
         self.last_request: dict[str, bytes] = {}  # each kind's last request as received, its headers too
+        self.paths: dict[str, list[str]] = {}  # each kind's addresses, in their order
         self.bakes: dict[str, bytes] = {}  # GitHub's files of the bake by SOURCE/CODE (9.48); a 404 for any other
         self.held: list[socket.socket] = []  # the hung connections, kept open
         self.arrived = threading.Event()  # set at each request
@@ -164,6 +169,7 @@ class Server:
         kind = path.lstrip("/").split("?", 1)[0].split("/", 1)[0]
         self.asked[kind] += 1
         self.last_request[kind] = request
+        self.paths.setdefault(kind, []).append(path)
         self.arrived.set()
         if kind == "ok":
             self._send(connection, "200 OK", b"observation_date,X\n2026-01-01,1.5\n2026-02-01,1.75\n")
@@ -192,6 +198,8 @@ class Server:
         elif kind == "apierror":  # FRED's API naming what is wrong, the key in its message
             body = json.dumps({"error_code": 400, "error_message": f"Bad Request.  The value for variable api_key ({API_TEST_KEY}) is not registered."}).encode()
             self._send(connection, "400 Bad Request", body, "application/json")
+        elif kind == "sie":  # Banco de México's data service (batch 14.3)
+            self._send(connection, "200 OK", synthetic_sources.sie(path), "application/json")
         elif kind == "bake":  # GitHub's copy of the daily bake (9.48)
             body = self.bakes.get(path.removeprefix("/bake/").removesuffix(".csv"))
             self._send(connection, "200 OK" if body is not None else "404 Not Found", body or b"404: Not Found", "text/plain; charset=utf-8")
@@ -515,6 +523,101 @@ def check_webstat(server: Server) -> None:
         http.webstat_key = key_reader
         http.RATE_LIMITED_HOSTS.pop(host, None)
         http._down_today.pop(host, None)
+
+
+def check_banxico(server: Server) -> None:
+    """Batch 14.3: Banco de México's token sent in the request's header alone, never kept; a chart's series asked in one request; without a token nothing asked of it and nothing said, the newest bake drawn."""
+    token, url = "test-token-143", config.BANXICO_SERIES_URL
+    kept = (http.banxico_token, banxico_data.banxico_token, wait.banxico_token, banxico_data.BANXICO_SERIES_URL, http.log_download, http.PUBLISHED_BAKE_URL, baked.DATA_FOLDER)
+    elsewhere: list[str] = []
+
+    def here_alone(address: str, began: object = None) -> None:
+        """The other sources are not asked in this check: their bakes serve."""
+        if "127.0.0.1" not in str(address):
+            elsewhere.append(str(address))
+            raise ConnectionError("no network in this check")
+        kept[4](address, began)
+
+    def with_token(value: str | None) -> None:
+        http.banxico_token = banxico_data.banxico_token = wait.banxico_token = lambda: value
+
+    def prepared(*line: str) -> tuple[pd.DataFrame, pd.DataFrame, list[str], str]:
+        """Mexico's chart prepared: its yields, its amounts, the ids each request named, and what was said."""
+        server.asked.clear()
+        server.paths.clear()
+        printed = io.StringIO()
+        http.ask_failed_again()
+        with contextlib.redirect_stdout(printed), http.drawing_downloads():
+            yields, macro, _rates = plotting.prepare_mx(plotting.chart_config(cli.parse_args(["--no-gui", "--na:mx", "--e:2026-09-01", *line]), "mx"))
+        return yields, macro, [path.split("/series/")[1].split("/")[0] for path in server.paths.get("sie", [])], printed.getvalue()
+
+    try:
+        with_token(None)
+        server.asked.clear()
+        outcome = outcome_of(http.banxico_get, server.url("ok"))
+        check(f"Banco de México without a token: nothing asked ({outcome})", outcome == "NoBanxicoToken" and not server.asked, dict(server.asked))
+        with_token(token)
+        with contextlib.redirect_stdout(io.StringIO()):
+            answer = http.banxico_get(server.url("ok"))
+        sent = server.last_request.get("ok", b"")
+        check("its token sent in the request's header, not in the address", f"\r\nBmx-Token: {token}\r\n".encode() in sent and token.encode() not in sent.split(b"\r\n", 1)[0], sent[:300])
+        check("... the answer returned without its request, and no copy of it holds the token",
+              answer.request is None and token.encode() not in pickle.dumps(answer) and "Bmx-Token" not in config.BANXICO_SESSION.headers)
+        check("its address: up to twenty ids, and the days asked", url.startswith("https://www.banxico.org.mx/") and banxico_data.SIE_MOST_A_REQUEST == 20)
+
+        with tempfile.TemporaryDirectory(prefix="ratesplot_check_requests_banxico_") as temporary:
+            synthetic_sources.install_synthetic_bake(Path(temporary) / "data")
+            with_token(token)
+            banxico_data.BANXICO_SERIES_URL = server.url("sie") + "/series/{ids}/datos"
+            http.log_download = here_alone
+            whole = mx_data.bond_yield("10-Year", {code: synthetic_sources.sie_series(code).dropna() for code in mx_data.BONDS["10-Year"]})
+            yields, _macro, asked, said = prepared("-s:2003-06")
+            check("the factory settings' chart: one request, its yield's three series, its target, mortgage rate and prices",
+                  asked == ["SF45430,SF45454,SF45478,SF61745,SF43426,SP1"], asked)
+            check("... to a day long after any figure, from one day two months before the soonest any wants",
+                  server.paths["sie"][0].endswith(f"/datos/2026-05-01/{banxico_data.SIE_SPAN_END}"), server.paths["sie"])
+            check("... its log's line, and no token in it", banxico_data.SIE_TOGETHER in said and token not in said and "Warning: Banco" not in said, said)
+            left_out = {pd.Timestamp(day) for day in synthetic_sources._SIE_WRONG["MX10"]}
+            drawn = yields["10-Year"].dropna()
+            check("the 10-year to the End, as its prices give it, but for the days the bake left out, one of them since the day asked from",
+                  drawn.equals(whole.loc["2003-06-01":"2026-09-01"].drop(list(left_out)).rename("10-Year").rename_axis(drawn.index.name)), (len(drawn), drawn.index[-1]))
+            _yields, _macro, asked, said = prepared("-s:2003-06", "--y:1m,3m,6m,1,2,3,5,10,20,30,r10,r20,r30,t5,i10", "--policy:target,market", "--mo", "--inf", "--debt", "--gdp", "--interest", "--pay")
+            ids = [code for request in asked for code in request.split(",")]
+            check("every term, rate and amount: two requests, twenty series and the rest, none asked twice",
+                  sorted(len(request.split(",")) for request in asked) == [15, 20] and len(set(ids)) == len(ids) == 35, ([len(request.split(",")) for request in asked], sorted({code for code in ids if ids.count(code) > 1})))
+            _yields, _macro, asked, said = prepared("-s:2000", "--debt:fp", "--interest", "--gdp")
+            check("the levels of government: its one series of interest, one request", asked == ["SG72"], asked)
+            _yields, _macro, asked, said = prepared("-s:2000", "--debt", "--gdp", "-p")
+            check("the debt and GDP alone, none of them Banco de México's: nothing asked of it", asked == [], asked)
+            server.asked.clear()
+            with contextlib.redirect_stdout(io.StringIO()), http.drawing_downloads():
+                plotting.prepare_mx(plotting.chart_config(cli.parse_args(["--no-gui", "--na:mx", "-s:2003-06", "--e:2015-01-01", "--policy", "--interest"]), "mx"))
+            check("a chart that ended years before: nothing asked", not server.asked, dict(server.asked))
+
+            with_token(None)
+            http.PUBLISHED_BAKE_URL = server.url("bake") + "/{source}/{code}.csv"
+            newer = whole.loc[:"2026-08-20"].drop(list(left_out)).rename("YIELD.10Y").rename_axis("DATE")
+            server.bakes["banxico/YIELD.10Y"] = baked.format_series(newer, "as the job last baked it").encode()
+            yields, _macro, asked, said = prepared("-s:2003-06", "--y:10")
+            check("without a token: nothing asked of Banco de México, the daily job's newer bake read from GitHub and drawn, one request",
+                  asked == [] and server.asked == {"bake": 1} and yields["10-Year"].dropna().index[-1] == newer.index[-1], (dict(server.asked), asked))
+            check("... nothing said of a token", not re.search("token|BOM_QUERY", said) and "Warning" not in said, said)
+            server.bakes.clear()
+            _yields, _macro, asked, said = prepared("-s:2003-06", "--y:10", "--e:2026-07-10")
+            check("... a chart that ends by the bake's last day: GitHub asked nothing either", not server.asked and asked == [], dict(server.asked))
+
+            with_token(token)
+            banxico_data.BANXICO_SERIES_URL = server.url("503") + "/series/{ids}/datos"
+            http.RETRY_WAIT_SECONDS = 0.05
+            yields, _macro, asked, said = prepared("-s:2003-06")
+            check("the service answering 503: the bake alone, asked once and once more, one warning naming it and its series",
+                  server.asked == {"503": 2} and yields["10-Year"].dropna().index[-1] <= synthetic_sources.SYNTHETIC_BAKE_END
+                  and said.count("Warning: Banco de México: 503") == 1 and token not in said, (dict(server.asked), said))
+    finally:
+        (http.banxico_token, banxico_data.banxico_token, wait.banxico_token, banxico_data.BANXICO_SERIES_URL, http.log_download, http.PUBLISHED_BAKE_URL, baked.DATA_FOLDER) = kept
+        http.RETRY_WAIT_SECONDS = config.RETRY_WAIT_SECONDS
+        server.bakes.clear()
+        baked.forget_read_files()
 
 
 def check_fred_api(server: Server) -> None:
@@ -914,6 +1017,7 @@ def _asked_keys() -> dict[str, tuple[tuple, bool, bool]]:
         "Statistics Denmark's daily rates": (get("dk", config.STATBANK_DATA_URL.format(table="DNRENTD")), False, False),
         "FRED's 10-year yield": (("fred", "DGS10", "2026-10-16"), False, False),
         "GitHub's daily bake": (http.published_bake_key("fred", "DGS10"), False, True),
+        "Banco de México's series": (("banxico", config.BANXICO_SERIES_URL.format(ids="SF61745,SP1") + "/2026-10-24/2099-12-31", ()), False, False),
     }
 
 
@@ -1056,7 +1160,7 @@ def main() -> int:
     groups = {
         "retries": lambda: check_retries(server), "hosts": lambda: check_hosts(server, Server()),
         "reused": lambda: check_reused_line(server), "shared": lambda: check_shared(server),
-        "webstat": lambda: check_webstat(server), "fred_api": lambda: check_fred_api(server),
+        "webstat": lambda: check_webstat(server), "banxico": lambda: check_banxico(server), "fred_api": lambda: check_fred_api(server),
         "bake": lambda: check_published_bake(server), "newest": lambda: check_newest_bake(server), "treasury": lambda: check_treasury(server),
         "challenged": lambda: check_challenged_apart(server), "spans": check_spans,
         "left": lambda: check_left_behind(server), "held": lambda: check_held(server),
