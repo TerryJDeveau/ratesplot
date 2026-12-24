@@ -211,7 +211,7 @@ from .config import (
     XAU,
     rate_label,
 )
-from .export import DENSITY_AXIS, FX_AXIS_PREFIX, YIELD_AXIS, mark_amounts_currency, mark_dates_only, mark_price_base, mark_series, series_of
+from .export import DENSITY_AXIS, FX_AXIS_PREFIX, INDEX_AXIS_PREFIX, YIELD_AXIS, mark_amounts_currency, mark_dates_only, mark_price_base, mark_series, series_of
 from .frames import filter_to_date_range
 from .fx import fred_ahead_for, units_per_unit
 from .hover import attach as attach_hover
@@ -924,7 +924,9 @@ def _rebased(drawn: list[_Drawn]) -> str | None:
     So the curves start together and part by their inflation since (decision
     154; alternative: a fixed year at 100, or each index on its own base). A
     curve is scaled whole, its projection with it; its read-out and line
-    label write the rebased index.
+    label write the rebased index, and Export chart its unit, "index,
+    2015-01-01 = 100". One with no value on that date (it had ended) keeps its
+    own base, and its unit says so.
     """
     firsts = []
     for curve in drawn:
@@ -936,6 +938,8 @@ def _rebased(drawn: list[_Drawn]) -> str | None:
     if not firsts:
         return None
     common = max(firsts)
+    seconds = int(round(common * 86400.0))
+    on = str((np.datetime64(get_epoch(), "s") + np.timedelta64(seconds, "s")).astype("datetime64[D]"))
     for curve in drawn:
         lines = _drawn_lines(curve)
         at = value_at(lines, np.array([common]))[0] if lines else np.nan
@@ -944,8 +948,10 @@ def _rebased(drawn: list[_Drawn]) -> str | None:
         for line in lines:
             xy = np.asarray(line.get_xydata(), dtype=float)
             line.set_ydata(xy[:, 1] * (100.0 / at))
-    seconds = int(round(common * 86400.0))
-    return str((np.datetime64(get_epoch(), "s") + np.timedelta64(seconds, "s")).astype("datetime64[D]"))
+            marked = series_of(line)
+            if marked is not None:
+                mark_series(line, marked[0], f"{INDEX_AXIS_PREFIX}index, {on} = 100")
+    return on
 
 
 def _as_density(extra: ExtraCurve, nation: Nation) -> ExtraCurve:

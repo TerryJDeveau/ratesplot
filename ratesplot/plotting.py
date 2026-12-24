@@ -176,7 +176,7 @@ from .console import this_thread_output_to
 from .endlabels import ValueFormatter
 from .export import (
     FX_AXIS_PREFIX,
-    INDEX_AXIS,
+    INDEX_AXIS_PREFIX,
     MACRO_AXIS,
     POPULATION_AXIS,
     YIELD_AXIS,
@@ -400,7 +400,7 @@ def add_macro_line(
     """Plot one macro series if it is enabled and has data; return the (legend) line or ``None``.
 
     ``axis``: the axis Export chart names its unit by, the amounts' unless
-    given (the consumer price index's, ``INDEX_AXIS``, batch 13.4).
+    given (the consumer price index's, ``INDEX_AXIS_PREFIX``, batch 13.4).
 
     ``amount``: how the hover read-out writes a change of the series (batch
     44, ``hover.mark``): an amount's size in its own unit; None for a
@@ -1861,7 +1861,7 @@ def _price_index(key: str, config: PlotConfig) -> ExtraCurve | None:
         style=PRICE_INDEX_STYLE,
         value_format=format_index,
         tick_format=format_index_tick,
-        export_axis=INDEX_AXIS,
+        export_axis=f"{INDEX_AXIS_PREFIX}index, {PRICE_INDEX_BASES[key]}",
         kind="price_index",
         held_across_month=SERIES_KINDS["price_index"].period == "month",  # its kind's period (batch 42.1)
         projected_from=projected_from,
