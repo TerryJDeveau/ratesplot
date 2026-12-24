@@ -8,7 +8,7 @@ In percent, as plain numbers: `--max:8`, `--min:-0.5`. A negative Min is allowed
 
 ## Top and Bottom: the right axis
 
-- **An amount** in the chart's own currency (C$ for Canada, $ for the U.S., £ for the UK, € for the euro nations, ¥ for Japan, A$ for Australia, DKr for Denmark, NKr for Norway, ₩ for South Korea), with k, m, b or t for thousands, millions, billions or trillions; a number alone is billions: `--top:20t`, `--bottom:500` (500 billion). Under [Per capita](?help=per-capita) the amounts are per person (`--top:100k`).
+- **An amount** in the chart's own currency (C$ for Canada, $ for the U.S., £ for the UK, € for the euro nations, ¥ for Japan, A$ for Australia, DKr for Denmark, NKr for Norway, ₩ for South Korea, ₹ for India), with k, m, b or t for thousands, millions, billions or trillions; a number alone is billions: `--top:20t`, `--bottom:500` (500 billion). Under [Per capita](?help=per-capita) the amounts are per person (`--top:100k`).
 - **A percentage** under [As % of GDP](?help=percent-of-gdp): `--top:150%`. An amount is refused there, a percentage elsewhere, and the boxes are cleared when the measure changes. The unit beside each box shows the currency, and is blank under % of GDP.
 
 With one of the two set, the other end is not fitted to the curves but set at a fixed default, so that this axis never mixes a limit chosen with one taken from the data: 10 billion or 100 trillion, 0.1 % or 1,000 % under % of GDP, 1 or 1 million per person (in yen a hundred times these). For a close view, set both. Both boxes are greyed while no curve is drawn on the right axis.
@@ -19,7 +19,7 @@ On [gold's and silver's](?help=gold-and-silver) charts Top and Bottom are the pr
 
 ## A limit in another currency
 
-Top and Bottom can be given in another nation's currency by its code first: `USD20t`, `CAD5t`, `GBP2t`, `EUR3t`, `JPY400t`, `AUD3t`, `DKK3t`, `NOK3t`, `KRW3000t`; `US$`, `C$`, `£`, `€`, `¥`, `A$`, `DKr`, `NKr` and `₩` are accepted too, and written back as the code. A `$` alone is refused, since it doesn't say whose dollars (and on a command line `$20t` is read as a variable). The chart converts the amount at the exchange rate of its End date, the latest on or before it, and the log gives the rate: a chart with a fixed End draws the same each time, one ending today follows the rate. So it is too where the amounts are each converted at their own date's rate ([Use End date exchange rates](?help=general-options) unticked), a limit being one number.
+Top and Bottom can be given in another nation's currency by its code first: `USD20t`, `CAD5t`, `GBP2t`, `EUR3t`, `JPY400t`, `AUD3t`, `DKK3t`, `NOK3t`, `KRW3000t`, `INR400t`; `US$`, `C$`, `£`, `€`, `¥`, `A$`, `DKr`, `NKr`, `₩` and `₹` are accepted too, and written back as the code. A `$` alone is refused, since it doesn't say whose dollars (and on a command line `$20t` is read as a variable). The chart converts the amount at the exchange rate of its End date, the latest on or before it, and the log gives the rate: a chart with a fixed End draws the same each time, one ending today follows the rate. So it is too where the amounts are each converted at their own date's rate ([Use End date exchange rates](?help=general-options) unticked), a limit being one number.
 
 Every rate goes through the U.S. dollar; [Exchange rates](?help=exchange-rates) draws them:
 
@@ -43,7 +43,7 @@ A box dragged over a chart sets that chart's limits from its height, and Start a
 
 ## Each nation's own
 
-The limits are each nation's own, under its chart in the window and in its section on the page ([Canada](?help=canada), [the United States](?help=united-states), [the United Kingdom](?help=united-kingdom), [Germany](?help=germany), [France](?help=france), [Portugal](?help=portugal), [Italy](?help=italy), [Spain](?help=spain), [the Netherlands](?help=netherlands), [Japan](?help=japan), [Australia](?help=australia), [Finland](?help=finland), [Ireland](?help=ireland), [Denmark](?help=denmark), [Norway](?help=norway), [South Korea](?help=south-korea)). On the command line a limit with no prefix is for every chart (`--max:8`); a nation's prefix sets its chart alone (`--us:max:8`, `--cdn:top:5t`). Each nation's Top and Bottom are in its own currency:
+The limits are each nation's own, under its chart in the window and in its section on the page ([Canada](?help=canada), [the United States](?help=united-states), [the United Kingdom](?help=united-kingdom), [Germany](?help=germany), [France](?help=france), [Portugal](?help=portugal), [Italy](?help=italy), [Spain](?help=spain), [the Netherlands](?help=netherlands), [Japan](?help=japan), [Australia](?help=australia), [Finland](?help=finland), [Ireland](?help=ireland), [Denmark](?help=denmark), [Norway](?help=norway), [South Korea](?help=south-korea), [India](?help=india)). On the command line a limit with no prefix is for every chart (`--max:8`); a nation's prefix sets its chart alone (`--us:max:8`, `--cdn:top:5t`). Each nation's Top and Bottom are in its own currency:
 
 ### Canada
 
@@ -108,6 +108,10 @@ Top and Bottom are in Norwegian kroner, NKr, with k, m, b or t for thousands to 
 ### South Korea
 
 Top and Bottom are in won, ₩, with k, m, b or t for thousands to trillions; a number alone is billions: `--kr:top:5000t`. South Korea's GDP is over ₩3,000 trillion (₩3,159 trillion in 2026-Q3), so with one of the two set the other falls back to a hundred times the other currencies' figures, as Japan's does: ₩1 trillion or ₩10,000 trillion, ₩100 or ₩100 million per person. Another nation's currency is named by its code (USD2t), converted at the chart's End date.
+
+### India
+
+Top and Bottom are in rupees, ₹, with k, m, b or t for thousands to trillions; a number alone is billions: `--ind:top:500t` (`in` names India in `--nations` alone, since `--in:` would be `--interest`). India's debt grew from ₹0.7 trillion in 1981 to ₹295.5 trillion in 2026-Q2, so with one of the two set the other falls back to ten times the other currencies' figures: ₹100 billion or ₹1,000 trillion, ₹10 or ₹10 million per person. Another nation's currency is named by its code (USD5t), converted at the chart's End date.
 
 ### Gold
 

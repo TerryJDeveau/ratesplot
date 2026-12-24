@@ -228,6 +228,9 @@ _DAYS_IN_A_YEAR = 365.25
 # of each column's monthly part ({column: date}), drawn as steps; the same
 # name as the UK's, so the drawing and the spreads read both alike.
 YIELD_HISTORY_ATTR = "monthly_history_through"
+# In a yields frame's attrs, True: a month missing from its monthly history breaks the line (India's, decision 264, whose
+# terms have gaps of years); the other nations' steps run on to the next month there is.
+MONTHS_BROKEN_ATTR = "missing_months_break"
 _NO_VALUES = pd.Series(dtype=float, index=pd.DatetimeIndex([], name=DATE_COLUMN))
 # Short forward-fill of the daily yields: bridges a holiday or a missing
 # print in one term, as for the UK's and Canada's, never more than this many rows.

@@ -3,7 +3,7 @@
 
 Terry, 2026-12-22, of Japan's and Australia's "Warning: no mortgage rate on the Japanese chart: none is drawn for it
 (no source on a host the program asks)", written at every drawing once the mortgage rates were on by default (9.50):
-"Quiet it". So, for each of the sixteen nations' charts:
+"Quiet it". So, for each of the seventeen nations' charts:
 
 * the factory settings (the line naming the nation alone): no chart warns of a mortgage rate;
 * the mortgage rates named (--mortgages, --mo:LIST, a nation's own list): Japan and Australia warned, "none is drawn
@@ -120,8 +120,8 @@ def main() -> int:
     try:
         codes = {nation.key: nation.codes[0] for nation in TRUE_NATIONS}
         factory = {key: said([f"--na:{code}"], key) for key, code in codes.items()}
-        check("54.35: the factory settings, each of the sixteen nations: no warning of a mortgage rate",
-              len(factory) == 16 and not any(text for text, _count in factory.values()),
+        check("54.35: the factory settings, each of the seventeen nations: no warning of a mortgage rate",
+              len(factory) == 17 and not any(text for text, _count in factory.values()),
               {key: text for key, (text, _count) in factory.items() if text})
         check("… one band drawn for each nation with one, none for Japan, Australia and South Korea",
               all(count == (0 if key in NONE_AT_ALL else 1) for key, (_text, count) in factory.items()),

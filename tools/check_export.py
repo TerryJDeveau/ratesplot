@@ -83,6 +83,7 @@ DEFAULT_CASES = (
     "de_pay_master_reg",
     # Its TTM changes, the balance a third curve (54.46).
     "ttm_pay",
+    "in_rates",  # the Reserve Bank of India's figures, acknowledged in the second row (decision 264)
 )
 # --save is run from the command line on these: two nations, then four with their own levels.
 SAVE_CASES = ("default", "nat_levels")
@@ -153,6 +154,8 @@ def check_chart(check, label: str, figure, config, key: str) -> None:
     rows = list(csv.reader(io.StringIO(export.delimited_bytes(data, ",").decode("utf-8-sig"))))
     # Batch 37.2: the subtitle drawn, then the version; alone under --no-ver, the rest of the data as it is.
     subtitle = getattr(figure, export._SUBTITLE_ATTR).get_text()
+    if key == "in":  # its case here holds the Reserve Bank's figures (decision 264)
+        subtitle += "; with figures of the Reserve Bank of India, as it published them"
     check(f"{label}: the second row: the subtitle drawn, then the version", rows[1] == [f"{subtitle}; {version_text()}"], rows[1])
     plain = export.chart_data(figure, replace(config, version=False), key)
     check(f"{label}: under --no-ver the subtitle alone, the rest the same", plain == replace(data, subtitle=subtitle), plain.subtitle)
@@ -284,6 +287,21 @@ def check_version_saved(check) -> None:
           printed.getvalue() == f"RatesPlot {version_text()}\n" and sorted(path.name for path in folder.iterdir()) == before, printed.getvalue())
 
 
+def check_acknowledged(check) -> None:
+    """India's chart of the Reserve Bank's figures or of none, and the comparison, by the curves they hold alone."""
+    amounts, rates = "amounts", export.YIELD_AXIS
+    own = cli.parse_args(["--no-gui", "--na:in"])
+    for names, axis, wanted in ((["10-Year Yield"], rates, True), (["Repo Rate"], rates, True), (["TTM Interest Paid / TTM GDP"], amounts, True), (["State Indian Public Debt"], amounts, True),
+                                (["Inflation (CPI, 12-month \u0394%)"], rates, False), (["Indian General Government Debt (face value)", "TTM Nominal GDP"], amounts, False)):
+        found = export._acknowledged([(name, axis) for name in names], own, "in")
+        check(f"India's chart of {', '.join(names)}: {'acknowledged' if wanted else 'nothing to say'}", (found == export.RBI_ACKNOWLEDGED) if wanted else found == "", found)
+    check("another nation's chart: nothing to say", export._acknowledged([("10-Year Yield", rates)], own, "kr") == "")
+    for measure, name, wanted in (("10y", "India", True), ("mortgage", "India (new loans)", True), ("interest", "India", True), ("10y", "Canada", False), ("gdp", "India", False), ("inflation", "India", False)):
+        compared = cli.parse_args(["--no-gui", "--na:ca,in", f"--com:{measure}"])
+        found = export._acknowledged([(name, rates)], compared, "compare")
+        check(f"compared, {measure}, {name}: {'acknowledged' if wanted else 'nothing to say'}", (found == export.RBI_ACKNOWLEDGED) if wanted else found == "", found)
+
+
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--cases", help=f"comma-separated regression cases (default: {','.join(DEFAULT_CASES)})")
@@ -317,6 +335,8 @@ def main(argv: list[str]) -> int:
         print(f"-- --save on {name}: {' '.join(CASES[name]) or '(the defaults)'}")
         check_save(check, name)
     if not args.cases:
+        print("-- the Reserve Bank of India acknowledged where its figures are, and not elsewhere (decision 264)")
+        check_acknowledged(check)
         print("-- the version in the saved data")
         check_version_saved(check)
     print(f"[export] {sum(results)} of {len(results)} checks passed")

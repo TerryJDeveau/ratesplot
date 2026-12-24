@@ -38,6 +38,9 @@ import synthetic_sources  # noqa: E402
 from regress_charts import CASES  # noqa: E402
 
 Found = dict[tuple[str, str], str]  # (the host, the address) -> the calls that led to the request
+# The hosts no drawing may ask at all, named or not: the Reserve Bank of India's, which the daily bake alone reads (Terry,
+# 2026-12-24, decision 264).
+BAKE_ALONE = "rbi.org.in"
 
 
 def _where() -> str:
@@ -58,6 +61,8 @@ def _watched(http, found: Found, asked: list[int]) -> None:
 
     def cached(key, _download):
         asked[0] += 1
+        if BAKE_ALONE in str(key):
+            found.setdefault(("asked by a drawing, the bake's alone", str(key[1])), _where())
         if not http._groups() and key[0] != "fred":
             found.setdefault((http.host_of(key), str(key[1])), _where())
         if key not in answers:
@@ -70,6 +75,8 @@ def _watched(http, found: Found, asked: list[int]) -> None:
         return answers[key]
 
     def log_download(fallback, began=None):
+        if BAKE_ALONE in fallback:
+            found.setdefault(("asked by a drawing, the bake's alone", fallback), _where())
         if not http._groups() and not fallback.startswith("FRED "):
             found.setdefault(("not kept", fallback), _where())
         logged(fallback, began)

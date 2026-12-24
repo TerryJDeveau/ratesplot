@@ -68,12 +68,13 @@ from .config import (
 from .de_archive_data import EMBEDDED_DE_DISCOUNT_RATE_CHANGES, EMBEDDED_DE_MORTGAGE_5Y_HISTORY, EMBEDDED_DE_MORTGAGE_10Y_HISTORY
 from .de_data import ecb_mortgage_series, ecb_series
 from .frames import at_middle_of_month
-from .de_data import YIELD_HISTORY_ATTR as DE_YIELD_HISTORY_ATTR
+from .de_data import MONTHS_BROKEN_ATTR, YIELD_HISTORY_ATTR as DE_YIELD_HISTORY_ATTR
 from .http import asked_fresh, downloads_of, failed_in_this_drawing, never_reused, note_unread
 from .au_data import cash_rates as au_cash_rates
 from .dk_data import overnight_rates as dk_overnight_rates, policy_rates as dk_policy_rates
 from .no_data import SSB_MORTGAGE_BANDS, mortgage_rates as no_mortgage_rates, policy_rates as no_policy_rates, ssb_code
 from .jp_data import call_rate as jp_call_rate
+from .in_data import RBI_HOUSING_LOANS, call_rate as in_call_rate, mortgage_rates as in_mortgage_rates, policy_rates as in_policy_rates
 from .kr_data import call_rate as kr_call_rate, policy_rates as kr_policy_rates
 from .latest import project_series
 from .prices import consumer_prices, inflation, twelve_month_rise
@@ -297,6 +298,7 @@ _MORTGAGE_LABELS = {
     "1-3": "1–3-Year Mortgage (new loans, avg.)",
     "3-5": "3–5-Year Mortgage (new loans, avg.)",
     "over5": "Over-5-Year Mortgage (new loans, avg.)",
+    "new": "Housing Loans (new loans, avg.)",  # India's, whatever period the rate is fixed for (decision 264)
     "var": "Variable-Rate Mortgage (new loans, avg.)",  # the euro nations' (14.3, 9.8): a variable rate or fixed up to a year
 }
 # The U.S. prime rate by the name the Federal Reserve's H.15 gives it.
@@ -393,6 +395,8 @@ class RateCurve:
     # ``held_steps``. None: the yields' rule, ``in_window`` (the spreads,
     # taken from the yields).
     holds: pd.Series | None = None
+    # A spread whose monthly steps (``steps_until``) break where a month is missing, as its two yields do (India's).
+    months_broken: bool = False
     # A band (batch 9.1, the U.S. target range): its upper limits, one per
     # value, ``values`` being its lower; equal to ``values`` where the rate
     # is a single one. Drawn as two step lines, shaded between them.
@@ -1092,6 +1096,42 @@ def kr_policy_market(style: dict = POLICY_RATE_STYLE) -> RateCurve | None:
                      holds=holding(values, holds_of("policy_monthly_average")))
 
 
+def in_policy_target() -> RateCurve | None:
+    """Return India's policy rate (batch 14.3, decision 264): the Reserve Bank of India's Bank Rate, daily from 1946-01-01, then its repo rate from 2001-04-03, as the BIS joins them (``in_data``); None, with a warning, if the BIS fails with nothing baked.
+
+    A day's rate holds until the next day's (``holds_of("policy")``), but the
+    last for its own day alone, not to the chart's end as another nation's:
+    India's days reach the BIS weeks late (measured 2026-12-24: they ended with
+    2026-10-19 at 5.5 %, and the Reserve Bank had raised the rate on 2026-12-04),
+    and the Bank's own weeks after them, which the daily job brings, end with
+    the last Friday it published. The line steps from 7 to 8.5 % where the one
+    rate gives way to the other.
+    """
+    try:
+        bank, repo = in_policy_rates()
+    except Exception as exc:
+        print(f"  Warning: the BIS's policy rate of the Reserve Bank of India unavailable ({exc}); not drawn.")
+        return None
+    values = _clean(pd.concat([bank, repo]))
+    if values.empty:
+        return None
+    holds = holding(values, holds_of("policy"))
+    holds.iloc[-1] = _OBSERVED_PERIODS["day"]
+    parts = _parts((bank, "Bank Rate", "Bank Rate"), (repo, "Repo Rate", "Repo Rate"))
+    return RateCurve("policy", _named(parts), values, POLICY_RATE_STYLE, title="Policy Rate", holds=holds, parts=parts)
+
+
+def in_policy_market(style: dict = POLICY_RATE_STYLE) -> RateCurve | None:
+    """Return India's overnight rate (decision 264): the call money rate's weighted average by the month, the Reserve Bank of India's, from 2010-04, each across its month (``in_data``; FRED's series of that name is the Bank Rate); None, with a warning, if it is not baked."""
+    try:
+        values = _clean(in_call_rate())
+    except Exception as exc:
+        print(f"  Warning: the Reserve Bank of India's call rate unavailable ({exc}); not drawn.")
+        return None
+    return RateCurve("policy_market", OVERNIGHT_RATE_NAMED.format("Call Rate, monthly avg."), values, style, title="Policy Rate",
+                     holds=holding(values, holds_of("policy_monthly_average")))
+
+
 def dk_policy_market(style: dict = POLICY_RATE_STYLE) -> RateCurve | None:
     """Return Denmark's overnight rate (decision 212 (5)): pre-DESTR, the Nationalbank's trial of it, from 2017-03-01, then DESTR from 2022-04-01 (``dk_data``); None, with a warning, if Statistics Denmark fails with nothing baked."""
     try:
@@ -1200,7 +1240,7 @@ def mortgage_rate(term: str, country: str | None = None, margin: float = 0.0) ->
     label = _mortgage_label(term, country, margin)
     code = {
         "us": US_MORTGAGE_SERIES, "cdn": CDN_MORTGAGE_SERIES, "uk": UK_MORTGAGE_SERIES, "de": DE_MORTGAGE_SERIES, **EURO_MORTGAGE_SERIES,
-        "no": NO_MORTGAGE_SERIES,
+        "no": NO_MORTGAGE_SERIES, "in": {"new": f"Reserve Bank of India {RBI_HOUSING_LOANS}"},
     }[country][term]
     try:
         if country == "uk":
@@ -1211,6 +1251,8 @@ def mortgage_rate(term: str, country: str | None = None, margin: float = 0.0) ->
             values = _euro_mortgage(country, term)
         elif country == "no":
             values = _clean(no_mortgage_rates(term))
+        elif country == "in":
+            values = _clean(in_mortgage_rates())
         else:
             values = _fred(code) if country == "us" else _valet(code)
     except Exception as exc:
@@ -1292,7 +1334,8 @@ def yield_spreads(country: str, yields: pd.DataFrame, config: PlotConfig) -> lis
         style = SPREAD_STYLE | {"color": SPREAD_COLORS[len(curves) % len(SPREAD_COLORS)]}
         steps_until = CANADIAN_YIELD_HIST_END if country == "cdn" else _steps_until(yields, (first, second))
         key = f"spread_{pair[0]}-{pair[1]}"
-        curves.append(RateCurve(key, spread_label(pair), values, style, steps_until, spread=True, title="Spreads"))
+        curves.append(RateCurve(key, spread_label(pair), values, style, steps_until, spread=True, title="Spreads",
+                                months_broken=bool(yields.attrs.get(MONTHS_BROKEN_ATTR))))
     return curves
 
 
@@ -1513,12 +1556,12 @@ def with_followed(
 _POLICY_TARGETS = {key: asked_fresh()(target) for key, target in {
     "us": us_policy_target, "cdn": cdn_policy_target, "uk": uk_policy_target, "de": de_policy_target,
     **dict.fromkeys(EURO_NATION_KEYS, euro_policy_target), "jp": jp_policy_target, "au": au_policy_target,
-    "dk": dk_policy_target, "no": no_policy_target, "kr": kr_policy_target,
+    "dk": dk_policy_target, "no": no_policy_target, "kr": kr_policy_target, "in": in_policy_target,
 }.items()}
 _POLICY_MARKETS = {key: asked_fresh()(market) for key, market in {
     "us": us_policy_market, "cdn": cdn_policy_market, "uk": uk_policy_market, "de": de_policy_market,
     **dict.fromkeys(EURO_NATION_KEYS, de_policy_market), "jp": jp_policy_market, "au": au_policy_market,
-    "dk": dk_policy_market, "no": no_policy_market, "kr": kr_policy_market,
+    "dk": dk_policy_market, "no": no_policy_market, "kr": kr_policy_market, "in": in_policy_market,
 }.items()}
 # FRED's, which the U.S. chart's request of many (``plotting.prepare_us``) asks outside those functions.
 never_reused(US_MARKET_SERIES, US_MONTHLY_EFFECTIVE_SERIES, US_TARGET_SERIES, *US_TARGET_RANGE_SERIES)

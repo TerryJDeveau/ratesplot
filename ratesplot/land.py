@@ -97,6 +97,8 @@ LAND_AREAS: dict[str, tuple[LandArea, ...]] = {
     "dk": (LandArea("", 40_000.0, "Denmark", _FAO),),
     "no": (LandArea("", 304_034.0, "mainland Norway", "Norwegian Mapping Authority, 2026 (Statistics Norway, table 09280)"),),
     "kr": (LandArea("", 97_600.0, "South Korea", _FAO),),
+    # The FAO's area takes in land India claims and doesn't administer, so its density comes out about 4 % low (said in the help).
+    "in": (LandArea("", 2_973_190.0, "India", _FAO),),
 }
 
 

@@ -74,7 +74,6 @@ from __future__ import annotations
 import csv
 import io
 import re
-from xml.etree import ElementTree
 
 import pandas as pd
 
@@ -84,7 +83,6 @@ from .config import (
     COMPONENT_LETTERS,
     DATE_COLUMN,
     GDP_COLUMN,
-    IMF_SDMX_URL,
     JP_DEBT_COLUMN,
     JP_MARKET_DEBT_COLUMN,
     MOF_CURRENT_URL,
@@ -99,13 +97,13 @@ from .config import (
 from .de_data import YIELD_HISTORY_ATTR
 from .de_data import _DAILY_FILL_LIMIT  # Germany's daily yields' fill: a longer gap is a break
 from .http import downloads_of, jp_get
+from .imf_data import imf_consumer_prices
 from .joins import splice_archived_series
 from .us_data import fred_quarter_ends, fred_series
 
-# The baked files of each new source: ``ratesplot/data/mof/TERM.csv``, ``boj/CODE.csv``, ``imf/KEY.csv``.
+# The baked files of each new source: ``ratesplot/data/mof/TERM.csv``, ``boj/CODE.csv`` (the IMF's: ``imf_data``).
 MOF_BAKED_SOURCE = "mof"
 BOJ_BAKED_SOURCE = "boj"
-IMF_BAKED_SOURCE = "imf"
 
 # The program's yield columns Japan has: the Ministry's column of each.
 JP_YIELD_COLUMNS = {
@@ -153,8 +151,7 @@ JP_PAYMENTS_EARLIEST = pd.Timestamp("1996-01-01")
 BOJ_WHOLE_FROM = pd.Timestamp("1955-01-01")
 _HUNDRED_MILLION = 100_000_000
 
-# The IMF's consumer price index for Japan, all items, 2020 = 100, monthly (its CPI dataflow, version 5.0.0).
-IMF_CPI_FLOW = "IMF.STA,CPI"
+# The IMF's consumer price index for Japan, all items, 2020 = 100, monthly (its CPI dataflow, version 5.0.0; ``imf_data``).
 IMF_CPI_KEY = "JPN.CPI._T.IX.M"
 # FRED: nominal GDP (billions of yen, SAAR), general government's debt at face value (the BIS's nominal total credit to
 # it, billions of yen, batch 54.37) and the population (persons, annual).
@@ -490,27 +487,10 @@ def payments_months(item: str) -> tuple[pd.Series, pd.Series]:
 # ---------------------------------------------------------------------------
 
 
-def parse_imf_monthly(content: bytes, key: str) -> pd.Series:
-    """Return one monthly series of an IMF SDMX answer: each month's figure, dated by its first day (``TIME_PERIOD`` ``YYYY-Mmm``); no figure raises."""
-    observations = [(obs.get("TIME_PERIOD", ""), obs.get("OBS_VALUE")) for obs in ElementTree.fromstring(content).iter("Obs")]
-    if not observations:
-        raise ValueError(f"the IMF gave no figures of {key}")
-    months = pd.to_datetime([period.replace("-M", "-") for period, _value in observations], format="%Y-%m")
-    values = pd.to_numeric(pd.Series([value for _period, value in observations], index=pd.DatetimeIndex(months, name=DATE_COLUMN)),
-                           errors="coerce")
-    return values.dropna().sort_index().rename(key)
-
-
-def imf_cpi_download(start: pd.Timestamp | None = None) -> pd.Series:
-    """Ask the IMF for Japan's consumer price index from ``start``'s year (or whole)."""
-    params = {"startPeriod": f"{start:%Y}"} if start is not None else None
-    return parse_imf_monthly(jp_get(IMF_SDMX_URL.format(flow=IMF_CPI_FLOW, key=IMF_CPI_KEY), params).content, IMF_CPI_KEY)
-
-
 @downloads_of("IMF consumer prices")
 def fetch_consumer_prices() -> pd.Series:
     """Return Japan's consumer price index (2020 = 100), monthly from 1955-01, not seasonally adjusted: the IMF's bake and recent part (revised: 24 months)."""
-    return with_recent_part(IMF_BAKED_SOURCE, IMF_CPI_KEY, f"IMF {IMF_CPI_KEY}", imf_cpi_download, RECENT_PART_REVISED)
+    return imf_consumer_prices(IMF_CPI_KEY)
 
 
 @downloads_of("FRED population")

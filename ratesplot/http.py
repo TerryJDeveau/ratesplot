@@ -40,6 +40,7 @@ from .config import (
     BUNDESBANK_DATA_URL,
     DK_SESSION,
     JP_SESSION,
+    RBI_SESSION,
     CANADIAN_SESSION,
     DE_SESSION,
     DATE_COLUMN,
@@ -1972,7 +1973,7 @@ def bis_get(
     *,
     timeout: int = HTTP_TIMEOUT_SECONDS,
 ) -> requests.Response:
-    """GET a BIS data API URL (``no_data.bis_download``, batch 14.3) or its bulk file (``no_data.bis_bulk_download``), asked once more and cached as the others are."""
+    """GET a BIS data API URL (``bis_data.bis_download``, batch 14.3) or its bulk file (``bis_data.bis_bulk_download``), asked once more and cached as the others are."""
     response = _session_get(NO_SESSION, "bis", url, params, timeout=timeout)
     assert response is not None  # only missing_ok returns None
     return response
@@ -1988,6 +1989,30 @@ def metals_get(
     """GET a source of gold's and silver's prices (``metals``, 54.13), asked once more and cached as the others are; ``page`` for the World Bank's web page."""
     response = _session_get(METALS_SESSION, "metals", url, params, timeout=timeout, page=page)
     assert response is not None  # only missing_ok returns None
+    return response
+
+
+class SourceRefused(ValueError):
+    """A source refused the program's request: taken as no, nothing more asked of it in the run nor another way (``rbi_get``); the bake fails the series asked for, so that it is seen (``bake.bake_rbi_history``)."""
+
+
+# The answers taken as a refusal: the Reserve Bank of India's 418 "Unauthorised Access" (its robots.txt, 2026-12-24), and
+# the usual ones.
+REFUSALS = (401, 403, 418, 429)
+
+
+def rbi_get(url: str, *, timeout: int = HTTP_TIMEOUT_SECONDS) -> requests.Response:
+    """GET one of the Reserve Bank of India's pages or documents, for the bake alone (``rbi_data``; no drawing asks the Bank: decision 264).
+
+    Asked once, whatever comes of it: no second try, no copy kept or drawn
+    from. A refusal (``REFUSALS``) raises ``SourceRefused``.
+    """
+    log_download(url)
+    with host_turn(url):
+        response = RBI_SESSION.get(url, timeout=timeout)
+        if response.status_code in REFUSALS:
+            raise SourceRefused(f"the Reserve Bank of India refused the request ({response.status_code})")
+        response.raise_for_status()
     return response
 
 
@@ -2027,7 +2052,7 @@ def jp_get(
     *,
     timeout: int = HTTP_TIMEOUT_SECONDS,
 ) -> requests.Response:
-    """GET a Ministry of Finance, Bank of Japan or IMF URL for Japan (``jp_data``, batch 14.3), or an IMF URL for South Korea (``kr_data``), asked once more and cached as the others are."""
+    """GET a Ministry of Finance, Bank of Japan or IMF URL for Japan (``jp_data``, batch 14.3), or an IMF URL for another nation (``imf_data``), asked once more and cached as the others are."""
     response = _session_get(JP_SESSION, "jp", url, params, timeout=timeout)
     assert response is not None  # only missing_ok returns None
     return response

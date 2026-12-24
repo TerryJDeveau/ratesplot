@@ -12,8 +12,9 @@ and the command line's --save:FILE all come here.
   saved again in that format (PDF and SVG as lines and text, sharp at any
   size).
 * The data (``DATA_FORMATS``, ``chart_data``): the first row the chart's
-  title, the second its subtitle (the dates), ending with the version that
-  wrote it unless --no-ver (batch 37.2), the third each column's name
+  title, the second its subtitle (the dates), then the Reserve Bank of India
+  acknowledged where its figures are among them (``_acknowledged``), ending
+  with the version that wrote it unless --no-ver (batch 37.2), the third each column's name
   (the date, then each curve as its legend names it), the fourth each
   column's unit in brackets, the values from the fifth. A row for each date
   in the window on which any curve drawn has a point. Each column holds the
@@ -46,7 +47,7 @@ import dataclasses
 import io
 import os
 import time
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 
 import matplotlib.dates as mdates
 import numpy as np
@@ -56,7 +57,7 @@ from matplotlib.lines import Line2D
 from matplotlib.text import Text
 
 from .axes import MULTIPLE_SCALE, NOTHING_LEFT, as_plain
-from .config import MASTER_SYMBOLS, METAL_NAMES, PRICE_INDEX_BASES, PlotConfig, nation_by_key, unit_words
+from .config import COMPARE_KEY, IN, MASTER_SYMBOLS, METAL_NAMES, PRICE_INDEX_BASES, PlotConfig, compare_kind, nation_by_key, unit_words
 from .version import version_text
 
 # The file's extension -> matplotlib's format name.
@@ -298,6 +299,22 @@ def _with_version(subtitle: str, config: PlotConfig) -> str:
     return f"{subtitle}; {version_text()}" if subtitle else version_text()
 
 
+# What a data file's second row says where it holds the Reserve Bank of India's figures, whose terms let them be reproduced
+# with acknowledgement (decision 264, Terry, 2026-12-24).
+RBI_ACKNOWLEDGED = "with figures of the Reserve Bank of India, as it published them"
+
+
+def _acknowledged(curves: Iterable[tuple[str, str]], config: PlotConfig, nation_key: str) -> str:
+    """``RBI_ACKNOWLEDGED`` where one of ``curves`` (each its name and axis) is India's and of a kind the Reserve Bank publishes: on its chart, a rate but inflation, interest or a level's debt; compared, such a measure with India drawn. "" elsewhere."""
+    if nation_key == IN.key:
+        found = any((axis == YIELD_AXIS and not name.startswith("Inflation")) or "Interest Paid" in name or "Indian Public Debt" in name for name, axis in curves)
+    else:
+        measure = config.compare_measure if nation_key == COMPARE_KEY else ""
+        found = bool(measure) and any(name.startswith(IN.country_name) for name, _axis in curves) and measure != "inflation" and (
+            measure == "interest" or compare_kind(measure) in ("yield", "spread", "rate"))
+    return RBI_ACKNOWLEDGED if found else ""
+
+
 def chart_data(figure: Figure, config: PlotConfig, nation_key: str) -> ChartData:
     """Return the data ``figure`` shows (see the module docstring); ``config`` is the nation's own (``for_nation``)."""
     curves = _pieces(figure)
@@ -308,12 +325,13 @@ def chart_data(figure: Figure, config: PlotConfig, nation_key: str) -> ChartData
     units = tuple(_unit(axis, figure, config, nation_key) for _name, axis in curves)
     title = as_plain(figure._suptitle.get_text()) if figure._suptitle is not None else ""
     subtitle_text = getattr(figure, _SUBTITLE_ATTR, None)
+    subtitle = "; ".join(part for part in (subtitle_text.get_text() if subtitle_text is not None else "", _acknowledged(curves, config, nation_key)) if part)
     rows = tuple(
         tuple(None if np.isnan(column[row]) else float(column[row]) for column in columns) for row in range(len(days))
     )
     return ChartData(
         title=title,
-        subtitle=_with_version(subtitle_text.get_text() if subtitle_text is not None else "", config),
+        subtitle=_with_version(subtitle, config),
         names=tuple(name for name, _axis in curves),
         units=units,
         dates=tuple(pd.Timestamp(mdates.num2date(day).replace(tzinfo=None)).normalize() for day in days),

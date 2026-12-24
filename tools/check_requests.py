@@ -84,14 +84,17 @@ Exit code 1 if any check fails. No network beyond this machine.
 
 from __future__ import annotations
 
+import ast
 import contextlib
 import io
 import json
 import os
 import pickle
+import shutil
 import socket
 import struct
 import sys
+import tempfile
 import threading
 import time
 from collections import Counter
@@ -105,7 +108,7 @@ sys.path.insert(0, str(ROOT))
 import pandas as pd  # noqa: E402
 
 import temp_folders  # noqa: E402
-from ratesplot import baked, cdn_data, config, de_data, http, latest, rates, us_data  # noqa: E402
+from ratesplot import baked, cdn_data, cli, config, de_data, http, latest, plotting, rates, us_data  # noqa: E402
 
 RESULTS: list[bool] = []
 API_TEST_KEY = "test-key-5420"
@@ -856,10 +859,53 @@ def _asked_keys() -> dict[str, tuple[tuple, bool, bool]]:
         "Eurostat's GDP": (get("de", config.EUROSTAT_DATASET_URL.format(dataset="namq_10_gdp"), geo="FR"), True, True),
         "the IMF's price index for Japan": (get("jp", config.IMF_SDMX_URL.format(flow="IMF.STA,CPI", key="JPN.CPI._T.IX.M")), True, True),
         "the IMF's yearly interest of South Korea": (get("jp", config.IMF_SDMX_URL.format(flow="IMF.STA,GFS_SOO", key="KOR.S13.G2M.G24_T.XDC.A"), startPeriod="2022"), True, True),
+        "the IMF's quarterly balance of payments of India": (get("jp", config.IMF_SDMX_URL.format(flow="IMF.STA,BOP", key="IND.CD_T+DB_T.GS+IN1+IN2.USD.Q"), startPeriod="2024"), True, True),
         "Statistics Denmark's daily rates": (get("dk", config.STATBANK_DATA_URL.format(table="DNRENTD")), False, False),
         "FRED's 10-year yield": (("fred", "DGS10", "2026-10-16"), False, False),
         "GitHub's daily bake": (http.published_bake_key("fred", "DGS10"), False, True),
     }
+
+
+def check_rbi_left_alone() -> None:
+    """The Reserve Bank of India is asked by the bake alone (Terry, 2026-12-24, decision 264): no module that draws names its reader, and India's whole chart, prepared with none of its files, asks it nothing."""
+    names = {"rbi_data", "rbi_get", "RBI_SESSION", "RBI_PAGES_URL", "RBI_DOCUMENTS_URL"}
+    naming = {path.name for path in (ROOT / "ratesplot").glob("*.py")
+              for node in ast.walk(ast.parse(path.read_text(encoding="utf-8")))
+              if (isinstance(node, ast.alias) and node.name in names) or (isinstance(node, ast.Name) and node.id in names)
+              or (isinstance(node, ast.ImportFrom) and node.module in names)}
+    check("the Reserve Bank of India's reader: named by the bake, http and config alone", naming == {"bake.py", "config.py", "http.py", "rbi_data.py"}, sorted(naming))
+
+    tried: list[str] = []
+
+    def refuse(url: str, began: object = None) -> None:
+        tried.append(url)
+        raise ConnectionError("no network in this check")
+
+    everything = ["--no-gui", "--na:in", "-s:1990", "--y:1,2,3,5,7,10,20,30", "--sp:10-2", "--policy:target,market", "--mortgages", "--inflation",
+                  "--debt", "--gdp", "--interest", "--pay", "-p"]
+    kept, printed = (http.log_download, baked.DATA_FOLDER), io.StringIO()
+    asked: dict[str, list[str]] = {}
+    try:
+        http.log_download = refuse
+        with tempfile.TemporaryDirectory(prefix="ratesplot_check_requests_rbi_") as temporary:
+            without = Path(temporary) / "data"
+            shutil.copytree(kept[1], without, ignore=shutil.ignore_patterns("rbi", "eurostat", "ecb", "statcan", "boe", "bbk", "ons"))
+            for name, folder in (("as baked", kept[1]), ("with none of the Bank's files", without)):
+                baked.DATA_FOLDER = folder
+                baked.forget_read_files()
+                for lines in (everything, [*everything, "--debt:fp"]):
+                    with contextlib.redirect_stdout(printed), http.drawing_downloads():
+                        plotting.prepare_in(plotting.chart_config(plotting.resolve_start(cli.parse_args(lines)), "in"))
+                asked[name], tried[:] = list(tried), []
+    finally:
+        http.log_download, baked.DATA_FOLDER = kept
+        baked.forget_read_files()
+    check("India's whole chart, its levels too, prepared with the Bank's files and without: other hosts asked, the Bank nothing",
+          all(asked.values()) and not any("rbi.org.in" in url for urls in asked.values() for url in urls), {name: sorted(set(urls)) for name, urls in asked.items()})
+    said = printed.getvalue()
+    missing = ("2-Year yield", "call rate", "repo rate", "interest paid", "HOUSING_LOANS")
+    check("... each of its curves left out with a warning where its file is missing", all(any(word in line and "the Reserve Bank of India is not asked" in line for line in said.splitlines()) for word in missing),
+          [word for word in missing if word not in said])
 
 
 def check_spans() -> None:
@@ -947,6 +993,7 @@ def main() -> int:
         "bake": lambda: check_published_bake(server), "treasury": lambda: check_treasury(server),
         "challenged": lambda: check_challenged_apart(server), "spans": check_spans,
         "left": lambda: check_left_behind(server), "held": lambda: check_held(server),
+        "rbi": check_rbi_left_alone,
     }
     asked_for = next((each.split("=", 1)[1].split(",") for each in sys.argv[1:] if each.startswith("--only=")), list(groups))
     for name in asked_for:

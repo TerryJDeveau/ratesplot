@@ -50,7 +50,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-ALL_NATIONS = "ca,us,gb,de,fr,pt,it,es,nl,jp,au,fi,ie,dk,no,kr"
+ALL_NATIONS = "ca,us,gb,de,fr,pt,it,es,nl,jp,au,fi,ie,dk,no,kr,in"
 # The cases (53.1 (a): "from a default chart to Terry's of 2026-12-11: one to fourteen nations, with and without the
 # comparison, reaching today and ending before it"): a name and its command line.
 CASES: dict[str, list[str]] = {
@@ -63,6 +63,7 @@ CASES: dict[str, list[str]] = {
     "jp": ["--nations:jp"],
     "no_rates": ["--nations:no", "--policy", "--mortgages"],
     "kr_all": ["--nations:kr", "--payments", "--debt", "--interest", "-p"],  # its IMF series, and the won for --payments (decision 260)
+    "in_all": ["--nations:in", "--payments", "--debt", "--gdp", "--interest", "-p"],  # and the rupee's (decision 264)
     "us_rates": ["-u", "--policy", "--mortgages", "--inflation", "-p"],
     "euro_compare": ["--nations:de,fr,it,es,nl", "--compare:debt", "-r"],
     # Terry's of 2026-12-11 as near as its log tells: five nations, their rates, a long command line, policy compared.

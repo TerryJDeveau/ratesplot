@@ -1004,6 +1004,46 @@ CASES: dict[str, list[str]] = {
     "mult_kr_pay_gdp": ["--no-label", "--na:us,kr", "--pay", "--gdp", "--yield", "--fx", "--ttm", "-s:1993", "--e:2005"],
     "mult_kr_r": ["--na:us,kr", "--debt", "-r", "--fx", "--ttm", "-l", "-s:1993", "--e:2005"],
     "mult_not_kr": ["--no-label", "--na:ca,us,jp,kr", "--debt", "--gdp", "--fx", "--ttm", "-s:2001", "--e:2012"],
+    # Batch 14.3, decision 264: India, on readers of its own (in_data), by its prefix --ind: and from --nations:in: the
+    # factory settings; everything from 1981 (the debt, GDP and interest from 1997, the 10-year from 1996); its rates, the
+    # Bank Rate, the repo rate and the call rate; its amounts under each measure; its two levels, yearly; its limits; its
+    # prices from 1957; the balance of payments in rupees; the rupee as a master currency, against the others and compared;
+    # t10 and i10; all seventeen nations; and the Reserve Bank of India's figures: every term with its gaps, spreads broken
+    # there, the housing loans' rate.
+    "in_default": ["--na:in", "-s:2025"],
+    "in1981_l": ["--gdp", "--debt", "--interest", "--yield", "--na:in", "-s:1981", "-l"],
+    "in_rates": ["--na:in", "--gdp", "--debt", "--interest", "--yield", "--policy:target,market", "--inf", "-l", "-s:1990"],
+    "in_policy1946": ["--na:in", "--policy", "-l", "-s:1946"],
+    "in_r1997": ["--no-label", "--gdp", "--debt", "--interest", "--yield", "--na:in", "-r", "-s:1997"],
+    "in_p1990_daily": ["--gdp", "--debt", "--na:in", "-p", "--daily", "-l", "-s:1990"],
+    "in_lv": ["--na:in", "--d:fp", "-i", "-s:1996", "-l"],
+    "in_reg": ["--no-label", "--gdp", "--debt", "--interest", "--na:in", "--reg", "-s:1981"],
+    "in_ttm": ["--gdp", "--debt", "--na:in", "--ttm", "-l", "-s:1981"],
+    "in_nat": ["--no-label", "--gdp", "--debt", "--interest", "--yield", "--na:in", "--ind:max:10", "--ind:top:500t", "-s:2005"],
+    "in_inf_cpi1957": ["--na:in", "--inf", "--cpi", "-l", "-s:1957"],
+    "in_pop": ["--na:in", "--pop", "-l", "--reg", "-s:1960"],
+    "in_constant": ["--gdp", "--debt", "--na:in", "--constant", "-p", "-l", "-s:1981"],
+    "in_pay1975": ["--na:in", "--pay", "-l", "-s:1975"],
+    "in_pay_trade_r": ["--na:in", "--pay:trade", "-r", "-l", "-s:1997"],
+    "in_master": ["--no-label", "--gdp", "--debt", "--na:us,in", "--master:inr", "-s:2000"],
+    "in_master_usd": ["--gdp", "--debt", "--interest", "--na:us,in", "--master:usd", "-l", "-s:2000"],
+    "in_fx": ["--na:ca,us,kr,in", "--fx", "--no-gdp", "--no-debt", "--no-interest", "-l", "-s:1973"],
+    "in_made_up": ["--na:in", "--y:10,t10,i10", "--no-gdp", "--no-debt", "--no-interest", "-l", "-s:2004"],
+    "all17": ["--gdp", "--debt", "--interest", "--yield", "--na:ca,us,gb,de,fr,pt,it,es,nl,jp,au,fi,ie,dk,no,kr,in", "--com:10y", "-l", "-s:2010"],
+    "cmp_in": ["--na:ca,us,kr,in", "--com:10y", "-l", "-s:2000"],
+    "cmp_debt_r_in": ["--na:ca,us,kr,in", "--com:debt", "--compare-relative", "-l", "-s:1990"],
+    "cmp_t10_in": ["--na:ca,us,kr,in", "--com:t10", "-l", "-s:2000"],
+    "cmp_policy_in": ["--na:us,kr,in", "--com:policy", "-l", "-s:1990"],
+    "cmp_density_in": ["--na:nl,kr,in", "--com:density", "-l", "-s:1960"],
+    "cmp_fx_base_in": ["--na:ca,us,kr", "--com:fx", "--base:in", "-l", "-s:2005"],
+    "in_y_all": ["--na:in", "--y:1,2,3,5,7,10,20,30", "-l", "-s:1996"],
+    "in_less": ["--na:in", "--y:t5,t30,i5,i20", "-l", "-s:1996"],
+    "in_spreads": ["--na:in", "--y:2,10", "--sp:10-2,30-10", "-l", "-s:1996"],
+    "in_mo": ["--na:in", "--mo", "--policy:target,market", "--y:10", "-l", "-s:2015"],
+    "in_lv_p_r": ["--no-label", "--na:in", "--d:p", "-i", "-r", "-s:1997"],
+    "cmp_interest_in": ["--na:ca,us,kr,in", "--com:interest", "--compare-relative", "-l", "-s:1990"],
+    "cmp_mort_in": ["--na:ca,us,no,in", "--com:mortgage", "-l", "-s:2015"],
+    "cmp_10y2y_in": ["--na:ca,us,in", "--com:10y-2y", "-l", "-s:1996"],
 }
 
 

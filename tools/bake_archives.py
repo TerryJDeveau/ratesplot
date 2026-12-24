@@ -67,6 +67,9 @@ the BEGIN/END markers of
   it a file, named by the vector.
 * ``ratesplot/data/treasury/``: the U.S. Treasury's Debt to the Penny from
   2026-06-30 on, drawn only when the Treasury does not answer (54.32).
+* ``ratesplot/data/rbi/``: the Reserve Bank of India's figures, which no drawing
+  asks for (batch 14.3, decision 264): ``--only rbi`` asks the Bank for what is
+  due, six pages a run at most, eight seconds apart; run it again for the rest.
 
 Nothing is written for a country's archive module unless every one of its
 sources is extracted and the new module compiles.
@@ -113,6 +116,7 @@ from ratesplot.bake import (  # noqa: E402
     bake_eurostat_history,
     bake_fred_history,
     bake_imf_history,
+    bake_rbi_history,
     bake_german_archives,
     bake_frankfurter_history,
     bake_mof_history,
@@ -152,6 +156,7 @@ BAKES = {
     "mof": bake_mof_history,
     "boj": bake_boj_history,
     "imf": bake_imf_history,
+    "rbi": bake_rbi_history,
     "rba": bake_rba_history,
     "rbahist": bake_rbahist_history,
     "abs": bake_abs_history,

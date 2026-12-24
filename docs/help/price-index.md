@@ -54,6 +54,7 @@ Seasonal adjustment takes out the swings that come back each year at the same ti
 - **Norway, seasonally adjusted:** none is published with the harmonised index, so with Seas. adj. ticked Norway's chart draws its index not seasonally adjusted, as France's does.
 - **Australia, unadjusted, from 1948-07.** The ABS's monthly consumer price index, all groups, Sep 2025 = 100, from 2024-04 ([CPI 1.10001.10.50.M](https://data.api.abs.gov.au/rest/data/ABS,CPI,2.0.0/1.10001.10.50.M)); before it its quarterly index, all groups, the eight capital cities' weighted average, from 1948-Q3 to 2025-Q3 ([CPI 1.10001.10.50.Q](https://data.api.abs.gov.au/rest/data/ABS,CPI,1.1.0/1.10001.10.50.Q)), scaled to the monthly one at 2024-Q2 and each quarter's figure held for its three months; none seasonally adjusted is offered.
 - **South Korea, unadjusted, from 1951-08.** The IMF's consumer price index for South Korea, all items, 2020 = 100 ([KOR.CPI._T.IX.M](https://api.imf.org/external/sdmx/2.1/data/IMF.STA,CPI/KOR.CPI._T.IX.M)); none seasonally adjusted is offered, so with Seas. adj. ticked South Korea's chart draws it unadjusted, as France's does.
+- **India, unadjusted, from 1957-01.** The IMF's consumer price index for India, all items, 2024 = 100 ([IND.CPI._T.IX.M](https://api.imf.org/external/sdmx/2.1/data/IMF.STA,CPI/IND.CPI._T.IX.M)): industrial workers' prices to 2011-11, the combined index of town and country from 2011-12; none seasonally adjusted is offered, so with Seas. adj. ticked India's chart draws it unadjusted.
 
 ## How the program keeps these figures
 
