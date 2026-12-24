@@ -23,7 +23,8 @@ the page and ``--save`` draw it. For each chart:
   the chart has no line.
 
 Then ``--save`` itself, from the command line (``cli.main``): a PNG per chart
-equal, byte for byte, to the regression set's (``tools/verify_charts.run``),
+equal, dot for dot, to the regression set's (``tools/verify_charts.run``; its
+bytes are packed harder and say more since batch 55),
 and an XLSX read back with openpyxl, a sheet per chart named as its tab, the
 dates as dates, each value the chart's; the XLSX saved again by a run of its
 own written as ``rates_1.xlsx``, the first kept (batch 33).
@@ -32,11 +33,21 @@ The version (batch 37.2): each chart's second row its subtitle, then
 "; v7.9, build: 1a2b3c4", or the subtitle alone under --no-ver, nothing else
 in the file changed; ``--ver`` alone writes nothing, with ``--save`` it saves.
 
+The saved files' settings (batch 55, ``saved_files``): a file at each one's
+least and most, or each of its words, read back: the dots, the packing, the
+dots per inch, the page, the ground; the watermark where it shows, by the dots
+that differ, and where it is hidden, by ``file_reader``, after a JPG of
+another quality, a change of size and a screenshot too, and none found where
+there is none; what a file says of itself, item by item, in the packet and in
+the plain fields, and each left out; no folder, computer or user name in any
+file; the same file from the command line; and ``--about-file``.
+
 Usage (from the project root)::
 
     python tools/check_export.py                    # the cases below
     python tools/check_export.py --cases default,c_p
     python tools/check_export.py --synthetic        # made-up data, no network
+    python tools/check_export.py --only-files       # the saved files' settings alone (two minutes), and --no-files all else
 
 Exit code 1 on any FAIL.
 """
@@ -46,10 +57,17 @@ from __future__ import annotations
 import argparse
 import contextlib
 import csv
+import getpass
 import io
 import math
+import os
+import platform
+import re
 import shutil
 import sys
+import zipfile
+import zlib
+from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
 
@@ -60,14 +78,16 @@ import verify_charts  # noqa: E402  (first: it sets the Agg backend before pyplo
 import matplotlib.dates as mdates  # noqa: E402
 import numpy as np  # noqa: E402
 import pandas as pd  # noqa: E402
+from PIL import ExifTags, Image, ImageFilter  # noqa: E402
 
 import synthetic_sources  # noqa: E402
 from regress_charts import CASES, PINNED_END, install_disk_cache  # noqa: E402
 
-from ratesplot import cli, export, http  # noqa: E402
+from ratesplot import cli, export, file_properties, file_reader, http, pdf_files, saved_files, settings  # noqa: E402
 from ratesplot.compare import CHART, CHARTS, build_chart  # noqa: E402
 from ratesplot.config import COMPARE_KEY, COMPARE_TAB_TITLE, POPULATION_LABEL, PRICE_INDEX_ADJUSTED_LABEL, PRICE_INDEX_BASES, PRICE_INDEX_LABEL, nation_by_key  # noqa: E402
 from ratesplot.console import this_thread_output_to  # noqa: E402
+from ratesplot.frontend import TAB_TITLES, png_bytes  # noqa: E402
 from ratesplot.plotting import resolve_start  # noqa: E402
 from ratesplot.version import version_text  # noqa: E402
 
@@ -115,6 +135,15 @@ def _drawn(tokens: list[str]) -> list[tuple[str, object, object]]:
             for country in CHARTS
             if getattr(drawn, country.show_field)
         ]
+
+
+def _dots(data: bytes) -> Image.Image:
+    """A saved picture's dots, red, green, blue and how much each covers."""
+    return Image.open(io.BytesIO(data)).convert("RGBA")
+
+
+def _same_dots(one: bytes, other: bytes) -> bool:
+    return (a := _dots(one)).size == (b := _dots(other)).size and a.tobytes() == b.tobytes()
 
 
 def _same(a: float, b: float, digits: int = DIGITS) -> bool:
@@ -224,8 +253,8 @@ def check_save(check, name: str) -> None:
     saved = [folder / f"rates_{code}.png" for code in codes]
     check(f"{name}: --save:rates.png wrote {', '.join(path.name for path in saved)}", all(path.exists() for path in saved),
           sorted(path.name for path in folder.iterdir()))
-    same = [path.exists() and path.read_bytes() == chart.read_bytes() for path, chart in zip(saved, regression)]
-    check(f"{name}: each PNG the regression set's, byte for byte", len(saved) == len(regression) and all(same), same)
+    same = [path.exists() and _same_dots(path.read_bytes(), chart.read_bytes()) for path, chart in zip(saved, regression)]
+    check(f"{name}: each PNG the regression set's, dot for dot", len(saved) == len(regression) and all(same), same)
     book = load_workbook(folder / "rates.xlsx")
     titles = [COMPARE_TAB_TITLE if nation is None else nation.name for nation in nations]
     check(f"{name}: --save:rates.xlsx, a sheet per chart named as its tab", book.sheetnames == titles, book.sheetnames)
@@ -301,7 +330,10 @@ def check_version_saved(check) -> None:
         [own[name]["A2"].value for name in own.sheetnames])
     saved("with.png")
     saved("plain.png", "--no-ver")
-    check("the images unchanged by --no-ver", all((folder / f"with_{code}.png").read_bytes() == (folder / f"plain_{code}.png").read_bytes() for code in ("ca", "us")))
+    check("the images: the dots unchanged by --no-ver, their program named without its version", all(
+        _same_dots(one := (folder / f"with_{code}.png").read_bytes(), other := (folder / f"plain_{code}.png").read_bytes())
+        and file_reader.held_in(one).about.program == f"RatesPlot {version_text()}" and file_reader.held_in(other).about.program == "RatesPlot"
+        for code in ("ca", "us")))
     said = saved("ver.csv", "--ver")
     check("--ver with --save: the version printed first, as --save does, and the files saved",
           said.startswith(f"RatesPlot {version_text()}\n") and (folder / "ver_ca.csv").read_bytes() == (folder / "with_ca.csv").read_bytes(), said[:200])
@@ -367,6 +399,364 @@ def check_acknowledged(check) -> None:
         check(f"us: the peso's rate from {start}: {'acknowledged' if wanted else 'nothing to say'}", found == wanted, found)
 
 
+# ---------------------------------------------------------------------------
+# The saved files' settings (batch 55)
+# ---------------------------------------------------------------------------
+
+PICTURES = (".png", ".jpg", ".pdf", ".svg")
+SIGNED = "© 2026 Ж “members”, 50 % & <all>"
+TRANSFORMED: dict[str, Callable[[Image.Image], Image.Image]] = {
+    **{f"a JPG of {quality}": lambda picture, quality=quality: _as_jpg(picture, quality) for quality in (55, 75, 85, 95)},
+    **{f"{share} % of its size": lambda picture, share=share: _resized(picture, share / 100) for share in (50, 75, 150)},
+    "a screenshot at two thirds": lambda picture: _resized(picture, 2 / 3, Image.Resampling.BILINEAR),
+    "a screenshot at half, as a JPG of 75": lambda picture: _as_jpg(_resized(picture, 0.5), 75),
+}
+
+
+def _as_jpg(picture: Image.Image, quality: int) -> Image.Image:
+    buffer = io.BytesIO()
+    picture.convert("RGB").save(buffer, "JPEG", quality=quality)
+    return Image.open(buffer)
+
+
+def _resized(picture: Image.Image, share: float, how: Image.Resampling = Image.Resampling.LANCZOS) -> Image.Image:
+    return picture.resize((round(picture.width * share), round(picture.height * share)), how)
+
+
+def _ink_apart(one: Image.Image, other: Image.Image, dots: int = 8) -> float:
+    """The share of what is drawn on either picture that has nothing drawn on the other within so many dots: letters are a little narrower or wider at another size."""
+    ink = [np.asarray(picture.convert("L")) < 160 for picture in (one, other)]
+    near = [np.asarray(picture.convert("L").filter(ImageFilter.MinFilter(2 * dots + 1))) < 190 for picture in (one, other)]
+    return max(float((~near[1][ink[0]]).mean()), float((~near[0][ink[1]]).mean()))
+
+
+def _on_white(picture: Image.Image) -> Image.Image:
+    ground = Image.new("RGBA", picture.size, "white")
+    return Image.alpha_composite(ground, picture.convert("RGBA")).convert("RGB")
+
+
+def _unpacked(data: bytes) -> bytes:
+    """A file's bytes with what is packed in it (a PDF's streams, a workbook's parts) unpacked after them."""
+    parts = [data]
+    if data.startswith(b"PK"):
+        with zipfile.ZipFile(io.BytesIO(data)) as book:
+            parts += [book.read(name) for name in book.namelist()]
+    for found in re.finditer(rb"stream\r?\n", data) if data.startswith(b"%PDF") else ():
+        with contextlib.suppress(zlib.error):
+            parts.append(zlib.decompressobj().decompress(data[found.end():]))
+    return b"\n".join(parts)
+
+
+class SavedCheck:
+    """One chart, and the files made of it by one text of settings or another."""
+
+    def __init__(self, check, tokens: list[str], key: str) -> None:
+        self.check = check
+        self.tokens = tokens
+        config = cli.parse_args(["--no-gui", *tokens])
+        with this_thread_output_to(None):
+            self.config = resolve_start(config)
+            self.figure = build_chart(next(chart for chart in CHARTS if chart.key == key), self.config)
+        self.key = key
+        self.png = png_bytes(self.figure)
+        self.drawn = _dots(self.png).convert("RGB")
+        named = (getpass.getuser(), platform.node(), Path.home().name, str(Path.home()), str(ROOT), ROOT.as_posix(), f"{os.sep}ratesplot{os.sep}")
+        self.private = {name.lower() for name in named if name}
+        self.leaks: list[str] = []
+        self.made = 0
+
+    def file(self, extension: str, text: str = "", most_px: int = 8192) -> bytes:
+        """The file under the settings of ``text``; each is searched for a folder, a computer's name and a user's."""
+        config = self.config.saved_with(settings.parse_settings(text) if text else ())
+        data = saved_files.file_bytes(extension, [saved_files.SavedChart(self.figure, self.png, config, self.key, TAB_TITLES[self.key])], most_px)
+        self.made += 1
+        searched = _unpacked(data).lower()
+        self.leaks += [f"{extension} {text}: {name}" for name in self.private
+                       if any(name.encode(encoding) in searched for encoding in ("utf-8", "utf-16-le", "utf-16-be"))]
+        return data
+
+    def held(self, extension: str, text: str = "") -> file_reader.Held:
+        return file_reader.held_in(self.file(extension, text))
+
+    # -- the pictures -----------------------------------------------------
+
+    def pictures(self) -> None:
+        check, file, drawn = self.check, self.file, self.drawn
+        plain = {extension: file(extension) for extension in PICTURES}
+        check("at the defaults a PNG's dots are those drawn", _same_dots(plain[".png"], self.png))
+        buffer = io.BytesIO()
+        self.figure.savefig(buffer, format="jpeg", dpi=self.figure.dpi, pil_kwargs={"quality": 95})
+        check("and a JPG's those of Matplotlib's own at 95", _same_dots(plain[".jpg"], buffer.getvalue()))
+        whole = 3 * drawn.width * drawn.height
+        packed = {level: file(".png", f"png-compression={level}") for level in (0, 1, 9)}
+        sizes = {level: len(data) for level, data in packed.items()}
+        check(f"PNG compression 0, 1 and 9: {sizes[0]:,}, {sizes[1]:,} and {sizes[9]:,} bytes, the dots the same",
+              all(_same_dots(data, self.png) for data in packed.values()) and sizes[0] > whole > sizes[1] > sizes[9] == len(plain[".png"])
+              and sizes[9] < len(self.png), sizes)
+        tables = {quality: Image.open(io.BytesIO(file(".jpg", f"jpg-quality={quality}"))).quantization[0][0] for quality in (50, 95)}
+        check("JPG quality 50 and 95: their tables", tables == {50: 16, 95: 2}, tables)
+        for scale in (1.5, 3):
+            for extension in (".png", ".jpg"):
+                made = _dots(file(extension, f"picture-scale={scale}")).convert("RGB")
+                apart = _ink_apart(made.resize(drawn.size, Image.Resampling.BOX), drawn)
+                check(f"{extension} at {scale} times the dots: its size, and the same layout",
+                      made.size == (round(drawn.width * scale), round(drawn.height * scale)) and apart < 0.001, (made.size, apart))
+        check("no more dots than the most there may be", max(_dots(file(".png", "picture-scale=3", 3000)).size) == 3000
+              and _dots(file(".png", "picture-scale=3", max(drawn.size))).size == drawn.size)
+        for dpi in (50, 1200):
+            png, jpg = (Image.open(io.BytesIO(file(extension, f"picture-dpi={dpi}"))) for extension in (".png", ".jpg"))
+            exif = jpg.getexif()
+            said = (round(png.info["dpi"][0]), round(jpg.info["dpi"][0]), exif.get(ExifTags.Base.XResolution))
+            check(f"{dpi} dots per inch, as a PNG, a JPG and its EXIF say, the dots the same", said == (dpi, dpi, dpi) and png.size == jpg.size == drawn.size, said)
+        clear = _dots(file(".png", "background=transparent"))
+        alpha = np.asarray(clear)[..., 3]
+        apart = np.abs(np.asarray(_on_white(clear), dtype=int) - np.asarray(drawn, dtype=int)).max()
+        check("a transparent PNG: most of its ground clear, and on white what is drawn", (alpha == 0).mean() > 0.4 and alpha.max() == 255 and apart <= 3,
+              ((alpha == 0).mean(), apart))
+        check("a JPG is white in any case", _same_dots(file(".jpg", "background=transparent"), plain[".jpg"]))
+        svgs = {word: file(".svg", f"svg-text={word}") for word in ("shapes", "text")}
+        check("SVG text as shapes and as text", b"<text" not in svgs["shapes"] and svgs["text"].count(b"<text") > 10 and svgs["shapes"] == plain[".svg"])
+        ground = [re.search(rb'<g id="patch_1">.*?</g>', file(".svg", f"background={word}"), re.S)[0] for word in ("white", "transparent")]
+        check("and its ground white or none", b"fill: #ffffff" in ground[0] and b"fill: #ffffff" not in ground[1], ground)
+        self.pages(plain[".pdf"])
+        check("the chart is as it was", png_bytes(self.figure) == self.png)
+
+    def pages(self, plain: bytes) -> None:
+        def box(pdf: bytes) -> tuple[float, float]:
+            return tuple(float(side) for side in re.findall(rb"/MediaBox \[ 0 0 ([\d.]+) ([\d.]+) \]", pdf)[-1])
+
+        def matrix(pdf: bytes) -> tuple[float, ...]:
+            return tuple(float(number) for number in re.search(rb"q ([\d.]+) 0 0 ([\d.]+) ([\d.]+) ([\d.]+) cm\nendstream", pdf).groups())
+
+        width, height = (side * 0.72 for side in self.drawn.size)
+        near = lambda one, other: all(abs(a - b) < 0.02 for a, b in zip(one, other))  # noqa: E731
+        self.check("a PDF's page the chart's own size", near(box(plain), (width, height)), box(plain))
+        for word, sides in (("letter", (612, 792)), ("a4", (595.276, 841.89))):
+            for holds in ("drawing", "picture"):
+                pdf = self.file(".pdf", f"pdf-page={word},pdf-holds={holds}")
+                page = sides[::-1] if width > height else sides
+                scale, _same_scale, left, bottom = matrix(pdf)
+                self.check(f"on {word}, a {holds}: the page lies as the chart does, the chart in its middle, half an inch or more around it",
+                           near(box(pdf), page) and near((2 * left + width * scale, 2 * bottom + height * scale), page) and abs(min(left, bottom) - 36) < 0.02, (box(pdf), matrix(pdf)))
+        text = b" Tf" in _unpacked(plain)
+        pictures = list(pdf_files.pictures_in(self.file(".pdf", "pdf-holds=picture")))
+        self.check("a PDF that holds a drawing has text and no picture, one that holds a picture the drawn dots", text and not list(pdf_files.pictures_in(plain))
+                   and len(pictures) == 1 and pictures[0].tobytes() == self.drawn.tobytes())
+        clear = self.file(".pdf", "pdf-holds=picture,background=transparent,picture-scale=1.5")
+        self.check("a transparent one of more dots: its own mask, its page the same", b"/SMask" in clear and near(box(clear), (width, height))
+                   and next(pdf_files.pictures_in(clear)).size == (round(self.drawn.width * 1.5), round(self.drawn.height * 1.5)))
+
+    # -- the watermark ----------------------------------------------------
+
+    def seen(self) -> None:
+        """The watermark visible: what of the picture it changes."""
+        drawn = np.asarray(self.drawn, dtype=int)
+        frame = self.figure.axes[0].get_position()
+        rows, columns = np.indices(drawn.shape[:2])
+        across, up = columns / drawn.shape[1], 1 - rows / drawn.shape[0]
+
+        def changed(text: str) -> np.ndarray:
+            made = np.asarray(_dots(self.file(".png", f"watermark=Draft,{text}")).convert("RGB"), dtype=int)
+            differs = (made != drawn).any(axis=2)
+            wrong.extend([text] if (made > drawn + 1).any() or (drawn - made)[drawn.max(axis=2) < 10].max() > 1 else [])  # 1: rounded otherwise
+            return differs
+
+        wrong: list[str] = []
+        wanted_there = {  # by the middle of what differs, as a share of the frame
+            "left": lambda x, _y: x < 0.35, "right": lambda x, _y: x > 0.65, "top": lambda _x, y: y > 0.65, "bottom": lambda _x, y: y < 0.35,
+            "centre": lambda x, y: abs(x - 0.5) < 0.1 and abs(y - 0.5) < 0.1,
+        }
+        for place in ("centre", "top-left", "top-right", "bottom-left", "bottom-right"):
+            differs = changed(f"watermark-place={place},watermark-size=60,watermark-angle=0")
+            x, y = ((across[differs].mean() - frame.x0) / frame.width, (up[differs].mean() - frame.y0) / frame.height)
+            inside = ((across[differs] >= frame.x0) & (across[differs] <= frame.x1) & (up[differs] >= frame.y0) & (up[differs] <= frame.y1)).all()
+
+            wanted = all(wanted_there[word](x, y) for word in place.split("-"))
+            self.check(f"a watermark, {place}: there, inside the frame, and nowhere else", wanted and inside and 0.001 < differs.mean() < 0.05, (x, y, inside, differs.mean()))
+        repeated = changed("watermark-place=repeated,watermark-size=40")
+        halves = [half.mean() for part in np.array_split(repeated, 2) for half in np.array_split(part, 2, axis=1)]
+        self.check("repeated: in every quarter of the picture", min(halves) > 0.01, halves)
+        shares = {size: changed(f"watermark-size={size}").mean() for size in (8, 60, 400)}
+        self.check("its size: more dots for more points", 0 < shares[8] < shares[60] < shares[400], shares)
+        shades = {strength: int((drawn - np.asarray(_dots(self.file(".png", f"watermark=Draft,watermark-strength={strength}")).convert("RGB"), dtype=int)).max())
+                  for strength in (1, 15, 100)}
+        self.check("its strength: 1 % hardly darker than the ground, 100 % black", shades[1] in (2, 3) and 36 <= shades[15] <= 40 and shades[100] == 255, shades)
+        fonts = [changed(f"watermark-font={font}").tobytes() for font in ("sans", "bold", "serif", "mono")]
+        self.check("four fonts, four pictures", len(set(fonts)) == 4)
+        shapes = {}
+        for angle in (-90, 0, 90):
+            ys, xs = np.nonzero(changed(f"watermark-angle={angle}"))
+            shapes[angle] = float(np.ptp(ys) / np.ptp(xs))
+        self.check("turned: wide at 0, tall at 90 either way", shapes[0] < 0.6 and shapes[90] > 1.6 and shapes[-90] > 1.6, shapes)
+        self.check("nothing drawn is hidden: what is black stays black, and nothing is paler", not wrong, wrong)
+        differs = changed("watermark-angle=0,watermark=" + "Wide%20" * 39 + "x")
+        self.check("a text of the most letters is drawn small enough to stay in the frame",
+                   differs.any() and (across[differs] >= frame.x0).all() and (across[differs] <= frame.x1).all())
+        for extension in PICTURES:
+            self.check(f"{extension}: the watermark in it too, and in none of what it says", self.file(extension, "watermark=Draft") != self.file(extension)
+                       and file_reader.held_in(self.file(extension, "watermark=Draft")).about.mark == "")
+
+    def hidden(self) -> None:
+        """The watermark hidden: found where it is, and only there."""
+        written = settings.by_name("watermark").written(SIGNED)
+        for extension in PICTURES:
+            for shows in ("properties", "pixels", "both"):
+                held = self.held(extension, f"watermark={written},watermark-shows={shows}")
+                faint = [file_reader.watermark.faint_words_in(picture) is not None for picture in held.pictures]
+                in_picture = held.unseen == SIGNED if extension in (".pdf", ".svg") else faint == [True]
+                none_in_picture = held.unseen == "" and not any(faint)
+                self.check(f"{extension}, hidden in {shows}: found there and only there", held.about.mark == (SIGNED if shows != "pixels" else "")
+                           and (in_picture if shows != "properties" else none_in_picture), (held.about.mark, held.unseen, faint))
+        for text, extension in (("pdf-holds=picture", ".pdf"), ("background=transparent", ".png"), ("picture-scale=2", ".png"),
+                                ("pdf-holds=picture,background=transparent", ".pdf")):
+            held = self.held(extension, f"watermark={written},watermark-shows=pixels,{text}")
+            self.check(f"{extension}, {text}: the faint words found", len(held.pictures) == 1 and file_reader.watermark.faint_words_in(held.pictures[0]) is not None)
+        marked = _dots(self.file(".png", "watermark=Draft,watermark-shows=pixels")).convert("RGB")
+        apart = np.asarray(self.drawn, dtype=int) - np.asarray(marked, dtype=int)
+        self.check("faint: two steps less blue, no more, and nothing else",
+                   set(np.unique(apart[..., 2])) <= {0, 1, 2} and not apart[..., :2].any() and (apart[..., 2] == 2).mean() > 0.05, np.unique(apart).tolist())
+        for quality in (50, 95):
+            jpg = _dots(self.file(".jpg", f"watermark=Draft,watermark-shows=pixels,jpg-quality={quality}"))
+            self.check(f"in a JPG saved at {quality}: found", file_reader.watermark.faint_words_in(jpg) is not None)
+        for name, transform in TRANSFORMED.items():
+            found = [file_reader.watermark.faint_words_in(transform(picture)) is not None for picture in (marked, self.drawn)]
+            self.check(f"after {name}: found, and none in one without them", found == [True, False], found)
+
+    # -- what a file says -------------------------------------------------
+
+    def properties(self) -> None:
+        check = self.check
+        line = file_properties.command_line(self.config)
+        again = cli.parse_args(["--no-gui", *line.split()[2:]])
+        check("the command line in a file draws the same chart, dot for dot", png_bytes_of(again, self.key) == self.png, line)
+        every = ("file-title=A%20title%20%C3%A9,file-author=%C3%89.%20%D0%96,file-comment=A%20%28remark%29%20%5C%20%3Cof%3E%20mine%2C%20%26%20more,"
+                 "file-time=in")
+        nothing = "file-title=none,file-program=out,file-sources=out,file-line=out"
+        others = re.compile(rb"RatesPlot|ratesplot\.py|matplotlib|openpyxl|Microsoft Excel|xmpmeta|<metadata>|CreationDate|/Producer|Exif|dcterms:(?:created|modified)", re.I)
+        wanted = {"title": "A title é", "author": "É. Ж", "comment": "A (remark) \\ <of> mine, & more", "program": f"RatesPlot {version_text()}", "line": line,
+                  "sources": export.sources_of(self.figure, self.config, self.key)}
+        wanted["sources"] = wanted["sources"][:1].upper() + wanted["sources"][1:]
+        for extension in (*PICTURES, ".xlsx"):
+            data = self.file(extension, every)
+            held = file_reader.held_in(data)
+            said = {name: getattr(held.about, name) for name in wanted}
+            check(f"{extension}: each item as asked, the time in UTC, and nothing else",
+                  said == wanted and re.fullmatch(r"20\d\d-\d\d-\d\dT\d\d:\d\d:\d\dZ", held.about.time) and not held.others, (said, held.about.time, held.others))
+            plain = self.plain(extension, data)
+            check(f"{extension}: and in its plain fields {', '.join(plain)}", plain and all(plain[name] == wanted[name] for name in plain), plain)
+            if extension != ".xlsx":
+                packet = file_properties.read_packet(data)
+                check(f"{extension}: the packet has every one", {name: getattr(packet, name) for name in wanted} == wanted, packet)
+            for name in ("program", "sources", "line"):
+                left = file_reader.held_in(self.file(extension, f"file-{name}=out")).about
+                rest = all(getattr(left, other) == wanted[other] for other in ("program", "sources", "line") if other != name)
+                check(f"{extension}: {name} left out, the rest there", getattr(left, name) == "" and left.title and rest, left)
+            left = file_reader.held_in(self.file(extension, "file-title=none")).about
+            check(f"{extension}: no title", left.title == "" and left.program)
+            silent = self.file(extension, nothing)
+            check(f"{extension}: with every item out it says nothing, nor what wrote it", not (found := others.findall(_unpacked(silent))) and not file_reader.held_in(silent).about, found)
+            check(f"{extension}: the same twice, no time in it", self.file(extension) == self.file(extension) and self.held(extension).about.time == "")
+        check("its own title by default", self.held(".png").about.title == self.figure._suptitle.get_text())
+        check("a CSV has none", self.file(".csv", every) == self.file(".csv"))
+        marked = file_properties.command_line(self.config.saved_with(settings.parse_settings("watermark=Secret,watermark-shows=both,file-author=B")))
+        check("the line has none of the saved files' settings, a hidden watermark's words least of all", marked == line, marked)
+
+    def plain(self, extension: str, data: bytes) -> dict[str, str]:
+        """The items a file has in its plain fields, read without the program's reader where another can."""
+        if extension == ".png":
+            text = Image.open(io.BytesIO(data)).text
+            return {name: str(text.get(file_properties.PNG_NAMES[name], "")) for name in ("title", "author", "comment", "program", "sources", "line")}
+        if extension == ".jpg":
+            exif, base = Image.open(io.BytesIO(data)).getexif(), ExifTags.Base
+            wide = {"title": base.XPTitle, "author": base.XPAuthor, "comment": base.XPComment}
+            return {name: exif[tag].decode("utf-16-le").rstrip("\0") for name, tag in wide.items()} | {"program": exif[base.Software]}
+        if extension == ".pdf":
+            held = pdf_files.read_properties(data)
+            return {name: held.get(label, "") for name, label in file_properties.PDF_NAMES.items() if name not in ("time", "mark")}
+        if extension == ".xlsx":
+            from openpyxl import load_workbook
+
+            book = load_workbook(io.BytesIO(data))
+            own = {prop.name: prop.value for prop in book.custom_doc_props.props}
+            return {"title": book.properties.title, "author": book.properties.creator, "comment": book.properties.description,
+                    "sources": own.get("Sources", ""), "line": own.get("Command line", "")}
+        return {"title": file_properties.read_packet(data).title}  # an SVG has the packet alone
+
+    # -- from the command line --------------------------------------------
+
+    def from_the_line(self) -> None:
+        folder = OUT / f"files_{self.key}"
+        shutil.rmtree(folder, ignore_errors=True)
+        folder.mkdir(parents=True)
+        text = f"watermark={settings.by_name('watermark').written(SIGNED)},watermark-shows=both,file-author=A.%20B.,pdf-page=a4,picture-dpi=300"
+        code = nation_by_key(self.key).codes[0]
+        for extension in (*PICTURES, ".xlsx", ".csv"):
+            for given in ("", text):
+                target = folder / f"{'marked' if given else 'plain'}{extension}"
+                with contextlib.redirect_stdout(io.StringIO()):
+                    cli.main([*self.tokens, *([f"--settings:{given}"] if given else []), f"--save:{target}"])
+                written = target if extension == ".xlsx" else Path(export.per_nation_path(str(target), code))
+                self.check(f"--save:{target.name}: the same file, byte for byte, as made here", written.read_bytes() == self.file(extension, given))
+
+        def asked(path: Path) -> tuple[str, int]:
+            printed, ended = io.StringIO(), 0
+            with contextlib.redirect_stdout(printed):
+                try:
+                    cli.main([f"--about-file:{path}"])
+                except SystemExit as exit_:
+                    ended = exit_.code
+            return printed.getvalue(), ended
+
+        picture = folder / f"marked_{code}.png"
+        said, ended = asked(picture)
+        shown = folder / f"marked_{code}_mark.png"
+        self.check("--about-file: what the file says, its watermark, and where the faint words are shown", ended == 0 and "Author: A. B." in said and SIGNED in said
+                   and "300 dots per inch" in said and f"found. They are shown in {shown}" in said and shown.exists(), said)
+        black = np.asarray(Image.open(shown).convert("L")) == 0
+        self.check("and they are, large and in black", black.mean() > 0.05, black.mean())
+        said, _ended = asked(picture)
+        self.check("asked again: the first picture of them kept, the next numbered", (folder / f"marked_{code}_mark_1.png").exists(), said)
+        said, _ended = asked(folder / f"plain_{code}.png")
+        self.check("a file without: none found, no picture written", "none found" in said and not (folder / f"plain_{code}_mark.png").exists(), said)
+        for name, words in ((folder / "absent.png", "No such file"), (folder / f"plain_{code}.csv", "it is no PNG, JPG, PDF, SVG or XLSX")):
+            said, ended = asked(name)
+            self.check(f"{name.name}: refused in words", ended == 1 and words in said, said)
+        broken = folder / "broken.png"
+        broken.write_bytes(self.png[:200])
+        (folder / "broken.pdf").write_bytes(b"%PDF-1.4\n1 0 obj\n<< /Info 9 0 R")
+        said = [asked(broken), asked(folder / "broken.pdf")]
+        self.check("a broken one: said, and no traceback", said[0][1] == 1 and "can't be read" in said[0][0] and said[1][1] == 0, said)
+
+
+def png_bytes_of(config, key: str) -> bytes:
+    with this_thread_output_to(None):
+        return png_bytes(build_chart(next(chart for chart in CHARTS if chart.key == key), resolve_start(config)))
+
+
+def check_saved_files(check) -> None:
+    """The saved files' settings, each at its least and its most, or each of its words, on a chart; what a file says, on one with sources to name."""
+    wide = SavedCheck(check, [PINNED_END, "--nations:us", "--debt", "--gdp", "--yield", "-s:2005"], "us")
+    print("-- pictures")
+    wide.pictures()
+    print("-- a watermark seen")
+    wide.seen()
+    print("-- a watermark hidden")
+    wide.hidden()
+    print("-- an upright chart's page")
+    upright = SavedCheck(check, [PINNED_END, "--nations:us", "--yield", "-s:2015", "--dimensions:900x1200"], "us")
+    upright.pages(upright.file(".pdf"))
+    print("-- what a file says about itself")
+    named = SavedCheck(check, [PINNED_END, *CASES["in_rates"], "-s:2018"], "in")
+    named.properties()
+    print("-- the same from the command line")
+    upright.from_the_line()
+    for each in (wide, upright, named):
+        check(f"no folder, computer's name or user's in any of {each.made} files", each.made and not each.leaks, each.leaks)
+    source = Path(__file__).read_text(encoding="utf-8").replace("file-{name}=", "file-program= file-sources= file-line=")
+    tried = {name for name in settings.SAVED_FILES if f"{name}=" in source}
+    check("each of the saved files' settings is tried here", tried == settings.SAVED_FILES, settings.SAVED_FILES - tried)
+
+
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--cases", help=f"comma-separated regression cases (default: {','.join(DEFAULT_CASES)})")
@@ -374,8 +764,10 @@ def main(argv: list[str]) -> int:
     parser.add_argument(
         "--synthetic", action="store_true", help="made-up data in each source's format, no network (tools/synthetic_sources.py)"
     )
+    parser.add_argument("--only-files", action="store_true", help="the saved files' settings alone (batch 55)")
+    parser.add_argument("--no-files", action="store_true", help="all but them")
     args = parser.parse_args(argv)
-    cases = tuple(args.cases.split(",")) if args.cases else DEFAULT_CASES
+    cases = () if args.only_files else tuple(args.cases.split(",")) if args.cases else DEFAULT_CASES
     unknown = [name for name in cases if name not in CASES]
     if unknown:
         parser.error(f"unknown case: {', '.join(unknown)}")
@@ -396,10 +788,12 @@ def main(argv: list[str]) -> int:
         print(f"-- {name}: {' '.join(CASES[name]) or '(the defaults)'}")
         for key, figure, config in _drawn([PINNED_END, *CASES[name]]):
             check_chart(check, f"{name} {key}", figure, config, key)
-    for name in SAVE_CASES if not args.cases else ():
+    if not args.cases and not args.no_files:
+        check_saved_files(check)
+    for name in SAVE_CASES if not args.cases and not args.only_files else ():
         print(f"-- --save on {name}: {' '.join(CASES[name]) or '(the defaults)'}")
         check_save(check, name)
-    if not args.cases:
+    if not args.cases and not args.only_files:
         print("-- the comparison's amounts under its own -r, -p and --constant")
         for name in COMPARED_UNITS:
             check_compared_units(check, name)

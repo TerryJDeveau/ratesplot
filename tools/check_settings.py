@@ -6,11 +6,13 @@
   listed: that is what keeps the list whole.
 * The values: each default is the program's own and within its setting's bounds; each fixed rule's value can be read, and
   reading them loads neither front end.
-* The text: each setting's least and most make the round trip through the command line's tokens, the page's address and
-  the choices the window and the page keep; just outside them is refused, in words; a default is never written; the size
-  and the Start stay with their settings (``options.with_settings``), through Reset.
+* The text: each setting's least and most, each of its words, and texts of commas, spaces and other alphabets make the
+  round trip through the command line's tokens, the page's address and the choices the window and the page keep; just
+  outside them is refused, in words; a default is never written; the size and the Start stay with their settings
+  (``options.with_settings``), through Reset.
 * The charts: each setting drawn at its least, its default and its most on a chart it changes. Each is drawn, none is
   blank, and at least one end differs from the default. Drawn with the downloads of the regression set (``--cache``).
+  Those of the saved files draw nothing: ``tools/check_export.py`` saves a file at each of theirs.
 
 Usage (from the project root)::
 
@@ -79,6 +81,7 @@ DRAWN_ON = {
 }
 
 results: list[bool] = []
+TRICKY = "Draft, copy = 50 % + é “x” ¥"
 
 
 def check(label: str, condition: bool, detail: object = "") -> None:
@@ -95,8 +98,21 @@ def ends(setting: settings.Setting) -> tuple[str, str]:
     return f"{setting.least:.10g}", f"{setting.most:.10g}"
 
 
+def tried(setting: settings.Setting) -> tuple[str, ...]:
+    """The values of a setting that its text is tried with, as they are typed."""
+    if setting.kind == settings.CHOICE:
+        return tuple(word for word, _caption in setting.choices)
+    if setting.kind == settings.TEXT:
+        return "x", TRICKY, "%41 100%", "~a.b_c-d", "Ж" * int(setting.most), *(word for word, _caption in setting.choices)
+    return ends(setting)
+
+
 def refused_text(setting: settings.Setting) -> tuple[str, ...]:
     """Values just outside, and no values at all."""
+    if setting.kind == settings.CHOICE:
+        return "loud", "2", "-"
+    if setting.kind == settings.TEXT:
+        return "x" * (int(setting.most) + 1), "a%0Ab", "%00", "%FF", "%20"
     if setting.kind == settings.SIZE:
         return f"{MIN_CANVAS_PX - 1}x{MIN_CANVAS_PX}", f"{MAX_CANVAS_PX}x{MAX_CANVAS_PX + 1}", "60000x45000", "large"
     if setting.kind == settings.DATE:
@@ -120,7 +136,7 @@ def check_lists() -> None:
     constants = list(settings.numeric_constants())
     fixed = [rule.where for group in settings.FIXED for rule in group.rules]
     listed = [setting.where for setting in settings.SETTINGS] + fixed + list(settings.left_out())
-    other_kinds = {setting.where for setting in settings.SETTINGS if setting.kind == settings.DATE}  # dates, no numbers
+    other_kinds = {setting.where for setting in settings.SETTINGS if setting.kind in (settings.DATE, settings.CHOICE, settings.TEXT)}  # no numbers
     check(f"each of the {len(constants)} constants is listed", set(constants) <= set(listed), sorted(set(constants) - set(listed)))
     check("nothing listed is gone", set(listed) <= set(constants) | other_kinds, sorted(set(listed) - set(constants) - other_kinds))
     check("nothing is listed twice", len(listed) == len(set(listed)), sorted({each for each in listed if listed.count(each) > 1}))
@@ -138,8 +154,9 @@ def check_lists() -> None:
     page = help_text(settings.SETTINGS_TOPIC)
     check("the help page has each setting and each group", all(f"`{setting.name}`" in page for setting in settings.SETTINGS)
           and all(group.title in page for group in settings.FIXED))
-    check("a chart is named here for each setting", set(DRAWN_ON) == {setting.name for setting in settings.SETTINGS},
-          set(DRAWN_ON) ^ {setting.name for setting in settings.SETTINGS})
+    drawn_by = {setting.name for setting in settings.SETTINGS if not setting.saves}
+    check("a chart is named here for each setting but the saved files'", set(DRAWN_ON) == drawn_by, set(DRAWN_ON) ^ drawn_by)
+    check("each group is the saved files' or none of it is", all(len({setting.saves for setting in members}) == 1 for members in settings.groups().values()))
 
 
 def same(value: object, other: object) -> bool:
@@ -155,17 +172,18 @@ def check_text() -> None:
               same(plain.setting(name), setting.default) and setting.parse(setting.default_text) == setting.default_shown)
         check(f"{name}: at its default nothing is written", refusal(f"--settings:{name}={setting.default_text}") == ""
               and parse_args([f"--settings:{name}={setting.default_text}"]).settings == ())
-        for text in ends(setting):
-            given = f"--settings:{name}={text}"
+        for text in tried(setting):
+            given = f"--settings:{name}={setting.written(setting.parse(text))}"
             config = parse_args([given])
             tokens = command_line_tokens(*choices_from_config(config))
-            address = urllib.parse.parse_qs(urllib.parse.urlsplit(chart_link("https://example.org/", tokens)).query)["chart"][0]
+            address = urllib.parse.parse_qs(urllib.parse.urlsplit(chart_link("https://example.org/", tokens)).query, keep_blank_values=True)["chart"][0]
             from_address = config_from_choices(*sort_tokens(address.split())[:2])
             payloads, flags, _unmatched, _misspelled = sort_tokens([given])
             kept, _notes = starting_choices(config, payloads, flags, {})
             window = config_from_choices({key: value for key, value in kept[0].items() if value.strip()}, kept[1])
-            check(f"{name}={text}: the line, the address and the choices kept say the same",
-                  tokens == [given] and from_address == config and window.settings == config.settings
+            check(f"{name}={text[:40]}: the line, the address and the choices kept say the same",
+                  tokens == ([] if text == setting.default_text else [given]) and from_address == config and window.settings == config.settings
+                  and config.settings == (() if text == setting.default_text else ((name, setting.parse(text)),))
                   and (window.width_px, window.height_px) == (config.width_px, config.height_px), (tokens, address))
         refusals = {text: refusal(f"--settings:{name}={text}") for text in refused_text(setting)}
         check(f"{name}: refused outside, in words", all(name in why and setting.range_text in why for why in refusals.values()), refusals)
@@ -175,6 +193,20 @@ def check_text() -> None:
     check("a name there is none of is refused", "no setting is called" in refusal("--settings:colour=1"))
     check("no value is refused", all("NAME=VALUE" in refusal(f"--settings:{text}") for text in ("", "size", "size=", "=5", "size=1600x1200,")))
     check("none is no setting", parse_args(["--settings:none"]) == parse_args([]))
+
+    print("-- words and texts")
+    mark = settings.by_name("watermark")
+    check("a text holds no comma, space, plus or equals sign as it is written, and is read back", (written := mark.written(TRICKY)) == urllib.parse.quote(TRICKY)
+          and not set(written) & set(", +=") and settings.parse_settings(f"watermark={written},title-size=30") == (("title-size", 30.0), ("watermark", TRICKY)), written)
+    check("typed as it is on a line, where it has no comma", parse_args(["--settings:watermark=Draft copy + 50 %"]).setting("watermark") == "Draft copy + 50 %")
+    check("in the window and on the page a text is typed as it is", settings.with_setting("", "watermark", TRICKY) == f"watermark={mark.written(TRICKY)}"
+          and settings.with_setting("title-size=30", "watermark", " None ") == "title-size=30" and settings.with_setting("", "file-title", "NONE") == "file-title=none")
+    check("a word in either case, or a leading part no other has", parse_args(["--set:watermark-pl=TOP_LEFT,pdf-page=let"]).settings
+          == (("pdf-page", "letter"), ("watermark-place", "top-left")), parse_args(["--set:watermark-pl=TOP_LEFT,pdf-page=let"]).settings)
+    check("a part two words share is refused", "watermark-place takes" in refusal("--settings:watermark-place=top"), refusal("--settings:watermark-place=top"))
+    drawn_with, now = parse_args(["--settings:title-size=30,file-author=A"]), settings.parse_settings("title-size=20,watermark=Draft")
+    check("the saved files' settings change no chart, and are taken as they are at the save", drawn_with.same_chart(parse_args(["--settings:title-size=30,watermark=B"]))
+          and drawn_with.saved_with(now).settings == (("title-size", 30.0), ("watermark", "Draft")), drawn_with.saved_with(now).settings)
 
 
 def check_choices() -> None:
@@ -263,7 +295,7 @@ def main() -> int:
         check_text()
         check_choices()
     regress_charts.install_disk_cache(http, args.cache or ROOT / "out" / "download_cache")
-    check_drawn(side_by_side.part_of([setting.name for setting in settings.SETTINGS], args.part))
+    check_drawn(side_by_side.part_of(list(DRAWN_ON), args.part))
     print(f"{sum(results)} of {len(results)} checks passed")
     return 0 if all(results) else 1
 

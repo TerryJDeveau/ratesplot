@@ -604,6 +604,15 @@ CASES: list[list[str]] = [
     # Its public sector's debt (decision 274): beside general government's, alone, refused for a nation without it, its own only.
     ["--na:mx", "--agg:public"], ["--na:mx", "--mx:agg:gross,public"], ["--na:mx", "--mx:agg:imf"], ["--na:us,mx", "--us:agg:public"], ["--na:cn", "--cn:agg:public"],
     ["--na:cn,mx", "--agg:gross,imf,public"], ["--agg:public"],
+    # Batch 55, 10.15 (decisions 278 to 281): the saved files' settings: a word, in either case or a leading part, another
+    # refused; a text, its commas and spaces encoded or typed as they are, "none" no text, too long or of two lines refused.
+    ["--set:png-compression=0"], ["--set:png-compression=10"], ["--set:jpg-q=49"], ["--set:picture-scale=1.5,picture-dpi=300"], ["--set:pdf-page=A4"],
+    ["--set:pdf-page=let,pdf-holds=pic"], ["--set:pdf-page=legal"], ["--set:background=t"], ["--set:watermark=Draft"], ["--set:watermark=NONE"],
+    ["--set:watermark=Draft%2C%20copy%20%3D%2050%20%25"], ["--set:watermark=50 % off"], ["--set:watermark=Draft, copy"], ["--set:watermark=a%0Ab"],
+    ["--set:watermark=" + "x" * 201], ["--set:watermark-place=top"], ["--set:watermark-place=TOP_LEFT", "--set:watermark-sh=b"], ["--set:file-title=own"],
+    ["--set:file-title=none,file-author=A.%20B.,file-time=in"], ["--set:file=out"],
+    # And --about-file:FILE, at least "ab".
+    ["--about-file:rates_us.png"], ["--ab:C:/charts/rates us.pdf"], ["--about-file:"], ["--about-file"], ["--a:x.png"], ["--us:ab:x.png"], ["--no-about-file"],
 ]
 
 

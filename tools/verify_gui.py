@@ -100,6 +100,7 @@ from matplotlib.backends.backend_agg import FigureCanvasAgg  # noqa: E402
 from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg  # noqa: E402
 from matplotlib.figure import Figure  # noqa: E402
 from matplotlib.text import Text  # noqa: E402
+from PIL import Image  # noqa: E402
 
 import side_by_side  # noqa: E402
 import synthetic_sources  # noqa: E402
@@ -834,7 +835,7 @@ def check_export(check: Check) -> None:
               and asked.get("initialfile") == frontend.saved_png_name("us", drawn).removesuffix(".png")
               and asked.get("defaultextension") == ".png",
               {k: v for k, v in asked.items() if k not in ("parent", "typevariable")})
-        check("PNG: the extension added, the bytes drawn", written.with_suffix(".png").read_bytes() == app.pngs["us"]
+        check("PNG: the extension added, the dots drawn", same_dots(written.with_suffix(".png").read_bytes(), app.pngs["us"])
               if written.with_suffix(".png").exists() else False, sorted(p.name for p in folder.iterdir()))
         check("the status line says where", "chart_png.png" in app.status.get(), app.status.get())
         starts = {"JPG image": b"\xff\xd8\xff", "PDF document": b"%PDF", "SVG drawing": b"<?xml"}
@@ -876,17 +877,54 @@ def check_export(check: Check) -> None:
             check("while drawing: a PDF refused, the status line says why",
                   not (folder / "drawing_pdf.pdf").exists() and "being drawn" in app.status.get(), app.status.get())
             export("PNG image", "drawing_png")
-            check("while drawing: a PNG written (the bytes drawn)", (folder / "drawing_png.png").exists())
+            export("JPG image", "drawing_jpg")
+            check("while drawing: a PNG and a JPG written (the dots drawn)", (folder / "drawing_png.png").exists() and (folder / "drawing_jpg.jpg").exists())
+            with app_setting(app, "picture-scale=1.5"):
+                export("PNG image", "drawing_large")
+                check("while drawing: a PNG that has to be drawn again refused", not (folder / "drawing_large.png").exists() and "being drawn" in app.status.get(), app.status.get())
             export("CSV, comma-separated", "drawing_csv")
             check("while drawing: the data written", (folder / "drawing_csv.csv").exists())
         finally:
             app.rendering = False
+        # The saved files' settings (batch 55), as they are at the save: the file is the one --save writes with them.
+        drawn_before = drawings(w)
+        with app_setting(app, "pdf-page=a4,watermark=Draft%2C%20copy%20%3D%2050%20%25,watermark-shows=both,file-author=A.%20B."):
+            tokens = w.command_tokens()
+            check("the saved files' settings on the line, and nothing drawn for them", any(token.startswith("--settings:pdf-page=a4,watermark=Draft%2C") for token in tokens)
+                  and drawings(w) == drawn_before, tokens)
+            for caption, extension, every in gui.EXPORT_CHOICES:
+                written = export(caption, f"set_{'all' if every else 'one'}{extension}")
+                target = folder / f"line{'_one' if extension == '.xlsx' and not every else ''}{extension}"
+                with contextlib.redirect_stdout(io.StringIO()):
+                    cli.main([*(token if every or not token.startswith("--na") else "--na:us" for token in tokens), f"--save:{target}"])
+                saved = target if extension == ".xlsx" else folder / f"line_us{extension}"
+                same = written.read_bytes() == saved.read_bytes()
+                if extension == ".xlsx" and not every:  # its command line names both nations, --save's the one
+                    same = [row for row in load_workbook(written)["United States"].values] == [row for row in load_workbook(saved)["United States"].values]
+                check(f"{caption}: the file --save writes, byte for byte", same)
         # Unticking a nation hides its tab: XLSX-global then holds the charts shown.
         w.tick("cdn", False)
         w.settle()
         export("XLSX-global workbook, every chart", "shown_only")
         book = load_workbook(folder / "shown_only.xlsx")
         check("a nation unticked: XLSX-global without it", book.sheetnames == ["United States"], book.sheetnames)
+
+
+def same_dots(one: bytes, other: bytes) -> bool:
+    """Whether two pictures are the same, dot for dot, however they are packed."""
+    first, second = (Image.open(io.BytesIO(each)).convert("RGBA") for each in (one, other))
+    return first.size == second.size and first.tobytes() == second.tobytes()
+
+
+@contextlib.contextmanager
+def app_setting(app, text: str):
+    """The settings of ``text`` in force in the window meanwhile, as its Settings put them."""
+    before = app.payload_vars["settings"].get()
+    app._put_settings(text)
+    try:
+        yield
+    finally:
+        app._put_settings(before)
 
 
 def check_tabs(check: Check) -> None:
@@ -2749,24 +2787,24 @@ def check_batch33(check: Check) -> None:
             numbered = folder / f"{stem}_1.png"
             first = save(app._export_chart)
             check("Export chart: the chart's name offered where no file has it, and written",
-                  first.get("initialfile") == stem and chart.read_bytes() == app.pngs["cdn"], first.get("initialfile"))
+                  first.get("initialfile") == stem and same_dots(chart.read_bytes(), app.pngs["cdn"]), first.get("initialfile"))
             check("the status line names the file", app.status.get() == f"Exported {chart.as_posix()}"
                   or app.status.get() == f"Exported {chart}", app.status.get())
             second = save(app._export_chart, chart.name)
             check("again: the next name offered (the window's own file there), the same name picked: replaced, no _1",
-                  second.get("initialfile") == f"{stem}_1" and not numbered.exists() and chart.read_bytes() == app.pngs["cdn"],
+                  second.get("initialfile") == f"{stem}_1" and not numbered.exists() and same_dots(chart.read_bytes(), app.pngs["cdn"]),
                   (second.get("initialfile"), sorted(path.name for path in folder.iterdir())))
             theirs = folder / "theirs.png"
             theirs.write_bytes(b"another program's")
             save(app._export_chart, theirs.name)
-            check("a file already there, picked (Windows asked first): replaced", theirs.read_bytes() == app.pngs["cdn"])
+            check("a file already there, picked (Windows asked first): replaced", same_dots(theirs.read_bytes(), app.pngs["cdn"]))
             held = open(chart, "rb")  # Python opens without sharing deletion: Windows refuses to replace it
             try:
                 save(app._export_chart, chart.name)
             finally:
                 held.close()
             status = app.status.get()
-            check("a file held: left as it was, the chart written as _1", numbered.exists() and numbered.read_bytes() == app.pngs["cdn"],
+            check("a file held: left as it was, the chart written as _1", numbered.exists() and same_dots(numbered.read_bytes(), app.pngs["cdn"]),
                   sorted(path.name for path in folder.iterdir()))
             check("the status line says so, and names _1", status.startswith("Held by another program:") and numbered.name in status, status)
             check("the message log too", "Held by another program:" in app.log.get("1.0", "end-1c"))
@@ -4776,6 +4814,34 @@ def check_batch516(check: Check) -> None:
               [text.get_text() for text in w.app.figures["uk"][0].texts])
 
 
+def check_file_asked(check: Check, w: Window) -> None:
+    """10.15: "What does a file hold?", the button of the Settings window: what a saved file says, and where its faint words are shown."""
+    from ratesplot import saved_files, settings
+
+    app = w.app
+    folder = Path(SCRATCH_APPDATA) / "asked"
+    folder.mkdir(exist_ok=True)
+    figure, drawn = app.figures["us"]
+    config = drawn.saved_with(settings.parse_settings("watermark=Draft,watermark-shows=both,file-author=A.%20B."))
+    (folder / "a.png").write_bytes(saved_files.file_bytes(".png", [saved_files.SavedChart(figure, app.pngs["us"], config, "us", "United States")]))
+    (folder / "a.csv").write_text("a,b", encoding="utf-8")
+    dialog = gui.filedialog.askopenfilename
+    try:
+        for name, words in (("a.png", ("Author: A. B.", "hidden in the properties: Draft", f"shown in {folder / 'a_mark.png'}")), ("a.csv", ("it is no PNG",)), ("", ())):
+            gui.filedialog.askopenfilename = lambda **_kwargs: str(folder / name) if name else ""  # noqa: B023 - called at once
+            app.said_window = None
+            app.settings_window.reader.invoke()
+            w.pump()
+            said = "" if app.said_window is None else next(each for each in all_widgets(app.said_window) if each.winfo_class() == "Text").get("1.0", "end")
+            check(f"What does a file hold? {name or '(cancelled)'}: {'said in a window of its own' if words else 'nothing'}",
+                  all(each in said for each in words) and bool(said) == bool(words), said)
+            if app.said_window is not None:
+                app.said_window.destroy()
+        check("the faint words' picture is there", (folder / "a_mark.png").exists())
+    finally:
+        gui.filedialog.askopenfilename = dialog
+
+
 def check_settings(check: Check) -> None:
     """Batch 55: the program's own rules in a window of their own: each with its default, taken, refused in words, put back; the fixed ones in grey."""
     from ratesplot import settings
@@ -4789,8 +4855,12 @@ def check_settings(check: Check) -> None:
         check("a click opens its window, a row for each setting", shown is not None and shown.open
               and set(shown.rows) == {setting.name for setting in settings.SETTINGS}, shown and sorted(shown.rows))
         rows = shown.rows
+        lists = {name: row for name, row in rows.items() if row.setting.kind == settings.CHOICE}
         check("each box blank, its default in grey, its way back greyed", all(
-            row.text.get() == "" and row.hint.text == row.setting.default_text and row.default.instate(["disabled"]) for row in rows.values()))
+            row.text.get() == "" and row.hint.text == row.setting.default_caption and row.default.instate(["disabled"]) for name, row in rows.items() if name not in lists))
+        check("one of a few words a list of their captions, its default in grey", lists and all(
+            list(row.entry.cget("values")) == [caption for _word, caption in row.setting.choices] and row.text.get() == row.setting.default_caption
+            and str(row.entry.cget("state")) == "readonly" and str(row.entry.cget("style")) == "Default.TCombobox" and row.default.instate(["disabled"]) for row in lists.values()))
         check("nothing to put back", shown.all_defaults.instate(["disabled"]))
         app.settings_button.invoke()
         check("a second click: the same window", app.settings_window is shown)
@@ -4815,6 +4885,21 @@ def check_settings(check: Check) -> None:
               "from 14 to 48" in rows["title-size"].refusal.cget("text") and rows["title-size"].refusal.winfo_manager() == "grid"
               and str(rows["title-size"].entry.cget("style")) == "Error.TEntry" and w.text("settings") == "segment-width=20" and drawings(w) == drawn,
               (rows["title-size"].refusal.cget("text"), w.text("settings")))
+        # The saved files' (10.15): a list picked from, a text typed; nothing is drawn for them.
+        rows["watermark-shows"].text.set("hidden in both")
+        rows["watermark-shows"].entry.event_generate("<<ComboboxSelected>>")
+        typed("watermark", "Draft, copy = 50 % + é “x” ¥")
+        w.pump()
+        check("a word picked and a text typed: in force, written so that a link holds them, nothing drawn", settings.settings_in(w.text("settings"))
+              == (("segment-width", 20.0), ("watermark", "Draft, copy = 50 % + é “x” ¥"), ("watermark-shows", "both")) and drawings(w) == drawn
+              and rows["watermark-shows"].default.instate(["!disabled"]) and str(rows["watermark-shows"].entry.cget("style")) == "TCombobox"
+              and rows["watermark"].text.get() == "Draft, copy = 50 % + é “x” ¥", (w.text("settings"), drawings(w), drawn))
+        rows["watermark-shows"].to_default()
+        rows["watermark"].to_default()
+        root.update()
+        check("back at their defaults", w.text("settings") == "segment-width=20" and rows["watermark-shows"].text.get() == "visible"
+              and str(rows["watermark-shows"].entry.cget("style")) == "Default.TCombobox" and rows["watermark"].text.get() == "", w.text("settings"))
+        check_file_asked(check, w)
         typed("title-size", "24")
         root.update()
         check("the default typed: blank again, the refusal gone", rows["title-size"].text.get() == "" and not rows["title-size"].refusal.winfo_manager())
