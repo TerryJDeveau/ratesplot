@@ -513,6 +513,7 @@ def check_record(check) -> None:
         downloads.requests.extend([("uk", a1, 1.5), ("uk", a2, 1.5)])
         fixed._step_began -= 3.2  # the first pass: 3.2 s, its turn come at once
         fixed._turn_at -= 3.2
+        fixed._pass_began -= 3.2
         fixed.start_ended()
         fixed.chart_begun("uk")
         fixed._step_began -= 1.1
@@ -640,7 +641,7 @@ class _Stand:
         self.chart_lines = web.hover.chart_lines
 
     def __enter__(self) -> _Stand:
-        web.resolve_start = lambda config: config
+        web.resolve_start = lambda config, front=None: config
         web.png_bytes = lambda figure: b"png"
         web.ChartGeometry = SimpleNamespace(from_figure=lambda figure, drawn: None)
         web.hover.chart_lines = lambda figure: None
@@ -694,8 +695,9 @@ def check_line_of_drawings(check) -> None:
         check("three in the line, in the order asked", web._DRAWINGS == [first, second, third])
         time.sleep(0.15)
         check("the second and third wait", stand.began == ["1000:cdn"], stand.began)
-        own = [each.wait.own_remaining() for each in (first, second, third)]
-        check("what is ahead counted, each drawing once", abs(third.wait.remaining() - sum(own)) < 0.1 and abs(second.wait.remaining() - sum(own[:2])) < 0.1, (third.wait.remaining(), own))
+        own = [each.wait.before_next() for each in (first, second, third)]  # to each one's front chart, after which it steps aside (54.39)
+        check("what is ahead counted, each drawing once, to its front chart", abs(third.wait.remaining() - sum(own)) < 0.1
+              and abs(second.wait.remaining() - sum(own[:2])) < 0.1 and own[1] < second.wait.own_remaining(), (third.wait.remaining(), own))
         third.stopped.set()
         check("a stopped one leaves the line before its turn", _until(lambda: third.done.is_set()) and third not in web._DRAWINGS, web._DRAWINGS)
         stand.gate.set()

@@ -126,6 +126,7 @@ from .changes import (
     to_ttm_change,
     value_at,
 )
+from .console import this_thread_output_to
 from .endlabels import ValueFormatter
 from .config import (
     CANVAS_DPI,
@@ -411,6 +412,17 @@ def compared_fx_reference(config: PlotConfig) -> str:
     return config.master_in_effect or COMPARE_DEFAULT_CURRENCY
 
 
+def drawn_from(config: PlotConfig) -> tuple:
+    """What the comparison chart of ``config``, its dates found, is drawn from, for two drawings to be compared (54.39, ``redraw.basis``).
+
+    Every nation's settings for it (``solo_config``, which leaves out the
+    nations' own choices, limits and curves), Start (``solo_config`` moves it
+    under --ttm), and the two currencies that hang on the choices left out.
+    """
+    units = with_compared_units(config)
+    return solo_config(units), config.start, compared_currency(config), compared_fx_reference(units)
+
+
 def _in_currency(solo: PlotConfig, nation: Nation, currency: str, *, by_date: bool = False) -> PlotConfig | None:
     """``solo`` with nation ``nation``'s amounts converted to ``currency`` at the End's rate (``fx.rate``), as batch 30's master currency is, or with ``by_date`` (--no-end-rates, 54.18) each at its own date's; None where no rate is known.
 
@@ -482,9 +494,8 @@ def draw_compare(ax_yield: Axes, config: PlotConfig) -> None:
             shares = False
     per_date = shares and kind == "amount" and not solo.constant_prices
 
-    def draw_one(country: Country, macro_axis: Axes) -> _Drawn | None:
-        """One nation's curve of the measure, drawn, coloured and named for it; None, with a note, where it has none."""
-        nonlocal price_base, extra_axis
+    def prepare_one(country: Country) -> tuple[PlotConfig, tuple] | None:
+        """One nation's settings and what ``Country.prepare`` returns for them; None, with a note, where it has no such curve."""
         nation = nation_by_key(country.key)
         if kind == "yield" and measure in MADE_UP_TERMS and not offers(nation.key, measure, compared=True):
             why = why_not_offered(nation.key, measure, compared=True)
@@ -507,13 +518,47 @@ def draw_compare(ax_yield: Axes, config: PlotConfig) -> None:
             # Its own headline term alone: another nation's may be one of its bands too (France's over 10 years is Germany's).
             own = replace(own, mortgage_terms=(COMPARE_MORTGAGE_TERMS[nation.key][0],))
         try:
-            yields, macro, rates = country.prepare(own)
+            return own, country.prepare(own)
         except Exception as exc:  # that nation alone; the others are drawn
             why, trace = http.not_drawn(exc)
             if trace is not None:
                 print(trace)
             print(f"  Warning: {nation.name} is left off the comparison: {why}")
             return None
+
+    prepared: dict[str, tuple[list[str], tuple[PlotConfig, tuple] | None]] = {}
+
+    def prepare_side_by_side(countries: list[Country]) -> None:
+        """Prepare the nations at once, a thread each (54.39): this chart may be the first drawn, no other having made its downloads.
+
+        Each one's lines for the log are held until it is drawn, so the log
+        reads as if they had been prepared in turn. Only where downloads are
+        kept, as ``plotting._download_side_by_side``.
+        """
+        if len(countries) < 2 or not http.download_cache_on():
+            return
+
+        def task(country: Country, said: list[str]) -> tuple[PlotConfig, tuple] | None:
+            with this_thread_output_to(said.append):
+                return prepare_one(country)
+
+        lines: list[list[str]] = [[] for _ in countries]
+        # Named as this chart's downloads, not the nations' own (the wait line learns each chart's).
+        done = http.in_parallel([http.task_for_nation(COMPARE_KEY, partial(task, country, said)) for country, said in zip(countries, lines)])
+        for country, said, outcome in zip(countries, lines, done):
+            if isinstance(outcome, Exception):  # nothing ``prepare_one`` expects: as it would have been raised in turn
+                raise outcome
+            prepared[country.key] = (said, outcome)
+
+    def draw_one(country: Country, macro_axis: Axes) -> _Drawn | None:
+        """One nation's curve of the measure, drawn, coloured and named for it; None, with a note, where it has none."""
+        nonlocal price_base, extra_axis
+        nation = nation_by_key(country.key)
+        said, ready = prepared[country.key] if country.key in prepared else ([], prepare_one(country))
+        print("".join(said), end="")
+        if ready is None:
+            return None
+        own, (yields, macro, rates) = ready
         before = _artists(ax_yield, ax_macro)
         if kind in ("yield", "spread"):
             # A spread runs on to the day's quotes, as the yields it is taken from do.
@@ -557,6 +602,9 @@ def draw_compare(ax_yield: Axes, config: PlotConfig) -> None:
     if fx_reference is not None:
         drawn, extra_axis = _draw_fx(ax_yield if ttm else ax_macro, config, solo, fx_reference, ttm)
         base_key = None
+    ticked = [] if fx_reference is not None else [
+        country for country in COUNTRIES if country.key not in METAL_KEYS and getattr(config, country.show_field) and country.key != base_key]
+    prepare_side_by_side([country for country in COUNTRIES if country.key == base_key] + ticked)
     if base_key is not None:
         base_country = next(country for country in COUNTRIES if country.key == base_key)
         base_curve = draw_one(base_country, ax_yield)
@@ -565,11 +613,14 @@ def draw_compare(ax_yield: Axes, config: PlotConfig) -> None:
             base_key = None
         else:
             drawn.append(base_curve)
-    for country in () if fx_reference is not None else COUNTRIES:
-        if country.key not in METAL_KEYS and getattr(config, country.show_field) and country.key != base_key:
-            curve = draw_one(country, ax_yield if base_key or ttm or shares else ax_macro)
-            if curve is not None:
-                drawn.append(curve)
+    if base_key is None and config.base_nation is not None and fx_reference is None:
+        # The base that could not be drawn is drawn as any other nation ticked, as it was tried in the nations' turn.
+        ticked = [country for country in COUNTRIES if country in ticked or (country.key == config.base_nation and getattr(config, country.show_field))]
+    for country in ticked:
+        http.stop_if_left_behind()
+        curve = draw_one(country, ax_yield if base_key or ttm or shares else ax_macro)
+        if curve is not None:
+            drawn.append(curve)
     if shares and drawn:
         on_left = True
         drawn = _shares(drawn, solo.end if per_date else None)

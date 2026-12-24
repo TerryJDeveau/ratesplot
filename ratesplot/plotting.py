@@ -170,7 +170,7 @@ from .hover import attach as attach_hover
 from .hover import detach as detach_hover
 from .hover import mark as mark_reading
 from .hover import mark_quote
-from .http import download_cache_on, downloads_of, in_parallel, task_for_nation
+from .http import download_cache_on, downloads_of, in_parallel, stop_if_left_behind, task_for_nation
 from .joins import align_macro
 from .latest import (
     LEVEL_ATTR,
@@ -1009,8 +1009,10 @@ def draw_country(
     yield_lines = draw_yield_lines(ax_yield, yields, config)
     # Policy and mortgage rates and spreads (ratesplot.rates): on the yield
     # axis, listed with the yields. A spread's change below 0 is no inversion, so none is shaded.
+    stop_if_left_behind()  # between a chart's slow steps, and within them (``regression``, ``legend``): it ends once other choices are drawn (54.39)
     rate_lines = add_rate_lines(ax_yield, rates, config, yield_lines, shade_inversions=not config.ttm)
 
+    stop_if_left_behind()
     ax_macro = ax_yield.twinx()
     macro_in_range = filter_to_date_range(macro, DATE_COLUMN, config)
     right_changes = _ChangeAxes(ax_yield, ax_macro, config, metadata) if config.ttm else None
@@ -1130,6 +1132,7 @@ def draw_country(
     if index_note is not None:
         print(f"  Note: {index_note}.")
 
+    stop_if_left_behind()
     # The left axis says "Spread" when one is drawn.
     left_label = SPREAD_AXIS_LABEL if any(curve.spread for _line, curve in rate_lines) else None
     apply_axes_formatting(ax_yield, ax_macro, axes_config, metadata, left_label if changed is None else POINTS_AXIS_LABEL, extra_axes)
@@ -2444,7 +2447,7 @@ def resolve_end(config: PlotConfig) -> PlotConfig:
     return replace(config, end=latest)
 
 
-def resolve_start(config: PlotConfig) -> PlotConfig:
+def resolve_start(config: PlotConfig, *, front: str | None = None) -> PlotConfig:
     """Return ``config`` with its blank End (``resolve_end``) and its automatic start found; as it is when both were given.
 
     Terry, 2026-09-29: without -s the start is "the oldest date that fully
@@ -2490,12 +2493,19 @@ def resolve_start(config: PlotConfig) -> PlotConfig:
     The End is found first, since the automatic start depends on it. Before
     it, the U.S. chart's FRED series are asked together (``us_fred_ahead``,
     batch 54.8 (a)): the End's reading of the Fed's range among them.
+
+    ``front`` (54.39): the chart to be drawn first, the others after it, by
+    the window and the page. The dates alone are then found here: with a
+    start given nothing is downloaded side by side (``download_others`` does
+    it once the front chart is shown), nor are the U.S. series asked, unless
+    that chart is the front one or the End or the start needs them.
     """
-    if config.show_us:
+    if config.show_us and (front in (None, "us") or config.start is None or end_to_resolve(config)):
         us_fred_ahead(config.for_nation("us"))
     config = resolve_end(config)
     if config.start is not None:
-        _download_side_by_side(config)
+        if front is None:
+            _download_side_by_side(config)
         return config
     trial = replace(config, start=EARLIEST_DATA_START, current=False)
     firsts: dict[tuple[str, str], pd.Timestamp] = {}  # (country, curve label) -> first date
@@ -2564,8 +2574,16 @@ def resolve_start(config: PlotConfig) -> PlotConfig:
     return replace(config, start=start)
 
 
-def _download_side_by_side(config: PlotConfig) -> None:
-    """Make the chosen nations' downloads side by side, before their charts are drawn one after another (batch 19.1).
+def download_others(config: PlotConfig, keys: Iterable[str]) -> None:
+    """Make the downloads of the charts ``keys``, those behind the front one (54.39), as ``resolve_start`` makes every chart's where none is drawn first."""
+    keys = tuple(keys)
+    if "us" in keys:
+        us_fred_ahead(config.for_nation("us"))
+    _download_side_by_side(config, keys)
+
+
+def _download_side_by_side(config: PlotConfig, keys: Iterable[str] | None = None) -> None:
+    """Make the chosen nations' downloads side by side, before their charts are drawn one after another (batch 19.1); of those of ``keys`` alone, if given.
 
     For a start given (-s, a shared link's address): without a trial pass,
     each chart would wait on its own downloads in turn. So the nations are
@@ -2576,7 +2594,7 @@ def _download_side_by_side(config: PlotConfig) -> None:
     command line with -s keeps no downloads, and would make them all twice.
     Without --cur, whose quotes of the moment are never cached.
     """
-    chosen = [country for country in COUNTRIES if getattr(config, country.show_field)]
+    chosen = [country for country in COUNTRIES if getattr(config, country.show_field) and (keys is None or country.key in keys)]
     if len(chosen) < 2 or not download_cache_on():
         return
     quiet = from_a_year_before(replace(config, current=False))

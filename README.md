@@ -145,6 +145,14 @@ from 10. Every figure in the read-out is rounded on its decimal digits, half awa
 In the window it also hides the tips that pop up over the controls with an ⓘ beside them, whose
 text a click on the ⓘ shows; the buttons keep theirs.
 
+In the window and on the page the chart of the tab in front is drawn first and shown as soon as it
+is ready, and the others after it, in the tabs' order; a tab brought to the front meanwhile is
+drawn next. "Please wait" counts to the chart in front; after it, a grey line says the other tabs
+are being drawn, and everything on the chart in front works meanwhile. A chart nothing of whose own
+has changed is kept as it stands: the measure compared, its base and its own units draw the Compare
+tab alone, a choice of one nation's own that nation's chart alone. A chart over an hour old is drawn
+again with any change; Refresh and the automatic refresh draw every chart again.
+
 "Automatic refresh" (`--auto-refresh`, at least `--au`; off by default) does what Refresh does every
 5 minutes, or every so many minutes as given (`--au:10`; never fewer than 5): the intraday quotes
 of the moment, and anything downloaded over an hour ago fetched again (over six hours ago, from a
@@ -203,9 +211,13 @@ which they leave for their six hours. The message log names the copies
 used again, with the time the oldest was downloaded.
 
 The nations' sources are fetched side by side, but each source's server gets one request at
-a time from the program, and a request that fails is not made again until the next drawing. A
+a time from the program, and a request that fails is not made again in the same drawing. A
 failed request is asked once more, 2 seconds later, only when its connection drops part way or
-the server reports an error of its own. A series whose source has stopped (the fed funds target
+the server reports an error of its own. One the server still answers with an error of its own is
+then left alone for ten minutes, and so is every request to a server that does not answer at all:
+the drawings meanwhile use the last good copy or the history built in, with the usual warning, and
+the message log says until when. The Refresh button asks at once; the automatic refresh does not.
+A series whose source has stopped (the fed funds target
 before its range, the ECB's minimum bid rate, EONIA) is drawn from its history built in, without
 asking. The daily job asks its sources by the same rules. FRED, which took some 9 seconds for any
 request in December 2026, is asked for the recent figures of up to 12 series at once, as its site

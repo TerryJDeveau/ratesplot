@@ -276,6 +276,7 @@ def check_hosts(server: Server, other: Server) -> None:
     http.RETRY_WAIT_SECONDS = 0.05
     for name, get in (("requests", via_requests), ("urllib (FRED)", via_urllib)):
         for kind in ("hang", "page"):
+            http.ask_failed_again()
             server.asked.clear()
             other.asked.clear()
             with contextlib.redirect_stdout(io.StringIO()), http.drawing_downloads():
@@ -287,7 +288,12 @@ def check_hosts(server: Server, other: Server) -> None:
                   and other.asked["ok"] == 1, (dict(server.asked), dict(other.asked)))
             with contextlib.redirect_stdout(io.StringIO()), http.drawing_downloads():
                 again = outcome_of(get, server.url("ok"))
-            check(f"{name}: ... the next drawing asks it again", again == "answered" and server.asked["ok"] == 1, again)
+            check(f"{name}: ... nor in the next drawing, within ten minutes (54.39 (b)): the same failure", again == first and server.asked["ok"] == 0, again)
+            let_go = http.ask_failed_again()
+            with contextlib.redirect_stdout(io.StringIO()), http.drawing_downloads():
+                again = outcome_of(get, server.url("ok"))
+            check(f"{name}: ... let go by the Refresh button, the next drawing asks it again",
+                  again == "answered" and server.asked["ok"] == 1 and len(let_go) == 1, (again, let_go))
         # A refused connection: nothing listens, so nothing counts; the second request fails at once (no connection tried).
         refused = refused_url()
         with contextlib.redirect_stdout(io.StringIO()), http.drawing_downloads():
@@ -298,6 +304,7 @@ def check_hosts(server: Server, other: Server) -> None:
         check(f"{name}: after a refused connection, the host asked nothing more ({later} in {seconds:.2f} s)",
               later == first and seconds < 0.2, first)
         for kind in ("404", "reset", "503") + (("bad",) if get is via_urllib else ()):
+            http.ask_failed_again()
             server.asked.clear()
             with contextlib.redirect_stdout(io.StringIO()), http.drawing_downloads():
                 first = outcome_of(get, server.url(kind))
@@ -305,6 +312,7 @@ def check_hosts(server: Server, other: Server) -> None:
             check(f"{name}: after a {kind} ({first}), the host's other requests still made",
                   later == "answered" and server.asked["ok"] == 1, dict(server.asked))
     # Side by side (http.in_parallel): a request waiting its turn while the host hangs is not made.
+    http.ask_failed_again()
     server.asked.clear()
     server.arrived.clear()
 
@@ -324,6 +332,79 @@ def check_hosts(server: Server, other: Server) -> None:
         outside = outcome_of(via_requests, server.url("ok"))
     check("outside a drawing: each request made", outside == "answered" and server.asked["ok"] == 1, dict(server.asked))
     http.RETRY_WAIT_SECONDS = config.RETRY_WAIT_SECONDS
+
+
+def check_held(server: Server) -> None:
+    """A server's error, or a host not answering, left alone for ten minutes by the drawings after it (54.39 (b))."""
+    http.RETRY_WAIT_SECONDS = 0.05
+    http.enable_download_cache()
+
+    def drawing(*kinds: str, get=via_requests) -> tuple[list[str], str]:
+        """One drawing's requests: each one's outcome, and what it printed."""
+        printed = io.StringIO()
+        server.asked.clear()
+        with contextlib.redirect_stdout(printed), http.drawing_downloads():
+            outcomes = [outcome_of(get, server.url(kind)) for kind in kinds]
+        return outcomes, printed.getvalue()
+
+    def older(seconds: float) -> None:
+        """Make every failure held ``seconds`` older."""
+        for failure in set(http._held.values()):
+            monotonic, wall = getattr(failure, http._HELD_UNTIL)
+            setattr(failure, http._HELD_UNTIL, (monotonic - seconds, wall - seconds))
+
+    try:
+        http.ask_failed_again()
+        first, said = drawing("503")
+        check("a 503, after its retry: until when it is not asked again, in the drawing's last lines",
+              server.asked["503"] == 2 and "Not asked again before " in said and "the Refresh button asks at once" in said, (dict(server.asked), said))
+        again, said = drawing("503", "ok")
+        check("the next drawing: not asked, the same failure; the host's other requests made", again == [*first, "answered"]
+              and server.asked["503"] == 0 and server.asked["ok"] == 1 and "Not asked again before " in said, (again, dict(server.asked), said))
+        check("... counted by the wait line as no request to come", http.is_held(("canadian", server.url("503"), ()))
+              and not http.is_held(("canadian", server.url("ok"), ())) and not http.host_is_held(f"127.0.0.1:{server.port}"), http._held)
+        older(config.FAILURE_HELD_SECONDS / 2)
+        drawing("503")
+        older(config.FAILURE_HELD_SECONDS / 2 + 1)
+        drawing("503")
+        check("met again half way, it is not held longer: asked again ten minutes after it failed", server.asked["503"] == 2, dict(server.asked))
+        drawing("503")
+        check("... and held again from then", server.asked["503"] == 0, dict(server.asked))
+        http.ask_failed_again("another.example")
+        drawing("503")
+        kept_held = server.asked["503"] == 0
+        http.ask_failed_again()
+        drawing("503")
+        check("let go for another host: still held; let go for all: asked at once", kept_held and server.asked["503"] == 2, dict(server.asked))
+        http.ask_failed_again()
+        drawing("404")
+        drawing("404")
+        check("a 404 is not held: the next drawing asks again, as before", server.asked["404"] == 1, dict(server.asked))
+        drawing("503")
+        with contextlib.redirect_stdout(io.StringIO()):
+            server.asked.clear()
+            outcome_of(via_requests, server.url("503"))
+        check("outside a drawing nothing is held", server.asked["503"] == 2, dict(server.asked))
+        http.ask_failed_again()
+        drawing("hang")
+        asked = []
+
+        def quote() -> str:
+            with http.host_turn(server.url("ok")):
+                asked.append(1)
+            return "answered"
+
+        with contextlib.redirect_stdout(io.StringIO()), http.drawing_downloads():
+            held = outcome_of(lambda _url: quote(), "")
+        check("a host not answering: a request never kept (a quote) is not made in the next drawing either", held == "ReadTimeout" and not asked, (held, asked))
+        with contextlib.redirect_stdout(io.StringIO()), http.drawing_downloads():
+            http.ask_again(f"127.0.0.1:{server.port}")
+            held = outcome_of(lambda _url: quote(), "")
+        check("the daily job's second pass (ask_again) lets it go", held == "answered" and asked == [1], (held, asked))
+    finally:
+        http.ask_failed_again()
+        http._download_cache = None
+        http.RETRY_WAIT_SECONDS = config.RETRY_WAIT_SECONDS
 
 
 def check_reused_line(server: Server) -> None:
@@ -474,6 +555,7 @@ def check_fred_api(server: Server) -> None:
         check(f"... a 429 ({first}): FRED asked nothing more in the drawing ({after})",
               server.asked["429"] == 1 and server.asked["api"] == 0 and first == after == "HTTPError", dict(server.asked))
         http.fred_api_key = lambda: None
+        http.ask_failed_again()
         server.asked.clear()
         with contextlib.redirect_stdout(io.StringIO()), http.drawing_downloads():
             first = outcome_of(via_urllib, server.url("akamai"))
@@ -541,12 +623,14 @@ def check_published_bake(server: Server) -> None:
         for kind, why in (("429", "429"), ("hang", "timed out"), ("page", "")):
             http.PUBLISHED_BAKE_URL = server.url(kind) + "/{source}/{code}.csv"
             http.PUBLISHED_BAKE_TIMEOUT_SECONDS = TIMEOUT
+            http.ask_failed_again()
             (ten, two), said = drawn(("DGS10", {}), ("DGS2", {}))
             check(f"... GitHub unavailable ({kind}): asked once, both the program's own, one warning",
                   server.asked[kind] == 1 and ten.equals(own["DGS10"]) and two.equals(own["DGS2"])
                   and said.count("Warning: GitHub") == 1 and "2 series drawn from their baked history" in said and why in said, (dict(server.asked), said))
         http.PUBLISHED_BAKE_URL = server.url("bake") + "/{source}/{code}.csv"
         http.enable_download_cache()
+        http.ask_failed_again()
         try:
             drawn(("DGS10", {}))
             asked = [key for key in http._download_cache]
@@ -862,11 +946,12 @@ def main() -> int:
         "webstat": lambda: check_webstat(server), "fred_api": lambda: check_fred_api(server),
         "bake": lambda: check_published_bake(server), "treasury": lambda: check_treasury(server),
         "challenged": lambda: check_challenged_apart(server), "spans": check_spans,
-        "left": lambda: check_left_behind(server),
+        "left": lambda: check_left_behind(server), "held": lambda: check_held(server),
     }
     asked_for = next((each.split("=", 1)[1].split(",") for each in sys.argv[1:] if each.startswith("--only=")), list(groups))
     for name in asked_for:
         http.fred_api_key = machine_key if name in ("fred_api", "bake") else lambda: None
+        http.ask_failed_again()  # each group's server answers afresh (54.39 (b))
         groups[name]()
     passed = sum(RESULTS)
     temp_folders.end(failed=passed != len(RESULTS))

@@ -109,6 +109,12 @@ Threading
     captured into the log pane (``console`` routes them by thread). If the choices change while a chart is being
     drawn, the newest choices are drawn as soon as the worker is free.
 
+    Since 54.39 (Terry, 2026-12-23) the tab in front has its chart first, in
+    its final form, and the others are drawn after it, in the background
+    (``redraw``); a chart nothing of whose own has changed is kept as it
+    stands. ``_front`` names the tab in front for the worker, which must not
+    ask Tk: a plain attribute, set on Tk's thread as a tab comes to the front.
+
 Downloads are cached for the session (``http.enable_download_cache``), so only
 the first drawing waits for the network. "Refresh" (F5) draws again with the
 intraday quotes of the moment (never kept) and fetches again anything
@@ -140,7 +146,7 @@ from PIL import Image, ImageDraw, ImageFont, ImageTk
 
 from matplotlib.figure import Figure
 
-from . import export, hover, http, monitors
+from . import export, hover, http, monitors, redraw
 from .config import COMPARE_KEY, EARLIEST_DATE, METAL_KEYS, METAL_NAMES, NATIONS, WEB_PAGE_ADDRESS, Nation, PlotConfig
 from .console import this_thread_output_to
 from .export import EXPORT_CHOICES, IMAGE_FORMATS
@@ -270,10 +276,10 @@ from .options import (
 # Every chart, the comparison chart's too (batch 26), drawn by one call; named as the harnesses replace it.
 from .compare import CHARTS, CompareChart
 from .compare import build_chart as build_figure
-from .plotting import Country, listed_ahead, resolve_start
+from .plotting import Country, resolve_start
 from .refresh import Ticker, forget_old_downloads
 from .version import version_text
-from .wait import WAIT_COLOUR, Figures, Wait
+from .wait import OTHERS_COLOUR, WAIT_COLOUR, Figures, Wait
 
 # The page's title too (web.PAGE_TITLE; batch 52.1, Terry, 2026-12-08, decision 204).
 WINDOW_TITLE = "RatesPlot: Interest rates and related time series, by nation"
@@ -283,6 +289,8 @@ _SCRIPT_NAME = "ratesplot.py"
 _TEXT_REDRAW_DELAY_MS = 700
 # How often the window collects messages from the worker thread.
 _POLL_MS = 100
+# How long the charts behind the tab in front wait at most for its chart to be on the screen (54.39).
+_FRONT_SHOWN_SECONDS = 5.0
 # Pause after a window resize before the preview is rescaled.
 _RESIZE_DELAY_MS = 150
 # How many zoom/pan steps "Back" can undo. The view before the first one is
@@ -1415,6 +1423,15 @@ class RatesPlotApp:
         # dates they were drawn for); shown_config keeps a blank start blank.
         self.drawn_config: PlotConfig | None = None
         self.target_config: PlotConfig | None = None  # what the worker is drawing now
+        # What the charts on the tabs were made from (54.39, ``redraw``), by tab: a drawing keeps those that would come
+        # out the same. With each, the choices it was drawn for, which a zoom on it reads, and the sources it was drawn
+        # from by their last good copies; and the dates found last.
+        self._made: dict[str, redraw.Made] = {}
+        self._drawn_for: dict[str, PlotConfig] = {}
+        self._copies: dict[str, list[str]] = {}
+        self._dates: redraw.Dates | None = None
+        self._front: str | None = None  # the tab in front, for the worker (``_mark_front``)
+        self._front_on_screen = threading.Event()  # its new chart is on the screen: the worker goes on with the others
         # A nation ticked by hand: its tab is made current once its chart is drawn (batch 17.4).
         self._ticked_nation: str | None = None
         self.rendering_choices: Choices | None = None
@@ -1740,6 +1757,7 @@ class RatesPlotApp:
         back before the first of the column's other widgets (the actions, the
         log), so the order holds.
         """
+        self._mark_front()
         if not getattr(self, "block_frames", None):
             return
         front = self._current_tab_key()
@@ -2770,6 +2788,7 @@ class RatesPlotApp:
 
         if force:
             self.shown_config = None
+            self._keep_no_chart()
         if self.rendering:
             # Compare with what is being drawn, not what is on screen: going
             # back to the displayed view while a new one is being drawn must
@@ -2787,7 +2806,7 @@ class RatesPlotApp:
             self.status.set("Will redraw with the new settings: the current drawing is being stopped …")
             if self._wait is not None:  # the drawing queued is part of the wait (batch 35.3)
                 self._wait.leave_behind()
-                self._wait.then = Wait.of_config(self._wait_figures, config, self._nations_of(config), listed=listed_ahead(config)).whole
+                self._wait.then = self._wait_for(redraw.plan(config, self._made, self._dates)).whole
             return
         # The hover read-out's box alone draws nothing (batch 11.2, ``PlotConfig.same_chart``).
         if config.same_chart(self.shown_config):
@@ -2798,6 +2817,20 @@ class RatesPlotApp:
     def _nations_of(config: PlotConfig) -> list[str]:
         """The charts ``config`` shows, by key."""
         return [country.key for country in CHARTS if getattr(config, country.show_field)]
+
+    def _keep_no_chart(self) -> None:
+        """Have the next drawing draw every chart again, whatever it was made from (54.39): a Refresh, whose data and quotes may be new."""
+        self._made.clear()
+        self._dates = None
+
+    def _mark_front(self) -> None:
+        """Name the tab in front for the worker (``_front``): a nation just ticked, whose tab comes forward once its chart is drawn, or the one shown."""
+        self._front = self._ticked_nation or self._current_tab_key()
+
+    def _wait_for(self, work: redraw.Plan, began: float | None = None) -> Wait:
+        """The wait line for ``work``: the charts to be drawn alone, counted to the one of the tab in front (54.39)."""
+        self._mark_front()
+        return work.wait(self._wait_figures, self._front, began)
 
     def _start_render(self, config: PlotConfig, choices: Choices, waiting_since: float | None = None) -> None:
         """Begin drawing ``config`` on a worker thread. ``waiting_since``: a drawing queued, whose wait began with the one before it."""
@@ -2821,7 +2854,8 @@ class RatesPlotApp:
         self._fit_tabs()
         if key is not None and key != self._current_tab_key():
             self.notebook.select(self.tabs[key])
-        wait = Wait.of_config(self._wait_figures, config, [country.key for country in countries], listed=listed_ahead(config), began=waiting_since)
+        work = redraw.plan(config, self._made, self._dates)
+        wait = self._wait_for(work, began=waiting_since)
         # What is really downloaded is logged line by line, and what is
         # reused counted at the end (http.drawing_downloads).
         start = "the automatic start" if config.start is None else f"{config.start:%Y-%m-%d}"
@@ -2830,7 +2864,7 @@ class RatesPlotApp:
             self._append_log(f"Waited {time.monotonic() - waiting_since:.0f} s for an earlier drawing.\n")
         self._show_wait(wait)
         self._stop = threading.Event()
-        threading.Thread(target=self._render_worker, args=(config, countries, wait, self._stop), daemon=True).start()
+        threading.Thread(target=self._render_worker, args=(work, wait, self._stop), daemon=True).start()
 
     # -- the wait line (batch 35.3) -------------------------------------------
 
@@ -2848,6 +2882,9 @@ class RatesPlotApp:
         if self._wait is None:
             return
         self.wait_text.set(self._wait.line())
+        colour = OTHERS_COLOUR if self._wait.counts_others else WAIT_COLOUR
+        self.wait_label.configure(foreground=colour)
+        self.wait_arc.itemconfigure(self._wait_arc_item, outline=colour)
         self._arrange_wait()
         self._wait_after = self.root.after(_WAIT_TICK_MS, self._tick_wait)
 
@@ -2875,15 +2912,15 @@ class RatesPlotApp:
         place = {"row": 0, "column": 1, "padx": (_WAIT_GAP_PX, 0)} if fits else {"row": 1, "column": 0, "padx": (0, 0)}
         self.wait_row.grid(sticky="w", **place)
 
-    def _render_worker(self, config: PlotConfig, countries: list[Country | CompareChart], wait: Wait, stop: threading.Event) -> None:
+    def _render_worker(self, work: redraw.Plan, wait: Wait, stop: threading.Event) -> None:
         """Worker thread: draw the charts (``_draw_charts``), unless the controls change first (``stop``, batch 54.9)."""
         try:
-            self._draw_charts(config, countries, wait, stop)
+            self._draw_charts(work, wait, stop)
         except http.DrawingStopped:
             self.messages.put(("stopped",))
 
-    def _draw_charts(self, config: PlotConfig, countries: list[Country | CompareChart], wait: Wait, stop: threading.Event) -> None:
-        """On the worker's thread: draw each country to PNG bytes and post them. Never touches Tk.
+    def _draw_charts(self, work: redraw.Plan, wait: Wait, stop: threading.Event) -> None:
+        """On the worker's thread: draw ``work``'s charts to PNG bytes and post them, the tab in front's first (``redraw.draw_charts``, 54.39). Never touches Tk.
 
         A blank Start is found first, once for all the charts (``resolve_start``).
         What this thread prints goes to the message log (``console``), with a
@@ -2892,43 +2929,49 @@ class RatesPlotApp:
         be drawn (its source down, 2026-10-21) is named, and the others are
         drawn; a source drawn from its last good copy (batch 20) is named in
         the status line, once the drawing's log has its warning. Once
-        ``stop`` is set it ends before its next request or chart
+        ``stop`` is set it ends before its next request, chart or slow step
         (``http.DrawingStopped``, batch 54.9).
         """
+        not_drawn: dict[str, str] = {}
+
+        def draw(country: Country | CompareChart, dated: PlotConfig) -> tuple:
+            figure = build_figure(country, dated)
+            png = png_bytes(figure)
+            # Measured after savefig, so the axes positions are the final rendered ones.
+            geometry = ChartGeometry.from_figure(figure, dated)
+            # Where the lines run, for the hover read-out (batch 11.2). The figure goes too, for Export chart; this thread does not touch it again.
+            return png, geometry, (figure, dated), hover.chart_lines(figure)
+
+        def front_shown(dated: PlotConfig, dates: redraw.Dates, _behind: tuple[str, ...]) -> None:
+            self._front_on_screen.clear()
+            self.messages.put(("front", work.config, dated, dates))
+            http.wait_unless_left_behind(self._front_on_screen, _FRONT_SHOWN_SECONDS)
+
+        def refused(key: str, failure: Exception) -> None:
+            # One line for a source not answering; the traceback too for anything else (batch 19.4).
+            why, trace = http.not_drawn(failure)
+            not_drawn[key] = why
+            self.messages.put(("not drawn", key, trace, http.not_drawn_line(f"the {TAB_TITLES.get(key, key)} chart", why)))
+
         with this_thread_output_to(lambda text: self.messages.put(("log", text))), http.drawing_downloads(stopped=stop) as downloads:
-            wait.began_work(downloads)
             try:
-                drawn = resolve_start(config)
+                dated, dates = redraw.draw_charts(
+                    work, wait, downloads, lambda: self._front,
+                    resolve=resolve_start,
+                    draw=draw,
+                    # Its sources' last good copies with it: a drawing left behind says nothing of those at its end.
+                    drawn=lambda key, result, made: self.messages.put(("chart", key, *result, made, downloads.copies_used())),
+                    not_drawn=refused,
+                    front_shown=front_shown,
+                )
             except Exception as exc:  # reported in the window and log, never swallowed
                 why, trace = http.not_drawn(exc)
-                self.messages.put(("failed", config, why, trace, http.not_drawn_line("the charts", why)))
+                self.messages.put(("failed", work.config, why, trace, http.not_drawn_line("the charts", why)))
                 return
-            wait.start_ended()
-            not_drawn: dict[str, str] = {}
-            for country in countries:
-                http.stop_if_left_behind()
-                wait.chart_begun(country.key)
-                try:
-                    figure = build_figure(country, drawn)
-                except Exception as exc:  # that chart alone; reported in the window and log
-                    wait.chart_ended(False)
-                    # One line for a source not answering; the traceback too for anything else (batch 19.4).
-                    why, trace = http.not_drawn(exc)
-                    not_drawn[country.key] = why
-                    line = http.not_drawn_line(f"the {TAB_TITLES.get(country.key, country.key)} chart", why)
-                    self.messages.put(("not drawn", country.key, trace, line))
-                    continue
-                png = png_bytes(figure)
-                # Measured after savefig, so the axes positions are the final rendered ones.
-                geometry = ChartGeometry.from_figure(figure, drawn)
-                lines = hover.chart_lines(figure)  # where the lines run, for the hover read-out (batch 11.2)
-                wait.chart_ended(True)
-                # The figure goes too, for Export chart; this thread does not touch it again.
-                self.messages.put(("chart", country.key, png, geometry, figure, drawn, lines))
         wait.finished()
         if wait.recording:  # batch 53.1: asked for by ``wait.RECORD_VARIABLE``
             self.messages.put(("log", wait.record_line()))
-        self.messages.put(("done", config, drawn, not_drawn, downloads.copies_used()))
+        self.messages.put(("done", work.config, dated, not_drawn, downloads.copies_used(), dates))
 
     def _poll(self) -> None:
         """Handle every message the worker has posted, then check again shortly."""
@@ -2939,15 +2982,19 @@ class RatesPlotApp:
                 if kind == "log":
                     self._append_log(message[1])
                 elif kind == "chart":
-                    self.figures[message[1]] = (message[4], message[5])
-                    self.hover_lines[message[1]] = message[6]
-                    self._show_chart(message[1], message[2], message[3])
+                    key, png, geometry, self.figures[key], self.hover_lines[key], self._made[key], self._copies[key] = message[1:]
+                    self._drawn_for[key] = self.target_config
+                    self._show_chart(key, png, geometry)
+                elif kind == "front":
+                    self._dates = message[3]
+                    self._front_shown(message[1], message[2])
                 elif kind == "not drawn":
                     if message[2] is not None:
                         self._append_log(message[2])
                     self._append_log(message[3], _NOT_DRAWN_TAG)
                     self._clear_chart(message[1])
                 elif kind == "done":
+                    self._dates = message[5]
                     self._render_finished(message[1], None, message[2], message[3], message[4])
                 elif kind == "failed":
                     if message[3] is not None:
@@ -2969,9 +3016,37 @@ class RatesPlotApp:
         image.load()
         self.images[key] = image
         self._refresh_view(key)
-        if key == self._ticked_nation:
-            self._ticked_nation = None
+        self._bring_ticked_forward(key)
+
+    def _bring_ticked_forward(self, *ready: str) -> None:
+        """Make a nation just ticked the current tab (batch 17.4), if its chart is among those ``ready``."""
+        if self._ticked_nation in ready:
+            key, self._ticked_nation = self._ticked_nation, None
             self.notebook.select(self.tabs[key])
+
+    def _front_shown(self, config: PlotConfig, dated: PlotConfig) -> None:
+        """The tab in front has its chart in its final form, and the others are being drawn behind it (54.39).
+
+        What a finished drawing leaves is left now for the chart looked at:
+        its dates in the blank fields, the date buttons, and the choices
+        remembered, since the window may be closed before the last tab is drawn.
+        """
+        self.drawn_config = dated
+        self._note_choices_drawn(config)
+        self._bring_ticked_forward(*(key for key in self._made if key in self._nations_of(config)))
+        key = self._current_tab_key()
+        if key in self._made:
+            self.status.set(f"Drawn: {TAB_TITLES.get(key, key)} at {config.width_px} x {config.height_px} px; the other tabs are being drawn.")
+        self._show_hints()
+        self._remember()
+        self._update_view_buttons()
+        self.root.after_idle(self._front_on_screen.set)  # once Tk has drawn it
+
+    def _note_choices_drawn(self, config: PlotConfig) -> None:
+        """Keep the choices drawn, for ``_remember``: a chart with no curve is not remembered (``kept_choices``)."""
+        self.drawn_choices = self.rendering_choices
+        if config.draws_a_curve:
+            self.kept_choices = self.rendering_choices
 
     def _clear_chart(self, key: str) -> None:
         """Take a chart that could not be drawn off its tab, so an older drawing is not shown as this one."""
@@ -2980,6 +3055,7 @@ class RatesPlotApp:
         self.images.pop(key, None)
         self.geometry[key] = None
         self.hover_lines[key] = None
+        self._made.pop(key, None)
         self._put_reading_away(key)
         self.canvases[key].delete("all")
 
@@ -2995,10 +3071,12 @@ class RatesPlotApp:
         if error is None:
             self.shown_config = config
             self.drawn_config = drawn
-            self.drawn_choices = self.rendering_choices
-            if config.draws_a_curve:
-                self.kept_choices = self.rendering_choices
+            self._note_choices_drawn(config)
             not_drawn = not_drawn or {}
+            shown = [key for key in self._nations_of(config) if key not in not_drawn]
+            self._drawn_for.update(dict.fromkeys(shown, config))  # those kept (54.39) are these choices' charts too
+            self._bring_ticked_forward(*shown)
+            copies = list(dict.fromkeys([*(copies or []), *(copy for key in shown for copy in self._copies.get(key, []))]))
             drawn = [TAB_TITLES.get(c.key, c.key) for c in CHARTS if getattr(config, c.show_field) and c.key not in not_drawn]
             if len(drawn) > 1:
                 names = f"{', '.join(drawn[:-1])} and {drawn[-1]}"
@@ -3042,6 +3120,8 @@ class RatesPlotApp:
         """Begin the drawing queued behind the one that has ended, if the charts shown are not already its; else take the wait line away."""
         pending, self.pending = self.pending, None
         forced, self._pending_forced = self._pending_forced, False
+        if forced:
+            self._keep_no_chart()  # the drawing left behind may have shown a chart since the Refresh was asked for
         if pending is not None and (not pending[0].same_chart(self.shown_config) or forced):
             self._start_render(*pending, waiting_since=self._wait.began if self._wait is not None else None)
         else:
@@ -3213,8 +3293,9 @@ class RatesPlotApp:
         self._apply_view(scale_dates_updates(geometry, factor, wheel["x"]), "Zoomed")
 
     def _shown_for(self, key: str) -> PlotConfig | None:
-        """Return the config the chart in tab ``key`` was drawn with (its nation's own values applied)."""
-        return self.shown_config.for_nation(key) if self.shown_config is not None else None
+        """Return the config the chart in tab ``key`` was drawn with (its nation's own values applied): its own, since the tab in front has a new chart before the others (54.39)."""
+        config = self._drawn_for.get(key, self.shown_config)
+        return config.for_nation(key) if config is not None else None
 
     # -- the hover read-out (batch 11.2) ------------------------------------
 
@@ -3457,8 +3538,13 @@ class RatesPlotApp:
         extension = export.format_of(path)
         if extension is None:
             path, extension = path + chosen, chosen
+        if every and extension == ".xlsx" and self.rendering:  # some of its sheets are still the charts of the choices before (54.39)
+            self.status.set("Not exported: charts are being drawn. Export the workbook of every chart once they are.")
+            return
         if extension in IMAGE_FORMATS and extension != ".png" and self.rendering:
-            self.status.set(f"Not exported: a chart is being drawn. Export the {extension[1:].upper()} once it is drawn.")
+            others = self._wait is not None and self._wait.counts_others
+            being_drawn, drawn_words = ("the other tabs are", "they are") if others else ("a chart is", "it is")
+            self.status.set(f"Not exported: {being_drawn} being drawn. Export the {extension[1:].upper()} once {drawn_words} drawn.")
             return
         try:
             if extension in IMAGE_FORMATS:
@@ -3531,17 +3617,19 @@ class RatesPlotApp:
         self._saved_note = text.strip()
         self._append_log(f"{self._saved_note}\n")
 
-    def _refresh(self) -> None:
-        """Draw again with the latest data: the quotes of the moment, and anything downloaded over an hour ago.
+    def _refresh(self, automatic: bool = False) -> None:
+        """Draw again with the latest data: the quotes of the moment, and anything downloaded over an hour ago; every chart, the tab in front's first (54.39).
 
         The intraday quotes are fetched for every drawing anyway; the rest
         of the session's downloads are kept, and those older than
         ``DOWNLOAD_MAX_AGE_SECONDS`` are dropped here so the drawing fetches
         them again, as the web page does for every drawing; those of a
         source that publishes monthly or slower only once past its span
-        (``refresh.forget_old_downloads``, decision 235).
+        (``refresh.forget_old_downloads``, decision 235). The button asks a
+        source that has failed again at once; the ``automatic`` refresh, every
+        few minutes, only ten minutes after it failed (54.39 (b)).
         """
-        self._append_log(f"--- refresh: {forget_old_downloads()}\n")
+        self._append_log(f"--- refresh: {forget_old_downloads(failed_too=not automatic)}\n")
         self.request_redraw(force=True)
 
     # -- automatic refresh (batch 11.3) ---------------------------------------
@@ -3616,7 +3704,7 @@ class RatesPlotApp:
     def _auto_refresh_checked(self, due: bool) -> None:
         """A tick's answer: draw again as Refresh does, or wait the minutes again."""
         if due:
-            self._refresh()
+            self._refresh(automatic=True)
         else:
             self._schedule_auto_refresh(restart=True)
 

@@ -10,6 +10,8 @@
   side of it, with the rates either side unchanged;
 * the circuit breaker (``loosen_short_runs``) keeps its rule and the sharing,
   at both ends of a stretch it fits again;
+* the quick form of the fit (54.39) gives the pieces of the plain one kept here, to the last bit, and a curve fitted
+  before is not fitted again;
 * drawing: each piece begins on the date the one before it ends, the
   tolerance read from the axis as drawn.
 
@@ -98,6 +100,75 @@ def check_coverings(check) -> None:
         check(f"{name}: first to last, each from where the last ended", _shared(pieces, len(z)), [(p.first, p.last) for p in pieces][:8])
         worst = _worst(x, z, pieces)
         check(f"{name}: within the tolerance", worst <= _TOLERANCE + 1e-9, f"{worst:.5f} against {_TOLERANCE:.5f}, {len(pieces)} pieces")
+
+
+def _plain_fit_pieces(x: np.ndarray, z: np.ndarray, w: np.ndarray, tolerance: float) -> list[tuple[int, int, float, float]]:
+    """``regression.fit_pieces`` as it was written first (36.1), one numpy step after another: what the quick form must equal."""
+    count = len(x)
+    sums = regression._Sums(x - x[0], z - z[0], w)
+
+    def fits(first: int, last: int) -> bool:
+        slope, intercept, _ = sums.fit(first, last)
+        residuals = (z[first : last + 1] - z[0]) - (intercept + slope * (x[first : last + 1] - x[0]))
+        return float(np.abs(residuals).max()) <= tolerance
+
+    reach = np.empty(count, dtype=int)
+    last = 1
+    for first in range(count - 1):
+        last = max(last, first + 1)
+        while last + 1 < count and fits(first, last + 1):
+            last += 1
+        reach[first] = last
+    reach[count - 1] = count - 1
+    best_pieces, best_error, start = np.zeros(count), np.zeros(count), np.zeros(count, dtype=int)
+    for end in range(1, count):
+        firsts = np.arange(int(np.searchsorted(reach, end)), end)
+        pieces = best_pieces[firsts] + 1
+        error = best_error[firsts] + sums.fit(firsts, end)[2]
+        for choice in np.lexsort((error, pieces)):
+            if fits(int(firsts[choice]), end):
+                break
+        best_pieces[end], best_error[end], start[end] = pieces[choice], error[choice], firsts[choice]
+    runs, end = [], count - 1
+    while end > 0:
+        runs.append((int(start[end]), end))
+        end = int(start[end])
+    fitted = [regression._fitted(x, z, w, first, last) for first, last in reversed(runs)]
+    return [(piece.first, piece.last, piece.slope, piece.intercept) for piece in fitted]
+
+
+def check_quick_form(check) -> None:
+    """The quick fit equals the plain one, to the last bit; a curve fitted before is not fitted again"""
+    random = np.random.default_rng(5439)
+    differ, tried = [], 0
+    for case in range(120):
+        count = int(random.choice([2, 3, 5, 12, 40, 150, 500]))
+        gaps = [np.full(count, 1 / 12), random.choice([1, 1, 1, 1, 3], count) / 365.25, random.integers(1, 400, count) / 365.25][case % 3]
+        x = np.cumsum(gaps) + random.choice([0.0, 350.0])
+        z = np.cumsum(random.normal(0, random.choice([1e-4, 0.002, 0.02, 0.2]), count)) + 0.03 * x + random.choice([0.0, 28.0])
+        z = np.round(z, 2) if case % 5 == 0 else z  # level stretches and equal steps: ties
+        weights = regression.time_weights(x)
+        for tolerance in (0.003, 0.02):
+            tried += 1
+            quick = [(piece.first, piece.last, piece.slope, piece.intercept) for piece in regression.fit_pieces(x, z, weights, tolerance)]
+            if quick != _plain_fit_pieces(x, z, weights, tolerance):
+                differ.append((case, tolerance))
+    check(f"{tried} made-up curves: the same pieces, to the last bit", not differ, differ[:5])
+    fitted: list[int] = []
+    original = regression.fit_pieces
+    regression.fit_pieces = lambda *args: fitted.append(1) or original(*args)
+    try:
+        regression._fits.clear()
+        once = regression.fitted_segments(x, z, weights, 0.02, 100.0)
+        first_time, fitted[:] = len(fitted), []
+        again = regression.fitted_segments(x.copy(), z.copy(), weights.copy(), 0.02, 100.0)
+        nothing_fitted = not fitted
+        z[-1] += 1e-9
+        regression.fitted_segments(x, z, weights, 0.02, 100.0)
+    finally:
+        regression.fit_pieces = original
+    check("the same figures again: the pieces kept", first_time >= 1 and nothing_fitted and again == once, (first_time, nothing_fitted))
+    check("... a figure changed by the least: fitted again", bool(fitted))
 
 
 def check_small(check) -> None:
@@ -233,7 +304,7 @@ def main() -> int:
         shown = f"  [{detail}]" if not condition and detail != "" else ""
         print(f"{'ok  ' if condition else 'FAIL'} {label}{shown}", flush=True)
 
-    for group in (check_coverings, check_small, check_kink, check_jump, check_circuit_breaker, check_drawing, check_labels):
+    for group in (check_coverings, check_quick_form, check_small, check_kink, check_jump, check_circuit_breaker, check_drawing, check_labels):
         print(f"-- {group.__doc__.splitlines()[0]}")
         try:
             group(check)

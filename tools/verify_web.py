@@ -57,6 +57,7 @@ import struct
 import sys
 import time
 import types
+import threading
 import urllib.parse
 import zlib
 from dataclasses import replace
@@ -88,6 +89,7 @@ from streamlit.testing.v1 import AppTest  # noqa: E402
 import ratesplot  # noqa: E402
 from ratesplot import announced, cli, frontend, hover, http, options, plotting, rates, web  # noqa: E402
 from ratesplot.cli import sort_tokens  # noqa: E402
+from ratesplot.compare import CHARTS  # noqa: E402
 from ratesplot.config import COMPARE_KEY, NATIONS, TRUE_NATIONS, WEB_PAGE_ADDRESS, PlotConfig  # noqa: E402
 from ratesplot.frontend import move_dates_updates, starting_choices  # noqa: E402
 from ratesplot.version import version_text  # noqa: E402
@@ -286,6 +288,38 @@ def topic_taken_away(name: str):
         yield
     finally:
         object.__setattr__(option, "topic", topic)
+
+
+# Since 54.39 a page is laid out as soon as the tab in front has its chart, and
+# its fragment, which a browser runs each second, runs the page again once the
+# others are drawn (``web._others_tick``). AppTest has no browser, so each of
+# its runs is followed here by those a browser would have asked for, until the
+# drawing has ended. ``FOLLOWED`` False: the page as it is first laid out.
+FOLLOWED = True
+_run_once = AppTest._run
+
+
+def _run_followed(self: AppTest, *args, **kwargs) -> AppTest:
+    ran = _run_once(self, *args, **kwargs)
+    while FOLLOWED and not ran.exception and web._JOB in ran.session_state:
+        if not ran.session_state[web._JOB].done.wait(TIMEOUT_SECONDS):
+            raise RuntimeError(f"a drawing not ended after {TIMEOUT_SECONDS} s")
+        ran = _run_once(self, self._tree.get_widget_states(), timeout=kwargs.get("timeout"))
+    return ran
+
+
+AppTest._run = _run_followed
+
+
+@contextlib.contextmanager
+def not_followed():
+    """The page as each run lays it out, its other charts still being drawn."""
+    global FOLLOWED
+    FOLLOWED = False
+    try:
+        yield
+    finally:
+        FOLLOWED = True
 
 
 def new_page(chart: str | None = None, heard: str | None = "") -> AppTest:
@@ -3092,6 +3126,115 @@ def check_wait_colour(check: Check) -> None:
     check("the wait icon is drawn in it", "color: #FF00FF" in web._WAIT_ICON, web._WAIT_ICON)
 
 
+def check_front_first(check: Check) -> None:
+    """54.39: the tab in front drawn first and shown while the others are drawn; a chart nothing of whose own changed kept; Refresh draws all."""
+    line = "--na:ca,us,gb --yields:10y --compare:density -s:2001 --e:2019 --no-cur"
+    began: list[str] = []
+    gate = threading.Event()
+    gate.set()
+    original = web.build_figure
+
+    def build(chart, dated):
+        if began:  # the first chart of a drawing goes through; the others wait for the gate
+            gate.wait(TIMEOUT_SECONDS)
+        http.stop_if_left_behind()
+        began.append(chart.key)
+        return original(chart, dated)
+
+    def ids(at) -> dict[str, str]:
+        return {re.search(r"-chart:(\w+):", element.proto.id)[1]: element.proto.id for element in chart_elements(at)}
+
+    def said(at) -> list[str]:
+        return [block.value for block in [*at.markdown, *at.caption]]
+
+    web.build_figure = build
+    try:
+        gate.clear()
+        with not_followed():
+            at = new_page(line)
+            job = at.session_state[web._JOB]
+            check("an address naming the comparison: its chart alone drawn, and shown at once", not at.exception and began == ["compare"] and list(ids(at)) == ["compare"],
+                  (at.exception, began, list(ids(at))))
+            check("... its tab in front, a tab for each of the others", at.session_state[web._TAB] == web._page_title("compare")
+                  and at.session_state[web._DRAWING].pending == ("cdn", "us", "uk"), (at.session_state[web._TAB], at.session_state[web._DRAWING].pending))
+            check("... they say their charts are being drawn, and the line above says so in grey, not that one waits",
+                  said(at).count(web._BEING_DRAWN) == 3 and any("The other tabs are being drawn" in text and web.OTHERS_COLOUR in text for text in said(at))
+                  and not any("Please wait" in text for text in said(at)), said(at))
+            check("... its Export chart ready", len([b for b in at.get("download_button") if b.proto.label == web.EXPORT_LABEL]) == 1)
+            check("... the address and the controls as drawn", "density" in address(at) and at.session_state["value:start"] == "2001", address(at))
+            front = ids(at)["compare"]
+            at.session_state[web._TAB] = web._page_title("uk")  # a click on a tab, Canada's chart begun meanwhile
+            at.run()
+            check("another tab gone to: named to the worker", job.front == "uk" and at.session_state[web._JOB] is job, job.front)
+            gate.set()
+            # At once, or after Canada's where that was begun before the click reached the worker.
+            check("... which draws it next, then the rest", job.done.wait(TIMEOUT_SECONDS)
+                  and began in (["compare", "uk", "cdn", "us"], ["compare", "cdn", "uk", "us"]), began)
+            at.session_state[web._TAB] = web._page_title("compare")
+            at.run()
+        drawing = at.session_state[web._DRAWING]
+        check("all drawn: every chart shown, the line gone, the first chart left as it was in the browser", not at.exception
+              and set(ids(at)) == {"cdn", "us", "uk", "compare"} and ids(at)["compare"] == front and not drawing.pending and web._JOB not in at.session_state
+              and not any("being drawn" in text for text in said(at)), (ids(at), said(at)[:6]))
+
+        before, began[:] = ids(at), []
+        at.checkbox(key="choice:compare-measure:population").check().run()
+        after = at.session_state[web._DRAWING]
+        check("the measure compared changed: the comparison drawn alone, the nations' charts left as they are", began == ["compare"]
+              and ids(at)["cdn"] == before["cdn"] and ids(at)["us"] == before["us"] and ids(at)["compare"] != before["compare"]
+              and after.pngs["cdn"] is drawing.pngs["cdn"] and after.figures["us"] is drawing.figures["us"], (began, address(at)))
+        check("... the log says which were kept, and holds what was said as they were drawn", "Kept as drawn before" in after.log
+              and "--- kept from the drawing at" in after.log and after.log.count("--- drawing") == 2, after.log)
+        kept_png = after.pngs["us"]
+        with contextlib.redirect_stdout(io.StringIO()), http.drawing_downloads():
+            afresh = web.png_bytes(original(next(each for each in CHARTS if each.key == "us"), after.drawn))
+        check("... a chart kept, byte for byte as drawn afresh with the new choices", afresh == kept_png)
+
+        # A change while the others are being drawn: what was drawn is kept, the rest left behind.
+        began[:] = []
+        gate.clear()
+        with not_followed():
+            at.text_input(key="value:start").input("2003").run()
+            left = at.session_state[web._JOB]
+            check("Start changed: the comparison, in front, drawn and shown, the others behind it", began == ["compare"] and at.session_state[web._DRAWING].pending == ("cdn", "us", "uk"), began)
+            # The chart begun behind it is let go once the next run has left the drawing behind.
+            threading.Thread(target=lambda: left.stopped.wait(TIMEOUT_SECONDS) and gate.set(), daemon=True).start()
+            at.checkbox(key="flag:label").uncheck().run()
+        at.run()
+        check("the choices changed meanwhile: the drawing left behind, every chart drawn once more by the last",
+              left.stopped.is_set() and left.done.wait(10) and began == ["compare", "compare", "cdn", "us", "uk"], began)
+
+        # A drawing left behind that has ended before the page looks at it: what it had not drawn is not taken for kept.
+        began[:] = []
+        gate.clear()
+        with not_followed():
+            at.text_input(key="value:start").input("2005").run()
+            left = at.session_state[web._JOB]
+            left.leave_behind()
+            gate.set()
+            ended = left.done.wait(TIMEOUT_SECONDS)
+            as_left = left.so_far()
+        check("a drawing left behind, ended: the charts it had not drawn still to be drawn, none of them kept from before",
+              ended and as_left.pending == ("cdn", "us", "uk") and list(as_left.pngs) == ["compare"] and list(as_left.made) == ["compare"], (as_left.pending, list(as_left.pngs)))
+        began[:] = []
+        at.run()
+        check("... the page run again: those drawn, the one it had drawn kept", began == ["cdn", "us", "uk"]
+              and set(ids(at)) == {"cdn", "us", "uk", "compare"} and not at.session_state[web._DRAWING].pending, began)
+
+        began[:] = []
+        released: list[int] = []
+        ask_failed_again = http.ask_failed_again
+        http.ask_failed_again = lambda *_host: released.append(1) or []
+        try:
+            button(at, "Refresh").click().run()
+        finally:
+            http.ask_failed_again = ask_failed_again
+        check("Refresh: every chart drawn again, and what failed asked again", began == ["compare", "cdn", "us", "uk"] and released == [1], (began, released))
+    finally:
+        gate.set()
+        web.build_figure = original
+
+
 def check_batch35(check: Check) -> None:
     """Batch 35: the drawing on a worker, the wait line gone once it is drawn; a run going back to it, or stopping it; the date buttons' reasons; the right-drag."""
     at = new_page("-c -s:2001 --e:2019")
@@ -3119,8 +3262,8 @@ def check_batch35(check: Check) -> None:
     started: list = []
     original = web._start_job
 
-    def recording(config, tokens, began=None):
-        started.append(original(config, tokens, began))
+    def recording(config, tokens, began=None, *more):
+        started.append(original(config, tokens, began, *more))
         return started[-1]
 
     web._start_job = recording
@@ -3576,7 +3719,7 @@ PAGE_CHECKS = (
     check_batch18, check_batch11, check_batch54_tab, check_batch112, check_batch113, check_batch117, check_batch247, check_batch246,
     check_batch281, check_batch28s2, check_batch283, check_batch284, check_batch291, check_batch292, check_batch293,
     check_batch31, check_batch324, check_batch34, check_batch30, check_line_help, check_start_stopped, check_batch134,
-    check_batch135, check_batch133, check_batch35, check_wait_colour, check_batch37, check_batch38, check_batch262,
+    check_batch135, check_batch133, check_batch35, check_front_first, check_wait_colour, check_batch37, check_batch38, check_batch262,
     check_batch263, check_batch512, check_batch473, check_batch46, check_batch141, check_batch142, check_batch503,
     check_batch52, check_batch514, check_batch516, check_refused_feed, check_batch541, check_batch545, check_batch545b,
     check_batch543, check_batch546, check_batch5417, check_batch5437, check_metals,
@@ -3604,6 +3747,7 @@ def check_page(groups=PAGE_CHECKS) -> bool:
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--only", choices=("charts", "page"), help="run one part only")
+    parser.add_argument("--group", help="comma-separated groups of the page's checks alone (front_first, batch35)")
     parser.add_argument("--part", help="I/N: every Nth case, and every Nth group of the page's checks, from the Ith, for N runs side by side")
     parser.add_argument("--cases", help=f"comma-separated regression cases for the charts part (default: {','.join(CHART_CASES)})")
     parser.add_argument("--cache", type=Path, help="download cache folder (default out/download_cache, or out/synthetic_cache)")
@@ -3632,7 +3776,9 @@ def main(argv: list[str]) -> int:
         passed &= same
     if args.only in (None, "page"):
         print("[web] page: Streamlit's AppTest")
-        passed &= check_page(side_by_side.part_of(PAGE_CHECKS, args.part))
+        named = {f"check_{name}" for name in args.group.split(",")} if args.group else None
+        groups = [group for group in PAGE_CHECKS if named is None or group.__name__ in named]
+        passed &= bool(groups) and check_page(side_by_side.part_of(groups, args.part))
     return 0 if passed else 1
 
 
