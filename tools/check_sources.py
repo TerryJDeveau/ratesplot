@@ -61,7 +61,7 @@ import pandas as pd
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from ratesplot import announced, au_data, bake, baked, cdn_data, cli, de_archive_data, de_data, dk_data, euro_data, fx, http, imf_data, in_data, jp_data, kr_data, latest, metal_quotes, metals, no_data, payments, plotting, prices, rates, uk_archive_data, uk_data, us_data  # noqa: E402
+from ratesplot import announced, au_data, bake, baked, cdn_data, cli, cn_data, de_archive_data, de_data, dk_data, euro_data, fx, http, imf_data, in_data, jp_data, kr_data, latest, metal_quotes, metals, no_data, payments, plotting, prices, rates, uk_archive_data, uk_data, us_data  # noqa: E402
 from ratesplot.cli import parse_args  # noqa: E402
 from ratesplot.config import (  # noqa: E402
     CDN_DEBT_COLUMN,
@@ -82,6 +82,7 @@ from ratesplot.config import (  # noqa: E402
     DE_INTEREST_COLUMN,
     AU,
     JP,
+    CN,
     IN,
     KR,
     YIELD_COLUMNS,
@@ -154,6 +155,12 @@ RBI_WEEKLY = 21
 # The Reserve Bank's other figures, as the bake holds them: the Handbook's months, to June or July, until the next edition a
 # year later; its fiscal years, the newest 16 months old when an edition comes out; the housing loans' months, two months late.
 RBI_HANDBOOK_MONTHS, RBI_HANDBOOK_YEARS, RBI_MONTHLY = 470, 900, 110
+# China's (decisions 271 and 272), as the daily bake holds them: its yields, whose longest holiday between two days was 11 days;
+# local governments' debt, a quarter's out up to six weeks after it ends; the official debt, its central part the World Bank's,
+# some seven and a half months after; the interest on special debt, a year's out in the July after. The interest whole waits
+# for a year of the statistical yearbook, typed by hand each autumn: past ``ANNUAL`` its new table is to be typed
+# (``cn_data.BUDGET_INTEREST_TYPED``).
+MOFCN_YIELDS, MOFCN_LOCAL_DEBT, CN_OFFICIAL_DEBT, MOFCN_SPECIAL_INTEREST = 16, 150, 340, 600
 # The IMF's yearly government finance statistics of South Korea: 2024's were the newest at the end of 2026.
 IMF_YEARLY = 1100
 # BEA's annual state and local interest: a calendar year is published the
@@ -1300,6 +1307,140 @@ def _in_checks() -> tuple[Check, ...]:
     )
 
 
+# China (batch 14.3, decisions 271 and 272, ``cn_data``): its own sources.
+def _cn_baked(read: Callable[[], pd.Series], unit: float = 1.0, words: str = "%") -> Callable[[PlotConfig], tuple[pd.Timestamp | None, str]]:
+    """One of the Ministry of Finance's or the World Bank's series as the program holds it: this check asks neither anything, as no drawing does."""
+
+    def run(_config: PlotConfig) -> tuple[pd.Timestamp | None, str]:
+        values = read()
+        return _last(values), f"{values.iloc[-1] / unit:,.2f} {words}, from {values.index[0]:%Y-%m-%d}, {len(values)} figures (baked)"
+
+    return run
+
+
+def _cn_column(fetch: Callable[[PlotConfig], pd.DataFrame | None], column: str, **chosen) -> Callable[[PlotConfig], tuple[pd.Timestamp | None, str]]:
+    """One of China's macro curves, through its own fetcher; the note gives its newest value."""
+
+    def run(config: PlotConfig) -> tuple[pd.Timestamp | None, str]:
+        frame = fetch(replace(config, **chosen))
+        series = None if frame is None or column not in frame.columns else frame[column].dropna()
+        if series is None or series.empty:
+            return None, "no values"
+        return _last(series), f"CNY {series.iloc[-1] / 1e12:,.1f} trillion, from {series.index[0]:%Y-%m-%d}"
+
+    return run
+
+
+def _cn_rates_note(_config: PlotConfig) -> tuple[pd.Timestamp | None, str]:
+    """The two parts of what the BIS gives as China's policy rate, two one-year lending rates, each with its days."""
+    benchmark, prime = cn_data.lending_rates()
+    return _last(prime), (f"benchmark lending rate {benchmark.index[0]:%Y-%m-%d} to {benchmark.index[-1]:%Y-%m-%d} ({benchmark.iloc[-1]:g} %), "
+                          f"loan prime rate {prime.index[0]:%Y-%m-%d} ({prime.iloc[0]:g} %) to {prime.index[-1]:%Y-%m-%d} ({prime.iloc[-1]:g} %)")
+
+
+def _cn_population(_config: PlotConfig) -> tuple[pd.Timestamp | None, str]:
+    people = cn_data.fetch_population()
+    return _last(people), f"{people.iloc[-1] / 1e6:,.1f} million, from {people.index[0]:%Y-%m-%d}; a year dated by its middle"
+
+
+def _cn_payments(_config: PlotConfig) -> tuple[pd.Timestamp | None, str]:
+    frame = payments.fetch_payments("cn", "current").set_index("DATE")
+    credits, debits = frame.iloc[:, 0], frame.iloc[:, 1]
+    return _last(frame), (f"credits CNY {credits.iloc[-1] / 1e12:,.1f} trillion, debits {debits.iloc[-1] / 1e12:,.1f} trillion "
+                          f"over the four quarters to {frame.index[-1]:%Y-%m-%d}, from {frame.index[0]:%Y-%m-%d}")
+
+
+def _cn_left_alone(_config: PlotConfig) -> tuple[pd.Timestamp | None, str]:
+    """China's whole chart prepared, live: what it asked, none of it the Ministry of Finance's or the World Bank's; one that is, is a failure."""
+    whole = ["--no-gui", "--na:cn", "-s:2006", "--y:3m,6m,1,2,3,5,7,10,30", "--policy", "--inflation", "--debt", "--agg:gross,imf", "--gdp", "--interest", "--pay", "-p"]
+    asked: list[str] = []
+    kept = http.log_download
+    http.log_download = lambda url, began=None: (asked.append(url), kept(url, began))[1]
+    try:
+        for line in (whole, [*whole, "--debt:fm"]):
+            plotting.prepare_cn(plotting.chart_config(plotting.resolve_start(cli.parse_args(line)), "cn"))
+    finally:
+        http.log_download = kept
+    if any(host in url for url in asked for host in ("mof.gov.cn", "chinabond.com.cn", "worldbank.org")):
+        raise AssertionError(f"a drawing asked a source the bake alone may ask: {asked}")
+    return None, f"{len(asked)} downloads for China's whole chart, none of the Ministry of Finance's or the World Bank's"
+
+
+def _cn_joins(_config: PlotConfig) -> tuple[pd.Timestamp | None, str]:
+    """China's series where two are joined, and against another source of the same figures (batch 14.3, decisions 271 and 272): a note, but for the figures typed by hand, which fail the check where the IMF's or the World Bank's differ.
+
+    The general budgets' interest of the year both the IMF and the statistical
+    yearbook have; central government's debt typed against the World Bank's,
+    where that has come since; the month the IMF's index of consumer prices has
+    wrong; the lending rate across the BIS's missing month and at its join; the
+    IMF's estimate of the debt over the official one at each year's end; the
+    balance of payments' credits less debits against the IMF's current account
+    balance.
+    """
+    notes, wrong = [], []
+    for letter, key in cn_data.CN_INTEREST_KEYS.items():
+        imf = imf_data.imf_download(imf_data.IMF_OPERATIONS_FLOW, [key])[key].dropna()
+        for year, levels in cn_data.BUDGET_INTEREST_TYPED.items():
+            day = pd.Timestamp(year, 12, 31)
+            if day in imf.index:
+                gap = sum(levels[letter]) * 1e8 / imf[day] - 1
+                notes.append(f"interest of {year}, level {letter}: the yearbook's over the IMF's {gap:+.1e}")
+                wrong += [notes[-1]] if abs(gap) > 1e-4 else []
+    central = baked.read_series(cn_data.QPSD_BAKED_SOURCE, cn_data.CENTRAL_DEBT_CODE).dropna()
+    for day, value in cn_data.CENTRAL_DEBT_TYPED.items():
+        here = pd.Timestamp(day)
+        notes.append(f"central government's debt of {day}, typed: " + (f"the World Bank's now over it {central[here] / value - 1:+.1e}" if here in central.index else "still none of the World Bank's"))
+        wrong += [notes[-1]] if here in central.index and abs(central[here] / value - 1) > 1e-3 else []
+    index = imf_data.imf_monthly_download(cn_data.CN_CPI_KEY).dropna()
+    month = cn_data.CPI_WRONG_MONTH
+    rose = index[month] / index[month - pd.DateOffset(months=1)] - 1
+    mended = cn_data.with_wrong_month_mended(index)[month] != index[month]
+    notes.append(f"consumer prices of {month:%Y-%m}: {rose:+.2%} on the month in the IMF's index, +0.6% published, " + ("mended" if mended else "the IMF's own: the mending may go"))
+    benchmark, prime = cn_data.lending_rates()
+    gaps = prime.index.to_series().diff()
+    after = gaps.idxmax()
+    notes.append(f"lending rate: {benchmark.iloc[-1]:g} % to {prime.iloc[0]:g} % at {prime.index[0]:%Y-%m-%d}; the longest stretch without a day {gaps.max().days} days, to {after:%Y-%m-%d}, "
+                 f"{prime.loc[: after - pd.Timedelta(days=1)].iloc[-1]:g} % before and {prime[after]:g} % after")
+    debts = cn_data.fetch_debt(replace(_config, include_debt=True, debt_aggregates=("gross", "imf")))
+    ratio = (debts[CN.imf_debt_column] / debts[CN.debt_column]).dropna()
+    ratio = ratio.loc[ratio.index.month == 12]
+    notes.append(f"debt: the IMF's estimate over the official one at {len(ratio)} year ends, {ratio.min():.2f} to {ratio.max():.2f}, {ratio.iloc[-1]:.2f} at the last")
+    flows = imf_data.imf_frame(imf_data.IMF_BOP_FLOW, list(imf_data.imf_payments_keys("CHN")))
+    balance = imf_data.imf_download(imf_data.IMF_BOP_FLOW, ["CHN.NETCD_T.CAB.USD.Q"])["CHN.NETCD_T.CAB.USD.Q"]
+    gap = (sum(flows[f"CHN.CD_T.{item}.USD.Q"] - flows[f"CHN.DB_T.{item}.USD.Q"] for item in imf_data.IMF_PAYMENTS_ITEMS["current"]) - balance).dropna().abs()
+    notes.append(f"payments: credits less debits against the current account balance, largest gap ${gap.max() / 1e6:,.1f} million over {len(gap)} quarters")
+    if wrong:
+        raise AssertionError("a figure typed by hand differs from its source's: " + "; ".join(wrong))
+    return None, "; ".join(notes)
+
+
+def _cn_checks() -> tuple[Check, ...]:
+    """China's checks (batch 14.3, decisions 271 and 272, ``cn_data``): its yields, lending rate, debts, GDP, interest, levels, balance of payments, prices, population, and where its series are joined; the Ministry of Finance's and the World Bank's as baked, and that a drawing asks them nothing."""
+    return (
+        *(Check(f"mofcn_{code.lower().replace('.', '_')}", f"Ministry of Finance of China {code}, daily, as baked", MOFCN_YIELDS, _cn_baked(partial(cn_data.mofcn_series, code)))
+          for code in cn_data.MOFCN_YIELD_SERIES.values()),
+        Check("mofcn_debt_local", "Ministry of Finance of China, local governments' debt (quarters' ends), as baked", MOFCN_LOCAL_DEBT,
+              _cn_baked(partial(cn_data.mofcn_series, cn_data.MOFCN_LOCAL_DEBT), 1e12, "trillion yuan")),
+        Check("mofcn_interest_special", "Ministry of Finance of China, interest on local governments' special debt (yearly), as baked", MOFCN_SPECIAL_INTEREST,
+              _cn_baked(partial(cn_data.mofcn_series, cn_data.MOFCN_SPECIAL_INTEREST), 1e12, "trillion yuan")),
+        Check("qpsd_cn_central", "World Bank QPSD, China's central government debt (quarterly), as baked, and the quarters typed", CN_OFFICIAL_DEBT,
+              _cn_baked(cn_data.central_debt, 1e12, "trillion yuan")),
+        Check("cn_alone", "China's Ministry of Finance and the World Bank asked nothing by China's chart", None, _cn_left_alone),
+        Check("bis_cn_lending", "BIS WS_CBPOL D.CN, China's one-year lending rates (daily)", BIS_KOREA, _cn_rates_note),
+        Check("cn_official_debt", "Chinese official debt, central and local government (quarters' ends)", CN_OFFICIAL_DEBT,
+              _cn_column(cn_data.fetch_debt, CN.debt_column, include_debt=True, debt_aggregates=("gross",))),
+        Check("fred_cn_debt", "FRED QCNGANXDCA Chinese general government debt, the IMF's estimate (the BIS's, quarterly)", BIS_CREDIT,
+              _cn_column(cn_data.fetch_debt, CN.imf_debt_column, include_debt=True, debt_aggregates=("imf",))),
+        Check("imf_cn_gdp", "IMF QNEA Chinese GDP (four quarters' sums)", QUARTERLY, _cn_column(cn_data.fetch_gdp, GDP_COLUMN)),
+        Check("cn_interest", "Chinese interest paid: the IMF's, the yearbook's typed by hand (its new table each autumn) and the ministry's (yearly)", ANNUAL,
+              _cn_column(cn_data.fetch_interest, CN.interest_column, include_interest=True)),
+        Check("imf_cn_bop", "IMF BOP Chinese current account credits and debits (four quarters' sums in yuan, --payments)", QUARTERLY, _cn_payments),
+        Check("imf_cn_cpi", "IMF Chinese consumer prices, 12-month rise (--inflation)", PRICES, _rate(partial(rates.inflation_rate, "cn"))),
+        Check("fred_cn_population", "FRED POPTOTCNA647NWDB Chinese population (yearly, midyear)", ANNUAL, _cn_population),
+        Check("cn_joins", "Chinese series where two are joined, and the figures typed by hand against their sources (a measurement)", None, _cn_joins),
+    )
+
+
 # South Korea (batch 14.3, decision 260, ``kr_data``): its own sources.
 def _kr_yields(config: PlotConfig) -> tuple[pd.Timestamp | None, str]:
     frame = kr_data.fetch_yields(replace(config, yield_terms=("10y",), start=TODAY - pd.DateOffset(years=1)))
@@ -1574,6 +1715,8 @@ CHECKS: tuple[Check, ...] = (
     *_kr_checks(),
     # India (batch 14.3, ``in_data``).
     *_in_checks(),
+    # China (batch 14.3, ``cn_data``).
+    *_cn_checks(),
 )
 
 

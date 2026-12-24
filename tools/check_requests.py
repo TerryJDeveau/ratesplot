@@ -91,6 +91,7 @@ import io
 import json
 import os
 import pickle
+import re
 import shutil
 import socket
 import struct
@@ -908,6 +909,7 @@ def _asked_keys() -> dict[str, tuple[tuple, bool, bool]]:
         "Eurostat's GDP": (get("de", config.EUROSTAT_DATASET_URL.format(dataset="namq_10_gdp"), geo="FR"), True, True),
         "the IMF's price index for Japan": (get("jp", config.IMF_SDMX_URL.format(flow="IMF.STA,CPI", key="JPN.CPI._T.IX.M")), True, True),
         "the IMF's yearly interest of South Korea": (get("jp", config.IMF_SDMX_URL.format(flow="IMF.STA,GFS_SOO", key="KOR.S13.G2M.G24_T.XDC.A"), startPeriod="2022"), True, True),
+        "the IMF's quarterly GDP of China": (get("jp", config.IMF_SDMX_URL.format(flow="IMF.STA,QNEA", key="CHN.B1GQ.V.NSA.XDC.Q"), startPeriod="2024"), True, True),
         "the IMF's quarterly balance of payments of India": (get("jp", config.IMF_SDMX_URL.format(flow="IMF.STA,BOP", key="IND.CD_T+DB_T.GS+IN1+IN2.USD.Q"), startPeriod="2024"), True, True),
         "Statistics Denmark's daily rates": (get("dk", config.STATBANK_DATA_URL.format(table="DNRENTD")), False, False),
         "FRED's 10-year yield": (("fred", "DGS10", "2026-10-16"), False, False),
@@ -915,14 +917,14 @@ def _asked_keys() -> dict[str, tuple[tuple, bool, bool]]:
     }
 
 
-def check_rbi_left_alone() -> None:
-    """The Reserve Bank of India is asked by the bake alone (Terry, 2026-12-24, decision 264): no module that draws names its reader, and India's whole chart, prepared with none of its files, asks it nothing."""
-    names = {"rbi_data", "rbi_get", "RBI_SESSION", "RBI_PAGES_URL", "RBI_DOCUMENTS_URL"}
+def _left_alone(whose: str, names: set[str], modules: set[str], hosts: tuple[str, ...], nation: str, everything: list[str], levels: str,
+                folders: tuple[str, ...], refusals: str, missing: tuple[str, ...]) -> None:
+    """A source the bake alone may ask, and the drawings: no module that draws names its reader (``names``, by ``modules`` alone), and the ``nation``'s whole chart, prepared with none of its files (``folders``), asks its ``hosts`` nothing and says what it lacks (``refusals``, each of ``missing``)."""
     naming = {path.name for path in (ROOT / "ratesplot").glob("*.py")
               for node in ast.walk(ast.parse(path.read_text(encoding="utf-8")))
               if (isinstance(node, ast.alias) and node.name in names) or (isinstance(node, ast.Name) and node.id in names)
               or (isinstance(node, ast.ImportFrom) and node.module in names)}
-    check("the Reserve Bank of India's reader: named by the bake, http and config alone", naming == {"bake.py", "config.py", "http.py", "rbi_data.py"}, sorted(naming))
+    check(f"{whose}'s reader: named by the bake, http and config alone", naming == modules, sorted(naming))
 
     tried: list[str] = []
 
@@ -930,31 +932,47 @@ def check_rbi_left_alone() -> None:
         tried.append(url)
         raise ConnectionError("no network in this check")
 
-    everything = ["--no-gui", "--na:in", "-s:1990", "--y:1,2,3,5,7,10,20,30", "--sp:10-2", "--policy:target,market", "--mortgages", "--inflation",
-                  "--debt", "--gdp", "--interest", "--pay", "-p"]
+    prepare = getattr(plotting, f"prepare_{nation}")
     kept, printed = (http.log_download, baked.DATA_FOLDER), io.StringIO()
     asked: dict[str, list[str]] = {}
     try:
         http.log_download = refuse
-        with tempfile.TemporaryDirectory(prefix="ratesplot_check_requests_rbi_") as temporary:
+        with tempfile.TemporaryDirectory(prefix="ratesplot_check_requests_alone_") as temporary:
             without = Path(temporary) / "data"
-            shutil.copytree(kept[1], without, ignore=shutil.ignore_patterns("rbi", "eurostat", "ecb", "statcan", "boe", "bbk", "ons"))
-            for name, folder in (("as baked", kept[1]), ("with none of the Bank's files", without)):
+            shutil.copytree(kept[1], without, ignore=shutil.ignore_patterns(*folders, "eurostat", "ecb", "statcan", "boe", "bbk", "ons"))
+            for name, folder in (("as baked", kept[1]), ("with none of its files", without)):
                 baked.DATA_FOLDER = folder
                 baked.forget_read_files()
-                for lines in (everything, [*everything, "--debt:fp"]):
+                for lines in (everything, [*everything, levels]):
                     with contextlib.redirect_stdout(printed), http.drawing_downloads():
-                        plotting.prepare_in(plotting.chart_config(plotting.resolve_start(cli.parse_args(lines)), "in"))
+                        prepare(plotting.chart_config(plotting.resolve_start(cli.parse_args(lines)), nation))
                 asked[name], tried[:] = list(tried), []
     finally:
         http.log_download, baked.DATA_FOLDER = kept
         baked.forget_read_files()
-    check("India's whole chart, its levels too, prepared with the Bank's files and without: other hosts asked, the Bank nothing",
-          all(asked.values()) and not any("rbi.org.in" in url for urls in asked.values() for url in urls), {name: sorted(set(urls)) for name, urls in asked.items()})
+    check(f"the whole chart drawn from {whose}, its levels too, prepared with its files and without: other hosts asked, its own nothing",
+          all(asked.values()) and not any(host in url for urls in asked.values() for url in urls for host in hosts), {name: sorted(set(urls)) for name, urls in asked.items()})
     said = printed.getvalue()
-    missing = ("2-Year yield", "call rate", "repo rate", "interest paid", "HOUSING_LOANS")
-    check("... each of its curves left out with a warning where its file is missing", all(any(word in line and "the Reserve Bank of India is not asked" in line for line in said.splitlines()) for word in missing),
-          [word for word in missing if word not in said])
+    check("... each of its curves left out with a warning where its file is missing", all(any(word in line and re.search(refusals, line) for line in said.splitlines()) for word in missing),
+          [word for word in missing if not any(word in line and re.search(refusals, line) for line in said.splitlines())])
+
+
+def check_rbi_left_alone() -> None:
+    """The Reserve Bank of India is asked by the bake alone (Terry, 2026-12-24, decision 264)."""
+    _left_alone("the Reserve Bank of India", {"rbi_data", "rbi_get", "RBI_SESSION", "RBI_PAGES_URL", "RBI_DOCUMENTS_URL"}, {"bake.py", "config.py", "http.py", "rbi_data.py"},
+                ("rbi.org.in",), "in", ["--no-gui", "--na:in", "-s:1990", "--y:1,2,3,5,7,10,20,30", "--sp:10-2", "--policy:target,market", "--mortgages", "--inflation",
+                                        "--debt", "--gdp", "--interest", "--pay", "-p"], "--debt:fp",
+                ("rbi",), "the Reserve Bank of India is not asked", ("2-Year yield", "call rate", "repo rate", "interest paid", "HOUSING_LOANS"))
+
+
+def check_mofcn_left_alone() -> None:
+    """China's Ministry of Finance is asked by the bake alone (Terry, 2026-12-24, decisions 271 and 272), and the World Bank's debt statistics with it, slow to answer."""
+    _left_alone("China's Ministry of Finance", {"mofcn_data", "qpsd_data", "mofcn_get", "qpsd_get", "MOFCN_SESSION", "QPSD_SESSION", "MOFCN_CURVE_URL", "MOFCN_RELEASES_URL",
+                                                "MOFCN_BUDGET_URL", "QPSD_URL"}, {"bake.py", "config.py", "http.py", "mofcn_data.py", "qpsd_data.py"},
+                ("mof.gov.cn", "chinabond.com.cn", "worldbank.org"), "cn", ["--no-gui", "--na:cn", "-s:2000", "--y:3m,6m,1,2,3,5,7,10,30,i5,i10", "--sp:10-2", "--policy:target,market",
+                                                                          "--inflation", "--debt", "--agg:gross,imf", "--gdp", "--interest", "--pay", "-p"], "--debt:fm",
+                ("mofcn", "qpsd"), "China's Ministry of Finance is not asked|no drawing asks the World Bank",
+                ("2-Year yield", "10-Year yield", "Chinese official debt", "interest on local governments' special debt", "debt (level f)", "debt (level m)", "interest (level m)"))
 
 
 def check_spans() -> None:
@@ -1042,7 +1060,7 @@ def main() -> int:
         "bake": lambda: check_published_bake(server), "newest": lambda: check_newest_bake(server), "treasury": lambda: check_treasury(server),
         "challenged": lambda: check_challenged_apart(server), "spans": check_spans,
         "left": lambda: check_left_behind(server), "held": lambda: check_held(server),
-        "rbi": check_rbi_left_alone,
+        "rbi": check_rbi_left_alone, "mofcn": check_mofcn_left_alone,
     }
     asked_for = next((each.split("=", 1)[1].split(",") for each in sys.argv[1:] if each.startswith("--only=")), list(groups))
     for name in asked_for:
