@@ -148,8 +148,6 @@ class Change:
 # The labels of an axis of changes in percentage points, and of one in per cent.
 POINTS_AXIS_LABEL = "TTM change (percentage points)"
 PERCENT_AXIS_LABEL = "TTM % change"
-# Of one that has both, on a nation's chart where other changes are drawn as multiples (54.41).
-POINTS_AND_PERCENT_AXIS_LABEL = "TTM change (rates in percentage points, others in %)"
 # Of an axis of multiples (54.41): what 1x is, and where the amounts are at each date's rate (54.18), that too.
 MULTIPLES_AXIS_LABEL = "Multiple of {}{} (Log Scale)"
 A_YEAR_EARLIER = "a Year Earlier"
