@@ -1613,13 +1613,19 @@ def rate_label(other: str, reference: str) -> str:
     return FX_LABEL.format(other=unit_words(other), reference=unit_words(reference))
 
 
+# The terms an axis title is written short with, and each in full: drawn in full wherever the title then fits its axis (54.45;
+# Terry, 2026-12-24: "if there is ample room, spell out 'Inflation Adjusted'"; ``legend._spell_out_axis_titles``).
+AXIS_TITLE_TERMS = {"Inf. Adj.": "Inflation Adjusted"}
+
+
 def amounts_axis_label(currency: str, *, per_capita: bool = False, month: str | None = None, rate: str | None = None) -> str:
     """The right axis's label for amounts in ``currency``, its code named once, at the start (batch 40.5; Terry, 2026-11-05).
 
     "Nominal USD (Log Scale)", "Nominal USD per Capita (Log Scale)". At
     constant prices (--constant, batch 13.2), with the month of the consumer
     price index the amounts are expressed in (``PlotConfig.price_base``): "Inf.
-    Adj. CAD at 2026-09 Prices (Log Scale)". On a chart converted to the master
+    Adj. CAD at 2026-09 Prices (Log Scale)", drawn "Inflation Adjusted CAD …"
+    where that fits the axis (``AXIS_TITLE_TERMS``). On a chart converted to the master
     currency (--master, batch 30), the master's code, with its rate
     (``MasterConversion.rate_text``): "Nominal USD (at 0.72134 per CAD,
     2026-10-16 – Log Scale)".

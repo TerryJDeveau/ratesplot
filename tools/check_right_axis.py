@@ -79,8 +79,8 @@ TITLES: dict[str, tuple[list[str], str]] = {
     "the UK": (["--nations:gb", "--debt"], "Nominal GBP (Log Scale)"),
     "Germany": (["--nations:de", "--debt", "-s:2010"], "Nominal EUR (Log Scale)"),
     "per capita": (["-u", "--debt", "-p"], "Nominal USD per Capita (Log Scale)"),
-    "inflation adjusted": (["-c", "--debt", "--constant"], "Inf. Adj. CAD at 2026-09 Prices (Log Scale)"),
-    "inflation adjusted per capita": (["-c", "--debt", "--constant", "-p"], "Inf. Adj. CAD per Capita at 2026-09 Prices (Log Scale)"),
+    "inflation adjusted": (["-c", "--debt", "--constant"], "Inflation Adjusted CAD at 2026-09 Prices (Log Scale)"),
+    "inflation adjusted per capita": (["-c", "--debt", "--constant", "-p"], "Inflation Adjusted CAD per Capita at 2026-09 Prices (Log Scale)"),
     "as % of GDP: no currency": (["-u", "--debt", "-r"], "Percent of TTM GDP (Log Scale)"),
 }
 MASTER_TITLES: dict[str, tuple[list[str], str, str]] = {
@@ -183,6 +183,16 @@ def main(argv: list[str]) -> int:
         check(name, label.startswith(before) and label.endswith(after) and label.count("USD") == 1, label)
     index_label = drawn(["-u", "--cpi", "--yields:10"])[0]["us"].axes[1].get_ylabel()
     check("the price index's axis as it was", index_label == "Consumer Price Index (1982-84 = 100, Log Scale)", index_label)
+
+    print("54.45: a term in the axis's title in full where it fits")
+    alone, converted = ["-c", "--debt", "--constant", "-p"], ["-c", "-u", "--debt", "--constant", "-p", "--master:USD"]  # the rate in the title too
+    for name, tokens, fits in (("3600x1800", alone, True), ("1600x800", alone, True), ("3600x1800, with a master's rate", converted, False)):
+        figure = drawn([*tokens, f"--dim:{name.split(',')[0]}"])[0]["cdn"]
+        titles, renderer = [axis.yaxis.label for axis in figure.axes[:2]], figure.canvas.get_renderer()
+        long = titles[1].get_window_extent(renderer).height / figure.axes[1].get_window_extent(renderer).height
+        check(f"at {name}: {'in full' if fits else 'short'}, the same on both sides, and no longer than the axis",
+              {title.get_text().startswith("Inflation Adjusted ") for title in titles if title.get_text()} == {fits} and long <= 1.0,
+              ([title.get_text() for title in titles], round(long, 2)))
 
     print("40.4: the inflation curve's name")
     legends = next(iter(drawn(["-u", "--inflation"])[0].values())).findobj(Legend)
