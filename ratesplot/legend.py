@@ -64,7 +64,7 @@ from matplotlib.lines import Line2D
 from matplotlib.text import Text
 from matplotlib.transforms import Bbox
 
-from .axes import apply_date_xlim, in_italics
+from .axes import apply_date_xlim, in_italics, move_limits
 from .config import CANVAS_DPI, LEGEND_FS, TITLE_FS, PlotConfig
 from .endlabels import ValueFormatter, add_end_labels
 from .export import mark_subtitle
@@ -154,6 +154,20 @@ _TITLE_ABBREVIATE_BELOW = 0.90
 # ---------------------------------------------------------------------------
 
 
+# What a legend entry says after its name, where its chart's axes need telling apart (54.41).
+_NOTE_ATTR = "_ratesplot_legend_note"
+
+
+def note_entry(handle: Artist, words: str) -> None:
+    """Have the legend write ``words`` in brackets after ``handle``'s name: "Aggregate Public Debt (right axis)". Its label stays as it is, for what reads the curves by theirs."""
+    setattr(handle, _NOTE_ATTR, f" ({words})")
+
+
+def entry_text(handle: Artist) -> str:
+    """``handle``'s legend entry as written: its label, and its note where it has one (``note_entry``)."""
+    return in_italics(handle.get_label() + getattr(handle, _NOTE_ATTR, ""))
+
+
 def _blank_handle() -> Artist:
     return plt.Line2D([], [], color="none", label="")
 
@@ -208,7 +222,7 @@ def _draw_legend(ax: Axes, handles: Sequence[Artist], *, ncols: int, fontsize: f
     top = sorted(ax.figure.axes, key=lambda axes: axes.get_zorder())[-1]  # as the figure orders its drawing
     return top.legend(
         handles,
-        [in_italics(handle.get_label()) for handle in handles],
+        [entry_text(handle) for handle in handles],
         loc="upper left",
         bbox_to_anchor=anchor,
         bbox_transform=ax.transAxes,
@@ -440,13 +454,7 @@ def _room_share(
 def _move_limits(figure: Figure, share: float, side: str) -> None:
     """Move the limit on ``side`` of every axis of ``figure`` out by ``share`` of its height, on its own scale."""
     for axis in figure.axes:
-        low, high = axis.get_ylim()
-        if axis.get_yscale() == "log":
-            factor = (high / low) ** share
-            axis.set_ylim((low, high * factor) if side == _TOP else (low / factor, high))
-        else:
-            span = (high - low) * share
-            axis.set_ylim((low, high + span) if side == _TOP else (low - span, high))
+        move_limits(axis, share, top=side == _TOP)
 
 
 def _side_to_move(config: PlotConfig) -> str | None:

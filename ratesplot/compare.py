@@ -77,6 +77,12 @@ inverted stretches, which a dozen nations' would pile on one another: a 0 line
 marks where a spread changes sign, as a balance's does. A nation without both
 terms is left off. Its value, its difference from a base nation's and its
 TTM change are written in points, as a spread is quoted ("+36 pts").
+
+Large percentages (54.41): where the differences from a base nation, or the
+TTM changes, are in per cent and enough of the curves go far
+(``changes.wants_multiples``, asked at every drawing of what is drawn from
+Start to End), all of them are drawn as multiples on a logarithmic axis, both
+sides alike: "Multiple of Canada (Log Scale)", "Multiple of a Year Earlier".
 """
 
 from __future__ import annotations
@@ -103,15 +109,20 @@ from .axes import (
     format_fx,
     format_index,
     format_index_tick,
+    format_multiple,
     format_percent,
     format_population,
     format_spread,
     format_yield,
+    move_lines,
 )
 from .baked import chart_ending
 from .changes import (
+    A_YEAR_EARLIER,
+    IN_MULTIPLES,
     IN_PERCENT,
     IN_POINTS,
+    MULTIPLES_AXIS_LABEL,
     PERCENT_AXIS_LABEL,
     POINTS_AXIS_LABEL,
     Change,
@@ -120,11 +131,14 @@ from .changes import (
     in_place_of,
     is_upper,
     pieces_of,
+    read_as_multiples,
     says_projected,
     signed_amount,
     signed_percent,
     to_ttm_change,
     value_at,
+    values_in_window,
+    wants_multiples,
 )
 from .console import this_thread_output_to
 from .endlabels import ValueFormatter
@@ -647,6 +661,10 @@ def draw_compare(ax_yield: Axes, config: PlotConfig) -> None:
     if base_key is not None:
         on_left = True
         _against_base(ax_yield, drawn, points or (ttm and balance_format is None), written, change.amount)
+    # Differences or changes in per cent that go far, drawn as multiples (54.41); a TTM change's difference from the
+    # base's is in points.
+    in_percent = not points and balance_format is None and (base_key is not None) != ttm
+    multiples = in_percent and _as_multiples(drawn, ax_macro, config, against_base=base_key is not None)
     if rebased_on is not None and extra_axis is not None:
         extra_axis = extra_axis._replace(label=f"Consumer price index ({rebased_on} = 100)")
 
@@ -669,6 +687,11 @@ def draw_compare(ax_yield: Axes, config: PlotConfig) -> None:
     if base_key is None and not ttm and not shares and kind != "balance":
         left_label = SPREAD_COMPARE_AXIS_LABEL if kind == "spread" else None  # no yield beside the spreads (54.5 (b))
         apply_axes_formatting(ax_yield, ax_macro, measured, metadata, left_label, () if extra_axis is None else (extra_axis,))
+    elif multiples:
+        dated = "" if not by_date else f", {by_date}" if base_key else f", in {CURRENCY_SYMBOLS[currency]} {by_date}"
+        label = MULTIPLES_AXIS_LABEL.format(drawn[0].nation.name if base_key else A_YEAR_EARLIER, dated)
+        apply_axes_formatting(ax_yield, ax_macro, replace(measured, **_EVERY_CURVE_OFF), metadata, None,
+                              (ExtraAxis(ax_macro, label, format_multiple, multiples=True),))
     else:
         on_yield_axis = replace(measured, **(_EVERY_CURVE_OFF | {"include_yield": True, "yield_terms": ("10y",)}))
         in_its_currency = currency if balance_format is not None else None
@@ -1214,6 +1237,24 @@ def _against_base(ax: Axes, drawn: list[_Drawn], points: bool, amount_format=Non
     first = next((line for line in _drawn_lines(base)), None)
     if first is not None:
         base.handles = [Line2D([], [], color=first.get_color(), linewidth=first.get_linewidth(), label=base.nation.name)]
+
+
+def _as_multiples(drawn: list[_Drawn], ax: Axes, config: PlotConfig, *, against_base: bool) -> bool:
+    """Put the curves of ``drawn``, in per cent, on ``ax`` to be drawn as multiples, where enough of them go far in the window (``changes.wants_multiples``, 54.41); whether they were.
+
+    The measure compared is one kind, so its curves are judged together: all
+    of them move or none. ``against_base``: the first is the base nation's
+    flat line, 1x by definition, which moves with them but isn't counted.
+    """
+    judged = drawn[1:] if against_base else drawn
+    if not wants_multiples(values_in_window(_drawn_lines(curve), config.start, config.end) for curve in judged):
+        return False
+    for curve in drawn:
+        lines = _drawn_lines(curve)
+        read_as_multiples(lines)
+        move_lines(lines, ax)
+        curve.end_labels = [(line, change_label(formatter, IN_MULTIPLES)) for line, formatter in curve.end_labels]
+    return True
 
 
 # ---------------------------------------------------------------------------

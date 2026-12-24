@@ -11,11 +11,13 @@ from typing import Callable, Iterable, NamedTuple, Sequence
 
 import matplotlib as mpl
 import matplotlib.dates as mdates
+import matplotlib.scale as mscale
 import matplotlib.ticker as ticker
 import numpy as np
 import pandas as pd
 from pandas.errors import OutOfBoundsDatetime
 from matplotlib.axes import Axes
+from matplotlib.lines import Line2D
 
 from .config import (
     AXIS_LABEL_PAD_PT,
@@ -190,6 +192,58 @@ def format_inflation(value: float) -> str:
     return ("0.0" if text == "-0.0" else text) + "%"
 
 
+# The scale of an axis of multiples (54.41), as ``Axes.set_yscale`` names it.
+MULTIPLE_SCALE = "multiple"
+# A change of this many per cent is a multiple of nothing: the end a logarithmic axis of multiples never reaches.
+NOTHING_LEFT = -100.0
+
+
+def as_multiple(percent):
+    """A change or a difference in per cent as the multiple it makes: 0 to 1, 100 to 2, -90 to 0.1 (a number or an array)."""
+    return 1.0 + percent / 100.0
+
+
+def as_percent(multiple):
+    """A multiple as the change in per cent that makes it (``as_multiple``'s inverse)."""
+    return (multiple - 1.0) * 100.0
+
+
+def format_multiple(percent: float) -> str:
+    """A change in per cent as its multiple, to three significant figures and a suffix as the amounts are written: ``0.1x`` for -90, ``1x`` for 0, ``8.1x``, ``1Kx``, ``1Mx`` (54.41)."""
+    return format_currency(as_multiple(percent), prefix="") + "x"
+
+
+class _MultipleScale(mscale.FuncScale):
+    """The logarithm of the multiple a change in per cent makes (54.41): the curves keep their per cent, and only where they are drawn is logarithmic.
+
+    So Export chart, the read-out and the checks go on reading per cent. At
+    -100 % and below nothing is drawn: no curve that comes so far is given
+    such an axis (``changes.wants_multiples``).
+    """
+
+    name = MULTIPLE_SCALE
+
+    def __init__(self, axis) -> None:
+        super().__init__(axis, functions=(self._drawn_at, self._value_at))
+
+    @staticmethod
+    def _drawn_at(percent):
+        multiple = as_multiple(np.asarray(percent, dtype=float))
+        with np.errstate(invalid="ignore", divide="ignore"):
+            return np.log10(np.where(multiple > 0, multiple, np.nan))
+
+    @staticmethod
+    def _value_at(drawn):
+        return as_percent(10.0 ** np.asarray(drawn, dtype=float))
+
+    def limit_range_for_scale(self, vmin, vmax, minpos):
+        least = as_percent(1e-12)
+        return max(vmin, least), max(vmax, least)
+
+
+mscale.register_scale(_MultipleScale)
+
+
 class LogNiceLocator(ticker.Locator):
     """Log-axis tick positions chosen for even *visual* spacing at "nice" values.
 
@@ -322,6 +376,24 @@ class _ComplementLogLocator(ticker.LogLocator):
         ]
 
 
+class _InMultiples(ticker.Locator):
+    """A log axis's locator on an axis of multiples (``_MultipleScale``): its ticks chosen among the multiples, given in per cent."""
+
+    def __init__(self, log_locator: ticker.Locator) -> None:
+        super().__init__()
+        self._log_locator = log_locator
+
+    def set_axis(self, axis) -> None:
+        super().set_axis(axis)
+        self._log_locator.set_axis(axis)
+
+    def __call__(self) -> list[float]:
+        return self.tick_values(*self.axis.get_view_interval())
+
+    def tick_values(self, vmin: float, vmax: float) -> list[float]:
+        return [as_percent(multiple) for multiple in self._log_locator.tick_values(as_multiple(vmin), as_multiple(vmax))]
+
+
 def configure_yield_axis(ax: Axes, *, font_scale: float, label: str = YIELD_AXIS_LABEL) -> None:
     """Configure a linear percentage axis used for bond yields.
 
@@ -378,8 +450,10 @@ class ExtraAxis(NamedTuple):
     """An extra axis and its curve's unit (the consumer price index, batch 13.4; the population, 13.5; each its own, 14.1): the axis, its label, how its ticks are written, and the least room above and below its curves (``_log_padded_limits``).
 
     ``linear``: an axis of changes, which fall as well as rise (--ttm on a
-    nation's chart, batch 54.17), in place of a log one. ``limits``: a
-    metal's own Bottom and Top (54.14), None where the axis fits its curves.
+    nation's chart, batch 54.17), in place of a log one. ``multiples``: an
+    axis of changes or differences in per cent drawn as multiples (54.41),
+    logarithmic. ``limits``: a metal's own Bottom and Top (54.14), None where
+    the axis fits its curves.
     """
 
     axes: Axes
@@ -388,6 +462,7 @@ class ExtraAxis(NamedTuple):
     min_pad_decades: float = MACRO_MIN_PAD_DECADES
     linear: bool = False
     limits: tuple[float | None, float | None] = (None, None)
+    multiples: bool = False
 
 
 def configure_extra_axis(ax: Axes, config: PlotConfig, extra: ExtraAxis) -> None:
@@ -395,7 +470,8 @@ def configure_extra_axis(ax: Axes, config: PlotConfig, extra: ExtraAxis) -> None
 
     The macro axis's locator: on a log axis a straight stretch of the curve
     is a steady rate of growth, and --reg's pieces give it in %/yr. An axis
-    of changes (``ExtraAxis.linear``) is the yield axis's kind.
+    of changes (``ExtraAxis.linear``) is the yield axis's kind; one of
+    multiples has the log axis's ticks at the multiples (54.41).
     """
     font_scale = config.font_scale
     if extra.linear:
@@ -404,10 +480,11 @@ def configure_extra_axis(ax: Axes, config: PlotConfig, extra: ExtraAxis) -> None
         return
     tick_fs = TICK_FS * font_scale
     ax.set_ylabel(in_italics(extra.label), fontsize=LABEL_FS * font_scale, labelpad=AXIS_LABEL_PAD_PT * font_scale)
-    ax.set_yscale("log")
+    ax.set_yscale(MULTIPLE_SCALE if extra.multiples else "log")
     major = LogNiceLocator(tick_fs)
-    ax.yaxis.set_major_locator(major)
-    ax.yaxis.set_minor_locator(_ComplementLogLocator(major))
+    minor = _ComplementLogLocator(major)
+    ax.yaxis.set_major_locator(_InMultiples(major) if extra.multiples else major)
+    ax.yaxis.set_minor_locator(_InMultiples(minor) if extra.multiples else minor)
     ax.yaxis.set_major_formatter(ticker.FuncFormatter(lambda value, _pos: extra.tick_format(value)))
     ax.yaxis.set_minor_formatter(ticker.NullFormatter())
     ax.tick_params(axis="y", which="both", labelsize=tick_fs)
@@ -427,7 +504,10 @@ def colour_axis(ax: Axes, colour: str, *, left: bool = False) -> None:
 
 def set_extra_ylim(extra: ExtraAxis) -> None:
     """Pad the extra curve's range logarithmically, as the macro axis's (batch 13.4), by the extra axis's own least; Top and Bottom are the macro axis's alone."""
-    limits = _linear_padded_limits(extra.axes) if extra.linear else _log_padded_limits(extra.axes, extra.min_pad_decades)
+    if extra.multiples:
+        limits = _multiple_padded_limits(extra.axes, extra.min_pad_decades)
+    else:
+        limits = _linear_padded_limits(extra.axes) if extra.linear else _log_padded_limits(extra.axes, extra.min_pad_decades)
     if limits is not None:
         # A metal's own Bottom and Top (54.14), where given and one leaves the other end below or above it.
         own = tuple(auto if given is None else given for given, auto in zip(extra.limits, limits))
@@ -461,6 +541,46 @@ def _log_padded_limits(ax: Axes, min_pad_decades: float = MACRO_MIN_PAD_DECADES)
     log_low, log_high = np.log10(data_ymin), np.log10(data_ymax)
     pad = max((log_high - log_low) * MACRO_PAD_FRACTION, min_pad_decades)
     return 10 ** (log_low - pad), 10 ** (log_high + pad)
+
+
+def _multiple_padded_limits(ax: Axes, min_pad_decades: float) -> tuple[float, float] | None:
+    """The limits, in per cent, of an axis of multiples drawn from its data (54.41): its range padded as a log axis's (``_log_padded_limits``); None without data above -100 %."""
+    ax.relim()
+    if not ax.has_data():
+        return None
+    low, high = (float(value) for value in ax.dataLim.intervaly)
+    if not (math.isfinite(low) and math.isfinite(high) and low > NOTHING_LEFT):
+        return None
+    log_low, log_high = math.log10(as_multiple(low)), math.log10(as_multiple(high))
+    pad = max((log_high - log_low) * MACRO_PAD_FRACTION, min_pad_decades)
+    return as_percent(10 ** (log_low - pad)), as_percent(10 ** (log_high + pad))
+
+
+def move_limits(ax: Axes, share: float, *, top: bool) -> None:
+    """Move the upper (``top``) or the lower limit of ``ax`` out by ``share`` of its height, on its own scale (36.3)."""
+    low, high = ax.get_ylim()
+    scale = ax.get_yscale()
+    if scale == "log":
+        factor = (high / low) ** share
+        ax.set_ylim((low, high * factor) if top else (low / factor, high))
+    elif scale == MULTIPLE_SCALE:
+        least, most = as_multiple(low), as_multiple(high)
+        factor = (most / least) ** share
+        ax.set_ylim((low, as_percent(most * factor)) if top else (as_percent(least / factor), high))
+    else:
+        span = (high - low) * share
+        ax.set_ylim((low, high + span) if top else (low - span, high))
+
+
+def move_lines(lines: Iterable[Line2D], ax: Axes) -> None:
+    """Put ``lines``, drawn on another axes of the same figure, on ``ax``: their curves' axis is known only once their values are (54.41)."""
+    for line in lines:
+        if line.axes is ax:
+            continue
+        line.remove()
+        line.set_transform(ax.transData)
+        ax.add_line(line)
+        line.set_clip_path(ax.patch)
 
 
 def set_yield_ylim(ax: Axes, config: PlotConfig) -> None:
@@ -730,12 +850,15 @@ def apply_axes_formatting(
     the population (13.5), nearest the chart first (two at most, 14.1): the
     first ``ax_macro`` itself when no curve of the macro axis is chosen (the
     curve is then the right axis's, and mirrored on the left when nothing is
-    on it), every other an axis of its own outside it.
+    on it), every other an axis of its own outside it, but for one on
+    ``ax_yield``, the left axis's own (TTM changes in a currency beside
+    multiples, 54.41): the left then repeats nothing.
     """
     scale = config.font_scale
     first = extra_axes[0] if extra_axes else None
     ax_extra = first.axes if first is not None else None
-    outer = [extra.axes for extra in extra_axes if extra.axes is not ax_macro]
+    outer = [extra.axes for extra in extra_axes if extra.axes not in (ax_macro, ax_yield)]
+    on_the_left = any(extra.axes is ax_yield for extra in extra_axes)
     scale_line_widths(ax_yield, ax_macro, *outer, config.line_scale)
     ax_yield.set_xlabel("Date", fontsize=LABEL_FS * scale)
     ax_yield.tick_params(axis="both", which="major", labelsize=TICK_FS * scale)
@@ -763,7 +886,9 @@ def apply_axes_formatting(
         set_extra_ylim(extra)
     if ax_extra is ax_macro and ax_extra is not None:
         # An extra curve the only right-axis curve: drawn as it would be with others.
-        if config.has_left_axis_series:
+        if on_the_left:
+            pass  # configured with the extra axes above
+        elif config.has_left_axis_series:
             configure_yield_axis(ax_yield, font_scale=scale, label=label)
             set_yield_ylim(ax_yield, config)
         else:

@@ -18,6 +18,7 @@ from matplotlib.artist import Artist
 from matplotlib.dates import get_epoch
 from matplotlib.lines import Line2D
 
+from .axes import NOTHING_LEFT, format_multiple
 from .config import PROJECTION_LABEL_PREFIX
 from .export import YIELD_AXIS, mark_series, series_of
 from .hover import remark as remark_reading
@@ -69,6 +70,14 @@ def signed_percent(value: float, places: int) -> str:
     figure = rounded(value, places)
     sign = "+" if figure > 0 else "−" if figure < 0 else ""
     return f"{sign}{abs(figure):.{places}f}%"
+
+
+def multiple_said(value: float) -> str:
+    """A change or a difference in per cent as a chart of multiples writes it, both ways (54.41): "8.1x (+710%)", "1.03x (+3.4%)", "0.4x (−60.0%)"; to a tenth below 100 %, whole from there."""
+    whole = abs(rounded(value, 1)) >= 100.0
+    figure = rounded(value, 0 if whole else 1)
+    sign = "+" if figure > 0 else "−" if figure < 0 else ""
+    return f"{format_multiple(value)} ({sign}{abs(figure):,.{0 if whole else 1}f}%)"
 
 
 def signed_amount(value: float, amount_format) -> str:
@@ -139,9 +148,15 @@ class Change:
 # The labels of an axis of changes in percentage points, and of one in per cent.
 POINTS_AXIS_LABEL = "TTM change (percentage points)"
 PERCENT_AXIS_LABEL = "TTM % change"
+# Of one that has both, on a nation's chart where other changes are drawn as multiples (54.41).
+POINTS_AND_PERCENT_AXIS_LABEL = "TTM change (rates in percentage points, others in %)"
+# Of an axis of multiples (54.41): what 1x is, and where the amounts are at each date's rate (54.18), that too.
+MULTIPLES_AXIS_LABEL = "Multiple of {}{} (Log Scale)"
+A_YEAR_EARLIER = "a Year Earlier"
 
 IN_POINTS = Change(True, partial(signed_percent, places=2))
 IN_PERCENT = Change(False, partial(signed_percent, places=1))
+IN_MULTIPLES = Change(False, multiple_said)  # per cent still, drawn on an axis of multiples
 
 
 def in_its_unit(value_format: Callable[[float], str], *, amount: bool = False) -> Change:
@@ -153,6 +168,57 @@ def change_label(formatter: Callable[[float], str], change: Change) -> Callable[
     """How a line label writes ``change`` where ``formatter`` wrote the value: a projected stretch's still marked "≈"."""
     writer = change.writer
     return (lambda value: PROJECTION_LABEL_PREFIX + writer(value)) if says_projected(formatter) else writer
+
+
+# ---------------------------------------------------------------------------
+# Large percentages as multiples (54.41)
+# ---------------------------------------------------------------------------
+
+# Terry, 2026-12-24: "if any of subset of the drawn series has more than 25% of its curves that reach in excess of 200%,
+# or less than -50%, at any point in the curve, and are always strictly greater than negative 100%, these should instead
+# be drawn on a logarithmic right axis (for the whole subset of such series, ...)".
+_MULTIPLES_SHARE = 0.25
+_MULTIPLES_OVER = 200.0
+_MULTIPLES_UNDER = -50.0
+# Per cent: a change worked out in binary that is exactly 200 % or -50 % on paper (0.6 over 0.2) counts as neither over nor under.
+_REACH_NOISE = 1e-9
+
+
+def wants_multiples(curves: Iterable[np.ndarray]) -> bool:
+    """Whether curves of one kind, each its values in per cent in the window, are drawn as multiples: more than a quarter of them over 200 % or under -50 % somewhere, and none ever at -100 % or below.
+
+    A curve with no value in the window isn't drawn, so it isn't counted; nor
+    is a base nation's flat line, which the caller leaves out. The answer
+    hangs on the values alone, so it is asked at every drawing (Terry,
+    2026-12-24: "The rule is dynamic and has to be re-evaluated anytime any
+    chart is drawn that has pure percentage curves on it").
+    """
+    drawn = far = 0
+    for values in curves:
+        values = values[np.isfinite(values)]
+        if not len(values):
+            continue
+        if values.min() <= NOTHING_LEFT:
+            return False
+        drawn += 1
+        far += bool(values.max() > _MULTIPLES_OVER + _REACH_NOISE or values.min() < _MULTIPLES_UNDER - _REACH_NOISE)
+    return far > _MULTIPLES_SHARE * drawn
+
+
+def values_in_window(lines: list[Line2D], start: pd.Timestamp | None, end: pd.Timestamp) -> np.ndarray:
+    """What one curve, its drawn pieces ``lines``, shows from ``start`` (None: its first point) to the end of the day ``end``: its points there, and its values at the two ends, where it may be drawn across them."""
+    pieces = pieces_of(lines)
+    if not pieces:
+        return np.empty(0)
+    first, last = -np.inf if start is None else day_number(start), day_number(end)
+    inside = [ys[(xs >= first) & (xs < last + 1.0)] for xs, ys, _stepped in pieces]
+    return np.concatenate([*inside, value_at(pieces, np.array([first, last]))])
+
+
+def read_as_multiples(lines: Iterable[Line2D]) -> None:
+    """Have the read-out write ``lines``, in per cent, as multiples too (``multiple_said``); a change of theirs stays in percentage points, and Export chart's figures in per cent."""
+    for line in lines:
+        remark_reading(line, multiple_said)
 
 
 def in_place_of(line: Line2D, kept: list[Line2D], change: Change) -> Line2D | None:

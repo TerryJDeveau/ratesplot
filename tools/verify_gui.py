@@ -4441,6 +4441,29 @@ def check_batch514(check: Check) -> None:
               [text.get_text() for text in w.app.figures["jp"][0].texts])
 
 
+def check_batch5441(check: Check) -> None:
+    """54.41: large percentages as multiples in the window: GDP against Canada from 1955, both ways in the read-out; a later Start, and they are in even steps again, at once; back, and multiples again."""
+    with window(f"--na:ca,gb,de,au --com:gdp --base:ca -s:1955 {END}") as w:
+        app = w.app
+        app.notebook.select(app.tabs["compare"])
+
+        def axes() -> list[str]:
+            return [ax.get_ylabel() for ax in app.figures["compare"][0].axes if ax.yaxis.get_visible()]
+
+        multiples, even = ["Multiple of Canada (Log Scale)"] * 2, ["% above or below Canada"] * 2
+        check("from 1955: multiples of Canada on both sides", axes() == multiples, axes())
+        said = {curve.name.split(":")[0]: curve.texts for curve in hover.chart_lines(app.figures["compare"][0]).curves}
+        check("the read-out gives both, Canada 1x", said["Canada"] == ("1x (0.0%)",) and all("x (" in text and text.endswith("%)") for text in said["Germany"]),
+              (said["Canada"], said["Germany"][:3]))
+        check("the chart the written line's", w.written_draws_the_same(("compare",)), w.command_tokens())
+        w.typed("start", "2012")
+        w.settle()
+        check("from 2012: in even steps", axes() == even, axes())
+        w.typed("start", "1955")
+        w.settle()
+        check("back to 1955: multiples again", axes() == multiples and w.written_draws_the_same(("compare",)), axes())
+
+
 def check_batch5437(check: Check) -> None:
     """Batch 54.37 (decision 253): Japan's and Australia's debt at face value, ticked, and at market value, a box beside it in each one's panel; both drawn, the written line's; greyed by a level."""
     with window(f"--na:jp,au --debt -s:2015 {END}") as w:
@@ -4698,6 +4721,7 @@ WINDOW_CHECKS: dict[str, Callable[[Check], None]] = {
     "batch5415": check_batch5415,
     "batch5417": check_batch5417,
     "batch5437": check_batch5437,
+    "batch5441": check_batch5441,
     "metals": check_metals,
 }
 

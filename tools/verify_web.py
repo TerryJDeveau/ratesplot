@@ -1745,6 +1745,25 @@ def check_metals(check: Check) -> None:
           and ":gray[*Gold*]" in titles() and "--fx" not in address(at), (curves("compare"), titles(), address(at)))
 
 
+def check_batch5441(check: Check) -> None:
+    """54.41: large percentages as multiples on the page: South Korea's rates of 1997 and 1998 beside its debt in per cent, the read-out's data both ways; a later window from the address's Start, and every change in even steps."""
+    at = new_page("--na:us,kr --debt --fx --ttm -s:1993 --e:2005-01-01")
+    check("no exception", not at.exception, at.exception)
+
+    def axes(key: str) -> list[str]:
+        return [ax.get_ylabel() for ax in at.session_state[web._DRAWING].figures[key].axes if ax.yaxis.get_visible()]
+
+    check("South Korea's chart: debt in per cent on the left, the rate as multiples on the right", axes("kr") == ["TTM % change", "Multiple of a Year Earlier (Log Scale)"], axes("kr"))
+    data = chart_bytes(at, "kr")
+    sent = json.loads(zlib.decompress(data[len(web.png_part(data)):]))
+    texts = {curve["name"]: curve["texts"] for curve in sent["curves"]}
+    rate, debt = (next(values for name, values in texts.items() if words in name) for words in ("USD per KRW", "Debt"))
+    check("the browser's data: the rate both ways, debt in per cent alone", all("x (" in text for text in rate) and not any("x (" in text for text in debt), (rate[:3], debt[:3]))
+    at.text_input(key="value:start").input("2001")
+    at.run()
+    check("from 2001: in even steps, both sides alike", not at.exception and axes("kr") == ["TTM % change"] * 2, (at.exception, axes("kr")))
+
+
 def check_batch5437(check: Check) -> None:
     """Batch 54.37 (decision 253): Japan's and Australia's debt at face value, ticked, and at market value, a box beside it in each one's section; greyed by a level, whose note says market value."""
     at = new_page("--na:ca,jp,au --debt -s:2015 --e:2026-09-01")
@@ -3722,7 +3741,7 @@ PAGE_CHECKS = (
     check_batch135, check_batch133, check_batch35, check_front_first, check_wait_colour, check_batch37, check_batch38, check_batch262,
     check_batch263, check_batch512, check_batch473, check_batch46, check_batch141, check_batch142, check_batch503,
     check_batch52, check_batch514, check_batch516, check_refused_feed, check_batch541, check_batch545, check_batch545b,
-    check_batch543, check_batch546, check_batch5417, check_batch5437, check_metals,
+    check_batch543, check_batch546, check_batch5417, check_batch5437, check_batch5441, check_metals,
 )
 
 
