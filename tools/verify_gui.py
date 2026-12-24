@@ -3146,10 +3146,10 @@ def check_batch545b(check: Check) -> None:
         editor = app.choice_editors["compare-measure"]
         heads = [head.winfo_children()[0].cget("text") for head in editor.headings]
         rows = {head: [widget.cget("text") for widget in flow.frame.winfo_children()] for head, flow in zip(heads, editor.flows)}
-        check("a group after the yields less later inflation: the eleven pairs the nations' lists offer, under its heading",
+        check("a group after the yields less later inflation: the twelve pairs the nations' lists offer, under its heading",
               heads.index("Bond yield spreads") == heads.index("Bond yields less later inflation") + 1
               and rows.get("Bond yield spreads") == ["10y–2y", "10y–3m", "30y–10y", "2y–3m", "5y–2y", "30y–2y", "10y–5y",
-                                                    "20y–10y", "20y–5y", "10y–3y", "5y–3y"], rows)
+                                                    "20y–10y", "20y–5y", "10y–3y", "10y–1y", "5y–3y"], rows)
         editor.boxes["10y-2y"].set(True)
         editor.box_changed("10y-2y")
         w.settle()
@@ -3517,8 +3517,8 @@ def check_batch512(check: Check) -> None:
             check("narrower, fewer to a row: the other measures one to a row where “TTM interest paid…” alone fits",
                   narrow[0] < wide[0] and narrow[5] == 1 and all(flow.width_for(flow.columns) <= longest.winfo_reqwidth() + 20 for flow in editor.flows), narrow)
             editor.fit(10_000)
-            # Batch 54.1: the exchange rates the ninth of the other measures, the tenth since the population density (54.6); 54.5 (b), the spreads (eleven with Spain's 5y-3y, decision 227).
-            check("wider, every group's boxes in one row", [flow.columns for flow in editor.flows] == [11, 5, 5, 5, 11, 10, 2],
+            # Batch 54.1: the exchange rates the ninth of the other measures, the tenth since the population density (54.6); 54.5 (b), the spreads (twelve with Spain's 5y-3y, decision 227, and Mexico's 10y-1y).
+            check("wider, every group's boxes in one row", [flow.columns for flow in editor.flows] == [11, 5, 5, 5, 12, 10, 2],
                   [flow.columns for flow in editor.flows])
             ones = {key: flow.width_for(1) + gui._block_overhead(flow.frame) for key, flow in app.flows}
             check("its block's least width, its groups one to a row, sets no width of the column's: another block needs more",

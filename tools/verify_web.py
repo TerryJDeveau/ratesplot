@@ -1200,8 +1200,8 @@ def check_batch512(check: Check) -> None:
           not back.exception and back.checkbox(key="flag:per-capita").value and "--no-compare-per-capita" in address(back).split(), address(back))
     rows = [len(boxes) for _caption, boxes in frontend.choice_rows(options.by_name("compare-measure"), "")]
     # Batch 54.1: the exchange rates the ninth of the other measures; the tenth since the population density (54.6).
-    # Batch 54.5: the yields less target and less later inflation, two groups after the real yields; (b) the spreads, eleven with Spain's 5y-3y (decision 227).
-    check("its list: each heading's boxes in one row, which wraps on its own", rows == [0, 11, 0, 5, 0, 5, 0, 5, 0, 11, 0, 10, 0, 2], rows)
+    # Batch 54.5: the yields less target and less later inflation, two groups after the real yields; (b) the spreads, twelve with Spain's 5y-3y (decision 227) and Mexico's 10y-1y.
+    check("its list: each heading's boxes in one row, which wraps on its own", rows == [0, 11, 0, 5, 0, 5, 0, 5, 0, 12, 0, 10, 0, 2], rows)
     check("the tab in front on NG_analysis's light blue", f'[data-testid="stTab"][aria-selected="true"] {{ background-color: {frontend.SELECTED_GROUND};'
           in web._INFO_ICON_STYLE and frontend.SELECTED_GROUND == "#cce8ff")
 
@@ -1389,8 +1389,8 @@ def check_batch545b(check: Check) -> None:
     check("on the tab Compare, the spreads' heading after the yields less later inflation", [caption for caption in captions if caption in heads] == heads,
           captions[:20])
     keys = [box.key.rsplit(":", 1)[1] for box in at.checkbox if box.key and box.key.startswith("choice:compare-measure:")]
-    pairs = ["10y-2y", "10y-3m", "30y-10y", "2y-3m", "5y-2y", "30y-2y", "10y-5y", "20y-10y", "20y-5y", "10y-3y", "5y-3y"]
-    check("their eleven boxes after i30 and before the policy rate", keys[keys.index("i30") + 1 : keys.index("policy")] == pairs, keys)
+    pairs = ["10y-2y", "10y-3m", "30y-10y", "2y-3m", "5y-2y", "30y-2y", "10y-5y", "20y-10y", "20y-5y", "10y-3y", "10y-1y", "5y-3y"]
+    check("their twelve boxes after i30 and before the policy rate", keys[keys.index("i30") + 1 : keys.index("policy")] == pairs, keys)
     at.checkbox(key="choice:compare-measure:10y-2y").check()
     at.run()
     check("10y-2y ticked: no exception, --compare:10y-2y in the address", not at.exception and "--compare:10y-2y" in address(at).split(),
