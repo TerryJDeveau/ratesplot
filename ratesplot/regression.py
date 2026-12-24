@@ -177,6 +177,9 @@ _HALO_PT = 2.5
 # counting what it would cover, in pixels.
 _STEP_PX = CELL_PX
 _AREA_SAMPLE_PX = CELL_PX / 2
+# Points of labels' areas counted at once: a long piece on a large canvas has thousands of candidates of tens of thousands
+# of points each, 8 GB together at 10,240 x 7,680 px (measured 2026-12-24). Taken in blocks they cover the same cells.
+_AREA_POINTS_AT_ONCE = 1_000_000
 _SAMPLES_PER_CELL = (CELL_PX / _AREA_SAMPLE_PX) ** 2
 # What covering a cell costs, counted in cells of a curve (1: the halo keeps
 # the digits readable across a curve): another piece's band this much (the
@@ -913,16 +916,26 @@ def add_rate_labels(ax: Axes, labels: Sequence[RateLabel], config: PlotConfig, o
         anchors = start + centre_all[:, None] * along + (sides * stand_all)[:, None] * normal
         # Below the piece the label's far side is downwards.
         below = sides < 0
-        area = np.concatenate(
-            [_label_area(anchors[~below], along, normal, width, height), _label_area(anchors[below], along, -normal, width, height)]
-        )
-        inside = np.all(
-            (area[..., 0] >= frame.x0) & (area[..., 0] <= frame.x1) & (area[..., 1] >= frame.y0) & (area[..., 1] <= frame.y1),
-            axis=1,
-        )
+
+        def area_of(chosen: slice) -> np.ndarray:
+            """The areas of some candidates, all on one side of the piece."""
+            return _label_area(anchors[chosen], along, -normal if below[chosen.start] else normal, width, height)
+
+        at_once = max(1, _AREA_POINTS_AT_ONCE // area_of(slice(0, 1)).shape[1])
+        a_side = len(centre_grid)
+        inside, covered = np.zeros(2 * a_side, dtype=bool), np.zeros((2 * a_side, 3))
+        for side in (0, a_side):
+            for first in range(side, side + a_side, at_once):
+                block = slice(first, min(first + at_once, side + a_side))
+                area = area_of(block)
+                inside[block] = np.all(
+                    (area[..., 0] >= frame.x0) & (area[..., 0] <= frame.x1) & (area[..., 1] >= frame.y0) & (area[..., 1] <= frame.y1),
+                    axis=1,
+                )
+                if inside[block].any():
+                    covered[block] = layers.covered(area, index)
         if not inside.any():
             return None
-        covered = layers.covered(area, index)
         costs = fixed + _LIFT_COST_CELLS * lift_all + _BELOW_COST_CELLS * below
         score = covered @ _COVER_COSTS + costs
         score[~inside] = np.inf
@@ -930,7 +943,7 @@ def add_rate_labels(ax: Axes, labels: Sequence[RateLabel], config: PlotConfig, o
         best = int(np.lexsort((off_middle, score))[0])
         on_piece = start + centre_all[best] * along
         return _Spot(
-            area=area[best], covered=covered[best], fixed=float(costs[best]), centre=float(centre_all[best]),
+            area=area_of(slice(best, best + 1))[0], covered=covered[best], fixed=float(costs[best]), centre=float(centre_all[best]),
             off_middle=float(off_middle[best]), side=float(sides[best]), stand_off=float(stand_all[best]), size=size,
             leader=_leader_points(on_piece, sides[best] * normal, edge_px, stand_all[best]) if leader else None,
         )
