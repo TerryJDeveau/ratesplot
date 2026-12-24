@@ -62,7 +62,6 @@ from .changes import (
     MULTIPLES_AXIS_LABEL,
     PERCENT_AXIS_LABEL,
     POINTS_AXIS_LABEL,
-    POINTS_AND_PERCENT_AXIS_LABEL,
     Change,
     change_label,
     in_its_unit,
@@ -176,7 +175,7 @@ from .console import this_thread_output_to
 from .endlabels import ValueFormatter
 from .export import (
     FX_AXIS_PREFIX,
-    INDEX_AXIS,
+    INDEX_AXIS_PREFIX,
     MACRO_AXIS,
     POPULATION_AXIS,
     YIELD_AXIS,
@@ -400,7 +399,7 @@ def add_macro_line(
     """Plot one macro series if it is enabled and has data; return the (legend) line or ``None``.
 
     ``axis``: the axis Export chart names its unit by, the amounts' unless
-    given (the consumer price index's, ``INDEX_AXIS``, batch 13.4).
+    given (the consumer price index's, ``INDEX_AXIS_PREFIX``, batch 13.4).
 
     ``amount``: how the hover read-out writes a change of the series (batch
     44, ``hover.mark``): an amount's size in its own unit; None for a
@@ -1177,7 +1176,7 @@ def draw_country(
         changed = _with_multiples(right_changes, changed, [*zip(macro_keys_drawn, macro_lines), *((drawn.curve.kind, drawn.line) for drawn in drawn_extras)], config)
         amounts_drawn = [line for line, key in zip(macro_lines, macro_keys_drawn) if key not in _PAYMENTS_CURVES]
         extra_axes = right_changes.drawn(amounts_drawn)
-        axis_of = {id(axis.axes): axis for axis in extra_axes}  # a curve in per cent beside multiples is on the left axis, none of these
+        axis_of = {id(axis.axes): axis for axis in extra_axes}  # a curve in per cent on the left axis, beside multiples, is on none of these
         drawn_extras = [drawn._replace(axis=axis_of.get(id(drawn.line.axes), drawn.axis)) for drawn in drawn_extras]
         # The right side is all changes, each unit's axis one of ``extra_axes``; no amounts' log axis is made.
         axes_config = replace(config, include_debt=False, include_gdp=False, include_interest=False, payments=False)
@@ -1205,7 +1204,7 @@ def draw_country(
     right_lines = macro_lines + extra_lines
     if changed is not None:
         in_percent_left = [line for line in right_lines if line.axes is ax_yield and changed.change_of(line) is IN_PERCENT]
-        left_label = right_changes.left_label(bool(yield_lines or rate_lines), bool(in_percent_left), any(line in amounts_drawn for line in in_percent_left))
+        left_label = right_changes.left_label(bool(in_percent_left), any(line in amounts_drawn for line in in_percent_left))
     apply_axes_formatting(ax_yield, ax_macro, axes_config, metadata, left_label, extra_axes)
     if outer_axes:
         _place_outside(outer_axes, ax_macro, config)
@@ -1264,7 +1263,7 @@ def draw_country(
         _add_shading_entries(legend_macro, pair, shading, PAYMENTS_SHADING_LABELS[config.payments_items[0]])
     legend_yield = yield_axis_legend(yield_lines, rate_lines) + [line for line in right_lines if line.axes is ax_yield]
     if any(axis.multiples for axis in extra_axes):
-        _note_axes([*legend_yield, *legend_macro], ax_yield, ax_macro)
+        _note_axes([*legend_yield, *legend_macro], ax_yield, ax_macro, outer_axes)
     # A yield less later inflation whose term's years are not all over (batch 51.6): one entry says what the finer dots are.
     taken_at = [getattr(line, _YEARS_TO_COME_ATTR) for line in ax_yield.get_lines() if hasattr(line, _YEARS_TO_COME_ATTR)]
     if taken_at:
@@ -1331,8 +1330,8 @@ class _ChangeAxes:
     their currency, the balance of payments' two curves and their balance
     (Terry, 2026-12-18, 54.17; the balance a curve since 54.46). Where a kind
     of those in per cent goes far, its curves are drawn as multiples, on the
-    right axis, and the others' axis is the left one (54.41,
-    ``give_right_to_multiples``).
+    right axis, and the others' axis is the left one, or with rates there one
+    of its own next outside the right one (54.41, ``give_right_to_multiples``).
     """
 
     PERCENT, POINTS, AMOUNT, MULTIPLES = "percent", "points", "amount", "multiples"
@@ -1364,7 +1363,7 @@ class _ChangeAxes:
         return [(axes, self._changes[unit]) for unit, axes in self._axes.items()]
 
     def give_right_to_multiples(self, others: Iterable[Line2D]) -> None:
-        """Make the axis in per cent the axis of multiples (54.41): the right one, whichever it was; ``others``, the curves in per cent that stay in even steps, on the left.
+        """Make the axis in per cent the axis of multiples (54.41): the right one, whichever it was; ``others``, the curves in per cent that stay in even steps, on the left where no rate is, else on an axis of their own.
 
         Terry, 2026-12-24: the new axis is "a logarithmic right axis (for the
         whole subset of such series, while the left percentage axis remains for
@@ -1373,10 +1372,18 @@ class _ChangeAxes:
         series that want a right axis, in which case it would just take the
         right axis, and leave the left for others". So where nothing is on the
         left, the first other unit's curves take it; any others stay on axes
-        of their own outside the right one.
+        of their own outside the right one. With rates on the left, whose
+        changes are in points, those in per cent do not share it: "Their own
+        axis" (Terry, the same day, on two pictures; decision 270), the next
+        outside the multiples'.
         """
         multiples = self._axes.pop(self.PERCENT)
-        move_lines(others, self._ax_yield)
+        others = list(others)
+        if others and self._ax_yield.get_lines():
+            self._axes = {self.PERCENT: self._ax_yield.twinx()} | self._axes
+            move_lines(others, self._axes[self.PERCENT])
+        else:
+            move_lines(others, self._ax_yield)
         if multiples is not self._ax_macro:
             inner = next(unit for unit, axes in self._axes.items() if axes is self._ax_macro)
             on_right, large = list(self._ax_macro.get_lines()), list(multiples.get_lines())
@@ -1392,11 +1399,9 @@ class _ChangeAxes:
                 self._axes[unit] = self._ax_yield
         self._axes = {self.MULTIPLES: self._ax_macro} | self._axes
 
-    def left_label(self, points: bool, percent: bool, amounts_in_percent: bool) -> str:
-        """The left axis's label by what is on it: changes in percentage points, in per cent (beside multiples, 54.41), or both."""
-        if not percent:
-            return POINTS_AXIS_LABEL
-        return POINTS_AND_PERCENT_AXIS_LABEL if points else self._label(self.PERCENT, amounts_in_percent)
+    def left_label(self, percent: bool, amounts_in_percent: bool) -> str:
+        """The left axis's label by what is on it: the rates' changes in percentage points, or, with no rate, others in per cent (beside multiples, 54.41)."""
+        return self._label(self.PERCENT, amounts_in_percent) if percent else POINTS_AXIS_LABEL
 
     def drawn(self, amounts: list[Line2D]) -> list[ExtraAxis]:
         """The axes with a change left on them, nearest the chart first; one with none is taken off. ``amounts``: debt's, GDP's and interest's lines, whose axis says at what rate they are converted."""
@@ -1529,19 +1534,24 @@ def _with_multiples(right: _ChangeAxes, changed: _Changed, named: Iterable[tuple
     return changed.in_multiples(multiples)
 
 
-def _note_axes(entries: Iterable[Artist], ax_yield: Axes, ax_macro: Axes) -> None:
+def _note_axes(entries: Iterable[Artist], ax_yield: Axes, ax_macro: Axes, outer: Sequence[Axes]) -> None:
     """Have each curve's legend entry name its axis, on a chart of multiples with curves on another axis too (54.41); nothing where one axis has them all.
 
     Terry, 2026-12-24: "if a chart has both a regular percentage series and a
     'multiple of' axis on the chart at the same time, the legend should
     specify somehow which axis each legend entry takes (where there would
     otherwise be confusion)". The grey entries (a projection's) are no curve's.
+    ``outer``: the axes outside the right one, nearest first; of two, the
+    first is the middle one of the three on the right.
     """
+    names = {id(ax_yield): "left axis", id(ax_macro): "right axis"} | {
+        id(axes): "outer right axis" if place == len(outer) else "middle right axis" for place, axes in enumerate(outer, start=1)
+    }
     curves = [entry for entry in entries if entry.axes is not None]
     if all(entry.axes is ax_macro for entry in curves):
         return
     for entry in curves:
-        note_entry(entry, "left axis" if entry.axes is ax_yield else "right axis" if entry.axes is ax_macro else "outer right axis")
+        note_entry(entry, names[id(entry.axes)])
 
 
 def _shade_payments_gap(ax: Axes, macro: pd.DataFrame, columns_drawn: list[str], projected: dict, *, filled: bool = False) -> tuple[str, ...]:
@@ -1861,7 +1871,7 @@ def _price_index(key: str, config: PlotConfig) -> ExtraCurve | None:
         style=PRICE_INDEX_STYLE,
         value_format=format_index,
         tick_format=format_index_tick,
-        export_axis=INDEX_AXIS,
+        export_axis=f"{INDEX_AXIS_PREFIX}index, {PRICE_INDEX_BASES[key]}",
         kind="price_index",
         held_across_month=SERIES_KINDS["price_index"].period == "month",  # its kind's period (batch 42.1)
         projected_from=projected_from,
