@@ -61,7 +61,7 @@ import pandas as pd
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from ratesplot import announced, au_data, bake, baked, cdn_data, cli, cn_data, de_archive_data, de_data, dk_data, euro_data, fx, http, imf_data, in_data, jp_data, kr_data, latest, metal_quotes, metals, no_data, payments, plotting, prices, rates, uk_archive_data, uk_data, us_data  # noqa: E402
+from ratesplot import announced, au_data, bake, banxico_data, baked, cdn_data, cli, cn_data, de_archive_data, de_data, dk_data, euro_data, fx, http, imf_data, in_data, jp_data, kr_data, latest, metal_quotes, metals, mx_data, no_data, payments, plotting, prices, qpsd_data, rates, uk_archive_data, uk_data, us_data  # noqa: E402
 from ratesplot.cli import parse_args  # noqa: E402
 from ratesplot.config import (  # noqa: E402
     CDN_DEBT_COLUMN,
@@ -84,6 +84,7 @@ from ratesplot.config import (  # noqa: E402
     JP,
     CN,
     IN,
+    MX,
     KR,
     YIELD_COLUMNS,
     YIELD_TERMS,
@@ -161,6 +162,10 @@ RBI_HANDBOOK_MONTHS, RBI_HANDBOOK_YEARS, RBI_MONTHLY = 470, 900, 110
 # for a year of the statistical yearbook, typed by hand each autumn: past ``ANNUAL`` its new table is to be typed
 # (``cn_data.BUDGET_INTEREST_TYPED``).
 MOFCN_YIELDS, MOFCN_LOCAL_DEBT, CN_OFFICIAL_DEBT, MOFCN_SPECIAL_INTEREST = 16, 150, 340, 600
+# Mexico's (batch 14.3): Banco de México's mean mortgage rate, dated by its month's first day, out some two months after that
+# month begins; its federal interest, dated by the month's end, about a month after; the World Bank's debts, some eight months
+# after a quarter; the states' and municipalities' interest, the IMF's, a year's nearly two years after.
+MX_MORTGAGES, MX_INTEREST, MX_DEBTS, MX_STATES_INTEREST = 130, 100, 340, 1100
 # The IMF's yearly government finance statistics of South Korea: 2024's were the newest at the end of 2026.
 IMF_YEARLY = 1100
 # BEA's annual state and local interest: a calendar year is published the
@@ -1402,7 +1407,7 @@ def _cn_joins(_config: PlotConfig) -> tuple[pd.Timestamp | None, str]:
     notes.append(f"lending rate: {benchmark.iloc[-1]:g} % to {prime.iloc[0]:g} % at {prime.index[0]:%Y-%m-%d}; the longest stretch without a day {gaps.max().days} days, to {after:%Y-%m-%d}, "
                  f"{prime.loc[: after - pd.Timedelta(days=1)].iloc[-1]:g} % before and {prime[after]:g} % after")
     debts = cn_data.fetch_debt(replace(_config, include_debt=True, debt_aggregates=("gross", "imf")))
-    ratio = (debts[CN.imf_debt_column] / debts[CN.debt_column]).dropna()
+    ratio = (debts[CN.second_debt_column] / debts[CN.debt_column]).dropna()
     ratio = ratio.loc[ratio.index.month == 12]
     notes.append(f"debt: the IMF's estimate over the official one at {len(ratio)} year ends, {ratio.min():.2f} to {ratio.max():.2f}, {ratio.iloc[-1]:.2f} at the last")
     flows = imf_data.imf_frame(imf_data.IMF_BOP_FLOW, list(imf_data.imf_payments_keys("CHN")))
@@ -1430,7 +1435,7 @@ def _cn_checks() -> tuple[Check, ...]:
         Check("cn_official_debt", "Chinese official debt, central and local government (quarters' ends)", CN_OFFICIAL_DEBT,
               _cn_column(cn_data.fetch_debt, CN.debt_column, include_debt=True, debt_aggregates=("gross",))),
         Check("fred_cn_debt", "FRED QCNGANXDCA Chinese general government debt, the IMF's estimate (the BIS's, quarterly)", BIS_CREDIT,
-              _cn_column(cn_data.fetch_debt, CN.imf_debt_column, include_debt=True, debt_aggregates=("imf",))),
+              _cn_column(cn_data.fetch_debt, CN.second_debt_column, include_debt=True, debt_aggregates=("imf",))),
         Check("imf_cn_gdp", "IMF QNEA Chinese GDP (four quarters' sums)", QUARTERLY, _cn_column(cn_data.fetch_gdp, GDP_COLUMN)),
         Check("cn_interest", "Chinese interest paid: the IMF's, the yearbook's typed by hand (its new table each autumn) and the ministry's (yearly)", ANNUAL,
               _cn_column(cn_data.fetch_interest, CN.interest_column, include_interest=True)),
@@ -1438,6 +1443,136 @@ def _cn_checks() -> tuple[Check, ...]:
         Check("imf_cn_cpi", "IMF Chinese consumer prices, 12-month rise (--inflation)", PRICES, _rate(partial(rates.inflation_rate, "cn"))),
         Check("fred_cn_population", "FRED POPTOTCNA647NWDB Chinese population (yearly, midyear)", ANNUAL, _cn_population),
         Check("cn_joins", "Chinese series where two are joined, and the figures typed by hand against their sources (a measurement)", None, _cn_joins),
+    )
+
+
+# Mexico (batch 14.3, ``mx_data``): its own sources.
+def _mx_daily(_config: PlotConfig) -> tuple[pd.Timestamp | None, str]:
+    """Banco de México's daily series, every one a chart draws, in two requests: each one's newest value; the date the oldest of them."""
+    columns = (*mx_data.BILL_YIELDS, *mx_data.BONDS, *mx_data.REAL_BONDS)
+    files = [mx_data.BILL_YIELDS.get(column) or mx_data.yield_code(column) for column in columns] + [mx_data.TARGET_RATE, mx_data.FUNDING_RATE]
+    with banxico_data.asked_together({code: mx_data.MX_SIE_READ[code] for code in files}):
+        read = {column: mx_data._daily_yield(column) for column in columns} | {"target": mx_data.policy_rates(), "TIIE": mx_data.overnight_rates()[1]}
+    return min(_last(values) for values in read.values()), "; ".join(f"{name} {values.iloc[-1]:g}" for name, values in read.items())
+
+
+def _mx_column(fetch: Callable[[PlotConfig], pd.DataFrame | None], column: str, **chosen) -> Callable[[PlotConfig], tuple[pd.Timestamp | None, str]]:
+    """One of Mexico's macro curves, through its own fetcher; the note gives its newest value."""
+
+    def run(config: PlotConfig) -> tuple[pd.Timestamp | None, str]:
+        frame = fetch(replace(config, **chosen))
+        series = None if frame is None or column not in frame.columns else frame[column].dropna()
+        if series is None or series.empty:
+            return None, "no values"
+        return _last(series), f"MXN {series.iloc[-1] / 1e12:,.3f} trillion, from {series.index[0]:%Y-%m-%d}"
+
+    return run
+
+
+def _mx_population(_config: PlotConfig) -> tuple[pd.Timestamp | None, str]:
+    people = mx_data.fetch_population()
+    return _last(people), f"{people.iloc[-1] / 1e6:,.1f} million, from {people.index[0]:%Y-%m-%d}; a year dated by its middle"
+
+
+def _mx_payments(_config: PlotConfig) -> tuple[pd.Timestamp | None, str]:
+    frame = payments.fetch_payments("mx", "current").set_index("DATE")
+    credits, debits = frame.iloc[:, 0], frame.iloc[:, 1]
+    return _last(frame), (f"credits MXN {credits.iloc[-1] / 1e12:,.2f} trillion, debits {debits.iloc[-1] / 1e12:,.2f} trillion "
+                          f"over the four quarters to {frame.index[-1]:%Y-%m-%d}, from {frame.index[0]:%Y-%m-%d}")
+
+
+def _mx_alone(_config: PlotConfig) -> tuple[pd.Timestamp | None, str]:
+    """Mexico's whole chart prepared, live: Banco de México asked in two requests at most (none without a token), the World Bank nothing."""
+    # From 2023, where every one of its series has begun: an earlier start warns of those that have not, which is no fault of a source.
+    whole = ["--no-gui", "--na:mx", "-s:2023", "--y:1m,3m,6m,1,2,3,5,10,20,30,r10,r20,r30", "--policy:target,market", "--mo", "--inflation", "--debt", "--agg:gross,public", "--gdp", "--interest", "--pay", "-p"]
+    of_banxico: list[str] = []
+    asked: list[str] = []
+    kept = http.BANXICO_SESSION.get, http.log_download
+    http.BANXICO_SESSION.get = lambda url, **words: (of_banxico.append(url), kept[0](url, **words))[1]
+    http.log_download = lambda url, began=None: (asked.append(url), kept[1](url, began))[1]
+    try:
+        plotting.prepare_mx(plotting.chart_config(cli.parse_args([*whole, f"--e:{pd.Timestamp.today():%Y-%m-%d}"]), "mx"))
+    finally:
+        http.BANXICO_SESSION.get, http.log_download = kept
+    if any("worldbank.org" in url for url in asked):
+        raise AssertionError(f"a drawing asked the World Bank, which the bake alone may ask: {asked}")
+    if len(of_banxico) > 2:
+        raise AssertionError(f"Banco de México asked {len(of_banxico)} times for one chart")
+    return None, f"Mexico's whole chart: {len(of_banxico)} requests of Banco de México, none of the World Bank"
+
+
+def _mx_joins(_config: PlotConfig) -> tuple[pd.Timestamp | None, str]:
+    """Mexico's series where two are joined, and against another source of the same figures (batch 14.3): a note, but for what its debts rest on, which fails the check where it is no longer so.
+
+    The World Bank's "budgetary central government" is general government's
+    debt less central government's, so the states' and municipalities', to the
+    peso, in every quarter; and FRED's "general government" is the World Bank's
+    central government. Then the 10-year worked out against the auctions'
+    monthly means; the two indexes of prices against each other; GDP by the
+    year against four quarters; the overnight rate at its join; the peso's rate
+    against FRED's; the balance of payments' credits less debits against the
+    IMF's current account.
+    """
+    general, states = (baked.read_series(mx_data.MX_QPSD_SOURCE, code).dropna() for code in (mx_data.MX_GENERAL_DEBT, mx_data.MX_STATES_DEBT))
+    central = qpsd_data.qpsd_download(mx_data.MX_CENTRAL_DEBT)
+    apart = (general - central - states).dropna().abs()
+    if len(apart) < 74 or apart.max() > 1:
+        raise AssertionError(f"the World Bank's BC of Mexico is no longer general government's debt less central government's: {apart.max():,.0f} pesos apart, {len(apart)} quarters")
+    federal = us_data.fred_quarter_ends(mx_data.MX_FEDERAL_DEBT_SERIES, 1e9)
+    gap = (federal / central - 1).dropna().abs()
+    if gap.max() > 1e-3:
+        raise AssertionError(f"FRED's debt of Mexico is no longer the federal government's alone: {gap.max():.2%} from the World Bank's central government's at {gap.idxmax():%Y-%m-%d}")
+    public = (mx_data._world_bank(mx_data.MX_PUBLIC_DEBT) / general).dropna()
+    if public.min() < 1:
+        raise AssertionError(f"the public sector's debt of Mexico is less than general government's, which is in it: {public.min():.3f} of it at {public.idxmin():%Y-%m-%d}")
+    notes = [f"debt: the public sector's {public.min():.2f} to {public.max():.2f} times general government's, {public.iloc[-1]:.2f} at the last",
+             f"debt: general less central is the states' and municipalities' within {apart.max():,.0f} peso in {len(apart)} quarters; FRED's is central's within {gap.max():.1e} in {len(gap)}"]
+    ten = baked.read_series(banxico_data.SIE_BAKED_SOURCE, mx_data.yield_code("10-Year"))
+    auctions = baked.read_series(banxico_data.SIE_BAKED_SOURCE, mx_data.MONTHLY_YIELDS["10-Year"]).dropna()
+    off = (ten.resample("MS").mean() - auctions).dropna().abs()
+    notes.append(f"10-year: the months' means of the yields worked out from the auctions', {off.mean():.3f} on average over {len(off)} months, {off.max():.2f} at most ({off.idxmax():%Y-%m})")
+    own, imf = baked.read_series(banxico_data.SIE_BAKED_SOURCE, mx_data.CONSUMER_PRICES).dropna(), imf_data.imf_monthly_download(mx_data.MX_CPI_KEY).dropna()
+    ratio = (own / imf).dropna()
+    notes.append(f"consumer prices: Banco de México's over the IMF's within {(ratio / ratio.iloc[-1] - 1).abs().max():.1e} of one ratio in {len(ratio)} months")
+    quarters = imf_data.imf_frame(imf_data.IMF_QUARTERLY_ACCOUNTS_FLOW, [mx_data.MX_GDP_KEY])[mx_data.MX_GDP_KEY].dropna().rolling(4).sum()
+    years = baked.read_series(imf_data.IMF_BAKED_SOURCE, mx_data.MX_YEARLY_GDP_KEY).dropna()
+    gaps = (quarters / years - 1).dropna()
+    notes.append(f"GDP: four quarters over the year's at the join (1993) {gaps.iloc[0]:+.1e}, {gaps.abs().max():.1e} at most to {gaps.index[-1]:%Y}")
+    funding, older = (baked.read_series(banxico_data.SIE_BAKED_SOURCE, code).dropna() for code in (mx_data.FUNDING_RATE, mx_data.OLDER_FUNDING_RATE))
+    notes.append(f"overnight rate: {older.loc[older.index < funding.index[0]].iloc[-1]:g} % to {funding.iloc[0]:g} % at {funding.index[0]:%Y-%m-%d}, {(funding - older).dropna().abs().mean():.3f} apart on average since")
+    pesos = baked.read_series(banxico_data.SIE_BAKED_SOURCE, mx_data.OLDER_PESOS_PER_DOLLAR).dropna()
+    fred_pesos = us_data.fred_rates(fx.FX_MXN_PER_USD)
+    share = (fred_pesos / pesos - 1).dropna().abs()
+    notes.append(f"the peso: FRED's from Banco de México's {share.mean():.2%} on average, {share.max():.1%} at most ({share.idxmax():%Y-%m-%d})")
+    flows = imf_data.imf_frame(imf_data.IMF_BOP_FLOW, list(imf_data.imf_payments_keys("MEX")))
+    balance = imf_data.imf_download(imf_data.IMF_BOP_FLOW, ["MEX.NETCD_T.CAB.USD.Q"])["MEX.NETCD_T.CAB.USD.Q"]
+    gap = (sum(flows[f"MEX.CD_T.{item}.USD.Q"] - flows[f"MEX.DB_T.{item}.USD.Q"] for item in imf_data.IMF_PAYMENTS_ITEMS["current"]) - balance).dropna().abs()
+    notes.append(f"payments: credits less debits against the current account balance, largest gap ${gap.max() / 1e6:,.1f} million over {len(gap)} quarters")
+    return None, "; ".join(notes)
+
+
+def _mx_checks() -> tuple[Check, ...]:
+    """Mexico's checks (batch 14.3, ``mx_data``): Banco de México's series, read as a drawing reads them (with the token, else as baked), the debts, GDP, the levels' interest, balance of payments, population, and where its series are joined."""
+    return (
+        Check("sie_mx_daily", "Banco de México, Mexico's yields, target and overnight rate (daily)", DAILY, _mx_daily),
+        Check("sie_mx_cpi", "Banco de México SP1 Mexican consumer prices, 12-month rise (--inflation)", PRICES, _rate(partial(rates.inflation_rate, "mx"))),
+        Check("sie_mx_mortgage", "Banco de México SF43426 Mexican 15-year mortgage rate offered (monthly)", MX_MORTGAGES, _rate(partial(rates.mortgage_rate, "15", "mx"))),
+        Check("sie_mx_interest", "Banco de México SG72 Mexican federal interest (twelve months' sums)", MX_INTEREST,
+              _mx_column(mx_data.fetch_interest, MX.interest_column, include_interest=True)),
+        Check("qpsd_mx_debt", "World Bank QPSD, Mexico's general government debt (quarterly), as baked", MX_DEBTS, _cn_baked(partial(mx_data._world_bank, mx_data.MX_GENERAL_DEBT), 1e12, "trillion pesos")),
+        Check("qpsd_mx_public", "World Bank QPSD, Mexico's public sector's debt (quarterly), as baked", MX_DEBTS,
+              _cn_baked(partial(mx_data._world_bank, mx_data.MX_PUBLIC_DEBT), 1e12, "trillion pesos")),
+        Check("qpsd_mx_states", "World Bank QPSD, Mexico's states' and municipalities' debt (quarterly), as baked", MX_DEBTS,
+              _cn_baked(partial(mx_data._world_bank, mx_data.MX_STATES_DEBT), 1e12, "trillion pesos")),
+        Check("fred_mx_debt", "FRED QMXGANXDCA Mexican federal debt (the BIS's, quarterly)", BIS_CREDIT,
+              _mx_column(mx_data.fetch_components, component_column("debt", "f"), include_debt=True, include_interest=False, components="f")),
+        Check("imf_mx_gdp", "IMF QNEA Mexican GDP (four quarters' sums), its yearly figures before 1993", QUARTERLY, _mx_column(mx_data.fetch_gdp, GDP_COLUMN)),
+        Check("imf_mx_states_interest", "IMF GFS_SOO Mexico's states' and municipalities' interest (yearly)", MX_STATES_INTEREST,
+              _mx_column(mx_data.fetch_components, component_column("interest", "p"), include_debt=False, include_interest=True, components="p")),
+        Check("imf_mx_bop", "IMF BOP Mexican current account credits and debits (four quarters' sums in pesos, --payments)", QUARTERLY, _mx_payments),
+        Check("fred_mx_population", "FRED POPTOTMXA647NWDB Mexican population (yearly, midyear)", ANNUAL, _mx_population),
+        Check("mx_alone", "Mexico's whole chart: Banco de México asked at most twice, the World Bank nothing", None, _mx_alone),
+        Check("mx_joins", "Mexican series where two are joined, and what its debts rest on (a measurement)", None, _mx_joins),
     )
 
 
@@ -1717,6 +1852,7 @@ CHECKS: tuple[Check, ...] = (
     *_in_checks(),
     # China (batch 14.3, ``cn_data``).
     *_cn_checks(),
+    *_mx_checks(),
 )
 
 

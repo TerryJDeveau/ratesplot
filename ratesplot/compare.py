@@ -148,6 +148,7 @@ from .config import (
     CN,
     COMPARED_FX_MIN_PAD_DECADES,
     COMPARE_COLOURS,
+    COMPARE_IN_PART,
     COMPARE_DEFAULT_CURRENCY,
     COMPARE_KEY,
     COMPARE_MORTGAGE_TERMS,
@@ -169,6 +170,7 @@ from .config import (
     JP,
     KR,
     LENDING_RATE_ALONE,
+    MX,
     AU,
     NL,
     PT,
@@ -285,7 +287,7 @@ _BALANCES = {
 }
 # The nations' metadata by key (their words in the title), and by currency (the
 # right axis's label and its ticks' symbol for amounts in that currency).
-_METADATA = {metadata.key: metadata for metadata in (CDN, US, UK, DE, FR, PT, IT, ES, NL, JP, AU, FI, IE, DK, NO, KR, IN, CN, XAU, XAG)}
+_METADATA = {metadata.key: metadata for metadata in (CDN, US, UK, DE, FR, PT, IT, ES, NL, JP, AU, FI, IE, DK, NO, KR, IN, CN, MX, XAU, XAG)}
 _METADATA_BY_CURRENCY = {nation_by_key(metadata.key).currency: metadata for metadata in _METADATA.values()}
 
 
@@ -599,7 +601,8 @@ def draw_compare(ax_yield: Axes, config: PlotConfig) -> None:
             # A rate's legend entry made now, in the nation's colour: the U.S. target range's a band's key.
             curve.handles = yield_axis_legend([], curve.pairs[:1])
         # A mortgage rate named with its term (batch 47.4): "United Kingdom (2-year fixed)".
-        named = f"{nation.name} ({COMPARE_MORTGAGE_TERMS[nation.key][1]})" if measure == "mortgage" else nation.name
+        in_brackets = COMPARE_MORTGAGE_TERMS[nation.key][1] if measure == "mortgage" else COMPARE_IN_PART.get((measure, nation.key))
+        named = f"{nation.name} ({in_brackets})" if in_brackets else nation.name
         for handle in curve.handles:
             handle.set_label(named)
         return curve
@@ -826,7 +829,7 @@ def _draw_rate(ax: Axes, rates: list, own: PlotConfig, nation: Nation) -> _Drawn
 def _draw_amount(
     ax: Axes, macro: pd.DataFrame, own: PlotConfig, nation: Nation, metadata: CountryMetadata, currency: str | None
 ) -> _Drawn | None:
-    """Debt, GDP or interest, by ``plotting.add_macro_line``, as the nation's chart draws it but solid (``_SOLID``): Canada's federal debt alone before its aggregate dotted, and South Korea's central government's interest and China's general budgets' before their general government's, the projection faint."""
+    """Debt, GDP or interest, by ``plotting.add_macro_line``, as the nation's chart draws it but solid (``_SOLID``): Canada's and Mexico's federal debt alone before its aggregate dotted, and South Korea's central government's interest and China's general budgets' before their general government's, the projection faint."""
     measure = own.compare_measure
     keys = {"debt": ("debt", "federal_debt"), "gdp": ("gdp",), "interest": ("interest", "central_interest")}[measure]
     macro_format = format_percent if own.relative else partial(format_currency, prefix=CURRENCY_SYMBOLS[currency])

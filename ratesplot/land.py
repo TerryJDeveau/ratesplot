@@ -101,6 +101,7 @@ LAND_AREAS: dict[str, tuple[LandArea, ...]] = {
     "in": (LandArea("", 2_973_190.0, "India", _FAO),),
     # Taken to be the mainland's, without Hong Kong, Macao and Taiwan, as the population is: no page read says so (2026-12-24).
     "cn": (LandArea("", 9_388_210.0, "China", _FAO),),
+    "mx": (LandArea("", 1_943_950.0, "Mexico", _FAO),),
 }
 
 

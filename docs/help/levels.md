@@ -1,6 +1,6 @@
 # Debt and interest by level of government
 
-With a level ticked in a nation's panel, its chart draws [debt](?help=debt) and [interest](?help=interest) for each level ticked instead of the nation's total, each level a line of its own. None ticked draws the totals. The levels each nation offers are its own: Canada's federal, provincial, municipal and non-federal (provincial and municipal together); the U.S.' federal, state, local, and state and local together; the UK's central and local; Germany's federal, Länder, local, and Länder and local together; Spain's central, regional (its autonomous communities), local, and regional and local together; France's, Portugal's, Italy's, the Netherlands', Finland's, Ireland's, Denmark's, Norway's and South Korea's central and local; Japan's central and local, its debt alone (the Bank of Japan's flow of funds; no interest is drawn for Japan). India's central (the Centre) and state; China's central and local. The euro area's nations after Germany are described on their own pages.
+With a level ticked in a nation's panel, its chart draws [debt](?help=debt) and [interest](?help=interest) for each level ticked instead of the nation's total, each level a line of its own. None ticked draws the totals. The levels each nation offers are its own: Canada's federal, provincial, municipal and non-federal (provincial and municipal together); the U.S.' federal, state, local, and state and local together; the UK's central and local; Germany's federal, Länder, local, and Länder and local together; Spain's central, regional (its autonomous communities), local, and regional and local together; France's, Portugal's, Italy's, the Netherlands', Finland's, Ireland's, Denmark's, Norway's and South Korea's central and local; Japan's central and local, its debt alone (the Bank of Japan's flow of funds; no interest is drawn for Japan). India's central (the Centre) and state; China's central and local; Mexico's federal, and state and municipal together. The euro area's nations after Germany are described on their own pages.
 
 A level's figures are that government's own. Debt one level owes another is in the borrower's figures, but netted out of the total where the total is consolidated, so the levels need not add up to the total, and usually add up to more. The same holds for interest.
 
@@ -153,6 +153,15 @@ Central and Local, the provinces, cities and counties together; none ticked, the
 - **Local debt, from the end of 2016.** General and special debt, from [the ministry's monthly releases](https://zwgls.mof.gov.cn/tjsj/): CN¥15.4 trillion at the end of 2016, CN¥60.7 trillion in 2026-Q3. A quarter's release comes three to six weeks after it ends, well before the World Bank's figure, so this line reaches further than the total.
 - **Central interest, from 2002.** What the central general budget pays, the cost of issuing its debt in it: CN¥826 billion in 2025.
 - **Local interest, from 2018.** The local general budgets' and that on special debt together: CN¥0.50 trillion in 2018, CN¥1.50 trillion in 2025. Before 2018 only the general budgets' is known ([TTM interest outlays](?help=interest)).
+
+## Mexico
+
+Federal, and State & Municipal, the 32 states and their municipalities together; none ticked, the default, draws the totals. In pesos. The debts of the two add up to general government's to the peso. `--mx:debt:n`, all but the federal, means the second too.
+
+- **Federal debt, from 1990-Q4.** [QMXGANXDCA on FRED](https://fred.stlouisfed.org/series/QMXGANXDCA), the Bank for International Settlements' ([Aggregate public debt](?help=debt)): MX$18.2 trillion in 2026-Q2.
+- **State and municipal debt, from 2008-Q1.** The World Bank's [Quarterly Public Sector Debt](https://www.worldbank.org/en/programs/debt-statistics/qpsd), series DP.DOD.DECT.CR.BC: MX$0.18 trillion when it begins, 0.66 in 2026-Q2. ⚠ The World Bank titles it "Budgetary Central Gov."; it is general government's debt less central government's, to the peso, in all 74 quarters, so it can be nothing but the states' and municipalities' (measured 2026-12-24).
+- **Federal interest, from 1977-12**, twelve months' sums at each month's end ([TTM interest outlays](?help=interest)).
+- **State and municipal interest, from 2008**, by year, each year's at its last day: the IMF's [Government Finance Statistics](https://api.imf.org/external/sdmx/2.1/data/IMF.STA,GFS_SOO/MEX.S1312MIXED+S1313MIXED.G2M.G24_T.XDC.A), the two added up: MX$72 billion in 2024, the last year so far.
 
 ## How the program keeps these figures
 

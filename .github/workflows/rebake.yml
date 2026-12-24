@@ -72,6 +72,9 @@ jobs:
           # FRED's graph CSV refuses programs (Akamai's check, from 2026-12-18 or 19): its API, with Terry's own key (54.20,
           # decision 232), the repository's secret; ratesplot.http.fred_api_key reads it, and it never reaches the log.
           FRED_API_KEY: ${{ secrets.FRED_API_KEY }}
+          # Banco de México's data service answers only with a token, Terry's (batch 14.3): the repository's secret, the same;
+          # ratesplot.http.banxico_token reads it.
+          BOM_QUERY_TOKEN: ${{ secrets.BOM_QUERY_TOKEN }}
         run: |
           set +e
           python tools/rebake.py --out "$RUNNER_TEMP/rebake" $CENSUS

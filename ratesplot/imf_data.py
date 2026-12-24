@@ -1,4 +1,4 @@
-"""The IMF's data service (batch 14.3): the consumer prices, national accounts, government finance and balance of payments of the nations read there, a series by its key: Japan's (``jp_data``, decision 188), South Korea's (``kr_data``, decision 260), India's (``in_data``, decision 264) and China's (``cn_data``, decision 271).
+"""The IMF's data service (batch 14.3): the consumer prices, national accounts, government finance and balance of payments of the nations read there, a series by its key: Japan's (``jp_data``, decision 188), South Korea's (``kr_data``, decision 260), India's (``in_data``, decision 264), China's (``cn_data``, decision 271) and Mexico's (``mx_data``).
 
 SDMX 2.1, no key (``config.IMF_SDMX_URL``, the host Canada's stand-ins are on),
 asked by Japan's session (``http.jp_get``), python-requests' own headers. Two
@@ -32,12 +32,14 @@ IMF_BOP_FLOW = "IMF.STA,BOP"
 IMF_QUARTERLY_ACCOUNTS_FLOW = "IMF.STA,QNEA"
 IMF_OPERATIONS_FLOW = "IMF.STA,GFS_SOO"
 IMF_BALANCE_SHEET_FLOW = "IMF.STA,GFS_BS"
+IMF_DEBT_DATABASE_FLOW = "IMF.FAD,GDD"  # the Global Debt Database, yearly, a nation's GDP in it
 _GFS_DIMENSIONS = ("COUNTRY", "SECTOR", "GFS_GRP", "INDICATOR", "TYPE_OF_TRANSFORMATION", "FREQUENCY")
 _IMF_DIMENSIONS = {
     IMF_BOP_FLOW: ("COUNTRY", "BOP_ACCOUNTING_ENTRY", "INDICATOR", "UNIT", "FREQUENCY"),
     IMF_QUARTERLY_ACCOUNTS_FLOW: ("COUNTRY", "INDICATOR", "PRICE_TYPE", "S_ADJUSTMENT", "TYPE_OF_TRANSFORMATION", "FREQUENCY"),
     IMF_OPERATIONS_FLOW: _GFS_DIMENSIONS,
     IMF_BALANCE_SHEET_FLOW: _GFS_DIMENSIONS,
+    IMF_DEBT_DATABASE_FLOW: ("COUNTRY", "INDICATOR", "FREQUENCY"),
 }
 # The balance of payments (``IMF_BOP_FLOW``), quarterly, in U.S. dollars: each pair's items, whose credits and debits are
 # added up, and the two sides' codes.

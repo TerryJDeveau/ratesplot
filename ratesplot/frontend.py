@@ -1260,7 +1260,7 @@ def _offers(nation: Nation, option: Option, value: str) -> bool:
 
 
 def _nation_box(nation: Nation, option: Option, box: tuple[str, str]) -> tuple[str, str]:
-    """Return ``box`` as ``nation``'s panel captions it: the "market" policy box named for its rate, "market (CORRA)" (batch 24.5), and "target" as "lending rate" where it draws one (China's, decision 271); gross debt as "Face value" beside its market value (batch 54.37), as "Official" beside the IMF's estimate (decision 272)."""
+    """Return ``box`` as ``nation``'s panel captions it: the "market" policy box named for its rate, "market (CORRA)" (batch 24.5), and "target" as "lending rate" where it draws one (China's, decision 271); gross debt as "Face value" beside its market value (batch 54.37), as "Official" beside the IMF's estimate (decision 272), as "General government" beside the public sector's (decision 274)."""
     value, caption = box
     if option.fields[0] == "policy_terms" and value == "market" and nation.overnight_rate:
         return value, f"{caption} ({nation.overnight_rate})"
@@ -1270,6 +1270,8 @@ def _nation_box(nation: Nation, option: Option, box: tuple[str, str]) -> tuple[s
         return value, "Face value"
     if option.fields[0] == "debt_aggregates" and value == "gross" and "imf" in nation.debt_aggregates:
         return value, "Official"
+    if option.fields[0] == "debt_aggregates" and value == "gross" and "public" in nation.debt_aggregates:
+        return value, "General government"
     return box
 
 
@@ -1316,8 +1318,8 @@ def panel_lists(nation: Nation) -> list[Option]:
 
     The tick-box lists (``Option.editor`` "choices") and the levels
     ("levels", the nation's own ``level_boxes``, batch 10.5). The aggregate
-    debts only for the nations with two (batch 10.4): the UK, and Japan and
-    Australia (54.37); a nation without the choice draws its gross debt.
+    debts only for the nations with two (batch 10.4): the UK, Japan and
+    Australia (54.37), China (272) and Mexico (274); a nation without the choice draws its gross debt.
     """
     if nation.metal:  # its chart is its price alone (54.14)
         return []

@@ -76,7 +76,11 @@ the BEGIN/END markers of
   six requests a run at most, eight seconds apart; run it again for the rest.
   With no curve baked, the whole of it alone, 21 requests.
 * ``ratesplot/data/qpsd/``: the World Bank's debt statistics, for the bake alone
-  too: China's central government debt.
+  too: China's central government debt, Mexico's general government's and its
+  states' and municipalities'.
+* ``ratesplot/data/banxico/``: Banco de México's series (batch 14.3): ``--only
+  banxico`` asks for them all, 20 a request, with the user's token
+  (``BOM_QUERY_TOKEN``), and works out the bonds' yields from their prices.
 
 Nothing is written for a country's archive module unless every one of its
 sources is extracted and the new module compiles.
@@ -110,6 +114,7 @@ from ratesplot import http  # noqa: E402
 from ratesplot.bake import (  # noqa: E402
     bake_abs_history,
     bake_absxl_history,
+    bake_banxico_history,
     bake_rba_history,
     bake_rbahist_history,
     bake_bbk_history,
@@ -168,6 +173,7 @@ BAKES = {
     "rbi": bake_rbi_history,
     "mofcn": bake_mofcn_history,
     "qpsd": bake_qpsd_history,
+    "banxico": bake_banxico_history,
     "rba": bake_rba_history,
     "rbahist": bake_rbahist_history,
     "abs": bake_abs_history,
@@ -180,7 +186,7 @@ BAKES = {
 
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--only", choices=sorted(BAKES), help="bake one nation's archives, or one live source's history (boe, boc, fred, ecb, eurostat, ons, bbk, statcan, treasury, bpstat, webstat, bde, statbank, bis, ssb, mof, boj, imf, rbi, mofcn, qpsd, rba, rbahist, abs, absxl, frankfurter, worldbank, usgs)")
+    parser.add_argument("--only", choices=sorted(BAKES), help="bake one nation's archives, or one live source's history (boe, boc, fred, ecb, eurostat, ons, bbk, statcan, treasury, bpstat, webstat, bde, statbank, bis, ssb, mof, boj, imf, rbi, mofcn, qpsd, banxico, rba, rbahist, abs, absxl, frankfurter, worldbank, usgs)")
     parser.add_argument("--us-hist-fin", action="store_true", help="read the Census historical database itself and write its extract before the U.S. bake (Windows: pyodbc and the Microsoft Access ODBC driver)")
     parser.add_argument("--uk-workbook", type=Path, help="the UK millennium workbook already on disk (not downloaded)")
     parser.add_argument("--de-csv", type=Path, help="the Bundesbank's WU0004 download already on disk (not downloaded)")

@@ -113,6 +113,15 @@ The Bank for International Settlements lists the lending rate as China's policy 
 
 FRED's "Call Money/Interbank Rate" of China isn't an overnight rate: in every one of the 423 months both have, it equals the central bank's lending rate to banks (measured 2026-12-24), so it isn't used.
 
+## Mexico
+
+target, ticked at the start: Banco de México's target for the overnight rate, daily from 2008-01-21, when it began to set one: 6.25% since 2026-11-06, between 3% (2014 to 2015) and 11.25% (2023 to 2024). market (TIIE): the overnight rate on loans against government paper, TIIE de Fondeo, daily from 2006-01-02, and before it the rate between banks from 1998-11-03. Both are Banco de México's (<https://www.banxico.org.mx>).
+
+- **⚠ No policy rate before 2008.** Until then Banco de México steered the market by the "corto", an amount of reserves it held the banks short of. The Bank for International Settlements lists the bank funding rate as Mexico's policy rate for 1998 to 2008 (its [WS_CBPOL](https://data.bis.org/topics/CBPOL/BIS%2CWS_CBPOL%2C1.0/D.MX)); that is a market rate, 30.75% on its first day, and is drawn as one here. From 2008-01-21 the two agree on every day (6,814 days, measured 2026-12-24).
+- **The overnight rate** has stood 0.02 points above the target on average since 2008, 1.85 from it at most (2008-10-24). At the join, 2006-01-02, both rates are 8.27%.
+
+A change is dated by the day it takes effect: the decision of 2026-11-05 by 11-06. FRED's "Call Money/Interbank Rate" of Mexico is the banks' average cost of deposits, 1.9 points under the overnight rate on average, so it isn't used.
+
 ## How the program keeps these figures
 
 Each source's figures are kept in the program as the source published them. A job on GitHub asks every live source each day and adds the new figures; a revision of older ones waits for review before it is taken. When a chart is drawn, the program takes only the newest figures from each source and draws the older ones from what it holds: those from 24 months before the last figure it holds where the source revises its figures (GDP, debt, interest, population and the mortgage rates from surveys), from two months before where it doesn't (the yields, and the rates that are set or traded). If a source doesn't answer, the chart is drawn from what the program holds, with a warning naming the source and its last date. Statistics Canada is checked once a day: on a day it doesn't answer, it is asked nothing more until the next day in Ottawa, and where another source publishes the same figures (the consumer price index at the Bank of Canada, GDP in the IMF's copy at FRED, interest, consolidated and federal, at the IMF itself), that source's newer figures follow Statistics Canada's last, and the warning names them. The sources that have stopped (Statistics Canada's old tables, Historical Statistics of Canada, the Bank of Canada's historical tables, the Bank of England's dataset, and the series the Federal Reserve, the Bundesbank and the ECB no longer update) are kept as they were last published, and asked nothing.

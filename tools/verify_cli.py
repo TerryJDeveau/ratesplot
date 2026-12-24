@@ -578,6 +578,22 @@ CASES: list[list[str]] = [
     ["--na:ca,us,in,cn", "--com:debt", "--compare-relative"], ["--na:us,cn", "--com", "--base:cn"], ["--na:us,cn", "--fx"], ["--na:us,cn", "--master:cny"],
     ["--na:us,cn", "--master:cn\u00a5"], ["--na:us,cn", "--master:\u00a5"], ["--na:us,cn", "--us:top:CNY300t"], ["--na:cn", "--cn:top:cn\u00a5200t"],
     ["--na:cn", "--cn:top:\u00a5200t"], ["--na:cn", "--cn:top:USD20t"], ["--china:max:6"],
+    # Batch 14.3: Mexico: --nations:mx (or mex), --mx: and --mex:, its prefixes alone; its two levels, federal (f) and the states
+    # and municipalities (p, or n, all but the federal), and one it lacks (m); its yield terms, real ones and made-up ones,
+    # and what it lacks (7, r5, t10, i7); its own spread; its one mortgage term, the U.S.' too; its target and overnight rate;
+    # the peso as the master and in a limit by its code and its sign; the comparison and a base with it, its interest's
+    # among them, all nineteen nations; "--mexico:max:12" names no nation.
+    ["--na:mx"], ["--na:mex"], ["--na:ca,us,gb,de,fr,pt,it,es,nl,jp,au,fi,ie,dk,no,kr,in,cn,mx"], ["--na:mx", "--mx:max:12"], ["--na:mx", "--mex:max:12"],
+    ["--mx"], ["--mex"], ["--na:mx", "--mx:d:f"], ["--na:mx", "--mx:d:fp"], ["--na:mx", "--d:n"], ["--na:mx", "--mx:d:m"], ["--na:mx", "--mx:y:1m,3m,6m,1,2,3,5,10,20,30"],
+    ["--na:mx", "--mx:y:7"], ["--na:mx", "--mx:y:r10,r20,r30"], ["--na:mx", "--mx:y:r5"], ["--na:mx", "--mx:y:t5,i5,i10,i20,i30"], ["--na:mx", "--mx:y:t10"],
+    ["--na:mx", "--mx:y:i7"], ["--na:mx", "--y:t5,i30"], ["--na:mx", "--sp"], ["--na:mx", "--mx:sp:10-1,30-10"], ["--na:mx", "--mo"], ["--na:mx", "--mx:mo:15"],
+    ["--na:mx", "--mx:mo:30"], ["--na:us,mx", "--mo:15"], ["--na:us,mx", "--us:mo:15"], ["--na:mx", "--po:target,market"], ["--na:mx", "--mx:po:market"],
+    ["--na:mx", "--cpi:sa"], ["--na:mx", "--agg:net"], ["--na:us,mx", "--com:10y-1y"], ["--na:us,mx", "--com:mortgage"], ["--na:ca,us,mx", "--com:interest", "--compare-relative"],
+    ["--na:us,mx", "--com", "--base:mx"], ["--na:us,mx", "--fx"], ["--na:us,mx", "--master:mxn"], ["--na:us,mx", "--master:mx$"], ["--na:us,mx", "--us:top:MXN900t"],
+    ["--na:mx", "--mx:top:mx$50t"], ["--na:mx", "--mx:top:$50t"], ["--na:mx", "--mx:top:USD3t"], ["--mexico:max:12"],
+    # Its public sector's debt (decision 274): beside general government's, alone, refused for a nation without it, its own only.
+    ["--na:mx", "--agg:public"], ["--na:mx", "--mx:agg:gross,public"], ["--na:mx", "--mx:agg:imf"], ["--na:us,mx", "--us:agg:public"], ["--na:cn", "--cn:agg:public"],
+    ["--na:cn,mx", "--agg:gross,imf,public"], ["--agg:public"],
 ]
 
 

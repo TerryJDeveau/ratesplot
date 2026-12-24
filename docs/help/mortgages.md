@@ -1,8 +1,8 @@
 # Mortgage rates
 
-Rates on loans for buying a home, in percent a year, drawn on the left axis as dashed steps: each in the colour of the bond yield of its term where the program has one (the 5-year mortgage as the 5-year yield), the variable rates dash-dotted, the prime rate dotted. Mortgage rates draws them; Mortgage terms chooses the terms: by default one for each nation, the one most taken: the U.S. 30-year, Canada's 5-year, the UK's 2-year fixed, the one fixed for over 5 to 10 years of Germany and the Netherlands, for over 10 years of France, Italy and Denmark, for over 1 to 5 years of Ireland, the variable rate of Portugal, Spain and Finland, and the floating rate of Norway. A term is drawn on its own nation's chart only.
+Rates on loans for buying a home, in percent a year, drawn on the left axis as dashed steps: each in the colour of the bond yield of its term where the program has one (the 5-year mortgage as the 5-year yield), the variable rates dash-dotted, the prime rate dotted. Mortgage rates draws them; Mortgage terms chooses the terms: by default one for each nation, the one most taken: the U.S. 30-year, Canada's 5-year, the UK's 2-year fixed, the one fixed for over 5 to 10 years of Germany and the Netherlands, for over 10 years of France, Italy and Denmark, for over 1 to 5 years of Ireland, the variable rate of Portugal, Spain and Finland, the floating rate of Norway, and Mexico's one, over 15 years. A term is drawn on its own nation's chart only.
 
-The kind of rate differs from nation to nation, so a level on one chart isn't the same measure as on another: survey averages of the rates offered in the U.S., the major banks' posted rates in Canada, quoted rates in the UK, and averages of the rates on new loans in Germany and the other euro nations.
+The kind of rate differs from nation to nation, so a level on one chart isn't the same measure as on another: survey averages of the rates offered in the U.S., the major banks' posted rates in Canada, quoted rates in the UK, a mean of the rates offered in Mexico, and averages of the rates on new loans in Germany and the other euro nations.
 
 The prime rate is a term too, for Canada and the U.S.: the base rate banks price variable loans from. Prime margin (points) draws it plus a margin, as in "Prime Rate + 0.50", which the legend shows; a negative margin is allowed. Tracker margin (points) does the same for the UK's tracker mortgage, below.
 
@@ -129,6 +129,12 @@ The Reserve Bank of India's, from [its monthly release of lending and deposit ra
 ## China
 
 None: no rate on loans for buying a home is on a source a program may read, the People's Bank of China publishing it on a site that doesn't let programs in. The rate drawn as China's [lending rate](?help=policy-rates) is for one-year loans. The comparison of mortgage rates leaves China off, with a note.
+
+## Mexico
+
+15y, ticked at the start: the mean of the rates lenders offer on a loan of 15 years at a fixed rate, by month from 2004-12, Banco de México's (<https://www.banxico.org.mx>, series SF43426), from its own search page for mortgages: 11.29% in 2026-10, 14.15% at its highest (2004-12), 9.93% at its lowest (2020-10).
+
+⚠ It is a simple mean of offers, not of loans made, by banks and other regulated lenders, for one case: a loan of 800,000 pesos on a home of 1,000,000 in Mexico City. In 2026-10 the offer of the lowest cost had a rate of 9.0%, that of the highest 21.1%. The legend says so: "15-Year Mortgage (rates offered, avg.)". 2026-10's was the last one out on 2026-12-24. It shares its term with the U.S.' 15-year, a survey's average, drawn in the same colour on each one's chart; the comparison of mortgage rates draws Mexico's beside the others' headline rates.
 
 ## How the program keeps these figures
 

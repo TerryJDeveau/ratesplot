@@ -47,6 +47,7 @@ import csv
 import dataclasses
 import io
 import os
+import re
 import time
 from collections.abc import Callable, Iterable, Sequence
 
@@ -58,7 +59,7 @@ from matplotlib.lines import Line2D
 from matplotlib.text import Text
 
 from .axes import MULTIPLE_SCALE, NOTHING_LEFT, as_plain
-from .config import CN, CN_LENDING_RATES, COMPARE_KEY, IN, MASTER_SYMBOLS, METAL_NAMES, PlotConfig, compare_kind, nation_by_key, unit_words, with_compared_units
+from .config import BANXICO_NAMED, CN, CN_LENDING_RATES, COMPARE_KEY, IN, MASTER_SYMBOLS, METAL_NAMES, MX, PESO_RATE_ON_FRED_FROM, PlotConfig, compare_kind, nation_by_key, unit_words, with_compared_units
 from .version import version_text
 
 # The file's extension -> matplotlib's format name.
@@ -326,12 +327,23 @@ def _is_chinas_ministrys(name: str, axis: str) -> bool:
     return _is_chinas_yield(name, axis) or _is_chinas_central_debt(name, axis) or "Chinese Public Debt" in name or _is_chinas_interest(name, axis)
 
 
+def _is_banco_de_mexicos(name: str, axis: str) -> bool:
+    """Whether Mexico's curve ``name`` on ``axis`` is Banco de México's: a yield, a rate or inflation, the price index, or federal interest."""
+    return axis == YIELD_AXIS or name.startswith("Consumer price index") or ("Interest Paid" in name and "State & Municipal" not in name)
+
+
+def _is_mexicos_world_bank_debt(name: str, _axis: str) -> bool:
+    """Whether Mexico's curve ``name`` is the World Bank's: general government's debt, the public sector's, or the states' and municipalities'."""
+    return name.startswith(("Mexican General Government Debt", "Mexican Public Sector Debt", "State & Municipal Mexican Public Debt"))
+
+
 # The sources a data file names in its second row where it holds their figures: the nation they are of, their words, whether a
 # curve of the nation's chart (its name and axis) is theirs, and the comparison's measures that are, by kind ("yield") or
 # name ("interest"). The Reserve Bank of India's terms let its figures be reproduced with acknowledgement (decision 264,
 # Terry, 2026-12-24); China's Ministry of Finance asks to be named (decision 271), the World Bank's licence and the statistics
 # bureau's terms too (its yearbook has one year end of central government's debt and the newest years' interest), and the
-# IMF's figures of China's interest are named with theirs (decision 272).
+# IMF's figures of China's interest are named with theirs (decision 272). Banco de México's terms ask that it be named with
+# its address (batch 14.3).
 _ACKNOWLEDGED: tuple[tuple[str, str, Callable[[str, str], bool], frozenset[str]], ...] = (
     (IN.key, "the Reserve Bank of India, as it published them", _is_reserve_bank_of_indias,
      frozenset({"yield", "spread", "policy", "mortgage", "interest"})),
@@ -339,7 +351,13 @@ _ACKNOWLEDGED: tuple[tuple[str, str, Callable[[str, str], bool], frozenset[str]]
     (CN.key, "the World Bank", _is_chinas_central_debt, frozenset({"debt"})),
     (CN.key, "China's National Bureau of Statistics", lambda *curve: _is_chinas_central_debt(*curve) or _is_chinas_interest(*curve), frozenset({"debt", "interest"})),
     (CN.key, "the IMF", _is_chinas_interest, frozenset({"interest"})),
+    (MX.key, BANXICO_NAMED, _is_banco_de_mexicos, frozenset({"yield", "spread", "policy", "mortgage", "inflation", "cpi", "interest"})),
+    (MX.key, "the World Bank", _is_mexicos_world_bank_debt, frozenset({"debt"})),
 )
+
+
+# An exchange rate's curve that is of the peso ("MXN per USD", "CAD per MXN").
+_PESO_RATE = re.compile(r"\bMXN per |per MXN\b")
 
 
 def _acknowledged(curves: Iterable[tuple[str, str]], config: PlotConfig, nation_key: str) -> str:
@@ -351,6 +369,9 @@ def _acknowledged(curves: Iterable[tuple[str, str]], config: PlotConfig, nation_
                  if kinds & measures and any(name.startswith(nation_by_key(key).name) for name, _axis in curves)]
     else:
         found = [(key, words) for key, words, is_its, _measures in _ACKNOWLEDGED if key == nation_key and any(is_its(name, axis) for name, axis in curves)]
+    # The peso's rate before FRED's is Banco de México's too, on any nation's chart (batch 14.3, ``fx``).
+    if config.start < PESO_RATE_ON_FRED_FROM and (MX.key, BANXICO_NAMED) not in found and any(_PESO_RATE.search(name) for name, _axis in curves):
+        found.append((MX.key, BANXICO_NAMED))
     named: dict[str, list[str]] = {}
     for key, words in found:
         named.setdefault(key, []).append(words)
