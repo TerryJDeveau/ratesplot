@@ -56,6 +56,7 @@ from typing import Callable, Mapping
 import pandas as pd
 
 from .config import (
+    AUTO_REGRESSION_TOLERANCE,
     COMPARE_MEASURES,
     COMPARE_OTHER_MEASURES,
     COMPARE_UNIT_FIELDS,
@@ -225,9 +226,11 @@ def parse_yield_bound(spec: str, *, kind: str) -> float:
     return parsed
 
 
-def parse_regression_tolerance(spec: str) -> float:
-    """Parse the regression tolerance, a percentage of the right axis's height: ``1.5`` or ``1.5%``."""
+def parse_regression_tolerance(spec: str) -> float | None:
+    """Parse the regression tolerance, a percentage of the right axis's height: ``1.5`` or ``1.5%``; ``auto`` is the default, None, each curve's own (54.43)."""
     value = spec.strip()
+    if value.lower() == AUTO_REGRESSION_TOLERANCE:
+        return None
     if value.endswith("%"):
         value = value[:-1].strip()
     if not value:
@@ -1753,8 +1756,8 @@ OPTIONS: tuple[Option, ...] = (
     Option(
         "regression-tolerance", Kind.VALUE, ("regression_tolerance",), "labels", "--reg:TOL / --regression:TOL",
         "how far a piece may stray from the\ncurve's points, in % of the axis height\n"
-        f"(default {DEFAULT_REGRESSION_TOLERANCE_PCT:g}; never less than {MIN_REGRESSION_TOLERANCE_PCT:g} % of the\n"
-        "value); turns --reg on",
+        f"(default auto: {DEFAULT_REGRESSION_TOLERANCE_PCT:g}, or more on a curve\nthat swings, as an exchange rate does; never\n"
+        f"less than {MIN_REGRESSION_TOLERANCE_PCT:g} % of the value); turns --reg on",
         names=("regression",), shortest=3, parse=parse_regression_tolerance, turns_on="regression",
         label="tolerance, % of axis", format=format_regression_tolerance, panel="regression", topic="regression",
     ),

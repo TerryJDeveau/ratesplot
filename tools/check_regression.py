@@ -14,6 +14,10 @@
   month's last; a curve with one figure a month or fewer the same either way;
 * the quick form of the fit (54.39) gives the pieces of the plain one kept here, to the last bit, and a curve fitted
   before is not fitted again;
+* the wider tolerance of a curve that swings (54.43): its swing measured the
+  same from daily, weekly and monthly figures, a steady growth's and a jump's
+  none; far fewer pieces on it, never more on any, none changed on a smooth
+  curve or under a tolerance typed;
 * drawing: each piece begins on the date the one before it ends, the
   tolerance read from the axis as drawn.
 
@@ -28,6 +32,8 @@ Exit code 1 on any FAIL.
 
 from __future__ import annotations
 
+import contextlib
+import io
 import math
 import sys
 from pathlib import Path
@@ -274,6 +280,66 @@ def check_points(check) -> None:
     check("a projection left out: the last point is the last figure's day", found[-1] == pd.Timestamp("2026-06-10") and found[-2] == pd.Timestamp("2026-05-31"), found[-2:])
 
 
+def check_swing(check) -> None:
+    """The default tolerance of a curve that swings: its own, wider (54.43)"""
+    def walk(seed: int, dates: pd.DatetimeIndex, swing: float = 0.10) -> np.ndarray:
+        """ln(value) on ``dates``: independent steps that spread by ``swing`` in a year, as an exchange rate's nearly do."""
+        years = np.diff((dates - dates[0]).days) / regression._DAYS_PER_YEAR
+        return np.concatenate([[0.0], np.cumsum(np.random.default_rng(seed).normal(0, swing * np.sqrt(years)))])
+
+    def years(dates: pd.DatetimeIndex) -> np.ndarray:
+        return ((dates - dates[0]) / pd.Timedelta(days=1)).to_numpy(dtype=float) / regression._DAYS_PER_YEAR
+
+    def drawn(dates: pd.DatetimeIndex, z: np.ndarray, **settings) -> tuple[int, str]:
+        """The pieces drawn for one curve on an axis e^2.6 high (the yen chart's), and what the message log says."""
+        macro = pd.DataFrame({DATE_COLUMN: [dates[0] - pd.Timedelta(days=1), *dates], "curve": 100 * np.exp(np.concatenate([[z[0] - 0.01], z]))})
+        figure = Figure(figsize=(8, 6), dpi=100)
+        FigureCanvasAgg(figure)
+        ax = figure.add_subplot()
+        ax.set_yscale("log")
+        (line,) = ax.plot(macro[DATE_COLUMN], macro["curve"], label="A curve", color="C3")
+        middle = 100 * math.exp(float(z.min() + z.max()) / 2)
+        ax.set_ylim(middle * math.exp(-1.3), middle * math.exp(1.3))
+        config = PlotConfig(start=dates[0] - pd.Timedelta(days=1), end=dates[-1], **settings)
+        log = io.StringIO()
+        with contextlib.redirect_stdout(log):
+            labels = regression.add_regression_segments(ax, macro, [(line, "curve")], {}, config)
+        return len(labels), log.getvalue()
+
+    long = {name: pd.date_range("1971-01-31", "2026-08-31", freq=freq) for name, freq in (("monthly", "ME"), ("weekly", "W"), ("daily", "D"))}
+    found = {name: regression.typical_swing(years(dates), walk(7, dates)) for name, dates in long.items()}
+    check("a swing of 10 % a year read as that from daily, weekly and monthly figures", all(abs(swing - 0.10) < 0.012 for swing in found.values()), found)
+    months = long["monthly"]
+    x = years(months)
+    steady, slowing = 0.05 * x, 0.08 * x - 0.0005 * x * x
+    check("a steady growth, and one that slows year by year: next to none", max(regression.typical_swing(x, z) for z in (steady, slowing)) < 1e-3)
+    jump = steady + 0.3 * (x > 30) - 0.2 * (x > 45)
+    check("two jumps in 56 years: next to none", regression.typical_swing(x, jump) < 1e-3, regression.typical_swing(x, jump))
+    check("two observations: none", regression.typical_swing(x[:2], steady[:2]) == 0.0)
+    check("a quarter of the years, half the tolerance", abs(regression.swing_tolerance(x / 4, walk(7, months) / 2) / regression.swing_tolerance(x, walk(7, months)) - 0.5) < 1e-9)
+
+    counts = {}
+    for seed in range(6):
+        z = walk(seed, months)
+        counts[seed] = (drawn(months, z, regression_tolerance=0.3)[0], drawn(months, z)[0])
+    check("six made-up exchange rates: a quarter of the pieces or fewer", all(new * 4 <= old for old, new in counts.values()), counts)
+    check("and at least four each", all(new >= 4 for _old, new in counts.values()), counts)
+    pieces, log = drawn(months, walk(0, months))
+    check("the message log says so, once, with both counts", log.count("widened to") == 1 and f"{pieces} pieces, not {counts[0][0]}" in log, log)
+    typed = drawn(months, walk(0, months), regression_tolerance=0.3)
+    check("a tolerance typed is used as it is", typed[0] > 40 and "widened" not in typed[1], typed)
+    for name, z in (("steady", steady), ("slowing", slowing), ("with two jumps", jump)):
+        old, new = drawn(months, z, regression_tolerance=0.3), drawn(months, z)
+        check(f"a {name} curve: as at 0.3 %", old == new and "widened" not in new[1], (old, new))
+    # A wider tolerance can give more pieces, the loosening of short ones then not stepping in: such a one is not taken.
+    more = []
+    for seed in range(20):
+        dates = pd.date_range("1990-03-31", "2026-06-30", freq="QE")
+        z = 0.05 * years(dates) + walk(seed, dates, 0.02)
+        more.append((drawn(dates, z, regression_tolerance=0.3)[0], drawn(dates, z)[0]))
+    check("twenty curves that swing a little: never more pieces", all(new <= old for old, new in more), more)
+
+
 def check_drawing(check) -> None:
     """Drawing: each piece begins on the date the one before it ends"""
     dates = pd.date_range("2000-03-31", periods=100, freq="QE")
@@ -340,7 +406,7 @@ def main() -> int:
         shown = f"  [{detail}]" if not condition and detail != "" else ""
         print(f"{'ok  ' if condition else 'FAIL'} {label}{shown}", flush=True)
 
-    for group in (check_coverings, check_quick_form, check_small, check_kink, check_jump, check_circuit_breaker, check_points, check_drawing, check_labels):
+    for group in (check_coverings, check_quick_form, check_small, check_kink, check_jump, check_circuit_breaker, check_points, check_swing, check_drawing, check_labels):
         print(f"-- {group.__doc__.splitlines()[0]}")
         try:
             group(check)

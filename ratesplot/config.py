@@ -159,6 +159,15 @@ WEB_PAGE_ADDRESS = "https://ratesplot.streamlit.app/"
 # batch 8) is about 4 px on the default canvas, within the piece's own
 # width. --reg:TOL sets it (PlotConfig.regression_tolerance).
 DEFAULT_REGRESSION_TOLERANCE_PCT = 0.3
+# With no --reg:TOL a curve that swings gets more (54.43; Terry, 2026-12-24: "a more dynamic default formula", for "the
+# main trend lines, not ... every little almost invisible jiggle"): this times its typical swing in a year times the
+# square root of the years it spans (``regression.swing_tolerance``), where that is more. A curve that wanders strays from
+# a straight line by its yearly swing times the root of the time, so the pieces come out as about the same share of the
+# picture whatever the window. Chosen by eye on four currencies against the yen from 1971: 542 pieces at 0.3 %, 85 at 0.14,
+# 63 at 0.18, 52 at 0.22, where turns that show are passed over.
+REGRESSION_SWING_FACTOR = 0.18
+# What the tolerance's field shows in grey, and takes, for that default ("--reg:auto").
+AUTO_REGRESSION_TOLERANCE = "auto"
 # ...but never less than this percentage of the value (ln 1.01 for 1 %), with
 # --reg:TOL too: below it, on a window of a year or two, the pieces would
 # follow each quarter's noise.
@@ -3335,7 +3344,7 @@ class PlotConfig:
     # its log axis, each labelled with its growth in %/yr (ratesplot.regression).
     regression: bool = False
     # --reg:TOL: the pieces' tolerance, in percent of the right axis's height;
-    # None = DEFAULT_REGRESSION_TOLERANCE_PCT. Never below
+    # None = DEFAULT_REGRESSION_TOLERANCE_PCT, or more on a curve that swings (REGRESSION_SWING_FACTOR). Never below
     # MIN_REGRESSION_TOLERANCE_PCT of the value (ratesplot.regression).
     regression_tolerance: float | None = None
     # Choices for one nation only ("--us:top:20t"): (nation key, ((field,

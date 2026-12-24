@@ -49,6 +49,16 @@ How the pieces are chosen
   less than 1 % of the value, below which a zoomed-in window would be cut
   up by quarter-to-quarter noise (``tolerance_for``; the constants are in
   ``config``).
+- With no --reg:TOL, a curve that swings gets a wider one of its own (54.43,
+  Terry 2026-12-24): an exchange rate moves by more than 0.3 % of the axis in
+  most months, so four of them from 1971 were cut into 542 pieces, "every
+  little almost invisible jiggle and jog". Its tolerance is 0.18 times its
+  typical swing in a year times the square root of the years it spans
+  (``swing_tolerance``): 13 to 15 % of the value there, 63 pieces. The swing is
+  measured from each step's growth against the next one's, by the median, so
+  that neither a steady growth nor a jump counts: debt, GDP, interest and the
+  population mostly have next to none and keep 0.3 %. It is taken only where
+  it is wider and gives fewer pieces.
 - The curve is covered by the fewest acceptable pieces; among equally few,
   the least total squared error decides where they break (``fit_pieces``).
 - A circuit breaker (Terry, 2026-10-13): where the tolerance is so tight that
@@ -104,7 +114,7 @@ from matplotlib.colors import to_rgb
 from matplotlib.lines import Line2D
 from matplotlib.transforms import Bbox
 
-from .config import DATE_COLUMN, DEFAULT_REGRESSION_TOLERANCE_PCT, MIN_REGRESSION_TOLERANCE_PCT, PlotConfig
+from .config import DATE_COLUMN, DEFAULT_REGRESSION_TOLERANCE_PCT, MIN_REGRESSION_TOLERANCE_PCT, REGRESSION_SWING_FACTOR, PlotConfig
 from .http import stop_if_left_behind
 from .occupancy import CELL_PX, Raster, collect_display_samples
 
@@ -563,6 +573,30 @@ def tolerance_for(ax: Axes, config: PlotConfig) -> float:
     return max(percent / 100 * span, _MIN_TOLERANCE)
 
 
+def typical_swing(x: np.ndarray, z: np.ndarray) -> float:
+    """How far a curve typically swings in a year about its own drift, in ln units (0 with fewer than three observations).
+
+    ``x`` ascending (years), ``z`` = ln(value). Each step's yearly growth is
+    compared with the next one's: on a curve whose steps are independent of
+    each other, as an exchange rate's nearly are, with a spread of s in a
+    year, the difference spreads by s times the root of 1/dt + 1/dt', dt and
+    dt' being the two steps' lengths. The median of the differences so scaled
+    gives s (0.6745 is the median of a normal spread of 1). A steady or
+    slowly changing growth gives next to nothing, and so does a jump or two,
+    which the median passes over.
+    """
+    if len(x) < 3:
+        return 0.0
+    steps = np.diff(x)
+    changes = np.abs(np.diff(np.diff(z) / steps))
+    return float(np.median(changes / np.sqrt(1 / steps[1:] + 1 / steps[:-1])) / 0.6745)
+
+
+def swing_tolerance(x: np.ndarray, z: np.ndarray) -> float:
+    """The tolerance a curve's own swings ask for, in ln units (54.43): ``REGRESSION_SWING_FACTOR`` times ``typical_swing`` times the root of the years it spans."""
+    return REGRESSION_SWING_FACTOR * typical_swing(x, z) * math.sqrt(x[-1] - x[0])
+
+
 def _percent(tolerance: float) -> str:
     """A tolerance in ln units as a percentage of the value: ``"1.7 %"``."""
     return f"{100.0 * math.expm1(tolerance):.1f} %"
@@ -635,8 +669,11 @@ def add_regression_segments(
     tolerance, and the pieces must not change them). ``curves`` pairs each
     drawn curve's line with its column in ``macro``, the whole prepared frame;
     ``projected`` maps a column to the date its data end (--projections).
+    With no --reg:TOL a curve that swings is fitted by its own tolerance
+    (``swing_tolerance``) where that is wider and gives fewer pieces; the
+    message log says so.
     """
-    tolerance = tolerance_for(ax, config)
+    nominal = tolerance_for(ax, config)
     min_days = min_piece_days(config)
     labels: list[RateLabel] = []
     for line, column in curves:
@@ -647,7 +684,17 @@ def add_regression_segments(
         x = ((dates - dates[0]) / pd.Timedelta(days=1)).to_numpy(dtype=float) / _DAYS_PER_YEAR
         z = np.log(observed.to_numpy())
         weights = time_weights(x)
+        tolerance = nominal
         pieces, loosened = fitted_segments(x, z, weights, tolerance, min_days)
+        own = swing_tolerance(x, z) if config.regression_tolerance is None else 0.0
+        if own > nominal:
+            fewer = fitted_segments(x, z, weights, own, min_days)
+            if len(fewer[0]) < len(pieces):
+                print(
+                    f"Regression segments: {line.get_label()}: tolerance ±{_percent(nominal)} widened to ±{_percent(own)}, "
+                    f"as the curve swings by about {_percent(typical_swing(x, z))} in a year: {len(fewer[0])} pieces, not {len(pieces)}"
+                )
+                tolerance, (pieces, loosened) = own, fewer
         for stretch in loosened:
             why = (
                 f"the most allowed; some pieces still under {_span_text(min_days)}"
