@@ -43,7 +43,7 @@ Each is the all-items consumer price index, not seasonally adjusted, the one the
 - **Norway, 1955 to 1999.** The national consumer price index as the OECD published it, through FRED ([NORCPIALLMINMEI](https://fred.stlouisfed.org/series/NORCPIALLMINMEI)), scaled to the index above at 2000-01. Norway's GDP reaches back to 1978, its debt to 2000, its interest to 2002 (its levels' to 1995).
 - **Australia, from 1948-07.** The ABS's monthly index from 2024-04, and before it its quarterly index from 1948-Q3, scaled to it at 2024-Q2 and each quarter's figure held for its three months ([Price index](?help=price-index)). Australia's GDP and interest reach back to 1960, its debt to 1988.
 - **South Korea, from 1951-08.** The IMF's consumer price index for South Korea, all items, 2020 = 100 ([KOR.CPI._T.IX.M](https://api.imf.org/external/sdmx/2.1/data/IMF.STA,CPI/KOR.CPI._T.IX.M)). South Korea's GDP reaches back to 1960, its interest to 1972, its debt to 1990.
-- **India, from 1957-01.** The IMF's consumer price index for India, all items, 2024 = 100 ([IND.CPI._T.IX.M](https://api.imf.org/external/sdmx/2.1/data/IMF.STA,CPI/IND.CPI._T.IX.M)), industrial workers' prices to 2011-11 and the combined index after. India's debt reaches back to 1981, its GDP to 1997.
+- **India, from 1957-01.** The IMF's consumer price index for India, all items, 2024 = 100 ([IND.CPI._T.IX.M](https://api.imf.org/external/sdmx/2.1/data/IMF.STA,CPI/IND.CPI._T.IX.M)), industrial workers' prices to 2011-11 and the combined index after. India's debt reaches back to 1981, its GDP and interest to 1997.
 
 ## How the program keeps these figures
 

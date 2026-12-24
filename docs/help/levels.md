@@ -1,6 +1,6 @@
 # Debt and interest by level of government
 
-With a level ticked in a nation's panel, its chart draws [debt](?help=debt) and [interest](?help=interest) for each level ticked instead of the nation's total, each level a line of its own. None ticked draws the totals. The levels each nation offers are its own: Canada's federal, provincial, municipal and non-federal (provincial and municipal together); the U.S.' federal, state, local, and state and local together; the UK's central and local; Germany's federal, Länder, local, and Länder and local together; Spain's central, regional (its autonomous communities), local, and regional and local together; France's, Portugal's, Italy's, the Netherlands', Finland's, Ireland's, Denmark's, Norway's and South Korea's central and local; Japan's central and local, its debt alone (the Bank of Japan's flow of funds; no interest is drawn for Japan). India has none. The euro area's nations after Germany are described on their own pages.
+With a level ticked in a nation's panel, its chart draws [debt](?help=debt) and [interest](?help=interest) for each level ticked instead of the nation's total, each level a line of its own. None ticked draws the totals. The levels each nation offers are its own: Canada's federal, provincial, municipal and non-federal (provincial and municipal together); the U.S.' federal, state, local, and state and local together; the UK's central and local; Germany's federal, Länder, local, and Länder and local together; Spain's central, regional (its autonomous communities), local, and regional and local together; France's, Portugal's, Italy's, the Netherlands', Finland's, Ireland's, Denmark's, Norway's and South Korea's central and local; Japan's central and local, its debt alone (the Bank of Japan's flow of funds; no interest is drawn for Japan). India's is the Centre's and the states'. The euro area's nations after Germany are described on their own pages.
 
 A level's figures are that government's own. Debt one level owes another is in the borrower's figures, but netted out of the total where the total is consolidated, so the levels need not add up to the total, and usually add up to more. The same holds for interest.
 
@@ -140,7 +140,10 @@ Central and Local: no state level. None ticked, the default, draws the totals. T
 
 ## India
 
-None: the debt and interest of the Centre and of the states are published by the Reserve Bank of India on its own site, which the program doesn't ask. With a level ticked for every chart, India's draws its total debt, with a note.
+Central and State: the Centre, and the states and union territories with a legislature together. None ticked, the default, draws the totals. The Reserve Bank of India's figures, in rupees, by fiscal year, each year's at its last day, 31 March, from [its Handbook of Statistics on the Indian Economy](https://www.rbi.org.in/Scripts/AnnualPublications.aspx?head=Handbook%20of%20Statistics%20on%20Indian%20Economy); the newest a revised estimate, the budget's estimate after it left out.
+
+- **Debt, from 1999.** "Combined Liabilities of the Central and State Governments": the Centre's total liabilities, its external debt at the day's exchange rates in them, ₹185.7 trillion at 31 March 2025, and the states', ₹93.9 trillion. The total, the BIS's, nets out what the two owe each other: it was 0.85 of their sum in 2002 and 0.96 in 2025.
+- **Interest, from 1996-97.** The Centre's from "Major Heads of Expenditure of the Central Government", ₹11.2 trillion in 2024-25, and the states' from "Expenditure Pattern of the State Governments", ₹5.6 trillion. The Centre's reaches a year further than the states' and the total.
 
 ## How the program keeps these figures
 

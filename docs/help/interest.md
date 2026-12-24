@@ -39,7 +39,12 @@ By year, not by quarter: the IMF publishes no quarterly figures of South Korea's
 
 ## India
 
-None. What India's central and state governments pay in interest together is published by the Reserve Bank of India alone, by fiscal year, on its own site, which the program doesn't ask; the IMF lists general government for India without a figure, and its yearly figures for the central government are poor (the same one for 2010 and 2011). Interest ticked, India's chart is drawn without it, with a note, and the comparison leaves India off.
+By fiscal year, April to March, each year's sum drawn at its last day, 31 March, as the twelve months to it: the Reserve Bank of India's figures, from [its Handbook of Statistics on the Indian Economy](https://www.rbi.org.in/Scripts/AnnualPublications.aspx?head=Handbook%20of%20Statistics%20on%20Indian%20Economy) ("Receipts and Disbursements of Central and State Governments"), as the program's daily job reads them; no chart asks the Bank.
+
+- **From 1996-97: the central and state governments together,** less what the states pay the Centre. ₹0.70 trillion in 1996-97, ₹16.86 trillion in 2024-25, 5.3 % of GDP. The last year drawn is the revised estimate, which the next Handbook replaces with the accounts; the budget's estimate of the year after it, which the table gives too, is left out.
+- **Before: none.** The Centre's and the states' own go back to 1987-88, but the two together were a fifth more than the total in 1996-97, so their sum is no stand-in for it.
+
+The IMF lists general government for India without a figure.
 
 ## How the program keeps these figures
 

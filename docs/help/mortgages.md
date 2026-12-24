@@ -122,7 +122,9 @@ None. The Bank of Korea publishes the rate on households' housing loans in its o
 
 ## India
 
-None. The Reserve Bank of India publishes the banks' rates on housing loans, monthly from 2020-04, on its own site, which the program doesn't ask; the comparison of mortgage rates leaves India off, with a note.
+new loans, ticked at the start: the average rate of the scheduled commercial banks on new housing loans in rupees, weighted by the amounts sanctioned in the month, monthly from 2020-04, whatever period the rate is fixed for (`new`). It is the comparison chart's mortgage rate for India.
+
+The Reserve Bank of India's, from [its monthly release of lending and deposit rates](https://www.rbi.org.in/Scripts/Pr_DataRelease.aspx?SectionID=369&DateFilter=Year) (table 9 of its workbook, fresh rupee loans sanctioned, housing), as the program's daily job reads it. 7.72% in 2026-10; at its lowest 7.01% in 2022-03, at its highest 9.02% in 2023-03, and never 0.5 point from one month to the next. The last months are provisional. Earlier figures are of loans of every kind together, so none is drawn before 2020-04.
 
 ## How the program keeps these figures
 
