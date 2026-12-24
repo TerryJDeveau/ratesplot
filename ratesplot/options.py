@@ -1757,7 +1757,7 @@ OPTIONS: tuple[Option, ...] = (
         "regression", Kind.FLAG, ("regression",), "labels", "--reg / --regression / --no-reg",
         "each right-axis curve fitted by the fewest\nstraight pieces on its log axis, each\n"
         "labelled with its growth in %/yr:\ncompounded on a piece of a year or more,\n"
-        "the log slope on a shorter one, its own\nrise in % on one under a month",
+        "the log slope on a shorter one, its own\nrise in % on one of a month or less",
         names=("regression",), shortest=3, label="Regression segments", panel="regression", topic="regression",
     ),
     # Its tolerance. Giving it turns --reg on, as --debt:LETTERS names the

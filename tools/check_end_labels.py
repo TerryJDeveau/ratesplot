@@ -49,7 +49,7 @@ sys.path.insert(0, str(TOOLS))
 import regress_charts  # noqa: E402  (this tool's own copy: the cases and the cache, whatever tree is drawn)
 import side_by_side  # noqa: E402
 
-RATE_TEXT = re.compile(r"%/yr$|^[+\N{MINUS SIGN}]\d+\.\d%$")  # under a month with no "/yr" (54.28)
+RATE_TEXT = re.compile(r"%/yr$|^(?:[+\N{MINUS SIGN}]\d+\.\d|0\.0)%$")  # a month or less with no "/yr" (54.28, 54.42)
 LABEL_TOKENS = ("-l", "--L", "--label", "--labels")
 SPACING_PX = 2.0
 CLEARANCE_PX = 1.5
