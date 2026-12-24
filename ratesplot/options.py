@@ -2525,7 +2525,6 @@ def config_from_choices(payloads: Mapping[str, str], flags: Mapping[str, bool]) 
     if payloads.get("settings", "").strip():  # the size it gives, where none is given (batch 55); the Start is found below
         given = PlotConfig(settings=parse_settings(payloads["settings"]))
         values["width_px"], values["height_px"] = given.setting("size")
-    payloads = {name: text for name, text in payloads.items() if name != "settings" or text.strip()}
     values["end_blank"] = "end" not in payloads  # today, or later (plotting.resolve_end, batch 32.4)
     # The factory Start (batch 54.19) is found from the End once it is known, below: an End given alone moves it
     # (``config.default_start``). Unset until then, so the End's check has no start to set it against.

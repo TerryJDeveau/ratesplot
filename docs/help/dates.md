@@ -10,7 +10,7 @@ Left blank, Start is 2026-01-01, the factory setting, while that is no more than
 
 Start written `auto` (`--start:auto`) is the automatic start, the default until version 9.50: 2000-01-01, or the first date on which every curve chosen has data, if that is later, so that no curve is cut short at the left. The program finds that date from the data at each drawing, so it follows the curves ticked, and the message log names it. A chart that ends before 2000 starts at the first date on which every curve has data.
 
-The floor of 2000 was chosen on 2026-10-06, since Start was being set by hand each time; before then the automatic start was always the first date on which every curve had data. Settings remembered before 9.50 with Start blank open with `auto` in it, as they drew.
+[Settings](?help=settings) can change both dates, the one a blank Start stands for and the earliest the automatic start takes. The floor of 2000 was chosen on 2026-10-06, since Start was being set by hand each time; before then the automatic start was always the first date on which every curve had data. Settings remembered before 9.50 with Start blank open with `auto` in it, as they drew.
 
 A curve that begins within seven days of the End, or after it, can't be whole in any span: it is left out of the choice of Start, the log says so, and it is drawn from where it begins, if at all.
 
