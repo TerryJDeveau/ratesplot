@@ -174,6 +174,9 @@ _HALF_YEAR_DAYS = 181
 # Norway's central government 6.3 %, its total 4.5; then Denmark's and Australia's central governments 3.2, every other
 # under 2.8. Tested on Norway's quarters since 2000, one and two ahead, the average error of its central government's
 # debt was 10.5 % held level, 12.3 at the year's pace, 11.3 at two years'; the other nations' did worse held level, on average.
+# But a debt that grows that fast steadily (decision 272; ``_grows_steadily``) goes on at its pace: half of China's official
+# debt's quarters are up by 2.9 to 5.0 %, where half of Norway's total's change it by -2.0 to +6.3 %.
+# Measured 2026-12-24 on every nation's debts, each level's too: China's total and its local governments' alone are released.
 _LEVEL_TYPICAL_MOVE = 0.04
 _TYPICAL_MOVE_SINCE = pd.Timestamp("2000-01-01")
 # Fewer changes from quarter to quarter than this (two years') say nothing typical.
@@ -308,7 +311,7 @@ def project_to_now(
             print(f"  {column}: from {start:%Y-%m-%d}, {note}")
             continue
         move = _typical_move(history[column]) if kind.is_debt else None
-        if move is not None and move > _LEVEL_TYPICAL_MOVE:
+        if move is not None and move > _LEVEL_TYPICAL_MOVE and not _grows_steadily(history[column], move):
             data.loc[later, column] = value
             level_columns.append(column)
             print(f"  {column}: from {start:%Y-%m-%d}, level at that figure: a typical quarter moves it by {move:.1%}, too much for a pace")
@@ -425,18 +428,28 @@ def _typical_move(series: pd.Series) -> float | None:
     """The median change of ``series`` (date-indexed) from one quarter's last figure to the next's since 2000, up or down, as a fraction of the first; None with too few (``_TYPICAL_MOVE_MIN_QUARTERS``).
 
     A debt's at more than ``_LEVEL_TYPICAL_MOVE`` is held level by
-    ``project_to_now`` (batch 54.25). By quarters whatever the series is
+    ``project_to_now`` (batch 54.25), unless it grows as fast as that
+    (``_grows_steadily``). By quarters whatever the series is
     figured by, so a daily or monthly one is measured as a quarterly one;
     only quarters next to each other count.
     """
+    moves = _quarters_changes(series).abs()
+    return float(moves.median()) if len(moves) >= _TYPICAL_MOVE_MIN_QUARTERS else None
+
+
+def _quarters_changes(series: pd.Series) -> pd.Series:
+    """Each change of ``series`` (date-indexed) from one quarter's last figure to the next's since 2000, as a fraction of the first; none across a quarter without a figure."""
     figures = series.dropna().sort_index().loc[_TYPICAL_MOVE_SINCE:]
     figures = figures[figures > 0]
     if figures.empty:
-        return None
-    # A quarter without a figure stays empty, so no change is counted across it.
-    quarters = figures.resample("QE").last()
-    moves = quarters.pct_change(fill_method=None).abs().dropna()
-    return float(moves.median()) if len(moves) >= _TYPICAL_MOVE_MIN_QUARTERS else None
+        return pd.Series(dtype=float)
+    return figures.resample("QE").last().pct_change(fill_method=None).dropna()
+
+
+def _grows_steadily(series: pd.Series, move: float) -> bool:
+    """Whether a debt whose typical quarter moves it by ``move`` (``_typical_move``) does so by growing, or falling, at much the same rate, not by jumping about: the middle half of its changes spans less than ``move`` (decision 272)."""
+    changes = _quarters_changes(series)
+    return float(changes.quantile(0.75) - changes.quantile(0.25)) < move
 
 
 def _year_before(
