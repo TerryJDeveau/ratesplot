@@ -1295,6 +1295,30 @@ def _enable_windows_dpi_awareness() -> None:
         print(f"Note: could not enable high-DPI rendering ({exc}); the preview may look soft.")
 
 
+def _keep_windows_from_ghosting() -> None:
+    """Ask Windows not to put a "ghost" over this process's windows while they are silent, or Tk crashes on closing one.
+
+    A window that takes no message for 5 s is "not responding", and Windows
+    covers it with a ghost, a picture of it that can be moved. Tk 9.0.4
+    then ends the program with an access violation when one of several open
+    windows is destroyed (batch 54.47): destroying a ghosted window doesn't
+    tell Tk that it is hidden, so ``TkWmDeadWindow`` still counts it among
+    the windows open, Windows lists one fewer, and Tk reads the entry left
+    unfilled. Closing this window with help pages open did it on a busy
+    computer, since taking the controls down, all in one call, took more than
+    5 s. Lost with the ghost: a window that is silent can't be moved until it
+    answers again. For the life of the process; nothing to do off Windows.
+    """
+    if sys.platform != "win32":
+        return
+    import ctypes
+
+    try:
+        ctypes.windll.user32.DisableProcessWindowsGhosting()
+    except (AttributeError, OSError) as exc:
+        print(f"Note: could not turn off Windows' ghost windows ({exc}); closing the window while the computer is busy may end in a crash.")
+
+
 # ---------------------------------------------------------------------------
 # The window
 # ---------------------------------------------------------------------------
@@ -1318,6 +1342,7 @@ class RatesPlotApp:
         from_reset: bool = False,
         on_compare: bool = False,
     ) -> None:
+        _keep_windows_from_ghosting()
         self.root = root
         self.messages: queue.Queue = queue.Queue()
         state = state or {}
