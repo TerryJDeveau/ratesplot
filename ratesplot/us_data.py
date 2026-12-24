@@ -187,6 +187,25 @@ def fred_quarter_ends(series_id: str, unit: float) -> pd.Series:
     return values.set_axis(pd.DatetimeIndex(pd.DatetimeIndex(values.index) + pd.offsets.QuarterEnd(0), name=DATE_COLUMN))
 
 
+def fred_rates(series_id: str, *, stopped: pd.Timestamp | None = None) -> pd.Series:
+    """One FRED series of market rates or prices another nation's chart draws (not revised), as FRED dates it, a month by its first day, a day by itself: South Korea's and India's yields, rates and exchange rates; ``stopped`` as ``fred_series`` takes it."""
+    frame = fred_series(series_id, revised=False, stopped=stopped)
+    values = pd.to_numeric(frame.set_index(DATE_COLUMN)[series_id], errors="coerce").dropna()
+    return values.set_axis(pd.DatetimeIndex(values.index, name=DATE_COLUMN))
+
+
+# A year's midyear population is dated by its middle (FRED dates it by its first day).
+_MIDYEAR = pd.DateOffset(months=6)
+
+
+def fred_midyear_population(series_id: str) -> pd.Series:
+    """One nation's population by the World Bank's midyear estimates on FRED (revised), each year dated by its middle: South Korea's and India's."""
+    frame = fred_series(series_id, revised=True)
+    values = pd.to_numeric(frame.set_index(DATE_COLUMN)[series_id], errors="coerce").dropna()
+    middles = pd.DatetimeIndex(values.index) + _MIDYEAR
+    return values.set_axis(pd.DatetimeIndex(middles, name=DATE_COLUMN)).rename(POPULATION_COLUMN)
+
+
 def fred_ahead(series: Iterable[tuple[str, bool] | tuple[str, bool, pd.Timestamp | None]]) -> None:
     """Ask FRED for the recent parts of ``series`` together (batch 54.8 (a), ``http.fetch_fred_together``), each ``(series_id, revised)`` or ``(series_id, revised, stopped)`` as ``fred_series`` takes it, before they are read in turn.
 

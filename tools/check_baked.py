@@ -74,7 +74,7 @@ import pandas as pd
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from ratesplot import au_data, bake, baked, cdn_data, config, de_data, dk_data, euro_data, jp_data, latest, metals, no_data, payments, rates, uk_data, us_data  # noqa: E402
+from ratesplot import au_data, bake, baked, bis_data, cdn_data, config, de_data, dk_data, euro_data, imf_data, jp_data, latest, metals, no_data, payments, rates, uk_data, us_data  # noqa: E402
 from ratesplot.config import DATE_COLUMN  # noqa: E402
 
 RESULTS: list[bool] = []
@@ -117,11 +117,11 @@ def check_files() -> None:
         ("Banco de España", euro_data.BDE_BAKED_SOURCE, bake.bde_baked_codes()),
         ("Statistics Denmark", dk_data.STATBANK_BAKED_SOURCE, bake.statbank_baked_codes()),
         ("U.S. Treasury", latest.TREASURY_BAKED_SOURCE, bake.treasury_baked_codes()),
-        ("BIS", no_data.BIS_BAKED_SOURCE, bake.bis_baked_codes()),
+        ("BIS", bis_data.BIS_BAKED_SOURCE, bake.bis_baked_codes()),
         ("Statistics Norway", no_data.SSB_BAKED_SOURCE, bake.ssb_baked_codes()),
         ("Ministry of Finance", jp_data.MOF_BAKED_SOURCE, bake.mof_baked_codes()),
         ("Bank of Japan", jp_data.BOJ_BAKED_SOURCE, bake.boj_baked_codes()),
-        ("IMF", jp_data.IMF_BAKED_SOURCE, bake.imf_baked_codes()),
+        ("IMF", imf_data.IMF_BAKED_SOURCE, bake.imf_baked_codes()),
         ("Reserve Bank of Australia", au_data.RBA_BAKED_SOURCE, bake.rba_baked_codes()),
         ("Reserve Bank of Australia (old history)", au_data.RBA_HISTORY_SOURCE, bake.rbahist_baked_codes()),
         ("ABS", au_data.ABS_BAKED_SOURCE, bake.abs_baked_codes()),
@@ -513,17 +513,17 @@ def check_bis_bulk(folder: Path) -> None:
             archive.writestr("WS_CBPOL_csv_col.csv", "\ufeff" + text.getvalue())
         return answer.getvalue()
 
-    read = no_data.parse_bis_bulk(zipped(rows), keys)
+    read = bis_data.parse_bis_bulk(zipped(rows), keys)
     api = {}
     for key in keys:
         frequency, area = key.split(".")
         lines = [f"{frequency},{area},{day},{rate}" for day, rate in zip(days, rates)]
-        api[key] = no_data.parse_bis_csv("\n".join(["FREQ,REF_AREA,TIME_PERIOD,OBS_VALUE", *lines]) + "\n", key)
+        api[key] = bis_data.parse_bis_csv("\n".join(["FREQ,REF_AREA,TIME_PERIOD,OBS_VALUE", *lines]) + "\n", key)
     check("the BIS's bulk file: each rate read as its API's CSV gives it, by day, a day without one left out",
           list(read) == keys and all(read[key].equals(api[key]) and read[key].name == api[key].name and len(read[key]) == 3 for key in keys), [len(rates) for rates in read.values()])
     for lines, why in ((rows[:1] + rows[-2:], "a series the program reads"), ([row[:2] + row[3:] for row in rows], "the areas")):
         try:
-            no_data.parse_bis_bulk(zipped(lines), keys)
+            bis_data.parse_bis_bulk(zipped(lines), keys)
             refused = False
         except ValueError:
             refused = True
@@ -532,12 +532,12 @@ def check_bis_bulk(folder: Path) -> None:
     kept = bake.bis_download, bake.bis_bulk_download, baked.DATA_FOLDER
     asked: list[str] = []
 
-    def failing(start: pd.Timestamp | None = None, key: str = "") -> pd.Series:
+    def failing(key: str, start: pd.Timestamp | None = None) -> pd.Series:
         raise ConnectionError("503, refused by check_baked")
 
     def from_bulk(wanted: list[str]) -> dict[str, pd.Series]:
         asked.append(",".join(wanted))
-        return no_data.parse_bis_bulk(zipped(rows), wanted)
+        return bis_data.parse_bis_bulk(zipped(rows), wanted)
 
     try:
         baked.DATA_FOLDER = folder / "bulk"
@@ -554,7 +554,7 @@ def check_bis_bulk(folder: Path) -> None:
         check("... every file written, the bake's days after the bulk file's last kept",
               all(result.written and result.values == 5 and result.last == pd.Timestamp("2026-12-03") for result in made), [f"{result.code}: {result.values} values, {result.error or 'written'}" for result in made])
         asked.clear()
-        bake.bis_download = lambda start=None, key="": api[key]
+        bake.bis_download = lambda key, start=None: api[key]
         with contextlib.redirect_stdout(io.StringIO()):
             bake.bake_bis_history(folder / "from_api")
         check("its API answering: the bulk file not asked for", asked == [], asked)

@@ -320,13 +320,13 @@ ABS_RELEASE_PAGES = {
 STATBANK_DATA_URL = "https://api.statbank.dk/v1/data/{table}/CSV"
 
 # Norway's two hosts first asked for it (batch 14.3, decision 215; allowed by Terry's decision 205, 2026-12-09), no key:
-# the BIS's data API, a flow's series by its key, CSV (``no_data``: Norway's policy rate and South Korea's, the central
+# the BIS's data API, a flow's series by its key, CSV (``bis_data``: Norway's policy rate and South Korea's, the central
 # bank policy rates' daily series); Statistics Norway's (PxWeb), a table's cells asked by a POST of its codes, JSON-stat (``no_data``:
 # Norway's mortgage rates, its table 10748; CC BY 4.0, the source named with the table's code).
 BIS_DATA_URL = "https://stats.bis.org/api/v1/data/{flow}/{key}/all"
 # The same flow as one file for downloading, on the BIS's data portal (its page of them, https://data.bis.org/bulkdownload;
 # robots.txt open): a zip of one CSV, a row a series of every country, its periods across. The bake's second route, asked
-# only when the API fails, which answered 503 to every request from 2026-12-24 01:13 UTC (``no_data.bis_bulk_download``).
+# only when the API fails, which answered 503 to every request from 2026-12-24 01:13 UTC (``bis_data.bis_bulk_download``).
 BIS_BULK_URL = "https://data.bis.org/static/bulk/{flow}_csv_col.zip"
 SSB_TABLE_URL = "https://data.ssb.no/api/v0/en/table/{table}"
 
@@ -425,7 +425,7 @@ WEBSTAT_SESSION = requests.Session()
 # (2026-12-02); never varied.
 BDE_SESSION = requests.Session()
 # Japan's sources (batch 14.3, decision 188): the Ministry of Finance and the Bank of Japan, two hosts first asked for
-# it, and the IMF for its consumer prices (South Korea's figures too, ``kr_data``): a session of their own with
+# it, and the IMF for its consumer prices (South Korea's figures too, ``imf_data``): a session of their own with
 # python-requests' own headers, the requests the probe of 2026-11-26 was made with; never varied.
 JP_SESSION = requests.Session()
 # Australia's sources (batch 14.3, decision 194): the Reserve Bank and the ABS's site, with python-requests' own

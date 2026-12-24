@@ -237,26 +237,21 @@ from .metals import (
     parse_usgs,
     world_bank_download,
 )
+from .bis_data import BIS_BAKED_SOURCE, BIS_POLICY_FLOW, bis_bulk_download, bis_code, bis_download
 from .no_data import (
-    BIS_BAKED_SOURCE,
     BIS_POLICY_CODE,
-    BIS_POLICY_FLOW,
     BIS_POLICY_KEY,
     SSB_BAKED_SOURCE,
     SSB_MORTGAGE_BANDS,
     SSB_MORTGAGE_TABLE,
     SSB_SERIES_READ,
-    bis_bulk_download,
-    bis_code,
-    bis_download,
     ssb_code,
     ssb_download,
 )
+from .imf_data import IMF_BAKED_SOURCE, IMF_CPI_FLOW, imf_download, imf_monthly_download
 from .jp_data import (
     BOJ_BAKED_SOURCE,
     BOJ_SERIES_READ,
-    IMF_BAKED_SOURCE,
-    IMF_CPI_FLOW,
     IMF_CPI_KEY,
     JP_FACE_VALUE_DEBT_SERIES,
     JP_GDP_SERIES,
@@ -264,7 +259,6 @@ from .jp_data import (
     JP_YIELD_COLUMNS,
     MOF_BAKED_SOURCE,
     boj_download,
-    imf_cpi_download,
     mof_download,
 )
 from .kr_data import (
@@ -274,8 +268,6 @@ from .kr_data import (
     KR_IMF_READ,
     KR_POLICY_KEY,
     KR_POPULATION_SERIES,
-    imf_cpi_download as kr_imf_cpi_download,
-    imf_download,
 )
 from .payments import US_MONTHLY_TRADE_SERIES, US_OLD_BALANCE_SERIES, US_OLD_PAYMENTS_SERIES, US_PAYMENTS_SERIES
 from .http import au_get, canadian_get, de_get, fetch_fred_csv, get_if_published, metals_get, uk_get
@@ -3985,11 +3977,11 @@ def bake_bis_history(folder: Path | None = None, *, accept_withdrawn: bool = Fal
 
     As every live source is baked (``_bake_live_series``: ``folder``,
     ``accept_withdrawn``, what is printed and returned). As
-    ``no_data.parse_bis_csv`` reads it: each day dated by itself, in percent,
+    ``bis_data.parse_bis_csv`` reads it: each day dated by itself, in percent,
     a day without a rate left out.
 
     A series its API does not give is read from the BIS's bulk file of the
-    flow (``no_data.bis_bulk_download``), the same figures on another host, and
+    flow (``bis_data.bis_bulk_download``), the same figures on another host, and
     a line says so; the file is asked for once. Where it ends before the bake
     does, the bake's days after its last are kept.
     """
@@ -3999,7 +3991,7 @@ def bake_bis_history(folder: Path | None = None, *, accept_withdrawn: bool = Fal
     def download(code: str) -> pd.Series:
         key = _BIS_POLICY_RATES[code][0]
         try:
-            return bis_download(key=key)
+            return bis_download(key)
         except Exception as exc:
             print(f"  {code}: the BIS's API failed ({exc}); read from its bulk file of {BIS_POLICY_FLOW} instead.")
         if not bulk:
@@ -4313,9 +4305,9 @@ def bake_imf_history(folder: Path | None = None, *, accept_withdrawn: bool = Fal
 
     def download(code: str) -> pd.Series:
         if code == IMF_CPI_KEY:
-            return imf_cpi_download(None).astype(float)
+            return imf_monthly_download(IMF_CPI_KEY).astype(float)
         if code == KR_CPI_KEY:
-            return kr_imf_cpi_download(None).astype(float)
+            return imf_monthly_download(KR_CPI_KEY).astype(float)
         flow = flows[code]
         if flow not in answered:
             try:

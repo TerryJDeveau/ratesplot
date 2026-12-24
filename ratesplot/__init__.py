@@ -57,8 +57,11 @@ dk_data           Statistics Denmark's fetch for Denmark's policy and overnight 
 metals            gold's and silver's prices, U.S. dollars per troy ounce from 1792: their sources
                   joined and stood in for, which fx reads as currencies (XAU, XAG)
 metal_quotes      their prices of the moment (CNBC, then gold-api.com)
-no_data           the BIS's fetch for Norway's policy rate (and South Korea's) and Statistics
-                  Norway's for its mortgage rates (batch 14.3); the rest of its chart is euro_data's
+bis_data          the BIS's daily policy rates, a nation's by its key (batch 14.3)
+imf_data          the IMF's data service: consumer prices, government finance and balance of
+                  payments of the nations read there, a series by its key (batch 14.3)
+no_data           Norway's policy rate, the BIS's, and Statistics Norway's fetch for its
+                  mortgage rates (batch 14.3); the rest of its chart is euro_data's
 kr_data           South Korea's readers (batch 14.3): FRED's series, and the IMF's for interest,
                   the levels of government, the balance of payments and consumer prices
 de_archive_data   baked German history: the Bundesbank's yield on public debt

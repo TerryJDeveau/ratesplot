@@ -61,7 +61,7 @@ import pandas as pd
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from ratesplot import announced, au_data, bake, baked, cdn_data, de_archive_data, de_data, dk_data, euro_data, fx, jp_data, kr_data, latest, metal_quotes, metals, no_data, payments, prices, rates, uk_archive_data, uk_data, us_data  # noqa: E402
+from ratesplot import announced, au_data, bake, baked, cdn_data, de_archive_data, de_data, dk_data, euro_data, fx, imf_data, jp_data, kr_data, latest, metal_quotes, metals, no_data, payments, prices, rates, uk_archive_data, uk_data, us_data  # noqa: E402
 from ratesplot.cli import parse_args  # noqa: E402
 from ratesplot.config import (  # noqa: E402
     CDN_DEBT_COLUMN,
@@ -1224,12 +1224,12 @@ def _kr_joins(_config: PlotConfig) -> tuple[pd.Timestamp | None, str]:
     ratio = (debt.reindex(levels.index) / levels).dropna()
     notes.append(f"debt at market value over the two levels' at nominal value, {ratio.min():.3f} to {ratio.max():.3f} over {len(ratio)} years")
     keys = [f"KOR.{sector}.G2M.G24_T.XDC.A" for sector in ("S13", "S1321")]
-    frame = kr_data.imf_frame(kr_data.IMF_OPERATIONS_FLOW, keys).dropna()
+    frame = imf_data.imf_frame(imf_data.IMF_OPERATIONS_FLOW, keys).dropna()
     ratio = frame[keys[0]] / frame[keys[1]]
     notes.append(f"interest: general government's over central government's, {ratio.iloc[0]:.3f} in {ratio.index[0]:%Y}, {ratio.min():.3f} to {ratio.max():.3f} since")
-    items = kr_data.KR_PAYMENTS_ITEMS["current"]
-    flows = kr_data.imf_frame(kr_data.IMF_BOP_FLOW, [f"KOR.{side}.{item}.USD.Q" for side in kr_data.KR_PAYMENTS_SIDES for item in items])
-    balance = kr_data.imf_download(kr_data.IMF_BOP_FLOW, ["KOR.NETCD_T.CAB.USD.Q"])["KOR.NETCD_T.CAB.USD.Q"]
+    items = imf_data.IMF_PAYMENTS_ITEMS["current"]
+    flows = imf_data.imf_frame(imf_data.IMF_BOP_FLOW, [f"KOR.{side}.{item}.USD.Q" for side in imf_data.IMF_PAYMENTS_SIDES for item in items])
+    balance = imf_data.imf_download(imf_data.IMF_BOP_FLOW, ["KOR.NETCD_T.CAB.USD.Q"])["KOR.NETCD_T.CAB.USD.Q"]
     gap = (sum(flows[f"KOR.CD_T.{item}.USD.Q"] - flows[f"KOR.DB_T.{item}.USD.Q"] for item in items) - balance).dropna().abs()
     notes.append(f"payments: credits less debits against the current account balance, largest gap ${gap.max() / 1e6:,.1f} million over {len(gap)} quarters")
     daily, months = (us_data.fred_series(code, revised=False).set_index("DATE")[code].dropna().resample("QE").mean() for code in ("DEXKOUS", kr_data.KR_OLDER_WON_SERIES))

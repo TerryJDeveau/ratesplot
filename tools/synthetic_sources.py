@@ -33,6 +33,7 @@ the "no synthetic answer" line).
 
 from __future__ import annotations
 
+import contextlib
 import csv
 import hashlib
 import importlib
@@ -1440,7 +1441,7 @@ def boj(params: tuple) -> bytes:
 
 
 def imf_cpi() -> bytes:
-    """The IMF's SDMX answer of Japan's consumer price index (``jp_data.parse_imf_monthly``), monthly 1955-01 to 2026-09, to one decimal."""
+    """The IMF's SDMX answer of Japan's consumer price index (``imf_data.parse_imf_monthly``), monthly 1955-01 to 2026-09, to one decimal."""
     dates = pd.date_range("1955-01-01", "2026-09-01", freq="MS")
     values = np.round(_growth(dates, 15.0, 114.5, "JPN.CPI"), 1)
     observations = "".join(f'<Obs TIME_PERIOD="{day:%Y}-M{day:%m}" OBS_VALUE="{value}"/>' for day, value in zip(dates, values))
@@ -1476,7 +1477,7 @@ _KR_IMF_DIMENSIONS = {
 
 
 def imf_kr(url: str) -> bytes:
-    """The IMF's SDMX answer for South Korea's series asked (``kr_data.parse_imf_series``, ``jp_data.parse_imf_monthly``), whole whatever year is asked from: a ``Series`` a key, its dimensions in its attributes."""
+    """The IMF's SDMX answer for South Korea's series asked (``imf_data.parse_imf_series``, ``parse_imf_monthly``), whole whatever year is asked from: a ``Series`` a key, its dimensions in its attributes."""
     flow, asked = url.split("/data/IMF.STA,", 1)[1].split("/", 1)
     series = []
     for codes in itertools.product(*(part.split("+") for part in asked.split("."))):
@@ -1694,7 +1695,7 @@ def statbank(params: tuple) -> bytes:
 # Norway's policy rate (batch 14.3, decision 215, ``ratesplot.no_data``): the BIS's daily series, every calendar day
 # from 1986-03-03, NaN on weekends as the BIS gives it; the credit facility rate's 30 and 50 % of 1986-05, as published.
 def bis() -> bytes:
-    """The BIS's CSV answer for Norway's policy rate (``no_data.parse_bis_csv``), whole whatever days are asked (``startPeriod``), as the other baked sources' are."""
+    """The BIS's CSV answer for Norway's policy rate (``bis_data.parse_bis_csv``), whole whatever days are asked (``startPeriod``), as the other baked sources' are."""
     days = pd.date_range("1986-03-03", "2026-09-30", freq="D")
     values = pd.Series(_quarter_points(_anchors(_SHORT, days) + 0.8), index=days)
     values["1986-05-05":"1986-05-06"] = 30.0
@@ -1847,6 +1848,14 @@ def install_synthetic_bake(folder: Path) -> bool:
                 table = pd.read_csv(io.BytesIO(archive.read(f"{table_id}.csv")), low_memory=False)
             for vector, values in cdn_data._statcan_vectors(table, table_id).items():
                 bake(cdn_data.STATCAN_BAKED_SOURCE, vector, values)
+    # The BIS's and the IMF's readers (``bis_data``, ``imf_data``; in the modules of the nations first read there in a tree before them).
+    def readers(module: str, *before: str):
+        for name in (module, *before):
+            with contextlib.suppress(ModuleNotFoundError):
+                return importlib.import_module(f"ratesplot.{name}")
+        return None
+
+    bis_data, imf_data = readers("bis_data", "no_data"), readers("imf_data", "kr_data")
     # Japan's (batch 14.3; a tree before it reads no such file).
     try:
         jp_data = importlib.import_module("ratesplot.jp_data")
@@ -1859,7 +1868,8 @@ def install_synthetic_bake(folder: Path) -> bool:
             bake(jp_data.MOF_BAKED_SOURCE, code, terms[code])
         for db, code in jp_data.BOJ_SERIES_READ:
             bake(jp_data.BOJ_BAKED_SOURCE, code, jp_data.parse_boj_csv(boj((("code", code), ("db", db))))[0][code])
-        bake(jp_data.IMF_BAKED_SOURCE, jp_data.IMF_CPI_KEY, jp_data.parse_imf_monthly(imf_cpi(), jp_data.IMF_CPI_KEY))
+        monthly = readers("imf_data", "jp_data")
+        bake(monthly.IMF_BAKED_SOURCE, jp_data.IMF_CPI_KEY, monthly.parse_imf_monthly(imf_cpi(), jp_data.IMF_CPI_KEY))
     # Australia's (batch 14.3; a tree before it reads no such file): the tables' CSVs and the data API's series as a
     # drawing reads them, the old history and the spreadsheets, which a drawing reads from their bake alone, directly.
     try:
@@ -1900,7 +1910,7 @@ def install_synthetic_bake(folder: Path) -> bool:
     except ModuleNotFoundError:
         no_data = None
     if no_data is not None:
-        bake(no_data.BIS_BAKED_SOURCE, no_data.BIS_POLICY_CODE, no_data.parse_bis_csv(bis().decode("utf-8")))
+        bake(bis_data.BIS_BAKED_SOURCE, no_data.BIS_POLICY_CODE, bis_data.parse_bis_csv(bis().decode("utf-8"), no_data.BIS_POLICY_KEY))
         table = no_data.parse_ssb_jsonstat(json.loads(ssb(no_data._ssb_query("*"))))
         for code in no_data.SSB_SERIES_READ:
             bake(no_data.SSB_BAKED_SOURCE, code, table[code])
@@ -1911,13 +1921,13 @@ def install_synthetic_bake(folder: Path) -> bool:
         kr_data = None
     if kr_data is not None:
         address = "https://api.imf.org/external/sdmx/2.1/data/{}/{}"
-        bake(kr_data.IMF_BAKED_SOURCE, kr_data.KR_CPI_KEY,
-             jp_data.parse_imf_monthly(imf_kr(address.format(kr_data.IMF_CPI_FLOW, kr_data.KR_CPI_KEY)), kr_data.KR_CPI_KEY))
+        bake(monthly.IMF_BAKED_SOURCE, kr_data.KR_CPI_KEY,
+             monthly.parse_imf_monthly(imf_kr(address.format(monthly.IMF_CPI_FLOW, kr_data.KR_CPI_KEY)), kr_data.KR_CPI_KEY))
         for flow, keys in kr_data.KR_IMF_READ.items():
             for key in keys:
-                bake(kr_data.IMF_BAKED_SOURCE, key, kr_data.parse_imf_series(imf_kr(address.format(flow, key)), flow)[key])
-        bake(no_data.BIS_BAKED_SOURCE, no_data.bis_code(kr_data.KR_POLICY_KEY),
-             no_data.parse_bis_csv(bis_kr().decode("utf-8"), kr_data.KR_POLICY_KEY))
+                bake(monthly.IMF_BAKED_SOURCE, key, imf_data.parse_imf_series(imf_kr(address.format(flow, key)), flow)[key])
+        bake(bis_data.BIS_BAKED_SOURCE, bis_data.bis_code(kr_data.KR_POLICY_KEY),
+             bis_data.parse_bis_csv(bis_kr().decode("utf-8"), kr_data.KR_POLICY_KEY))
     # Gold's and silver's (54.13; a tree before it reads no such file).
     try:
         metals = importlib.import_module("ratesplot.metals")

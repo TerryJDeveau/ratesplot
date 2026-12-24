@@ -104,7 +104,7 @@ sys.path.insert(0, str(ROOT / "tools"))
 import side_by_side  # noqa: E402
 from regress_charts import PINNED_END, install_disk_cache  # noqa: E402
 
-from ratesplot import au_data, baked, cdn_data, cli, de_data, dk_data, euro_data, http, jp_data, kr_data, no_data, rates, uk_data, us_data  # noqa: E402
+from ratesplot import au_data, baked, bis_data, cdn_data, cli, de_data, dk_data, euro_data, http, imf_data, jp_data, no_data, rates, uk_data, us_data  # noqa: E402
 from ratesplot.bake import ecb_baked_series  # noqa: E402
 from ratesplot.cdn_hist_yields import build_cdn_hist_yields  # noqa: E402
 from ratesplot.de_archive_data import (  # noqa: E402
@@ -616,7 +616,7 @@ def boj(db: str, code: str, **kwargs) -> Source:
 
 
 def imf_jp_cpi(**kwargs) -> Source:
-    return Source("IMF JPN.CPI._T.IX.M", lambda: _clean(jp_data.imf_cpi_download(None)), **kwargs)
+    return Source("IMF JPN.CPI._T.IX.M", lambda: _clean(imf_data.imf_monthly_download("JPN.CPI._T.IX.M")), **kwargs)
 
 
 def jp_call_rate() -> list[Source]:
@@ -686,8 +686,8 @@ NO_SSB_BANDS = {"var": "10748.08", "1-3": "10748.10", "3-5": "10748.11", "over5"
 
 @functools.cache
 def _bis_whole() -> pd.Series:
-    """The BIS's daily policy rate of Norway whole (``no_data.bis_download``), read once."""
-    return no_data.bis_download()
+    """The BIS's daily policy rate of Norway whole (``bis_data.bis_download``), read once."""
+    return bis_data.bis_download("D.NO")
 
 
 @functools.cache
@@ -709,22 +709,22 @@ def ssb(term: str, **kwargs) -> Source:
 # written out here, not taken from ``kr_data``.
 @functools.cache
 def _bis_kr_whole() -> pd.Series:
-    """The BIS's daily policy rate of South Korea whole: its API's (``no_data.bis_download``), or its bulk file's where the API fails, as it did from 2026-12-24."""
+    """The BIS's daily policy rate of South Korea whole: its API's (``bis_data.bis_download``), or its bulk file's where the API fails, as it did from 2026-12-24."""
     try:
-        return no_data.bis_download(key="D.KR")
+        return bis_data.bis_download("D.KR")
     except Exception as exc:
         print(f"  note: the BIS's API failed ({exc}); its bulk file read", file=sys.__stdout__)
-        return no_data.bis_bulk_download(["D.KR"])["D.KR"]
+        return bis_data.bis_bulk_download(["D.KR"])["D.KR"]
 
 
 @functools.cache
 def _imf_kr_whole(flow: str, keys: tuple[str, ...]) -> pd.DataFrame:
-    """South Korea's ``keys`` of one of the IMF's dataflows, whole, in one request (``kr_data.imf_download``)."""
-    return kr_data.imf_download(flow, list(keys))
+    """South Korea's ``keys`` of one of the IMF's dataflows, whole, in one request (``imf_data.imf_download``)."""
+    return imf_data.imf_download(flow, list(keys))
 
 
 def imf_kr_cpi(**kwargs) -> Source:
-    return Source("IMF KOR.CPI._T.IX.M", lambda: _clean(kr_data.imf_cpi_download(None)), **kwargs)
+    return Source("IMF KOR.CPI._T.IX.M", lambda: _clean(imf_data.imf_monthly_download("KOR.CPI._T.IX.M")), **kwargs)
 
 
 @functools.cache
