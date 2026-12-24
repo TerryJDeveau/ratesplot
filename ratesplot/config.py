@@ -2688,6 +2688,11 @@ def _payments_specs(config: PlotConfig) -> list[tuple[str, bool, str, str]]:
     return [(key, config.payments, column, label) for key, column, label in zip(_PAYMENTS_KEYS, PAYMENTS_COLUMNS, labels)]
 
 
+def payments_balance_label(config: PlotConfig) -> str:
+    """The balance's name where it is a curve of its own (54.46), in the pair's measure as the pair's are: "TTM Current Account Balance", "... / TTM GDP", "... per Capita"."""
+    return _with_suffix(PAYMENTS_BALANCE_LABELS[config.payments_items[0]], _measure_suffixes(config)[0])
+
+
 def _nation_word_replaced(phrase: str, nation: str, word: str) -> str:
     """Return a title phrase with the word that names the nation replaced by ``word``, or dropped when it is "".
 

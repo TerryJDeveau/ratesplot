@@ -223,7 +223,8 @@ def main(argv: list[str]) -> int:
         check(name, patches == expected and (shades >= len(expected) if expected else shades == 0), (names, shades))
     for tokens, label, unit in ((["-u", "--payments", "--ttm"], "TTM Current Account Balance", "TTM Change in Nominal USD"),
                                 (["-u", "--payments:trade", "--ttm"], "TTM Trade Balance", "TTM Change in Nominal USD"),
-                                (["-u", "--payments", "--ttm", "-r"], "TTM Current Account Balance", "TTM change in % of TTM GDP (percentage points)")):
+                                (["-u", "--payments", "--ttm", "-r"], "TTM Current Account Balance / TTM GDP", "TTM change in % of TTM GDP (percentage points)"),
+                                (["-u", "--payments", "--ttm", "-p"], "TTM Current Account Balance per Capita", "TTM Change in Nominal USD per Capita")):
         figure = next(iter(drawn([*tokens, "-s:1990"])[0].values()))
         lines = {}
         for line in figure.axes[1].get_lines():
@@ -233,7 +234,7 @@ def main(argv: list[str]) -> int:
                                         ((("Credits", "Debits") if "Current" in label else ("Exports", "Imports")) + (label,)))
         same = len(balance) > 100 and np.allclose(balance[:, 1], np.interp(balance[:, 0], *money_in.T) - np.interp(balance[:, 0], *money_out.T), rtol=1e-6, atol=1e-6 * np.nanmax(np.abs(balance[:, 1])))
         check(f"{' '.join(tokens)}: {label}, its change credits' less debits', through 0 on their axis",
-              same and balance[:, 1].min() < 0 < balance[:, 1].max() and figure.axes[1].get_ylabel() == unit, (list(lines), figure.axes[1].get_ylabel()))
+              same and any(name.startswith(label) for name in lines) and balance[:, 1].min() < 0 < balance[:, 1].max() and figure.axes[1].get_ylabel() == unit, (list(lines), figure.axes[1].get_ylabel()))
     names, _patches, _shades = entries(["--payments", "--debt", "--gdp", "--interest", "--fx", "--na:us,ca", "-s:1960"])
     where = [names.index(each) if each in names else -1 for each in (*pair, credits, debits)]
     check("right after the two curves, others following", where == list(range(where[0], where[0] + 4)) and where[0] >= 0, names)
