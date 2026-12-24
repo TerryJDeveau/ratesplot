@@ -2450,6 +2450,7 @@ if sys.platform == "win32":
     print("silent" if ctypes.windll.user32.IsHungAppWindow(ctypes.c_void_p(gui._frame_of(w.root))) else "answering", flush=True)
 w.close()
 print("closed", flush=True)
+verify_gui.temp_folders.end(failed=False)
 """
 
 
@@ -2458,7 +2459,7 @@ def check_batch5447(check: Check) -> None:
     done = subprocess.run([sys.executable, "-X", "faulthandler", "-c", _SILENT_THEN_CLOSED, str(ROOT), *map(str, PLACE)],
                           capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=300)
     if sys.platform == "win32":
-        check("the window silent long enough for Windows to call it not responding", "silent" in done.stdout.split(), done.stdout[-300:])
+        check("the window silent long enough for Windows to call it not responding", "silent" in done.stdout.split(), "" if "silent" in done.stdout.split() else done.stdout[-300:])
     check("closed, the program ending by itself", done.returncode == 0 and "closed" in done.stdout.split(),
           (done.returncode, done.stderr[-600:]) if done.returncode else "")
 
