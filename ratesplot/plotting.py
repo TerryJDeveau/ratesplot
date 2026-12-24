@@ -87,6 +87,7 @@ from .config import (
     CANADIAN_YIELD_HIST_END,
     CANVAS_DPI,
     CDN,
+    CN,
     DATE_COLUMN,
     DEBT_AGGREGATE_WORDS,
     DEFAULT_START_FLOOR,
@@ -264,7 +265,7 @@ from .euro_data import (
     fetch_yields,
     series_earliest,
 )
-from . import au_data, in_data, jp_data, kr_data
+from . import au_data, cn_data, in_data, jp_data, kr_data
 from .de_data import MONTHS_BROKEN_ATTR
 from .uk_data import (
     YIELD_HISTORY_ATTR,
@@ -346,7 +347,7 @@ def inputs_earliest(key: str, config: PlotConfig) -> dict[str, pd.Timestamp]:
         earliest = {
             "cdn": cdn_series_earliest, "us": us_series_earliest, "uk": uk_series_earliest,
             "de": de_series_earliest, "jp": jp_data.series_earliest, "au": au_data.series_earliest,
-            "kr": kr_data.series_earliest, "in": in_data.series_earliest,
+            "kr": kr_data.series_earliest, "in": in_data.series_earliest, "cn": cn_data.series_earliest,
         }[key](market)
     return drawn_inputs(earliest | first_days(key, config, earliest), config)
 
@@ -605,6 +606,8 @@ add_au_yield_lines = partial(add_euro_yield_lines, key="au")
 add_kr_yield_lines = partial(add_euro_yield_lines, key="kr")
 # India (batch 14.3): the same.
 add_in_yield_lines = partial(add_euro_yield_lines, key="in")
+# China (batch 14.3): daily throughout, a longer holiday than ``DAILY_YIELD_GAP`` a break.
+add_cn_yield_lines = partial(add_euro_yield_lines, key="cn")
 
 
 def add_stepped_yield_lines(
@@ -2487,6 +2490,39 @@ def prepare_in(config: PlotConfig) -> tuple[pd.DataFrame, pd.DataFrame, list[Rat
     return yields, expressed, rates
 
 
+@_with_chart_end
+def prepare_cn(config: PlotConfig) -> tuple[pd.DataFrame, pd.DataFrame, list[RateCurve]]:
+    """Fetch and align all selected Chinese inputs, in the configured measure; return ``(yields, macro, rates)`` (batch 14.3, ``cn_data``).
+
+    As India's, but daily yields, the Ministry of Finance's from their bake
+    alone (no drawing asks it anything), and no interest paid (a note) or
+    level of government, so that its one debt is drawn whatever levels are
+    chosen (``_levels_drawn``'s note).
+    """
+    _require_start(config)
+    _warn_no_yields("cn", config)
+    _note_gross_debt_drawn("cn", config)
+    warn_series_coverage(config.start, inputs_earliest("cn", config))
+    yields = with_made_up_rates(cn_data.fetch_yields(market_config("cn", config)), "cn", config)
+    rates = rate_curves("cn", yields, config)
+    warn_series_coverage(config.start, {curve.label: curve.first for curve in rates if not curve.spread})
+    _levels_drawn("cn", config)
+    cn_data.fetch_interest(config)
+    series = (cn_data.fetch_debt(config), cn_data.fetch_gdp(config), _payments("cn", config))
+    parts = [part for part in series if part is not None]
+    observed = {column: observed_through(part[column].dropna().index) for part in parts for column in part.columns}
+    history = pd.concat(parts, axis=1) if parts else pd.DataFrame()
+    macro = project_to_now(align_macro(yields, series, config), observed, config, history)
+    projection = _projection_notes(macro)
+    population, population_from = _population(cn_data.fetch_population() if config.per_capita or config.population else None, config)
+    yields.attrs[QUOTE_TIME_ATTR] = None
+    prices, prices_from = _consumer_prices("cn", config)
+    expressed = express(macro, config, CN, population, prices, None, prices_through=prices_from)
+    expressed.attrs.update(projection)
+    expressed.attrs[EXTRA_CURVES_ATTR] = _extra_curves("cn", config, population, population_from)
+    return yields, expressed, rates
+
+
 @dataclass(frozen=True)
 class Country:
     """Everything needed to produce one country's chart."""
@@ -2499,8 +2535,8 @@ class Country:
 
 
 # In drawing order (Canadian, then U.S., then the UK's, Germany's, France's, Portugal's, Italy's, Spain's, the
-# Netherlands', Japan's, Australia's, Finland's, Ireland's, Denmark's, Norway's, South Korea's and India's), as the
-# command line always has.
+# Netherlands', Japan's, Australia's, Finland's, Ireland's, Denmark's, Norway's, South Korea's, India's and
+# China's), as the command line always has.
 COUNTRIES: tuple[Country, ...] = (
     Country("cdn", "show_cdn", CDN, prepare_cdn, add_canadian_yield_lines),
     Country("us", "show_us", US, prepare_us, add_us_yield_lines),
@@ -2519,6 +2555,7 @@ COUNTRIES: tuple[Country, ...] = (
     Country("no", "show_no", NO, prepare_no, add_no_yield_lines),
     Country("kr", "show_kr", KR, prepare_kr, add_kr_yield_lines),
     Country("in", "show_in", IN, prepare_in, add_in_yield_lines),
+    Country("cn", "show_cn", CN, prepare_cn, add_cn_yield_lines),
     # Gold and silver (54.14), last: drawn while --fx is on (``PlotConfig.draws``).
     Country("xau", "draws_xau", XAU, partial(prepare_metal, key="xau"), add_metal_yield_lines),
     Country("xag", "draws_xag", XAG, partial(prepare_metal, key="xag"), add_metal_yield_lines),
@@ -3056,5 +3093,6 @@ run_dk = partial(run_euro_nation, "dk")
 run_no = partial(run_euro_nation, "no")
 run_kr = partial(run_euro_nation, "kr")
 run_in = partial(run_euro_nation, "in")
+run_cn = partial(run_euro_nation, "cn")
 run_xau = partial(run_euro_nation, "xau")  # gold's and silver's (54.14), the same way
 run_xag = partial(run_euro_nation, "xag")

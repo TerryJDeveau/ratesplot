@@ -40,6 +40,7 @@ from .config import (
     BUNDESBANK_DATA_URL,
     DK_SESSION,
     JP_SESSION,
+    MOFCN_SESSION,
     RBI_SESSION,
     CANADIAN_SESSION,
     DE_SESSION,
@@ -1993,7 +1994,7 @@ def metals_get(
 
 
 class SourceRefused(ValueError):
-    """A source refused the program's request: taken as no, nothing more asked of it in the run nor another way (``rbi_get``); the bake fails the series asked for, so that it is seen (``bake.bake_rbi_history``)."""
+    """A source refused the program's request: taken as no, nothing more asked of it in the run nor another way (``rbi_get``, ``mofcn_get``); the bake fails the series asked for, so that it is seen (``bake.bake_rbi_history``)."""
 
 
 # The answers taken as a refusal: the Reserve Bank of India's 418 "Unauthorised Access" (its robots.txt, 2026-12-24), and
@@ -2001,19 +2002,25 @@ class SourceRefused(ValueError):
 REFUSALS = (401, 403, 418, 429)
 
 
-def rbi_get(url: str, *, timeout: int = HTTP_TIMEOUT_SECONDS) -> requests.Response:
-    """GET one of the Reserve Bank of India's pages or documents, for the bake alone (``rbi_data``; no drawing asks the Bank: decision 264).
-
-    Asked once, whatever comes of it: no second try, no copy kept or drawn
-    from. A refusal (``REFUSALS``) raises ``SourceRefused``.
-    """
+def _get_for_the_bake(session: requests.Session, whose: str, url: str, timeout: int) -> requests.Response:
+    """GET a page of a source the bake alone may ask, ``whose`` in the message: asked once, whatever comes of it, no second try, no copy kept or drawn from; a refusal (``REFUSALS``) raises ``SourceRefused``."""
     log_download(url)
     with host_turn(url):
-        response = RBI_SESSION.get(url, timeout=timeout)
+        response = session.get(url, timeout=timeout)
         if response.status_code in REFUSALS:
-            raise SourceRefused(f"the Reserve Bank of India refused the request ({response.status_code})")
+            raise SourceRefused(f"{whose} refused the request ({response.status_code})")
         response.raise_for_status()
     return response
+
+
+def rbi_get(url: str, *, timeout: int = HTTP_TIMEOUT_SECONDS) -> requests.Response:
+    """GET one of the Reserve Bank of India's pages or documents, for the bake alone (``rbi_data``; no drawing asks the Bank: decision 264; ``_get_for_the_bake``)."""
+    return _get_for_the_bake(RBI_SESSION, "the Reserve Bank of India", url, timeout)
+
+
+def mofcn_get(url: str, *, timeout: int = HTTP_TIMEOUT_SECONDS) -> requests.Response:
+    """GET one of China's Ministry of Finance's pages, for the bake alone (``mofcn_data``; no drawing asks the ministry: decision 271; ``_get_for_the_bake``)."""
+    return _get_for_the_bake(MOFCN_SESSION, "China's Ministry of Finance", url, timeout)
 
 
 def ssb_post(url: str, payload: object, *, timeout: int = HTTP_TIMEOUT_SECONDS) -> requests.Response:

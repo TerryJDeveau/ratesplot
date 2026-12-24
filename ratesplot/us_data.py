@@ -188,7 +188,7 @@ def fred_quarter_ends(series_id: str, unit: float, *, stopped: pd.Timestamp | No
 
 
 def fred_rates(series_id: str, *, stopped: pd.Timestamp | None = None) -> pd.Series:
-    """One FRED series of market rates or prices another nation's chart draws (not revised), as FRED dates it, a month by its first day, a day by itself: South Korea's and India's yields, rates and exchange rates; ``stopped`` as ``fred_series`` takes it."""
+    """One FRED series of market rates or prices another nation's chart draws (not revised), as FRED dates it, a month by its first day, a day by itself: South Korea's and India's yields and rates, theirs and China's exchange rates; ``stopped`` as ``fred_series`` takes it."""
     frame = fred_series(series_id, revised=False, stopped=stopped)
     values = pd.to_numeric(frame.set_index(DATE_COLUMN)[series_id], errors="coerce").dropna()
     return values.set_axis(pd.DatetimeIndex(values.index, name=DATE_COLUMN))
@@ -199,7 +199,7 @@ _MIDYEAR = pd.DateOffset(months=6)
 
 
 def fred_midyear_population(series_id: str) -> pd.Series:
-    """One nation's population by the World Bank's midyear estimates on FRED (revised), each year dated by its middle: South Korea's and India's."""
+    """One nation's population by the World Bank's midyear estimates on FRED (revised), each year dated by its middle: South Korea's, India's and China's."""
     frame = fred_series(series_id, revised=True)
     values = pd.to_numeric(frame.set_index(DATE_COLUMN)[series_id], errors="coerce").dropna()
     middles = pd.DatetimeIndex(values.index) + _MIDYEAR

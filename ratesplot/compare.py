@@ -145,6 +145,7 @@ from .endlabels import ValueFormatter
 from .config import (
     CANVAS_DPI,
     CDN,
+    CN,
     COMPARED_FX_MIN_PAD_DECADES,
     COMPARE_COLOURS,
     COMPARE_DEFAULT_CURRENCY,
@@ -167,6 +168,7 @@ from .config import (
     IT,
     JP,
     KR,
+    LENDING_RATE_ALONE,
     AU,
     NL,
     PT,
@@ -283,7 +285,7 @@ _BALANCES = {
 }
 # The nations' metadata by key (their words in the title), and by currency (the
 # right axis's label and its ticks' symbol for amounts in that currency).
-_METADATA = {metadata.key: metadata for metadata in (CDN, US, UK, DE, FR, PT, IT, ES, NL, JP, AU, FI, IE, DK, NO, KR, IN, XAU, XAG)}
+_METADATA = {metadata.key: metadata for metadata in (CDN, US, UK, DE, FR, PT, IT, ES, NL, JP, AU, FI, IE, DK, NO, KR, IN, CN, XAU, XAG)}
 _METADATA_BY_CURRENCY = {nation_by_key(metadata.key).currency: metadata for metadata in _METADATA.values()}
 
 
@@ -526,6 +528,9 @@ def draw_compare(ax_yield: Axes, config: PlotConfig) -> None:
             return None
         own = solo if currency is None or per_date else _in_currency(solo, nation, currency, by_date=not (config.end_rates or shares))
         if own is None:
+            return None
+        if measure == "policy" and nation.key in LENDING_RATE_ALONE:
+            print(f"  Note: {nation.name}'s chart has a bank lending rate, not its central bank's policy rate; it is left off the comparison.")
             return None
         if measure == "mortgage" and nation.key not in COMPARE_MORTGAGE_TERMS:
             print(f"  Note: {nation.name} has no mortgage rate; it is left off the comparison.")

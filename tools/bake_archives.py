@@ -70,6 +70,10 @@ the BEGIN/END markers of
 * ``ratesplot/data/rbi/``: the Reserve Bank of India's figures, which no drawing
   asks for (batch 14.3, decision 264): ``--only rbi`` asks the Bank for what is
   due, six pages a run at most, eight seconds apart; run it again for the rest.
+* ``ratesplot/data/mofcn/``: China's Ministry of Finance's, which no drawing asks
+  for either (batch 14.3, decision 271): ``--only mofcn`` asks for its yield
+  curve since the bake's last day, one request; with no bake, for the whole of
+  it, 21 requests eight seconds apart.
 
 Nothing is written for a country's archive module unless every one of its
 sources is extracted and the new module compiles.
@@ -116,6 +120,7 @@ from ratesplot.bake import (  # noqa: E402
     bake_eurostat_history,
     bake_fred_history,
     bake_imf_history,
+    bake_mofcn_history,
     bake_rbi_history,
     bake_german_archives,
     bake_frankfurter_history,
@@ -157,6 +162,7 @@ BAKES = {
     "boj": bake_boj_history,
     "imf": bake_imf_history,
     "rbi": bake_rbi_history,
+    "mofcn": bake_mofcn_history,
     "rba": bake_rba_history,
     "rbahist": bake_rbahist_history,
     "abs": bake_abs_history,
@@ -169,7 +175,7 @@ BAKES = {
 
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--only", choices=sorted(BAKES), help="bake one nation's archives, or one live source's history (boe, boc, fred, ecb, eurostat, ons, bbk, statcan, treasury, bpstat, webstat, bde, statbank, bis, ssb, mof, boj, imf, rba, rbahist, abs, absxl, frankfurter, worldbank, usgs)")
+    parser.add_argument("--only", choices=sorted(BAKES), help="bake one nation's archives, or one live source's history (boe, boc, fred, ecb, eurostat, ons, bbk, statcan, treasury, bpstat, webstat, bde, statbank, bis, ssb, mof, boj, imf, rbi, mofcn, rba, rbahist, abs, absxl, frankfurter, worldbank, usgs)")
     parser.add_argument("--us-hist-fin", action="store_true", help="read the Census historical database itself and write its extract before the U.S. bake (Windows: pyodbc and the Microsoft Access ODBC driver)")
     parser.add_argument("--uk-workbook", type=Path, help="the UK millennium workbook already on disk (not downloaded)")
     parser.add_argument("--de-csv", type=Path, help="the Bundesbank's WU0004 download already on disk (not downloaded)")

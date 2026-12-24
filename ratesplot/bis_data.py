@@ -1,4 +1,4 @@
-"""The BIS's daily central bank policy rates (batch 14.3), a series a nation by its key: Norway's (``no_data``, decision 215), South Korea's (``kr_data``, decision 260) and India's (``in_data``, decision 264).
+"""The BIS's daily central bank policy rates (batch 14.3), a series a nation by its key: Norway's (``no_data``, decision 215), South Korea's (``kr_data``, decision 260), India's (``in_data``, decision 264) and China's (``cn_data``, decision 271), which is a bank lending rate.
 
 One dataflow, ``WS_CBPOL``, asked of the BIS's data API by a nation's key
 ("D.NO": daily, its reference area) and answered as CSV; no key, python-requests'
@@ -6,8 +6,8 @@ own headers (``config.NO_SESSION``), never varied. Every series is baked
 (``ratesplot/data/bis/``), so a drawing asks for its last two months alone.
 The bake's second route, where the API fails, is the same dataflow as one file
 for downloading (``bis_bulk_download``). Each nation's days reach the BIS in
-their own time: on 2026-12-22 its file had Norway's to 2026-12-16, South
-Korea's to 12-07 and India's to 10-19.
+their own time: on 2026-12-22 its file had China's to 2026-12-19, Norway's to
+12-16, South Korea's to 12-07 and India's to 10-19.
 """
 from __future__ import annotations
 

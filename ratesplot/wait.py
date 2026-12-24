@@ -174,6 +174,8 @@ _STARTING_ASKED = {
     "kr": {"fred.stlouisfed.org": 1, "stats.bis.org": 1, "api.imf.org": 1},
     # India's (decision 264): the same three.
     "in": {"fred.stlouisfed.org": 1, "stats.bis.org": 1, "api.imf.org": 1},
+    # China's (decision 271): its lending rate and consumer prices; its yields are the bake's.
+    "cn": {"stats.bis.org": 1, "api.imf.org": 1},
     # Each metal's price since the bake (54.14), and the exchange rates of the three nations ticked at first.
     "xau": {"api.frankfurter.dev": 1, "fred.stlouisfed.org": 2, "www.bankofcanada.ca": 1},
     "xag": {"api.frankfurter.dev": 1, "fred.stlouisfed.org": 2, "www.bankofcanada.ca": 1},
@@ -198,15 +200,15 @@ _ASKED_FIRST = "us"
 _ALONE = ("alone",)
 # The requests an option adds to a nation's default chart that cost the most: FRED's, each in a request of its own,
 # 8 to 10 s (measured 2026-12-15, the case terry_1211 of ``tools/wait_audit.py``): with -p or --population Japan's,
-# Australia's, South Korea's and India's population, and with --payments the won's and the rupee's daily rates, those
-# nations' figures being in dollars (decisions 260, 264). Added where the drawing's options add to those that taught the nation's count or its requests
+# Australia's, South Korea's, India's and China's population, and with --payments the won's, the rupee's and the yuan's
+# daily rates, those nations' figures being in dollars (decisions 260, 264, 271). Added where the drawing's options add to those that taught the nation's count or its requests
 # (batch 53.4): those hold them already. option -> nation -> [(host, requests, None or _ALONE)]. The U.S. chart's FRED
 # series asked together are not here: a drawing lists them (``Wait``'s ``listed``), the U.S. trade each month, BOPTEXP
 # and BOPTIMP, among them since they are baked (9.48; asked whole before, two requests here with --payments).
 _STARTING_OPTION_ASKED: dict[str, dict[str, list[tuple[str, int, tuple | None]]]] = {
     "population": {"jp": [("fred.stlouisfed.org", 1, None)], "au": [("fred.stlouisfed.org", 1, None)], "kr": [("fred.stlouisfed.org", 1, None)],
-                   "in": [("fred.stlouisfed.org", 1, None)]},
-    "payments": {"kr": [("fred.stlouisfed.org", 1, None)], "in": [("fred.stlouisfed.org", 1, None)]},
+                   "in": [("fred.stlouisfed.org", 1, None)], "cn": [("fred.stlouisfed.org", 1, None)]},
+    "payments": {"kr": [("fred.stlouisfed.org", 1, None)], "in": [("fred.stlouisfed.org", 1, None)], "cn": [("fred.stlouisfed.org", 1, None)]},
 }
 
 
