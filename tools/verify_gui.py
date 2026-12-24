@@ -643,7 +643,7 @@ def check_grey_values(check: Check) -> None:
         w.pump()
         check("Start: the factory Start in grey (54.19)", hint(w, "start") == (True, "2026-01-01"), hint(w, "start"))
         check("End typed: no grey value", not hint(w, "end")[0], hint(w, "end"))
-        check("the tolerance: 0.3 in grey (batch 8)", hint(w, "regression-tolerance") == (True, "0.3"), hint(w, "regression-tolerance"))
+        check("the tolerance: auto in grey (54.43; 0.3 from batch 8)", hint(w, "regression-tolerance") == (True, "auto"), hint(w, "regression-tolerance"))
         shown, text = hint(w, "us:max")
         check("the U.S.' Max: the value drawn", shown and float(text) > 0, (shown, text))
         check("Canada not drawn: no grey value", not hint(w, "cdn:max")[0], hint(w, "cdn:max"))

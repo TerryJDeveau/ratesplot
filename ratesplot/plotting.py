@@ -69,7 +69,6 @@ from .changes import (
     in_place_of,
     read_as_multiples,
     to_ttm_change,
-    value_at,
     values_in_window,
     wants_multiples,
 )
@@ -95,9 +94,11 @@ from .config import (
     DEFAULT_CANVAS_PX,
     EARLIEST_DATA_START,
     MACRO_PLOT_STYLES,
+    PAYMENTS_BALANCE_COLUMN,
     PAYMENTS_COLUMNS,
     PAYMENTS_SHADING,
     PAYMENTS_SHADING_ALPHA,
+    PAYMENTS_SHADING_LABELS,
     MIN_WINDOW_DAYS,
     MORTGAGE_LEGEND_ORDER,
     NOMINAL_YIELD_TERMS,
@@ -159,6 +160,7 @@ from .config import (
     MasterConversion,
     PlotConfig,
     nation_by_key,
+    payments_balance_label,
     yield_label,
     projection_label,
     ttm_title,
@@ -1086,8 +1088,33 @@ def draw_country(
             macro_keys_drawn.append(style_key)
             macro_columns_drawn.append(column)
     payments_filled = config.daily and SERIES_KINDS["payments_credits"].filled_in
+    shading: tuple[str, ...] = ()  # the colours the gap between the balance of payments' curves has
     if right_changes is None:
-        _shade_payments_gap(ax_macro, macro_in_range, macro_columns_drawn, projected, filled=payments_filled)
+        shading = _shade_payments_gap(ax_macro, macro_in_range, macro_columns_drawn, projected, filled=payments_filled)
+    elif all(column in macro_columns_drawn for column in PAYMENTS_COLUMNS):
+        # Their balance as a curve, not a shading (54.46; Terry, 2026-12-24: "a separate curve for the difference": the shading
+        # stands in for a balance on "the log axis that can never go through zero. The TTM % doesn't have that issue"). As the
+        # pair is drawn and measured, faint from the earlier of its two curves' last data; made its change with the rest below.
+        balance = macro_in_range[[DATE_COLUMN]].assign(**{PAYMENTS_BALANCE_COLUMN: macro_in_range[PAYMENTS_COLUMNS[0]] - macro_in_range[PAYMENTS_COLUMNS[1]]})
+        ends = [projected[column] for column in PAYMENTS_COLUMNS if column in projected]
+        if ends:
+            projected = projected | {PAYMENTS_BALANCE_COLUMN: min(ends)}
+        line = add_macro_line(
+            right_changes.axes_of(right_changes.unit_of("payments_balance")),
+            balance,
+            enabled=True,
+            column=PAYMENTS_BALANCE_COLUMN,
+            label=payments_balance_label(config),
+            style=MACRO_PLOT_STYLES["payments_balance"],
+            value_format=macro_format,
+            projected_from=projected.get(PAYMENTS_BALANCE_COLUMN),
+            filled=payments_filled,
+            amount=None if config.relative else macro_format,
+        )
+        if line is not None:
+            macro_lines.append(line)
+            macro_keys_drawn.append("payments_balance")
+            macro_columns_drawn.append(PAYMENTS_BALANCE_COLUMN)
 
     # The extra axes' curves (``ExtraCurve``; two kinds at most, nearest the
     # chart first, batch 14.1): the first takes the right axis when no curve of
@@ -1148,13 +1175,10 @@ def draw_country(
         drawn_extras = [drawn._replace(line=line) for drawn, line in ((drawn, changed.left_of(drawn.line)) for drawn in drawn_extras) if line is not None]
         # Large percentages as multiples (54.41), which take the right axis: the lines may change axes here.
         changed = _with_multiples(right_changes, changed, [*zip(macro_keys_drawn, macro_lines), *((drawn.curve.kind, drawn.line) for drawn in drawn_extras)], config)
-        amounts_drawn = [line for line, key in zip(macro_lines, macro_keys_drawn) if key not in _PAYMENTS_STYLES]
+        amounts_drawn = [line for line, key in zip(macro_lines, macro_keys_drawn) if key not in _PAYMENTS_CURVES]
         extra_axes = right_changes.drawn(amounts_drawn)
         axis_of = {id(axis.axes): axis for axis in extra_axes}  # a curve in per cent beside multiples is on the left axis, none of these
         drawn_extras = [drawn._replace(axis=axis_of.get(id(drawn.line.axes), drawn.axis)) for drawn in drawn_extras]
-        pair = [line for line, key in zip(macro_lines, macro_keys_drawn) if key in _PAYMENTS_STYLES]
-        if len(pair) == len(_PAYMENTS_STYLES):
-            _shade_changes_gap(*(changed.pieces_of(line) for line in pair), filled=payments_filled)
         # The right side is all changes, each unit's axis one of ``extra_axes``; no amounts' log axis is made.
         axes_config = replace(config, include_debt=False, include_gdp=False, include_interest=False, payments=False)
         if any(line.axes is ax_yield for line in macro_lines + [drawn.line for drawn in drawn_extras]):
@@ -1235,6 +1259,9 @@ def draw_country(
         legend_macro.append(Line2D([], [], color=PROJECTION_KEY_COLOR, linewidth=width, alpha=PROJECTION_ALPHA, label=label))
     if rate_labels:
         legend_macro.append(regression_legend_entry(config, rate_labels))
+    if shading:
+        pair = [line for line, key in zip(macro_lines, macro_keys_drawn) if key in _PAYMENTS_STYLES]
+        _add_shading_entries(legend_macro, pair, shading, PAYMENTS_SHADING_LABELS[config.payments_items[0]])
     legend_yield = yield_axis_legend(yield_lines, rate_lines) + [line for line in right_lines if line.axes is ax_yield]
     if any(axis.multiples for axis in extra_axes):
         _note_axes([*legend_yield, *legend_macro], ax_yield, ax_macro)
@@ -1291,6 +1318,8 @@ def _has_values(data: pd.DataFrame, column: str) -> bool:
 
 # The balance of payments' two curves, by their styles' keys (``config.MACRO_PLOT_STYLES``).
 _PAYMENTS_STYLES = ("payments_credits", "payments_debits")
+# With their balance, a curve among the TTM changes (54.46): those whose changes are in their currency.
+_PAYMENTS_CURVES = (*_PAYMENTS_STYLES, "payments_balance")
 
 
 class _ChangeAxes:
@@ -1299,10 +1328,11 @@ class _ChangeAxes:
     In per cent, debt, GDP, interest, the price index, the population and the
     exchange rates, on one axis, so that their rates of growth are read
     against each other; in percentage points, the amounts as % of GDP; in
-    their currency, the balance of payments' two curves, whose gap is then the
-    change in the balance (Terry, 2026-12-18, 54.17). Where a kind of those in
-    per cent goes far, its curves are drawn as multiples, on the right axis,
-    and the others' axis is the left one (54.41, ``give_right_to_multiples``).
+    their currency, the balance of payments' two curves and their balance
+    (Terry, 2026-12-18, 54.17; the balance a curve since 54.46). Where a kind
+    of those in per cent goes far, its curves are drawn as multiples, on the
+    right axis, and the others' axis is the left one (54.41,
+    ``give_right_to_multiples``).
     """
 
     PERCENT, POINTS, AMOUNT, MULTIPLES = "percent", "points", "amount", "multiples"
@@ -1321,7 +1351,7 @@ class _ChangeAxes:
         """The unit of an amount's changes: percentage points under -r, else its currency for the balance of payments' two, per cent for any other."""
         if self._config.relative:
             return self.POINTS
-        return self.AMOUNT if style_key in _PAYMENTS_STYLES else self.PERCENT
+        return self.AMOUNT if style_key in _PAYMENTS_CURVES else self.PERCENT
 
     def axes_of(self, unit: str) -> Axes:
         """The axis of ``unit``, made when first asked for."""
@@ -1461,6 +1491,14 @@ def _as_ttm_changes(ax_yield: Axes, right: _ChangeAxes, spreads: set[str], start
     return _Changed(curves)
 
 
+def _add_shading_entries(entries: list[Artist], pair: Sequence[Line2D], shading: Iterable[str], words: Mapping[str, str]) -> None:
+    """Put a patch of each colour of ``shading``, named by ``words``, in the legend's ``entries``, right after the balance of payments' curves ``pair`` (54.46)."""
+    after = max(place for place, entry in enumerate(entries) if any(entry is line for line in pair)) + 1
+    entries[after:after] = [
+        Rectangle((0, 0), 1, 1, facecolor=PAYMENTS_SHADING[name], alpha=PAYMENTS_SHADING_ALPHA, linewidth=0, label=words[name]) for name in shading
+    ]
+
+
 def _kind_judged(style_key: str) -> str:
     """The kind a curve is judged with (54.41): "debt" for every debt (a level's, net, at market value), "interest" for every interest, else its own key."""
     return next((kind for kind in ("debt", "interest") if kind in style_key.split("_")), style_key)
@@ -1506,44 +1544,39 @@ def _note_axes(entries: Iterable[Artist], ax_yield: Axes, ax_macro: Axes) -> Non
         note_entry(entry, "left axis" if entry.axes is ax_yield else "right axis" if entry.axes is ax_macro else "outer right axis")
 
 
-def _shade_changes_gap(credits: list[Line2D], debits: list[Line2D], *, filled: bool) -> None:
-    """Shade the gap between the changes of the balance of payments' credits and debits as the gap between the two is (``_shade_payments_gap``; batch 54.17): green where the balance rose over the twelve months, pink where it fell; not across a projection."""
-    credits, debits = ([line for line in lines if line.get_alpha() != PROJECTION_ALPHA] for lines in (credits, debits))
-    if not credits or not debits:
-        return
-    x = np.unique(np.concatenate([np.asarray(line.get_xydata(), dtype=float)[:, 0] for line in (*credits, *debits)]))
-    pair = value_at(credits, x), value_at(debits, x)
-    both = np.isfinite(pair[0]) & np.isfinite(pair[1])
-    if both.any():
-        _shade_gap(credits[0].axes, x[both], pair[0][both], pair[1][both], filled=filled)
-
-
-def _shade_payments_gap(ax: Axes, macro: pd.DataFrame, columns_drawn: list[str], projected: dict, *, filled: bool = False) -> None:
-    """Shade the gap between the balance of payments' two curves (batch 23): light green where credits are above debits, light pink where below.
+def _shade_payments_gap(ax: Axes, macro: pd.DataFrame, columns_drawn: list[str], projected: dict, *, filled: bool = False) -> tuple[str, ...]:
+    """Shade the gap between the balance of payments' two curves (batch 23): light green where credits are above debits, light pink where below. The colours drawn, by their names in ``PAYMENTS_SHADING``, for the legend (54.46).
 
     Plan 23 (Terry, 2026-10-24): "the area between them shaded light green
     while more comes in than goes out, light pink while the reverse". In
     steps, as the curves are, behind them; to the end of their observations,
     not across a projection to today (--projections), which is drawn faint.
-    Not fitted by --reg (decision 62), not marked for Export chart or the
-    hover read-out, and not in the legend. ``filled`` (Daily values, batch
+    Not fitted by --reg (decision 62), and not marked for Export chart or the
+    hover read-out. ``filled`` (Daily values, batch
     42.2): the curves are straight between their rows, and so is the
     shading, which changes colour where they cross.
     """
     if not all(column in columns_drawn for column in PAYMENTS_COLUMNS):
-        return
+        return ()
     credits_column, debits_column = PAYMENTS_COLUMNS
     observed_until = min((projected[column] for column in PAYMENTS_COLUMNS if column in projected), default=None)
     rows = macro.dropna(subset=list(PAYMENTS_COLUMNS))
     if observed_until is not None:
         rows = rows.loc[rows[DATE_COLUMN] <= observed_until]
-    if not rows.empty:
-        _shade_gap(ax, rows[DATE_COLUMN].to_numpy(), rows[credits_column].to_numpy(dtype=float),
-                   rows[debits_column].to_numpy(dtype=float), filled=filled)
+    if rows.empty:
+        return ()
+    return _shade_gap(ax, rows[DATE_COLUMN].to_numpy(), rows[credits_column].to_numpy(dtype=float),
+                      rows[debits_column].to_numpy(dtype=float), filled=filled)
 
 
-def _shade_gap(ax: Axes, x: np.ndarray, credits: np.ndarray, debits: np.ndarray, *, filled: bool) -> None:
-    """Shade the gap between ``credits`` and ``debits`` at the dates ``x`` (``_shade_payments_gap``): straight between them where ``filled``, else each held to the next."""
+def _shade_gap(ax: Axes, x: np.ndarray, credits: np.ndarray, debits: np.ndarray, *, filled: bool) -> tuple[str, ...]:
+    """Shade the gap between ``credits`` and ``debits`` at the dates ``x`` (``_shade_payments_gap``): straight between them where ``filled``, else each held to the next. The names of the colours that show.
+
+    A colour shows where its curve is the higher one for some time: not where
+    the two only touch, nor, where values are held, on the last date alone.
+    """
+    lasting = slice(None) if filled and len(x) > 1 else slice(-1)
+    shown = tuple(name for name, above in (("surplus", credits > debits), ("deficit", credits < debits)) if above[lasting].any())
     if filled:
         for name, where in (("surplus", credits >= debits), ("deficit", credits <= debits)):
             if where.any():
@@ -1551,7 +1584,7 @@ def _shade_gap(ax: Axes, x: np.ndarray, credits: np.ndarray, debits: np.ndarray,
                     x, credits, debits, where=where, interpolate=True,
                     color=PAYMENTS_SHADING[name], alpha=PAYMENTS_SHADING_ALPHA, linewidth=0, zorder=1, label=f"_payments_{name}",
                 )
-        return
+        return shown
     # Each value held from its date to the next, as two points (the steps
     # written out): matplotlib's own steps with ``where`` leave out the last
     # step of each stretch, a gap wherever the sign changes.
@@ -1563,6 +1596,7 @@ def _shade_gap(ax: Axes, x: np.ndarray, credits: np.ndarray, debits: np.ndarray,
                 x, credits, debits, where=where, interpolate=False,
                 color=PAYMENTS_SHADING[name], alpha=PAYMENTS_SHADING_ALPHA, linewidth=0, zorder=1, label=f"_payments_{name}",
             )
+    return shown
 
 
 def _colour_lone_axes(right_axes: list[tuple[Axes, list[Line2D]]], curves_drawn: int, mirror: Axes | None) -> None:
@@ -1885,8 +1919,12 @@ def _fx_curves(key: str, config: PlotConfig, quotes: Mapping[str, MetalQuote] | 
     coverage warning names one where the chart begins before it (the euro's
     from 1948-06-21). Each line in its other currency's colour, so it keeps
     it on every chart. Gold's and silver's charts are this alone (54.14,
-    ``prepare_metal``), "CAD per oz Gold"; ``quotes``, their prices of the
-    moment, asked for here where not given.
+    ``prepare_metal``), "CAD per oz Gold", and where one holds a single line
+    (one currency ticked, or a master) the line is in the metal's colour
+    (54.44; Terry, 2026-12-24: "nice to have them also coloured in Gold and
+    Silver there"); several keep their currencies' colours, since shades of
+    one could not be told apart. ``quotes``, their prices of the moment, asked
+    for here where not given.
     """
     if not config.fx:
         return ()
@@ -1918,7 +1956,7 @@ def _fx_curves(key: str, config: PlotConfig, quotes: Mapping[str, MetalQuote] | 
                 label=label,
                 title=FX_TITLE_MANY if many else FX_TITLE,
                 axis_label=FX_AXIS_LABEL_EACH.format(reference=per) if many else FX_AXIS_LABEL.format(other=currency_words(other), reference=per),
-                style=FX_STYLE | {"color": FX_COLOURS[other]},
+                style=FX_STYLE | {"color": FX_COLOURS[reference if nation.metal and not many else other]},
                 value_format=format_fx,
                 tick_format=format_index_tick,
                 export_axis=FX_AXIS_PREFIX + label,

@@ -161,6 +161,15 @@ WEB_PAGE_ADDRESS = "https://ratesplot.streamlit.app/"
 # batch 8) is about 4 px on the default canvas, within the piece's own
 # width. --reg:TOL sets it (PlotConfig.regression_tolerance).
 DEFAULT_REGRESSION_TOLERANCE_PCT = 0.3
+# With no --reg:TOL a curve that swings gets more (54.43; Terry, 2026-12-24: "a more dynamic default formula", for "the
+# main trend lines, not ... every little almost invisible jiggle"): this times its typical swing in a year times the
+# square root of the years it spans (``regression.swing_tolerance``), where that is more. A curve that wanders strays from
+# a straight line by its yearly swing times the root of the time, so the pieces come out as about the same share of the
+# picture whatever the window. Chosen by eye on four currencies against the yen from 1971: 542 pieces at 0.3 %, 85 at 0.14,
+# 63 at 0.18, 52 at 0.22, where turns that show are passed over.
+REGRESSION_SWING_FACTOR = 0.18
+# What the tolerance's field shows in grey, and takes, for that default ("--reg:auto").
+AUTO_REGRESSION_TOLERANCE = "auto"
 # ...but never less than this percentage of the value (ln 1.01 for 1 %), with
 # --reg:TOL too: below it, on a window of a year or two, the pieces would
 # follow each quarter's noise.
@@ -1165,11 +1174,15 @@ def base_total_refusal(measure: str, relative: bool, per_capita: bool) -> str | 
 PAYMENTS_CREDITS_COLUMN = "TTM Credits ($)"
 PAYMENTS_DEBITS_COLUMN = "TTM Debits ($)"
 PAYMENTS_COLUMNS = (PAYMENTS_CREDITS_COLUMN, PAYMENTS_DEBITS_COLUMN)
+# Credits less debits, taken where it is drawn: a nation's chart of TTM changes (54.46).
+PAYMENTS_BALANCE_COLUMN = "TTM Balance ($)"
 # Each pair's legend labels (credits, debits) and its phrase in the title.
 PAYMENTS_LABELS = {
     "current": ("TTM Current Account Credits", "TTM Current Account Debits"),
     "trade": ("TTM Exports", "TTM Imports"),
 }
+# Each pair's balance, on the Compare tab (batch 47.4) and among a nation's TTM changes (54.46).
+PAYMENTS_BALANCE_LABELS = {"current": "TTM Current Account Balance", "trade": "TTM Trade Balance"}
 # "and" within the pair, as "Public Debt and Interest Outlays" is, since the
 # title joins its phrases with commas and an ampersand.
 PAYMENTS_TITLES = {
@@ -1339,6 +1352,7 @@ SERIES_KINDS = {
     "central_interest": SeriesKind(SMOOTH, "12 months"),  # South Korea's before 2007 (decision 260)
     "payments_credits": SeriesKind(SMOOTH, "12 months"),
     "payments_debits": SeriesKind(SMOOTH, "12 months"),
+    "payments_balance": SeriesKind(SMOOTH, "12 months"),
     # The extra axis.
     "price_index": SeriesKind(SMOOTH, "month"),
     "population": SeriesKind(SMOOTH),
@@ -1454,7 +1468,7 @@ FX_COLOURS = {
     "NOK": "#a0a0e0",  # the Norwegian krone: lavender (decision 215, chosen as the Danish krone's was)
     "KRW": "#e08080",  # the won: light coral (decision 260, chosen as the krone's was: 24 from the nearest, silver's)
     "INR": "#00c080",  # the rupee: emerald (decision 264, chosen as the won's was: 24 from the nearest, the U.S. dollar's)
-    "XAU": "#e6a800",  # gold and silver (54.14): their own, brighter than the Australian dollar's goldenrod
+    "XAU": "#e6a800",  # gold and silver (54.14): their own, brighter than the Australian dollar's goldenrod; a metal's chart's one line too (54.44)
     "XAG": "#8a8a8a",
 }
 FX_STYLE = {"linewidth": 1.5} | SERIES_KINDS["fx"].drawstyle
@@ -1627,13 +1641,19 @@ def rate_label(other: str, reference: str) -> str:
     return FX_LABEL.format(other=unit_words(other), reference=unit_words(reference))
 
 
+# The terms an axis title is written short with, and each in full: drawn in full wherever the title then fits its axis (54.45;
+# Terry, 2026-12-24: "if there is ample room, spell out 'Inflation Adjusted'"; ``legend._spell_out_axis_titles``).
+AXIS_TITLE_TERMS = {"Inf. Adj.": "Inflation Adjusted"}
+
+
 def amounts_axis_label(currency: str, *, per_capita: bool = False, month: str | None = None, rate: str | None = None) -> str:
     """The right axis's label for amounts in ``currency``, its code named once, at the start (batch 40.5; Terry, 2026-11-05).
 
     "Nominal USD (Log Scale)", "Nominal USD per Capita (Log Scale)". At
     constant prices (--constant, batch 13.2), with the month of the consumer
     price index the amounts are expressed in (``PlotConfig.price_base``): "Inf.
-    Adj. CAD at 2026-09 Prices (Log Scale)". On a chart converted to the master
+    Adj. CAD at 2026-09 Prices (Log Scale)", drawn "Inflation Adjusted CAD …"
+    where that fits the axis (``AXIS_TITLE_TERMS``). On a chart converted to the master
     currency (--master, batch 30), the master's code, with its rate
     (``MasterConversion.rate_text``): "Nominal USD (at 0.72134 per CAD,
     2026-10-16 – Log Scale)".
@@ -2247,6 +2267,9 @@ MACRO_PLOT_STYLES = {
     # that the shading between them carries the sign (PAYMENTS_SHADING).
     "payments_credits": {"color": "#6a3d9a", "linewidth": 2.5},
     "payments_debits": {"color": "#b8860b", "linewidth": 2.5},
+    # Their balance, a curve of its own among the TTM changes alone (54.46), whose axis is linear and passes through 0, where
+    # the amounts' log axis cannot: a blue 63 (CIELAB) from the nearest of the charts' other colours, the Canadian dollar's.
+    "payments_balance": {"color": "#1818f0", "linewidth": 2.5},
 }
 # A curve that hands over to another at nearly its level, where the other begins: its end has no label of its own (-l)
 # while the other is drawn, which would lie on it. South Korea's central government's interest stands 3 % under its
@@ -2258,9 +2281,15 @@ MACRO_PLOT_STYLES = {key: style | SERIES_KINDS[key].drawstyle for key, style in 
 # The gap between the balance of payments' two curves (batch 23, plan 23):
 # light green where more comes in than goes out (credits above debits), light
 # pink where the reverse (plotting.draw_country). Not fitted by --reg
-# (decision 62), and not in the legend: the curves' own entries say which is which.
+# (decision 62). In the legend, each colour the chart has, since 54.46 (``PAYMENTS_SHADING_LABELS``).
 PAYMENTS_SHADING = {"surplus": "#90ee90", "deficit": "#ffb6c1"}
 PAYMENTS_SHADING_ALPHA = 0.45
+# What each colour is called in the legend (54.46; Terry, 2026-12-24: "say something like 'excess of debits over credits' and/or
+# 'excess of credits over debits'"), by the pair drawn. Under --ttm nothing is shaded: the balance is a curve (``payments_balance``).
+PAYMENTS_SHADING_LABELS = {
+    "current": {"surplus": "Excess of credits over debits", "deficit": "Excess of debits over credits"},
+    "trade": {"surplus": "Excess of exports over imports", "deficit": "Excess of imports over exports"},
+}
 
 # Components of debt and interest (--debt:LETTERS / --interest:LETTERS): f
 # federal, n non-federal (provincial + local), p provincial or state (s is
@@ -2621,7 +2650,7 @@ class CountryMetadata:
         # The balance of payments' pair is one phrase, after the other amounts
         # (batch 23): "TTM Exports and Imports".
         payments_parts = [PAYMENTS_TITLES[config.payments_items[0]]] if drawn & set(_PAYMENTS_KEYS) else []
-        drawn -= set(_PAYMENTS_KEYS)
+        drawn -= {*_PAYMENTS_KEYS, "payments_balance"}  # the pair's phrase does for its balance (54.46)
         macro_titles = {
             "debt": self.debt_title,
             "federal_debt": self.federal_debt_title,
@@ -2697,6 +2726,11 @@ def _payments_specs(config: PlotConfig) -> list[tuple[str, bool, str, str]]:
     """The balance of payments' two ``macro_specs`` entries (batch 23): the pair chosen, credits then debits, after every other amount."""
     labels = PAYMENTS_LABELS[config.payments_items[0]]
     return [(key, config.payments, column, label) for key, column, label in zip(_PAYMENTS_KEYS, PAYMENTS_COLUMNS, labels)]
+
+
+def payments_balance_label(config: PlotConfig) -> str:
+    """The balance's name where it is a curve of its own (54.46), in the pair's measure as the pair's are: "TTM Current Account Balance", "... / TTM GDP", "... per Capita"."""
+    return _with_suffix(PAYMENTS_BALANCE_LABELS[config.payments_items[0]], _measure_suffixes(config)[0])
 
 
 def _nation_word_replaced(phrase: str, nation: str, word: str) -> str:
@@ -3401,7 +3435,7 @@ class PlotConfig:
     # its log axis, each labelled with its growth in %/yr (ratesplot.regression).
     regression: bool = False
     # --reg:TOL: the pieces' tolerance, in percent of the right axis's height;
-    # None = DEFAULT_REGRESSION_TOLERANCE_PCT. Never below
+    # None = DEFAULT_REGRESSION_TOLERANCE_PCT, or more on a curve that swings (REGRESSION_SWING_FACTOR). Never below
     # MIN_REGRESSION_TOLERANCE_PCT of the value (ratesplot.regression).
     regression_tolerance: float | None = None
     # Choices for one nation only ("--us:top:20t"): (nation key, ((field,

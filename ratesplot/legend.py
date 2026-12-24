@@ -65,7 +65,7 @@ from matplotlib.text import Text
 from matplotlib.transforms import Bbox
 
 from .axes import apply_date_xlim, in_italics, move_limits
-from .config import CANVAS_DPI, LEGEND_FS, TITLE_FS, PlotConfig
+from .config import AXIS_TITLE_TERMS, CANVAS_DPI, LEGEND_FS, TITLE_FS, PlotConfig
 from .endlabels import ValueFormatter, add_end_labels
 from .export import mark_subtitle
 from .http import stop_if_left_behind
@@ -133,6 +133,9 @@ _AXES_GAP_BELOW_SUBTITLE_PX = 10.0
 # The room left at the figure's edge when a y axis ended past it
 # (``_keep_axes_inside``): tight_layout's own pad (0.4 of a 10 pt font).
 _AXIS_MARGIN_PT = 4.0
+# A y axis's title with its terms in full may be this share of the axis's height, else they are short (``_spell_out_axis_titles``):
+# Terry's "ample room" (54.45), a little space left at each end.
+_AXIS_TITLE_MAX_SHARE = 0.95
 # The title may use at most this fraction of the figure width before it is
 # shrunk further than font_scale alone would make it.
 _TITLE_MAX_WIDTH_FRACTION = 0.98
@@ -681,6 +684,25 @@ def _keep_axes_inside(figure: Figure, scale: float) -> None:
         figure.subplots_adjust(right=pars.right - (past_right + margin) / width)
 
 
+def _spell_out_axis_titles(figure: Figure) -> None:
+    """Write each y axis's title with its terms in full (``AXIS_TITLE_TERMS``) where it is then no longer than ``_AXIS_TITLE_MAX_SHARE`` of its axis, else short (54.45).
+
+    Measured on the axes as laid out, since only then is their height known. The
+    title is centred on its axis and drawn along it, so one that fits moves nothing.
+    """
+    renderer = figure.canvas.get_renderer()
+    for axis in figure.axes:
+        label = axis.yaxis.label
+        short = full = label.get_text()
+        for term, spelled_out in AXIS_TITLE_TERMS.items():
+            short, full = short.replace(spelled_out, term), full.replace(term, spelled_out)
+        if short == full:
+            continue
+        label.set_text(full)
+        if label.get_window_extent(renderer).height > _AXIS_TITLE_MAX_SHARE * axis.get_window_extent(renderer).height:
+            label.set_text(short)
+
+
 def finish_legend_and_title(
     ax: Axes,
     legend_groups: Sequence[Sequence[Artist]],
@@ -761,6 +783,7 @@ def finish_legend_and_title(
         gap_fraction = _AXES_GAP_BELOW_SUBTITLE_PX * scale / (figure_height * CANVAS_DPI)
         figure.subplots_adjust(top=subtitle_bottom - gap_fraction)
         _keep_axes_inside(figure, scale)
+        _spell_out_axis_titles(figure)
         apply_date_xlim(ax, config)
 
     def place_labels() -> list[Bbox]:

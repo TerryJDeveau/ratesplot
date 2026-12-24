@@ -1,6 +1,6 @@
 # Balance of payments
 
-The money coming into a nation against the money going out, as two lines on the right axis in the nation's currency, each the sum over the trailing twelve months, as [GDP](?help=gdp) and [interest](?help=interest) are. The gap between them is shaded light green where more comes in than goes out, light pink where more goes out. Ticking Balance of payments adds the two lines and hides nothing; one pair is drawn at a time, chosen by the boxes under it:
+The money coming into a nation against the money going out, as two lines on the right axis in the nation's currency, each the sum over the trailing twelve months, as [GDP](?help=gdp) and [interest](?help=interest) are. The gap between them is shaded light green where more comes in than goes out, light pink where more goes out, and the legend names each colour the chart has: "Excess of credits over debits", "Excess of debits over credits" (of exports over imports and the reverse, with trade). The shading stands in for the balance itself, which can't be drawn on a log axis, since it passes through zero. Under TTM % change (below) the axis is an ordinary one, so nothing is shaded and the balance has a curve of its own. Ticking Balance of payments adds the two lines and hides nothing; one pair is drawn at a time, chosen by the boxes under it:
 
 - **current account**, the default: the current account's credits (exports of goods and services, income received from abroad, transfers received) in purple, against its debits (imports, income paid abroad, transfers paid) in gold. Their gap is the current account balance, the headline figure: a deficit is what the nation borrows from, or sells to, the rest of the world over the year.
 - **trade**: exports of goods and services in purple against imports in gold. Their gap is the trade balance.
@@ -9,7 +9,7 @@ Every nation reports these under the IMF's sixth balance of payments manual (BPM
 
 [As % of GDP](?help=percent-of-gdp) divides both lines by GDP, the usual way the current account is compared across nations and years; [per capita](?help=per-capita) and [inflation adjusted](?help=constant-prices) measure them as the other amounts are, and the [master currency](?help=master-currency) converts them. The [regression segments](?help=regression) fit each line; the shading is not fitted. With the [projections](?help=projections) on, each line is carried on to today at its pace over the half year before its last figure, faint, and the shading stops at the last figures; the U.S.' and the UK's current account lines follow their trade, which is published a quarter sooner.
 
-Under [TTM % change](?help=general-options) the two lines are their changes over twelve months, in the currency, and the gap between them is the change in the balance.
+Under [TTM % change](?help=general-options) the two lines are their changes over twelve months, in the currency, and a third, blue, is the change in their balance, credits less debits: above zero it rose, below zero it fell.
 
 ## Where the figures come from
 

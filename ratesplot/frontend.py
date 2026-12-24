@@ -53,12 +53,12 @@ import pandas as pd
 from matplotlib.figure import Figure
 
 from .config import (
+    AUTO_REGRESSION_TOLERANCE,
     COMPARE_KEY,
     COMPARE_TAB_TITLE,
     COMPONENT_LETTERS,
     COMPONENT_SYNONYMS,
     DEFAULT_AUTO_REFRESH_MINUTES,
-    DEFAULT_REGRESSION_TOLERANCE_PCT,
     EARLIEST_DATE,
     MIN_CANVAS_PX,
     MIN_WINDOW_DAYS,
@@ -1964,7 +1964,7 @@ def field_hints(drawn: PlotConfig | None, geometries: Mapping[str, ChartGeometry
     greyed.
     """
     hints = {
-        "regression-tolerance": f"{DEFAULT_REGRESSION_TOLERANCE_PCT:g}",
+        "regression-tolerance": AUTO_REGRESSION_TOLERANCE,  # 0.3 until 54.43
         "auto-refresh-minutes": f"{DEFAULT_AUTO_REFRESH_MINUTES}",
     }
     # Each nation's margins at their defaults: the prime margin's 0, the prime

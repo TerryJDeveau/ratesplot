@@ -16,6 +16,7 @@ from __future__ import annotations
 import contextlib
 import io
 import sys
+from dataclasses import replace
 from pathlib import Path
 from unittest import mock
 
@@ -24,8 +25,8 @@ import pandas as pd
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from ratesplot import axes, compare, fx, metal_quotes, metals, options  # noqa: E402
-from ratesplot.config import METAL_CODES, NATIONS, TRUE_NATIONS, PlotConfig, nation_by_key, rate_label  # noqa: E402
+from ratesplot import axes, compare, fx, metal_quotes, metals, options, plotting  # noqa: E402
+from ratesplot.config import FX_COLOURS, METAL_CODES, NATIONS, TRUE_NATIONS, PlotConfig, nation_by_key, rate_label  # noqa: E402
 
 RESULTS: list[bool] = []
 DAY = pd.Timestamp
@@ -215,8 +216,27 @@ def check_rules() -> None:
     check("no nation's currency read as a metal's", nation_by_key("us").currency not in METAL_CODES)
 
 
+def check_colours() -> None:
+    print("-- the colours of a metal's own chart (54.44)")
+
+    def colours(line: str, key: str) -> list[str]:
+        """The codes whose colours the lines of ``key``'s chart have, its rates stood in for."""
+        code_of = {colour: code for code, colour in FX_COLOURS.items()}
+        days = pd.date_range("2020-01-01", "2026-08-31", freq="D")
+        drawn = replace(config(line), start=pd.Timestamp("2020-01-01"), end=pd.Timestamp("2026-08-31"))
+        with (mock.patch.object(plotting, "units_per_unit", lambda *_a, **_k: pd.Series(1.0, index=days)),
+              mock.patch.object(plotting, "fred_ahead_for", lambda *_a: None), contextlib.redirect_stdout(io.StringIO())):
+            return [code_of[curve.style["color"]] for curve in plotting._fx_curves(key, drawn, {})]
+
+    for key, code in (("xau", "XAU"), ("xag", "XAG")):
+        for line in (f"--na:ca,us,gb,{key} --fx --master:USD", f"--na:{key} --fx", f"--na:ca,{key} --fx"):
+            check(f"{line}: one line, in the metal's colour", colours(line, key) == [code], colours(line, key))
+    check("several lines: each currency's own", colours("--na:ca,us,xau,xag --fx", "xau") == ["CAD", "USD", "XAG"], colours("--na:ca,us,xau,xag --fx", "xau"))
+    check("a nation's one line: the other currency's, as before", colours("--na:ca,us --fx", "cdn") == ["USD"], colours("--na:ca,us --fx", "cdn"))
+
+
 def main() -> int:
-    for part in (check_readers, check_history, check_stand_ins, check_quotes, check_rates, check_rules):
+    for part in (check_readers, check_history, check_stand_ins, check_quotes, check_rates, check_rules, check_colours):
         part()
     print(f"[metals] {sum(RESULTS)} of {len(RESULTS)} checks passed")
     return 0 if all(RESULTS) else 1
