@@ -1746,8 +1746,12 @@ def _fx_curves(key: str, config: PlotConfig, quotes: Mapping[str, MetalQuote] | 
     coverage warning names one where the chart begins before it (the euro's
     from 1948-06-21). Each line in its other currency's colour, so it keeps
     it on every chart. Gold's and silver's charts are this alone (54.14,
-    ``prepare_metal``), "CAD per oz Gold"; ``quotes``, their prices of the
-    moment, asked for here where not given.
+    ``prepare_metal``), "CAD per oz Gold", and where one holds a single line
+    (one currency ticked, or a master) the line is in the metal's colour
+    (54.44; Terry, 2026-12-24: "nice to have them also coloured in Gold and
+    Silver there"); several keep their currencies' colours, since shades of
+    one could not be told apart. ``quotes``, their prices of the moment, asked
+    for here where not given.
     """
     if not config.fx:
         return ()
@@ -1779,7 +1783,7 @@ def _fx_curves(key: str, config: PlotConfig, quotes: Mapping[str, MetalQuote] | 
                 label=label,
                 title=FX_TITLE_MANY if many else FX_TITLE,
                 axis_label=FX_AXIS_LABEL_EACH.format(reference=per) if many else FX_AXIS_LABEL.format(other=currency_words(other), reference=per),
-                style=FX_STYLE | {"color": FX_COLOURS[other]},
+                style=FX_STYLE | {"color": FX_COLOURS[reference if nation.metal and not many else other]},
                 value_format=format_fx,
                 tick_format=format_index_tick,
                 export_axis=FX_AXIS_PREFIX + label,

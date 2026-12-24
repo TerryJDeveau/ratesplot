@@ -1435,7 +1435,7 @@ FX_COLOURS = {
     "DKK": "#204040",  # the Danish krone: dark slate (decision 212)
     "NOK": "#a0a0e0",  # the Norwegian krone: lavender (decision 215, chosen as the Danish krone's was)
     "KRW": "#e08080",  # the won: light coral (decision 260, chosen as the krone's was: 24 from the nearest, silver's)
-    "XAU": "#e6a800",  # gold and silver (54.14): their own, brighter than the Australian dollar's goldenrod
+    "XAU": "#e6a800",  # gold and silver (54.14): their own, brighter than the Australian dollar's goldenrod; a metal's chart's one line too (54.44)
     "XAG": "#8a8a8a",
 }
 FX_STYLE = {"linewidth": 1.5} | SERIES_KINDS["fx"].drawstyle

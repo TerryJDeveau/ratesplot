@@ -4,7 +4,7 @@ The price of a troy ounce of gold, or of silver, in each currency of the nations
 
 ## The chart
 
-One line for each currency of the nations ticked (the euro once), "CAD per oz Gold", and one for the other metal when it is ticked too, "oz Silver per oz Gold": how many ounces of silver an ounce of gold buys. With no nation ticked in any currency the price is in U.S. dollars. With another nation's [master currency](?help=master-currency) in effect it is in that currency alone. The axis is a log one: a rise of 10 % has the same height at $35 as at $3,500. [TTM % change](?help=general-options), the [regression segments](?help=regression) and the [line labels](?help=end-labels) act on it as on any exchange rate.
+One line for each currency of the nations ticked (the euro once), "CAD per oz Gold", and one for the other metal when it is ticked too, "oz Silver per oz Gold": how many ounces of silver an ounce of gold buys. With no nation ticked in any currency the price is in U.S. dollars. With another nation's [master currency](?help=master-currency) in effect it is in that currency alone. A chart with one line draws it in the metal's own colour, gold or silver; with several, each line keeps its currency's colour, as on every other chart. The axis is a log one: a rise of 10 % has the same height at $35 as at $3,500. [TTM % change](?help=general-options), the [regression segments](?help=regression) and the [line labels](?help=end-labels) act on it as on any exchange rate.
 
 A nation's own chart leaves the metals out of its exchange rates: an ounce a dollar buys is a very small number (about 0.0003), which would flatten every other rate on its axis.
 
