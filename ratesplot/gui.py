@@ -149,9 +149,10 @@ from matplotlib.figure import Figure
 from . import export, hover, http, monitors, redraw, saved_files
 from .config import COMPARE_KEY, EARLIEST_DATE, METAL_KEYS, METAL_NAMES, NATIONS, WEB_PAGE_ADDRESS, Nation, PlotConfig
 from .console import this_thread_output_to
-from .export import EXPORT_CHOICES
+from .export import EXPORT_CHOICES, FORMATS
+from .file_reader import told
 from .gui_settings import SIZE_PX as SETTINGS_SIZE_PX
-from .gui_settings import SettingsWindow
+from .gui_settings import READER_LABEL, SettingsWindow
 from .settings import SETTINGS_HELP, SETTINGS_LABEL, SETTINGS_OPTION, SETTINGS_TOPIC, button_label, settings_in
 from .frontend import (
     ALL_TICKS,
@@ -387,6 +388,8 @@ _COPY_ADDRESS_TIP = "Copy the web page's address for this chart, to open it in a
 _GO_TIP = "Open this chart on the web page, in your browser."
 # More's window: its inside size (batch 29.1), placed over the window (31.10).
 _TOPIC_SIZE_PX = (680, 600)
+# What a saved file holds, in a window of its own (batch 55).
+_SAID_SIZE_PX = (640, 340)
 # How long after the window is first laid out the keyboard is given back
 # (batch 31.9, ``_hand_keyboard_back``): Windows makes it the active
 # window as it is shown, which has happened by then.
@@ -1394,6 +1397,7 @@ class RatesPlotApp:
         # The program's own rules changed (batch 55): their one text, and the window that shows them, once opened.
         self.payload_vars[SETTINGS_OPTION] = tk.StringVar()
         self.settings_window: SettingsWindow | None = None
+        self.said_window: tk.Toplevel | None = None  # what a file holds, the last asked about
         self.master_vars: dict[str, tk.BooleanVar] = {}
         self.master_boxes: dict[str, ttk.Checkbutton] = {}
         # Limit boxes blanked by typing, not yet by Return or by leaving the
@@ -2181,8 +2185,45 @@ class RatesPlotApp:
             return
         self.settings_window = SettingsWindow(
             self.root, _over_window(self.root, *SETTINGS_SIZE_PX), self.payload_vars[SETTINGS_OPTION], self._put_settings, _Hint,
-            lambda: self._show_topic(SETTINGS_TOPIC),
+            lambda: self._show_topic(SETTINGS_TOPIC), self._ask_about_file,
         )
+
+    def _ask_about_file(self) -> None:
+        """Ask for a saved file and show what it says about itself and what is hidden in it (batch 55, ``file_reader``), in a window of its own.
+
+        A picture of its faint words is written beside it by the rule every
+        save follows, and named there.
+        """
+        settings = self.settings_window
+        parent = settings.window if settings is not None and settings.open else self.root
+        path = filedialog.askopenfilename(
+            parent=parent, title=READER_LABEL.rstrip("…"), initialdir=save_dialog_folder(self._save_folder),
+            filetypes=[("Pictures, PDFs and workbooks", " ".join(f"*{extension}" for extension in FORMATS if extension not in (".csv", ".tsv"))), ("All files", "*.*")],
+        )
+        if not path:
+            return
+        try:
+            said = told(os.path.normpath(path), self._saved_files.write)
+        except (OSError, ValueError) as unread:  # the picture of its faint words can't be written, or the file not read
+            said = str(unread)
+        self._show_said(parent, os.path.basename(path), said)
+
+    def _show_said(self, parent: tk.Misc, title: str, said: str) -> None:
+        """``said`` in a window over ``parent``, to be read and copied."""
+        window = tk.Toplevel(parent)
+        window.title(title)
+        window.geometry(_over_window(self.root, *_SAID_SIZE_PX))
+        text = tk.Text(window, wrap="word", padx=14, pady=10, borderwidth=0, font="TkDefaultFont")
+        bar = ttk.Scrollbar(window, command=text.yview)
+        text.configure(yscrollcommand=bar.set)
+        bar.pack(side="right", fill="y")
+        text.pack(side="left", fill="both", expand=True)
+        text.insert("1.0", said)
+        text.configure(state="disabled")
+        text.bind("<Button-1>", lambda _event: text.focus_set())  # read only, it takes no focus by itself, and Ctrl+C needs it
+        window.bind("<Escape>", lambda _event: window.destroy())
+        window.focus_set()
+        self.said_window = window
 
     def _put_settings(self, text: str) -> None:
         """Put the settings of ``text`` in force, and the size with them where it stood at theirs (``options.with_settings``); then draw."""

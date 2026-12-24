@@ -790,6 +790,7 @@ FIXED: tuple[RuleGroup, ...] = (
             Rule("gui._NOTE_WRAP_PX", "The least width of the note under Preview", "pixels"),
             Rule("gui._INFO_WRAP_PX", "The width of an ⓘ's text", "pixels"),
             Rule("gui._TOPIC_SIZE_PX", "The size of a help window", "pixels", " by "),
+            Rule("gui._SAID_SIZE_PX", "The size of the window that says what a file holds", "pixels", " by "),
             Rule("gui_settings.SIZE_PX", "The size of the Settings window at first", "pixels", " by "),
             Rule("gui_settings._BOX_CHARS", "A setting's box there", "characters"),
             Rule("gui_settings._WIDE_BOX_CHARS", "One that holds words", "characters"),

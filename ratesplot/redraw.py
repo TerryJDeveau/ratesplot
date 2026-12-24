@@ -53,7 +53,7 @@ Chart = Country | CompareChart
 # Choices that draw nothing on any chart, at one value each; End's blank is over once the End is found.
 _DRAW_NOTHING: dict[str, object] = {
     "hover": True, "auto_refresh": False, "auto_refresh_minutes": None, "version": None, "remember": None, "gui": True,
-    "save": None, "end_blank": False,
+    "save": None, "about_file": None, "end_blank": False,
 }
 # The comparison's own choices: its measure, its base and its units (``basis``).
 _COMPARISON_ALONE: dict[str, object] = {

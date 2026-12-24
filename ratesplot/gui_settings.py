@@ -8,6 +8,9 @@ The settings are one text, the ``--settings`` option's ("segment-months=120"), i
 beside its other choices; a row is a view of it. A value is taken with Enter or by leaving its box, as a field of the
 column is; one out of bounds is refused in its row, in words, and what was in force stays. A blank box is the default,
 shown in grey. Each group folds; the fixed ones start folded, and are made only when unfolded.
+
+A setting that is one of a few words is a list of their captions, its default in grey; one that is a text has a wider box.
+"What does a file hold?" at the foot is ``file_reader``'s, for a file saved with these settings or any other.
 """
 
 from __future__ import annotations
@@ -36,6 +39,7 @@ SIZE_PX = (760, 780)  # its inside size at first
 _WRAP_MARGIN_PX = 60  # what a row's text leaves at its right for the scroll bar and the margins
 _BOX_CHARS = 12
 _WIDE_BOX_CHARS = 44  # one that holds words
+READER_LABEL = "What does a file hold?…"
 _NOTE_FOREGROUND = "#555555"
 _GREYED_FOREGROUND = "#6d6d6d"
 _UNFOLDED, _FOLDED = "▾", "▸"
@@ -146,10 +150,11 @@ class _Group:
 
 
 class SettingsWindow:
-    """The window itself. ``variable`` holds the settings' text, ``change`` puts another in force, ``hint`` lays a grey value over a box, ``more`` opens the help."""
+    """The window itself. ``variable`` holds the settings' text, ``change`` puts another in force, ``hint`` lays a grey value over a box, ``more`` opens the help, ``ask`` asks what a file holds."""
 
     def __init__(
         self, root: tk.Misc, geometry: str, variable: tk.StringVar, change: Callable[[str], None], hint: Callable, more: Callable[[], None],
+        ask: Callable[[], None],
     ) -> None:
         self.variable = variable
         self._change = change
@@ -187,6 +192,8 @@ class SettingsWindow:
         foot.grid(row=1, column=0, columnspan=2, sticky="ew")
         self.all_defaults = ttk.Button(foot, text=ALL_DEFAULTS_LABEL, command=self.reset)
         self.all_defaults.pack(side="left")
+        self.reader = ttk.Button(foot, text=READER_LABEL, command=ask)
+        self.reader.pack(side="left", padx=(6, 0))
         ttk.Button(foot, text="Close", command=self.close).pack(side="right")
         ttk.Button(foot, text="More", command=more).pack(side="right", padx=(0, 6))
 

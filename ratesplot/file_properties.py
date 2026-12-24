@@ -97,7 +97,7 @@ def command_line(config: PlotConfig) -> str:
     and a hidden watermark's words are hidden. What governs only the run
     (--save, --auto-refresh, the read-out) is no part of the chart either.
     """
-    drawn = replace(config.saved_with(()), save=None, remember=None, version=None, hover=True, auto_refresh=False, auto_refresh_minutes=None)
+    drawn = replace(config.saved_with(()), save=None, about_file=None, remember=None, version=None, hover=True, auto_refresh=False, auto_refresh_minutes=None)
     payloads, flags = choices_from_config(drawn)
     for name, date in (("start", drawn.start), ("end", drawn.end)):
         if date is not None:

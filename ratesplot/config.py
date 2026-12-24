@@ -3723,6 +3723,9 @@ class PlotConfig:
     # --save:FILE (batch 11.1): write the charts to FILE, the format by its
     # extension, and open no window (cli.save_charts).
     save: str | None = None
+    # --about-file:FILE (batch 55): print what a saved file holds and end the
+    # run, nothing drawn (cli.main, file_reader).
+    about_file: str | None = None
     # --settings:NAME=VALUE,... (batch 55): the program's own rules that are
     # changed, and to what, as shown (``settings.parse_settings``); none, each
     # at its default. ``setting`` gives the value in force of any of them.

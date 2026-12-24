@@ -374,6 +374,15 @@ def main(argv: list[str] | None = None) -> None:
     except ValueError as exc:
         parser.error(str(exc))
 
+    if config.about_file is not None:
+        from .file_reader import told
+
+        try:
+            print(told(config.about_file, export.SavedFiles().write))
+        except ValueError as unread:  # no such file, or none this reads
+            print(unread)
+            sys.exit(1)
+        return
     if config.version or config.save is not None:
         from .version import version_text  # the window's and the page's text (batch 11.7)
 
