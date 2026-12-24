@@ -48,8 +48,9 @@ Offline, in seconds:
   made-up pages: six requests a run at most, eight seconds between two, the rest
   left for the next run; each figure read where the Bank gives it, the budget's
   estimate left out; nothing asked while nothing is due; a new edition of the
-  Handbook asked for on a Monday from July on; a refusal ending the run, a cell
-  that is not a figure failing its table alone, their files left as they were.
+  Handbook asked for on a Monday from July on; a refusal ending the run and
+  failing the series asked for, a cell that is not a figure failing its table
+  alone, their files left as they were.
 
 The live checks: ``tools/check_sources.py`` draws through the bake and its
 recent part; ``tools/check_drawn_values.py`` checks every drawn value against
@@ -758,8 +759,12 @@ def check_rbi(folder: Path) -> None:
         check("a new edition: its list not asked for before July, nor but on a Monday", not any(rbi_data.HANDBOOK_LIST in asked for asked in quiet.values()), quiet)
         bank.refuses_from = 1
         made, asked, said = run(pd.Timestamp("2027-07-05"))
-        check("a refusal ends the run: one request, taken as no with a line, no failure, every file as it was",
-              len(asked) == 1 and not made and "refused the request (418): taken as no" in said and files() == before, (len(asked), said))
+        check("a refusal ends the run: one request, every file as it was",
+              len(asked) == 1 and "Nothing more is asked of it in this run" in said and files() == before, (len(asked), said))
+        check("... and is seen: the series asked for fails, which marks the daily job's run failed, saying what to do",
+              [(result.code, result.written, result.error) for result in made] == [
+                  (in_data.RBI_REPO_RATE, False, "the Reserve Bank of India refused the request (418): taken as no; take 'rbi' out of tools/rebake.py's LIVE_BAKES")],
+              [(result.code, result.error) for result in made])
         bank.refuses_from, bank.odd_cell = None, "12 345 p"
         held = {code: baked.read_series("rbi", code) for code in (in_data.RBI_REPO_RATE, in_data.RBI_HOUSING_LOANS)}
         for code, last in ((in_data.RBI_REPO_RATE, "2027-06-25"), (in_data.RBI_HOUSING_LOANS, "2027-05-01")):  # up to date, so that the Handbook alone is due

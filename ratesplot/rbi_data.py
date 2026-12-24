@@ -13,10 +13,12 @@ Bank gives it, crore as rupees (ten million) and nothing else changed.
 
 How it is asked (``Asker``): python-requests' own headers, one request at a
 time, ``SPACING_SECONDS`` between two, ``REQUESTS_A_RUN`` a run at most; what
-is left is asked by the next run. A refusal (``http.REFUSALS``) is taken as no: the
-run asks nothing more and every file stays as it was, with a line saying so. A
-page that is not as this module knows it, a cell that is not a figure or a
-mark for none among them, raises: no cell is guessed.
+is left is asked by the next run. A refusal (``http.REFUSALS``) is taken as no:
+the run asks nothing more, by this way or another, every file not read yet stays
+as it was, and the series asked for fail, so that the daily job's run is marked
+failed and someone takes the Bank out of it. A page that is not as this module
+knows it, a cell that is not a figure or a mark for none among them, raises: no
+cell is guessed.
 
 What is read, each under the name of its baked file (``in_data.RBI_...``):
 

@@ -4438,9 +4438,12 @@ def bake_rbi_history(
       older than the edition it names.
 
     Each file keeps what it had, the newest edition's figures in their
-    place where it gives them. Only the series read are returned; a refusal is
-    taken as no, with a line, every file left as it was, and is no failure
-    of the run; a page that cannot be read is one, of its series. ``folder``
+    place where it gives them. Only the series asked for are returned. A
+    refusal is taken as no: nothing more is asked in the run, their files stay
+    as they were, and the series being asked for fail, saying what to do, so
+    that the daily job's run is marked failed and GitHub's e-mail goes out: the
+    figures would otherwise stop with nobody told, and the Bank be asked again
+    every day. A page that cannot be read fails its series too. ``folder``
     and ``accept_withdrawn`` as every live source's; ``ask`` and ``today`` for
     the harnesses.
     """
@@ -4473,7 +4476,8 @@ def bake_rbi_history(
         except rbi_data.NotYet as exc:
             print(f"  {', '.join(codes)}: {exc}.")
         except SourceRefused as exc:
-            print(f"  {exc}: taken as no. Nothing more is asked of it in this run, and its files not read yet are left as they were.")
+            print(f"  {exc}. Nothing more is asked of it in this run.")
+            read.update(dict.fromkeys(codes, f"{exc}: taken as no; take 'rbi' out of tools/rebake.py's LIVE_BAKES"))
         except Exception as exc:
             read.update(dict.fromkeys(codes, str(exc) or type(exc).__name__))
 
@@ -4553,7 +4557,7 @@ def bake_rbi_history(
 
     if left:
         print(f"  {len(ask.asked)} requests made: the rest of {', '.join(left)} is left for the next run.")
-    elif not read and not ask.refused:
+    elif not read:
         print("  nothing due.")
     titles = {code: title for code, (_publication, title, _dated) in _RBI_TITLES.items() if code in read}
     return _bake_live_series(RBI_BAKED_SOURCE, titles, download, comment, folder, accept_withdrawn)

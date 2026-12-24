@@ -1993,7 +1993,7 @@ def metals_get(
 
 
 class SourceRefused(ValueError):
-    """A source refused the program's request: taken as no, never asked again in the run nor another way (``rbi_get``)."""
+    """A source refused the program's request: taken as no, nothing more asked of it in the run nor another way (``rbi_get``); the bake fails the series asked for, so that it is seen (``bake.bake_rbi_history``)."""
 
 
 # The answers taken as a refusal: the Reserve Bank of India's 418 "Unauthorised Access" (its robots.txt, 2026-12-24), and
