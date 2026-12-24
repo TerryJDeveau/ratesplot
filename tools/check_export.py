@@ -17,7 +17,8 @@ the page and ``--save`` draw it. For each chart:
 * the units row: the consumer price index's (batch 13.4) "index, <its
   base>", on its own axis or the right axis's, and no other curve's; on the
   comparison chart "index, <a date> = 100", the first date every nation's
-  index has a value, each 100 on it;
+  index has a value, each 100 on it; an amount's there by the comparison's
+  own -r, -p and --constant (``COMPARED_UNITS``), not the nations';
 * the CSV read back: every value to 15 significant digits, every blank where
   the chart has no line.
 
@@ -64,7 +65,7 @@ import synthetic_sources  # noqa: E402
 from regress_charts import CASES, PINNED_END, install_disk_cache  # noqa: E402
 
 from ratesplot import cli, export, http  # noqa: E402
-from ratesplot.compare import CHARTS, build_chart  # noqa: E402
+from ratesplot.compare import CHART, CHARTS, build_chart  # noqa: E402
 from ratesplot.config import COMPARE_KEY, COMPARE_TAB_TITLE, POPULATION_LABEL, PRICE_INDEX_ADJUSTED_LABEL, PRICE_INDEX_BASES, PRICE_INDEX_LABEL, nation_by_key  # noqa: E402
 from ratesplot.console import this_thread_output_to  # noqa: E402
 from ratesplot.plotting import resolve_start  # noqa: E402
@@ -89,6 +90,13 @@ DEFAULT_CASES = (
     "in_rates",  # the Reserve Bank of India's figures, acknowledged in the second row (decision 264)
     "cmp_cpi_nl",  # the price indexes compared, rebased where the Netherlands' begins, after Start
 )
+# The comparison chart under its own -r, -p and --constant (batch 51.2), and the unit its amounts are exported in.
+COMPARED_UNITS = {
+    "cmp_debt_own_r_reg": "% of TTM GDP",
+    "cmp_gdp_eur_own_pc": "€ per person",
+    "cmp_cur_own_pc_con": "US$ per person at 2026-09 prices",
+    "cmp_debt_pc_own_total": "US$",  # the nations' charts per person, the comparison not
+}
 # --save is run from the command line on these: two nations, four with their own levels, then two and the comparison chart.
 SAVE_CASES = ("default", "nat_levels", "cmp_cpi_nl")
 OUT = ROOT / "out" / "check_export"
@@ -168,8 +176,10 @@ def check_chart(check, label: str, figure, config, key: str) -> None:
         if key == COMPARE_KEY:
             date, values = next((date, values) for date, values in zip(data.dates, data.values) if None not in values)
             index_unit = f"index, {date:%Y-%m-%d} = 100"
+            # To 5 digits: a curve with no point of its own there is rebased by the straight line between two points and
+            # exported by the logarithm's, as its axis draws it.
             check(f"{label}: every index 100 on {date:%Y-%m-%d}, the first date each has a value",
-                  all(math.isclose(value, 100.0, rel_tol=1e-9) for value in values), values)
+                  all(math.isclose(value, 100.0, rel_tol=1e-5) for value in values), values)
         else:
             index_unit = f"index, {PRICE_INDEX_BASES[key]}"
         units = list(zip(data.names, data.units))
@@ -298,6 +308,15 @@ def check_version_saved(check) -> None:
           printed.getvalue() == f"RatesPlot {version_text()}\n" and sorted(path.name for path in folder.iterdir()) == before, printed.getvalue())
 
 
+def check_compared_units(check, name: str) -> None:
+    """The comparison chart of case ``name`` alone, its amounts' unit the one its own -r, -p and --constant give (``COMPARED_UNITS``)."""
+    with this_thread_output_to(None):
+        config = resolve_start(cli.parse_args(["--no-gui", PINNED_END, *CASES[name]]))
+        figure = build_chart(CHART, config)
+    data = export.chart_data(figure, config.for_nation(COMPARE_KEY), COMPARE_KEY)
+    check(f"{name}: each of its {len(data.names)} curves in {COMPARED_UNITS[name]!r}", set(data.units) == {COMPARED_UNITS[name]}, data.units)
+
+
 def check_acknowledged(check) -> None:
     """India's chart of the Reserve Bank's figures or of none, and the comparison, by the curves they hold alone."""
     amounts, rates = "amounts", export.YIELD_AXIS
@@ -346,6 +365,9 @@ def main(argv: list[str]) -> int:
         print(f"-- --save on {name}: {' '.join(CASES[name]) or '(the defaults)'}")
         check_save(check, name)
     if not args.cases:
+        print("-- the comparison's amounts under its own -r, -p and --constant")
+        for name in COMPARED_UNITS:
+            check_compared_units(check, name)
         print("-- the Reserve Bank of India acknowledged where its figures are, and not elsewhere (decision 264)")
         check_acknowledged(check)
         print("-- the version in the saved data")

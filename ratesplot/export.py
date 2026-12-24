@@ -57,7 +57,7 @@ from matplotlib.lines import Line2D
 from matplotlib.text import Text
 
 from .axes import MULTIPLE_SCALE, NOTHING_LEFT, as_plain
-from .config import COMPARE_KEY, IN, MASTER_SYMBOLS, METAL_NAMES, PlotConfig, compare_kind, nation_by_key, unit_words
+from .config import COMPARE_KEY, IN, MASTER_SYMBOLS, METAL_NAMES, PlotConfig, compare_kind, nation_by_key, unit_words, with_compared_units
 from .version import version_text
 
 # The file's extension -> matplotlib's format name.
@@ -318,6 +318,8 @@ def _acknowledged(curves: Iterable[tuple[str, str]], config: PlotConfig, nation_
 
 def chart_data(figure: Figure, config: PlotConfig, nation_key: str) -> ChartData:
     """Return the data ``figure`` shows (see the module docstring); ``config`` is the nation's own (``for_nation``)."""
+    if nation_key == COMPARE_KEY:
+        config = with_compared_units(config)  # its own -r and -p name its amounts' unit, not the nations'
     curves = _pieces(figure)
     start, end = (mdates.date2num(pd.Timestamp(value).to_pydatetime()) for value in (config.start, config.end))
     days = np.unique(np.concatenate([piece.x for pieces in curves.values() for piece in pieces] or [np.empty(0)]))

@@ -180,7 +180,6 @@ from .config import (
     MACRO_PLOT_STYLES,
     MADE_UP_TERMS,
     MARKET_TIMEZONE,
-    NATION_UNIT_FIELDS,
     PROJECTION_ALPHA,
     PROJECTION_KEY_COLOR,
     PAYMENTS_BALANCE_LABELS,
@@ -210,6 +209,7 @@ from .config import (
     XAG,
     XAU,
     rate_label,
+    with_compared_units,
 )
 from .export import DENSITY_AXIS, FX_AXIS_PREFIX, INDEX_AXIS_PREFIX, YIELD_AXIS, mark_amounts_currency, mark_dates_only, mark_price_base, mark_series, series_of
 from .frames import filter_to_date_range
@@ -377,17 +377,6 @@ def solo_config(config: PlotConfig) -> PlotConfig:
         macro_bottom_currency=None,
         macro_top_currency=None,
     )
-
-
-def with_compared_units(config: PlotConfig) -> PlotConfig:
-    """``config`` with the comparison's own -r, -p and --constant in the nations' fields (batch 51.2, decision 199).
-
-    The Compare tab's own As % of GDP, Per capita and Inflation adjusted, the nations' where none is given
-    (``PlotConfig.compare_units``): the comparison then reads the three fields as it did when they were the
-    nations' alone, so a line from before 9.24 draws as it did.
-    """
-    units = dict(zip(NATION_UNIT_FIELDS, config.compare_units))
-    return config if all(getattr(config, name) == value for name, value in units.items()) else replace(config, **units)
 
 
 def compared_currency(config: PlotConfig) -> str | None:
