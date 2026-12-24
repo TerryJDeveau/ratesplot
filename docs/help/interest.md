@@ -46,6 +46,15 @@ By fiscal year, April to March, each year's sum drawn at its last day, 31 March,
 
 The IMF lists general government for India without a figure.
 
+## China
+
+By year: each year's sum drawn at its last day as the twelve months to it. Two budgets pay the interest: the general budgets, central and local, and for local governments' special debt their funds' budgets.
+
+- **From 2018: the central and local governments together.** The interest the general budgets pay, the cost of issuing the debt in it (0.6 % of it in 2025), and the interest on special debt: CN¥0.92 trillion in 2018, CN¥2.32 trillion in 2025, 1.7 % of GDP. 2018 is the first year the ministry gives the interest on special debt, in the yearly note with its final accounts ([2025's](http://yss.mof.gov.cn/2025zyjs/202607/t20260715_3993576.htm)).
+- **2005 to 2018: the general budgets' interest alone.** CN¥85 billion in 2005, CN¥746 billion in 2018. Less than the whole, so a curve of its own, dotted, "TTM General Budget Interest (pre-2018)", not scaled: in 2018 the whole was 1.23 times it.
+- **The general budgets' figures** are the IMF's to 2021 (its Government Finance Statistics, interest payable, [the series](https://api.imf.org/external/sdmx/2.1/data/IMF.STA,GFS_SOO/CHN.S1311B+S1313MIXED.G2M.G24_T.XDC.A)), and from 2022 the same two lines of the same accounts in the China Statistical Yearbook, table 7-3 ([2026's](https://www.stats.gov.cn/sj/ndsj/2026/html/C07-03.jpg)), typed in once a year: for 2021 the two agree to the yearbook's last figure.
+- **Left out:** the interest three central funds pay on the special treasury bonds of 2007, 2020 and 2024 (about CN¥78 billion in 2024, by the funds' names), 3.5 % of the whole.
+
 ## How the program keeps these figures
 
 Each source's figures are kept in the program as the source published them. A job on GitHub asks every live source each day and adds the new figures; a revision of older ones waits for review before it is taken. When a chart is drawn, the program takes only the newest figures from each source and draws the older ones from what it holds: those from 24 months before the last figure it holds where the source revises its figures (GDP, debt, interest, population and the mortgage rates from surveys), from two months before where it doesn't (the yields, and the rates that are set or traded). If a source doesn't answer, the chart is drawn from what the program holds, with a warning naming the source and its last date. Statistics Canada is checked once a day: on a day it doesn't answer, it is asked nothing more until the next day in Ottawa, and where another source publishes the same figures (the consumer price index at the Bank of Canada, GDP in the IMF's copy at FRED, interest, consolidated and federal, at the IMF itself), that source's newer figures follow Statistics Canada's last, and the warning names them. The sources that have stopped (Statistics Canada's old tables, Historical Statistics of Canada, the Bank of Canada's historical tables, the Bank of England's dataset, and the series the Federal Reserve, the Bundesbank and the ECB no longer update) are kept as they were last published, and asked nothing.

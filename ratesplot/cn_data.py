@@ -214,7 +214,7 @@ def mofcn_series(code: str) -> pd.Series:
 
     A yield's days since the bake of this copy of the program are the daily
     job's, read from GitHub (``baked.newest_bake``): a day's curve is there
-    from the second morning after it, UTC.
+    from the next morning, UTC.
     """
     if code in MOFCN_YIELD_SERIES.values():
         values = newest_bake(MOFCN_BAKED_SOURCE, code, f"China's Ministry of Finance {code}", PUBLISHED_BAKE_OF.format(what="China's bond yields"),
