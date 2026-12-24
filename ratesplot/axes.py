@@ -5,6 +5,7 @@ from __future__ import annotations
 import bisect
 import functools
 import math
+import re
 import warnings
 from typing import Callable, Iterable, NamedTuple, Sequence
 
@@ -33,10 +34,37 @@ from .config import (
     CountryMetadata,
     PlotConfig,
     nation_by_key,
+    METAL_NAMES,
+    SYMBOLS_AFTER,
 )
 
 # Largest-first so the first matching scale wins; the last, no suffix, below a thousand.
 _CURRENCY_SCALES = ((1e12, "T"), (1e9, "B"), (1e6, "M"), (1e3, "K"), (1.0, ""))
+
+
+# Gold's and silver's names, where a text drawn on a chart names one.
+_METAL_WORDS = re.compile(rf"\b({'|'.join(METAL_NAMES.values())})\b")
+
+
+def in_italics(text: str, *, bold: bool = False) -> str:
+    """``text`` as a chart draws it: gold's and silver's names in italics (decision 243; Terry, 2026-12-22: "I also want them built that way in the app text labels"), the rest as it is.
+
+    Every label is plain text in the program, in its log and in what it
+    exports; a title, an axis label or a legend's entry passes here as it is
+    drawn. matplotlib mixes styles within a text only through its mathtext,
+    in which any other "$" is escaped. ``bold`` for a title.
+    """
+    if not _METAL_WORDS.search(text):
+        return text
+    style = "mathbfit" if bold else "mathit"
+    return _METAL_WORDS.sub(lambda found: rf"$\{style}{{{found.group(1)}}}$", text.replace("$", r"\$"))
+
+
+def as_plain(text: str) -> str:
+    """A text ``in_italics`` made, as it was: for what reads a chart's texts back (Export chart's title)."""
+    if "$\\math" not in text:
+        return text
+    return re.sub(r"\$\\math(?:it|bfit)\{(\w+)\}\$", r"\1", text).replace(r"\$", "$")
 
 
 def format_currency(value: float, prefix: str = "$") -> str:
@@ -53,6 +81,8 @@ def format_currency(value: float, prefix: str = "$") -> str:
     ``"$1.04e-06"``: a day's change of a debt per person in 1867). Below zero,
     its size with a hyphen first (``"-$5B"``).
     """
+    if prefix in SYMBOLS_AFTER:  # a troy ounce's stands after the amount: "10.7B oz" (54.14)
+        return f"{format_currency(value, '')} {prefix}"
     if value < 0:
         return "-" + format_currency(-value, prefix)
     index = next((i for i, (scale, _suffix) in enumerate(_CURRENCY_SCALES) if value >= scale), len(_CURRENCY_SCALES) - 1)
@@ -304,7 +334,7 @@ def configure_yield_axis(ax: Axes, *, font_scale: float, label: str = YIELD_AXIS
     default step set also allows 1.5, 2.5, 3, 4, 6 and 8, which produce ticks
     like 0.6, 1.2, 1.8 … that skip the integers.)
     """
-    ax.set_ylabel(label, fontsize=LABEL_FS * font_scale, labelpad=AXIS_LABEL_PAD_PT * font_scale)
+    ax.set_ylabel(in_italics(label), fontsize=LABEL_FS * font_scale, labelpad=AXIS_LABEL_PAD_PT * font_scale)
     ax.set_yscale("linear")
     ax.yaxis.set_major_locator(ticker.MaxNLocator(nbins=12, steps=[1, 2, 5, 10], prune=None))
     ax.yaxis.set_minor_locator(ticker.AutoMinorLocator(2))
@@ -324,7 +354,7 @@ def configure_macro_axis(ax: Axes, metadata: CountryMetadata, config: PlotConfig
     font_scale = config.font_scale
     tick_fs = TICK_FS * font_scale
     ax.set_ylabel(
-        metadata.macro_axis_label(config), fontsize=LABEL_FS * font_scale, labelpad=AXIS_LABEL_PAD_PT * font_scale
+        in_italics(metadata.macro_axis_label(config)), fontsize=LABEL_FS * font_scale, labelpad=AXIS_LABEL_PAD_PT * font_scale
     )
     ax.set_yscale("log")
     # Labelled major ticks are chosen for even spacing (see LogNiceLocator);
@@ -348,7 +378,8 @@ class ExtraAxis(NamedTuple):
     """An extra axis and its curve's unit (the consumer price index, batch 13.4; the population, 13.5; each its own, 14.1): the axis, its label, how its ticks are written, and the least room above and below its curves (``_log_padded_limits``).
 
     ``linear``: an axis of changes, which fall as well as rise (--ttm on a
-    nation's chart, batch 54.17), in place of a log one.
+    nation's chart, batch 54.17), in place of a log one. ``limits``: a
+    metal's own Bottom and Top (54.14), None where the axis fits its curves.
     """
 
     axes: Axes
@@ -356,6 +387,7 @@ class ExtraAxis(NamedTuple):
     tick_format: Callable[[float], str]
     min_pad_decades: float = MACRO_MIN_PAD_DECADES
     linear: bool = False
+    limits: tuple[float | None, float | None] = (None, None)
 
 
 def configure_extra_axis(ax: Axes, config: PlotConfig, extra: ExtraAxis) -> None:
@@ -371,7 +403,7 @@ def configure_extra_axis(ax: Axes, config: PlotConfig, extra: ExtraAxis) -> None
         ax.yaxis.set_major_formatter(ticker.FuncFormatter(lambda value, _pos: extra.tick_format(value)))
         return
     tick_fs = TICK_FS * font_scale
-    ax.set_ylabel(extra.label, fontsize=LABEL_FS * font_scale, labelpad=AXIS_LABEL_PAD_PT * font_scale)
+    ax.set_ylabel(in_italics(extra.label), fontsize=LABEL_FS * font_scale, labelpad=AXIS_LABEL_PAD_PT * font_scale)
     ax.set_yscale("log")
     major = LogNiceLocator(tick_fs)
     ax.yaxis.set_major_locator(major)
@@ -397,7 +429,9 @@ def set_extra_ylim(extra: ExtraAxis) -> None:
     """Pad the extra curve's range logarithmically, as the macro axis's (batch 13.4), by the extra axis's own least; Top and Bottom are the macro axis's alone."""
     limits = _linear_padded_limits(extra.axes) if extra.linear else _log_padded_limits(extra.axes, extra.min_pad_decades)
     if limits is not None:
-        extra.axes.set_ylim(*limits)
+        # A metal's own Bottom and Top (54.14), where given and one leaves the other end below or above it.
+        own = tuple(auto if given is None else given for given, auto in zip(extra.limits, limits))
+        extra.axes.set_ylim(*(own if own[0] < own[1] else limits))
 
 
 def _linear_padded_limits(ax: Axes) -> tuple[float, float] | None:

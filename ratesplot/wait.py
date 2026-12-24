@@ -131,6 +131,10 @@ _STARTING_HOST_SECONDS = {
     # Norway's table (0.6 s and 1.3 s when it was added, 2026-12-15).
     "stats.bis.org": 1.3,
     "data.ssb.no": 2.2,
+    # Gold's and silver's (54.14), measured 2026-12-23.
+    "api.frankfurter.dev": 0.5,
+    "api.gold-api.com": 0.5,
+    "api.nbp.pl": 0.6,
     # The daily bake of FRED's series, which the web page reads there (9.48): the median of 71 files, 2026-12-22.
     GITHUB_RAW_HOST: 0.1,
 }
@@ -157,6 +161,9 @@ _STARTING_ASKED = {
     "ie": {"fred.stlouisfed.org": 1, "data-api.ecb.europa.eu": 1, "ec.europa.eu": 1},
     "dk": {"api.statbank.dk": 1, "ec.europa.eu": 2},
     "no": {"fred.stlouisfed.org": 1, "stats.bis.org": 1, "data.ssb.no": 1, "ec.europa.eu": 1},
+    # Each metal's price since the bake (54.14), and the exchange rates of the three nations ticked at first.
+    "xau": {"api.frankfurter.dev": 1, "fred.stlouisfed.org": 2, "www.bankofcanada.ca": 1},
+    "xag": {"api.frankfurter.dev": 1, "fred.stlouisfed.org": 2, "www.bankofcanada.ca": 1},
 }
 # The hosts whose starting count is one series the nations share: the ECB's main refinancing rate, the euro nations'
 # policy rate, asked by each of them and answered once, the others from its download (2026-12-22, the case ``all``:

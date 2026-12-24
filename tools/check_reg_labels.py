@@ -46,6 +46,7 @@ TOOLS = Path(__file__).resolve().parent
 ROOT = TOOLS.parent
 sys.path.insert(0, str(TOOLS))
 import regress_charts  # noqa: E402  (this tool's own copy: the cases and the cache, whatever tree is drawn)
+import side_by_side  # noqa: E402
 
 RATE_TEXT = re.compile(r"^(?:[+\N{MINUS SIGN}]\d+\.\d|0\.0)%(?:/yr)?$")  # under a month with no "/yr" (54.28)
 BAND_LABEL = "_regression"
@@ -176,6 +177,8 @@ def main(argv: list[str]) -> int:
     source.add_argument("--commit", help="draw from this git revision (exported, working tree untouched)")
     source.add_argument("--root", type=Path, help="draw from this project tree")
     parser.add_argument("--only", help="comma-separated case names (default: every case with --reg)")
+    parser.add_argument("--cache", type=Path, help="download cache folder (default out/download_cache)")
+    parser.add_argument("--part", help="I/N: every Nth case from the Ith (tools/side_by_side.py)")
     parser.add_argument("--json", type=Path, help="write the counts here")
     parser.add_argument("--compare", type=Path, help="an earlier --json file to set beside these counts")
     args = parser.parse_args(argv)
@@ -185,13 +188,14 @@ def main(argv: list[str]) -> int:
         if args.only
         else {name: case for name, case in regress_charts.CASES.items() if any(token.startswith("--reg") for token in case)}
     )
+    cases = {name: cases[name] for name in side_by_side.part_of(list(cases), args.part)}
     tree = regress_charts.export_commit(args.commit) if args.commit else (args.root.resolve() if args.root else ROOT)
     sys.path.insert(0, str(tree))
     http = importlib.import_module("ratesplot.http")
     plotting = importlib.import_module("ratesplot.plotting")
     occupancy = importlib.import_module("ratesplot.occupancy")
     cli = importlib.import_module("ratesplot.cli")
-    regress_charts.install_disk_cache(http, ROOT / "out" / "download_cache")
+    regress_charts.install_disk_cache(http, args.cache or ROOT / "out" / "download_cache")
     earlier = json.loads(args.compare.read_text()) if args.compare else {}
 
     results: dict[str, dict] = {}

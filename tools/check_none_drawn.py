@@ -40,7 +40,7 @@ import pandas as pd  # noqa: E402
 
 from ratesplot import frontend, plotting, rates  # noqa: E402
 from ratesplot.cli import sort_tokens  # noqa: E402
-from ratesplot.config import MADE_UP_TERMS, NATIONS, SEASONALLY_ADJUSTED_NATIONS, nation_by_key  # noqa: E402
+from ratesplot.config import MADE_UP_TERMS, SEASONALLY_ADJUSTED_NATIONS, TRUE_NATIONS, nation_by_key  # noqa: E402
 from ratesplot.options import config_from_choices, drawn_config  # noqa: E402
 
 NONE_AT_ALL = {"jp", "au"}  # the nations with no mortgage rate on a host the program asks (54.19)
@@ -65,7 +65,7 @@ def said(line: list[str], key: str) -> tuple[str, int]:
 
 def check_spreads(codes: dict[str, str]) -> None:
     """54.26: no warning of spreads for a nation that can have none."""
-    terms = {nation.key: [term for term in nation.yield_terms if term not in MADE_UP_TERMS] for nation in NATIONS}
+    terms = {nation.key: [term for term in nation.yield_terms if term not in MADE_UP_TERMS] for nation in TRUE_NATIONS}
     warned = {}
     for key in codes:
         # A list of none of its own pairs, as a list for every chart leaves it (Spain has no 2-year; none a 1-month 20-year pair of these).
@@ -118,7 +118,7 @@ def main() -> int:
         values=pd.Series([1.0]), first=pd.Timestamp("2000-01-01"), label=f"{country} {term}")
     rates.with_followed = lambda country, term, curve, *_args: curve
     try:
-        codes = {nation.key: nation.codes[0] for nation in NATIONS}
+        codes = {nation.key: nation.codes[0] for nation in TRUE_NATIONS}
         factory = {key: said([f"--na:{code}"], key) for key, code in codes.items()}
         check("54.35: the factory settings, each of the fifteen nations: no warning of a mortgage rate",
               len(factory) == 15 and not any(text for text, _count in factory.values()),

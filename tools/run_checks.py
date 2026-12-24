@@ -28,13 +28,18 @@ import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-SMALL = "units de_parsers wait requests projections export last_good baked coverage ecb none_drawn land right_axis".split()
-DRAWN, PAGE, PAGE_CHARTS, WINDOW, REAL, MADE_UP, TRIPS = 4, 6, 4, 8, 8, 6, 3  # parts of each
+SMALL = "units de_parsers wait requests projections export last_good baked coverage ecb none_drawn land right_axis metals".split()
+DRAWN, PAGE, PAGE_CHARTS, WINDOW, REAL, MADE_UP, TRIPS, LABELS = 4, 6, 4, 8, 8, 6, 3, 4  # parts of each
 
 
 def jobs(log: Path, main: str, cli_before: Path | None, cache: Path, against: Path | None) -> list[tuple[str, int, str | None, list[str]]]:
     """(name, slots, the job it waits for (ending in _: every other job so begun), command), the longest chains first."""
-    found = [*((f"gui_{i}", 1, None, ["verify_gui.py", "--place", "+988+-3800", "--cache", str(cache), "--part", f"{i}/{WINDOW}"])
+    # The two pools first, on a machine still empty (they waited for eight free slots at the end until 10.0), then the
+    # drawn values, whose sources can be slow.
+    found = [("help", 8, None, ["check_help.py"]), ("log_names", 8, None, ["check_log_names.py"]),
+             *((f"drawn_{i}", 1, None, ["check_drawn_values.py", "--cache", f"{log}/drawn_cache", "--part", f"{i}/{DRAWN}"])
+               for i in range(1, DRAWN + 1)),
+             *((f"gui_{i}", 1, None, ["verify_gui.py", "--place", "+988+-3800", "--cache", str(cache), "--part", f"{i}/{WINDOW}"])
                 for i in range(1, WINDOW + 1)),
              ("gui_alone", 1, "gui_", ["verify_gui.py", "--place", "+988+-3800", "--cache", str(cache), "--only", "window", "--group", "wheel,batch35"]),
              *((f"web_page_{i}", 1, None, ["verify_web.py", "--only", "page", "--cache", str(cache), "--part", f"{i}/{PAGE}"]) for i in range(1, PAGE + 1)),
@@ -57,14 +62,14 @@ def jobs(log: Path, main: str, cli_before: Path | None, cache: Path, against: Pa
                        f"{log}/after", "--part", f"{i}/{REAL}"]))
     found += [(f"web_charts_{i}", 1, None, ["verify_web.py", "--only", "charts", "--cache", str(cache), "--part", f"{i}/{PAGE_CHARTS}"])
               for i in range(1, PAGE_CHARTS + 1)]
-    found += [(f"drawn_{i}", 1, None, ["check_drawn_values.py", "--cache", f"{log}/drawn_cache", "--part", f"{i}/{DRAWN}"])
-              for i in range(1, DRAWN + 1)]
     found.append(("cli", 1, None, ["verify_cli.py", f"{log}/cli_after.txt", *(["--compare", str(cli_before)] if cli_before else [])]))
     found += [(f"round_trip_{i}", 1, None, ["check_round_trip.py", "--part", f"{i}/{TRIPS}"]) for i in range(1, TRIPS + 1)]
     found += [(name, 1, None, [f"check_{name}.py"]) for name in SMALL]
     found.append(("fx_after", 1, None, ["check_fx_after_fred.py"]))
-    found.append(("help", 8, None, ["check_help.py"]))  # a pool of ten processes of its own
-    found.append(("log_names", 8, None, ["check_log_names.py"]))  # a pool of eight
+    # The labels at the lines' ends and on the regression segments, in parts by their cases, and the segments' own rules.
+    found += [(f"{name}_{i}", 1, None, [f"check_{name}.py", "--cache", str(cache), "--part", f"{i}/{LABELS}"])
+              for name in ("end_labels", "reg_labels") for i in range(1, LABELS + 1)]
+    found += [("regression", 1, None, ["check_regression.py"]), ("refresh", 1, None, ["check_refresh.py"])]
     return found
 
 

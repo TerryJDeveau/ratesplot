@@ -24,7 +24,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from ratesplot.cli import parse_args  # noqa: E402
-from ratesplot.config import NATIONS  # noqa: E402
+from ratesplot.config import TRUE_NATIONS  # noqa: E402
 from ratesplot.plotting import _COVERAGE_MEASURES, inputs_earliest  # noqa: E402
 
 _WORDS = [word for word, _field in _COVERAGE_MEASURES]
@@ -52,9 +52,9 @@ def main() -> int:
         "interest": [yields, "--interest"],
         "relative": [yields, "-r", "--debt", "--interest"],
     }
-    nations = ",".join(nation.codes[0] for nation in NATIONS)
+    nations = ",".join(nation.codes[0] for nation in TRUE_NATIONS)
     configs = {label: parse_args(["--nations:" + nations, "-s:1600", *tokens]) for label, tokens in lines.items()}
-    for nation in NATIONS:
+    for nation in TRUE_NATIONS:
         every = inputs_earliest(nation.key, configs["every"].for_nation(nation.key))
         named = set().union(*map(_named, every)) if every else set()
         check(f"{nation.name}, all three drawn: its debt and GDP named", {"debt", "gdp"} <= named, every)

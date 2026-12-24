@@ -158,6 +158,10 @@ from .config import (
     UK_MILLENNIUM_URL,
     US_ARCHIVE_BEGIN_MARKER,
     US_ARCHIVE_END_MARKER,
+    METAL_CODES,
+    METAL_NAMES,
+    RECENT_PART_REVISED,
+    USGS_SILVER_URL,
 )
 from .de_data import (
     BUNDESBANK_BAKED_SOURCE,
@@ -219,6 +223,20 @@ from .au_data import (
     sheets_download,
 )
 from .dk_data import CERTIFICATES_RATE, DESTR, DISCOUNT_RATE, PRE_DESTR, STATBANK_BAKED_SOURCE, STATBANK_RATES_TABLE, STATBANK_SERIES_READ, statbank_download
+from .metals import (
+    BOE_GOLD_SERIES,
+    FRANKFURTER_BAKED_SOURCE,
+    FRANKFURTER_FROM,
+    NBER_SILVER_SERIES,
+    UNSETTLED_DAYS,
+    USGS_BAKED_SOURCE,
+    USGS_SILVER_CODE,
+    WORLD_BANK_BAKED_SOURCE,
+    WORLD_BANK_COLUMNS,
+    frankfurter_download,
+    parse_usgs,
+    world_bank_download,
+)
 from .no_data import (
     BIS_BAKED_SOURCE,
     BIS_POLICY_CODE,
@@ -246,7 +264,7 @@ from .jp_data import (
     mof_download,
 )
 from .payments import US_MONTHLY_TRADE_SERIES, US_OLD_BALANCE_SERIES, US_OLD_PAYMENTS_SERIES, US_PAYMENTS_SERIES
-from .http import au_get, canadian_get, de_get, fetch_fred_csv, get_if_published, uk_get
+from .http import au_get, canadian_get, de_get, fetch_fred_csv, get_if_published, metals_get, uk_get
 from .latest import TREASURY_BAKED_SOURCE, TREASURY_DEBT_BAKED_FROM, TREASURY_DEBT_CODE, treasury_debt_download
 from .rates import (
     CDN_BANK_RATE_SERIES,
@@ -2780,6 +2798,7 @@ _BOE_SERIES_TITLES = {
     "IUMBV37": "quoted rate on a 3-year fixed-rate mortgage at 75% loan to value; monthly",
     "IUMBV42": "quoted rate on a 5-year fixed-rate mortgage at 75% loan to value; monthly",
     "IUMTLMV": "quoted standard variable mortgage rate; monthly",
+    BOE_GOLD_SERIES: "gold, the London afternoon price, U.S. dollars per troy ounce; daily, ended 2017-05-26",
     **{real_curve_code(column): f"real spot yield, {years} years, from the Bank's fitted curve of index-linked gilts; daily"
        for column, years in UK_REAL_TERMS.items()},
 }
@@ -2789,9 +2808,9 @@ _NO_DATES = pd.DatetimeIndex([])
 
 
 def boe_baked_codes() -> list[str]:
-    """Every Bank of England series the program reads: the yields (``uk_data``), Bank Rate, SONIA and the mortgage rates (``rates``) of its database; its real spot curve's yields, from its Yield curves page (batch 13.3)."""
+    """Every Bank of England series the program reads: the yields (``uk_data``), Bank Rate, SONIA and the mortgage rates (``rates``) of its database, gold's price to 2017 (``metals``); its real spot curve's yields, from its Yield curves page (batch 13.3)."""
     return sorted({
-        *UK_YIELD_SERIES.values(), UK_POLICY_SERIES, UK_MARKET_SERIES, *UK_MORTGAGE_SERIES.values(),
+        *UK_YIELD_SERIES.values(), UK_POLICY_SERIES, UK_MARKET_SERIES, *UK_MORTGAGE_SERIES.values(), BOE_GOLD_SERIES,
         *map(real_curve_code, UK_REAL_TERMS),
     })
 
@@ -3133,6 +3152,7 @@ _FRED_SERIES_TITLES = {
     "BOPM": "Imports of Goods, Services, and Income (DISCONTINUED); quarterly",
     "BOPXGS": "Exports of Goods and Services (DISCONTINUED); quarterly",
     "BOPMGS": "Imports of Goods and Services (DISCONTINUED); quarterly",
+    NBER_SILVER_SERIES: "Price of Silver for London, Great Britain (dollars per fine ounce; the NBER's, ended 1933); annual",
     "BOPBCA": "Balance on Current Account (DISCONTINUED); quarterly",
     # The euro area's nations after Germany (``euro_data``): the national consumer prices before 1996 (batch 14.3's
     # third stage) and the 10-year yield (its fourth; Portugal's from BPstat since 9.13, none on FRED), each read from
@@ -3155,7 +3175,7 @@ def fred_baked_codes() -> list[str]:
         *(code for pair in (*US_PAYMENTS_SERIES.values(), *US_OLD_PAYMENTS_SERIES.values()) for code in pair), US_OLD_BALANCE_SERIES,
         *US_MONTHLY_TRADE_SERIES,
         *(code for nation in EUROSTAT_NATIONS.values() for code in (nation.cpi_history_series, *nation.yield_series.values())),
-        JP_GDP_SERIES, JP_FACE_VALUE_DEBT_SERIES, JP_POPULATION_SERIES, AU_FACE_VALUE_DEBT_SERIES, AU_POPULATION_SERIES,
+        NBER_SILVER_SERIES, JP_GDP_SERIES, JP_FACE_VALUE_DEBT_SERIES, JP_POPULATION_SERIES, AU_FACE_VALUE_DEBT_SERIES, AU_POPULATION_SERIES,
     })
 
 
@@ -3944,6 +3964,110 @@ def bake_bis_history(folder: Path | None = None, *, accept_withdrawn: bool = Fal
 
     titles = {BIS_POLICY_CODE: "Central bank policy rates - Norway - Daily - End of period"}
     return _bake_live_series(BIS_BAKED_SOURCE, titles, lambda _code: bis_download(), comment, folder, accept_withdrawn)
+
+
+# How long the first bake waits between two of its requests to Frankfurter, which answered 429 (too many) to eleven in
+# three seconds (2026-12-23). The daily job makes two in all, a drawing one a metal.
+FRANKFURTER_SPACING_SECONDS = 5
+
+
+# Gold and silver (54.13, ``metals``): each metal's file under Frankfurter's name and the World Bank's.
+def frankfurter_baked_codes() -> list[str]:
+    """The names of Frankfurter's baked files: gold's and silver's codes."""
+    return list(METAL_CODES)
+
+
+def bake_frankfurter_history(folder: Path | None = None, *, accept_withdrawn: bool = False) -> list[SeriesBake]:
+    """Bake Frankfurter's daily gold and silver, in U.S. dollars, into ``ratesplot/data/frankfurter/`` (54.13).
+
+    As every live source is baked (``_bake_live_series``: ``folder``,
+    ``accept_withdrawn``, what is printed and returned), but asked only for
+    its last 24 months where a bake is there, the days before kept: the
+    whole of silver took 22 years' requests of up to 8 s each, and a long
+    span can time out (surveyed 2026-12-23). The first bake asks for it two
+    years at a time. The last ``metals.UNSETTLED_DAYS`` days are left out,
+    as Frankfurter still revises its newest.
+    """
+    print("Baking Frankfurter's gold and silver …")
+    settled = pd.Timestamp.today().normalize() - pd.Timedelta(days=UNSETTLED_DAYS)
+
+    def download(code: str) -> pd.Series:
+        held = baked.read_series(FRANKFURTER_BAKED_SOURCE, code)
+        start = FRANKFURTER_FROM[code] if held is None else max(held.index[-1] - RECENT_PART_REVISED, FRANKFURTER_FROM[code])
+        parts = [] if held is None else [held.loc[held.index < start]]
+        while start <= settled:
+            end = min(start + pd.DateOffset(years=2) - pd.Timedelta(days=1), settled)
+            if len(parts) > 1:
+                time.sleep(FRANKFURTER_SPACING_SECONDS)
+            parts.append(frankfurter_download(code, start, end))
+            start = end + pd.Timedelta(days=1)
+        return pd.concat(parts).rename(code)
+
+    def comment(code: str, title: str) -> str:
+        return (
+            f"Frankfurter (api.frankfurter.dev), {code} in USD: {title}.\n"
+            "Every weekday it gives, dated as it dates it, a day after the price's own (ratesplot.metals moves it back);\n"
+            f"its weekend days, which repeat Friday's, and its last {UNSETTLED_DAYS} days, still being revised, are left out.\n"
+            "Written by tools/bake_archives.py --only frankfurter (ratesplot.bake), read by ratesplot.baked;\n"
+            "not edited by hand."
+        )
+
+    titles = {code: f"{METAL_NAMES[code].lower()}, U.S. dollars per troy ounce, a blend of the daily rates of central banks" for code in METAL_CODES}
+    return _bake_live_series(FRANKFURTER_BAKED_SOURCE, titles, download, comment, folder, accept_withdrawn)
+
+
+def worldbank_baked_codes() -> list[str]:
+    """The names of the World Bank's baked files: gold's and silver's codes."""
+    return list(METAL_CODES)
+
+
+def bake_worldbank_history(folder: Path | None = None, *, accept_withdrawn: bool = False) -> list[SeriesBake]:
+    """Bake the World Bank's monthly gold and silver, whole, into ``ratesplot/data/worldbank/`` (54.13), as every live source is baked; its workbook is downloaded once for both."""
+    print("Baking the World Bank's gold and silver …")
+    try:
+        months: pd.DataFrame | Exception = world_bank_download()
+    except Exception as exc:
+        months = exc
+
+    def download(code: str) -> pd.Series:
+        if isinstance(months, Exception):
+            raise months
+        return months[code].dropna().rename(code)
+
+    def comment(code: str, title: str) -> str:
+        return (
+            f"World Bank Commodity Price Data (The Pink Sheet), monthly prices, {WORLD_BANK_COLUMNS[code]}: {title}.\n"
+            "Every month it gives, dated by the month's first day.\n"
+            "Written by tools/bake_archives.py --only worldbank (ratesplot.bake), read by ratesplot.baked;\n"
+            "not edited by hand."
+        )
+
+    titles = {code: "nominal U.S. dollars per troy ounce, the month's average" for code in METAL_CODES}
+    return _bake_live_series(WORLD_BANK_BAKED_SOURCE, titles, download, comment, folder, accept_withdrawn)
+
+
+def usgs_baked_codes() -> list[str]:
+    """The name of the U.S. Geological Survey's baked file: silver's yearly price."""
+    return [USGS_SILVER_CODE]
+
+
+def bake_usgs_history(folder: Path | None = None, *, accept_withdrawn: bool = False) -> list[SeriesBake]:
+    """Bake the U.S. Geological Survey's yearly silver, 1900 to 1959, into ``ratesplot/data/usgs/`` (54.13): a history that no longer changes, not in the daily job."""
+    print("Baking the U.S. Geological Survey's silver …")
+
+    def download(code: str) -> pd.Series:
+        return parse_usgs(metals_get(USGS_SILVER_URL).content).loc[:"1959-12-31"].rename(code)
+
+    def comment(code: str, title: str) -> str:
+        return (
+            f"U.S. Geological Survey, Data Series 140, Historical statistics for mineral commodities, {code}: {title}.\n"
+            "Its unit value in dollars a tonne over 32,150.7 ounces, each year to 1959, dated by its first day.\n"
+            "Written by tools/bake_archives.py --only usgs (ratesplot.bake), read by ratesplot.baked;\n"
+            "not edited by hand."
+        )
+
+    titles = {USGS_SILVER_CODE: "silver, U.S. dollars per troy ounce, the year's average"}
+    return _bake_live_series(USGS_BAKED_SOURCE, titles, download, comment, folder, accept_withdrawn)
 
 
 # Each band of Statistics Norway's table 10748 the program reads (``no_data.SSB_MORTGAGE_BANDS``), in the table's words

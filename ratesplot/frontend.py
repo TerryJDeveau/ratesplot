@@ -62,12 +62,14 @@ from .config import (
     EARLIEST_DATE,
     MIN_CANVAS_PX,
     MIN_WINDOW_DAYS,
+    METAL_KEYS,
     NATIONS,
     LESS_LATER_ROW,
     LESS_TARGET_ROW,
     REAL_YIELD_ROW,
     Nation,
     SEASONALLY_ADJUSTED_NATIONS,
+    TRUE_NATIONS,
     PlotConfig,
     default_start,
 )
@@ -93,7 +95,6 @@ from .options import (
     end_rates_idle_reason,
     excluded_bases,
     format_dollar_bound,
-    fx_idle_reason,
     group_title,
     field_default,
     idle_aggregate_reasons,
@@ -397,7 +398,7 @@ def spread_to_nations(payloads: dict[str, str]) -> dict[str, str]:
             key = nation_choice(nation, option)
             if key in payloads:
                 moved[key] = payloads[key]
-            elif option.name in payloads:
+            elif option.name in payloads and not nation.metal:  # a metal has none of them but limits of its own (54.14)
                 moved[key] = nation_text(nation, option, payloads[option.name])
     return moved
 
@@ -515,8 +516,9 @@ def starting_choices(
         # writes (batch 18.2), so it ticks its "All" where every nation's box
         # shows it; one given for a nation (--us:max:9) unticks a remembered
         # one, whose boxes it changed. Then the rules (``settled_all_ticks``).
+        # A metal's limits are its own price's, which no "All" sets (54.14).
         for name in LIMITS:
-            keys = [nation_choice(nation, by_name(name)) for nation in NATIONS]
+            keys = [nation_choice(nation, by_name(name)) for nation in TRUE_NATIONS]
             if name in cli_payloads:
                 flags[all_tick(name)] = len({payloads[key] for key in keys}) == 1
             elif any(key in cli_payloads for key in keys):
@@ -574,6 +576,32 @@ def remember_from_command_line(config: PlotConfig, cli_payloads: dict[str, str],
 # ---------------------------------------------------------------------------
 # The nation boxes: Reset, and the tab made current
 # ---------------------------------------------------------------------------
+
+
+# Gold's and silver's boxes, by their options' names (54.14).
+METAL_BOXES = tuple(switch_of(nation) for nation in NATIONS if nation.metal)
+
+
+def none_drawn(flags: Mapping[str, bool]) -> bool:
+    """Whether these ticks choose no chart of their own, so that the default nations' would be drawn unticked: no nation, and no metal with the exchange rates on (54.14).
+
+    Both front ends then put back the box just unticked, a nation's, a
+    metal's or "Exchange rates": "At least one country must stay selected."
+    """
+    return not any(flags.get(switch_of(nation), False) for nation in (NATIONS if flags.get("fx", False) else TRUE_NATIONS))
+
+
+def tab_greyed(key: str, flags: Mapping[str, bool]) -> bool:
+    """Whether chart ``key``'s tab is greyed, shown but not to be opened: a metal's, its box ticked, while the exchange rates are off (54.14).
+
+    Terry, 2026-12-18: "If ticked, they will have their own tabs, but these
+    tabs will not be active (greyed-out) unless ‘Exchange rates’ is ticked
+    in the ‘Curve selection’ block. If one of those tabs is the active tab
+    when ‘Exchange rates’ is turned off, the active tab will change to go
+    back to whatever was the most recent non-Gold and non-Silver tab that
+    was active."
+    """
+    return key in METAL_KEYS and not flags.get("fx", False)
 
 
 def nation_boxes() -> dict[str, str]:
@@ -653,15 +681,18 @@ def trim_history(history: list, limit: int) -> None:
         del history[index]
 
 
-def current_tab(shown: Sequence[str], current: str | None, ticked: str | None = None) -> str | None:
+def current_tab(shown: Sequence[str], current: str | None, ticked: str | None = None, before: str | None = None) -> str | None:
     """Return the tab (a nation's key) to make current among those ``shown`` after a drawing (batch 17.4).
 
     A newly ticked nation's (``ticked``), once its chart is drawn (Terry,
     2026-10-20: "once the tab for country Y is built and ready, that new tab
     should become the new current tab"); else the current one while it is
     shown; else, its nation unticked, the first. None if no tab is shown.
+    ``before``: the last tab in front that was not a metal's, taken where a
+    metal's is no longer to be opened (54.14; Terry, 2026-12-18: "back to
+    whatever was the most recent non-Gold and non-Silver tab").
     """
-    for key in (ticked, current):
+    for key in (ticked, current, before if current in METAL_KEYS else None):
         if key is not None and key in shown:
             return key
     return shown[0] if shown else None
@@ -690,6 +721,8 @@ def limit_unit(nation: Nation, name: str, flags: Mapping[str, bool]) -> str:
     """
     if name in _YIELD_LIMITS:
         return "%"
+    if nation.metal:  # its price in several currencies at once (54.14)
+        return ""
     return "" if _relative_in_effect(flags) else nation.currency_symbol
 
 
@@ -709,8 +742,8 @@ ALL_TICKS = tuple(all_tick(name) for name in LIMITS)
 
 
 def nations_ticked(flags: Mapping[str, bool]) -> int:
-    """Return how many nation boxes are ticked."""
-    return sum(1 for name in nation_boxes() if flags.get(name, False))
+    """Return how many nation boxes are ticked, the metals' left out: their limits are a price's, which no "All" sets (54.14)."""
+    return sum(1 for nation in TRUE_NATIONS if flags.get(switch_of(nation), False))
 
 
 def all_tick_offered(payloads: Mapping[str, str], flags: Mapping[str, bool], key: str, blanked: Collection[str] = ()) -> bool:
@@ -732,6 +765,9 @@ def all_tick_offered(payloads: Mapping[str, str], flags: Mapping[str, bool], key
 def all_tick_reason(payloads: Mapping[str, str], flags: Mapping[str, bool], key: str, blanked: Collection[str] = ()) -> str:
     """Return why the "All" box beside ``key`` is greyed (``all_tick_offered``), a clause to follow "Greyed because"; "" while it is offered (batch 29.1)."""
     option = option_of(key)
+    nation = nation_of(key)
+    if nation is not None and nation.metal:
+        return f"its limits are of {nation.adjective}'s price, on its chart alone"
     text = payloads.get(key, "").strip()
     if not (text or key in blanked):
         return f"the {option.label} box is blank"
@@ -764,7 +800,7 @@ def limit_copies(updates: Mapping[str, str], flags: Mapping[str, bool]) -> dict[
     copies: dict[str, str] = {}
     for key, text in updates.items():
         nation, option = nation_of(key), option_of(key)
-        if nation is None or option.name not in LIMITS or not text.strip() or not flags.get(all_tick(option.name), False):
+        if nation is None or nation.metal or option.name not in LIMITS or not text.strip() or not flags.get(all_tick(option.name), False):
             continue
         copied = text.strip()
         if option.name not in _YIELD_LIMITS and not is_percent_bound(copied):
@@ -774,7 +810,7 @@ def limit_copies(updates: Mapping[str, str], flags: Mapping[str, bool]) -> dict[
                 currency = ""
             if currency is None:
                 copied = nation.currency + copied
-        copies.update({nation_choice(other, option): copied for other in NATIONS if other is not nation})
+        copies.update({nation_choice(other, option): copied for other in TRUE_NATIONS if other is not nation})
     return copies
 
 
@@ -794,7 +830,7 @@ def settled_all_ticks(payloads: Mapping[str, str], flags: Mapping[str, bool], bl
     """
     ticks: dict[str, bool] = {}
     for name in LIMITS:
-        keys = [nation_choice(nation, by_name(name)) for nation in NATIONS]
+        keys = [nation_choice(nation, by_name(name)) for nation in TRUE_NATIONS]
         filled = all(payloads.get(key, "").strip() or key in blanked for key in keys)
         ticks[all_tick(name)] = bool(flags.get(all_tick(name), False)) and filled and nations_ticked(flags) >= 2
     return ticks
@@ -813,8 +849,8 @@ MASTER = "master"
 
 
 def master_label(nation: Nation) -> str:
-    """The box's caption in ``nation``'s panel (plan 30.2): "Use CAD as the master currency", its own currency's code."""
-    return f"Use {nation.currency} as the master currency"
+    """The box's caption in ``nation``'s panel (plan 30.2): "Use CAD as the master currency", its own currency's code, or a metal's name (54.14)."""
+    return f"Use {nation.name if nation.metal else nation.currency} as the master currency"
 
 
 def master_ticked(payloads: Mapping[str, str], nation: Nation) -> bool:
@@ -885,10 +921,11 @@ def idle_control_reasons(flags: Mapping[str, bool], payloads: Mapping[str, str] 
         )
     if flags.get("relative", False) and "relative" not in reasons:
         reasons["gdp"] = "under % of GDP, GDP is the divisor and is not drawn"
-    # The exchange rates (batch 14.2): greyed where the nations ticked share one currency.
-    fx = fx_idle_reason(flags)
-    if fx is not None:
-        reasons["fx"] = fx
+    # Gold's and silver's boxes (54.14; Terry, 2026-12-18): greyed while the exchange rates are off, their ticks kept.
+    # So the exchange rates' own box is never greyed: with one currency ticked, as it was from 14.2 to 9.59, neither
+    # could be reached.
+    if not flags.get("fx", False):
+        reasons |= dict.fromkeys(METAL_BOXES, unticked("fx"))
     # The master currency's boxes (batch 30.2): fewer than two nations, % of
     # GDP in effect, no amount drawn (``options.master_idle_reason``).
     master = master_idle_reason("", flags, payloads)
@@ -937,7 +974,7 @@ def idle_choice_reasons(payloads: Mapping[str, str], flags: Mapping[str, bool]) 
 GREYABLE_OPTIONS = (
     frozenset(idle_option_reasons(False, False, False))
     | {"gdp", "aggregate", "yields", "min", "max", "current", "master", "cpi-adjustment", "base", "base-nation", "base-total",
-       "end-rates", "fx"}
+       "end-rates", *METAL_BOXES}
     | AUTO_REFRESH_OPTIONS
     | set(COMPARE_UNITS)  # the comparison's own measure of amounts (batch 51.2)
 )
@@ -954,7 +991,17 @@ def idle_nation_keys(payloads: Mapping[str, str], flags: Mapping[str, bool]) -> 
 
 def idle_nation_key_reasons(payloads: Mapping[str, str], flags: Mapping[str, bool]) -> dict[str, str]:
     """Return ``idle_nation_keys``' keys, each with why it is greyed, a clause to follow "Greyed because" (batch 29.1)."""
-    return idle_margin_reasons(payloads, flags) | idle_aggregate_reasons(payloads, flags)
+    metals = {
+        nation_choice(nation, by_name(name)): f"the {nation.adjective} chart draws its price alone, on the right axis"
+        for nation in NATIONS if nation.metal for name in _YIELD_LIMITS
+    }
+    return idle_margin_reasons(payloads, flags) | idle_aggregate_reasons(payloads, flags) | metals
+
+
+def own_axis(key: str, flags: Mapping[str, bool]) -> bool:
+    """Whether ``key`` is a metal's Top or Bottom (54.14): its price's axis, which the amounts' rules do not grey, only the TTM changes'."""
+    nation, option = nation_of(key), option_of(key)
+    return nation is not None and nation.metal and option.name in ("top", "bottom") and not flags.get("ttm", False)
 
 
 def greyed_reason(key: str, payloads: Mapping[str, str], flags: Mapping[str, bool]) -> str:
@@ -984,6 +1031,8 @@ def greyed_reasons(keys: Collection[str], payloads: Mapping[str, str], flags: Ma
         if key in ALL_TICKS:
             continue
         option = option_of(key)
+        if own_axis(key, flags):
+            continue
         if option.name in idle:
             reasons[key] = idle[option.name]
         elif option.turns_on is not None and not flags.get(option.turns_on, False):
@@ -1042,7 +1091,7 @@ def _texts_in_effect(payloads: Mapping[str, str], flags: Mapping[str, bool]) -> 
     for key, text in payloads.items():
         option = option_of(key)
         off = option.turns_on in flags and not flags[option.turns_on]
-        if text.strip() and not off and option.name not in idle and key not in idle_keys:
+        if text.strip() and not off and (option.name not in idle or own_axis(key, flags)) and key not in idle_keys:
             drawn[key] = text.strip()
     # A master currency whose nation is unticked changes nothing (batch 30.2).
     if MASTER in drawn and master_idle_reason(drawn[MASTER], flags, payloads) is not None:
@@ -1069,7 +1118,7 @@ def bounds_in_other_units(payloads: Mapping[str, str], flags: Mapping[str, bool]
 
 def bound_keys() -> list[str]:
     """Return the keys of the right-axis limits, whose units the measure sets: each nation's Top and Bottom."""
-    return [nation_choice(nation, by_name(bound)) for bound in ("top", "bottom") for nation in NATIONS]
+    return [nation_choice(nation, by_name(bound)) for bound in ("top", "bottom") for nation in TRUE_NATIONS]
 
 
 def field_problems(payloads: Mapping[str, str], flags: Mapping[str, bool], changed: Sequence[str] = ()) -> dict[str, str]:
@@ -1264,6 +1313,8 @@ def panel_lists(nation: Nation) -> list[Option]:
     debts only for the nations with two (batch 10.4): the UK, and Japan and
     Australia (54.37); a nation without the choice draws its gross debt.
     """
+    if nation.metal:  # its chart is its price alone (54.14)
+        return []
     lists = sorted(
         (option for option in NATION_OPTIONS if option.editor in ("choices", "levels")),
         key=lambda option: _PANEL_LISTS.index(option.fields[0]),

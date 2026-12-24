@@ -114,6 +114,7 @@ from ratesplot.bake import (  # noqa: E402
     bake_fred_history,
     bake_imf_history,
     bake_german_archives,
+    bake_frankfurter_history,
     bake_mof_history,
     bake_ons_history,
     bake_bis_history,
@@ -123,6 +124,8 @@ from ratesplot.bake import (  # noqa: E402
     bake_treasury_history,
     bake_webstat_history,
     bake_uk_archives,
+    bake_usgs_history,
+    bake_worldbank_history,
     bake_us_archives,
 )
 
@@ -153,12 +156,15 @@ BAKES = {
     "rbahist": bake_rbahist_history,
     "abs": bake_abs_history,
     "absxl": bake_absxl_history,
+    "frankfurter": bake_frankfurter_history,
+    "worldbank": bake_worldbank_history,
+    "usgs": bake_usgs_history,
 }
 
 
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--only", choices=sorted(BAKES), help="bake one nation's archives, or one live source's history (boe, boc, fred, ecb, eurostat, ons, bbk, statcan, treasury, bpstat, webstat, bde, statbank, bis, ssb, mof, boj, imf, rba, rbahist, abs, absxl)")
+    parser.add_argument("--only", choices=sorted(BAKES), help="bake one nation's archives, or one live source's history (boe, boc, fred, ecb, eurostat, ons, bbk, statcan, treasury, bpstat, webstat, bde, statbank, bis, ssb, mof, boj, imf, rba, rbahist, abs, absxl, frankfurter, worldbank, usgs)")
     parser.add_argument("--us-hist-fin", action="store_true", help="read the Census historical database itself and write its extract before the U.S. bake (Windows: pyodbc and the Microsoft Access ODBC driver)")
     parser.add_argument("--uk-workbook", type=Path, help="the UK millennium workbook already on disk (not downloaded)")
     parser.add_argument("--de-csv", type=Path, help="the Bundesbank's WU0004 download already on disk (not downloaded)")

@@ -64,7 +64,7 @@ from matplotlib.lines import Line2D
 from matplotlib.text import Text
 from matplotlib.transforms import Bbox
 
-from .axes import apply_date_xlim
+from .axes import apply_date_xlim, in_italics
 from .config import CANVAS_DPI, LEGEND_FS, TITLE_FS, PlotConfig
 from .endlabels import ValueFormatter, add_end_labels
 from .export import mark_subtitle
@@ -207,7 +207,7 @@ def _draw_legend(ax: Axes, handles: Sequence[Artist], *, ncols: int, fontsize: f
     top = sorted(ax.figure.axes, key=lambda axes: axes.get_zorder())[-1]  # as the figure orders its drawing
     return top.legend(
         handles,
-        [handle.get_label() for handle in handles],
+        [in_italics(handle.get_label()) for handle in handles],
         loc="upper left",
         bbox_to_anchor=anchor,
         bbox_transform=ax.transAxes,
@@ -623,6 +623,7 @@ def _place_title(figure: Figure, title: str, short_title: str | None, scale: flo
     would change the wording and spare nothing.
     """
     full_size = TITLE_FS * scale
+    title, short_title = in_italics(title, bold=True), in_italics(short_title, bold=True) if short_title else short_title
     title_artist = figure.suptitle(title, fontsize=full_size, fontweight="bold", y=_TITLE_TOP_Y, va="top")
     _shrink_title_to_fit(title_artist)
     long_size = title_artist.get_fontsize()

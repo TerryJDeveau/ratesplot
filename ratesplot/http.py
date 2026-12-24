@@ -53,6 +53,7 @@ from .config import (
     HTTP_TIMEOUT_SECONDS,
     IMF_SDMX_URL,
     LATEST_SESSION,
+    METALS_SESSION,
     NO_SESSION,
     PUBLISHED_BAKE_TIMEOUT_SECONDS,
     PUBLISHED_BAKE_URL,
@@ -1862,6 +1863,19 @@ def bis_get(
 ) -> requests.Response:
     """GET a BIS data API URL (``no_data.bis_download``, batch 14.3), asked once more and cached as the others are."""
     response = _session_get(NO_SESSION, "bis", url, params, timeout=timeout)
+    assert response is not None  # only missing_ok returns None
+    return response
+
+
+def metals_get(
+    url: str,
+    params: dict | None = None,
+    *,
+    page: bool = False,
+    timeout: int = HTTP_TIMEOUT_SECONDS,
+) -> requests.Response:
+    """GET a source of gold's and silver's prices (``metals``, 54.13), asked once more and cached as the others are; ``page`` for the World Bank's web page."""
+    response = _session_get(METALS_SESSION, "metals", url, params, timeout=timeout, page=page)
     assert response is not None  # only missing_ok returns None
     return response
 

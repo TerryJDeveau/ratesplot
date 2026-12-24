@@ -54,6 +54,9 @@ euro_data         the euro area's nations after Germany (batch 14.3): France, Po
                   (EuroNation, EURO_NATIONS, EUROSTAT_NATIONS)
 dk_data           Statistics Denmark's fetch for Denmark's policy and overnight rates
                   (batch 14.3); the rest of its chart is euro_data's
+metals            gold's and silver's prices, U.S. dollars per troy ounce from 1792: their sources
+                  joined and stood in for, which fx reads as currencies (XAU, XAG)
+metal_quotes      their prices of the moment (CNBC, then gold-api.com)
 no_data           the BIS's fetch for Norway's policy rate and Statistics Norway's for
                   its mortgage rates (batch 14.3); the rest of its chart is euro_data's
 de_archive_data   baked German history: the Bundesbank's yield on public debt
@@ -128,4 +131,4 @@ window is opened, so --no-gui and the web page never load tkinter.
 # build, in a commit of its own made before the push (the daily data job's commits leave it). It counts from 0 at
 # the first work on batch 11: its four pushes of 2026-10-27 made 6.4. Shown with the commit the program was
 # started from (version.version_text).
-__version__ = "9.59"
+__version__ = "10.0"

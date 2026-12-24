@@ -322,8 +322,10 @@ def check_command_line(check) -> None:
         with contextlib.redirect_stdout(printed):
             cli.main(["--au", "--no-cur", "--save:r.png", "-s:2020"])
         first = printed.getvalue().splitlines()[0] if printed.getvalue() else ""
+        # The build is read from the checkout's .git folder; in a worktree .git is a file, and the program names none.
+        shown = f"RatesPlot v{ratesplot.__version__}" + (", build: " if (ROOT / ".git").is_dir() else "")
         check("--save's first line: the version and the build, as --version prints them",
-              first == f"RatesPlot {version_text()}" and first.startswith(f"RatesPlot v{ratesplot.__version__}, build: "), first)
+              first == f"RatesPlot {version_text()}" and first.startswith(shown), first)
         check("nothing new can come: said, drawn once", saved == ["r.png"] and "nothing new can come" in printed.getvalue()
               and "Ctrl-C" not in printed.getvalue(), printed.getvalue())
 
