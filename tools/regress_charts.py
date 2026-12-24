@@ -947,6 +947,40 @@ CASES: dict[str, list[str]] = {
     "cmp_metals_no_fx": ["--na:ca,us,gb,de,jp,xau,xag", "--com:fx", "--reg", "-l", "-s:2025"],
     "cmp_metals_no_fx_base": ["--na:ca,jp,xau", "--com:fx", "--base:jp", "-l", "-s:2015"],
     "cmp_metals_no_fx_ratio": ["--na:us,xau,xag", "--com:fx", "--base:gold", "-l", "-s:2000"],
+    # Batch 14.3, decision 260: South Korea, on readers of its own (kr_data), by its prefix --kr: and from --nations:kr:
+    # the factory settings; everything from 1960 (GDP, central government's interest dotted to 2007, the debt from 1990);
+    # its rates (the BIS's, the call rate of 1998); its amounts under each measure; its levels, yearly; its limits; its
+    # prices from 1951; the balance of payments in won; the won as a master currency, against the others and compared;
+    # t10 and i10; no mortgage rate; all sixteen nations.
+    "kr_default": ["--na:kr", "-s:2025"],
+    "kr1960_l": ["--gdp", "--debt", "--interest", "--yield", "--na:kr", "-s:1960", "-l"],
+    "kr_rates": ["--na:kr", "--gdp", "--debt", "--interest", "--yield", "--policy:target,market", "--inf", "-l", "-s:1990"],
+    "kr_policy2015": ["--na:kr", "--policy:target,market", "-l", "-s:2015"],
+    "kr_r1990": ["--no-label", "--gdp", "--debt", "--interest", "--yield", "--na:kr", "-r", "-s:1990"],
+    "kr_p1990_daily": ["--gdp", "--debt", "--interest", "--na:kr", "-p", "--daily", "-l", "-s:1990"],
+    "kr_interest1972": ["--interest", "--na:kr", "-l", "-s:1972", "--e:2005"],
+    "kr_lv": ["--na:kr", "--d:fm", "-i", "-s:2000", "-l"],
+    "kr_lv_m_r": ["--no-label", "--na:kr", "--d:m", "-i", "-r", "-s:2005"],
+    "kr_reg": ["--no-label", "--gdp", "--debt", "--interest", "--na:kr", "--reg", "-s:1975"],
+    "kr_ttm": ["--gdp", "--debt", "--interest", "--na:kr", "--ttm", "-l", "-s:1980"],
+    "kr_nat": ["--no-label", "--gdp", "--debt", "--interest", "--yield", "--na:kr", "--kr:max:9", "--kor:top:5000t", "-s:2005"],
+    "kr_inf_cpi1951": ["--na:kr", "--inf", "--cpi", "-l", "-s:1951"],
+    "kr_pop": ["--na:kr", "--pop", "-l", "--reg", "-s:1960"],
+    "kr_constant": ["--gdp", "--debt", "--interest", "--na:kr", "--constant", "-p", "-l", "-s:1980"],
+    "kr_pay1976": ["--na:kr", "--pay", "-l", "-s:1976"],
+    "kr_pay_trade_r": ["--na:kr", "--pay:trade", "-r", "-l", "-s:1990"],
+    "kr_master": ["--no-label", "--gdp", "--debt", "--interest", "--na:jp,kr", "--master:krw", "-s:2000"],
+    "kr_master_usd": ["--gdp", "--debt", "--interest", "--na:us,kr", "--master:usd", "-l", "-s:2000"],
+    "kr_fx": ["--na:ca,us,jp,kr", "--fx", "--no-gdp", "--no-debt", "--no-interest", "-l", "-s:1981"],
+    "kr_made_up": ["--na:kr", "--y:10,t10,i10", "--no-gdp", "--no-debt", "--no-interest", "-l", "-s:1998"],
+    "all16": ["--gdp", "--debt", "--interest", "--yield", "--na:ca,us,gb,de,fr,pt,it,es,nl,jp,au,fi,ie,dk,no,kr", "--com:10y", "-l", "-s:2010"],
+    "cmp_kr": ["--na:ca,us,jp,kr", "--com:10y", "-l", "-s:2000"],
+    "cmp_debt_r_kr": ["--na:ca,us,jp,kr", "--com:debt", "--compare-relative", "-l", "-s:1990"],
+    "cmp_interest_kr": ["--na:ca,us,kr", "--com:interest", "-l", "-s:1990"],
+    "cmp_t10_kr": ["--na:ca,us,jp,kr", "--com:t10", "-l", "-s:2000"],
+    "cmp_policy_kr": ["--na:jp,no,kr", "--com:policy", "-l", "-s:1999"],
+    "cmp_density_kr": ["--na:jp,nl,kr", "--com:density", "-l", "-s:1960"],
+    "cmp_fx_base_kr": ["--na:ca,us,jp", "--com:fx", "--base:kr", "-l", "-s:2005"],
 }
 
 

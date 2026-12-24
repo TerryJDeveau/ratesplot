@@ -150,6 +150,16 @@ def main() -> int:
         rows = _quietly(latest.project_to_now, held, {CDN.debt_column: sums.index[-1]}, config, sums.to_frame())
         check(f"project_to_now: a yearly debt {label} days old {'carried on' if wanted else 'held'}",
               np.isclose(rows[CDN.debt_column].iloc[-1], 1040.0 + (10.0 / 365 * age if wanted else 0.0)), rows)
+    # South Korea's interest for 2024, the last at the end of 2026 (decision 260): the frame holds a value a year past its
+    # last figure and is blank after (``joins.align_macro``); a yearly curve's projection goes on, a quarterly one's stops.
+    for label, age, gap, wanted in (("yearly", 720, 365, True), ("quarterly", 390, 91, False)):
+        sums = spaced(age, gap, 9).rename(CDN.interest_column)
+        days = pd.date_range(sums.index[-1], end, freq="D")
+        held = pd.DataFrame({DATE_COLUMN: days, CDN.interest_column: np.where((days - days[0]).days <= 366, sums.iloc[-1], np.nan)})
+        rows = _quietly(latest.project_to_now, held, {CDN.interest_column: sums.index[-1]}, config, sums.to_frame())
+        last = rows[CDN.interest_column].last_valid_index()
+        check(f"project_to_now: a {label} sum {age} days old, blank after a year, {'carried on to the End' if wanted else 'no further than the year'}",
+              rows[DATE_COLUMN].iloc[last] == (end if wanted else days[366]) and rows[CDN.interest_column].iloc[last] > sums.iloc[-1], rows.iloc[last])
     check("a series not projected (a policy rate): not carried on", _quietly(latest.project_series, index, config, "policy", "x")[1] is None)
 
     projected, start = _quietly(latest.project_series, index, config, "price_index", "x")
@@ -368,7 +378,7 @@ def main() -> int:
     check("half_year: on the straight line at the pace since the figure two quarters before",
           np.isclose(half, turning.iloc[-1] + half_pace * (end - ends[-1]).days), (half, half_pace))
     check("half_year: steeper than the year's after a turn", half > latest.straight(turning, pd.DatetimeIndex([end]))[0])
-    for key, days in (("gdp", 181), ("interest", 181), ("payments_credits", 181), ("payments_debits", 181), ("debt", 365), ("net_debt", 365),
+    for key, days in (("gdp", 181), ("interest", 181), ("central_interest", 181), ("payments_credits", 181), ("payments_debits", 181), ("debt", 365), ("net_debt", 365),
                       ("market_debt", 365)):
         check(f"_pace_span: {key} over {days} days", latest._pace_span(SERIES_KINDS[key])[0] == days, latest._pace_span(SERIES_KINDS[key]))
     debt = pd.Series(500.0 + 2.0 * np.arange(12), index=ends)

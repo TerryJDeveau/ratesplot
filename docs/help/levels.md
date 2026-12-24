@@ -1,6 +1,6 @@
 # Debt and interest by level of government
 
-With a level ticked in a nation's panel, its chart draws [debt](?help=debt) and [interest](?help=interest) for each level ticked instead of the nation's total, each level a line of its own. None ticked draws the totals. The levels each nation offers are its own: Canada's federal, provincial, municipal and non-federal (provincial and municipal together); the U.S.' federal, state, local, and state and local together; the UK's central and local; Germany's federal, Länder, local, and Länder and local together; Spain's central, regional (its autonomous communities), local, and regional and local together; France's, Portugal's, Italy's, the Netherlands', Finland's, Ireland's, Denmark's and Norway's central and local; Japan's central and local, its debt alone (the Bank of Japan's flow of funds; no interest is drawn for Japan). The euro area's nations after Germany are described on their own pages.
+With a level ticked in a nation's panel, its chart draws [debt](?help=debt) and [interest](?help=interest) for each level ticked instead of the nation's total, each level a line of its own. None ticked draws the totals. The levels each nation offers are its own: Canada's federal, provincial, municipal and non-federal (provincial and municipal together); the U.S.' federal, state, local, and state and local together; the UK's central and local; Germany's federal, Länder, local, and Länder and local together; Spain's central, regional (its autonomous communities), local, and regional and local together; France's, Portugal's, Italy's, the Netherlands', Finland's, Ireland's, Denmark's, Norway's and South Korea's central and local; Japan's central and local, its debt alone (the Bank of Japan's flow of funds; no interest is drawn for Japan). The euro area's nations after Germany are described on their own pages.
 
 A level's figures are that government's own. Debt one level owes another is in the borrower's figures, but netted out of the total where the total is consolidated, so the levels need not add up to the total, and usually add up to more. The same holds for interest.
 
@@ -130,6 +130,13 @@ Central and Local: no state level. None ticked, the default, draws the totals. E
 
 - **Debt.** Eurostat's dataset [gov_10q_ggdebt](https://ec.europa.eu/eurostat/databrowser/view/gov_10q_ggdebt/default/table?lang=en), gross debt by subsector, quarterly from 2000: central government (S.1311), NKr 2,538 billion in 2026-Q2, and local government (S.1313), the counties and municipalities, NKr 895 billion, of a total of NKr 3,427 billion. Eurostat has no state level for Norway (S.1312 is empty), and no social security funds (S.1314).
 - **Interest.** Eurostat's yearly accounts, dataset [gov_10a_main](https://ec.europa.eu/eurostat/databrowser/view/gov_10a_main/default/table?lang=en), interest payable (D.41) by the same subsectors, from 1995, each year's drawn at its last day as the twelve months to it, as France's. Eurostat's quarters hold Norway's interest for general government alone.
+
+## South Korea
+
+Central and Local: no state level. None ticked, the default, draws the totals. The IMF's Government Finance Statistics, in won, by year, each year's figure at its last day; the debt at nominal value, where the total is at market value, so the levels don't add up to it.
+
+- **Debt, from 2012.** The IMF's balance sheets, each level's debt securities and loans ([the series](https://api.imf.org/external/sdmx/2.1/data/IMF.STA,GFS_BS/KOR.S1321+S1313MIXED.BS.F3_L_SP+F4_L_SP.XDC.A)): central government, its social security funds in it, ₩1,140.2 trillion at the end of 2024, and local governments, ₩50.1 trillion. What the two owe each other is about 1.5% of them.
+- **Interest, from 2007.** The IMF's statement of operations, interest payable by the same two ([the series](https://api.imf.org/external/sdmx/2.1/data/IMF.STA,GFS_SOO/KOR.S1321+S1313MIXED.G2M.G24_T.XDC.A)), from the year general government's begins: ₩35.5 trillion and ₩1.3 trillion in 2024. Both step up in 2012, local governments' to twice 2011's, as the total does ([TTM interest outlays](?help=interest)).
 
 ## How the program keeps these figures
 

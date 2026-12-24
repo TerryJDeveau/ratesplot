@@ -541,6 +541,17 @@ CASES: list[list[str]] = [
     ["--na:jp,au", "--jp:agg:market", "--no-debt"],
     # 54.38: gold and silver compared without --fx, with it, and with a metal the base.
     ["--na:ca,us,xau", "--com:fx"], ["--na:ca,us,xau,xag", "--com:fx", "--fx"], ["--na:us,xau,xag", "--com:fx", "--base:gold"],
+    # Batch 14.3, decision 260: South Korea: --nations:kr (or kor, or rok), each its prefix too; its two levels (f and m)
+    # and two it lacks (p, n), a yield term it lacks, t10 and i10, its policy rate and call rate, no mortgage rate, one
+    # aggregate debt whatever --aggregate names, the won as the master and in a limit by its code and its sign, the
+    # comparison and a base with it, all sixteen nations; "--korea:max:6" names no nation.
+    ["--na:kr"], ["--na:kor"], ["--na:rok"], ["--na:ca,us,gb,de,fr,pt,it,es,nl,jp,au,fi,ie,dk,no,kr"], ["--na:kr", "--kr:max:6"],
+    ["--na:kr", "--kor:max:6"], ["--na:kr", "--rok:max:6"], ["--na:kr", "--kr:d:fm"], ["--na:kr", "--kr:d:p"], ["--na:kr", "--kr:d:n"],
+    ["--na:kr", "--kr:y:2,10"], ["--na:kr", "--kr:y:10,t10,i10"], ["--na:kr,dk", "--y:t10"], ["--na:kr", "--mo"], ["--na:kr", "--kr:mo:var"],
+    ["--na:kr", "--sp"], ["--na:kr", "--po:target,market"], ["--na:kr", "--cpi:sa"], ["--na:kr", "--kr:agg:market"], ["--na:kr", "--agg:net"],
+    ["--na:ca,us,jp,kr", "--com:debt", "--compare-relative"], ["--na:us,kr", "--com", "--base:kor"], ["--na:us,kr", "--fx"],
+    ["--na:us,kr", "--master:krw"], ["--na:us,kr", "--master:\u20a9"], ["--na:us,kr", "--us:top:KRW2000t"], ["--na:kr", "--kr:top:\u20a95000t"],
+    ["--na:kr", "--kr:top:USD2t"], ["--korea:max:6"], ["--na:kr,no", "--kr:max:9", "--nor:max:6"],
 ]
 
 

@@ -1,0 +1,18 @@
+# IMF, SDMX data service, dataflow IMF.STA,GFS_BS, series KOR.S1321.BS.F4_L_SP.XDC.A: Balance sheet, loans, liabilities, stock position, central government including social security funds, South Korea, won; annual.
+# Every value the IMF gives, as ratesplot.kr_data reads it: each period dated by its last day.
+# Written by tools/bake_archives.py --only imf (ratesplot.bake), read by ratesplot.baked;
+# not edited by hand.
+date,value
+2012-12-31,33640400000000.0
+2013-12-31,45828300000000.0
+2014-12-31,55036741923037.0
+2015-12-31,67146883851355.0
+2016-12-31,73928787627944.0
+2017-12-31,80418930996273.0
+2018-12-31,84156447396495.0
+2019-12-31,87670141209268.0
+2020-12-31,98383441429257.0
+2021-12-31,110330538054616.0
+2022-12-31,109208165345914.0
+2023-12-31,110783961027024.0
+2024-12-31,112538305143296.0

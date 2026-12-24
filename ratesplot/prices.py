@@ -49,7 +49,9 @@ all-items index, not seasonally adjusted, monthly:
 * Denmark (batch 14.3, decision 212): as France's, its national index from
   1967-01;
 * Norway (batch 14.3, decision 215): as France's, its national index from
-  1955-01, the harmonised index from 2000-01.
+  1955-01, the harmonised index from 2000-01;
+* South Korea (batch 14.3, decision 260): the IMF's index, 2020 = 100, from
+  1951-08 (``kr_data.fetch_consumer_prices``), unadjusted, as Japan's.
 
 The seasonally adjusted indexes (13.4), on the same bases: FRED CPIAUCSL from
 1947-01, Statistics Canada's 18-10-0006 (v41690914) from 1992-01 and the
@@ -88,6 +90,7 @@ from .euro_data import EUROSTAT_NATIONS, fetch_consumer_prices
 from .au_data import fetch_consumer_prices as au_consumer_prices
 from .http import downloads_of
 from .jp_data import fetch_consumer_prices as jp_consumer_prices
+from .kr_data import fetch_consumer_prices as kr_consumer_prices
 from .uk_archive_data import EMBEDDED_UK_CPI_HISTORY
 from .uk_data import UK_CPI_SERIES, UK_INFLATION_SERIES, ons_series
 from .us_data import US_CPI_SA_SERIES_ID, US_CPI_SERIES_ID, fred_series
@@ -185,7 +188,7 @@ _EURO_READERS = {key: partial(fetch_consumer_prices, nation) for key, nation in 
 
 
 def consumer_prices(country: str, *, adjusted: bool = False) -> pd.Series:
-    """Return one country's consumer price index ("cdn", "us", "uk", "de", "fr", "pt", "it", "es", "nl", "jp", "au", "fi", "ie", "dk" or "no"), each month dated by its first day; raises if its source has nothing.
+    """Return one country's consumer price index ("cdn", "us", "uk", "de", "fr", "pt", "it", "es", "nl", "jp", "au", "fi", "ie", "dk", "no" or "kr"), each month dated by its first day; raises if its source has nothing.
 
     Each in its own base year: --constant divides by it and multiplies by
     its value in one month (``measures.in_constant_prices``), so the base
@@ -199,7 +202,7 @@ def consumer_prices(country: str, *, adjusted: bool = False) -> pd.Series:
         if not adjusted:
             reader = {
                 "us": us_consumer_prices, "cdn": cdn_consumer_prices, "uk": uk_consumer_prices, "de": fetch_de_consumer_prices,
-                **_EURO_READERS, "jp": jp_consumer_prices, "au": au_consumer_prices,
+                **_EURO_READERS, "jp": jp_consumer_prices, "au": au_consumer_prices, "kr": kr_consumer_prices,
             }
             return _by_month(reader[country]())
         reader = {"us": us_consumer_prices, "cdn": cdn_consumer_prices, "de": fetch_de_consumer_prices}
@@ -217,9 +220,9 @@ def uk_inflation() -> pd.Series:
 
 
 def inflation(country: str) -> pd.Series:
-    """Return one country's 12-month rise in consumer prices ("cdn", "us", "uk", "de", "fr", "pt", "it", "es", "nl", "jp", "au", "fi", "ie", "dk" or "no"), in percent, each month dated by its first day; raises if its source has nothing."""
+    """Return one country's 12-month rise in consumer prices ("cdn", "us", "uk", "de", "fr", "pt", "it", "es", "nl", "jp", "au", "fi", "ie", "dk", "no" or "kr"), in percent, each month dated by its first day; raises if its source has nothing."""
     if country == "uk":
         return uk_inflation()
     index = {"us": us_consumer_prices, "cdn": cdn_consumer_prices, "de": fetch_de_consumer_prices, **_EURO_READERS,
-             "jp": jp_consumer_prices, "au": au_consumer_prices}[country]()
+             "jp": jp_consumer_prices, "au": au_consumer_prices, "kr": kr_consumer_prices}[country]()
     return twelve_month_rise(index)

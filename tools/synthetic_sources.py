@@ -142,6 +142,11 @@ _GROWTH = {  # id -> (start, freq, first, last), FRED's units
     "QAUGANXDCA": ("1988-04-01", "QS", 94.0, 1_515.0),
     # Australia's population before the ABS's quarters (batch 14.3).
     "POPTOTAUA647NWDB": ("1960-01-01", "YS", 10_300_000.0, 27_200_000.0),
+    # South Korea's debt at market value (the BIS's, billions of won), GDP (millions of won, a quarter's own) and
+    # population (batch 14.3, decision 260).
+    "QKRGAMXDCA": ("1990-10-01", "QS", 15_000.0, 1_250_000.0),
+    "NGDPNSAXDCKRQ": ("1960-01-01", "QS", 49_000.0, 870_000_000.0),
+    "POPTOTKRA647NWDB": ("1960-01-01", "YS", 25_000_000.0, 51_700_000.0),
 }
 # The balance of payments (batch 23, ``ratesplot.payments``): id -> (start, end, first, last, sign), quarterly, FRED's
 # units: BPM6 in millions from 1999 (and its trade each month from 1992); BPM5 in billions 1960 to 2014-Q1 (stopped), its debits negative. BOPBCA,
@@ -178,6 +183,9 @@ _FX = {
     "DEXUSAL": ("1971-01-04", "2026-09-30", "B", 1.19, 0.66),
     "DEXDNUS": ("1971-01-04", "2026-09-30", "B", 7.49, 6.90),
     "DEXNOUS": ("1971-01-04", "2026-09-30", "B", 7.14, 9.97),
+    # The won, daily, and its monthly averages, which the program reads before the daily rate begins (decision 260).
+    "DEXKOUS": ("1981-04-13", "2026-09-30", "B", 675.0, 1_390.0),
+    "CCUSMA02KRM618N": ("1957-01-01", "2026-09-01", "MS", 50.0, 1_390.0),
 }
 
 @dataclass(frozen=True, eq=False)
@@ -438,8 +446,12 @@ _BDE_YIELDS = {code: (euro, term) for euro in _EURO.values() if euro.daily_sourc
 _EURO_CPIS = {euro.cpi_series: euro for euro in _EURO.values()}
 
 # Every FRED series ``fred`` answers.
+# South Korea's monthly averages (batch 14.3, decision 260): the OECD's 10-year and call rate, each from its first month as
+# a yield of so many years, a little above the U.S.'.
+_KR_OFFSET = 0.9
+_KR_RATES = {"IRLTLT01KRM156N": ("2000-10-01", 10), "IRSTCI01KRM156N": ("1991-01-01", 0)}
 _FRED_IDS = (
-    "FEDFUNDS", "DFEDTAR", "DFEDTARL", "DFEDTARU", "MORTGAGE30US", "MORTGAGE15US", "CPIAUCNS", "CPIAUCSL", *_GROWTH, *_DAILY_START, *_FX,
+    "FEDFUNDS", "DFEDTAR", "DFEDTARL", "DFEDTARU", "MORTGAGE30US", "MORTGAGE15US", "CPIAUCNS", "CPIAUCSL", *_GROWTH, *_DAILY_START, *_FX, *_KR_RATES,
     *_PAYMENTS, "BOPBCA",
     *(code for euro in _EURO.values() for code in (euro.cpi_series, euro.yield_series) if code),
 )
@@ -474,6 +486,10 @@ def fred(series_id: str) -> pd.DataFrame:
         euro = _EURO_YIELDS[series_id]
         dates = pd.date_range(euro.yield_from, "2026-09-01", freq="MS")
         values = _yield_path(series_id, dates, 10, euro.offset)
+    elif series_id in _KR_RATES:
+        start, years = _KR_RATES[series_id]
+        dates = pd.date_range(start, "2026-09-01", freq="MS")
+        values = _yield_path(series_id, dates, years, _KR_OFFSET)
     elif series_id in _EURO_CPIS:
         # A euro-area nation's national consumer price index (batch 14.3's third stage), 2015 = 100, from 1955-01 to its
         # stop, as many decimals as FRED gives it.
@@ -1433,6 +1449,52 @@ def imf_cpi() -> bytes:
             f'<Series>{observations}</Series></message:DataSet></message:StructureSpecificData>').encode()
 
 
+# South Korea's series of the IMF's (batch 14.3, decision 260, ``ratesplot.kr_data``): key -> (first period, last period,
+# first value, last value), won or U.S. dollars; the years before a sector's first listed without a value, as the IMF's are.
+_KR_IMF = {
+    "KOR.CPI._T.IX.M": ("1951-08", "2026-09", 0.13, 120.0),
+    "KOR.S13.G2M.G24_T.XDC.A": ("2007", "2024", 13.9e12, 36.8e12),
+    "KOR.S1321.G2M.G24_T.XDC.A": ("1972", "2024", 17e9, 35.5e12),
+    "KOR.S1313MIXED.G2M.G24_T.XDC.A": ("2006", "2024", 0.7e12, 1.3e12),
+    "KOR.S1321.BS.F3_L_SP.XDC.A": ("2012", "2024", 389e12, 1028e12),
+    "KOR.S1321.BS.F4_L_SP.XDC.A": ("2012", "2024", 34e12, 113e12),
+    "KOR.S1313MIXED.BS.F3_L_SP.XDC.A": ("2012", "2024", 13e12, 30e12),
+    "KOR.S1313MIXED.BS.F4_L_SP.XDC.A": ("2012", "2024", 22e12, 20e12),
+    "KOR.CD_T.GS.USD.Q": ("1976-Q1", "2026-Q2", 1.7e9, 340e9),
+    "KOR.CD_T.IN1.USD.Q": ("1976-Q1", "2026-Q2", 22e6, 19e9),
+    "KOR.CD_T.IN2.USD.Q": ("1976-Q1", "2026-Q2", 100e6, 2.9e9),
+    "KOR.DB_T.GS.USD.Q": ("1976-Q1", "2026-Q2", 2.0e9, 226e9),
+    "KOR.DB_T.IN1.USD.Q": ("1976-Q1", "2026-Q2", 123e6, 16.5e9),
+    "KOR.DB_T.IN2.USD.Q": ("1976-Q1", "2026-Q2", 22e6, 4.0e9),
+}
+_KR_IMF_DIMENSIONS = {
+    "CPI": ("COUNTRY", "INDEX_TYPE", "COICOP_1999", "TYPE_OF_TRANSFORMATION", "FREQUENCY"),
+    "BOP": ("COUNTRY", "BOP_ACCOUNTING_ENTRY", "INDICATOR", "UNIT", "FREQUENCY"),
+    "GFS_SOO": ("COUNTRY", "SECTOR", "GFS_GRP", "INDICATOR", "TYPE_OF_TRANSFORMATION", "FREQUENCY"),
+    "GFS_BS": ("COUNTRY", "SECTOR", "GFS_GRP", "INDICATOR", "TYPE_OF_TRANSFORMATION", "FREQUENCY"),
+}
+
+
+def imf_kr(url: str) -> bytes:
+    """The IMF's SDMX answer for South Korea's series asked (``kr_data.parse_imf_series``, ``jp_data.parse_imf_monthly``), whole whatever year is asked from: a ``Series`` a key, its dimensions in its attributes."""
+    flow, asked = url.split("/data/IMF.STA,", 1)[1].split("/", 1)
+    series = []
+    for codes in itertools.product(*(part.split("+") for part in asked.split("."))):
+        key = ".".join(codes)
+        first, last, start, end = _KR_IMF[key]
+        periods = pd.period_range(first, last, freq=codes[-1] if codes[-1] != "A" else "Y")
+        values = _growth(periods.to_timestamp(), start, end, key)
+        names = {"M": "%Y-M%m", "Q": "%Y-Q%q", "A": "%Y"}[codes[-1]]
+        rows = [(period.strftime(names), f"{value:.6g}" if codes[-1] == "M" else f"{value:.0f}") for period, value in zip(periods, values)]
+        rows = ([(f"{int(first) - 1}", "")] if codes[-1] == "A" else []) + rows
+        attributes = "".join(f' {name}="{code}"' for name, code in zip(_KR_IMF_DIMENSIONS[flow], codes))
+        observations = "".join(f'<Obs TIME_PERIOD="{period}"' + (f' OBS_VALUE="{value}"' if value else "") + "/>" for period, value in rows)
+        series.append(f"<Series{attributes}>{observations}</Series>")
+    return ('<?xml version="1.0" encoding="UTF-8"?><message:StructureSpecificData '
+            'xmlns:message="http://www.sdmx.org/resources/sdmxml/schemas/v2_1/message"><message:DataSet>'
+            f'{"".join(series)}</message:DataSet></message:StructureSpecificData>').encode()
+
+
 # Australia (batch 14.3, decision 195, ``ratesplot.au_data``): its yields and cash rates, GDP, population, balance of
 # payments and consumer prices, each in its source's own layout, its rates a little above the U.S.' as Australia's are.
 _AU_OFFSET = 0.8
@@ -1567,6 +1629,8 @@ def synth(key: tuple):
         return _response(boj(params))
     if "api.imf.org/external/sdmx/2.1/data/IMF.STA,CPI/JPN" in url:
         return _response(imf_cpi())
+    if "api.imf.org/external/sdmx/2.1/data/IMF.STA," in url and "/KOR." in url:
+        return _response(imf_kr(url))
     if "rba.gov.au/statistics/tables/csv/" in url:
         return _response(rba(url))
     if "data.api.abs.gov.au/rest/data/" in url:
@@ -1575,6 +1639,8 @@ def synth(key: tuple):
         return _response(statbank(params))
     if "stats.bis.org/api/v1/data/WS_CBPOL/D.NO/" in url:
         return _response(bis())
+    if "stats.bis.org/api/v1/data/WS_CBPOL/D.KR/" in url:
+        return _response(bis_kr())
     if "data.ssb.no/api/v0/en/table/10748" in url:  # a POST: its payload the key's third part (http.ssb_post)
         return _response(ssb(json.loads(params)))
     if "api.frankfurter.dev/v2/rates" in url:
@@ -1636,6 +1702,15 @@ def bis() -> bytes:
     lines = ["FREQ,REF_AREA,TIME_PERIOD,OBS_VALUE"]
     for day, value in values.items():
         lines.append(f"D,NO,{day:%Y-%m-%d},{'NaN' if day.dayofweek >= 5 else f'{value:g}'}")
+    return ("\r\n".join(lines) + "\r\n").encode("utf-8")
+
+
+def bis_kr() -> bytes:
+    """The BIS's CSV answer for South Korea's policy rate (batch 14.3, decision 260), every calendar day from 1999-05-06, NaN on weekends, whole whatever days are asked."""
+    days = pd.date_range("1999-05-06", "2026-09-30", freq="D")
+    values = pd.Series(_quarter_points(_anchors(_SHORT, days) + _KR_OFFSET), index=days)
+    lines = ["FREQ,REF_AREA,TIME_PERIOD,OBS_VALUE"]
+    lines += [f"D,KR,{day:%Y-%m-%d},{'NaN' if day.dayofweek >= 5 else f'{value:g}'}" for day, value in values.items()]
     return ("\r\n".join(lines) + "\r\n").encode("utf-8")
 
 
@@ -1829,6 +1904,20 @@ def install_synthetic_bake(folder: Path) -> bool:
         table = no_data.parse_ssb_jsonstat(json.loads(ssb(no_data._ssb_query("*"))))
         for code in no_data.SSB_SERIES_READ:
             bake(no_data.SSB_BAKED_SOURCE, code, table[code])
+    # South Korea's series of the IMF's and its policy rate (batch 14.3, decision 260; a tree before it reads no such file).
+    try:
+        kr_data = importlib.import_module("ratesplot.kr_data")
+    except ModuleNotFoundError:
+        kr_data = None
+    if kr_data is not None:
+        address = "https://api.imf.org/external/sdmx/2.1/data/{}/{}"
+        bake(kr_data.IMF_BAKED_SOURCE, kr_data.KR_CPI_KEY,
+             jp_data.parse_imf_monthly(imf_kr(address.format(kr_data.IMF_CPI_FLOW, kr_data.KR_CPI_KEY)), kr_data.KR_CPI_KEY))
+        for flow, keys in kr_data.KR_IMF_READ.items():
+            for key in keys:
+                bake(kr_data.IMF_BAKED_SOURCE, key, kr_data.parse_imf_series(imf_kr(address.format(flow, key)), flow)[key])
+        bake(no_data.BIS_BAKED_SOURCE, no_data.bis_code(kr_data.KR_POLICY_KEY),
+             no_data.parse_bis_csv(bis_kr().decode("utf-8"), kr_data.KR_POLICY_KEY))
     # Gold's and silver's (54.13; a tree before it reads no such file).
     try:
         metals = importlib.import_module("ratesplot.metals")

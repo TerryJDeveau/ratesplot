@@ -3,7 +3,7 @@
 
 Terry, 2026-12-22, of Japan's and Australia's "Warning: no mortgage rate on the Japanese chart: none is drawn for it
 (no source on a host the program asks)", written at every drawing once the mortgage rates were on by default (9.50):
-"Quiet it". So, for each of the fifteen nations' charts:
+"Quiet it". So, for each of the sixteen nations' charts:
 
 * the factory settings (the line naming the nation alone): no chart warns of a mortgage rate;
 * the mortgage rates named (--mortgages, --mo:LIST, a nation's own list): Japan and Australia warned, "none is drawn
@@ -43,7 +43,7 @@ from ratesplot.cli import sort_tokens  # noqa: E402
 from ratesplot.config import MADE_UP_TERMS, SEASONALLY_ADJUSTED_NATIONS, TRUE_NATIONS, nation_by_key  # noqa: E402
 from ratesplot.options import config_from_choices, drawn_config  # noqa: E402
 
-NONE_AT_ALL = {"jp", "au"}  # the nations with no mortgage rate on a host the program asks (54.19)
+NONE_AT_ALL = {"jp", "au", "kr"}  # the nations with no mortgage rate on a host the program asks (54.19)
 results: list[bool] = []
 
 
@@ -78,7 +78,7 @@ def check_spreads(codes: dict[str, str]) -> None:
             warned[key] = None
     alone = {key for key, own in terms.items() if len(own) < 2}
     check("54.26: no spread chosen of its terms: warned, but not a nation with the 10-year alone (Italy, the Netherlands, "
-          "Finland, Ireland, Denmark, Norway)", alone == {"it", "nl", "fi", "ie", "dk", "no"}
+          "Finland, Ireland, Denmark, Norway, South Korea)", alone == {"it", "nl", "fi", "ie", "dk", "no", "kr"}
           and warned == {key: key not in alone for key in codes}, warned)
 
 
@@ -120,10 +120,10 @@ def main() -> int:
     try:
         codes = {nation.key: nation.codes[0] for nation in TRUE_NATIONS}
         factory = {key: said([f"--na:{code}"], key) for key, code in codes.items()}
-        check("54.35: the factory settings, each of the fifteen nations: no warning of a mortgage rate",
-              len(factory) == 15 and not any(text for text, _count in factory.values()),
+        check("54.35: the factory settings, each of the sixteen nations: no warning of a mortgage rate",
+              len(factory) == 16 and not any(text for text, _count in factory.values()),
               {key: text for key, (text, _count) in factory.items() if text})
-        check("… one band drawn for each nation with one, none for Japan and Australia",
+        check("… one band drawn for each nation with one, none for Japan, Australia and South Korea",
               all(count == (0 if key in NONE_AT_ALL else 1) for key, (_text, count) in factory.items()),
               {key: count for key, (_text, count) in factory.items()})
         for line in (["--mortgages"], ["--mortgages", "--policy", "--inflation", "--yield"], ["--mo:5"]):
@@ -131,10 +131,10 @@ def main() -> int:
             warned = {key for key, text in named.items() if "Warning: no mortgage rate" in text}
             if line == ["--mo:5"]:
                 want = {key for key in codes if key != "cdn"}
-                check(f"{' '.join(line)}: every nation but Canada warned (Japan's and Australia's 'none is drawn', the "
+                check(f"{' '.join(line)}: every nation but Canada warned (Japan's, Australia's and South Korea's 'none is drawn', the "
                       "others' none of their terms chosen)", warned == want, sorted(warned ^ want))
                 continue
-            check(f"{' '.join(line)}: the mortgage rates named, Japan and Australia warned, no other nation",
+            check(f"{' '.join(line)}: the mortgage rates named, Japan, Australia and South Korea warned, no other nation",
                   warned == NONE_AT_ALL and all("none is drawn for it" in named[key] for key in NONE_AT_ALL),
                   {key: named[key] for key in warned | NONE_AT_ALL})
         own = said(["--na:jp", "--jp:mo:none"], "jp")[0]

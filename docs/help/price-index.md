@@ -53,6 +53,7 @@ Seasonal adjustment takes out the swings that come back each year at the same ti
 - **Norway, unadjusted, 1955 to 1999.** The national consumer price index, all items, monthly, as the OECD published it in its Main Economic Indicators, through FRED ([NORCPIALLMINMEI](https://fred.stlouisfed.org/series/NORCPIALLMINMEI)), equal to Statistics Norway's own, scaled to the harmonised index at 2000-01, so the line is in 2025 = 100 throughout.
 - **Norway, seasonally adjusted:** none is published with the harmonised index, so with Seas. adj. ticked Norway's chart draws its index not seasonally adjusted, as France's does.
 - **Australia, unadjusted, from 1948-07.** The ABS's monthly consumer price index, all groups, Sep 2025 = 100, from 2024-04 ([CPI 1.10001.10.50.M](https://data.api.abs.gov.au/rest/data/ABS,CPI,2.0.0/1.10001.10.50.M)); before it its quarterly index, all groups, the eight capital cities' weighted average, from 1948-Q3 to 2025-Q3 ([CPI 1.10001.10.50.Q](https://data.api.abs.gov.au/rest/data/ABS,CPI,1.1.0/1.10001.10.50.Q)), scaled to the monthly one at 2024-Q2 and each quarter's figure held for its three months; none seasonally adjusted is offered.
+- **South Korea, unadjusted, from 1951-08.** The IMF's consumer price index for South Korea, all items, 2020 = 100 ([KOR.CPI._T.IX.M](https://api.imf.org/external/sdmx/2.1/data/IMF.STA,CPI/KOR.CPI._T.IX.M)); none seasonally adjusted is offered, so with Seas. adj. ticked South Korea's chart draws it unadjusted, as France's does.
 
 ## How the program keeps these figures
 

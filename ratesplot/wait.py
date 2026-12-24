@@ -170,6 +170,8 @@ _STARTING_ASKED = {
     "ie": {"fred.stlouisfed.org": 1, "data-api.ecb.europa.eu": 1, "ec.europa.eu": 1},
     "dk": {"api.statbank.dk": 1, "ec.europa.eu": 2},
     "no": {"fred.stlouisfed.org": 1, "stats.bis.org": 1, "data.ssb.no": 1, "ec.europa.eu": 1},
+    # South Korea's (decision 260): its 10-year yield, policy rate and consumer prices, a request each.
+    "kr": {"fred.stlouisfed.org": 1, "stats.bis.org": 1, "api.imf.org": 1},
     # Each metal's price since the bake (54.14), and the exchange rates of the three nations ticked at first.
     "xau": {"api.frankfurter.dev": 1, "fred.stlouisfed.org": 2, "www.bankofcanada.ca": 1},
     "xag": {"api.frankfurter.dev": 1, "fred.stlouisfed.org": 2, "www.bankofcanada.ca": 1},
@@ -193,13 +195,15 @@ _ASKED_FIRST = "us"
 # is asked for whole, ``http.answered_together``).
 _ALONE = ("alone",)
 # The requests an option adds to a nation's default chart that cost the most: FRED's, each in a request of its own,
-# 8 to 10 s (measured 2026-12-15, the case terry_1211 of ``tools/wait_audit.py``): with -p or --population Japan's and
-# Australia's population. Added where the drawing's options add to those that taught the nation's count or its requests
+# 8 to 10 s (measured 2026-12-15, the case terry_1211 of ``tools/wait_audit.py``): with -p or --population Japan's,
+# Australia's and South Korea's population, and with --payments the won's daily rate, South Korea's figures being in
+# dollars (decision 260). Added where the drawing's options add to those that taught the nation's count or its requests
 # (batch 53.4): those hold them already. option -> nation -> [(host, requests, None or _ALONE)]. The U.S. chart's FRED
 # series asked together are not here: a drawing lists them (``Wait``'s ``listed``), the U.S. trade each month, BOPTEXP
 # and BOPTIMP, among them since they are baked (9.48; asked whole before, two requests here with --payments).
 _STARTING_OPTION_ASKED: dict[str, dict[str, list[tuple[str, int, tuple | None]]]] = {
-    "population": {"jp": [("fred.stlouisfed.org", 1, None)], "au": [("fred.stlouisfed.org", 1, None)]},
+    "population": {"jp": [("fred.stlouisfed.org", 1, None)], "au": [("fred.stlouisfed.org", 1, None)], "kr": [("fred.stlouisfed.org", 1, None)]},
+    "payments": {"kr": [("fred.stlouisfed.org", 1, None)]},
 }
 
 

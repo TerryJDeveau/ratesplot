@@ -39,7 +39,11 @@ Offline, in seconds:
 * the re-bake's report (``bake.bake_changes``): new values, each revised value
   with its size, dates within the bake that it lacked; a download that lacks
   dates the file has, refused; a date without a value on both sides
-  unchanged, a value given or taken from one, revised.
+  unchanged, a value given or taken from one, revised;
+* the BIS's bulk file, the bake's second route (``bake.bake_bis_history``), made
+  up: its policy rates read as its API's CSV gives them, asked for only when
+  the API fails, once for them all, a line saying so, the bake's days after its
+  last kept; a file without a series read, refused.
 
 The live checks: ``tools/check_sources.py`` draws through the bake and its
 recent part; ``tools/check_drawn_values.py`` checks every drawn value against
@@ -56,10 +60,12 @@ Exit code 1 if any check fails.
 from __future__ import annotations
 
 import contextlib
+import csv
 import io
 import sys
 import tempfile
 import threading
+import zipfile
 from pathlib import Path
 from typing import Callable
 
@@ -490,6 +496,73 @@ def check_euro_reads_listed() -> None:
               listed == as_set(read), {"read, not listed": sorted(as_set(read) - listed), "listed, not read": sorted(listed - as_set(read))})
 
 
+def check_bis_bulk(folder: Path) -> None:
+    keys = [key for key, *_words in bake._BIS_POLICY_RATES.values()]
+    days = ["2026-11-27", "2026-11-28", "2026-11-30", "2026-12-01"]  # the second a Saturday
+    rates = ["4.25", "NaN", "4.5", "4.5"]
+    # Its layout: the attributes, then the months and the days, here a day out of its order; a monthly row a nation, and a nation not read.
+    rows = [["FREQ", "Frequency", "REF_AREA", "SOURCE_REF", "Series", "2026-11", *days[1:], days[0]]]
+    for area in (*(key.split(".")[1] for key in keys), "ZZ"):
+        rows.append(["M", "Monthly", area, "a central bank, its rate", f"M:{area}", "4.5", "", "", "", ""])
+        rows.append(["D", "Daily", area, "a central bank, its rate", f"D:{area}", "", *rates[1:], rates[0]])
+
+    def zipped(lines: list[list[str]]) -> bytes:
+        text, answer = io.StringIO(), io.BytesIO()
+        csv.writer(text).writerows(lines)
+        with zipfile.ZipFile(answer, "w") as archive:
+            archive.writestr("WS_CBPOL_csv_col.csv", "\ufeff" + text.getvalue())
+        return answer.getvalue()
+
+    read = no_data.parse_bis_bulk(zipped(rows), keys)
+    api = {}
+    for key in keys:
+        frequency, area = key.split(".")
+        lines = [f"{frequency},{area},{day},{rate}" for day, rate in zip(days, rates)]
+        api[key] = no_data.parse_bis_csv("\n".join(["FREQ,REF_AREA,TIME_PERIOD,OBS_VALUE", *lines]) + "\n", key)
+    check("the BIS's bulk file: each rate read as its API's CSV gives it, by day, a day without one left out",
+          list(read) == keys and all(read[key].equals(api[key]) and read[key].name == api[key].name and len(read[key]) == 3 for key in keys), [len(rates) for rates in read.values()])
+    for lines, why in ((rows[:1] + rows[-2:], "a series the program reads"), ([row[:2] + row[3:] for row in rows], "the areas")):
+        try:
+            no_data.parse_bis_bulk(zipped(lines), keys)
+            refused = False
+        except ValueError:
+            refused = True
+        check(f"... a file without {why} refused", refused)
+
+    kept = bake.bis_download, bake.bis_bulk_download, baked.DATA_FOLDER
+    asked: list[str] = []
+
+    def failing(start: pd.Timestamp | None = None, key: str = "") -> pd.Series:
+        raise ConnectionError("503, refused by check_baked")
+
+    def from_bulk(wanted: list[str]) -> dict[str, pd.Series]:
+        asked.append(",".join(wanted))
+        return no_data.parse_bis_bulk(zipped(rows), wanted)
+
+    try:
+        baked.DATA_FOLDER = folder / "bulk"
+        for code, (key, *_words) in bake._BIS_POLICY_RATES.items():  # the bake before: two days past the bulk file's last
+            newer = series({"2026-12-02": 4.5, "2026-12-03": 4.75})
+            baked.write_series(baked.data_file("bis", code), pd.concat([api[key], newer]).rename(code), "made up")
+        baked.forget_read_files()
+        bake.bis_download, bake.bis_bulk_download = failing, from_bulk
+        said = io.StringIO()
+        with contextlib.redirect_stdout(said):
+            made = bake.bake_bis_history()
+        check("its API failing: the bulk file asked for once, for every rate, a line a series saying so",
+              asked == [",".join(keys)] and said.getvalue().count("read from its bulk file of WS_CBPOL instead") == len(keys), asked)
+        check("... every file written, the bake's days after the bulk file's last kept",
+              all(result.written and result.values == 5 and result.last == pd.Timestamp("2026-12-03") for result in made), [f"{result.code}: {result.values} values, {result.error or 'written'}" for result in made])
+        asked.clear()
+        bake.bis_download = lambda start=None, key="": api[key]
+        with contextlib.redirect_stdout(io.StringIO()):
+            bake.bake_bis_history(folder / "from_api")
+        check("its API answering: the bulk file not asked for", asked == [], asked)
+    finally:
+        bake.bis_download, bake.bis_bulk_download, baked.DATA_FOLDER = kept
+        baked.forget_read_files()
+
+
 def main() -> int:
     check_files()
     check_stopped_declared()
@@ -497,6 +570,7 @@ def main() -> int:
     with tempfile.TemporaryDirectory(prefix="ratesplot_check_baked_") as temporary:
         check_written(Path(temporary))
         check_join(Path(temporary))
+        check_bis_bulk(Path(temporary))
     check_report()
     passed = sum(RESULTS)
     print(f"[baked] {passed} of {len(RESULTS)} checks passed")
