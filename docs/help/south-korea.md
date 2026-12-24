@@ -4,7 +4,7 @@ South Korea's chart is drawn only when it is asked for: while its box is ticked,
 
 ## An inflation target since 1998
 
-The Bank of Korea has set its policy rate by an inflation target since its Act was revised in April 1998: 9% for that year, 3% for 1999, 2.5% for 2000, 3% from 2001 and 2% from 2016 ([the Bank's page](https://www.bok.or.kr/eng/main/contents.do?menuNo=400015)). Each was a figure with a band either side to 2012 or, for 2004 to 2006 and 2013 to 2015, a range of 2.5 to 3.5%, taken at its middle. From 2000 to 2006 it was set on core prices, without petroleum and unprocessed farm goods, and otherwise on the consumer price index. So t10, the 10-year less that target, is offered over the whole of the 10-year's span, and the years to come of i10 are taken at 2%.
+The Bank of Korea has set its policy rate by an inflation target since its Act was revised in April 1998: 9% for that year, 3% for 1999, 2.5% for 2000, 3% from 2001 and 2% from 2016. Today's is on [the Bank's page](https://www.bok.or.kr/eng/main/contents.do?menuNo=400015); those of 1998 to 2003 are as [BIS Papers 31](https://www.bis.org/publications/paper-31-monetary-policy-asia-approaches-and-implementation.pdf) gives them, and those of 2007 to 2009 and 2016 to 2018 as [a paper of 2025](https://arxiv.org/pdf/2512.16068) does. Each was a figure with a band either side to 2012 or, for 2004 to 2006 and 2013 to 2015, a range of 2.5 to 3.5%, taken at its middle. From 2000 to 2006 it was set on core prices, without petroleum and unprocessed farm goods, and otherwise on the consumer price index. So t10, the 10-year less that target, is offered over the whole of the 10-year's span, and the years to come of i10 are taken at 2%.
 
 ## What the chart draws
 
