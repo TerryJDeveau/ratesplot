@@ -22,7 +22,8 @@ and the command line's --save:FILE all come here.
   values that match what the series lines portray for each date within the
   time window selected"): a curve drawn as steps, the value in force; one
   drawn as a line, the line between its two points, straight as the axis
-  draws it (on a log axis, in the logarithm); blank where the chart has no
+  draws it (on a log axis, in the logarithm; on one of multiples, 54.41, in
+  the multiple's, the values in per cent); blank where the chart has no
   line for it (before it begins, after it ends, in a gap). A value outside
   the axis limits is written, an intraday quote is its yield's last row
   (dated by its day, unmarked), the projections to today are written when
@@ -55,7 +56,7 @@ from matplotlib.figure import Figure
 from matplotlib.lines import Line2D
 from matplotlib.text import Text
 
-from .axes import as_plain
+from .axes import MULTIPLE_SCALE, NOTHING_LEFT, as_plain
 from .config import COMPARE_KEY, IN, MASTER_SYMBOLS, METAL_NAMES, PRICE_INDEX_BASES, PlotConfig, compare_kind, nation_by_key, unit_words
 from .version import version_text
 
@@ -187,12 +188,16 @@ class ChartData:
 
 @dataclasses.dataclass
 class _Piece:
-    """One drawn piece of a curve: its points (dates as matplotlib's day numbers), drawn as steps or not, on a log axis or not."""
+    """One drawn piece of a curve: its points (dates as matplotlib's day numbers), drawn as steps or not, and the value a logarithmic axis counts from (0; -100 % on one of multiples), None on a linear one."""
 
     x: np.ndarray
     y: np.ndarray
     steps: bool
-    log: bool
+    log_from: float | None
+
+
+# What the logarithm is taken of on each logarithmic scale: the value less this.
+_LOG_FROM = {"log": 0.0, MULTIPLE_SCALE: NOTHING_LEFT}
 
 
 def _pieces(figure: Figure) -> dict[tuple[str, str], list[_Piece]]:
@@ -207,7 +212,7 @@ def _pieces(figure: Figure) -> dict[tuple[str, str], list[_Piece]]:
             if not len(xy):
                 continue
             steps = line.get_drawstyle().startswith("steps")
-            curves.setdefault(mark, []).append(_Piece(xy[:, 0], xy[:, 1], steps, line.axes.get_yscale() == "log"))
+            curves.setdefault(mark, []).append(_Piece(xy[:, 0], xy[:, 1], steps, _LOG_FROM.get(line.axes.get_yscale())))
     for pieces in curves.values():
         pieces.sort(key=lambda piece: piece.x[0])
     return curves
@@ -243,9 +248,10 @@ def _values_on(pieces: list[_Piece], days: np.ndarray) -> np.ndarray:
         x0, x1 = piece.x[left], piece.x[right]
         y0, y1 = piece.y[left], piece.y[right]
         share = (when[between] - x0) / (x1 - x0)
-        if piece.log:
+        if piece.log_from is not None:
             with np.errstate(invalid="ignore", divide="ignore"):
-                result[between] = np.exp(np.log(y0) + share * (np.log(y1) - np.log(y0)))
+                log0, log1 = np.log(y0 - piece.log_from), np.log(y1 - piece.log_from)
+                result[between] = np.exp(log0 + share * (log1 - log0)) + piece.log_from
         else:
             result[between] = y0 + share * (y1 - y0)
         out[inside] = result

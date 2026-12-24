@@ -141,7 +141,7 @@ def main(argv: list[str]) -> int:
     check("a log axis", figure.axes[1].get_yscale() == "log", figure.axes[1].get_yscale())
     check("Export chart's unit", export._unit(export.DENSITY_AXIS, figure, cli.parse_args(["--no-gui", "--com:density"]), "compare") == "persons per km²")
     figure, base = drawn("density", "--base:us")
-    check("against a base: every nation's difference from it, in per cent", figure.axes[0].get_ylabel() == "% above or below United States"
+    check("against a base: every nation's difference from it, as a multiple of it (54.41)", figure.axes[0].get_ylabel() == "Multiple of United States (Log Scale)"
           and all("Population Density" in marked[0] for marked, _xy in base.values()), figure.axes[0].get_ylabel())
     figure, _changes = drawn("density", "--ttm")
     check("its TTM change in per cent", figure.axes[0].get_ylabel() == "TTM % change", figure.axes[0].get_ylabel())
