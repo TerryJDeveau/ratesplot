@@ -3324,6 +3324,16 @@ class PlotConfig:
         return [nation for nation in NATIONS if self.draws(nation)]
 
     @property
+    def nations_chosen(self) -> list[Nation]:
+        """The nations chosen, in their order, the metals among them whether their charts are drawn or not: those the comparison's exchange rates are of (54.38)."""
+        return [nation for nation in NATIONS if getattr(self, nation.show_field)]
+
+    @property
+    def compares_rates(self) -> bool:
+        """True when the comparison chart draws the exchange rates (--compare:fx), gold's and silver's among them where ticked, with --fx or without (54.38)."""
+        return self.compare and compare_kind(self.compare_measure) == "fx"
+
+    @property
     def draws_xau(self) -> bool:
         """True when gold's chart is drawn, as ``show_cdn`` is for Canada's: the charts' loops read each alike (``plotting.COUNTRIES``)."""
         return self.show_xau and self.fx
@@ -3478,7 +3488,7 @@ class PlotConfig:
         measure = self.compare_measure
         kind = compare_kind(measure)
         if kind == "fx":
-            currencies = {nation.currency for nation in self.nations_drawn}
+            currencies = {nation.currency for nation in self.nations_chosen}
             return self.base_nation is None and len(currencies) > 1
         relative, per_capita, _constant = self.compare_units
         if kind not in ("amount", "balance") or (relative and measure != "gdp"):
@@ -3525,7 +3535,8 @@ class PlotConfig:
         """
         nation = nation_by_key(key)
         if nation is not None and nation.metal:
-            return (METAL_PRICE,) if self.draws(nation) else ()  # its price of the moment (54.14, ``metals``)
+            # Its price of the moment (54.14, ``metals``), on its own chart or among the exchange rates compared (54.38).
+            return (METAL_PRICE,) if self.draws(nation) or (self.compares_rates and nation in self.nations_chosen) else ()
         symbols = QUOTE_SYMBOLS.get(key, {})
         return tuple(column for column in self.for_nation(key).fetched_yield_columns if column in symbols)
 
@@ -3568,7 +3579,7 @@ class PlotConfig:
             return "the intraday quotes are off (--no-cur)"
         if self.end < _today():
             return f"the End date, {self.end:%Y-%m-%d}, is before today"
-        if not any(self.quoted_columns(nation.key) for nation in self.nations_drawn):
+        if not any(self.quoted_columns(nation.key) for nation in self.nations_chosen):
             return "no chart shown has a yield with intraday quotes, or a metal's price"
         return None
 

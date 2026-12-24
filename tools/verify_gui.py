@@ -4445,6 +4445,32 @@ def check_metals(check: Check) -> None:
         w.settle()
         title = export.as_plain(app.figures["compare"][0]._suptitle.get_text())
         check("gold the base: every currency per ounce", title == "CAD & USD per Troy Ounce of Gold" and "--base:xau" in w.command_tokens(), (title, w.command_tokens()))
+    # 54.38 (Terry, 2026-12-23): on the tab Compare, its exchange rates chosen, the nations' own off.
+    with window(f"--na:ca,us,gb --debt --compare:debt -s:2015 {END}") as w:
+        app = w.app
+        boxes = [app.flag_boxes[name] for name in ("gold", "silver")]
+        app.notebook.select(app.tabs["compare"])
+        w.settle()
+        check("debt compared, the nations' exchange rates off: both boxes greyed", not any(enabled(box) for box in boxes) and not app.flag_vars["fx"].get())
+        measure = app.choice_editors["compare-measure"]
+        measure.boxes["fx"].set(True)
+        measure.box_changed("fx")
+        w.settle()
+        check("the exchange rates compared: both live", all(enabled(box) for box in boxes))
+        w.tick("gold", True)
+        w.tick("silver", True)
+        w.settle()
+        lines = [export.series_of(line)[0] for ax in app.figures["compare"][0].axes for line in ax.get_lines() if export.series_of(line)]
+        check("ticked: a curve each beside the currencies'", [name for name in lines if "oz" in name] == ["oz Gold per USD", "oz Silver per USD"] and "CAD per USD" in lines, lines)
+        check("the tab Compare still in front, their own tabs greyed", app._current_tab_key() == "compare"
+              and [str(app.notebook.tab(app.tabs[key], "state")) for key in ("xau", "xag")] == ["disabled", "disabled"], app._current_tab_key())
+        written = cli.parse_args(["--no-gui", *w.command_tokens()])
+        check("the written line compares them too, the nations' own exchange rates still off",
+              written.compares_rates and [nation.key for nation in written.nations_chosen] == ["cdn", "us", "uk", "xau", "xag"] and not written.fx, w.command_tokens())
+        measure.boxes["debt"].set(True)
+        measure.box_changed("debt")
+        w.settle()
+        check("debt compared again: greyed, the ticks kept", not any(enabled(box) for box in boxes) and app.flag_vars["gold"].get() and app.flag_vars["silver"].get())
 
 
 def check_batch516(check: Check) -> None:

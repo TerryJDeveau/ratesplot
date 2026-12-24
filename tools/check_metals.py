@@ -24,7 +24,7 @@ import pandas as pd
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from ratesplot import axes, fx, metal_quotes, metals, options  # noqa: E402
+from ratesplot import axes, compare, fx, metal_quotes, metals, options  # noqa: E402
 from ratesplot.config import METAL_CODES, NATIONS, TRUE_NATIONS, PlotConfig, nation_by_key, rate_label  # noqa: E402
 
 RESULTS: list[bool] = []
@@ -185,6 +185,15 @@ def check_rules() -> None:
     drawn = {line: [nation.key for nation in config(line).nations_drawn] for line in (
         "--na:ca,xau --fx", "--na:ca,xau --debt", "--na:gold --fx", "--na:silver --debt")}
     check("drawn with --fx alone; alone without it, the default nations", list(drawn.values()) == [["cdn", "xau"], ["cdn"], ["xau"], ["cdn", "us", "uk"]], drawn)
+    compared = {line: config(line) for line in ("--na:ca,us,xau --com:fx", "--na:ca,us,xau --com:fx --fx", "--na:ca,us,xau --com:debt", "--na:ca,us,xau --com:fx --no-com")}
+    check("among the exchange rates compared, with --fx or without; its own chart with --fx alone (54.38)",
+          [list(compare._fx_currencies(each, "USD")) for each in list(compared.values())[:2]] == [["CAD", "XAU"]] * 2
+          and [each.draws_xau for each in compared.values()] == [False, True, False, False])
+    check("its price of the moment asked for there, and not where neither draws it", [bool(each.quoted_columns("xau")) for each in compared.values()] == [True, True, False, False])
+    alone = "--na:ca,xau --no-yield --policy --com:"
+    check("so an automatic refresh brings something new to it", config(alone + "fx").refresh_brings_nothing is None and config(alone + "policy").refresh_brings_nothing is not None,
+          (config(alone + "fx").refresh_brings_nothing, config(alone + "policy").refresh_brings_nothing))
+    check("one nation and a metal compared: a master currency named acts", config("--na:us,xau --com:fx --master:USD").master_in_effect == "USD")
     check("its tick kept while it is not drawn", config("--na:ca,xau --debt").show_xau)
     quoted = {line: config(line).fx_reference("xau") for line in ("--na:ca,us,xau,xag --fx", "--na:gold --fx", "--na:ca,us,xau --fx --master:USD", "--na:ca,us,xau --fx --master:gold")}
     check("gold's chart: every currency and silver; U.S. dollars alone; the master's alone; every currency as the master",

@@ -510,7 +510,7 @@ def check_general_options() -> None:
 
 
 def check_fx() -> None:
-    """The exchange rates' box, never greyed since gold's and silver's wait on it (54.14), and those two: greyed exactly while it is off, with their reason, their ticks kept and written."""
+    """The exchange rates' box, never greyed since gold's and silver's wait on it (54.14), and those two: greyed exactly while it is off and the exchange rates are not compared either (54.38), with their reason, their ticks kept and written."""
     print("-- the exchange rates' box, and the metals'")
     base_payloads, base_flags = choices_from_config(PlotConfig())
     boxes = nation_boxes()
@@ -531,6 +531,11 @@ def check_fx() -> None:
     check("as a base, live while the exchange rates are compared alone",
           sorted(base_items_idle_reasons({**base_payloads, "compare-measure": "debt"}, base)) == ["xag", "xau"]
           and base_items_idle_reasons({**base_payloads, "compare-measure": "fx"}, base) == {})
+    compared = {(fx, compare, measure): greyed_reasons(METAL_BOXES, {**base_payloads, "compare-measure": measure}, {**base_flags, "fx": fx, "compare": compare})
+                for fx in (False, True) for compare in (False, True) for measure in ("fx", "debt", "")}
+    check("live too while the exchange rates are compared, the nations' own off (54.38)", all(
+        bool(reasons) == (not fx and not (compare and measure == "fx")) for (fx, compare, measure), reasons in compared.items()), compared)
+    check("their tabs still greyed then, the nations' exchange rates being off", tab_greyed("xau", {**off, "compare": True}))
     check("their tabs greyed with their boxes, a nation's never", tab_greyed("xau", off) and not tab_greyed("xau", {**off, "fx": True}) and not tab_greyed("cdn", off))
 
 

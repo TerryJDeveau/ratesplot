@@ -112,6 +112,7 @@ from .options import (
     options_of,
     parse_master_currency,
     per_nation,
+    rates_compared,
     series_named,
     series_switches,
     switch_of,
@@ -923,8 +924,9 @@ def idle_control_reasons(flags: Mapping[str, bool], payloads: Mapping[str, str] 
         reasons["gdp"] = "under % of GDP, GDP is the divisor and is not drawn"
     # Gold's and silver's boxes (54.14; Terry, 2026-12-18): greyed while the exchange rates are off, their ticks kept.
     # So the exchange rates' own box is never greyed: with one currency ticked, as it was from 14.2 to 9.59, neither
-    # could be reached.
-    if not flags.get("fx", False):
+    # could be reached. Live too while the comparison's exchange rates are drawn, which a metal ticked joins (54.38;
+    # Terry, 2026-12-23: "to be able to add them to the comparison chart"); its own tab waits on --fx (``tab_greyed``).
+    if not flags.get("fx", False) and not rates_compared(payloads or {}, flags):
         reasons |= dict.fromkeys(METAL_BOXES, unticked("fx"))
     # The master currency's boxes (batch 30.2): fewer than two nations, % of
     # GDP in effect, no amount drawn (``options.master_idle_reason``).
