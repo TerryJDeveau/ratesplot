@@ -1,6 +1,6 @@
 # Automatic refresh (--au)
 
-Off by default. Ticked, the charts are drawn again every 5 minutes, or every so many minutes as the box beside it says, as Refresh draws them: figures downloaded more than an hour before are asked for again (more than six hours before, from a source that publishes monthly or less often), and the day's quotes always afresh. It is for following the day's yields while the markets are open.
+Off by default. Ticked, the charts are drawn again every 5 minutes, or every so many minutes as the box beside it says, as Refresh draws them: figures downloaded more than an hour before are asked for again (more than six hours before, from a source that publishes monthly or less often), and the day's quotes always afresh. Every chart is drawn again, the one in front first. A source that has just failed is left alone for ten minutes, its last good figures drawn meanwhile; the Refresh button asks it at once, the automatic refresh does not. It is for following the day's yields while the markets are open.
 
 ## When it draws again
 

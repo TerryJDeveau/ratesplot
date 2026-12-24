@@ -805,6 +805,19 @@ def stop_if_left_behind() -> None:
         raise DrawingStopped("the choices drawn have changed")
 
 
+def wait_unless_left_behind(shown: threading.Event, seconds: float) -> None:
+    """Wait until ``shown`` is set, ``seconds`` at most, or the calling thread's drawing is left behind (``DrawingStopped``).
+
+    The front ends' (54.39): the charts behind the tab in front are pure
+    Python's work, as laying out the page is, and the two take turns, so the
+    chart is let on the screen before the others are begun.
+    """
+    until = time.monotonic() + seconds
+    while not shown.wait(0.05) and time.monotonic() < until:
+        stop_if_left_behind()
+    stop_if_left_behind()
+
+
 def _groups() -> list[_Group]:
     """The calling thread's open groups, innermost last."""
     groups = getattr(_log_state, "groups", None)

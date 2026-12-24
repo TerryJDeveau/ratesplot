@@ -43,6 +43,14 @@ newest weighing about a third (``_towards``). A drawing stopped, or a source
 that failed, teaches nothing of what it spoiled. During a drawing the sum is
 worked out again as each request and chart ends, and counts down between them;
 a step that overruns leaves "nearly done", never 0 or less (``wait_text``).
+
+Since 54.39 (Terry, 2026-12-23) the chart of the tab in front is drawn first
+and the others after it (``redraw``), so the wait is over once it is shown: the
+line counts to it (``front``: its own downloads and drawing, and the first pass
+where an automatic start needs every nation's data before it), then says the
+other tabs are being drawn and what is left of them (``others_text``), in grey,
+since nobody waits for those. The comparison chart's time has a figure of its
+own (``Figures.compared``): Terry's took 3 s where a nation's took 20.
 The figure shown counts down steadily and rises only on a real jump
 (``Wait.line``), so it does not flicker.
 
@@ -78,8 +86,8 @@ from typing import TYPE_CHECKING
 
 import pandas as pd
 
-from .config import DEFAULT_CANVAS_PX, GITHUB_RAW_HOST, PlotConfig
-from .http import FRED_HOST, always_asked, answered_together, asking_for, download_is_kept, fred_asked_live, host_of
+from .config import COMPARE_KEY, DEFAULT_CANVAS_PX, GITHUB_RAW_HOST, PlotConfig
+from .http import FRED_HOST, always_asked, answered_together, asking_for, download_is_kept, fred_asked_live, host_is_held, host_of, is_held
 
 if TYPE_CHECKING:
     from .http import _Drawing
@@ -96,6 +104,7 @@ _NEWEST_WEIGHT = 1 / 3
 STARTING_CHART_SECONDS = 1.0
 STARTING_START_SECONDS = 0.1
 STARTING_LATE_SECONDS = 0.2
+STARTING_COMPARED_SECONDS = 1.0  # the comparison chart's, a curve a nation (54.39)
 # A chart's time against its size, measured the same day: 0.85 s at 0.8
 # megapixels, 1.0 s at the default 3.1, 1.75 s at 12.6, so about a constant and
 # a part that grows with the pixels.
@@ -223,6 +232,8 @@ _EXACT_SECONDS_UP_TO = 20
 # this share of what is shown (the plan: "rises only on a real jump").
 _JUMP_SECONDS = 3.0
 _JUMP_SHARE = 0.3
+# A drawing left behind stops within its chart's next slow step (54.39, ``http.stop_if_left_behind``): at most about this.
+_STOP_SECONDS = 2.0
 
 # The record (batch 53.1, above): the variable naming its file; the summary's figures shown, one each this many seconds.
 RECORD_VARIABLE = "RATESPLOT_WAIT_RECORD"
@@ -339,14 +350,14 @@ def downloads_seconds(expected: Mapping[str, Iterable[Expected]], first: str | N
                 ahead.setdefault(host, []).append((nation, key, seconds))
                 continue
             by_host.setdefault(host, []).append((nation, key, seconds))
-            if nation is not None:
+            if nation is not None and nation != COMPARE_KEY:  # the comparison's nations are prepared side by side (54.39)
                 chains[nation] = chains.get(nation, 0.0) + seconds
     hosts = max((_host_seconds(host, waiting) for host, waiting in by_host.items()), default=0.0)
     return sum(_host_seconds(host, waiting, side_by_side=False) for host, waiting in ahead.items()) + max(hosts, max(chains.values(), default=0.0))
 
 
-def measured_requests(downloads: _Drawing) -> dict[str, list[Expected]]:
-    """A drawing's requests as ``downloads_seconds`` takes them, each with its own time: the nation that asked it (a
+def measured_requests(downloads: _Drawing, since: int = 0) -> dict[str, list[Expected]]:
+    """A drawing's requests, from its ``since``th, as ``downloads_seconds`` takes them, each with its own time: the nation that asked it (a
     request made before any nation was named, the U.S. chart's FRED series asked first, by the nation whose request it
     was), a request of many its whole time (``http._Drawing.together``)."""
     asking: dict[tuple, str] = {}
@@ -354,7 +365,7 @@ def measured_requests(downloads: _Drawing) -> dict[str, list[Expected]]:
         for key in keys:
             asking.setdefault(key, nation)
     measured: dict[str, list[Expected]] = {}
-    for nation, key, seconds in downloads.requests:
+    for nation, key, seconds in downloads.requests[since:]:
         measured.setdefault(host_of(key), []).append((nation or asking.get(key), key, seconds * downloads.together.get(key, 1)))
     return measured
 
@@ -376,6 +387,7 @@ class Figures:
     def __init__(self, saved: object = None) -> None:
         self._lock = threading.Lock()
         self.chart = STARTING_CHART_SECONDS  # seconds for one chart at the default size, its downloads and quotes aside
+        self.compared = STARTING_COMPARED_SECONDS  # the same for the comparison chart (54.39)
         self.start = STARTING_START_SECONDS  # seconds for the first pass's own work, for each nation
         self.late = STARTING_LATE_SECONDS  # seconds a chart spends on its quotes and any request of its own
         self.hosts = dict(_STARTING_HOST_SECONDS)  # host -> seconds a request takes (FRED's: a request of one or many)
@@ -392,7 +404,7 @@ class Figures:
 
     def _read(self, saved: Mapping) -> None:
         """Take the figures ``to_saved`` wrote; anything else in the file is left out."""
-        for name in ("chart", "start", "late"):
+        for name in ("chart", "compared", "start", "late"):
             figure = _seconds_figure(saved.get(name))
             if figure is not None:
                 setattr(self, name, figure)
@@ -443,6 +455,7 @@ class Figures:
                         request_options[nation] = sorted(options)
             written = {
                 "chart": round(self.chart, 3),
+                "compared": round(self.compared, 3),
                 "start": round(self.start, 3),
                 "late": round(self.late, 3),
                 "hosts": {host: round(seconds, 3) for host, seconds in self.hosts.items()},
@@ -456,9 +469,9 @@ class Figures:
                 written["request_options"] = request_options
             return written
 
-    def chart_seconds(self, pixels: int) -> float:
-        """One chart's expected time at ``pixels``, its downloads and quotes aside."""
-        return self.chart * _size_factor(pixels)
+    def chart_seconds(self, pixels: int, chart: str | None = None) -> float:
+        """One chart's expected time at ``pixels``, its downloads and quotes aside: a nation's, or the comparison's (``chart`` its key)."""
+        return (self.compared if chart == COMPARE_KEY else self.chart) * _size_factor(pixels)
 
     def _known(self, nation: str, live: bool, options: frozenset[str]) -> tuple[frozenset[str], set[tuple]] | None:
         """The requests ``nation`` asked for at a drawing of this kind, and that drawing's options: one with ``options``;
@@ -509,19 +522,28 @@ class Figures:
             shared = {host_of(key) for known in knowns.values() if known is not None for key in known[1]} & _STARTING_SHARED
 
             def add(nation: str, key: tuple) -> None:
-                if key in seen or download_is_kept(key, young=key not in self._always):
+                if key in seen or download_is_kept(key, young=key not in self._always) or is_held(key):
                     return
                 seen.add(key)
                 host = host_of(key)
                 expected.setdefault(host, []).append((nation, key, self._request_seconds.get(key, self.hosts.get(host, _UNKNOWN_HOST_SECONDS))))
 
             def counted(nation: str, host: str, count: int, kind: tuple | None = None) -> None:
+                if host_is_held(host):  # not asked for ten minutes after it failed (54.39 (b))
+                    return
                 expected.setdefault(host, []).extend([(nation, kind, self.hosts.get(host, _UNKNOWN_HOST_SECONDS))] * count)
 
             for nation in nations:
                 lists = tuple(listed.get(nation, ()))
                 listed_hosts = {host_of(key) for key in lists}
                 known = knowns[nation]
+                if known is None and nation == COMPARE_KEY:
+                    # The comparison not yet drawn (54.39): a request for each nation drawn with it, side by side.
+                    for other in nations if live else ():
+                        asks = next(iter(self.asked.get(other, {})), None) if other != COMPARE_KEY else None
+                        if asks is not None and _asked_in_place(asks) not in shared:
+                            counted(COMPARE_KEY, _asked_in_place(asks), 1)
+                    continue
                 if known is None:
                     taught = self._asked_options.get(nation, frozenset())
                     for host, count in (self.asked.get(nation, {}) if live else {}).items():
@@ -561,6 +583,7 @@ class Figures:
         live: bool = True,
         together: Mapping[tuple, int] | None = None,
         options: Iterable[str] = (),
+        compared: Iterable[float] = (),
     ) -> None:
         """Move each figure towards one drawing's measurements.
 
@@ -608,6 +631,8 @@ class Figures:
                 self.start = _towards(self.start, start)
             for chart in charts:
                 self.chart = _towards(self.chart, chart)
+            for chart in compared:
+                self.compared = _towards(self.compared, chart)
             for late in lates:
                 self.late = _towards(self.late, late)
 
@@ -638,6 +663,16 @@ def wait_text(left: float, taken: float) -> str:
     return f"Please wait about {expected_text(left)} more ({taken_text(taken)} so far)"
 
 
+# The line's colour once the tab in front is drawn: grey, as nothing is waited for (54.39).
+OTHERS_COLOUR = "#808080"
+
+
+def others_text(left: float) -> str:
+    """The line once the tab in front has its chart (54.39): "The other tabs are being drawn, about 45 s more"."""
+    more = "nearly done" if left < _NEARLY_DONE_SECONDS else f"about {expected_text(left)} more"
+    return f"The other tabs are being drawn, {more}"
+
+
 class Wait:
     """One drawing's wait, from before its turn to its last chart: what is left of it, and the line that says so.
 
@@ -648,7 +683,14 @@ class Wait:
     ``began``: when the wait began, where it began before this drawing (the
     window's queued one, ``then`` on the one before it); ``listed``: the
     requests each nation's chart lists before it is drawn, by nation
-    (``Figures.expected_requests``, batch 53.4).
+    (``Figures.expected_requests``, batch 53.4). ``nations``: the charts to be
+    drawn, those kept as they are left out. ``front`` (54.39): the chart of the tab in front, which the line
+    counts to; not among ``nations``, it is kept, and nothing is waited for;
+    None: the line counts to the last chart. ``pass_first``: the nations'
+    first pass comes before the front chart (an automatic start), not after it
+    (``pass_begun``). ``finds_end``: a blank End is to be found before the
+    front chart, from the nations' policy targets (``plotting.resolve_end``).
+    The worker then calls ``front_shown`` too.
     """
 
     def __init__(
@@ -664,6 +706,9 @@ class Wait:
         listed: Mapping[str, Iterable[tuple]] | None = None,
         ahead: Callable[[], float] | None = None,
         began: float | None = None,
+        front: str | None = None,
+        pass_first: bool = True,
+        finds_end: bool = False,
     ) -> None:
         self.began = time.monotonic() if began is None else began
         self.then: Callable[[], float] | None = None  # what is left of a drawing queued behind this one (the window)
@@ -683,8 +728,18 @@ class Wait:
         self._lock = threading.Lock()
         self._expected = figures.expected_requests(self._nations, live, self._options, self._listed)
         self._start_own = figures.start * len(self._nations)
-        self._charts_left = len(self._nations)
-        self._chart_time = figures.chart_seconds(pixels) + (figures.late if quotes else 0.0)
+        self._front = front
+        self._counts_to_front = front is not None and front in self._nations
+        self._others = front is not None and not self._counts_to_front  # the tab in front has its chart; the others are being drawn
+        self._front_at: float | None = None  # when the front chart was shown
+        self._pass_first = pass_first
+        self._finds_end = finds_end  # until the first chart is begun
+        self._pass_requests = 0  # the drawing's requests before its first pass began
+        self._pass_began: float | None = None
+        self._charts_left = list(self._nations)  # those still to be drawn, the one under way among them
+        late = figures.late if quotes else 0.0
+        self._chart_times = {nation: figures.chart_seconds(pixels, nation) + late for nation in self._nations}
+        self._drawing_now: str | None = None
         self._downloads: _Drawing | None = None
         self._seen = 0  # requests of ``_downloads`` already taken off ``_expected``
         self._in_start = False
@@ -696,6 +751,7 @@ class Wait:
         self._step_requests_seen = 0
         self._measured_start: float | None = None
         self._measured_charts: list[float] = []
+        self._measured_compared: list[float] = []
         self._measured_lates: list[float] = []
         self._left_behind = False  # stopped for other choices (``leave_behind``)
         self._shown: float | None = None
@@ -721,21 +777,32 @@ class Wait:
         listed: Mapping[str, Iterable[tuple]] | None = None,
         ahead: Callable[[], float] | None = None,
         began: float | None = None,
+        front: str | None = None,
+        pass_first: bool | None = None,
+        finds_end: bool = False,
     ) -> Wait:
         """The wait for drawing ``config``, the charts of ``nations``: the quotes by the refresh's own rule (they reach the chart or not);
-        ``listed``: the requests its charts list before they are drawn (``plotting.listed_ahead``, batch 53.4)."""
+        ``listed``: the requests its charts list before they are drawn (``plotting.listed_ahead``, batch 53.4);
+        ``front``, ``pass_first``, ``finds_end``: as ``Wait`` takes them, the pass first by default where the start is automatic."""
         nations = list(nations)
+        if pass_first is None:
+            pass_first = config.start is None or front is None
+        # A first pass of the charts it is made for: all of them, or those after the front one (``redraw.draw_charts``).
+        passed = [nation for nation in nations if pass_first or nation not in (front, COMPARE_KEY)]
         return cls(
             figures,
             nations,
             config.width_px * config.height_px,
             quotes=config.refresh_brings_nothing is None,
-            side_by_side=config.start is None or len(nations) >= 2,
+            side_by_side=(config.start is None and pass_first) or len(passed) >= 2,
             live=config.end >= pd.Timestamp.today().normalize(),
             options=options_of(config),
             listed=listed,
             ahead=ahead,
             began=began,
+            front=front,
+            pass_first=pass_first,
+            finds_end=finds_end,
         )
 
     # -- what the worker reports ---------------------------------------------
@@ -748,15 +815,44 @@ class Wait:
             self._expected = expected
             self._downloads = downloads
             self._seen = 0
-            self._in_start = True
+            self._in_start = self._pass_first
             self._step_began = self._progress_at = now
             self._turn_at = now
+            if self._pass_first:
+                self._pass_began = now
             self._plan = {
                 "hosts": {host: [len(waiting), round(_host_seconds(host, waiting), 3)] for host, waiting in expected.items()},
                 "downloads": round(self._downloads_left(), 3),
                 "start": round(self._start_own, 3),
-                "charts": round(self._charts_left * self._chart_time, 3),
+                "charts": round(self._charts_time(), 3),
             }
+        self._plan["wait"] = round(self.front_remaining(now) if self._counts_to_front else self.own_remaining(now), 3)
+
+    def only(self, nations: Iterable[str]) -> None:
+        """Of the charts counted, ``nations`` alone are to be drawn: the others, their dates found, are kept as they stand (54.39)."""
+        nations = set(nations)
+        with self._lock:
+            self._nations = [each for each in self._nations if each in nations]  # the others' requests are not learned as none
+            self._charts_left = [each for each in self._charts_left if each in nations]
+            self._expected = {
+                host: [each for each in waiting if each[0] is None or each[0] in nations] for host, waiting in self._expected.items()}
+
+    def pass_begun(self) -> None:
+        """The nations' first pass is begun, after the front chart (54.39): the other charts' requests, side by side."""
+        now = time.monotonic()
+        with self._lock:
+            self._take_requests(now)
+            self._pass_requests = len(self._downloads.requests) if self._downloads is not None else 0
+            self._in_start = True
+            self._step_began = self._progress_at = self._pass_began = now
+
+    def front_shown(self) -> None:
+        """The tab in front has its chart in its final form (54.39): from now on the line speaks of the other tabs."""
+        with self._lock:
+            self._counts_to_front = False
+            self._others = True
+            self._front_at = time.monotonic()
+            self._shown = None  # a new count, not the last one's going down
 
     def start_ended(self) -> None:
         """The first pass has ended: the End and the start are known, its requests made."""
@@ -765,7 +861,7 @@ class Wait:
             self._take_requests(now)
             downloads = self._downloads
             if downloads is not None and not downloads.failed and self._nations:
-                own = now - self._step_began - downloads_seconds(measured_requests(downloads), self._first)
+                own = now - self._step_began - downloads_seconds(measured_requests(downloads, self._pass_requests), self._first)
                 self._measured_start = max(own, 0.0) / len(self._nations)
             if self._side_by_side:
                 self._expected = {}  # what was not asked for is not needed now
@@ -780,6 +876,8 @@ class Wait:
         with self._lock:
             self._take_requests(now)
             self._in_chart = True
+            self._finds_end = False
+            self._drawing_now = nation
             self._step_began = self._progress_at = now
             self._step_requests_seen = len(self._downloads.requests) if self._downloads is not None else 0
             self._step_quotes = self._downloads.quote_seconds if self._downloads is not None else 0.0
@@ -795,12 +893,17 @@ class Wait:
                 requests = sum(seconds for _nation, _key, seconds in downloads.requests[self._step_requests_seen:])
                 quotes = downloads.quote_seconds - self._step_quotes
                 own = max(now - self._step_began - requests - quotes, 0.0)
-                self._measured_charts.append(own / _size_factor(self._pixels))
+                measured = self._measured_compared if self._drawing_now == COMPARE_KEY else self._measured_charts
+                measured.append(own / _size_factor(self._pixels))
                 if self._quotes:
                     # A request of its own a chart makes because no first pass made it counts under the downloads, as expected.
                     self._measured_lates.append((requests if self._side_by_side else 0.0) + quotes)
-            self._charts_left = max(self._charts_left - 1, 0)
+            if self._drawing_now in self._charts_left:
+                self._charts_left.remove(self._drawing_now)
+            elif self._charts_left:
+                self._charts_left.pop(0)
             self._in_chart = False
+            self._drawing_now = None
             self._progress_at = now
             self._chart_walls.append(now - self._step_began)
 
@@ -827,12 +930,26 @@ class Wait:
             live=self._live,
             together=downloads.together,
             options=self._options,
+            compared=self._measured_compared,
         )
 
     def leave_behind(self) -> None:
-        """The front end has stopped the drawing, its choices changed (batch 54.9): only the step under way is left of it (``own_remaining``)."""
+        """The front end has stopped the drawing, its choices changed (batch 54.9): only the step under way is left of it (``own_remaining``).
+
+        Its tab in front already drawn (54.39), nobody was waiting, so the
+        time so far starts from here, for the drawing that takes its place too.
+        """
         with self._lock:
+            if self._others and not self._left_behind:
+                self.began = time.monotonic()
+                self._shown = None
             self._left_behind = True
+
+    @property
+    def counts_others(self) -> bool:
+        """Whether the line speaks of the other tabs, the one in front drawn (54.39): grey in both front ends (``OTHERS_COLOUR``)."""
+        with self._lock:
+            return self._others and not self._left_behind
 
     # -- what the front ends ask ---------------------------------------------
 
@@ -866,17 +983,69 @@ class Wait:
         """The expected requests still to end, as the first pass makes them (``downloads_seconds``)."""
         return downloads_seconds(self._expected, self._first)
 
+    def _charts_time(self) -> float:
+        """The charts still to be drawn, the one under way whole among them; the caller holds the lock."""
+        return sum(self._time_of(nation) for nation in self._charts_left)
+
+    def _time_of(self, nation: str | None) -> float:
+        """One chart's expected time: its figure's; once nations' charts of this drawing have been drawn, a nation's as theirs took (54.39)."""
+        expected = self._chart_times.get(nation, 0.0)
+        if nation in self._chart_times and nation != COMPARE_KEY and self._measured_charts:
+            return max(sum(self._measured_charts) / len(self._measured_charts) * _size_factor(self._pixels), 0.0)
+        return expected
+
+    def _end_seconds(self) -> float:
+        """What finding a blank End asks for (``finds_end``): the U.S. chart's FRED series, asked together first, then a request for each other nation, side by side; the caller holds the lock."""
+        ahead = {host: [each for each in waiting if each[0] == self._first and answered_together(host, each[1]) > 1]
+                 for host, waiting in self._expected.items()}
+        one_each: dict[str | None, float] = {}
+        for waiting in self._expected.values():
+            for nation, _key, seconds in waiting:
+                if nation not in (self._first, COMPARE_KEY):
+                    one_each.setdefault(nation, seconds)
+        return downloads_seconds(ahead, self._first) + max(one_each.values(), default=0.0)
+
     def whole(self) -> float:
-        """This drawing's whole estimate, as it stands, with nothing yet done: for a drawing queued behind another."""
+        """This drawing's whole wait, as it stands, with nothing yet done, to its front chart where it has one: for a drawing queued behind another."""
+        if self._front is not None:
+            return self.front_remaining()
         with self._lock:
-            return self._start_own + self._downloads_left() + self._charts_left * self._chart_time
+            return self._start_own + self._downloads_left() + self._charts_time()
+
+    def front_remaining(self, now: float | None = None) -> float:
+        """The seconds still expected until the tab in front has its chart (54.39): what must come before it, its own downloads, and its drawing; 0 once it has."""
+        now = time.monotonic() if now is None else now
+        with self._lock:
+            if not self._counts_to_front:
+                return 0.0
+            self._take_requests(now)
+            in_step = now - self._progress_at if self._downloads is not None else 0.0
+            own = self._time_of(self._front)
+            if self._pass_first and (self._downloads is None or self._in_start):
+                return max(self._start_own + self._downloads_left() - in_step, 0.0) + own
+            mine = {host: [each for each in waiting if each[0] == self._front] for host, waiting in self._expected.items()}
+            before = max(self._end_seconds() - in_step, 0.0) if self._finds_end else 0.0
+            return before + max(downloads_seconds(mine, self._first) + own - (in_step if self._in_chart else 0.0), 0.0)
 
     def remaining(self, now: float | None = None) -> float:
-        """The seconds still expected before this wait is over, never below 0: the drawings ahead, its own, one queued behind."""
+        """The seconds still expected before this wait is over, never below 0: the drawings ahead, its own (to its front chart
+        while the line counts to it, 54.39), one queued behind."""
         now = time.monotonic() if now is None else now
         ahead = self._ahead if self._downloads is None else None
         before = ahead() if ahead is not None else 0.0
-        return before + self.own_remaining(now) + (self.then() if self.then is not None else 0.0)
+        own = self.front_remaining(now) if self._counts_to_front and not self._left_behind else self.own_remaining(now)
+        return before + own + (self.then() if self.then is not None else 0.0)
+
+    def before_next(self, now: float | None = None) -> float:
+        """What another visitor's drawing waits for of this one, ahead of it (54.39): its front chart, or, that drawn, the chart under way, after which it steps aside."""
+        if self._front is None or self._left_behind:
+            return self.own_remaining(now)
+        if self._counts_to_front:
+            return self.front_remaining(now)
+        now = time.monotonic() if now is None else now
+        with self._lock:
+            under_way = self._time_of(self._drawing_now) if self._in_chart else 0.0
+            return max(under_way - (now - self._progress_at), 0.0)
 
     def own_remaining(self, now: float | None = None) -> float:
         """This drawing's own part of the wait; each step's time counted down while it runs. What a drawing behind this one counts of it, so none is counted twice."""
@@ -889,17 +1058,20 @@ class Wait:
                     return 0.0
                 # The requests under way, one to a host at most, or the chart being drawn: it stops at its next request.
                 step = max((waiting[0][2] for waiting in self._expected.values() if waiting), default=0.0)
-                return max(max(step, self._chart_time if self._in_chart else 0.0) - in_step, 0.0)
+                chart = min(self._time_of(self._drawing_now), _STOP_SECONDS) if self._in_chart else 0.0
+                return max(max(step, chart) - in_step, 0.0)
             downloads = self._downloads_left()
+            charts = self._charts_time()
+            to_come = self._start_own if self._pass_began is None else 0.0  # the first pass's own work, where it comes after the front chart
             if self._downloads is None:  # its turn has not come
-                left = self._start_own + downloads + self._charts_left * self._chart_time
+                left = self._start_own + downloads + charts
             elif self._in_start:
-                left = max(self._start_own + downloads - in_step, 0.0) + self._charts_left * self._chart_time
+                left = max(self._start_own + downloads - in_step, 0.0) + charts
             elif self._in_chart:
-                others = max(self._charts_left - 1, 0) * self._chart_time
-                left = max(downloads + self._chart_time - in_step, 0.0) + others
+                under_way = self._time_of(self._drawing_now)
+                left = max(downloads + under_way - in_step, 0.0) + max(charts - under_way, 0.0) + to_come
             else:
-                left = downloads + self._charts_left * self._chart_time
+                left = downloads + charts + to_come
         return left
 
     def line(self, now: float | None = None) -> str:
@@ -914,7 +1086,7 @@ class Wait:
             shown = worked_out if worked_out < counted or worked_out > counted + rise_needed else counted
         self._shown, self._shown_at = shown, now
         self._shown_log.append((now - self.began, shown))
-        return wait_text(shown, now - self.began)
+        return others_text(shown) if self.counts_others else wait_text(shown, now - self.began)
 
     # -- the record (batch 53.1) -----------------------------------------------
 
@@ -926,7 +1098,7 @@ class Wait:
             count_and_seconds[0] += 1
             count_and_seconds[1] += seconds
         turn = self._turn_at if self._turn_at is not None else self.began
-        first_pass = (self._start_ended_at - turn) if self._start_ended_at is not None else None
+        first_pass = (self._start_ended_at - self._pass_began) if self._start_ended_at is not None and self._pass_began is not None else None
         with self._lock:
             shown_log = list(self._shown_log)
             plan = dict(self._plan or {})
@@ -934,7 +1106,7 @@ class Wait:
         if shown_log:
             expected = shown_log[0][1]
         else:  # no line was shown (a drawing over within the page's first look): the estimate at its turn
-            expected = (turn - self.began) + plan.get("downloads", 0.0) + plan.get("start", 0.0) + plan.get("charts", 0.0)
+            expected = (turn - self.began) + plan.get("wait", 0.0)
         return {
             "when": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S"),
             "nations": list(self._nations),
@@ -943,7 +1115,9 @@ class Wait:
             "quotes": self._quotes,
             "side_by_side": self._side_by_side,
             "expected": round(expected, 3),
-            "taken": round(now - self.began, 3),
+            # To the chart of the tab in front, which the first figure counts to (54.39); the whole drawing beside it.
+            "taken": round((now if self._front_at is None else self._front_at) - self.began, 3),
+            "whole": round(now - self.began, 3),
             "turn": round(turn - self.began, 3),
             "plan": plan,
             "measured": {
@@ -962,7 +1136,8 @@ class Wait:
         """The drawing's record once it has ended (``finished``), else None.
 
         ``expected``: the line's first figure; ``taken``: from the wait's start
-        to the drawing's end; ``plan``: at its turn, the downloads expected by
+        to the front chart shown (54.39; to the drawing's end where it has none),
+        ``whole``: to the drawing's end; ``plan``: at its turn, the downloads expected by
         host ([requests, seconds]), the longest host's, the first pass's own
         work and the charts'; ``measured``: the same as they were, the first
         pass whole (its downloads in it) and each chart whole; ``shown``: each
@@ -991,7 +1166,8 @@ class Wait:
         first_pass = measured["first_pass"]
         return (
             f"Wait line's record (53.1): expected {record['expected']:.0f} s, taken {record['taken']:.1f} s"
-            f"{f', {record['turn']:.0f} s of it for its turn' if record['turn'] >= 1.0 else ''}. "
+            f"{f', {record['turn']:.0f} s of it for its turn' if record['turn'] >= 1.0 else ''}"
+            f"{f' to the tab in front, {record['whole']:.1f} s to the last' if record['whole'] > record['taken'] else ''}. "
             f"Downloads expected {plan.get('downloads', 0.0):.1f} s (the longest {longest(plan.get('hosts', {}))}), "
             f"the first pass took {'?' if first_pass is None else f'{first_pass:.1f}'} s "
             f"(the longest {longest(measured['hosts'])}); "

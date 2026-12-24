@@ -109,7 +109,8 @@ from ratesplot import cli, export, frontend, gui, hover, http, monitors, options
 from ratesplot.axes import format_population, format_yield  # noqa: E402
 from ratesplot.config import COMPARE_KEY, FX_COLOURS, NATIONS, TRUE_NATIONS, WEB_PAGE_ADDRESS  # noqa: E402
 from ratesplot.console import this_thread_output_to  # noqa: E402
-from ratesplot.plotting import COUNTRIES, build_figure, mark_quote_time, resolve_start  # noqa: E402
+from ratesplot.compare import CHARTS, build_chart  # noqa: E402
+from ratesplot.plotting import mark_quote_time, resolve_start  # noqa: E402
 from ratesplot.version import version_text  # noqa: E402
 
 # Regression cases drawn both ways: the defaults, a later start, -r with --reg,
@@ -248,12 +249,12 @@ def new_root(size: str | None = None) -> tk.Tk:
 
 
 def cli_png(tokens: list[str], key: str) -> bytes:
-    """The chart the command line draws for ``tokens``, through the same ``build_figure``, in this process."""
+    """The chart the command line draws for ``tokens``, through the same ``build_chart``, in this process."""
     config = cli.parse_args(["--no-gui", *tokens])
     with this_thread_output_to(None):
         drawn = resolve_start(config)
-        country = next(c for c in COUNTRIES if c.key == key)
-        return frontend.png_bytes(build_figure(country, drawn))
+        chart = next(chart for chart in CHARTS if chart.key == key)  # the comparison's too
+        return frontend.png_bytes(build_chart(chart, drawn))
 
 
 @contextlib.contextmanager
@@ -3774,6 +3775,121 @@ def check_batch142(check: Check) -> None:
               app.flag_boxes["fx"].instate(["!disabled"]) and app.flag_vars["fx"].get())
 
 
+def check_front_first(check: Check) -> None:
+    """54.39: the tab in front drawn first and shown while the others are drawn behind it; a chart nothing of whose own changed kept; a Refresh draws every one."""
+    begun: list[str] = []
+    gate = threading.Event()
+    real_build = gui.build_figure
+
+    def held(country, dated):
+        if begun:  # a drawing's first chart goes through, the others wait for the gate
+            gate.wait(60)
+        http.stop_if_left_behind()
+        begun.append(country.key)
+        return real_build(country, dated)
+
+    def until(condition, seconds: float = 40.0) -> bool:
+        end = time.monotonic() + seconds
+        while not condition() and time.monotonic() < end:
+            root.update()
+            time.sleep(0.01)
+        root.update()
+        return bool(condition())
+
+    gui.build_figure = held
+    gate.set()
+    w = Window(f"--na:ca,us,gb --yields:10y --compare:density -s:2002 {END} --no-cur")
+    app, root = w.app, w.root
+    try:
+        app.notebook.select(app.tabs["compare"])
+        root.update()
+        begun[:] = []
+        gate.clear()
+        w.typed("start", "2001")
+        shown = until(lambda: begun and app.drawn_config is not None and app.drawn_config.start.year == 2001)
+        check("the comparison in front: its chart alone drawn, and shown at once", shown and begun == ["compare"] and app._current_tab_key() == "compare", (begun, app._current_tab_key()))
+        check("... the status line says so", app.status.get().startswith("Drawn: Compare at ") and "the other tabs are being drawn" in app.status.get(), app.status.get())
+        app._tick_wait()
+        check("... the wait line, in grey, speaks of the other tabs, not of waiting", app.wait_text.get().startswith("The other tabs are being drawn")
+              and str(app.wait_label.cget("foreground")) == gui.OTHERS_COLOUR, (app.wait_text.get(), str(app.wait_label.cget("foreground"))))
+        check("... its dates, its choices kept to be remembered, and a zoom on it by its own settings", app.drawn_config is not None and app.drawn_choices is not None
+              and app.kept_choices is not None and app._shown_for("compare").start.year == 2001)
+        app.notebook.select(app.tabs["uk"])
+        check("another tab gone to: named to the worker", until(lambda: app._front == "uk", 5), app._front)
+        gate.set()
+        w.settle()
+        # At once, or after Canada's where that was begun before the click reached the worker.
+        check("... drawn next, then the rest", begun in (["compare", "uk", "cdn", "us"], ["compare", "cdn", "uk", "us"]), begun)
+        check("all drawn: the line gone, the status line as before", app._wait is None and app.status.get().startswith("Drawn: Canada, United States, United Kingdom and Compare at"), app.status.get())
+        check("... each chart the command line's, byte for byte", w.written_draws_the_same())
+
+        app.notebook.select(app.tabs["compare"])
+        root.update()
+        before, begun[:] = dict(app.pngs), []
+        app.payload_vars["compare-measure"].set("population")
+        app._choices_changed()  # as a click on its box does
+        w.settle()
+        check("the measure compared changed: the comparison drawn alone", begun == ["compare"] and app.pngs["compare"] != before["compare"], begun)
+        check("... the nations' charts left as they are, and named in the log", all(app.pngs[key] is before[key] for key in ("cdn", "us", "uk"))
+              and "Kept as drawn before, nothing of theirs having changed: Canada, United States, United Kingdom" in app.log.get("1.0", "end"))
+        check("... every chart still the command line's, byte for byte", w.written_draws_the_same())
+
+        begun[:] = []
+        w.typed("us:max", "9")
+        w.settle()
+        check("a nation's own limit: its chart alone, whatever tab is in front", begun == ["us"], begun)
+        begun[:] = []
+        w.tick("uk", False)
+        w.settle()
+        w.tick("uk", True)
+        w.settle()
+        check("a nation unticked and ticked again: its chart as it stood, the comparison alone drawn each time", begun == ["compare", "compare"], begun)
+        app.notebook.select(app.tabs["cdn"])
+        root.update()
+        w.tick("uk", False)
+        w.settle()
+        w.tick("uk", True)
+        w.settle()
+        check("... from a nation's tab: its own comes forward, though its chart was not drawn again", app._current_tab_key() == "uk", app._current_tab_key())
+
+        app.notebook.select(app.tabs["compare"])
+        root.update()
+        begun[:] = []
+        gate.clear()
+        w.typed("start", "2003")
+        until(lambda: begun and app.drawn_config.start.year == 2003)
+        waiting = app._wait
+        check("Start changed: the comparison first, a zoom on it by the new dates, one on a chart not yet drawn by its own",
+              begun == ["compare"] and app._shown_for("compare").start.year == 2003 and app._shown_for("cdn").start.year == 2001, begun)
+        w.typed("start", "2004")
+        until(lambda: app.pending is not None, 5)
+        check("changed again meanwhile: the line asks to wait again, its time so far from now", not waiting.counts_others and waiting.began > time.monotonic() - 30
+              and app.wait_text.get() is not None, waiting.began)
+        gate.set()
+        w.settle()
+        check("... the last choices drawn, every chart", app.shown_config.start.year == 2004 and begun[-4:] == ["compare", "cdn", "us", "uk"], begun)
+
+        released: list[int] = []
+        ask_failed_again = http.ask_failed_again
+        http.ask_failed_again = lambda *_host: released.append(1) or []
+        try:
+            begun[:] = []
+            app._refresh(automatic=True)
+            w.settle()
+            automatic, of_automatic = list(begun), list(released)
+            begun[:] = []
+            app.refresh_button.invoke()
+            w.settle()
+        finally:
+            http.ask_failed_again = ask_failed_again
+        check("the automatic refresh: every chart, a source that failed left alone", automatic == ["compare", "cdn", "us", "uk"] and not of_automatic, (automatic, of_automatic))
+        check("the Refresh button: every chart, and that source asked again", begun == ["compare", "cdn", "us", "uk"] and released == [1], (begun, released))
+    finally:
+        gate.set()
+        gui.build_figure = real_build
+        w.close()
+
+
 def check_batch35(check: Check) -> None:
     """Batch 35.3, 35.4: the wait line beside the build line while a chart is drawn, its arc turning, under it when narrow; a queued drawing part of the wait; the figures learned and saved; Earlier, Later and Zoom out."""
     # Each chart held until the checks have looked: a drawing with its downloads kept is over in a second.
@@ -4554,6 +4670,7 @@ WINDOW_CHECKS: dict[str, Callable[[Check], None]] = {
     "batch135": check_batch135,
     "batch133": check_batch133,
     "batch35": check_batch35,
+    "front_first": check_front_first,
     "batch39": check_batch39,
     "batch37": check_batch37,
     "batch38": check_batch38,

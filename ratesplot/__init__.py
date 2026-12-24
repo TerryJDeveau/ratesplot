@@ -94,6 +94,9 @@ plotting         line drawing, draw_country, build_figure (no pyplot), COUNTRIES
 compare           the comparison chart (batch 26, a prototype): one measure, a curve for
                   each nation, drawn by the nations' own drawers; CHARTS, the nations'
                   charts and it, as the front ends draw them (build_chart)
+redraw            what a drawing draws again, and in what order (54.39): the chart of the tab
+                  in front first, the others after it, those that would come out the same
+                  kept; the window's and the page's
 options           the option table, value parsers/formatters, choices <-> PlotConfig, --help text
 frontend          what the window and the web page share without a GUI toolkit: starting
                   choices, remembered settings, each nation's own controls, option
@@ -105,9 +108,9 @@ gui               the interactive window (default; --no-gui for plain matplotlib
 web               the web page (Streamlit; streamlit_app.py): the same charts in a browser
 cli               argument parsing (driven by the options table) and main()
 
-Dependency direction is strictly downward: cli -> gui -> {frontend, options,
-plotting, http}; web -> {cli (its token matching), frontend, options,
-plotting, http}; cli -> {options, plotting, http}; frontend -> {options,
+Dependency direction is strictly downward: cli -> gui -> {redraw, frontend, options,
+plotting, http}; web -> {cli (its token matching), redraw, frontend, options,
+plotting, http}; redraw -> {compare, frontend, plotting, wait, http}; cli -> {options, plotting, http}; frontend -> {options,
 config}; plotting -> {axes, legend, endlabels, regression, measures, rates,
 cdn_data, us_data, uk_data, de_data, joins, latest, baked} -> {frames, http} -> config;
 {cdn_data, uk_data, de_data} -> joins; {cdn_data, uk_data, us_data, de_data} -> baked -> {http, config};
@@ -117,8 +120,8 @@ prices -> {cdn_data, uk_data, us_data, de_data, uk_archive_data} (batch 13.1); p
 (batch 14.3); cdn_data -> us_data (FRED's
 Canadian GDP); plotting -> fx -> {us_data, cdn_archive_data, uk_archive_data};
 plotting, gui, web, http -> console;
-{us_data, bake} -> latest -> {baked, http}; legend -> {axes, endlabels, regression, occupancy};
-regression -> occupancy; options -> config; {plotting, legend, options, cli,
+{us_data, bake} -> latest -> {baked, http}; legend -> {axes, endlabels, regression, occupancy, http};
+regression -> {occupancy, http} (http: a drawing left behind stops, 54.39); options -> config; {plotting, legend, options, cli,
 gui, web} -> export -> {config, version}; {plotting, compare, gui, web} -> hover -> export;
 {plotting, cli, gui, web} -> refresh -> {latest, http, config}; {plotting, gui} -> monitors;
 {cli, gui, web} -> compare -> {plotting and what it imports, land} (batch 26). Data modules never import
