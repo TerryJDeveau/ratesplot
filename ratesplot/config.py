@@ -14,7 +14,7 @@ from typing import Iterable
 import pandas as pd
 import requests
 
-from .settings import THROUGH_OTHER_FIELDS, Changed, value_in
+from .settings import NOT_DRAWN_BY, SAVED_FILES, Changed, value_in
 
 # ---------------------------------------------------------------------------
 # Canvas and date defaults
@@ -3734,8 +3734,13 @@ class PlotConfig:
 
     @property
     def drawn_settings(self) -> Changed:
-        """The settings changed that a chart is drawn by, whatever the other choices are: not the default size and Start, which act through the fields they fill in (``Setting.draws``)."""
-        return tuple((name, value) for name, value in self.settings if name not in THROUGH_OTHER_FIELDS)
+        """The settings changed that a chart is drawn by, whatever the other choices are: not the default size and Start, which act through the fields they fill in, nor the saved files' (``Setting.draws``)."""
+        return tuple((name, value) for name, value in self.settings if name not in NOT_DRAWN_BY)
+
+    def saved_with(self, settings: Changed) -> PlotConfig:
+        """These choices, a chart's as it was drawn, with the saved files' settings as they are now, among ``settings``: a change of theirs draws nothing again."""
+        kept = tuple((name, value) for name, value in self.settings if name not in SAVED_FILES)
+        return replace(self, settings=kept + tuple((name, value) for name, value in settings if name in SAVED_FILES))
 
     def for_page(self, charts: int) -> PlotConfig:
         """These choices as the web page draws them with so many ``charts``: a canvas larger than its server can hold at its shape, smaller (``PAGE_MAX_CANVAS_PX``, ``PAGE_MAX_TOTAL_MEGAPIXELS``)."""

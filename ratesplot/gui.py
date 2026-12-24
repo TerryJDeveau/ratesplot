@@ -146,13 +146,13 @@ from PIL import Image, ImageDraw, ImageFont, ImageTk
 
 from matplotlib.figure import Figure
 
-from . import export, hover, http, monitors, redraw
+from . import export, hover, http, monitors, redraw, saved_files
 from .config import COMPARE_KEY, EARLIEST_DATE, METAL_KEYS, METAL_NAMES, NATIONS, WEB_PAGE_ADDRESS, Nation, PlotConfig
 from .console import this_thread_output_to
-from .export import EXPORT_CHOICES, IMAGE_FORMATS
+from .export import EXPORT_CHOICES
 from .gui_settings import SIZE_PX as SETTINGS_SIZE_PX
 from .gui_settings import SettingsWindow
-from .settings import SETTINGS_HELP, SETTINGS_LABEL, SETTINGS_OPTION, SETTINGS_TOPIC, button_label
+from .settings import SETTINGS_HELP, SETTINGS_LABEL, SETTINGS_OPTION, SETTINGS_TOPIC, button_label, settings_in
 from .frontend import (
     ALL_TICKS,
     blank_date_words,
@@ -3571,12 +3571,15 @@ class RatesPlotApp:
         type is chosen, and asks before replacing a file of that name
         (measured 2026-10-27 with Tk 9.0: without one it returned the name as
         typed). "XLSX-global", the second XLSX type, is a workbook with a
-        sheet for each chart shown, named as its tab. A PNG is the bytes
-        drawn, as Save PNG wrote; JPG, PDF and SVG are the figure saved again,
-        refused while a drawing runs, since saving draws on this thread while
-        the worker draws on its own (matplotlib's font cache is shared). The
-        data are written while a drawing runs: reading a figure's lines draws
-        nothing, and each chart's are read with the config it was drawn with.
+        sheet for each chart shown, named as its tab. The file is made
+        (``saved_files``) from the chart as drawn, by the saved files' settings
+        as they are now (``PlotConfig.saved_with``, batch 55). One that is
+        drawn again for it (a PDF, an SVG, a picture with more dots or a
+        watermark: ``saved_files.draws_again``) is refused while a drawing
+        runs, since saving draws on this thread while the worker draws on its
+        own (matplotlib's font cache is shared). The others are written while
+        a drawing runs: a PNG's and a JPG's dots are there, and reading a
+        figure's lines draws nothing.
 
         The dialog offers the chart's name with the type's extension where no
         file has it, else the next free name (``SavedFiles.free_path``, batch
@@ -3611,28 +3614,24 @@ class RatesPlotApp:
         if every and extension == ".xlsx" and self.rendering:  # some of its sheets are still the charts of the choices before (54.39)
             self.status.set("Not exported: charts are being drawn. Export the workbook of every chart once they are.")
             return
-        if extension in IMAGE_FORMATS and extension != ".png" and self.rendering:
+        now = settings_in(self.payload_vars[SETTINGS_OPTION].get())
+        if self.rendering and saved_files.draws_again(extension, drawn.saved_with(now)):
             others = self._wait is not None and self._wait.counts_others
             being_drawn, drawn_words = ("the other tabs are", "they are") if others else ("a chart is", "it is")
             self.status.set(f"Not exported: {being_drawn} being drawn. Export the {extension[1:].upper()} once {drawn_words} drawn.")
             return
+        shown = [key]
+        if every and extension == ".xlsx":
+            shown = [
+                country.key
+                for country in CHARTS
+                if country.key in self.figures and self.notebook.tab(self.tabs[country.key], "state") != "hidden"
+            ]
         try:
-            if extension in IMAGE_FORMATS:
-                data = export.image_bytes(figure, self.pngs[key], extension)
-            else:
-                shown = [key]
-                if every and extension == ".xlsx":
-                    shown = [
-                        country.key
-                        for country in CHARTS
-                        if country.key in self.figures and self.notebook.tab(self.tabs[country.key], "state") != "hidden"
-                    ]
-                sheets = [
-                    (TAB_TITLES.get(each, each), export.chart_data(self.figures[each][0], self.figures[each][1].for_nation(each), each))
-                    for each in shown
-                ]
-                data = export.data_bytes(extension, sheets)
-            written = self._write_saved(path, data)
+            written = self._write_saved(path, saved_files.file_bytes(extension, [
+                saved_files.SavedChart(self.figures[each][0], self.pngs[each], self.figures[each][1].saved_with(now), each, TAB_TITLES.get(each, each))
+                for each in shown
+            ]))
         except ImportError as exc:  # openpyxl, imported only for a workbook
             self.status.set(f"Not exported: a workbook needs the openpyxl package ({exc}).")
             return

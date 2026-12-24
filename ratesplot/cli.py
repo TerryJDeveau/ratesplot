@@ -272,7 +272,7 @@ def save_charts(config: PlotConfig, files: export.SavedFiles | None = None) -> l
 
     Each chart is drawn as the window draws it (``plotting.build_figure``,
     byte for byte the command line's chart) and written in the format of the
-    file's extension (``export``). An image, a CSV or a TSV holds one chart, so
+    file's extension (``saved_files``). An image, a CSV or a TSV holds one chart, so
     each chart has a file of its own, named with its nation's first code
     (``rates.png`` -> ``rates_ca.png``, ``rates_us.png``), even when one
     chart is drawn, so a name says whose chart it is; an XLSX is one workbook,
@@ -283,6 +283,7 @@ def save_charts(config: PlotConfig, files: export.SavedFiles | None = None) -> l
     replaced, one already there or held by another program gives way to the
     next free name, "_1" on (batch 33).
     """
+    from . import saved_files  # only for a file: neither the window nor a plain chart needs it yet
     from .frontend import png_bytes  # the window's PNG bytes: the regression set's, metadata and all
 
     path = config.save
@@ -290,7 +291,7 @@ def save_charts(config: PlotConfig, files: export.SavedFiles | None = None) -> l
     files = export.SavedFiles() if files is None else files
     extension = export.format_of(path)
     not_drawn: list[str] = []
-    sheets: list[tuple[str, export.ChartData]] = []
+    sheets: list[saved_files.SavedChart] = []
     for country in CHARTS:
         if not getattr(config, country.show_field):
             continue
@@ -306,17 +307,15 @@ def save_charts(config: PlotConfig, files: export.SavedFiles | None = None) -> l
             print(not_drawn_line(f"the {name} chart", why))
             not_drawn.append(name)
             continue
+        # Drawn as a picture first in any case, as the window's and the page's charts are when they are exported.
+        chart = saved_files.SavedChart(figure, png_bytes(figure) if extension in export.IMAGE_FORMATS else b"", config, country.key, name)
         if extension == ".xlsx":
-            sheets.append((name, export.chart_data(figure, config.for_nation(country.key), country.key)))
+            sheets.append(chart)
             continue
-        if extension in export.IMAGE_FORMATS:
-            data = export.image_bytes(figure, png_bytes(figure), extension)
-        else:
-            data = export.data_bytes(extension, [(name, export.chart_data(figure, config.for_nation(country.key), country.key))])
-        written = files.write(export.per_nation_path(path, code), data)
+        written = files.write(export.per_nation_path(path, code), saved_files.file_bytes(extension, [chart]))
         print(f"Saved {written}")
     if sheets:
-        written = files.write(path, export.data_bytes(extension, sheets))
+        written = files.write(path, saved_files.file_bytes(extension, sheets))
         print(f"Saved {written} ({len(sheets)} sheet{'s' if len(sheets) > 1 else ''})")
     return not_drawn
 

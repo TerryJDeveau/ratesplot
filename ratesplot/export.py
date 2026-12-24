@@ -7,10 +7,10 @@ formats implied by the file extension: XLSX, CSV, and TSV" (2026-10-21,
 decision 46). The window's Export chart button, the web page's download
 and the command line's --save:FILE all come here.
 
-* An image (``IMAGE_FORMATS``): PNG is the bytes the chart was drawn as, so
-  a saved chart is the one shown; JPG, PDF and SVG are the same figure
-  saved again in that format (PDF and SVG as lines and text, sharp at any
-  size).
+* An image (``IMAGE_FORMATS``): made by ``saved_files`` since batch 55, by the
+  saved files' settings; at their defaults a PNG and a JPG hold the drawn
+  chart's own dots, a PDF and an SVG the same figure as lines and text, sharp
+  at any size.
 * The data (``DATA_FORMATS``, ``chart_data``): the first row the chart's
   title, the second its subtitle (the dates), then the Reserve Bank of India
   or China's sources named where their figures are among them, as they ask
@@ -89,8 +89,6 @@ MIME_TYPES = {
     ".csv": "text/csv",
     ".tsv": "text/tab-separated-values",
 }
-# JPG's quality: high, since thin lines and small text blur at the default 75.
-JPEG_QUALITY = 95
 
 # The marks plotting puts on what it draws: on each piece of a curve, its
 # column's (name, axis); on the figure, its subtitle's Text, and the currency
@@ -378,6 +376,16 @@ def _acknowledged(curves: Iterable[tuple[str, str]], config: PlotConfig, nation_
     return "; ".join("with figures of " + " and ".join(filter(None, (", ".join(words[:-1]), words[-1]))) for words in named.values())
 
 
+def title_of(figure: Figure) -> str:
+    """The chart's title, "" for none."""
+    return as_plain(figure._suptitle.get_text()) if figure._suptitle is not None else ""
+
+
+def sources_of(figure: Figure, config: PlotConfig, nation_key: str) -> str:
+    """The sources that ask to be named whose figures ``figure`` shows, as ``_acknowledged`` says it, "" for none: a saved picture's (``file_properties``)."""
+    return _acknowledged(_pieces(figure), config.for_nation(nation_key), nation_key)
+
+
 def chart_data(figure: Figure, config: PlotConfig, nation_key: str) -> ChartData:
     """Return the data ``figure`` shows (see the module docstring); ``config`` is the nation's own (``for_nation``)."""
     if nation_key == COMPARE_KEY:
@@ -388,7 +396,7 @@ def chart_data(figure: Figure, config: PlotConfig, nation_key: str) -> ChartData
     days = days[(days >= start) & (days <= end)]
     columns = [_values_on(pieces, days) for pieces in curves.values()]
     units = tuple(_unit(axis, figure, config, nation_key) for _name, axis in curves)
-    title = as_plain(figure._suptitle.get_text()) if figure._suptitle is not None else ""
+    title = title_of(figure)
     subtitle_text = getattr(figure, _SUBTITLE_ATTR, None)
     subtitle = "; ".join(part for part in (subtitle_text.get_text() if subtitle_text is not None else "", _acknowledged(curves, config, nation_key)) if part)
     rows = tuple(
@@ -481,15 +489,7 @@ def xlsx_bytes(sheets: Sequence[tuple[str, ChartData]]) -> bytes:
     return buffer.getvalue()
 
 
-def image_bytes(figure: Figure, png: bytes, extension: str) -> bytes:
-    """The chart as an image in ``extension``'s format: PNG the bytes drawn (``png``), the others ``figure`` saved again."""
-    kind = IMAGE_FORMATS[extension]
-    if kind == "png":
-        return png
-    buffer = io.BytesIO()
-    options = {"pil_kwargs": {"quality": JPEG_QUALITY}} if kind == "jpeg" else {}
-    figure.savefig(buffer, format=kind, dpi=figure.dpi, **options)
-    return buffer.getvalue()
+
 
 
 def data_bytes(extension: str, charts: Sequence[tuple[str, ChartData]]) -> bytes:
