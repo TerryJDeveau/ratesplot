@@ -35,6 +35,8 @@ from urllib3.exceptions import MaxRetryError, ProtocolError
 from .config import (
     ABS_API_SESSION,
     AU_SESSION,
+    BANXICO_SESSION,
+    BANXICO_TOKEN_VARIABLE,
     BDE_SESSION,
     BPSTAT_SESSION,
     BUNDESBANK_DATA_URL,
@@ -2166,6 +2168,41 @@ def webstat_get(
     ``NoWebstatKey``, and nothing asked.
     """
     response = _session_get(WEBSTAT_SESSION, "webstat", url, params, timeout=timeout, secret_headers=_webstat_headers)
+    assert response is not None  # only missing_ok returns None
+    return response
+
+
+class NoBanxicoToken(RuntimeError):
+    """No token for Banco de México's data service, which answers nothing without one (``banxico_token``): no request made."""
+
+
+def banxico_token() -> str | None:
+    """The user's own token for Banco de México's data service (Terry's, 2026-12-24), or None: the environment variable ``BANXICO_TOKEN_VARIABLE``, else, on Windows, the user's variable of that name (``webstat_key``'s rule).
+
+    In the daily job, the repository's secret. The web page has none: it draws
+    the daily bake, as every copy of the program without one does
+    (``banxico_data.sie_series``). Never printed, logged or written: it goes in
+    a request's header alone (``banxico_get``).
+    """
+    return _users_key(BANXICO_TOKEN_VARIABLE)
+
+
+def _banxico_headers() -> dict[str, str]:
+    """The header that carries Banco de México's token; ``NoBanxicoToken`` without one."""
+    token = banxico_token()
+    if token is None:
+        raise NoBanxicoToken(f"no token: the environment variable {BANXICO_TOKEN_VARIABLE} is not set")
+    return {"Bmx-Token": token}
+
+
+def banxico_get(url: str, *, timeout: int = HTTP_TIMEOUT_SECONDS) -> requests.Response:
+    """GET Banco de México's data service (``banxico_data.sie_download``), its token in the request's header alone, asked once more and cached as the others are.
+
+    The cache's key is the address; the answer is kept without its request
+    (``_session_get``'s ``secret_headers``). Without a token,
+    ``NoBanxicoToken``, and nothing asked.
+    """
+    response = _session_get(BANXICO_SESSION, "banxico", url, None, timeout=timeout, secret_headers=_banxico_headers)
     assert response is not None  # only missing_ok returns None
     return response
 

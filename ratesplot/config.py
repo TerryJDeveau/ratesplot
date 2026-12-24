@@ -287,6 +287,17 @@ BPSTAT_DATA_URL = "https://bpstat.bportugal.pt/data/v1/domains/{domain}/datasets
 WEBSTAT_EXPORT_URL = "https://webstat.banque-france.fr/api/explore/v2.1/catalog/datasets/observations/exports/json"
 WEBSTAT_HOST = "webstat.banque-france.fr"
 WEBSTAT_KEY_VARIABLE = "WEBSTAT_API_KEY"
+# Banco de México's data service, the SIE (batch 14.3; Terry's token, 2026-12-24): up to 20 series by their ids, whole, or
+# from one day to another, both ends needed; its answer JSON (``banxico_data.parse_sie``). Mexico's yields, rates,
+# prices and interest (``mx_data``). It answers nothing without a token, each user's own, sent in each request's
+# ``Bmx-Token`` header alone and never written anywhere: read from the environment variable named here
+# (``http.banxico_token``). Its limits: 200 requests in five minutes, 10,000 a day. Its terms (read 2026-12-24,
+# https://www.banxico.org.mx/footer-en/disclaimer-usage-policies-ban.html) let the public "use and reproduce the
+# information", its source named with its address, so ``BANXICO_NAMED`` stands wherever its figures are written out.
+BANXICO_SERIES_URL = "https://www.banxico.org.mx/SieAPIRest/service/v1/series/{ids}/datos"
+BANXICO_HOST = "www.banxico.org.mx"
+BANXICO_TOKEN_VARIABLE = "BOM_QUERY_TOKEN"
+BANXICO_NAMED = f"Banco de México ({BANXICO_HOST})"
 # The Banco de España's statistics (no key; batch 51.3, decision 202, under Terry's standing yes to sources whose terms
 # allow programs, 2026-11-24): each table of its Boletín Estadístico as one CSV, whole, the day's figures added each
 # business day (``euro_data.parse_bde``). Table ti_1_3, the secondary market's yields, holds Spain's daily yields
@@ -419,6 +430,7 @@ SOURCE_NAMES = {
     "zwgls.mof.gov.cn": "China's Ministry of Finance",
     "yss.mof.gov.cn": "China's Ministry of Finance",
     "api.worldbank.org": "World Bank",
+    BANXICO_HOST: "Banco de México",
     "api.frankfurter.dev": "Frankfurter",
     "api.gold-api.com": "gold-api.com",
     "api.nbp.pl": "Poland's central bank",
@@ -476,6 +488,9 @@ RBI_SESSION = requests.Session()
 MOFCN_SESSION = requests.Session()
 # The World Bank's data API, for the bake alone (``qpsd_data``): the same.
 QPSD_SESSION = requests.Session()
+# Banco de México's data service (``banxico_data``): the same; its token goes in each request's header, never in the
+# session's (``http.banxico_get``).
+BANXICO_SESSION = requests.Session()
 # Australia's sources (batch 14.3, decision 194): the Reserve Bank and the ABS's site, with python-requests' own
 # headers, as the probe of 2026-12-01 asked them; the ABS's data API with the one header it documents for its CSV
 # answer, as the probe asked it. Never varied.
