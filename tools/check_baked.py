@@ -43,7 +43,13 @@ Offline, in seconds:
 * the BIS's bulk file, the bake's second route (``bake.bake_bis_history``), made
   up: its policy rates read as its API's CSV gives them, asked for only when
   the API fails, once for them all, a line saying so, the bake's days after its
-  last kept; a file without a series read, refused.
+  last kept; a file without a series read, refused;
+* the Reserve Bank of India's bake (``bake.bake_rbi_history``, decision 264), on
+  made-up pages: six requests a run at most, eight seconds between two, the rest
+  left for the next run; each figure read where the Bank gives it, the budget's
+  estimate left out; nothing asked while nothing is due; a new edition of the
+  Handbook asked for on a Monday from July on; a refusal ending the run, a cell
+  that is not a figure failing its table alone, their files left as they were.
 
 The live checks: ``tools/check_sources.py`` draws through the bake and its
 recent part; ``tools/check_drawn_values.py`` checks every drawn value against
@@ -65,16 +71,18 @@ import io
 import sys
 import tempfile
 import threading
+import time
 import zipfile
 from pathlib import Path
 from typing import Callable
 
 import pandas as pd
+import requests
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from ratesplot import au_data, bake, baked, bis_data, cdn_data, config, de_data, dk_data, euro_data, imf_data, in_data, jp_data, latest, metals, no_data, payments, rates, uk_data, us_data  # noqa: E402
+from ratesplot import au_data, bake, baked, bis_data, cdn_data, config, de_data, dk_data, euro_data, http, imf_data, in_data, jp_data, latest, metals, no_data, payments, rates, rbi_data, uk_data, us_data  # noqa: E402
 from ratesplot.config import DATE_COLUMN  # noqa: E402
 
 RESULTS: list[bool] = []
@@ -122,6 +130,7 @@ def check_files() -> None:
         ("Ministry of Finance", jp_data.MOF_BAKED_SOURCE, bake.mof_baked_codes()),
         ("Bank of Japan", jp_data.BOJ_BAKED_SOURCE, bake.boj_baked_codes()),
         ("IMF", imf_data.IMF_BAKED_SOURCE, bake.imf_baked_codes()),
+        ("Reserve Bank of India", in_data.RBI_BAKED_SOURCE, bake.rbi_baked_codes()),
         ("Reserve Bank of Australia", au_data.RBA_BAKED_SOURCE, bake.rba_baked_codes()),
         ("Reserve Bank of Australia (old history)", au_data.RBA_HISTORY_SOURCE, bake.rbahist_baked_codes()),
         ("ABS", au_data.ABS_BAKED_SOURCE, bake.abs_baked_codes()),
@@ -565,6 +574,236 @@ def check_bis_bulk(folder: Path) -> None:
         baked.forget_read_files()
 
 
+class _ReserveBank:
+    """The Reserve Bank of India's pages, made up in its layout: every one the bake asks for, by address."""
+
+    MONTHS = "Apr. May Jun. Jul. Aug. Sep. Oct. Nov. Dec. Jan. Feb. Mar.".split()
+
+    def __init__(self) -> None:
+        self.asked: list[str] = []
+        self.edition = 2025  # the Handbook's, by the year it begins in: 2025-26
+        self.odd_cell: str | None = None  # put in place of one cell of the states' table
+        self.refuses_from: int | None = None  # its place among the requests
+
+    @staticmethod
+    def yield_of(years: int, month: pd.Timestamp) -> float:
+        return round(4 + years / 10 + month.month / 100 + (month.year - 1990) / 1000, 4)
+
+    @staticmethod
+    def call_of(month: pd.Timestamp) -> float:
+        return round(3 + month.month / 100 + (month.year - 2000) / 100, 2)
+
+    @staticmethod
+    def amount_of(column: int, begins: int) -> int:
+        return (begins - 1980) * 1000 + column
+
+    @staticmethod
+    def page(rows: list[list[object]]) -> bytes:
+        cells = "".join("<tr>" + "".join(f"<td align='right'>{cell}</td>" for cell in row) + "</tr>" for row in rows)
+        return f"<html><body><table>{cells}</table><a href='x'>Top</a></body></html>".encode()
+
+    def year_months(self, begins: int) -> list[pd.Timestamp]:
+        return list(pd.date_range(f"{begins}-04-01", periods=12, freq="MS"))
+
+    def yields(self, first: int, last: int, through: str) -> bytes:
+        rows: list[list[object]] = [["Table 178 : Month-End Yield of SGL Transactions in Government Dated Securities for Various Maturities"],
+                                    ["Term to maturity (in years)", *self.MONTHS], list(range(1, 14))]
+        for begins in range(first, last + 1):
+            rows.append([f"{begins}-{(begins + 1) % 100:02d}", *[""] * 12])
+            rows += [[years, *(f"{self.yield_of(years, month):.4f}" if month <= pd.Timestamp(through) else "-" for month in self.year_months(begins))]
+                     for years in range(1, 31)]
+        return self.page(rows)
+
+    def yields_text(self, first: int, last: int) -> bytes:
+        lines = ["TABLE 183: YIELD OF SGL TRANSACTIONS IN GOVERNMENT DATED SECURITIES FOR VARIOUS MATURITIES", "1 2 3 4 5 6 7 8 9 10 11 12 13"]
+        for begins in range(first, last + 1):
+            lines.append(f"{begins}-{(begins + 1) % 100:02d}")
+            lines += [" ".join([str(years), *(f"{self.yield_of(years, month):.4f}" for month in self.year_months(begins))]) for years in range(1, 31)]
+        lines += [f"{last + 1}-{(last + 2) % 100:02d}", "1 5.6816 5.7742 5.7629"]  # the last year's first months, unnamed
+        return b"%PDF" + "\n".join(lines).encode()
+
+    def calls(self, first: int, last: int, through: str) -> bytes:
+        rows: list[list[object]] = [["Table 174 : Weighted Average Call Money Rates"], ["Year", *self.MONTHS, "Annual"], list(range(1, 15))]
+        for begins in range(first, last + 1):
+            months = self.year_months(begins)
+            rows.append([f"{begins}-{(begins + 1) % 100:02d}", *[""] * 13])
+            rows += [["High", *["9.99"] * 13], ["Low", *["0.10"] * 13],
+                     ["Average", *(f"{self.call_of(month):.2f}" if month <= pd.Timestamp(through) else "-" for month in months), "5.00"]]
+        return self.page(rows)
+
+    def yearly(self, title: str, first: int, budget: int) -> bytes:
+        width, header, _columns = rbi_data._YEARLY[title]
+        lead = [] if header[0].startswith("Year") else [["Year", "Revenue Expenditure", "of which"]]
+        rows: list[list[object]] = [[f"Table 99 : {title}"], ["(\u20b9 Crore)"], *lead, list(header), list(range(1, width + 1))]
+        for begins in range(first, budget + 1):
+            rows.append([f"{begins}-{(begins + 1) % 100:02d}", *(self.amount_of(column, begins) for column in range(1, width))])
+        if self.odd_cell is not None and title == rbi_data.STATES_TITLE:
+            rows[-2][10] = self.odd_cell
+        rows.append([f"Notes : 1. Data for {budget - 1}-{budget % 100:02d} are Revised Estimates and data for {budget}-{(budget + 1) % 100:02d} are Budget Estimates."])
+        return self.page(rows)
+
+    def get(self, url: str) -> bytes:
+        self.asked.append(url)
+        if self.refuses_from is not None and len(self.asked) >= self.refuses_from:
+            raise http.SourceRefused("the Reserve Bank of India refused the request (418)")
+        year = self.edition
+        tables = {"yields": (900, rbi_data.YIELDS_TITLE), "calls": (901, rbi_data.CALL_TITLE), "general": (902, rbi_data.GENERAL_TITLE),
+                  "debt": (903, rbi_data.LIABILITIES_TITLE), "centre": (904, rbi_data.CENTRE_TITLE), "states": (905, rbi_data.STATES_TITLE)}
+        through = f"{year + 1}-06-01"
+        by_url: dict[str, Callable[[], bytes]] = {
+            rbi_data.HANDBOOK_LIST: lambda: (
+                f"<td>Handbook of Statistics on the Indian Economy, {year}-{(year + 1) % 100:02d}</td>" + "".join(
+                    f"<a class='link2' href=PublicationsView.aspx?id={page}>Table {page} : {title}</a>" for page, title in tables.values())).encode(),
+            rbi_data.TABLE_PAGE.format(id=900): lambda: self.yields(year - 2, year + 1, through),
+            rbi_data.TABLE_PAGE.format(id=901): lambda: self.calls(year - 5, year + 1, through),
+            rbi_data.TABLE_PAGE.format(id=902): lambda: self.yearly(rbi_data.GENERAL_TITLE, 1996, year),
+            rbi_data.TABLE_PAGE.format(id=903): lambda: self.yearly(rbi_data.LIABILITIES_TITLE, 1998, year),
+            rbi_data.TABLE_PAGE.format(id=904): lambda: self.yearly(rbi_data.CENTRE_TITLE, 1987, year + 1),
+            rbi_data.TABLE_PAGE.format(id=905): lambda: self.yearly(rbi_data.STATES_TITLE, 1987, year),
+            rbi_data.OLDER_PAGES[0].address: lambda: self.yields(2021, 2024, "2024-08-01"),
+            rbi_data.OLDER_PAGES[1].address: lambda: self.yields(2018, 2021, "2021-07-01"),
+            rbi_data.OLDER_PAGES[2].address: lambda: self.yields(2015, 2018, "2018-07-01"),
+            rbi_data.OLDER_PAGES[3].address: lambda: self.yields(2013, 2016, "2016-07-01"),
+            rbi_data.OLDER_PAGES[4].address: lambda: self.yields_text(2008, 2010),
+            rbi_data.OLDER_PAGES[5].address: lambda: self.yields_text(1996, 2004),
+            rbi_data.OLDER_PAGES[6].address: lambda: self.calls(2014, 2020, "2020-07-01"),
+            rbi_data.OLDER_PAGES[7].address: lambda: self.calls(2010, 2016, "2016-08-01"),
+            rbi_data.SUPPLEMENT_PAGE.format(day=pd.Timestamp("2026-12-18")): lambda: b"<a href=WSSView.aspx?Id=77>Ratios and Rates</a><a href=WSSView.aspx?Id=78>Commercial Paper</a>",
+            rbi_data.SUPPLEMENT_TABLE_PAGE.format(id=77): lambda: self.page([
+                ["Item/Week Ended", "2025", "2026"], ["Dec. 12", "Nov. 13", "Nov. 20", "Nov. 27", "Dec. 4", "Dec. 11"], list(range(1, 7)),
+                ["Rates", *[""] * 6], ["Policy Repo Rate", "5.25", "5.50", "5.50", "5.50", "6.00", "6.00"], ["Bank Rate", *["6.25"] * 6]]),
+            rbi_data.LENDING_LIST: lambda: "".join(f"<a class='link2' href=BS_PressReleaseDisplay.aspx?prid={page}>{rbi_data.LENDING_TITLE} \u2013 {month} 2026</a>"
+                                                   for page, month in ((51, "October"), (52, "November"))).encode(),
+            rbi_data.RELEASE_PAGE.format(id=52): lambda: f'<a href="{config.RBI_DOCUMENTS_URL}rdocs/content/docs/LENDING.xlsx" target="_blank">rates</a>'.encode(),
+            config.RBI_DOCUMENTS_URL + "rdocs/content/docs/LENDING.xlsx": self.workbook,
+        }
+        return by_url[url]()
+
+    @staticmethod
+    def workbook() -> bytes:
+        from openpyxl import Workbook
+
+        book, content = Workbook(), io.BytesIO()
+        sheet = book.active
+        sheet.title = "Sector-wise Fresh WALR"
+        for row in ([None, "Table 9"], [None, "(Fresh Rupee Loans Sanctioned)"], [None, "Month", "Vehicle", "Housing"]):
+            sheet.append(row)
+        for month in pd.date_range("2020-04-01", "2026-10-01", freq="MS"):
+            sheet.append([None, (month + pd.offsets.MonthEnd(0)).to_pydatetime(), 9.5, 7 + month.month / 100])
+        sheet.append([None, "Data are provisional."])
+        book.save(content)
+        return content.getvalue()
+
+
+def check_rbi(folder: Path) -> None:
+    today, bank, waits = pd.Timestamp("2026-12-24"), _ReserveBank(), []  # a Thursday
+    clock = [0.0]
+
+    def run(on: pd.Timestamp = today) -> tuple[list[bake.SeriesBake], list[str], str]:
+        """One run of the bake on made-up pages, its clock moved by its own waits alone: its results, what it asked, what it said."""
+        bank.asked.clear()
+        baked.forget_read_files()
+        said = io.StringIO()
+        ask = rbi_data.Asker(get=bank.get, pause=lambda seconds: (waits.append(seconds), clock.__setitem__(0, clock[0] + seconds)))
+        with contextlib.redirect_stdout(said):
+            made = bake.bake_rbi_history(ask=ask, today=on)
+        baked.forget_read_files()
+        return made, list(bank.asked), said.getvalue()
+
+    def files() -> dict[str, str]:
+        return {path.name: path.read_text(encoding="utf-8") for path in sorted((folder / "rbi_made_up" / "rbi").glob("*.csv"))}
+
+    kept = baked.DATA_FOLDER, rbi_data.pdf_text, rbi_data.time.monotonic
+    try:
+        baked.DATA_FOLDER = folder / "rbi_made_up"
+        rbi_data.pdf_text = lambda content: content.removeprefix(b"%PDF").decode()
+        rbi_data.time = type("Clock", (), {"monotonic": staticmethod(lambda: clock[0]), "sleep": staticmethod(lambda _seconds: None)})
+        runs = []
+        while not runs or runs[-1][1]:
+            runs.append(run())
+        counts = [len(asked) for _made, asked, _said in runs]
+        check("the Reserve Bank of India's first bake: six requests a run at most, the rest left for the next, then nothing due",
+              counts == [6, 6, 6, 3, 0] and all("left for the next run" in said for _made, _asked, said in runs[:3]) and "nothing due" in runs[-1][2]
+              and all(result.written for made, _asked, _said in runs for result in made), counts)
+        check("... eight seconds between two requests", len(waits) == sum(counts) - 4 and min(waits) >= rbi_data.SPACING_SECONDS == 8, (len(waits), min(waits)))
+        asked = [url for _made, run_asked, _said in runs for url in run_asked]
+        check("... each page once, but the Handbook's list", sorted(url for url in asked if asked.count(url) > 1) == [rbi_data.HANDBOOK_LIST] * 2, len(asked))
+        read = {code: baked.read_series("rbi", code) for code in in_data.RBI_SERIES_READ}
+        months = pd.DatetimeIndex([*pd.date_range("1996-04-01", "2005-03-01", freq="MS"), *pd.date_range("2008-04-01", "2011-03-01", freq="MS"),
+                                   *pd.date_range("2013-04-01", "2026-06-01", freq="MS")])
+        wrong = {code: None if series is None else len(series) for column, code in in_data.RBI_YIELD_SERIES.items()
+                 if (series := read[code]) is None or not series.index.equals(months)
+                 or list(series) != [bank.yield_of(int(column.split("-")[0]), month) for month in months]}
+        check("... each term's yield every month the pages give, by month and maturity, a last year's unnamed months left out", not wrong, wrong)
+        call = read[in_data.RBI_CALL_RATE]
+        check("... the call rate: the rows Average alone", list(call.index) == list(pd.date_range("2010-04-01", "2026-06-01", freq="MS"))
+              and list(call) == [bank.call_of(month) for month in call.index], len(call))
+        places = {in_data.RBI_INTEREST_SERIES["total"]: (4, 1996, 2024), in_data.RBI_INTEREST_SERIES["f"]: (3, 1987, 2025), in_data.RBI_INTEREST_SERIES["p"]: (10, 1987, 2024),
+                  in_data.RBI_DEBT_SERIES["f"]: (3, 1998, 2024), in_data.RBI_DEBT_SERIES["p"]: (4, 1998, 2024)}
+        wrong = {code: (len(read[code]), str(read[code].index[-1].date())) for code, (column, first, last) in places.items()
+                 if list(read[code].index) != [pd.Timestamp(begins + 1, 3, 31) for begins in range(first, last + 1)]
+                 or list(read[code]) != [bank.amount_of(column, begins) * 1e7 for begins in range(first, last + 1)]}
+        check("... the yearly tables: each its own column, crore as rupees, a fiscal year at 31 March, the budget's estimate left out", not wrong, wrong)
+        repo, housing = read[in_data.RBI_REPO_RATE], read[in_data.RBI_HOUSING_LOANS]
+        check("... the repo rate at each of the last five weeks' ends, not the year before's", list(repo) == [5.5, 5.5, 5.5, 6.0, 6.0]
+              and list(repo.index) == list(pd.date_range("2026-11-13", "2026-12-11", freq="7D")), repo.to_dict())
+        check("... the housing loans' column, a month at its first day", list(housing.index) == list(pd.date_range("2020-04-01", "2026-10-01", freq="MS"))
+              and list(housing) == [7 + month.month / 100 for month in housing.index], len(housing))
+        before = files()
+        check("... every file names the Bank as its source, and the Handbook's edition", all("# Source: Reserve Bank of India, " in text for text in before.values())
+              and sum("# Edition: 2025-26" in text for text in before.values()) == 14 and len(before) == len(in_data.RBI_SERIES_READ), len(before))
+
+        bank.edition = 2026
+        quiet = {str(day.date()): run(day)[1] for day in (pd.Timestamp("2027-06-28"), pd.Timestamp("2027-07-06"))}  # a Monday in June, a Tuesday in July
+        check("a new edition: its list not asked for before July, nor but on a Monday", not any(rbi_data.HANDBOOK_LIST in asked for asked in quiet.values()), quiet)
+        bank.refuses_from = 1
+        made, asked, said = run(pd.Timestamp("2027-07-05"))
+        check("a refusal ends the run: one request, taken as no with a line, no failure, every file as it was",
+              len(asked) == 1 and not made and "refused the request (418): taken as no" in said and files() == before, (len(asked), said))
+        bank.refuses_from, bank.odd_cell = None, "12 345 p"
+        held = {code: baked.read_series("rbi", code) for code in (in_data.RBI_REPO_RATE, in_data.RBI_HOUSING_LOANS)}
+        for code, last in ((in_data.RBI_REPO_RATE, "2027-06-25"), (in_data.RBI_HOUSING_LOANS, "2027-05-01")):  # up to date, so that the Handbook alone is due
+            longer = pd.concat([held[code], pd.Series([6.0], index=pd.DatetimeIndex([last]))]).rename(code)
+            baked.write_series(baked.data_file("rbi", code), longer, "made up")
+        first, second = run(pd.Timestamp("2027-07-05")), run(pd.Timestamp("2027-07-06"))
+        newer = baked.read_series("rbi", in_data.RBI_YIELD_SERIES["10-Year"])
+        check("... asked for on a Monday from July on, its list and five tables, the sixth the day after", [len(first[1]), len(second[1])] == [6, 2]
+              and newer.index[-1] == pd.Timestamp("2027-06-01") and newer.index[0] == months[0], [len(first[1]), len(second[1])])
+        states = in_data.RBI_INTEREST_SERIES["p"]
+        failed = {result.code: result.error for result in second[0] if result.error}
+        check("a cell that is not a figure: its table fails, alone, its file left as it was", list(failed) == [states] and "12 345 p" in failed[states]
+              and files()[f"{states}.csv"] == before[f"{states}.csv"], failed)
+    finally:
+        baked.DATA_FOLDER, rbi_data.pdf_text = kept[:2]
+        rbi_data.time = time
+        baked.forget_read_files()
+
+    # Asked as it is: one request, a refusal known by its status; the Bank's site itself is not asked by any check.
+    class Session:
+        def __init__(self, status: int) -> None:
+            self.status, self.asked = status, 0
+
+        def get(self, _url: str, timeout: int) -> requests.Response:
+            self.asked += 1
+            answer = requests.Response()
+            answer.status_code = self.status
+            return answer
+
+    session, outcomes = http.RBI_SESSION, {}
+    try:
+        for status in (418, 403, 503):
+            http.RBI_SESSION = Session(status)
+            with contextlib.redirect_stdout(io.StringIO()):
+                try:
+                    http.rbi_get("https://www.rbi.org.in.invalid/")
+                except Exception as exc:
+                    outcomes[status] = (type(exc).__name__, http.RBI_SESSION.asked)
+    finally:
+        http.RBI_SESSION = session
+    check("http.rbi_get: asked once whatever it answers; 418 and 403 a refusal, 503 a failure",
+          outcomes == {418: ("SourceRefused", 1), 403: ("SourceRefused", 1), 503: ("HTTPError", 1)}, outcomes)
+
+
 def main() -> int:
     check_files()
     check_stopped_declared()
@@ -573,6 +812,7 @@ def main() -> int:
         check_written(Path(temporary))
         check_join(Path(temporary))
         check_bis_bulk(Path(temporary))
+        check_rbi(Path(temporary))
     check_report()
     passed = sum(RESULTS)
     print(f"[baked] {passed} of {len(RESULTS)} checks passed")

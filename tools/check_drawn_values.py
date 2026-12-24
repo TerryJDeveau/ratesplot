@@ -384,18 +384,24 @@ CASES: dict[str, list[str]] = {
     "kr_amounts_levels": ["--no-label", "--debt:fm", "--interest", "--na:kr", "-s:2000", "--no-yield"],
     "kr_amounts_current": ["--no-label", "--na:kr", "-s:1976", "--pay", "--no-yield", "--no-debt", "--no-gdp", "--no-interest"],
     "kr_amounts_trade": ["--no-label", "--na:kr", "-s:1976", "--pay:trade", "--no-yield", "--no-debt", "--no-gdp", "--no-interest"],
-    # 14.3, decision 264: India's, as South Korea's: its 10-year from 2005-01 (the IMF's to 2011-11, the OECD's after) and it
-    # less the Reserve Bank of India's target, its policy rate's two parts (the BIS's), which ends with the BIS's days, its
-    # prices, its amounts at constant prices, its population; and its amounts worked out here (``check_worked_out``): the
-    # debt, the four quarters' GDP joined at 2005-Q1, the current account and trade in rupees.
-    "in_yields": ["--no-label", "--na:in", "-s:2004", "--y:10,t10,i10", "--no-debt", "--no-gdp", "--no-interest"],
+    # 14.3, decision 264: India's, as South Korea's: its yields, the 10-year the Reserve Bank of India's to 2004, the IMF's to
+    # 2011-11 and the OECD's after, the others the Reserve Bank's, and those less its target; its policy rate's two parts (the
+    # BIS's, then the Reserve Bank's weeks), which ends with them, its call rate and housing loans' rate, its prices, its
+    # amounts at constant prices, its population; and its amounts worked out here (``check_worked_out``): the debt, the four
+    # quarters' GDP joined at 2005-Q1, interest, the levels, the current account and trade in rupees. The Reserve Bank's
+    # figures from the program's own files, read here on their own: no check asks it anything.
+    "in_yields": ["--no-label", "--na:in", "-s:1995", "--y:1,2,3,5,7,10,20,30,t5,t10,t30,i10", "--no-debt", "--no-gdp", "--no-interest"],
+    "in_market": ["--no-label", "--na:in", "-s:2009", "--po:market", "--no-yield", "--no-debt", "--no-gdp", "--no-interest"],
+    "in_mortgages": ["--no-label", "--na:in", "-s:2019", "--mo:new", "--no-yield", "--no-debt", "--no-gdp", "--no-interest"],
+    "in_spreads": ["--no-label", "--na:in", "-s:1995", "--y:2,10,30", "--sp:10-2,30-10", "--no-debt", "--no-gdp", "--no-interest"],
     "in_policy": ["--no-label", "--na:in", "-s:1946", "--po:target", "--no-yield", "--no-debt", "--no-gdp", "--no-interest"],
     "in_prices": ["--no-label", "--na:in", "-s:1957", "--inf", "--cpi", "--no-yield", "--no-debt", "--no-gdp", "--no-interest"],
     "daily_in_prices": ["--no-label", "--na:in", "-s:2010", "--inf", "--cpi", "--no-yield", "--no-debt", "--no-gdp", "--no-interest", "--daily"],
     "in_constant": ["--no-label", "--gdp", "--debt", "--na:in", "-s:1981", "--constant", "--no-yield"],
     "daily_in_constant": ["--no-label", "--gdp", "--debt", "--na:in", "-s:1981", "--constant", "--no-yield", "--daily"],
     "in_population": ["--no-label", "--na:in", "-s:1960", "--pop", "--no-yield", "--no-debt", "--no-gdp", "--no-interest", "--daily"],
-    "in_amounts": ["--no-label", "--gdp", "--debt", "--na:in", "-s:1981", "--no-yield"],
+    "in_amounts": ["--no-label", "--gdp", "--debt", "--interest", "--na:in", "-s:1981", "--no-yield"],
+    "in_amounts_levels": ["--no-label", "--debt:fp", "--interest", "--na:in", "-s:1990", "--no-yield"],
     "in_amounts_current": ["--no-label", "--na:in", "-s:1975", "--pay", "--no-yield", "--no-debt", "--no-gdp", "--no-interest"],
     "in_amounts_trade": ["--no-label", "--na:in", "-s:1975", "--pay:trade", "--no-yield", "--no-debt", "--no-gdp", "--no-interest"],
     # Batch 51.5, decision 203: spreads broken where either of their yields has a gap (``runs_across_gaps``): the U.S.'
@@ -571,9 +577,22 @@ EURO_YIELDS = {
     "no": ("IRLTLT01NOM156N", None),  # decision 215
     "kr": ("IRLTLT01KRM156N", None),  # decision 260: no euro nation, but its 10-year the OECD's as theirs
 }
-# India's 10-year (decision 264): the OECD's, and before its first month the IMF's from the first it is drawn from (written
-# out here, not taken from ``in_data``).
+# India's 10-year (decision 264): the OECD's, before its first month the IMF's from the first it is drawn from, and before that
+# the Reserve Bank of India's month-end one, whose other terms are drawn throughout (written out here, not taken from
+# ``in_data``).
 IN_YIELDS = ("INDIRLTLT01STM", "INTGSBINM193N", pd.Timestamp("2005-01-01"), pd.Timestamp("2011-12-01"))
+IN_RBI_TERMS = {f"{years}-Year": f"YIELD.{years}Y" for years in (1, 2, 3, 5, 7, 10, 20, 30)}
+
+
+def rbi(code: str, **kwargs) -> Source:
+    """One of the Reserve Bank of India's series from the file the daily job bakes, read here on its own (the Bank is asked by that job alone)."""
+    def read() -> pd.Series:
+        frame = pd.read_csv(ROOT / "ratesplot" / "data" / "rbi" / f"{code}.csv", comment="#", index_col=0, parse_dates=True)
+        return _clean(frame.iloc[:, 0])
+
+    return Source(f"Reserve Bank of India {code} (baked)", read, **kwargs)
+
+
 # The nations whose 10-year is Eurostat's convergence-criterion yield alone (decision 210: Finland's; 212: Denmark's), by
 # Eurostat's code.
 EUROSTAT_YIELDS = {"fi": "FI", "dk": "DK"}
@@ -766,7 +785,9 @@ def in_amounts() -> dict[str, pd.Series]:
     day. GDP: four quarters' sums, the newer series' (millions) from its first
     whole year, 2005-Q1, before it the older one's (rupees) over 1.0391. The
     balance of payments: the IMF's dollars, each quarter times the mean rupees
-    per dollar over it (FRED's daily rate), four quarters added up.
+    per dollar over it (FRED's daily rate), four quarters added up. Interest
+    and the levels: the Reserve Bank of India's fiscal years at 31 March, the
+    levels' interest from the total's first.
     """
     def ends(code: str, unit: float) -> pd.Series:
         values = fred(code).read() * unit
@@ -780,6 +801,9 @@ def in_amounts() -> dict[str, pd.Series]:
     found = {
         "Indian General Government Debt (face value)": ends("QINGANXDCA", 1e9),
         "TTM Nominal GDP": pd.concat([older.loc[:"2004-12-31"], newer.loc["2005-03-31":]]),
+        "TTM Interest Paid": rbi("INTEREST.GENERAL").read(),
+        **{f"{name} TTM Interest Paid": rbi(f"INTEREST.{code}").read().loc["1997-03-31":] for name, code in (("Central", "CENTRE"), ("State", "STATES"))},
+        **{f"{name} Indian Public Debt": rbi(f"DEBT.{code}").read() for name, code in (("Central", "CENTRE"), ("State", "STATES"))},
     }
     flows = _imf_whole("IMF.STA,BOP", tuple(f"IND.{side}.{item}.USD.Q" for side in ("CD_T", "DB_T") for item in ("GS", "IN1", "IN2")))
     daily = fred("DEXINUS").read()
@@ -879,8 +903,11 @@ def yield_sources(nation: str, column: str) -> list[Source]:
     if nation in EUROSTAT_YIELDS:  # 14.3: Finland's, Eurostat's alone
         return [eurostat_yield(EUROSTAT_YIELDS[nation], monthly=True, carry_days=MONTHLY_CARRY_DAYS)]
     if nation == "in":  # decision 264
+        month_end = rbi(IN_RBI_TERMS[column], monthly=True, carry_days=MONTHLY_CARRY_DAYS)
+        if column != "10-Year":
+            return [month_end]
         code, older, first, until = IN_YIELDS
-        return [fred(code, monthly=True, carry_days=MONTHLY_CARRY_DAYS),
+        return [fred(code, monthly=True, carry_days=MONTHLY_CARRY_DAYS), within(month_end, f"{month_end.name} before {first:%Y-%m}", end=first),
                 within(fred(older, monthly=True, carry_days=MONTHLY_CARRY_DAYS), f"FRED {older} from {first:%Y-%m} to before {until:%Y-%m}", start=first, end=until)]
     if nation in EURO_YIELDS:  # 9.10: each its own (they fell through to Germany's below)
         code, history = EURO_YIELDS[nation]
@@ -961,10 +988,15 @@ def policy_sources(nation: str, key: str) -> list[Source]:
         if key == "policy_market":
             return [fred("IRSTCI01KRM156N", monthly=True, carry_days=MONTHLY_CARRY_DAYS)]
         return [Source("BIS WS_CBPOL D.KR", lambda: _clean(_bis_kr_whole()), carry_days=None)]
-    if nation == "in":  # decision 264: the Bank Rate, then the repo rate, which ends with the BIS's days (a week's carry at most)
+    if nation == "in":  # decision 264: the Bank Rate, then the repo rate, which ends with the last week known (a week's carry at most)
         if key == "policy_market":
-            return []  # none drawn: the call rate is on the Reserve Bank of India's own site alone
-        whole = Source("BIS WS_CBPOL D.IN", lambda: _clean(_bis_in_whole()))
+            return [rbi("CALL_RATE", monthly=True, carry_days=MONTHLY_CARRY_DAYS)]
+
+        def days_then_weeks() -> pd.Series:
+            days, weeks = _clean(_bis_in_whole()), rbi("REPO_RATE").read()
+            return pd.concat([days, weeks.loc[weeks.index > days.index[-1]]])
+
+        whole = Source("BIS WS_CBPOL D.IN, then the Reserve Bank's weeks", days_then_weeks)
         return [within(whole, f"BIS WS_CBPOL D.IN from {IN_REPO_FROM:%Y-%m-%d} (the repo rate)", start=IN_REPO_FROM),
                 within(whole, f"BIS WS_CBPOL D.IN before {IN_REPO_FROM:%Y-%m-%d} (the Bank Rate)", end=IN_REPO_FROM)]
     if key == "policy_market":
@@ -1073,6 +1105,8 @@ def mortgage_sources(term: str, nation: str) -> list[Source]:
         return sources
     if nation == "no":  # decision 215: Statistics Norway's, monthly
         return [ssb(term, monthly=True, carry_days=MONTHLY_CARRY_DAYS)]
+    if nation == "in":  # decision 264: the Reserve Bank of India's, monthly
+        return [rbi("HOUSING_LOANS", monthly=True, carry_days=MONTHLY_CARRY_DAYS)]
     # The euro area's nations after Germany each their own (9.8: until then every euro nation was read as Germany's,
     # though no case drew another's mortgage rates).
     code = rates.DE_MORTGAGE_SERIES[term] if nation == "de" else rates.EURO_MORTGAGE_SERIES[nation][term]
@@ -1167,9 +1201,14 @@ def match(drawn: pd.Series, sources: list[Source], read: dict[str, pd.Series]) -
     return result
 
 
-def spread_failures(drawn: pd.Series, first: pd.Series, second: pd.Series) -> list[str]:
-    """Each drawn spread point against the two yields drawn, at its date."""
-    expected = (first.groupby(level=0).last() - second.groupby(level=0).last()).reindex(drawn.index)
+def spread_failures(drawn: pd.Series, first: pd.Series, second: pd.Series, *, months_broken: bool = False) -> list[str]:
+    """Each drawn spread point against the two yields drawn, at its date; with ``months_broken`` (India's, decision 264) the last day of a run of months too, which holds its month's."""
+    both = first.groupby(level=0).last() - second.groupby(level=0).last()
+    expected = both.reindex(drawn.index)
+    if months_broken:
+        by_month = both.dropna().groupby(lambda day: day.to_period("M")).first()
+        closing = expected.index[expected.isna() & expected.index.is_month_end]
+        expected.loc[closing] = by_month.reindex(closing.to_period("M")).to_numpy()
     wrong = ~np.isclose(drawn.to_numpy(), expected.to_numpy(), rtol=0, atol=1e-6)
     return [
         f"{date:%Y-%m-%d} {value:g}: the yields drawn give {want:g}"
@@ -1370,7 +1409,7 @@ def check_case(name: str, tokens: list[str]) -> bool:
                     print(f"  {key:4} {line.label[:44]:44} FAIL  a yield it is taken from is not drawn ({', '.join(columns)})")
                     passed = False
                     continue
-                failures = spread_failures(line.values, yields[columns[0]], yields[columns[1]])
+                failures = spread_failures(line.values, yields[columns[0]], yields[columns[1]], months_broken=key == "in")
                 failures += runs_across_gaps(figure.axes[0], line.label)
                 status = "FAIL" if failures else "OK"
                 print(f"  {key:4} {line.label[:44]:44} {status:5} {len(line.values):,} points, each {columns[0]} less {columns[1]} as drawn,"

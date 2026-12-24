@@ -203,8 +203,8 @@ CHART_CASES = (
     "no_rates", "no_lv", "no_nat", "no_master", "all15", "cmp_mort_no",
     # Batch 14.3, decision 260: South Korea, on readers of its own, its won too, all sixteen nations.
     "kr_rates", "kr_lv", "kr_nat", "kr_master", "all16", "cmp_kr",
-    # Batch 14.3, decision 264: India, on readers of its own, without interest or levels, its rupee too, all seventeen nations.
-    "in_rates", "in_lacks", "in_nat", "in_master", "all17", "cmp_in",
+    # Batch 14.3, decision 264: India, on readers of its own, its rupee too, all seventeen nations.
+    "in_rates", "in_lv", "in_nat", "in_master", "all17", "cmp_in",
 )
 
 NATION_KEYS = tuple(nation.key for nation in TRUE_NATIONS)  # in drawing order, as the page's tabs
@@ -1604,7 +1604,7 @@ def check_batch91(check: Check) -> None:
           labels == {"cdn": "market (CORRA)", "us": "market (fed funds)", "uk": "market (SONIA)", "de": "market (€STR)", "fr": "market (€STR)",
                     "pt": "market (€STR)", "it": "market (€STR)", "es": "market (€STR)",
                     "nl": "market (€STR)", "jp": "market (call rate)", "au": "market (cash rate)", "fi": "market (€STR)",
-                    "ie": "market (€STR)", "dk": "market (DESTR)", "no": "market (none)", "kr": "market (call rate)", "in": "market (none)"},
+                    "ie": "market (€STR)", "dk": "market (DESTR)", "no": "market (none)", "kr": "market (call rate)", "in": "market (call rate)"},
           labels)
     targets = {f"choice:{key}:policy-terms:target" for key in NATION_KEYS}
     check("the target ticked in each, the market not", {key for key in boxes if at.checkbox(key=key).value} == targets)
@@ -3529,7 +3529,7 @@ def check_batch514(check: Check) -> None:
         "ie": {"t10"}, "dk": set(),  # no target of its own (decision 212)
         "no": {"t10"},  # Norges Bank's (decision 215)
         "kr": {"t10"},  # the Bank of Korea's (decision 260)
-        "in": {"t10"},  # the Reserve Bank of India's (decision 264)
+        "in": every,  # the Reserve Bank of India's (decision 264)
     }, offered)
     check("none ticked at the start",
           not any(at.checkbox(key=f"choice:{nation}:yields:{term}").value for nation, terms in offered.items() for term in terms))
@@ -3572,7 +3572,7 @@ def check_batch516(check: Check) -> None:
     check("each nation offers its own yields less later inflation", offered == {
         "cdn": {"i5", "i7", "i10", "i30"}, "us": every, "uk": {"i5", "i10", "i20"}, "de": every, "fr": every,
         "pt": {"i5", "i7", "i10"}, "it": {"i10"}, "es": {"i5", "i10"}, "nl": {"i10"}, "jp": every, "au": {"i5", "i10"},
-        "fi": {"i10"}, "ie": {"i10"}, "dk": {"i10"}, "no": {"i10"}, "kr": {"i10"}, "in": {"i10"},
+        "fi": {"i10"}, "ie": {"i10"}, "dk": {"i10"}, "no": {"i10"}, "kr": {"i10"}, "in": every,
     }, offered)
     check("none ticked at the start",
           not any(at.checkbox(key=f"choice:{nation}:yields:{term}").value for nation, terms in offered.items() for term in terms))

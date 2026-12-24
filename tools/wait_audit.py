@@ -63,7 +63,7 @@ CASES: dict[str, list[str]] = {
     "jp": ["--nations:jp"],
     "no_rates": ["--nations:no", "--policy", "--mortgages"],
     "kr_all": ["--nations:kr", "--payments", "--debt", "--interest", "-p"],  # its IMF series, and the won for --payments (decision 260)
-    "in_all": ["--nations:in", "--payments", "--debt", "--gdp", "-p"],  # and the rupee's (decision 264)
+    "in_all": ["--nations:in", "--payments", "--debt", "--gdp", "--interest", "-p"],  # and the rupee's (decision 264)
     "us_rates": ["-u", "--policy", "--mortgages", "--inflation", "-p"],
     "euro_compare": ["--nations:de,fr,it,es,nl", "--compare:debt", "-r"],
     # Terry's of 2026-12-11 as near as its log tells: five nations, their rates, a long command line, policy compared.

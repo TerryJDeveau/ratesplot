@@ -1740,6 +1740,40 @@ def bis_kr() -> bytes:
     return ("\r\n".join(lines) + "\r\n").encode("utf-8")
 
 
+# The Reserve Bank of India's series (batch 14.3, decision 264), each from its first month or fiscal year; the yields without
+# the stretches the Bank's tables lack.
+_RBI_GAPS = (("2005-04-01", "2008-03-01"), ("2011-07-01", "2013-03-01"))
+_RBI_FIRST = {"1Y": "1996-05-01", "10Y": "1996-05-01", "20Y": "2001-05-01", "30Y": "2002-08-01"}
+_RBI_YEARLY = {  # its first and last fiscal year's end, first and last value, rupees
+    "INTEREST.GENERAL": ("1997-03-31", "2025-03-31", 0.70e12, 16.9e12), "INTEREST.CENTRE": ("1988-03-31", "2026-03-31", 0.11e12, 12.7e12),
+    "INTEREST.STATES": ("1988-03-31", "2025-03-31", 0.05e12, 5.6e12), "DEBT.CENTRE": ("1999-03-31", "2025-03-31", 10.1e12, 186e12),
+    "DEBT.STATES": ("1999-03-31", "2025-03-31", 4.0e12, 94e12),
+}
+
+
+def rbi_series(code: str) -> pd.Series:
+    """One of the Reserve Bank of India's series as the bake holds it (``in_data.RBI_SERIES_READ``)."""
+    if code in _RBI_YEARLY:
+        first, last, start, end = _RBI_YEARLY[code]
+        dates = pd.date_range(first, last, freq="YE-MAR")
+        values = np.round(_growth(dates, start, end, code), -7)
+    elif code == "REPO_RATE":
+        dates = pd.date_range("2026-08-07", "2026-08-28", freq="7D")  # the weeks after the BIS's days (``bis_in``) and one of them
+        values = _quarter_points(_anchors(_SHORT, dates) + 1.5)
+    elif code.startswith("YIELD."):
+        term = code.removeprefix("YIELD.")
+        dates = pd.date_range(_RBI_FIRST.get(term, "1996-04-01"), "2026-06-01", freq="MS")
+        values = _yield_path(code, dates, int(term[:-1]), _IN_OFFSET)
+    else:
+        first, last, years, offset = {"CALL_RATE": ("2010-04-01", "2026-06-01", 0, 1.4), "HOUSING_LOANS": ("2020-04-01", "2026-07-01", 10, 4.0)}[code]
+        dates = pd.date_range(first, last, freq="MS")
+        values = _yield_path(code, dates, years, offset)
+    series = pd.Series(values, index=pd.DatetimeIndex(dates, name="DATE"), dtype=float)
+    for first, last in _RBI_GAPS if code.startswith("YIELD.") else ():
+        series = series.loc[(series.index < first) | (series.index > last)]
+    return series
+
+
 def bis_in() -> bytes:
     """The BIS's CSV answer for India's policy rate (batch 14.3, decision 264), every calendar day from 1946-01-01, NaN on weekends, whole whatever days are asked: to 2026-08-14 alone, before the End the cases are pinned to, as India's days reach the BIS weeks late."""
     days = pd.date_range("1946-01-01", "2026-08-14", freq="D")
@@ -1976,6 +2010,9 @@ def install_synthetic_bake(folder: Path) -> bool:
                 bake(imf_data.IMF_BAKED_SOURCE, key, imf_data.parse_imf_series(imf_series(address.format(flow, key)), flow)[key])
         bake(bis_data.BIS_BAKED_SOURCE, bis_data.bis_code(in_data.IN_POLICY_KEY),
              bis_data.parse_bis_csv(bis_in().decode("utf-8"), in_data.IN_POLICY_KEY))
+        # The Reserve Bank of India's, which a drawing reads from the bake alone (its second stage; a tree before it has none).
+        for code in getattr(in_data, "RBI_SERIES_READ", ()):
+            bake(in_data.RBI_BAKED_SOURCE, code, rbi_series(code))
     # Gold's and silver's (54.13; a tree before it reads no such file).
     try:
         metals = importlib.import_module("ratesplot.metals")

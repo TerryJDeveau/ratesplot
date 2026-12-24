@@ -61,7 +61,7 @@ import pandas as pd
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from ratesplot import announced, au_data, bake, baked, cdn_data, de_archive_data, de_data, dk_data, euro_data, fx, imf_data, in_data, jp_data, kr_data, latest, metal_quotes, metals, no_data, payments, prices, rates, uk_archive_data, uk_data, us_data  # noqa: E402
+from ratesplot import announced, au_data, bake, baked, cdn_data, cli, de_archive_data, de_data, dk_data, euro_data, fx, http, imf_data, in_data, jp_data, kr_data, latest, metal_quotes, metals, no_data, payments, plotting, prices, rates, uk_archive_data, uk_data, us_data  # noqa: E402
 from ratesplot.cli import parse_args  # noqa: E402
 from ratesplot.config import (  # noqa: E402
     CDN_DEBT_COLUMN,
@@ -148,8 +148,12 @@ BIS_CREDIT = 260
 # The BIS's daily policy rate of South Korea (decision 260): its file of 2026-12-22 ended on 2026-12-07, Norway's on 12-16,
 # so each nation's days come in their own time.
 BIS_KOREA = 60
-# India's (decision 264): in the same file its days ended on 2026-10-19, nine weeks back.
-BIS_INDIA = 110
+# India's policy rate (decision 264): the Reserve Bank of India's weeks after the BIS's days, read by the daily bake the day
+# after a Friday's supplement, each a week old by then.
+RBI_WEEKLY = 21
+# The Reserve Bank's other figures, as the bake holds them: the Handbook's months, to June or July, until the next edition a
+# year later; its fiscal years, the newest 16 months old when an edition comes out; the housing loans' months, two months late.
+RBI_HANDBOOK_MONTHS, RBI_HANDBOOK_YEARS, RBI_MONTHLY = 470, 900, 110
 # The IMF's yearly government finance statistics of South Korea: 2024's were the newest at the end of 2026.
 IMF_YEARLY = 1100
 # BEA's annual state and local interest: a calendar year is published the
@@ -1196,7 +1200,7 @@ def _in_column(fetch: Callable[[PlotConfig], pd.DataFrame | None], column: str) 
 
 
 def _in_rates_note(_config: PlotConfig) -> tuple[pd.Timestamp | None, str]:
-    """The BIS's two parts of India's policy rate, each with its days."""
+    """The two parts of India's policy rate, each with its days: the BIS's, then the Reserve Bank's weeks."""
     bank, repo = in_data.policy_rates()
     return _last(repo), (f"Bank Rate {bank.index[0]:%Y-%m-%d} to {bank.index[-1]:%Y-%m-%d} ({bank.iloc[-1]:g} %), "
                          f"repo rate {repo.index[0]:%Y-%m-%d} ({repo.iloc[0]:g} %) to {repo.index[-1]:%Y-%m-%d} ({repo.iloc[-1]:g} %)")
@@ -1214,10 +1218,37 @@ def _in_payments(_config: PlotConfig) -> tuple[pd.Timestamp | None, str]:
                           f"over the four quarters to {frame.index[-1]:%Y-%m-%d}, from {frame.index[0]:%Y-%m-%d}")
 
 
+def _in_baked(code: str, unit: float = 1.0, words: str = "%") -> Callable[[PlotConfig], tuple[pd.Timestamp | None, str]]:
+    """One of the Reserve Bank of India's series as the program holds it: this check asks the Bank nothing, as no drawing does."""
+
+    def run(_config: PlotConfig) -> tuple[pd.Timestamp | None, str]:
+        values = in_data.rbi_series(code)
+        return _last(values), f"{values.iloc[-1] / unit:,.2f} {words}, from {values.index[0]:%Y-%m-%d}, {len(values)} figures (baked)"
+
+    return run
+
+
+def _in_rbi_left_alone(_config: PlotConfig) -> tuple[pd.Timestamp | None, str]:
+    """India's whole chart prepared, live: what it asked, none of it the Reserve Bank of India's; one that is, is a failure."""
+    whole = cli.parse_args(["--no-gui", "--na:in", "-s:2021", "--y:1,2,3,5,7,10,20,30", "--policy:target,market", "--mortgages", "--inflation", "--debt", "--gdp",
+                            "--interest", "--pay", "-p"])
+    asked: list[str] = []
+    kept = http.log_download
+    http.log_download = lambda url, began=None: (asked.append(url), kept(url, began))[1]
+    try:
+        plotting.prepare_in(plotting.chart_config(plotting.resolve_start(whole), "in"))
+    finally:
+        http.log_download = kept
+    if any("rbi.org.in" in url for url in asked):
+        raise AssertionError(f"a drawing asked the Reserve Bank of India: {asked}")
+    return None, f"{len(asked)} downloads for India's whole chart, none of the Reserve Bank's"
+
+
 def _in_joins(_config: PlotConfig) -> tuple[pd.Timestamp | None, str]:
     """India's series where two are joined, and against another source of the same figures (batch 14.3, decision 264): a note, not a pass or fail.
 
-    The older 10-year against the newer over the months both have; the older
+    The older 10-year against the newer over the months both have, and each
+    against the Reserve Bank's month-end one; the older
     GDP over the newer, their trailing years to each March to 2020; the debt's
     four changes in each fiscal year, which a straight line makes equal; the
     balance of payments' credits less debits against the IMF's current account
@@ -1228,6 +1259,10 @@ def _in_joins(_config: PlotConfig) -> tuple[pd.Timestamp | None, str]:
     gap = (newer - older).dropna()
     notes.append(f"the OECD's 10-year less the older rate, {gap.iloc[:12].mean():+.3f} over the first 12 months, {gap.abs().mean():.3f} apart on average, "
                  f"{gap.abs().max():.2f} at most ({gap.abs().idxmax():%Y-%m}), {len(gap)} months")
+    month_end = in_data.rbi_series(in_data.RBI_YIELD_SERIES["10-Year"])
+    joined, since = (older - month_end).dropna().loc["2005-01":"2005-03"], (newer - month_end).dropna()
+    notes.append(f"the older rate less the Reserve Bank's month-end 10-year, {joined.mean():+.3f} over 2005-01 to 03; the OECD's, "
+                 f"{since.abs().mean():.3f} apart on average, {since.abs().max():.2f} at most ({since.abs().idxmax():%Y-%m}), {len(since)} months")
     sums = [us_data.fred_quarter_ends(code, unit).rolling(4).sum().dropna() for code, unit in ((in_data.IN_OLDER_GDP_SERIES, 1.0), (in_data.IN_GDP_SERIES, 1e6))]
     ratio = (sums[0] / sums[1]).dropna()
     marches = ratio.loc[(ratio.index.month == 3) & (ratio.index <= "2020-03-31")]
@@ -1245,10 +1280,16 @@ def _in_joins(_config: PlotConfig) -> tuple[pd.Timestamp | None, str]:
 
 
 def _in_checks() -> tuple[Check, ...]:
-    """India's checks (batch 14.3, decision 264, ``in_data``): its yield, policy rate, debt, GDP, balance of payments, prices, population, and where its series are joined."""
+    """India's checks (batch 14.3, decision 264, ``in_data``): its yields, policy rate and call rate, debt, GDP, interest, levels, housing loans, balance of payments, prices, population, and where its series are joined; the Reserve Bank of India's as baked, and that a drawing asks it nothing."""
     return (
         Check("fred_in10", "FRED INDIRLTLT01STM Indian 10-year (OECD, monthly average)", MONTHLY, _in_yields),
-        Check("bis_in_policy", "BIS WS_CBPOL D.IN, the Reserve Bank of India's Bank Rate and repo rate (daily)", BIS_INDIA, _in_rates_note),
+        Check("bis_in_policy", "BIS WS_CBPOL D.IN, India's Bank Rate and repo rate (daily), then the Reserve Bank's weeks (baked)", RBI_WEEKLY, _in_rates_note),
+        *(Check(f"rbi_in_{code.lower().replace('.', '_')}", f"Reserve Bank of India {code}, as baked", RBI_HANDBOOK_MONTHS, _in_baked(code))
+          for code in (*in_data.RBI_YIELD_SERIES.values(), in_data.RBI_CALL_RATE)),
+        *(Check(f"rbi_in_{code.lower().replace('.', '_')}", f"Reserve Bank of India {code}, fiscal years at 31 March, as baked", RBI_HANDBOOK_YEARS,
+                _in_baked(code, 1e12, "trillion rupees")) for code in (*in_data.RBI_INTEREST_SERIES.values(), *in_data.RBI_DEBT_SERIES.values())),
+        Check("rbi_in_housing", "Reserve Bank of India, rate on fresh housing loans, as baked", RBI_MONTHLY, _in_baked(in_data.RBI_HOUSING_LOANS)),
+        Check("rbi_in_alone", "the Reserve Bank of India asked nothing by India's chart", None, _in_rbi_left_alone),
         Check("fred_in_debt", "FRED QINGANXDCA Indian general government debt at face value (the BIS's, quarterly)", BIS_CREDIT,
               _in_column(in_data.fetch_debt, IN.debt_column)),
         Check("fred_in_gdp", "FRED NGDPNSAXDCINQ Indian GDP (four quarters' sums; the OECD's to 2004)", QUARTERLY, _in_column(in_data.fetch_gdp, GDP_COLUMN)),

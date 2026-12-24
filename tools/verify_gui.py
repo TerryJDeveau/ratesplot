@@ -149,8 +149,8 @@ CHART_CASES = (
     "no_rates", "no_lv", "no_nat", "no_master", "all15", "cmp_mort_no",
     # Batch 14.3, decision 260: South Korea, on readers of its own, its won too, all sixteen nations.
     "kr_rates", "kr_lv", "kr_nat", "kr_master", "all16", "cmp_kr",
-    # Batch 14.3, decision 264: India, on readers of its own, without interest or levels, its rupee too, all seventeen nations.
-    "in_rates", "in_lacks", "in_nat", "in_master", "all17", "cmp_in",
+    # Batch 14.3, decision 264: India, on readers of its own, its rupee too, all seventeen nations.
+    "in_rates", "in_lv", "in_nat", "in_master", "all17", "cmp_in",
 )
 
 NATION_KEYS = tuple(nation.key for nation in TRUE_NATIONS)  # in drawing order, as the window's tabs
@@ -953,7 +953,7 @@ def check_policy_terms(check: Check) -> None:
                            "fr": "market (€STR)", "pt": "market (€STR)", "it": "market (€STR)",
                            "es": "market (€STR)", "nl": "market (€STR)", "jp": "market (call rate)", "au": "market (cash rate)",
                            "fi": "market (€STR)", "ie": "market (€STR)", "dk": "market (DESTR)",
-                           "no": "market (none)", "kr": "market (call rate)", "in": "market (none)"},
+                           "no": "market (none)", "kr": "market (call rate)", "in": "market (call rate)"},
               captions)
         check("the target ticked in each", all(ticked(n) == ["target"] for n in NATION_KEYS), {n: ticked(n) for n in NATION_KEYS})
         check("greyed while the policy rate is off", all(not enabled(widget) for n in NATION_KEYS for widget in editor(n).widgets))
@@ -994,6 +994,7 @@ LEVEL_CAPTIONS = {
     "dk": ["Central", "Local"],
     "no": ["Central", "Local"],
     "kr": ["Central", "Local"],
+    "in": ["Central", "State"],
 }
 
 
@@ -1016,8 +1017,6 @@ def check_levels(check: Check) -> None:
             editor = app.level_editors.get(f"{key}:debt-parts")
             captions = [str(widget.cget("text")) for widget in editor.widgets] if editor else None
             check(f"{key}'s levels named for its governments", captions == wanted, captions)
-        check("no levels in India's panel, which has none (decision 264)",
-              [key for key in NATION_KEYS if f"{key}:debt-parts" not in app.level_editors] == ["in"], sorted(app.level_editors))
         check("none ticked at first", not any(var.get() for editor in app.level_editors.values() for var in editor.boxes.values()))
         # Each panel's boxes fit its tab at Terry's two window sizes (Ambergris's, and Buddug's large screen).
         for size in ("1728x972", "3743x1931"):
@@ -4395,7 +4394,7 @@ def check_batch514(check: Check) -> None:
             "ie": ["t10"], "dk": [],  # no target of its own (decision 212)
             "no": ["t10"],  # Norges Bank's (decision 215)
             "kr": ["t10"],  # the Bank of Korea's (decision 260)
-            "in": ["t10"],  # the Reserve Bank of India's (decision 264)
+            "in": every,  # the Reserve Bank of India's (decision 264)
         }, made_up)
         check("none ticked at the start", not any(editor(n).boxes[value].get() for n in listed for value in made_up[n]))
         captioned = {n: any(widget.winfo_class() == "TLabel" and str(widget.cget("text")) == "less target:" for widget in all_widgets(editor(n).frame))
@@ -4613,7 +4612,7 @@ def check_batch516(check: Check) -> None:
         check("each panel offers its nation's yields less later inflation", made_up == {
             "cdn": ["i5", "i7", "i10", "i30"], "us": every, "uk": ["i5", "i10", "i20"], "de": every, "fr": every,
             "pt": ["i5", "i7", "i10"], "it": ["i10"], "es": ["i5", "i10"], "nl": ["i10"], "jp": every, "au": ["i5", "i10"],
-            "fi": ["i10"], "ie": ["i10"], "dk": ["i10"], "no": ["i10"], "kr": ["i10"], "in": ["i10"],
+            "fi": ["i10"], "ie": ["i10"], "dk": ["i10"], "no": ["i10"], "kr": ["i10"], "in": every,
         }, made_up)
         check("none ticked at the start", not any(editor(n).boxes[value].get() for n in made_up for value in made_up[n]))
         captioned = [n for n in NATION_KEYS if any(widget.winfo_class() == "TLabel" and str(widget.cget("text")) == "less inflation:"
