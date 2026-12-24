@@ -89,6 +89,7 @@ from ratesplot.bake import (  # noqa: E402
     bake_imf_history,
     bake_mof_history,
     bake_rba_history,
+    bake_rbi_history,
     bake_ons_history,
     bake_bis_history,
     bake_ssb_history,
@@ -123,6 +124,8 @@ LIVE_BAKES = {
     "mof": ("Ministry of Finance", bake_mof_history),
     "boj": ("Bank of Japan", bake_boj_history),
     "imf": ("IMF", bake_imf_history),
+    # The Reserve Bank of India's pages (decision 264): what is due, six requests a run at most; no drawing asks it.
+    "rbi": ("Reserve Bank of India", bake_rbi_history),
     # Australia (batch 14.3): the Reserve Bank's tables, the ABS's data API and its spreadsheets; the Reserve
     # Bank's old .xls history (rbahist) no longer changes and is not baked here.
     "rba": ("Reserve Bank of Australia", bake_rba_history),

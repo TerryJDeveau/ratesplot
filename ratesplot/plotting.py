@@ -242,6 +242,7 @@ from .euro_data import (
     series_earliest,
 )
 from . import au_data, in_data, jp_data, kr_data
+from .de_data import MONTHS_BROKEN_ATTR
 from .uk_data import (
     YIELD_HISTORY_ATTR,
     fetch_uk_components,
@@ -526,6 +527,17 @@ def _broken_at_gaps(series: pd.Series) -> pd.Series:
     return pd.concat([series, blanks]).sort_index()
 
 
+def _broken_at_missing_months(series: pd.Series) -> pd.Series:
+    """Return a monthly series drawn as steps with each run of months ended at its last month's end and a blank value after it, where the month after is missing (India's yields, ``de_data.MONTHS_BROKEN_ATTR``)."""
+    starts = pd.DatetimeIndex(series.index)
+    after = starts[:-1] + pd.offsets.MonthBegin(1)
+    ends = after[starts[1:] > after]
+    if ends.empty:
+        return series
+    held = pd.Series(series.reindex(ends - pd.offsets.MonthBegin(1)).to_numpy(), index=ends - pd.Timedelta(seconds=1), dtype=float)
+    return pd.concat([series, held, pd.Series(float("nan"), index=ends, dtype=float)]).sort_index()
+
+
 def add_canadian_yield_lines(ax: Axes, yields: pd.DataFrame, config: PlotConfig) -> list[Line2D]:
     """Plot Canadian yield curves: monthly history as steps, daily live data as lines.
 
@@ -601,6 +613,8 @@ def add_stepped_yield_lines(
         through = history_through(column)
         historical = series.loc[:through] if through is not None else series.iloc[:0]
         current = series.loc[series.index > through] if through is not None else series
+        if yields.attrs.get(MONTHS_BROKEN_ATTR):
+            historical = _broken_at_missing_months(historical)
         line = _draw_yield_pieces(ax, column, [(historical, _MONTHLY_YIELD), (_broken_at_gaps(current), {})], yields, config, nation_key)
         if line is not None:
             legend_lines.append(line)
@@ -692,6 +706,8 @@ def add_rate_lines(
             parts = [(_broken_at_gaps(values) if curve.spread else values, style, reading, False)]
         else:
             monthly = values.loc[values.index <= curve.steps_until]
+            if curve.months_broken:
+                monthly = _broken_at_missing_months(monthly)
             daily = values.loc[values.index > curve.steps_until]
             parts = [(monthly, style | _MONTHLY_YIELD, reading, False),
                      (_broken_at_gaps(daily) if curve.spread else daily, style, reading, False)]
@@ -2284,9 +2300,9 @@ def prepare_kr(config: PlotConfig) -> tuple[pd.DataFrame, pd.DataFrame, list[Rat
 def prepare_in(config: PlotConfig) -> tuple[pd.DataFrame, pd.DataFrame, list[RateCurve]]:
     """Fetch and align all selected Indian inputs, in the configured measure; return ``(yields, macro, rates)`` (batch 14.3, ``in_data``).
 
-    As South Korea's, but with no interest paid (a note) and no level of
-    government, so that its one debt is drawn whatever levels are chosen
-    (``_levels_drawn``'s note).
+    As South Korea's, its interest general government's throughout; the
+    Reserve Bank of India's figures (yields but the 10-year's, interest, the
+    levels) from their bake alone: no drawing asks it anything.
     """
     _require_start(config)
     _warn_no_yields("in", config)
@@ -2295,9 +2311,11 @@ def prepare_in(config: PlotConfig) -> tuple[pd.DataFrame, pd.DataFrame, list[Rat
     yields = with_made_up_rates(in_data.fetch_yields(market_config("in", config)), "in", config)
     rates = rate_curves("in", yields, config)
     warn_series_coverage(config.start, {curve.label: curve.first for curve in rates if not curve.spread})
-    _levels_drawn("in", config)
-    in_data.fetch_interest(config)
-    series = (in_data.fetch_debt(config), in_data.fetch_gdp(config), _payments("in", config))
+    if _levels_drawn("in", config):
+        series = (in_data.fetch_components(config), in_data.fetch_gdp(config))
+    else:
+        series = (in_data.fetch_debt(config), in_data.fetch_gdp(config), in_data.fetch_interest(config))
+    series += (_payments("in", config),)
     parts = [part for part in series if part is not None]
     observed = {column: observed_through(part[column].dropna().index) for part in parts for column in part.columns}
     history = pd.concat(parts, axis=1) if parts else pd.DataFrame()

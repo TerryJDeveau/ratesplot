@@ -65,7 +65,10 @@ no_data           Norway's policy rate, the BIS's, and Statistics Norway's fetch
 kr_data           South Korea's readers (batch 14.3): FRED's series, and the IMF's for interest,
                   the levels of government, the balance of payments and consumer prices
 in_data           India's readers (batch 14.3): FRED's series, the BIS's policy rate, the IMF's
-                  balance of payments and consumer prices
+                  balance of payments and consumer prices, and the Reserve Bank of India's
+                  figures from their bake alone
+rbi_data          the Reserve Bank of India's pages, read by the bake alone (batch 14.3): no
+                  drawing asks the Bank anything
 de_archive_data   baked German history: the Bundesbank's yield on public debt
                   securities before 1972 (rewritten by tools/bake_archives.py)
 uk_archive_data   baked UK history from the Bank of England's "A millennium of

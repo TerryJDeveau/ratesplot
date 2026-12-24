@@ -332,6 +332,11 @@ BIS_DATA_URL = "https://stats.bis.org/api/v1/data/{flow}/{key}/all"
 BIS_BULK_URL = "https://data.bis.org/static/bulk/{flow}_csv_col.zip"
 SSB_TABLE_URL = "https://data.ssb.no/api/v0/en/table/{table}"
 
+# India's (batch 14.3, decision 264, its second stage; Terry, 2026-12-24): the Reserve Bank of India's pages and its
+# documents. Asked by the bake alone (``rbi_data``), a few pages a run; no drawing asks either host anything.
+RBI_PAGES_URL = "https://www.rbi.org.in/Scripts/"
+RBI_DOCUMENTS_URL = "https://rbidocs.rbi.org.in/"
+
 # Gold and silver (54.13, 10.0; ``metals``, which says what each is read for), four hosts first asked for them, none
 # with a key: Frankfurter's daily rates, a blend of central banks'; gold-api.com, a price of the moment; Poland's central
 # bank, its gold price (zlotys a gram) and its dollar rate, for a span "2026-10-20/2026-12-23" of 93 days at most; the
@@ -379,6 +384,8 @@ SOURCE_NAMES = {
     "stats.bis.org": "BIS",
     "data.bis.org": "BIS",
     "data.ssb.no": "Statistics Norway",
+    "www.rbi.org.in": "Reserve Bank of India",
+    "rbidocs.rbi.org.in": "Reserve Bank of India",
     "api.frankfurter.dev": "Frankfurter",
     "api.gold-api.com": "gold-api.com",
     "api.nbp.pl": "Poland's central bank",
@@ -430,6 +437,8 @@ BDE_SESSION = requests.Session()
 # it, and the IMF for its consumer prices (South Korea's figures and India's too, ``imf_data``): a session of their own with
 # python-requests' own headers, the requests the probe of 2026-11-26 was made with; never varied.
 JP_SESSION = requests.Session()
+# The Reserve Bank of India's pages, for the bake (``rbi_data``): python-requests' own headers, never varied.
+RBI_SESSION = requests.Session()
 # Australia's sources (batch 14.3, decision 194): the Reserve Bank and the ABS's site, with python-requests' own
 # headers, as the probe of 2026-12-01 asked them; the ABS's data API with the one header it documents for its CSV
 # answer, as the probe asked it. Never varied.
@@ -951,8 +960,7 @@ AU_INTEREST_COLUMN = "TTM Australian Interest Paid (A$)"
 KR_DEBT_COLUMN = "Total South Korean Debt (KRW)"
 KR_INTEREST_COLUMN = "TTM South Korean Interest Paid (KRW)"
 KR_CENTRAL_INTEREST_COLUMN = "TTM South Korean Central Government Interest Paid (KRW)"
-# India (batch 14.3, decision 264): no interest is drawn, its column named for the kinds alone, as Japan's; the code, not
-# ₹, as the won's.
+# India (batch 14.3, decision 264): the code, not ₹, as the won's.
 IN_DEBT_COLUMN = "Total Indian Debt (INR)"
 IN_INTEREST_COLUMN = "TTM Indian Interest Paid (INR)"
 
@@ -1076,6 +1084,8 @@ COMPARE_MORTGAGE_TERMS = {
     # Norway (batch 14.3, decision 215): its floating rate (fixed for up to 3 months), almost all of its new lending
     # (the total within 0.12 point of it in every month from 2013-12; Statistics Norway's table 10748).
     "no": ("var", "floating rate"),
+    # India (batch 14.3, decision 264): the one rate the Reserve Bank of India publishes of new housing loans.
+    "in": ("new", "new loans"),
 }
 # The currency the amounts are compared in when no master currency is chosen
 # (--master, batch 30) and no base nation (decision 231, ``compare.compared_currency``): every nation's converted at
@@ -1317,6 +1327,7 @@ SERIES_KINDS = {
     "mortgage_ie": SeriesKind(MARKET, "month"),
     "mortgage_dk": SeriesKind(MARKET, "month"),
     "mortgage_no": SeriesKind(MARKET, "month"),
+    "mortgage_in": SeriesKind(MARKET, "month"),
     "inflation": SeriesKind(SMOOTH, "month"),  # a month's 12-month rise, taken from the price index
     # The right axis: stocks are moments, flows the sums of their windows.
     "debt": SeriesKind(SMOOTH, held=True),
@@ -1523,6 +1534,9 @@ MORTGAGE_TERMS = {
     # Norway's (decision 215): its floating rate (fixed for up to 3 months), Statistics Norway's, from 2013-12, none
     # missing, ticked at the start.
     "var": (("de", "fr", "pt", "it", "es", "nl", "fi", "ie", "dk", "no"), "1y"),
+    # India (batch 14.3, decision 264): the scheduled commercial banks' weighted average rate on fresh rupee loans
+    # sanctioned for housing, whatever period it is fixed for (most float), from 2020-04, none missing. A colour of its own.
+    "new": (("in",), None),
 }
 DEFAULT_MORTGAGE_TERMS = ("30", "5")
 # The terms drawn plus a margin in points, each with a box beside its tick
@@ -1540,7 +1554,7 @@ DEFAULT_TRACKER_MARGIN = 1.75
 # Terry 2026-10-15: "this would echo the vertical placement of the curves");
 # they are drawn, and written on the command line, in MORTGAGE_TERMS' order.
 MORTGAGE_LEGEND_ORDER = (
-    "30", "15", "5", "3", "1", "5v", "prime", "5f", "3f", "2f", "svr", "tracker", "over10", "5-10", "1-5", "over5", "3-5", "1-3", "var",
+    "30", "15", "5", "3", "1", "5v", "prime", "5f", "3f", "2f", "svr", "tracker", "over10", "5-10", "1-5", "over5", "3-5", "1-3", "var", "new",
 )
 assert sorted(MORTGAGE_LEGEND_ORDER) == sorted(MORTGAGE_TERMS)
 # The SVR has the prime rate's colour, a variable base rate as it is; the
@@ -1548,13 +1562,14 @@ assert sorted(MORTGAGE_LEGEND_ORDER) == sorted(MORTGAGE_TERMS)
 # 3-year mortgages, Canada's and the UK's, had dark slate here, #2f4f4f,
 # until the 3-year yield took that colour in batch 9.3; they take the
 # 3-year's colour now, as the other terms take theirs.)
-MORTGAGE_OWN_COLORS = {"15": "#556b2f", "prime": "#696969", "svr": "#696969", "tracker": POLICY_RATE_STYLE["color"]}
+# India's rate on new housing loans has the U.S. 15-year's olive, which no Indian yield has.
+MORTGAGE_OWN_COLORS = {"15": "#556b2f", "prime": "#696969", "svr": "#696969", "tracker": POLICY_RATE_STYLE["color"], "new": "#556b2f"}
 # Dashed steps (a posted or surveyed rate holds until the next), thinner than
 # the policy rate; the variable rates dash-dotted: Canada's, as it shares the
 # 5-year's colour, and the UK tracker, as it shares the policy rate's.
 MORTGAGE_STYLE = {"linewidth": 1.5, "linestyle": "--"} | _one_drawstyle(
     "mortgage_us", "mortgage_cdn", "mortgage_cdn_history", "mortgage_uk", "mortgage_de", "mortgage_fr", "mortgage_pt", "mortgage_it", "prime",
-    "tracker", "mortgage_es", "mortgage_nl", "mortgage_fi", "mortgage_ie", "mortgage_dk", "mortgage_no",
+    "tracker", "mortgage_es", "mortgage_nl", "mortgage_fi", "mortgage_ie", "mortgage_dk", "mortgage_no", "mortgage_in",
 )
 VARIABLE_MORTGAGE_STYLE = MORTGAGE_STYLE | {"linestyle": "-."}
 # The prime rate: dotted, a base rate rather than a mortgage of a term.
@@ -1820,14 +1835,14 @@ class Nation:
 # reason), but Ireland's over 1 to 5 years, what most of its borrowers take now, for the variable rate that chart takes
 # for its span. The bands' shares of new loans were not measured (the ECB's API timed out on 2026-12-22): Spain's and
 # Portugal's variable rates and Denmark's over 10 years are to check against the ECB's volumes. Canada and the U.S. take
-# the list for every chart (DEFAULT_MORTGAGE_TERMS), Japan, Australia, South Korea and India have none.
+# the list for every chart (DEFAULT_MORTGAGE_TERMS), Japan, Australia and South Korea have none.
 NATIONS: tuple[Nation, ...] = (
     # Canada: all terms but the 20-year (the Bank of Canada has none); the
     # U.S.: all of them (the 3-year, FRED's DGS3, since batch 13.6). Their real
     # yields (batch 13.3): Canada's one Real Return Bond yield, the U.S.' five.
     # Each nation's made-up real rates (batch 51.4 (b), decision 206): t5 to t30 where it has the nominal term and no
-    # market real yield of it (Canada t5 t7 t10, Germany t20 t30, France and Japan all five, Portugal t5 t7 t10, Spain
-    # and Australia t5 t10, Italy, the Netherlands, Finland, Ireland, Norway, South Korea and India t10; the U.S. and the UK none, and Denmark none,
+    # market real yield of it (Canada t5 t7 t10, Germany t20 t30, France, Japan and India all five, Portugal t5 t7 t10, Spain
+    # and Australia t5 t10, Italy, the Netherlands, Finland, Ireland, Norway and South Korea t10; the U.S. and the UK none, and Denmark none,
     # its central bank holding the krone to the euro with no inflation target of its own), each from its nominal
     # term less its central bank's inflation target (ratesplot.targets). And after them, for every nation, i5 to i30 for each
     # nominal term of 5 to 30 years it has (batch 51.6, decision 209; _with_less_later).
@@ -2100,20 +2115,21 @@ NATIONS: tuple[Nation, ...] = (
             ("spread_pairs", ()),
         ),
     ),
-    # India (batch 14.3, decision 264), its first stage: its own readers
-    # (ratesplot.in_data), FRED's series, the BIS's and the IMF's; named by
-    # --nations:in (or ind), a value for it alone "--ind:max:8", never
-    # "--in:", a leading part of --interest and --inflation. A monthly
-    # 10-year from 2005-01; no level of government, no interest paid, no
-    # overnight rate and no mortgage rate: they are published by the Reserve
-    # Bank of India alone, a host not asked, so its "market" box says none
-    # and its panel has no box of a level.
+    # India (batch 14.3, decision 264): its own readers (ratesplot.in_data),
+    # FRED's series, the BIS's, the IMF's, and the Reserve Bank of India's as
+    # the bake reads them (its second stage); named by --nations:in (or ind),
+    # a value for it alone "--ind:max:8", never "--in:", a leading part of
+    # --interest and --inflation. Its yields monthly, the 10-year from
+    # 1996-05, the others with gaps; the Centre and the states, yearly; the
+    # call rate; the one rate published of new housing loans ticked at the
+    # start.
     Nation(
-        "in", "India", ("in", "ind"), _with_less_later("10y", "t10"), "Indian",
-        shown_by_default=False, list_only_codes=("in",), market_timezone="Asia/Kolkata", currency="INR", overnight_rate="none",
+        "in", "India", ("in", "ind"),
+        _with_less_later("1y", "2y", "3y", "5y", "7y", "10y", "20y", "30y", "t5", "t7", "t10", "t20", "t30"), "Indian",
+        shown_by_default=False, list_only_codes=("in",), market_timezone="Asia/Kolkata", currency="INR", overnight_rate="call rate",
+        level_boxes=(("f", "Central"), ("p", "State")),
         own_defaults=(
-            ("mortgage_terms", ()),
-            ("spread_pairs", ()),
+            ("mortgage_terms", ("new",)),
         ),
     ),
     # Gold and silver (54.13, 54.14; Terry, 2026-12-17 and 18), last: no nation (``Nation.metal``), named by ISO 4217's
@@ -3100,14 +3116,14 @@ KR = CountryMetadata(
     component_debt_title="{} South Korean Public Debt",
 )
 
-# India (batch 14.3, decision 264, ratesplot.in_data): no level of government, so no name of one.
+# India (batch 14.3, decision 264, ratesplot.in_data).
 IN = CountryMetadata(
     key="in",
     country_name="India",
     currency_prefix=CURRENCY_SYMBOLS["INR"],
-    # The OECD's long-term interest rate, the government's 10-year bonds, a
-    # monthly average (as Norway's); before 2011-12 the IMF's.
-    yield_title="Indian Government 10-Year Yield (monthly average)",
+    # The 10-year a monthly average from 2005 (the OECD's, before it the
+    # IMF's), a month-end yield before; the other terms month-end yields.
+    yield_title="Indian Government Bond Yields (monthly)",
     title_nation="Indian",
     title_short="IND",
     debt_column=IN_DEBT_COLUMN,
@@ -3117,6 +3133,11 @@ IN = CountryMetadata(
     debt_title="Indian General Government Debt",
     interest_column=IN_INTEREST_COLUMN,
     interest_label="TTM Interest Paid",
+    # The Centre, and the states and union territories with a legislature.
+    level_names=(("f", "Central"), ("n", "State"), ("p", "State"), ("m", "Local")),
+    component_debt_label="{} Indian Public Debt",
+    component_interest_label="{} TTM Interest Paid",
+    component_debt_title="{} Indian Public Debt",
 )
 
 

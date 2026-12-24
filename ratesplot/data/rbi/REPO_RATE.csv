@@ -1,0 +1,10 @@
+# Source: Reserve Bank of India, Weekly Statistical Supplement: Ratios and Rates, policy repo rate at the week's end.
+# Every figure as the Bank gives it, as ratesplot.rbi_data reads it: each week dated by its last day, a Friday, in percent.
+# Written by tools/bake_archives.py --only rbi (ratesplot.bake), read by ratesplot.baked;
+# not edited by hand.
+date,value
+2026-11-13,5.5
+2026-11-20,5.5
+2026-11-27,5.5
+2026-12-04,6.0
+2026-12-11,6.0

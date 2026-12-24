@@ -50,6 +50,7 @@ import textwrap
 import time
 import zipfile
 from dataclasses import dataclass, field
+from functools import partial
 from pathlib import Path
 from typing import Callable, Collection
 
@@ -261,7 +262,24 @@ from .jp_data import (
     boj_download,
     mof_download,
 )
-from .in_data import IN_CPI_KEY, IN_DEBT_SERIES, IN_FRED_SERIES, IN_IMF_READ, IN_OLDER_GDP_SERIES, IN_POLICY_KEY, IN_POPULATION_SERIES
+from . import rbi_data
+from .in_data import (
+    IN_CPI_KEY,
+    IN_DEBT_SERIES,
+    IN_FRED_SERIES,
+    IN_IMF_READ,
+    IN_OLDER_GDP_SERIES,
+    IN_POLICY_KEY,
+    IN_POPULATION_SERIES,
+    RBI_BAKED_SOURCE,
+    RBI_CALL_RATE,
+    RBI_DEBT_SERIES,
+    RBI_HOUSING_LOANS,
+    RBI_INTEREST_SERIES,
+    RBI_REPO_RATE,
+    RBI_SERIES_READ,
+    RBI_YIELD_SERIES,
+)
 from .kr_data import (
     KR_CPI_KEY,
     KR_DEBT_SERIES,
@@ -271,7 +289,7 @@ from .kr_data import (
     KR_POPULATION_SERIES,
 )
 from .payments import US_MONTHLY_TRADE_SERIES, US_OLD_BALANCE_SERIES, US_OLD_PAYMENTS_SERIES, US_PAYMENTS_SERIES
-from .http import au_get, canadian_get, de_get, fetch_fred_csv, get_if_published, metals_get, uk_get
+from .http import SourceRefused, au_get, canadian_get, de_get, fetch_fred_csv, get_if_published, metals_get, uk_get
 from .latest import TREASURY_BAKED_SOURCE, TREASURY_DEBT_BAKED_FROM, TREASURY_DEBT_CODE, treasury_debt_download
 from .rates import (
     CDN_BANK_RATE_SERIES,
@@ -4349,6 +4367,196 @@ def bake_imf_history(folder: Path | None = None, *, accept_withdrawn: bool = Fal
 
     titles = {**{code: title for code, (_whose, title) in prices.items()}, **{key: _imf_series_title(key) for key in asked}}
     return _bake_live_series(IMF_BAKED_SOURCE, titles, download, comment, folder, accept_withdrawn)
+
+
+# The Reserve Bank of India's figures (batch 14.3, decision 264, India's second stage; ``rbi_data``): each baked file's
+# publication and title, and how its figures are dated and counted.
+_RBI_HANDBOOK = "Handbook of Statistics on the Indian Economy"
+_RBI_MONTHS = "each month dated by its first day, in percent"
+_RBI_YEARS = "each fiscal year (April to March) dated by its last day, in rupees (the Bank's crore, ten million); the budget's estimate, the table's last year, left out"
+_RBI_TITLES = {
+    **{code: (_RBI_HANDBOOK, f"{rbi_data.YIELDS_TITLE}, {column.split('-')[0]} year{'' if column == '1-Year' else 's'}", _RBI_MONTHS)
+       for column, code in RBI_YIELD_SERIES.items()},
+    RBI_CALL_RATE: (_RBI_HANDBOOK, f"{rbi_data.CALL_TITLE}, average of the month", _RBI_MONTHS),
+    RBI_INTEREST_SERIES["total"]: (_RBI_HANDBOOK, f"{rbi_data.GENERAL_TITLE}, interest payments", _RBI_YEARS),
+    RBI_INTEREST_SERIES["f"]: (_RBI_HANDBOOK, f"{rbi_data.CENTRE_TITLE}, interest payments", _RBI_YEARS),
+    RBI_INTEREST_SERIES["p"]: (_RBI_HANDBOOK, f"{rbi_data.STATES_TITLE}, interest payments", _RBI_YEARS),
+    RBI_DEBT_SERIES["f"]: (_RBI_HANDBOOK, f"{rbi_data.LIABILITIES_TITLE}, total liabilities of the Centre", _RBI_YEARS),
+    RBI_DEBT_SERIES["p"]: (_RBI_HANDBOOK, f"{rbi_data.LIABILITIES_TITLE}, total liabilities of the States", _RBI_YEARS),
+    RBI_REPO_RATE: ("Weekly Statistical Supplement", f"{rbi_data.SUPPLEMENT_TITLE}, policy repo rate at the week's end", "each week dated by its last day, a Friday, in percent"),
+    RBI_HOUSING_LOANS: (rbi_data.LENDING_TITLE, "sector-wise weighted average lending rate, fresh rupee loans sanctioned, housing", _RBI_MONTHS),
+}
+assert tuple(sorted(_RBI_TITLES)) == tuple(sorted(RBI_SERIES_READ))
+# The Handbook's tables, each with the files read from it, in the order they are asked for.
+_RBI_TABLES = {
+    rbi_data.YIELDS_TITLE: tuple(RBI_YIELD_SERIES.values()), rbi_data.CALL_TITLE: (RBI_CALL_RATE,),
+    rbi_data.GENERAL_TITLE: (RBI_INTEREST_SERIES["total"],), rbi_data.LIABILITIES_TITLE: tuple(RBI_DEBT_SERIES.values()),
+    rbi_data.CENTRE_TITLE: (RBI_INTEREST_SERIES["f"],), rbi_data.STATES_TITLE: (RBI_INTEREST_SERIES["p"],),
+}
+
+
+def rbi_baked_codes() -> list[str]:
+    """The names of the Reserve Bank of India's baked files (``in_data.RBI_SERIES_READ``)."""
+    return list(RBI_SERIES_READ)
+
+
+def _rbi_edition(code: str) -> str | None:
+    """The Handbook's edition a baked file was last read from ("2025-26"), as its comment says; None: none, or no file."""
+    path = baked.data_file(RBI_BAKED_SOURCE, code)
+    found = re.search(r"(?m)^# Edition: (\d{4}-\d\d)\b", path.read_text(encoding="utf-8")) if path.exists() else None
+    return None if found is None else found[1]
+
+
+def _rbi_table(title: str, page: bytes) -> dict[str, pd.Series]:
+    """A Handbook table's series by their files' names, from its page (or an old edition's PDF)."""
+    if title == rbi_data.YIELDS_TITLE:
+        return rbi_data.parse_yields_text(rbi_data.pdf_text(page)) if page.startswith(b"%PDF") else rbi_data.parse_yields(page)
+    if title == rbi_data.CALL_TITLE:
+        return {RBI_CALL_RATE: rbi_data.parse_call_rate(page)}
+    return rbi_data.parse_yearly(page, title)
+
+
+def bake_rbi_history(
+    folder: Path | None = None, *, accept_withdrawn: bool = False, ask: rbi_data.Asker | None = None, today: pd.Timestamp | None = None
+) -> list[SeriesBake]:
+    """Bake the Reserve Bank of India's figures that are due, into ``ratesplot/data/rbi/`` (batch 14.3, decision 264): the one reader of its pages, a few a run (``rbi_data.Asker``).
+
+    Terry, 2026-12-24: the daily job alone reads the Bank, never a chart being
+    drawn. What is due, in the order it is asked for, until the run's
+    requests are made (the rest is left for the next run):
+
+    * the week's repo rate, once the supplement of last Friday is out (two
+      pages); where the BIS has the same days, the two are compared, and a line
+      says if they differ: the BIS's are drawn;
+    * the housing loans' rate, once the month before last is lacking (the
+      year's list, a release, its workbook);
+    * the Handbook's old editions, each while its months are lacking: read
+      once, 2026-12-24;
+    * the Handbook's tables, while a file is from an older edition than the
+      others or from none, and from 1 July of the year a new edition is due,
+      on Mondays: the page that lists them, then each table whose file is
+      older than the edition it names.
+
+    Each file keeps what it had, the newest edition's figures in their
+    place where it gives them. Only the series read are returned; a refusal is
+    taken as no, with a line, every file left as it was, and is no failure
+    of the run; a page that cannot be read is one, of its series. ``folder``
+    and ``accept_withdrawn`` as every live source's; ``ask`` and ``today`` for
+    the harnesses.
+    """
+    print("Baking the Reserve Bank of India's series …")
+    ask = ask or rbi_data.Asker()
+    today = today or pd.Timestamp.now(tz="UTC").tz_localize(None).normalize()
+    held = {code: baked.read_series(RBI_BAKED_SOURCE, code) for code in RBI_SERIES_READ}
+    editions = {code: _rbi_edition(code) for codes in _RBI_TABLES.values() for code in codes}
+    made = dict(held)
+    read: dict[str, str | None] = {}  # each file read in this run -> its error, None if none
+    left: dict[str, None] = {}  # the files a page was left for the next run of, each once
+
+    def take(series: dict[str, pd.Series], *, over: bool) -> None:
+        """Put what a page gave into the files' series: in place of what they had (``over``), or where they had nothing."""
+        for code, values in series.items():
+            had = made[code]
+            if had is not None:
+                first, second = (values, had) if over else (had, values)
+                values = pd.concat([first, second.loc[~second.index.isin(first.index)]]).sort_index().rename(code)
+            made[code] = values
+            read.setdefault(code, None)
+
+    def step(codes: tuple[str, ...], run: Callable[[], None]) -> None:
+        if ask.refused:
+            return
+        try:
+            run()
+        except rbi_data.Budget:
+            left.update(dict.fromkeys(codes))
+        except rbi_data.NotYet as exc:
+            print(f"  {', '.join(codes)}: {exc}.")
+        except SourceRefused as exc:
+            print(f"  {exc}: taken as no. Nothing more is asked of it in this run, and its files not read yet are left as they were.")
+        except Exception as exc:
+            read.update(dict.fromkeys(codes, str(exc) or type(exc).__name__))
+
+    def weeks() -> None:
+        edition = today - pd.Timedelta(days=(today.dayofweek - 4) % 7 or 7)  # the last Friday before today
+        had = held[RBI_REPO_RATE]
+        if had is not None and had.index[-1] >= edition - pd.Timedelta(days=7):
+            return
+        table = rbi_data.supplement_table(ask(rbi_data.SUPPLEMENT_PAGE.format(day=edition)))
+        rates = rbi_data.parse_repo_rate(ask(rbi_data.SUPPLEMENT_TABLE_PAGE.format(id=table)), edition)
+        bis = baked.read_series(BIS_BAKED_SOURCE, bis_code(IN_POLICY_KEY))
+        both = pd.concat([rates, bis], axis=1, join="inner").dropna() if bis is not None else pd.DataFrame()
+        for day, (here, there) in both.iterrows():
+            if here != there:
+                print(f"  {RBI_REPO_RATE}: {here:g} % on {day:%Y-%m-%d}, where the BIS has {there:g} %: the BIS's is drawn.")
+        # The same week a year before, the first, is for that comparison alone: within the file it would be a date added late.
+        take({RBI_REPO_RATE: rates.iloc[-5:]}, over=True)
+
+    def loans() -> None:
+        had, wanted = held[RBI_HOUSING_LOANS], today.to_period("M") - 2
+        if had is not None and had.index[-1].to_period("M") >= wanted:
+            return
+        month, release = rbi_data.newest_release(ask(rbi_data.LENDING_LIST))
+        if had is not None and had.index[-1].to_period("M") >= month.to_period("M") - 1:
+            raise rbi_data.NotYet(f"the newest release is {month:%B %Y}'s, read already")
+        workbook = rbi_data.release_workbook(ask(rbi_data.RELEASE_PAGE.format(id=release)))
+        take({RBI_HOUSING_LOANS: rbi_data.parse_housing_loans(ask(workbook))}, over=True)
+
+    def older(page: rbi_data.OlderPage) -> None:
+        if not any(held[code] is not None and page.first in held[code].index for code in _RBI_TABLES[page.title]):
+            take(_rbi_table(page.title, ask(page.address)), over=False)
+
+    newest: dict[str, str] = {}
+    found: dict[str, str] = {}
+
+    def tables() -> None:
+        baked_editions = set(editions.values())
+        if len(baked_editions) == 1 and None not in baked_editions:
+            (edition,) = baked_editions
+            if today < pd.Timestamp(int(edition[:4]) + 2, 7, 1) or today.dayofweek != 0:
+                return
+        newest["edition"], listed = rbi_data.handbook_edition(ask(rbi_data.HANDBOOK_LIST))
+        found.update(listed)
+
+    def table(title: str) -> None:
+        codes = _RBI_TABLES[title]
+        if not newest or all(editions[code] == newest["edition"] for code in codes):
+            return
+        if title not in found:
+            raise ValueError(f"the Handbook of {newest['edition']} lists no table {title!r}")
+        take(_rbi_table(title, ask(rbi_data.TABLE_PAGE.format(id=found[title]))), over=True)
+        editions.update(dict.fromkeys(codes, newest["edition"]))
+
+    step((RBI_REPO_RATE,), weeks)
+    step((RBI_HOUSING_LOANS,), loans)
+    for page in rbi_data.OLDER_PAGES:
+        step(_RBI_TABLES[page.title], partial(older, page))
+    step(tuple(editions), tables)
+    for title, codes in _RBI_TABLES.items():
+        step(codes, partial(table, title))
+
+    def download(code: str) -> pd.Series:
+        if read[code] is not None:
+            raise ValueError(read[code])
+        return made[code].astype(float)
+
+    def comment(code: str, title: str) -> str:
+        publication, _title, dated = _RBI_TITLES[code]
+        edition = f"Edition: {editions[code]}\n" if editions.get(code) else ""
+        return (
+            f"Source: Reserve Bank of India, {publication}: {title}.\n"
+            f"Every figure as the Bank gives it, as ratesplot.rbi_data reads it: {dated}.\n"
+            f"{edition}"
+            "Written by tools/bake_archives.py --only rbi (ratesplot.bake), read by ratesplot.baked;\n"
+            "not edited by hand."
+        )
+
+    if left:
+        print(f"  {len(ask.asked)} requests made: the rest of {', '.join(left)} is left for the next run.")
+    elif not read and not ask.refused:
+        print("  nothing due.")
+    titles = {code: title for code, (_publication, title, _dated) in _RBI_TITLES.items() if code in read}
+    return _bake_live_series(RBI_BAKED_SOURCE, titles, download, comment, folder, accept_withdrawn)
 
 
 # Australia's sources (batch 14.3, decision 195): the Reserve Bank's tables, the ABS's data API and its spreadsheets.
