@@ -150,6 +150,7 @@ from .config import (
     IE,
     IT,
     JP,
+    KR,
     AU,
     NL,
     PT,
@@ -159,6 +160,7 @@ from .config import (
     FX_REBASED_EACH,
     FX_STYLE,
     FX_TITLE_MANY,
+    HANDED_OVER_TO,
     MACRO_PLOT_STYLES,
     MADE_UP_TERMS,
     MARKET_TIMEZONE,
@@ -264,7 +266,7 @@ _BALANCES = {
 }
 # The nations' metadata by key (their words in the title), and by currency (the
 # right axis's label and its ticks' symbol for amounts in that currency).
-_METADATA = {metadata.key: metadata for metadata in (CDN, US, UK, DE, FR, PT, IT, ES, NL, JP, AU, FI, IE, DK, NO, XAU, XAG)}
+_METADATA = {metadata.key: metadata for metadata in (CDN, US, UK, DE, FR, PT, IT, ES, NL, JP, AU, FI, IE, DK, NO, KR, XAU, XAG)}
 _METADATA_BY_CURRENCY = {nation_by_key(metadata.key).currency: metadata for metadata in _METADATA.values()}
 
 
@@ -754,14 +756,15 @@ def _draw_rate(ax: Axes, rates: list, own: PlotConfig, nation: Nation) -> _Drawn
 def _draw_amount(
     ax: Axes, macro: pd.DataFrame, own: PlotConfig, nation: Nation, metadata: CountryMetadata, currency: str | None
 ) -> _Drawn | None:
-    """Debt, GDP or interest, by ``plotting.add_macro_line``, as the nation's chart draws it but solid (``_SOLID``): Canada's federal debt alone before its aggregate dotted, the projection faint."""
+    """Debt, GDP or interest, by ``plotting.add_macro_line``, as the nation's chart draws it but solid (``_SOLID``): Canada's federal debt alone before its aggregate dotted, and South Korea's central government's interest before its general government's, the projection faint."""
     measure = own.compare_measure
-    keys = {"debt": ("debt", "federal_debt"), "gdp": ("gdp",), "interest": ("interest",)}[measure]
+    keys = {"debt": ("debt", "federal_debt"), "gdp": ("gdp",), "interest": ("interest", "central_interest")}[measure]
     macro_format = format_percent if own.relative else partial(format_currency, prefix=CURRENCY_SYMBOLS[currency])
     projected = macro.attrs.get(PROJECTION_ATTR, {})
     in_range = filter_to_date_range(macro, DATE_COLUMN, own)
     aggregate_debt = metadata.debt_column in macro.columns
     lines: list[tuple[Line2D, str]] = []
+    drawn_keys: list[str] = []
     for style_key, enabled, column, label in metadata.macro_specs(own, aggregate_debt=aggregate_debt):
         if style_key not in keys:
             continue
@@ -771,7 +774,7 @@ def _draw_amount(
             enabled=enabled,
             column=column,
             label=label,
-            style=MACRO_PLOT_STYLES[style_key] | ({} if style_key == "federal_debt" else _SOLID),
+            style=MACRO_PLOT_STYLES[style_key] | ({} if style_key in ("federal_debt", "central_interest") else _SOLID),
             value_format=macro_format,
             projected_from=projected.get(column),
             filled=own.daily and SERIES_KINDS[style_key].filled_in,
@@ -780,11 +783,12 @@ def _draw_amount(
         )
         if line is not None:
             lines.append((line, column))
+            drawn_keys.append(style_key)
     if not lines:
         return None
     end_labels = [
         (line, (lambda value, fmt=macro_format: PROJECTION_LABEL_PREFIX + fmt(value)) if column in projected else macro_format)
-        for line, column in lines
+        for (line, column), key in zip(lines, drawn_keys) if HANDED_OVER_TO.get(key) not in drawn_keys
     ]
     return _Drawn(nation, [lines[0][0]], end_labels, own, fitted=lines, frame=macro, projected=projected,
                   projection_drawn=any(column in projected for _line, column in lines),

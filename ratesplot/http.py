@@ -1916,7 +1916,7 @@ def jp_get(
     *,
     timeout: int = HTTP_TIMEOUT_SECONDS,
 ) -> requests.Response:
-    """GET a Ministry of Finance, Bank of Japan or IMF URL for Japan (``jp_data``, batch 14.3), asked once more and cached as the others are."""
+    """GET a Ministry of Finance, Bank of Japan or IMF URL for Japan (``jp_data``, batch 14.3), or an IMF URL for South Korea (``kr_data``), asked once more and cached as the others are."""
     response = _session_get(JP_SESSION, "jp", url, params, timeout=timeout)
     assert response is not None  # only missing_ok returns None
     return response

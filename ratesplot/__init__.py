@@ -57,8 +57,10 @@ dk_data           Statistics Denmark's fetch for Denmark's policy and overnight 
 metals            gold's and silver's prices, U.S. dollars per troy ounce from 1792: their sources
                   joined and stood in for, which fx reads as currencies (XAU, XAG)
 metal_quotes      their prices of the moment (CNBC, then gold-api.com)
-no_data           the BIS's fetch for Norway's policy rate and Statistics Norway's for
-                  its mortgage rates (batch 14.3); the rest of its chart is euro_data's
+no_data           the BIS's fetch for Norway's policy rate (and South Korea's) and Statistics
+                  Norway's for its mortgage rates (batch 14.3); the rest of its chart is euro_data's
+kr_data           South Korea's readers (batch 14.3): FRED's series, and the IMF's for interest,
+                  the levels of government, the balance of payments and consumer prices
 de_archive_data   baked German history: the Bundesbank's yield on public debt
                   securities before 1972 (rewritten by tools/bake_archives.py)
 uk_archive_data   baked UK history from the Bank of England's "A millennium of
@@ -90,7 +92,7 @@ hover             the hover read-out (batch 11.2): where each line runs on the p
 refresh           the automatic refresh (batch 11.3): whether each tick draws again
                   (within market hours always, outside them when a quote has
                   changed); the plain matplotlib windows' timer
-plotting         line drawing, draw_country, build_figure (no pyplot), COUNTRIES, run_cdn / run_us / run_uk / run_de / run_fr / run_pt / run_it / run_es / run_nl / run_fi / run_ie / run_dk / run_no
+plotting         line drawing, draw_country, build_figure (no pyplot), COUNTRIES, run_cdn / run_us / run_uk / run_de / run_fr / run_pt / run_it / run_es / run_nl / run_fi / run_ie / run_dk / run_no / run_kr
 compare           the comparison chart (batch 26, a prototype): one measure, a curve for
                   each nation, drawn by the nations' own drawers; CHARTS, the nations'
                   charts and it, as the front ends draw them (build_chart)

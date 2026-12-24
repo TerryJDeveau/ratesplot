@@ -98,6 +98,8 @@ from .config import (
     FX_STYLE,
     FX_TITLE,
     FX_TITLE_MANY,
+    HANDED_OVER_TO,
+    MARKET_VALUE_ALONE,
     PROJECTION_ALPHA,
     SEASONALLY_ADJUSTED_NATIONS,
     SERIES_KINDS,
@@ -124,6 +126,7 @@ from .config import (
     IE,
     IT,
     JP,
+    KR,
     NL,
     PT,
     UK,
@@ -237,7 +240,7 @@ from .euro_data import (
     fetch_yields,
     series_earliest,
 )
-from . import au_data, jp_data
+from . import au_data, jp_data, kr_data
 from .uk_data import (
     YIELD_HISTORY_ATTR,
     fetch_uk_components,
@@ -318,6 +321,7 @@ def inputs_earliest(key: str, config: PlotConfig) -> dict[str, pd.Timestamp]:
         earliest = {
             "cdn": cdn_series_earliest, "us": us_series_earliest, "uk": uk_series_earliest,
             "de": de_series_earliest, "jp": jp_data.series_earliest, "au": au_data.series_earliest,
+            "kr": kr_data.series_earliest,
         }[key](market)
     return drawn_inputs(earliest | first_days(key, config, earliest), config)
 
@@ -561,6 +565,8 @@ add_no_yield_lines = partial(add_euro_yield_lines, key="no")
 add_jp_yield_lines = partial(add_euro_yield_lines, key="jp")
 # Australia (batch 14.3): its month-end yields before 1995 as steps, its daily ones after, as a euro-area nation's.
 add_au_yield_lines = partial(add_euro_yield_lines, key="au")
+# South Korea (batch 14.3): its monthly averages as steps, as Norway's.
+add_kr_yield_lines = partial(add_euro_yield_lines, key="kr")
 
 
 def add_stepped_yield_lines(
@@ -1159,7 +1165,8 @@ def draw_country(
             (last_piece(line), _end_label_format(curve, config)) for line, curve in rate_lines
         ] + [
             (line, (lambda value, fmt=macro_format: PROJECTION_LABEL_PREFIX + fmt(value)) if column in projected else macro_format)
-            for line, column in zip(macro_lines, macro_columns_drawn)
+            for line, key, column in zip(macro_lines, macro_keys_drawn, macro_columns_drawn)
+            if HANDED_OVER_TO.get(key) not in macro_keys_drawn
         ] + [
             (drawn.line, drawn.curve.value_format if drawn.drawn_from is None else _projected_reading(drawn.curve.value_format))
             for drawn in drawn_extras
@@ -2227,6 +2234,46 @@ def prepare_au(config: PlotConfig) -> tuple[pd.DataFrame, pd.DataFrame, list[Rat
     return yields, expressed, rates
 
 
+@_with_chart_end
+def prepare_kr(config: PlotConfig) -> tuple[pd.DataFrame, pd.DataFrame, list[RateCurve]]:
+    """Fetch and align all selected South Korean inputs, in the configured measure; return ``(yields, macro, rates)`` (batch 14.3, ``kr_data``).
+
+    As Australia's: the OECD's monthly 10-year, not run on with --cur (no
+    quote extends a monthly average, as Norway's); the macro curves aligned
+    on their dates and projected to a chart's last day as Germany's are;
+    central government's interest gives way to general government's where that
+    begins; the balance of payments the IMF's quarters.
+    """
+    _require_start(config)
+    _warn_no_yields("kr", config)
+    _note_gross_debt_drawn("kr", config)
+    warn_series_coverage(config.start, inputs_earliest("kr", config))
+    yields = with_made_up_rates(kr_data.fetch_yields(market_config("kr", config)), "kr", config)
+    rates = rate_curves("kr", yields, config)
+    warn_series_coverage(config.start, {curve.label: curve.first for curve in rates if not curve.spread})
+    if _levels_drawn("kr", config):
+        series = (kr_data.fetch_components(config), kr_data.fetch_gdp(config))
+    else:
+        series = (kr_data.fetch_debt(config), kr_data.fetch_gdp(config), kr_data.fetch_interest(config))
+    series += (_payments("kr", config),)
+    parts = [part for part in series if part is not None]
+    observed = {column: observed_through(part[column].dropna().index) for part in parts for column in part.columns}
+    history = pd.concat(parts, axis=1) if parts else pd.DataFrame()
+    aligned = align_macro(yields, series, config)
+    # Central government's interest alone is kept only until general government's begins, as the UK's national debt is.
+    if KR.central_interest_column in aligned.columns and KR.interest_column in aligned.columns:
+        aligned.loc[aligned[KR.interest_column].notna(), KR.central_interest_column] = np.nan
+    macro = project_to_now(aligned, observed, config, history)
+    projection = _projection_notes(macro)
+    population, population_from = _population(kr_data.fetch_population() if config.per_capita or config.population else None, config)
+    yields.attrs[QUOTE_TIME_ATTR] = None
+    prices, prices_from = _consumer_prices("kr", config)
+    expressed = express(macro, config, KR, population, prices, None, prices_through=prices_from)
+    expressed.attrs.update(projection)
+    expressed.attrs[EXTRA_CURVES_ATTR] = _extra_curves("kr", config, population, population_from)
+    return yields, expressed, rates
+
+
 @dataclass(frozen=True)
 class Country:
     """Everything needed to produce one country's chart."""
@@ -2239,7 +2286,8 @@ class Country:
 
 
 # In drawing order (Canadian, then U.S., then the UK's, Germany's, France's, Portugal's, Italy's, Spain's, the
-# Netherlands', Japan's, Australia's, Finland's, Ireland's, Denmark's and Norway's), as the command line always has.
+# Netherlands', Japan's, Australia's, Finland's, Ireland's, Denmark's, Norway's and South Korea's), as the command line
+# always has.
 COUNTRIES: tuple[Country, ...] = (
     Country("cdn", "show_cdn", CDN, prepare_cdn, add_canadian_yield_lines),
     Country("us", "show_us", US, prepare_us, add_us_yield_lines),
@@ -2256,6 +2304,7 @@ COUNTRIES: tuple[Country, ...] = (
     Country("ie", "show_ie", IE, prepare_ie, add_ie_yield_lines),
     Country("dk", "show_dk", DK, prepare_dk, add_dk_yield_lines),
     Country("no", "show_no", NO, prepare_no, add_no_yield_lines),
+    Country("kr", "show_kr", KR, prepare_kr, add_kr_yield_lines),
     # Gold and silver (54.14), last: drawn while --fx is on (``PlotConfig.draws``).
     Country("xau", "draws_xau", XAU, partial(prepare_metal, key="xau"), add_metal_yield_lines),
     Country("xag", "draws_xag", XAG, partial(prepare_metal, key="xag"), add_metal_yield_lines),
@@ -2284,7 +2333,8 @@ def _note_gross_debt_drawn(country: str, config: PlotConfig) -> None:
     """Note a chart drawing its gross debt where none of the aggregate debts chosen is its own (``--aggregate:net`` on Canada's; batch 10.4)."""
     nation = nation_by_key(country)
     levels = nation.view("components", config.components)
-    if config.include_debt and not levels and not set(config.debt_aggregates) & set(nation.debt_aggregates):
+    has = {*nation.debt_aggregates, *(("market",) if country in MARKET_VALUE_ALONE else ())}
+    if config.include_debt and not levels and not set(config.debt_aggregates) & has:
         words = " or ".join(DEBT_AGGREGATE_WORDS[item] for item in config.debt_aggregates)
         print(f"  Note: {nation.name} has no {words} debt; its gross debt is drawn.")
 
@@ -2775,5 +2825,6 @@ run_fi = partial(run_euro_nation, "fi")
 run_ie = partial(run_euro_nation, "ie")
 run_dk = partial(run_euro_nation, "dk")
 run_no = partial(run_euro_nation, "no")
+run_kr = partial(run_euro_nation, "kr")
 run_xau = partial(run_euro_nation, "xau")  # gold's and silver's (54.14), the same way
 run_xag = partial(run_euro_nation, "xag")

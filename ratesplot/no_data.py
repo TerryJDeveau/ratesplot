@@ -1,5 +1,8 @@
 """Norway (batch 14.3, decision 215): its policy rate, from the BIS, and its mortgage rates, from Statistics Norway; the rest of its chart is Eurostat's and FRED's (``euro_data.NORWAY``).
 
+The BIS's reader (``bis_policy_series``) takes any nation's key: South Korea's
+policy rate too (``kr_data``, decision 260).
+
 Norway is not in the European Union: it has a currency, the krone, and a
 central bank, Norges Bank, of its own, and Eurostat's tables hold its
 accounts as they hold Denmark's. Two hosts no other nation's chart asks,

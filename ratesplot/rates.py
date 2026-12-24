@@ -74,6 +74,7 @@ from .au_data import cash_rates as au_cash_rates
 from .dk_data import overnight_rates as dk_overnight_rates, policy_rates as dk_policy_rates
 from .no_data import SSB_MORTGAGE_BANDS, mortgage_rates as no_mortgage_rates, policy_rates as no_policy_rates, ssb_code
 from .jp_data import call_rate as jp_call_rate
+from .kr_data import call_rate as kr_call_rate, policy_rates as kr_policy_rates
 from .latest import project_series
 from .prices import consumer_prices, inflation, twelve_month_rise
 from .uk_archive_data import EMBEDDED_UK_BANK_RATE_HISTORY, EMBEDDED_UK_MORTGAGE_HISTORY
@@ -1063,6 +1064,34 @@ def no_policy_market(style: dict = POLICY_RATE_STYLE) -> RateCurve | None:
     return None
 
 
+def kr_policy_target() -> RateCurve | None:
+    """Return South Korea's policy rate (batch 14.3, decision 260): the Bank of Korea's base rate, daily from 1999-05-06, the target for the overnight call rate to 2008-03-06, one line, as the BIS joins them without a step (``kr_data``); None, with a warning, if the BIS fails with nothing baked.
+
+    A day's rate holds until the next day's (``holds_of("policy")``).
+    """
+    try:
+        values = _clean(kr_policy_rates())
+    except Exception as exc:
+        print(f"  Warning: the BIS's policy rate of the Bank of Korea unavailable ({exc}); not drawn.")
+        return None
+    if values.empty:
+        return None
+    return RateCurve("policy", "Bank of Korea Base Rate", values, POLICY_RATE_STYLE, title="Policy Rate", holds=holding(values, holds_of("policy")))
+
+
+def kr_policy_market(style: dict = POLICY_RATE_STYLE) -> RateCurve | None:
+    """Return South Korea's overnight rate (decision 260): the call rate's monthly averages, the OECD's on FRED, from 1991-01, each across its month; None, with a warning, if FRED fails with nothing baked."""
+    try:
+        values = _clean(kr_call_rate())
+    except Exception as exc:
+        print(f"  Warning: FRED's South Korean call rate unavailable ({exc}); not drawn.")
+        return None
+    if values.empty:
+        return None
+    return RateCurve("policy_market", OVERNIGHT_RATE_NAMED.format("Call Rate, monthly avg."), values, style, title="Policy Rate",
+                     holds=holding(values, holds_of("policy_monthly_average")))
+
+
 def dk_policy_market(style: dict = POLICY_RATE_STYLE) -> RateCurve | None:
     """Return Denmark's overnight rate (decision 212 (5)): pre-DESTR, the Nationalbank's trial of it, from 2017-03-01, then DESTR from 2022-04-01 (``dk_data``); None, with a warning, if Statistics Denmark fails with nothing baked."""
     try:
@@ -1484,12 +1513,12 @@ def with_followed(
 _POLICY_TARGETS = {key: asked_fresh()(target) for key, target in {
     "us": us_policy_target, "cdn": cdn_policy_target, "uk": uk_policy_target, "de": de_policy_target,
     **dict.fromkeys(EURO_NATION_KEYS, euro_policy_target), "jp": jp_policy_target, "au": au_policy_target,
-    "dk": dk_policy_target, "no": no_policy_target,
+    "dk": dk_policy_target, "no": no_policy_target, "kr": kr_policy_target,
 }.items()}
 _POLICY_MARKETS = {key: asked_fresh()(market) for key, market in {
     "us": us_policy_market, "cdn": cdn_policy_market, "uk": uk_policy_market, "de": de_policy_market,
     **dict.fromkeys(EURO_NATION_KEYS, de_policy_market), "jp": jp_policy_market, "au": au_policy_market,
-    "dk": dk_policy_market, "no": no_policy_market,
+    "dk": dk_policy_market, "no": no_policy_market, "kr": kr_policy_market,
 }.items()}
 # FRED's, which the U.S. chart's request of many (``plotting.prepare_us``) asks outside those functions.
 never_reused(US_MARKET_SERIES, US_MONTHLY_EFFECTIVE_SERIES, US_TARGET_SERIES, *US_TARGET_RANGE_SERIES)
@@ -1584,7 +1613,7 @@ def rate_curves(country: str, yields: pd.DataFrame, config: PlotConfig) -> list[
         terms = [term for term in config.mortgage_terms if country in MORTGAGE_TERMS[term][0]]
         if not terms:
             own = ",".join(nation_by_key(country).mortgage_terms)
-            # A nation with no mortgage rate at all (Japan, Australia) is warned of only where the line names the rates
+            # A nation with no mortgage rate at all (Japan, Australia, South Korea) is warned of only where the line names the rates
             # (batch 54.35, decision 241: "Quiet it"); with them on by default, from 9.50 to 9.51 at every drawing.
             if own or config.mortgages_named:
                 warn_none_drawn(country, "mortgage rate", f"none of its mortgage terms ({own}) is chosen" if own

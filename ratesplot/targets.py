@@ -54,7 +54,7 @@ class InflationTarget:
     bank: str  # in messages and the help: "the Bank of Canada"
     # (date, target in percent): joined by straight lines between them, held after the last, none before the first.
     knots: tuple[tuple[str, float], ...]
-    sources: tuple[str, ...]  # the bank's own statements, read 2026-12-09
+    sources: tuple[str, ...]  # the bank's own statements, read 2026-12-09 (the Bank of Korea's and two others', 2026-12-24)
 
     @property
     def start(self) -> pd.Timestamp:
@@ -151,6 +151,26 @@ NORGES_BANK = InflationTarget(
         "https://www.norges-bank.no/en/topics/monetary-policy/monetary-policy-strategy/",
     ),
 )
+# The Bank of Korea's: 9% (±1) from April 1998, the coming into force of its revised Act, under which its inflation
+# targeting began (taken from the month's first day), 3% (±1) for 1999, 2.5% (±1) for 2000, 3% from 2001 (±1; 2.5 to 3.5%
+# for 2004 to 2006, at its midpoint; ±0.5 for 2007 to 2009, ±1 to 2012; 2.5 to 3.5% for 2013 to 2015, at its midpoint), 2%
+# from 2016. On core prices (without petroleum and unprocessed farm goods) from 2000 to 2006, on the CPI before and
+# since. The Bank's own statements for 2004 to 2006, 2010 to 2015 and from 2019; for 1998 to 2003, 2007 to 2009 and 2016
+# to 2018 Kim and Park in BIS Papers 31, who cite the Bank's accounts, and Seong and Lee (arXiv 2512.16068), the Bank's
+# releases of those years holding them in attachments its robots.txt closes (read 2026-12-24; decision 260). Steps.
+BANK_OF_KOREA = InflationTarget(
+    "the Bank of Korea",
+    (
+        ("1998-04-01", 9.0), ("1998-12-31", 9.0), ("1999-01-01", 3.0), ("1999-12-31", 3.0), ("2000-01-01", 2.5), ("2000-12-31", 2.5),
+        ("2001-01-01", 3.0), ("2015-12-31", 3.0), ("2016-01-01", 2.0),
+    ),
+    (
+        "https://www.bok.or.kr/eng/main/contents.do?menuNo=400015",
+        "https://www.bok.or.kr/eng/bbs/E0000634/view.do?nttId=43046&menuNo=400069",
+        "https://www.bis.org/publications/paper-31-monetary-policy-asia-approaches-and-implementation.pdf",
+        "https://arxiv.org/pdf/2512.16068",
+    ),
+)
 # Each nation's central bank, by nation key: Germany and the euro area's other nations the ECB's. Denmark's the ECB's
 # too, read for the years to come alone, as the Federal Reserve's is (decision 212): Danmarks Nationalbank sets no
 # inflation target but holds the krone to the euro, which is to bring Denmark the ECB's close to 2%, in its own words
@@ -167,6 +187,7 @@ TARGETS: dict[str, InflationTarget] = {
     "au": RESERVE_BANK_OF_AUSTRALIA,
     "dk": EUROPEAN_CENTRAL_BANK,
     "no": NORGES_BANK,
+    "kr": BANK_OF_KOREA,
 }
 
 
