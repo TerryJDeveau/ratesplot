@@ -971,8 +971,11 @@ UK_NET_DEBT_COLUMN = "UK Net Debt (£)"
 # nations' is; before, the market value was all they had. "imf" (decision
 # 272; Terry, 2026-12-24: "Yes, official debt"): China's debt as the IMF's
 # staff estimate it, part of what the local governments' financing vehicles
-# owe in it, beside its "gross", the official debt.
-DEBT_AGGREGATES = ("gross", "net", "market", "imf")
+# owe in it, beside its "gross", the official debt. "public" (decision 274;
+# Terry, 2026-12-24: "General + public sector"): Mexico's public sector's gross
+# debt, that of Pemex, the electricity company and the development banks in it,
+# beside its "gross", general government's.
+DEBT_AGGREGATES = ("gross", "net", "market", "imf", "public")
 DEFAULT_DEBT_AGGREGATES = ("gross",)
 # The nations whose "policy rate", as the BIS publishes it, is a bank lending rate, not the central bank's own (decision
 # 271: China's one-year lending rate, about 1.75 points above its central bank's own by press accounts): drawn under
@@ -983,7 +986,7 @@ CN_LENDING_RATES = ("1-Year Benchmark Lending Rate", "1-Year Loan Prime Rate")  
 # that --aggregate:market draws what it names there, without a note.
 MARKET_VALUE_ALONE = ("kr",)
 # Each as a message names it, before "debt".
-DEBT_AGGREGATE_WORDS = {"gross": "gross", "net": "net", "market": "market-value", "imf": "IMF-estimated"}
+DEBT_AGGREGATE_WORDS = {"gross": "gross", "net": "net", "market": "market-value", "imf": "IMF-estimated", "public": "public sector"}
 UK_INTEREST_COLUMN = "TTM UK Interest Paid (£)"
 DE_DEBT_COLUMN = "Total German Debt (€)"
 DE_INTEREST_COLUMN = "TTM German Interest Paid (€)"
@@ -1035,6 +1038,7 @@ CN_BUDGET_INTEREST_COLUMN = "TTM Chinese General Budget Interest Paid (CNY)"
 # own, as the UK's national debt is; the interest the federal government's throughout.
 MX_DEBT_COLUMN = "Total Mexican Debt (MXN)"
 MX_FEDERAL_DEBT_COLUMN = "Mexican Federal Debt (MXN)"
+MX_PUBLIC_DEBT_COLUMN = "Mexican Public Sector Debt (MXN)"  # beside general government's when chosen (--aggregate:public, decision 274)
 MX_INTEREST_COLUMN = "TTM Mexican Federal Interest Paid (MXN)"
 
 # --payments[:LIST] (batch 23; Terry, 2026-10-24, decisions 61 and 62): the
@@ -1826,7 +1830,8 @@ class Nation:
     market_timezone: str = MARKET_TIMEZONE
     # The aggregate debts it has (DEBT_AGGREGATES): gross, the UK net too
     # (batch 10.4), Japan and Australia theirs at market value too (batch
-    # 54.37), China the IMF's estimate (decision 272). A nation with one has nothing to choose, so its panel offers no
+    # 54.37), China the IMF's estimate (decision 272), Mexico the public
+    # sector's (decision 274). A nation with one has nothing to choose, so its panel offers no
     # box for it.
     debt_aggregates: tuple[str, ...] = DEFAULT_DEBT_AGGREGATES
     # Its levels of government (--debt:LETTERS; batch 10.5, Terry
@@ -2264,12 +2269,14 @@ NATIONS: tuple[Nation, ...] = (
     # out from their daily prices, the real ones of 10, 20 and 30 years too;
     # its spread 10y-1y, since its 2-year begins in 2022; the federal
     # government, and the states and municipalities together ("n", all but the
-    # federal, is they); the overnight TIIE; the one mortgage rate ticked at
+    # federal, is they); general government's debt ("gross") and the public
+    # sector's (decision 274); the overnight TIIE; the one mortgage rate ticked at
     # the start.
     Nation(
         "mx", "Mexico", ("mx", "mex"),
         _with_less_later("1m", "3m", "6m", "1y", "2y", "3y", "5y", "10y", "20y", "30y", "r10", "r20", "r30", "t5"), "Mexican",
         shown_by_default=False, market_timezone="America/Mexico_City", currency="MXN", overnight_rate="TIIE",
+        debt_aggregates=("gross", "public"),
         level_boxes=(("f", "Federal"), ("p", "State & Municipal")), level_synonyms=(("n", "p"),),
         own_defaults=(
             ("mortgage_terms", ("15",)),
@@ -2313,7 +2320,7 @@ LIMIT_CURRENCY_FIELDS = ("macro_top_currency", "macro_bottom_currency")
 # The choices that can differ by nation (PlotConfig.for_nation): the yield
 # axis's lists, the axis limits (Top and Bottom are in each nation's own
 # currency unless given in another, so a limit right for one is wrong for the
-# other), the aggregate debts (batch 10.4: the UK, Japan, Australia and China have a choice), and the
+# other), the aggregate debts (batch 10.4: the UK, Japan, Australia, China and Mexico have a choice), and the
 # levels of government (batch 10.5, each nation's own in its panel).
 PER_NATION_FIELDS = (
     "yield_terms", "mortgage_terms", "spread_pairs", "yield_ymin", "yield_ymax", "macro_bottom", "macro_top",
@@ -2386,7 +2393,8 @@ MACRO_PLOT_STYLES = {
     # debt at face value as the UK's net is beside its gross, so in its style:
     # no nation has both.
     "market_debt": {"color": "#708090", "linewidth": 2.5},
-    # A nation's second debt beside its first, the same: China's as the IMF estimates it.
+    # A nation's second debt beside its first, the same: China's as the IMF estimates it, Mexico's public sector's; the
+    # comparison draws the first alone, so the two never meet.
     "second_debt": {"color": "#708090", "linewidth": 2.5},
     # The balance of payments (batch 23): money in and money out, in colours
     # no other right-axis curve has (debt black, GDP dark green, interest dark
@@ -2586,7 +2594,8 @@ class CountryMetadata:
     market_debt_alone_title: str = ""
     # A second debt of a nation's own, drawn with the debt curve when chosen by
     # its word in DEBT_AGGREGATES (China's as the IMF's staff estimate it, "imf",
-    # decision 272; None: no such curve), its titles as net debt's.
+    # decision 272; Mexico's public sector's, "public", decision 274; None: no
+    # such curve), its titles as net debt's.
     second_debt: str = ""
     second_debt_column: str | None = None
     second_debt_label: str = ""
@@ -2651,8 +2660,9 @@ class CountryMetadata:
         (``--aggregate:LIST``, ``Nation.view``; batch 10.4): gross debt, with
         the debt alone before it (Canada's federal debt to 1933, the UK's
         national debt to 1975), the UK's net debt, Japan's and
-        Australia's debt at market value (batch 54.37), and China's by the
-        IMF's estimate (decision 272).
+        Australia's debt at market value (batch 54.37), China's by the
+        IMF's estimate (decision 272), and Mexico's public sector's
+        (decision 274).
         """
         suffix = _measure_suffixes(config)[0]
         gdp_label = self.gdp_label if config.price_base is None else self.constant_gdp_label
@@ -3364,6 +3374,13 @@ MX = CountryMetadata(
     federal_debt_column=MX_FEDERAL_DEBT_COLUMN,
     federal_debt_label="Mexican Federal Debt (pre-2008)",
     federal_debt_title="Mexican Federal Debt",
+    # When chosen, the public sector's (decision 274): general government's and
+    # that of Pemex, the electricity company and the development banks.
+    second_debt="public",
+    second_debt_column=MX_PUBLIC_DEBT_COLUMN,
+    second_debt_label="Mexican Public Sector Debt (incl. Pemex, state banks)",
+    second_debt_title="Public Sector Debt",
+    second_debt_alone_title="Mexican Public Sector Debt",
     # The federal government's financing cost: the states' and municipalities'
     # interest, 5 to 11 % of it more, is published once a year.
     interest_column=MX_INTEREST_COLUMN,

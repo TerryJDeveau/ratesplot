@@ -333,8 +333,8 @@ def _is_banco_de_mexicos(name: str, axis: str) -> bool:
 
 
 def _is_mexicos_world_bank_debt(name: str, _axis: str) -> bool:
-    """Whether Mexico's curve ``name`` is the World Bank's: general government's debt, or the states' and municipalities'."""
-    return name.startswith(("Mexican General Government Debt", "State & Municipal Mexican Public Debt"))
+    """Whether Mexico's curve ``name`` is the World Bank's: general government's debt, the public sector's, or the states' and municipalities'."""
+    return name.startswith(("Mexican General Government Debt", "Mexican Public Sector Debt", "State & Municipal Mexican Public Debt"))
 
 
 # The sources a data file names in its second row where it holds their figures: the nation they are of, their words, whether a

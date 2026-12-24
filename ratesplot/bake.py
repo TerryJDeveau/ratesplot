@@ -4862,18 +4862,19 @@ def _listed_days(days: Collection[pd.Timestamp]) -> str:
 _QPSD_TITLES = {
     CENTRAL_DEBT_CODE: "Gross PSD, Central Gov., All maturities, All instruments, Nominal Value, National Currency; China, yuan",
     mx_data.MX_GENERAL_DEBT: "Gross PSD, General Gov., All maturities, All instruments, Nominal Value, National Currency; Mexico, pesos",
+    mx_data.MX_PUBLIC_DEBT: "Gross PSD, Public Sector, All maturities, All instruments, Nominal Value, National Currency; Mexico, pesos",
     mx_data.MX_STATES_DEBT: "Gross PSD, Budgetary Central Gov., All maturities, All instruments, Nominal Value, National Currency; Mexico, pesos: "
                             "whatever its title, the states' and municipalities' debt, general government's less central government's",
 }
 
 
 def qpsd_baked_codes() -> list[str]:
-    """The names of the baked files of the World Bank's debt database (``cn_data.CENTRAL_DEBT_CODE``, ``mx_data.MX_GENERAL_DEBT`` and ``MX_STATES_DEBT``)."""
+    """The names of the baked files of the World Bank's debt database (``cn_data.CENTRAL_DEBT_CODE``, ``mx_data.MX_GENERAL_DEBT``, ``MX_PUBLIC_DEBT`` and ``MX_STATES_DEBT``)."""
     return list(_QPSD_TITLES)
 
 
 def bake_qpsd_history(folder: Path | None = None, *, accept_withdrawn: bool = False, today: pd.Timestamp | None = None) -> list[SeriesBake]:
-    """Bake the series read of the World Bank's debt database, whole, into ``ratesplot/data/qpsd/`` (batch 14.3, decision 272): China's central government debt, and Mexico's general government's and its states', for the bake alone to ask, only when a new quarter may be out (``qpsd_data.qpsd_due``).
+    """Bake the series read of the World Bank's debt database, whole, into ``ratesplot/data/qpsd/`` (batch 14.3, decision 272): China's central government debt, and Mexico's general government's, public sector's and states', for the bake alone to ask, only when a new quarter may be out (``qpsd_data.qpsd_due``).
 
     As every live source is baked (``_bake_live_series``): each series a
     request, China's one of half a minute to a minute. ``today`` for the harnesses.

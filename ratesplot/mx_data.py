@@ -45,6 +45,13 @@ the daily bake without one (``banxico_data.sie_series``).
   74 quarters both have. ⚠ What the IMF calls Mexico's general government
   takes in Pemex, the electricity company and the development banks and
   leaves the states out: not read.
+* The public sector's debt beside it, when chosen (``--aggregate:public``;
+  Terry, 2026-12-24, decision 274: "General + public sector"): the World
+  Bank's too, from 2008-Q1, gross. It is general government's and that of the
+  nonfinancial public corporations, Pemex and the electricity company, and
+  some 0.6 trillion pesos more in 2026, by its size the development banks'
+  (the World Bank names no part of it). 1.10 to 1.32 times general
+  government's, so the two are never joined.
 * Interest (``fetch_interest``): the federal government's financing cost,
   interest, fees and the support of savers and debtors, twelve months summed
   at each month's end, from 1977-12. ⚠ Banco de México gives each month the
@@ -87,6 +94,7 @@ from .config import (
     MX_DEBT_COLUMN,
     MX_FEDERAL_DEBT_COLUMN,
     MX_INTEREST_COLUMN,
+    MX_PUBLIC_DEBT_COLUMN,
     PlotConfig,
     component_column,
     nation_by_key,
@@ -171,10 +179,11 @@ _BILLION = 1e9
 _MILLION = 1e6
 
 # The World Bank's (``ratesplot/data/qpsd/``; ``qpsd_data`` reads them for the bake alone), gross, nominal, pesos: general
-# government's, and the states' and municipalities', whose code is of "budgetary central government" (the module's words above).
+# government's, the public sector's, and the states' and municipalities', whose code is of "budgetary central government" (the module's words above).
 MX_QPSD_SOURCE = "qpsd"
 MX_GENERAL_DEBT = "MEX.DP.DOD.DECT.CR.GG"
 MX_STATES_DEBT = "MEX.DP.DOD.DECT.CR.BC"
+MX_PUBLIC_DEBT = "MEX.DP.DOD.DECT.CR.PS"  # the public sector's
 MX_CENTRAL_DEBT = "MEX.DP.DOD.DECT.CR.CG"  # for ``tools/check_sources.py`` alone, not baked
 
 # The IMF's (``imf_data``): consumer prices before Banco de México's, from their bake alone; GDP by the quarter and by the
@@ -206,6 +215,7 @@ MX_SERIES_EARLIEST = {
     "TTM Nominal GDP (IMF, annual before 1993)": pd.Timestamp("1950-12-31"),
     "Federal interest (Banco de México)": pd.Timestamp("1977-12-31"),
 }
+MX_PUBLIC_DEBT_EARLIEST = {"Public sector debt (World Bank)": pd.Timestamp("2008-03-31")}
 
 
 def series_earliest(config: PlotConfig) -> dict[str, pd.Timestamp]:
@@ -214,7 +224,9 @@ def series_earliest(config: PlotConfig) -> dict[str, pd.Timestamp]:
         f"{column} Yield (Banco de México)": MX_YIELD_EARLIEST[column]
         for column in config.fetched_yield_columns if column in MX_YIELD_EARLIEST
     }
-    return {**yields, **MX_SERIES_EARLIEST}
+    chosen = nation_by_key("mx").view("debt_aggregates", config.debt_aggregates)
+    rest = {name: day for name, day in MX_SERIES_EARLIEST.items() if "gross" in chosen or not name.startswith("Federal debt")}
+    return {**yields, **rest, **(MX_PUBLIC_DEBT_EARLIEST if "public" in chosen else {})}
 
 
 # ---------------------------------------------------------------------------
@@ -412,21 +424,35 @@ def _federal_debt_baked() -> pd.Series:
     return values.set_axis(pd.DatetimeIndex(values.index + pd.offsets.QuarterEnd(0), name=DATE_COLUMN))
 
 
-@downloads_of("FRED debt")
+@downloads_of("FRED and World Bank debt, baked")
 def fetch_debt(config: PlotConfig) -> pd.DataFrame | None:
-    """Return general government's gross debt (``MX_DEBT_COLUMN``), in pesos, at each quarter's end from 2008-Q1, and the federal government's alone (``MX_FEDERAL_DEBT_COLUMN``) from 1990-Q4 to the first of those, whose own figure it keeps so that the line runs up to it; one whose series is not to be had is left out, with a warning."""
+    """Return the chosen aggregate debts (``--aggregate:LIST``), in pesos, at each quarter's end; one whose series is not to be had is left out, with a warning.
+
+    "gross", the default: general government's (``MX_DEBT_COLUMN``) from
+    2008-Q1, and the federal government's alone (``MX_FEDERAL_DEBT_COLUMN``)
+    from 1990-Q4 to the first of those, whose own figure it keeps so that the
+    line runs up to it. "public": the public sector's
+    (``MX_PUBLIC_DEBT_COLUMN``), from 2008-Q1.
+    """
     if not config.include_debt:
         return None
+    chosen = nation_by_key("mx").view("debt_aggregates", config.debt_aggregates)
     parts: list[pd.Series] = []
-    try:
-        parts.append(_world_bank(MX_GENERAL_DEBT).rename(MX_DEBT_COLUMN))
-    except Exception as exc:
-        print(f"  Warning: World Bank {MX_GENERAL_DEBT} (Mexican general government debt) unavailable ({exc}); the federal debt alone.")
-    try:
-        federal = _federal_debt_baked().rename(MX_FEDERAL_DEBT_COLUMN)
-        parts.append(federal.loc[: parts[0].index[0]] if parts else federal)
-    except Exception as exc:
-        print(f"  Warning: FRED {MX_FEDERAL_DEBT_SERIES} (Mexican federal debt before 2008) unavailable ({exc}); not drawn.")
+    if "gross" in chosen:
+        try:
+            parts.append(_world_bank(MX_GENERAL_DEBT).rename(MX_DEBT_COLUMN))
+        except Exception as exc:
+            print(f"  Warning: World Bank {MX_GENERAL_DEBT} (Mexican general government debt) unavailable ({exc}); the federal debt alone.")
+        try:
+            federal = _federal_debt_baked().rename(MX_FEDERAL_DEBT_COLUMN)
+            parts.append(federal.loc[: parts[0].index[0]] if parts else federal)
+        except Exception as exc:
+            print(f"  Warning: FRED {MX_FEDERAL_DEBT_SERIES} (Mexican federal debt before 2008) unavailable ({exc}); not drawn.")
+    if "public" in chosen:
+        try:
+            parts.append(_world_bank(MX_PUBLIC_DEBT).rename(MX_PUBLIC_DEBT_COLUMN))
+        except Exception as exc:
+            print(f"  Warning: World Bank {MX_PUBLIC_DEBT} (Mexican public sector debt) unavailable ({exc}); not drawn.")
     return pd.concat(parts, axis=1).sort_index() if parts else None
 
 
