@@ -53,7 +53,8 @@ error it names (400) raised with its message, the key taken out; a 429 is FRED n
 nothing more in the drawing. Without a key, Akamai's refusal of the graph CSV (a 403 from
 ``AkamaiGHost``) is a bot check: FRED asked nothing more in the drawing. With FRED not asked (the
 web page, ``http.ask_fred_live``): nothing asked, a series not baked refused. The daily bake read from GitHub in its
-place (9.48): the newer of it and the program's own file, that file with a warning where GitHub fails.
+place (9.48): the newer of it and the program's own file, that file with a warning where GitHub fails. The same for the
+series no drawing may ask their source for (decision 271), and only where the program's own file may be behind.
 The rest of these checks read FRED's graph CSV, the machine's own key (Terry's on Buddug) set aside.
 
 Then the U.S. Treasury's daily debt (54.32): the server answering 503, the days the daily job baked drawn in its place,
@@ -108,7 +109,7 @@ sys.path.insert(0, str(ROOT))
 import pandas as pd  # noqa: E402
 
 import temp_folders  # noqa: E402
-from ratesplot import baked, cdn_data, cli, config, de_data, http, latest, plotting, rates, us_data  # noqa: E402
+from ratesplot import baked, cdn_data, cli, cn_data, config, de_data, http, in_data, latest, plotting, rates, us_data  # noqa: E402
 
 RESULTS: list[bool] = []
 API_TEST_KEY = "test-key-5420"
@@ -654,6 +655,54 @@ def check_published_bake(server: Server) -> None:
         http.PUBLISHED_BAKE_URL, http.PUBLISHED_BAKE_TIMEOUT_SECONDS = address, limit
 
 
+def check_newest_bake(server: Server) -> None:
+    """Decision 271: a series no drawing may ask its source for (China's yields, India's repo rate and housing loans) read from GitHub as the daily job last baked it, where the bake may be behind, by any drawing; the program's own file where it isn't, where the chart ends before, and where GitHub fails."""
+    address, now = http.PUBLISHED_BAKE_URL, pd.Timestamp.now(tz="UTC").tz_localize(None).normalize()
+    readers = {
+        ("mofcn", "YIELD.10Y"): (lambda: cn_data.mofcn_series("YIELD.10Y"), pd.Timedelta(days=2)),
+        ("rbi", in_data.RBI_REPO_RATE): (lambda: in_data.rbi_series(in_data.RBI_REPO_RATE), pd.Timedelta(days=15)),
+        ("rbi", in_data.RBI_HOUSING_LOANS): (lambda: in_data.rbi_series(in_data.RBI_HOUSING_LOANS), pd.Timedelta(days=95)),
+    }
+    kept = baked.DATA_FOLDER
+
+    def drawn(read, ending: pd.Timestamp | None = None) -> tuple[pd.Series, str]:
+        server.asked.clear()
+        printed = io.StringIO()
+        with contextlib.redirect_stdout(printed), http.drawing_downloads(), baked.chart_ending(ending or now):
+            values = read()
+        return values, printed.getvalue()
+
+    try:
+        http.PUBLISHED_BAKE_URL = server.url("bake") + "/{source}/{code}.csv"
+        with tempfile.TemporaryDirectory(prefix="ratesplot_check_requests_newest_") as temporary:
+            for (source, code), (read, behind) in readers.items():
+                own = baked.read_series(source, code).dropna()
+                own = own.set_axis(own.index + (now - behind - own.index[-1]))  # as if its last value were just old enough
+                later = pd.concat([own, pd.Series([9.87], index=[now - pd.Timedelta(days=1)])]).rename(code).rename_axis("DATE")
+                server.bakes[f"{source}/{code}"] = baked.format_series(later, "as the job last baked it").encode()
+                baked.DATA_FOLDER = Path(temporary) / "data"
+                baked.write_series(baked.data_file(source, code), own.rename_axis("DATE"), "as this copy has it")
+                values, said = drawn(read)
+                check(f"{source} {code}: the daily job's newer bake from GitHub, one request, named so in the log",
+                      values.equals(later) and server.asked == {"bake": 1} and "daily copy of" in said and "Warning" not in said, (dict(server.asked), said))
+                values, said = drawn(read, own.index[-1])
+                check("... a chart that ends by the bake's last value: its own file, nothing asked", values.equals(own) and not server.asked and not said, (dict(server.asked), said))
+                fresh = own.set_axis(own.index + pd.Timedelta(days=5 if behind.days > 90 else 1))  # three months are 89 to 92 days
+                baked.write_series(baked.data_file(source, code), fresh.rename_axis("DATE"), "a little younger")
+                baked.forget_read_files()
+                values, said = drawn(read)
+                check("... a bake too young for the job to have another: its own file, nothing asked", len(values) == len(own) and not server.asked, dict(server.asked))
+                baked.write_series(baked.data_file(source, code), own.rename_axis("DATE"), "as this copy has it")
+                baked.forget_read_files()
+                del server.bakes[f"{source}/{code}"]
+                values, said = drawn(read)
+                check("... GitHub without it: its own file, with a warning naming GitHub", values.equals(own) and "Warning: GitHub: 404" in said, said)
+                baked.DATA_FOLDER = kept
+    finally:
+        http.PUBLISHED_BAKE_URL, baked.DATA_FOLDER = address, kept
+        baked.forget_read_files()
+
+
 def check_treasury(server: Server) -> None:
     """54.32: Debt to the Penny's days from the bake when the Treasury does not answer, GitHub's where it reaches further."""
     address, published = latest.TREASURY_DEBT_TO_PENNY_URL, http.PUBLISHED_BAKE_URL
@@ -990,7 +1039,7 @@ def main() -> int:
         "retries": lambda: check_retries(server), "hosts": lambda: check_hosts(server, Server()),
         "reused": lambda: check_reused_line(server), "shared": lambda: check_shared(server),
         "webstat": lambda: check_webstat(server), "fred_api": lambda: check_fred_api(server),
-        "bake": lambda: check_published_bake(server), "treasury": lambda: check_treasury(server),
+        "bake": lambda: check_published_bake(server), "newest": lambda: check_newest_bake(server), "treasury": lambda: check_treasury(server),
         "challenged": lambda: check_challenged_apart(server), "spans": check_spans,
         "left": lambda: check_left_behind(server), "held": lambda: check_held(server),
         "rbi": check_rbi_left_alone,

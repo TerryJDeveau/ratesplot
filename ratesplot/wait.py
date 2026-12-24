@@ -144,7 +144,8 @@ _STARTING_HOST_SECONDS = {
     "api.frankfurter.dev": 0.5,
     "api.gold-api.com": 0.5,
     "api.nbp.pl": 0.6,
-    # The daily bake of FRED's series, which the web page reads there (9.48): the median of 71 files, 2026-12-22.
+    # The daily bake of FRED's series, which the web page reads there (9.48), and of those no drawing may ask their source
+    # for (``baked.newest_bake``): the median of 71 files, 2026-12-22.
     GITHUB_RAW_HOST: 0.1,
 }
 _UNKNOWN_HOST_SECONDS = 1.0
@@ -172,10 +173,10 @@ _STARTING_ASKED = {
     "no": {"fred.stlouisfed.org": 1, "stats.bis.org": 1, "data.ssb.no": 1, "ec.europa.eu": 1},
     # South Korea's (decision 260): its 10-year yield, policy rate and consumer prices, a request each.
     "kr": {"fred.stlouisfed.org": 1, "stats.bis.org": 1, "api.imf.org": 1},
-    # India's (decision 264): the same three.
-    "in": {"fred.stlouisfed.org": 1, "stats.bis.org": 1, "api.imf.org": 1},
-    # China's (decision 271): its lending rate and consumer prices; its yields are the bake's.
-    "cn": {"stats.bis.org": 1, "api.imf.org": 1},
+    # India's (decision 264): the same three, and the daily job's newest repo rate and housing loans on GitHub.
+    "in": {"fred.stlouisfed.org": 1, "stats.bis.org": 1, "api.imf.org": 1, GITHUB_RAW_HOST: 2},
+    # China's (decision 271): its lending rate and consumer prices, and the daily job's newest 10-year yield on GitHub.
+    "cn": {"stats.bis.org": 1, "api.imf.org": 1, GITHUB_RAW_HOST: 1},
     # Each metal's price since the bake (54.14), and the exchange rates of the three nations ticked at first.
     "xau": {"api.frankfurter.dev": 1, "fred.stlouisfed.org": 2, "www.bankofcanada.ca": 1},
     "xag": {"api.frankfurter.dev": 1, "fred.stlouisfed.org": 2, "www.bankofcanada.ca": 1},

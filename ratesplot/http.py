@@ -2179,8 +2179,9 @@ def published_bake(source: str, code: str, label: str = PUBLISHED_BAKE_LABEL) ->
     """The file of series ``code`` of ``source`` as the daily job last baked it, from the repository on GitHub (54.20's page part, 9.48).
 
     The web page's, for FRED's series, which it asks nothing
-    (``ask_fred_live``); and the Treasury's daily debt, anywhere, when the
-    Treasury does not answer (54.32, its own ``label``). Kept as every download is, its copy answering for
+    (``ask_fred_live``); the Treasury's daily debt, anywhere, when the
+    Treasury does not answer (54.32, its own ``label``); and the series no
+    drawing may ask their source for (``baked.newest_bake``). Kept as every download is, its copy answering for
     six hours (``reuse_seconds``); a wait of ``PUBLISHED_BAKE_TIMEOUT_SECONDS``
     at most, the deployed file being there to draw (``baked.newer_published``).
     """

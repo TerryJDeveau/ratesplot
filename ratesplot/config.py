@@ -249,7 +249,8 @@ FRED_TERMS_URL = "https://fred.stlouisfed.org/docs/api/terms_of_use.html"
 # The daily job's bake of a series as the repository on GitHub holds it now (54.20's page part, 9.48; public, no key):
 # the web page reads FRED's series there (``baked.newer_published``), since the cloud does not pull the job's commits
 # into the page's own copy (found live 2026-12-22), which stays as its last Reboot left it. Each file answered in about
-# 0.1 s (all 71 in 9.0 s, Buddug, 2026-12-22); GitHub lets a copy of one stand for 5 minutes. The page has the deployed
+# 0.1 s (all 71 in 9.0 s, Buddug, 2026-12-22). Any drawing reads there too the series whose sources the job alone may ask,
+# once their bake may be behind (``baked.newest_bake``, decision 271). GitHub lets a copy of one stand for 5 minutes. The page has the deployed
 # file to fall back on, so a hanging answer is not waited for long.
 PUBLISHED_BAKE_URL = "https://raw.githubusercontent.com/TerryJDeveau/ratesplot/main/ratesplot/data/{source}/{code}.csv"
 GITHUB_RAW_HOST = "raw.githubusercontent.com"

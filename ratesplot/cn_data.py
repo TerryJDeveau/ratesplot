@@ -91,7 +91,7 @@ from __future__ import annotations
 
 import pandas as pd
 
-from .baked import read_series
+from .baked import newest_bake, read_series
 from .bis_data import bis_policy_series
 from .config import (
     CN_BUDGET_INTEREST_COLUMN,
@@ -106,7 +106,7 @@ from .config import (
     nation_by_key,
 )
 from .fx import FX_CNY_PER_USD
-from .http import downloads_of
+from .http import PUBLISHED_BAKE_OF, downloads_of
 from .imf_data import (
     IMF_BAKED_SOURCE,
     IMF_BOP_FLOW,
@@ -210,8 +210,17 @@ def series_earliest(config: PlotConfig) -> dict[str, pd.Timestamp]:
 
 
 def mofcn_series(code: str) -> pd.Series:
-    """Return one of the Ministry of Finance's series as baked, its last values with it: never asked of the ministry, whatever is missing (raises where nothing is baked)."""
-    values = read_series(MOFCN_BAKED_SOURCE, code)
+    """Return one of the Ministry of Finance's series as baked, its last values with it: never asked of the ministry, whatever is missing (raises where nothing is baked).
+
+    A yield's days since the bake of this copy of the program are the daily
+    job's, read from GitHub (``baked.newest_bake``): a day's curve is there
+    from the second morning after it, UTC.
+    """
+    if code in MOFCN_YIELD_SERIES.values():
+        values = newest_bake(MOFCN_BAKED_SOURCE, code, f"China's Ministry of Finance {code}", PUBLISHED_BAKE_OF.format(what="China's bond yields"),
+                             newer_after=pd.DateOffset(days=2))
+    else:
+        values = read_series(MOFCN_BAKED_SOURCE, code)
     if values is None or values.dropna().empty:
         raise ValueError("not in the program's history, and China's Ministry of Finance is not asked")
     return values.dropna()
