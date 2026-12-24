@@ -1157,11 +1157,15 @@ def base_total_refusal(measure: str, relative: bool, per_capita: bool) -> str | 
 PAYMENTS_CREDITS_COLUMN = "TTM Credits ($)"
 PAYMENTS_DEBITS_COLUMN = "TTM Debits ($)"
 PAYMENTS_COLUMNS = (PAYMENTS_CREDITS_COLUMN, PAYMENTS_DEBITS_COLUMN)
+# Credits less debits, taken where it is drawn: a nation's chart of TTM changes (54.46).
+PAYMENTS_BALANCE_COLUMN = "TTM Balance ($)"
 # Each pair's legend labels (credits, debits) and its phrase in the title.
 PAYMENTS_LABELS = {
     "current": ("TTM Current Account Credits", "TTM Current Account Debits"),
     "trade": ("TTM Exports", "TTM Imports"),
 }
+# Each pair's balance, on the Compare tab (batch 47.4) and among a nation's TTM changes (54.46).
+PAYMENTS_BALANCE_LABELS = {"current": "TTM Current Account Balance", "trade": "TTM Trade Balance"}
 # "and" within the pair, as "Public Debt and Interest Outlays" is, since the
 # title joins its phrases with commas and an ampersand.
 PAYMENTS_TITLES = {
@@ -1330,6 +1334,7 @@ SERIES_KINDS = {
     "central_interest": SeriesKind(SMOOTH, "12 months"),  # South Korea's before 2007 (decision 260)
     "payments_credits": SeriesKind(SMOOTH, "12 months"),
     "payments_debits": SeriesKind(SMOOTH, "12 months"),
+    "payments_balance": SeriesKind(SMOOTH, "12 months"),
     # The extra axis.
     "price_index": SeriesKind(SMOOTH, "month"),
     "population": SeriesKind(SMOOTH),
@@ -2222,6 +2227,9 @@ MACRO_PLOT_STYLES = {
     # that the shading between them carries the sign (PAYMENTS_SHADING).
     "payments_credits": {"color": "#6a3d9a", "linewidth": 2.5},
     "payments_debits": {"color": "#b8860b", "linewidth": 2.5},
+    # Their balance, a curve of its own among the TTM changes alone (54.46), whose axis is linear and passes through 0, where
+    # the amounts' log axis cannot: a blue 63 (CIELAB) from the nearest of the charts' other colours, the Canadian dollar's.
+    "payments_balance": {"color": "#1818f0", "linewidth": 2.5},
 }
 # A curve that hands over to another at nearly its level, where the other begins: its end has no label of its own (-l)
 # while the other is drawn, which would lie on it. South Korea's central government's interest stands 3 % under its
@@ -2233,9 +2241,15 @@ MACRO_PLOT_STYLES = {key: style | SERIES_KINDS[key].drawstyle for key, style in 
 # The gap between the balance of payments' two curves (batch 23, plan 23):
 # light green where more comes in than goes out (credits above debits), light
 # pink where the reverse (plotting.draw_country). Not fitted by --reg
-# (decision 62), and not in the legend: the curves' own entries say which is which.
+# (decision 62). In the legend, each colour the chart has, since 54.46 (``PAYMENTS_SHADING_LABELS``).
 PAYMENTS_SHADING = {"surplus": "#90ee90", "deficit": "#ffb6c1"}
 PAYMENTS_SHADING_ALPHA = 0.45
+# What each colour is called in the legend (54.46; Terry, 2026-12-24: "say something like 'excess of debits over credits' and/or
+# 'excess of credits over debits'"), by the pair drawn. Under --ttm nothing is shaded: the balance is a curve (``payments_balance``).
+PAYMENTS_SHADING_LABELS = {
+    "current": {"surplus": "Excess of credits over debits", "deficit": "Excess of debits over credits"},
+    "trade": {"surplus": "Excess of exports over imports", "deficit": "Excess of imports over exports"},
+}
 
 # Components of debt and interest (--debt:LETTERS / --interest:LETTERS): f
 # federal, n non-federal (provincial + local), p provincial or state (s is
@@ -2596,7 +2610,7 @@ class CountryMetadata:
         # The balance of payments' pair is one phrase, after the other amounts
         # (batch 23): "TTM Exports and Imports".
         payments_parts = [PAYMENTS_TITLES[config.payments_items[0]]] if drawn & set(_PAYMENTS_KEYS) else []
-        drawn -= set(_PAYMENTS_KEYS)
+        drawn -= {*_PAYMENTS_KEYS, "payments_balance"}  # the pair's phrase does for its balance (54.46)
         macro_titles = {
             "debt": self.debt_title,
             "federal_debt": self.federal_debt_title,
