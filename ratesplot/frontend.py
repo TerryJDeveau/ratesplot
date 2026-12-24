@@ -1260,7 +1260,7 @@ def _offers(nation: Nation, option: Option, value: str) -> bool:
 
 
 def _nation_box(nation: Nation, option: Option, box: tuple[str, str]) -> tuple[str, str]:
-    """Return ``box`` as ``nation``'s panel captions it: the "market" policy box named for its rate, "market (CORRA)" (batch 24.5), and "target" as "lending rate" where it draws one (China's, decision 271); gross debt as "Face value" beside its market value (batch 54.37)."""
+    """Return ``box`` as ``nation``'s panel captions it: the "market" policy box named for its rate, "market (CORRA)" (batch 24.5), and "target" as "lending rate" where it draws one (China's, decision 271); gross debt as "Face value" beside its market value (batch 54.37), as "Official" beside the IMF's estimate (decision 272)."""
     value, caption = box
     if option.fields[0] == "policy_terms" and value == "market" and nation.overnight_rate:
         return value, f"{caption} ({nation.overnight_rate})"
@@ -1268,6 +1268,8 @@ def _nation_box(nation: Nation, option: Option, box: tuple[str, str]) -> tuple[s
         return value, nation.official_rate
     if option.fields[0] == "debt_aggregates" and value == "gross" and "market" in nation.debt_aggregates:
         return value, "Face value"
+    if option.fields[0] == "debt_aggregates" and value == "gross" and "imf" in nation.debt_aggregates:
+        return value, "Official"
     return box
 
 

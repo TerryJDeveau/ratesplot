@@ -56,6 +56,7 @@ from typing import Callable, Collection
 
 import numpy as np
 import pandas as pd
+import requests
 
 from . import bake_asker, baked, http
 from .cdn_data import (
@@ -87,6 +88,8 @@ from .config import (
     ECB_BAKE_SECOND_PASS_SECONDS,
     ECB_BAKE_TIMEOUT_SECONDS,
     ECB_HOST,
+    MOFCN_BUDGET_URL,
+    MOFCN_RELEASES_URL,
     ARCHIVE_BEGIN_MARKER,
     RBA_HISTORY_URLS,
     ARCHIVE_CALIBRATION_END_YEAR,
@@ -262,8 +265,9 @@ from .jp_data import (
     boj_download,
     mof_download,
 )
-from . import mofcn_data, rbi_data
+from . import mofcn_data, qpsd_data, rbi_data
 from .cn_data import (
+    CENTRAL_DEBT_CODE,
     CN_CPI_KEY,
     CN_FRED_SERIES,
     CN_GDP_KEY,
@@ -272,7 +276,11 @@ from .cn_data import (
     CN_POLICY_KEY,
     CN_POPULATION_SERIES,
     MOFCN_BAKED_SOURCE,
+    MOFCN_LOCAL_DEBT,
+    MOFCN_SERIES_READ,
+    MOFCN_SPECIAL_INTEREST,
     MOFCN_YIELD_SERIES,
+    QPSD_BAKED_SOURCE,
 )
 from .in_data import (
     IN_CPI_KEY,
@@ -4264,7 +4272,10 @@ def imf_baked_codes() -> list[str]:
 
 
 # The IMF's words for the codes of South Korea's, India's and China's keys (its code lists, read 2026-12-24), for their files' titles.
-_IMF_SECTOR_TITLES = {"S13": "general government", "S1321": "central government including social security funds", "S1313MIXED": "local governments"}
+_IMF_SECTOR_TITLES = {
+    "S13": "general government", "S1321": "central government including social security funds", "S1313MIXED": "local governments",
+    "S1311B": "budgetary central government",
+}
 _IMF_ITEM_TITLES = {
     "GS": "goods and services", "IN1": "primary income", "IN2": "secondary income",
     "F3_L_SP": "debt securities, liabilities, stock position", "F4_L_SP": "loans, liabilities, stock position",
@@ -4273,6 +4284,7 @@ _IMF_SIDE_TITLES = {"CD_T": "credits", "DB_T": "debits"}
 
 
 _IMF_NATION_TITLES = {"KOR": "South Korea", "IND": "India", "CHN": "China"}
+_IMF_CURRENCY_TITLES = {"KOR": "won", "CHN": "yuan"}
 
 
 def _imf_series_title(key: str) -> str:
@@ -4283,7 +4295,7 @@ def _imf_series_title(key: str) -> str:
     if codes[3] == "USD":
         return f"Balance of payments, {_IMF_ITEM_TITLES[codes[2]]}, {_IMF_SIDE_TITLES[codes[1]]}, {_IMF_NATION_TITLES[codes[0]]}, U.S. dollars; quarterly"
     what = "Interest payable" if codes[3] == "G24_T" else f"Balance sheet, {_IMF_ITEM_TITLES[codes[3]]}"
-    return f"{what}, {_IMF_SECTOR_TITLES[codes[1]]}, South Korea, won; annual"
+    return f"{what}, {_IMF_SECTOR_TITLES[codes[1]]}, {_IMF_NATION_TITLES[codes[0]]}, {_IMF_CURRENCY_TITLES[codes[0]]}; annual"
 
 
 def bake_mof_history(folder: Path | None = None, *, accept_withdrawn: bool = False) -> list[SeriesBake]:
@@ -4350,7 +4362,7 @@ def bake_boj_history(folder: Path | None = None, *, accept_withdrawn: bool = Fal
 
 
 def bake_imf_history(folder: Path | None = None, *, accept_withdrawn: bool = False) -> list[SeriesBake]:
-    """Bake the IMF's series the program reads, whole, into ``ratesplot/data/imf/`` (batch 14.3): Japan's, South Korea's, India's and China's consumer prices, each month dated by its first day, 2020 = 100 (India's 2024, China's 2010), South Korea's interest and debt by level, China's GDP, and South Korea's, India's and China's balance of payments, each period dated by its last day.
+    """Bake the IMF's series the program reads, whole, into ``ratesplot/data/imf/`` (batch 14.3): Japan's, South Korea's, India's and China's consumer prices, each month dated by its first day, 2020 = 100 (India's 2024, China's 2010), South Korea's interest and debt by level, China's GDP and interest, and South Korea's, India's and China's balance of payments, each period dated by its last day.
 
     One nation's series of one dataflow are asked together, one request
     (``kr_data.KR_IMF_READ``, ``in_data.IN_IMF_READ``, ``cn_data.CN_IMF_READ``),
@@ -4443,8 +4455,12 @@ class _AskedInRuns:
             self.made[code] = values
             self.read.setdefault(code, None)
 
-    def step(self, codes: Collection[str], run: Callable[[], None]) -> None:
-        """Do ``run``, which reads the files ``codes``, unless the source has refused; a page over the run's requests is left for the next, one that fails fails them."""
+    def step(self, codes: Collection[str], run: Callable[[], None], *, can_wait: bool = False) -> None:
+        """Do ``run``, which reads the files ``codes``, unless the source has refused; a page over the run's requests is left for the next, one that fails fails them.
+
+        ``can_wait``: an old figure still lacking, whose page may not answer
+        without failing the run: a line says so, and the next run asks again.
+        """
         if self.ask.refused:
             return
         try:
@@ -4457,6 +4473,9 @@ class _AskedInRuns:
             print(f"  {exc}. Nothing more is asked of it in this run.")
             self.read.update(dict.fromkeys(codes, f"{exc}: taken as no; take '{self.name}' out of tools/rebake.py's LIVE_BAKES"))
         except Exception as exc:
+            if can_wait and isinstance(exc, (requests.RequestException, RuntimeError)):  # it did not answer (``http``'s own errors among them)
+                print(f"  {', '.join(codes)}: an older page did not answer ({exc}); the next run asks for it again.")
+                return
             self.read.update(dict.fromkeys(codes, str(exc) or type(exc).__name__))
 
     def bake(self, titles: dict[str, str], comment: Callable[[str, str], str], folder: Path | None, accept_withdrawn: bool) -> list[SeriesBake]:
@@ -4605,71 +4624,159 @@ def bake_rbi_history(
     return run.bake({code: title for code, (_publication, title, _dated) in _RBI_TITLES.items()}, comment, folder, accept_withdrawn)
 
 
+# The files of China's Ministry of Finance (batch 14.3, decisions 271 and 272; ``mofcn_data``): each one's title, and how its
+# figures are dated and counted.
+_MOFCN_TITLES = {
+    **{code: (f"MOF-China Government Bond Yield Curve, {column.lower()} term; daily", "each working day dated by itself, in percent")
+       for column, code in MOFCN_YIELD_SERIES.items()},
+    MOFCN_LOCAL_DEBT: (
+        "local governments' debt outstanding, general and special together, from its monthly releases (地方政府债券发行和债务余额情况); "
+        "the end of 2016 from the final accounts of 2017",
+        "each quarter's end dated by itself, in yuan (the ministry's 亿, 10^8)"),
+    MOFCN_SPECIAL_INTEREST: (
+        "interest paid on local governments' special debt, from its yearly notes (关于地方政府专项债务余额决算的说明)",
+        "each year dated by its last day, in yuan (the ministry's 亿, 10^8)"),
+}
+assert tuple(_MOFCN_TITLES) == MOFCN_SERIES_READ
+
+
 def mofcn_baked_codes() -> list[str]:
-    """The names of the baked files of China's Ministry of Finance: its yield curve's terms (``cn_data.MOFCN_YIELD_SERIES``)."""
-    return list(MOFCN_YIELD_SERIES.values())
+    """The names of the baked files of China's Ministry of Finance (``cn_data.MOFCN_SERIES_READ``)."""
+    return list(MOFCN_SERIES_READ)
 
 
 def bake_mofcn_history(
     folder: Path | None = None, *, accept_withdrawn: bool = False, ask: mofcn_data.Asker | None = None, now: pd.Timestamp | None = None
 ) -> list[SeriesBake]:
-    """Bake the figures of China's Ministry of Finance that are due, into ``ratesplot/data/mofcn/`` (batch 14.3, decision 271): the one reader of its pages (``mofcn_data.Asker``).
+    """Bake the figures of China's Ministry of Finance that are due, into ``ratesplot/data/mofcn/`` (batch 14.3, decisions 271 and 272): the one reader of its pages (``mofcn_data.Asker``).
 
-    Terry, 2026-12-24: the daily job alone reads the ministry, its history
-    once, then one request a day at most, never a chart being drawn. So with
-    nothing baked its government bond yield curve is asked for whole, in as
-    many requests as it takes (``mofcn_data.HISTORY_REQUESTS`` at most: by hand,
-    once); with a bake, in one, from ``CURVE_OVERLAP_DAYS`` before its last day;
-    and not at all where that day is the last whose curve can be out. The bake's
-    days before the first asked for are kept.
+    Terry, 2026-12-24: the daily job alone reads the ministry, a few pages at a
+    time, never a chart being drawn. What is due, in the order it is asked
+    for, until the run's requests are made (the rest is left for the next run):
 
-    A refusal is taken as no: nothing more is asked in the run, the files stay
-    as they were, and their series fail, saying what to do, so that the daily
-    job's run is marked failed. An answer that cannot be read fails them too.
-    ``folder`` and ``accept_withdrawn`` as every live source's; ``ask`` and
-    ``now`` (UTC) for the harnesses.
+    * its government bond yield curve: with a bake, in one request, from
+      ``CURVE_OVERLAP_DAYS`` before its last day, and not at all where that day is the
+      last whose curve can be out; with none, whole, in as many as it takes
+      (``mofcn_data.HISTORY_REQUESTS`` at most: by hand, once);
+    * local governments' debt at the end of the last quarter, once its release
+      may be out, on Mondays: the list of the releases, then the release;
+    * the interest on their special debt, once the final accounts of last year
+      may be out, on Mondays from July: the budget department's front page, the
+      list of the accounts, the note;
+    * the older releases and notes, each while its figure is lacking: read once,
+      2026-12-24, but for the ends of 2024-Q1 and 2026-Q1, whose pages answered 502
+      that day. One that doesn't answer is no failure of the run.
+
+    Each file keeps what it had, but for the days of the curve asked again.
+    Only the series asked for are returned. A refusal is taken as no: nothing
+    more is asked in the run, the files stay as they were, and the series being
+    asked for fail, saying what to do, so that the daily job's run is marked
+    failed. A page that cannot be read fails its series too. ``folder`` and
+    ``accept_withdrawn`` as every live source's; ``ask`` and ``now`` (UTC) for the
+    harnesses.
     """
     print("Baking China's Ministry of Finance's series …")
-    codes = list(MOFCN_YIELD_SERIES.values())
-    bakes = [baked.read_series(MOFCN_BAKED_SOURCE, code) for code in codes]
-    held = None if any(series is None for series in bakes) else pd.concat(bakes, axis=1)
-    newest = mofcn_data.newest_curve_day(now or pd.Timestamp.now(tz="UTC"))
-    if held is not None and held.index[-1] >= newest:
-        print("  nothing due.")
-        return []
-    if held is None:
-        ask = ask or mofcn_data.Asker(requests_a_run=mofcn_data.HISTORY_REQUESTS)
-        spans = list(mofcn_data.curve_spans(mofcn_data.CURVE_FROM, newest))
-    else:
-        ask = ask or mofcn_data.Asker()
-        first = held.index[-1] - pd.Timedelta(days=mofcn_data.CURVE_OVERLAP_DAYS)
-        spans = [next(mofcn_data.curve_spans(first, newest))]
-    error = None
-    try:
-        answers = [mofcn_data.parse_curve(ask(mofcn_data.curve_url(*span)), *span) for span in spans]
-    except SourceRefused as exc:
-        error = f"{exc}: taken as no; take 'mofcn' out of tools/rebake.py's LIVE_BAKES"
-        print(f"  {exc}. Nothing more is asked of it in this run.")
-    except Exception as exc:
-        error = str(exc) or type(exc).__name__
-    else:
-        curve = pd.concat([*([held.loc[held.index < spans[0][0]]] if held is not None else []), *answers])
+    now = now or pd.Timestamp.now(tz="UTC")
+    today = now.tz_localize(None).normalize()
+    curve = tuple(MOFCN_YIELD_SERIES.values())
+    whole = any(baked.read_series(MOFCN_BAKED_SOURCE, code) is None for code in curve)
+    ask = ask or (mofcn_data.Asker(requests_a_run=mofcn_data.HISTORY_REQUESTS) if whole else mofcn_data.Asker())
+    run = _AskedInRuns(MOFCN_BAKED_SOURCE, MOFCN_SERIES_READ, ask)
 
-    def download(code: str) -> pd.Series:
-        if error is not None:
-            raise ValueError(error)
-        return curve[code]
+    def lacks(code: str, day: pd.Timestamp) -> bool:
+        return run.held[code] is None or day not in run.held[code].index
+
+    def yields() -> None:
+        newest, first = mofcn_data.newest_curve_day(now), mofcn_data.CURVE_FROM
+        if not whole:
+            last = min(run.held[code].index[-1] for code in curve)
+            if last >= newest:
+                return
+            first = last - pd.Timedelta(days=mofcn_data.CURVE_OVERLAP_DAYS)
+        spans = list(mofcn_data.curve_spans(first, newest))[: None if whole else 1]
+        answer = pd.concat([mofcn_data.parse_curve(ask(mofcn_data.curve_url(*span)), *span) for span in spans])
+        for code in curve:
+            if run.made[code] is not None:  # a day the ministry no longer gives is seen as withdrawn
+                run.made[code] = run.made[code].loc[run.made[code].index < first]
+        run.take({code: answer[code] for code in curve}, over=True)
+
+    def debt_of(quarter: pd.Timestamp, address: str) -> None:
+        run.take(mofcn_data.dated(MOFCN_LOCAL_DEBT, quarter, mofcn_data.parse_local_debt(ask(address), quarter)), over=True)
+
+    def newest_debt() -> None:
+        quarters = pd.date_range(max(mofcn_data.OLDER_RELEASES), mofcn_data.newest_release(today), freq="QE")[1:]
+        lacking = [quarter for quarter in quarters if lacks(MOFCN_LOCAL_DEBT, quarter)]
+        if lacking and today.dayofweek == 0:
+            debt_of(lacking[0], mofcn_data.release_address(ask(MOFCN_RELEASES_URL), MOFCN_RELEASES_URL, lacking[0]))
+
+    def debt_of_2016() -> None:
+        total = sum(mofcn_data.parse_opening_balance(ask(address), kind, 2017) for kind, address in mofcn_data.YEAR_END_2016_TABLES.items())
+        run.take(mofcn_data.dated(MOFCN_LOCAL_DEBT, mofcn_data.YEAR_END_2016, total), over=True)
+
+    def interest_of(year: int, address: str) -> None:
+        run.take(mofcn_data.dated(MOFCN_SPECIAL_INTEREST, pd.Timestamp(year, 12, 31), mofcn_data.parse_special_interest(ask(address), year)), over=True)
+
+    def newest_interest() -> None:
+        last = today.year - (1 if today.month >= mofcn_data.ACCOUNTS_DUE_MONTH else 2)
+        lacking = [year for year in range(max(mofcn_data.OLDER_NOTES) + 1, last + 1) if lacks(MOFCN_SPECIAL_INTEREST, pd.Timestamp(year, 12, 31))]
+        if lacking and today.dayofweek == 0:
+            accounts = mofcn_data.accounts_address(ask(MOFCN_BUDGET_URL), lacking[0])
+            interest_of(lacking[0], mofcn_data.note_address(ask(accounts), accounts, lacking[0]))
+
+    run.step(curve, yields)
+    if not whole:  # the curve's history is a run of its own
+        run.step((MOFCN_LOCAL_DEBT,), newest_debt)
+        run.step((MOFCN_SPECIAL_INTEREST,), newest_interest)
+        for year, address in mofcn_data.OLDER_NOTES.items():
+            if lacks(MOFCN_SPECIAL_INTEREST, pd.Timestamp(year, 12, 31)):
+                run.step((MOFCN_SPECIAL_INTEREST,), partial(interest_of, year, address), can_wait=True)
+        if lacks(MOFCN_LOCAL_DEBT, mofcn_data.YEAR_END_2016):
+            run.step((MOFCN_LOCAL_DEBT,), debt_of_2016, can_wait=True)
+        for quarter, address in mofcn_data.OLDER_RELEASES.items():
+            if lacks(MOFCN_LOCAL_DEBT, quarter):
+                run.step((MOFCN_LOCAL_DEBT,), partial(debt_of, quarter, address), can_wait=True)
 
     def comment(code: str, title: str) -> str:
         return (
             f"Source: Ministry of Finance of the People's Republic of China (中华人民共和国财政部), {title}.\n"
-            "Every figure as the ministry gives it, as ratesplot.mofcn_data reads it: each working day dated by itself, in percent.\n"
+            f"Every figure as the ministry gives it, as ratesplot.mofcn_data reads it: {_MOFCN_TITLES[code][1]}.\n"
             "Written by tools/bake_archives.py --only mofcn (ratesplot.bake), read by ratesplot.baked;\n"
             "not edited by hand."
         )
 
-    titles = {code: f"MOF-China Government Bond Yield Curve, {column.lower()} term; daily" for column, code in MOFCN_YIELD_SERIES.items()}
-    return _bake_live_series(MOFCN_BAKED_SOURCE, titles, download, comment, folder, accept_withdrawn)
+    return run.bake({code: title for code, (title, _dated) in _MOFCN_TITLES.items()}, comment, folder, accept_withdrawn)
+
+
+# The World Bank's Quarterly Public Sector Debt database (batch 14.3, decision 272; ``qpsd_data``), each series' own title.
+_QPSD_TITLES = {CENTRAL_DEBT_CODE: "Gross PSD, Central Gov., All maturities, All instruments, Nominal Value, National Currency; China, yuan"}
+
+
+def qpsd_baked_codes() -> list[str]:
+    """The names of the baked files of the World Bank's debt database (``cn_data.CENTRAL_DEBT_CODE``)."""
+    return list(_QPSD_TITLES)
+
+
+def bake_qpsd_history(folder: Path | None = None, *, accept_withdrawn: bool = False, today: pd.Timestamp | None = None) -> list[SeriesBake]:
+    """Bake the series read of the World Bank's debt database, whole, into ``ratesplot/data/qpsd/`` (batch 14.3, decision 272): China's central government debt, for the bake alone to ask, only when a new quarter may be out (``qpsd_data.qpsd_due``).
+
+    As every live source is baked (``_bake_live_series``): the one series, a
+    request that takes half a minute to a minute. ``today`` for the harnesses.
+    """
+    print("Baking the World Bank's debt statistics …")
+    today = today or pd.Timestamp.now(tz="UTC").tz_localize(None).normalize()
+    titles = {code: title for code, title in _QPSD_TITLES.items() if qpsd_data.qpsd_due(baked.read_series(QPSD_BAKED_SOURCE, code), today)}
+    if not titles:
+        print("  nothing due.")
+
+    def comment(code: str, title: str) -> str:
+        return (
+            f"World Bank, Quarterly Public Sector Debt, series {code}: {title} (CC BY 4.0).\n"
+            "Every value the database gives, as ratesplot.qpsd_data reads it: each quarter dated by its last day.\n"
+            "Written by tools/bake_archives.py --only qpsd (ratesplot.bake), read by ratesplot.baked;\n"
+            "not edited by hand."
+        )
+
+    return _bake_live_series(QPSD_BAKED_SOURCE, titles, qpsd_data.qpsd_download, comment, folder, accept_withdrawn)
 
 
 # Australia's sources (batch 14.3, decision 195): the Reserve Bank's tables, the ABS's data API and its spreadsheets.

@@ -2494,10 +2494,10 @@ def prepare_in(config: PlotConfig) -> tuple[pd.DataFrame, pd.DataFrame, list[Rat
 def prepare_cn(config: PlotConfig) -> tuple[pd.DataFrame, pd.DataFrame, list[RateCurve]]:
     """Fetch and align all selected Chinese inputs, in the configured measure; return ``(yields, macro, rates)`` (batch 14.3, ``cn_data``).
 
-    As India's, but daily yields, the Ministry of Finance's from their bake
-    alone (no drawing asks it anything), and no interest paid (a note) or
-    level of government, so that its one debt is drawn whatever levels are
-    chosen (``_levels_drawn``'s note).
+    As South Korea's, but daily yields. The Ministry of Finance's figures, the
+    World Bank's and the IMF's of interest are from their bake alone: no
+    drawing asks the first two anything. The general budgets' interest gives
+    way to general government's where that begins.
     """
     _require_start(config)
     _warn_no_yields("cn", config)
@@ -2506,13 +2506,19 @@ def prepare_cn(config: PlotConfig) -> tuple[pd.DataFrame, pd.DataFrame, list[Rat
     yields = with_made_up_rates(cn_data.fetch_yields(market_config("cn", config)), "cn", config)
     rates = rate_curves("cn", yields, config)
     warn_series_coverage(config.start, {curve.label: curve.first for curve in rates if not curve.spread})
-    _levels_drawn("cn", config)
-    cn_data.fetch_interest(config)
-    series = (cn_data.fetch_debt(config), cn_data.fetch_gdp(config), _payments("cn", config))
+    if _levels_drawn("cn", config):
+        series = (cn_data.fetch_components(config), cn_data.fetch_gdp(config))
+    else:
+        series = (cn_data.fetch_debt(config), cn_data.fetch_gdp(config), cn_data.fetch_interest(config))
+    series += (_payments("cn", config),)
     parts = [part for part in series if part is not None]
     observed = {column: observed_through(part[column].dropna().index) for part in parts for column in part.columns}
     history = pd.concat(parts, axis=1) if parts else pd.DataFrame()
-    macro = project_to_now(align_macro(yields, series, config), observed, config, history)
+    aligned = align_macro(yields, series, config)
+    # The general budgets' interest alone is kept only until general government's begins, as South Korea's central government's.
+    if CN.central_interest_column in aligned.columns and CN.interest_column in aligned.columns:
+        aligned.loc[aligned[CN.interest_column].notna(), CN.central_interest_column] = np.nan
+    macro = project_to_now(aligned, observed, config, history)
     projection = _projection_notes(macro)
     population, population_from = _population(cn_data.fetch_population() if config.per_capita or config.population else None, config)
     yields.attrs[QUOTE_TIME_ATTR] = None

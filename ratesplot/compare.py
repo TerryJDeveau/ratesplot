@@ -837,7 +837,7 @@ def _draw_rate(ax: Axes, rates: list, own: PlotConfig, nation: Nation) -> _Drawn
 def _draw_amount(
     ax: Axes, macro: pd.DataFrame, own: PlotConfig, nation: Nation, metadata: CountryMetadata, currency: str | None
 ) -> _Drawn | None:
-    """Debt, GDP or interest, by ``plotting.add_macro_line``, as the nation's chart draws it but solid (``_SOLID``): Canada's federal debt alone before its aggregate dotted, and South Korea's central government's interest before its general government's, the projection faint."""
+    """Debt, GDP or interest, by ``plotting.add_macro_line``, as the nation's chart draws it but solid (``_SOLID``): Canada's federal debt alone before its aggregate dotted, and South Korea's central government's interest and China's general budgets' before their general government's, the projection faint."""
     measure = own.compare_measure
     keys = {"debt": ("debt", "federal_debt"), "gdp": ("gdp",), "interest": ("interest", "central_interest")}[measure]
     macro_format = format_percent if own.relative else partial(format_currency, prefix=CURRENCY_SYMBOLS[currency])

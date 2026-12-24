@@ -480,19 +480,20 @@ def parse_policy_terms(spec: str) -> tuple[str, ...]:
 
 
 def parse_debt_aggregates(spec: str) -> tuple[str, ...]:
-    """Parse ``--aggregate:LIST``: ``gross`` (general government gross debt), ``net`` (the UK's public sector net debt) and ``market`` (Japan's and Australia's gross debt at market value, batch 54.37), in that order.
+    """Parse ``--aggregate:LIST``: ``gross`` (general government gross debt), ``net`` (the UK's public sector net debt), ``market`` (Japan's and Australia's gross debt at market value, batch 54.37) and ``imf`` (China's by the IMF's estimate, decision 272), in that order.
 
     Repeats are harmless. Never none, not even a nation's own: drawing no
     debt is --no-debt's job (batch 10.4).
     """
     items = [item.strip().lower() for item in spec.split(",") if item.strip()]
     if not items or _is_none(spec):
-        raise ValueError("--aggregate names gross, net, market or several; to draw no debt use --no-debt")
+        raise ValueError("--aggregate names gross, net, market, imf or several; to draw no debt use --no-debt")
     unknown = [item for item in items if item not in DEBT_AGGREGATES]
     if unknown:
         raise ValueError(
             f"invalid --aggregate debt {unknown[0]!r}: use gross (general government gross debt), "
-            "net (the UK's public sector net debt, ex banks) or market (Japan's and Australia's at market value), or several"
+            "net (the UK's public sector net debt, ex banks), market (Japan's and Australia's at market value) "
+            "or imf (China's by the IMF's estimate), or several"
         )
     return tuple(item for item in DEBT_AGGREGATES if item in items)
 
@@ -1112,11 +1113,13 @@ _COMPARE_SPREADS = tuple(dict.fromkeys(
 # The aggregate debts (batch 10.4), one to a row: only the panels of the
 # nations with two show them (Terry, 2026-10-13: "a pair of tick boxes"): the
 # UK's gross and net, Japan's and Australia's at face value and at market
-# value (batch 54.37; their gross box's caption in ``frontend._nation_box``).
+# value (batch 54.37; their gross box's caption in ``frontend._nation_box``),
+# China's official debt and the IMF's estimate (decision 272).
 _AGGREGATE_CHOICES = (
     ("", (("gross", "Gross (general government)"),)),
     ("", (("net", "Net (public sector, ex banks)"),)),
     ("", (("market", "Market value"),)),
+    ("", (("imf", "IMF estimate"),)),
 )
 # The comparison chart's measures (batch 26), one at a time. The boxes share
 # their columns across the rows, and the block may be no wider in one column
@@ -1580,7 +1583,8 @@ OPTIONS: tuple[Option, ...] = (
         names=("interest",), parse=partial(parse_components, kind="interest"), in_gui=False,
     ),
     # The aggregate debts (batch 10.4, decision 33): gross, the UK's net too,
-    # and Japan's and Australia's at market value (batch 54.37); gross alone
+    # Japan's and Australia's at market value (batch 54.37), and China's by
+    # the IMF's estimate (decision 272); gross alone
     # by default. The debt curve's lines, as the yield terms
     # are the yield curve's: the list names the debt curve (batch 38.2,
     # ``series_named``), and --no-debt hides whichever are chosen. Per nation (--uk:aggregate:net); a
@@ -1590,7 +1594,7 @@ OPTIONS: tuple[Option, ...] = (
         "aggregate", Kind.VALUE, ("debt_aggregates",), "curves", "--aggregate:LIST / --agg:LIST",
         "the aggregate debt drawn: gross (general\ngovernment, the default), net (the UK's\n"
         "public sector net debt, ex banks), market\n(Japan's and Australia's at market value,\n"
-        "their gross debt being at face value), or\nseveral; a nation without the one named\ndraws its gross debt, South Korea's at\nmarket value alone",
+        "their gross debt being at face value), imf\n(China's by the IMF's estimate, its gross\ndebt being the official one), or several;\na nation without the one named draws\nits gross debt, South Korea's at\nmarket value alone",
         names=("aggregate",), shortest=3, parse=parse_debt_aggregates, label="Aggregate debts", format=format_terms,
         editor="choices", choices=_AGGREGATE_CHOICES, topic="debt",
     ),

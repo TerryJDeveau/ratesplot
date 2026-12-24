@@ -41,6 +41,7 @@ from .config import (
     DK_SESSION,
     JP_SESSION,
     MOFCN_SESSION,
+    QPSD_SESSION,
     RBI_SESSION,
     CANADIAN_SESSION,
     DE_SESSION,
@@ -2021,6 +2022,11 @@ def rbi_get(url: str, *, timeout: int = HTTP_TIMEOUT_SECONDS) -> requests.Respon
 def mofcn_get(url: str, *, timeout: int = HTTP_TIMEOUT_SECONDS) -> requests.Response:
     """GET one of China's Ministry of Finance's pages, for the bake alone (``mofcn_data``; no drawing asks the ministry: decision 271; ``_get_for_the_bake``)."""
     return _get_for_the_bake(MOFCN_SESSION, "China's Ministry of Finance", url, timeout)
+
+
+def qpsd_get(url: str, *, timeout: int = HTTP_TIMEOUT_SECONDS) -> requests.Response:
+    """GET the World Bank's data API, for the bake alone (``qpsd_data``; ``_get_for_the_bake``)."""
+    return _get_for_the_bake(QPSD_SESSION, "the World Bank", url, timeout)
 
 
 def ssb_post(url: str, payload: object, *, timeout: int = HTTP_TIMEOUT_SECONDS) -> requests.Response:

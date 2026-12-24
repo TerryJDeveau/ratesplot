@@ -70,10 +70,12 @@ in_data           India's readers (batch 14.3): FRED's series, the BIS's policy 
 rbi_data          the Reserve Bank of India's pages, read by the bake alone (batch 14.3): no
                   drawing asks the Bank anything
 cn_data           China's readers (batch 14.3): FRED's series, the BIS's lending rate, the IMF's GDP,
-                  balance of payments and consumer prices, and the Ministry of Finance's
-                  figures from their bake alone
+                  balance of payments and consumer prices, and from their bake alone the
+                  Ministry of Finance's figures and the World Bank's central debt
 mofcn_data        China's Ministry of Finance's pages, read by the bake alone (batch 14.3): no
                   drawing asks the ministry anything
+qpsd_data         the World Bank's Quarterly Public Sector Debt database, read by the bake alone
+                  (batch 14.3): China's central government debt
 bake_asker        how a source the bake alone may ask is asked (batch 14.3): its requests spaced,
                   counted, none after a refusal
 de_archive_data   baked German history: the Bundesbank's yield on public debt
