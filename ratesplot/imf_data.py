@@ -1,4 +1,4 @@
-"""The IMF's data service (batch 14.3): the consumer prices, government finance and balance of payments of the nations read there, a series by its key: Japan's (``jp_data``, decision 188), South Korea's (``kr_data``, decision 260) and India's (``in_data``, decision 264).
+"""The IMF's data service (batch 14.3): the consumer prices, national accounts, government finance and balance of payments of the nations read there, a series by its key: Japan's (``jp_data``, decision 188), South Korea's (``kr_data``, decision 260), India's (``in_data``, decision 264) and China's (``cn_data``, decision 271).
 
 SDMX 2.1, no key (``config.IMF_SDMX_URL``, the host Canada's stand-ins are on),
 asked by Japan's session (``http.jp_get``), python-requests' own headers. Two
@@ -29,11 +29,13 @@ IMF_BAKED_SOURCE = "imf"
 # are made of, in their order.
 IMF_CPI_FLOW = "IMF.STA,CPI"
 IMF_BOP_FLOW = "IMF.STA,BOP"
+IMF_QUARTERLY_ACCOUNTS_FLOW = "IMF.STA,QNEA"
 IMF_OPERATIONS_FLOW = "IMF.STA,GFS_SOO"
 IMF_BALANCE_SHEET_FLOW = "IMF.STA,GFS_BS"
 _GFS_DIMENSIONS = ("COUNTRY", "SECTOR", "GFS_GRP", "INDICATOR", "TYPE_OF_TRANSFORMATION", "FREQUENCY")
 _IMF_DIMENSIONS = {
     IMF_BOP_FLOW: ("COUNTRY", "BOP_ACCOUNTING_ENTRY", "INDICATOR", "UNIT", "FREQUENCY"),
+    IMF_QUARTERLY_ACCOUNTS_FLOW: ("COUNTRY", "INDICATOR", "PRICE_TYPE", "S_ADJUSTMENT", "TYPE_OF_TRANSFORMATION", "FREQUENCY"),
     IMF_OPERATIONS_FLOW: _GFS_DIMENSIONS,
     IMF_BALANCE_SHEET_FLOW: _GFS_DIMENSIONS,
 }

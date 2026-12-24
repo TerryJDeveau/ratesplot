@@ -99,8 +99,9 @@ DEFAULT_PER_CAPITA_YLIM = (1.0, 1_000_000.0)
 # dollar, the pound and the euro). Percent of GDP is no currency's and takes none. The won's too (decision 260): its
 # GDP, ₩3,159 trillion in 2026-Q3, and its interest, ₩36.8 trillion in 2024, lie inside ₩1 trillion to ₩10,000 trillion.
 # The rupee's ten times (decision 264): India's debt, ₹295.5 trillion in 2026-Q2, was ₹0.7 trillion in 1981, so they lie
-# inside ₹100 billion to ₹1,000 trillion.
-MACRO_YLIM_SCALES = {"JPY": 100.0, "KRW": 100.0, "INR": 10.0}
+# inside ₹100 billion to ₹1,000 trillion. The yuan's ten times too (decision 271): China's debt and GDP passed
+# CN¥100 trillion in 2020 to 2023, and were CN¥1.3 and 2.7 trillion when their figures begin.
+MACRO_YLIM_SCALES = {"JPY": 100.0, "KRW": 100.0, "INR": 10.0, "CNY": 10.0}
 
 # Yield axis (linear): padding is a fraction of the *displayed* span, clamped
 # to an absolute minimum so a flat series still gets visible breathing room.
@@ -248,7 +249,8 @@ FRED_TERMS_URL = "https://fred.stlouisfed.org/docs/api/terms_of_use.html"
 # The daily job's bake of a series as the repository on GitHub holds it now (54.20's page part, 9.48; public, no key):
 # the web page reads FRED's series there (``baked.newer_published``), since the cloud does not pull the job's commits
 # into the page's own copy (found live 2026-12-22), which stays as its last Reboot left it. Each file answered in about
-# 0.1 s (all 71 in 9.0 s, Buddug, 2026-12-22); GitHub lets a copy of one stand for 5 minutes. The page has the deployed
+# 0.1 s (all 71 in 9.0 s, Buddug, 2026-12-22). Any drawing reads there too the series whose sources the job alone may ask,
+# once their bake may be behind (``baked.newest_bake``, decision 271). GitHub lets a copy of one stand for 5 minutes. The page has the deployed
 # file to fall back on, so a hanging answer is not waited for long.
 PUBLISHED_BAKE_URL = "https://raw.githubusercontent.com/TerryJDeveau/ratesplot/main/ratesplot/data/{source}/{code}.csv"
 GITHUB_RAW_HOST = "raw.githubusercontent.com"
@@ -331,7 +333,7 @@ ABS_RELEASE_PAGES = {
 STATBANK_DATA_URL = "https://api.statbank.dk/v1/data/{table}/CSV"
 
 # Norway's two hosts first asked for it (batch 14.3, decision 215; allowed by Terry's decision 205, 2026-12-09), no key:
-# the BIS's data API, a flow's series by its key, CSV (``bis_data``: Norway's, South Korea's and India's policy rates, the central
+# the BIS's data API, a flow's series by its key, CSV (``bis_data``: Norway's, South Korea's, India's and China's, the central
 # bank policy rates' daily series); Statistics Norway's (PxWeb), a table's cells asked by a POST of its codes, JSON-stat (``no_data``:
 # Norway's mortgage rates, its table 10748; CC BY 4.0, the source named with the table's code).
 BIS_DATA_URL = "https://stats.bis.org/api/v1/data/{flow}/{key}/all"
@@ -345,6 +347,24 @@ SSB_TABLE_URL = "https://data.ssb.no/api/v0/en/table/{table}"
 # documents. Asked by the bake alone (``rbi_data``), a few pages a run; no drawing asks either host anything.
 RBI_PAGES_URL = "https://www.rbi.org.in/Scripts/"
 RBI_DOCUMENTS_URL = "https://rbidocs.rbi.org.in/"
+
+# China's (batch 14.3, decision 271; Terry, 2026-12-24): the Ministry of Finance's government bond yield curve, the days
+# from one to another, a year at most, as the workbook its history page's own Download button gives
+# (http://zwgls.mof.gov.cn/zt/gzsylqs/ is a frame around these pages, which the central depository, ChinaBond, runs for
+# it). Asked by the bake alone (``mofcn_data``), once a run; no drawing asks it anything. ⚠ Nothing else on that host:
+# ChinaBond's own curves there (``cbweb-mn``) may not be reproduced.
+MOFCN_CURVE_URL = (
+    "https://yield.chinabond.com.cn/cbweb-czb-web/czb/historyDown"
+    "?startDate={first:%Y-%m-%d}&endDate={last:%Y-%m-%d}&gjqx=0&locale=en_US&nameType=1&qxmc=1"
+)
+# The ministry's own pages of debt (decision 272; Terry, 2026-12-24: "Yes, official debt"), by the bake alone too, six a run
+# at most: the monthly releases of local government debt, the ten newest listed; and the budget department's front page,
+# which links to each year's final accounts.
+MOFCN_RELEASES_URL = "https://zwgls.mof.gov.cn/tjsj/"
+MOFCN_BUDGET_URL = "http://yss.mof.gov.cn/"
+# The World Bank's Quarterly Public Sector Debt database (its API's source 20), one series of a country, every period
+# (``qpsd_data``: China's central government debt). By the bake alone: it takes half a minute to a minute to answer. CC BY 4.0.
+QPSD_URL = "https://api.worldbank.org/v2/sources/20/country/{country}/series/{series}/time/all?format=json&per_page=400"
 
 # Gold and silver (54.13, 10.0; ``metals``, which says what each is read for), four hosts first asked for them, none
 # with a key: Frankfurter's daily rates, a blend of central banks'; gold-api.com, a price of the moment; Poland's central
@@ -395,6 +415,10 @@ SOURCE_NAMES = {
     "data.ssb.no": "Statistics Norway",
     "www.rbi.org.in": "Reserve Bank of India",
     "rbidocs.rbi.org.in": "Reserve Bank of India",
+    "yield.chinabond.com.cn": "China's Ministry of Finance",
+    "zwgls.mof.gov.cn": "China's Ministry of Finance",
+    "yss.mof.gov.cn": "China's Ministry of Finance",
+    "api.worldbank.org": "World Bank",
     "api.frankfurter.dev": "Frankfurter",
     "api.gold-api.com": "gold-api.com",
     "api.nbp.pl": "Poland's central bank",
@@ -443,11 +467,15 @@ WEBSTAT_SESSION = requests.Session()
 # (2026-12-02); never varied.
 BDE_SESSION = requests.Session()
 # Japan's sources (batch 14.3, decision 188): the Ministry of Finance and the Bank of Japan, two hosts first asked for
-# it, and the IMF for its consumer prices (South Korea's figures and India's too, ``imf_data``): a session of their own with
+# it, and the IMF for its consumer prices (South Korea's, India's and China's figures too, ``imf_data``): a session of their own with
 # python-requests' own headers, the requests the probe of 2026-11-26 was made with; never varied.
 JP_SESSION = requests.Session()
 # The Reserve Bank of India's pages, for the bake (``rbi_data``): python-requests' own headers, never varied.
 RBI_SESSION = requests.Session()
+# China's Ministry of Finance's, for the bake too (``mofcn_data``): the same.
+MOFCN_SESSION = requests.Session()
+# The World Bank's data API, for the bake alone (``qpsd_data``): the same.
+QPSD_SESSION = requests.Session()
 # Australia's sources (batch 14.3, decision 194): the Reserve Bank and the ABS's site, with python-requests' own
 # headers, as the probe of 2026-12-01 asked them; the ABS's data API with the one header it documents for its CSV
 # answer, as the probe asked it. Never varied.
@@ -924,14 +952,22 @@ UK_NET_DEBT_COLUMN = "UK Net Debt (£)"
 # drew both whenever debt was drawn (batch 3). "market" (batch 54.37; Terry,
 # 2026-12-23, decision 253): Japan's and Australia's gross debt with its
 # bonds at market prices, their "gross" being at face value, as the other
-# nations' is; before, the market value was all they had.
-DEBT_AGGREGATES = ("gross", "net", "market")
+# nations' is; before, the market value was all they had. "imf" (decision
+# 272; Terry, 2026-12-24: "Yes, official debt"): China's debt as the IMF's
+# staff estimate it, part of what the local governments' financing vehicles
+# owe in it, beside its "gross", the official debt.
+DEBT_AGGREGATES = ("gross", "net", "market", "imf")
 DEFAULT_DEBT_AGGREGATES = ("gross",)
+# The nations whose "policy rate", as the BIS publishes it, is a bank lending rate, not the central bank's own (decision
+# 271: China's one-year lending rate, about 1.75 points above its central bank's own by press accounts): drawn under
+# its own name on the nation's chart, left off the comparison of policy rates.
+LENDING_RATE_ALONE = ("cn",)
+CN_LENDING_RATES = ("1-Year Benchmark Lending Rate", "1-Year Loan Prime Rate")  # its two parts, before and from 2019-08-20
 # The nations whose one debt, their "gross", is at market value (decision 260: the BIS has no nominal one for Korea), so
 # that --aggregate:market draws what it names there, without a note.
 MARKET_VALUE_ALONE = ("kr",)
 # Each as a message names it, before "debt".
-DEBT_AGGREGATE_WORDS = {"gross": "gross", "net": "net", "market": "market-value"}
+DEBT_AGGREGATE_WORDS = {"gross": "gross", "net": "net", "market": "market-value", "imf": "IMF-estimated"}
 UK_INTEREST_COLUMN = "TTM UK Interest Paid (£)"
 DE_DEBT_COLUMN = "Total German Debt (€)"
 DE_INTEREST_COLUMN = "TTM German Interest Paid (€)"
@@ -972,6 +1008,13 @@ KR_CENTRAL_INTEREST_COLUMN = "TTM South Korean Central Government Interest Paid 
 # India (batch 14.3, decision 264): the code, not ₹, as the won's.
 IN_DEBT_COLUMN = "Total Indian Debt (INR)"
 IN_INTEREST_COLUMN = "TTM Indian Interest Paid (INR)"
+# China (batch 14.3, decisions 271 and 272): the code, as the won's; the official debt, and beside it when chosen
+# (--aggregate:imf) the IMF staff's estimate; general government's interest from 2018, and before it the general budgets'
+# alone, a curve of its own, dotted, as South Korea's central government's is.
+CN_DEBT_COLUMN = "Total Chinese Debt (CNY)"
+CN_IMF_DEBT_COLUMN = "Chinese Debt, IMF Estimate (CNY)"
+CN_INTEREST_COLUMN = "TTM Chinese Interest Paid (CNY)"
+CN_BUDGET_INTEREST_COLUMN = "TTM Chinese General Budget Interest Paid (CNY)"
 
 # --payments[:LIST] (batch 23; Terry, 2026-10-24, decisions 61 and 62): the
 # money coming into a nation against the money going out, as two curves on the
@@ -1111,11 +1154,13 @@ COMPARE_DEFAULT_CURRENCY = "USD"
 # UK's, the nearest; the blue of its flag), periwinkle for South Korea (decision 260, chosen the same way, of the colours
 # light enough to stand off the dark ones and dark enough for a thin line: 21 from Japan's and the U.S.', the nearest),
 # ochre for India (decision 264, chosen the same way: 20 from the Netherlands', the nearest, 21 from France's; a light
-# coral 20 from Japan's shows a thin line less well). A nation added later gets one.
+# coral 20 from Japan's shows a thin line less well), raspberry for China (decision 271, chosen the same way: 20 from
+# Denmark's, Japan's and Canada's, the nearest; a grey and a light coral, 3 and 1 farther, show a thin line less well). A
+# nation added later gets one.
 COMPARE_COLOURS = {
     "cdn": "#d62728", "us": "#1f77b4", "uk": "#7b3fa0", "de": "#2b2b2b", "fr": "#ff7f0e", "pt": "#2ca02c", "it": "#17becf",
     "es": "#bcbd22", "nl": "#8c564b", "jp": "#e377c2", "au": "#d4a017", "fi": "#00695c",
-    "ie": "#606000", "dk": "#800040", "no": "#002060", "kr": "#9080f0", "in": "#a06000",
+    "ie": "#606000", "dk": "#800040", "no": "#002060", "kr": "#9080f0", "in": "#a06000", "cn": "#e00070",
 }
 # The base nation (batch 26.3; Terry, 2026-11-12, decision 147: "a “Base
 # nation” option ... One of the nations should be “on” by default"): drawn
@@ -1347,9 +1392,10 @@ SERIES_KINDS = {
     "federal_debt": SeriesKind(SMOOTH, held=True),
     "net_debt": SeriesKind(SMOOTH, held=True),
     "market_debt": SeriesKind(SMOOTH, held=True),
+    "imf_debt": SeriesKind(SMOOTH, held=True),
     "gdp": SeriesKind(SMOOTH, "12 months"),
     "interest": SeriesKind(SMOOTH, "12 months"),
-    "central_interest": SeriesKind(SMOOTH, "12 months"),  # South Korea's before 2007 (decision 260)
+    "central_interest": SeriesKind(SMOOTH, "12 months"),  # South Korea's before 2007 (decision 260), China's before 2018
     "payments_credits": SeriesKind(SMOOTH, "12 months"),
     "payments_debits": SeriesKind(SMOOTH, "12 months"),
     "payments_balance": SeriesKind(SMOOTH, "12 months"),
@@ -1425,7 +1471,7 @@ PRICE_INDEX_BASES = {
     "us": "1982-84 = 100", "cdn": "2002 = 100", "uk": "2015 = 100", "de": "2020 = 100", "fr": "2025 = 100", "pt": "2025 = 100",
     "it": "2025 = 100", "es": "2025 = 100", "nl": "2025 = 100", "jp": "2020 = 100", "au": "Sep 2025 = 100",
     "fi": "2025 = 100", "ie": "2025 = 100", "dk": "2025 = 100",
-    "no": "2025 = 100", "kr": "2020 = 100", "in": "2024 = 100",
+    "no": "2025 = 100", "kr": "2020 = 100", "in": "2024 = 100", "cn": "2010 = 100",
 }
 # The nations whose statistics office publishes a seasonally adjusted index
 # (--cpi:sa): every nation but the UK and France (Eurostat's harmonised index,
@@ -1468,6 +1514,7 @@ FX_COLOURS = {
     "NOK": "#a0a0e0",  # the Norwegian krone: lavender (decision 215, chosen as the Danish krone's was)
     "KRW": "#e08080",  # the won: light coral (decision 260, chosen as the krone's was: 24 from the nearest, silver's)
     "INR": "#00c080",  # the rupee: emerald (decision 264, chosen as the won's was: 24 from the nearest, the U.S. dollar's)
+    "CNY": "#20a0e0",  # the yuan: sky blue (decision 271, chosen as the won's was: 22 from the nearest, the krone's)
     "XAU": "#e6a800",  # gold and silver (54.14): their own, brighter than the Australian dollar's goldenrod; a metal's chart's one line too (54.44)
     "XAG": "#8a8a8a",
 }
@@ -1616,7 +1663,7 @@ SPREAD_COMPARE_AXIS_LABEL = "Yield Spread (%)"
 # which the window and the page also show right of a nation's Top and Bottom
 # boxes (batch 18.1, Terry 2026-10-14: "a $ (or other national currency
 # symbol) drawn to the right of the Top/Bot value boxes").
-CURRENCY_SYMBOLS = {"CAD": "C$", "USD": "$", "GBP": "£", "EUR": "€", "JPY": "¥", "AUD": "A$", "DKK": "DKr", "NOK": "NKr", "KRW": "₩", "INR": "₹", "XAU": "oz", "XAG": "oz"}
+CURRENCY_SYMBOLS = {"CAD": "C$", "USD": "$", "GBP": "£", "EUR": "€", "JPY": "¥", "AUD": "A$", "DKK": "DKr", "NOK": "NKr", "KRW": "₩", "INR": "₹", "CNY": "CN¥", "XAU": "oz", "XAG": "oz"}
 # Gold's and silver's symbol, a troy ounce, stands after the amount, "10.7B oz" (54.14; ``axes.format_currency``).
 SYMBOLS_AFTER = frozenset({"oz"})
 # The symbol a chart converted to another nation's currency writes its
@@ -1746,7 +1793,7 @@ class Nation:
     market_timezone: str = MARKET_TIMEZONE
     # The aggregate debts it has (DEBT_AGGREGATES): gross, the UK net too
     # (batch 10.4), Japan and Australia theirs at market value too (batch
-    # 54.37). A nation with one has nothing to choose, so its panel offers no
+    # 54.37), China the IMF's estimate (decision 272). A nation with one has nothing to choose, so its panel offers no
     # box for it.
     debt_aggregates: tuple[str, ...] = DEFAULT_DEBT_AGGREGATES
     # Its levels of government (--debt:LETTERS; batch 10.5, Terry
@@ -1770,6 +1817,9 @@ class Nation:
     # "market (CORRA)" (batch 24.5; Terry, 2026-10-24, decision 59): the box
     # says which rate it draws, as the legend does ("Overnight Rate (CORRA)").
     overnight_rate: str = ""
+    # What its "target" policy box is captioned where the rate it draws is no central bank's (``LENDING_RATE_ALONE``:
+    # China's "lending rate"); "" for "target".
+    official_rate: str = ""
     # Gold and silver (54.14, 10.0): no nation, but shown as one wherever the program lists the nations (Terry,
     # 2026-12-18: "Gold and Silver will always appears as tick boxes in the main ‘Country selection’ group"): a box, a
     # tab, a chart, a panel with the master currency's box and the axis limits. Its chart holds the exchange rates
@@ -1855,7 +1905,7 @@ class Nation:
 # reason), but Ireland's over 1 to 5 years, what most of its borrowers take now, for the variable rate that chart takes
 # for its span. The bands' shares of new loans were not measured (the ECB's API timed out on 2026-12-22): Spain's and
 # Portugal's variable rates and Denmark's over 10 years are to check against the ECB's volumes. Canada and the U.S. take
-# the list for every chart (DEFAULT_MORTGAGE_TERMS), Japan, Australia and South Korea have none.
+# the list for every chart (DEFAULT_MORTGAGE_TERMS), Japan, Australia, South Korea and China have none.
 NATIONS: tuple[Nation, ...] = (
     # Canada: all terms but the 20-year (the Bank of Canada has none); the
     # U.S.: all of them (the 3-year, FRED's DGS3, since batch 13.6). Their real
@@ -1863,9 +1913,10 @@ NATIONS: tuple[Nation, ...] = (
     # Each nation's made-up real rates (batch 51.4 (b), decision 206): t5 to t30 where it has the nominal term and no
     # market real yield of it (Canada t5 t7 t10, Germany t20 t30, France, Japan and India all five, Portugal t5 t7 t10, Spain
     # and Australia t5 t10, Italy, the Netherlands, Finland, Ireland, Norway and South Korea t10; the U.S. and the UK none, and Denmark none,
-    # its central bank holding the krone to the euro with no inflation target of its own), each from its nominal
+    # its central bank holding the krone to the euro with no inflation target of its own, nor China, whose has none), each from its nominal
     # term less its central bank's inflation target (ratesplot.targets). And after them, for every nation, i5 to i30 for each
-    # nominal term of 5 to 30 years it has (batch 51.6, decision 209; _with_less_later).
+    # nominal term of 5 to 30 years it has (batch 51.6, decision 209; _with_less_later), but China's i30, no 30-year
+    # term of its yields being over before 2036.
     Nation(
         "cdn", "Canada", ("ca", "cdn", "can"),
         _with_less_later(*(term for term in NOMINAL_YIELD_TERMS if term != "20y"), "r30", "t5", "t7", "t10"), "Canadian",
@@ -2152,6 +2203,25 @@ NATIONS: tuple[Nation, ...] = (
             ("mortgage_terms", ("new",)),
         ),
     ),
+    # China (batch 14.3, decision 271): its own readers (ratesplot.cn_data),
+    # FRED's series, the BIS's, the IMF's, and the Ministry of Finance's
+    # yields as the bake reads them; named by --nations:cn (or chn), a value
+    # for it alone "--cn:max:8". Daily yields at nine terms from 2006-03; no
+    # inflation target of its central bank's, so no yield less target, and
+    # the yields less later inflation end where their terms do; a one-year
+    # lending rate for a policy rate, and no overnight rate or mortgage rate
+    # on a source a program may read. The official debt ("gross") and the
+    # IMF's estimate of it; central and local government.
+    Nation(
+        "cn", "China", ("cn", "chn"),
+        ("3m", "6m", "1y", "2y", "3y", "5y", "7y", "10y", "30y", "i5", "i7", "i10"), "Chinese",
+        shown_by_default=False, market_timezone="Asia/Shanghai", currency="CNY", overnight_rate="none", official_rate="lending rate",
+        debt_aggregates=("gross", "imf"),
+        level_boxes=(("f", "Central"), ("m", "Local")),
+        own_defaults=(
+            ("mortgage_terms", ()),
+        ),
+    ),
     # Gold and silver (54.13, 54.14; Terry, 2026-12-17 and 18), last: no nation (``Nation.metal``), named by ISO 4217's
     # codes or by name, --nations:xau or --nations:gold, their own limits --xau:top:5000. Quoted in New York's hours.
     Nation("xau", "Gold", ("xau", "gold"), (), "gold", shown_by_default=False, currency="XAU", overnight_rate="none", metal=True),
@@ -2189,7 +2259,7 @@ LIMIT_CURRENCY_FIELDS = ("macro_top_currency", "macro_bottom_currency")
 # The choices that can differ by nation (PlotConfig.for_nation): the yield
 # axis's lists, the axis limits (Top and Bottom are in each nation's own
 # currency unless given in another, so a limit right for one is wrong for the
-# other), the aggregate debts (batch 10.4: the UK, Japan and Australia have a choice), and the
+# other), the aggregate debts (batch 10.4: the UK, Japan, Australia and China have a choice), and the
 # levels of government (batch 10.5, each nation's own in its panel).
 PER_NATION_FIELDS = (
     "yield_terms", "mortgage_terms", "spread_pairs", "yield_ymin", "yield_ymax", "macro_bottom", "macro_top",
@@ -2251,7 +2321,8 @@ MACRO_PLOT_STYLES = {
     "federal_debt": {"color": "black", "linewidth": 2.5, "linestyle": ":"},
     "gdp": {"color": "darkgreen", "linewidth": 2.5, "linestyle": "-."},
     "interest": {"color": "darkred", "linewidth": 2.5, "linestyle": "--"},
-    # Central government's interest alone, before general government's begins (South Korea's to 2007, decision 260):
+    # Central government's interest alone, before general government's begins (South Korea's to 2007, decision 260), or the
+    # general budgets' (China's to 2018, decision 272):
     # interest's colour, dotted, as the federal debt alone is.
     "central_interest": {"color": "darkred", "linewidth": 2.5, "linestyle": ":"},
     # Net debt (the UK's, batch 3), drawn with gross debt: solid as debt is,
@@ -2261,6 +2332,8 @@ MACRO_PLOT_STYLES = {
     # debt at face value as the UK's net is beside its gross, so in its style:
     # no nation has both.
     "market_debt": {"color": "#708090", "linewidth": 2.5},
+    # China's debt as the IMF estimates it, beside the official one, the same.
+    "imf_debt": {"color": "#708090", "linewidth": 2.5},
     # The balance of payments (batch 23): money in and money out, in colours
     # no other right-axis curve has (debt black, GDP dark green, interest dark
     # red, net debt slate, the levels blue, brown, orange and teal), solid, so
@@ -2438,7 +2511,8 @@ class CountryMetadata:
     federal_debt_label: str = ""
     federal_debt_title: str = ""
     # Central government's interest alone, for the years before general
-    # government's (South Korea's to 2007, decision 260; None: no such curve).
+    # government's (South Korea's to 2007, decision 260), or the general
+    # budgets' alone (China's to 2018, decision 272); None: no such curve.
     central_interest_column: str | None = None
     central_interest_label: str = ""
     central_interest_title: str = ""
@@ -2456,6 +2530,12 @@ class CountryMetadata:
     market_debt_label: str = ""
     market_debt_title: str = ""
     market_debt_alone_title: str = ""
+    # The debt as the IMF's staff estimate it, drawn with the debt curve when
+    # chosen (China's, decision 272; None: no such curve), its titles as net debt's.
+    imf_debt_column: str | None = None
+    imf_debt_label: str = ""
+    imf_debt_title: str = ""
+    imf_debt_alone_title: str = ""
     # The word the title phrases name the nation by, its adjective
     # ("Canadian", "German"; "US" and "UK" as they are), kept only in a
     # title's first phrase (batch 21, title_for). Terry, 2026-10-22 (batch
@@ -2514,8 +2594,9 @@ class CountryMetadata:
         The aggregate debts are those chosen that the nation has
         (``--aggregate:LIST``, ``Nation.view``; batch 10.4): gross debt, with
         the debt alone before it (Canada's federal debt to 1933, the UK's
-        national debt to 1975), the UK's net debt, and Japan's and
-        Australia's debt at market value (batch 54.37).
+        national debt to 1975), the UK's net debt, Japan's and
+        Australia's debt at market value (batch 54.37), and China's by the
+        IMF's estimate (decision 272).
         """
         suffix = _measure_suffixes(config)[0]
         gdp_label = self.gdp_label if config.price_base is None else self.constant_gdp_label
@@ -2554,6 +2635,9 @@ class CountryMetadata:
             # As net debt is (batch 54.37): chosen with the debt curve, listed after the debt at face value.
             market = config.include_debt and "market" in aggregates
             specs.insert(1, ("market_debt", market, self.market_debt_column, self.market_debt_label))
+        if self.imf_debt_column is not None:
+            # The same (decision 272): listed after the official debt.
+            specs.insert(1, ("imf_debt", config.include_debt and "imf" in aggregates, self.imf_debt_column, self.imf_debt_label))
         if self.federal_debt_column is not None:
             # Chosen with gross debt, whose years before it it covers; listed
             # straight after it. Without the aggregate it is named by its
@@ -2657,6 +2741,7 @@ class CountryMetadata:
             # Beside gross debt "Net Debt"; without it, named whole (batch 10.4).
             "net_debt": self.net_debt_title if "debt" in drawn else self.net_debt_alone_title,
             "market_debt": self.market_debt_title if "debt" in drawn else self.market_debt_alone_title,
+            "imf_debt": self.imf_debt_title if "debt" in drawn else self.imf_debt_alone_title,
             "gdp": self.gdp_title,
             "interest": self.interest_title,
             "central_interest": self.central_interest_title,
@@ -2678,7 +2763,7 @@ class CountryMetadata:
         templates = {"debt": self.component_debt_title, "interest": self.component_interest_title}
         # The phrases that name the nation: the yields' and the debt's.
         naming = {yield_phrase, self.debt_title, self.federal_debt_title} | (
-            {self.net_debt_alone_title, self.market_debt_alone_title} - {""})
+            {self.net_debt_alone_title, self.market_debt_alone_title, self.imf_debt_alone_title} - {""})
         if len(split) == 2 and names["debt"] == names["interest"]:
             both = templates["debt"].format(names["debt"]).strip() + " and " + templates["interest"].format("").strip()
             naming.add(both)
@@ -3174,6 +3259,37 @@ IN = CountryMetadata(
     component_debt_title="{} Indian Public Debt",
 )
 
+# China (batch 14.3, decision 271, ratesplot.cn_data).
+CN = CountryMetadata(
+    key="cn",
+    country_name="China",
+    currency_prefix=CURRENCY_SYMBOLS["CNY"],
+    # The Ministry of Finance's curve, daily.
+    yield_title="Chinese Government Bond Yields",
+    title_nation="Chinese",
+    title_short="CHN",
+    # The official debt: the central government's and local governments' by
+    # law; when chosen, the IMF staff's yearly estimate, which takes in part of
+    # what the local governments' financing vehicles owe, the BIS's figures.
+    debt_column=CN_DEBT_COLUMN,
+    debt_label="Chinese General Government Debt (official)",
+    debt_title="Chinese General Government Debt",
+    imf_debt_column=CN_IMF_DEBT_COLUMN,
+    imf_debt_label="Chinese General Government Debt (IMF estimate)",
+    imf_debt_title="Debt by the IMF's Estimate",
+    imf_debt_alone_title="Chinese General Government Debt by the IMF's Estimate",
+    interest_column=CN_INTEREST_COLUMN,
+    interest_label="TTM Interest Paid",
+    # Without what local governments pay on their special debt, known from 2018.
+    central_interest_column=CN_BUDGET_INTEREST_COLUMN,
+    central_interest_label="TTM General Budget Interest (pre-2018)",
+    central_interest_title="General Budget Interest Outlays",
+    level_names=(("f", "Central"), ("n", "Local"), ("p", "Provincial"), ("m", "Local")),
+    component_debt_label="{} Chinese Public Debt",
+    component_interest_label="{} TTM Interest Paid",
+    component_debt_title="{} Chinese Public Debt",
+)
+
 
 def _metal_metadata(key: str, currency: str) -> CountryMetadata:
     """A metal's words (54.14): its chart draws no amount, so the debt's and interest's columns name nothing; its currency words the amounts of a chart in it."""
@@ -3196,7 +3312,7 @@ def macro_column_kind(column: str) -> SeriesKind:
     """
     keys = {component_column(kind, letter): f"{kind}_{letter}" for kind in ("debt", "interest") for letter in COMPONENT_LETTERS}
     keys |= dict(zip(PAYMENTS_COLUMNS, _PAYMENTS_KEYS))
-    for metadata in (CDN, US, UK, DE, FR, PT, IT, ES, NL, JP, AU, FI, IE, DK, NO, KR, IN):
+    for metadata in (CDN, US, UK, DE, FR, PT, IT, ES, NL, JP, AU, FI, IE, DK, NO, KR, IN, CN):
         keys |= {metadata.debt_column: "debt", metadata.gdp_column: "gdp", metadata.interest_column: "interest"}
         if metadata.federal_debt_column is not None:
             keys[metadata.federal_debt_column] = "federal_debt"
@@ -3206,6 +3322,8 @@ def macro_column_kind(column: str) -> SeriesKind:
             keys[metadata.net_debt_column] = "net_debt"
         if metadata.market_debt_column is not None:
             keys[metadata.market_debt_column] = "market_debt"
+        if metadata.imf_debt_column is not None:
+            keys[metadata.imf_debt_column] = "imf_debt"
     assert column in keys, f"{column!r} has no kind in SERIES_KINDS"
     return SERIES_KINDS[keys[column]]
 
@@ -3400,6 +3518,8 @@ class PlotConfig:
     show_kr: bool = False
     # India's chart (batch 14.3): only when asked for (--nations:in).
     show_in: bool = False
+    # China's chart (batch 14.3): only when asked for (--nations:cn).
+    show_cn: bool = False
     # Gold's and silver's boxes (54.14): the tick, kept while --fx is off; the chart is drawn while it is on (``draws``).
     show_xau: bool = False
     show_xag: bool = False

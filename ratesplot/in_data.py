@@ -91,12 +91,12 @@ from __future__ import annotations
 
 import pandas as pd
 
-from .baked import read_series
+from .baked import newest_bake, read_series
 from .bis_data import bis_policy_series
 from .config import COMPONENT_LETTERS, DATE_COLUMN, GDP_COLUMN, IN_DEBT_COLUMN, IN_INTEREST_COLUMN, PlotConfig, component_column
 from .de_data import MONTHS_BROKEN_ATTR, YIELD_HISTORY_ATTR
 from .fx import FX_INR_PER_USD
-from .http import downloads_of
+from .http import PUBLISHED_BAKE_OF, downloads_of
 from .imf_data import IMF_BOP_FLOW, imf_consumer_prices, imf_payments_keys, imf_payments_quarters
 from .us_data import fred_midyear_population, fred_quarter_ends, fred_rates
 
@@ -142,6 +142,9 @@ RBI_HOUSING_LOANS = "HOUSING_LOANS"
 RBI_INTEREST_SERIES = {"total": "INTEREST.GENERAL", "f": "INTEREST.CENTRE", "p": "INTEREST.STATES"}
 RBI_DEBT_SERIES = {"f": "DEBT.CENTRE", "p": "DEBT.STATES"}
 RBI_SERIES_READ = (*RBI_YIELD_SERIES.values(), RBI_CALL_RATE, RBI_REPO_RATE, *RBI_INTEREST_SERIES.values(), *RBI_DEBT_SERIES.values(), RBI_HOUSING_LOANS)
+# The two the daily job adds to between the Handbook's editions, each with how long after its last value it can have another:
+# a week's repo rate is in the supplement of the Friday after and baked the day after that, a month's loans about two months on.
+RBI_BAKED_OFTEN = {RBI_REPO_RATE: pd.DateOffset(days=15), RBI_HOUSING_LOANS: pd.DateOffset(months=3)}
 # General government's first fiscal year of interest: the levels' are drawn from it too.
 IN_INTEREST_FROM = pd.Timestamp("1997-03-31")
 # Each term's first month, for the coverage warning.
@@ -173,8 +176,16 @@ def series_earliest(config: PlotConfig) -> dict[str, pd.Timestamp]:
 
 
 def rbi_series(code: str) -> pd.Series:
-    """Return one of the Reserve Bank of India's series as baked, its last values with it: never asked of the Bank, whatever is missing (raises where nothing is baked)."""
-    values = read_series(RBI_BAKED_SOURCE, code)
+    """Return one of the Reserve Bank of India's series as baked, its last values with it: never asked of the Bank, whatever is missing (raises where nothing is baked).
+
+    What the daily job has baked since of the two it adds to (``RBI_BAKED_OFTEN``)
+    is read from GitHub (``baked.newest_bake``).
+    """
+    if code in RBI_BAKED_OFTEN:
+        values = newest_bake(RBI_BAKED_SOURCE, code, f"Reserve Bank of India {code}", PUBLISHED_BAKE_OF.format(what="the Reserve Bank of India's rates"),
+                             newer_after=RBI_BAKED_OFTEN[code])
+    else:
+        values = read_series(RBI_BAKED_SOURCE, code)
     if values is None or values.dropna().empty:
         raise ValueError("not in the program's history, and the Reserve Bank of India is not asked")
     return values.dropna()

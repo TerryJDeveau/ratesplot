@@ -234,7 +234,8 @@ _published_read: dict[tuple[str, str], tuple[bytes, pd.Series]] = {}
 def newer_published(source: str, code: str, label: str, baked: pd.Series, group: str = PUBLISHED_BAKE_LABEL) -> pd.Series:
     """``baked``, or the series as the daily job last baked it, read from the repository on GitHub, where that reaches further (54.20's page part, 9.48).
 
-    For a series whose source is not asked (FRED's on the web page), or did
+    For a series whose source is not asked (FRED's on the web page; those no
+    drawing may ask, ``newest_bake``), or did
     not answer (the Treasury's daily debt, 54.32); ``group`` is the message
     log's name for the download: the
     page's own files stay as its last Reboot left them, since the cloud does
@@ -259,6 +260,24 @@ def newer_published(source: str, code: str, label: str, baked: pd.Series, group:
     if published.count() and published.last_valid_index() > baked.last_valid_index():
         return published.copy()
     return baked
+
+
+def newest_bake(source: str, code: str, label: str, group: str, *, newer_after: pd.DateOffset) -> pd.Series | None:
+    """Series ``code`` of a source no drawing may ask (the Reserve Bank of India's, China's Ministry of Finance's), as baked, or as the daily job has baked it since, read from GitHub (``newer_published``); None if it is not baked.
+
+    Without it such a series would stand still in every copy of the program
+    between two pulls, and on the page between two Reboots (decision 271).
+    GitHub is asked only where it can hold a value the chart draws: not for a
+    chart that ends by the bake's last value, and not before ``newer_after`` of
+    it, the soonest the job can have baked another.
+    """
+    baked = read_series(source, code)
+    if baked is None or baked.count() == 0:
+        return baked
+    last, end = baked.last_valid_index(), getattr(_chart, "end", None)
+    if (end is not None and end <= last) or pd.Timestamp.now(tz="UTC").tz_localize(None).normalize() < last + newer_after:
+        return baked
+    return newer_published(source, code, label, baked, group)
 
 
 def with_recent_part(

@@ -220,8 +220,8 @@ def target_on(key: str, dates: pd.DatetimeIndex | pd.Series) -> np.ndarray:
 
 
 def target_today(key: str) -> float:
-    """The target of nation ``key``'s central bank in force now, in percent: its last."""
-    return TARGETS[key].knots[-1][1]
+    """The target of nation ``key``'s central bank in force now, in percent: its last; NaN where it has none (China's, decision 271)."""
+    return TARGETS[key].knots[-1][1] if key in TARGETS else float("nan")
 
 
 def offers(key: str, term: str, compared: bool = False) -> bool:
@@ -247,6 +247,8 @@ def why_not_offered(key: str, term: str, compared: bool = False) -> str:
         return f"it has the market's {years}-year real yield (r{years})"
     if term in LESS_TARGET_TERMS and MADE_UP_NOMINAL[term] in nation.yield_terms:
         return "its central bank sets no inflation target of its own"
+    if MADE_UP_NOMINAL[term] in nation.yield_terms:  # China's i30, with no target to take the years to come at
+        return f"no {years}-year term is over since its yields begin"
     return f"it has no {years}-year yield"
 
 
@@ -285,7 +287,8 @@ def with_made_up_rates(yields: pd.DataFrame, key: str, config: PlotConfig) -> pd
     Each is its nominal term's values less the target in force on each row's date (``target_on``), blank before the
     bank's first, or (batch 51.6) less the average inflation of the term's years after it
     (``later_inflation.yearly_rise_after``), blank before the nation's consumer price index, with its first day whose
-    term is not yet over in ``attrs[YEARS_TO_COME_ATTR]``; its monthly part as long as the nominal's
+    term is not yet over in ``attrs[YEARS_TO_COME_ATTR]``, from which it is blank for a nation without a target
+    (China's); its monthly part as long as the nominal's
     (``YIELD_HISTORY_ATTR``), so it is drawn as the nominal is, as steps and then a line. A nominal column fetched for
     it alone is dropped, so the frame holds what it would without the made-up rates, and those. Without the index (its
     source down) the yields less later inflation are left off, with a warning.
@@ -307,6 +310,7 @@ def with_made_up_rates(yields: pd.DataFrame, key: str, config: PlotConfig) -> pd
     history = dict(frame.attrs.get(YIELD_HISTORY_ATTR, {}))
     dates = pd.DatetimeIndex(frame[DATE_COLUMN] if DATE_COLUMN in frame.columns else frame.index)
     to_come: dict[str, pd.Timestamp] = {}
+    target = target_today(key)
     for term in terms:
         nominal = YIELD_TERMS[MADE_UP_NOMINAL[term]]
         if nominal not in frame.columns:
@@ -316,15 +320,16 @@ def with_made_up_rates(yields: pd.DataFrame, key: str, config: PlotConfig) -> pd
             less = target_on(key, dates)
         else:
             years = int(term[1:])
-            less = yearly_rise_after(index, dates, years, target_today(key))
-            to_come[column] = first_to_come(index, years)
+            less = yearly_rise_after(index, dates, years, target)
+            if not np.isnan(target):
+                to_come[column] = first_to_come(index, years)
         frame[column] = frame[nominal].to_numpy(dtype=float) - less
         if nominal in history:
             history[column] = history[nominal]
     if YIELD_HISTORY_ATTR in frame.attrs:
         frame.attrs[YIELD_HISTORY_ATTR] = history
     if to_come:
-        frame.attrs[YEARS_TO_COME_ATTR] = (target_today(key), to_come)
+        frame.attrs[YEARS_TO_COME_ATTR] = (target, to_come)
     return frame.drop(columns=[column for column in for_these_alone if column in frame.columns])
 
 

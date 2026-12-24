@@ -11,7 +11,7 @@ modification, subject to appropriate acknowledgement", but for third parties'
 (the FBIL's and the CCIL's tables are not taken). Every figure is baked as the
 Bank gives it, crore as rupees (ten million) and nothing else changed.
 
-How it is asked (``Asker``): python-requests' own headers, one request at a
+How it is asked (``bake_asker.Asker``): python-requests' own headers, one request at a
 time, ``SPACING_SECONDS`` between two, ``REQUESTS_A_RUN`` a run at most; what
 is left is asked by the next run. A refusal (``http.REFUSALS``) is taken as no:
 the run asks nothing more, by this way or another, every file not read yet stays
@@ -42,15 +42,16 @@ import re
 import shutil
 import subprocess
 import tempfile
-import time
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
 
 import pandas as pd
 
+from . import bake_asker
+from .bake_asker import NotYet
 from .config import DATE_COLUMN, RBI_DOCUMENTS_URL, RBI_PAGES_URL
-from .http import SourceRefused, rbi_get
+from .http import rbi_get
 from .in_data import (
     RBI_CALL_RATE,
     RBI_DEBT_SERIES,
@@ -60,8 +61,6 @@ from .in_data import (
     RBI_YIELD_SERIES,
 )
 
-SPACING_SECONDS = 8
-REQUESTS_A_RUN = 6
 CRORE = 1e7  # the unit of the Bank's amounts, in rupees
 # The page that lists the Handbook's tables, and one table's page; the supplement of one Friday, and one of its tables; the
 # year's releases of lending rates, and one release. A document's address is in the release.
@@ -88,42 +87,11 @@ _FIGURE = re.compile(r"-?\d[\d,]*(\.\d+)?")
 _FISCAL_YEAR = re.compile(r"((?:19|20)\d\d)-(\d\d)\b\s*(.*)")
 
 
-class Budget(Exception):
-    """This run has made its ``REQUESTS_A_RUN``: the rest waits for the next."""
-
-
-class NotYet(Exception):
-    """The Bank has not published the next figures yet: nothing to read, and no failure."""
-
-
 @dataclass
-class Asker:
-    """The run's requests of the Bank: spaced, counted, and none after a refusal."""
+class Asker(bake_asker.Asker):
+    """The run's requests of the Bank (``bake_asker.Asker``)."""
 
     get: Callable[[str], bytes] = lambda url: rbi_get(url).content
-    pause: Callable[[float], None] = time.sleep
-    asked: list[str] = field(default_factory=list)
-    refused: str | None = None
-    _last: float | None = None
-
-    def left(self) -> int:
-        return 0 if self.refused else REQUESTS_A_RUN - len(self.asked)
-
-    def __call__(self, url: str) -> bytes:
-        if self.refused:
-            raise SourceRefused(self.refused)
-        if not self.left():
-            raise Budget(f"left for the next run ({REQUESTS_A_RUN} requests made)")
-        if self._last is not None:
-            self.pause(max(0.0, self._last + SPACING_SECONDS - time.monotonic()))
-        self.asked.append(url)
-        try:
-            return self.get(url)
-        except SourceRefused as exc:
-            self.refused = str(exc)
-            raise
-        finally:
-            self._last = time.monotonic()
 
 
 # ---------------------------------------------------------------------------

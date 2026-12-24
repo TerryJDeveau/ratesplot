@@ -13,7 +13,8 @@ and the command line's --save:FILE all come here.
   size).
 * The data (``DATA_FORMATS``, ``chart_data``): the first row the chart's
   title, the second its subtitle (the dates), then the Reserve Bank of India
-  acknowledged where its figures are among them (``_acknowledged``), ending
+  or China's sources named where their figures are among them, as they ask
+  (``_acknowledged``), ending
   with the version that wrote it unless --no-ver (batch 37.2), the third each column's name
   (the date, then each curve as its legend names it), the fourth each
   column's unit in brackets, the values from the fifth. A row for each date
@@ -57,7 +58,7 @@ from matplotlib.lines import Line2D
 from matplotlib.text import Text
 
 from .axes import MULTIPLE_SCALE, NOTHING_LEFT, as_plain
-from .config import COMPARE_KEY, IN, MASTER_SYMBOLS, METAL_NAMES, PlotConfig, compare_kind, nation_by_key, unit_words, with_compared_units
+from .config import CN, CN_LENDING_RATES, COMPARE_KEY, IN, MASTER_SYMBOLS, METAL_NAMES, PlotConfig, compare_kind, nation_by_key, unit_words, with_compared_units
 from .version import version_text
 
 # The file's extension -> matplotlib's format name.
@@ -300,20 +301,60 @@ def _with_version(subtitle: str, config: PlotConfig) -> str:
     return f"{subtitle}; {version_text()}" if subtitle else version_text()
 
 
-# What a data file's second row says where it holds the Reserve Bank of India's figures, whose terms let them be reproduced
-# with acknowledgement (decision 264, Terry, 2026-12-24).
-RBI_ACKNOWLEDGED = "with figures of the Reserve Bank of India, as it published them"
+def _is_reserve_bank_of_indias(name: str, axis: str) -> bool:
+    """Whether India's curve ``name`` on ``axis`` is of a kind the Reserve Bank of India publishes: a rate but inflation, interest, or a level's debt."""
+    return (axis == YIELD_AXIS and not name.startswith("Inflation")) or "Interest Paid" in name or "Indian Public Debt" in name
+
+
+def _is_chinas_yield(name: str, axis: str) -> bool:
+    """Whether China's curve ``name`` on ``axis`` is a yield, one less inflation, or a spread, not inflation or the bank lending rate."""
+    return axis == YIELD_AXIS and not name.startswith(("Inflation", *CN_LENDING_RATES))
+
+
+def _is_chinas_interest(name: str, _axis: str) -> bool:
+    """Whether China's curve ``name`` is interest paid, a level's or the whole."""
+    return "Interest Paid" in name or "General Budget Interest" in name
+
+
+def _is_chinas_central_debt(name: str, _axis: str) -> bool:
+    """Whether China's curve ``name`` is its official debt or central government's, which is in it."""
+    return "(official)" in name or name.startswith("Central Chinese Public Debt")
+
+
+def _is_chinas_ministrys(name: str, axis: str) -> bool:
+    """Whether China's curve ``name`` on ``axis`` holds the Ministry of Finance's figures: a yield, its official debt or a level's, interest."""
+    return _is_chinas_yield(name, axis) or _is_chinas_central_debt(name, axis) or "Chinese Public Debt" in name or _is_chinas_interest(name, axis)
+
+
+# The sources a data file names in its second row where it holds their figures: the nation they are of, their words, whether a
+# curve of the nation's chart (its name and axis) is theirs, and the comparison's measures that are, by kind ("yield") or
+# name ("interest"). The Reserve Bank of India's terms let its figures be reproduced with acknowledgement (decision 264,
+# Terry, 2026-12-24); China's Ministry of Finance asks to be named (decision 271), the World Bank's licence and the statistics
+# bureau's terms too (its yearbook has one year end of central government's debt and the newest years' interest), and the
+# IMF's figures of China's interest are named with theirs (decision 272).
+_ACKNOWLEDGED: tuple[tuple[str, str, Callable[[str, str], bool], frozenset[str]], ...] = (
+    (IN.key, "the Reserve Bank of India, as it published them", _is_reserve_bank_of_indias,
+     frozenset({"yield", "spread", "policy", "mortgage", "interest"})),
+    (CN.key, "China's Ministry of Finance", _is_chinas_ministrys, frozenset({"yield", "spread", "debt", "interest"})),
+    (CN.key, "the World Bank", _is_chinas_central_debt, frozenset({"debt"})),
+    (CN.key, "China's National Bureau of Statistics", lambda *curve: _is_chinas_central_debt(*curve) or _is_chinas_interest(*curve), frozenset({"debt", "interest"})),
+    (CN.key, "the IMF", _is_chinas_interest, frozenset({"interest"})),
+)
 
 
 def _acknowledged(curves: Iterable[tuple[str, str]], config: PlotConfig, nation_key: str) -> str:
-    """``RBI_ACKNOWLEDGED`` where one of ``curves`` (each its name and axis) is India's and of a kind the Reserve Bank publishes: on its chart, a rate but inflation, interest or a level's debt; compared, such a measure with India drawn. "" elsewhere."""
-    if nation_key == IN.key:
-        found = any((axis == YIELD_AXIS and not name.startswith("Inflation")) or "Interest Paid" in name or "Indian Public Debt" in name for name, axis in curves)
+    """The sources of ``_ACKNOWLEDGED`` whose figures ``curves`` (each its name and axis) hold, as a data file's subtitle says it: "with figures of the Reserve Bank of India, as it published them"; on the comparison, those of the nations drawn, the measure being theirs. A nation's own are named together; "" for none."""
+    curves = list(curves)
+    if nation_key == COMPARE_KEY:
+        kinds = {config.compare_measure, compare_kind(config.compare_measure)}
+        found = [(key, words) for key, words, _is_its, measures in _ACKNOWLEDGED
+                 if kinds & measures and any(name.startswith(nation_by_key(key).name) for name, _axis in curves)]
     else:
-        measure = config.compare_measure if nation_key == COMPARE_KEY else ""
-        found = bool(measure) and any(name.startswith(IN.country_name) for name, _axis in curves) and measure != "inflation" and (
-            measure == "interest" or compare_kind(measure) in ("yield", "spread", "rate"))
-    return RBI_ACKNOWLEDGED if found else ""
+        found = [(key, words) for key, words, is_its, _measures in _ACKNOWLEDGED if key == nation_key and any(is_its(name, axis) for name, axis in curves)]
+    named: dict[str, list[str]] = {}
+    for key, words in found:
+        named.setdefault(key, []).append(words)
+    return "; ".join("with figures of " + " and ".join(filter(None, (", ".join(words[:-1]), words[-1]))) for words in named.values())
 
 
 def chart_data(figure: Figure, config: PlotConfig, nation_key: str) -> ChartData:

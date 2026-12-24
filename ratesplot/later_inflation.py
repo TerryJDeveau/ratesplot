@@ -14,7 +14,8 @@ The rise is the nation's own index's, the one --inflation and --cpi draw, not se
 * the index is read to its last published month whatever the chart's End: a chart ending in 2005 draws what did follow;
 * a term not yet over is counted in two parts: its months so far as measured, its years still to come at the inflation
   target in force today (``targets.target_today``). A yield of a month not yet published has every year to come, so it
-  is the yield less the target;
+  is the yield less the target. Without a target (NaN: China's, decision 271) such a term has no rise, and the line ends
+  with the last term that is over;
 * over the months to come the index keeps its usual seasonal swing (``_usual_swing``). Compared with another month of
   the year, an unadjusted index carries the season: its usual swing within a year is 0.5 % of it (Japan) to 3.1 %
   (Portugal, the sales of January and July), measured 2026-12-09, which over a 5-year term would move the line by 0.1 to
@@ -56,7 +57,7 @@ def yearly_rise_after(index: pd.Series, dates: pd.DatetimeIndex, years: int, tar
 
     ``index``: monthly, each month dated by its first day. Compounded. The
     months after the index's last rise at ``target`` percent a year, with its
-    usual seasonal swing. NaN before its first month.
+    usual seasonal swing. NaN before its first month, and with ``target`` NaN for a term not over at its last.
     """
     rises = np.full(len(dates), np.nan)
     if index.empty or not len(dates):

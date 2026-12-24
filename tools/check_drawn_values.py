@@ -423,6 +423,23 @@ CASES: dict[str, list[str]] = {
     "less_later": ["--no-label", "--na:ca,us,gb,de,fr,pt,it,es,nl,jp,au,fi,ie,dk,no", "-s:1910", "--y:5,7,10,20,30,i5,i7,i10,i20,i30",
                    "--no-gdp", "--no-debt", "--no-interest"],
     "less_later_2005": ["--no-label", "--na:us,gb,jp", "-s:1990", "--e:2005", "--y:5,10,20,i5,i10,i20", "--no-gdp", "--no-debt", "--no-interest"],
+    # 14.3, decisions 271 and 272: China's, as India's: its yields day by day and those less later inflation, which end where
+    # no term is over; its lending rate, which ends with the BIS's days; its prices, July 2020 mended; its amounts at constant
+    # prices, its population; and its amounts worked out here (``check_worked_out``): the official debt and the IMF's estimate,
+    # the four quarters' GDP, interest, the levels, the current account and trade in yuan. The Ministry of Finance's and the
+    # World Bank's figures from the program's own files, read here on their own: no check asks them anything.
+    "cn_yields": ["--no-label", "--na:cn", "-s:2006", "--y:3m,6m,1,2,3,5,7,10,30,i5,i7,i10", "--no-debt", "--no-gdp", "--no-interest"],
+    "cn_policy": ["--no-label", "--na:cn", "-s:1996", "--po:target", "--no-yield", "--no-debt", "--no-gdp", "--no-interest"],
+    "cn_spreads": ["--no-label", "--na:cn", "-s:2006", "--y:2,10,30", "--sp:10-2,30-10", "--no-debt", "--no-gdp", "--no-interest"],
+    "cn_prices": ["--no-label", "--na:cn", "-s:1986", "--inf", "--cpi", "--no-yield", "--no-debt", "--no-gdp", "--no-interest"],
+    "daily_cn_prices": ["--no-label", "--na:cn", "-s:2010", "--inf", "--cpi", "--no-yield", "--no-debt", "--no-gdp", "--no-interest", "--daily"],
+    "cn_constant": ["--no-label", "--gdp", "--debt", "--na:cn", "-s:1992", "--constant", "--no-yield"],
+    "daily_cn_constant": ["--no-label", "--gdp", "--debt", "--na:cn", "-s:1992", "--constant", "--no-yield", "--daily"],
+    "cn_population": ["--no-label", "--na:cn", "-s:1960", "--pop", "--no-yield", "--no-debt", "--no-gdp", "--no-interest", "--daily"],
+    "cn_amounts": ["--no-label", "--gdp", "--debt", "--agg:gross,imf", "--interest", "--na:cn", "-s:1992", "--no-yield"],
+    "cn_amounts_levels": ["--no-label", "--debt:fm", "--interest", "--na:cn", "-s:2002", "--no-yield"],
+    "cn_amounts_current": ["--no-label", "--na:cn", "-s:2005", "--pay", "--no-yield", "--no-debt", "--no-gdp", "--no-interest"],
+    "cn_amounts_trade": ["--no-label", "--na:cn", "-s:2005", "--pay:trade", "--no-yield", "--no-debt", "--no-gdp", "--no-interest"],
 }
 
 
@@ -586,13 +603,28 @@ IN_YIELDS = ("INDIRLTLT01STM", "INTGSBINM193N", pd.Timestamp("2005-01-01"), pd.T
 IN_RBI_TERMS = {f"{years}-Year": f"YIELD.{years}Y" for years in (1, 2, 3, 5, 7, 10, 20, 30)}
 
 
-def rbi(code: str, **kwargs) -> Source:
-    """One of the Reserve Bank of India's series from the file the daily job bakes, read here on its own (the Bank is asked by that job alone)."""
+def baked_file(folder: str, code: str, whose: str, **kwargs) -> Source:
+    """A series only the daily job may ask its source for, from the file that job bakes, read here on its own."""
     def read() -> pd.Series:
-        frame = pd.read_csv(ROOT / "ratesplot" / "data" / "rbi" / f"{code}.csv", comment="#", index_col=0, parse_dates=True)
+        frame = pd.read_csv(ROOT / "ratesplot" / "data" / folder / f"{code}.csv", comment="#", index_col=0, parse_dates=True)
         return _clean(frame.iloc[:, 0])
 
-    return Source(f"Reserve Bank of India {code} (baked)", read, **kwargs)
+    return Source(f"{whose} {code} (baked)", read, **kwargs)
+
+
+def rbi(code: str, **kwargs) -> Source:
+    """One of the Reserve Bank of India's series (``baked_file``)."""
+    return baked_file("rbi", code, "Reserve Bank of India", **kwargs)
+
+
+# China's (decisions 271 and 272), written out here, not taken from ``cn_data``: the ministry's terms by their files' names, and
+# the first day of what the BIS gives as its policy rate, the loan prime rate.
+CN_TERMS = {"3-Month": "3M", "6-Month": "6M", **{f"{years}-Year": f"{years}Y" for years in (1, 2, 3, 5, 7, 10, 30)}}
+
+
+def mofcn(code: str, **kwargs) -> Source:
+    """One of China's Ministry of Finance's series (``baked_file``)."""
+    return baked_file("mofcn", code, "Ministry of Finance of China", **kwargs)
 
 
 # The nations whose 10-year is Eurostat's convergence-criterion yield alone (decision 210: Finland's; 212: Denmark's), by
@@ -816,6 +848,80 @@ def in_amounts() -> dict[str, pd.Series]:
     return found
 
 
+# China's (batch 14.3, decisions 271 and 272), written out here, not taken from ``cn_data``.
+@functools.cache
+def _bis_cn_whole() -> pd.Series:
+    """The BIS's daily lending rate of China whole: its API's, or its bulk file's where the API fails."""
+    try:
+        return bis_data.bis_download("D.CN")
+    except Exception as exc:
+        print(f"  note: the BIS's API failed ({exc}); its bulk file read", file=sys.__stdout__)
+        return bis_data.bis_bulk_download(["D.CN"])["D.CN"]
+
+
+def imf_cn_cpi(**kwargs) -> Source:
+    """The IMF's index of China's consumer prices, July 2020 as the National Bureau of Statistics had it: 0.6 % over June's."""
+    def read() -> pd.Series:
+        values = _clean(imf_data.imf_monthly_download("CHN.CPI._T.SRP_IX.M")).copy()
+        if abs(values["2020-07-01"] / values["2020-06-01"] - 1.006) > 0.005:
+            values["2020-07-01"] = values["2020-06-01"] * 1.006
+        return values
+
+    return Source("IMF CHN.CPI._T.SRP_IX.M", read, **kwargs)
+
+
+@functools.cache
+def cn_amounts() -> dict[str, pd.Series]:
+    """China's right-axis curves in yuan, by the words that end or make up their names, each worked out here on its own from the sources' whole answers and the two files only the daily job writes.
+
+    Debt: the central government's (the World Bank's, the ends of 2022 and of
+    2026-Q2 the ministry's) and local governments' wherever both have the
+    quarter's end; the IMF's estimate the BIS's on FRED, billions. GDP: four
+    quarters' sums of the IMF's. Interest: the central and the local general
+    budget's (the IMF's to 2021, the statistical yearbook's after, 10^8 yuan)
+    and, from 2018, local governments' special debt's; the levels from the
+    same. The balance of payments: the IMF's dollars, each quarter times the
+    mean yuan per dollar over it (FRED's daily rate), four quarters added up.
+    """
+    def ends(code: str, unit: float) -> pd.Series:
+        values = fred(code).read() * unit
+        return values.set_axis(values.index.to_period("Q").end_time.normalize())
+
+    def four(quarters: pd.Series) -> pd.Series:
+        rows = quarters.sort_index()
+        return pd.Series([rows.iloc[at - 3 : at + 1].sum() for at in range(3, len(rows))], index=rows.index[3:])
+
+    central = baked_file("qpsd", "CHN.DP.DOD.DECT.CR.CG", "World Bank").read()
+    for day, value in (("2022-12-31", 258_692.76e8), ("2026-06-30", 43_926.2e9)):
+        if pd.Timestamp(day) not in central.index:
+            central[pd.Timestamp(day)] = value
+    central, local, special = central.sort_index(), mofcn("DEBT.LOCAL").read(), mofcn("INTEREST.LOCAL.SPECIAL").read()
+    paid = _imf_whole("IMF.STA,GFS_SOO", ("CHN.S1311B.G2M.G24_T.XDC.A", "CHN.S1313MIXED.G2M.G24_T.XDC.A"))
+    later = {"S1311B": (6567.60, 7000.06, 7623.19, 8255.46), "S1313MIXED": (4849.77, 4916.68, 5316.11, 5315.95)}
+    budgets = {}
+    for sector, figures in later.items():
+        values = _clean(paid[f"CHN.{sector}.G2M.G24_T.XDC.A"])
+        years = pd.Series({pd.Timestamp(2022 + at, 12, 31): figure * 1e8 for at, figure in enumerate(figures)})
+        budgets[sector] = pd.concat([values, years.loc[years.index > values.index[-1]]]).loc[lambda each: each > 0]
+    general, own = (budgets["S1311B"] + budgets["S1313MIXED"]).dropna().loc["2005":], budgets["S1313MIXED"]
+    found = {
+        "Chinese General Government Debt (official)": (central + local).dropna(),
+        "Chinese General Government Debt (IMF estimate)": ends("QCNGANXDCA", 1e9),
+        "TTM Nominal GDP": four(_clean(_imf_whole("IMF.STA,QNEA", ("CHN.B1GQ.V.NSA.XDC.Q",))["CHN.B1GQ.V.NSA.XDC.Q"])),
+        "TTM Interest Paid": (general + special).dropna(),
+        "TTM General Budget Interest (pre-2018)": general.loc[:"2018-12-31"],
+        "Central Chinese Public Debt": central, "Local Chinese Public Debt": local,
+        "Central TTM Interest Paid": budgets["S1311B"], "Local TTM Interest Paid": (own + special).dropna(),
+    }
+    flows = _imf_whole("IMF.STA,BOP", tuple(f"CHN.{side}.{item}.USD.Q" for side in ("CD_T", "DB_T") for item in ("GS", "IN1", "IN2")))
+    daily = fred("DEXCHUS").read()
+    rate = pd.Series([daily.loc[quarter.start_time : quarter.end_time].mean() for quarter in pd.PeriodIndex(flows.index, freq="Q")], index=flows.index)
+    for side, whole, trade in (("CD_T", "TTM Current Account Credits", "TTM Exports"), ("DB_T", "TTM Current Account Debits", "TTM Imports")):
+        found[whole] = four(sum(flows[f"CHN.{side}.{item}.USD.Q"] for item in ("GS", "IN1", "IN2")) * rate)
+        found[trade] = four(flows[f"CHN.{side}.GS.USD.Q"] * rate)
+    return found
+
+
 def imf_kr_cpi(**kwargs) -> Source:
     return Source("IMF KOR.CPI._T.IX.M", lambda: _clean(imf_data.imf_monthly_download("KOR.CPI._T.IX.M")), **kwargs)
 
@@ -868,9 +974,9 @@ def kr_amounts() -> dict[str, pd.Series]:
 
 
 def check_worked_out(key: str, line: Drawn, config) -> bool:
-    """One of South Korea's or India's right-axis curves (batch 14.3, decisions 260 and 264), in steps: each point the latest figure on or before it (``kr_amounts``, ``in_amounts``), the line from the first in the window, every one in it drawn; True if so."""
+    """One of South Korea's, India's or China's right-axis curves (batch 14.3, decisions 260, 264 and 271), in steps: each point the latest figure on or before it (``kr_amounts``, ``in_amounts``, ``cn_amounts``), the line from the first in the window, every one in it drawn; True if so."""
     with this_thread_output_to(None):
-        found = {"kr": kr_amounts, "in": in_amounts}[key]()
+        found = {"kr": kr_amounts, "in": in_amounts, "cn": cn_amounts}[key]()
     if line.label not in found:
         print(f"  {key:4} {line.label[:44]:44} FAIL  not worked out by this tool: add it to {key}_amounts")
         return False
@@ -904,6 +1010,8 @@ def yield_sources(nation: str, column: str) -> list[Source]:
         return sources
     if nation in EUROSTAT_YIELDS:  # 14.3: Finland's, Eurostat's alone
         return [eurostat_yield(EUROSTAT_YIELDS[nation], monthly=True, carry_days=MONTHLY_CARRY_DAYS)]
+    if nation == "cn":  # decision 271: the ministry's curve, day by day
+        return [mofcn(f"YIELD.{CN_TERMS[column]}")]
     if nation == "in":  # decision 264
         month_end = rbi(IN_RBI_TERMS[column], monthly=True, carry_days=MONTHLY_CARRY_DAYS)
         if column != "10-Year":
@@ -990,6 +1098,12 @@ def policy_sources(nation: str, key: str) -> list[Source]:
         if key == "policy_market":
             return [fred("IRSTCI01KRM156N", monthly=True, carry_days=MONTHLY_CARRY_DAYS)]
         return [Source("BIS WS_CBPOL D.KR", lambda: _clean(_bis_kr_whole()), carry_days=None)]
+    if nation == "cn":  # decision 271: two one-year lending rates, which end with the BIS's days; no overnight rate
+        if key == "policy_market":
+            return []
+        whole, since = Source("BIS WS_CBPOL D.CN", lambda: _clean(_bis_cn_whole())), pd.Timestamp("2019-08-20")
+        return [within(whole, "BIS WS_CBPOL D.CN from 2019-08-20 (the loan prime rate)", start=since),
+                within(whole, "BIS WS_CBPOL D.CN before 2019-08-20 (the benchmark lending rate)", end=since)]
     if nation == "in":  # decision 264: the Bank Rate, then the repo rate, which ends with the last week known (a week's carry at most)
         if key == "policy_market":
             return [rbi("CALL_RATE", monthly=True, carry_days=MONTHLY_CARRY_DAYS)]
@@ -1067,6 +1181,7 @@ def inflation_sources(nation: str) -> list[Source]:
         "au": au_price_source,
         "kr": imf_kr_cpi,
         "in": imf_in_cpi,
+        "cn": imf_cn_cpi,
     }[nation]()
     return [rise_of(index, f"{index.name}, its 12-month rise")]
 
@@ -1280,11 +1395,11 @@ def less_target_failures(nation: str, drawn: pd.Series, nominal: pd.Series) -> l
 # Batch 51.6: the yield less later inflation, worked out here on its own: the target each bank has in force today, read
 # from its own page 2026-12-09 (not from ratesplot.targets), and the index read by ``price_index``.
 LESS_LATER_SUFFIX = " Yield Less Later Inflation"
-_TARGET_TODAY = {"au": 2.5, "in": 4.0}  # the others 2
+_TARGET_TODAY = {"au": 2.5, "in": 4.0, "cn": None}  # the others 2; China's bank has none, so no month after the index's last
 
 
-def made_up_later(index: pd.Series, month: pd.Period, years: int, target: float) -> float | None:
-    """The average yearly rise, in percent, of a monthly price ``index`` (by ``Period``) over the ``years`` after ``month``; None before it begins.
+def made_up_later(index: pd.Series, month: pd.Period, years: int, target: float | None) -> float | None:
+    """The average yearly rise, in percent, of a monthly price ``index`` (by ``Period``) over the ``years`` after ``month``; None before it begins, and without a ``target`` where the years run past its last month.
 
     A month after its last: the last figure, up ``target`` percent a year, times how far that calendar month has stood
     from an even rise since the last figure's own month, on average over the eight years before (a geometric mean).
@@ -1305,7 +1420,7 @@ def made_up_later(index: pd.Series, month: pd.Period, years: int, target: float)
             apart.append(figure(since + into) / figure(since) / even)
         return float(index[last]) * (1 + target / 100) ** (ahead / 12) * float(np.prod(apart)) ** (1 / 8)
 
-    if month < index.index[0]:
+    if month < index.index[0] or (target is None and month + 12 * years > last):
         return None
     return ((figure(month + 12 * years) / figure(month)) ** (1 / years) - 1) * 100
 
@@ -1327,7 +1442,7 @@ def less_later_failures(nation: str, axes, label: str, drawn: pd.Series, nominal
     for date, value in drawn.groupby(level=0).last().items():
         less = rise(date)
         if less is None:
-            failures.append(f"{date:%Y-%m-%d} {value:g}: drawn before the price index begins")
+            failures.append(f"{date:%Y-%m-%d} {value:g}: drawn before the price index begins" + ("" if target is not None else ", or where its term isn't over"))
         elif date not in nominal.index:
             failures.append(f"{date:%Y-%m-%d} {value:g}: no nominal yield drawn that day")
         elif not np.isclose(value, nominal[date] - less, rtol=0, atol=1e-6):
@@ -1485,7 +1600,7 @@ def check_case(name: str, tokens: list[str]) -> bool:
                         read[source.name] = pd.Series(dtype=float)
                         print(f"  {key:4} {line.label[:44]:44} note  {source.name} could not be read ({exc})", file=sys.__stdout__)
             result = match(line.values, sources, read)
-            if line.label.endswith(" Yield") and (key in EURO_YIELDS or key in EUROSTAT_YIELDS or key in BPSTAT_YIELDS or key in WEBSTAT_YIELDS or key in BDE_YIELDS or key == "in") and not line.values.empty:
+            if line.label.endswith(" Yield") and (key in EURO_YIELDS or key in EUROSTAT_YIELDS or key in BPSTAT_YIELDS or key in WEBSTAT_YIELDS or key in BDE_YIELDS or key in ("in", "cn")) and not line.values.empty:
                 # 9.10: a euro yield is drawn from where its sources begin in the window (a join lost would leave out its
                 # first years, and every point left would still match).
                 begins = min((values.index[0] for values in read.values() if not values.empty), default=None)
@@ -1518,7 +1633,7 @@ def check_case(name: str, tokens: list[str]) -> bool:
                     passed &= check_german_interest(key, line, config)
                 elif name in ("jp_debts", "au_debts") and axis is figure.axes[1]:
                     passed &= check_face_and_market(key, line, config)
-                elif name.startswith(("kr_amounts", "in_amounts")) and axis is figure.axes[1]:
+                elif name.startswith(("kr_amounts", "in_amounts", "cn_amounts")) and axis is figure.axes[1]:
                     passed &= check_worked_out(key, line, config)
                 elif axis is figure.axes[1] and not line.values.empty and config.master_currency is None and not config.constant_prices:
                     print(f"  {key:4} {line.label[:44]:44} right axis, derived (not compared): {span(list(line.values.index))}")
@@ -1698,6 +1813,7 @@ def price_index(nation: str) -> pd.Series:
             "au": au_price_source(),
             "kr": imf_kr_cpi(),
             "in": imf_in_cpi(),
+            "cn": imf_cn_cpi(),
         }[nation].read()
     return values.groupby(values.index.to_period("M")).last()
 
@@ -1953,8 +2069,8 @@ def population(nation: str) -> pd.Series:
         years = fred("POPTOTAUA647NWDB").read()
         years = years.set_axis(years.index + pd.DateOffset(months=5, days=29))
         return pd.concat([years.loc[years.index < quarters.index[0]], quarters])
-    if nation in ("jp", "kr", "in"):  # 14.3: the World Bank's midyear estimates on FRED, each year dated by its middle
-        values = fred({"jp": "POPTOTJPA647NWDB", "kr": "POPTOTKRA647NWDB", "in": "POPTOTINA647NWDB"}[nation]).read()
+    if nation in ("jp", "kr", "in", "cn"):  # 14.3: the World Bank's midyear estimates on FRED, each year dated by its middle
+        values = fred({"jp": "POPTOTJPA647NWDB", "kr": "POPTOTKRA647NWDB", "in": "POPTOTINA647NWDB", "cn": "POPTOTCNA647NWDB"}[nation]).read()
         return values.set_axis(values.index + pd.DateOffset(months=6))
     if nation == "cdn":
         older = built_in("Canada's estimates", EMBEDDED_CDN_POPULATION_HISTORY).read()

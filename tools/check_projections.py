@@ -419,8 +419,17 @@ def main() -> int:
           np.isclose(latest._typical_move(gap), np.median([0.10] * 19 + [0.10 / 1.10] * 18)), latest._typical_move(gap))
     before = pd.concat([moving(0.50, pd.date_range(end="1999-12-31", periods=80, freq="QE")), pd.Series(500.0, index=pd.date_range("2000-03-31", many[-1], freq="QE"))])
     check("_typical_move: the quarters before 2000 left out", latest._typical_move(before) == 0.0, latest._typical_move(before))
+    growing = pd.Series([500.0 * 1.045**i for i in range(len(many))], index=many)
+    check("_grows_steadily: a debt up 4.5% every quarter does, one up and back by 10% doesn't, nor one that grows and jumps about",
+          latest._grows_steadily(growing, latest._typical_move(growing)) and not latest._grows_steadily(moving(0.10), latest._typical_move(moving(0.10)))
+          and not latest._grows_steadily(growing * moving(0.10), latest._typical_move(growing * moving(0.10))))
+    with contextlib.redirect_stdout(io.StringIO()) as printed:
+        grown = latest.project_to_now(pd.DataFrame({DATE_COLUMN: list(many) + [end], CDN.debt_column: list(growing) + [growing.iloc[-1]]}),
+                                      {CDN.debt_column: many[-1]}, config, pd.DataFrame({CDN.debt_column: growing}))
+    check("... and goes on at its pace, not held level", not grown.attrs[latest.LEVEL_ATTR] and grown[CDN.debt_column].iloc[-1] > growing.iloc[-1] * 1.02
+          and "its pace over the year before" in printed.getvalue(), printed.getvalue())
     check("a debt at every level, gross or net, and nothing else, may be held level",
-          {key for key, kind in SERIES_KINDS.items() if kind.is_debt} == {"debt", "federal_debt", "net_debt", "market_debt", *(f"debt_{letter}" for letter in COMPONENT_LETTERS)},
+          {key for key, kind in SERIES_KINDS.items() if kind.is_debt} == {"debt", "federal_debt", "net_debt", "market_debt", "imf_debt", *(f"debt_{letter}" for letter in COMPONENT_LETTERS)},
           sorted(key for key, kind in SERIES_KINDS.items() if kind.is_debt))
     for by, level in ((0.10, True), (0.045, True), (0.035, False)):
         jumpy, swinging = moving(by), moving(by) * 3  # the same moves as a debt and as a GDP, which keeps its pace

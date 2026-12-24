@@ -88,6 +88,7 @@ DEFAULT_CASES = (
     # Its TTM changes, the balance a third curve (54.46).
     "ttm_pay",
     "in_rates",  # the Reserve Bank of India's figures, acknowledged in the second row (decision 264)
+    "cn_rates",  # China's Ministry of Finance's and the others', the same (decisions 271 and 272)
     "cmp_cpi_nl",  # the price indexes compared, rebased where the Netherlands' begins, after Start
 )
 # The comparison chart under its own -r, -p and --constant (batch 51.2), and the unit its amounts are exported in.
@@ -166,8 +167,10 @@ def check_chart(check, label: str, figure, config, key: str) -> None:
     rows = list(csv.reader(io.StringIO(export.delimited_bytes(data, ",").decode("utf-8-sig"))))
     # Batch 37.2: the subtitle drawn, then the version; alone under --no-ver, the rest of the data as it is.
     subtitle = getattr(figure, export._SUBTITLE_ATTR).get_text()
-    if key == "in":  # its case here holds the Reserve Bank's figures (decision 264)
-        subtitle += "; with figures of the Reserve Bank of India, as it published them"
+    subtitle += {  # their cases here hold the figures (decisions 264, 271 and 272)
+        "in": "; with figures of the Reserve Bank of India, as it published them",
+        "cn": "; with figures of China's Ministry of Finance, the World Bank, China's National Bureau of Statistics and the IMF",
+    }.get(key, "")
     check(f"{label}: the second row: the subtitle drawn, then the version", rows[1] == [f"{subtitle}; {version_text()}"], rows[1])
     plain = export.chart_data(figure, replace(config, version=False), key)
     check(f"{label}: under --no-ver the subtitle alone, the rest the same", plain == replace(data, subtitle=subtitle), plain.subtitle)
@@ -318,18 +321,34 @@ def check_compared_units(check, name: str) -> None:
 
 
 def check_acknowledged(check) -> None:
-    """India's chart of the Reserve Bank's figures or of none, and the comparison, by the curves they hold alone."""
+    """India's and China's charts of the Reserve Bank's or the ministry's figures or of none, and the comparison, by the curves they hold alone."""
     amounts, rates = "amounts", export.YIELD_AXIS
-    own = cli.parse_args(["--no-gui", "--na:in"])
+    india, ministry = "with figures of the Reserve Bank of India, as it published them", "with figures of China's Ministry of Finance"
+    local, debt = ministry, "with figures of China's Ministry of Finance, the World Bank and China's National Bureau of Statistics"
+    interest = "with figures of China's Ministry of Finance, China's National Bureau of Statistics and the IMF"
+
+    def said(key: str, names: list[str], axis: str, wanted: str) -> None:
+        found = export._acknowledged([(name, axis) for name in names], cli.parse_args(["--no-gui", f"--na:{key}"]), key)
+        check(f"{key}: the chart of {', '.join(names)}: {'acknowledged' if wanted else 'nothing to say'}", found == wanted, found)
+
     for names, axis, wanted in ((["10-Year Yield"], rates, True), (["Repo Rate"], rates, True), (["TTM Interest Paid / TTM GDP"], amounts, True), (["State Indian Public Debt"], amounts, True),
                                 (["Inflation (CPI, 12-month \u0394%)"], rates, False), (["Indian General Government Debt (face value)", "TTM Nominal GDP"], amounts, False)):
-        found = export._acknowledged([(name, axis) for name in names], own, "in")
-        check(f"India's chart of {', '.join(names)}: {'acknowledged' if wanted else 'nothing to say'}", (found == export.RBI_ACKNOWLEDGED) if wanted else found == "", found)
-    check("another nation's chart: nothing to say", export._acknowledged([("10-Year Yield", rates)], own, "kr") == "")
+        said("in", names, axis, india if wanted else "")
+    check("another nation's chart: nothing to say", export._acknowledged([("10-Year Yield", rates)], cli.parse_args(["--no-gui", "--na:in"]), "kr") == "")
+
+    def compared(code: str, measure: str, name: str, wanted: str) -> None:
+        found = export._acknowledged([(name, rates)], cli.parse_args(["--no-gui", f"--na:ca,{code}", f"--com:{measure}"]), "compare")
+        check(f"compared, {measure}, {name}: {'acknowledged' if wanted else 'nothing to say'}", found == wanted, found)
+
     for measure, name, wanted in (("10y", "India", True), ("mortgage", "India (new loans)", True), ("interest", "India", True), ("10y", "Canada", False), ("gdp", "India", False), ("inflation", "India", False)):
-        compared = cli.parse_args(["--no-gui", "--na:ca,in", f"--com:{measure}"])
-        found = export._acknowledged([(name, rates)], compared, "compare")
-        check(f"compared, {measure}, {name}: {'acknowledged' if wanted else 'nothing to say'}", (found == export.RBI_ACKNOWLEDGED) if wanted else found == "", found)
+        compared("in", measure, name, india if wanted else "")
+    # China's (decisions 271 and 272): each source named where its figures are.
+    for names, axis, wanted in ((["10-Year Yield"], rates, ministry), (["10Y\u22122Y Yield Spread"], rates, ministry), (["1-Year Loan Prime Rate"], rates, ""),
+                                (["Chinese General Government Debt (official) / TTM GDP"], amounts, debt), (["Chinese General Government Debt (IMF estimate)", "TTM Nominal GDP"], amounts, ""),
+                                (["Central Chinese Public Debt"], amounts, debt), (["Local Chinese Public Debt"], amounts, local), (["TTM Interest Paid"], amounts, interest)):
+        said("cn", names, axis, wanted)
+    for measure, name, wanted in (("10y", "China", ministry), ("debt", "China", debt), ("interest", "China", interest), ("gdp", "China", ""), ("inflation", "China", "")):
+        compared("cn", measure, name, wanted)
 
 
 def main(argv: list[str]) -> int:
@@ -368,7 +387,7 @@ def main(argv: list[str]) -> int:
         print("-- the comparison's amounts under its own -r, -p and --constant")
         for name in COMPARED_UNITS:
             check_compared_units(check, name)
-        print("-- the Reserve Bank of India acknowledged where its figures are, and not elsewhere (decision 264)")
+        print("-- the Reserve Bank of India and China's Ministry of Finance acknowledged where their figures are, and not elsewhere (decisions 264, 271 and 272)")
         check_acknowledged(check)
         print("-- the version in the saved data")
         check_version_saved(check)

@@ -69,6 +69,15 @@ in_data           India's readers (batch 14.3): FRED's series, the BIS's policy 
                   figures from their bake alone
 rbi_data          the Reserve Bank of India's pages, read by the bake alone (batch 14.3): no
                   drawing asks the Bank anything
+cn_data           China's readers (batch 14.3): FRED's series, the BIS's lending rate, the IMF's GDP,
+                  balance of payments and consumer prices, and from their bake alone the
+                  Ministry of Finance's figures and the World Bank's central debt
+mofcn_data        China's Ministry of Finance's pages, read by the bake alone (batch 14.3): no
+                  drawing asks the ministry anything
+qpsd_data         the World Bank's Quarterly Public Sector Debt database, read by the bake alone
+                  (batch 14.3): China's central government debt
+bake_asker        how a source the bake alone may ask is asked (batch 14.3): its requests spaced,
+                  counted, none after a refusal
 de_archive_data   baked German history: the Bundesbank's yield on public debt
                   securities before 1972 (rewritten by tools/bake_archives.py)
 uk_archive_data   baked UK history from the Bank of England's "A millennium of
@@ -100,7 +109,7 @@ hover             the hover read-out (batch 11.2): where each line runs on the p
 refresh           the automatic refresh (batch 11.3): whether each tick draws again
                   (within market hours always, outside them when a quote has
                   changed); the plain matplotlib windows' timer
-plotting         line drawing, draw_country, build_figure (no pyplot), COUNTRIES, run_cdn / run_us / run_uk / run_de / run_fr / run_pt / run_it / run_es / run_nl / run_fi / run_ie / run_dk / run_no / run_kr / run_in
+plotting         line drawing, draw_country, build_figure (no pyplot), COUNTRIES, run_cdn / run_us / run_uk / run_de / run_fr / run_pt / run_it / run_es / run_nl / run_fi / run_ie / run_dk / run_no / run_kr / run_in / run_cn
 compare           the comparison chart (batch 26, a prototype): one measure, a curve for
                   each nation, drawn by the nations' own drawers; CHARTS, the nations'
                   charts and it, as the front ends draw them (build_chart)
@@ -144,4 +153,4 @@ window is opened, so --no-gui and the web page never load tkinter.
 # build, in a commit of its own made before the push (the daily data job's commits leave it). It counts from 0 at
 # the first work on batch 11: its four pushes of 2026-10-27 made 6.4. Shown with the commit the program was
 # started from (version.version_text).
-__version__ = "10.11"
+__version__ = "10.12"

@@ -1,0 +1,25 @@
+# IMF, SDMX data service, dataflow IMF.STA,GFS_SOO, series CHN.S1313MIXED.G2M.G24_T.XDC.A: Interest payable, local governments, China, yuan; annual.
+# Every value the IMF gives, as ratesplot.cn_data reads it: each period dated by its last day.
+# Written by tools/bake_archives.py --only imf (ratesplot.bake), read by ratesplot.baked;
+# not edited by hand.
+date,value
+2002-12-31,0.0
+2003-12-31,860000000.0
+2004-12-31,1766110000.0
+2005-12-31,2981460000.0
+2006-12-31,3600000000.0
+2007-12-31,11702160000.0
+2008-12-31,12505000000.0
+2009-12-31,17058230000.0
+2010-12-31,33535560000.0
+2011-12-31,56412000000.0
+2012-12-31,57533000000.0
+2013-12-31,74080120000.0
+2014-12-31,98310060000.0
+2015-12-31,70771110000.0
+2016-12-31,173723220000.0
+2017-12-31,251965870000.0
+2018-12-31,326405430000.0
+2019-12-31,389653130000.0
+2020-12-31,429851350000.0
+2021-12-31,460393460000.0

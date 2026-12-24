@@ -62,6 +62,12 @@ None of its own: it has the 10-year alone, so there is no pair. Its 10-year over
 
 Each breaks where either term has no figure: every one in 2005-04 to 2008-03 and 2011-07 to 2013-03. It ends with the last Handbook's month, 2026-06.
 
+## China
+
+10y–2y ticked at the start; 10y–3m, 30y–10y, 2y–3m, 5y–2y, 30y–2y and 10y–5y offered (no 20-year). The Ministry of Finance's yields, daily from 2006-03-01, every term on every day: 10y–2y at 0.42 points on 2026-12-24, 0.61 on average.
+
+10y–2y was below zero on ten days, in June 2013 and in May and June 2017, by 0.05 at most; 10y–3m by 1.51 on 2013-06-21, when money ran short. Every pair breaks from 2020-01-23 to 2020-02-03, a holiday of eleven days, as the yields do. There are no quotes during the day for China: each spread ends at the last day the program holds.
+
 ## How the program keeps these figures
 
 Each source's figures are kept in the program as the source published them. A job on GitHub asks every live source each day and adds the new figures; a revision of older ones waits for review before it is taken. When a chart is drawn, the program takes only the newest figures from each source and draws the older ones from what it holds: those from 24 months before the last figure it holds where the source revises its figures (GDP, debt, interest, population and the mortgage rates from surveys), from two months before where it doesn't (the yields, and the rates that are set or traded). If a source doesn't answer, the chart is drawn from what the program holds, with a warning naming the source and its last date. Statistics Canada is checked once a day: on a day it doesn't answer, it is asked nothing more until the next day in Ottawa, and where another source publishes the same figures (the consumer price index at the Bank of Canada, GDP in the IMF's copy at FRED, interest, consolidated and federal, at the IMF itself), that source's newer figures follow Statistics Canada's last, and the warning names them. The sources that have stopped (Statistics Canada's old tables, Historical Statistics of Canada, the Bank of Canada's historical tables, the Bank of England's dataset, and the series the Federal Reserve, the Bundesbank and the ECB no longer update) are kept as they were last published, and asked nothing.

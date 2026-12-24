@@ -50,7 +50,16 @@ Offline, in seconds:
   estimate left out; nothing asked while nothing is due; a new edition of the
   Handbook asked for on a Monday from July on; a refusal ending the run and
   failing the series asked for, a cell that is not a figure failing its table
-  alone, their files left as they were.
+  alone, their files left as they were;
+* the bake of China's Ministry of Finance (``bake.bake_mofcn_history``, decisions
+  271 and 272), on made-up pages: the curve's history in requests of a year at
+  most, then one request a day, and none for a curve not out yet; six requests a
+  run at most; a new release or note asked for on a Monday once it may be out,
+  found by its title; an amount that doesn't add up, a cell that is no yield and
+  the release of another month refused; an old page that doesn't answer left for
+  the next run; a refusal ending the run, every file as it was;
+* the World Bank's (``bake.bake_qpsd_history``): asked for only on a Monday once a
+  quarter may be out, a quarter without a figure left out, another series refused.
 
 The live checks: ``tools/check_sources.py`` draws through the bake and its
 recent part; ``tools/check_drawn_values.py`` checks every drawn value against
@@ -69,11 +78,14 @@ from __future__ import annotations
 import contextlib
 import csv
 import io
+import json
+import re
 import sys
 import tempfile
 import threading
 import time
 import zipfile
+from functools import partial
 from pathlib import Path
 from typing import Callable
 
@@ -83,7 +95,7 @@ import requests
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from ratesplot import au_data, bake, baked, bis_data, cdn_data, config, de_data, dk_data, euro_data, http, imf_data, in_data, jp_data, latest, metals, no_data, payments, rates, rbi_data, uk_data, us_data  # noqa: E402
+from ratesplot import au_data, bake, bake_asker, baked, bis_data, cdn_data, cn_data, config, de_data, dk_data, euro_data, http, imf_data, in_data, jp_data, latest, metals, mofcn_data, no_data, payments, qpsd_data, rates, rbi_data, uk_data, us_data  # noqa: E402
 from ratesplot.config import DATE_COLUMN  # noqa: E402
 
 RESULTS: list[bool] = []
@@ -138,6 +150,8 @@ def check_files() -> None:
         ("ABS spreadsheets", au_data.ABS_SHEETS_SOURCE, bake.absxl_baked_codes()),
         ("Frankfurter", metals.FRANKFURTER_BAKED_SOURCE, bake.frankfurter_baked_codes()),
         ("World Bank", metals.WORLD_BANK_BAKED_SOURCE, bake.worldbank_baked_codes()),
+        ("Ministry of Finance of China", cn_data.MOFCN_BAKED_SOURCE, bake.mofcn_baked_codes()),
+        ("World Bank (debt statistics)", cn_data.QPSD_BAKED_SOURCE, bake.qpsd_baked_codes()),
         ("U.S. Geological Survey", metals.USGS_BAKED_SOURCE, bake.usgs_baked_codes()),
     ):
         found = {path.stem for path in (baked.DATA_FOLDER / source).glob("*.csv")}
@@ -714,11 +728,11 @@ def check_rbi(folder: Path) -> None:
     def files() -> dict[str, str]:
         return {path.name: path.read_text(encoding="utf-8") for path in sorted((folder / "rbi_made_up" / "rbi").glob("*.csv"))}
 
-    kept = baked.DATA_FOLDER, rbi_data.pdf_text, rbi_data.time.monotonic
+    kept = baked.DATA_FOLDER, rbi_data.pdf_text
     try:
         baked.DATA_FOLDER = folder / "rbi_made_up"
         rbi_data.pdf_text = lambda content: content.removeprefix(b"%PDF").decode()
-        rbi_data.time = type("Clock", (), {"monotonic": staticmethod(lambda: clock[0]), "sleep": staticmethod(lambda _seconds: None)})
+        bake_asker.time = type("Clock", (), {"monotonic": staticmethod(lambda: clock[0]), "sleep": staticmethod(lambda _seconds: None)})
         runs = []
         while not runs or runs[-1][1]:
             runs.append(run())
@@ -726,7 +740,7 @@ def check_rbi(folder: Path) -> None:
         check("the Reserve Bank of India's first bake: six requests a run at most, the rest left for the next, then nothing due",
               counts == [6, 6, 6, 3, 0] and all("left for the next run" in said for _made, _asked, said in runs[:3]) and "nothing due" in runs[-1][2]
               and all(result.written for made, _asked, _said in runs for result in made), counts)
-        check("... eight seconds between two requests", len(waits) == sum(counts) - 4 and min(waits) >= rbi_data.SPACING_SECONDS == 8, (len(waits), min(waits)))
+        check("... eight seconds between two requests", len(waits) == sum(counts) - 4 and min(waits) >= bake_asker.SPACING_SECONDS == 8, (len(waits), min(waits)))
         asked = [url for _made, run_asked, _said in runs for url in run_asked]
         check("... each page once, but the Handbook's list", sorted(url for url in asked if asked.count(url) > 1) == [rbi_data.HANDBOOK_LIST] * 2, len(asked))
         read = {code: baked.read_series("rbi", code) for code in in_data.RBI_SERIES_READ}
@@ -779,8 +793,8 @@ def check_rbi(folder: Path) -> None:
         check("a cell that is not a figure: its table fails, alone, its file left as it was", list(failed) == [states] and "12 345 p" in failed[states]
               and files()[f"{states}.csv"] == before[f"{states}.csv"], failed)
     finally:
-        baked.DATA_FOLDER, rbi_data.pdf_text = kept[:2]
-        rbi_data.time = time
+        baked.DATA_FOLDER, rbi_data.pdf_text = kept
+        bake_asker.time = time
         baked.forget_read_files()
 
     # Asked as it is: one request, a refusal known by its status; the Bank's site itself is not asked by any check.
@@ -809,6 +823,223 @@ def check_rbi(folder: Path) -> None:
           outcomes == {418: ("SourceRefused", 1), 403: ("SourceRefused", 1), 503: ("HTTPError", 1)}, outcomes)
 
 
+class _ChinasMinistry:
+    """China's Ministry of Finance's pages, made up in its layout: the curve's workbook, the lists, the releases, the notes, 2017's tables."""
+
+    ACCOUNTS = "http://yss.mof.gov.cn/2026zyjs/"
+
+    def __init__(self) -> None:
+        self.asked: list[str] = []
+        self.refuses_from: int | None = None
+        self.odd_yield = self.odd_sum = False
+        self.silent: set[str] = set()  # the addresses that answer 502
+        self.listed = {pd.Timestamp("2026-12-31"): "202701/t20270126_1.htm"}  # the releases newer than those known
+
+    @staticmethod
+    def yield_of(term: int, day: pd.Timestamp) -> float:
+        return round(1 + term / 5 + day.month / 100 + (day.year - 2006) / 10, 2)
+
+    @staticmethod
+    def debt_of(quarter: pd.Timestamp) -> tuple[int, int]:
+        """General and special debt at a quarter's end, 10^8 yuan."""
+        return 100_000 + 10 * (quarter.year - 2016) + quarter.month, 200_000 + 100 * (quarter.year - 2016) + quarter.month
+
+    def curve(self, first: pd.Timestamp, last: pd.Timestamp) -> bytes:
+        from openpyxl import Workbook
+
+        book, content = Workbook(), io.BytesIO()
+        sheet = book.active
+        sheet.append(list(mofcn_data._CURVE_HEADER))
+        for day in pd.bdate_range(first, last)[::-1]:
+            sheet.append([f"{day:%Y-%m-%d}", *(f"{self.yield_of(term, day):.2f}" for term in range(9))])
+        if self.odd_yield:
+            sheet.cell(row=2, column=5).value = "--"
+        book.save(content)
+        return content.getvalue()
+
+    def release(self, quarter: pd.Timestamp) -> bytes:
+        general, special = self.debt_of(quarter)
+        month = "" if quarter.month == 12 else f"{quarter.month}月"
+        # Its figures cut by spaces and tags, as the ministry's are, and a note's mark in it.
+        return (f"<html><script>var x='截至';</script><p>截至{quarter.year}年{month}末，全国地方政府债务余额<b>{general + special + 9 * self.odd_sum} </b>亿元[①]。"
+                f"其中，一般债务{str(general)[:3]} {str(general)[3:]}亿元，专项债务{special}亿元；政府债务</p></html>").encode()
+
+    @staticmethod
+    def note(year: int) -> bytes:
+        return f"<h2>关于{year}年地方政府专项债务余额决算的说明</h2><p>专项债务还本额9亿元，付息支出{year - 1000}.25亿元。</p>".encode()
+
+    @staticmethod
+    def table(kind: str) -> bytes:
+        rows = [(f"一、2016年末地方政府{kind}债务余额实际数", "", "1000.50"), (f"二、2017年末地方政府{kind}债务余额限额", "5000.00", ""),
+                (f"三、2017年地方政府{kind}债务发行额", "", "300.25"), (f"四、2017年地方政府{kind}债务还本额", "", "100.00"),
+                (f"五、2017年末地方政府{kind}债务余额实际数", "", "1200.75")]
+        return ("<table>" + "".join("<tr>" + "".join(f"<td><span>{cell}</span></td>" for cell in row) + "</tr>" for row in rows) + "</table>").encode()
+
+    def get(self, url: str) -> bytes:
+        self.asked.append(url)
+        if self.refuses_from is not None and len(self.asked) >= self.refuses_from:
+            raise http.SourceRefused("China's Ministry of Finance refused the request (403)")
+        if url in self.silent:
+            raise requests.HTTPError("502 Server Error: Bad Gateway")
+        if "yield.chinabond.com.cn" in url:
+            first, last = (pd.Timestamp(day) for day in re.findall(r"\d{4}-\d\d-\d\d", url)[:2])
+            assert (last - first).days < 365, url
+            return self.curve(first, last)
+        by_url: dict[str, Callable[[], bytes]] = {
+            config.MOFCN_RELEASES_URL: lambda: "".join(
+                f'<a href="./{address}">{quarter.year}年{"" if quarter.month == 12 else f"{quarter.month}月"}地方政府债券发行和债务余额情况</a><a href="./x.htm">地方政府债券信息</a>'
+                for quarter, address in self.listed.items()).encode(),
+            config.MOFCN_BUDGET_URL: lambda: f'<a href="{self.ACCOUNTS}">2026年全国财政决算</a>'.encode(),
+            self.ACCOUNTS: lambda: '<a href="./202707/n.htm">关于2026年地方政府专项债务余额决算的说明</a>'.encode(),
+            self.ACCOUNTS + "202707/n.htm": lambda: self.note(2026),
+            **{address: partial(self.table, kind) for kind, address in mofcn_data.YEAR_END_2016_TABLES.items()},
+            **{address: partial(self.note, year) for year, address in mofcn_data.OLDER_NOTES.items()},
+            **{address: partial(self.release, quarter) for quarter, address in mofcn_data.OLDER_RELEASES.items()},
+            **{config.MOFCN_RELEASES_URL + address: partial(self.release, quarter) for quarter, address in self.listed.items()},
+        }
+        return by_url[url]()
+
+
+def check_mofcn(folder: Path) -> None:
+    """The bake of China's Ministry of Finance's figures, and the World Bank's debt, on made-up answers."""
+    ministry, waits, clock = _ChinasMinistry(), [], [0.0]
+    curve, debt, interest = tuple(cn_data.MOFCN_YIELD_SERIES.values()), cn_data.MOFCN_LOCAL_DEBT, cn_data.MOFCN_SPECIAL_INTEREST
+
+    def run(when: str, *, whole: bool = False) -> tuple[list[bake.SeriesBake], list[str], str]:
+        """One run of the bake at ``when`` (UTC) on made-up pages, its clock moved by its own waits alone."""
+        ministry.asked.clear()
+        baked.forget_read_files()
+        said = io.StringIO()
+        ask = mofcn_data.Asker(get=ministry.get, pause=lambda seconds: (waits.append(seconds), clock.__setitem__(0, clock[0] + seconds)),
+                               requests_a_run=mofcn_data.HISTORY_REQUESTS if whole else bake_asker.REQUESTS_A_RUN)
+        with contextlib.redirect_stdout(said):
+            made = bake.bake_mofcn_history(ask=ask, now=pd.Timestamp(when, tz="UTC"))
+        baked.forget_read_files()
+        return made, list(ministry.asked), said.getvalue()
+
+    def files() -> dict[str, str]:
+        return {path.name: path.read_text(encoding="utf-8") for path in sorted((folder / "mofcn_made_up" / "mofcn").glob("*.csv"))}
+
+    def errors(made: list[bake.SeriesBake]) -> dict[str, str]:
+        return {result.code: result.error for result in made if result.error}
+
+    kept = baked.DATA_FOLDER
+    try:
+        baked.DATA_FOLDER = folder / "mofcn_made_up"
+        bake_asker.time = type("Clock", (), {"monotonic": staticmethod(lambda: clock[0]), "sleep": staticmethod(lambda _seconds: None)})
+        made, asked, _said = run("2026-12-23 09:00", whole=True)  # a Wednesday, 17:00 in Beijing: the day before's the last
+        check("China's ministry's curve, its first bake: whole, in requests of a year at most, eight seconds apart, nothing else asked for",
+              len(asked) == 21 <= mofcn_data.HISTORY_REQUESTS and all("yield.chinabond.com.cn" in url for url in asked) and [result.code for result in made] == list(curve)
+              and all(result.written for result in made) and len(waits) == 20 and min(waits) >= bake_asker.SPACING_SECONDS == 8, (len(asked), len(waits)))
+        days = pd.bdate_range("2006-03-01", "2026-12-22")
+        wrong = [code for term, code in enumerate(curve) if not (held := baked.read_series("mofcn", code)).index.equals(days)
+                 or list(held) != [ministry.yield_of(term, day) for day in days]]
+        check("... each term's yield on every day, by its own column", not wrong, wrong)
+        made, asked, _said = run("2026-12-23 09:59")
+        check("... not asked again before the day's curve is out (18:00 in Beijing); the older pages, six requests a run", len(asked) == 6
+              and not any("chinabond" in url for url in asked) and {result.code for result in made} == {interest}, asked)
+        _made, asked, _said = run("2026-12-23 10:00")
+        check("... after it, one request, from two weeks before the bake's last day", "2026-12-08" in asked[0] and "2026-12-23" in asked[0] and len(asked) == 6
+              and sum("chinabond" in url for url in asked) == 1 and baked.read_series("mofcn", curve[0]).index[-1] == pd.Timestamp("2026-12-23"), asked)
+
+        slow = mofcn_data.OLDER_RELEASES[pd.Timestamp("2024-03-31")]
+        ministry.silent = {slow}
+        runs, all_asked = 0, []
+        while runs < 12:
+            made, asked, said = run("2026-12-23 11:00")
+            runs, all_asked = runs + 1, all_asked + asked
+            if errors(made) or asked == [slow]:
+                break
+        held = {code: baked.read_series("mofcn", code) for code in (debt, interest)}
+        check("... the older releases, notes and tables each read once, over the runs it takes; one that does not answer left, no failure, asked again by the next",
+              not errors(made) and asked == [slow] and "did not answer" in said and all(all_asked.count(url) == 1 for url in set(all_asked) - {slow})
+              and len(held[debt]) == len(mofcn_data.OLDER_RELEASES) and len(held[interest]) == len(mofcn_data.OLDER_NOTES), (runs, len(held[debt]), len(held[interest])))
+        ministry.silent = set()
+        run("2026-12-23 11:00")
+        held = {code: baked.read_series("mofcn", code) for code in (debt, interest)}
+        check("... a release's balance, general and special debt together, 10^8 yuan as yuan; the end of 2016 the two tables' first lines",
+              held[debt].to_dict() == {mofcn_data.YEAR_END_2016: 2001.0e8, **{quarter: float(sum(ministry.debt_of(quarter))) * 1e8 for quarter in mofcn_data.OLDER_RELEASES}}, len(held[debt]))
+        check("... a year's interest on special debt", held[interest].to_dict() == {pd.Timestamp(year, 12, 31): (year - 1000 + 0.25) * 1e8 for year in mofcn_data.OLDER_NOTES}, held[interest].to_dict())
+        before = files()
+        check("... every file names the ministry as its source, in both languages", len(before) == len(cn_data.MOFCN_SERIES_READ)
+              and all("# Source: Ministry of Finance of the People's Republic of China (中华人民共和国财政部)" in text for text in before.values()), len(before))
+
+        def other_than_curve(when: str) -> list[str]:
+            return [url for url in run(when)[1] if "chinabond" not in url]
+
+        check("a new release: not looked for before three weeks after the quarter, nor but on a Monday", not other_than_curve("2027-01-18 03:00") and not other_than_curve("2027-01-26 03:00"))
+        listed, ministry.listed = ministry.listed, {}
+        made, asked, said = run("2027-01-25 03:00")
+        check("... not in the ministry's list yet: said, no failure", asked == [config.MOFCN_RELEASES_URL] and not errors(made) and "2026-12 is not out" in said, (asked, said))
+        ministry.listed = listed
+        looked = other_than_curve("2027-02-01 03:00")
+        check("... found in it by its title, on the next Monday", looked == [config.MOFCN_RELEASES_URL, config.MOFCN_RELEASES_URL + listed[pd.Timestamp("2026-12-31")]]
+              and baked.read_series("mofcn", debt).index[-1] == pd.Timestamp("2026-12-31"), looked)
+        ministry.listed = {}  # the next release never out here
+        check("a year's note: not looked for before July", ministry.ACCOUNTS not in run("2027-06-28 03:00")[1])
+        made, asked, _said = run("2027-07-05 03:00")
+        check("... then on a Monday, the budget department's page, the list of the accounts, the note, by their titles",
+              asked[-3:] == [config.MOFCN_BUDGET_URL, ministry.ACCOUNTS, ministry.ACCOUNTS + "202707/n.htm"] and not errors(made)
+              and baked.read_series("mofcn", interest).index[-1] == pd.Timestamp("2026-12-31"), asked)
+
+        before = files()
+        ministry.odd_yield = True
+        made, _asked, _said = run("2027-07-06 03:00")
+        check("a cell that is no yield: the curve's nine files fail, left as they were", set(errors(made)) == set(curve) and "not a day and nine yields" in made[0].error and files() == before, errors(made))
+        ministry.odd_yield, ministry.odd_sum, ministry.listed = False, True, {pd.Timestamp("2027-03-31"): "202704/t.htm"}
+        made, _asked, _said = run("2027-07-12 03:00")
+        check("a release whose two debts don't add up to its total: refused, its file as it was", set(errors(made)) == {debt} and "don't add up" in errors(made)[debt] and files()[f"{debt}.csv"] == before[f"{debt}.csv"], errors(made))
+        ministry.odd_sum, page = False, ministry.release(pd.Timestamp("2027-02-28"))
+        try:
+            mofcn_data.parse_local_debt(page, pd.Timestamp("2027-03-31"))
+            wrong = "read"
+        except ValueError as exc:
+            wrong = str(exc)
+        check("... the release of another month refused", "expected the release of 2027-03" in wrong, wrong)
+        before, ministry.refuses_from = files(), 1
+        made, asked, said = run("2027-07-19 03:00")
+        check("a refusal ends the run: one request, every file as it was, the series asked for failing, saying what to do", len(asked) == 1 and files() == before
+              and set(errors(made)) == set(curve) and all("take 'mofcn' out of tools/rebake.py's LIVE_BAKES" in text for text in errors(made).values()), (asked, errors(made)))
+    finally:
+        baked.DATA_FOLDER, bake_asker.time = kept, time
+        baked.forget_read_files()
+
+    # The World Bank's.
+    code = cn_data.CENTRAL_DEBT_CODE
+    country, series = code.split(".", 1)
+    answers = {"YR2025Q4": 41.0e12, "YR2026Q2": None, "YR2026Q1": 42.0e12}
+
+    def answer(of: str = series) -> bytes:
+        return json.dumps({"page": 1, "pages": 1, "source": {"data": [
+            {"variable": [{"concept": "Country", "id": country}, {"concept": "Series", "id": of}, {"concept": "Time", "id": time_of}], "value": value}
+            for time_of, value in answers.items()]}}).encode()
+
+    asked, real = [], http.qpsd_get
+    kept = baked.DATA_FOLDER
+    try:
+        baked.DATA_FOLDER = folder / "qpsd_made_up"
+        qpsd_data.qpsd_get = lambda url: (asked.append(url), type("Answer", (), {"content": answer()}))[1]
+        counts = []
+        for day in ("2026-12-23", "2026-10-07", "2026-10-12", "2026-10-13"):  # nothing baked; a Wednesday; a Monday past the 100 days; a Tuesday
+            baked.forget_read_files()
+            with contextlib.redirect_stdout(io.StringIO()):
+                bake.bake_qpsd_history(today=pd.Timestamp(day))
+            counts.append(len(asked))
+        baked.forget_read_files()
+        check("the World Bank's debt of China's central government: whole with nothing baked, then only on a Monday, 100 days after the quarter it lacks",
+              counts == [1, 1, 2, 2] and baked.read_series("qpsd", code).to_dict() == {pd.Timestamp("2025-12-31"): 41.0e12, pd.Timestamp("2026-03-31"): 42.0e12}, counts)
+        try:
+            qpsd_data.parse_qpsd(answer("DP.DOD.DECT.CR.GG"), code)
+            wrong = "read"
+        except ValueError as exc:
+            wrong = str(exc)
+        check("... another series refused; its file names the World Bank and its licence", "expected the World Bank's" in wrong
+              and "CC BY 4.0" in baked.data_file("qpsd", code).read_text(encoding="utf-8"), wrong)
+    finally:
+        baked.DATA_FOLDER, qpsd_data.qpsd_get = kept, real
+        baked.forget_read_files()
+
+
 def main() -> int:
     check_files()
     check_stopped_declared()
@@ -818,6 +1049,7 @@ def main() -> int:
         check_join(Path(temporary))
         check_bis_bulk(Path(temporary))
         check_rbi(Path(temporary))
+        check_mofcn(Path(temporary))
     check_report()
     passed = sum(RESULTS)
     print(f"[baked] {passed} of {len(RESULTS)} checks passed")

@@ -1044,6 +1044,44 @@ CASES: dict[str, list[str]] = {
     "cmp_interest_in": ["--na:ca,us,kr,in", "--com:interest", "--compare-relative", "-l", "-s:1990"],
     "cmp_mort_in": ["--na:ca,us,no,in", "--com:mortgage", "-l", "-s:2015"],
     "cmp_10y2y_in": ["--na:ca,us,in", "--com:10y-2y", "-l", "-s:1996"],
+    # Batch 14.3, decisions 271 and 272: China, on readers of its own (cn_data), the last of the nations: the factory settings;
+    # everything from 1992; its lending rate and no overnight rate; its amounts under each measure, the interest the general
+    # budgets' alone before 2018; the IMF's estimate beside the official debt and alone; central and local government; every
+    # yield term, daily; those less later inflation, which end; its limits; its prices from 1986; the balance of payments in
+    # yuan; the yuan as a master currency, against the others and compared; left off the policy rates; all eighteen nations.
+    "cn_default": ["--na:cn", "-s:2025"],
+    "cn1992_l": ["--gdp", "--debt", "--interest", "--yield", "--na:cn", "-s:1992", "-l"],
+    "cn_rates": ["--na:cn", "--gdp", "--debt", "--interest", "--yield", "--policy:target,market", "--inf", "-l", "-s:2006"],
+    "cn_policy1996": ["--na:cn", "--policy", "-l", "-s:1996"],
+    "cn_r2005": ["--no-label", "--gdp", "--debt", "--interest", "--yield", "--na:cn", "-r", "-s:2005"],
+    "cn_p2016_daily": ["--gdp", "--debt", "--na:cn", "-p", "--daily", "-l", "-s:2016"],
+    "cn_imf": ["--na:cn", "--debt", "--agg:gross,imf", "--gdp", "-l", "-s:1995"],
+    "cn_imf_r": ["--no-label", "--na:cn", "--debt", "--agg:imf", "-r", "-s:1995"],
+    "cn_lv": ["--na:cn", "--d:fm", "-i", "-s:2002", "-l"],
+    "cn_lv_m_r": ["--no-label", "--na:cn", "--d:m", "-i", "-r", "-s:2016"],
+    "cn_reg": ["--no-label", "--gdp", "--debt", "--interest", "--na:cn", "--reg", "-s:2005"],
+    "cn_ttm": ["--gdp", "--debt", "--interest", "--na:cn", "--ttm", "-l", "-s:2006"],
+    "cn_nat": ["--no-label", "--gdp", "--debt", "--interest", "--yield", "--na:cn", "--cn:max:6", "--cn:top:200t", "-s:2005"],
+    "cn_inf_cpi1986": ["--na:cn", "--inf", "--cpi", "-l", "-s:1986"],
+    "cn_pop": ["--na:cn", "--pop", "-l", "--reg", "-s:1960"],
+    "cn_constant": ["--gdp", "--debt", "--interest", "--na:cn", "--constant", "-p", "-l", "-s:2005"],
+    "cn_pay2005": ["--na:cn", "--pay", "-l", "-s:2005"],
+    "cn_pay_trade_r": ["--na:cn", "--pay:trade", "-r", "-l", "-s:2005"],
+    "cn_master": ["--no-label", "--gdp", "--debt", "--na:us,cn", "--master:cny", "-s:2005"],
+    "cn_master_usd": ["--gdp", "--debt", "--interest", "--na:us,cn", "--master:usd", "-l", "-s:2005"],
+    "cn_fx": ["--na:ca,us,in,cn", "--fx", "--no-gdp", "--no-debt", "--no-interest", "-l", "-s:1981"],
+    "cn_y_all": ["--na:cn", "--y:3m,6m,1,2,3,5,7,10,30", "-l", "-s:2006"],
+    "cn_less": ["--na:cn", "--y:10,i5,i7,i10,t10", "-l", "-s:2006"],
+    "cn_spreads": ["--na:cn", "--y:2,10", "--sp:10-2,30-10", "-l", "-s:2006"],
+    "all18": ["--gdp", "--debt", "--interest", "--yield", "--na:ca,us,gb,de,fr,pt,it,es,nl,jp,au,fi,ie,dk,no,kr,in,cn", "--com:10y", "-l", "-s:2010"],
+    "cmp_cn": ["--na:ca,us,in,cn", "--com:10y", "-l", "-s:2006"],
+    "cmp_debt_r_cn": ["--na:ca,us,in,cn", "--com:debt", "--compare-relative", "-l", "-s:2000"],
+    "cmp_interest_cn": ["--na:ca,us,in,cn", "--com:interest", "--compare-relative", "-l", "-s:2000"],
+    "cmp_i10_cn": ["--na:ca,us,cn", "--com:i10", "-l", "-s:2006"],
+    "cmp_policy_cn": ["--na:us,in,cn", "--com:policy", "-l", "-s:1996"],
+    "cmp_density_cn": ["--na:nl,in,cn", "--com:density", "-l", "-s:1960"],
+    "cmp_fx_base_cn": ["--na:ca,us,in", "--com:fx", "--base:cn", "-l", "-s:2005"],
+    "cmp_10y2y_cn": ["--na:ca,us,cn", "--com:10y-2y", "-l", "-s:2006"],
 }
 
 

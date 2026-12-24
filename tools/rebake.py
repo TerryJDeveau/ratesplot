@@ -89,6 +89,8 @@ from ratesplot.bake import (  # noqa: E402
     bake_imf_history,
     bake_mof_history,
     bake_rba_history,
+    bake_mofcn_history,
+    bake_qpsd_history,
     bake_rbi_history,
     bake_ons_history,
     bake_bis_history,
@@ -127,6 +129,12 @@ LIVE_BAKES = {
     # The Reserve Bank of India's pages (decision 264): what is due, six requests a run at most; no drawing asks it. If it
     # refuses (418, 403), the run is marked failed: take this line out, since a refusal is a no.
     "rbi": ("Reserve Bank of India", bake_rbi_history),
+    # China's Ministry of Finance's (decisions 271 and 272): its yield curve since the bake's last day, one request a run, and
+    # its pages of local debt when due, six requests a run in all at most; no drawing asks it. If it refuses, the same: take
+    # this line out.
+    "mofcn": ("China's Ministry of Finance", bake_mofcn_history),
+    # The World Bank's debt statistics (decision 272), when a quarter may be new; no drawing asks for them.
+    "qpsd": ("World Bank debt statistics", bake_qpsd_history),
     # Australia (batch 14.3): the Reserve Bank's tables, the ABS's data API and its spreadsheets; the Reserve
     # Bank's old .xls history (rbahist) no longer changes and is not baked here.
     "rba": ("Reserve Bank of Australia", bake_rba_history),

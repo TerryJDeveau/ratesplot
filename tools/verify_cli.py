@@ -564,6 +564,20 @@ CASES: list[list[str]] = [
     ["--na:us,in", "--us:top:INR3000t"], ["--na:in", "--ind:top:\u20b9500t"], ["--na:in", "--ind:top:USD5t"], ["--india:max:9"],
     ["--na:in,kr", "--ind:max:9", "--kr:max:6"], ["--na:in", "--ind:d:fp"], ["--na:in", "--ind:d:m"], ["--na:in", "--ind:mo:new"], ["--mo:new"],
     ["--na:in", "--ind:y:1,2,3,5,7,10,20,30"], ["--na:in", "--ind:y:6m"], ["--na:in", "--ind:sp:10-2,30-2"], ["--na:in", "--ind:y:t5,t30,i20"],
+    # Batch 14.3, decisions 271 and 272: China: --nations:cn (or chn), --cn: and --chn:, its prefixes alone; its two levels (f
+    # and m) and one it lacks (p); its yield terms, those less later inflation, and what it lacks (20, t10, i30); its lending
+    # rate, no overnight rate, no mortgage rate; its two aggregate debts, the official one and the IMF's estimate (imf), one
+    # it lacks (net), and imf for a nation without it; the yuan as the master and in a limit by its code and its sign; the
+    # comparison and a base with it, all eighteen nations; "--china:max:6" names no nation.
+    ["--na:cn"], ["--na:chn"], ["--na:ca,us,gb,de,fr,pt,it,es,nl,jp,au,fi,ie,dk,no,kr,in,cn"], ["--na:cn", "--cn:max:6"], ["--na:cn", "--chn:max:6"],
+    ["--cn"], ["--chn"], ["--na:cn", "--cn:d:f"], ["--na:cn", "--cn:d:fm"], ["--na:cn", "--d:m"], ["--na:cn", "--cn:d:p"], ["--na:cn", "--cn:y:3m,6m,1,2,3,5,7,10,30"],
+    ["--na:cn", "--cn:y:20"], ["--na:cn", "--cn:y:10,i5,i7,i10"], ["--na:cn", "--cn:y:t10"], ["--na:cn", "--cn:y:i30"], ["--na:cn", "--y:t10,i30"],
+    ["--na:cn", "--po:target,market"], ["--na:cn", "--cn:po:target"], ["--na:cn", "--mo"], ["--na:cn", "--cn:mo:var"], ["--na:cn", "--cpi:sa"],
+    ["--na:cn", "--agg:imf"], ["--na:cn", "--agg:gross,imf"], ["--na:cn", "--cn:agg:imf"], ["--na:cn", "--cn:agg:net"], ["--na:us,cn", "--us:agg:imf"], ["--agg:imf"],
+    ["--na:gb,jp,cn", "--agg:gross,net,market,imf"], ["--na:cn", "--cn:sp:10-2,30-10"], ["--na:cn", "--sp"], ["--na:us,cn", "--com:policy"],
+    ["--na:ca,us,in,cn", "--com:debt", "--compare-relative"], ["--na:us,cn", "--com", "--base:cn"], ["--na:us,cn", "--fx"], ["--na:us,cn", "--master:cny"],
+    ["--na:us,cn", "--master:cn\u00a5"], ["--na:us,cn", "--master:\u00a5"], ["--na:us,cn", "--us:top:CNY300t"], ["--na:cn", "--cn:top:cn\u00a5200t"],
+    ["--na:cn", "--cn:top:\u00a5200t"], ["--na:cn", "--cn:top:USD20t"], ["--china:max:6"],
 ]
 
 

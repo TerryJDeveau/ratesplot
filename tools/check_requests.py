@@ -53,7 +53,8 @@ error it names (400) raised with its message, the key taken out; a 429 is FRED n
 nothing more in the drawing. Without a key, Akamai's refusal of the graph CSV (a 403 from
 ``AkamaiGHost``) is a bot check: FRED asked nothing more in the drawing. With FRED not asked (the
 web page, ``http.ask_fred_live``): nothing asked, a series not baked refused. The daily bake read from GitHub in its
-place (9.48): the newer of it and the program's own file, that file with a warning where GitHub fails.
+place (9.48): the newer of it and the program's own file, that file with a warning where GitHub fails. The same for the
+series no drawing may ask their source for (decision 271), and only where the program's own file may be behind.
 The rest of these checks read FRED's graph CSV, the machine's own key (Terry's on Buddug) set aside.
 
 Then the U.S. Treasury's daily debt (54.32): the server answering 503, the days the daily job baked drawn in its place,
@@ -90,6 +91,7 @@ import io
 import json
 import os
 import pickle
+import re
 import shutil
 import socket
 import struct
@@ -108,7 +110,7 @@ sys.path.insert(0, str(ROOT))
 import pandas as pd  # noqa: E402
 
 import temp_folders  # noqa: E402
-from ratesplot import baked, cdn_data, cli, config, de_data, http, latest, plotting, rates, us_data  # noqa: E402
+from ratesplot import baked, cdn_data, cli, cn_data, config, de_data, http, in_data, latest, plotting, rates, us_data  # noqa: E402
 
 RESULTS: list[bool] = []
 API_TEST_KEY = "test-key-5420"
@@ -654,6 +656,54 @@ def check_published_bake(server: Server) -> None:
         http.PUBLISHED_BAKE_URL, http.PUBLISHED_BAKE_TIMEOUT_SECONDS = address, limit
 
 
+def check_newest_bake(server: Server) -> None:
+    """Decision 271: a series no drawing may ask its source for (China's yields, India's repo rate and housing loans) read from GitHub as the daily job last baked it, where the bake may be behind, by any drawing; the program's own file where it isn't, where the chart ends before, and where GitHub fails."""
+    address, now = http.PUBLISHED_BAKE_URL, pd.Timestamp.now(tz="UTC").tz_localize(None).normalize()
+    readers = {
+        ("mofcn", "YIELD.10Y"): (lambda: cn_data.mofcn_series("YIELD.10Y"), pd.Timedelta(days=2)),
+        ("rbi", in_data.RBI_REPO_RATE): (lambda: in_data.rbi_series(in_data.RBI_REPO_RATE), pd.Timedelta(days=15)),
+        ("rbi", in_data.RBI_HOUSING_LOANS): (lambda: in_data.rbi_series(in_data.RBI_HOUSING_LOANS), pd.Timedelta(days=95)),
+    }
+    kept = baked.DATA_FOLDER
+
+    def drawn(read, ending: pd.Timestamp | None = None) -> tuple[pd.Series, str]:
+        server.asked.clear()
+        printed = io.StringIO()
+        with contextlib.redirect_stdout(printed), http.drawing_downloads(), baked.chart_ending(ending or now):
+            values = read()
+        return values, printed.getvalue()
+
+    try:
+        http.PUBLISHED_BAKE_URL = server.url("bake") + "/{source}/{code}.csv"
+        with tempfile.TemporaryDirectory(prefix="ratesplot_check_requests_newest_") as temporary:
+            for (source, code), (read, behind) in readers.items():
+                own = baked.read_series(source, code).dropna()
+                own = own.set_axis(own.index + (now - behind - own.index[-1]))  # as if its last value were just old enough
+                later = pd.concat([own, pd.Series([9.87], index=[now - pd.Timedelta(days=1)])]).rename(code).rename_axis("DATE")
+                server.bakes[f"{source}/{code}"] = baked.format_series(later, "as the job last baked it").encode()
+                baked.DATA_FOLDER = Path(temporary) / "data"
+                baked.write_series(baked.data_file(source, code), own.rename_axis("DATE"), "as this copy has it")
+                values, said = drawn(read)
+                check(f"{source} {code}: the daily job's newer bake from GitHub, one request, named so in the log",
+                      values.equals(later) and server.asked == {"bake": 1} and "daily copy of" in said and "Warning" not in said, (dict(server.asked), said))
+                values, said = drawn(read, own.index[-1])
+                check("... a chart that ends by the bake's last value: its own file, nothing asked", values.equals(own) and not server.asked and not said, (dict(server.asked), said))
+                fresh = own.set_axis(own.index + pd.Timedelta(days=5 if behind.days > 90 else 1))  # three months are 89 to 92 days
+                baked.write_series(baked.data_file(source, code), fresh.rename_axis("DATE"), "a little younger")
+                baked.forget_read_files()
+                values, said = drawn(read)
+                check("... a bake too young for the job to have another: its own file, nothing asked", len(values) == len(own) and not server.asked, dict(server.asked))
+                baked.write_series(baked.data_file(source, code), own.rename_axis("DATE"), "as this copy has it")
+                baked.forget_read_files()
+                del server.bakes[f"{source}/{code}"]
+                values, said = drawn(read)
+                check("... GitHub without it: its own file, with a warning naming GitHub", values.equals(own) and "Warning: GitHub: 404" in said, said)
+                baked.DATA_FOLDER = kept
+    finally:
+        http.PUBLISHED_BAKE_URL, baked.DATA_FOLDER = address, kept
+        baked.forget_read_files()
+
+
 def check_treasury(server: Server) -> None:
     """54.32: Debt to the Penny's days from the bake when the Treasury does not answer, GitHub's where it reaches further."""
     address, published = latest.TREASURY_DEBT_TO_PENNY_URL, http.PUBLISHED_BAKE_URL
@@ -859,6 +909,7 @@ def _asked_keys() -> dict[str, tuple[tuple, bool, bool]]:
         "Eurostat's GDP": (get("de", config.EUROSTAT_DATASET_URL.format(dataset="namq_10_gdp"), geo="FR"), True, True),
         "the IMF's price index for Japan": (get("jp", config.IMF_SDMX_URL.format(flow="IMF.STA,CPI", key="JPN.CPI._T.IX.M")), True, True),
         "the IMF's yearly interest of South Korea": (get("jp", config.IMF_SDMX_URL.format(flow="IMF.STA,GFS_SOO", key="KOR.S13.G2M.G24_T.XDC.A"), startPeriod="2022"), True, True),
+        "the IMF's quarterly GDP of China": (get("jp", config.IMF_SDMX_URL.format(flow="IMF.STA,QNEA", key="CHN.B1GQ.V.NSA.XDC.Q"), startPeriod="2024"), True, True),
         "the IMF's quarterly balance of payments of India": (get("jp", config.IMF_SDMX_URL.format(flow="IMF.STA,BOP", key="IND.CD_T+DB_T.GS+IN1+IN2.USD.Q"), startPeriod="2024"), True, True),
         "Statistics Denmark's daily rates": (get("dk", config.STATBANK_DATA_URL.format(table="DNRENTD")), False, False),
         "FRED's 10-year yield": (("fred", "DGS10", "2026-10-16"), False, False),
@@ -866,14 +917,14 @@ def _asked_keys() -> dict[str, tuple[tuple, bool, bool]]:
     }
 
 
-def check_rbi_left_alone() -> None:
-    """The Reserve Bank of India is asked by the bake alone (Terry, 2026-12-24, decision 264): no module that draws names its reader, and India's whole chart, prepared with none of its files, asks it nothing."""
-    names = {"rbi_data", "rbi_get", "RBI_SESSION", "RBI_PAGES_URL", "RBI_DOCUMENTS_URL"}
+def _left_alone(whose: str, names: set[str], modules: set[str], hosts: tuple[str, ...], nation: str, everything: list[str], levels: str,
+                folders: tuple[str, ...], refusals: str, missing: tuple[str, ...]) -> None:
+    """A source the bake alone may ask, and the drawings: no module that draws names its reader (``names``, by ``modules`` alone), and the ``nation``'s whole chart, prepared with none of its files (``folders``), asks its ``hosts`` nothing and says what it lacks (``refusals``, each of ``missing``)."""
     naming = {path.name for path in (ROOT / "ratesplot").glob("*.py")
               for node in ast.walk(ast.parse(path.read_text(encoding="utf-8")))
               if (isinstance(node, ast.alias) and node.name in names) or (isinstance(node, ast.Name) and node.id in names)
               or (isinstance(node, ast.ImportFrom) and node.module in names)}
-    check("the Reserve Bank of India's reader: named by the bake, http and config alone", naming == {"bake.py", "config.py", "http.py", "rbi_data.py"}, sorted(naming))
+    check(f"{whose}'s reader: named by the bake, http and config alone", naming == modules, sorted(naming))
 
     tried: list[str] = []
 
@@ -881,31 +932,47 @@ def check_rbi_left_alone() -> None:
         tried.append(url)
         raise ConnectionError("no network in this check")
 
-    everything = ["--no-gui", "--na:in", "-s:1990", "--y:1,2,3,5,7,10,20,30", "--sp:10-2", "--policy:target,market", "--mortgages", "--inflation",
-                  "--debt", "--gdp", "--interest", "--pay", "-p"]
+    prepare = getattr(plotting, f"prepare_{nation}")
     kept, printed = (http.log_download, baked.DATA_FOLDER), io.StringIO()
     asked: dict[str, list[str]] = {}
     try:
         http.log_download = refuse
-        with tempfile.TemporaryDirectory(prefix="ratesplot_check_requests_rbi_") as temporary:
+        with tempfile.TemporaryDirectory(prefix="ratesplot_check_requests_alone_") as temporary:
             without = Path(temporary) / "data"
-            shutil.copytree(kept[1], without, ignore=shutil.ignore_patterns("rbi", "eurostat", "ecb", "statcan", "boe", "bbk", "ons"))
-            for name, folder in (("as baked", kept[1]), ("with none of the Bank's files", without)):
+            shutil.copytree(kept[1], without, ignore=shutil.ignore_patterns(*folders, "eurostat", "ecb", "statcan", "boe", "bbk", "ons"))
+            for name, folder in (("as baked", kept[1]), ("with none of its files", without)):
                 baked.DATA_FOLDER = folder
                 baked.forget_read_files()
-                for lines in (everything, [*everything, "--debt:fp"]):
+                for lines in (everything, [*everything, levels]):
                     with contextlib.redirect_stdout(printed), http.drawing_downloads():
-                        plotting.prepare_in(plotting.chart_config(plotting.resolve_start(cli.parse_args(lines)), "in"))
+                        prepare(plotting.chart_config(plotting.resolve_start(cli.parse_args(lines)), nation))
                 asked[name], tried[:] = list(tried), []
     finally:
         http.log_download, baked.DATA_FOLDER = kept
         baked.forget_read_files()
-    check("India's whole chart, its levels too, prepared with the Bank's files and without: other hosts asked, the Bank nothing",
-          all(asked.values()) and not any("rbi.org.in" in url for urls in asked.values() for url in urls), {name: sorted(set(urls)) for name, urls in asked.items()})
+    check(f"the whole chart drawn from {whose}, its levels too, prepared with its files and without: other hosts asked, its own nothing",
+          all(asked.values()) and not any(host in url for urls in asked.values() for url in urls for host in hosts), {name: sorted(set(urls)) for name, urls in asked.items()})
     said = printed.getvalue()
-    missing = ("2-Year yield", "call rate", "repo rate", "interest paid", "HOUSING_LOANS")
-    check("... each of its curves left out with a warning where its file is missing", all(any(word in line and "the Reserve Bank of India is not asked" in line for line in said.splitlines()) for word in missing),
-          [word for word in missing if word not in said])
+    check("... each of its curves left out with a warning where its file is missing", all(any(word in line and re.search(refusals, line) for line in said.splitlines()) for word in missing),
+          [word for word in missing if not any(word in line and re.search(refusals, line) for line in said.splitlines())])
+
+
+def check_rbi_left_alone() -> None:
+    """The Reserve Bank of India is asked by the bake alone (Terry, 2026-12-24, decision 264)."""
+    _left_alone("the Reserve Bank of India", {"rbi_data", "rbi_get", "RBI_SESSION", "RBI_PAGES_URL", "RBI_DOCUMENTS_URL"}, {"bake.py", "config.py", "http.py", "rbi_data.py"},
+                ("rbi.org.in",), "in", ["--no-gui", "--na:in", "-s:1990", "--y:1,2,3,5,7,10,20,30", "--sp:10-2", "--policy:target,market", "--mortgages", "--inflation",
+                                        "--debt", "--gdp", "--interest", "--pay", "-p"], "--debt:fp",
+                ("rbi",), "the Reserve Bank of India is not asked", ("2-Year yield", "call rate", "repo rate", "interest paid", "HOUSING_LOANS"))
+
+
+def check_mofcn_left_alone() -> None:
+    """China's Ministry of Finance is asked by the bake alone (Terry, 2026-12-24, decisions 271 and 272), and the World Bank's debt statistics with it, slow to answer."""
+    _left_alone("China's Ministry of Finance", {"mofcn_data", "qpsd_data", "mofcn_get", "qpsd_get", "MOFCN_SESSION", "QPSD_SESSION", "MOFCN_CURVE_URL", "MOFCN_RELEASES_URL",
+                                                "MOFCN_BUDGET_URL", "QPSD_URL"}, {"bake.py", "config.py", "http.py", "mofcn_data.py", "qpsd_data.py"},
+                ("mof.gov.cn", "chinabond.com.cn", "worldbank.org"), "cn", ["--no-gui", "--na:cn", "-s:2000", "--y:3m,6m,1,2,3,5,7,10,30,i5,i10", "--sp:10-2", "--policy:target,market",
+                                                                          "--inflation", "--debt", "--agg:gross,imf", "--gdp", "--interest", "--pay", "-p"], "--debt:fm",
+                ("mofcn", "qpsd"), "China's Ministry of Finance is not asked|no drawing asks the World Bank",
+                ("2-Year yield", "10-Year yield", "Chinese official debt", "interest on local governments' special debt", "debt (level f)", "debt (level m)", "interest (level m)"))
 
 
 def check_spans() -> None:
@@ -990,10 +1057,10 @@ def main() -> int:
         "retries": lambda: check_retries(server), "hosts": lambda: check_hosts(server, Server()),
         "reused": lambda: check_reused_line(server), "shared": lambda: check_shared(server),
         "webstat": lambda: check_webstat(server), "fred_api": lambda: check_fred_api(server),
-        "bake": lambda: check_published_bake(server), "treasury": lambda: check_treasury(server),
+        "bake": lambda: check_published_bake(server), "newest": lambda: check_newest_bake(server), "treasury": lambda: check_treasury(server),
         "challenged": lambda: check_challenged_apart(server), "spans": check_spans,
         "left": lambda: check_left_behind(server), "held": lambda: check_held(server),
-        "rbi": check_rbi_left_alone,
+        "rbi": check_rbi_left_alone, "mofcn": check_mofcn_left_alone,
     }
     asked_for = next((each.split("=", 1)[1].split(",") for each in sys.argv[1:] if each.startswith("--only=")), list(groups))
     for name in asked_for:

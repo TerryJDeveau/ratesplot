@@ -144,7 +144,8 @@ _STARTING_HOST_SECONDS = {
     "api.frankfurter.dev": 0.5,
     "api.gold-api.com": 0.5,
     "api.nbp.pl": 0.6,
-    # The daily bake of FRED's series, which the web page reads there (9.48): the median of 71 files, 2026-12-22.
+    # The daily bake of FRED's series, which the web page reads there (9.48), and of those no drawing may ask their source
+    # for (``baked.newest_bake``): the median of 71 files, 2026-12-22.
     GITHUB_RAW_HOST: 0.1,
 }
 _UNKNOWN_HOST_SECONDS = 1.0
@@ -172,8 +173,10 @@ _STARTING_ASKED = {
     "no": {"fred.stlouisfed.org": 1, "stats.bis.org": 1, "data.ssb.no": 1, "ec.europa.eu": 1},
     # South Korea's (decision 260): its 10-year yield, policy rate and consumer prices, a request each.
     "kr": {"fred.stlouisfed.org": 1, "stats.bis.org": 1, "api.imf.org": 1},
-    # India's (decision 264): the same three.
-    "in": {"fred.stlouisfed.org": 1, "stats.bis.org": 1, "api.imf.org": 1},
+    # India's (decision 264): the same three, and the daily job's newest repo rate and housing loans on GitHub.
+    "in": {"fred.stlouisfed.org": 1, "stats.bis.org": 1, "api.imf.org": 1, GITHUB_RAW_HOST: 2},
+    # China's (decision 271): its lending rate and consumer prices, and the daily job's newest 10-year yield on GitHub.
+    "cn": {"stats.bis.org": 1, "api.imf.org": 1, GITHUB_RAW_HOST: 1},
     # Each metal's price since the bake (54.14), and the exchange rates of the three nations ticked at first.
     "xau": {"api.frankfurter.dev": 1, "fred.stlouisfed.org": 2, "www.bankofcanada.ca": 1},
     "xag": {"api.frankfurter.dev": 1, "fred.stlouisfed.org": 2, "www.bankofcanada.ca": 1},
@@ -198,15 +201,15 @@ _ASKED_FIRST = "us"
 _ALONE = ("alone",)
 # The requests an option adds to a nation's default chart that cost the most: FRED's, each in a request of its own,
 # 8 to 10 s (measured 2026-12-15, the case terry_1211 of ``tools/wait_audit.py``): with -p or --population Japan's,
-# Australia's, South Korea's and India's population, and with --payments the won's and the rupee's daily rates, those
-# nations' figures being in dollars (decisions 260, 264). Added where the drawing's options add to those that taught the nation's count or its requests
+# Australia's, South Korea's, India's and China's population, and with --payments the won's, the rupee's and the yuan's
+# daily rates, those nations' figures being in dollars (decisions 260, 264, 271). Added where the drawing's options add to those that taught the nation's count or its requests
 # (batch 53.4): those hold them already. option -> nation -> [(host, requests, None or _ALONE)]. The U.S. chart's FRED
 # series asked together are not here: a drawing lists them (``Wait``'s ``listed``), the U.S. trade each month, BOPTEXP
 # and BOPTIMP, among them since they are baked (9.48; asked whole before, two requests here with --payments).
 _STARTING_OPTION_ASKED: dict[str, dict[str, list[tuple[str, int, tuple | None]]]] = {
     "population": {"jp": [("fred.stlouisfed.org", 1, None)], "au": [("fred.stlouisfed.org", 1, None)], "kr": [("fred.stlouisfed.org", 1, None)],
-                   "in": [("fred.stlouisfed.org", 1, None)]},
-    "payments": {"kr": [("fred.stlouisfed.org", 1, None)], "in": [("fred.stlouisfed.org", 1, None)]},
+                   "in": [("fred.stlouisfed.org", 1, None)], "cn": [("fred.stlouisfed.org", 1, None)]},
+    "payments": {"kr": [("fred.stlouisfed.org", 1, None)], "in": [("fred.stlouisfed.org", 1, None)], "cn": [("fred.stlouisfed.org", 1, None)]},
 }
 
 
