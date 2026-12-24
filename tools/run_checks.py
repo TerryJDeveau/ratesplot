@@ -66,6 +66,7 @@ def jobs(log: Path, main: str, cli_before: Path | None, cache: Path, against: Pa
     found += [(f"round_trip_{i}", 1, None, ["check_round_trip.py", "--part", f"{i}/{TRIPS}"]) for i in range(1, TRIPS + 1)]
     found += [(name, 1, None, [f"check_{name}.py"]) for name in SMALL]
     found.append(("fx_after", 1, None, ["check_fx_after_fred.py"]))
+    found.append(("redraw", 1, None, ["check_redraw.py", "--cache", str(cache)]))
     # The labels at the lines' ends and on the regression segments, in parts by their cases, and the segments' own rules.
     found += [(f"{name}_{i}", 1, None, [f"check_{name}.py", "--cache", str(cache), "--part", f"{i}/{LABELS}"])
               for name in ("end_labels", "reg_labels") for i in range(1, LABELS + 1)]

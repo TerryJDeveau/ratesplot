@@ -80,7 +80,10 @@ Sizes are multiplied by ``PlotConfig.font_scale`` and line widths by
 
 from __future__ import annotations
 
+import hashlib
 import math
+import threading
+from collections import OrderedDict
 from dataclasses import dataclass
 from typing import Iterable, Sequence
 
@@ -93,6 +96,7 @@ from matplotlib.lines import Line2D
 from matplotlib.transforms import Bbox
 
 from .config import DATE_COLUMN, DEFAULT_REGRESSION_TOLERANCE_PCT, MIN_REGRESSION_TOLERANCE_PCT, PlotConfig
+from .http import stop_if_left_behind
 from .occupancy import CELL_PX, Raster, collect_display_samples
 
 # The floor of the tolerance in ln units: 1 % of the value is ln 1.01.
@@ -270,6 +274,7 @@ class _Sums:
         self.xx = running(w * x * x)
         self.xz = running(w * x * z)
         self.zz = running(w * z * z)
+        self.together = np.array([self.w, self.x, self.z, self.xx, self.xz, self.zz])
 
     def fit(self, first, last) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
         """Return ``(slope, intercept, squared error)`` of observations ``first..last`` (either may be an array)."""
@@ -283,6 +288,15 @@ class _Sums:
         czz = (self.zz[b] - self.zz[a]) - sz * mean_z
         slope = cxz / cxx
         return slope, mean_z - slope * mean_x, np.maximum(czz - slope * cxz, 0.0)
+
+    def errors(self, first: int, until: int, last: int) -> np.ndarray:
+        """The squared errors of the pieces from each of ``first`` to ``until`` (left out) to ``last``: those ``fit`` gives, step for step, the six sums taken together."""
+        sums = self.together[:, last + 1, None] - self.together[:, first:until]
+        sw, sx, sz, _xx, _xz, czz = sums
+        means = sums[1:3] / sw
+        cxx, cxz = sums[3:5] - sx * means
+        czz = czz - sz * means[1]
+        return np.maximum(czz - cxz / cxx * cxz, 0.0)
 
 
 def fit_pieces(x: np.ndarray, z: np.ndarray, w: np.ndarray, tolerance: float) -> list[Piece]:
@@ -311,41 +325,94 @@ def fit_pieces(x: np.ndarray, z: np.ndarray, w: np.ndarray, tolerance: float) ->
     three had to be allowed beyond the tolerance for that; with the ends
     shared none is.)
     """
+    stop_if_left_behind()  # one of a chart's slow steps: it ends here once other choices are drawn (54.39)
     count = len(x)
     if count < 2:
         return []
-    sums = _Sums(x - x[0], z - z[0], w)
+    from_x, from_z = x - x[0], z - z[0]
+    sums = _Sums(from_x, from_z, w)
+    # ``fits`` is asked hundreds of thousands of times for a chart (Terry's comparison of six nations' debt: 689,000, 34 of
+    # its 41 s; 54.39), so it works on plain floats: the sums and steps of ``_Sums.fit``, in the same order, which give the
+    # same doubles. And the point that last lay beyond the tolerance is tried first: one point beyond it is enough to refuse
+    # a piece, and the next piece asked about mostly fails there too.
+    run_w, run_x, run_z, run_xx, run_xz = (each.tolist() for each in (sums.w, sums.x, sums.z, sums.xx, sums.xz))
+    list_x, list_z = from_x.tolist(), from_z.tolist()
+    beyond = 0
+    room = np.empty(count)
 
     def fits(first: int, last: int) -> bool:
-        slope, intercept, _ = sums.fit(first, last)
-        residuals = (z[first : last + 1] - z[0]) - (intercept + slope * (x[first : last + 1] - x[0]))
-        return float(np.abs(residuals).max()) <= tolerance
+        nonlocal beyond
+        after = last + 1
+        sw, sx, sz = run_w[after] - run_w[first], run_x[after] - run_x[first], run_z[after] - run_z[first]
+        cxx = (run_xx[after] - run_xx[first]) - sx * (sx / sw) if sw else 0.0
+        if cxx:
+            mean_x, mean_z = sx / sw, sz / sw
+            slope = ((run_xz[after] - run_xz[first]) - sx * mean_z) / cxx
+            intercept = mean_z - slope * mean_x
+        else:  # nothing left of the sums' digits: numpy's infinities, where a plain float would raise
+            slope, intercept, _ = sums.fit(first, last)
+        if first <= beyond <= last and abs(list_z[beyond] - (intercept + slope * list_x[beyond])) > tolerance:
+            return False
+        off = np.multiply(from_x[first:after], slope, out=room[: after - first])
+        off += intercept
+        np.subtract(from_z[first:after], off, out=off)
+        np.abs(off, out=off)
+        furthest = int(off.argmax())
+        if off[furthest] <= tolerance:
+            return True
+        beyond = first + furthest
+        return False
 
-    reach = np.empty(count, dtype=int)
+    reach = [count - 1] * count
     last = 1
     for first in range(count - 1):
         last = max(last, first + 1)
         while last + 1 < count and fits(first, last + 1):
             last += 1
         reach[first] = last
-    reach[count - 1] = count - 1
 
     # best_*[j]: the best covering of observations 0..j whose last piece ends at j; start[j] is where that piece begins.
     best_pieces = np.zeros(count)
     best_error = np.zeros(count)
     start = np.zeros(count, dtype=int)
+    fewest = [0] * count  # ``best_pieces`` as plain numbers
+    fell = 0  # the last observation whose covering has fewer pieces than the one before it (made-up series alone, if any)
+    earliest = 0  # the first observation that reaches ``end``: ``reach`` never decreases
+    more = 1  # the first after it whose covering has more pieces than its own
     for end in range(1, count):
-        # ``end - 1`` always reaches ``end``, so there is at least one.
-        firsts = np.arange(int(np.searchsorted(reach, end)), end)
-        pieces = best_pieces[firsts] + 1
-        error = best_error[firsts] + sums.fit(firsts, end)[2]
-        # Best first, as ``reach`` only comes close: a least-squares line moves when a point is
-        # dropped, so a piece within it can lie a little beyond the tolerance (measured on a made-up
-        # random walk: 1.006 % against 1 %). Tested only here, on the few it would take.
-        for choice in np.lexsort((error, pieces)):
-            if fits(int(firsts[choice]), end):
-                break
-        best_pieces[end], best_error[end], start[end] = pieces[choice], error[choice], firsts[choice]
+        while reach[earliest] < end:  # ``end - 1`` always reaches ``end``, so there is at least one
+            earliest += 1
+        # Best first (fewest pieces, then least error, then the earliest), as ``reach`` only comes close: a least-squares
+        # line moves when a point is dropped, so a piece within it can lie a little beyond the tolerance (measured on a
+        # made-up random walk: 1.006 % against 1 %). Tested only here, on the few it would take. Those with the fewest
+        # pieces come first in the row and hold the best nearly always, so the others are looked at only when none of
+        # them fits (54.39: a day's value a point, 28,000 of them, the row is some 700 long).
+        found = -1
+        if fell <= earliest:
+            more = max(more, earliest + 1)
+            while more < end and fewest[more] == fewest[earliest]:
+                more += 1
+            error = best_error[earliest:more] + sums.errors(earliest, more, end)
+            for _ in range(more - earliest):
+                choice = int(error.argmin())
+                least = error[choice]
+                if not least < np.inf:  # none left, or no number: the whole row, as below
+                    break
+                if fits(earliest + choice, end):
+                    found = earliest + choice
+                    break
+                error[choice] = np.inf
+        if found < 0:
+            pieces = best_pieces[earliest:end] + 1
+            error = best_error[earliest:end] + sums.errors(earliest, end, end)
+            for choice in np.lexsort((error, pieces)):
+                if fits(earliest + int(choice), end):
+                    break
+            found, least = earliest + int(choice), error[choice]
+        best_error[end], start[end], fewest[end] = least, found, fewest[found] + 1
+        best_pieces[end] = fewest[end]
+        if fewest[end] < fewest[end - 1]:
+            fell = end
 
     runs: list[tuple[int, int]] = []
     end = count - 1
@@ -450,6 +517,29 @@ def _least_tolerance(
     return high, best, False
 
 
+# The fits made last, by what they were made from (54.39): a curve's figures and tolerance are most often those of the
+# drawing before (a refresh, the measure compared changed and changed back), and a long one's fit takes seconds.
+_FITS_KEPT = 256
+_fits: OrderedDict[bytes, tuple[tuple[Piece, ...], tuple[Loosened, ...]]] = OrderedDict()
+_fits_lock = threading.Lock()  # the page's drawings and exports run on threads of their own
+
+
+def fitted_segments(x: np.ndarray, z: np.ndarray, w: np.ndarray, tolerance: float, min_days: float) -> tuple[tuple[Piece, ...], tuple[Loosened, ...]]:
+    """A curve's pieces (``fit_pieces``) with its runs of short ones loosened (``loosen_short_runs``): fitted now, or as fitted before from the same numbers, to the last bit."""
+    made_from = hashlib.sha256(np.concatenate((x, z, w, [tolerance, min_days])).tobytes()).digest()
+    with _fits_lock:
+        found = _fits.get(made_from)
+        if found is not None:
+            _fits.move_to_end(made_from)
+            return found
+    pieces, loosened = loosen_short_runs(x, z, w, fit_pieces(x, z, w, tolerance), tolerance, min_days)
+    with _fits_lock:
+        found = _fits[made_from] = tuple(pieces), tuple(loosened)
+        while len(_fits) > _FITS_KEPT:
+            _fits.popitem(last=False)
+    return found
+
+
 def tolerance_for(ax: Axes, config: PlotConfig) -> float:
     """Return the fitting tolerance in ln units for curves on ``ax`` (a log axis with its limits set).
 
@@ -546,7 +636,7 @@ def add_regression_segments(
         x = ((dates - dates[0]) / pd.Timedelta(days=1)).to_numpy(dtype=float) / _DAYS_PER_YEAR
         z = np.log(observed.to_numpy())
         weights = time_weights(x)
-        pieces, loosened = loosen_short_runs(x, z, weights, fit_pieces(x, z, weights, tolerance), tolerance, min_days)
+        pieces, loosened = fitted_segments(x, z, weights, tolerance, min_days)
         for stretch in loosened:
             why = (
                 f"the most allowed; some pieces still under {_span_text(min_days)}"
@@ -785,6 +875,7 @@ def add_rate_labels(ax: Axes, labels: Sequence[RateLabel], config: PlotConfig, o
 
     def search(index: int) -> _Spot | None:
         """The best spot for label ``index``: at full size, close to its piece; failing that, the fallbacks."""
+        stop_if_left_behind()  # as in ``fit_pieces``
         near = np.arange(_LIFT_STEPS + 1)
         spot = candidates(index, 1.0, near, 0.0, leader=False)
         if spot is None or not spot.crowded:

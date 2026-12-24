@@ -188,6 +188,9 @@ STATCAN_TIMEOUT_SECONDS = 30
 # Valet 404s and two FRED outage pages; the daily job's 9 runs, about 500
 # requests, had no failed attempt.
 RETRY_WAIT_SECONDS = 2
+# How long a request that failed with a server's error (5xx) after its retry, or a host not answering, is not asked
+# again by later drawings (54.39 (b), ``http._hold``): its last good copy or bake drawn meanwhile.
+FAILURE_HELD_SECONDS = 600
 # How old a kept download may be before it is fetched again: on the web page
 # for every drawing (it serves every visitor from one process for days), in
 # the window at Refresh (F5). The regular sources publish at most once a day

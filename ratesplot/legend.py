@@ -68,6 +68,7 @@ from .axes import apply_date_xlim, in_italics
 from .config import CANVAS_DPI, LEGEND_FS, TITLE_FS, PlotConfig
 from .endlabels import ValueFormatter, add_end_labels
 from .export import mark_subtitle
+from .http import stop_if_left_behind
 from .occupancy import CELL_PX, OccupancyGrid, Raster, collect_busy_points, collect_display_samples
 from .regression import RateLabel, add_rate_labels
 
@@ -513,6 +514,7 @@ def auto_place_legend(
     if not arrange_legend_groups(groups, _COLUMN_PREFERENCE[0])[0]:
         return None
     figure = ax.figure
+    stop_if_left_behind()  # a slow step: a chart left behind ends here (54.39)
     figure.canvas.draw()  # data→display transforms must be final before sampling
     edge_cells = math.ceil(_EDGE_PADDING_PX * font_scale / CELL_PX)
     search = _search_shapes(ax, groups, font_scale, obstacles)
@@ -742,6 +744,7 @@ def finish_legend_and_title(
     mark_subtitle(figure, subtitle_text)  # the second row of Export chart's data (batch 11.1)
 
     def lay_out() -> None:
+        stop_if_left_behind()  # as in ``auto_place_legend``
         figure.tight_layout(rect=[0, 0, 1, 0.99], pad=0.4)
 
         # tight_layout does not know about suptitle/text, so push the axes top down

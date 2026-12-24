@@ -73,7 +73,16 @@ Visitors
       ``_take_turn``). Matplotlib does not promise that drawing in several
       threads at once is safe, and a free server has two processors; a visitor
       who asks during another's drawing waits for it, and the wait line
-      counts it in.
+      counts it in: for the chart of the tab in front there, after which the
+      charts behind it give way (``_step_aside``, 54.39).
+
+The tab in front first (54.39)
+    Its chart is drawn first and shown, the page laid out from the drawing as
+    it stands (``_Job.so_far``), its other tabs saying theirs are being drawn;
+    a fragment (``_others_tick``) says how far they are and runs the page
+    again once they are done, so everything on the page works meanwhile. A
+    chart nothing of whose own has changed is kept from the drawing before,
+    with its log. What is drawn, and in what order: ``redraw``.
 
 The wait (batch 35.2)
     A drawing runs on a worker thread of its own (``_start_job``), the page's
@@ -168,7 +177,7 @@ import threading
 import time
 import urllib.parse
 import zlib
-from collections.abc import Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass, field, replace
 
 import matplotlib
@@ -182,7 +191,7 @@ from streamlit.delta_generator import DeltaGenerator  # noqa: E402
 from streamlit.runtime.scriptrunner import get_script_run_ctx  # noqa: E402
 from matplotlib.figure import Figure  # noqa: E402
 
-from . import export, hover, http  # noqa: E402
+from . import export, hover, http, redraw  # noqa: E402
 from .announced import BROWSER_FEED_MOST_CHARACTERS, OPEN_TO_BROWSERS, browser_feed  # noqa: E402
 from .cli import sort_tokens  # noqa: E402
 from .config import (  # noqa: E402
@@ -325,13 +334,13 @@ from .options import (  # noqa: E402
     unticked,
 )
 # Every chart, the comparison chart's too (batch 26), drawn by one call; named as the harnesses replace it.
-from .compare import CHARTS  # noqa: E402
+from .compare import CompareChart  # noqa: E402
 from .compare import build_chart as build_figure  # noqa: E402
-from .plotting import listed_ahead, resolve_start  # noqa: E402
+from .plotting import Country, resolve_start  # noqa: E402
 from .rates import announcements_called, announces_a_change, announcing_bank  # noqa: E402
 from .refresh import Ticker  # noqa: E402
 from .version import version_text  # noqa: E402
-from .wait import RECORD_ADDRESS_KEY, WAIT_COLOUR, Figures, Wait  # noqa: E402
+from .wait import OTHERS_COLOUR, RECORD_ADDRESS_KEY, WAIT_COLOUR, Figures, Wait  # noqa: E402
 
 # The page's title and its tab's, and the window's (gui.WINDOW_TITLE): Terry, 2026-12-08 (batch 52.1, decision 204):
 # "change it to “RatesPlot: Interest rates and related time series, by nation”? This can also be the name of the browser tab".
@@ -407,6 +416,9 @@ _FIGURES = Figures()
 # drawing's end; the line is rewritten when its words change (each second).
 _TURN_POLL_SECONDS = 0.1
 _LINE_POLL_SECONDS = 0.25
+_STEP_ASIDE_SECONDS = 0.05  # how long the lock is let go between two charts behind the tab in front (54.39)
+_LAY_OUT_SECONDS = 15.0  # how long the charts behind wait at most for the page to show the one in front
+_OTHERS_TICK_SECONDS = 1.0  # how often the page looks how far those charts are (``_others_tick``)
 # The drawings asked for and not yet ended, the one drawing first (``_take_turn``).
 _DRAWINGS: list[_Job] = []
 _DRAWINGS_LOCK = threading.Lock()
@@ -525,10 +537,21 @@ class Drawing:
     # The banks' announcements (their address) the server could not read ->
     # the last day the bank's own series holds (``http.note_unread``).
     unread: dict[str, pd.Timestamp] = field(default_factory=dict)
+    # Since 54.39 the tab in front has its chart first and a chart nothing of
+    # whose own has changed is kept from the drawing before (``redraw``). The
+    # charts still being drawn behind the one in front, by Country.key: none
+    # once the drawing has ended.
+    pending: tuple[str, ...] = ()
+    made: dict[str, redraw.Made] = field(default_factory=dict)  # Country.key -> what its chart was made from
+    dates: redraw.Dates | None = None  # the End and the start found, for the next drawing
+    # Country.key -> when its chart was drawn, the log of the drawing that drew it, and the copies that drawing used.
+    drawn_at: dict[str, pd.Timestamp] = field(default_factory=dict)
+    logs: dict[str, str] = field(default_factory=dict)
+    chart_copies: dict[str, tuple[str, ...]] = field(default_factory=dict)
 
     def chart_key(self, key: str) -> str:
-        """The session key of ``key``'s chart in this drawing (a new drawing, a new chart: no stale box)."""
-        return f"{_CHART}{key}:{self.finished.value}"
+        """The session key of ``key``'s chart (a new chart, a new key: no stale box; one kept, its own)."""
+        return f"{_CHART}{key}:{self.drawn_at.get(key, self.finished).value}"
 
 
 # ---------------------------------------------------------------------------
@@ -1950,6 +1973,8 @@ def _reset() -> None:
 
 
 def _force_redraw() -> None:
+    """Refresh: every chart drawn again, a source that failed in the last ten minutes asked again too (54.39 (b))."""
+    http.ask_failed_again()
     st.session_state[_FORCE] = True
 
 
@@ -2767,6 +2792,16 @@ class _Job:
     handed: dict[str, http.HandedOver] = field(default_factory=dict)  # the announcements this visitor's browser read
     drawing: Drawing | None = None
     failure: Exception | None = None  # what ``_draw`` did not expect, raised on the page as it was before batch 35.2
+    # Since 54.39 (``redraw``):
+    work: redraw.Plan | None = None  # the charts to be drawn, and those kept from ``previous``
+    previous: Drawing | None = None
+    front: str | None = None  # the tab in front, set by each run of the page, read by the worker before each chart
+    front_ready: threading.Event = field(default_factory=threading.Event)  # that tab has its chart, others being drawn behind it
+    so_far: Callable[[], Drawing] | None = None  # the drawing as it stands, once ``front_ready`` is set (``_draw``)
+    laid_out: threading.Event | None = None  # set by the page once that chart is on it; None: no page to lay it out (the checks)
+    moved_on: bool = False  # not the visit's first drawing
+    session: str | None = None  # the visitor's, for the worker to see that the visit has ended
+    holds_lock: bool = False  # ``_DRAWING_LOCK`` is this drawing's (``_turn``, ``_step_aside``)
 
     def leave_behind(self) -> None:
         """Stop the drawing: its choices have changed, or its visitor has gone. It ends before its next request or chart (batch 54.9; between charts alone until then)."""
@@ -2774,27 +2809,26 @@ class _Job:
         self.wait.leave_behind()
 
 
-def _new_job(config: PlotConfig, tokens: tuple[str, ...], began: float | None = None) -> _Job:
+def _new_job(
+    config: PlotConfig, tokens: tuple[str, ...], began: float | None = None, previous: Drawing | None = None, front: str | None = None
+) -> _Job:
     """A drawing asked for, not yet in the line: its wait counts what is left of those ahead of it when it joins them.
 
     ``began``: when the wait line went up, for a drawing that replaces one still waiting (batch 50.1), its time so far
-    counted from there; None, from now.
+    counted from there; None, from now. ``previous``: the drawing shown,
+    whose unchanged charts are kept (54.39), None to draw every one; ``front``:
+    the tab in front, drawn first, None the first.
     """
     job: _Job
+    work = redraw.plan(config, previous.made if previous is not None else {}, previous.dates if previous is not None else None)
 
     def ahead() -> float:
         with _DRAWINGS_LOCK:
             before = _DRAWINGS[: _DRAWINGS.index(job)] if job in _DRAWINGS else list(_DRAWINGS)
-        return sum(other.wait.own_remaining() for other in before)
+        return sum(other.wait.before_next() for other in before)
 
-    wait = Wait.of_config(_FIGURES, config, _nations_of(config), listed=listed_ahead(config), ahead=ahead, began=began)
-    job = _Job(config, tokens, wait)
+    job = _Job(config, tokens, work.wait(_FIGURES, front, began, ahead), work=work, previous=previous, front=front)
     return job
-
-
-def _nations_of(config: PlotConfig) -> list[str]:
-    """The charts ``config`` shows, by key."""
-    return [country.key for country in CHARTS if getattr(config, country.show_field)]
 
 
 def _take_turn(job: _Job) -> bool:
@@ -2820,18 +2854,37 @@ def _turn(job: _Job) -> Iterator[bool]:
         if job not in _DRAWINGS:
             _DRAWINGS.append(job)
     began = time.monotonic()
-    taken = False
     try:
-        taken = _take_turn(job)
+        job.holds_lock = _take_turn(job)
         waited = time.monotonic() - began
-        if taken and waited >= 1.0:
+        if job.holds_lock and waited >= 1.0:
             print(f"Waited {waited:.0f} s for an earlier drawing.")
-        yield taken
+        yield job.holds_lock
     finally:
-        if taken:
+        if job.holds_lock:
+            job.holds_lock = False
             _DRAWING_LOCK.release()
         with _DRAWINGS_LOCK:
             _DRAWINGS.remove(job)
+
+
+def _step_aside(job: _Job) -> None:
+    """Between two charts behind the tab in front (54.39): let every visitor still waiting for the chart they look at, and an export, go first.
+
+    The charts behind are nobody's wait, so they give way to another page's
+    front chart, a second tab of the same visitor's among them. The lock is
+    let go in any case, for an Export chart that waits for it.
+    """
+    with _DRAWINGS_LOCK:
+        if any(other is not job and not other.front_ready.is_set() and not other.stopped.is_set() for other in _DRAWINGS):
+            _DRAWINGS.remove(job)
+            _DRAWINGS.append(job)
+    job.holds_lock = False
+    _DRAWING_LOCK.release()
+    time.sleep(_STEP_ASIDE_SECONDS)
+    job.holds_lock = _take_turn(job)
+    if not job.holds_lock:
+        raise http.DrawingStopped("the choices drawn have changed")
 
 
 def _draw(config: PlotConfig, tokens: tuple[str, ...], job: _Job | None = None) -> Drawing:
@@ -2849,72 +2902,113 @@ def _draw(config: PlotConfig, tokens: tuple[str, ...], job: _Job | None = None) 
     """
     if job is None:
         job = _new_job(config, tokens)
+    work, previous = job.work, job.previous
+    assert work is not None
     lines: list[str] = []
     began = time.perf_counter()
     source = "the automatic start" if config.start is None else f"{config.start:%Y-%m-%d}"
     lines.append(f"--- drawing {config.width_px}x{config.height_px}, {source} to {config.end:%Y-%m-%d}\n")
-    drawn: PlotConfig | None = None
-    pngs: dict[str, bytes] = {}
-    figures: dict[str, Figure] = {}
-    geometry: dict[str, ChartGeometry | None] = {}
-    readouts: dict[str, bytes] = {}
+    dated: PlotConfig | None = None
+    dates: redraw.Dates | None = None
+    results: dict[str, tuple] = {}  # Country.key -> (PNG, figure, geometry, read-out), as ``draw`` makes them
+    made: dict[str, redraw.Made] = {}
+    drawn_at: dict[str, pd.Timestamp] = {}
+    behind: tuple[str, ...] = ()  # the charts to be drawn after the front one
     error: str | None = None
     failed: dict[str, str] = {}
+
+    def front() -> str | None:
+        if job.session is not None and _visit_ended(job.session):
+            job.leave_behind()
+        elif job.front_ready.is_set() and job.holds_lock:
+            _step_aside(job)
+        return job.front
+
+    def draw(country: Country | CompareChart, dated: PlotConfig) -> tuple:
+        figure = build_figure(country, dated)
+        png = png_bytes(figure)
+        # Measured after savefig, so the axes positions are the final rendered ones (as in the window).
+        geometry = ChartGeometry.from_figure(figure, dated)
+        drawn_lines = hover.chart_lines(figure)
+        readout = None if drawn_lines is None else zlib.compress(json.dumps(hover.payload(drawn_lines), separators=(",", ":")).encode())
+        return png, figure, geometry, readout
+
+    def drawn(key: str, result: tuple, made_from: redraw.Made) -> None:
+        made[key], drawn_at[key] = made_from, pd.Timestamp.now(tz=MARKET_TIMEZONE)
+        results[key] = result  # last: ``so_far`` goes by it, on the page's thread
+
+    def not_drawn(key: str, failure: Exception) -> None:
+        # One line, "NOT DRAWN: ...", for a source not answering; the traceback too for anything else (batch 19.4).
+        why, trace = http.not_drawn(failure)
+        lines.extend([trace or "", http.not_drawn_line(f"the {TAB_TITLES[key]} chart", why)])
+        failed[key] = why
+
+    def front_shown(with_dates: PlotConfig, found: redraw.Dates, still: tuple[str, ...]) -> None:
+        nonlocal dated, dates, behind
+        dated, dates, behind = with_dates, found, still
+        job.so_far = so_far
+        job.front_ready.set()
+        if job.laid_out is not None:
+            http.wait_unless_left_behind(job.laid_out, _LAY_OUT_SECONDS)
+
+    def so_far() -> Drawing:
+        """The drawing as it stands: what is drawn, what is kept of the one before, and what is still to be drawn."""
+        done, not_done = dict(results), dict(failed)
+        # Not drawn yet, or, the drawing left behind, not to be drawn by it: never taken for one kept.
+        pending = tuple(key for key in behind if key not in done and key not in not_done) if error is None else ()
+        kept = [key for key in work.keys if key not in (*done, *not_done, *pending) and key in previous.made] if previous is not None and dated is not None else []
+        log, copies = "".join(lines), tuple(downloads.copies_used())
+        logs = {key: log for key in done} | {key: previous.logs[key] for key in kept if key in previous.logs}
+        chart_copies = {key: copies for key in done} | {key: previous.chart_copies.get(key, ()) for key in kept}
+        for text in dict.fromkeys(logs[key] for key in kept if key in logs):  # what the drawings that made them said of them
+            of = [key for key in kept if logs.get(key) == text]
+            log += f"--- kept from the drawing at {previous.drawn_at[of[0]]:%Y-%m-%d %H:%M %Z}: {', '.join(TAB_TITLES[key] for key in of)}\n{text}"
+
+        def each(place: int, before: str) -> dict:
+            """One part of every chart, in the tabs' order: this drawing's, or the one before's for a chart kept."""
+            parts = {key: result[place] for key, result in done.items()} | {
+                key: getattr(previous, before)[key] for key in kept if key in getattr(previous, before)}
+            return {key: parts[key] for key in work.keys if parts.get(key) is not None or (key in parts and before == "geometry")}
+
+        return Drawing(
+            config=config,
+            drawn=dated,
+            pngs=each(0, "pngs"),
+            figures=each(1, "figures"),
+            geometry=each(2, "geometry"),
+            tokens=tokens,
+            log=log,
+            error=error,
+            failed=not_done,
+            copies=tuple(dict.fromkeys(copy for used in (copies, *chart_copies.values()) for copy in used)),
+            seconds=time.perf_counter() - began,
+            finished=pd.Timestamp.now(tz=MARKET_TIMEZONE),
+            readouts=each(3, "readouts"),
+            unread=(dict(previous.unread) if kept else {}) | dict(downloads.unread),
+            pending=pending,
+            made={key: made[key] for key in done} | {key: previous.made[key] for key in kept},
+            dates=dates,
+            drawn_at={key: drawn_at[key] for key in done} | {key: previous.drawn_at[key] for key in kept if key in previous.drawn_at},
+            logs=logs,
+            chart_copies=chart_copies,
+        )
+
     # Each real download logged, and those reused counted, once the turn has come (http.drawing_downloads).
     # Left behind (batch 54.9), it ends quietly: no failure of its own, and the turn is the next drawing's.
     with (contextlib.suppress(http.DrawingStopped), this_thread_output_to(lines.append), _turn(job) as taken,
           http.drawing_downloads(job.handed, job.stopped) as downloads):
         if taken:
-            job.wait.began_work(downloads)
             try:
-                drawn = resolve_start(config)
+                dated, dates = redraw.draw_charts(
+                    work, job.wait, downloads, front, resolve=resolve_start, draw=draw, drawn=drawn, not_drawn=not_drawn, front_shown=front_shown)
             except Exception as exc:  # shown on the page and in the log, never swallowed
                 error, trace = http.not_drawn(exc)
                 lines.extend([trace or "", http.not_drawn_line("the charts", error)])
-            else:
-                job.wait.start_ended()
-                for country in CHARTS:
-                    if not getattr(drawn, country.show_field):
-                        continue
-                    http.stop_if_left_behind()  # the next drawing starts sooner (batch 35.2)
-                    job.wait.chart_begun(country.key)
-                    try:
-                        figure = build_figure(country, drawn)
-                    except Exception as exc:  # that chart alone; shown on the page and in the log
-                        job.wait.chart_ended(False)
-                        # One line, "NOT DRAWN: ...", for a source not answering; the traceback too for anything else (batch 19.4).
-                        why, trace = http.not_drawn(exc)
-                        failed[country.key] = why
-                        lines.extend([trace or "", http.not_drawn_line(f"the {TAB_TITLES[country.key]} chart", why)])
-                        continue
-                    pngs[country.key] = png_bytes(figure)
-                    figures[country.key] = figure
-                    # Measured after savefig, so the axes positions are the final rendered ones (as in the window).
-                    geometry[country.key] = ChartGeometry.from_figure(figure, drawn)
-                    drawn_lines = hover.chart_lines(figure)
-                    if drawn_lines is not None:
-                        readouts[country.key] = zlib.compress(json.dumps(hover.payload(drawn_lines), separators=(",", ":")).encode())
-                    job.wait.chart_ended(True)
-    if drawn is not None and not job.stopped.is_set():
+    if dated is not None and error is None and not job.stopped.is_set():
         job.wait.finished()
         if job.wait.recording:  # batch 53.1: asked for by the address or ``wait.RECORD_VARIABLE``
             lines.append(job.wait.record_line())
-    return Drawing(
-        config=config,
-        drawn=drawn,
-        pngs=pngs,
-        figures=figures,
-        geometry=geometry,
-        tokens=tokens,
-        log="".join(lines),
-        error=error,
-        failed=failed,
-        copies=tuple(downloads.copies_used()),
-        seconds=time.perf_counter() - began,
-        finished=pd.Timestamp.now(tz=MARKET_TIMEZONE),
-        readouts=readouts,
-        unread=dict(downloads.unread),
-    )
+    return so_far()
 
 
 def _run_job(job: _Job) -> None:
@@ -2927,15 +3021,21 @@ def _run_job(job: _Job) -> None:
         job.done.set()
 
 
-def _start_job(config: PlotConfig, tokens: tuple[str, ...], began: float | None = None) -> _Job:
+def _start_job(
+    config: PlotConfig, tokens: tuple[str, ...], began: float | None = None, previous: Drawing | None = None, front: str | None = None
+) -> _Job:
     """Begin drawing ``config`` on a worker thread, keeping the job in session state first.
 
     Each assignment to session state can stop the run (see ``main``), so the
     job is kept before its thread starts: none runs that no run can stop, and
-    none waits in the line that has no thread.
+    none waits in the line that has no thread. ``previous`` and ``front``: as
+    ``_new_job`` takes them.
     """
-    job = _new_job(config, tokens, began)
+    job = _new_job(config, tokens, began, previous, front)
     job.handed = _feeds_handed()
+    context = get_script_run_ctx()
+    job.session = context.session_id if context is not None and runtime.exists() else None
+    job.laid_out = threading.Event()
     if st.query_params.get(RECORD_ADDRESS_KEY) is not None:  # batch 53.1: the record's summary in the message log
         job.wait.recording = True
     st.session_state[_JOB] = job
@@ -2945,14 +3045,15 @@ def _start_job(config: PlotConfig, tokens: tuple[str, ...], began: float | None 
     return job
 
 
-def _visit_ended() -> bool:
-    """Whether the visitor has gone: the tab closed or reloaded (Streamlit then keeps the session a while, and this run with it)."""
-    context = get_script_run_ctx()
-    return context is not None and runtime.exists() and not runtime.get_instance().is_active_session(context.session_id)
+def _visit_ended(session: str | None = None) -> bool:
+    """Whether the visitor has gone: the tab closed or reloaded (Streamlit then keeps the session a while, and this run with it). ``session``: theirs, asked by a worker."""
+    context = get_script_run_ctx() if session is None else None
+    session = context.session_id if context is not None else session
+    return session is not None and runtime.exists() and not runtime.get_instance().is_active_session(session)
 
 
 def _await_drawing(job: _Job, slot: DeltaGenerator) -> None:
-    """Wait for ``job``'s drawing, showing the wait line in ``slot``, above the charts (batch 35.2; Terry, decision 101).
+    """Wait for ``job``'s chart of the tab in front (54.39), or its end, showing the wait line in ``slot``, above the charts (batch 35.2; Terry, decision 101).
 
     ``slot`` is laid out in every run of the page, so the line never takes the
     place of the charts' buttons: Streamlit keeps a block's children from the
@@ -2966,7 +3067,7 @@ def _await_drawing(job: _Job, slot: DeltaGenerator) -> None:
     """
     line = None
     shown = ""
-    while not job.done.wait(_LINE_POLL_SECONDS):
+    while not (job.done.is_set() or job.front_ready.wait(_LINE_POLL_SECONDS)):
         if _visit_ended():
             job.leave_behind()
             st.stop()
@@ -2983,6 +3084,24 @@ def _await_drawing(job: _Job, slot: DeltaGenerator) -> None:
         slot.empty()
     if job.failure is not None:
         raise job.failure
+
+
+def _others_tick(job: _Job, waited_for: tuple[str, ...]) -> None:
+    """While the other tabs are drawn behind the one in front (54.39): the line saying so, each second; the page run again once they are.
+
+    A fragment, so the page's own run has ended and everything on it works
+    meanwhile: Export chart, a zoom, another tab. The page runs again too when
+    the chart of a tab the visitor has gone to, not drawn as the page was laid
+    out (``waited_for``), is ready.
+    """
+    if st.session_state.get(_JOB) is not job:
+        return
+    ready = job.done.is_set() or (job.front in waited_for and job.so_far is not None and job.front not in job.so_far().pending)
+    if ready:
+        st.rerun(scope="app")
+    row = st.container(horizontal=True, vertical_alignment="center", gap="small")
+    row.html(_OTHERS_ICON, width="content")
+    row.markdown(f'<span style="color: {OTHERS_COLOUR}">{job.wait.line()}</span>', width="content", unsafe_allow_html=True)
 
 
 def _set_address(tokens: tuple[str, ...]) -> None:
@@ -3039,6 +3158,8 @@ def _export_bytes(drawing: Drawing, key: str, extension: str, every: bool, capti
             return drawing.pngs[key]
         with _DRAWING_LOCK:
             return export.image_bytes(drawing.figures[key], drawing.pngs[key], extension)
+    if every and drawing.pending:  # a workbook of every chart, some not drawn yet (54.39)
+        raise RuntimeError(f"the other tabs are still being drawn; click {EXPORT_LABEL} again once they are")
     assert drawing.drawn is not None  # a chart was drawn
     keys = [each for each in TAB_TITLES if each in drawing.figures] if every and extension == ".xlsx" else [key]
     sheets = [(TAB_TITLES[each], export.chart_data(drawing.figures[each], drawing.drawn.for_nation(each), each)) for each in keys]
@@ -3094,11 +3215,18 @@ def _export_row(drawing: Drawing, key: str) -> None:
     )
 
 
-def _show(drawing: Drawing, config: PlotConfig | None = None) -> None:
+# In a tab whose chart is still being drawn behind the one in front (54.39).
+_BEING_DRAWN = "This chart is being drawn, and will be shown here as soon as it is ready."
+_NOT_YET_DRAWN = "This chart was not drawn before the settings changed; it will be once they can be drawn."
+
+
+def _show(drawing: Drawing, config: PlotConfig | None = None, under_way: bool = False) -> None:
     """The charts, one tab per country, each with its format menu and download button; then the command line and log.
 
     ``config``: the controls' now, None where they draw nothing; under the
     charts, its automatic refresh (``_auto_refresh``, batch 11.3).
+    ``under_way``: the charts it still lacks (``Drawing.pending``, 54.39) are
+    being drawn; else a field that is wrong keeps them from it.
     """
     if drawing.error is not None:
         st.error(f"Drawing failed: {drawing.error} (details in the message log below)")
@@ -3116,17 +3244,19 @@ def _show(drawing: Drawing, config: PlotConfig | None = None) -> None:
                 f"The {announcing_bank(feed).removeprefix('the ')}'s announcements could not be read, so a change of its policy rate announced"
                 f" after {last:%Y-%m-%d} is not on the chart (details in the message log below)."
             )
-    if drawing.pngs:
+    if drawing.pngs or drawing.pending:
         _view_buttons(drawing)
         show_chart = _chart_component()
-        keys = [key for key in TAB_TITLES if key in drawing.pngs]
+        keys = [key for key in TAB_TITLES if key in drawing.pngs or key in drawing.pending]
         # The tab made current (batch 17.4, ``frontend.current_tab``): a nation
         # ticked by hand once its chart is drawn, else the one shown, else the
         # first. The tabs keep their place in the session (a click on one
         # reruns the page, which draws nothing new), so it can be set here.
         ticked = st.session_state.get(_TICKED)
-        if ticked in keys:
+        if ticked in drawing.pngs:
             del st.session_state[_TICKED]
+        elif ticked in drawing.pending:  # its tab comes forward with its chart
+            ticked = None
         current = current_tab(keys, _tab_kept(), ticked, before=st.session_state.get(_LAST_TAB))
         if current not in METAL_KEYS:
             st.session_state[_LAST_TAB] = current
@@ -3139,6 +3269,9 @@ def _show(drawing: Drawing, config: PlotConfig | None = None) -> None:
         for tab, key in zip(st.tabs(titles, key=_TAB, on_change="rerun"), shown):
             if key in greyed:
                 tab.caption(greyed_line(unticked("fx")))
+                continue
+            if key in drawing.pending:
+                tab.caption(_BEING_DRAWN if under_way else _NOT_YET_DRAWN)
                 continue
             with tab:
                 show_chart(
@@ -3157,9 +3290,11 @@ def _show(drawing: Drawing, config: PlotConfig | None = None) -> None:
                 " Export chart gives it; the command line and the web page's link below draw the full-size chart"
                 if narrow else ""
             )
+            + ("; the other tabs are being drawn" if drawing.pending and under_way else "")
             + "."
         )
-        _auto_refresh(config)
+        if not drawing.pending:  # its minutes run from the drawing's end
+            _auto_refresh(config)
     # The command line, and under it the chart's link, each in a box with
     # Streamlit's copy button, labelled as the window labels its two lines
     # (batch 31.3; the link under the Drawn line since batch 28.5: the
@@ -3320,6 +3455,7 @@ section[data-testid="stSidebar"][aria-expanded="true"] { max-width: SIDEBAR_WIDE
     "TIP_SHADE_PERCENT", str(TIP_SHADE_PERCENT)).replace("TIP_BRIDGE_PX", str(TIP_BRIDGE_PX)).replace("SELECTED_GROUND", SELECTED_GROUND).replace(
     "MAIN_TOP_REM", str(MAIN_TOP_REM)).replace("BOX_EDGE_ALPHA", str(BOX_EDGE_ALPHA))
 _WAIT_ICON = f'<div class="ratesplot-wait-icon" style="color: {WAIT_COLOUR}"></div>'
+_OTHERS_ICON = f'<div class="ratesplot-wait-icon" style="color: {OTHERS_COLOUR}"></div>'
 
 
 def _show_help(topic: str) -> None:
@@ -3417,8 +3553,10 @@ def main() -> None:
         # time so far counts on from it, starting again only once the line is
         # taken away (batch 50.1; Terry, 2026-11-26, decision 189: "The “so
         # far” amount only resets when the message is finally removed").
-        waiting_since = job.wait.began
         job.leave_behind()
+        waiting_since = job.wait.began if not job.front_ready.is_set() else None  # the tab in front drawn, nobody was waiting (54.39)
+        if job.so_far is not None:  # the charts it had drawn are shown, or kept by the next drawing
+            state[_DRAWING] = previous = job.so_far()
         del state[_JOB]
         job = None
     if config is not None and previous is not None and not forced and previous.config != config and config.same_chart(previous.config):
@@ -3431,16 +3569,20 @@ def main() -> None:
             _set_address(tokens)
     if config is None:
         st.error("Not drawn: " + "; ".join(problems))
-    elif job is not None or previous is None or previous.config != config or forced:
+    elif job is not None or previous is None or previous.config != config or forced or previous.pending:
         tokens = tuple(command_line_tokens(*choices))
         if job is None:
-            job = _start_job(config, tokens, waiting_since)
+            job = _start_job(config, tokens, waiting_since, None if forced else previous, _tab_in_front())
+            job.moved_on = previous is not None
+        job.front = _tab_in_front()  # a tab gone to meanwhile is drawn next (54.39)
         _await_drawing(job, wait_slot)
+        ended = job.done.is_set()
         # The hover read-out's box or the refresh's may have changed meanwhile: they draw nothing.
-        drawing = replace(job.drawing, config=config, tokens=tokens)
+        drawing = replace(job.drawing if ended else job.so_far(), config=config, tokens=tokens)
         state[_DRAWING] = drawing
-        del state[_JOB]
-        if previous is not None and previous is not job.drawing:
+        if ended:
+            del state[_JOB]
+        if job.moved_on:
             # The visitor has moved on from the chart the visit opened on.
             state[_ADDRESS_PROBLEMS] = state[_REMEMBERED_PROBLEMS] = []
         if drawing.error is None:
@@ -3451,8 +3593,12 @@ def main() -> None:
             st.rerun()
     drawing = state.get(_DRAWING)
     if drawing is not None:
-        _show(drawing, config)
-        _ask_for_feeds(drawing)
+        _show(drawing, config, under_way=job is not None)
+        if drawing.pending and job is not None:
+            with wait_slot.container():
+                st.fragment(_others_tick, run_every=_OTHERS_TICK_SECONDS)(job, drawing.pending)
+        elif not drawing.pending:
+            _ask_for_feeds(drawing)
 
     with st.expander("Every option, as the command line spells it"):
         st.code(help_epilog(), language=None)
@@ -3463,3 +3609,5 @@ def main() -> None:
     # foot, not the sidebar's: a folded sidebar (a phone's, at first) runs no
     # script of its own (measured 2026-10-27, Streamlit 1.64: no cookie written).
     _remember_settings(kept_line(drawing), bool(state.get(_REMEMBER)))
+    if job is not None and job.laid_out is not None:
+        job.laid_out.set()  # the chart in front is on the page: those behind it may go on (54.39)
