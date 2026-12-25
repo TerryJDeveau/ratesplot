@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check the amounts' and percentages' formatters (``axes.format_currency``, ``format_population``, ``format_percent``), 8.18.
+"""Check the amounts' and percentages' formatters (``axes.format_currency``, ``format_population``, ``format_percent``), 8.18, and an index or exchange rate axis's ticks (``format_index_tick``).
 
 Never in exponent form: ``.3g`` alone wrote "+C$1e+03K" in the read-out for a change that rounds to 1,000 of its unit,
 and "−C$1.04e-06" for a day's change of a debt per person in 1867. So, with no network:
@@ -9,7 +9,9 @@ and "−C$1.04e-06" for a day's change of a debt per person in 1867. So, with no
 * a sweep from 1e-9 to 1e16, either side of each unit's boundary: no exponent, and the text read back within half of
   its third figure of the value (whole trillions from 1,000T, whole percent from 1,000%);
 * the same sweep against 8.17's formatters, kept here: the same text wherever 8.17's had no exponent;
-* a figure below zero: its size's text with a hyphen first.
+* a figure below zero: its size's text with a hyphen first;
+* the index and exchange rate axes' ticks, which "g" alone wrote "1e+06" on gold's axis in yen (found 2026-12-25): the
+  same sweep without an exponent, to six figures, and as before wherever there was none.
 
     python tools/check_formats.py
 
@@ -25,7 +27,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from ratesplot.axes import format_currency, format_percent, format_population  # noqa: E402
+from ratesplot.axes import format_currency, format_index_tick, format_percent, format_population  # noqa: E402
 
 _EXPONENT = re.compile(r"\de[+-]?\d")
 _UNITS = {"T": 1e12, "B": 1e9, "M": 1e6, "K": 1e3, "": 1.0}
@@ -119,6 +121,16 @@ def main() -> int:
             kept += 1
             check(f"format_percent({value!r}) as 8.17 wrote it", text == old, (text, old))
         check(f"format_percent({-value!r}) a hyphen first", format_percent(-value) == "-" + text, format_percent(-value))
+    for value, text in ((100.0, "100"), (112.5, "112.5"), (1_000.0, "1,000"), (500_000.0, "500,000"), (1e6, "1,000,000"), (1.5e6, "1,500,000"),
+                        (2e7, "20,000,000"), (0.0001, "0.0001"), (0.00001, "0.00001"), (0.00025, "0.00025"), (-0.5, "-0.5"), (0.0, "0")):
+        check(f"format_index_tick({value!r})", format_index_tick(value) == text, format_index_tick(value))
+    for value in swept:
+        text, old = format_index_tick(value), f"{value:,g}"
+        check(f"format_index_tick({value!r}) without an exponent, to six figures", not _EXPONENT.search(text)
+              and math.isclose(float(text.replace(",", "")), value, rel_tol=5.1e-6), text)
+        if not _EXPONENT.search(old):
+            check(f"format_index_tick({value!r}) as it was", text == old, (text, old))
+        check(f"format_index_tick({-value!r}) a hyphen first", format_index_tick(-value) == "-" + text, format_index_tick(-value))
     print(f"[formats] {len(swept)} figures swept, {kept} texts as 8.17 wrote them")
     print(f"[formats] {sum(results)} of {len(results)} checks passed")
     return 0 if all(results) else 1

@@ -7,6 +7,7 @@ import functools
 import math
 import re
 import warnings
+from decimal import Decimal
 from typing import Callable, Iterable, NamedTuple, Sequence
 
 import matplotlib as mpl
@@ -163,8 +164,14 @@ def format_index(value: float) -> str:
 
 
 def format_index_tick(value: float) -> str:
-    """An index axis's tick label: the value as written, ``100``, ``112.5``, ``1,000`` (batch 13.4)."""
-    return f"{value:,g}"
+    """An index or exchange rate axis's tick label: the value as written, ``100``, ``112.5``, ``1,000`` (batch 13.4), ``1,000,000``, never in exponent form.
+
+    Python's "g" turns to an exponent from a million up and below 0.0001:
+    gold in yen reached "1e+06" in 2026 (found 2026-12-25). There the same six
+    significant figures are written out.
+    """
+    text = f"{value:,g}"
+    return f"{Decimal(f'{value:g}'):,f}" if "e" in text else text
 
 
 def format_population(value: float) -> str:
