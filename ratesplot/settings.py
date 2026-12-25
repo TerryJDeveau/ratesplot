@@ -854,13 +854,13 @@ FIXED: tuple[RuleGroup, ...] = (
 # The constants not shown, by reason: "module: CONSTANT CONSTANT". A new constant goes in one of the three lists.
 LEFT_OUT: Mapping[str, tuple[str, ...]] = {
     "Units and conversions, which are what they are": (
-        "au_data: _BILLION", "axes: NOTHING_LEFT _SHORTEST_MONTH_DAYS", "cn_data: _BILLION", "config: THOUSAND MILLION BILLION DEM_PER_EUR",
+        "au_data: _BILLION", "br_data: _BILLION _MILLION", "axes: NOTHING_LEFT _SHORTEST_MONTH_DAYS", "cn_data: _BILLION", "config: THOUSAND MILLION BILLION DEM_PER_EUR",
         "de_data: _DAYS_IN_A_YEAR _QUARTER_MIDDLE_DAYS", "euro_data: _QUARTER_MIDDLE_MONTHS _QUARTER_MIDDLE_DAYS",
         "fx: CAD_PER_GBP_AT_PAR RAND_PER_POUND", "hover: DAYS_A_YEAR", "in_data: _BILLION _MILLION", "jp_data: _HUNDRED_MILLION _BILLION _MIDYEAR",
         "kr_data: _BILLION _MILLION", "metals: GRAMS_PER_OUNCE _GRAINS_PER_OUNCE POUNDS_PER_OUNCE DOLLARS_PER_POUND_AT_PAR",
         "mofcn_data: YI", "mx_data: _BILLION _MILLION _COUPON_DAYS _YEAR_DAYS YIELD_DECIMALS", "options: _DEFAULT_DOLLAR_MULTIPLIER",
         "payments: _MONTHS_IN_A_YEAR _MONTHS_IN_A_QUARTER", "pdf_files: POINTS_PER_INCH", "rbi_data: CRORE", "real_fx: _LONGEST_MONTH", "regression: _DAYS_PER_YEAR",
-        "uk_data: _QUARTER_MIDDLE_DAYS",
+        "tesouro_data: _DAYS_A_YEAR", "uk_data: _QUARTER_MIDDLE_DAYS",
         "us_data: _MIDYEAR", "za_data: _BILLION _FISCAL_YEAR_ENDS_AFTER",
     ),
     "Facts about a nation, with their sources beside them": (
@@ -876,7 +876,8 @@ LEFT_OUT: Mapping[str, tuple[str, ...]] = {
         "dk_data: _SPARE_DAYS", "ecb_stand_ins: _COMPARED", "jp_data: MOF_RECENT_PART",
         "mofcn_data: CURVE_SPAN_DAYS CURVE_OVERLAP_DAYS HISTORY_REQUESTS CURVE_PUBLISHED_HOUR RELEASE_DUE_AFTER_DAYS ACCOUNTS_DUE_MONTH",
         "mx_data: _DAILY_AFTER _PRICES_AFTER _MONTHLY_AFTER", "no_data: _SPARE_MONTHS", "qpsd_data: QPSD_DUE_AFTER_DAYS",
-        "uk_data: _REAL_CURVE_RECENT",
+        "uk_data: _REAL_CURVE_RECENT", "bcb_data: SGS_LONGEST_SPAN",
+        "tesouro_data: NO_RATE_TO _RATE_DECIMALS FIRST_BYTES _BYTES_A_DAY TESOURO_RECENT",
     ),
     "What keeps the program running, and changes nothing seen: how often it looks, how much it keeps, how it rounds": (
         "announced: BROWSER_FEED_MOST_CHARACTERS", "axes: _SPACED_CHOICES_KEPT", "changes: _REACH_NOISE",

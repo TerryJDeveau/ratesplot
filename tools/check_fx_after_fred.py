@@ -20,6 +20,7 @@ say today:
   271), its FXCNYCAD, the peso (batch 14.3), its FXMXNCAD, and before FRED's first day of it Banco de México's rate, from the
   program's own files, and the rand (batch 14.3), its FXZARCAD, before FRED's first day of it the OECD's monthly mean and
   before that sterling's, the two within 1 % in every month from 1957 to the rand's first;
+  the real (batch 14.3), its FXBRLCAD, and nothing before FRED's first day of it, 1995-01-02;
 * Valet failing: FRED's rates, and its warning written once in a drawing however often a rate is asked.
 
     python tools/check_fx_after_fred.py
@@ -56,11 +57,11 @@ def check(name: str, ok: bool, detail: object = "") -> None:
 
 
 # FRED's daily rates to Monday 2026-11-23, made up: CAD 1.40, USD per EUR 1.10, USD per GBP 1.30, JPY 150,
-# USD per AUD 0.65, DKK 6.80 (7.48 per euro) but for one odd day, NOK 10.0, KRW 1350, INR 92, CNY 6.7, MXN 20, ZAR 18, each the same every business day.
+# USD per AUD 0.65, DKK 6.80 (7.48 per euro) but for one odd day, NOK 10.0, KRW 1350, INR 92, CNY 6.7, MXN 20, ZAR 18, BRL 5.5, each the same every business day.
 FRED_DAYS = pd.bdate_range("2026-11-02", "2026-11-23")
 FRED_LAST = FRED_DAYS[-1]
 FRED_VALUES = {"DEXCAUS": 1.40, "DEXUSEU": 1.10, "DEXUSUK": 1.30, "DEXJPUS": 150.0, "DEXUSAL": 0.65, "EXGEUS": 2.0, "DEXDNUS": 6.80, "DEXNOUS": 10.0,
-               "DEXKOUS": 1350.0, "DEXINUS": 92.0, "DEXCHUS": 6.7, "DEXMXUS": 20.0, "DEXSFUS": 18.0}
+               "DEXKOUS": 1350.0, "DEXINUS": 92.0, "DEXCHUS": 6.7, "DEXMXUS": 20.0, "DEXSFUS": 18.0, "DEXBZUS": 5.5}
 ODD_DAY, ODD_KRONE = FRED_DAYS[-3], 6.90
 
 
@@ -90,7 +91,7 @@ def fake_valet(group: str, start: str) -> pd.DataFrame:
     after = (VALET_DAYS > FRED_LAST).cumsum()
     frame = pd.DataFrame({
         "FXUSDCAD": [1.40 + 0.01 * n for n in after],
-        "FXEURCAD": 1.50, "FXGBPCAD": 1.80, "FXJPYCAD": 0.0095, "FXAUDCAD": 0.92, "FXNOKCAD": 0.135, "FXKRWCAD": 0.001074, "FXINRCAD": 0.01548, "FXCNYCAD": 0.2130, "FXMXNCAD": 0.0721, "FXZARCAD": 0.0808,
+        "FXEURCAD": 1.50, "FXGBPCAD": 1.80, "FXJPYCAD": 0.0095, "FXAUDCAD": 0.92, "FXNOKCAD": 0.135, "FXKRWCAD": 0.001074, "FXINRCAD": 0.01548, "FXCNYCAD": 0.2130, "FXMXNCAD": 0.0721, "FXZARCAD": 0.0808, "FXBRLCAD": 0.2580,
     }, index=VALET_DAYS)
     return frame[frame.index >= pd.Timestamp(start)]
 
@@ -190,6 +191,16 @@ months, sterling = (older.values for older in fx._older("ZAR"))
 both = (sterling / months - 1).loc["1957-01":"1961-01"].dropna().abs()
 check("sterling's rate within 1 % of the OECD's in each of the 49 months from 1957-01 to 1961-01, before the rand was", len(both) == 49 and both.max() < 0.01,
       f"{len(both)} months, {both.max():.2%} at most, {both.idxmax():%Y-%m}")
+
+# The real (batch 14.3), which no older rate goes before.
+found = fx.units_per_usd("BRL", pd.Timestamp("2026-12-01"))
+check("the real past FRED's last day: FXUSDCAD over FXBRLCAD", found is not None and abs(found.value - 1.46 / 0.2580) < 1e-6
+      and found.dated == pd.Timestamp("2026-12-01") and found.source == "Bank of Canada FXUSDCAD over FXBRLCAD", found)
+found = fx.units_per_usd("BRL", pd.Timestamp("2026-11-20"))
+check("the real on a day FRED reaches: FRED's own", found is not None and found.value == 5.5 and found.source == "FRED DEXBZUS", found)
+first_real = fx.units_per_usd_history("BRL").index[0]
+found = fx.units_per_usd("BRL", first_real - pd.Timedelta(days=1))
+check("the real before FRED's first day of it: none", found is None, (f"{first_real:%Y-%m-%d}", found))
 
 # A Saturday right after FRED's last (a Monday here would be Valet's next day): none after it yet on a weekend before.
 saved = VALET_DAYS

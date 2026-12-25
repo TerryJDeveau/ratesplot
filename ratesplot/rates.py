@@ -80,6 +80,7 @@ from .in_data import RBI_HOUSING_LOANS, call_rate as in_call_rate, mortgage_rate
 from .kr_data import call_rate as kr_call_rate, policy_rates as kr_policy_rates
 from .mx_data import MORTGAGE_RATE as MX_MORTGAGE_RATE, mortgage_rates as mx_mortgage_rates, overnight_rates as mx_overnight_rates, policy_rates as mx_policy_rates
 from .latest import project_series
+from .br_data import HOME_LOAN_RATE as BR_HOME_LOAN_RATE, home_loan_rates as br_home_loan_rates, overnight_rates as br_overnight_rates, policy_rates as br_policy_rates
 from .prices import consumer_prices, inflation, twelve_month_rise
 from .za_data import ZA_PRIME_KEY, money_market_rate as za_money_market_rate, policy_rates as za_policy_rates, prime_rates as za_prime_rates
 from .uk_archive_data import EMBEDDED_UK_BANK_RATE_HISTORY, EMBEDDED_UK_MORTGAGE_HISTORY
@@ -302,7 +303,7 @@ _MORTGAGE_LABELS = {
     "1-3": "1–3-Year Mortgage (new loans, avg.)",
     "3-5": "3–5-Year Mortgage (new loans, avg.)",
     "over5": "Over-5-Year Mortgage (new loans, avg.)",
-    "new": "Housing Loans (new loans, avg.)",  # India's, whatever period the rate is fixed for (decision 264)
+    "new": "Housing Loans (new loans, avg.)",  # India's (decision 264) and Brazil's, whatever period the rate is fixed for
     "var": "Variable-Rate Mortgage (new loans, avg.)",  # the euro nations' (14.3, 9.8): a variable rate or fixed up to a year
 }
 # A term two nations share, by the name one of them has for it: the U.S. prime rate by the Federal Reserve's H.15's,
@@ -1229,6 +1230,34 @@ def za_policy_market(style: dict = POLICY_RATE_STYLE) -> RateCurve | None:
                      holds=holding(values, holds_of("policy_monthly_average")))
 
 
+def br_policy_target() -> RateCurve | None:
+    """Return Brazil's policy rate (batch 14.3): its central bank's target for the Selic rate, daily from 1999-03-05, when it began to set one (``br_data``); None, with a warning, if it is not to be had.
+
+    A day's rate holds until the next day's (``holds_of("policy")``).
+    """
+    try:
+        values = _clean(br_policy_rates())
+    except Exception as exc:
+        print(f"  Warning: the Central Bank of Brazil's target for the Selic rate unavailable ({exc}); not drawn.")
+        return None
+    if values.empty:
+        return None
+    return RateCurve("policy", "Selic Target", values, POLICY_RATE_STYLE, title="Policy Rate", holds=holding(values, holds_of("policy")))
+
+
+def br_policy_market(style: dict = POLICY_RATE_STYLE) -> RateCurve | None:
+    """Return Brazil's overnight rate (batch 14.3): the Selic, daily from 1995-01-02 (``br_data``); None, with a warning, if it is not to be had."""
+    try:
+        values = _clean(br_overnight_rates())
+    except Exception as exc:
+        print(f"  Warning: the Central Bank of Brazil's Selic rate unavailable ({exc}); not drawn.")
+        return None
+    if values.empty:
+        return None
+    return RateCurve("policy_market", OVERNIGHT_RATE_NAMED.format("Selic"), values, style, title="Policy Rate",
+                     holds=holding(values, holds_of("policy_market")))
+
+
 def dk_policy_market(style: dict = POLICY_RATE_STYLE) -> RateCurve | None:
     """Return Denmark's overnight rate (decision 212 (5)): pre-DESTR, the Nationalbank's trial of it, from 2017-03-01, then DESTR from 2022-04-01 (``dk_data``); None, with a warning, if Statistics Denmark fails with nothing baked."""
     try:
@@ -1340,6 +1369,7 @@ def mortgage_rate(term: str, country: str | None = None, margin: float = 0.0) ->
         "us": US_MORTGAGE_SERIES, "cdn": CDN_MORTGAGE_SERIES, "uk": UK_MORTGAGE_SERIES, "de": DE_MORTGAGE_SERIES, **EURO_MORTGAGE_SERIES,
         "no": NO_MORTGAGE_SERIES, "in": {"new": f"Reserve Bank of India {RBI_HOUSING_LOANS}"},
         "mx": {"15": f"Banco de México {MX_MORTGAGE_RATE}"}, "za": {"prime": f"IMF {ZA_PRIME_KEY}"},
+        "br": {"new": f"Central Bank of Brazil {BR_HOME_LOAN_RATE}"},
     }[country][term]
     try:
         if country == "uk":
@@ -1356,6 +1386,8 @@ def mortgage_rate(term: str, country: str | None = None, margin: float = 0.0) ->
             values = _clean(mx_mortgage_rates())
         elif country == "za":
             values = _clean(za_prime_rates())
+        elif country == "br":
+            values = _clean(br_home_loan_rates())
         else:
             values = _fred(code) if country == "us" else _valet(code)
     except Exception as exc:
@@ -1662,13 +1694,13 @@ _POLICY_TARGETS = {key: asked_fresh()(target) for key, target in {
     "us": us_policy_target, "cdn": cdn_policy_target, "uk": uk_policy_target, "de": de_policy_target,
     **dict.fromkeys(EURO_NATION_KEYS, euro_policy_target), "jp": jp_policy_target, "au": au_policy_target,
     "dk": dk_policy_target, "no": no_policy_target, "kr": kr_policy_target, "in": in_policy_target, "cn": cn_policy_target,
-    "mx": mx_policy_target, "za": za_policy_target,
+    "mx": mx_policy_target, "za": za_policy_target, "br": br_policy_target,
 }.items()}
 _POLICY_MARKETS = {key: asked_fresh()(market) for key, market in {
     "us": us_policy_market, "cdn": cdn_policy_market, "uk": uk_policy_market, "de": de_policy_market,
     **dict.fromkeys(EURO_NATION_KEYS, de_policy_market), "jp": jp_policy_market, "au": au_policy_market,
     "dk": dk_policy_market, "no": no_policy_market, "kr": kr_policy_market, "in": in_policy_market, "cn": cn_policy_market,
-    "mx": mx_policy_market, "za": za_policy_market,
+    "mx": mx_policy_market, "za": za_policy_market, "br": br_policy_market,
 }.items()}
 # FRED's, which the U.S. chart's request of many (``plotting.prepare_us``) asks outside those functions.
 never_reused(US_MARKET_SERIES, US_MONTHLY_EFFECTIVE_SERIES, US_TARGET_SERIES, *US_TARGET_RANGE_SERIES)
@@ -1697,7 +1729,9 @@ def draws_announced(country: str, config: PlotConfig) -> bool:
 
 # The nations whose bank gives its target no day after today's (Banco de México's, 2026-12-24): there is nothing to learn of a
 # blank End from it, and asking it alone would be one request more than the one its chart's series are asked in (``mx_data``).
-_TARGET_NEVER_AHEAD = frozenset({"mx"})
+# And Brazil's, whose bank does give days to come, to that of its next decision, at today's rate: none after today is
+# read (``bcb_data``).
+_TARGET_NEVER_AHEAD = frozenset({"mx", "br"})
 
 
 def policy_target_last(country: str) -> pd.Timestamp | None:

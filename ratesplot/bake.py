@@ -267,7 +267,7 @@ from .jp_data import (
     boj_download,
     mof_download,
 )
-from . import banxico_data, mofcn_data, mx_data, qpsd_data, rbi_data, za_data
+from . import banxico_data, bcb_data, br_data, mofcn_data, mx_data, qpsd_data, rbi_data, tesouro_data, za_data
 from .cn_data import (
     CENTRAL_DEBT_CODE,
     CN_CPI_KEY,
@@ -3218,6 +3218,10 @@ _FRED_SERIES_TITLES = {
     za_data.ZA_DEBT_SERIES: "Nominal Total Credit to General Government, Adjusted for Breaks, for South Africa (billions of rand; the BIS's, whose figure is the national government's alone); quarterly, end of quarter",
     za_data.ZA_OLDER_GDP_SERIES: "National Accounts: GDP by Expenditure: Current Prices: Gross Domestic Product: Total for South Africa (rand, seasonally adjusted, stopped 2023-Q3); quarterly",
     za_data.ZA_POPULATION_SERIES: "Population, Total for South Africa; annual",
+    # Brazil (batch 14.3).
+    "DEXBZUS": "Brazilian Reais to U.S. Dollar Spot Exchange Rate; daily",
+    br_data.BR_DEBT_SERIES: "Nominal Total Credit to General Government, Adjusted for Breaks, for Brazil (billions of reais; every Treasury bond its central bank holds in it); quarterly, end of quarter",
+    br_data.BR_POPULATION_SERIES: "Population, Total for Brazil; annual",
     # The balance of payments (batch 23, ``payments``), read from each series' page 2026-11-11.
     "IEAX": "Exports of goods and services and income receipts (credits); quarterly",
     "IEAM": "Imports of goods and services and income receipts (debits); quarterly",
@@ -3242,7 +3246,7 @@ _FRED_SERIES_TITLES = {
 
 
 def fred_baked_codes() -> list[str]:
-    """Every FRED series the program reads: the yields, debt, interest, GDP, population and consumer prices (``us_data``), the policy, mortgage and prime rates (``rates``), Canada's GDP (``cdn_data``, when Statistics Canada fails), the exchange rates (``fx``, batch 18.3), the balance of payments (``payments``, batch 23), and each euro-area nation's consumer prices before 1996 (``euro_data``, batch 14.3's third stage) and its yield (the fourth stage); South Korea's (``kr_data``, decision 260), India's (``in_data``, decision 264) China's (``cn_data``, decision 271), Mexico's (``mx_data``) and South Africa's (``za_data``)."""
+    """Every FRED series the program reads: the yields, debt, interest, GDP, population and consumer prices (``us_data``), the policy, mortgage and prime rates (``rates``), Canada's GDP (``cdn_data``, when Statistics Canada fails), the exchange rates (``fx``, batch 18.3), the balance of payments (``payments``, batch 23), and each euro-area nation's consumer prices before 1996 (``euro_data``, batch 14.3's third stage) and its yield (the fourth stage); South Korea's (``kr_data``, decision 260), India's (``in_data``, decision 264) China's (``cn_data``, decision 271), Mexico's (``mx_data``), South Africa's (``za_data``) and Brazil's (``br_data``)."""
     return sorted({
         *US_YIELD_SERIES.values(), US_DEBT_SERIES_ID, US_STATE_LOCAL_DEBT_SERIES_ID, US_INTEREST_SERIES_ID,
         US_FEDERAL_INTEREST_SERIES_ID, US_STATE_LOCAL_INTEREST_SERIES_ID, US_STATE_INTEREST_SERIES_ID,
@@ -3253,7 +3257,7 @@ def fred_baked_codes() -> list[str]:
         *US_MONTHLY_TRADE_SERIES,
         *(code for nation in EUROSTAT_NATIONS.values() for code in (nation.cpi_history_series, *nation.yield_series.values())),
         NBER_SILVER_SERIES, JP_GDP_SERIES, JP_FACE_VALUE_DEBT_SERIES, JP_POPULATION_SERIES, AU_FACE_VALUE_DEBT_SERIES, AU_POPULATION_SERIES,
-        *KR_FRED_SERIES, *IN_FRED_SERIES, *CN_FRED_SERIES, *mx_data.MX_FRED_SERIES, *za_data.ZA_FRED_SERIES,
+        *KR_FRED_SERIES, *IN_FRED_SERIES, *CN_FRED_SERIES, *mx_data.MX_FRED_SERIES, *za_data.ZA_FRED_SERIES, *br_data.BR_FRED_SERIES,
     })
 
 
@@ -4302,13 +4306,17 @@ def boj_baked_codes() -> list[str]:
 
 
 def imf_baked_codes() -> list[str]:
-    """The names of the IMF's baked files: Japan's consumer price index (``jp_data.IMF_CPI_KEY``) and South Korea's, India's, China's, Mexico's and South Africa's series (``kr_data.KR_CPI_KEY``, ``KR_IMF_READ``, ``in_data.IN_CPI_KEY``, ``IN_IMF_READ``, ``cn_data.CN_CPI_KEY``, ``CN_IMF_READ``, ``mx_data.MX_CPI_KEY``, ``MX_IMF_READ``, ``za_data.ZA_IMF_READ``)."""
-    return [IMF_CPI_KEY, KR_CPI_KEY, IN_CPI_KEY, CN_CPI_KEY, mx_data.MX_CPI_KEY, *(key for read in _IMF_READ for keys in read.values() for key in keys)]
+    """The names of the IMF's baked files: Japan's consumer price index (``jp_data.IMF_CPI_KEY``) and South Korea's, India's, China's, Mexico's, South Africa's and Brazil's series (``kr_data.KR_CPI_KEY``, ``KR_IMF_READ``, ``in_data.IN_CPI_KEY``, ``IN_IMF_READ``, ``cn_data.CN_CPI_KEY``, ``CN_IMF_READ``, ``mx_data.MX_CPI_KEY``, ``MX_IMF_READ``, ``za_data.ZA_IMF_READ``, ``br_data.BR_CPI_KEY``, ``BR_IMF_REQUESTS``)."""
+    return [IMF_CPI_KEY, KR_CPI_KEY, IN_CPI_KEY, CN_CPI_KEY, mx_data.MX_CPI_KEY, br_data.BR_CPI_KEY, *(key for _flow, keys in _IMF_REQUESTS for key in keys)]
 
 
-# The IMF's series of each nation read from more of its dataflows than consumer prices, the keys one request asks together.
-_IMF_READ = (KR_IMF_READ, IN_IMF_READ, CN_IMF_READ, mx_data.MX_IMF_READ, za_data.ZA_IMF_READ)
-# The IMF's words for the codes of South Korea's, India's, China's, Mexico's and South Africa's keys (its code lists, read 2026-12-24), for their files' titles.
+# The IMF's series of each nation read from more of its dataflows than consumer prices: each request's dataflow and the keys
+# it asks together, one a dataflow but Brazil's.
+_IMF_REQUESTS = (
+    *(request for read in (KR_IMF_READ, IN_IMF_READ, CN_IMF_READ, mx_data.MX_IMF_READ, za_data.ZA_IMF_READ) for request in read.items()),
+    *br_data.BR_IMF_REQUESTS,
+)
+# The IMF's words for the codes of South Korea's, India's, China's, Mexico's, South Africa's and Brazil's keys (its code lists, read 2026-12-24), for their files' titles.
 _IMF_SECTOR_TITLES = {
     "S13": "general government", "S1321": "central government including social security funds", "S1313MIXED": "local governments",
     "S1311B": "budgetary central government", "S1312MIXED": "state governments",
@@ -4320,8 +4328,8 @@ _IMF_ITEM_TITLES = {
 _IMF_SIDE_TITLES = {"CD_T": "credits", "DB_T": "debits"}
 
 
-_IMF_NATION_TITLES = {"KOR": "South Korea", "IND": "India", "CHN": "China", "MEX": "Mexico", "ZAF": "South Africa"}
-_IMF_CURRENCY_TITLES = {"KOR": "won", "CHN": "yuan", "MEX": "pesos", "ZAF": "rand"}
+_IMF_NATION_TITLES = {"KOR": "South Korea", "IND": "India", "CHN": "China", "MEX": "Mexico", "ZAF": "South Africa", "BRA": "Brazil"}
+_IMF_CURRENCY_TITLES = {"KOR": "won", "CHN": "yuan", "MEX": "pesos", "ZAF": "rand", "BRA": "reais"}
 # South Africa's own: its three rates and its interest by the month; and what its yearly interest is dated by.
 _IMF_OWN_TITLES = {
     za_data.ZA_BILL_KEY: "Interest rates, government, short-term, Treasury bills (91 days), South Africa, percent per annum; monthly",
@@ -4330,20 +4338,28 @@ _IMF_OWN_TITLES = {
                           f"worked out as the BIS's policy rate ({bis_code(za_data.ZA_POLICY_KEY)}) plus {za_data.PRIME_ABOVE_POLICY:.2f}, which every month end since equals",
     za_data.ZA_INTEREST_MONTHS_KEY: "Interest paid, budgetary central government, transactions, cash basis, South Africa, rand, a month's own; monthly",
 }
+# Brazil's, from the government finance statistics within the year: what each key's indicator and frequency say.
+_IMF_IN_YEAR_ITEMS = {
+    "G24_T_XDC": "Interest, transactions, accrued", "F3_L_SP_XDC": "Debt securities, liabilities, stock position", "F4_L_SP_XDC": "Loans, liabilities, stock position",
+}
+_IMF_IN_YEAR_FREQUENCIES = {"M": "a month's own; monthly", "Q": "a quarter's own; quarterly"}
 _IMF_FISCAL_YEARS = "; each a fiscal year, April to March, under the year it begins in"
 
 
 def _imf_series_title(key: str) -> str:
-    """The title of one of South Korea's, India's, China's, Mexico's or South Africa's IMF series but consumer prices (``_IMF_READ``), put together from its key's codes."""
+    """The title of one of South Korea's, India's, China's, Mexico's, South Africa's or Brazil's IMF series but consumer prices (``_IMF_REQUESTS``), put together from its key's codes."""
     if key in _IMF_OWN_TITLES:
         return _IMF_OWN_TITLES[key]
     codes = key.split(".")
-    if key in (CN_GDP_KEY, mx_data.MX_GDP_KEY, za_data.ZA_GDP_KEY):
+    if key in (CN_GDP_KEY, mx_data.MX_GDP_KEY, za_data.ZA_GDP_KEY, br_data.BR_GDP_KEY):
         return f"Gross domestic product, current prices, not seasonally adjusted, {_IMF_NATION_TITLES[codes[0]]}, {_IMF_CURRENCY_TITLES[codes[0]]}, a quarter's own; quarterly"
     if key == mx_data.MX_YEARLY_GDP_KEY:
         return "Gross domestic product, current prices, Mexico, pesos (the Global Debt Database's); annual"
     if codes[3] == "USD":
         return f"Balance of payments, {_IMF_ITEM_TITLES[codes[2]]}, {_IMF_SIDE_TITLES[codes[1]]}, {_IMF_NATION_TITLES[codes[0]]}, U.S. dollars; quarterly"
+    if codes[3] in _IMF_IN_YEAR_ITEMS:
+        dated = "at each quarter's end; quarterly" if codes[1] == "BS" else _IMF_IN_YEAR_FREQUENCIES[codes[4]]
+        return f"{_IMF_IN_YEAR_ITEMS[codes[3]]}, {_IMF_SECTOR_TITLES[codes[2]]}, {_IMF_NATION_TITLES[codes[0]]}, {_IMF_CURRENCY_TITLES[codes[0]]}, {dated}"
     what = "Interest payable" if codes[3] == "G24_T" else f"Balance sheet, {_IMF_ITEM_TITLES[codes[3]]}"
     return (f"{what}, {_IMF_SECTOR_TITLES[codes[1]]}, {_IMF_NATION_TITLES[codes[0]]}, {_IMF_CURRENCY_TITLES[codes[0]]}; annual"
             + (_IMF_FISCAL_YEARS if key in za_data.ZA_INTEREST_YEARS_KEYS else ""))
@@ -4413,14 +4429,14 @@ def bake_boj_history(folder: Path | None = None, *, accept_withdrawn: bool = Fal
 
 
 def bake_imf_history(folder: Path | None = None, *, accept_withdrawn: bool = False) -> list[SeriesBake]:
-    """Bake the IMF's series the program reads, whole, into ``ratesplot/data/imf/`` (batch 14.3): Japan's, South Korea's, India's, China's and Mexico's consumer prices, each month dated by its first day, 2020 = 100 (India's 2024, China's and Mexico's 2010), South Korea's interest and debt by level, China's GDP and interest, South Korea's, India's, China's and Mexico's balance of payments, and South Africa's rates, GDP, interest and balance of payments, each period dated by its last day.
+    """Bake the IMF's series the program reads, whole, into ``ratesplot/data/imf/`` (batch 14.3): Japan's, South Korea's, India's, China's, Mexico's and Brazil's consumer prices, each month dated by its first day, 2020 = 100 (India's 2024, China's and Mexico's 2010, Brazil's December 1993), South Korea's interest and debt by level, China's GDP and interest, South Korea's, India's, China's and Mexico's balance of payments, and South Africa's rates, GDP, interest and balance of payments, Brazil's GDP, interest, debt by level and balance of payments, each period dated by its last day.
 
-    One nation's series of one dataflow are asked together, one request
+    One nation's series of one dataflow are asked together, one request (Brazil's in five)
     (``kr_data.KR_IMF_READ``, ``in_data.IN_IMF_READ``, ``cn_data.CN_IMF_READ``,
-    ``mx_data.MX_IMF_READ``, ``za_data.ZA_IMF_READ``), so if one fails all of them keep their files.
+    ``mx_data.MX_IMF_READ``, ``za_data.ZA_IMF_READ``, ``br_data.BR_IMF_REQUESTS``), so if one fails all of them keep their files.
     """
     print("Baking the IMF's series …")
-    asked = {key: (flow, keys) for read in _IMF_READ for flow, keys in read.items() for key in keys}
+    asked = {key: (flow, keys) for flow, keys in _IMF_REQUESTS for key in keys}
     answered: dict[tuple[str, tuple[str, ...]], pd.DataFrame | Exception] = {}
     prices = {
         IMF_CPI_KEY: ("jp_data", "Consumer price index, all items, Japan, index 2020 = 100; monthly"),
@@ -4428,6 +4444,7 @@ def bake_imf_history(folder: Path | None = None, *, accept_withdrawn: bool = Fal
         IN_CPI_KEY: ("in_data", "Consumer price index, all items, India, index 2024 = 100; monthly"),
         CN_CPI_KEY: ("cn_data", "Consumer price index, all items, China, index 2010 = 100; monthly"),
         mx_data.MX_CPI_KEY: ("mx_data", "Consumer price index, all items, Mexico, index 2010 = 100; monthly"),
+        br_data.BR_CPI_KEY: ("br_data", "Consumer price index, all items, Brazil, index December 1993 = 100; monthly"),
     }
 
     def download(code: str) -> pd.Series:
@@ -4445,7 +4462,7 @@ def bake_imf_history(folder: Path | None = None, *, accept_withdrawn: bool = Fal
 
     def comment(code: str, title: str) -> str:
         whose, dated = (prices[code][0], "month dated by its first day") if code in prices else (
-            {"IND": "in_data", "CHN": "cn_data", "MEX": "mx_data", "ZAF": "za_data"}.get(code.split(".")[0], "kr_data"), "period dated by its last day")
+            {"IND": "in_data", "CHN": "cn_data", "MEX": "mx_data", "ZAF": "za_data", "BRA": "br_data"}.get(code.split(".")[0], "kr_data"), "period dated by its last day")
         return (
             f"IMF, SDMX data service, dataflow {asked[code][0] if code in asked else IMF_CPI_FLOW}, series {code}: {title}.\n"
             f"Every value the IMF gives, as ratesplot.{whose} reads it: each {dated}.\n"
@@ -4938,6 +4955,93 @@ def bake_qpsd_history(folder: Path | None = None, *, accept_withdrawn: bool = Fa
         )
 
     return _bake_live_series(QPSD_BAKED_SOURCE, titles, qpsd_data.qpsd_download, comment, folder, accept_withdrawn)
+
+
+# Brazil's two (batch 14.3). Its Treasury's file of bond rates (``tesouro_data``): each term's yield, and the bond it is of.
+_TESOURO_TITLES = {
+    term.code: f"{column} yield, of the bond \"{term.kind}\" with nearest {term.years:g} years left, {term.least:g} to {term.most:g}; daily, percent per annum"
+    for column, term in tesouro_data.TERMS.items()
+}
+# Its central bank's series (``bcb_data``): what each is, and by which leave its figures are kept here.
+_ODBL = "the Open Database License (ODbL)"
+_BCB_TITLES = {
+    "432": ("Target for the Selic rate set by the Monetary Policy Committee; daily, percent per annum", _ODBL),
+    "1178": ("Selic rate, by the year of 252 business days; daily, percent per annum", _ODBL),
+    "20774": ("Average rate of new loans to persons for housing, all of them; monthly, percent per annum", _ODBL),
+    "13761": ("Gross general government debt, by the method in use since 2008; at each month's end, millions of reais", "the bank's leave to reproduce its site"),
+    "4380": ("Gross domestic product by the month, current prices; millions of reais", "the bank's leave to reproduce its site"),
+}
+
+
+def tesouro_baked_codes() -> list[str]:
+    """The names of the baked files of Brazil's Treasury's rates (``tesouro_data.TERMS``)."""
+    return list(_TESOURO_TITLES)
+
+
+def bcb_baked_codes() -> list[str]:
+    """The names of the Central Bank of Brazil's baked files, its series' numbers."""
+    return list(_BCB_TITLES)
+
+
+def bake_tesouro_history(folder: Path | None = None, *, accept_withdrawn: bool = False) -> list[SeriesBake]:
+    """Bake a yield of each term from Brazil's Treasury's file of bond rates into ``ratesplot/data/tesouro/`` (batch 14.3).
+
+    As every live source is baked (``_bake_live_series``), but not whole: with
+    every file there, only the file's first bytes are asked for, once, as at a
+    drawing (``tesouro_data.rates_download``), and each file's days before the
+    answer's first are kept; so a revision shows if it is some two weeks old
+    at most. Without them, the whole file, 14.8 MB.
+    """
+    print("Baking Brazil's Treasury's bond rates …")
+    held = {term.code: baked.read_series(tesouro_data.TESOURO_BAKED_SOURCE, term.code) for term in tesouro_data.TERMS.values()}
+    columns = {term.code: column for column, term in tesouro_data.TERMS.items()}
+    answer: list[pd.DataFrame] = []
+
+    def download(code: str) -> pd.Series:
+        whole = any(values is None for values in held.values())
+        if not answer:
+            answer.append(tesouro_data.rates_download(None if whole else min(values.index[-1] for values in held.values()) - tesouro_data.TESOURO_RECENT))
+        values = tesouro_data.term_yield(columns[code], answer[0])
+        return values if whole else pd.concat([held[code].loc[held[code].index < answer[0]["day"].min()], values]).rename(code)
+
+    def comment(code: str, title: str) -> str:
+        return (
+            f"Brazil, Tesouro Nacional (Tesouro Transparente), rates of the bonds offered by Tesouro Direto, {code}: {title}.\n"
+            "The middle of the bond's two rates of the morning, as ratesplot.tesouro_data reads them; a day without such a bond left out.\n"
+            f"The source's data and this table made from it are under {_ODBL}.\n"
+            "Written by tools/bake_archives.py --only tesouro (ratesplot.bake), read by ratesplot.baked;\n"
+            "not edited by hand."
+        )
+
+    return _bake_live_series(tesouro_data.TESOURO_BAKED_SOURCE, _TESOURO_TITLES, download, comment, folder, accept_withdrawn)
+
+
+def bake_bcb_history(folder: Path | None = None, *, accept_withdrawn: bool = False) -> list[SeriesBake]:
+    """Bake the series read of the Central Bank of Brazil's into ``ratesplot/data/bcb/`` (batch 14.3), a request each.
+
+    As every live source is baked (``_bake_live_series``), the monthly ones
+    whole; of a daily one already baked, which comes ten years a request, the
+    last two years, the days before them kept.
+    """
+    print("Baking the Central Bank of Brazil's series …")
+
+    def download(code: str) -> pd.Series:
+        held = baked.read_series(bcb_data.BCB_BAKED_SOURCE, code) if code in bcb_data.SGS_DAILY_FROM else None
+        if held is None:
+            return bcb_data.sgs_download(code)
+        start = held.index[-1] - RECENT_PART_REVISED
+        return pd.concat([held.loc[held.index < start], bcb_data.sgs_download(code, start)]).rename(code)
+
+    def comment(code: str, title: str) -> str:
+        return (
+            f"Banco Central do Brasil, time series service (SGS), series {code}: {title}.\n"
+            "Every value the bank gives up to the day of the bake, as ratesplot.bcb_data reads it, a month dated by its first day.\n"
+            f"Kept under {_BCB_TITLES[code][1]}, the source named.\n"
+            "Written by tools/bake_archives.py --only bcb (ratesplot.bake), read by ratesplot.baked;\n"
+            "not edited by hand."
+        )
+
+    return _bake_live_series(bcb_data.BCB_BAKED_SOURCE, {code: title for code, (title, _leave) in _BCB_TITLES.items()}, download, comment, folder, accept_withdrawn)
 
 
 # Australia's sources (batch 14.3, decision 195): the Reserve Bank's tables, the ABS's data API and its spreadsheets.

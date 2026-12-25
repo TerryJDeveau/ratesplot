@@ -1323,7 +1323,7 @@ def _offers(nation: Nation, option: Option, value: str) -> bool:
 
 
 def _nation_box(nation: Nation, option: Option, box: tuple[str, str]) -> tuple[str, str]:
-    """Return ``box`` as ``nation``'s panel captions it: the "market" policy box named for its rate, "market (CORRA)" (batch 24.5), and "target" as "lending rate" where it draws one (China's, decision 271); gross debt as "Face value" beside its market value (batch 54.37), as "Official" beside the IMF's estimate (decision 272), as "General government" beside the public sector's (decision 274), as "National government" beside general government's (South Africa's, batch 14.3)."""
+    """Return ``box`` as ``nation``'s panel captions it: the "market" policy box named for its rate, "market (CORRA)" (batch 24.5), and "target" as "lending rate" where it draws one (China's, decision 271); gross debt as "Face value" beside its market value (batch 54.37), as "Official" beside the IMF's estimate (decision 272), as "General government" beside the public sector's (decision 274), as "National government" beside general government's (South Africa's, batch 14.3), as "BIS's measure" beside its central bank's (Brazil's, the same)."""
     value, caption = box
     if option.fields[0] == "policy_terms" and value == "market" and nation.overnight_rate:
         return value, f"{caption} ({nation.overnight_rate})"
@@ -1337,6 +1337,8 @@ def _nation_box(nation: Nation, option: Option, box: tuple[str, str]) -> tuple[s
         return value, "General government"
     if option.fields[0] == "debt_aggregates" and value == "gross" and "general" in nation.debt_aggregates:
         return value, "National government"
+    if option.fields[0] == "debt_aggregates" and value == "gross" and "bcb" in nation.debt_aggregates:
+        return value, "BIS's measure"
     return box
 
 
@@ -1384,7 +1386,7 @@ def panel_lists(nation: Nation) -> list[Option]:
     The tick-box lists (``Option.editor`` "choices") and the levels
     ("levels", the nation's own ``level_boxes``, batch 10.5). The aggregate
     debts only for the nations with two (batch 10.4): the UK, Japan and
-    Australia (54.37), China (272), Mexico (274) and South Africa (14.3); a nation without the choice draws its gross debt.
+    Australia (54.37), China (272), Mexico (274), South Africa and Brazil (14.3); a nation without the choice draws its gross debt.
     The mortgage terms of a nation with one alone only where that one takes a
     margin, South Africa's prime rate, which could not be set otherwise.
     """

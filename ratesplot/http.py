@@ -37,9 +37,12 @@ from .config import (
     AU_SESSION,
     BANXICO_SESSION,
     BANXICO_TOKEN_VARIABLE,
+    BCB_DAILY_SERIES,
+    BCB_SERIES_URL,
     BDE_SESSION,
     BPSTAT_SESSION,
     BIS_DATA_URL,
+    BR_SESSION,
     BUNDESBANK_DATA_URL,
     DK_SESSION,
     JP_SESSION,
@@ -451,7 +454,8 @@ def _copy_used(key: tuple, fetched_wall: float, failure: Exception) -> None:
 # Bundesbank's addresses name each series' frequency, the first code of its key
 # (.../MIR/M.DE.B.A2C..., .../BBSIS/D.I.ZST...), so theirs go by that
 # (``_names_a_slow_frequency``); so do the BIS's (.../WS_LONG_CPI/M.ZA.628/all), whose policy rates are daily and whose
-# consumer prices, South Africa's, monthly (batch 14.3). FRED's do not, and its series keep an hour.
+# consumer prices, South Africa's, monthly (batch 14.3). Brazil's central bank's name a number, so its daily ones are known
+# by theirs (``config.BCB_DAILY_SERIES``) and the others monthly. FRED's do not, and its series keep an hour.
 # Terry, 2026-12-20 (decision 235): "keep things for the full six-hours (or
 # whatever the setting for that is, it could change), through a 'Refresh'
 # cycle, if it is known that those things will not have changed at the source
@@ -468,6 +472,7 @@ _SLOW_HOSTS = frozenset(("ec.europa.eu", "www.ons.gov.uk", STATCAN_HOST, "data.a
 # codes slower than weekly.
 _FREQUENCY_FIRST_HOSTS = frozenset((ECB_HOST, urlsplit(BUNDESBANK_DATA_URL).netloc, urlsplit(BIS_DATA_URL).netloc))
 _SLOW_FREQUENCIES = frozenset("MQSHA")  # monthly, quarterly, half-yearly (either letter), annual
+_BCB_HOST = urlsplit(BCB_SERIES_URL).netloc
 _reused_not_before = 0.0  # time.time(): no copy kept before it answers in place of its request (a Refresh's)
 _fresh_keys: set[tuple] = set()  # requests made under ``asked_fresh`` in this process
 _fresh_fred_series: set[str] = set()  # FRED series never answered by a copy (``never_reused``)
@@ -480,7 +485,9 @@ def reuse_seconds(host: str) -> float:
 
 
 def _names_a_slow_frequency(key: tuple) -> bool:
-    """Whether request ``key``'s address says that every series it asks for is monthly or slower (``_FREQUENCY_FIRST_HOSTS``; several joined by "+")."""
+    """Whether request ``key``'s address says that every series it asks for is monthly or slower (``_FREQUENCY_FIRST_HOSTS``; several joined by "+"), or it is of a series of Brazil's central bank not known to be daily."""
+    if host_of(key) == _BCB_HOST:
+        return _url_of(key).rsplit("sgs.", 1)[-1].split("/", 1)[0] not in BCB_DAILY_SERIES
     if host_of(key) not in _FREQUENCY_FIRST_HOSTS:
         return False
     codes = urlsplit(_url_of(key)).path.removesuffix("/all").rsplit("/", 1)[-1].split(".", 1)[0].split("+")
@@ -1811,6 +1818,17 @@ def not_drawn_line(what: str, why: str) -> str:
     return f"{NOT_DRAWN}: {what}: {why}\n"
 
 
+def _keep_first_bytes(response: requests.Response, count: int) -> None:
+    """Read the first ``count`` bytes of ``response``, asked for as a stream, as its whole content, and end its connection, what else it sends unread."""
+    held = bytearray()
+    for piece in response.iter_content(16_384):
+        held += piece
+        if len(held) >= count:
+            break
+    response.close()  # before the content is said to be read, or the connection would be kept for the rest to come by
+    response._content, response._content_consumed = bytes(held[:count]), True
+
+
 def _session_get(
     session: requests.Session,
     tag: str,
@@ -1822,6 +1840,7 @@ def _session_get(
     missing_ok: bool = False,
     secret_headers: Callable[[], dict[str, str]] | None = None,
     page: bool = False,
+    first_bytes: int | None = None,
 ) -> requests.Response | None:
     """GET ``url`` through ``session``, asked once more for a dropped connection or a server error (``_with_retries``); cached under ``(tag, url, params)`` unless ``cached`` is False.
 
@@ -1836,13 +1855,19 @@ def _session_get(
     without its request (``Response.request``, and each redirect's), which
     holds them, since an answer is kept on disk as it is (the last good
     copies, a harness's cache).
+    ``first_bytes``: so many of the answer's first bytes alone, asked for by a
+    ``Range`` and the rest left unread if more is sent (``_keep_first_bytes``);
+    the caller's ``tag`` must name them, the cache's key holding nothing else
+    of them (``br_get``).
     """
-    headers: dict[str, str] | None = None
+    headers: dict[str, str] | None = None if first_bytes is None else {"Range": f"bytes=0-{first_bytes - 1}"}
 
     def attempt() -> requests.Response | None:
         # The answer checked in the host's turn, so an outage page or a bot check marks it unavailable (host_turn).
         with host_turn(url):
-            response = session.get(url, params=params, timeout=timeout, headers=headers)
+            response = session.get(url, params=params, timeout=timeout, headers=headers, **({} if first_bytes is None else {"stream": True}))
+            if first_bytes is not None:
+                _keep_first_bytes(response, first_bytes)
             if secret_headers is not None:
                 response.request = None  # type: ignore[assignment]
                 for earlier in response.history:
@@ -2208,6 +2233,20 @@ def banxico_get(url: str, *, timeout: int = HTTP_TIMEOUT_SECONDS) -> requests.Re
     ``NoBanxicoToken``, and nothing asked.
     """
     response = _session_get(BANXICO_SESSION, "banxico", url, None, timeout=timeout, secret_headers=_banxico_headers)
+    assert response is not None  # only missing_ok returns None
+    return response
+
+
+def br_get(url: str, params: dict | None = None, *, first_bytes: int | None = None, timeout: int = HTTP_TIMEOUT_SECONDS) -> requests.Response:
+    """GET a file of Brazil's Treasury or a series of its central bank (``tesouro_data``, ``bcb_data``), asked once more and cached as the others are.
+
+    ``first_bytes``: only so many of the file's first bytes, which the cache's
+    key names. ⚠ The Treasury keeps a range at one request and at another sends
+    all 14.8 MB, in half a minute or more (2026-12-25), so the rest is left
+    unread whichever it does.
+    """
+    tag = "br" if first_bytes is None else f"br first {first_bytes}"
+    response = _session_get(BR_SESSION, tag, url, params, timeout=timeout, first_bytes=first_bytes)
     assert response is not None  # only missing_ok returns None
     return response
 

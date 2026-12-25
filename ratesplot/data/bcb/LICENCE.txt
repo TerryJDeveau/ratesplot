@@ -1,0 +1,5 @@
+The tables of this folder are series of the Banco Central do Brasil (https://www.bcb.gov.br), read from its time series service (SGS).
+432, 1178 and 20774 are published under the Open Data Commons Open Database License (ODbL), https://dadosabertos.bcb.gov.br, and are
+under the same licence here, whatever the licence of the program beside them: https://opendatacommons.org/licenses/odbl/1-0/
+13761 and 4380 are kept by the bank's leave to reproduce what its site and digital services hold, unaltered and the source named:
+https://www.bcb.gov.br/acessoinformacao/politicaprivacidade

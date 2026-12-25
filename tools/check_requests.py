@@ -69,6 +69,9 @@ once a day: met by a ZIP's address (``http.CHALLENGED_APART``) it is the ZIP's o
 asked again in the drawing and not marked down for the day; met by any other of its addresses, the
 host is asked nothing more and marked down.
 
+Then a file's first bytes alone (Brazil's Treasury's, batch 14.3): asked for by a range, the connection ended there whether
+the server keeps the range, sends the whole or sends it slowly; kept apart from the whole file.
+
 Then a drawing left behind, its choices changed (54.9, decision 216): the request under way finishes and is kept, those
 waiting their turn or yet to come are not made, no copy or warning stands for them and no host is marked; a request to be
 asked once more is not; another drawing waiting for a stopped one's request makes it.
@@ -130,6 +133,7 @@ class Server:
     """Answers each request by its path's first part (the module docstring), counting the requests by path."""
 
     PAGE = b"<!doctype html>\n<html><head><title>Site Maintenance</title></head><body>down</body></html>"
+    LONG = bytes(range(256)) * 40_000  # 10 MB
 
     def __init__(self) -> None:
         self.listener = socket.socket()
@@ -141,6 +145,7 @@ class Server:
         self.paths: dict[str, list[str]] = {}  # each kind's addresses, in their order
         self.bakes: dict[str, bytes] = {}  # GitHub's files of the bake by SOURCE/CODE (9.48); a 404 for any other
         self.held: list[socket.socket] = []  # the hung connections, kept open
+        self.sent: dict[str, int] = {}  # how much of the long file went out, by kind
         self.arrived = threading.Event()  # set at each request
         threading.Thread(target=self._serve, daemon=True).start()
 
@@ -206,6 +211,16 @@ class Server:
         elif kind in ("slow", "slow404"):  # long enough for every thread to ask meanwhile (54.23)
             time.sleep(0.5)
             self._send(connection, *(("200 OK", b"observation_date,X\n2026-01-01,1.5\n") if kind == "slow" else ("404 Not Found", b"")))
+        elif kind in ("ranged", "unranged", "unhurried"):  # a long file (batch 14.3): its range kept, or not, or its whole sent slowly
+            wanted = re.search(rb"Range: bytes=0-(\d+)", request)
+            body = self.LONG[: int(wanted[1]) + 1] if kind == "ranged" and wanted else self.LONG
+            with contextlib.suppress(OSError):  # the program hangs up on what it doesn't want
+                connection.sendall(f"HTTP/1.1 {'206 Partial Content' if len(body) < len(self.LONG) else '200 OK'}\r\nContent-Type: text/csv\r\nContent-Length: {len(body)}\r\nConnection: close\r\n\r\n".encode())
+                for at in range(0, len(body), 65_536):
+                    connection.sendall(body[at : at + 65_536])
+                    self.sent[kind] = at + 65_536
+                    time.sleep(0.05 if kind == "unhurried" else 0)
+            connection.close()
         elif kind in ("404", "503", "429"):
             self._send(connection, {"404": "404 Not Found", "503": "503 Service Unavailable",
                                     "429": "429 Too Many Requests"}[kind], b"")
@@ -620,6 +635,27 @@ def check_banxico(server: Server) -> None:
         baked.forget_read_files()
 
 
+def check_first_bytes(server: Server) -> None:
+    """Batch 14.3: a file's first bytes alone (``http.br_get``), as Brazil's Treasury's is read at a drawing."""
+    kept, http._download_cache = http._download_cache, {}
+    try:
+        for kind, words in (("ranged", "the range kept"), ("unranged", "the whole sent instead"), ("unhurried", "the whole sent slowly, eight seconds of it")):
+            server.asked.clear()
+            began = time.monotonic()
+            with contextlib.redirect_stdout(io.StringIO()):
+                answer = http.br_get(server.url(kind), first_bytes=65_536)
+                again = http.br_get(server.url(kind), first_bytes=65_536)
+            took = time.monotonic() - began
+            time.sleep(0.3)  # for the server to find the connection ended
+            check(f"a file's first bytes, {words}: those alone, asked by a range, within a second, once", answer.content == server.LONG[:65_536] == again.content and server.asked[kind] == 1
+                  and b"Range: bytes=0-65535" in server.last_request[kind] and took < 1 and server.sent[kind] < len(server.LONG) / 2, (len(answer.content), f"{took:.2f} s", server.sent[kind]))
+        with contextlib.redirect_stdout(io.StringIO()):
+            whole = http.br_get(server.url("unranged"))
+        check("... the whole asked for after them: the whole, not the piece kept", whole.content == server.LONG, len(whole.content))
+    finally:
+        http._download_cache = kept
+
+
 def check_fred_api(server: Server) -> None:
     """54.20: FRED's API with a key (its answer read as the graph CSV's, the key in the address alone, a 429 FRED down
     for the drawing); without one, Akamai's refusal FRED down for the drawing; FRED not asked on the web page."""
@@ -1020,6 +1056,9 @@ def _asked_keys() -> dict[str, tuple[tuple, bool, bool]]:
         "Statistics Denmark's daily rates": (get("dk", config.STATBANK_DATA_URL.format(table="DNRENTD")), False, False),
         "FRED's 10-year yield": (("fred", "DGS10", "2026-10-16"), False, False),
         "GitHub's daily bake": (http.published_bake_key("fred", "DGS10"), False, True),
+        "Brazil's Treasury's file, its first bytes": (("br first 65536", config.TESOURO_RATES_URL, ()), False, False),
+        "the Central Bank of Brazil's target, daily": (get("br", config.BCB_SERIES_URL.format(code="432"), formato="json", dataInicial="25/10/2026", dataFinal="31/12/2027"), False, False),
+        "the Central Bank of Brazil's debt, monthly": (get("br", config.BCB_SERIES_URL.format(code="13761"), formato="json", dataInicial="01/10/2024", dataFinal="31/12/2027"), True, True),
         "Banco de México's series": (("banxico", config.BANXICO_SERIES_URL.format(ids="SF61745,SP1") + "/2026-10-24/2099-12-31", ()), False, False),
     }
 
@@ -1105,6 +1144,34 @@ def check_south_africa_together() -> None:
           and not any(host in str(key) for key in asked for host in ("worldbank", "treasury.gov.za")), of_bis)
     of_fred = {key[1] for key in asked if key[0] == "fred"}
     check("... of FRED only what still comes out", of_fred == {"IRLTLT01ZAM156N", "QZAGANXDCA", "POPTOTZAA647NWDB", "DEXSFUS"}, sorted(of_fred))
+
+
+def check_brazil_together() -> None:
+    """Batch 14.3: Brazil's whole chart asks its Treasury one request for its eight terms, its central bank one a series, the IMF one a dataflow; GDP's first months, read from their bake, nothing; its levels the IMF's four."""
+    def asked_for(*line: str) -> tuple[list[str], list[str], list[str], set[str], list[str]]:
+        asked: list[tuple] = []
+        kept = http._cached
+        try:
+            # Kept within the drawing as a real one's are (``http.drawing_downloads``), each request once.
+            held: dict[tuple, object] = {}
+            http._cached = lambda key, download: held[key] if key in held else held.setdefault(key, (asked.append(key), synthetic_sources.synth(key))[1])
+            with contextlib.redirect_stdout(io.StringIO()):
+                plotting.prepare_br(plotting.chart_config(plotting.resolve_start(cli.parse_args(["--no-gui", "--na:br", "-s:1995", "--e:2026-09-01", *line])), "br"))
+        finally:
+            http._cached = kept
+        of_bank = sorted(str(key[1]).split("sgs.")[1].split("/")[0] for key in asked if "api.bcb.gov.br" in str(key[1]))
+        return ([key[0] for key in asked if "tesourotransparente" in str(key[1])], of_bank, sorted(re.search(r"/data/IMF\.STA,(\w+)/", key[1])[1] for key in asked if "api.imf.org" in str(key[1])),
+                {key[1] for key in asked if key[0] == "fred"}, sorted({str(key[1]).split("/")[2] for key in asked if key[0] != "fred"}))
+
+    treasury, bank, imf, of_fred, hosts = asked_for("--y:1,2,5,10,r5,r10,r20,r30,i5,i10", "--sp", "--policy:target,market", "--mo", "--inflation", "--cpi", "--debt", "--agg:gross,bcb", "--gdp",
+                                                    "--interest", "--pay", "-p")
+    check("Brazil's whole chart: its Treasury asked once for its eight terms, the file's first bytes", len(treasury) == 1 and treasury[0].startswith("br first "), treasury)
+    check("... its central bank once a series, GDP's first months not at all", bank == ["1178", "13761", "20774", "432"], bank)
+    check("... the IMF once a dataflow", imf == ["BOP", "CPI", "QGFS", "QNEA"], imf)
+    check("... of FRED the debt, the real and the population, and no other host asked", of_fred == {"QBRGANXDCA", "DEXBZUS", "POPTOTBRA647NWDB"}
+          and hosts == ["api.bcb.gov.br", "api.imf.org", "www.tesourotransparente.gov.br"], (sorted(of_fred), hosts))
+    treasury, bank, imf, of_fred, hosts = asked_for("--no-yield", "--d:fp", "--interest", "--gdp")
+    check("... its levels: GDP, the debts, the interest by quarters and by months, a request each, and nothing of its own hosts", imf == ["QGFS", "QGFS", "QGFS", "QNEA"] and not treasury and not bank, (imf, hosts))
 
 
 def check_spans() -> None:
@@ -1193,6 +1260,7 @@ def main() -> int:
         "challenged": lambda: check_challenged_apart(server), "spans": check_spans,
         "left": lambda: check_left_behind(server), "held": lambda: check_held(server),
         "rbi": check_rbi_left_alone, "mofcn": check_mofcn_left_alone, "south_africa": check_south_africa_together,
+        "first_bytes": lambda: check_first_bytes(server), "brazil": check_brazil_together,
     }
     asked_for = next((each.split("=", 1)[1].split(",") for each in sys.argv[1:] if each.startswith("--only=")), list(groups))
     for name in asked_for:
