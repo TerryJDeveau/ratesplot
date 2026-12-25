@@ -3410,8 +3410,26 @@ def check_real_fx(check: Check) -> None:
         w.pump(5)
         editor = app.choice_editors["fx-adjustment"]
         texts = [widget.cget("text") for widget in editor.widgets]
-        check("its one box under “Exchange rates”, greyed while that is unticked", texts == ["Inflation adjusted"] and not enabled(editor.widgets[0])
-              and editor.widgets[0].winfo_rooty() > app.flag_boxes["fx"].winfo_rooty(), texts)
+        check("its one box, greyed while “Exchange rates” is unticked", texts == ["Inflation adjusted"] and not enabled(editor.widgets[0]), texts)
+
+        def astray() -> list[str]:
+            """The boxes with a list whose list is not right under them, indented: another box between, or beside it at the left."""
+            boxes, found = {name: app.flag_boxes[name] for name in ("debt", "gdp", "interest", "payments", "cpi", "population", "fx")}, []
+            for name, listed in (("payments", "payments-items"), ("cpi", "cpi-adjustment"), ("fx", "fx-adjustment")):
+                own, first = boxes[name], app.choice_editors[listed].widgets[0]
+                between = [other for other, box in boxes.items() if other != name and own.winfo_rooty() - 4 <= box.winfo_rooty() < first.winfo_rooty()
+                           and box.winfo_rootx() < own.winfo_rootx()]
+                if between or not 0 < first.winfo_rooty() - own.winfo_rooty() < 60 or not 0 < first.winfo_rootx() - own.winfo_rootx() < 80:
+                    found.append(name)
+            return found
+
+        first_width, narrowest = app._current_column_width(), int(app.paned.panecget(app.column, "minsize"))
+        for label, width in (("as it opens", first_width), ("at its narrowest", narrowest), ("wide", first_width + 500)):
+            app.paned.sash_place(0, width, 0)
+            w.pump(30)
+            check(f"the column {label}: each list of Curve selection under its own box, “Inflation adjusted” under “Exchange rates”", astray() == [], (width, astray()))
+        app.paned.sash_place(0, first_width, 0)
+        w.pump(20)
         w.tick("fx", True)
         w.settle()
         before = app.pngs["cdn"], app.pngs["compare"]
