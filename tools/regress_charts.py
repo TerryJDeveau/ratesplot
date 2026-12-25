@@ -1179,6 +1179,18 @@ CASES: dict[str, list[str]] = {
     "cmp_10y3m_za": ["--na:ca,us,za", "--com:10y-3m", "-l", "-s:1982"],
     "cmp_inf_za": ["--na:ca,us,za", "--com:inf", "-l", "-s:1923"],
     "cmp_fx_base_za": ["--na:ca,us,gb", "--com:fx", "--base:za", "-l", "-s:1950"],
+    # 54.54: the exchange rates adjusted for inflation, on the nations' charts, the metals' and the comparison: many and
+    # one, beside amounts at constant prices, against a master over the mark's months, as changes, with the segments.
+    "fx_real": ["--na:ca,us,gb,de,jp,mx,za", "--fx:real", "-l", "-s:1975"],
+    "fx_real_reg": ["--no-label", "--na:ca,us", "--fx:real", "--reg", "-s:1950"],
+    "fx_real_amounts": ["--na:us,gb", "--debt", "--gdp", "--constant", "--fx:real", "-l", "-s:1990"],
+    "fx_real_master": ["--na:ca,us,de", "--fx:real", "--master:USD", "-l", "-s:1955", "--e:2001"],
+    "fx_real_ttm": ["--na:us,jp,in", "--fx:real", "--ttm", "-l", "-s:2005"],
+    "metals_real": ["--na:ca,us,xau,xag", "--fx:real", "-l", "-s:1920"],
+    "cmp_rfx": ["--na:ca,us,gb,de,jp,in,mx,za", "--com:rfx", "-l", "-s:1975"],
+    "cmp_rfx_base_reg": ["--na:ca,us,gb,au,cn", "--com:rfx", "--base:jp", "--reg", "-l", "-s:1950"],
+    "cmp_rfx_gold": ["--na:ca,us,xag", "--com:rfx", "--base:gold", "-l", "-s:1970"],
+    "cmp_rfx_ttm": ["--na:ca,us,de,kr,no,dk", "--com:rfx", "--ttm", "-l", "-s:2000"],
 }
 
 

@@ -328,6 +328,8 @@ def check_together(check) -> None:
     check("the options that add requests", wait.options_of(parse_args(["--payments", "-p"])) == {"payments", "population"}
           and wait.options_of(parse_args(["--population"])) == {"population"} and wait.options_of(parse_args(["--yield"])) == frozenset(), wait.options_of(parse_args(["--payments", "-p"])))
     check("… the factory settings' three rates among them (batch 54.19)", wait.options_of(parse_args([])) == {"policy", "mortgages", "inflation"}, wait.options_of(parse_args([])))
+    check("… and the exchange rates adjusted for inflation, not as quoted (54.54)", wait.options_of(parse_args(["--fx:real"])) == {"real-rates"}
+          and wait.options_of(parse_args(["--fx"])) == frozenset(), wait.options_of(parse_args(["--fx:real"])))
     starting = wait.Figures()
     plain = starting.expected_requests(["us", "jp"])
     added = starting.expected_requests(["us", "jp"], options={"payments", "population"})

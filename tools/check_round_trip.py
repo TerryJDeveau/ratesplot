@@ -117,7 +117,7 @@ VALUES = (
     # The exchange rates (batch 14.2): alone, with --reg (not idle with them alone), beside the index or the
     # population, beside the amounts, with one nation (greyed, its tick written), and the "no" form.
     "--fx", "--fx --yield --reg", "--fx --cpi", "--fx --pop --reg:2", f"{FOUR} --fx",
-    "--nations:ca --fx", "--fx --no-fx", "--no-fx",
+    "--nations:ca --fx", "--fx --no-fx", "--no-fx", "--fx:real", "--fx:real --cpi", f"{FOUR} --fx:real", "--fx:real --no-fx",
     # The real yields (batch 13.3): among the terms, alone, one nation's own, one a nation lacks, a spread of
     # nominal less real (no box offers it, so a box of its own), and taken out.
     "--y:r10", "--y:10,r10", "--y:r5,r7,r10,r20,r30", "--us:y:r5,r30", "--cdn:y:r30 --y:10", "--uk:y:r20 --y:r10", "--ger:y:r7",
@@ -175,6 +175,8 @@ VALUES = (
     "--com:int --compare-r --reg:0.3", "--com:pop --reg:2 --no-da", "--com:density --reg:2 --no-pro", "--com:cpi --reg:5 --no-inf", "--com:fx --reg:auto",
     "--com:debt --compare-r --base-total --reg:2", "--com:debt --base-total --reg:2", "--com:debt --base:gb --reg:2", "--com:debt --base:xau --reg:2",
     "--com:pop --ttm --reg:2", "--com:10y --reg:2", "--com:trade --reg:2 --no-da --no-inf", "--com:inf --no-inf --no-da --no-pro", f"{FOUR} --com:fx --reg:3",
+    # The exchange rates adjusted for inflation (54.54), compared.
+    "--com:rfx", "--com:rfx --base:jp --reg:3", "--com:rfx --master:cad", "--com:rfx --fx:real --ttm", "--com:rfx --base:xau",
 )
 
 
