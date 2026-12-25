@@ -268,7 +268,9 @@ def project_to_now(
     data = data.sort_values(DATE_COLUMN).reset_index(drop=True)
     new_dates = sorted(set(starts.values()) - set(data[DATE_COLUMN]))
     if new_dates:
+        attrs = dict(data.attrs)  # concat drops them: the repeated observations (``joins.REPEATS_ATTR``)
         data = pd.concat([data, pd.DataFrame({DATE_COLUMN: new_dates})], ignore_index=True)
+        data.attrs.update(attrs)
         data = data.sort_values(DATE_COLUMN).reset_index(drop=True)
         added = data[DATE_COLUMN].isin(new_dates)
         for column in data.columns.drop(DATE_COLUMN):
