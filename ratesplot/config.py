@@ -117,6 +117,7 @@ DEFAULT_PER_CAPITA_YLIM = (1.0, 1_000_000.0)
 # CN¥100 trillion in 2020 to 2023, and were CN¥1.3 and 2.7 trillion when their figures begin.
 # The peso needs none (batch 14.3): from 1990 Mexico's debt, GDP and interest lie between MX$80 billion and MX$38 trillion.
 # Nor the rand: from 1990 South Africa's lie between R12 billion and R8.5 trillion.
+# Nor the real: from 1995 Brazil's lie between R$1 billion (its states' interest) and R$14 trillion.
 MACRO_YLIM_SCALES = {"JPY": 100.0, "KRW": 100.0, "INR": 10.0, "CNY": 10.0}
 
 # Yield axis (linear): padding is a fraction of the *displayed* span, clamped
@@ -393,6 +394,24 @@ MOFCN_BUDGET_URL = "http://yss.mof.gov.cn/"
 # (``qpsd_data``: China's central government debt). By the bake alone: it takes half a minute to a minute to answer. CC BY 4.0.
 QPSD_URL = "https://api.worldbank.org/v2/sources/20/country/{country}/series/{series}/time/all?format=json&per_page=400"
 
+# Brazil's two (batch 14.3), neither with a key, both under the Open Database License (ODbL): use and republication free,
+# the source and the licence named, and a table made from them under it too. Its Treasury's file of the rates of every
+# bond on offer to small investors, each day since 2004-12-31, newest first, 14.8 MB whole (``tesouro_data``); and its
+# central bank's series (SGS), one a request, between two days (``bcb_data``). Read 2026-12-25:
+# https://www.tesourotransparente.gov.br/ckan/dataset/taxas-dos-titulos-ofertados-pelo-tesouro-direto and
+# https://www.bcb.gov.br/acessoinformacao/politicaprivacidade, which lets the bank's figures be reproduced, the source named.
+TESOURO_RATES_URL = (
+    "https://www.tesourotransparente.gov.br/ckan/dataset/df56aa42-484a-4a59-8184-7676580c81e3/resource/"
+    "796d2059-14e9-44e3-80c9-2d9e30b405c1/download/precotaxatesourodireto.csv"
+)
+BCB_SERIES_URL = "https://api.bcb.gov.br/dados/serie/bcdata.sgs.{code}/dados"
+# The daily ones of the central bank's series read, by number, the others monthly: their addresses don't say (``http``).
+BCB_DAILY_SERIES = frozenset({"432", "1178"})
+# Each as the message log, a data file and a picture's properties name it (``br_data``, ``export``): the licence with it for what
+# is published under it; the central bank's debt and GDP, which its open data don't list, by its leave to reproduce its site.
+BR_TREASURY_NAMED = "Tesouro Nacional (Tesouro Transparente), Open Database License"
+BR_BANK_NAMED_ALONE = "Banco Central do Brasil"
+BR_BANK_NAMED = f"{BR_BANK_NAMED_ALONE}, Open Database License"
 # Gold and silver (54.13, 10.0; ``metals``, which says what each is read for), four hosts first asked for them, none
 # with a key: Frankfurter's daily rates, a blend of central banks'; gold-api.com, a price of the moment; Poland's central
 # bank, its gold price (zlotys a gram) and its dollar rate, for a span "2026-10-20/2026-12-23" of 93 days at most; the
@@ -447,6 +466,8 @@ SOURCE_NAMES = {
     "yss.mof.gov.cn": "China's Ministry of Finance",
     "api.worldbank.org": "World Bank",
     BANXICO_HOST: "Banco de México",
+    "www.tesourotransparente.gov.br": "Brazil's Treasury",
+    "api.bcb.gov.br": "Central Bank of Brazil",
     "api.frankfurter.dev": "Frankfurter",
     "api.gold-api.com": "gold-api.com",
     "api.nbp.pl": "Poland's central bank",
@@ -507,6 +528,8 @@ QPSD_SESSION = requests.Session()
 # Banco de México's data service (``banxico_data``): the same; its token goes in each request's header, never in the
 # session's (``http.banxico_get``).
 BANXICO_SESSION = requests.Session()
+# Brazil's Treasury and central bank (``tesouro_data``, ``bcb_data``): the same, with no key.
+BR_SESSION = requests.Session()
 # Australia's sources (batch 14.3, decision 194): the Reserve Bank and the ABS's site, with python-requests' own
 # headers, as the probe of 2026-12-01 asked them; the ABS's data API with the one header it documents for its CSV
 # answer, as the probe asked it. Never varied.
@@ -991,8 +1014,9 @@ UK_NET_DEBT_COLUMN = "UK Net Debt (£)"
 # debt, that of Pemex, the electricity company and the development banks in it,
 # beside its "gross", general government's. "general" (batch 14.3): South
 # Africa's general government debt, every kind of liability in it, beside its
-# "gross", which is the national government's alone.
-DEBT_AGGREGATES = ("gross", "net", "market", "imf", "public", "general")
+# "gross", which is the national government's alone. "bcb" (batch 14.3): Brazil's general government debt by its central
+# bank's measure (Banco Central do Brasil), beside its "gross", the BIS's.
+DEBT_AGGREGATES = ("gross", "net", "market", "imf", "public", "general", "bcb")
 DEFAULT_DEBT_AGGREGATES = ("gross",)
 # The nations whose "policy rate", as the BIS publishes it, is a bank lending rate, not the central bank's own (decision
 # 271: China's one-year lending rate, about 1.75 points above its central bank's own by press accounts): drawn under
@@ -1003,7 +1027,7 @@ CN_LENDING_RATES = ("1-Year Benchmark Lending Rate", "1-Year Loan Prime Rate")  
 # that --aggregate:market draws what it names there, without a note.
 MARKET_VALUE_ALONE = ("kr",)
 # Each as a message names it, before "debt".
-DEBT_AGGREGATE_WORDS = {"gross": "gross", "net": "net", "market": "market-value", "imf": "IMF-estimated", "public": "public sector", "general": "separate general government"}
+DEBT_AGGREGATE_WORDS = {"gross": "gross", "net": "net", "market": "market-value", "imf": "IMF-estimated", "public": "public sector", "general": "separate general government", "bcb": "central-bank-measured"}
 UK_INTEREST_COLUMN = "TTM UK Interest Paid (£)"
 DE_DEBT_COLUMN = "Total German Debt (€)"
 DE_INTEREST_COLUMN = "TTM German Interest Paid (€)"
@@ -1065,6 +1089,11 @@ ZA_INTEREST_COLUMN = "TTM South African National Interest Paid (ZAR)"
 # The newest months of South Africa's interest are its National Treasury's, whose terms ask that it be named wherever its figures
 # are given: in the message log (``za_data.fetch_interest``), a data file and a picture's properties (``export``).
 ZA_TREASURY_NAMED = "the National Treasury, Republic of South Africa"
+# Brazil (batch 14.3): general government's debt as the BIS gives it, and beside it when chosen (--aggregate:bcb) by its central
+# bank's own measure.
+BR_DEBT_COLUMN = "Total Brazilian Debt (BRL)"
+BR_BANK_DEBT_COLUMN = "Brazilian Debt by the Central Bank's Measure (BRL)"
+BR_INTEREST_COLUMN = "TTM Brazilian Interest Payable (BRL)"
 
 # --payments[:LIST] (batch 23; Terry, 2026-10-24, decisions 61 and 62): the
 # money coming into a nation against the money going out, as two curves on the
@@ -1195,6 +1224,8 @@ COMPARE_MORTGAGE_TERMS = {
     "mx": ("15", "15-year, offered"),
     # South Africa none, though it has the term "prime" (batch 14.3): its prime lending rate is what home loans are priced
     # from, not what they cost.
+    # Brazil (batch 14.3): the one mean rate of every new housing loan, as India's.
+    "br": ("new", "new loans"),
 }
 # The currency the amounts are compared in when no master currency is chosen
 # (--master, batch 30) and no base nation (decision 231, ``compare.compared_currency``): every nation's converted at
@@ -1219,12 +1250,14 @@ COMPARE_IN_PART = {("interest", "mx"): "federal", ("debt", "za"): "national", ("
 # Denmark's, Japan's and Canada's, the nearest; a grey and a light coral, 3 and 1 farther, show a thin line less well),
 # dark green for Mexico (batch 14.3, chosen the same way: 20 from Ireland's, the nearest, 21 from Finland's), sea green for
 # South Africa (batch 14.3, chosen the same way: 18 from Italy's and Portugal's, the nearest; a light coral, 2 farther, shows a
-# thin line less well, and a dark brown, as far, lies beside the Netherlands' and India's). A nation added later gets one.
+# thin line less well, and a dark brown, as far, lies beside the Netherlands' and India's), that dark brown for Brazil
+# (batch 14.3: 18 from the Netherlands', 19 from India's, the nearest; the light coral, 2 farther, is 16 from Canada's red as thin
+# lines show the two, where the brown is 25). A nation added later gets one.
 COMPARE_COLOURS = {
     "cdn": "#d62728", "us": "#1f77b4", "uk": "#7b3fa0", "de": "#2b2b2b", "fr": "#ff7f0e", "pt": "#2ca02c", "it": "#17becf",
     "es": "#bcbd22", "nl": "#8c564b", "jp": "#e377c2", "au": "#d4a017", "fi": "#00695c",
     "ie": "#606000", "dk": "#800040", "no": "#002060", "kr": "#9080f0", "in": "#a06000", "cn": "#e00070", "mx": "#004000",
-    "za": "#00b090",
+    "za": "#00b090", "br": "#603000",
 }
 # The base nation (batch 26.3; Terry, 2026-11-12, decision 147: "a “Base
 # nation” option ... One of the nations should be “on” by default"): drawn
@@ -1451,6 +1484,7 @@ SERIES_KINDS = {
     "mortgage_no": SeriesKind(MARKET, "month"),
     "mortgage_in": SeriesKind(MARKET, "month"),
     "mortgage_mx": SeriesKind(MARKET, "month"),
+    "mortgage_br": SeriesKind(MARKET, "month"),
     "inflation": SeriesKind(SMOOTH, "month"),  # a month's 12-month rise, taken from the price index
     # The right axis: stocks are moments, flows the sums of their windows.
     "debt": SeriesKind(SMOOTH, held=True),
@@ -1537,7 +1571,7 @@ PRICE_INDEX_BASES = {
     "it": "2025 = 100", "es": "2025 = 100", "nl": "2025 = 100", "jp": "2020 = 100", "au": "Sep 2025 = 100",
     "fi": "2025 = 100", "ie": "2025 = 100", "dk": "2025 = 100",
     "no": "2025 = 100", "kr": "2020 = 100", "in": "2024 = 100", "cn": "2010 = 100", "mx": "2nd half of Jul 2018 = 100",
-    "za": "2010 = 100",
+    "za": "2010 = 100", "br": "Dec 1993 = 100",
 }
 # The nations whose statistics office publishes a seasonally adjusted index
 # (--cpi:sa): every nation but the UK and France (Eurostat's harmonised index,
@@ -1583,6 +1617,7 @@ FX_COLOURS = {
     "CNY": "#20a0e0",  # the yuan: sky blue (decision 271, chosen as the won's was: 22 from the nearest, the krone's)
     "MXN": "#604000",  # the peso: brown (batch 14.3, chosen as the won's was: 22 from the nearest, the euro's)
     "ZAR": "#e020e0",  # the rand: magenta (batch 14.3, chosen as the won's was: 21 from the nearest, the pound's)
+    "BRL": "#80a000",  # the real: olive green (batch 14.3, chosen as the won's was: 21 from the nearest, the euro's)
     "XAU": "#e6a800",  # gold and silver (54.14): their own, brighter than the Australian dollar's goldenrod; a metal's chart's one line too (54.44)
     "XAG": "#8a8a8a",
 }
@@ -1679,7 +1714,9 @@ MORTGAGE_TERMS = {
     "var": (("de", "fr", "pt", "it", "es", "nl", "fi", "ie", "dk", "no"), "1y"),
     # India (batch 14.3, decision 264): the scheduled commercial banks' weighted average rate on fresh rupee loans
     # sanctioned for housing, whatever period it is fixed for (most float), from 2020-04, none missing. A colour of its own.
-    "new": (("in",), None),
+    # Brazil's too (batch 14.3): the mean rate of every new loan to persons for housing, its central bank's, from 2011-03,
+    # none missing, mostly lent at regulated rates. Each ticked at the start.
+    "new": (("in", "br"), None),
 }
 DEFAULT_MORTGAGE_TERMS = ("30", "5")
 # The terms drawn plus a margin in points, each with a box beside its tick
@@ -1705,14 +1742,14 @@ assert sorted(MORTGAGE_LEGEND_ORDER) == sorted(MORTGAGE_TERMS)
 # 3-year mortgages, Canada's and the UK's, had dark slate here, #2f4f4f,
 # until the 3-year yield took that colour in batch 9.3; they take the
 # 3-year's colour now, as the other terms take theirs.)
-# India's rate on new housing loans has the U.S. 15-year's olive, which no Indian yield has.
+# India's and Brazil's rate on new housing loans has the U.S. 15-year's olive, which no Indian or Brazilian yield has.
 MORTGAGE_OWN_COLORS = {"15": "#556b2f", "prime": "#696969", "svr": "#696969", "tracker": POLICY_RATE_STYLE["color"], "new": "#556b2f"}
 # Dashed steps (a posted or surveyed rate holds until the next), thinner than
 # the policy rate; the variable rates dash-dotted: Canada's, as it shares the
 # 5-year's colour, and the UK tracker, as it shares the policy rate's.
 MORTGAGE_STYLE = {"linewidth": 1.5, "linestyle": "--"} | _one_drawstyle(
     "mortgage_us", "mortgage_cdn", "mortgage_cdn_history", "mortgage_uk", "mortgage_de", "mortgage_fr", "mortgage_pt", "mortgage_it", "prime",
-    "tracker", "mortgage_es", "mortgage_nl", "mortgage_fi", "mortgage_ie", "mortgage_dk", "mortgage_no", "mortgage_in", "mortgage_mx",
+    "tracker", "mortgage_es", "mortgage_nl", "mortgage_fi", "mortgage_ie", "mortgage_dk", "mortgage_no", "mortgage_in", "mortgage_mx", "mortgage_br",
 )
 VARIABLE_MORTGAGE_STYLE = MORTGAGE_STYLE | {"linestyle": "-."}
 # The prime rate: dotted, a base rate rather than a mortgage of a term.
@@ -1745,7 +1782,7 @@ SPREAD_COMPARE_AXIS_LABEL = "Yield Spread (%)"
 # which the window and the page also show right of a nation's Top and Bottom
 # boxes (batch 18.1, Terry 2026-10-14: "a $ (or other national currency
 # symbol) drawn to the right of the Top/Bot value boxes").
-CURRENCY_SYMBOLS = {"CAD": "C$", "USD": "$", "GBP": "£", "EUR": "€", "JPY": "¥", "AUD": "A$", "DKK": "DKr", "NOK": "NKr", "KRW": "₩", "INR": "₹", "CNY": "CN¥", "MXN": "MX$", "ZAR": "R", "XAU": "oz", "XAG": "oz"}
+CURRENCY_SYMBOLS = {"CAD": "C$", "USD": "$", "GBP": "£", "EUR": "€", "JPY": "¥", "AUD": "A$", "DKK": "DKr", "NOK": "NKr", "KRW": "₩", "INR": "₹", "CNY": "CN¥", "MXN": "MX$", "ZAR": "R", "BRL": "R$", "XAU": "oz", "XAG": "oz"}
 # Gold's and silver's symbol, a troy ounce, stands after the amount, "10.7B oz" (54.14; ``axes.format_currency``).
 SYMBOLS_AFTER = frozenset({"oz"})
 # The symbol a chart converted to another nation's currency writes its
@@ -1877,8 +1914,8 @@ class Nation:
     # (batch 10.4), Japan and Australia theirs at market value too (batch
     # 54.37), China the IMF's estimate (decision 272), Mexico the public
     # sector's (decision 274), South Africa, whose gross is the national
-    # government's, general government's. A nation with one has nothing to choose, so its panel offers no
-    # box for it.
+    # government's, general government's, Brazil its central bank's measure. A nation with one has nothing to choose, so its
+    # panel offers no box for it.
     debt_aggregates: tuple[str, ...] = DEFAULT_DEBT_AGGREGATES
     # Its levels of government (--debt:LETTERS; batch 10.5, Terry
     # 2026-10-13: "offering only the series that nation has"): the boxes in
@@ -1999,7 +2036,7 @@ NATIONS: tuple[Nation, ...] = (
     # market real yield of it (Canada t5 t7 t10, Germany t20 t30, France, Japan and India all five, Portugal t5 t7 t10, Spain
     # and Australia t5 t10, Italy, the Netherlands, Finland, Ireland, Norway and South Korea t10; the U.S. and the UK none, and Denmark none,
     # its central bank holding the krone to the euro with no inflation target of its own, nor China, whose has none; Mexico t5 alone,
-    # its real yields being of 10, 20 and 30 years; South Africa t10), each from its nominal
+    # its real yields being of 10, 20 and 30 years; South Africa t10; Brazil none, having a real yield of 5 and of 10), each from its nominal
     # term less its central bank's inflation target (ratesplot.targets). And after them, for every nation, i5 to i30 for each
     # nominal term of 5 to 30 years it has (batch 51.6, decision 209; _with_less_later), but China's i30, no 30-year
     # term of its yields being over before 2036.
@@ -2346,6 +2383,21 @@ NATIONS: tuple[Nation, ...] = (
             ("spread_pairs", (("10y", "3m"),)),
         ),
     ),
+    # Brazil (batch 14.3): its own readers (ratesplot.br_data), its Treasury's
+    # daily bond rates, its central bank's series, FRED's and the IMF's; named
+    # by --nations:br (or bra), a value for it alone "--br:max:16". Drawn from
+    # 1995, the first whole year of the real. Its shortest yield the 1-year, no
+    # 3-month bill being sold; general government's debt by the BIS ("gross")
+    # and by its central bank; two levels, as Mexico's.
+    Nation(
+        "br", "Brazil", ("br", "bra"), _with_less_later("1y", "2y", "5y", "10y", "r5", "r10", "r20", "r30"), "Brazilian",
+        shown_by_default=False, market_timezone="America/Sao_Paulo", currency="BRL", overnight_rate="Selic",
+        debt_aggregates=("gross", "bcb"),
+        level_boxes=(("f", "Federal"), ("p", "State & Municipal")), level_synonyms=(("n", "p"),),
+        own_defaults=(
+            ("mortgage_terms", ("new",)),
+        ),
+    ),
     # Gold and silver (54.13, 54.14; Terry, 2026-12-17 and 18), last: no nation (``Nation.metal``), named by ISO 4217's
     # codes or by name, --nations:xau or --nations:gold, their own limits --xau:top:5000. Quoted in New York's hours.
     Nation("xau", "Gold", ("xau", "gold"), (), "gold", shown_by_default=False, currency="XAU", overnight_rate="none", metal=True),
@@ -2383,7 +2435,7 @@ LIMIT_CURRENCY_FIELDS = ("macro_top_currency", "macro_bottom_currency")
 # The choices that can differ by nation (PlotConfig.for_nation): the yield
 # axis's lists, the axis limits (Top and Bottom are in each nation's own
 # currency unless given in another, so a limit right for one is wrong for the
-# other), the aggregate debts (batch 10.4: the UK, Japan, Australia, China, Mexico and South Africa have a choice), and the
+# other), the aggregate debts (batch 10.4: the UK, Japan, Australia, China, Mexico, South Africa and Brazil have a choice), and the
 # levels of government (batch 10.5, each nation's own in its panel).
 PER_NATION_FIELDS = (
     "yield_terms", "mortgage_terms", "spread_pairs", "yield_ymin", "yield_ymax", "macro_bottom", "macro_top",
@@ -2457,8 +2509,7 @@ MACRO_PLOT_STYLES = {
     # no nation has both.
     "market_debt": {"color": "#708090", "linewidth": 2.5},
     # A nation's second debt beside its first, the same: China's as the IMF estimates it, Mexico's public sector's, South Africa's
-    # general government's; the
-    # comparison draws the first alone, so the two never meet.
+    # general government's, Brazil's by its central bank's measure; the comparison draws the first alone, so the two never meet.
     "second_debt": {"color": "#708090", "linewidth": 2.5},
     # The balance of payments (batch 23): money in and money out, in colours
     # no other right-axis curve has (debt black, GDP dark green, interest dark
@@ -2659,8 +2710,8 @@ class CountryMetadata:
     # A second debt of a nation's own, drawn with the debt curve when chosen by
     # its word in DEBT_AGGREGATES (China's as the IMF's staff estimate it, "imf",
     # decision 272; Mexico's public sector's, "public", decision 274; South
-    # Africa's general government's, "general"; None: no such curve), its titles
-    # as net debt's.
+    # Africa's general government's, "general"; Brazil's by its central bank's
+    # measure, "bcb"; None: no such curve), its titles as net debt's.
     second_debt: str = ""
     second_debt_column: str | None = None
     second_debt_label: str = ""
@@ -2727,7 +2778,8 @@ class CountryMetadata:
         national debt to 1975), the UK's net debt, Japan's and
         Australia's debt at market value (batch 54.37), China's by the
         IMF's estimate (decision 272), Mexico's public sector's (decision
-        274), and South Africa's general government's.
+        274), South Africa's general government's, and Brazil's by its central
+        bank's measure.
         """
         suffix = _measure_suffixes(config)[0]
         gdp_label = self.gdp_label if config.price_base is None else self.constant_gdp_label
@@ -3484,6 +3536,35 @@ ZA = CountryMetadata(
     interest_title="National Government Interest Outlays",
 )
 
+# Brazil (batch 14.3, ratesplot.br_data).
+BR = CountryMetadata(
+    key="br",
+    country_name="Brazil",
+    currency_prefix=CURRENCY_SYMBOLS["BRL"],
+    # The bills' and bonds' at fixed rates (LTN, NTN-F) and the real bonds' (NTN-B).
+    yield_title="Brazilian Government Yields",
+    title_nation="Brazilian",
+    title_short="BRA",
+    # The BIS's, every Treasury bond its central bank holds in it, as in other
+    # nations' figures.
+    debt_column=BR_DEBT_COLUMN,
+    debt_label="Brazilian General Government Debt",
+    debt_title="Brazilian General Government Debt",
+    # When chosen, by the central bank's measure, the one Brazil quotes: of the
+    # bonds it holds only those lent out against deposits.
+    second_debt="bcb",
+    second_debt_column=BR_BANK_DEBT_COLUMN,
+    second_debt_label="Brazilian General Government Debt (central bank's measure)",
+    second_debt_title="Debt by the Central Bank's Measure",
+    second_debt_alone_title="Brazilian General Government Debt by the Central Bank's Measure",
+    # Gross and as it accrues, the IMF's.
+    interest_column=BR_INTEREST_COLUMN,
+    interest_label="TTM Interest Payable",
+    level_names=(("f", "Federal"), ("n", "State & Municipal"), ("p", "State & Municipal"), ("m", "Municipal")),
+    component_debt_label="{} Brazilian Public Debt",
+    component_debt_title="{} Brazilian Public Debt",
+)
+
 
 def _metal_metadata(key: str, currency: str) -> CountryMetadata:
     """A metal's words (54.14): its chart draws no amount, so the debt's and interest's columns name nothing; its currency words the amounts of a chart in it."""
@@ -3506,7 +3587,7 @@ def macro_column_kind(column: str) -> SeriesKind:
     """
     keys = {component_column(kind, letter): f"{kind}_{letter}" for kind in ("debt", "interest") for letter in COMPONENT_LETTERS}
     keys |= dict(zip(PAYMENTS_COLUMNS, _PAYMENTS_KEYS))
-    for metadata in (CDN, US, UK, DE, FR, PT, IT, ES, NL, JP, AU, FI, IE, DK, NO, KR, IN, CN, MX, ZA):
+    for metadata in (CDN, US, UK, DE, FR, PT, IT, ES, NL, JP, AU, FI, IE, DK, NO, KR, IN, CN, MX, ZA, BR):
         keys |= {metadata.debt_column: "debt", metadata.gdp_column: "gdp", metadata.interest_column: "interest"}
         if metadata.federal_debt_column is not None:
             keys[metadata.federal_debt_column] = "federal_debt"
@@ -3722,6 +3803,8 @@ class PlotConfig:
     show_mx: bool = False
     # South Africa's chart (batch 14.3): only when asked for (--nations:za).
     show_za: bool = False
+    # Brazil's chart (batch 14.3): only when asked for (--nations:br).
+    show_br: bool = False
     # Gold's and silver's boxes (54.14): the tick, kept while --fx is off; the chart is drawn while it is on (``draws``).
     show_xau: bool = False
     show_xag: bool = False

@@ -115,6 +115,8 @@ DEFAULT_CASES = (
     "mx_rates",  # Banco de México's and the World Bank's, the same (batch 14.3)
     "za_debts_r",  # the World Bank's and the National Treasury's of South Africa, the same (batch 14.3)
     "za_rates",  # the Treasury's, and its prime lending rate, which the program works out
+    "br_rates",  # Brazil's Treasury's and its central bank's, with their licence (batch 14.3)
+    "br_debts_r",  # the central bank's debt, without it
     "cmp_cpi_nl",  # the price indexes compared, rebased where the Netherlands' begins, after Start
 )
 # The comparison chart under its own -r, -p and --constant (batch 51.2), and the unit its amounts are exported in.
@@ -208,6 +210,8 @@ def check_chart(check, label: str, figure, config, key: str) -> None:
         "mx": "; with figures of Banco de México (www.banxico.org.mx) and the World Bank",
         "za": "; with figures of the World Bank and the National Treasury, Republic of South Africa" if any("General Government" in name for name in data.names)
               else "; with figures of the National Treasury, Republic of South Africa; the prime lending rate from 2001-09-05 worked out as the policy rate plus 3.50 points",
+        "br": "; with figures of Tesouro Nacional (Tesouro Transparente), Open Database License and Banco Central do Brasil, Open Database License" if "Selic Target" in data.names
+              else "; with figures of Banco Central do Brasil",
     }.get(key, "")
     check(f"{label}: the second row: the subtitle drawn, then the version", rows[1] == [f"{subtitle}; {version_text()}"], rows[1])
     plain = export.chart_data(figure, replace(config, version=False), key)
@@ -446,6 +450,21 @@ def check_acknowledged(check) -> None:
         found = export._said_worked_out([(name, rates) for name in names], cli.parse_args(["--no-gui", "--na:ca,za", f"--e:{end}"]), key)
         check(f"{key}: {', '.join(names)} to {end}: {'its prime rate said to be worked out' if wanted else 'nothing said to be worked out'}",
               found == ("the prime lending rate from 2001-09-05 worked out as the policy rate plus 3.50 points" if wanted else ""), found)
+    # Brazil's (batch 14.3): its Treasury and its central bank with the licence of their open data; the bank alone for its debt and,
+    # on a chart that reaches back to them, for GDP's first months; once where both are drawn.
+    treasury, bank, bank_alone = "Tesouro Nacional (Tesouro Transparente), Open Database License", "Banco Central do Brasil, Open Database License", "Banco Central do Brasil"
+    measured = "Brazilian General Government Debt (central bank's measure)"
+    for names, axis, start, wanted in ((["10-Year Yield", "10-Year Real Yield"], rates, "2000", treasury), (["10Y\u22122Y Yield Spread"], rates, "2000", treasury),
+                                       (["Selic Target", "Overnight Rate (Selic)"], rates, "2000", bank), (["Housing Loans (new loans, avg.)"], rates, "2000", bank),
+                                       (["10-Year Yield", "Selic Target"], rates, "2000", f"{treasury} and {bank}"), (["Inflation (CPI, 12-month \u0394%)"], rates, "2000", ""),
+                                       ([measured], amounts, "2000", bank_alone), (["Brazilian General Government Debt", "TTM Interest Payable", "TTM Nominal GDP"], amounts, "2000", ""),
+                                       (["TTM Nominal GDP"], amounts, "1996-11-30", bank_alone), (["TTM Nominal GDP"], amounts, "1996-12-01", "")):
+        found = export._acknowledged([(name, axis) for name in names], cli.parse_args(["--no-gui", "--na:br", f"-s:{start}"]), "br")
+        check(f"br: the chart of {', '.join(names)} from {start}: {'acknowledged' if wanted else 'nothing to say'}", found == (f"with figures of {wanted}" if wanted else ""), found)
+    found = export._acknowledged([("Selic Target", rates), (measured, amounts), ("TTM Nominal GDP", amounts)], cli.parse_args(["--no-gui", "--na:br", "-s:1995"]), "br")
+    check("br: its central bank's rates, debt and GDP together: the bank named once", found == f"with figures of {bank}", found)
+    for measure, name, wanted in (("10y", "Brazil", treasury), ("policy", "Brazil", bank), ("mortgage", "Brazil (new loans)", bank), ("debt", "Brazil", ""), ("inflation", "Brazil", "")):
+        compared("br", measure, name, f"with figures of {wanted}" if wanted else "")
     # The peso's rate before FRED's first day is Banco de México's too, on any nation's chart.
     for start, wanted in (("1980", banxico), ("2000", "")):
         found = export._acknowledged([("MXN per USD", amounts), ("CAD per USD", amounts)], cli.parse_args(["--no-gui", "--na:us,mx", "--fx", f"-s:{start}"]), "us")

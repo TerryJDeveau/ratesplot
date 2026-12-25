@@ -1,6 +1,6 @@
 # Debt and interest by level of government
 
-With a level ticked in a nation's panel, its chart draws [debt](?help=debt) and [interest](?help=interest) for each level ticked instead of the nation's total, each level a line of its own. None ticked draws the totals. The levels each nation offers are its own: Canada's federal, provincial, municipal and non-federal (provincial and municipal together); the U.S.' federal, state, local, and state and local together; the UK's central and local; Germany's federal, Länder, local, and Länder and local together; Spain's central, regional (its autonomous communities), local, and regional and local together; France's, Portugal's, Italy's, the Netherlands', Finland's, Ireland's, Denmark's, Norway's and South Korea's central and local; Japan's central and local, its debt alone (the Bank of Japan's flow of funds; no interest is drawn for Japan). India's central (the Centre) and state; China's central and local; Mexico's federal, and state and municipal together. South Africa has none to choose. The euro area's nations after Germany are described on their own pages.
+With a level ticked in a nation's panel, its chart draws [debt](?help=debt) and [interest](?help=interest) for each level ticked instead of the nation's total, each level a line of its own. None ticked draws the totals. The levels each nation offers are its own: Canada's federal, provincial, municipal and non-federal (provincial and municipal together); the U.S.' federal, state, local, and state and local together; the UK's central and local; Germany's federal, Länder, local, and Länder and local together; Spain's central, regional (its autonomous communities), local, and regional and local together; France's, Portugal's, Italy's, the Netherlands', Finland's, Ireland's, Denmark's, Norway's and South Korea's central and local; Japan's central and local, its debt alone (the Bank of Japan's flow of funds; no interest is drawn for Japan). India's central (the Centre) and state; China's central and local; Mexico's and Brazil's federal, and state and municipal together. South Africa has none to choose. The euro area's nations after Germany are described on their own pages.
 
 A level's figures are that government's own. Debt one level owes another is in the borrower's figures, but netted out of the total where the total is consolidated, so the levels need not add up to the total, and usually add up to more. The same holds for interest.
 
@@ -166,6 +166,16 @@ Federal, and State & Municipal, the 32 states and their municipalities together;
 ## South Africa
 
 None: its provinces and municipalities together owed 1.1 % of what the national government did in bonds and loans at 2025-03-31, by the IMF's figures, too little to see beside it. Its chart's own debt and interest are the national government's already ([Aggregate public debt](?help=debt)). Levels chosen for every chart (`--debt:fn`) leave South Africa's as it is; `--za:debt:f` is refused.
+
+## Brazil
+
+Federal, and State & Municipal, the states and their municipalities together; none ticked, the default, draws the totals. In reais. The two debts add up to general government's by the BIS's measure, and the two interests to its interest. ⚠ The states' and municipalities' lines leave out what they owe the federal government and pay it. `--br:debt:n`, all but the federal, means the second too.
+
+- **Federal debt, from 2006-Q1.** The bonds and loans central government owes, social security in it, the IMF's, at each quarter's end ([BRA.BS.S1321](https://api.imf.org/external/sdmx/2.1/data/IMF.STA,QGFS/BRA.BS.S1321.F3_L_SP_XDC+F4_L_SP_XDC.Q)): R$12.19 trillion in 2026-Q2.
+- **State and municipal debt, from 2010-Q1.** General government's bonds and loans by the same source ([BRA.BS.S13](https://api.imf.org/external/sdmx/2.1/data/IMF.STA,QGFS/BRA.BS.S13.F3_L_SP_XDC+F4_L_SP_XDC.Q)) less the federal government's: R$31 billion when it begins, R$443 billion in 2026-Q2, 3.5 % of the whole. That is what they owe others. They owed the federal government some R$1 trillion more at the end of 2025, worked out from the IMF's yearly balance sheets.
+- **Federal interest, from 2006-12**, twelve months' sums at each month's end ([BRA.SOO.S1311B.G24_T_XDC.M](https://api.imf.org/external/sdmx/2.1/data/IMF.STA,QGFS/BRA.SOO.S1311B.G24_T_XDC.M)): R$1.37 trillion in the year to 2026-08.
+- **State and municipal interest, from 2010-Q4**, four quarters' sums, general government's less the federal government's: R$43 billion in the year to 2026-Q2. In 2025 it was R$41 billion, and what they paid the federal government some R$100 billion more, by the IMF's [yearly figures](https://api.imf.org/external/sdmx/2.1/data/IMF.STA,GFS_SOO/BRA.S1312MIXED+S1313MIXED.G2M.G24_T.XDC.A).
+- **The break at 2020** in the IMF's interest ([TTM interest outlays](?help=interest)) is in the federal line too.
 
 ## How the program keeps these figures
 

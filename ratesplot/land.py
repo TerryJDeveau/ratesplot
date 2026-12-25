@@ -104,6 +104,7 @@ LAND_AREAS: dict[str, tuple[LandArea, ...]] = {
     "mx": (LandArea("", 1_943_950.0, "Mexico", _FAO),),
     # Today's, with the homelands of 1976 to 1994, as its population series counts them throughout.
     "za": (LandArea("", 1_213_090.0, "South Africa", _FAO),),
+    "br": (LandArea("", 8_358_140.0, "Brazil", _FAO),),
 }
 
 

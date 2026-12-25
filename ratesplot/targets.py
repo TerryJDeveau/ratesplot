@@ -213,6 +213,23 @@ SOUTH_AFRICA = InflationTarget(
         "https://www.treasury.gov.za/comm_media/press/2025/2025111201%20Announcement%20of%20the%20new%20inflation%20target%20for%20South%20Africa.pdf",
     ),
 )
+def _by_years(first: str, *targets: float) -> tuple[tuple[str, float], ...]:
+    """The knots of a target set for each calendar year: ``targets``, the first in force from ``first``, each to its year's last day, the last held on."""
+    began = int(first[:4])
+    knots = [knot for year, target in enumerate(targets, began) for knot in ((first if year == began else f"{year}-01-01", target), (f"{year}-12-31", target))]
+    return tuple(knots[:-1])
+
+
+# Brazil's, which its National Monetary Council sets for its central bank, on the IPCA, consumer prices: for the rise over
+# each calendar year from 1999's, set with the first two on 1999-06-30 and in force from that day; since January 2025 one target
+# without an end, for the twelve months to every month. Each from its year's first day, at its middle (2 points either way at
+# first, 2.5 in 2003 to 2005, 1.5 since 2017). 2003's is the 4% set on 2002-06-27, in the place of 3.25; the bank aimed at 8.5
+# that year, by its letter of 2003-01-21; 2004's the 5.5 set on 2003-06-25, in the place of 3.75. Read on the bank's own page 2026-12-25. Steps.
+CENTRAL_BANK_OF_BRAZIL = InflationTarget(
+    "the Central Bank of Brazil",
+    _by_years("1999-06-30", 8.0, 6.0, 4.0, 3.5, 4.0, 5.5, *(4.5 for _year in range(2005, 2019)), 4.25, 4.0, 3.75, 3.5, 3.25, 3.0),
+    ("https://www.bcb.gov.br/controleinflacao/historicometas",),
+)
 # Each nation's central bank, by nation key: Germany and the euro area's other nations the ECB's. Denmark's the ECB's
 # too, read for the years to come alone, as the Federal Reserve's is (decision 212): Danmarks Nationalbank sets no
 # inflation target but holds the krone to the euro, which is to bring Denmark the ECB's close to 2%, in its own words
@@ -233,6 +250,7 @@ TARGETS: dict[str, InflationTarget] = {
     "in": RESERVE_BANK_OF_INDIA,
     "mx": BANCO_DE_MEXICO,
     "za": SOUTH_AFRICA,
+    "br": CENTRAL_BANK_OF_BRAZIL,
 }
 
 

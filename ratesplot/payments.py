@@ -161,6 +161,11 @@ The sources, measured 2026-11-11 from Buddug (the batch's measurement note):
   the current account balance in all 267 quarters (measured 2026-12-24). Each
   quarter in rand at its mean rate, the commercial rand's, then four quarters'
   sums (``za_data.payments_quarters``).
+* Brazil (batch 14.3): the same from 1995-Q1, the real's first whole year,
+  though the IMF has it from 1975; credits less debits equal the current
+  account balance in all 207 quarters (measured 2026-12-25). Each quarter in
+  reais at its mean rate, then four quarters' sums
+  (``br_data.payments_quarters``).
 """
 
 from __future__ import annotations
@@ -195,13 +200,14 @@ from .in_data import IN_PAYMENTS_EARLIEST, payments_quarters as in_payments_quar
 from .kr_data import KR_PAYMENTS_EARLIEST, payments_quarters as kr_payments_quarters
 from .mx_data import MX_PAYMENTS_EARLIEST, payments_quarters as mx_payments_quarters
 from .za_data import ZA_PAYMENTS_EARLIEST, payments_quarters as za_payments_quarters
+from .br_data import BR_PAYMENTS_EARLIEST, payments_quarters as br_payments_quarters
 from .joins import ttm_sum
 from .uk_data import ons_series
 from .us_data import fred_series
 
 # The nations whose balance of payments is drawn (batch 23's stages): a chart
 # of another prints a note and draws none.
-PAYMENTS_NATIONS = ("us", "cdn", "uk", "de", "fr", "pt", "it", "es", "nl", "jp", "au", "fi", "ie", "dk", "no", "kr", "in", "cn", "mx", "za")
+PAYMENTS_NATIONS = ("us", "cdn", "uk", "de", "fr", "pt", "it", "es", "nl", "jp", "au", "fi", "ie", "dk", "no", "kr", "in", "cn", "mx", "za", "br")
 
 # FRED's BEA series, BPM6, from 1999-Q1, millions of dollars a quarter,
 # seasonally adjusted: (credits, debits) of each pair.
@@ -400,7 +406,7 @@ _QUARTERS = {
     "us": _us_quarters, "cdn": _cdn_quarters, "uk": _uk_quarters,
     **{key: partial(_euro_quarters, nation) for key, nation in EUROSTAT_NATIONS.items()}, "au": au_payments_quarters,
     "kr": kr_payments_quarters, "in": in_payments_quarters, "cn": cn_payments_quarters, "mx": mx_payments_quarters,
-    "za": za_payments_quarters,
+    "za": za_payments_quarters, "br": br_payments_quarters,
 }
 _MONTHS = {"de": _de_months, "jp": jp_payments_months}
 
@@ -430,7 +436,7 @@ def payments_earliest(key: str) -> pd.Timestamp | None:
         "us": US_PAYMENTS_EARLIEST, "cdn": CDN_PAYMENTS_EARLIEST, "uk": UK_PAYMENTS_EARLIEST, "de": DE_PAYMENTS_EARLIEST,
         **EURO_PAYMENTS_EARLIEST, "jp": JP_PAYMENTS_EARLIEST, "au": AU_PAYMENTS_EARLIEST,
         "kr": KR_PAYMENTS_EARLIEST, "in": IN_PAYMENTS_EARLIEST, "cn": CN_PAYMENTS_EARLIEST, "mx": MX_PAYMENTS_EARLIEST,
-        "za": ZA_PAYMENTS_EARLIEST,
+        "za": ZA_PAYMENTS_EARLIEST, "br": BR_PAYMENTS_EARLIEST,
     }.get(key)
 
 
@@ -458,7 +464,7 @@ def fetch_payments(key: str, item: str) -> pd.DataFrame | None:
 # Germany's figures are monthly already, trade's and the current account's alike;
 # France's, Portugal's, Italy's, Finland's and Denmark's months reach as far for both pairs; Spain's trade stops at its quarters, before
 # its current account's months (``de_data.EURO_MONTHS_MISSING``), so it cannot steer it; the Netherlands' both pairs
-# end at their quarters; Japan's months reach as far for both pairs, as Australia's, South Korea's, India's, China's, Mexico's and South Africa's quarters do.
+# end at their quarters; Japan's months reach as far for both pairs, as Australia's, South Korea's, India's, China's, Mexico's, South Africa's and Brazil's quarters do.
 TRADE_STEERED_NATIONS = ("us", "cdn", "uk")
 
 

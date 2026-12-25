@@ -61,7 +61,7 @@ import pandas as pd
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from ratesplot import announced, au_data, bake, banxico_data, baked, cdn_data, cli, cn_data, de_archive_data, de_data, dk_data, euro_data, fx, http, imf_data, in_data, jp_data, kr_data, latest, metal_quotes, metals, mx_data, no_data, payments, plotting, prices, qpsd_data, rates, uk_archive_data, uk_data, us_data, za_data  # noqa: E402
+from ratesplot import announced, au_data, bake, banxico_data, baked, bcb_data, br_data, cdn_data, cli, cn_data, de_archive_data, de_data, dk_data, euro_data, fx, http, imf_data, in_data, jp_data, kr_data, latest, metal_quotes, metals, mx_data, no_data, payments, plotting, prices, qpsd_data, rates, uk_archive_data, uk_data, us_data, za_data  # noqa: E402
 from ratesplot.cli import parse_args  # noqa: E402
 from ratesplot.config import (  # noqa: E402
     CDN_DEBT_COLUMN,
@@ -87,6 +87,7 @@ from ratesplot.config import (  # noqa: E402
     MX,
     KR,
     ZA,
+    BR,
     YIELD_COLUMNS,
     YIELD_TERMS,
     PlotConfig,
@@ -169,6 +170,9 @@ MOFCN_YIELDS, MOFCN_LOCAL_DEBT, CN_OFFICIAL_DEBT, MOFCN_SPECIAL_INTEREST = 16, 1
 MX_MORTGAGES, MX_INTEREST, MX_DEBTS, MX_STATES_INTEREST = 130, 100, 340, 1100
 # The IMF's yearly government finance statistics of South Korea: 2024's were the newest at the end of 2026.
 IMF_YEARLY = 1100
+# The IMF's quarters of Brazil's debt and interest (batch 14.3): 2026-Q2's were the newest on 2026-12-25, 178 days old, and stay so
+# until the next quarter's; its months of the federal interest the same day 2026-08's.
+IMF_BRAZIL = 300
 # The IMF's monthly rates of South Africa (batch 14.3), each month dated by its first day: 2026-10's were the newest on 2026-12-24.
 IMF_RATES = 130
 # The National Treasury's months of South Africa's interest, added by hand from its statements (2026-08's the last on 2026-12-25):
@@ -1781,6 +1785,104 @@ def _za_checks() -> tuple[Check, ...]:
     )
 
 
+# Brazil (batch 14.3, ``br_data``): its own sources.
+def _br_yields(config: PlotConfig) -> tuple[pd.Timestamp | None, str]:
+    """Brazil's eight yields from its Treasury's file, through their own fetcher: the soonest any ends, and each one's last."""
+    terms = tuple(term for term, column in YIELD_TERMS.items() if column in br_data.TERMS)
+    frame = br_data.fetch_yields(replace(config, yield_terms=terms, start=TODAY - pd.DateOffset(months=2)))
+    last = {column: frame[column].dropna() for column in frame.columns}
+    if len(last) < len(terms):
+        return None, f"only {', '.join(last)}"
+    return min(values.index[-1] for values in last.values()), "; ".join(f"{column} {values.iloc[-1]:.2f}" for column, values in last.items())
+
+
+def _br_column(fetch: Callable[[PlotConfig], pd.DataFrame | None], *columns: str, **chosen) -> Callable[[PlotConfig], tuple[pd.Timestamp | None, str]]:
+    """Brazil's macro curves, through their own fetcher; the note gives each one's newest value."""
+
+    def run(config: PlotConfig) -> tuple[pd.Timestamp | None, str]:
+        frame = fetch(replace(config, **chosen))
+        found = {column: frame[column].dropna() for column in columns if frame is not None and column in frame.columns}
+        if len(found) < len(columns):
+            return None, f"only {', '.join(found) or 'no values'}"
+        return min(values.index[-1] for values in found.values()), "; ".join(
+            f"R${values.iloc[-1] / 1e12:,.3f} trillion at {values.index[-1]:%Y-%m-%d}, from {values.index[0]:%Y-%m-%d}" for values in found.values())
+
+    return run
+
+
+def _br_population(_config: PlotConfig) -> tuple[pd.Timestamp | None, str]:
+    people = br_data.fetch_population()
+    return _last(people), f"{people.iloc[-1] / 1e6:.1f} million, from {people.index[0]:%Y-%m-%d}; a year dated by its middle"
+
+
+def _br_payments(_config: PlotConfig) -> tuple[pd.Timestamp | None, str]:
+    frame = payments.fetch_payments("br", "current").set_index("DATE")
+    credits, debits = frame.iloc[:, 0], frame.iloc[:, 1]
+    return _last(frame), (f"credits R${credits.iloc[-1] / 1e12:,.3f} trillion, debits {debits.iloc[-1] / 1e12:,.3f} trillion "
+                          f"over the four quarters to {frame.index[-1]:%Y-%m-%d}, from {frame.index[0]:%Y-%m-%d}")
+
+
+def _br_joins(_config: PlotConfig) -> tuple[pd.Timestamp | None, str]:
+    """Brazil's series where two are joined or taken from each other (batch 14.3): a note, but for what its chart rests on, which fails the check where it is no longer so.
+
+    GDP over twelve of its central bank's months against four of the IMF's
+    quarters, at the join, 1996-Q4, and since; the BIS's debt against the
+    central bank's measure, which leaves bonds out and so can't be more; the
+    states' and municipalities' debt and interest, each what is left of
+    general government's, which can't be less than nothing; the federal
+    interest's months against its quarters; the Selic against its target; the
+    balance of payments' credits less debits against the IMF's current account.
+    """
+    notes, wrong = [], []
+    quarters = br_data._over_four_quarters(imf_data.imf_frame(imf_data.IMF_QUARTERLY_ACCOUNTS_FLOW, [br_data.BR_GDP_KEY])[br_data.BR_GDP_KEY].dropna())
+    months = (baked.read_series(bcb_data.BCB_BAKED_SOURCE, br_data.GDP_MONTHS).dropna() * 1e6).asfreq("MS").rolling(12).sum().dropna()
+    months.index += pd.offsets.MonthEnd(0)
+    ratio = (months / quarters).dropna()
+    notes.append(f"GDP: the central bank's twelve months over the IMF's four quarters {ratio.iloc[0]:.5f} at {ratio.index[0]:%Y-%m}, the join, {ratio.min():.4f} to {ratio.max():.4f} since")
+    wrong += [f"GDP's two series are {abs(ratio.iloc[0] - 1):.2%} apart at the join, {ratio.index[0]:%Y-%m}"] if abs(ratio.iloc[0] - 1) > 0.002 else []
+    gap = (us_data.fred_quarter_ends(br_data.BR_DEBT_SERIES, 1e9) - br_data.banks_debt()).dropna() / 1e12
+    notes.append(f"debt: the BIS's over the central bank's by R${gap.min():.2f} to {gap.max():.2f} trillion since {gap.index[0]:%Y-%m}, {gap.iloc[-1]:.2f} at {gap.index[-1]:%Y-%m}")
+    wrong += [f"the BIS's debt is less than the central bank's measure at {gap.idxmin():%Y-%m-%d}"] if gap.min() < 0 else []
+    for what, values in (("debt", br_data._states_debt()), ("interest", br_data._states_interest())):
+        notes.append(f"the states' and municipalities' {what} R${values.iloc[-1] / 1e9:,.0f} billion at {values.index[-1]:%Y-%m}")
+        wrong += [f"the states' and municipalities' {what} is less than nothing at {values.idxmin():%Y-%m-%d}"] if values.min() < 0 else []
+    of_quarters = br_data._over_four_quarters(imf_data.imf_frame(imf_data.IMF_FINANCE_IN_YEAR_FLOW, [br_data.BR_INTEREST_KEY, br_data.BR_FEDERAL_INTEREST_QUARTERS_KEY])[br_data.BR_FEDERAL_INTEREST_QUARTERS_KEY].dropna())
+    ratio = (br_data._federal_interest() / of_quarters).dropna()
+    notes.append(f"the federal interest: its months' over its quarters' {ratio.min():.5f} to {ratio.max():.5f} over {len(ratio)} quarters")
+    apart = (br_data.overnight_rates() - br_data.policy_rates()).dropna().loc["2018":].abs()
+    notes.append(f"the Selic from its target since 2018: {apart.mean():.3f} on average, {apart.max():.2f} at most ({apart.idxmax():%Y-%m-%d})")
+    flows = imf_data.imf_frame(imf_data.IMF_BOP_FLOW, list(imf_data.imf_payments_keys("BRA")))
+    balance = imf_data.imf_download(imf_data.IMF_BOP_FLOW, ["BRA.NETCD_T.CAB.USD.Q"])["BRA.NETCD_T.CAB.USD.Q"]
+    gap = (sum(flows[f"BRA.CD_T.{item}.USD.Q"] - flows[f"BRA.DB_T.{item}.USD.Q"] for item in imf_data.IMF_PAYMENTS_ITEMS["current"]) - balance).dropna().abs()
+    notes.append(f"payments: credits less debits against the current account balance, largest gap ${gap.max() / 1e6:,.1f} million over {len(gap)} quarters")
+    if wrong:
+        raise AssertionError("; ".join(wrong))
+    return None, "; ".join(notes)
+
+
+def _br_checks() -> tuple[Check, ...]:
+    """Brazil's checks (batch 14.3, ``br_data``): its eight yields, its Selic target, the Selic and home loans, both debts, GDP, interest, the levels, balance of payments, prices, population, and where its series are joined."""
+    levels = {"include_debt": True, "include_interest": True, "components": "fp"}
+    return (
+        Check("tesouro_br", "Brazil's Treasury's rates of its bonds, eight terms (daily; the file's first bytes)", DAILY, _br_yields),
+        Check("bcb_br_policy", "Central Bank of Brazil 432, its target for the Selic rate (daily)", DAILY, _rate(rates.br_policy_target)),
+        Check("bcb_br_market", "Central Bank of Brazil 1178, the Selic (daily; the market's)", DAILY, _rate(rates.br_policy_market)),
+        Check("bcb_br_home_loans", "Central Bank of Brazil 20774, new home loans' mean rate (monthly)", MONTHLY, _rate(partial(rates.mortgage_rate, "new", "br"))),
+        Check("fred_br_debt", "FRED QBRGANXDCA Brazilian general government debt (the BIS's, quarterly)", BIS_CREDIT,
+              _br_column(br_data.fetch_debt, BR.debt_column, include_debt=True, debt_aggregates=("gross",))),
+        Check("bcb_br_debt", "Central Bank of Brazil 13761, general government debt by its own measure (monthly)", MONTHLY,
+              _br_column(br_data.fetch_debt, BR.second_debt_column, include_debt=True, debt_aggregates=("bcb",))),
+        Check("imf_br_gdp", "IMF QNEA Brazilian GDP (four quarters' sums), the central bank's months before 1996-12", QUARTERLY, _br_column(br_data.fetch_gdp, GDP_COLUMN)),
+        Check("imf_br_interest", "IMF QGFS Brazilian general government interest (four quarters' sums)", IMF_BRAZIL, _br_column(br_data.fetch_interest, BR.interest_column, include_interest=True)),
+        Check("imf_br_levels", "IMF QGFS Brazilian debt and interest by level: federal, states and municipalities", IMF_BRAZIL,
+              _br_column(br_data.fetch_components, *(component_column(kind, letter) for kind in ("debt", "interest") for letter in "fp"), **levels)),
+        Check("imf_br_bop", "IMF BOP Brazilian current account credits and debits (four quarters' sums in reais, --payments)", QUARTERLY, _br_payments),
+        Check("imf_br_cpi", "IMF CPI Brazilian consumer prices, 12-month rise (--inflation)", PRICES, _rate(partial(rates.inflation_rate, "br"))),
+        Check("fred_br_population", "FRED POPTOTBRA647NWDB Brazilian population (yearly, midyear)", ANNUAL, _br_population),
+        Check("br_joins", "Brazilian series where two are joined or taken from each other (a measurement)", None, _br_joins),
+    )
+
+
 # The FRED German series not fetched from the laptop on 2026-10-06 (timed out
 # with a browser's User-Agent; the program fetches FRED without one).
 _DE_FRED_SERIES = ("IRLTLT01DEM156N", "INTDSRDEM193N", "IR3TIB01DEM156N", "IRSTCI01DEM156N", "CPMNACSCAB1GQDE", "GGGDTADEA188N", "DEUPOPNDQ")
@@ -1972,6 +2074,7 @@ CHECKS: tuple[Check, ...] = (
     *_cn_checks(),
     *_mx_checks(),
     *_za_checks(),
+    *_br_checks(),
 )
 
 

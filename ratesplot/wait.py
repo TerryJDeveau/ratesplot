@@ -146,6 +146,10 @@ _STARTING_HOST_SECONDS = {
     "api.nbp.pl": 0.6,
     # Banco de México's service, up to 20 series from two months back (``banxico_data``; 2026-12-24).
     BANXICO_HOST: 0.6,
+    # Brazil's, measured 2026-12-25: its Treasury, the first 64 kB of its file, the middle of three answers far apart (0.8,
+    # 14.7 and 33.4 s, 26.5 of the last before its first byte); its central bank, the median of six (0.2 to 0.9 s).
+    "www.tesourotransparente.gov.br": 14.7,
+    "api.bcb.gov.br": 0.6,
     # The daily bake of FRED's series, which the web page reads there (9.48), and of those no drawing may ask their source
     # for (``baked.newest_bake``): the median of 71 files, 2026-12-22.
     GITHUB_RAW_HOST: 0.1,
@@ -184,6 +188,8 @@ _STARTING_ASKED = {
     "mx": {BANXICO_HOST: 1},
     # South Africa's (batch 14.3): its 10-year yield, its policy rate and consumer prices, and its prime lending rate.
     "za": {"fred.stlouisfed.org": 1, "stats.bis.org": 2, "api.imf.org": 1},
+    # Brazil's (batch 14.3): its Treasury's file for any yields, its policy rate and home loans, and its consumer prices.
+    "br": {"www.tesourotransparente.gov.br": 1, "api.bcb.gov.br": 2, "api.imf.org": 1},
     # Each metal's price since the bake (54.14), and the exchange rates of the three nations ticked at first.
     "xau": {"api.frankfurter.dev": 1, "fred.stlouisfed.org": 2, "www.bankofcanada.ca": 1},
     "xag": {"api.frankfurter.dev": 1, "fred.stlouisfed.org": 2, "www.bankofcanada.ca": 1},
@@ -209,7 +215,7 @@ _ASKED_FIRST = "us"
 _ALONE = ("alone",)
 # The requests an option adds to a nation's default chart that cost the most: FRED's, each in a request of its own,
 # 8 to 10 s (measured 2026-12-15, the case terry_1211 of ``tools/wait_audit.py``): with -p or --population Japan's,
-# Australia's, South Korea's, India's, China's, Mexico's and South Africa's population, and with --payments the won's, the rupee's, the yuan's, the peso's and the rand's
+# Australia's, South Korea's, India's, China's, Mexico's, South Africa's and Brazil's population, and with --payments the won's, the rupee's, the yuan's, the peso's, the rand's and the real's
 # daily rates, those nations' figures being in dollars (decisions 260, 264, 271). Added where the drawing's options add to those that taught the nation's count or its requests
 # (batch 53.4): those hold them already. option -> nation -> [(host, requests, None or _ALONE)]. The U.S. chart's FRED
 # series asked together are not here: a drawing lists them (``Wait``'s ``listed``), the U.S. trade each month, BOPTEXP
@@ -217,9 +223,9 @@ _ALONE = ("alone",)
 _STARTING_OPTION_ASKED: dict[str, dict[str, list[tuple[str, int, tuple | None]]]] = {
     "population": {"jp": [("fred.stlouisfed.org", 1, None)], "au": [("fred.stlouisfed.org", 1, None)], "kr": [("fred.stlouisfed.org", 1, None)],
                    "in": [("fred.stlouisfed.org", 1, None)], "cn": [("fred.stlouisfed.org", 1, None)], "mx": [("fred.stlouisfed.org", 1, None)],
-                   "za": [("fred.stlouisfed.org", 1, None)]},
+                   "za": [("fred.stlouisfed.org", 1, None)], "br": [("fred.stlouisfed.org", 1, None)]},
     "payments": {"kr": [("fred.stlouisfed.org", 1, None)], "in": [("fred.stlouisfed.org", 1, None)], "cn": [("fred.stlouisfed.org", 1, None)],
-                 "mx": [("fred.stlouisfed.org", 1, None)], "za": [("fred.stlouisfed.org", 1, None)]},
+                 "mx": [("fred.stlouisfed.org", 1, None)], "za": [("fred.stlouisfed.org", 1, None)], "br": [("fred.stlouisfed.org", 1, None)]},
 }
 
 
