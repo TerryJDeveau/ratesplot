@@ -393,6 +393,17 @@ MOFCN_BUDGET_URL = "http://yss.mof.gov.cn/"
 # (``qpsd_data``: China's central government debt). By the bake alone: it takes half a minute to a minute to answer. CC BY 4.0.
 QPSD_URL = "https://api.worldbank.org/v2/sources/20/country/{country}/series/{series}/time/all?format=json&per_page=400"
 
+# Brazil's two (batch 14.3), neither with a key, both under the Open Database License (ODbL): use and republication free,
+# the source and the licence named, and a table made from them under it too. Its Treasury's file of the rates of every
+# bond on offer to small investors, each day since 2004-12-31, newest first, 14.8 MB whole (``tesouro_data``); and its
+# central bank's series (SGS), one a request, between two days (``bcb_data``). Read 2026-12-25:
+# https://www.tesourotransparente.gov.br/ckan/dataset/taxas-dos-titulos-ofertados-pelo-tesouro-direto and
+# https://www.bcb.gov.br/acessoinformacao/politicaprivacidade, which lets the bank's figures be reproduced, the source named.
+TESOURO_RATES_URL = (
+    "https://www.tesourotransparente.gov.br/ckan/dataset/df56aa42-484a-4a59-8184-7676580c81e3/resource/"
+    "796d2059-14e9-44e3-80c9-2d9e30b405c1/download/precotaxatesourodireto.csv"
+)
+BCB_SERIES_URL = "https://api.bcb.gov.br/dados/serie/bcdata.sgs.{code}/dados"
 # Gold and silver (54.13, 10.0; ``metals``, which says what each is read for), four hosts first asked for them, none
 # with a key: Frankfurter's daily rates, a blend of central banks'; gold-api.com, a price of the moment; Poland's central
 # bank, its gold price (zlotys a gram) and its dollar rate, for a span "2026-10-20/2026-12-23" of 93 days at most; the
@@ -447,6 +458,8 @@ SOURCE_NAMES = {
     "yss.mof.gov.cn": "China's Ministry of Finance",
     "api.worldbank.org": "World Bank",
     BANXICO_HOST: "Banco de México",
+    "www.tesourotransparente.gov.br": "Brazil's Treasury",
+    "api.bcb.gov.br": "Central Bank of Brazil",
     "api.frankfurter.dev": "Frankfurter",
     "api.gold-api.com": "gold-api.com",
     "api.nbp.pl": "Poland's central bank",
@@ -507,6 +520,8 @@ QPSD_SESSION = requests.Session()
 # Banco de México's data service (``banxico_data``): the same; its token goes in each request's header, never in the
 # session's (``http.banxico_get``).
 BANXICO_SESSION = requests.Session()
+# Brazil's Treasury and central bank (``tesouro_data``, ``bcb_data``): the same, with no key.
+BR_SESSION = requests.Session()
 # Australia's sources (batch 14.3, decision 194): the Reserve Bank and the ABS's site, with python-requests' own
 # headers, as the probe of 2026-12-01 asked them; the ABS's data API with the one header it documents for its CSV
 # answer, as the probe asked it. Never varied.

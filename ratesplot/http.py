@@ -40,6 +40,7 @@ from .config import (
     BDE_SESSION,
     BPSTAT_SESSION,
     BIS_DATA_URL,
+    BR_SESSION,
     BUNDESBANK_DATA_URL,
     DK_SESSION,
     JP_SESSION,
@@ -1820,6 +1821,7 @@ def _session_get(
     missing_ok: bool = False,
     secret_headers: Callable[[], dict[str, str]] | None = None,
     page: bool = False,
+    own_headers: dict[str, str] | None = None,
 ) -> requests.Response | None:
     """GET ``url`` through ``session``, asked once more for a dropped connection or a server error (``_with_retries``); cached under ``(tag, url, params)`` unless ``cached`` is False.
 
@@ -1834,8 +1836,11 @@ def _session_get(
     without its request (``Response.request``, and each redirect's), which
     holds them, since an answer is kept on disk as it is (the last good
     copies, a harness's cache).
+    ``own_headers``: headers sent with this request alone and no secret; where
+    they change the answer, the caller's ``tag`` must say so, being all of
+    them the cache's key holds (``br_get``).
     """
-    headers: dict[str, str] | None = None
+    headers = own_headers
 
     def attempt() -> requests.Response | None:
         # The answer checked in the host's turn, so an outage page or a bot check marks it unavailable (host_turn).
@@ -2206,6 +2211,21 @@ def banxico_get(url: str, *, timeout: int = HTTP_TIMEOUT_SECONDS) -> requests.Re
     ``NoBanxicoToken``, and nothing asked.
     """
     response = _session_get(BANXICO_SESSION, "banxico", url, None, timeout=timeout, secret_headers=_banxico_headers)
+    assert response is not None  # only missing_ok returns None
+    return response
+
+
+def br_get(url: str, params: dict | None = None, *, first_bytes: int | None = None, timeout: int = HTTP_TIMEOUT_SECONDS) -> requests.Response:
+    """GET a file of Brazil's Treasury or a series of its central bank (``tesouro_data``, ``bcb_data``), asked once more and cached as the others are.
+
+    ``first_bytes``: only so many of the file's first bytes (the header
+    ``Range``), which the cache's key names; a server that keeps no ranges
+    answers with the whole. ⚠ No other header with it: the one time it was
+    asked with "Accept-Encoding: identity" too, the Treasury sent all 14.8 MB,
+    in half a minute; without it, the range (2026-12-25).
+    """
+    tag, ranged = ("br", None) if first_bytes is None else (f"br first {first_bytes}", {"Range": f"bytes=0-{first_bytes - 1}"})
+    response = _session_get(BR_SESSION, tag, url, params, timeout=timeout, own_headers=ranged)
     assert response is not None  # only missing_ok returns None
     return response
 
