@@ -2389,7 +2389,7 @@ def check_batch246(check: Check) -> None:
     check("no exception", not at.exception, at.exception)
     boxes = [at.checkbox(key=key) for key in web._REMEMBER]
     check("the boxes, ticked at a visit's start, in the window's words", boxes_of(at) == (True, True) and tuple(box.label for box in boxes) == frontend.REMEMBER_LABELS
-          and tuple(box.help for box in boxes) == frontend.REMEMBER_HELPS and "Remember my:" in [text.value for text in at.sidebar.markdown], [box.label for box in boxes])
+          and tuple(box.help for box in boxes) == frontend.REMEMBER_HELPS and ":small[Remember my:]" in [text.value for text in at.sidebar.markdown], [box.label for box in boxes])
     check("one line under them saying what is kept", web._REMEMBER_LINE in [caption.value for caption in at.sidebar.caption])
     check("an address with a chart: drawn once the cookie is known", charts_shown(at) == 1 and not reader_asked(at))
     kept = memory(at)

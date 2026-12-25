@@ -2717,7 +2717,7 @@ def _controls() -> None:
                    width="stretch")
     # Changing them draws nothing: they govern only the cookie (batches 24.6 and 55.3).
     row = bar.container(horizontal=True, wrap=True, vertical_alignment="center", gap="small")
-    row.markdown(REMEMBER_TITLE, width="content")
+    row.markdown(f":small[{REMEMBER_TITLE}]", width="content")  # the size of the boxes' own words
     for key, label, tip in zip(_REMEMBER, REMEMBER_LABELS, REMEMBER_HELPS):
         row.checkbox(label, value=bool(_now(key, True)), key=key, help=tip, width="content")
     bar.caption(_REMEMBER_LINE)
