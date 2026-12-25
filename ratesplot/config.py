@@ -1104,6 +1104,7 @@ DEFAULT_PAYMENTS_ITEMS = ("current",)
 # that follows the nations in its title. The yield terms are YIELD_TERMS'.
 COMPARE_KEY = "compare"
 COMPARE_TAB_TITLE = "Compare"
+REAL_FX_MEASURE = "rfx"  # the exchange rates adjusted for inflation, compared (54.54)
 COMPARE_OTHER_MEASURES = {
     "policy": ("rate", "Policy Rates"),
     # Batch 47.4 (Terry's item 5 of 2026-11-17, decision 154): each nation's
@@ -1126,6 +1127,8 @@ COMPARE_OTHER_MEASURES = {
     # (the euro once), its units per unit of the reference, the base nation's currency, else the master's, else USD
     # (decision 230: "CAD per JPY"), each at 100 on its first date in the window, on a log axis ("fx", ``compare._draw_fx``).
     "fx": ("fx", "Exchange Rates"),
+    # 54.54: the same, each adjusted for the consumer prices of both its currencies (``real_fx``); "r" as in r10.
+    REAL_FX_MEASURE: ("fx", "Inflation Adjusted Exchange Rates"),
     # Batch 47.4: the balance of payments as each nation's balance, money in
     # less money out over the trailing year, the pair --payments draws
     # ("balance": an amount that changes sign, on a linear axis with 0 marked).
@@ -1613,6 +1616,15 @@ FX_AXIS_LABEL_REBASED = "Exchange Rates ({base} = 100, Log Scale)"
 # The base where the currencies' first dates drawn differ (one beginning
 # after the Start: the euro's rate in 1948).
 FX_REBASED_EACH = "First Date"
+# Adjusted for inflation (--fx:real and --compare:rfx, 54.54; ``real_fx``): the axis, the title, and each line's name, all
+# saying so, and at which month's prices as the amounts' do ("Aggregate Public Debt at 2026-09 Prices"). The month is left
+# out of the comparison's, each line being at 100 on its first date there, where the prices it is written at cancel.
+FX_REAL_TITLE = "Inflation Adjusted {title} at {month} Prices"
+FX_REAL_AXIS_LABEL = "Inf. Adj. {other} per {reference} at {month} Prices (Log Scale)"
+FX_REAL_AXIS_LABEL_EACH = "Inf. Adj. Units of Each Currency per {reference} at {month} Prices (Log Scale)"
+FX_REAL_AXIS_LABEL_REBASED = f"Inf. Adj. {FX_AXIS_LABEL_REBASED}"
+FX_REAL_LABEL = "{rate} at {month} prices"
+FX_REAL_LABEL_REBASED = "{rate}, inf. adj."
 # --mortgages (ratesplot.rates): the terms, as written on the command line ->
 # the countries that have them and the yield term whose colour they take (None:
 # no yield of that term, so a colour of their own, MORTGAGE_OWN_COLORS). In
@@ -3654,6 +3666,10 @@ class PlotConfig:
     # chart's own on an axis of their own (``fx_currencies``), a third kind of
     # unit on the right (``options.right_axis_kinds``); never divided either.
     fx: bool = False
+    # --fx:real (54.54): each of them adjusted for the consumer prices of both its currencies (``real_fx``), on the
+    # nations' charts and the metals'; no effect without fx. Apart from constant_prices, which is the amounts' alone.
+    # The comparison's are a measure of their own (REAL_FX_MEASURE).
+    fx_adjusted: bool = False
     # --compare[:MEASURE] (batch 26, a prototype, decision 146): a chart after
     # the nations' comparing them on one measure of COMPARE_MEASURES, one at a
     # time; a flag, off until named, as --payments is. It changes no nation's chart.

@@ -178,9 +178,12 @@ from .config import (
     DEFAULT_DEBT_AGGREGATES,
     FX_AXIS_LABEL_REBASED,
     FX_COLOURS,
+    FX_REAL_AXIS_LABEL_REBASED,
+    FX_REAL_LABEL_REBASED,
     FX_REBASED_EACH,
     FX_STYLE,
     FX_TITLE_MANY,
+    REAL_FX_MEASURE,
     HANDED_OVER_TO,
     MACRO_PLOT_STYLES,
     MADE_UP_TERMS,
@@ -225,6 +228,7 @@ from .land import population_density
 from .latest import LEVEL_ATTR, PROJECTION_ATTR, QUOTE_TIME_ATTR
 from .legend import finish_legend_and_title
 from .measures import PRICE_BASE_ATTR
+from .real_fx import adjusted_for_inflation
 from .plotting import (
     COUNTRIES,
     EXTRA_CURVES_ATTR,
@@ -270,7 +274,7 @@ CHARTS: tuple[Country | CompareChart, ...] = (*COUNTRIES, CHART)
 _EVERY_CURVE_OFF = dict(
     include_yield=False, policy_rates=False, inflation=False, mortgages=False, spreads=False,
     include_debt=False, include_gdp=False, include_interest=False, payments=False, price_index=False,
-    population=False, fx=False,
+    population=False, fx=False, fx_adjusted=False,
 )
 # Every curve solid on this chart, where each is one measure and its colour says
 # whose: inflation's dots, GDP's and interest's dashes and the real yields'
@@ -742,7 +746,9 @@ def draw_compare(ax_yield: Axes, config: PlotConfig) -> None:
     if quote_time is not None:
         mark_quote_time(figure, quote_time, MARKET_TIMEZONE)
     if fx_reference is not None:
-        title = short_title = _fx_title(drawn, fx_reference, ttm)
+        # One metal in the other has no prices to be adjusted by (54.54).
+        adjusted = measure == REAL_FX_MEASURE and (not drawn or fx_reference not in METAL_NAMES or any(not curve.nation.metal for curve in drawn))
+        title = short_title = _fx_title(drawn, fx_reference, ttm, adjusted)
     else:
         title, short_title = _titles(drawn, measure, measured, drawn[0].nation if base_key else None,
                                      (points or balance_format is not None) if ttm else None, shares)
@@ -1022,6 +1028,11 @@ def _draw_fx(ax: Axes, config: PlotConfig, own: PlotConfig, reference: str, ttm:
     for ``_ttm_change`` to make its change in per cent. A currency with no
     rate by the End is left off, with a line in the log saying why. FRED's
     rates are asked together first (``fx.fred_ahead_for``).
+
+    --compare:rfx (54.54): each adjusted for the consumer prices of both its
+    currencies first (``real_fx.adjusted_for_inflation``), and named so; the
+    month whose prices it is at goes unsaid, since at 100 on its first date,
+    or as a change, a line is the same at any month's.
     """
     rates: dict[str, tuple[Nation, pd.Series]] = {}
     currencies = _fx_currencies(config, reference)
@@ -1037,19 +1048,26 @@ def _draw_fx(ax: Axes, config: PlotConfig, own: PlotConfig, reference: str, ttm:
         if values.empty:
             print(f"  Warning: no exchange rate of {label}; it is left off the comparison.")
             continue
-        warn_series_coverage(config.start, {f"{label} (the comparison)": values.index[0]})
         rates[other] = (nation, values)
+    adjusted: frozenset[str] = frozenset()
+    if config.compare_measure == REAL_FX_MEASURE:
+        real = adjusted_for_inflation({other: values for other, (_nation, values) in rates.items()}, reference, own.end)
+        rates = {other: (currencies[other], values) for other, values in real.values.items() if not values.empty}
+        adjusted = real.adjusted
+    for other, (_nation, values) in rates.items():
+        warn_series_coverage(config.start, {f"{rate_label(other, reference)} (the comparison)": values.index[0]})
     firsts = {} if ttm else {other: _first_in_window(values, config) for other, (_nation, values) in rates.items()}
     shared_first = set(firsts.values())
     base_words = f"{next(iter(shared_first)):%Y-%m-%d}" if len(shared_first) == 1 and None not in shared_first else FX_REBASED_EACH
-    axis_label = FX_AXIS_LABEL_REBASED.format(base=base_words)
+    axis_label = (FX_REAL_AXIS_LABEL_REBASED if adjusted else FX_AXIS_LABEL_REBASED).format(base=base_words)
     if reference in METAL_NAMES:  # the price of an ounce in each currency (54.13)
         axis_label = axis_label.replace(FX_TITLE_MANY, f"Price of a {reference_words(reference)}")
     drawn: list[_Drawn] = []
     axis: ExtraAxis | None = None
     for other, (nation, values) in rates.items():
-        label = rate_label(other, reference)
-        unit = label
+        label = unit = rate_label(other, reference)
+        if other in adjusted:
+            label = FX_REAL_LABEL_REBASED.format(rate=label)
         if not ttm:
             first = firsts[other] if firsts[other] is not None else values.index[0]
             values = values / float(values.loc[first]) * 100.0
@@ -1085,10 +1103,12 @@ def _draw_fx(ax: Axes, config: PlotConfig, own: PlotConfig, reference: str, ttm:
     return drawn, axis
 
 
-def _fx_title(drawn: list[_Drawn], reference: str, ttm: bool) -> str:
-    """The exchange rates' title (batch 54.1): "CAD, GBP & EUR Exchange Rates against USD", ", TTM % Change" after it under --ttm; its short form the same."""
+def _fx_title(drawn: list[_Drawn], reference: str, ttm: bool, adjusted: bool = False) -> str:
+    """The exchange rates' title (batch 54.1): "CAD, GBP & EUR Exchange Rates against USD", ", TTM % Change" after it under --ttm; its short form the same. Adjusted for inflation (54.54), "CAD, GBP & EUR Inflation Adjusted Exchange Rates against USD"."""
     # Against a metal (54.13): "CAD, USD & GBP per Troy Ounce of Gold".
     against = f"per {reference_words(reference)}" if reference in METAL_NAMES else f"Exchange Rates against {reference}"
+    if adjusted:
+        against = f"{against}, Inflation Adjusted" if reference in METAL_NAMES else f"Inflation Adjusted {against}"
     phrase = against + (", TTM % Change" if ttm else "")
     currencies = [METAL_NAMES.get(curve.nation.currency, curve.nation.currency) for curve in drawn]
     if not currencies:

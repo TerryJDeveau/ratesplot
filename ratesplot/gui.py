@@ -936,6 +936,11 @@ class _Flow:
     panel under each tab, whose lists differ in height and whose labels
     stay on one line; batch 10). ``pady``: the space above and below each
     cell (none in the panel, which kept its height as a grid of columns).
+    A cell added with ``starts`` begins a row, whatever room is left on the
+    one before: a box whose list takes the row under it, indented from the
+    block's edge, where the list would otherwise stand under another box
+    (54.54: "Inflation adjusted" under "Population", beside which "Exchange
+    rates" stood).
     """
 
     def __init__(self, frame: ttk.Frame, sticky: str = "w", pady: int = 1) -> None:
@@ -943,22 +948,25 @@ class _Flow:
         self.sticky = sticky
         self.pady = pady
         self.cells: list[tuple[tk.Widget, bool]] = []
+        self.starts: set[tk.Widget] = set()  # the cells that begin a row
         self.columns = 0  # the most columns that fit, as last laid out
 
-    def add(self, cell: tk.Widget, wide: bool = False) -> None:
+    def add(self, cell: tk.Widget, wide: bool = False, *, starts: bool = False) -> None:
         self.cells.append((cell, wide))
+        if starts:
+            self.starts.add(cell)
 
     def most_columns(self) -> int:
         """The most columns any run of cells can use: as many as its cells."""
         return max(1, max((len(run) for run in self._runs()), default=1))
 
     def _runs(self) -> list[list[tk.Widget]]:
-        """The runs of cells between the wide ones."""
+        """The runs of cells between the wide ones, a cell that begins a row beginning one."""
         runs: list[list[tk.Widget]] = [[]]
         for cell, wide in self.cells:
-            if wide:
+            if wide or cell in self.starts:
                 runs.append([])
-            else:
+            if not wide:
                 runs[-1].append(cell)
         return [run for run in runs if run]
 
@@ -985,6 +993,8 @@ class _Flow:
                 places.append((cell, row, 0, True))
                 row += 1
             else:
+                if cell in self.starts:
+                    place_run()
                 run.append(cell)
         place_run()
         return places
@@ -1781,7 +1791,7 @@ class RatesPlotApp:
                     flow.add(cell)
                 else:
                     self._add_flag_control(cell, 0, option)
-                    flow.add(cell)
+                    flow.add(cell, starts=option.name in under)
             frame.bind("<Configure>", lambda event, flow=flow: flow.fit(event.width), add="+")
             self.flows.append((key, flow))
 

@@ -632,6 +632,10 @@ CASES: list[list[str]] = [
     ["--na:us,za", "--master:rand"], ["--na:us,za", "--us:top:ZAR900t"], ["--na:za", "--za:top:R5t"], ["--na:za", "--za:top:r5t"], ["--na:za", "--za:top:R 5t"],
     ["--na:za", "--za:top:Rs5t"], ["--na:za", "--za:top:R$5t"], ["--na:za", "--za:top:R150%", "-r"], ["--na:za", "--za:top:USD300b"], ["--south-africa"], ["--sou"],
     ["--south-africa:max:12"],
+    # 54.54: the exchange rates adjusted for inflation, --fx's one value, which turns it on; and compared, a measure of its own.
+    ["--fx:real"], ["--fx:REAL"], ["--f:real"], ["--fx:"], ["--fx:nominal"], ["--no-fx:real"], ["--us:fx:real"], ["--fx", "--fx:real"], ["--fx:real", "--no-fx"],
+    ["--na:ca,us,xau", "--fx:real"], ["--fx:real", "--constant", "--debt"], ["--fx:real", "--ttm"], ["--fx:real", "--master:USD"], ["--fx:real", "--cpi", "--debt"],
+    ["--com:rfx"], ["--com:rf"], ["--com:r"], ["--com:fx,rfx"], ["--com:rfx", "--base:jp"], ["--com:rfx", "--base:gold", "--ttm"], ["--com:rfx", "--fx"],
 ]
 
 

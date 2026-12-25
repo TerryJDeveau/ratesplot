@@ -983,12 +983,14 @@ def in_parallel(tasks: Sequence[Callable[[], T]]) -> list[T | Exception]:
     own next request.
     """
     drawing = getattr(_log_state, "drawing", None)
+    nation = getattr(_log_state, "nation", None)  # tasks within one nation's preparation are its own (``task_for_nation`` names another)
     printed: list[list[str]] = [[] for _ in tasks]
     outcomes: list[T | Exception | None] = [None] * len(tasks)
     stops: list[DrawingStopped] = []
 
     def run(index: int) -> None:
         _log_state.drawing = drawing
+        _log_state.nation = nation
         try:
             with this_thread_output_to(printed[index].append):
                 outcomes[index] = tasks[index]()

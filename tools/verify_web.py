@@ -1089,8 +1089,8 @@ def check_layout(check: Check) -> None:
     # 26.2, on its first row of boxes' last, "30y" (``check_batch262``).
     helped = [box.key for box in at.checkbox if box.key and box.key.startswith("choice:") and box.help]
     check("a list's tick boxes carry no help of their own (it is on the list's label), but those under their flag with none: "
-          "“trade” of the balance of payments' pair and “Seas. adj.”",
-          helped == ["choice:payments-items:trade", "choice:cpi-adjustment:sa"], helped[:4])
+          "“trade” of the balance of payments' pair, “Seas. adj.” and the exchange rates' “Inflation adjusted”",
+          helped == ["choice:payments-items:trade", "choice:cpi-adjustment:sa", "choice:fx-adjustment:real"], helped[:4])
 
 
 def check_batch262(check: Check) -> None:
@@ -1211,9 +1211,9 @@ def check_batch512(check: Check) -> None:
     check("a line kept with the comparison on gives its own back at the next visit, the nations' Per capita as it was",
           not back.exception and back.checkbox(key="flag:per-capita").value and "--no-compare-per-capita" in address(back).split(), address(back))
     rows = [len(boxes) for _caption, boxes in frontend.choice_rows(options.by_name("compare-measure"), "")]
-    # Batch 54.1: the exchange rates the ninth of the other measures; the tenth since the population density (54.6).
+    # The exchange rates, the tenth of the other measures from 54.1 (54.6), a group of two of their own since 54.54.
     # Batch 54.5: the yields less target and less later inflation, two groups after the real yields; (b) the spreads, twelve with Spain's 5y-3y (decision 227) and Mexico's 10y-1y.
-    check("its list: each heading's boxes in one row, which wraps on its own", rows == [0, 11, 0, 5, 0, 5, 0, 5, 0, 12, 0, 10, 0, 2], rows)
+    check("its list: each heading's boxes in one row, which wraps on its own", rows == [0, 11, 0, 5, 0, 5, 0, 5, 0, 12, 0, 9, 0, 2, 0, 2], rows)
     check("the tab in front on NG_analysis's light blue", f'[data-testid="stTab"][aria-selected="true"] {{ background-color: {frontend.SELECTED_GROUND};'
           in web._INFO_ICON_STYLE and frontend.SELECTED_GROUND == "#cce8ff")
 
@@ -1307,15 +1307,15 @@ def check_batch5417(check: Check) -> None:
 
 
 def check_batch541(check: Check) -> None:
-    """Batch 54.1 (decision 216): “Exchange rates” on the tab Compare, after “Population density” (54.6); written; the comparison's measure of amounts greyed with it; a base nation beside it."""
+    """Batch 54.1 (decision 216): the exchange rates on the tab Compare, after “Population density” (54.6), under a heading of their own since 54.54; written; the comparison's measure of amounts greyed with it; a base nation beside it."""
     at = new_page("--na:ca,us,gb --com -s:2015 --e:2026-09-01")
     at.session_state["tab"] = "Compare"  # as a click on its tab leaves it
     at.run()
     keys = [box.key for box in at.checkbox if box.key]
     box = "choice:compare-measure:fx"
-    check("on the tab Compare, “Exchange rates” after “Population density”, unticked and live",
+    check("on the tab Compare, the exchange rates' “As quoted” after “Population density”, unticked and live",
           box in keys and keys.index(box) == keys.index("choice:compare-measure:density") + 1
-          and at.checkbox(key=box).label == "Exchange rates" and not at.checkbox(key=box).value and not at.checkbox(key=box).disabled,
+          and at.checkbox(key=box).label == "As quoted" and "Exchange rates" in [block.value for block in at.markdown] and not at.checkbox(key=box).value and not at.checkbox(key=box).disabled,
           keys[-20:])
     at.checkbox(key=box).check()
     at.run()
@@ -1340,6 +1340,42 @@ def check_batch541(check: Check) -> None:
     check("a tolerance typed: live, in the address, and what the comparison is drawn by",
           not at.exception and not at.text_input(key="value:regression-tolerance").disabled and "--reg:3" in address(at).split()
           and at.session_state[web._DRAWING].config.regression_tolerance == 3, (at.exception, address(at)))
+
+
+def check_real_fx(check: Check) -> None:
+    """54.54 (Terry, 2026-12-25): “Inflation adjusted” under “Exchange rates” on a nation's tab, and beside “As quoted” on the tab Compare; greyed while the rates are off; written; what each chart says."""
+
+    def axes(page: AppTest, key: str) -> list[str]:
+        return [ax.get_ylabel() for ax in page.session_state[web._DRAWING].figures[key].axes]
+
+    at = new_page("--na:ca,us --fx -s:2015 --e:2026-09-01")
+    keys, box = [each.key for each in at.checkbox if each.key], "choice:fx-adjustment:real"
+    first = at.checkbox(key=box)
+    check("“Inflation adjusted” right after “Exchange rates”, unticked and live, its help on it", not at.exception and keys.index(box) == keys.index("flag:fx") + 1
+          and (first.label, first.value, first.disabled) == ("Inflation adjusted", False, False) and "consumer prices" in (first.help or ""), (keys[:40], first.help))
+    first.check()
+    at.run()
+    check("ticked: --fx:real in the address; Canada's chart says so, and at which month's prices", not at.exception and "--fx:real" in address(at).split()
+          and any("USD per CAD at 2026-09 Prices" in label for label in axes(at, "cdn")), (address(at), axes(at, "cdn")))
+    check("the Measure block's own Inflation adjusted is left as it was", not at.checkbox(key="flag:constant").value and "--constant" not in address(at))
+    back = new_page(address(at))
+    check("the address opens the same", not back.exception and back.checkbox(key=box).value and address(back) == address(at), address(back))
+    at.checkbox(key="flag:fx").uncheck()
+    at.run()
+    check("“Exchange rates” unticked: greyed, its tick kept, out of the address", not at.exception and at.checkbox(key=box).disabled and at.checkbox(key=box).value
+          and "--fx" not in address(at), address(at))
+    at = new_page("--na:ca,us,gb --com:fx -s:2015 --e:2026-09-01")
+    at.session_state["tab"] = "Compare"  # as a click on its tab leaves it
+    at.run()
+    quoted, real = "choice:compare-measure:fx", "choice:compare-measure:rfx"
+    labels = [at.checkbox(key=key).label for key in (quoted, real)]
+    check("on the tab Compare “As quoted” and “Inflation adjusted”", labels == ["As quoted", "Inflation adjusted"], labels)
+    at.checkbox(key=real).check()
+    at.run()
+    check("one at a time: ticked, the other unticks; --compare:rfx in the address", not at.exception and at.checkbox(key=real).value and not at.checkbox(key=quoted).value
+          and "--compare:rfx" in address(at).split(), address(at))
+    check("the chart says so", any(label.startswith("Inflation Adjusted Exchange Rates (") for label in axes(at, "compare")), axes(at, "compare"))
+    check("the comparison's own Inflation adjusted, the amounts', greyed", at.checkbox(key="flag:compare-constant").disabled)
 
 
 def check_batch546(check: Check) -> None:
@@ -4002,7 +4038,7 @@ PAGE_CHECKS = (
     check_batch135, check_batch133, check_batch35, check_front_first, check_wait_colour, check_batch37, check_batch38, check_batch262,
     check_batch263, check_batch512, check_batch473, check_batch46, check_batch141, check_batch142, check_batch503,
     check_batch52, check_batch514, check_batch516, check_refused_feed, check_batch541, check_batch545, check_batch545b,
-    check_batch543, check_batch546, check_batch5417, check_batch5437, check_batch5441, check_metals, check_china, check_mexico, check_south_africa, check_settings,
+    check_batch543, check_batch546, check_batch5417, check_batch5437, check_batch5441, check_metals, check_real_fx, check_china, check_mexico, check_south_africa, check_settings,
 )
 
 
