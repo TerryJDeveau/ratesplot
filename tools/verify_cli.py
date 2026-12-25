@@ -636,6 +636,21 @@ CASES: list[list[str]] = [
     ["--fx:real"], ["--fx:REAL"], ["--f:real"], ["--fx:"], ["--fx:nominal"], ["--no-fx:real"], ["--us:fx:real"], ["--fx", "--fx:real"], ["--fx:real", "--no-fx"],
     ["--na:ca,us,xau", "--fx:real"], ["--fx:real", "--constant", "--debt"], ["--fx:real", "--ttm"], ["--fx:real", "--master:USD"], ["--fx:real", "--cpi", "--debt"],
     ["--com:rfx"], ["--com:rf"], ["--com:r"], ["--com:fx,rfx"], ["--com:rfx", "--base:jp"], ["--com:rfx", "--base:gold", "--ttm"], ["--com:rfx", "--fx"],
+    # Batch 14.3: Brazil: --nations:br (or bra), --br: and --bra:, its prefixes alone; its yield terms and what it lacks (3m, 7, t5, t10);
+    # its spreads; its levels, f and p, n and s in p's place; its two debts, the central bank's refused for a nation without it;
+    # its home loans, the term it shares with India, and another's; its Selic; the real as the master and in a limit by its code and its
+    # sign, R$, in either case, beside the rand's R, which begins it, and what is neither; the comparison and a base with it, all
+    # twenty-one nations; its name in full, and a leading part of it.
+    ["--na:br"], ["--na:bra"], ["--na:BRA"], ["--na:ca,us,gb,de,fr,pt,it,es,nl,jp,au,fi,ie,dk,no,kr,in,cn,mx,za,br"], ["--na:br", "--br:max:16"], ["--na:br", "--bra:max:16"],
+    ["--br:max:16"], ["--br"], ["--bra"], ["--na:br", "--br:y:1,2,5,10"], ["--na:br", "--br:y:r5,r10,r20,r30"], ["--na:br", "--br:y:i5,i10"], ["--na:br", "--br:y:3m"],
+    ["--na:br", "--br:y:7"], ["--na:br", "--br:y:t5"], ["--na:br", "--br:y:t10"], ["--na:br", "--y:3m,10"], ["--na:br", "--sp"], ["--na:br", "--br:sp:10-1"], ["--na:br", "--br:sp:10-3m"],
+    ["--na:br", "--d:f"], ["--na:br", "--br:d:fp"], ["--na:br", "--br:d:n"], ["--na:br", "--br:d:s"], ["--na:ca,br", "--d:fp"], ["--na:br", "--agg:bcb"], ["--na:br", "--br:agg:gross,bcb"],
+    ["--na:br", "--br:agg:net"], ["--na:us,br", "--us:agg:bcb"], ["--agg:bcb"], ["--na:mx,za,br", "--agg:gross,public,general,bcb"], ["--na:br", "--mo"], ["--na:br", "--mo:new"],
+    ["--na:in,br", "--mo:new"], ["--na:br", "--br:mo:30"], ["--na:br", "--br:prime:0.5"], ["--na:br", "--po:target,market"], ["--na:br", "--br:po:market"], ["--na:br", "--cpi:sa"],
+    ["--na:us,br", "--com:debt"], ["--na:in,br", "--com:mortgage"], ["--na:us,br", "--com", "--base:br"], ["--na:us,br", "--com:rfx", "--base:br"], ["--na:us,br", "--fx"],
+    ["--na:us,za,br", "--master:brl"], ["--na:us,za,br", "--master:R$"], ["--na:us,za,br", "--master:r$"], ["--na:us,za,br", "--master:R"], ["--na:us,za,br", "--master:real"],
+    ["--na:za,br", "--br:top:R$5t"], ["--na:za,br", "--br:top:r$5t"], ["--na:za,br", "--br:top:R5t"], ["--na:za,br", "--za:top:R$5t"], ["--na:br", "--br:top:R$ 5t"], ["--na:br", "--br:top:BRL5t"],
+    ["--na:br", "--br:top:$5t"], ["--na:br", "--br:top:R$$5t"], ["--na:br", "--br:top:R$150%", "-r"], ["--na:br", "--br:top:USD3t"], ["--brazil"], ["--braz"], ["--brazil:max:12"],
 ]
 
 

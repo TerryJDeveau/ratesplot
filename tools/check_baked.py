@@ -51,6 +51,12 @@ Offline, in seconds:
   own months, a note saying so;
 * its National Treasury's monthly statements, on made-up workbooks, read into the
   program's file of its interest (``tools/add_south_african_interest.py``);
+* Brazil's two (``check_brazil``, batch 14.3), on the made-up file and series of
+  ``synthetic_sources``: its Treasury's file read as it is written, a cut one
+  without its last line and its oldest day; the bond of each term, by hand on
+  made-up ones; the file asked whole with no bake, its first bytes after, once
+  for every term; its central bank's daily series in pieces of ten years, its
+  target cut at today; an answer that is neither refused, the files kept;
 * the Reserve Bank of India's bake (``bake.bake_rbi_history``, decision 264), on
   made-up pages: six requests a run at most, eight seconds between two, the rest
   left for the next run; each figure read where the Bank gives it, the budget's
@@ -1317,6 +1323,123 @@ def check_banxico(folder: Path) -> None:
         baked.forget_read_files()
 
 
+def check_brazil(folder: Path) -> None:
+    """Batch 14.3: Brazil's Treasury's file of rates and its central bank's series, read and baked from made-up answers in their own forms."""
+    head = "Tipo Titulo;Data Vencimento;Data Base;Taxa Compra Manha;Taxa Venda Manha;PU Compra Manha;PU Venda Manha;PU Base Manha\n"
+    bill, bond = "Tesouro Prefixado", "Tesouro Prefixado com Juros Semestrais"
+
+    def raised(run) -> str:
+        try:
+            run()
+        except Exception as exc:
+            return str(exc) or type(exc).__name__
+        return ""
+
+    def rows(*each: tuple[str, str, str, str, str]) -> bytes:
+        return (head + "".join(f"{';'.join(row)};1.234,50;1.230,25;1.230,25\n" for row in each)).encode("latin-1")
+
+    read = tesouro_data.parse_rates(rows((bill, "01/01/2028", "23/12/2026", "13,54", "13,66"), (bill, "01/07/2027", "23/12/2026", "0,00", "0,00"),
+                                         (bill, "01/01/2027", "23/12/2026", "0,06", "0,18"), (bond, "01/01/2021", "04/03/2010", "13,00", "13,10"), (bond, "01/01/2021", "05/03/2010", "12,71", "12,78")))
+    check("Brazil's Treasury's file: day/month/year, a comma for the decimals, the middle of the two rates; no row where either is 0.06 or less, nor the bond due 2021 before 2010-03-05",
+          list(read.itertuples(index=False, name=None)) == [(bill, pd.Timestamp("2028-01-01"), pd.Timestamp("2026-12-23"), 13.6), (bond, pd.Timestamp("2021-01-01"), pd.Timestamp("2010-03-05"), 12.745)],
+          read.to_dict("records"))
+    three_days = rows((bill, "01/01/2028", "23/12/2026", "13,54", "13,66"), (bill, "01/01/2028", "22/12/2026", "13,44", "13,56"), (bill, "01/01/2028", "21/12/2026", "13,34", "13,46"))
+    part = tesouro_data.parse_rates(three_days[:-20], cut=True)
+    check("... its first bytes alone: the line broken off and the oldest whole day before it left out", list(part["day"]) == [pd.Timestamp("2026-12-23")], list(part["day"]))
+    check("... an answer that is another page, or holds no day, refused", "gave no file of rates" in raised(lambda: tesouro_data.parse_rates(b"<html>manuten\xe7\xe3o</html>"))
+          and "no whole day" in raised(lambda: tesouro_data.parse_rates(three_days[: len(head) + 40], cut=True)))
+
+    def offered(kind: str, day: str, *bonds: tuple[str, float]) -> pd.DataFrame:
+        return pd.DataFrame({"kind": kind, "due": pd.to_datetime([due for due, _rate in bonds]), "day": pd.Timestamp(day), "rate": [rate for _due, rate in bonds]})
+
+    cases = {
+        "the 1-year, of bonds with 0.6 and 1.1 years left: the second": ("1-Year", offered(bill, "2026-05-28", ("2027-01-01", 13.0), ("2027-07-01", 14.0)), [14.0]),
+        "the 1-year, none between 0.5 and 1.6 years: none": ("1-Year", offered(bill, "2022-07-04", ("2023-01-01", 13.0), ("2024-07-01", 14.0)), []),
+        "the 2-year, two bonds 182 and 183 days from 730.5: the nearer, though a year's fraction rounds them alike": (
+            "2-Year", offered(bill, "2020-07-02", ("2022-01-01", 3.5), ("2023-01-01", 4.6)), [3.5]),
+        "the 10-year before 2007-01-17: none; that day: the bond of 9.96 years, not that of 6.96": (
+            "10-Year", pd.concat([offered(bond, "2007-01-16", ("2014-01-01", 12.0)), offered(bond, "2007-01-17", ("2014-01-01", 12.0), ("2017-01-01", 12.8))]), [12.8]),
+        "the 20-year real, another kind's bond as long: none": ("20-Year Real", offered(bond, "2026-01-02", ("2046-01-01", 7.0)), []),
+    }
+    for words, (column, bonds, wanted) in cases.items():
+        found = tesouro_data.term_yield(column, bonds).tolist()
+        check(f"... {words}", found == wanted, found)
+
+    asked: list[str] = []
+    fails: list[str] = []
+
+    def get(url: str, params: dict | None = None, *, first_bytes: int | None = None, **_words) -> object:
+        params = params or {}
+        named = f"the file's first {first_bytes}" if first_bytes else "the whole file" if "tesouro" in url else f"{url.split('sgs.')[1].split('/')[0]} {params.get('dataInicial', '')}-{params.get('dataFinal', '')}"
+        asked.append(named)
+        if any(named.startswith(each) for each in fails):
+            return type("Answer", (), {"content": b'{"error": "sem dados"}'})
+        content = synthetic_sources.br_treasury_file()[:first_bytes] if "tesouro" in url else synthetic_sources.br_bank(url, tuple(sorted(params.items())))
+        return type("Answer", (), {"content": content})
+
+    def run(baker) -> dict[str, bake.SeriesBake]:
+        asked.clear()
+        baked.forget_read_files()
+        with contextlib.redirect_stdout(io.StringIO()):
+            made = baker()
+        baked.forget_read_files()
+        return {result.code: result for result in made}
+
+    def files(source: str) -> dict[str, bytes]:
+        return {path.name: path.read_bytes() for path in (baked.DATA_FOLDER / source).glob("*.csv")}
+
+    kept = baked.DATA_FOLDER, tesouro_data.br_get, bcb_data.br_get, bcb_data._today
+    try:
+        baked.DATA_FOLDER = folder / "brazil_made_up"
+        tesouro_data.br_get = bcb_data.br_get = get
+        bcb_data._today = lambda: pd.Timestamp("2026-10-10")
+        made = run(bake.bake_tesouro_history)
+        whole = tesouro_data.parse_rates(synthetic_sources.br_treasury_file())
+        check("Brazil's Treasury's bake with no file: the whole asked once, every term's yield written", asked == ["the whole file"] and set(made) == set(bake.tesouro_baked_codes())
+              and all(result.written for result in made.values()), (asked, [result.error for result in made.values() if result.error]))
+        check("... each as the file's bonds give it, its comment naming the Treasury and the licence", all(
+            baked.read_series("tesouro", term.code).to_list() == tesouro_data.term_yield(column, whole).to_list() for column, term in tesouro_data.TERMS.items())
+              and all(b"Tesouro Nacional" in text and b"Open Database License" in text for text in files("tesouro").values()))
+        before = files("tesouro")
+        for code in made:  # the bake as it stood a week before
+            values = baked.read_series("tesouro", code)
+            baked.write_series(baked.data_file("tesouro", code), values.loc[: values.index[-1] - pd.Timedelta(days=7)], "a week before")
+        made = run(bake.bake_tesouro_history)
+        check("... its files there: the first bytes alone, one request for every term, and each file whole again", len(asked) == 1 and asked[0].startswith("the file's first ") and files("tesouro") == before
+              and {len(result.changes.added) for result in made.values()} == {5}, (asked, {len(result.changes.added) for result in made.values()}))
+        fails.append("the file's")
+        made = run(bake.bake_tesouro_history)
+        check("... an answer that is no file of rates: every series failed, their files kept", all("gave no file of rates" in (result.error or "") for result in made.values()) and files("tesouro") == before,
+              {result.error for result in made.values()})
+        fails.clear()
+
+        made = run(bake.bake_bcb_history)
+        pieces = {code: [each.split(" ", 1)[1] for each in asked if each.startswith(f"{code} ")] for code in bake.bcb_baked_codes()}
+        check("the Central Bank of Brazil's bake with no file: the target in three pieces of ten years at most, the Selic in five, end to end, the monthly ones whole in one",
+              pieces["432"] == ["05/03/1999-04/03/2009", "05/03/2009-04/03/2019", "05/03/2019-31/12/2027"] and len(pieces["1178"]) == 5 and all(pieces[code] == ["-"] for code in ("20774", "13761", "4380")), pieces)
+        check("... every series written, its comment naming the bank", set(made) == set(bake.bcb_baked_codes()) and all(result.written for result in made.values())
+              and all(b"Banco Central do Brasil" in text for text in files("bcb").values()), [result.error for result in made.values() if result.error])
+        before = files("bcb")
+        made = run(bake.bake_bcb_history)
+        check("... its files there: the daily ones' last two years, one request each, nothing changed", len(asked) == 5 and {each.split(" ")[0]: each.split(" ")[1].split("-")[0] for each in asked}["432"] == "30/09/2024"
+              and files("bcb") == before, asked)
+        fails.append("432")
+        made = run(bake.bake_bcb_history)
+        check("... an answer that is no list of rows: that series failed, its file kept, the others baked", "gave no rows of 432" in (made["432"].error or "") and files("bcb") == before
+              and not any(result.error for code, result in made.items() if code != "432"), made["432"].error)
+        fails.clear()
+        bcb_data._today = lambda: pd.Timestamp("2026-09-20")
+        ahead = bcb_data.sgs_download("432", pd.Timestamp("2026-09-01"))
+        check("... the target's rows for the days to come, none read after today in Brasília", ahead.index[-1] == pd.Timestamp("2026-09-20") and len(ahead) == 20, ahead.index[-1])
+        check("... a row without a figure left out; no figure at all, and a date twice, refused",
+              bcb_data.parse_sgs(b'[{"data": "02/01/2026", "valor": "14.90"}, {"data": "01/01/2026", "valor": ""}]', "1").to_dict() == {pd.Timestamp("2026-01-02"): 14.9}
+              and "gave no figures" in raised(lambda: bcb_data.parse_sgs(b"[]", "1"))
+              and "twice" in raised(lambda: bcb_data.parse_sgs(b'[{"data": "01/01/2026", "valor": "1"}, {"data": "01/01/2026", "valor": "2"}]', "1")))
+    finally:
+        baked.DATA_FOLDER, tesouro_data.br_get, bcb_data.br_get, bcb_data._today = kept
+        baked.forget_read_files()
+
+
 def main() -> int:
     check_files()
     check_stopped_declared()
@@ -1330,6 +1453,7 @@ def main() -> int:
         check_rbi(Path(temporary))
         check_mofcn(Path(temporary))
         check_banxico(Path(temporary))
+        check_brazil(Path(temporary))
     check_report()
     passed = sum(RESULTS)
     print(f"[baked] {passed} of {len(RESULTS)} checks passed")
