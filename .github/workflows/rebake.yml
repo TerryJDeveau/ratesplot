@@ -18,6 +18,11 @@
 # 23.3): if so, it bakes the U.S. state and local debt again, for the pull request. Run by
 # hand with "census" ticked (gh workflow run rebake.yml --ref BRANCH -f census=true), it
 # bakes them whatever is listed: a test that the runner can.
+#
+# Run by hand with an address in "probe" (gh workflow run rebake.yml --ref BRANCH -f probe=URL),
+# it bakes nothing: it asks that address once, for its first 64 KB, as the program asks (plain
+# python-requests), and prints what came back. A source new to the program is so tried from
+# GitHub's servers before it is built on (Brazil's Treasury, batch 14.3).
 
 name: Daily re-bake
 
@@ -32,6 +37,10 @@ on:
         description: "Bake the U.S. Census's state and local debt even if it lists no newer year (a test that the runner can)"
         type: boolean
         default: false
+      probe:
+        description: "Bake nothing: ask this one address from the runner and print the answer's status"
+        type: string
+        default: ""
   push:
     branches: [rebake-test]
 
@@ -44,7 +53,34 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  probe:
+    if: ${{ inputs.probe }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+      - name: Ask the address once
+        env:
+          PROBE: ${{ inputs.probe }}
+        run: |
+          python -m pip install --quiet requests
+          python - <<'EOF_PROBE'
+          import os, time
+          import requests
+          began = time.time()
+          answer = requests.get(os.environ["PROBE"], headers={"Range": "bytes=0-65535"}, timeout=60, stream=True)
+          body = next(answer.iter_content(65536), b"")
+          print(answer.status_code, answer.reason, f"{time.time() - began:.1f} s", answer.url)
+          for name in ("Server", "Content-Type", "Content-Length", "Content-Range", "Last-Modified", "Retry-After"):
+              print(f"  {name}: {answer.headers.get(name)}")
+          print(body[:400].decode("latin-1"))
+          raise SystemExit(0 if answer.ok else 1)
+          EOF_PROBE
+
   rebake:
+    if: ${{ !inputs.probe }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
