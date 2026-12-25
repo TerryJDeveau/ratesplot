@@ -651,6 +651,8 @@ CASES: list[list[str]] = [
     ["--na:us,za,br", "--master:brl"], ["--na:us,za,br", "--master:R$"], ["--na:us,za,br", "--master:r$"], ["--na:us,za,br", "--master:R"], ["--na:us,za,br", "--master:real"],
     ["--na:za,br", "--br:top:R$5t"], ["--na:za,br", "--br:top:r$5t"], ["--na:za,br", "--br:top:R5t"], ["--na:za,br", "--za:top:R$5t"], ["--na:br", "--br:top:R$ 5t"], ["--na:br", "--br:top:BRL5t"],
     ["--na:br", "--br:top:$5t"], ["--na:br", "--br:top:R$$5t"], ["--na:br", "--br:top:R$150%", "-r"], ["--na:br", "--br:top:USD3t"], ["--brazil"], ["--braz"], ["--brazil:max:12"],
+    # A limit that is a currency's mark alone, what PowerShell hands on of an unquoted R$120t: refused in words.
+    ["--na:br", "--br:top:R"], ["--na:br", "--br:top:R$"], ["--us:top:USD"], ["--bottom:C$"],
 ]
 
 

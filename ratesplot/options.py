@@ -689,6 +689,8 @@ def parse_macro_bound(spec: str, *, kind: str) -> tuple[float, str | None]:
     if not value:
         raise ValueError(f"empty {kind} limit")
     currency, value = _currency_mark(value)
+    if not value:  # what PowerShell leaves of R$120t without quotes
+        raise ValueError(f"{kind} limit {spec.strip()!r}: an amount must follow the currency")
     if value.startswith("$"):
         raise ValueError(f"{kind} limit {spec.strip()!r}: say whose dollars, USD{value[1:]} or CAD{value[1:]}")
 
