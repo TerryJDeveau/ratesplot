@@ -225,13 +225,15 @@ _STARTING_OPTION_ASKED: dict[str, dict[str, list[tuple[str, int, tuple | None]]]
 
 def options_of(config: PlotConfig) -> frozenset[str]:
     """The options of ``config`` that add requests to a nation's chart: those ``_STARTING_OPTION_ASKED`` counts, and the
-    yield axis's policy rates, mortgage rates and inflation (batch 53.4), each nation's requests kept with them."""
+    yield axis's policy rates, mortgage rates and inflation (batch 53.4), and the exchange rates adjusted for inflation
+    (54.54), each nation's requests kept with them."""
     return frozenset(name for name, on in (
         ("payments", config.payments),
         ("population", config.per_capita or config.population),
         ("policy", config.policy_rates),
         ("mortgages", config.mortgages),
         ("inflation", config.inflation),
+        ("real-rates", config.fx and config.fx_adjusted),  # the price index of each currency ticked, on every chart (54.54)
     ) if on)
 
 

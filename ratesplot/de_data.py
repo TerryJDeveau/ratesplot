@@ -450,10 +450,15 @@ def _euro_series_read(geo: str) -> dict[str, tuple[dict[str, str], ...]]:
     return read
 
 
+# The euro area as Eurostat codes it, its members those of each date: its harmonised price index, the euro's prices in the
+# exchange rates adjusted for inflation (54.54; ``prices.euro_area_prices``), read from its bake, never asked by a drawing.
+EURO_AREA_GEO = "EA"
+EURO_AREA_SERIES_READ: dict[str, tuple[dict[str, str], ...]] = {"prc_hicp_minr": ({},)}
 # Every nation's series read, by its Eurostat code. Germany's files carry no code (named before France's were baked).
 EUROSTAT_SERIES_READ_BY_GEO = {
     "DE": EUROSTAT_SERIES_READ,
     **{geo: _euro_series_read(geo) for geo in EUROSTAT_GEOS},
+    EURO_AREA_GEO: EURO_AREA_SERIES_READ,
 }
 EUROSTAT_BAKED_SOURCE = "eurostat"
 

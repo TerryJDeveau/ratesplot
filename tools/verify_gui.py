@@ -3354,9 +3354,9 @@ def check_batch541(check: Check) -> None:
         app.notebook.select(app.tabs["compare"])
         w.pump(5)
         editor = app.choice_editors["compare-measure"]
-        texts = [widget.cget("text") for widget in editor.flows[5].frame.winfo_children()]  # the sixth group since 54.5 (b)
-        check("“Exchange rates” among the other measures, after “Population” and its density", texts[-3:] == [
-            "Population", "Population density", "Exchange rates"], texts)
+        texts = [widget.cget("text") for widget in editor.flows[6].frame.winfo_children()]
+        check("the exchange rates in a group of their own (54.54), after the other measures", texts == ["As quoted", "Inflation adjusted"]
+              and editor.headings[6].winfo_children()[0].cget("text") == "Exchange rates", texts)
         editor.boxes["fx"].set(True)
         editor.box_changed("fx")
         w.settle()
@@ -3396,6 +3396,66 @@ def check_batch541(check: Check) -> None:
         title, names, _colours, labels = drawn(app)
         check("“TTM % change” ticked: each rate's change, on the left axis", title.startswith("CAD, USD & EUR Exchange Rates against GBP, TTM % Change ")
               and labels[0] == "TTM % change" and names and all(name.endswith(", TTM % change") for name in names), (title, names, labels))
+
+
+def check_real_fx(check: Check) -> None:
+    """54.54 (Terry, 2026-12-25): “Inflation adjusted” under “Exchange rates”: greyed while the rates are off, written, what Canada's and gold's charts say; and beside “As quoted” on the tab Compare."""
+
+    def labels(app, key: str) -> list[str]:
+        return [ax.get_ylabel() for ax in app.figures[key][0].axes if ax.yaxis.get_visible()]
+
+    with window(f"--na:ca,us,xau -s:2015 --yield --com:fx {END}") as w:
+        app = w.app
+        app.notebook.select(app.tabs["cdn"])
+        w.pump(5)
+        editor = app.choice_editors["fx-adjustment"]
+        texts = [widget.cget("text") for widget in editor.widgets]
+        check("its one box, greyed while “Exchange rates” is unticked", texts == ["Inflation adjusted"] and not enabled(editor.widgets[0]), texts)
+
+        def astray() -> list[str]:
+            """The boxes with a list whose list is not right under them, indented: another box between, or beside it at the left."""
+            boxes, found = {name: app.flag_boxes[name] for name in ("debt", "gdp", "interest", "payments", "cpi", "population", "fx")}, []
+            for name, listed in (("payments", "payments-items"), ("cpi", "cpi-adjustment"), ("fx", "fx-adjustment")):
+                own, first = boxes[name], app.choice_editors[listed].widgets[0]
+                between = [other for other, box in boxes.items() if other != name and own.winfo_rooty() - 4 <= box.winfo_rooty() < first.winfo_rooty()
+                           and box.winfo_rootx() < own.winfo_rootx()]
+                if between or not 0 < first.winfo_rooty() - own.winfo_rooty() < 60 or not 0 < first.winfo_rootx() - own.winfo_rootx() < 80:
+                    found.append(name)
+            return found
+
+        first_width, narrowest = app._current_column_width(), int(app.paned.panecget(app.column, "minsize"))
+        for label, width in (("as it opens", first_width), ("at its narrowest", narrowest), ("wide", first_width + 500)):
+            app.paned.sash_place(0, width, 0)
+            w.pump(30)
+            check(f"the column {label}: each list of Curve selection under its own box, “Inflation adjusted” under “Exchange rates”", astray() == [], (width, astray()))
+        app.paned.sash_place(0, first_width, 0)
+        w.pump(20)
+        w.tick("fx", True)
+        w.settle()
+        before = app.pngs["cdn"], app.pngs["compare"]
+        editor.boxes["real"].set(True)
+        editor.box_changed("real")
+        w.settle()
+        month = "at 2026-09 Prices"
+        check("ticked: live, --fx:real written, Canada's chart in the prices of the End's month", enabled(editor.widgets[0]) and "--fx:real" in w.command_tokens()
+              and any(f"USD per CAD {month}" in label for label in labels(app, "cdn")) and app.pngs["cdn"] != before[0], (w.command_tokens(), labels(app, "cdn")))
+        check("gold's chart too", any("per Troy Ounce of" in label and month in label for label in labels(app, "xau")), labels(app, "xau"))
+        check("the comparison, a choice of its own, the same byte for byte", app.pngs["compare"] == before[1])
+        check("the Measure block's Inflation adjusted apart from it", not app.flag_vars["constant"].get() and "--constant" not in w.command_tokens())
+        check("the written line draws the charts shown", w.written_draws_the_same(("cdn", "us")), w.command_tokens())
+        w.tick("fx", False)
+        w.settle()
+        check("“Exchange rates” unticked: greyed, its tick kept, nothing written", not enabled(editor.widgets[0]) and editor.boxes["real"].get()
+              and not any(token.startswith("--fx") for token in w.command_tokens()), w.command_tokens())
+        app.notebook.select(app.tabs["compare"])
+        w.pump(5)
+        measure = app.choice_editors["compare-measure"]
+        measure.boxes["rfx"].set(True)
+        measure.box_changed("rfx")
+        w.settle()
+        check("on the tab Compare “Inflation adjusted” unticks “As quoted”; --compare:rfx written", not measure.boxes["fx"].get() and "--compare:rfx" in w.command_tokens()
+              and any(label.startswith("Inflation Adjusted Exchange Rates (") for label in labels(app, "compare")), (w.command_tokens(), labels(app, "compare")))
+        check("the comparison's own Inflation adjusted, the amounts', greyed", not enabled(app.flag_boxes["compare-constant"]))
 
 
 def check_batch546(check: Check) -> None:
@@ -3552,10 +3612,10 @@ def check_batch512(check: Check) -> None:
             heads = [head.winfo_children()[0].cget("text") for head in editor.headings]
             # Batch 54.5: the yields less target and less later inflation, two groups after the real yields; (b) the
             # spreads after them.
-            check("its list in seven groups, each heading over a grid of its own",
+            check("its list in eight groups, each heading over a grid of its own",
                   heads == ["Bond yields", "Real bond yields (inflation-linked)", "Bond yields less inflation target",
-                            "Bond yields less later inflation", "Bond yield spreads", "Other measures", "Balance of payments"]
-                  and len(editor.flows) == 7 and len({str(flow.frame) for flow in editor.flows}) == 7, heads)
+                            "Bond yields less later inflation", "Bond yield spreads", "Other measures", "Exchange rates", "Balance of payments"]
+                  and len(editor.flows) == 8 and len({str(flow.frame) for flow in editor.flows}) == 8, heads)
             terms = [widget.cget("text") for widget in editor.flows[0].frame.winfo_children()]
             check("the terms in their order", terms == ["1m", "3m", "6m", "1y", "2y", "3y", "5y", "7y", "10y", "20y", "30y"], terms)
             wide = [flow.columns for flow in editor.flows]
@@ -3570,8 +3630,8 @@ def check_batch512(check: Check) -> None:
             check("narrower, fewer to a row: the other measures one to a row where “TTM interest paid…” alone fits",
                   narrow[0] < wide[0] and narrow[5] == 1 and all(flow.width_for(flow.columns) <= longest.winfo_reqwidth() + 20 for flow in editor.flows), narrow)
             editor.fit(10_000)
-            # Batch 54.1: the exchange rates the ninth of the other measures, the tenth since the population density (54.6); 54.5 (b), the spreads (twelve with Spain's 5y-3y, decision 227, and Mexico's 10y-1y).
-            check("wider, every group's boxes in one row", [flow.columns for flow in editor.flows] == [11, 5, 5, 5, 12, 10, 2],
+            # The exchange rates a group of their own since 54.54; 54.5 (b), the spreads (twelve with Spain's 5y-3y, decision 227, and Mexico's 10y-1y).
+            check("wider, every group's boxes in one row", [flow.columns for flow in editor.flows] == [11, 5, 5, 5, 12, 9, 2, 2],
                   [flow.columns for flow in editor.flows])
             ones = {key: flow.width_for(1) + gui._block_overhead(flow.frame) for key, flow in app.flows}
             check("its block's least width, its groups one to a row, sets no width of the column's: another block needs more",
@@ -5089,6 +5149,7 @@ WINDOW_CHECKS: dict[str, Callable[[Check], None]] = {
     "batch5441": check_batch5441,
     "batch5447": check_batch5447,
     "metals": check_metals,
+    "real_fx": check_real_fx,
     "china": check_china,
     "mexico": check_mexico,
     "south_africa": check_south_africa,

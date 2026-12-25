@@ -120,6 +120,8 @@ later_inflation   the average yearly rise in consumer prices over the years afte
                   those still to come at the target in force today (batch 51.6)
 fx                exchange rates, for Top and Bottom given in another currency
                   (batch 18.3): FRED's from 1971, older ones baked (18.4)
+real_fx           exchange rates adjusted for the consumer prices of both currencies (54.54):
+                  the program's own sum, from the rates of fx and the indexes of prices
 land              each nation's land area by the territory its population counts, a cited
                   table, for the population density compared (batch 54.6)
 measures          the right-axis measure: dollars, % of GDP (-r) or per person (-p)
@@ -164,6 +166,7 @@ prices -> {cdn_data, uk_data, us_data, de_data, uk_archive_data} (batch 13.1); p
 13.2, --constant); {plotting, payments, prices, bake} -> euro_data -> {de_data, us_data, joins, http, config}
 (batch 14.3); cdn_data -> us_data (FRED's
 Canadian GDP); plotting -> fx -> {us_data, cdn_archive_data, uk_archive_data};
+{plotting, compare} -> real_fx -> {prices, measures, baked, http} (54.54);
 plotting, gui, web, http -> console;
 {us_data, bake} -> latest -> {baked, http}; legend -> {axes, endlabels, regression, occupancy, http};
 regression -> {occupancy, http} (http: a drawing left behind stops, 54.39); options -> config -> settings;
@@ -180,4 +183,4 @@ window is opened, so --no-gui and the web page never load tkinter.
 # build, in a commit of its own made before the push (the daily data job's commits leave it). It counts from 0 at
 # the first work on batch 11: its four pushes of 2026-10-27 made 6.4. Shown with the commit the program was
 # started from (version.version_text).
-__version__ = "10.21"
+__version__ = "10.22"

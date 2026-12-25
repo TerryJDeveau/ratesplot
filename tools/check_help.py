@@ -418,7 +418,7 @@ def check_master() -> None:
           command_line_tokens(euro, two) == plain and MASTER not in drawn_payloads(euro, two), command_line_tokens(euro, two))
     # The address of the page seen live on 9.54, --com:fx --master:CAD, drew against USD: the master was left out of it.
     canadian = {**base_payloads, MASTER: "CAD"}
-    for measure, kept in (("fx", True), ("debt", True), ("10y", False)):
+    for measure, kept in (("fx", True), ("rfx", True), ("debt", True), ("10y", False)):
         compared, flags = {**canadian, "compare-measure": measure}, {**base_flags, "compare": True}
         check(f"--compare:{measure} alone: the master {'kept' if kept else 'left out'}",
               ("--master:CAD" in command_line_tokens(compared, flags)) == kept == (MASTER in drawn_payloads(compared, flags)), command_line_tokens(compared, flags))
@@ -427,7 +427,7 @@ def check_master() -> None:
     # base nation and no master currency is selected"); and the amounts' currency likewise.
     for line, wanted in (
         ("--na:ca,gb --com:fx", "USD"), ("--na:ca,gb --com:fx --master:EUR", "USD"), ("--na:ca,gb --com:fx --master:CAD", "CAD"),
-        ("--na:ca,gb --com:fx --base:jp --master:CAD", "JPY"), ("--na:de,fr --com:fx --master:EUR", "USD"), ("--na:ca --com:fx --master:CAD", "USD"),
+        ("--na:ca,gb --com:fx --base:jp --master:CAD", "JPY"), ("--na:ca,gb --com:rfx --master:CAD", "CAD"), ("--na:de,fr --com:fx --master:EUR", "USD"), ("--na:ca --com:fx --master:CAD", "USD"),
         ("--na:ca,gb --com:debt", "USD"), ("--na:ca,gb --com:debt --master:EUR", "USD"), ("--na:ca --com:debt --master:CAD", "CAD"),
         ("--na:ca,gb --com:current --base:jp", "JPY"), ("--na:ca,gb --com:current --base:jp --master:GBP", "GBP"),
     ):
@@ -449,7 +449,7 @@ def check_compared_segments() -> None:
     combinations = greyed_seen = 0
     wrong: list[tuple] = []
     for measure, against, unit, ttm in itertools.product(
-        (*as_they_are, "fx", "current", "trade", "inflation", "10y", "10y-2y", "policy", "mortgage"),
+        (*as_they_are, "fx", "rfx", "current", "trade", "inflation", "10y", "10y-2y", "policy", "mortgage"),
         (None, "de", "xau", "base-total"), (None, "relative", "per-capita"), (False, True),
     ):
         flags = {**base_flags, **none_ticked, "compare": True, "regression": True, "ttm": ttm}
@@ -457,7 +457,7 @@ def check_compared_segments() -> None:
         flags |= {f"compare-{unit}": True} if unit else {}
         payloads = {**base_payloads, "compare-measure": measure, "regression-tolerance": "3"} | ({"base-nation": against} if against in ("de", "xau") else {})
         share = measure == "population" or (measure in ("debt", "interest") and unit is None) or (measure == "gdp" and unit != "per-capita")
-        fitted = not ttm and (measure == "fx" or (measure in as_they_are and against != "de" and not (against == "base-total" and share)))
+        fitted = not ttm and (measure in ("fx", "rfx") or (measure in as_they_are and against != "de" and not (against == "base-total" and share)))
         live = {"regression": fitted, "regression-tolerance": fitted, "daily": measure in smooth, "projections": measure in smooth}
         idle = idle_choices(payloads, flags)
         written = [token for token in command_line_tokens(payloads, flags) if token.startswith("--reg")]
@@ -574,11 +574,11 @@ def check_fx() -> None:
     base = {**base_flags, "compare": True, "base": True}
     check("as a base, live while the exchange rates are compared alone",
           sorted(base_items_idle_reasons({**base_payloads, "compare-measure": "debt"}, base)) == ["xag", "xau"]
-          and base_items_idle_reasons({**base_payloads, "compare-measure": "fx"}, base) == {})
+          and all(base_items_idle_reasons({**base_payloads, "compare-measure": measure}, base) == {} for measure in ("fx", "rfx")))
     compared = {(fx, compare, measure): greyed_reasons(METAL_BOXES, {**base_payloads, "compare-measure": measure}, {**base_flags, "fx": fx, "compare": compare})
-                for fx in (False, True) for compare in (False, True) for measure in ("fx", "debt", "")}
+                for fx in (False, True) for compare in (False, True) for measure in ("fx", "rfx", "debt", "")}
     check("live too while the exchange rates are compared, the nations' own off (54.38)", all(
-        bool(reasons) == (not fx and not (compare and measure == "fx")) for (fx, compare, measure), reasons in compared.items()), compared)
+        bool(reasons) == (not fx and not (compare and measure in ("fx", "rfx"))) for (fx, compare, measure), reasons in compared.items()), compared)
     check("their tabs still greyed then, the nations' exchange rates being off", tab_greyed("xau", {**off, "compare": True}))
     check("their tabs greyed with their boxes, a nation's never", tab_greyed("xau", off) and not tab_greyed("xau", {**off, "fx": True}) and not tab_greyed("cdn", off))
 

@@ -106,6 +106,7 @@ from .config import (
     REAL_YIELD_ROW,
     REAL_YIELD_TERMS,
     QUOTE_MAX_AGE_DAYS,
+    REAL_FX_MEASURE,
     SEASONALLY_ADJUSTED_NATIONS,
     TRUE_NATIONS,
     YIELD_TERMS,
@@ -648,6 +649,25 @@ def format_cpi_adjustment(values: tuple, _config: PlotConfig) -> str:
     return CPI_ADJUSTED if values[0] else ""
 
 
+# --fx:real (54.54): the one value the exchange rates' adjustment takes.
+FX_ADJUSTED = "real"
+
+
+def parse_fx_adjustment(spec: str) -> bool:
+    """Parse ``--fx:real``, the exchange rates adjusted for inflation (54.54): True; any other value is refused."""
+    if spec.strip().lower() != FX_ADJUSTED:
+        raise ValueError(
+            f"--fx:{spec.strip()}: the only value is {FX_ADJUSTED}, the exchange rates adjusted for inflation; "
+            "--fx alone draws them as quoted"
+        )
+    return True
+
+
+def format_fx_adjustment(values: tuple, _config: PlotConfig) -> str:
+    """Format the exchange rates' adjustment as ``parse_fx_adjustment`` takes it: "real", or blank as quoted."""
+    return FX_ADJUSTED if values[0] else ""
+
+
 def format_master_currency(values: tuple, _config: PlotConfig) -> str:
     """Format the master currency as its code, which ``parse_master_currency`` takes; blank for none."""
     return values[0] or ""
@@ -1182,8 +1202,11 @@ _COMPARE_CHOICES = (
         ("cpi", "Consumer price index"), ("debt", "Public debt"), ("gdp", "TTM GDP"),
         ("interest", "TTM interest paid on public debt"), ("population", "Population"),
         ("density", "Population density"),  # batch 54.6
-        ("fx", "Exchange rates"),  # batch 54.1
     )),
+    # Batch 54.1; under a heading of their own since 54.54 (Terry, 2026-12-25: "a separate sub-option under ‘Exchange
+    # rates’ is more appropriate just for human friendliness"), one measure of ten boxes having no place for a box under it.
+    ("Exchange rates", ()),
+    ("", (("fx", "As quoted"), (REAL_FX_MEASURE, "Inflation adjusted"))),
     # Batch 47.4: the balance of payments' two balances under a heading of their own, as the nations' charts offer the pair.
     ("Balance of payments", ()),
     ("", (("current", "Current account balance"), ("trade", "Trade balance"))),
@@ -1421,7 +1444,7 @@ OPTIONS: tuple[Option, ...] = (
         "compare-measure", Kind.VALUE, ("compare_measures",), "compare", "--compare:MEASURE / --com:MEASURE",
         "the measure compared, one at a time: a\nyield term (10y, the default; 2y, r10,\n"
         "t10, i10 ...), a spread (10y-2y ...),\npolicy, mortgage, inflation, cpi, debt,\n"
-        "gdp, interest, population, density, fx,\ncurrent or trade; -r, -p and --constant act on\n"
+        "gdp, interest, population, density, fx, rfx\n(fx adjusted for inflation), current or\ntrade; -r, -p and --constant act on\n"
         "the amounts, in the master currency\n(else the base nation's, else USD);\nturns --compare on",
         names=("compare",), shortest=3, parse=parse_compare_measure, turns_on="compare", label="Measure compared",
         format=format_terms, editor="choices", choices=_COMPARE_CHOICES, topic="compare", one_at_a_time=True,
@@ -1595,6 +1618,17 @@ OPTIONS: tuple[Option, ...] = (
         "--master, every chart but the master's\ndraws one, its own units per unit of the\nmaster; FRED's daily rates from 1971,\n"
         "the older ones before them; with --cpi\nor --population only when no debt, GDP,\ninterest or --payments is drawn",
         names=("fx",), shortest=2, label="Exchange rates", panel="curves", topic="exchange-rates",
+    ),
+    # 54.54 (Terry, 2026-12-25): the rates adjusted for the prices of both currencies (``real_fx``), a value that turns
+    # --fx on, as --cpi:sa turns on --cpi; in the window and on the page a box under the rates', greyed while it is
+    # unticked. "real" as in the real yields; not --constant, which stays the amounts' alone.
+    Option(
+        "fx-adjustment", Kind.VALUE, ("fx_adjusted",), "extra", "--fx:real",
+        "the exchange rates adjusted for inflation:\neach times the consumer prices of the\ncurrency it is against, over the other's,\n"
+        "at the prices of the End, so a line ends\nat the rate quoted; gold and silver by the\nother currency's prices alone; turns --fx\non",
+        names=("fx",), shortest=2, parse=parse_fx_adjustment, turns_on="fx", label="Inflation adjusted",
+        format=format_fx_adjustment, editor="choices", choices=((("", ((FX_ADJUSTED, "Inflation adjusted"),)),)),
+        panel="curves", topic="exchange-rates",
     ),
     # Curve sub-options: debt and interest by level of government ("--d:" is
     # debt; the size needs at least "dim"). They set one field; see
@@ -2642,6 +2676,9 @@ def config_from_choices(payloads: Mapping[str, str], flags: Mapping[str, bool]) 
         and any(values[nation.show_field] for nation in NATIONS if nation.key in SEASONALLY_ADJUSTED_NATIONS)
     ):
         values["price_index_adjusted"] = False
+    # --fx:real with the exchange rates off changes nothing (54.54).
+    if not values["fx"]:
+        values["fx_adjusted"] = False
     # A pair of the balance of payments with it off draws nothing (batch 23):
     # the default, as the written line leaves the pair out then.
     if not values["payments"]:

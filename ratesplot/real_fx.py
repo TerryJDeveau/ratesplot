@@ -1,0 +1,135 @@
+"""Exchange rates adjusted for inflation (54.54): --fx:real on the nations' charts and the metals', --compare:rfx on the Compare tab.
+
+Terry, 2026-12-25: "an ‘Inflation adjusted’ sub-option for ‘Exchange rates’
+... applied separately for the national inflation over the course of the time
+window as it would pertain to both the top and bottom currencies in the
+exchange rate ratio (except metals, where it would only be applied to the
+other one)". Nobody publishes such a rate for every currency here, and he
+ruled the same day: "we should use our own internal algorithm for the final
+product, both to avoid adding more downloads that we don't really need, and
+because there won't be published sources for all currencies, and we want a
+consistent treatment."
+
+The sum. "CAD per USD" on a date is the rate quoted, times the U.S. consumer
+prices on it, over Canada's: the Canadian dollars that bought what a U.S.
+dollar did. Each index is taken against its own value on the date of the
+line's last rate, so a line ends at the rate quoted and only its history
+moves; a rise is then a currency losing more than its prices explain. Gold
+and silver have no consumer prices, so a metal's rate is adjusted by its
+currency's alone, and one metal's in the other not at all. Every figure is
+one the program has already (``fx.units_per_unit``, ``prices.currency_prices``).
+
+The index between its months. A month's index is pinned at the month's middle
+and the days between two joined by a straight line (``measures.index_on``,
+filled), whatever Daily values says: held across its month it would step a
+daily rate on every 1st, by the whole month's inflation. A month not yet
+published is taken at the last one's.
+
+A rate held for longer than a month (a year's average, a legal parity, gold's
+official price) is held in money, not in what it buys: it is given a value at
+each month's middle too, so that its line follows the prices.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from dataclasses import dataclass
+from functools import partial
+
+import numpy as np
+import pandas as pd
+
+from .baked import chart_ending
+from .config import METAL_CODES
+from .frames import at_middle_of_month
+from .http import in_parallel
+from .measures import index_on
+from .prices import currency_prices
+
+# The longest a rate stands before its line is given the months' middles between: a monthly average's month.
+_LONGEST_MONTH = pd.Timedelta(days=31)
+
+
+@dataclass(frozen=True)
+class RealRates:
+    """Exchange rates adjusted for inflation, by the currency each is of."""
+
+    values: dict[str, pd.Series]  # a currency whose prices could not be read is left out
+    adjusted: frozenset[str]  # those the adjustment touched: all but one metal's rate in the other
+    month: pd.Timestamp | None  # the last month of the prices the rates are at; None with none adjusted
+
+
+def adjusted_for_inflation(rates: Mapping[str, pd.Series], reference: str, end: pd.Timestamp) -> RealRates:
+    """Return ``rates``, each a currency's units per unit of ``reference`` by date, adjusted for the consumer prices of both, to the prices at ``end`` (see the module's docstring).
+
+    The price indexes are read side by side, each once. One that cannot be
+    read leaves its rates out, with a warning, never drawn as quoted under
+    the name of an adjusted one; the reference's leaves out all but a metal's.
+    The log says which currencies' prices end before the month the rates are at.
+    """
+    wanted = [currency for currency in dict.fromkeys((reference, *rates)) if currency not in METAL_CODES]
+    indexes = _price_indexes(wanted, end)
+    values: dict[str, pd.Series] = {}
+    adjusted = []
+    for currency, quoted in rates.items():
+        needed = [each for each in (currency, reference) if each not in METAL_CODES]
+        missing = [each for each in needed if each not in indexes]
+        if missing:
+            print(f"  Warning: no consumer prices for {' or '.join(missing)}: {currency} against {reference} cannot be adjusted for inflation; it is not drawn.")
+            continue
+        values[currency] = real_rate(quoted.loc[quoted.index <= end], indexes.get(currency), indexes.get(reference))
+        if needed:
+            adjusted.append(currency)
+    used = {each: indexes[each].index[-1] for each in dict.fromkeys((reference, *adjusted)) if each in indexes and adjusted}
+    month = max(used.values(), default=None)
+    earlier = [f"{currency} to {last:%Y-%m}" for currency, last in used.items() if last < month]
+    if month is not None:
+        print(f"  Exchange rates adjusted for inflation, at {month:%Y-%m} prices" + (f"; the last published held for {', '.join(earlier)}" if earlier else "") + ".")
+    return RealRates(values, frozenset(adjusted), month)
+
+
+def real_rate(quoted: pd.Series, own_prices: pd.Series | None, reference_prices: pd.Series | None) -> pd.Series:
+    """Return a rate by date, units of a currency per unit of the reference, times the reference's prices over the currency's own, each against its value on the rate's last date; from the first date both are known.
+
+    None for a metal, which has no consumer prices; with both None, ``quoted``.
+    """
+    quoted = quoted.dropna().sort_index()
+    if quoted.empty or (own_prices is None and reference_prices is None):
+        return quoted
+    values = _with_months_middles(quoted)
+    dates = pd.Series(values.index)
+    ratio = np.ones(len(values))
+    for prices, power in ((reference_prices, 1), (own_prices, -1)):
+        if prices is not None:
+            on = index_on(dates, prices, filled=True).to_numpy(dtype=float)
+            ratio = ratio * (on / on[-1]) ** power
+    return (values * ratio).dropna()
+
+
+def _with_months_middles(quoted: pd.Series) -> pd.Series:
+    """``quoted`` with its value standing on each month's middle too, wherever a rate stands longer than a month."""
+    dates = quoted.index
+    if len(dates) < 2 or not (np.diff(dates.values) > _LONGEST_MONTH.to_timedelta64()).any():
+        return quoted
+    middles = at_middle_of_month(pd.date_range(dates[0].to_period("M").start_time, dates[-1], freq="MS").as_unit(dates.unit))
+    middles = middles[(middles > dates[0]) & (middles < dates[-1])]
+    after = dates.searchsorted(middles, side="right")
+    middles = middles[dates[after] - dates[after - 1] > _LONGEST_MONTH].difference(dates)
+    return quoted.reindex(dates.union(middles)).ffill()
+
+
+def _price_indexes(currencies: list[str], end: pd.Timestamp) -> dict[str, pd.Series]:
+    """Each currency's price index to the last month begun by ``end`` (``prices.currency_prices``), read side by side; one not to be had, or beginning after ``end``, is left out, a failure with a warning."""
+
+    def read(currency: str) -> pd.Series:
+        with chart_ending(end):  # the calling thread's is its own
+            index = currency_prices(currency).dropna()
+        return index.loc[index.index <= end]
+
+    found: dict[str, pd.Series] = {}
+    for currency, index in zip(currencies, in_parallel([partial(read, currency) for currency in currencies])):
+        if isinstance(index, Exception):
+            print(f"  Warning: consumer prices for {currency} unavailable ({index}).")
+        elif not index.empty:
+            found[currency] = index
+    return found

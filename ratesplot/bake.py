@@ -177,6 +177,7 @@ from .de_data import (
     ECB_ANNUAL_DEBT,
     ECB_BAKED_SOURCE,
     EURO_CONVERGENCE_YIELD_GEOS,
+    EURO_AREA_GEO,
     EUROSTAT_BAKED_SOURCE,
     EUROSTAT_QUERIES,
     EUROSTAT_SERIES_READ_BY_GEO,
@@ -3489,6 +3490,9 @@ _EUROSTAT_SERIES_TITLES = {
     # The euro area's nations after Germany (batch 14.3's fourth stage, ``de_data.EURO_EUROSTAT_SERIES_READ``), read
     # from each dataset's answer (France's 2026-11-22).
     **{code: title for nation in EUROSTAT_NATIONS.values() for code, title in _euro_eurostat_titles(nation.geo, nation.name)},
+    # The euro area's price index (54.54), from its answer 2026-12-25.
+    f"prc_hicp_minr.{EURO_AREA_GEO}": "Harmonised index of consumer prices (HICP) - ECOICOP ver.2 - indices and rates of change, monthly data: "
+                                      "Index, 2025=100, Total, Euro area (its members at each date); monthly",
     # The convergence yields read (decision 178, Italy's before the OECD's; ``de_data.EURO_CONVERGENCE_YIELD_READ``), from
     # its answer 2026-11-22; Finland's alone (decision 210), from its answer 2026-12-10.
     **{f"irt_lt_mcby_m.{nation.geo}": f"EMU convergence criterion series - monthly data: EMU convergence criterion bond yields, "
