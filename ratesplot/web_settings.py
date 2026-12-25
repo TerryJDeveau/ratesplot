@@ -11,6 +11,7 @@ holds no rule and no figure. The visit's state is ``web``'s: what is in force, w
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable, Mapping
 
 import streamlit as st
@@ -33,6 +34,11 @@ BOX = "setting:"  # + a setting's name: its box
 _BOX_PX = 190
 _WIDE_BOX_PX = 420  # one that holds words
 BACK_LABEL = "Back to the charts"
+
+
+def _options_as_typed(text: str) -> str:
+    """``text`` with each option of the command line in it ("--dimensions") set as code: Streamlit's Markdown makes one long dash of two (seen on the live page, 2026-12-24)."""
+    return re.sub(r"--[a-z][\w:=-]*", lambda option: f"`{option[0]}`", text)
 
 
 def texts_in_force(text: str) -> dict[str, str]:
@@ -76,7 +82,7 @@ def show(
                 line.button("Default", key=f"default:{name}", on_click=to_default, args=(name,), disabled=not shown[name] and name not in wrong)
                 if name in wrong:
                     st.error(wrong[name])
-                st.caption(setting.about)
+                st.caption(_options_as_typed(setting.about))
     st.subheader(FIXED_HEADING, divider="gray")
     st.caption(FIXED_INTRO)
     for group in FIXED:

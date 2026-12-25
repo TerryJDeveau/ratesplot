@@ -3867,6 +3867,8 @@ def check_settings(check: Check) -> None:
     check("each fixed rule, its value and its name", all(rule.where in page and rule.says in page and rule.value_text in page
                                                          for group in settings.FIXED for rule in group.rules))
     check("the settings' keeper is still there", memory(at) is not None)
+    check("an option named in a text keeps its two dashes", any("`--dimensions`" in each.value for each in at.caption)
+          and not any(re.search(r"(?<!`)--[a-z]", each.value) for each in at.caption if "Default: " in each.value))
     at.text_input(key="setting:segment-width").input("20").run()
     at.text_input(key="setting:title-size").input("99").run()
     check("a value taken, one out of bounds refused in words, no chart drawn yet", at.session_state["value:settings"] == "segment-width=20"
