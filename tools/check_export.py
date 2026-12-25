@@ -64,6 +64,7 @@ import os
 import platform
 import re
 import shutil
+import subprocess
 import sys
 import urllib.parse
 import zipfile
@@ -89,8 +90,9 @@ from ratesplot.compare import CHART, CHARTS, build_chart  # noqa: E402
 from ratesplot.config import COMPARE_KEY, COMPARE_TAB_TITLE, POPULATION_LABEL, PRICE_INDEX_ADJUSTED_LABEL, PRICE_INDEX_BASES, PRICE_INDEX_LABEL, WEB_PAGE_ADDRESS, nation_by_key  # noqa: E402
 from ratesplot.console import this_thread_output_to  # noqa: E402
 from ratesplot.frontend import TAB_TITLES, png_bytes  # noqa: E402
+from ratesplot.options import OPTIONS  # noqa: E402
 from ratesplot.plotting import resolve_start  # noqa: E402
-from ratesplot.version import version_text  # noqa: E402
+from ratesplot.version import asks_version_alone, version_line, version_text  # noqa: E402
 
 # The defaults; Canada from 1867 (its monthly yields, then its daily ones) with
 # --reg; -r with --reg on a log axis; levels under -r; per capita; the UK and
@@ -348,6 +350,34 @@ def check_version_saved(check) -> None:
         cli.main(["--ver"])
     check("--ver alone: the version printed, nothing else, nothing written",
           printed.getvalue() == f"RatesPlot {version_text()}\n" and sorted(path.name for path in folder.iterdir()) == before, printed.getvalue())
+
+
+def check_version_alone(check) -> None:
+    """``ratesplot.py -v`` as a program of its own: the line ``cli.main`` prints, the charting libraries never loaded; the quick answer takes nothing the table would not."""
+    def run(*arguments: str) -> tuple[subprocess.CompletedProcess, set[str]]:
+        done = subprocess.run([sys.executable, "-X", "importtime", str(ROOT / "ratesplot.py"), *arguments], capture_output=True, text=True, encoding="utf-8")
+        return done, {line.rpartition("|")[2].strip() for line in done.stderr.splitlines() if line.startswith("import time:")}
+
+    heavy = {"numpy", "pandas", "matplotlib", "requests", "ratesplot.cli", "ratesplot.options"}
+    for spelling in ("-v", "--ver", "Version"):
+        done, loaded = run(spelling)
+        check(f"ratesplot.py {spelling}: the version, and no charting library loaded",
+              done.returncode == 0 and done.stdout == f"{version_line()}\n" and "ratesplot.version" in loaded and not loaded & heavy,
+              (done.returncode, done.stdout, loaded & heavy, done.stderr[-300:]))
+    done, loaded = run("--ver-sion")
+    check("... a spelling left to the option table: the same line, the long way",
+          done.returncode == 0 and done.stdout == f"{version_line()}\n" and heavy <= loaded, (done.returncode, done.stdout, heavy - loaded))
+    done, loaded = run("--version:1")
+    check("... --version:1 refused as before", done.returncode == 2 and "--version takes no value" in done.stderr and not done.stdout, (done.returncode, done.stdout, done.stderr[-300:]))
+
+    # Every leading part of every option's name, as it stands, after "no-" and with a value: what the quick answer takes is the version to the table too.
+    parts = {name[:length] for option in OPTIONS for name in option.names for length in range(1, len(name) + 1)}
+    tokens = [f"--{form}" for part in sorted(parts) for form in (part, f"no-{part}", f"{part}:1")]
+    taken = [token for token in tokens if asks_version_alone([token])]
+    check(f"of {len(tokens)} spellings the quick answer takes the 7 of --version, each the table's",
+          taken == [f"--{'version'[:length]}" for length in range(1, 8)] and all(cli.sort_tokens([token]) == ({}, {"version": True}, [], []) for token in taken), taken)
+    check("a line of none or of two options is not the quick answer's",
+          not any(asks_version_alone(line) for line in ([], [""], ["--"], ["-v", "-v"], ["-v", "--save:r.png"], ["--no-ver"])))
 
 
 def check_compared_units(check, name: str) -> None:
@@ -831,6 +861,7 @@ def main(argv: list[str]) -> int:
         check_acknowledged(check)
         print("-- the version in the saved data")
         check_version_saved(check)
+        check_version_alone(check)
     print(f"[export] {sum(results)} of {len(results)} checks passed")
     return 0 if all(results) else 1
 
