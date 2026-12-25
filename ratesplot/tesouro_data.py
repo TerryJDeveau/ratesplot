@@ -122,7 +122,7 @@ def rates_download(start: pd.Timestamp | None = None) -> pd.DataFrame:
     size = max(FIRST_BYTES, (pd.Timestamp.today().normalize() - start).days * _BYTES_A_DAY)
     while True:
         content = br_get(TESOURO_RATES_URL, first_bytes=size).content
-        cut = len(content) == size  # else the whole file: a short one, or a server that keeps no ranges
+        cut = len(content) == size  # else the whole file, shorter than what was asked for
         rates = parse_rates(content, cut=cut)
         if not cut or rates["day"].min() <= start:
             return rates
