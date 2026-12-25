@@ -63,6 +63,10 @@ all-items index, not seasonally adjusted, monthly:
   (``za_data.fetch_consumer_prices``), unadjusted: the national headline, which
   the IMF's index is not from 2002 to 2009.
 
+A currency's prices, for the exchange rates adjusted for inflation (54.54,
+``currency_prices``), are its nation's index; the euro's are the euro area's
+own (``euro_area_prices``).
+
 The seasonally adjusted indexes (13.4), on the same bases: FRED CPIAUCSL from
 1947-01, Statistics Canada's 18-10-0006 (v41690914) from 1992-01 and the
 Bundesbank's calendar and seasonally adjusted index from 1991-01; the ONS
@@ -85,6 +89,7 @@ from functools import partial
 
 import pandas as pd
 
+from .baked import newest_bake, read_series
 from .cdn_data import statcan_table
 from .config import (
     DATE_COLUMN,
@@ -93,12 +98,21 @@ from .config import (
     STATCAN_CDN_CPI_SA_VECTOR,
     STATCAN_CDN_CPI_TABLE,
     STATCAN_CDN_CPI_VECTOR,
+    TRUE_NATIONS,
     nation_by_key,
 )
-from .de_data import fetch_de_consumer_prices
+from .de_data import (
+    BUNDESBANK_BAKED_SOURCE,
+    DE_CPI_SERIES,
+    EURO_AREA_GEO,
+    EUROSTAT_BAKED_SOURCE,
+    eurostat_code,
+    fetch_de_consumer_prices,
+    with_west_germany,
+)
 from .euro_data import EUROSTAT_NATIONS, fetch_consumer_prices
 from .au_data import fetch_consumer_prices as au_consumer_prices
-from .http import downloads_of
+from .http import PUBLISHED_BAKE_OF, downloads_of
 from .jp_data import fetch_consumer_prices as jp_consumer_prices
 from .cn_data import fetch_consumer_prices as cn_consumer_prices
 from .in_data import fetch_consumer_prices as in_consumer_prices
@@ -222,6 +236,42 @@ def consumer_prices(country: str, *, adjusted: bool = False) -> pd.Series:
             return _by_month(reader[country]())
         reader = {"us": us_consumer_prices, "cdn": cdn_consumer_prices, "de": fetch_de_consumer_prices}
         return _by_month(reader[country](adjusted=True))
+
+
+# The euro's first month: before it the euro's line is the Deutsche mark's (``fx``), and its prices Germany's.
+EURO_BEGAN = pd.Timestamp("1999-01-01")
+
+
+def euro_area_prices() -> pd.Series:
+    """The euro's consumer prices (54.54), each month dated by its first day: Eurostat's harmonised index of the euro area (2025 = 100) from 1999-01, Germany's before it, scaled to meet it there.
+
+    Terry, 2026-12-25: "Use Eurostat's", in place of an index worked out from
+    the euro nations tracked, which came to 2.1 % of it at the widest since
+    1999 (Germany's alone 7.1 %). One index for the euro on every chart, a
+    euro nation's own among them, so that "EUR per USD" and "USD per EUR" are
+    each other's inverse. The area is its members at each date.
+
+    Read from what the daily job keeps (``baked.newest_bake``), its source not
+    asked, so that no chart waits for it: a month's index is published once,
+    in the middle of the next. Germany's (``de_data.with_west_germany``, back
+    to 1948-06) from its bake alone too: only months long past are read.
+    """
+    code = eurostat_code("prc_hicp_minr", geo=EURO_AREA_GEO)
+    area = newest_bake(EUROSTAT_BAKED_SOURCE, code, f"Eurostat {code}", PUBLISHED_BAKE_OF.format(what="the euro area's consumer prices"),
+                       newer_after=pd.DateOffset(months=1))
+    german = read_series(BUNDESBANK_BAKED_SOURCE, ".".join(DE_CPI_SERIES))
+    if area is None or area.dropna().empty or german is None or german.dropna().empty:
+        raise ValueError("the euro area's consumer prices are not in the program's history")
+    area, german = _by_month(area), _by_month(with_west_germany(german.dropna()))
+    older = german.loc[german.index < EURO_BEGAN] * (area.loc[EURO_BEGAN] / german.loc[EURO_BEGAN])
+    return pd.concat([older, area.loc[area.index >= EURO_BEGAN]]).rename(code)
+
+
+def currency_prices(currency: str) -> pd.Series:
+    """Return the consumer price index a currency's exchange rates are adjusted by (54.54), each month dated by its first day: its nation's own (``consumer_prices``), the euro's the euro area's (``euro_area_prices``); raises if its source has nothing."""
+    if currency == "EUR":
+        return euro_area_prices()
+    return consumer_prices(next(nation.key for nation in TRUE_NATIONS if nation.currency == currency))
 
 
 def uk_inflation() -> pd.Series:

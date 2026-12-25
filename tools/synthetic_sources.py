@@ -1288,6 +1288,7 @@ _EUROSTAT_SERIES = {
     # Italy's 10-year before the OECD's (decision 178), Finland's whole (210); a tree whose de_data has no such query
     # skips it.
     **{f"irt_lt_mcby_m.{geo}": ("irt_lt_mcby_m", {}, geo) for geo, euro in _EURO.items() if euro.yield_history_path},
+    "prc_hicp_minr.EA": ("prc_hicp_minr", {}, "EA"),  # the euro area's prices (54.54), the bake's alone
 }
 
 
@@ -1331,6 +1332,10 @@ def eurostat(url: str, params: tuple) -> bytes:
         dates = pd.DatetimeIndex([pd.Period(period.replace("-", ""), freq="Q" if "Q" in period else "Y").end_time.normalize() for period in periods])
         return dict(zip(periods, _growth(dates, first, last, name)))
 
+    if geo == "EA":
+        times = [f"{month.year}-{month.month:02d}" for month in pd.period_range("1996-01", "2026-09", freq="M")]
+        index = dict(zip(times, _growth(pd.PeriodIndex(times, freq="M").to_timestamp(), 55.0, 104.0, "ea_hicp")))
+        return _jsonstat("HICP", [("freq", ["M"]), ("unit", [unit]), *fixed, ("geo", [geo]), ("time", times)], lambda c: index[c["time"]])
     if geo in _EURO:
         # A euro-area nation after Germany (batch 14.3): its own paths, the same shapes as Germany's answers.
         euro = _EURO[geo]

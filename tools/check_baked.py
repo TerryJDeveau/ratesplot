@@ -515,6 +515,8 @@ def check_euro_reads_listed() -> None:
     def as_set(chosen: dict[str, list[dict[str, str]]]) -> set[tuple]:
         return {(dataset, tuple(sorted(each.items()))) for dataset, every in chosen.items() for each in every}
 
+    area = de_data.EUROSTAT_SERIES_READ_BY_GEO.get(de_data.EURO_AREA_GEO)
+    check("the euro area's own price index among them, that alone (54.54; prices.euro_area_prices)", area == {"prc_hicp_minr": ({},)}, area)
     by_eurostat = tuple(nation.geo for nation in nations.values() if nation.yield_history_from is not None or nation.convergence_yield)
     check(f"the euro nations whose 10-year reads Eurostat's convergence yield alike in euro_data and de_data "
           f"({', '.join(by_eurostat) or 'none'}; decisions 178 and 210)",
