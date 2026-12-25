@@ -201,8 +201,9 @@ OLDER_NOTES = {
 }
 
 _AMOUNT = r"(\d+(?:\.\d+)?)"
+# "亿" alone after the total: the release of 2026-03 leaves the 元 out there, by its reprint (中新经纬; the page itself is the daily job's to read).
 _BALANCE = re.compile(
-    r"截至(20\d\d)年(?:(\d{1,2})月)?末，全国地方政府债务余额" + _AMOUNT + "亿元.{0,60}?其中，一般债务" + _AMOUNT + "亿元，专项债务" + _AMOUNT + "亿元"
+    r"截至(20\d\d)年(?:(\d{1,2})月)?末，全国地方政府债务余额" + _AMOUNT + "亿元?.{0,60}?其中，一般债务" + _AMOUNT + "亿元，专项债务" + _AMOUNT + "亿元"
 )
 _RELEASE = re.compile(r"(20\d\d)年(?:(\d{1,2})月)?地方政府债券发行和债务余额情况")
 
@@ -220,12 +221,14 @@ def _words(piece: str) -> str:
 def parse_local_debt(page: bytes, quarter: pd.Timestamp) -> float:
     """What local governments owed on ``quarter``'s last day, in yuan, from its monthly release: "截至2026年9月末，全国地方政府债务余额606539亿元。其中，一般债务180769亿元，专项债务425770亿元".
 
-    The release of another month, a page without the sentence, or a general and a special debt that don't add up to the
-    total (but for the unit each is rounded to) raises.
+    The release of another month, a page without the sentence (its own words quoted, since the daily job alone may read
+    it), or a general and a special debt that don't add up to the total (but for the unit each is rounded to) raises.
     """
-    found = _BALANCE.search(_words(_decoded(page)))
+    words = _words(_decoded(page))
+    found = _BALANCE.search(words)
     if found is None:
-        raise ValueError(f"the release of {quarter:%Y-%m} gives no balance of local governments' debt as known")
+        near = re.search(r".{0,12}地方政府债务余额\d.{0,60}", words)
+        raise ValueError(f"the release of {quarter:%Y-%m} gives no balance of local governments' debt as known: " + (near[0] if near else f"{len(words)} characters without one"))
     if (int(found[1]), int(found[2] or 12)) != (quarter.year, quarter.month):
         raise ValueError(f"expected the release of {quarter:%Y-%m}, found the balance of {found[1]}-{found[2] or 12}")
     total, general, special = (float(found[place]) for place in (3, 4, 5))

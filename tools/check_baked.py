@@ -969,6 +969,7 @@ class _ChinasMinistry:
     """China's Ministry of Finance's pages, made up in its layout: the curve's workbook, the lists, the releases, the notes, 2017's tables."""
 
     ACCOUNTS = "http://yss.mof.gov.cn/2026zyjs/"
+    UNIT_CUT = pd.Timestamp("2026-03-31")  # the release whose total is "亿" alone, as in the ministry's own by its reprint
 
     def __init__(self) -> None:
         self.asked: list[str] = []
@@ -1002,8 +1003,9 @@ class _ChinasMinistry:
     def release(self, quarter: pd.Timestamp) -> bytes:
         general, special = self.debt_of(quarter)
         month = "" if quarter.month == 12 else f"{quarter.month}月"
+        unit = "亿" if quarter == self.UNIT_CUT else "亿元"
         # Its figures cut by spaces and tags, as the ministry's are, and a note's mark in it.
-        return (f"<html><script>var x='截至';</script><p>截至{quarter.year}年{month}末，全国地方政府债务余额<b>{general + special + 9 * self.odd_sum} </b>亿元[①]。"
+        return (f"<html><script>var x='截至';</script><p>截至{quarter.year}年{month}末，全国地方政府债务余额<b>{general + special + 9 * self.odd_sum} </b>{unit}[①]。"
                 f"其中，一般债务{str(general)[:3]} {str(general)[3:]}亿元，专项债务{special}亿元；政府债务</p></html>").encode()
 
     @staticmethod
@@ -1138,6 +1140,14 @@ def check_mofcn(folder: Path) -> None:
         except ValueError as exc:
             wrong = str(exc)
         check("... the release of another month refused", "expected the release of 2027-03" in wrong, wrong)
+        said = []
+        for page in ("<p>截至2027年3月末，全国地方政府债务余额约为<b>30</b>万亿元。截至2027年3月底，地方政府债务余额301216亿元。</p>", "<p>502 Bad Gateway</p>"):
+            try:
+                mofcn_data.parse_local_debt(page.encode(), pd.Timestamp("2027-03-31"))
+            except ValueError as exc:
+                said.append(str(exc))
+        check("... one that words it another way refused, its words quoted; one without a balance, saying so",
+              len(said) == 2 and "截至2027年3月底，地方政府债务余额301216亿元" in said[0] and said[1].endswith("13 characters without one"), said)
         before, ministry.refuses_from = files(), 1
         made, asked, said = run("2027-07-19 03:00")
         check("a refusal ends the run: one request, every file as it was, the series asked for failing, saying what to do", len(asked) == 1 and files() == before
