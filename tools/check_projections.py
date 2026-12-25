@@ -70,6 +70,7 @@ from ratesplot.config import (  # noqa: E402
     PROJECTION_LABEL_TRADE,
     SERIES_KINDS,
     STATCAN_CDN_MONTHLY_TRADE_VECTORS,
+
     PlotConfig,
     projection_label,
 )
@@ -160,6 +161,7 @@ def main() -> int:
         last = rows[CDN.interest_column].last_valid_index()
         check(f"project_to_now: a {label} sum {age} days old, blank after a year, {'carried on to the End' if wanted else 'no further than the year'}",
               rows[DATE_COLUMN].iloc[last] == (end if wanted else days[366]) and rows[CDN.interest_column].iloc[last] > sums.iloc[-1], rows.iloc[last])
+
     check("a series not projected (a policy rate): not carried on", _quietly(latest.project_series, index, config, "policy", "x")[1] is None)
 
     projected, start = _quietly(latest.project_series, index, config, "price_index", "x")

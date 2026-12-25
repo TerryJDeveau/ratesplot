@@ -1131,6 +1131,54 @@ CASES: dict[str, list[str]] = {
     "mx_public_r": ["--no-label", "--na:mx", "--debt", "--agg:public", "--interest", "-r", "-s:2008"],
     "mx_public_reg_pc": ["--na:mx", "--debt", "--agg:gross,public", "-p", "--reg", "-s:2008"],
     "cmp_debt_public_mx": ["--na:us,mx", "--debt", "--agg:gross,public", "--com:debt", "-l", "-s:2005"],
+    # Batch 14.3: South Africa, on readers of its own (za_data), the last of the nations: the factory settings; everything from
+    # 1960; its two debts from 1946, before and after general government's begins, and each alone; its rates, the policy rate's
+    # three parts and the auctions' spike; the prime rate by the month and then by the day, with a margin, and beside the two
+    # others of its term; its yields with the bill's missing month, less the target and less later inflation, its own spread;
+    # its amounts under each measure; the interest where the fiscal years give way to the months, and the IMF's to the Treasury's; a level
+    # it hasn't; its limits; prices from 1922; the balance of payments at the monthly rate before 1980; the rand as a master
+    # currency, against the others from sterling's years and compared; compared, its debt and interest named national, its
+    # prime rate no mortgage rate; all twenty nations.
+    "za_default": ["--na:za", "-s:2025"],
+    "za1960_l": ["--gdp", "--debt", "--interest", "--yield", "--na:za", "-s:1960", "-l"],
+    "za_debts1946": ["--na:za", "--debt", "--agg:gross,general", "--gdp", "-l", "-s:1946"],
+    "za_general": ["--na:za", "--debt", "--agg:general", "--gdp", "-l", "-s:2012"],
+    "za_debts_r": ["--no-label", "--na:za", "--debt", "--agg:gross,general", "--interest", "-r", "-s:2000"],
+    "za_rates": ["--na:za", "--gdp", "--debt", "--interest", "--yields:3m,10", "--policy:target,market", "--inf", "--mo", "-l", "-s:1995"],
+    "za_policy1976": ["--na:za", "--policy:target,market", "-l", "-s:1976"],
+    "za_policy1998": ["--na:za", "--policy:target,market", "--mo", "-l", "-s:1997-06", "--e:2002-06"],
+    "za_prime1957": ["--na:za", "--mo", "-l", "-s:1957"],
+    "za_prime_margin": ["--na:ca,us,za", "--prime:-0.5", "-l", "-s:1999"],
+    "za_y1957": ["--na:za", "--y:3m,10", "-l", "-s:1957"],
+    "za_y1987": ["--na:za", "--y:3m,10", "--sp", "-l", "-s:1986", "--e:1990"],
+    "za_less": ["--na:za", "--y:10,t10,i10", "-l", "-s:1960"],
+    "za_spreads": ["--na:za", "--y:3m,10", "--sp", "-l", "-s:1957"],
+    "za_r1960": ["--no-label", "--gdp", "--debt", "--interest", "--yield", "--na:za", "-r", "-s:1960"],
+    "za_p2005_daily": ["--gdp", "--debt", "--na:za", "-p", "--daily", "-l", "-s:2005"],
+    "za_interest_join": ["--na:za", "--interest", "-l", "-s:2002", "--e:2007"],
+    "za_interest_last": ["--na:za", "--interest", "--no-daily", "-l", "-s:2022"],
+    "za_lv_none": ["--na:za", "--d:f", "-i", "-s:2005", "-l"],
+    "za_reg": ["--no-label", "--gdp", "--debt", "--interest", "--na:za", "--reg", "-s:1980"],
+    "za_ttm": ["--gdp", "--debt", "--interest", "--na:za", "--ttm", "-l", "-s:1996"],
+    "za_nat": ["--no-label", "--gdp", "--debt", "--interest", "--yield", "--na:za", "--za:max:20", "--za:top:R20t", "-s:1990"],
+    "za_inf_cpi1922": ["--na:za", "--inf", "--cpi", "-l", "-s:1922"],
+    "za_pop": ["--na:za", "--pop", "-l", "--reg", "-s:1960"],
+    "za_constant": ["--gdp", "--debt", "--interest", "--na:za", "--constant", "-p", "-l", "-s:1960"],
+    "za_pay1960": ["--na:za", "--pay", "-l", "-s:1960"],
+    "za_pay_trade_r": ["--na:za", "--pay:trade", "-r", "-l", "-s:1975"],
+    "za_master": ["--no-label", "--gdp", "--debt", "--na:us,za", "--master:zar", "-s:1990"],
+    "za_master_usd": ["--gdp", "--debt", "--interest", "--na:us,za", "--master:usd", "-l", "-s:1990"],
+    "za_fx": ["--na:ca,us,gb,mx,za", "--fx", "--no-gdp", "--no-debt", "--no-interest", "-l", "-s:1945"],
+    "all20": ["--gdp", "--debt", "--interest", "--yield", "--na:ca,us,gb,de,fr,pt,it,es,nl,jp,au,fi,ie,dk,no,kr,in,cn,mx,za", "--com:10y", "-l", "-s:2010"],
+    "cmp_za": ["--na:ca,us,za", "--com:10y", "-l", "-s:1957"],
+    "cmp_t10_za": ["--na:ca,us,za", "--com:t10", "-l", "-s:2000"],
+    "cmp_debt_r_za": ["--na:ca,us,za", "--com:debt", "--compare-relative", "-l", "-s:1960"],
+    "cmp_interest_za": ["--na:ca,us,mx,za", "--com:interest", "--compare-relative", "-l", "-s:1973"],
+    "cmp_mort_za": ["--na:ca,us,za", "--com:mortgage", "-l", "-s:2004"],
+    "cmp_policy_za": ["--na:ca,us,za", "--com:policy", "-l", "-s:1984"],
+    "cmp_10y3m_za": ["--na:ca,us,za", "--com:10y-3m", "-l", "-s:1982"],
+    "cmp_inf_za": ["--na:ca,us,za", "--com:inf", "-l", "-s:1923"],
+    "cmp_fx_base_za": ["--na:ca,us,gb", "--com:fx", "--base:za", "-l", "-s:1950"],
 }
 
 

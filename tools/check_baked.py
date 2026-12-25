@@ -43,7 +43,14 @@ Offline, in seconds:
 * the BIS's bulk file, the bake's second route (``bake.bake_bis_history``), made
   up: its policy rates read as its API's CSV gives them, asked for only when
   the API fails, once for them all, a line saying so, the bake's days after its
-  last kept; a file without a series read, refused;
+  last kept; a file without a series read, refused; the consumer prices' file of
+  its own, a month dated by its first day, asked for once too (batch 14.3);
+* South Africa's prime rate (``za_data.prime_by_days``, batch 14.3), worked out
+  from the policy rate by the day, held against the IMF's month ends: from the
+  first that differs, by a move of one alone or a day the BIS lacks, the IMF's
+  own months, a note saying so;
+* its National Treasury's monthly statements, on made-up workbooks, read into the
+  program's file of its interest (``tools/add_south_african_interest.py``);
 * the Reserve Bank of India's bake (``bake.bake_rbi_history``, decision 264), on
   made-up pages: six requests a run at most, eight seconds between two, the rest
   left for the next run; each figure read where the Bank gives it, the budget's
@@ -102,8 +109,9 @@ import requests
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
+import add_south_african_interest  # noqa: E402
 import synthetic_sources  # noqa: E402  (Banco de México's answers made up; no matplotlib, which the daily job has not)
-from ratesplot import au_data, banxico_data, bake, bake_asker, baked, bis_data, cdn_data, cn_data, config, de_data, dk_data, euro_data, http, imf_data, in_data, jp_data, latest, metals, mofcn_data, mx_data, no_data, payments, qpsd_data, rates, rbi_data, uk_data, us_data  # noqa: E402
+from ratesplot import au_data, banxico_data, bake, bake_asker, baked, bis_data, cdn_data, cn_data, config, de_data, dk_data, euro_data, http, imf_data, in_data, jp_data, latest, metals, mofcn_data, mx_data, no_data, payments, qpsd_data, rates, rbi_data, uk_data, us_data, za_data  # noqa: E402
 from ratesplot.config import DATE_COLUMN  # noqa: E402
 
 RESULTS: list[bool] = []
@@ -162,6 +170,7 @@ def check_files() -> None:
         ("Ministry of Finance of China", cn_data.MOFCN_BAKED_SOURCE, bake.mofcn_baked_codes()),
         ("World Bank (debt statistics)", cn_data.QPSD_BAKED_SOURCE, bake.qpsd_baked_codes()),
         ("U.S. Geological Survey", metals.USGS_BAKED_SOURCE, bake.usgs_baked_codes()),
+        ("National Treasury of South Africa", za_data.ZA_TREASURY_SOURCE, [za_data.ZA_TREASURY_INTEREST]),
     ):
         found = {path.stem for path in (baked.DATA_FOLDER / source).glob("*.csv")}
         codes = set(read)
@@ -465,6 +474,8 @@ def check_stopped_declared() -> None:
         (dk_data.STATBANK_BAKED_SOURCE, dk_data.PRE_DESTR): dk_data.PRE_DESTR_STOPPED,
         # India's older 10-year and older GDP on FRED (batch 14.3, decision 264).
         **{(us_data.FRED_BAKED_SOURCE, code): last for code, last in in_data.STOPPED.items()},
+        # South Africa's GDP on FRED, read before the IMF's (batch 14.3).
+        **{(us_data.FRED_BAKED_SOURCE, code): last for code, last in za_data.STOPPED.items()},
         # Gold's London price at the Bank of England, and the NBER's old silver (54.13).
         (uk_data.BOE_BAKED_SOURCE, metals.BOE_GOLD_SERIES): metals.BOE_GOLD_ENDED,
         (us_data.FRED_BAKED_SOURCE, metals.NBER_SILVER_SERIES): metals.NBER_SILVER_ENDED,
@@ -564,18 +575,43 @@ def check_bis_bulk(folder: Path) -> None:
             refused = True
         check(f"... a file without {why} refused", refused)
 
+    # The consumer prices (batch 14.3), a flow of their own: a unit after the area, the years' columns before the months', and
+    # another nation's and another unit's rows.
+    prices, prices_flow = [key for key, _title in bake._BIS_PRICES.values()], bis_data.BIS_PRICES_FLOW
+    months = ["2026-09", "2026-10", "2026-11"]
+    price_rows = [["FREQ", "Frequency", "REF_AREA", "Reference area", "UNIT_MEASURE", "Series", "2025", *months]]
+    for area, unit in [key.split(".")[1:] for key in prices] + [("ZA", "771"), ("ZZ", "628")]:
+        price_rows.append(["M", "Monthly", area, "a nation, its index", unit, f"M:{area}:{unit}", "", "220.5", "NaN", "222.25"])
+    read = bis_data.parse_bis_bulk(zipped(price_rows), prices, prices_flow)
+    of_prices = {key: bis_data.parse_bis_csv("\n".join(["FREQ,REF_AREA,UNIT_MEASURE,TIME_PERIOD,OBS_VALUE", *(
+        f"{key.replace('.', ',')},{month},{value}" for month, value in zip(months, ("220.5", "NaN", "222.25")))]) + "\n", key, prices_flow) for key in prices}
+    check("the prices' bulk file: read as the API's CSV would give it, each month by its first day, one without a value left out",
+          list(read) == prices and all(read[key].equals(of_prices[key]) and read[key].name == f"WS_LONG_CPI.{key}"
+                                       and list(read[key].index) == [pd.Timestamp("2026-09-01"), pd.Timestamp("2026-11-01")] for key in prices), {key: read[key].to_list() for key in read})
+    for reading, why in ((lambda: bis_data.parse_bis_bulk(zipped(rows), prices, prices_flow), "a unit"),
+                         (lambda: bis_data.parse_bis_csv("FREQ,REF_AREA,UNIT_MEASURE,TIME_PERIOD,OBS_VALUE\nM,ZA,771,2026-11,5.4\n", prices[0], prices_flow), "the unit read")):
+        try:
+            reading()
+            refused = False
+        except ValueError:
+            refused = True
+        check(f"... an answer without {why} refused", refused)
+
     kept = bake.bis_download, bake.bis_bulk_download, baked.DATA_FOLDER
     asked: list[str] = []
 
-    def failing(key: str, start: pd.Timestamp | None = None) -> pd.Series:
+    def failing(key: str, start: pd.Timestamp | None = None, flow: str = bis_data.BIS_POLICY_FLOW) -> pd.Series:
         raise ConnectionError("503, refused by check_baked")
 
-    def from_bulk(wanted: list[str]) -> dict[str, pd.Series]:
+    def from_bulk(wanted: list[str], flow: str = bis_data.BIS_POLICY_FLOW) -> dict[str, pd.Series]:
         asked.append(",".join(wanted))
-        return bis_data.parse_bis_bulk(zipped(rows), wanted)
+        return bis_data.parse_bis_bulk(zipped(price_rows if flow == prices_flow else rows), wanted, flow)
 
     try:
         baked.DATA_FOLDER = folder / "bulk"
+        for code, (key, _title) in bake._BIS_PRICES.items():  # the prices' bake before: a month past the bulk file's last
+            newer = series({"2026-12-01": 223.0})
+            baked.write_series(baked.data_file("bis", code), pd.concat([of_prices[key], newer]).rename(code), "made up")
         for code, (key, *_words) in bake._BIS_POLICY_RATES.items():  # the bake before: two days past the bulk file's last
             newer = series({"2026-12-02": 4.5, "2026-12-03": 4.75})
             baked.write_series(baked.data_file("bis", code), pd.concat([api[key], newer]).rename(code), "made up")
@@ -584,18 +620,115 @@ def check_bis_bulk(folder: Path) -> None:
         said = io.StringIO()
         with contextlib.redirect_stdout(said):
             made = bake.bake_bis_history()
-        check("its API failing: the bulk file asked for once, for every rate, a line a series saying so",
-              asked == [",".join(keys)] and said.getvalue().count("read from its bulk file of WS_CBPOL instead") == len(keys), asked)
+        check("its API failing: each flow's bulk file asked for once, for every series of it, a line a series saying so",
+              asked == [",".join(keys), ",".join(prices)] and said.getvalue().count("read from its bulk file of WS_CBPOL instead") == len(keys)
+              and said.getvalue().count("read from its bulk file of WS_LONG_CPI instead") == len(prices), asked)
+        lengths = {code: (5, "2026-12-03") for code in bake._BIS_POLICY_RATES} | {code: (3, "2026-12-01") for code in bake._BIS_PRICES}
         check("... every file written, the bake's days after the bulk file's last kept",
-              all(result.written and result.values == 5 and result.last == pd.Timestamp("2026-12-03") for result in made), [f"{result.code}: {result.values} values, {result.error or 'written'}" for result in made])
+              len(made) == len(lengths) and all(result.written and (result.values, f"{result.last:%Y-%m-%d}") == lengths[result.code] for result in made),
+              [f"{result.code}: {result.values} values, {result.error or 'written'}" for result in made])
         asked.clear()
-        bake.bis_download = lambda key, start=None: api[key]
+        bake.bis_download = lambda key, start=None, flow=bis_data.BIS_POLICY_FLOW: (of_prices if flow == prices_flow else api)[key]
         with contextlib.redirect_stdout(io.StringIO()):
             bake.bake_bis_history(folder / "from_api")
         check("its API answering: the bulk file not asked for", asked == [], asked)
     finally:
         bake.bis_download, bake.bis_bulk_download, baked.DATA_FOLDER = kept
         baked.forget_read_files()
+
+
+def check_prime_by_days() -> None:
+    """Batch 14.3: South Africa's prime rate, the policy rate plus 3.5 by the day from 2001-09-05, held against the IMF's month ends at every drawing."""
+    since, over = za_data.PRIME_WORKED_OUT_FROM, za_data.PRIME_ABOVE_POLICY
+    days = pd.date_range("2001-08-01", "2002-03-20", freq="D")
+    policy = pd.Series(np.where(days < since, 10.0, np.where(days < "2002-01-16", 9.0, 10.0)), index=days)
+    ends = pd.date_range("2001-06-30", "2002-02-28", freq="ME")
+    months = pd.Series([13.75, 13.5, 13.0, 12.5, 12.5, 12.5, 12.5, 13.5, 13.5], index=ends)
+
+    def run(imf: pd.Series, bank: pd.Series = policy) -> tuple[pd.Series, str]:
+        said = io.StringIO()
+        with contextlib.redirect_stdout(said):
+            made = za_data.prime_by_days(imf, bank)
+        return made, said.getvalue()
+
+    made, said = run(months)
+    check("South Africa's prime rate: the IMF's month ends to 2001-08, then the policy rate plus 3.5 on each of its days, past the IMF's last month",
+          made.equals(pd.concat([months.loc[:"2001-08-31"], policy.loc[since:] + over])) and made.index[-1] == policy.index[-1] and said == "", said)
+    apart = months.copy()
+    apart["2002-01-31"] = 13.0  # a move of the policy rate the prime rate made half of
+    made, said = run(apart)
+    check("... a month end apart: from it the IMF's own months, the days to the month end before it, and a note",
+          list(made.loc["2001-12-31":].items()) == [(pd.Timestamp("2001-12-31"), 12.5), (pd.Timestamp("2002-01-31"), 13.0), (pd.Timestamp("2002-02-28"), 13.5)]
+          and "2002-01 was 13.00%, not the policy rate plus 3.50 (13.50%)" in said, said.strip())
+    made, said = run(months, policy.loc[:"2002-01-10"])  # the BIS behind by a move
+    check("... the BIS's days behind the IMF's months by a move: the IMF's from that month on",
+          made.index[-1] == months.index[-1] and list(made.loc["2002-01-01":]) == [13.5, 13.5] and said.count("Note:") == 1, said.strip())
+    made, said = run(months, policy.loc[:"2001-08-31"])
+    check("... no day of the policy rate since: the IMF's months alone, nothing said", made.equals(months) and said == "", said)
+
+
+def check_treasury_statements(folder: Path) -> None:
+    """Batch 14.3: South Africa's National Treasury's monthly statements read into the program's file (``tools/add_south_african_interest.py``), on made-up workbooks in their layout; the drawn months the IMF's, then the Treasury's."""
+    from openpyxl import Workbook
+
+    names = "April May June July August September October November December January February March".split()
+
+    def statement(name: str, year: int, own: list[float], before: list[float], whole: float | None = None) -> Path:
+        """A statement of ``year`` with its own months and the year before's, those not given 0 in the one and None in the other."""
+        book = Workbook()
+        sheet = book.active
+        sheet.title = "Summary"
+        blank = [None] * 6
+        rows = [[None, "The statement of actual revenue, expenditure and borrowings"], [*blank, f"{year}/{(year + 1) % 100}", *[None] * 13, f"{year - 1}/{year % 100}"],
+                [*blank, "Budget", *names, "Year to date", "Preliminary", *names[:11], "March*", "Year to date"], [None, "R thousand", *[None] * 4, "estimate"],
+                [None, None, None, "Debt-service costs", None, None, 420.0, *own, *[0] * (12 - len(own)), sum(own) if whole is None else whole,
+                 385.0, *before, *[None] * (12 - len(before)), sum(before)]]
+        for row in rows:
+            sheet.append(row)
+        path = folder / f"{name}.xlsx"
+        book.save(path)
+        return path
+
+    folder = folder / "statements"
+    folder.mkdir()
+    first = statement("first", 2025, [float(n) + 0.25 for n in range(101, 113)], [float(n) for n in range(1, 13)])
+    second = statement("second", 2026, [201.0, 202.0, 203.0], [101.0, 102.0, 103.0])
+    read = add_south_african_interest.statement_months(first), add_south_african_interest.statement_months(second)
+    check("the National Treasury's statement: its year's months and the year before's twelve, in rand, each at its last day",
+          len(read[0]) == 24 and read[0].index[0] == pd.Timestamp("2024-04-30") and read[0]["2025-03-31"] == 12_000.0 and read[0]["2025-04-30"] == 101_250.0
+          and read[0].index[-1] == pd.Timestamp("2026-03-31"), len(read[0]))
+    check("... a month to come, 0, no figure; the year before's left out where not whole", list(read[1].items()) == [
+        (pd.Timestamp("2026-04-30"), 201_000.0), (pd.Timestamp("2026-05-31"), 202_000.0), (pd.Timestamp("2026-06-30"), 203_000.0)], read[1].to_list())
+    for wrong, why in ((statement("sum", 2025, [1.0, 2.0], [], whole=9.0), "a year to date its months don't add up to"), (statement("gap", 2025, [1.0, 0.0, 3.0], []), "a month missing between two others")):
+        try:
+            add_south_african_interest.statement_months(wrong)
+            refused = False
+        except ValueError:
+            refused = True
+        check(f"... {why} refused", refused)
+    kept = baked.DATA_FOLDER
+    try:
+        baked.DATA_FOLDER = folder / "data"
+        baked.forget_read_files()
+        add_south_african_interest.add([(first, "https://example.test/first.xlsx")])
+        whole = add_south_african_interest.add([(second, "https://example.test/second.xlsx")])
+        text = baked.data_file(za_data.ZA_TREASURY_SOURCE, za_data.ZA_TREASURY_INTEREST).read_text(encoding="utf-8")
+        check("... a later statement added to the file: both named with their months, the Treasury named", len(whole) == 27 and "National Treasury, Republic of South Africa" in text
+              and "https://example.test/first.xlsx, 2024-04 to 2026-03" in text and "https://example.test/second.xlsx, 2026-04 to 2026-06" in text, len(whole))
+        try:
+            add_south_african_interest.add([(statement("late", 2027, [1.0], [2.0]), "https://example.test/late.xlsx")])
+            refused = False
+        except ValueError:
+            refused = True
+        check("... one that would leave a gap refused", refused)
+    finally:
+        baked.DATA_FOLDER = kept
+        baked.forget_read_files()
+    with contextlib.redirect_stdout(io.StringIO()), baked.chart_ending(pd.Timestamp("2010-01-01")):  # the IMF's bake alone, nothing asked
+        imf, treasury = za_data.interest_months()
+    check("South Africa's interest by the month: the IMF's to its last, then the National Treasury's, no month missing",
+          imf.index[-1] < treasury.index[0] == za_data.ZA_TREASURY_FROM and len(pd.concat([imf, treasury]).asfreq("ME").dropna()) == len(imf) + len(treasury),
+          f"{imf.index[-1]:%Y-%m}, {treasury.index[0]:%Y-%m} to {treasury.index[-1]:%Y-%m}")
 
 
 class _ReserveBank:
@@ -1036,8 +1169,8 @@ def check_mofcn(folder: Path) -> None:
                 bake.bake_qpsd_history(today=pd.Timestamp(day))
             counts.append(len(asked))
         baked.forget_read_files()
-        check("the World Bank's debts, China's central government's and Mexico's three: whole with nothing baked, then only on a Monday, 100 days after the quarter they lack",
-              counts == [4, 4, 8, 8] and set(bake.qpsd_baked_codes()) == {path.stem for path in (baked.DATA_FOLDER / "qpsd").glob("*.csv")} and baked.read_series("qpsd", code).to_dict() == {pd.Timestamp("2025-12-31"): 41.0e12, pd.Timestamp("2026-03-31"): 42.0e12}, counts)
+        check("the World Bank's debts, China's central government's, Mexico's three and South Africa's: whole with nothing baked, then only on a Monday, 100 days after the quarter they lack",
+              counts == [5, 5, 10, 10] and set(bake.qpsd_baked_codes()) == {path.stem for path in (baked.DATA_FOLDER / "qpsd").glob("*.csv")} and baked.read_series("qpsd", code).to_dict() == {pd.Timestamp("2025-12-31"): 41.0e12, pd.Timestamp("2026-03-31"): 42.0e12}, counts)
         try:
             qpsd_data.parse_qpsd(answer("DP.DOD.DECT.CR.GG"), code)
             wrong = "read"
@@ -1178,6 +1311,8 @@ def main() -> int:
         check_written(Path(temporary))
         check_join(Path(temporary))
         check_bis_bulk(Path(temporary))
+        check_prime_by_days()
+        check_treasury_statements(Path(temporary))
         check_rbi(Path(temporary))
         check_mofcn(Path(temporary))
         check_banxico(Path(temporary))

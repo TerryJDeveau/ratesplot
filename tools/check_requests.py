@@ -1014,6 +1014,9 @@ def _asked_keys() -> dict[str, tuple[tuple, bool, bool]]:
         "the IMF's yearly interest of South Korea": (get("jp", config.IMF_SDMX_URL.format(flow="IMF.STA,GFS_SOO", key="KOR.S13.G2M.G24_T.XDC.A"), startPeriod="2022"), True, True),
         "the IMF's quarterly GDP of China": (get("jp", config.IMF_SDMX_URL.format(flow="IMF.STA,QNEA", key="CHN.B1GQ.V.NSA.XDC.Q"), startPeriod="2024"), True, True),
         "the IMF's quarterly balance of payments of India": (get("jp", config.IMF_SDMX_URL.format(flow="IMF.STA,BOP", key="IND.CD_T+DB_T.GS+IN1+IN2.USD.Q"), startPeriod="2024"), True, True),
+        "the BIS's daily policy rate": (get("bis", config.BIS_DATA_URL.format(flow="WS_CBPOL", key="D.ZA"), startPeriod="2026-10-18"), False, False),
+        "the BIS's monthly consumer prices": (get("bis", config.BIS_DATA_URL.format(flow="WS_LONG_CPI", key="M.ZA.628"), startPeriod="2024-11"), True, True),
+        "the IMF's monthly rates of South Africa": (get("jp", config.IMF_SDMX_URL.format(flow="IMF.STA,MFS_IR", key="ZAF.GSTBILY_RT_PT_A_PT+MFS162_RT_PT_A_PT+MMRT_RT_PT_A_PT.M")), True, True),
         "Statistics Denmark's daily rates": (get("dk", config.STATBANK_DATA_URL.format(table="DNRENTD")), False, False),
         "FRED's 10-year yield": (("fred", "DGS10", "2026-10-16"), False, False),
         "GitHub's daily bake": (http.published_bake_key("fred", "DGS10"), False, True),
@@ -1077,6 +1080,31 @@ def check_mofcn_left_alone() -> None:
                                                                           "--inflation", "--debt", "--agg:gross,imf", "--gdp", "--interest", "--pay", "-p"], "--debt:fm",
                 ("mofcn", "qpsd"), "China's Ministry of Finance is not asked|no drawing asks the World Bank",
                 ("2-Year yield", "10-Year yield", "Chinese official debt", "interest on local governments' special debt", "debt (level f)", "debt (level m)", "interest (level m)"))
+
+
+def check_south_africa_together() -> None:
+    """Batch 14.3: South Africa's whole chart asks the IMF once a dataflow, its three rates in one request, the BIS once a series, and the World Bank and its National Treasury nothing; its older GDP and the rand's monthly averages, read from their bakes, nothing of FRED."""
+    asked: list[tuple] = []
+    kept = http._cached
+    line = ["--no-gui", "--na:za", "-s:1957", "--y:3m,10,t10,i10", "--sp", "--policy:target,market", "--mo", "--inflation", "--cpi", "--debt", "--agg:gross,general", "--gdp", "--interest",
+            "--pay", "-p", "--e:2026-09-01"]
+    try:
+        # Kept within the drawing as a real one's are (``http.drawing_downloads``), each request once.
+        held: dict[tuple, object] = {}
+        http._cached = lambda key, download: held[key] if key in held else held.setdefault(key, (asked.append(key), synthetic_sources.synth(key))[1])
+        with contextlib.redirect_stdout(io.StringIO()):
+            plotting.prepare_za(plotting.chart_config(plotting.resolve_start(cli.parse_args(line)), "za"))
+    finally:
+        http._cached = kept
+    of_imf = sorted(re.search(r"/data/IMF\.STA,(\w+)/", key[1])[1] for key in asked if "api.imf.org" in str(key[1]))
+    check("South Africa's whole chart: the IMF asked once a dataflow", of_imf == ["BOP", "GFS_SOO", "MFS_IR", "QGFS", "QNEA"], of_imf)
+    rates_asked = [key[1] for key in asked if "MFS_IR" in str(key[1])]
+    check("... its bill, money market and prime rates in one request", len(rates_asked) == 1 and all(code in rates_asked[0] for code in ("GSTBILY", "MMRT", "MFS162")), rates_asked)
+    of_bis = sorted(key[1].split("/data/")[1].split("/all")[0] for key in asked if "stats.bis.org" in str(key[1]))
+    check("... the BIS once a series, the World Bank and its National Treasury nothing", of_bis == ["WS_CBPOL/D.ZA", "WS_LONG_CPI/M.ZA.628"]
+          and not any(host in str(key) for key in asked for host in ("worldbank", "treasury.gov.za")), of_bis)
+    of_fred = {key[1] for key in asked if key[0] == "fred"}
+    check("... of FRED only what still comes out", of_fred == {"IRLTLT01ZAM156N", "QZAGANXDCA", "POPTOTZAA647NWDB", "DEXSFUS"}, sorted(of_fred))
 
 
 def check_spans() -> None:
@@ -1164,7 +1192,7 @@ def main() -> int:
         "bake": lambda: check_published_bake(server), "newest": lambda: check_newest_bake(server), "treasury": lambda: check_treasury(server),
         "challenged": lambda: check_challenged_apart(server), "spans": check_spans,
         "left": lambda: check_left_behind(server), "held": lambda: check_held(server),
-        "rbi": check_rbi_left_alone, "mofcn": check_mofcn_left_alone,
+        "rbi": check_rbi_left_alone, "mofcn": check_mofcn_left_alone, "south_africa": check_south_africa_together,
     }
     asked_for = next((each.split("=", 1)[1].split(",") for each in sys.argv[1:] if each.startswith("--only=")), list(groups))
     for name in asked_for:

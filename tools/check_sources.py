@@ -61,7 +61,7 @@ import pandas as pd
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from ratesplot import announced, au_data, bake, banxico_data, baked, cdn_data, cli, cn_data, de_archive_data, de_data, dk_data, euro_data, fx, http, imf_data, in_data, jp_data, kr_data, latest, metal_quotes, metals, mx_data, no_data, payments, plotting, prices, qpsd_data, rates, uk_archive_data, uk_data, us_data  # noqa: E402
+from ratesplot import announced, au_data, bake, banxico_data, baked, cdn_data, cli, cn_data, de_archive_data, de_data, dk_data, euro_data, fx, http, imf_data, in_data, jp_data, kr_data, latest, metal_quotes, metals, mx_data, no_data, payments, plotting, prices, qpsd_data, rates, uk_archive_data, uk_data, us_data, za_data  # noqa: E402
 from ratesplot.cli import parse_args  # noqa: E402
 from ratesplot.config import (  # noqa: E402
     CDN_DEBT_COLUMN,
@@ -86,6 +86,7 @@ from ratesplot.config import (  # noqa: E402
     IN,
     MX,
     KR,
+    ZA,
     YIELD_COLUMNS,
     YIELD_TERMS,
     PlotConfig,
@@ -168,6 +169,11 @@ MOFCN_YIELDS, MOFCN_LOCAL_DEBT, CN_OFFICIAL_DEBT, MOFCN_SPECIAL_INTEREST = 16, 1
 MX_MORTGAGES, MX_INTEREST, MX_DEBTS, MX_STATES_INTEREST = 130, 100, 340, 1100
 # The IMF's yearly government finance statistics of South Korea: 2024's were the newest at the end of 2026.
 IMF_YEARLY = 1100
+# The IMF's monthly rates of South Africa (batch 14.3), each month dated by its first day: 2026-10's were the newest on 2026-12-24.
+IMF_RATES = 130
+# The National Treasury's months of South Africa's interest, added by hand from its statements (2026-08's the last on 2026-12-25):
+# past this, a later statement is to be found and added (``tools/add_south_african_interest.py``).
+ZA_STATEMENTS = 250
 # BEA's annual state and local interest: a calendar year is published the
 # following autumn and stays the newest for another year.
 ANNUAL = 700
@@ -1663,6 +1669,118 @@ def _kr_checks() -> tuple[Check, ...]:
     )
 
 
+# South Africa (batch 14.3, ``za_data``): its own sources.
+def _za_yield(term: str) -> Callable[[PlotConfig], tuple[pd.Timestamp | None, str]]:
+    """One of South Africa's two monthly yields, through its own fetcher."""
+
+    def run(config: PlotConfig) -> tuple[pd.Timestamp | None, str]:
+        column = YIELD_TERMS[term]
+        values = za_data.fetch_yields(replace(config, yield_terms=(term,), start=TODAY - pd.DateOffset(years=1)))[column].dropna()
+        return _last(values), f"{column} {values.iloc[-1]:.3f}"
+
+    return run
+
+
+def _za_column(fetch: Callable[[PlotConfig], pd.DataFrame | None], column: str, **chosen) -> Callable[[PlotConfig], tuple[pd.Timestamp | None, str]]:
+    """One of South Africa's macro curves, through its own fetcher; the note gives its newest value."""
+
+    def run(config: PlotConfig) -> tuple[pd.Timestamp | None, str]:
+        frame = fetch(replace(config, **chosen))
+        series = None if frame is None or column not in frame.columns else frame[column].dropna()
+        if series is None or series.empty:
+            return None, "no values"
+        return _last(series), f"ZAR {series.iloc[-1] / 1e12:,.3f} trillion, from {series.index[0]:%Y-%m-%d}"
+
+    return run
+
+
+def _za_population(_config: PlotConfig) -> tuple[pd.Timestamp | None, str]:
+    people = za_data.fetch_population()
+    return _last(people), f"{people.iloc[-1] / 1e6:.2f} million, from {people.index[0]:%Y-%m-%d}; a year dated by its middle"
+
+
+def _za_payments(_config: PlotConfig) -> tuple[pd.Timestamp | None, str]:
+    frame = payments.fetch_payments("za", "current").set_index("DATE")
+    credits, debits = frame.iloc[:, 0], frame.iloc[:, 1]
+    return _last(frame), (f"credits ZAR {credits.iloc[-1] / 1e12:,.3f} trillion, debits {debits.iloc[-1] / 1e12:,.3f} trillion "
+                          f"over the four quarters to {frame.index[-1]:%Y-%m-%d}, from {frame.index[0]:%Y-%m-%d}")
+
+
+def _za_joins(_config: PlotConfig) -> tuple[pd.Timestamp | None, str]:
+    """South Africa's series where two are joined, and against another source of the same figures (batch 14.3): a note, but for what its chart rests on, which fails the check where it is no longer so.
+
+    The prime rate at each of the IMF's month ends since 2001-09 against the
+    policy rate plus 3.50; GDP's two series over 1993, by which the older is
+    brought to the newer's level, and over the years both have; the rand by
+    sterling against the OECD's months before 1961-02, within 1 %; the daily
+    rand's months against the OECD's; the interest of each fiscal year against
+    its twelve months, and the National Treasury's months against the IMF's in
+    those both have, within 0.012 billion rand; the World Bank's general government against the
+    national debt, less than which it can't be; the consumer prices against
+    the IMF's index, which was not the headline from 2002 to 2009; the balance
+    of payments' credits less debits against the IMF's current account.
+    """
+    notes, wrong = [], []
+    policy, months = pd.concat(za_data.policy_rates()), za_data._imf_rate(za_data.ZA_PRIME_KEY).loc[za_data.PRIME_WORKED_OUT_FROM:]
+    over = (months - policy.reindex(months.index, method="ffill")).loc[: policy.index[-1]]
+    apart = over.loc[(over - za_data.PRIME_ABOVE_POLICY).abs() > 1e-6]
+    notes.append(f"prime: the policy rate plus {za_data.PRIME_ABOVE_POLICY:.2f} at {len(over) - len(apart)} of {len(over)} month ends")
+    wrong += [f"the prime rate stood {apart.iloc[0]:.2f} above the policy rate at {apart.index[0]:%Y-%m-%d}"] if len(apart) else []
+    quarters = imf_data.imf_frame(imf_data.IMF_QUARTERLY_ACCOUNTS_FLOW, [za_data.ZA_GDP_KEY])[za_data.ZA_GDP_KEY].dropna()
+    older = us_data.fred_quarter_ends(za_data.ZA_OLDER_GDP_SERIES, 1.0, stopped=za_data.STOPPED[za_data.ZA_OLDER_GDP_SERIES])
+    years = (quarters.groupby(quarters.index.year).sum() / older.groupby(older.index.year).sum()).loc[1993:2022]
+    notes.append(f"GDP: the IMF's over FRED's {years[1993]:.5f} over 1993, the join, {years.min():.4f} to {years.max():.4f} to {years.index[-1]}")
+    oecd, sterling = (part.values for part in fx._older("ZAR"))
+    gap = (sterling / oecd - 1).loc["1957-01":"1961-01"].dropna().abs()
+    notes.append(f"the rand: 2 to sterling's pound, from the OECD's {gap.mean():.2%} on average and {gap.max():.2%} at most ({gap.idxmax():%Y-%m}) over {len(gap)} months before the rand was")
+    wrong += [f"sterling's rate is {gap.max():.2%} from the OECD's in {gap.idxmax():%Y-%m}"] if gap.max() >= 0.01 else []
+    daily = us_data.fred_rates(fx.FX_ZAR_PER_USD).resample("MS").mean()
+    gap = (daily / oecd - 1).dropna().abs()
+    notes.append(f"the rand: its daily rate's months from the OECD's {gap.mean():.2%} on average, {gap.max():.1%} at most ({gap.idxmax():%Y-%m})")
+    fiscal, twelve = za_data._interest_by_fiscal_year(), za_data._interest_over_twelve_months()
+    ratio = (fiscal / twelve).dropna()
+    notes.append(f"interest: a fiscal year's over its twelve months' {ratio.min():.5f} to {ratio.max():.5f} in {len(ratio)} years")
+    paid = imf_data.imf_frame(imf_data.IMF_FINANCE_IN_YEAR_FLOW, [za_data.ZA_INTEREST_MONTHS_KEY])[za_data.ZA_INTEREST_MONTHS_KEY]
+    gap = (baked.read_series(za_data.ZA_TREASURY_SOURCE, za_data.ZA_TREASURY_INTEREST) - paid).dropna().abs() / 1e9
+    notes.append(f"interest: the National Treasury's months from the IMF's R{gap.max():.4f} billion at most in the {len(gap)} both have, {gap.index[0]:%Y-%m} to {gap.index[-1]:%Y-%m}")
+    wrong += [f"the National Treasury's month is R{gap.max():.3f} billion from the IMF's in {gap.idxmax():%Y-%m}"] if len(gap) < 3 or gap.max() > 0.012 else []
+    ratio = (za_data.general_debt() / us_data.fred_quarter_ends(za_data.ZA_DEBT_SERIES, 1e9)).dropna()
+    notes.append(f"debt: general government's over the national {ratio.min():.3f} to {ratio.max():.3f} since {ratio.index[0]:%Y-%m}, {ratio.iloc[-1]:.3f} at the last")
+    wrong += [f"general government's debt is less than the national at {ratio.idxmin():%Y-%m-%d}, which is in it"] if ratio.min() < 1 else []
+    headline, imf = za_data.fetch_consumer_prices().dropna(), imf_data.imf_monthly_download("ZAF.CPI._T.IX.M").dropna()
+    rises = [values.loc["2004-04":"2005-03"].mean() / values.loc["2003-04":"2004-03"].mean() - 1 for values in (headline, imf)]
+    notes.append(f"consumer prices over the fiscal year 2004/05, the Treasury's own index up 1.99 %: the BIS's {rises[0]:+.2%}, the IMF's {rises[1]:+.2%}")
+    flows = imf_data.imf_frame(imf_data.IMF_BOP_FLOW, list(imf_data.imf_payments_keys("ZAF")))
+    balance = imf_data.imf_download(imf_data.IMF_BOP_FLOW, ["ZAF.NETCD_T.CAB.USD.Q"])["ZAF.NETCD_T.CAB.USD.Q"]
+    gap = (sum(flows[f"ZAF.CD_T.{item}.USD.Q"] - flows[f"ZAF.DB_T.{item}.USD.Q"] for item in imf_data.IMF_PAYMENTS_ITEMS["current"]) - balance).dropna().abs()
+    notes.append(f"payments: credits less debits against the current account balance, largest gap ${gap.max() / 1e6:,.1f} million over {len(gap)} quarters")
+    if wrong:
+        raise AssertionError("; ".join(wrong))
+    return None, "; ".join(notes)
+
+
+def _za_checks() -> tuple[Check, ...]:
+    """South Africa's checks (batch 14.3, ``za_data``): its two yields, policy, money market and prime rates, both debts, GDP, interest, balance of payments, prices, population, and where its series are joined."""
+    return (
+        Check("fred_za10", "FRED IRLTLT01ZAM156N South African 10-year (OECD, monthly average)", MONTHLY, _za_yield("10y")),
+        Check("imf_za_bill", "IMF MFS_IR South African 91-day Treasury bill (monthly)", IMF_RATES, _za_yield("3m")),
+        Check("bis_za_policy", "BIS WS_CBPOL D.ZA, the Reserve Bank's Bank Rate and repo rates (daily)", BIS_KOREA, _rate(rates.za_policy_target)),
+        Check("imf_za_market", "IMF MFS_IR South African money market rate (monthly; the market's)", IMF_RATES, _rate(rates.za_policy_market)),
+        Check("za_prime", "South Africa's prime lending rate: the IMF's months, then worked out from the policy rate by the day", BIS_KOREA, _rate(partial(rates.mortgage_rate, "prime", "za"))),
+        Check("fred_za_debt", "FRED QZAGANXDCA South African national government debt (the BIS's, quarterly)", BIS_CREDIT,
+              _za_column(za_data.fetch_debt, ZA.debt_column, include_debt=True, debt_aggregates=("gross",))),
+        Check("qpsd_za_general", "World Bank QPSD, South Africa's general government debt (quarterly), as baked", MX_DEBTS,
+              _za_column(za_data.fetch_debt, ZA.second_debt_column, include_debt=True, debt_aggregates=("general",))),
+        Check("imf_za_gdp", "IMF QNEA South African GDP (four quarters' sums), FRED's before the end of 1993", QUARTERLY, _za_column(za_data.fetch_gdp, GDP_COLUMN)),
+        Check("za_interest", "South African national interest (twelve months' sums): the IMF's, then the National Treasury's, added by hand from its statements", ZA_STATEMENTS,
+              _za_column(za_data.fetch_interest, ZA.interest_column, include_interest=True)),
+        Check("imf_za_bop", "IMF BOP South African current account credits and debits (four quarters' sums in rand, --payments)", QUARTERLY, _za_payments),
+        Check("bis_za_cpi", "BIS WS_LONG_CPI South African consumer prices, 12-month rise (--inflation)", PRICES, _rate(partial(rates.inflation_rate, "za"))),
+        Check("fred_za_population", "FRED POPTOTZAA647NWDB South African population (yearly, midyear)", ANNUAL, _za_population),
+        Check("za_joins", "South African series where two are joined, and what its prime rate, rand and debts rest on (a measurement)", None, _za_joins),
+    )
+
+
 # The FRED German series not fetched from the laptop on 2026-10-06 (timed out
 # with a browser's User-Agent; the program fetches FRED without one).
 _DE_FRED_SERIES = ("IRLTLT01DEM156N", "INTDSRDEM193N", "IR3TIB01DEM156N", "IRSTCI01DEM156N", "CPMNACSCAB1GQDE", "GGGDTADEA188N", "DEUPOPNDQ")
@@ -1853,6 +1971,7 @@ CHECKS: tuple[Check, ...] = (
     # China (batch 14.3, ``cn_data``).
     *_cn_checks(),
     *_mx_checks(),
+    *_za_checks(),
 )
 
 

@@ -160,8 +160,13 @@ _GROWTH = {  # id -> (start, freq, first, last), FRED's units
     # Mexico's federal debt (the BIS's, billions of pesos) and population (batch 14.3).
     "QMXGANXDCA": ("1990-10-01", "QS", 343.0, 18_159.0),
     "POPTOTMXA647NWDB": ("1960-01-01", "YS", 36_725_000.0, 131_947_000.0),
+    # South Africa's national government's debt (the BIS's, billions of rand), its GDP before the IMF's (rand, a quarter's
+    # own) and population (batch 14.3).
+    "QZAGANXDCA": ("1946-10-01", "QS", 1.3, 6_206.0),
+    "ZAFGDPNQDSMEI": ("1960-01-01", "QS", 1.48e9, 1.754e12),
+    "POPTOTZAA647NWDB": ("1960-01-01", "YS", 16_440_000.0, 64_747_000.0),
 }
-_GROWTH_ENDS = {"INDGDPNQDSMEI": "2023-07-01"}  # a series that has stopped
+_GROWTH_ENDS = {"INDGDPNQDSMEI": "2023-07-01", "ZAFGDPNQDSMEI": "2023-07-01"}  # the series that have stopped
 # The balance of payments (batch 23, ``ratesplot.payments``): id -> (start, end, first, last, sign), quarterly, FRED's
 # units: BPM6 in millions from 1999 (and its trade each month from 1992); BPM5 in billions 1960 to 2014-Q1 (stopped), its debits negative. BOPBCA,
 # the older balance, is made from BOPX and BOPM in ``fred``, with net transfers paid of a billion a quarter.
@@ -203,6 +208,9 @@ _FX = {
     "DEXINUS": ("1973-01-02", "2026-09-30", "B", 8.0, 92.0),  # the rupee (decision 264)
     "DEXCHUS": ("1981-01-02", "2026-09-30", "B", 1.53, 6.7),  # the yuan (decision 271)
     "DEXMXUS": ("1993-11-08", "2026-09-30", "B", 3.15, 20.1),  # the peso (batch 14.3)
+    # The rand, daily, and its monthly averages, read before the daily rate begins (batch 14.3).
+    "DEXSFUS": ("1980-01-02", "2026-09-30", "B", 0.8271, 17.7),
+    "CCUSMA02ZAM618N": ("1957-01-01", "2026-09-01", "MS", 0.7143, 17.0),
 }
 
 @dataclass(frozen=True, eq=False)
@@ -471,8 +479,11 @@ _KR_RATES = {"IRLTLT01KRM156N": ("2000-10-01", 10), "IRSTCI01KRM156N": ("1991-01
 # last month, further above the U.S.'.
 _IN_OFFSET = 3.0
 _IN_RATES = {"INDIRLTLT01STM": ("2011-12-01", "2026-09-01"), "INTGSBINM193N": ("1960-01-01", "2017-05-01")}
+# South Africa's (batch 14.3): the OECD's 10-year, further above the U.S.' still.
+_ZA_OFFSET = 4.5
+_ZA_RATES = {"IRLTLT01ZAM156N": "1957-01-01"}
 _FRED_IDS = (
-    "FEDFUNDS", "DFEDTAR", "DFEDTARL", "DFEDTARU", "MORTGAGE30US", "MORTGAGE15US", "CPIAUCNS", "CPIAUCSL", *_GROWTH, *_DAILY_START, *_FX, *_KR_RATES, *_IN_RATES,
+    "FEDFUNDS", "DFEDTAR", "DFEDTARL", "DFEDTARU", "MORTGAGE30US", "MORTGAGE15US", "CPIAUCNS", "CPIAUCSL", *_GROWTH, *_DAILY_START, *_FX, *_KR_RATES, *_IN_RATES, *_ZA_RATES,
     *_PAYMENTS, "BOPBCA",
     *(code for euro in _EURO.values() for code in (euro.cpi_series, euro.yield_series) if code),
 )
@@ -514,6 +525,9 @@ def fred(series_id: str) -> pd.DataFrame:
     elif series_id in _IN_RATES:
         dates = pd.date_range(*_IN_RATES[series_id], freq="MS")
         values = _yield_path(series_id, dates, 10, _IN_OFFSET)
+    elif series_id in _ZA_RATES:
+        dates = pd.date_range(_ZA_RATES[series_id], "2026-09-01", freq="MS")
+        values = _yield_path(series_id, dates, 10, _ZA_OFFSET)
     elif series_id in _EURO_CPIS:
         # A euro-area nation's national consumer price index (batch 14.3's third stage), 2015 = 100, from 1955-01 to its
         # stop, as many decimals as FRED gives it.
@@ -1473,8 +1487,8 @@ def imf_cpi() -> bytes:
             f'<Series>{observations}</Series></message:DataSet></message:StructureSpecificData>').encode()
 
 
-# South Korea's, India's, China's and Mexico's series of the IMF's (batch 14.3, decisions 260, 264 and 271, ``ratesplot.kr_data``,
-# ``in_data``, ``cn_data``, ``mx_data``): key -> (first period, last period, first value, last value), won, yuan, pesos or U.S. dollars; the years before a sector's first listed
+# South Korea's, India's, China's, Mexico's and South Africa's series of the IMF's (batch 14.3, decisions 260, 264 and 271, ``ratesplot.kr_data``,
+# ``in_data``, ``cn_data``, ``mx_data``, ``za_data``): key -> (first period, last period, first value, last value), won, yuan, pesos, rand or U.S. dollars; the years before a sector's first listed
 # without a value, as the IMF's are.
 _IMF_SERIES = {
     "KOR.CPI._T.IX.M": ("1951-08", "2026-09", 0.13, 120.0),
@@ -1519,7 +1533,22 @@ _IMF_SERIES = {
     "MEX.DB_T.GS.USD.Q": ("1979-Q1", "2026-Q2", 3.9e9, 178e9),
     "MEX.DB_T.IN1.USD.Q": ("1979-Q1", "2026-Q2", 1.0e9, 17e9),
     "MEX.DB_T.IN2.USD.Q": ("1979-Q1", "2026-Q2", 5e6, 0.4e9),
+    "ZAF.B1GQ.V.NSA.XDC.Q": ("1993-Q1", "2026-Q2", 0.1141e12, 2.13e12),
+    "ZAF.SSUC.S1311B.G24_TCB_XDC.M": ("2004-04", "2024-06", 4.0e9, 29.6e9),
+    "ZAF.S1311B.G2M.G24_T.XDC.A": ("1990", "2024", 11.3e9, 386e9),
+    "ZAF.S1321.G2M.G24_T.XDC.A": ("1972", "2024", 0.232e9, 393e9),
+    "ZAF.CD_T.GS.USD.Q": ("1960-Q1", "2026-Q2", 0.55e9, 39e9),
+    "ZAF.CD_T.IN1.USD.Q": ("1960-Q1", "2026-Q2", 20e6, 4.3e9),
+    "ZAF.CD_T.IN2.USD.Q": ("1960-Q1", "2026-Q2", 10e6, 1.2e9),
+    "ZAF.DB_T.GS.USD.Q": ("1960-Q1", "2026-Q2", 0.45e9, 37e9),
+    "ZAF.DB_T.IN1.USD.Q": ("1960-Q1", "2026-Q2", 0.1e9, 8.4e9),
+    "ZAF.DB_T.IN2.USD.Q": ("1960-Q1", "2026-Q2", 10e6, 1.8e9),
 }
+# South Africa's rates of the IMF's, monthly, percent: their first and last months; the bill lacks a month, as the IMF's does.
+_IMF_RATES = {
+    "ZAF.GSTBILY_RT_PT_A_PT.M": ("1957-01", "2026-08"), "ZAF.MMRT_RT_PT_A_PT.M": ("1976-04", "2026-08"), "ZAF.MFS162_RT_PT_A_PT.M": ("1957-01", "2026-08"),
+}
+_IMF_RATE_LACKING = {"ZAF.GSTBILY_RT_PT_A_PT.M": "1987-09"}
 _IMF_DIMENSIONS = {
     "CPI": ("COUNTRY", "INDEX_TYPE", "COICOP_1999", "TYPE_OF_TRANSFORMATION", "FREQUENCY"),
     "BOP": ("COUNTRY", "BOP_ACCOUNTING_ENTRY", "INDICATOR", "UNIT", "FREQUENCY"),
@@ -1527,21 +1556,40 @@ _IMF_DIMENSIONS = {
     "GFS_SOO": ("COUNTRY", "SECTOR", "GFS_GRP", "INDICATOR", "TYPE_OF_TRANSFORMATION", "FREQUENCY"),
     "GFS_BS": ("COUNTRY", "SECTOR", "GFS_GRP", "INDICATOR", "TYPE_OF_TRANSFORMATION", "FREQUENCY"),
     "GDD": ("COUNTRY", "INDICATOR", "FREQUENCY"),
+    "MFS_IR": ("COUNTRY", "INDICATOR", "FREQUENCY"),
+    "QGFS": ("COUNTRY", "ACCOUNTS", "SECTOR", "INDICATOR", "FREQUENCY"),
 }
 
 
+def _za_policy(days: pd.DatetimeIndex) -> np.ndarray:
+    """South Africa's policy rate on ``days`` (batch 14.3): a rate set in steps, but for the days it was found at auctions, moving by hundredths."""
+    path = _anchors(_SHORT, days) + _ZA_OFFSET
+    auctions = (days >= "1998-03-09") & (days <= "1999-11-24")
+    return np.where(auctions, np.round(path + _anchors([("1998-03-09", 0.0), ("1998-06-22", 6.0), ("1998-07-01", 3.0), ("1999-11-24", 0.0)], days), 2), _quarter_points(path))
+
+
+def _imf_rate(key: str, periods: pd.PeriodIndex) -> np.ndarray:
+    """One of South Africa's rates of the IMF's: the bill's and the money market's near the policy rate; the prime rate at each month's end the policy rate plus 3.5, but plus 3 before 2001-09."""
+    months = periods.to_timestamp()
+    if "MFS162" in key:
+        ends = pd.DatetimeIndex(months + pd.offsets.MonthEnd(0))
+        return _za_policy(ends) + np.where(ends >= "2001-09-05", 3.5, 3.0)
+    return _yield_path(key, months, 0.25 if "GSTBILY" in key else 0, _ZA_OFFSET)
+
+
 def imf_series(url: str) -> bytes:
-    """The IMF's SDMX answer for South Korea's, India's, China's or Mexico's series asked (``imf_data.parse_imf_series``, ``parse_imf_monthly``), whole whatever year is asked from: a ``Series`` a key, its dimensions in its attributes."""
+    """The IMF's SDMX answer for South Korea's, India's, China's, Mexico's or South Africa's series asked (``imf_data.parse_imf_series``, ``parse_imf_monthly``), whole whatever year is asked from: a ``Series`` a key, its dimensions in its attributes."""
     flow, asked = url.split("/data/", 1)[1].split(",", 1)[1].split("/", 1)
     series = []
     for codes in itertools.product(*(part.split("+") for part in asked.split("."))):
         key = ".".join(codes)
-        first, last, start, end = _IMF_SERIES[key]
+        first, last, *ends = _IMF_SERIES.get(key) or _IMF_RATES[key]
         periods = pd.period_range(first, last, freq=codes[-1] if codes[-1] != "A" else "Y")
-        values = _growth(periods.to_timestamp(), start, end, key)
+        values = _growth(periods.to_timestamp(), *ends, key) if ends else _imf_rate(key, periods)
         names = {"M": "%Y-M%m", "Q": "%Y-Q%q", "A": "%Y"}[codes[-1]]
         rows = [(period.strftime(names), f"{value:.6g}" if codes[-1] == "M" else f"{value:.0f}") for period, value in zip(periods, values)]
         rows = ([(f"{int(first) - 1}", "")] if codes[-1] == "A" else []) + rows
+        rows = [(period, "" if period == _IMF_RATE_LACKING.get(key, "").replace("-", "-M") else value) for period, value in rows]
         attributes = "".join(f' {name}="{code}"' for name, code in zip(_IMF_DIMENSIONS[flow], codes))
         observations = "".join(f'<Obs TIME_PERIOD="{period}"' + (f' OBS_VALUE="{value}"' if value else "") + "/>" for period, value in rows)
         series.append(f"<Series{attributes}>{observations}</Series>")
@@ -1684,7 +1732,7 @@ def synth(key: tuple):
         return _response(boj(params))
     if "api.imf.org/external/sdmx/2.1/data/IMF.STA,CPI/JPN" in url:
         return _response(imf_cpi())
-    if "api.imf.org/external/sdmx/2.1/data/IMF." in url and any(f"/{nation}." in url for nation in ("KOR", "IND", "CHN", "MEX")):
+    if "api.imf.org/external/sdmx/2.1/data/IMF." in url and any(f"/{nation}." in url for nation in ("KOR", "IND", "CHN", "MEX", "ZAF")):
         return _response(imf_series(url))
     if "rba.gov.au/statistics/tables/csv/" in url:
         return _response(rba(url))
@@ -1700,6 +1748,10 @@ def synth(key: tuple):
         return _response(bis_in())
     if "stats.bis.org/api/v1/data/WS_CBPOL/D.CN/" in url:
         return _response(bis_cn())
+    if "stats.bis.org/api/v1/data/WS_CBPOL/D.ZA/" in url:
+        return _response(bis_za())
+    if "stats.bis.org/api/v1/data/WS_LONG_CPI/M.ZA.628/" in url:
+        return _response(bis_za_prices())
     if "data.ssb.no/api/v0/en/table/10748" in url:  # a POST: its payload the key's third part (http.ssb_post)
         return _response(ssb(json.loads(params)))
     if "banxico.org.mx/SieAPIRest/service/v1/series/" in url:
@@ -1828,6 +1880,22 @@ def bis_cn() -> bytes:
     return ("\r\n".join(lines) + "\r\n").encode("utf-8")
 
 
+def bis_za() -> bytes:
+    """The BIS's CSV answer for South Africa's policy rate (batch 14.3), every calendar day from 1980-12-31, NaN on Sundays alone, as the BIS gives it, whole whatever days are asked."""
+    days = pd.date_range("1980-12-31", "2026-09-30", freq="D")
+    lines = ["FREQ,REF_AREA,TIME_PERIOD,OBS_VALUE"]
+    lines += [f"D,ZA,{day:%Y-%m-%d},{'NaN' if day.dayofweek == 6 else f'{value:g}'}" for day, value in zip(days, _za_policy(days))]
+    return ("\r\n".join(lines) + "\r\n").encode("utf-8")
+
+
+def bis_za_prices() -> bytes:
+    """The BIS's CSV answer for South Africa's consumer prices (batch 14.3), the index, monthly from 1922-01, whole whatever months are asked: its columns the policy rates' and the unit's, as its bulk file names it."""
+    months = pd.date_range("1922-01-01", "2026-09-01", freq="MS")
+    lines = ["FREQ,REF_AREA,UNIT_MEASURE,TIME_PERIOD,OBS_VALUE"]
+    lines += [f"M,ZA,628,{month:%Y-%m},{value:.4f}" for month, value in zip(months, _growth(months, 0.85, 221.0, "M.ZA.628"))]
+    return ("\r\n".join(lines) + "\r\n").encode("utf-8")
+
+
 # China's Ministry of Finance's series and the World Bank's (batch 14.3, decisions 271 and 272): the yields on each weekday but
 # in the holidays, one of them longer than a break in a line (2020), and a Saturday worked; the debt at the quarters' ends the
 # real files have, two of them apart; the interest by year.
@@ -1855,10 +1923,16 @@ def mofcn_series(code: str) -> pd.Series:
 
 # Mexico's debts of the World Bank's (batch 14.3): general government's, the states' and municipalities', and the public sector's, pesos.
 _QPSD_MX = {"MEX.DP.DOD.DECT.CR.GG": (2.59e12, 18.8e12), "MEX.DP.DOD.DECT.CR.BC": (0.18e12, 0.66e12), "MEX.DP.DOD.DECT.CR.PS": (2.86e12, 21.0e12)}
+# South Africa's general government's, rand, each quarter from 2010, a fall at 2016-Q1 as the World Bank's has.
+_QPSD_ZA = {"ZAF.DP.DOD.DECT.CR.GG": (1.06e12, 6.92e12)}
 
 
 def qpsd_series(code: str) -> pd.Series:
-    """The World Bank's debt of China's central government as the bake holds it: half-years to 2019, then quarters, 2022's last lacking; Mexico's (``_QPSD_MX``), every quarter from 2008."""
+    """The World Bank's debt of China's central government as the bake holds it: half-years to 2019, then quarters, 2022's last lacking; Mexico's (``_QPSD_MX``), every quarter from 2008; South Africa's (``_QPSD_ZA``), from 2010."""
+    if code in _QPSD_ZA:
+        dates = pd.date_range("2010-03-31", "2026-03-31", freq="QE")
+        values = _growth(dates, *_QPSD_ZA[code], code) * np.where(dates < "2016-01-01", 1.06, 1.0)
+        return pd.Series(np.round(values, -5), index=pd.DatetimeIndex(dates, name="DATE"), dtype=float)
     if code in _QPSD_MX:
         dates = pd.date_range("2008-03-31", "2026-03-31", freq="QE")
         return pd.Series(np.round(_growth(dates, *_QPSD_MX[code], code), -5), index=pd.DatetimeIndex(dates, name="DATE"), dtype=float)
@@ -2256,6 +2330,23 @@ def install_synthetic_bake(folder: Path) -> bool:
         # A made-up token, so that a drawing asks as Terry's does, whatever this machine has.
         for module in ("http", "banxico_data", "wait"):
             importlib.import_module(f"ratesplot.{module}").banxico_token = lambda: "synthetic"
+    # South Africa's (batch 14.3; a tree before it reads no such file).
+    try:
+        za_data = importlib.import_module("ratesplot.za_data")
+    except ModuleNotFoundError:
+        za_data = None
+    if za_data is not None:
+        address = "https://api.imf.org/external/sdmx/2.1/data/{}/{}"
+        for flow, keys in za_data.ZA_IMF_READ.items():
+            for key in keys:
+                bake(imf_data.IMF_BAKED_SOURCE, key, imf_data.parse_imf_series(imf_series(address.format(flow, key)), flow)[key])
+        bake(bis_data.BIS_BAKED_SOURCE, bis_data.bis_code(za_data.ZA_POLICY_KEY),
+             bis_data.parse_bis_csv(bis_za().decode("utf-8"), za_data.ZA_POLICY_KEY))
+        bake(bis_data.BIS_BAKED_SOURCE, za_data.ZA_CPI_CODE,
+             bis_data.parse_bis_csv(bis_za_prices().decode("utf-8"), za_data.ZA_CPI_KEY, bis_data.BIS_PRICES_FLOW))
+        bake(za_data.ZA_QPSD_SOURCE, za_data.ZA_GENERAL_DEBT, qpsd_series(za_data.ZA_GENERAL_DEBT))
+        months = pd.date_range("2024-04-30", "2026-08-31", freq="ME")  # the National Treasury's, on from the IMF's made-up ones
+        bake(za_data.ZA_TREASURY_SOURCE, za_data.ZA_TREASURY_INTEREST, pd.Series(np.round(_growth(months, 29.4e9, 35e9, za_data.ZA_TREASURY_INTEREST), 0), index=months))
     # Gold's and silver's (54.13; a tree before it reads no such file).
     try:
         metals = importlib.import_module("ratesplot.metals")

@@ -615,6 +615,23 @@ CASES: list[list[str]] = [
     ["--about-file:rates_us.png"], ["--ab:C:/charts/rates us.pdf"], ["--about-file:"], ["--about-file"], ["--a:x.png"], ["--us:ab:x.png"], ["--no-about-file"],
     # 54.50: a tolerance with the comparison's curves alone to fit, the default's own 0.3 typed among them (``check_round_trip`` writes such lines back).
     ["--na:us,jp", "--com:fx", "--base:jp", "--reg:3", "-s:2010"], ["--com:debt", "--reg:0.3"], ["--com:pop", "--reg:2", "--no-da", "--no-pro"],
+    # Batch 14.3: South Africa: --nations:za (or zaf), --za: and --zaf:, its prefixes alone; its yield terms and what it lacks (2, r10,
+    # t5, i5); its own spread; no level of government, its own refused, every chart's left to the others; its two debts, general
+    # government's refused for a nation whose gross is that already; the prime rate, its one term, a margin on it, and what it lacks
+    # (30, the tracker); its policy rate and money market rate; the rand as the master and in a limit by its code and its sign, R,
+    # in either case, and what only begins with it (Rs, R$, "rand"); the comparison and a base with it, all twenty nations; its name
+    # in full, and "--sou", which is South Korea's too.
+    ["--na:za"], ["--na:zaf"], ["--na:ca,us,gb,de,fr,pt,it,es,nl,jp,au,fi,ie,dk,no,kr,in,cn,mx,za"], ["--na:za", "--za:max:12"], ["--na:za", "--zaf:max:12"],
+    ["--za:max:12"], ["--za"], ["--zaf"], ["--na:za", "--za:y:3m,10"], ["--na:za", "--za:y:t10,i10"], ["--na:za", "--za:y:2"], ["--na:za", "--za:y:r10"],
+    ["--na:za", "--za:y:t5"], ["--na:za", "--za:y:i5"], ["--na:za", "--sp"], ["--na:za", "--za:sp:10-3m"], ["--na:za", "--za:sp:10-2"], ["--na:za", "--za:d:f"],
+    ["--na:za", "--d:f"], ["--na:ca,za", "--d:fp"], ["--na:za", "--agg:general"], ["--na:za", "--za:agg:gross,general"], ["--na:za", "--za:agg:public"],
+    ["--na:us,za", "--us:agg:general"], ["--agg:general"], ["--na:cn,mx,za", "--agg:gross,imf,public,general"], ["--na:za", "--mo"], ["--na:za", "--mo:prime"],
+    ["--na:ca,us,za", "--prime:0.5"], ["--na:za", "--za:prime:-0.5"], ["--na:za", "--za:mo:30"], ["--na:za", "--mo:5"], ["--na:za", "--za:tracker:1"],
+    ["--na:za", "--po:target,market"], ["--na:za", "--za:po:market"], ["--na:za", "--cpi:sa"], ["--na:us,za", "--com:debt"], ["--na:us,za", "--com:mortgage"],
+    ["--na:us,za", "--com", "--base:za"], ["--na:us,za", "--fx"], ["--na:us,za", "--master:zar"], ["--na:us,za", "--master:R"], ["--na:us,za", "--master:r"],
+    ["--na:us,za", "--master:rand"], ["--na:us,za", "--us:top:ZAR900t"], ["--na:za", "--za:top:R5t"], ["--na:za", "--za:top:r5t"], ["--na:za", "--za:top:R 5t"],
+    ["--na:za", "--za:top:Rs5t"], ["--na:za", "--za:top:R$5t"], ["--na:za", "--za:top:R150%", "-r"], ["--na:za", "--za:top:USD300b"], ["--south-africa"], ["--sou"],
+    ["--south-africa:max:12"],
 ]
 
 
