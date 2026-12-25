@@ -469,6 +469,14 @@ def check_compared_segments() -> None:
         if written != (["--reg:3"] if fitted else ["--regression"]):
             wrong.append((measure, against, unit, ttm, written))
     check(f"{combinations} controls ({greyed_seen} greyed): live exactly where the comparison draws what they act on, the tolerance written there", not wrong, wrong[:3])
+    ends = ", and no nation's chart draws debt, GDP, interest or the balance of payments"
+    said = {}
+    for name, measure, more in (("a base", "debt", {"base": True}), ("the total", "gdp", {"base-total": True}), ("a yield", "10y", {}), ("a balance", "trade", {})):
+        flags = {**base_flags, **none_ticked, "compare": True, "regression": True, **more}
+        said[name] = {greyed_reason(each, {**base_payloads, "compare-measure": measure, "base-nation": "de"}, flags) for each in ("regression", "regression-tolerance")}
+    check("why, in the comparison's words", said == {
+        "a base": {"no segments are fitted to a comparison against a base nation" + ends}, "the total": {"no segments are fitted to shares of the nations' total" + ends},
+        "a yield": {"no segments are fitted to the measure compared" + ends}, "a balance": {"no segments are fitted to the measure compared" + ends}}, said)
     flags = {**base_flags, **none_ticked, "compare": False, "regression": True}
     payloads = {**base_payloads, "compare-measure": "debt", "regression-tolerance": "3"}
     check("the comparison off: greyed as before, the measure kept in its field counting for nothing",

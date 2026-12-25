@@ -2659,6 +2659,28 @@ def config_from_choices(payloads: Mapping[str, str], flags: Mapping[str, bool]) 
     return PlotConfig(**values)
 
 
+def _comparison(payloads: Mapping[str, str], flags: Mapping[str, bool]) -> PlotConfig | None:
+    """The configuration of the comparison these choices draw, its measure and base nation read alone; None with none drawn, or where one of the two is a typing slip."""
+    if not flags.get("compare", False):
+        return None
+    read = {key: text.strip() for key, text in payloads.items() if key in ("compare-measure", "base-nation") and text.strip()}
+    try:
+        return config_from_choices(read, flags)
+    except ValueError:
+        return None
+
+
+def segments_idle_reason(payloads: Mapping[str, str], flags: Mapping[str, bool]) -> str | None:
+    """Why the segments fit nothing while the comparison is drawn and no nation's chart has a curve for them (54.50), a clause to follow "Greyed because"; None without a comparison, or where they fit its curves.
+
+    ``idle_option_reasons``' own says that no debt is ticked, which reads
+    wrongly beside a comparison of the debts against a base nation.
+    """
+    config = _comparison(payloads, flags)
+    refused = None if config is None else config.compared_segments_refusal
+    return None if refused is None else f"no segments are fitted to {refused}, and no nation's chart draws debt, GDP, interest or the balance of payments"
+
+
 def comparison_takes(payloads: Mapping[str, str], flags: Mapping[str, bool]) -> frozenset[str]:
     """The options of ``idle_option_reasons`` that the comparison chart these choices draw takes, by name, whatever the nations' charts draw (54.50).
 
@@ -2670,12 +2692,8 @@ def comparison_takes(payloads: Mapping[str, str], flags: Mapping[str, bool]) -> 
     address and a saved file, and not taken by the window and the page.
     None where the measure or the base nation is a typing slip.
     """
-    if not flags.get("compare", False):
-        return frozenset()
-    read = {key: text.strip() for key, text in payloads.items() if key in ("compare-measure", "base-nation") and text.strip()}
-    try:
-        config = config_from_choices(read, flags)
-    except ValueError:
+    config = _comparison(payloads, flags)
+    if config is None:
         return frozenset()
     segments = ("regression", "regression-tolerance") if config.compared_segments_fitted else ()
     smooth = ("daily", "projections") if config.compared_smooth else ()

@@ -117,6 +117,7 @@ from .options import (
     parse_master_currency,
     per_nation,
     rates_compared,
+    segments_idle_reason,
     series_named,
     series_switches,
     switch_of,
@@ -920,6 +921,9 @@ def idle_control_reasons(flags: Mapping[str, bool], payloads: Mapping[str, str] 
         extra_curve=flags.get("cpi", False) or flags.get("population", False), payments=flags.get("payments", False),
         inflation=flags.get("inflation", False), fx=flags.get("fx", False), compared=comparison_takes(payloads or {}, flags),
     )
+    # The segments' two in the comparison's words where it is drawn and has no curve they fit (54.50).
+    if "regression" in reasons and (why := segments_idle_reason(payloads or {}, flags)) is not None:
+        reasons |= dict.fromkeys(("regression", "regression-tolerance"), why)
     # The price index seasonally adjusted (batch 13.4): the ONS publishes
     # none, so with the UK the only nation ticked "Seas. adj." changes nothing
     # (``options.adjusted_index_drawn``, which the written line follows too);

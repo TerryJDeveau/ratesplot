@@ -3967,18 +3967,27 @@ class PlotConfig:
 
         Not against a base nation (the exchange rates' base is their
         reference alone), as shares of the nations' total or as TTM changes,
-        nor to a yield, a rate, a spread or a balance.
+        nor to a yield, a rate, a spread or a balance (``compared_segments_refusal``).
         """
-        if not self.show_compare or self.ttm_change:
-            return False
+        return self.show_compare and self.compared_segments_refusal is None
+
+    @property
+    def compared_segments_refusal(self) -> str | None:
+        """What the comparison chart draws that --reg fits no segments to, words to follow "no segments are fitted to"; None where it fits them (54.50)."""
         measure = self.compare_measure
         kind = compare_kind(measure)
+        if self.ttm_change:
+            return "the comparison's TTM changes"
         if kind == "fx":
-            return True
-        if kind not in ("amount", "count", "index") or self.base_nation is not None:
-            return False
+            return None
+        if kind not in ("amount", "count", "index"):
+            return "the measure compared"
+        if self.base_nation is not None:
+            return "a comparison against a base nation"
         relative, per_capita, _constant = self.compare_units
-        return not self.shares_of_total or base_total_refusal(measure, relative, per_capita) is not None
+        if self.shares_of_total and base_total_refusal(measure, relative, per_capita) is None:
+            return "shares of the nations' total"
+        return None
 
     @property
     def compared_smooth(self) -> bool:
