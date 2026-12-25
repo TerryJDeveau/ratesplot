@@ -10,7 +10,8 @@ may not have it) and the two cannot drift apart:
   name (see ``options``);
 * the starting choices: defaults, remembered settings and the command line
   combined (``starting_choices``), and the window's remembered settings file;
-  the words of the "Remember my settings" box (``REMEMBER_LABEL``, batch 24.6);
+  the words of the two "Remember my" boxes (``REMEMBER_TITLE``, batches 24.6 and 55.3)
+  and their rules (``Boxes``);
   the tips of the buttons both have (``REFRESH_HELP`` and the rest, batch 31.6);
 * each nation's own controls (``NATION_OPTIONS``, under its tab in the window
   and in its own sidebar section on the page), keyed "NATION:OPTION";
@@ -46,6 +47,7 @@ import time
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any, NamedTuple
 
 import matplotlib.dates as mdates
 import pandas as pd
@@ -429,8 +431,8 @@ def starting_choices(
     are set, the default nations should reset to -c and -u; if other nations are
     also wanted, they must be explicitly set. All other defaults should also
     revert to their 'Reset' values"). The rest of the state, the window's size
-    and place, is kept, and so is the file: "Remember my settings" then starts
-    unticked (``remember_at_start``).
+    and place, is kept, and so is the file: both "Remember my" boxes then start
+    unticked (``boxes_at_start``).
     """
     notes: list[str] = []
     cli_config_payloads, cli_config_flags = choices_from_config(config)
@@ -450,6 +452,8 @@ def starting_choices(
         flags.update(dict.fromkeys(ALL_TICKS, False))  # the "All" ticks (batch 18.2), remembered with the flags
         if use_state:
             remembered = {name: text for name, text in state.get("payloads", {}).items() if isinstance(text, str)}
+            # The settings first: kept without the other choices (55.3), they bring their own size.
+            payloads = with_settings(payloads, remembered.get("settings", ""))
             for name, text in spread_to_nations(remembered).items():
                 if name in payloads:
                     payloads[name] = text
@@ -555,14 +559,58 @@ def starting_choices(
     return choices, notes
 
 
-def remember_at_start(cli_payloads: Mapping[str, str], cli_flags: Mapping[str, bool]) -> bool:
-    """Return whether "Remember my settings" starts ticked: as --rem or --no-rem says, else ticked unless a series is named.
+class Boxes(NamedTuple):
+    """The two "Remember my" boxes, True for ticked, or what belongs to each (its label, its tip): ``settings``, what is changed inside Settings; ``choices``, everything chosen outside it (batch 55.3).
+
+    Terry, 2026-12-25: one box until then. "I only seek to have them segregated
+    into two groups, each their own tick box": what is stored, and where, is as
+    it was, the window's file and the page's cookie.
+    """
+
+    settings: Any = True
+    choices: Any = True
+
+
+def boxes_at_start(cli_payloads: Mapping[str, str], cli_flags: Mapping[str, bool], kept: Boxes = Boxes()) -> Boxes:
+    """Return how the two boxes start: both as --rem or --no-rem says, else both unticked if a series is named, else as they were kept.
 
     Batch 38.1 and 38.3 (Terry, 2026-11-03: "--no-rem is the default in this
-    case, normally --rem is the default"): a one-off view leaves the settings
-    remembered as they were.
+    case, normally --rem is the default"): a one-off view leaves what is
+    remembered as it was. Kept since batch 55.3 (Terry, 2026-12-25: both on by
+    factory default, "but after that they default to how they were saved").
     """
-    return cli_flags.get("remember", not series_named(cli_payloads, cli_flags))
+    if "remember" in cli_flags:
+        return Boxes(cli_flags["remember"], cli_flags["remember"])
+    return Boxes(False, False) if series_named(cli_payloads, cli_flags) else kept
+
+
+def boxes_to_keep(now: Boxes, at_start: Boxes, kept: Boxes) -> Boxes:
+    """Return the boxes' own states to keep for next time, from how they stand, how they started and how they were kept before.
+
+    Terry, 2026-12-25: they are kept as other choices are, so the settings' box
+    only while the other is ticked; but the other choices' own box is kept
+    unticked too, or that could never be. One that stands as it started was not
+    changed here, and stays as it was kept: a line naming a series unticks both
+    for its own view, not for the next.
+    """
+    return Boxes(
+        settings=now.settings if now.choices and now.settings != at_start.settings else kept.settings,
+        choices=now.choices if now.choices != at_start.choices else kept.choices,
+    )
+
+
+# The boxes' states in the window's file, written only where unticked: ticked is the factory default (Terry, 2026-12-25).
+_BOX_KEYS = Boxes("remember_settings", "remember_choices")
+
+
+def boxes_in(state: Mapping[str, object]) -> Boxes:
+    """The two boxes as the window's file has them: ticked unless it says otherwise, as a file from before 55.3 doesn't."""
+    return Boxes(*(state.get(key) is not False for key in _BOX_KEYS))
+
+
+def boxes_said(boxes: Boxes) -> dict[str, bool]:
+    """What the window's file says of the two boxes (``boxes_in``): those unticked."""
+    return {key: False for key, ticked in zip(_BOX_KEYS, boxes) if not ticked}
 
 
 def remember_from_command_line(config: PlotConfig, cli_payloads: dict[str, str], cli_flags: dict[str, bool]) -> str | None:
@@ -1719,11 +1767,14 @@ def save_dialog_folder(remembered: str | None) -> str:
     return str(documents_folder())
 
 
-# The "Remember my settings" box, in the window and on the page (batch 24.6;
-# Terry, decisions 60, 69 and 74): for charts that should leave the settings
-# kept alone. Ticked at a start or a visit unless its line names a series or says
-# --no-rem (batch 38, ``remember_at_start``), its off state never saved.
-# Batch 34.2 (Terry, decision 93): the box as the window closes or the page
+# The two "Remember my" boxes, in the window and on the page: "settings", what
+# is changed inside Settings, and "other choices", everything else (batch 55.3;
+# Terry, 2026-12-25: "Remember my: <tick-box> settings, <tick box> other
+# choices"). One box, "Remember my settings", from batch 24.6 until then (Terry,
+# decisions 60, 69 and 74): for charts that should leave the settings kept
+# alone. They start as they were left, ticked at first, but unticked where the
+# line names a series or says --no-rem (``boxes_at_start``, ``boxes_to_keep``).
+# Batch 34.2 (Terry, decision 93), for each: the box as the window closes or the page
 # is left decides; the last closed with it ticked wins. The settings shown
 # are written while it is ticked (the window after each drawing, the page
 # when it is hidden or left), so a crash keeps the last written; unticked,
@@ -1731,11 +1782,18 @@ def save_dialog_folder(remembered: str | None) -> str:
 # command window has its own file), the page's from before its tab wrote,
 # unless another tab has written since. Reset gives the defaults, which are
 # kept if the box is ticked as it closes.
-REMEMBER_LABEL = "Remember my settings"
-REMEMBER_HELP = (
-    "Ticked as you leave (the window closed, or the page's tab closed or left), the settings shown are kept for next time. "
-    "Unticked then, the settings kept before are left as they were, whatever was drawn meanwhile. "
-    "Ticked at the start, unless the command line or the address names a series or says --no-rem."
+REMEMBER_TITLE = "Remember my:"
+REMEMBER_LABELS = Boxes("settings,", "other choices")
+_BOXES_HELP = (
+    "Both boxes are ticked at first and then start as you last left them, but unticked where the command line or the address "
+    "names a series or says --no-rem."
+)
+REMEMBER_HELPS = Boxes(
+    "Ticked as you leave (the window closed, or the page's tab closed or left), what is changed inside Settings is kept for next time. "
+    f"Unticked then, what was kept of it before is left as it was. {_BOXES_HELP}",
+    "Ticked as you leave (the window closed, or the page's tab closed or left), everything chosen outside Settings is kept for next time, "
+    "whether the box beside this one is ticked among it. Unticked then, what was kept before is left as it was, whatever was drawn meanwhile: "
+    f"only that this box is unticked is kept. {_BOXES_HELP}",
 )
 
 # The buttons the window and the page both have, and their tips, from one

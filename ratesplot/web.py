@@ -41,16 +41,18 @@ The chart's address
 Remembered settings
     As the window remembers its settings, the page keeps the last chart's
     command line, as the address holds it, in a cookie in the visitor's
-    browser (batch 24.6, ``_remember_settings``), behind a "Remember my
-    settings" box, ticked at a visit's start unless its address names a series
-    (batch 38, ``_box_at_start``), with one line saying what is
+    browser (batch 24.6, ``_remember_settings``), behind two boxes, "Remember
+    my: settings, other choices" (batch 55.3, one box before), each governing its
+    own words of the line. They start as they were left, ticked at first, but
+    unticked where the address names a series (batch 38, ``_boxes_at_start``),
+    with one line saying what is
     kept. A visit opens on the address's chart if it has one, else on the
     settings remembered, else on the defaults; so a shared link draws what
     it says. The page's own script writes the cookie, and reads it back at
-    the start of a visit with no chart in its address, before anything is
+    the start of a visit, before anything is
     drawn (``_read_remembered``): Streamlit Community Cloud gives the app no
-    cookies. The script writes the cookie as the visit ends, by the box as
-    it stands then, the last tab closed with it ticked winning; and when the
+    cookies. The script writes the cookie as the visit ends, by the boxes as
+    they stand then, the last tab closed with one ticked winning; and when the
     page is hidden, since a phone's tab closed from the switcher gives no
     other sign, putting back what was there if the box is unticked by the
     time the tab is left (batch 34.2, ``_MEMORY_JS``). A chart with no curve
@@ -235,14 +237,16 @@ from .frontend import (  # noqa: E402
     NATION_OPTIONS,
     ON_ITS_LINE,
     REFRESH_HELP,
-    REMEMBER_HELP,
-    REMEMBER_LABEL,
+    REMEMBER_HELPS,
+    REMEMBER_LABELS,
+    REMEMBER_TITLE,
     RESET_HELP,
     SELECTED_GROUND,
     UNZOOM_HELP,
     HELP_KEY,
     TAB_TITLES,
     WHEEL_DELAY_MS,
+    Boxes,
     WHEEL_ZOOM_FACTOR,
     WHEEL_ZOOM_WORDS,
     WEB_PAGE_HELP,
@@ -291,7 +295,7 @@ from .frontend import (  # noqa: E402
     png_bytes,
     problem_text,
     reset_changes_nothing,
-    remember_at_start,
+    boxes_at_start,
     reset_choices,
     saved_export_name,
     saved_log_name,
@@ -331,6 +335,7 @@ from .options import (  # noqa: E402
     nation_choice,
     options_in,
     parse_date_spec,
+    series_named,
     base_items_idle_reasons,
     size_text,
     unticked,
@@ -384,11 +389,15 @@ REMEMBER_BY_COOKIE = "ratesplot_settings_by"
 # a line kept from batch 38 until then has the former mark, its series rule today's and its defaults the former.
 _KEPT_LINE_MARK = "r5419 "
 _FORMER_KEPT_LINE_MARK = "r38 "
+# The line's words that are not of the other choices (batch 55.3): what is changed inside Settings, one option as in the
+# address, and each "Remember my" box while it is unticked, which no address says. ``_MEMORY_JS`` tells them apart by these.
+_SETTINGS_WORD = f"--{SETTINGS_OPTION}:"
+_BOX_WORDS = Boxes("settings-box:off", "choices-box:off")
 _REMEMBER_DAYS = 365
-# The one line under the box, saying what is kept (Terry, decision 60).
+# The one line under the boxes, saying what is kept (Terry, decision 60).
 _REMEMBER_LINE = (
-    "Kept in this browser if this is ticked as you leave the page: the chart's settings, as in the address, in a cookie for "
-    "a year, with a second marking the tab that wrote it; and the sidebar's width once it is dragged."
+    "Kept in this browser as you leave the page, each if it is ticked then, as in the address, in a cookie for a year, with a "
+    "second marking the tab that wrote it; and, with the other choices, the sidebar's width once it is dragged."
 )
 # What a blank field means, shown in it until a drawing gives the value in
 # effect (``frontend.field_hints``: Terry, 2026-10-08, a blank field shows its
@@ -460,7 +469,8 @@ _READY = "ready"     # the controls have been set from the address, the settings
 _ADDRESS_PROBLEMS = "address_problems"
 _REMEMBERED_PROBLEMS = "remembered_problems"  # the settings remembered could not be read (batch 24.6)
 _STARTED_FROM = "started_from"  # "address", "remembered" or "defaults": what the visit opened on
-_REMEMBER = "remember"   # the "Remember my settings" box (batch 24.6)
+_REMEMBER = Boxes("remember:settings", "remember:choices")  # the two "Remember my" boxes (batches 24.6 and 55.3)
+_BOXES_AT_START = "boxes_at_start"  # as the visit began, so that only a box changed since is kept (``frontend.boxes_to_keep``)
 _NO_VERSION = "no_version"  # this visit started with --no-ver, which no control shows (batch 37.2)
 _READER = "reader"       # the component that reads the cookie back (batch 24.6)
 _HEARD = "heard"         # the cookie's value as its script sent it; absent until it has answered
@@ -1099,14 +1109,21 @@ def _chart_component():
 # mark is needed because two tabs often hold the same line (Go makes the
 # second, 34.1): without it, a tab unticked would undo the other's write of
 # the same line as if it were its own.
+#
+# Two boxes since batch 55.3, the cookie's line the same: its words are sorted
+# into parts, what is changed inside Settings, the other choices, and a word for
+# each box unticked (``_line_parts``), and each part is written, left or put back
+# by itself, by its own box (``keep``). A box's own word has the rule of
+# ``frontend.boxes_to_keep``.
 _MEMORY_JS = """
 export default function (component) {
-  const { name, by, line, remember, seconds } = component.data;
-  const memory = (window.ratesplotMemory ??= {
-    line: null, mark: Math.random().toString(36).slice(2, 12), written: undefined, before: undefined,
-  });
-  if (line !== null) memory.line = line;
-  memory.remember = remember;
+  const { name, by, mark, words, parts, seconds } = component.data;
+  const memory = (window.ratesplotMemory ??= { mark: Math.random().toString(36).slice(2, 12), before: null, parts: {} });
+  for (const [part, { text, keep }] of Object.entries(parts)) {
+    const own = (memory.parts[part] ??= { text: null, written: undefined, before: "" });
+    if (text !== null) own.text = text;  // null: no good drawing in this run, the last one's stays
+    own.keep = keep;
+  }
   if (memory.leave !== undefined) return;
   const read = (cookie) => {
     const kept = document.cookie.split("; ").find((pair) => pair.startsWith(cookie + "="));
@@ -1118,21 +1135,46 @@ export default function (component) {
       : cookie + "=" + value + "; max-age=" + seconds + "; path=/; SameSite=Lax"
         + (location.protocol === "https:" ? "; Secure" : "");
   };
+  // The line's words by part: those that begin as ``words`` says, the rest the other choices, their mark in front.
+  const sorted = (value) => {
+    const held = { choices: [], settings: [], settingsBox: [], choicesBox: [] };
+    let line = "";
+    try {
+      line = value === null ? "" : decodeURIComponent(value);
+    } catch (error) {}  // not a line of this page's: nothing kept
+    for (const word of line.split(" ").filter(Boolean)) {
+      held[Object.keys(words).find((part) => word.startsWith(words[part])) ?? "choices"].push(word);
+    }
+    // The mark alone stands before the others' words where the other choices are the defaults (``joined``).
+    return Object.fromEntries(Object.entries(held).map(([part, found]) => [part, found.join(" ")]).map(([part, text]) => [part, text === mark ? "" : text]));
+  };
+  const joined = (held) => {
+    const line = [held.choices || mark, held.settings, held.settingsBox, held.choicesBox].filter(Boolean).join(" ");
+    return line === mark ? null : encodeURIComponent(line);  // the defaults: no cookie
+  };
   memory.leave = () => {
     try {
       const now = { value: read(name), by: read(by) };
-      const mine = memory.written !== undefined && now.by === memory.mark && now.value === memory.written;
-      if (memory.remember && memory.line !== null) {
-        const value = memory.line === "" ? null : encodeURIComponent(memory.line);
-        if (!mine) memory.before = now;
-        if (now.value !== value) write(name, value);
-        if (now.by !== memory.mark) write(by, memory.mark);
-        memory.written = value;
-      } else if (mine) {
-        write(name, memory.before.value);
-        write(by, memory.before.by);
-        memory.written = undefined;
+      const last = now.by === memory.mark;
+      const held = sorted(now.value);
+      let writes = false;
+      for (const [part, own] of Object.entries(memory.parts)) {
+        const mine = last && own.written !== undefined && held[part] === own.written;
+        if (own.keep && own.text !== null) {
+          if (!mine) own.before = held[part];
+          held[part] = own.written = own.text;
+          writes = true;
+        } else {
+          if (mine) held[part] = own.before;
+          own.written = undefined;
+        }
       }
+      if (!writes && !last) return;
+      if (!last) memory.before = now.by;
+      const value = joined(held);
+      const marked = writes ? memory.mark : memory.before;
+      if (now.value !== value) write(name, value);
+      if (now.by !== marked) write(by, marked);
     } catch (error) {}  // the browser keeps no cookies for this page: nothing to write
   };
   addEventListener("pagehide", memory.leave);
@@ -1143,9 +1185,10 @@ export default function (component) {
 """
 
 
-# The settings remembered, read back (batch 24.6): at the start of a visit
-# whose address names no chart it can draw, or one naming a series (to tell a
-# reload from a link, ``_box_at_start``), the page lays out this component
+# The settings remembered, read back (batch 24.6): at the start of a visit,
+# for its chart where its address names none it can draw, and for how the
+# "Remember my" boxes start (``_boxes_at_start``; no need of it where the address
+# says --rem or --no-rem), the page lays out this component
 # alone, and its script sends the cookie's value as it is ("" for none, or
 # where the browser refuses cookies to scripts) once; the page then starts
 # from it. One round trip, and nothing drawn before the answer. Its script
@@ -1165,7 +1208,7 @@ export default function (component) {
 """
 
 
-# The sidebar's width, kept only while "Remember my settings" is ticked
+# The sidebar's width, kept only while "other choices" is ticked
 # (batch 31.1, as the window's column). Streamlit keeps it itself: a drag of
 # the sidebar's edge writes it into the browser's localStorage under
 # SIDEBAR_WIDTH_KEY, whatever the box says, and the sidebar is built at it
@@ -1539,17 +1582,37 @@ def remembered_line(value: object) -> str:
     chart; the next line kept has the mark. A line kept before the factory
     settings (batch 54.19; its mark ``_FORMER_KEPT_LINE_MARK``, or none) leaned
     on the former defaults: each is written out (``options.under_former_defaults``).
+    The boxes' own words (batch 55.3) are no part of it (``remembered_boxes``).
     """
-    line = urllib.parse.unquote(value) if isinstance(value, str) else ""
-    if not line or line.startswith(_KEPT_LINE_MARK):
-        return line.removeprefix(_KEPT_LINE_MARK)
-    tokens = line.removeprefix(_FORMER_KEPT_LINE_MARK).split()
-    if not line.startswith(_FORMER_KEPT_LINE_MARK):
+    tokens = [word for word in _cookie_words(value) if word not in _BOX_WORDS]
+    marks = (_KEPT_LINE_MARK.strip(), _FORMER_KEPT_LINE_MARK.strip())
+    mark = tokens.pop(0) if tokens and tokens[0] in marks else ""
+    if not tokens or mark == marks[0]:
+        return " ".join(tokens)
+    if not mark:
         payloads, flags, _unmatched, _misspelled = sort_tokens(tokens)
         tokens += curves_under_former_rule(payloads, flags)
     # Kept before the factory settings (batch 54.19): each former default it leaned on written out.
     payloads, flags, _unmatched, _misspelled = sort_tokens(tokens)
     return " ".join([*tokens, *under_former_defaults(payloads, flags)])
+
+
+def _cookie_words(value: object) -> list[str]:
+    """The words of the cookie's value as the page's script sent it, decoded as ``_MEMORY_JS`` encoded it; none for anything but text."""
+    return urllib.parse.unquote(value).split() if isinstance(value, str) else []
+
+
+def remembered_boxes(value: object) -> Boxes:
+    """The two "Remember my" boxes as the cookie has them (batch 55.3): ticked unless it says otherwise."""
+    words = _cookie_words(value)
+    return Boxes(*(word not in words for word in _BOX_WORDS))
+
+
+def _line_parts(line: str) -> Boxes:
+    """What each "Remember my" box governs of a line (batch 55.3): what is changed inside Settings, and the other choices, the line's mark among them; "" for nothing."""
+    words = line.split()
+    return Boxes(settings=" ".join(word for word in words if word.startswith(_SETTINGS_WORD)),
+                 choices=" ".join(word for word in words if not word.startswith(_SETTINGS_WORD)))
 
 
 def _remembered_line() -> str | None:
@@ -1596,15 +1659,44 @@ def _without_no_version(tokens: Iterable[str]) -> str:
     return " ".join(token for token in tokens if token != NO_VERSION_TOKEN)
 
 
-def _remember_settings(line: str | None, remember: bool) -> None:
-    """Lay out the settings' keeper (``_MEMORY_JS``, batches 24.6 and 34.2): ``line``, the last good drawing's command line, kept in this browser's cookie if the box is ticked as the visit ends.
+def _boxes_now() -> Boxes:
+    """The two "Remember my" boxes as they stand."""
+    return Boxes(*(bool(st.session_state.get(key)) for key in _REMEMBER))
 
-    "" (the defaults) removes the cookie then; None (no good drawing in this
-    run) leaves the script the line it was last given.
+
+def _keeper_data(line: str | None, boxes: Boxes, at_start: Boxes) -> dict:
+    """What the settings' keeper is told (``_remember_settings``): each part of the line, and whether it is to be kept as the visit ends.
+
+    A box's own word is kept once the box differs from how the visit began, the
+    settings' only while the other choices are kept (``frontend.boxes_to_keep``).
+    """
+    parts = Boxes(None, None) if line is None else _line_parts(line)
+    if parts.choices == _KEPT_LINE_MARK.strip():
+        parts = parts._replace(choices="")  # the other choices at their defaults: nothing to mark
+    words = Boxes(*("" if ticked else word for ticked, word in zip(boxes, _BOX_WORDS)))
+    return {
+        "name": REMEMBER_COOKIE,
+        "by": REMEMBER_BY_COOKIE,
+        "mark": _KEPT_LINE_MARK.strip(),
+        "words": {"settings": _SETTINGS_WORD, "settingsBox": _BOX_WORDS.settings, "choicesBox": _BOX_WORDS.choices},
+        "parts": {
+            "choices": {"text": parts.choices, "keep": boxes.choices},
+            "settings": {"text": parts.settings, "keep": boxes.settings},
+            "settingsBox": {"text": words.settings, "keep": boxes.choices and boxes.settings != at_start.settings},
+            "choicesBox": {"text": words.choices, "keep": boxes.choices != at_start.choices},
+        },
+        "seconds": _REMEMBER_DAYS * 86400,
+    }
+
+
+def _remember_settings(line: str | None) -> None:
+    """Lay out the settings' keeper (``_MEMORY_JS``, batches 24.6, 34.2 and 55.3): ``line``, the last good drawing's command line, each part of it kept in this browser's cookie if its box is ticked as the visit ends.
+
+    "" (the defaults) with both ticked removes the cookie then; None (no good
+    drawing in this run) leaves the script the line it was last given.
     """
     keeper = st.components.v2.component("ratesplot_memory", js=_MEMORY_JS)
-    data = {"name": REMEMBER_COOKIE, "by": REMEMBER_BY_COOKIE, "line": line, "remember": remember, "seconds": _REMEMBER_DAYS * 86400}
-    keeper(key="memory", data=data)
+    keeper(key="memory", data=_keeper_data(line, _boxes_now(), st.session_state.get(_BOXES_AT_START, Boxes())))
 
 
 def _png_size(png: bytes) -> tuple[int, int]:
@@ -1701,27 +1793,37 @@ def _choices_from_line(text: str) -> tuple[Choices | None, list[str]]:
     return starting_choices(config, payloads, flags, {})[0], []
 
 
-def _box_at_start(address: str) -> bool | None:
-    """Return whether "Remember my settings" starts ticked for a visit starting from this address; None until the settings remembered are known.
+def _boxes_at_start(address: str) -> Boxes | None:
+    """Return how the two "Remember my" boxes start for a visit starting from this address; None while what this browser remembers is needed and unknown.
 
-    As the window's (batch 38, ``frontend.remember_at_start``): a link naming a
+    As the window's (batch 38, ``frontend.boxes_at_start``): a link naming a
     series is a one-off view, which leaves what this browser remembers as it was.
     But the page writes each chart into its own address (``_set_address``), so a
-    reload gives such an address too, and the box would untick itself under a
-    visitor who had left it ticked, whose later choices would then be lost. Their
+    reload gives such an address too, and the boxes would untick themselves under a
+    visitor who had left them ticked, whose later choices would then be lost. Their
     reload's line is the one just kept as the tab was left (``_MEMORY_JS``): an
-    address the same as the line this browser remembers is theirs, and ticks it.
+    address with the choices this browser remembers is theirs, and leaves the
+    boxes as they were kept. What it says of Settings is judged apart (batch
+    55.3), since either part may have been left unkept: the settings' box is as
+    it was kept where they are those remembered, on such an address or while the
+    other choices aren't being kept.
     """
     payloads, flags, _unmatched, _misspelled = sort_tokens(address.split())
-    box = remember_at_start(payloads, flags)
-    if box or "remember" in flags:
-        return box
+    if "remember" in flags:
+        return boxes_at_start(payloads, flags)
     remembered = _remembered_line()
-    return None if remembered is None else remembered == _without_no_version(address.split())
+    if remembered is None:
+        return None
+    kept = remembered_boxes(st.session_state.get(_HEARD))
+    if not series_named(payloads, flags):
+        return kept
+    address_parts = _line_parts(_without_no_version(address.split()))
+    same = Boxes(*(here == there for here, there in zip(address_parts, _line_parts(remembered))))
+    return Boxes(settings=kept.settings and same.settings and (same.choices or not kept.choices), choices=kept.choices and same.choices)
 
 
-def _starting_choices() -> tuple[Choices, str, list[str], list[str], bool] | None:
-    """Return a visit's starting choices, what they came from, any problems with the address and with the settings remembered, and whether "Remember my settings" starts ticked.
+def _starting_choices() -> tuple[Choices, str, list[str], list[str], Boxes] | None:
+    """Return a visit's starting choices, what they came from, any problems with the address and with the settings remembered, and how the "Remember my" boxes start.
 
     The address's chart, so a shared link draws what it says; else, or if
     it cannot be read, the settings remembered in this browser (batch 24.6);
@@ -1734,22 +1836,23 @@ def _starting_choices() -> tuple[Choices, str, list[str], list[str], bool] | Non
     if address is not None and address.strip():
         choices, address_problems = _choices_from_line(address)
         if choices is not None:
-            box = _box_at_start(address)
-            return None if box is None else (choices, "address", [], [], box)
-    if address is not None and not address_problems:
-        # "?chart=" with nothing after it: a link to the defaults (batch 28.5).
-        defaults, _notes = starting_choices(PlotConfig(), {}, {}, {})
-        return defaults, "address", [], [], True
-    remembered_problems: list[str] = []
+            boxes = _boxes_at_start(address)
+            return None if boxes is None else (choices, "address", [], [], boxes)
     remembered = _remembered_line()
     if remembered is None:
         return None
+    boxes = remembered_boxes(st.session_state.get(_HEARD))
+    if address is not None and not address_problems:
+        # "?chart=" with nothing after it: a link to the defaults (batch 28.5).
+        defaults, _notes = starting_choices(PlotConfig(), {}, {}, {})
+        return defaults, "address", [], [], boxes
+    remembered_problems: list[str] = []
     if remembered.strip():
         choices, remembered_problems = _choices_from_line(remembered)
         if choices is not None:
-            return choices, "remembered", address_problems, [], True
+            return choices, "remembered", address_problems, [], boxes
     defaults, _notes = starting_choices(PlotConfig(), {}, {}, {})
-    return defaults, "defaults", address_problems, remembered_problems, True
+    return defaults, "defaults", address_problems, remembered_problems, boxes
 
 
 def _load_choices(choices: Choices) -> None:
@@ -2612,8 +2715,11 @@ def _controls() -> None:
     else:
         bar.button(button_label(_settings_text()), key="settings", on_click=_show_settings, args=(True,), help=_line_help(SETTINGS_HELP, SETTINGS_TOPIC),
                    width="stretch")
-    # Changing it draws nothing: it governs only the cookie (batch 24.6).
-    bar.checkbox(REMEMBER_LABEL, value=bool(_now(_REMEMBER, True)), key=_REMEMBER, help=REMEMBER_HELP)
+    # Changing them draws nothing: they govern only the cookie (batches 24.6 and 55.3).
+    row = bar.container(horizontal=True, wrap=True, vertical_alignment="center", gap="small")
+    row.markdown(REMEMBER_TITLE, width="content")
+    for key, label, tip in zip(_REMEMBER, REMEMBER_LABELS, REMEMBER_HELPS):
+        row.checkbox(label, value=bool(_now(key, True)), key=key, help=tip, width="content")
     bar.caption(_REMEMBER_LINE)
     st.session_state[_HINTS] = _field_hints()
     _settle_all_ticks()  # before the "All" boxes are laid out, which fixes their state for this run
@@ -3588,12 +3694,14 @@ def main() -> None:
         if started is None:
             _read_remembered()  # its answer runs the page again
             return
-        choices, state[_STARTED_FROM], state[_ADDRESS_PROBLEMS], state[_REMEMBERED_PROBLEMS], box = started
+        choices, state[_STARTED_FROM], state[_ADDRESS_PROBLEMS], state[_REMEMBERED_PROBLEMS], boxes = started
         _load_choices(choices)
         if state[_STARTED_FROM] == "address" and choices[1].get("compare"):
             state[_TICKED] = COMPARE_KEY  # an address naming the comparison opens on it, as the window does (54.29, decision 234)
         state[_NO_VERSION] = choices[1].get("version") is False
-        state[_REMEMBER] = box  # as the address leaves it (batch 38), its off state never kept (decision 74)
+        state[_BOXES_AT_START] = boxes  # as they were kept, or as the address leaves them (batches 38 and 55.3)
+        for key, ticked in zip(_REMEMBER, boxes):
+            state[key] = ticked
 
     # Judged before the controls are laid out, so a wrong field's label is red (_WRONG).
     choices = _snapshot()
@@ -3619,9 +3727,9 @@ def main() -> None:
         # Not ready, the next run loads them again, with their values.
         state[_READY] = True
     _read_width()
-    # The sidebar's width, kept only while the box is ticked (batch 31.1): on every run, so its script knows the box;
+    # The sidebar's width, kept only while "other choices" is ticked (batch 31.1): on every run, so its script knows the box;
     # before the drawing, so a width past Streamlit's widest is put back at a visit's start without waiting for it.
-    _keep_sidebar_width(bool(state.get(_REMEMBER)))
+    _keep_sidebar_width(_boxes_now().choices)
     st.header(PAGE_TITLE)
     st.caption(PAGE_SUMMARY)
     if state.get(_ADDRESS_PROBLEMS):
@@ -3646,7 +3754,7 @@ def main() -> None:
             _settings_text(), state.get(_SETTINGS_WRONG, {}), help_address(SETTINGS_TOPIC),
             settle=_setting_typed, to_default=_setting_to_default, reset=_settings_reset, close=functools.partial(_show_settings, False),
         )
-        _remember_settings(kept_line(state.get(_DRAWING)), bool(state.get(_REMEMBER)))
+        _remember_settings(kept_line(state.get(_DRAWING)))
         return
 
     wait_slot = st.empty()  # the wait line's (``_await_drawing``)
@@ -3711,11 +3819,11 @@ def main() -> None:
     with st.expander("Every option, as the command line spells it"):
         st.code(help_epilog(), language=None)
     st.caption(FRED_PAGE_NOTE)
-    # The last good chart drawn with a curve on it, kept if the box is ticked
-    # as the visit ends (batches 24.6 and 34.2, ``kept_line``): its line is
-    # the address's. On every run, so its script knows the box. At the page's
+    # The last good chart drawn with a curve on it, each part kept if its box is
+    # ticked as the visit ends (batches 24.6, 34.2 and 55.3, ``kept_line``): its line
+    # is the address's. On every run, so its script knows the boxes. At the page's
     # foot, not the sidebar's: a folded sidebar (a phone's, at first) runs no
     # script of its own (measured 2026-10-27, Streamlit 1.64: no cookie written).
-    _remember_settings(kept_line(drawing), bool(state.get(_REMEMBER)))
+    _remember_settings(kept_line(drawing))
     if job is not None and job.laid_out is not None:
         job.laid_out.set()  # the chart in front is on the page: those behind it may go on (54.39)

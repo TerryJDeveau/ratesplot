@@ -2021,18 +2021,18 @@ OPTIONS: tuple[Option, ...] = (
         "and save). Saved data (.csv .tsv .xlsx) end\ntheir subtitle with it, unless --no-ver",
         names=("version",), shortest=1, in_gui=False,
     ),
-    # "Remember my settings" at the start (batch 38.1; Terry, 2026-11-03: "A new
+    # Both "Remember my" boxes at the start (batch 38.1; Terry, 2026-11-03: "A new
     # switch for --rem[ember] and --no-rem to set the default for the 'Remember
     # settings' tick box in the GUI (in principle, even if the GUI not literally
     # flashed-up)"). At least "rem": "--re" is -r, "--reg" the regression
     # segments. No control of its own, the box being the control, and written in
     # no line the window or the page shows: whether a visitor's settings are kept
-    # should not travel in a link (``frontend.remember_at_start``).
+    # should not travel in a link (``frontend.boxes_at_start``).
     Option(
         "remember", Kind.FLAG, ("remember",), "interface", "--rem / --remember / --no-rem",
-        "\"Remember my settings\" ticked or unticked\nat the start; ticked, unless a series is\n"
-        "named. With --save or --no-gui, --rem also\nwrites the choices to the settings the\n"
-        "window remembers",
+        "both \"Remember my\" boxes (settings, other\nchoices) ticked or unticked at the start;\n"
+        "else as you left them, or unticked if a\nseries is named. With --save or --no-gui,\n"
+        "--rem also writes the choices to those the\nwindow remembers",
         names=("remember",), shortest=3, in_gui=False,
     ),
     # Baking the historical data into the code is not an option of the program:
@@ -3507,7 +3507,7 @@ not be given one (-r:1 is an error).
 Naming a series (--gdp, --policy, --yields:2,10, --mo:5) draws only the series
 named, and the window then starts from Reset's values rather than the settings
 it remembers, for Canada, the U.S. and the UK unless others are named, with
-"Remember my settings" unticked unless --rem is given. A line naming no series starts from
+both "Remember my" boxes unticked unless --rem is given. A line naming no series starts from
 the settings remembered, with the options named laid over them.
 
 {per_nation}

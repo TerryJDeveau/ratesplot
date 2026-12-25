@@ -2064,8 +2064,19 @@ def check_settings_files(check: Check) -> None:
         os.environ["APPDATA"], frontend.console_window = appdata, console_window
 
 
+def set_boxes(app, ticked: bool) -> None:
+    """Both "Remember my" boxes ticked or unticked, as clicks do: they have no command of their own."""
+    for box in app.remember:
+        box.set(ticked)
+
+
+def boxes_of(app) -> tuple[bool, bool]:
+    """The two "Remember my" boxes: "settings", "other choices"."""
+    return tuple(box.get() for box in app.remember)
+
+
 def check_remember(check: Check) -> None:
-    """Batch 24.6: "Remember my settings" under Reset, ticked at every start; unticked, the settings read at the start are saved (34.2)."""
+    """Batch 24.6: the "Remember my" boxes under Reset, the two moved together as the one box was; unticked, the settings read at the start are saved (34.2)."""
     folder_root = str(temp_folders.make("verify_gui_remember"))
     appdata = os.environ["APPDATA"]
     os.environ["APPDATA"] = folder_root
@@ -2084,15 +2095,16 @@ def check_remember(check: Check) -> None:
     try:
         with window(f"-c -s:2015 {END}") as w:
             app = w.app
-            box = app.remember_box
-            check("the box, ticked at the start, in the page's words, under Reset", app.remember.get() is True
-                  and box.cget("text") == frontend.REMEMBER_LABEL and int(box.grid_info()["row"]) == 2, box.cget("text"))
-            check("its tip says what it does, and what is kept either way", frontend.REMEMBER_HELP in gui._REMEMBER_TIP
-                  and "save folder" in gui._REMEMBER_TIP and bool(box.bind("<Enter>")))
+            row = [child.cget("text") for child in app.remember_row.winfo_children()]
+            check("the boxes, ticked at the start, in Terry's words, under Reset and Settings", boxes_of(app) == (True, True)
+                  and row == ["Remember my:", "settings,", "other choices"] and int(app.remember_row.grid_info()["row"]) == 2, row)
+            check("their tips say what each does, and what is kept either way", gui._REMEMBER_TIPS.settings == frontend.REMEMBER_HELPS.settings
+                  and gui._REMEMBER_TIPS.choices.startswith(frontend.REMEMBER_HELPS.choices) and "save folder" in gui._REMEMBER_TIPS.choices
+                  and all(box.bind("<Enter>") for box in app.remember_boxes))
             first = kept()
             check("ticked, a drawing's settings kept", first.get("payloads", {}).get("start") == "2015" and first.get("zoom") == "fit",
                   brief(first))
-            app.remember.set(False)  # as a click does: the box has no command of its own
+            set_boxes(app, False)
             w.typed("start", "2001")
             w.settle()
             app.zoom.set("actual")
@@ -2106,11 +2118,13 @@ def check_remember(check: Check) -> None:
             check("the window's size and place and the save folder kept whatever the box says",
                   now.get("geometry") == app._normal_geometry != first.get("geometry") and now.get("save_folder") == folder_root,
                   (first.get("geometry"), now.get("geometry")))
-            check("the box's own state is never kept", "remember" not in now and "remember" not in now.get("flags", {}))
-            app.remember.set(True)
+            check("the other choices' box kept unticked, and the settings' box, one of them, not (55.3)",
+                  frontend.boxes_in(now) == (True, False) and "remember" not in now.get("flags", {}), frontend.boxes_in(now))
+            set_boxes(app, True)
             app._remember()
             again = kept()
-            check("ticked again: the settings shown kept", again["payloads"]["start"] == "2001" and again["zoom"] == "actual", brief(again))
+            check("ticked again: the settings shown kept, and no word of the boxes", again["payloads"]["start"] == "2001" and again["zoom"] == "actual"
+                  and not any(key in again for key in frontend._BOX_KEYS), brief(again))
             app._reset()
             w.settle()
             check("Reset while ticked: the defaults, kept by its drawing", kept()["payloads"]["start"] == "" and kept()["zoom"] == "fit",
@@ -2141,7 +2155,7 @@ def check_remember(check: Check) -> None:
                 w.tick(curve, bool(state["flags"].get(curve)))
             w.typed("start", "2005")
             w.settle()
-            app.remember.set(False)
+            set_boxes(app, False)
             app._reset()
             w.settle()
             check("Reset while unticked: the settings read at the start saved, not the defaults",
@@ -2156,11 +2170,11 @@ def check_remember(check: Check) -> None:
             started.root, started.app = root, gui.RatesPlotApp(root, choices, [], state, normal_geometry=SIZE)
             started.settle()
             check("the next start: from the settings kept, the box ticked again", started.text("start") == "2005"
-                  and started.app.remember.get() is True)
+                  and boxes_of(started.app) == (True, True))
             started.typed("start", "2010")
             started.settle()
             check("a drawing while ticked saves it", kept()["payloads"]["start"] == "2010", brief(kept()))
-            started.app.remember.set(False)
+            set_boxes(started.app, False)
             started.typed("start", "2012")
             started.settle()
             started.close()
@@ -2187,6 +2201,142 @@ def check_remember(check: Check) -> None:
         except Exception:
             root.destroy()
             raise
+    finally:
+        os.environ["APPDATA"] = appdata
+
+
+def check_batch55_3(check: Check) -> None:
+    """Batch 55.3: "Remember my: settings, other choices", two boxes, each governing its own part of what the window keeps, and their own states."""
+    folder_root = str(temp_folders.make("verify_gui_b553"))
+    appdata = os.environ["APPDATA"]
+    os.environ["APPDATA"] = folder_root
+    Boxes = frontend.Boxes
+
+    def kept() -> dict:
+        return frontend.load_state()[0]
+
+    def brief(state: dict) -> tuple:
+        """What tells the parts apart: the settings, the size that goes with them, the start, the boxes."""
+        payloads = state.get("payloads", {})
+        return payloads.get("settings"), payloads.get("dimensions"), payloads.get("start"), tuple(frontend.boxes_in(state))
+
+    def started(line: str) -> "Window":
+        """A window started as ``run_gui`` starts one from this command line, from what is in the settings file."""
+        payloads, flags, _parser = cli.parse_choices([*line.split(), "--no-gui"])
+        flags.pop("gui")
+        config = cli.parse_args([*line.split(), "--no-gui"])
+        state, _note, remembered_in = frontend.load_state()
+        choices, notes = frontend.starting_choices(config, payloads, flags, state, remembered_in)
+        root = new_root(SIZE)
+        opened = Window.__new__(Window)
+        opened.root, opened.app = root, gui.RatesPlotApp(root, choices, notes, state, normal_geometry=SIZE, **gui.line_start(payloads, flags, state))
+        opened.settle()
+        return opened
+
+    # The rules by themselves: every state of the boxes now, at the start and as kept.
+    every = [Boxes(settings, choices) for settings in (True, False) for choices in (True, False)]
+    wrong = []
+    for now in every:
+        for start in every:
+            for before in every:
+                keeps = frontend.boxes_to_keep(now, start, before)
+                choices = before.choices if now.choices == start.choices else now.choices
+                settings = now.settings if now.choices and now.settings != start.settings else before.settings
+                if keeps != (settings, choices) or frontend.boxes_in(frontend.boxes_said(keeps)) != keeps:
+                    wrong.append((now, start, before, keeps))
+    check("what is kept of the boxes: each as it was unless changed, the settings' only with the other choices; written and read back", not wrong, wrong[:3])
+    check("the file names a box only where it is unticked", frontend.boxes_said(Boxes()) == {} and frontend.boxes_said(Boxes(False, False))
+          == {"remember_settings": False, "remember_choices": False})
+    starts = [frontend.boxes_at_start(payloads, flags, Boxes(False, True)) for payloads, flags in
+              (({}, {}), ({"start": "2015"}, {}), ({}, {"policy": True}), ({}, {"remember": True}), ({}, {"remember": False}), ({}, {"policy": True, "remember": True}))]
+    check("they start as kept; both unticked by a series, both as --rem or --no-rem says",
+          starts == [(False, True), (False, True), (False, False), (True, True), (False, False), (True, True)], starts)
+
+    try:
+        changed = "size=1600x1200,segment-months=100"
+        w = started(f"-c -s:2015 {END}")
+        app = w.app
+        app._put_settings(changed)
+        w.settle()
+        text = app.payload_vars["settings"].get()
+        check("both ticked: both kept, as one box kept them", brief(kept()) == (text, "1600x1200", "2015", (True, True)) and "segment-months=100" in text, brief(kept()))
+        w.close()
+
+        # "settings" alone unticked: what is typed in Settings goes, the rest stays.
+        w = started("")
+        app = w.app
+        check("the next start: both parts back, both boxes ticked", app.payload_vars["settings"].get() == text and w.text("start") == "2015" and boxes_of(app) == (True, True))
+        app.remember.settings.set(False)
+        app._put_settings("size=1000x900")
+        w.typed("start", "2016")
+        w.settle()
+        w.close()
+        check("“settings” unticked: the settings kept before stay, their size with them; the other choices kept, that box's state among them",
+              brief(kept()) == (text, "1600x1200", "2016", (False, True)), brief(kept()))
+        w = started("")
+        app = w.app
+        check("the next start: that box unticked, the settings kept before in force", boxes_of(app) == (False, True)
+              and app.payload_vars["settings"].get() == text and w.text("start") == "2016", (boxes_of(app), app.payload_vars["settings"].get()))
+
+        # "other choices" alone unticked: the reverse.
+        app.remember.settings.set(True)
+        app.remember.choices.set(False)
+        app._put_settings("")
+        w.typed("start", "2017")
+        w.settle()
+        w.close()
+        check("“other choices” unticked: the settings kept, back at their defaults here, the size with them; the start kept before stays; "
+              "that box's state kept, the other's, one of its choices, not",
+              brief(kept()) == ("", "2048x1536", "2016", (False, False)), brief(kept()))
+        w = started("")
+        app = w.app
+        check("the next start: both unticked, as kept", boxes_of(app) == (False, False) and w.text("start") == "2016", boxes_of(app))
+        before = kept()
+        app._put_settings(changed)
+        w.typed("start", "2018")
+        w.settle()
+        app._reset()
+        w.settle()
+        check("Reset leaves both boxes as they are", boxes_of(app) == (False, False), boxes_of(app))
+        w.close()
+        check("both unticked: nothing of either part, nor of the boxes, kept", {key: kept().get(key) for key in (*gui._SETTINGS_KEYS, *frontend._BOX_KEYS)}
+              == {key: before.get(key) for key in (*gui._SETTINGS_KEYS, *frontend._BOX_KEYS)}, brief(kept()))
+        w = started("")
+        w.app.remember.choices.set(True)
+        w.app.remember.settings.set(True)
+        w.typed("start", "2019")
+        w.settle()
+        w.close()
+        check("both ticked again: kept, and the file says nothing of the boxes", brief(kept())[2:] == ("2019", (True, True))
+              and not any(key in kept() for key in frontend._BOX_KEYS), brief(kept()))
+
+        # A one-off view unticks both for itself alone, and one changed by hand there is kept.
+        frontend.save_state({**kept(), "remember_settings": False})
+        w = started(f"--policy {END}")
+        check("a line naming a series: both unticked", boxes_of(w.app) == (False, False))
+        w.close()
+        check("... closed: the boxes kept as they were", brief(kept())[2:] == ("2019", (False, True)), brief(kept()))
+        w = started(f"--rem --policy -s:2012 {END}")
+        check("--rem: both ticked", boxes_of(w.app) == (True, True))
+        w.close()
+        check("... closed: the chart kept, and the boxes as they were", brief(kept())[2:] == ("2012", (False, True)), brief(kept()))
+
+        # Nothing kept yet, and the settings alone wanted: a file of the settings alone, which the next start reads with its size.
+        frontend.state_path().unlink()
+        w = started(f"-c {END}")
+        w.app.remember.choices.set(False)
+        w.app._put_settings(changed)
+        w.settle()
+        w.close()
+        check("a first run with “other choices” unticked: the settings kept alone", kept()["payloads"] == {"settings": text} and "flags" not in kept(), kept().get("payloads"))
+        w = started("")
+        payloads = w.app._snapshot()[0]
+        check("... the next start: the settings, their size, every other choice at its default", (payloads["settings"], payloads["dimensions"], payloads["start"])
+              == (text, "1600x1200", "") and w.app._snapshot()[1]["us"] and boxes_of(w.app) == (True, False), (payloads["dimensions"], payloads["start"]))
+        w.close()
+
+        # A file from before 55.3 has no word of the boxes.
+        check("an older file: both ticked", frontend.boxes_in({"version": frontend.STATE_VERSION, "payloads": {}}) == (True, True))
     finally:
         os.environ["APPDATA"] = appdata
 
@@ -2536,7 +2686,7 @@ def check_batch31(check: Check) -> None:
             first = app._current_column_width()
             check("31.1: ticked, the column's width kept with the settings", kept().get("column_width") == first,
                   (first, kept().get("column_width")))
-            app.remember.set(False)
+            set_boxes(app, False)
             app.paned.sash_place(0, first + 120, 0)
             w.pump(20)
             moved = app._current_column_width()
@@ -2545,10 +2695,10 @@ def check_batch31(check: Check) -> None:
                   "kept as it is",
                   moved == first + 120 and kept().get("column_width") is None and kept().get("geometry") == app._normal_geometry,
                   (first, moved, kept().get("column_width")))
-            app.remember.set(True)
+            set_boxes(app, True)
             app._remember()
             check("ticked again: the width shown kept", kept().get("column_width") == moved, kept().get("column_width"))
-            app.remember.set(False)
+            set_boxes(app, False)
             app.paned.sash_place(0, first, 0)
             w.pump(20)
         check("closed while unticked: the width read at the start saved, not the one saved while ticked",
@@ -2563,7 +2713,7 @@ def check_batch31(check: Check) -> None:
             started.settle()
             check("the next start: the column at the width kept", started.app._current_column_width() == moved,
                   started.app._current_column_width())
-            started.app.remember.set(False)
+            set_boxes(started.app, False)
             started.app.paned.sash_place(0, first, 0)
             started.pump(20)
             narrowed = started.app._current_column_width()
@@ -2579,7 +2729,7 @@ def check_batch31(check: Check) -> None:
     with window(f"-c {END}") as w:
         app, root = w.app, w.root
         w.pump(20)
-        top, refresh, reset, box = app._top, app.refresh_button, app.reset_button, app.remember_box
+        top, refresh, reset, box = app._top, app.refresh_button, app.reset_button, app.remember_row
         first_block = app.flows[0][1].frame
 
         def bottom(widget) -> int:
@@ -2977,7 +3127,7 @@ def check_batch39(check: Check) -> None:
 
     # What the window saves, read back: the monitors, and so the same window at the next start.
     with window("-c -s:2020", placed("900x600")) as w:
-        w.app.remember.set(True)
+        set_boxes(w.app, True)
         w.app._remember()
         state, _note, _path = frontend.load_state()
     check("the settings hold every monitor", sorted(tuple(rect) for rect in state.get("monitors", [])) == sorted(real_bounds), state.get("monitors"))
@@ -3587,7 +3737,7 @@ def check_batch512(check: Check) -> None:
             w.tick("compare-per-capita", False)
             w.tick("compare-constant", True)
             w.settle()
-            app.remember.set(True)
+            set_boxes(app, True)
             app._remember()
             state, _note, _path = frontend.load_state()
             kept = {name: state.get("flags", {}).get(name) for name in units}
@@ -4351,7 +4501,7 @@ def check_batch38(check: Check) -> None:
         choices, notes = frontend.starting_choices(config, payloads, flags, state, remembered_in)
         root = new_root(SIZE)
         opened = Window.__new__(Window)
-        opened.root, opened.app = root, gui.RatesPlotApp(root, choices, notes, state, normal_geometry=SIZE, **gui.line_start(payloads, flags))
+        opened.root, opened.app = root, gui.RatesPlotApp(root, choices, notes, state, normal_geometry=SIZE, **gui.line_start(payloads, flags, state))
         opened.settle()
         return opened
 
@@ -4372,7 +4522,7 @@ def check_batch38(check: Check) -> None:
         w = started("-c")
         app = w.app
         check("a line naming no series: from the settings remembered, the box ticked", w.text("start") == "2005" and app.flag_vars["spreads"].get()
-              and app.flag_vars["regression"].get() and app.zoom.get() == "actual" and app.remember.get() is True, app.command.get())
+              and app.flag_vars["regression"].get() and app.zoom.get() == "actual" and boxes_of(app) == (True, True), app.command.get())
         check("... with what it names laid over them", nations(app) == ["cdn"], nations(app))
         w.close()
         # 54.29: a line naming the comparison opens on its tab, whatever tab is remembered; any other line on that one.
@@ -4385,7 +4535,7 @@ def check_batch38(check: Check) -> None:
         frontend.save_state(remembered)
         w = started("--no-rem -c")
         app = w.app
-        check("--no-rem: the same settings, the box unticked", w.text("start") == "2005" and app.flag_vars["spreads"].get() and app.remember.get() is False, app.command.get())
+        check("--no-rem: the same settings, the box unticked", w.text("start") == "2005" and app.flag_vars["spreads"].get() and boxes_of(app) == (False, False), app.command.get())
         check("... and written in no line", not any("rem" in token for token in w.command_tokens()) and "rem" not in app.web_address.get().split("?")[-1], app.web_address.get())
         w.close()
         check("... closing leaves the settings as they were", kept()["payloads"]["start"] == "2005", kept()["payloads"]["start"])
@@ -4398,7 +4548,7 @@ def check_batch38(check: Check) -> None:
         check("... Canada, the U.S. and the UK, Germany remembered not", nations(app) == ["cdn", "us", "uk"], nations(app))
         check("... the start named, and every other field at Reset's", w.text("start") == "2015", w.text("start"))
         check("... the preview as Reset sets it", app.zoom.get() == "fit", app.zoom.get())
-        check("... the box unticked", app.remember.get() is False)
+        check("... the box unticked", boxes_of(app) == (False, False))
         check("... and said in the log", "starts from Reset's values" in app.log.get("1.0", "end"), app.log.get("1.0", "end")[-200:])
         check("... the command line says only what it drew", w.command_tokens() == ["--gdp", "--start:2015", "--end:" + END.split(":")[1]], w.command_tokens())
         w.close()
@@ -4411,8 +4561,8 @@ def check_batch38(check: Check) -> None:
         w = started(f"--policy -c -s:2015 {END}")
         app = w.app
         check("--policy: the policy rate alone, no yields, no right axis", app.flag_vars["policy"].get()
-              and not any(app.flag_vars[name].get() for name in ("gdp", "debt", "interest", "yield", "inflation", "mortgages")) and app.remember.get() is False, app.command.get())
-        app.remember.set(True)
+              and not any(app.flag_vars[name].get() for name in ("gdp", "debt", "interest", "yield", "inflation", "mortgages")) and boxes_of(app) == (False, False), app.command.get())
+        set_boxes(app, True)
         app._remember()
         check("the box ticked by hand: this chart kept", kept()["payloads"]["start"] == "2015" and kept()["flags"]["policy"] and not kept()["flags"]["gdp"], kept()["payloads"]["start"])
         w.close()
@@ -4420,7 +4570,7 @@ def check_batch38(check: Check) -> None:
         frontend.save_state(remembered)
         w = started(f"--rem --gdp --yield -s:2016 {END}")
         app = w.app
-        check("--rem with series named: from Reset's values, the box ticked", app.remember.get() is True and w.text("start") == "2016"
+        check("--rem with series named: from Reset's values, the box ticked", boxes_of(app) == (True, True) and w.text("start") == "2016"
               and app.flag_vars["gdp"].get() and app.flag_vars["yield"].get() and not app.flag_vars["debt"].get(), app.command.get())
         check("... written in no line", not any("rem" in token for token in w.command_tokens()), w.command_tokens())
         w.close()
@@ -4432,7 +4582,7 @@ def check_batch38(check: Check) -> None:
         app = w.app
         check("--no-policy names nothing: the settings remembered, the policy rate off, the box ticked", w.text("start") == "2005"
               and app.flag_vars["spreads"].get() and app.flag_vars["debt"].get() and app.flag_vars["yield"].get()
-              and not app.flag_vars["policy"].get() and app.remember.get() is True, app.command.get())
+              and not app.flag_vars["policy"].get() and boxes_of(app) == (True, True), app.command.get())
         w.close()
 
         # Settings kept before 9.50 (54.19), when a blank Start was the automatic one: every other field is written out in the file.
@@ -5110,6 +5260,7 @@ WINDOW_CHECKS: dict[str, Callable[[Check], None]] = {
     "not_drawn": check_not_drawn,
     "settings_files": check_settings_files,
     "remember": check_remember,
+    "batch55_3": check_batch55_3,
     "batch281": check_batch281,
     "batch282": check_batch282,
     "batch283": check_batch283,

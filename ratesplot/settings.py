@@ -1003,7 +1003,7 @@ SETTINGS_HELP = (
 )
 SETTINGS_INTRO = (
     "Each rule stands at its default until you change it: a blank box is the default, shown in grey. A change is written into the command "
-    "line and the web page's address, so a link draws the same chart for anyone; “Remember my settings” keeps it, and Reset leaves it."
+    "line and the web page's address, so a link draws the same chart for anyone; “Remember my: settings” keeps it, and Reset leaves it."
 )
 FIXED_HEADING = "Rules shown and not changed"
 FIXED_INTRO = "For anyone discussing how the program is made: each rule's value, read from the program as it runs, and the name it has there."

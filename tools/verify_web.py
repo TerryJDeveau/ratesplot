@@ -369,6 +369,33 @@ def memory(at: AppTest) -> dict | None:
     return json.loads(found[0].proto.json) if found else None
 
 
+def line_given(at: AppTest) -> str | None:
+    """The line the cookie writer was given in the page's last run, its parts together (batch 55.3); None if it was given none, or not laid out."""
+    parts = (memory(at) or {}).get("parts")
+    if parts is None or parts["choices"]["text"] is None:
+        return None
+    return " ".join(parts[part]["text"] for part in ("choices", "settings") if parts[part]["text"])
+
+
+def keeps(at: AppTest) -> tuple[bool, ...]:
+    """Which parts the cookie writer was told to keep as the visit ends: the settings, the other choices, the settings' box, the other's (batch 55.3)."""
+    parts = memory(at)["parts"]
+    return tuple(parts[part]["keep"] for part in ("settings", "choices", "settingsBox", "choicesBox"))
+
+
+def set_boxes(at: AppTest, ticked: bool) -> None:
+    """Both "Remember my" boxes ticked or unticked, and the page run."""
+    for key in web._REMEMBER:
+        box = at.checkbox(key=key)
+        box.check() if ticked else box.uncheck()
+    at.run()
+
+
+def boxes_of(at: AppTest) -> tuple[bool, bool]:
+    """The two "Remember my" boxes: "settings", "other choices"."""
+    return tuple(at.checkbox(key=key).value for key in web._REMEMBER)
+
+
 def reader_asked(at: AppTest) -> bool:
     """True if the page's last run laid out its cookie reader (batch 24.6), waiting for the browser's answer."""
     return any(element.proto.id.endswith("-reader") for element in at.get("bidi_component"))
@@ -2336,34 +2363,46 @@ def check_batch247(check: Check) -> None:
 
 
 def check_batch246(check: Check) -> None:
-    """Batch 24.6: the settings remembered in a cookie, behind "Remember my settings"; an address with a chart first (written as the visit ends since 34.2)."""
+    """Batch 24.6: the settings remembered in a cookie, behind the "Remember my" boxes; an address with a chart first (written as the visit ends since 34.2)."""
     year = 365 * 86400
 
     def told(line: str, remember: bool) -> dict:
-        """What the cookie's keeper is given on every run (batch 34.2): the last good line, marked as today's rule's (batch 38), and the box; it writes as the visit ends."""
-        return {"name": web.REMEMBER_COOKIE, "by": web.REMEMBER_BY_COOKIE, "line": web._KEPT_LINE_MARK + line if line else line, "remember": remember, "seconds": year}
+        """What the cookie's keeper is given on every run (batch 34.2) of a visit begun with both boxes ticked: the last good line, marked as today's rule's (batch 38), by its parts, and the boxes; it writes as the visit ends."""
+        return {
+            "name": web.REMEMBER_COOKIE, "by": web.REMEMBER_BY_COOKIE, "mark": "r5419", "seconds": year,
+            "words": {"settings": "--settings:", "settingsBox": "settings-box:off", "choicesBox": "choices-box:off"},
+            "parts": {
+                "choices": {"text": web._KEPT_LINE_MARK + line if line else line, "keep": remember},
+                "settings": {"text": "", "keep": remember},
+                "settingsBox": {"text": "" if remember else "settings-box:off", "keep": False},
+                "choicesBox": {"text": "" if remember else "choices-box:off", "keep": not remember},
+            },
+        }
 
-    at = new_page("-c -s:2015 --e:2026-09-01", heard=None)
+    asked = new_page("-c -s:2015 --e:2026-09-01", heard=None)
+    check("an address with a chart: the cookie asked for first, for how the boxes were left (55.3), nothing drawn", not asked.exception and reader_asked(asked) and charts_shown(asked) == 0)
+    at = new_page("-c -s:2015 --e:2026-09-01")
     check("no exception", not at.exception, at.exception)
-    box = at.checkbox(key="remember")
-    check("the box, ticked at a visit's start, in the window's words", box.value is True and box.label == frontend.REMEMBER_LABEL
-          and box.help == frontend.REMEMBER_HELP, box.label)
-    check("one line under it saying what is kept", web._REMEMBER_LINE in [caption.value for caption in at.sidebar.caption])
-    check("an address with a chart: drawn at once, the cookie not asked for", charts_shown(at) == 1 and not reader_asked(at))
+    boxes = [at.checkbox(key=key) for key in web._REMEMBER]
+    check("the boxes, ticked at a visit's start, in the window's words", boxes_of(at) == (True, True) and tuple(box.label for box in boxes) == frontend.REMEMBER_LABELS
+          and tuple(box.help for box in boxes) == frontend.REMEMBER_HELPS and "Remember my:" in [text.value for text in at.sidebar.markdown], [box.label for box in boxes])
+    check("one line under them saying what is kept", web._REMEMBER_LINE in [caption.value for caption in at.sidebar.caption])
+    check("an address with a chart: drawn once the cookie is known", charts_shown(at) == 1 and not reader_asked(at))
     kept = memory(at)
     check("the chart drawn given to the keeper, ticked: the address's line, for a year",
           kept == told(address(at), True) and address(at) == "--C --start:2015 --end:2026-09-01", kept)
-    at.checkbox(key="remember").uncheck().run()
+    set_boxes(at, False)
     check("unticked: the keeper told so, nothing drawn again", memory(at) == told(address(at), False) and charts_shown(at) == 1
           and not at.exception, memory(at))
     at.checkbox(key="flag:spreads").check().run()
     check("a chart drawn while unticked: given with the box unticked; the address follows it",
           memory(at) == told(address(at), False) and "--spreads" in address(at), memory(at))
-    at.checkbox(key="remember").check().run()
+    set_boxes(at, True)
     check("ticked again: the chart shown given, ticked", memory(at) == told(address(at), True), memory(at))
     script = web._MEMORY_JS
     check("the writer encodes the line, writes only a change, and removes the cookie for the defaults' empty line",
-          "encodeURIComponent(memory.line)" in script and "if (now.value !== value) write(name, value)" in script and "max-age=0" in script)
+          "encodeURIComponent(line)" in script and "if (now.value !== value) write(name, value)" in script and "max-age=0" in script
+          and "line === mark ? null" in script)
     reader = web._READER_JS
     check("the reader sends the cookie's value once, \"\" for none or where cookies are refused",
           'setTriggerValue("line", value)' in reader and "catch (error)" in reader and reader.count("setTriggerValue(") == 1)
@@ -2376,6 +2415,9 @@ def check_batch246(check: Check) -> None:
           and any("Looking for the settings remembered" in caption.value for caption in waiting.caption)
           and ("ready" not in waiting.session_state or not waiting.session_state["ready"]),
           [caption.value for caption in waiting.caption])
+    check("the boxes' own words no part of the line, and read apart", [(web.remembered_line(urllib.parse.quote(line)), tuple(web.remembered_boxes(urllib.parse.quote(line)))) for line in
+          ("r5419 --C settings-box:off", "r5419 choices-box:off", "r5419 --settings:size=1600x1200 settings-box:off choices-box:off", "r5419 --C", "")]
+          == [("--C", (False, True)), ("", (True, False)), ("--settings:size=1600x1200", (False, False)), ("--C", (True, True)), ("", (True, True))])
     waiting.session_state["heard"] = urllib.parse.quote(web._KEPT_LINE_MARK + "-u -s:2010 --e:2026-09-01")
     waiting.run()
     check("its answer: the visit starts from it", address(waiting) == "--U --start:2010 --end:2026-09-01" and charts_shown(waiting) == 1,
@@ -2391,7 +2433,7 @@ def check_batch246(check: Check) -> None:
           (address(bare), [w.value for w in bare.warning]))
     shared = new_page("-c -s:2015 --e:2026-09-01", heard=kept_line)
     check("an address with a chart wins over them, so a shared link draws what it says",
-          address(shared) == "--C --start:2015 --end:2026-09-01" and (memory(shared) or {}).get("line") == web._KEPT_LINE_MARK + address(shared), address(shared))
+          address(shared) == "--C --start:2015 --end:2026-09-01" and line_given(shared) == web._KEPT_LINE_MARK + address(shared), address(shared))
     bad = new_page("pizza", heard=kept_line)
     warnings = [w.value for w in bad.warning]
     check("an address that cannot be read: reported, and the settings remembered drawn",
@@ -2403,7 +2445,7 @@ def check_batch246(check: Check) -> None:
     check("Reset while ticked: the defaults given, their empty line removing the cookie as the visit ends",
           address(reset) == "" and memory(reset) == told("", True), memory(reset))
     unticked = new_page(heard=both)
-    unticked.checkbox(key="remember").uncheck().run()
+    set_boxes(unticked, False)
     button(unticked, "Reset").click().run()
     check("Reset while unticked: given with the box unticked, so the settings remembered survive it",
           address(unticked) == "" and memory(unticked) == told("", False), memory(unticked))
@@ -2411,7 +2453,57 @@ def check_batch246(check: Check) -> None:
     warnings = [w.value for w in spoilt.warning]
     check("settings remembered that cannot be read: reported, and the defaults drawn (whose drawing removes the cookie)",
           any("--pizza: not an option" in w and "remembered from your last visit could not be used" in w for w in warnings)
-          and charts_shown(spoilt) == 3 and (memory(spoilt) or {}).get("line") == "", warnings)
+          and charts_shown(spoilt) == 3 and line_given(spoilt) == "", warnings)
+
+
+def check_batch55_3(check: Check) -> None:
+    """Batch 55.3: "Remember my: settings, other choices": what the cookie's keeper is told of each part, and how the boxes start (AppTest runs no script: the keeper's own work was checked in Chrome)."""
+    settings = "--settings:segment-months=100"
+
+    def quoted(line: str) -> str:
+        return urllib.parse.quote(line)
+
+    at = new_page(f"-c -s:2015 --e:2026-09-01 {settings}")
+    parts = memory(at)["parts"]
+    check("the line in its two parts, the settings apart", not at.exception and parts["settings"]["text"] == settings
+          and parts["choices"]["text"] == "r5419 --C --start:2015 --end:2026-09-01" and keeps(at) == (True, True, False, False), parts)
+    alone = web._keeper_data(f"r5419 {settings}", frontend.Boxes(), frontend.Boxes())["parts"]
+    check("the settings alone changed: the other choices given as nothing, not as their mark", (alone["choices"]["text"], alone["settings"]["text"]) == ("", settings), alone)
+    at.checkbox(key=web._REMEMBER.settings).uncheck().run()
+    check("“settings” unticked: the other choices still kept, and that box's state with them", keeps(at) == (False, True, True, False)
+          and memory(at)["parts"]["settingsBox"]["text"] == "settings-box:off" and sidebar_keeper(at)["remember"] is True, memory(at)["parts"])
+    at.checkbox(key=web._REMEMBER.choices).uncheck().run()
+    check("both unticked: neither kept, nor the settings' box's state, one of the other choices; that the other is unticked is", keeps(at) == (False, False, False, True)
+          and memory(at)["parts"]["choicesBox"]["text"] == "choices-box:off" and sidebar_keeper(at)["remember"] is False, memory(at)["parts"])
+    at.checkbox(key=web._REMEMBER.settings).check().run()
+    check("“other choices” alone unticked: the settings kept", keeps(at) == (True, False, False, True), keeps(at))
+    at.checkbox(key=web._REMEMBER.choices).check().run()
+    check("both ticked again, as the visit began: no word of the boxes to keep, what a hidden tab wrote of them put back", keeps(at) == (True, True, False, False), keeps(at))
+
+    # How they start: as this browser kept them, but for a link that names a series.
+    line = "--C --start:2015 --end:2026-09-01"
+    for name, address_line, heard, expected in (
+        ("the bare address, the settings' box kept unticked", None, f"r5419 {line} settings-box:off", (False, True)),
+        ("the bare address, the other's", None, f"r5419 {line} choices-box:off", (True, False)),
+        ("nothing kept but both unticked: the defaults", None, "r5419 settings-box:off choices-box:off", (False, False)),
+        ("an address naming no series", line, "r5419 --U settings-box:off", (False, True)),
+        ("?chart=, the defaults' link", "", "r5419 --U choices-box:off", (True, False)),
+        ("a link naming a series, another chart kept", f"--policy {line}", "r5419 --U", (False, False)),
+        ("a reload of one's own chart", f"--policy {line} {settings}", f"r5419 --policy {line} {settings}", (True, True)),
+        ("... its settings not being kept", f"--policy {line} {settings}", f"r5419 --policy {line} settings-box:off", (False, True)),
+        ("... its other choices not being kept", f"--policy {line} {settings}", f"r5419 --U {settings} choices-box:off", (True, False)),
+        ("a link to one's own chart with other settings", f"--policy {line} {settings}", f"r5419 --policy {line}", (False, True)),
+        ("--rem, over what is kept", f"--rem {line}", "r5419 --U settings-box:off choices-box:off", (True, True)),
+        ("--no-rem", f"--no-rem {line}", "r5419 --U", (False, False)),
+    ):
+        page = new_page(address_line, heard=quoted(heard))
+        check(f"{name}: {expected}", not page.exception and boxes_of(page) == expected and keeps(page) == (*expected, False, False), (boxes_of(page), keeps(page)))
+    page = new_page(None, heard=quoted(f"r5419 {line} {settings} settings-box:off"))
+    check("the bare address: both parts drawn from what is kept, whatever the boxes say", f"{settings}" in address(page) and "--C" in address(page), address(page))
+    button(page, "Reset").click().run()
+    check("Reset leaves the boxes as they are", boxes_of(page) == (False, True), boxes_of(page))
+    page = new_page(None, heard=quoted("r5419 settings-box:off"))
+    check("a line of a box's word alone: the defaults drawn, nothing said to be wrong", address(page) == "" and not page.warning and boxes_of(page) == (False, True), address(page))
 
 
 def check_batch281(check: Check) -> None:
@@ -2746,10 +2838,10 @@ def check_batch31(check: Check) -> None:
     wider = {"widerKey": "ratesplotSidebarWidth", "streamlitWidest": 600, "streamlitShare": 0.9, "minCharts": 300}
     check("31.1: the sidebar width's keeper laid out, told the box is ticked",
           sidebar_keeper(at) == {"remember": True, "key": "sidebarWidth", **wider}, sidebar_keeper(at))
-    at.checkbox(key="remember").uncheck().run()
+    set_boxes(at, False)
     check("the box unticked: the keeper told so, nothing drawn", not at.exception
           and sidebar_keeper(at) == {"remember": False, "key": "sidebarWidth", **wider}, sidebar_keeper(at))
-    at.checkbox(key="remember").check().run()
+    set_boxes(at, True)
     check("ticked again: told so", sidebar_keeper(at) == {"remember": True, "key": "sidebarWidth", **wider}, sidebar_keeper(at))
     check("the line under the box names the width", any("sidebar's width" in caption.value for caption in at.sidebar.caption))
     rules = [element.proto.body for element in at.get("html") if "stSidebar" in element.proto.body]
@@ -2815,7 +2907,7 @@ def check_batch34(check: Check) -> None:
     at.text_input(key="value:start").input("nonsense").run()
     kept = memory(at)
     check("34.2: a field that stops the drawing: the keeper still given the last good chart's line",
-          not at.exception and at.error and kept is not None and kept["line"] == web._KEPT_LINE_MARK + good and kept["remember"] is True, kept)
+          not at.exception and at.error and kept is not None and line_given(at) == web._KEPT_LINE_MARK + good and keeps(at)[:2] == (True, True), kept)
     real = web._draw
     try:
         web._draw = lambda config, tokens, job=None: replace(real(config, tokens, job), error="a drawing made to fail")
@@ -2823,26 +2915,27 @@ def check_batch34(check: Check) -> None:
     finally:
         web._draw = real
     check("… and a visit whose only drawing failed: laid out, given none, so nothing is written",
-          (memory(failed) or {}).get("line", "x") is None and failed.session_state[web._DRAWING].error is not None, memory(failed))
+          memory(failed) is not None and line_given(failed) is None and failed.session_state[web._DRAWING].error is not None, memory(failed))
     at = new_page("-c -s:2001 --e:2019")
     for curve in ("yield", "policy", "inflation", "mortgages"):
         at.checkbox(key="flag:" + curve).uncheck().run()
     empty = at.session_state[web._DRAWING]
     check("a chart with no curve (\"no series selected\"): drawn, the keeper given none, so the line before stays",
-          not at.exception and empty.error is None and "--no-yield" in address(at) and (memory(at) or {}).get("line", "x") is None
+          not at.exception and empty.error is None and "--no-yield" in address(at) and memory(at) is not None and line_given(at) is None
           and web.kept_line(empty) is None, (address(at), memory(at)))
     at.checkbox(key="flag:debt").check().run()
-    check("… and a curve ticked again: its line given", (memory(at) or {}).get("line") == web._KEPT_LINE_MARK + address(at) and "--debt" in address(at),
+    check("… and a curve ticked again: its line given", line_given(at) == web._KEPT_LINE_MARK + address(at) and "--debt" in address(at),
           memory(at))
     script = web._MEMORY_JS
     check("the script acts when the page is hidden or left, never on a run", 'addEventListener("pagehide", memory.leave)' in script
           and 'document.visibilityState === "hidden"' in script and script.count("memory.leave()") == 1
           and "if (memory.leave !== undefined) return;" in script, good)
-    check("it puts back what was there only while its own mark and write are there; the mark a cookie of its own",
-          "now.by === memory.mark && now.value === memory.written" in script and "write(by, memory.before.by)" in script
+    check("it puts back what was there of a part only while its own mark and write are there; the mark a cookie of its own",
+          "last && own.written !== undefined && held[part] === own.written" in script and "const last = now.by === memory.mark;" in script
+          and "const marked = writes ? memory.mark : memory.before;" in script
           and web.REMEMBER_BY_COOKIE != web.REMEMBER_COOKIE and web.REMEMBER_BY_COOKIE.startswith(web.REMEMBER_COOKIE))
-    check("the box's ⓘ and the line under it say the box as you leave decides",
-          "as you leave" in frontend.REMEMBER_HELP and "as you leave the page" in web._REMEMBER_LINE)
+    check("the boxes' ⓘ and the line under them say the box as you leave decides",
+          all("as you leave" in tip for tip in frontend.REMEMBER_HELPS) and "as you leave the page" in web._REMEMBER_LINE)
 
 
 def check_start_stopped(check: Check) -> None:
@@ -2874,7 +2967,7 @@ def check_start_stopped(check: Check) -> None:
         at = new_page(chart)
     finally:
         web._config_for = real
-    sent = {key: at.checkbox(key=key).proto.set_value for key in ("flag:cdn", "flag:regression", "flag:gdp", "remember")}
+    sent = {key: at.checkbox(key=key).proto.set_value for key in ("flag:cdn", "flag:regression", "flag:gdp", *web._REMEMBER)}
     check("stopped after the load: the next run loads them again, each box sent to the browser with its value, ticked",
           not at.exception and len(calls) >= 2 and all(sent.values()) and at.checkbox(key="flag:cdn").value
           and at.checkbox(key="flag:regression").value and at.session_state["ready"] and "--regression" in address(at), (sent, address(at)))
@@ -3449,7 +3542,10 @@ def check_batch38(check: Check) -> None:
     chart = "-c -s:2015 --e:2026-09-01"
 
     def box(at: AppTest) -> bool:
-        return at.checkbox(key="remember").value
+        """The two boxes, which stand alike here (``check_batch55_3`` has them apart)."""
+        settings, choices = boxes_of(at)
+        assert settings == choices
+        return choices
 
     factory = ["yield", "policy", "inflation", "mortgages"]  # the series drawn by default (54.19)
 
@@ -3457,16 +3553,16 @@ def check_batch38(check: Check) -> None:
         return [name for name in ("gdp", "debt", "interest", *factory) if at.checkbox(key=f"flag:{name}").value]
 
     at = new_page(chart)
-    check("an address naming no series: the box ticked, the cookie not asked for, the factory settings' series", not at.exception and box(at) and curves(at) == factory
+    check("an address naming no series: the boxes ticked, the factory settings' series", not at.exception and box(at) and curves(at) == factory
           and not reader_asked(at), (curves(at), address(at)))
     at = new_page(f"--no-rem {chart}")
     check("--no-rem: the box unticked, the same chart, no word of it in the address", not at.exception and not box(at) and curves(at) == factory
-          and "rem" not in address(at) and memory(at)["remember"] is False, address(at))
+          and "rem" not in address(at) and keeps(at)[:2] == (False, False), address(at))
 
     named = f"--policy {chart}"
     at = new_page(named)
     check("an address naming a series, nothing remembered here: the policy rate alone, the box unticked", not at.exception and curves(at) == ["policy"] and not box(at)
-          and charts_shown(at) == 1 and memory(at)["remember"] is False, (curves(at), box(at)))
+          and charts_shown(at) == 1 and keeps(at)[:2] == (False, False), (curves(at), box(at)))
     written = address(at)
     check("... the address writes it short", written == "--C --policy --start:2015 --end:2026-09-01", written)
     at = new_page(named, heard=None)
@@ -3481,7 +3577,7 @@ def check_batch38(check: Check) -> None:
     own = urllib.parse.quote(web._KEPT_LINE_MARK + written)
     at = new_page(written, heard=own)
     check("a reload, the address the line this browser just kept: the box stays ticked", not at.exception and box(at) and curves(at) == ["policy"]
-          and memory(at)["remember"] is True, (box(at), address(at)))
+          and keeps(at)[:2] == (True, True), (box(at), address(at)))
     at = new_page(f"{web.NO_VERSION_TOKEN} {written}", heard=own)
     check("... and with --no-ver in the address, which the cookie never keeps", not at.exception and box(at) and web.NO_VERSION_TOKEN in address(at), address(at))
 
@@ -3497,7 +3593,7 @@ def check_batch38(check: Check) -> None:
     written = address(at)
     check("GDP ticked on the page beside the factory settings' four: the address names all five", not at.exception
           and written == "--C --gdp --yield --policy --inflation --mortgages --start:2015 --end:2026-09-01", written)
-    check("... and the keeper keeps it, marked", memory(at)["line"] == web._KEPT_LINE_MARK + written, memory(at))
+    check("... and the keeper keeps it, marked", line_given(at) == web._KEPT_LINE_MARK + written, memory(at))
     again = new_page(written)
     check("... which draws the same five", not again.exception and curves(again) == ["gdp", *factory], curves(again))
 
@@ -3515,7 +3611,7 @@ def check_batch38(check: Check) -> None:
         at = new_page(None, heard=urllib.parse.quote(kept))
         check(f"a cookie from before batch 38, {kept[:40]}: draws what it drew, the box ticked", not at.exception and curves(at) == drawn_then and box(at) and charts_shown(at) == 1,
               (curves(at), [warning.value for warning in at.warning]))
-        check("... and the next line kept has the mark", memory(at)["line"].startswith(web._KEPT_LINE_MARK), memory(at)["line"])
+        check("... and the next line kept has the mark", line_given(at).startswith(web._KEPT_LINE_MARK), line_given(at))
     # A line kept from batch 38 to 9.49, its mark the former: it draws what it drew under the former defaults (54.19).
     four, former_terms = ["gdp", "debt", "interest", "yield"], ["1m", "3m", "1y", "3y", "10y", "30y", "r30"]
     dates = "--start:2015 --end:2026-09-01"
@@ -3530,7 +3626,7 @@ def check_batch38(check: Check) -> None:
               not at.exception and curves(at) == drawn_then and terms in (None, ticked) and charts_shown(at) == charts and box(at)
               and not at.checkbox(key="flag:label").value and at.text_input(key="value:start").value == start,
               (curves(at), ticked, charts_shown(at), at.text_input(key="value:start").value))
-        check("... and the next line kept has today's mark", memory(at)["line"].startswith(web._KEPT_LINE_MARK), memory(at)["line"])
+        check("... and the next line kept has today's mark", line_given(at).startswith(web._KEPT_LINE_MARK), line_given(at))
     at = new_page(None, heard=urllib.parse.quote(web._KEPT_LINE_MARK + "--C --policy --start:2015 --end:2026-09-01"))
     check("a cookie since: as it says, the policy rate alone, the box ticked", not at.exception and curves(at) == ["policy"] and box(at), curves(at))
     check("remembered_line: nothing is nothing; what is not text is nothing", web.remembered_line("") == "" and web.remembered_line(None) == "")
@@ -4032,7 +4128,7 @@ PAGE_CHECKS = (
     check_address_and_rules, check_bad_addresses, check_view_buttons, check_calendars, check_size_boxes, check_choice_boxes,
     check_nation_sections, check_uk, check_de, check_fr, check_es, check_none_lists, check_greyed, check_wrong_fields, check_layout,
     check_batch15, check_batch9, check_batch94, check_batch17, check_batch91, check_batch95, check_batch104, check_batch105,
-    check_batch18, check_batch11, check_batch54_tab, check_batch112, check_batch113, check_batch117, check_batch247, check_batch246,
+    check_batch18, check_batch11, check_batch54_tab, check_batch112, check_batch113, check_batch117, check_batch247, check_batch246, check_batch55_3,
     check_batch281, check_batch28s2, check_batch283, check_batch284, check_batch291, check_batch292, check_batch293,
     check_batch31, check_batch324, check_batch34, check_batch30, check_line_help, check_start_stopped, check_batch134,
     check_batch135, check_batch133, check_batch35, check_front_first, check_wait_colour, check_batch37, check_batch38, check_batch262,

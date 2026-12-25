@@ -37,12 +37,12 @@ Controls
     copies its value to every nation's box and keeps them alike while
     ticked (batch 18, ``frontend.settled_all_ticks``). The controls scroll when the
     window is too short for them. Above them, under the version, Refresh,
-    Reset and "Remember my settings", where the page has them (batch 31.2);
+    Reset and the two "Remember my" boxes, where the page has them (batch 31.2);
     under them Export chart and Save log file (the log's button under the
     other when the column is narrow). Neither bar scrolls, so what is in them
     is always in sight. A handle between the
     controls and the charts sets the column's width, remembered while
-    "Remember my settings" is ticked (batch 31.1); each block lays its
+    "other choices" is ticked (batch 31.1); each block lays its
     controls out in as many columns as fit (``_Flow``): two at the default
     width, one when narrow, each row
     filled before the next, so four boxes go three and one where three fit.
@@ -57,13 +57,15 @@ Remembered settings
     first run in a new command window starts from the file written last. Options given on the command line override the remembered ones
     they name: a value option individually; the curves, the countries or the
     measure each as a group, because naming one curve on the command line
-    means "only this one". "Remember my settings" under Reset (batch 24.6),
-    ticked at the start unless the command line names a series or says
-    --no-rem (batch 38): unticked, the choices, the preview mode, the tab
-    and the column's width (batch 31.1) read at the start are saved, so the
-    box unticked as the window closes leaves what was remembered as it was,
-    whatever was saved while it was ticked (batch 34.2); the window's size
-    and place and the save folder are remembered whatever it says.
+    means "only this one". Two boxes under Reset, "Remember my: settings,
+    other choices" (one from batch 24.6 to 55.3), start as they were left,
+    ticked at first, but unticked where the command line names a series or
+    says --no-rem (batch 38). "settings" governs what is changed inside
+    Settings; "other choices" the choices, the preview mode, the tab and the
+    column's width (batch 31.1). Unticked, its part as read at the start is
+    saved, so a box unticked as the window closes leaves what was remembered
+    as it was, whatever was saved while it was ticked (batch 34.2); the
+    window's size and place and the save folder are remembered whatever they say.
 
 Zoom and pan
     The mouse edits the same fields a user would type in, so the fields remain
@@ -176,14 +178,20 @@ from .frontend import (
     NATION_OPTIONS,
     DATES_TOPIC,
     REFRESH_HELP,
-    REMEMBER_HELP,
-    REMEMBER_LABEL,
+    REMEMBER_HELPS,
+    REMEMBER_LABELS,
+    REMEMBER_TITLE,
     RESET_HELP,
     SELECTED_EDGE,
     SELECTED_GROUND,
     STATE_VERSION,
     TAB_TITLES,
     UNZOOM_HELP,
+    Boxes,
+    boxes_at_start,
+    boxes_in,
+    boxes_said,
+    boxes_to_keep,
     WEB_PAGE_HELP,
     WEB_PAGE_LABEL,
     WEB_PAGE_TOPIC,
@@ -237,7 +245,6 @@ from .frontend import (
     png_bytes,
     problem_text,
     reset_changes_nothing,
-    remember_at_start,
     reset_choices,
     save_state,
     saved_export_name,
@@ -368,17 +375,18 @@ _WAIT_GAP_PX = 10
 _NOTE_WRAP_PX = 150
 # Terry's wording, 2026-10-08: "Drag pointer", "right/middle click", bars between.
 _ZOOM_HINT = "Drag pointer: zoom to box | right/middle click-drag: pan | Ctrl+wheel: zoom dates"
-# What "Remember my settings" (batch 24.6) governs in the remembered state:
+# What the two "Remember my" boxes (batches 24.6 and 55.3) govern in the remembered
+# state: the settings' text among the payloads is the one's, the rest the other's,
 # the chart's choices, the preview's, and the column's width (batch 31.1;
 # Terry, 2026-10-28: "The default width of the main option panel ... is
 # remembered for next time even with "Remember my settings" turned off.
-# Probably should not be"). With the box unticked these are left as they
+# Probably should not be"). With a box unticked its part is left as it
 # were; the rest (the window's size and place, whether it is maximized and
 # on which monitor, the save folder) is kept whatever the box says (Terry,
 # decision 74: "Other things that are presently remembered even with the
 # option off are ok").
 _SETTINGS_KEYS = ("payloads", "flags", "zoom", "tab", "keep_ratio", "column_width")
-_REMEMBER_TIP = f"{REMEMBER_HELP} The window's size and place and the save folder are kept either way."
+_REMEMBER_TIPS = Boxes(REMEMBER_HELPS.settings, f"{REMEMBER_HELPS.choices} The window's size and place and the save folder are kept either way.")
 # The tips of the window's buttons that the page has no match for (batch
 # 31.6; the others are the page's, from ``frontend``).
 _FIT_TIP = "Each chart scaled to fill its tab, keeping its shape."
@@ -1356,7 +1364,7 @@ class RatesPlotApp:
         notes: list[str] | None = None,
         state: dict | None = None,
         normal_geometry: str | None = None,
-        remember: bool = True,
+        remember: Boxes | None = None,
         from_reset: bool = False,
         on_compare: bool = False,
     ) -> None:
@@ -1435,11 +1443,13 @@ class RatesPlotApp:
         # Started with --no-ver (batch 37.2), which no control shows: kept to the
         # window's closing, through Reset and Back, in what it draws and writes.
         self._no_version = choices[1].get("version") is False
-        # "Remember my settings" (batch 24.6): as the command line leaves it at
-        # the start (batch 38, ``frontend.remember_at_start``), its off state
-        # never saved; and the settings read at the start, which the box
-        # unticked puts back (``_remember``, batch 34.2).
-        self.remember = tk.BooleanVar(self.root, value=remember)
+        # The two "Remember my" boxes (batches 24.6 and 55.3): as they were
+        # kept, or as the command line leaves them at the start (batch 38,
+        # ``frontend.boxes_at_start``); and the settings read at the start,
+        # of which a box unticked puts its part back (``_remember``, batch 34.2).
+        self._boxes_kept = boxes_in(state)
+        self._boxes_at_start = self._boxes_kept if remember is None else remember
+        self.remember = Boxes(*(tk.BooleanVar(self.root, value=ticked) for ticked in self._boxes_at_start))
         self._settings_at_start = {key: state[key] for key in _SETTINGS_KEYS if key in state}
         self.images: dict[str, Image.Image] = {}
         self.photos: dict[str, ImageTk.PhotoImage] = {}  # Tk shows an image only while a reference exists
@@ -1483,8 +1493,8 @@ class RatesPlotApp:
         self._ticked_nation: str | None = None
         self.rendering_choices: Choices | None = None
         self.drawn_choices: Choices | None = None
-        # The choices of the last drawing with a curve, which "Remember my
-        # settings" saves: a chart with no curve is not remembered, as on the
+        # The choices of the last drawing with a curve, which the "Remember
+        # my" boxes save: a chart with no curve is not remembered, as on the
         # page (``web.kept_line``; Terry, 2026-11-03).
         self.kept_choices: Choices | None = None
         self._text_after_id: str | None = None
@@ -1556,7 +1566,7 @@ class RatesPlotApp:
         # The control column and the charts side by side, with a handle
         # between them that sets the column's width (Terry, 2026-10-08: "The
         # ability to adjust the horizontal width of the main options pane").
-        # The width is remembered while "Remember my settings" is ticked (``_remember``, batch 31.1).
+        # The width is remembered while "other choices" is ticked (``_remember``, batch 31.1).
         background = ttk.Style(self.root).lookup("TFrame", "background") or None
         self.paned = tk.PanedWindow(
             self.root,
@@ -1664,8 +1674,8 @@ class RatesPlotApp:
         The bars above and under it do not scroll, so what is in them is
         always in sight however many controls there are (Terry, 2026-10-06;
         batch 1 added a panel, and the buttons fell below the fold at
-        1728x972). Above: the version, then Refresh, Reset and "Remember my
-        settings", where the page has them, first in its sidebar (batch 31.2;
+        1728x972). Above: the version, then Refresh, Reset and the "Remember
+        my" boxes, where the page has them, first in its sidebar (batch 31.2;
         Terry, 2026-10-28: "They should be in the same place. I think the web
         version has them in the better place"). Under: Export chart and Save
         log file (batch 15; Refresh was there too until batch 31.2). The
@@ -2104,7 +2114,7 @@ class RatesPlotApp:
         head.bind("<Configure>", lambda _event: self._arrange_wait(), add="+")
 
     def _build_actions(self, top: ttk.Frame, panel: ttk.Frame, pinned: ttk.Frame) -> None:
-        """Refresh, Reset and "Remember my settings" in the ``top`` bar; the Preview panel in the column; Export chart and Save log file in the ``pinned`` bar."""
+        """Refresh, Reset, Settings and the two "Remember my" boxes in the ``top`` bar; the Preview panel in the column; Export chart and Save log file in the ``pinned`` bar."""
         preview = ttk.LabelFrame(panel, text="Preview", padding=(8, 4))
         preview.pack(fill="x", pady=(0, 6))
         self._preview, self._pinned = preview, pinned
@@ -2141,7 +2151,7 @@ class RatesPlotApp:
 
         # Above the controls, under the version, as first in the page's
         # sidebar (batch 31.2): Refresh and Reset side by side, as wide as
-        # each other, and "Remember my settings" under them; between, the
+        # each other, and the two "Remember my" boxes under them; between, the
         # program's own rules, with its ⓘ (batch 55).
         self._top = top
         buttons = ttk.Frame(top)
@@ -2153,9 +2163,15 @@ class RatesPlotApp:
         self.reset_button = ttk.Button(buttons, text="Reset to defaults", command=self._reset)
         self.reset_button.grid(row=0, column=1, sticky="ew", padx=1, pady=1)
         _Tooltip(self.reset_button, RESET_HELP)
-        self.remember_box = ttk.Checkbutton(buttons, text=REMEMBER_LABEL, variable=self.remember)
-        self.remember_box.grid(row=2, column=0, columnspan=2, sticky="w", padx=1, pady=(2, 0))
-        _Tooltip(self.remember_box, _REMEMBER_TIP)
+        self.remember_row = ttk.Frame(buttons)
+        self.remember_row.grid(row=2, column=0, columnspan=2, sticky="w", padx=1, pady=(2, 0))
+        ttk.Label(self.remember_row, text=REMEMBER_TITLE).pack(side="left", padx=(0, 4))
+        self.remember_boxes = Boxes(*(
+            ttk.Checkbutton(self.remember_row, text=label, variable=ticked) for label, ticked in zip(REMEMBER_LABELS, self.remember)
+        ))
+        for box, tip in zip(self.remember_boxes, _REMEMBER_TIPS):
+            box.pack(side="left", padx=(0, 4))
+            _Tooltip(box, tip)
         option = by_name(SETTINGS_OPTION)
         row = ttk.Frame(buttons)
         row.grid(row=1, column=0, columnspan=2, sticky="ew", padx=1, pady=1)
@@ -3878,13 +3894,15 @@ class RatesPlotApp:
     def _remember(self) -> None:
         """Save the last drawn choices and the window layout for the next session, after each drawing and on closing.
 
-        "Remember my settings" (batch 24.6) governs the choices, the preview's
-        settings and the column's width (batch 31.1; ``_SETTINGS_KEYS``):
-        ticked, they are saved as they are now; unticked, those read at the
-        start are saved, so the box unticked as the window closes leaves what
-        was remembered as it was before, whatever was saved meanwhile (batch
-        34.2; Terry, decision 93; each command window has its own file). The
-        rest of the layout is saved as it is now.
+        Of ``_SETTINGS_KEYS``, "settings" governs what is changed inside
+        Settings, one text among the payloads, and "other choices" the rest: the
+        chart's choices, the preview's settings and the column's width (batches
+        24.6, 31.1 and 55.3). Ticked, a box's part is saved as it is now;
+        unticked, as it was read at the start, so a box unticked as the window
+        closes leaves what was remembered of its part as it was before,
+        whatever was saved meanwhile (batch 34.2; Terry, decision 93; each
+        command window has its own file). The boxes' own states are saved by
+        ``frontend.boxes_to_keep``, and the rest of the layout as it is now.
 
         Ticked, the chart's choices saved are the last drawing's that drew a
         curve, or those read at the start while none has: a chart with no
@@ -3893,8 +3911,9 @@ class RatesPlotApp:
         """
         if self.drawn_choices is None:
             return
-        settings = self._settings_at_start
-        if self.remember.get():
+        boxes = Boxes(*(box.get() for box in self.remember))
+        settings = at_start = self._settings_at_start
+        if boxes.choices:
             if self.kept_choices is not None:
                 payloads, flags = self.kept_choices
             else:
@@ -3919,11 +3938,17 @@ class RatesPlotApp:
                 "keep_ratio": {name: editor.keep_ratio.get() for name, editor in self.size_editors.items()},
                 "column_width": self._current_column_width(),
             }
+        # What is changed inside Settings, by its own box; a size that stood at the one's default goes to the other's.
+        shown = self.kept_choices[0] if boxes.settings and self.kept_choices is not None else at_start.get("payloads", {})
+        payloads = settings.get("payloads", {})
+        if payloads.get(SETTINGS_OPTION, "") != shown.get(SETTINGS_OPTION, ""):
+            settings = {**settings, "payloads": with_settings(payloads, shown.get(SETTINGS_OPTION, ""))}
         geometry = self._normal_geometry or self.root.geometry()
         error = save_state(
             {
                 "version": STATE_VERSION,
                 **settings,
+                **boxes_said(boxes_to_keep(boxes, self._boxes_at_start, self._boxes_kept)),
                 # The size and place before maximizing, and whether it is maximized.
                 "geometry": geometry,
                 "maximized": self._maximized,
@@ -4161,10 +4186,10 @@ def _initial_geometry(root: tk.Tk, state: dict) -> str:
     return f"{round(screen_width * _SCREEN_FRACTION)}x{round(screen_height * _SCREEN_FRACTION)}+20+20"
 
 
-def line_start(cli_payloads: dict[str, str], cli_flags: dict[str, bool]) -> dict[str, bool]:
-    """What a command line says of the window's start beyond its choices: the box, whether the preview starts at Reset's settings (batch 38), and whether it names the comparison, whose tab is then in front (54.29)."""
+def line_start(cli_payloads: dict[str, str], cli_flags: dict[str, bool], state: dict) -> dict[str, bool | Boxes]:
+    """What a command line says of the window's start beyond its choices: the "Remember my" boxes, else as ``state`` kept them; whether the preview starts at Reset's settings (batch 38); and whether it names the comparison, whose tab is then in front (54.29)."""
     return {
-        "remember": remember_at_start(cli_payloads, cli_flags),
+        "remember": boxes_at_start(cli_payloads, cli_flags, boxes_in(state)),
         "from_reset": bool(series_named(cli_payloads, cli_flags)),
         "on_compare": cli_flags.get("compare", "compare-measure" in cli_payloads),
     }
@@ -4199,7 +4224,7 @@ def run_gui(
     if state.get("maximized") is True:
         # Maximized on the monitor its remembered size and place are on.
         root.state("zoomed")
-    app = RatesPlotApp(root, choices, notes, state, normal_geometry=geometry, **line_start(cli_payloads, cli_flags))
+    app = RatesPlotApp(root, choices, notes, state, normal_geometry=geometry, **line_start(cli_payloads, cli_flags, state))
     app.wheel_takes_keyboard = True
     # Once it is shown (the first idle maps it), the keyboard goes back (batch 31.9).
     root.after_idle(lambda: root.after(_HAND_BACK_MS, lambda: _hand_keyboard_back(root, previous)))
