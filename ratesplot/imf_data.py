@@ -1,10 +1,10 @@
-"""The IMF's data service (batch 14.3): the consumer prices, national accounts, government finance and balance of payments of the nations read there, a series by its key: Japan's (``jp_data``, decision 188), South Korea's (``kr_data``, decision 260), India's (``in_data``, decision 264), China's (``cn_data``, decision 271) and Mexico's (``mx_data``).
+"""The IMF's data service (batch 14.3): the consumer prices, national accounts, government finance and balance of payments of the nations read there, a series by its key: Japan's (``jp_data``, decision 188), South Korea's (``kr_data``, decision 260), India's (``in_data``, decision 264), China's (``cn_data``, decision 271), Mexico's (``mx_data``) and South Africa's (``za_data``).
 
 SDMX 2.1, no key (``config.IMF_SDMX_URL``, the host Canada's stand-ins are on),
 asked by Japan's session (``http.jp_get``), python-requests' own headers. Two
 shapes are read: a monthly index, each month dated by its first day
-(``parse_imf_monthly``), and yearly and quarterly figures in units, each dated
-by its period's last day (``parse_imf_series``).
+(``parse_imf_monthly``), and yearly, quarterly and monthly figures in units, each
+dated by its period's last day (``parse_imf_series``).
 
 The IMF is asked for the series a chart draws, by their keys, never for a
 whole dataflow or a whole nation, which its terms leave to its permission;
@@ -33,6 +33,8 @@ IMF_QUARTERLY_ACCOUNTS_FLOW = "IMF.STA,QNEA"
 IMF_OPERATIONS_FLOW = "IMF.STA,GFS_SOO"
 IMF_BALANCE_SHEET_FLOW = "IMF.STA,GFS_BS"
 IMF_DEBT_DATABASE_FLOW = "IMF.FAD,GDD"  # the Global Debt Database, yearly, a nation's GDP in it
+IMF_INTEREST_RATES_FLOW = "IMF.STA,MFS_IR"  # Monetary and Financial Statistics, interest rates, monthly
+IMF_FINANCE_IN_YEAR_FLOW = "IMF.STA,QGFS"  # the government finance statistics within the year, some by the month
 _GFS_DIMENSIONS = ("COUNTRY", "SECTOR", "GFS_GRP", "INDICATOR", "TYPE_OF_TRANSFORMATION", "FREQUENCY")
 _IMF_DIMENSIONS = {
     IMF_BOP_FLOW: ("COUNTRY", "BOP_ACCOUNTING_ENTRY", "INDICATOR", "UNIT", "FREQUENCY"),
@@ -40,6 +42,9 @@ _IMF_DIMENSIONS = {
     IMF_OPERATIONS_FLOW: _GFS_DIMENSIONS,
     IMF_BALANCE_SHEET_FLOW: _GFS_DIMENSIONS,
     IMF_DEBT_DATABASE_FLOW: ("COUNTRY", "INDICATOR", "FREQUENCY"),
+    IMF_INTEREST_RATES_FLOW: ("COUNTRY", "INDICATOR", "FREQUENCY"),
+    # ⚠ The accounts before the sector: in the other order the IMF answers with no series, and status 200.
+    IMF_FINANCE_IN_YEAR_FLOW: ("COUNTRY", "ACCOUNTS", "SECTOR", "INDICATOR", "FREQUENCY"),
 }
 # The balance of payments (``IMF_BOP_FLOW``), quarterly, in U.S. dollars: each pair's items, whose credits and debits are
 # added up, and the two sides' codes.
@@ -70,13 +75,16 @@ def imf_consumer_prices(key: str) -> pd.Series:
 
 
 def _imf_period_end(text: str) -> pd.Timestamp:
-    """The last day of a period of the IMF's: a year ("2024") or a quarter ("2026-Q2")."""
-    period = pd.Period(text.replace("-Q", "Q"), freq="Q") if "Q" in text else pd.Period(text, freq="Y")
+    """The last day of a period of the IMF's: a year ("2024"), a quarter ("2026-Q2") or a month ("2024-M06")."""
+    if "M" in text:
+        period = pd.Period(text.replace("-M", "-"), freq="M")
+    else:
+        period = pd.Period(text.replace("-Q", "Q"), freq="Q") if "Q" in text else pd.Period(text, freq="Y")
     return period.end_time.normalize()
 
 
 def parse_imf_series(content: bytes, flow: str) -> dict[str, pd.Series]:
-    """Return the yearly or quarterly series of an IMF SDMX answer of ``flow``, by key, each figure in units dated by its period's last day.
+    """Return the yearly, quarterly or monthly series of an IMF SDMX answer of ``flow``, by key, each figure in units dated by its period's last day.
 
     Each ``Series`` element names its dimensions in its attributes, from which
     its key is put together (``_IMF_DIMENSIONS``). A period listed without a

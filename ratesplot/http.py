@@ -39,6 +39,7 @@ from .config import (
     BANXICO_TOKEN_VARIABLE,
     BDE_SESSION,
     BPSTAT_SESSION,
+    BIS_DATA_URL,
     BUNDESBANK_DATA_URL,
     DK_SESSION,
     JP_SESSION,
@@ -449,7 +450,8 @@ def _copy_used(key: tuple, fetched_wall: float, failure: Exception) -> None:
 # publishes daily rates, was not among those of six hours. The ECB's and the
 # Bundesbank's addresses name each series' frequency, the first code of its key
 # (.../MIR/M.DE.B.A2C..., .../BBSIS/D.I.ZST...), so theirs go by that
-# (``_names_a_slow_frequency``). FRED's do not, and its series keep an hour.
+# (``_names_a_slow_frequency``); so do the BIS's (.../WS_LONG_CPI/M.ZA.628/all), whose policy rates are daily and whose
+# consumer prices, South Africa's, monthly (batch 14.3). FRED's do not, and its series keep an hour.
 # Terry, 2026-12-20 (decision 235): "keep things for the full six-hours (or
 # whatever the setting for that is, it could change), through a 'Refresh'
 # cycle, if it is known that those things will not have changed at the source
@@ -462,8 +464,9 @@ _LONGER_REUSE_SECONDS = 6 * 3600
 # The hosts asked only for monthly, quarterly or yearly figures (a policy rate among them is never reused).
 _SLOW_HOSTS = frozenset(("ec.europa.eu", "www.ons.gov.uk", STATCAN_HOST, "data.api.abs.gov.au", "data.ssb.no",
                          "www.stat-search.boj.or.jp", urlsplit(IMF_SDMX_URL).netloc))
-# The hosts whose addresses end with a series' key, its first code the frequency; and the codes slower than weekly.
-_FREQUENCY_FIRST_HOSTS = frozenset((ECB_HOST, urlsplit(BUNDESBANK_DATA_URL).netloc))
+# The hosts whose addresses end with a series' key, its first code the frequency (the BIS's with "/all" after it); and the
+# codes slower than weekly.
+_FREQUENCY_FIRST_HOSTS = frozenset((ECB_HOST, urlsplit(BUNDESBANK_DATA_URL).netloc, urlsplit(BIS_DATA_URL).netloc))
 _SLOW_FREQUENCIES = frozenset("MQSHA")  # monthly, quarterly, half-yearly (either letter), annual
 _reused_not_before = 0.0  # time.time(): no copy kept before it answers in place of its request (a Refresh's)
 _fresh_keys: set[tuple] = set()  # requests made under ``asked_fresh`` in this process
@@ -480,7 +483,7 @@ def _names_a_slow_frequency(key: tuple) -> bool:
     """Whether request ``key``'s address says that every series it asks for is monthly or slower (``_FREQUENCY_FIRST_HOSTS``; several joined by "+")."""
     if host_of(key) not in _FREQUENCY_FIRST_HOSTS:
         return False
-    codes = urlsplit(_url_of(key)).path.rsplit("/", 1)[-1].split(".", 1)[0].split("+")
+    codes = urlsplit(_url_of(key)).path.removesuffix("/all").rsplit("/", 1)[-1].split(".", 1)[0].split("+")
     return _SLOW_FREQUENCIES.issuperset(codes)
 
 
