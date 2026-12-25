@@ -1234,6 +1234,30 @@ function keepTipLinksLive() {
   }, true);
 }
 """
+# A press on a box's ⓘ left to the ⓘ (54.51; Terry, 2026-12-25: "fix the "i"
+# untick issue"). Streamlit 1.64 draws a checkbox's ⓘ inside the box's label
+# and takes a press anywhere on that label as one on the box
+# (React Aria's ``usePress``), so a click on the ⓘ ticked or unticked it and the
+# charts were drawn again; the label's own ``preventDefault`` stops only
+# what the browser would do. Measured in headless Chrome on 10.17: 7 of the
+# sidebar's first 8 boxes changed. The press begins with ``pointerdown``: stopped
+# before React hears it, as above, there is none. ``mousedown`` too, which
+# the label cancels, so that the ⓘ takes the focus and its tip stands after a
+# tap, as beside a field. The tip needs neither: it opens on the pointer's
+# coming and on the focus. The box itself and its words are left alone.
+_INFO_PRESS_JS = """
+function keepInfoFromTicking() {
+  if (window.ratesplotInfoPress) return;
+  window.ratesplotInfoPress = true;
+  for (const kind of ["pointerdown", "mousedown"]) {
+    window.addEventListener(kind, (event) => {
+      if (event.target instanceof Element && event.target.closest('[data-testid="stCheckbox"] [data-testid="stTooltipIcon"]')) {
+        event.stopPropagation();  // React never hears it: no press on the box's label
+      }
+    }, true);
+  }
+}
+"""
 SIDEBAR_WIDTH_KEY = "sidebarWidth"
 SIDEBAR_WIDER_KEY = "ratesplotSidebarWidth"
 STREAMLIT_SIDEBAR_WIDEST_PX = 600
@@ -1251,9 +1275,10 @@ def sidebar_widest(window_px: float) -> int:
     return max(own, int(window_px) - MIN_CHARTS_PX)
 
 
-_SIDEBAR_JS = _TIP_LINKS_JS + """
+_SIDEBAR_JS = _TIP_LINKS_JS + _INFO_PRESS_JS + """
 export default function (component) {
   keepTipLinksLive();  // first: the lines below may return early
+  keepInfoFromTicking();
   const { remember, key, widerKey, streamlitWidest, streamlitShare, minCharts } = component.data;
   // As sidebar_widest: the window less the charts' least, never under Streamlit's own widest (batch 54.11).
   const widest = () => Math.max(Math.min(streamlitWidest, Math.floor(window.innerWidth * streamlitShare)),

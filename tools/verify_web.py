@@ -1495,6 +1495,11 @@ def check_batch46(check: Check) -> None:
           and 'window.addEventListener("click"' in web._TIP_LINKS_JS and "}, true);" in web._TIP_LINKS_JS
           and """closest('[data-testid="stTooltipContent"] a[href]')""" in web._TIP_LINKS_JS
           and "event.stopPropagation();" in web._TIP_LINKS_JS and "preventDefault" not in web._TIP_LINKS_JS, body.split("\n")[:2])
+    press = web._INFO_PRESS_JS
+    check("54.51: … and keeps a press on a box's ⓘ from the box, stopped on window before Streamlit hears it",
+          press in script and body.split("\n")[2].strip() == "keepInfoFromTicking();" and "}, true);" in press
+          and '["pointerdown", "mousedown"]' in press and "event.stopPropagation();" in press and "preventDefault" not in press
+          and """closest('[data-testid="stCheckbox"] [data-testid="stTooltipIcon"]')""" in press, body.split("\n")[:3])
     check("… the keeper laid out", sidebar_keeper(at) is not None, sidebar_keeper(at))
 
 
