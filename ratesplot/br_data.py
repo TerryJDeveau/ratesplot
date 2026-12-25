@@ -49,7 +49,8 @@ different worth. The bakes hold each series whole, as published.
   social security in it) at each quarter's end from 2006-Q1 and its interest over
   twelve months from 2006-12; the states' and municipalities' together, general
   government's less the federal government's, from 2010-Q1 and 2010-Q4: so what
-  they owe and pay others, not the 1.2 trillion they owe the federal government.
+  they owe and pay others, not the trillion or so they owe the federal government
+  (2025's end, by the IMF's yearly balance sheets).
 * The balance of payments (``payments_quarters``): the IMF's (BPM6), in U.S.
   dollars, into reais at each quarter's mean of the daily rate, from 1995-Q1. ⚠
   Primary income counts profits kept in companies from 2010 only.
