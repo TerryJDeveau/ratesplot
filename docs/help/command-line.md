@@ -22,9 +22,9 @@ A line that names a series draws only the series it names: `--gdp`, `--policy`, 
 
 A line that names nothing draws the factory settings, the same as the window's and the page's first opening and Reset (since version 9.50): Canada, the U.S. and the UK; the 10-year yield, the policy rate, inflation and one mortgage rate for each nation; each line's latest value at its end; from 2026-01-01 to today. A line written before 9.50 that leaned on the former defaults (both nations, the four curves, the automatic start) draws the factory settings now: name what it drew, as `--nations:ca,us --gdp --debt --interest --yield --start:auto`.
 
-Naming a series also starts the window from the values Reset gives rather than the settings it remembers: Canada, the U.S. and the UK unless the line names other nations, every other control at Reset's value unless the line names it, and "Remember my settings" unticked, so that a one-off view leaves the settings remembered as they were. A line that names no series starts from the settings remembered, with the options it names laid over them.
+Naming a series also starts the window from the values Reset gives rather than the settings it remembers: Canada, the U.S. and the UK unless the line names other nations, every other control at Reset's value unless the line names it, and both "Remember my" boxes unticked, so that a one-off view leaves what is remembered as it was, and the boxes as you had left them for the next start. A line that names no series starts from the settings remembered, with the options it names laid over them.
 
-`--rem` (at least that: `--re` is `-r`) and `--no-rem` tick and untick that box at the start, whatever the line names, and aren't written in the line or its link. `--save:FILE` and `--no-gui` leave the settings remembered alone, unless `--rem` is given: then the run's choices become the settings the next window from that command window starts from.
+`--rem` (at least that: `--re` is `-r`) and `--no-rem` tick and untick both boxes at the start, whatever the line names, and aren't written in the line or its link. `--save:FILE` and `--no-gui` leave the settings remembered alone, unless `--rem` is given: then the run's choices become the settings the next window from that command window starts from.
 
 ## The version in the data saved
 
