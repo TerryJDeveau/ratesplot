@@ -146,7 +146,7 @@ _STARTING_HOST_SECONDS = {
     "api.nbp.pl": 0.6,
     # Banco de México's service, up to 20 series from two months back (``banxico_data``; 2026-12-24).
     BANXICO_HOST: 0.6,
-    # Brazil's Treasury, the first 64 kB of its file, and its central bank, a series' last two months or two years (2026-12-25).
+    # Brazil's Treasury, the first 64 kB of its file, measured 2026-12-25; its central bank's not measured yet, taken as the same.
     "www.tesourotransparente.gov.br": 0.8,
     "api.bcb.gov.br": 0.8,
     # The daily bake of FRED's series, which the web page reads there (9.48), and of those no drawing may ask their source
