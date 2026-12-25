@@ -67,7 +67,7 @@ CASES: dict[str, list[str]] = {
     "cn_all": ["--nations:cn", "--payments", "--debt", "--gdp", "--interest", "-p"],  # and the yuan's (decision 271)
     "mx_all": ["--nations:mx", "--payments", "--debt", "--gdp", "--interest", "-p"],  # and the peso's (batch 14.3)
     "za_all": ["--nations:za", "--payments", "--debt", "--gdp", "--interest", "-p"],  # and the rand's (batch 14.3)
-    "br_all": ["--nations:br", "--policy", "--mortgages", "--payments", "--debt", "--gdp", "--interest", "-p"],  # its two hosts, and the real's (batch 14.3)
+    "br_all": ["--nations:br", "--yields:10", "--policy", "--mortgages", "--payments", "--debt", "--gdp", "--interest", "-p"],  # its two hosts, and the real's (batch 14.3)
     "us_rates": ["-u", "--policy", "--mortgages", "--inflation", "-p"],
     "euro_compare": ["--nations:de,fr,it,es,nl", "--compare:debt", "-r"],
     # Terry's of 2026-12-11 as near as its log tells: five nations, their rates, a long command line, policy compared.
