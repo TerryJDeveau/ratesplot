@@ -4896,6 +4896,30 @@ def check_file_asked(check: Check, w: Window) -> None:
         gui.filedialog.askopenfilename = dialog
 
 
+def check_greyed_tables(check: Check, w: Window) -> None:
+    """10.19: every fixed rule read whole in the Settings window, as it opens and narrower: no text past its edge, none in less room than it asks."""
+    from ratesplot import settings
+
+    shown = w.app.settings_window
+    width, height = (int(each) for each in shown.window.geometry().split("+")[0].split("x"))
+    folded = [group for group in shown.groups.values() if not group.unfolded]
+    late = shown.groups[max((group for group in settings.FIXED if not shown.groups[group.title].unfolded), key=lambda group: len(group.why)).title]
+    for name, pixels in (("as it opens", width), ("narrower, one unfolded there", 640), ("as it opens again", width)):
+        shown.window.geometry(f"{pixels}x{height}")
+        w.pump(20)
+        for group in folded:
+            if not group.unfolded and (group is not late or pixels < width):
+                group.fold(False)
+        w.pump(20)
+        edge = shown.canvas.winfo_rootx() + shown.canvas.winfo_width()
+        labels = [widget for group in folded for widget in all_widgets(group.body) if widget.winfo_class() == "TLabel"]
+        cut = [label.cget("text") for label in labels if label.winfo_rootx() + label.winfo_reqwidth() > edge or label.winfo_width() < label.winfo_reqwidth()]
+        check(f"the fixed rules, {name}, {pixels} px wide: each of {len(labels)} texts whole", len(labels) > 500 and not cut, cut[:3])
+    for group in folded:
+        group.fold(True)
+    w.pump()
+
+
 def check_settings(check: Check) -> None:
     """Batch 55: the program's own rules in a window of their own: each with its default, taken, refused in words, put back; the fixed ones in grey."""
     from ratesplot import settings
@@ -4981,6 +5005,7 @@ def check_settings(check: Check) -> None:
         check("unfolded: each with its value, its name in the program and why they are fixed, and no box", folded.unfolded and group.why in words
               and all(text in words for rule in group.rules for text in (rule.says, rule.value_text, rule.where))
               and not any(widget.winfo_class() in ("TEntry", "TButton") for widget in all_widgets(folded.body)), words[:6])
+        check_greyed_tables(check, w)
         shown.all_defaults.invoke()
         w.settle()
         check("all put back: the chart, the size and the line as at first", w.text("settings") == "" and w.text("dimensions") == "2048x1536"
