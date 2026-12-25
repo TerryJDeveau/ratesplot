@@ -35,7 +35,7 @@ The chart's address
     the settings remembered, or the defaults, are drawn instead. Under the
     command line the chart's link is shown with a copy button, labelled
     "Web page:" as in the window, which shows it on the page's own address
-    (batch 31.3, ``frontend.chart_link``); beside it Go opens it in a new
+    (batch 31.3, ``options.chart_link``); beside it Go opens it in a new
     tab, a copy of the charts that goes on by itself (batch 34.1).
 
 Remembered settings
@@ -217,7 +217,6 @@ from .config import (  # noqa: E402
 from .console import this_thread_output_to  # noqa: E402
 from .export import EXPORT_CHOICES, MIME_TYPES  # noqa: E402
 from .frontend import (  # noqa: E402
-    ADDRESS_KEY,
     blank_date_words,
     BACK_HELP,
     COMMAND_LINE_HELP,
@@ -256,7 +255,6 @@ from .frontend import (  # noqa: E402
     block_shown,
     bound_keys,
     bounds_in_other_units,
-    chart_link,
     choice_is_list,
     choice_refusal,
     choice_rows,
@@ -310,6 +308,8 @@ from .frontend import (  # noqa: E402
     tab_greyed,
 )
 from .options import (  # noqa: E402
+    ADDRESS_KEY,
+    chart_link,
     AMOUNT_BOXES,
     COMPARE_UNITS,
     EXTRA_BOXES,

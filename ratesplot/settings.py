@@ -453,6 +453,11 @@ SETTINGS: tuple[Setting, ...] = (
         "With it a picture found years later can be drawn again.", kind=CHOICE, choices=_IN_OR_OUT, decision="280", draws=False, saves=True,
     ),
     Setting(
+        "file-link", _PROPERTIES, "Web link", "file_properties.FILE_LINK",
+        "The web page's address that draws the chart again, with its dates, for whoever hasn't the program. It has what the command line has, no more.",
+        "Not everyone has the program; anyone can open the page.", kind=CHOICE, choices=_IN_OR_OUT, decision="285", draws=False, saves=True,
+    ),
+    Setting(
         "file-time", _PROPERTIES, "Time", "file_properties.FILE_TIME",
         "When the file was made, in UTC.", "Without it the same chart saved twice is the same file.",
         kind=CHOICE, choices=_IN_OR_OUT, decision="280", draws=False, saves=True,

@@ -2604,12 +2604,12 @@ def check_batch31(check: Check) -> None:
               and web.master.master is line.master.master and int(web.master.grid_info()["row"]) == int(line.master.grid_info()["row"]) + 1
               and app.info_marks["command-line"].master is line.master and app.info_marks["web-page"].master is web.master)
         check("its address: the page's, with the chart's command line", app.web_address.get()
-              == frontend.chart_link(WEB_PAGE_ADDRESS, w.command_tokens()) == "https://ratesplot.streamlit.app/?chart=--C+--end%3A2026-09-01",
+              == options.chart_link(WEB_PAGE_ADDRESS, w.command_tokens()) == "https://ratesplot.streamlit.app/?chart=--C+--end%3A2026-09-01",
               app.web_address.get())
         w.typed("start", "2010")
         w.settle()
         check("it follows the controls, as the command line does", app.web_address.get()
-              == frontend.chart_link(WEB_PAGE_ADDRESS, w.command_tokens()) and "start%3A2010" in app.web_address.get(), app.web_address.get())
+              == options.chart_link(WEB_PAGE_ADDRESS, w.command_tokens()) and "start%3A2010" in app.web_address.get(), app.web_address.get())
         copied: list[str] = []
         root.clipboard_clear, root.clipboard_append = copied.clear, copied.append  # the person's own clipboard left alone
         copy = next(widget for widget in all_widgets(web.master.master) if widget.winfo_class() == "TButton"

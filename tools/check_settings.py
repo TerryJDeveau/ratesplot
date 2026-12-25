@@ -49,8 +49,8 @@ from ratesplot import http, settings  # noqa: E402
 from ratesplot.cli import parse_args, sort_tokens  # noqa: E402
 from ratesplot.compare import CHARTS, build_chart  # noqa: E402
 from ratesplot.config import DEFAULT_CANVAS_PX, MAX_CANVAS_PX, MIN_CANVAS_PX, PAGE_MAX_CANVAS_PX, PlotConfig  # noqa: E402
-from ratesplot.frontend import chart_link, help_text, png_bytes, reset_changes_nothing, reset_choices, starting_choices  # noqa: E402
-from ratesplot.options import choices_from_config, command_line_tokens, config_from_choices, with_settings  # noqa: E402
+from ratesplot.frontend import help_text, png_bytes, reset_changes_nothing, reset_choices, starting_choices  # noqa: E402
+from ratesplot.options import chart_link, choices_from_config, command_line_tokens, config_from_choices, with_settings  # noqa: E402
 from ratesplot.plotting import end_to_resolve, resolve_start  # noqa: E402
 
 PINNED = regress_charts.PINNED_END

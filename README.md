@@ -138,7 +138,7 @@ Each chart can be kept as a picture or as the data it shows: in the window "Expo
 each chart; on the command line `--save:FILE`. PNG is the chart as drawn, dot for dot; JPG, PDF and SVG the same
 chart in those formats (PDF and SVG stay sharp at any size); Settings can change each of them. A picture and a workbook
 say what they are in their properties (XMP and the older fields): the title, the program and its version, the sources
-that ask to be named and the command line that draws the chart again, never a folder or a name you haven't typed;
+that ask to be named, and the command line and the web page's link that draw the chart again, never a folder or a name you haven't typed;
 `--about-file:FILE` reads them. XLSX, CSV and TSV hold the data: the
 title, the dates and the version that wrote them (`--no-ver` leaves the version out), then a column
 for each curve as its legend names it, with its unit, and a row

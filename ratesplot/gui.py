@@ -198,7 +198,6 @@ from .frontend import (
     block_shown,
     bound_keys,
     bounds_in_other_units,
-    chart_link,
     choice_is_list,
     choice_refusal,
     choice_rows,
@@ -258,6 +257,7 @@ from .frontend import (
 )
 from .monitors import Rect
 from .options import (
+    chart_link,
     AMOUNT_BOXES,
     COMPARE_UNITS,
     EXTRA_BOXES,

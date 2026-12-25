@@ -43,10 +43,9 @@ from ratesplot.cli import sort_tokens  # noqa: E402
 from ratesplot.compare import COMPARE_KEY, compared_currency, compared_fx_reference  # noqa: E402
 from ratesplot.config import NATIONS, WEB_PAGE_ADDRESS, base_total_refusal, compare_kind  # noqa: E402
 from ratesplot.frontend import (  # noqa: E402
-    ADDRESS_KEY, NATION_OPTIONS, chart_link, choice_values, choices_text, drawn_payloads, level_letters, level_text,
-    starting_choices,
+    NATION_OPTIONS, choice_values, choices_text, drawn_payloads, level_letters, level_text, starting_choices,
 )
-from ratesplot.options import command_line_tokens, config_from_choices, drawn_config, nation_choice  # noqa: E402
+from ratesplot.options import ADDRESS_KEY, chart_link, command_line_tokens, config_from_choices, drawn_config, nation_choice  # noqa: E402
 
 # The lists a nation may be left none of, and the flag that draws each.
 _LISTS = {"yield_terms": "include_yield", "mortgage_terms": "mortgages", "spread_pairs": "spreads", "policy_terms": "policy_rates"}
@@ -186,7 +185,7 @@ def round_trip(line: list[str]) -> tuple[list[str], list[str]] | None:
     fields as the page rebuilds each list from its ticked boxes
     (``through_boxes``); both must draw what the line drew. Each is also
     written as the chart's web address, as the window writes it under its
-    command line (batch 31.3, ``frontend.chart_link`` on
+    command line (batch 31.3, ``options.chart_link`` on
     ``config.WEB_PAGE_ADDRESS``), and read back as the page reads its
     address (``page_reads``), which must draw the same. The written line
     returned is the page's where they differ.
