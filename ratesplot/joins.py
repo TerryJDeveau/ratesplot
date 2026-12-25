@@ -11,7 +11,8 @@ joins its baked history to its live tables by the same rules:
 * ``ttm_sum``: quarterly flows summed over the trailing four quarters;
 * ``dated_by_quarter_end``: a joined series dated by the day each figure describes;
 * ``align_macro``: the macro series forward-filled onto the yield dates, or
-  filled in between their observations (``carried``, batch 42.2).
+  filled in between their observations (``carried``, batch 42.2);
+* ``repeats``: the observations that read the same as the one before (batch 54.52).
 """
 
 from __future__ import annotations
@@ -31,6 +32,16 @@ from .frames import at_quarter_end, normalize_date_column, rows_to_frame
 # (yearly at the longest) and its publication lag (months). A column whose
 # source has stopped ends a year after its last value instead of running on.
 MACRO_CARRY_LIMIT = pd.Timedelta(days=366)
+
+# On the frame ``align_macro`` and ``us_data.fetch_us_macro`` return: each
+# column's observations that read the same as the one before (``repeats``),
+# which a change of value cannot show (batch 54.52). ``measures`` takes a
+# ratio at each.
+REPEATS_ATTR = "repeated_observations"
+# On a fetcher's frame, {column: (first date, last date)}: between the two, a
+# figure equal to the one before is that one carried on by its source, not an
+# observation of its own (the UK's local government debt, ``uk_data``).
+CARRIED_ATTR = "carried_by_source"
 
 # warnings.catch_warnings changes the process's warning filters, so two
 # threads inside it at once (the nations are prepared side by side, batch
@@ -201,6 +212,27 @@ def carried(values: pd.Series, *, filled: bool, dates: pd.Series | pd.Index | No
     return pd.Series(numbers, index=values.index, name=values.name)
 
 
+def repeats(
+    values: pd.Series, *, filled: bool, carried_by_source: tuple[pd.Timestamp, pd.Timestamp] | None = None
+) -> tuple[tuple[pd.Timestamp, pd.Timestamp], ...]:
+    """Return the observations of ``values`` (date-indexed, a row without one missing) equal to the one before, each as ``(after, through)`` (batch 54.52).
+
+    The rows of a chart that show such an observation are those later than
+    ``after`` up to ``through``, its date, and the first on or after
+    ``through``. With ``filled`` (Daily values) ``after`` is the date of the
+    observation before: each row on the flat line between the two is a value
+    of its own, as on any other line between two observations. Otherwise
+    ``after`` is ``through``, leaving the one row. ``carried_by_source``:
+    see ``CARRIED_ATTR``.
+    """
+    known = values.dropna().sort_index()
+    again = known.eq(known.shift()).to_numpy()
+    if carried_by_source is not None:
+        first, last = carried_by_source
+        again = again & ~((known.index >= first) & (known.index <= last))
+    return tuple((known.index[at - 1 if filled else at], known.index[at]) for at in np.flatnonzero(again))
+
+
 def align_macro(
     yields_all: pd.DataFrame, series: Iterable[pd.DataFrame | None], config: PlotConfig
 ) -> pd.DataFrame:
@@ -210,7 +242,8 @@ def align_macro(
     filled in between its observations instead (``carried``), and each
     observation in the window is a row of its own.
 
-    Returns a frame with a ``DATE`` column plus one column per available series.
+    Returns a frame with a ``DATE`` column plus one column per available series,
+    its columns' repeated observations in ``attrs[REPEATS_ATTR]``.
     When yields are deselected a daily calendar over the window is used instead.
 
     Where the window starts before the first yield, the window start and the
@@ -250,10 +283,19 @@ def align_macro(
         every = macro.reindex(macro.index.union(plot_index)).sort_index()
         aligned = every.apply(lambda column: carried(column, filled=config.daily and macro_column_kind(column.name).filled_in))
         aligned = aligned.reindex(plot_index)
+    carried_by_source = {column: span for part in parts for column, span in part.attrs.get(CARRIED_ATTR, {}).items()}
+    repeated = {
+        column: repeats(
+            macro[column], filled=config.daily and macro_column_kind(column).filled_in, carried_by_source=carried_by_source.get(column)
+        )
+        for column in macro.columns
+    }
     for column in aligned.columns:
         # The latest date, not the last row: concat with sort=False leaves the
         # dates unsorted (a series' dates missing from the first come after it).
         last = macro[column].dropna().index.max()
         if not pd.isna(last):
             aligned.loc[aligned.index > last + MACRO_CARRY_LIMIT, column] = float("nan")
-    return normalize_date_column(aligned.rename_axis(DATE_COLUMN).reset_index())
+    result = normalize_date_column(aligned.rename_axis(DATE_COLUMN).reset_index())
+    result.attrs[REPEATS_ATTR] = repeated
+    return result

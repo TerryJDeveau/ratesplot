@@ -44,6 +44,7 @@ from .config import (
 )
 from .frames import at_quarter_end
 from .http import download_cache_on, downloads_of, fetch_fred_csv, fetch_fred_together, fred_asked_live, fred_key, published_bake_key
+from .joins import REPEATS_ATTR, repeats
 from .joins import carried as carried_onto_rows
 from .latest import extend_us_federal_debt, observed_through, project_to_now
 from .us_archive_data import EMBEDDED_US_DEBT_BY_LEVEL
@@ -556,6 +557,14 @@ def fetch_us_macro(
         """One column carried onto every row (``joins.carried``): held to the next value, or filled in with Daily values."""
         return carried_onto_rows(data[column], filled=config.daily and kind.filled_in, dates=data[DATE_COLUMN])
 
+    # The rows each curve is observed on, before any is carried onto the others.
+    observed_on = {column: data[column].notna() for column in data.columns.drop(DATE_COLUMN)}
+    if config.include_debt:
+        # The aggregate where either of its parts is, each level where its source is.
+        observed_on[US_DEBT_COLUMN] = observed_on["Fed_Debt"] | observed_on["State_Local_Debt"]
+        observed_on[component_column("debt", "f")] = observed_on["Fed_Debt"]
+        observed_on.update({component_column("debt", letter): observed_on["State_Local_Debt"] for letter in "npm"})
+
     if config.include_debt:
         # Debt is a stock: carry the last known level forward. Missing
         # state/local observations contribute zero rather than dropping the row.
@@ -578,6 +587,15 @@ def fetch_us_macro(
     for column in [GDP_COLUMN, US_INTEREST_COLUMN, *interest_levels, *PAYMENTS_COLUMNS]:
         if column in data:
             data[column] = held(column, macro_column_kind(column))
+
+    repeated = {
+        column: repeats(
+            data[column].where(rows).set_axis(pd.DatetimeIndex(data[DATE_COLUMN])),
+            filled=config.daily and macro_column_kind(column).filled_in,
+        )
+        for column, rows in observed_on.items()
+        if column in data.columns and column not in ("Fed_Debt", "State_Local_Debt")
+    }
 
     # Trim to the window and drop rows where no selected series has a value yet
     # (e.g. the first three quarters before a TTM rolling window is complete).
@@ -604,5 +622,6 @@ def fetch_us_macro(
         tail[DATE_COLUMN] = last_yield_date
         data = pd.concat([data, tail], ignore_index=True)
 
+    data.attrs[REPEATS_ATTR] = repeated  # as joins.align_macro records them
     # --cur, on a chart reaching today: carried on from the last data, as a debt clock is.
     return project_to_now(data, observed, config, history, trade=trade)
