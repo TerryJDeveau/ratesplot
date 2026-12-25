@@ -8,6 +8,9 @@ The settings are one text, the ``--settings`` option's ("segment-months=120"), i
 beside its other choices; a row is a view of it. A value is taken with Enter or by leaving its box, as a field of the
 column is; one out of bounds is refused in its row, in words, and what was in force stays. A blank box is the default,
 shown in grey. Each group folds; the fixed ones start folded, and are made only when unfolded.
+
+A setting that is one of a few words is a list of their captions, its default in grey; one that is a text has a wider box.
+"What does a file hold?" at the foot is ``file_reader``'s, for a file saved with these settings or any other.
 """
 
 from __future__ import annotations
@@ -18,11 +21,13 @@ from tkinter import ttk
 
 from .settings import (
     ALL_DEFAULTS_LABEL,
+    CHOICE,
     FIXED,
     FIXED_HEADING,
     FIXED_INTRO,
     SETTINGS_INTRO,
     SETTINGS_LABEL,
+    TEXT,
     RuleGroup,
     Setting,
     groups,
@@ -32,6 +37,9 @@ from .settings import (
 
 SIZE_PX = (760, 780)  # its inside size at first
 _WRAP_MARGIN_PX = 60  # what a row's text leaves at its right for the scroll bar and the margins
+_BOX_CHARS = 12
+_WIDE_BOX_CHARS = 44  # one that holds words
+READER_LABEL = "What does a file hold?…"
 _NOTE_FOREGROUND = "#555555"
 _GREYED_FOREGROUND = "#6d6d6d"
 _UNFOLDED, _FOLDED = "▾", "▸"
@@ -40,6 +48,8 @@ _UNFOLDED, _FOLDED = "▾", "▸"
 class _Row:
     """One setting: its name, its box, its unit, a button back to its default, and under them what it is."""
 
+    entry: ttk.Entry  # a list (``ttk.Combobox``) is one too
+
     def __init__(self, parent: ttk.Frame, setting: Setting, settled: Callable[[Setting, str], str | None], hint: Callable) -> None:
         self.setting = setting
         self._settled = settled
@@ -47,27 +57,45 @@ class _Row:
         self.frame = ttk.Frame(parent, padding=(0, 6, 0, 2))
         self.frame.columnconfigure(3, weight=1)
         ttk.Label(self.frame, text=setting.label, width=32).grid(row=0, column=0, sticky="w")
-        self.entry = ttk.Entry(self.frame, textvariable=self.text, width=12)
+        self._words = {caption: word for word, caption in setting.choices} if setting.kind == CHOICE else {}
+        if self._words:
+            self.entry = ttk.Combobox(self.frame, textvariable=self.text, values=tuple(self._words), state="readonly", width=max(map(len, self._words)) + 2)
+            self.entry.bind("<<ComboboxSelected>>", lambda _event: self._chosen())
+            # The wheel moves the window's rows over a list too, and doesn't choose in it (Tk's own way).
+            self.entry.bind("<MouseWheel>", self._wheel_passes)
+        else:
+            self.entry = ttk.Entry(self.frame, textvariable=self.text, width=_WIDE_BOX_CHARS if setting.kind == TEXT else _BOX_CHARS)
+            self.hint = hint(self.entry, self.text, setting.about, setting.default_caption)
         self.entry.grid(row=0, column=1, sticky="w")
-        self.hint = hint(self.entry, self.text, setting.about, setting.default_text)
         ttk.Label(self.frame, text=setting.unit).grid(row=0, column=2, sticky="w", padx=(6, 0))
         self.default = ttk.Button(self.frame, text="Default", width=8, command=self.to_default)
         self.default.grid(row=0, column=3, sticky="e")
         self.refusal = ttk.Label(self.frame, style="Error.TLabel", justify="left")
         self.note = ttk.Label(self.frame, text=setting.about, foreground=_NOTE_FOREGROUND, justify="left")
         self.note.grid(row=2, column=0, columnspan=4, sticky="w", pady=(2, 0))
-        for sequence in ("<Return>", "<KP_Enter>", "<FocusOut>"):
-            self.entry.bind(sequence, lambda _event: self.settle())
+        if not self._words:
+            for sequence in ("<Return>", "<KP_Enter>", "<FocusOut>"):
+                self.entry.bind(sequence, lambda _event: self.settle())
+
+    def _wheel_passes(self, event: tk.Event) -> str:
+        self.frame.event_generate("<MouseWheel>", delta=event.delta)
+        return "break"
+
+    def _chosen(self) -> None:
+        """A caption picked from the list; what it shows as picked (Tk marks it as selected text) let go."""
+        self.entry.selection_clear()
+        self.settle()
 
     def settle(self) -> None:
         """The box's text taken, or refused under it in words."""
-        why = self._settled(self.setting, self.text.get())
+        why = self._settled(self.setting, self._words.get(self.text.get(), self.text.get()))
         self.refusal.configure(text=why or "")
         if why:
             self.refusal.grid(row=1, column=0, columnspan=4, sticky="w")
         else:
             self.refusal.grid_remove()
-        self.entry.configure(style="Error.TEntry" if why else "TEntry")
+        if not self._words:
+            self.entry.configure(style="Error.TEntry" if why else "TEntry")
 
     def to_default(self) -> None:
         """The box blank, which is the default."""
@@ -76,9 +104,18 @@ class _Row:
 
     def show(self, value: str) -> None:
         """Show the value in force, "" for the default; a box in the wrong keeps what is typed in it."""
-        if not self.refusal.winfo_manager():
+        if self._words:  # a list shows a word in any case, the default's in grey
+            self.text.set(self.setting.caption(value or self.setting.default_text))
+            self.entry.configure(style="TCombobox" if value else "Default.TCombobox")
+        elif not self.refusal.winfo_manager():
             self.text.set(value)
         self.default.state(["!disabled"] if value or self.refusal.winfo_manager() else ["disabled"])
+
+    def clear(self) -> None:
+        """What was refused forgotten."""
+        self.refusal.grid_remove()
+        if not self._words:
+            self.entry.configure(style="TEntry")
 
     def wrap(self, width: int) -> None:
         self.note.configure(wraplength=width)
@@ -113,10 +150,11 @@ class _Group:
 
 
 class SettingsWindow:
-    """The window itself. ``variable`` holds the settings' text, ``change`` puts another in force, ``hint`` lays a grey value over a box, ``more`` opens the help."""
+    """The window itself. ``variable`` holds the settings' text, ``change`` puts another in force, ``hint`` lays a grey value over a box, ``more`` opens the help, ``ask`` asks what a file holds."""
 
     def __init__(
         self, root: tk.Misc, geometry: str, variable: tk.StringVar, change: Callable[[str], None], hint: Callable, more: Callable[[], None],
+        ask: Callable[[], None],
     ) -> None:
         self.variable = variable
         self._change = change
@@ -128,6 +166,7 @@ class SettingsWindow:
         style = ttk.Style(root)
         style.configure("Settings.TLabel", font=("TkDefaultFont", 10, "bold"))
         style.configure("Greyed.TLabel", foreground=_GREYED_FOREGROUND)
+        style.map("Default.TCombobox", foreground=[("readonly", _GREYED_FOREGROUND)])
         background = style.lookup("TFrame", "background") or None
         self.canvas = tk.Canvas(self.window, highlightthickness=0, borderwidth=0, background=background, width=1)
         self.canvas.grid(row=0, column=0, sticky="nsew")
@@ -153,6 +192,8 @@ class SettingsWindow:
         foot.grid(row=1, column=0, columnspan=2, sticky="ew")
         self.all_defaults = ttk.Button(foot, text=ALL_DEFAULTS_LABEL, command=self.reset)
         self.all_defaults.pack(side="left")
+        self.reader = ttk.Button(foot, text=READER_LABEL, command=ask)
+        self.reader.pack(side="left", padx=(6, 0))
         ttk.Button(foot, text="Close", command=self.close).pack(side="right")
         ttk.Button(foot, text="More", command=more).pack(side="right", padx=(0, 6))
 
@@ -169,6 +210,7 @@ class SettingsWindow:
         self.window.bind("<MouseWheel>", lambda event: self.canvas.yview_scroll(-1 if event.delta > 0 else 1, "units"))
         self.window.bind("<Escape>", lambda _event: self.close())
         self.window.protocol("WM_DELETE_WINDOW", self.close)
+        self.window.bind("<Destroy>", self._gone, add="+")
         self._trace = variable.trace_add("write", lambda *_args: self.show())
         self.show()
 
@@ -231,10 +273,18 @@ class SettingsWindow:
     def reset(self) -> None:
         """Every setting back at its default."""
         for row in self.rows.values():
-            row.refusal.grid_remove()
-            row.entry.configure(style="TEntry")
+            row.clear()
         self._change("")
         self.show()
+
+    def _gone(self, event: tk.Event) -> None:
+        """The window is no more, by ``close`` or with the main one: its rows let go here, on Tk's own thread.
+
+        Left to Python's collector, their variables could go on the thread
+        that draws, which may not call Tk (seen in ``tools/verify_gui.py``).
+        """
+        if event.widget is self.window:
+            self.rows.clear()
 
     def close(self) -> None:
         """Shut it; what is typed in a box and not yet taken is left."""

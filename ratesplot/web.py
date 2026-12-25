@@ -191,7 +191,7 @@ from streamlit.delta_generator import DeltaGenerator  # noqa: E402
 from streamlit.runtime.scriptrunner import get_script_run_ctx  # noqa: E402
 from matplotlib.figure import Figure  # noqa: E402
 
-from . import export, hover, http, redraw  # noqa: E402
+from . import hover, http, redraw, saved_files  # noqa: E402
 from .announced import BROWSER_FEED_MOST_CHARACTERS, OPEN_TO_BROWSERS, browser_feed  # noqa: E402
 from .cli import sort_tokens  # noqa: E402
 from .config import (  # noqa: E402
@@ -205,6 +205,7 @@ from .config import (  # noqa: E402
     FRED_TERMS_URL,
     MARKET_TIMEZONE,
     NATIONS,
+    PAGE_MAX_CANVAS_PX,
     PHONE_CANVAS_PX,
     PHONE_FONT_SCALE,
     PHONE_WIDTH_PX,
@@ -214,7 +215,7 @@ from .config import (  # noqa: E402
     METAL_NAMES,
 )
 from .console import this_thread_output_to  # noqa: E402
-from .export import EXPORT_CHOICES, IMAGE_FORMATS, MIME_TYPES  # noqa: E402
+from .export import EXPORT_CHOICES, MIME_TYPES  # noqa: E402
 from .frontend import (  # noqa: E402
     ADDRESS_KEY,
     blank_date_words,
@@ -342,7 +343,7 @@ from .compare import build_chart as build_figure  # noqa: E402
 from .plotting import Country, resolve_start  # noqa: E402
 from .rates import announcements_called, announces_a_change, announcing_bank  # noqa: E402
 from .refresh import Ticker  # noqa: E402
-from .settings import SETTINGS_HELP, SETTINGS_OPTION, SETTINGS_TOPIC, button_label, with_setting  # noqa: E402
+from .settings import SETTINGS_HELP, SETTINGS_OPTION, SETTINGS_TOPIC, Changed, button_label, settings_in, with_setting  # noqa: E402
 from .version import version_text  # noqa: E402
 from .wait import OTHERS_COLOUR, RECORD_ADDRESS_KEY, WAIT_COLOUR, Figures, Wait  # noqa: E402
 
@@ -3190,7 +3191,7 @@ def _view_buttons(drawing: Drawing) -> None:
     st.caption(_ZOOM_HINT)
 
 
-def _export_bytes(drawing: Drawing, key: str, extension: str, every: bool, caption: str, now: dict[str, str]) -> bytes:
+def _export_bytes(drawing: Drawing, key: str, extension: str, every: bool, caption: str, now: dict[str, str], changed: Changed = ()) -> bytes:
     """The file a chart's download gives (batch 11.1, ``export``), made only when the button is clicked.
 
     ``caption``: the format the button was laid out for, which fixed its
@@ -3200,25 +3201,25 @@ def _export_bytes(drawing: Drawing, key: str, extension: str, every: bool, capti
     be the earlier format's (54.30: a PNG where the menu read "SVG drawing").
 
     Streamlit runs this on a thread of its own, beside the page's next run.
-    A PNG is the bytes drawn; JPG, PDF and SVG the figure saved again, with
-    ``_DRAWING_LOCK`` held, since saving draws and matplotlib's font cache is
-    shared by every thread (a visitor's drawing waits, or this waits for it).
-    The data read the figure's lines, which draws nothing. A workbook of
-    every chart (``every``) has a sheet for each drawn, named as its tab.
+    The file is made (``saved_files``) from the chart as drawn, by the saved
+    files' settings as they are now (``changed``, the settings; batch 55). For
+    one drawn again (a PDF, an SVG, a picture with more dots or a watermark)
+    ``_DRAWING_LOCK`` is held, since matplotlib's font cache is shared by every
+    thread (a visitor's drawing waits, or this waits for it); a PNG's and a
+    JPG's dots are there, and reading a figure's lines draws nothing. A
+    workbook of every chart (``every``) has a sheet for each drawn, named as
+    its tab.
     """
     if now[key] != caption:
         raise RuntimeError(f"the format has just been changed to {now[key]}; click {EXPORT_LABEL} again")
-    if extension in IMAGE_FORMATS:
-        if extension == ".png":
-            return drawing.pngs[key]
-        with _DRAWING_LOCK:
-            return export.image_bytes(drawing.figures[key], drawing.pngs[key], extension)
     if every and drawing.pending:  # a workbook of every chart, some not drawn yet (54.39)
         raise RuntimeError(f"the other tabs are still being drawn; click {EXPORT_LABEL} again once they are")
     assert drawing.drawn is not None  # a chart was drawn
     keys = [each for each in TAB_TITLES if each in drawing.figures] if every and extension == ".xlsx" else [key]
-    sheets = [(TAB_TITLES[each], export.chart_data(drawing.figures[each], drawing.drawn.for_nation(each), each)) for each in keys]
-    return export.data_bytes(extension, sheets)
+    config = drawing.drawn.saved_with(changed)
+    charts = [saved_files.SavedChart(drawing.figures[each], drawing.pngs[each], config, each, TAB_TITLES[each]) for each in keys]
+    with _DRAWING_LOCK if saved_files.draws_again(extension, config) else contextlib.nullcontext():
+        return saved_files.file_bytes(extension, charts, PAGE_MAX_CANVAS_PX)
 
 
 def _export_chosen(key: str) -> None:
@@ -3261,7 +3262,7 @@ def _export_row(drawing: Drawing, key: str) -> None:
     )
     row.download_button(
         EXPORT_LABEL,
-        data=functools.partial(_export_bytes, drawing, key, extension, every, chosen, now),
+        data=functools.partial(_export_bytes, drawing, key, extension, every, chosen, now, settings_in(_settings_text())),
         file_name=saved_export_name(key, drawing.drawn, extension, every),
         mime=MIME_TYPES[extension],
         on_click="ignore",

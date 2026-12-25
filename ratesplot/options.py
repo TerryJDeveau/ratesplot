@@ -568,6 +568,14 @@ def parse_save_file(spec: str) -> str:
     return path
 
 
+def parse_file_name(spec: str) -> str:
+    """Parse ``--about-file:FILE`` (batch 55): the name of a file that is there; what is in it is ``file_reader``'s to say."""
+    path = spec.strip()
+    if not path:
+        raise ValueError("--about-file needs a file name: --about-file:rates_us.png")
+    return path
+
+
 def format_spreads(values: tuple, _config: PlotConfig) -> str:
     """Format spread pairs as the command line writes them: ``10y-2y,10y-3m,30y-10y``; none as "none"."""
     return ",".join(f"{first}-{second}" for first, second in values[0]) or NONE_ITEM
@@ -1940,8 +1948,18 @@ OPTIONS: tuple[Option, ...] = (
         "write the charts to FILE, open no window:\nan image (.png .jpg .pdf .svg) or the data\n"
         "(.csv .tsv) a file per chart, named with\nits nation's code (rates_ca.png ...); .xlsx\n"
         "one workbook, a sheet per chart. A file\nalready there is kept and the new one\n"
-        "numbered (rates_ca_1.png ...)",
+        "numbered (rates_ca_1.png ...). --settings\nhas what the files are and say",
         names=("save",), shortest=2, parse=parse_save_file, in_gui=False,
+    ),
+    # What a saved file holds beyond what it shows (batch 55, 10.15,
+    # ``file_reader``), printed, nothing drawn. At least "ab": no other name
+    # begins so. The window has a button for it among its Settings; the page
+    # has none, and reads nothing for it.
+    Option(
+        "about-file", Kind.VALUE, ("about_file",), "interface", "--about-file:FILE / --ab:FILE",
+        "print what a saved .png .jpg .pdf .svg or\n.xlsx says about itself, and whether a\n"
+        "watermark is hidden in it, and exit; one\nin faint pixels is shown in a picture\nwritten beside it (rates_us_mark.png)",
+        names=("about-file",), shortest=2, parse=parse_file_name, in_gui=False,
     ),
     # The version (batch 11.7), printed, nothing drawn. In the table, not
     # argparse's own, so it is spelled as the others are. -v (batch 37.1;

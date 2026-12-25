@@ -9,6 +9,16 @@ settings          the program's own rules (batch 55): those that may be changed,
                   config, and by every drawing module through PlotConfig.setting; it imports
                   none of them as it loads
 gui_settings, web_settings  its window, and its page
+saved_files       the files a chart is saved as (batch 55), for the window, the page and the
+                  command line alike: a picture by the saved files' settings (its packing, dots,
+                  page, ground), the data as export writes them
+watermark         words on a saved picture, under the curves, or hidden in dots a little less
+                  blue than the ground, and those found again
+file_properties   what a saved file says about itself: one list, written as XMP and as each
+                  format's own fields, and read again
+pdf_files         a PDF's properties, page and hidden words, added to its end, and a PDF of a
+                  picture alone; no library for it
+file_reader       --about-file and the window's "What does a file hold?"
 frames            small DataFrame helpers shared by the layers below
 http              GET helpers (a failed request asked once more only if dropped or 5xx; a
                   source that does not answer asked nothing more in the drawing), FRED CSV
@@ -108,9 +118,9 @@ fx                exchange rates, for Top and Bottom given in another currency
 land              each nation's land area by the territory its population counts, a cited
                   table, for the population density compared (batch 54.6)
 measures          the right-axis measure: dollars, % of GDP (-r) or per person (-p)
-export            Export chart (batch 11.1): a chart as an image, or the data it shows
-                  (XLSX, CSV, TSV), the format by the file's extension; each curve
-                  marked as plotting draws it
+export            Export chart (batch 11.1): the data a chart shows (XLSX, CSV, TSV), each curve
+                  marked as plotting draws it; the formats by the file's extension, and the
+                  name a file goes under (SavedFiles)
 hover             the hover read-out (batch 11.2): where each line runs on the picture
                   and what it says by the pointer, the nearest line within 3 px; its
                   timing; the plain matplotlib windows' (the window and the page read it).
@@ -165,4 +175,4 @@ window is opened, so --no-gui and the web page never load tkinter.
 # build, in a commit of its own made before the push (the daily data job's commits leave it). It counts from 0 at
 # the first work on batch 11: its four pushes of 2026-10-27 made 6.4. Shown with the commit the program was
 # started from (version.version_text).
-__version__ = "10.14"
+__version__ = "10.15"

@@ -8,7 +8,9 @@ talk about if design changes are being discussed at a future date."
 Three lists hold every module-level constant of the program that is a number (``numeric_constants``), so that none is
 forgotten (``tools/check_settings.py``):
 
-- ``SETTINGS``: those that may be changed, each with a least and a most between which any value draws a sound chart;
+- ``SETTINGS``: those that may be changed, each with a least and a most between which any value draws a sound chart, or
+  the words it may be, or a text; the last three groups are the saved files' (decisions 278 to 281), which change no chart
+  (``Setting.saves``): a file is made with them as they are when it is saved;
 - ``FIXED``: those shown greyed, in groups, each group with the reason its rules are fixed;
 - ``LEFT_OUT``: those not shown, by the reason: facts, units, dates of data, and what only keeps the program running.
 
@@ -17,7 +19,8 @@ fixed rule's value is read from the module's source (``constant_text``), which i
 
 The settings changed travel as one option, ``--settings:NAME=VALUE,...`` (``options.OPTIONS``), so the command line, the
 page's address, the settings remembered and Copy carry them as they carry every option. ``parse_settings`` reads its
-text and ``format_settings`` writes it, only what differs from its default. ``PlotConfig.settings`` holds them, and
+text and ``format_settings`` writes it, only what differs from its default, a text percent-encoded so that it holds no
+comma, "=" or space (``Setting.written``). ``PlotConfig.settings`` holds them, and
 ``PlotConfig.setting(name)`` is what the drawing code asks for a rule's value in force. Never is a module's constant
 changed: drawings run side by side, and the page serves several visitors from one process.
 
@@ -28,6 +31,8 @@ from __future__ import annotations
 
 import ast
 import importlib
+import unicodedata
+import urllib.parse
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
 from functools import lru_cache
@@ -37,7 +42,8 @@ import pandas as pd
 
 Changed = tuple[tuple[str, object], ...]  # the settings that differ from their defaults: (name, its value as shown)
 
-NUMBER, SIZE, DATE = "number", "size", "date"
+# A CHOICE is one of a few words, each with a caption; a TEXT whatever is typed, on one line.
+NUMBER, SIZE, DATE, CHOICE, TEXT = "number", "size", "date", "choice", "text"
 # What clears every setting on a command line, where settings are remembered (``--settings:none``).
 NO_SETTINGS = "none"
 
@@ -54,15 +60,19 @@ class Setting:
     why: str  # why its default
     unit: str = ""
     least: float = 0.0
-    most: float = 0.0
+    most: float = 0.0  # a TEXT's, the most characters
     whole: bool = False
+    # A CHOICE's words, as the command line has them, each with its caption; a TEXT's words that are no text of its own
+    # but mean something ("none").
+    choices: tuple[tuple[str, str], ...] = ()
     # The value shown is the program's times this: 0.25 is shown, typed and written as 25 (%).
     times: float = 1.0
     kind: str = NUMBER
     decision: str = ""  # the plan's
     # False: it acts only where a field of PlotConfig is blank (the chart's size, its Start), so that a chart drawn with
-    # the same fields is the same chart (``PlotConfig.drawn_settings``).
+    # the same fields is the same chart (``PlotConfig.drawn_settings``); or on the files saved alone (``saves``).
     draws: bool = True
+    saves: bool = False  # it changes the files saved, not the chart: taken as it is at the save (``PlotConfig.saved_with``)
 
     @property
     def default(self) -> object:
@@ -88,7 +98,13 @@ class Setting:
         """A value as shown, written as it is typed: "84", "0.18", "1600x1200", "2000-01-01"."""
         if self.kind == SIZE:
             return f"{shown[0]}x{shown[1]}"
+        if self.kind in (CHOICE, TEXT):
+            return str(shown)
         return f"{shown:%Y-%m-%d}" if self.kind == DATE else f"{shown:.10g}"
+
+    def written(self, shown: object) -> str:
+        """A value as shown, as the ``--settings`` option holds it: a text percent-encoded but for letters, digits and "._-", so that no comma, "=", space or "+" of its own is taken for the option's or the address's."""
+        return urllib.parse.quote(str(shown), safe="").replace("~", "%7E") if self.kind == TEXT else self.text(shown)
 
     @property
     def default_text(self) -> str:
@@ -96,11 +112,20 @@ class Setting:
         return self.text(self.default_shown)
 
     @property
+    def default_caption(self) -> str:
+        """The default as a blank box shows it, in grey: a word by its caption."""
+        return self.caption(self.default_text)
+
+    def caption(self, word: str) -> str:
+        """The caption of one of its ``choices``; any other text as it is."""
+        return dict(self.choices).get(word, word)
+
+    @property
     def about(self) -> str:
         """What it does, why its default, what it takes and its name on the command line: the text under it, in the window and on the page."""
         why = f" {self.why}" if self.why else ""
         decided = f"; the plan's decision {self.decision}" if self.decision else ""
-        return f"{self.does} Default: {self.default_text}.{why} It takes {self.range_text}. On the command line: {self.name}{decided}."
+        return f"{self.does} Default: {self.default_caption}.{why} It takes {self.range_text}. On the command line: {self.name}{decided}."
 
     @property
     def range_text(self) -> str:
@@ -111,12 +136,19 @@ class Setting:
             return f"a width and a height, as 1600x1200, from {config.MIN_CANVAS_PX} to {config.MAX_CANVAS_PX} pixels each way"
         if self.kind == DATE:
             return f"a date from {config.EARLIEST_DATE:%Y-%m-%d} to today"
+        words = [word if _letters(word) == _letters(caption).replace(" ", "") else f"{word} ({caption})" for word, caption in self.choices]
+        if self.kind == CHOICE:
+            return f"{', '.join(words[:-1])} or {words[-1]}"
+        if self.kind == TEXT:
+            return f"a text of at most {self.most:.0f} characters, or {' or '.join(words)}"
         unit = f" ({self.unit})" if self.unit else ""
         return f"a {'whole ' if self.whole else ''}number from {self.least:.10g} to {self.most:.10g}{unit}"
 
     def parse(self, text: str) -> object:
         """The value ``text`` names, as shown; ValueError, in words, for one that is none or is out of bounds."""
         refusal = f"{self.name} takes {self.range_text}, not {text.strip()!r}"
+        if self.kind in (CHOICE, TEXT):
+            return self._parse_words(text.strip(), refusal)
         if self.kind != NUMBER:
             from . import options  # it imports this module
 
@@ -135,6 +167,24 @@ class Setting:
             raise ValueError(refusal)
         return int(number) if self.whole else number
 
+    def _parse_words(self, text: str, refusal: str) -> str:
+        """A CHOICE's word, or a leading part of it that no other has; a TEXT's words in either case, or the text itself."""
+        words = [word for word, _caption in self.choices]
+        letters = _letters(text)
+        same = [word for word in words if _letters(word) == letters]
+        if self.kind == CHOICE:
+            found = same or [word for word in words if letters and _letters(word).startswith(letters)]
+            if len(found) != 1:
+                raise ValueError(refusal)
+            return found[0]
+        if same:
+            return same[0]
+        # No line break, no control character and none that XML can't hold: a file's properties are written in it.
+        unfit = any(unicodedata.category(letter) in ("Cc", "Cs", "Zl", "Zp") or letter in "\ufffd\ufffe\uffff" for letter in text)
+        if not text or unfit or len(text) > self.most:
+            raise ValueError(refusal)
+        return text
+
 
 _CHART = "The chart"
 _SEGMENTS = "Regression segments"
@@ -142,6 +192,12 @@ _MULTIPLES = "Changes drawn as multiples"
 _PROJECTIONS = "Projections to today"
 _TEXT = "Text sizes"
 _STRENGTH = "Strength of the pale parts"
+_PICTURES = "Saved pictures"
+_WATERMARK = "Watermark on saved pictures"
+_PROPERTIES = "What a saved file says about itself"
+# Words that several of the saved files' settings share.
+_NONE = (NO_SETTINGS, "none")
+_IN_OR_OUT = (("in", "in"), ("out", "left out"))
 
 SETTINGS: tuple[Setting, ...] = (
     Setting(
@@ -276,11 +332,138 @@ SETTINGS: tuple[Setting, ...] = (
         "How strongly the legend's white ground covers what is under it: 0 not at all, 100 wholly.",
         "Chosen by eye from a legend over a curve at 95, 85, 75 and 65.", unit="%", least=0.0, most=100.0, times=100.0, decision="102",
     ),
+    Setting(
+        "png-compression", _PICTURES, "PNG compression", "saved_files.PNG_COMPRESSION",
+        "How hard a PNG is packed, from 0, not at all, to 9. The picture is the same at any; only the file's size and the time to write it differ.",
+        "Nothing is lost by it: a chart is about a twentieth of its size unpacked, in under a second.",
+        least=0, most=9, whole=True, decision="278", draws=False, saves=True,
+    ),
+    Setting(
+        "jpg-quality", _PICTURES, "JPG quality", "saved_files.JPEG_QUALITY",
+        "How closely a JPG keeps the picture. Lower makes a smaller file, with smudges around lines and letters.",
+        "High, since thin lines and small letters blur at the usual 75.",
+        least=50, most=95, whole=True, decision="281", draws=False, saves=True,
+    ),
+    Setting(
+        "picture-scale", _PICTURES, "Dots, times the chart's", "saved_files.PICTURE_SCALE",
+        "Saves a PNG, a JPG or a PDF that holds a picture with so many times the chart's dots each way, for print; the layout is the same. "
+        "It goes no further than the largest chart there may be.",
+        "The dots of the chart shown.", unit="times", least=1.0, most=3.0, decision="281", draws=False, saves=True,
+    ),
+    Setting(
+        "picture-dpi", _PICTURES, "Dots per inch, as the file says", "saved_files.PICTURE_DPI",
+        "What a PNG or a JPG says of its size on paper, which a word processor goes by; its dots are the same. 300 makes a chart of the "
+        "default size 6.8 inches wide.",
+        "The dots per inch a chart is laid out at.", unit="dots per inch", least=50, most=1200, whole=True, decision="281", draws=False, saves=True,
+    ),
+    Setting(
+        "pdf-page", _PICTURES, "PDF page", "saved_files.PDF_PAGE",
+        "The page a PDF has. On Letter or A4 the chart is as large as half-inch margins let it be, in the middle, the page on its side for a wide chart.",
+        "Nothing around the chart.", kind=CHOICE,
+        choices=(("chart", "the chart's own size"), ("letter", "Letter"), ("a4", "A4")), decision="281", draws=False, saves=True,
+    ),
+    Setting(
+        "pdf-holds", _PICTURES, "PDF holds", "saved_files.PDF_HOLDS",
+        "A drawing is sharp at any size and its text can be searched and copied; a picture is the PNG's dots on a page, the same in every reader.",
+        "", kind=CHOICE, choices=(("drawing", "a drawing with text"), ("picture", "a picture")), decision="281", draws=False, saves=True,
+    ),
+    Setting(
+        "svg-text", _PICTURES, "SVG text", "saved_files.SVG_TEXT",
+        "Shapes look the same everywhere; text can be edited, searched and copied, but a computer without the font DejaVu Sans shows it in another.",
+        "", kind=CHOICE, choices=(("shapes", "shapes"), ("text", "text")), decision="281", draws=False, saves=True,
+    ),
+    Setting(
+        "background", _PICTURES, "Background", "saved_files.BACKGROUND",
+        "Transparent lets what is under the picture show between the curves; the grounds of the legend and the labels stay. A JPG is always white.",
+        "", kind=CHOICE, choices=(("white", "white"), ("transparent", "transparent")), decision="281", draws=False, saves=True,
+    ),
+    Setting(
+        "watermark", _WATERMARK, "Words", "watermark.WATERMARK",
+        "A text on every picture saved, or hidden in it: your name, or “Draft”. The chart on the screen doesn't have it, nor does a file of data.",
+        "", kind=TEXT, most=200, choices=(_NONE,), decision="279", draws=False, saves=True,
+    ),
+    Setting(
+        "watermark-shows", _WATERMARK, "How it shows", "watermark.WATERMARK_SHOWS",
+        "Visible, it lies under the curves, the labels and the legend. In the properties, it is among what the file says about itself. "
+        "In faint pixels, the words are written large across a PNG, a JPG or a PDF that holds a picture, two steps of 255 less blue than "
+        "the ground, too little for the eye to tell. “What does a file hold?” in the window, or --about-file, shows them again, in a screenshot too, made "
+        "smaller or larger, or in a JPG of quality 60 or more made from it. In an SVG, or a PDF that holds a drawing, they are a text drawn "
+        "wholly transparent instead, which a search finds.",
+        "", kind=CHOICE,
+        choices=(("visible", "visible"), ("properties", "hidden in the properties"), ("pixels", "hidden in faint pixels"), ("both", "hidden in both")),
+        decision="279", draws=False, saves=True,
+    ),
+    Setting(
+        "watermark-strength", _WATERMARK, "Strength", "watermark.WATERMARK_STRENGTH",
+        "How dark a visible watermark is: 100 is black.", "Pale enough to read the chart over it.",
+        unit="%", least=1.0, most=100.0, times=100.0, decision="279", draws=False, saves=True,
+    ),
+    Setting(
+        "watermark-font", _WATERMARK, "Font", "watermark.WATERMARK_FONT",
+        "The type of a visible watermark, one of those that come with the program, so that it is the same from the window and the web page.",
+        "The chart's own.", kind=CHOICE,
+        choices=(("sans", "DejaVu Sans"), ("bold", "DejaVu Sans, bold"), ("serif", "DejaVu Serif"), ("mono", "DejaVu Sans Mono")),
+        decision="279", draws=False, saves=True,
+    ),
+    Setting(
+        "watermark-size", _WATERMARK, "Size", "watermark.WATERMARK_SIZE",
+        "The type of a visible watermark on a chart of the default size; it grows and shrinks with the chart. Words too long for the chart are drawn smaller.",
+        "", unit="points", least=8.0, most=400.0, decision="279", draws=False, saves=True,
+    ),
+    Setting(
+        "watermark-place", _WATERMARK, "Place", "watermark.WATERMARK_PLACE",
+        "Where a visible watermark is: within the frame of the chart, or, repeated, over the whole picture.", "", kind=CHOICE,
+        choices=(("centre", "centre"), ("top-left", "top left"), ("top-right", "top right"), ("bottom-left", "bottom left"),
+                 ("bottom-right", "bottom right"), ("repeated", "repeated")),
+        decision="279", draws=False, saves=True,
+    ),
+    Setting(
+        "watermark-angle", _WATERMARK, "Angle", "watermark.WATERMARK_ANGLE",
+        "How far a visible watermark is turned: 0 is level, more climbs to the right, less than 0 falls.", "",
+        unit="degrees", least=-90.0, most=90.0, decision="279", draws=False, saves=True,
+    ),
+    Setting(
+        "file-title", _PROPERTIES, "Title", "file_properties.FILE_TITLE",
+        "The title a saved file gives itself, in a PNG, a JPG, a PDF, an SVG and an XLSX. A CSV and a TSV have no properties.",
+        "", kind=TEXT, most=200, choices=(("own", "the chart's own title"), _NONE), decision="280", draws=False, saves=True,
+    ),
+    Setting(
+        "file-author", _PROPERTIES, "Author", "file_properties.FILE_AUTHOR",
+        "Who a saved file says made it.", "The program never puts a name in by itself.",
+        kind=TEXT, most=200, choices=(_NONE,), decision="280", draws=False, saves=True,
+    ),
+    Setting(
+        "file-comment", _PROPERTIES, "Comment", "file_properties.FILE_COMMENT",
+        "A remark kept in each saved file.", "", kind=TEXT, most=300, choices=(_NONE,), decision="280", draws=False, saves=True,
+    ),
+    Setting(
+        "file-program", _PROPERTIES, "Program", "file_properties.FILE_PROGRAM",
+        "RatesPlot and its version (the name alone with --no-ver).", "Which version drew a chart says how it was drawn.",
+        kind=CHOICE, choices=_IN_OR_OUT, decision="280", draws=False, saves=True,
+    ),
+    Setting(
+        "file-sources", _PROPERTIES, "Sources", "file_properties.FILE_SOURCES",
+        "The sources that ask to be named, where the chart has figures of theirs: the Reserve Bank of India, China's Ministry of Finance, "
+        "Banco de México and others.",
+        "Their terms ask for it.", kind=CHOICE, choices=_IN_OR_OUT, decision="280", draws=False, saves=True,
+    ),
+    Setting(
+        "file-line", _PROPERTIES, "Command line", "file_properties.FILE_LINE",
+        "The line that draws the chart again, with its dates. It never holds a folder, nor these settings of the saved files.",
+        "With it a picture found years later can be drawn again.", kind=CHOICE, choices=_IN_OR_OUT, decision="280", draws=False, saves=True,
+    ),
+    Setting(
+        "file-time", _PROPERTIES, "Time", "file_properties.FILE_TIME",
+        "When the file was made, in UTC.", "Without it the same chart saved twice is the same file.",
+        kind=CHOICE, choices=_IN_OR_OUT, decision="280", draws=False, saves=True,
+    ),
 )
 
 
-# The settings a chart isn't drawn by themselves (``Setting.draws``), for ``PlotConfig.drawn_settings``.
-THROUGH_OTHER_FIELDS = frozenset(setting.name for setting in SETTINGS if not setting.draws)
+# The settings a chart isn't drawn by (``Setting.draws``), for ``PlotConfig.drawn_settings``.
+NOT_DRAWN_BY = frozenset(setting.name for setting in SETTINGS if not setting.draws)
+# Those of the saved files (``Setting.saves``), for ``PlotConfig.saved_with``.
+SAVED_FILES = frozenset(setting.name for setting in SETTINGS if setting.saves)
 
 
 @dataclass(frozen=True)
@@ -540,6 +723,40 @@ FIXED: tuple[RuleGroup, ...] = (
         ),
     ),
     RuleGroup(
+        "The saved files' pages and watermarks",
+        "The pages' are a printer's usual ones. The faint words' were measured together, on hundreds of charts made smaller and saved as JPGs: "
+        "another figure would show them to the eye, lose them, or find some where there are none.",
+        (
+            Rule("pdf_files.MARGIN_PT", "The margin around a chart on Letter or A4", "points"),
+            Rule("pdf_files._HIDDEN_PT", "The type of the words hidden in a PDF that holds a drawing", "points"),
+            Rule("pdf_files._HELVETICA_MEAN_WIDTH", "How wide its letters are taken to be, to keep long words on the page, as a share of the type"),
+            Rule("watermark._MOST_OF_FRAME", "The most of the frame's width or height a visible watermark takes, as a share"),
+            Rule("watermark._CORNER_GAP", "Its gap to the frame in a corner, as a share of the picture's shorter side"),
+            Rule("watermark._REPEAT_ALONG", "Repeated, one begins this far from the last, in lengths of the words"),
+            Rule("watermark._REPEAT_DOWN", "and a row from the next", "heights"),
+            Rule("watermark._MOST_COPIES", "About the most copies there are"),
+            Rule("watermark._FAINT_STEP", "How much less blue faint words are than what is under them", "of 255"),
+            Rule("watermark._FAINT_STEP_IN_LOW_JPG", "The same in a JPG of low quality", "of 255"),
+            Rule("watermark._LOW_JPG_BELOW", "which is one saved below this quality"),
+            Rule("watermark._FAINT_LEAST_PX", "They are written twice across the picture where their type can be this large so, else once", "pixels"),
+            Rule("watermark._FAINT_WIDTH_SHARE", "The most of their part of the picture's width they take"),
+            Rule("watermark._FAINT_HEIGHT_SHARE", "and of its height"),
+            Rule("watermark._LINE_HEIGHT", "From one line of them to the next, in sizes of the type"),
+            Rule("watermark._CELLS_ACROSS", "To find them a picture is looked at in cells, so many along its longer side"),
+            Rule("watermark._LEAST_CELL_PX", "The smallest a cell is", "pixels"),
+
+            Rule("watermark._GROUND_ABOVE", "Ground is what has more red, green and blue than this", "of 255"),
+            Rule("watermark._YELLOWER_BY", "A cell of the ground may be the words' where it is this much yellower than most", "of 255"),
+            Rule("watermark._STROKE_CELLS", "and it and those around it, nine, hold so many such"),
+            Rule("watermark._LEAST_CLEAR", "The least ground a picture must show, as a share of it"),
+            Rule("watermark._LEAST_SHARE", "Words are found where they are this share of the ground, or, in cells smaller than the next, more"),
+            Rule("watermark._SHARE_CELL_PX", "the side of those cells", "pixels"),
+            Rule("watermark._LEAST_LIKENESS", "and their pattern is this like itself, moved (1: the same)"),
+            Rule("watermark._NEAR_SHARE", "Moved by more than one part of the picture in"),
+            Rule("watermark._LEAST_OVERLAP", "with this share of it seen both times"),
+        ),
+    ),
+    RuleGroup(
         "The pointer, the wheel and the buttons",
         "How the charts answer to the hand, the same in the window and on the page; the read-out's are shared with NG_Analysis.",
         (
@@ -573,7 +790,10 @@ FIXED: tuple[RuleGroup, ...] = (
             Rule("gui._NOTE_WRAP_PX", "The least width of the note under Preview", "pixels"),
             Rule("gui._INFO_WRAP_PX", "The width of an ⓘ's text", "pixels"),
             Rule("gui._TOPIC_SIZE_PX", "The size of a help window", "pixels", " by "),
+            Rule("gui._SAID_SIZE_PX", "The size of the window that says what a file holds", "pixels", " by "),
             Rule("gui_settings.SIZE_PX", "The size of the Settings window at first", "pixels", " by "),
+            Rule("gui_settings._BOX_CHARS", "A setting's box there", "characters"),
+            Rule("gui_settings._WIDE_BOX_CHARS", "One that holds words", "characters"),
             Rule("gui_settings._WRAP_MARGIN_PX", "What its text leaves free at the right", "pixels"),
             Rule("gui._HOVER_PAD_PX", "The margin inside the read-out", "pixels"),
             Rule("gui._TAB_PADDING_PX", "The room beside a tab's name", "pixels"),
@@ -588,6 +808,7 @@ FIXED: tuple[RuleGroup, ...] = (
         (
             Rule("web._REMEMBER_DAYS", "How long a browser keeps the settings remembered", "days"),
             Rule("web_settings._BOX_PX", "A setting's box here", "pixels"),
+            Rule("web_settings._WIDE_BOX_PX", "One that holds words", "pixels"),
             Rule("web._MARGIN_FIELD_PX", "A mortgage margin's box", "pixels"),
             Rule("web._LIMIT_FIELD_PX", "An axis limit's box", "pixels"),
             Rule("web._DATE_ROW_PX", "A date's box and its calendar", "pixels"),
@@ -629,7 +850,7 @@ LEFT_OUT: Mapping[str, tuple[str, ...]] = {
         "fx: CAD_PER_GBP_AT_PAR", "hover: DAYS_A_YEAR", "in_data: _BILLION _MILLION", "jp_data: _HUNDRED_MILLION _BILLION _MIDYEAR",
         "kr_data: _BILLION _MILLION", "metals: GRAMS_PER_OUNCE _GRAINS_PER_OUNCE POUNDS_PER_OUNCE DOLLARS_PER_POUND_AT_PAR",
         "mofcn_data: YI", "mx_data: _BILLION _MILLION _COUPON_DAYS _YEAR_DAYS YIELD_DECIMALS", "options: _DEFAULT_DOLLAR_MULTIPLIER",
-        "payments: _MONTHS_IN_A_YEAR _MONTHS_IN_A_QUARTER", "rbi_data: CRORE", "regression: _DAYS_PER_YEAR", "uk_data: _QUARTER_MIDDLE_DAYS",
+        "payments: _MONTHS_IN_A_YEAR _MONTHS_IN_A_QUARTER", "pdf_files: POINTS_PER_INCH", "rbi_data: CRORE", "regression: _DAYS_PER_YEAR", "uk_data: _QUARTER_MIDDLE_DAYS",
         "us_data: _MIDYEAR",
     ),
     "Facts about a nation, with their sources beside them": (
@@ -649,7 +870,7 @@ LEFT_OUT: Mapping[str, tuple[str, ...]] = {
     ),
     "What keeps the program running, and changes nothing seen: how often it looks, how much it keeps, how it rounds": (
         "announced: BROWSER_FEED_MOST_CHARACTERS", "axes: _SPACED_CHOICES_KEPT", "changes: _REACH_NOISE",
-        "export: _NOT_COUNTED _MOST_HELD _HELD_PAUSES", "frontend: STATE_VERSION _REPLACE_RETRY_SECONDS _DOCUMENTS_GUID",
+        "export: _NOT_COUNTED _MOST_HELD _HELD_PAUSES", "file_properties: _FIRST_ZIP_TIME", "frontend: STATE_VERSION _REPLACE_RETRY_SECONDS _DOCUMENTS_GUID",
         "gui: _POLL_MS _FRONT_SHOWN_SECONDS _TAB_EDGES_PX _TABS_MARGIN_PX _TITLE_BAR_PX _WAIT_ARC_PX _WAIT_ARC_MS _WAIT_ARC_STEP_DEGREES "
         "_WAIT_TICK_MS _WAIT_GAP_PX _HAND_BACK_MS _SPANNED",
         "hover: _BOX_SLACK_PX _NUDGE _ONE_DAY_SLACK _BOX_PAD_PX _LINE_GAP_PX", "http: _STRAY_COPY_SECONDS REFUSALS _ANSWERED_POLL_SECONDS",
@@ -658,7 +879,6 @@ LEFT_OUT: Mapping[str, tuple[str, ...]] = {
         "web: _TURN_POLL_SECONDS _LINE_POLL_SECONDS _STEP_ASIDE_SECONDS _OTHERS_TICK_SECONDS STREAMLIT_SIDEBAR_WIDEST_PX "
         "STREAMLIT_SIDEBAR_WIDEST_SHARE",
     ),
-    "The saved files' own, which are to be settings of their own": ("export: JPEG_QUALITY",),
 }
 
 
@@ -713,8 +933,10 @@ def _spelled(word: str) -> Setting:
 def parse_settings(spec: str) -> Changed:
     """Read ``NAME=VALUE,NAME=VALUE``: the settings that differ from their defaults, in the table's order; the last of a name given twice.
 
-    ``none`` is none of them. ValueError, in words, for a name there is none
-    of or a value out of bounds.
+    ``none`` is none of them. A text's "%2C" is a comma, "%20" a space and so
+    on (``Setting.written``); a "%" with no such pair of digits after it is
+    itself. ValueError, in words, for a name there is none of or a value out
+    of bounds.
     """
     if spec.strip().lower() == NO_SETTINGS:
         return ()
@@ -722,15 +944,16 @@ def parse_settings(spec: str) -> Changed:
     for item in spec.split(","):
         name, equals, text = item.partition("=")
         if not equals or not name.strip() or not text.strip():
-            raise ValueError(f"settings are written NAME=VALUE, with commas between them, not {item.strip()!r}")
+            comma = "; a comma in a text is written %2C" if given and by_name(next(reversed(given))).kind == TEXT else ""
+            raise ValueError(f"settings are written NAME=VALUE, with commas between them, not {item.strip()!r}{comma}")
         setting = _spelled(name)
-        given[setting.name] = setting.parse(text)
+        given[setting.name] = setting.parse(urllib.parse.unquote(text, errors="replace") if setting.kind == TEXT else text)
     return tuple((setting.name, given[setting.name]) for setting in SETTINGS if setting.name in given and given[setting.name] != setting.default_shown)
 
 
 def format_settings(changed: Changed) -> str:
     """The settings changed as ``parse_settings`` reads them; "" for none."""
-    return ",".join(f"{name}={by_name(name).text(value)}" for name, value in changed)
+    return ",".join(f"{name}={by_name(name).written(value)}" for name, value in changed)
 
 
 def settings_in(text: str) -> Changed:
@@ -765,8 +988,8 @@ SETTINGS_TOPIC = "settings"
 SETTINGS_OPTION = "settings"  # the option's name
 SETTINGS_HELP = (
     "The program's own rules: the size and the start a chart has by default, how the regression segments are fitted, when changes are "
-    "drawn as multiples, how far figures are carried on, the size of the type, and more. Each has a default and bounds, and those that "
-    "are fixed are shown too, in grey."
+    "drawn as multiples, how far figures are carried on, the size of the type, what a saved file is and says, a watermark, and more. Each "
+    "has a default and bounds, and those that are fixed are shown too, in grey."
 )
 SETTINGS_INTRO = (
     "Each rule stands at its default until you change it: a blank box is the default, shown in grey. A change is written into the command "

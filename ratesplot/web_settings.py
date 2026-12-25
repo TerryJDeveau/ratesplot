@@ -11,17 +11,20 @@ holds no rule and no figure. The visit's state is ``web``'s: what is in force, w
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable, Mapping
 
 import streamlit as st
 
 from .settings import (
     ALL_DEFAULTS_LABEL,
+    CHOICE,
     FIXED,
     FIXED_HEADING,
     FIXED_INTRO,
     SETTINGS_INTRO,
     SETTINGS_LABEL,
+    TEXT,
     by_name,
     groups,
     settings_in,
@@ -29,7 +32,13 @@ from .settings import (
 
 BOX = "setting:"  # + a setting's name: its box
 _BOX_PX = 190
+_WIDE_BOX_PX = 420  # one that holds words
 BACK_LABEL = "Back to the charts"
+
+
+def _options_as_typed(text: str) -> str:
+    """``text`` with each option of the command line in it ("--dimensions") set as code: Streamlit's Markdown makes one long dash of two (seen on the live page, 2026-12-24)."""
+    return re.sub(r"--[a-z][\w:=-]*", lambda option: f"`{option[0]}`", text)
 
 
 def texts_in_force(text: str) -> dict[str, str]:
@@ -57,15 +66,23 @@ def show(
                 if name not in wrong:
                     st.session_state[BOX + name] = shown[name]
                 line = st.container(horizontal=True, wrap=True, vertical_alignment="bottom")
-                line.text_input(
-                    f"{setting.label} ({setting.unit})" if setting.unit else setting.label,
-                    value=str(st.session_state.get(BOX + name, "")), key=BOX + name, placeholder=setting.default_text, width=_BOX_PX,
-                    on_change=settle, args=(name,),
-                )
+                if setting.kind == CHOICE:
+                    # None, the default, whose caption it shows in grey as a blank box shows its default.
+                    st.session_state[BOX + name] = shown[name] or None
+                    line.selectbox(
+                        setting.label, [word for word, _caption in setting.choices], key=BOX + name, index=None, format_func=setting.caption,
+                        placeholder=setting.default_caption, width=_WIDE_BOX_PX, on_change=settle, args=(name,),
+                    )
+                else:
+                    line.text_input(
+                        f"{setting.label} ({setting.unit})" if setting.unit else setting.label,
+                        value=str(st.session_state.get(BOX + name, "")), key=BOX + name, placeholder=setting.default_caption,
+                        width=_WIDE_BOX_PX if setting.kind == TEXT else _BOX_PX, on_change=settle, args=(name,),
+                    )
                 line.button("Default", key=f"default:{name}", on_click=to_default, args=(name,), disabled=not shown[name] and name not in wrong)
                 if name in wrong:
                     st.error(wrong[name])
-                st.caption(setting.about)
+                st.caption(_options_as_typed(setting.about))
     st.subheader(FIXED_HEADING, divider="gray")
     st.caption(FIXED_INTRO)
     for group in FIXED:
@@ -77,5 +94,5 @@ def show(
 
 
 def box_setting(name: str) -> object:
-    """What is typed in setting ``name``'s box."""
-    return st.session_state.get(BOX + by_name(name).name, "")
+    """What is typed in setting ``name``'s box, or chosen in its list; "" for its default."""
+    return st.session_state.get(BOX + by_name(name).name) or ""

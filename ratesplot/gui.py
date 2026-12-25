@@ -146,13 +146,14 @@ from PIL import Image, ImageDraw, ImageFont, ImageTk
 
 from matplotlib.figure import Figure
 
-from . import export, hover, http, monitors, redraw
+from . import export, hover, http, monitors, redraw, saved_files
 from .config import COMPARE_KEY, EARLIEST_DATE, METAL_KEYS, METAL_NAMES, NATIONS, WEB_PAGE_ADDRESS, Nation, PlotConfig
 from .console import this_thread_output_to
-from .export import EXPORT_CHOICES, IMAGE_FORMATS
+from .export import EXPORT_CHOICES, FORMATS
+from .file_reader import told
 from .gui_settings import SIZE_PX as SETTINGS_SIZE_PX
-from .gui_settings import SettingsWindow
-from .settings import SETTINGS_HELP, SETTINGS_LABEL, SETTINGS_OPTION, SETTINGS_TOPIC, button_label
+from .gui_settings import READER_LABEL, SettingsWindow
+from .settings import SETTINGS_HELP, SETTINGS_LABEL, SETTINGS_OPTION, SETTINGS_TOPIC, button_label, settings_in
 from .frontend import (
     ALL_TICKS,
     blank_date_words,
@@ -387,6 +388,8 @@ _COPY_ADDRESS_TIP = "Copy the web page's address for this chart, to open it in a
 _GO_TIP = "Open this chart on the web page, in your browser."
 # More's window: its inside size (batch 29.1), placed over the window (31.10).
 _TOPIC_SIZE_PX = (680, 600)
+# What a saved file holds, in a window of its own (batch 55).
+_SAID_SIZE_PX = (640, 340)
 # How long after the window is first laid out the keyboard is given back
 # (batch 31.9, ``_hand_keyboard_back``): Windows makes it the active
 # window as it is shown, which has happened by then.
@@ -1394,6 +1397,7 @@ class RatesPlotApp:
         # The program's own rules changed (batch 55): their one text, and the window that shows them, once opened.
         self.payload_vars[SETTINGS_OPTION] = tk.StringVar()
         self.settings_window: SettingsWindow | None = None
+        self.said_window: tk.Toplevel | None = None  # what a file holds, the last asked about
         self.master_vars: dict[str, tk.BooleanVar] = {}
         self.master_boxes: dict[str, ttk.Checkbutton] = {}
         # Limit boxes blanked by typing, not yet by Return or by leaving the
@@ -2181,8 +2185,45 @@ class RatesPlotApp:
             return
         self.settings_window = SettingsWindow(
             self.root, _over_window(self.root, *SETTINGS_SIZE_PX), self.payload_vars[SETTINGS_OPTION], self._put_settings, _Hint,
-            lambda: self._show_topic(SETTINGS_TOPIC),
+            lambda: self._show_topic(SETTINGS_TOPIC), self._ask_about_file,
         )
+
+    def _ask_about_file(self) -> None:
+        """Ask for a saved file and show what it says about itself and what is hidden in it (batch 55, ``file_reader``), in a window of its own.
+
+        A picture of its faint words is written beside it by the rule every
+        save follows, and named there.
+        """
+        settings = self.settings_window
+        parent = settings.window if settings is not None and settings.open else self.root
+        path = filedialog.askopenfilename(
+            parent=parent, title=READER_LABEL.rstrip("…"), initialdir=save_dialog_folder(self._save_folder),
+            filetypes=[("Pictures, PDFs and workbooks", " ".join(f"*{extension}" for extension in FORMATS if extension not in (".csv", ".tsv"))), ("All files", "*.*")],
+        )
+        if not path:
+            return
+        try:
+            said = told(os.path.normpath(path), self._saved_files.write)
+        except (OSError, ValueError) as unread:  # the picture of its faint words can't be written, or the file not read
+            said = str(unread)
+        self._show_said(parent, os.path.basename(path), said)
+
+    def _show_said(self, parent: tk.Misc, title: str, said: str) -> None:
+        """``said`` in a window over ``parent``, to be read and copied."""
+        window = tk.Toplevel(parent)
+        window.title(title)
+        window.geometry(_over_window(self.root, *_SAID_SIZE_PX))
+        text = tk.Text(window, wrap="word", padx=14, pady=10, borderwidth=0, font="TkDefaultFont")
+        bar = ttk.Scrollbar(window, command=text.yview)
+        text.configure(yscrollcommand=bar.set)
+        bar.pack(side="right", fill="y")
+        text.pack(side="left", fill="both", expand=True)
+        text.insert("1.0", said)
+        text.configure(state="disabled")
+        text.bind("<Button-1>", lambda _event: text.focus_set())  # read only, it takes no focus by itself, and Ctrl+C needs it
+        window.bind("<Escape>", lambda _event: window.destroy())
+        window.focus_set()
+        self.said_window = window
 
     def _put_settings(self, text: str) -> None:
         """Put the settings of ``text`` in force, and the size with them where it stood at theirs (``options.with_settings``); then draw."""
@@ -3571,12 +3612,15 @@ class RatesPlotApp:
         type is chosen, and asks before replacing a file of that name
         (measured 2026-10-27 with Tk 9.0: without one it returned the name as
         typed). "XLSX-global", the second XLSX type, is a workbook with a
-        sheet for each chart shown, named as its tab. A PNG is the bytes
-        drawn, as Save PNG wrote; JPG, PDF and SVG are the figure saved again,
-        refused while a drawing runs, since saving draws on this thread while
-        the worker draws on its own (matplotlib's font cache is shared). The
-        data are written while a drawing runs: reading a figure's lines draws
-        nothing, and each chart's are read with the config it was drawn with.
+        sheet for each chart shown, named as its tab. The file is made
+        (``saved_files``) from the chart as drawn, by the saved files' settings
+        as they are now (``PlotConfig.saved_with``, batch 55). One that is
+        drawn again for it (a PDF, an SVG, a picture with more dots or a
+        watermark: ``saved_files.draws_again``) is refused while a drawing
+        runs, since saving draws on this thread while the worker draws on its
+        own (matplotlib's font cache is shared). The others are written while
+        a drawing runs: a PNG's and a JPG's dots are there, and reading a
+        figure's lines draws nothing.
 
         The dialog offers the chart's name with the type's extension where no
         file has it, else the next free name (``SavedFiles.free_path``, batch
@@ -3611,28 +3655,24 @@ class RatesPlotApp:
         if every and extension == ".xlsx" and self.rendering:  # some of its sheets are still the charts of the choices before (54.39)
             self.status.set("Not exported: charts are being drawn. Export the workbook of every chart once they are.")
             return
-        if extension in IMAGE_FORMATS and extension != ".png" and self.rendering:
+        now = settings_in(self.payload_vars[SETTINGS_OPTION].get())
+        if self.rendering and saved_files.draws_again(extension, drawn.saved_with(now)):
             others = self._wait is not None and self._wait.counts_others
             being_drawn, drawn_words = ("the other tabs are", "they are") if others else ("a chart is", "it is")
             self.status.set(f"Not exported: {being_drawn} being drawn. Export the {extension[1:].upper()} once {drawn_words} drawn.")
             return
+        shown = [key]
+        if every and extension == ".xlsx":
+            shown = [
+                country.key
+                for country in CHARTS
+                if country.key in self.figures and self.notebook.tab(self.tabs[country.key], "state") != "hidden"
+            ]
         try:
-            if extension in IMAGE_FORMATS:
-                data = export.image_bytes(figure, self.pngs[key], extension)
-            else:
-                shown = [key]
-                if every and extension == ".xlsx":
-                    shown = [
-                        country.key
-                        for country in CHARTS
-                        if country.key in self.figures and self.notebook.tab(self.tabs[country.key], "state") != "hidden"
-                    ]
-                sheets = [
-                    (TAB_TITLES.get(each, each), export.chart_data(self.figures[each][0], self.figures[each][1].for_nation(each), each))
-                    for each in shown
-                ]
-                data = export.data_bytes(extension, sheets)
-            written = self._write_saved(path, data)
+            written = self._write_saved(path, saved_files.file_bytes(extension, [
+                saved_files.SavedChart(self.figures[each][0], self.pngs[each], self.figures[each][1].saved_with(now), each, TAB_TITLES.get(each, each))
+                for each in shown
+            ]))
         except ImportError as exc:  # openpyxl, imported only for a workbook
             self.status.set(f"Not exported: a workbook needs the openpyxl package ({exc}).")
             return

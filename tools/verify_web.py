@@ -55,6 +55,7 @@ import logging
 import re
 import struct
 import sys
+import tempfile
 import time
 import types
 import threading
@@ -79,6 +80,7 @@ import numpy as np  # noqa: E402
 import pandas as pd  # noqa: E402
 import streamlit.testing.v1.app_test as app_test_module  # noqa: E402
 from matplotlib.legend import Legend  # noqa: E402
+from PIL import Image  # noqa: E402
 import side_by_side  # noqa: E402
 import synthetic_sources  # noqa: E402
 from regress_charts import CASES, PINNED_END, install_disk_cache  # noqa: E402
@@ -87,7 +89,7 @@ from streamlit.runtime.memory_media_file_storage import MemoryMediaFileStorage  
 from streamlit.testing.v1 import AppTest  # noqa: E402
 
 import ratesplot  # noqa: E402
-from ratesplot import announced, banxico_data, cli, frontend, hover, http, options, plotting, rates, web  # noqa: E402
+from ratesplot import announced, banxico_data, cli, export, frontend, hover, http, options, plotting, rates, web  # noqa: E402
 from ratesplot.cli import sort_tokens  # noqa: E402
 from ratesplot.compare import CHARTS  # noqa: E402
 from ratesplot.config import COMPARE_KEY, NATIONS, TRUE_NATIONS, WEB_PAGE_ADDRESS, PlotConfig  # noqa: E402
@@ -398,6 +400,14 @@ def clicked_download(at: AppTest, key: str) -> tuple[str, str, bytes]:
     url = _KeptMediaFileManager.last.execute_deferred(found.proto.deferred_file_id)
     file = _KeptMediaStorage.last.get_file(url.rsplit("/", 1)[1])
     return file.filename, file.mimetype, file.content
+
+
+def as_saved(tokens: list[str], extension: str, code: str = "us") -> bytes:
+    """The file --save writes for a command line in ``extension``'s format: the chart of the nation ``code``, or the workbook."""
+    with tempfile.TemporaryDirectory(prefix="ratesplot_verify_web_") as name, contextlib.redirect_stdout(io.StringIO()):
+        folder = Path(name)
+        cli.main([*tokens, f"--save:{folder / f'a{extension}'}"])
+        return (folder / (f"a{extension}" if extension == ".xlsx" else f"a_{code}{extension}")).read_bytes()
 
 
 def enabled(at: AppTest) -> dict[str, bool]:
@@ -1326,7 +1336,7 @@ def check_batch546(check: Check) -> None:
         """The comparison's title (with its dates) and its exported curves' names."""
         figure = page.session_state[web._DRAWING].figures["compare"]
         title = figure.axes[0].get_title() or " ".join(text.get_text() for text in figure.texts)
-        return title, [web.export.series_of(line)[0] for ax in figure.axes for line in ax.get_lines() if web.export.series_of(line)]
+        return title, [export.series_of(line)[0] for ax in figure.axes for line in ax.get_lines() if export.series_of(line)]
 
     at = new_page("--na:ca,us,gb --com -s:2015 --e:2026-09-01")
     at.session_state["tab"] = "Compare"  # as a click on its tab leaves it
@@ -1699,7 +1709,7 @@ def check_metals(check: Check) -> None:
 
     def curves(key: str) -> list[str]:
         figure = at.session_state[web._DRAWING].figures[key]
-        return [web.export.series_of(line)[0] for axes in figure.axes for line in axes.get_lines() if web.export.series_of(line)]
+        return [export.series_of(line)[0] for axes in figure.axes for line in axes.get_lines() if export.series_of(line)]
 
     def heads() -> list[str]:
         return [head.value for head in at.subheader if head.value.endswith("only")]
@@ -1741,7 +1751,7 @@ def check_metals(check: Check) -> None:
     check("under Base nation, greyed while debt is compared", [(box.label, box.disabled) for box in bases]
           == [("*Gold* (troy oz)", True), ("*Silver* (troy oz)", True), ("United States", False)], [(box.label, box.disabled) for box in bases])
     at = new_page("--na:ca,us --com:fx --base:gold -s:2015 --e:2026-09-01")
-    title = web.export.as_plain(at.session_state[web._DRAWING].figures["compare"]._suptitle.get_text())
+    title = export.as_plain(at.session_state[web._DRAWING].figures["compare"]._suptitle.get_text())
     check("gold the base from the address", title == "CAD & USD per Troy Ounce of Gold" and not at.checkbox(key="choice:base-nation:xag").disabled, title)
     # 54.38 (Terry, 2026-12-23): the exchange rates compared, the nations' own off.
     greyed_now = {}
@@ -1784,7 +1794,7 @@ def check_batch5437(check: Check) -> None:
 
     def curves(page: AppTest, key: str) -> list[str]:
         figure = page.session_state[web._DRAWING].figures[key]
-        return [web.export.series_of(line)[0] for axes in figure.axes for line in axes.get_lines() if web.export.series_of(line)]
+        return [export.series_of(line)[0] for axes in figure.axes for line in axes.get_lines() if export.series_of(line)]
 
     check("each drawn at face value", curves(at, "jp") == ["Japanese General Government Debt (face value)"]
           and curves(at, "au") == ["Australian General Government Debt (face value)"], (curves(at, "jp"), curves(at, "au")))
@@ -2020,9 +2030,9 @@ def check_batch11(check: Check) -> None:
     drawing = at.session_state["drawing"]
     finished, chart = drawing.finished, address(at)
     name, kind, data = clicked_download(at, "download:us")
-    check("PNG: us_rates_START_END.png, the bytes drawn", (name, kind) == ("us_rates_2015-01-01_2026-09-01.png", "image/png")
-          and data == drawing.pngs["us"], (name, kind))
-    us_data = web.export.chart_data(drawing.figures["us"], drawing.drawn.for_nation("us"), "us")
+    check("PNG: us_rates_START_END.png, the dots drawn", (name, kind) == ("us_rates_2015-01-01_2026-09-01.png", "image/png")
+          and same_dots(data, drawing.pngs["us"]), (name, kind))
+    us_data = export.chart_data(drawing.figures["us"], drawing.drawn.for_nation("us"), "us")
     starts = {".jpg": b"\xff\xd8\xff", ".pdf": b"%PDF", ".svg": b"<?xml"}
     mimes = {".png": "image/png", ".jpg": "image/jpeg", ".pdf": "application/pdf", ".svg": "image/svg+xml", ".csv": "text/csv",
              ".tsv": "text/tab-separated-values", ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}
@@ -2049,13 +2059,13 @@ def check_batch11(check: Check) -> None:
             book = load_workbook(io.BytesIO(data))
             right = book.sheetnames == (["Canada", "United States"] if every else ["United States"])
         else:
-            right = data == web.export.delimited_bytes(us_data, "," if extension == ".csv" else "\t")
+            right = data == export.delimited_bytes(us_data, "," if extension == ".csv" else "\t")
         check(f"{caption}: {wanted}, {mimes[extension]}", (name, kind) == (wanted, mimes[extension]) and right, (name, kind, data[:8]))
     check("the other tab's menu shows the format last chosen", at.selectbox(key="export:cdn").value == captions[-1],
           at.selectbox(key="export:cdn").value)
     name, _kind, data = clicked_download(at, "download:cdn")
     check("... and its Export chart gives its own chart's", name == "cdn_rates_2015-01-01_2026-09-01.tsv" and data
-          == web.export.delimited_bytes(web.export.chart_data(drawing.figures["cdn"], drawing.drawn.for_nation("cdn"), "cdn"), "\t"),
+          == export.delimited_bytes(export.chart_data(drawing.figures["cdn"], drawing.drawn.for_nation("cdn"), "cdn"), "\t"),
           name)
     check("choosing formats drew nothing, the address unchanged",
           at.session_state["drawing"].finished == finished and address(at) == chart, (address(at), chart))
@@ -2877,8 +2887,8 @@ def check_batch30(check: Check) -> None:
     check("the U.S.' ticked: --master:USD, Canada's left unticked", not at.exception and master_of(at) == "USD"
           and "--master:USD" in address(at) and ticks(at) == {"cdn": (False, False), "us": (True, False)}, (address(at), ticks(at)))
     drawing = at.session_state["drawing"]
-    data = web.export.chart_data(drawing.figures["cdn"], drawing.drawn.for_nation("cdn"), "cdn")
-    us_data = web.export.chart_data(drawing.figures["us"], drawing.drawn.for_nation("us"), "us")
+    data = export.chart_data(drawing.figures["cdn"], drawing.drawn.for_nation("cdn"), "cdn")
+    us_data = export.chart_data(drawing.figures["us"], drawing.drawn.for_nation("us"), "us")
     check("the Canadian chart in US$: its axis, its exported data's unit; the U.S. chart's as before",
           drawing.figures["cdn"].axes[1].get_ylabel().startswith("Nominal USD (at ") and "US$" in data.units and "C$" not in data.units
           and drawing.figures["us"].axes[1].get_ylabel() == "Nominal USD (Log Scale)" and "US$" in us_data.units,
@@ -3354,13 +3364,19 @@ def check_batch35(check: Check) -> None:
           "**Dragging with the right or middle button**" in shown and '**"◀ Earlier" and "Later ▶"**' in shown and "**On the page**, " not in shown and "**In the window**, " not in shown, shown[-600:])
 
 
+def same_dots(one: bytes, other: bytes) -> bool:
+    """Whether two pictures are the same, dot for dot, however they are packed."""
+    first, second = (Image.open(io.BytesIO(each)).convert("RGBA") for each in (one, other))
+    return first.size == second.size and first.tobytes() == second.tobytes()
+
+
 def saved_subtitles(at: AppTest) -> dict[str, list[str]]:
     """The second row of each data file the U.S. chart's Export chart gives, by the format's caption: a list, a workbook's one to a sheet."""
     from openpyxl import load_workbook
 
     rows: dict[str, list[str]] = {}
     for caption, extension, _every in web.EXPORT_CHOICES:
-        if extension in web.IMAGE_FORMATS:
+        if extension in export.IMAGE_FORMATS:
             continue
         at.selectbox(key="export:us").select(caption).run()
         _name, _kind, data = clicked_download(at, "download:us")
@@ -3469,7 +3485,7 @@ def check_batch37(check: Check) -> None:
     chart = "-u -s:2015 --e:2026-09-01"
     at = new_page(chart)
     drawing = at.session_state[web._DRAWING]
-    drawn = getattr(drawing.figures["us"], web.export._SUBTITLE_ATTR).get_text()
+    drawn = getattr(drawing.figures["us"], export._SUBTITLE_ATTR).get_text()
     rows = saved_subtitles(at)
     check("a plain address: each data file's second row, the subtitle then the version", len(rows) == 4 and all(
         row == [f"{drawn}; {version_text()}"] for row in rows.values()), rows)
@@ -3652,7 +3668,7 @@ def check_china(check: Check) -> None:
 
     def curves(page: AppTest, key: str) -> list[str]:
         figure = page.session_state[web._DRAWING].figures[key]
-        return [web.export.series_of(line)[0] for axes in figure.axes for line in axes.get_lines() if web.export.series_of(line)]
+        return [export.series_of(line)[0] for axes in figure.axes for line in axes.get_lines() if export.series_of(line)]
 
     official, estimate = (f"Chinese General Government Debt ({which})" for which in ("official", "IMF estimate"))
     drawn = curves(at, "cn")
@@ -3683,7 +3699,7 @@ def check_mexico(check: Check) -> None:
 
     def curves(page: AppTest, key: str) -> list[str]:
         figure = page.session_state[web._DRAWING].figures[key]
-        return [web.export.series_of(line)[0] for axes in figure.axes for line in axes.get_lines() if web.export.series_of(line)]
+        return [export.series_of(line)[0] for axes in figure.axes for line in axes.get_lines() if export.series_of(line)]
 
     general, public = "Mexican General Government Debt", "Mexican Public Sector Debt (incl. Pemex, state banks)"
     drawn = curves(at, "mx")
@@ -3839,16 +3855,20 @@ def check_settings(check: Check) -> None:
     check("no exception", not at.exception, at.exception)
     check("the button, with none changed", any(each.label == "Settings" for each in at.sidebar.button))
     at.button(key="settings").click().run()
-    boxes = {each.key.removeprefix(web_settings.BOX): each for each in at.text_input if each.key and each.key.startswith(web_settings.BOX)}
+    boxes = {each.key.removeprefix(web_settings.BOX): each for each in (*at.text_input, *at.selectbox) if each.key and each.key.startswith(web_settings.BOX)}
     check("a click: the settings in place of the charts, a box for each", not at.exception and charts_shown(at) == 0
           and set(boxes) == {setting.name for setting in settings.SETTINGS}, sorted(boxes))
     check("each blank, its default in grey, its way back greyed", all(
-        boxes[setting.name].value == "" and boxes[setting.name].placeholder == setting.default_text
+        boxes[setting.name].value in ("", None) and boxes[setting.name].proto.placeholder == setting.default_caption
         and at.button(key=f"default:{setting.name}").disabled for setting in settings.SETTINGS))
+    check("one of a few words is a list of their captions", all(
+        list(boxes[setting.name].options) == [caption for _word, caption in setting.choices] for setting in settings.SETTINGS if setting.kind == settings.CHOICE))
     page = " ".join(each.value for each in at.markdown)
     check("each fixed rule, its value and its name", all(rule.where in page and rule.says in page and rule.value_text in page
                                                          for group in settings.FIXED for rule in group.rules))
     check("the settings' keeper is still there", memory(at) is not None)
+    check("an option named in a text keeps its two dashes", any("`--dimensions`" in each.value for each in at.caption)
+          and not any(re.search(r"(?<!`)--[a-z]", each.value) for each in at.caption if "Default: " in each.value))
     at.text_input(key="setting:segment-width").input("20").run()
     at.text_input(key="setting:title-size").input("99").run()
     check("a value taken, one out of bounds refused in words, no chart drawn yet", at.session_state["value:settings"] == "segment-width=20"
@@ -3872,6 +3892,29 @@ def check_settings(check: Check) -> None:
     at.button(key="settings:reset").click().run()
     check("all put back", at.session_state["value:settings"] == "" and at.session_state["value:dimensions"] == "2048x1536"
           and at.button(key="settings:reset").disabled)
+
+    # The saved files' settings (10.15): taken by the next file, nothing drawn for them; the file is the command line's.
+    at.button(key="settings:back").click().run()
+    drawing = at.session_state[web._DRAWING]
+    at.button(key="settings").click().run()
+    at.text_input(key="setting:watermark").input("Draft, copy = 50 % + é “x” ¥").run()
+    at.selectbox(key="setting:watermark-shows").select("both").run()
+    at.selectbox(key="setting:pdf-page").select("letter").run()
+    at.selectbox(key="setting:file-line").select("out").run()
+    at.selectbox(key="setting:file-line").select("in").run()
+    check("words chosen and typed: in force, a default chosen again blank", settings.settings_in(at.session_state["value:settings"])
+          == (("pdf-page", "letter"), ("watermark", "Draft, copy = 50 % + é “x” ¥"), ("watermark-shows", "both"))
+          and at.selectbox(key="setting:file-line").value is None and at.button(key="default:file-line").disabled, at.session_state["value:settings"])
+    at.button(key="settings:back").click().run()
+    after = at.session_state[web._DRAWING]
+    check("back to the charts: nothing drawn, the address with them", not at.exception and after.pngs["us"] is drawing.pngs["us"] and after.finished == drawing.finished
+          and any(token.startswith("--settings:pdf-page=letter,watermark=Draft%2C%20copy") for token in after.tokens) and "watermark" in address(at), after.tokens)
+    for caption, extension, every in web.EXPORT_CHOICES:
+        if every:
+            continue
+        at.selectbox(key="export:us").select(caption).run()
+        _name, _kind, data = clicked_download(at, "download:us")
+        check(f"{caption}: the file --save writes, byte for byte", data == as_saved(list(after.tokens), extension))
 
     linked = new_page("-u --debt --gdp --reg -s:2005 --e:2026-09-01 --set:segment-width=20")
     check("an address with a setting draws the command line's chart", linked.session_state[web._DRAWING].pngs["us"]

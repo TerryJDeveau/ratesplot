@@ -28,7 +28,7 @@ import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-SMALL = "units de_parsers wait requests projections export last_good baked coverage ecb none_drawn land right_axis metals".split()
+SMALL = "units de_parsers wait requests projections last_good baked coverage ecb none_drawn land right_axis metals".split()
 DRAWN, PAGE, PAGE_CHARTS, WINDOW, REAL, MADE_UP, TRIPS, LABELS, SETTINGS = 4, 6, 4, 8, 8, 6, 3, 4, 3  # parts of each
 
 
@@ -65,6 +65,7 @@ def jobs(log: Path, main: str, cli_before: Path | None, cache: Path, against: Pa
     found.append(("cli", 1, None, ["verify_cli.py", f"{log}/cli_after.txt", *(["--compare", str(cli_before)] if cli_before else [])]))
     found += [(f"round_trip_{i}", 1, None, ["check_round_trip.py", "--part", f"{i}/{TRIPS}"]) for i in range(1, TRIPS + 1)]
     found += [(name, 1, None, [f"check_{name}.py"]) for name in SMALL]
+    found += [("export", 1, None, ["check_export.py", "--no-files"]), ("saved_files", 1, None, ["check_export.py", "--only-files", "--cache", str(cache)])]
     found.append(("fx_after", 1, None, ["check_fx_after_fred.py"]))
     found.append(("redraw", 1, None, ["check_redraw.py", "--cache", str(cache)]))
     found.append(("multiples", 1, None, ["check_multiples.py", "--cache", str(cache)]))
