@@ -1,0 +1,37 @@
+# The National Treasury, Republic of South Africa: debt-service costs, a month's own, in rand, each month dated by its last day.
+# From its monthly statement of actual revenue, expenditure and borrowings with regard to the National Revenue Fund,
+# published under section 32 of the Public Finance Management Act, 1999: its sheet Summary, in thousands of rand there.
+# Statement: https://archive.treasury.gov.za/comm_media/press/monthly/2605/04-03/Hardcoded%20April%202025%20to%20March%202026.xlsx, 2024-04 to 2026-03
+# Statement: https://archive.treasury.gov.za/comm_media/press/monthly/2610/04-08/Hardcoded%20April%202026%20to%20August.xlsx, 2026-04 to 2026-08
+# Written by tools/add_south_african_interest.py from the statements' workbooks, read by ratesplot.za_data; not edited by hand.
+# Nothing asks the Treasury for it: a later statement's months are added with that tool.
+date,value
+2024-04-30,9011500000.0
+2024-05-31,5197848113.0
+2024-06-30,29639894572.0
+2024-07-31,60612969455.0
+2024-08-31,47728957152.0
+2024-09-30,38078625932.0
+2024-10-31,9570507885.0
+2024-11-30,4339722830.0
+2024-12-31,28918678372.0
+2025-01-31,61210447078.0
+2025-02-28,49194518130.0
+2025-03-31,42340049090.0
+2025-04-30,9745896976.0
+2025-05-31,6389370285.0
+2025-06-30,29564616552.0
+2025-07-31,62972910517.0
+2025-08-31,50397456953.0
+2025-09-30,47023575383.0
+2025-10-31,9262319398.0
+2025-11-30,5879227671.0
+2025-12-31,29487186439.0
+2026-01-31,64286054347.0
+2026-02-28,51523058912.0
+2026-03-31,51360651886.0
+2026-04-30,9001004000.0
+2026-05-31,6105420000.0
+2026-06-30,25676141000.0
+2026-07-31,66486269000.0
+2026-08-31,52616610000.0

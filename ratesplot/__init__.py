@@ -72,7 +72,8 @@ dk_data           Statistics Denmark's fetch for Denmark's policy and overnight 
 metals            gold's and silver's prices, U.S. dollars per troy ounce from 1792: their sources
                   joined and stood in for, which fx reads as currencies (XAU, XAG)
 metal_quotes      their prices of the moment (CNBC, then gold-api.com)
-bis_data          the BIS's daily policy rates, a nation's by its key (batch 14.3)
+bis_data          the BIS's daily policy rates, a nation's by its key, and South Africa's
+                  consumer prices (batch 14.3)
 imf_data          the IMF's data service: consumer prices, government finance and balance of
                   payments of the nations read there, a series by its key (batch 14.3)
 no_data           Norway's policy rate, the BIS's, and Statistics Norway's fetch for its
@@ -90,13 +91,17 @@ cn_data           China's readers (batch 14.3): FRED's series, the BIS's lending
 mx_data           Mexico's readers (batch 14.3): Banco de México's series, a bond's yield worked out
                   from its daily price, FRED's, the IMF's, and the World Bank's debts from
                   their bake alone
+za_data           South Africa's readers (batch 14.3): FRED's series, the IMF's rates, GDP, interest and
+                  balance of payments, the BIS's policy rate and consumer prices, its prime
+                  lending rate by the day worked out from the policy rate, and the World
+                  Bank's general government debt from its bake alone
 banxico_data      Banco de México's data service (batch 14.3): asked with the user's own token, a
                   chart's series together, or the daily bake read without one
 mofcn_data        China's Ministry of Finance's pages, read by the bake alone (batch 14.3): no
                   drawing asks the ministry anything
 qpsd_data         the World Bank's Quarterly Public Sector Debt database, read by the bake alone
                   (batch 14.3): China's central government debt, Mexico's general
-                  government's and its states'
+                  government's and its states', South Africa's general government's
 bake_asker        how a source the bake alone may ask is asked (batch 14.3): its requests spaced,
                   counted, none after a refusal
 de_archive_data   baked German history: the Bundesbank's yield on public debt
@@ -130,7 +135,7 @@ hover             the hover read-out (batch 11.2): where each line runs on the p
 refresh           the automatic refresh (batch 11.3): whether each tick draws again
                   (within market hours always, outside them when a quote has
                   changed); the plain matplotlib windows' timer
-plotting         line drawing, draw_country, build_figure (no pyplot), COUNTRIES, run_cdn / run_us / run_uk / run_de / run_fr / run_pt / run_it / run_es / run_nl / run_fi / run_ie / run_dk / run_no / run_kr / run_in / run_cn / run_mx
+plotting         line drawing, draw_country, build_figure (no pyplot), COUNTRIES, run_cdn / run_us / run_uk / run_de / run_fr / run_pt / run_it / run_es / run_nl / run_fi / run_ie / run_dk / run_no / run_kr / run_in / run_cn / run_mx / run_za
 compare           the comparison chart (batch 26, a prototype): one measure, a curve for
                   each nation, drawn by the nations' own drawers; CHARTS, the nations'
                   charts and it, as the front ends draw them (build_chart)

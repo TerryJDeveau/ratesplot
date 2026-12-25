@@ -242,7 +242,7 @@ from .metals import (
     parse_usgs,
     world_bank_download,
 )
-from .bis_data import BIS_BAKED_SOURCE, BIS_POLICY_FLOW, bis_bulk_download, bis_code, bis_download
+from .bis_data import BIS_BAKED_SOURCE, BIS_POLICY_FLOW, BIS_PRICES_FLOW, bis_bulk_download, bis_code, bis_download
 from .no_data import (
     BIS_POLICY_CODE,
     BIS_POLICY_KEY,
@@ -266,7 +266,7 @@ from .jp_data import (
     boj_download,
     mof_download,
 )
-from . import banxico_data, mofcn_data, mx_data, qpsd_data, rbi_data
+from . import banxico_data, mofcn_data, mx_data, qpsd_data, rbi_data, za_data
 from .cn_data import (
     CENTRAL_DEBT_CODE,
     CN_CPI_KEY,
@@ -3210,6 +3210,13 @@ _FRED_SERIES_TITLES = {
     "DEXMXUS": "Mexican Pesos to U.S. Dollar Spot Exchange Rate; daily",
     mx_data.MX_FEDERAL_DEBT_SERIES: "Nominal Total Credit to General Government, Adjusted for Breaks, for Mexico (billions of pesos; the BIS's, whose figure is the federal government's alone); quarterly, end of quarter",
     mx_data.MX_POPULATION_SERIES: "Population, Total for Mexico; annual",
+    # South Africa (batch 14.3).
+    "DEXSFUS": "South African Rand to U.S. Dollar Spot Exchange Rate (the commercial rand); daily",
+    "CCUSMA02ZAM618N": "Currency Conversions: US Dollar Exchange Rate: Average of Daily Rates: National Currency: USD for South Africa; monthly",
+    "IRLTLT01ZAM156N": "Interest Rates: Long-Term Government Bond Yields: 10-Year: Main (Including Benchmark) for South Africa (bonds of 10 years and over, later 10 to 15); monthly",
+    za_data.ZA_DEBT_SERIES: "Nominal Total Credit to General Government, Adjusted for Breaks, for South Africa (billions of rand; the BIS's, whose figure is the national government's alone); quarterly, end of quarter",
+    za_data.ZA_OLDER_GDP_SERIES: "National Accounts: GDP by Expenditure: Current Prices: Gross Domestic Product: Total for South Africa (rand, seasonally adjusted, stopped 2023-Q3); quarterly",
+    za_data.ZA_POPULATION_SERIES: "Population, Total for South Africa; annual",
     # The balance of payments (batch 23, ``payments``), read from each series' page 2026-11-11.
     "IEAX": "Exports of goods and services and income receipts (credits); quarterly",
     "IEAM": "Imports of goods and services and income receipts (debits); quarterly",
@@ -3234,7 +3241,7 @@ _FRED_SERIES_TITLES = {
 
 
 def fred_baked_codes() -> list[str]:
-    """Every FRED series the program reads: the yields, debt, interest, GDP, population and consumer prices (``us_data``), the policy, mortgage and prime rates (``rates``), Canada's GDP (``cdn_data``, when Statistics Canada fails), the exchange rates (``fx``, batch 18.3), the balance of payments (``payments``, batch 23), and each euro-area nation's consumer prices before 1996 (``euro_data``, batch 14.3's third stage) and its yield (the fourth stage); South Korea's (``kr_data``, decision 260), India's (``in_data``, decision 264) and China's (``cn_data``, decision 271)."""
+    """Every FRED series the program reads: the yields, debt, interest, GDP, population and consumer prices (``us_data``), the policy, mortgage and prime rates (``rates``), Canada's GDP (``cdn_data``, when Statistics Canada fails), the exchange rates (``fx``, batch 18.3), the balance of payments (``payments``, batch 23), and each euro-area nation's consumer prices before 1996 (``euro_data``, batch 14.3's third stage) and its yield (the fourth stage); South Korea's (``kr_data``, decision 260), India's (``in_data``, decision 264) China's (``cn_data``, decision 271), Mexico's (``mx_data``) and South Africa's (``za_data``)."""
     return sorted({
         *US_YIELD_SERIES.values(), US_DEBT_SERIES_ID, US_STATE_LOCAL_DEBT_SERIES_ID, US_INTEREST_SERIES_ID,
         US_FEDERAL_INTEREST_SERIES_ID, US_STATE_LOCAL_INTEREST_SERIES_ID, US_STATE_INTEREST_SERIES_ID,
@@ -3245,7 +3252,7 @@ def fred_baked_codes() -> list[str]:
         *US_MONTHLY_TRADE_SERIES,
         *(code for nation in EUROSTAT_NATIONS.values() for code in (nation.cpi_history_series, *nation.yield_series.values())),
         NBER_SILVER_SERIES, JP_GDP_SERIES, JP_FACE_VALUE_DEBT_SERIES, JP_POPULATION_SERIES, AU_FACE_VALUE_DEBT_SERIES, AU_POPULATION_SERIES,
-        *KR_FRED_SERIES, *IN_FRED_SERIES, *CN_FRED_SERIES, *mx_data.MX_FRED_SERIES,
+        *KR_FRED_SERIES, *IN_FRED_SERIES, *CN_FRED_SERIES, *mx_data.MX_FRED_SERIES, *za_data.ZA_FRED_SERIES,
     })
 
 
@@ -4027,44 +4034,63 @@ _BIS_POLICY_RATES = {
         CN_POLICY_KEY, "Central bank policy rates - China - Daily - End of period", "a bank lending rate, not the People's Bank of China's own",
         "From 2019-08-20 the one-year loan prime rate, from 1996-01-01 to 2019-08-19 the official one-year lending rate (the BIS's note).",
     ),
+    bis_code(za_data.ZA_POLICY_KEY): (
+        za_data.ZA_POLICY_KEY, "Central bank policy rates - South Africa - Daily - End of period", "the South African Reserve Bank's figures",
+        "By the BIS's note the official repo rate throughout; by its figures the Bank Rate to 1998-03-08, the repo rate set at auctions to 1999-11-24, then the repo rate.\n"
+        "No change stands in 1982 and 1983, when others are known, so ratesplot draws it from 1983-12-12. From 2001-09-05 ratesplot works out South Africa's\n"
+        f"prime lending rate by the day from this file, the rate plus {za_data.PRIME_ABOVE_POLICY:.2f}, checked against the IMF's month ends ({za_data.ZA_PRIME_KEY}).",
+    ),
 }
-# Whose module's words each file's comment gives: the nation's that reads the BIS's rate in two parts, else Norway's.
-_BIS_READ_BY = {bis_code(IN_POLICY_KEY): "in_data", bis_code(CN_POLICY_KEY): "cn_data"}
+# Its long series of consumer prices read (batch 14.3): each one's key and title in the BIS's words.
+_BIS_PRICES = {
+    za_data.ZA_CPI_CODE: (za_data.ZA_CPI_KEY, "Consumer prices, South Africa, Index, 2010 = 100, monthly"),
+}
+# Whose module's words each file's comment gives: the nation's that reads the BIS's rate in parts, or its prices, else Norway's.
+_BIS_READ_BY = {bis_code(IN_POLICY_KEY): "in_data", bis_code(CN_POLICY_KEY): "cn_data", bis_code(za_data.ZA_POLICY_KEY): "za_data", za_data.ZA_CPI_CODE: "za_data"}
 
 
 def bis_baked_codes() -> list[str]:
-    """The names of the BIS's baked files: Norway's, South Korea's and India's policy rates and China's lending rate (``no_data.BIS_POLICY_CODE``, ``kr_data.KR_POLICY_KEY``, ``in_data.IN_POLICY_KEY``, ``cn_data.CN_POLICY_KEY``)."""
-    return list(_BIS_POLICY_RATES)
+    """The names of the BIS's baked files: Norway's, South Korea's, India's and South Africa's policy rates and China's lending rate (``no_data.BIS_POLICY_CODE``, ``kr_data.KR_POLICY_KEY``, ``in_data.IN_POLICY_KEY``, ``za_data.ZA_POLICY_KEY``, ``cn_data.CN_POLICY_KEY``), and South Africa's consumer prices (``za_data.ZA_CPI_CODE``)."""
+    return [*_BIS_POLICY_RATES, *_BIS_PRICES]
 
 
 def bake_bis_history(folder: Path | None = None, *, accept_withdrawn: bool = False) -> list[SeriesBake]:
-    """Bake the BIS series the program reads, whole, into ``ratesplot/data/bis/`` (batch 14.3, decisions 215, 260, 264 and 271): Norway's, South Korea's and India's policy rates, and China's lending rate, which the BIS lists with them.
+    """Bake the BIS series the program reads, whole, into ``ratesplot/data/bis/`` (batch 14.3, decisions 215, 260, 264 and 271): Norway's, South Korea's, India's and South Africa's policy rates, and China's lending rate, which the BIS lists with them; and South Africa's consumer prices, of another flow.
 
     As every live source is baked (``_bake_live_series``: ``folder``,
     ``accept_withdrawn``, what is printed and returned). As
     ``bis_data.parse_bis_csv`` reads it: each day dated by itself, in percent,
-    a day without a rate left out.
+    a day without a rate left out; a month of the prices by its first day.
 
     A series its API does not give is read from the BIS's bulk file of the
     flow (``bis_data.bis_bulk_download``), the same figures on another host, and
-    a line says so; the file is asked for once. Where it ends before the bake
+    a line says so; each file is asked for once. Where it ends before the bake
     does, the bake's days after its last are kept.
     """
     print("Baking the BIS's series …")
-    bulk: list[dict[str, pd.Series]] = []
+    flows = {**dict.fromkeys(_BIS_POLICY_RATES, BIS_POLICY_FLOW), **dict.fromkeys(_BIS_PRICES, BIS_PRICES_FLOW)}
+    keys = {code: key for code, (key, *_words) in (_BIS_POLICY_RATES | _BIS_PRICES).items()}
+    bulk: dict[str, dict[str, pd.Series]] = {}
 
     def download(code: str) -> pd.Series:
-        key = _BIS_POLICY_RATES[code][0]
+        key, flow = keys[code], flows[code]
         try:
-            return bis_download(key)
+            return bis_download(key, flow=flow)
         except Exception as exc:
-            print(f"  {code}: the BIS's API failed ({exc}); read from its bulk file of {BIS_POLICY_FLOW} instead.")
-        if not bulk:
-            bulk.append(bis_bulk_download([key for key, *_words in _BIS_POLICY_RATES.values()]))
-        rates, held = bulk[0][key], baked.read_series(BIS_BAKED_SOURCE, code)
-        return rates if held is None else pd.concat([rates, held.loc[held.index > rates.index[-1]]]).rename(code)
+            print(f"  {code}: the BIS's API failed ({exc}); read from its bulk file of {flow} instead.")
+        if flow not in bulk:
+            bulk[flow] = bis_bulk_download([keys[each] for each, of in flows.items() if of == flow], flow)
+        values, held = bulk[flow][key], baked.read_series(BIS_BAKED_SOURCE, code)
+        return values if held is None else pd.concat([values, held.loc[held.index > values.index[-1]]]).rename(code)
 
     def comment(code: str, title: str) -> str:
+        if code in _BIS_PRICES:
+            return (
+                f"BIS, long series on consumer prices, series {code}: {title}.\n"
+                f"Every value the BIS gives, as ratesplot.{_BIS_READ_BY[code]} reads it: each month dated by its first day, not seasonally adjusted.\n"
+                "Written by tools/bake_archives.py --only bis (ratesplot.bake), read by ratesplot.baked;\n"
+                "not edited by hand."
+            )
         return (
             f"BIS, central bank policy rates, series {code}: {title}; daily, {_BIS_POLICY_RATES[code][2]}.\n"
             f"{_BIS_POLICY_RATES[code][3]}\n"
@@ -4073,7 +4099,7 @@ def bake_bis_history(folder: Path | None = None, *, accept_withdrawn: bool = Fal
             "not edited by hand."
         )
 
-    titles = {code: title for code, (_key, title, _whose, _joined) in _BIS_POLICY_RATES.items()}
+    titles = {code: title for code, (_key, title, *_words) in (_BIS_POLICY_RATES | _BIS_PRICES).items()}
     return _bake_live_series(BIS_BAKED_SOURCE, titles, download, comment, folder, accept_withdrawn)
 
 
@@ -4272,13 +4298,13 @@ def boj_baked_codes() -> list[str]:
 
 
 def imf_baked_codes() -> list[str]:
-    """The names of the IMF's baked files: Japan's consumer price index (``jp_data.IMF_CPI_KEY``) and South Korea's, India's, China's and Mexico's series (``kr_data.KR_CPI_KEY``, ``KR_IMF_READ``, ``in_data.IN_CPI_KEY``, ``IN_IMF_READ``, ``cn_data.CN_CPI_KEY``, ``CN_IMF_READ``, ``mx_data.MX_CPI_KEY``, ``MX_IMF_READ``)."""
+    """The names of the IMF's baked files: Japan's consumer price index (``jp_data.IMF_CPI_KEY``) and South Korea's, India's, China's, Mexico's and South Africa's series (``kr_data.KR_CPI_KEY``, ``KR_IMF_READ``, ``in_data.IN_CPI_KEY``, ``IN_IMF_READ``, ``cn_data.CN_CPI_KEY``, ``CN_IMF_READ``, ``mx_data.MX_CPI_KEY``, ``MX_IMF_READ``, ``za_data.ZA_IMF_READ``)."""
     return [IMF_CPI_KEY, KR_CPI_KEY, IN_CPI_KEY, CN_CPI_KEY, mx_data.MX_CPI_KEY, *(key for read in _IMF_READ for keys in read.values() for key in keys)]
 
 
 # The IMF's series of each nation read from more of its dataflows than consumer prices, the keys one request asks together.
-_IMF_READ = (KR_IMF_READ, IN_IMF_READ, CN_IMF_READ, mx_data.MX_IMF_READ)
-# The IMF's words for the codes of South Korea's, India's, China's and Mexico's keys (its code lists, read 2026-12-24), for their files' titles.
+_IMF_READ = (KR_IMF_READ, IN_IMF_READ, CN_IMF_READ, mx_data.MX_IMF_READ, za_data.ZA_IMF_READ)
+# The IMF's words for the codes of South Korea's, India's, China's, Mexico's and South Africa's keys (its code lists, read 2026-12-24), for their files' titles.
 _IMF_SECTOR_TITLES = {
     "S13": "general government", "S1321": "central government including social security funds", "S1313MIXED": "local governments",
     "S1311B": "budgetary central government", "S1312MIXED": "state governments",
@@ -4290,21 +4316,33 @@ _IMF_ITEM_TITLES = {
 _IMF_SIDE_TITLES = {"CD_T": "credits", "DB_T": "debits"}
 
 
-_IMF_NATION_TITLES = {"KOR": "South Korea", "IND": "India", "CHN": "China", "MEX": "Mexico"}
-_IMF_CURRENCY_TITLES = {"KOR": "won", "CHN": "yuan", "MEX": "pesos"}
+_IMF_NATION_TITLES = {"KOR": "South Korea", "IND": "India", "CHN": "China", "MEX": "Mexico", "ZAF": "South Africa"}
+_IMF_CURRENCY_TITLES = {"KOR": "won", "CHN": "yuan", "MEX": "pesos", "ZAF": "rand"}
+# South Africa's own: its three rates and its interest by the month; and what its yearly interest is dated by.
+_IMF_OWN_TITLES = {
+    za_data.ZA_BILL_KEY: "Interest rates, government, short-term, Treasury bills (91 days), South Africa, percent per annum; monthly",
+    za_data.ZA_MONEY_MARKET_KEY: "Interest rates, money market rate, South Africa, percent per annum (the IMF gives no definition); monthly",
+    za_data.ZA_PRIME_KEY: "Interest rates, prime lending rate, South Africa, percent per annum, at the month's end; monthly. From 2001-09-05 ratesplot draws it by the day,\n"
+                          f"worked out as the BIS's policy rate ({bis_code(za_data.ZA_POLICY_KEY)}) plus {za_data.PRIME_ABOVE_POLICY:.2f}, which every month end since equals",
+    za_data.ZA_INTEREST_MONTHS_KEY: "Interest paid, budgetary central government, transactions, cash basis, South Africa, rand, a month's own; monthly",
+}
+_IMF_FISCAL_YEARS = "; each a fiscal year, April to March, under the year it begins in"
 
 
 def _imf_series_title(key: str) -> str:
-    """The title of one of South Korea's, India's, China's or Mexico's IMF series but consumer prices (``_IMF_READ``), put together from its key's codes."""
+    """The title of one of South Korea's, India's, China's, Mexico's or South Africa's IMF series but consumer prices (``_IMF_READ``), put together from its key's codes."""
+    if key in _IMF_OWN_TITLES:
+        return _IMF_OWN_TITLES[key]
     codes = key.split(".")
-    if key in (CN_GDP_KEY, mx_data.MX_GDP_KEY):
+    if key in (CN_GDP_KEY, mx_data.MX_GDP_KEY, za_data.ZA_GDP_KEY):
         return f"Gross domestic product, current prices, not seasonally adjusted, {_IMF_NATION_TITLES[codes[0]]}, {_IMF_CURRENCY_TITLES[codes[0]]}, a quarter's own; quarterly"
     if key == mx_data.MX_YEARLY_GDP_KEY:
         return "Gross domestic product, current prices, Mexico, pesos (the Global Debt Database's); annual"
     if codes[3] == "USD":
         return f"Balance of payments, {_IMF_ITEM_TITLES[codes[2]]}, {_IMF_SIDE_TITLES[codes[1]]}, {_IMF_NATION_TITLES[codes[0]]}, U.S. dollars; quarterly"
     what = "Interest payable" if codes[3] == "G24_T" else f"Balance sheet, {_IMF_ITEM_TITLES[codes[3]]}"
-    return f"{what}, {_IMF_SECTOR_TITLES[codes[1]]}, {_IMF_NATION_TITLES[codes[0]]}, {_IMF_CURRENCY_TITLES[codes[0]]}; annual"
+    return (f"{what}, {_IMF_SECTOR_TITLES[codes[1]]}, {_IMF_NATION_TITLES[codes[0]]}, {_IMF_CURRENCY_TITLES[codes[0]]}; annual"
+            + (_IMF_FISCAL_YEARS if key in za_data.ZA_INTEREST_YEARS_KEYS else ""))
 
 
 def bake_mof_history(folder: Path | None = None, *, accept_withdrawn: bool = False) -> list[SeriesBake]:
@@ -4371,11 +4409,11 @@ def bake_boj_history(folder: Path | None = None, *, accept_withdrawn: bool = Fal
 
 
 def bake_imf_history(folder: Path | None = None, *, accept_withdrawn: bool = False) -> list[SeriesBake]:
-    """Bake the IMF's series the program reads, whole, into ``ratesplot/data/imf/`` (batch 14.3): Japan's, South Korea's, India's, China's and Mexico's consumer prices, each month dated by its first day, 2020 = 100 (India's 2024, China's and Mexico's 2010), South Korea's interest and debt by level, China's GDP and interest, and South Korea's, India's and China's balance of payments, each period dated by its last day.
+    """Bake the IMF's series the program reads, whole, into ``ratesplot/data/imf/`` (batch 14.3): Japan's, South Korea's, India's, China's and Mexico's consumer prices, each month dated by its first day, 2020 = 100 (India's 2024, China's and Mexico's 2010), South Korea's interest and debt by level, China's GDP and interest, South Korea's, India's, China's and Mexico's balance of payments, and South Africa's rates, GDP, interest and balance of payments, each period dated by its last day.
 
     One nation's series of one dataflow are asked together, one request
     (``kr_data.KR_IMF_READ``, ``in_data.IN_IMF_READ``, ``cn_data.CN_IMF_READ``,
-    ``mx_data.MX_IMF_READ``), so if one fails all of them keep their files.
+    ``mx_data.MX_IMF_READ``, ``za_data.ZA_IMF_READ``), so if one fails all of them keep their files.
     """
     print("Baking the IMF's series …")
     asked = {key: (flow, keys) for read in _IMF_READ for flow, keys in read.items() for key in keys}
@@ -4403,7 +4441,7 @@ def bake_imf_history(folder: Path | None = None, *, accept_withdrawn: bool = Fal
 
     def comment(code: str, title: str) -> str:
         whose, dated = (prices[code][0], "month dated by its first day") if code in prices else (
-            {"IND": "in_data", "CHN": "cn_data", "MEX": "mx_data"}.get(code.split(".")[0], "kr_data"), "period dated by its last day")
+            {"IND": "in_data", "CHN": "cn_data", "MEX": "mx_data", "ZAF": "za_data"}.get(code.split(".")[0], "kr_data"), "period dated by its last day")
         return (
             f"IMF, SDMX data service, dataflow {asked[code][0] if code in asked else IMF_CPI_FLOW}, series {code}: {title}.\n"
             f"Every value the IMF gives, as ratesplot.{whose} reads it: each {dated}.\n"
@@ -4865,16 +4903,18 @@ _QPSD_TITLES = {
     mx_data.MX_PUBLIC_DEBT: "Gross PSD, Public Sector, All maturities, All instruments, Nominal Value, National Currency; Mexico, pesos",
     mx_data.MX_STATES_DEBT: "Gross PSD, Budgetary Central Gov., All maturities, All instruments, Nominal Value, National Currency; Mexico, pesos: "
                             "whatever its title, the states' and municipalities' debt, general government's less central government's",
+    za_data.ZA_GENERAL_DEBT: "Gross PSD, General Gov., All maturities, All instruments, Nominal Value, National Currency; South Africa, rand; "
+                             "a break at 2016-Q1, from which ratesplot draws it",
 }
 
 
 def qpsd_baked_codes() -> list[str]:
-    """The names of the baked files of the World Bank's debt database (``cn_data.CENTRAL_DEBT_CODE``, ``mx_data.MX_GENERAL_DEBT``, ``MX_PUBLIC_DEBT`` and ``MX_STATES_DEBT``)."""
+    """The names of the baked files of the World Bank's debt database (``cn_data.CENTRAL_DEBT_CODE``, ``mx_data.MX_GENERAL_DEBT``, ``MX_PUBLIC_DEBT`` and ``MX_STATES_DEBT``, ``za_data.ZA_GENERAL_DEBT``)."""
     return list(_QPSD_TITLES)
 
 
 def bake_qpsd_history(folder: Path | None = None, *, accept_withdrawn: bool = False, today: pd.Timestamp | None = None) -> list[SeriesBake]:
-    """Bake the series read of the World Bank's debt database, whole, into ``ratesplot/data/qpsd/`` (batch 14.3, decision 272): China's central government debt, and Mexico's general government's, public sector's and states', for the bake alone to ask, only when a new quarter may be out (``qpsd_data.qpsd_due``).
+    """Bake the series read of the World Bank's debt database, whole, into ``ratesplot/data/qpsd/`` (batch 14.3, decision 272): China's central government debt, Mexico's general government's, public sector's and states', and South Africa's general government's, for the bake alone to ask, only when a new quarter may be out (``qpsd_data.qpsd_due``).
 
     As every live source is baked (``_bake_live_series``): each series a
     request, China's one of half a minute to a minute. ``today`` for the harnesses.

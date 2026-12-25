@@ -1275,7 +1275,7 @@ def _offers(nation: Nation, option: Option, value: str) -> bool:
 
 
 def _nation_box(nation: Nation, option: Option, box: tuple[str, str]) -> tuple[str, str]:
-    """Return ``box`` as ``nation``'s panel captions it: the "market" policy box named for its rate, "market (CORRA)" (batch 24.5), and "target" as "lending rate" where it draws one (China's, decision 271); gross debt as "Face value" beside its market value (batch 54.37), as "Official" beside the IMF's estimate (decision 272), as "General government" beside the public sector's (decision 274)."""
+    """Return ``box`` as ``nation``'s panel captions it: the "market" policy box named for its rate, "market (CORRA)" (batch 24.5), and "target" as "lending rate" where it draws one (China's, decision 271); gross debt as "Face value" beside its market value (batch 54.37), as "Official" beside the IMF's estimate (decision 272), as "General government" beside the public sector's (decision 274), as "National government" beside general government's (South Africa's, batch 14.3)."""
     value, caption = box
     if option.fields[0] == "policy_terms" and value == "market" and nation.overnight_rate:
         return value, f"{caption} ({nation.overnight_rate})"
@@ -1287,6 +1287,8 @@ def _nation_box(nation: Nation, option: Option, box: tuple[str, str]) -> tuple[s
         return value, "Official"
     if option.fields[0] == "debt_aggregates" and value == "gross" and "public" in nation.debt_aggregates:
         return value, "General government"
+    if option.fields[0] == "debt_aggregates" and value == "gross" and "general" in nation.debt_aggregates:
+        return value, "National government"
     return box
 
 
@@ -1329,12 +1331,14 @@ def choice_rows(option: Option, text: str, nation: Nation | None = None) -> list
 
 
 def panel_lists(nation: Nation) -> list[Option]:
-    """Return the lists under a nation's tab, in their order (``_PANEL_LISTS``): those offering it a choice, two boxes or more.
+    """Return the lists under a nation's tab, in their order (``_PANEL_LISTS``): those offering it a choice, two boxes or more, or one with a margin's field beside it.
 
     The tick-box lists (``Option.editor`` "choices") and the levels
     ("levels", the nation's own ``level_boxes``, batch 10.5). The aggregate
     debts only for the nations with two (batch 10.4): the UK, Japan and
-    Australia (54.37), China (272) and Mexico (274); a nation without the choice draws its gross debt.
+    Australia (54.37), China (272), Mexico (274) and South Africa (14.3); a nation without the choice draws its gross debt.
+    The mortgage terms of a nation with one alone only where that one takes a
+    margin, South Africa's prime rate, which could not be set otherwise.
     """
     if nation.metal:  # its chart is its price alone (54.14)
         return []
@@ -1348,7 +1352,10 @@ def panel_lists(nation: Nation) -> list[Option]:
             return len(nation.level_boxes)
         return sum(len(row) for _caption, row in choice_rows(option, "", nation))
 
-    return [option for option in lists if boxes(option) >= 2]
+    def has_margin(option: Option) -> bool:
+        return option.fields == ("mortgage_terms",) and any(term in margin_options() for term in nation.mortgage_terms)
+
+    return [option for option in lists if boxes(option) >= (1 if has_margin(option) else 2)]
 
 
 def choices_text(option: Option, ticked: list[str]) -> str:

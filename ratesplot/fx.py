@@ -40,9 +40,14 @@ Every rate goes through the U.S. dollar, as FRED quotes them
 * the peso (batch 14.3), FRED DEXMXUS (pesos per U.S. dollar, daily from
   1993-11-08), and before it Banco de México's own daily rate from 1954-04-19
   (``_older``), in present pesos throughout (1 for 1,000 of those before
-  1993-01-01).
+  1993-01-01);
+* the rand (batch 14.3), FRED DEXSFUS (rand per U.S. dollar, daily from
+  1980-01-02), the commercial rand: not the financial rand, for foreigners'
+  investments, of 1979 to 1983 and 1985 to 1995; before it the OECD's monthly
+  mean on FRED, CCUSMA02ZAM618N, from 1957-01, in rand before the rand was
+  (1961-02-14), and before that sterling's (``_older``).
 
-The twelve are baked with FRED's other series (``us_data.fred_series``,
+The thirteen are baked with FRED's other series (``us_data.fred_series``,
 ``tools/bake_archives.py --only fred``): a drawing asks FRED only for their
 recent part, and nothing for a chart that ended more than a year ago
 (``baked.chart_ending``). Measured 2026-10-23: the daily rates' newest value
@@ -77,7 +82,9 @@ rupee's (FXINRCAD) is to four figures too, one unit of the last 0.065 % of it:
 (FXCNYCAD) the same, one unit of the last 0.047 % of it: 0.03 % from DEXCHUS on
 average over 2,429 days, 1.50 % at most (2022-11-04). The peso's (FXMXNCAD) the
 same, one unit of the last 0.014 % of it: 0.09 % from Banco de México's rate on
-average over 2,419 days, 1.3 % at most.
+average over 2,419 days, 1.3 % at most. The rand's (FXZARCAD) the same, one unit
+of the last 0.012 % of it: 0.13 % from DEXSFUS on average, 1.3 % at most
+(2017-12-18).
 
 Before FRED's, the older rates (batch 18.4, ``_OLDER``), baked with the
 nations' history, so a chart before 1971 converts too. Each source is used
@@ -134,7 +141,7 @@ from .uk_archive_data import (
     EMBEDDED_UK_DEM_PER_GBP_HISTORY,
     EMBEDDED_UK_USD_PER_GBP_HISTORY,
 )
-from .us_data import fred_ahead, fred_series
+from .us_data import FRED_BAKED_SOURCE, fred_ahead, fred_series
 
 FX_CAD_PER_USD = "DEXCAUS"
 FX_USD_PER_GBP = "DEXUSUK"
@@ -148,12 +155,14 @@ FX_KRW_PER_USD = "DEXKOUS"
 FX_INR_PER_USD = "DEXINUS"
 FX_CNY_PER_USD = "DEXCHUS"
 FX_MXN_PER_USD = "DEXMXUS"
+FX_ZAR_PER_USD = "DEXSFUS"
+FX_OLDER_ZAR_PER_USD = "CCUSMA02ZAM618N"  # the OECD's monthly mean, for the days before the daily rate's first
 # EXGEUS's last month (FRED, measured 2026-10-23): the mark gave way to the
 # euro, so the series has stopped and is read from its bake alone (19.3).
 FX_DEM_ENDED = pd.Timestamp("2001-12-01")
 # Every FRED series read here, for the bake (``bake.fred_baked_codes``).
 FX_SERIES = (FX_CAD_PER_USD, FX_USD_PER_GBP, FX_USD_PER_EUR, FX_DEM_PER_USD, FX_JPY_PER_USD, FX_USD_PER_AUD, FX_DKK_PER_USD, FX_NOK_PER_USD,
-             FX_KRW_PER_USD, FX_INR_PER_USD, FX_CNY_PER_USD, FX_MXN_PER_USD)
+             FX_KRW_PER_USD, FX_INR_PER_USD, FX_CNY_PER_USD, FX_MXN_PER_USD, FX_ZAR_PER_USD, FX_OLDER_ZAR_PER_USD)
 # Each currency's FRED series as ``us_data.fred_ahead`` takes them, (series, revised, stopped), those
 # ``_from_fred_history`` reads: asked together before they are read in turn (``fred_ahead_for``, batch 54.1).
 _FRED_SERIES_OF = {
@@ -167,6 +176,7 @@ _FRED_SERIES_OF = {
     "INR": ((FX_INR_PER_USD, False, None),),
     "CNY": ((FX_CNY_PER_USD, False, None),),
     "MXN": ((FX_MXN_PER_USD, False, None),),
+    "ZAR": ((FX_ZAR_PER_USD, False, None),),
     "AUD": ((FX_USD_PER_AUD, False, None),),
 }
 FX_FRED_TOGETHER = "FRED exchange rates, asked together"
@@ -176,7 +186,7 @@ FX_FRED_TOGETHER = "FRED exchange rates, asked together"
 # ``cdn_data.valet_group_download``), and only its days after FRED's last are read.
 VALET_FX_GROUP = "FX_RATES_DAILY"
 VALET_FX_COLUMNS = {"CAD": "FXUSDCAD", "EUR": "FXEURCAD", "GBP": "FXGBPCAD", "JPY": "FXJPYCAD", "AUD": "FXAUDCAD", "NOK": "FXNOKCAD",
-                    "KRW": "FXKRWCAD", "INR": "FXINRCAD", "CNY": "FXCNYCAD", "MXN": "FXMXNCAD"}
+                    "KRW": "FXKRWCAD", "INR": "FXINRCAD", "CNY": "FXCNYCAD", "MXN": "FXMXNCAD", "ZAR": "FXZARCAD"}
 VALET_FX_LOOKBACK_DAYS = 7
 # The currencies held to the euro that Valet has no rate of (decision 212: the krone), each one's price in euros taken
 # from its last days on FRED: so many of them, their median, so that one day's odd value (FRED's krone stood 1.4 % out on
@@ -227,6 +237,11 @@ def _listed(rows: list[tuple[str, float]]) -> pd.Series:
 
 # Banco de México's daily rate of the peso since 1954, by its id (``mx_data``) and its baked file's folder.
 _BANXICO, _BANXICO_PESOS_PER_DOLLAR = "banxico", "SF63528"
+# The rand is half a South African pound (1961-02-14), which stood at par with sterling, so before the OECD's first month
+# (1957-01) a dollar's rand are 2 over the dollars of a pound sterling. From 1946, the first year with an amount in rand (its
+# debt): the par is not older without a break, South Africa having kept to gold for over a year after sterling left it in 1931.
+RAND_PER_POUND = 2.0
+RAND_BY_STERLING_FROM = pd.Timestamp("1946-01-01")
 
 
 def _older(currency: str) -> tuple[_Older, ...]:
@@ -237,7 +252,18 @@ def _older(currency: str) -> tuple[_Older, ...]:
     1982-08 to 1991-11 Mexico had several rates at once; this is the "free"
     one. The OECD's monthly mean differs from its own by 3.8 % on average to
     1987 (39 % in 1982-08), by 0.4 % after (measured 2026-12-24).
+
+    The rand's (batch 14.3): the OECD's monthly mean, a data file too, from its
+    bake alone, and before its first month sterling's
+    (``RAND_BY_STERLING_FROM``): over the 49 months from 1957-01 to 1961-01
+    that both have, the two are 0.61 % apart at most, sterling's market rate
+    moving about the parity the OECD's series holds to.
     """
+    if currency == "ZAR":
+        months = read_series(FRED_BAKED_SOURCE, FX_OLDER_ZAR_PER_USD)
+        sterling = _Older(RAND_PER_POUND / _listed(EMBEDDED_UK_USD_PER_GBP_HISTORY).loc[RAND_BY_STERLING_FROM:],
+                          f"BoE millennium M15 at {RAND_PER_POUND:g} rand per pound")
+        return (*(() if months is None else (_Older(months.dropna(), f"FRED {FX_OLDER_ZAR_PER_USD}"),)), sterling)
     if currency != "MXN":
         return _older_lists(currency)
     pesos = read_series(_BANXICO, _BANXICO_PESOS_PER_DOLLAR)
@@ -317,6 +343,8 @@ def _from_fred(currency: str, on: pd.Timestamp) -> Rate | None:
         return _latest(FX_CNY_PER_USD, on)
     if currency == "MXN":
         return _latest(FX_MXN_PER_USD, on)
+    if currency == "ZAR":
+        return _latest(FX_ZAR_PER_USD, on)
     if currency == "AUD":
         per_dollar = _latest(FX_USD_PER_AUD, on)
         return None if per_dollar is None else Rate(1.0 / per_dollar.value, per_dollar.dated, per_dollar.source)
@@ -453,6 +481,8 @@ def _from_fred_history(currency: str) -> list[pd.Series]:
         return [series(FX_CNY_PER_USD)]
     if currency == "MXN":
         return [series(FX_MXN_PER_USD)]
+    if currency == "ZAR":
+        return [series(FX_ZAR_PER_USD)]
     if currency == "AUD":
         return [1.0 / series(FX_USD_PER_AUD)]
     raise ValueError(f"no exchange rate for {currency!r}")

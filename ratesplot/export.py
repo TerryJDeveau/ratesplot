@@ -59,8 +59,9 @@ from matplotlib.lines import Line2D
 from matplotlib.text import Text
 
 from .axes import MULTIPLE_SCALE, NOTHING_LEFT, as_plain
-from .config import BANXICO_NAMED, CN, CN_LENDING_RATES, COMPARE_KEY, IN, MASTER_SYMBOLS, METAL_NAMES, MX, PESO_RATE_ON_FRED_FROM, PlotConfig, compare_kind, nation_by_key, unit_words, with_compared_units
+from .config import BANXICO_NAMED, CN, CN_LENDING_RATES, COMPARE_KEY, IN, MASTER_SYMBOLS, METAL_NAMES, MX, PESO_RATE_ON_FRED_FROM, ZA, ZA_TREASURY_NAMED, PlotConfig, compare_kind, nation_by_key, unit_words, with_compared_units
 from .version import version_text
+from .za_data import PRIME_ABOVE_POLICY, PRIME_WORKED_OUT_FROM, ZA_TREASURY_FROM
 
 # The file's extension -> matplotlib's format name.
 IMAGE_FORMATS = {".png": "png", ".jpg": "jpeg", ".jpeg": "jpeg", ".pdf": "pdf", ".svg": "svg"}
@@ -335,6 +336,11 @@ def _is_mexicos_world_bank_debt(name: str, _axis: str) -> bool:
     return name.startswith(("Mexican General Government Debt", "Mexican Public Sector Debt", "State & Municipal Mexican Public Debt"))
 
 
+def _is_south_africas_world_bank_debt(name: str, _axis: str) -> bool:
+    """Whether South Africa's curve ``name`` is the World Bank's: general government's debt, which the comparison never draws."""
+    return name.startswith("South African General Government Debt")
+
+
 # The sources a data file names in its second row where it holds their figures: the nation they are of, their words, whether a
 # curve of the nation's chart (its name and axis) is theirs, and the comparison's measures that are, by kind ("yield") or
 # name ("interest"). The Reserve Bank of India's terms let its figures be reproduced with acknowledgement (decision 264,
@@ -351,6 +357,8 @@ _ACKNOWLEDGED: tuple[tuple[str, str, Callable[[str, str], bool], frozenset[str]]
     (CN.key, "the IMF", _is_chinas_interest, frozenset({"interest"})),
     (MX.key, BANXICO_NAMED, _is_banco_de_mexicos, frozenset({"yield", "spread", "policy", "mortgage", "inflation", "cpi", "interest"})),
     (MX.key, "the World Bank", _is_mexicos_world_bank_debt, frozenset({"debt"})),
+    (ZA.key, "the World Bank", _is_south_africas_world_bank_debt, frozenset()),
+    (ZA.key, ZA_TREASURY_NAMED, lambda name, _axis: "National Government Interest" in name, frozenset({"interest"})),
 )
 
 
@@ -367,6 +375,9 @@ def _acknowledged(curves: Iterable[tuple[str, str]], config: PlotConfig, nation_
                  if kinds & measures and any(name.startswith(nation_by_key(key).name) for name, _axis in curves)]
     else:
         found = [(key, words) for key, words, is_its, _measures in _ACKNOWLEDGED if key == nation_key and any(is_its(name, axis) for name, axis in curves)]
+    # South Africa's interest is its National Treasury's from 2024-07 alone (batch 14.3).
+    if config.end < ZA_TREASURY_FROM and (ZA.key, ZA_TREASURY_NAMED) in found:
+        found.remove((ZA.key, ZA_TREASURY_NAMED))
     # The peso's rate before FRED's is Banco de México's too, on any nation's chart (batch 14.3, ``fx``).
     if config.start < PESO_RATE_ON_FRED_FROM and (MX.key, BANXICO_NAMED) not in found and any(_PESO_RATE.search(name) for name, _axis in curves):
         found.append((MX.key, BANXICO_NAMED))
@@ -374,6 +385,13 @@ def _acknowledged(curves: Iterable[tuple[str, str]], config: PlotConfig, nation_
     for key, words in found:
         named.setdefault(key, []).append(words)
     return "; ".join("with figures of " + " and ".join(filter(None, (", ".join(words[:-1]), words[-1]))) for words in named.values())
+
+
+def _said_worked_out(curves: Iterable[tuple[str, str]], config: PlotConfig, nation_key: str) -> str:
+    """What a data file's subtitle says of a curve whose values no source publishes, "" for none: South Africa's prime lending rate from the day it is worked out from its policy rate (batch 14.3, ``za_data.prime_rates``)."""
+    if nation_key != ZA.key or config.end < PRIME_WORKED_OUT_FROM or not any(name.startswith("Prime Lending Rate") for name, _axis in curves):
+        return ""
+    return f"the prime lending rate from {PRIME_WORKED_OUT_FROM:%Y-%m-%d} worked out as the policy rate plus {PRIME_ABOVE_POLICY:.2f} points"
 
 
 def title_of(figure: Figure) -> str:
@@ -398,7 +416,8 @@ def chart_data(figure: Figure, config: PlotConfig, nation_key: str) -> ChartData
     units = tuple(_unit(axis, figure, config, nation_key) for _name, axis in curves)
     title = title_of(figure)
     subtitle_text = getattr(figure, _SUBTITLE_ATTR, None)
-    subtitle = "; ".join(part for part in (subtitle_text.get_text() if subtitle_text is not None else "", _acknowledged(curves, config, nation_key)) if part)
+    subtitle = "; ".join(part for part in (subtitle_text.get_text() if subtitle_text is not None else "", _acknowledged(curves, config, nation_key),
+                                          _said_worked_out(curves, config, nation_key)) if part)
     rows = tuple(
         tuple(None if np.isnan(column[row]) else float(column[row]) for column in columns) for row in range(len(days))
     )
