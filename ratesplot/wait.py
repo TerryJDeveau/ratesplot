@@ -146,9 +146,10 @@ _STARTING_HOST_SECONDS = {
     "api.nbp.pl": 0.6,
     # Banco de México's service, up to 20 series from two months back (``banxico_data``; 2026-12-24).
     BANXICO_HOST: 0.6,
-    # Brazil's Treasury, the first 64 kB of its file, measured 2026-12-25; its central bank's not measured yet, taken as the same.
-    "www.tesourotransparente.gov.br": 0.8,
-    "api.bcb.gov.br": 0.8,
+    # Brazil's, measured 2026-12-25: its Treasury, the first 64 kB of its file, the middle of three answers far apart (0.8,
+    # 14.7 and 33.4 s, 26.5 of the last before its first byte); its central bank, the median of six (0.2 to 0.9 s).
+    "www.tesourotransparente.gov.br": 14.7,
+    "api.bcb.gov.br": 0.6,
     # The daily bake of FRED's series, which the web page reads there (9.48), and of those no drawing may ask their source
     # for (``baked.newest_bake``): the median of 71 files, 2026-12-22.
     GITHUB_RAW_HOST: 0.1,
