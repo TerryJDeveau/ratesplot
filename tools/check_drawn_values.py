@@ -2163,6 +2163,31 @@ def filled_index(index: pd.Series, dates) -> np.ndarray:
     return values
 
 
+# The figures equal to the one before them (batch 54.52), which a change of the drawn curve's value cannot show: nation and
+# a word of the curve's name, with the months to the figure before and the figures' dates. Found 2026-12-25 in what each
+# source publishes, all but the UK's local government debt, whose quarters from 1975 to 1986 only carry March's figure on.
+EQUAL_FIGURES = {
+    ("cdn", "Federal"): (12, ("1871-12-31", "1872-12-31", "1891-12-31", "1892-12-31", "1896-12-31", "1910-12-31", "1924-12-31")),
+    ("uk", "GDP"): (12, ("1928-12-31",)),
+    ("uk", "Interest"): (3, ("1949-03-31", "1949-06-30", "1950-03-31", "1950-06-30", "1959-06-30")),
+    ("kr", "Central Government Interest"): (12, ("1987-12-31",)),
+    ("mx", "Federal Interest"): (1, ("1980-11-30",)),
+    ("za", "National Government Debt"): (3, ("1961-03-31",)),
+}
+
+
+def observed_anew(key: str, label: str, values: pd.Series, *, daily: bool) -> pd.Series:
+    """Whether each point of a curve in current prices is an amount of its own: a change of value, or a figure equal to the one before it (``EQUAL_FIGURES``): with Daily values each day between the two and the figure's own, otherwise the first point on or after its date."""
+    changed = values.ne(values.shift())
+    for (nation, word), (months, dates) in EQUAL_FIGURES.items():
+        for date in pd.to_datetime(dates) if nation == key and word in label else ():
+            if daily:
+                changed |= (values.index > date - pd.DateOffset(months=months) + pd.offsets.MonthEnd(0)) & (values.index <= date)
+            elif values.index[0] <= date <= values.index[-1]:
+                changed.loc[values.index[values.index >= date][0]] = True
+    return changed
+
+
 def check_daily_constant(key: str, figure, config) -> bool:
     """A chart at constant prices with Daily values on (2026-11-22): each right-axis curve against the same chart's in current prices, drawn with Daily values too; True if every point is explained.
 
@@ -2170,8 +2195,9 @@ def check_daily_constant(key: str, figure, config) -> bool:
     index filled in (``filled_index``, the index read by ``price_index`` and
     cut to its months on or before the End) on the day the amount is observed,
     times the index of the base month, the last on or before the End. An
-    amount is observed where the current-price curve changes value, and held
-    until its next change (a figure carried to the End past its last); the
+    amount is observed where the current-price curve changes value or repeats a
+    figure (``observed_anew``), and held
+    until its next (a figure carried to the End past its last); the
     window's first point counts as observed on its own day (with Daily values
     an amount changes every day it is filled in: a case whose window began in
     a held stretch would fail here, and need a start elsewhere). Every point
@@ -2197,7 +2223,7 @@ def check_daily_constant(key: str, figure, config) -> bool:
             continue
         label = line.label.replace("TTM Nominal GDP", "TTM GDP")
         values = drawn.pop(label, pd.Series(dtype=float))
-        changed = before.ne(before.shift())  # the first point counts as observed on its own day
+        changed = observed_anew(key, line.label, before, daily=True)  # the first point counts as observed on its own day
         observed = pd.Series(before.index.where(changed), index=before.index).ffill()
         priced = observed >= first_day
         failures: list[str] = []
@@ -2239,7 +2265,7 @@ def check_constant(key: str, figure, config) -> bool:
 
     Worked out here on its own: the index (``price_index``) of the month
     each amount was observed in (the last change of the current-price
-    curve on or before the point; the latest month published, if its own is
+    curve on or before the point, or figure it repeats, ``observed_anew``; the latest month published, if its own is
     not), against the index of the last month on or before the End. A
     curve's first run, observed before its first point (or on it, where the
     curve begins inside the window), is matched with the index of any of
@@ -2269,7 +2295,7 @@ def check_constant(key: str, figure, config) -> bool:
             print(f"  {key:4} {line.label[:44]:44} FAIL  not drawn in current prices")
             passed = False
             continue
-        changed = before.ne(before.shift())
+        changed = observed_anew(key, line.label, before, daily=False)
         changed.iloc[0] = False  # the first point's observation is before the window
         observed = pd.Series(before.index.where(changed), index=before.index).ffill()
         failures: list[str] = []

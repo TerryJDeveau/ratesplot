@@ -7,7 +7,8 @@ internal settings". Its rows are made from ``settings.SETTINGS`` and ``settings.
 The settings are one text, the ``--settings`` option's ("segment-months=120"), in the variable the main window keeps
 beside its other choices; a row is a view of it. A value is taken with Enter or by leaving its box, as a field of the
 column is; one out of bounds is refused in its row, in words, and what was in force stays. A blank box is the default,
-shown in grey. Each group folds; the fixed ones start folded, and are made only when unfolded.
+shown in grey. Each group folds; the fixed ones start folded, and are made only when unfolded, as tables whose columns
+follow the window's width.
 
 A setting that is one of a few words is a list of their captions, its default in grey; one that is a text has a wider box.
 "What does a file hold?" at the foot is ``file_reader``'s, for a file saved with these settings or any other.
@@ -39,6 +40,9 @@ SIZE_PX = (760, 780)  # its inside size at first
 _WRAP_MARGIN_PX = 60  # what a row's text leaves at its right for the scroll bar and the margins
 _BOX_CHARS = 12
 _WIDE_BOX_CHARS = 44  # one that holds words
+_VALUE_PX = 180  # a fixed rule's value wraps at this
+_LEAST_TEXT_PX = 160  # what its description keeps in a narrow window, and then its name
+_COLUMN_GAP_PX = 12  # between the three
 READER_LABEL = "What does a file hold?…"
 _NOTE_FOREGROUND = "#555555"
 _GREYED_FOREGROUND = "#6d6d6d"
@@ -174,7 +178,9 @@ class SettingsWindow:
         bar.grid(row=0, column=1, sticky="ns")
         self.canvas.configure(yscrollcommand=bar.set)
         self.panel = ttk.Frame(self.canvas, padding=(12, 8))
-        inside = self.canvas.create_window(0, 0, window=self.panel, anchor="nw")
+        # Its width given from the start, not the one its texts ask for: they wrap by it (``_build_fixed``).
+        inside = self.canvas.create_window(0, 0, window=self.panel, anchor="nw", width=SIZE_PX[0])
+        self._width = SIZE_PX[0] - _WRAP_MARGIN_PX  # what a text wraps at
         self._notes: list[ttk.Label] = []
         self.rows: dict[str, _Row] = {}
         self.groups: dict[str, _Group] = {}
@@ -220,11 +226,12 @@ class SettingsWindow:
         return bool(self.window.winfo_exists())
 
     def _note(self, parent: ttk.Frame, text: str) -> None:
-        label = ttk.Label(parent, text=text, foreground=_NOTE_FOREGROUND, justify="left", wraplength=SIZE_PX[0] - _WRAP_MARGIN_PX)
+        label = ttk.Label(parent, text=text, foreground=_NOTE_FOREGROUND, justify="left", wraplength=self._width)
         label.pack(anchor="w", pady=(2, 0))
         self._notes.append(label)
 
     def _wrap(self, width: int) -> None:
+        self._width = width
         for label in self._notes:
             label.configure(wraplength=width)
         for row in self.rows.values():
@@ -234,7 +241,7 @@ class SettingsWindow:
         for setting in members:
             row = _Row(body, setting, self._settle, hint)
             row.frame.pack(fill="x")
-            row.wrap(SIZE_PX[0] - _WRAP_MARGIN_PX - 16)
+            row.wrap(self._width - 16)
             self.rows[setting.name] = row
 
     def _build_fixed(self, body: ttk.Frame, group: RuleGroup) -> None:
@@ -242,11 +249,33 @@ class SettingsWindow:
         table = ttk.Frame(body)
         table.pack(fill="x", pady=(2, 4))
         table.columnconfigure(0, weight=1)
-        for place, rule in enumerate(group.rules):
-            says = ttk.Label(table, text=rule.says, style="Greyed.TLabel", justify="left", wraplength=360)
-            says.grid(row=place, column=0, sticky="w", pady=1)
-            ttk.Label(table, text=rule.value_text, style="Greyed.TLabel").grid(row=place, column=1, sticky="w", padx=(12, 0))
-            ttk.Label(table, text=rule.where, style="Greyed.TLabel", font=("TkFixedFont", 8)).grid(row=place, column=2, sticky="w", padx=(12, 0))
+        says, values, names = columns = [
+            [ttk.Label(table, text=text, style="Greyed.TLabel", justify="left", **look) for text in texts]
+            for texts, look in (
+                ([rule.says for rule in group.rules], {}),
+                ([rule.value_text for rule in group.rules], {"wraplength": _VALUE_PX}),
+                ([rule.where for rule in group.rules], {"font": ("TkFixedFont", 8)}),
+            )
+        ]
+        for column, labels in enumerate(columns):
+            for place, label in enumerate(labels):
+                label.grid(row=place, column=column, sticky="w", padx=(_COLUMN_GAP_PX if column else 0, 0), pady=1)
+        value, name = (max(label.winfo_reqwidth() for label in labels) for labels in (values, names))
+        fitted = 0
+
+        def fit(event: tk.Event) -> None:
+            """The descriptions wrapped in what the values and names leave; the names too where that is under the least."""
+            nonlocal fitted
+            if event.width == fitted:  # its height alone changed, by the wrapping
+                return
+            fitted = event.width
+            room = event.width - value - 3 * _COLUMN_GAP_PX  # one more than there are: a wrapped line's last space counts in its label's width
+            name_room = min(name, max(_LEAST_TEXT_PX, room - _LEAST_TEXT_PX))
+            for labels, width in ((says, max(_LEAST_TEXT_PX, room - name_room)), (names, name_room)):
+                for label in labels:
+                    label.configure(wraplength=width)
+
+        table.bind("<Configure>", fit)
 
     def _settle(self, setting: Setting, typed: str) -> str | None:
         """Put what is typed for ``setting`` in force; why not, in words, where it can't be."""
