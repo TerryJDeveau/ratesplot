@@ -197,6 +197,22 @@ BANCO_DE_MEXICO = InflationTarget(
         "https://www.banxico.org.mx/publicaciones-y-prensa/articulos-y-otras-publicaciones/%7B8A889C2B-A1B3-E3E2-E88F-1FBAD7281F6D%7D.pdf",
     ),
 )
+# South Africa's, which the National Treasury sets with the Reserve Bank: 3 to 6% on the average of 2002, announced in the
+# budget of February 2000, extended year by year and from November 2003 continuous, at its middle, 4.5, from 2002-01-01; 3%,
+# plus or minus one point, from 12 November 2025, "immediately". The 3 to 5% announced in October 2001 for 2004 and 2005 was
+# withdrawn a year later, before it applied. On CPIX, consumer prices without mortgage interest, to the end of 2008; on the
+# headline index of all urban areas from January 2009. Read in the Treasury's own papers 2026-12-24. Steps.
+SOUTH_AFRICA = InflationTarget(
+    "the South African Reserve Bank",
+    (("2002-01-01", 4.5), ("2025-11-11", 4.5), ("2025-11-12", 3.0)),
+    (
+        "https://archive.treasury.gov.za/documents/national%20budget/2000/review/Chapter%202.pdf",
+        "https://archive.treasury.gov.za/documents/mtbps/2002/mtbps_2002.pdf",
+        "https://archive.treasury.gov.za/documents/national%20budget/2004/review/chapter%202.pdf",
+        "https://archive.treasury.gov.za/documents/national%20budget/2009/review/chap2.pdf",
+        "https://www.treasury.gov.za/comm_media/press/2025/2025111201%20Announcement%20of%20the%20new%20inflation%20target%20for%20South%20Africa.pdf",
+    ),
+)
 # Each nation's central bank, by nation key: Germany and the euro area's other nations the ECB's. Denmark's the ECB's
 # too, read for the years to come alone, as the Federal Reserve's is (decision 212): Danmarks Nationalbank sets no
 # inflation target but holds the krone to the euro, which is to bring Denmark the ECB's close to 2%, in its own words
@@ -216,6 +232,7 @@ TARGETS: dict[str, InflationTarget] = {
     "kr": BANK_OF_KOREA,
     "in": RESERVE_BANK_OF_INDIA,
     "mx": BANCO_DE_MEXICO,
+    "za": SOUTH_AFRICA,
 }
 
 

@@ -102,6 +102,7 @@ from .config import (
     QUOTE_SYMBOLS,
     TREASURY_DEBT_TO_PENNY_URL,
     TREASURY_YIELD_CURVE_URL,
+
     YIELD_COLUMNS,
     SERIES_KINDS,
     PlotConfig,
@@ -212,6 +213,7 @@ def observed_through(dates: pd.Index | pd.Series) -> pd.Timestamp | None:
 
 def _yearly(known: pd.Series | None, start: pd.Timestamp) -> bool:
     """Whether a series is published by the year (batch 54.36): its last three figures to ``start`` each about a year apart. ``known``: its figures by their dates, in order (None: not known)."""
+
     dates = known.loc[:start].dropna().index[-3:] if known is not None else ()
     return len(dates) == 3 and all((later - earlier).days >= _YEARLY_GAP_DAYS for earlier, later in zip(dates, dates[1:]))
 

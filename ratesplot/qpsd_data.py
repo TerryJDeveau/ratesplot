@@ -1,8 +1,8 @@
-"""The World Bank's Quarterly Public Sector Debt database, read by the bake alone (batch 14.3, decision 272): China's central government debt, and Mexico's general government's, its states' and municipalities' and its public sector's.
+"""The World Bank's Quarterly Public Sector Debt database, read by the bake alone (batch 14.3, decision 272): China's central government debt, Mexico's general government's, its states' and municipalities' and its public sector's, and South Africa's general government's.
 
 Its API's source 20, a country's series by its code, answered as JSON in half
 a minute to a minute (31 to 52 s, 2026-12-24), which a chart being drawn
-cannot wait for: ``cn_data`` and ``mx_data`` read the baked files
+cannot wait for: ``cn_data``, ``mx_data`` and ``za_data`` read the baked files
 (``ratesplot/data/qpsd/``).
 Its terms (https://www.worldbank.org/ext/en/legal/terms-conditions/datasets, read
 2026-12-24): "Unless specifically labeled otherwise, these Datasets are

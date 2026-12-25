@@ -76,7 +76,7 @@ the BEGIN/END markers of
   six requests a run at most, eight seconds apart; run it again for the rest.
   With no curve baked, the whole of it alone, 21 requests.
 * ``ratesplot/data/qpsd/``: the World Bank's debt statistics, for the bake alone
-  too: China's central government debt, Mexico's general government's and its
+  too: China's central government debt, South Africa's general government's, Mexico's and its
   states' and municipalities'.
 * ``ratesplot/data/banxico/``: Banco de México's series (batch 14.3): ``--only
   banxico`` asks for them all, 20 a request, with the user's token

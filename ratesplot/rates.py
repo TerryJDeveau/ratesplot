@@ -81,6 +81,7 @@ from .kr_data import call_rate as kr_call_rate, policy_rates as kr_policy_rates
 from .mx_data import MORTGAGE_RATE as MX_MORTGAGE_RATE, mortgage_rates as mx_mortgage_rates, overnight_rates as mx_overnight_rates, policy_rates as mx_policy_rates
 from .latest import project_series
 from .prices import consumer_prices, inflation, twelve_month_rise
+from .za_data import ZA_PRIME_KEY, money_market_rate as za_money_market_rate, policy_rates as za_policy_rates, prime_rates as za_prime_rates
 from .uk_archive_data import EMBEDDED_UK_BANK_RATE_HISTORY, EMBEDDED_UK_MORTGAGE_HISTORY
 from .uk_data import YIELD_HISTORY_ATTR, iadb_series
 from .us_data import US_CPI_SERIES_ID, fred_ahead, fred_series
@@ -284,7 +285,7 @@ _MORTGAGE_LABELS = {
     "3": "3-Year Mortgage (posted)",
     "1": "1-Year Mortgage (posted)",
     "5v": "5-Year Variable Mortgage (broker avg.)",
-    "prime": "Prime Rate (chartered banks)",  # Canada's; the U.S.' is in _LABELS_OF_ITS_OWN
+    "prime": "Prime Rate (chartered banks)",  # Canada's; the U.S.' and South Africa's are in _LABELS_OF_ITS_OWN
     # The UK's and Germany's (batch 10.1, Terry 2026-10-08): no "fixed", as
     # for Canada and the U.S., where it is implied; no "quoted". The UK's
     # "75% LTV" stays: the Bank quotes the same loans at 90 and 95 % too, and
@@ -304,9 +305,10 @@ _MORTGAGE_LABELS = {
     "new": "Housing Loans (new loans, avg.)",  # India's, whatever period the rate is fixed for (decision 264)
     "var": "Variable-Rate Mortgage (new loans, avg.)",  # the euro nations' (14.3, 9.8): a variable rate or fixed up to a year
 }
-# A term two nations share, by the name one of them has for it: the U.S. prime rate by the Federal Reserve's H.15's, and
-# Mexico's 15-year (batch 14.3), a mean of what lenders offer, not of loans made.
-_LABELS_OF_ITS_OWN = {("prime", "us"): "Bank Prime Loan Rate", ("15", "mx"): "15-Year Mortgage (rates offered, avg.)"}
+# A term two nations share, by the name one of them has for it: the U.S. prime rate by the Federal Reserve's H.15's,
+# Mexico's 15-year (batch 14.3), a mean of what lenders offer, not of loans made, and South Africa's prime rate, its banks'
+# prime lending rate.
+_LABELS_OF_ITS_OWN = {("prime", "us"): "Bank Prime Loan Rate", ("15", "mx"): "15-Year Mortgage (rates offered, avg.)", ("prime", "za"): "Prime Lending Rate"}
 
 # How long a value drawn as a step holds (batch 17.3; Terry, decision 44,
 # 2026-10-21), declared with its source rather than read from its dates. An
@@ -1193,6 +1195,40 @@ def mx_policy_market(style: dict = POLICY_RATE_STYLE) -> RateCurve | None:
                      holds=holding(values, holds_of("policy_market")), parts=parts, named_in=OVERNIGHT_RATE_NAMED)
 
 
+def za_policy_target() -> RateCurve | None:
+    """Return South Africa's policy rate (batch 14.3): the Bank Rate, daily from 1983-12-12, the repo rate as set at auctions from 1998-03-09, then the repo rate the Reserve Bank sets, from 1999-11-25, three named parts of the BIS's one series (``za_data``); None, with a warning, if the BIS fails with nothing baked.
+
+    A day's rate holds until the next day's (``holds_of("policy")``).
+    """
+    try:
+        bank, auctions, repo = za_policy_rates()
+    except Exception as exc:
+        print(f"  Warning: the BIS's policy rate of the South African Reserve Bank unavailable ({exc}); not drawn.")
+        return None
+    values = _clean(pd.concat([bank, auctions, repo]))
+    if values.empty:
+        return None
+    parts = _parts((bank, "Bank Rate", "Bank Rate"), (auctions, "Repo Rate (at auction)", "Repo Rate (at auction)"), (repo, "Repo Rate", "Repo Rate"))
+    return RateCurve("policy", _named(parts), values, POLICY_RATE_STYLE, title="Policy Rate", holds=holding(values, holds_of("policy")), parts=parts)
+
+
+def za_policy_market(style: dict = POLICY_RATE_STYLE) -> RateCurve | None:
+    """Return South Africa's market rate (batch 14.3): the IMF's money market rate, monthly from 1976-04, each across its month (``za_data``); None, with a warning, if the IMF fails with nothing baked.
+
+    Named as the IMF names it, not as an overnight rate: the IMF gives no
+    definition of it. FRED's "call money" rate is the policy rate.
+    """
+    try:
+        values = _clean(za_money_market_rate())
+    except Exception as exc:
+        print(f"  Warning: the IMF's money market rate of South Africa unavailable ({exc}); not drawn.")
+        return None
+    if values.empty:
+        return None
+    return RateCurve("policy_market", "Money Market Rate (monthly)", values, style, title="Policy Rate",
+                     holds=holding(values, holds_of("policy_monthly_average")))
+
+
 def dk_policy_market(style: dict = POLICY_RATE_STYLE) -> RateCurve | None:
     """Return Denmark's overnight rate (decision 212 (5)): pre-DESTR, the Nationalbank's trial of it, from 2017-03-01, then DESTR from 2022-04-01 (``dk_data``); None, with a warning, if Statistics Denmark fails with nothing baked."""
     try:
@@ -1287,7 +1323,8 @@ def mortgage_rate(term: str, country: str | None = None, margin: float = 0.0) ->
     batch 19.2) is drawn from its bake when its source fails, with the
     bake's warning.
     ``country``: one of the term's countries, its only one when not given
-    (the prime rate is Canada's and the U.S.'). Canada's 5-year: the posted
+    (the prime rate is Canada's, the U.S.' and South Africa's, whose days
+    are worked out: ``za_data.prime_rates``). Canada's 5-year: the posted
     weekly rate, carried back before it begins by the monthly CMHC rate
     (with a warning, and from 1975 only, if that fails). A term of
     ``config.MORTGAGE_MARGINS`` is drawn plus ``margin`` points (the prime
@@ -1302,7 +1339,7 @@ def mortgage_rate(term: str, country: str | None = None, margin: float = 0.0) ->
     code = {
         "us": US_MORTGAGE_SERIES, "cdn": CDN_MORTGAGE_SERIES, "uk": UK_MORTGAGE_SERIES, "de": DE_MORTGAGE_SERIES, **EURO_MORTGAGE_SERIES,
         "no": NO_MORTGAGE_SERIES, "in": {"new": f"Reserve Bank of India {RBI_HOUSING_LOANS}"},
-        "mx": {"15": f"Banco de México {MX_MORTGAGE_RATE}"},
+        "mx": {"15": f"Banco de México {MX_MORTGAGE_RATE}"}, "za": {"prime": f"IMF {ZA_PRIME_KEY}"},
     }[country][term]
     try:
         if country == "uk":
@@ -1317,6 +1354,8 @@ def mortgage_rate(term: str, country: str | None = None, margin: float = 0.0) ->
             values = _clean(in_mortgage_rates())
         elif country == "mx":
             values = _clean(mx_mortgage_rates())
+        elif country == "za":
+            values = _clean(za_prime_rates())
         else:
             values = _fred(code) if country == "us" else _valet(code)
     except Exception as exc:
@@ -1341,7 +1380,9 @@ def mortgage_rate(term: str, country: str | None = None, margin: float = 0.0) ->
     if margin:
         values = values + margin
     color_of = YIELD_TERMS[yield_term] if yield_term is not None else None
-    return RateCurve(f"mortgage_{term}", label, values, _mortgage_style(term), title="Mortgage Rates", color_of=color_of,
+    # South Africa's prime rate, its one term, is no mortgage rate, so the title names it for what it is (batch 14.3).
+    title = _LABELS_OF_ITS_OWN[term, country] if country == "za" else "Mortgage Rates"
+    return RateCurve(f"mortgage_{term}", label, values, _mortgage_style(term), title=title, color_of=color_of,
                      holds=holds)
 
 
@@ -1621,13 +1662,13 @@ _POLICY_TARGETS = {key: asked_fresh()(target) for key, target in {
     "us": us_policy_target, "cdn": cdn_policy_target, "uk": uk_policy_target, "de": de_policy_target,
     **dict.fromkeys(EURO_NATION_KEYS, euro_policy_target), "jp": jp_policy_target, "au": au_policy_target,
     "dk": dk_policy_target, "no": no_policy_target, "kr": kr_policy_target, "in": in_policy_target, "cn": cn_policy_target,
-    "mx": mx_policy_target,
+    "mx": mx_policy_target, "za": za_policy_target,
 }.items()}
 _POLICY_MARKETS = {key: asked_fresh()(market) for key, market in {
     "us": us_policy_market, "cdn": cdn_policy_market, "uk": uk_policy_market, "de": de_policy_market,
     **dict.fromkeys(EURO_NATION_KEYS, de_policy_market), "jp": jp_policy_market, "au": au_policy_market,
     "dk": dk_policy_market, "no": no_policy_market, "kr": kr_policy_market, "in": in_policy_market, "cn": cn_policy_market,
-    "mx": mx_policy_market,
+    "mx": mx_policy_market, "za": za_policy_market,
 }.items()}
 # FRED's, which the U.S. chart's request of many (``plotting.prepare_us``) asks outside those functions.
 never_reused(US_MARKET_SERIES, US_MONTHLY_EFFECTIVE_SERIES, US_TARGET_SERIES, *US_TARGET_RANGE_SERIES)

@@ -568,6 +568,7 @@ FIXED: tuple[RuleGroup, ...] = (
             Rule("de_data._LINKED_BOND_MIN_YEARS", "A German inflation-linked bond this near its end is left out of the real yield", "years"),
             Rule("de_data._DE_DEBT_RATIO_UNTIL_YEAR", "The last year of the overlap Germany's two series of debt are matched over"),
             Rule("in_data.OLDER_GDP_OVER", "India's older GDP over the newer, where the base year changed", "times"),
+            Rule("za_data.PRIME_ABOVE_POLICY", "South Africa's prime lending rate above its policy rate, worked out by the day from 5 September 2001", "points"),
         ),
     ),
     RuleGroup(
@@ -852,11 +853,11 @@ LEFT_OUT: Mapping[str, tuple[str, ...]] = {
     "Units and conversions, which are what they are": (
         "au_data: _BILLION", "axes: NOTHING_LEFT _SHORTEST_MONTH_DAYS", "cn_data: _BILLION", "config: THOUSAND MILLION BILLION DEM_PER_EUR",
         "de_data: _DAYS_IN_A_YEAR _QUARTER_MIDDLE_DAYS", "euro_data: _QUARTER_MIDDLE_MONTHS _QUARTER_MIDDLE_DAYS",
-        "fx: CAD_PER_GBP_AT_PAR", "hover: DAYS_A_YEAR", "in_data: _BILLION _MILLION", "jp_data: _HUNDRED_MILLION _BILLION _MIDYEAR",
+        "fx: CAD_PER_GBP_AT_PAR RAND_PER_POUND", "hover: DAYS_A_YEAR", "in_data: _BILLION _MILLION", "jp_data: _HUNDRED_MILLION _BILLION _MIDYEAR",
         "kr_data: _BILLION _MILLION", "metals: GRAMS_PER_OUNCE _GRAINS_PER_OUNCE POUNDS_PER_OUNCE DOLLARS_PER_POUND_AT_PAR",
         "mofcn_data: YI", "mx_data: _BILLION _MILLION _COUPON_DAYS _YEAR_DAYS YIELD_DECIMALS", "options: _DEFAULT_DOLLAR_MULTIPLIER",
         "payments: _MONTHS_IN_A_YEAR _MONTHS_IN_A_QUARTER", "pdf_files: POINTS_PER_INCH", "rbi_data: CRORE", "regression: _DAYS_PER_YEAR", "uk_data: _QUARTER_MIDDLE_DAYS",
-        "us_data: _MIDYEAR",
+        "us_data: _MIDYEAR", "za_data: _BILLION _FISCAL_YEAR_ENDS_AFTER",
     ),
     "Facts about a nation, with their sources beside them": (
         "land: _NEWFOUNDLAND_AND_LABRADOR _NORTHERN_IRELAND _IRELAND _UNITED_KINGDOM _CANADA _UNITED_STATES",

@@ -199,7 +199,7 @@ _MIDYEAR = pd.DateOffset(months=6)
 
 
 def fred_midyear_population(series_id: str) -> pd.Series:
-    """One nation's population by the World Bank's midyear estimates on FRED (revised), each year dated by its middle: South Korea's, India's, China's and Mexico's."""
+    """One nation's population by the World Bank's midyear estimates on FRED (revised), each year dated by its middle: South Korea's, India's, China's, Mexico's and South Africa's."""
     frame = fred_series(series_id, revised=True)
     values = pd.to_numeric(frame.set_index(DATE_COLUMN)[series_id], errors="coerce").dropna()
     middles = pd.DatetimeIndex(values.index) + _MIDYEAR
