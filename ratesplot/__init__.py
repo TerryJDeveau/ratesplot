@@ -158,7 +158,7 @@ plotting, http}; web -> {cli (its token matching), redraw, frontend, options,
 plotting, http}; redraw -> {compare, frontend, plotting, wait, http}; cli -> {options, plotting, http}; frontend -> {options,
 config}; plotting -> {axes, legend, endlabels, regression, measures, rates,
 cdn_data, us_data, uk_data, de_data, joins, latest, baked} -> {frames, http} -> config;
-{cdn_data, uk_data, de_data} -> joins; {cdn_data, uk_data, us_data, de_data} -> baked -> {http, config};
+{cdn_data, uk_data, us_data, de_data, measures} -> joins; {cdn_data, uk_data, us_data, de_data} -> baked -> {http, config};
 rates -> {cdn_data, uk_data, us_data, de_data, baked, announced, prices, http}; announced -> http;
 prices -> {cdn_data, uk_data, us_data, de_data, uk_archive_data} (batch 13.1); plotting -> prices (batch
 13.2, --constant); {plotting, payments, prices, bake} -> euro_data -> {de_data, us_data, joins, http, config}

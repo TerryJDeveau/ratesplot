@@ -93,7 +93,7 @@ from .config import (
 )
 from .baked import with_recent_part
 from .http import downloads_of, uk_get
-from .joins import chain, embedded_frame, ttm_sum
+from .joins import CARRIED_ATTR, chain, embedded_frame, ttm_sum
 from .uk_archive_data import (
     EMBEDDED_UK_10Y_HISTORY,
     EMBEDDED_UK_20Y_HISTORY,
@@ -245,6 +245,11 @@ UK_POPULATION_SERIES = "EBAQ"
 # level synonym in config.NATIONS); there is no "p".
 _LEVEL_DEBT_SERIES = {"f": "BKPW", "m": "MDYT"}
 _LEVEL_INTEREST_SERIES = {"f": "NMFX", "m": "NUGW"}
+# Local government's debt was counted at the financial year's end from 1975 to
+# 1986: the ONS gives each March's figure for the three quarters after it too
+# (MDYT, measured 2026-12-25: 35 of 35). Those are no observations of their
+# own: under -r and -p each year's ratio is March's.
+_LOCAL_DEBT_CARRIED = (pd.Timestamp("1975-06-30"), pd.Timestamp("1986-09-30"))
 
 # A quarter's population is dated this many days after the quarter begins:
 # about its middle, where an interpolation of mid-year estimates centres it.
@@ -696,7 +701,11 @@ def fetch_uk_components(config: PlotConfig) -> pd.DataFrame | None:
                 print(f"  Warning: ONS {cdid} ({kind}, level {letter}) unavailable ({exc}); not drawn.")
                 continue
             columns.append(values.rename(component_column(kind, letter)))
-    return pd.concat(columns, axis=1).sort_index() if columns else None
+    if not columns:
+        return None
+    frame = pd.concat(columns, axis=1).sort_index()
+    frame.attrs[CARRIED_ATTR] = {component_column("debt", "m"): _LOCAL_DEBT_CARRIED}
+    return frame
 
 
 @downloads_of("ONS population")

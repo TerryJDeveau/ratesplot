@@ -26,6 +26,7 @@ from .config import (
     nation_by_key,
 )
 from .frames import at_middle_of_month
+from .joins import REPEATS_ATTR
 
 
 def microseconds(dates) -> np.ndarray:
@@ -147,7 +148,7 @@ def in_constant_prices(
         return result
     index = index_on(result[DATE_COLUMN], known, filled=filled)
     for column in columns:
-        result[column] = ratio_at_observations(result[column], index) * base_index
+        result[column] = ratio_at_observations(result[column], index, _repeated_on(result, column)) * base_index
     return result
 
 
@@ -291,15 +292,30 @@ def as_percent_of_gdp(macro: pd.DataFrame, metadata: CountryMetadata) -> pd.Data
 
     gdp = result[metadata.gdp_column]
     for column in columns:
-        result[column] = ratio_at_observations(result[column], gdp.where(gdp > 0)) * 100.0
+        result[column] = ratio_at_observations(result[column], gdp.where(gdp > 0), _repeated_on(result, column)) * 100.0
     return result
 
 
-def ratio_at_observations(numerator: pd.Series, denominator: pd.Series) -> pd.Series:
+def _repeated_on(macro: pd.DataFrame, column: str) -> pd.Series:
+    """Whether each row of ``macro`` shows an observation of ``column`` equal to the one before it (``joins.repeats``; none where the frame records none)."""
+    when = microseconds(macro[DATE_COLUMN])
+    shown = np.zeros(len(when), dtype=bool)
+    for after, through in macro.attrs.get(REPEATS_ATTR, {}).get(column, ()):
+        first, last = microseconds([after, through])
+        shown |= (when > first) & (when <= last)
+        shown[np.searchsorted(when, last) :][:1] = True  # the first row on or after its date, if there is one
+    return pd.Series(shown, index=macro.index)
+
+
+def ratio_at_observations(numerator: pd.Series, denominator: pd.Series, repeated: pd.Series | None = None) -> pd.Series:
     """Return ``numerator / denominator``, taken when the numerator is observed and held until its next observation.
 
     Both series are already carried forward onto the chart's dates, so an
-    observation shows as a change of value. Dividing on every date instead
+    observation shows as a change of value; one equal to the observation
+    before it does not, and ``repeated`` marks the rows showing those
+    (``_repeated_on``, batch 54.52: South Africa's debt was the same at the
+    ends of 1960 and of March 1961, and its share of GDP stood still until
+    April, then jumped). Dividing on every date instead
     would mix dates: Canadian debt before 1990 is a year-end figure (every
     few years in 1933-1943), while TTM GDP changes each quarter, so a year's
     debt would sit over each newer GDP in turn, the ratio falling through
@@ -309,6 +325,8 @@ def ratio_at_observations(numerator: pd.Series, denominator: pd.Series) -> pd.Se
     alone stops when the aggregate begins).
     """
     observed = numerator.notna() & numerator.ne(numerator.shift())
+    if repeated is not None:
+        observed |= numerator.notna() & repeated
     return (numerator / denominator).where(observed).ffill().where(numerator.notna())
 
 
@@ -343,7 +361,7 @@ def per_person(
         divisor = people
         if own_populations is not None and column in own_populations:
             divisor = held_on(result[DATE_COLUMN], own_populations[column]).combine_first(people)
-        result[column] = ratio_at_observations(result[column], divisor.where(divisor > 0))
+        result[column] = ratio_at_observations(result[column], divisor.where(divisor > 0), _repeated_on(result, column))
     return result
 
 
