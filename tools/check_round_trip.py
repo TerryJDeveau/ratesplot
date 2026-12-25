@@ -170,6 +170,12 @@ VALUES = (
     "--no-end-rates", "--end-rates", f"{FOUR} --no-end-rates", f"{FOUR} --master:usd --no-end-rates", f"{FOUR} --master:gbp --no-end-r --con --top:USD20t",
     f"{FOUR} --master:usd --no-end-rates --ttm", "--com:debt --no-end-rates", "--com:debt --no-end-rates --base:de",
     "--com:gdp --no-end-rates --ttm --master:cad", "--com:cu --no-end-rates --master:eur",
+    # The segments' tolerance, the daily values and the projections with the comparison alone to act on (54.50): each kind of
+    # measure, the default's own 0.3 typed, "auto"; and where the comparison fits none: a base, the total, a TTM change, a yield.
+    "--com:fx --reg:3", "--com:fx --base:jp --reg:0.3", "--com:fx --base-total --reg:2", "--com:debt --reg:0.4", "--com:gdp --compare-p --reg:2",
+    "--com:int --compare-r --reg:0.3", "--com:pop --reg:2 --no-da", "--com:density --reg:2 --no-pro", "--com:cpi --reg:5 --no-inf", "--com:fx --reg:auto",
+    "--com:debt --compare-r --base-total --reg:2", "--com:debt --base-total --reg:2", "--com:debt --base:gb --reg:2", "--com:debt --base:xau --reg:2",
+    "--com:pop --ttm --reg:2", "--com:10y --reg:2", "--com:trade --reg:2 --no-da --no-inf", "--com:inf --no-inf --no-da --no-pro", f"{FOUR} --com:fx --reg:3",
 )
 
 
@@ -253,6 +259,8 @@ def _drawn(config, key: str):
     """``drawn_config`` for one nation, with each list whose curves are off set aside (it draws nothing either way)."""
     drawn = drawn_config(config, key)
     hidden = {field: None for field, flag in _LISTS.items() if not getattr(drawn, flag)}
+    if not (drawn.has_macro_series or drawn.price_index or drawn.population or drawn.fx):
+        hidden["regression_tolerance"] = None  # no curve of the nation's to fit; the comparison's own in ``_compared`` (54.50)
     if drawn.refresh_brings_nothing is not None:
         hidden["auto_refresh_minutes"] = None  # greyed, its minutes left off the written line (batch 11.3)
     if drawn.version is True:
@@ -274,6 +282,8 @@ def _compared(config) -> tuple | None:
         config.compare_units if kind in ("amount", "balance") else None,
         compared_fx_reference(config) if kind == "fx" else compared_currency(config) if config.compared_in_master else None,
         config.end_rates or config.end_rates_bring_nothing is not None,  # each date's rate, where an amount is converted (54.18)
+        (config.regression, config.regression_tolerance) if config.compared_segments_fitted else None,  # the segments, where any is fitted (54.50)
+        (config.daily, config.projections) if config.compared_smooth else None,  # a smooth series' two (54.50)
     )
 
 

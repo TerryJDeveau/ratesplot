@@ -20,7 +20,7 @@ Yields, spreads and the market's rates are prices quoted each day, not filled in
 
 ## When it adds nothing
 
-The box is greyed while none of the series it acts on is ticked.
+The box is greyed while none of the series it acts on is drawn, on the nations' charts or the [comparison chart](?help=compare).
 
 ## On the command line
 

@@ -93,6 +93,7 @@ from .options import (
     by_name,
     choices_from_config,
     compare_unit_idle_reasons,
+    comparison_takes,
     defaults_under,
     config_from_choices,
     end_rates_idle_reason,
@@ -909,13 +910,15 @@ def idle_control_reasons(flags: Mapping[str, bool], payloads: Mapping[str, str] 
 
     Each rule gives its reason where it greys, so that the reason the
     window's ⓘ panel and the page's "?" tip give cannot part from the rule.
-    ``payloads``, the fields' texts, for the master currency alone: the
-    measure compared, which may be drawn in it (``options.master_idle_reason``).
+    ``payloads``, the fields' texts, for the measure compared and its base
+    nation alone: the comparison may be drawn in the master currency
+    (``options.master_idle_reason``), and may take the segments, the daily
+    values and the projections (``options.comparison_takes``).
     """
     reasons = idle_option_reasons(
         flags.get("debt", True), flags.get("gdp", True), flags.get("interest", True),
         extra_curve=flags.get("cpi", False) or flags.get("population", False), payments=flags.get("payments", False),
-        inflation=flags.get("inflation", False), fx=flags.get("fx", False),
+        inflation=flags.get("inflation", False), fx=flags.get("fx", False), compared=comparison_takes(payloads or {}, flags),
     )
     # The price index seasonally adjusted (batch 13.4): the ONS publishes
     # none, so with the UK the only nation ticked "Seas. adj." changes nothing

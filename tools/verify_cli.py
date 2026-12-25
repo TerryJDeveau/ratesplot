@@ -613,6 +613,8 @@ CASES: list[list[str]] = [
     ["--set:file-title=none,file-author=A.%20B.,file-time=in"], ["--set:file=out"],
     # And --about-file:FILE, at least "ab".
     ["--about-file:rates_us.png"], ["--ab:C:/charts/rates us.pdf"], ["--about-file:"], ["--about-file"], ["--a:x.png"], ["--us:ab:x.png"], ["--no-about-file"],
+    # 54.50: a tolerance with the comparison's curves alone to fit, the default's own 0.3 typed among them (``check_round_trip`` writes such lines back).
+    ["--na:us,jp", "--com:fx", "--base:jp", "--reg:3", "-s:2010"], ["--com:debt", "--reg:0.3"], ["--com:pop", "--reg:2", "--no-da", "--no-pro"],
 ]
 
 

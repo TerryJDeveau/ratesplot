@@ -439,6 +439,42 @@ def check_master() -> None:
           command_line_tokens(usd, alone))
 
 
+def check_compared_segments() -> None:
+    """What the comparison alone gives the segments, their tolerance, the daily values and the projections to act on (54.50), by the rule written out again here: greyed exactly where it draws nothing they act on, a reason there, and the tolerance in the written line exactly where it is live."""
+    print("-- the comparison's segments, daily values and projections")
+    base_payloads, base_flags = choices_from_config(PlotConfig())
+    none_ticked = dict.fromkeys(("debt", "gdp", "interest", "payments", "cpi", "population", "fx", "inflation"), False)
+    as_they_are = ("debt", "gdp", "interest", "population", "density", "cpi")  # and the exchange rates, whose base is their reference
+    smooth = (*as_they_are, "current", "trade", "inflation")
+    combinations = greyed_seen = 0
+    wrong: list[tuple] = []
+    for measure, against, unit, ttm in itertools.product(
+        (*as_they_are, "fx", "current", "trade", "inflation", "10y", "10y-2y", "policy", "mortgage"),
+        (None, "de", "xau", "base-total"), (None, "relative", "per-capita"), (False, True),
+    ):
+        flags = {**base_flags, **none_ticked, "compare": True, "regression": True, "ttm": ttm}
+        flags |= {"base-total": True} if against == "base-total" else {"base": True} if against else {}
+        flags |= {f"compare-{unit}": True} if unit else {}
+        payloads = {**base_payloads, "compare-measure": measure, "regression-tolerance": "3"} | ({"base-nation": against} if against in ("de", "xau") else {})
+        share = measure == "population" or (measure in ("debt", "interest") and unit is None) or (measure == "gdp" and unit != "per-capita")
+        fitted = not ttm and (measure == "fx" or (measure in as_they_are and against != "de" and not (against == "base-total" and share)))
+        live = {"regression": fitted, "regression-tolerance": fitted, "daily": measure in smooth, "projections": measure in smooth}
+        idle = idle_choices(payloads, flags)
+        written = [token for token in command_line_tokens(payloads, flags) if token.startswith("--reg")]
+        for name, acts in live.items():
+            combinations += 1
+            greyed_seen += not acts
+            if (name in idle) == acts or (name in idle) != bool(greyed_reason(name, payloads, flags)):
+                wrong.append((measure, against, unit, ttm, name, acts))
+        if written != (["--reg:3"] if fitted else ["--regression"]):
+            wrong.append((measure, against, unit, ttm, written))
+    check(f"{combinations} controls ({greyed_seen} greyed): live exactly where the comparison draws what they act on, the tolerance written there", not wrong, wrong[:3])
+    flags = {**base_flags, **none_ticked, "compare": False, "regression": True}
+    payloads = {**base_payloads, "compare-measure": "debt", "regression-tolerance": "3"}
+    check("the comparison off: greyed as before, the measure kept in its field counting for nothing",
+          {"regression", "regression-tolerance", "daily", "projections"} <= idle_choices(payloads, flags))
+
+
 def check_general_options() -> None:
     """General options on the nations' tabs: what the TTM changes grey (batch 54.17), when "Use End date exchange rates" is live (54.18), and the master currency under both; each by its rule written out again here."""
     print("-- TTM % change and the End date's exchange rates")
@@ -580,6 +616,7 @@ def main() -> int:
     check_all_ticks()
     check_master()
     check_general_options()
+    check_compared_segments()
     check_fx()
     check_yield_limits()
     failed = results.count(False)

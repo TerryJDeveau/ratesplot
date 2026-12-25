@@ -3366,6 +3366,17 @@ def check_batch541(check: Check) -> None:
                       if export.series_of(line)), labels)
         check("the comparison's As % of GDP, Per capita and Inflation adjusted greyed",
               not any(enabled(app.flag_boxes[name]) for name in options.COMPARE_UNITS))
+        # 54.50: the comparison's curves alone for the segments to fit; until 10.15 the box was greyed, and the line lost a tolerance.
+        live = enabled(app.flag_boxes["regression"])
+        w.tick("regression", True)
+        w.typed("regression-tolerance", "3")
+        w.settle()
+        check("“Regression segments” live with the rates compared alone; a tolerance typed written, and the line draws the chart shown", live
+              and enabled(app.value_entries["regression-tolerance"]) and "--reg:3" in w.command_tokens() and w.written_draws_the_same(("compare",)),
+              (live, w.command_tokens()))
+        w.typed("regression-tolerance", "")
+        w.tick("regression", False)
+        w.settle()
         w.tick("base", True)
         w.settle()
         base = app.choice_editors["base-nation"]

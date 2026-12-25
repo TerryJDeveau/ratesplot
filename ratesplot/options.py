@@ -2659,9 +2659,32 @@ def config_from_choices(payloads: Mapping[str, str], flags: Mapping[str, bool]) 
     return PlotConfig(**values)
 
 
+def comparison_takes(payloads: Mapping[str, str], flags: Mapping[str, bool]) -> frozenset[str]:
+    """The options of ``idle_option_reasons`` that the comparison chart these choices draw takes, by name, whatever the nations' charts draw (54.50).
+
+    The segments and their tolerance (``PlotConfig.compared_segments_fitted``),
+    the daily values and the projections (``PlotConfig.compared_smooth``). Until
+    10.15 they were judged by the nations' curves alone, which since 9.50 are
+    none on the right axis at first: with the exchange rates or the debts
+    compared, a typed tolerance was left out of the written line, the
+    address and a saved file, and not taken by the window and the page.
+    None where the measure or the base nation is a typing slip.
+    """
+    if not flags.get("compare", False):
+        return frozenset()
+    read = {key: text.strip() for key, text in payloads.items() if key in ("compare-measure", "base-nation") and text.strip()}
+    try:
+        config = config_from_choices(read, flags)
+    except ValueError:
+        return frozenset()
+    segments = ("regression", "regression-tolerance") if config.compared_segments_fitted else ()
+    smooth = ("daily", "projections") if config.compared_smooth else ()
+    return frozenset((*segments, *smooth))
+
+
 def idle_options(
     debt: bool, gdp: bool, interest: bool, *, extra_curve: bool = False, payments: bool = False, inflation: bool = False,
-    fx: bool = False,
+    fx: bool = False, compared: frozenset[str] = frozenset(),
 ) -> frozenset[str]:
     """Return the options that change nothing on any chart while these right-axis curves are chosen.
 
@@ -2696,13 +2719,17 @@ def idle_options(
     the right axis's curves, the extra axis's and the inflation curve; so,
     since batch 43.1, do the projections to today (``SeriesKind.projected``),
     idle while none of them is drawn.
+
+    ``compared``: those the comparison chart takes (``comparison_takes``),
+    idle with none of the nations' curves.
     """
-    return frozenset(idle_option_reasons(debt, gdp, interest, extra_curve=extra_curve, payments=payments, inflation=inflation, fx=fx))
+    return frozenset(idle_option_reasons(
+        debt, gdp, interest, extra_curve=extra_curve, payments=payments, inflation=inflation, fx=fx, compared=compared))
 
 
 def idle_option_reasons(
     debt: bool, gdp: bool, interest: bool, *, extra_curve: bool = False, payments: bool = False, inflation: bool = False,
-    fx: bool = False,
+    fx: bool = False, compared: frozenset[str] = frozenset(),
 ) -> dict[str, str]:
     """Return ``idle_options``' names, each with why it is idle, a clause to follow "Greyed because" (batch 29.1)."""
     reasons: dict[str, str] = {}
@@ -2725,7 +2752,7 @@ def idle_option_reasons(
             amounts if extra_curve or fx else (*amounts, "regression", "regression-tolerance"),
             "it acts on the right axis's curves, and none of debt, GDP, interest and the balance of payments is ticked",
         )
-    return reasons
+    return {name: why for name, why in reasons.items() if name not in compared}
 
 
 def ttm_idle_reasons(flags: Mapping[str, bool]) -> dict[str, str]:
@@ -3092,7 +3119,7 @@ def command_line_tokens(payloads: Mapping[str, str], flags: Mapping[str, bool]) 
     idle = idle_options(
         flags.get("debt", True), flags.get("gdp", True), flags.get("interest", True),
         extra_curve=flags.get("cpi", False) or flags.get("population", False), payments=flags.get("payments", False),
-        inflation=flags.get("inflation", False), fx=flags.get("fx", False),
+        inflation=flags.get("inflation", False), fx=flags.get("fx", False), compared=comparison_takes(payloads, flags),
     )
     idle_keys = idle_margins(payloads, flags) | idle_aggregates(payloads, flags)
     if yield_axis_idle(flags):

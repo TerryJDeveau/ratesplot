@@ -3962,6 +3962,31 @@ class PlotConfig:
         return not self.end_rates if self.ttm_change else self.base_nation is None
 
     @property
+    def compared_segments_fitted(self) -> bool:
+        """Whether --reg fits its segments to the comparison chart's curves (54.50), as ``compare.draw_compare`` does: an amount, the population, its density, the price index or the exchange rates, drawn as they are.
+
+        Not against a base nation (the exchange rates' base is their
+        reference alone), as shares of the nations' total or as TTM changes,
+        nor to a yield, a rate, a spread or a balance.
+        """
+        if not self.show_compare or self.ttm_change:
+            return False
+        measure = self.compare_measure
+        kind = compare_kind(measure)
+        if kind == "fx":
+            return True
+        if kind not in ("amount", "count", "index") or self.base_nation is not None:
+            return False
+        relative, per_capita, _constant = self.compare_units
+        return not self.shares_of_total or base_total_refusal(measure, relative, per_capita) is not None
+
+    @property
+    def compared_smooth(self) -> bool:
+        """Whether the comparison chart draws a smooth series (``SeriesKind``), which --daily fills in and --projections carries on to today (54.50): an amount, a balance, the population, its density, the price index or inflation."""
+        return self.show_compare and (
+            self.compare_measure == "inflation" or compare_kind(self.compare_measure) in ("amount", "balance", "count", "index"))
+
+    @property
     def master_in_effect(self) -> str | None:
         """The master currency while it can change a chart (``master_brings_nothing``), else None: a master no chart drawn is in is not applied, on the comparison either (9.55; until then the command line alone compared in it, the window and the page in US$)."""
         return self.master_currency if self.master_brings_nothing is None else None
