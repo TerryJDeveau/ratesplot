@@ -94,6 +94,8 @@ from ratesplot.bake import (  # noqa: E402
     bake_rbi_history,
     bake_ons_history,
     bake_banxico_history,
+    bake_bcb_history,
+    bake_tesouro_history,
     bake_bis_history,
     bake_ssb_history,
     bake_statbank_history,
@@ -139,6 +141,9 @@ LIVE_BAKES = {
     # Banco de México's (batch 14.3), some 45 series in three requests, with the token of the repository's secret
     # (BOM_QUERY_TOKEN); the page and every copy without a token draw this bake alone.
     "banxico": ("Banco de México", bake_banxico_history),
+    # Brazil's Treasury, the first 64 kB of its file, and its central bank, five requests (batch 14.3).
+    "tesouro": ("Brazil's Treasury", bake_tesouro_history),
+    "bcb": ("Central Bank of Brazil", bake_bcb_history),
     # Australia (batch 14.3): the Reserve Bank's tables, the ABS's data API and its spreadsheets; the Reserve
     # Bank's old .xls history (rbahist) no longer changes and is not baked here.
     "rba": ("Reserve Bank of Australia", bake_rba_history),

@@ -266,7 +266,7 @@ from .jp_data import (
     boj_download,
     mof_download,
 )
-from . import banxico_data, mofcn_data, mx_data, qpsd_data, rbi_data, za_data
+from . import banxico_data, bcb_data, mofcn_data, mx_data, qpsd_data, rbi_data, tesouro_data, za_data
 from .cn_data import (
     CENTRAL_DEBT_CODE,
     CN_CPI_KEY,
@@ -4934,6 +4934,93 @@ def bake_qpsd_history(folder: Path | None = None, *, accept_withdrawn: bool = Fa
         )
 
     return _bake_live_series(QPSD_BAKED_SOURCE, titles, qpsd_data.qpsd_download, comment, folder, accept_withdrawn)
+
+
+# Brazil's two (batch 14.3). Its Treasury's file of bond rates (``tesouro_data``): each term's yield, and the bond it is of.
+_TESOURO_TITLES = {
+    term.code: f"{column} yield, of the bond \"{term.kind}\" with nearest {term.years:g} years left, {term.least:g} to {term.most:g}; daily, percent per annum"
+    for column, term in tesouro_data.TERMS.items()
+}
+# Its central bank's series (``bcb_data``): what each is, and by which leave its figures are kept here.
+_ODBL = "the Open Database License (ODbL)"
+_BCB_TITLES = {
+    "432": ("Target for the Selic rate set by the Monetary Policy Committee; daily, percent per annum", _ODBL),
+    "1178": ("Selic rate, by the year of 252 business days; daily, percent per annum", _ODBL),
+    "20774": ("Average rate of new loans to persons for housing, all of them; monthly, percent per annum", _ODBL),
+    "13761": ("Gross general government debt, by the method in use since 2008; at each month's end, millions of reais", "the bank's leave to reproduce its site"),
+    "4380": ("Gross domestic product by the month, current prices; millions of reais", "the bank's leave to reproduce its site"),
+}
+
+
+def tesouro_baked_codes() -> list[str]:
+    """The names of the baked files of Brazil's Treasury's rates (``tesouro_data.TERMS``)."""
+    return list(_TESOURO_TITLES)
+
+
+def bcb_baked_codes() -> list[str]:
+    """The names of the Central Bank of Brazil's baked files, its series' numbers."""
+    return list(_BCB_TITLES)
+
+
+def bake_tesouro_history(folder: Path | None = None, *, accept_withdrawn: bool = False) -> list[SeriesBake]:
+    """Bake a yield of each term from Brazil's Treasury's file of bond rates into ``ratesplot/data/tesouro/`` (batch 14.3).
+
+    As every live source is baked (``_bake_live_series``), but not whole: with
+    every file there, only the file's first bytes are asked for, once, as at a
+    drawing (``tesouro_data.rates_download``), and each file's days before the
+    answer's first are kept; so a revision shows if it is some two weeks old
+    at most. Without them, the whole file, 14.8 MB.
+    """
+    print("Baking Brazil's Treasury's bond rates …")
+    held = {term.code: baked.read_series(tesouro_data.TESOURO_BAKED_SOURCE, term.code) for term in tesouro_data.TERMS.values()}
+    columns = {term.code: column for column, term in tesouro_data.TERMS.items()}
+    answer: list[pd.DataFrame] = []
+
+    def download(code: str) -> pd.Series:
+        whole = any(values is None for values in held.values())
+        if not answer:
+            answer.append(tesouro_data.rates_download(None if whole else min(values.index[-1] for values in held.values()) - tesouro_data.TESOURO_RECENT))
+        values = tesouro_data.term_yield(columns[code], answer[0])
+        return values if whole else pd.concat([held[code].loc[held[code].index < answer[0]["day"].min()], values]).rename(code)
+
+    def comment(code: str, title: str) -> str:
+        return (
+            f"Brazil, Tesouro Nacional (Tesouro Transparente), rates of the bonds offered by Tesouro Direto, {code}: {title}.\n"
+            "The middle of the bond's two rates of the morning, as ratesplot.tesouro_data reads them; a day without such a bond left out.\n"
+            f"The source's data and this table made from it are under {_ODBL}.\n"
+            "Written by tools/bake_archives.py --only tesouro (ratesplot.bake), read by ratesplot.baked;\n"
+            "not edited by hand."
+        )
+
+    return _bake_live_series(tesouro_data.TESOURO_BAKED_SOURCE, _TESOURO_TITLES, download, comment, folder, accept_withdrawn)
+
+
+def bake_bcb_history(folder: Path | None = None, *, accept_withdrawn: bool = False) -> list[SeriesBake]:
+    """Bake the series read of the Central Bank of Brazil's into ``ratesplot/data/bcb/`` (batch 14.3), a request each.
+
+    As every live source is baked (``_bake_live_series``), the monthly ones
+    whole; of a daily one already baked, which comes ten years a request, the
+    last two years, the days before them kept.
+    """
+    print("Baking the Central Bank of Brazil's series …")
+
+    def download(code: str) -> pd.Series:
+        held = baked.read_series(bcb_data.BCB_BAKED_SOURCE, code) if code in bcb_data.SGS_DAILY_FROM else None
+        if held is None:
+            return bcb_data.sgs_download(code)
+        start = held.index[-1] - RECENT_PART_REVISED
+        return pd.concat([held.loc[held.index < start], bcb_data.sgs_download(code, start)]).rename(code)
+
+    def comment(code: str, title: str) -> str:
+        return (
+            f"Banco Central do Brasil, time series service (SGS), series {code}: {title}.\n"
+            "Every value the bank gives up to the day of the bake, as ratesplot.bcb_data reads it, a month dated by its first day.\n"
+            f"Kept under {_BCB_TITLES[code][1]}, the source named.\n"
+            "Written by tools/bake_archives.py --only bcb (ratesplot.bake), read by ratesplot.baked;\n"
+            "not edited by hand."
+        )
+
+    return _bake_live_series(bcb_data.BCB_BAKED_SOURCE, {code: title for code, (title, _leave) in _BCB_TITLES.items()}, download, comment, folder, accept_withdrawn)
 
 
 # Australia's sources (batch 14.3, decision 195): the Reserve Bank's tables, the ABS's data API and its spreadsheets.

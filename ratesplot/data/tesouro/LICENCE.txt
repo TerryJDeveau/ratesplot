@@ -1,0 +1,5 @@
+The tables of this folder are made from "Taxas dos Títulos Ofertados pelo Tesouro Direto", published by Brazil's Tesouro Nacional
+on Tesouro Transparente under the Open Data Commons Open Database License (ODbL):
+https://www.tesourotransparente.gov.br/ckan/dataset/taxas-dos-titulos-ofertados-pelo-tesouro-direto
+They are under the same licence, whatever the licence of the program beside them: https://opendatacommons.org/licenses/odbl/1-0/
+How each was made: ratesplot/tesouro_data.py.

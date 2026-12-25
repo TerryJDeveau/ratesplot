@@ -81,6 +81,10 @@ the BEGIN/END markers of
 * ``ratesplot/data/banxico/``: Banco de México's series (batch 14.3): ``--only
   banxico`` asks for them all, 20 a request, with the user's token
   (``BOM_QUERY_TOKEN``), and works out the bonds' yields from their prices.
+* ``ratesplot/data/tesouro/`` and ``bcb/``: Brazil's Treasury's bond rates and
+  its central bank's series (batch 14.3), under the Open Database License:
+  ``--only tesouro`` asks for the last two weeks, one request (the whole file,
+  14.8 MB, with no file baked), ``--only bcb`` for five series.
 
 Nothing is written for a country's archive module unless every one of its
 sources is extracted and the new module compiles.
@@ -115,6 +119,8 @@ from ratesplot.bake import (  # noqa: E402
     bake_abs_history,
     bake_absxl_history,
     bake_banxico_history,
+    bake_bcb_history,
+    bake_tesouro_history,
     bake_rba_history,
     bake_rbahist_history,
     bake_bbk_history,
@@ -174,6 +180,8 @@ BAKES = {
     "mofcn": bake_mofcn_history,
     "qpsd": bake_qpsd_history,
     "banxico": bake_banxico_history,
+    "bcb": bake_bcb_history,
+    "tesouro": bake_tesouro_history,
     "rba": bake_rba_history,
     "rbahist": bake_rbahist_history,
     "abs": bake_abs_history,

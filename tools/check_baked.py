@@ -111,7 +111,7 @@ sys.path.insert(0, str(ROOT))
 
 import add_south_african_interest  # noqa: E402
 import synthetic_sources  # noqa: E402  (Banco de México's answers made up; no matplotlib, which the daily job has not)
-from ratesplot import au_data, banxico_data, bake, bake_asker, baked, bis_data, cdn_data, cn_data, config, de_data, dk_data, euro_data, http, imf_data, in_data, jp_data, latest, metals, mofcn_data, mx_data, no_data, payments, qpsd_data, rates, rbi_data, uk_data, us_data, za_data  # noqa: E402
+from ratesplot import au_data, banxico_data, bcb_data, bake, tesouro_data, bake_asker, baked, bis_data, cdn_data, cn_data, config, de_data, dk_data, euro_data, http, imf_data, in_data, jp_data, latest, metals, mofcn_data, mx_data, no_data, payments, qpsd_data, rates, rbi_data, uk_data, us_data, za_data  # noqa: E402
 from ratesplot.config import DATE_COLUMN  # noqa: E402
 
 RESULTS: list[bool] = []
@@ -153,6 +153,8 @@ def check_files() -> None:
         ("Banque de France", euro_data.WEBSTAT_BAKED_SOURCE, bake.webstat_baked_codes()),
         ("Banco de España", euro_data.BDE_BAKED_SOURCE, bake.bde_baked_codes()),
         ("Banco de México", banxico_data.SIE_BAKED_SOURCE, bake.banxico_baked_codes()),
+        ("Treasury of Brazil", tesouro_data.TESOURO_BAKED_SOURCE, bake.tesouro_baked_codes()),
+        ("Central Bank of Brazil", bcb_data.BCB_BAKED_SOURCE, bake.bcb_baked_codes()),
         ("Statistics Denmark", dk_data.STATBANK_BAKED_SOURCE, bake.statbank_baked_codes()),
         ("U.S. Treasury", latest.TREASURY_BAKED_SOURCE, bake.treasury_baked_codes()),
         ("BIS", bis_data.BIS_BAKED_SOURCE, bake.bis_baked_codes()),
