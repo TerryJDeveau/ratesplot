@@ -2604,12 +2604,12 @@ def check_batch31(check: Check) -> None:
               and web.master.master is line.master.master and int(web.master.grid_info()["row"]) == int(line.master.grid_info()["row"]) + 1
               and app.info_marks["command-line"].master is line.master and app.info_marks["web-page"].master is web.master)
         check("its address: the page's, with the chart's command line", app.web_address.get()
-              == frontend.chart_link(WEB_PAGE_ADDRESS, w.command_tokens()) == "https://ratesplot.streamlit.app/?chart=--C+--end%3A2026-09-01",
+              == options.chart_link(WEB_PAGE_ADDRESS, w.command_tokens()) == "https://ratesplot.streamlit.app/?chart=--C+--end%3A2026-09-01",
               app.web_address.get())
         w.typed("start", "2010")
         w.settle()
         check("it follows the controls, as the command line does", app.web_address.get()
-              == frontend.chart_link(WEB_PAGE_ADDRESS, w.command_tokens()) and "start%3A2010" in app.web_address.get(), app.web_address.get())
+              == options.chart_link(WEB_PAGE_ADDRESS, w.command_tokens()) and "start%3A2010" in app.web_address.get(), app.web_address.get())
         copied: list[str] = []
         root.clipboard_clear, root.clipboard_append = copied.clear, copied.append  # the person's own clipboard left alone
         copy = next(widget for widget in all_widgets(web.master.master) if widget.winfo_class() == "TButton"
@@ -3366,6 +3366,17 @@ def check_batch541(check: Check) -> None:
                       if export.series_of(line)), labels)
         check("the comparison's As % of GDP, Per capita and Inflation adjusted greyed",
               not any(enabled(app.flag_boxes[name]) for name in options.COMPARE_UNITS))
+        # 54.50: the comparison's curves alone for the segments to fit; until 10.15 the box was greyed, and the line lost a tolerance.
+        live = enabled(app.flag_boxes["regression"])
+        w.tick("regression", True)
+        w.typed("regression-tolerance", "3")
+        w.settle()
+        check("“Regression segments” live with the rates compared alone; a tolerance typed written, and the line draws the chart shown", live
+              and enabled(app.value_entries["regression-tolerance"]) and "--reg:3" in w.command_tokens() and w.written_draws_the_same(("compare",)),
+              (live, w.command_tokens()))
+        w.typed("regression-tolerance", "")
+        w.tick("regression", False)
+        w.settle()
         w.tick("base", True)
         w.settle()
         base = app.choice_editors["base-nation"]

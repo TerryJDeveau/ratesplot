@@ -43,7 +43,6 @@ import os
 import re
 import sys
 import time
-import urllib.parse
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -93,6 +92,7 @@ from .options import (
     by_name,
     choices_from_config,
     compare_unit_idle_reasons,
+    comparison_takes,
     defaults_under,
     config_from_choices,
     end_rates_idle_reason,
@@ -116,6 +116,7 @@ from .options import (
     parse_master_currency,
     per_nation,
     rates_compared,
+    segments_idle_reason,
     series_named,
     series_switches,
     switch_of,
@@ -909,14 +910,19 @@ def idle_control_reasons(flags: Mapping[str, bool], payloads: Mapping[str, str] 
 
     Each rule gives its reason where it greys, so that the reason the
     window's ⓘ panel and the page's "?" tip give cannot part from the rule.
-    ``payloads``, the fields' texts, for the master currency alone: the
-    measure compared, which may be drawn in it (``options.master_idle_reason``).
+    ``payloads``, the fields' texts, for the measure compared and its base
+    nation alone: the comparison may be drawn in the master currency
+    (``options.master_idle_reason``), and may take the segments, the daily
+    values and the projections (``options.comparison_takes``).
     """
     reasons = idle_option_reasons(
         flags.get("debt", True), flags.get("gdp", True), flags.get("interest", True),
         extra_curve=flags.get("cpi", False) or flags.get("population", False), payments=flags.get("payments", False),
-        inflation=flags.get("inflation", False), fx=flags.get("fx", False),
+        inflation=flags.get("inflation", False), fx=flags.get("fx", False), compared=comparison_takes(payloads or {}, flags),
     )
+    # The segments' two in the comparison's words where it is drawn and has no curve they fit (54.50).
+    if "regression" in reasons and (why := segments_idle_reason(payloads or {}, flags)) is not None:
+        reasons |= dict.fromkeys(("regression", "regression-tolerance"), why)
     # The price index seasonally adjusted (batch 13.4): the ONS publishes
     # none, so with the UK the only nation ticked "Seas. adj." changes nothing
     # (``options.adjusted_index_drawn``, which the written line follows too);
@@ -1498,26 +1504,6 @@ def nation_usage(option: Option, nation: Nation) -> str:
 # at its address with ``?help=TOPIC`` (``HELP_KEY``).
 HELP_DIR = Path(__file__).resolve().parent.parent / "docs" / "help"
 HELP_KEY = "help"
-# The page's query parameter that holds the chart's command line.
-ADDRESS_KEY = "chart"
-
-
-def chart_link(base: str | None, tokens: Sequence[str]) -> str:
-    """Return the chart's own link, to share it (batch 28.5): the page's address with the chart's command line.
-
-    ``base`` is the address the page is visited at (``st.context.url``,
-    without its query), or in the window ``config.WEB_PAGE_ADDRESS``
-    (batch 31.3: the same chart on the page). On Community Cloud the app
-    runs in a frame whose address ends ``/~/+/`` (measured 2026-10-28),
-    which is cut, so the link is the one the address bar shows. The
-    defaults' link ends ``?chart=``: a bare address would draw what the
-    visitor's browser remembers (``web._starting_choices``). With no
-    ``base`` (AppTest) the link is its query alone.
-    """
-    root = re.sub(r"/~/\+/?$", "/", base or "")
-    if root and not urllib.parse.urlsplit(root).path:
-        root += "/"  # "http://localhost:8501", as Streamlit gives it, read as the address bar shows it
-    return f"{root}?{urllib.parse.urlencode({ADDRESS_KEY: ' '.join(tokens)})}"
 
 
 def help_address(topic: str, section: HelpSection | None = None) -> str:

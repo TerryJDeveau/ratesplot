@@ -10,7 +10,7 @@ Info dictionary, a workbook's own properties, which has no XMP. An SVG has the p
 every item out nothing is written, Matplotlib's and openpyxl's own names and times neither.
 
 ⚑ Never a folder, a computer's name or a person's but the one typed for "file-author": the command line is made from the
-choices drawn (``command_line``), never taken from the one the program was started with.
+choices drawn (``command_line``), never taken from the one the program was started with, and so is the link (``web_link``).
 """
 
 from __future__ import annotations
@@ -29,8 +29,8 @@ from PIL import ExifTags, Image
 from PIL.PngImagePlugin import PngInfo
 
 from . import export, watermark
-from .config import PlotConfig
-from .options import choices_from_config, command_line_tokens
+from .config import WEB_PAGE_ADDRESS, PlotConfig
+from .options import chart_link, choices_from_config, command_line_tokens
 from .version import version_text
 
 # The settings' defaults (``settings.SETTINGS``).
@@ -40,6 +40,7 @@ FILE_COMMENT = "none"
 FILE_PROGRAM = "in"
 FILE_SOURCES = "in"
 FILE_LINE = "in"
+FILE_LINK = "in"
 FILE_TIME = "out"
 
 _PROGRAM = "RatesPlot"
@@ -62,6 +63,7 @@ class Properties:
     program: str = ""
     sources: str = ""
     line: str = ""  # the command line that draws the chart again
+    link: str = ""  # the web page's address that does, for whoever hasn't the program (decision 285)
     time: str = ""  # when it was made, in UTC: 2026-12-24T19:05:00Z
     mark: str = ""  # a watermark hidden here
 
@@ -76,20 +78,20 @@ class Properties:
 
 # What each is called where a person reads it, and in a workbook's own properties.
 LABELS = {
-    "title": "Title", "author": "Author", "comment": "Comment", "program": "Program", "sources": "Sources", "line": "Command line", "time": "Made",
-    "mark": "Watermark",
+    "title": "Title", "author": "Author", "comment": "Comment", "program": "Program", "sources": "Sources", "line": "Command line", "link": "Web link",
+    "time": "Made", "mark": "Watermark",
 }
 # A PNG's text chunk of it: the format's own words where it has one (its "Source" is a camera or a scanner).
 PNG_NAMES = LABELS | {"program": "Software", "time": "Creation Time"}
 # The name each has in a PDF's Info dictionary, whose own are the first five.
 PDF_NAMES = {
     "title": "Title", "author": "Author", "comment": "Subject", "program": "Creator", "time": "CreationDate", "sources": "Sources", "line": "CommandLine",
-    "mark": "Watermark",
+    "link": "WebLink", "mark": "Watermark",
 }
 
 
-def command_line(config: PlotConfig) -> str:
-    """The command line that draws a chart of ``config`` again, as the window and the page write one, with its dates: "python ratesplot.py --us --start:2005-01-01 …".
+def _tokens(config: PlotConfig) -> list[str]:
+    """The command line, after the script's name, that draws a chart of ``config`` again, as the window and the page write one, with its dates.
 
     A blank Start or End is written as the date it came to, since a file is
     looked at long after. Without the saved files' settings: they draw
@@ -102,7 +104,21 @@ def command_line(config: PlotConfig) -> str:
     for name, date in (("start", drawn.start), ("end", drawn.end)):
         if date is not None:
             payloads[name] = f"{date:%Y-%m-%d}"
-    return " ".join(["python ratesplot.py", *command_line_tokens(payloads, flags)])
+    return command_line_tokens(payloads, flags)
+
+
+def command_line(config: PlotConfig) -> str:
+    """The command line that draws a chart of ``config`` again (``_tokens``): "python ratesplot.py --us --start:2005-01-01 …"."""
+    return " ".join(["python ratesplot.py", *_tokens(config)])
+
+
+def web_link(config: PlotConfig) -> str:
+    """The web page's address that draws it again, the same line in it (Terry, 2026-12-25, decision 285: "Not every user will have access to the python source").
+
+    The public page's always, whatever address this one is visited at: a
+    page run on one's own computer has an address nobody else can open.
+    """
+    return chart_link(WEB_PAGE_ADDRESS, _tokens(config))
 
 
 def properties_of(charts: Sequence[tuple[Figure, PlotConfig, str]], *, picture: bool, now: datetime | None = None) -> Properties:
@@ -133,6 +149,7 @@ def properties_of(charts: Sequence[tuple[Figure, PlotConfig, str]], *, picture: 
         program="" if not has("file-program") else _PROGRAM if config.version is False else f"{_PROGRAM} {version_text()}",
         sources=f"{sources[:1].upper()}{sources[1:]}" if has("file-sources") else "",
         line=command_line(config) if has("file-line") else "",
+        link=web_link(config) if has("file-link") else "",
         time=f"{now or datetime.now(timezone.utc):%Y-%m-%dT%H:%M:%SZ}" if has("file-time") else "",
         mark=watermark.in_properties(config) if picture else "",
     )
@@ -158,6 +175,7 @@ def xmp_packet(about: Properties) -> bytes:
         words("xmp:CreatorTool", about.program) if about.program else "",
         words("xmp:CreateDate", about.time) if about.time else "",
         words("ratesplot:CommandLine", about.line) if about.line else "",
+        words("ratesplot:WebLink", about.link) if about.link else "",
         words("ratesplot:Watermark", about.mark) if about.mark else "",
     ]
     held = "\n".join(f"   {entry}" for entry in entries if entry)
@@ -250,7 +268,7 @@ def in_workbook(xlsx: bytes, about: Properties) -> bytes:
         '<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties">'
         f'{element("Application", about.program)}</Properties>'
     )
-    own = [(LABELS[name], getattr(about, name)) for name in ("sources", "line") if getattr(about, name)]
+    own = [(LABELS[name], getattr(about, name)) for name in ("sources", "line", "link") if getattr(about, name)]
     custom = (
         '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
         '<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/custom-properties" '
@@ -294,7 +312,7 @@ def _part(name: str, when: tuple[int, ...]) -> zipfile.ZipInfo:
 _RDF_ITEM = "{http://www.w3.org/1999/02/22-rdf-syntax-ns#}li"
 _XMP_NAMED = {
     "title": "dc:title", "author": "dc:creator", "comment": "dc:description", "sources": "dc:source", "program": "xmp:CreatorTool",
-    "time": "xmp:CreateDate", "line": "ratesplot:CommandLine", "mark": "ratesplot:Watermark",
+    "time": "xmp:CreateDate", "line": "ratesplot:CommandLine", "link": "ratesplot:WebLink", "mark": "ratesplot:Watermark",
 }
 
 

@@ -1327,6 +1327,17 @@ def check_batch541(check: Check) -> None:
     at.run()
     check("a base nation with it: no exception, --base:gb in the address", not at.exception and "--base:gb" in address(at).split(),
           (at.exception, address(at)))
+    # 54.50: the segments' tolerance with the comparison's curves alone to fit; until 10.15 its box was greyed and the address lost it.
+    segments, tolerance = at.checkbox(key="flag:regression"), at.text_input(key="value:regression-tolerance")
+    check("“Regression segments” live with the exchange rates compared alone, its tolerance greyed until it is ticked",
+          not segments.disabled and tolerance.disabled, (segments.disabled, tolerance.disabled))
+    segments.check()
+    at.run()
+    at.text_input(key="value:regression-tolerance").input("3")
+    at.run()
+    check("a tolerance typed: live, in the address, and what the comparison is drawn by",
+          not at.exception and not at.text_input(key="value:regression-tolerance").disabled and "--reg:3" in address(at).split()
+          and at.session_state[web._DRAWING].config.regression_tolerance == 3, (at.exception, address(at)))
 
 
 def check_batch546(check: Check) -> None:

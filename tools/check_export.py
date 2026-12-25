@@ -65,6 +65,7 @@ import platform
 import re
 import shutil
 import sys
+import urllib.parse
 import zipfile
 import zlib
 from collections.abc import Callable
@@ -85,7 +86,7 @@ from regress_charts import CASES, PINNED_END, install_disk_cache  # noqa: E402
 
 from ratesplot import cli, export, file_properties, file_reader, http, pdf_files, saved_files, settings  # noqa: E402
 from ratesplot.compare import CHART, CHARTS, build_chart  # noqa: E402
-from ratesplot.config import COMPARE_KEY, COMPARE_TAB_TITLE, POPULATION_LABEL, PRICE_INDEX_ADJUSTED_LABEL, PRICE_INDEX_BASES, PRICE_INDEX_LABEL, nation_by_key  # noqa: E402
+from ratesplot.config import COMPARE_KEY, COMPARE_TAB_TITLE, POPULATION_LABEL, PRICE_INDEX_ADJUSTED_LABEL, PRICE_INDEX_BASES, PRICE_INDEX_LABEL, WEB_PAGE_ADDRESS, nation_by_key  # noqa: E402
 from ratesplot.console import this_thread_output_to  # noqa: E402
 from ratesplot.frontend import TAB_TITLES, png_bytes  # noqa: E402
 from ratesplot.plotting import resolve_start  # noqa: E402
@@ -629,11 +630,16 @@ class SavedCheck:
         line = file_properties.command_line(self.config)
         again = cli.parse_args(["--no-gui", *line.split()[2:]])
         check("the command line in a file draws the same chart, dot for dot", png_bytes_of(again, self.key) == self.png, line)
+        link = file_properties.web_link(self.config)
+        address = urllib.parse.urlsplit(link)
+        opened = urllib.parse.parse_qs(address.query, keep_blank_values=True)["chart"][0]
+        check("the web link in a file is the public page's, and draws the same chart, dot for dot", f"{address.scheme}://{address.netloc}{address.path}" == WEB_PAGE_ADDRESS
+              and opened.split() == line.split()[2:] and png_bytes_of(cli.parse_args(["--no-gui", *opened.split()]), self.key) == self.png, link)
         every = ("file-title=A%20title%20%C3%A9,file-author=%C3%89.%20%D0%96,file-comment=A%20%28remark%29%20%5C%20%3Cof%3E%20mine%2C%20%26%20more,"
                  "file-time=in")
-        nothing = "file-title=none,file-program=out,file-sources=out,file-line=out"
-        others = re.compile(rb"RatesPlot|ratesplot\.py|matplotlib|openpyxl|Microsoft Excel|xmpmeta|<metadata>|CreationDate|/Producer|Exif|dcterms:(?:created|modified)", re.I)
-        wanted = {"title": "A title é", "author": "É. Ж", "comment": "A (remark) \\ <of> mine, & more", "program": f"RatesPlot {version_text()}", "line": line,
+        nothing = "file-title=none,file-program=out,file-sources=out,file-line=out,file-link=out"
+        others = re.compile(rb"RatesPlot|ratesplot\.(?:py|streamlit)|matplotlib|openpyxl|Microsoft Excel|xmpmeta|<metadata>|CreationDate|/Producer|Exif|dcterms:(?:created|modified)", re.I)
+        wanted = {"title": "A title é", "author": "É. Ж", "comment": "A (remark) \\ <of> mine, & more", "program": f"RatesPlot {version_text()}", "line": line, "link": link,
                   "sources": export.sources_of(self.figure, self.config, self.key)}
         wanted["sources"] = wanted["sources"][:1].upper() + wanted["sources"][1:]
         for extension in (*PICTURES, ".xlsx"):
@@ -647,9 +653,9 @@ class SavedCheck:
             if extension != ".xlsx":
                 packet = file_properties.read_packet(data)
                 check(f"{extension}: the packet has every one", {name: getattr(packet, name) for name in wanted} == wanted, packet)
-            for name in ("program", "sources", "line"):
+            for name in ("program", "sources", "line", "link"):
                 left = file_reader.held_in(self.file(extension, f"file-{name}=out")).about
-                rest = all(getattr(left, other) == wanted[other] for other in ("program", "sources", "line") if other != name)
+                rest = all(getattr(left, other) == wanted[other] for other in ("program", "sources", "line", "link") if other != name)
                 check(f"{extension}: {name} left out, the rest there", getattr(left, name) == "" and left.title and rest, left)
             left = file_reader.held_in(self.file(extension, "file-title=none")).about
             check(f"{extension}: no title", left.title == "" and left.program)
@@ -660,12 +666,14 @@ class SavedCheck:
         check("a CSV has none", self.file(".csv", every) == self.file(".csv"))
         marked = file_properties.command_line(self.config.saved_with(settings.parse_settings("watermark=Secret,watermark-shows=both,file-author=B")))
         check("the line has none of the saved files' settings, a hidden watermark's words least of all", marked == line, marked)
+        marked = file_properties.web_link(self.config.saved_with(settings.parse_settings("watermark=Secret,watermark-shows=both,file-author=B")))
+        check("nor has the link", marked == link, marked)
 
     def plain(self, extension: str, data: bytes) -> dict[str, str]:
         """The items a file has in its plain fields, read without the program's reader where another can."""
         if extension == ".png":
             text = Image.open(io.BytesIO(data)).text
-            return {name: str(text.get(file_properties.PNG_NAMES[name], "")) for name in ("title", "author", "comment", "program", "sources", "line")}
+            return {name: str(text.get(file_properties.PNG_NAMES[name], "")) for name in ("title", "author", "comment", "program", "sources", "line", "link")}
         if extension == ".jpg":
             exif, base = Image.open(io.BytesIO(data)).getexif(), ExifTags.Base
             wide = {"title": base.XPTitle, "author": base.XPAuthor, "comment": base.XPComment}
@@ -679,7 +687,7 @@ class SavedCheck:
             book = load_workbook(io.BytesIO(data))
             own = {prop.name: prop.value for prop in book.custom_doc_props.props}
             return {"title": book.properties.title, "author": book.properties.creator, "comment": book.properties.description,
-                    "sources": own.get("Sources", ""), "line": own.get("Command line", "")}
+                    "sources": own.get("Sources", ""), "line": own.get("Command line", ""), "link": own.get("Web link", "")}
         return {"title": file_properties.read_packet(data).title}  # an SVG has the packet alone
 
     # -- from the command line --------------------------------------------
@@ -752,7 +760,7 @@ def check_saved_files(check) -> None:
     upright.from_the_line()
     for each in (wide, upright, named):
         check(f"no folder, computer's name or user's in any of {each.made} files", each.made and not each.leaks, each.leaks)
-    source = Path(__file__).read_text(encoding="utf-8").replace("file-{name}=", "file-program= file-sources= file-line=")
+    source = Path(__file__).read_text(encoding="utf-8").replace("file-{name}=", "file-program= file-sources= file-line= file-link=")
     tried = {name for name in settings.SAVED_FILES if f"{name}=" in source}
     check("each of the saved files' settings is tried here", tried == settings.SAVED_FILES, settings.SAVED_FILES - tried)
 

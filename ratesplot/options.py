@@ -47,11 +47,12 @@ import calendar
 import dataclasses
 import re
 import textwrap
+import urllib.parse
 from dataclasses import dataclass
 from enum import Enum
 from functools import partial
 from itertools import product
-from typing import Callable, Mapping
+from typing import Callable, Mapping, Sequence
 
 import pandas as pd
 
@@ -2659,9 +2660,50 @@ def config_from_choices(payloads: Mapping[str, str], flags: Mapping[str, bool]) 
     return PlotConfig(**values)
 
 
+def _comparison(payloads: Mapping[str, str], flags: Mapping[str, bool]) -> PlotConfig | None:
+    """The configuration of the comparison these choices draw, its measure and base nation read alone; None with none drawn, or where one of the two is a typing slip."""
+    if not flags.get("compare", False):
+        return None
+    read = {key: text.strip() for key, text in payloads.items() if key in ("compare-measure", "base-nation") and text.strip()}
+    try:
+        return config_from_choices(read, flags)
+    except ValueError:
+        return None
+
+
+def segments_idle_reason(payloads: Mapping[str, str], flags: Mapping[str, bool]) -> str | None:
+    """Why the segments fit nothing while the comparison is drawn and no nation's chart has a curve for them (54.50), a clause to follow "Greyed because"; None without a comparison, or where they fit its curves.
+
+    ``idle_option_reasons``' own says that no debt is ticked, which reads
+    wrongly beside a comparison of the debts against a base nation.
+    """
+    config = _comparison(payloads, flags)
+    refused = None if config is None else config.compared_segments_refusal
+    return None if refused is None else f"no segments are fitted to {refused}, and no nation's chart draws debt, GDP, interest or the balance of payments"
+
+
+def comparison_takes(payloads: Mapping[str, str], flags: Mapping[str, bool]) -> frozenset[str]:
+    """The options of ``idle_option_reasons`` that the comparison chart these choices draw takes, by name, whatever the nations' charts draw (54.50).
+
+    The segments and their tolerance (``PlotConfig.compared_segments_fitted``),
+    the daily values and the projections (``PlotConfig.compared_smooth``). Until
+    10.15 they were judged by the nations' curves alone, which since 9.50 are
+    none on the right axis at first: with the exchange rates or the debts
+    compared, a typed tolerance was left out of the written line, the
+    address and a saved file, and not taken by the window and the page.
+    None where the measure or the base nation is a typing slip.
+    """
+    config = _comparison(payloads, flags)
+    if config is None:
+        return frozenset()
+    segments = ("regression", "regression-tolerance") if config.compared_segments_fitted else ()
+    smooth = ("daily", "projections") if config.compared_smooth else ()
+    return frozenset((*segments, *smooth))
+
+
 def idle_options(
     debt: bool, gdp: bool, interest: bool, *, extra_curve: bool = False, payments: bool = False, inflation: bool = False,
-    fx: bool = False,
+    fx: bool = False, compared: frozenset[str] = frozenset(),
 ) -> frozenset[str]:
     """Return the options that change nothing on any chart while these right-axis curves are chosen.
 
@@ -2696,13 +2738,17 @@ def idle_options(
     the right axis's curves, the extra axis's and the inflation curve; so,
     since batch 43.1, do the projections to today (``SeriesKind.projected``),
     idle while none of them is drawn.
+
+    ``compared``: those the comparison chart takes (``comparison_takes``),
+    idle with none of the nations' curves.
     """
-    return frozenset(idle_option_reasons(debt, gdp, interest, extra_curve=extra_curve, payments=payments, inflation=inflation, fx=fx))
+    return frozenset(idle_option_reasons(
+        debt, gdp, interest, extra_curve=extra_curve, payments=payments, inflation=inflation, fx=fx, compared=compared))
 
 
 def idle_option_reasons(
     debt: bool, gdp: bool, interest: bool, *, extra_curve: bool = False, payments: bool = False, inflation: bool = False,
-    fx: bool = False,
+    fx: bool = False, compared: frozenset[str] = frozenset(),
 ) -> dict[str, str]:
     """Return ``idle_options``' names, each with why it is idle, a clause to follow "Greyed because" (batch 29.1)."""
     reasons: dict[str, str] = {}
@@ -2725,7 +2771,7 @@ def idle_option_reasons(
             amounts if extra_curve or fx else (*amounts, "regression", "regression-tolerance"),
             "it acts on the right axis's curves, and none of debt, GDP, interest and the balance of payments is ticked",
         )
-    return reasons
+    return {name: why for name, why in reasons.items() if name not in compared}
 
 
 def ttm_idle_reasons(flags: Mapping[str, bool]) -> dict[str, str]:
@@ -3092,7 +3138,7 @@ def command_line_tokens(payloads: Mapping[str, str], flags: Mapping[str, bool]) 
     idle = idle_options(
         flags.get("debt", True), flags.get("gdp", True), flags.get("interest", True),
         extra_curve=flags.get("cpi", False) or flags.get("population", False), payments=flags.get("payments", False),
-        inflation=flags.get("inflation", False), fx=flags.get("fx", False),
+        inflation=flags.get("inflation", False), fx=flags.get("fx", False), compared=comparison_takes(payloads, flags),
     )
     idle_keys = idle_margins(payloads, flags) | idle_aggregates(payloads, flags)
     if yield_axis_idle(flags):
@@ -3225,6 +3271,28 @@ def command_line_tokens(payloads: Mapping[str, str], flags: Mapping[str, bool]) 
         tokens.append(NO_VERSION_TOKEN)
     tokens[curves_at:curves_at] = [series[option.name] for option in options_of(Kind.TOGGLE) if series[option.name]]
     return tokens + values + metals_limits
+
+
+# The page's query parameter that holds the chart's command line.
+ADDRESS_KEY = "chart"
+
+
+def chart_link(base: str | None, tokens: Sequence[str]) -> str:
+    """Return the chart's own link, to share it (batch 28.5): the page's address with the chart's command line.
+
+    ``base`` is the address the page is visited at (``st.context.url``,
+    without its query), or in the window ``config.WEB_PAGE_ADDRESS``
+    (batch 31.3: the same chart on the page). On Community Cloud the app
+    runs in a frame whose address ends ``/~/+/`` (measured 2026-10-28),
+    which is cut, so the link is the one the address bar shows. The
+    defaults' link ends ``?chart=``: a bare address would draw what the
+    visitor's browser remembers (``web._starting_choices``). With no
+    ``base`` (AppTest) the link is its query alone.
+    """
+    root = re.sub(r"/~/\+/?$", "/", base or "")
+    if root and not urllib.parse.urlsplit(root).path:
+        root += "/"  # "http://localhost:8501", as Streamlit gives it, read as the address bar shows it
+    return f"{root}?{urllib.parse.urlencode({ADDRESS_KEY: ' '.join(tokens)})}"
 
 
 def _compared_measure(payloads: Mapping[str, str]) -> str | None:

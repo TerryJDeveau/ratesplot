@@ -167,7 +167,7 @@ PHONE_CANVAS_PX = (800, 800)
 PHONE_FONT_SCALE = 0.8
 # The web page's address on Streamlit Community Cloud (``web-deploy`` in the
 # skill): the window writes the chart's address on it under its command line
-# (batch 31.3, ``frontend.chart_link``), so the same chart opens on the page.
+# (batch 31.3, ``options.chart_link``), so the same chart opens on the page.
 WEB_PAGE_ADDRESS = "https://ratesplot.streamlit.app/"
 
 # Regression segments (--reg, ratesplot.regression): how far a piece's line
@@ -3960,6 +3960,40 @@ class PlotConfig:
         if shares:
             return False
         return not self.end_rates if self.ttm_change else self.base_nation is None
+
+    @property
+    def compared_segments_fitted(self) -> bool:
+        """Whether --reg fits its segments to the comparison chart's curves (54.50), as ``compare.draw_compare`` does: an amount, the population, its density, the price index or the exchange rates, drawn as they are.
+
+        Not against a base nation (the exchange rates' base is their
+        reference alone), as shares of the nations' total or as TTM changes,
+        nor to a yield, a rate, a spread or a balance (``compared_segments_refusal``).
+        """
+        return self.show_compare and self.compared_segments_refusal is None
+
+    @property
+    def compared_segments_refusal(self) -> str | None:
+        """What the comparison chart draws that --reg fits no segments to, words to follow "no segments are fitted to"; None where it fits them (54.50)."""
+        measure = self.compare_measure
+        kind = compare_kind(measure)
+        if self.ttm_change:
+            return "the comparison's TTM changes"
+        if kind == "fx":
+            return None
+        if kind not in ("amount", "count", "index"):
+            return "the measure compared"
+        if self.base_nation is not None:
+            return "a comparison against a base nation"
+        relative, per_capita, _constant = self.compare_units
+        if self.shares_of_total and base_total_refusal(measure, relative, per_capita) is None:
+            return "shares of the nations' total"
+        return None
+
+    @property
+    def compared_smooth(self) -> bool:
+        """Whether the comparison chart draws a smooth series (``SeriesKind``), which --daily fills in and --projections carries on to today (54.50): an amount, a balance, the population, its density, the price index or inflation."""
+        return self.show_compare and (
+            self.compare_measure == "inflation" or compare_kind(self.compare_measure) in ("amount", "balance", "count", "index"))
 
     @property
     def master_in_effect(self) -> str | None:
