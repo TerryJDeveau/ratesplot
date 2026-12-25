@@ -59,7 +59,8 @@ from matplotlib.lines import Line2D
 from matplotlib.text import Text
 
 from .axes import MULTIPLE_SCALE, NOTHING_LEFT, as_plain
-from .config import BANXICO_NAMED, CN, CN_LENDING_RATES, COMPARE_KEY, IN, MASTER_SYMBOLS, METAL_NAMES, MX, PESO_RATE_ON_FRED_FROM, ZA, ZA_TREASURY_NAMED, PlotConfig, compare_kind, nation_by_key, unit_words, with_compared_units
+from .br_data import BANKS_GDP_TO
+from .config import BANXICO_NAMED, BR, BR_BANK_NAMED, BR_BANK_NAMED_ALONE, BR_TREASURY_NAMED, CN, CN_LENDING_RATES, COMPARE_KEY, IN, MASTER_SYMBOLS, METAL_NAMES, MX, PESO_RATE_ON_FRED_FROM, ZA, ZA_TREASURY_NAMED, PlotConfig, compare_kind, nation_by_key, unit_words, with_compared_units
 from .version import version_text
 from .za_data import PRIME_ABOVE_POLICY, PRIME_WORKED_OUT_FROM, ZA_TREASURY_FROM
 
@@ -341,13 +342,29 @@ def _is_south_africas_world_bank_debt(name: str, _axis: str) -> bool:
     return name.startswith("South African General Government Debt")
 
 
+def _is_brazils_banks_rate(name: str, axis: str) -> bool:
+    """Whether Brazil's curve ``name`` on ``axis`` is a rate of its central bank's: the Selic's target, the Selic, or the home loans'."""
+    return axis == YIELD_AXIS and name.startswith(("Selic Target", "Overnight Rate", "Housing Loans"))
+
+
+def _is_brazils_treasurys(name: str, axis: str) -> bool:
+    """Whether Brazil's curve ``name`` on ``axis`` is its Treasury's: a yield, one less inflation, or a spread."""
+    return axis == YIELD_AXIS and not name.startswith("Inflation") and not _is_brazils_banks_rate(name, axis)
+
+
+def _is_brazils_banks_amount(name: str, _axis: str) -> bool:
+    """Whether Brazil's curve ``name`` holds its central bank's amounts: the debt by its measure, or GDP, whose first months are its."""
+    return "central bank's measure" in name or "GDP" in name
+
+
 # The sources a data file names in its second row where it holds their figures: the nation they are of, their words, whether a
 # curve of the nation's chart (its name and axis) is theirs, and the comparison's measures that are, by kind ("yield") or
 # name ("interest"). The Reserve Bank of India's terms let its figures be reproduced with acknowledgement (decision 264,
 # Terry, 2026-12-24); China's Ministry of Finance asks to be named (decision 271), the World Bank's licence and the statistics
 # bureau's terms too (its yearbook has one year end of central government's debt and the newest years' interest), and the
 # IMF's figures of China's interest are named with theirs (decision 272). Banco de México's terms ask that it be named with
-# its address (batch 14.3).
+# its address (batch 14.3). Brazil's Treasury's and central bank's open data are under a licence that asks to be named with them
+# (batch 14.3), the central bank's debt and GDP by its leave to reproduce its site, the source named.
 _ACKNOWLEDGED: tuple[tuple[str, str, Callable[[str, str], bool], frozenset[str]], ...] = (
     (IN.key, "the Reserve Bank of India, as it published them", _is_reserve_bank_of_indias,
      frozenset({"yield", "spread", "policy", "mortgage", "interest"})),
@@ -359,6 +376,9 @@ _ACKNOWLEDGED: tuple[tuple[str, str, Callable[[str, str], bool], frozenset[str]]
     (MX.key, "the World Bank", _is_mexicos_world_bank_debt, frozenset({"debt"})),
     (ZA.key, "the World Bank", _is_south_africas_world_bank_debt, frozenset()),
     (ZA.key, ZA_TREASURY_NAMED, lambda name, _axis: "National Government Interest" in name, frozenset({"interest"})),
+    (BR.key, BR_TREASURY_NAMED, _is_brazils_treasurys, frozenset({"yield", "spread"})),
+    (BR.key, BR_BANK_NAMED, _is_brazils_banks_rate, frozenset({"policy", "mortgage"})),
+    (BR.key, BR_BANK_NAMED_ALONE, _is_brazils_banks_amount, frozenset({"gdp"})),
 )
 
 
@@ -381,6 +401,11 @@ def _acknowledged(curves: Iterable[tuple[str, str]], config: PlotConfig, nation_
     # South Africa's interest is its National Treasury's from 2024-07 alone (batch 14.3).
     if config.end < ZA_TREASURY_FROM and (ZA.key, ZA_TREASURY_NAMED) in found:
         found.remove((ZA.key, ZA_TREASURY_NAMED))
+    # Brazil's GDP is its central bank's to 1996-11 alone; and the bank is named once.
+    if (BR.key, BR_BANK_NAMED_ALONE) in found and (
+        (BR.key, BR_BANK_NAMED) in found or (config.start > BANKS_GDP_TO and not any("central bank's measure" in name for name, _axis in curves))
+    ):
+        found.remove((BR.key, BR_BANK_NAMED_ALONE))
     # The peso's rate before FRED's is Banco de México's too, on any nation's chart (batch 14.3, ``fx``), and so are the
     # prices one adjusted for inflation is worked out from, at any date (54.54).
     if (MX.key, BANXICO_NAMED) not in found and any(

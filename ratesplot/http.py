@@ -37,6 +37,8 @@ from .config import (
     AU_SESSION,
     BANXICO_SESSION,
     BANXICO_TOKEN_VARIABLE,
+    BCB_DAILY_SERIES,
+    BCB_SERIES_URL,
     BDE_SESSION,
     BPSTAT_SESSION,
     BIS_DATA_URL,
@@ -452,7 +454,8 @@ def _copy_used(key: tuple, fetched_wall: float, failure: Exception) -> None:
 # Bundesbank's addresses name each series' frequency, the first code of its key
 # (.../MIR/M.DE.B.A2C..., .../BBSIS/D.I.ZST...), so theirs go by that
 # (``_names_a_slow_frequency``); so do the BIS's (.../WS_LONG_CPI/M.ZA.628/all), whose policy rates are daily and whose
-# consumer prices, South Africa's, monthly (batch 14.3). FRED's do not, and its series keep an hour.
+# consumer prices, South Africa's, monthly (batch 14.3). Brazil's central bank's name a number, so its daily ones are known
+# by theirs (``config.BCB_DAILY_SERIES``) and the others monthly. FRED's do not, and its series keep an hour.
 # Terry, 2026-12-20 (decision 235): "keep things for the full six-hours (or
 # whatever the setting for that is, it could change), through a 'Refresh'
 # cycle, if it is known that those things will not have changed at the source
@@ -469,6 +472,7 @@ _SLOW_HOSTS = frozenset(("ec.europa.eu", "www.ons.gov.uk", STATCAN_HOST, "data.a
 # codes slower than weekly.
 _FREQUENCY_FIRST_HOSTS = frozenset((ECB_HOST, urlsplit(BUNDESBANK_DATA_URL).netloc, urlsplit(BIS_DATA_URL).netloc))
 _SLOW_FREQUENCIES = frozenset("MQSHA")  # monthly, quarterly, half-yearly (either letter), annual
+_BCB_HOST = urlsplit(BCB_SERIES_URL).netloc
 _reused_not_before = 0.0  # time.time(): no copy kept before it answers in place of its request (a Refresh's)
 _fresh_keys: set[tuple] = set()  # requests made under ``asked_fresh`` in this process
 _fresh_fred_series: set[str] = set()  # FRED series never answered by a copy (``never_reused``)
@@ -481,7 +485,9 @@ def reuse_seconds(host: str) -> float:
 
 
 def _names_a_slow_frequency(key: tuple) -> bool:
-    """Whether request ``key``'s address says that every series it asks for is monthly or slower (``_FREQUENCY_FIRST_HOSTS``; several joined by "+")."""
+    """Whether request ``key``'s address says that every series it asks for is monthly or slower (``_FREQUENCY_FIRST_HOSTS``; several joined by "+"), or it is of a series of Brazil's central bank not known to be daily."""
+    if host_of(key) == _BCB_HOST:
+        return _url_of(key).rsplit("sgs.", 1)[-1].split("/", 1)[0] not in BCB_DAILY_SERIES
     if host_of(key) not in _FREQUENCY_FIRST_HOSTS:
         return False
     codes = urlsplit(_url_of(key)).path.removesuffix("/all").rsplit("/", 1)[-1].split(".", 1)[0].split("+")

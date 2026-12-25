@@ -21,13 +21,14 @@ from functools import partial
 import pandas as pd
 
 from .baked import with_recent_part
-from .config import BCB_SERIES_URL, DATE_COLUMN
+from .config import BCB_DAILY_SERIES, BCB_SERIES_URL, DATE_COLUMN
 from .http import br_get
 
 # The baked files, ``ratesplot/data/bcb/CODE.csv``, a series by its number.
 BCB_BAKED_SOURCE = "bcb"
 # The daily series read, by number, each with its first day: the target for the Selic rate, and the Selic itself.
 SGS_DAILY_FROM = {"432": pd.Timestamp("1999-03-05"), "1178": pd.Timestamp("1986-06-04")}
+assert SGS_DAILY_FROM.keys() == BCB_DAILY_SERIES
 # The longest span one request of a daily series may name, and so each piece of a whole one.
 SGS_LONGEST_SPAN = pd.DateOffset(years=10)
 _SGS_TIME_ZONE = "America/Sao_Paulo"

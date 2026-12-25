@@ -95,6 +95,12 @@ za_data           South Africa's readers (batch 14.3): FRED's series, the IMF's 
                   balance of payments, the BIS's policy rate and consumer prices, its prime
                   lending rate by the day worked out from the policy rate, and the World
                   Bank's general government debt from its bake alone
+br_data           Brazil's readers (batch 14.3), from 1995 on: its Treasury's daily bond rates, its
+                  central bank's rates, second debt and first months of GDP, FRED's debt and
+                  population, the IMF's GDP, interest, levels, payments and prices
+tesouro_data      Brazil's Treasury's file of bond rates (batch 14.3): its first bytes asked for, a
+                  yield of each term read from it
+bcb_data          the Central Bank of Brazil's series service (batch 14.3), a series by its number
 banxico_data      Banco de México's data service (batch 14.3): asked with the user's own token, a
                   chart's series together, or the daily bake read without one
 mofcn_data        China's Ministry of Finance's pages, read by the bake alone (batch 14.3): no
@@ -137,7 +143,7 @@ hover             the hover read-out (batch 11.2): where each line runs on the p
 refresh           the automatic refresh (batch 11.3): whether each tick draws again
                   (within market hours always, outside them when a quote has
                   changed); the plain matplotlib windows' timer
-plotting         line drawing, draw_country, build_figure (no pyplot), COUNTRIES, run_cdn / run_us / run_uk / run_de / run_fr / run_pt / run_it / run_es / run_nl / run_fi / run_ie / run_dk / run_no / run_kr / run_in / run_cn / run_mx / run_za
+plotting         line drawing, draw_country, build_figure (no pyplot), COUNTRIES, run_cdn / run_us / run_uk / run_de / run_fr / run_pt / run_it / run_es / run_nl / run_fi / run_ie / run_dk / run_no / run_kr / run_in / run_cn / run_mx / run_za / run_br
 compare           the comparison chart (batch 26, a prototype): one measure, a curve for
                   each nation, drawn by the nations' own drawers; CHARTS, the nations'
                   charts and it, as the front ends draw them (build_chart)
