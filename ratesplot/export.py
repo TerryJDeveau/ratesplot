@@ -364,6 +364,9 @@ _ACKNOWLEDGED: tuple[tuple[str, str, Callable[[str, str], bool], frozenset[str]]
 
 # An exchange rate's curve that is of the peso ("MXN per USD", "CAD per MXN").
 _PESO_RATE = re.compile(r"\bMXN per |per MXN\b")
+# One adjusted for inflation, on a nation's chart or the comparison (54.54; ``config.FX_REAL_LABEL``, ``FX_REAL_LABEL_REBASED``),
+# or its change ("..., TTM % change").
+_REAL_RATE = re.compile(r" per .*(?: at \d{4}-\d{2} prices|, inf\. adj\.)")
 
 
 def _acknowledged(curves: Iterable[tuple[str, str]], config: PlotConfig, nation_key: str) -> str:
@@ -378,8 +381,10 @@ def _acknowledged(curves: Iterable[tuple[str, str]], config: PlotConfig, nation_
     # South Africa's interest is its National Treasury's from 2024-07 alone (batch 14.3).
     if config.end < ZA_TREASURY_FROM and (ZA.key, ZA_TREASURY_NAMED) in found:
         found.remove((ZA.key, ZA_TREASURY_NAMED))
-    # The peso's rate before FRED's is Banco de México's too, on any nation's chart (batch 14.3, ``fx``).
-    if config.start < PESO_RATE_ON_FRED_FROM and (MX.key, BANXICO_NAMED) not in found and any(_PESO_RATE.search(name) for name, _axis in curves):
+    # The peso's rate before FRED's is Banco de México's too, on any nation's chart (batch 14.3, ``fx``), and so are the
+    # prices one adjusted for inflation is worked out from, at any date (54.54).
+    if (MX.key, BANXICO_NAMED) not in found and any(
+            _PESO_RATE.search(name) and (config.start < PESO_RATE_ON_FRED_FROM or _REAL_RATE.search(name)) for name, _axis in curves):
         found.append((MX.key, BANXICO_NAMED))
     named: dict[str, list[str]] = {}
     for key, words in found:
@@ -388,10 +393,13 @@ def _acknowledged(curves: Iterable[tuple[str, str]], config: PlotConfig, nation_
 
 
 def _said_worked_out(curves: Iterable[tuple[str, str]], config: PlotConfig, nation_key: str) -> str:
-    """What a data file's subtitle says of a curve whose values no source publishes, "" for none: South Africa's prime lending rate from the day it is worked out from its policy rate (batch 14.3, ``za_data.prime_rates``)."""
-    if nation_key != ZA.key or config.end < PRIME_WORKED_OUT_FROM or not any(name.startswith("Prime Lending Rate") for name, _axis in curves):
-        return ""
-    return f"the prime lending rate from {PRIME_WORKED_OUT_FROM:%Y-%m-%d} worked out as the policy rate plus {PRIME_ABOVE_POLICY:.2f} points"
+    """What a data file's subtitle says of a curve whose values no source publishes, "" for none: South Africa's prime lending rate from the day it is worked out from its policy rate (batch 14.3, ``za_data.prime_rates``), and the exchange rates adjusted for inflation (54.54, ``real_fx``)."""
+    curves, said = list(curves), []
+    if nation_key == ZA.key and config.end >= PRIME_WORKED_OUT_FROM and any(name.startswith("Prime Lending Rate") for name, _axis in curves):
+        said.append(f"the prime lending rate from {PRIME_WORKED_OUT_FROM:%Y-%m-%d} worked out as the policy rate plus {PRIME_ABOVE_POLICY:.2f} points")
+    if any(_REAL_RATE.search(name) for name, _axis in curves):
+        said.append("the exchange rates adjusted for inflation worked out from the rates quoted and each currency's consumer prices")
+    return "; ".join(said)
 
 
 def title_of(figure: Figure) -> str:

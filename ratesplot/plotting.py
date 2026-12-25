@@ -119,6 +119,10 @@ from .config import (
     FX_AXIS_LABEL,
     FX_AXIS_LABEL_EACH,
     FX_COLOURS,
+    FX_REAL_AXIS_LABEL,
+    FX_REAL_AXIS_LABEL_EACH,
+    FX_REAL_LABEL,
+    FX_REAL_TITLE,
     FX_STYLE,
     FX_TITLE,
     FX_TITLE_MANY,
@@ -231,6 +235,7 @@ from .rates import (
     us_rate_series,
     warn_none_drawn,
 )
+from .real_fx import adjusted_for_inflation
 from .refresh import Ended as RefreshEnded
 from .refresh import Ticker, forget_old_downloads
 from .refresh import attach as attach_refresh
@@ -1304,7 +1309,8 @@ def draw_country(
     if changed is not None and changed.any:
         title, short_title = (ttm_title(each, in_percent=changed.in_percent, in_points=changed.in_points) for each in (title, short_title))
     if metal:
-        title = short_title = metal_title(metadata.country_name, [drawn.curve.currency for drawn in drawn_extras])
+        title = short_title = metal_title(metadata.country_name, [drawn.curve.currency for drawn in drawn_extras],
+                                          next((drawn.curve.price_base for drawn in drawn_extras), None))
         if changed is not None and changed.any:
             title = short_title = ttm_title(title, in_percent=changed.in_percent, in_points=changed.in_points)
         mark_dates_only(ax_yield.figure)  # a zoom moves the dates alone
@@ -1792,6 +1798,8 @@ class ExtraCurve:
     # its label and ticks the first's; None: an axis of its own.
     axis_group: str | None = None
     currency: str = ""  # the currency an exchange rate is of (--fx), for a metal's title (54.14)
+    # The month whose prices the exchange rates are at (--fx:real, 54.54), the same for each of a chart's; None as quoted.
+    price_base: pd.Timestamp | None = None
 
 
 class _DrawnExtra(NamedTuple):
@@ -1910,12 +1918,13 @@ def _extra_curves(
     return tuple(curve for curve in (index, count) if curve is not None) + _fx_curves(key, config)
 
 
-def metal_title(name: str, currencies: Sequence[str]) -> str:
-    """A metal's chart's title (54.14): "Gold Price per Troy Ounce in CAD, USD & Silver"."""
+def metal_title(name: str, currencies: Sequence[str], price_base: pd.Timestamp | None = None) -> str:
+    """A metal's chart's title (54.14): "Gold Price per Troy Ounce in CAD, USD & Silver"; adjusted for inflation (54.54) "Inflation Adjusted Gold Price per Troy Ounce in CAD & USD at 2026-11 Prices"."""
     if not currencies:
         return f"{name}: no price in the window"
     names = [METAL_NAMES.get(currency, currency) for currency in currencies]
-    return f"{name} Price per Troy Ounce in {names[0] if len(names) == 1 else f'{chr(44).join(names[:-1])} & {names[-1]}'.replace(',', ', ')}"
+    title = f"{name} Price per Troy Ounce in {names[0] if len(names) == 1 else f'{chr(44).join(names[:-1])} & {names[-1]}'.replace(',', ', ')}"
+    return title if price_base is None else FX_REAL_TITLE.format(title=title, month=f"{price_base:%Y-%m}")
 
 
 def reference_words(currency: str) -> str:
@@ -1953,6 +1962,11 @@ def _fx_curves(key: str, config: PlotConfig, quotes: Mapping[str, MetalQuote] | 
     Silver there"); several keep their currencies' colours, since shades of
     one could not be told apart. ``quotes``, their prices of the moment, asked
     for here where not given.
+
+    Under --fx:real (54.54) each adjusted for the consumer prices of both its
+    currencies (``real_fx.adjusted_for_inflation``), to the End's: it begins
+    where both their price indexes do, which the coverage warning says, and
+    the axis, the title and its name say at which month's prices it is.
     """
     if not config.fx:
         return ()
@@ -1971,19 +1985,33 @@ def _fx_curves(key: str, config: PlotConfig, quotes: Mapping[str, MetalQuote] | 
         if values.empty:
             print(f"  Warning: no exchange rate of {label}; it is not drawn.")
             continue
-        warn_series_coverage(config.start, {f"{label} (--fx)": values.index[0]})
         rates[other] = values
+    adjusted: frozenset[str] = frozenset()
+    price_base = None
+    if config.fx_adjusted:
+        real = adjusted_for_inflation(rates, reference, config.end)
+        rates, adjusted, price_base = {other: values for other, values in real.values.items() if not values.empty}, real.adjusted, real.month
+    for other, values in rates.items():
+        warn_series_coverage(config.start, {f"{rate_label(other, reference)} (--fx{':real' if other in adjusted else ''})": values.index[0]})
     many = len(rates) > 1
     curves = []
     per = reference_words(reference)
+    title = FX_TITLE_MANY if many else FX_TITLE
+    axis_label = FX_AXIS_LABEL_EACH if many else FX_AXIS_LABEL
+    if price_base is not None:
+        month = f"{price_base:%Y-%m}"
+        title = FX_REAL_TITLE.format(title=title, month=month)
+        axis_label = (FX_REAL_AXIS_LABEL_EACH if many else FX_REAL_AXIS_LABEL).replace("{month}", month)
     for other, values in rates.items():
         label = rate_label(other, reference)
+        if other in adjusted:
+            label = FX_REAL_LABEL.format(rate=label, month=month)
         curves.append(
             ExtraCurve(
                 values,
                 label=label,
-                title=FX_TITLE_MANY if many else FX_TITLE,
-                axis_label=FX_AXIS_LABEL_EACH.format(reference=per) if many else FX_AXIS_LABEL.format(other=currency_words(other), reference=per),
+                title=title,
+                axis_label=axis_label.format(other=currency_words(other), reference=per),
                 style=FX_STYLE | {"color": FX_COLOURS[reference if nation.metal and not many else other]},
                 value_format=format_fx,
                 tick_format=format_index_tick,
@@ -1991,6 +2019,7 @@ def _fx_curves(key: str, config: PlotConfig, quotes: Mapping[str, MetalQuote] | 
                 kind="fx",
                 axis_group="fx",
                 currency=other,
+                price_base=price_base,
             )
         )
     return tuple(curves)

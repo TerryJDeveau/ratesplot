@@ -6,6 +6,8 @@ The price of a troy ounce of gold, or of silver, in each currency of the nations
 
 One line for each currency of the nations ticked (the euro once), "CAD per oz Gold", and one for the other metal when it is ticked too, "oz Silver per oz Gold": how many ounces of silver an ounce of gold buys. With no nation ticked in any currency the price is in U.S. dollars. With another nation's [master currency](?help=master-currency) in effect it is in that currency alone. A chart with one line draws it in the metal's own colour, gold or silver; with several, each line keeps its currency's colour, as on every other chart. The axis is a log one: a rise of 10 % has the same height at $35 as at $3,500. [TTM % change](?help=general-options), the [regression segments](?help=regression) and the [line labels](?help=end-labels) act on it as on any exchange rate.
 
+With Inflation adjusted ticked under Exchange rates, each price is adjusted for the consumer prices of the currency it is in, "CAD per oz Gold at 2026-11 prices", so the chart shows what an ounce would have cost in today's money: the $35 an ounce of 1950 was about $500 at the prices of September 2026. A metal has no consumer prices of its own, so silver per ounce of gold stays as quoted, and its name in the legend says no month. [Exchange rates](?help=exchange-rates) gives the working.
+
 A nation's own chart leaves the metals out of its exchange rates: an ounce a dollar buys is a very small number (about 0.0003), which would flatten every other rate on its axis.
 
 Under its tab are "Use Gold as the master currency" and the [axis limits](?help=limits). Top and Bottom are the price axis's own numbers, `5000` or `5k`, in no one currency, since the chart holds several; Max and Min are greyed, there being no yield axis. A box dragged on the chart moves its dates alone.
@@ -18,7 +20,7 @@ With gold or silver as the master, every nation's debt, GDP, interest and balanc
 
 Under Base nation, "Gold (troy oz)" and "Silver (troy oz)" stand after the nations. They are bases of the Exchange rates measure alone, and greyed for any other: each currency's price of an ounce, set to 100 on its first date in the chart, so the chart shows which currencies have lost most against the metal.
 
-A metal ticked under Country selection is compared as a currency is, whether or not Exchange rates is ticked under Curve selection: "oz Gold per USD", the ounces a dollar buys, set to 100 on its first date in the chart. It reads as every other line there does: a falling line is gold gaining value against the dollar, as a falling "CAD per USD" is the Canadian dollar gaining. For the metal's price itself, rising as gold gains, make it the base, or open its own tab.
+A metal ticked under Country selection is compared as a currency is, whether or not Exchange rates is ticked under Curve selection: "oz Gold per USD", the ounces a dollar buys, set to 100 on its first date in the chart. It reads as every other line there does: a falling line is gold gaining value against the dollar, as a falling "CAD per USD" is the Canadian dollar gaining. For the metal's price itself, rising as gold gains, make it the base, or open its own tab. Under Exchange rates, Inflation adjusted compares the same rates adjusted for the currencies' consumer prices.
 
 ## Where the prices come from
 
@@ -35,4 +37,4 @@ The program keeps a copy of every one of these, renewed each day, so a source th
 
 ## On the command line
 
-`--nations:ca,us,xau,xag --fx`, by the metals' codes or as `gold` and `silver`; without `--fx` their charts are not drawn. With `--compare:fx` they are curves on the comparison chart, `--fx` or not. `--xau:top:5000` and `--xau:bottom:500` set gold's price axis. `--master:XAU` (or `gold`) draws the amounts in ounces while gold is among the nations named, and `--compare:fx --base:gold` compares the currencies against it.
+`--nations:ca,us,xau,xag --fx`, by the metals' codes or as `gold` and `silver`; without `--fx` their charts are not drawn; `--fx:real` draws their prices adjusted for inflation. With `--compare:fx` or `--compare:rfx` they are curves on the comparison chart, `--fx` or not. `--xau:top:5000` and `--xau:bottom:500` set gold's price axis. `--master:XAU` (or `gold`) draws the amounts in ounces while gold is among the nations named, and `--compare:fx --base:gold` compares the currencies against it.
