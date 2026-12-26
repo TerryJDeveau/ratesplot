@@ -1,8 +1,8 @@
 # Mortgage rates
 
-Rates on loans for buying a home, in percent a year, drawn on the left axis as dashed steps: each in the colour of the bond yield of its term where the program has one (the 5-year mortgage as the 5-year yield), the variable rates dash-dotted, the prime rate dotted. Mortgage rates draws them; Mortgage terms chooses the terms: by default one for each nation, the one most taken: the U.S. 30-year, Canada's 5-year, the UK's 2-year fixed, the one fixed for over 5 to 10 years of Germany and the Netherlands, for over 10 years of France, Italy and Denmark, for over 1 to 5 years of Ireland, the variable rate of Portugal, Spain and Finland, the floating rate of Norway, India's and Brazil's one, of every new home loan, Mexico's one, over 15 years, Switzerland's 10-year fixed, and South Africa's prime rate, which is no mortgage rate but what its home loans are priced from. A term is drawn on its own nation's chart only.
+Rates on loans for buying a home, in percent a year, drawn on the left axis as dashed steps: each in the colour of the bond yield of its term where the program has one (the 5-year mortgage as the 5-year yield), the variable rates dash-dotted, the prime rate dotted. Mortgage rates draws them; Mortgage terms chooses the terms: by default one for each nation, the one most taken: the U.S. 30-year, Canada's 5-year, the UK's 2-year fixed, the one fixed for over 5 to 10 years of Germany and the Netherlands, for over 10 years of France, Italy and Denmark, for over 1 to 5 years of Ireland, the variable rate of Portugal, Spain, Finland and Sweden, the floating rate of Norway, India's and Brazil's one, of every new home loan, Mexico's one, over 15 years, Switzerland's 10-year fixed, and South Africa's prime rate, which is no mortgage rate but what its home loans are priced from. A term is drawn on its own nation's chart only.
 
-The kind of rate differs from nation to nation, so a level on one chart isn't the same measure as on another: survey averages of the rates offered in the U.S., the major banks' posted rates in Canada, quoted rates in the UK, a mean of the rates offered in Mexico and of those the banks publish in Switzerland, and averages of the rates on new loans in Germany, the other euro nations, India and Brazil.
+The kind of rate differs from nation to nation, so a level on one chart isn't the same measure as on another: survey averages of the rates offered in the U.S., the major banks' posted rates in Canada, quoted rates in the UK, a mean of the rates offered in Mexico and of those the banks publish in Switzerland, and averages of the rates on new loans in Germany, the other euro nations, Sweden, India and Brazil.
 
 The prime rate is a term too, for Canada, the U.S. and South Africa: the base rate banks price variable loans from. Prime margin (points) draws it plus a margin, as in "Prime Rate + 0.50", which the legend shows; a negative margin is allowed. On South Africa's chart, whose home loans are said to be at "prime less 0.5" and the like, it draws such a loan's rate. Tracker margin (points) does the same for the UK's tracker mortgage, below.
 
@@ -158,6 +158,15 @@ new loans, ticked at the start: the mean rate of every new loan to persons for h
 - **Fixed, from 2007-12.** Each month's figure is that of its end, drawn across the month. The 10-year was at its highest, 4.70%, in 2008-06 and at its lowest, 1.20%, in 2020-02: it never went below zero, as the Confederation's 10-year did.
 - **Variable, from 1980-01.** 7.99% at its highest (1991-02). ⚠ It has hardly moved since 2009, between 2.6 and 3.0%, while the policy rate went from 0.5 to -0.75 and up to 1.75.
 - **A month's figures come out a month after its end:** 2026-10's on 2026-12-01.
+
+## Sweden
+
+variable, ticked at the start: the ECB's rate on new loans in kronor to households in Sweden for house purchase, at a variable rate or one fixed for up to a year, monthly from 2005-08, none missing. 1–5y and 5–10y, the rates fixed for over 1 to 5 and for over 5 to 10 years, from 2005-08 too, are offered beside it. In 2026-10: 2.77% variable, 3.51% over 1 to 5 years, 3.78% over 5 to 10.
+
+- **The variable rate** ([variable or up to 1 year](https://data.ecb.europa.eu/data/datasets/MIR/MIR.M.SE.B.A2C.F.R.A.2250.SEK.N)): 89 % of new loans by amount in 2026, so it is the comparison chart's mortgage rate for Sweden. 6.08% at its highest (2008-09) and 1.35% at its lowest (2021-11). It moves by 1.66 points at most from one month to the next (2008-12). The legend says "(new loans, avg.)".
+- **Fixed for over 1 to 5 years** ([over 1 to 5 years](https://data.ecb.europa.eu/data/datasets/MIR/MIR.M.SE.B.A2C.I.R.A.2250.SEK.N)): 11 % of new loans.
+- **⚠ Fixed for over 5 to 10 years** ([over 5 to 10](https://data.ecb.europa.eu/data/datasets/MIR/MIR.M.SE.B.A2C.O.R.A.2250.SEK.N)): under 1 % of new loans, so it is an average of few.
+- **Over 10 years: none.** The ECB's rate for Sweden ended in 2010-07.
 
 ## How the program keeps these figures
 
