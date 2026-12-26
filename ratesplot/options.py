@@ -1232,7 +1232,8 @@ _COMPARE_CHOICES = (
 # two to a row (decision 264), Japan and Australia, then South Korea and India, China and Mexico, and South Africa and Brazil: a fourth in one row would put "South
 # Korea" third in it, not last, where it widened the column by 28 px (decision 260).
 _EUROPEAN_KEYS = ("uk", "de", *EUROSTAT_NATION_KEYS, "ch")
-_EUROPEANS_A_ROW, _MORE_EUROPEANS_A_ROW = 7, 4
+_EUROPEANS_A_ROW = 7
+_MORE_EUROPEANS_A_ROW = 4
 _OTHERS_A_ROW = 2
 _EUROPEANS = [nation for nation in NATIONS if nation.key in _EUROPEAN_KEYS]
 _EUROPEANS[_EUROPEANS_A_ROW:] = sorted(_EUROPEANS[_EUROPEANS_A_ROW:], key=lambda nation: nation.name)
