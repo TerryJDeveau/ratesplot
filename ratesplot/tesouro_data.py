@@ -17,8 +17,12 @@ some 4 kB (measured 2026-12-25).
 * ⚠ No guard against jumps: 12.96 to 15.48 % on 2026-10-26, like the file's
   other large moves, was the market's.
 
-At a drawing only the file's first bytes are asked for (``FIRST_BYTES``, some 15
-days), one request for every term; the days before are the bake's.
+⚑ **No drawing asks the Treasury** (10.26; Terry's yes, 2026-12-26): it answered in
+0.8, 12, 15 and 33 s on 2026-12-25, for a file that changes once a day. The
+daily job asks it, for the file's first bytes alone (``FIRST_BYTES``, some 15 days),
+one request for every term, and bakes them (``bake.bake_tesouro_history``); a
+drawing reads the bake, or the newest the job has made, on GitHub
+(``treasury_yield``).
 
 Under the Open Database License (``config``, beside the address).
 """
@@ -29,9 +33,9 @@ from dataclasses import dataclass
 
 import pandas as pd
 
-from .baked import with_recent_part
+from .baked import newest_bake
 from .config import DATE_COLUMN, TESOURO_RATES_URL
-from .http import br_get
+from .http import PUBLISHED_BAKE_OF, br_get
 
 # The baked files, ``ratesplot/data/tesouro/CODE.csv``, a term's yield by the code of ``TERMS``.
 TESOURO_BAKED_SOURCE = "tesouro"
@@ -69,8 +73,8 @@ _LATE_BOND = (_FIXED_COUPONS, pd.Timestamp("2021-01-01"), pd.Timestamp("2010-03-
 _DAYS_A_YEAR = 365.25
 _RATE_DECIMALS = 4
 
-# How much of the file a drawing asks for: its first bytes, and more by the day where the bake is further behind; and how
-# far before the bake's last day the days read begin.
+# How much of the file the bake asks for: its first bytes, and more by the day where it is further behind; and how far
+# before its last day the days read begin.
 FIRST_BYTES = 65_536
 _BYTES_A_DAY = 5_000
 TESOURO_RECENT = pd.DateOffset(days=5)
@@ -130,6 +134,17 @@ def rates_download(start: pd.Timestamp | None = None) -> pd.DataFrame:
 
 
 def treasury_yield(column: str) -> pd.Series:
-    """Return the yield of term ``column``, daily: its bake, then the days since (``TESOURO_RECENT`` before its last) of the Treasury's file."""
+    """Return the yield of term ``column``, daily, as baked: never asked of the Treasury, whatever is missing (raises where nothing is baked).
+
+    The days since the bake of this copy of the program are the daily job's,
+    read from GitHub (``baked.newest_bake``). The file is written before the
+    market opens (that of 2026-12-25 at 07:26 in Brasília), so a day's rates are
+    in it the next morning at the soonest, and those of the day after the
+    bake's last two days after it.
+    """
     code = TERMS[column].code
-    return with_recent_part(TESOURO_BAKED_SOURCE, code, f"Brazil's Treasury {code}", lambda start: term_yield(column, rates_download(start)), TESOURO_RECENT).dropna()
+    values = newest_bake(TESOURO_BAKED_SOURCE, code, f"Brazil's Treasury {code}", PUBLISHED_BAKE_OF.format(what="Brazil's bond yields"),
+                         newer_after=pd.DateOffset(days=2))
+    if values is None or values.dropna().empty:
+        raise ValueError("not in the program's history, and Brazil's Treasury is not asked")
+    return values.dropna()

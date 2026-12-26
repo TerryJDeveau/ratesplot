@@ -98,8 +98,8 @@ za_data           South Africa's readers (batch 14.3): FRED's series, the IMF's 
 br_data           Brazil's readers (batch 14.3), from 1995 on: its Treasury's daily bond rates, its
                   central bank's rates, second debt and first months of GDP, FRED's debt and
                   population, the IMF's GDP, interest, levels, payments and prices
-tesouro_data      Brazil's Treasury's file of bond rates (batch 14.3): its first bytes asked for, a
-                  yield of each term read from it
+tesouro_data      Brazil's Treasury's file of bond rates (batch 14.3): its first bytes asked for by the
+                  bake alone, a yield of each term read from it; a drawing reads the daily bake
 bcb_data          the Central Bank of Brazil's series service (batch 14.3), a series by its number
 banxico_data      Banco de México's data service (batch 14.3): asked with the user's own token, a
                   chart's series together, or the daily bake read without one
