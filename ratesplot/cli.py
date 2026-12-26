@@ -43,7 +43,7 @@ from .http import not_drawn as why_not_drawn
 from .compare import CHARTS, build_chart, run_compare
 from .plotting import (
     end_to_resolve, resolve_end, resolve_start, run_au, run_cdn, run_cn, run_de, run_dk, run_es, run_fi, run_fr, run_ie, run_in, run_it, run_xag, run_xau, run_jp, run_kr, run_mx, run_nl, run_no, run_pt,
-    run_uk, run_us, run_za, run_br, run_ch,
+    run_uk, run_us, run_za, run_br, run_ch, run_se,
 )
 from .refresh import Ticker, forget_old_downloads
 
@@ -472,6 +472,7 @@ def main(argv: list[str] | None = None) -> None:
             (config.show_za, run_za, "South Africa"),
             (config.show_br, run_br, "Brazil"),
             (config.show_ch, run_ch, "Switzerland"),
+            (config.show_se, run_se, "Sweden"),
             (config.draws_xau, run_xau, "Gold"),
             (config.draws_xag, run_xag, "Silver"),
             # The comparison chart (batch 26), after the nations', drawn once (no automatic refresh in the prototype).

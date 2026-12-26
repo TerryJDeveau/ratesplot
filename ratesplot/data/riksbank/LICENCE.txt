@@ -1,0 +1,5 @@
+The figures in this folder are from Sveriges Riksbank (Source: Sveriges Riksbank), by its API for interest rates and exchange rates and its API for SWESTR.
+Of the first the Riksbank says that the data "may be freely adapted and used without any particular permission or agreement being required", and that
+Sveriges Riksbank must always be named as the source: https://www.riksbank.se/en-gb/statistics/interest-rates-and-exchange-rates/retrieving-interest-rates-and-exchange-rates-via-api/faq--the-api-for-interest-rates-and-exchange-rates/
+SWESTR: the Riksbank is its administrator and source, and its terms and conditions for use apply: https://www.riksbank.se/en-gb/statistics/swestr/conditions-for-use-and-re-publishing/
+Read 2026-12-26. A figure ratesplot works out from these is its own, not the Riksbank's.

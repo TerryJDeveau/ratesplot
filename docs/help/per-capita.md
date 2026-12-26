@@ -24,6 +24,7 @@ Per capita can't be combined with [As % of GDP](?help=percent-of-gdp): a curve i
 - **West Germany's interest: the same two spans as its GDP.** To 1959 it leaves out the Saarland and West Berlin, as the GDP does, so it is divided by the same people: the GDP over the Office's GDP per person of that territory. From 1960 the population above applies, except 1990's figure, at the end of that year, divided by West Germany's average on that day, as the GDP's is, not by the population above, which by then has run up most of the way to all of Germany's and would make it about 20 % low. All of Germany's from 1991 is over the population above. Each level, from 1970, the same.
 - **Brazil, 1960 on.** The World Bank's midyear estimates, yearly, each dated by its year's middle ([POPTOTBRA647NWDB on FRED](https://fred.stlouisfed.org/series/POPTOTBRA647NWDB)): 212.8 million in 2025, 0.4 % more than in 2024. Brazil's amounts begin in 1995.
 - **Switzerland, 1960 on.** The World Bank's midyear estimates, yearly, each dated by its year's middle ([POPTOTCHA647NWDB on FRED](https://fred.stlouisfed.org/series/POPTOTCHA647NWDB)): 9.09 million in 2025. Switzerland's amounts begin in 1980.
+- **Sweden, 1993 on.** Eurostat's quarterly figures, each quarter's dated by its middle: 10.71 million in 2026-Q3. ⚠ Sweden's GDP begins in 1980, but per person in 1993.
 
 ## How the program keeps these figures
 

@@ -61,7 +61,7 @@ import pandas as pd
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from ratesplot import announced, au_data, bake, banxico_data, baked, bcb_data, bis_data, br_data, cdn_data, ch_data, cli, cn_data, de_archive_data, de_data, dk_data, euro_data, fx, http, imf_data, in_data, jp_data, kr_data, latest, metal_quotes, metals, mx_data, no_data, payments, plotting, prices, qpsd_data, rates, snb_data, tesouro_data, uk_archive_data, uk_data, us_data, za_data  # noqa: E402
+from ratesplot import announced, au_data, bake, banxico_data, baked, bcb_data, bis_data, br_data, cdn_data, ch_data, cli, cn_data, de_archive_data, de_data, dk_data, euro_data, fx, http, imf_data, in_data, jp_data, kr_data, latest, metal_quotes, metals, mx_data, no_data, payments, plotting, prices, qpsd_data, rates, se_data, snb_data, tesouro_data, uk_archive_data, uk_data, us_data, za_data  # noqa: E402
 from ratesplot.cli import parse_args  # noqa: E402
 from ratesplot.config import (  # noqa: E402
     CDN_DEBT_COLUMN,
@@ -119,8 +119,9 @@ BPSTAT_WEEKLY = 12
 # OECD's monthly 10-year on FRED before a warning (measured 2026-11-23 and 24): Portugal's equal to 0.006 in 399 of 400
 # months; France's (Webstat's, 9.14) interpolated at ten years between two OATs, the OECD's a benchmark bond, up to 0.12
 # apart (2017-11) from 2008 to 2023, within 0.005 from 2025; Spain's (the Banco de España's, 9.25) equal to 0.0006 in all
-# 421 months (measured 2026-12-02).
-DAILY_AGAINST_OECD = {"pt": 0.02, "fr": 0.15, "es": 0.02}
+# 421 months (measured 2026-12-02); Sweden's (the Riksbank's, 14.3) 0.02 apart on average and 0.25 at most (1994-07), 28 of 479
+# months over 0.05 (measured 2026-12-26).
+DAILY_AGAINST_OECD = {"pt": 0.02, "fr": 0.15, "es": 0.02, "se": 0.3}
 # A quarter's figures come out one to three months after it ends and stay the
 # newest until the next quarter's do: up to about half a year.
 QUARTERLY = 200
@@ -780,6 +781,7 @@ def _euro_payments_months(nation: euro_data.EuroNation, _config: PlotConfig) -> 
 
     A pair whose months hold no figure (``de_data.EURO_MONTHS_MISSING``: Spain's trade, the Netherlands' and Ireland's
     both) is never read by the program: here it must be empty still, so a month Eurostat begins to publish shows.
+    Sweden's hold figures, but not its quarters' (14.3): how far apart they stand is the note.
     """
     notes, lasts = [], []
     missing = de_data.EURO_MONTHS_MISSING.get(nation.geo, ())
@@ -788,6 +790,13 @@ def _euro_payments_months(nation: euro_data.EuroNation, _config: PlotConfig) -> 
             if code in missing:
                 found = _eurostat_flat("bop_c6_m", {"geo": nation.geo, "currency": "MIO_NAC", "bop_item": code, "stk_flow": flow,
                                                     "partner": "WRL_REST", "sector10": "S1", "sectpart": "S1"})
+                if nation is euro_data.SWEDEN:
+                    months = found.set_axis(pd.PeriodIndex(found.index, freq="M"))
+                    whole = months.groupby(months.index.asfreq("Q")).agg(["sum", "count"])
+                    quarters = de_data.eurostat_series("bop_c6_q", geo=nation.geo, bop_item=code, stk_flow=flow)
+                    apart = (whole.loc[whole["count"] == 3, "sum"] * 1e6 / quarters.set_axis(quarters.index.to_period("Q")) - 1).dropna().abs()
+                    notes.append(f"{code} {flow}: not read, its months' sums {apart.mean():.2%} from the quarters on average, {apart.max():.2%} at most over {len(apart)}, {apart.iloc[-1]:.2%} in {apart.index[-1]}")
+                    continue
                 if len(found):
                     raise ValueError(f"{code} {flow} has {len(found)} months now ({found.index[0]} to {found.index[-1]}): de_data.EURO_MONTHS_MISSING says none")
                 notes.append(f"{code} {flow}: no month published, as declared")
@@ -949,6 +958,46 @@ def _no_checks() -> tuple[Check, ...]:
     )
 
 
+def _se_services(_config: PlotConfig) -> tuple[pd.Timestamp | None, str]:
+    """The Riksbank's two services as the daily job asks them, a request each, thirteen seconds apart: the last two weeks of its policy rate and of SWESTR, beside what is baked."""
+    notes, last = [], []
+    for code, name in ((se_data.POLICY_RATE, "policy rate"), (se_data.OVERNIGHT_RATE, "SWESTR")):
+        held = baked.read_series(se_data.RIKSBANK_BAKED_SOURCE, code)
+        days = se_data.riksbank_download(code, held.index[-1] - se_data.ASKED_AGAIN)
+        changed = (days.reindex(held.index).dropna() != held.reindex(days.index).dropna()).sum()
+        last.append(days.index[-1])
+        notes.append(f"{name} {days.iloc[-1]:g} on {days.index[-1]:%Y-%m-%d} (baked to {held.index[-1]:%Y-%m-%d}, {changed} of its days changed)")
+    return min(last), "; ".join(notes)
+
+
+def _se_joins(_config: PlotConfig) -> tuple[pd.Timestamp | None, str]:
+    """Sweden's GDP where the IMF's years give way to Eurostat's quarters, and its levels against the whole (batch 14.3): a note, but for a step at the join, which fails."""
+    key, last = euro_data.SWEDEN.older_gdp
+    yearly = imf_data.imf_download(imf_data.IMF_OUTLOOK_FLOW, [key])[key]
+    sums = de_data.ttm_sum(de_data.eurostat_series("namq_10_gdp", geo="SE"))
+    ratio = (yearly / sums).dropna().loc[: pd.Timestamp(TODAY.year - 2, 12, 31)]
+    notes = [f"GDP: the IMF's year over Eurostat's four quarters {ratio.iloc[0]:.5f} at {ratio.index[0]:%Y}, {ratio.min():.4f} to {ratio.max():.4f} since; the IMF's drawn to {last:%Y}"]
+    for name, dataset in (("debt", "gov_10q_ggdebt"), ("interest", "gov_10q_ggnfa")):
+        whole, *levels = (de_data.eurostat_series(dataset, geo="SE", sector=sector) for sector in ("S13", "S1311", "S1313"))
+        share = (sum(levels) / whole).dropna()
+        notes.append(f"{name}: the two levels' over the whole {share.min():.3f} to {share.max():.3f}, {share.iloc[-1]:.3f} at {share.index[-1]:%Y-%m}")
+    if abs(ratio.iloc[0] - 1) > 0.005:
+        raise AssertionError(f"GDP's two series are {abs(ratio.iloc[0] - 1):.2%} apart in {ratio.index[0]:%Y}; {'; '.join(notes)}")
+    return None, "; ".join(notes)
+
+
+def _se_checks() -> tuple[Check, ...]:
+    """Sweden's checks (batch 14.3): the euro nations' (``euro_data``) in kronor, its yields among them as the daily job last baked them; the Riksbank's two services, its policy rate and SWESTR (``se_data``); where its GDP's two series are joined."""
+    nation = euro_data.SWEDEN
+    return (
+        *(replace(check, run=_in_its_currency(nation, check.run)) for check in _euro_checks(nation)),
+        Check("riksbank_se_services", "The Riksbank's interest rates and SWESTR, the last two weeks of each (daily)", DAILY, _se_services),
+        Check("riksbank_se_policy", "The Riksbank's policy rate (daily), as baked", DAILY, _rate(rates.se_policy_target)),
+        Check("riksbank_se_swestr", "The Riksbank's SWESTR (daily), as baked", DAILY, _rate(rates.se_policy_market)),
+        Check("se_joins_gdp", "Swedish GDP where its two series are joined, and its levels against the whole (a measurement)", None, _se_joins),
+    )
+
+
 def _euro_checks(nation: euro_data.EuroNation) -> tuple[Check, ...]:
     """A euro-area nation's checks (batch 14.3, ``euro_data``), named by its key ("fred_fr10"): its yield, mortgages, debt, GDP, interest, levels, population, prices, balance of payments, and its series against other sources. The policy rates are Germany's (the euro area's)."""
     key, adjective = nation.key, nation.adjective
@@ -971,7 +1020,8 @@ def _euro_checks(nation: euro_data.EuroNation) -> tuple[Check, ...]:
               _de_column(partial(euro_data.fetch_interest, nation), nation.interest_column)),
         Check(f"est_{key}_central", f"Eurostat S1311 {adjective} central government debt", QUARTERLY, _de_column(components, component_column("debt", "f"), components="fm")),
         Check(f"est_{key}_local", f"Eurostat S1313 {adjective} local debt", QUARTERLY, _de_column(components, component_column("debt", "m"), components="fm")),
-        Check(f"est_{key}_int_central", f"Eurostat gov_10a_main S1311 {adjective} central government interest (yearly)", ANNUAL,
+        Check(f"est_{key}_int_central", f"Eurostat gov_10q_ggnfa S1311 {adjective} central government interest (four-quarter sums)" if nation.levels_by_quarter else
+              f"Eurostat gov_10a_main S1311 {adjective} central government interest (yearly)", QUARTERLY if nation.levels_by_quarter else ANNUAL,
               _de_column(components, component_column("interest", "f"), components="fm")),
         Check(f"est_{key}_population", f"Eurostat namq_10_pe {adjective} population", QUARTERLY, partial(_euro_population, nation)),
         Check(f"est_{key}_cpi", f"Eurostat prc_hicp_minr {adjective} harmonised consumer prices, 12-month rise (--inflation)", PRICES,
@@ -2202,6 +2252,7 @@ CHECKS: tuple[Check, ...] = (
     *_za_checks(),
     *_br_checks(),
     *_ch_checks(),
+    *_se_checks(),
 )
 
 

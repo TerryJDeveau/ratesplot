@@ -607,6 +607,7 @@ FIXED: tuple[RuleGroup, ...] = (
             Rule("config.RECENT_PART_REVISED", "How much of one that is"),
             Rule("config.CHART_READS_PAST_END", "How far past a chart's End its series are read"),
             Rule("http.FRED_API_SPACING_SECONDS", "The least time between two requests to FRED", "seconds"),
+            Rule("http.RIKSBANK_SPACING_SECONDS", "The least time between two requests to the Riksbank, the daily job's alone", "seconds"),
             Rule("http.FRED_SERIES_A_REQUEST", "The most series asked of FRED at once"),
             Rule("banxico_data.SIE_MOST_A_REQUEST", "The most asked of the Bank of Mexico at once"),
             Rule("bake_asker.SPACING_SECONDS", "The time the daily job leaves between two pages of the Reserve Bank of India, or of China's Ministry of Finance", "seconds"),
@@ -878,6 +879,7 @@ LEFT_OUT: Mapping[str, tuple[str, ...]] = {
         "mx_data: _DAILY_AFTER _PRICES_AFTER _MONTHLY_AFTER", "no_data: _SPARE_MONTHS", "qpsd_data: QPSD_DUE_AFTER_DAYS",
         "uk_data: _REAL_CURVE_RECENT", "bcb_data: SGS_LONGEST_SPAN",
         "tesouro_data: NO_RATE_TO _RATE_DECIMALS FIRST_BYTES _BYTES_A_DAY TESOURO_RECENT", "snb_data: FEED_NEXT_AFTER",
+        "se_data: ASKED_AGAIN NEXT_AFTER",
     ),
     "What keeps the program running, and changes nothing seen: how often it looks, how much it keeps, how it rounds": (
         "announced: BROWSER_FEED_MOST_CHARACTERS", "axes: _SPACED_CHOICES_KEPT", "changes: _REACH_NOISE",
@@ -885,7 +887,7 @@ LEFT_OUT: Mapping[str, tuple[str, ...]] = {
         "gui: _POLL_MS _FRONT_SHOWN_SECONDS _TAB_EDGES_PX _TABS_MARGIN_PX _TITLE_BAR_PX _WAIT_ARC_PX _WAIT_ARC_MS _WAIT_ARC_STEP_DEGREES "
         "_WAIT_TICK_MS _WAIT_GAP_PX _HAND_BACK_MS _SPANNED",
         "hover: _BOX_SLACK_PX _NUDGE _ONE_DAY_SLACK _BOX_PAD_PX _LINE_GAP_PX", "http: _STRAY_COPY_SECONDS REFUSALS _ANSWERED_POLL_SECONDS",
-        "options: _EUROPEANS_A_ROW _OTHERS_A_ROW _HELP_COLUMN _HELP_MIN_GAP", "rates: _PERIOD_END_MARGIN", "refresh: _POLL_MS",
+        "options: _EUROPEANS_A_ROW _MORE_EUROPEANS_A_ROW _OTHERS_A_ROW _HELP_COLUMN _HELP_MIN_GAP", "rates: _PERIOD_END_MARGIN", "refresh: _POLL_MS",
         "regression: _AREA_POINTS_AT_ONCE _FITS_KEPT _ZORDER", "wait: _CHART_CONSTANT_SECONDS _STOP_SECONDS _SUMMARY_EVERY_SECONDS",
         "web: _TURN_POLL_SECONDS _LINE_POLL_SECONDS _STEP_ASIDE_SECONDS _OTHERS_TICK_SECONDS STREAMLIT_SIDEBAR_WIDEST_PX "
         "STREAMLIT_SIDEBAR_WIDEST_SHARE",

@@ -90,6 +90,12 @@ Each breaks where either term has no figure: every one in 2005-04 to 2008-03 and
 
 10y–2y was highest at 2.37 points on 1996-01-29 and lowest at -1.79 on 1990-01-22; it was below zero from the end of 1988 to the beginning of 1993, and again for much of 2023 and 2024. There are no quotes during the day for Switzerland.
 
+## Sweden
+
+10y–2y ticked at the start; 10y–3m, 2y–3m, 5y–2y and 10y–5y offered. The Riksbank's daily yields from January 1987. 10y–2y stood at 0.32 points on 2026-12-23, 10y–3m at 0.67.
+
+10y–2y was highest at 2.85 points on 2009-12-04 and lowest at -2.98 on 1992-09-09; it was below zero from the end of 1988 to the end of 1992, for some months of 2008, and from the summer of 2022 to the autumn of 2024. ⚠ 10y–3m fell to -23.3 points on 1992-09-16, when the 3-month bill stood at 35% ([Sweden](?help=sweden)).
+
 ## How the program keeps these figures
 
 Each source's figures are kept in the program as the source published them. A job on GitHub asks every live source each day and adds the new figures; a revision of older ones waits for review before it is taken. When a chart is drawn, the program takes only the newest figures from each source and draws the older ones from what it holds: those from 24 months before the last figure it holds where the source revises its figures (GDP, debt, interest, population and the mortgage rates from surveys), from two months before where it doesn't (the yields, and the rates that are set or traded). If a source doesn't answer, the chart is drawn from what the program holds, with a warning naming the source and its last date. Statistics Canada is checked once a day: on a day it doesn't answer, it is asked nothing more until the next day in Ottawa, and where another source publishes the same figures (the consumer price index at the Bank of Canada, GDP in the IMF's copy at FRED, interest, consolidated and federal, at the IMF itself), that source's newer figures follow Statistics Canada's last, and the warning names them. The sources that have stopped (Statistics Canada's old tables, Historical Statistics of Canada, the Bank of Canada's historical tables, the Bank of England's dataset, and the series the Federal Reserve, the Bundesbank and the ECB no longer update) are kept as they were last published, and asked nothing.

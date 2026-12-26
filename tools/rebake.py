@@ -97,6 +97,7 @@ from ratesplot.bake import (  # noqa: E402
     bake_bcb_history,
     bake_tesouro_history,
     bake_snb_history,
+    bake_riksbank_history,
     bake_bis_history,
     bake_ssb_history,
     bake_statbank_history,
@@ -148,6 +149,8 @@ LIVE_BAKES = {
     # The Swiss National Bank's portal and feed (batch 14.3): which edition of its four cubes is out, a cube's figures only where
     # it is a new one, and the feed's newest days; no drawing asks it.
     "snb": ("Swiss National Bank", bake_snb_history),
+    # Sweden (batch 14.3): asked here alone, thirteen seconds between two requests (``se_data``).
+    "riksbank": ("Riksbank", bake_riksbank_history),
     # Australia (batch 14.3): the Reserve Bank's tables, the ABS's data API and its spreadsheets; the Reserve
     # Bank's old .xls history (rbahist) no longer changes and is not baked here.
     "rba": ("Reserve Bank of Australia", bake_rba_history),

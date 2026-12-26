@@ -190,6 +190,8 @@ _STARTING_ASKED = {
     "br": {"api.bcb.gov.br": 2, "api.imf.org": 1, GITHUB_RAW_HOST: 1},
     # Switzerland's (batch 14.3): its consumer prices, and the daily job's newest 10-year yield and policy rate on GitHub.
     "ch": {"api.imf.org": 1, GITHUB_RAW_HOST: 2},
+    # Sweden's (batch 14.3): its consumer prices from Eurostat, and the daily job's newest 10-year yield and policy rate on GitHub.
+    "se": {"ec.europa.eu": 1, GITHUB_RAW_HOST: 2},
     # Each metal's price since the bake (54.14), and the exchange rates of the three nations ticked at first.
     "xau": {"api.frankfurter.dev": 1, "fred.stlouisfed.org": 2, "www.bankofcanada.ca": 1},
     "xag": {"api.frankfurter.dev": 1, "fred.stlouisfed.org": 2, "www.bankofcanada.ca": 1},

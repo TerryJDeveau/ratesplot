@@ -125,6 +125,10 @@ The sources, measured 2026-11-11 from Buddug (the batch's measurement note):
 * Norway (batch 14.3, decision 215): the same datasets for geo NO, in
   kroner, ``bop_c6_q`` from 2012-Q1, both pairs; ``bop_c6_m`` holds
   neither (measured 2026-12-15), as the Netherlands' and Ireland's.
+* Sweden (batch 14.3): the same datasets for geo SE, in kronor, ``bop_c6_q``
+  from 1992-Q1, both pairs; ``bop_c6_m`` from 2008-01 is not read, the
+  current account's three months standing up to 2.3 % off their quarter
+  (measured 2026-12-26).
 * Japan (batch 14.3, decision 188): the Bank of Japan's BP01, BPM6, monthly
   from 1996-01, 100 million yen, not seasonally adjusted: credits the goods
   exports, services credit, primary and secondary income credit; debits the
@@ -212,7 +216,7 @@ from .us_data import fred_series
 
 # The nations whose balance of payments is drawn (batch 23's stages): a chart
 # of another prints a note and draws none.
-PAYMENTS_NATIONS = ("us", "cdn", "uk", "de", "fr", "pt", "it", "es", "nl", "jp", "au", "fi", "ie", "dk", "no", "kr", "in", "cn", "mx", "za", "br", "ch")
+PAYMENTS_NATIONS = ("us", "cdn", "uk", "de", "fr", "pt", "it", "es", "nl", "jp", "au", "fi", "ie", "dk", "no", "kr", "in", "cn", "mx", "za", "br", "ch", "se")
 
 # FRED's BEA series, BPM6, from 1999-Q1, millions of dollars a quarter,
 # seasonally adjusted: (credits, debits) of each pair.
@@ -266,6 +270,7 @@ EURO_PAYMENTS_EARLIEST = {
     "fr": pd.Timestamp("1999-01-01"), "pt": pd.Timestamp("1996-01-01"), "it": pd.Timestamp("1995-01-01"),
     "es": pd.Timestamp("1993-01-01"), "nl": pd.Timestamp("2003-04-01"), "fi": pd.Timestamp("1995-01-01"),
     "ie": pd.Timestamp("2002-01-01"), "dk": pd.Timestamp("2005-01-01"), "no": pd.Timestamp("2012-01-01"),
+    "se": pd.Timestamp("1992-01-01"),
 }
 _MONTHS_IN_A_QUARTER = 3
 
@@ -374,7 +379,7 @@ def _de_months(item: str) -> tuple[pd.Series, pd.Series]:
 
 
 def _euro_quarters(nation: EuroNation, item: str) -> tuple[pd.Series, pd.Series]:
-    """A euro-area nation's, Denmark's or Norway's credits and debits of pair ``item``, each a quarter's flow in its own currency, dated by its last day: Eurostat's quarters, then its months' whole quarters (the module's docstring)."""
+    """A euro-area nation's, Denmark's, Norway's or Sweden's credits and debits of pair ``item``, each a quarter's flow in its own currency, dated by its last day: Eurostat's quarters, then its months' whole quarters (the module's docstring)."""
     sides = []
     for flow in EURO_PAYMENTS_FLOWS:
         quarters = eurostat_series("bop_c6_q", geo=nation.geo, bop_item=EURO_PAYMENTS_ITEMS[item], stk_flow=flow)

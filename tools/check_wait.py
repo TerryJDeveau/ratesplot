@@ -82,7 +82,7 @@ def check_figures(check) -> None:
     check("starting: a chart at the default size", figures.chart_seconds(DEFAULT_CANVAS_PX[0] * DEFAULT_CANVAS_PX[1]) == wait.STARTING_CHART_SECONDS)
     check("a larger chart takes longer, a smaller less, not in proportion",
           figures.chart_seconds(800 * 600) < figures.chart == 1.0 < figures.chart_seconds(4096 * 3072) < 4 * figures.chart)
-    check("every nation has its starting requests", set(figures.asked) == {"cdn", "us", "uk", "de", "fr", "pt", "it", "es", "nl", "jp", "au", "fi", "ie", "dk", "no", "kr", "in", "cn", "mx", "za", "br", "ch", "xau", "xag"}, sorted(figures.asked))
+    check("every nation has its starting requests", set(figures.asked) == {"cdn", "us", "uk", "de", "fr", "pt", "it", "es", "nl", "jp", "au", "fi", "ie", "dk", "no", "kr", "in", "cn", "mx", "za", "br", "ch", "se", "xau", "xag"}, sorted(figures.asked))
     check("every host a starting request names has its starting figure (53.1)",
           {host for hosts in wait._STARTING_ASKED.values() for host in hosts} <= set(wait._STARTING_HOST_SECONDS))
     expected = figures.expected_requests(["uk"])

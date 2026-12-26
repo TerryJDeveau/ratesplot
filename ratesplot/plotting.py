@@ -105,6 +105,7 @@ from .config import (
     ZA,
     BR,
     CH,
+    SE,
     NOMINAL_YIELD_TERMS,
 
     PRICE_INDEX_ADJUSTED_LABEL,
@@ -262,6 +263,7 @@ from .euro_data import (
     ITALY,
     NETHERLANDS,
     NORWAY,
+    SWEDEN,
     PORTUGAL,
     SPAIN,
     EuroNation,
@@ -628,6 +630,8 @@ add_za_yield_lines = partial(add_euro_yield_lines, key="za")
 add_br_yield_lines = partial(add_euro_yield_lines, key="br")
 # Switzerland (batch 14.3): the 10-year's months before 1988 as steps, then the days of every term.
 add_ch_yield_lines = partial(add_euro_yield_lines, key="ch")
+# Sweden (batch 14.3): daily throughout, its four weeks without a figure in 1990 a break.
+add_se_yield_lines = partial(add_euro_yield_lines, key="se")
 
 
 def add_stepped_yield_lines(
@@ -2345,7 +2349,7 @@ def prepare_de(config: PlotConfig) -> tuple[pd.DataFrame, pd.DataFrame, list[Rat
 def _euro_preparer(
     nation: EuroNation, metadata: CountryMetadata
 ) -> Callable[[PlotConfig], tuple[pd.DataFrame, pd.DataFrame, list[RateCurve]]]:
-    """Return the preparation of a euro-area nation's chart, or Denmark's or Norway's (batch 14.3, ``euro_data``), named ``prepare_KEY``.
+    """Return the preparation of a euro-area nation's chart, or Denmark's, Norway's or Sweden's (batch 14.3, ``euro_data``), named ``prepare_KEY``.
 
     As ``prepare_de``: date-indexed yields (each monthly term's last date
     recorded in ``attrs[de_data.YIELD_HISTORY_ATTR]``; Portugal's daily since
@@ -2402,6 +2406,7 @@ prepare_fi = _euro_preparer(FINLAND, FI)
 prepare_ie = _euro_preparer(IRELAND, IE)
 prepare_dk = _euro_preparer(DENMARK, DK)
 prepare_no = _euro_preparer(NORWAY, NO)
+prepare_se = _euro_preparer(SWEDEN, SE)
 
 
 @_with_chart_end
@@ -2742,7 +2747,7 @@ class Country:
 
 # In drawing order (Canadian, then U.S., then the UK's, Germany's, France's, Portugal's, Italy's, Spain's, the
 # Netherlands', Japan's, Australia's, Finland's, Ireland's, Denmark's, Norway's, South Korea's, India's, China's,
-# Mexico's, South Africa's, Brazil's and Switzerland's), as the command line always has.
+# Mexico's, South Africa's, Brazil's, Switzerland's and Sweden's), as the command line always has.
 COUNTRIES: tuple[Country, ...] = (
     Country("cdn", "show_cdn", CDN, prepare_cdn, add_canadian_yield_lines),
     Country("us", "show_us", US, prepare_us, add_us_yield_lines),
@@ -2766,6 +2771,7 @@ COUNTRIES: tuple[Country, ...] = (
     Country("za", "show_za", ZA, prepare_za, add_za_yield_lines),
     Country("br", "show_br", BR, prepare_br, add_br_yield_lines),
     Country("ch", "show_ch", CH, prepare_ch, add_ch_yield_lines),
+    Country("se", "show_se", SE, prepare_se, add_se_yield_lines),
     # Gold and silver (54.14), last: drawn while --fx is on (``PlotConfig.draws``).
     Country("xau", "draws_xau", XAU, partial(prepare_metal, key="xau"), add_metal_yield_lines),
     Country("xag", "draws_xag", XAG, partial(prepare_metal, key="xag"), add_metal_yield_lines),
@@ -3309,5 +3315,6 @@ run_mx = partial(run_euro_nation, "mx")
 run_za = partial(run_euro_nation, "za")
 run_br = partial(run_euro_nation, "br")
 run_ch = partial(run_euro_nation, "ch")
+run_se = partial(run_euro_nation, "se")
 run_xau = partial(run_euro_nation, "xau")  # gold's and silver's (54.14), the same way
 run_xag = partial(run_euro_nation, "xag")
