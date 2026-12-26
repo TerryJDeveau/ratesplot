@@ -1760,7 +1760,7 @@ MORTGAGE_TERMS = {
     # Switzerland's (batch 14.3): the rate the banks publish for a loan at a variable rate, their mean, from 1980-01, none
     # missing, offered: it follows neither the policy rate nor the market closely.
     # Sweden's (batch 14.3): from 2005-08, none missing, its largest month-to-month change 1.66 points (2008-12), ticked at the
-    # start beside 1-5.
+    # start.
     "var": (("de", "fr", "pt", "it", "es", "nl", "fi", "ie", "dk", "no", "ch", "se"), "1y"),
     # India (batch 14.3, decision 264): the scheduled commercial banks' weighted average rate on fresh rupee loans
     # sanctioned for housing, whatever period it is fixed for (most float), from 2020-04, none missing. A colour of its own.
@@ -2470,13 +2470,13 @@ NATIONS: tuple[Nation, ...] = (
     # the Riksbank's as the daily job bakes them (ratesplot.se_data), the rest on the euro nations' code (ratesplot.euro_data);
     # named by --nations:se (or swe), a value for it alone "--swe:max:8", never "--se:", which would spell --settings. Daily
     # yields from 1983 (bills) and 1985 (bonds), none over ten years; its variable mortgage rate, what nearly all take, ticked at
-    # the start with the band next to it.
+    # the start.
     Nation(
         "se", "Sweden", ("se", "swe"), _with_less_later("1m", "3m", "6m", "2y", "5y", "7y", "10y", "t5", "t7", "t10"), "Swedish",
         shown_by_default=False, list_only_codes=("se",), market_timezone="Europe/Stockholm", currency="SEK", overnight_rate="SWESTR",
         level_boxes=(("f", "Central"), ("m", "Local")),
         own_defaults=(
-            ("mortgage_terms", ("var", "1-5")),
+            ("mortgage_terms", ("var",)),
         ),
     ),
     # Gold and silver (54.13, 54.14; Terry, 2026-12-17 and 18), last: no nation (``Nation.metal``), named by ISO 4217's

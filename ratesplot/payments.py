@@ -127,7 +127,7 @@ The sources, measured 2026-11-11 from Buddug (the batch's measurement note):
   neither (measured 2026-12-15), as the Netherlands' and Ireland's.
 * Sweden (batch 14.3): the same datasets for geo SE, in kronor, ``bop_c6_q``
   from 1992-Q1, both pairs; ``bop_c6_m`` from 2008-01 is not read, the
-  current account's three months standing up to 2 % off their quarter
+  current account's three months standing up to 2.3 % off their quarter
   (measured 2026-12-26).
 * Japan (batch 14.3, decision 188): the Bank of Japan's BP01, BPM6, monthly
   from 1996-01, 100 million yen, not seasonally adjusted: credits the goods

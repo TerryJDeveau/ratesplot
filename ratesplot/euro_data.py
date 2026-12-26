@@ -552,9 +552,9 @@ NORWAY = EuroNation(
 # Sweden (batch 14.3), of the European Union but not the euro area: its amounts in kronor, its yields and its policy and
 # overnight rates the Riksbank's (``se_data``), the rest Eurostat's, the ECB's, the IMF's and FRED's. Measured 2026-12-26
 # (``G:\Research\Claude\ratesplot_s143_sweden\survey.md``). Debt from 1995 (the ECB's year ends, Eurostat's quarters from
-# 1996-Q1), equal to the BIS's in all 122 quarters; the two levels' add up to 2.7% more than the whole in 2026-Q2, what they
-# owe each other in them. Interest from 1995-Q1, its quarters the yearly accounts' exactly, the levels' too. GDP from 1993-Q1,
-# before it the IMF's by the year from 1980, equal to Eurostat's sums from 1993; the population from 1993. No state level
+# 1996-Q1), equal to the BIS's in all 122 quarters; the two levels' add up to 1.5% more than the whole in 2026-Q2 and to
+# 17 to 23% more until 2000, what they and the social security funds owe each other in them. Interest from 1995-Q1, its
+# quarters the yearly accounts' exactly, the levels' too. GDP from 1993-Q1, before it the IMF's by the year from 1980, equal to Eurostat's sums from 1993; the population from 1993. No state level
 # (S1312 empty). The national price index (``SWECPIALLMINMEI``) 1955-01 to 2025-03: in the 339 months both have a 12-month rise,
 # the harmonised index's runs above the national one's by 0.16 point on average, 3.62 apart at most (2009-10: mortgage interest
 # is in the national index alone, and in neither the harmonised one nor the Riksbank's own target index).

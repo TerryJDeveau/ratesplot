@@ -24,7 +24,8 @@ What is read of them:
   on average.
 * The policy rate (``policy_rates``), three rates in turn, each the Riksbank's main
   one in its day: the discount rate from 1907-11-11, the marginal rate from
-  1987-01-30, 500 % from 1992-09-17 to 09-20, and since 1994-06-01 the policy rate
+  1987-01-30, where its figures begin (it was the key rate from December 1985), 500 %
+  from 1992-09-17 to 09-20, and since 1994-06-01 the policy rate
   (the repo rate until 2022). The BIS's Swedish series is the same from 1946, on every day.
 * The overnight rate (``overnight_rates``): SWESTR, some 0.1 under the policy
   rate, but for the last banking day of each year: -2.97 % in 2021, -9.04 in 2022,

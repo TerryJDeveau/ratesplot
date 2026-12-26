@@ -435,8 +435,8 @@ EURO_STATE_LEVEL_READ: dict[str, tuple[dict[str, str], ...]] = {
 # of its months empty, measured 2026-11-23, its current account's from 2008-01; the Netherlands' both pairs, all 429
 # months of each empty, measured the same day, and Ireland's the same, measured 2026-12-10): not read, so that pair ends at its quarters
 # (``payments._with_eurostat_months``).
-# Sweden's are there, from 2008-01, but its current account's three months stand up to 2 % off their quarter, in every quarter
-# (measured 2026-12-26), so neither pair's are read.
+# Sweden's are there, from 2008-01, but its current account's three months stand up to 2.3 % off their quarter, the debits' 2.1 %
+# in 2026-Q2 (measured 2026-12-26), so neither pair's are read.
 EURO_MONTHS_MISSING = {"ES": ("GS",), "NL": ("CA", "GS"), "IE": ("CA", "GS"), "NO": ("CA", "GS"), "SE": ("CA", "GS")}
 # The nations whose levels' interest is read by the quarter, not from the yearly accounts: Sweden's quarters have it from 1995-Q1
 # and add up to the years exactly (measured 2026-12-26; ``euro_data.EuroNation.levels_by_quarter``, checked alike).
