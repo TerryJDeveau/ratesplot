@@ -62,16 +62,16 @@ Canada (`ratesplot/data/boe/`, `ratesplot/data/boc/`, `ratesplot/data/fred/`, `r
 `ratesplot/data/tesouro/` (Tesouro Nacional (Tesouro Transparente), Open Database License, read by the daily job alone) and
 `ratesplot/data/bcb/` (Banco Central do Brasil, Open Database License; its debt and GDP by the bank's leave, the source named),
 whose tables stay under the ODbL whatever the program's own licence (the `LICENCE.txt` in each says so),
-`ratesplot/data/snb/` (Swiss National Bank, for non-commercial purposes, its `LICENCE.txt` says),
+`ratesplot/data/snb/` (Swiss National Bank, for non-commercial purposes, as its `LICENCE.txt` says, read by the daily job alone),
 `ratesplot/data/frankfurter/` (Frankfurter, gold and silver), `ratesplot/data/worldbank/` (the World Bank, the
 same), `ratesplot/data/usgs/` (the U.S. Geological Survey, old silver; no longer changes),
 one file per series): of each, a drawing asks the source only for the last
 two months, or the last 24 for a series that may be revised (the Bank of England's quoted mortgage
 rates, the Bank of Canada's brokers' variable rate, FRED's GDP, debt, interest, population and
 mortgage rates, the ECB's mortgage rates, and every Eurostat, ONS and Statistics
-Canada series: Germany's, the UK's and Canada's debt, interest, GDP and population). Of the Brazilian
-Treasury's file, 14.8 MB and newest day first, it asks for the first 64 KB, some fifteen days; of the Swiss National Bank's
-tables, which edition of each is out, and for a table only where that is a new one. The ECB is slow
+Canada series: Germany's, the UK's and Canada's debt, interest, GDP and population). Two sources the daily job
+alone asks: of the Brazilian Treasury's file, 14.8 MB and newest day first, for the first 64 KB, some fifteen days; of the
+Swiss National Bank's tables, which edition of each is out, and for a table only where that is a new one. The ECB is slow
 to answer on some days (in December 2026, up to a minute a request, or not at all), so it is asked
 as little as may be: all its nations' mortgage rates in one request, and only once a month newer
 than those built in can be out (it publishes a month's about five weeks after the month ends); its
