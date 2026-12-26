@@ -117,6 +117,7 @@ DEFAULT_CASES = (
     "za_rates",  # the Treasury's, and its prime lending rate, which the program works out
     "br_rates",  # Brazil's Treasury's and its central bank's, with their licence (batch 14.3)
     "br_debts_r",  # the central bank's debt, without it
+    "ch_rates",  # the Swiss National Bank's, named (batch 14.3)
     "cmp_cpi_nl",  # the price indexes compared, rebased where the Netherlands' begins, after Start
 )
 # The comparison chart under its own -r, -p and --constant (batch 51.2), and the unit its amounts are exported in.
@@ -212,6 +213,7 @@ def check_chart(check, label: str, figure, config, key: str) -> None:
               else "; with figures of the National Treasury, Republic of South Africa; the prime lending rate from 2001-09-05 worked out as the policy rate plus 3.50 points",
         "br": "; with figures of Tesouro Nacional (Tesouro Transparente), Open Database License and Banco Central do Brasil, Open Database License" if "Selic Target" in data.names
               else "; with figures of Banco Central do Brasil",
+        "ch": "; with figures of the Swiss National Bank",
     }.get(key, "")
     check(f"{label}: the second row: the subtitle drawn, then the version", rows[1] == [f"{subtitle}; {version_text()}"], rows[1])
     plain = export.chart_data(figure, replace(config, version=False), key)
@@ -465,6 +467,17 @@ def check_acknowledged(check) -> None:
     check("br: its central bank's rates, debt and GDP together: the bank named once", found == f"with figures of {bank}", found)
     for measure, name, wanted in (("10y", "Brazil", treasury), ("policy", "Brazil", bank), ("mortgage", "Brazil (new loans)", bank), ("debt", "Brazil", ""), ("inflation", "Brazil", "")):
         compared("br", measure, name, f"with figures of {wanted}" if wanted else "")
+    # Switzerland's (batch 14.3): the Swiss National Bank for its yields, rates and balance of payments, for nothing else.
+    bank = "the Swiss National Bank"
+    for names, axis, wanted in ((["10-Year Yield"], rates, bank), (["10-Year Yield Less Later Inflation"], rates, bank), (["10Y\u22122Y Yield Spread"], rates, bank),
+                                (["SNB Discount Rate, Middle of the Target Range from 2000-01, SNB Policy Rate from 2019-06"], rates, bank), (["10-Year Mortgage (published rates, avg.)"], rates, bank),
+                                (["TTM Current Account Credits", "TTM Current Account Debits"], amounts, bank), (["TTM Exports / TTM GDP"], amounts, bank), (["TTM Current Account Balance"], amounts, bank),
+                                (["Inflation (CPI, 12-month \u0394%)"], rates, ""), (["Swiss General Government Debt", "TTM Nominal GDP", "TTM Interest Payable", "Federal Swiss Public Debt"], amounts, "")):
+        found = export._acknowledged([(name, axis) for name in names], cli.parse_args(["--no-gui", "--na:ch"]), "ch")
+        check(f"ch: the chart of {', '.join(names)}: {'acknowledged' if wanted else 'nothing to say'}", found == (f"with figures of {wanted}" if wanted else ""), found)
+    for measure, name, wanted in (("10y", "Switzerland", bank), ("policy", "Switzerland", bank), ("mortgage", "Switzerland (10-year fixed, published)", bank), ("current", "Switzerland", bank),
+                                  ("trade", "Switzerland", bank), ("debt", "Switzerland", ""), ("inflation", "Switzerland", ""), ("gdp", "Switzerland", "")):
+        compared("ch", measure, name, f"with figures of {wanted}" if wanted else "")
     # The peso's rate before FRED's first day is Banco de México's too, on any nation's chart.
     for start, wanted in (("1980", banxico), ("2000", "")):
         found = export._acknowledged([("MXN per USD", amounts), ("CAD per USD", amounts)], cli.parse_args(["--no-gui", "--na:us,mx", "--fx", f"-s:{start}"]), "us")

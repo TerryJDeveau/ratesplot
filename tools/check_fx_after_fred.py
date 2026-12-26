@@ -20,7 +20,8 @@ say today:
   271), its FXCNYCAD, the peso (batch 14.3), its FXMXNCAD, and before FRED's first day of it Banco de México's rate, from the
   program's own files, and the rand (batch 14.3), its FXZARCAD, before FRED's first day of it the OECD's monthly mean and
   before that sterling's, the two within 1 % in every month from 1957 to the rand's first;
-  the real (batch 14.3), its FXBRLCAD, and nothing before FRED's first day of it, 1995-01-02;
+  the real (batch 14.3), its FXBRLCAD, and nothing before FRED's first day of it, 1995-01-02, and the Swiss franc, its
+  FXCHFCAD, and nothing before 1971-01-04;
 * Valet failing: FRED's rates, and its warning written once in a drawing however often a rate is asked.
 
     python tools/check_fx_after_fred.py
@@ -57,11 +58,11 @@ def check(name: str, ok: bool, detail: object = "") -> None:
 
 
 # FRED's daily rates to Monday 2026-11-23, made up: CAD 1.40, USD per EUR 1.10, USD per GBP 1.30, JPY 150,
-# USD per AUD 0.65, DKK 6.80 (7.48 per euro) but for one odd day, NOK 10.0, KRW 1350, INR 92, CNY 6.7, MXN 20, ZAR 18, BRL 5.5, each the same every business day.
+# USD per AUD 0.65, DKK 6.80 (7.48 per euro) but for one odd day, NOK 10.0, KRW 1350, INR 92, CNY 6.7, MXN 20, ZAR 18, BRL 5.5, CHF 0.80, each the same every business day.
 FRED_DAYS = pd.bdate_range("2026-11-02", "2026-11-23")
 FRED_LAST = FRED_DAYS[-1]
 FRED_VALUES = {"DEXCAUS": 1.40, "DEXUSEU": 1.10, "DEXUSUK": 1.30, "DEXJPUS": 150.0, "DEXUSAL": 0.65, "EXGEUS": 2.0, "DEXDNUS": 6.80, "DEXNOUS": 10.0,
-               "DEXKOUS": 1350.0, "DEXINUS": 92.0, "DEXCHUS": 6.7, "DEXMXUS": 20.0, "DEXSFUS": 18.0, "DEXBZUS": 5.5}
+               "DEXKOUS": 1350.0, "DEXINUS": 92.0, "DEXCHUS": 6.7, "DEXMXUS": 20.0, "DEXSFUS": 18.0, "DEXBZUS": 5.5, "DEXSZUS": 0.80}
 ODD_DAY, ODD_KRONE = FRED_DAYS[-3], 6.90
 
 
@@ -91,7 +92,7 @@ def fake_valet(group: str, start: str) -> pd.DataFrame:
     after = (VALET_DAYS > FRED_LAST).cumsum()
     frame = pd.DataFrame({
         "FXUSDCAD": [1.40 + 0.01 * n for n in after],
-        "FXEURCAD": 1.50, "FXGBPCAD": 1.80, "FXJPYCAD": 0.0095, "FXAUDCAD": 0.92, "FXNOKCAD": 0.135, "FXKRWCAD": 0.001074, "FXINRCAD": 0.01548, "FXCNYCAD": 0.2130, "FXMXNCAD": 0.0721, "FXZARCAD": 0.0808, "FXBRLCAD": 0.2580,
+        "FXEURCAD": 1.50, "FXGBPCAD": 1.80, "FXJPYCAD": 0.0095, "FXAUDCAD": 0.92, "FXNOKCAD": 0.135, "FXKRWCAD": 0.001074, "FXINRCAD": 0.01548, "FXCNYCAD": 0.2130, "FXMXNCAD": 0.0721, "FXZARCAD": 0.0808, "FXBRLCAD": 0.2580, "FXCHFCAD": 1.7500,
     }, index=VALET_DAYS)
     return frame[frame.index >= pd.Timestamp(start)]
 
@@ -201,6 +202,14 @@ check("the real on a day FRED reaches: FRED's own", found is not None and found.
 first_real = fx.units_per_usd_history("BRL").index[0]
 found = fx.units_per_usd("BRL", first_real - pd.Timedelta(days=1))
 check("the real before FRED's first day of it: none", found is None, (f"{first_real:%Y-%m-%d}", found))
+# The Swiss franc (batch 14.3), the same.
+found = fx.units_per_usd("CHF", pd.Timestamp("2026-12-01"))
+check("the Swiss franc past FRED's last day: FXUSDCAD over FXCHFCAD", found is not None and abs(found.value - 1.46 / 1.75) < 1e-6
+      and found.dated == pd.Timestamp("2026-12-01") and found.source == "Bank of Canada FXUSDCAD over FXCHFCAD", found)
+found = fx.units_per_usd("CHF", pd.Timestamp("2026-11-20"))
+check("the Swiss franc on a day FRED reaches: FRED's own", found is not None and found.value == 0.80 and found.source == "FRED DEXSZUS", found)
+found = fx.units_per_usd("CHF", fx.units_per_usd_history("CHF").index[0] - pd.Timedelta(days=1))
+check("the Swiss franc before FRED's first day of it: none", found is None, found)
 
 # A Saturday right after FRED's last (a Monday here would be Valet's next day): none after it yet on a weekend before.
 saved = VALET_DAYS

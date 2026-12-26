@@ -57,6 +57,13 @@ Offline, in seconds:
   made-up ones; the file asked whole with no bake, its first bytes after, once
   for every term; its central bank's daily series in pieces of ten years, its
   target cut at today; an answer that is neither refused, the files kept;
+* the Swiss National Bank's portal and feed (``check_switzerland``, batch 14.3), on
+  the made-up answers of ``synthetic_sources``: a cube read as it is written, other
+  codes and dates without a figure left out; every cube asked whole with no file;
+  after that which edition is out alone, and a cube's figures where it is a new one,
+  the last two years of the daily ones; the feed's days added to its file; another
+  page refused, and a failure keeping its cube's files alone; SARON never read; no
+  file lacking its edition or the bank's name;
 * the Reserve Bank of India's bake (``bake.bake_rbi_history``, decision 264), on
   made-up pages: six requests a run at most, eight seconds between two, the rest
   left for the next run; each figure read where the Bank gives it, the budget's
@@ -117,7 +124,7 @@ sys.path.insert(0, str(ROOT))
 
 import add_south_african_interest  # noqa: E402
 import synthetic_sources  # noqa: E402  (Banco de México's answers made up; no matplotlib, which the daily job has not)
-from ratesplot import au_data, banxico_data, bcb_data, bake, tesouro_data, bake_asker, baked, bis_data, cdn_data, cn_data, config, de_data, dk_data, euro_data, http, imf_data, in_data, jp_data, latest, metals, mofcn_data, mx_data, no_data, payments, qpsd_data, rates, rbi_data, uk_data, us_data, za_data  # noqa: E402
+from ratesplot import au_data, banxico_data, bcb_data, bake, tesouro_data, bake_asker, baked, bis_data, cdn_data, ch_data, cn_data, config, de_data, dk_data, euro_data, http, imf_data, in_data, jp_data, latest, metals, mofcn_data, mx_data, no_data, payments, qpsd_data, rates, rbi_data, snb_data, uk_data, us_data, za_data  # noqa: E402
 from ratesplot.config import DATE_COLUMN  # noqa: E402
 
 RESULTS: list[bool] = []
@@ -161,6 +168,7 @@ def check_files() -> None:
         ("Banco de México", banxico_data.SIE_BAKED_SOURCE, bake.banxico_baked_codes()),
         ("Treasury of Brazil", tesouro_data.TESOURO_BAKED_SOURCE, bake.tesouro_baked_codes()),
         ("Central Bank of Brazil", bcb_data.BCB_BAKED_SOURCE, bake.bcb_baked_codes()),
+        ("Swiss National Bank", snb_data.SNB_BAKED_SOURCE, bake.snb_baked_codes()),
         ("Statistics Denmark", dk_data.STATBANK_BAKED_SOURCE, bake.statbank_baked_codes()),
         ("U.S. Treasury", latest.TREASURY_BAKED_SOURCE, bake.treasury_baked_codes()),
         ("BIS", bis_data.BIS_BAKED_SOURCE, bake.bis_baked_codes()),
@@ -1440,6 +1448,126 @@ def check_brazil(folder: Path) -> None:
         baked.forget_read_files()
 
 
+def check_switzerland(folder: Path) -> None:
+    """Batch 14.3: the Swiss National Bank's cubes and feed, read and baked from made-up answers in their own forms (``synthetic_sources.snb``)."""
+    def raised(run) -> str:
+        try:
+            run()
+        except Exception as exc:
+            return str(exc) or type(exc).__name__
+        return ""
+
+    def cube(name: str, *rows: str, columns: str = '"Date";"D0";"D1";"Value"') -> bytes:
+        return ("\ufeff" + "\r\n".join([f'"CubeId";"{name}"', '"PublishingDate";"2026-12-01 14:30"', "", columns, *rows]) + "\r\n").encode("utf-8")
+
+    small = snb_data.Cube("zikrepro", (("M",), ("MV", "10")), "1980-01", None, pd.DateOffset(months=3))
+    edition, read = snb_data.parse_cube(cube("zikrepro", '"1980-02";"M";"MV";"4.25"', '"1980-01";"M";"MV";"4"', '"1980-01";"M";"10";', '"1980-02";"M";"10";"-0.5"', '"1980-01";"05Q";"MV";"9"'), small)
+    check("the Swiss National Bank's cube: its edition, each series by its codes, a month by its first day, oldest first, a date without a figure and another code left out, a figure under nothing kept",
+          edition == "2026-12-01 14:30" and {code: list(values.items()) for code, values in read.items()} == {
+              "zikrepro.M.MV": [(pd.Timestamp("1980-01-01"), 4.0), (pd.Timestamp("1980-02-01"), 4.25)], "zikrepro.M.10": [(pd.Timestamp("1980-02-01"), -0.5)]}, (edition, read))
+    quarters = snb_data.Cube("bopcurrq", (("T0",), ("E",)), "1983-Q1", None, pd.DateOffset(months=5))
+    check("... a quarter by its last day, a day by itself", list(snb_data.parse_cube(cube("bopcurrq", '"1983-Q1";"T0";"E";"17207.61975808"'), quarters)[1]["bopcurrq.T0.E"].items())
+          == [(pd.Timestamp("1983-03-31"), 17207.61975808)]
+          and list(snb_data.parse_cube(cube("snbgwdzid", '"2026-12-18";"LZ";"0"', '"2026-12-18";"SARON";"0.41"', columns='"Date";"D0";"Value"'), snb_data.POLICY_RATE)[1]["snbgwdzid.LZ"].items())
+          == [(pd.Timestamp("2026-12-18"), 0.0)])
+    check("... another page, another cube, other columns, a series without a figure, a date twice: refused",
+          "expected the Swiss National Bank's cube" in raised(lambda: snb_data.parse_cube(b"<html>Wartung</html>", small))
+          and "expected the Swiss National Bank's cube" in raised(lambda: snb_data.parse_cube(cube("zikredlauf", '"1980-01";"M";"MV";"4"'), small))
+          and "columns" in raised(lambda: snb_data.parse_cube(cube("zikrepro", '"1980-01";"M";"4"', columns='"Date";"D0";"Value"'), small))
+          and "gives no figure of M.10" in raised(lambda: snb_data.parse_cube(cube("zikrepro", '"1980-01";"M";"MV";"4"'), small))
+          and "twice" in raised(lambda: snb_data.parse_cube(cube("zikrepro", '"1980-01";"M";"MV";"4"', '"1980-01";"M";"MV";"5"'), small)))
+    check("... the edition its lastUpdate names, as its figures' own line writes it", snb_data.parse_edition(b'{"editionDate":"20261201_1430","publicSinceDate":"20261201_1430"}') == "2026-12-01 14:30")
+    feed = synthetic_sources.snb("https://www.snb.ch/public/rss/en/interestRates")
+    days = snb_data.parse_feed(feed)
+    check("the bank's feed: its 10-year alone, by the day it is of, oldest first; SARON and the discount of 2023 in it passed over",
+          days.index.is_monotonic_increasing and days.index[-1] == pd.Timestamp("2026-07-15") and b"SARH" in feed and 0.41 not in days.to_list() and pd.Timestamp("2023-04-13") not in days.index, days.tail(2).to_dict())
+    check("... a feed without it, or with a day twice, refused", "gives no R10" in raised(lambda: snb_data.parse_feed(feed.replace(b"R10", b"R11")))
+          and "or twice" in raised(lambda: snb_data.parse_feed(feed.replace(b"2026-07-14", b"2026-07-15"))))
+    named = [name for name in (*snb_data.SNB_CODES, *(code for each in snb_data.CUBES for codes in each.dimensions for code in codes)) if "SAR" in name.upper()]
+    check("SARON among nothing asked for or read", not named and not list((baked.DATA_FOLDER / "snb").glob("*SAR*")), named)
+
+    asked: list[str] = []
+    fails: list[str] = []
+    editions: dict[str, str] = {}
+
+    def get(url: str, **_words) -> object:
+        asked.append(url.split("/cube/")[-1].replace("/data/csv/en?", " ").replace("/lastUpdate", " lastUpdate") if "/cube/" in url else "the feed")
+        if any(each in asked[-1] for each in fails):
+            raise requests.HTTPError("503 Server Error")
+        content = synthetic_sources.snb(url)
+        for old, new in editions.items():
+            content = content.replace(old.encode(), new.encode())
+        return type("Answer", (), {"content": content})
+
+    def run() -> dict[str, bake.SeriesBake]:
+        asked.clear()
+        baked.forget_read_files()
+        with contextlib.redirect_stdout(io.StringIO()):
+            made = bake.bake_snb_history(accept_withdrawn=True)
+        baked.forget_read_files()
+        return {result.code: result for result in made}
+
+    def files() -> dict[str, bytes]:
+        return {path.name: path.read_bytes() for path in (baked.DATA_FOLDER / "snb").glob("*.csv")}
+
+    kept = baked.DATA_FOLDER, snb_data.snb_get
+    try:
+        baked.DATA_FOLDER = folder / "switzerland_made_up"
+        snb_data.snb_get = get
+        made = run()
+        check("its bake with no file: each cube asked whole, once, from its first period, what is read of it alone, then the feed; no edition asked for", asked == [
+            "rendeiduebd dimSel=D0(CHF),D1(1J,2J,3J,5J,7J,10J,20J,30J)&fromDate=1988-01-01", "snbgwdzid dimSel=D0(LZ)&fromDate=2019-06-13",
+            "zikrepro dimSel=D0(M),D1(MV,20,30,50,10)&fromDate=1980-01", "bopcurrq dimSel=D0(T0,T4,T7,T9),D1(E,A)&fromDate=1983-Q1", "the feed"], asked)
+        check("... every series written, as the made-up cubes have it, each file naming the bank and, but the feed's, its edition", set(made) == set(bake.snb_baked_codes()) and all(result.written for result in made.values())
+              and all(baked.read_series("snb", code).round(6).equals(synthetic_sources.ch_series(code).round(6).rename(code).rename_axis("DATE")) for code in snb_data.CUBE_OF)
+              and all(b"Swiss National Bank" in text and (b"# Edition of 2026-0" in text) != (name.startswith("interestRates")) for name, text in files().items()),
+              [result.error for result in made.values() if result.error])
+        before = files()
+        made = run()
+        check("... its files there and no edition new: which is out asked of each cube, and the feed, nothing else; nothing changed",
+              asked == ["rendeiduebd lastUpdate", "snbgwdzid lastUpdate", "zikrepro lastUpdate", "bopcurrq lastUpdate", "the feed"] and files() == before
+              and not any(result.error or len(result.changes.added) for result in made.values()), asked)
+        for code in snb_data.CUBE_OF:  # the files as an edition before had them
+            values = baked.read_series("snb", code)
+            baked.write_series(baked.data_file("snb", code), values.iloc[:-3], "Edition of 2026-06-01 14:30, Zurich time")
+        baked.write_series(baked.data_file("snb", snb_data.FEED_CODE), pd.Series({pd.Timestamp("2026-06-24"): 1.111, pd.Timestamp("2026-06-25"): 9.0}).rename(snb_data.FEED_CODE), "a run before")
+        made = run()
+        yields_from = (synthetic_sources.ch_series("rendeiduebd.CHF.10J").index[-4] - pd.DateOffset(years=2)).strftime("%Y-%m-%d")
+        check("... a new edition of each: the daily cubes' last two years asked for, the others whole, and each file as the new edition has it",
+              [each for each in asked if each.startswith("rendeiduebd")] == ["rendeiduebd lastUpdate", f"rendeiduebd dimSel=D0(CHF),D1(1J,2J,3J,5J,7J,10J,20J,30J)&fromDate={yields_from}"]
+              and sum("fromDate=1980-01" in each or "fromDate=1983-Q1" in each for each in asked) == 2
+              and {name: text for name, text in files().items() if not name.startswith("interestRates")} == {name: text for name, text in before.items() if not name.startswith("interestRates")}
+              and {len(result.changes.added) for code, result in made.items() if code != snb_data.FEED_CODE} == {3}, asked)
+        found = baked.read_series("snb", snb_data.FEED_CODE)
+        check("... the feed's days put over its file's, the ones it no longer gives kept", found["2026-06-24"] == 1.111 and found["2026-06-25"] == days["2026-06-25"] and len(found) == len(days) + 1, found.head(3).to_dict())
+        before = files()
+        editions |= {"20260701_1430": "20260801_1430", "2026-07-01 14:30": "2026-08-01 14:30"}
+        fails += ["rendeiduebd dimSel", "the feed"]
+        made = run()
+        failed = {code for code, result in made.items() if result.error}
+        check("... a cube's figures and the feed not to be had: their series failed, their files kept, the others baked", failed == {*snb_data.YIELDS.codes, snb_data.FEED_CODE}
+              and all(files()[f"{code}.csv"] == before[f"{code}.csv"] for code in failed) and b"Edition of 2026-08-01" in files()["zikrepro.M.MV.csv"], sorted(failed))
+        kept_edition = snb_data.edition_held(snb_data.YIELDS), snb_data.edition_held(snb_data.MORTGAGES)
+        path = baked.data_file("snb", snb_data.MORTGAGES.codes[0])
+        path.write_text(path.read_text(encoding="utf-8").replace("2026-08-01", "2026-07-01"), encoding="utf-8")
+        check("... the edition held: a cube's files' own; none where they are not all of one, so that it is asked for again", kept_edition == ("2026-07-01 14:30", "2026-08-01 14:30") and snb_data.edition_held(snb_data.MORTGAGES) is None,
+              (kept_edition, snb_data.edition_held(snb_data.MORTGAGES)))
+    finally:
+        baked.DATA_FOLDER, snb_data.snb_get = kept
+        baked.forget_read_files()
+
+    gdp = baked.read_series("imf", ch_data.OLDER_GDP_KEY)
+    check("Switzerland's GDP by the year, the IMF's outlook: baked to 1994, none of its forecasts", gdp is not None and gdp.index[-1] == pd.Timestamp("1994-12-31") and len(gdp) == 15, None if gdp is None else gdp.index[-1])
+    drawn = baked.read_series("snb", "rendeiduebd.CHF.10J")
+    months = baked.read_series("fred", ch_data.OLDER_YIELD).dropna()
+    both = pd.concat([drawn.groupby(drawn.index.to_period("M")).last(), months.groupby(months.index.to_period("M")).last()], axis=1).dropna()
+    gap = (both.iloc[:, 0] - both.iloc[:, 1]).abs()
+    check("its 10-year: the bank's at each month's end and the OECD's months within 0.006 since 1988, so the join is of one series", len(gap) >= 467 and gap.max() <= 0.006, (len(gap), round(gap.max(), 4)))
+    policy, own = baked.read_series("bis", "WS_CBPOL.D.CH"), baked.read_series("snb", "snbgwdzid.LZ")
+    apart = (policy - own).dropna()
+    check("its policy rate: the BIS's and the bank's own equal on every day both have since 2019-06-13", len(apart) >= 1_961 and not apart.any(), (len(apart), apart[apart != 0].head(3).to_dict()))
+
+
 def main() -> int:
     check_files()
     check_stopped_declared()
@@ -1454,6 +1582,7 @@ def main() -> int:
         check_mofcn(Path(temporary))
         check_banxico(Path(temporary))
         check_brazil(Path(temporary))
+        check_switzerland(Path(temporary))
     check_report()
     passed = sum(RESULTS)
     print(f"[baked] {passed} of {len(RESULTS)} checks passed")

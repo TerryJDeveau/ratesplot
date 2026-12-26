@@ -117,7 +117,7 @@ import pandas as pd  # noqa: E402
 
 import synthetic_sources  # noqa: E402
 import temp_folders  # noqa: E402
-from ratesplot import banxico_data, baked, cdn_data, cli, cn_data, config, de_data, http, in_data, latest, mx_data, plotting, rates, us_data, wait  # noqa: E402
+from ratesplot import banxico_data, baked, cdn_data, cli, cn_data, config, de_data, http, in_data, latest, mx_data, plotting, rates, snb_data, us_data, wait  # noqa: E402
 
 RESULTS: list[bool] = []
 API_TEST_KEY = "test-key-5420"
@@ -802,6 +802,8 @@ def check_newest_bake(server: Server) -> None:
         ("mofcn", "YIELD.10Y"): (lambda: cn_data.mofcn_series("YIELD.10Y"), pd.Timedelta(days=2)),
         ("rbi", in_data.RBI_REPO_RATE): (lambda: in_data.rbi_series(in_data.RBI_REPO_RATE), pd.Timedelta(days=15)),
         ("rbi", in_data.RBI_HOUSING_LOANS): (lambda: in_data.rbi_series(in_data.RBI_HOUSING_LOANS), pd.Timedelta(days=95)),
+        ("snb", snb_data.FEED_CODE): (lambda: snb_data.snb_series(snb_data.FEED_CODE), pd.Timedelta(days=2)),
+        ("snb", "zikrepro.M.10"): (lambda: snb_data.snb_series("zikrepro.M.10"), pd.Timedelta(days=95)),
     }
     kept = baked.DATA_FOLDER
 
@@ -1121,6 +1123,36 @@ def check_mofcn_left_alone() -> None:
                 ("2-Year yield", "10-Year yield", "Chinese official debt", "interest on local governments' special debt", "debt (level f)", "debt (level m)", "interest (level m)"))
 
 
+def check_snb_left_alone() -> None:
+    """The Swiss National Bank's portal and feed are asked by the bake alone (batch 14.3), its help asking that its data not be polled."""
+    _left_alone("the Swiss National Bank", {"snb_get", "SNB_SESSION", "SNB_CUBE_URL", "SNB_RATES_FEED_URL", "cube_download", "feed_download", "edition_out"}, {"config.py", "http.py", "snb_data.py"},
+                ("snb.ch",), "ch", ["--no-gui", "--na:ch", "-s:1980", "--y:1,2,3,5,7,10,20,30,i5,i10", "--sp:10-2", "--policy:target,market", "--mo:var,2f,3f,5f,10f", "--inflation",
+                                    "--debt", "--gdp", "--interest", "--pay", "-p"], "--debt:fpm",
+                ("snb",), "the Swiss National Bank is not asked", ("1-Year yield", "10-Year yield", "30-Year yield", "policy rate", "10-Year Mortgage", "Variable-Rate Mortgage", "balance of payments is unavailable"))
+
+
+def check_switzerland_together() -> None:
+    """Batch 14.3: Switzerland's whole chart asks FRED its debt and population, Eurostat its GDP and interest, the IMF its prices; the Swiss National Bank, the BIS, the OECD's 10-year before 1988 and the IMF's older GDP, read from their bakes, nothing; its levels the IMF one request."""
+    def asked_for(*line: str) -> tuple[list[str], list[str], set[str], list[str]]:
+        asked: list[tuple] = []
+        kept = http._cached
+        try:
+            held: dict[tuple, object] = {}
+            http._cached = lambda key, download: held[key] if key in held else held.setdefault(key, (asked.append(key), synthetic_sources.synth(key))[1])
+            with contextlib.redirect_stdout(io.StringIO()):
+                plotting.prepare_ch(plotting.chart_config(plotting.resolve_start(cli.parse_args(["--no-gui", "--na:ch", "-s:1980", "--e:2026-09-01", *line])), "ch"))
+        finally:
+            http._cached = kept
+        return (sorted(re.search(r"/data/IMF\.\w+,(\w+)/", key[1])[1] for key in asked if "api.imf.org" in str(key[1])), sorted(str(key[1]).rsplit("/", 1)[1] for key in asked if "ec.europa.eu" in str(key[1])),
+                {key[1] for key in asked if key[0] == "fred"}, sorted({str(key[1]).split("/")[2] for key in asked if key[0] != "fred"} - {"raw.githubusercontent.com"}))
+
+    imf, eurostat, of_fred, hosts = asked_for("--y:1,2,3,5,7,10,20,30,i5,i10", "--sp", "--policy:target,market", "--mo:var,2f,3f,5f,10f", "--inflation", "--cpi", "--debt", "--gdp", "--interest", "--pay", "-p")
+    check("Switzerland's whole chart: the IMF its prices alone, Eurostat its GDP and interest, FRED its debt and population, no other host asked",
+          imf == ["CPI"] and eurostat == ["gov_10q_ggnfa", "namq_10_gdp"] and of_fred == {"QCHGANXDCA", "POPTOTCHA647NWDB"} and hosts == ["api.imf.org", "ec.europa.eu"], (imf, eurostat, sorted(of_fred), hosts))
+    imf, eurostat, of_fred, hosts = asked_for("--no-yield", "--d:fpm", "--interest", "--gdp")
+    check("... its three levels: the debts one request of the IMF's, the interest one of Eurostat's", imf == ["GFS_BS"] and eurostat == ["gov_10q_ggnfa", "namq_10_gdp"] and not of_fred, (imf, eurostat, sorted(of_fred)))
+
+
 def check_south_africa_together() -> None:
     """Batch 14.3: South Africa's whole chart asks the IMF once a dataflow, its three rates in one request, the BIS once a series, and the World Bank and its National Treasury nothing; its older GDP and the rand's monthly averages, read from their bakes, nothing of FRED."""
     asked: list[tuple] = []
@@ -1260,7 +1292,7 @@ def main() -> int:
         "challenged": lambda: check_challenged_apart(server), "spans": check_spans,
         "left": lambda: check_left_behind(server), "held": lambda: check_held(server),
         "rbi": check_rbi_left_alone, "mofcn": check_mofcn_left_alone, "south_africa": check_south_africa_together,
-        "first_bytes": lambda: check_first_bytes(server), "brazil": check_brazil_together,
+        "first_bytes": lambda: check_first_bytes(server), "brazil": check_brazil_together, "snb": check_snb_left_alone, "switzerland": check_switzerland_together,
     }
     asked_for = next((each.split("=", 1)[1].split(",") for each in sys.argv[1:] if each.startswith("--only=")), list(groups))
     for name in asked_for:

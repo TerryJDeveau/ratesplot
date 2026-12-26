@@ -159,7 +159,7 @@ def check_euro_prices() -> None:
     check("the two meet without a step: the join's rise is Germany's own", abs(joined) < 1e-12, joined)
     with chart_ending(END):
         first = {code: silently(lambda: prices.currency_prices(code))[0].index[0] for code in dict.fromkeys(nation.currency for nation in TRUE_NATIONS)}
-    check("every currency drawn has prices", len(first) == 14 and first["USD"] == DAY("1913-01-01") and first["CNY"] == DAY("1986-01-01"),
+    check("every currency drawn has prices", len(first) == 15 and first["USD"] == DAY("1913-01-01") and first["CNY"] == DAY("1986-01-01"),
           {code: f"{day:%Y-%m}" for code, day in first.items()})
     with mock.patch.object(prices, "newest_bake", return_value=None):
         try:

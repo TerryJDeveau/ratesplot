@@ -39,13 +39,13 @@ from ratesplot.uk_archive_data import EMBEDDED_UK_POPULATION_HISTORY  # noqa: E4
 ALL = ",".join(nation.codes[0] for nation in TRUE_NATIONS)
 # Another source's land area for today's territory, in km²: Eurostat's reg_area3 (L0008) for Europe's, 2024 or its last;
 # the 2021 Census, the 2010 State Area Measurements; for Japan and Australia their total areas less inland water by
-# the World Factbook 2023 (364,485 and 7,682,300), and South Korea's, India's, China's, Mexico's, South Africa's and Brazil's by the same (99,720 less 2,800;
+# the World Factbook 2023 (364,485 and 7,682,300), and South Korea's, India's, China's, Mexico's, South Africa's, Brazil's and Switzerland's by the same (99,720 less 2,800;
 # 3,287,263 less 314,070, the area India claims, as the FAO's is; 9,596,960 less 270,550;
-# 1,964,375 less 20,430; 1,219,090 less 4,620; 8,515,770 less 157,630).
+# 1,964,375 less 20,430; 1,219,090 less 4,620; 8,515,770 less 157,630; 41,277 less 1,280).
 ELSEWHERE = {
     "cdn": 8_788_702.8, "us": 9_147_593, "uk": 242_751, "de": 353_260, "fr": 633_886, "pt": 90_977, "it": 297_823, "es": 502_654,
     "nl": 33_984, "jp": 364_485, "au": 7_682_300, "fi": 303_109, "ie": 68_655, "dk": 41_987, "no": 304_041,
-    "kr": 96_920, "in": 2_973_193, "cn": 9_326_410, "mx": 1_943_945, "za": 1_214_470, "br": 8_358_140,
+    "kr": 96_920, "in": 2_973_193, "cn": 9_326_410, "mx": 1_943_945, "za": 1_214_470, "br": 8_358_140, "ch": 39_997,
 }
 # How far one may lie from the other: Denmark's is the widest, 4.7 % (the FAO's 40,000 against Eurostat's 41,987).
 NEAR = 0.05

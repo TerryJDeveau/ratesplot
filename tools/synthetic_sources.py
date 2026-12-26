@@ -169,6 +169,9 @@ _GROWTH = {  # id -> (start, freq, first, last), FRED's units
     # Brazil's debt (the BIS's, billions of reais) and population (batch 14.3).
     "QBRGANXDCA": ("1998-01-01", "QS", 398.0, 12_633.0),
     "POPTOTBRA647NWDB": ("1960-01-01", "YS", 72_388_000.0, 212_812_000.0),
+    # Switzerland's debt (the BIS's, billions of francs) and population (batch 14.3).
+    "QCHGANXDCA": ("1990-10-01", "QS", 97.5, 205.6),
+    "POPTOTCHA647NWDB": ("1960-01-01", "YS", 5_327_800.0, 9_110_000.0),
 }
 _GROWTH_ENDS = {"INDGDPNQDSMEI": "2023-07-01", "ZAFGDPNQDSMEI": "2023-07-01"}  # the series that have stopped
 # The balance of payments (batch 23, ``ratesplot.payments``): id -> (start, end, first, last, sign), quarterly, FRED's
@@ -216,6 +219,7 @@ _FX = {
     "DEXSFUS": ("1980-01-02", "2026-09-30", "B", 0.8271, 17.7),
     "CCUSMA02ZAM618N": ("1957-01-01", "2026-09-01", "MS", 0.7143, 17.0),
     "DEXBZUS": ("1995-01-02", "2026-09-30", "B", 0.844, 5.4),  # the real (batch 14.3)
+    "DEXSZUS": ("1971-01-04", "2026-09-30", "B", 4.318, 0.868),  # the Swiss franc (batch 14.3)
 }
 
 @dataclass(frozen=True, eq=False)
@@ -488,7 +492,7 @@ _IN_RATES = {"INDIRLTLT01STM": ("2011-12-01", "2026-09-01"), "INTGSBINM193N": ("
 _ZA_OFFSET = 4.5
 _ZA_RATES = {"IRLTLT01ZAM156N": "1957-01-01"}
 _FRED_IDS = (
-    "FEDFUNDS", "DFEDTAR", "DFEDTARL", "DFEDTARU", "MORTGAGE30US", "MORTGAGE15US", "CPIAUCNS", "CPIAUCSL", *_GROWTH, *_DAILY_START, *_FX, *_KR_RATES, *_IN_RATES, *_ZA_RATES,
+    "FEDFUNDS", "DFEDTAR", "DFEDTARL", "DFEDTARU", "MORTGAGE30US", "MORTGAGE15US", "CPIAUCNS", "CPIAUCSL", *_GROWTH, *_DAILY_START, *_FX, *_KR_RATES, *_IN_RATES, *_ZA_RATES, "IRLTLT01CHM156N",
     *_PAYMENTS, "BOPBCA",
     *(code for euro in _EURO.values() for code in (euro.cpi_series, euro.yield_series) if code),
 )
@@ -533,6 +537,10 @@ def fred(series_id: str) -> pd.DataFrame:
     elif series_id in _ZA_RATES:
         dates = pd.date_range(_ZA_RATES[series_id], "2026-09-01", freq="MS")
         values = _yield_path(series_id, dates, 10, _ZA_OFFSET)
+    elif series_id == "IRLTLT01CHM156N":
+        # Switzerland's 10-year by the month (batch 14.3), the OECD's, on the path of its bank's days (``_ch_yield``).
+        dates = pd.date_range("1955-01-01", "2026-08-01", freq="MS")
+        values = _ch_yield(10, dates)
     elif series_id in _EURO_CPIS:
         # A euro-area nation's national consumer price index (batch 14.3's third stage), 2015 = 100, from 1955-01 to its
         # stop, as many decimals as FRED gives it.
@@ -1295,6 +1303,10 @@ _EUROSTAT_SERIES = {
     **{f"irt_lt_mcby_m.{geo}": ("irt_lt_mcby_m", {}, geo) for geo, euro in _EURO.items() if euro.yield_history_path},
     "prc_hicp_minr.EA": ("prc_hicp_minr", {}, "EA"),  # the euro area's prices (54.54), the bake's alone
 }
+# Switzerland's (batch 14.3), baked apart, a tree before it reading none: each dataset's first quarter, first and last figure in
+# millions of francs; each sector's share of its interest.
+_CH_EUROSTAT = {"gov_10q_ggnfa": ("1995Q1", 1_950, 540), "namq_10_gdp": ("1995Q1", 101_500, 223_900)}
+_CH_SECTOR_SHARES = {"S13": 1.0, "S1311": 0.46, "S1312": 0.28, "S1313": 0.25, "S1314": 0.01}
 
 
 def _euro_payments(euro: _EuroSynthetic, dataset: str, query: dict) -> bytes:
@@ -1341,6 +1353,14 @@ def eurostat(url: str, params: tuple) -> bytes:
         times = [f"{month.year}-{month.month:02d}" for month in pd.period_range("1996-01", "2026-09", freq="M")]
         index = dict(zip(times, _growth(pd.PeriodIndex(times, freq="M").to_timestamp(), 55.0, 104.0, "ea_hicp")))
         return _jsonstat("HICP", [("freq", ["M"]), ("unit", [unit]), *fixed, ("geo", [geo]), ("time", times)], lambda c: index[c["time"]])
+    if geo == "CH":  # Switzerland's (batch 14.3, ``ratesplot.ch_data``): its interest by sector, which adds up, and its GDP
+        first, low, high = _CH_EUROSTAT[dataset]
+        times = quarters(first, "2026Q2" if dataset.startswith("namq") else "2026Q1")
+        total = path(f"ch_{dataset}", times, low, high)
+        if dataset == "namq_10_gdp":
+            return _jsonstat(dataset, [*common, ("time", times)], lambda c: total[c["time"]])
+        dims = [*common[:2], ("sector", list(_CH_SECTOR_SHARES)), *common[2:], ("time", times)]
+        return _jsonstat(dataset, dims, lambda c: total[c["time"]] * _CH_SECTOR_SHARES[c["sector"]])
     if geo in _EURO:
         # A euro-area nation after Germany (batch 14.3): its own paths, the same shapes as Germany's answers.
         euro = _EURO[geo]
@@ -1497,7 +1517,7 @@ def imf_cpi() -> bytes:
             f'<Series>{observations}</Series></message:DataSet></message:StructureSpecificData>').encode()
 
 
-# South Korea's, India's, China's, Mexico's, South Africa's and Brazil's series of the IMF's (batch 14.3, decisions 260, 264 and 271, ``ratesplot.kr_data``,
+# South Korea's, India's, China's, Mexico's, South Africa's, Brazil's and Switzerland's series of the IMF's (batch 14.3, decisions 260, 264 and 271, ``ratesplot.kr_data``,
 # ``in_data``, ``cn_data``, ``mx_data``, ``za_data``, ``br_data``): key -> (first period, last period, first value, last value), won, yuan, pesos, rand, reais or U.S. dollars; the years before a sector's first listed
 # without a value, as the IMF's are.
 _IMF_SERIES = {
@@ -1570,6 +1590,12 @@ _IMF_SERIES = {
     "BRA.BS.S13.F4_L_SP_XDC.Q": ("2010-Q1", "2026-Q2", 0.075e12, 0.51e12),
     "BRA.BS.S1321.F3_L_SP_XDC.Q": ("2006-Q1", "2026-Q2", 1.20e12, 11.7e12),
     "BRA.BS.S1321.F4_L_SP_XDC.Q": ("2006-Q1", "2026-Q2", 0.053e12, 0.066e12),
+    # Switzerland's (batch 14.3): its prices, its levels' debts, and its GDP by the year, forecasts and all.
+    "CHE.CPI._T.IX.M": ("1955-01", "2026-09", 21.7, 101.3),
+    "CHE.NGDP.A": ("1980", "2031", 207e9, 1_010e9),
+    "CHE.S1311.BS.F3_L_SP.XDC.A": ("1990", "2025", 12e9, 80e9), "CHE.S1311.BS.F4_L_SP.XDC.A": ("1990", "2025", 24e9, 19e9),
+    "CHE.S1312MIXED.BS.F3_L_SP.XDC.A": ("1990", "2025", 9e9, 31e9), "CHE.S1312MIXED.BS.F4_L_SP.XDC.A": ("1990", "2025", 19e9, 24e9),
+    "CHE.S1313MIXED.BS.F3_L_SP.XDC.A": ("1990", "2025", 4e9, 9e9), "CHE.S1313MIXED.BS.F4_L_SP.XDC.A": ("1990", "2025", 29e9, 44e9),
 }
 # South Africa's rates of the IMF's, monthly, percent: their first and last months; the bill lacks a month, as the IMF's does.
 _IMF_RATES = {
@@ -1577,6 +1603,7 @@ _IMF_RATES = {
 }
 _IMF_RATE_LACKING = {"ZAF.GSTBILY_RT_PT_A_PT.M": "1987-09"}
 _IMF_DIMENSIONS = {
+    "WEO": ("COUNTRY", "INDICATOR", "FREQUENCY"),
     "CPI": ("COUNTRY", "INDEX_TYPE", "COICOP_1999", "TYPE_OF_TRANSFORMATION", "FREQUENCY"),
     "BOP": ("COUNTRY", "BOP_ACCOUNTING_ENTRY", "INDICATOR", "UNIT", "FREQUENCY"),
     "QNEA": ("COUNTRY", "INDICATOR", "PRICE_TYPE", "S_ADJUSTMENT", "TYPE_OF_TRANSFORMATION", "FREQUENCY"),
@@ -1605,7 +1632,7 @@ def _imf_rate(key: str, periods: pd.PeriodIndex) -> np.ndarray:
 
 
 def imf_series(url: str) -> bytes:
-    """The IMF's SDMX answer for South Korea's, India's, China's, Mexico's, South Africa's or Brazil's series asked (``imf_data.parse_imf_series``, ``parse_imf_monthly``), whole whatever year is asked from: a ``Series`` a key, its dimensions in its attributes."""
+    """The IMF's SDMX answer for South Korea's, India's, China's, Mexico's, South Africa's, Brazil's or Switzerland's series asked (``imf_data.parse_imf_series``, ``parse_imf_monthly``), whole whatever year is asked from: a ``Series`` a key, its dimensions in its attributes."""
     flow, asked = url.split("/data/", 1)[1].split(",", 1)[1].split("/", 1)
     series = []
     for codes in itertools.product(*(part.split("+") for part in asked.split("."))):
@@ -1759,7 +1786,7 @@ def synth(key: tuple):
         return _response(boj(params))
     if "api.imf.org/external/sdmx/2.1/data/IMF.STA,CPI/JPN" in url:
         return _response(imf_cpi())
-    if "api.imf.org/external/sdmx/2.1/data/IMF." in url and any(f"/{nation}." in url for nation in ("KOR", "IND", "CHN", "MEX", "ZAF", "BRA")):
+    if "api.imf.org/external/sdmx/2.1/data/IMF." in url and any(f"/{nation}." in url for nation in ("KOR", "IND", "CHN", "MEX", "ZAF", "BRA", "CHE")):
         return _response(imf_series(url))
     if "rba.gov.au/statistics/tables/csv/" in url:
         return _response(rba(url))
@@ -1777,6 +1804,8 @@ def synth(key: tuple):
         return _response(bis_cn())
     if "stats.bis.org/api/v1/data/WS_CBPOL/D.ZA/" in url:
         return _response(bis_za())
+    if "stats.bis.org/api/v1/data/WS_CBPOL/D.CH/" in url:
+        return _response(bis_ch())
     if "stats.bis.org/api/v1/data/WS_LONG_CPI/M.ZA.628/" in url:
         return _response(bis_za_prices())
     if "tesourotransparente.gov.br/" in url:  # a drawing asks its first bytes, which the key's tag names (http.br_get)
@@ -1926,6 +1955,99 @@ def bis_za_prices() -> bytes:
     lines = ["FREQ,REF_AREA,UNIT_MEASURE,TIME_PERIOD,OBS_VALUE"]
     lines += [f"M,ZA,628,{month:%Y-%m},{value:.4f}" for month, value in zip(months, _growth(months, 0.85, 221.0, "M.ZA.628"))]
     return ("\r\n".join(lines) + "\r\n").encode("utf-8")
+
+
+# Switzerland's (batch 14.3, ``ratesplot.snb_data``, ``ch_data``): its policy rate by the BIS, and the Swiss National Bank's cubes
+# and feed in their own forms, which the bake alone asks for. Its yields and policy rate a point under the U.S. ones, and not
+# held over nothing, so that both stand below it for years, as the real ones did.
+_CH_OFFSET = -1.0
+_CH_CUBE_ENDS = "2026-06-30"  # the yields' last month's end, before the feed's days
+_CH_EDITIONS = {"rendeiduebd": "2026-07-01 14:30", "snbgwdzid": "2026-07-15 10:00", "zikrepro": "2026-07-01 14:30", "bopcurrq": "2026-06-23 09:00"}
+_CH_PAYMENTS = {  # millions of francs a quarter, first and last
+    "T0.E": (17_000.0, 118_000.0), "T0.A": (19_500.0, 95_000.0), "T4.E": (5_400.0, 42_000.0), "T4.A": (3_300.0, 47_000.0),
+    "T7.E": (4_900.0, 48_000.0), "T7.A": (3_500.0, 45_000.0), "T9.E": (420.0, 14_000.0), "T9.A": (810.0, 18_000.0),
+}
+
+
+def _ch_yield(years: float, dates: pd.DatetimeIndex) -> np.ndarray:
+    """A Swiss yield of term ``years`` on ``dates``, three decimals: one path for the bank's days, its feed's and the OECD's months, never held over 0."""
+    shape = (1 - np.exp(-years / 3.0)) / (1 - np.exp(-10 / 3.0))
+    days = pd.date_range("1955-01-01", "2026-09-30", freq="D")
+    wander = pd.Series(_noise(f"CH{years}", len(days), 0.015), index=days).reindex(dates).to_numpy()
+    return np.round(_anchors(_SHORT, dates) + _CH_OFFSET + _anchors(_SLOPE, dates) * shape + wander, 3)
+
+
+def _ch_policy(days: pd.DatetimeIndex) -> np.ndarray:
+    """Switzerland's policy rate on ``days``, in quarter points, below 0 where the path is; the BIS's and the bank's own."""
+    return np.round((_anchors(_SHORT, days) + _CH_OFFSET) * 4) / 4
+
+
+def bis_ch() -> bytes:
+    """The BIS's CSV answer for Switzerland's policy rate (batch 14.3), every calendar day from 1946-01-01, NaN on weekends, whole whatever days are asked."""
+    days = pd.date_range("1946-01-01", "2026-09-30", freq="D")
+    lines = ["FREQ,REF_AREA,TIME_PERIOD,OBS_VALUE"]
+    lines += [f"D,CH,{day:%Y-%m-%d},{'NaN' if day.dayofweek >= 5 else f'{value:g}'}" for day, value in zip(days, _ch_policy(days))]
+    return ("\r\n".join(lines) + "\r\n").encode("utf-8")
+
+
+def ch_series(code: str) -> pd.Series:
+    """One series of the bank's cubes, by its cube and codes ("rendeiduebd.CHF.10J"), whole: the yields on Mondays and month ends to 1997 and each weekday since, the 30-year from 1997-12-29."""
+    cube, key = code.split(".", 1)
+    if cube == "rendeiduebd":
+        years = int(key.split(".")[1][:-1])
+        days = pd.bdate_range("1988-01-04", _CH_CUBE_ENDS)
+        month_ends = days[pd.Series(days.month, index=days).diff(-1).ne(0).to_numpy()]
+        days = days[(days >= "1998-01-01") | (days.dayofweek == 0) | days.isin(month_ends)]
+        days = days[days >= ("1997-12-29" if years == 30 else "1988-01-04")]
+        return pd.Series(_ch_yield(years, days), index=days)
+    if cube == "snbgwdzid":
+        days = pd.bdate_range("2019-06-13", "2026-07-14")
+        return pd.Series(_ch_policy(days), index=days)
+    if cube == "zikrepro":
+        variable = key == "M.MV"
+        months = pd.date_range("1980-01-01" if variable else "2007-12-01", "2026-05-01", freq="MS")
+        if variable:
+            return pd.Series(np.round(np.maximum(_anchors(_SHORT, months) - 1.5, 2.6), 3), index=months)
+        return pd.Series(np.round(np.maximum(_ch_yield({"20": 2, "30": 3, "50": 5, "10": 10}[key.split(".")[1]], months) + 1.4, 0.9), 3), index=months)
+    quarters = pd.date_range("1983-03-31", "2026-03-31", freq="QE")
+    return pd.Series(np.round(_growth(quarters, *_CH_PAYMENTS[key], "CH" + key), 4), index=quarters)
+
+
+@functools.cache
+def snb(url: str) -> bytes:
+    """The Swiss National Bank's answer (``snb_data``): a cube's edition, its figures from the date asked, with a row without one and a row of a code the program doesn't read, or the feed of its rates, SARON and an old discount in it."""
+    if "/public/rss/en/interestRates" in url:
+        days = pd.bdate_range("2026-06-25", "2026-07-15")
+        items = []
+        for day, value in zip(days, _ch_yield(10, days)):
+            for name, rate, unit, period in (("R10", f"{value:.3f}", "percent", day), ("SARH", "0.41", "percent", day), ("Discount", "25", "basis_points", pd.Timestamp("2023-04-13"))):
+                items.append(f"<item><title>CH: {rate} {name} {period:%Y-%m-%d} SNB</title><cb:statistics><cb:country>CH</cb:country><cb:interestRate><cb:observation><cb:value>{rate}</cb:value>"
+                             f"<cb:unit>{unit}</cb:unit><cb:decimals>3</cb:decimals></cb:observation><cb:rateName>{name}</cb:rateName><cb:observationPeriod><cb:frequency>daily</cb:frequency>"
+                             f"<cb:period>{period:%Y-%m-%d}</cb:period></cb:observationPeriod></cb:interestRate></cb:statistics></item>")
+        return ('<?xml version="1.0" encoding="UTF-8"?><rss xmlns:cb="http://www.cbwiki.net/wiki/index.php/Specification_1.2/" version="2.0"><channel>' + "".join(items) + "</channel></rss>").encode()
+    cube, what = url.split("/cube/")[1].split("/", 1)
+    if what == "lastUpdate":
+        stamp = _CH_EDITIONS[cube].replace("-", "").replace(" ", "_").replace(":", "")
+        return json.dumps({"editionDate": stamp, "publicSinceDate": stamp}).encode()
+    query = dict(part.split("=", 1) for part in what.split("?", 1)[1].split("&"))
+    dimensions = [codes.split(",") for codes in re.findall(r"D\d\(([^)]*)\)", query["dimSel"])]
+    form = {"zikrepro": "%Y-%m", "bopcurrq": None}.get(cube, "%Y-%m-%d")
+
+    def period(day: pd.Timestamp) -> str:
+        return f"{day:%Y}-Q{day.quarter}" if form is None else f"{day:{form}}"
+
+    rows = []
+    for key in itertools.product(*dimensions):
+        values = ch_series(".".join((cube, *key)))
+        rows += [(period(day), key, f"{value:g}" if cube != "bopcurrq" else repr(float(value))) for day, value in values.items() if period(day) >= query["fromDate"]]
+    if dimensions[-1] == ["LZ"]:
+        rows.append((max(rows)[0], ("SARON",), "0.41"))
+    else:
+        rows.append((min(rows)[0], (dimensions[0][0], "XX"), "9.99"))
+    rows.append(("1987-12-31" if form == "%Y-%m-%d" else "1979-12" if form else "1982-Q4", tuple(codes[0] for codes in dimensions), None))
+    head = [f'"CubeId";"{cube}"', f'"PublishingDate";"{_CH_EDITIONS[cube]}"', "", ";".join(['"Date"', *(f'"D{at}"' for at in range(len(dimensions))), '"Value"'])]
+    body = [";".join([f'"{day}"', *(f'"{code}"' for code in key), "" if value is None else f'"{value}"']) for day, key, value in sorted(rows, key=lambda row: (row[0], row[1]))]
+    return ("\ufeff" + "\r\n".join([*head, *body]) + "\r\n").encode("utf-8")
 
 
 # Brazil's Treasury's file of bond rates and its central bank's series (batch 14.3, ``ratesplot.tesouro_data``, ``bcb_data``,
@@ -2468,6 +2590,28 @@ def install_synthetic_bake(folder: Path) -> bool:
         offered = tesouro_data.parse_rates(br_treasury_file())
         for column, term in tesouro_data.TERMS.items():
             bake(tesouro_data.TESOURO_BAKED_SOURCE, term.code, tesouro_data.term_yield(column, offered))
+    # Switzerland's (batch 14.3; a tree before it reads no such file).
+    try:
+        ch_data, snb_data = (importlib.import_module(f"ratesplot.{name}") for name in ("ch_data", "snb_data"))
+    except ModuleNotFoundError:
+        ch_data = None
+    if ch_data is not None:
+        address = "https://api.imf.org/external/sdmx/2.1/data/{}/{}"
+        bake(imf_data.IMF_BAKED_SOURCE, ch_data.CH_CPI_KEY,
+             imf_data.parse_imf_monthly(imf_series(address.format(imf_data.IMF_CPI_FLOW, ch_data.CH_CPI_KEY)), ch_data.CH_CPI_KEY))
+        for flow, keys in ch_data.CH_IMF_READ.items():
+            for key in keys:
+                values = imf_data.parse_imf_series(imf_series(address.format(flow, key)), flow)[key]
+                bake(imf_data.IMF_BAKED_SOURCE, key, values.loc[: ch_data.OLDER_GDP_TO] if key == ch_data.OLDER_GDP_KEY else values)
+        bake(bis_data.BIS_BAKED_SOURCE, bis_data.bis_code(ch_data.CH_POLICY_KEY), bis_data.parse_bis_csv(bis_ch().decode("utf-8"), ch_data.CH_POLICY_KEY))
+        for dataset, read in de_data.SWISS_SERIES_READ.items():
+            params, unit = de_data.EUROSTAT_QUERIES[dataset]
+            answer = json.loads(eurostat(f"{_EUROSTAT_URL}{dataset}", tuple(sorted((params | {"geo": "CH"}).items()))))
+            for chosen in read:
+                bake("eurostat", de_data.eurostat_code(dataset, geo="CH", **chosen), de_data.parse_jsonstat(answer, unit, **chosen))
+        for code in snb_data.CUBE_OF:
+            bake(snb_data.SNB_BAKED_SOURCE, code, ch_series(code))
+        bake(snb_data.SNB_BAKED_SOURCE, snb_data.FEED_CODE, snb_data.parse_feed(snb("https://www.snb.ch/public/rss/en/interestRates")))
     # Gold's and silver's (54.13; a tree before it reads no such file).
     try:
         metals = importlib.import_module("ratesplot.metals")
