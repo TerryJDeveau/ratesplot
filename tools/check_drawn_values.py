@@ -534,6 +534,22 @@ CASES: dict[str, list[str]] = {
     "se_amounts_levels": ["--no-label", "--debt:fm", "--interest", "--na:se", "-s:1990", "--no-yield"],
     "se_amounts_current": ["--no-label", "--na:se", "-s:1980", "--pay", "--no-yield", "--no-debt", "--no-gdp", "--no-interest"],
     "se_amounts_trade": ["--no-label", "--na:se", "-s:1980", "--pay:trade", "--no-yield", "--no-debt", "--no-gdp", "--no-interest"],
+    # 14.3: New Zealand's: its two yields by the month, less its target and less later inflation; its spread; its policy rate's two
+    # parts and its money market rate; its prices by the quarter; its amounts at constant prices, its population; and its amounts
+    # worked out here (``check_worked_out``): the BIS's debt, GDP by the IMF's years and then its quarters, the interest and the
+    # levels by the fiscal year, the current account and trade in its dollars.
+    "nz_yields": ["--no-label", "--na:nz", "-s:1970", "--y:3m,10,t10,i10", "--no-debt", "--no-gdp", "--no-interest"],
+    "nz_spreads": ["--no-label", "--na:nz", "-s:1978", "--y:3m,10", "--sp", "--no-debt", "--no-gdp", "--no-interest"],
+    "nz_policy": ["--no-label", "--na:nz", "-s:1984", "--po:target,market", "--no-yield", "--no-debt", "--no-gdp", "--no-interest"],
+    "nz_prices": ["--no-label", "--na:nz", "-s:1920", "--inf", "--cpi", "--no-yield", "--no-debt", "--no-gdp", "--no-interest"],
+    "daily_nz_prices": ["--no-label", "--na:nz", "-s:1920", "--inf", "--cpi", "--no-yield", "--no-debt", "--no-gdp", "--no-interest", "--daily"],
+    "nz_constant": ["--no-label", "--gdp", "--debt", "--interest", "--na:nz", "-s:1980", "--constant", "--no-yield"],
+    "daily_nz_constant": ["--no-label", "--gdp", "--debt", "--interest", "--na:nz", "-s:1980", "--constant", "--no-yield", "--daily"],
+    "nz_population": ["--no-label", "--na:nz", "-s:1960", "--pop", "--no-yield", "--no-debt", "--no-gdp", "--no-interest", "--daily"],
+    "nz_amounts": ["--no-label", "--gdp", "--debt", "--interest", "--na:nz", "-s:1980", "--no-yield"],
+    "nz_amounts_levels": ["--no-label", "--debt:fm", "--interest", "--na:nz", "-s:1970", "--no-yield"],
+    "nz_amounts_current": ["--no-label", "--na:nz", "-s:1990", "--pay", "--no-yield", "--no-debt", "--no-gdp", "--no-interest"],
+    "nz_amounts_trade": ["--no-label", "--na:nz", "-s:1990", "--pay:trade", "--no-yield", "--no-debt", "--no-gdp", "--no-interest"],
 }
 
 
@@ -1149,7 +1165,7 @@ ZA_RATES = {"3-Month": "ZAF.GSTBILY_RT_PT_A_PT.M", "market": "ZAF.MMRT_RT_PT_A_P
 
 @functools.cache
 def _bis_za_whole(flow: str, key: str) -> pd.Series:
-    """A series of the BIS's of South Africa whole: its API's, or its bulk file's where the API fails."""
+    """A series of the BIS's of South Africa (or Switzerland or New Zealand) whole: its API's, or its bulk file's where the API fails."""
     try:
         return bis_data.bis_download(key, flow=flow)
     except Exception as exc:
@@ -1376,6 +1392,79 @@ def ch_amounts() -> dict[str, pd.Series]:
     return found
 
 
+# New Zealand's (batch 14.3), written out here, not taken from ``nz_data``: the IMF's two rates' keys, the first day of the
+# Official Cash Rate, the month its money market rate is drawn from and the first day of its prices.
+NZ_RATES = {"3-Month": "NZL.GSTBILY_RT_PT_A_PT.M", "market": "NZL.MMRT_RT_PT_A_PT.M"}
+NZ_OCR_FROM, NZ_MARKET_FROM, NZ_PRICES_FROM = pd.Timestamp("1999-03-17"), pd.Timestamp("1999-03-01"), pd.Timestamp("1925-07-01")
+
+
+def imf_nz_rate(what: str, **kwargs) -> Source:
+    """One of the IMF's two monthly rates of New Zealand, each month dated by its last day; its 0 for a month of the money market rate, a blank, left out."""
+    def read() -> pd.Series:
+        values = _clean(_imf_whole("IMF.STA,MFS_IR", tuple(NZ_RATES.values()))[NZ_RATES[what]])
+        return values.loc[values != 0] if what == "market" else values
+
+    return Source(f"IMF {NZ_RATES[what]}", read, **kwargs)
+
+
+def imf_nz_cpi(**kwargs) -> Source:
+    """New Zealand's consumer price index: each quarter's figure put at the first day of each of its three months, from 1925-07."""
+    def read() -> pd.Series:
+        quarters = _clean(_imf_whole("IMF.STA,CPI", ("NZL.CPI._T.IX.Q",))["NZL.CPI._T.IX.Q"])
+        months = {pd.Timestamp(day.year, month, 1): value for day, value in quarters.items() for month in range(3 * ((day.month - 1) // 3) + 1, 3 * ((day.month - 1) // 3) + 4)}
+        return pd.Series(months).sort_index().loc[NZ_PRICES_FROM:]
+
+    return Source("IMF NZL.CPI._T.IX.Q, held for its months", read, **kwargs)
+
+
+@functools.cache
+def nz_amounts() -> dict[str, pd.Series]:
+    """New Zealand's right-axis curves in its dollars (batch 14.3), by their names, each worked out here on its own from the sources' whole answers and, for the years of GDP, the file the daily job writes.
+
+    Debt: the BIS's on FRED, billions, each quarter at its last day. GDP: the
+    IMF's years to 1987, then four of its quarters. Interest and the levels, by
+    the IMF: each year at 30 June, 31 March to 1989; the whole's own from 2009,
+    before it the two levels' together from 2001; central government's from
+    1990 to 2000 its budgetary part's. The balance of payments: the IMF's
+    dollars, each quarter times the mean over it of each day's New Zealand
+    dollars per U.S. dollar (one over FRED's), four quarters added up.
+    """
+    def four(rows: pd.Series) -> pd.Series:
+        rows = rows.sort_index()
+        return pd.Series([rows.iloc[at - 3 : at + 1].sum() for at in range(3, len(rows))], index=rows.index[3:])
+
+    def yearly(flow: str, key: str) -> dict[int, float]:
+        keys = NZ_INTEREST if "SOO" in flow else NZ_DEBTS
+        return {day.year: value for day, value in _clean(_imf_whole(flow, keys)[key]).items()}
+
+    def dated(years: dict[int, float]) -> pd.Series:
+        return pd.Series({pd.Timestamp(f"{year}-06-30" if year >= 1990 else f"{year}-03-31"): value for year, value in sorted(years.items())})
+
+    debt = fred("QNZGANXDCA").read() * 1e9
+    whole, central, budgetary, local = (yearly("IMF.STA,GFS_SOO", key) for key in NZ_INTEREST)
+    found = {
+        "New Zealand General Government Debt": debt.set_axis(debt.index.to_period("Q").end_time.normalize()),
+        "TTM Nominal GDP": pd.concat([baked_file("imf", "NZL.NGDP.A", "IMF").read().loc[:"1987-12-31"], four(_clean(_imf_whole("IMF.STA,QNEA", ("NZL.B1GQ.V.NSA.XDC.Q",))["NZL.B1GQ.V.NSA.XDC.Q"]))]),
+        "TTM Interest Payable": dated({**{year: central[year] + local[year] for year in range(2001, 2009) if year in central and year in local}, **whole}),
+        "Central TTM Interest Payable": dated({**{year: value for year, value in budgetary.items() if 1990 <= year <= 2000}, **central}),
+        "Local TTM Interest Payable": dated({year: value for year, value in local.items() if year >= 1992}),
+    }
+    for name, sector in (("Central", "S1321"), ("Local", "S1313MIXED")):
+        bonds, loans = (yearly("IMF.STA,GFS_BS", f"NZL.{sector}.BS.{item}_L_SP.XDC.A") for item in ("F3", "F4"))
+        found[f"{name} New Zealand Public Debt"] = dated({year: bonds[year] + loans[year] for year in bonds if year in loans})
+    flows = _imf_whole("IMF.STA,BOP", tuple(f"NZL.{side}.{item}.USD.Q" for side in ("CD_T", "DB_T") for item in ("GS", "IN1", "IN2")))
+    daily = 1.0 / fred("DEXUSNZ").read()
+    rate = pd.Series([daily.loc[quarter.start_time : quarter.end_time].mean() for quarter in pd.PeriodIndex(flows.index, freq="Q")], index=flows.index)
+    for side, both, trade in (("CD_T", "TTM Current Account Credits", "TTM Exports"), ("DB_T", "TTM Current Account Debits", "TTM Imports")):
+        found[both] = four(sum(flows[f"NZL.{side}.{item}.USD.Q"] for item in ("GS", "IN1", "IN2")) * rate)
+        found[trade] = four(flows[f"NZL.{side}.GS.USD.Q"] * rate)
+    return found
+
+
+NZ_INTEREST = tuple(f"NZL.{sector}.G2M.G24_T.XDC.A" for sector in ("S13", "S1321", "S1311B", "S1313MIXED"))
+NZ_DEBTS = tuple(f"NZL.{sector}.BS.{item}_L_SP.XDC.A" for sector in ("S1321", "S1313MIXED") for item in ("F3", "F4"))
+
+
 # Sweden's (batch 14.3), written out here, not taken from ``se_data``: the Riksbank's series of each term, and the first days of its
 # marginal rate and its policy rate.
 SE_YIELDS = {"1-Month": "SETB1MBENCHC", "3-Month": "SETB3MBENCH", "6-Month": "SETB6MBENCH", "2-Year": "SEGVB2YC", "5-Year": "SEGVB5YC", "7-Year": "SEGVB7YC", "10-Year": "SEGVB10YC"}
@@ -1470,9 +1559,9 @@ def kr_amounts() -> dict[str, pd.Series]:
 
 
 def check_worked_out(key: str, line: Drawn, config) -> bool:
-    """One of South Korea's, India's, China's, Mexico's, South Africa's, Brazil's, Switzerland's or Sweden's right-axis curves (batch 14.3, decisions 260, 264 and 271), in steps: each point the latest figure on or before it (``kr_amounts``, ``in_amounts``, ``cn_amounts``, ``mx_amounts``, ``za_amounts``, ``br_amounts``, ``ch_amounts``, ``se_amounts``), the line from the first in the window, every one in it drawn; True if so."""
+    """One of South Korea's, India's, China's, Mexico's, South Africa's, Brazil's, Switzerland's, Sweden's or New Zealand's right-axis curves (batch 14.3, decisions 260, 264 and 271), in steps: each point the latest figure on or before it (``kr_amounts``, ``in_amounts``, ``cn_amounts``, ``mx_amounts``, ``za_amounts``, ``br_amounts``, ``ch_amounts``, ``se_amounts``, ``nz_amounts``), the line from the first in the window, every one in it drawn; True if so."""
     with this_thread_output_to(None):
-        found = {"kr": kr_amounts, "in": in_amounts, "cn": cn_amounts, "mx": mx_amounts, "za": za_amounts, "br": br_amounts, "ch": ch_amounts, "se": se_amounts}[key]()
+        found = {"kr": kr_amounts, "in": in_amounts, "cn": cn_amounts, "mx": mx_amounts, "za": za_amounts, "br": br_amounts, "ch": ch_amounts, "se": se_amounts, "nz": nz_amounts}[key]()
     if line.label not in found:
         print(f"  {key:4} {line.label[:44]:44} FAIL  not worked out by this tool: add it to {key}_amounts")
         return False
@@ -1529,6 +1618,9 @@ def yield_sources(nation: str, column: str) -> list[Source]:
                 within(fred("IRLTLT01CHM156N", monthly=True, carry_days=MONTHLY_CARRY_DAYS), f"FRED IRLTLT01CHM156N before {CH_DAILY_FROM:%Y}", end=CH_DAILY_FROM.replace(day=1))]
     if nation == "se":  # 14.3: the Riksbank's, day by day
         return [riksbank(SE_YIELDS[column])]
+    if nation == "nz":  # 14.3: the OECD's 10-year on FRED, the IMF's Treasury bill, each by the month
+        month = {"monthly": True, "carry_days": MONTHLY_CARRY_DAYS}
+        return [fred("IRLTLT01NZM156N", **month) if column == "10-Year" else imf_nz_rate(column, **month)]
     if nation == "za":  # 14.3: the OECD's 10-year on FRED, the IMF's 91-day bill, each by the month
         month = {"monthly": True, "carry_days": MONTHLY_CARRY_DAYS}
         return [fred("IRLTLT01ZAM156N", **month) if column == "10-Year" else imf_za_rate(column, **month)]
@@ -1642,6 +1734,12 @@ def policy_sources(nation: str, key: str) -> list[Source]:
         return [within(riksbank("SECBREPOEFF", carry_days=None), "Riksbank SECBREPOEFF (the policy rate)", start=SE_POLICY_FROM),
                 within(riksbank("SECBMARGEFF", carry_days=None), "Riksbank SECBMARGEFF (the marginal rate)", start=SE_MARGINAL_FROM, end=SE_POLICY_FROM),
                 within(riksbank("SECBDISCEFF", carry_days=None), "Riksbank SECBDISCEFF (the discount rate)", end=SE_MARGINAL_FROM)]
+    if nation == "nz":  # 14.3: a market's rate and then the rate set (no limit to their carry); the money market rate by the month
+        if key == "policy_market":
+            return [within(imf_nz_rate("market", monthly=True, carry_days=MONTHLY_CARRY_DAYS), "IMF NZL.MMRT_RT_PT_A_PT.M from 1999-03", start=NZ_MARKET_FROM)]
+        whole = Source("BIS WS_CBPOL D.NZ", lambda: _clean(_bis_za_whole("WS_CBPOL", "D.NZ")), carry_days=None)
+        return [within(whole, f"BIS WS_CBPOL D.NZ from {NZ_OCR_FROM:%Y-%m-%d} (the Official Cash Rate)", start=NZ_OCR_FROM),
+                within(whole, f"BIS WS_CBPOL D.NZ before {NZ_OCR_FROM:%Y-%m-%d} (the overnight cash rate)", end=NZ_OCR_FROM)]
     if nation == "za":  # 14.3: three rates (set: no limit to their carry), each on its own days; the money market rate by the month
         if key == "policy_market":
             return [imf_za_rate("market", monthly=True, carry_days=MONTHLY_CARRY_DAYS)]
@@ -1731,6 +1829,7 @@ def inflation_sources(nation: str) -> list[Source]:
         "br": imf_br_cpi,
         "ch": imf_ch_cpi,
         "se": lambda: euro_price_source("se"),
+        "nz": imf_nz_cpi,
     }[nation]()
     return [rise_of(index, f"{index.name}, its 12-month rise")]
 
@@ -1931,6 +2030,9 @@ def made_up_target(nation: str, day: pd.Timestamp) -> float | None:
         # at its middle), 2% from 2016 (its own pages; BIS Papers 31 for the years to 2001).
         since = [("1998-04-01", 9.0), ("1999-01-01", 3.0), ("2000-01-01", 2.5), ("2001-01-01", 3.0), ("2016-01-01", 2.0)]
         return next((value for first, value in reversed(since) if day >= pd.Timestamp(first)), None)
+    if nation == "nz":  # agreed with the government, each range at its middle: 0 to 2%, 0 to 3%, 1 to 3% (the New York Fed, 1997; McDermott and Williams, 2018)
+        since = [("1990-03-02", 1.0), ("1996-12-10", 1.5), ("2002-09-17", 2.0)]
+        return next((value for first, value in reversed(since) if day >= pd.Timestamp(first)), None)
     if nation == "za":  # 3 to 6% for the average of 2002 and after, at its middle; 3% from 12 November 2025 (the Treasury's papers)
         return None if day < pd.Timestamp("2002-01-01") else 4.5 if day < pd.Timestamp("2025-11-12") else 3.0
     if nation == "mx" and day.year in (2001, 2002):  # the aims for December of each
@@ -2099,7 +2201,7 @@ def check_case(name: str, tokens: list[str]) -> bool:
                     print(f"  {key:4} {line.label[:44]:44} FAIL  a yield it is taken from is not drawn ({', '.join(columns)})")
                     passed = False
                     continue
-                failures = spread_failures(line.values, yields[columns[0]], yields[columns[1]], months_broken=key in ("in", "mx", "za"))
+                failures = spread_failures(line.values, yields[columns[0]], yields[columns[1]], months_broken=key in ("in", "mx", "za", "nz"))
                 failures += runs_across_gaps(figure.axes[0], line.label)
                 status = "FAIL" if failures else "OK"
                 print(f"  {key:4} {line.label[:44]:44} {status:5} {len(line.values):,} points, each {columns[0]} less {columns[1]} as drawn,"
@@ -2173,7 +2275,7 @@ def check_case(name: str, tokens: list[str]) -> bool:
                         read[source.name] = pd.Series(dtype=float)
                         print(f"  {key:4} {line.label[:44]:44} note  {source.name} could not be read ({exc})", file=sys.__stdout__)
             result = match(line.values, sources, read)
-            if line.label.endswith(" Yield") and (key in EURO_YIELDS or key in EUROSTAT_YIELDS or key in BPSTAT_YIELDS or key in WEBSTAT_YIELDS or key in BDE_YIELDS or key in ("in", "cn", "mx", "za", "br", "ch", "se")) and not line.values.empty:
+            if line.label.endswith(" Yield") and (key in EURO_YIELDS or key in EUROSTAT_YIELDS or key in BPSTAT_YIELDS or key in WEBSTAT_YIELDS or key in BDE_YIELDS or key in ("in", "cn", "mx", "za", "br", "ch", "se", "nz")) and not line.values.empty:
                 # 9.10: a euro yield is drawn from where its sources begin in the window (a join lost would leave out its
                 # first years, and every point left would still match).
                 begins = min((values.index[0] for values in read.values() if not values.empty), default=None)
@@ -2218,7 +2320,7 @@ def check_case(name: str, tokens: list[str]) -> bool:
                     passed &= check_german_interest(key, line, config)
                 elif name in ("jp_debts", "au_debts") and axis is figure.axes[1]:
                     passed &= check_face_and_market(key, line, config)
-                elif name.startswith(("kr_amounts", "in_amounts", "cn_amounts", "mx_amounts", "za_amounts", "br_amounts", "ch_amounts", "se_amounts")) and axis is figure.axes[1]:
+                elif name.startswith(("kr_amounts", "in_amounts", "cn_amounts", "mx_amounts", "za_amounts", "br_amounts", "ch_amounts", "se_amounts", "nz_amounts")) and axis is figure.axes[1]:
                     passed &= check_worked_out(key, line, config)
                 elif axis is figure.axes[1] and not line.values.empty and config.master_currency is None and not config.constant_prices:
                     print(f"  {key:4} {line.label[:44]:44} right axis, derived (not compared): {span(list(line.values.index))}")
@@ -2403,6 +2505,7 @@ def price_index(nation: str) -> pd.Series:
             "za": bis_za_cpi(),
             "br": imf_br_cpi(),
             "ch": imf_ch_cpi(),
+            "nz": imf_nz_cpi(),
         }[nation].read()
     return values.groupby(values.index.to_period("M")).last()
 
@@ -2685,8 +2788,8 @@ def population(nation: str) -> pd.Series:
         years = fred("POPTOTAUA647NWDB").read()
         years = years.set_axis(years.index + pd.DateOffset(months=5, days=29))
         return pd.concat([years.loc[years.index < quarters.index[0]], quarters])
-    if nation in ("jp", "kr", "in", "cn", "mx", "za", "br", "ch"):  # 14.3: the World Bank's midyear estimates on FRED, each year dated by its middle
-        values = fred({"jp": "POPTOTJPA647NWDB", "kr": "POPTOTKRA647NWDB", "in": "POPTOTINA647NWDB", "cn": "POPTOTCNA647NWDB", "mx": "POPTOTMXA647NWDB", "za": "POPTOTZAA647NWDB", "br": "POPTOTBRA647NWDB", "ch": "POPTOTCHA647NWDB"}[nation]).read()
+    if nation in ("jp", "kr", "in", "cn", "mx", "za", "br", "ch", "nz"):  # 14.3: the World Bank's midyear estimates on FRED, each year dated by its middle
+        values = fred({"jp": "POPTOTJPA647NWDB", "kr": "POPTOTKRA647NWDB", "in": "POPTOTINA647NWDB", "cn": "POPTOTCNA647NWDB", "mx": "POPTOTMXA647NWDB", "za": "POPTOTZAA647NWDB", "br": "POPTOTBRA647NWDB", "ch": "POPTOTCHA647NWDB", "nz": "POPTOTNZA647NWDB"}[nation]).read()
         return values.set_axis(values.index + pd.DateOffset(months=6))
     if nation == "se":  # 14.3: Eurostat's quarters alone
         return by_middle(_clean(de_data.parse_jsonstat(de_data.eurostat_download("namq_10_pe", geo="SE"), "THS_PER")) * 1000.0)

@@ -1211,6 +1211,28 @@ def check_south_africa_together() -> None:
     check("... of FRED only what still comes out", of_fred == {"IRLTLT01ZAM156N", "QZAGANXDCA", "POPTOTZAA647NWDB", "DEXSFUS"}, sorted(of_fred))
 
 
+def check_new_zealand_together() -> None:
+    """Batch 14.3: New Zealand's whole chart asks the IMF once a dataflow, its two rates in one request and its interest by sector in one, the BIS once, FRED its four; GDP's years before 1988, read from their bake, nothing; its levels the IMF's two dataflows; and nothing of a New Zealand host."""
+    def asked_for(*line: str) -> tuple[list[str], list[str], set[str], list[str]]:
+        asked: list[tuple] = []
+        kept = http._cached
+        try:
+            held: dict[tuple, object] = {}
+            http._cached = lambda key, download: held[key] if key in held else held.setdefault(key, (asked.append(key), synthetic_sources.synth(key))[1])
+            with contextlib.redirect_stdout(io.StringIO()):
+                plotting.prepare_nz(plotting.chart_config(plotting.resolve_start(cli.parse_args(["--no-gui", "--na:nz", "-s:1970", "--e:2026-09-01", *line])), "nz"))
+        finally:
+            http._cached = kept
+        return (sorted(re.search(r"/data/IMF\.\w+,(\w+)/", str(key[1]))[1] for key in asked if "api.imf.org" in str(key[1])), sorted(str(key[1]).split("/data/")[1].split("/all")[0] for key in asked if "stats.bis.org" in str(key[1])),
+                {str(key[1]) for key in asked if key[0] == "fred"}, [str(key[1]) for key in asked if key[0] != "fred" and not any(host in str(key[1]) for host in ("api.imf.org", "stats.bis.org", "raw.githubusercontent.com"))])
+
+    of_imf, of_bis, of_fred, others = asked_for("--y:3m,10,t10,i10", "--sp", "--policy:target,market", "--inflation", "--cpi", "--debt", "--gdp", "--interest", "--pay", "-p")
+    check("New Zealand's whole chart: the IMF asked once a dataflow", of_imf == ["BOP", "CPI", "GFS_SOO", "MFS_IR", "QNEA"], of_imf)
+    check("... the BIS once, of FRED its yield, debt, population and dollar, and no other host", of_bis == ["WS_CBPOL/D.NZ"] and of_fred == {"IRLTLT01NZM156N", "QNZGANXDCA", "POPTOTNZA647NWDB", "DEXUSNZ"} and not others, (of_bis, sorted(of_fred), others))
+    of_imf, of_bis, of_fred, others = asked_for("--no-yield", "--d:fm", "--interest")
+    check("... its two levels: their debts and their interest, a request each", of_imf == ["GFS_BS", "GFS_SOO"] and not of_bis and not others, (of_imf, of_bis, others))
+
+
 def check_tesouro_left_alone() -> None:
     """Brazil's Treasury is asked by the bake alone (10.26), slow to answer on some days."""
     _left_alone("Brazil's Treasury", {"TESOURO_RATES_URL", "rates_download"}, {"config.py", "tesouro_data.py"},
@@ -1334,7 +1356,7 @@ def main() -> int:
         "left": lambda: check_left_behind(server), "held": lambda: check_held(server),
         "rbi": check_rbi_left_alone, "mofcn": check_mofcn_left_alone, "tesouro": check_tesouro_left_alone, "south_africa": check_south_africa_together,
         "first_bytes": lambda: check_first_bytes(server), "brazil": check_brazil_together, "snb": check_snb_left_alone, "switzerland": check_switzerland_together,
-        "riksbank": check_riksbank_left_alone, "sweden": check_sweden_together,
+        "riksbank": check_riksbank_left_alone, "sweden": check_sweden_together, "new_zealand": check_new_zealand_together,
     }
     asked_for = next((each.split("=", 1)[1].split(",") for each in sys.argv[1:] if each.startswith("--only=")), list(groups))
     for name in asked_for:
