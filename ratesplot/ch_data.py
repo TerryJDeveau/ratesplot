@@ -13,7 +13,8 @@ The sources, surveyed 2026-12-26 (``G:\\Research\\Claude\\ratesplot_s143_swiss``
   takes its days' place.
 * The 10-year before 1988 (``OLDER_YIELD``): the OECD's monthly one on FRED, from
   1955-01, drawn across each month; since 1988 it is the bank's at each month's
-  end, to 0.005. Negative yields, of terms up to 30 years, from 2015 to 2022.
+  end, to 0.005. Every term has been below zero: the short ones first in 2011, the
+  10-year from 2015 to 2022.
 * The policy rate (``policy_rates``), in three parts: the discount rate to 1999
   and the middle of the bank's target range for the three-month Libor from
   2000-01-03, as the BIS joins them; the SNB policy rate, the bank's own series,
@@ -42,7 +43,8 @@ The sources, surveyed 2026-12-26 (``G:\\Research\\Claude\\ratesplot_s143_swiss``
   sheets, at each year's end from 1990; their interest over four quarters,
   Eurostat's, from 1995-Q4. ⚠ The debts add up to 4 % less to 9 % more than general
   government's by the BIS, 1 % less at the end of 2025, what the levels owe each
-  other being in them and the social security funds' not; the interest adds up.
+  other being in them and the social security funds' not; the interest comes to 97
+  to 100 % of general government's, the rest the social security funds'.
 * The balance of payments (``payments_quarters``): the bank's, in francs, by the
   quarter from 1983-Q1.
 * Population (``fetch_population``): the World Bank's midyear estimates on FRED.
@@ -54,6 +56,8 @@ message log (``_name_the_bank``), the help, a data file and a picture's properti
 (``export``), and beside the baked files.
 """
 from __future__ import annotations
+
+from collections.abc import Callable
 
 import pandas as pd
 
@@ -133,7 +137,7 @@ def series_earliest(config: PlotConfig) -> dict[str, pd.Timestamp]:
 
 
 def _name_the_bank() -> None:
-    """Name the Swiss National Bank in the message log, once a drawing, as its terms ask of who uses its figures."""
+    """Name the Swiss National Bank in the message log, once a drawing."""
     warn_once(f"  Note: Switzerland's bond yields, policy and mortgage rates and balance of payments are from the {SNB_NAMED}.")
 
 
@@ -142,7 +146,7 @@ def _name_the_bank() -> None:
 # ---------------------------------------------------------------------------
 
 
-def _before(source: str, code: str, ask) -> pd.Series:
+def _before(source: str, code: str, ask: Callable[[], pd.Series]) -> pd.Series:
     """A series drawn before another of its kind alone, from its bake, so with no request; asked by ``ask()`` where it is not baked."""
     held = read_series(source, code)
     return (ask() if held is None or held.empty else held).dropna()

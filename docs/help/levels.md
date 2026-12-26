@@ -183,7 +183,7 @@ Federal (the Confederation), Cantonal, Municipal, and Cantonal & Municipal, the 
 
 - **Debt, from 1990, one figure a year.** The debt securities and loans each level owes at the year's end, by the IMF's Government Finance Statistics ([CHE.S1311](https://api.imf.org/external/sdmx/2.1/data/IMF.STA,GFS_BS/CHE.S1311+S1312MIXED+S1313MIXED.BS.F3_L_SP+F4_L_SP.XDC.A), S1312MIXED and S1313MIXED): the Confederation CHF99.1 billion at the end of 2025, the cantons 55.1, the municipalities 52.7.
 - **⚠ They don't add up to the total.** Together they come to between 4 % less and 9 % more than the [debt](?help=debt) drawn when no level is ticked, 1 % less at the end of 2025: what one level owes another is in them, what the social security funds owe isn't.
-- **Interest, from 1995-Q4**, four quarters' sums, Eurostat's ([gov_10q_ggnfa](https://ec.europa.eu/eurostat/databrowser/view/gov_10q_ggnfa/default/table), S1311, S1312 and S1313): CHF0.99 billion, 0.60 and 0.54 in the year to 2026-Q2. These do add up to general government's.
+- **Interest, from 1995-Q4**, four quarters' sums, Eurostat's ([gov_10q_ggnfa](https://ec.europa.eu/eurostat/databrowser/view/gov_10q_ggnfa/default/table), S1311, S1312 and S1313): CHF0.99 billion, 0.60 and 0.54 in the year to 2026-Q2. They come to 97 to 100 % of general government's, the rest being the social security funds'.
 
 ## How the program keeps these figures
 

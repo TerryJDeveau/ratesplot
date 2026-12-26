@@ -455,7 +455,7 @@ def _euro_series_read(geo: str) -> dict[str, tuple[dict[str, str], ...]]:
 EURO_AREA_GEO = "EA"
 EURO_AREA_SERIES_READ: dict[str, tuple[dict[str, str], ...]] = {"prc_hicp_minr": ({},)}
 # Switzerland (batch 14.3, ``ch_data``), of which Eurostat has no debt, yield or balance of payments as long as its own: the
-# interest of general government and its three levels, whose quarters add up to it, and GDP.
+# interest of general government and its three levels, some 2 % less together (the social security funds'), and GDP.
 SWISS_GEO = "CH"
 SWISS_SERIES_READ: dict[str, tuple[dict[str, str], ...]] = {
     "gov_10q_ggnfa": tuple({"sector": sector} for sector in (GENERAL_GOVERNMENT, "S1311", "S1312", "S1313")),

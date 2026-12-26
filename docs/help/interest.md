@@ -86,7 +86,7 @@ General government's, gross and as it accrues, "TTM Interest Payable": R$1.40 tr
 General government's, "TTM Interest Payable": CHF2.17 billion in the year to 2026-Q2, 0.24 % of GDP and about 1 % of the debt.
 
 - **From 1995-Q4.** Eurostat's quarterly accounts of government, interest payable as it accrues, the sum of the four quarters to each quarter's end ([gov_10q_ggnfa](https://ec.europa.eu/eurostat/databrowser/view/gov_10q_ggnfa/default/table), D41PAY). CHF8.00 billion at its highest, in 1999, and CHF1.74 billion at its lowest, in the year to 2022-Q2.
-- **Its three levels add up to it** ([Levels of government](?help=levels)).
+- **Its three levels come to 97 to 100 % of it**, 98 % in 2025 ([Levels of government](?help=levels)): the social security funds' interest is in the total alone.
 
 ## How the program keeps these figures
 

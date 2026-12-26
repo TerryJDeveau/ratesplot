@@ -10,7 +10,7 @@
   12:38 UTC. ⚠ SARON is in it too, and in the policy rate's cube: SIX's figure,
   which the bank's terms let nobody take from it, so it is passed over here.
 
-⚑ **No drawing asks the bank** (Claude's call, 2026-12-26). Its help
+⚑ **No drawing asks the bank.** Its help
 (https://data.snb.ch/en/help_api) asks that the addresses of its data not be used
 to look for new data, but ``lastUpdate``, 65 bytes; the yields come out once a
 month; and the portal answered 503 for a time while it was being measured. So the
@@ -21,7 +21,8 @@ has made, on GitHub (``snb_series``).
 
 Terms (https://data.snb.ch/en/disclaimer_copyright, read 2026-12-26): its figures
 "may be saved, translated (with reference to the source), transmitted or used in
-other ways, for non-commercial purposes". The bank is named with them.
+other ways, for non-commercial purposes". The bank is named with them, and beside
+the baked files (``LICENCE.txt``).
 """
 from __future__ import annotations
 
