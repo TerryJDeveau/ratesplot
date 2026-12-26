@@ -1226,12 +1226,13 @@ _COMPARE_CHOICES = (
 # Australia, South Korea, India, China, Mexico, South Africa, Brazil). The longest row sets the window's column width through the
 # comparison's block: Australia's box (9.22) in one row with Europe's had
 # widened it 75 px, and an eighth European's (Finland, 14.3) would by 80, so
-# Europe's nations go on to another row after seven, that row by name: the boxes stand in columns, and Denmark's
-# (decision 212) after Ireland's, under France's, would widen its column, and the window's, by 17 px. The others stand
+# Europe's nations go on to other rows after seven, those by name: the boxes stand in columns, and Denmark's
+# (decision 212) after Ireland's, under France's, would widen its column, and the window's, by 17 px. They stand four to a
+# row since Sweden's (14.3), a sixth, which put Switzerland's under Spain's and widened the window's column by 24 px. The others stand
 # two to a row (decision 264), Japan and Australia, then South Korea and India, China and Mexico, and South Africa and Brazil: a fourth in one row would put "South
 # Korea" third in it, not last, where it widened the column by 28 px (decision 260).
 _EUROPEAN_KEYS = ("uk", "de", *EUROSTAT_NATION_KEYS, "ch")
-_EUROPEANS_A_ROW = 7
+_EUROPEANS_A_ROW, _MORE_EUROPEANS_A_ROW = 7, 4
 _OTHERS_A_ROW = 2
 _EUROPEANS = [nation for nation in NATIONS if nation.key in _EUROPEAN_KEYS]
 _EUROPEANS[_EUROPEANS_A_ROW:] = sorted(_EUROPEANS[_EUROPEANS_A_ROW:], key=lambda nation: nation.name)
@@ -1239,7 +1240,8 @@ _OTHERS = [nation for nation in TRUE_NATIONS[2:] if nation.key not in _EUROPEAN_
 _BASE_CHOICES = tuple(
     ("", tuple((nation.codes[0], nation.name) for nation in row))
     for row in (NATIONS[:2],
-                *(_EUROPEANS[first : first + _EUROPEANS_A_ROW] for first in range(0, len(_EUROPEANS), _EUROPEANS_A_ROW)),
+                _EUROPEANS[:_EUROPEANS_A_ROW],
+                *(_EUROPEANS[first : first + _MORE_EUROPEANS_A_ROW] for first in range(_EUROPEANS_A_ROW, len(_EUROPEANS), _MORE_EUROPEANS_A_ROW)),
                 *(_OTHERS[first : first + _OTHERS_A_ROW] for first in range(0, len(_OTHERS), _OTHERS_A_ROW)))
     if row
 ) + (
