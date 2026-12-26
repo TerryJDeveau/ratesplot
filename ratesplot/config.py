@@ -396,8 +396,8 @@ QPSD_URL = "https://api.worldbank.org/v2/sources/20/country/{country}/series/{se
 
 # Brazil's two (batch 14.3), neither with a key, both under the Open Database License (ODbL): use and republication free,
 # the source and the licence named, and a table made from them under it too. Its Treasury's file of the rates of every
-# bond on offer to small investors, each day since 2004-12-31, newest first, 14.8 MB whole (``tesouro_data``); and its
-# central bank's series (SGS), one a request, between two days (``bcb_data``). Read 2026-12-25:
+# bond on offer to small investors, each day since 2004-12-31, newest first, 14.8 MB whole, which the daily job alone asks
+# for (``tesouro_data``); and its central bank's series (SGS), one a request, between two days (``bcb_data``). Read 2026-12-25:
 # https://www.tesourotransparente.gov.br/ckan/dataset/taxas-dos-titulos-ofertados-pelo-tesouro-direto and
 # https://www.bcb.gov.br/acessoinformacao/politicaprivacidade, which lets the bank's figures be reproduced, the source named.
 TESOURO_RATES_URL = (

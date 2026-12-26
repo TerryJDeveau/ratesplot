@@ -141,7 +141,7 @@ LIVE_BAKES = {
     # Banco de México's (batch 14.3), some 45 series in three requests, with the token of the repository's secret
     # (BOM_QUERY_TOKEN); the page and every copy without a token draw this bake alone.
     "banxico": ("Banco de México", bake_banxico_history),
-    # Brazil's Treasury, the first 64 kB of its file, and its central bank, five requests (batch 14.3).
+    # Brazil's Treasury, the first 64 kB of its file, which no drawing asks for (10.26), and its central bank, five requests (batch 14.3).
     "tesouro": ("Brazil's Treasury", bake_tesouro_history),
     "bcb": ("Central Bank of Brazil", bake_bcb_history),
     # Australia (batch 14.3): the Reserve Bank's tables, the ABS's data API and its spreadsheets; the Reserve

@@ -1779,7 +1779,7 @@ def synth(key: tuple):
         return _response(bis_za())
     if "stats.bis.org/api/v1/data/WS_LONG_CPI/M.ZA.628/" in url:
         return _response(bis_za_prices())
-    if "tesourotransparente.gov.br/" in url:  # a drawing asks its first bytes, which the key's tag names (http.br_get)
+    if "tesourotransparente.gov.br/" in url:  # the bake asks its first bytes, which the key's tag names (http.br_get); no drawing does
         whole = br_treasury_file()
         return _response(whole[: int(tag.rsplit(" ", 1)[1])] if " first " in tag else whole)
     if "api.bcb.gov.br/dados/serie/bcdata.sgs." in url:
