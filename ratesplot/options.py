@@ -1758,7 +1758,7 @@ OPTIONS: tuple[Option, ...] = (
         "2f 3f 5f (UK and Switzerland: fixed 2, 3,\n5 years), 10f (Switzerland), svr tracker\n(UK: svr the standard variable rate,\nquoted from 1995, the millennium\n"
         "dataset's variable mortgage rate from\n1939; tracker Bank Rate plus a margin,\nfrom 1997),\n"
         "1-5 5-10 over10 (Germany, France,\nPortugal, Italy, Spain, the\nNetherlands, Finland, Ireland and\nDenmark: fixed over 1 to 5, over 5 to\n10, over 10 years, Ireland none over\n10), 1-3 3-5 over5 (Norway: fixed 1 to\n3, 3 to 5, over 5 years), var (the\nsame ten: the variable rate or fixed up\nto a year, Norway's up to 3 months;\nSwitzerland's variable rate), new (India\nand Brazil: every new housing loan);\n"
-        f"default {','.join(DEFAULT_MORTGAGE_TERMS)}, one for each nation: the\nUK's 2f, Germany's and the Netherlands'\n5-10, France's, Italy's and Denmark's\nover10, Ireland's 1-5, Portugal's,\nSpain's, Finland's and Norway's var,\nIndia's and Brazil's new, South Africa's\nprime, Switzerland's 5f and 10f; turns\n--mortgages on",
+        f"default {','.join(DEFAULT_MORTGAGE_TERMS)}, one for each nation: the\nUK's 2f, Germany's and the Netherlands'\n5-10, France's, Italy's and Denmark's\nover10, Ireland's 1-5, Portugal's,\nSpain's, Finland's and Norway's var,\nIndia's and Brazil's new, South Africa's\nprime, Switzerland's 10f; turns\n--mortgages on",
         names=("mortgages",), shortest=2, parse=parse_mortgage_terms, turns_on="mortgages",
         label="Mortgage terms", format=format_terms, editor="choices", choices=_MORTGAGE_CHOICES,
         topic="mortgages",
@@ -2223,7 +2223,7 @@ FORMER_OWN_MORTGAGE_TERMS = {
     "uk": ("2f", "3f", "5f", "svr", "tracker"), "de": ("1-5", "5-10", "over10"), "fr": ("1-5", "5-10", "over10"),
     "pt": ("var",), "it": ("1-5", "5-10", "over10"), "es": ("var",), "nl": ("1-5", "5-10", "over10"), "jp": (), "au": (),
     "fi": ("var",), "ie": ("1-5", "var"), "dk": ("1-5", "over10"), "no": ("var",), "kr": (), "in": ("new",), "cn": (), "mx": ("15",), "za": ("prime",),
-    "br": ("new",), "ch": ("5f", "10f"),
+    "br": ("new",), "ch": ("10f",),
 }
 
 

@@ -1697,7 +1697,7 @@ MORTGAGE_TERMS = {
     # they are not Canada's 5 and 3 (posted rates of other lenders).
     # Switzerland's too (batch 14.3), and its 10-year: the mean of the rates the banks publish for a new loan fixed for 2, 3,
     # 5 or 10 years, the Swiss National Bank's, at each month's end from 2007-12, none missing; its legends say that they are
-    # published, not paid. The 5- and 10-year ticked at the start.
+    # published, not paid. The 10-year ticked at the start.
     "2f": (("uk", "ch"), "2y"),
     "3f": (("uk", "ch"), "3y"),
     "5f": (("uk", "ch"), "5y"),
@@ -2440,7 +2440,7 @@ NATIONS: tuple[Nation, ...] = (
         shown_by_default=False, market_timezone="Europe/Zurich", currency="CHF", overnight_rate="none",
         level_boxes=(("f", "Federal"), ("p", "Cantonal"), ("m", "Municipal"), ("n", "Cantonal & Municipal")),
         own_defaults=(
-            ("mortgage_terms", ("5f", "10f")),
+            ("mortgage_terms", ("10f",)),
         ),
     ),
     # Gold and silver (54.13, 54.14; Terry, 2026-12-17 and 18), last: no nation (``Nation.metal``), named by ISO 4217's
