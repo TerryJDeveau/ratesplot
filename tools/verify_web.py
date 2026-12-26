@@ -1222,7 +1222,7 @@ def check_batch512(check: Check) -> None:
     at.run()
     check("its Per capita unticked: --no-compare-per-capita in the address, the nations' --per-capita kept",
           written(address(at)) == ["--no-compare-per-capita"] and "--per-capita" in address(at).split(), address(at))
-    check("… and in the line the cookie keeps", written((memory(at) or {}).get("line", "")) == ["--no-compare-per-capita"], memory(at))
+    check("… and in the line the cookie keeps", written(line_given(at) or "") == ["--no-compare-per-capita"], memory(at))
     at.checkbox(key="flag:compare-constant").check()
     at.run()
     at.checkbox(key="flag:compare-relative").check()
@@ -1232,7 +1232,7 @@ def check_batch512(check: Check) -> None:
     at.checkbox(key="flag:compare").uncheck()
     at.run()
     check("“Compare the nations” unticked: none of its own in the address or the cookie's line",
-          not written(address(at)) and not written((memory(at) or {}).get("line", "")), address(at))
+          not written(address(at)) and line_given(at) and not written(line_given(at)), address(at))
     at.checkbox(key="flag:compare").check()
     at.run()
     check("ticked again: the nations' ticks of that moment again", own(at) == [False, True, False], own(at))
