@@ -1,4 +1,4 @@
-"""The IMF's data service (batch 14.3): the consumer prices, national accounts, government finance and balance of payments of the nations read there, a series by its key: Japan's (``jp_data``, decision 188), South Korea's (``kr_data``, decision 260), India's (``in_data``, decision 264), China's (``cn_data``, decision 271), Mexico's (``mx_data``) and South Africa's (``za_data``).
+"""The IMF's data service (batch 14.3): the consumer prices, national accounts, government finance and balance of payments of the nations read there, a series by its key: Japan's (``jp_data``, decision 188), South Korea's (``kr_data``, decision 260), India's (``in_data``, decision 264), China's (``cn_data``, decision 271), Mexico's (``mx_data``), South Africa's (``za_data``), Brazil's (``br_data``) and Switzerland's (``ch_data``).
 
 SDMX 2.1, no key (``config.IMF_SDMX_URL``, the host Canada's stand-ins are on),
 asked by Japan's session (``http.jp_get``), python-requests' own headers. Two
@@ -35,6 +35,8 @@ IMF_BALANCE_SHEET_FLOW = "IMF.STA,GFS_BS"
 IMF_DEBT_DATABASE_FLOW = "IMF.FAD,GDD"  # the Global Debt Database, yearly, a nation's GDP in it
 IMF_INTEREST_RATES_FLOW = "IMF.STA,MFS_IR"  # Monetary and Financial Statistics, interest rates, monthly
 IMF_FINANCE_IN_YEAR_FLOW = "IMF.STA,QGFS"  # the government finance statistics within the year, some by the month
+# ⚠ The World Economic Outlook, yearly: the IMF's forecasts stand in it after the years known, and no figure says which it is.
+IMF_OUTLOOK_FLOW = "IMF.RES,WEO"
 _GFS_DIMENSIONS = ("COUNTRY", "SECTOR", "GFS_GRP", "INDICATOR", "TYPE_OF_TRANSFORMATION", "FREQUENCY")
 _IMF_DIMENSIONS = {
     IMF_BOP_FLOW: ("COUNTRY", "BOP_ACCOUNTING_ENTRY", "INDICATOR", "UNIT", "FREQUENCY"),
@@ -43,6 +45,7 @@ _IMF_DIMENSIONS = {
     IMF_BALANCE_SHEET_FLOW: _GFS_DIMENSIONS,
     IMF_DEBT_DATABASE_FLOW: ("COUNTRY", "INDICATOR", "FREQUENCY"),
     IMF_INTEREST_RATES_FLOW: ("COUNTRY", "INDICATOR", "FREQUENCY"),
+    IMF_OUTLOOK_FLOW: ("COUNTRY", "INDICATOR", "FREQUENCY"),
     # ⚠ The accounts before the sector: in the other order the IMF answers with no series, and status 200.
     IMF_FINANCE_IN_YEAR_FLOW: ("COUNTRY", "ACCOUNTS", "SECTOR", "INDICATOR", "FREQUENCY"),
 }

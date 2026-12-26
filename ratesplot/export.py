@@ -60,7 +60,7 @@ from matplotlib.text import Text
 
 from .axes import MULTIPLE_SCALE, NOTHING_LEFT, as_plain
 from .br_data import BANKS_GDP_TO
-from .config import BANXICO_NAMED, BR, BR_BANK_NAMED, BR_BANK_NAMED_ALONE, BR_TREASURY_NAMED, CN, CN_LENDING_RATES, COMPARE_KEY, IN, MASTER_SYMBOLS, METAL_NAMES, MX, PESO_RATE_ON_FRED_FROM, ZA, ZA_TREASURY_NAMED, PlotConfig, compare_kind, nation_by_key, unit_words, with_compared_units
+from .config import BANXICO_NAMED, BR, BR_BANK_NAMED, BR_BANK_NAMED_ALONE, BR_TREASURY_NAMED, CH, CN, CN_LENDING_RATES, COMPARE_KEY, IN, MASTER_SYMBOLS, METAL_NAMES, MX, PAYMENTS_BALANCE_LABELS, PAYMENTS_LABELS, PESO_RATE_ON_FRED_FROM, SNB_NAMED, ZA, ZA_TREASURY_NAMED, PlotConfig, compare_kind, nation_by_key, unit_words, with_compared_units
 from .version import version_text
 from .za_data import PRIME_ABOVE_POLICY, PRIME_WORKED_OUT_FROM, ZA_TREASURY_FROM
 
@@ -357,6 +357,15 @@ def _is_brazils_banks_amount(name: str, _axis: str) -> bool:
     return "central bank's measure" in name or "GDP" in name
 
 
+# The balance of payments' curves by name, a pair's credits and debits and its balance (``config.PAYMENTS_LABELS``).
+_PAYMENTS_NAMES = (*(name for pair in PAYMENTS_LABELS.values() for name in pair), *PAYMENTS_BALANCE_LABELS.values())
+
+
+def _is_swiss_national_banks(name: str, axis: str) -> bool:
+    """Whether Switzerland's curve ``name`` on ``axis`` is the Swiss National Bank's: a yield, a spread, a rate, or the balance of payments."""
+    return (axis == YIELD_AXIS and not name.startswith("Inflation")) or name.startswith(_PAYMENTS_NAMES)
+
+
 # The sources a data file names in its second row where it holds their figures: the nation they are of, their words, whether a
 # curve of the nation's chart (its name and axis) is theirs, and the comparison's measures that are, by kind ("yield") or
 # name ("interest"). The Reserve Bank of India's terms let its figures be reproduced with acknowledgement (decision 264,
@@ -364,7 +373,8 @@ def _is_brazils_banks_amount(name: str, _axis: str) -> bool:
 # bureau's terms too (its yearbook has one year end of central government's debt and the newest years' interest), and the
 # IMF's figures of China's interest are named with theirs (decision 272). Banco de México's terms ask that it be named with
 # its address (batch 14.3). Brazil's Treasury's and central bank's open data are under a licence that asks to be named with them
-# (batch 14.3), the central bank's debt and GDP by its leave to reproduce its site, the source named.
+# (batch 14.3), the central bank's debt and GDP by its leave to reproduce its site, the source named. The Swiss National Bank's
+# figures may be used for non-commercial purposes, the source named (batch 14.3, ``snb_data``).
 _ACKNOWLEDGED: tuple[tuple[str, str, Callable[[str, str], bool], frozenset[str]], ...] = (
     (IN.key, "the Reserve Bank of India, as it published them", _is_reserve_bank_of_indias,
      frozenset({"yield", "spread", "policy", "mortgage", "interest"})),
@@ -379,6 +389,7 @@ _ACKNOWLEDGED: tuple[tuple[str, str, Callable[[str, str], bool], frozenset[str]]
     (BR.key, BR_TREASURY_NAMED, _is_brazils_treasurys, frozenset({"yield", "spread"})),
     (BR.key, BR_BANK_NAMED, _is_brazils_banks_rate, frozenset({"policy", "mortgage"})),
     (BR.key, BR_BANK_NAMED_ALONE, _is_brazils_banks_amount, frozenset({"gdp"})),
+    (CH.key, f"the {SNB_NAMED}", _is_swiss_national_banks, frozenset({"yield", "spread", "policy", "mortgage", "current", "trade"})),
 )
 
 

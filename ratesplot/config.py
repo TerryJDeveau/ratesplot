@@ -118,6 +118,7 @@ DEFAULT_PER_CAPITA_YLIM = (1.0, 1_000_000.0)
 # The peso needs none (batch 14.3): from 1990 Mexico's debt, GDP and interest lie between MX$80 billion and MX$38 trillion.
 # Nor the rand: from 1990 South Africa's lie between R12 billion and R8.5 trillion.
 # Nor the real: from 1995 Brazil's lie between R$1 billion (its states' interest) and R$14 trillion.
+# Nor the franc: Switzerland's lie between CHF500 million (its municipalities' interest) and CHF900 billion.
 MACRO_YLIM_SCALES = {"JPY": 100.0, "KRW": 100.0, "INR": 10.0, "CNY": 10.0}
 
 # Yield axis (linear): padding is a fraction of the *displayed* span, clamped
@@ -412,6 +413,13 @@ BCB_DAILY_SERIES = frozenset({"432", "1178"})
 BR_TREASURY_NAMED = "Tesouro Nacional (Tesouro Transparente), Open Database License"
 BR_BANK_NAMED_ALONE = "Banco Central do Brasil"
 BR_BANK_NAMED = f"{BR_BANK_NAMED_ALONE}, Open Database License"
+# Switzerland's (batch 14.3): the Swiss National Bank's data portal, a cube of figures by its name, and the feed of its rates,
+# neither with a key; asked by the bake alone (``snb_data``, which says why), and its name wherever its figures are given (the
+# message log, a data file, a picture's properties). Its terms, read 2026-12-26 (https://data.snb.ch/en/disclaimer_copyright):
+# "may be saved, translated (with reference to the source), transmitted or used in other ways, for non-commercial purposes".
+SNB_CUBE_URL = "https://data.snb.ch/api/cube/{cube}"
+SNB_RATES_FEED_URL = "https://www.snb.ch/public/rss/en/interestRates"
+SNB_NAMED = "Swiss National Bank"
 # Gold and silver (54.13, 10.0; ``metals``, which says what each is read for), four hosts first asked for them, none
 # with a key: Frankfurter's daily rates, a blend of central banks'; gold-api.com, a price of the moment; Poland's central
 # bank, its gold price (zlotys a gram) and its dollar rate, for a span "2026-10-20/2026-12-23" of 93 days at most; the
@@ -468,6 +476,8 @@ SOURCE_NAMES = {
     BANXICO_HOST: "Banco de México",
     "www.tesourotransparente.gov.br": "Brazil's Treasury",
     "api.bcb.gov.br": "Central Bank of Brazil",
+    "data.snb.ch": SNB_NAMED,
+    "www.snb.ch": SNB_NAMED,
     "api.frankfurter.dev": "Frankfurter",
     "api.gold-api.com": "gold-api.com",
     "api.nbp.pl": "Poland's central bank",
@@ -530,6 +540,8 @@ QPSD_SESSION = requests.Session()
 BANXICO_SESSION = requests.Session()
 # Brazil's Treasury and central bank (``tesouro_data``, ``bcb_data``): the same, with no key.
 BR_SESSION = requests.Session()
+# The Swiss National Bank's portal and feed, for the bake alone (``snb_data``): the same.
+SNB_SESSION = requests.Session()
 # Australia's sources (batch 14.3, decision 194): the Reserve Bank and the ABS's site, with python-requests' own
 # headers, as the probe of 2026-12-01 asked them; the ABS's data API with the one header it documents for its CSV
 # answer, as the probe asked it. Never varied.
@@ -1094,6 +1106,9 @@ ZA_TREASURY_NAMED = "the National Treasury, Republic of South Africa"
 BR_DEBT_COLUMN = "Total Brazilian Debt (BRL)"
 BR_BANK_DEBT_COLUMN = "Brazilian Debt by the Central Bank's Measure (BRL)"
 BR_INTEREST_COLUMN = "TTM Brazilian Interest Payable (BRL)"
+# Switzerland (batch 14.3).
+CH_DEBT_COLUMN = "Total Swiss Debt (CHF)"
+CH_INTEREST_COLUMN = "TTM Swiss Interest Payable (CHF)"
 
 # --payments[:LIST] (batch 23; Terry, 2026-10-24, decisions 61 and 62): the
 # money coming into a nation against the money going out, as two curves on the
@@ -1226,6 +1241,9 @@ COMPARE_MORTGAGE_TERMS = {
     # from, not what they cost.
     # Brazil (batch 14.3): the one mean rate of every new housing loan, as India's.
     "br": ("new", "new loans"),
+    # Switzerland (batch 14.3): fixed for 10 years, the longest of the terms read, as the rates of the other nations whose loans
+    # are mostly fixed; the rate the banks publish, not what is paid.
+    "ch": ("10f", "10-year fixed, published"),
 }
 # The currency the amounts are compared in when no master currency is chosen
 # (--master, batch 30) and no base nation (decision 231, ``compare.compared_currency``): every nation's converted at
@@ -1252,12 +1270,14 @@ COMPARE_IN_PART = {("interest", "mx"): "federal", ("debt", "za"): "national", ("
 # South Africa (batch 14.3, chosen the same way: 18 from Italy's and Portugal's, the nearest; a light coral, 2 farther, shows a
 # thin line less well, and a dark brown, as far, lies beside the Netherlands' and India's), that dark brown for Brazil
 # (batch 14.3: 18 from the Netherlands', 19 from India's, the nearest; the light coral, 2 farther, is 16 from Canada's red as thin
-# lines show the two, where the brown is 25). A nation added later gets one.
+# lines show the two, where the brown is 25), khaki for Switzerland (batch 14.3: 18 from Australia's, the nearest, and 17 from
+# Australia's and India's as thin lines show them; the light coral, 2 farther, is 16 from Canada's red and the Netherlands' brown
+# so, and a grey, as far, reads as a faded curve). A nation added later gets one.
 COMPARE_COLOURS = {
     "cdn": "#d62728", "us": "#1f77b4", "uk": "#7b3fa0", "de": "#2b2b2b", "fr": "#ff7f0e", "pt": "#2ca02c", "it": "#17becf",
     "es": "#bcbd22", "nl": "#8c564b", "jp": "#e377c2", "au": "#d4a017", "fi": "#00695c",
     "ie": "#606000", "dk": "#800040", "no": "#002060", "kr": "#9080f0", "in": "#a06000", "cn": "#e00070", "mx": "#004000",
-    "za": "#00b090", "br": "#603000",
+    "za": "#00b090", "br": "#603000", "ch": "#a09070",
 }
 # The base nation (batch 26.3; Terry, 2026-11-12, decision 147: "a “Base
 # nation” option ... One of the nations should be “on” by default"): drawn
@@ -1485,6 +1505,7 @@ SERIES_KINDS = {
     "mortgage_in": SeriesKind(MARKET, "month"),
     "mortgage_mx": SeriesKind(MARKET, "month"),
     "mortgage_br": SeriesKind(MARKET, "month"),
+    "mortgage_ch": SeriesKind(MARKET, "month"),  # at the month's end, drawn across it as Germany's month-end yields are
     "inflation": SeriesKind(SMOOTH, "month"),  # a month's 12-month rise, taken from the price index
     # The right axis: stocks are moments, flows the sums of their windows.
     "debt": SeriesKind(SMOOTH, held=True),
@@ -1571,7 +1592,7 @@ PRICE_INDEX_BASES = {
     "it": "2025 = 100", "es": "2025 = 100", "nl": "2025 = 100", "jp": "2020 = 100", "au": "Sep 2025 = 100",
     "fi": "2025 = 100", "ie": "2025 = 100", "dk": "2025 = 100",
     "no": "2025 = 100", "kr": "2020 = 100", "in": "2024 = 100", "cn": "2010 = 100", "mx": "2nd half of Jul 2018 = 100",
-    "za": "2010 = 100", "br": "Dec 1993 = 100",
+    "za": "2010 = 100", "br": "Dec 1993 = 100", "ch": "Dec 2025 = 100",
 }
 # The nations whose statistics office publishes a seasonally adjusted index
 # (--cpi:sa): every nation but the UK and France (Eurostat's harmonised index,
@@ -1618,6 +1639,7 @@ FX_COLOURS = {
     "MXN": "#604000",  # the peso: brown (batch 14.3, chosen as the won's was: 22 from the nearest, the euro's)
     "ZAR": "#e020e0",  # the rand: magenta (batch 14.3, chosen as the won's was: 21 from the nearest, the pound's)
     "BRL": "#80a000",  # the real: olive green (batch 14.3, chosen as the won's was: 21 from the nearest, the euro's)
+    "CHF": "#606080",  # the Swiss franc: slate (batch 14.3, chosen as the won's was: 18 from the nearest, the Canadian dollar's)
     "XAU": "#e6a800",  # gold and silver (54.14): their own, brighter than the Australian dollar's goldenrod; a metal's chart's one line too (54.44)
     "XAG": "#8a8a8a",
 }
@@ -1673,9 +1695,13 @@ MORTGAGE_TERMS = {
     # 75 % loan to value, fixed for 2, 3 or 5 years, and the standard
     # variable rate (SVR) a fixed rate reverts to. Written with an "f" so
     # they are not Canada's 5 and 3 (posted rates of other lenders).
-    "2f": (("uk",), "2y"),
-    "3f": (("uk",), "3y"),
-    "5f": (("uk",), "5y"),
+    # Switzerland's too (batch 14.3), and its 10-year: the mean of the rates the banks publish for a new loan fixed for 2, 3,
+    # 5 or 10 years, the Swiss National Bank's, at each month's end from 2007-12, none missing; its legends say that they are
+    # published, not paid. The 5- and 10-year ticked at the start.
+    "2f": (("uk", "ch"), "2y"),
+    "3f": (("uk", "ch"), "3y"),
+    "5f": (("uk", "ch"), "5y"),
+    "10f": (("ch",), "10y"),
     "svr": (("uk",), None),
     # The UK tracker (batch 9.5, Terry's decision 26): Bank Rate plus a
     # margin (``MORTGAGE_MARGINS``), from 1997, when the Bank of England's
@@ -1711,7 +1737,9 @@ MORTGAGE_TERMS = {
     # Denmark's (decision 212): complete from 2003-01, its largest 1.94 points (2014-12), offered.
     # Norway's (decision 215): its floating rate (fixed for up to 3 months), Statistics Norway's, from 2013-12, none
     # missing, ticked at the start.
-    "var": (("de", "fr", "pt", "it", "es", "nl", "fi", "ie", "dk", "no"), "1y"),
+    # Switzerland's (batch 14.3): the rate the banks publish for a loan at a variable rate, their mean, from 1980-01, none
+    # missing, offered: it follows neither the policy rate nor the market closely.
+    "var": (("de", "fr", "pt", "it", "es", "nl", "fi", "ie", "dk", "no", "ch"), "1y"),
     # India (batch 14.3, decision 264): the scheduled commercial banks' weighted average rate on fresh rupee loans
     # sanctioned for housing, whatever period it is fixed for (most float), from 2020-04, none missing. A colour of its own.
     # Brazil's too (batch 14.3): the mean rate of every new loan to persons for housing, its central bank's, from 2011-03,
@@ -1734,7 +1762,7 @@ DEFAULT_TRACKER_MARGIN = 1.75
 # Terry 2026-10-15: "this would echo the vertical placement of the curves");
 # they are drawn, and written on the command line, in MORTGAGE_TERMS' order.
 MORTGAGE_LEGEND_ORDER = (
-    "30", "15", "5", "3", "1", "5v", "prime", "5f", "3f", "2f", "svr", "tracker", "over10", "5-10", "1-5", "over5", "3-5", "1-3", "var", "new",
+    "30", "15", "5", "3", "1", "5v", "prime", "10f", "5f", "3f", "2f", "svr", "tracker", "over10", "5-10", "1-5", "over5", "3-5", "1-3", "var", "new",
 )
 assert sorted(MORTGAGE_LEGEND_ORDER) == sorted(MORTGAGE_TERMS)
 # The SVR has the prime rate's colour, a variable base rate as it is; the
@@ -1749,7 +1777,7 @@ MORTGAGE_OWN_COLORS = {"15": "#556b2f", "prime": "#696969", "svr": "#696969", "t
 # 5-year's colour, and the UK tracker, as it shares the policy rate's.
 MORTGAGE_STYLE = {"linewidth": 1.5, "linestyle": "--"} | _one_drawstyle(
     "mortgage_us", "mortgage_cdn", "mortgage_cdn_history", "mortgage_uk", "mortgage_de", "mortgage_fr", "mortgage_pt", "mortgage_it", "prime",
-    "tracker", "mortgage_es", "mortgage_nl", "mortgage_fi", "mortgage_ie", "mortgage_dk", "mortgage_no", "mortgage_in", "mortgage_mx", "mortgage_br",
+    "tracker", "mortgage_es", "mortgage_nl", "mortgage_fi", "mortgage_ie", "mortgage_dk", "mortgage_no", "mortgage_in", "mortgage_mx", "mortgage_br", "mortgage_ch",
 )
 VARIABLE_MORTGAGE_STYLE = MORTGAGE_STYLE | {"linestyle": "-."}
 # The prime rate: dotted, a base rate rather than a mortgage of a term.
@@ -1782,7 +1810,7 @@ SPREAD_COMPARE_AXIS_LABEL = "Yield Spread (%)"
 # which the window and the page also show right of a nation's Top and Bottom
 # boxes (batch 18.1, Terry 2026-10-14: "a $ (or other national currency
 # symbol) drawn to the right of the Top/Bot value boxes").
-CURRENCY_SYMBOLS = {"CAD": "C$", "USD": "$", "GBP": "£", "EUR": "€", "JPY": "¥", "AUD": "A$", "DKK": "DKr", "NOK": "NKr", "KRW": "₩", "INR": "₹", "CNY": "CN¥", "MXN": "MX$", "ZAR": "R", "BRL": "R$", "XAU": "oz", "XAG": "oz"}
+CURRENCY_SYMBOLS = {"CAD": "C$", "USD": "$", "GBP": "£", "EUR": "€", "JPY": "¥", "AUD": "A$", "DKK": "DKr", "NOK": "NKr", "KRW": "₩", "INR": "₹", "CNY": "CN¥", "MXN": "MX$", "ZAR": "R", "BRL": "R$", "CHF": "CHF", "XAU": "oz", "XAG": "oz"}
 # Gold's and silver's symbol, a troy ounce, stands after the amount, "10.7B oz" (54.14; ``axes.format_currency``).
 SYMBOLS_AFTER = frozenset({"oz"})
 # The symbol a chart converted to another nation's currency writes its
@@ -2036,10 +2064,10 @@ NATIONS: tuple[Nation, ...] = (
     # market real yield of it (Canada t5 t7 t10, Germany t20 t30, France, Japan and India all five, Portugal t5 t7 t10, Spain
     # and Australia t5 t10, Italy, the Netherlands, Finland, Ireland, Norway and South Korea t10; the U.S. and the UK none, and Denmark none,
     # its central bank holding the krone to the euro with no inflation target of its own, nor China, whose has none; Mexico t5 alone,
-    # its real yields being of 10, 20 and 30 years; South Africa t10; Brazil none, having a real yield of 5 and of 10), each from its nominal
+    # its real yields being of 10, 20 and 30 years; South Africa t10; Brazil none, having a real yield of 5 and of 10; Switzerland none, its central bank aiming at no figure), each from its nominal
     # term less its central bank's inflation target (ratesplot.targets). And after them, for every nation, i5 to i30 for each
-    # nominal term of 5 to 30 years it has (batch 51.6, decision 209; _with_less_later), but China's i30, no 30-year
-    # term of its yields being over before 2036.
+    # nominal term of 5 to 30 years it has (batch 51.6, decision 209; _with_less_later), but China's and Switzerland's i30, no 30-year
+    # term of their yields being over before 2036 and 2027-12.
     Nation(
         "cdn", "Canada", ("ca", "cdn", "can"),
         _with_less_later(*(term for term in NOMINAL_YIELD_TERMS if term != "20y"), "r30", "t5", "t7", "t10"), "Canadian",
@@ -2396,6 +2424,23 @@ NATIONS: tuple[Nation, ...] = (
         level_boxes=(("f", "Federal"), ("p", "State & Municipal")), level_synonyms=(("n", "p"),),
         own_defaults=(
             ("mortgage_terms", ("new",)),
+        ),
+    ),
+    # Switzerland (batch 14.3): its own readers (ratesplot.ch_data), the
+    # Swiss National Bank's figures as the daily job bakes them, FRED's,
+    # Eurostat's, the IMF's and the BIS's; named by --nations:ch (or che), a
+    # value for it alone "--ch:max:4". Daily yields at eight terms from 1988,
+    # the 10-year by the month from 1955; no inflation target of its central
+    # bank's, so no yield less target, and no 30-year less later inflation;
+    # no overnight rate, SARON not being free to use; three levels, as
+    # Germany's and Spain's.
+    Nation(
+        "ch", "Switzerland", ("ch", "che"),
+        ("1y", "2y", "3y", "5y", "7y", "10y", "20y", "30y", "i5", "i7", "i10", "i20"), "Swiss",
+        shown_by_default=False, market_timezone="Europe/Zurich", currency="CHF", overnight_rate="none",
+        level_boxes=(("f", "Federal"), ("p", "Cantonal"), ("m", "Municipal"), ("n", "Cantonal & Municipal")),
+        own_defaults=(
+            ("mortgage_terms", ("5f", "10f")),
         ),
     ),
     # Gold and silver (54.13, 54.14; Terry, 2026-12-17 and 18), last: no nation (``Nation.metal``), named by ISO 4217's
@@ -3565,6 +3610,27 @@ BR = CountryMetadata(
     component_debt_title="{} Brazilian Public Debt",
 )
 
+# Switzerland (batch 14.3, ratesplot.ch_data).
+CH = CountryMetadata(
+    key="ch",
+    country_name="Switzerland",
+    currency_prefix=CURRENCY_SYMBOLS["CHF"],
+    # The Confederation's bonds', by the Swiss National Bank's curve; the
+    # OECD's monthly 10-year before 1988.
+    yield_title="Swiss Government Bond Yields",
+    title_nation="Swiss",
+    title_short="CHE",
+    debt_column=CH_DEBT_COLUMN,
+    debt_label="Swiss General Government Debt",
+    debt_title="Swiss General Government Debt",
+    interest_column=CH_INTEREST_COLUMN,
+    # D.41 payable by general government, as Germany's.
+    interest_label="TTM Interest Payable",
+    level_names=(("f", "Federal"), ("n", "Cantonal & Municipal"), ("p", "Cantonal"), ("m", "Municipal")),
+    component_debt_label="{} Swiss Public Debt",
+    component_debt_title="{} Swiss Public Debt",
+)
+
 
 def _metal_metadata(key: str, currency: str) -> CountryMetadata:
     """A metal's words (54.14): its chart draws no amount, so the debt's and interest's columns name nothing; its currency words the amounts of a chart in it."""
@@ -3587,7 +3653,7 @@ def macro_column_kind(column: str) -> SeriesKind:
     """
     keys = {component_column(kind, letter): f"{kind}_{letter}" for kind in ("debt", "interest") for letter in COMPONENT_LETTERS}
     keys |= dict(zip(PAYMENTS_COLUMNS, _PAYMENTS_KEYS))
-    for metadata in (CDN, US, UK, DE, FR, PT, IT, ES, NL, JP, AU, FI, IE, DK, NO, KR, IN, CN, MX, ZA, BR):
+    for metadata in (CDN, US, UK, DE, FR, PT, IT, ES, NL, JP, AU, FI, IE, DK, NO, KR, IN, CN, MX, ZA, BR, CH):
         keys |= {metadata.debt_column: "debt", metadata.gdp_column: "gdp", metadata.interest_column: "interest"}
         if metadata.federal_debt_column is not None:
             keys[metadata.federal_debt_column] = "federal_debt"
@@ -3805,6 +3871,8 @@ class PlotConfig:
     show_za: bool = False
     # Brazil's chart (batch 14.3): only when asked for (--nations:br).
     show_br: bool = False
+    # Switzerland's chart (batch 14.3): only when asked for (--nations:ch).
+    show_ch: bool = False
     # Gold's and silver's boxes (54.14): the tick, kept while --fx is off; the chart is drawn while it is on (``draws``).
     show_xau: bool = False
     show_xag: bool = False
