@@ -414,9 +414,9 @@ EURO_EUROSTAT_SERIES_READ: dict[str, tuple[dict[str, str], ...]] = {
     "bop_c6_m": _EURO_PAYMENTS_READ,
 }
 # The euro-area nations' codes (``euro_data.EURO_NATIONS``' ``geo``, in its order), and with them those of the nations
-# beside the euro area read the same way (``euro_data.EUROSTAT_NATIONS``: Denmark, decision 212; Norway, 215).
+# beside the euro area read the same way (``euro_data.EUROSTAT_NATIONS``: Denmark, decision 212; Norway, 215; Sweden, 14.3).
 EURO_GEOS = ("FR", "PT", "IT", "ES", "NL", "FI", "IE")
-EUROSTAT_GEOS = (*EURO_GEOS, "DK", "NO")
+EUROSTAT_GEOS = (*EURO_GEOS, "DK", "NO", "SE")
 # The euro nations whose 10-year reads Eurostat's convergence-criterion yield: before the OECD's begins (decision 178:
 # Italy's; ``euro_data.EuroNation.yield_history_from``), or alone (decisions 210 and 212: Finland's and Denmark's;
 # ``convergence_yield``),
@@ -435,16 +435,23 @@ EURO_STATE_LEVEL_READ: dict[str, tuple[dict[str, str], ...]] = {
 # of its months empty, measured 2026-11-23, its current account's from 2008-01; the Netherlands' both pairs, all 429
 # months of each empty, measured the same day, and Ireland's the same, measured 2026-12-10): not read, so that pair ends at its quarters
 # (``payments._with_eurostat_months``).
-EURO_MONTHS_MISSING = {"ES": ("GS",), "NL": ("CA", "GS"), "IE": ("CA", "GS"), "NO": ("CA", "GS")}
+# Sweden's are there, from 2008-01, but its current account's three months stand up to 2 % off their quarter, in every quarter
+# (measured 2026-12-26), so neither pair's are read.
+EURO_MONTHS_MISSING = {"ES": ("GS",), "NL": ("CA", "GS"), "IE": ("CA", "GS"), "NO": ("CA", "GS"), "SE": ("CA", "GS")}
+# The nations whose levels' interest is read by the quarter, not from the yearly accounts: Sweden's quarters have it from 1995-Q1
+# and add up to the years exactly (measured 2026-12-26; ``euro_data.EuroNation.levels_by_quarter``, checked alike).
+EURO_LEVELS_BY_QUARTER_GEOS = ("SE",)
 
 
 def _euro_series_read(geo: str) -> dict[str, tuple[dict[str, str], ...]]:
-    """A euro nation's Eurostat series read: ``EURO_EUROSTAT_SERIES_READ`` with its state level, its convergence yield and without its months missing."""
+    """A euro nation's Eurostat series read: ``EURO_EUROSTAT_SERIES_READ`` with its state level, its convergence yield, its levels' interest by the quarter, and without its months missing."""
     read = dict(EURO_EUROSTAT_SERIES_READ)
     if geo in EURO_STATE_LEVEL_GEOS:
         read |= {dataset: read[dataset] + extra for dataset, extra in EURO_STATE_LEVEL_READ.items()}
     if geo in EURO_CONVERGENCE_YIELD_GEOS:
         read |= EURO_CONVERGENCE_YIELD_READ
+    if geo in EURO_LEVELS_BY_QUARTER_GEOS:
+        read["gov_10q_ggnfa"] += read.pop("gov_10a_main")
     missing = EURO_MONTHS_MISSING.get(geo, ())
     read["bop_c6_m"] = tuple(chosen for chosen in read["bop_c6_m"] if chosen["bop_item"] not in missing)
     return read

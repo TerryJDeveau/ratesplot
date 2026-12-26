@@ -607,6 +607,7 @@ FIXED: tuple[RuleGroup, ...] = (
             Rule("config.RECENT_PART_REVISED", "How much of one that is"),
             Rule("config.CHART_READS_PAST_END", "How far past a chart's End its series are read"),
             Rule("http.FRED_API_SPACING_SECONDS", "The least time between two requests to FRED", "seconds"),
+            Rule("http.RIKSBANK_SPACING_SECONDS", "The least time between two requests to the Riksbank, the daily job's alone", "seconds"),
             Rule("http.FRED_SERIES_A_REQUEST", "The most series asked of FRED at once"),
             Rule("banxico_data.SIE_MOST_A_REQUEST", "The most asked of the Bank of Mexico at once"),
             Rule("bake_asker.SPACING_SECONDS", "The time the daily job leaves between two pages of the Reserve Bank of India, or of China's Ministry of Finance", "seconds"),
@@ -878,6 +879,7 @@ LEFT_OUT: Mapping[str, tuple[str, ...]] = {
         "mx_data: _DAILY_AFTER _PRICES_AFTER _MONTHLY_AFTER", "no_data: _SPARE_MONTHS", "qpsd_data: QPSD_DUE_AFTER_DAYS",
         "uk_data: _REAL_CURVE_RECENT", "bcb_data: SGS_LONGEST_SPAN",
         "tesouro_data: NO_RATE_TO _RATE_DECIMALS FIRST_BYTES _BYTES_A_DAY TESOURO_RECENT", "snb_data: FEED_NEXT_AFTER",
+        "se_data: ASKED_AGAIN NEXT_AFTER",
     ),
     "What keeps the program running, and changes nothing seen: how often it looks, how much it keeps, how it rounds": (
         "announced: BROWSER_FEED_MOST_CHARACTERS", "axes: _SPACED_CHOICES_KEPT", "changes: _REACH_NOISE",

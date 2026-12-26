@@ -44,6 +44,7 @@ from .config import (
     BIS_DATA_URL,
     BR_SESSION,
     SNB_SESSION,
+    RIKSBANK_SESSION,
     BUNDESBANK_DATA_URL,
     DK_SESSION,
     JP_SESSION,
@@ -2065,6 +2066,21 @@ def qpsd_get(url: str, *, timeout: int = HTTP_TIMEOUT_SECONDS) -> requests.Respo
 def snb_get(url: str, *, timeout: int = HTTP_TIMEOUT_SECONDS) -> requests.Response:
     """GET the Swiss National Bank's data portal or its feed, for the bake alone (``snb_data``, which says why no drawing asks; ``_get_for_the_bake``)."""
     return _get_for_the_bake(SNB_SESSION, "the Swiss National Bank", url, timeout)
+
+
+# The least time between two requests to the Riksbank, in seconds: it answers five a minute without a key.
+RIKSBANK_SPACING_SECONDS = 13.0
+_riksbank_last = -float("inf")  # when the last one was sent (``time.monotonic``)
+
+
+def riksbank_get(url: str, *, timeout: int = HTTP_TIMEOUT_SECONDS) -> requests.Response:
+    """GET the Riksbank's rates or SWESTR, for the bake alone (``se_data``, which says why no drawing asks; ``_get_for_the_bake``), ``RIKSBANK_SPACING_SECONDS`` after the one before at the soonest."""
+    global _riksbank_last
+    pause = _riksbank_last + RIKSBANK_SPACING_SECONDS - time.monotonic()
+    if pause > 0:
+        time.sleep(pause)
+    _riksbank_last = time.monotonic()
+    return _get_for_the_bake(RIKSBANK_SESSION, "the Riksbank", url, timeout)
 
 
 def ssb_post(url: str, payload: object, *, timeout: int = HTTP_TIMEOUT_SECONDS) -> requests.Response:

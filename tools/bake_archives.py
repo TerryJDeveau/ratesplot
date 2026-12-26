@@ -88,6 +88,8 @@ the BEGIN/END markers of
 * ``ratesplot/data/snb/``: the Swiss National Bank's yields, policy and mortgage rates and
   balance of payments (batch 14.3): ``--only snb`` asks which edition of each cube is out,
   for its figures only where it is a new one, and for the feed of the newest days.
+* ``ratesplot/data/riksbank/``: the Riksbank's yields, policy rates and SWESTR (batch 14.3): ``--only riksbank``
+  asks for each one's last two weeks, nine requests thirteen seconds apart.
 
 Nothing is written for a country's archive module unless every one of its
 sources is extracted and the new module compiles.
@@ -125,6 +127,7 @@ from ratesplot.bake import (  # noqa: E402
     bake_bcb_history,
     bake_tesouro_history,
     bake_snb_history,
+    bake_riksbank_history,
     bake_rba_history,
     bake_rbahist_history,
     bake_bbk_history,
@@ -187,6 +190,7 @@ BAKES = {
     "bcb": bake_bcb_history,
     "tesouro": bake_tesouro_history,
     "snb": bake_snb_history,
+    "riksbank": bake_riksbank_history,
     "rba": bake_rba_history,
     "rbahist": bake_rbahist_history,
     "abs": bake_abs_history,

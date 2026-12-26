@@ -1,0 +1,19 @@
+# IMF, SDMX data service, dataflow IMF.RES,WEO, series SWE.NGDP.A: Gross domestic product, current prices, Sweden, kronor, to 1992 (the World Economic Outlook's, whose later years, its forecasts
+# among them, are left out); annual.
+# Every value the IMF gives, as ratesplot.euro_data reads it: each period dated by its last day.
+# Written by tools/bake_archives.py --only imf (ratesplot.bake), read by ratesplot.baked;
+# not edited by hand.
+date,value
+1980-12-31,592779320000.0
+1981-12-31,647792000000.0
+1982-12-31,709382000000.0
+1983-12-31,794938000000.0
+1984-12-31,893171000000.0
+1985-12-31,971661000000.0
+1986-12-31,1063426000000.0
+1987-12-31,1152756000000.0
+1988-12-31,1261383000000.0
+1989-12-31,1396026000000.0
+1990-12-31,1534734000000.0
+1991-12-31,1643226000000.0
+1992-12-31,1644889000000.0

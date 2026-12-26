@@ -119,6 +119,7 @@ DEFAULT_PER_CAPITA_YLIM = (1.0, 1_000_000.0)
 # Nor the rand: from 1990 South Africa's lie between R12 billion and R8.5 trillion.
 # Nor the real: from 1995 Brazil's lie between R$1 billion (its states' interest) and R$14 trillion.
 # Nor the franc: Switzerland's lie between CHF500 million (its municipalities' interest) and CHF900 billion.
+# Nor the krona: Sweden's lie between SKr2 billion (its municipalities' interest) and SKr7 trillion.
 MACRO_YLIM_SCALES = {"JPY": 100.0, "KRW": 100.0, "INR": 10.0, "CNY": 10.0}
 
 # Yield axis (linear): padding is a fraction of the *displayed* span, clamped
@@ -420,6 +421,12 @@ BR_BANK_NAMED = f"{BR_BANK_NAMED_ALONE}, Open Database License"
 SNB_CUBE_URL = "https://data.snb.ch/api/cube/{cube}"
 SNB_RATES_FEED_URL = "https://www.snb.ch/public/rss/en/interestRates"
 SNB_NAMED = "Swiss National Bank"
+# Sweden's (batch 14.3): the Riksbank's interest rates, a series by its number from one day to another, and SWESTR, its overnight
+# rate, both JSON with no key; asked by the bake alone (``se_data``, which says why), and its name wherever its figures are given.
+# Its terms, read 2026-12-26: the data "may be freely adapted and used", "you must always state that Sveriges Riksbank is the source".
+RIKSBANK_RATES_URL = "https://api.riksbank.se/swea/v1/Observations/{code}/{first}/{last}"
+RIKSBANK_SWESTR_URL = "https://api.riksbank.se/swestr/v1/all/{code}?fromDate={first}&toDate={last}"
+RIKSBANK_NAMED = "Sveriges Riksbank"
 # Gold and silver (54.13, 10.0; ``metals``, which says what each is read for), four hosts first asked for them, none
 # with a key: Frankfurter's daily rates, a blend of central banks'; gold-api.com, a price of the moment; Poland's central
 # bank, its gold price (zlotys a gram) and its dollar rate, for a span "2026-10-20/2026-12-23" of 93 days at most; the
@@ -478,6 +485,7 @@ SOURCE_NAMES = {
     "api.bcb.gov.br": "Central Bank of Brazil",
     "data.snb.ch": SNB_NAMED,
     "www.snb.ch": SNB_NAMED,
+    "api.riksbank.se": "Riksbank",
     "api.frankfurter.dev": "Frankfurter",
     "api.gold-api.com": "gold-api.com",
     "api.nbp.pl": "Poland's central bank",
@@ -542,6 +550,8 @@ BANXICO_SESSION = requests.Session()
 BR_SESSION = requests.Session()
 # The Swiss National Bank's portal and feed, for the bake alone (``snb_data``): the same.
 SNB_SESSION = requests.Session()
+# The Riksbank's two services, for the bake alone (``se_data``): the same.
+RIKSBANK_SESSION = requests.Session()
 # Australia's sources (batch 14.3, decision 194): the Reserve Bank and the ABS's site, with python-requests' own
 # headers, as the probe of 2026-12-01 asked them; the ABS's data API with the one header it documents for its CSV
 # answer, as the probe asked it. Never varied.
@@ -1109,6 +1119,9 @@ BR_INTEREST_COLUMN = "TTM Brazilian Interest Payable (BRL)"
 # Switzerland (batch 14.3).
 CH_DEBT_COLUMN = "Total Swiss Debt (CHF)"
 CH_INTEREST_COLUMN = "TTM Swiss Interest Payable (CHF)"
+# Sweden (batch 14.3).
+SE_DEBT_COLUMN = "Total Swedish Debt (SKr)"
+SE_INTEREST_COLUMN = "TTM Swedish Interest Paid (SKr)"
 
 # --payments[:LIST] (batch 23; Terry, 2026-10-24, decisions 61 and 62): the
 # money coming into a nation against the money going out, as two curves on the
@@ -1244,6 +1257,8 @@ COMPARE_MORTGAGE_TERMS = {
     # Switzerland (batch 14.3): fixed for 10 years, the longest of the terms read, as the rates of the other nations whose loans
     # are mostly fixed; the rate the banks publish, not what is paid.
     "ch": ("10f", "10-year fixed, published"),
+    # Sweden (batch 14.3): its variable rate, or one fixed for up to a year: 89 % of new housing loans by amount in 2026.
+    "se": ("var", "variable rate"),
 }
 # The currency the amounts are compared in when no master currency is chosen
 # (--master, batch 30) and no base nation (decision 231, ``compare.compared_currency``): every nation's converted at
@@ -1272,12 +1287,13 @@ COMPARE_IN_PART = {("interest", "mx"): "federal", ("debt", "za"): "national", ("
 # (batch 14.3: 18 from the Netherlands', 19 from India's, the nearest; the light coral, 2 farther, is 16 from Canada's red as thin
 # lines show the two, where the brown is 25), khaki for Switzerland (batch 14.3: 18 from Australia's, the nearest, and 17 from
 # Australia's and India's as thin lines show them; the light coral, 2 farther, is 16 from Canada's red and the Netherlands' brown
-# so, and a grey, as far, reads as a faded curve). A nation added later gets one.
+# so, and a grey, as far, reads as a faded curve), ultramarine for Sweden (batch 14.3: 16 from the UK's, the nearest, thin or
+# thick; a light coral, 3 farther, is 17 from Canada's red as a thin line). A nation added later gets one.
 COMPARE_COLOURS = {
     "cdn": "#d62728", "us": "#1f77b4", "uk": "#7b3fa0", "de": "#2b2b2b", "fr": "#ff7f0e", "pt": "#2ca02c", "it": "#17becf",
     "es": "#bcbd22", "nl": "#8c564b", "jp": "#e377c2", "au": "#d4a017", "fi": "#00695c",
     "ie": "#606000", "dk": "#800040", "no": "#002060", "kr": "#9080f0", "in": "#a06000", "cn": "#e00070", "mx": "#004000",
-    "za": "#00b090", "br": "#603000", "ch": "#a09070",
+    "za": "#00b090", "br": "#603000", "ch": "#a09070", "se": "#1800f0",
 }
 # The base nation (batch 26.3; Terry, 2026-11-12, decision 147: "a “Base
 # nation” option ... One of the nations should be “on” by default"): drawn
@@ -1506,6 +1522,7 @@ SERIES_KINDS = {
     "mortgage_mx": SeriesKind(MARKET, "month"),
     "mortgage_br": SeriesKind(MARKET, "month"),
     "mortgage_ch": SeriesKind(MARKET, "month"),  # at the month's end, drawn across it as Germany's month-end yields are
+    "mortgage_se": SeriesKind(MARKET, "month"),
     "inflation": SeriesKind(SMOOTH, "month"),  # a month's 12-month rise, taken from the price index
     # The right axis: stocks are moments, flows the sums of their windows.
     "debt": SeriesKind(SMOOTH, held=True),
@@ -1593,6 +1610,7 @@ PRICE_INDEX_BASES = {
     "fi": "2025 = 100", "ie": "2025 = 100", "dk": "2025 = 100",
     "no": "2025 = 100", "kr": "2020 = 100", "in": "2024 = 100", "cn": "2010 = 100", "mx": "2nd half of Jul 2018 = 100",
     "za": "2010 = 100", "br": "Dec 1993 = 100", "ch": "Dec 2025 = 100",
+    "se": "2025 = 100",
 }
 # The nations whose statistics office publishes a seasonally adjusted index
 # (--cpi:sa): every nation but the UK and France (Eurostat's harmonised index,
@@ -1640,6 +1658,7 @@ FX_COLOURS = {
     "ZAR": "#e020e0",  # the rand: magenta (batch 14.3, chosen as the won's was: 21 from the nearest, the pound's)
     "BRL": "#80a000",  # the real: olive green (batch 14.3, chosen as the won's was: 21 from the nearest, the euro's)
     "CHF": "#606080",  # the Swiss franc: slate (batch 14.3, chosen as the won's was: 18 from the nearest, the Canadian dollar's)
+    "SEK": "#004000",  # the Swedish krona: dark green (batch 14.3, chosen as the won's was: 18 from the nearest, the euro's)
     "XAU": "#e6a800",  # gold and silver (54.14): their own, brighter than the Australian dollar's goldenrod; a metal's chart's one line too (54.44)
     "XAG": "#8a8a8a",
 }
@@ -1714,8 +1733,9 @@ MORTGAGE_TERMS = {
     # France, Portugal, Italy, Spain, the Netherlands and Finland (batch 14.3): the same three bands of the same
     # statistics. Ireland (decision 211): the first two; the ECB has no Irish rate for over 10 years. Denmark (decision
     # 212): all three, its loans in kroner.
-    "1-5": (("de", "fr", "pt", "it", "es", "nl", "fi", "ie", "dk"), "5y"),
-    "5-10": (("de", "fr", "pt", "it", "es", "nl", "fi", "ie", "dk"), "10y"),
+    # Sweden (batch 14.3): the first two, from 2005-08; the ECB's rate for over 10 years ended in 2010-07.
+    "1-5": (("de", "fr", "pt", "it", "es", "nl", "fi", "ie", "dk", "se"), "5y"),
+    "5-10": (("de", "fr", "pt", "it", "es", "nl", "fi", "ie", "dk", "se"), "10y"),
     "over10": (("de", "fr", "pt", "it", "es", "nl", "fi", "dk"), "20y"),
     # Norway (batch 14.3, decision 215): its own bands, Statistics Norway's table 10748, new loans secured on dwellings
     # to households by the period the rate is fixed for: 1 to 3 years, 3 to 5 years, over 5 years, each from 2013-12,
@@ -1739,7 +1759,9 @@ MORTGAGE_TERMS = {
     # missing, ticked at the start.
     # Switzerland's (batch 14.3): the rate the banks publish for a loan at a variable rate, their mean, from 1980-01, none
     # missing, offered: it follows neither the policy rate nor the market closely.
-    "var": (("de", "fr", "pt", "it", "es", "nl", "fi", "ie", "dk", "no", "ch"), "1y"),
+    # Sweden's (batch 14.3): from 2005-08, none missing, its largest month-to-month change 1.66 points (2008-12), ticked at the
+    # start beside 1-5.
+    "var": (("de", "fr", "pt", "it", "es", "nl", "fi", "ie", "dk", "no", "ch", "se"), "1y"),
     # India (batch 14.3, decision 264): the scheduled commercial banks' weighted average rate on fresh rupee loans
     # sanctioned for housing, whatever period it is fixed for (most float), from 2020-04, none missing. A colour of its own.
     # Brazil's too (batch 14.3): the mean rate of every new loan to persons for housing, its central bank's, from 2011-03,
@@ -1778,6 +1800,7 @@ MORTGAGE_OWN_COLORS = {"15": "#556b2f", "prime": "#696969", "svr": "#696969", "t
 MORTGAGE_STYLE = {"linewidth": 1.5, "linestyle": "--"} | _one_drawstyle(
     "mortgage_us", "mortgage_cdn", "mortgage_cdn_history", "mortgage_uk", "mortgage_de", "mortgage_fr", "mortgage_pt", "mortgage_it", "prime",
     "tracker", "mortgage_es", "mortgage_nl", "mortgage_fi", "mortgage_ie", "mortgage_dk", "mortgage_no", "mortgage_in", "mortgage_mx", "mortgage_br", "mortgage_ch",
+    "mortgage_se",
 )
 VARIABLE_MORTGAGE_STYLE = MORTGAGE_STYLE | {"linestyle": "-."}
 # The prime rate: dotted, a base rate rather than a mortgage of a term.
@@ -1810,7 +1833,7 @@ SPREAD_COMPARE_AXIS_LABEL = "Yield Spread (%)"
 # which the window and the page also show right of a nation's Top and Bottom
 # boxes (batch 18.1, Terry 2026-10-14: "a $ (or other national currency
 # symbol) drawn to the right of the Top/Bot value boxes").
-CURRENCY_SYMBOLS = {"CAD": "C$", "USD": "$", "GBP": "£", "EUR": "€", "JPY": "¥", "AUD": "A$", "DKK": "DKr", "NOK": "NKr", "KRW": "₩", "INR": "₹", "CNY": "CN¥", "MXN": "MX$", "ZAR": "R", "BRL": "R$", "CHF": "CHF", "XAU": "oz", "XAG": "oz"}
+CURRENCY_SYMBOLS = {"CAD": "C$", "USD": "$", "GBP": "£", "EUR": "€", "JPY": "¥", "AUD": "A$", "DKK": "DKr", "NOK": "NKr", "KRW": "₩", "INR": "₹", "CNY": "CN¥", "MXN": "MX$", "ZAR": "R", "BRL": "R$", "CHF": "CHF", "SEK": "SKr", "XAU": "oz", "XAG": "oz"}
 # Gold's and silver's symbol, a troy ounce, stands after the amount, "10.7B oz" (54.14; ``axes.format_currency``).
 SYMBOLS_AFTER = frozenset({"oz"})
 # The symbol a chart converted to another nation's currency writes its
@@ -2064,7 +2087,7 @@ NATIONS: tuple[Nation, ...] = (
     # market real yield of it (Canada t5 t7 t10, Germany t20 t30, France, Japan and India all five, Portugal t5 t7 t10, Spain
     # and Australia t5 t10, Italy, the Netherlands, Finland, Ireland, Norway and South Korea t10; the U.S. and the UK none, and Denmark none,
     # its central bank holding the krone to the euro with no inflation target of its own, nor China, whose has none; Mexico t5 alone,
-    # its real yields being of 10, 20 and 30 years; South Africa t10; Brazil none, having a real yield of 5 and of 10; Switzerland none, its central bank aiming at no figure), each from its nominal
+    # its real yields being of 10, 20 and 30 years; South Africa t10; Brazil none, having a real yield of 5 and of 10; Switzerland none, its central bank aiming at no figure; Sweden t5 t7 t10), each from its nominal
     # term less its central bank's inflation target (ratesplot.targets). And after them, for every nation, i5 to i30 for each
     # nominal term of 5 to 30 years it has (batch 51.6, decision 209; _with_less_later), but China's and Switzerland's i30, no 30-year
     # term of their yields being over before 2036 and 2027-12.
@@ -2443,6 +2466,19 @@ NATIONS: tuple[Nation, ...] = (
             ("mortgage_terms", ("10f",)),
         ),
     ),
+    # Sweden (batch 14.3): of the European Union but not the euro area, its krona, its yields and its policy and overnight rates
+    # the Riksbank's as the daily job bakes them (ratesplot.se_data), the rest on the euro nations' code (ratesplot.euro_data);
+    # named by --nations:se (or swe), a value for it alone "--swe:max:8", never "--se:", which would spell --settings. Daily
+    # yields from 1983 (bills) and 1985 (bonds), none over ten years; its variable mortgage rate, what nearly all take, ticked at
+    # the start with the band next to it.
+    Nation(
+        "se", "Sweden", ("se", "swe"), _with_less_later("1m", "3m", "6m", "2y", "5y", "7y", "10y", "t5", "t7", "t10"), "Swedish",
+        shown_by_default=False, list_only_codes=("se",), market_timezone="Europe/Stockholm", currency="SEK", overnight_rate="SWESTR",
+        level_boxes=(("f", "Central"), ("m", "Local")),
+        own_defaults=(
+            ("mortgage_terms", ("var", "1-5")),
+        ),
+    ),
     # Gold and silver (54.13, 54.14; Terry, 2026-12-17 and 18), last: no nation (``Nation.metal``), named by ISO 4217's
     # codes or by name, --nations:xau or --nations:gold, their own limits --xau:top:5000. Quoted in New York's hours.
     Nation("xau", "Gold", ("xau", "gold"), (), "gold", shown_by_default=False, currency="XAU", overnight_rate="none", metal=True),
@@ -2470,8 +2506,8 @@ def nation_by_key(key: str) -> Nation | None:
 # ``EURO_NATIONS``, the same keys): the euro area's policy rates, the ECB's mortgage bands, Eurostat's series.
 EURO_NATION_KEYS = ("fr", "pt", "it", "es", "nl", "fi", "ie")
 # Europe's nations drawn on the same code from the same Eurostat series, the euro area's and those with a currency and a
-# central bank of their own (``euro_data.EUROSTAT_NATIONS``, the same keys): Denmark (decision 212) and Norway (215).
-EUROSTAT_NATION_KEYS = (*EURO_NATION_KEYS, "dk", "no")
+# central bank of their own (``euro_data.EUROSTAT_NATIONS``, the same keys): Denmark (decision 212), Norway (215) and Sweden (14.3).
+EUROSTAT_NATION_KEYS = (*EURO_NATION_KEYS, "dk", "no", "se")
 
 
 # The currency Top and Bottom are given in (batch 18.3): None for the chart's
@@ -3631,6 +3667,27 @@ CH = CountryMetadata(
     component_debt_title="{} Swiss Public Debt",
 )
 
+# Sweden (batch 14.3, ratesplot.euro_data): as France, in kronor.
+SE = CountryMetadata(
+    key="se",
+    country_name="Sweden",
+    currency_prefix=CURRENCY_SYMBOLS["SEK"],
+    # The state's bills and bonds, the Riksbank's daily figures.
+    yield_title="Swedish Government Bond Yields",
+    title_nation="Swedish",
+    title_short="SWE",
+    debt_column=SE_DEBT_COLUMN,
+    debt_label="Swedish General Government Gross Debt",
+    debt_title="Swedish General Government Gross Debt",
+    interest_column=SE_INTEREST_COLUMN,
+    # D.41 payable by general government, consolidated, as Germany's.
+    interest_label="TTM Interest Payable",
+    # Central and local government; no state level (S1312 is empty).
+    level_names=(("f", "Central"), ("n", "Local"), ("p", "Regional"), ("m", "Local")),
+    component_debt_label="{} Swedish Public Debt",
+    component_debt_title="{} Swedish Public Debt",
+)
+
 
 def _metal_metadata(key: str, currency: str) -> CountryMetadata:
     """A metal's words (54.14): its chart draws no amount, so the debt's and interest's columns name nothing; its currency words the amounts of a chart in it."""
@@ -3653,7 +3710,7 @@ def macro_column_kind(column: str) -> SeriesKind:
     """
     keys = {component_column(kind, letter): f"{kind}_{letter}" for kind in ("debt", "interest") for letter in COMPONENT_LETTERS}
     keys |= dict(zip(PAYMENTS_COLUMNS, _PAYMENTS_KEYS))
-    for metadata in (CDN, US, UK, DE, FR, PT, IT, ES, NL, JP, AU, FI, IE, DK, NO, KR, IN, CN, MX, ZA, BR, CH):
+    for metadata in (CDN, US, UK, DE, FR, PT, IT, ES, NL, JP, AU, FI, IE, DK, NO, KR, IN, CN, MX, ZA, BR, CH, SE):
         keys |= {metadata.debt_column: "debt", metadata.gdp_column: "gdp", metadata.interest_column: "interest"}
         if metadata.federal_debt_column is not None:
             keys[metadata.federal_debt_column] = "federal_debt"
@@ -3873,6 +3930,8 @@ class PlotConfig:
     show_br: bool = False
     # Switzerland's chart (batch 14.3): only when asked for (--nations:ch).
     show_ch: bool = False
+    # Sweden's chart (batch 14.3): only when asked for (--nations:se).
+    show_se: bool = False
     # Gold's and silver's boxes (54.14): the tick, kept while --fx is off; the chart is drawn while it is on (``draws``).
     show_xau: bool = False
     show_xag: bool = False

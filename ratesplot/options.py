@@ -355,7 +355,7 @@ def format_terms(values: tuple, _config: PlotConfig) -> str:
 
 
 def parse_mortgage_terms(spec: str) -> tuple[str, ...]:
-    """Parse ``--mortgages:LIST``: terms of ``MORTGAGE_TERMS`` (30 15 U.S.; 5 3 1 5v Canada; prime Canada, U.S. and South Africa; 2f 3f 5f UK and Switzerland, whose 10f; svr tracker UK; 1-5 5-10 over10 var Germany, France, Portugal, Italy, Spain, the Netherlands, Finland, Ireland and Denmark, Ireland without over10; 1-3 3-5 over5 var Norway; var Switzerland; new India and Brazil), in that order.
+    """Parse ``--mortgages:LIST``: terms of ``MORTGAGE_TERMS`` (30 15 U.S.; 5 3 1 5v Canada; prime Canada, U.S. and South Africa; 2f 3f 5f UK and Switzerland, whose 10f; svr tracker UK; 1-5 5-10 over10 var Germany, France, Portugal, Italy, Spain, the Netherlands, Finland, Ireland, Denmark and Sweden, Ireland and Sweden without over10; 1-3 3-5 over5 var Norway; var Switzerland; new India and Brazil), in that order.
 
     A "y" after the years is accepted ("30y"), and repeats are harmless; "none" is none.
     """
@@ -374,8 +374,8 @@ def parse_mortgage_terms(spec: str) -> tuple[str, ...]:
                 "(the UK and Switzerland, fixed for 2, 3 or 5 years), 10f (Switzerland, fixed for 10), svr or "
                 "tracker (UK, svr the standard variable rate; tracker Bank Rate "
                 "plus a margin), 1-5, 5-10 or over10 "
-                "(Germany, France, Portugal, Italy, Spain, the Netherlands, Finland, Ireland and Denmark, fixed for over 1 to 5, "
-                "over 5 to 10, or over 10 years, Ireland none over 10), 1-3, 3-5 or over5 (Norway, fixed for 1 to 3, 3 to 5, "
+                "(Germany, France, Portugal, Italy, Spain, the Netherlands, Finland, Ireland, Denmark and Sweden, fixed for over 1 to 5, "
+                "over 5 to 10, or over 10 years, Ireland and Sweden none over 10), 1-3, 3-5 or over5 (Norway, fixed for 1 to 3, 3 to 5, "
                 "or over 5 years), new (India and Brazil, every new housing loan), or var "
                 "(the same nations' variable rate or fixed up to a year, Norway's up to 3 months, and Switzerland's variable rate)"
             )
@@ -448,7 +448,7 @@ def parse_compare_measure(spec: str) -> tuple[str, ...]:
 
 
 def parse_base_nation(spec: str) -> tuple[str, ...]:
-    """Parse ``--base:NATION`` (batch 26.3): one nation's code, as --nations takes it (ca, cdn or can, us or usa, gb, uk or gbr, de, ger or deu, fr or fra, pt or prt, it or ita, es or esp, nl or nld, jp or jpn, au or aus, fi or fin, ie or irl, dk or dnk, no or nor, kr, kor or rok, in or ind, cn or chn, mx or mex, za or zaf, br or bra, ch or che), or a metal's (xau or gold, xag or silver; 54.13), to its key.
+    """Parse ``--base:NATION`` (batch 26.3): one nation's code, as --nations takes it (ca, cdn or can, us or usa, gb, uk or gbr, de, ger or deu, fr or fra, pt or prt, it or ita, es or esp, nl or nld, jp or jpn, au or aus, fi or fin, ie or irl, dk or dnk, no or nor, kr, kor or rok, in or ind, cn or chn, mx or mex, za or zaf, br or bra, ch or che, se or swe), or a metal's (xau or gold, xag or silver; 54.13), to its key.
 
     One at a time: a list of two is refused, as is "none" (--no-base draws
     the comparison without a base).
@@ -549,7 +549,7 @@ def parse_spread_pair(item: str, *, kind: str, what: str) -> tuple[str, str]:
 
 
 def parse_nations(spec: str) -> tuple[str, ...]:
-    """Parse ``--nations:LIST``: nations' codes (ca, cdn or can, us or usa, gb, uk or gbr, de, ger or deu, fr or fra, pt or prt, it or ita, es or esp, nl or nld, jp or jpn, au or aus, fi or fin, ie or irl, dk or dnk, no or nor, kr, kor or rok, in or ind, cn or chn, mx or mex, za or zaf, br or bra, ch or che), and the metals' (xau or gold, xag or silver; 54.14), to their keys
+    """Parse ``--nations:LIST``: nations' codes (ca, cdn or can, us or usa, gb, uk or gbr, de, ger or deu, fr or fra, pt or prt, it or ita, es or esp, nl or nld, jp or jpn, au or aus, fi or fin, ie or irl, dk or dnk, no or nor, kr, kor or rok, in or ind, cn or chn, mx or mex, za or zaf, br or bra, ch or che, se or swe), and the metals' (xau or gold, xag or silver; 54.14), to their keys
     in ``NATIONS`` order."""
     codes = [item.strip().lower() for item in spec.split(",") if item.strip()]
     if not codes:
@@ -610,6 +610,7 @@ CURRENCY_MARKS = {
     CURRENCY_SYMBOLS["ZAR"]: "ZAR",  # the rand, R (batch 14.3)
     CURRENCY_SYMBOLS["BRL"]: "BRL",  # the real, R$ (batch 14.3): the rand's mark begins it, so the longest is tried first
     CURRENCY_SYMBOLS["CHF"]: "CHF",  # the Swiss franc (batch 14.3), whose mark is its code
+    CURRENCY_SYMBOLS["SEK"]: "SEK",  # the Swedish krona, SKr (batch 14.3)
     **{name.upper(): code for code, name in METAL_NAMES.items()},  # gold and silver, by name too (54.14)
 }
 
@@ -623,14 +624,14 @@ def _currency_mark(spec: str) -> tuple[str | None, str]:
 
 
 def parse_master_currency(spec: str) -> str:
-    """Parse ``--master:CODE`` (batch 30): a currency's ISO code or its mark (``CURRENCY_MARKS``: CAD, USD, GBP, EUR, JPY, AUD, DKK, NOK, KRW, INR, CNY, MXN, ZAR, BRL, CHF; C$, US$, £, €, ¥, A$, DKr, NKr, ₩, ₹, CN¥, MX$, R, R$), or a metal's (XAU or gold, XAG or silver; 54.14), in either case; return its code."""
+    """Parse ``--master:CODE`` (batch 30): a currency's ISO code or its mark (``CURRENCY_MARKS``: CAD, USD, GBP, EUR, JPY, AUD, DKK, NOK, KRW, INR, CNY, MXN, ZAR, BRL, CHF, SEK; C$, US$, £, €, ¥, A$, DKr, NKr, ₩, ₹, CN¥, MX$, R, R$, SKr), or a metal's (XAU or gold, XAG or silver; 54.14), in either case; return its code."""
     value = spec.strip()
     currency, rest = _currency_mark(value)
     if currency is not None and not rest:
         return currency
     if value.startswith("$"):
         raise ValueError(f"--master:{value}: say whose dollars, USD, CAD or AUD")
-    raise ValueError(f"--master:{value} names no currency: use CAD, USD, GBP, EUR, JPY, AUD, DKK, NOK, KRW, INR, CNY, MXN, ZAR, BRL or CHF (or C$, US$, £, €, ¥, A$, DKr, NKr, ₩, ₹, CN¥, MX$, R, R$), or XAU or XAG (gold, silver)")
+    raise ValueError(f"--master:{value} names no currency: use CAD, USD, GBP, EUR, JPY, AUD, DKK, NOK, KRW, INR, CNY, MXN, ZAR, BRL, CHF or SEK (or C$, US$, £, €, ¥, A$, DKr, NKr, ₩, ₹, CN¥, MX$, R, R$, SKr), or XAU or XAG (gold, silver)")
 
 
 # --cpi:sa (batch 13.4): the one value the price index's adjustment takes.
@@ -1122,16 +1123,16 @@ _MORTGAGE_CHOICES = (
     # On a row of its own, as the prime rate is, with its margin's field (batch 9.5).
     ("UK, plus a margin", (("tracker", "tracker"),)),
     # The euro area's nations' bands (Germany's, batch 4; France's, Portugal's, Italy's, Spain's, the Netherlands',
-    # Finland's and Ireland's, 14.3; Ireland's the first two), and Denmark's; a nation's panel shows no caption.
-    ("Euro area and Denmark", (("1-5", "1–5y"), ("5-10", "5–10y"), ("over10", "over 10y"))),
+    # Finland's and Ireland's, 14.3; Ireland's the first two), Denmark's, and Sweden's, the first two; a nation's panel shows no caption.
+    ("Euro area, Denmark and Sweden", (("1-5", "1–5y"), ("5-10", "5–10y"), ("over10", "over 10y"))),
     # Norway's own bands (decision 215), fixed for 1 to 3, 3 to 5 and over 5 years.
     ("Norway", (("1-3", "1–3y"), ("3-5", "3–5y"), ("over5", "over 5y"))),
     # India's one rate, of every new housing loan (decision 264), and Brazil's (batch 14.3).
     ("India and Brazil", (("new", "new loans"),)),
     # Their variable rate (Portugal's, 14.3; Germany's and France's, 9.8; Italy's, 9.9; Spain's, 9.11; the
     # Netherlands', 9.12; Finland's, 9.32; Ireland's, 9.33; Denmark's, 9.34; Norway's floating rate, decision 215), on a
-    # row of its own: each panel shows it under the three bands above. Switzerland's variable rate too (batch 14.3).
-    ("Euro area, Denmark, Norway and Switzerland, variable", (("var", "variable"),)),
+    # row of its own: each panel shows it under the three bands above. Switzerland's variable rate too, and Sweden's (batch 14.3).
+    ("Euro area, Denmark, Norway, Switzerland and Sweden, variable", (("var", "variable"),)),
 )
 # Every nation has both policy terms (batch 9.1).
 _POLICY_CHOICES = (("", tuple((term, term) for term in POLICY_TERMS)),)
@@ -1426,6 +1427,12 @@ OPTIONS: tuple[Option, ...] = (
         "Switzerland's chart (only when named; with\n-c or -u, those too)",
         names=("switzerland",), shortest=3, label="Switzerland", command_line=False, topic="switzerland",
     ),
+    # Batch 14.3: Sweden, as Denmark, its yields and its policy rate the Riksbank's (se_data).
+    Option(
+        "sweden", Kind.SWITCH, ("show_se",), "country", "--nations:se",
+        "Sweden's chart (only when named; with\n-c or -u, those too)",
+        names=("sweden",), shortest=3, label="Sweden", command_line=False, topic="sweden",
+    ),
     # 54.14 (Terry, 2026-12-18): gold and silver, boxes like the nations', greyed unless the exchange rates are drawn.
     Option(
         "gold", Kind.SWITCH, ("show_xau",), "country", "--nations:xau",
@@ -1443,7 +1450,7 @@ OPTIONS: tuple[Option, ...] = (
     # control: the window and the page show the switches.
     Option(
         "nations", Kind.VALUE, (), "country", "--nations:LIST / --na:LIST",
-        "the charts of these nations only, by\ncode: ca or cdn, us, gb or uk, de, ger\nor deu, fr or fra, pt or prt, it or ita,\nes or esp, nl or nld, jp or jpn, au or\naus, fi or fin, ie or irl, dk or dnk,\nno or nor, kr or kor or rok, in or ind,\ncn or chn, mx or mex, za or zaf, br or\nbra, ch or che (--nations:ca,us); the\nonly way to name the UK's, Germany's,\nFrance's, Portugal's, Italy's, Spain's,\nthe Netherlands', Japan's, Australia's,\nFinland's, Ireland's, Denmark's,\nNorway's, South Korea's, India's,\nChina's, Mexico's, South Africa's,\nBrazil's and Switzerland's; and with --fx\nxau or gold, xag or silver, the metal's\nprice in each currency; with\n--compare:fx, a curve on that chart",
+        "the charts of these nations only, by\ncode: ca or cdn, us, gb or uk, de, ger\nor deu, fr or fra, pt or prt, it or ita,\nes or esp, nl or nld, jp or jpn, au or\naus, fi or fin, ie or irl, dk or dnk,\nno or nor, kr or kor or rok, in or ind,\ncn or chn, mx or mex, za or zaf, br or\nbra, ch or che, se or swe\n(--nations:ca,us); the\nonly way to name the UK's, Germany's,\nFrance's, Portugal's, Italy's, Spain's,\nthe Netherlands', Japan's, Australia's,\nFinland's, Ireland's, Denmark's,\nNorway's, South Korea's, India's,\nChina's, Mexico's, South Africa's,\nBrazil's, Switzerland's and Sweden's; and\nwith --fx xau or gold, xag or silver, the metal's\nprice in each currency; with\n--compare:fx, a curve on that chart",
         names=("nations",), shortest=2, parse=parse_nations, in_gui=False,
     ),
     # Batch 26 (Terry, 2026-11-11, decision 146: "Let's try your proposals. It
@@ -1722,7 +1729,7 @@ OPTIONS: tuple[Option, ...] = (
         "policy", Kind.FLAG, ("policy_rates",), "rates", "--policy / --no-policy",
         "each country's policy rate, the central\nbank's official rate: the fed funds\n"
         "target (a range from 2008, the monthly\naverage before 1982-09); the Bank Rate,\n"
-        "the overnight target from 1996; the UK's\nBank Rate; Germany's: the Bundesbank's\ndiscount rate, the ECB's main\nrefinancing rate from 1999; France's,\nPortugal's, Italy's, Spain's, the\nNetherlands', Finland's and Ireland's:\nthe ECB's, from 1999;\nJapan's: the call rate, from 1960;\nAustralia's: the cash rate target, from\n1990; Denmark's: the Nationalbank's\ndiscount rate, its certificates of\ndeposit's rate from 1992-04; Norway's:\nNorges Bank's credit facility rate\nfrom 1986, its sight deposit rate from\n1993-06 (the BIS's); South Korea's: the\nBank of Korea's base rate, from 1999-05\n(the BIS's); India's: the Reserve Bank's\nBank Rate from 1946, its repo rate from\n2001-04 (the BIS's, then the Bank's);\nChina's: a one-year bank lending rate,\nfrom 1996, not its central bank's own\nrate (the BIS's); Mexico's: Banco de\nMéxico's target rate, from 2008-01;\nSouth Africa's: its Reserve Bank's Bank\nRate from 1983-12, its repo rate from\n1998-03 (the BIS's); Brazil's: its\ncentral bank's target for the Selic\nrate, from 1999-03; Switzerland's: the\nSwiss National Bank's discount rate from\n1946, the middle of its target range\nfrom 2000 (the BIS's), its policy rate\nfrom 2019-06",
+        "the overnight target from 1996; the UK's\nBank Rate; Germany's: the Bundesbank's\ndiscount rate, the ECB's main\nrefinancing rate from 1999; France's,\nPortugal's, Italy's, Spain's, the\nNetherlands', Finland's and Ireland's:\nthe ECB's, from 1999;\nJapan's: the call rate, from 1960;\nAustralia's: the cash rate target, from\n1990; Denmark's: the Nationalbank's\ndiscount rate, its certificates of\ndeposit's rate from 1992-04; Norway's:\nNorges Bank's credit facility rate\nfrom 1986, its sight deposit rate from\n1993-06 (the BIS's); South Korea's: the\nBank of Korea's base rate, from 1999-05\n(the BIS's); India's: the Reserve Bank's\nBank Rate from 1946, its repo rate from\n2001-04 (the BIS's, then the Bank's);\nChina's: a one-year bank lending rate,\nfrom 1996, not its central bank's own\nrate (the BIS's); Mexico's: Banco de\nMéxico's target rate, from 2008-01;\nSouth Africa's: its Reserve Bank's Bank\nRate from 1983-12, its repo rate from\n1998-03 (the BIS's); Brazil's: its\ncentral bank's target for the Selic\nrate, from 1999-03; Switzerland's: the\nSwiss National Bank's discount rate from\n1946, the middle of its target range\nfrom 2000 (the BIS's), its policy rate\nfrom 2019-06; Sweden's: the Riksbank's\ndiscount rate from 1907, its marginal\nrate from 1987, its policy rate from\n1994-06",
         names=("policy-rates",), shortest=2, label="Policy rate", topic="policy-rates",
     ),
     # Batch 9.1 (Terry, decision 27): the official rate by default, the
@@ -1749,7 +1756,7 @@ OPTIONS: tuple[Option, ...] = (
     Option(
         "mortgages", Kind.FLAG, ("mortgages",), "rates", "--mortgages / --no-mortgages",
         "mortgage rates, dashed in the colour of\nthe yield of their term: U.S. survey\n"
-        "averages; Canadian posted rates; UK\nquoted rates; German, French,\nPortuguese, Italian, Spanish, Dutch,\nFinnish, Irish, Danish, Norwegian,\nIndian and Brazilian averages of new\nloans; the rates Swiss banks publish",
+        "averages; Canadian posted rates; UK\nquoted rates; German, French,\nPortuguese, Italian, Spanish, Dutch,\nFinnish, Irish, Danish, Norwegian,\nSwedish, Indian and Brazilian averages of\nnew loans; the rates Swiss banks publish",
         names=("mortgages",), shortest=2, label="Mortgage rates", topic="mortgages",
     ),
     Option(
@@ -1757,8 +1764,8 @@ OPTIONS: tuple[Option, ...] = (
         "the terms: 30 15 (U.S.), 5 3 1 5v\n(Canada; 5v variable, broker average),\nprime (Canada, the U.S. and South\nAfrica: the banks' prime rate, South\nAfrica's worked out by the day from\n2001-09, its policy rate + 3.50),\n"
         "2f 3f 5f (UK and Switzerland: fixed 2, 3,\n5 years), 10f (Switzerland), svr tracker\n(UK: svr the standard variable rate,\nquoted from 1995, the millennium\n"
         "dataset's variable mortgage rate from\n1939; tracker Bank Rate plus a margin,\nfrom 1997),\n"
-        "1-5 5-10 over10 (Germany, France,\nPortugal, Italy, Spain, the\nNetherlands, Finland, Ireland and\nDenmark: fixed over 1 to 5, over 5 to\n10, over 10 years, Ireland none over\n10), 1-3 3-5 over5 (Norway: fixed 1 to\n3, 3 to 5, over 5 years), var (the\nsame ten: the variable rate or fixed up\nto a year, Norway's up to 3 months;\nSwitzerland's variable rate), new (India\nand Brazil: every new housing loan);\n"
-        f"default {','.join(DEFAULT_MORTGAGE_TERMS)}, one for each nation: the\nUK's 2f, Germany's and the Netherlands'\n5-10, France's, Italy's and Denmark's\nover10, Ireland's 1-5, Portugal's,\nSpain's, Finland's and Norway's var,\nIndia's and Brazil's new, South Africa's\nprime, Switzerland's 10f; turns\n--mortgages on",
+        "1-5 5-10 over10 (Germany, France,\nPortugal, Italy, Spain, the\nNetherlands, Finland, Ireland, Denmark\nand Sweden: fixed over 1 to 5, over 5 to\n10, over 10 years, Ireland and Sweden\nnone over 10), 1-3 3-5 over5 (Norway: fixed 1 to\n3, 3 to 5, over 5 years), var (the\nsame eleven: the variable rate or fixed up\nto a year, Norway's up to 3 months;\nSwitzerland's variable rate), new (India\nand Brazil: every new housing loan);\n"
+        f"default {','.join(DEFAULT_MORTGAGE_TERMS)}, one for each nation: the\nUK's 2f, Germany's and the Netherlands'\n5-10, France's, Italy's and Denmark's\nover10, Ireland's 1-5, Portugal's,\nSpain's, Finland's and Norway's var,\nIndia's and Brazil's new, South Africa's\nprime, Switzerland's 10f, Sweden's var and 1-5;\nturns --mortgages on",
         names=("mortgages",), shortest=2, parse=parse_mortgage_terms, turns_on="mortgages",
         label="Mortgage terms", format=format_terms, editor="choices", choices=_MORTGAGE_CHOICES,
         topic="mortgages",
@@ -1838,7 +1845,7 @@ OPTIONS: tuple[Option, ...] = (
     # ambiguous with --current. --fx's reference on every chart but its own (batch 54.2, ``PlotConfig.fx_reference``).
     Option(
         "master", Kind.VALUE, ("master_currency",), "units", "--master:CODE / --mas:CODE",
-        "every chart's amounts in this currency\n(CAD, USD, GBP, EUR, JPY, AUD, DKK,\nNOK, KRW, INR, CNY, MXN, ZAR, BRL, CHF, or\nC$ US$ £ € ¥ A$ DKr NKr ₩ ₹ CN¥ MX$ R\nR$), or in troy ounces of gold or silver\n(XAU, XAG), converted at the rate of\nits "
+        "every chart's amounts in this currency\n(CAD, USD, GBP, EUR, JPY, AUD, DKK,\nNOK, KRW, INR, CNY, MXN, ZAR, BRL, CHF,\nSEK, or C$ US$ £ € ¥ A$ DKr NKr ₩ ₹ CN¥\nMX$ R R$ SKr), or in troy ounces of gold or silver\n(XAU, XAG), converted at the rate of\nits "
         "End date, while a chart in\nit is drawn with another; Top and Bottom keep their\nown; not with -r; --fx's rates quoted in\n"
         "it, even with -r: one line on each chart\nbut its own",
         names=("master",), shortest=3, parse=parse_master_currency, label="Master currency",
@@ -2217,13 +2224,13 @@ FORMER_OWN_YIELD_TERMS = {
     "uk": ("5y", "10y", "20y", "r30"), "de": ("1y", "3y", "10y", "30y"), "fr": ("1y", "3y", "10y", "30y"),
     "pt": ("2y", "3y", "10y"), "it": ("10y",), "es": ("3y", "10y"), "nl": ("10y",), "jp": ("1y", "3y", "10y", "30y"),
     "au": ("2y", "3y", "10y"), "fi": ("10y",), "ie": ("10y",), "dk": ("10y",), "no": ("10y",), "kr": ("10y",),
-    "in": ("10y",), "cn": ("10y",), "mx": ("10y",), "za": ("10y",), "br": ("10y",), "ch": ("10y",),
+    "in": ("10y",), "cn": ("10y",), "mx": ("10y",), "za": ("10y",), "br": ("10y",), "ch": ("10y",), "se": ("10y",),
 }
 FORMER_OWN_MORTGAGE_TERMS = {
     "uk": ("2f", "3f", "5f", "svr", "tracker"), "de": ("1-5", "5-10", "over10"), "fr": ("1-5", "5-10", "over10"),
     "pt": ("var",), "it": ("1-5", "5-10", "over10"), "es": ("var",), "nl": ("1-5", "5-10", "over10"), "jp": (), "au": (),
     "fi": ("var",), "ie": ("1-5", "var"), "dk": ("1-5", "over10"), "no": ("var",), "kr": (), "in": ("new",), "cn": (), "mx": ("15",), "za": ("prime",),
-    "br": ("new",), "ch": ("10f",),
+    "br": ("new",), "ch": ("10f",), "se": ("var", "1-5"),
 }
 
 
@@ -3516,9 +3523,9 @@ _HELP_INTRO = """\
 Run with no flags to open the interactive window with the charts of Canada, the
 U.S. and the UK (Germany's, France's, Portugal's, Italy's, Spain's, the
 Netherlands', Japan's, Australia's, Finland's, Ireland's, Denmark's, Norway's,
-South Korea's, India's, China's, Mexico's, South Africa's, Brazil's and
-Switzerland's when asked for, --nations:de, --nations:fr and so on, which -c,
--u and --uk may join). Flags set the window's starting values.
+South Korea's, India's, China's, Mexico's, South Africa's, Brazil's,
+Switzerland's and Sweden's when asked for, --nations:de, --nations:fr and so on,
+which -c, -u and --uk may join). Flags set the window's starting values.
 
 Names are case-insensitive, the dashes in front are optional, and any leading
 part of a name will do: -r, --rel and --relative are the same. A name is never
@@ -3536,8 +3543,8 @@ the settings remembered, with the options named laid over them.
 """
 _HELP_NATIONS = (
     "A nation's code in front sets a value for its chart only: --us:top:20t, --cdn:yields:2,10, "
-    "--us:no-y:30 (codes ca or cdn, us, gb or uk, ger or deu, fr or fra, pt or prt, it or ita, es or esp, nl or nld, jp or jpn, aus, fi or fin, ie or irl, dk or dnk, nor, kr or kor or rok, ind, cn or chn, mx or mex, za or zaf, br or bra, ch or che, and for a metal's limits xau or gold, xag or silver, written in full; Germany's de, Australia's au, "
-    "Norway's no and India's in only in --nations, since --de is --debt, --au --auto-refresh, --no- the start of --no-yields and --in --interest). It goes on {names}; the nation's own value replaces the one for both charts. "
+    "--us:no-y:30 (codes ca or cdn, us, gb or uk, ger or deu, fr or fra, pt or prt, it or ita, es or esp, nl or nld, jp or jpn, aus, fi or fin, ie or irl, dk or dnk, nor, kr or kor or rok, ind, cn or chn, mx or mex, za or zaf, br or bra, ch or che, swe, and for a metal's limits xau or gold, xag or silver, written in full; Germany's de, Australia's au, "
+    "Norway's no, India's in and Sweden's se only in --nations, since --de is --debt, --au --auto-refresh, --no- the start of --no-yields, --in --interest and --se --settings). It goes on {names}; the nation's own value replaces the one for both charts. "
     "A nation's own list may be none (--cdn:yields:none). A list for every chart draws on each chart the items that "
     "nation has; a chart left none of them draws none, with a warning (-c --yields:7,20)."
 )

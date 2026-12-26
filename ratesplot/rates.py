@@ -82,6 +82,7 @@ from .mx_data import MORTGAGE_RATE as MX_MORTGAGE_RATE, mortgage_rates as mx_mor
 from .latest import project_series
 from .ch_data import CH_MORTGAGE_SERIES, mortgage_rates as ch_mortgage_rates, policy_rates as ch_policy_rates
 from .br_data import HOME_LOAN_RATE as BR_HOME_LOAN_RATE, home_loan_rates as br_home_loan_rates, overnight_rates as br_overnight_rates, policy_rates as br_policy_rates
+from .se_data import overnight_rates as se_overnight_rates, policy_rates as se_policy_rates
 from .prices import consumer_prices, inflation, twelve_month_rise
 from .za_data import ZA_PRIME_KEY, money_market_rate as za_money_market_rate, policy_rates as za_policy_rates, prime_rates as za_prime_rates
 from .uk_archive_data import EMBEDDED_UK_BANK_RATE_HISTORY, EMBEDDED_UK_MORTGAGE_HISTORY
@@ -232,6 +233,8 @@ DE_MORTGAGE_SERIES = {"1-5": "M.DE.B.A2C.I.R.A.2250.EUR.N", "5-10": "M.DE.B.A2C.
 # 10 years by under 1; each fixed band within 0.09 point of the mortgage banks' rate with its administration charge in
 # Statistics Denmark's table DNRNURI, on average from 2013-10, the variable one above it, the banks' own dearer loans
 # counted with it (measured 2026-12-10).
+# Sweden's (batch 14.3), of its loans in kronor: the variable rate, over 1 to 5 and over 5 to 10 years, each from 2005-08, none
+# missing, the fixed two never moving a point in a month; over 10 years ended in 2010-07 (measured 2026-12-26).
 EURO_MORTGAGE_SERIES = {
     "fr": {"1-5": "M.FR.B.A2C.I.R.A.2250.EUR.N", "5-10": "M.FR.B.A2C.O.R.A.2250.EUR.N", "over10": "M.FR.B.A2C.P.R.A.2250.EUR.N",
            "var": "M.FR.B.A2C.F.R.A.2250.EUR.N"},
@@ -248,6 +251,7 @@ EURO_MORTGAGE_SERIES = {
     "ie": {"1-5": "M.IE.B.A2C.I.R.A.2250.EUR.N", "5-10": "M.IE.B.A2C.O.R.A.2250.EUR.N", "var": "M.IE.B.A2C.F.R.A.2250.EUR.N"},
     "dk": {"1-5": "M.DK.B.A2C.I.R.A.2250.DKK.N", "5-10": "M.DK.B.A2C.O.R.A.2250.DKK.N", "over10": "M.DK.B.A2C.P.R.A.2250.DKK.N",
            "var": "M.DK.B.A2C.F.R.A.2250.DKK.N"},
+    "se": {"1-5": "M.SE.B.A2C.I.R.A.2250.SEK.N", "5-10": "M.SE.B.A2C.O.R.A.2250.SEK.N", "var": "M.SE.B.A2C.F.R.A.2250.SEK.N"},
 }
 # Norway's (batch 14.3, decision 215): Statistics Norway's table 10748, new loans secured on dwellings to households,
 # by the period the rate is fixed for (``no_data``), each band from 2013-12, none missing; the floating rate (up to 3
@@ -1080,6 +1084,33 @@ def no_policy_market(style: dict = POLICY_RATE_STYLE) -> RateCurve | None:
     return None
 
 
+def se_policy_target() -> RateCurve | None:
+    """Return Sweden's policy rate (batch 14.3): the Riksbank's discount rate, daily from 1907-11-11, its marginal rate from 1987-01-30 and its policy rate from 1994-06-01 (``se_data``); None, with a warning, if they are not to be had.
+
+    A day's rate holds until the next day's (``holds_of("policy")``). The
+    marginal rate's 500 % of 1992-09, the krona's defence, is drawn as published.
+    """
+    try:
+        discount, marginal, policy = se_policy_rates()
+    except Exception as exc:
+        print(f"  Warning: the Riksbank's policy rate unavailable ({exc}); not drawn.")
+        return None
+    values = _clean(pd.concat([discount, marginal, policy]))
+    parts = _parts((discount, "Discount Rate", "Discount Rate"), (marginal, "Marginal Rate", "Marginal Rate"), (policy, "Policy Rate", "Policy Rate"))
+    return RateCurve("policy", _named(parts), values, POLICY_RATE_STYLE, title="Policy Rate", holds=holding(values, holds_of("policy")),
+                     parts=parts)
+
+
+def se_policy_market(style: dict = POLICY_RATE_STYLE) -> RateCurve | None:
+    """Return Sweden's overnight rate (batch 14.3): SWESTR, the Riksbank's, daily from 2021-09-01 (``se_data``); None, with a warning, if it is not to be had."""
+    try:
+        values = _clean(se_overnight_rates())
+    except Exception as exc:
+        print(f"  Warning: the Riksbank's SWESTR unavailable ({exc}); not drawn.")
+        return None
+    return RateCurve("policy_market", OVERNIGHT_RATE_NAMED.format("SWESTR"), values, style, title="Policy Rate", holds=holding(values, holds_of("policy_market")))
+
+
 def kr_policy_target() -> RateCurve | None:
     """Return South Korea's policy rate (batch 14.3, decision 260): the Bank of Korea's base rate, daily from 1999-05-06, the target for the overnight call rate to 2008-03-06, one line, as the BIS joins them without a step (``kr_data``); None, with a warning, if the BIS fails with nothing baked.
 
@@ -1724,13 +1755,13 @@ _POLICY_TARGETS = {key: asked_fresh()(target) for key, target in {
     "us": us_policy_target, "cdn": cdn_policy_target, "uk": uk_policy_target, "de": de_policy_target,
     **dict.fromkeys(EURO_NATION_KEYS, euro_policy_target), "jp": jp_policy_target, "au": au_policy_target,
     "dk": dk_policy_target, "no": no_policy_target, "kr": kr_policy_target, "in": in_policy_target, "cn": cn_policy_target,
-    "mx": mx_policy_target, "za": za_policy_target, "br": br_policy_target, "ch": ch_policy_target,
+    "mx": mx_policy_target, "za": za_policy_target, "br": br_policy_target, "ch": ch_policy_target, "se": se_policy_target,
 }.items()}
 _POLICY_MARKETS = {key: asked_fresh()(market) for key, market in {
     "us": us_policy_market, "cdn": cdn_policy_market, "uk": uk_policy_market, "de": de_policy_market,
     **dict.fromkeys(EURO_NATION_KEYS, de_policy_market), "jp": jp_policy_market, "au": au_policy_market,
     "dk": dk_policy_market, "no": no_policy_market, "kr": kr_policy_market, "in": in_policy_market, "cn": cn_policy_market,
-    "mx": mx_policy_market, "za": za_policy_market, "br": br_policy_market, "ch": ch_policy_market,
+    "mx": mx_policy_market, "za": za_policy_market, "br": br_policy_market, "ch": ch_policy_market, "se": se_policy_market,
 }.items()}
 # FRED's, which the U.S. chart's request of many (``plotting.prepare_us``) asks outside those functions.
 never_reused(US_MARKET_SERIES, US_MONTHLY_EFFECTIVE_SERIES, US_TARGET_SERIES, *US_TARGET_RANGE_SERIES)
@@ -1760,8 +1791,9 @@ def draws_announced(country: str, config: PlotConfig) -> bool:
 # The nations whose bank gives its target no day after today's (Banco de México's, 2026-12-24): there is nothing to learn of a
 # blank End from it, and asking it alone would be one request more than the one its chart's series are asked in (``mx_data``).
 # And Brazil's, whose bank does give days to come, to that of its next decision, at today's rate: none after today is
-# read (``bcb_data``). The Swiss National Bank's ends with the working day before.
-_TARGET_NEVER_AHEAD = frozenset({"mx", "br", "ch"})
+# read (``bcb_data``). The Swiss National Bank's ends with the working day before,
+# and so does the Riksbank's.
+_TARGET_NEVER_AHEAD = frozenset({"mx", "br", "ch", "se"})
 
 
 def policy_target_last(country: str) -> pd.Timestamp | None:

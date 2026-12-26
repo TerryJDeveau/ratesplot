@@ -230,6 +230,17 @@ CENTRAL_BANK_OF_BRAZIL = InflationTarget(
     _by_years("1999-06-30", 8.0, 6.0, 4.0, 3.5, 4.0, 5.5, *(4.5 for _year in range(2005, 2019)), 4.25, 4.0, 3.75, 3.5, 3.25, 3.0),
     ("https://www.bcb.gov.br/controleinflacao/historicometas",),
 )
+# The Riksbank's: 2% a year, announced in January 1993 and applying from 1 January 1995, on the consumer price index, and since
+# September 2017 on the CPIF, the same with its mortgage interest held still. The 1 to 3% around it since then is a band of
+# variation, "to illustrate that monetary policy cannot micromanage inflation", not the target (read 2026-12-26).
+RIKSBANK = InflationTarget(
+    "the Riksbank",
+    (("1995-01-01", 2.0),),
+    (
+        "https://www.riksbank.se/en-gb/monetary-policy/the-inflation-target/",
+        "https://www.riksbank.se/en-gb/monetary-policy/the-inflation-target/history-of-the-inflation-target/",
+    ),
+)
 # Each nation's central bank, by nation key: Germany and the euro area's other nations the ECB's. Denmark's the ECB's
 # too, read for the years to come alone, as the Federal Reserve's is (decision 212): Danmarks Nationalbank sets no
 # inflation target but holds the krone to the euro, which is to bring Denmark the ECB's close to 2%, in its own words
@@ -251,6 +262,7 @@ TARGETS: dict[str, InflationTarget] = {
     "mx": BANCO_DE_MEXICO,
     "za": SOUTH_AFRICA,
     "br": CENTRAL_BANK_OF_BRAZIL,
+    "se": RIKSBANK,
 }
 
 

@@ -50,6 +50,7 @@ all-items index, not seasonally adjusted, monthly:
   1967-01;
 * Norway (batch 14.3, decision 215): as France's, its national index from
   1955-01, the harmonised index from 2000-01;
+* Sweden (batch 14.3): as France's, its national index from 1955-01;
 * South Korea (batch 14.3, decision 260): the IMF's index, 2020 = 100, from
   1951-08 (``kr_data.fetch_consumer_prices``), unadjusted, as Japan's;
 * India (batch 14.3, decision 264): the IMF's index, 2024 = 100, from 1957-01
@@ -223,7 +224,7 @@ _EURO_READERS = {key: partial(fetch_consumer_prices, nation) for key, nation in 
 
 
 def consumer_prices(country: str, *, adjusted: bool = False) -> pd.Series:
-    """Return one country's consumer price index ("cdn", "us", "uk", "de", "fr", "pt", "it", "es", "nl", "jp", "au", "fi", "ie", "dk", "no", "kr", "in", "cn", "mx", "za", "br" or "ch"), each month dated by its first day; raises if its source has nothing.
+    """Return one country's consumer price index ("cdn", "us", "uk", "de", "fr", "pt", "it", "es", "nl", "jp", "au", "fi", "ie", "dk", "no", "kr", "in", "cn", "mx", "za", "br", "ch" or "se"), each month dated by its first day; raises if its source has nothing.
 
     Each in its own base year: --constant divides by it and multiplies by
     its value in one month (``measures.in_constant_prices``), so the base
@@ -293,7 +294,7 @@ def uk_inflation() -> pd.Series:
 
 
 def inflation(country: str) -> pd.Series:
-    """Return one country's 12-month rise in consumer prices ("cdn", "us", "uk", "de", "fr", "pt", "it", "es", "nl", "jp", "au", "fi", "ie", "dk", "no", "kr", "in", "cn", "mx", "za", "br" or "ch"), in percent, each month dated by its first day; raises if its source has nothing."""
+    """Return one country's 12-month rise in consumer prices ("cdn", "us", "uk", "de", "fr", "pt", "it", "es", "nl", "jp", "au", "fi", "ie", "dk", "no", "kr", "in", "cn", "mx", "za", "br", "ch" or "se"), in percent, each month dated by its first day; raises if its source has nothing."""
     if country == "uk":
         return uk_inflation()
     index = {"us": us_consumer_prices, "cdn": cdn_consumer_prices, "de": fetch_de_consumer_prices, **_EURO_READERS,

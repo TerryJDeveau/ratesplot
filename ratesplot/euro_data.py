@@ -1,12 +1,12 @@
-"""The euro area's nations after Germany, and Denmark and Norway (batch 14.3, decisions 155, 171, 212, 215): Germany's code paths with each nation's code in place of DE.
+"""The euro area's nations after Germany, and Denmark, Norway and Sweden (batch 14.3, decisions 155, 171, 212, 215): Germany's code paths with each nation's code in place of DE.
 
 Each nation is an ``EuroNation`` (below, its sources noted above it), and the
 fetchers take it: France (decision 171, 9.3), Portugal (decision 175, 9.7),
 Italy (decision 177, 9.9), Spain (decision 180, 9.11), the Netherlands
 (decision 182, 9.12), Finland (decision 210, 9.32), Ireland (decision 211,
-9.33), and Denmark (decision 212) and Norway (decision 215), in Eurostat's
+9.33), and Denmark (decision 212), Norway (decision 215) and Sweden, in Eurostat's
 tables as they are but outside the euro area, each with a currency and a
-policy rate of its own (``dk_data``, ``no_data``). All on hosts the program already asks (FRED, the ECB, Eurostat), each series measured before it was drawn:
+policy rate of its own (``dk_data``, ``no_data``, ``se_data``). All on hosts the program already asks (FRED, the ECB, Eurostat), each series measured before it was drawn:
 
 * The 10-year yield: the OECD's long-term interest rate on FRED
   (``IRLTLT01..M156N``), a monthly average, dated by each month's first day
@@ -33,6 +33,8 @@ policy rate of its own (``dk_data``, ``no_data``). All on hosts the program alre
   (``EuroNation.daily_from``), its OECD monthly averages before, from 1980.
   Each month's average of the 10-year equals the OECD's to 0.0006 in all
   421 months both have (measured 2026-12-02).
+* Sweden's yields too: the Riksbank's daily yields of the state's bills and
+  bonds, asked for by the daily job alone (``se_data``).
 * General government gross debt (Maastricht, consolidated): the ECB's year
   ends (``GFS``, the series Germany's chart reads, with the nation's code)
   1995 to 1999, then Eurostat's quarters (``gov_10q_ggdebt``, S13) from
@@ -65,7 +67,9 @@ policy rate of its own (``dk_data``, ``no_data``). All on hosts the program alre
 The policy rate is the euro area's (``rates``, Germany's functions; Denmark's
 and Norway's their own central banks', ``dk_data``, ``no_data``), and the
 mortgage rates the ECB's for the nation (``rates.EURO_MORTGAGE_SERIES``;
-Norway's Statistics Norway's, ``no_data``).
+Norway's Statistics Norway's, ``no_data``). Sweden's GDP before Eurostat's is the
+IMF's, by the year (``EuroNation.older_gdp``), and its levels' interest Eurostat's
+quarters (``levels_by_quarter``).
 Amounts in euros (national currency: before 1999 the nation's own currency at
 its conversion rate, as the ECB and Eurostat publish them), Denmark's and
 Norway's in kroner. Every series is
@@ -109,6 +113,8 @@ from .config import (
     POPULATION_COLUMN,
     PT_DEBT_COLUMN,
     PT_INTEREST_COLUMN,
+    SE_DEBT_COLUMN,
+    SE_INTEREST_COLUMN,
     RECENT_PART_UNREVISED,
     WEBSTAT_EXPORT_URL,
     PlotConfig,
@@ -127,7 +133,9 @@ from .de_data import (
 from .de_data import _before as before  # Germany's join: history until the live series begins
 from .de_data import _DAILY_FILL_LIMIT  # Germany's daily yields' fill: a longer gap is a break
 from .http import bde_get, bpstat_get, downloads_of, webstat_get
+from .imf_data import IMF_BAKED_SOURCE
 from .joins import ttm_sum
+from .se_data import RIKSBANK_BAKED_SOURCE, YIELD_EARLIEST as SE_YIELD_EARLIEST, YIELD_SERIES as SE_YIELD_SERIES, riksbank_series
 from .us_data import fred_series
 
 # Eurostat's monthly 10-year yield by the EMU convergence criterion, a government bond's average over the month.
@@ -158,7 +166,7 @@ BDE_YIELD_TABLE = "ti_1_3"
 
 @dataclass(frozen=True, eq=False)
 class EuroNation:
-    """One nation drawn on Germany's code paths, of the euro area or (Denmark, Norway) beside it in Eurostat's tables: its codes, its series and the words its messages use."""
+    """One nation drawn on Germany's code paths, of the euro area or (Denmark, Norway, Sweden) beside it in Eurostat's tables: its codes, its series and the words its messages use."""
 
     # The program's key ("fr": ``config.NATIONS``), its name and adjective in messages.
     key: str
@@ -198,8 +206,8 @@ class EuroNation:
     # ``BPSTAT_YIELD_DATASET``; France's from Webstat (9.14), its series keys. A column in ``yield_series`` too is
     # that monthly series until the daily one begins, drawn as steps (France's 10-year, as Germany's terms).
     daily_yields: dict[str, str] = field(default_factory=dict)
-    # The service of ``daily_yields``: its baked source's name, ``BPSTAT_BAKED_SOURCE``, ``WEBSTAT_BAKED_SOURCE`` or
-    # ``BDE_BAKED_SOURCE``.
+    # The service of ``daily_yields``: its baked source's name, ``BPSTAT_BAKED_SOURCE``, ``WEBSTAT_BAKED_SOURCE``,
+    # ``BDE_BAKED_SOURCE`` or ``se_data.RIKSBANK_BAKED_SOURCE``.
     daily_source: str = BPSTAT_BAKED_SOURCE
     # The first day a daily yield is drawn from, where its service's figures before it stand apart (Spain's 10-year:
     # one figure on 1989-07-18, then none until 1991-11-11); before it, the term's monthly averages in ``yield_series``,
@@ -208,6 +216,12 @@ class EuroNation:
     # The national price index (``cpi_history_series``) was quarterly until the harmonised one began, each figure its
     # quarter's middle month's (``_held_by_quarter``, decision 211).
     cpi_history_quarterly: bool = False
+    # GDP by the year before Eurostat's quarters, at each year's last day: the IMF's series (its World Economic Outlook's), read
+    # from its bake alone, and the last year of it drawn. ⚠ Its later years, forecasts among them, are neither baked nor read.
+    older_gdp: tuple[str, pd.Timestamp] | None = None
+    # The levels' interest over four of Eurostat's quarters, as general government's, not by the year (Sweden's; the nation's
+    # code in ``de_data.EURO_LEVELS_BY_QUARTER_GEOS`` too).
+    levels_by_quarter: bool = False
 
     @property
     def monthly_yields(self) -> tuple[str, ...]:
@@ -535,10 +549,43 @@ NORWAY = EuroNation(
     },
 )
 
+# Sweden (batch 14.3), of the European Union but not the euro area: its amounts in kronor, its yields and its policy and
+# overnight rates the Riksbank's (``se_data``), the rest Eurostat's, the ECB's, the IMF's and FRED's. Measured 2026-12-26
+# (``G:\Research\Claude\ratesplot_s143_sweden\survey.md``). Debt from 1995 (the ECB's year ends, Eurostat's quarters from
+# 1996-Q1), equal to the BIS's in all 122 quarters; the two levels' add up to 2.7% more than the whole in 2026-Q2, what they
+# owe each other in them. Interest from 1995-Q1, its quarters the yearly accounts' exactly, the levels' too. GDP from 1993-Q1,
+# before it the IMF's by the year from 1980, equal to Eurostat's sums from 1993; the population from 1993. No state level
+# (S1312 empty). The national price index (``SWECPIALLMINMEI``) 1955-01 to 2025-03: in the 339 months both have a 12-month rise,
+# the harmonised index's runs above the national one's by 0.16 point on average, 3.62 apart at most (2009-10: mortgage interest
+# is in the national index alone, and in neither the harmonised one nor the Riksbank's own target index).
+SWEDEN = EuroNation(
+    key="se",
+    name="Sweden",
+    adjective="Swedish",
+    geo="SE",
+    yield_series={},
+    yield_earliest=SE_YIELD_EARLIEST,
+    ecb_annual_debt=("GFS", "A.N.SE.W0.S13.S1.C.L.LE.GD.T._Z.XDC._T.F.V.N._T", "XDC"),
+    level_sectors={"f": ("S1311",), "m": ("S1313",)},
+    cpi_history_series="SWECPIALLMINMEI",
+    cpi_history_stopped=pd.Timestamp("2025-03-01"),
+    debt_column=SE_DEBT_COLUMN,
+    interest_column=SE_INTEREST_COLUMN,
+    series_earliest={
+        "Swedish General Government Debt (the ECB's year ends from 1995, Eurostat's quarters from 1996)": pd.Timestamp("1995-12-31"),
+        "TTM Nominal GDP (the IMF's years from 1980, Eurostat's quarters from 1993)": pd.Timestamp("1980-12-31"),
+        "TTM Swedish Interest Payable (Eurostat's quarters from 1995)": pd.Timestamp("1995-12-31"),
+    },
+    daily_yields=SE_YIELD_SERIES,
+    daily_source=RIKSBANK_BAKED_SOURCE,
+    older_gdp=("SWE.NGDP.A", pd.Timestamp("1992-12-31")),
+    levels_by_quarter=True,
+)
+
 # The euro area's nations, by their keys (``config.EURO_NATION_KEYS``).
 EURO_NATIONS = {nation.key: nation for nation in (FRANCE, PORTUGAL, ITALY, SPAIN, NETHERLANDS, FINLAND, IRELAND)}
-# Every nation of this module, by its key (``config.EUROSTAT_NATION_KEYS``): the euro area's, then Denmark and Norway.
-EUROSTAT_NATIONS = {**EURO_NATIONS, DENMARK.key: DENMARK, NORWAY.key: NORWAY}
+# Every nation of this module, by its key (``config.EUROSTAT_NATION_KEYS``): the euro area's, then Denmark, Norway and Sweden.
+EUROSTAT_NATIONS = {**EURO_NATIONS, DENMARK.key: DENMARK, NORWAY.key: NORWAY, SWEDEN.key: SWEDEN}
 
 
 def series_earliest(nation: EuroNation, config: PlotConfig) -> dict[str, pd.Timestamp]:
@@ -559,7 +606,7 @@ def series_earliest(nation: EuroNation, config: PlotConfig) -> dict[str, pd.Time
 
 # The name of each service of daily yields (``EuroNation.daily_source``) in messages.
 _DAILY_SOURCE_NAMES = {BPSTAT_BAKED_SOURCE: "Banco de Portugal", WEBSTAT_BAKED_SOURCE: "Banque de France",
-                       BDE_BAKED_SOURCE: "Banco de España"}
+                       BDE_BAKED_SOURCE: "Banco de España", RIKSBANK_BAKED_SOURCE: "Riksbank"}
 
 
 def parse_bpstat(data: dict, series_id: str) -> pd.Series:
@@ -749,7 +796,8 @@ def bde_series(code: str) -> pd.Series:
 
 
 # Each service of daily yields (``EuroNation.daily_source``): one of its series, by its code.
-_DAILY_SERIES = {BPSTAT_BAKED_SOURCE: bpstat_series, WEBSTAT_BAKED_SOURCE: webstat_series, BDE_BAKED_SOURCE: bde_series}
+_DAILY_SERIES = {BPSTAT_BAKED_SOURCE: bpstat_series, WEBSTAT_BAKED_SOURCE: webstat_series, BDE_BAKED_SOURCE: bde_series,
+                 RIKSBANK_BAKED_SOURCE: riksbank_series}
 
 
 def daily_series(nation: EuroNation, column: str) -> pd.Series:
@@ -758,7 +806,7 @@ def daily_series(nation: EuroNation, column: str) -> pd.Series:
 
 
 def daily_source_name(nation: EuroNation) -> str:
-    """The name of the service of the nation's daily yields in messages: "Banco de Portugal", "Banque de France", "Banco de España"."""
+    """The name of the service of the nation's daily yields in messages: "Banco de Portugal", "Banque de France", "Banco de España", "Riksbank"."""
     return _DAILY_SOURCE_NAMES[nation.daily_source]
 
 
@@ -957,7 +1005,7 @@ def fetch_debt(nation: EuroNation, config: PlotConfig) -> pd.DataFrame | None:
 
 @downloads_of("Eurostat GDP")
 def fetch_gdp(nation: EuroNation, config: PlotConfig) -> pd.DataFrame | None:
-    """Return trailing-twelve-month nominal GDP: four-quarter sums of Eurostat's quarters; None, with a warning, if Eurostat fails."""
+    """Return trailing-twelve-month nominal GDP: four-quarter sums of Eurostat's quarters, and before them the nation's years where it has them (``_older_gdp``: Sweden's); None, with a warning, if Eurostat fails."""
     if not config.needs_gdp:
         return None
     try:
@@ -965,7 +1013,22 @@ def fetch_gdp(nation: EuroNation, config: PlotConfig) -> pd.DataFrame | None:
     except Exception as exc:
         print(f"  Warning: Eurostat {nation.adjective} GDP unavailable ({exc}); not drawn.")
         return None
-    return ttm_sum(quarters).rename(GDP_COLUMN).to_frame()
+    sums = ttm_sum(quarters)
+    if nation.older_gdp is not None:
+        try:
+            sums = pd.concat([_older_gdp(nation), sums])
+        except Exception as exc:
+            print(f"  Warning: the IMF's {nation.adjective} GDP before {quarters.index[0]:%Y} unavailable ({exc}); drawn without it.")
+    return sums.rename(GDP_COLUMN).rename_axis(DATE_COLUMN).to_frame()
+
+
+def _older_gdp(nation: EuroNation) -> pd.Series:
+    """The nation's GDP by the year before Eurostat's quarters, each at its last day (``EuroNation.older_gdp``), from its bake alone; raises if it is not baked."""
+    key, last = nation.older_gdp
+    held = read_series(IMF_BAKED_SOURCE, key)
+    if held is None or held.dropna().empty:
+        raise ValueError("not in the program's history")
+    return held.dropna().loc[:last]
 
 
 @downloads_of("Eurostat interest outlays")
@@ -983,7 +1046,7 @@ def fetch_interest(nation: EuroNation, config: PlotConfig) -> pd.DataFrame | Non
 
 @downloads_of("Eurostat debt and interest by level of government")
 def fetch_components(nation: EuroNation, config: PlotConfig) -> pd.DataFrame | None:
-    """Return debt and TTM interest by level of government (--debt:LETTERS): debt from Eurostat's quarters (from 2000; Spain's from 1995), interest from its years (from 1995; Finland's from 1975).
+    """Return debt and TTM interest by level of government (--debt:LETTERS): debt from Eurostat's quarters (from 2000; Spain's from 1995, Sweden's 1996), interest from its years (from 1995; Finland's from 1975), Sweden's from its quarters.
 
     A level whose series fails is left out, with a warning.
     """
@@ -992,7 +1055,7 @@ def fetch_components(nation: EuroNation, config: PlotConfig) -> pd.DataFrame | N
         if letter not in config.components or letter not in nation.level_sectors:
             continue
         sectors = nation.level_sectors[letter]
-        for kind, include, fetch in (("debt", config.include_debt, _quarterly_debt), ("interest", config.include_interest, _yearly_interest)):
+        for kind, include, fetch in (("debt", config.include_debt, _quarterly_debt), ("interest", config.include_interest, _ttm_interest if nation.levels_by_quarter else _yearly_interest)):
             if not include:
                 continue
             try:

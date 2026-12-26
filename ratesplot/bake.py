@@ -83,6 +83,7 @@ from .cdn_data import (
     valet_group_download,
 )
 from .config import (
+    RIKSBANK_NAMED,
     ECB_BAKE_PASS_SECONDS,
     ECB_BAKE_PAUSE_SECONDS,
     ECB_BAKE_SECOND_PASS_SECONDS,
@@ -201,6 +202,7 @@ from .euro_data import (
     BDE_BAKED_SOURCE,
     BDE_YIELD_TABLE,
     BPSTAT_BAKED_SOURCE,
+    SWEDEN,
     BPSTAT_YIELD_DATASET,
     EUROSTAT_NATIONS,
     WEBSTAT_BAKED_SOURCE,
@@ -255,7 +257,7 @@ from .no_data import (
     ssb_code,
     ssb_download,
 )
-from .imf_data import IMF_BAKED_SOURCE, IMF_CPI_FLOW, imf_download, imf_monthly_download
+from .imf_data import IMF_BAKED_SOURCE, IMF_CPI_FLOW, IMF_OUTLOOK_FLOW, imf_download, imf_monthly_download
 from .jp_data import (
     BOJ_BAKED_SOURCE,
     BOJ_SERIES_READ,
@@ -268,7 +270,7 @@ from .jp_data import (
     boj_download,
     mof_download,
 )
-from . import banxico_data, bcb_data, br_data, ch_data, mofcn_data, mx_data, qpsd_data, rbi_data, snb_data, tesouro_data, za_data
+from . import banxico_data, bcb_data, br_data, ch_data, mofcn_data, mx_data, qpsd_data, rbi_data, se_data, snb_data, tesouro_data, za_data
 from .cn_data import (
     CENTRAL_DEBT_CODE,
     CN_CPI_KEY,
@@ -3228,6 +3230,8 @@ _FRED_SERIES_TITLES = {
     ch_data.OLDER_YIELD: "Interest Rates: Long-Term Government Bond Yields: 10-Year: Main (Including Benchmark) for Switzerland (ratesplot draws it to 1987-12); monthly",
     ch_data.CH_DEBT_SERIES: "Nominal Total Credit to General Government, Adjusted for Breaks, for Switzerland (billions of francs; the BIS's, to 2007 on straight lines between the year ends); quarterly, end of quarter",
     ch_data.CH_POPULATION_SERIES: "Population, Total for Switzerland; annual",
+    # Sweden (batch 14.3).
+    "DEXSDUS": "Swedish Kronor to U.S. Dollar Spot Exchange Rate; daily",
     # The balance of payments (batch 23, ``payments``), read from each series' page 2026-11-11.
     "IEAX": "Exports of goods and services and income receipts (credits); quarterly",
     "IEAM": "Imports of goods and services and income receipts (debits); quarterly",
@@ -3505,6 +3509,9 @@ _EUROSTAT_SERIES_TITLES = {
        for sector, name in (("S13", "General government"), ("S1311", "Central government"), ("S1312", "State government"), ("S1313", "Local government"))},
     f"namq_10_gdp.{SWISS_GEO}": "Gross domestic product (GDP) and main components (output, expenditure and income) - quarterly data: "
                                 "Gross domestic product at market prices, current prices, unadjusted, Switzerland; quarterly",
+    # The nations whose levels' interest is read by the quarter (``de_data.EURO_LEVELS_BY_QUARTER_GEOS``: Sweden's, 14.3).
+    **{f"gov_10q_ggnfa.{nation.geo}.{sector}": f"Quarterly non-financial accounts for general government: Interest, expenditure, {name}, unadjusted, {nation.name}; quarterly"
+       for nation in EUROSTAT_NATIONS.values() if nation.levels_by_quarter for sector, name in (("S1311", "Central government"), ("S1313", "Local government"))},
     # The euro area's price index (54.54), from its answer 2026-12-25.
     f"prc_hicp_minr.{EURO_AREA_GEO}": "Harmonised index of consumer prices (HICP) - ECOICOP ver.2 - indices and rates of change, monthly data: "
                                       "Index, 2025=100, Total, Euro area (its members at each date); monthly",
@@ -4333,6 +4340,7 @@ _IMF_REQUESTS = (
     *(request for read in (KR_IMF_READ, IN_IMF_READ, CN_IMF_READ, mx_data.MX_IMF_READ, za_data.ZA_IMF_READ) for request in read.items()),
     *br_data.BR_IMF_REQUESTS,
     *ch_data.CH_IMF_READ.items(),
+    (IMF_OUTLOOK_FLOW, (SWEDEN.older_gdp[0],)),
 )
 # The IMF's words for the codes of South Korea's, India's, China's, Mexico's, South Africa's, Brazil's and Switzerland's keys (its code lists, read 2026-12-24), for their files' titles.
 _IMF_SECTOR_TITLES = {
@@ -4357,7 +4365,11 @@ _IMF_OWN_TITLES = {
     za_data.ZA_INTEREST_MONTHS_KEY: "Interest paid, budgetary central government, transactions, cash basis, South Africa, rand, a month's own; monthly",
     ch_data.OLDER_GDP_KEY: f"Gross domestic product, current prices, Switzerland, francs, to {ch_data.OLDER_GDP_TO:%Y} (the World Economic Outlook's, whose later years, its forecasts\n"
                            "among them, are left out); annual",
+    SWEDEN.older_gdp[0]: f"Gross domestic product, current prices, Sweden, kronor, to {SWEDEN.older_gdp[1]:%Y} (the World Economic Outlook's, whose later years, its forecasts\n"
+                         "among them, are left out); annual",
 }
+# The outlook's series, each with the last year of it kept: nothing the IMF forecasts is baked.
+_IMF_KEPT_TO = {ch_data.OLDER_GDP_KEY: ch_data.OLDER_GDP_TO, SWEDEN.older_gdp[0]: SWEDEN.older_gdp[1]}
 # Brazil's, from the government finance statistics within the year: what each key's indicator and frequency say.
 _IMF_IN_YEAR_ITEMS = {
     "G24_T_XDC": "Interest, transactions, accrued", "F3_L_SP_XDC": "Debt securities, liabilities, stock position", "F4_L_SP_XDC": "Loans, liabilities, stock position",
@@ -4480,11 +4492,11 @@ def bake_imf_history(folder: Path | None = None, *, accept_withdrawn: bool = Fal
         if isinstance(answered[together], Exception):
             raise answered[together]
         values = answered[together][code].dropna().astype(float)
-        return values.loc[:ch_data.OLDER_GDP_TO] if code == ch_data.OLDER_GDP_KEY else values
+        return values.loc[:_IMF_KEPT_TO[code]] if code in _IMF_KEPT_TO else values
 
     def comment(code: str, title: str) -> str:
         whose, dated = (prices[code][0], "month dated by its first day") if code in prices else (
-            {"IND": "in_data", "CHN": "cn_data", "MEX": "mx_data", "ZAF": "za_data", "BRA": "br_data", "CHE": "ch_data"}.get(code.split(".")[0], "kr_data"), "period dated by its last day")
+            {"IND": "in_data", "CHN": "cn_data", "MEX": "mx_data", "ZAF": "za_data", "BRA": "br_data", "CHE": "ch_data", "SWE": "euro_data"}.get(code.split(".")[0], "kr_data"), "period dated by its last day")
         return (
             f"IMF, SDMX data service, dataflow {asked[code][0] if code in asked else IMF_CPI_FLOW}, series {code}: {title}.\n"
             f"Every value the IMF gives, as ratesplot.{whose} reads it: each {dated}.\n"
@@ -5151,6 +5163,47 @@ def bake_snb_history(folder: Path | None = None, *, accept_withdrawn: bool = Fal
         )
 
     return _bake_live_series(snb_data.SNB_BAKED_SOURCE, _SNB_TITLES, download, comment, folder, accept_withdrawn)
+
+
+# The Riksbank's (batch 14.3, ``se_data``): what each series is, in its catalogue's words.
+_RIKSBANK_TITLES = {
+    **{se_data.YIELD_SERIES[column]: f"Swedish Treasury bill, maturity {months} month{'s' if months > 1 else ''}; daily, percent per annum (the Riksbank names Refinitiv as its source)"
+       for column, months in (("1-Month", 1), ("3-Month", 3), ("6-Month", 6))},
+    **{se_data.YIELD_SERIES[f"{years}-Year"]: f"Swedish government bond, maturity {years} years; daily, percent per annum (the Riksbank names Refinitiv as its source)" for years in (2, 5, 7, 10)},
+    se_data.DISCOUNT_RATE: "Discount rate, its main rate to 1987-01-29 (ratesplot draws it to then); daily, percent per annum",
+    se_data.MARGINAL_RATE: "Marginal rate, its key rate to the end of 1994-05; daily, percent per annum",
+    se_data.POLICY_RATE: "Policy rate (the repo rate until 2022-06-08); daily, percent per annum",
+    se_data.OVERNIGHT_RATE: "SWESTR, the Swedish krona short term rate; daily, percent per annum",
+}
+assert _RIKSBANK_TITLES.keys() == set(se_data.RIKSBANK_CODES)
+
+
+def riksbank_baked_codes() -> list[str]:
+    """The names of the Riksbank's baked files (``se_data.RIKSBANK_CODES``)."""
+    return list(_RIKSBANK_TITLES)
+
+
+def bake_riksbank_history(folder: Path | None = None, *, accept_withdrawn: bool = False) -> list[SeriesBake]:
+    """Bake the Riksbank's figures into ``ratesplot/data/riksbank/`` (batch 14.3), the one reader of its two services (``se_data``).
+
+    Each series' last two weeks are asked for and put over the days its file
+    has, thirteen seconds apart, nine requests in some two minutes; the two
+    rates that have ended are asked for only where they are not baked. As every
+    live source's, a series whose download fails keeps its file.
+    """
+    print("Baking the Riksbank's series …")
+
+    def comment(code: str, title: str) -> str:
+        service = "SWESTR" if code == se_data.OVERNIGHT_RATE else "interest rates and exchange rates"
+        return (
+            f"Source: {RIKSBANK_NAMED}, its API for {service}, series {code}: {title}.\n"
+            f"Every value the Riksbank gives{' but 0.0, its blank for the days before a new bill takes over' if code in se_data.BILLS else ''}, as ratesplot.se_data reads it: each day dated by itself.\n"
+            "Used as its terms allow, the source named (LICENCE.txt).\n"
+            "Written by tools/bake_archives.py --only riksbank (ratesplot.bake), read by ratesplot.baked;\n"
+            "not edited by hand."
+        )
+
+    return _bake_live_series(se_data.RIKSBANK_BAKED_SOURCE, _RIKSBANK_TITLES, se_data.newest_whole, comment, folder, accept_withdrawn)
 
 
 # Australia's sources (batch 14.3, decision 195): the Reserve Bank's tables, the ABS's data API and its spreadsheets.
