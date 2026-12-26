@@ -105,6 +105,13 @@ BIS's measure, ticked at the start: what the federal government, the states and 
 - **Percentages printed elsewhere can differ a little** for the same debt, being taken over the GDP known at the time: the BIS prints 95.8 % for 2026-Q2.
 - **Not in either:** the debts of the state's companies.
 
+## Switzerland
+
+What the Confederation, the cantons, the municipalities and the social security funds owe, at nominal value, by the BIS on FRED ([QCHGANXDCA](https://fred.stlouisfed.org/series/QCHGANXDCA)): CHF206 billion in 2026-Q2, 23.2 % of GDP, the least since the line begins; CHF230 billion at its highest (2004) and 46.7 % of GDP (1998). One debt, so there is nothing to choose.
+
+- **⚠ 1990 to 2007: one figure a year.** The series has every quarter, but to 2007 those between lie on a straight line from one year's end to the next. So only the year ends, which equal the Federal Finance Administration's, are taken from it, and the line is drawn between them. From 2008-Q1 each quarter is the BIS's own.
+- **At market value** the BIS has CHF223 billion for 2026-Q2 ([QCHGAMXDCA](https://fred.stlouisfed.org/series/QCHGAMXDCA)), which isn't drawn.
+
 ## How the program keeps these figures
 
 Each source's figures are kept in the program as the source published them. A job on GitHub asks every live source each day and adds the new figures; a revision of older ones waits for review before it is taken. When a chart is drawn, the program takes only the newest figures from each source and draws the older ones from what it holds: those from 24 months before the last figure it holds where the source revises its figures (GDP, debt, interest, population and the mortgage rates from surveys), from two months before where it doesn't (the yields, and the rates that are set or traded). If a source doesn't answer, the chart is drawn from what the program holds, with a warning naming the source and its last date. Statistics Canada is checked once a day: on a day it doesn't answer, it is asked nothing more until the next day in Ottawa, and where another source publishes the same figures (the consumer price index at the Bank of Canada, GDP in the IMF's copy at FRED, interest, consolidated and federal, at the IMF itself), that source's newer figures follow Statistics Canada's last, and the warning names them. The sources that have stopped (Statistics Canada's old tables, Historical Statistics of Canada, the Bank of Canada's historical tables, the Bank of England's dataset, and the series the Federal Reserve, the Bundesbank and the ECB no longer update) are kept as they were last published, and asked nothing.

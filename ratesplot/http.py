@@ -43,6 +43,7 @@ from .config import (
     BPSTAT_SESSION,
     BIS_DATA_URL,
     BR_SESSION,
+    SNB_SESSION,
     BUNDESBANK_DATA_URL,
     DK_SESSION,
     JP_SESSION,
@@ -2059,6 +2060,11 @@ def mofcn_get(url: str, *, timeout: int = HTTP_TIMEOUT_SECONDS) -> requests.Resp
 def qpsd_get(url: str, *, timeout: int = HTTP_TIMEOUT_SECONDS) -> requests.Response:
     """GET the World Bank's data API, for the bake alone (``qpsd_data``; ``_get_for_the_bake``)."""
     return _get_for_the_bake(QPSD_SESSION, "the World Bank", url, timeout)
+
+
+def snb_get(url: str, *, timeout: int = HTTP_TIMEOUT_SECONDS) -> requests.Response:
+    """GET the Swiss National Bank's data portal or its feed, for the bake alone (``snb_data``, which says why no drawing asks; ``_get_for_the_bake``)."""
+    return _get_for_the_bake(SNB_SESSION, "the Swiss National Bank", url, timeout)
 
 
 def ssb_post(url: str, payload: object, *, timeout: int = HTTP_TIMEOUT_SECONDS) -> requests.Response:

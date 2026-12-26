@@ -61,7 +61,7 @@ import pandas as pd
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from ratesplot import announced, au_data, bake, banxico_data, baked, bcb_data, br_data, cdn_data, cli, cn_data, de_archive_data, de_data, dk_data, euro_data, fx, http, imf_data, in_data, jp_data, kr_data, latest, metal_quotes, metals, mx_data, no_data, payments, plotting, prices, qpsd_data, rates, tesouro_data, uk_archive_data, uk_data, us_data, za_data  # noqa: E402
+from ratesplot import announced, au_data, bake, banxico_data, baked, bcb_data, bis_data, br_data, cdn_data, ch_data, cli, cn_data, de_archive_data, de_data, dk_data, euro_data, fx, http, imf_data, in_data, jp_data, kr_data, latest, metal_quotes, metals, mx_data, no_data, payments, plotting, prices, qpsd_data, rates, snb_data, tesouro_data, uk_archive_data, uk_data, us_data, za_data  # noqa: E402
 from ratesplot.cli import parse_args  # noqa: E402
 from ratesplot.config import (  # noqa: E402
     CDN_DEBT_COLUMN,
@@ -88,6 +88,7 @@ from ratesplot.config import (  # noqa: E402
     KR,
     ZA,
     BR,
+    CH,
     YIELD_COLUMNS,
     YIELD_TERMS,
     PlotConfig,
@@ -173,6 +174,9 @@ IMF_YEARLY = 1100
 # The IMF's quarters of Brazil's debt and interest (batch 14.3): 2026-Q2's were the newest on 2026-12-25, 178 days old, and stay so
 # until the next quarter's; its months of the federal interest the same day 2026-08's.
 IMF_BRAZIL = 300
+# The Swiss National Bank's (batch 14.3), as the daily job bakes them: its yields a month at a time, on the month's first working
+# day; its mortgage rates, a month dated by its first day, out on the first working day two months after it ends.
+SNB_YIELDS, SNB_MORTGAGES = 45, 105
 # The IMF's monthly rates of South Africa (batch 14.3), each month dated by its first day: 2026-10's were the newest on 2026-12-24.
 IMF_RATES = 130
 # The National Treasury's months of South Africa's interest, added by hand from its statements (2026-08's the last on 2026-12-25):
@@ -1895,6 +1899,116 @@ def _br_checks() -> tuple[Check, ...]:
     )
 
 
+# Switzerland (batch 14.3, ``ch_data``).
+def _ch_portal(_config: PlotConfig) -> tuple[pd.Timestamp | None, str]:
+    """The Swiss National Bank's portal and feed as the daily job asks them: which edition of each cube is out, by the address the bank gives for it, beside the one baked; and the feed's 10-year. No cube's figures are asked for: the job does, where an edition is new."""
+    notes = []
+    for cube in snb_data.CUBES:
+        out, held = snb_data.edition_out(cube), snb_data.edition_held(cube)
+        notes.append(f"{cube.name} {out}" + ("" if out == held else f" (baked: {held})"))
+    days = snb_data.feed_download()
+    return days.index[-1], f"{'; '.join(notes)}; the feed's 10-year {days.iloc[-1]:.3f}, {len(days)} days"
+
+
+def _ch_yields(*terms: str) -> Callable[[PlotConfig], tuple[pd.Timestamp | None, str]]:
+    """Switzerland's yields of ``terms`` as a drawing has them, through their own fetcher: the soonest any ends, and each one's last."""
+
+    def run(config: PlotConfig) -> tuple[pd.Timestamp | None, str]:
+        frame = ch_data.fetch_yields(replace(config, yield_terms=terms, start=TODAY - pd.DateOffset(months=4)))
+        last = {column: frame[column].dropna() for column in frame.columns}
+        if len(last) < len(terms):
+            return None, f"only {', '.join(last)}"
+        return min(values.index[-1] for values in last.values()), "; ".join(f"{column} {values.iloc[-1]:.3f}" for column, values in last.items())
+
+    return run
+
+
+def _ch_column(fetch: Callable[[PlotConfig], pd.DataFrame | None], *columns: str, **chosen) -> Callable[[PlotConfig], tuple[pd.Timestamp | None, str]]:
+    """Switzerland's macro curves, through their own fetcher; the note gives each one's newest value."""
+
+    def run(config: PlotConfig) -> tuple[pd.Timestamp | None, str]:
+        frame = fetch(replace(config, **chosen))
+        found = {column: frame[column].dropna() for column in columns if frame is not None and column in frame.columns}
+        if len(found) < len(columns):
+            return None, f"only {', '.join(found) or 'no values'}"
+        return min(values.index[-1] for values in found.values()), "; ".join(
+            f"CHF{values.iloc[-1] / 1e9:,.2f} billion at {values.index[-1]:%Y-%m-%d}, from {values.index[0]:%Y-%m-%d}" for values in found.values())
+
+    return run
+
+
+def _ch_population(_config: PlotConfig) -> tuple[pd.Timestamp | None, str]:
+    people = ch_data.fetch_population()
+    return _last(people), f"{people.iloc[-1] / 1e6:.2f} million, from {people.index[0]:%Y-%m-%d}; a year dated by its middle"
+
+
+def _ch_payments(_config: PlotConfig) -> tuple[pd.Timestamp | None, str]:
+    frame = payments.fetch_payments("ch", "current").set_index("DATE")
+    credits, debits = frame.iloc[:, 0], frame.iloc[:, 1]
+    return _last(frame), (f"credits CHF{credits.iloc[-1] / 1e9:,.1f} billion, debits {debits.iloc[-1] / 1e9:,.1f} billion "
+                          f"over the four quarters to {frame.index[-1]:%Y-%m-%d}, from {frame.index[0]:%Y-%m-%d}")
+
+
+def _ch_joins(_config: PlotConfig) -> tuple[pd.Timestamp | None, str]:
+    """Switzerland's series where two are joined (batch 14.3): a note, but for what its chart rests on, which fails the check where it is no longer so.
+
+    The bank's 10-year at each month's end against the OECD's months, drawn
+    before 1988; the feed's days against the cube's, once it has them; the BIS's
+    policy rate against the bank's own; the IMF's yearly GDP against Eurostat's
+    four quarters, from 1995 to the year before last, the rest being forecasts;
+    the levels' interest against general government's; and the levels' debts
+    against the BIS's, a note.
+    """
+    notes, wrong = [], []
+    months = us_data.fred_rates(ch_data.OLDER_YIELD)
+    days = snb_data.snb_series(ch_data.CH_YIELD_SERIES[ch_data.TEN_YEAR])
+    gap = (days.groupby(days.index.to_period("M")).last() - months.groupby(months.index.to_period("M")).last()).dropna().abs()
+    notes.append(f"10-year: the bank's at the month's end and the OECD's month {gap.max():.4f} apart at most over {len(gap)} months")
+    wrong += [f"the 10-year's two series are {gap.max():.3f} apart in {gap.idxmax()}"] if gap.max() > 0.02 else []
+    gap = (snb_data.snb_series(snb_data.FEED_CODE) - days).dropna().abs()
+    notes.append(f"the feed's days in the cube too: {len(gap)}" + (f", {gap.max():.4f} apart at most" if len(gap) else ""))
+    wrong += [f"the feed's 10-year is {gap.max():.3f} from the cube's on {gap.idxmax():%Y-%m-%d}"] if len(gap) and gap.max() > 0.02 else []
+    apart = (baked.read_series(bis_data.BIS_BAKED_SOURCE, bis_data.bis_code(ch_data.CH_POLICY_KEY)) - snb_data.snb_series(snb_data.POLICY_RATE.codes[0])).dropna()
+    notes.append(f"policy rate: the BIS's and the bank's differ on {(apart != 0).sum()} of {len(apart)} days")
+    wrong += [f"the policy rate's two series differ on {(apart != 0).sum()} days"] if (apart != 0).any() else []
+    yearly = imf_data.imf_download(imf_data.IMF_OUTLOOK_FLOW, [ch_data.OLDER_GDP_KEY])[ch_data.OLDER_GDP_KEY]
+    sums = de_data.ttm_sum(de_data.eurostat_series("namq_10_gdp", geo=de_data.SWISS_GEO))
+    ratio = (yearly / sums).dropna().loc[: pd.Timestamp(TODAY.year - 2, 12, 31)]
+    notes.append(f"GDP: the IMF's year over Eurostat's four quarters {ratio.iloc[0]:.5f} at {ratio.index[0]:%Y}, {ratio.min():.4f} to {ratio.max():.4f} since")
+    wrong += [f"GDP's two series are {abs(ratio.iloc[0] - 1):.2%} apart at the join, {ratio.index[0]:%Y}"] if abs(ratio.iloc[0] - 1) > 0.005 else []
+    whole, parts = ch_data._interest_of((de_data.GENERAL_GOVERNMENT,)), sum(ch_data._interest_of(ch_data.CH_INTEREST_SECTORS[letter]) for letter in "fpm")
+    notes.append(f"interest: the levels' over general government's {(parts / whole).min():.4f} to {(parts / whole).max():.4f}")
+    debts = sum(ch_data._debt_of(ch_data.CH_DEBT_SECTORS[letter]) for letter in "fpm")
+    ratio = (debts / us_data.fred_quarter_ends(ch_data.CH_DEBT_SERIES, 1e9)).dropna()
+    notes.append(f"debt: the levels' over the BIS's {ratio.min():.3f} to {ratio.max():.3f}, {ratio.iloc[-1]:.3f} at {ratio.index[-1]:%Y-%m}")
+    if wrong:
+        raise AssertionError("; ".join(wrong))
+    return None, "; ".join(notes)
+
+
+def _ch_checks() -> tuple[Check, ...]:
+    """Switzerland's checks (batch 14.3, ``ch_data``): its bank's portal and feed; its yields, policy rate and mortgage rates as the daily job last baked them; debt, GDP, interest, the levels, balance of payments, prices, population, and where its series are joined."""
+    return (
+        Check("snb_ch_portal", "Swiss National Bank, which edition of its four cubes is out, and its feed's 10-year (daily)", DAILY, _ch_portal),
+        Check("snb_ch_10y", "Swiss National Bank's 10-year yield, the feed's days after the cube's, as the daily job last baked it", DAILY + 1, _ch_yields("10y")),
+        Check("snb_ch_yields", "Swiss National Bank's other seven yields (daily, a month at a time), as baked", SNB_YIELDS, _ch_yields("1y", "2y", "3y", "5y", "7y", "20y", "30y")),
+        Check("snb_ch_policy", "Swiss National Bank's policy rate (daily), the BIS's to 2019-06-12, as baked", DAILY + 2, _rate(rates.ch_policy_target)),
+        *(Check(f"snb_ch_mortgage_{term}", f"Swiss National Bank's mean of the banks' published mortgage rates, {term} (monthly), as baked", SNB_MORTGAGES, _rate(partial(rates.mortgage_rate, term, "ch")))
+          for term in ch_data.CH_MORTGAGE_SERIES),
+        Check("fred_ch_debt", "FRED QCHGANXDCA Swiss general government debt (the BIS's, quarterly)", BIS_CREDIT, _ch_column(ch_data.fetch_debt, CH.debt_column, include_debt=True)),
+        Check("est_ch_gdp", "Eurostat namq_10_gdp Swiss GDP (four quarters' sums), the IMF's years to 1994", QUARTERLY, _ch_column(ch_data.fetch_gdp, GDP_COLUMN)),
+        Check("est_ch_interest", "Eurostat gov_10q_ggnfa Swiss interest (four quarters' sums)", QUARTERLY, _ch_column(ch_data.fetch_interest, CH.interest_column, include_interest=True)),
+        Check("imf_ch_levels", "IMF GFS_BS Swiss debt by level: federal, cantonal, municipal (yearly)", IMF_YEARLY,
+              _ch_column(ch_data.fetch_components, *(component_column("debt", letter) for letter in "fpm"), include_debt=True, include_interest=False, components="fpm")),
+        Check("est_ch_levels", "Eurostat gov_10q_ggnfa Swiss interest by level (four quarters' sums)", QUARTERLY,
+              _ch_column(ch_data.fetch_components, *(component_column("interest", letter) for letter in "fpm"), include_debt=False, include_interest=True, components="fpm")),
+        Check("snb_ch_bop", "Swiss National Bank's current account credits and debits (four quarters' sums, --payments), as baked", QUARTERLY, _ch_payments),
+        Check("imf_ch_cpi", "IMF CPI Swiss consumer prices, 12-month rise (--inflation)", PRICES, _rate(partial(rates.inflation_rate, "ch"))),
+        Check("fred_ch_population", "FRED POPTOTCHA647NWDB Swiss population (yearly, midyear)", ANNUAL, _ch_population),
+        Check("ch_joins", "Swiss series where two are joined (a measurement)", None, _ch_joins),
+    )
+
+
 # The FRED German series not fetched from the laptop on 2026-10-06 (timed out
 # with a browser's User-Agent; the program fetches FRED without one).
 _DE_FRED_SERIES = ("IRLTLT01DEM156N", "INTDSRDEM193N", "IR3TIB01DEM156N", "IRSTCI01DEM156N", "CPMNACSCAB1GQDE", "GGGDTADEA188N", "DEUPOPNDQ")
@@ -2087,6 +2201,7 @@ CHECKS: tuple[Check, ...] = (
     *_mx_checks(),
     *_za_checks(),
     *_br_checks(),
+    *_ch_checks(),
 )
 
 

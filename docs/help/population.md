@@ -17,6 +17,7 @@ These are the figures Per capita divides by; [its page](?help=per-capita) gives 
 - **The United Kingdom, from 1707.** The Bank of England's yearly figures to 1954 (Great Britain to 1800, with all of Ireland from 1801 to 1921, with Northern Ireland alone from 1922), then the ONS's quarterly figures.
 - **Germany, from 1950.** The Bundesbank's yearly averages to 1959, then Eurostat's counts on 1 January to 1990, both for West Germany with the Saarland and West Berlin, then Eurostat's quarterly figures for all of Germany from 1991, a step of 17 million at unification.
 - **Brazil, from 1960.** The World Bank's midyear estimates, yearly, through FRED ([POPTOTBRA647NWDB](https://fred.stlouisfed.org/series/POPTOTBRA647NWDB)): 212.8 million in 2025.
+- **Switzerland, from 1960.** The World Bank's midyear estimates, yearly, through FRED ([POPTOTCHA647NWDB](https://fred.stlouisfed.org/series/POPTOTCHA647NWDB)): 9.09 million in 2025.
 
 ## Population density
 
@@ -28,7 +29,7 @@ The [Compare tab](?help=compare) compares the nations' population density as wel
 - **Germany**: 349,430 km²; 244,280 before 1990-10-03, West Germany with West Berlin.
 - **France**: 633,886 km², Eurostat's figure, with the five overseas regions its population counts.
 - **Norway**: 304,034 km², the Norwegian Mapping Authority's figure for the mainland, without Svalbard and Jan Mayen, whose people its population leaves out.
-- **Portugal** 91,606 km², **Italy** 295,720, **Spain** 499,686, **the Netherlands** 33,670, **Japan** 364,500, **Australia** 7,688,287, **Finland** 304,000, **Ireland** 68,890, **South Korea** 97,600, **India** 2,973,190, **China** 9,388,210, **Mexico** 1,943,950, **South Africa** 1,213,090, **Brazil** 8,358,140, **Denmark** 40,000 (without Greenland and the Faroe Islands).
+- **Portugal** 91,606 km², **Italy** 295,720, **Spain** 499,686, **the Netherlands** 33,670, **Japan** 364,500, **Australia** 7,688,287, **Finland** 304,000, **Ireland** 68,890, **South Korea** 97,600, **India** 2,973,190, **China** 9,388,210, **Mexico** 1,943,950, **South Africa** 1,213,090, **Brazil** 8,358,140, **Switzerland** 39,509.6, **Denmark** 40,000 (without Greenland and the Faroe Islands).
 
 These are the FAO's figures for 2024, through the World Bank, but for France's and Norway's. India's takes in land it claims and doesn't administer, in Kashmir, so its density comes out about 4 % low. The parts that joined or left are from Statistics Canada, the U.S. Census Bureau and the Office for National Statistics; West Germany's area is The World Factbook's of 1990. A step in a density is a change of territory, not of how closely people live: the United Kingdom's rises from 151 to 183 persons per km² in 1922, when most of Ireland, less densely peopled, left; the United States' falls from 23 to 20 in 1960, with Alaska in; Germany's from 257 to 228 at unification.
 

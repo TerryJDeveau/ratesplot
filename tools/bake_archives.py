@@ -85,6 +85,9 @@ the BEGIN/END markers of
   its central bank's series (batch 14.3), under the Open Database License:
   ``--only tesouro`` asks for the last two weeks, one request (the whole file,
   14.8 MB, with no file baked), ``--only bcb`` for five series.
+* ``ratesplot/data/snb/``: the Swiss National Bank's yields, policy and mortgage rates and
+  balance of payments (batch 14.3): ``--only snb`` asks which edition of each cube is out,
+  for its figures only where it is a new one, and for the feed of the newest days.
 
 Nothing is written for a country's archive module unless every one of its
 sources is extracted and the new module compiles.
@@ -121,6 +124,7 @@ from ratesplot.bake import (  # noqa: E402
     bake_banxico_history,
     bake_bcb_history,
     bake_tesouro_history,
+    bake_snb_history,
     bake_rba_history,
     bake_rbahist_history,
     bake_bbk_history,
@@ -182,6 +186,7 @@ BAKES = {
     "banxico": bake_banxico_history,
     "bcb": bake_bcb_history,
     "tesouro": bake_tesouro_history,
+    "snb": bake_snb_history,
     "rba": bake_rba_history,
     "rbahist": bake_rbahist_history,
     "abs": bake_abs_history,

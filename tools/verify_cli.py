@@ -653,6 +653,20 @@ CASES: list[list[str]] = [
     ["--na:br", "--br:top:$5t"], ["--na:br", "--br:top:R$$5t"], ["--na:br", "--br:top:R$150%", "-r"], ["--na:br", "--br:top:USD3t"], ["--brazil"], ["--braz"], ["--brazil:max:12"],
     # A limit that is a currency's mark alone, what PowerShell hands on of an unquoted R$120t: refused in words.
     ["--na:br", "--br:top:R"], ["--na:br", "--br:top:R$"], ["--us:top:USD"], ["--bottom:C$"],
+    # Batch 14.3: Switzerland: --nations:ch (or che), --ch: and --che:, its prefixes alone; its yield terms and what it lacks (3m, 6m,
+    # r10, t10, i30); its spreads; its levels, all four; a debt it has no second of; its mortgage terms, three of them the UK's too, its
+    # own 10f, and another's; no overnight rate; the franc as the master and in a limit by its code, in either case, and what is
+    # neither; the comparison and a base with it, all twenty-two nations; its name in full, and a leading part of it.
+    ["--na:ch"], ["--na:che"], ["--na:CHE"], ["--na:ca,us,gb,de,fr,pt,it,es,nl,jp,au,fi,ie,dk,no,kr,in,cn,mx,za,br,ch"], ["--na:ch", "--ch:max:4"], ["--na:ch", "--che:max:4"], ["--na:ch", "--ch:min:-1"],
+    ["--ch:max:4"], ["--ch"], ["--che"], ["--na:ch", "--ch:y:1,2,3,5,7,10,20,30"], ["--na:ch", "--ch:y:i5,i7,i10,i20"], ["--na:ch", "--ch:y:3m"], ["--na:ch", "--ch:y:r10"],
+    ["--na:ch", "--ch:y:t10"], ["--na:ch", "--ch:y:i30"], ["--na:ch", "--y:3m,10"], ["--na:ch", "--sp"], ["--na:ch", "--ch:sp:30-10"], ["--na:ch", "--ch:sp:10-3m"],
+    ["--na:ch", "--d:f"], ["--na:ch", "--ch:d:fpm"], ["--na:ch", "--ch:d:n"], ["--na:ch", "--ch:d:s"], ["--na:ca,ch", "--d:fpmn"], ["--na:ch", "--ch:agg:net"], ["--na:ch", "--ch:agg:gross"],
+    ["--na:ch", "--mo"], ["--na:ch", "--mo:10f"], ["--na:ch", "--mo:var,2f,3f,5f,10f"], ["--na:gb,ch", "--mo:2f,5f,10f"], ["--na:gb", "--uk:mo:10f"], ["--na:ch", "--ch:mo:svr"],
+    ["--na:ch", "--ch:mo:10"], ["--na:ch", "--ch:mo:30"], ["--na:ch", "--po:target,market"], ["--na:ch", "--ch:po:market"], ["--na:ch", "--cpi:sa"],
+    ["--na:us,ch", "--com:debt"], ["--na:gb,ch", "--com:mortgage"], ["--na:us,ch", "--com:t10"], ["--na:us,ch", "--com", "--base:ch"], ["--na:us,ch", "--com:rfx", "--base:che"], ["--na:us,ch", "--fx"],
+    ["--na:us,ch", "--master:chf"], ["--na:us,ch", "--master:CHF"], ["--na:us,ch", "--master:franc"], ["--na:us,ch", "--master:Fr"],
+    ["--na:ch", "--ch:top:CHF1t"], ["--na:ch", "--ch:top:chf900b"], ["--na:ch", "--ch:top:CHF 1t"], ["--na:ch", "--ch:top:CHF"], ["--na:ch", "--ch:top:$1t"], ["--na:ch", "--ch:top:Fr1t"],
+    ["--na:ch", "--ch:top:CHF50%", "-r"], ["--na:ch", "--ch:top:USD1t"], ["--switzerland"], ["--swit"], ["--sw"], ["--switzerland:max:4"],
 ]
 
 

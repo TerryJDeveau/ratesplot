@@ -96,6 +96,7 @@ from ratesplot.bake import (  # noqa: E402
     bake_banxico_history,
     bake_bcb_history,
     bake_tesouro_history,
+    bake_snb_history,
     bake_bis_history,
     bake_ssb_history,
     bake_statbank_history,
@@ -144,6 +145,9 @@ LIVE_BAKES = {
     # Brazil's Treasury, the first 64 kB of its file, which no drawing asks for (10.26), and its central bank, five requests (batch 14.3).
     "tesouro": ("Brazil's Treasury", bake_tesouro_history),
     "bcb": ("Central Bank of Brazil", bake_bcb_history),
+    # The Swiss National Bank's portal and feed (batch 14.3): which edition of its four cubes is out, a cube's figures only where
+    # it is a new one, and the feed's newest days; no drawing asks it.
+    "snb": ("Swiss National Bank", bake_snb_history),
     # Australia (batch 14.3): the Reserve Bank's tables, the ABS's data API and its spreadsheets; the Reserve
     # Bank's old .xls history (rbahist) no longer changes and is not baked here.
     "rba": ("Reserve Bank of Australia", bake_rba_history),

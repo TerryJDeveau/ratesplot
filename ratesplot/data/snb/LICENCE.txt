@@ -1,0 +1,6 @@
+The tables of this folder are figures of the Swiss National Bank (https://www.snb.ch), read from its data portal (https://data.snb.ch) and its
+feed of current interest rates (https://www.snb.ch/public/rss/en/interestRates).
+Its terms, https://data.snb.ch/en/disclaimer_copyright, read 2026-12-26: they "may be saved, translated (with reference to the source),
+transmitted or used in other ways, for non-commercial purposes". So they are kept and shown here for non-commercial purposes alone, whatever
+the licence of the program beside them, and the bank is named wherever they are shown. SARON, which the bank shows too, is SIX's and is not
+among them.
