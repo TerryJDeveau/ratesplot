@@ -1,0 +1,21 @@
+# IMF, SDMX data service, dataflow IMF.STA,GFS_SOO, series NZL.S1311B.G2M.G24_T.XDC.A: Interest payable, budgetary central government, New Zealand, New Zealand dollars; annual.
+# Every value the IMF gives, as ratesplot.nz_data reads it: each period dated by its last day.
+# Written by tools/bake_archives.py --only imf (ratesplot.bake), read by ratesplot.baked;
+# not edited by hand.
+date,value
+1990-12-31,4700000000.0
+1991-12-31,4660000000.0
+1992-12-31,4187000000.0
+1993-12-31,3914000000.0
+1994-12-31,3443000000.0
+1995-12-31,3861000000.0
+1996-12-31,3391000000.0
+1997-12-31,3090000000.0
+1998-12-31,2378000000.0
+1999-12-31,2398000000.0
+2000-12-31,2507000000.0
+2001-12-31,2887100000.0
+2002-12-31,2513463000.0
+2003-12-31,2633448000.0
+2004-12-31,2500249000.0
+2005-12-31,2555321000.0

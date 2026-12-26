@@ -880,6 +880,7 @@ LEFT_OUT: Mapping[str, tuple[str, ...]] = {
         "uk_data: _REAL_CURVE_RECENT", "bcb_data: SGS_LONGEST_SPAN",
         "tesouro_data: NO_RATE_TO _RATE_DECIMALS FIRST_BYTES _BYTES_A_DAY TESOURO_RECENT", "snb_data: FEED_NEXT_AFTER",
         "se_data: ASKED_AGAIN NEXT_AFTER",
+        "nz_data: JUNE_YEARS_FROM",
     ),
     "What keeps the program running, and changes nothing seen: how often it looks, how much it keeps, how it rounds": (
         "announced: BROWSER_FEED_MOST_CHARACTERS", "axes: _SPACED_CHOICES_KEPT", "changes: _REACH_NOISE",

@@ -120,6 +120,7 @@ DEFAULT_PER_CAPITA_YLIM = (1.0, 1_000_000.0)
 # Nor the real: from 1995 Brazil's lie between R$1 billion (its states' interest) and R$14 trillion.
 # Nor the franc: Switzerland's lie between CHF500 million (its municipalities' interest) and CHF900 billion.
 # Nor the krona: Sweden's lie between SKr2 billion (its municipalities' interest) and SKr7 trillion.
+# Nor the New Zealand dollar: New Zealand's lie between NZ$140 million (its local governments' interest) and NZ$460 billion.
 MACRO_YLIM_SCALES = {"JPY": 100.0, "KRW": 100.0, "INR": 10.0, "CNY": 10.0}
 
 # Yield axis (linear): padding is a fraction of the *displayed* span, clamped
@@ -1122,6 +1123,9 @@ CH_INTEREST_COLUMN = "TTM Swiss Interest Payable (CHF)"
 # Sweden (batch 14.3).
 SE_DEBT_COLUMN = "Total Swedish Debt (SKr)"
 SE_INTEREST_COLUMN = "TTM Swedish Interest Paid (SKr)"
+# New Zealand (batch 14.3).
+NZ_DEBT_COLUMN = "Total New Zealand Debt (NZD)"
+NZ_INTEREST_COLUMN = "TTM New Zealand Interest Paid (NZD)"
 
 # --payments[:LIST] (batch 23; Terry, 2026-10-24, decisions 61 and 62): the
 # money coming into a nation against the money going out, as two curves on the
@@ -1288,12 +1292,13 @@ COMPARE_IN_PART = {("interest", "mx"): "federal", ("debt", "za"): "national", ("
 # lines show the two, where the brown is 25), khaki for Switzerland (batch 14.3: 18 from Australia's, the nearest, and 17 from
 # Australia's and India's as thin lines show them; the light coral, 2 farther, is 16 from Canada's red and the Netherlands' brown
 # so, and a grey, as far, reads as a faded curve), ultramarine for Sweden (batch 14.3: 16 from the UK's, the nearest, thin or
-# thick; a light coral, 3 farther, is 17 from Canada's red as a thin line). A nation added later gets one.
+# thick; a light coral, 3 farther, is 17 from Canada's red as a thin line), magenta for New Zealand (batch 14.3: 14 from China's,
+# the nearest; a light rose, 2 farther, is too pale for a thin line, and the greys read as faded). A nation added later gets one.
 COMPARE_COLOURS = {
     "cdn": "#d62728", "us": "#1f77b4", "uk": "#7b3fa0", "de": "#2b2b2b", "fr": "#ff7f0e", "pt": "#2ca02c", "it": "#17becf",
     "es": "#bcbd22", "nl": "#8c564b", "jp": "#e377c2", "au": "#d4a017", "fi": "#00695c",
     "ie": "#606000", "dk": "#800040", "no": "#002060", "kr": "#9080f0", "in": "#a06000", "cn": "#e00070", "mx": "#004000",
-    "za": "#00b090", "br": "#603000", "ch": "#a09070", "se": "#1800f0",
+    "za": "#00b090", "br": "#603000", "ch": "#a09070", "se": "#1800f0", "nz": "#e000e0",
 }
 # The base nation (batch 26.3; Terry, 2026-11-12, decision 147: "a “Base
 # nation” option ... One of the nations should be “on” by default"): drawn
@@ -1611,6 +1616,7 @@ PRICE_INDEX_BASES = {
     "no": "2025 = 100", "kr": "2020 = 100", "in": "2024 = 100", "cn": "2010 = 100", "mx": "2nd half of Jul 2018 = 100",
     "za": "2010 = 100", "br": "Dec 1993 = 100", "ch": "Dec 2025 = 100",
     "se": "2025 = 100",
+    "nz": "Q2 2017 = 100",
 }
 # The nations whose statistics office publishes a seasonally adjusted index
 # (--cpi:sa): every nation but the UK and France (Eurostat's harmonised index,
@@ -1659,6 +1665,7 @@ FX_COLOURS = {
     "BRL": "#80a000",  # the real: olive green (batch 14.3, chosen as the won's was: 21 from the nearest, the euro's)
     "CHF": "#606080",  # the Swiss franc: slate (batch 14.3, chosen as the won's was: 18 from the nearest, the Canadian dollar's)
     "SEK": "#004000",  # the Swedish krona: dark green (batch 14.3, chosen as the won's was: 18 from the nearest, the euro's)
+    "NZD": "#e06000",  # the New Zealand dollar: orange (batch 14.3, chosen as the won's was: 18 from the nearest, the Australian dollar's)
     "XAU": "#e6a800",  # gold and silver (54.14): their own, brighter than the Australian dollar's goldenrod; a metal's chart's one line too (54.44)
     "XAG": "#8a8a8a",
 }
@@ -1833,7 +1840,7 @@ SPREAD_COMPARE_AXIS_LABEL = "Yield Spread (%)"
 # which the window and the page also show right of a nation's Top and Bottom
 # boxes (batch 18.1, Terry 2026-10-14: "a $ (or other national currency
 # symbol) drawn to the right of the Top/Bot value boxes").
-CURRENCY_SYMBOLS = {"CAD": "C$", "USD": "$", "GBP": "£", "EUR": "€", "JPY": "¥", "AUD": "A$", "DKK": "DKr", "NOK": "NKr", "KRW": "₩", "INR": "₹", "CNY": "CN¥", "MXN": "MX$", "ZAR": "R", "BRL": "R$", "CHF": "CHF", "SEK": "SKr", "XAU": "oz", "XAG": "oz"}
+CURRENCY_SYMBOLS = {"CAD": "C$", "USD": "$", "GBP": "£", "EUR": "€", "JPY": "¥", "AUD": "A$", "DKK": "DKr", "NOK": "NKr", "KRW": "₩", "INR": "₹", "CNY": "CN¥", "MXN": "MX$", "ZAR": "R", "BRL": "R$", "CHF": "CHF", "SEK": "SKr", "NZD": "NZ$", "XAU": "oz", "XAG": "oz"}
 # Gold's and silver's symbol, a troy ounce, stands after the amount, "10.7B oz" (54.14; ``axes.format_currency``).
 SYMBOLS_AFTER = frozenset({"oz"})
 # The symbol a chart converted to another nation's currency writes its
@@ -2078,7 +2085,7 @@ class Nation:
 # reason), but Ireland's over 1 to 5 years, what most of its borrowers take now, for the variable rate that chart takes
 # for its span. The bands' shares of new loans were not measured (the ECB's API timed out on 2026-12-22): Spain's and
 # Portugal's variable rates and Denmark's over 10 years are to check against the ECB's volumes. Canada and the U.S. take
-# the list for every chart (DEFAULT_MORTGAGE_TERMS), Japan, Australia, South Korea and China have none.
+# the list for every chart (DEFAULT_MORTGAGE_TERMS), Japan, Australia, South Korea, China and New Zealand have none.
 NATIONS: tuple[Nation, ...] = (
     # Canada: all terms but the 20-year (the Bank of Canada has none); the
     # U.S.: all of them (the 3-year, FRED's DGS3, since batch 13.6). Their real
@@ -2087,7 +2094,7 @@ NATIONS: tuple[Nation, ...] = (
     # market real yield of it (Canada t5 t7 t10, Germany t20 t30, France, Japan and India all five, Portugal t5 t7 t10, Spain
     # and Australia t5 t10, Italy, the Netherlands, Finland, Ireland, Norway and South Korea t10; the U.S. and the UK none, and Denmark none,
     # its central bank holding the krone to the euro with no inflation target of its own, nor China, whose has none; Mexico t5 alone,
-    # its real yields being of 10, 20 and 30 years; South Africa t10; Brazil none, having a real yield of 5 and of 10; Switzerland none, its central bank aiming at no figure; Sweden t5 t7 t10), each from its nominal
+    # its real yields being of 10, 20 and 30 years; South Africa t10; Brazil none, having a real yield of 5 and of 10; Switzerland none, its central bank aiming at no figure; Sweden t5 t7 t10; New Zealand t10), each from its nominal
     # term less its central bank's inflation target (ratesplot.targets). And after them, for every nation, i5 to i30 for each
     # nominal term of 5 to 30 years it has (batch 51.6, decision 209; _with_less_later), but China's and Switzerland's i30, no 30-year
     # term of their yields being over before 2036 and 2027-12.
@@ -2477,6 +2484,19 @@ NATIONS: tuple[Nation, ...] = (
         level_boxes=(("f", "Central"), ("m", "Local")),
         own_defaults=(
             ("mortgage_terms", ("var",)),
+        ),
+    ),
+    # New Zealand (batch 14.3): its own readers (ratesplot.nz_data), FRED's series, the IMF's and the BIS's; named by
+    # --nations:nz (or nzl), a value for it alone "--nz:max:8". Two yields, by the month: the 3-month bill's from 1978 and the
+    # 10-year's from 1970, so its spread 10y-3m, having no 2-year; consumer prices by the quarter; its levels, central and local,
+    # and its interest by the fiscal year; no mortgage rate, its Reserve Bank's alone.
+    Nation(
+        "nz", "New Zealand", ("nz", "nzl"), _with_less_later("3m", "10y", "t10"), "New Zealand",
+        shown_by_default=False, market_timezone="Pacific/Auckland", currency="NZD", overnight_rate="money market",
+        level_boxes=(("f", "Central"), ("m", "Local")),
+        own_defaults=(
+            ("mortgage_terms", ()),
+            ("spread_pairs", (("10y", "3m"),)),
         ),
     ),
     # Gold and silver (54.13, 54.14; Terry, 2026-12-17 and 18), last: no nation (``Nation.metal``), named by ISO 4217's
@@ -3688,6 +3708,26 @@ SE = CountryMetadata(
     component_debt_title="{} Swedish Public Debt",
 )
 
+# New Zealand (batch 14.3, ratesplot.nz_data).
+NZ = CountryMetadata(
+    key="nz",
+    country_name="New Zealand",
+    currency_prefix=CURRENCY_SYMBOLS["NZD"],
+    # The Treasury bill's and that of bonds of about 10 years, both by the month.
+    yield_title="New Zealand Government Yields (monthly)",
+    title_nation="New Zealand",
+    title_short="NZL",
+    debt_column=NZ_DEBT_COLUMN,
+    debt_label="New Zealand General Government Debt",
+    debt_title="New Zealand General Government Debt",
+    interest_column=NZ_INTEREST_COLUMN,
+    # Of a fiscal year, to 30 June, at its last day.
+    interest_label="TTM Interest Payable",
+    level_names=(("f", "Central"), ("n", "Local"), ("p", "Regional"), ("m", "Local")),
+    component_debt_label="{} New Zealand Public Debt",
+    component_debt_title="{} New Zealand Public Debt",
+)
+
 
 def _metal_metadata(key: str, currency: str) -> CountryMetadata:
     """A metal's words (54.14): its chart draws no amount, so the debt's and interest's columns name nothing; its currency words the amounts of a chart in it."""
@@ -3710,7 +3750,7 @@ def macro_column_kind(column: str) -> SeriesKind:
     """
     keys = {component_column(kind, letter): f"{kind}_{letter}" for kind in ("debt", "interest") for letter in COMPONENT_LETTERS}
     keys |= dict(zip(PAYMENTS_COLUMNS, _PAYMENTS_KEYS))
-    for metadata in (CDN, US, UK, DE, FR, PT, IT, ES, NL, JP, AU, FI, IE, DK, NO, KR, IN, CN, MX, ZA, BR, CH, SE):
+    for metadata in (CDN, US, UK, DE, FR, PT, IT, ES, NL, JP, AU, FI, IE, DK, NO, KR, IN, CN, MX, ZA, BR, CH, SE, NZ):
         keys |= {metadata.debt_column: "debt", metadata.gdp_column: "gdp", metadata.interest_column: "interest"}
         if metadata.federal_debt_column is not None:
             keys[metadata.federal_debt_column] = "federal_debt"
@@ -3932,6 +3972,8 @@ class PlotConfig:
     show_ch: bool = False
     # Sweden's chart (batch 14.3): only when asked for (--nations:se).
     show_se: bool = False
+    # New Zealand's chart (batch 14.3): only when asked for (--nations:nz).
+    show_nz: bool = False
     # Gold's and silver's boxes (54.14): the tick, kept while --fx is off; the chart is drawn while it is on (``draws``).
     show_xau: bool = False
     show_xag: bool = False

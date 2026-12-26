@@ -83,6 +83,7 @@ from .latest import project_series
 from .ch_data import CH_MORTGAGE_SERIES, mortgage_rates as ch_mortgage_rates, policy_rates as ch_policy_rates
 from .br_data import HOME_LOAN_RATE as BR_HOME_LOAN_RATE, home_loan_rates as br_home_loan_rates, overnight_rates as br_overnight_rates, policy_rates as br_policy_rates
 from .se_data import overnight_rates as se_overnight_rates, policy_rates as se_policy_rates
+from .nz_data import money_market_rate as nz_money_market_rate, policy_rates as nz_policy_rates
 from .prices import consumer_prices, inflation, twelve_month_rise
 from .za_data import ZA_PRIME_KEY, money_market_rate as za_money_market_rate, policy_rates as za_policy_rates, prime_rates as za_prime_rates
 from .uk_archive_data import EMBEDDED_UK_BANK_RATE_HISTORY, EMBEDDED_UK_MORTGAGE_HISTORY
@@ -1111,6 +1112,37 @@ def se_policy_market(style: dict = POLICY_RATE_STYLE) -> RateCurve | None:
     return RateCurve("policy_market", OVERNIGHT_RATE_NAMED.format("SWESTR"), values, style, title="Policy Rate", holds=holding(values, holds_of("policy_market")))
 
 
+def nz_policy_target() -> RateCurve | None:
+    """Return New Zealand's policy rate (batch 14.3): the overnight cash rate, daily from 1985-01-04, and the Official Cash Rate from 1999-03-17, two named parts of the BIS's one series (``nz_data``); None, with a warning, if the BIS fails with nothing baked.
+
+    A day's rate holds until the next day's (``holds_of("policy")``). The first
+    is a market's, 265 % on 1985-03-08, and is drawn as published.
+    """
+    try:
+        overnight, official = nz_policy_rates()
+    except Exception as exc:
+        print(f"  Warning: the BIS's policy rate of the Reserve Bank of New Zealand unavailable ({exc}); not drawn.")
+        return None
+    values = _clean(pd.concat([overnight, official]))
+    if values.empty:
+        return None
+    parts = _parts((overnight, "Overnight Cash Rate", "Overnight Cash Rate"), (official, "Official Cash Rate", "Official Cash Rate"))
+    return RateCurve("policy", _named(parts), values, POLICY_RATE_STYLE, title="Policy Rate", holds=holding(values, holds_of("policy")), parts=parts)
+
+
+def nz_policy_market(style: dict = POLICY_RATE_STYLE) -> RateCurve | None:
+    """Return New Zealand's market rate (batch 14.3): the IMF's money market rate, monthly from 1999-03, each across its month (``nz_data``); None, with a warning, if the IMF fails with nothing baked."""
+    try:
+        values = _clean(nz_money_market_rate())
+    except Exception as exc:
+        print(f"  Warning: the IMF's money market rate of New Zealand unavailable ({exc}); not drawn.")
+        return None
+    if values.empty:
+        return None
+    return RateCurve("policy_market", "Money Market Rate (monthly)", values, style, title="Policy Rate",
+                     holds=holding(values, holds_of("policy_monthly_average")))
+
+
 def kr_policy_target() -> RateCurve | None:
     """Return South Korea's policy rate (batch 14.3, decision 260): the Bank of Korea's base rate, daily from 1999-05-06, the target for the overnight call rate to 2008-03-06, one line, as the BIS joins them without a step (``kr_data``); None, with a warning, if the BIS fails with nothing baked.
 
@@ -1756,12 +1788,14 @@ _POLICY_TARGETS = {key: asked_fresh()(target) for key, target in {
     **dict.fromkeys(EURO_NATION_KEYS, euro_policy_target), "jp": jp_policy_target, "au": au_policy_target,
     "dk": dk_policy_target, "no": no_policy_target, "kr": kr_policy_target, "in": in_policy_target, "cn": cn_policy_target,
     "mx": mx_policy_target, "za": za_policy_target, "br": br_policy_target, "ch": ch_policy_target, "se": se_policy_target,
+    "nz": nz_policy_target,
 }.items()}
 _POLICY_MARKETS = {key: asked_fresh()(market) for key, market in {
     "us": us_policy_market, "cdn": cdn_policy_market, "uk": uk_policy_market, "de": de_policy_market,
     **dict.fromkeys(EURO_NATION_KEYS, de_policy_market), "jp": jp_policy_market, "au": au_policy_market,
     "dk": dk_policy_market, "no": no_policy_market, "kr": kr_policy_market, "in": in_policy_market, "cn": cn_policy_market,
     "mx": mx_policy_market, "za": za_policy_market, "br": br_policy_market, "ch": ch_policy_market, "se": se_policy_market,
+    "nz": nz_policy_market,
 }.items()}
 # FRED's, which the U.S. chart's request of many (``plotting.prepare_us``) asks outside those functions.
 never_reused(US_MARKET_SERIES, US_MONTHLY_EFFECTIVE_SERIES, US_TARGET_SERIES, *US_TARGET_RANGE_SERIES)

@@ -129,6 +129,10 @@ The sources, measured 2026-11-11 from Buddug (the batch's measurement note):
   from 1992-Q1, both pairs; ``bop_c6_m`` from 2008-01 is not read, the
   current account's three months standing up to 2.3 % off their quarter
   (measured 2026-12-26).
+* New Zealand (batch 14.3): the IMF's, as South Korea's, from 2000-Q1; credits
+  less debits equal the current account balance within US$1.7 million (measured
+  2026-12-26). Each quarter in New Zealand dollars at its mean rate, then four
+  quarters' sums (``nz_data.payments_quarters``).
 * Japan (batch 14.3, decision 188): the Bank of Japan's BP01, BPM6, monthly
   from 1996-01, 100 million yen, not seasonally adjusted: credits the goods
   exports, services credit, primary and secondary income credit; debits the
@@ -210,13 +214,14 @@ from .mx_data import MX_PAYMENTS_EARLIEST, payments_quarters as mx_payments_quar
 from .za_data import ZA_PAYMENTS_EARLIEST, payments_quarters as za_payments_quarters
 from .br_data import BR_PAYMENTS_EARLIEST, payments_quarters as br_payments_quarters
 from .ch_data import CH_PAYMENTS_EARLIEST, payments_quarters as ch_payments_quarters
+from .nz_data import NZ_PAYMENTS_EARLIEST, payments_quarters as nz_payments_quarters
 from .joins import ttm_sum
 from .uk_data import ons_series
 from .us_data import fred_series
 
 # The nations whose balance of payments is drawn (batch 23's stages): a chart
 # of another prints a note and draws none.
-PAYMENTS_NATIONS = ("us", "cdn", "uk", "de", "fr", "pt", "it", "es", "nl", "jp", "au", "fi", "ie", "dk", "no", "kr", "in", "cn", "mx", "za", "br", "ch", "se")
+PAYMENTS_NATIONS = ("us", "cdn", "uk", "de", "fr", "pt", "it", "es", "nl", "jp", "au", "fi", "ie", "dk", "no", "kr", "in", "cn", "mx", "za", "br", "ch", "se", "nz")
 
 # FRED's BEA series, BPM6, from 1999-Q1, millions of dollars a quarter,
 # seasonally adjusted: (credits, debits) of each pair.
@@ -416,7 +421,7 @@ _QUARTERS = {
     "us": _us_quarters, "cdn": _cdn_quarters, "uk": _uk_quarters,
     **{key: partial(_euro_quarters, nation) for key, nation in EUROSTAT_NATIONS.items()}, "au": au_payments_quarters,
     "kr": kr_payments_quarters, "in": in_payments_quarters, "cn": cn_payments_quarters, "mx": mx_payments_quarters,
-    "za": za_payments_quarters, "br": br_payments_quarters, "ch": ch_payments_quarters,
+    "za": za_payments_quarters, "br": br_payments_quarters, "ch": ch_payments_quarters, "nz": nz_payments_quarters,
 }
 _MONTHS = {"de": _de_months, "jp": jp_payments_months}
 
@@ -446,7 +451,7 @@ def payments_earliest(key: str) -> pd.Timestamp | None:
         "us": US_PAYMENTS_EARLIEST, "cdn": CDN_PAYMENTS_EARLIEST, "uk": UK_PAYMENTS_EARLIEST, "de": DE_PAYMENTS_EARLIEST,
         **EURO_PAYMENTS_EARLIEST, "jp": JP_PAYMENTS_EARLIEST, "au": AU_PAYMENTS_EARLIEST,
         "kr": KR_PAYMENTS_EARLIEST, "in": IN_PAYMENTS_EARLIEST, "cn": CN_PAYMENTS_EARLIEST, "mx": MX_PAYMENTS_EARLIEST,
-        "za": ZA_PAYMENTS_EARLIEST, "br": BR_PAYMENTS_EARLIEST, "ch": CH_PAYMENTS_EARLIEST,
+        "za": ZA_PAYMENTS_EARLIEST, "br": BR_PAYMENTS_EARLIEST, "ch": CH_PAYMENTS_EARLIEST, "nz": NZ_PAYMENTS_EARLIEST,
     }.get(key)
 
 

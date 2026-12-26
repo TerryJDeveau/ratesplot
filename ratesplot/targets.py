@@ -241,6 +241,17 @@ RIKSBANK = InflationTarget(
         "https://www.riksbank.se/en-gb/monetary-policy/the-inflation-target/history-of-the-inflation-target/",
     ),
 )
+# New Zealand's, which its government agrees with the Reserve Bank: 0 to 2% from the first agreement, signed on 2 March 1990, 0
+# to 3% from 10 December 1996, 1 to 3% from 17 September 2002, each at its middle, 1, 1.5 and 2; the middle itself named since
+# the agreement of 20 September 2012 ("near the 2 per cent target midpoint"). Read 2026-12-26. Steps.
+NEW_ZEALAND = InflationTarget(
+    "the Reserve Bank of New Zealand",
+    (("1990-03-02", 1.0), ("1996-12-09", 1.0), ("1996-12-10", 1.5), ("2002-09-16", 1.5), ("2002-09-17", 2.0)),
+    (
+        "https://www.newyorkfed.org/medialibrary/media/research/epr/97v03n3/9708part4.pdf",
+        "https://www.rba.gov.au/publications/confs/2018/mcdermott-williams.html",
+    ),
+)
 # Each nation's central bank, by nation key: Germany and the euro area's other nations the ECB's. Denmark's the ECB's
 # too, read for the years to come alone, as the Federal Reserve's is (decision 212): Danmarks Nationalbank sets no
 # inflation target but holds the krone to the euro, which is to bring Denmark the ECB's close to 2%, in its own words
@@ -263,6 +274,7 @@ TARGETS: dict[str, InflationTarget] = {
     "za": SOUTH_AFRICA,
     "br": CENTRAL_BANK_OF_BRAZIL,
     "se": RIKSBANK,
+    "nz": NEW_ZEALAND,
 }
 
 

@@ -1,0 +1,27 @@
+# IMF, SDMX data service, dataflow IMF.STA,GFS_BS, series NZL.S1313MIXED.BS.F4_L_SP.XDC.A: Balance sheet, loans, liabilities, stock position, local governments, New Zealand, New Zealand dollars; annual.
+# Every value the IMF gives, as ratesplot.nz_data reads it: each period dated by its last day.
+# Written by tools/bake_archives.py --only imf (ratesplot.bake), read by ratesplot.baked;
+# not edited by hand.
+date,value
+2003-12-31,1974179000.0
+2004-12-31,2026679000.0
+2005-12-31,2430569000.0
+2006-12-31,2763164000.0
+2007-12-31,3275786000.0
+2009-12-31,5331870000.0
+2010-12-31,7114430000.0
+2011-12-31,7689280000.0
+2012-12-31,8914070000.0
+2013-12-31,10268290000.0
+2014-12-31,10961320000.0
+2015-12-31,12474680000.0
+2016-12-31,13453280000.0
+2017-12-31,14765160000.0
+2018-12-31,15735156000.0
+2019-12-31,16773835000.0
+2020-12-31,19246319000.0
+2021-12-31,20241995000.0
+2022-12-31,22641054000.0
+2023-12-31,26465419000.0
+2024-12-31,30570724000.0
+2025-12-31,33016493000.0

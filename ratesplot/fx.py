@@ -52,9 +52,12 @@ Every rate goes through the U.S. dollar, as FRED quotes them
 * the Swiss franc (batch 14.3), FRED DEXSZUS (francs per U.S. dollar, daily from
   1971-01-04); no older rate, Switzerland's amounts beginning in 1980;
 * the Swedish krona (batch 14.3), FRED DEXSDUS (kronor per U.S. dollar, daily
-  from 1971-01-04); no older rate, Sweden's amounts beginning in 1980.
+  from 1971-01-04); no older rate, Sweden's amounts beginning in 1980;
+* the New Zealand dollar (batch 14.3), FRED DEXUSNZ (U.S. dollars per New Zealand
+  dollar, daily from 1971-01-04); no older rate, New Zealand's amounts beginning
+  in 1980.
 
-The sixteen are baked with FRED's other series (``us_data.fred_series``,
+The seventeen are baked with FRED's other series (``us_data.fred_series``,
 ``tools/bake_archives.py --only fred``): a drawing asks FRED only for their
 recent part, and nothing for a chart that ended more than a year ago
 (``baked.chart_ending``). Measured 2026-10-23: the daily rates' newest value
@@ -170,12 +173,14 @@ FX_OLDER_ZAR_PER_USD = "CCUSMA02ZAM618N"  # the OECD's monthly mean, for the day
 FX_BRL_PER_USD = "DEXBZUS"
 FX_CHF_PER_USD = "DEXSZUS"
 FX_SEK_PER_USD = "DEXSDUS"
+FX_USD_PER_NZD = "DEXUSNZ"
 # EXGEUS's last month (FRED, measured 2026-10-23): the mark gave way to the
 # euro, so the series has stopped and is read from its bake alone (19.3).
 FX_DEM_ENDED = pd.Timestamp("2001-12-01")
 # Every FRED series read here, for the bake (``bake.fred_baked_codes``).
 FX_SERIES = (FX_CAD_PER_USD, FX_USD_PER_GBP, FX_USD_PER_EUR, FX_DEM_PER_USD, FX_JPY_PER_USD, FX_USD_PER_AUD, FX_DKK_PER_USD, FX_NOK_PER_USD,
-             FX_KRW_PER_USD, FX_INR_PER_USD, FX_CNY_PER_USD, FX_MXN_PER_USD, FX_ZAR_PER_USD, FX_OLDER_ZAR_PER_USD, FX_BRL_PER_USD, FX_CHF_PER_USD, FX_SEK_PER_USD)
+             FX_KRW_PER_USD, FX_INR_PER_USD, FX_CNY_PER_USD, FX_MXN_PER_USD, FX_ZAR_PER_USD, FX_OLDER_ZAR_PER_USD, FX_BRL_PER_USD, FX_CHF_PER_USD, FX_SEK_PER_USD,
+             FX_USD_PER_NZD)
 # Each currency's FRED series as ``us_data.fred_ahead`` takes them, (series, revised, stopped), those
 # ``_from_fred_history`` reads: asked together before they are read in turn (``fred_ahead_for``, batch 54.1).
 _FRED_SERIES_OF = {
@@ -194,6 +199,7 @@ _FRED_SERIES_OF = {
     "CHF": ((FX_CHF_PER_USD, False, None),),
     "SEK": ((FX_SEK_PER_USD, False, None),),
     "AUD": ((FX_USD_PER_AUD, False, None),),
+    "NZD": ((FX_USD_PER_NZD, False, None),),
 }
 FX_FRED_TOGETHER = "FRED exchange rates, asked together"
 # After FRED's last day (batch 51.1): Valet's group of daily rates, each currency's column (Canadian dollars per unit;
@@ -202,7 +208,8 @@ FX_FRED_TOGETHER = "FRED exchange rates, asked together"
 # ``cdn_data.valet_group_download``), and only its days after FRED's last are read.
 VALET_FX_GROUP = "FX_RATES_DAILY"
 VALET_FX_COLUMNS = {"CAD": "FXUSDCAD", "EUR": "FXEURCAD", "GBP": "FXGBPCAD", "JPY": "FXJPYCAD", "AUD": "FXAUDCAD", "NOK": "FXNOKCAD",
-                    "KRW": "FXKRWCAD", "INR": "FXINRCAD", "CNY": "FXCNYCAD", "MXN": "FXMXNCAD", "ZAR": "FXZARCAD", "BRL": "FXBRLCAD", "CHF": "FXCHFCAD", "SEK": "FXSEKCAD"}
+                    "KRW": "FXKRWCAD", "INR": "FXINRCAD", "CNY": "FXCNYCAD", "MXN": "FXMXNCAD", "ZAR": "FXZARCAD", "BRL": "FXBRLCAD", "CHF": "FXCHFCAD", "SEK": "FXSEKCAD",
+                    "NZD": "FXNZDCAD"}
 VALET_FX_LOOKBACK_DAYS = 7
 # The currencies held to the euro that Valet has no rate of (decision 212: the krone), each one's price in euros taken
 # from its last days on FRED: so many of them, their median, so that one day's odd value (FRED's krone stood 1.4 % out on
@@ -311,8 +318,8 @@ def _older_lists(currency: str) -> tuple[_Older, ...]:
         )
     # None before FRED's: Japan's amounts begin in 1981, Australia's GDP in 1960, Denmark's in 1995, Norway's in 1978,
     # South Korea's in 1960, India's in 1975 and China's in 1992, after the rupee's and the yuan's daily rates begin, Brazil's
-    # with 1995, as the real's do, Switzerland's and Sweden's in 1980.
-    if currency in ("JPY", "AUD", "DKK", "NOK", "KRW", "INR", "CNY", "BRL", "CHF", "SEK"):
+    # with 1995, as the real's do, Switzerland's, Sweden's and New Zealand's in 1980.
+    if currency in ("JPY", "AUD", "DKK", "NOK", "KRW", "INR", "CNY", "BRL", "CHF", "SEK", "NZD"):
         return ()
     raise ValueError(f"no exchange rate for {currency!r}")
 
@@ -368,8 +375,8 @@ def _from_fred(currency: str, on: pd.Timestamp) -> Rate | None:
         return _latest(FX_CHF_PER_USD, on)
     if currency == "SEK":
         return _latest(FX_SEK_PER_USD, on)
-    if currency == "AUD":
-        per_dollar = _latest(FX_USD_PER_AUD, on)
+    if currency in ("AUD", "NZD"):
+        per_dollar = _latest(FX_USD_PER_AUD if currency == "AUD" else FX_USD_PER_NZD, on)
         return None if per_dollar is None else Rate(1.0 / per_dollar.value, per_dollar.dated, per_dollar.source)
     raise ValueError(f"no exchange rate for {currency!r}")
 
@@ -514,6 +521,8 @@ def _from_fred_history(currency: str) -> list[pd.Series]:
         return [series(FX_SEK_PER_USD)]
     if currency == "AUD":
         return [1.0 / series(FX_USD_PER_AUD)]
+    if currency == "NZD":
+        return [1.0 / series(FX_USD_PER_NZD)]
     raise ValueError(f"no exchange rate for {currency!r}")
 
 
