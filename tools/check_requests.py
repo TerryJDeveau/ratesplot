@@ -54,7 +54,7 @@ nothing more in the drawing. Without a key, Akamai's refusal of the graph CSV (a
 ``AkamaiGHost``) is a bot check: FRED asked nothing more in the drawing. With FRED not asked (the
 web page, ``http.ask_fred_live``): nothing asked, a series not baked refused. The daily bake read from GitHub in its
 place (9.48): the newer of it and the program's own file, that file with a warning where GitHub fails. The same for the
-series no drawing may ask their source for (decision 271), and only where the program's own file may be behind.
+series no drawing asks their source for (decision 271; Brazil's yields, 10.26), and only where the program's own file may be behind.
 Then Banco de México's data service (batch 14.3, ``banxico_data``), on its made-up answers and bake (``synthetic_sources``): its
 token in the request's header alone, a chart's series in one request, two past twenty, the days its bake left out still out;
 without a token nothing asked and nothing said, the daily job's newer bake drawn from GitHub; the bake alone where it fails.
@@ -117,7 +117,7 @@ import pandas as pd  # noqa: E402
 
 import synthetic_sources  # noqa: E402
 import temp_folders  # noqa: E402
-from ratesplot import banxico_data, baked, cdn_data, cli, cn_data, config, de_data, http, in_data, latest, mx_data, plotting, rates, snb_data, us_data, wait  # noqa: E402
+from ratesplot import banxico_data, baked, cdn_data, cli, cn_data, config, de_data, http, in_data, latest, mx_data, plotting, rates, snb_data, tesouro_data, us_data, wait  # noqa: E402
 
 RESULTS: list[bool] = []
 API_TEST_KEY = "test-key-5420"
@@ -636,7 +636,7 @@ def check_banxico(server: Server) -> None:
 
 
 def check_first_bytes(server: Server) -> None:
-    """Batch 14.3: a file's first bytes alone (``http.br_get``), as Brazil's Treasury's is read at a drawing."""
+    """Batch 14.3: a file's first bytes alone (``http.br_get``), as the bake reads Brazil's Treasury's."""
     kept, http._download_cache = http._download_cache, {}
     try:
         for kind, words in (("ranged", "the range kept"), ("unranged", "the whole sent instead"), ("unhurried", "the whole sent slowly, eight seconds of it")):
@@ -796,12 +796,13 @@ def check_published_bake(server: Server) -> None:
 
 
 def check_newest_bake(server: Server) -> None:
-    """Decision 271: a series no drawing may ask its source for (China's yields, India's repo rate and housing loans) read from GitHub as the daily job last baked it, where the bake may be behind, by any drawing; the program's own file where it isn't, where the chart ends before, and where GitHub fails."""
+    """Decision 271: a series no drawing asks its source for (China's yields, India's repo rate and housing loans, Brazil's yields) read from GitHub as the daily job last baked it, where the bake may be behind, by any drawing; the program's own file where it isn't, where the chart ends before, and where GitHub fails."""
     address, now = http.PUBLISHED_BAKE_URL, pd.Timestamp.now(tz="UTC").tz_localize(None).normalize()
     readers = {
         ("mofcn", "YIELD.10Y"): (lambda: cn_data.mofcn_series("YIELD.10Y"), pd.Timedelta(days=2)),
         ("rbi", in_data.RBI_REPO_RATE): (lambda: in_data.rbi_series(in_data.RBI_REPO_RATE), pd.Timedelta(days=15)),
         ("rbi", in_data.RBI_HOUSING_LOANS): (lambda: in_data.rbi_series(in_data.RBI_HOUSING_LOANS), pd.Timedelta(days=95)),
+        ("tesouro", "NTNF.10Y"): (lambda: tesouro_data.treasury_yield("10-Year"), pd.Timedelta(days=2)),
         ("snb", snb_data.FEED_CODE): (lambda: snb_data.snb_series(snb_data.FEED_CODE), pd.Timedelta(days=2)),
         ("snb", "zikrepro.M.10"): (lambda: snb_data.snb_series("zikrepro.M.10"), pd.Timedelta(days=95)),
     }
@@ -1058,7 +1059,7 @@ def _asked_keys() -> dict[str, tuple[tuple, bool, bool]]:
         "Statistics Denmark's daily rates": (get("dk", config.STATBANK_DATA_URL.format(table="DNRENTD")), False, False),
         "FRED's 10-year yield": (("fred", "DGS10", "2026-10-16"), False, False),
         "GitHub's daily bake": (http.published_bake_key("fred", "DGS10"), False, True),
-        "Brazil's Treasury's file, its first bytes": (("br first 65536", config.TESOURO_RATES_URL, ()), False, False),
+
         "the Central Bank of Brazil's target, daily": (get("br", config.BCB_SERIES_URL.format(code="432"), formato="json", dataInicial="25/10/2026", dataFinal="31/12/2027"), False, False),
         "the Central Bank of Brazil's debt, monthly": (get("br", config.BCB_SERIES_URL.format(code="13761"), formato="json", dataInicial="01/10/2024", dataFinal="31/12/2027"), True, True),
         "Banco de México's series": (("banxico", config.BANXICO_SERIES_URL.format(ids="SF61745,SP1") + "/2026-10-24/2099-12-31", ()), False, False),
@@ -1072,7 +1073,7 @@ def _left_alone(whose: str, names: set[str], modules: set[str], hosts: tuple[str
               for node in ast.walk(ast.parse(path.read_text(encoding="utf-8")))
               if (isinstance(node, ast.alias) and node.name in names) or (isinstance(node, ast.Name) and node.id in names)
               or (isinstance(node, ast.ImportFrom) and node.module in names)}
-    check(f"{whose}'s reader: named by the bake, http and config alone", naming == modules, sorted(naming))
+    check(f"{whose}'s reader: named by {', '.join(sorted(modules))} alone", naming == modules, sorted(naming))
 
     tried: list[str] = []
 
@@ -1178,8 +1179,16 @@ def check_south_africa_together() -> None:
     check("... of FRED only what still comes out", of_fred == {"IRLTLT01ZAM156N", "QZAGANXDCA", "POPTOTZAA647NWDB", "DEXSFUS"}, sorted(of_fred))
 
 
+def check_tesouro_left_alone() -> None:
+    """Brazil's Treasury is asked by the bake alone (10.26), slow to answer on some days."""
+    _left_alone("Brazil's Treasury", {"TESOURO_RATES_URL", "rates_download"}, {"config.py", "tesouro_data.py"},
+                ("tesourotransparente.gov.br",), "br", ["--no-gui", "--na:br", "-s:1995", "--y:1,2,5,10,r5,r10,r20,r30,i5,i10", "--sp", "--policy:target,market", "--mortgages",
+                                                        "--inflation", "--debt", "--agg:gross,bcb", "--gdp", "--interest", "--pay", "-p"], "--debt:fp",
+                ("tesouro",), "Brazil's Treasury is not asked", ("1-Year yield", "2-Year yield", "5-Year yield", "10-Year yield", "5-Year Real yield", "30-Year Real yield"))
+
+
 def check_brazil_together() -> None:
-    """Batch 14.3: Brazil's whole chart asks its Treasury one request for its eight terms, its central bank one a series, the IMF one a dataflow; GDP's first months, read from their bake, nothing; its levels the IMF's four."""
+    """Batch 14.3: Brazil's whole chart asks its central bank one request a series, the IMF one a dataflow; its Treasury (10.26) and GDP's first months, read from their bakes, nothing; its levels the IMF's four."""
     def asked_for(*line: str) -> tuple[list[str], list[str], list[str], set[str], list[str]]:
         asked: list[tuple] = []
         kept = http._cached
@@ -1197,11 +1206,11 @@ def check_brazil_together() -> None:
 
     treasury, bank, imf, of_fred, hosts = asked_for("--y:1,2,5,10,r5,r10,r20,r30,i5,i10", "--sp", "--policy:target,market", "--mo", "--inflation", "--cpi", "--debt", "--agg:gross,bcb", "--gdp",
                                                     "--interest", "--pay", "-p")
-    check("Brazil's whole chart: its Treasury asked once for its eight terms, the file's first bytes", len(treasury) == 1 and treasury[0].startswith("br first "), treasury)
+    check("Brazil's whole chart, its eight yields too: its Treasury asked nothing", not treasury, treasury)
     check("... its central bank once a series, GDP's first months not at all", bank == ["1178", "13761", "20774", "432"], bank)
     check("... the IMF once a dataflow", imf == ["BOP", "CPI", "QGFS", "QNEA"], imf)
     check("... of FRED the debt, the real and the population, and no other host asked", of_fred == {"QBRGANXDCA", "DEXBZUS", "POPTOTBRA647NWDB"}
-          and hosts == ["api.bcb.gov.br", "api.imf.org", "www.tesourotransparente.gov.br"], (sorted(of_fred), hosts))
+          and hosts == ["api.bcb.gov.br", "api.imf.org"], (sorted(of_fred), hosts))
     treasury, bank, imf, of_fred, hosts = asked_for("--no-yield", "--d:fp", "--interest", "--gdp")
     check("... its levels: GDP, the debts, the interest by quarters and by months, a request each, and nothing of its own hosts", imf == ["QGFS", "QGFS", "QGFS", "QNEA"] and not treasury and not bank, (imf, hosts))
 
@@ -1291,7 +1300,7 @@ def main() -> int:
         "bake": lambda: check_published_bake(server), "newest": lambda: check_newest_bake(server), "treasury": lambda: check_treasury(server),
         "challenged": lambda: check_challenged_apart(server), "spans": check_spans,
         "left": lambda: check_left_behind(server), "held": lambda: check_held(server),
-        "rbi": check_rbi_left_alone, "mofcn": check_mofcn_left_alone, "south_africa": check_south_africa_together,
+        "rbi": check_rbi_left_alone, "mofcn": check_mofcn_left_alone, "tesouro": check_tesouro_left_alone, "south_africa": check_south_africa_together,
         "first_bytes": lambda: check_first_bytes(server), "brazil": check_brazil_together, "snb": check_snb_left_alone, "switzerland": check_switzerland_together,
     }
     asked_for = next((each.split("=", 1)[1].split(",") for each in sys.argv[1:] if each.startswith("--only=")), list(groups))

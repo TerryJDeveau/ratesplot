@@ -12,8 +12,9 @@ different worth. The bakes hold each series whole, as published.
 * Yields (``fetch_yields``), daily from 2004-12-31 (the 2-year from 2005-02-16,
   the 10-year from 2007-01-17): the Treasury's own for the bonds it offers to
   small investors, the middle of the rates at which one buys and sells that
-  morning, each term's of the bond nearest it (``tesouro_data.TERMS``). Compounded
-  once a year over 252 business days. ⚠ There is no 3-month bill: what FRED
+  morning, each term's of the bond nearest it (``tesouro_data.TERMS``), as the
+  daily job reads them: no drawing asks the Treasury. Compounded once a year
+  over 252 business days. ⚠ There is no 3-month bill: what FRED
   and the IMF call the Treasury bill rate is one auction a month, of a bill of 3
   to 21 months.
 * The policy rate (``policy_rates``): the central bank's target for the Selic
@@ -62,7 +63,7 @@ the help, a data file and a picture's properties (``export``), and beside the
 baked files. IBGE's API, Ipeadata and sisweb.tesouro.gov.br are never asked.
 
 Every series is baked (``ratesplot/data/tesouro``, ``bcb``, ``fred``, ``imf``), so
-a drawing asks for its recent part alone.
+a drawing asks for its recent part alone, and the Treasury for nothing.
 """
 from __future__ import annotations
 
@@ -190,7 +191,7 @@ def _name_the_bank() -> None:
 # ---------------------------------------------------------------------------
 
 
-@downloads_of("Brazil's Treasury bond yields")
+@downloads_of("Brazil's Treasury bond yields, baked")
 def fetch_yields(config: PlotConfig) -> pd.DataFrame:
     """Return Brazil's chosen yields, daily, date-indexed and trimmed to the window (``tesouro_data.treasury_yield``).
 

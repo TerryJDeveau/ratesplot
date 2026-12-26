@@ -61,7 +61,7 @@ import pandas as pd
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from ratesplot import announced, au_data, bake, banxico_data, baked, bcb_data, bis_data, br_data, cdn_data, ch_data, cli, cn_data, de_archive_data, de_data, dk_data, euro_data, fx, http, imf_data, in_data, jp_data, kr_data, latest, metal_quotes, metals, mx_data, no_data, payments, plotting, prices, qpsd_data, rates, snb_data, uk_archive_data, uk_data, us_data, za_data  # noqa: E402
+from ratesplot import announced, au_data, bake, banxico_data, baked, bcb_data, bis_data, br_data, cdn_data, ch_data, cli, cn_data, de_archive_data, de_data, dk_data, euro_data, fx, http, imf_data, in_data, jp_data, kr_data, latest, metal_quotes, metals, mx_data, no_data, payments, plotting, prices, qpsd_data, rates, snb_data, tesouro_data, uk_archive_data, uk_data, us_data, za_data  # noqa: E402
 from ratesplot.cli import parse_args  # noqa: E402
 from ratesplot.config import (  # noqa: E402
     CDN_DEBT_COLUMN,
@@ -1790,14 +1790,25 @@ def _za_checks() -> tuple[Check, ...]:
 
 
 # Brazil (batch 14.3, ``br_data``): its own sources.
-def _br_yields(config: PlotConfig) -> tuple[pd.Timestamp | None, str]:
-    """Brazil's eight yields from its Treasury's file, through their own fetcher: the soonest any ends, and each one's last."""
-    terms = tuple(term for term, column in YIELD_TERMS.items() if column in br_data.TERMS)
-    frame = br_data.fetch_yields(replace(config, yield_terms=terms, start=TODAY - pd.DateOffset(months=2)))
-    last = {column: frame[column].dropna() for column in frame.columns}
-    if len(last) < len(terms):
+def _br_last(yields: dict[str, pd.Series]) -> tuple[pd.Timestamp | None, str]:
+    """The soonest any of Brazil's eight yields ends, and each one's last."""
+    last = {column: values for column, values in yields.items() if len(values)}
+    if len(last) < len(br_data.TERMS):
         return None, f"only {', '.join(last)}"
     return min(values.index[-1] for values in last.values()), "; ".join(f"{column} {values.iloc[-1]:.2f}" for column, values in last.items())
+
+
+def _br_treasury(_config: PlotConfig) -> tuple[pd.Timestamp | None, str]:
+    """Brazil's eight yields from its Treasury's file, its first bytes asked for as the daily job asks for them; no drawing does."""
+    rates_read = tesouro_data.rates_download(TODAY - pd.DateOffset(days=10))
+    return _br_last({column: tesouro_data.term_yield(column, rates_read) for column in tesouro_data.TERMS})
+
+
+def _br_yields(config: PlotConfig) -> tuple[pd.Timestamp | None, str]:
+    """The same as a drawing has them, through their own fetcher: the daily job's bake."""
+    terms = tuple(term for term, column in YIELD_TERMS.items() if column in br_data.TERMS)
+    frame = br_data.fetch_yields(replace(config, yield_terms=terms, start=TODAY - pd.DateOffset(months=2)))
+    return _br_last({column: frame[column].dropna() for column in frame.columns})
 
 
 def _br_column(fetch: Callable[[PlotConfig], pd.DataFrame | None], *columns: str, **chosen) -> Callable[[PlotConfig], tuple[pd.Timestamp | None, str]]:
@@ -1868,7 +1879,8 @@ def _br_checks() -> tuple[Check, ...]:
     """Brazil's checks (batch 14.3, ``br_data``): its eight yields, its Selic target, the Selic and home loans, both debts, GDP, interest, the levels, balance of payments, prices, population, and where its series are joined."""
     levels = {"include_debt": True, "include_interest": True, "components": "fp"}
     return (
-        Check("tesouro_br", "Brazil's Treasury's rates of its bonds, eight terms (daily; the file's first bytes)", DAILY, _br_yields),
+        Check("tesouro_br", "Brazil's Treasury's rates of its bonds, eight terms (daily; the file's first bytes)", DAILY, _br_treasury),
+        Check("tesouro_br_baked", "Brazil's Treasury's rates of its bonds, eight terms, as the daily job last baked them", DAILY + 1, _br_yields),
         Check("bcb_br_policy", "Central Bank of Brazil 432, its target for the Selic rate (daily)", DAILY, _rate(rates.br_policy_target)),
         Check("bcb_br_market", "Central Bank of Brazil 1178, the Selic (daily; the market's)", DAILY, _rate(rates.br_policy_market)),
         Check("bcb_br_home_loans", "Central Bank of Brazil 20774, new home loans' mean rate (monthly)", MONTHLY, _rate(partial(rates.mortgage_rate, "new", "br"))),

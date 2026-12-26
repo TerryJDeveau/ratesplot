@@ -2244,7 +2244,7 @@ def banxico_get(url: str, *, timeout: int = HTTP_TIMEOUT_SECONDS) -> requests.Re
 
 
 def br_get(url: str, params: dict | None = None, *, first_bytes: int | None = None, timeout: int = HTTP_TIMEOUT_SECONDS) -> requests.Response:
-    """GET a file of Brazil's Treasury or a series of its central bank (``tesouro_data``, ``bcb_data``), asked once more and cached as the others are.
+    """GET a file of Brazil's Treasury, for the bake alone, or a series of its central bank (``tesouro_data``, ``bcb_data``), asked once more and cached as the others are.
 
     ``first_bytes``: only so many of the file's first bytes, which the cache's
     key names. ⚠ The Treasury keeps a range at one request and at another sends

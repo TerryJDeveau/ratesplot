@@ -8,7 +8,7 @@ Brazil's chart is drawn only when it is asked for: while its box is ticked, or w
 
 ## Whose figures these are
 
-- **The bond yields are from Brazil's National Treasury**: Tesouro Nacional (Tesouro Transparente), [Taxas dos Títulos Ofertados pelo Tesouro Direto](https://www.tesourotransparente.gov.br/ckan/dataset/taxas-dos-titulos-ofertados-pelo-tesouro-direto), under the [Open Database License](https://opendatacommons.org/licenses/odbl/1-0/) (ODbL).
+- **The bond yields are from Brazil's National Treasury**: Tesouro Nacional (Tesouro Transparente), [Taxas dos Títulos Ofertados pelo Tesouro Direto](https://www.tesourotransparente.gov.br/ckan/dataset/taxas-dos-titulos-ofertados-pelo-tesouro-direto), under the [Open Database License](https://opendatacommons.org/licenses/odbl/1-0/) (ODbL). ⚠ No chart asks the Treasury for them: it takes from under a second to half a minute to answer, so the program's daily job reads what is new and a chart reads what the job last wrote. The last day drawn is usually one to three days before today, longer in a holiday.
 - **The policy, overnight and home loan rates are from the Central Bank of Brazil**: Banco Central do Brasil (<https://www.bcb.gov.br>), its time series service, under the same licence.
 - **The debt by the central bank's measure and GDP to 1996-11** are the bank's too, by [its leave](https://www.bcb.gov.br/acessoinformacao/politicaprivacidade) to reproduce what its site holds, unaltered and the source named.
 - **The rest** are the IMF's and, on FRED, the Bank for International Settlements', the World Bank's and the Federal Reserve's; each curve's page says whose.
@@ -47,7 +47,7 @@ At the start it draws the 10-year bond yield, the target for the Selic rate, the
 - [Inflation adjusted](?help=constant-prices): at the consumer prices of one month, by the same index, from 1994-12.
 - [Price index (CPI)](?help=price-index): the IPCA, all items, December 1993 = 100, monthly from 1994-12; unadjusted; no seasonally adjusted index is offered.
 - [Population](?help=population): the World Bank's midyear estimates on FRED ([POPTOTBRA647NWDB](https://fred.stlouisfed.org/series/POPTOTBRA647NWDB)), yearly from 1960, each year's drawn at its middle: 212.8 million in 2025. Its density is on [the Compare tab](?help=compare).
-- [Latest values](?help=latest-values): no quotes during the day for Brazil; its yields end at the last business day the Treasury has published.
+- [Latest values](?help=latest-values): no quotes during the day for Brazil; its yields end at the last business day the program's daily job has read.
 
 ## What this chart leaves out
 

@@ -5009,10 +5009,11 @@ def bake_tesouro_history(folder: Path | None = None, *, accept_withdrawn: bool =
     """Bake a yield of each term from Brazil's Treasury's file of bond rates into ``ratesplot/data/tesouro/`` (batch 14.3).
 
     As every live source is baked (``_bake_live_series``), but not whole: with
-    every file there, only the file's first bytes are asked for, once, as at a
-    drawing (``tesouro_data.rates_download``), and each file's days before the
+    every file there, only the file's first bytes are asked for, once
+    (``tesouro_data.rates_download``), and each file's days before the
     answer's first are kept; so a revision shows if it is some two weeks old
-    at most. Without them, the whole file, 14.8 MB.
+    at most. Without them, the whole file, 14.8 MB. No drawing asks the
+    Treasury, so a day's yields come with this bake alone.
     """
     print("Baking Brazil's Treasury's bond rates …")
     held = {term.code: baked.read_series(tesouro_data.TESOURO_BAKED_SOURCE, term.code) for term in tesouro_data.TERMS.values()}

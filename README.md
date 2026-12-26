@@ -39,7 +39,7 @@ Africa (its interest from 2024-07, from its monthly statements, which nothing as
 later one's months); its prime lending rate is worked out by
 the day from 2001-09-05, as the policy rate plus 3.50 points, which the IMF's month ends equal; for Brazil, drawn from 1995, the
 first whole year of the real, its Treasury (Tesouro Nacional, Tesouro Transparente: the daily rates of the bonds it offers small
-investors, nominal and real), its central bank (Banco Central do Brasil: the target for the Selic rate, the Selic, home loans, the
+investors, nominal and real, which the daily job alone reads), its central bank (Banco Central do Brasil: the target for the Selic rate, the Selic, home loans, the
 debt by its own measure, GDP to 1996-11), FRED (the BIS's debt of general government, the population) and the IMF (GDP, interest,
 debt and interest by level, consumer prices, the balance of payments). The Treasury's figures and the central bank's rates are
 published under the [Open Database License](https://opendatacommons.org/licenses/odbl/1-0/) (ODbL); for Switzerland, the
@@ -59,7 +59,7 @@ Canada (`ratesplot/data/boe/`, `ratesplot/data/boc/`, `ratesplot/data/fred/`, `r
 `ratesplot/data/mofcn/` (China's Ministry of Finance, the same), `ratesplot/data/qpsd/` (the World Bank's debt statistics, the same),
 `ratesplot/data/banxico/` (Banco de México, <https://www.banxico.org.mx>),
 `ratesplot/data/zatreasury/` (the National Treasury, Republic of South Africa, added by hand),
-`ratesplot/data/tesouro/` (Tesouro Nacional (Tesouro Transparente), Open Database License) and
+`ratesplot/data/tesouro/` (Tesouro Nacional (Tesouro Transparente), Open Database License, read by the daily job alone) and
 `ratesplot/data/bcb/` (Banco Central do Brasil, Open Database License; its debt and GDP by the bank's leave, the source named),
 whose tables stay under the ODbL whatever the program's own licence (the `LICENCE.txt` in each says so),
 `ratesplot/data/snb/` (Swiss National Bank, for non-commercial purposes, its `LICENCE.txt` says),
@@ -70,7 +70,8 @@ two months, or the last 24 for a series that may be revised (the Bank of England
 rates, the Bank of Canada's brokers' variable rate, FRED's GDP, debt, interest, population and
 mortgage rates, the ECB's mortgage rates, and every Eurostat, ONS and Statistics
 Canada series: Germany's, the UK's and Canada's debt, interest, GDP and population). Of the Brazilian
-Treasury's file, 14.8 MB and newest day first, it asks for the first 64 KB, some fifteen days. The ECB is slow
+Treasury's file, 14.8 MB and newest day first, it asks for the first 64 KB, some fifteen days; of the Swiss National Bank's
+tables, which edition of each is out, and for a table only where that is a new one. The ECB is slow
 to answer on some days (in December 2026, up to a minute a request, or not at all), so it is asked
 as little as may be: all its nations' mortgage rates in one request, and only once a month newer
 than those built in can be out (it publishes a month's about five weeks after the month ends); its
@@ -83,7 +84,7 @@ only before Canada's posted 5-year rate begins in 1975, is not asked for at all.
 whose last two (or 24) months begin more than a year after the chart ends: every value such a
 chart draws is built in (a chart may draw a figure dated up to one of its periods after its end,
 such as a month's average mortgage rate dated by the month's last day).
-What the job has baked since of China's yields and of India's repo rate and housing loans, whose sources no chart may ask, and,
+What the job has baked since of China's and Brazil's yields and of India's repo rate and housing loans, whose sources no chart asks, and,
 without a token, of Mexico's series, a chart
 reads from this repository on GitHub, wherever it is drawn.
 A job on GitHub (`.github/workflows/rebake.yml`, run each day at 06:37 UTC) bakes that history

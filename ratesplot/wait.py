@@ -146,9 +146,7 @@ _STARTING_HOST_SECONDS = {
     "api.nbp.pl": 0.6,
     # Banco de México's service, up to 20 series from two months back (``banxico_data``; 2026-12-24).
     BANXICO_HOST: 0.6,
-    # Brazil's, measured 2026-12-25: its Treasury, the first 64 kB of its file, the middle of three answers far apart (0.8,
-    # 14.7 and 33.4 s, 26.5 of the last before its first byte); its central bank, the median of six (0.2 to 0.9 s).
-    "www.tesourotransparente.gov.br": 14.7,
+    # Brazil's central bank, the median of six, 2026-12-25 (0.2 to 0.9 s); its Treasury is asked by the daily job alone.
     "api.bcb.gov.br": 0.6,
     # The daily bake of FRED's series, which the web page reads there (9.48), and of those no drawing may ask their source
     # for (``baked.newest_bake``): the median of 71 files, 2026-12-22.
@@ -188,8 +186,8 @@ _STARTING_ASKED = {
     "mx": {BANXICO_HOST: 1},
     # South Africa's (batch 14.3): its 10-year yield, its policy rate and consumer prices, and its prime lending rate.
     "za": {"fred.stlouisfed.org": 1, "stats.bis.org": 2, "api.imf.org": 1},
-    # Brazil's (batch 14.3): its Treasury's file for any yields, its policy rate and home loans, and its consumer prices.
-    "br": {"www.tesourotransparente.gov.br": 1, "api.bcb.gov.br": 2, "api.imf.org": 1},
+    # Brazil's (batch 14.3): its policy rate and home loans, its consumer prices, and the daily job's newest 10-year yield on GitHub.
+    "br": {"api.bcb.gov.br": 2, "api.imf.org": 1, GITHUB_RAW_HOST: 1},
     # Switzerland's (batch 14.3): its consumer prices, and the daily job's newest 10-year yield and policy rate on GitHub.
     "ch": {"api.imf.org": 1, GITHUB_RAW_HOST: 2},
     # Each metal's price since the bake (54.14), and the exchange rates of the three nations ticked at first.

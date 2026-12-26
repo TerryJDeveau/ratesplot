@@ -263,7 +263,7 @@ def newer_published(source: str, code: str, label: str, baked: pd.Series, group:
 
 
 def newest_bake(source: str, code: str, label: str, group: str, *, newer_after: pd.DateOffset) -> pd.Series | None:
-    """Series ``code`` of a source no drawing may ask (the Reserve Bank of India's, China's Ministry of Finance's), as baked, or as the daily job has baked it since, read from GitHub (``newer_published``); None if it is not baked.
+    """Series ``code`` of a source no drawing asks (the Reserve Bank of India's, China's Ministry of Finance's; Brazil's Treasury's, slow on some days; the Swiss National Bank's, which asks not to be polled), as baked, or as the daily job has baked it since, read from GitHub (``newer_published``); None if it is not baked.
 
     Without it such a series would stand still in every copy of the program
     between two pulls, and on the page between two Reboots (decision 271).
