@@ -830,7 +830,8 @@ def check_newest_bake(server: Server) -> None:
                 check(f"{source} {code}: the daily job's newer bake from GitHub, one request, named so in the log",
                       values.equals(later) and server.asked == {"bake": 1} and "daily copy of" in said and "Warning" not in said, (dict(server.asked), said))
                 values, said = drawn(read, own.index[-1])
-                check("... a chart that ends by the bake's last value: its own file, nothing asked", values.equals(own) and not server.asked and not said, (dict(server.asked), said))
+                aside = [line for line in said.splitlines() if " are from Sveriges Riksbank." not in line]  # named wherever its figures are drawn (14.3)
+                check("... a chart that ends by the bake's last value: its own file, nothing asked", values.equals(own) and not server.asked and not aside, (dict(server.asked), said))
                 fresh = own.set_axis(own.index + pd.Timedelta(days=5 if behind.days > 90 else 1))  # three months are 89 to 92 days
                 baked.write_series(baked.data_file(source, code), fresh.rename_axis("DATE"), "a little younger")
                 baked.forget_read_files()
