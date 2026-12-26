@@ -2580,6 +2580,7 @@ EQUAL_FIGURES = {
     ("kr", "Central Government Interest"): (12, ("1987-12-31",)),
     ("mx", "Federal Interest"): (1, ("1980-11-30",)),
     ("za", "National Government Debt"): (3, ("1961-03-31",)),
+    ("nz", "General Government Debt"): (3, ("2012-03-31",)),  # 2026-12-26
 }
 
 
