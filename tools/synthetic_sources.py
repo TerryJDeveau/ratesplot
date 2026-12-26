@@ -220,6 +220,7 @@ _FX = {
     "CCUSMA02ZAM618N": ("1957-01-01", "2026-09-01", "MS", 0.7143, 17.0),
     "DEXBZUS": ("1995-01-02", "2026-09-30", "B", 0.844, 5.4),  # the real (batch 14.3)
     "DEXSZUS": ("1971-01-04", "2026-09-30", "B", 4.318, 0.868),  # the Swiss franc (batch 14.3)
+    "DEXSDUS": ("1971-01-04", "2026-09-30", "B", 5.17, 10.5),  # the Swedish krona (batch 14.3)
 }
 
 @dataclass(frozen=True, eq=False)
@@ -260,6 +261,7 @@ class _EuroSynthetic:
     currency: str = "EUR"  # of its loans, in the keys of its mortgage rates (Denmark's DKK)
     hicp_from: str = "1996-01"  # the harmonised index's first month (Norway's 2000-01)
     ecb_annual: bool = True  # the ECB's year ends asked (its GFS); Norway's none (decision 215)
+    levels_by_quarter: bool = False  # its levels' interest from Eurostat's quarters, not its yearly accounts (Sweden's, 14.3)
 
 
 # The euro area's nations after Germany, by Eurostat's code. France's (batch 14.3): no state level, the social security
@@ -465,6 +467,32 @@ _EURO = {
         payments_from="2012Q1", months_from="2012-01", mortgage_bands=(), currency="NOK", hicp_from="2000-01",
         ecb_annual=False,
     ),
+    # Sweden's (batch 14.3), beside the euro area: the same shapes in kronor, its yields the Riksbank's by the day, bills and
+    # bonds, with their weeks without a figure in 1990; its GDP from 1993, the IMF's years before it (``_IMF_SERIES``); its levels'
+    # interest by the quarter; its policy and overnight rates the Riksbank's too (``riksbank_series``).
+    "SE": _EuroSynthetic(
+        key="se", geo="SE", offset=-1.0, yield_series="", yield_from="1985-01-02",
+        cpi_series="SWECPIALLMINMEI", cpi_last="2025-03-01", cpi_path=(6.42, 133.0),
+        sector_shares={"S13": 1.0, "S1311": 0.605, "S1313": 0.41, "S1314": 0.011},
+        eurostat_paths={
+            "gov_10q_ggdebt": ("1996Q1", 1_280_000, 2_396_000),
+            "gov_10q_ggnfa": ("1995Q1", 24_500, 10_100),
+            "namq_10_gdp": ("1993Q1", 398_000, 1_735_000),
+            "namq_10_pe": ("1993Q1", 8_700, 10_620),
+        },
+        hicp_path=(63.0, 101.0), yearly_interest_path=(97_000, 40_800), gfs_early_path=(1_317_000, 1_300_000),
+        payments_paths={
+            ("CA", "CRE"): (111_000, 1_205_000), ("CA", "DEB"): (124_000, 1_105_000),
+            ("GS", "CRE"): (95_000, 920_000), ("GS", "DEB"): (91_000, 870_000),
+        },
+        payments_from="1992Q1", months_from="2008-01", mortgage_bands=("I", "O", "F"), currency="SEK", levels_by_quarter=True,
+        daily_yields={
+            code: (years, first, (("1990-01-23", "1990-02-19"),)) for code, years, first in (
+                ("SETB1MBENCHC", 1 / 12, "1983-01-03"), ("SETB3MBENCH", 0.25, "1983-01-03"), ("SETB6MBENCH", 0.5, "1984-01-02"),
+                ("SEGVB2YC", 2, "1987-01-07"), ("SEGVB5YC", 5, "1985-01-02"), ("SEGVB7YC", 7, "1987-01-02"), ("SEGVB10YC", 10, "1987-01-02"))
+        },
+        daily_source="riksbank",
+    ),
 }
 # Each nation's FRED series, by code.
 _EURO_YIELDS = {euro.yield_series: euro for euro in _EURO.values() if euro.yield_series}
@@ -477,6 +505,9 @@ _WEBSTAT_YIELDS = {key: (euro, term) for euro in _EURO.values() if euro.daily_so
 # Each daily yield in the Banco de España's table (9.25), by series code, as BPstat's.
 _BDE_YIELDS = {code: (euro, term) for euro in _EURO.values() if euro.daily_source == "bde"
                for code, term in euro.daily_yields.items()}
+# Each daily yield of the Riksbank's (Sweden's, 14.3), by series, as BPstat's.
+_RIKSBANK_YIELDS = {code: (euro, term) for euro in _EURO.values() if euro.daily_source == "riksbank"
+                    for code, term in euro.daily_yields.items()}
 _EURO_CPIS = {euro.cpi_series: euro for euro in _EURO.values()}
 
 # Every FRED series ``fred`` answers.
@@ -1291,7 +1322,8 @@ _EUROSTAT_SERIES = {
     **{code: series for geo in _EURO for code, series in (
         *((f"gov_10q_ggdebt.{geo}.{sector}", ("gov_10q_ggdebt", {"sector": sector}, geo)) for sector in ("S13", "S1311", "S1313")),
         (f"gov_10q_ggnfa.{geo}.S13", ("gov_10q_ggnfa", {"sector": "S13"}, geo)),
-        *((f"gov_10a_main.{geo}.{sector}", ("gov_10a_main", {"sector": sector}, geo)) for sector in ("S1311", "S1313")),
+        *((f"{dataset}.{geo}.{sector}", (dataset, {"sector": sector}, geo))
+          for dataset in ("gov_10q_ggnfa" if _EURO[geo].levels_by_quarter else "gov_10a_main",) for sector in ("S1311", "S1313")),
         (f"namq_10_gdp.{geo}", ("namq_10_gdp", {}, geo)),
         (f"namq_10_pe.{geo}", ("namq_10_pe", {}, geo)),
         (f"prc_hicp_minr.{geo}", ("prc_hicp_minr", {}, geo)),
@@ -1593,6 +1625,7 @@ _IMF_SERIES = {
     # Switzerland's (batch 14.3): its prices, its levels' debts, and its GDP by the year, forecasts and all.
     "CHE.CPI._T.IX.M": ("1955-01", "2026-09", 21.7, 101.3),
     "CHE.NGDP.A": ("1980", "2031", 207e9, 1_010e9),
+    "SWE.NGDP.A": ("1980", "2031", 593e9, 8_400e9),  # Sweden's (batch 14.3), the same
     "CHE.S1311.BS.F3_L_SP.XDC.A": ("1990", "2025", 12e9, 80e9), "CHE.S1311.BS.F4_L_SP.XDC.A": ("1990", "2025", 24e9, 19e9),
     "CHE.S1312MIXED.BS.F3_L_SP.XDC.A": ("1990", "2025", 9e9, 31e9), "CHE.S1312MIXED.BS.F4_L_SP.XDC.A": ("1990", "2025", 19e9, 24e9),
     "CHE.S1313MIXED.BS.F3_L_SP.XDC.A": ("1990", "2025", 4e9, 9e9), "CHE.S1313MIXED.BS.F4_L_SP.XDC.A": ("1990", "2025", 29e9, 44e9),
@@ -1632,7 +1665,7 @@ def _imf_rate(key: str, periods: pd.PeriodIndex) -> np.ndarray:
 
 
 def imf_series(url: str) -> bytes:
-    """The IMF's SDMX answer for South Korea's, India's, China's, Mexico's, South Africa's, Brazil's or Switzerland's series asked (``imf_data.parse_imf_series``, ``parse_imf_monthly``), whole whatever year is asked from: a ``Series`` a key, its dimensions in its attributes."""
+    """The IMF's SDMX answer for South Korea's, India's, China's, Mexico's, South Africa's, Brazil's, Switzerland's or Sweden's series asked (``imf_data.parse_imf_series``, ``parse_imf_monthly``), whole whatever year is asked from: a ``Series`` a key, its dimensions in its attributes."""
     flow, asked = url.split("/data/", 1)[1].split(",", 1)[1].split("/", 1)
     series = []
     for codes in itertools.product(*(part.split("+") for part in asked.split("."))):
@@ -1786,7 +1819,7 @@ def synth(key: tuple):
         return _response(boj(params))
     if "api.imf.org/external/sdmx/2.1/data/IMF.STA,CPI/JPN" in url:
         return _response(imf_cpi())
-    if "api.imf.org/external/sdmx/2.1/data/IMF." in url and any(f"/{nation}." in url for nation in ("KOR", "IND", "CHN", "MEX", "ZAF", "BRA", "CHE")):
+    if "api.imf.org/external/sdmx/2.1/data/IMF." in url and any(f"/{nation}." in url for nation in ("KOR", "IND", "CHN", "MEX", "ZAF", "BRA", "CHE", "SWE")):
         return _response(imf_series(url))
     if "rba.gov.au/statistics/tables/csv/" in url:
         return _response(rba(url))
@@ -1955,6 +1988,50 @@ def bis_za_prices() -> bytes:
     lines = ["FREQ,REF_AREA,UNIT_MEASURE,TIME_PERIOD,OBS_VALUE"]
     lines += [f"M,ZA,628,{month:%Y-%m},{value:.4f}" for month, value in zip(months, _growth(months, 0.85, 221.0, "M.ZA.628"))]
     return ("\r\n".join(lines) + "\r\n").encode("utf-8")
+
+
+# Sweden's policy rates and its overnight rate (batch 14.3, ``ratesplot.se_data``): each one's first and last day, the last two
+# weeks of a rate still published among the days a recent part is asked for.
+_RIKSBANK_RATES = {
+    "SECBDISCEFF": ("1907-11-11", "2002-06-28"), "SECBMARGEFF": ("1987-01-30", "1994-05-31"), "SECBREPOEFF": ("1994-06-01", "2026-09-30"),
+    "SWESTR": ("2021-09-01", "2026-09-29"),
+}
+
+
+def riksbank_series(code: str) -> pd.Series:
+    """One of the Riksbank's series, whole (batch 14.3): a yield as ``bde_series``'; a policy rate in quarter points on a point under the U.S. short rate, the marginal one 500 % on 1992-09-17 and 18; SWESTR a tenth under it, lower on each year's last banking day."""
+    if code in _RIKSBANK_YIELDS:
+        euro, (years, first, gaps) = _RIKSBANK_YIELDS[code]
+        dates = pd.bdate_range(first, "2026-09-30")
+        for start, end in gaps:
+            dates = dates[(dates < start) | (dates >= end)]
+        return pd.Series(_yield_path(code, dates, years, euro.offset), index=dates)
+    days = pd.bdate_range(*_RIKSBANK_RATES[code])
+    values = pd.Series(np.round((_anchors(_SHORT, days) - 1.0) * 4) / 4, index=days)
+    if code == "SECBMARGEFF":
+        values["1992-09-17":"1992-09-18"] = 500.0
+    if code == "SWESTR":
+        values = values - 0.11
+        values[values.groupby(values.index.year).tail(1).index[:-1]] = -5.0
+    return values
+
+
+def riksbank(url: str) -> bytes:
+    """The Riksbank's answer (``se_data``): of its interest rates the days asked for, of SWESTR's the same with the rest of what it gives of a day; on a bill's first day asked, its 0.0, a blank."""
+    swestr = "/swestr/v1/all/" in url
+    if swestr:
+        code, query = url.split("/all/")[1].split("?")
+        first, last = (part.split("=")[1] for part in query.split("&"))
+    else:
+        code, first, last = url.split("/Observations/")[1].split("/")
+    values = riksbank_series(code).loc[first:last]
+    if swestr:
+        return json.dumps([{"rate": round(value, 3), "date": f"{day:%Y-%m-%d}", "pctl12_5": -0.2, "volume": 32942, "republication": False} for day, value in values.items()]).encode()
+    rows = [{"date": f"{day:%Y-%m-%d}", "value": float(value)} for day, value in values.items()]
+    if code.startswith("SETB") and rows:
+        blank = values.index[0] - pd.offsets.BDay(1)
+        rows.insert(0, {"date": f"{blank:%Y-%m-%d}", "value": 0.0})
+    return json.dumps(rows).encode()
 
 
 # Switzerland's (batch 14.3, ``ratesplot.snb_data``, ``ch_data``): its policy rate by the BIS, and the Swiss National Bank's cubes
@@ -2590,6 +2667,17 @@ def install_synthetic_bake(folder: Path) -> bool:
         offered = tesouro_data.parse_rates(br_treasury_file())
         for column, term in tesouro_data.TERMS.items():
             bake(tesouro_data.TESOURO_BAKED_SOURCE, term.code, tesouro_data.term_yield(column, offered))
+    # Sweden's (batch 14.3; a tree before it reads no such file).
+    try:
+        se_data = importlib.import_module("ratesplot.se_data")
+    except ModuleNotFoundError:
+        se_data = None
+    if se_data is not None:
+        for code in se_data.RIKSBANK_CODES:
+            bake(se_data.RIKSBANK_BAKED_SOURCE, code, riksbank_series(code))
+        key, last = importlib.import_module("ratesplot.euro_data").SWEDEN.older_gdp
+        address = f"https://api.imf.org/external/sdmx/2.1/data/{imf_data.IMF_OUTLOOK_FLOW}/{key}"
+        bake(imf_data.IMF_BAKED_SOURCE, key, imf_data.parse_imf_series(imf_series(address), imf_data.IMF_OUTLOOK_FLOW)[key].loc[:last])
     # Switzerland's (batch 14.3; a tree before it reads no such file).
     try:
         ch_data, snb_data = (importlib.import_module(f"ratesplot.{name}") for name in ("ch_data", "snb_data"))

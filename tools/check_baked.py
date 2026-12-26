@@ -64,6 +64,11 @@ Offline, in seconds:
   the last two years of the daily ones; the feed's days added to its file; another
   page refused, and a failure keeping its cube's files alone; SARON never read; no
   file lacking its edition or the bank's name;
+* the Riksbank's two services (``check_sweden``, batch 14.3), on made-up answers: the
+  figures by their days, a bill's 0.0 a blank and a rate's a figure; every series
+  asked for whole with no file, after that its last two weeks, the two that have
+  ended nothing; a corrected day put over its file's; thirteen seconds between two
+  requests; a failure keeping its file; the bank named in every file;
 * the Reserve Bank of India's bake (``bake.bake_rbi_history``, decision 264), on
   made-up pages: six requests a run at most, eight seconds between two, the rest
   left for the next run; each figure read where the Bank gives it, the budget's
@@ -124,7 +129,7 @@ sys.path.insert(0, str(ROOT))
 
 import add_south_african_interest  # noqa: E402
 import synthetic_sources  # noqa: E402  (Banco de México's answers made up; no matplotlib, which the daily job has not)
-from ratesplot import au_data, banxico_data, bcb_data, bake, tesouro_data, bake_asker, baked, bis_data, cdn_data, ch_data, cn_data, config, de_data, dk_data, euro_data, http, imf_data, in_data, jp_data, latest, metals, mofcn_data, mx_data, no_data, payments, qpsd_data, rates, rbi_data, snb_data, uk_data, us_data, za_data  # noqa: E402
+from ratesplot import au_data, banxico_data, bcb_data, bake, tesouro_data, bake_asker, baked, bis_data, cdn_data, ch_data, cn_data, config, de_data, dk_data, euro_data, http, imf_data, in_data, jp_data, latest, metals, mofcn_data, mx_data, no_data, payments, qpsd_data, rates, rbi_data, se_data, snb_data, uk_data, us_data, za_data  # noqa: E402
 from ratesplot.config import DATE_COLUMN  # noqa: E402
 
 RESULTS: list[bool] = []
@@ -169,6 +174,7 @@ def check_files() -> None:
         ("Treasury of Brazil", tesouro_data.TESOURO_BAKED_SOURCE, bake.tesouro_baked_codes()),
         ("Central Bank of Brazil", bcb_data.BCB_BAKED_SOURCE, bake.bcb_baked_codes()),
         ("Swiss National Bank", snb_data.SNB_BAKED_SOURCE, bake.snb_baked_codes()),
+        ("Riksbank", se_data.RIKSBANK_BAKED_SOURCE, bake.riksbank_baked_codes()),
         ("Statistics Denmark", dk_data.STATBANK_BAKED_SOURCE, bake.statbank_baked_codes()),
         ("U.S. Treasury", latest.TREASURY_BAKED_SOURCE, bake.treasury_baked_codes()),
         ("BIS", bis_data.BIS_BAKED_SOURCE, bake.bis_baked_codes()),
@@ -540,6 +546,9 @@ def check_euro_reads_listed() -> None:
     with_state = tuple(nation.geo for nation in nations.values() if "p" in nation.level_sectors)
     check(f"the euro nations with a state level alike in euro_data and de_data ({', '.join(with_state) or 'none'}; decision 180)",
           with_state == de_data.EURO_STATE_LEVEL_GEOS, {"euro_data": with_state, "de_data": de_data.EURO_STATE_LEVEL_GEOS})
+    by_quarter = tuple(nation.geo for nation in nations.values() if nation.levels_by_quarter)
+    check(f"the nations whose levels' interest is read by the quarter alike in euro_data and de_data ({', '.join(by_quarter) or 'none'}; Sweden's, 14.3)",
+          by_quarter == de_data.EURO_LEVELS_BY_QUARTER_GEOS, {"euro_data": by_quarter, "de_data": de_data.EURO_LEVELS_BY_QUARTER_GEOS})
     pairs = [{"bop_item": item, "stk_flow": flow} for item in payments.EURO_PAYMENTS_ITEMS.values() for flow in payments.EURO_PAYMENTS_FLOWS]
     for nation in nations.values():
         levels = sorted({sector for sectors in nation.level_sectors.values() for sector in sectors})
@@ -553,6 +562,8 @@ def check_euro_reads_listed() -> None:
             # Netherlands' both pairs, decision 182).
             "bop_c6_m": [pair for pair in pairs if pair["bop_item"] not in de_data.EURO_MONTHS_MISSING.get(nation.geo, ())],
         }
+        if nation.levels_by_quarter:  # its levels' interest beside the whole's, not from the yearly accounts (14.3)
+            read["gov_10q_ggnfa"] += read.pop("gov_10a_main")
         if nation.geo in by_eurostat:  # its 10-year before the OECD's (decision 178), or alone (210)
             read["irt_lt_mcby_m"] = [{}]
         listed = as_set({dataset: list(every) for dataset, every in de_data.EUROSTAT_SERIES_READ_BY_GEO.get(nation.geo, {}).items()})
@@ -1568,6 +1579,106 @@ def check_switzerland(folder: Path) -> None:
     check("its policy rate: the BIS's and the bank's own equal on every day both have since 2019-06-13", len(apart) >= 1_961 and not apart.any(), (len(apart), apart[apart != 0].head(3).to_dict()))
 
 
+def check_sweden(folder: Path) -> None:
+    """Batch 14.3: the Riksbank's yields, rates and SWESTR, read and baked from made-up answers in their own forms (``synthetic_sources.riksbank``)."""
+    def raised(run) -> str:
+        try:
+            run()
+        except Exception as exc:
+            return str(exc)
+        return ""
+
+    def answer(*rows: tuple[str, float]) -> bytes:
+        return json.dumps([{"date": day, "value": value} for day, value in rows]).encode()
+
+    bill, rate = se_data.YIELD_SERIES["1-Month"], se_data.POLICY_RATE
+    days = se_data.parse_riksbank(answer(("2026-07-14", 1.93), ("2026-07-13", 0.0), ("2026-07-10", 1.8)), bill)
+    check("the Riksbank's figures by their days, oldest first; a bill's 0.0, its blank before the next bill takes over, left out",
+          days.to_dict() == {pd.Timestamp("2026-07-10"): 1.8, pd.Timestamp("2026-07-14"): 1.93}, days.to_dict())
+    days = se_data.parse_riksbank(answer(("2020-01-08", 0.0), ("2020-01-07", -0.25)), rate)
+    check("... a policy rate's 0.0 a figure", days.to_list() == [-0.25, 0.0], days.to_list())
+    check("... a bond's too", se_data.parse_riksbank(answer(("2020-01-08", 0.0)), se_data.YIELD_SERIES["10-Year"]).to_list() == [0.0])
+    days = se_data.parse_riksbank(b'[{"rate":1.932,"date":"2026-12-22","pctl12_5":1.9,"volume":32942}]', se_data.OVERNIGHT_RATE)
+    check("... SWESTR's its rate", days.to_dict() == {pd.Timestamp("2026-12-22"): 1.932}, days.to_dict())
+    check("... no day, another page, a day twice, a bill of blanks alone: refused",
+          "expected the Riksbank's days" in raised(lambda: se_data.parse_riksbank(b"", rate)) and "expected the Riksbank's days" in raised(lambda: se_data.parse_riksbank(b"[]", rate))
+          and "expected the Riksbank's days" in raised(lambda: se_data.parse_riksbank(b'{"statusCode": 429, "message": "Rate limit is exceeded."}', rate))
+          and "twice" in raised(lambda: se_data.parse_riksbank(answer(("2020-01-08", 0.0), ("2020-01-08", 0.1)), rate))
+          and "gives no figure" in raised(lambda: se_data.parse_riksbank(answer(("2026-07-13", 0.0)), bill)))
+
+    asked: list[tuple[str, str]] = []
+    fails: list[str] = []
+    corrected: dict[str, dict[str, float]] = {}
+
+    def get(url: str, **_words) -> object:
+        code = url.split("/all/")[1].split("?")[0] if "/all/" in url else url.split("/Observations/")[1].split("/")[0]
+        asked.append((code, re.search(r"\d{4}-\d\d-\d\d", url)[0]))
+        if code in fails:
+            raise requests.HTTPError("503 Server Error")
+        rows = json.loads(synthetic_sources.riksbank(url))
+        for row in rows:
+            named = "rate" if "rate" in row else "value"
+            row[named] = corrected.get(code, {}).get(row["date"], row[named])
+        return type("Answer", (), {"content": json.dumps(rows).encode()})
+
+    def run() -> dict[str, bake.SeriesBake]:
+        asked.clear()
+        baked.forget_read_files()
+        with contextlib.redirect_stdout(io.StringIO()):
+            made = bake.bake_riksbank_history(accept_withdrawn=True)
+        baked.forget_read_files()
+        return {result.code: result for result in made}
+
+    def files() -> dict[str, bytes]:
+        return {path.stem: path.read_bytes() for path in (baked.DATA_FOLDER / "riksbank").glob("*.csv")}
+
+    kept = baked.DATA_FOLDER, se_data.riksbank_get
+    try:
+        baked.DATA_FOLDER = folder / "sweden_made_up"
+        se_data.riksbank_get = get
+        made = run()
+        check("its bake with no file: every series asked for whole, once", asked == [(code, "1900-01-01") for code in se_data.RIKSBANK_CODES], asked)
+        check("... each written as the made-up answers have it, its file naming the bank", set(made) == set(bake.riksbank_baked_codes()) and all(result.written for result in made.values())
+              and all(baked.read_series("riksbank", code).round(3).equals(synthetic_sources.riksbank_series(code).round(3).rename(code).rename_axis("DATE")) for code in se_data.RIKSBANK_CODES)
+              and all(b"Sveriges Riksbank" in text for text in files().values()), [result.error for result in made.values() if result.error])
+        before = files()
+        made = run()
+        since = {code: f"{synthetic_sources.riksbank_series(code).index[-1] - pd.Timedelta(days=14):%Y-%m-%d}" for code in se_data.RIKSBANK_CODES if code not in se_data.ENDED}
+        check("... its files there: nine requests, each series' last two weeks, the discount and the marginal rate, which have ended, none; nothing changed",
+              asked == list(since.items()) and len(asked) == 9 and files() == before and not any(result.error for result in made.values()), asked)
+        corrected["SWESTR"], corrected[rate] = {"2026-09-28": 1.234}, {"2026-08-03": 9.0}
+        fails.append(bill)
+        made = run()
+        check("... a day of the last two weeks corrected since: put over its file's; one before them, not asked for, kept",
+              baked.read_series("riksbank", "SWESTR")["2026-09-28"] == 1.234 and files()[rate] == before[rate] and len(baked.read_series("riksbank", "SWESTR")) == len(synthetic_sources.riksbank_series("SWESTR")))
+        check("... a series that fails keeps its file, the others baked", {code for code, result in made.items() if result.error} == {bill} and files()[bill] == before[bill], [code for code, result in made.items() if result.error])
+    finally:
+        baked.DATA_FOLDER, se_data.riksbank_get = kept
+        baked.forget_read_files()
+
+    clock, waited, sent = [1000.0], [], []
+    kept = http.time, http._get_for_the_bake, http._riksbank_last
+    try:
+        http.time = type("Clock", (), {"monotonic": staticmethod(lambda: clock[0]), "sleep": staticmethod(lambda seconds: (waited.append(round(seconds, 6)), clock.__setitem__(0, clock[0] + seconds)))})
+        http._get_for_the_bake, http._riksbank_last = lambda _session, whose, url, _timeout: sent.append((whose, clock[0])), -float("inf")
+        for passes in (0.0, 2.0, 20.0):
+            clock[0] += passes
+            http.riksbank_get("https://api.riksbank.se/")
+    finally:
+        http.time, http._get_for_the_bake, http._riksbank_last = kept
+    check("two requests to the Riksbank thirteen seconds apart at the least, the first and one later than that at once", waited == [11.0] and [at for _whose, at in sent] == [1000.0, 1013.0, 1033.0], (waited, sent))
+
+    values = {column: baked.read_series("riksbank", code) for column, code in se_data.YIELD_SERIES.items()}
+    check("Sweden's yields as baked: each from its first day, no weekend, a bill never 0, none from 1990-01-25 to 02-18", all(
+        series.index[0] == se_data.YIELD_EARLIEST[column] and not (series.index.dayofweek >= 5).any() and ("Month" not in column or (series != 0).all())
+        and series.loc["1990-01-25":"1990-02-18"].empty for column, series in values.items()), {column: str(series.index[0])[:10] for column, series in values.items()})
+    discount, marginal, policy = se_data.policy_rates()
+    check("its policy rate: three rates, each to the day before the next, 500 % from 1992-09-17", (discount.index[0], discount.index[-1], marginal.index[-1]) == (pd.Timestamp("1907-11-11"), pd.Timestamp("1987-01-29"), pd.Timestamp("1994-05-31"))
+          and policy.index[0] == pd.Timestamp("1994-06-01") and marginal.max() == marginal["1992-09-17"] == 500.0, (discount.index[-1], marginal.index[-1], policy.index[0], marginal.max()))
+    gdp = baked.read_series("imf", euro_data.SWEDEN.older_gdp[0])
+    check("Sweden's GDP by the year, the IMF's outlook: baked to 1992, none of its later years or forecasts", gdp is not None and gdp.index[-1] == pd.Timestamp("1992-12-31") and len(gdp) == 13, None if gdp is None else gdp.index[-1])
+
+
 def main() -> int:
     check_files()
     check_stopped_declared()
@@ -1583,6 +1694,7 @@ def main() -> int:
         check_banxico(Path(temporary))
         check_brazil(Path(temporary))
         check_switzerland(Path(temporary))
+        check_sweden(Path(temporary))
     check_report()
     passed = sum(RESULTS)
     print(f"[baked] {passed} of {len(RESULTS)} checks passed")

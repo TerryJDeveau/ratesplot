@@ -117,7 +117,7 @@ import pandas as pd  # noqa: E402
 
 import synthetic_sources  # noqa: E402
 import temp_folders  # noqa: E402
-from ratesplot import banxico_data, baked, cdn_data, cli, cn_data, config, de_data, http, in_data, latest, mx_data, plotting, rates, snb_data, tesouro_data, us_data, wait  # noqa: E402
+from ratesplot import banxico_data, baked, cdn_data, cli, cn_data, config, de_data, http, in_data, latest, mx_data, plotting, rates, se_data, snb_data, tesouro_data, us_data, wait  # noqa: E402
 
 RESULTS: list[bool] = []
 API_TEST_KEY = "test-key-5420"
@@ -805,6 +805,7 @@ def check_newest_bake(server: Server) -> None:
         ("tesouro", "NTNF.10Y"): (lambda: tesouro_data.treasury_yield("10-Year"), pd.Timedelta(days=2)),
         ("snb", snb_data.FEED_CODE): (lambda: snb_data.snb_series(snb_data.FEED_CODE), pd.Timedelta(days=2)),
         ("snb", "zikrepro.M.10"): (lambda: snb_data.snb_series("zikrepro.M.10"), pd.Timedelta(days=95)),
+        ("riksbank", "SEGVB10YC"): (lambda: se_data.riksbank_series("SEGVB10YC"), pd.Timedelta(days=2)),
     }
     kept = baked.DATA_FOLDER
 
@@ -1154,6 +1155,36 @@ def check_switzerland_together() -> None:
     check("... its three levels: the debts one request of the IMF's, the interest one of Eurostat's", imf == ["GFS_BS"] and eurostat == ["gov_10q_ggnfa", "namq_10_gdp"] and not of_fred, (imf, eurostat, sorted(of_fred)))
 
 
+def check_riksbank_left_alone() -> None:
+    """The Riksbank's two services are asked by the bake alone (batch 14.3): five requests a minute from an address, and the page's address is shared."""
+    _left_alone("the Riksbank", {"riksbank_get", "RIKSBANK_SESSION", "RIKSBANK_RATES_URL", "RIKSBANK_SWESTR_URL", "riksbank_download"}, {"config.py", "http.py", "se_data.py"},
+                ("riksbank.se",), "se", ["--no-gui", "--na:se", "-s:1980", "--y:1m,3m,6m,2,5,7,10,t10,i5,i10", "--sp:10-2", "--policy:target,market", "--mo:var,1-5,5-10", "--inflation",
+                                         "--debt", "--gdp", "--interest", "--pay", "-p"], "--debt:fm",
+                ("riksbank",), "the Riksbank is not asked", ("1-Month yield", "2-Year yield", "10-Year yield", "policy rate", "SWESTR"))
+
+
+def check_sweden_together() -> None:
+    """Batch 14.3: Sweden's whole chart asks Eurostat its debt, GDP, interest, population, prices and balance of payments, and, its chart ending before they do, the ECB's mortgage rates, the Riksbank, the IMF's older GDP and the stopped price index are read from their bakes; its levels Eurostat's quarters, no yearly account."""
+    def asked_for(*line: str) -> tuple[list[str], list[str], list[str]]:
+        asked: list[tuple] = []
+        kept = http._cached
+        try:
+            held: dict[tuple, object] = {}
+            http._cached = lambda key, download: held[key] if key in held else held.setdefault(key, (asked.append(key), synthetic_sources.synth(key))[1])
+            with contextlib.redirect_stdout(io.StringIO()):
+                plotting.prepare_se(plotting.chart_config(plotting.resolve_start(cli.parse_args(["--no-gui", "--na:se", "-s:1980", "--e:2026-09-01", *line])), "se"))
+        finally:
+            http._cached = kept
+        return (sorted(str(key[1]).rsplit("/", 1)[1] for key in asked if "ec.europa.eu" in str(key[1])), sorted(str(key[1]).split("/data/")[1].split("/")[0] for key in asked if "ecb.europa.eu" in str(key[1])),
+                sorted({str(key[1]).split("/")[2] if key[0] != "fred" else f"FRED {key[1]}" for key in asked} - {"raw.githubusercontent.com", "ec.europa.eu", "data-api.ecb.europa.eu"}))
+
+    eurostat, of_ecb, others = asked_for("--y:1m,3m,6m,2,5,7,10,t10,i5,i10", "--sp", "--policy:target,market", "--mo:var,1-5,5-10", "--inflation", "--cpi", "--debt", "--gdp", "--interest", "--pay", "-p")
+    check("Sweden's whole chart: Eurostat each dataset once and no months of its balance of payments, no other host",
+          eurostat == ["bop_c6_q", "gov_10q_ggdebt", "gov_10q_ggnfa", "namq_10_gdp", "namq_10_pe", "prc_hicp_minr"] and not of_ecb and not others, (eurostat, of_ecb, others))
+    eurostat, of_ecb, others = asked_for("--no-yield", "--d:fm", "--interest")
+    check("... its two levels: their debts and their interest by Eurostat's quarters, a request each", eurostat == ["gov_10q_ggdebt", "gov_10q_ggnfa"] and not of_ecb and not others, (eurostat, of_ecb, others))
+
+
 def check_south_africa_together() -> None:
     """Batch 14.3: South Africa's whole chart asks the IMF once a dataflow, its three rates in one request, the BIS once a series, and the World Bank and its National Treasury nothing; its older GDP and the rand's monthly averages, read from their bakes, nothing of FRED."""
     asked: list[tuple] = []
@@ -1302,6 +1333,7 @@ def main() -> int:
         "left": lambda: check_left_behind(server), "held": lambda: check_held(server),
         "rbi": check_rbi_left_alone, "mofcn": check_mofcn_left_alone, "tesouro": check_tesouro_left_alone, "south_africa": check_south_africa_together,
         "first_bytes": lambda: check_first_bytes(server), "brazil": check_brazil_together, "snb": check_snb_left_alone, "switzerland": check_switzerland_together,
+        "riksbank": check_riksbank_left_alone, "sweden": check_sweden_together,
     }
     asked_for = next((each.split("=", 1)[1].split(",") for each in sys.argv[1:] if each.startswith("--only=")), list(groups))
     for name in asked_for:

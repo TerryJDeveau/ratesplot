@@ -224,7 +224,7 @@ def check_second_pass() -> None:
     bake.ECB_BAKE_SECOND_PASS_SECONDS = 60  # six pauses' worth: the silences themselves are not timed here
     try:
         bake.stand_ins = lambda wanted: {code: (baked.read_series(source, code), "a copy") if code[:3] == "MIR" else ValueError("none") for code in wanted}
-        for silence, expected in (([], {"had": 44, "copied": 0, "failed": 0}), ([silent() for _ in range(99)], {"had": 0, "copied": 35, "failed": 9})):
+        for silence, expected in (([], {"had": 48, "copied": 0, "failed": 0}), ([silent() for _ in range(99)], {"had": 0, "copied": 38, "failed": 10})):
             silences[:] = silence
             written.clear()
             with http.drawing_downloads():
@@ -233,7 +233,7 @@ def check_second_pass() -> None:
             found = {"had": sum(result.error is None and result.stand_in is None for result in again),
                      "copied": sum(result.stand_in is not None for result in again), "failed": sum(result.error is not None for result in again)}
             check(f"{'the ECB silent' if silence else 'the ECB answering'}: {expected}", found == expected and len(results) == len(codes), found)
-            check("   the report says so", line is not None and "44 series" in line, line)
+            check("   the report says so", line is not None and "48 series" in line, line)
         check("nothing failed: nothing asked", rebake.ecb_second_pass([each for each in first if each[1].error is None])[1] is None)
     finally:
         rebake.bake_ecb_history, bake.stand_ins, baked.write_series, bake.time = real_bake, real_copies, real_write, time

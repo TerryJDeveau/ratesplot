@@ -45,7 +45,7 @@ ALL = ",".join(nation.codes[0] for nation in TRUE_NATIONS)
 ELSEWHERE = {
     "cdn": 8_788_702.8, "us": 9_147_593, "uk": 242_751, "de": 353_260, "fr": 633_886, "pt": 90_977, "it": 297_823, "es": 502_654,
     "nl": 33_984, "jp": 364_485, "au": 7_682_300, "fi": 303_109, "ie": 68_655, "dk": 41_987, "no": 304_041,
-    "kr": 96_920, "in": 2_973_193, "cn": 9_326_410, "mx": 1_943_945, "za": 1_214_470, "br": 8_358_140, "ch": 39_997,
+    "kr": 96_920, "in": 2_973_193, "cn": 9_326_410, "mx": 1_943_945, "za": 1_214_470, "br": 8_358_140, "ch": 39_997, "se": 407_300,
 }
 # How far one may lie from the other: Denmark's is the widest, 4.7 % (the FAO's 40,000 against Eurostat's 41,987).
 NEAR = 0.05

@@ -666,6 +666,20 @@ CASES: list[list[str]] = [
     ["--na:us,ch", "--com:debt"], ["--na:gb,ch", "--com:mortgage"], ["--na:us,ch", "--com:t10"], ["--na:us,ch", "--com", "--base:ch"], ["--na:us,ch", "--com:rfx", "--base:che"], ["--na:us,ch", "--fx"],
     ["--na:us,ch", "--master:chf"], ["--na:us,ch", "--master:CHF"], ["--na:us,ch", "--master:franc"], ["--na:us,ch", "--master:Fr"],
     ["--na:ch", "--ch:top:CHF1t"], ["--na:ch", "--ch:top:chf900b"], ["--na:ch", "--ch:top:CHF 1t"], ["--na:ch", "--ch:top:CHF"], ["--na:ch", "--ch:top:$1t"], ["--na:ch", "--ch:top:Fr1t"],
+    # Batch 14.3: Sweden: --nations:se (or swe), --swe: its prefix alone, --se: --settings'; its yield terms and what it lacks (1y, 3, 20,
+    # 30, r10, t20); its spreads; its levels, two; a debt it has no second of; its mortgage terms, and another's; its overnight rate;
+    # the krona as the master and in a limit, by its mark and its code, in either case, and what is neither; the comparison and a base
+    # with it, all twenty-three nations; its name in full, and a leading part of it.
+    ["--na:se"], ["--na:swe"], ["--na:SE"], ["--na:ca,us,gb,de,fr,pt,it,es,nl,jp,au,fi,ie,dk,no,kr,in,cn,mx,za,br,ch,se"], ["--na:se", "--swe:max:4"], ["--na:swe", "--swe:max:4"], ["--na:se", "--se:max:4"], ["--na:se", "--swe:min:-1"],
+    ["--swe:max:4"], ["--swe"], ["--se"], ["--na:se", "--swe:y:1m,3m,6m,2,5,7,10"], ["--na:se", "--swe:y:t5,t7,t10"], ["--na:se", "--swe:y:i5,i7,i10"], ["--na:se", "--swe:y:1"],
+    ["--na:se", "--swe:y:3"], ["--na:se", "--swe:y:20"], ["--na:se", "--swe:y:r10"], ["--na:se", "--swe:y:t20"], ["--na:se", "--y:3m,30"], ["--na:se", "--sp"], ["--na:se", "--swe:sp:10-2"], ["--na:se", "--swe:sp:10-3m"],
+    ["--na:se", "--d:f"], ["--na:se", "--swe:d:fm"], ["--na:se", "--swe:d:p"], ["--na:se", "--swe:d:s"], ["--na:ca,se", "--d:fpmn"], ["--na:se", "--swe:agg:net"], ["--na:se", "--swe:agg:gross"],
+    ["--na:se", "--mo"], ["--na:se", "--mo:var"], ["--na:se", "--mo:var,1-5,5-10"], ["--na:se", "--swe:mo:over10"], ["--na:se", "--swe:mo:svr"], ["--na:se", "--swe:mo:30"],
+    ["--na:se", "--po:target,market"], ["--na:se", "--swe:po:market"], ["--na:se", "--cpi:sa"],
+    ["--na:us,se", "--com:debt"], ["--na:no,se", "--com:mortgage"], ["--na:us,se", "--com:t10"], ["--na:us,se", "--com", "--base:se"], ["--na:us,se", "--com:rfx", "--base:swe"], ["--na:us,se", "--fx"],
+    ["--na:us,se", "--master:sek"], ["--na:us,se", "--master:SEK"], ["--na:us,se", "--master:SKr"], ["--na:us,se", "--master:skr"], ["--na:us,se", "--master:kr"], ["--na:us,se", "--master:krona"],
+    ["--na:se", "--swe:top:SKr8t"], ["--na:se", "--swe:top:sek900b"], ["--na:se", "--swe:top:SEK 1t"], ["--na:se", "--swe:top:SKr"], ["--na:se", "--swe:top:$1t"], ["--na:se", "--swe:top:kr1t"],
+    ["--na:se", "--swe:top:SKr50%", "-r"], ["--na:se", "--swe:top:USD1t"], ["--sweden"], ["--swed"], ["--sweden:max:4"],
     ["--na:ch", "--ch:top:CHF50%", "-r"], ["--na:ch", "--ch:top:USD1t"], ["--switzerland"], ["--swit"], ["--sw"], ["--switzerland:max:4"],
 ]
 
