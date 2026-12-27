@@ -107,7 +107,8 @@ logging.getLogger("streamlit.runtime.scriptrunner_utils.script_run_context").add
 )
 
 APP = str(ROOT / "streamlit_app.py")
-TIMEOUT_SECONDS = 180  # per AppTest run: a drawing whose downloads are not cached yet takes about 15 s
+TIMEOUT_SECONDS = 420  # per AppTest run: a drawing whose downloads are not cached yet takes about 15 s; every nation's at
+# once, twelve other jobs running, passed 180 s with twenty-six (11.1's run, 2026-12-27)
 
 
 class _KeptMediaStorage(MemoryMediaFileStorage):
