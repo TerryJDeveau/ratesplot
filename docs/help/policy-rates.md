@@ -187,9 +187,12 @@ target, ticked at the start: the Central Bank of Iceland's, daily from 1998-03-0
 
 ## The European Union
 
-None, so its panel has no list of policy rates. The European Central Bank sets its rates for the euro area, 21 of the 27 members; the other six have central banks of their own, Denmark's and Sweden's among them. The Bank's rates are on the charts of the [euro nations](?help=germany).
+target, ticked at the start: the European Central Bank's main refinancing rate, from 1999-01-01. market (€STR): the overnight rate, EONIA from 1999-01-04, €STR from 2019-10-01. ⚠ Both are the euro area's. 21 of the Union's 27 members use the euro; the six others, Sweden, Denmark, Poland, Czechia, Hungary and Romania, have currencies and central banks of their own, and nobody sets a policy rate for all 27. So these two rates hold in the euro countries alone, while the chart's debt, GDP, interest, prices and average 10-year yield are of all 27. The euro area had fewer members in earlier years: 11 in 1999.
 
-With Policy rate ticked for every chart, as at the start, the Union's is drawn without one and nothing is said. Named on the command line (`--policy`), the message log gives the reason; `--eu:policy:target` is refused with it. The comparison of policy rates leaves the Union off, with a note.
+- **Which countries, and since when.** The European Central Bank lists them ([Our money](https://www.ecb.europa.eu/euro/intro/html/index.en.html), read 2026-12-27): 11 took the euro in 1999, Greece in 2001, and nine more from 2007 (Slovenia) to 2026 (Bulgaria).
+- **Official, from 1999-01-01: the ECB's main refinancing rate.** The line the [euro nations'](?help=germany) charts draw from 1999, on the days it changed ([Official interest rates](https://www.ecb.europa.eu/stats/policy_and_exchange_rates/key_ecb_interest_rates/html/index.en.html)): the rate of the fixed-rate tenders ([MRR_FR](https://data.ecb.europa.eu/data/datasets/FM/FM.B.U2.EUR.4F.KR.MRR_FR.LEV)); from 2000-06-28 to 2008-10-14 the minimum bid rate ([MRR_MBR](https://data.ecb.europa.eu/data/datasets/FM/FM.B.U2.EUR.4F.KR.MRR_MBR.LEV)).
+- **Market: EONIA, then €STR.** The euro nations' line too: the euro overnight index average, daily from 1999-01-04 ([EON.D.EONIA_TO.RATE](https://data.ecb.europa.eu/data/datasets/EON/EON.D.EONIA_TO.RATE)), then the euro short-term rate from 2019-10-01 ([EST.B.EU000A2X2A25.WT](https://data.ecb.europa.eu/data/datasets/EST/EST.B.EU000A2X2A25.WT)).
+- **The names say so.** In the legend and the read-out, "ECB Main Refinancing Rate (euro area)" and "Overnight Rate (€STR) (euro area)"; in the chart's title, "Euro Area Policy Rate"; on [the Compare tab](?help=compare), "European Union (euro area's rate)". [Denmark's](?help=denmark) and [Sweden's](?help=sweden) own rates are on their charts.
 
 ## How the program keeps these figures
 
