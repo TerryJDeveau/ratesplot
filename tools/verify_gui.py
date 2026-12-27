@@ -3439,8 +3439,11 @@ def check_batch5415(check: Check) -> None:
         # from 770, beside from 927, under from 961; with six columns, all on one row, beside from 1,415 on. "Wide" was the default and
         # 500 px until 2026-12-27, where both stood beside from 1,255 to 1,257 px alone: 757 px and 500 passed, 752 and 760 did not.
         for label, width in (("the narrowest", narrowest), ("the default", first), ("three columns", 800), ("the default and 500 px", first + 500), ("wide", 1450)):
-            app.paned.sash_place(0, width, 0)
-            w.pump(30)
+            for _ in range(20):  # on a loaded machine a layout still to come puts the sash back: placed again until it stays
+                app.paned.sash_place(0, width, 0)
+                w.pump(30)
+                if abs(app._current_column_width() - width) <= 4:
+                    break
             found = seen[label] = placed()
             check(f"54.15, the column at {label} ({app._current_column_width()} px): the minutes and the tolerance each in "
                   "its box's cell, where it says it is", all(one and where for one, _beside, where in found.values()), found)
