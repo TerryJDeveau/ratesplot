@@ -582,6 +582,62 @@ CASES: dict[str, list[str]] = {
     "eu_amounts_rest": ["--no-label", "--debt:n", "--interest", "--na:eu", "-s:1995", "--no-yield"],
     "eu_amounts_current": ["--no-label", "--na:eu", "-s:1998", "--pay", "--no-yield", "--no-debt", "--no-gdp", "--no-interest"],
     "eu_amounts_trade": ["--no-label", "--na:eu", "-s:1998", "--pay:trade", "--no-yield", "--no-debt", "--no-gdp", "--no-interest"],
+    # 14.3: Poland's, Czechia's, Hungary's and Romania's: every yield, less its target and less later inflation, Hungary's month ends and Romania's
+    # months of its 10-year before their days; the policy rate, Poland's in two, and the overnight rate by the month and then the day; the mortgage
+    # rates, Poland's of 1 to 5 years from 2021-05; the prices, the BIS's or FRED's before Eurostat's; at constant prices; the population; the amounts
+    # worked out here (``ce_amounts``), Hungary's debt before 1995 the BIS's, their levels, the current account and trade; the spreads; in złotys and in dollars.
+    "pl_yields": ["--no-label", "--na:pl", "-s:2000", "--y:10,t10,i10", "--no-debt", "--no-gdp", "--no-interest"],
+    "pl_policy": ["--no-label", "--na:pl", "-s:1990", "--po:target,market", "--no-yield", "--no-debt", "--no-gdp", "--no-interest"],
+    "pl_mortgage": ["--no-label", "--na:pl", "-s:2000", "--mo:var,1-5", "--no-yield", "--no-debt", "--no-gdp", "--no-interest"],
+    "pl_prices": ["--no-label", "--na:pl", "-s:1980", "--inf", "--cpi", "--no-yield", "--no-debt", "--no-gdp", "--no-interest"],
+    "daily_pl_prices": ["--no-label", "--na:pl", "-s:1980", "--inf", "--cpi", "--no-yield", "--no-debt", "--no-gdp", "--no-interest", "--daily"],
+    "pl_constant": ["--no-label", "--gdp", "--debt", "--interest", "--na:pl", "-s:1980", "--constant", "--no-yield"],
+    "daily_pl_constant": ["--no-label", "--gdp", "--debt", "--interest", "--na:pl", "-s:1980", "--constant", "--no-yield", "--daily"],
+    "pl_population": ["--no-label", "--na:pl", "-s:1995", "--pop", "--no-yield", "--no-debt", "--no-gdp", "--no-interest", "--daily"],
+    "pl_amounts": ["--no-label", "--gdp", "--debt", "--interest", "--na:pl", "-s:1980", "--no-yield"],
+    "pl_amounts_levels": ["--no-label", "--debt:fm", "--interest", "--na:pl", "-s:1995", "--no-yield"],
+    "pl_amounts_current": ["--no-label", "--na:pl", "-s:1990", "--pay", "--no-yield", "--no-debt", "--no-gdp", "--no-interest"],
+    "pl_amounts_trade": ["--no-label", "--na:pl", "-s:1990", "--pay:trade", "--no-yield", "--no-debt", "--no-gdp", "--no-interest"],
+    "cz_yields": ["--no-label", "--na:cz", "-s:2000", "--y:10,t10,i10", "--no-debt", "--no-gdp", "--no-interest"],
+    "cz_policy": ["--no-label", "--na:cz", "-s:1990", "--po:target,market", "--no-yield", "--no-debt", "--no-gdp", "--no-interest"],
+    "cz_mortgage": ["--no-label", "--na:cz", "-s:2000", "--mo:var,1-5,5-10,over10", "--no-yield", "--no-debt", "--no-gdp", "--no-interest"],
+    "cz_prices": ["--no-label", "--na:cz", "-s:1980", "--inf", "--cpi", "--no-yield", "--no-debt", "--no-gdp", "--no-interest"],
+    "daily_cz_prices": ["--no-label", "--na:cz", "-s:1980", "--inf", "--cpi", "--no-yield", "--no-debt", "--no-gdp", "--no-interest", "--daily"],
+    "cz_constant": ["--no-label", "--gdp", "--debt", "--interest", "--na:cz", "-s:1994", "--constant", "--no-yield"],
+    "daily_cz_constant": ["--no-label", "--gdp", "--debt", "--interest", "--na:cz", "-s:1994", "--constant", "--no-yield", "--daily"],
+    "cz_population": ["--no-label", "--na:cz", "-s:1995", "--pop", "--no-yield", "--no-debt", "--no-gdp", "--no-interest", "--daily"],
+    "cz_amounts": ["--no-label", "--gdp", "--debt", "--interest", "--na:cz", "-s:1994", "--no-yield"],
+    "cz_amounts_levels": ["--no-label", "--debt:fm", "--interest", "--na:cz", "-s:1995", "--no-yield"],
+    "cz_amounts_current": ["--no-label", "--na:cz", "-s:1990", "--pay", "--no-yield", "--no-debt", "--no-gdp", "--no-interest"],
+    "cz_amounts_trade": ["--no-label", "--na:cz", "-s:1990", "--pay:trade", "--no-yield", "--no-debt", "--no-gdp", "--no-interest"],
+    "hu_yields": ["--no-label", "--na:hu", "-s:1996", "--y:3m,6m,1,3,5,10,20,t5,t10,t20,i5,i10,i20", "--no-debt", "--no-gdp", "--no-interest"],
+    "hu_policy": ["--no-label", "--na:hu", "-s:1985", "--po:target,market", "--no-yield", "--no-debt", "--no-gdp", "--no-interest"],
+    "hu_mortgage": ["--no-label", "--na:hu", "-s:2000", "--mo:var,1-5,5-10,over10", "--no-yield", "--no-debt", "--no-gdp", "--no-interest"],
+    "hu_prices": ["--no-label", "--na:hu", "-s:1980", "--inf", "--cpi", "--no-yield", "--no-debt", "--no-gdp", "--no-interest"],
+    "daily_hu_prices": ["--no-label", "--na:hu", "-s:1980", "--inf", "--cpi", "--no-yield", "--no-debt", "--no-gdp", "--no-interest", "--daily"],
+    "hu_constant": ["--no-label", "--gdp", "--debt", "--interest", "--na:hu", "-s:1969", "--constant", "--no-yield"],
+    "daily_hu_constant": ["--no-label", "--gdp", "--debt", "--interest", "--na:hu", "-s:1969", "--constant", "--no-yield", "--daily"],
+    "hu_population": ["--no-label", "--na:hu", "-s:1995", "--pop", "--no-yield", "--no-debt", "--no-gdp", "--no-interest", "--daily"],
+    "hu_amounts": ["--no-label", "--gdp", "--debt", "--interest", "--na:hu", "-s:1969", "--no-yield"],
+    "hu_amounts_levels": ["--no-label", "--debt:fm", "--interest", "--na:hu", "-s:1995", "--no-yield"],
+    "hu_amounts_current": ["--no-label", "--na:hu", "-s:1990", "--pay", "--no-yield", "--no-debt", "--no-gdp", "--no-interest"],
+    "hu_amounts_trade": ["--no-label", "--na:hu", "-s:1990", "--pay:trade", "--no-yield", "--no-debt", "--no-gdp", "--no-interest"],
+    "ro_yields": ["--no-label", "--na:ro", "-s:2005", "--y:6m,1,3,5,10,t5,t10,i5,i10", "--no-debt", "--no-gdp", "--no-interest"],
+    "ro_policy": ["--no-label", "--na:ro", "-s:1998", "--po:target,market", "--no-yield", "--no-debt", "--no-gdp", "--no-interest"],
+    "ro_mortgage": ["--no-label", "--na:ro", "-s:2000", "--mo:var,1-5", "--no-yield", "--no-debt", "--no-gdp", "--no-interest"],
+    "ro_prices": ["--no-label", "--na:ro", "-s:1980", "--inf", "--cpi", "--no-yield", "--no-debt", "--no-gdp", "--no-interest"],
+    "daily_ro_prices": ["--no-label", "--na:ro", "-s:1980", "--inf", "--cpi", "--no-yield", "--no-debt", "--no-gdp", "--no-interest", "--daily"],
+    "ro_constant": ["--no-label", "--gdp", "--debt", "--interest", "--na:ro", "-s:1980", "--constant", "--no-yield"],
+    "daily_ro_constant": ["--no-label", "--gdp", "--debt", "--interest", "--na:ro", "-s:1980", "--constant", "--no-yield", "--daily"],
+    "ro_population": ["--no-label", "--na:ro", "-s:1995", "--pop", "--no-yield", "--no-debt", "--no-gdp", "--no-interest", "--daily"],
+    "ro_amounts": ["--no-label", "--gdp", "--debt", "--interest", "--na:ro", "-s:1980", "--no-yield"],
+    "ro_amounts_levels": ["--no-label", "--debt:fm", "--interest", "--na:ro", "-s:1995", "--no-yield"],
+    "ro_amounts_current": ["--no-label", "--na:ro", "-s:1990", "--pay", "--no-yield", "--no-debt", "--no-gdp", "--no-interest"],
+    "ro_amounts_trade": ["--no-label", "--na:ro", "-s:1990", "--pay:trade", "--no-yield", "--no-debt", "--no-gdp", "--no-interest"],
+    "hu_spreads": ["--no-label", "--na:hu", "-s:1996", "--y:3m,3,10", "--sp:10-3m,10-3", "--no-debt", "--no-gdp", "--no-interest"],
+    "ro_spreads": ["--no-label", "--na:ro", "-s:2005", "--y:6m,3,10", "--sp:10-3,10-6m", "--no-debt", "--no-gdp", "--no-interest"],
+    "four_master": ["--no-label", "--na:us,pl,cz,hu,ro", "-s:1995", "--gdp", "--debt", "--no-yield", "--master:pln"],
+    "four_master_usd": ["--no-label", "--na:pl,cz,hu,ro", "-s:1980", "--gdp", "--interest", "--no-yield", "--master:usd"],
 }
 
 
@@ -837,8 +893,8 @@ def mofcn(code: str, **kwargs) -> Source:
 
 
 # The nations whose 10-year is Eurostat's convergence-criterion yield alone (decision 210: Finland's; 212: Denmark's; 14.3: the
-# European Union's), by Eurostat's code.
-EUROSTAT_YIELDS = {"fi": "FI", "dk": "DK", "eu": "EU27_2020"}
+# European Union's, Poland's and Czechia's), by Eurostat's code.
+EUROSTAT_YIELDS = {"fi": "FI", "dk": "DK", "eu": "EU27_2020", "pl": "PL", "cz": "CZ"}
 # Portugal's daily yields since 9.13: BPstat's series of each term (written out here, not taken from ``euro_data``).
 BPSTAT_YIELDS = {
     "pt": {"2-Year": "12099454", "3-Year": "12099455", "5-Year": "12099457", "7-Year": "12099458", "10-Year": "12099459"},
@@ -1197,7 +1253,7 @@ ZA_RATES = {"3-Month": "ZAF.GSTBILY_RT_PT_A_PT.M", "market": "ZAF.MMRT_RT_PT_A_P
 
 @functools.cache
 def _bis_za_whole(flow: str, key: str) -> pd.Series:
-    """A series of the BIS's of South Africa (or Switzerland, New Zealand or Iceland) whole: its API's, or its bulk file's where the API fails."""
+    """A series of the BIS's of South Africa (or Switzerland, New Zealand, Iceland, Poland, Czechia, Hungary or Romania) whole: its API's, or its bulk file's where the API fails."""
     try:
         return bis_data.bis_download(key, flow=flow)
     except Exception as exc:
@@ -1636,6 +1692,73 @@ def se_amounts() -> dict[str, pd.Series]:
     return found
 
 
+# Poland's, Czechia's, Hungary's and Romania's (batch 14.3), written out here, not taken from ``ce_data`` or ``euro_data``: Hungary's yields by its debt
+# agency's names of their terms, whose first day follows its central bank's month ends; Romania's, each the midpoint of a bid and an ask, whose first day
+# follows Eurostat's months of the 10-year; each overnight rate's file and first day, after Eurostat's months of it; Poland's first day of its
+# reference rate, and its first month of a rate fixed for 1 to 5 years.
+HU_YIELDS = {"3-Month": "3M", "6-Month": "6M", "1-Year": "12M", "3-Year": "3Y", "5-Year": "5Y", "10-Year": "10Y", "20-Year": "20Y"}
+RO_YIELDS = {"6-Month": "6M", "1-Year": "12M", "3-Year": "3Y", "5-Year": "5Y", "10-Year": "10Y"}
+HU_DAILY_FROM, RO_DAILY_FROM = pd.Timestamp("2002-01-03"), pd.Timestamp("2011-01-10")
+CE_OVERNIGHT = {"pl": ("nbp", "POLONIA", "2005-01-24"), "cz": ("cnb", "CZEONIA", "2002-01-02"), "hu": ("mnb", "HUFONIA", "2002-01-02"), "ro": ("bnr", "PMZ_RT", "2005-01-03")}
+PL_REFERENCE_FROM, PL_FIXED_FROM = pd.Timestamp("1998-02-26"), pd.Timestamp("2021-05-01")
+CE_ADJECTIVES = {"pl": "Polish", "cz": "Czech", "hu": "Hungarian", "ro": "Romanian"}
+
+
+def eurostat_overnight(geo: str, **kwargs) -> Source:
+    """Eurostat's day-to-day rate (``irt_st_m``), its whole answer, not the program's bake; each month dated by its first day."""
+    def read() -> pd.Series:
+        values = de_data.parse_jsonstat(de_data.eurostat_download("irt_st_m", geo=geo), "IRT_DTD", "int_rt")
+        values.index = pd.DatetimeIndex(values.index).to_period("M").to_timestamp()
+        return _clean(values)
+
+    return Source(f"Eurostat irt_st_m {geo}", read, **kwargs)
+
+
+@functools.cache
+def ce_amounts(nation: str) -> dict[str, pd.Series]:
+    """Poland's, Czechia's, Hungary's or Romania's right-axis curves in its own money (batch 14.3), by their names, each worked out here on its own from the sources' whole answers and, for the years of GDP, the file the daily job writes.
+
+    Debt: the ECB's year ends, then Eurostat's quarters from 2000; Hungary's
+    the BIS's quarters on FRED to 1994, then Eurostat's from 1995. GDP: the
+    IMF's years to 1994, none in Czechia, then four of Eurostat's quarters.
+    Interest: Eurostat's years to 1998, then four of its quarters, and each
+    level's its years; in Romania four quarters of each, a sum of nothing left
+    out. The balance of payments: four quarters of each flow.
+    """
+    geo, adjective = nation.upper(), CE_ADJECTIVES[nation]
+
+    def four(rows: pd.Series) -> pd.Series:
+        rows = rows.sort_index()
+        sums = pd.Series([rows.iloc[at - 3 : at + 1].sum() for at in range(3, len(rows))], index=rows.index[3:])
+        return sums[sums >= 1.0]
+
+    def of_eurostat(dataset: str, unit: str, *dimension: str, **chosen: str) -> pd.Series:
+        return _clean(de_data.parse_jsonstat(de_data.eurostat_download(dataset, geo=geo), unit, *dimension, **chosen)) * 1e6
+
+    def paid(sector: str) -> pd.Series:
+        return four(of_eurostat("gov_10q_ggnfa", "MIO_NAC", sector=sector)) if nation == "ro" else of_eurostat("gov_10a_main", "MIO_NAC", sector=sector)
+
+    quarters = of_eurostat("gov_10q_ggdebt", "MIO_NAC", sector="S13")
+    if nation == "hu":
+        before = fred("QHUGANXDCA").read() * 1e9
+        before = before.set_axis(before.index.to_period("Q").end_time.normalize())
+    else:
+        before = ecb("GFS", f"A.N.{geo}.W0.S13.S1.C.L.LE.GD.T._Z.XDC._T.F.V.N._T", "XDC").read()
+    sums = four(of_eurostat("namq_10_gdp", "CP_MNAC"))
+    if nation != "cz":
+        sums = pd.concat([baked_file("imf", {"pl": "POL", "hu": "HUN", "ro": "ROU"}[nation] + ".NGDP.A", "IMF").read().loc[:"1994-12-31"], sums])
+    interest = four(of_eurostat("gov_10q_ggnfa", "MIO_NAC", sector="S13"))
+    if nation != "ro":
+        interest = pd.concat([paid("S13").loc[:"1998-12-31"], interest])
+    found = {f"{adjective} General Government Gross Debt": pd.concat([before.loc[before.index < quarters.index[0]], quarters]), "TTM Nominal GDP": sums, "TTM Interest Payable": interest}
+    for name, sector in (("Central", "S1311"), ("Local", "S1313")):
+        found[f"{name} {adjective} Public Debt"] = of_eurostat("gov_10q_ggdebt", "MIO_NAC", sector=sector)
+        found[f"{name} TTM Interest Payable"] = paid(sector)
+    for name, item, flow in (("TTM Current Account Credits", "CA", "CRE"), ("TTM Current Account Debits", "CA", "DEB"), ("TTM Exports", "GS", "CRE"), ("TTM Imports", "GS", "DEB")):
+        found[name] = four(of_eurostat("bop_c6_q", "MIO_NAC", "currency", bop_item=item, stk_flow=flow))
+    return found
+
+
 def imf_kr_cpi(**kwargs) -> Source:
     return Source("IMF KOR.CPI._T.IX.M", lambda: _clean(imf_data.imf_monthly_download("KOR.CPI._T.IX.M")), **kwargs)
 
@@ -1688,9 +1811,10 @@ def kr_amounts() -> dict[str, pd.Series]:
 
 
 def check_worked_out(key: str, line: Drawn, config) -> bool:
-    """One of South Korea's, India's, China's, Mexico's, South Africa's, Brazil's, Switzerland's, Sweden's, New Zealand's, Iceland's or the European Union's right-axis curves (batch 14.3, decisions 260, 264 and 271), in steps: each point the latest figure on or before it (``kr_amounts``, ``in_amounts``, ``cn_amounts``, ``mx_amounts``, ``za_amounts``, ``br_amounts``, ``ch_amounts``, ``se_amounts``, ``nz_amounts``, ``is_amounts``, ``eu_amounts``), the line from the first in the window, every one in it drawn; True if so."""
+    """One of South Korea's, India's, China's, Mexico's, South Africa's, Brazil's, Switzerland's, Sweden's, New Zealand's, Iceland's, Poland's, Czechia's, Hungary's, Romania's or the European Union's right-axis curves (batch 14.3, decisions 260, 264 and 271), in steps: each point the latest figure on or before it (``kr_amounts``, ``in_amounts``, ``cn_amounts``, ``mx_amounts``, ``za_amounts``, ``br_amounts``, ``ch_amounts``, ``se_amounts``, ``nz_amounts``, ``is_amounts``, ``eu_amounts``), the line from the first in the window, every one in it drawn; True if so."""
     with this_thread_output_to(None):
-        found = {"kr": kr_amounts, "in": in_amounts, "cn": cn_amounts, "mx": mx_amounts, "za": za_amounts, "br": br_amounts, "ch": ch_amounts, "se": se_amounts, "nz": nz_amounts, "is": is_amounts, "eu": eu_amounts}[key]()
+        found = {"kr": kr_amounts, "in": in_amounts, "cn": cn_amounts, "mx": mx_amounts, "za": za_amounts, "br": br_amounts, "ch": ch_amounts, "se": se_amounts, "nz": nz_amounts, "is": is_amounts, "eu": eu_amounts,
+                 **{nation: functools.partial(ce_amounts, nation) for nation in CE_ADJECTIVES}}[key]()
     if line.label not in found:
         print(f"  {key:4} {line.label[:44]:44} FAIL  not worked out by this tool: add it to {key}_amounts")
         return False
@@ -1747,6 +1871,12 @@ def yield_sources(nation: str, column: str) -> list[Source]:
                 within(fred("IRLTLT01CHM156N", monthly=True, carry_days=MONTHLY_CARRY_DAYS), f"FRED IRLTLT01CHM156N before {CH_DAILY_FROM:%Y}", end=CH_DAILY_FROM.replace(day=1))]
     if nation == "se":  # 14.3: the Riksbank's, day by day
         return [riksbank(SE_YIELDS[column])]
+    if nation == "hu":  # 14.3: the debt agency's, day by day; before them its central bank's month ends, none of 20 years
+        days = baked_file("akk", f"BENCHMARK.{HU_YIELDS[column]}", "ÁKK")
+        return [days] if column == "20-Year" else [days, baked_file("mnb", f"en0904.{HU_YIELDS[column]}", "Magyar Nemzeti Bank", carry_days=MONTHLY_CARRY_DAYS)]
+    if nation == "ro":  # 14.3: the fixing's midpoints, day by day; the 10-year's months before them Eurostat's
+        days = baked_file("bnr", f"TSFZ_{RO_YIELDS[column]}", "National Bank of Romania")
+        return [days] if column != "10-Year" else [days, within(eurostat_yield("RO", monthly=True, carry_days=MONTHLY_CARRY_DAYS), f"Eurostat irt_lt_mcby_m RO before {RO_DAILY_FROM:%Y-%m-%d}", end=RO_DAILY_FROM)]
     if nation == "is":  # 14.3: the IMF's index-linked yield, the OECD's "2 to 9-Year" on FRED, each by the month
         month = {"monthly": True, "carry_days": MONTHLY_CARRY_DAYS}
         return [imf_is_real(**month) if column == "10-Year Real" else fred("IRLTMT01ISM156N", **month)]
@@ -1823,6 +1953,14 @@ def policy_sources(nation: str, key: str) -> list[Source]:
     """A policy term's sources (batch 9.1): the official rate's (``key`` "policy") or the market's ("policy_market")."""
     if nation == "eu":  # 14.3: the euro area's, both (Terry, 2026-12-27)
         nation = "de"
+    if nation in CE_OVERNIGHT:  # 14.3: the BIS's (set: no limit to its carry), Poland's in two parts; Eurostat's months, then the central bank's days (observed)
+        geo = nation.upper()
+        if key == "policy_market":
+            folder, code, first = CE_OVERNIGHT[nation]
+            return [baked_file(folder, code, "its central bank's"), within(eurostat_overnight(geo, monthly=True, carry_days=MONTHLY_CARRY_DAYS), f"Eurostat irt_st_m {geo} before {first}", end=pd.Timestamp(first))]
+        whole = Source(f"BIS WS_CBPOL D.{geo}", lambda: _clean(_bis_za_whole("WS_CBPOL", f"D.{geo}")), carry_days=None)
+        return [whole] if nation != "pl" else [within(whole, f"{whole.name} from {PL_REFERENCE_FROM:%Y-%m-%d} (the reference rate)", start=PL_REFERENCE_FROM),
+                                               within(whole, f"{whole.name} before it (the Lombard rate)", end=PL_REFERENCE_FROM)]
     if nation == "jp":  # 14.3: the call rate, both
         return jp_call_rate()
     if nation == "au":  # 14.3: the cash rate target (announced: no limit to its carry), the interbank rate (observed)
@@ -1968,6 +2106,7 @@ def inflation_sources(nation: str) -> list[Source]:
         "ch": imf_ch_cpi,
         "se": lambda: euro_price_source("se"),
         "eu": lambda: euro_price_source("eu"),
+        **{key: functools.partial(euro_price_source, key) for key in CE_ADJECTIVES},
         "nz": imf_nz_cpi,
         "is": bis_is_cpi,
     }[nation]()
@@ -1981,7 +2120,7 @@ def euro_price_source(nation: str) -> Source:
         return values.set_axis(values.index.to_timestamp())
 
     geo, older = EURO_PRICE_INDEXES[nation]
-    return Source(f"Eurostat prc_hicp_minr {geo}" + (f", FRED {older} before it" if older else ""), read)
+    return Source(f"Eurostat prc_hicp_minr {geo}" + (f", {older if older.startswith('BIS ') else 'FRED ' + older} before it" if older else ""), read)
 
 
 def german_price_source() -> Source:
@@ -2035,6 +2174,8 @@ def mortgage_sources(term: str, nation: str) -> list[Source]:
     # though no case drew another's mortgage rates).
     code = rates.DE_MORTGAGE_SERIES[term] if nation == "de" else rates.EURO_MORTGAGE_SERIES[nation][term]
     reported = ecb("MIR", code, "PCPA", monthly=True, carry_days=MONTHLY_CARRY_DAYS)
+    if (nation, term) == ("pl", "1-5"):  # 14.3: its months before are scraps
+        return [within(reported, f"{reported.name} from {PL_FIXED_FROM:%Y-%m}", start=PL_FIXED_FROM)]
     if nation != "de" or term not in rates.DE_MORTGAGE_HISTORY:
         return [reported]
     # Each source only on its side of the join (batch 16), or a value drawn from the wrong one in 2000-2002 would pass.
@@ -2147,6 +2288,16 @@ EURO_AREA_TARGET_SUFFIX = " Yield Less Euro Area Target"  # the European Union's
 _ECB_NATIONS = ("de", "fr", "pt", "it", "es", "nl", "fi", "ie", "eu")
 
 
+# Batch 14.3, read 2026-12-27, each run in a straight line from one day to the next: the Czech National Bank's band at its middle, falling from 3 to 5% in January
+# 2002 to 2 to 4% in December 2005, 3% to 2009 and 2% from 2010; the Magyar Nemzeti Bank's for each December to 2006, 3% from 2007; the
+# National Bank of Romania's for each December from 2005 to 2012, 2.5% from 2013.
+_TARGET_PATHS = {
+    "cz": [("2002-01-01", 4.0), ("2005-12-31", 3.0), ("2009-12-31", 3.0), ("2010-01-01", 2.0)],
+    "hu": [("2001-12-31", 7.0), ("2002-12-31", 4.5), ("2003-12-31", 3.5), ("2004-12-31", 3.5), ("2005-12-31", 4.0), ("2006-12-31", 3.5), ("2007-01-01", 3.0)],
+    "ro": [("2005-12-31", 7.5), ("2006-12-31", 5.0), ("2007-12-31", 4.0), ("2008-12-31", 3.8), ("2009-12-31", 3.5), ("2010-12-31", 3.5), ("2011-12-31", 3.0), ("2012-12-31", 3.0), ("2013-01-01", 2.5)],
+}
+
+
 def made_up_target(nation: str, day: pd.Timestamp) -> float | None:
     """The inflation target of ``nation``'s central bank in force on ``day``, as the bank set it; None before its first."""
     if nation == "cdn":
@@ -2177,6 +2328,14 @@ def made_up_target(nation: str, day: pd.Timestamp) -> float | None:
         return next((value for first, value in reversed(since) if day >= pd.Timestamp(first)), None)
     if nation == "za":  # 3 to 6% for the average of 2002 and after, at its middle; 3% from 12 November 2025 (the Treasury's papers)
         return None if day < pd.Timestamp("2002-01-01") else 4.5 if day < pd.Timestamp("2025-11-12") else 3.0
+    if nation in _TARGET_PATHS:
+        path = [(pd.Timestamp(date), value) for date, value in _TARGET_PATHS[nation]]
+        if day < path[0][0]:
+            return None
+        for (since, was), (until, becomes) in zip(path, path[1:]):
+            if day < until:
+                return was + (becomes - was) * ((day - since) / (until - since))
+        return path[-1][1]
     if nation == "mx" and day.year in (2001, 2002):  # the aims for December of each
         return {2001: 6.5, 2002: 4.5}[day.year]
     first, value = {
@@ -2186,6 +2345,7 @@ def made_up_target(nation: str, day: pd.Timestamp) -> float | None:
         "in": ("2016-08-05", 4.0),  # the Reserve Bank of India's, set by its government (2 to 6%)
         "mx": ("2003-01-01", 3.0),  # Banco de México's (±1); the two years before it apart, above
         "is": ("2001-03-27", 2.5),  # the Central Bank of Iceland's, from the joint declaration of that day (two of its speeches)
+        "pl": ("2004-01-01", 2.5),  # Narodowy Bank Polski's, a continuous one since 2004 (its own page, read 2026-12-27)
         "se": ("1995-01-01", 2.0),  # the Riksbank's, announced in January 1993 to apply from 1995 (its own page, read 2026-12-26)
     }.get(nation, (None, None))
     if first is None or day < pd.Timestamp(first):
@@ -2213,13 +2373,17 @@ def less_target_failures(nation: str, drawn: pd.Series, nominal: pd.Series) -> l
 # Batch 51.6: the yield less later inflation, worked out here on its own: the target each bank has in force today, read
 # from its own page 2026-12-09 (not from ratesplot.targets), and the index read by ``price_index``.
 LESS_LATER_SUFFIX = " Yield Less Later Inflation"
-_TARGET_TODAY = {"au": 2.5, "is": 2.5, "in": 4.0, "mx": 3.0, "za": 3.0, "br": 3.0, "cn": None, "ch": None}  # the others 2; China's and Switzerland's banks have none, so no month after the index's last
+_TARGET_TODAY = {"au": 2.5, "is": 2.5, "pl": 2.5, "hu": 3.0, "ro": 2.5, "in": 4.0, "mx": 3.0, "za": 3.0, "br": 3.0, "cn": None, "ch": None}  # the others 2; China's and Switzerland's banks have none, so no month after the index's last
 
 
-def made_up_later(index: pd.Series, month: pd.Period, years: int, target: float | None) -> float | None:
+# The target a bank has already set for later: the first month of it (batch 14.3: the Magyar Nemzeti Bank's 2.5% from 2028, decided in September 2026).
+_TARGET_TO_COME = {"hu": (pd.Period("2028-01", freq="M"), 2.5)}
+
+
+def made_up_later(index: pd.Series, month: pd.Period, years: int, target: float | None, to_come: tuple[pd.Period, float] | None = None) -> float | None:
     """The average yearly rise, in percent, of a monthly price ``index`` (by ``Period``) over the ``years`` after ``month``; None before it begins, and without a ``target`` where the years run past its last month.
 
-    A month after its last: the last figure, up ``target`` percent a year, times how far that calendar month has stood
+    A month after its last: the last figure, up ``target`` percent a year (from the month in ``to_come`` on at that one), times how far that calendar month has stood
     from an even rise since the last figure's own month, on average over the eight years before (a geometric mean).
     """
     last = index.index[-1]
@@ -2236,7 +2400,9 @@ def made_up_later(index: pd.Series, month: pd.Period, years: int, target: float 
             since = last - 12 * back
             even = (figure(since + 12) / figure(since)) ** (into / 12)
             apart.append(figure(since + into) / figure(since) / even)
-        return float(index[last]) * (1 + target / 100) ** (ahead / 12) * float(np.prod(apart)) ** (1 / 8)
+        later = 0 if to_come is None else max(0, min(ahead, (at - to_come[0]).n + 1))  # of the months ahead, those at the next target
+        risen = (1 + target / 100) ** ((ahead - later) / 12) * (1 if to_come is None else (1 + to_come[1] / 100) ** (later / 12))
+        return float(index[last]) * risen * float(np.prod(apart)) ** (1 / 8)
 
     if month < index.index[0] or (target is None and month + 12 * years > last):
         return None
@@ -2253,7 +2419,7 @@ def less_later_failures(nation: str, axes, label: str, drawn: pd.Series, nominal
     def rise(date: pd.Timestamp) -> float | None:
         month = date.to_period("M")
         if month not in rises:
-            rises[month] = made_up_later(index, month, years, target)
+            rises[month] = made_up_later(index, month, years, target, _TARGET_TO_COME.get(nation))
         return rises[month]
 
     failures = []
@@ -2419,7 +2585,7 @@ def check_case(name: str, tokens: list[str]) -> bool:
                         read[source.name] = pd.Series(dtype=float)
                         print(f"  {key:4} {line.label[:44]:44} note  {source.name} could not be read ({exc})", file=sys.__stdout__)
             result = match(line.values, sources, read)
-            if line.label.endswith(" Yield") and (key in EURO_YIELDS or key in EUROSTAT_YIELDS or key in BPSTAT_YIELDS or key in WEBSTAT_YIELDS or key in BDE_YIELDS or key in ("in", "cn", "mx", "za", "br", "ch", "se", "nz", "is")) and not line.values.empty:
+            if line.label.endswith(" Yield") and (key in EURO_YIELDS or key in EUROSTAT_YIELDS or key in BPSTAT_YIELDS or key in WEBSTAT_YIELDS or key in BDE_YIELDS or key in ("in", "cn", "mx", "za", "br", "ch", "se", "nz", "is", "hu", "ro")) and not line.values.empty:
                 # 9.10: a euro yield is drawn from where its sources begin in the window (a join lost would leave out its
                 # first years, and every point left would still match).
                 begins = min((values.index[0] for values in read.values() if not values.empty), default=None)
@@ -2464,7 +2630,7 @@ def check_case(name: str, tokens: list[str]) -> bool:
                     passed &= check_german_interest(key, line, config)
                 elif name in ("jp_debts", "au_debts") and axis is figure.axes[1]:
                     passed &= check_face_and_market(key, line, config)
-                elif name.startswith(("kr_amounts", "in_amounts", "cn_amounts", "mx_amounts", "za_amounts", "br_amounts", "ch_amounts", "se_amounts", "nz_amounts", "is_amounts", "eu_amounts")) and axis is figure.axes[1]:
+                elif name.startswith(("kr_amounts", "in_amounts", "cn_amounts", "mx_amounts", "za_amounts", "br_amounts", "ch_amounts", "se_amounts", "nz_amounts", "is_amounts", "eu_amounts", *(f"{nation}_amounts" for nation in CE_ADJECTIVES))) and axis is figure.axes[1]:
                     passed &= check_worked_out(key, line, config)
                 elif axis is figure.axes[1] and not line.values.empty and config.master_currency is None and not config.constant_prices:
                     print(f"  {key:4} {line.label[:44]:44} right axis, derived (not compared): {span(list(line.values.index))}")
@@ -2664,6 +2830,7 @@ EURO_PRICE_INDEXES = {
     "no": ("NO", "NORCPIALLMINMEI"),
     "se": ("SE", "SWECPIALLMINMEI"),
     "eu": ("EU27_2020", None),  # nothing before the harmonised index (batch 14.3)
+    "pl": ("PL", "POLCPIALLMINMEI"), "cz": ("CZ", "BIS M.CZ.628"), "hu": ("HU", "HUNCPIALLMINMEI"), "ro": ("RO", "BIS M.RO.628"),  # the BIS's long series, FRED's being later or none (14.3)
 }
 # Those whose national index was quarterly until the harmonised one began (decision 211: Ireland's, its figures of
 # February, May, August and November), by Eurostat's code.
@@ -2671,7 +2838,7 @@ QUARTERLY_PRICE_INDEXES = ("IE",)
 
 
 def euro_price_index(geo: str, national_code: str | None) -> pd.Series:
-    """A euro-area nation's consumer price index read on its own (batch 14.3: France's, Portugal's, Italy's, Spain's, the Netherlands', Finland's, Ireland's, Denmark's, Norway's, Sweden's), by month (a ``Period`` index): Eurostat's harmonised index (prc_hicp_minr) whole, and before its first month FRED's copy of the national index (the OECD's) scaled to it at that month (a quarterly one, ``QUARTERLY_PRICE_INDEXES``, each figure its quarter's, scaled at the harmonised one's first middle month of a quarter).
+    """A euro-area nation's consumer price index read on its own (batch 14.3: France's, Portugal's, Italy's, Spain's, the Netherlands', Finland's, Ireland's, Denmark's, Norway's, Sweden's, Poland's, Czechia's, Hungary's, Romania's), by month (a ``Period`` index): Eurostat's harmonised index (prc_hicp_minr) whole, and before its first month FRED's copy of the national index (the OECD's) scaled to it at that month (a quarterly one, ``QUARTERLY_PRICE_INDEXES``, each figure its quarter's, scaled at the harmonised one's first middle month of a quarter).
 
     FRED's series is asked here whole, not read from its bake as the drawing
     reads it (a stopped series, never asked there), so the check covers the
@@ -2681,7 +2848,7 @@ def euro_price_index(geo: str, national_code: str | None) -> pd.Series:
     harmonised = harmonised.groupby(harmonised.index.to_period("M")).last()
     if national_code is None:
         return harmonised
-    national = fred(national_code).read()
+    national = _clean(_bis_za_whole(bis_data.BIS_PRICES_FLOW, national_code.removeprefix("BIS "))) if national_code.startswith("BIS ") else fred(national_code).read()
     national = national.groupby(national.index.to_period("M")).last()
     first = join = harmonised.index[0]
     if geo in QUARTERLY_PRICE_INDEXES:
@@ -2942,8 +3109,8 @@ def population(nation: str) -> pd.Series:
         return values.set_axis(values.index + pd.DateOffset(months=6))
     if nation == "eu":  # 14.3: the same, of the 27
         return by_middle(_clean(de_data.parse_jsonstat(de_data.eurostat_download("namq_10_pe", geo="EU27_2020"), "THS_PER")) * 1000.0)
-    if nation == "se":  # 14.3: Eurostat's quarters alone
-        return by_middle(_clean(de_data.parse_jsonstat(de_data.eurostat_download("namq_10_pe", geo="SE"), "THS_PER")) * 1000.0)
+    if nation == "se" or nation in CE_ADJECTIVES:  # 14.3: Eurostat's quarters alone
+        return by_middle(_clean(de_data.parse_jsonstat(de_data.eurostat_download("namq_10_pe", geo=nation.upper()), "THS_PER")) * 1000.0)
     if nation == "cdn":
         older = built_in("Canada's estimates", EMBEDDED_CDN_POPULATION_HISTORY).read()
         newer = statcan(STATCAN_CDN_POPULATION_TABLE, STATCAN_CDN_POPULATION_VECTOR, "population").read()

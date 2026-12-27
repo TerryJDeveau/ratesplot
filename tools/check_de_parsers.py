@@ -691,9 +691,10 @@ def check_eurostat() -> None:
           round(gdp_nac.loc["1991"].sum(), 1) == 1_591_610.0 and round(gdp.loc["1991"].sum(), 1) == 1_518_029.1
           and (gdp.loc["1999":"2019"] == gdp_nac.loc["1999":"2019"]).all(), (gdp_nac.loc["1991"].sum(), gdp.loc["1991"].sum()))
     # I25: the harmonised consumer price index (2025 = 100), France's (batch 14.3), an index, not an amount. MCBY: the
-    # convergence-criterion bond yield (9.10, decision 178: Italy's 10-year before 1991-03), a yield in percent.
+    # convergence-criterion bond yield (9.10, decision 178: Italy's 10-year before 1991-03), a yield in percent. IRT_DTD: the day-to-day
+    # rate of the money market (batch 14.3: Poland's and three others', before their own banks' days), in percent too.
     check("the program asks Eurostat for every amount in national currency, never in euros but the European Union's payments (14.3)",
-          {unit for dataset, (_params, unit) in de_data.EUROSTAT_QUERIES.items() if dataset != "bop_eu6_q"} == {"MIO_NAC", "CP_MNAC", "THS_PER", "NR", "I25", "MCBY"}
+          {unit for dataset, (_params, unit) in de_data.EUROSTAT_QUERIES.items() if dataset != "bop_eu6_q"} == {"MIO_NAC", "CP_MNAC", "THS_PER", "NR", "I25", "MCBY", "IRT_DTD"}
           and de_data.EUROSTAT_QUERIES["bop_eu6_q"][1] == "MIO_EUR"
           and all(params.get(de_data.EUROSTAT_UNIT_DIMENSIONS.get(dataset, "unit"), unit) == unit
                   for dataset, (params, unit) in de_data.EUROSTAT_QUERIES.items()))

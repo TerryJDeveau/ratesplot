@@ -43,6 +43,7 @@ import itertools
 import json
 import pickle
 import re
+import struct
 import sys
 import zipfile
 from dataclasses import dataclass, field
@@ -177,6 +178,8 @@ _GROWTH = {  # id -> (start, freq, first, last), FRED's units
     "POPTOTNZA647NWDB": ("1960-01-01", "YS", 2_371_800.0, 5_324_700.0),
     # Iceland's population (batch 14.3).
     "POPTOTISA647NWDB": ("1960-01-01", "YS", 175_600.0, 391_900.0),
+    # Hungary's debt before Eurostat's (the BIS's, billions of forints; batch 14.3), its path aimed to meet Eurostat's at 1995.
+    "QHUGANXDCA": ("1969-10-01", "QS", 69.94, 630_000.0),
 }
 _GROWTH_ENDS = {"INDGDPNQDSMEI": "2023-07-01", "ZAFGDPNQDSMEI": "2023-07-01"}  # the series that have stopped
 # The balance of payments (batch 23, ``ratesplot.payments``): id -> (start, end, first, last, sign), quarterly, FRED's
@@ -269,6 +272,10 @@ class _EuroSynthetic:
     hicp_from: str = "1996-01"  # the harmonised index's first month (Norway's 2000-01)
     ecb_annual: bool = True  # the ECB's year ends asked (its GFS); Norway's none (decision 215)
     levels_by_quarter: bool = False  # its levels' interest from Eurostat's quarters, not its yearly accounts (Sweden's, 14.3)
+    cpi_from: str = "1955-01-01"  # the first month of its national consumer price index
+    years_before_quarters: bool = False  # general government's yearly interest too, before its quarters (Poland's, 14.3)
+    overnight_from: str = ""  # Eurostat's monthly day-to-day rate from this month (``_ce_overnight``), or none (Poland's, 14.3)
+    nothing_to: dict[str, str] = field(default_factory=dict)  # a sector's interest, 0 to this quarter (Romania's local one, 14.3)
 
 
 # The European Union as the ECB codes it, by Eurostat's code of it (batch 14.3); a nation's code is the same in both.
@@ -524,6 +531,89 @@ _EURO = {
         },
         payments_from="1999Q1", months_from="2008-01", mortgage_bands=(), yield_history_path=(5.34, 4.2), convergence_from="2001-01",
     ),
+    # Poland's, Czechia's, Hungary's and Romania's (batch 14.3), beside the euro area: the same shapes, each in its own money. Poland's
+    # and Czechia's 10-year Eurostat's alone; Hungary's yields the ÁKK's by the day, Romania's its central bank's, the 10-year's months
+    # Eurostat's before them (``ce_series``). Interest by the year from 1995 and by the quarter from 1999 in the first three, by the
+    # quarter from 1995 in Romania, its levels' too, the local one 0 to 1999. Hungary's debt by the quarter from 1995, no year ends.
+    "PL": _EuroSynthetic(
+        key="pl", geo="PL", offset=1.5, yield_series="", yield_from="2001-01-01",
+        cpi_series="POLCPIALLMINMEI", cpi_from="1989-01-01", cpi_last="2025-03-01", cpi_path=(6.0, 157.0),
+        sector_shares={"S13": 1.0, "S1311": 0.995, "S1313": 0.05, "S1314": 0.01},
+        eurostat_paths={
+            "gov_10q_ggdebt": ("2000Q1", 268_900, 2_598_000),
+            "gov_10q_ggnfa": ("1999Q1", 5_900, 27_200),
+            "namq_10_gdp": ("1995Q1", 79_100, 1_044_000),
+            "namq_10_pe": ("1995Q1", 38_268, 37_185),
+        },
+        hicp_path=(27.95, 104.3), yearly_interest_path=(19_360, 98_130), gfs_early_path=(164_000, 264_000),
+        payments_paths={
+            ("CA", "CRE"): (77_500, 564_100), ("CA", "DEB"): (91_700, 590_600),
+            ("GS", "CRE"): (71_000, 523_700), ("GS", "DEB"): (77_500, 500_400),
+        },
+        payments_from="2004Q1", months_from="2004-01", mortgage_bands=("I", "F"), currency="PLN",
+        yield_history_path=(10.43, 6.18), convergence_from="2001-01", years_before_quarters=True, overnight_from="1995-01",
+    ),
+    "CZ": _EuroSynthetic(
+        key="cz", geo="CZ", offset=0.0, yield_series="", yield_from="2000-04-01",
+        cpi_series="", cpi_last="", cpi_path=(0.0, 0.0),
+        sector_shares={"S13": 1.0, "S1311": 1.01, "S1313": 0.024, "S1314": 0.001},
+        eurostat_paths={
+            "gov_10q_ggdebt": ("2000Q1", 348_800, 3_842_000),
+            "gov_10q_ggnfa": ("1999Q1", 4_930, 30_470),
+            "namq_10_gdp": ("1995Q1", 354_000, 2_288_000),
+            "namq_10_pe": ("1995Q1", 10_332, 10_910),
+        },
+        hicp_path=(36.71, 102.1), yearly_interest_path=(15_900, 111_500), gfs_early_path=(216_600, 340_500),
+        payments_paths={
+            ("CA", "CRE"): (122_900, 1_678_600), ("CA", "DEB"): (111_800, 1_746_000),
+            ("GS", "CRE"): (117_300, 1_509_400), ("GS", "DEB"): (107_000, 1_404_100),
+        },
+        payments_from="1993Q1", months_from="2004-01", mortgage_bands=("I", "O", "P", "F"), currency="CZK",
+        yield_history_path=(6.34, 5.24), convergence_from="2000-04", years_before_quarters=True, overnight_from="1993-01",
+    ),
+    "HU": _EuroSynthetic(
+        key="hu", geo="HU", offset=2.5, yield_series="", yield_from="1997-02-28",
+        cpi_series="HUNCPIALLMINMEI", cpi_from="1980-01-01", cpi_last="2025-04-01", cpi_path=(2.975, 171.9),
+        sector_shares={"S13": 1.0, "S1311": 1.007, "S1313": 0.0065, "S1314": 0.001},
+        eurostat_paths={
+            "gov_10q_ggdebt": ("1995Q1", 4_395_000, 67_864_000),
+            "gov_10q_ggnfa": ("1999Q1", 194_500, 845_700),
+            "namq_10_gdp": ("1995Q1", 1_262_000, 23_546_000),
+            "namq_10_pe": ("1995Q1", 10_334, 9_456),
+        },
+        hicp_path=(16.85, 103.0), yearly_interest_path=(510_600, 3_306_600), gfs_early_path=(1.0, 1.0),
+        payments_paths={
+            ("CA", "CRE"): (475_100, 18_782_000), ("CA", "DEB"): (616_700, 18_903_000),
+            ("GS", "CRE"): (423_600, 16_310_000), ("GS", "DEB"): (508_500, 15_547_000),
+        },
+        payments_from="1995Q1", months_from="2008-01", mortgage_bands=("I", "O", "P", "F"), currency="HUF", ecb_annual=False,
+        years_before_quarters=True, overnight_from="1993-01",
+        daily_yields={
+            f"BENCHMARK.{tenor}": (years, "2020-05-20" if tenor == "20Y" else "2002-01-03", ()) for tenor, years in (
+                ("3M", 0.25), ("6M", 0.5), ("12M", 1), ("3Y", 3), ("5Y", 5), ("10Y", 10), ("20Y", 20))
+        },
+        daily_source="akk",
+    ),
+    "RO": _EuroSynthetic(
+        key="ro", geo="RO", offset=2.5, yield_series="", yield_from="2005-04-01",
+        cpi_series="", cpi_last="", cpi_path=(0.0, 0.0),
+        sector_shares={"S13": 1.0, "S1311": 1.011, "S1313": 0.026, "S1314": 0.001},
+        eurostat_paths={
+            "gov_10q_ggdebt": ("2000Q1", 13_510, 1_196_000),
+            "gov_10q_ggnfa": ("1995Q1", 35, 16_280),
+            "namq_10_gdp": ("1995Q1", 1_461, 587_400),
+            "namq_10_pe": ("1995Q1", 22_712, 19_041),
+        },
+        hicp_path=(1.69, 110.5), yearly_interest_path=(170, 60_000), gfs_early_path=(503, 12_500),
+        payments_paths={
+            ("CA", "CRE"): (2_908, 209_600), ("CA", "DEB"): (3_310, 249_900),
+            ("GS", "CRE"): (2_618, 183_600), ("GS", "DEB"): (3_100, 209_500),
+        },
+        payments_from="1999Q1", months_from="2007-01", mortgage_bands=("I", "F"), currency="RON", levels_by_quarter=True,
+        yield_history_path=(6.75, 6.42), convergence_from="2005-04", overnight_from="1999-02", nothing_to={"S1313": "1999-Q4"},
+        daily_yields={f"TSFZ_{tenor}": (years, "2011-01-10", ()) for tenor, years in (("6M", 0.5), ("12M", 1), ("3Y", 3), ("5Y", 5), ("10Y", 10))},
+        daily_source="bnr",
+    ),
 }
 # Each nation's FRED series, by code.
 _EURO_YIELDS = {euro.yield_series: euro for euro in _EURO.values() if euro.yield_series}
@@ -539,6 +629,9 @@ _BDE_YIELDS = {code: (euro, term) for euro in _EURO.values() if euro.daily_sourc
 # Each daily yield of the Riksbank's (Sweden's, 14.3), by series, as BPstat's.
 _RIKSBANK_YIELDS = {code: (euro, term) for euro in _EURO.values() if euro.daily_source == "riksbank"
                     for code, term in euro.daily_yields.items()}
+# Hungary's and Romania's (14.3), by their baked files' names, as BPstat's.
+_CE_YIELDS = {code: (euro, term) for euro in _EURO.values() if euro.daily_source in ("akk", "bnr")
+              for code, term in euro.daily_yields.items()}
 _EURO_CPIS = {euro.cpi_series: euro for euro in _EURO.values() if euro.cpi_series}
 
 # Every FRED series ``fred`` answers.
@@ -629,10 +722,10 @@ def fred(series_id: str) -> pd.DataFrame:
         dates = pd.date_range("1955-01-01", "2026-08-01", freq="MS")
         values = _ch_yield(10, dates)
     elif series_id in _EURO_CPIS:
-        # A euro-area nation's national consumer price index (batch 14.3's third stage), 2015 = 100, from 1955-01 to its
-        # stop, as many decimals as FRED gives it.
+        # A euro-area nation's national consumer price index (batch 14.3's third stage), 2015 = 100, from 1955-01, or its
+        # own first month, to its stop, as many decimals as FRED gives it.
         euro = _EURO_CPIS[series_id]
-        dates = pd.date_range("1955-01-01", euro.cpi_last, freq="MS")
+        dates = pd.date_range(euro.cpi_from, euro.cpi_last, freq="MS")
         values = _growth(dates, *euro.cpi_path, series_id)
     elif series_id in _GROWTH:
         start, freq, first, last = _GROWTH[series_id]
@@ -1180,7 +1273,11 @@ _ECB_SERIES = (
         *(("MIR", f"M.{geo}.B.A2C.{band}.R.A.2250.{euro.currency}.N", "PCPA") for band in euro.mortgage_bands),
         *((("GFS", f"A.N.{_ECB_AREAS.get(geo, geo)}.W0.S13.S1.C.L.LE.GD.T._Z.XDC._T.F.V.N._T", "XDC"),) if euro.ecb_annual else ()),
     )),
+    # The euro's reference rates (batch 14.3, ``fx.ECB_RATES_READ``), each in the unit of its currency.
+    *(("EXR", f"D.{currency}.EUR.SP00.A", currency) for currency in ("PLN", "CZK", "HUF", "RON", "USD")),
 )
+# Each one's first and last value, 1999-01-04 to 2026-09-30.
+_ECB_RATES = {"PLN": (4.07, 4.42), "CZK": (35.1, 24.5), "HUF": (251.5, 365.6), "RON": (1.31, 5.35), "USD": (1.179, 1.07)}
 
 
 def ecb_together(url: str) -> bytes:
@@ -1221,6 +1318,9 @@ def ecb(url: str) -> bytes:
         days = pd.bdate_range(first, last)
         path = np.round(_anchors(_SHORT, days) - 1.1 + _noise("ecb" + flow, len(days), 0.01) - (0.085 if flow == "EST" else 0.0), 3)
         periods, values, unit = [f"{day:%Y-%m-%d}" for day in days], list(path), "PC"
+    elif flow == "EXR":
+        days, unit = pd.bdate_range("1999-01-04", "2026-09-30"), key.split(".")[1]
+        periods, values = [f"{day:%Y-%m-%d}" for day in days], list(np.round(_growth(days, *_ECB_RATES[unit], key), 4))
     elif flow == "MIR":
         months = pd.date_range("2000-01-31", "2026-08-31", freq="ME")
         band = {"F": 1, "I": 3, "O": 10, "P": 20}[key.split(".")[4]]  # F: the variable rate (Portugal's 14.3, Germany's and France's 9.8)
@@ -1392,6 +1492,9 @@ _EUROSTAT_SERIES = {
     # Italy's 10-year before the OECD's (decision 178), Finland's whole (210); a tree whose de_data has no such query
     # skips it.
     **{f"irt_lt_mcby_m.{geo}": ("irt_lt_mcby_m", {}, geo) for geo, euro in _EURO.items() if euro.yield_history_path},
+    # General government's yearly interest before its quarters, and the day-to-day rate by the month (Poland's and the three after it, 14.3).
+    **{f"gov_10a_main.{geo}.S13": ("gov_10a_main", {"sector": "S13"}, geo) for geo, euro in _EURO.items() if euro.years_before_quarters},
+    **{f"irt_st_m.{geo}": ("irt_st_m", {}, geo) for geo, euro in _EURO.items() if euro.overnight_from},
     "prc_hicp_minr.EA": ("prc_hicp_minr", {}, "EA"),  # the euro area's prices (54.54), the bake's alone
 }
 # Switzerland's (batch 14.3), baked apart, a tree before it reading none: each dataset's first quarter, first and last figure in
@@ -1483,6 +1586,13 @@ def eurostat(url: str, params: tuple) -> bytes:
             level = dict(zip(times, np.round(_growth(months.to_timestamp(), *euro.yield_history_path, f"{euro.key}_mcby"), 3)))
             dims = [("freq", ["M"]), ("int_rt", ["MCBY"]), ("geo", [geo]), ("time", times)]
             return _jsonstat("EMU convergence criterion series", dims, lambda c: level[c["time"]])
+        if dataset == "irt_st_m" and euro.overnight_from:
+            # The money market's day-to-day rate (batch 14.3): monthly averages, its measure in int_rt.
+            months = pd.period_range(euro.overnight_from, "2026-09", freq="M")
+            times = [f"{month.year}-{month.month:02d}" for month in months]
+            level = dict(zip(times, np.round(_ce_overnight(geo, months.to_timestamp() + pd.Timedelta(days=14)), 2)))
+            dims = [("freq", ["M"]), ("int_rt", ["IRT_DTD"]), ("geo", [geo]), ("time", times)]
+            return _jsonstat("Money market interest rates", dims, lambda c: level[c["time"]])
         if dataset == "prc_hicp_minr":
             months = pd.period_range(euro.hicp_from, "2026-09", freq="M")
             times = [f"{month.year}-{month.month:02d}" for month in months]
@@ -1501,7 +1611,8 @@ def eurostat(url: str, params: tuple) -> bytes:
         total = path(f"{euro.key}_{dataset}", times, low, high)
         if dataset.startswith("gov_10q"):
             dims = [*common[:2], ("sector", list(shares)), *common[2:], ("time", times)]
-            return _jsonstat(dataset, dims, lambda c: total[c["time"]] * shares[c["sector"]])
+            nothing = euro.nothing_to if dataset == "gov_10q_ggnfa" else {}
+            return _jsonstat(dataset, dims, lambda c: 0.0 if c["time"] <= nothing.get(c["sector"], "") else total[c["time"]] * shares[c["sector"]])
         return _jsonstat(dataset, [*common, ("time", times)], lambda c: total[c["time"]])
     if dataset == "gov_10q_ggdebt":
         times = quarters("2000Q1", "2026Q1")
@@ -1706,6 +1817,11 @@ _IMF_SERIES = {
     "CHE.NGDP.A": ("1980", "2031", 207e9, 1_010e9),
     "SWE.NGDP.A": ("1980", "2031", 593e9, 8_400e9),  # Sweden's (batch 14.3), the same
     "ISL.GGXWDG.A": ("1982", "2031", 11.6e9, 3_300e9), "ISL.NGDP.A": ("1980", "2031", 16.9e9, 6_900e9),  # Iceland's (batch 14.3): its debt too
+    # Poland's, Hungary's and Romania's (batch 14.3), the same, each path aimed to come near Eurostat's in 1995; and the four's monthly mean
+    # exchange rates, in units of today's money per US dollar, aimed to come near the ECB's in 1999. The bake keeps them to 1994 and 1998.
+    "POL.NGDP.A": ("1980", "2031", 30e9, 48e12), "HUN.NGDP.A": ("1980", "2031", 752e9, 530e12), "ROU.NGDP.A": ("1980", "2031", 83e6, 250e12),
+    "POL.XDC_USD.PA_RT.M": ("1957-01", "2026-09", 0.0004, 1_370.0), "CZE.XDC_USD.PA_RT.M": ("1993-01", "2026-09", 28.9, 34.0),
+    "HUN.XDC_USD.PA_RT.M": ("1968-01", "2026-09", 60.0, 680.0), "ROU.XDC_USD.PA_RT.M": ("1957-01", "2026-09", 0.0006, 150.0),
     "CHE.S1311.BS.F3_L_SP.XDC.A": ("1990", "2025", 12e9, 80e9), "CHE.S1311.BS.F4_L_SP.XDC.A": ("1990", "2025", 24e9, 19e9),
     "CHE.S1312MIXED.BS.F3_L_SP.XDC.A": ("1990", "2025", 9e9, 31e9), "CHE.S1312MIXED.BS.F4_L_SP.XDC.A": ("1990", "2025", 19e9, 24e9),
     "CHE.S1313MIXED.BS.F3_L_SP.XDC.A": ("1990", "2025", 4e9, 9e9), "CHE.S1313MIXED.BS.F4_L_SP.XDC.A": ("1990", "2025", 29e9, 44e9),
@@ -1757,6 +1873,7 @@ _IMF_DIMENSIONS = {
     "GDD": ("COUNTRY", "INDICATOR", "FREQUENCY"),
     "MFS_IR": ("COUNTRY", "INDICATOR", "FREQUENCY"),
     "QGFS": ("COUNTRY", "ACCOUNTS", "SECTOR", "INDICATOR", "FREQUENCY"),
+    "ER": ("COUNTRY", "INDICATOR", "TYPE_OF_TRANSFORMATION", "FREQUENCY"),
 }
 
 
@@ -1779,7 +1896,7 @@ def _imf_rate(key: str, periods: pd.PeriodIndex) -> np.ndarray:
 
 
 def imf_series(url: str) -> bytes:
-    """The IMF's SDMX answer for South Korea's, India's, China's, Mexico's, South Africa's, Brazil's, Switzerland's, Sweden's, New Zealand's or Iceland's series asked (``imf_data.parse_imf_series``, ``parse_imf_monthly``), whole whatever year is asked from: a ``Series`` a key, its dimensions in its attributes."""
+    """The IMF's SDMX answer for South Korea's, India's, China's, Mexico's, South Africa's, Brazil's, Switzerland's, Sweden's, New Zealand's, Iceland's, Poland's, Czechia's, Hungary's or Romania's series asked (``imf_data.parse_imf_series``, ``parse_imf_monthly``), whole whatever year is asked from: a ``Series`` a key, its dimensions in its attributes."""
     flow, asked = url.split("/data/", 1)[1].split(",", 1)[1].split("/", 1)
     series = []
     for codes in itertools.product(*(part.split("+") for part in asked.split("."))):
@@ -1957,6 +2074,8 @@ def synth(key: tuple):
         return _response(bis_nz())
     if "stats.bis.org/api/v1/data/WS_CBPOL/D.IS/" in url:
         return _response(bis_is())
+    if (asked := re.search(r"stats\.bis\.org/api/v1/data/WS_CBPOL/D\.(PL|CZ|HU|RO)/", url)) is not None:  # their prices, and their offices, no drawing asks for
+        return _response(bis_ce(asked[1]))
     if "stats.bis.org/api/v1/data/WS_LONG_CPI/M.IS.628/" in url:
         return _response(bis_is_prices())
     if "stats.bis.org/api/v1/data/WS_LONG_CPI/M.ZA.628/" in url:
@@ -2205,6 +2324,165 @@ def riksbank(url: str) -> bytes:
         blank = values.index[0] - pd.offsets.BDay(1)
         rows.insert(0, {"date": f"{blank:%Y-%m-%d}", "value": 0.0})
     return json.dumps(rows).encode()
+
+
+# Poland's, Czechia's, Hungary's and Romania's (batch 14.3, ``ratesplot.ce_data``): their policy and overnight rates on one path each, the
+# U.S. short rate's with this much on it while their inflation came down; the first day of each policy rate.
+_CE_OVER = {
+    "PL": [("1993-01-16", 30.0), ("1995-01-01", 21.0), ("1998-02-25", 17.0), ("2001-06-01", 11.0), ("2005-01-24", 2.0), ("2010-01-01", 1.5)],
+    "CZ": [("1993-01-01", 3.6), ("1997-04-30", 6.0), ("1997-05-15", 65.0), ("1997-07-01", 12.0), ("2002-01-02", 1.5), ("2010-01-01", 0.0)],
+    "HU": [("1987-01-02", 3.5), ("1993-01-01", 10.0), ("1995-06-01", 22.0), ("2002-01-02", 7.0), ("2010-01-01", 5.0), ("2020-01-01", 1.0), ("2026-09-30", 2.0)],
+    "RO": [("1999-02-01", 94.0), ("1999-04-15", 109.0), ("1999-09-01", 40.0), ("2003-01-06", 18.0), ("2006-01-01", 4.0), ("2015-01-01", 2.0)],
+}
+_CE_POLICY_FROM = {"PL": "1993-01-16", "CZ": "1995-12-08", "HU": "1987-01-02", "RO": "2003-01-06"}
+
+
+def _ce_overnight(geo: str, days: pd.DatetimeIndex) -> np.ndarray:
+    """The path of one of the four nations' overnight rates on ``days``."""
+    return _anchors(_SHORT, days) + _anchors(_CE_OVER[geo], days)
+
+
+def bis_ce(geo: str) -> bytes:
+    """The BIS's CSV answer for one of the four's policy rates, every calendar day from its first, NaN on weekends, whole whatever days are asked: in quarter points, never under 0.05; Poland's 3 points higher to 1998-02-25, the Lombard rate."""
+    days = pd.date_range(_CE_POLICY_FROM[geo], "2026-09-30", freq="D")
+    values = np.maximum(_quarter_points(_ce_overnight(geo, days)), 0.05) + np.where((geo == "PL") & (days <= "1998-02-25"), 3.0, 0.0)
+    lines = ["FREQ,REF_AREA,TIME_PERIOD,OBS_VALUE"]
+    lines += [f"D,{geo},{day:%Y-%m-%d},{'NaN' if day.dayofweek >= 5 else f'{value:g}'}" for day, value in zip(days, values)]
+    return ("\r\n".join(lines) + "\r\n").encode("utf-8")
+
+
+def bis_ce_prices(geo: str) -> bytes:
+    """The BIS's CSV answer for Czechia's or Romania's consumer prices, the index, monthly from 1990-01 or 1990-10: for the bake alone, no drawing asking for it."""
+    first, *ends = {"CZ": ("1990-01-01", 20.96, 171.2), "RO": ("1990-10-01", 0.028171, 210.9)}[geo]
+    months = pd.date_range(first, "2026-09-01", freq="MS")
+    lines = ["FREQ,REF_AREA,UNIT_MEASURE,TIME_PERIOD,OBS_VALUE"]
+    lines += [f"M,{geo},628,{month:%Y-%m},{value:.8f}" for month, value in zip(months, _growth(months, *ends, f"M.{geo}.628"))]
+    return ("\r\n".join(lines) + "\r\n").encode("utf-8")
+
+
+# The four's own offices, for the bake alone: each overnight rate's nation and first day, and the days of it that its office writes in its own
+# way: two for which Narodowy Bank Polski gives the rate of the day before, as text with a star; two without a deal, in Czechia and in Romania.
+_CE_OVERNIGHT = {"POLONIA": ("PL", "2005-01-24"), "CZEONIA": ("CZ", "2002-01-02"), "HUFONIA": ("HU", "2002-01-02"), "PMZ_RT": ("RO", "2005-01-03")}
+_POLONIA_STARRED = ("2008-10-16", "2009-03-12")
+_CE_NO_DEAL = {"CZEONIA": ("2019-01-03", "2020-01-07"), "PMZ_RT": ("2012-05-02", "2026-09-22")}
+_CE_LAST = "2026-09-30"
+
+
+@functools.cache
+def ce_series(code: str) -> pd.Series:
+    """One of the four nations' own offices' series, whole, by its baked file's name: an overnight rate; a yield by the day, as ``bde_series``'; Hungary's at the month ends ("en0904.10Y"), 1997-02 to 2001-12, the 10-year from 1999-01."""
+    if code in _CE_YIELDS:
+        euro, (years, first, _gaps) = _CE_YIELDS[code]
+        dates = pd.bdate_range(first, _CE_LAST)
+        if euro.daily_source == "akk":
+            dates = dates.drop(pd.Timestamp("2021-12-31"))  # between the ended workbook's last day and the renewed one's first
+        return pd.Series(_yield_path(code, dates, years, euro.offset), index=dates)
+    if code.startswith("en0904."):
+        euro, (years, _first, _gaps) = _CE_YIELDS[code.replace("en0904", "BENCHMARK")]
+        ends = pd.date_range("1999-01-31" if years == 10 else "1997-02-28", "2001-12-31", freq="ME")
+        return pd.Series(np.round(_yield_path(code, ends, years, euro.offset) + 4.5, 4), index=ends)
+    geo, first = _CE_OVERNIGHT[code]
+    days = pd.bdate_range(first, _CE_LAST)
+    values = pd.Series(np.round(_ce_overnight(geo, days) + _noise(code, len(days), 0.01), 2), index=days)
+    if code == "POLONIA":
+        for day in _POLONIA_STARRED:
+            values[day] = values.loc[:day].iloc[-2]
+    return values.drop(pd.DatetimeIndex(_CE_NO_DEAL.get(code, ())))
+
+
+def _xls(sheets: dict[str, list[list]]) -> bytes:
+    """An old Excel workbook (``.xls``, a BIFF5 stream as ``xlrd`` reads one): each sheet's rows by its name, a cell a number, a day (a Timestamp, in a date's format), text, or None for an empty one."""
+    def record(kind: int, content: bytes = b"") -> bytes:
+        return struct.pack("<HH", kind, len(content)) + content
+
+    def begins(what: int) -> bytes:
+        return record(0x0809, struct.pack("<HHHH", 0x0500, what, 0, 1996))
+
+    def cell(row: int, column: int, value) -> bytes:
+        if value is None:
+            return b""
+        if isinstance(value, str):
+            text = value.encode("cp1252")
+            return record(0x0204, struct.pack("<HHHH", row, column, 0, len(text)) + text)
+        dated = isinstance(value, pd.Timestamp)
+        return record(0x0203, struct.pack("<HHHd", row, column, int(dated), (value - pd.Timestamp("1899-12-30")).days if dated else float(value)))
+
+    parts = [begins(0x0010) + b"".join(cell(at, column, value) for at, row in enumerate(rows) for column, value in enumerate(row)) + record(0x000A) for rows in sheets.values()]
+    # Its code page, its days from 1900, its two formats of a cell: a number's and a day's (14, Excel's own).
+    head = begins(0x0005) + record(0x0042, struct.pack("<H", 1252)) + record(0x0022, struct.pack("<H", 0)) + b"".join(record(0x00E0, struct.pack("<HH12x", 0, form)) for form in (0, 14))
+    names = [name.encode("cp1252") for name in sheets]
+    at = len(head) + sum(4 + 7 + len(name) for name in names) + 4
+    listed = b""
+    for name, part in zip(names, parts):
+        listed += record(0x0085, struct.pack("<IHB", at, 0, len(name)) + name)
+        at += len(part)
+    return head + listed + record(0x000A) + b"".join(parts)
+
+
+def _xlsx(rows) -> bytes:
+    """A workbook of one sheet of ``rows``."""
+    import openpyxl
+
+    book = openpyxl.Workbook(write_only=True)
+    sheet = book.create_sheet("sheet1")
+    for row in rows:
+        sheet.append(row)
+    kept = io.BytesIO()
+    book.save(kept)
+    return kept.getvalue()
+
+
+@functools.cache
+def ce_office(url: str) -> bytes:
+    """An answer of one of the four nations' own offices (``ce_data``), as each gives it: Narodowy Bank Polski's workbook of fractions, two days of it text with a star; a year of the Czech National Bank's text; the ÁKK's workbooks, its 15-year among their terms, the one renewed from 2022 and the ended one; the Magyar Nemzeti Bank's old workbooks, a day of HUFONIA in two sheets and one as text; the National Bank of Romania's tables from the day asked, the newest first, a dash for a day without a deal, a yield as its bid and its ask."""
+    if "static.nbp.pl" in url:
+        starred = pd.DatetimeIndex(_POLONIA_STARRED)
+        return _xlsx([["Data wyliczenia", "Stawka", "Wolumen"], *([day.to_pydatetime(), f"{value:.2f}%*".replace(".", ",") if day in starred else round(value / 100, 6), 1000.0]
+                                                                   for day, value in ce_series("POLONIA").items())])
+    if "www.cnb.cz" in url:
+        year = int(url.split("calendarYear=")[1])
+        held = ce_series("CZEONIA")
+        days = pd.bdate_range("2002-01-02", _CE_LAST)
+        lines = [f"{day:%d %b %Y}|{'500|' + format(held[day], '.2f') if day in held.index else '0|'}" for day in days[days.year == year]]
+        return "\n".join(["Date|Volume (CZK mio)|Rate", *lines, ""]).encode("utf-8-sig")
+    if "documents.akk.hu" in url:
+        ended = url.endswith("BENCHMARK_2021.xlsx")
+        terms = {tenor: ce_series(f"BENCHMARK.{tenor}") for tenor in ("3M", "6M", "12M", "3Y", "5Y", "10Y", "20Y")}
+        terms = {tenor: values.loc[:"2021-12-30"] if ended else values.loc["2022-01-03":] for tenor, values in terms.items()} | {"15Y": terms["10Y"].loc["2026-09-01":]}
+        return _xlsx([["Date", "Settle Date", "Tenor", "Name", "Isin", "Maturity Date", "Yield"],
+                      *([day.to_pydatetime(), day.to_pydatetime(), tenor, "2030/A", "HU0000", day.to_pydatetime(), value] for tenor, values in terms.items() for day, value in values.items())])
+    if url.endswith("hufonia.xls"):
+        values = ce_series("HUFONIA")
+        sheets = {f"{year}": [["Date", "HUFONIA"] if year < 2020 else ["dátum", "átlag"], *([day, value] for day, value in values[values.index.year == year].items())] for year in range(2002, 2027)}
+        sheets["2010"].append([pd.Timestamp("2011-01-03"), values["2011-01-03"]])
+        sheets["2023"] = [[day, f"{value}" if day == pd.Timestamp("2023-04-26") else value] for day, value in sheets["2023"]]
+        return _xls({"info": [["HUFONIA"]], **sheets})
+    if url.endswith("en0904_benchmark.xls"):
+        terms = {"3-month": "3M", "6-month": "6M", "1-year": "12M", "3-year": "3Y", "5-year": "5Y", "10-year": "10Y"}
+        months = pd.date_range("1997-02-28", "2002-03-31", freq="ME")  # three months more than are kept
+        held = {term: ce_series(f"en0904.{tenor}").reindex(months) for term, tenor in terms.items()}
+        for term in held:
+            held[term].loc["2002-01-01":] = 9.0
+        rows = [["Benchmark yields"], [], [None] * 6 + ["percent"], ["End of the month", *terms]]
+        for month in months:
+            if month.month == 1:
+                rows.append([])  # between two years
+            rows.append([f"{month:%B %Y}" if month.month == 1 or month == months[0] else f"{month:%B}", *(None if np.isnan(values[month]) else values[month] for values in held.values())])
+        return _xls({"benchmark": [*rows, [], ["Source: ÁKK"]]})
+    table, first = re.search(r"cid=(\d+)&dfrom=([\d-]*)&", url).groups()
+    first = pd.Timestamp("2000-01-01") if not first else pd.to_datetime(first, format="%d-%m-%Y")
+    if table == "606":
+        held = ce_series("PMZ_RT")
+        days = pd.bdate_range(held.index[0], _CE_LAST)
+        names, units, codes = ["Data", "Tranzactii - volum", "Tranzactii - rata dobanzii"], ["", "(mil. lei)", "(% p.a.)"], ["", "PMZ_VT", "PMZ_RT"]
+        body = {day: ["500.0", f"{held[day]:.2f}"] if day in held.index else ["-", "-"] for day in days}
+    else:
+        tenors = ("6M", "12M", "3Y", "5Y", "10Y")
+        held = {tenor: ce_series(f"TSFZ_{tenor}") for tenor in tenors}
+        names, units, codes = ["Data", *(f"TS {side} {tenor}" for side in ("Bid", "Ask") for tenor in tenors)], ["", *["(%)"] * 10], ["", *(f"TSFZ_{tenor}{side}" for side in ("BID", "ASK") for tenor in tenors)]
+        body = {day: [f"{held[tenor][day] + apart:.2f}" for apart in (0.05, -0.05) for tenor in tenors] for day in held["10Y"].index}
+    rows = [["Nume clasa statistica:", "a table"], ["Nota:"], [""], names, units, codes, *([f"{day:%Y-%m-%d}", *cells] for day, cells in reversed(body.items()) if day >= first)]
+    return ("\n".join(";".join(f'"{cell}"' for cell in row) for row in rows) + "\n").encode("utf-8-sig")
 
 
 # Switzerland's (batch 14.3, ``ratesplot.snb_data``, ``ch_data``): its policy rate by the BIS, and the Swiss National Bank's cubes
@@ -2887,6 +3165,33 @@ def install_synthetic_bake(folder: Path) -> bool:
         key, last = importlib.import_module("ratesplot.euro_data").SWEDEN.older_gdp
         address = f"https://api.imf.org/external/sdmx/2.1/data/{imf_data.IMF_OUTLOOK_FLOW}/{key}"
         bake(imf_data.IMF_BAKED_SOURCE, key, imf_data.parse_imf_series(imf_series(address), imf_data.IMF_OUTLOOK_FLOW)[key].loc[:last])
+    # Poland's, Czechia's, Hungary's and Romania's (batch 14.3; a tree before them reads no such file), the years and months its bake leaves
+    # out left out.
+    try:
+        ce_data = importlib.import_module("ratesplot.ce_data")
+    except ModuleNotFoundError:
+        ce_data = None
+    if ce_data is not None:
+        for source, codes in (
+            (ce_data.NBP_BAKED_SOURCE, (ce_data.POLONIA,)), (ce_data.CNB_BAKED_SOURCE, (ce_data.CZEONIA,)), (ce_data.AKK_BAKED_SOURCE, ce_data.AKK_YIELD_SERIES.values()),
+            (ce_data.MNB_BAKED_SOURCE, (ce_data.HUFONIA, *ce_data.MONTH_END_SERIES.values())), (ce_data.BNR_BAKED_SOURCE, (ce_data.INTERBANK, *ce_data.BNR_YIELD_SERIES.values())),
+        ):
+            for code in codes:
+                bake(source, code, ce_series(code))
+        for key in ce_data.POLICY_KEYS.values():
+            bake(bis_data.BIS_BAKED_SOURCE, bis_data.bis_code(key), bis_data.parse_bis_csv(bis_ce(key.split(".")[1]).decode("utf-8"), key))
+        euro_data, fx = (importlib.import_module(f"ratesplot.{name}") for name in ("euro_data", "fx"))
+        address = "https://api.imf.org/external/sdmx/2.1/data/{}/{}"
+        for nation in (euro_data.POLAND, euro_data.CZECHIA, euro_data.HUNGARY, euro_data.ROMANIA):
+            if nation.bis_cpi_history is not None:
+                bake(bis_data.BIS_BAKED_SOURCE, bis_data.bis_code(nation.bis_cpi_history, bis_data.BIS_PRICES_FLOW),
+                     bis_data.parse_bis_csv(bis_ce_prices(nation.geo).decode("utf-8"), nation.bis_cpi_history, bis_data.BIS_PRICES_FLOW))
+            if nation.older_gdp is not None:
+                key, last = nation.older_gdp
+                bake(imf_data.IMF_BAKED_SOURCE, key, imf_data.parse_imf_series(imf_series(address.format(imf_data.IMF_OUTLOOK_FLOW, key)), imf_data.IMF_OUTLOOK_FLOW)[key].loc[:last])
+        for key in fx.IMF_RATES_READ.values():
+            flow = imf_data.IMF_EXCHANGE_RATES_FLOW
+            bake(imf_data.IMF_BAKED_SOURCE, key, imf_data.parse_imf_series(imf_series(address.format(flow, key)), flow)[key].loc[: fx.IMF_RATES_TO])
     # Switzerland's (batch 14.3; a tree before it reads no such file).
     try:
         ch_data, snb_data = (importlib.import_module(f"ratesplot.{name}") for name in ("ch_data", "snb_data"))
