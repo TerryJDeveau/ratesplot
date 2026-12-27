@@ -19,7 +19,6 @@ the command lines' last record (``--cli-before``, a file of it; none: recorded, 
 from __future__ import annotations
 
 import argparse
-import collections
 import os
 import re
 import subprocess
@@ -27,8 +26,10 @@ import sys
 import time
 from pathlib import Path
 
+import regress_charts  # how it counts its verdicts
+
 ROOT = Path(__file__).resolve().parents[1]
-SMALL = "units de_parsers wait requests projections last_good baked coverage ecb none_drawn land right_axis metals real_fx ratios formats".split()
+SMALL = "pairing units de_parsers wait requests projections last_good baked coverage ecb none_drawn land right_axis metals real_fx ratios formats".split()
 DRAWN, PAGE, PAGE_CHARTS, WINDOW, REAL, MADE_UP, TRIPS, LABELS, SETTINGS = 4, 6, 4, 8, 8, 6, 3, 4, 3  # parts of each
 
 
@@ -59,11 +60,11 @@ def jobs(log: Path, main: str, cli_before: Path | None, cache: Path, against: Pa
     for i in range(1, MADE_UP + 1) if against is None else ():
         found.append((f"main_synth_{i}", 1, f"synth_{i}",
                       ["regress_charts.py", f"{log}/main_synth_after", "--commit", main, "--synthetic", "--cache",
-                       f"{log}/synth_main_cache_{i}", "--compare", f"{log}/synth_after", "--part", f"{i}/{MADE_UP}"]))
+                       f"{log}/synth_main_cache_{i}", "--compare", f"{log}/synth_after", "--as-earlier", "--part", f"{i}/{MADE_UP}"]))
     for i in range(1, REAL + 1) if against is None else ():
         found.append((f"main_regress_{i}", 1, f"regress_{i}",
                       ["regress_charts.py", f"{log}/main_after", "--commit", main, "--cache", str(cache), "--compare",
-                       f"{log}/after", "--part", f"{i}/{REAL}"]))
+                       f"{log}/after", "--as-earlier", "--part", f"{i}/{REAL}"]))
     found += [(f"web_charts_{i}", 1, None, ["verify_web.py", "--only", "charts", "--cache", str(cache), "--part", f"{i}/{PAGE_CHARTS}"])
               for i in range(1, PAGE_CHARTS + 1)]
     found.append(("cli", 1, None, ["verify_cli.py", f"{log}/cli_after.txt", *(["--compare", str(cli_before)] if cli_before else [])]))
@@ -124,9 +125,11 @@ def main() -> int:
         time.sleep(0.5)
     print(f"all ended in {time.time() - start:.0f} s; exit codes not 0: {({n: c for n, c in ended.items() if c}) or 'none'}")
     for which in ("main_regress", "main_synth") if args.against is None else ("regress", "synth"):
-        counts = collections.Counter(re.findall(r"chart_\d+\.png:([A-Z]+)", "".join(
-            path.read_text(encoding="utf-8", errors="replace") for path in log.glob(f"{which}_[0-9].log"))))
-        print(f"{which}: {dict(counts)}")
+        found = re.findall(r"chart_\d+\.png:[A-Z]+(?:\(moved)?", "".join(
+            path.read_text(encoding="utf-8", errors="replace") for path in log.glob(f"{which}_[0-9].log")))
+        print(f"{which}: {regress_charts.summed(found)}")
+    if (log / "cli.log").exists():
+        print("cli:", *(log / "cli.log").read_text(encoding="utf-8", errors="replace").splitlines()[-1:])
     return 1 if any(ended.values()) else 0
 
 
