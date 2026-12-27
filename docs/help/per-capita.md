@@ -27,6 +27,7 @@ Per capita can't be combined with [As % of GDP](?help=percent-of-gdp): a curve i
 - **Sweden, 1993 on.** Eurostat's quarterly figures, each quarter's dated by its middle: 10.71 million in 2026-Q3. ⚠ Sweden's GDP begins in 1980, but per person in 1993.
 - **New Zealand, 1960 on.** The World Bank's midyear estimates on FRED ([POPTOTNZA647NWDB](https://fred.stlouisfed.org/series/POPTOTNZA647NWDB)): 5.32 million in 2025.
 - **Iceland, 1960 on.** The World Bank's midyear estimates on FRED ([POPTOTISA647NWDB](https://fred.stlouisfed.org/series/POPTOTISA647NWDB)): 391,900 in 2025.
+- **The European Union, 1995 on.** Eurostat's quarterly figures for the 27 members together, each quarter's dated by its middle: 452.7 million in 2026-Q3.
 
 ## How the program keeps these figures
 

@@ -65,6 +65,7 @@ Seasonal adjustment takes out the swings that come back each year at the same ti
 - **Sweden, seasonally adjusted:** none is published with the harmonised index, so with Seas. adj. ticked Sweden's chart draws its index not seasonally adjusted, as France's does.
 - **New Zealand, unadjusted, from 1925-Q3.** Statistics New Zealand's consumer price index, all items, 2017-Q2 = 100, as the IMF carries it ([NZL.CPI._T.IX.Q](https://api.imf.org/external/sdmx/2.1/data/IMF.STA,CPI/NZL.CPI._T.IX.Q)): 136.8 in 2026-Q3. ⚠ Quarterly, as it is published, each quarter's figure held for its three months. Before 1925-Q3 the IMF gives one or two quarters a year alone, left out. None seasonally adjusted is offered, so with Seas. adj. ticked New Zealand's chart draws it unadjusted.
 - **Iceland, unadjusted, from 1939-01.** The national consumer price index, all items, 2010 = 100, as the BIS carries it in its long series ([WS_LONG_CPI](https://data.bis.org/topics/CPI/BIS%2CWS_LONG_CPI%2C1.0/M.IS.628)): 191.8 in 2026-11, 36,700 times its level in January 1939. None seasonally adjusted is offered, so with Seas. adj. ticked Iceland's chart draws it unadjusted.
+- **The European Union, unadjusted, from 1999-12.** Eurostat's harmonised index of consumer prices for its 27 members of today, all items, 2025 = 100 ([prc_hicp_minr](https://ec.europa.eu/eurostat/databrowser/view/prc_hicp_minr/default/table?lang=en)): 104.26 in 2026-11. None seasonally adjusted is offered, so with Seas. adj. ticked the Union's chart draws it unadjusted.
 
 ## How the program keeps these figures
 
