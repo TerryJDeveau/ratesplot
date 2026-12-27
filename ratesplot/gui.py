@@ -335,8 +335,9 @@ _TAB_STYLE = "Chart.TNotebook"
 # The tabs' captions (batch 14.3, decision 211): ttk squeezes each tab where they ask for more than the notebook's
 # width, cutting every caption's end off. Thirteen nations and the comparison ask 1,005 px of the 960 a window 1,728
 # wide leaves them; so the names' room at each side narrows, and where that isn't enough the nations' codes stand for
-# their names, their room narrowed too where it must be: twenty-three codes and it ask 729 px of a 1,500 px window's 705
-# (``_tab_captions``). In pixels: the room at a caption's side, as ever and narrowed; a tab's two edges;
+# their names, their room narrowed too where it must be, as far as it takes: of the 724 px a window 1,500 wide leaves them,
+# thirty codes ask 711 with the narrow room, gold's and silver's with them 719 with a pixel, and the comparison too 718
+# with none (``_tab_captions``; 2026-12-27). In pixels: the room at a caption's side, as ever and narrowed; a tab's two edges;
 # the row's own margin (both measured, 2026-12-10).
 _TAB_PADDING_PX = 6
 _TAB_NARROW_PADDING_PX = 2
@@ -1138,6 +1139,8 @@ def _tab_style(style: ttk.Style, background: str | None) -> None:
 
     NG_analysis's ``gui._tab_style``, copied (Terry, 2026-12-01, decision 198): the tab is the default theme's element,
     since the vista theme's is an image that takes no colour; made once for each Tk.
+    ttk gives a tab 24 px at the least, more than a code of two narrow letters
+    with little room beside it (``_tab_captions``) asks, 44 px over thirty: no least here.
     """
     try:
         style.element_create("Chart.Notebook.tab", "from", "default")
@@ -1146,6 +1149,7 @@ def _tab_style(style: ttk.Style, background: str | None) -> None:
     style.layout(f"{_TAB_STYLE}.Tab", [("Chart.Notebook.tab", {"sticky": "nswe", "children": [
         ("Notebook.padding", {"side": "top", "sticky": "nswe", "children": [("Notebook.label", {"side": "top", "sticky": ""})]})]})])
     ground = background or "#f0f0f0"
+    style.configure(_TAB_STYLE, mintabwidth=1)
     style.configure(f"{_TAB_STYLE}.Tab", padding=(_TAB_PADDING_PX, 2), borderwidth=1, background=ground, bordercolor="#d9d9d9", lightcolor=ground,
                     darkcolor="#d9d9d9", focuscolor=ground)
     style.map(f"{_TAB_STYLE}.Tab", background=[("selected", SELECTED_GROUND), ("active", _TAB_HOVER)],
@@ -1240,15 +1244,17 @@ def _tab_captions(keys: list[str], width: int, measure: Callable[[str], int]) ->
 
     Each nation's name, with the tabs' usual room or a narrower one; where
     neither fits, its code as --nations: takes it ("GB"), with the same choice
-    of room. ``measure``: a text's width in the tabs' font.
+    of room, then less of it a pixel at a time, down to a tab's edges alone.
+    ``measure``: a text's width in the tabs' font.
     """
     names = {key: TAB_TITLES.get(key, key) for key in keys}
     codes = names | {nation.key: nation.codes[0].upper() for nation in NATIONS if nation.key in names}
-    for captions in (names, codes):
-        for padding in (_TAB_PADDING_PX, _TAB_NARROW_PADDING_PX):
+    room = (_TAB_PADDING_PX, _TAB_NARROW_PADDING_PX)
+    for captions, paddings in ((names, room), (codes, (*room, *range(_TAB_NARROW_PADDING_PX - 1, -1, -1)))):
+        for padding in paddings:
             if _TABS_MARGIN_PX + sum(measure(caption) + 2 * padding + _TAB_EDGES_PX for caption in captions.values()) <= width:
                 return captions, padding
-    return codes, _TAB_NARROW_PADDING_PX
+    return codes, 0
 
 
 def _tooltip_text(option: Option, key: str | None = None) -> str:

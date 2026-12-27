@@ -1240,7 +1240,8 @@ _COMPARE_CHOICES = (
 # (decision 212) after Ireland's, under France's, would widen its column, and the window's, by 17 px. They stand four to a
 # row since Sweden's (14.3), a sixth, which put Switzerland's under Spain's and widened the window's column by 24 px. The European
 # Union, no nation, has a row of its own after theirs (14.3): among them by name its box stood second and Switzerland's fourth, and
-# both widened the column. The others stand
+# both widened the column. With Poland's, Czechia's, Hungary's and Romania's (14.3) Norway's stands third in its row and makes
+# the column 760 px, 3 more; ⚠ from 770 the refresh's block takes a third column, its minutes under their box (2026-12-27). The others stand
 # two to a row (decision 264), Japan and Australia, then South Korea and India, China and Mexico, South Africa and Brazil, and New Zealand: a fourth in one row would put "South
 # Korea" third in it, not last, where it widened the column by 28 px (decision 260).
 _EUROPEAN_KEYS = ("uk", "de", *EUROSTAT_NATION_KEYS, "ch", "is")
