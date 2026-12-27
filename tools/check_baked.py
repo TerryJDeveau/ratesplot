@@ -64,6 +64,9 @@ Offline, in seconds:
   the last two years of the daily ones; the feed's days added to its file; another
   page refused, and a failure keeping its cube's files alone; SARON never read; no
   file lacking its edition or the bank's name;
+* Iceland's (``check_iceland``, batch 14.3), on made-up answers and in the files: Statistics
+  Iceland's tables read, their debt securities and loans added up, asked eight seconds apart;
+  the IMF's forecasts left out by the bake; the misprints of its real yield not drawn;
 * New Zealand's prices, GDP and policy rate (``check_new_zealand``, batch 14.3): the IMF's
   blanks, its forecasts and the years its quarters cover left out by the bake, on made-up
   answers and in the files; the day the policy rate's two parts meet;
@@ -132,7 +135,7 @@ sys.path.insert(0, str(ROOT))
 
 import add_south_african_interest  # noqa: E402
 import synthetic_sources  # noqa: E402  (Banco de México's answers made up; no matplotlib, which the daily job has not)
-from ratesplot import au_data, banxico_data, bcb_data, bake, tesouro_data, bake_asker, baked, bis_data, cdn_data, ch_data, cn_data, config, de_data, dk_data, euro_data, http, imf_data, in_data, jp_data, latest, metals, mofcn_data, mx_data, no_data, nz_data, payments, qpsd_data, rates, rbi_data, se_data, snb_data, uk_data, us_data, za_data  # noqa: E402
+from ratesplot import au_data, banxico_data, bcb_data, bake, tesouro_data, bake_asker, baked, bis_data, cdn_data, ch_data, cn_data, config, de_data, dk_data, euro_data, http, imf_data, in_data, is_data, jp_data, latest, metals, mofcn_data, mx_data, no_data, nz_data, payments, qpsd_data, rates, rbi_data, se_data, snb_data, uk_data, us_data, za_data  # noqa: E402
 from ratesplot.config import DATE_COLUMN  # noqa: E402
 
 RESULTS: list[bool] = []
@@ -1712,6 +1715,121 @@ def check_new_zealand(folder: Path) -> None:
     check("its money market rate's blank, the 0 of 2025-01, in the file and not in what is drawn", rates.loc["2025-01-31"] == 0.0 and pd.Timestamp("2025-01-01") not in nz_data.money_market_rate().index and (nz_data.money_market_rate() > 0).all())
 
 
+def check_iceland(folder: Path) -> None:
+    """Batch 14.3: Statistics Iceland's tables read and baked from made-up answers in their own form (``synthetic_sources.statice``), the time kept between two requests, the IMF's series as its bake leaves them, and the misprints of the real yield."""
+    def raised(run) -> str:
+        try:
+            run()
+        except Exception as exc:
+            return str(exc)
+        return ""
+
+    def table(name: str = "THJ05181", **changed) -> dict:
+        answer = json.loads(json.dumps(synthetic_sources.statice(name)))
+        for dimension, labels in changed.items():
+            answer["dimension"][{"unit": "Eining", "rows": "Skipting", "years": "Ár"}[dimension]]["category"]["label"].update(labels)
+        return answer
+
+    answer, width = table(), 29
+    rows = {label: answer["value"][place * width : (place + 1) * width] for place, label in enumerate(answer["dimension"]["Skipting"]["category"]["label"].values())}
+    wanted = [(bonds + loans) * 1e6 for bonds, loans in zip(rows["3313 Securities other than shares"][:-1], rows["33x4 Loans"][:-1])]
+    debt = is_data.parse_statice(answer, "THJ05181")
+    check("Statistics Iceland's table: its securities and all loans added up, in krónur, at each year's last day; neither the loans at home and abroad again nor its accounts payable; a year without its loans left out",
+          debt.round(0).to_list() == [round(value, 0) for value in wanted] and (debt.index[0], debt.index[-1], len(debt)) == (pd.Timestamp("1998-12-31"), pd.Timestamp("2025-12-31"), 28), debt.tail(3).to_dict())
+    local = is_data.parse_statice(table("THJ05381"), "THJ05381")
+    check("... a local government's, which has no securities: its loans alone", len(local) == 28 and round(local.iloc[0]) == round(synthetic_sources.statice("THJ05381")["value"][2 * width] * 1e6), local.head(2).to_dict())
+    check("... another unit, no row of loans, a quarter for a year: refused",
+          "expected Statistics Iceland's THJ05181 in Million ISK" in raised(lambda: is_data.parse_statice(table(unit={"0": "Percent of GDP"}), "THJ05181"))
+          and "no row of loans" in raised(lambda: is_data.parse_statice(table(rows={"3": "34x4 Loans"}), "THJ05181"))
+          and "expected years" in raised(lambda: is_data.parse_statice(table(years={"1998": "1998Q1"}), "THJ05181")))
+
+    asked: list[str] = []
+    fails: list[str] = []
+
+    def post(url: str, payload: dict, **_words) -> object:
+        name = url.rsplit("/", 1)[1].removesuffix(".px")
+        asked.append(name)
+        if name in fails:
+            raise http.SourceRefused("Statistics Iceland refused the request (429)")
+        assert payload["response"] == {"format": "json-stat2"} and url.startswith("https://px.hagstofa.is/pxen/api/v1/en/"), (url, payload)
+        return type("Answer", (), {"json": staticmethod(lambda: synthetic_sources.statice(name))})
+
+    def run() -> dict[str, bake.SeriesBake]:
+        asked.clear()
+        baked.forget_read_files()
+        with contextlib.redirect_stdout(io.StringIO()):
+            made = bake.bake_statice_history(accept_withdrawn=True)
+        baked.forget_read_files()
+        return {result.code: result for result in made}
+
+    def files() -> dict[str, bytes]:
+        return {path.stem: path.read_bytes() for path in (baked.DATA_FOLDER / "statice").glob("*.csv")}
+
+    tables = ["THJ05181", "THJ05281", "THJ05381"]
+    kept = baked.DATA_FOLDER, is_data.statice_post, http._cached
+    try:
+        baked.DATA_FOLDER = folder / "iceland_made_up"
+        is_data.statice_post = post
+        made = run()
+        check("its bake: three tables, one request each", asked == tables and set(made) == set(bake.statice_baked_codes()) and all(result.written for result in made.values()), (asked, [result.error for result in made.values() if result.error]))
+        check("... each file naming the source of the figures added up, its licence and that the sum is the program's",
+              len(files()) == 3 and all(all(word in text for word in (b"Statistics Iceland", b"CC BY 4.0", b"worked out by ratesplot")) for text in files().values()), sorted(files()))
+        before = files()
+        fails.append("THJ05281")
+        made = run()
+        check("... a table refused keeps its file, the others asked all the same, unchanged", asked == tables and files() == before and {code for code, result in made.items() if result.error} == {"THJ05281.DEBT"}, asked)
+        http._cached = lambda key, download: synthetic_sources.synth(key)
+        with contextlib.redirect_stdout(io.StringIO()):
+            made = {result.code: result for result in bake.bake_imf_history(accept_withdrawn=True) if result.code.startswith("ISL.")}
+        baked.forget_read_files()
+        older = {code: baked.read_series("imf", code) for code in (is_data.IS_OLDER_DEBT_KEY, is_data.IS_OLDER_GDP_KEY)}
+        check("its series of the IMF's, all baked: debt to 1997 and GDP to 1994, the years after them and the forecasts left out", set(made) == {key for keys in is_data.IS_IMF_READ.values() for key in keys} and all(result.written for result in made.values())
+              and [(values.index[0].year, values.index[-1].year) for values in older.values()] == [(1982, 1997), (1980, 1994)], {code: (values.index[0], values.index[-1]) for code, values in older.items()})
+    finally:
+        baked.DATA_FOLDER, is_data.statice_post, http._cached = kept
+        baked.forget_read_files()
+
+    # The time between two requests, and a refusal, by the clock and a session made up.
+    clock, slept, answers = [1000.0], [], [200, 200, 429]
+    session = type("Session", (), {"post": lambda _self, url, **_words: type("Answer", (), {"status_code": answers.pop(0), "raise_for_status": lambda _self: None})()})()
+    kept = http.STATICE_SESSION, http._statice_last, http.time, http.log_download
+
+    def sleep(seconds: float) -> None:
+        slept.append(round(seconds, 3))
+        clock[0] += seconds
+
+    try:
+        http.STATICE_SESSION, http._statice_last, http.log_download = session, -float("inf"), lambda *_a, **_k: None
+        http.time = type("Clock", (), {"monotonic": staticmethod(lambda: clock[0]), "sleep": staticmethod(sleep), "perf_counter": staticmethod(time.perf_counter), "time": staticmethod(time.time)})
+        http.statice_post("https://px.hagstofa.is/a", {})
+        clock[0] += 3.0
+        http.statice_post("https://px.hagstofa.is/b", {})
+        refused = raised(lambda: http.statice_post("https://px.hagstofa.is/c", {}))
+    finally:
+        http.STATICE_SESSION, http._statice_last, http.time, http.log_download = kept
+    check("two requests to it eight seconds apart at the least; a 429 a refusal, asked once", slept == [5.0, 8.0] and refused == "Statistics Iceland refused the request (429)" and not answers, (slept, refused))
+
+    debt, gdp = (baked.read_series("imf", code) for code in (is_data.IS_OLDER_DEBT_KEY, is_data.IS_OLDER_GDP_KEY))
+    check("in the files: the IMF's debt 1982 to 1997, its GDP 1980 to 1994, every year", list(debt.index.year) == list(range(1982, 1998)) and list(gdp.index.year) == list(range(1980, 1995)), (list(debt.index.year), list(gdp.index.year)))
+    codes = {path.stem: baked.read_series("statice", path.stem) for path in (baked.DATA_FOLDER / "statice").glob("*.csv")}
+    whole = codes.get(is_data.GENERAL_DEBT)
+    check("... Statistics Iceland's three debts from 1998, every year, the state's Housing Financing Fund in them from 1999, and its licence beside them",
+          set(codes) == set(is_data.STATICE_SERIES) and all(list(values.index.year) == list(range(1998, values.index[-1].year + 1)) for values in codes.values())
+          and whole.iloc[0] == 265_216e6 and whole.iloc[1] > 1.8 * whole.iloc[0] and (baked.DATA_FOLDER / "statice" / "LICENCE.txt").exists(), None if whole is None else whole.head(2).to_dict())
+    given = baked.read_series("imf", is_data.IS_REAL_YIELD_KEY)
+    given = given.set_axis(given.index.to_period("M").start_time)
+    copy = baked.read_series("fred", is_data.IS_REAL_YIELD_OECD_SERIES)
+    with contextlib.redirect_stdout(io.StringIO()), baked.chart_ending(pd.Timestamp("1950-01-01")):
+        drawn = is_data._real_yield()
+    wrong = is_data.REAL_YIELD_FROM_OECD
+    apart = (given - copy).dropna()
+    # Three other months are 0.9 apart (1992-06, 1993-07 and 1993-08), where the OECD's stands out from the months beside it, not the IMF's.
+    check("its real yield: the seven months the IMF gives three points too high, there alone, drawn at the OECD's figures", ((given[wrong] - copy[wrong] - 3.0).abs() < 0.35).all() and (drawn[wrong] == copy[wrong]).all()
+          and (apart.drop(wrong).abs() < 1.0).all(), apart[apart.abs() > 0.5].round(2).to_dict())
+    check("... 2025-10, a fraction for a percentage, in the file and not drawn; the nine months the IMF lacks missing; every other month its own", given["2025-10-01"] < 0.05 and pd.Timestamp("2025-10-01") not in drawn.index
+          and not len(drawn.loc["2022-09":"2023-05"]) and drawn.drop(wrong).equals(given.drop(wrong.union(is_data.REAL_YIELD_BLANKS)).rename(drawn.name).rename_axis(drawn.index.name)), len(drawn))
+
+
 def main() -> int:
     check_files()
     check_stopped_declared()
@@ -1729,6 +1847,7 @@ def main() -> int:
         check_switzerland(Path(temporary))
         check_sweden(Path(temporary))
         check_new_zealand(Path(temporary))
+        check_iceland(Path(temporary))
     check_report()
     passed = sum(RESULTS)
     print(f"[baked] {passed} of {len(RESULTS)} checks passed")

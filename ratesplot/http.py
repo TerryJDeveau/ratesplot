@@ -45,6 +45,7 @@ from .config import (
     BR_SESSION,
     SNB_SESSION,
     RIKSBANK_SESSION,
+    STATICE_SESSION,
     BUNDESBANK_DATA_URL,
     DK_SESSION,
     JP_SESSION,
@@ -2081,6 +2082,28 @@ def riksbank_get(url: str, *, timeout: int = HTTP_TIMEOUT_SECONDS) -> requests.R
         time.sleep(pause)
     _riksbank_last = time.monotonic()
     return _get_for_the_bake(RIKSBANK_SESSION, "the Riksbank", url, timeout)
+
+
+# The least time between two requests to Statistics Iceland, in seconds: it answered 429 (too many) to a second one at once
+# (2026-12-09), and to none 8 s apart (2026-12-26).
+STATICE_SPACING_SECONDS = 8.0
+_statice_last = -float("inf")  # when the last one was sent (``time.monotonic``)
+
+
+def statice_post(url: str, payload: object, *, timeout: int = HTTP_TIMEOUT_SECONDS) -> requests.Response:
+    """POST ``payload`` as JSON to a Statistics Iceland table, for the bake alone (``is_data``, which says why no drawing asks), ``STATICE_SPACING_SECONDS`` after the one before at the soonest: asked once, as ``_get_for_the_bake`` asks a page; a refusal raises ``SourceRefused``."""
+    global _statice_last
+    pause = _statice_last + STATICE_SPACING_SECONDS - time.monotonic()
+    if pause > 0:
+        time.sleep(pause)
+    _statice_last = time.monotonic()
+    log_download(url)
+    with host_turn(url):
+        response = STATICE_SESSION.post(url, json=payload, timeout=timeout)
+        if response.status_code in REFUSALS:
+            raise SourceRefused(f"Statistics Iceland refused the request ({response.status_code})")
+        response.raise_for_status()
+    return response
 
 
 def ssb_post(url: str, payload: object, *, timeout: int = HTTP_TIMEOUT_SECONDS) -> requests.Response:

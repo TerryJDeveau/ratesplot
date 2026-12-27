@@ -61,7 +61,7 @@ import pandas as pd
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from ratesplot import announced, au_data, bake, banxico_data, baked, bcb_data, bis_data, br_data, cdn_data, ch_data, cli, cn_data, de_archive_data, de_data, dk_data, euro_data, fx, http, imf_data, in_data, jp_data, kr_data, latest, metal_quotes, metals, mx_data, no_data, nz_data, payments, plotting, prices, qpsd_data, rates, se_data, snb_data, tesouro_data, uk_archive_data, uk_data, us_data, za_data  # noqa: E402
+from ratesplot import announced, au_data, bake, banxico_data, baked, bcb_data, bis_data, br_data, cdn_data, ch_data, cli, cn_data, de_archive_data, de_data, dk_data, euro_data, fx, http, imf_data, in_data, is_data, jp_data, kr_data, latest, metal_quotes, metals, mx_data, no_data, nz_data, payments, plotting, prices, qpsd_data, rates, se_data, snb_data, tesouro_data, uk_archive_data, uk_data, us_data, za_data  # noqa: E402
 from ratesplot.cli import parse_args  # noqa: E402
 from ratesplot.config import (  # noqa: E402
     CDN_DEBT_COLUMN,
@@ -90,6 +90,7 @@ from ratesplot.config import (  # noqa: E402
     BR,
     CH,
     NZ,
+    IS,
     YIELD_COLUMNS,
     YIELD_TERMS,
     PlotConfig,
@@ -1840,6 +1841,113 @@ def _za_checks() -> tuple[Check, ...]:
     )
 
 
+# Iceland (batch 14.3, ``is_data``): its own readers.
+
+
+def _is_column(fetch: Callable[[PlotConfig], pd.DataFrame | None], *columns: str, **chosen) -> Callable[[PlotConfig], tuple[pd.Timestamp | None, str]]:
+    """Iceland's macro curves, through their own fetcher; the note gives each one's newest value."""
+
+    def run(config: PlotConfig) -> tuple[pd.Timestamp | None, str]:
+        frame = fetch(replace(config, **chosen))
+        found = {column: frame[column].dropna() for column in columns if frame is not None and column in frame.columns}
+        if len(found) < len(columns):
+            return None, f"only {', '.join(found) or 'no values'}"
+        return min(values.index[-1] for values in found.values()), "; ".join(
+            f"IKr{values.iloc[-1] / 1e9:,.1f} billion at {values.index[-1]:%Y-%m-%d}, from {values.index[0]:%Y-%m-%d}" for values in found.values())
+
+    return run
+
+
+def _is_real_yield(config: PlotConfig) -> tuple[pd.Timestamp | None, str]:
+    column = YIELD_TERMS["r10"]
+    values = is_data.fetch_yields(replace(config, yield_terms=("r10",), start=TODAY - pd.DateOffset(years=1)))[column].dropna()
+    return _last(values), f"{column} {values.iloc[-1]:.3f}"
+
+
+def _is_tables(_config: PlotConfig) -> tuple[pd.Timestamp | None, str]:
+    """Statistics Iceland as the daily job asks it, one table of the three: general government's debt, beside what is baked."""
+    held, now = baked.read_series(is_data.STATICE_BAKED_SOURCE, is_data.GENERAL_DEBT), is_data.statice_download(is_data.GENERAL_DEBT)
+    changed = (now.reindex(held.index) != held).sum()
+    return now.index[-1], f"IKr{now.iloc[-1] / 1e9:,.1f} billion at the end of {now.index[-1]:%Y} (baked to {held.index[-1]:%Y}, {changed} of its {len(held)} years changed)"
+
+
+def _is_population(_config: PlotConfig) -> tuple[pd.Timestamp | None, str]:
+    people = is_data.fetch_population()
+    return _last(people), f"{people.iloc[-1]:,.0f}, from {people.index[0]:%Y-%m-%d}; a year dated by its middle"
+
+
+def _is_krona(_config: PlotConfig) -> tuple[pd.Timestamp | None, str]:
+    months = fx.units_per_usd_history("ISK")
+    return _last(months), f"{months.iloc[-1]:.2f} per U.S. dollar, from {months.index[0]:%Y-%m-%d}; a month dated by its first day"
+
+
+def _is_payments(_config: PlotConfig) -> tuple[pd.Timestamp | None, str]:
+    frame = payments.fetch_payments("is", "current").set_index("DATE")
+    credits, debits = frame.iloc[:, 0], frame.iloc[:, 1]
+    return _last(frame), (f"credits IKr{credits.iloc[-1] / 1e9:,.1f} billion, debits {debits.iloc[-1] / 1e9:,.1f} billion "
+                          f"over the four quarters to {frame.index[-1]:%Y-%m-%d}, from {frame.index[0]:%Y-%m-%d}")
+
+
+def _is_joins(_config: PlotConfig) -> tuple[pd.Timestamp | None, str]:
+    """Iceland's series where two are joined, and against another source of the same figures (batch 14.3): a note, but for what its chart rests on, which fails the check where it is no longer so.
+
+    The IMF's real yield against the OECD's stopped copy, the seven months it
+    misprints still so and no others, and its 2025-10 still a fraction (once
+    the IMF mends one, ``is_data``'s mending of it is to go); the IMF's yearly debt against Statistics Iceland's
+    from 1998; its yearly GDP against Eurostat's four quarters from 1995, to
+    the year before last; Eurostat's quarters of interest against its years
+    from 2002; the levels against the whole.
+    """
+    notes, wrong = [], []
+    given = imf_data.imf_download(imf_data.IMF_INTEREST_RATES_FLOW, [is_data.IS_REAL_YIELD_KEY])[is_data.IS_REAL_YIELD_KEY].dropna()
+    given = given.set_axis(given.index.to_period("M").start_time)
+    gap = (given - baked.read_series(us_data.FRED_BAKED_SOURCE, is_data.IS_REAL_YIELD_OECD_SERIES)).dropna()
+    high, others = gap.reindex(is_data.REAL_YIELD_FROM_OECD), gap.drop(is_data.REAL_YIELD_FROM_OECD, errors="ignore").abs()
+    notes.append(f"real yield: the IMF's over the OECD's {high.min():.2f} to {high.max():.2f} in its seven misprinted months, {others.max():.2f} at most in {len(others)} others; its 2025-10 {given.get(is_data.REAL_YIELD_BLANKS[0], float('nan')):.3f}")
+    wrong += [f"the IMF's real yield is {others.max():.2f} from the OECD's in {others.idxmax():%Y-%m}"] if others.max() > 1.0 else []  # 0.9 in three months, the OECD's the odd one in each (2026-12-26)
+    wrong += ["the IMF has mended a misprint of its real yield: is_data's own mending of it is to go"] if (high - 3.0).abs().max() > 0.35 or given.get(is_data.REAL_YIELD_BLANKS[0], 0.0) > 0.05 else []
+    yearly = imf_data.imf_download(imf_data.IMF_OUTLOOK_FLOW, [is_data.IS_OLDER_DEBT_KEY, is_data.IS_OLDER_GDP_KEY])
+    ratio = (yearly[is_data.IS_OLDER_DEBT_KEY] / baked.read_series(is_data.STATICE_BAKED_SOURCE, is_data.GENERAL_DEBT)).dropna()
+    notes.append(f"debt: the IMF's over Statistics Iceland's {ratio.min():.5f} to {ratio.max():.5f} in {len(ratio)} years; the IMF's drawn to {is_data.OLDER_DEBT_TO:%Y}")
+    wrong += [f"debt's two series are {abs(ratio.iloc[0] - 1):.2%} apart in {ratio.index[0]:%Y}"] if abs(ratio.iloc[0] - 1) > 0.005 else []
+    ratio = (yearly[is_data.IS_OLDER_GDP_KEY] / de_data.ttm_sum(de_data.eurostat_series("namq_10_gdp", geo=de_data.ICELAND_GEO))).dropna().loc[: pd.Timestamp(TODAY.year - 2, 12, 31)]
+    notes.append(f"GDP: the IMF's year over Eurostat's four quarters {ratio.iloc[0]:.5f} at {ratio.index[0]:%Y}, {ratio.min():.4f} to {ratio.max():.4f} since; the IMF's drawn to {is_data.OLDER_GDP_TO:%Y}")
+    wrong += [f"GDP's two series are {abs(ratio.iloc[0] - 1):.2%} apart in {ratio.index[0]:%Y}"] if abs(ratio.iloc[0] - 1) > 0.005 else []
+    quarters, years = (de_data.eurostat_series(dataset, geo=de_data.ICELAND_GEO, sector="S13") for dataset in ("gov_10q_ggnfa", "gov_10a_main"))
+    ratio = (de_data.ttm_sum(quarters) / years).dropna()
+    notes.append(f"interest: four quarters over the year {ratio.min():.5f} to {ratio.max():.5f} from {ratio.index[0]:%Y}; the years drawn to {is_data.YEARLY_INTEREST_TO:%Y}")
+    wrong += [f"interest's quarters are {abs(ratio.iloc[0] - 1):.2%} from its year in {ratio.index[0]:%Y}"] if abs(ratio.iloc[0] - 1) > 0.005 else []
+    owed = {code: baked.read_series(is_data.STATICE_BAKED_SOURCE, code) for code in is_data.STATICE_SERIES}
+    ratio = ((owed["THJ05281.DEBT"] + owed["THJ05381.DEBT"]) / owed[is_data.GENERAL_DEBT]).dropna()
+    notes.append(f"debt: the two levels' over the whole {ratio.min():.3f} to {ratio.max():.3f}, {ratio.iloc[-1]:.3f} at {ratio.index[-1]:%Y}")
+    if wrong:
+        raise AssertionError("; ".join(wrong) + f" ({'; '.join(notes)})")
+    return None, "; ".join(notes)
+
+
+def _is_checks() -> tuple[Check, ...]:
+    """Iceland's checks (batch 14.3, ``is_data``): its real yield, policy and overnight rates, debt (Statistics Iceland asked for one table, and as the daily job last baked it), GDP, interest, the levels, balance of payments, prices, population, the króna, and where its series are joined."""
+    levels = lambda kind: tuple(component_column(kind, letter) for letter in "fm")  # noqa: E731
+    return (
+        Check("imf_is_real10", "IMF MFS_IR Iceland index-linked 10-year (monthly)", IMF_RATES, _is_real_yield),
+        Check("bis_is_policy", "BIS WS_CBPOL D.IS, the Central Bank of Iceland's policy rate (daily)", BIS_KOREA, _rate(rates.is_policy_target)),
+        Check("fred_is_overnight", "FRED IRSTCI01ISM156N Iceland overnight rate between banks (monthly; the market's)", MONTHLY, _rate(rates.is_policy_market)),
+        Check("statice_tables", "Statistics Iceland THJ05181, general government's securities and loans (yearly), asked", ANNUAL, _is_tables),
+        Check("statice_is_debt", "Icelandic general government debt (yearly), as baked, the IMF's to 1997", ANNUAL, _is_column(is_data.fetch_debt, IS.debt_column, include_debt=True)),
+        Check("statice_is_levels", "Icelandic debt by level: central, local (yearly), as baked", ANNUAL,
+              _is_column(is_data.fetch_components, *levels("debt"), include_debt=True, include_interest=False, components="fm")),
+        Check("est_is_gdp", "Eurostat namq_10_gdp Icelandic GDP (four quarters' sums), the IMF's years to 1994", QUARTERLY, _is_column(is_data.fetch_gdp, GDP_COLUMN)),
+        Check("est_is_interest", "Eurostat gov_10q_ggnfa Icelandic interest (four quarters' sums), its years to 2001", QUARTERLY, _is_column(is_data.fetch_interest, IS.interest_column, include_interest=True)),
+        Check("est_is_levels", "Eurostat gov_10q_ggnfa Icelandic interest by level (four quarters' sums)", QUARTERLY,
+              _is_column(is_data.fetch_components, *levels("interest"), include_debt=False, include_interest=True, components="fm")),
+        Check("est_is_bop", "Eurostat bop_c6_q Icelandic current account credits and debits (four quarters' sums, --payments)", QUARTERLY, _is_payments),
+        Check("bis_is_cpi", "BIS WS_LONG_CPI M.IS.628 Icelandic consumer prices, 12-month rise (--inflation)", PRICES, _rate(partial(rates.inflation_rate, "is"))),
+        Check("fred_is_population", "FRED POPTOTISA647NWDB Icelandic population (yearly, midyear)", ANNUAL, _is_population),
+        Check("fred_isk", "FRED CCUSMA02ISM618N krónur per U.S. dollar (monthly average)", MONTHLY, _is_krona),
+        Check("is_joins", "Icelandic series where two are joined, and against others (a measurement)", None, _is_joins),
+    )
+
+
 # New Zealand (batch 14.3, ``nz_data``): its own readers.
 # Its consumer prices by the quarter, held for its months: 2026-Q3's, its last month dated 2026-09-01, the newest on 2026-12-26; the
 # next quarter's come in late January.
@@ -2355,6 +2463,7 @@ CHECKS: tuple[Check, ...] = (
     *_ch_checks(),
     *_se_checks(),
     *_nz_checks(),
+    *_is_checks(),
 )
 
 

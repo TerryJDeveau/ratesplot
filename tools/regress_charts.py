@@ -1390,6 +1390,54 @@ CASES: dict[str, list[str]] = {
     "cmp_current_nz": ["--na:ca,us,au,nz", "--com:current", "--compare-relative", "-l", "-s:2000"],
     "cmp_fx_base_nz": ["--na:ca,us,gb,au", "--com:fx", "--base:nz", "-l", "-s:1971"],
     "cmp_rfx_nz": ["--na:ca,us,au,nz", "--com:rfx", "-l", "-s:1971"],
+    # Batch 14.3: Iceland, on readers of its own (is_data), the last of the nations: the factory settings, its real 10-year in the
+    # 10-year's place; everything from 1980; its rates; its two yields whole, the misprinted months of 1995 and the missing ones of 2022;
+    # its 5-year less its target and less later inflation; the one yield less the other, typed; a 10-year asked for that it lacks; its
+    # policy rate whole, and through 2008; the overnight rate's peaks; the join of its debts, the step of 1999 in it; its two levels, as
+    # shares and one alone; its amounts under each measure; its limits, its krónur by their mark; its prices from 1939; the balance of
+    # payments; the króna as a master currency, against the others, at constant prices and compared; compared, left out of the 10-year
+    # yields and the mortgage rates; all twenty-five nations.
+    "is_default": ["--na:is", "-s:2025"],
+    "is1980_l": ["--gdp", "--debt", "--interest", "--yield", "--na:is", "-s:1980", "-l"],
+    "is_rates": ["--na:is", "--gdp", "--debt", "--interest", "--yields:5,r10", "--policy:target,market", "--inf", "-l", "-s:2003"],
+    "is_y1992": ["--na:is", "--y:5,r10", "-l", "-s:1992"],
+    "is_y1995": ["--na:is", "--y:5,r10", "-l", "-s:1994", "--e:1997"],
+    "is_y2020": ["--na:is", "--y:5,r10", "-l", "-s:2020"],
+    "is_less": ["--na:is", "--y:5,t5,i5", "-l", "-s:1993"],
+    "is_spread": ["--na:is", "--y:5,r10", "--sp:5-r10", "-l", "-s:1993"],
+    "is_y10": ["--na:is", "--y:5,10", "-l", "-s:2000"],
+    "is_policy1998": ["--na:is", "--policy:target,market", "-l", "-s:1998"],
+    "is_policy2008": ["--na:is", "--policy", "--y:5,r10", "-l", "-s:2007", "--e:2011"],
+    "is_debt_join": ["--na:is", "--debt", "--gdp", "-l", "-s:1980", "--e:2003"],
+    "is_r1982": ["--no-label", "--gdp", "--debt", "--interest", "--yield", "--na:is", "-r", "-s:1982"],
+    "is_p1990_daily": ["--gdp", "--debt", "--na:is", "-p", "--daily", "-l", "-s:1990"],
+    "is_lv": ["--gdp", "--debt", "--interest", "--na:is", "--d:fm", "-l", "-s:1998"],
+    "is_lv_r": ["--no-label", "--debt", "--interest", "--na:is", "--d:fm", "-r", "-s:2000"],
+    "is_lv_f": ["--na:is", "--d:f", "-i", "--no-daily", "-l", "-s:2010"],
+    "is_reg": ["--no-label", "--gdp", "--debt", "--interest", "--na:is", "--reg", "-s:1982"],
+    "is_ttm": ["--gdp", "--debt", "--interest", "--na:is", "--ttm", "-l", "-s:1995"],
+    "is_nat": ["--no-label", "--gdp", "--debt", "--interest", "--yield", "--policy:target,market", "--na:is", "--is:max:20", "--is:top:IKr6t", "-s:1998"],
+    "is_inf_cpi1939": ["--na:is", "--inf", "--cpi", "-l", "-s:1939"],
+    "is_pop": ["--na:is", "--pop", "-l", "--reg", "-s:1960"],
+    "is_constant": ["--gdp", "--debt", "--interest", "--na:is", "--constant", "-l", "-s:1980"],
+    "is_pay1995": ["--na:is", "--pay", "-l", "-s:1995"],
+    "is_pay_trade_r": ["--na:is", "--pay:trade", "-r", "-l", "-s:1995"],
+    "is_master": ["--no-label", "--gdp", "--debt", "--na:us,is", "--master:isk", "-s:1980"],
+    "is_master_usd": ["--gdp", "--debt", "--interest", "--na:us,is", "--master:usd", "-l", "-s:1980"],
+    "is_fx": ["--na:ca,us,gb,no,se,is", "--fx", "--no-gdp", "--no-debt", "--no-interest", "-l", "-s:1965"],
+    "is_fx_real": ["--na:us,no,se,is", "--fx:real", "-l", "-s:1971"],
+    "all25": ["--gdp", "--debt", "--interest", "--yield", "--na:ca,us,gb,de,fr,pt,it,es,nl,jp,au,fi,ie,dk,no,kr,in,cn,mx,za,br,ch,se,nz,is", "--com:10y", "-l", "-s:2010"],
+    "cmp_is": ["--na:ca,us,no,is", "--com:10y", "-l", "-s:1992"],
+    "cmp_r10_is": ["--na:us,gb,de,mx,br,is", "--com:r10", "-l", "-s:1992"],
+    "cmp_t5_is": ["--na:ca,us,se,is", "--com:t5", "-l", "-s:2001"],
+    "cmp_debt_r_is": ["--na:us,no,dk,is", "--com:debt", "--compare-relative", "-l", "-s:1982"],
+    "cmp_interest_is": ["--na:us,no,se,is", "--com:interest", "--compare-relative", "-l", "-s:1998"],
+    "cmp_mort_is": ["--na:ca,us,is", "--com:mortgage", "-l", "-s:2004"],
+    "cmp_policy_is": ["--na:us,no,se,is", "--com:policy", "-l", "-s:1998"],
+    "cmp_inf_is": ["--na:us,no,se,is", "--com:inf", "-l", "-s:1940"],
+    "cmp_current_is": ["--na:us,no,se,is", "--com:current", "--compare-relative", "-l", "-s:1995"],
+    "cmp_fx_base_is": ["--na:us,gb,no,se", "--com:fx", "--base:is", "-l", "-s:1971"],
+    "cmp_rfx_is": ["--na:us,no,se,is", "--com:rfx", "-l", "-s:1971"],
 }
 
 

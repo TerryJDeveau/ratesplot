@@ -693,6 +693,19 @@ CASES: list[list[str]] = [
     ["--na:us,nz", "--master:nzd"], ["--na:us,nz", "--master:NZD"], ["--na:us,nz", "--master:NZ$"], ["--na:us,nz", "--master:nz$"], ["--na:us,nz", "--master:nz"], ["--na:us,nz", "--master:kiwi"],
     ["--na:nz", "--nz:top:NZ$500b"], ["--na:nz", "--nz:top:nzd500b"], ["--na:nz", "--nz:top:NZD 1t"], ["--na:nz", "--nz:top:NZ$"], ["--na:nz", "--nz:top:$1t"], ["--na:nz", "--nz:top:A$1t"],
     ["--na:nz", "--nz:top:NZ$50%", "-r"], ["--na:nz", "--nz:top:USD1t"], ["--new-zealand"], ["--new-z"], ["--new"], ["--new-zealand:max:4"],
+    # Batch 14.3: Iceland: --nations:is (or isl), each its prefix too, "--i" and "--in" being other options'; its yield terms and what
+    # it lacks (the 10-year, shared with other nations' and its own); no spread but one typed; its levels, two; a debt it has no second
+    # of; no mortgage rate; its overnight rate; its krónur as the master and in a limit, by their mark and code, in either case, and what
+    # is neither; the comparison and a base with it, all twenty-five nations; its name in full and a leading part of it.
+    ["--na:is"], ["--na:isl"], ["--na:IS"], ["--na:ca,us,gb,de,fr,pt,it,es,nl,jp,au,fi,ie,dk,no,kr,in,cn,mx,za,br,ch,se,nz,is"], ["--na:is", "--is:max:4"], ["--na:isl", "--isl:max:4"], ["--na:is", "--is:min:-1"],
+    ["--is:max:4"], ["--is"], ["--isl"], ["--na:is", "--is:y:5,r10"], ["--na:is", "--is:y:r10"], ["--na:is", "--is:y:t5"], ["--na:is", "--is:y:i5"], ["--na:is", "--is:y:10"], ["--na:is", "--y:10"], ["--na:is", "--y:5,10"],
+    ["--na:us,is", "--y:10"], ["--na:is", "--is:y:2"], ["--na:is", "--is:y:t10"], ["--na:is", "--is:y:3m"], ["--na:is", "--sp"], ["--na:is", "--is:sp:5-r10"], ["--na:is", "--is:sp:10-2"],
+    ["--na:is", "--d:f"], ["--na:is", "--is:d:fm"], ["--na:is", "--is:d:p"], ["--na:is", "--is:d:s"], ["--na:ca,is", "--d:fpmn"], ["--na:is", "--is:agg:net"], ["--na:is", "--is:agg:gross"],
+    ["--na:is", "--mo"], ["--na:is", "--is:mo:var"], ["--na:is", "--mo:30"], ["--na:is", "--po:target,market"], ["--na:is", "--is:po:market"], ["--na:is", "--cpi:sa"], ["--na:is", "--i"], ["--na:is", "--in"], ["--na:is", "--inf"],
+    ["--na:us,is", "--com:debt"], ["--na:us,is", "--com:mortgage"], ["--na:us,is", "--com:10y"], ["--na:us,is", "--com:r10"], ["--na:us,is", "--com", "--base:is"], ["--na:us,is", "--com:rfx", "--base:isl"], ["--na:us,is", "--fx"],
+    ["--na:us,is", "--master:isk"], ["--na:us,is", "--master:ISK"], ["--na:us,is", "--master:IKr"], ["--na:us,is", "--master:ikr"], ["--na:us,is", "--master:is"], ["--na:us,is", "--master:kr"],
+    ["--na:is", "--is:top:IKr6t"], ["--na:is", "--is:top:isk6t"], ["--na:is", "--is:top:ISK 6t"], ["--na:is", "--is:top:IKr"], ["--na:is", "--is:top:$20b"], ["--na:is", "--is:top:NKr6t"],
+    ["--na:is", "--is:top:IKr50%", "-r"], ["--na:is", "--is:top:USD20b"], ["--iceland"], ["--ice"], ["--iceland:max:4"],
     ["--na:ch", "--ch:top:CHF50%", "-r"], ["--na:ch", "--ch:top:USD1t"], ["--switzerland"], ["--swit"], ["--sw"], ["--switzerland:max:4"],
 ]
 

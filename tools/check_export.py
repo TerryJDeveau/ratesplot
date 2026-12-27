@@ -119,6 +119,7 @@ DEFAULT_CASES = (
     "br_debts_r",  # the central bank's debt, without it
     "ch_rates",  # the Swiss National Bank's, named (batch 14.3)
     "se_rates",  # Sveriges Riksbank's, named (batch 14.3)
+    "is_lv",  # worked out from Statistics Iceland's figures, said and named (batch 14.3)
     "cmp_cpi_nl",  # the price indexes compared, rebased where the Netherlands' begins, after Start
 )
 # The comparison chart under its own -r, -p and --constant (batch 51.2), and the unit its amounts are exported in.
@@ -216,6 +217,7 @@ def check_chart(check, label: str, figure, config, key: str) -> None:
               else "; with figures of Banco Central do Brasil",
         "ch": "; with figures of the Swiss National Bank",
         "se": "; with figures of Sveriges Riksbank",
+        "is": "; with figures of Statistics Iceland, whose figures of securities and loans are added up",
     }.get(key, "")
     check(f"{label}: the second row: the subtitle drawn, then the version", rows[1] == [f"{subtitle}; {version_text()}"], rows[1])
     plain = export.chart_data(figure, replace(config, version=False), key)
@@ -491,6 +493,14 @@ def check_acknowledged(check) -> None:
     for measure, name, wanted in (("10y", "Sweden", bank), ("policy", "Sweden", bank), ("10y-2y", "Sweden", bank), ("mortgage", "Sweden (variable rate)", ""), ("current", "Sweden", ""),
                                   ("debt", "Sweden", ""), ("inflation", "Sweden", ""), ("gdp", "Sweden", "")):
         compared("se", measure, name, f"with figures of {wanted}" if wanted else "")
+    # Iceland's (batch 14.3): Statistics Iceland for its debt, whole or by level and in every measure, for nothing else.
+    office = "Statistics Iceland, whose figures of securities and loans are added up"
+    for names, axis, wanted in ((["Icelandic General Government Debt"], amounts, office), (["Central Icelandic Public Debt", "Local TTM Interest Payable"], amounts, office), (["Icelandic General Government Debt / TTM GDP"], amounts, office),
+                                (["TTM Nominal GDP", "TTM Interest Payable", "TTM Current Account Credits"], amounts, ""), (["10-Year Real Yield", "Central Bank of Iceland Policy Rate", "Inflation (CPI, 12-month \u0394%)"], rates, "")):
+        found = export._acknowledged([(name, axis) for name in names], cli.parse_args(["--no-gui", "--na:is"]), "is")
+        check(f"is: the chart of {', '.join(names)}: {'acknowledged' if wanted else 'nothing to say'}", found == (f"with figures of {wanted}" if wanted else ""), found)
+    for measure, name, wanted in (("debt", "Iceland", office), ("r10", "Iceland", ""), ("policy", "Iceland", ""), ("interest", "Iceland", ""), ("gdp", "Iceland", "")):
+        compared("is", measure, name, f"with figures of {wanted}" if wanted else "")
     # The peso's rate before FRED's first day is Banco de México's too, on any nation's chart.
     for start, wanted in (("1980", banxico), ("2000", "")):
         found = export._acknowledged([("MXN per USD", amounts), ("CAD per USD", amounts)], cli.parse_args(["--no-gui", "--na:us,mx", "--fx", f"-s:{start}"]), "us")

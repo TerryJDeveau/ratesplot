@@ -252,6 +252,16 @@ NEW_ZEALAND = InflationTarget(
         "https://www.rba.gov.au/publications/confs/2018/mcdermott-williams.html",
     ),
 )
+# Iceland's: 2.5% a year in the national consumer price index, from the government's and the Central Bank's joint declaration of
+# 2001-03-27 (the higher limits it allowed to 2003 are not the target). Steps.
+ICELAND = InflationTarget(
+    "the Central Bank of Iceland",
+    (("2001-03-27", 2.5),),
+    (
+        "https://www.bis.org/speeches/20011124-monetary-policy-economic-growth-and-prosperity.pdf",
+        "https://www.bis.org/review/r070223b.pdf",
+    ),
+)
 # Each nation's central bank, by nation key: Germany and the euro area's other nations the ECB's. Denmark's the ECB's
 # too, read for the years to come alone, as the Federal Reserve's is (decision 212): Danmarks Nationalbank sets no
 # inflation target but holds the krone to the euro, which is to bring Denmark the ECB's close to 2%, in its own words
@@ -275,6 +285,7 @@ TARGETS: dict[str, InflationTarget] = {
     "br": CENTRAL_BANK_OF_BRAZIL,
     "se": RIKSBANK,
     "nz": NEW_ZEALAND,
+    "is": ICELAND,
 }
 
 

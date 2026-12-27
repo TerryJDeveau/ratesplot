@@ -194,6 +194,8 @@ _STARTING_ASKED = {
     "se": {"ec.europa.eu": 1, GITHUB_RAW_HOST: 2},
     # New Zealand's (batch 14.3): its 10-year yield, its policy rate and its consumer prices, a request each.
     "nz": {"fred.stlouisfed.org": 1, "stats.bis.org": 1, "api.imf.org": 1},
+    # Iceland's (batch 14.3): its real yield from the IMF, its policy rate and its consumer prices from the BIS.
+    "is": {"api.imf.org": 1, "stats.bis.org": 2},
     # Each metal's price since the bake (54.14), and the exchange rates of the three nations ticked at first.
     "xau": {"api.frankfurter.dev": 1, "fred.stlouisfed.org": 2, "www.bankofcanada.ca": 1},
     "xag": {"api.frankfurter.dev": 1, "fred.stlouisfed.org": 2, "www.bankofcanada.ca": 1},

@@ -23,6 +23,7 @@ say today:
   the real (batch 14.3), its FXBRLCAD, and nothing before FRED's first day of it, 1995-01-02, and the Swiss franc, its
   FXCHFCAD, the Swedish krona, its FXSEKCAD, and the New Zealand dollar, quoted as the Australian one is, its FXNZDCAD, and nothing
   of any of the three before 1971-01-04;
+* the Icelandic króna (batch 14.3), which Valet has no rate of: FRED's last month held, and Valet not asked for it;
 * Valet failing: FRED's rates, and its warning written once in a drawing however often a rate is asked.
 
     python tools/check_fx_after_fred.py
@@ -59,11 +60,12 @@ def check(name: str, ok: bool, detail: object = "") -> None:
 
 
 # FRED's daily rates to Monday 2026-11-23, made up: CAD 1.40, USD per EUR 1.10, USD per GBP 1.30, JPY 150,
-# USD per AUD 0.65, DKK 6.80 (7.48 per euro) but for one odd day, NOK 10.0, KRW 1350, INR 92, CNY 6.7, MXN 20, ZAR 18, BRL 5.5, CHF 0.80, SEK 10.5, USD per NZD 0.55, each the same every business day.
+# USD per AUD 0.65, DKK 6.80 (7.48 per euro) but for one odd day, NOK 10.0, KRW 1350, INR 92, CNY 6.7, MXN 20, ZAR 18, BRL 5.5, CHF 0.80, SEK 10.5, USD per NZD 0.55, each the same every business day; ISK 124
+# by the month, to 2026-10.
 FRED_DAYS = pd.bdate_range("2026-11-02", "2026-11-23")
 FRED_LAST = FRED_DAYS[-1]
 FRED_VALUES = {"DEXCAUS": 1.40, "DEXUSEU": 1.10, "DEXUSUK": 1.30, "DEXJPUS": 150.0, "DEXUSAL": 0.65, "EXGEUS": 2.0, "DEXDNUS": 6.80, "DEXNOUS": 10.0,
-               "DEXKOUS": 1350.0, "DEXINUS": 92.0, "DEXCHUS": 6.7, "DEXMXUS": 20.0, "DEXSFUS": 18.0, "DEXBZUS": 5.5, "DEXSZUS": 0.80, "DEXSDUS": 10.5, "DEXUSNZ": 0.55}
+               "DEXKOUS": 1350.0, "DEXINUS": 92.0, "DEXCHUS": 6.7, "DEXMXUS": 20.0, "DEXSFUS": 18.0, "DEXBZUS": 5.5, "DEXSZUS": 0.80, "DEXSDUS": 10.5, "DEXUSNZ": 0.55, "CCUSMA02ISM618N": 124.0}
 ODD_DAY, ODD_KRONE = FRED_DAYS[-3], 6.90
 
 
@@ -72,7 +74,7 @@ fred_asked: list[str] = []
 
 def fake_fred(series_id: str, revised: bool = False, stopped: pd.Timestamp | None = None) -> pd.DataFrame:
     fred_asked.append(series_id)
-    days =pd.date_range("1990-01-01", "2001-12-01", freq="MS") if series_id == "EXGEUS" else FRED_DAYS
+    days =pd.date_range("1990-01-01", "2001-12-01", freq="MS") if series_id == "EXGEUS" else pd.date_range("1957-01-01", "2026-10-01", freq="MS") if series_id == "CCUSMA02ISM618N" else FRED_DAYS
     frame = pd.DataFrame({DATE_COLUMN: days, series_id: FRED_VALUES[series_id]})
     if series_id == "DEXDNUS":
         frame.loc[frame[DATE_COLUMN] == ODD_DAY, series_id] = ODD_KRONE
@@ -227,6 +229,19 @@ found = fx.units_per_usd("NZD", pd.Timestamp("2026-11-20"))
 check("the New Zealand dollar on a day FRED reaches: one over FRED's own", found is not None and abs(found.value - 1 / 0.55) < 1e-9 and found.source.startswith("FRED DEXUSNZ"), found)
 found = fx.units_per_usd("NZD", fx.units_per_usd_history("NZD").index[0] - pd.Timedelta(days=1))
 check("the New Zealand dollar before FRED's first day of it: none", found is None, found)
+
+# The Icelandic króna (batch 14.3), on FRED by the month alone.
+asked.clear()
+found = fx.units_per_usd("ISK", pd.Timestamp("2026-12-01"))
+check("the króna past FRED's last month: that month's rate, Valet not asked", found is not None and found.value == 124.0 and found.source.startswith("FRED CCUSMA02ISM618N") and asked == [], (found, asked))
+found = fx.units_per_usd("ISK", pd.Timestamp("2026-09-20"))
+check("the króna in a month FRED has: its mean", found is not None and found.value == 124.0 and found.dated == pd.Timestamp("2026-09-01"), found)
+whole = fx.units_per_usd_history("ISK", until=pd.Timestamp("2026-12-01"))
+check("its history to a day past FRED's last month: no day added", whole.index[-1] == pd.Timestamp("2026-10-01") and whole.index[0] == pd.Timestamp("1957-01-01") and asked == [], (whole.index[0], whole.index[-1], asked))
+cross = fx.units_per_unit("ISK", "EUR", until=pd.Timestamp("2026-12-01"))
+check("krónur per euro after both's last on FRED: the month's króna at the euro's days", abs(cross.iloc[-1] - 124.0 / (1.46 / 1.50)) < 1e-6, cross.tail(2).to_dict())
+found = fx.units_per_usd("ISK", pd.Timestamp("1956-12-31"))
+check("the króna before FRED's first month of it: none", found is None, found)
 
 # A Saturday right after FRED's last (a Monday here would be Valet's next day): none after it yet on a weekend before.
 saved = VALET_DAYS

@@ -1,0 +1,5 @@
+The figures in this folder are worked out by ratesplot from those of Statistics Iceland (Hagstofa Íslands), its tables THJ05181, THJ05281 and THJ05381,
+financial assets and liabilities of general, central and local government: debt securities and loans, added up.
+Statistics Iceland publishes its tables under the Creative Commons Attribution 4.0 licence (https://creativecommons.org/licenses/by/4.0/), itself to be named
+as the author, and not as the source of figures altered: https://statice.is/publications/open-data-access
+Read 2026-12-26. A sum ratesplot works out from them is its own, not Statistics Iceland's.

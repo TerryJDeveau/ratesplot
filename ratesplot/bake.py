@@ -84,6 +84,7 @@ from .cdn_data import (
 )
 from .config import (
     RIKSBANK_NAMED,
+    STATICE_NAMED,
     ECB_BAKE_PASS_SECONDS,
     ECB_BAKE_PAUSE_SECONDS,
     ECB_BAKE_SECOND_PASS_SECONDS,
@@ -182,6 +183,7 @@ from .de_data import (
     EUROSTAT_BAKED_SOURCE,
     EUROSTAT_QUERIES,
     EUROSTAT_SERIES_READ_BY_GEO,
+    ICELAND_GEO,
     SWISS_GEO,
     EUROSTAT_UNIT_DIMENSIONS,
     TERM_STRUCTURE_FREQUENCIES,
@@ -270,7 +272,7 @@ from .jp_data import (
     boj_download,
     mof_download,
 )
-from . import banxico_data, bcb_data, br_data, ch_data, mofcn_data, mx_data, nz_data, qpsd_data, rbi_data, se_data, snb_data, tesouro_data, za_data
+from . import banxico_data, bcb_data, br_data, ch_data, is_data, mofcn_data, mx_data, nz_data, qpsd_data, rbi_data, se_data, snb_data, tesouro_data, za_data
 from .cn_data import (
     CENTRAL_DEBT_CODE,
     CN_CPI_KEY,
@@ -3237,6 +3239,12 @@ _FRED_SERIES_TITLES = {
     nz_data.NZ_YIELD_SERIES["10-Year"]: "Interest Rates: Long-Term Government Bond Yields: 10-Year: Main (Including Benchmark) for New Zealand; monthly",
     nz_data.NZ_DEBT_SERIES: "Nominal Total Credit to General Government, Adjusted for Breaks, for New Zealand (billions of dollars; the BIS's); quarterly, end of quarter",
     nz_data.NZ_POPULATION_SERIES: "Population, Total for New Zealand; annual",
+    # Iceland (batch 14.3).
+    "CCUSMA02ISM618N": "Currency Conversions: US Dollar Exchange Rate: Average of Daily Rates: National Currency: USD for Iceland; monthly",
+    is_data.IS_MEDIUM_YIELD_SERIES: "Interest Rates: Medium-Term Government Bond Yields: 2 to 9-Year for Iceland (stopped 2022-08); monthly",
+    is_data.IS_REAL_YIELD_OECD_SERIES: "Interest Rates: Long-Term Government Bond Yields: 10-Year: Main (Including Benchmark) for Iceland (index-linked, stopped 2022-08); monthly",
+    is_data.IS_OVERNIGHT_SERIES: "Interest Rates: Immediate Rates (< 24 Hours): Call Money/Interbank Rate for Iceland; monthly",
+    is_data.IS_POPULATION_SERIES: "Population, Total for Iceland; annual",
     # The balance of payments (batch 23, ``payments``), read from each series' page 2026-11-11.
     "IEAX": "Exports of goods and services and income receipts (credits); quarterly",
     "IEAM": "Imports of goods and services and income receipts (debits); quarterly",
@@ -3272,7 +3280,7 @@ def fred_baked_codes() -> list[str]:
         *US_MONTHLY_TRADE_SERIES,
         *(code for nation in EUROSTAT_NATIONS.values() for code in (nation.cpi_history_series, *nation.yield_series.values())),
         NBER_SILVER_SERIES, JP_GDP_SERIES, JP_FACE_VALUE_DEBT_SERIES, JP_POPULATION_SERIES, AU_FACE_VALUE_DEBT_SERIES, AU_POPULATION_SERIES,
-        *KR_FRED_SERIES, *IN_FRED_SERIES, *CN_FRED_SERIES, *mx_data.MX_FRED_SERIES, *za_data.ZA_FRED_SERIES, *br_data.BR_FRED_SERIES, *ch_data.CH_FRED_SERIES, *nz_data.NZ_FRED_SERIES,
+        *KR_FRED_SERIES, *IN_FRED_SERIES, *CN_FRED_SERIES, *mx_data.MX_FRED_SERIES, *za_data.ZA_FRED_SERIES, *br_data.BR_FRED_SERIES, *ch_data.CH_FRED_SERIES, *nz_data.NZ_FRED_SERIES, *is_data.IS_FRED_SERIES,
     })
 
 
@@ -3514,6 +3522,16 @@ _EUROSTAT_SERIES_TITLES = {
        for sector, name in (("S13", "General government"), ("S1311", "Central government"), ("S1312", "State government"), ("S1313", "Local government"))},
     f"namq_10_gdp.{SWISS_GEO}": "Gross domestic product (GDP) and main components (output, expenditure and income) - quarterly data: "
                                 "Gross domestic product at market prices, current prices, unadjusted, Switzerland; quarterly",
+    # Iceland's (batch 14.3, ``de_data.ICELAND_SERIES_READ``), from its answers 2026-12-26.
+    **{f"{dataset}.{ICELAND_GEO}.{sector}": f"{words}: Interest, expenditure, {name}, {rest}" for dataset, words, rest in (
+           ("gov_10q_ggnfa", "Quarterly non-financial accounts for general government", "unadjusted, Iceland; quarterly"),
+           ("gov_10a_main", "Government revenue, expenditure and main aggregates", "Iceland; annual"))
+       for sector, name in (("S13", "General government"), ("S1311", "Central government"), ("S1313", "Local government"))},
+    f"namq_10_gdp.{ICELAND_GEO}": "Gross domestic product (GDP) and main components (output, expenditure and income) - quarterly data: "
+                                  "Gross domestic product at market prices, current prices, unadjusted, Iceland; quarterly",
+    **{eurostat_code("bop_c6_q", **eurostat_names(ICELAND_GEO), bop_item=item, stk_flow=flow): f"Balance of payments by country - quarterly data (BPM6): {what}, {side}, Iceland, "
+       "its partner the rest of the world, unadjusted, in krónur; quarterly"
+       for item, what in (("CA", "Current account"), ("GS", "Goods and services")) for flow, side in (("CRE", "credit"), ("DEB", "debit"))},
     # The nations whose levels' interest is read by the quarter (``de_data.EURO_LEVELS_BY_QUARTER_GEOS``: Sweden's, 14.3).
     **{f"gov_10q_ggnfa.{nation.geo}.{sector}": f"Quarterly non-financial accounts for general government: Interest, expenditure, {name}, unadjusted, {nation.name}; quarterly"
        for nation in EUROSTAT_NATIONS.values() if nation.levels_by_quarter for sector, name in (("S1311", "Central government"), ("S1313", "Local government"))},
@@ -4080,14 +4098,21 @@ _BIS_POLICY_RATES = {
         nz_data.NZ_POLICY_KEY, "Central bank policy rates - New Zealand - Daily - End of period", "the Reserve Bank of New Zealand's figures",
         "From 1999-03-17 the Official Cash Rate, from 1985-01-04 to 1999-03-16 the overnight cash rate (the BIS's note).",
     ),
+    bis_code(is_data.IS_POLICY_KEY): (
+        is_data.IS_POLICY_KEY, "Central bank policy rates - Iceland - Daily - End of period", "the Central Bank of Iceland's figures",
+        "Its 7-day collateralised lending rate to 2009-03-31, its current account rate to 2009-09, the mean of that and of the 28-day certificates of deposit's to\n"
+        "2014-05-20, its 7-day term deposit rate since (the BIS's note).",
+    ),
 }
 # Its long series of consumer prices read (batch 14.3): each one's key and title in the BIS's words.
 _BIS_PRICES = {
     za_data.ZA_CPI_CODE: (za_data.ZA_CPI_KEY, "Consumer prices, South Africa, Index, 2010 = 100, monthly"),
+    is_data.IS_CPI_CODE: (is_data.IS_CPI_KEY, "Consumer prices, Iceland, Index, 2010 = 100, monthly"),
 }
 # Whose module's words each file's comment gives: the nation's that reads the BIS's rate in parts, or its prices, else Norway's.
 _BIS_READ_BY = {bis_code(IN_POLICY_KEY): "in_data", bis_code(CN_POLICY_KEY): "cn_data", bis_code(za_data.ZA_POLICY_KEY): "za_data", za_data.ZA_CPI_CODE: "za_data",
-                bis_code(ch_data.CH_POLICY_KEY): "ch_data", bis_code(nz_data.NZ_POLICY_KEY): "nz_data"}
+                bis_code(ch_data.CH_POLICY_KEY): "ch_data", bis_code(nz_data.NZ_POLICY_KEY): "nz_data",
+                bis_code(is_data.IS_POLICY_KEY): "is_data", is_data.IS_CPI_CODE: "is_data"}
 
 
 def bis_baked_codes() -> list[str]:
@@ -4351,6 +4376,7 @@ _IMF_REQUESTS = (
     *ch_data.CH_IMF_READ.items(),
     (IMF_OUTLOOK_FLOW, (SWEDEN.older_gdp[0],)),
     *nz_data.NZ_IMF_READ.items(),
+    *is_data.IS_IMF_READ.items(),
 )
 # The IMF's words for the codes of South Korea's, India's, China's, Mexico's, South Africa's, Brazil's and Switzerland's keys (its code lists, read 2026-12-24), for their files' titles.
 _IMF_SECTOR_TITLES = {
@@ -4364,8 +4390,8 @@ _IMF_ITEM_TITLES = {
 _IMF_SIDE_TITLES = {"CD_T": "credits", "DB_T": "debits"}
 
 
-_IMF_NATION_TITLES = {"KOR": "South Korea", "IND": "India", "CHN": "China", "MEX": "Mexico", "ZAF": "South Africa", "BRA": "Brazil", "CHE": "Switzerland", "NZL": "New Zealand"}
-_IMF_CURRENCY_TITLES = {"KOR": "won", "CHN": "yuan", "MEX": "pesos", "ZAF": "rand", "BRA": "reais", "CHE": "francs", "NZL": "New Zealand dollars"}
+_IMF_NATION_TITLES = {"KOR": "South Korea", "IND": "India", "CHN": "China", "MEX": "Mexico", "ZAF": "South Africa", "BRA": "Brazil", "CHE": "Switzerland", "NZL": "New Zealand", "ISL": "Iceland"}
+_IMF_CURRENCY_TITLES = {"KOR": "won", "CHN": "yuan", "MEX": "pesos", "ZAF": "rand", "BRA": "reais", "CHE": "francs", "NZL": "New Zealand dollars", "ISL": "krónur"}
 # South Africa's own: its three rates and its interest by the month; and what its yearly interest is dated by.
 _IMF_OWN_TITLES = {
     za_data.ZA_BILL_KEY: "Interest rates, government, short-term, Treasury bills (91 days), South Africa, percent per annum; monthly",
@@ -4381,11 +4407,17 @@ _IMF_OWN_TITLES = {
                               "years, its forecasts among them, are left out); annual",
     nz_data.NZ_BILL_KEY: "Interest rates, Treasury bills, New Zealand, percent per annum; monthly",
     nz_data.NZ_MONEY_MARKET_KEY: "Interest rates, money market rate, New Zealand, percent per annum (ratesplot draws it from 1999-03, and no 0, a blank); monthly",
+    is_data.IS_REAL_YIELD_KEY: "Interest rates, government bonds, Iceland, percent per annum: index-linked bonds of about 10 years, a real yield (2022-09 to 2023-05 missing; ratesplot does not draw its misprints, 1992-05, 1995-05 to 1995-10 and 2025-10); monthly",
+    is_data.IS_OLDER_DEBT_KEY: f"General government gross debt, Iceland, krónur, to {is_data.OLDER_DEBT_TO:%Y} (the World Economic Outlook's, whose later years, its forecasts\n"
+                               "among them, are left out); annual",
+    is_data.IS_OLDER_GDP_KEY: f"Gross domestic product, current prices, Iceland, krónur, to {is_data.OLDER_GDP_TO:%Y} (the World Economic Outlook's, whose later years, its\n"
+                              "forecasts among them, are left out); annual",
     SWEDEN.older_gdp[0]: f"Gross domestic product, current prices, Sweden, kronor, to {SWEDEN.older_gdp[1]:%Y} (the World Economic Outlook's, whose later years, its forecasts\n"
                          "among them, are left out); annual",
 }
 # The outlook's series, each with the last year of it kept: nothing the IMF forecasts is baked.
-_IMF_KEPT_TO = {ch_data.OLDER_GDP_KEY: ch_data.OLDER_GDP_TO, SWEDEN.older_gdp[0]: SWEDEN.older_gdp[1], nz_data.NZ_OLDER_GDP_KEY: nz_data.OLDER_GDP_TO}
+_IMF_KEPT_TO = {ch_data.OLDER_GDP_KEY: ch_data.OLDER_GDP_TO, SWEDEN.older_gdp[0]: SWEDEN.older_gdp[1], nz_data.NZ_OLDER_GDP_KEY: nz_data.OLDER_GDP_TO,
+                is_data.IS_OLDER_DEBT_KEY: is_data.OLDER_DEBT_TO, is_data.IS_OLDER_GDP_KEY: is_data.OLDER_GDP_TO}
 # And the first day kept of one whose older figures are blanks among a few.
 _IMF_KEPT_FROM = {nz_data.NZ_CPI_KEY: nz_data.CPI_FROM}
 # Brazil's, from the government finance statistics within the year: what each key's indicator and frequency say.
@@ -4514,7 +4546,7 @@ def bake_imf_history(folder: Path | None = None, *, accept_withdrawn: bool = Fal
 
     def comment(code: str, title: str) -> str:
         whose, dated = (prices[code][0], "month dated by its first day") if code in prices else (
-            {"IND": "in_data", "CHN": "cn_data", "MEX": "mx_data", "ZAF": "za_data", "BRA": "br_data", "CHE": "ch_data", "SWE": "euro_data", "NZL": "nz_data"}.get(code.split(".")[0], "kr_data"), "period dated by its last day")
+            {"IND": "in_data", "CHN": "cn_data", "MEX": "mx_data", "ZAF": "za_data", "BRA": "br_data", "CHE": "ch_data", "SWE": "euro_data", "NZL": "nz_data", "ISL": "is_data"}.get(code.split(".")[0], "kr_data"), "period dated by its last day")
         return (
             f"IMF, SDMX data service, dataflow {asked[code][0] if code in asked else IMF_CPI_FLOW}, series {code}: {title}.\n"
             f"Every value the IMF gives, as ratesplot.{whose} reads it: each {dated}.\n"
@@ -5222,6 +5254,27 @@ def bake_riksbank_history(folder: Path | None = None, *, accept_withdrawn: bool 
         )
 
     return _bake_live_series(se_data.RIKSBANK_BAKED_SOURCE, _RIKSBANK_TITLES, se_data.newest_whole, comment, folder, accept_withdrawn)
+
+
+def statice_baked_codes() -> list[str]:
+    """The names of Statistics Iceland's baked files (``is_data.STATICE_SERIES``)."""
+    return list(is_data.STATICE_SERIES)
+
+
+def bake_statice_history(folder: Path | None = None, *, accept_withdrawn: bool = False) -> list[SeriesBake]:
+    """Bake Statistics Iceland's debts into ``ratesplot/data/statice/`` (batch 14.3), the one reader of its three tables (``is_data``): each whole, one small table, eight seconds apart; a table that fails keeps its file."""
+    print("Baking Statistics Iceland's series …")
+
+    def comment(code: str, title: str) -> str:
+        return (
+            f"{title}'s debt, Iceland, krónur, worked out by ratesplot (ratesplot.is_data) as the sum of its debt securities and loans at each year's end, dated by its last day,\n"
+            f"from {STATICE_NAMED}'s table {code.split('.')[0]}, financial assets and liabilities, in millions of krónur; annual.\n"
+            f"Source of the figures added up: {STATICE_NAMED}, CC BY 4.0 (LICENCE.txt).\n"
+            "Written by tools/bake_archives.py --only statice (ratesplot.bake), read by ratesplot.baked;\n"
+            "not edited by hand."
+        )
+
+    return _bake_live_series(is_data.STATICE_BAKED_SOURCE, is_data.STATICE_SERIES, is_data.statice_download, comment, folder, accept_withdrawn)
 
 
 # Australia's sources (batch 14.3, decision 195): the Reserve Bank's tables, the ABS's data API and its spreadsheets.
