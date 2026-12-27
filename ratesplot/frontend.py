@@ -1311,9 +1311,9 @@ def choice_values(option: Option, text: str, nation: Nation | None = None) -> li
 
 
 def _offers(nation: Nation, option: Option, value: str) -> bool:
-    """True when ``nation``'s chart can draw a box's item: a term it has, a spread of two of them, an aggregate debt it has; a policy term it has."""
+    """True when ``nation``'s chart can draw a box's item: a term it has, a spread of two of them, an aggregate debt it has; either policy term."""
     if option.fields[0] == "policy_terms":
-        return value in nation.policy_terms
+        return True
     if option.fields[0] == "debt_aggregates":
         return value in nation.debt_aggregates
     if option.fields[0] == "mortgage_terms":

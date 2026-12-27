@@ -1005,9 +1005,15 @@ NOMINAL_YIELD_TERMS = tuple(term for term in YIELD_TERMS if term not in REAL_YIE
 MARKET_YIELD_TERMS = (*NOMINAL_YIELD_TERMS, *REAL_YIELD_TERMS)
 
 
-def yield_label(column: str) -> str:
-    """The legend's name of a yield column: "10-Year Yield", "10-Year Real Yield"; a made-up real rate's its column, "10-Year Yield Less Target"."""
-    return column if column in MADE_UP_COLUMNS else f"{column} Yield"
+def yield_label(column: str, key: str) -> str:
+    """The legend's name of a yield column on nation ``key``'s chart: "10-Year Yield", "10-Year Real Yield"; a made-up real rate's its column, "10-Year Yield Less Target", or "10-Year Yield Less Euro Area Target" where the target is that of an area the nation is not (``Nation.rates_area``)."""
+    return column.replace("Less Target", less_target_words(key)) if column in MADE_UP_COLUMNS else f"{column} Yield"
+
+
+def less_target_words(key: str) -> str:
+    """How nation ``key``'s chart says of a yield that the inflation target is taken from it: "Less Target"; the European Union's, "Less Euro Area Target"."""
+    area = nation_by_key(key).rates_area
+    return f"Less {area.title()} Target" if area else "Less Target"
 
 
 def _with_less_later(*terms: str) -> tuple[str, ...]:
@@ -1284,9 +1290,13 @@ COMPARE_MORTGAGE_TERMS = {
 # the End's rate.
 COMPARE_DEFAULT_CURRENCY = "USD"
 # A nation's curve that is not of what the comparison's measure is of the others', named in brackets after the nation's in
-# the legend, as each mortgage rate is: Mexico's interest, the federal government's alone (batch 14.3), and South Africa's debt
-# and interest, the national government's.
-COMPARE_IN_PART = {("interest", "mx"): "federal", ("debt", "za"): "national", ("interest", "za"): "national"}
+# the legend, as each mortgage rate is: Mexico's interest, the federal government's alone (batch 14.3), South Africa's debt
+# and interest, the national government's, and the European Union's policy rate and the target taken from its 10-year yield,
+# the euro area's (Terry, 2026-12-27; ``Nation.rates_area``).
+COMPARE_IN_PART = {
+    ("interest", "mx"): "federal", ("debt", "za"): "national", ("interest", "za"): "national",
+    ("policy", "eu"): "euro area's rate", ("t10", "eu"): "euro area's target",
+}
 # Each nation's colour on the comparison chart: red for Canada and blue for
 # the U.S., the first two of matplotlib's cycle as they are of the yields';
 # purple for the UK, near-black for Germany, orange for France, green for Portugal, cyan for Italy, olive for Spain,
@@ -1416,9 +1426,10 @@ LESS_LATER_STYLE = {"linestyle": (0, (5, 1.3, 1, 1.3, 1, 1.3))}
 YEARS_TO_COME_STYLE = {"linestyle": (0, (1, 1.2))}
 
 
-def years_to_come_label(target: float) -> str:
-    """The grey legend entry's words for a yield less later inflation where some of its term's years are still to come: "Years to come at the 2% target"."""
-    return f"Years to come at the {target:g}% target"
+def years_to_come_label(target: float, area: str = "") -> str:
+    """The grey legend entry's words for a yield less later inflation where some of its term's years are still to come: "Years to come at the 2% target", or "... at the euro area's 2% target" where it is an ``area``'s (``Nation.rates_area``)."""
+    whose = f"{area}'s " if area else ""
+    return f"Years to come at the {whose}{target:g}% target"
 
 
 # The left axis's label (PlotConfig.left_axis_label): with the yields drawn,
@@ -2023,10 +2034,13 @@ class Nation:
     # What its "target" policy box is captioned where the rate it draws is no central bank's (``LENDING_RATE_ALONE``:
     # China's "lending rate"); "" for "target".
     official_rate: str = ""
-    # The POLICY_TERMS it has: both, but for the European Union (batch 14.3), which has neither, the ECB's rates being the euro
-    # area's and six of its members setting their own: its panel then offers no policy box, and its chart draws none in
-    # silence unless the line names the policy rate (``PlotConfig.policy_named``).
-    policy_terms: tuple[str, ...] = POLICY_TERMS
+    # The area its policy rate, overnight rate and inflation target are of, where that is not the nation: "euro area" for the
+    # European Union (Terry, 2026-12-27: "Yes, add it, labelled as the euro area's"; "Add the €STR too, unticked, labelled the
+    # same way"; "add the 10-year yield less the ECB's 2% inflation target"), 21 of whose 27 members use the euro and six have
+    # currencies and central banks of their own (https://www.ecb.europa.eu/euro/intro/html/index.en.html, read 2026-12-27).
+    # Its curves' names say so (``rates.of_its_area``, ``yield_label``, ``years_to_come_label``). "" for every other nation,
+    # the euro area's among them.
+    rates_area: str = ""
     # Gold and silver (54.14, 10.0): no nation, but shown as one wherever the program lists the nations (Terry,
     # 2026-12-18: "Gold and Silver will always appears as tick boxes in the main ‘Country selection’ group"): a box, a
     # tab, a chart, a panel with the master currency's box and the axis limits. Its chart holds the exchange rates
@@ -2092,8 +2106,6 @@ class Nation:
             return tuple(term for term in value if term in self.yield_terms)
         if field == "mortgage_terms":
             return tuple(term for term in value if term in self.mortgage_terms)
-        if field == "policy_terms":
-            return tuple(term for term in value if term in self.policy_terms)
         if field == "spread_pairs":
             return tuple(pair for pair in value if all(term in self.yield_terms for term in pair))
         return value
@@ -2123,7 +2135,7 @@ NATIONS: tuple[Nation, ...] = (
     # market real yield of it (Canada t5 t7 t10, Germany t20 t30, France, Japan and India all five, Portugal t5 t7 t10, Spain
     # and Australia t5 t10, Italy, the Netherlands, Finland, Ireland, Norway and South Korea t10; the U.S. and the UK none, and Denmark none,
     # its central bank holding the krone to the euro with no inflation target of its own, nor China, whose has none; Mexico t5 alone,
-    # its real yields being of 10, 20 and 30 years; South Africa t10; Brazil none, having a real yield of 5 and of 10; Switzerland none, its central bank aiming at no figure; Sweden t5 t7 t10; New Zealand t10; Iceland t5 alone, its 10-year being a real one; the European Union none, the ECB's target being the euro area's), each from its nominal
+    # its real yields being of 10, 20 and 30 years; South Africa t10; Brazil none, having a real yield of 5 and of 10; Switzerland none, its central bank aiming at no figure; Sweden t5 t7 t10; New Zealand t10; Iceland t5 alone, its 10-year being a real one; the European Union t10, the euro area's target), each from its nominal
     # term less its central bank's inflation target (ratesplot.targets). And after them, for every nation, i5 to i30 for each
     # nominal term of 5 to 30 years it has (batch 51.6, decision 209; _with_less_later), but China's and Switzerland's i30, no 30-year
     # term of their yields being over before 2036 and 2027-12.
@@ -2544,11 +2556,12 @@ NATIONS: tuple[Nation, ...] = (
     # The European Union (batch 14.3, decision 244; Terry, 2026-12-22: the 27 as one), after its nations: today's 27 members at
     # every date, never the UK, on the euro nations' code from Eurostat's and the ECB's own figures of them together
     # (ratesplot.euro_data); named by --nations:eu (or eu27), a value for it alone "--eu:max:8". Its 10-year the members'
-    # average, by the month from 2001, no bond that trades; its debt the members' added up, not the Union's own bonds; no policy,
-    # overnight or mortgage rate and no inflation target, the ECB's being the euro area's; three levels, as Spain's.
+    # average, by the month from 2001, no bond that trades; its debt the members' added up, not the Union's own bonds; its policy
+    # rate, overnight rate and inflation target the euro area's, named so (``rates_area``); no mortgage rate, the ECB's being
+    # the euro area's; three levels, as Spain's.
     Nation(
-        "eu", "European Union", ("eu", "eu27"), _with_less_later("10y"), "EU",
-        shown_by_default=False, market_timezone="Europe/Brussels", currency="EUR", overnight_rate="none", policy_terms=(),
+        "eu", "European Union", ("eu", "eu27"), _with_less_later("10y", "t10"), "EU",
+        shown_by_default=False, market_timezone="Europe/Brussels", currency="EUR", overnight_rate="€STR", rates_area="euro area",
         level_boxes=(("f", "Central"), ("p", "State"), ("m", "Local"), ("n", "State & Local")),
         own_defaults=(
             ("mortgage_terms", ()),
@@ -3066,7 +3079,7 @@ class CountryMetadata:
                 yield_phrase = yield_phrase.replace(" Yields", " Real Yields")
         made_up_drawn = [term for term in terms if term in MADE_UP_TERMS]
         if made_up_drawn and len(made_up_drawn) == len(terms):
-            less = [words for words, terms in (("Less Target", LESS_TARGET_TERMS), ("Less Later Inflation", LESS_LATER_TERMS))
+            less = [words for words, terms in ((less_target_words(self.key), LESS_TARGET_TERMS), ("Less Later Inflation", LESS_LATER_TERMS))
                     if any(term in terms for term in made_up_drawn)]
             head, bracket, source = yield_phrase.partition(" (")
             yield_phrase = f"{head} {' and '.join(less)}{bracket}{source}"
@@ -3950,8 +3963,6 @@ class PlotConfig:
     # nothing naming them (the factory settings) Japan and Australia draw none in silence. Not compared: it changes
     # the message log, never a chart, and a line written back shortest may leave a default unnamed.
     mortgages_named: bool = field(default=False, compare=False)
-    # The same for the policy rate, of a nation with none (batch 14.3: the European Union), drawn by default since 54.19.
-    policy_named: bool = field(default=False, compare=False)
     # --prime:MARGIN (batch 9.4): the prime rate drawn plus this many points
     # (negative allowed), for the variable mortgages priced from it; 0 draws
     # the prime rate itself, as before. Per nation (--cdn:prime:-0.25).

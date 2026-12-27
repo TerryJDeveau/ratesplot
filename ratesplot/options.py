@@ -1137,7 +1137,7 @@ _MORTGAGE_CHOICES = (
     # row of its own: each panel shows it under the three bands above. Switzerland's variable rate too, and Sweden's (batch 14.3).
     ("Euro area, Denmark, Norway, Switzerland and Sweden, variable", (("var", "variable"),)),
 )
-# Every nation has both policy terms (batch 9.1) but the European Union, which has neither (14.3; ``Nation.policy_terms``).
+# Every nation has both policy terms (batch 9.1).
 _POLICY_CHOICES = (("", tuple((term, term) for term in POLICY_TERMS)),)
 # The balance of payments' two pairs (batch 23), one at a time (``Option.one_at_a_time``).
 _PAYMENTS_CHOICES = (("", (("current", "current account"), ("trade", "trade"))),)
@@ -1756,7 +1756,7 @@ OPTIONS: tuple[Option, ...] = (
         "policy", Kind.FLAG, ("policy_rates",), "rates", "--policy / --no-policy",
         "each country's policy rate, the central\nbank's official rate: the fed funds\n"
         "target (a range from 2008, the monthly\naverage before 1982-09); the Bank Rate,\n"
-        "the overnight target from 1996; the UK's\nBank Rate; Germany's: the Bundesbank's\ndiscount rate, the ECB's main\nrefinancing rate from 1999; France's,\nPortugal's, Italy's, Spain's, the\nNetherlands', Finland's and Ireland's:\nthe ECB's, from 1999;\nJapan's: the call rate, from 1960;\nAustralia's: the cash rate target, from\n1990; Denmark's: the Nationalbank's\ndiscount rate, its certificates of\ndeposit's rate from 1992-04; Norway's:\nNorges Bank's credit facility rate\nfrom 1986, its sight deposit rate from\n1993-06 (the BIS's); South Korea's: the\nBank of Korea's base rate, from 1999-05\n(the BIS's); India's: the Reserve Bank's\nBank Rate from 1946, its repo rate from\n2001-04 (the BIS's, then the Bank's);\nChina's: a one-year bank lending rate,\nfrom 1996, not its central bank's own\nrate (the BIS's); Mexico's: Banco de\nMéxico's target rate, from 2008-01;\nSouth Africa's: its Reserve Bank's Bank\nRate from 1983-12, its repo rate from\n1998-03 (the BIS's); Brazil's: its\ncentral bank's target for the Selic\nrate, from 1999-03; Switzerland's: the\nSwiss National Bank's discount rate from\n1946, the middle of its target range\nfrom 2000 (the BIS's), its policy rate\nfrom 2019-06; Sweden's: the Riksbank's\ndiscount rate from 1907, its marginal\nrate from 1987, its policy rate from\n1994-06; New Zealand's: the overnight\ncash rate from 1985, the Official Cash\nRate from 1999-03 (the BIS's); Iceland's:\nits Central Bank's from 1998-03 (the\nBIS's); none for the European Union, the\nECB's being the euro area's",
+        "the overnight target from 1996; the UK's\nBank Rate; Germany's: the Bundesbank's\ndiscount rate, the ECB's main\nrefinancing rate from 1999; France's,\nPortugal's, Italy's, Spain's, the\nNetherlands', Finland's and Ireland's:\nthe ECB's, from 1999;\nJapan's: the call rate, from 1960;\nAustralia's: the cash rate target, from\n1990; Denmark's: the Nationalbank's\ndiscount rate, its certificates of\ndeposit's rate from 1992-04; Norway's:\nNorges Bank's credit facility rate\nfrom 1986, its sight deposit rate from\n1993-06 (the BIS's); South Korea's: the\nBank of Korea's base rate, from 1999-05\n(the BIS's); India's: the Reserve Bank's\nBank Rate from 1946, its repo rate from\n2001-04 (the BIS's, then the Bank's);\nChina's: a one-year bank lending rate,\nfrom 1996, not its central bank's own\nrate (the BIS's); Mexico's: Banco de\nMéxico's target rate, from 2008-01;\nSouth Africa's: its Reserve Bank's Bank\nRate from 1983-12, its repo rate from\n1998-03 (the BIS's); Brazil's: its\ncentral bank's target for the Selic\nrate, from 1999-03; Switzerland's: the\nSwiss National Bank's discount rate from\n1946, the middle of its target range\nfrom 2000 (the BIS's), its policy rate\nfrom 2019-06; Sweden's: the Riksbank's\ndiscount rate from 1907, its marginal\nrate from 1987, its policy rate from\n1994-06; New Zealand's: the overnight\ncash rate from 1985, the Official Cash\nRate from 1999-03 (the BIS's); Iceland's:\nits Central Bank's from 1998-03 (the\nBIS's); the European Union's: the ECB's,\nthe euro area's alone, from 1999",
         names=("policy-rates",), shortest=2, label="Policy rate", topic="policy-rates",
     ),
     # Batch 9.1 (Terry, decision 27): the official rate by default, the
@@ -2368,10 +2368,6 @@ def _check_nation_terms(nation: Nation, field: str, values: Mapping[str, object]
         if foreign:
             raise ValueError(f"{nation.name} has no {DEBT_AGGREGATE_WORDS[foreign[0]]} debt (its aggregate debt: {','.join(nation.debt_aggregates)})")
         return
-    if field == "policy_terms":
-        if any(term not in nation.policy_terms for term in values[field]):
-            raise ValueError(f"{nation.name} has no policy rate of its own: the ECB's is the euro area's")
-        return
     if field == "mortgage_terms":
         foreign = [term for term in values[field] if term not in nation.mortgage_terms]
         if foreign:
@@ -2523,7 +2519,7 @@ def _nation_settings(payloads: Mapping[str, str], values: Mapping[str, object]) 
                 else:
                     continue
                 given[option.name] = payloads[key]
-                if option.fields[0] in ("yield_terms", "spread_pairs", "mortgage_terms", "policy_terms", "debt_aggregates", "components"):
+                if option.fields[0] in ("yield_terms", "spread_pairs", "mortgage_terms", "debt_aggregates", "components"):
                     _check_nation_terms(nation, option.fields[0], own)
             # A nation's own debt and interest levels are one field, as for
             # every chart: given on both, they must agree (batch 10.5).
@@ -2690,7 +2686,6 @@ def config_from_choices(payloads: Mapping[str, str], flags: Mapping[str, bool]) 
     named = series_named(payloads, flags)
     flags = {**turned_on, **dict.fromkeys(named, True), **flags}
     values["mortgages_named"] = "mortgages" in named  # a nation with none warned of only then (batch 54.35)
-    values["policy_named"] = "policy" in named  # the same (batch 14.3: the European Union)
 
     # The series (batch 38.2; batch 54.19 for a series on by default whatever its kind): with any named, only those
     # named are drawn, and with none, each as its default, less any switched off.

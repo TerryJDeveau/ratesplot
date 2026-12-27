@@ -536,9 +536,6 @@ def draw_compare(ax_yield: Axes, config: PlotConfig) -> None:
         if measure == "policy" and nation.key in LENDING_RATE_ALONE:
             print(f"  Note: {nation.name}'s chart has a bank lending rate, not its central bank's policy rate; it is left off the comparison.")
             return None
-        if measure == "policy" and not nation.policy_terms:
-            print(f"  Note: {nation.name} has no policy rate of its own, the ECB's being the euro area's; it is left off the comparison.")
-            return None
         if measure == "mortgage" and nation.key not in COMPARE_MORTGAGE_TERMS:
             print(f"  Note: {nation.name} has no mortgage rate; it is left off the comparison.")
             return None
@@ -615,7 +612,7 @@ def draw_compare(ax_yield: Axes, config: PlotConfig) -> None:
         _as_nation(curve.artists, nation)
         if curve.pairs:
             # A rate's legend entry made now, in the nation's colour: the U.S. target range's a band's key.
-            curve.handles = yield_axis_legend([], curve.pairs[:1])
+            curve.handles = yield_axis_legend([], curve.pairs[:1], nation.key)
         # A mortgage rate named with its term (batch 47.4): "United Kingdom (2-year fixed)".
         in_brackets = COMPARE_MORTGAGE_TERMS[nation.key][1] if measure == "mortgage" else COMPARE_IN_PART.get((measure, nation.key))
         named = f"{nation.name} ({in_brackets})" if in_brackets else nation.name
@@ -1279,10 +1276,12 @@ def _against_base(ax: Axes, drawn: list[_Drawn], points: bool, amount_format=Non
             (line, (lambda value: PROJECTION_LABEL_PREFIX + writer(value)) if says_projected(formatter) else writer)
             for line, formatter in curve.end_labels if line.axes is not None
         ]
-    # The base's legend entry a plain line in its colour (a band's key no longer stands for anything drawn).
+    # The base's legend entry a plain line in its colour (a band's key no longer stands for anything drawn), under the nation's
+    # name alone, but for the European Union's, which keeps its words: "European Union (euro area's rate)" (``COMPARE_IN_PART``).
     first = next((line for line in _drawn_lines(base)), None)
     if first is not None:
-        base.handles = [Line2D([], [], color=first.get_color(), linewidth=first.get_linewidth(), label=base.nation.name)]
+        named = base.handles[0].get_label() if base.nation.rates_area else base.nation.name
+        base.handles = [Line2D([], [], color=first.get_color(), linewidth=first.get_linewidth(), label=named)]
 
 
 def _as_multiples(drawn: list[_Drawn], ax: Axes, config: PlotConfig, *, against_base: bool) -> bool:
