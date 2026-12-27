@@ -110,6 +110,33 @@ General government's, "TTM Interest Payable", Eurostat's: IKr232.0 billion in th
 - **1998 to 2001: Eurostat's years** ([gov_10a_main](https://ec.europa.eu/eurostat/databrowser/view/gov_10a_main/default/table?lang=en)), which the quarters add up to exactly from 2002 on.
 - **⚠ It doubles in 1999**, from IKr24 billion to 50, as the debt does, when the Housing Financing Fund began to be counted. 2001's IKr74.6 billion, between 48.9 and 48.1, is as Eurostat gives it.
 
+## Poland
+
+General government's, "TTM Interest Payable", Eurostat's: zł 104.1 billion in the year to 2026-Q2, 2.6 % of GDP and 4.0 % of the debt. 5.6 % of GDP at its highest, in 1995, and 1.1 % at its lowest, in the year to 2022-Q1.
+
+- **From the end of 1999: four quarters added up** ([gov_10q_ggnfa](https://ec.europa.eu/eurostat/databrowser/view/gov_10q_ggnfa/default/table?lang=en), D41PAY), not seasonally adjusted, interest payable as it accrues.
+- **1995 to 1998: Eurostat's years** ([gov_10a_main](https://ec.europa.eu/eurostat/databrowser/view/gov_10a_main/default/table?lang=en), D.41), each drawn at its last day. The quarters add up to the years within 0.003 % from 1999 on, so nothing is scaled at the join.
+
+## Czechia
+
+General government's, "TTM Interest Payable", Eurostat's: Kč 116.5 billion in the year to 2026-Q2, 1.3 % of GDP and 3.0 % of the debt. 1.4 % of GDP at its highest, in the year to 2013-Q1, and 0.7 % at its lowest, in the year to 2020-Q1.
+
+- **From the end of 1999: four quarters added up** ([gov_10q_ggnfa](https://ec.europa.eu/eurostat/databrowser/view/gov_10q_ggnfa/default/table?lang=en), D41PAY), not seasonally adjusted, interest payable as it accrues.
+- **1995 to 1998: Eurostat's years** ([gov_10a_main](https://ec.europa.eu/eurostat/databrowser/view/gov_10a_main/default/table?lang=en), D.41), each drawn at its last day. The quarters add up to the years exactly from 1999 on.
+
+## Hungary
+
+General government's, "TTM Interest Payable", Eurostat's: Ft 3,351 billion in the year to 2026-Q2, 3.7 % of GDP and 4.9 % of the debt; Ft 3,971 billion in 2024. 9.0 % of GDP at its highest, in 1996, and 2.2 % at its lowest, in 2019.
+
+- **From the end of 1999: four quarters added up** ([gov_10q_ggnfa](https://ec.europa.eu/eurostat/databrowser/view/gov_10q_ggnfa/default/table?lang=en), D41PAY), not seasonally adjusted, interest payable as it accrues.
+- **1995 to 1998: Eurostat's years** ([gov_10a_main](https://ec.europa.eu/eurostat/databrowser/view/gov_10a_main/default/table?lang=en), D.41), each drawn at its last day. The quarters add up to the years within 0.001 % from 1999 on, so nothing is scaled at the join.
+
+## Romania
+
+General government's, "TTM Interest Payable", Eurostat's: lei 60.2 billion in the year to 2026-Q2, 3.0 % of GDP and 5.0 % of the debt. 5.7 % of GDP at its highest, in the year to 1998-Q2, and 0.6 % at its lowest, in the year to 2008-Q2.
+
+- **From the end of 1995: four quarters added up** ([gov_10q_ggnfa](https://ec.europa.eu/eurostat/databrowser/view/gov_10q_ggnfa/default/table?lang=en), D41PAY), not seasonally adjusted, interest payable as it accrues.
+
 ## The European Union
 
 General government's in the 27 members, "TTM Interest Payable", Eurostat's: €378.5 billion in the year to 2026-Q2, 2.0 % of GDP. It was 5.3 % in 1996 and 1.3 % at its lowest, in the year to 2021-Q3; in euros the lowest was 2020's €192.6 billion.

@@ -6,7 +6,7 @@ The European Union's chart is drawn only when it is asked for: while its box is 
 
 **Today's 27, at every date**, whether or not they belonged then: Bulgaria, Romania and Croatia are in the figures of 1995, and the United Kingdom, which left on 2020-01-31, is in none. That is how Eurostat publishes the series, under the name EU27_2020, and it keeps a line from stepping up or down as members join or leave.
 
-The program charts ten of the 27 by themselves: Germany, France, Portugal, Italy, Spain, the Netherlands, Finland, Ireland, Denmark and Sweden. Norway, Switzerland, Iceland and the United Kingdom aren't members.
+The program charts fourteen of the 27 by themselves: Germany, France, Portugal, Italy, Spain, the Netherlands, Finland, Ireland, Denmark, Sweden, Poland, Czechia, Hungary and Romania. Norway, Switzerland, Iceland and the United Kingdom aren't members.
 
 ## ⚠ What is not the Union's own
 
@@ -53,4 +53,4 @@ Under the European Union's chart in the window, and under "European Union only" 
 
 ## The other nations
 
-[Canada](?help=canada), [the United States](?help=united-states), [the United Kingdom](?help=united-kingdom), [Germany](?help=germany), [France](?help=france), [Portugal](?help=portugal), [Italy](?help=italy), [Spain](?help=spain), [the Netherlands](?help=netherlands), [Japan](?help=japan), [Australia](?help=australia), [Finland](?help=finland), [Ireland](?help=ireland), [Denmark](?help=denmark), [Norway](?help=norway), [South Korea](?help=south-korea), [India](?help=india), [China](?help=china), [Mexico](?help=mexico), [South Africa](?help=south-africa), [Brazil](?help=brazil), [Switzerland](?help=switzerland), [Sweden](?help=sweden), [New Zealand](?help=new-zealand), [Iceland](?help=iceland).
+[Canada](?help=canada), [the United States](?help=united-states), [the United Kingdom](?help=united-kingdom), [Germany](?help=germany), [France](?help=france), [Portugal](?help=portugal), [Italy](?help=italy), [Spain](?help=spain), [the Netherlands](?help=netherlands), [Japan](?help=japan), [Australia](?help=australia), [Finland](?help=finland), [Ireland](?help=ireland), [Denmark](?help=denmark), [Norway](?help=norway), [South Korea](?help=south-korea), [India](?help=india), [China](?help=china), [Mexico](?help=mexico), [South Africa](?help=south-africa), [Brazil](?help=brazil), [Switzerland](?help=switzerland), [Sweden](?help=sweden), [New Zealand](?help=new-zealand), [Iceland](?help=iceland), [Poland](?help=poland), [Czechia](?help=czechia), [Hungary](?help=hungary), [Romania](?help=romania).

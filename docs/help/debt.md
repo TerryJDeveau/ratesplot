@@ -131,6 +131,37 @@ What central and local government and the social security funds owe, at each yea
 - **1982 to 1997: the IMF's gross debt** ([ISL.GGXWDG.A](https://api.imf.org/external/sdmx/2.1/data/IMF.RES,WEO/ISL.GGXWDG.A)), from its World Economic Outlook. ⚠ That database holds the IMF's forecasts as well, so nothing after 1997 is taken from it.
 - **⚠ The step in 1999**, from IKr265 billion to 498, is a change in what is counted: the state's Housing Financing Fund, begun on 1999-01-01, is government from then on.
 
+## Poland
+
+What central and local government and the social security funds owe, consolidated and at nominal value, in złotys: zł 2,598 billion in 2026-Q2, 64 % of GDP, the highest it has been; 35 % at its lowest (2001-Q2).
+
+- **From 2000-Q1: Eurostat's quarters** ([gov_10q_ggdebt](https://ec.europa.eu/eurostat/databrowser/view/gov_10q_ggdebt/default/table?lang=en)).
+- **1995 to 1999: the ECB's year ends** ([GFS](https://data.ecb.europa.eu/data/datasets/GFS/GFS.A.N.PL.W0.S13.S1.C.L.LE.GD.T._Z.XDC._T.F.V.N._T)), zł 164 billion at the end of 1995. At the year ends both have they are within 0.001 % of each other, so nothing is scaled at the join.
+
+## Czechia
+
+What central and local government and the social security funds owe, consolidated and at nominal value, in koruny: Kč 3,842 billion in 2026-Q2, 44 % of GDP; 45 % at its highest (2013-Q1) and 12 % at its lowest (1996).
+
+- **From 2000-Q1: Eurostat's quarters** ([gov_10q_ggdebt](https://ec.europa.eu/eurostat/databrowser/view/gov_10q_ggdebt/default/table?lang=en)).
+- **1995 to 1999: the ECB's year ends** ([GFS](https://data.ecb.europa.eu/data/datasets/GFS/GFS.A.N.CZ.W0.S13.S1.C.L.LE.GD.T._Z.XDC._T.F.V.N._T)), Kč 217 billion at the end of 1995. The two are equal at every year end both have.
+
+## Hungary
+
+What central and local government and the social security funds owe, at nominal value, in forints, by the quarter from the end of 1969: Ft 67,864 billion in 2026-Q2, 76 % of GDP; about 90 % at its highest (1995-Q1), 52 % at its lowest since 1980 (2001).
+
+- **From 1995-Q1: Eurostat's quarters** ([gov_10q_ggdebt](https://ec.europa.eu/eurostat/databrowser/view/gov_10q_ggdebt/default/table?lang=en)).
+- **1969-Q4 to 1994-Q4: the Bank for International Settlements' quarters**, as FRED copies them ([QHUGANXDCA](https://fred.stlouisfed.org/series/QHUGANXDCA)): Ft 70 billion at the end of 1969. Since 1995 the BIS's figures are 0.974 to 1.000 of Eurostat's, and equal to them in 1995, so nothing is scaled at the join.
+- **⚠ A step in 1995-Q1**, from Ft 3,909 billion to 4,395, 12 % in a quarter, where the two sources meet. The BIS's own figures take the same step, so it isn't made by the join. Its reason isn't known.
+- As a share of GDP it begins in 1980, with GDP; per person in 1995, with the population.
+
+## Romania
+
+What central and local government and the social security funds owe, consolidated and at nominal value, in lei: lei 1,196 billion in 2026-Q2, 59 % of GDP; 7 % at the end of 1995, its lowest, and 12 % at the end of 2007.
+
+- **From 2000-Q1: Eurostat's quarters** ([gov_10q_ggdebt](https://ec.europa.eu/eurostat/databrowser/view/gov_10q_ggdebt/default/table?lang=en)).
+- **1995 to 1999: the ECB's year ends** ([GFS](https://data.ecb.europa.eu/data/datasets/GFS/GFS.A.N.RO.W0.S13.S1.C.L.LE.GD.T._Z.XDC._T.F.V.N._T)), lei 0.5 billion at the end of 1995. At the year ends both have they are within 0.002 % of each other, so nothing is scaled at the join.
+- **Not the IMF's**, whose yearly debt for Romania stands up to 31 % from Eurostat's.
+
 ## The European Union
 
 What the 27 members' central, state and local governments and social security funds owe, each member's consolidated and at nominal value, added up in euros: €15,951 billion in 2026-Q2, 83 % of GDP; 91 % at its highest (2021-Q1) and 62 % at its lowest (the end of 2007).

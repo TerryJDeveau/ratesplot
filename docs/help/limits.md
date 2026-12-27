@@ -8,10 +8,10 @@ In percent, as plain numbers: `--max:8`, `--min:-0.5`. A negative Min is allowed
 
 ## Top and Bottom: the right axis
 
-- **An amount** in the chart's own currency (C$ for Canada, $ for the U.S., £ for the UK, € for the euro nations and the European Union, ¥ for Japan, A$ for Australia, DKr for Denmark, NKr for Norway, ₩ for South Korea, ₹ for India, CN¥ for China, MX$ for Mexico, R for South Africa, R$ for Brazil, CHF for Switzerland, SKr for Sweden, NZ$ for New Zealand, IKr for Iceland), with k, m, b or t for thousands, millions, billions or trillions; a number alone is billions: `--top:20t`, `--bottom:500` (500 billion). Under [Per capita](?help=per-capita) the amounts are per person (`--top:100k`).
+- **An amount** in the chart's own currency (C$ for Canada, $ for the U.S., £ for the UK, € for the euro nations and the European Union, ¥ for Japan, A$ for Australia, DKr for Denmark, NKr for Norway, ₩ for South Korea, ₹ for India, CN¥ for China, MX$ for Mexico, R for South Africa, R$ for Brazil, CHF for Switzerland, SKr for Sweden, NZ$ for New Zealand, IKr for Iceland, zł for Poland, Kč for Czechia, Ft for Hungary, lei for Romania), with k, m, b or t for thousands, millions, billions or trillions; a number alone is billions: `--top:20t`, `--bottom:500` (500 billion). Under [Per capita](?help=per-capita) the amounts are per person (`--top:100k`).
 - **A percentage** under [As % of GDP](?help=percent-of-gdp): `--top:150%`. An amount is refused there, a percentage elsewhere, and the boxes are cleared when the measure changes. The unit beside each box shows the currency, and is blank under % of GDP.
 
-With one of the two set, the other end is not fitted to the curves but set at a fixed default, so that this axis never mixes a limit chosen with one taken from the data: 10 billion or 100 trillion, 0.1 % or 1,000 % under % of GDP, 1 or 1 million per person (in yen a hundred times these). For a close view, set both. Both boxes are greyed while no curve is drawn on the right axis.
+With one of the two set, the other end is not fitted to the curves but set at a fixed default, so that this axis never mixes a limit chosen with one taken from the data: 10 billion or 100 trillion, 0.1 % or 1,000 % under % of GDP, 1 or 1 million per person (in yen and won a hundred times these, in rupees, yuan and forints ten times). For a close view, set both. Both boxes are greyed while no curve is drawn on the right axis.
 
 Under [TTM % change](?help=general-options) all four limits are greyed, their values kept: each axis fits the changes drawn on it.
 
@@ -19,7 +19,7 @@ On [gold's and silver's](?help=gold-and-silver) charts Top and Bottom are the pr
 
 ## A limit in another currency
 
-Top and Bottom can be given in another nation's currency by its code first: `USD20t`, `CAD5t`, `GBP2t`, `EUR3t`, `JPY400t`, `AUD3t`, `DKK3t`, `NOK3t`, `KRW3000t`, `INR400t`, `CNY150t`, `MXN50t`, `ZAR10t`, `BRL20t`, `CHF1t`, `SEK8t`, `NZD500b`, `ISK6t`; `US$`, `C$`, `£`, `€`, `¥`, `A$`, `DKr`, `NKr`, `₩`, `₹`, `CN¥`, `MX$`, `R`, `R$`, `SKr`, `NZ$` and `IKr` are accepted too, and written back as the code (`¥` alone is yen, `R` alone rand). A `$` alone is refused, since it doesn't say whose dollars (and on a command line `$20t` is read as a variable; so is what follows the `$` of a mark that has one, unless the option stands in single quotes: `'--top:C$20t'`). The chart converts the amount at the exchange rate of its End date, the latest on or before it, and the log gives the rate: a chart with a fixed End draws the same each time, one ending today follows the rate. So it is too where the amounts are each converted at their own date's rate ([Use End date exchange rates](?help=general-options) unticked), a limit being one number.
+Top and Bottom can be given in another nation's currency by its code first: `USD20t`, `CAD5t`, `GBP2t`, `EUR3t`, `JPY400t`, `AUD3t`, `DKK3t`, `NOK3t`, `KRW3000t`, `INR400t`, `CNY150t`, `MXN50t`, `ZAR10t`, `BRL20t`, `CHF1t`, `SEK8t`, `NZD500b`, `ISK6t`, `PLN5t`, `CZK10t`, `HUF100t`, `RON3t`; `US$`, `C$`, `£`, `€`, `¥`, `A$`, `DKr`, `NKr`, `₩`, `₹`, `CN¥`, `MX$`, `R`, `R$`, `SKr`, `NZ$`, `IKr`, `zł`, `Kč`, `Ft` and `lei` are accepted too, and written back as the code (`¥` alone is yen, `R` alone rand). A `$` alone is refused, since it doesn't say whose dollars (and on a command line `$20t` is read as a variable; so is what follows the `$` of a mark that has one, unless the option stands in single quotes: `'--top:C$20t'`). The chart converts the amount at the exchange rate of its End date, the latest on or before it, and the log gives the rate: a chart with a fixed End draws the same each time, one ending today follows the rate. So it is too where the amounts are each converted at their own date's rate ([Use End date exchange rates](?help=general-options) unticked), a limit being one number.
 
 Every rate goes through the U.S. dollar; [Exchange rates](?help=exchange-rates) draws them:
 
@@ -30,8 +30,9 @@ Every rate goes through the U.S. dollar; [Exchange rates](?help=exchange-rates) 
 - **The euro before 1971:** the mark's official parities with the U.S. dollar from 1948-06-21 (3⅓ marks to the dollar, then 4.20 from 1949-09-19 and 4.00 from 1961-03-06), and 1963 to 1970 the millennium dataset's rate against the pound, each at 1.95583 marks to the euro.
 - **The peso before 1993-11-08:** Banco de México's own daily rate (<https://www.banxico.org.mx>, series SF63528) from 1954-04-19, in today's pesos ([Exchange rates](?help=exchange-rates)).
 - **The rand before 1980:** the OECD's monthly averages on FRED ([CCUSMA02ZAM618N](https://fred.stlouisfed.org/series/CCUSMA02ZAM618N)) from 1957-01, and from 1946-01 to 1956 worked out from the pound sterling's, two rand to the pound ([Exchange rates](?help=exchange-rates)).
+- **The złoty, the koruna, the forint and the leu:** the ECB's daily reference rates of the euro in each, over its rate in U.S. dollars, from 1999-01-04; before it the IMF's monthly means, the złoty's and the leu's from 1957-01, the forint's from 1968-01, the koruna's from 1993-01, in today's money ([Exchange rates](?help=exchange-rates)). Neither FRED nor the Bank of Canada is asked for them.
 
-Where there is no rate (the pound before 1791, the Canadian dollar before 1858, the euro before 1948-06-21, the peso before 1954-04-19, the rand before 1946, the real before 1995-01-02, the Swiss franc, the Swedish krona and the New Zealand dollar before 1971-01-04, the Icelandic króna before 1957), or Bottom is no longer below Top once converted, the log warns and the limit is left to the axis.
+Where there is no rate (the pound before 1791, the Canadian dollar before 1858, the euro before 1948-06-21, the peso before 1954-04-19, the rand before 1946, the real before 1995-01-02, the Swiss franc, the Swedish krona and the New Zealand dollar before 1971-01-04, the Icelandic króna, the złoty and the leu before 1957, the forint before 1968, the koruna before 1993), or Bottom is no longer below Top once converted, the log warns and the limit is left to the axis.
 
 With a [master currency](?help=master-currency), a chart converted to it draws in the master's currency, and its Top and Bottom are converted to that one: a limit with no code is in the nation's own currency still, at the chart's rate. A box dragged over such a chart writes its limits with the master's code.
 
@@ -45,7 +46,7 @@ A box dragged over a chart sets that chart's limits from its height, and Start a
 
 ## Each nation's own
 
-The limits are each nation's own, under its chart in the window and in its section on the page ([Canada](?help=canada), [the United States](?help=united-states), [the United Kingdom](?help=united-kingdom), [Germany](?help=germany), [France](?help=france), [Portugal](?help=portugal), [Italy](?help=italy), [Spain](?help=spain), [the Netherlands](?help=netherlands), [Japan](?help=japan), [Australia](?help=australia), [Finland](?help=finland), [Ireland](?help=ireland), [Denmark](?help=denmark), [Norway](?help=norway), [South Korea](?help=south-korea), [India](?help=india), [China](?help=china), [Mexico](?help=mexico), [South Africa](?help=south-africa), [Brazil](?help=brazil), [Switzerland](?help=switzerland), [Sweden](?help=sweden), [New Zealand](?help=new-zealand), [Iceland](?help=iceland), [the European Union](?help=european-union)). On the command line a limit with no prefix is for every chart (`--max:8`); a nation's prefix sets its chart alone (`--us:max:8`, `--cdn:top:5t`). Each nation's Top and Bottom are in its own currency:
+The limits are each nation's own, under its chart in the window and in its section on the page ([Canada](?help=canada), [the United States](?help=united-states), [the United Kingdom](?help=united-kingdom), [Germany](?help=germany), [France](?help=france), [Portugal](?help=portugal), [Italy](?help=italy), [Spain](?help=spain), [the Netherlands](?help=netherlands), [Japan](?help=japan), [Australia](?help=australia), [Finland](?help=finland), [Ireland](?help=ireland), [Denmark](?help=denmark), [Norway](?help=norway), [South Korea](?help=south-korea), [India](?help=india), [China](?help=china), [Mexico](?help=mexico), [South Africa](?help=south-africa), [Brazil](?help=brazil), [Switzerland](?help=switzerland), [Sweden](?help=sweden), [New Zealand](?help=new-zealand), [Iceland](?help=iceland), [Poland](?help=poland), [Czechia](?help=czechia), [Hungary](?help=hungary), [Romania](?help=romania), [the European Union](?help=european-union)). On the command line a limit with no prefix is for every chart (`--max:8`); a nation's prefix sets its chart alone (`--us:max:8`, `--cdn:top:5t`). Each nation's Top and Bottom are in its own currency:
 
 ### Canada
 
@@ -156,6 +157,30 @@ Top and Bottom are in New Zealand dollars, NZ$, with k, m, b or t for thousands 
 Top and Bottom are in krónur, IKr, with k, m, b or t for thousands to trillions; a number alone is billions: `--is:top:6000` or `--is:top:IKr6t`. Another nation's currency is named by its code (USD40b), converted at the chart's End date.
 
 ⚠ Max keeps the 38% of February 2001 off a chart with the overnight rate: `--is:max:20`.
+
+### Poland
+
+Top and Bottom are in złotys, zł, with k, m, b or t for thousands to trillions; a number alone is billions: `--pl:top:5000` or `--pl:top:zł5t` (`pol` names Poland in `--nations` and `--base` alone, since `--pol` begins `--policy`). Another nation's currency is named by its code (EUR1t), converted at the chart's End date.
+
+⚠ Max keeps the 1,200% of 1990's inflation off a chart that reaches back to it: `--pl:max:40`.
+
+### Czechia
+
+Top and Bottom are in koruny, Kč, with k, m, b or t for thousands to trillions; a number alone is billions: `--cz:top:10000` or `--cz:top:Kč10t`. Another nation's currency is named by its code (EUR400b), converted at the chart's End date.
+
+⚠ Max keeps the overnight rate's 71.5% and the policy rate's 39% of 1997 off a chart that reaches back to them: `--cz:max:20`.
+
+### Hungary
+
+Top and Bottom are in forints, Ft, with k, m, b or t for thousands to trillions; a number alone is billions: `--hu:top:100t` or `--hu:top:Ft100t`. Hungary's GDP is Ft 90 trillion (2026-Q3), so with one of the two set the other falls back to ten times the other currencies' figures: Ft100 billion or Ft1,000 trillion, Ft10 or Ft10 million per person. Another nation's currency is named by its code (EUR250b), converted at the chart's End date.
+
+⚠ Min may have to be below zero: Hungary's bills and its overnight rate were at times from 2016 to 2020, so `--hu:min:0` hides them there.
+
+### Romania
+
+Top and Bottom are in lei, with k, m, b or t for thousands to trillions; a number alone is billions: `--ro:top:3000` or `--ro:top:lei3t`. ⚠ With one of the two set the other falls back to lei10 billion or lei100 trillion, and Romania's debt was under lei10 billion until 1999 and its interest until the end of 2009, so give both for a chart with them. Another nation's currency is named by its code (EUR500b), converted at the chart's End date.
+
+⚠ Max keeps the inflation and the overnight rate of the 1990s, over 100%, off a chart that reaches back to them: `--ro:max:25`.
 
 ### The European Union
 
