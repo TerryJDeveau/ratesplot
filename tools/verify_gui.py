@@ -4263,9 +4263,9 @@ def check_batch35(check: Check) -> None:
         check("the arc turns", app._arc_angle != angle, (angle, app._arc_angle))
         saved_narrow = app.wait_text.get()
         app.wait_text.set(saved_narrow + " " + "x" * 400)
-        root.update()
+        root.update_idletasks()  # not update(): the line's tick, overdue on a loaded machine, writes its own words back
         app._arrange_wait()
-        root.update()
+        root.update_idletasks()
         check("too narrow for the column: under the build line", app.wait_row.grid_info()["row"] == 1 and app.wait_row.grid_info()["column"] == 0, app.wait_row.grid_info())
         app.wait_text.set(saved_narrow)
         root.update()
@@ -4444,7 +4444,9 @@ def check_batch133(check: Check) -> None:
             "fr": [], "pt": [], "it": [], "es": [], "nl": [], "jp": [], "au": [], "fi": [], "ie": [], "dk": [], "no": [], "kr": [], "in": [], "cn": [],
             "mx": ["r10", "r20", "r30"], "za": [], "br": ["r5", "r10", "r20", "r30"], "ch": [], "se": [], "nz": [], "is": ["r10"], "eu": [],
         }, real)
-        check("none ticked at the start (54.19)", not any(editor(n).boxes[value].get() for n in listed for value in real[n]))
+        ticked = {n: [value for value in real[n] if editor(n).boxes[value].get()] for n in listed if real[n]}
+        check("none ticked at the start (54.19), but Iceland's, its chart's own (14.3)",
+              ticked == {n: ["r10"] if n == "is" else [] for n in ticked}, ticked)
         check("a box's caption is its term", str(editor("us").widgets[list(editor("us").boxes).index("r10")].cget("text")) == "r10")
         captioned = {n: any(widget.winfo_class() == "TLabel" and str(widget.cget("text")) == "real:" for widget in all_widgets(editor(n).frame))
                      for n in listed}

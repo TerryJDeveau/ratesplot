@@ -1946,7 +1946,7 @@ def check_batch105(check: Check) -> None:
         "ch": [],
         "se": [],
         "nz": [],
-        "is": ["r10"],
+        "is": [],
         "eu": [],
     }
     captions = {
