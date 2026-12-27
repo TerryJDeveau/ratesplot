@@ -199,11 +199,15 @@ def check_nation_sections() -> None:
         limits = help_section(LIMITS_TOPIC, nation)
         check(f"{nation.name}: the limits' heading's ⓘ adds its currency's paragraph",
               limits is not None and topic_help_lines("x", LIMITS_TOPIC, f"{nation.key}:{LIMITS_TOPIC}") == ("x", limits.plain))
-    # Japan's and Australia's debt at face value or market value (batch 54.37): the two boxes, each nation's own words on them.
+    # Debt at face value or market value, Japan's and Australia's (batch 54.37) and fifteen nations' more (54.55): the two boxes,
+    # the UK's net debt between them, each nation's own words on them.
     aggregate = by_name("aggregate")
     with_market = [nation for nation in NATIONS if "market" in nation.debt_aggregates]
-    check("market value: Japan's and Australia's, a box beside their face value", [nation.key for nation in with_market] == ["jp", "au"]
-          and all(choice_rows(aggregate, "", nation) == [("", [("gross", "Face value")]), ("", [("market", "Market value")])] for nation in with_market))
+    check("market value: seventeen nations', a box beside their face value",
+          [nation.key for nation in with_market] == ["cdn", "us", "uk", "de", "fr", "pt", "it", "es", "nl", "jp", "au", "fi", "ie", "dk", "no", "ch", "se"]
+          and all(choice_rows(aggregate, "", nation) == [("", [box]) for box in (
+              ("gross", "Face value"), *([("net", "Net (public sector, ex banks)")] if nation.key == "uk" else []), ("market", "Market value"))] for nation in with_market),
+          [nation.key for nation in with_market])
     for nation in with_market:
         section = help_section("debt", nation)
         lines = option_help_lines(aggregate, nation_choice(nation, aggregate))
@@ -373,14 +377,14 @@ def check_master() -> None:
     for some in (("cdn",), ("de", "fr"), ("cdn", "us"), tuple(keys)):
         ticked = tuple(key in some for key in boxes.values())
         two_currencies = len({currencies[keys[key]] for key in some}) > 1
-        for measure, against, ttm, unit in itertools.product(("10y", "cpi", "debt", "gdp", "current", "population", "density", "fx"),
+        for measure, against, ttm, unit in itertools.product(("10y", "cpi", "debt", "market", "gap", "gdp", "current", "population", "density", "fx"),
                                                              (None, "base", "base-total"), (False, True), (None, "relative", "per-capita")):
             flags = {**base_flags, **dict(zip(boxes, ticked)), "compare": True, "ttm": ttm}
             flags |= {against: True} if against else {}
             flags |= {f"compare-{unit}": True} if unit else {}
             share_of_gdp = unit == "relative" and measure != "gdp"
             shares = against == "base-total" and unit != "per-capita"  # per person they do not add up: the amounts drawn
-            live = (measure in ("debt", "gdp") and not share_of_gdp and against != "base" and not shares and not ttm
+            live = (measure in ("debt", "market", "gdp") and not share_of_gdp and against != "base" and not shares and not ttm
                     or measure == "current" and not share_of_gdp or measure == "fx" and against != "base" and two_currencies)
             payloads = {**base_payloads, "compare-measure": measure}
             reason = greyed_reason(MASTER, payloads, flags)
@@ -444,19 +448,19 @@ def check_compared_segments() -> None:
     print("-- the comparison's segments, daily values and projections")
     base_payloads, base_flags = choices_from_config(PlotConfig())
     none_ticked = dict.fromkeys(("debt", "gdp", "interest", "payments", "cpi", "population", "fx", "inflation"), False)
-    as_they_are = ("debt", "gdp", "interest", "population", "density", "cpi")  # and the exchange rates, whose base is their reference
+    as_they_are = ("debt", "market", "gdp", "interest", "population", "density", "cpi")  # and the exchange rates, whose base is their reference
     smooth = (*as_they_are, "current", "trade", "inflation")
     combinations = greyed_seen = 0
     wrong: list[tuple] = []
     for measure, against, unit, ttm in itertools.product(
-        (*as_they_are, "fx", "rfx", "current", "trade", "inflation", "10y", "10y-2y", "policy", "mortgage"),
+        (*as_they_are, "fx", "rfx", "current", "trade", "inflation", "10y", "10y-2y", "policy", "mortgage", "gap"),
         (None, "de", "xau", "base-total"), (None, "relative", "per-capita"), (False, True),
     ):
         flags = {**base_flags, **none_ticked, "compare": True, "regression": True, "ttm": ttm}
         flags |= {"base-total": True} if against == "base-total" else {"base": True} if against else {}
         flags |= {f"compare-{unit}": True} if unit else {}
         payloads = {**base_payloads, "compare-measure": measure, "regression-tolerance": "3"} | ({"base-nation": against} if against in ("de", "xau") else {})
-        share = measure == "population" or (measure in ("debt", "interest") and unit is None) or (measure == "gdp" and unit != "per-capita")
+        share = measure == "population" or (measure in ("debt", "market", "interest") and unit is None) or (measure == "gdp" and unit != "per-capita")
         fitted = not ttm and (measure in ("fx", "rfx") or (measure in as_they_are and against != "de" and not (against == "base-total" and share)))
         live = {"regression": fitted, "regression-tolerance": fitted, "daily": measure in smooth, "projections": measure in smooth}
         idle = idle_choices(payloads, flags)

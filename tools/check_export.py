@@ -121,6 +121,9 @@ DEFAULT_CASES = (
     "se_rates",  # Sveriges Riksbank's, named (batch 14.3)
     "eu_lv",  # the European Union's three levels, nobody to name (batch 14.3)
     "is_lv",  # worked out from Statistics Iceland's figures, said and named (batch 14.3)
+    "us_face_market",  # the Dallas Fed's federal debt at market value, named (batch 54.55)
+    "cmp_market",  # the same among the nations' compared
+    "cmp_gap",  # the BIS's market value over its face value, in %, nobody to name
     "cmp_cpi_nl",  # the price indexes compared, rebased where the Netherlands' begins, after Start
 )
 # The comparison chart under its own -r, -p and --constant (batch 51.2), and the unit its amounts are exported in.
@@ -210,6 +213,8 @@ def check_chart(check, label: str, figure, config, key: str) -> None:
     subtitle = getattr(figure, export._SUBTITLE_ATTR).get_text()
     subtitle += {  # their cases here hold the figures (decisions 264, 271 and 272)
         "in": "; with figures of the Reserve Bank of India, as it published them",
+        "us": "; with figures of the Federal Reserve Bank of Dallas" if any("market value" in name for name in data.names) else "",  # batch 54.55
+        COMPARE_KEY: "; with figures of the Federal Reserve Bank of Dallas" if any(name.startswith("United States") and "market value" in name for name in data.names) else "",
         "cn": "; with figures of China's Ministry of Finance, the World Bank, China's National Bureau of Statistics and the IMF",
         "mx": "; with figures of Banco de México (www.banxico.org.mx) and the World Bank",
         "za": "; with figures of the World Bank and the National Treasury, Republic of South Africa" if any("General Government" in name for name in data.names)

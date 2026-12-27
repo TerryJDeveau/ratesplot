@@ -84,6 +84,10 @@ VALUES = (
     # Japan's and Australia's at market value (batch 54.37): for every chart, for one nation, beside the UK's net, with a level.
     "--nations:jp,au --debt --agg:market", "--nations:jp,au --debt --jp:agg:gross,market", "--nations:gb,jp --debt --agg:net,market",
     "--nations:ca,jp --debt --agg:market --aus:agg:market", "--nations:jp,au --aus:agg:market --d:f",
+    # Fifteen more nations' (batch 54.55), the UK's three; and the two compared, with what acts on each and what doesn't.
+    "--nations:gb --debt --uk:agg:gross,net,market", "--nations:us,de --debt --agg:gross,market -r", "--nations:ca,se --swe:agg:market --debt", "--nations:ch --ch:agg:market --debt --ch:d:f",
+    "--com:market", "--com:market --compare-r", "--com:market --compare-p --compare-c", "--com:market --base-total", "--com:market --base:gb --ttm", "--com:market --reg:2 --no-da", "--com:market --master:cad",
+    "--com:gap", "--com:gap --base:de", "--com:gap --base-total", "--com:gap --ttm", "--com:gap --compare-r", "--com:gap --reg:2", "--com:gap --no-pro --no-da",
     # The levels for one nation (batch 10.5): alone, beside those for every chart, by --interest, the UK's
     # "n" and its missing "p", with a curve given.
     "--cdn:d:fp", "--d:fp --uk:d:f", "--d:fn", "--us:i:f --d:fpm", "--ger:d:pm --uk:d:fn", "--d:p",

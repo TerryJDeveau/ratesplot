@@ -406,9 +406,10 @@ def parse_payments_items(spec: str) -> tuple[str, ...]:
     return (chosen[0],)
 
 
-# The leading parts "debt" alone began with until batch 54.6 added "density": still the debt's, so that a line written
-# before 9.55 draws what it drew.
-_COMPARE_DEBT_KEPT = ("d", "de")
+# The leading parts one measure alone began with until another was added, still that one's, so that a line written before
+# draws what it drew: the debt's until batch 54.6 added "density", the mortgage rates' and GDP's until batch 54.55 added
+# "market" and "gap".
+_COMPARE_PARTS_KEPT = {"d": "debt", "de": "debt", "m": "mortgage", "g": "gdp"}
 
 
 def parse_compare_measure(spec: str) -> tuple[str, ...]:
@@ -435,8 +436,8 @@ def parse_compare_measure(spec: str) -> tuple[str, ...]:
         if match and match.group(1) and match.group(3) == "y":
             term = f"{match.group(1)}{int(match.group(2))}"
         matches = [term] if term in COMPARE_MEASURES else [name for name in COMPARE_OTHER_MEASURES if name.startswith(item)]
-        if item in _COMPARE_DEBT_KEPT:
-            matches = ["debt"]
+        if item in _COMPARE_PARTS_KEPT:
+            matches = [_COMPARE_PARTS_KEPT[item]]
         if len(matches) != 1:
             raise ValueError(
                 f"invalid --compare measure {item!r}: use a yield term (10y, 2y, r10, t10, i10 ...), "
@@ -488,7 +489,7 @@ def parse_policy_terms(spec: str) -> tuple[str, ...]:
 
 
 def parse_debt_aggregates(spec: str) -> tuple[str, ...]:
-    """Parse ``--aggregate:LIST``: ``gross`` (general government gross debt), ``net`` (the UK's public sector net debt), ``market`` (Japan's and Australia's gross debt at market value, batch 54.37), ``imf`` (China's by the IMF's estimate, decision 272), ``public`` (Mexico's public sector's, decision 274), ``general`` (South Africa's general government's, whose ``gross`` is the national government's) and ``bcb`` (Brazil's by its central bank's measure, whose ``gross`` is the BIS's), in that order.
+    """Parse ``--aggregate:LIST``: ``gross`` (general government gross debt), ``net`` (the UK's public sector net debt), ``market`` (the gross debt at market value, of the nations that have one published, batches 54.37 and 54.55), ``imf`` (China's by the IMF's estimate, decision 272), ``public`` (Mexico's public sector's, decision 274), ``general`` (South Africa's general government's, whose ``gross`` is the national government's) and ``bcb`` (Brazil's by its central bank's measure, whose ``gross`` is the BIS's), in that order.
 
     Repeats are harmless. Never none, not even a nation's own: drawing no
     debt is --no-debt's job (batch 10.4).
@@ -500,7 +501,7 @@ def parse_debt_aggregates(spec: str) -> tuple[str, ...]:
     if unknown:
         raise ValueError(
             f"invalid --aggregate debt {unknown[0]!r}: use gross (general government gross debt, South Africa's the national government's), "
-            "net (the UK's public sector net debt, ex banks), market (Japan's and Australia's at market value) "
+            "net (the UK's public sector net debt, ex banks), market (at market value, where it is published), "
             "imf (China's by the IMF's estimate), public (Mexico's public sector's, with Pemex), general (South "
             "Africa's general government's, every liability) or bcb (Brazil's by its central bank's measure), or several"
         )
@@ -1159,8 +1160,8 @@ _COMPARE_SPREADS = tuple(dict.fromkeys(
 ))
 # The aggregate debts (batch 10.4), one to a row: only the panels of the
 # nations with two show them (Terry, 2026-10-13: "a pair of tick boxes"): the
-# UK's gross and net, Japan's and Australia's at face value and at market
-# value (batch 54.37; their gross box's caption in ``frontend._nation_box``),
+# UK's gross and net, seventeen nations' at face value and at market value
+# (batches 54.37 and 54.55; their gross box's caption in ``frontend._nation_box``),
 # China's official debt and the IMF's estimate (decision 272), Mexico's general
 # government's and its public sector's (decision 274), South Africa's national
 # government's and its general government's, Brazil's by the BIS's measure and by
@@ -1211,7 +1212,9 @@ _COMPARE_CHOICES = (
     ("Other measures", ()),
     ("", (
         ("policy", "Policy rate"), ("mortgage", "Mortgage rate"), ("inflation", "Inflation"),
-        ("cpi", "Consumer price index"), ("debt", "Public debt"), ("gdp", "TTM GDP"),
+        ("cpi", "Consumer price index"), ("debt", "Public debt"),
+        ("market", "Debt at market value"), ("gap", "Market over face value"),  # batch 54.55
+        ("gdp", "TTM GDP"),
         ("interest", "TTM interest paid on public debt"), ("population", "Population"),
         ("density", "Population density"),  # batch 54.6
     )),
@@ -1498,8 +1501,8 @@ OPTIONS: tuple[Option, ...] = (
         "compare-measure", Kind.VALUE, ("compare_measures",), "compare", "--compare:MEASURE / --com:MEASURE",
         "the measure compared, one at a time: a\nyield term (10y, the default; 2y, r10,\n"
         "t10, i10 ...), a spread (10y-2y ...),\npolicy, mortgage, inflation, cpi, debt,\n"
-        "gdp, interest, population, density, fx, rfx\n(fx adjusted for inflation), current or\ntrade; -r, -p and --constant act on\n"
-        "the amounts, in the master currency\n(else the base nation's, else USD);\nturns --compare on",
+        "market (debt at market value), gap (market\nover face value), gdp, interest,\npopulation, density, fx, rfx (fx adjusted\nfor inflation), current or trade; -r, -p\n"
+        "and --constant act on the amounts, in the\nmaster currency (else the base nation's,\nelse USD); turns --compare on",
         names=("compare",), shortest=3, parse=parse_compare_measure, turns_on="compare", label="Measure compared",
         format=format_terms, editor="choices", choices=_COMPARE_CHOICES, topic="compare", one_at_a_time=True,
     ),
@@ -1717,8 +1720,8 @@ OPTIONS: tuple[Option, ...] = (
     Option(
         "aggregate", Kind.VALUE, ("debt_aggregates",), "curves", "--aggregate:LIST / --agg:LIST",
         "the aggregate debt drawn: gross (general\ngovernment, the default), net (the UK's\n"
-        "public sector net debt, ex banks), market\n(Japan's and Australia's at market value,\n"
-        "their gross debt being at face value), imf\n(China's by the IMF's estimate, its gross\ndebt being the official one), public\n(Mexico's public sector's, Pemex and the\nstate banks in it), general (South\nAfrica's general government's, its gross\ndebt being the national government's),\nbcb (Brazil's by its central bank's\nmeasure, its gross debt being the\nBIS's), or several; a nation without the\none named draws its gross debt, South\nKorea's at market value alone",
+        "public sector net debt, ex banks), market\n(at market value, the gross debt being at\n"
+        "face value; 17 nations' have one), imf\n(China's by the IMF's estimate, its gross\ndebt being the official one), public\n(Mexico's public sector's, Pemex and the\nstate banks in it), general (South\nAfrica's general government's, its gross\ndebt being the national government's),\nbcb (Brazil's by its central bank's\nmeasure, its gross debt being the\nBIS's), or several; a nation without the\none named draws its gross debt, South\nKorea's at market value alone",
         names=("aggregate",), shortest=3, parse=parse_debt_aggregates, label="Aggregate debts", format=format_terms,
         editor="choices", choices=_AGGREGATE_CHOICES, topic="debt",
     ),

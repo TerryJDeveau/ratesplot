@@ -7,7 +7,7 @@ The Netherlands' chart is drawn only when it is asked for: while its box is tick
 At the start it draws the 10-year bond yield, the policy rate, inflation and the mortgage rate fixed for over 5 to 10 years on the left, each with its latest value at its end; GDP, debt and interest on the right axis, other yields and mortgage rates, yield spreads, the price index or the population when they are ticked.
 
 - [TTM nominal GDP](?help=gdp), from 1995: four-quarter sums of Eurostat's quarterly national accounts at current prices.
-- [Aggregate public debt](?help=debt), from 1995: general government consolidated gross debt, the ECB's year ends 1995 to 1999, then Eurostat's quarters from 2000-Q1.
+- [Aggregate public debt](?help=debt), from 1995: general government consolidated gross debt, the ECB's year ends 1995 to 1999, then Eurostat's quarters from 2000-Q1. At market value too, the BIS's, from 1998-Q4, when ticked under Aggregate debts.
 - [TTM interest outlays](?help=interest), from 1999: four-quarter sums of general government interest payable, Eurostat's quarters from 1999-Q1.
 - [Balance of payments](?help=payments), from 2003-Q2: Eurostat's quarterly balance of payments, not seasonally adjusted: the current account's credits and debits, or exports and imports of goods and services; the four-quarter sums begin in 2004. Eurostat's monthly figures hold neither for the Netherlands, so both end at their last quarter.
 - [Debt and interest by level](?help=levels): the debt and interest of central or local government instead of the total, from Eurostat's figures by subsector: the debt quarterly from 2000, the interest yearly from 1995 (each year's at its last day). The Netherlands has no state level; its social security funds are no level of the chart. In 2026-Q2 central government owed €582 billion and local government €53 billion, of a total of €524 billion: each subsector's debt is consolidated within it but not with the others, so central government's alone runs above the total. Local government's interest is small and fell to €114 million in 2021, Eurostat's yearly figure, before rising to over €1 billion from 2023.
@@ -23,7 +23,7 @@ At the start it draws the 10-year bond yield, the policy rate, inflation and the
 
 ## Its own controls
 
-Under the Netherlands' chart in the window, and under "Netherlands only" on the page, are the controls that set its chart alone: the policy rates and mortgage terms it draws, its levels of government, and the [limits of its axes](?help=limits): Min and Max on the left, Top and Bottom on the right, in € unless another currency is named by its code (USD20t). On the command line each is written after the Netherlands' prefix, `--nl:` or `--nld:`, as in `--nl:max:8`.
+Under the Netherlands' chart in the window, and under "Netherlands only" on the page, are the controls that set its chart alone: the policy rates and mortgage terms it draws, its debt at face value or market value or both under Aggregate debts, its levels of government, and the [limits of its axes](?help=limits): Min and Max on the left, Top and Bottom on the right, in € unless another currency is named by its code (USD20t). On the command line each is written after the Netherlands' prefix, `--nl:` or `--nld:`, as in `--nl:max:8`.
 
 ## The other nations
 

@@ -7,7 +7,7 @@ Germany's chart is drawn only when it is asked for: while its box is ticked, or 
 At the start it draws the 10-year bond yield, the policy rate, inflation and the mortgage rate fixed for over 5 to 10 years on the left, each with its latest value at its end; GDP, debt and interest on the right axis, other yields and mortgage rates, yield spreads, the price index or the population when they are ticked.
 
 - [TTM nominal GDP](?help=gdp), from 1950: West Germany's from the Federal Statistical Office, yearly to 1969 and its quarters from 1970, then Eurostat's quarterly national accounts for all of Germany from the end of 1991.
-- [Aggregate public debt](?help=debt), from 1950: West Germany's to 1990, from the Federal Statistical Office; then general government consolidated gross debt, the ECB's year ends to 1999, Eurostat's quarters from 2000.
+- [Aggregate public debt](?help=debt), from 1950: West Germany's to 1990, from the Federal Statistical Office; then general government consolidated gross debt, the ECB's year ends to 1999, Eurostat's quarters from 2000. At market value too, the BIS's, from 1998-Q4, when ticked under Aggregate debts.
 - [TTM interest outlays](?help=interest), from 1950: general government interest paid, West Germany's to 1990 (to 1969 from an older edition) and all of Germany's to 1994 from the Federal Statistical Office's yearly national accounts, then Eurostat's years to 2001 and its quarters from 2002.
 - [Balance of payments](?help=payments), from 1971: the Bundesbank's balance of payments, monthly, West Germany's to 1990-06: the current account's credits and debits, or exports and imports of goods and services.
 - [Debt and interest by level](?help=levels): the debt and interest of the federal government, the Länder or local government, or of the Länder and local government together, instead of the total, from Eurostat's figures by subsector; debt before 2000 from the Federal Statistical Office's table, from 1950, and interest before 2002 from its national accounts, from 1970.
@@ -24,7 +24,7 @@ At the start it draws the 10-year bond yield, the policy rate, inflation and the
 
 ## Its own controls
 
-Under Germany's chart in the window, and under "Germany only" on the page, are the controls that set its chart alone: the yield terms, spreads, policy rates and mortgage terms it draws (only those it has are offered), its levels of government, and the [limits of its axes](?help=limits): Min and Max on the left, Top and Bottom on the right, in € unless another currency is named by its code (USD20t). On the command line each is written after Germany's prefix, `--ger:` or `--deu:`, as in `--ger:max:8` or `--ger:yields:2y,10y`; never `--de:`, which the command line reads as `--debt:`.
+Under Germany's chart in the window, and under "Germany only" on the page, are the controls that set its chart alone: the yield terms, spreads, policy rates and mortgage terms it draws (only those it has are offered), its debt at face value or market value or both under Aggregate debts, its levels of government, and the [limits of its axes](?help=limits): Min and Max on the left, Top and Bottom on the right, in € unless another currency is named by its code (USD20t). On the command line each is written after Germany's prefix, `--ger:` or `--deu:`, as in `--ger:max:8` or `--ger:yields:2y,10y`; never `--de:`, which the command line reads as `--debt:`.
 
 ## The other nations
 

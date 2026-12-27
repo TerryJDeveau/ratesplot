@@ -7,7 +7,7 @@ Spain's chart is drawn only when it is asked for: while its box is ticked, or wh
 At the start it draws the 10-year bond yield, the policy rate, inflation and the variable mortgage rate on the left, each with its latest value at its end; GDP, debt and interest on the right axis, other yields and mortgage rates, yield spreads, the price index or the population when they are ticked.
 
 - [TTM nominal GDP](?help=gdp), from 1995: four-quarter sums of Eurostat's quarterly national accounts at current prices.
-- [Aggregate public debt](?help=debt), from 1995: general government consolidated gross debt, Eurostat's quarters from 1995-Q1 (the ECB's year ends, from 1995, stand in only if Eurostat does not answer).
+- [Aggregate public debt](?help=debt), from 1995: general government consolidated gross debt, Eurostat's quarters from 1995-Q1 (the ECB's year ends, from 1995, stand in only if Eurostat does not answer). At market value too, the BIS's, from 1995-Q1, when ticked under Aggregate debts.
 - [TTM interest outlays](?help=interest), from 1995: four-quarter sums of general government interest payable, Eurostat's quarters from 1995-Q1.
 - [Balance of payments](?help=payments), from 1993: Eurostat's quarterly balance of payments, not seasonally adjusted: the current account's credits and debits, or exports and imports of goods and services. The current account's quarters after its last come from its monthly figures; Eurostat's monthly figures hold no goods and services for Spain, so exports and imports end at their last quarter.
 - [Debt and interest by level](?help=levels): the debt and interest of central, regional or local government, or of regional and local together, instead of the total, from Eurostat's figures by subsector: the debt quarterly from 1995, the interest yearly from 1995 (each year's at its last day). The regional level is the autonomous communities, Eurostat's state government, as Germany's Länder are; its social security funds are no level of the chart. In 2026-Q2 central government owed €1,613 billion, the autonomous communities €355 billion and local government €21 billion, of a total of €1,763 billion: each subsector's debt is consolidated within it but not with the others, so the levels add up to more than the total.
@@ -24,7 +24,7 @@ At the start it draws the 10-year bond yield, the policy rate, inflation and the
 
 ## Its own controls
 
-Under Spain's chart in the window, and under "Spain only" on the page, are the controls that set its chart alone: the policy rates and mortgage terms it draws, its levels of government, and the [limits of its axes](?help=limits): Min and Max on the left, Top and Bottom on the right, in € unless another currency is named by its code (USD20t). On the command line each is written after Spain's prefix, `--es:` or `--esp:`, as in `--es:max:8`.
+Under Spain's chart in the window, and under "Spain only" on the page, are the controls that set its chart alone: the policy rates and mortgage terms it draws, its debt at face value or market value or both under Aggregate debts, its levels of government, and the [limits of its axes](?help=limits): Min and Max on the left, Top and Bottom on the right, in € unless another currency is named by its code (USD20t). On the command line each is written after Spain's prefix, `--es:` or `--esp:`, as in `--es:max:8`.
 
 ## The other nations
 

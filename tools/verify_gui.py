@@ -3807,7 +3807,7 @@ def check_batch512(check: Check) -> None:
                   narrow[0] < wide[0] and narrow[5] == 1 and all(flow.width_for(flow.columns) <= longest.winfo_reqwidth() + 20 for flow in editor.flows), narrow)
             editor.fit(10_000)
             # The exchange rates a group of their own since 54.54; 54.5 (b), the spreads (twelve with Spain's 5y-3y, decision 227, and Mexico's 10y-1y).
-            check("wider, every group's boxes in one row", [flow.columns for flow in editor.flows] == [11, 5, 5, 5, 12, 9, 2, 2],
+            check("wider, every group's boxes in one row", [flow.columns for flow in editor.flows] == [11, 5, 5, 5, 12, 11, 2, 2],
                   [flow.columns for flow in editor.flows])
             ones = {key: flow.width_for(1) + gui._block_overhead(flow.frame) for key, flow in app.flows}
             check("its block's least width, its groups one to a row, sets no width of the column's: another block needs more",
@@ -4822,7 +4822,8 @@ def check_batch5437(check: Check) -> None:
             return [export.series_of(line)[0] for ax in app.figures[key][0].axes for line in ax.get_lines() if export.series_of(line)]
 
         editors = {key.split(":")[0]: editor for key, editor in app.choice_editors.items() if key.endswith(":aggregate")}
-        check("a list for the UK, Japan, Australia, China, Mexico, South Africa and Brazil alone", sorted(editors) == ["au", "br", "cn", "jp", "mx", "uk", "za"], sorted(editors))
+        check("a list for every nation but South Korea, India, New Zealand, Iceland and the European Union (54.55)",
+              sorted(editors) == sorted(nation.key for nation in NATIONS if not nation.metal and nation.key not in ("kr", "in", "nz", "is", "eu")), sorted(editors))
         captions = {key: [str(widget.cget("text")) for widget in editors[key].widgets if widget.winfo_class() == "TCheckbutton"] for key in ("jp", "au")}
         check("two boxes, Face value ticked, Market value not", set(map(tuple, captions.values())) == {("Face value", "Market value")}
               and all([editors[key].boxes[item].get() for item in ("gross", "market")] == [True, False] for key in captions), captions)
@@ -4844,6 +4845,65 @@ def check_batch5437(check: Check) -> None:
         check("a level ticked: Japan's boxes greyed, Australia's live, the list left out of the line",
               not any(enabled(widget) for widget in editors["jp"].widgets) and all(enabled(widget) for widget in editors["au"].widgets)
               and not any("aggregate" in token for token in w.command_tokens()), w.command_tokens())
+
+
+def check_batch5455(check: Check) -> None:
+    """Batch 54.55 (decision 294): debt at market value in fifteen nations' panels more, the UK's beside its net debt in a colour of its own, the U.S.' said to be the federal part's; and the two comparisons, at market value and market over face value."""
+    with window(f"--na:ca,us,gb,de --debt -s:2015 {END}") as w:
+        app = w.app
+
+        def names(key: str) -> list[str]:
+            return [export.series_of(line)[0] for ax in app.figures[key][0].axes for line in ax.get_lines() if export.series_of(line)]
+
+        def boxes(key: str) -> list[tuple[str, bool]]:
+            editor = app.choice_editors[f"{key}:aggregate"]
+            captions = [str(widget.cget("text")) for widget in editor.widgets if widget.winfo_class() == "TCheckbutton"]
+            return list(zip(captions, (box.get() for box in editor.boxes.values())))
+
+        check("Canada's, the U.S.' and Germany's panels: Face value ticked, Market value not",
+              all(boxes(key) == [("Face value", True), ("Market value", False)] for key in ("cdn", "us", "de")), [boxes(key) for key in ("cdn", "us", "de")])
+        check("the UK's three, face value alone ticked", boxes("uk") == [("Face value", True), ("Net (public sector, ex banks)", False), ("Market value", False)], boxes("uk"))
+        for key in ("uk", "us"):
+            editor = app.choice_editors[f"{key}:aggregate"]
+            for item in (("net", "market") if key == "uk" else ("market",)):
+                editor.boxes[item].set(True)
+                editor.box_changed(item)
+        w.settle()
+        check("the UK's net and market value ticked: its three debts drawn", names("uk") == [
+            "UK General Government Gross Debt", "UK General Government Debt (market value)", "UK Public Sector Net Debt (ex banks)"], names("uk"))
+        colours = {export.series_of(line)[0]: line.get_color() for ax in app.figures["uk"][0].axes for line in ax.get_lines() if export.series_of(line)}
+        check("each in a colour of its own, the net debt's slate as before", len(set(colours.values())) == 3 and colours["UK Public Sector Net Debt (ex banks)"] == "#708090", colours)
+        check("the U.S.' market value ticked: both drawn, its name saying what is at face value",
+              names("us") == ["Aggregate US Public Debt", "Aggregate US Public Debt (market value; state & local at face value)"], names("us"))
+        check("written, each nation's own; Canada's and Germany's as before", "--uk:aggregate:gross,net,market" in w.command_tokens() and "--us:aggregate:gross,market" in w.command_tokens()
+              and names("cdn") == ["Aggregate CDN Public Debt"] and names("de") == ["German General Government Gross Debt"], w.command_tokens())
+        check("the charts the written line's", w.written_draws_the_same(("cdn", "us", "uk", "de")), w.command_tokens())
+    with window(f"--na:ca,us,gb,kr -s:2015 --com {END}") as w:
+        app = w.app
+        app.notebook.select(app.tabs["compare"])
+        w.pump(5)
+        editor = app.choice_editors["compare-measure"]
+        others = [str(widget.cget("text")) for widget in editor.flows[5].frame.winfo_children()]
+        check("“Debt at market value” and “Market over face value” after “Public debt”", others[others.index("Public debt") + 1:][:2] == ["Debt at market value", "Market over face value"], others)
+
+        def choose(measure: str) -> tuple[list[str], list[str]]:
+            """The comparison of ``measure``: its curves' names and its axes' labels."""
+            editor.boxes[measure].set(True)
+            editor.box_changed(measure)
+            w.settle()
+            figure = app.figures["compare"][0]
+            return [export.series_of(line)[0] for ax in figure.axes for line in ax.get_lines() if export.series_of(line)], [ax.get_ylabel() for ax in figure.axes[:2]]
+
+        drawn, labels = choose("market")
+        check("the debt at market value: written, the four nations, South Korea's one line among them", "--compare:market" in w.command_tokens()
+              and [name.split(":")[0] for name in drawn] == ["Canada", "United States", "United Kingdom", "South Korea"] and all("market value" in name for name in drawn), (drawn, labels))
+        check("the comparison's measure of amounts live, and the shares of the total", all(enabled(app.flag_boxes[name]) for name in (*options.COMPARE_UNITS, "base-total")))
+        drawn, labels = choose("gap")
+        check("market over face value: written, three nations, South Korea left off, in % on both axes", "--compare:gap" in w.command_tokens()
+              and drawn == [f"{name}: Public Debt, Market over Face Value" for name in ("Canada", "United States", "United Kingdom")]
+              and labels == ["Market value of the debt above or below its face value (%)"] * 2, (drawn, labels))
+        check("the measure of amounts greyed, and the shares of the total", not any(enabled(app.flag_boxes[name]) for name in (*options.COMPARE_UNITS, "base-total")))
+        check("the comparison the written line's", w.written_draws_the_same(("compare",)), w.command_tokens())
 
 
 def check_china(check: Check) -> None:
@@ -5008,7 +5068,8 @@ def check_switzerland(check: Check) -> None:
         check("its chart the written line's", w.written_draws_the_same(("ch",)), w.command_tokens())
         check("its yields: eight nominal, four less later inflation, none less a target", set(app.choice_editors["ch:yields"].boxes) == {"1y", "2y", "3y", "5y", "7y", "10y", "20y", "30y", "i5", "i7", "i10", "i20"},
               list(app.choice_editors["ch:yields"].boxes))
-        check("one debt, so no list of them", "ch:aggregate" not in app.choice_editors, sorted(key for key in app.choice_editors if key.startswith("ch:")))
+        check("its debt at two values, face value ticked (54.55)", {item: box.get() for item, box in app.choice_editors["ch:aggregate"].boxes.items()} == {"gross": True, "market": False},
+              sorted(key for key in app.choice_editors if key.startswith("ch:")))
         levels = app.level_editors["ch:debt-parts"]
         for letter in "fn":
             levels.boxes[letter].set(True)
@@ -5041,7 +5102,8 @@ def check_sweden(check: Check) -> None:
         check("its chart the written line's", w.written_draws_the_same(("se",)), w.command_tokens())
         check("its yields: three bills, four bonds, three less the target, three less later inflation", set(app.choice_editors["se:yields"].boxes) == {"1m", "3m", "6m", "2y", "5y", "7y", "10y", "t5", "t7", "t10", "i5", "i7", "i10"},
               list(app.choice_editors["se:yields"].boxes))
-        check("one debt, so no list of them", "se:aggregate" not in app.choice_editors, sorted(key for key in app.choice_editors if key.startswith("se:")))
+        check("its debt at two values, face value ticked (54.55)", {item: box.get() for item, box in app.choice_editors["se:aggregate"].boxes.items()} == {"gross": True, "market": False},
+              sorted(key for key in app.choice_editors if key.startswith("se:")))
         levels = app.level_editors["se:debt-parts"]
         for letter in "fm":
             levels.boxes[letter].set(True)
@@ -5525,6 +5587,7 @@ WINDOW_CHECKS: dict[str, Callable[[Check], None]] = {
     "batch5415": check_batch5415,
     "batch5417": check_batch5417,
     "batch5437": check_batch5437,
+    "batch5455": check_batch5455,
     "batch5441": check_batch5441,
     "batch5447": check_batch5447,
     "metals": check_metals,
