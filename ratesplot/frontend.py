@@ -64,7 +64,7 @@ from .config import (
     MAX_CANVAS_PX,
     MIN_CANVAS_PX,
     MIN_WINDOW_DAYS,
-    METAL_KEYS,
+    COMMODITIES,
     NATIONS,
     LESS_LATER_ROW,
     LESS_TARGET_ROW,
@@ -89,7 +89,9 @@ from .options import (
     NONE_ITEM,
     Option,
     adjusted_index_drawn,
+    as_currency_idle_reason,
     auto_refresh_idle,
+    base_items_idle_reasons,
     base_total_idle_reasons,
     by_name,
     choices_from_config,
@@ -117,7 +119,7 @@ from .options import (
     options_of,
     parse_master_currency,
     per_nation,
-    rates_compared,
+    rates_drawn,
     segments_idle_reason,
     series_named,
     series_switches,
@@ -164,9 +166,13 @@ _PANEL_LISTS = ("yield_terms", "spread_pairs", "policy_terms", "mortgage_terms",
 GENERAL_OPTIONS_TITLE = "General options"  # batch 54.12, in sentence case as every heading of the program; --help's says more
 CONTROL_BLOCKS: tuple[tuple[str, str | None, tuple[str, ...]], ...] = (
     ("country", group_title("country"), ()),
+    # The commodities (56.1; Terry, 2026-12-26: "so that ‘Gold’ and ‘Silver’ move into their own parallel block called
+    # ‘Commodities’"), each one's box, then "Also treat as currency"; and as bases (below), under the same title.
+    ("commodities", group_title("commodities"), ()),
     ("compare", group_title("compare"), ()),
     # The base nation (batch 26.3): its box and the nations' under it, after the measure, untitled: the box names it.
     ("base", None, ()),
+    ("base-commodities", group_title("commodities"), ()),
     # The comparison's own measure of amounts (batch 51.2, decision 199), titled as the nations' block it stands
     # apart from, which the tab Compare leaves out (``NATIONS_ONLY_BLOCKS``).
     ("compare-units", group_title("units"), ()),
@@ -216,16 +222,21 @@ LIMITS_HELP = (
 # line labels and the latest data, the dates and the canvas, greyed by the
 # usual rules where they change nothing. A block left out keeps its values.
 # Since batch 51.2 (decision 199) the comparison's own measure of amounts on its tab, the nations' on theirs.
-COMPARE_ONLY_BLOCKS = frozenset({"compare", "base", "compare-units"})  # the base nation's since batch 26.3
+COMPARE_ONLY_BLOCKS = frozenset({"compare", "base", "base-commodities", "compare-units"})  # the base nation's since batch 26.3
 NATIONS_ONLY_BLOCKS = frozenset({"curves", "rates", "units"})
 # A list under its flag whose help the flag's ⓘ gives whole: no ⓘ of its own at the end of its first row (batch 52.2;
 # Terry, 2026-12-08: the base nation's "very nearly duplicates the information on the “Base nation” “i”").
 HELP_ON_ITS_FLAG = frozenset({"base-nation"})
+# The lists with boxes in a block of their own (``Option.apart_in``, 56.1), by that block: its ⓘ gives the list's help and why
+# those boxes are greyed (``greyed_reasons``), the block having no flag to give it.
+APART = {option.apart_in: option for option in OPTIONS if option.apart_in is not None}
 # A box laid out on another box's line, before that box's list (batch 54.3; Terry, 2026-12-15: "On the same line as
 # the ‘Base Nation’ tick box"): in the window, where a flag's list takes a row of its own under it, and on the page,
 # where a flag and its list are one cell of the block's flow, the box on a line with the flag at the cell's top, the
 # list under both (9.51; from 9.46 to 9.50 the page put the box beside the whole cell, after the list's last box).
 ON_ITS_LINE = {"base-total": "base"}
+# A box that begins a row of its block, whatever room the row before has left (56.1: under the commodities' boxes, however many).
+ON_A_ROW_OF_ITS_OWN = frozenset({"treat-as-currency"})
 # The least the charts keep beside the controls, in pixels: in the window beside its column (Terry, 2026-10-08: its
 # width adjustable), and on the page beside the sidebar dragged wide (batch 54.11; Terry, 2026-12-17: "I would like to
 # be able to widen the left panel even more, as I can in the desktop window").
@@ -242,7 +253,9 @@ def block_shown(key: str, tab: str | None) -> bool:
 def control_blocks() -> list[tuple[str, str | None, list[Option]]]:
     """Return the control column's blocks in order: each key, title and options (a nation's own left out).
 
-    An option is in the block of its ``panel``, or of its help group. A
+    An option is in the block of its ``panel``, or of its help group; a list
+    with boxes that stand apart (``Option.apart_in``, 56.1) in their block
+    too, which shows those alone (``choice_rows``). A
     group with no block of its own (an option added later) gets one after
     the others, titled as in --help, so a new option still gets a control
     with no change here.
@@ -251,7 +264,7 @@ def control_blocks() -> list[tuple[str, str | None, list[Option]]]:
     blocks: list[tuple[str, str | None, list[Option]]] = []
     keys = [key for key, _title, _first in CONTROL_BLOCKS]
     for key, title, first in CONTROL_BLOCKS:
-        members = [option for option in shown if (option.panel or option.group) == key]
+        members = [option for option in shown if key in (option.panel or option.group, option.apart_in)]
         members.sort(key=lambda option: first.index(option.name) if option.name in first else len(first))
         if members:
             blocks.append((key, title, members))
@@ -635,30 +648,19 @@ def remember_from_command_line(config: PlotConfig, cli_payloads: dict[str, str],
 # ---------------------------------------------------------------------------
 
 
-# Gold's and silver's boxes, by their options' names (54.14).
-METAL_BOXES = tuple(switch_of(nation) for nation in NATIONS if nation.metal)
+# What the front ends say as they put back the last box unticked (``none_drawn``).
+NONE_LEFT = "At least one country or commodity must stay selected."
 
 
 def none_drawn(flags: Mapping[str, bool]) -> bool:
-    """Whether these ticks choose no chart of their own, so that the default nations' would be drawn unticked: no nation, and no metal with the exchange rates on (54.14).
+    """Whether these ticks choose no chart of their own, so that the default nations' would be drawn unticked: no nation and no commodity.
 
-    Both front ends then put back the box just unticked, a nation's, a
-    metal's or "Exchange rates": "At least one country must stay selected."
+    Both front ends then put back the box just unticked (``NONE_LEFT``). From
+    54.14 to 10.32 a metal counted only with the exchange rates on, and its
+    tab was greyed without them; a commodity's own chart needs none (56.1;
+    Terry, 2026-12-26: "yes. that was my intention").
     """
-    return not any(flags.get(switch_of(nation), False) for nation in (NATIONS if flags.get("fx", False) else TRUE_NATIONS))
-
-
-def tab_greyed(key: str, flags: Mapping[str, bool]) -> bool:
-    """Whether chart ``key``'s tab is greyed, shown but not to be opened: a metal's, its box ticked, while the exchange rates are off (54.14).
-
-    Terry, 2026-12-18: "If ticked, they will have their own tabs, but these
-    tabs will not be active (greyed-out) unless ‘Exchange rates’ is ticked
-    in the ‘Curve selection’ block. If one of those tabs is the active tab
-    when ‘Exchange rates’ is turned off, the active tab will change to go
-    back to whatever was the most recent non-Gold and non-Silver tab that
-    was active."
-    """
-    return key in METAL_KEYS and not flags.get("fx", False)
+    return not any(flags.get(switch_of(nation), False) for nation in NATIONS)
 
 
 def nation_boxes() -> dict[str, str]:
@@ -740,18 +742,15 @@ def trim_history(history: list, limit: int) -> None:
         del history[index]
 
 
-def current_tab(shown: Sequence[str], current: str | None, ticked: str | None = None, before: str | None = None) -> str | None:
+def current_tab(shown: Sequence[str], current: str | None, ticked: str | None = None) -> str | None:
     """Return the tab (a nation's key) to make current among those ``shown`` after a drawing (batch 17.4).
 
     A newly ticked nation's (``ticked``), once its chart is drawn (Terry,
     2026-10-20: "once the tab for country Y is built and ready, that new tab
     should become the new current tab"); else the current one while it is
     shown; else, its nation unticked, the first. None if no tab is shown.
-    ``before``: the last tab in front that was not a metal's, taken where a
-    metal's is no longer to be opened (54.14; Terry, 2026-12-18: "back to
-    whatever was the most recent non-Gold and non-Silver tab").
     """
-    for key in (ticked, current, before if current in METAL_KEYS else None):
+    for key in (ticked, current):
         if key is not None and key in shown:
             return key
     return shown[0] if shown else None
@@ -966,7 +965,7 @@ def idle_control_reasons(flags: Mapping[str, bool], payloads: Mapping[str, str] 
     reasons = idle_option_reasons(
         flags.get("debt", True), flags.get("gdp", True), flags.get("interest", True),
         extra_curve=flags.get("cpi", False) or flags.get("population", False), payments=flags.get("payments", False),
-        inflation=flags.get("inflation", False), fx=flags.get("fx", False), compared=comparison_takes(payloads or {}, flags),
+        inflation=flags.get("inflation", False), fx=rates_drawn(flags), compared=comparison_takes(payloads or {}, flags),
     )
     # The segments' two in the comparison's words where it is drawn and has no curve they fit (54.50).
     if "regression" in reasons and (why := segments_idle_reason(payloads or {}, flags)) is not None:
@@ -985,12 +984,10 @@ def idle_control_reasons(flags: Mapping[str, bool], payloads: Mapping[str, str] 
         )
     if flags.get("relative", False) and "relative" not in reasons:
         reasons["gdp"] = "under % of GDP, GDP is the divisor and is not drawn"
-    # Gold's and silver's boxes (54.14; Terry, 2026-12-18): greyed while the exchange rates are off, their ticks kept.
-    # So the exchange rates' own box is never greyed: with one currency ticked, as it was from 14.2 to 9.59, neither
-    # could be reached. Live too while the comparison's exchange rates are drawn, which a metal ticked joins (54.38;
-    # Terry, 2026-12-23: "to be able to add them to the comparison chart"); its own tab waits on --fx (``tab_greyed``).
-    if not flags.get("fx", False) and not rates_compared(payloads or {}, flags):
-        reasons |= dict.fromkeys(METAL_BOXES, unticked("fx"))
+    # "Also treat as currency" (56.1): where no commodity's curve is there to leave out. The commodities' own boxes are never
+    # greyed, as the nations' are not; from 54.14 to 10.32 gold's and silver's waited on the exchange rates.
+    if (why := as_currency_idle_reason(payloads or {}, flags)) is not None:
+        reasons["treat-as-currency"] = why
     # The master currency's boxes (batch 30.2): fewer than two nations, % of
     # GDP in effect, no amount drawn (``options.master_idle_reason``).
     master = master_idle_reason("", flags, payloads)
@@ -1039,7 +1036,7 @@ def idle_choice_reasons(payloads: Mapping[str, str], flags: Mapping[str, bool]) 
 GREYABLE_OPTIONS = (
     frozenset(idle_option_reasons(False, False, False))
     | {"gdp", "aggregate", "yields", "min", "max", "current", "master", "cpi-adjustment", "base", "base-nation", "base-total",
-       "end-rates", *METAL_BOXES}
+       "end-rates", "treat-as-currency"}
     | AUTO_REFRESH_OPTIONS
     | set(COMPARE_UNITS)  # the comparison's own measure of amounts (batch 51.2)
 )
@@ -1058,7 +1055,7 @@ def idle_nation_key_reasons(payloads: Mapping[str, str], flags: Mapping[str, boo
     """Return ``idle_nation_keys``' keys, each with why it is greyed, a clause to follow "Greyed because" (batch 29.1)."""
     metals = {
         nation_choice(nation, by_name(name)): f"the {nation.adjective} chart draws its price alone, on the right axis"
-        for nation in NATIONS if nation.metal for name in _YIELD_LIMITS
+        for nation in COMMODITIES for name in _YIELD_LIMITS
     }
     return idle_margin_reasons(payloads, flags) | idle_aggregate_reasons(payloads, flags) | metals
 
@@ -1088,6 +1085,8 @@ def greyed_reasons(keys: Collection[str], payloads: Mapping[str, str], flags: Ma
 
     The "All" ticks (``ALL_TICKS``) are kept with the flags but name no
     option; ``all_tick_reason`` gives theirs, so they are passed over here.
+    A block of ``APART`` as a key: the list's own reason, else that of the
+    boxes in it (``options.base_items_idle_reasons``).
     """
     idle = idle_choice_reasons(payloads, flags)
     nations = idle_nation_key_reasons(payloads, flags)
@@ -1095,8 +1094,8 @@ def greyed_reasons(keys: Collection[str], payloads: Mapping[str, str], flags: Ma
     for key in keys:
         if key in ALL_TICKS:
             continue
-        option = option_of(key)
-        if own_axis(key, flags):
+        option = APART[key] if key in APART else option_of(key)
+        if key not in APART and own_axis(key, flags):
             continue
         if option.name in idle:
             reasons[key] = idle[option.name]
@@ -1104,6 +1103,8 @@ def greyed_reasons(keys: Collection[str], payloads: Mapping[str, str], flags: Ma
             reasons[key] = unticked(option.turns_on)
         elif key in nations:
             reasons[key] = nations[key]
+        elif key in APART and (own := base_items_idle_reasons(payloads, flags)):
+            reasons[key] = next(iter(own.values()))
     return reasons
 
 
@@ -1342,7 +1343,9 @@ def _nation_box(nation: Nation, option: Option, box: tuple[str, str]) -> tuple[s
     return box
 
 
-def choice_rows(option: Option, text: str, nation: Nation | None = None) -> list[tuple[str, list[tuple[str, str]]]]:
+def choice_rows(
+    option: Option, text: str, nation: Nation | None = None, block: str | None = None
+) -> list[tuple[str, list[tuple[str, str]]]]:
     """Return the option's rows of boxes, ``(caption, [(value, box caption), ...])``.
 
     The offered rows (``Option.choices``), then a row "other" for any item
@@ -1359,8 +1362,13 @@ def choice_rows(option: Option, text: str, nation: Nation | None = None) -> list
     chart: never an "other", which the page adds again from what it was given.
     A box a nation offers beyond the list's (``Nation.own_boxes``: Spain's
     5y-3y, decision 227) is a row of its own after the offered rows.
+    ``block``: the rows shown in that block of the column alone, where some
+    stand in one of their own (``Option.choices_apart``, 56.1), else every row.
     """
-    rows = [(caption, list(boxes)) for caption, boxes in option.choices]
+    apart = [(caption, list(boxes)) for caption, boxes in option.choices_apart]
+    if apart and block == option.apart_in:
+        return apart
+    rows = [(caption, list(boxes)) for caption, boxes in option.choices] + ([] if block else apart)
     if nation is not None:
         rows = [
             (caption if caption in (REAL_YIELD_ROW, LESS_TARGET_ROW, LESS_LATER_ROW) else "", [_nation_box(nation, option, box) for box in boxes if _offers(nation, option, box[0])])
@@ -1375,7 +1383,7 @@ def choice_rows(option: Option, text: str, nation: Nation | None = None) -> list
         extra = [(value, value.replace("-", "–")) for value in dict(nation.own_boxes).get(option.fields[0], ())
                  if value not in offered and _offers(nation, option, value)]
         rows = rows + ([("", extra)] if extra else [])
-    offered = {value for _caption, boxes in rows for value, _box in boxes}
+    offered = {value for _caption, boxes in rows + apart for value, _box in boxes}
     others = [(value, value.replace("-", "–")) for value in choice_values(option, text, nation) if value not in offered]
     return rows + ([("other", others)] if others else [])
 

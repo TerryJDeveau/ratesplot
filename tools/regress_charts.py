@@ -949,6 +949,14 @@ CASES: dict[str, list[str]] = {
     "cmp_gap_all": ["--na:ca,us,gb,de,fr,pt,it,es,nl,jp,au,fi,ie,dk,no,ch,se", "--com:gap", "-l", "-s:2000"],
     "cmp_gap_base": ["--na:ca,gb,de", "--com:gap", "--base:us", "-l", "-s:2000"],
     "cmp_gap_ttm": ["--no-label", "--na:us,gb,de", "--com:gap", "--ttm", "-s:2000"],
+    # 56.1: the commodities named by --commodities, their charts without --fx, and counted as currencies or not, on the other's
+    # chart and among the exchange rates compared, one of them the base.
+    "commodities": ["--na:ca,us", "--comm:gold,silver", "-l", "-s:2000"],
+    "commodities_debt": ["--na:us", "--comm:gold", "--debt", "--reg", "-l", "-s:1970"],
+    "commodities_alone": ["--no-label", "--comm:gold,silver", "--no-treat", "-s:2015"],
+    "commodities_no_treat": ["--na:ca,us", "--comm:gold,silver", "--fx", "--no-treat", "-l", "-s:2000"],
+    "cmp_commodities_no_treat": ["--na:ca,us,gb", "--comm:gold,silver", "--com:fx", "--no-treat", "-l", "-s:2010"],
+    "cmp_commodities_no_treat_base": ["--na:ca,us,gb", "--comm:gold,silver", "--com:fx", "--base:gold", "--no-treat", "-l", "-s:2010"],
     # 54.13 and 54.14 (10.0): gold and silver. Each metal's chart, today's years and from 1792; its own limits; as TTM
     # changes; alone, in U.S. dollars; as the master at the End's price and at each date's, one with the rates drawn in it;
     # as the base compared, as quoted and as TTM changes; among the currencies compared; and named without --fx, not drawn.

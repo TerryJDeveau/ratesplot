@@ -91,6 +91,7 @@ from .config import (
     MORTGAGE_MARGINS,
     MORTGAGE_TERMS,
     NATION_UNIT_FIELDS,
+    COMMODITIES,
     METAL_KEYS,
     METAL_NAMES,
     NATIONS,
@@ -562,6 +563,26 @@ def parse_nations(spec: str) -> tuple[str, ...]:
         listed = ", ".join(code for nation in NATIONS for code in nation.codes)
         raise ValueError(f"--nations:{spec.strip()}: {unknown[0]} is not a nation's code (codes: {listed})")
     return tuple(nation.key for nation in NATIONS if nation.key in {known[code] for code in codes})
+
+
+def commodity_word(nation: Nation) -> str:
+    """A commodity's name as ``--commodities:LIST`` writes it: the last of its codes ("gold")."""
+    return nation.codes[-1]
+
+
+def parse_commodities(spec: str) -> tuple[str, ...]:
+    """Parse ``--commodities:LIST`` (56.1): commodities by name (gold, silver) or code (xau, xag), to their keys in ``NATIONS`` order."""
+    names = [item.strip().lower() for item in spec.split(",") if item.strip()]
+    listed = ", ".join(commodity_word(nation) for nation in COMMODITIES)
+    if not names:
+        raise ValueError(f"empty --commodities list: name one or more of {listed}")
+    known = {code: nation.key for nation in COMMODITIES for code in nation.codes}
+    for name in names:
+        if name not in known:
+            nation = next((nation for nation in TRUE_NATIONS if name in nation.codes), None)
+            raise ValueError(f"--commodities:{spec.strip()}: " + (
+                f"{name} is a nation's code (--nations:{name})" if nation is not None else f"{name} is not one of the commodities ({listed})"))
+    return tuple(nation.key for nation in COMMODITIES if nation.key in {known[name] for name in names})
 
 
 def parse_save_file(spec: str) -> str:
@@ -1078,6 +1099,10 @@ class Option:
     # box of its own (``frontend.choice_rows``). Terry, 2026-10-06: tick boxes
     # show what can be chosen.
     choices: tuple[tuple[str, tuple[tuple[str, str], ...]], ...] = ()
+    # GUI editor "choices": more boxes of the same list, as rows of ``choices``, that stand in another block of the column (a key
+    # of ``frontend.CONTROL_BLOCKS``), and that block (56.1: the base nation's gold and silver).
+    choices_apart: tuple[tuple[str, tuple[tuple[str, str], ...]], ...] = ()
+    apart_in: str | None = None
     # GUI: the block of the control column the control is shown in (a key of
     # ``frontend.CONTROL_BLOCKS``), when not its help group's. --help keeps
     # its sections; the window and the page arrange the blocks as Terry
@@ -1254,16 +1279,22 @@ _BASE_CHOICES = tuple(
                 [nation for nation in NATIONS if nation.key == EUROPEAN_UNION_KEY],
                 *(_OTHERS[first : first + _OTHERS_A_ROW] for first in range(0, len(_OTHERS), _OTHERS_A_ROW)))
     if row
-) + (
-    # Gold and silver (54.13; Terry, 2026-12-17: "two additional ‘base nation’ options should be present: Gold and Silver
-    # (meaning one troy oz in each case)"), greyed unless the measure is the exchange rates (``base_items_idle_reasons``).
-    ("", tuple((nation.codes[0], f"{nation.name} (troy oz)") for nation in NATIONS if nation.metal)),
 )
+# The commodities', in a block of their own after the nations' (56.1; Terry, 2026-12-26), one choice with them still. Gold and
+# silver (54.13; Terry, 2026-12-17: "two additional ‘base nation’ options should be present: Gold and Silver (meaning one troy
+# oz in each case)"), greyed unless the measure is the exchange rates (``base_items_idle_reasons``). Each a row's cell, as many
+# to a row as fit.
+_BASE_COMMODITIES = (("", tuple((nation.codes[0], f"{nation.name} (troy oz)") for nation in COMMODITIES)),)
 
 # Help-listing sections, in display order: key -> heading (and any notes).
 # The GUI titles its panels with the heading up to the first " (" or ":".
 GROUPS: dict[str, str] = {
     "country": "Country selection:",
+    # 56.1 (Terry, 2026-12-26): "their own parallel block called ‘Commodities’".
+    "commodities": (
+        "Commodities (a chart of each one's price in the currencies ticked, after the\n"
+        'nations\'):'
+    ),
     "compare": (
         'Comparison chart (a prototype; one measure, a curve for each nation\n'
         'ticked, on a chart after theirs; at least "com"):'
@@ -1463,16 +1494,18 @@ OPTIONS: tuple[Option, ...] = (
         "the European Union's chart, its 27\nmembers as one (only when named; with\n-c or -u, those too)",
         names=("european-union",), shortest=3, label="European Union", command_line=False, topic="european-union",
     ),
-    # 54.14 (Terry, 2026-12-18): gold and silver, boxes like the nations', greyed unless the exchange rates are drawn.
+    # 54.14 (Terry, 2026-12-18): gold and silver, boxes like the nations', and chosen together with them, so in their group; in
+    # a block of their own since 56.1, live whether the exchange rates are drawn or not. Another commodity (56.2) is an entry of
+    # ``config.NATIONS`` and one here.
     Option(
-        "gold", Kind.SWITCH, ("show_xau",), "country", "--nations:xau",
-        "gold's chart, its price in each currency\n(only when named, and with --fx); with\n--compare:fx, a curve on that chart too",
-        names=("gold",), shortest=3, label="Gold", command_line=False, topic="gold-and-silver",
+        "gold", Kind.SWITCH, ("show_xau",), "country", "--commodities:gold",
+        "gold's chart, its price in each currency\n(only when named); with --compare:fx, a\ncurve on that chart too",
+        names=("gold",), shortest=3, label="Gold", command_line=False, panel="commodities", topic="gold-and-silver",
     ),
     Option(
-        "silver", Kind.SWITCH, ("show_xag",), "country", "--nations:xag",
-        "silver's chart, its price in each currency\n(only when named, and with --fx); with\n--compare:fx, a curve on that chart too",
-        names=("silver",), shortest=3, label="Silver", command_line=False, topic="gold-and-silver",
+        "silver", Kind.SWITCH, ("show_xag",), "country", "--commodities:silver",
+        "silver's chart, its price in each currency\n(only when named); with --compare:fx, a\ncurve on that chart too",
+        names=("silver",), shortest=3, label="Silver", command_line=False, panel="commodities", topic="gold-and-silver",
     ),
     # The same by the nations' codes, for when there are more than two
     # (batch 2). The command line turns it into the switches of the nations it
@@ -1480,8 +1513,27 @@ OPTIONS: tuple[Option, ...] = (
     # control: the window and the page show the switches.
     Option(
         "nations", Kind.VALUE, (), "country", "--nations:LIST / --na:LIST",
-        "the charts of these nations only, by\ncode: ca or cdn, us, gb or uk, de, ger\nor deu, fr or fra, pt or prt, it or ita,\nes or esp, nl or nld, jp or jpn, au or\naus, fi or fin, ie or irl, dk or dnk,\nno or nor, kr or kor or rok, in or ind,\ncn or chn, mx or mex, za or zaf, br or\nbra, ch or che, se or swe, nz or nzl, is or isl,\neu or eu27 (--nations:ca,us); the\nonly way to name the UK's, Germany's,\nFrance's, Portugal's, Italy's, Spain's,\nthe Netherlands', Japan's, Australia's,\nFinland's, Ireland's, Denmark's,\nNorway's, South Korea's, India's,\nChina's, Mexico's, South Africa's,\nBrazil's, Switzerland's, Sweden's, New\nZealand's, Iceland's and the European\nUnion's; and with --fx xau or gold, xag or silver, the metal's\nprice in each currency; with\n--compare:fx, a curve on that chart",
+        "the charts of these nations only, by\ncode: ca or cdn, us, gb or uk, de, ger\nor deu, fr or fra, pt or prt, it or ita,\nes or esp, nl or nld, jp or jpn, au or\naus, fi or fin, ie or irl, dk or dnk,\nno or nor, kr or kor or rok, in or ind,\ncn or chn, mx or mex, za or zaf, br or\nbra, ch or che, se or swe, nz or nzl, is or isl,\neu or eu27 (--nations:ca,us); the\nonly way to name the UK's, Germany's,\nFrance's, Portugal's, Italy's, Spain's,\nthe Netherlands', Japan's, Australia's,\nFinland's, Ireland's, Denmark's,\nNorway's, South Korea's, India's,\nChina's, Mexico's, South Africa's,\nBrazil's, Switzerland's, Sweden's, New\nZealand's, Iceland's and the European\nUnion's",
         names=("nations",), shortest=2, parse=parse_nations, in_gui=False,
+    ),
+    # 56.1: the commodities by name, as --nations names the nations, to which it adds ("--na:ca --comm:gold"); alone, their charts
+    # alone. --nations takes their codes too, as it did before 11.0. At least "comm": --com is the comparison's.
+    Option(
+        "commodities", Kind.VALUE, (), "commodities", "--commodities:LIST / --comm:LIST",
+        "the charts of these commodities, gold or\nsilver, with those of the nations named:\neach one's price in the nations'\n"
+        "currencies, else in U.S. dollars, with\n--fx or without; with --compare:fx, a\ncurve on that chart too (--nations:xau,xag\n"
+        "names them as well)",
+        names=("commodities",), shortest=4, parse=parse_commodities, in_gui=False,
+    ),
+    # 56.1 (Terry, 2026-12-26): "an extra tick box in the main ‘Commodities’ block that says ‘Also treat as currency’, which, if
+    # ticked (on by default), simply produces the behaviour that we already have built, but if off, they are omitted from
+    # collections of ticked on currencies": ``PlotConfig.as_currencies``. None with a base's gold and silver ("I think that's
+    # implicit"). At least "tre": --tr is the tracker's margin.
+    Option(
+        "treat-as-currency", Kind.FLAG, ("commodities_as_currencies",), "commodities", "--treat / --no-treat",
+        "each commodity named also counts as a\ncurrency among those ticked: a curve on\nanother commodity's chart and among the\n"
+        "exchange rates compared; --no-treat, on\nits own chart alone (a base or a master of\ngold or silver works either way)",
+        names=("treat-as-currency",), shortest=3, label="Also treat as currency", topic="gold-and-silver",
     ),
     # Batch 26 (Terry, 2026-11-11, decision 146: "Let's try your proposals. It
     # will be like a prototype."): a chart after the nations' comparing them on
@@ -1524,7 +1576,7 @@ OPTIONS: tuple[Option, ...] = (
         "the base nation, by its code as --nations\ntakes it (ca, us, gb, de, fr, pt, it, es,\nnl, jp, au), one at a time; turns --base on;\nwith --compare:fx also gold or silver, a\ntroy ounce of it",
         names=("base",), shortest=3, parse=parse_base_nation, turns_on="base", label="Base nation's box",
         format=format_base_nation, editor="choices", choices=_BASE_CHOICES, panel="base", topic="compare",
-        one_at_a_time=True,
+        one_at_a_time=True, choices_apart=_BASE_COMMODITIES, apart_in="base-commodities",
     ),
     # Batch 54.3 (Terry, 2026-12-15, decision 216): "On the same line as the ‘Base Nation’ tick box in the ‘Compare
     # Nations’ tab, and acting as an alternative to it, have a ‘Base = total of tab nations’ tick box." Each nation's
@@ -1671,7 +1723,7 @@ OPTIONS: tuple[Option, ...] = (
     Option(
         "fx", Kind.FLAG, ("fx",), "extra", "--fx / --no-fx",
         "the exchange rates of the other nations\nticked against each chart's currency,\n"
-        "each one's units per unit of it (\"CAD\nper USD\" on the U.S. chart), each as\nquoted, on a log axis of their own; it also\ndraws the charts of gold and silver, where\n--nations names them; with\n"
+        "each one's units per unit of it (\"CAD\nper USD\" on the U.S. chart), each as\nquoted, on a log axis of their own; with\n"
         "--master, every chart but the master's\ndraws one, its own units per unit of the\nmaster; FRED's daily rates from 1971,\n"
         "the older ones before them; with --cpi\nor --population only when no debt, GDP,\ninterest or --payments is drawn",
         names=("fx",), shortest=2, label="Exchange rates", panel="curves", topic="exchange-rates",
@@ -2710,8 +2762,8 @@ def config_from_choices(payloads: Mapping[str, str], flags: Mapping[str, bool]) 
 
     for option in options_of(Kind.SWITCH):
         values[option.fields[0]] = flags.get(option.name, False)
-    # No nation chosen: those drawn by default (Canada, the U.S. and the UK). A metal is one drawn only with --fx (54.14).
-    if not any(values[nation.show_field] for nation in (NATIONS if values["fx"] else TRUE_NATIONS)):
+    # No nation chosen, and no commodity: those drawn by default (Canada, the U.S. and the UK).
+    if not any(values[nation.show_field] for nation in NATIONS):
         values.update({nation.show_field: nation.shown_by_default for nation in TRUE_NATIONS})
 
     check_single_measure(values)
@@ -2726,7 +2778,7 @@ def config_from_choices(payloads: Mapping[str, str], flags: Mapping[str, bool]) 
     idle = idle_options(
         values["include_debt"], values["include_gdp"], values["include_interest"],
         extra_curve=values["price_index"] or values["population"], payments=values["payments"],
-        inflation=values["inflation"], fx=values["fx"],
+        inflation=values["inflation"], fx=values["fx"] or any(values[nation.show_field] for nation in COMMODITIES),
     )
     if values["relative"] and "relative" in idle:
         values["relative"] = False
@@ -2939,6 +2991,22 @@ def master_idle_reason(text: str, flags: Mapping[str, bool], payloads: Mapping[s
     return dataclasses.replace(config, master_currency=currency).master_brings_nothing
 
 
+def rates_drawn(flags: Mapping[str, bool]) -> bool:
+    """Whether a nation's chart or a commodity's holds exchange rates under these ticks: "Exchange rates" ticked, or a commodity, whose chart is its price in each currency (56.1; ``PlotConfig.draws_rates``)."""
+    return flags.get("fx", False) or any(flags.get(switch_of(nation), False) for nation in COMMODITIES)
+
+
+def as_currency_idle_reason(payloads: Mapping[str, str], flags: Mapping[str, bool]) -> str | None:
+    """Why "Also treat as currency" (--treat-as-currency, 56.1) changes no chart of these choices (``PlotConfig.as_currency_brings_nothing``), or None when it may. None where the choices draw nothing."""
+    if not any(flags.get(switch_of(nation), False) for nation in COMMODITIES):  # the usual case, told without reading the choices
+        return PlotConfig().as_currency_brings_nothing
+    read = {key: text.strip() for key, text in payloads.items() if key in ("master", "compare-measure", "base-nation") and text.strip()}
+    try:
+        return config_from_choices(read, flags).as_currency_brings_nothing
+    except ValueError:
+        return None
+
+
 def adjusted_index_drawn(flags: Mapping[str, bool]) -> bool:
     """True when a nation these flags tick publishes a seasonally adjusted price index (``SEASONALLY_ADJUSTED_NATIONS``, batch 13.4).
 
@@ -2952,7 +3020,7 @@ def adjusted_index_drawn(flags: Mapping[str, bool]) -> bool:
 
 
 def base_items_idle_reasons(payloads: Mapping[str, str], flags: Mapping[str, bool]) -> dict[str, str]:
-    """The boxes under "Base nation" that name no base for the measure compared, by their values ("xau"), each with why (54.13).
+    """The boxes of "Base nation" that name no base for the measure compared, by their values ("xau"), each with why (54.13): the commodities', in their own block since 56.1.
 
     Gold and silver are the exchange rates' alone (Terry, 2026-12-17: "If
     ‘Exchange rates’ is not selected, they would be greyed-out in the ‘Base
@@ -2963,7 +3031,7 @@ def base_items_idle_reasons(payloads: Mapping[str, str], flags: Mapping[str, boo
     if measure is None or compare_kind(measure) == "fx":
         return {}
     why = "a metal is a base of the exchange rates alone, and the measure compared is another"
-    return {nation.codes[0]: why for nation in NATIONS if nation.metal}
+    return {nation.codes[0]: why for nation in COMMODITIES}
 
 
 def unticked(name: str) -> str:
@@ -3252,14 +3320,14 @@ def command_line_tokens(payloads: Mapping[str, str], flags: Mapping[str, bool]) 
     idle = idle_options(
         flags.get("debt", True), flags.get("gdp", True), flags.get("interest", True),
         extra_curve=flags.get("cpi", False) or flags.get("population", False), payments=flags.get("payments", False),
-        inflation=flags.get("inflation", False), fx=flags.get("fx", False), compared=comparison_takes(payloads, flags),
+        inflation=flags.get("inflation", False), fx=rates_drawn(flags), compared=comparison_takes(payloads, flags),
     )
     idle_keys = idle_margins(payloads, flags) | idle_aggregates(payloads, flags)
     if yield_axis_idle(flags):
         idle = idle | {"min", "max"}
     idle = idle | frozenset(ttm_idle_reasons(flags))
     # A metal's limits (54.14), after its code, while its chart is drawn; nothing else of a metal's is a choice.
-    metals_limits = [] if not flags.get("fx", False) or flags.get("ttm", False) else [
+    metals_limits = [] if flags.get("ttm", False) else [
         f"--{nation.prefix}:{bound}:{text}"
         for nation in NATIONS if nation.metal and flags.get(switch_of(nation), False)
         for bound in ("top", "bottom") if (text := payloads.get(nation_choice(nation, by_name(bound)), "").strip())
@@ -3281,18 +3349,22 @@ def command_line_tokens(payloads: Mapping[str, str], flags: Mapping[str, bool]) 
     if payloads.get("cpi-adjustment", "").strip() and not adjusted_index_drawn(flags):
         del payloads["cpi-adjustment"]
 
-    # The nations' switches, unless the ones chosen are those drawn by default.
+    # The nations' switches, unless the ones chosen are those drawn by default; the commodities by name after them (56.1), which
+    # stand alone where no nation is chosen.
     countries = [option for option in options_in("country") if option.in_gui]
     chosen = [option for option in countries if flags.get(option.name)]
     by_default = [option for option in countries if option.fields[0] in {n.show_field for n in NATIONS if n.shown_by_default}]
     if chosen and chosen != by_default:
-        if all(option.command_line for option in chosen):
-            tokens += [option.flag for option in chosen]
+        by_field = {nation.show_field: nation for nation in NATIONS}
+        named = [option for option in chosen if not by_field[option.fields[0]].metal]
+        if all(option.command_line for option in named):
+            tokens += [option.flag for option in named]
         else:
             # A nation with no switch on the command line: every chosen nation
             # by its code (its first: ca, us, gb, de), "--nations:ca,gb".
-            nations = {nation.show_field: nation for nation in NATIONS}
-            tokens.append("--nations:" + ",".join(nations[option.fields[0]].codes[0] for option in chosen))
+            tokens.append("--nations:" + ",".join(by_field[option.fields[0]].codes[0] for option in named))
+        if len(named) < len(chosen):
+            tokens.append("--commodities:" + ",".join(commodity_word(by_field[option.fields[0]]) for option in chosen if option not in named))
 
     # The curves go here, once the values are written: what they say depends on
     # whether those name a series (``_series_tokens``).

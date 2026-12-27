@@ -25,7 +25,7 @@ import pandas as pd
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from ratesplot import axes, compare, fx, metal_quotes, metals, options, plotting  # noqa: E402
+from ratesplot import axes, compare, fx, metal_quotes, metals, options, plotting, redraw  # noqa: E402
 from ratesplot.config import FX_COLOURS, METAL_CODES, NATIONS, TRUE_NATIONS, PlotConfig, nation_by_key, rate_label  # noqa: E402
 
 RESULTS: list[bool] = []
@@ -185,23 +185,44 @@ def check_rules() -> None:
     check("two metals after the nations", [nation.key for nation in NATIONS if nation.metal] == ["xau", "xag"] and NATIONS[: len(TRUE_NATIONS)] == TRUE_NATIONS)
     drawn = {line: [nation.key for nation in config(line).nations_drawn] for line in (
         "--na:ca,xau --fx", "--na:ca,xau --debt", "--na:gold --fx", "--na:silver --debt")}
-    check("drawn with --fx alone; alone without it, the default nations", list(drawn.values()) == [["cdn", "xau"], ["cdn"], ["xau"], ["cdn", "us", "uk"]], drawn)
+    check("drawn with --fx or without (56.1), alone too", list(drawn.values()) == [["cdn", "xau"], ["cdn", "xau"], ["xau"], ["xag"]], drawn)
     compared = {line: config(line) for line in ("--na:ca,us,xau --com:fx", "--na:ca,us,xau --com:fx --fx", "--na:ca,us,xau --com:debt", "--na:ca,us,xau --com:fx --no-com")}
-    check("among the exchange rates compared, with --fx or without; its own chart with --fx alone (54.38)",
-          [list(compare._fx_currencies(each, "USD")) for each in list(compared.values())[:2]] == [["CAD", "XAU"]] * 2
-          and [each.draws_xau for each in compared.values()] == [False, True, False, False])
-    check("its price of the moment asked for there, and not where neither draws it", [bool(each.quoted_columns("xau")) for each in compared.values()] == [True, True, False, False])
-    alone = "--na:ca,xau --no-yield --policy --com:"
-    check("so an automatic refresh brings something new to it", config(alone + "fx").refresh_brings_nothing is None and config(alone + "policy").refresh_brings_nothing is not None,
-          (config(alone + "fx").refresh_brings_nothing, config(alone + "policy").refresh_brings_nothing))
+    check("among the exchange rates compared, with --fx or without (54.38)",
+          [list(compare._fx_currencies(each, "USD")) for each in list(compared.values())[:2]] == [["CAD", "XAU"]] * 2)
+    check("its price of the moment asked for wherever its box is ticked", [bool(each.quoted_columns("xau")) for each in compared.values()] == [True] * 4)
+    alone = "--no-yield --policy --na:ca"
+    check("so an automatic refresh brings something new to it", config(alone + ",xau").refresh_brings_nothing is None and config(alone).refresh_brings_nothing is not None,
+          (config(alone + ",xau").refresh_brings_nothing, config(alone).refresh_brings_nothing))
     check("one nation and a metal compared: a master currency named acts", config("--na:us,xau --com:fx --master:USD").master_in_effect == "USD")
-    check("its tick kept while it is not drawn", config("--na:ca,xau --debt").show_xau)
+    # 56.1: "Also treat as currency", and the commodities by name.
+    lines = "--na:ca,us,xau,xag", "--na:ca,us,xau,xag --fx --com:fx", "--comm:gold,silver", "--na:ca,us,xau,xag --master:USD", "--na:ca,us,xau,xag --com:fx --base:gold"
+    rates = {line: [(each.fx_reference("xau")[1], tuple(compare._fx_currencies(each, compare.compared_fx_reference(each)))) for each in (config(line), config(line + " --no-treat"))] for line in lines}
+    check("--no-treat: off the other metal's chart and off the rates compared, and off nothing else", rates == {
+        lines[0]: [(("CAD", "USD", "XAG"), ("CAD", "XAU", "XAG")), (("CAD", "USD"), ("CAD",))], lines[1]: [(("CAD", "USD", "XAG"), ("CAD", "XAU", "XAG")), (("CAD", "USD"), ("CAD",))],
+        lines[2]: [(("XAG",), ("XAU", "XAG")), (("USD",), ())], lines[3]: [(("USD",), ("CAD", "XAU", "XAG")), (("USD",), ("CAD",))],
+        lines[4]: [(("CAD", "USD", "XAG"), ("CAD", "USD", "XAG")), (("CAD", "USD"), ("CAD", "USD"))]}, rates)
+    check("gold still a master, of the amounts and of the rates compared", config("--na:ca,us,xau --debt --master:gold --no-treat").master_in_effect == "XAU"
+          and compare.compared_fx_reference(config("--na:ca,xau --com:fx --master:gold --no-treat")) == "XAU")
+    check("--commodities as --nations names them", all(config(one) == config(other) for one, other in (
+        ("--comm:gold,silver", "--na:xag,xau"), ("--na:ca --commodities:xau", "--na:ca,gold"), ("--C --comm:silver --fx", "--na:ca,xag --fx"))))
+    from ratesplot.cli import sort_tokens
+    refused = {line: sort_tokens([line])[3] for line in ("--comm:wheat", "--comm:ca", "--comm:", "--gold", "--commodities")}
+    check("a wrong one refused in words", refused["--comm:wheat"] == ["--commodities:wheat: wheat is not one of the commodities (gold, silver)"]
+          and "--nations:ca" in refused["--comm:ca"][0] and "--commodities:gold" in refused["--gold"][0] and all(refused.values()), refused)
+    check("the exchange rates drawn or not, gold's chart made from the same", redraw.basis(config("--na:ca,xau"), "xau") == redraw.basis(config("--na:ca,xau --fx"), "xau"))
+    both = [config("--na:ca,us,xau,xag --com:debt" + treated) for treated in ("", " --no-treat")]
+    check("and “Also treat as currency” draws again the metals' charts alone, with debt compared", [key for key in ("cdn", "us", "xau", "xag", "compare")
+          if redraw.basis(both[0], key) != redraw.basis(both[1], key)] == ["xau", "xag"])
+    both = [config("--na:ca,us,xau --com:fx" + treated) for treated in ("", " --no-treat")]
+    check("the comparison alone, with one metal and the exchange rates compared", [key for key in ("cdn", "us", "xau", "compare")
+          if redraw.basis(both[0], key) != redraw.basis(both[1], key)] == ["compare"])
     quoted = {line: config(line).fx_reference("xau") for line in ("--na:ca,us,xau,xag --fx", "--na:gold --fx", "--na:ca,us,xau --fx --master:USD", "--na:ca,us,xau --fx --master:gold")}
     check("gold's chart: every currency and silver; U.S. dollars alone; the master's alone; every currency as the master",
           list(quoted.values()) == [("XAU", ("CAD", "USD", "XAG")), ("XAU", ("USD",)), ("XAU", ("USD",)), ("XAU", ("CAD", "USD"))], quoted)
     check("a nation's chart without them; under gold as the master, in it", config("--na:ca,us,xau --fx").fx_reference("cdn") == ("CAD", ("USD",))
           and config("--na:ca,us,xau --fx --master:gold").fx_reference("cdn") == ("XAU", ("CAD",)))
-    for line, effect in (("--na:ca,xau --debt --master:gold", "XAU"), ("--na:ca,us --debt --master:gold", None), ("--na:ca,us,xau --debt -r --master:gold", None)):
+    for line, effect in (("--na:ca,xau --debt --master:gold", "XAU"), ("--na:ca,us --debt --master:gold", None), ("--na:ca,us,xau --debt -r --master:gold", "XAU"),
+                         ("--na:ca,us --debt -r --master:USD", None), ("--na:ca,us,xau --debt -r --master:USD", "USD")):  # under -r, for gold's own chart (56.1)
         check(f"{line}: the master {effect or 'not applied'}", config(line).master_in_effect == effect, config(line).master_brings_nothing)
     check("gold's own chart draws no amount and no yield", not config("--na:ca,xau --fx --debt --yield -r").for_nation("xau").has_macro_series
           and not config("--na:ca,xau --fx --yield").for_nation("xau").has_left_axis_series)

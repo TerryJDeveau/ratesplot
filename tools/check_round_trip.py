@@ -181,6 +181,8 @@ VALUES = (
     "--com:pop --ttm --reg:2", "--com:10y --reg:2", "--com:trade --reg:2 --no-da --no-inf", "--com:inf --no-inf --no-da --no-pro", f"{FOUR} --com:fx --reg:3",
     # The exchange rates adjusted for inflation (54.54), compared.
     "--com:rfx", "--com:rfx --base:jp --reg:3", "--com:rfx --master:cad", "--com:rfx --fx:real --ttm", "--com:rfx --base:xau",
+    # The commodities by name (56.1), alone, beside nations and beside the default ones, with "Also treat as currency" on and off.
+    "--comm:gold", "--comm:gold,silver --no-treat", "--na:ca --comm:silver --fx", "--na:ca,us,gb --commodities:xau", "--na:us,xau,xag --com:fx --no-tre", "--C --comm:gold --com:fx --base:gold --no-treat --xau:top:5k",
 )
 
 

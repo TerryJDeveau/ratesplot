@@ -2061,9 +2061,9 @@ class Nation:
     # silence unless the line names the policy rate (``PlotConfig.policy_named``).
     policy_terms: tuple[str, ...] = POLICY_TERMS
     # Gold and silver (54.14, 10.0): no nation, but shown as one wherever the program lists the nations (Terry,
-    # 2026-12-18: "Gold and Silver will always appears as tick boxes in the main ‘Country selection’ group"): a box, a
-    # tab, a chart, a panel with the master currency's box and the axis limits. Its chart holds the exchange rates
-    # alone, the price of a troy ounce of it, so its tick acts only while --fx is on (``PlotConfig.draws``).
+    # 2026-12-18: "Gold and Silver will always appears as tick boxes in the main ‘Country selection’ group"): a box (in a
+    # block of their own since 56.1), a tab, a chart, a panel with the master currency's box and the axis limits. Its
+    # chart holds the exchange rates alone, the price of a troy ounce of it, with --fx or without.
     metal: bool = False
 
     @property
@@ -2593,8 +2593,10 @@ NATIONS: tuple[Nation, ...] = (
     Nation("xau", "Gold", ("xau", "gold"), (), "gold", shown_by_default=False, currency="XAU", overnight_rate="none", metal=True),
     Nation("xag", "Silver", ("xag", "silver"), (), "silver", shown_by_default=False, currency="XAG", overnight_rate="none", metal=True),
 )
-# The metals' keys ("xau"), and the nations proper: every one but the metals.
-METAL_KEYS = tuple(nation.key for nation in NATIONS if nation.metal)
+# The commodities (56.1, the block of their own; gold and silver, till 56.2 adds others), the metals' keys ("xau"), and the
+# nations proper: every one but these.
+COMMODITIES = tuple(nation for nation in NATIONS if nation.metal)
+METAL_KEYS = tuple(nation.key for nation in COMMODITIES)
 TRUE_NATIONS = tuple(nation for nation in NATIONS if not nation.metal)
 
 
@@ -3943,8 +3945,10 @@ def macro_column_kind(column: str) -> SeriesKind:
 # Runtime configuration
 # ---------------------------------------------------------------------------
 
-# What a metal's chart draws of the choices for every chart (54.14): the exchange rates alone, in no measure of amounts.
+# What a metal's chart draws of the choices for every chart (54.14): its price, which is the exchange rates' curves alone, with
+# --fx or without (56.1), in no measure of amounts.
 _METAL_CURVES = dict(
+    fx=True,
     include_yield=False, policy_rates=False, inflation=False, mortgages=False, spreads=False, include_debt=False, include_gdp=False,
     include_interest=False, payments=False, price_index=False, population=False, relative=False, per_capita=False, constant_prices=False,
 )
@@ -4153,9 +4157,13 @@ class PlotConfig:
     show_is: bool = False
     # The European Union's chart (batch 14.3): only when asked for (--nations:eu).
     show_eu: bool = False
-    # Gold's and silver's boxes (54.14): the tick, kept while --fx is off; the chart is drawn while it is on (``draws``).
+    # Gold's and silver's charts (54.14), drawn with --fx or without since 56.1: only when asked for (--commodities:gold,silver).
     show_xau: bool = False
     show_xag: bool = False
+    # --treat-as-currency (56.1; Terry, 2026-12-26: "on by default"): a commodity ticked stands among the currencies ticked,
+    # on another commodity's chart (``fx_currencies``) and among the exchange rates compared (``currencies_compared``). Its own
+    # chart, a base of gold (--base:gold) and a master of it (--master:XAU) are the same with it off.
+    commodities_as_currencies: bool = True
     # --debt:LETTERS / --interest:LETTERS: the levels of government to split
     # debt and interest into, as letters from COMPONENT_LETTERS in that order
     # ("" = the aggregate lines).
@@ -4289,34 +4297,49 @@ class PlotConfig:
             own = _METAL_CURVES | dict.fromkeys(_LIMIT_FIELDS) | own
         return replace(self, **own) if own else self
 
-    def draws(self, nation: Nation) -> bool:
-        """Whether ``nation``'s chart is drawn: its box ticked, and for a metal the exchange rates on (--fx), which its chart alone holds (54.14; Terry, 2026-12-18)."""
-        return getattr(self, nation.show_field) and (self.fx or not nation.metal)
-
     @property
     def nations_drawn(self) -> list[Nation]:
-        """The nations whose charts are drawn, in their order, the metals among them (``draws``)."""
-        return [nation for nation in NATIONS if self.draws(nation)]
+        """The nations whose charts are drawn, in their order, the metals among them.
 
-    @property
-    def nations_chosen(self) -> list[Nation]:
-        """The nations chosen, in their order, the metals among them whether their charts are drawn or not: those the comparison's exchange rates are of (54.38)."""
+        A metal's since 56.1 with the exchange rates drawn or not (Terry,
+        2026-12-26); from 54.14 it waited on them.
+        """
         return [nation for nation in NATIONS if getattr(self, nation.show_field)]
 
     @property
+    def as_currencies(self) -> list[Nation]:
+        """The nations drawn whose currencies are gathered where the ticked currencies are, in their order: the metals among them but under --no-treat-as-currency (56.1)."""
+        return [nation for nation in self.nations_drawn if self.commodities_as_currencies or not nation.metal]
+
+    @property
+    def draws_rates(self) -> bool:
+        """True when a chart of a nation's or a metal's holds exchange rates: under --fx, or with a metal's drawn, whose price is one in each currency (56.1)."""
+        return self.fx or any(nation.metal for nation in self.nations_drawn)
+
+    @property
+    def as_currency_brings_nothing(self) -> str | None:
+        """Return why --treat-as-currency can change no chart, or None when it may (56.1): a clause to follow "Greyed because".
+
+        It acts on another commodity's chart, where no master currency
+        quotes that in itself alone (``fx_reference``), and on the exchange
+        rates compared, where the commodity is not their reference.
+        """
+        metals = [nation for nation in self.nations_drawn if nation.metal]
+        if not metals:
+            return "no commodity is ticked"
+        with_them, without = (replace(self, commodities_as_currencies=counted) for counted in (True, False))
+        if any(with_them.fx_reference(nation.key) != without.fx_reference(nation.key) for nation in metals):
+            return None
+        if self.compares_rates:
+            reference = nation_by_key(self.base_nation).currency if self.base_nation is not None else with_them.master_in_effect
+            if any(nation.currency != reference for nation in metals):
+                return None
+        return "it acts on another commodity's chart and on the exchange rates compared, and neither has a commodity's curve to leave out"
+
+    @property
     def compares_rates(self) -> bool:
-        """True when the comparison chart draws the exchange rates (--compare:fx), gold's and silver's among them where ticked, with --fx or without (54.38)."""
+        """True when the comparison chart draws the exchange rates (--compare:fx), gold's and silver's among them where ticked (54.38; ``as_currencies``), with --fx or without."""
         return self.compare and compare_kind(self.compare_measure) == "fx"
-
-    @property
-    def draws_xau(self) -> bool:
-        """True when gold's chart is drawn, as ``show_cdn`` is for Canada's: the charts' loops read each alike (``plotting.COUNTRIES``)."""
-        return self.show_xau and self.fx
-
-    @property
-    def draws_xag(self) -> bool:
-        """True when silver's chart is drawn (``draws_xau``)."""
-        return self.show_xag and self.fx
 
     @property
     def show_compare(self) -> bool:
@@ -4391,17 +4414,15 @@ class PlotConfig:
         amounts compared are drawn in it too.
 
         Gold or silver as the master (54.14) is in effect while its box is
-        ticked, its chart drawn or not (Terry, 2026-12-18: "The master status
-        for Gold or Silver will remain in effect even when the tabs are
-        greyed-out due to ‘Exchange rates’ having been unticked"), and so with
-        one nation's chart, whose amounts are then in ounces.
+        ticked, with the exchange rates drawn or not, and so with one nation's
+        chart, whose amounts are then in ounces. A metal's own chart is quoted
+        in the master (``fx_reference``), with --fx or without (56.1).
         """
-        shown = [nation for nation in NATIONS if self.draws(nation) or (
-            nation.metal and nation.currency == self.master_currency and getattr(self, nation.show_field))]
+        shown = self.nations_drawn
         if len(shown) < 2 and not self.compared_in_master:
             return "only one nation's chart is drawn"
         # The exchange rates drawn: a second currency ticked.
-        fx = (self.fx and len({nation.currency for nation in shown}) > 1) or self.compared_in_master
+        fx = (self.draws_rates and len({nation.currency for nation in shown}) > 1) or self.compared_in_master
         if self.relative and not fx:
             return "% of GDP is in effect, and a share of GDP is in no currency"
         if not self.has_macro_series and not fx:
@@ -4463,7 +4484,9 @@ class PlotConfig:
         measure = self.compare_measure
         kind = compare_kind(measure)
         if kind == "fx":
-            currencies = {nation.currency for nation in self.nations_chosen}
+            currencies = {nation.currency for nation in self.as_currencies}
+            if self.master_currency in {nation.currency for nation in self.nations_drawn}:  # gold's own, though it is no curve (56.1)
+                currencies.add(self.master_currency)
             return self.base_nation is None and len(currencies) > 1
         relative, per_capita, _constant = self.compare_units
         if kind not in ("amount", "balance") or (relative and measure != "gdp"):
@@ -4544,8 +4567,8 @@ class PlotConfig:
         """
         nation = nation_by_key(key)
         if nation is not None and nation.metal:
-            # Its price of the moment (54.14, ``metals``), on its own chart or among the exchange rates compared (54.38).
-            return (METAL_PRICE,) if self.draws(nation) or (self.compares_rates and nation in self.nations_chosen) else ()
+            # Its price of the moment (54.14, ``metals``), on its own chart and among the exchange rates compared (54.38).
+            return (METAL_PRICE,) if nation in self.nations_drawn else ()
         symbols = QUOTE_SYMBOLS.get(key, {})
         return tuple(column for column in self.for_nation(key).fetched_yield_columns if column in symbols)
 
@@ -4588,7 +4611,7 @@ class PlotConfig:
             return "the intraday quotes are off (--no-cur)"
         if self.end < _today():
             return f"the End date, {self.end:%Y-%m-%d}, is before today"
-        if not any(self.quoted_columns(nation.key) for nation in self.nations_chosen):
+        if not any(self.quoted_columns(nation.key) for nation in self.nations_drawn):
             return "no chart shown has a yield with intraday quotes, or a metal's price"
         return None
 
@@ -4672,23 +4695,25 @@ class PlotConfig:
 
     @property
     def draws_a_curve(self) -> bool:
-        """True when a curve is drawn on either axis: False for a chart titled "no series selected", which neither front end remembers."""
-        return self.has_left_axis_series or self.has_macro_series or self.draws_price_index or self.population or self.fx
+        """True when a curve is drawn on either axis of a chart: False for charts titled "no series selected", which neither front end remembers."""
+        return self.has_left_axis_series or self.has_macro_series or self.draws_price_index or self.population or self.draws_rates
 
     def fx_currencies(self, key: str) -> tuple[str, ...]:
         """The currencies whose rates --fx draws on nation ``key``'s chart (batch 14.2): every other ticked nation's, once each, in the nations' order, the chart's own left out; none without --fx.
 
-        A metal's chart (54.14): each ticked nation's currency and the other
-        metal, or the U.S. dollar with neither. A nation's leaves the metals
+        A metal's chart (54.14), with --fx or without (56.1): each ticked
+        nation's currency and the other metal where the metals count as
+        currencies (``as_currencies``), or the U.S. dollar with neither. A
+        nation's leaves the metals
         out: the metal's own chart draws that rate the way up a price is
         read, and 0.0003 of an ounce per dollar would stretch the log axis of
         the others by four decades.
         """
-        if not self.fx:
-            return ()
         nation = nation_by_key(key)
+        if not (self.fx or nation.metal):
+            return ()
         others = tuple(dict.fromkeys(
-            other.currency for other in self.nations_drawn if other.currency != nation.currency and (nation.metal or not other.metal)))
+            other.currency for other in self.as_currencies if other.currency != nation.currency and (nation.metal or not other.metal)))
         return others or ((COMPARE_DEFAULT_CURRENCY,) if nation.metal else ())
 
     def fx_reference(self, key: str) -> tuple[str, tuple[str, ...]]:
@@ -4707,7 +4732,7 @@ class PlotConfig:
         """
         own = nation_by_key(key).currency
         master = self.master_in_effect
-        if nation_by_key(key).metal and self.fx and master is not None and master != own:
+        if nation_by_key(key).metal and master is not None and master != own:
             return own, (master,)
         if self.fx and master is not None and master != own:
             return master, (own,)

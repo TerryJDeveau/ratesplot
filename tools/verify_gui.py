@@ -3717,8 +3717,8 @@ def check_batch512(check: Check) -> None:
             check("on a nation's tab, the nations' measure block; the comparison's own not", "units" in shown() and "compare-units" not in shown(), shown())
             w.tick("compare", True)
             w.settle()
-            check("“Compare the nations” ticked: on its tab its own measure block, after the base nation's, the nations' left out",
-                  app._current_tab_key() == "compare" and shown().index("compare-units") == shown().index("base") + 1 and "units" not in shown(), shown())
+            check("“Compare the nations” ticked: on its tab its own measure block, after the base nation's and the base commodities' (56.1), the nations' left out",
+                  app._current_tab_key() == "compare" and shown()[shown().index("base"):][:3] == ["base", "base-commodities", "compare-units"] and "units" not in shown(), shown())
             check("… titled as the nations' block, its boxes named as theirs",
                   frames["compare-units"].cget("text") == frames["units"].cget("text")
                   and [app.flag_boxes[name].cget("text") for name in units] == ["As % of GDP", "Per capita", "Inflation adjusted"])
@@ -5128,7 +5128,7 @@ def check_metals(check: Check) -> None:
             return [export.series_of(line)[0] for ax in app.figures[key][0].axes for line in ax.get_lines() if export.series_of(line)]
 
         boxes = {name: app.flag_boxes[name] for name in ("gold", "silver")}
-        check("both boxes in Country selection, live with the exchange rates on", all(enabled(box) for box in boxes.values())
+        check("both boxes in the block Commodities, live", all(enabled(box) and str(box).startswith(str(app.block_frames["commodities"])) for box in boxes.values())
               and [str(box.cget("text")) for box in boxes.values()] == ["Gold", "Silver"])
         check("their words in italics, a nation's upright", all("italic" in str(box.box.cget("style")).lower() for box in boxes.values())
               and str(app.flag_boxes["cdn"].winfo_class()) == "TCheckbutton")
@@ -5162,13 +5162,13 @@ def check_metals(check: Check) -> None:
         check("gold the master: the U.S. debt in troy ounces of it", "Troy Ounces" in ounces and "Gold" in ounces, ounces)
         w.tick("fx", False)
         w.settle()
-        check("the exchange rates off: the boxes greyed, gold's tick kept", not any(enabled(box) for box in boxes.values())
-              and app.flag_vars["gold"].get() and not app.flag_vars["silver"].get())
-        check("gold's tab greyed, and the last nation's in front", state("xau") == "disabled" and front() == "us", (state("xau"), front()))
+        check("the exchange rates off (56.1): the boxes live, gold's tab as it was and in front, its price drawn", all(enabled(box) for box in boxes.values())
+              and state("xau") == "normal" and front() == "xau" and curves("xau") == ["CAD per oz Gold", "USD per oz Gold"], (state("xau"), front(), curves("xau")))
+        check("and none left on the nations' charts", curves("cdn") == ["Aggregate CDN Public Debt"], curves("cdn"))
         check("the master still gold", "Troy Ounces" in app.figures["us"][0].axes[1].get_ylabel() and "--master:XAU" in w.command_tokens(), w.command_tokens())
         w.tick("fx", True)
         w.settle()
-        check("on again: gold's tab as before, its limits with it", state("xau") == "normal" and app.payload_vars["xau:top"].get() == "5000", state("xau"))
+        check("on again: gold's limits as before", app.payload_vars["xau:top"].get() == "5000")
         w.tick("silver", True)
         w.settle()
         check("silver ticked: its tab in front once drawn, in gold alone, the master; the ratio on gold's chart too", front() == "xag"
@@ -5187,11 +5187,16 @@ def check_metals(check: Check) -> None:
         check("with no debt drawn either, their limits still live", all(enabled(app.value_entries[f"xau:{name}"]) for name in ("top", "bottom")))
         check("no nation left: the metals drawn alone", app._nations_of(app.shown_config) == ["xau", "xag"], app._nations_of(app.shown_config))
         w.tick("fx", False)
-        check("then the exchange rates cannot be unticked", app.flag_vars["fx"].get(), app.status.get())
+        w.settle()
+        check("then the exchange rates can be unticked, the metals still drawn", not app.flag_vars["fx"].get() and app._nations_of(app.shown_config) == ["xau", "xag"])
+        w.tick("gold", False)
+        w.tick("silver", False)
+        check("but the last metal not", app.flag_vars["silver"].get() and app.status.get() == frontend.NONE_LEFT, app.status.get())
+        w.settle()
     with window(f"--na:ca,us --compare:debt -s:2015 {END}") as w:
         app = w.app
         editor = app.choice_editors["base-nation"]
-        check("under Base nation “Gold (troy oz)” and “Silver (troy oz)”", [str(editor.checks[value].cget("text")) for value in ("xau", "xag")]
+        check("as bases “Gold (troy oz)” and “Silver (troy oz)”", [str(editor.checks[value].cget("text")) for value in ("xau", "xag")]
               == ["Gold (troy oz)", "Silver (troy oz)"])
         w.tick("base", True)
         w.settle()
@@ -5212,26 +5217,106 @@ def check_metals(check: Check) -> None:
         boxes = [app.flag_boxes[name] for name in ("gold", "silver")]
         app.notebook.select(app.tabs["compare"])
         w.settle()
-        check("debt compared, the nations' exchange rates off: both boxes greyed", not any(enabled(box) for box in boxes) and not app.flag_vars["fx"].get())
+        check("debt compared, the nations' exchange rates off: both boxes live (56.1)", all(enabled(box) for box in boxes) and not app.flag_vars["fx"].get())
         measure = app.choice_editors["compare-measure"]
         measure.boxes["fx"].set(True)
         measure.box_changed("fx")
         w.settle()
-        check("the exchange rates compared: both live", all(enabled(box) for box in boxes))
         w.tick("gold", True)
         w.tick("silver", True)
         w.settle()
         lines = [export.series_of(line)[0] for ax in app.figures["compare"][0].axes for line in ax.get_lines() if export.series_of(line)]
         check("ticked: a curve each beside the currencies'", [name for name in lines if "oz" in name] == ["oz Gold per USD", "oz Silver per USD"] and "CAD per USD" in lines, lines)
-        check("the tab Compare still in front, their own tabs greyed", app._current_tab_key() == "compare"
-              and [str(app.notebook.tab(app.tabs[key], "state")) for key in ("xau", "xag")] == ["disabled", "disabled"], app._current_tab_key())
+        check("the tab Compare still in front, their own tabs after the nations'", app._current_tab_key() == "compare"
+              and [str(app.notebook.tab(app.tabs[key], "state")) for key in ("xau", "xag")] == ["normal", "normal"], app._current_tab_key())
         written = cli.parse_args(["--no-gui", *w.command_tokens()])
         check("the written line compares them too, the nations' own exchange rates still off",
-              written.compares_rates and [nation.key for nation in written.nations_chosen] == ["cdn", "us", "uk", "xau", "xag"] and not written.fx, w.command_tokens())
+              written.compares_rates and [nation.key for nation in written.nations_drawn] == ["cdn", "us", "uk", "xau", "xag"] and not written.fx, w.command_tokens())
         measure.boxes["debt"].set(True)
         measure.box_changed("debt")
         w.settle()
-        check("debt compared again: greyed, the ticks kept", not any(enabled(box) for box in boxes) and app.flag_vars["gold"].get() and app.flag_vars["silver"].get())
+        check("debt compared again: the ticks kept, no curve of theirs", app.flag_vars["gold"].get() and app.flag_vars["silver"].get()
+              and not [name for name in shown(app, "compare") if "oz" in name], shown(app, "compare"))
+
+
+def shown(app, key: str) -> list[str]:
+    """The names of the curves on chart ``key``, as Export chart has them."""
+    return [export.series_of(line)[0] for ax in app.figures[key][0].axes for line in ax.get_lines() if export.series_of(line)]
+
+
+def check_commodities(check: Check) -> None:
+    """56.1 (11.0): the two blocks of commodities, each after its nations'; "Also treat as currency" on a row of its own, ticked, what it leaves out unticked, greyed with nothing to leave out; the bases' block one choice with Base nation's; the line written."""
+    with window(f"--na:ca,us --compare:fx --no-policy --no-inf --no-mo -s:2015 {END}") as w:
+        app = w.app
+        blocks = [key for key, frame in app.block_frames.items()]
+        frames = [app.block_frames[key] for key in ("country", "commodities", "base", "base-commodities")]
+        check("each block after its nations'", blocks[:2] == ["country", "commodities"] and blocks[blocks.index("base") + 1] == "base-commodities", blocks)
+        check("both titled Commodities", [str(frame.cget("text")) for frame in frames] == ["Country selection", "Commodities", "", "Commodities"], [str(frame.cget("text")) for frame in frames])
+        app.notebook.select(app.tabs["compare"])
+        w.pump()
+        check("both on the tab Compare", all(frame.winfo_manager() for frame in frames))
+        app.notebook.select(app.tabs["us"])
+        w.pump()
+        check("the first alone on a nation's", [bool(frame.winfo_manager()) for frame in frames] == [True, True, False, False])
+        box = app.flag_boxes["treat-as-currency"]
+        cells = {name: app.flag_boxes[name].master.grid_info() for name in ("gold", "silver", "treat-as-currency")}
+        check("“Also treat as currency” under the metals, on a row of its own", str(box.cget("text")) == "Also treat as currency" and cells["gold"]["row"] == cells["silver"]["row"] == 0
+              and cells["treat-as-currency"]["row"] == 1, cells)
+        check("ticked, and greyed with no metal ticked, saying why", app.flag_vars["treat-as-currency"].get() and not enabled(box)
+              and app._info_reason("treat-as-currency") == "Greyed because no commodity is ticked.", app._info_reason("treat-as-currency"))
+        app.notebook.select(app.tabs["compare"])
+        w.pump()
+        w.tick("gold", True)
+        w.settle()
+        check("gold ticked: live, a curve among the rates compared, its own chart drawn without the nations' exchange rates", enabled(box) and "oz Gold per USD" in shown(app, "compare")
+              and shown(app, "xau") == ["CAD per oz Gold", "USD per oz Gold"], (shown(app, "compare"), shown(app, "xau")))
+        before = app.pngs["xau"], app.pngs["cdn"]
+        w.tick("treat-as-currency", False)
+        w.settle()
+        check("unticked: off the comparison, and nothing else drawn again", shown(app, "compare") == ["CAD per USD"] and (app.pngs["xau"], app.pngs["cdn"]) == before, shown(app, "compare"))
+        check("written, and gold by name", {"--commodities:gold", "--no-treat-as-currency"} <= set(w.command_tokens()) and w.written_draws_the_same(("cdn", "xau")), w.command_tokens())
+        w.tick("silver", True)
+        w.settle()
+        check("silver too: each metal's chart without the other", shown(app, "xau") == ["CAD per oz Gold", "USD per oz Gold"] and shown(app, "xag") == ["CAD per oz Silver", "USD per oz Silver"],
+              (shown(app, "xau"), shown(app, "xag")))
+        w.tick("treat-as-currency", True)
+        w.settle()
+        check("ticked again: each with it, and the line without the option", "oz Silver per oz Gold" in shown(app, "xau") and "oz Gold per oz Silver" in shown(app, "xag")
+              and "oz Silver per USD" in shown(app, "compare") and not any("treat" in token for token in w.command_tokens()), (shown(app, "xau"), w.command_tokens()))
+        editor = app.choice_editors["base-nation"]
+        mark = app.info_marks["base-commodities"]
+        check("the bases in their own block, one ⓘ for it", all(str(editor.checks[value]).startswith(str(frames[3])) for value in ("xau", "xag")) and str(mark).startswith(str(frames[3]))
+              and not str(editor.widgets[0]).startswith(str(frames[3])))
+        check("greyed until Base nation is ticked, its ⓘ saying so", not enabled(editor.checks["xau"]) and app._info_reason("base-commodities") == "Greyed because “Base nation” is unticked.",
+              app._info_reason("base-commodities"))
+        w.tick("base", True)
+        w.settle()
+        ticked = lambda: [value for value, variable in editor.boxes.items() if variable.get()]
+        check("Base nation ticked: the United States, gold and silver live", ticked() == ["us"] and enabled(editor.checks["xau"]) and enabled(editor.checks["xag"]), ticked())
+        editor.checks["xau"].invoke()
+        w.settle()
+        check("gold ticked: the United States' tick off, one choice still", ticked() == ["xau"] and "--base:xau" in w.command_tokens(), (ticked(), w.command_tokens()))
+        check("its title, silver beside the currencies", export.as_plain(app.figures["compare"][0]._suptitle.get_text()) == "CAD, USD & Silver per Troy Ounce of Gold",
+              app.figures["compare"][0]._suptitle.get_text())
+        editor.boxes["cdn" if "cdn" in editor.boxes else "ca"].set(True)
+        editor.box_changed("ca")
+        w.settle()
+        check("a nation ticked: gold's tick off", ticked() == ["ca"], ticked())
+        editor.checks["xag"].invoke()
+        w.tick("treat-as-currency", False)
+        w.settle()
+        check("silver the base with “Also treat as currency” off: the currencies per ounce of it, gold left out", shown(app, "compare") == ["CAD per oz Silver", "USD per oz Silver"], shown(app, "compare"))
+        measure = app.choice_editors["compare-measure"]
+        measure.boxes["10y"].set(True)
+        measure.box_changed("10y")
+        w.settle()
+        check("a yield compared: both greyed, by the measure", not enabled(editor.checks["xau"]) and "a base of the exchange rates alone" in app._info_reason("base-commodities"), app._info_reason("base-commodities"))
+    # A line from before 11.0, and one naming the metals alone.
+    with window(f"--na:us,xau,xag --fx -s:2015 {END}") as w:
+        check("a line written before 11.0: the same boxes, its charts as before", w.app.flag_vars["gold"].get() and w.app.flag_vars["silver"].get() and w.app.flag_vars["treat-as-currency"].get()
+              and shown(w.app, "xau") == ["USD per oz Gold", "oz Silver per oz Gold"] and {"--U", "--commodities:gold,silver"} <= set(w.command_tokens()), w.command_tokens())
+    with window(f"--comm:gold -s:2015 {END}") as w:
+        check("a metal alone: its chart alone, in U.S. dollars", w.app._nations_of(w.app.shown_config) == ["xau"] and shown(w.app, "xau") == ["USD per oz Gold"])
 
 
 def check_new_zealand(check: Check) -> None:
@@ -5591,6 +5676,7 @@ WINDOW_CHECKS: dict[str, Callable[[Check], None]] = {
     "batch5441": check_batch5441,
     "batch5447": check_batch5447,
     "metals": check_metals,
+    "commodities": check_commodities,
     "real_fx": check_real_fx,
     "china": check_china,
     "mexico": check_mexico,
