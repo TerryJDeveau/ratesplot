@@ -1304,7 +1304,8 @@ def draw_country(
     ):
         width = max(style["linewidth"] for style in MACRO_PLOT_STYLES.values()) * config.line_scale
         steered = set(macro.attrs.get(STEERED_ATTR, [])) & set(macro_columns_drawn)
-        label = projection_label(steered, level=bool(set(macro.attrs.get(LEVEL_ATTR, [])) & set(macro_columns_drawn)))
+        label = projection_label(steered, level=bool(set(macro.attrs.get(LEVEL_ATTR, [])) & set(macro_columns_drawn)),
+                                 beside_market=metadata.market_debt_column in macro_columns_drawn)
         legend_macro.append(Line2D([], [], color=PROJECTION_KEY_COLOR, linewidth=width, alpha=config.setting("projection-strength"), label=label))
     if rate_labels:
         legend_macro.append(regression_legend_entry(config, rate_labels))
