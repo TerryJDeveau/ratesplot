@@ -91,7 +91,7 @@ import csv
 import functools
 import io
 import re
-from typing import Mapping, NamedTuple, Sequence
+from typing import Callable, Mapping, NamedTuple, Sequence
 
 import numpy as np
 import pandas as pd
@@ -786,11 +786,35 @@ def _ecb_answers(flow: str, keys: Sequence[str], start: pd.Timestamp | None, tim
 
 
 def ecb_download_together(
-    flow: str, keys: Sequence[str], unit: str, start: pd.Timestamp | None = None, *, timeout: int = ECB_TIMEOUT_SECONDS
+    flow: str, keys: Sequence[str], unit: str | Mapping[str, str], start: pd.Timestamp | None = None, *, timeout: int = ECB_TIMEOUT_SECONDS
 ) -> dict[str, pd.Series]:
-    """Ask the ECB for all of ``keys`` of ``flow`` in one request (above): key -> its series, as ``ecb_download`` returns each; one the answer lacks is left out."""
+    """Ask the ECB for all of ``keys`` of ``flow`` in one request (above): key -> its series, as ``ecb_download`` returns each; one the answer lacks is left out. ``unit``: theirs, or each key's (the exchange rates')."""
     answers = _ecb_answers(flow, keys, start, timeout)
-    return {key: parse_ecb_csv(answers[f"{flow}.{key}"], f"{flow}.{key}", unit) for key in keys if f"{flow}.{key}" in answers}
+    return {key: parse_ecb_csv(answers[f"{flow}.{key}"], f"{flow}.{key}", unit if isinstance(unit, str) else unit[key])
+            for key in keys if f"{flow}.{key}" in answers}
+
+
+def _asked_with(flow: str, key: str, unit: str, together: Sequence[str]) -> Callable[[pd.Timestamp | None], pd.Series]:
+    """How ``baked.with_recent_part`` asks for series ``key`` of ``flow`` in one request with all of ``together``, the same whichever is read; alone, and whole, where it is not baked."""
+    def fetch(start: pd.Timestamp | None) -> pd.Series:
+        if start is None:
+            return ecb_download(flow, key, unit)
+        answers = _ecb_answers(flow, together, start, ECB_TIMEOUT_SECONDS)
+        if f"{flow}.{key}" not in answers:
+            raise ValueError(f"the ECB gave no values of {flow}.{key} among {len(answers)} series asked together")
+        return parse_ecb_csv(answers[f"{flow}.{key}"], f"{flow}.{key}", unit)  # its own alone, of them all
+
+    return fetch
+
+
+# The ECB's reference rates, a currency's units per euro, each working day (batch 14.3, ``fx``).
+ECB_EXCHANGE_RATES_FLOW = "EXR"
+
+
+def ecb_exchange_rate(key: str, unit: str, together: Sequence[str]) -> pd.Series:
+    """Return one of the ECB's daily reference rates, ``unit`` per euro ("D.PLN.EUR.SP00.A"): its baked history, then its last two months, asked with those of all of ``together`` (observed, not revised)."""
+    flow = ECB_EXCHANGE_RATES_FLOW
+    return with_recent_part(ECB_BAKED_SOURCE, f"{flow}.{key}", f"ECB {flow}.{key}", _asked_with(flow, key, unit, together), RECENT_PART_UNREVISED)
 
 
 def _newer_month_possible(last: pd.Timestamp, today: pd.Timestamp | None = None) -> bool:
@@ -817,15 +841,7 @@ def ecb_mortgage_series(flow: str, key: str, unit: str, together: Sequence[str])
     if baked is not None and baked.count() and not _newer_month_possible(baked.last_valid_index()):
         return baked
 
-    def fetch(start: pd.Timestamp | None) -> pd.Series:
-        if start is None:  # not baked: alone, and whole
-            return ecb_download(flow, key, unit)
-        answers = _ecb_answers(flow, together, start, ECB_TIMEOUT_SECONDS)
-        if f"{flow}.{key}" not in answers:
-            raise ValueError(f"the ECB gave no values of {flow}.{key} among {len(answers)} series asked together")
-        return parse_ecb_csv(answers[f"{flow}.{key}"], f"{flow}.{key}", unit)  # its own alone, of the 35
-
-    return with_recent_part(ECB_BAKED_SOURCE, f"{flow}.{key}", f"ECB {flow}.{key}", fetch, RECENT_PART_REVISED)
+    return with_recent_part(ECB_BAKED_SOURCE, f"{flow}.{key}", f"ECB {flow}.{key}", _asked_with(flow, key, unit, together), RECENT_PART_REVISED)
 
 
 def ecb_history(flow: str, key: str, unit: str) -> pd.Series:

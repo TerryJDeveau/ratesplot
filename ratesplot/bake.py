@@ -3391,7 +3391,9 @@ def _ecb_by_flow(series: dict[str, tuple[str, str, str]], seconds: float) -> dic
     flows: dict[str, dict[str, str]] = {}
     for code, (flow, key, _unit) in series.items():
         flows.setdefault(flow, {})[code] = key
-    units = {flow: unit for flow, _key, unit in series.values()}
+    units: dict[str, dict[str, str]] = {}
+    for flow, key, unit in series.values():
+        units.setdefault(flow, {})[key] = unit
     answers: dict[str, dict[str, pd.Series] | Exception] = {}
     line = sorted(flows, key=_ECB_FLOWS_ASKED.index)
     began = time.monotonic()
