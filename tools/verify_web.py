@@ -1253,7 +1253,7 @@ def check_batch512(check: Check) -> None:
     rows = [len(boxes) for _caption, boxes in frontend.choice_rows(options.by_name("compare-measure"), "")]
     # The exchange rates, the tenth of the other measures from 54.1 (54.6), a group of two of their own since 54.54.
     # Batch 54.5: the yields less target and less later inflation, two groups after the real yields; (b) the spreads, twelve with Spain's 5y-3y (decision 227) and Mexico's 10y-1y.
-    check("its list: each heading's boxes in one row, which wraps on its own", rows == [0, 11, 0, 5, 0, 5, 0, 5, 0, 12, 0, 9, 0, 2, 0, 2], rows)
+    check("its list: each heading's boxes in one row, which wraps on its own", rows == [0, 11, 0, 5, 0, 5, 0, 5, 0, 12, 0, 11, 0, 2, 0, 2], rows)
     check("the tab in front on NG_analysis's light blue", f'[data-testid="stTab"][aria-selected="true"] {{ background-color: {frontend.SELECTED_GROUND};'
           in web._INFO_ICON_STYLE and frontend.SELECTED_GROUND == "#cce8ff")
 
@@ -1753,12 +1753,12 @@ def check_batch91(check: Check) -> None:
 
 
 def check_batch104(check: Check) -> None:
-    """Batch 10.4: the UK's gross and net debt as two boxes, gross ticked; greyed without debt or with a level; no other nation's."""
+    """Batch 10.4: the UK's gross and net debt as two boxes, gross ticked (and its market value a third since 54.55, beside Canada's two); greyed without debt or with a level."""
     at = new_page(f"{FOUR} --nations:ca,gb --e:2026-09-01")
     check("no exception", not at.exception, at.exception)
     gross, net = "choice:uk:aggregate:gross", "choice:uk:aggregate:net"
     boxes = {box.key for box in at.checkbox if box.key and ":aggregate:" in box.key}
-    check("the UK's section alone has them, two boxes", boxes == {gross, net}, sorted(boxes))
+    check("the UK's section has three, Canada's two", boxes == {gross, net, "choice:uk:aggregate:market", "choice:cdn:aggregate:gross", "choice:cdn:aggregate:market"}, sorted(boxes))
     check("gross ticked, net not (decision 33)", at.checkbox(key=gross).value and not at.checkbox(key=net).value)
     check("active while debt is drawn", not at.checkbox(key=gross).disabled and not at.checkbox(key=net).disabled)
 
@@ -1887,8 +1887,8 @@ def check_batch5437(check: Check) -> None:
     at = new_page("--na:ca,jp,au --debt -s:2015 --e:2026-09-01")
     check("no exception", not at.exception, at.exception)
     boxes = {box.key: (box.label, box.value) for box in at.checkbox if box.key and ":aggregate:" in box.key}
-    wanted = {f"choice:{key}:aggregate:{item}": (label, item == "gross") for key in ("jp", "au") for item, label in (("gross", "Face value"), ("market", "Market value"))}
-    check("Japan's and Australia's sections alone have them, face value ticked", boxes == wanted, boxes)
+    wanted = {f"choice:{key}:aggregate:{item}": (label, item == "gross") for key in ("cdn", "jp", "au") for item, label in (("gross", "Face value"), ("market", "Market value"))}
+    check("Japan's and Australia's sections have them, face value ticked, and Canada's (54.55)", boxes == wanted, boxes)
 
     def curves(page: AppTest, key: str) -> list[str]:
         figure = page.session_state[web._DRAWING].figures[key]
@@ -1912,9 +1912,49 @@ def check_batch5437(check: Check) -> None:
           at.checkbox(key="choice:jp:aggregate:market").disabled and not at.checkbox(key="choice:au:aggregate:market").disabled
           and "aggregate" not in address(at), address(at))
     page = new_page("--na:ca,jp --debt --agg:market -s:2015 --e:2026-09-01")
-    check("--agg:market from the address: Japan's at market value, Canada's gross debt", not page.exception
-          and curves(page, "jp") == ["Japanese General Government Debt (market value)"] and curves(page, "cdn") == ["Aggregate CDN Public Debt"],
+    check("--agg:market from the address: Japan's at market value, and Canada's (54.55)", not page.exception
+          and curves(page, "jp") == ["Japanese General Government Debt (market value)"] and curves(page, "cdn") == ["Aggregate CDN Public Debt (market value)"],
           (curves(page, "jp"), curves(page, "cdn")))
+
+
+def check_batch5455(check: Check) -> None:
+    """Batch 54.55 (decision 294): the UK's three debts and the U.S.' two, each drawn and in the address; and the two comparisons, at market value and market over face value, South Korea in the first alone."""
+
+    def curves(page: AppTest, key: str) -> list[str]:
+        figure = page.session_state[web._DRAWING].figures[key]
+        return [export.series_of(line)[0] for axes in figure.axes for line in axes.get_lines() if export.series_of(line)]
+
+    at = new_page("--na:us,gb --debt -s:2015 --e:2026-09-01")
+    check("no exception", not at.exception, at.exception)
+    boxes = {box.key.removeprefix("choice:"): (box.label, box.value) for box in at.checkbox if box.key and ":aggregate:" in box.key}
+    check("the UK's three and the U.S.' two, face value ticked", boxes == {
+        "us:aggregate:gross": ("Face value", True), "us:aggregate:market": ("Market value", False), "uk:aggregate:gross": ("Face value", True),
+        "uk:aggregate:net": ("Net (public sector, ex banks)", False), "uk:aggregate:market": ("Market value", False)}, boxes)
+    for box in ("uk:aggregate:net", "uk:aggregate:market", "us:aggregate:market"):
+        at.checkbox(key=f"choice:{box}").check()
+    at.run()
+    check("all ticked: no exception, the UK's three debts and the U.S.' two drawn, each nation's own in the address", not at.exception
+          and curves(at, "uk") == ["UK General Government Gross Debt", "UK General Government Debt (market value)", "UK Public Sector Net Debt (ex banks)"]
+          and curves(at, "us") == ["Aggregate US Public Debt", "Aggregate US Public Debt (market value; state & local at face value)"]
+          and "--uk:aggregate:gross,net,market" in address(at) and "--us:aggregate:gross,market" in address(at), (curves(at, "uk"), curves(at, "us"), address(at)))
+    at = new_page("--na:us,gb,kr --com:debt -s:2015 --e:2026-09-01")
+    at.session_state["tab"] = "Compare"  # as a click on its tab leaves it
+    at.run()
+    keys = [box.key for box in at.checkbox if box.key]
+    market, gap = "choice:compare-measure:market", "choice:compare-measure:gap"
+    check("on the tab Compare, “Debt at market value” and “Market over face value” after “Public debt”",
+          keys[keys.index("choice:compare-measure:debt") + 1:][:2] == [market, gap]
+          and [at.checkbox(key=key).label for key in (market, gap)] == ["Debt at market value", "Market over face value"], keys[-20:])
+    at.checkbox(key=market).check()
+    at.run()
+    check("the first ticked: --compare:market in the address, the three nations drawn at market value", not at.exception and "--compare:market" in address(at).split()
+          and [name.split(":")[0] for name in curves(at, "compare")] == ["United States", "United Kingdom", "South Korea"]
+          and all("market value" in name for name in curves(at, "compare")), (address(at), curves(at, "compare")))
+    at.checkbox(key=gap).check()
+    at.run()
+    check("the second: --compare:gap, South Korea left off, the measure of amounts greyed", not at.exception and "--compare:gap" in address(at).split()
+          and curves(at, "compare") == [f"{name}: Public Debt, Market over Face Value" for name in ("United States", "United Kingdom")]
+          and all(at.checkbox(key=f"flag:{name}").disabled for name in (*options.COMPARE_UNITS, "base-total")), (address(at), curves(at, "compare")))
 
 
 def check_batch105(check: Check) -> None:
@@ -3849,8 +3889,8 @@ def check_china(check: Check) -> None:
     """Batch 14.3, decisions 271 and 272: China's section: the official debt ticked and the IMF's estimate a box beside it; its two levels; both greyed by a level; the lending rate drawn by its own box and left off the policy rates compared."""
     at = new_page("--na:us,cn --debt --policy --yield -s:2015 --e:2026-09-01")
     check("no exception", not at.exception, at.exception)
-    boxes = {box.key: (box.label, box.value) for box in at.checkbox if box.key and ":aggregate:" in box.key}
-    check("China's section alone has a list of aggregate debts: Official, ticked, and IMF estimate",
+    boxes = {box.key: (box.label, box.value) for box in at.checkbox if box.key and box.key.startswith("choice:cn:aggregate:")}
+    check("China's section has a list of aggregate debts: Official, ticked, and IMF estimate",
           boxes == {"choice:cn:aggregate:gross": ("Official", True), "choice:cn:aggregate:imf": ("IMF estimate", False)}, boxes)
     levels = [box.label for box in at.checkbox if box.key and box.key.startswith("level:cn:")]
     check("its levels, Central and Local", levels == ["Central", "Local"], levels)
@@ -3878,8 +3918,8 @@ def check_mexico(check: Check) -> None:
     """Batch 14.3, decision 274: Mexico's section: general government's debt ticked and the public sector's a box beside it; its two levels; its own spread; its interest compared named federal; without a token, as the live page is, Banco de M\u00e9xico asked nothing and nothing said of it."""
     at = new_page("--na:us,mx --debt --policy --yield -s:2015 --e:2026-09-01")
     check("no exception", not at.exception, at.exception)
-    boxes = {box.key: (box.label, box.value) for box in at.checkbox if box.key and ":aggregate:" in box.key}
-    check("Mexico's section alone has a list of aggregate debts: General government, ticked, and Public sector",
+    boxes = {box.key: (box.label, box.value) for box in at.checkbox if box.key and box.key.startswith("choice:mx:aggregate:")}
+    check("Mexico's section has a list of aggregate debts: General government, ticked, and Public sector",
           boxes == {"choice:mx:aggregate:gross": ("General government", True), "choice:mx:aggregate:public": ("Public sector", False)}, boxes)
     levels = [box.label for box in at.checkbox if box.key and box.key.startswith("level:mx:")]
     check("its levels, Federal and State & Municipal", levels == ["Federal", "State & Municipal"], levels)
@@ -3920,8 +3960,8 @@ def check_south_africa(check: Check) -> None:
     """Batch 14.3: South Africa's section: the national government's debt ticked and general government's a box beside it; no levels; its margin on the prime rate kept in the address; its debt compared named national, its prime rate in no comparison of mortgage rates."""
     at = new_page("--na:us,za --debt --policy --yield --za:prime:-0.5 -s:2015 --e:2026-09-01")
     check("no exception", not at.exception, at.exception)
-    boxes = {box.key: (box.label, box.value) for box in at.checkbox if box.key and ":aggregate:" in box.key}
-    check("its section alone has a list of aggregate debts: National government, ticked, and General government",
+    boxes = {box.key: (box.label, box.value) for box in at.checkbox if box.key and box.key.startswith("choice:za:aggregate:")}
+    check("its section has a list of aggregate debts: National government, ticked, and General government",
           boxes == {"choice:za:aggregate:gross": ("National government", True), "choice:za:aggregate:general": ("General government", False)}, boxes)
     lists = {box.key.split(":")[2] for box in at.checkbox if box.key and box.key.startswith("choice:za:")}
     check("its lists: yields, policy rates, the prime rate and debts; no levels", lists == {"yields", "policy-terms", "mortgage-terms", "aggregate"}
@@ -3958,8 +3998,8 @@ def check_brazil(check: Check) -> None:
     """Batch 14.3: Brazil's section: the BIS's measure of its debt ticked and its central bank's a box beside it; its two levels; a limit in reais by their sign, its $ encoded in the address; its two sources and their licence named in the message log, once each."""
     at = new_page("--na:us,br --debt --policy --yield --mortgages --br:top:R$20t -s:2015 --e:2026-09-01")
     check("no exception", not at.exception, at.exception)
-    boxes = {box.key: (box.label, box.value) for box in at.checkbox if box.key and ":aggregate:" in box.key}
-    check("Brazil's section alone has a list of aggregate debts: BIS's measure, ticked, and Central bank's measure",
+    boxes = {box.key: (box.label, box.value) for box in at.checkbox if box.key and box.key.startswith("choice:br:aggregate:")}
+    check("Brazil's section has a list of aggregate debts: BIS's measure, ticked, and Central bank's measure",
           boxes == {"choice:br:aggregate:gross": ("BIS's measure", True), "choice:br:aggregate:bcb": ("Central bank's measure", False)}, boxes)
     levels = [box.label for box in at.checkbox if box.key and box.key.startswith("level:br:")]
     check("its levels, Federal and State & Municipal", levels == ["Federal", "State & Municipal"], levels)
@@ -3993,7 +4033,8 @@ def check_switzerland(check: Check) -> None:
     boxes = {box.key.rsplit(":", 1)[1]: (box.label, box.value) for box in at.checkbox if box.key and box.key.startswith("choice:ch:mortgage-terms:")}
     check("its mortgage rates: 2, 3, 5 and 10 years and variable, the 10-year ticked", boxes == {
         "2f": ("2y", False), "3f": ("3y", False), "5f": ("5y", False), "10f": ("10y", True), "var": ("variable", False)}, boxes)
-    check("one debt, so no list of them", not [box.key for box in at.checkbox if box.key and box.key.startswith("choice:ch:aggregate")])
+    check("its debt at two values, face value ticked (54.55)", {box.key: box.value for box in at.checkbox if box.key and box.key.startswith("choice:ch:aggregate:")}
+          == {"choice:ch:aggregate:gross": True, "choice:ch:aggregate:market": False})
     levels = [box.label for box in at.checkbox if box.key and box.key.startswith("level:ch:")]
     check("its levels, Federal, Cantonal, Municipal and the last two together", levels == ["Federal", "Cantonal", "Municipal", "Cantonal & Municipal"], levels)
 
@@ -4026,7 +4067,8 @@ def check_sweden(check: Check) -> None:
     check("no exception", not at.exception, at.exception)
     boxes = {box.key.rsplit(":", 1)[1]: box.value for box in at.checkbox if box.key and box.key.startswith("choice:se:mortgage-terms:")}
     check("its mortgage rates: over 1 to 5 and over 5 to 10 years and variable, the variable ticked", boxes == {"1-5": False, "5-10": False, "var": True}, boxes)
-    check("one debt, so no list of them", not [box.key for box in at.checkbox if box.key and box.key.startswith("choice:se:aggregate")])
+    check("its debt at two values, face value ticked (54.55)", {box.key: box.value for box in at.checkbox if box.key and box.key.startswith("choice:se:aggregate:")}
+          == {"choice:se:aggregate:gross": True, "choice:se:aggregate:market": False})
     levels = [box.label for box in at.checkbox if box.key and box.key.startswith("level:se:")]
     check("its levels, Central and Local", levels == ["Central", "Local"], levels)
 
@@ -4359,7 +4401,7 @@ PAGE_CHECKS = (
     check_batch135, check_batch133, check_batch35, check_front_first, check_wait_colour, check_batch37, check_batch38, check_batch262,
     check_batch263, check_batch512, check_batch473, check_batch46, check_batch141, check_batch142, check_batch503,
     check_batch52, check_batch514, check_batch516, check_refused_feed, check_batch541, check_batch545, check_batch545b,
-    check_batch543, check_batch546, check_batch5417, check_batch5437, check_batch5441, check_metals, check_real_fx, check_china, check_mexico, check_south_africa, check_brazil, check_switzerland, check_sweden, check_new_zealand, check_iceland, check_european_union, check_settings,
+    check_batch543, check_batch546, check_batch5417, check_batch5437, check_batch5455, check_batch5441, check_metals, check_real_fx, check_china, check_mexico, check_south_africa, check_brazil, check_switzerland, check_sweden, check_new_zealand, check_iceland, check_european_union, check_settings,
 )
 
 

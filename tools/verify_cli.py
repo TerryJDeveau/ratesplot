@@ -549,6 +549,12 @@ CASES: list[list[str]] = [
     ["--agg:market"], ["--jp:agg:market"], ["--jpn:aggregate:gross,market"], ["--aus:agg:market,gross"], ["--agg:market,net,gross"],
     ["--jp:agg:net"], ["--uk:agg:market"], ["--cdn:agg:market"], ["--agg:mark"], ["--na:jp", "--agg:market", "--d:f"],
     ["--na:jp,au", "--jp:agg:market", "--no-debt"],
+    # Batch 54.55: fifteen nations' more, the UK's three; the two comparisons, a leading part of each name, and those that still
+    # mean what they meant before them (m, g, d).
+    ["--uk:agg:gross,net,market"], ["--na:gb,de,ch", "--agg:gross,market"], ["--us:agg:gross,market", "-r"], ["--swe:agg:market"], ["--ch:agg:market", "--ch:d:f"], ["--na:nz", "--agg:market"],
+    ["--na:is", "--is:agg:market"], ["--na:eu", "--eu:agg:market"], ["--com:market"], ["--com:mar"], ["--com:ma"], ["--com:m"], ["--com:gap"], ["--com:ga"], ["--com:g"],
+    ["--com:market,gap"], ["--com:market", "--compare-relative"], ["--com:market", "--base-total"], ["--com:gap", "--base-total"], ["--com:gap", "-r"], ["--com:gap", "--base:gb"], ["--com:gap", "--ttm"],
+    ["--com:gap", "--compare-relative"], ["--com:gap", "--reg"],
     # 54.38: gold and silver compared without --fx, with it, and with a metal the base.
     ["--na:ca,us,xau", "--com:fx"], ["--na:ca,us,xau,xag", "--com:fx", "--fx"], ["--na:us,xau,xag", "--com:fx", "--base:gold"],
     # Batch 14.3, decision 260: South Korea: --nations:kr (or kor, or rok), each its prefix too; its two levels (f and m)
