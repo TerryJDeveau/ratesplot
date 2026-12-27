@@ -85,7 +85,7 @@ from PIL import ExifTags, Image, ImageFilter  # noqa: E402
 import synthetic_sources  # noqa: E402
 from regress_charts import CASES, PINNED_END, install_disk_cache  # noqa: E402
 
-from ratesplot import cli, export, file_properties, file_reader, http, pdf_files, saved_files, settings  # noqa: E402
+from ratesplot import baked, cli, export, file_properties, file_reader, http, pdf_files, saved_files, settings  # noqa: E402
 from ratesplot.compare import CHART, CHARTS, build_chart  # noqa: E402
 from ratesplot.config import COMPARE_KEY, COMPARE_TAB_TITLE, POPULATION_LABEL, PRICE_INDEX_ADJUSTED_LABEL, PRICE_INDEX_BASES, PRICE_INDEX_LABEL, WEB_PAGE_ADDRESS, nation_by_key  # noqa: E402
 from ratesplot.console import this_thread_output_to  # noqa: E402
@@ -119,6 +119,9 @@ DEFAULT_CASES = (
     "br_debts_r",  # the central bank's debt, without it
     "ch_rates",  # the Swiss National Bank's, named (batch 14.3)
     "se_rates",  # Sveriges Riksbank's, named (batch 14.3)
+    "pl_rates", "cz_rates", "hu_rates", "ro_rates",  # their own offices', each named, Poland's with its day (batch 14.3)
+    "hu_y1997",  # Hungary's month ends, its central bank's, before its debt agency's days
+    "pl_lv",  # Poland's levels, nobody to name
     "eu_lv",  # the European Union's three levels, nobody to name (batch 14.3)
     "is_lv",  # worked out from Statistics Iceland's figures, said and named (batch 14.3)
     "us_face_market",  # the Dallas Fed's federal debt at market value, named (batch 54.55)
@@ -223,6 +226,10 @@ def check_chart(check, label: str, figure, config, key: str) -> None:
               else "; with figures of Banco Central do Brasil",
         "ch": "; with figures of the Swiss National Bank",
         "se": "; with figures of Sveriges Riksbank",
+        "pl": f"; with figures of Narodowy Bank Polski (nbp.pl), data updated as at {baked.read_series('nbp', 'POLONIA').last_valid_index():%Y-%m-%d}" if any("POLONIA" in name for name in data.names) else "",
+        "cz": "; with figures of the Czech National Bank",
+        "hu": "; with figures of the Government Debt Management Agency (ÁKK) and the Magyar Nemzeti Bank",
+        "ro": "; with figures of the National Bank of Romania and LSEG (each yield the midpoint of their bid and ask) and the National Bank of Romania",
         "is": "; with figures of Statistics Iceland, whose figures of securities and loans are added up",
     }.get(key, "")
     check(f"{label}: the second row: the subtitle drawn, then the version", rows[1] == [f"{subtitle}; {version_text()}"], rows[1])
@@ -499,6 +506,33 @@ def check_acknowledged(check) -> None:
     for measure, name, wanted in (("10y", "Sweden", bank), ("policy", "Sweden", bank), ("10y-2y", "Sweden", bank), ("mortgage", "Sweden (variable rate)", ""), ("current", "Sweden", ""),
                                   ("debt", "Sweden", ""), ("inflation", "Sweden", ""), ("gdp", "Sweden", "")):
         compared("se", measure, name, f"with figures of {wanted}" if wanted else "")
+    # Poland's, Czechia's, Hungary's and Romania's (batch 14.3): their own offices, each for its own figures from its first day; the policy rate is
+    # the BIS's, the mortgage rates the ECB's, the amounts Eurostat's.
+    polish = f"Narodowy Bank Polski (nbp.pl), data updated as at {baked.read_series('nbp', 'POLONIA').last_valid_index():%Y-%m-%d}"
+    czech, agency, magyar, romanian = "the Czech National Bank", "the Government Debt Management Agency (ÁKK)", "the Magyar Nemzeti Bank", "the National Bank of Romania"
+    fixing = "the National Bank of Romania and LSEG (each yield the midpoint of their bid and ask)"
+    nobodys = (["Inflation (CPI, 12-month \u0394%)", "1\u20135-Year Mortgage (new loans, avg.)", "Variable-Rate Mortgage (new loans, avg.)"], rates)
+    for key, curves, start, wanted in (
+        ("pl", (["Overnight Rate (monthly avg., POLONIA from 2005-01)"], rates), "2000", polish), ("pl", (["Overnight Rate (monthly avg.)"], rates), "1995 --e:2004", ""),
+        ("pl", (["10-Year Yield", "10-Year Yield Less Target", "Lombard Rate, Reference Rate from 1998-02"], rates), "1995", ""), ("pl", nobodys, "2006", ""),
+        ("pl", (["Polish General Government Gross Debt", "TTM Nominal GDP", "Central Polish Public Debt", "TTM Current Account Credits"], amounts), "1995", ""),
+        ("cz", (["Overnight Rate (monthly avg., CZEONIA from 2002-01)"], rates), "2000", czech), ("cz", (["10-Year Yield", "Czech National Bank Policy Rate"], rates), "2000", ""), ("cz", nobodys, "2006", ""),
+        ("hu", (["10-Year Yield"], rates), "2010", agency), ("hu", (["3-Month Yield"], rates), "1997", f"{agency} and {magyar}"), ("hu", (["1-Year Yield"], rates), "1997 --e:2001-06", magyar),
+        ("hu", (["10-Year Yield Less Target"], rates), "2010", agency), ("hu", (["10-Year Yield Less Later Inflation"], rates), "2010", agency), ("hu", (["10Y\u22123M Yield Spread"], rates), "2010", agency),
+        ("hu", (["Overnight Rate (HUFONIA)"], rates), "2010", magyar), ("hu", (["10-Year Yield", "Overnight Rate (HUFONIA)"], rates), "2010", f"{agency} and {magyar}"),
+        ("hu", (["Magyar Nemzeti Bank Policy Rate"], rates), "2010", ""), ("hu", nobodys, "2010", ""), ("hu", (["Hungarian General Government Gross Debt", "TTM Interest Payable"], amounts), "1969", ""),
+        ("ro", (["10-Year Yield"], rates), "2005", fixing), ("ro", (["10-Year Yield"], rates), "2005 --e:2010", ""), ("ro", (["10Y\u22123Y Yield Spread"], rates), "2012", fixing),
+        ("ro", (["Interbank Rate (the day's deals, avg.)"], rates), "2012", romanian), ("ro", (["5-Year Yield", "Interbank Rate (the day's deals, avg.)"], rates), "2012", f"{fixing} and {romanian}"),
+        ("ro", (["National Bank of Romania Policy Rate"], rates), "2012", ""), ("ro", nobodys, "2012", ""), ("ro", (["Romanian General Government Gross Debt", "Local TTM Interest Payable"], amounts), "1995", ""),
+    ):
+        names, axis = curves
+        found = export._acknowledged([(name, axis) for name in names], cli.parse_args(["--no-gui", f"--na:{key}", *f"-s:{start}".split()]), key)
+        check(f"{key}: the chart of {', '.join(names)} from {start}: {'acknowledged' if wanted else 'nothing to say'}", found == (f"with figures of {wanted}" if wanted else ""), found)
+    for code, measure, name, wanted in (("hu", "10y", "Hungary", f"{agency} and {magyar}"), ("hu", "10y-2y", "Hungary", f"{agency} and {magyar}"), ("hu", "policy", "Hungary", ""), ("hu", "mortgage", "Hungary (fixed 1 to 5 years)", ""),
+                                        ("ro", "10y", "Romania", fixing), ("ro", "t10", "Romania", fixing), ("ro", "policy", "Romania", ""), ("ro", "debt", "Romania", ""), ("pl", "10y", "Poland", ""), ("pl", "policy", "Poland", ""),
+                                        ("cz", "10y", "Czechia", ""), ("cz", "inflation", "Czechia", "")):
+        found = export._acknowledged([(name, rates)], cli.parse_args(["--no-gui", f"--na:ca,{code}", f"--com:{measure}", "-s:1995"]), "compare")
+        check(f"compared, {measure}, {name}: {'acknowledged' if wanted else 'nothing to say'}", found == (f"with figures of {wanted}" if wanted else ""), found)
     # Iceland's (batch 14.3): Statistics Iceland for its debt, whole or by level and in every measure, for nothing else.
     office = "Statistics Iceland, whose figures of securities and loans are added up"
     for names, axis, wanted in ((["Icelandic General Government Debt"], amounts, office), (["Central Icelandic Public Debt", "Local TTM Interest Payable"], amounts, office), (["Icelandic General Government Debt / TTM GDP"], amounts, office),

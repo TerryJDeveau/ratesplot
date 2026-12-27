@@ -189,7 +189,6 @@ from .config import (
     currency_words,
     rate_label,
 )
-from .console import this_thread_output_to
 from .endlabels import ValueFormatter
 from .export import (
     FX_AXIS_PREFIX,
@@ -211,7 +210,7 @@ from .hover import attach as attach_hover
 from .hover import detach as detach_hover
 from .hover import mark as mark_reading
 from .hover import mark_quote
-from .http import download_cache_on, downloads_of, in_parallel, stop_if_left_behind, task_for_nation
+from .http import download_cache_on, downloads_of, in_parallel, silent_pass, stop_if_left_behind, task_for_nation
 from .joins import align_macro
 from .latest import (
     LEVEL_ATTR,
@@ -3015,7 +3014,7 @@ def resolve_end(config: PlotConfig) -> PlotConfig:
         country.key for country in COUNTRIES
         if getattr(config, country.show_field) and draws_announced(country.key, config.for_nation(country.key))
     ]
-    with this_thread_output_to(None):
+    with silent_pass():
         lasts = in_parallel([task_for_nation(key, partial(policy_target_last, key)) for key in targets])
     latest = max((last for last in lasts if isinstance(last, pd.Timestamp)), default=None)
     if latest is None or latest <= config.end:
@@ -3088,7 +3087,7 @@ def resolve_start(config: PlotConfig, *, front: str | None = None) -> PlotConfig
     firsts: dict[tuple[str, str], pd.Timestamp] = {}  # (country, curve label) -> first date
     unprepared: list[str] = []
     chosen = [country for country in COUNTRIES if getattr(config, country.show_field)]
-    with this_thread_output_to(None):
+    with silent_pass():
         prepared = in_parallel([task_for_nation(country.key, partial(country.prepare, trial.for_nation(country.key))) for country in chosen])
         for country, outcome in zip(chosen, prepared):
             if isinstance(outcome, Exception):  # warned of below, out of the silenced pass
@@ -3176,7 +3175,7 @@ def _download_side_by_side(config: PlotConfig, keys: Iterable[str] | None = None
     if len(chosen) < 2 or not download_cache_on():
         return
     quiet = from_a_year_before(replace(config, current=False))
-    with this_thread_output_to(None):
+    with silent_pass():
         in_parallel([task_for_nation(country.key, partial(country.prepare, quiet.for_nation(country.key))) for country in chosen])
 
 

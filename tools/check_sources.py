@@ -61,7 +61,7 @@ import pandas as pd
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from ratesplot import announced, au_data, bake, banxico_data, baked, bcb_data, bis_data, br_data, cdn_data, ch_data, cli, cn_data, de_archive_data, de_data, dk_data, euro_data, fx, http, imf_data, in_data, is_data, jp_data, kr_data, latest, market_value, metal_quotes, metals, mx_data, no_data, nz_data, payments, plotting, prices, qpsd_data, rates, se_data, snb_data, tesouro_data, uk_archive_data, uk_data, us_data, za_data  # noqa: E402
+from ratesplot import announced, au_data, bake, banxico_data, baked, bcb_data, bis_data, br_data, cdn_data, ce_data, ch_data, cli, cn_data, de_archive_data, de_data, dk_data, euro_data, fx, http, imf_data, in_data, is_data, jp_data, kr_data, latest, market_value, metal_quotes, metals, mx_data, no_data, nz_data, payments, plotting, prices, qpsd_data, rates, se_data, snb_data, tesouro_data, uk_archive_data, uk_data, us_data, za_data  # noqa: E402
 from ratesplot.cli import parse_args  # noqa: E402
 from ratesplot.config import (  # noqa: E402
     CDN_DEBT_COLUMN,
@@ -123,8 +123,9 @@ BPSTAT_WEEKLY = 12
 # months; France's (Webstat's, 9.14) interpolated at ten years between two OATs, the OECD's a benchmark bond, up to 0.12
 # apart (2017-11) from 2008 to 2023, within 0.005 from 2025; Spain's (the Banco de España's, 9.25) equal to 0.0006 in all
 # 421 months (measured 2026-12-02); Sweden's (the Riksbank's, 14.3) 0.02 apart on average and 0.25 at most (1994-07), 28 of 479
-# months over 0.05 (measured 2026-12-26).
-DAILY_AGAINST_OECD = {"pt": 0.02, "fr": 0.15, "es": 0.02, "se": 0.3}
+# months over 0.05 (measured 2026-12-26). Hungary's (the ÁKK's, 14.3) and Romania's (its central bank's fixing, against Eurostat's months, the OECD
+# having none) are set from the survey of 2026-12-27, within 0.016 and 1.08 (2025-03) of Eurostat's: ⚠ not yet measured by this check.
+DAILY_AGAINST_OECD = {"pt": 0.02, "fr": 0.15, "es": 0.02, "se": 0.3, "hu": 0.1, "ro": 1.2}
 # A quarter's figures come out one to three months after it ends and stay the
 # newest until the next quarter's do: up to about half a year.
 QUARTERLY = 200
@@ -880,11 +881,16 @@ def _euro_joins(nation: euro_data.EuroNation, _config: PlotConfig) -> tuple[pd.T
     # The OECD's 10-year on FRED: drawn for each nation but Finland and Denmark, whose 10-year is Eurostat's (decisions 210, 212; measured
     # against the OECD's below, as every nation's), and Portugal, whose daily 10-year (BPstat, 9.13) is measured
     # against it instead, month by month, as France's (9.14) and Spain's (9.25) are after their daily ones begin.
+    # Romania has no 10-year of the OECD's: its days are measured against Eurostat's months, as they are drawn before them (14.3).
     code = nation.yield_series.get("10-Year", f"IRLTLT01{nation.geo}M156N")
     if nation is euro_data.EUROPEAN_UNION:  # the OECD has none of the Union: its members' average against Germany's, how far one member stands from it (14.3)
         code = "IRLTLT01DEM156N"
-    oecd = fetch_fred_csv(code).set_index("DATE")[code].dropna()
-    oecd.index = pd.DatetimeIndex(oecd.index).strftime("%Y-%m")
+    if nation is euro_data.ROMANIA:
+        oecd = _eurostat_flat("irt_lt_mcby_m", {"geo": nation.geo})
+    else:
+        oecd = fetch_fred_csv(code).set_index("DATE")[code].dropna()
+        oecd.index = pd.DatetimeIndex(oecd.index).strftime("%Y-%m")
+    whose = "Eurostat's convergence yield" if nation is euro_data.ROMANIA else f"FRED {code} (the OECD's)"
     if "10-Year" in nation.daily_yields:
         daily = euro_data.daily_series(nation, "10-Year").dropna()
         source = euro_data.daily_source_name(nation)
@@ -892,14 +898,16 @@ def _euro_joins(nation: euro_data.EuroNation, _config: PlotConfig) -> tuple[pd.T
         months = months.iloc[:-1]  # the month under way is not yet the OECD's whole month
         both = oecd.index.intersection(months.index)
         gap = (oecd[both] - months[both]).abs()
-        notes.append(f"10-year: the {source}'s daily, each month's average, less FRED {code} (the OECD's), largest {gap.max():.3f} "
+        notes.append(f"10-year: the {source}'s daily, each month's average, less {whose}, largest {gap.max():.3f} "
                      f"({gap.idxmax()}), {int((gap > 0.006).sum())} of {len(both)} months over 0.006, {both[0]} to {both[-1]}")
         if gap.max() > DAILY_AGAINST_OECD[nation.key]:
-            print(f"  Warning: {nation.adjective} 10-year: the {source}'s monthly average is {gap.max():.3f} from the OECD's in "
+            print(f"  Warning: {nation.adjective} 10-year: the {source}'s monthly average is {gap.max():.3f} from {whose} in "
                   f"{gap.idxmax()}.")
     # Norway has no convergence yield in Eurostat's table, and no year-ends in the ECB's (decision 215).
     if nation is euro_data.NORWAY:
         notes.append("10-year: Eurostat has no convergence yield; debt: the ECB has no year-ends")
+    elif nation in (euro_data.HUNGARY, euro_data.ROMANIA):  # the first draws no year-ends, the second is measured in ``_ce_joins`` (14.3)
+        notes.append("debt: joined and measured in the nation's own check")
     else:
         eurostat = _eurostat_flat("irt_lt_mcby_m", {"geo": nation.geo})
         both = oecd.index.intersection(eurostat.index)
@@ -1044,6 +1052,95 @@ def _se_checks() -> tuple[Check, ...]:
         Check("riksbank_se_policy", "The Riksbank's policy rate (daily), as baked", DAILY, _rate(rates.se_policy_target)),
         Check("riksbank_se_swestr", "The Riksbank's SWESTR (daily), as baked", DAILY, _rate(rates.se_policy_market)),
         Check("se_joins_gdp", "Swedish GDP where its two series are joined, and its levels against the whole (a measurement)", None, _se_joins),
+    )
+
+
+# Poland's, Czechia's, Hungary's and Romania's (batch 14.3): each office's one file asked here, by its check's name: what it is, its folder, and its series as
+# the daily job asks for them.
+_CE_OFFICES = {
+    "pl": (("nbp_polonia", "Narodowy Bank Polski's workbook of POLONIA (daily)", ce_data.NBP_BAKED_SOURCE, lambda: {ce_data.POLONIA: ce_data.polonia_download()}),),
+    "cz": (("cnb_czeonia", "The Czech National Bank's CZEONIA of this year (daily)", ce_data.CNB_BAKED_SOURCE, lambda: {ce_data.CZEONIA: ce_data.czeonia_download((TODAY - pd.Timedelta(days=14)).year)}),),
+    "hu": (("akk_benchmark", "The ÁKK's workbook of Hungary's benchmark yields (daily)", ce_data.AKK_BAKED_SOURCE, ce_data.benchmark_download),
+           ("mnb_hufonia", "The Magyar Nemzeti Bank's workbook of HUFONIA (daily)", ce_data.MNB_BAKED_SOURCE, lambda: {ce_data.HUFONIA: ce_data.hufonia_download()})),
+    "ro": (("bnr_fixing", "The National Bank of Romania's fixing, the last weeks (daily)", ce_data.BNR_BAKED_SOURCE,
+            lambda: dict(ce_data.bnr_download(ce_data.FIXING_TABLE, TODAY - pd.Timedelta(days=28)).items())),),
+}
+
+
+def _ce_office(source: str, download: Callable[[], dict[str, pd.Series]], _config: PlotConfig) -> tuple[pd.Timestamp | None, str]:
+    """An office's file as the daily job asks for it, one request, beside what is baked: each series' last day and figure, and how many of its days have changed."""
+    notes, last = [], []
+    for code, days in download().items():
+        days, held = days.dropna(), baked.read_series(source, code)
+        both = days.index.intersection(held.index)
+        last.append(days.index[-1])
+        notes.append(f"{code} {days.iloc[-1]:g} on {days.index[-1]:%Y-%m-%d} (baked to {held.index[-1]:%Y-%m-%d}, {int((days[both] - held[both]).abs().gt(1e-9).sum())} of {len(both)} days changed)")
+    return min(last), "; ".join(notes)
+
+
+def _ce_exchange_rate(currency: str, _config: PlotConfig) -> tuple[pd.Timestamp | None, str]:
+    """A currency read at the ECB as the program reads it, its last day; and the IMF's months, which it is drawn from before 1999, against the ECB's since."""
+    days = fx.units_per_usd_history(currency)
+    key = fx.IMF_RATES_READ[currency]
+    months = imf_data.imf_download(imf_data.IMF_EXCHANGE_RATES_FLOW, [key])[key]
+    means = days.loc[days.index > fx.IMF_RATES_TO].resample("ME").agg(["mean", "count"])
+    apart = (months / means.loc[means["count"] > 15, "mean"] - 1).dropna().abs()
+    if apart.mean() > 0.005:
+        raise AssertionError(f"the IMF's months of {currency} stand {apart.mean():.2%} from the ECB's on average")
+    return _last(days), f"{days.iloc[-1]:.4f} per U.S. dollar, from {days.index[0]:%Y-%m}; the IMF's months {apart.mean():.3%} from the ECB's on average over {len(apart)}, {apart.max():.2%} at most ({apart.idxmax():%Y-%m})"
+
+
+def _ce_joins(nation: euro_data.EuroNation, _config: PlotConfig) -> tuple[pd.Timestamp | None, str]:
+    """Where one of the four nations' series are joined, and its levels against the whole (batch 14.3): a note, but for GDP's two series over 5 % apart in the first year both have, which fails."""
+    notes = []
+    if nation.older_gdp is not None:
+        key, last = nation.older_gdp
+        yearly = imf_data.imf_download(imf_data.IMF_OUTLOOK_FLOW, [key])[key]
+        sums = de_data.ttm_sum(de_data.eurostat_series("namq_10_gdp", geo=nation.geo))
+        ratio = (yearly / sums).dropna().loc[: pd.Timestamp(TODAY.year - 2, 12, 31)]
+        notes.append(f"GDP: the IMF's year over Eurostat's four quarters {ratio.iloc[0]:.3f} in {ratio.index[0]:%Y}, {ratio.min():.3f} to {ratio.max():.3f} since; the IMF's drawn to {last:%Y}")
+        if abs(ratio.iloc[0] - 1) > 0.05:
+            raise AssertionError(f"GDP's two series are {abs(ratio.iloc[0] - 1):.2%} apart in {ratio.index[0]:%Y}")
+    debt = de_data.eurostat_series("gov_10q_ggdebt", geo=nation.geo, sector=de_data.GENERAL_GOVERNMENT)
+    if nation.older_debt is not None:
+        code, last = nation.older_debt
+        older = us_data.fred_quarter_ends(code, 1e9)
+        ratio = (older / debt).dropna()
+        notes.append(f"debt: the BIS's quarters (FRED {code}) over Eurostat's {ratio.iloc[0]:.3f} at {ratio.index[0]:%Y-%m}, {ratio.min():.3f} to {ratio.max():.3f} since; the BIS's drawn to {last:%Y-%m}, "
+                     f"{debt.iloc[0] / older.loc[last] - 1:+.1%} from it to Eurostat's first")
+    if nation.ecb_annual_debt is not None:
+        annual = de_data.ecb_series(*nation.ecb_annual_debt, revised=True)
+        common = annual.index.intersection(debt.index)
+        notes.append(f"debt: the ECB's year-ends against Eurostat's fourth quarters, largest gap {(annual[common] / debt[common] - 1).abs().max():.1e} over {len(common)} years")
+    levels = sum(de_data.eurostat_series("gov_10q_ggdebt", geo=nation.geo, sector=sector) for sector in ("S1311", "S1313"))
+    share = (levels / debt).dropna()
+    notes.append(f"debt: the two levels' over the whole {share.min():.3f} to {share.max():.3f}, {share.iloc[-1]:.3f} at {share.index[-1]:%Y-%m}")
+    return None, "; ".join(notes)
+
+
+def _bis_cpi_history(nation: euro_data.EuroNation, _config: PlotConfig) -> tuple[pd.Timestamp | None, str]:
+    """The BIS's index before Eurostat's (Czechia's, Romania's; batch 14.3) as baked, its rises against Eurostat's: its age does not matter, none of it drawn after 1995."""
+    held = bis_data.bis_prices_baked(nation.bis_cpi_history)
+    harmonised = de_data.eurostat_series("prc_hicp_minr", geo=nation.geo)
+    harmonised.index = pd.DatetimeIndex(harmonised.index).to_period("M").to_timestamp()
+    gap = (prices.twelve_month_rise(harmonised) - prices.twelve_month_rise(held)).dropna()
+    return None, (f"{len(held)} months, {held.index[0]:%Y-%m} to {held.index[-1]:%Y-%m}; the harmonised index's 12-month rise less its,"
+                  f" {len(gap)} months from {gap.index[0]:%Y-%m}: mean {gap.mean():+.2f}, largest {gap.abs().max():.2f} ({gap.abs().idxmax():%Y-%m})")
+
+
+def _ce_checks(nation: euro_data.EuroNation) -> tuple[Check, ...]:
+    """Poland's, Czechia's, Hungary's or Romania's checks (batch 14.3): the euro nations' (``euro_data``) in its own money, the daily yields as the daily job last baked them; its own offices, a file each (``ce_data``); its two rates; its money at the ECB; its joins."""
+    key, adjective, currency = nation.key, nation.adjective, nation_by_key(nation.key).currency
+    policy, market = ({"pl": (rates.pl_policy_target, rates.pl_policy_market), "cz": (rates.cz_policy_target, rates.cz_policy_market),
+                       "hu": (rates.hu_policy_target, rates.hu_policy_market), "ro": (rates.ro_policy_target, rates.ro_policy_market)})[key]
+    return (
+        *(replace(check, run=_in_its_currency(nation, check.run)) for check in _euro_checks(nation)),
+        *(Check(name, what, DAILY, partial(_ce_office, source, download)) for name, what, source, download in _CE_OFFICES[key]),
+        Check(f"bis_{key}_policy", f"BIS WS_CBPOL D.{nation.geo}, the {adjective} policy rate (daily)", BIS_KOREA, _rate(policy)),
+        Check(f"{key}_overnight", f"The {adjective} overnight rate (daily), as baked, Eurostat's months before it", DAILY, _rate(market)),
+        *((Check(f"bis_{key}_cpi", f"BIS WS_LONG_CPI {nation.bis_cpi_history} {adjective} consumer prices before 1996 (baked)", None, partial(_bis_cpi_history, nation)),) if nation.bis_cpi_history is not None else ()),
+        Check(f"ecb_{key}_fx", f"ECB EXR {currency} and USD per euro (daily), the {currency} per U.S. dollar", DAILY, partial(_ce_exchange_rate, currency)),
+        Check(f"{key}_own_joins", f"{adjective} series where two are joined, and its levels against the whole (a measurement)", None, partial(_ce_joins, nation)),
     )
 
 
@@ -2518,6 +2615,7 @@ CHECKS: tuple[Check, ...] = (
     *_br_checks(),
     *_ch_checks(),
     *_se_checks(),
+    *(check for nation in (euro_data.POLAND, euro_data.CZECHIA, euro_data.HUNGARY, euro_data.ROMANIA) for check in _ce_checks(nation)),
     *_euro_checks(euro_data.EUROPEAN_UNION),
     *_nz_checks(),
     *_is_checks(),
