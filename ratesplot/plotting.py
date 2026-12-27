@@ -2860,9 +2860,9 @@ COUNTRIES: tuple[Country, ...] = (
     Country("nz", "show_nz", NZ, prepare_nz, add_nz_yield_lines),
     Country("is", "show_is", IS, prepare_is, add_is_yield_lines),
     Country("eu", "show_eu", EU, prepare_eu, add_eu_yield_lines),
-    # Gold and silver (54.14), last: drawn while --fx is on (``PlotConfig.draws``).
-    Country("xau", "draws_xau", XAU, partial(prepare_metal, key="xau"), add_metal_yield_lines),
-    Country("xag", "draws_xag", XAG, partial(prepare_metal, key="xag"), add_metal_yield_lines),
+    # Gold and silver (54.14), last: with --fx or without since 56.1.
+    Country("xau", "show_xau", XAU, partial(prepare_metal, key="xau"), add_metal_yield_lines),
+    Country("xag", "show_xag", XAG, partial(prepare_metal, key="xag"), add_metal_yield_lines),
 )
 
 
