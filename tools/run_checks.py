@@ -46,6 +46,10 @@ def jobs(log: Path, main: str, cli_before: Path | None, cache: Path, against: Pa
              # main's tree exported once for its parts below
              *([("tree", 1, None, ["regress_charts.py", f"{log}/export", "--commit", main, "--only", "default", "--cache", str(cache)])]
                if against is None else [])]
+    # The labels at the lines' ends and on the regression segments, in parts by their cases: some 15 minutes a part,
+    # begun early (they began last until 10.32, the other slots empty for ten minutes).
+    found += [(f"{name}_{i}", 1, None, [f"check_{name}.py", "--cache", str(cache), "--part", f"{i}/{LABELS}"])
+              for name in ("end_labels", "reg_labels") for i in range(1, LABELS + 1)]
     for i in range(1, MADE_UP + 1):
         found.append((f"synth_{i}", 1, None, ["regress_charts.py", f"{log}/synth_after", "--synthetic", "--cache",
                                               f"{log}/synth_cache_{i}", "--part", f"{i}/{MADE_UP}", *(["--compare", f"{against}/synth_after"] if against else [])]))
@@ -70,9 +74,6 @@ def jobs(log: Path, main: str, cli_before: Path | None, cache: Path, against: Pa
     found.append(("redraw", 1, None, ["check_redraw.py", "--cache", str(cache)]))
     found.append(("multiples", 1, None, ["check_multiples.py", "--cache", str(cache)]))
     found += [(f"settings_{i}", 1, None, ["check_settings.py", "--cache", str(cache), "--part", f"{i}/{SETTINGS}"]) for i in range(1, SETTINGS + 1)]
-    # The labels at the lines' ends and on the regression segments, in parts by their cases, and the segments' own rules.
-    found += [(f"{name}_{i}", 1, None, [f"check_{name}.py", "--cache", str(cache), "--part", f"{i}/{LABELS}"])
-              for name in ("end_labels", "reg_labels") for i in range(1, LABELS + 1)]
     found += [("regression", 1, None, ["check_regression.py"]), ("refresh", 1, None, ["check_refresh.py"])]
     return found
 
