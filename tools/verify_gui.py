@@ -4255,9 +4255,9 @@ def check_batch35(check: Check) -> None:
         check("the arc turns", app._arc_angle != angle, (angle, app._arc_angle))
         saved_narrow = app.wait_text.get()
         app.wait_text.set(saved_narrow + " " + "x" * 400)
-        root.update()
+        root.update_idletasks()  # not update(): the line's tick, overdue on a loaded machine, writes its own words back
         app._arrange_wait()
-        root.update()
+        root.update_idletasks()
         check("too narrow for the column: under the build line", app.wait_row.grid_info()["row"] == 1 and app.wait_row.grid_info()["column"] == 0, app.wait_row.grid_info())
         app.wait_text.set(saved_narrow)
         root.update()
