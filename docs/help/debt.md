@@ -136,7 +136,7 @@ What central and local government and the social security funds owe, at each yea
 What the 27 members' central, state and local governments and social security funds owe, each member's consolidated and at nominal value, added up in euros: €15,951 billion in 2026-Q2, 83 % of GDP; 91 % at its highest (2021-Q1) and 62 % at its lowest (the end of 2007).
 
 - **From 2000-Q1: Eurostat's quarters** ([gov_10q_ggdebt](https://ec.europa.eu/eurostat/databrowser/view/gov_10q_ggdebt/default/table?lang=en)).
-- **1995 to 1999: the European Central Bank's year ends** ([GFS](https://data.ecb.europa.eu/data/datasets/GFS/GFS.A.N.B6.W0.S13.S1.C.L.LE.GD.T._Z.XDC._T.F.V.N._T)), €4,447 billion at the end of 1995. The two are equal at every year end both have.
+- **1995 to 1999: the European Central Bank's year ends** ([GFS](https://data.ecb.europa.eu/data/datasets/GFS/GFS.A.N.B6.W0.S13.S1.C.L.LE.GD.T._Z.XDC._T.F.V.N._T)), €4,447 billion at the end of 1995. At the year ends both have, from 2000, the two are within 0.08 % of each other, so nothing is scaled at the join.
 - **⚠ Not the Union's own debt.** The bonds the European Commission issues, for the recovery fund of 2020 among other things, are owed by the Union and aren't in the members' figures.
 
 ## How the program keeps these figures

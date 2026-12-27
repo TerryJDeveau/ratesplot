@@ -596,7 +596,7 @@ SWEDEN = EuroNation(
 # The European Union (batch 14.3, decision 244), its 27 members of today at every date (Eurostat's EU27_2020, the ECB's B6), never
 # the UK. Measured 2026-12-26 (``G:\Research\Claude\ratesplot_s143_eu\survey.md``). The 10-year Eurostat's convergence yield, the
 # members' average and no bond that trades, 2001-01 on, none missing (the ECB's own table has the euro area's, not the Union's). Debt
-# from 1995 (the ECB's year ends, Eurostat's quarters from 2000, equal at every year end): the members' added up, not the Union's own
+# from 1995 (the ECB's year ends, Eurostat's quarters from 2000, within 0.08% at every year end): the members' added up, not the Union's own
 # bonds; its three levels add up to 0 to 2.9% more than the whole, with the social security funds 3 to 6%, what they owe each other in them. Interest by
 # the quarter from 2002-Q1, before it by the year from 1995, which the quarters add up to within 0.04%; its levels' by the year. GDP
 # and the population from 1995, the people of 2022 3.3 million more, Ukraine's refugees counted. State government (S1312) is
