@@ -39,7 +39,7 @@ sys.path.insert(0, str(ROOT / "tools"))
 from regress_charts import PINNED_END, install_disk_cache  # noqa: E402
 
 from ratesplot import cli, compare, export, http, plotting  # noqa: E402
-from ratesplot.config import COMPARED_FX_MIN_PAD_DECADES, MACRO_MIN_PAD_DECADES, MACRO_PAD_FRACTION, MACRO_PLOT_STYLES  # noqa: E402
+from ratesplot.config import COMPARED_FX_MIN_PAD_DECADES, MACRO_MIN_PAD_DECADES, MACRO_PAD_FRACTION, MACRO_PLOT_STYLES, MARKET_DEBT_BESIDE_NET  # noqa: E402
 from ratesplot.console import this_thread_output_to, tolerant_output  # noqa: E402
 from ratesplot.plotting import COUNTRIES, build_figure, resolve_start  # noqa: E402
 
@@ -62,6 +62,9 @@ COLOURS: dict[str, tuple[list[str], str, str | None]] = {
     "two levels and a yield": (["-u", "--debt:fs", "--yields:10"], BLACK, None),
     "the UK's net debt and a yield": (["--nations:gb", "--aggregate:net", "--yields:10"], NET, None),
     "the UK's gross and net debt and a yield": (["--nations:gb", "--aggregate:gross,net", "--yields:10"], BLACK, None),
+    "the UK's debt at market value, in a colour of its own, and a yield": (["--nations:gb", "--aggregate:market", "--yields:10"], to_hex(MARKET_DEBT_BESIDE_NET), None),
+    "the UK's three debts and a yield": (["--nations:gb", "--aggregate:gross,net,market", "--yields:10"], BLACK, None),
+    "Germany's debt at market value and a yield": (["--nations:de", "--aggregate:market", "--yields:10"], NET, None),
     "Japan's debt at market value and a yield": (["--nations:jp", "--aggregate:market", "--yields:10"], NET, None),
     "Japan's debt at both values and a yield": (["--nations:jp", "--aggregate:gross,market", "--yields:10"], BLACK, None),
     "as % of GDP, interest and a yield": (["-u", "-r", "--interest", "--yields:10"], INTEREST, None),

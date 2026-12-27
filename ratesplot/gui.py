@@ -167,6 +167,8 @@ from .frontend import (
     EXPORT_LABEL,
     GREYABLE_OPTIONS,
     HELP_ON_ITS_FLAG,
+    NONE_LEFT,
+    ON_A_ROW_OF_ITS_OWN,
     LIMIT_COLUMNS,
     LIMITS,
     ON_ITS_LINE,
@@ -360,7 +362,7 @@ _CELL_GAP_PX = 12
 # the nations, the yields, spreads, policy and mortgages, Start and End on one
 # line, the aspect tick beside the size boxes, the measure), and the
 # regression segments' row whole, its tolerance after the check box.
-_TWO_COLUMN_BLOCKS = ("country", "rates", "dates", "canvas", "units", "regression")
+_TWO_COLUMN_BLOCKS = ("country", "commodities", "rates", "dates", "canvas", "units", "regression")
 # A date field's width in characters: room for YYYY-MM-DD.
 _DATE_ENTRY_CHARS = 11
 # What the drawings have taught the wait line (batch 35.1), in the settings file.
@@ -807,6 +809,15 @@ class _ChoicesEditor:
             self.widgets.append(check)
         self.rows += 1
 
+    def add_box(self, cell: ttk.Frame, value: str, text: str) -> None:
+        """One more box of the list, at the left of ``cell``, a cell of another block of the column (``Option.choices_apart``, 56.1): the one choice still, its text the same."""
+        self.boxes[value] = variable = tk.BooleanVar(value=False)
+        check = _tick_box(cell, text, variable, lambda: self.box_changed(value))
+        check.grid(row=0, column=0, sticky="w")
+        self.checks[value] = check
+        self.widgets.append(check)
+        _Tooltip(check, _tooltip_text(self.option), info=True)
+
     def set_state(self, state: list[str]) -> None:
         for widget in self.widgets:
             widget.state(state)
@@ -1150,7 +1161,7 @@ def _tab_style(style: ttk.Style, background: str | None) -> None:
                     darkcolor="#d9d9d9", focuscolor=ground)
     style.map(f"{_TAB_STYLE}.Tab", background=[("selected", SELECTED_GROUND), ("active", _TAB_HOVER)],
               bordercolor=[("selected", SELECTED_EDGE)], lightcolor=[("selected", SELECTED_GROUND)],
-              darkcolor=[("selected", SELECTED_EDGE)], foreground=[("disabled", _GREYED_TEXT)], expand=[("selected", (1, 1, 1, 0))])
+              darkcolor=[("selected", SELECTED_EDGE)], expand=[("selected", (1, 1, 1, 0))])
 
 
 # Gold's and silver's names in italics in the window (decision 243; Terry, 2026-12-22: "in the app text labels and control
@@ -1159,7 +1170,6 @@ def _tab_style(style: ttk.Style, background: str | None) -> None:
 _ITALIC_CHECK_STYLE = "Italic.TCheckbutton"
 _ITALIC_LABEL_STYLE = "Italic.TLabel"
 _ITALIC_FONT_FILE = "segoeuii.ttf"  # Segoe UI Italic, Windows' own, as the window's font is Segoe UI
-_GREYED_TEXT = "#6d6d6d"  # a tab not to be opened, as Windows writes a greyed control
 
 
 def _italic_styles(style: ttk.Style) -> None:
@@ -1171,7 +1181,7 @@ def _italic_styles(style: ttk.Style) -> None:
         style.configure(name, font=font)
 
 
-def _italic_caption(root: tk.Misc, text: str, colour: str) -> ImageTk.PhotoImage | None:
+def _italic_caption(root: tk.Misc, text: str) -> ImageTk.PhotoImage | None:
     """``text`` in the tabs' font, italic, as a picture on a clear ground (a tab's caption has no style of its own); None where the font's file is not found."""
     font = tkfont.nametofont("TkDefaultFont")
     size = font.actual("size")
@@ -1182,7 +1192,7 @@ def _italic_caption(root: tk.Misc, text: str, colour: str) -> ImageTk.PhotoImage
         return None
     width, height = round(drawn.getlength(text)) + 2, font.metrics("linespace")
     image = Image.new("RGBA", (width, height), (255, 255, 255, 0))
-    ImageDraw.Draw(image).text((1, font.metrics("ascent")), text, font=drawn, fill=colour, anchor="ls")
+    ImageDraw.Draw(image).text((1, font.metrics("ascent")), text, font=drawn, fill="black", anchor="ls")
     return ImageTk.PhotoImage(image, master=root)
 
 
@@ -1608,8 +1618,7 @@ class RatesPlotApp:
         # The tab in front on NG_analysis's light blue (batch 51.2, ``_tab_style``).
         style = ttk.Style(self.root)
         _tab_style(style, style.lookup("TFrame", "background") or None)
-        self._italic_captions: dict[str, tuple[ImageTk.PhotoImage, ...]] = {}  # a metal's tab's pictures, by its caption
-        self._last_nation_tab: str | None = None  # the last tab in front that was not a metal's (54.14)
+        self._italic_captions: dict[str, ImageTk.PhotoImage | None] = {}  # a metal's tab's picture, by its caption
         self.notebook = ttk.Notebook(charts, style=_TAB_STYLE)
         self.notebook.grid(row=0, column=0, sticky="nsew")
         self._tab_padding = _TAB_PADDING_PX
@@ -1786,6 +1795,9 @@ class RatesPlotApp:
                 if option.name in under:
                     rows.append(under[option.name])
             for option in rows:
+                if option.apart_in == key:
+                    self._add_boxes_apart(flow, option, key)
+                    continue
                 if option.kind is not Kind.VALUE and option.name in attached:
                     # The box and its field one cell, never apart (54.15).
                     pair = _BoxAndField(frame)
@@ -1794,7 +1806,7 @@ class RatesPlotApp:
                     continue
                 cell = ttk.Frame(frame)
                 if option.kind is Kind.VALUE and option.editor == "choices":
-                    self._add_choices_control(cell, 0, option, indent=option.turns_on in names)
+                    self._add_choices_control(cell, 0, option, indent=option.turns_on in names, block=key)
                     flow.add(cell, wide=True)
                 elif option.kind is Kind.VALUE and option.editor == "size":
                     flow.add(cell)
@@ -1804,9 +1816,22 @@ class RatesPlotApp:
                     flow.add(cell)
                 else:
                     self._add_flag_control(cell, 0, option)
-                    flow.add(cell, starts=option.name in under)
+                    flow.add(cell, wide=option.name in ON_A_ROW_OF_ITS_OWN, starts=option.name in under)
             frame.bind("<Configure>", lambda event, flow=flow: flow.fit(event.width), add="+")
             self.flows.append((key, flow))
+
+    def _add_boxes_apart(self, flow: _Flow, option: Option, key: str) -> None:
+        """The boxes of list ``option`` that stand in block ``key`` (``Option.choices_apart``, 56.1), each a cell of its flow; the last with the block's ⓘ.
+
+        The list's editor, built with its own block before, keeps them with
+        the others, so that ticking one here unticks one there.
+        """
+        boxes = [box for _caption, row in choice_rows(option, "", block=key) for box in row]
+        for value, text in boxes:
+            cell = ttk.Frame(flow.frame)
+            self.choice_editors[option.name].add_box(cell, value, text)
+            flow.add(cell)
+        self._info_mark(cell, key, option, _tooltip_text(option)).grid(row=0, column=1, sticky="w", padx=(1, 0))
 
     def _show_blocks(self, _event=None) -> None:
         """Show the column's blocks for the tab in front (``frontend.block_shown``, batch 26.2), in their order; a block left out keeps its values.
@@ -1821,8 +1846,6 @@ class RatesPlotApp:
         if not getattr(self, "block_frames", None):
             return
         front = self._current_tab_key()
-        if front not in METAL_KEYS:
-            self._last_nation_tab = front
         frames = list(self.block_frames.values())
         wanted = [frame for key, frame in self.block_frames.items() if block_shown(key, front)]
         if [frame for frame in frames if frame.winfo_manager()] == wanted:
@@ -1938,7 +1961,7 @@ class RatesPlotApp:
         self._info_mark(head, key, option, tip).pack(side="left", padx=(3, 0))
 
     def _add_choices_control(
-        self, frame: ttk.LabelFrame, row: int, option: Option, nation: Nation | None = None, indent: bool = True
+        self, frame: ttk.LabelFrame, row: int, option: Option, nation: Nation | None = None, indent: bool = True, block: str | None = None
     ) -> None:
         """A list option as tick boxes (``Option.choices``), one row of boxes per row offered.
 
@@ -1951,7 +1974,8 @@ class RatesPlotApp:
         tab) has its label above, and only the boxes its chart can draw. A
         nation's box of a term drawn plus a margin (``options.margin_options``)
         has the margin's field beside it (batch 9.4): "prime margin [0.5] pts",
-        as the tolerance sits on the regression row.
+        as the tolerance sits on the regression row. ``block``: the block of
+        the column it is in, another holding some of its boxes (``_add_boxes_apart``).
         """
         key = nation_choice(nation, option) if nation else option.name
         payload = tk.StringVar()
@@ -1980,7 +2004,7 @@ class RatesPlotApp:
             self._info_mark(head, key, option, tip).pack(side="left", padx=(3, 0))
             box.grid(row=row, column=1, columnspan=2, sticky="w", pady=1)
         editor = _ChoicesEditor(option, payload, box, on_change=self._choices_changed, refuse=self.status.set, nation=nation)
-        for caption, boxes in choice_rows(option, "", nation):
+        for caption, boxes in choice_rows(option, "", nation, block):
             editor.add_row(caption, boxes)
         self.choice_editors[key] = editor
         if editor.grouped:
@@ -2337,13 +2361,12 @@ class RatesPlotApp:
         self.scrollbars[key] = (x_scroll, y_scroll)
 
     def _italicise_tab(self, key: str, caption: str) -> None:
-        """A metal's tab captioned by a picture of its name in italics, grey while the tab is not to be opened; its text stays under it, shown where no italic font is found."""
+        """A metal's tab captioned by a picture of its name in italics; its text stays under it, shown where no italic font is found."""
         if caption not in self._italic_captions:
-            pictures = [_italic_caption(self.root, caption, colour) for colour in ("black", _GREYED_TEXT)]
-            self._italic_captions[caption] = tuple(picture for picture in pictures if picture is not None)
-        pictures = self._italic_captions[caption]
-        if pictures:
-            self.notebook.tab(self.tabs[key], image=(pictures[0], "disabled", pictures[1]), compound="image")
+            self._italic_captions[caption] = _italic_caption(self.root, caption)
+        picture = self._italic_captions[caption]
+        if picture is not None:
+            self.notebook.tab(self.tabs[key], image=picture, compound="image")
 
     def _fit_tabs(self) -> None:
         """Caption the tabs shown so that each is whole in the notebook's width (``_tab_captions``): when it changes, and when a chart is added or taken away."""
@@ -2636,11 +2659,9 @@ class RatesPlotApp:
             self.hover.stop()  # unticked: the read-out goes now (batch 11.2); no chart is drawn again
         # The command-line rule "no country means both" would make unticking
         # the last country draw both, which would look like a bug here.
-        # So would a metal left alone as "Exchange rates" is unticked (54.14).
-        countries = [option.name for option in options_in("country") if option.in_gui]
-        if name in (*countries, "fx") and none_drawn(self._snapshot()[1]):
+        if name in nation_boxes() and none_drawn(self._snapshot()[1]):
             self.flag_vars[name].set(True)
-            self.status.set("At least one country must stay selected.")
+            self.status.set(NONE_LEFT)
             return
         # Two kinds of unit on the right at most (batch 14.1): the price index
         # or the population ticked beside an amount unticks the other of the
@@ -2980,17 +3001,13 @@ class RatesPlotApp:
         countries = [country for country in CHARTS if getattr(config, country.show_field)]
         # Tk makes the nearest tab current when the current one is hidden; the
         # first shown is made current instead (batch 17.4, as on the page).
-        # A metal ticked while the exchange rates are off keeps its tab, greyed (54.14, ``frontend.tab_greyed``).
         current = self._current_tab_key()
-        before = self._last_nation_tab
-        greyed = {nation.key for nation in NATIONS if nation.metal and getattr(config, nation.show_field) and not config.draws(nation)}
-        key = current_tab([country.key for country in countries], current, before=before)
+        key = current_tab([country.key for country in countries], current)
         if key is not None and key != current:  # before its tab goes, or Tk would bring its neighbour to the front
             self.notebook.tab(self.tabs[key], state="normal")
             self.notebook.select(self.tabs[key])
         for country in CHARTS:
-            self.notebook.tab(
-                self.tabs[country.key], state="normal" if country in countries else "disabled" if country.key in greyed else "hidden")
+            self.notebook.tab(self.tabs[country.key], state="normal" if country in countries else "hidden")
         self._fit_tabs()
         if key is not None and key != self._current_tab_key():
             self.notebook.select(self.tabs[key])

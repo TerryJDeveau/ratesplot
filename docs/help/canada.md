@@ -7,7 +7,7 @@ Canada's chart is drawn while its box is ticked, as it is at the start, beside t
 At the start it draws the 10-year bond yield, the policy rate, inflation and the 5-year mortgage rate on the left, each with its latest value at its end; GDP, debt and interest on the right axis, other yields and mortgage rates, yield spreads, the price index or the population when they are ticked.
 
 - [TTM nominal GDP](?help=gdp), from 1926: Statistics Canada's 1968 national accounts to 1960, its table 36-10-0104 from 1961.
-- [Aggregate public debt](?help=debt), from 1867: the federal government's debt alone to 1932, drawn as a dotted curve of its own; all governments' from 1933, from Historical Statistics of Canada, then the national balance sheets from 1961 and Statistics Canada's general government gross debt from 1990.
+- [Aggregate public debt](?help=debt), from 1867: the federal government's debt alone to 1932, drawn as a dotted curve of its own; all governments' from 1933, from Historical Statistics of Canada, then the national balance sheets from 1961 and Statistics Canada's general government gross debt from 1990. From 1990 at market value too, by the same table, when ticked under Aggregate debts.
 - [TTM interest outlays](?help=interest), from 1926: the 1968 national accounts, then the sector accounts from 1961 and government finance statistics from 1990.
 - [Balance of payments](?help=payments), from 1946: Statistics Canada's international accounts, quarterly: the current account's receipts and payments, or exports and imports of goods and services.
 - [Debt and interest by level](?help=levels): the debt and interest of the federal, provincial or municipal governments, or of the provincial and municipal together (Non-federal), instead of the total.
@@ -24,7 +24,7 @@ At the start it draws the 10-year bond yield, the policy rate, inflation and the
 
 ## Its own controls
 
-Under Canada's chart in the window, and under "Canada only" on the page, are the controls that set its chart alone: the yield terms, spreads, policy rates and mortgage terms it draws (only those it has are offered), the prime rate's margin, its levels of government, and the [limits of its axes](?help=limits): Min and Max on the left, Top and Bottom on the right, in C$ unless another currency is named by its code (USD20t). On the command line each is written after Canada's prefix, `--cdn:` or `--ca:`, as in `--cdn:max:8` or `--cdn:yields:2y,10y`.
+Under Canada's chart in the window, and under "Canada only" on the page, are the controls that set its chart alone: the yield terms, spreads, policy rates and mortgage terms it draws (only those it has are offered), the prime rate's margin, its debt at face value or market value or both under Aggregate debts, its levels of government, and the [limits of its axes](?help=limits): Min and Max on the left, Top and Bottom on the right, in C$ unless another currency is named by its code (USD20t). On the command line each is written after Canada's prefix, `--cdn:` or `--ca:`, as in `--cdn:max:8` or `--cdn:yields:2y,10y`.
 
 ## The other nations
 

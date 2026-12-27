@@ -64,6 +64,7 @@ from .config import (
     CDN_DEBT_COLUMN,
     CDN_FEDERAL_DEBT_COLUMN,
     CDN_INTEREST_COLUMN,
+    CDN_MARKET_DEBT_COLUMN,
     CDN_MORTGAGE_HISTORY_TABLE,
     CDN_MORTGAGE_HISTORY_VECTOR,
     DATE_COLUMN,
@@ -81,6 +82,8 @@ from .config import (
     STATCAN_CDN_CPI_VECTOR,
     STATCAN_CDN_DEBT_TABLE,
     STATCAN_CDN_DEBT_VECTOR,
+    STATCAN_CDN_SECURITIES_MARKET_VECTOR,
+    STATCAN_CDN_SECURITIES_VECTOR,
     STATCAN_CDN_GDP_TABLE,
     STATCAN_CDN_GDP_VECTOR,
     STATCAN_CDN_PAYMENTS_TABLE,
@@ -99,6 +102,7 @@ from .config import (
     YIELD_TERMS,
     PlotConfig,
     component_column,
+    nation_by_key,
 )
 from .http import (
     BotCheck,
@@ -338,6 +342,15 @@ def _debt_rows(table: pd.DataFrame) -> pd.Series:
     return table["Estimates"].eq("Debt")
 
 
+# The debt's securities, as they are counted in it and at market value (batch 54.55): the table's own labels.
+CDN_SECURITIES_ESTIMATE = "Financial liabilities, securities other than shares"
+CDN_SECURITIES_MARKET_ESTIMATE = "Financial liabilities, securities other than shares, market value"
+
+
+def _estimate_rows(estimate: str) -> Callable[[pd.DataFrame], pd.Series]:
+    return lambda table: table["Estimates"].eq(estimate)
+
+
 def _gdp_rows(table: pd.DataFrame) -> pd.Series:
     return (
         table["Estimates"].str.contains("Gross domestic product at market prices", case=False, na=False)
@@ -409,7 +422,11 @@ class StatcanRead:
 # Return Bonds' yield (batch 13.3) is its bake alone, asked nothing in a
 # drawing: only its months to 2000 are drawn (``fetch_cdn_yields``).
 STATCAN_SERIES_READ = {
-    STATCAN_CDN_DEBT_TABLE: StatcanRead("Dollars", 6, {STATCAN_CDN_DEBT_VECTOR: _debt_rows}),
+    STATCAN_CDN_DEBT_TABLE: StatcanRead("Dollars", 6, {
+        STATCAN_CDN_DEBT_VECTOR: _debt_rows,
+        STATCAN_CDN_SECURITIES_VECTOR: _estimate_rows(CDN_SECURITIES_ESTIMATE),
+        STATCAN_CDN_SECURITIES_MARKET_VECTOR: _estimate_rows(CDN_SECURITIES_MARKET_ESTIMATE),
+    }),
     STATCAN_CDN_GDP_TABLE: StatcanRead("Dollars", 6, {STATCAN_CDN_GDP_VECTOR: _gdp_rows}),
     STATCAN_CDN_INTEREST_TABLE: StatcanRead(
         "Dollars", 6, {vector: _gfs_rows(sector, item) for (sector, item), vector in GFS_VECTORS.items()}
@@ -877,16 +894,41 @@ def fetch_cdn_yields(config: PlotConfig) -> pd.DataFrame:
 
 
 def fetch_cdn_debt(config: PlotConfig) -> pd.DataFrame | None:
-    """Return general-government gross debt, and federal debt alone before the aggregate begins.
+    """Return general government's debts chosen (``--aggregate:LIST``): gross debt, with federal debt alone before it (``_gross_debt``), and the debt at market value (``_market_value_debt``, batch 54.55)."""
+    if not config.include_debt:
+        return None
+    chosen = nation_by_key("cdn").view("debt_aggregates", config.debt_aggregates)
+    gross = _gross_debt() if "gross" in chosen else None
+    if "market" not in chosen:
+        return gross
+    try:
+        market = _market_value_debt()
+    except Exception as exc:
+        print(f"  Warning: StatCan debt table failed ({exc}); the debt at market value is not drawn.")
+        return gross
+    return market if gross is None else pd.concat([gross, market], axis=1).sort_index()
+
+
+def _market_value_debt() -> pd.DataFrame:
+    """The live table's debt with its debt securities at market value in the place of those counted in it, from 1990-Q1; the rest of it, loans, deposits, pensions and accounts payable, is as in the debt at face value.
+
+    The debt is the sum of the table's kinds of liability to the dollar in
+    every quarter, the securities among them the ones not at market value
+    (measured 2026-12-26, 1990-Q1 to 2026-Q3).
+    """
+    table = statcan_table(STATCAN_CDN_DEBT_TABLE)
+    values = table[STATCAN_CDN_DEBT_VECTOR] - table[STATCAN_CDN_SECURITIES_VECTOR] + table[STATCAN_CDN_SECURITIES_MARKET_VECTOR]
+    return dated_by_quarter_end(_statcan_quarterly(values.dropna(), CDN_MARKET_DEBT_COLUMN))
+
+
+def _gross_debt() -> pd.DataFrame | None:
+    """General-government gross debt, and federal debt alone before the aggregate begins.
 
     The aggregate (``CDN_DEBT_COLUMN``) chains the 1933-1975 history, the
     1961-1994 archive and the live table. ``CDN_FEDERAL_DEBT_COLUMN`` holds
     the federal-only years (1867-1932) as they are: a different quantity, so
     not scaled to the aggregate.
     """
-    if not config.include_debt:
-        return None
-
     try:
         # Baked (batch 19.2): a failure here is the whole table's, with no bake to draw.
         modern = _statcan_quarterly(statcan_table(STATCAN_CDN_DEBT_TABLE)[STATCAN_CDN_DEBT_VECTOR], CDN_DEBT_COLUMN)

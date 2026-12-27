@@ -35,12 +35,14 @@ from .config import (
     THOUSAND,
     US_DEBT_COLUMN,
     US_INTEREST_COLUMN,
+    US_MARKET_DEBT_COLUMN,
     SERIES_KINDS,
     YIELD_TERMS,
     PlotConfig,
     SeriesKind,
     component_column,
     macro_column_kind,
+    nation_by_key,
 )
 from .frames import at_quarter_end
 from .http import download_cache_on, downloads_of, fetch_fred_csv, fetch_fred_together, fred_asked_live, fred_key, published_bake_key
@@ -114,6 +116,11 @@ US_SERIES_EARLIEST = {
 
 US_DEBT_SERIES_ID = "GFDEBTN"               # federal debt, total public, $ millions
 US_STATE_LOCAL_DEBT_SERIES_ID = "SLGSDODNS"  # state & local debt securities, $ millions
+# The market value of gross federal debt, $ billions, monthly from 1942 (batch 54.55): the Federal Reserve Bank of Dallas's, each
+# month's figure its last business day's, the part no market prices (a quarter to a half of it since 1942) valued at the marketable
+# part's price (its page, read 2026-12-26: https://www.dallasfed.org/research/econdata/govdebt). Its terms let its data be
+# reproduced, not for private gain, the Bank credited (https://www.dallasfed.org/fed/disclaimer; ``export._ACKNOWLEDGED``).
+US_FEDERAL_MARKET_VALUE_SERIES_ID = "MVGFD027MNFRBDAL"
 # Interest payments, SAAR $ billions, quarterly from 1947. The aggregate is all
 # levels of government, as the Canadian one is. BEA's general-government
 # interest (NIPA table 3.1) is exactly federal (3.2) plus state and local
@@ -436,11 +443,46 @@ def _fetch_us_interest_levels(letters: str, config: PlotConfig) -> list[pd.DataF
     return frames
 
 
+def _debts_drawn(config: PlotConfig) -> tuple[bool, bool]:
+    """Whether debt at face value is drawn, the aggregate or its levels, and whether the aggregate at market value is (``--aggregate:LIST``, batch 54.55)."""
+    if not config.include_debt:
+        return False, False
+    if config.components:  # the levels replace the aggregates, and are at face value
+        return True, False
+    chosen = nation_by_key("us").view("debt_aggregates", config.debt_aggregates)
+    return "gross" in chosen, "market" in chosen
+
+
+def _debt_at_market_value(state_local: pd.DataFrame | None) -> pd.DataFrame:
+    """The aggregate debt with the federal part at market value (batch 54.55): a ``[DATE, US_MARKET_DEBT_COLUMN]`` frame in dollars, by quarters' ends.
+
+    The Dallas Fed's figure of each quarter's last month, and the state and
+    local debt at face value, none being published at market value:
+    ``state_local``'s figure of that quarter, or where the quarter is past its
+    last one, that last one, as the debt at face value takes it. So from the
+    end of 1945, by the year to 1951, as the state and local debt is
+    published. ``state_local`` None (its source failed): the federal part alone.
+    """
+    months = fred_series(US_FEDERAL_MARKET_VALUE_SERIES_ID, revised=True)
+    dates = pd.DatetimeIndex(months[DATE_COLUMN]) + pd.offsets.MonthEnd(0)
+    federal = pd.Series(months[US_FEDERAL_MARKET_VALUE_SERIES_ID].to_numpy(dtype=float) * BILLION, index=dates)
+    federal = federal.loc[federal.index.is_quarter_end].dropna()
+    total = federal
+    if state_local is not None:
+        others = state_local.set_index(DATE_COLUMN)["State_Local_Debt"].dropna().sort_index()
+        others = others.reindex(others.index.union(federal.index))
+        others.loc[others.last_valid_index():] = others.loc[others.last_valid_index():].ffill()
+        total = (federal + others).dropna()
+    return total.rename_axis(DATE_COLUMN).rename(US_MARKET_DEBT_COLUMN).reset_index()
+
+
 def us_macro_series(config: PlotConfig) -> list[tuple[str, bool]]:
     """The FRED series ``fetch_us_macro`` reads for ``config``, as ``fred_ahead`` takes them (each revised): debt, interest, GDP, by its own tests."""
     series = []
+    at_face, at_market = _debts_drawn(config)
     if config.include_debt:
-        series += [US_DEBT_SERIES_ID, US_STATE_LOCAL_DEBT_SERIES_ID]
+        series += [*([US_DEBT_SERIES_ID] if at_face else []), US_STATE_LOCAL_DEBT_SERIES_ID]
+        series += [US_FEDERAL_MARKET_VALUE_SERIES_ID] if at_market else []
     if config.include_interest:
         letters = config.components if config.components else ""
         if not letters:
@@ -483,17 +525,26 @@ def fetch_us_macro(
 
     split = bool(config.components)  # draw federal and non-federal lines instead of the aggregates
     state_local_debt_known = True
-    if config.include_debt:
+    at_face, at_market = _debts_drawn(config)
+    if at_face:
         # With --cur, continued daily past FRED's last quarter (ratesplot.latest).
         federal = extend_us_federal_debt(_fetch_fred_quarterly(US_DEBT_SERIES_ID, "Fed_Debt", MILLION), "Fed_Debt", config)
         frames.append(federal)
+    if config.include_debt:
+        state_local_debt = None
         try:
-            frames.append(_fetch_fred_quarterly(US_STATE_LOCAL_DEBT_SERIES_ID, "State_Local_Debt", MILLION))
+            state_local_debt = _fetch_fred_quarterly(US_STATE_LOCAL_DEBT_SERIES_ID, "State_Local_Debt", MILLION)
         except Exception as exc:
             # State/local debt is a refinement; without it the chart still shows federal debt.
             print(f"  Warning: state/local debt unavailable ({exc}); using federal debt only.")
-            frames.append(pd.DataFrame({DATE_COLUMN: federal[DATE_COLUMN], "State_Local_Debt": 0.0}))
             state_local_debt_known = False
+        if at_face:
+            frames.append(state_local_debt if state_local_debt_known else pd.DataFrame({DATE_COLUMN: federal[DATE_COLUMN], "State_Local_Debt": 0.0}))
+        if at_market:
+            try:
+                frames.append(_debt_at_market_value(state_local_debt))
+            except Exception as exc:
+                print(f"  Warning: FRED {US_FEDERAL_MARKET_VALUE_SERIES_ID} (federal debt at market value) unavailable ({exc}); not drawn.")
 
     if config.include_interest:
         if split:
@@ -517,9 +568,9 @@ def fetch_us_macro(
         for frame in frames
         for column in frame.columns.drop(DATE_COLUMN)
     }
-    observed = {column: ends[column] for column in (GDP_COLUMN, US_INTEREST_COLUMN, *PAYMENTS_COLUMNS) if column in ends}
+    observed = {column: ends[column] for column in (US_MARKET_DEBT_COLUMN, GDP_COLUMN, US_INTEREST_COLUMN, *PAYMENTS_COLUMNS) if column in ends}
     observed.update({column: date for column, date in ends.items() if column.startswith("Interest [")})
-    if config.include_debt:
+    if at_face:
         parts = [ends.get("Fed_Debt")] + ([ends.get("State_Local_Debt")] if state_local_debt_known else [])
         observed[US_DEBT_COLUMN] = max(date for date in parts if date is not None)
         observed[component_column("debt", "f")] = ends.get("Fed_Debt")
@@ -559,13 +610,13 @@ def fetch_us_macro(
 
     # The rows each curve is observed on, before any is carried onto the others.
     observed_on = {column: data[column].notna() for column in data.columns.drop(DATE_COLUMN)}
-    if config.include_debt:
+    if at_face:
         # The aggregate where either of its parts is, each level where its source is.
         observed_on[US_DEBT_COLUMN] = observed_on["Fed_Debt"] | observed_on["State_Local_Debt"]
         observed_on[component_column("debt", "f")] = observed_on["Fed_Debt"]
         observed_on.update({component_column("debt", letter): observed_on["State_Local_Debt"] for letter in "npm"})
 
-    if config.include_debt:
+    if at_face:
         # Debt is a stock: carry the last known level forward. Missing
         # state/local observations contribute zero rather than dropping the row.
         data["Fed_Debt"] = held("Fed_Debt", SERIES_KINDS["debt"])
@@ -584,7 +635,7 @@ def fetch_us_macro(
                     data[component_column("debt", "p")], data[component_column("debt", "m")] = parts
 
     interest_levels = [component_column("interest", letter) for letter in COMPONENT_LETTERS]
-    for column in [GDP_COLUMN, US_INTEREST_COLUMN, *interest_levels, *PAYMENTS_COLUMNS]:
+    for column in [US_MARKET_DEBT_COLUMN, GDP_COLUMN, US_INTEREST_COLUMN, *interest_levels, *PAYMENTS_COLUMNS]:
         if column in data:
             data[column] = held(column, macro_column_kind(column))
 
@@ -611,7 +662,7 @@ def fetch_us_macro(
         carried = before.iloc[[-1]].copy()
         carried[DATE_COLUMN] = config.start
         data = pd.concat([carried, data], ignore_index=True)
-    candidates = [US_DEBT_COLUMN, GDP_COLUMN, US_INTEREST_COLUMN, *PAYMENTS_COLUMNS] + [
+    candidates = [US_DEBT_COLUMN, US_MARKET_DEBT_COLUMN, GDP_COLUMN, US_INTEREST_COLUMN, *PAYMENTS_COLUMNS] + [
         component_column(kind, letter) for kind in ("debt", "interest") for letter in COMPONENT_LETTERS
     ]
     macro_columns = [c for c in candidates if c in data.columns]

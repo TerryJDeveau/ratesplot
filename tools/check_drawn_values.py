@@ -108,6 +108,7 @@ from regress_charts import PINNED_END, install_disk_cache  # noqa: E402
 from ratesplot import au_data, banxico_data, baked, bcb_data, bis_data, cdn_data, cli, de_data, dk_data, euro_data, http, imf_data, jp_data, no_data, rates, uk_data, us_data  # noqa: E402
 from ratesplot.bake import ecb_baked_series  # noqa: E402
 from ratesplot.cdn_hist_yields import build_cdn_hist_yields  # noqa: E402
+from ratesplot.compare import build_figure as build_comparison  # noqa: E402
 from ratesplot.de_archive_data import (  # noqa: E402
     EMBEDDED_DE_DISCOUNT_RATE_CHANGES,
     EMBEDDED_DE_WEST_CPI_ALL_HOUSEHOLDS,
@@ -370,6 +371,12 @@ CASES: dict[str, list[str]] = {
     "au_constant": ["--no-label", "--gdp", "--debt", "--interest", "--na:au", "-s:1988", "--constant", "--no-yield"],
     "daily_au_constant": ["--no-label", "--gdp", "--debt", "--interest", "--na:au", "-s:1988", "--constant", "--no-yield", "--daily"],
     "au_debts": ["--no-label", "--na:au", "-s:1988", "--debt", "--agg:gross,market"],  # 54.37, as Japan's
+    # 54.55, decision 294: the fifteen nations' debt at market value, each point worked out here from FRED's whole series and
+    # Statistics Canada's whole table (``market_values``); and the two comparisons, every nation's line: at market value in U.S.
+    # dollars at the End's rate, and market over face value from the BIS's own pair (``check_compared_values``).
+    "market_values": ["--no-label", "--na:ca,us,gb,de,fr,pt,it,es,nl,fi,ie,dk,no,ch,se", "-s:1940", "--debt", "--agg:market", "--no-yield"],
+    "compared_market": ["--no-label", "--na:ca,us,gb,de,fr,pt,it,es,nl,jp,au,fi,ie,dk,no,ch,se", "-s:1940", "--com:market", "--no-yield"],
+    "compared_gap": ["--no-label", "--na:ca,us,gb,de,fr,pt,it,es,nl,jp,au,fi,ie,dk,no,ch,se", "-s:1940", "--com:gap", "--no-yield"],
     "au_population": ["--no-label", "--na:au", "-s:1960", "--pop", "--no-yield", "--no-debt", "--no-gdp", "--no-interest", "--daily"],
     # 14.3, decision 260: South Korea's sources, each read whole: its 10-year from 2000-10 and it less the Bank of Korea's
     # targets, its policy rate (the BIS's) and its call rate, its prices (the IMF's index, its rise worked out here), its
@@ -2324,6 +2331,8 @@ def check_case(name: str, tokens: list[str]) -> bool:
         # The curves' labels and kinds, as the drawing prepared them.
         chosen_rates = {country.key: country.prepare(config.for_nation(country.key))[2] for country in COUNTRIES if country.key in figures}
     print(f"== {name}: {' '.join(tokens)} {PINNED_END}{'' if config.daily else ' ' + NO_DAILY}")
+    if name.startswith("compared_"):
+        return check_compared_values(config)
     if config.ttm:  # no curve is its source's: each is checked against the curve it is the change of
         return all([check_ttm(key, figure, config) for key, figure in figures.items()])
     passed = True
@@ -2462,6 +2471,8 @@ def check_case(name: str, tokens: list[str]) -> bool:
                     passed &= check_german_debt(key, line, config)
                 elif name.startswith("de_interest_") and axis is figure.axes[1] and "Interest" in line.label:
                     passed &= check_german_interest(key, line, config)
+                elif name == "market_values" and axis is figure.axes[1]:
+                    passed &= _each_the_latest(key, line, market_values(key), config) if "(market value" in line.label else _not_at_market(key, line)
                 elif name in ("jp_debts", "au_debts") and axis is figure.axes[1]:
                     passed &= check_face_and_market(key, line, config)
                 elif name.startswith(("kr_amounts", "in_amounts", "cn_amounts", "mx_amounts", "za_amounts", "br_amounts", "ch_amounts", "se_amounts", "nz_amounts", "is_amounts", "eu_amounts")) and axis is figure.axes[1]:
@@ -3253,6 +3264,98 @@ def check_face_and_market(key: str, line: Drawn, config) -> bool:
         print(f"  {key:4} {line.label[:44]:44} FAIL  neither at face value nor at market value")
         return False
     return _each_the_latest(key, line, found[word].sort_index(), config)
+
+
+# FRED's two letters of each nation with both of the BIS's values (batch 54.55).
+_BIS_LETTERS = {"cdn": "CA", "us": "US", "uk": "GB", "de": "DE", "fr": "FR", "pt": "PT", "it": "IT", "es": "ES", "nl": "NL", "jp": "JP", "au": "AU",
+                "fi": "FI", "ie": "IE", "dk": "DK", "no": "NO", "ch": "CH", "se": "SE"}
+
+
+@functools.cache
+def _bis_pair(key: str) -> tuple[pd.Series, pd.Series]:
+    """The BIS's face value and market value of one nation's debt on FRED, asked whole, in its currency, each quarter at its last day, the market value's quarters with no figure of their own left out (batch 54.55).
+
+    Told here by the figures themselves: the UK's where the two values are
+    the same to 0.002 %, Switzerland's to 1999 but the year ends (its quarters
+    between lie on a straight line).
+    """
+    def quarters_of(kind: str) -> pd.Series:
+        values = fred(f"Q{_BIS_LETTERS[key]}GA{kind}XDCA").read() * 1e9
+        return values.set_axis(values.index.to_period("Q").end_time.normalize())
+
+    face, market = quarters_of("N"), quarters_of("M")
+    if key == "uk":
+        market = market[(market / face.reindex(market.index) - 1.0).abs() > 2e-5]
+    if key == "ch":
+        market = market[(market.index.month == 12) | (market.index.year >= 2000)]
+    return face, market
+
+
+@functools.cache
+def market_values(key: str) -> pd.Series:
+    """One nation's debt at market value as its chart draws it, worked out here from its sources read whole (batches 54.37, 54.55).
+
+    Canada's: the kinds of liability in Statistics Canada's table added up,
+    the securities at market value. The U.S.': the Dallas Fed's figure of each
+    quarter's last month and the state and local debt of that quarter, or its
+    last known. Japan's and Australia's: ``face_and_market``. The others the BIS's.
+    """
+    if key == "cdn":
+        table = cdn_data.statcan_zip_table("36100467")
+        table = table.assign(at=pd.to_datetime(table["REF_DATE"].astype(str)) + pd.offsets.QuarterEnd(0)).pivot(index="at", columns="Estimates", values="VALUE")
+        kinds = [name for name in table.columns if name.startswith("Financial liabilities") and not name.endswith("securities other than shares")]
+        return table[kinds].sum(axis=1, min_count=len(kinds)).dropna() * 1e6
+    if key == "us":
+        federal = fred("MVGFD027MNFRBDAL").read()
+        federal = federal[federal.index.month % 3 == 0]
+        federal.index = federal.index + pd.offsets.MonthEnd(0)
+        others = fred("SLGSDODNS").read()
+        others.index = others.index.to_period("Q").end_time.normalize()
+        known = [day for day in federal.index if day in others.index or day > others.index[-1]]
+        return pd.Series({day: federal[day] * 1e9 + others.asof(day) * 1e6 for day in known})
+    if key in ("jp", "au"):
+        return face_and_market(key)["(market value)"].sort_index()
+    return _bis_pair(key)[1]
+
+
+def _not_at_market(key: str, line: Drawn) -> bool:
+    """A curve of a chart of the debt at market value alone that says it is something else: a FAIL."""
+    print(f"  {key:4} {line.label[:44]:44} FAIL  not the debt at market value")
+    return False
+
+
+def check_compared_values(config) -> bool:
+    """The comparisons of batch 54.55, every nation's line worked out here: its debt at market value in U.S. dollars at the End's rate, or the BIS's market value over its face value in percent; True if every point is and no nation is missing."""
+    with this_thread_output_to(None):
+        figure = build_comparison(config)
+    gap = config.compare_measure == "gap"
+    for line in list(figure.axes[0].get_lines()):
+        if list(line.get_xdata()) == [0, 1]:
+            line.remove()  # the 0 line, across the axes: no nation's, which ``drawn_curves`` would add to the last one's
+    lines = {line.label.split(" (")[0]: line for line in drawn_curves(figure.axes[0 if gap else 1]) if not line.values.empty}
+    passed = True
+    for key in _BIS_LETTERS:
+        nation = nation_by_key(key)
+        line = lines.pop(nation.name, None)
+        if line is None:
+            print(f"  {key:4} {nation.name:44} FAIL  not drawn")
+            passed = False
+            continue
+        with this_thread_output_to(None):
+            if gap:
+                face, market = _bis_pair(key)
+                figures = ((market / face - 1.0) * 100.0).dropna()
+            else:
+                found = rate(nation.currency, "USD", config.end)
+                figures = market_values(key) * (found.value if found is not None else 1.0)
+        if gap:
+            passed &= _each_point_is(key, line, figures, config, "the BIS's pair on FRED", "market value over face value")
+        else:
+            passed &= _each_the_latest(key, line, figures, config)
+    zero = [name for name in lines if name]
+    if zero:
+        print(f"  FAIL  curves of no nation asked for: {zero}")
+    return passed and not zero
 
 
 def _each_the_latest(key: str, line: Drawn, figures: pd.Series, config) -> bool:

@@ -7,7 +7,8 @@ nations' tabs, in the window and on the page; ``--compare:MEASURE`` on the
 command line; the measures that share a unit across nations
 (``config.COMPARE_MEASURES``): a yield term, the policy rate, inflation; debt,
 GDP and interest, as amounts in one currency or as % of GDP under -r; the
-population.
+population. Since batch 54.55 (decision 294) the debt at market value too, and
+how far it lies above or below the face value.
 
 How it is drawn. Each nation ticked is prepared by its own ``prepare_*``
 (``plotting.COUNTRIES``) with every curve off but the one compared
@@ -23,7 +24,7 @@ The axes, the legend, the title, -l and --reg are those of the nations'
 charts (``axes.apply_axes_formatting``, ``legend.finish_legend_and_title``,
 ``regression.add_regression_segments``). The downloads are the nations'
 charts' own, kept for the drawing by the window and the page, so the chart
-asks no source for anything new.
+asks no source for anything new (but for market value over face value).
 
 The population density (batch 54.6, ``_as_density``) is the population's
 curve over the land area of the territory it counts, a cited table
@@ -77,6 +78,16 @@ inverted stretches, which a dozen nations' would pile on one another: a 0 line
 marks where a spread changes sign, as a balance's does. A nation without both
 terms is left off. Its value, its difference from a base nation's and its
 TTM change are written in points, as a spread is quoted ("+36 pts").
+
+The debt at market value (batch 54.55) is each nation's own line of its
+"Market value" box, South Korea's one line, and the U.S.' with the states' and
+local governments' part at face value; a nation with none published is left
+off. Market value over face value (``_draw_gap``) is no nation's chart's: the
+Bank for International Settlements' own pair for every nation that has both
+(``market_value.market_over_face``), which this chart alone asks for, in
+percent of the face value at each quarter's end, on the yield axis with 0
+marked, joined by straight lines and not carried on past the last quarter
+known, its difference from a base nation's and its TTM change in points.
 
 Large percentages (54.41): where the differences from a base nation, or the
 TTM changes, are in per cent and enough of the curves go far
@@ -192,9 +203,11 @@ from .config import (
     FX_STYLE,
     FX_TITLE_MANY,
     REAL_FX_MEASURE,
+    GAP_AXIS_LABEL,
     HANDED_OVER_TO,
     MACRO_PLOT_STYLES,
     MADE_UP_TERMS,
+    MARKET_VALUE_ALONE,
     MARKET_TIMEZONE,
 
     PROJECTION_KEY_COLOR,
@@ -233,9 +246,11 @@ from .fx import fred_ahead_for, units_per_unit
 from .hover import attach as attach_hover
 from .hover import remark as remark_reading
 from .land import population_density
+from .market_value import BIS_FACE_AND_MARKET, gap_ahead, market_over_face
 from .latest import LEVEL_ATTR, PROJECTION_ATTR, QUOTE_TIME_ATTR
 from .legend import finish_legend_and_title
 from .measures import PRICE_BASE_ATTR
+from .rates import cut_to
 from .real_fx import adjusted_for_inflation
 from .plotting import (
     COUNTRIES,
@@ -364,12 +379,16 @@ def solo_config(config: PlotConfig) -> PlotConfig:
         curves |= {"inflation": True}
     elif kind == "index":
         curves |= {"price_index": True, "price_index_adjusted": False}
+    elif measure == "market":
+        curves |= {"include_debt": True}  # batch 54.55: the debt at market value alone (``debt_aggregates`` below)
     elif kind == "amount":
         curves |= {f"include_{measure}": True}
     elif kind == "balance":
         curves |= {"payments": True, "payments_items": (measure,)}
     elif kind == "fx":
         curves |= {"fx": True}  # batch 54.1: no nation is prepared for it (``_draw_fx``)
+    elif kind == "gap":
+        pass  # batch 54.55: no nation is prepared for it (``_draw_gap``)
     else:
         curves |= {"population": True}
     amounts = {} if kind in _AMOUNTS else {"relative": False, "per_capita": False, "constant_prices": False}
@@ -384,7 +403,7 @@ def solo_config(config: PlotConfig) -> PlotConfig:
         nation_settings=(),
         compared=True,
         components="",
-        debt_aggregates=DEFAULT_DEBT_AGGREGATES,
+        debt_aggregates=("market",) if measure == "market" else DEFAULT_DEBT_AGGREGATES,
         master_currency=None,
         master_conversion=None,
         yield_ymin=None,
@@ -493,8 +512,8 @@ def draw_compare(ax_yield: Axes, config: PlotConfig) -> None:
     currency = compared_currency(config)
     ax_macro = ax_yield.twinx()
     # A balance (batch 47.4) on the yield axis too: linear, since it changes sign, where the amounts' axis is log; a
-    # spread (54.5 (b)) where the nations' charts draw it.
-    on_left = kind in ("yield", "spread", "rate", "balance")
+    # spread (54.5 (b)) where the nations' charts draw it; market value over face value (54.55) as a balance.
+    on_left = kind in ("yield", "spread", "rate", "balance", "gap")
     pair = compare_spread(measure)
     print(f"--- the comparison chart: {compare_title(measure)}")
     drawn: list[_Drawn] = []
@@ -530,6 +549,13 @@ def draw_compare(ax_yield: Axes, config: PlotConfig) -> None:
         if lacked:  # a spread (batch 54.5 (b)) needs both its terms: told before anything is read
             print(f"  Note: {nation.name} has no {YIELD_TERMS[lacked[0]]} yield; it is left off the comparison.")
             return None
+        if kind == "gap" and nation.key in MARKET_VALUE_ALONE:
+            print(f"  Note: {nation.name}'s debt is published at market value alone, so none lies over it; it is left off the comparison.")
+            return None
+        if (measure == "market" and "market" not in nation.debt_aggregates and nation.key not in MARKET_VALUE_ALONE) or (
+                kind == "gap" and nation.key not in BIS_FACE_AND_MARKET):
+            print(f"  Note: no market value of {nation.name}'s debt is published; it is left off the comparison.")
+            return None
         own = solo if currency is None or per_date else _in_currency(solo, nation, currency, by_date=not (config.end_rates or shares))
         if own is None:
             return None
@@ -543,6 +569,9 @@ def draw_compare(ax_yield: Axes, config: PlotConfig) -> None:
             # Its own headline term alone: another nation's may be one of its bands too (France's over 10 years is Germany's).
             own = replace(own, mortgage_terms=(COMPARE_MORTGAGE_TERMS[nation.key][0],))
         try:
+            if kind == "gap":  # from the BIS's own pair, no nation's chart's
+                with chart_ending(own.end):
+                    return own, (None, market_over_face(nation.key), None)
             return own, country.prepare(own)
         except Exception as exc:  # that nation alone; the others are drawn
             why, trace = http.not_drawn(exc)
@@ -597,6 +626,8 @@ def draw_compare(ax_yield: Axes, config: PlotConfig) -> None:
             curve = _draw_amount(macro_axis, macro, own, nation, country.metadata, nation.currency if per_date else currency)
             if price_base is None:  # --constant: the month the amounts are in, the same for every nation
                 price_base = macro.attrs.get(PRICE_BASE_ATTR)
+        elif kind == "gap":
+            curve = _draw_gap(ax_yield, macro, own, nation)
         elif kind == "balance":
             curve = _draw_balance(ax_yield, macro, own, nation, currency)
             if price_base is None:
@@ -637,6 +668,9 @@ def draw_compare(ax_yield: Axes, config: PlotConfig) -> None:
         named = members[0] if len(members) == 1 else f"{', '.join(members[:-1])} and {members[-1]}"
         print(f"  Note: {nation_by_key(EUROPEAN_UNION_KEY).name} is left off the shares: its figures hold those of {named}, which would count twice in the total.")
         ticked = [country for country in ticked if country.key != EUROPEAN_UNION_KEY]
+    if kind == "gap":
+        with chart_ending(solo.end):
+            gap_ahead([*([base_key] if base_key is not None else []), *(country.key for country in ticked)])
     prepare_side_by_side([country for country in COUNTRIES if country.key == base_key] + ticked)
     if base_key is not None:
         base_country = next(country for country in COUNTRIES if country.key == base_key)
@@ -657,11 +691,11 @@ def draw_compare(ax_yield: Axes, config: PlotConfig) -> None:
     if shares and drawn:
         on_left = True
         drawn = _shares(drawn, solo.end if per_date else None)
-    # A measure in percent (a yield, a rate, a share of GDP under -r, a share of the nations' total) changes, and
+    # A measure in percent (a yield, a rate, market over face value, a share of GDP under -r or of the nations' total) changes, and
     # differs, in percentage points; an amount, GDP, the population or the price index in per cent. A TTM change, in
     # either, differs from the base's in points. A balance (batch 47.4) differs from the base's in its currency, and
     # changes against the size of its year-ago value.
-    points = kind in ("yield", "spread", "rate") or (kind in _AMOUNTS and solo.relative) or shares
+    points = kind in ("yield", "spread", "rate", "gap") or (kind in _AMOUNTS and solo.relative) or shares
     balance_format = None
     if kind == "balance" and not points:
         balance_format = partial(format_currency, prefix=CURRENCY_SYMBOLS[currency])
@@ -703,7 +737,7 @@ def draw_compare(ax_yield: Axes, config: PlotConfig) -> None:
     metadata = _METADATA_BY_CURRENCY[currency] if currency is not None else US
     if currency is not None:
         metadata = replace(metadata, currency_prefix=CURRENCY_SYMBOLS[currency])
-    if base_key is None and not ttm and not shares and kind != "balance":
+    if base_key is None and not ttm and not shares and kind not in ("balance", "gap"):
         left_label = SPREAD_COMPARE_AXIS_LABEL if kind == "spread" else None  # no yield beside the spreads (54.5 (b))
         apply_axes_formatting(ax_yield, ax_macro, measured, metadata, left_label, () if extra_axis is None else (extra_axis,))
     elif multiples:
@@ -720,6 +754,8 @@ def draw_compare(ax_yield: Axes, config: PlotConfig) -> None:
             label = SHARES_TTM_AXIS_LABEL if ttm else SHARES_AXIS_LABEL
         elif ttm:
             label = _ttm_axis_label(points, in_its_currency, f"{CURRENCY_SYMBOLS[currency]} {by_date}" if by_date else "")
+        elif kind == "gap":
+            label = GAP_AXIS_LABEL
         else:
             label = _balance_axis_label(measure, measured, currency, by_date)
         apply_axes_formatting(ax_yield, ax_macro, on_yield_axis, metadata, label)
@@ -738,6 +774,8 @@ def draw_compare(ax_yield: Axes, config: PlotConfig) -> None:
         print("  Note: --reg draws no segments on the comparison's TTM changes.")
     elif measured.regression and kind == "balance":
         print("  Note: --reg draws no segments on the balances, which change sign (its pieces fit a log axis).")
+    elif measured.regression and kind == "gap":
+        print("  Note: --reg draws no segments on market value over face value, which changes sign (its pieces fit a log axis).")
     if measured.regression and not on_left:
         for curve in drawn:
             rate_labels += add_regression_segments(ax_macro, curve.frame, curve.fitted, curve.projected, curve.config)
@@ -780,9 +818,9 @@ def draw_compare(ax_yield: Axes, config: PlotConfig) -> None:
         short_title,
         None,
     )
-    if kind in ("balance", "spread") and base_key is None:
+    if kind in ("balance", "spread", "gap") and base_key is None:
         # 0 marked (batch 47.4), a balance changing sign, or a spread (54.5 (b)) in place of the shading of its
-        # inverted stretches; drawn last, since a line across the axes in their own fractions would count as data from
+        # inverted stretches, or market value over face value (54.55), 0 where the two are one; drawn last, since a line across the axes in their own fractions would count as data from
         # 1970 in the dates the subtitle gives (``drawn_date_span``).
         ax_yield.axhline(0.0, color="black", linewidth=0.8 * measured.line_scale, zorder=1, label="_nolegend_")
 
@@ -851,9 +889,10 @@ def _draw_rate(ax: Axes, rates: list, own: PlotConfig, nation: Nation) -> _Drawn
 def _draw_amount(
     ax: Axes, macro: pd.DataFrame, own: PlotConfig, nation: Nation, metadata: CountryMetadata, currency: str | None
 ) -> _Drawn | None:
-    """Debt, GDP or interest, by ``plotting.add_macro_line``, as the nation's chart draws it but solid (``_SOLID``): Canada's and Mexico's federal debt alone before its aggregate dotted, and South Korea's central government's interest and China's general budgets' before their general government's, the projection faint."""
+    """Debt (at face or at market value), GDP or interest, by ``plotting.add_macro_line``, as the nation's chart draws it but solid (``_SOLID``): Canada's and Mexico's federal debt alone before its aggregate dotted, and South Korea's central government's interest and China's general budgets' before their general government's, the projection faint."""
     measure = own.compare_measure
-    keys = {"debt": ("debt", "federal_debt"), "gdp": ("gdp",), "interest": ("interest", "central_interest")}[measure]
+    # At market value (54.55): the box's line, or South Korea's one debt, which is at market value.
+    keys = {"debt": ("debt", "federal_debt"), "market": ("debt", "market_debt"), "gdp": ("gdp",), "interest": ("interest", "central_interest")}[measure]
     macro_format = format_percent if own.relative else partial(format_currency, prefix=CURRENCY_SYMBOLS[currency])
     projected = macro.attrs.get(PROJECTION_ATTR, {})
     in_range = filter_to_date_range(macro, DATE_COLUMN, own)
@@ -926,6 +965,21 @@ def _draw_balance(ax: Axes, macro: pd.DataFrame, own: PlotConfig, nation: Nation
         return None
     end_label = (lambda value: PROJECTION_LABEL_PREFIX + macro_format(value)) if projected else macro_format
     return _Drawn(nation, [line], [(line, end_label)], own, projected=projected, projection_drawn=bool(projected))
+
+
+def _draw_gap(ax: Axes, values: pd.Series, own: PlotConfig, nation: Nation) -> _Drawn | None:
+    """Market value over face value (batch 54.55), in percent of the face value at each quarter's end (``values``, ``market_value.market_over_face``): straight lines through its points, from Start or the first of them to the last or the End."""
+    label = compare_title(own.compare_measure)
+    # From its first quarter's first day, as the nations' charts warn of a quarter's figure: a Start inside it asks for nothing before it.
+    warn_series_coverage(own.start, {f"{nation.name}: debt at both values (BIS)": values.index[0].to_period("Q").start_time})
+    points = cut_to(values, own.start, own.end)
+    style = {"linewidth": MACRO_PLOT_STYLES["debt"]["linewidth"]} | SERIES_KINDS["market_over_face"].drawstyle
+    written = partial(signed_percent, places=1)
+    line = add_macro_line(
+        ax, pd.DataFrame({DATE_COLUMN: points.index, label: points.to_numpy()}), enabled=True, column=label, label=label, style=style,
+        value_format=written, strength=own.setting("projection-strength"), axis=YIELD_AXIS,
+    )
+    return None if line is None else _Drawn(nation, [line], [(line, written)], own)
 
 
 def _balance_axis_label(measure: str, config: PlotConfig, currency: str | None, by_date: str = "") -> str:
@@ -1016,7 +1070,7 @@ def _draw_count(ax: Axes, macro: pd.DataFrame, own: PlotConfig, nation: Nation) 
 def _fx_currencies(config: PlotConfig, reference: str) -> dict[str, Nation]:
     """The currencies the comparison's exchange rates are drawn for (batch 54.1): each ticked nation's once, in the nations' order, the reference's left out; each with the first nation ticked in it."""
     found: dict[str, Nation] = {}
-    for nation in config.nations_chosen:  # gold and silver among them, with --fx or without (54.38)
+    for nation in config.as_currencies:  # gold and silver among them (54.38), but under --no-treat-as-currency (56.1)
         if nation.currency != reference:
             found.setdefault(nation.currency, nation)
     return found

@@ -63,11 +63,12 @@ import pandas as pd
 
 from .baked import read_series
 from .bis_data import BIS_BAKED_SOURCE, bis_code, bis_policy_series
-from .config import CH_DEBT_COLUMN, CH_INTEREST_COLUMN, COMPONENT_LETTERS, DATE_COLUMN, GDP_COLUMN, SNB_NAMED, PlotConfig, component_column
+from .config import CH_DEBT_COLUMN, CH_INTEREST_COLUMN, CH_MARKET_DEBT_COLUMN, COMPONENT_LETTERS, DATE_COLUMN, GDP_COLUMN, SNB_NAMED, PlotConfig, component_column
 from .de_data import GENERAL_GOVERNMENT, SWISS_GEO, YIELD_HISTORY_ATTR, eurostat_series
 from .http import downloads_of, warn_once
 from .imf_data import IMF_BAKED_SOURCE, IMF_BALANCE_SHEET_FLOW, IMF_OUTLOOK_FLOW, imf_consumer_prices, imf_frame
 from .joins import ttm_sum
+from .market_value import with_market_value
 from .snb_data import FEED_CODE, MORTGAGES, PAYMENTS, POLICY_RATE, YIELDS, snb_series
 from .us_data import FRED_BAKED_SOURCE, fred_midyear_population, fred_quarter_ends, fred_rates
 
@@ -236,9 +237,12 @@ def fetch_consumer_prices() -> pd.Series:
 
 @downloads_of("FRED debt")
 def fetch_debt(config: PlotConfig) -> pd.DataFrame | None:
-    """Return general government's debt, in francs: at each year's end from 1990 to 2007, then at each quarter's (``DEBT_QUARTERS_FROM``), the BIS's on FRED; None, with a warning, if FRED fails with nothing baked."""
-    if not config.include_debt:
-        return None
+    """Return general government's debts chosen (``--aggregate:LIST``): at face value (``_face_value_debt``) and at market value (``market_value``, batch 54.55), both the BIS's."""
+    return with_market_value("ch", CH_MARKET_DEBT_COLUMN, config, _face_value_debt) if config.include_debt else None
+
+
+def _face_value_debt() -> pd.DataFrame | None:
+    """General government's debt, in francs: at each year's end from 1990 to 2007, then at each quarter's (``DEBT_QUARTERS_FROM``), the BIS's on FRED; None, with a warning, if FRED fails with nothing baked."""
     try:
         values = fred_quarter_ends(CH_DEBT_SERIES, _BILLION)
     except Exception as exc:

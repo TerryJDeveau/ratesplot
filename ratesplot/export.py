@@ -60,7 +60,7 @@ from matplotlib.text import Text
 
 from .axes import MULTIPLE_SCALE, NOTHING_LEFT, as_plain
 from .br_data import BANKS_GDP_TO
-from .config import BANXICO_NAMED, BR, BR_BANK_NAMED, BR_BANK_NAMED_ALONE, BR_TREASURY_NAMED, CH, CN, CN_LENDING_RATES, COMPARE_KEY, IN, IS, MASTER_SYMBOLS, METAL_NAMES, MX, PAYMENTS_BALANCE_LABELS, PAYMENTS_LABELS, PESO_RATE_ON_FRED_FROM, RIKSBANK_NAMED, SE, SNB_NAMED, STATICE_NAMED, ZA, ZA_TREASURY_NAMED, PlotConfig, compare_kind, nation_by_key, unit_words, with_compared_units
+from .config import BANXICO_NAMED, BR, BR_BANK_NAMED, BR_BANK_NAMED_ALONE, BR_TREASURY_NAMED, CH, CN, CN_LENDING_RATES, COMPARE_KEY, IN, IS, MASTER_SYMBOLS, METAL_NAMES, MX, PAYMENTS_BALANCE_LABELS, PAYMENTS_LABELS, PESO_RATE_ON_FRED_FROM, RIKSBANK_NAMED, SE, SNB_NAMED, STATICE_NAMED, US, ZA, ZA_TREASURY_NAMED, PlotConfig, compare_kind, nation_by_key, unit_words, with_compared_units
 from .version import version_text
 from .za_data import PRIME_ABOVE_POLICY, PRIME_WORKED_OUT_FROM, ZA_TREASURY_FROM
 
@@ -371,6 +371,11 @@ def _is_riksbanks(name: str, axis: str) -> bool:
     return axis == YIELD_AXIS and not name.startswith("Inflation") and "Mortgage" not in name
 
 
+def _is_dallas_feds(name: str, _axis: str) -> bool:
+    """Whether the U.S. curve ``name`` holds the Dallas Fed's figures: the debt with the federal part at market value (batch 54.55)."""
+    return "market value" in name
+
+
 # The sources a data file names in its second row where it holds their figures: the nation they are of, their words, whether a
 # curve of the nation's chart (its name and axis) is theirs, and the comparison's measures that are, by kind ("yield") or
 # name ("interest"). The Reserve Bank of India's terms let its figures be reproduced with acknowledgement (decision 264,
@@ -381,8 +386,10 @@ def _is_riksbanks(name: str, axis: str) -> bool:
 # (batch 14.3), the central bank's debt and GDP by its leave to reproduce its site, the source named. The Swiss National Bank's
 # figures may be used for non-commercial purposes, the source named (batch 14.3, ``snb_data``); the Riksbank's freely, the source
 # named, SWESTR's conditions stated (batch 14.3, ``se_data``, beside its files); Statistics Iceland's under CC BY 4.0, a sum of its
-# figures said to be one (batch 14.3, ``is_data``).
+# figures said to be one (batch 14.3, ``is_data``); the Dallas Fed's figures may be reproduced, the Bank credited (batch 54.55,
+# ``us_data``).
 _ACKNOWLEDGED: tuple[tuple[str, str, Callable[[str, str], bool], frozenset[str]], ...] = (
+    (US.key, "the Federal Reserve Bank of Dallas", _is_dallas_feds, frozenset({"market"})),
     (IN.key, "the Reserve Bank of India, as it published them", _is_reserve_bank_of_indias,
      frozenset({"yield", "spread", "policy", "mortgage", "interest"})),
     (CN.key, "China's Ministry of Finance", _is_chinas_ministrys, frozenset({"yield", "spread", "debt", "interest"})),

@@ -64,6 +64,9 @@ _COMPARISON_ALONE: dict[str, object] = {
 _NATIONS_TICKED: dict[str, object] = {
     name: field.default for name, field in PlotConfig.__dataclass_fields__.items() if name.startswith("show_")
 }
+# Whether the commodities count as currencies (56.1): it too reaches a chart through its currencies alone, and the comparison
+# where that is of the exchange rates.
+_AS_CURRENCIES: dict[str, object] = {"commodities_as_currencies": True}
 
 
 def basis(config: PlotConfig, key: str) -> tuple:
@@ -77,10 +80,11 @@ def basis(config: PlotConfig, key: str) -> tuple:
     nations ticked, and the master's by the comparison too.
     """
     if key == COMPARE_KEY:
-        return drawn_from(replace(config, settings=config.drawn_settings, **_DRAW_NOTHING))
+        return drawn_from(replace(config, settings=config.drawn_settings, **_DRAW_NOTHING, **({} if config.compares_rates else _AS_CURRENCIES)))
     own = config.for_nation(key)
     currencies = own.master_for(key), own.fx_reference(key) if own.fx else None
-    return replace(own, nation_settings=(), master_currency=None, settings=own.drawn_settings, **_DRAW_NOTHING, **_COMPARISON_ALONE, **_NATIONS_TICKED), *currencies
+    return replace(own, nation_settings=(), master_currency=None, settings=own.drawn_settings, **_DRAW_NOTHING, **_COMPARISON_ALONE, **_NATIONS_TICKED,
+                   **_AS_CURRENCIES), *currencies
 
 
 @dataclass(frozen=True)

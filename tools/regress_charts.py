@@ -921,13 +921,42 @@ CASES: dict[str, list[str]] = {
     # Batch 54.28: segments under a month, labelled with their own rise, the legend saying so.
     "cmp_fx_reg_short": ["--no-label", "--na:us,gb,jp", "--com:fx", "--reg", "-s:2026-01-02"],
     # Batch 54.37 (decision 253): Japan's and Australia's debt at face value and at market value, both from their first
-    # figure (Japan's March figures joined to the BIS's at 1997 Q4); market value alone, which Canada answers with its gross
-    # debt and a note; both as TTM changes of % of GDP; both per person at constant prices, with segments.
+    # figure (Japan's March figures joined to the BIS's at 1997 Q4); market value alone, Canada's too since batch
+    # 54.55 (its gross debt with a note before); both as TTM changes of % of GDP; both per person at constant prices, with segments.
     "jp_face_market": ["--na:jp", "--gdp", "--debt", "--yields:10y", "--jp:agg:gross,market", "-l", "-s:1980"],
     "au_face_market": ["--na:au", "--gdp", "--debt", "--interest", "--yields:10y", "--agg:gross,net,market", "-l", "-s:1988"],
     "jp_au_market": ["--no-label", "--na:ca,jp,au", "--debt", "--agg:market", "-s:1995"],
     "jp_market_r_ttm": ["--na:jp", "--debt", "--agg:gross,market", "-r", "--ttm", "-l", "-s:2000"],
     "jp_au_market_p_const": ["--no-label", "--na:jp,au", "--debt", "--agg:gross,market", "-p", "--constant", "--reg", "-s:1990"],
+    # Batch 54.55 (decision 294): debt at both values for the UK, with its net debt beside them in the slate the others' market
+    # value has, Germany, Canada, the U.S. (from before its face value begins) and Switzerland; as % of GDP; per person at
+    # constant prices, with segments; as TTM changes; in steps. Then the comparisons: at market value, a nation without one left
+    # off; as % of GDP; at constant prices; its shares of the total; and market over face value, against a base, as TTM changes.
+    "uk_face_net_market": ["--na:gb", "--gdp", "--debt", "--interest", "--yields:10y", "--agg:gross,net,market", "-l", "-s:1980"],
+    "de_face_market": ["--na:de", "--gdp", "--debt", "--yields:10y", "--agg:gross,market", "-l", "-s:1990"],
+    "ca_face_market": ["--na:ca", "--gdp", "--debt", "--interest", "--yields:10y", "--agg:gross,market", "-l", "-s:1985"],
+    "us_face_market": ["--na:us", "--gdp", "--debt", "--agg:gross,market", "-l", "-s:1940"],
+    "ch_face_market": ["--na:ch", "--debt", "--yields:10y", "--agg:gross,market", "-l", "-s:1988"],
+    "face_market_r": ["--no-label", "--na:ca,us,gb,de,ch", "--debt", "--agg:gross,market", "-r", "-s:1980"],
+    "face_market_p_const": ["--no-label", "--na:ca,us,gb,de", "--debt", "--agg:gross,market", "-p", "--constant", "--reg", "-s:1985"],
+    "face_market_ttm": ["--no-label", "--na:us,gb,fr,it", "--debt", "--agg:gross,market", "--ttm", "-s:1995"],
+    "market_steps": ["--no-label", "--na:gb,ch,no", "--debt", "--agg:market", "--no-daily", "-s:1985"],
+    "cmp_market": ["--na:ca,us,gb,de,jp,kr,ch,in", "--com:market", "-l", "-s:1985"],
+    "cmp_market_r": ["--na:ca,us,gb,de,jp", "--com:market", "--compare-relative", "-l", "-s:1990"],
+    "cmp_market_const": ["--na:ca,us,gb,de", "--com:market", "--compare-constant", "--reg", "-l", "-s:1995"],
+    "cmp_market_total": ["--no-label", "--na:us,gb,jp,ch", "--com:market", "--base-total", "-s:1995"],
+    "cmp_gap": ["--na:ca,us,gb,de,jp,kr,ch,in", "--com:gap", "-l", "-s:1985"],
+    "cmp_gap_all": ["--na:ca,us,gb,de,fr,pt,it,es,nl,jp,au,fi,ie,dk,no,ch,se", "--com:gap", "-l", "-s:2000"],
+    "cmp_gap_base": ["--na:ca,gb,de", "--com:gap", "--base:us", "-l", "-s:2000"],
+    "cmp_gap_ttm": ["--no-label", "--na:us,gb,de", "--com:gap", "--ttm", "-s:2000"],
+    # 56.1: the commodities named by --commodities, their charts without --fx, and counted as currencies or not, on the other's
+    # chart and among the exchange rates compared, one of them the base.
+    "commodities": ["--na:ca,us", "--comm:gold,silver", "-l", "-s:2000"],
+    "commodities_debt": ["--na:us", "--comm:gold", "--debt", "--reg", "-l", "-s:1970"],
+    "commodities_alone": ["--no-label", "--comm:gold,silver", "--no-treat", "-s:2015"],
+    "commodities_no_treat": ["--na:ca,us", "--comm:gold,silver", "--fx", "--no-treat", "-l", "-s:2000"],
+    "cmp_commodities_no_treat": ["--na:ca,us,gb", "--comm:gold,silver", "--com:fx", "--no-treat", "-l", "-s:2010"],
+    "cmp_commodities_no_treat_base": ["--na:ca,us,gb", "--comm:gold,silver", "--com:fx", "--base:gold", "--no-treat", "-l", "-s:2010"],
     # 54.13 and 54.14 (10.0): gold and silver. Each metal's chart, today's years and from 1792; its own limits; as TTM
     # changes; alone, in U.S. dollars; as the master at the End's price and at each date's, one with the rates drawn in it;
     # as the base compared, as quoted and as TTM changes; among the currencies compared; and named without --fx, not drawn.

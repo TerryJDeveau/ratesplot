@@ -516,7 +516,7 @@ CASES: list[list[str]] = [
     # Decision 220: each nation's ISO three-letter code, and "usa", the U.S.' sign on cars in international traffic;
     # a one-letter sign (Germany's D) is no code.
     ["--nations:usa,can,gbr"], ["--can:top:20t"], ["--gbr:top:20t"], ["--nations:d"], ["--base:gbr", "--com"],
-    # 54.13 and 54.14 (10.0): gold and silver, by code and by name; not drawn without --fx; their own limits, plain
+    # 54.13 and 54.14 (10.0): gold and silver, by code and by name; drawn without --fx too since 56.1; their own limits, plain
     # numbers; as the master and as the base; what is refused.
     ["--na:ca,xau", "--fx"], ["--na:gold,silver", "--fx"], ["--na:ca,us,xag", "--debt"], ["--na:xau"],
     ["--na:ca,us,xau", "--fx", "--xau:top:5000", "--gold:bottom:1k"], ["--na:us,xau", "--fx", "--xau:max:5"], ["--na:us,xau", "--fx", "--xau:top:USD5000"],
@@ -549,6 +549,12 @@ CASES: list[list[str]] = [
     ["--agg:market"], ["--jp:agg:market"], ["--jpn:aggregate:gross,market"], ["--aus:agg:market,gross"], ["--agg:market,net,gross"],
     ["--jp:agg:net"], ["--uk:agg:market"], ["--cdn:agg:market"], ["--agg:mark"], ["--na:jp", "--agg:market", "--d:f"],
     ["--na:jp,au", "--jp:agg:market", "--no-debt"],
+    # Batch 54.55: fifteen nations' more, the UK's three; the two comparisons, a leading part of each name, and those that still
+    # mean what they meant before them (m, g, d).
+    ["--uk:agg:gross,net,market"], ["--na:gb,de,ch", "--agg:gross,market"], ["--us:agg:gross,market", "-r"], ["--swe:agg:market"], ["--ch:agg:market", "--ch:d:f"], ["--na:nz", "--agg:market"],
+    ["--na:is", "--is:agg:market"], ["--na:eu", "--eu:agg:market"], ["--com:market"], ["--com:mar"], ["--com:ma"], ["--com:m"], ["--com:gap"], ["--com:ga"], ["--com:g"],
+    ["--com:market,gap"], ["--com:market", "--compare-relative"], ["--com:market", "--base-total"], ["--com:gap", "--base-total"], ["--com:gap", "-r"], ["--com:gap", "--base:gb"], ["--com:gap", "--ttm"],
+    ["--com:gap", "--compare-relative"], ["--com:gap", "--reg"],
     # 54.38: gold and silver compared without --fx, with it, and with a metal the base.
     ["--na:ca,us,xau", "--com:fx"], ["--na:ca,us,xau,xag", "--com:fx", "--fx"], ["--na:us,xau,xag", "--com:fx", "--base:gold"],
     # Batch 14.3, decision 260: South Korea: --nations:kr (or kor, or rok), each its prefix too; its two levels (f and m)
@@ -720,6 +726,13 @@ CASES: list[list[str]] = [
     ["--na:us,eu", "--com:debt"], ["--na:us,eu", "--com:policy"], ["--na:us,eu", "--com:t10"], ["--na:us,eu", "--com:policy", "--base:eu"], ["--na:us,eu", "--com:mortgage"], ["--na:us,eu", "--com", "--base:eu"], ["--na:us,eu", "--com", "--base:eu27"], ["--na:us,de,eu", "--com:gdp", "--base-total"],
     ["--na:us,eu", "--com:gdp", "--base-total"], ["--na:us,eu", "--master:eur"], ["--na:us,eu", "--master:eu"], ["--european-union"], ["--eur"], ["--european-union:max:4"],
     ["--na:ch", "--ch:top:CHF50%", "-r"], ["--na:ch", "--ch:top:USD1t"], ["--switzerland"], ["--swit"], ["--sw"], ["--switzerland:max:4"],
+    # 56.1 (11.0): the commodities by name and by code, alone and with nations; drawn without --fx; what is no commodity, or none;
+    # their names as options of their own refused; "Also treat as currency" off, by its shortest spelling and not by a shorter one.
+    ["--commodities:gold"], ["--comm:gold,silver"], ["--comm:xag,XAU"], ["--na:ca", "--comm:gold"], ["--C", "--comm:silver", "--fx"], ["--na:ca,us,gb", "--comm:gold"],
+    ["--na:ca,xau", "--comm:xag"], ["--com:gold"], ["--comm:wheat"], ["--comm:ca"], ["--comm:"], ["--commodities"], ["--no-comm:gold"], ["--gold"], ["--silver"], ["--xau"],
+    ["--no-treat-as-currency"], ["--comm:gold,silver", "--no-tre"], ["--comm:gold,silver", "--treat"], ["--no-tr"], ["--treat:gold"], ["--na:ca,us", "--comm:gold,silver", "--fx", "--no-treat"],
+    ["--na:ca,us", "--comm:gold,silver", "--com:fx", "--no-treat"], ["--na:ca,us", "--comm:gold", "--com:fx", "--base:gold", "--no-treat"], ["--na:ca,us", "--comm:gold", "--debt", "--master:gold", "--no-treat"],
+    ["--comm:gold", "--xau:top:5000", "--reg:2"], ["--comm:gold", "--no-yield"], ["--comm:gold", "--com:debt"],
 ]
 
 
