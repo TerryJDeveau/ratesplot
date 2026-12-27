@@ -13,7 +13,8 @@ The rise is the nation's own index's, the one --inflation and --cpi draw, not se
 * none before the index begins (the U.S. 1913-01, Canada 1914-01, the UK 1914-07 …), whose yields may be older;
 * the index is read to its last published month whatever the chart's End: a chart ending in 2005 draws what did follow;
 * a term not yet over is counted in two parts: its months so far as measured, its years still to come at the inflation
-  target in force today (``targets.target_today``). A yield of a month not yet published has every year to come, so it
+  target in force today (``targets.target_today``), and from the day its bank has set the next one, at that (Hungary's 2.5 % from
+  2028, ``targets.targets_to_come``). A yield of a month not yet published has every year to come, so it
   is the yield less the target. Without a target (NaN: China's, decision 271) such a term has no rise, and the line ends
   with the last term that is over;
 * over the months to come the index keeps its usual seasonal swing (``_usual_swing``). Compared with another month of
@@ -25,6 +26,8 @@ The rise is the nation's own index's, the one --inflation and --cpi draw, not se
 """
 
 from __future__ import annotations
+
+from collections.abc import Callable
 
 import numpy as np
 import pandas as pd
@@ -52,12 +55,12 @@ def _usual_swing(logs: np.ndarray) -> np.ndarray:
     return np.cumsum((changes - changes.mean(axis=1, keepdims=True)).mean(axis=0))
 
 
-def yearly_rise_after(index: pd.Series, dates: pd.DatetimeIndex, years: int, target: float) -> np.ndarray:
+def yearly_rise_after(index: pd.Series, dates: pd.DatetimeIndex, years: int, target: float | Callable[[pd.DatetimeIndex], np.ndarray]) -> np.ndarray:
     """Return, for each of ``dates``, the average yearly rise of the consumer price ``index`` over the ``years`` after its month, in percent.
 
     ``index``: monthly, each month dated by its first day. Compounded. The
-    months after the index's last rise at ``target`` percent a year, with its
-    usual seasonal swing. NaN before its first month, and with ``target`` NaN for a term not over at its last.
+    months after the index's last rise at ``target`` percent a year, or where it is to change at what it gives on each month's first day, with the
+    index's usual seasonal swing. NaN before its first month, and with ``target`` NaN for a term not over at its last.
     """
     rises = np.full(len(dates), np.nan)
     if index.empty or not len(dates):
@@ -67,7 +70,12 @@ def yearly_rise_after(index: pd.Series, dates: pd.DatetimeIndex, years: int, tar
     at = _month_numbers(dates)
     ahead = np.arange(1, max(int(at.max()) + 12 * years - last, 0) + 1)  # months after the last published
     known = monthly.to_numpy()
-    to_come = known[-1] + ahead * np.log1p(target / 100.0) / 12 + _usual_swing(known)[(ahead - 1) % 12]
+    if callable(target):
+        months = pd.date_range(monthly.index[-1], periods=len(ahead) + 1, freq="MS")[1:]
+        risen = np.cumsum(np.log1p(target(months) / 100.0)) / 12
+    else:
+        risen = ahead * np.log1p(target / 100.0) / 12
+    to_come = known[-1] + risen + _usual_swing(known)[(ahead - 1) % 12]
     logs = np.concatenate([known, to_come])
     inside = at >= first
     begins = at[inside] - first

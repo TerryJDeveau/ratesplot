@@ -1426,10 +1426,11 @@ LESS_LATER_STYLE = {"linestyle": (0, (5, 1.3, 1, 1.3, 1, 1.3))}
 YEARS_TO_COME_STYLE = {"linestyle": (0, (1, 1.2))}
 
 
-def years_to_come_label(target: float, area: str = "") -> str:
-    """The grey legend entry's words for a yield less later inflation where some of its term's years are still to come: "Years to come at the 2% target", or "... at the euro area's 2% target" where it is an ``area``'s (``Nation.rates_area``)."""
+def years_to_come_label(target: str, area: str = "") -> str:
+    """The grey legend entry's words for a yield less later inflation where some of its term's years are still to come: "Years to come at the 2% target", "... at the 3% target, 2.5% from 2028" where its bank has set the next one (``targets.target_words``), or "... at the euro area's 2% target" where it is an ``area``'s (``Nation.rates_area``)."""
     whose = f"{area}'s " if area else ""
-    return f"Years to come at the {whose}{target:g}% target"
+    now, comma, then = target.partition(", ")
+    return f"Years to come at the {whose}{now} target{comma}{then}"
 
 
 # The left axis's label (PlotConfig.left_axis_label): with the yields drawn,

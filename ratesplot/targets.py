@@ -23,6 +23,7 @@ codes ``config.LESS_LATER_TERMS``, for every nation and each nominal term of 5 t
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
+from functools import partial
 
 import numpy as np
 import pandas as pd
@@ -44,7 +45,7 @@ from .later_inflation import first_to_come, yearly_rise_after
 from .prices import consumer_prices
 
 # On a nation's yields with a yield less later inflation (batch 51.6): the target its years to come are taken at, and
-# each such column's first day whose term is not yet over, ``(2.0, {"10-Year Yield Less Later Inflation": 2016-11-01})``.
+# each such column's first day whose term is not yet over, ``("2%", {"10-Year Yield Less Later Inflation": 2016-11-01})``.
 YEARS_TO_COME_ATTR = "years_to_come"
 
 
@@ -310,8 +311,22 @@ def target_on(key: str, dates: pd.DatetimeIndex | pd.Series) -> np.ndarray:
 
 
 def target_today(key: str) -> float:
-    """The target of nation ``key``'s central bank in force now, in percent: its last; NaN where it has none (China's, decision 271)."""
-    return TARGETS[key].knots[-1][1] if key in TARGETS else float("nan")
+    """The target of nation ``key``'s central bank in force now, in percent; NaN where it has none (China's, decision 271)."""
+    return float(target_on(key, pd.DatetimeIndex([pd.Timestamp.today().normalize()]))[0])
+
+
+def targets_to_come(key: str) -> tuple[tuple[pd.Timestamp, float], ...]:
+    """The targets nation ``key``'s central bank has set for after today, each with its first day (Hungary's 2.5% from 2028-01-01); none for the others."""
+    now, today, changes = target_today(key), pd.Timestamp.today().normalize(), []
+    for day, value in TARGETS[key].knots if key in TARGETS else ():
+        if pd.Timestamp(day) > today and value != (changes[-1][1] if changes else now):
+            changes.append((pd.Timestamp(day), value))
+    return tuple(changes)
+
+
+def target_words(key: str) -> str:
+    """The target a yield less later inflation takes nation ``key``'s years to come at, as the legend and the read-out say it: "2%", or "3%, 2.5% from 2028" where its bank has set the next one."""
+    return ", ".join([f"{target_today(key):g}%", *(f"{value:g}% from {day:%Y}" for day, value in targets_to_come(key))])
 
 
 def offers(key: str, term: str, compared: bool = False) -> bool:
@@ -410,7 +425,7 @@ def with_made_up_rates(yields: pd.DataFrame, key: str, config: PlotConfig) -> pd
             less = target_on(key, dates)
         else:
             years = int(term[1:])
-            less = yearly_rise_after(index, dates, years, target)
+            less = yearly_rise_after(index, dates, years, partial(target_on, key) if targets_to_come(key) else target)
             if not np.isnan(target):
                 to_come[column] = first_to_come(index, years)
         frame[column] = frame[nominal].to_numpy(dtype=float) - less
@@ -419,7 +434,7 @@ def with_made_up_rates(yields: pd.DataFrame, key: str, config: PlotConfig) -> pd
     if YIELD_HISTORY_ATTR in frame.attrs:
         frame.attrs[YIELD_HISTORY_ATTR] = history
     if to_come:
-        frame.attrs[YEARS_TO_COME_ATTR] = (target, to_come)
+        frame.attrs[YEARS_TO_COME_ATTR] = (target_words(key), to_come)
     return frame.drop(columns=[column for column in for_these_alone if column in frame.columns])
 
 

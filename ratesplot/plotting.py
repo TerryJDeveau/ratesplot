@@ -550,10 +550,10 @@ def _apart_to_come(values: pd.Series, first: pd.Timestamp, *, steps: bool) -> li
     return [(before, False), (after, True)]
 
 
-def _years_to_come_reading(value: float, *, target: float, area: str = "") -> str:
-    """How the read-out writes a yield less later inflation where some of its term's years are still to come: "1.78% (years to come at 2%)", or "(years to come at the euro area's 2%)" where the target is an ``area``'s (``Nation.rates_area``)."""
+def _years_to_come_reading(value: float, *, target: str, area: str = "") -> str:
+    """How the read-out writes a yield less later inflation where some of its term's years are still to come: "1.78% (years to come at 2%)", "2.41% (years to come at 3%, 2.5% from 2028)", or "(years to come at the euro area's 2%)" where the target is an ``area``'s (``Nation.rates_area``)."""
     whose = f"the {area}'s " if area else ""
-    return f"{format_yield(value)} (years to come at {whose}{target:g}%)"
+    return f"{format_yield(value)} (years to come at {whose}{target})"
 
 
 def _broken_at_gaps(series: pd.Series) -> pd.Series:
