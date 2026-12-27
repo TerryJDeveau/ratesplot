@@ -1830,37 +1830,73 @@ def check_metals(check: Check) -> None:
     at.run()
     at.checkbox(key="flag:fx").uncheck()
     at.run()
-    check("the exchange rates off: its box greyed, still ticked; its tab greyed, the United States in front", not at.exception and at.checkbox(key="flag:gold").disabled
-          and at.checkbox(key="flag:gold").value and titles() == ["Canada", "United States", ":gray[*Gold*]"] and at.session_state["tab"] == "United States",
+    check("the exchange rates off (56.1): its box live, its tab as it was and in front, its section and its Top with it", not at.exception and not at.checkbox(key="flag:gold").disabled
+          and titles() == ["Canada", "United States", "*Gold*"] and at.session_state["tab"] == "*Gold*" and heads()[-1] == "*Gold* only" and at.text_input(key="value:xau:top").value == "5000",
           (at.exception, titles(), at.session_state["tab"]))
     ounces = at.session_state[web._DRAWING].figures["us"].axes[1].get_ylabel()
-    check("the master still gold, its section put away", "Troy Ounces" in ounces and heads() == ["Canada only", "United States only"] and "--master:XAU" in address(at), (ounces, heads()))
-    at.checkbox(key="flag:fx").check()
-    at.run()
-    check("on again: its tab and its Top as they were", titles()[-1] == "*Gold*" and at.text_input(key="value:xau:top").value == "5000", titles())
+    check("the master still gold", "Troy Ounces" in ounces and "--master:XAU" in address(at), ounces)
     for name in ("cdn", "us"):
         at.checkbox(key=f"flag:{name}").uncheck()
         at.run()
-    at.checkbox(key="flag:fx").uncheck()
+    at.checkbox(key="flag:gold").uncheck()
     at.run()
-    check("gold alone: the exchange rates cannot be unticked", at.checkbox(key="flag:fx").value and titles() == ["*Gold*"], titles())
+    check("gold alone cannot be unticked", at.checkbox(key="flag:gold").value and titles() == ["*Gold*"] and any(each.value == frontend.NONE_LEFT for each in at.info), (titles(), [each.value for each in at.info]))
     at = new_page("--na:ca,us --com:debt --base -s:2015 --e:2026-09-01")
     bases = [at.checkbox(key=f"choice:base-nation:{code}") for code in ("xau", "xag", "us")]
-    check("under Base nation, greyed while debt is compared", [(box.label, box.disabled) for box in bases]
+    check("as bases, greyed while debt is compared", [(box.label, box.disabled) for box in bases]
           == [("*Gold* (troy oz)", True), ("*Silver* (troy oz)", True), ("United States", False)], [(box.label, box.disabled) for box in bases])
     at = new_page("--na:ca,us --com:fx --base:gold -s:2015 --e:2026-09-01")
     title = export.as_plain(at.session_state[web._DRAWING].figures["compare"]._suptitle.get_text())
     check("gold the base from the address", title == "CAD & USD per Troy Ounce of Gold" and not at.checkbox(key="choice:base-nation:xag").disabled, title)
     # 54.38 (Terry, 2026-12-23): the exchange rates compared, the nations' own off.
-    greyed_now = {}
-    for compared in ("debt", "fx"):
-        at = new_page(f"--na:ca,us --debt --com:{compared} -s:2015 --e:2026-09-01")
-        greyed_now[compared] = [at.checkbox(key=f"flag:{name}").disabled for name in ("gold", "silver")]
-    check("the boxes greyed while debt is compared, live while the exchange rates are", greyed_now == {"debt": [True, True], "fx": [False, False]}, greyed_now)
+    at = new_page("--na:ca,us --debt --com:fx -s:2015 --e:2026-09-01")
     at.checkbox(key="flag:gold").check()
     at.run()
-    check("gold ticked: a curve among those compared, its own tab greyed", not at.exception and curves("compare") == ["CAD per USD", "oz Gold per USD"]
-          and ":gray[*Gold*]" in titles() and "--fx" not in address(at), (curves("compare"), titles(), address(at)))
+    check("gold ticked: a curve among those compared, and its own tab", not at.exception and curves("compare") == ["CAD per USD", "oz Gold per USD"]
+          and "*Gold*" in titles() and "--fx" not in address(at), (curves("compare"), titles(), address(at)))
+
+
+def check_commodities(check: Check) -> None:
+    """56.1 (11.0): the two blocks of commodities as the window's: titled, after the nations'; "Also treat as currency", ticked, greyed with nothing to leave out; the bases' one choice with Base nation's; the address."""
+    at = new_page("--na:ca,us --com:fx -s:2015 --e:2026-09-01")
+    check("no exception", not at.exception, at.exception)
+
+    def curves(key: str) -> list[str]:
+        figure = at.session_state[web._DRAWING].figures[key]
+        return [export.series_of(line)[0] for axes in figure.axes for line in axes.get_lines() if export.series_of(line)]
+
+    def blocks() -> list[str]:
+        return [head.value for head in at.sidebar.subheader]
+
+    treat = lambda: at.checkbox(key="flag:treat-as-currency")
+    at.session_state["tab"] = "Canada"
+    at.run()
+    check("on a nation's tab, one block Commodities, after Country selection", blocks()[:2] == ["Country selection", "Commodities"] and blocks().count("Commodities") == 1, blocks())
+    check("its tick box, ticked, greyed with no metal ticked, saying why", (treat().label, treat().value, treat().disabled) == ("Also treat as currency", True, True)
+          and "Greyed because no commodity is ticked." in treat().help, treat().help)
+    at.session_state["tab"] = "Compare"
+    at.run()
+    check("on the tab Compare, another for the bases", blocks()[:4] == ["Country selection", "Commodities", "Comparison chart", "Commodities"], blocks())
+    order = [box.key for box in at.sidebar.checkbox]
+    check("its boxes after the nations' of Base nation", order.index("choice:base-nation:xau") > max(index for index, key in enumerate(order) if key.startswith("choice:base-nation:") and key[-3:] not in ("xau", "xag")))
+    silver = at.checkbox(key="choice:base-nation:xag")
+    check("greyed until Base nation is ticked, the last one's tip saying so", silver.disabled and "Greyed because “Base nation” is unticked." in silver.help, silver.help)
+    at.checkbox(key="flag:gold").check()
+    at.run()
+    check("gold ticked: live, a curve among the rates compared, its own chart without the exchange rates", not treat().disabled and curves("compare") == ["CAD per USD", "oz Gold per USD"]
+          and curves("xau") == ["CAD per oz Gold", "USD per oz Gold"], (curves("compare"), curves("xau")))
+    treat().uncheck()
+    at.run()
+    check("unticked: off the comparison; in the address, gold by name", curves("compare") == ["CAD per USD"] and "--no-treat-as-currency" in address(at) and "--commodities:gold" in address(at),
+          (curves("compare"), address(at)))
+    at.checkbox(key="flag:base").check()
+    at.run()
+    at.checkbox(key="choice:base-nation:xau").check()
+    at.run()
+    ticked = [key for key in order if key.startswith("choice:base-nation:") and at.checkbox(key=key).value]
+    check("gold the base: the United States' tick off, one choice", ticked == ["choice:base-nation:xau"] and curves("compare") == ["CAD per oz Gold", "USD per oz Gold"], (ticked, curves("compare")))
+    at = new_page("--na:ca,xau,xag -s:2015 --e:2026-09-01")
+    check("a link from before 11.0 read as it was", curves("xau") == ["CAD per oz Gold", "oz Silver per oz Gold"] and not treat().disabled and treat().value, curves("xau"))
 
 
 def check_batch5441(check: Check) -> None:
@@ -4401,7 +4437,7 @@ PAGE_CHECKS = (
     check_batch135, check_batch133, check_batch35, check_front_first, check_wait_colour, check_batch37, check_batch38, check_batch262,
     check_batch263, check_batch512, check_batch473, check_batch46, check_batch141, check_batch142, check_batch503,
     check_batch52, check_batch514, check_batch516, check_refused_feed, check_batch541, check_batch545, check_batch545b,
-    check_batch543, check_batch546, check_batch5417, check_batch5437, check_batch5455, check_batch5441, check_metals, check_real_fx, check_china, check_mexico, check_south_africa, check_brazil, check_switzerland, check_sweden, check_new_zealand, check_iceland, check_european_union, check_settings,
+    check_batch543, check_batch546, check_batch5417, check_batch5437, check_batch5455, check_batch5441, check_metals, check_commodities, check_real_fx, check_china, check_mexico, check_south_africa, check_brazil, check_switzerland, check_sweden, check_new_zealand, check_iceland, check_european_union, check_settings,
 )
 
 
