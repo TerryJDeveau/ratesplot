@@ -117,7 +117,7 @@ import pandas as pd  # noqa: E402
 
 import synthetic_sources  # noqa: E402
 import temp_folders  # noqa: E402
-from ratesplot import banxico_data, baked, cdn_data, cli, cn_data, config, de_data, http, in_data, latest, mx_data, plotting, rates, se_data, snb_data, tesouro_data, us_data, wait  # noqa: E402
+from ratesplot import banxico_data, baked, cdn_data, cli, cn_data, config, de_data, http, in_data, is_data, latest, mx_data, plotting, rates, se_data, snb_data, tesouro_data, us_data, wait  # noqa: E402
 
 RESULTS: list[bool] = []
 API_TEST_KEY = "test-key-5420"
@@ -806,6 +806,7 @@ def check_newest_bake(server: Server) -> None:
         ("snb", snb_data.FEED_CODE): (lambda: snb_data.snb_series(snb_data.FEED_CODE), pd.Timedelta(days=2)),
         ("snb", "zikrepro.M.10"): (lambda: snb_data.snb_series("zikrepro.M.10"), pd.Timedelta(days=95)),
         ("riksbank", "SEGVB10YC"): (lambda: se_data.riksbank_series("SEGVB10YC"), pd.Timedelta(days=2)),
+        ("statice", "THJ05181.DEBT"): (lambda: is_data._statice_debt("THJ05181.DEBT"), pd.Timedelta(days=430)),  # fourteen months and a little
     }
     kept = baked.DATA_FOLDER
 
@@ -830,9 +831,9 @@ def check_newest_bake(server: Server) -> None:
                 check(f"{source} {code}: the daily job's newer bake from GitHub, one request, named so in the log",
                       values.equals(later) and server.asked == {"bake": 1} and "daily copy of" in said and "Warning" not in said, (dict(server.asked), said))
                 values, said = drawn(read, own.index[-1])
-                aside = [line for line in said.splitlines() if " are from Sveriges Riksbank." not in line]  # named wherever its figures are drawn (14.3)
+                aside = [line for line in said.splitlines() if " are from Sveriges Riksbank." not in line and "worked out from Statistics Iceland's figures" not in line]  # named wherever their figures are drawn (14.3)
                 check("... a chart that ends by the bake's last value: its own file, nothing asked", values.equals(own) and not server.asked and not aside, (dict(server.asked), said))
-                fresh = own.set_axis(own.index + pd.Timedelta(days=5 if behind.days > 90 else 1))  # three months are 89 to 92 days
+                fresh = own.set_axis(own.index + pd.Timedelta(days=20 if behind.days > 400 else 5 if behind.days > 90 else 1))  # three months are 89 to 92 days
                 baked.write_series(baked.data_file(source, code), fresh.rename_axis("DATE"), "a little younger")
                 baked.forget_read_files()
                 values, said = drawn(read)
@@ -1211,6 +1212,37 @@ def check_south_africa_together() -> None:
     check("... of FRED only what still comes out", of_fred == {"IRLTLT01ZAM156N", "QZAGANXDCA", "POPTOTZAA647NWDB", "DEXSFUS"}, sorted(of_fred))
 
 
+def check_statice_left_alone() -> None:
+    """Statistics Iceland's tables are asked by the bake alone (batch 14.3): it answers 429 to requests close together."""
+    _left_alone("Statistics Iceland", {"statice_post", "STATICE_SESSION", "STATICE_TABLE_URL", "statice_download"}, {"config.py", "http.py", "is_data.py"},
+                ("hagstofa.is", "statice.is"), "is", ["--no-gui", "--na:is", "-s:1980", "--y:5,r10,t5,i5", "--policy:target,market", "--inflation", "--cpi", "--debt", "--gdp", "--interest", "--pay", "-p"], "--debt:fm",
+                ("statice",), "Statistics Iceland is not asked", ("Statistics Iceland's debt", "debt (level f)", "debt (level m)"))
+
+
+def check_iceland_together() -> None:
+    """Batch 14.3: Iceland's whole chart asks Eurostat its GDP, interest and balance of payments, the IMF its real yield alone, the BIS its two series, FRED its overnight rate and population; its stopped 5-year, the years before Eurostat's and Statistics Iceland's debt, read from their bakes, nothing; its levels Eurostat's interest alone."""
+    def asked_for(*line: str) -> tuple[list[str], list[str], list[str], set[str], list[str]]:
+        asked: list[tuple] = []
+        kept = http._cached
+        try:
+            held: dict[tuple, object] = {}
+            http._cached = lambda key, download: held[key] if key in held else held.setdefault(key, (asked.append(key), synthetic_sources.synth(key))[1])
+            with contextlib.redirect_stdout(io.StringIO()):
+                plotting.prepare_is(plotting.chart_config(plotting.resolve_start(cli.parse_args(["--no-gui", "--na:is", "-s:1970", "--e:2026-09-01", *line])), "is"))
+        finally:
+            http._cached = kept
+        of = lambda host: [str(key[1]) for key in asked if host in str(key[1])]  # noqa: E731
+        return (sorted(url.rsplit("/", 1)[1] for url in of("ec.europa.eu")), of("api.imf.org"), sorted(url.split("/data/")[1].split("/all")[0] for url in of("stats.bis.org")), {str(key[1]) for key in asked if key[0] == "fred"},
+                [str(key[1]) for key in asked if key[0] != "fred" and not any(host in str(key[1]) for host in ("ec.europa.eu", "api.imf.org", "stats.bis.org", "raw.githubusercontent.com"))])
+
+    eurostat, of_imf, of_bis, of_fred, others = asked_for("--y:5,r10,t5,i5", "--policy:target,market", "--inflation", "--cpi", "--debt", "--gdp", "--interest", "--pay", "-p")
+    check("Iceland's whole chart: Eurostat its three datasets once, the IMF its real yield alone", eurostat == ["bop_c6_q", "gov_10q_ggnfa", "namq_10_gdp"] and len(of_imf) == 1 and "MFS_IR/ISL.S13BOND_RT_PT_A_PT.M" in of_imf[0], (eurostat, of_imf))
+    check("... the BIS its policy rate and its prices, of FRED its overnight rate and population, and no other host", of_bis == ["WS_CBPOL/D.IS", "WS_LONG_CPI/M.IS.628"] and of_fred == {"IRSTCI01ISM156N", "POPTOTISA647NWDB"} and not others,
+          (of_bis, sorted(of_fred), others))
+    eurostat, of_imf, of_bis, of_fred, others = asked_for("--no-yield", "--d:fm", "--interest")
+    check("... its two levels: their interest, one request", eurostat == ["gov_10q_ggnfa"] and not (of_imf or of_bis or of_fred or others), (eurostat, of_imf, of_bis, sorted(of_fred), others))
+
+
 def check_new_zealand_together() -> None:
     """Batch 14.3: New Zealand's whole chart asks the IMF once a dataflow, its two rates in one request and its interest by sector in one, the BIS once, FRED its four; GDP's years before 1988, read from their bake, nothing; its levels the IMF's two dataflows; and nothing of a New Zealand host."""
     def asked_for(*line: str) -> tuple[list[str], list[str], set[str], list[str]]:
@@ -1356,7 +1388,7 @@ def main() -> int:
         "left": lambda: check_left_behind(server), "held": lambda: check_held(server),
         "rbi": check_rbi_left_alone, "mofcn": check_mofcn_left_alone, "tesouro": check_tesouro_left_alone, "south_africa": check_south_africa_together,
         "first_bytes": lambda: check_first_bytes(server), "brazil": check_brazil_together, "snb": check_snb_left_alone, "switzerland": check_switzerland_together,
-        "riksbank": check_riksbank_left_alone, "sweden": check_sweden_together, "new_zealand": check_new_zealand_together,
+        "riksbank": check_riksbank_left_alone, "sweden": check_sweden_together, "new_zealand": check_new_zealand_together, "statice": check_statice_left_alone, "iceland": check_iceland_together,
     }
     asked_for = next((each.split("=", 1)[1].split(",") for each in sys.argv[1:] if each.startswith("--only=")), list(groups))
     for name in asked_for:
