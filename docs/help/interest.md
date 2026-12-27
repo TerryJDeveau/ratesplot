@@ -102,6 +102,14 @@ General government's, "TTM Interest Payable", by fiscal year, each year's sum dr
 - **⚠ From 2001 to 2007: worked out by the program**, central government's and local government's figures, the same source's, added up. The IMF's own figure for the whole is exactly that sum in all 17 years since 2009.
 - **⚠ 2008 is missing**, local government having no figure that year, so the line runs straight from 2007 to 2009.
 
+## Iceland
+
+General government's, "TTM Interest Payable", Eurostat's: IKr232.0 billion in the year to 2026-Q2, 4.5 % of GDP; 12.2 % of GDP at its highest, in the year to 2010-Q3.
+
+- **From the end of 2002: four quarters added up** ([gov_10q_ggnfa](https://ec.europa.eu/eurostat/databrowser/view/gov_10q_ggnfa/default/table?lang=en)), not seasonally adjusted, in krónur.
+- **1998 to 2001: Eurostat's years** ([gov_10a_main](https://ec.europa.eu/eurostat/databrowser/view/gov_10a_main/default/table?lang=en)), which the quarters add up to exactly from 2002 on.
+- **⚠ It doubles in 1999**, from IKr24 billion to 50, as the debt does, when the Housing Financing Fund began to be counted. 2001's IKr74.6 billion, between 48.9 and 48.1, is as Eurostat gives it.
+
 ## How the program keeps these figures
 
 Each source's figures are kept in the program as the source published them. A job on GitHub asks every live source each day and adds the new figures; a revision of older ones waits for review before it is taken. When a chart is drawn, the program takes only the newest figures from each source and draws the older ones from what it holds: those from 24 months before the last figure it holds where the source revises its figures (GDP, debt, interest, population and the mortgage rates from surveys), from two months before where it doesn't (the yields, and the rates that are set or traded). If a source doesn't answer, the chart is drawn from what the program holds, with a warning naming the source and its last date. Statistics Canada is checked once a day: on a day it doesn't answer, it is asked nothing more until the next day in Ottawa, and where another source publishes the same figures (the consumer price index at the Bank of Canada, GDP in the IMF's copy at FRED, interest, consolidated and federal, at the IMF itself), that source's newer figures follow Statistics Canada's last, and the warning names them. The sources that have stopped (Statistics Canada's old tables, Historical Statistics of Canada, the Bank of Canada's historical tables, the Bank of England's dataset, and the series the Federal Reserve, the Bundesbank and the ECB no longer update) are kept as they were last published, and asked nothing.

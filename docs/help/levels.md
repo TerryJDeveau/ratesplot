@@ -1,6 +1,6 @@
 # Debt and interest by level of government
 
-With a level ticked in a nation's panel, its chart draws [debt](?help=debt) and [interest](?help=interest) for each level ticked instead of the nation's total, each level a line of its own. None ticked draws the totals. The levels each nation offers are its own: Canada's federal, provincial, municipal and non-federal (provincial and municipal together); the U.S.' federal, state, local, and state and local together; the UK's central and local; Germany's federal, Länder, local, and Länder and local together; Spain's central, regional (its autonomous communities), local, and regional and local together; France's, Portugal's, Italy's, the Netherlands', Finland's, Ireland's, Denmark's, Norway's, Sweden's, New Zealand's and South Korea's central and local; Japan's central and local, its debt alone (the Bank of Japan's flow of funds; no interest is drawn for Japan). India's central (the Centre) and state; China's central and local; Mexico's and Brazil's federal, and state and municipal together; Switzerland's federal, cantonal, municipal, and cantonal and municipal together. South Africa has none to choose. The euro area's nations after Germany are described on their own pages.
+With a level ticked in a nation's panel, its chart draws [debt](?help=debt) and [interest](?help=interest) for each level ticked instead of the nation's total, each level a line of its own. None ticked draws the totals. The levels each nation offers are its own: Canada's federal, provincial, municipal and non-federal (provincial and municipal together); the U.S.' federal, state, local, and state and local together; the UK's central and local; Germany's federal, Länder, local, and Länder and local together; Spain's central, regional (its autonomous communities), local, and regional and local together; France's, Portugal's, Italy's, the Netherlands', Finland's, Ireland's, Denmark's, Norway's, Sweden's, New Zealand's, Iceland's and South Korea's central and local; Japan's central and local, its debt alone (the Bank of Japan's flow of funds; no interest is drawn for Japan). India's central (the Centre) and state; China's central and local; Mexico's and Brazil's federal, and state and municipal together; Switzerland's federal, cantonal, municipal, and cantonal and municipal together. South Africa has none to choose. The euro area's nations after Germany are described on their own pages.
 
 A level's figures are that government's own. Debt one level owes another is in the borrower's figures, but netted out of the total where the total is consolidated, so the levels need not add up to the total, and usually add up to more. The same holds for interest.
 
@@ -202,6 +202,14 @@ Central and Local: no state level. None ticked, the default, draws the totals. B
 - **⚠ Central government's interest from 1990 to 2000 is its budgetary part's**, the ministries' without the agencies apart from them. In the five years the IMF has both, 2001 to 2005, the part was between NZ$0.10 billion under the whole and 0.34 over it. 1989, the year the fiscal year's end was moved, is missing.
 - **⚠ Central government's interest for 2008**, NZ$1.34 billion between 2.25 and 2.30 in the years beside it, is as the IMF gives it.
 - **⚠ Debt adds up to more than the [total](?help=debt)**: 6 % more in June 2025, and from 8 % more to 1 % less in the other years since 2004. The two levels make up the IMF's own figure for the whole exactly, but the total drawn is the BIS's, which has quarters and reaches back to 1989.
+
+## Iceland
+
+Central and Local, both from 1998: no state level. None ticked, the default, draws the totals.
+
+- **Debt, at each year's end: worked out from Statistics Iceland's figures**, debt securities and loans added up, as the total is ([THJ05281](https://px.hagstofa.is/pxen/pxweb/en/Efnahagur/Efnahagur__fjaropinber__fjarmal_rikissjods/THJ05281.px/) and [THJ05381](https://px.hagstofa.is/pxen/pxweb/en/Efnahagur/Efnahagur__fjaropinber__fjarmal_sveitarf/THJ05381.px/), CC BY 4.0). Central government IKr2,416.9 billion at the end of 2025, local government 389.6. They add up to 0.2 % more than the [total](?help=debt), and to 2.6 % more at most (2003): what one owes the other is in both.
+- **Interest: Eurostat's**, by quarters from 2002 and by years before, as the total is. Central government IKr198.3 billion in the year to 2026-Q2, local government 33.6.
+- **⚠ Central government's steps up in 1999** with the Housing Financing Fund, as the [total](?help=debt) does.
 
 ## How the program keeps these figures
 
