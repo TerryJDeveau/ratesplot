@@ -387,7 +387,8 @@ def check_master() -> None:
             share_of_gdp = unit == "relative" and measure != "gdp"
             shares = against == "base-total" and unit != "per-capita"  # per person they do not add up: the amounts drawn
             live = (measure in ("debt", "market", "gdp") and not share_of_gdp and against != "base" and not shares and not ttm
-                    or measure == "current" and not share_of_gdp or measure == "fx" and against != "base" and two_currencies)
+                    or measure == "current" and not share_of_gdp or measure == "fx" and against != "base" and two_currencies
+                    or "xau" in some)  # a metal's own chart is quoted in the master, whatever is compared (56.1)
             payloads = {**base_payloads, "compare-measure": measure}
             reason = greyed_reason(MASTER, payloads, flags)
             combinations += 1
@@ -395,7 +396,7 @@ def check_master() -> None:
             if live == (MASTER in idle_choices(payloads, flags)) or live == bool(reason):
                 disagreements += 1
                 first_disagreement = first_disagreement or (ticked, measure, against, ttm, unit, reason)
-    check(f"{combinations} comparisons, no amount on the nations' charts ({greyed_seen} greyed): live exactly where the comparison is drawn in the master",
+    check(f"{combinations} comparisons, no amount on the nations' charts ({greyed_seen} greyed): live exactly where the comparison is drawn in the master, or a metal's chart",
           disagreements == 0, first_disagreement)
     # Canada and the U.S. with the amounts drawn, which the master converts: off by default since the factory settings (batch 54.19), the UK on.
     two = {**base_flags, "uk": False, "debt": True, "gdp": True, "interest": True}
