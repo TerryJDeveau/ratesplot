@@ -3726,8 +3726,8 @@ def check_batch512(check: Check) -> None:
             check("on a nation's tab, the nations' measure block; the comparison's own not", "units" in shown() and "compare-units" not in shown(), shown())
             w.tick("compare", True)
             w.settle()
-            check("“Compare the nations” ticked: on its tab its own measure block, after the base nation's, the nations' left out",
-                  app._current_tab_key() == "compare" and shown().index("compare-units") == shown().index("base") + 1 and "units" not in shown(), shown())
+            check("“Compare the nations” ticked: on its tab its own measure block, after the base nation's and the base commodities' (56.1), the nations' left out",
+                  app._current_tab_key() == "compare" and shown()[shown().index("base"):][:3] == ["base", "base-commodities", "compare-units"] and "units" not in shown(), shown())
             check("… titled as the nations' block, its boxes named as theirs",
                   frames["compare-units"].cget("text") == frames["units"].cget("text")
                   and [app.flag_boxes[name].cget("text") for name in units] == ["As % of GDP", "Per capita", "Inflation adjusted"])
