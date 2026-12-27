@@ -78,6 +78,7 @@ from .config import (
     DEFAULT_YIELD_TERMS,
     EARLIEST_DATA_START,
     EARLIEST_DATE,
+    EUROPEAN_UNION_KEY,
     EUROSTAT_NATION_KEYS,
     FACTORY_START,
     MARKET_VALUE_ALONE,
@@ -1233,14 +1234,16 @@ _COMPARE_CHOICES = (
 # widened it 75 px, and an eighth European's (Finland, 14.3) would by 80, so
 # Europe's nations go on to other rows after seven, those by name: the boxes stand in columns, and Denmark's
 # (decision 212) after Ireland's, under France's, would widen its column, and the window's, by 17 px. They stand four to a
-# row since Sweden's (14.3), a sixth, which put Switzerland's under Spain's and widened the window's column by 24 px. The others stand
+# row since Sweden's (14.3), a sixth, which put Switzerland's under Spain's and widened the window's column by 24 px. The European
+# Union, no nation, has a row of its own after theirs (14.3): among them by name its box stood second and Switzerland's fourth, and
+# both widened the column. The others stand
 # two to a row (decision 264), Japan and Australia, then South Korea and India, China and Mexico, South Africa and Brazil, and New Zealand: a fourth in one row would put "South
 # Korea" third in it, not last, where it widened the column by 28 px (decision 260).
 _EUROPEAN_KEYS = ("uk", "de", *EUROSTAT_NATION_KEYS, "ch", "is")
 _EUROPEANS_A_ROW = 7
 _MORE_EUROPEANS_A_ROW = 4
 _OTHERS_A_ROW = 2
-_EUROPEANS = [nation for nation in NATIONS if nation.key in _EUROPEAN_KEYS]
+_EUROPEANS = [nation for nation in NATIONS if nation.key in _EUROPEAN_KEYS and nation.key != EUROPEAN_UNION_KEY]
 _EUROPEANS[_EUROPEANS_A_ROW:] = sorted(_EUROPEANS[_EUROPEANS_A_ROW:], key=lambda nation: nation.name)
 _OTHERS = [nation for nation in TRUE_NATIONS[2:] if nation.key not in _EUROPEAN_KEYS]
 _BASE_CHOICES = tuple(
@@ -1248,6 +1251,7 @@ _BASE_CHOICES = tuple(
     for row in (NATIONS[:2],
                 _EUROPEANS[:_EUROPEANS_A_ROW],
                 *(_EUROPEANS[first : first + _MORE_EUROPEANS_A_ROW] for first in range(_EUROPEANS_A_ROW, len(_EUROPEANS), _MORE_EUROPEANS_A_ROW)),
+                [nation for nation in NATIONS if nation.key == EUROPEAN_UNION_KEY],
                 *(_OTHERS[first : first + _OTHERS_A_ROW] for first in range(0, len(_OTHERS), _OTHERS_A_ROW)))
     if row
 ) + (
