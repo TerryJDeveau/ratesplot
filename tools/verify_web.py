@@ -224,7 +224,7 @@ CHART_CASES = (
     "nz_rates", "nz_lv", "nz_nat", "nz_master", "nz_y1985", "nz_policy1999", "all24", "cmp_nz",
     # Batch 14.3: Iceland, on readers of its own, its real 10-year in the 10-year's place, its krónur too, all twenty-five nations.
     "is_rates", "is_lv", "is_nat", "is_master", "is_y1995", "is_policy2008", "is_default", "all25", "cmp_r10_is",
-    # Batch 14.3: the European Union, on the euro nations' code, no policy rate, its total among its members', all twenty-six nations.
+    # Batch 14.3: the European Union, on the euro nations' code, the euro area's policy and overnight rates, its total among its members', all twenty-six nations.
     "eu_rates", "eu_lv", "eu_nat", "eu_default", "all26", "cmp_eu", "cmp_total_members_eu",
 )
 
@@ -1699,30 +1699,26 @@ def check_batch95(check: Check) -> None:
           at.text_input(key=field).disabled and at.text_input(key=field).value == "2" and "tracker" not in address(at), address(at))
 
 
-# The nations with a policy rate: every one but the European Union (batch 14.3).
-WITH_POLICY_RATE = tuple(key for key in NATION_KEYS if key != "eu")
-
-
 def check_batch91(check: Check) -> None:
     """Batch 9.1: each nation's policy terms, target and market, as boxes; the target ticked; greyed while the policy rate is off."""
     # Every nation ticked, so every nation's section is laid out (batch 28.1).
     at = new_page("--yield --na:ca,us,gb,de,fr,pt,it,es,nl,jp,au,fi,ie,dk,no,kr,in,cn,mx,za,br,ch,se,nz,is,eu --e:2026-09-01")
     check("no exception", not at.exception, at.exception)
     boxes = {box.key for box in at.checkbox if box.key and ":policy-terms:" in box.key}
-    wanted = {f"choice:{key}:policy-terms:{term}" for key in WITH_POLICY_RATE for term in ("target", "market")}
-    check("every nation's section has target and market, but the European Union's, which has no policy rate", boxes == wanted, sorted(boxes))
-    labels = {key: at.checkbox(key=f"choice:{key}:policy-terms:market").label for key in WITH_POLICY_RATE}
+    wanted = {f"choice:{key}:policy-terms:{term}" for key in NATION_KEYS for term in ("target", "market")}
+    check("every nation's section has target and market", boxes == wanted, sorted(boxes))
+    labels = {key: at.checkbox(key=f"choice:{key}:policy-terms:market").label for key in NATION_KEYS}
     check("each nation's market box named for its rate (batch 24.5)",
           labels == {"cdn": "market (CORRA)", "us": "market (fed funds)", "uk": "market (SONIA)", "de": "market (€STR)", "fr": "market (€STR)",
                     "pt": "market (€STR)", "it": "market (€STR)", "es": "market (€STR)",
                     "nl": "market (€STR)", "jp": "market (call rate)", "au": "market (cash rate)", "fi": "market (€STR)",
                     "ie": "market (€STR)", "dk": "market (DESTR)", "no": "market (none)", "kr": "market (call rate)", "in": "market (call rate)", "cn": "market (none)",
-                    "mx": "market (TIIE)", "za": "market (money market)", "br": "market (Selic)", "ch": "market (none)", "se": "market (SWESTR)", "nz": "market (money market)", "is": "market (overnight)"},
+                    "mx": "market (TIIE)", "za": "market (money market)", "br": "market (Selic)", "ch": "market (none)", "se": "market (SWESTR)", "nz": "market (money market)", "is": "market (overnight)", "eu": "market (€STR)"},
           labels)
-    official = {key: at.checkbox(key=f"choice:{key}:policy-terms:target").label for key in WITH_POLICY_RATE}
+    official = {key: at.checkbox(key=f"choice:{key}:policy-terms:target").label for key in NATION_KEYS}
     check("each nation's other box “target”, but China's “lending rate”, which its rate is (decision 271)",
-          official == {key: "lending rate" if key == "cn" else "target" for key in WITH_POLICY_RATE}, official)
-    targets = {f"choice:{key}:policy-terms:target" for key in WITH_POLICY_RATE}
+          official == {key: "lending rate" if key == "cn" else "target" for key in NATION_KEYS}, official)
+    targets = {f"choice:{key}:policy-terms:target" for key in NATION_KEYS}
     check("the target ticked in each, the market not", {key for key in boxes if at.checkbox(key=key).value} == targets)
     check("greyed while the policy rate is off", all(at.checkbox(key=key).disabled for key in boxes))
     at.checkbox(key="flag:policy").check()
@@ -1746,7 +1742,7 @@ def check_batch91(check: Check) -> None:
           and any("untick “Policy rate”" in str(item.value) for item in list(at.info) + list(at.warning)), address(at))
     check("no exception, one drawing per chart", not at.exception and charts_shown(at) == len(NATION_KEYS), at.exception)
     page = new_page("--gdp --debt --interest --yield --po:market --na:ca,us,gb,de,fr,pt,it,es,nl,jp,au,fi,ie,dk,no,kr,in,cn,mx,za,br,ch,se,nz,is,eu --e:2026-09-01")
-    markets = {f"choice:{key}:policy-terms:market" for key in WITH_POLICY_RATE}
+    markets = {f"choice:{key}:policy-terms:market" for key in NATION_KEYS}
     check("--po:market: the market ticked in every section, the target not",
           {key for key in wanted if page.checkbox(key=key).value} == markets and flags(page)["policy"],
           sorted(key for key in wanted if page.checkbox(key=key).value))
@@ -3768,7 +3764,7 @@ def check_batch514(check: Check) -> None:
         "se": {"t5", "t7", "t10"},  # the Riksbank's (batch 14.3)
         "nz": {"t10"},  # the government's and the Reserve Bank's (batch 14.3)
         "is": {"t5"},  # the Central Bank of Iceland's (batch 14.3)
-        "eu": set(),  # the ECB's target is the euro area's (batch 14.3)
+        "eu": {"t10"},  # the ECB's, the euro area's (Terry, 2026-12-27)
     }, offered)
     check("none ticked at the start",
           not any(at.checkbox(key=f"choice:{nation}:yields:{term}").value for nation, terms in offered.items() for term in terms))
@@ -4231,11 +4227,13 @@ def check_iceland(check: Check) -> None:
 
 
 def check_european_union(check: Check) -> None:
-    """Batch 14.3: the European Union's section: its yields, no policy, mortgage or debt list; its four boxes of levels; a limit in euros in the address; compared, no policy rate, and off the shares of a total its members are in."""
+    """Batch 14.3: the European Union's section: its yields and the euro area's policy rate and overnight rate, whose ⓘ says whose they are; no mortgage or debt list; its four boxes of levels; a limit in euros in the address; compared, its policy rate named the euro area's, and off the shares of a total its members are in."""
     at = new_page("--na:us,eu --debt --policy --yield --pay --eu:top:30t -s:2005 --e:2026-09-01")
     check("no exception", not at.exception, at.exception)
     lists = {box.key.split(":")[2] for box in at.checkbox if box.key and box.key.startswith("choice:eu:")}
-    check("its lists: yields alone", lists == {"yields"}, sorted(lists))
+    check("its lists: yields and policy rates", lists == {"yields", "policy-terms"}, sorted(lists))
+    ticked = {box.key.rsplit(":", 1)[1]: box.value for box in at.checkbox if box.key and box.key.startswith("choice:eu:")}
+    check("ticked: the 10-year and the target, not t10, i10 or the market", ticked == {"10y": True, "t10": False, "i10": False, "target": True, "market": False}, ticked)
     levels = [box.label for box in at.checkbox if box.key and box.key.startswith("level:eu:")]
     check("its levels, Central, State, Local, State & Local", levels == ["Central", "State", "Local", "State & Local"], levels)
 
@@ -4244,13 +4242,22 @@ def check_european_union(check: Check) -> None:
         return [export.series_of(line)[0] for axes in figure.axes for line in axes.get_lines() if export.series_of(line)]
 
     drawn = curves(at)
-    check("its debt, 10-year and current account drawn, no policy rate", {"EU General Government Gross Debt", "10-Year Yield", "TTM Current Account Credits"} <= set(drawn) and not any("Rate" in name for name in drawn), drawn)
+    check("its debt, 10-year, current account and policy rate drawn, the rate named as the euro area's, no overnight rate", {"EU General Government Gross Debt", "10-Year Yield", "TTM Current Account Credits", "ECB Main Refinancing Rate (euro area)"} <= set(drawn) and not any("Overnight" in name for name in drawn), drawn)
     top = at.session_state[web._DRAWING].figures["eu"].axes[1].get_ylim()[1]
     check("Top, thirty trillion euros", math.isclose(top, 30e12) and "eu:top:" in address(at), (top, address(at)))
     at.checkbox(key="level:eu:p").check()
     at.run()
     check("the state level ticked: drawn, in the address", not at.exception and "State EU Public Debt" in curves(at) and "debt:p" in address(at), (curves(at), address(at)))
-    for line, left_out in (("--na:us,eu --com:policy", True), ("--na:us,de,eu --com:gdp --base-total", True), ("--na:us,eu --com:gdp --base-total", False), ("--na:us,de,eu --com:gdp", False)):
+    at.checkbox(key="choice:eu:policy-terms:market").check()
+    at.checkbox(key="choice:eu:yields:t10").check()
+    at.run()
+    check("the market and t10 ticked: drawn, each named as the euro area's", not at.exception and {"Overnight Rate (EONIA, €STR from 2019-10) (euro area)", "10-Year Yield Less Euro Area Target"} <= set(curves(at)), (curves(at), address(at)))
+    view = new_page("--e:2026-09-01")
+    view.query_params["help"] = "policy-rates"
+    view.run()
+    text = "\n".join(block.value for block in view.markdown)
+    check("?help=policy-rates: the Union's rates the euro area's, and the ECB's list of its countries", not view.exception and "Both are the euro area's" in text and "https://www.ecb.europa.eu/euro/intro/html/index.en.html" in text, text[:60])
+    for line, left_out in (("--na:us,eu --com:policy", False), ("--na:us,eu --com:t10", False), ("--na:us,de,eu --com:gdp --base-total", True), ("--na:us,eu --com:gdp --base-total", False), ("--na:us,de,eu --com:gdp", False)):
         page = new_page(f"{line} -s:2015 --e:2026-09-01")
         names = [text.get_text() for axes in page.session_state[web._DRAWING].figures["compare"].axes if axes.get_legend() for text in axes.get_legend().get_texts()]
         check(f"compared, {line}: the European Union {'left out' if left_out else 'drawn'}", not page.exception and any("European Union" in name for name in names) != left_out and any(name.startswith("United States") for name in names), names)

@@ -170,7 +170,7 @@ CHART_CASES = (
     "nz_rates", "nz_lv", "nz_nat", "nz_master", "nz_y1985", "nz_policy1999", "all24", "cmp_nz",
     # Batch 14.3: Iceland, on readers of its own, its real 10-year in the 10-year's place, its krónur too, all twenty-five nations.
     "is_rates", "is_lv", "is_nat", "is_master", "is_y1995", "is_policy2008", "is_default", "all25", "cmp_r10_is",
-    # Batch 14.3: the European Union, on the euro nations' code, no policy rate, its total among its members', all twenty-six nations.
+    # Batch 14.3: the European Union, on the euro nations' code, the euro area's policy and overnight rates, its total among its members', all twenty-six nations.
     "eu_rates", "eu_lv", "eu_nat", "eu_default", "all26", "cmp_eu", "cmp_total_members_eu",
 )
 
@@ -983,10 +983,6 @@ def check_tabs(check: Check) -> None:
         check("54.16: from the U.S.' tab, Germany ticked: its tab in front, as before", app._current_tab_key() == "de", app._current_tab_key())
 
 
-# The nations with a policy rate: every one but the European Union (batch 14.3).
-WITH_POLICY_RATE = tuple(key for key in NATION_KEYS if key != "eu")
-
-
 def check_policy_terms(check: Check) -> None:
     """Batch 9.1: each nation's panel has its policy terms, the target ticked, greyed while the policy rate is off."""
     with window(f"{END} -s:2015 --na:ca,us --yield") as w:
@@ -1006,27 +1002,26 @@ def check_policy_terms(check: Check) -> None:
             config = options.drawn_config(cli.parse_args(["--no-gui", *w.command_tokens()]), nation)
             return config.policy_rates, config.policy_terms
 
-        check("no policy rates in the European Union's panel, which has none (batch 14.3)", "eu:policy-terms" not in app.choice_editors, sorted(key for key in app.choice_editors if key.startswith("eu:")))
-        check("each panel: target and market", all(list(editor(n).boxes) == ["target", "market"] for n in WITH_POLICY_RATE),
-              {n: list(editor(n).boxes) for n in WITH_POLICY_RATE})
+        check("each panel: target and market", all(list(editor(n).boxes) == ["target", "market"] for n in NATION_KEYS),
+              {n: list(editor(n).boxes) for n in NATION_KEYS})
         # The editor keeps its boxes and their widgets in the same order.
-        captions = {n: str(editor(n).widgets[list(editor(n).boxes).index("market")].cget("text")) for n in WITH_POLICY_RATE}
+        captions = {n: str(editor(n).widgets[list(editor(n).boxes).index("market")].cget("text")) for n in NATION_KEYS}
         check("each nation's market box named for its rate (batch 24.5)",
               captions == {"cdn": "market (CORRA)", "us": "market (fed funds)", "uk": "market (SONIA)", "de": "market (€STR)",
                            "fr": "market (€STR)", "pt": "market (€STR)", "it": "market (€STR)",
                            "es": "market (€STR)", "nl": "market (€STR)", "jp": "market (call rate)", "au": "market (cash rate)",
                            "fi": "market (€STR)", "ie": "market (€STR)", "dk": "market (DESTR)",
                            "no": "market (none)", "kr": "market (call rate)", "in": "market (call rate)", "cn": "market (none)", "mx": "market (TIIE)", "za": "market (money market)",
-                           "br": "market (Selic)", "ch": "market (none)", "se": "market (SWESTR)", "nz": "market (money market)", "is": "market (overnight)"},
+                           "br": "market (Selic)", "ch": "market (none)", "se": "market (SWESTR)", "nz": "market (money market)", "is": "market (overnight)", "eu": "market (€STR)"},
               captions)
-        official = {n: str(editor(n).widgets[list(editor(n).boxes).index("target")].cget("text")) for n in WITH_POLICY_RATE}
+        official = {n: str(editor(n).widgets[list(editor(n).boxes).index("target")].cget("text")) for n in NATION_KEYS}
         check("each nation's other box “target”, but China's “lending rate”, which its rate is (decision 271)",
-              official == {n: "lending rate" if n == "cn" else "target" for n in WITH_POLICY_RATE}, official)
-        check("the target ticked in each", all(ticked(n) == ["target"] for n in WITH_POLICY_RATE), {n: ticked(n) for n in WITH_POLICY_RATE})
-        check("greyed while the policy rate is off", all(not enabled(widget) for n in WITH_POLICY_RATE for widget in editor(n).widgets))
+              official == {n: "lending rate" if n == "cn" else "target" for n in NATION_KEYS}, official)
+        check("the target ticked in each", all(ticked(n) == ["target"] for n in NATION_KEYS), {n: ticked(n) for n in NATION_KEYS})
+        check("greyed while the policy rate is off", all(not enabled(widget) for n in NATION_KEYS for widget in editor(n).widgets))
         w.tick("policy", True)
         w.settle()
-        check("the policy rate on: the boxes active", all(enabled(widget) for n in WITH_POLICY_RATE for widget in editor(n).widgets))
+        check("the policy rate on: the boxes active", all(enabled(widget) for n in NATION_KEYS for widget in editor(n).widgets))
         check("the target drawn", drawn("us") == (True, ("target",)), drawn("us"))
         tick("us", "market", True)
         w.settle()
@@ -1040,7 +1035,7 @@ def check_policy_terms(check: Check) -> None:
         app._reset()
         w.settle()
         check("Reset: the target alone ticked, the policy rate on, as the factory settings have it",
-              all(ticked(n) == ["target"] for n in WITH_POLICY_RATE) and app.flag_vars["policy"].get(), {n: ticked(n) for n in WITH_POLICY_RATE})
+              all(ticked(n) == ["target"] for n in NATION_KEYS) and app.flag_vars["policy"].get(), {n: ticked(n) for n in NATION_KEYS})
 
 
 # Named as the legends name them since batch 18.1 (Terry, 2026-10-23: "Rename the level boxes to match the legends (Länder, State & Local)").
@@ -4739,7 +4734,7 @@ def check_batch514(check: Check) -> None:
             "se": ["t5", "t7", "t10"],  # the Riksbank's (batch 14.3)
             "nz": ["t10"],  # the government's and the Reserve Bank's (batch 14.3)
             "is": ["t5"],  # the Central Bank of Iceland's (batch 14.3); its 10-year is a real one
-            "eu": [],  # the ECB's target is the euro area's (batch 14.3)
+            "eu": ["t10"],  # the ECB's, the euro area's (Terry, 2026-12-27)
         }, made_up)
         check("none ticked at the start", not any(editor(n).boxes[value].get() for n in listed for value in made_up[n]))
         captioned = {n: any(widget.winfo_class() == "TLabel" and str(widget.cget("text")) == "less target:" for widget in all_widgets(editor(n).frame))
@@ -5202,18 +5197,28 @@ def check_new_zealand(check: Check) -> None:
 
 
 def check_european_union(check: Check) -> None:
-    """Batch 14.3: the European Union's panel: its one yield and one less later inflation; no policy, mortgage or spread list; its levels, four boxes; a limit in euros; compared with its members, their shares of a total leave it off."""
+    """Batch 14.3: the European Union's panel: its one yield, one less the euro area's target and one less later inflation; the euro area's policy rate, ticked, and overnight rate, not, whose ⓘ says whose they are; no mortgage or spread list; its levels, four boxes; a limit in euros; compared with its members, their shares of a total leave it off, and its policy rate is named the euro area's."""
     with window(f"--na:us,eu --debt --interest --policy --yield --eu:top:30t -s:2005 {END}") as w:
         app = w.app
 
         def names() -> list[str]:
             return [export.series_of(line)[0] for ax in app.figures["eu"][0].axes for line in ax.get_lines() if export.series_of(line)]
 
-        check("drawn: the debt, the interest and the 10-year; no policy rate", {"EU General Government Gross Debt", "TTM Interest Payable", "10-Year Yield"} <= set(names()) and not any("Rate" in name or "Refinancing" in name for name in names()), names())
+        check("drawn: the debt, the interest, the 10-year and the policy rate, named as the euro area's; no overnight rate", {"EU General Government Gross Debt", "TTM Interest Payable", "10-Year Yield", "ECB Main Refinancing Rate (euro area)"} <= set(names()) and not any("Overnight" in name for name in names()), names())
         top = app.figures["eu"][0].axes[1].get_ylim()[1]
         check("Top, typed: the axis's, written after --eu:", math.isclose(top, 30e12) and any("eu:top:" in token for token in w.command_tokens()), (top, w.command_tokens()))
-        check("its lists: its yields alone, 10y and i10", sorted(key for key in app.choice_editors if key.startswith("eu:")) == ["eu:yields"] and list(app.choice_editors["eu:yields"].boxes) == ["10y", "i10"],
+        check("its lists: its yields, 10y, t10 and i10, and its policy rates", sorted(key for key in app.choice_editors if key.startswith("eu:")) == ["eu:policy-terms", "eu:yields"] and list(app.choice_editors["eu:yields"].boxes) == ["10y", "t10", "i10"],
               sorted(key for key in app.choice_editors if key.startswith("eu:")))
+        terms = app.choice_editors["eu:policy-terms"]
+        check("its policy rates: the target ticked, the market not", {value: box.get() for value, box in terms.boxes.items()} == {"target": True, "market": False}, {value: box.get() for value, box in terms.boxes.items()})
+        said = " ".join(frontend.option_help_lines(options.by_name("policy-terms"), "eu:policy-terms"))
+        check("their ⓘ: whose they are, and the six members with their own", "Both are the euro area's" in said and "Sweden, Denmark, Poland, Czechia, Hungary and Romania" in said and "--eu:policy:LIST" in said, said)
+        terms.boxes["market"].set(True)
+        terms.box_changed("market")
+        app.choice_editors["eu:yields"].boxes["t10"].set(True)
+        app.choice_editors["eu:yields"].box_changed("t10")
+        w.settle()
+        check("the market and t10 ticked: drawn, each named as the euro area's", {"Overnight Rate (EONIA, €STR from 2019-10) (euro area)", "10-Year Yield Less Euro Area Target"} <= set(names()), names())
         levels = app.level_editors["eu:debt-parts"]
         for letter in "fpm":
             levels.boxes[letter].set(True)
@@ -5232,6 +5237,9 @@ def check_european_union(check: Check) -> None:
         w.tick("germany", False)
         w.settle()
         check("... Germany unticked: the Union drawn", "European Union" in compared() and "Germany" not in compared(), compared())
+    with window(f"--na:us,eu --com:policy -s:2015 {END}") as w:
+        legend = [text.get_text() for ax in w.app.figures["compare"][0].axes if ax.get_legend() for text in ax.get_legend().get_texts()]
+        check("the policy rates compared: the Union's named as the euro area's", {"United States", "European Union (euro area's rate)"} <= set(legend), legend)
 
 
 def check_iceland(check: Check) -> None:

@@ -566,10 +566,12 @@ CASES: dict[str, list[str]] = {
     "is_amounts_levels": ["--no-label", "--debt:fm", "--interest", "--na:is", "-s:1995", "--no-yield"],
     "is_amounts_current": ["--no-label", "--na:is", "-s:1990", "--pay", "--no-yield", "--no-debt", "--no-gdp", "--no-interest"],
     "is_amounts_trade": ["--no-label", "--na:is", "-s:1990", "--pay:trade", "--no-yield", "--no-debt", "--no-gdp", "--no-interest"],
-    # 14.3: the European Union's: its members' average 10-year, and less later inflation, the years to come blank; its prices from 1999-12;
+    # 14.3: the European Union's: its members' average 10-year, less the euro area's target and less later inflation, its years to come at
+    # that target; the euro area's policy rate and overnight rate; its prices from 1999-12;
     # its amounts at constant prices, its population; and its amounts worked out here: debt by the ECB's year ends and then Eurostat's
     # quarters, GDP, interest by years and then by four quarters, the three levels, the current account and trade with the world outside it.
-    "eu_yields": ["--no-label", "--na:eu", "-s:2000", "--y:10,i10", "--no-debt", "--no-gdp", "--no-interest"],
+    "eu_yields": ["--no-label", "--na:eu", "-s:2000", "--y:10,t10,i10", "--no-debt", "--no-gdp", "--no-interest"],
+    "eu_policy": ["--no-label", "--na:eu", "-s:1998", "--po:target,market", "--no-yield", "--no-debt", "--no-gdp", "--no-interest"],
     "eu_prices": ["--no-label", "--na:eu", "-s:1999", "--inf", "--cpi", "--no-yield", "--no-debt", "--no-gdp", "--no-interest"],
     "daily_eu_prices": ["--no-label", "--na:eu", "-s:1999", "--inf", "--cpi", "--no-yield", "--no-debt", "--no-gdp", "--no-interest", "--daily"],
     "eu_constant": ["--no-label", "--gdp", "--debt", "--interest", "--na:eu", "-s:1995", "--constant", "--no-yield"],
@@ -1819,6 +1821,8 @@ def within(source: Source, name: str, start: pd.Timestamp | None = None, end: pd
 
 def policy_sources(nation: str, key: str) -> list[Source]:
     """A policy term's sources (batch 9.1): the official rate's (``key`` "policy") or the market's ("policy_market")."""
+    if nation == "eu":  # 14.3: the euro area's, both (Terry, 2026-12-27)
+        nation = "de"
     if nation == "jp":  # 14.3: the call rate, both
         return jp_call_rate()
     if nation == "au":  # 14.3: the cash rate target (announced: no limit to its carry), the interbank rate (observed)
@@ -2139,7 +2143,8 @@ def spread_failures(drawn: pd.Series, first: pd.Series, second: pd.Series, *, mo
 # Batch 51.4 (b): each nation's central bank's inflation target, written out here on its own from the banks' statements
 # read 2026-12-09 (not from ratesplot.targets): the first day each took effect, and how it ran from there.
 LESS_TARGET_SUFFIX = " Yield Less Target"
-_ECB_NATIONS = ("de", "fr", "pt", "it", "es", "nl", "fi", "ie")
+EURO_AREA_TARGET_SUFFIX = " Yield Less Euro Area Target"  # the European Union's, the ECB's target not being of all 27 (2026-12-27)
+_ECB_NATIONS = ("de", "fr", "pt", "it", "es", "nl", "fi", "ie", "eu")
 
 
 def made_up_target(nation: str, day: pd.Timestamp) -> float | None:
@@ -2208,7 +2213,7 @@ def less_target_failures(nation: str, drawn: pd.Series, nominal: pd.Series) -> l
 # Batch 51.6: the yield less later inflation, worked out here on its own: the target each bank has in force today, read
 # from its own page 2026-12-09 (not from ratesplot.targets), and the index read by ``price_index``.
 LESS_LATER_SUFFIX = " Yield Less Later Inflation"
-_TARGET_TODAY = {"au": 2.5, "is": 2.5, "in": 4.0, "mx": 3.0, "za": 3.0, "br": 3.0, "cn": None, "ch": None, "eu": None}  # the others 2; China's and Switzerland's banks have none, nor has the European Union, so no month after the index's last
+_TARGET_TODAY = {"au": 2.5, "is": 2.5, "in": 4.0, "mx": 3.0, "za": 3.0, "br": 3.0, "cn": None, "ch": None}  # the others 2; China's and Switzerland's banks have none, so no month after the index's last
 
 
 def made_up_later(index: pd.Series, month: pd.Period, years: int, target: float | None) -> float | None:
@@ -2348,8 +2353,9 @@ def check_case(name: str, tokens: list[str]) -> bool:
                     print(f"         {failure}")
                 passed &= not failures
                 continue
-            if line.label.endswith(LESS_TARGET_SUFFIX):
-                column = line.label.removesuffix(LESS_TARGET_SUFFIX)
+            less_target = EURO_AREA_TARGET_SUFFIX if key == "eu" else LESS_TARGET_SUFFIX
+            if line.label.endswith(less_target):
+                column = line.label.removesuffix(less_target)
                 if column not in yields:
                     print(f"  {key:4} {line.label[:44]:44} FAIL  its nominal yield is not drawn ({column})")
                     passed = False

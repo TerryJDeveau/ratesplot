@@ -1723,7 +1723,7 @@ def check_new_zealand(folder: Path) -> None:
 
 
 def check_european_union() -> None:
-    """Batch 14.3: the European Union's requests, in euros where a nation's are in its currency, and its files as its chart joins them."""
+    """Batch 14.3: the European Union's requests, in euros where a nation's are in its currency, and its files as its chart joins them; the euro area's policy rate and overnight rate, Germany's from 1999, named so."""
     union = euro_data.EUROPEAN_UNION
     asked = {dataset: de_data.eurostat_query(dataset, union.geo) for dataset in de_data.EUROSTAT_SERIES_READ_BY_GEO[union.geo]}
     units = {dataset: unit for dataset, (_params, unit) in asked.items()}
@@ -1740,6 +1740,11 @@ def check_european_union() -> None:
         interest = euro_data.fetch_interest(union, chart).iloc[:, 0]
         prices = euro_data.fetch_consumer_prices(union)
         debt, levels = euro_data._quarterly_debt(union, ("S13",)), sum(euro_data._quarterly_debt(union, (sector,)) for sector in ("S1311", "S1312", "S1313"))
+        official, germany, overnight, market = rates.eu_policy_target(), rates.de_policy_target(), rates.eu_policy_market(), rates.de_policy_market()
+    check("its policy rate: Germany's on every day from 1999, none before, named as the euro area's", official.values.index[0] == pd.Timestamp("1999-01-01")
+          and official.values.equals(germany.values.loc["1999":]) and official.holds.equals(germany.holds.loc["1999":]) and official.label == "ECB Main Refinancing Rate (euro area)", (official.label, len(official.values)))
+    check("its overnight rate: Germany's, named as the euro area's", overnight.values.equals(market.values) and overnight.holds.equals(market.holds)
+          and overnight.label == "Overnight Rate (EONIA, €STR from 2019-10) (euro area)", (overnight.label, len(overnight.values)))
     check("its interest: a year each to 2001, then four quarters from 2002-Q4 on, no step where they meet", list(interest.index[:8].year) == list(range(1995, 2003)) and interest.index[8] == pd.Timestamp("2003-03-31")
           and abs(interest["2002-12-31"] / interest["2001-12-31"] - 1) < 0.05, interest.iloc[5:10].to_dict())
     check("its prices: from 1999-12, no index joined before them", prices.index[0] == pd.Timestamp("1999-12-01") and prices.is_monotonic_increasing is False and len(prices) == len(pd.date_range(prices.index[0], prices.index[-1], freq="MS")), prices.index[0])
