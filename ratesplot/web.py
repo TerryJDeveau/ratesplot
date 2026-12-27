@@ -213,7 +213,6 @@ from .config import (  # noqa: E402
     PHONE_WIDTH_PX,
     Nation,
     PlotConfig,
-    METAL_KEYS,
     METAL_NAMES,
 )
 from .console import this_thread_output_to  # noqa: E402
@@ -226,7 +225,10 @@ from .frontend import (  # noqa: E402
     COMMAND_LINE_TOPIC,
     EXPORT_HELP,
     EXPORT_LABEL,
+    APART,
     HELP_ON_ITS_FLAG,
+    NONE_LEFT,
+    ON_A_ROW_OF_ITS_OWN,
     LIMIT_COLUMNS,
     LIMITS,
     LIMITS_HEADING,
@@ -309,7 +311,6 @@ from .frontend import (  # noqa: E402
     zoom_updates,
     none_drawn,
     own_axis,
-    tab_greyed,
 )
 from .options import (  # noqa: E402
     ADDRESS_KEY,
@@ -338,7 +339,6 @@ from .options import (  # noqa: E402
     series_named,
     base_items_idle_reasons,
     size_text,
-    unticked,
     with_settings,
 )
 from . import web_settings  # noqa: E402
@@ -488,7 +488,6 @@ _SIZE = "size:"          # + "width", "height", "lock", "ratio": the Size boxes,
 _CHANGED = "changed"     # the text fields changed by hand, oldest first (frontend.field_problems)
 _WRONG = "wrong"         # the fields in the wrong now, by key: their labels are red
 _TAB = "tab"             # the charts' tabs: the title of the one shown
-_LAST_TAB = "last_tab"   # the last of them in front that was not a metal's, by key (54.14)
 _TICKED = "ticked"       # a nation ticked by hand, whose tab is shown once its chart is drawn (batch 17.4)
 _EXPORT = "export"       # the format last chosen under any chart, by its caption (batch 11.1)
 _EXPORT_MENU = "export:"  # + country key: the format menu under that nation's chart
@@ -1957,28 +1956,14 @@ def _italicised(label: str) -> str:
 _PAGE_TITLES = {key: _italicised(title) for key, title in TAB_TITLES.items()}
 
 
-def _page_title(key: str, greyed: bool = False) -> str:
-    """Chart ``key``'s tab's title; ``greyed``, a metal's while the exchange rates are off, which the page's style lets no click open."""
-    return f":gray[{_PAGE_TITLES[key]}]" if greyed else _PAGE_TITLES[key]
-
-
 def _tab_kept() -> str | None:
-    """The chart whose tab the session keeps, by key, its title greyed or not; None before any is shown."""
+    """The chart whose tab the session keeps, by key; None before any is shown."""
     title = st.session_state.get(_TAB)
-    return next((key for key in _PAGE_TITLES if title in (_page_title(key), _page_title(key, greyed=True))), None)
-
-
-def _put_back_if_none_drawn(name: str) -> bool:
-    """Tick box ``name`` again where unticking it left no chart chosen (``frontend.none_drawn``), saying so; whether it did."""
-    if not none_drawn(_snapshot()[1]):
-        return False
-    st.session_state[_FLAG + name] = True
-    st.session_state[_NOTICE] = "At least one country must stay selected."
-    return True
+    return next((key for key, own in _PAGE_TITLES.items() if title == own), None)
 
 
 def _country_changed(name: str) -> None:
-    """Keep at least one country ticked (the command line's "none means both" would look like a bug); note one ticked.
+    """Keep at least one country or commodity ticked (the command line's "none means both" would look like a bug); note one ticked.
 
     A nation ticked by hand gets its tab once its chart is drawn (batch
     17.4, ``_show``); unticked before that, it does not. Not from the tab
@@ -1986,7 +1971,9 @@ def _country_changed(name: str) -> None:
     easier to experiment on that tab by turning some nations on and off"):
     the nation's tab is added behind it.
     """
-    if _put_back_if_none_drawn(name):
+    if none_drawn(_snapshot()[1]):
+        st.session_state[_FLAG + name] = True
+        st.session_state[_NOTICE] = NONE_LEFT
         return
     key = nation_boxes()[name]
     if st.session_state[_FLAG + name]:
@@ -2031,12 +2018,6 @@ def _measure_changed(name: str) -> None:
                 st.session_state[_FLAG + other] = False
     for bound in bound_keys():
         st.session_state[_VALUE + bound] = ""
-
-
-def _extra_curve_changed(name: str) -> None:
-    """The price index or the population ticked: two kinds of unit on the right at most (``_right_side_kept``). The exchange rates unticked with a metal alone ticked: ticked again (54.14)."""
-    if not _put_back_if_none_drawn(name):
-        _right_side_kept(name)
 
 
 def _right_side_kept(name: str) -> None:
@@ -2351,7 +2332,7 @@ def _now(key: str, blank: object = False) -> object:
 
 def _flag_control(where, option: Option) -> None:
     callbacks = {
-        "country": _country_changed, "units": _measure_changed, "curves": _curve_changed, "extra": _extra_curve_changed,
+        "country": _country_changed, "units": _measure_changed, "curves": _curve_changed, "extra": _right_side_kept,
         "compare": _compare_changed,
     }
     callback = callbacks.get(option.group)
@@ -2627,7 +2608,7 @@ def _levels_control(where, option: Option, nation: Nation) -> None:
         row.checkbox(caption, value=bool(_now(level)), key=level, disabled=idle)
 
 
-def _choices_control(where, option: Option, nation: Nation | None = None) -> None:
+def _choices_control(where, option: Option, nation: Nation | None = None, block: str | None = None) -> None:
     """A list option as tick boxes (``Option.choices``): a row of boxes per row offered, with its caption.
 
     One that belongs to a flag (mortgage terms, spreads) is greyed while
@@ -2641,7 +2622,9 @@ def _choices_control(where, option: Option, nation: Nation | None = None) -> Non
     (2026-10-13: Canada's yield terms showed only their "?", the spreads
     "10…"). One with no label, under its flag ("Seas. adj.", batch 13.4),
     has it on the last box of its first row, as the window's ⓘ ends that
-    row: else it had none, and no reason while greyed.
+    row: else it had none, and no reason while greyed. ``block``: the block of
+    the column it is in, where some of its boxes stand in one of their own
+    (``Option.choices_apart``, 56.1): those alone there, the others alone here.
     """
     key = nation_choice(nation, option) if nation else option.name
     disabled = option.turns_on is not None and not st.session_state.get(_FLAG + option.turns_on, False)
@@ -2650,8 +2633,9 @@ def _choices_control(where, option: Option, nation: Nation | None = None) -> Non
     if labelled:
         where.markdown(f"**{option.label}**", help=_help(option, key=key))
     others = st.session_state.get(_CHOICE_OTHERS + key, [])
-    rows = [row for row in choice_rows(option, "", nation)]
-    if others:
+    rows = [row for row in choice_rows(option, "", nation, block)]
+    apart = block is not None and block == option.apart_in
+    if others and not apart:
         rows.append(("other", [(value, value.replace("-", "–")) for value in others]))
     # Gold's and silver's under Base nation, the exchange rates' alone (54.13).
     items_idle = base_items_idle_reasons(*_snapshot()) if option.name == "base-nation" else {}
@@ -2677,8 +2661,8 @@ def _choices_control(where, option: Option, nation: Nation | None = None) -> Non
                 disabled=disabled or value in items_idle,
                 on_change=_choice_changed,
                 args=(key, value),
-                help=_help(option, key=key)
-                if not labelled and number == first and position == len(boxes) - 1 and option.name not in HELP_ON_ITS_FLAG
+                help=_help(option, key=block if apart else key)
+                if not labelled and number == first and position == len(boxes) - 1 and (apart or option.name not in HELP_ON_ITS_FLAG)
                 else None,
             )
         if margin:
@@ -2726,7 +2710,7 @@ def _controls() -> None:
     _settle_master_boxes()  # likewise the master currency's (batch 30.2)
     st.session_state[_IDLE] = idle_choices(*_snapshot())
     every = _snapshot()
-    st.session_state[_REASONS] = greyed_reasons([*every[0], *every[1]], *every)
+    st.session_state[_REASONS] = greyed_reasons([*every[0], *every[1], *APART], *every)
     front = _tab_in_front()
     for key, title, members in control_blocks():
         if not block_shown(key, front):
@@ -2771,6 +2755,9 @@ def _controls() -> None:
         # (gui._Flow), which on the page left it under another box.
         row = bar.container(horizontal=True, wrap=True) if flags else None
         for option in flags:
+            if option.name in ON_A_ROW_OF_ITS_OWN:
+                _flag_control(bar, option)
+                continue
             value = attached.get(option.name)
             if value is None and not beside[option.name]:
                 _flag_control(row, option)
@@ -2784,7 +2771,7 @@ def _controls() -> None:
                 continue
             under = cell.container(key=_INDENT_KEY + value.name, gap=None)
             if value.editor == "choices":
-                _choices_control(under, value)
+                _choices_control(under, value, block=key)
             else:
                 _value_control(under, value, width=_FLAG_FIELD_PX)
         # Start and End side by side when the sidebar is wide enough for
@@ -2801,7 +2788,7 @@ def _controls() -> None:
                 _value_control(column, option)
         for option in values:
             if option.editor == "choices":
-                _choices_control(bar, option)
+                _choices_control(bar, option, block=key)
             elif option.editor == "size":
                 _size_control(bar, option)
     # Only a ticked nation's section, as the window shows a tab only for a
@@ -2813,7 +2800,7 @@ def _controls() -> None:
     flags = _snapshot()[1]
     boxes = {key: name for name, key in nation_boxes().items()}
     for nation in NATIONS:
-        if flags.get(boxes[nation.key], False) and not tab_greyed(nation.key, flags):  # a metal's while its tab is (54.14)
+        if flags.get(boxes[nation.key], False):
             _nation_controls(bar, nation)
         else:
             _keep_section(nation)
@@ -3454,19 +3441,9 @@ def _show(drawing: Drawing, config: PlotConfig | None = None, under_way: bool = 
             del st.session_state[_TICKED]
         elif ticked in drawing.pending:  # its tab comes forward with its chart
             ticked = None
-        current = current_tab(keys, _tab_kept(), ticked, before=st.session_state.get(_LAST_TAB))
-        if current not in METAL_KEYS:
-            st.session_state[_LAST_TAB] = current
-        # A metal ticked while the exchange rates are off keeps its tab, greyed (54.14, ``frontend.tab_greyed``).
-        flags = _snapshot()[1]
-        greyed = {key for name, key in nation_boxes().items() if flags.get(name) and key not in keys and tab_greyed(key, flags)}
-        shown = [key for key in TAB_TITLES if key in keys or key in greyed]
-        st.session_state[_TAB] = _page_title(current)
-        titles = [_page_title(key, greyed=key in greyed) for key in shown]
-        for tab, key in zip(st.tabs(titles, key=_TAB, on_change="rerun"), shown):
-            if key in greyed:
-                tab.caption(greyed_line(unticked("fx")))
-                continue
+        current = current_tab(keys, _tab_kept(), ticked)
+        st.session_state[_TAB] = _PAGE_TITLES[current]
+        for tab, key in zip(st.tabs([_PAGE_TITLES[key] for key in keys], key=_TAB, on_change="rerun"), keys):
             if key in drawing.pending:
                 tab.caption(_BEING_DRAWN if under_way else _NOT_YET_DRAWN)
                 continue
@@ -3652,7 +3629,6 @@ section[data-testid="stSidebar"][aria-expanded="true"] { max-width: SIDEBAR_WIDE
 [data-testid="stCheckbox"] label:has(input:enabled:not(:checked)) > div:not([data-testid]) {
   border-color: rgb(from currentColor r g b / BOX_EDGE_ALPHA);
 }
-[data-testid="stTab"]:has(.stMarkdownColoredText) { pointer-events: none; }
 [data-testid="stTab"][aria-selected="true"] { background-color: SELECTED_GROUND; color: #262730; border-radius: 0.3rem 0.3rem 0 0; }
 </style>""".replace("SIDEBAR_WIDEST_CSS", SIDEBAR_WIDEST_CSS).replace("NATION_HEAD_KEY", _NATION_HEAD_KEY).replace("INDENT_KEY", _INDENT_KEY).replace("INDENT_REM", str(_INDENT_REM)).replace(
     "TIP_SHADE_PERCENT", str(TIP_SHADE_PERCENT)).replace("TIP_BRIDGE_PX", str(TIP_BRIDGE_PX)).replace("SELECTED_GROUND", SELECTED_GROUND).replace(

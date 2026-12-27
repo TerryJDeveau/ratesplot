@@ -94,6 +94,7 @@ from __future__ import annotations
 import csv
 import io
 from dataclasses import dataclass, field
+from functools import partial
 from typing import Callable
 
 import pandas as pd
@@ -110,34 +111,44 @@ from .config import (
     DATE_COLUMN,
     DK_DEBT_COLUMN,
     DK_INTEREST_COLUMN,
+    DK_MARKET_DEBT_COLUMN,
     EU_DEBT_COLUMN,
     EU_INTEREST_COLUMN,
     FR_DEBT_COLUMN,
     FR_INTEREST_COLUMN,
+    FR_MARKET_DEBT_COLUMN,
     ES_DEBT_COLUMN,
     ES_INTEREST_COLUMN,
+    ES_MARKET_DEBT_COLUMN,
     FI_DEBT_COLUMN,
     FI_INTEREST_COLUMN,
+    FI_MARKET_DEBT_COLUMN,
     GDP_COLUMN,
     HU_DEBT_COLUMN,
     HU_INTEREST_COLUMN,
     IE_DEBT_COLUMN,
     IE_INTEREST_COLUMN,
+    IE_MARKET_DEBT_COLUMN,
     IT_DEBT_COLUMN,
     IT_INTEREST_COLUMN,
+    IT_MARKET_DEBT_COLUMN,
     NL_DEBT_COLUMN,
     NL_INTEREST_COLUMN,
+    NL_MARKET_DEBT_COLUMN,
     NO_DEBT_COLUMN,
     NO_INTEREST_COLUMN,
+    NO_MARKET_DEBT_COLUMN,
     PL_DEBT_COLUMN,
     PL_INTEREST_COLUMN,
     POPULATION_COLUMN,
     PT_DEBT_COLUMN,
     PT_INTEREST_COLUMN,
+    PT_MARKET_DEBT_COLUMN,
     RO_DEBT_COLUMN,
     RO_INTEREST_COLUMN,
     SE_DEBT_COLUMN,
     SE_INTEREST_COLUMN,
+    SE_MARKET_DEBT_COLUMN,
     RECENT_PART_UNREVISED,
     WEBSTAT_EXPORT_URL,
     PlotConfig,
@@ -173,6 +184,7 @@ from .frames import at_quarter_end
 from .http import bde_get, bpstat_get, downloads_of, webstat_get
 from .imf_data import IMF_BAKED_SOURCE
 from .joins import ttm_sum
+from .market_value import with_market_value
 from .se_data import RIKSBANK_BAKED_SOURCE, YIELD_EARLIEST as SE_YIELD_EARLIEST, YIELD_SERIES as SE_YIELD_SERIES, riksbank_series
 from .us_data import FRED_BAKED_SOURCE, fred_series
 
@@ -277,6 +289,8 @@ class EuroNation:
     # Eurostat's table of its balance of payments, by quarters: the nations' with the rest of the world, or the European Union's
     # with the world outside it.
     payments_dataset: str = "bop_c6_q"
+    # The column of its debt at market value, the BIS's (``market_value``, batch 54.55); None: it has none (the European Union).
+    market_debt_column: str | None = None
 
     @property
     def monthly_yields(self) -> tuple[str, ...]:
@@ -322,6 +336,7 @@ FRANCE = EuroNation(
     cpi_history_series="FRACPIALLMINMEI",
     cpi_history_stopped=pd.Timestamp("2025-03-01"),
     debt_column=FR_DEBT_COLUMN,
+    market_debt_column=FR_MARKET_DEBT_COLUMN,
     interest_column=FR_INTEREST_COLUMN,
     series_earliest={
         "French General Government Debt (the ECB's year ends from 1995, Eurostat's quarters from 2000)": pd.Timestamp("1995-12-31"),
@@ -366,6 +381,7 @@ PORTUGAL = EuroNation(
     cpi_history_series="PRTCPIALLMINMEI",
     cpi_history_stopped=pd.Timestamp("2025-04-01"),
     debt_column=PT_DEBT_COLUMN,
+    market_debt_column=PT_MARKET_DEBT_COLUMN,
     interest_column=PT_INTEREST_COLUMN,
     series_earliest={
         "Portuguese General Government Debt (the ECB's year ends from 1995, Eurostat's quarters from 2000)": pd.Timestamp("1995-12-31"),
@@ -395,6 +411,7 @@ ITALY = EuroNation(
     cpi_history_series="ITACPIALLMINMEI",
     cpi_history_stopped=pd.Timestamp("2025-03-01"),
     debt_column=IT_DEBT_COLUMN,
+    market_debt_column=IT_MARKET_DEBT_COLUMN,
     interest_column=IT_INTEREST_COLUMN,
     series_earliest={
         "Italian General Government Debt (the ECB's year ends from 1995, Eurostat's quarters from 2000)": pd.Timestamp("1995-12-31"),
@@ -438,6 +455,7 @@ SPAIN = EuroNation(
     cpi_history_series="ESPCPIALLMINMEI",
     cpi_history_stopped=pd.Timestamp("2025-03-01"),
     debt_column=ES_DEBT_COLUMN,
+    market_debt_column=ES_MARKET_DEBT_COLUMN,
     interest_column=ES_INTEREST_COLUMN,
     series_earliest={
         "Spanish General Government Debt (Eurostat's quarters from 1995)": pd.Timestamp("1995-03-31"),
@@ -468,6 +486,7 @@ NETHERLANDS = EuroNation(
     cpi_history_series="NLDCPIALLMINMEI",
     cpi_history_stopped=pd.Timestamp("2025-04-01"),
     debt_column=NL_DEBT_COLUMN,
+    market_debt_column=NL_MARKET_DEBT_COLUMN,
     interest_column=NL_INTEREST_COLUMN,
     series_earliest={
         "Dutch General Government Debt (the ECB's year ends from 1995, Eurostat's quarters from 2000)": pd.Timestamp("1995-12-31"),
@@ -499,6 +518,7 @@ FINLAND = EuroNation(
     cpi_history_series="FINCPIALLMINMEI",
     cpi_history_stopped=pd.Timestamp("2025-03-01"),
     debt_column=FI_DEBT_COLUMN,
+    market_debt_column=FI_MARKET_DEBT_COLUMN,
     interest_column=FI_INTEREST_COLUMN,
     series_earliest={
         "Finnish General Government Debt (the ECB's year ends from 1995, Eurostat's quarters from 2000)": pd.Timestamp("1995-12-31"),
@@ -534,6 +554,7 @@ IRELAND = EuroNation(
     cpi_history_stopped=pd.Timestamp("2025-04-01"),
     cpi_history_quarterly=True,
     debt_column=IE_DEBT_COLUMN,
+    market_debt_column=IE_MARKET_DEBT_COLUMN,
     interest_column=IE_INTEREST_COLUMN,
     series_earliest={
         "Irish General Government Debt (the ECB's year ends from 1995, Eurostat's quarters from 2000)": pd.Timestamp("1995-12-31"),
@@ -565,6 +586,7 @@ DENMARK = EuroNation(
     cpi_history_series="DNKCPIALLMINMEI",
     cpi_history_stopped=pd.Timestamp("2025-04-01"),
     debt_column=DK_DEBT_COLUMN,
+    market_debt_column=DK_MARKET_DEBT_COLUMN,
     interest_column=DK_INTEREST_COLUMN,
     series_earliest={
         "Danish General Government Debt (the ECB's year ends from 1995, Eurostat's quarters from 2000)": pd.Timestamp("1995-12-31"),
@@ -596,6 +618,7 @@ NORWAY = EuroNation(
     cpi_history_series="NORCPIALLMINMEI",
     cpi_history_stopped=pd.Timestamp("2025-04-01"),
     debt_column=NO_DEBT_COLUMN,
+    market_debt_column=NO_MARKET_DEBT_COLUMN,
     interest_column=NO_INTEREST_COLUMN,
     series_earliest={
         "Norwegian General Government Debt (Eurostat's quarters from 2000)": pd.Timestamp("2000-03-31"),
@@ -625,6 +648,7 @@ SWEDEN = EuroNation(
     cpi_history_series="SWECPIALLMINMEI",
     cpi_history_stopped=pd.Timestamp("2025-03-01"),
     debt_column=SE_DEBT_COLUMN,
+    market_debt_column=SE_MARKET_DEBT_COLUMN,
     interest_column=SE_INTEREST_COLUMN,
     series_earliest={
         "Swedish General Government Debt (the ECB's year ends from 1995, Eurostat's quarters from 1996)": pd.Timestamp("1995-12-31"),
@@ -1201,14 +1225,17 @@ def _yearly_interest(nation: EuroNation, sectors: tuple[str, ...]) -> pd.Series:
 
 @downloads_of("ECB and Eurostat government debt")
 def fetch_debt(nation: EuroNation, config: PlotConfig) -> pd.DataFrame | None:
-    """Return general government gross debt: the ECB's year ends (1995-1999), then Eurostat's quarters (2000-).
+    """Return general government's debts chosen (``--aggregate:LIST``): gross debt (``_gross_debt``), and at market value, but for the European Union, which has none, the BIS's (``market_value``, batch 54.55)."""
+    return with_market_value(nation.key, nation.market_debt_column, config, partial(_gross_debt, nation)) if config.include_debt else None
+
+
+def _gross_debt(nation: EuroNation) -> pd.DataFrame | None:
+    """General government gross debt: the ECB's year ends (1995-1999), then Eurostat's quarters (2000-).
 
     Either alone, with a warning, if the other fails; None if both do. A
     nation the ECB has no year ends of (Norway's): Eurostat's quarters alone.
     Before them the BIS's quarters where the nation has them (``_older_debt``: Hungary's).
     """
-    if not config.include_debt:
-        return None
     try:
         annual = None if nation.ecb_annual_debt is None else ecb_history(*nation.ecb_annual_debt)
     except Exception as exc:

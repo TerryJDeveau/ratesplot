@@ -7,7 +7,7 @@ France's chart is drawn only when it is asked for: while its box is ticked, or w
 At the start it draws the 10-year bond yield, the policy rate, inflation and the mortgage rate fixed for over 10 years on the left, each with its latest value at its end; GDP, debt and interest on the right axis, other yields and mortgage rates, yield spreads, the price index or the population when they are ticked.
 
 - [TTM nominal GDP](?help=gdp), from 1980: four-quarter sums of Eurostat's quarterly national accounts at current prices.
-- [Aggregate public debt](?help=debt), from 1995: general government consolidated gross debt, the ECB's year ends to 1999, Eurostat's quarters from 2000.
+- [Aggregate public debt](?help=debt), from 1995: general government consolidated gross debt, the ECB's year ends to 1999, Eurostat's quarters from 2000. At market value too, the BIS's, from 1998-Q4, when ticked under Aggregate debts.
 - [TTM interest outlays](?help=interest), from 1995: four-quarter sums of general government interest payable, Eurostat's quarters.
 - [Balance of payments](?help=payments), from 1999: Eurostat's quarterly balance of payments, not seasonally adjusted: the current account's credits and debits, or exports and imports of goods and services; the quarters after its last from its monthly figures.
 - [Debt and interest by level](?help=levels): the debt and interest of central government or of local government instead of the total, from Eurostat's figures by subsector: the debt quarterly from 2000, the interest yearly from 1995 (each year's at its last day), since Eurostat's quarterly interest is for general government alone. France has no state level; its social security funds are no level of the chart.
@@ -24,7 +24,7 @@ At the start it draws the 10-year bond yield, the policy rate, inflation and the
 
 ## Its own controls
 
-Under France's chart in the window, and under "France only" on the page, are the controls that set its chart alone: the yield terms, spreads, policy rates and mortgage terms it draws, its levels of government, and the [limits of its axes](?help=limits): Min and Max on the left, Top and Bottom on the right, in € unless another currency is named by its code (USD20t). On the command line each is written after France's prefix, `--fr:` or `--fra:`, as in `--fr:max:8`.
+Under France's chart in the window, and under "France only" on the page, are the controls that set its chart alone: the yield terms, spreads, policy rates and mortgage terms it draws, its debt at face value or market value or both under Aggregate debts, its levels of government, and the [limits of its axes](?help=limits): Min and Max on the left, Top and Bottom on the right, in € unless another currency is named by its code (USD20t). On the command line each is written after France's prefix, `--fr:` or `--fra:`, as in `--fr:max:8`.
 
 ## The other nations
 

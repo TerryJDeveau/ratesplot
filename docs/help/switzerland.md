@@ -20,7 +20,7 @@ The feed goes back four or five days and was first read on 2026-12-26, so the 10
 At the start it draws the 10-year bond yield, the policy rate, the 10-year mortgage rate and inflation on the left, each with its latest value at its end; GDP, debt and interest on the right axis, other yields, yield spreads, the price index or the population when they are ticked.
 
 - [TTM nominal GDP](?help=gdp), from the end of 1995 the sum of four quarters of gross domestic product at current prices, not seasonally adjusted, Eurostat's: CHF892 billion in the year to 2026-Q3. Before it, from 1980, the IMF's figure for each year.
-- [Aggregate public debt](?help=debt), from the end of 1990: general government's, the BIS's: CHF206 billion in 2026-Q2, 23.2 % of GDP. ⚠ To 2007 one figure a year, then one a quarter.
+- [Aggregate public debt](?help=debt), from the end of 1990: general government's, the BIS's: CHF206 billion in 2026-Q2, 23.2 % of GDP. ⚠ To 2007 one figure a year, then one a quarter. At market value too, the BIS's, from the end of 1995, when ticked under Aggregate debts.
 - [TTM interest outlays](?help=interest), from the end of 1995: general government's, four quarters' sums, Eurostat's: CHF2.17 billion in the year to 2026-Q2, 0.24 % of GDP.
 - [Debt and interest by level](?help=levels): the Confederation (Federal), the cantons, the municipalities, or the last two together, instead of the total.
 - [Balance of payments](?help=payments), from 1983: the Swiss National Bank's, by quarter, not seasonally adjusted, in francs: the current account's credits (goods and services, primary and secondary income received) and debits, or exports and imports of goods and services. The four-quarter sums begin at the end of 1983.
@@ -40,11 +40,10 @@ At the start it draws the 10-year bond yield, the policy rate, the 10-year mortg
 - **An overnight rate.** Switzerland's is SARON. It belongs to SIX, the Swiss exchange, and the Swiss National Bank, which shows it, lets nobody take it from its pages for another use. So "market (none)" draws nothing. FRED's "call money rate" of Switzerland, one figure a month, isn't a stand-in for it: it is a quarter of a point under the policy rate on average, and as much as 2.9 points away in a month.
 - **A yield less the inflation target.** The Swiss National Bank has no such target. It counts a rise of consumer prices of less than 2 % a year as stable prices, and falling prices as not, and aims at no figure within that.
 - **A 3-month yield.** The Confederation's 3-month bill has one rate a month, with some months lacking, so it could be set beside none of the daily yields.
-- **Debt at market value.** The BIS has it too, CHF223 billion in 2026-Q2.
 
 ## Its own controls
 
-Under Switzerland's chart in the window, and under "Switzerland only" on the page, are the controls that set its chart alone: the yields and spreads it draws, the mortgage rates, its levels of government, and the [limits of its axes](?help=limits): Min and Max on the left, Top and Bottom on the right, in CHF unless another currency is named by its code (USD1t). On the command line each is written after Switzerland's prefix, `--ch:` or `--che:`, as in `--ch:max:4`.
+Under Switzerland's chart in the window, and under "Switzerland only" on the page, are the controls that set its chart alone: the yields and spreads it draws, the mortgage rates, its debt at face value or market value or both under Aggregate debts, its levels of government, and the [limits of its axes](?help=limits): Min and Max on the left, Top and Bottom on the right, in CHF unless another currency is named by its code (USD1t). On the command line each is written after Switzerland's prefix, `--ch:` or `--che:`, as in `--ch:max:4`.
 
 ## The other nations
 

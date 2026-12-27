@@ -18,7 +18,7 @@ In September 1992, while the krona was tied to the ecu and under attack, the Rik
 At the start it draws the 10-year bond yield, the policy rate, the variable mortgage rate and inflation on the left, each with its latest value at its end; GDP, debt and interest on the right axis, other yields and mortgage rates, yield spreads, the price index or the population when they are ticked.
 
 - [TTM nominal GDP](?help=gdp), from the end of 1993 the sum of four quarters of gross domestic product at current prices, not seasonally adjusted, Eurostat's: SKr 6,871 billion in the year to 2026-Q3. Before it, from 1980, the IMF's figure for each year.
-- [Aggregate public debt](?help=debt), from the end of 1995: general government consolidated gross debt, the ECB's year end, then Eurostat's quarters from 1996-Q1: SKr 2,396 billion in 2026-Q2, 35 % of GDP.
+- [Aggregate public debt](?help=debt), from the end of 1995: general government consolidated gross debt, the ECB's year end, then Eurostat's quarters from 1996-Q1: SKr 2,396 billion in 2026-Q2, 35 % of GDP. At market value too, the BIS's, from 1996-Q1, when ticked under Aggregate debts.
 - [TTM interest outlays](?help=interest), from the end of 1995: general government's, four quarters' sums, Eurostat's: SKr 40.5 billion in the year to 2026-Q2, 0.6 % of GDP.
 - [Debt and interest by level](?help=levels): central or local government instead of the total, both by the quarter. Sweden has no state level.
 - [Balance of payments](?help=payments), from 1992: Eurostat's, by quarter, not seasonally adjusted, in kronor: the current account's credits and debits, or exports and imports of goods and services. The four-quarter sums begin at the end of 1992.
@@ -42,7 +42,7 @@ At the start it draws the 10-year bond yield, the policy rate, the variable mort
 
 ## Its own controls
 
-Under Sweden's chart in the window, and under "Sweden only" on the page, are the controls that set its chart alone: the policy rates and mortgage terms it draws, its levels of government, and the [limits of its axes](?help=limits): Min and Max on the left, Top and Bottom on the right, in SKr unless another currency is named by its code (USD600b). On the command line each is written after Sweden's prefix, `--swe:`, as in `--swe:max:8`; `se` names it in `--nations` alone, since `--se` begins `--settings`.
+Under Sweden's chart in the window, and under "Sweden only" on the page, are the controls that set its chart alone: the policy rates and mortgage terms it draws, its debt at face value or market value or both under Aggregate debts, its levels of government, and the [limits of its axes](?help=limits): Min and Max on the left, Top and Bottom on the right, in SKr unless another currency is named by its code (USD600b). On the command line each is written after Sweden's prefix, `--swe:`, as in `--swe:max:8`; `se` names it in `--nations` alone, since `--se` begins `--settings`.
 
 ## The other nations
 

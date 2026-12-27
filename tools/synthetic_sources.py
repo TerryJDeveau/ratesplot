@@ -142,6 +142,40 @@ _GROWTH = {  # id -> (start, freq, first, last), FRED's units
     # Japan's and Australia's debt at face value, the BIS's (batch 54.37), billions.
     "QJPGANXDCA": ("1997-10-01", "QS", 400_000.0, 1_300_000.0),
     "QAUGANXDCA": ("1988-04-01", "QS", 94.0, 1_515.0),
+    # Debt at market value (batch 54.55): the Dallas Fed's of the federal debt, billions of dollars, by the month; the BIS's of
+    # seventeen nations, and its face values that no nation's chart draws, for the comparison of the two, billions of each currency.
+    "MVGFD027MNFRBDAL": ("1942-01-01", "MS", 63.0, 38_200.0),
+    "QAUGAMXDCA": ("1988-04-01", "QS", 95.96, 1_482.0),
+    "QCAGAMXDCA": ("1990-01-01", "QS", 509.1, 3_273.0),
+    "QCAGANXDCA": ("1990-01-01", "QS", 505.5, 3_392.0),
+    "QCHGAMXDCA": ("1995-10-01", "QS", 175.4, 222.9),
+    "QDEGAMXDCA": ("1998-10-01", "QS", 1235.0, 2_726.0),
+    "QDEGANXDCA": ("2000-01-01", "QS", 1266.0, 2_925.0),
+    "QDKGAMXDCA": ("1995-01-01", "QS", 751.2, 810.4),
+    "QDKGANXDCA": ("2000-01-01", "QS", 733.7, 857.4),
+    "QESGAMXDCA": ("1995-01-01", "QS", 257.9, 1_726.0),
+    "QESGANXDCA": ("1995-01-01", "QS", 261.6, 1_763.0),
+    "QFIGAMXDCA": ("1998-10-01", "QS", 65.34, 244.0),
+    "QFIGANXDCA": ("2000-01-01", "QS", 62.61, 259.6),
+    "QFRGAMXDCA": ("1998-10-01", "QS", 920.8, 3_356.0),
+    "QFRGANXDCA": ("2000-01-01", "QS", 854.8, 3_596.0),
+    "QGBGAMXDCA": ("1966-01-01", "QS", 16.7, 2_712.0),
+    "QGBGANXDCA": ("1966-01-01", "QS", 16.7, 3_183.0),
+    "QIEGAMXDCA": ("1998-10-01", "QS", 47.32, 190.8),
+    "QIEGANXDCA": ("2000-01-01", "QS", 43.63, 205.9),
+    "QITGAMXDCA": ("1995-01-01", "QS", 953.9, 3_210.0),
+    "QITGANXDCA": ("2000-01-01", "QS", 1345.0, 3_209.0),
+    "QJPGAMXDCA": ("1997-10-01", "QS", 489800.0, 1_168_000.0),
+    "QNLGAMXDCA": ("1998-10-01", "QS", 280.4, 492.7),
+    "QNLGANXDCA": ("2000-01-01", "QS", 255.4, 523.8),
+    "QNOGAMXDCA": ("1995-10-01", "QS", 315.3, 3_403.0),
+    "QNOGANXDCA": ("2000-01-01", "QS", 319.1, 3_427.0),
+    "QPTGAMXDCA": ("1995-01-01", "QS", 53.06, 288.4),
+    "QPTGANXDCA": ("2000-01-01", "QS", 68.74, 293.7),
+    "QSEGAMXDCA": ("1996-01-01", "QS", 1336.0, 2_365.0),
+    "QSEGANXDCA": ("1996-01-01", "QS", 1302.0, 2_396.0),
+    "QUSGAMXDCA": ("1945-10-01", "QS", 270.2, 34_670.0),
+    "QUSGANXDCA": ("1945-10-01", "QS", 263.4, 36_660.0),
     # Australia's population before the ABS's quarters (batch 14.3).
     "POPTOTAUA647NWDB": ("1960-01-01", "YS", 10_300_000.0, 27_200_000.0),
     # South Korea's debt at market value (the BIS's, billions of won), GDP (millions of won, a quarter's own) and
@@ -825,7 +859,11 @@ def statcan(table_id: str) -> bytes:
         frame = pd.DataFrame({"REF_DATE": ref, "GEO": "Canada", "Estimates": "Debt", **_MILLIONS, "VECTOR": "v111463452",
                               "VALUE": np.round(values, 0)})
         other = frame.assign(Estimates="Gross debt to GDP", UOM="Percent", **_UNITS, VECTOR="v900000001", VALUE=60.0)
-        return _zip(table_id, pd.concat([frame, other]))
+        # Its debt securities, as counted in it and at market value (batch 54.55).
+        held = "Financial liabilities, securities other than shares"
+        securities = frame.assign(Estimates=held, VECTOR="v111463458", VALUE=np.round(values * 0.70, 0))
+        priced = frame.assign(Estimates=f"{held}, market value", VECTOR="v111463459", VALUE=np.round(values * 0.70 * (1 + 0.1 * np.sin(np.arange(len(values)) / 9)), 0))
+        return _zip(table_id, pd.concat([frame, securities, priced, other]))
     if table_id == "36100104":
         q = pd.date_range("1961-01-01", "2026-04-01", freq="QS")
         values = _growth(q, 42_000, 3_150_000, "cdn_gdp")

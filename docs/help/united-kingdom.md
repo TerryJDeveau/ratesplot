@@ -7,7 +7,7 @@ The UK's chart is drawn while its box is ticked, as it is at the start, beside C
 At the start it draws the 10-year gilt yield, the policy rate, inflation and the 2-year fixed mortgage rate on the left, each with its latest value at its end; GDP, debt and interest on the right axis, other yields and mortgage rates, yield spreads, the price index or the population when they are ticked.
 
 - [TTM nominal GDP](?help=gdp), from 1700: the Bank of England's dataset "A millennium of macroeconomic data", yearly, to 1954; the ONS's quarterly GDP from 1955.
-- [Aggregate public debt](?help=debt), from 1691: central government's national debt at each financial year's end, from the Bank of England's dataset, drawn as a dotted curve of its own until general government gross debt, the Maastricht measure, begins in March 1975 (the ONS, monthly). Public sector net debt excluding the public sector banks, also from March 1975, is drawn when it is ticked under Aggregate debts: only the UK has two measures to choose from.
+- [Aggregate public debt](?help=debt), from 1691: central government's national debt at each financial year's end, from the Bank of England's dataset, drawn as a dotted curve of its own until general government gross debt, the Maastricht measure, begins in March 1975 (the ONS, monthly). Under Aggregate debts two more can be ticked: public sector net debt excluding the public sector banks, also from March 1975, which only the UK has, and the gross debt at market value, the BIS's, each March from 1987 and each quarter from 1997.
 - [TTM interest outlays](?help=interest), from 1946: the ONS's general government interest and dividends paid to the private sector and the rest of the world.
 - [Balance of payments](?help=payments), from 1955: the ONS's balance of payments, quarterly: the current account's credits and debits, or exports and imports of goods and services.
 - [Debt and interest by level](?help=levels): the debt and interest of central or local government instead of the total. The devolved governments of Scotland, Wales and Northern Ireland are inside central government in the UK's accounts.
@@ -24,7 +24,7 @@ At the start it draws the 10-year gilt yield, the policy rate, inflation and the
 
 ## Its own controls
 
-Under the UK's chart in the window, and under "United Kingdom only" on the page, are the controls that set its chart alone: the yield terms, spreads, policy rates and mortgage terms it draws (only those it has are offered), the tracker's margin, gross or net debt or both under Aggregate debts, its levels of government, and the [limits of its axes](?help=limits): Min and Max on the left, Top and Bottom on the right, in £ unless another currency is named by its code (USD20t). On the command line each is written after the UK's prefix, `--uk:` or `--gb:`, as in `--uk:max:8` or `--uk:aggregate:gross,net`.
+Under the UK's chart in the window, and under "United Kingdom only" on the page, are the controls that set its chart alone: the yield terms, spreads, policy rates and mortgage terms it draws (only those it has are offered), the tracker's margin, its debts, at face value, net or at market value, under Aggregate debts, its levels of government, and the [limits of its axes](?help=limits): Min and Max on the left, Top and Bottom on the right, in £ unless another currency is named by its code (USD20t). On the command line each is written after the UK's prefix, `--uk:` or `--gb:`, as in `--uk:max:8` or `--uk:aggregate:gross,net`.
 
 ## The other nations
 

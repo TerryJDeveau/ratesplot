@@ -61,10 +61,11 @@ import pandas as pd
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from ratesplot import announced, au_data, bake, banxico_data, baked, bcb_data, bis_data, br_data, cdn_data, ch_data, cli, cn_data, de_archive_data, de_data, dk_data, euro_data, fx, http, imf_data, in_data, is_data, jp_data, kr_data, latest, metal_quotes, metals, mx_data, no_data, nz_data, payments, plotting, prices, qpsd_data, rates, se_data, snb_data, tesouro_data, uk_archive_data, uk_data, us_data, za_data  # noqa: E402
+from ratesplot import announced, au_data, bake, banxico_data, baked, bcb_data, bis_data, br_data, cdn_data, ch_data, cli, cn_data, de_archive_data, de_data, dk_data, euro_data, fx, http, imf_data, in_data, is_data, jp_data, kr_data, latest, market_value, metal_quotes, metals, mx_data, no_data, nz_data, payments, plotting, prices, qpsd_data, rates, se_data, snb_data, tesouro_data, uk_archive_data, uk_data, us_data, za_data  # noqa: E402
 from ratesplot.cli import parse_args  # noqa: E402
 from ratesplot.config import (  # noqa: E402
     CDN_DEBT_COLUMN,
+    CDN_MARKET_DEBT_COLUMN,
     CDN_INTEREST_COLUMN,
     DEFAULT_DEBT_AGGREGATES,
     DEFAULT_TRACKER_MARGIN,
@@ -222,6 +223,39 @@ def _fred(series_id: str, *, quarterly: bool) -> Callable[[PlotConfig], tuple[pd
         return (at_quarter_end(last) if quarterly else last + pd.offsets.YearEnd(0)), f"FRED dates it {last:%Y-%m-%d}"
 
     return run
+
+
+def _fred_month(series_id: str) -> Callable[[PlotConfig], tuple[pd.Timestamp | None, str]]:
+    """One monthly FRED series of month ends (batch 54.55), as the program reads it: its age runs from the month's last day."""
+
+    def run(_config: PlotConfig) -> tuple[pd.Timestamp | None, str]:
+        last = _last(us_data.fred_series(series_id, revised=True).set_index("DATE")[series_id])
+        return (None, "no values") if last is None else (last + pd.offsets.MonthEnd(0), f"FRED dates it {last:%Y-%m-%d}")
+
+    return run
+
+
+def _market_value_joins(config: PlotConfig) -> tuple[pd.Timestamp | None, str]:
+    """The BIS's face value over the debt each of the thirteen charts draws, at the last quarter both have (within 0.03 % at 2026-Q2 but where said); the UK's quarters whose market value only repeats the face value, and those of the others that do (batch 54.55): a note, not a pass or fail."""
+    notes = []
+    for key, (face_code, market_code) in market_value.BIS_FACE_AND_MARKET.items():
+        face, market = (us_data.fred_quarter_ends(code, 1e9) for code in (face_code, market_code))
+        same = [day for day in market.index.intersection(face.index) if abs(market[day] / face[day] - 1.0) <= 2e-5]
+        if len(same) > 1:
+            notes.append(f"{key}: the market value is the face value in {len(same)} quarters, {same[0]:%Y-%m} to {same[-1]:%Y-%m}")
+        if key == "uk":
+            own = uk_data.fetch_uk_debt(config)
+        elif key == "de":
+            own = de_data.fetch_de_debt(config)
+        elif key in euro_data.EUROSTAT_NATIONS:
+            own = euro_data.fetch_debt(euro_data.EUROSTAT_NATIONS[key], config)
+        else:
+            continue
+        line = own.iloc[:, 0].dropna()
+        both = face.index.intersection(line.index)
+        notes.append(f"{key}: the BIS's face value over the chart's {face[both[-1]] / line[both[-1]]:.5f} at {both[-1]:%Y-%m}, largest gap from 2000 "
+                     f"{(face[both] / line[both] - 1).loc['2000':].abs().max():.2%}")
+    return None, "; ".join(notes)
 
 
 # The terms outside the default five (--yields:LIST): the U.S.' (with the
@@ -2324,6 +2358,15 @@ CHECKS: tuple[Check, ...] = (
     Check("fred_yields_more", "FRED Treasury yields (DGS1MO, DGS6MO, DGS1, DGS3, DGS7, DGS20)", DAILY, _us_extra_yields),
     Check("fred_gfdebtn", "FRED GFDEBTN federal debt", QUARTERLY, _fred("GFDEBTN", quarterly=True)),
     Check("fred_slgsdodns", "FRED SLGSDODNS state and local debt", QUARTERLY, _fred("SLGSDODNS", quarterly=True)),
+    # Batch 54.55: debt at market value: the Dallas Fed's federal debt by the month, Statistics Canada's, and the BIS's, with its
+    # face values the comparison of the two reads (Japan's, Australia's and Switzerland's have checks of their own); and how the
+    # BIS's face value stands to each chart's own line, and where its market value only repeats it.
+    Check("fred_mvgfd", "FRED MVGFD027MNFRBDAL federal debt at market value (the Dallas Fed's, monthly)", MONTHLY, _fred_month(us_data.US_FEDERAL_MARKET_VALUE_SERIES_ID)),
+    Check("statcan_market_debt", "StatCan 36-10-0467 general government debt, its securities at market value", QUARTERLY,
+          lambda config: _cdn_column(cdn_data.fetch_cdn_debt, CDN_MARKET_DEBT_COLUMN)(replace(config, debt_aggregates=("market",)))),
+    *(Check(f"fred_{code.lower()}", f"FRED {code} general government debt at {'market' if code[4] == 'M' else 'face'} value (the BIS's, quarterly)", BIS_CREDIT, _fred(code, quarterly=True))
+      for code in market_value.MARKET_VALUE_FRED_SERIES if code not in ("QJPGANXDCA", "QAUGANXDCA", "QCHGANXDCA")),
+    Check("market_values", "The BIS's face value against each chart's debt, and the market value where it repeats it (a measurement)", None, _market_value_joins),
     Check("fred_gdp", "FRED GDP", QUARTERLY, _fred("GDP", quarterly=True)),
     Check("fred_interest", "FRED A180RC1Q027SBEA government interest", QUARTERLY, _fred("A180RC1Q027SBEA", quarterly=True)),
     Check("fred_interest_f", "FRED A091RC1Q027SBEA federal interest", QUARTERLY, _fred("A091RC1Q027SBEA", quarterly=True)),

@@ -26,6 +26,7 @@ from . import export
 from .config import COMPARE_KEY, COMPARE_TAB_TITLE, NATIONS, Nation, PlotConfig, nation_by_code, nation_by_key
 from .console import tolerant_output
 from .options import (
+    commodity_word,
     OPTIONS,
     Kind,
     Option,
@@ -122,7 +123,7 @@ def match_token(token: str) -> tuple[Option, str | bool] | None:
 
 
 def _refuse_nation_switch(token: str, word: str) -> None:
-    """Raise, naming --nations, for a token that would name a nation chosen only by --nations:LIST ("--uk", "--ger").
+    """Raise, naming --nations, for a token that would name a nation chosen only by --nations:LIST ("--uk", "--ger"), or --commodities for a commodity ("--gold").
 
     Only after the token has matched nothing else ("--de" is --debt). Its
     nation's codes count too ("--gb"), as does any leading part of its
@@ -134,6 +135,8 @@ def _refuse_nation_switch(token: str, word: str) -> None:
         if switch.command_line:
             continue
         if letters in nation.codes or spells(switch, word):
+            if nation.metal:
+                raise ValueError(f"{token}: {nation.name} is chosen with --commodities:{commodity_word(nation)}")
             raise ValueError(
                 f"{token}: {nation.name} is chosen with --nations:{nation.codes[0]} "
                 f"(with others: --nations:ca,us,{nation.codes[0]})"
@@ -205,8 +208,9 @@ def sort_tokens(raw_tokens: list[str]) -> tuple[dict[str, str], dict[str, bool],
     one nation under "NATION:OPTION", ``match_prefixed``); ``unmatched``
     are the tokens the table does not know (``--help``, or unrecognised), for
     argparse; ``misspelled`` holds a message for each token that spells an
-    option in the wrong form (``match_token``), or a bad ``--nations:LIST``,
-    which is recorded as the switches of the nations it names. The web page reads a chart's
+    option in the wrong form (``match_token``), or a bad ``--nations:LIST``
+    or ``--commodities:LIST`` (56.1), each of which is recorded as the switches
+    of those it names. The web page reads a chart's
     command line from its address with this, where exiting is not an option.
     """
     payloads: dict[str, str] = {}
@@ -223,7 +227,7 @@ def sort_tokens(raw_tokens: list[str]) -> tuple[dict[str, str], dict[str, bool],
         if prefixed:
             nation, option, value = prefixed
             payloads[nation_choice(nation, option)] = value
-        elif matched is not None and matched[0].name == "nations":
+        elif matched is not None and matched[0].name in ("nations", "commodities"):
             # As if each nation's switch were given (--nations:ca,us is -c -u).
             try:
                 flags.update({switch_of(nation_by_key(key)): True for key in matched[0].parse(str(matched[1]))})
@@ -480,8 +484,8 @@ def main(argv: list[str] | None = None) -> None:
             (config.show_hu, run_hu, "Hungary"),
             (config.show_ro, run_ro, "Romania"),
             (config.show_eu, run_eu, "European Union"),
-            (config.draws_xau, run_xau, "Gold"),
-            (config.draws_xag, run_xag, "Silver"),
+            (config.show_xau, run_xau, "Gold"),
+            (config.show_xag, run_xag, "Silver"),
             # The comparison chart (batch 26), after the nations', drawn once (no automatic refresh in the prototype).
             (config.show_compare, lambda config, _again: run_compare(config), COMPARE_TAB_TITLE),
         ):

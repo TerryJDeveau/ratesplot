@@ -636,6 +636,9 @@ STATCAN_CDN_DEBT_TABLE = "36100467"       # general government gross debt, quart
 STATCAN_CDN_GDP_TABLE = "36100104"        # GDP at market prices, SAAR, quarterly
 STATCAN_CDN_INTEREST_TABLE = "10100015"   # consolidated government interest, quarterly
 STATCAN_CDN_DEBT_VECTOR = "v111463452"    # "Debt"; also the WDS fallback's vector
+# Its debt securities as they are in it, and at market value (batch 54.55): one for the other in the debt is the debt at market value.
+STATCAN_CDN_SECURITIES_VECTOR = "v111463458"
+STATCAN_CDN_SECURITIES_MARKET_VECTOR = "v111463459"
 STATCAN_CDN_GDP_VECTOR = "v62305783"      # current prices, SAAR, GDP at market prices
 # The CMHC conventional 5-year mortgage lending rate, monthly from 1951
 # (rates.cdn_mortgage_history), which carries Canada's posted 5-year rate back.
@@ -1060,6 +1063,23 @@ POPULATION_COLUMN = "Population"
 CDN_INTEREST_COLUMN = "TTM Interest Payable ($)"
 US_DEBT_COLUMN = "Total Aggregate Debt ($)"
 US_INTEREST_COLUMN = "TTM Interest Payments ($)"
+# Debt at market value beside the debt at face value, when chosen (--aggregate:market): the nations' that have had it since
+# batch 54.55 (decision 294), as Japan's and Australia's below.
+CDN_MARKET_DEBT_COLUMN = "Canadian Debt at Market Value ($)"
+US_MARKET_DEBT_COLUMN = "US Debt, Federal at Market Value ($)"  # the states' and local governments' in it at face value
+UK_MARKET_DEBT_COLUMN = "UK Debt at Market Value (£)"
+DE_MARKET_DEBT_COLUMN = "German Debt at Market Value (€)"
+FR_MARKET_DEBT_COLUMN = "French Debt at Market Value (€)"
+PT_MARKET_DEBT_COLUMN = "Portuguese Debt at Market Value (€)"
+IT_MARKET_DEBT_COLUMN = "Italian Debt at Market Value (€)"
+ES_MARKET_DEBT_COLUMN = "Spanish Debt at Market Value (€)"
+NL_MARKET_DEBT_COLUMN = "Dutch Debt at Market Value (€)"
+FI_MARKET_DEBT_COLUMN = "Finnish Debt at Market Value (€)"
+IE_MARKET_DEBT_COLUMN = "Irish Debt at Market Value (€)"
+DK_MARKET_DEBT_COLUMN = "Danish Debt at Market Value (DKr)"
+NO_MARKET_DEBT_COLUMN = "Norwegian Debt at Market Value (NKr)"
+SE_MARKET_DEBT_COLUMN = "Swedish Debt at Market Value (SKr)"
+CH_MARKET_DEBT_COLUMN = "Swiss Debt at Market Value (CHF)"
 UK_DEBT_COLUMN = "Total UK Debt (£)"
 # Before general government debt begins (1975), the national debt alone: a
 # curve of its own, dotted, as Canada's federal debt before 1933 is.
@@ -1072,9 +1092,11 @@ UK_NET_DEBT_COLUMN = "UK Net Debt (£)"
 # public sector banks). Gross alone by default: gross debt is what the other
 # charts draw, and the measure international comparisons use. Before, the UK
 # drew both whenever debt was drawn (batch 3). "market" (batch 54.37; Terry,
-# 2026-12-23, decision 253): Japan's and Australia's gross debt with its
-# bonds at market prices, their "gross" being at face value, as the other
-# nations' is; before, the market value was all they had. "imf" (decision
+# 2026-12-23, decision 253): the gross debt with its bonds at market prices,
+# Japan's and Australia's, whose "gross" is at face value, as the other
+# nations' is (before, the market value was all they had), and since batch
+# 54.55 (decision 294; Terry, 2026-12-26: "All that have it") every nation's
+# that has one published, fifteen more (``ratesplot.market_value``). "imf" (decision
 # 272; Terry, 2026-12-24: "Yes, official debt"): China's debt as the IMF's
 # staff estimate it, part of what the local governments' financing vehicles
 # owe in it, beside its "gross", the official debt. "public" (decision 274;
@@ -1222,6 +1244,11 @@ COMPARE_OTHER_MEASURES = {
     # axis the nations' charts give it).
     "cpi": ("index", "Consumer Price Indexes"),
     "debt": ("amount", "Aggregate Public Debt"),
+    # Batch 54.55 (decision 294; Terry, 2026-12-26: "Yes, add it"): each nation's own line of its "Market value" box, South
+    # Korea's one line, measured as the debt is; and market value over face value in percent, from the Bank for International
+    # Settlements' own pair for every nation (``market_value.market_over_face``), on a linear axis with 0 marked ("gap").
+    "market": ("amount", "Aggregate Public Debt at Market Value"),
+    "gap": ("gap", "Public Debt, Market over Face Value"),
     "gdp": ("amount", "TTM GDP"),
     # Named in full since batch 26.2 (Terry, 2026-11-12: "Just “Interest” is too vague"; was "Interest Outlays").
     "interest": ("amount", "TTM Interest Paid on Public Debt"),
@@ -1333,10 +1360,12 @@ COMPARE_MORTGAGE_TERMS = {
 COMPARE_DEFAULT_CURRENCY = "USD"
 # A nation's curve that is not of what the comparison's measure is of the others', named in brackets after the nation's in
 # the legend, as each mortgage rate is: Mexico's interest, the federal government's alone (batch 14.3), South Africa's debt
-# and interest, the national government's, and the European Union's policy rate and the target taken from its 10-year yield,
-# the euro area's (Terry, 2026-12-27; ``Nation.rates_area``).
+# and interest, the national government's, the U.S. debt at market value, the states' and local governments' part of it at
+# face value (batch 54.55), and the European Union's policy rate and the target taken from its 10-year yield, the euro
+# area's (Terry, 2026-12-27; ``Nation.rates_area``).
 COMPARE_IN_PART = {
     ("interest", "mx"): "federal", ("debt", "za"): "national", ("interest", "za"): "national",
+    ("market", "us"): "state & local at face value",
     ("policy", "eu"): "euro area's rate", ("t10", "eu"): "euro area's target",
 }
 # Each nation's colour on the comparison chart: red for Canada and blue for
@@ -1390,7 +1419,7 @@ def compare_spread(measure: str) -> tuple[str, str] | None:
 
 
 def compare_kind(measure: str) -> str:
-    """The kind of curve a comparison measure is (``COMPARE_OTHER_MEASURES``): "yield", "spread", "rate", "amount", "count", "index", "balance" or "fx"."""
+    """The kind of curve a comparison measure is (``COMPARE_OTHER_MEASURES``): "yield", "spread", "rate", "amount", "count", "index", "balance", "gap" or "fx"."""
     if compare_spread(measure) is not None:
         return "spread"
     return "yield" if measure in YIELD_TERMS else COMPARE_OTHER_MEASURES[measure][0]
@@ -1409,7 +1438,7 @@ def compare_title(measure: str) -> str:
 # Batch 54.3 (Terry, 2026-12-15, decision 216): the measures whose nations' total has a meaning, amounts that add up.
 # Yields, rates, the price index, the exchange rates and anything per person or as % of GDP do not add; a balance of
 # payments changes sign, so a share of the balances' total can be meaningless.
-BASE_TOTAL_MEASURES = ("debt", "gdp", "interest", "population")
+BASE_TOTAL_MEASURES = ("debt", "market", "gdp", "interest", "population")
 
 
 def base_total_refusal(measure: str, relative: bool, per_capita: bool) -> str | None:
@@ -1616,6 +1645,9 @@ SERIES_KINDS = {
     "net_debt": SeriesKind(SMOOTH, held=True),
     "market_debt": SeriesKind(SMOOTH, held=True),
     "second_debt": SeriesKind(SMOOTH, held=True),
+    # Market value over face value, compared (batch 54.55): a moment, each quarter's end, but as a price is: joined by
+    # straight lines, neither filled in by the day nor carried on past the last quarter known.
+    "market_over_face": SeriesKind(MARKET),
     "gdp": SeriesKind(SMOOTH, "12 months"),
     "interest": SeriesKind(SMOOTH, "12 months"),
     "central_interest": SeriesKind(SMOOTH, "12 months"),  # South Korea's before 2007 (decision 260), China's before 2018
@@ -1920,6 +1952,8 @@ SPREAD_STYLE = {"linewidth": 2.5} | SERIES_KINDS["spread"].drawstyle
 SPREAD_AXIS_LABEL = "Yield and Spread (%)"
 # The comparison chart's left axis when a spread is compared (batch 54.5 (b)): spreads alone, no yield beside them.
 SPREAD_COMPARE_AXIS_LABEL = "Yield Spread (%)"
+# And when the debts' market value over their face value is (batch 54.55).
+GAP_AXIS_LABEL = "Market value of the debt above or below its face value (%)"
 
 
 # ---------------------------------------------------------------------------
@@ -2061,7 +2095,7 @@ class Nation:
     market_timezone: str = MARKET_TIMEZONE
     # The aggregate debts it has (DEBT_AGGREGATES): gross, the UK net too
     # (batch 10.4), Japan and Australia theirs at market value too (batch
-    # 54.37), China the IMF's estimate (decision 272), Mexico the public
+    # 54.37) and fifteen more nations (54.55), China the IMF's estimate (decision 272), Mexico the public
     # sector's (decision 274), South Africa, whose gross is the national
     # government's, general government's, Brazil its central bank's measure. A nation with one has nothing to choose, so its
     # panel offers no box for it.
@@ -2099,9 +2133,9 @@ class Nation:
     # the euro area's among them.
     rates_area: str = ""
     # Gold and silver (54.14, 10.0): no nation, but shown as one wherever the program lists the nations (Terry,
-    # 2026-12-18: "Gold and Silver will always appears as tick boxes in the main ‘Country selection’ group"): a box, a
-    # tab, a chart, a panel with the master currency's box and the axis limits. Its chart holds the exchange rates
-    # alone, the price of a troy ounce of it, so its tick acts only while --fx is on (``PlotConfig.draws``).
+    # 2026-12-18: "Gold and Silver will always appears as tick boxes in the main ‘Country selection’ group"): a box (in a
+    # block of their own since 56.1), a tab, a chart, a panel with the master currency's box and the axis limits. Its
+    # chart holds the exchange rates alone, the price of a troy ounce of it, with --fx or without.
     metal: bool = False
 
     @property
@@ -2199,12 +2233,12 @@ NATIONS: tuple[Nation, ...] = (
     Nation(
         "cdn", "Canada", ("ca", "cdn", "can"),
         _with_less_later(*(term for term in NOMINAL_YIELD_TERMS if term != "20y"), "r30", "t5", "t7", "t10"), "Canadian",
-        market_timezone="America/Toronto", currency="CAD", overnight_rate="CORRA",
+        market_timezone="America/Toronto", currency="CAD", overnight_rate="CORRA", debt_aggregates=("gross", "market"),
         level_boxes=(("f", "Federal"), ("p", "Provincial"), ("m", "Municipal"), ("n", "Non-federal")),
     ),
     Nation(
         "us", "United States", ("us", "usa"), _with_less_later(*MARKET_YIELD_TERMS), "U.S.",
-        market_timezone="America/New_York", currency="USD", overnight_rate="fed funds",
+        market_timezone="America/New_York", currency="USD", overnight_rate="fed funds", debt_aggregates=("gross", "market"),
         level_boxes=(("f", "Federal"), ("p", "State"), ("m", "Local"), ("n", "State & Local")),
     ),
     # Batch 3: drawn only when asked for, so every existing command line
@@ -2217,7 +2251,7 @@ NATIONS: tuple[Nation, ...] = (
     # when mortgages are ticked"), the 10y-5y and 20y-10y spreads.
     Nation(
         "uk", "United Kingdom", ("gb", "uk", "gbr"), _with_less_later("5y", "10y", "20y", *REAL_YIELD_TERMS), "UK",
-        market_timezone="Europe/London", currency="GBP", debt_aggregates=("gross", "net"), overnight_rate="SONIA",
+        market_timezone="Europe/London", currency="GBP", debt_aggregates=("gross", "net", "market"), overnight_rate="SONIA",
         # Central and local government: the devolved governments are inside
         # central government in its accounts (CountryMetadata UK, uk_data).
         level_boxes=(("f", "Central"), ("m", "Local")), level_synonyms=(("n", "m"),),
@@ -2240,7 +2274,7 @@ NATIONS: tuple[Nation, ...] = (
         "de", "Germany", ("de", "ger", "deu"),
         _with_less_later("1y", "2y", "3y", "5y", "7y", "10y", "20y", "30y", "r5", "r7", "r10", "t20", "t30"), "German",
         shown_by_default=False, list_only_codes=("de",), market_timezone="Europe/Berlin", currency="EUR",
-        overnight_rate="€STR",
+        overnight_rate="€STR", debt_aggregates=("gross", "market"),
         level_boxes=(("f", "Federal"), ("p", "Länder"), ("m", "Local"), ("n", "Länder & Local")),
         # Since batch 54.19 (the factory settings) its mortgage fixed over 5 and up to 10 years, its yields the 10-year,
         # every chart's (its own 1y 3y 10y 30y from batch 50.2 until then).
@@ -2265,7 +2299,7 @@ NATIONS: tuple[Nation, ...] = (
     Nation(
         "fr", "France", ("fr", "fra"),
         _with_less_later("1y", "2y", "3y", "5y", "7y", "10y", "20y", "30y", *LESS_TARGET_TERMS), "French",
-        shown_by_default=False, market_timezone="Europe/Paris", currency="EUR", overnight_rate="€STR",
+        shown_by_default=False, market_timezone="Europe/Paris", currency="EUR", overnight_rate="€STR", debt_aggregates=("gross", "market"),
         level_boxes=(("f", "Central"), ("m", "Local")),
         own_defaults=(
             ("mortgage_terms", ("over10",)),
@@ -2283,7 +2317,7 @@ NATIONS: tuple[Nation, ...] = (
     # bands offered beside it.
     Nation(
         "pt", "Portugal", ("pt", "prt"), _with_less_later("2y", "3y", "5y", "7y", "10y", "t5", "t7", "t10"), "Portuguese",
-        shown_by_default=False, market_timezone="Europe/Lisbon", currency="EUR", overnight_rate="€STR",
+        shown_by_default=False, market_timezone="Europe/Lisbon", currency="EUR", overnight_rate="€STR", debt_aggregates=("gross", "market"),
         level_boxes=(("f", "Central"), ("m", "Local")),
         own_defaults=(
             ("mortgage_terms", ("var",)),
@@ -2299,7 +2333,7 @@ NATIONS: tuple[Nation, ...] = (
     # rate offered beside them.
     Nation(
         "it", "Italy", ("it", "ita"), _with_less_later("10y", "t10"), "Italian",
-        shown_by_default=False, market_timezone="Europe/Rome", currency="EUR", overnight_rate="€STR",
+        shown_by_default=False, market_timezone="Europe/Rome", currency="EUR", overnight_rate="€STR", debt_aggregates=("gross", "market"),
         level_boxes=(("f", "Central"), ("m", "Local")),
         own_defaults=(
             ("mortgage_terms", ("over10",)),
@@ -2320,7 +2354,7 @@ NATIONS: tuple[Nation, ...] = (
     # bands offered beside it.
     Nation(
         "es", "Spain", ("es", "esp"), _with_less_later("3y", "5y", "10y", "t5", "t10"), "Spanish",
-        shown_by_default=False, market_timezone="Europe/Madrid", currency="EUR", overnight_rate="€STR",
+        shown_by_default=False, market_timezone="Europe/Madrid", currency="EUR", overnight_rate="€STR", debt_aggregates=("gross", "market"),
         level_boxes=(("f", "Central"), ("p", "Regional"), ("m", "Local"), ("n", "Regional & Local")),
         own_defaults=(
             ("mortgage_terms", ("var",)),
@@ -2336,7 +2370,7 @@ NATIONS: tuple[Nation, ...] = (
     # start, as Germany's, France's and Italy's, the variable rate offered.
     Nation(
         "nl", "Netherlands", ("nl", "nld"), _with_less_later("10y", "t10"), "Dutch",
-        shown_by_default=False, market_timezone="Europe/Amsterdam", currency="EUR", overnight_rate="€STR",
+        shown_by_default=False, market_timezone="Europe/Amsterdam", currency="EUR", overnight_rate="€STR", debt_aggregates=("gross", "market"),
         level_boxes=(("f", "Central"), ("m", "Local")),
         own_defaults=(
             ("mortgage_terms", ("5-10",)),
@@ -2393,7 +2427,7 @@ NATIONS: tuple[Nation, ...] = (
     # the start, as Portugal's and Spain's, the three fixed bands offered.
     Nation(
         "fi", "Finland", ("fi", "fin"), _with_less_later("10y", "t10"), "Finnish",
-        shown_by_default=False, market_timezone="Europe/Helsinki", currency="EUR", overnight_rate="€STR",
+        shown_by_default=False, market_timezone="Europe/Helsinki", currency="EUR", overnight_rate="€STR", debt_aggregates=("gross", "market"),
         level_boxes=(("f", "Central"), ("m", "Local")),
         own_defaults=(
             ("mortgage_terms", ("var",)),
@@ -2408,7 +2442,7 @@ NATIONS: tuple[Nation, ...] = (
     # one without a gap, the second what most borrowers take now.
     Nation(
         "ie", "Ireland", ("ie", "irl"), _with_less_later("10y", "t10"), "Irish",
-        shown_by_default=False, market_timezone="Europe/Dublin", currency="EUR", overnight_rate="€STR",
+        shown_by_default=False, market_timezone="Europe/Dublin", currency="EUR", overnight_rate="€STR", debt_aggregates=("gross", "market"),
         level_boxes=(("f", "Central"), ("m", "Local")),
         own_defaults=(
             ("mortgage_terms", ("1-5",)),
@@ -2424,7 +2458,7 @@ NATIONS: tuple[Nation, ...] = (
     # a month, the other two offered.
     Nation(
         "dk", "Denmark", ("dk", "dnk"), _with_less_later("10y"), "Danish",
-        shown_by_default=False, market_timezone="Europe/Copenhagen", currency="DKK", overnight_rate="DESTR",
+        shown_by_default=False, market_timezone="Europe/Copenhagen", currency="DKK", overnight_rate="DESTR", debt_aggregates=("gross", "market"),
         level_boxes=(("f", "Central"), ("m", "Local")),
         own_defaults=(
             ("mortgage_terms", ("over10",)),
@@ -2441,7 +2475,7 @@ NATIONS: tuple[Nation, ...] = (
     # data host only), so its "market" box says none.
     Nation(
         "no", "Norway", ("no", "nor"), _with_less_later("10y", "t10"), "Norwegian",
-        shown_by_default=False, list_only_codes=("no",), market_timezone="Europe/Oslo", currency="NOK", overnight_rate="none",
+        shown_by_default=False, list_only_codes=("no",), market_timezone="Europe/Oslo", currency="NOK", overnight_rate="none", debt_aggregates=("gross", "market"),
         level_boxes=(("f", "Central"), ("m", "Local")),
         own_defaults=(
             ("mortgage_terms", ("var",)),
@@ -2565,7 +2599,7 @@ NATIONS: tuple[Nation, ...] = (
     Nation(
         "ch", "Switzerland", ("ch", "che"),
         ("1y", "2y", "3y", "5y", "7y", "10y", "20y", "30y", "i5", "i7", "i10", "i20"), "Swiss",
-        shown_by_default=False, market_timezone="Europe/Zurich", currency="CHF", overnight_rate="none",
+        shown_by_default=False, market_timezone="Europe/Zurich", currency="CHF", overnight_rate="none", debt_aggregates=("gross", "market"),
         level_boxes=(("f", "Federal"), ("p", "Cantonal"), ("m", "Municipal"), ("n", "Cantonal & Municipal")),
         own_defaults=(
             ("mortgage_terms", ("10f",)),
@@ -2578,7 +2612,7 @@ NATIONS: tuple[Nation, ...] = (
     # the start.
     Nation(
         "se", "Sweden", ("se", "swe"), _with_less_later("1m", "3m", "6m", "2y", "5y", "7y", "10y", "t5", "t7", "t10"), "Swedish",
-        shown_by_default=False, list_only_codes=("se",), market_timezone="Europe/Stockholm", currency="SEK", overnight_rate="SWESTR",
+        shown_by_default=False, list_only_codes=("se",), market_timezone="Europe/Stockholm", currency="SEK", overnight_rate="SWESTR", debt_aggregates=("gross", "market"),
         level_boxes=(("f", "Central"), ("m", "Local")),
         own_defaults=(
             ("mortgage_terms", ("var",)),
@@ -2672,8 +2706,10 @@ NATIONS: tuple[Nation, ...] = (
     Nation("xau", "Gold", ("xau", "gold"), (), "gold", shown_by_default=False, currency="XAU", overnight_rate="none", metal=True),
     Nation("xag", "Silver", ("xag", "silver"), (), "silver", shown_by_default=False, currency="XAG", overnight_rate="none", metal=True),
 )
-# The metals' keys ("xau"), and the nations proper: every one but the metals.
-METAL_KEYS = tuple(nation.key for nation in NATIONS if nation.metal)
+# The commodities (56.1, the block of their own; gold and silver, till 56.2 adds others), the metals' keys ("xau"), and the
+# nations proper: every one but these.
+COMMODITIES = tuple(nation for nation in NATIONS if nation.metal)
+METAL_KEYS = tuple(nation.key for nation in COMMODITIES)
 TRUE_NATIONS = tuple(nation for nation in NATIONS if not nation.metal)
 
 
@@ -2708,7 +2744,7 @@ LIMIT_CURRENCY_FIELDS = ("macro_top_currency", "macro_bottom_currency")
 # The choices that can differ by nation (PlotConfig.for_nation): the yield
 # axis's lists, the axis limits (Top and Bottom are in each nation's own
 # currency unless given in another, so a limit right for one is wrong for the
-# other), the aggregate debts (batch 10.4: the UK, Japan, Australia, China, Mexico, South Africa and Brazil have a choice), and the
+# other), the aggregate debts (batch 10.4: every nation has a choice but South Korea, India, New Zealand, Iceland and the European Union), and the
 # levels of government (batch 10.5, each nation's own in its panel).
 PER_NATION_FIELDS = (
     "yield_terms", "mortgage_terms", "spread_pairs", "yield_ymin", "yield_ymax", "macro_bottom", "macro_top",
@@ -2777,9 +2813,10 @@ MACRO_PLOT_STYLES = {
     # Net debt (the UK's, batch 3), drawn with gross debt: solid as debt is,
     # in slate grey, a colour no other right-axis curve has.
     "net_debt": {"color": "#708090", "linewidth": 2.5},
-    # Japan's and Australia's debt at market value (batch 54.37), beside their
-    # debt at face value as the UK's net is beside its gross, so in its style:
-    # no nation has both.
+    # Debt at market value (Japan's and Australia's, batch 54.37; fifteen more
+    # nations', 54.55), beside the debt at face value as the UK's net is beside
+    # its gross, so in its style; the UK, which has both, draws it in a colour
+    # of its own (``macro_style``).
     "market_debt": {"color": "#708090", "linewidth": 2.5},
     # A nation's second debt beside its first, the same: China's as the IMF estimates it, Mexico's public sector's, South Africa's
     # general government's, Brazil's by its central bank's measure; the comparison draws the first alone, so the two never meet.
@@ -2800,6 +2837,16 @@ MACRO_PLOT_STYLES = {
 HANDED_OVER_TO = {"central_interest": "interest"}
 # Each drawn as its kind is (batch 42.1): in steps, each value held to the next.
 MACRO_PLOT_STYLES = {key: style | SERIES_KINDS[key].drawstyle for key, style in MACRO_PLOT_STYLES.items()}
+# The debt at market value on a chart with a net debt too, the UK's (batch 54.55): the slate stays the net debt's there, drawn in
+# it since batch 3. A coral, of the colours tried the farthest (CIEDE2000) from the thick lines it stands among and the thin ones
+# together: 28 from the slate, 29 from interest's dark red and from the credits' purple, 17 from the 10-year's red, the nearest.
+MARKET_DEBT_BESIDE_NET = "#e08080"
+
+
+def macro_style(metadata: CountryMetadata, style_key: str) -> dict:
+    """The style of one right-axis curve of a nation's chart: its key's in ``MACRO_PLOT_STYLES``, with a colour of its own for a debt at market value where the nation has a net debt too (``MARKET_DEBT_BESIDE_NET``)."""
+    style = MACRO_PLOT_STYLES[style_key]
+    return style | {"color": MARKET_DEBT_BESIDE_NET} if style_key == "market_debt" and metadata.net_debt_column is not None else style
 
 # The gap between the balance of payments' two curves (batch 23, plan 23):
 # light green where more comes in than goes out (credits above debits), light
@@ -2848,6 +2895,8 @@ MACRO_PLOT_STYLES.update(
 PROJECTION_ALPHA = 0.4
 PROJECTION_LABEL = "Projected at the recent pace"
 PROJECTION_LABEL_STEERED = "Projected; debt follows market debt"
+# Beside the debt at market value (batch 54.55), a line of its own that nothing steers, "market debt" would read as that line.
+PROJECTION_LABEL_STEERED_AT_FACE = "Projected; debt at face value follows the bonds outstanding"
 # The current account's credits and debits, when steered by trade (batch 43.3,
 # ``latest._trade_steered``), are not straight either.
 PROJECTION_LABEL_TRADE = "Projected; credits and debits follow trade"
@@ -2856,16 +2905,17 @@ PROJECTION_KEY_COLOR = "0.35"
 PROJECTION_LABEL_PREFIX = "≈"
 
 
-def projection_label(steered: set[str] | frozenset[str], level: bool = False) -> str:
+def projection_label(steered: set[str] | frozenset[str], level: bool = False, beside_market: bool = False) -> str:
     """The grey legend entry's words for a chart whose drawn curves ``steered`` are steered (``latest.STEERED_ATTR``): debt by market debt, the balance of payments' pair by trade (batch 43.3), or none. ``level``: a drawn debt is held level (``latest.LEVEL_ATTR``, 54.25)."""
     trade = set(steered) & set(PAYMENTS_COLUMNS)
     debt = set(steered) - trade
+    by_debt = PROJECTION_LABEL_STEERED_AT_FACE if beside_market else PROJECTION_LABEL_STEERED  # ``beside_market``: the debt at market value drawn too
     if debt and trade:
-        words = f"{PROJECTION_LABEL_STEERED}, credits and debits trade"
+        words = f"{by_debt}, credits and debits trade"
     elif trade:
         words = PROJECTION_LABEL_TRADE
     else:
-        words = PROJECTION_LABEL_STEERED if debt else PROJECTION_LABEL
+        words = by_debt if debt else PROJECTION_LABEL
     return words + (PROJECTION_LABEL_LEVEL if level else "")
 
 # --spreads: a spread's inverted stretches (below zero) are shaded between it
@@ -3048,8 +3098,8 @@ class CountryMetadata:
         The aggregate debts are those chosen that the nation has
         (``--aggregate:LIST``, ``Nation.view``; batch 10.4): gross debt, with
         the debt alone before it (Canada's federal debt to 1933, the UK's
-        national debt to 1975), the UK's net debt, Japan's and
-        Australia's debt at market value (batch 54.37), China's by the
+        national debt to 1975), the UK's net debt, the debt at market
+        value of the nations that have one (batch 54.37), China's by the
         IMF's estimate (decision 272), Mexico's public sector's (decision
         274), South Africa's general government's, and Brazil's by its central
         bank's measure.
@@ -3296,6 +3346,14 @@ def _join_title_parts(parts: list[str]) -> str:
     return f"{', '.join(parts[:-1])} & {parts[-1]}"
 
 
+def _at_market_value(column: str, named: str, title: str | None = None) -> dict[str, str]:
+    """A nation's four fields of its debt at market value (``CountryMetadata``): its column, and ``named``, the debt as the legend names it; ``title``, as the title does where the two differ (batch 54.55)."""
+    return {
+        "market_debt_column": column, "market_debt_label": f"{named} (market value)",
+        "market_debt_title": "Debt at Market Value", "market_debt_alone_title": f"{title or named} at Market Value",
+    }
+
+
 CDN = CountryMetadata(
     key="cdn",
     country_name="Canada",
@@ -3307,6 +3365,8 @@ CDN = CountryMetadata(
     debt_column=CDN_DEBT_COLUMN,
     debt_label="Aggregate CDN Public Debt",
     debt_title="Aggregate Canadian Public Debt",
+    # Its debt securities at market value, the rest of it as at face value (Statistics Canada's; batch 54.55).
+    **_at_market_value(CDN_MARKET_DEBT_COLUMN, "Aggregate CDN Public Debt", "Aggregate Canadian Public Debt"),
     interest_column=CDN_INTEREST_COLUMN,
     interest_label="TTM Interest Payable",
     federal_debt_column=CDN_FEDERAL_DEBT_COLUMN,
@@ -3326,6 +3386,11 @@ US = CountryMetadata(
     debt_column=US_DEBT_COLUMN,
     debt_label="Aggregate US Public Debt",
     debt_title="Aggregate US Public Debt",
+    # The federal debt alone is at market value: none is published of the states' and local governments' (batch 54.55).
+    market_debt_column=US_MARKET_DEBT_COLUMN,
+    market_debt_label="Aggregate US Public Debt (market value; state & local at face value)",
+    market_debt_title="Debt with Federal at Market Value",
+    market_debt_alone_title="Aggregate US Public Debt with Federal at Market Value",
     interest_column=US_INTEREST_COLUMN,
     interest_label="TTM Interest Payable",
     # FRED has federal and state-and-local debt and interest quarterly; state
@@ -3347,6 +3412,7 @@ UK = CountryMetadata(
     debt_column=UK_DEBT_COLUMN,
     debt_label="UK General Government Gross Debt",
     debt_title="UK General Government Gross Debt",
+    **_at_market_value(UK_MARKET_DEBT_COLUMN, "UK General Government Debt"),
     interest_column=UK_INTEREST_COLUMN,
     # ONS NMYX: interest (and the odd dividend) the government sector pays
     # outside itself, so consolidated as the other aggregates are. The label
@@ -3384,6 +3450,7 @@ DE = CountryMetadata(
     debt_column=DE_DEBT_COLUMN,
     debt_label="German General Government Gross Debt",
     debt_title="German General Government Gross Debt",
+    **_at_market_value(DE_MARKET_DEBT_COLUMN, "German General Government Debt"),
     interest_column=DE_INTEREST_COLUMN,
     # D.41 payable by general government, consolidated (less than the sum of
     # its subsectors' by 0.2 % on average, 2002-2026); not said in the label,
@@ -3412,6 +3479,7 @@ FR = CountryMetadata(
     debt_column=FR_DEBT_COLUMN,
     debt_label="French General Government Gross Debt",
     debt_title="French General Government Gross Debt",
+    **_at_market_value(FR_MARKET_DEBT_COLUMN, "French General Government Debt"),
     interest_column=FR_INTEREST_COLUMN,
     # D.41 payable by general government, consolidated, as Germany's.
     interest_label="TTM Interest Payable",
@@ -3435,6 +3503,7 @@ PT = CountryMetadata(
     debt_column=PT_DEBT_COLUMN,
     debt_label="Portuguese General Government Gross Debt",
     debt_title="Portuguese General Government Gross Debt",
+    **_at_market_value(PT_MARKET_DEBT_COLUMN, "Portuguese General Government Debt"),
     interest_column=PT_INTEREST_COLUMN,
     # D.41 payable by general government, consolidated, as Germany's.
     interest_label="TTM Interest Payable",
@@ -3458,6 +3527,7 @@ IT = CountryMetadata(
     debt_column=IT_DEBT_COLUMN,
     debt_label="Italian General Government Gross Debt",
     debt_title="Italian General Government Gross Debt",
+    **_at_market_value(IT_MARKET_DEBT_COLUMN, "Italian General Government Debt"),
     interest_column=IT_INTEREST_COLUMN,
     # D.41 payable by general government, consolidated, as Germany's.
     interest_label="TTM Interest Payable",
@@ -3481,6 +3551,7 @@ ES = CountryMetadata(
     debt_column=ES_DEBT_COLUMN,
     debt_label="Spanish General Government Gross Debt",
     debt_title="Spanish General Government Gross Debt",
+    **_at_market_value(ES_MARKET_DEBT_COLUMN, "Spanish General Government Debt"),
     interest_column=ES_INTEREST_COLUMN,
     # D.41 payable by general government, consolidated, as Germany's.
     interest_label="TTM Interest Payable",
@@ -3505,6 +3576,7 @@ NL = CountryMetadata(
     debt_column=NL_DEBT_COLUMN,
     debt_label="Dutch General Government Gross Debt",
     debt_title="Dutch General Government Gross Debt",
+    **_at_market_value(NL_MARKET_DEBT_COLUMN, "Dutch General Government Debt"),
     interest_column=NL_INTEREST_COLUMN,
     # D.41 payable by general government, consolidated, as Germany's.
     interest_label="TTM Interest Payable",
@@ -3583,6 +3655,7 @@ FI = CountryMetadata(
     debt_column=FI_DEBT_COLUMN,
     debt_label="Finnish General Government Gross Debt",
     debt_title="Finnish General Government Gross Debt",
+    **_at_market_value(FI_MARKET_DEBT_COLUMN, "Finnish General Government Debt"),
     interest_column=FI_INTEREST_COLUMN,
     # D.41 payable by general government, consolidated, as Germany's.
     interest_label="TTM Interest Payable",
@@ -3606,6 +3679,7 @@ IE = CountryMetadata(
     debt_column=IE_DEBT_COLUMN,
     debt_label="Irish General Government Gross Debt",
     debt_title="Irish General Government Gross Debt",
+    **_at_market_value(IE_MARKET_DEBT_COLUMN, "Irish General Government Debt"),
     interest_column=IE_INTEREST_COLUMN,
     # D.41 payable by general government, consolidated, as Germany's.
     interest_label="TTM Interest Payable",
@@ -3630,6 +3704,7 @@ DK = CountryMetadata(
     debt_column=DK_DEBT_COLUMN,
     debt_label="Danish General Government Gross Debt",
     debt_title="Danish General Government Gross Debt",
+    **_at_market_value(DK_MARKET_DEBT_COLUMN, "Danish General Government Debt"),
     interest_column=DK_INTEREST_COLUMN,
     # D.41 payable by general government, consolidated, as Germany's.
     interest_label="TTM Interest Payable",
@@ -3653,6 +3728,7 @@ NO = CountryMetadata(
     debt_column=NO_DEBT_COLUMN,
     debt_label="Norwegian General Government Gross Debt",
     debt_title="Norwegian General Government Gross Debt",
+    **_at_market_value(NO_MARKET_DEBT_COLUMN, "Norwegian General Government Debt"),
     interest_column=NO_INTEREST_COLUMN,
     # D.41 payable by general government, consolidated, as Germany's.
     interest_label="TTM Interest Payable",
@@ -3851,6 +3927,7 @@ CH = CountryMetadata(
     debt_column=CH_DEBT_COLUMN,
     debt_label="Swiss General Government Debt",
     debt_title="Swiss General Government Debt",
+    **_at_market_value(CH_MARKET_DEBT_COLUMN, "Swiss General Government Debt"),
     interest_column=CH_INTEREST_COLUMN,
     # D.41 payable by general government, as Germany's.
     interest_label="TTM Interest Payable",
@@ -3871,6 +3948,7 @@ SE = CountryMetadata(
     debt_column=SE_DEBT_COLUMN,
     debt_label="Swedish General Government Gross Debt",
     debt_title="Swedish General Government Gross Debt",
+    **_at_market_value(SE_MARKET_DEBT_COLUMN, "Swedish General Government Debt"),
     interest_column=SE_INTEREST_COLUMN,
     # D.41 payable by general government, consolidated, as Germany's.
     interest_label="TTM Interest Payable",
@@ -4001,8 +4079,10 @@ def macro_column_kind(column: str) -> SeriesKind:
 # Runtime configuration
 # ---------------------------------------------------------------------------
 
-# What a metal's chart draws of the choices for every chart (54.14): the exchange rates alone, in no measure of amounts.
+# What a metal's chart draws of the choices for every chart (54.14): its price, which is the exchange rates' curves alone, with
+# --fx or without (56.1), in no measure of amounts.
 _METAL_CURVES = dict(
+    fx=True,
     include_yield=False, policy_rates=False, inflation=False, mortgages=False, spreads=False, include_debt=False, include_gdp=False,
     include_interest=False, payments=False, price_index=False, population=False, relative=False, per_capita=False, constant_prices=False,
 )
@@ -4214,9 +4294,13 @@ class PlotConfig:
     show_ro: bool = False
     # The European Union's chart (batch 14.3): only when asked for (--nations:eu).
     show_eu: bool = False
-    # Gold's and silver's boxes (54.14): the tick, kept while --fx is off; the chart is drawn while it is on (``draws``).
+    # Gold's and silver's charts (54.14), drawn with --fx or without since 56.1: only when asked for (--commodities:gold,silver).
     show_xau: bool = False
     show_xag: bool = False
+    # --treat-as-currency (56.1; Terry, 2026-12-26: "on by default"): a commodity ticked stands among the currencies ticked,
+    # on another commodity's chart (``fx_currencies``) and among the exchange rates compared (``currencies_compared``). Its own
+    # chart, a base of gold (--base:gold) and a master of it (--master:XAU) are the same with it off.
+    commodities_as_currencies: bool = True
     # --debt:LETTERS / --interest:LETTERS: the levels of government to split
     # debt and interest into, as letters from COMPONENT_LETTERS in that order
     # ("" = the aggregate lines).
@@ -4350,34 +4434,49 @@ class PlotConfig:
             own = _METAL_CURVES | dict.fromkeys(_LIMIT_FIELDS) | own
         return replace(self, **own) if own else self
 
-    def draws(self, nation: Nation) -> bool:
-        """Whether ``nation``'s chart is drawn: its box ticked, and for a metal the exchange rates on (--fx), which its chart alone holds (54.14; Terry, 2026-12-18)."""
-        return getattr(self, nation.show_field) and (self.fx or not nation.metal)
-
     @property
     def nations_drawn(self) -> list[Nation]:
-        """The nations whose charts are drawn, in their order, the metals among them (``draws``)."""
-        return [nation for nation in NATIONS if self.draws(nation)]
+        """The nations whose charts are drawn, in their order, the metals among them.
 
-    @property
-    def nations_chosen(self) -> list[Nation]:
-        """The nations chosen, in their order, the metals among them whether their charts are drawn or not: those the comparison's exchange rates are of (54.38)."""
+        A metal's since 56.1 with the exchange rates drawn or not (Terry,
+        2026-12-26); from 54.14 it waited on them.
+        """
         return [nation for nation in NATIONS if getattr(self, nation.show_field)]
 
     @property
+    def as_currencies(self) -> list[Nation]:
+        """The nations drawn whose currencies are gathered where the ticked currencies are, in their order: the metals among them but under --no-treat-as-currency (56.1)."""
+        return [nation for nation in self.nations_drawn if self.commodities_as_currencies or not nation.metal]
+
+    @property
+    def draws_rates(self) -> bool:
+        """True when a chart of a nation's or a metal's holds exchange rates: under --fx, or with a metal's drawn, whose price is one in each currency (56.1)."""
+        return self.fx or any(nation.metal for nation in self.nations_drawn)
+
+    @property
+    def as_currency_brings_nothing(self) -> str | None:
+        """Return why --treat-as-currency can change no chart, or None when it may (56.1): a clause to follow "Greyed because".
+
+        It acts on another commodity's chart, where no master currency
+        quotes that in itself alone (``fx_reference``), and on the exchange
+        rates compared, where the commodity is not their reference.
+        """
+        metals = [nation for nation in self.nations_drawn if nation.metal]
+        if not metals:
+            return "no commodity is ticked"
+        with_them, without = (replace(self, commodities_as_currencies=counted) for counted in (True, False))
+        if any(with_them.fx_reference(nation.key) != without.fx_reference(nation.key) for nation in metals):
+            return None
+        if self.compares_rates:
+            reference = nation_by_key(self.base_nation).currency if self.base_nation is not None else with_them.master_in_effect
+            if any(nation.currency != reference for nation in metals):
+                return None
+        return "it acts on another commodity's chart and on the exchange rates compared, and neither has a commodity's curve to leave out"
+
+    @property
     def compares_rates(self) -> bool:
-        """True when the comparison chart draws the exchange rates (--compare:fx), gold's and silver's among them where ticked, with --fx or without (54.38)."""
+        """True when the comparison chart draws the exchange rates (--compare:fx), gold's and silver's among them where ticked (54.38; ``as_currencies``), with --fx or without."""
         return self.compare and compare_kind(self.compare_measure) == "fx"
-
-    @property
-    def draws_xau(self) -> bool:
-        """True when gold's chart is drawn, as ``show_cdn`` is for Canada's: the charts' loops read each alike (``plotting.COUNTRIES``)."""
-        return self.show_xau and self.fx
-
-    @property
-    def draws_xag(self) -> bool:
-        """True when silver's chart is drawn (``draws_xau``)."""
-        return self.show_xag and self.fx
 
     @property
     def show_compare(self) -> bool:
@@ -4452,17 +4551,15 @@ class PlotConfig:
         amounts compared are drawn in it too.
 
         Gold or silver as the master (54.14) is in effect while its box is
-        ticked, its chart drawn or not (Terry, 2026-12-18: "The master status
-        for Gold or Silver will remain in effect even when the tabs are
-        greyed-out due to ‘Exchange rates’ having been unticked"), and so with
-        one nation's chart, whose amounts are then in ounces.
+        ticked, with the exchange rates drawn or not, and so with one nation's
+        chart, whose amounts are then in ounces. A metal's own chart is quoted
+        in the master (``fx_reference``), with --fx or without (56.1).
         """
-        shown = [nation for nation in NATIONS if self.draws(nation) or (
-            nation.metal and nation.currency == self.master_currency and getattr(self, nation.show_field))]
+        shown = self.nations_drawn
         if len(shown) < 2 and not self.compared_in_master:
             return "only one nation's chart is drawn"
         # The exchange rates drawn: a second currency ticked.
-        fx = (self.fx and len({nation.currency for nation in shown}) > 1) or self.compared_in_master
+        fx = (self.draws_rates and len({nation.currency for nation in shown}) > 1) or self.compared_in_master
         if self.relative and not fx:
             return "% of GDP is in effect, and a share of GDP is in no currency"
         if not self.has_macro_series and not fx:
@@ -4524,7 +4621,9 @@ class PlotConfig:
         measure = self.compare_measure
         kind = compare_kind(measure)
         if kind == "fx":
-            currencies = {nation.currency for nation in self.nations_chosen}
+            currencies = {nation.currency for nation in self.as_currencies}
+            if self.master_currency in {nation.currency for nation in self.nations_drawn}:  # gold's own, though it is no curve (56.1)
+                currencies.add(self.master_currency)
             return self.base_nation is None and len(currencies) > 1
         relative, per_capita, _constant = self.compare_units
         if kind not in ("amount", "balance") or (relative and measure != "gdp"):
@@ -4605,8 +4704,8 @@ class PlotConfig:
         """
         nation = nation_by_key(key)
         if nation is not None and nation.metal:
-            # Its price of the moment (54.14, ``metals``), on its own chart or among the exchange rates compared (54.38).
-            return (METAL_PRICE,) if self.draws(nation) or (self.compares_rates and nation in self.nations_chosen) else ()
+            # Its price of the moment (54.14, ``metals``), on its own chart and among the exchange rates compared (54.38).
+            return (METAL_PRICE,) if nation in self.nations_drawn else ()
         symbols = QUOTE_SYMBOLS.get(key, {})
         return tuple(column for column in self.for_nation(key).fetched_yield_columns if column in symbols)
 
@@ -4649,7 +4748,7 @@ class PlotConfig:
             return "the intraday quotes are off (--no-cur)"
         if self.end < _today():
             return f"the End date, {self.end:%Y-%m-%d}, is before today"
-        if not any(self.quoted_columns(nation.key) for nation in self.nations_chosen):
+        if not any(self.quoted_columns(nation.key) for nation in self.nations_drawn):
             return "no chart shown has a yield with intraday quotes, or a metal's price"
         return None
 
@@ -4733,23 +4832,25 @@ class PlotConfig:
 
     @property
     def draws_a_curve(self) -> bool:
-        """True when a curve is drawn on either axis: False for a chart titled "no series selected", which neither front end remembers."""
-        return self.has_left_axis_series or self.has_macro_series or self.draws_price_index or self.population or self.fx
+        """True when a curve is drawn on either axis of a chart: False for charts titled "no series selected", which neither front end remembers."""
+        return self.has_left_axis_series or self.has_macro_series or self.draws_price_index or self.population or self.draws_rates
 
     def fx_currencies(self, key: str) -> tuple[str, ...]:
         """The currencies whose rates --fx draws on nation ``key``'s chart (batch 14.2): every other ticked nation's, once each, in the nations' order, the chart's own left out; none without --fx.
 
-        A metal's chart (54.14): each ticked nation's currency and the other
-        metal, or the U.S. dollar with neither. A nation's leaves the metals
+        A metal's chart (54.14), with --fx or without (56.1): each ticked
+        nation's currency and the other metal where the metals count as
+        currencies (``as_currencies``), or the U.S. dollar with neither. A
+        nation's leaves the metals
         out: the metal's own chart draws that rate the way up a price is
         read, and 0.0003 of an ounce per dollar would stretch the log axis of
         the others by four decades.
         """
-        if not self.fx:
-            return ()
         nation = nation_by_key(key)
+        if not (self.fx or nation.metal):
+            return ()
         others = tuple(dict.fromkeys(
-            other.currency for other in self.nations_drawn if other.currency != nation.currency and (nation.metal or not other.metal)))
+            other.currency for other in self.as_currencies if other.currency != nation.currency and (nation.metal or not other.metal)))
         return others or ((COMPARE_DEFAULT_CURRENCY,) if nation.metal else ())
 
     def fx_reference(self, key: str) -> tuple[str, tuple[str, ...]]:
@@ -4768,7 +4869,7 @@ class PlotConfig:
         """
         own = nation_by_key(key).currency
         master = self.master_in_effect
-        if nation_by_key(key).metal and self.fx and master is not None and master != own:
+        if nation_by_key(key).metal and master is not None and master != own:
             return own, (master,)
         if self.fx and master is not None and master != own:
             return master, (own,)

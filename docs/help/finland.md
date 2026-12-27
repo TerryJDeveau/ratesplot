@@ -7,7 +7,7 @@ Finland's chart is drawn only when it is asked for: while its box is ticked, or 
 At the start it draws the 10-year bond yield, the policy rate, inflation and the variable mortgage rate on the left, each with its latest value at its end; GDP, debt and interest on the right axis, other yields and mortgage rates, yield spreads, the price index or the population when they are ticked.
 
 - [TTM nominal GDP](?help=gdp), from 1990: four-quarter sums of Eurostat's quarterly national accounts at current prices.
-- [Aggregate public debt](?help=debt), from 1995: general government consolidated gross debt, the ECB's year ends 1995 to 1999, then Eurostat's quarters from 2000-Q1.
+- [Aggregate public debt](?help=debt), from 1995: general government consolidated gross debt, the ECB's year ends 1995 to 1999, then Eurostat's quarters from 2000-Q1. At market value too, the BIS's, from 1998-Q4, when ticked under Aggregate debts.
 - [TTM interest outlays](?help=interest), from 1999: four-quarter sums of general government interest payable, Eurostat's quarters from 1999-Q1.
 - [Balance of payments](?help=payments), from 1995-Q1: Eurostat's quarterly balance of payments, not seasonally adjusted, then its monthly figures for the quarters after the last one published: the current account's credits and debits, or exports and imports of goods and services.
 - [Debt and interest by level](?help=levels): the debt and interest of central or local government instead of the total, from Eurostat's figures by subsector: the debt quarterly from 2000, the interest yearly from 1975 (each year's at its last day). Finland has no state level; its social security funds are no level of the chart. In 2026-Q2 central government owed €220 billion and local government €40 billion, of a total of €260 billion. Local government's interest rises from €188 million in 2022 to €755 million in 2023, Eurostat's yearly figures.
@@ -23,7 +23,7 @@ At the start it draws the 10-year bond yield, the policy rate, inflation and the
 
 ## Its own controls
 
-Under Finland's chart in the window, and under "Finland only" on the page, are the controls that set its chart alone: the policy rates and mortgage terms it draws, its levels of government, and the [limits of its axes](?help=limits): Min and Max on the left, Top and Bottom on the right, in € unless another currency is named by its code (USD200b). On the command line each is written after Finland's prefix, `--fi:` or `--fin:`, as in `--fi:max:8`.
+Under Finland's chart in the window, and under "Finland only" on the page, are the controls that set its chart alone: the policy rates and mortgage terms it draws, its debt at face value or market value or both under Aggregate debts, its levels of government, and the [limits of its axes](?help=limits): Min and Max on the left, Top and Bottom on the right, in € unless another currency is named by its code (USD200b). On the command line each is written after Finland's prefix, `--fi:` or `--fin:`, as in `--fi:max:8`.
 
 ## The other nations
 

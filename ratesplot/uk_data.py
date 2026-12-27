@@ -65,6 +65,7 @@ import functools
 import io
 import zipfile
 from datetime import datetime
+from functools import partial
 
 import pandas as pd
 
@@ -84,6 +85,7 @@ from .config import (
     THOUSAND,
     UK_DEBT_COLUMN,
     UK_INTEREST_COLUMN,
+    UK_MARKET_DEBT_COLUMN,
     UK_NATIONAL_DEBT_COLUMN,
     UK_NET_DEBT_COLUMN,
     YIELD_TERMS,
@@ -94,6 +96,7 @@ from .config import (
 from .baked import with_recent_part
 from .http import downloads_of, uk_get
 from .joins import CARRIED_ATTR, chain, embedded_frame, ttm_sum
+from .market_value import with_market_value
 from .uk_archive_data import (
     EMBEDDED_UK_10Y_HISTORY,
     EMBEDDED_UK_20Y_HISTORY,
@@ -608,10 +611,10 @@ def fetch_uk_yields(config: PlotConfig) -> pd.DataFrame:
 
 @downloads_of("ONS public sector debt")
 def fetch_uk_debt(config: PlotConfig) -> pd.DataFrame | None:
-    """Return the chosen aggregate debts, monthly: gross debt (BKPX) with the national debt alone before it, and net debt (HF6W).
+    """Return the chosen aggregate debts, monthly: gross debt (BKPX) with the national debt alone before it, and net debt (HF6W); and by quarters the gross debt at market value (the BIS's, ``market_value``, batch 54.55).
 
     Each only when chosen (``--aggregate:LIST``, batch 10.4; gross alone by
-    default, and where the list names neither, ``Nation.view``). The national
+    default, and where the list names none, ``Nation.view``). The national
     debt (``UK_NATIONAL_DEBT_COLUMN``) is kept as it is, a different
     quantity: its years before BKPX's first month. If the ONS fails, BKPX
     and HF6W are drawn from their bake (``ons_series``, batch 19.2); only
@@ -620,6 +623,11 @@ def fetch_uk_debt(config: PlotConfig) -> pd.DataFrame | None:
     """
     if not config.include_debt:
         return None
+    return with_market_value("uk", UK_MARKET_DEBT_COLUMN, config, partial(_gross_and_net_debt, config))
+
+
+def _gross_and_net_debt(config: PlotConfig) -> pd.DataFrame | None:
+    """The ONS's debts chosen, gross and net (``fetch_uk_debt``)."""
     chosen = nation_by_key("uk").view("debt_aggregates", config.debt_aggregates)
     parts: list[pd.DataFrame] = []
     if "gross" in chosen:

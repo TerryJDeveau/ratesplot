@@ -94,6 +94,7 @@ from .config import (
     DEFAULT_CANVAS_PX,
     EARLIEST_DATA_START,
     MACRO_PLOT_STYLES,
+    macro_style,
     PAYMENTS_BALANCE_COLUMN,
     PAYMENTS_COLUMNS,
     PAYMENTS_SHADING,
@@ -225,6 +226,7 @@ from .latest import (
     project_to_now,
 )
 from .legend import finish_legend_and_title, note_entry, quote_time_text
+from .market_value import market_value_earliest
 from .measures import PRICE_BASE_ATTR, express
 from .payments import fetch_payments, payments_earliest, trade_for_projection, us_payments_series
 from .prices import consumer_prices, no_index_note
@@ -375,7 +377,11 @@ def inputs_earliest(key: str, config: PlotConfig) -> dict[str, pd.Timestamp]:
             "nz": nz_data.series_earliest,
             "is": is_data.series_earliest,
         }[key](market)
-    return drawn_inputs(earliest | first_days(key, config, earliest), config)
+    # Debt at market value by its own first figure, and alone where it is drawn without the debt at face value (batch 54.55).
+    at_market = market_value_earliest(key, config)
+    if at_market and not {"gross", "net"} & set(nation_by_key(key).view("debt_aggregates", config.debt_aggregates)):
+        earliest = {name: first for name, first in earliest.items() if "debt" not in name.split(" (")[0].lower()}
+    return drawn_inputs(earliest | at_market | first_days(key, config, earliest), config)
 
 
 def warn_macro_limits_coverage(
@@ -1132,7 +1138,7 @@ def draw_country(
             enabled=enabled,
             column=column,
             label=label,
-            style=MACRO_PLOT_STYLES[style_key],
+            style=macro_style(metadata, style_key),
             value_format=macro_format,
             strength=config.setting("projection-strength"),
             projected_from=projected.get(column),
@@ -1314,7 +1320,8 @@ def draw_country(
     ):
         width = max(style["linewidth"] for style in MACRO_PLOT_STYLES.values()) * config.line_scale
         steered = set(macro.attrs.get(STEERED_ATTR, [])) & set(macro_columns_drawn)
-        label = projection_label(steered, level=bool(set(macro.attrs.get(LEVEL_ATTR, [])) & set(macro_columns_drawn)))
+        label = projection_label(steered, level=bool(set(macro.attrs.get(LEVEL_ATTR, [])) & set(macro_columns_drawn)),
+                                 beside_market=metadata.market_debt_column in macro_columns_drawn)
         legend_macro.append(Line2D([], [], color=PROJECTION_KEY_COLOR, linewidth=width, alpha=config.setting("projection-strength"), label=label))
     if rate_labels:
         legend_macro.append(regression_legend_entry(config, rate_labels))
@@ -2878,9 +2885,9 @@ COUNTRIES: tuple[Country, ...] = (
     Country("hu", "show_hu", HU, prepare_hu, add_hu_yield_lines),
     Country("ro", "show_ro", RO, prepare_ro, add_ro_yield_lines),
     Country("eu", "show_eu", EU, prepare_eu, add_eu_yield_lines),
-    # Gold and silver (54.14), last: drawn while --fx is on (``PlotConfig.draws``).
-    Country("xau", "draws_xau", XAU, partial(prepare_metal, key="xau"), add_metal_yield_lines),
-    Country("xag", "draws_xag", XAG, partial(prepare_metal, key="xag"), add_metal_yield_lines),
+    # Gold and silver (54.14), last: with --fx or without since 56.1.
+    Country("xau", "show_xau", XAU, partial(prepare_metal, key="xau"), add_metal_yield_lines),
+    Country("xag", "show_xag", XAG, partial(prepare_metal, key="xag"), add_metal_yield_lines),
 )
 
 
