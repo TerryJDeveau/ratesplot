@@ -4835,8 +4835,8 @@ def check_batch5437(check: Check) -> None:
             return [export.series_of(line)[0] for ax in app.figures[key][0].axes for line in ax.get_lines() if export.series_of(line)]
 
         editors = {key.split(":")[0]: editor for key, editor in app.choice_editors.items() if key.endswith(":aggregate")}
-        check("a list for every nation but South Korea, India, New Zealand, Iceland and the European Union (54.55)",
-              sorted(editors) == sorted(nation.key for nation in NATIONS if not nation.metal and nation.key not in ("kr", "in", "nz", "is", "eu")), sorted(editors))
+        check("a list for every nation but South Korea, India, New Zealand, Iceland, Romania and the European Union (54.55)",
+              sorted(editors) == sorted(nation.key for nation in NATIONS if not nation.metal and nation.key not in ("kr", "in", "nz", "is", "ro", "eu")), sorted(editors))
         captions = {key: [str(widget.cget("text")) for widget in editors[key].widgets if widget.winfo_class() == "TCheckbutton"] for key in ("jp", "au")}
         check("two boxes, Face value ticked, Market value not", set(map(tuple, captions.values())) == {("Face value", "Market value")}
               and all([editors[key].boxes[item].get() for item in ("gross", "market")] == [True, False] for key in captions), captions)
@@ -5433,7 +5433,8 @@ def check_central_europe(check: Check) -> None:
             check(f"{key}: its mortgage rates' boxes, the one of over 1 to 5 years ticked alone", found == {value: value == "1-5" for value in mortgages}, found)
             found = boxes(f"{key}:spread-pairs")
             check(f"{key}: " + ("no list of spreads" if spread is None else f"its spreads, {spread} ticked"), found is None if spread is None else [value for value, on in found.items() if on] == [spread], found)
-            check(f"{key}: one debt, so no list of them", f"{key}:aggregate" not in app.choice_editors)
+            found = boxes(f"{key}:aggregate")
+            check(f"{key}: " + ("one debt, so no list of them" if key == "ro" else "its debt at two values, face value ticked"), found == (None if key == "ro" else {"gross": True, "market": False}), found)
             drawn = names(key)
             check(f"{key}: drawn, the debt, the 10-year, its two rates and the mortgage rate", {f"{adjective} General Government Gross Debt", "10-Year Yield", policy, market, "1\u20135-Year Mortgage (new loans, avg.)"} <= set(drawn), drawn)
             limit = app.figures[key][0].axes[1].get_ylim()[1]

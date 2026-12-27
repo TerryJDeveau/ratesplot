@@ -755,6 +755,8 @@ CASES: list[list[str]] = [
     ["--na:us,ro", "--com", "--base:ro"], ["--na:us,ro", "--com:rfx", "--base:rou"], ["--romania"], ["--roma"], ["--romania:max:8"],
     ["--na:pl", "--pol"], ["--na:pl", "--pola"], ["--na:pl", "--pol:target"], ["--na:pl", "--pl:po:target"], ["--na:cz", "--cze:y:10"], ["--na:hu", "--hun:y:10"], ["--na:ro", "--rou:y:10"], ["--na:ro", "--rom"],
     ["--na:ca,us,gb,de,fr,pt,it,es,nl,jp,au,fi,ie,dk,no,kr,in,cn,mx,za,br,ch,se,nz,is,pl,cz,hu,ro,eu"], ["--na:pl,cz,hu,ro"], ["--na:pl,cz,hu,ro", "--fx"], ["--na:pl,cz,hu,ro", "--fx:real"], ["--na:pl,cz,hu,ro", "--y:5,10"], ["--na:pl,cz,hu,ro", "--sp:10-3,10-3m"], ["--na:pl,cz,hu,ro", "--mo:5-10"],
+    ["--na:pl", "--agg:gross,market"], ["--na:cz", "--cz:agg:market"], ["--na:hu", "--hun:agg:market,gross"], ["--na:hu", "--hu:agg:market", "--hu:d:f"], ["--na:ro", "--ro:agg:market"], ["--na:pl,cz,hu,ro", "--agg:gross,market"],
+    ["--na:pl,cz,hu,ro", "--com:market"], ["--na:pl,cz,hu,ro", "--com:gap"], ["--na:hu,ro", "--com:gap"],
     ["--na:pl,cz,hu,ro", "--com"], ["--na:pl,cz,hu,ro", "--com:t10"], ["--na:pl,cz,hu,ro", "--com:t5"], ["--na:pl,cz,hu,ro", "--com:mortgage"], ["--na:pl,cz,hu,ro", "--com:10y-2y"], ["--na:de,eu,pl", "--com:gdp", "--base-total"],
     ["--na:ch", "--ch:top:CHF50%", "-r"], ["--na:ch", "--ch:top:USD1t"], ["--switzerland"], ["--swit"], ["--sw"], ["--switzerland:max:4"],
     # 56.1 (11.0): the commodities by name and by code, alone and with nations; drawn without --fx; what is no commodity, or none;

@@ -4340,8 +4340,9 @@ def check_central_europe(check: Check) -> None:
         found = {name.split(":", 1)[1]: value for name, value in boxes.items() if name.startswith("mortgage-terms:")}
         check(f"{key}: its mortgage rates, the one of over 1 to 5 years ticked", found == {term: term == "1-5" for term in mortgages}, found)
         found = [name.split(":", 1)[1] for name, value in boxes.items() if name.startswith("spread-pairs:") and value]
-        check(f"{key}: " + ("no spreads" if spread is None else f"its spreads, {spread} ticked") + ", no list of debts", found == ([] if spread is None else [spread]) and (spread is not None or not any(name.startswith("spread-pairs:") for name in boxes))
-              and not any(name.startswith("aggregate:") for name in boxes), sorted(boxes))
+        check(f"{key}: " + ("no spreads" if spread is None else f"its spreads, {spread} ticked"), found == ([] if spread is None else [spread]) and (spread is not None or not any(name.startswith("spread-pairs:") for name in boxes)), sorted(boxes))
+        found = {name.split(":", 1)[1]: value for name, value in boxes.items() if name.startswith("aggregate:")}
+        check(f"{key}: " + ("one debt, no list of them" if key == "ro" else "its debt at two values, face value ticked"), found == ({} if key == "ro" else {"gross": True, "market": False}), found)
         levels = [box.label for box in at.checkbox if box.key and box.key.startswith(f"level:{key}:")]
         check(f"{key}: its levels, Central and Local", levels == ["Central", "Local"], levels)
         drawn = curves(at, key)

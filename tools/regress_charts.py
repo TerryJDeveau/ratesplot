@@ -1606,6 +1606,13 @@ CASES: dict[str, list[str]] = {
     "four_master_huf": ["--no-label", "--gdp", "--debt", "--na:us,hu", "--master:huf", "-s:1980"],
     "four_master_usd": ["--gdp", "--debt", "--interest", "--na:us,pl,cz,hu,ro", "--master:usd", "-l", "-s:1980"],
     "all30": ["--gdp", "--debt", "--interest", "--yield", "--na:ca,us,gb,de,fr,pt,it,es,nl,jp,au,fi,ie,dk,no,kr,in,cn,mx,za,br,ch,se,nz,is,pl,cz,hu,ro,eu", "--com:10y", "-l", "-s:2010"],
+    # Poland's, Czechia's and Hungary's debt at market value (as 54.55), Romania having none.
+    "pl_face_market": ["--na:pl", "--gdp", "--debt", "--yields:10y", "--agg:gross,market", "-l", "-s:1995"],
+    "cz_face_market": ["--na:cz", "--gdp", "--debt", "--yields:10y", "--agg:gross,market", "-l", "-s:1995"],
+    "hu_face_market": ["--na:hu", "--gdp", "--debt", "--yields:10y", "--agg:gross,market", "-l", "-s:1968"],
+    "four_face_market_r": ["--no-label", "--na:pl,cz,hu,ro", "--debt", "--agg:gross,market", "-r", "-s:1995"],
+    "cmp_market_four": ["--na:de,se,pl,cz,hu,ro", "--com:market", "-l", "-s:1995"],
+    "cmp_gap_four": ["--na:de,se,pl,cz,hu,ro", "--com:gap", "-l", "-s:1995"],
     "cmp_four": ["--na:de,eu,pl,cz,hu,ro", "--com:10y", "-l", "-s:1999"],
     "cmp_t10_four": ["--na:de,se,pl,cz,hu,ro", "--com:t10", "-l", "-s:2001"],
     "cmp_i10_four": ["--na:de,se,pl,cz,hu,ro", "--com:i10", "-l", "-s:1999"],

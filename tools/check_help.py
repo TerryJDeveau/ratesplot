@@ -200,12 +200,12 @@ def check_nation_sections() -> None:
         limits = help_section(LIMITS_TOPIC, nation)
         check(f"{nation.name}: the limits' heading's ⓘ adds its currency's paragraph",
               limits is not None and topic_help_lines("x", LIMITS_TOPIC, f"{nation.key}:{LIMITS_TOPIC}") == ("x", limits.plain))
-    # Debt at face value or market value, Japan's and Australia's (batch 54.37) and fifteen nations' more (54.55): the two boxes,
+    # Debt at face value or market value, Japan's and Australia's (batch 54.37), fifteen nations' more (54.55) and Poland's, Czechia's and Hungary's (11.2): the two boxes,
     # the UK's net debt between them, each nation's own words on them.
     aggregate = by_name("aggregate")
     with_market = [nation for nation in NATIONS if "market" in nation.debt_aggregates]
-    check("market value: seventeen nations', a box beside their face value",
-          [nation.key for nation in with_market] == ["cdn", "us", "uk", "de", "fr", "pt", "it", "es", "nl", "jp", "au", "fi", "ie", "dk", "no", "ch", "se"]
+    check("market value: twenty nations', a box beside their face value",
+          [nation.key for nation in with_market] == ["cdn", "us", "uk", "de", "fr", "pt", "it", "es", "nl", "jp", "au", "fi", "ie", "dk", "no", "ch", "se", "pl", "cz", "hu"]
           and all(choice_rows(aggregate, "", nation) == [("", [box]) for box in (
               ("gross", "Face value"), *([("net", "Net (public sector, ex banks)")] if nation.key == "uk" else []), ("market", "Market value"))] for nation in with_market),
           [nation.key for nation in with_market])

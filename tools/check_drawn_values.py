@@ -371,12 +371,12 @@ CASES: dict[str, list[str]] = {
     "au_constant": ["--no-label", "--gdp", "--debt", "--interest", "--na:au", "-s:1988", "--constant", "--no-yield"],
     "daily_au_constant": ["--no-label", "--gdp", "--debt", "--interest", "--na:au", "-s:1988", "--constant", "--no-yield", "--daily"],
     "au_debts": ["--no-label", "--na:au", "-s:1988", "--debt", "--agg:gross,market"],  # 54.37, as Japan's
-    # 54.55, decision 294: the fifteen nations' debt at market value, each point worked out here from FRED's whole series and
+    # 54.55, decision 294: the fifteen nations' debt at market value (Poland's, Czechia's and Hungary's since 11.2), each point worked out here from FRED's whole series and
     # Statistics Canada's whole table (``market_values``); and the two comparisons, every nation's line: at market value in U.S.
     # dollars at the End's rate, and market over face value from the BIS's own pair (``check_compared_values``).
-    "market_values": ["--no-label", "--na:ca,us,gb,de,fr,pt,it,es,nl,fi,ie,dk,no,ch,se", "-s:1940", "--debt", "--agg:market", "--no-yield"],
-    "compared_market": ["--no-label", "--na:ca,us,gb,de,fr,pt,it,es,nl,jp,au,fi,ie,dk,no,ch,se", "-s:1940", "--com:market", "--no-yield"],
-    "compared_gap": ["--no-label", "--na:ca,us,gb,de,fr,pt,it,es,nl,jp,au,fi,ie,dk,no,ch,se", "-s:1940", "--com:gap", "--no-yield"],
+    "market_values": ["--no-label", "--na:ca,us,gb,de,fr,pt,it,es,nl,fi,ie,dk,no,ch,se,pl,cz,hu", "-s:1940", "--debt", "--agg:market", "--no-yield"],
+    "compared_market": ["--no-label", "--na:ca,us,gb,de,fr,pt,it,es,nl,jp,au,fi,ie,dk,no,ch,se,pl,cz,hu", "-s:1940", "--com:market", "--no-yield"],
+    "compared_gap": ["--no-label", "--na:ca,us,gb,de,fr,pt,it,es,nl,jp,au,fi,ie,dk,no,ch,se,pl,cz,hu", "-s:1940", "--com:gap", "--no-yield"],
     "au_population": ["--no-label", "--na:au", "-s:1960", "--pop", "--no-yield", "--no-debt", "--no-gdp", "--no-interest", "--daily"],
     # 14.3, decision 260: South Korea's sources, each read whole: its 10-year from 2000-10 and it less the Bank of Korea's
     # targets, its policy rate (the BIS's) and its call rate, its prices (the IMF's index, its rise worked out here), its
@@ -3435,7 +3435,7 @@ def check_face_and_market(key: str, line: Drawn, config) -> bool:
 
 # FRED's two letters of each nation with both of the BIS's values (batch 54.55).
 _BIS_LETTERS = {"cdn": "CA", "us": "US", "uk": "GB", "de": "DE", "fr": "FR", "pt": "PT", "it": "IT", "es": "ES", "nl": "NL", "jp": "JP", "au": "AU",
-                "fi": "FI", "ie": "IE", "dk": "DK", "no": "NO", "ch": "CH", "se": "SE"}
+                "fi": "FI", "ie": "IE", "dk": "DK", "no": "NO", "ch": "CH", "se": "SE", "pl": "PL", "cz": "CZ", "hu": "HU"}
 
 
 @functools.cache
