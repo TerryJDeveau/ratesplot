@@ -1092,7 +1092,8 @@ def check_layout(check: Check) -> None:
     titles = [header.value for header in at.subheader]
     # The comparison's block on its tab alone since batch 26.2 (``check_batch262``).
     wanted = [
-        "Country selection", "Curve selection", "Measure of debt, GDP, interest paid, and BOP", "General options",  # its own since 54.17
+        "Country selection", "Commodities", "Curve selection",  # the commodities' own since 56.1
+        "Measure of debt, GDP, interest paid, and BOP", "General options",  # its own since 54.17
         "Rates on the yield axis", "Date window", "Final canvas size in pixels",
     ]
     check("the titled blocks in order", titles[: len(wanted)] == wanted, titles)
@@ -1138,7 +1139,8 @@ def check_batch262(check: Check) -> None:
     at = new_page("--e:2026-09-01")
     check("no exception", not at.exception, at.exception)
     keys = [box.key for box in at.checkbox if box.key]
-    last_nation = [option.name for option in options.OPTIONS if option.group == "country" and option.fields[:1] and option.fields[0].startswith("show_")][-1]
+    last_nation = [option.name for option in options.OPTIONS if option.group == "country" and option.fields[:1] and option.fields[0].startswith("show_")
+                   and not option.panel][-1]  # the commodities stand in a block of their own, after it (56.1)
     check("“Compare the nations” with the nations, after the last of them", keys.index("flag:compare") == keys.index(f"flag:{last_nation}") + 1,
           (last_nation, keys[:8]))
     titles = [header.value for header in at.subheader]
@@ -1271,7 +1273,8 @@ def check_batch52(check: Check) -> None:
     at.run()
     boxes = [box for box in at.checkbox if box.key and box.key.startswith("choice:base-nation:")]
     helped = [box.key for box in boxes if box.help]
-    check("52.2: no box of the base nation's list with a help of its own", len(boxes) == len(options.NATIONS) and not helped
+    check("52.2: no box of the base nation's list with a help of its own, but the last of the commodities' block (56.1)",
+          len(boxes) == len(options.NATIONS) and helped == ["choice:base-nation:xag"]
           and frontend.HELP_ON_ITS_FLAG == {"base-nation"}, (len(boxes), helped))
     check("52.6: a live unticked box's outline darker than a greyed one's (0.65 of the text's colour; Streamlit's 0.2)",
           '[data-testid="stCheckbox"] label:has(input:enabled:not(:checked)) > div:not([data-testid]) {' in web._INFO_ICON_STYLE
@@ -1297,7 +1300,7 @@ def check_batch473(check: Check) -> None:
     check("54.12: on the tab Compare, “TTM % change” under its own heading “General options”, after the comparison's "
           "measure, base nation and Measure, unticked and live",
           "flag:ttm" in keys and measures and units and max(measures) < keys.index("flag:base") < max(units) < keys.index("flag:ttm")
-          and "General options" in heads and heads.index("General options") == heads.index("Comparison chart") + 2
+          and "General options" in heads and heads.index("General options") == heads.index("Comparison chart") + 3  # the bases' Commodities between (56.1)
           and not at.checkbox(key="flag:ttm").value and not at.checkbox(key="flag:ttm").disabled, (keys[:12], heads))
     at.checkbox(key="flag:ttm").check()
     at.run()
@@ -3450,7 +3453,7 @@ def check_front_first(check: Check) -> None:
             job = at.session_state[web._JOB]
             check("an address naming the comparison: its chart alone drawn, and shown at once", not at.exception and began == ["compare"] and list(ids(at)) == ["compare"],
                   (at.exception, began, list(ids(at))))
-            check("... its tab in front, a tab for each of the others", at.session_state[web._TAB] == web._page_title("compare")
+            check("... its tab in front, a tab for each of the others", at.session_state[web._TAB] == web._PAGE_TITLES["compare"]
                   and at.session_state[web._DRAWING].pending == ("cdn", "us", "uk"), (at.session_state[web._TAB], at.session_state[web._DRAWING].pending))
             check("... they say their charts are being drawn, and the line above says so in grey, not that one waits",
                   said(at).count(web._BEING_DRAWN) == 3 and any("The other tabs are being drawn" in text and web.OTHERS_COLOUR in text for text in said(at))
@@ -3458,14 +3461,14 @@ def check_front_first(check: Check) -> None:
             check("... its Export chart ready", len([b for b in at.get("download_button") if b.proto.label == web.EXPORT_LABEL]) == 1)
             check("... the address and the controls as drawn", "density" in address(at) and at.session_state["value:start"] == "2001", address(at))
             front = ids(at)["compare"]
-            at.session_state[web._TAB] = web._page_title("uk")  # a click on a tab, Canada's chart begun meanwhile
+            at.session_state[web._TAB] = web._PAGE_TITLES["uk"]  # a click on a tab, Canada's chart begun meanwhile
             at.run()
             check("another tab gone to: named to the worker", job.front == "uk" and at.session_state[web._JOB] is job, job.front)
             gate.set()
             # At once, or after Canada's where that was begun before the click reached the worker.
             check("... which draws it next, then the rest", job.done.wait(TIMEOUT_SECONDS)
                   and began in (["compare", "uk", "cdn", "us"], ["compare", "cdn", "uk", "us"]), began)
-            at.session_state[web._TAB] = web._page_title("compare")
+            at.session_state[web._TAB] = web._PAGE_TITLES["compare"]
             at.run()
         drawing = at.session_state[web._DRAWING]
         check("all drawn: every chart shown, the line gone, the first chart left as it was in the browser", not at.exception
