@@ -1933,10 +1933,10 @@ def check_batch5455(check: Check) -> None:
     for box in ("uk:aggregate:net", "uk:aggregate:market", "us:aggregate:market"):
         at.checkbox(key=f"choice:{box}").check()
     at.run()
-    check("all ticked: no exception, the UK's three debts and the U.S.' two drawn, each nation's own in the address", not at.exception
+    check("all ticked: no exception, the UK's three debts and the U.S.' two drawn, one list for both in the address (the U.S. has no net debt)", not at.exception
           and curves(at, "uk") == ["UK General Government Gross Debt", "UK General Government Debt (market value)", "UK Public Sector Net Debt (ex banks)"]
           and curves(at, "us") == ["Aggregate US Public Debt", "Aggregate US Public Debt (market value; state & local at face value)"]
-          and "--uk:aggregate:gross,net,market" in address(at) and "--us:aggregate:gross,market" in address(at), (curves(at, "uk"), curves(at, "us"), address(at)))
+          and "--aggregate:gross,net,market" in address(at).split(), (curves(at, "uk"), curves(at, "us"), address(at)))
     at = new_page("--na:us,gb,kr --com:debt -s:2015 --e:2026-09-01")
     at.session_state["tab"] = "Compare"  # as a click on its tab leaves it
     at.run()
