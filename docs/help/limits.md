@@ -147,7 +147,7 @@ Top and Bottom are in Swedish kronor, SKr, with k, m, b or t for thousands to tr
 
 ### New Zealand
 
-Top and Bottom are in New Zealand dollars, NZ$, with k, m, b or t for thousands to trillions; a number alone is billions: `--nz:top:500` or `--nz:top:NZ$500b`. `$` alone is the U.S. dollar. Another nation's currency is named by its code (USD300b), converted at the chart's End date.
+Top and Bottom are in New Zealand dollars, NZ$, with k, m, b or t for thousands to trillions; a number alone is billions: `--nz:top:500` or `'--nz:top:NZ$500b'`, in single quotes, or a shell takes the `$5` for a variable. Another nation's currency is named by its code (USD300b), converted at the chart's End date.
 
 ⚠ Max keeps the 265% of March 1985 off a chart that reaches back to it: `--nz:max:30`.
 
