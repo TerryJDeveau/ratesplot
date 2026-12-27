@@ -5,7 +5,7 @@ debt, loans and debt securities, at face ("nominal") value and at market
 value, quarterly, and FRED carries both, billions of each currency, each
 quarter dated by its first day: ``Q..GANXDCA`` and ``Q..GAMXDCA``.
 
-* ``with_market_value``: the aggregate debts chosen of thirteen nations
+* ``with_market_value``: the aggregate debts chosen of sixteen nations
   (``BIS_MARKET_VALUE``), the BIS's market value beside each one's own debt at
   face value, which is the BIS's within 0.03 % at 2026-Q2. Canada's
   (``cdn_data.fetch_cdn_debt``) is its own table's and the U.S.'
@@ -57,6 +57,9 @@ BIS_MARKET_VALUE = {
     "no": ("QNOGAMXDCA", pd.Timestamp("1995-12-31")),
     "ch": ("QCHGAMXDCA", pd.Timestamp("1995-12-31")),
     "se": ("QSEGAMXDCA", pd.Timestamp("1996-03-31")),
+    "pl": ("QPLGAMXDCA", pd.Timestamp("1998-12-31")),
+    "cz": ("QCZGAMXDCA", pd.Timestamp("1998-12-31")),
+    "hu": ("QHUGAMXDCA", pd.Timestamp("1969-12-31")),
 }
 # The first figure at market value of the other two nations of batch 54.55, for the coverage warning (``market_value_earliest``):
 # Statistics Canada's table's, and the first year's end with a figure of the states' and local governments' debt.
@@ -72,6 +75,7 @@ BIS_FACE_AND_MARKET = {
     "jp": ("QJPGANXDCA", "QJPGAMXDCA"), "au": ("QAUGANXDCA", "QAUGAMXDCA"), "fi": ("QFIGANXDCA", "QFIGAMXDCA"),
     "ie": ("QIEGANXDCA", "QIEGAMXDCA"), "dk": ("QDKGANXDCA", "QDKGAMXDCA"), "no": ("QNOGANXDCA", "QNOGAMXDCA"),
     "ch": ("QCHGANXDCA", "QCHGAMXDCA"), "se": ("QSEGANXDCA", "QSEGAMXDCA"),
+    "pl": ("QPLGANXDCA", "QPLGAMXDCA"), "cz": ("QCZGANXDCA", "QCZGAMXDCA"), "hu": ("QHUGANXDCA", "QHUGAMXDCA"),
 }
 # For the bake (``bake.fred_baked_codes``).
 MARKET_VALUE_FRED_SERIES = tuple(sorted({code for pair in BIS_FACE_AND_MARKET.values() for code in pair}))

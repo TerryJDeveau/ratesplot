@@ -108,6 +108,7 @@ from .config import (
     COMPONENT_LETTERS,
     CZ_DEBT_COLUMN,
     CZ_INTEREST_COLUMN,
+    CZ_MARKET_DEBT_COLUMN,
     DATE_COLUMN,
     DK_DEBT_COLUMN,
     DK_INTEREST_COLUMN,
@@ -126,6 +127,7 @@ from .config import (
     GDP_COLUMN,
     HU_DEBT_COLUMN,
     HU_INTEREST_COLUMN,
+    HU_MARKET_DEBT_COLUMN,
     IE_DEBT_COLUMN,
     IE_INTEREST_COLUMN,
     IE_MARKET_DEBT_COLUMN,
@@ -140,6 +142,7 @@ from .config import (
     NO_MARKET_DEBT_COLUMN,
     PL_DEBT_COLUMN,
     PL_INTEREST_COLUMN,
+    PL_MARKET_DEBT_COLUMN,
     POPULATION_COLUMN,
     PT_DEBT_COLUMN,
     PT_INTEREST_COLUMN,
@@ -684,6 +687,7 @@ POLAND = EuroNation(
     cpi_history_series="POLCPIALLMINMEI",
     cpi_history_stopped=pd.Timestamp("2025-03-01"),
     debt_column=PL_DEBT_COLUMN,
+    market_debt_column=PL_MARKET_DEBT_COLUMN,
     interest_column=PL_INTEREST_COLUMN,
     series_earliest={
         "Polish General Government Debt (the ECB's year ends from 1995, Eurostat's quarters from 2000)": pd.Timestamp("1995-12-31"),
@@ -712,6 +716,7 @@ CZECHIA = EuroNation(
     cpi_history_stopped=None,
     bis_cpi_history="M.CZ.628",
     debt_column=CZ_DEBT_COLUMN,
+    market_debt_column=CZ_MARKET_DEBT_COLUMN,
     interest_column=CZ_INTEREST_COLUMN,
     series_earliest={
         "Czech General Government Debt (the ECB's year ends from 1995, Eurostat's quarters from 2000)": pd.Timestamp("1995-12-31"),
@@ -724,7 +729,7 @@ CZECHIA = EuroNation(
 # Hungary (batch 14.3), as Poland, in forints: its yields its debt agency's days (``ce_data.akk_series``) from 2002-01-03, the 20-year from 2020-05-20, and before them the
 # Magyar Nemzeti Bank's of the month ends, from 1997-02, the 10-year from 1999-01, drawn as steps; its overnight rate that bank's. The 10-year's monthly means are Eurostat's
 # (``irt_lt_mcby_m``) within 0.016. Debt by Eurostat's quarters from 1995-Q1, and before them the BIS's from 1969-Q4, on FRED (``QHUGANXDCA``), 0.974 to 1.000 of
-# Eurostat's since: ⚠ 12% up in 1995-Q1; the two levels' add up to 1.7% more than the whole. Interest as Poland's. GDP from 1995-Q1, before it the IMF's by the
+# Eurostat's since: ⚠ 12% up in 1995-Q1; the two levels' add up to 1.4% more than the whole. Interest as Poland's. GDP from 1995-Q1, before it the IMF's by the
 # year from 1980, 0.997 to 1.001 of Eurostat's sums from 1995. The national price index (``HUNCPIALLMINMEI``) 1980-01 to 2025-04.
 HUNGARY = EuroNation(
     key="hu",
@@ -738,6 +743,7 @@ HUNGARY = EuroNation(
     cpi_history_series="HUNCPIALLMINMEI",
     cpi_history_stopped=pd.Timestamp("2025-04-01"),
     debt_column=HU_DEBT_COLUMN,
+    market_debt_column=HU_MARKET_DEBT_COLUMN,
     interest_column=HU_INTEREST_COLUMN,
     series_earliest={
         "Hungarian General Government Debt (the BIS's quarters from 1969, Eurostat's from 1995)": pd.Timestamp("1969-12-31"),
@@ -756,7 +762,7 @@ HUNGARY = EuroNation(
 # (``ce_data.bnr_yield_series``) from 2011-01-10, the 10-year's before them Eurostat's monthly averages from 2005-04; its overnight rate that bank's rate of the
 # deals between banks. ⚠ The 10-year's midpoints stand within 0.12 of Eurostat's months by the year to 2022, and 0.33 to 0.54 above them since; Eurostat's of 2011-01, the
 # last drawn, is 6.66 between 7.09 and 7.03, a notch in the line where its days begin at 7.21. Debt and GDP as
-# Poland's, the IMF's years 0.957 to 1.020 of Eurostat's sums; the levels' debts add up to 5% more than the whole now and to as much as 32%. Interest by
+# Poland's, the IMF's years 0.957 to 1.020 of Eurostat's sums; the levels' debts add up to 3.7% more than the whole now and to as much as 31%. Interest by
 # the quarter from 1995-Q1, the levels' too: ⚠ the local one is 0 in the first years. ⚠ Every amount in the leu of 2005-07-01, 10,000 of those before it. The national price
 # index the BIS's (``M.RO.628``) from 1990-10, up 317% in the year to 1993-11; FRED has none.
 ROMANIA = EuroNation(
@@ -1225,7 +1231,7 @@ def _yearly_interest(nation: EuroNation, sectors: tuple[str, ...]) -> pd.Series:
 
 @downloads_of("ECB and Eurostat government debt")
 def fetch_debt(nation: EuroNation, config: PlotConfig) -> pd.DataFrame | None:
-    """Return general government's debts chosen (``--aggregate:LIST``): gross debt (``_gross_debt``), and at market value, but for the European Union, which has none, the BIS's (``market_value``, batch 54.55)."""
+    """Return general government's debts chosen (``--aggregate:LIST``): gross debt (``_gross_debt``), and at market value, but for the European Union and Romania, which have none, the BIS's (``market_value``, batch 54.55)."""
     return with_market_value(nation.key, nation.market_debt_column, config, partial(_gross_debt, nation)) if config.include_debt else None
 
 

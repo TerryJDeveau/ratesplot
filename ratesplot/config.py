@@ -1096,7 +1096,7 @@ UK_NET_DEBT_COLUMN = "UK Net Debt (£)"
 # Japan's and Australia's, whose "gross" is at face value, as the other
 # nations' is (before, the market value was all they had), and since batch
 # 54.55 (decision 294; Terry, 2026-12-26: "All that have it") every nation's
-# that has one published, fifteen more (``ratesplot.market_value``). "imf" (decision
+# that has one published, eighteen more (``ratesplot.market_value``). "imf" (decision
 # 272; Terry, 2026-12-24: "Yes, official debt"): China's debt as the IMF's
 # staff estimate it, part of what the local governments' financing vehicles
 # owe in it, beside its "gross", the official debt. "public" (decision 274;
@@ -1199,10 +1199,13 @@ IS_INTEREST_COLUMN = "TTM Icelandic Interest Paid (IKr)"
 # Poland, Czechia, Hungary and Romania (batch 14.3).
 PL_DEBT_COLUMN = "Total Polish Debt (PLN)"
 PL_INTEREST_COLUMN = "TTM Polish Interest Paid (PLN)"
+PL_MARKET_DEBT_COLUMN = "Polish Debt at Market Value (PLN)"
 CZ_DEBT_COLUMN = "Total Czech Debt (CZK)"
 CZ_INTEREST_COLUMN = "TTM Czech Interest Paid (CZK)"
+CZ_MARKET_DEBT_COLUMN = "Czech Debt at Market Value (CZK)"
 HU_DEBT_COLUMN = "Total Hungarian Debt (HUF)"
 HU_INTEREST_COLUMN = "TTM Hungarian Interest Paid (HUF)"
+HU_MARKET_DEBT_COLUMN = "Hungarian Debt at Market Value (HUF)"
 RO_DEBT_COLUMN = "Total Romanian Debt (RON)"
 RO_INTEREST_COLUMN = "TTM Romanian Interest Paid (RON)"
 # The European Union (batch 14.3).
@@ -2095,7 +2098,7 @@ class Nation:
     market_timezone: str = MARKET_TIMEZONE
     # The aggregate debts it has (DEBT_AGGREGATES): gross, the UK net too
     # (batch 10.4), Japan and Australia theirs at market value too (batch
-    # 54.37) and fifteen more nations (54.55), China the IMF's estimate (decision 272), Mexico the public
+    # 54.37) and eighteen more nations (54.55, 14.3), China the IMF's estimate (decision 272), Mexico the public
     # sector's (decision 274), South Africa, whose gross is the national
     # government's, general government's, Brazil its central bank's measure. A nation with one has nothing to choose, so its
     # panel offers no box for it.
@@ -2652,7 +2655,7 @@ NATIONS: tuple[Nation, ...] = (
     # --policy. Their mortgage rate fixed for 1 to 5 years ticked at the start. Hungary's spread 10y-3m and Romania's 10y-3y, neither having a 2-year.
     Nation(
         "pl", "Poland", ("pl", "pol"), _with_less_later("10y", "t10"), "Polish",
-        shown_by_default=False, list_only_codes=("pol",), market_timezone="Europe/Warsaw", currency="PLN", overnight_rate="POLONIA",
+        shown_by_default=False, list_only_codes=("pol",), market_timezone="Europe/Warsaw", currency="PLN", overnight_rate="POLONIA", debt_aggregates=("gross", "market"),
         level_boxes=(("f", "Central"), ("m", "Local")),
         own_defaults=(
             ("mortgage_terms", ("1-5",)),
@@ -2661,7 +2664,7 @@ NATIONS: tuple[Nation, ...] = (
     ),
     Nation(
         "cz", "Czechia", ("cz", "cze"), _with_less_later("10y", "t10"), "Czech",
-        shown_by_default=False, market_timezone="Europe/Prague", currency="CZK", overnight_rate="CZEONIA",
+        shown_by_default=False, market_timezone="Europe/Prague", currency="CZK", overnight_rate="CZEONIA", debt_aggregates=("gross", "market"),
         level_boxes=(("f", "Central"), ("m", "Local")),
         own_defaults=(
             ("mortgage_terms", ("1-5",)),
@@ -2670,7 +2673,7 @@ NATIONS: tuple[Nation, ...] = (
     ),
     Nation(
         "hu", "Hungary", ("hu", "hun"), _with_less_later("3m", "6m", "1y", "3y", "5y", "10y", "20y", "t5", "t10", "t20"), "Hungarian",
-        shown_by_default=False, market_timezone="Europe/Budapest", currency="HUF", overnight_rate="HUFONIA",
+        shown_by_default=False, market_timezone="Europe/Budapest", currency="HUF", overnight_rate="HUFONIA", debt_aggregates=("gross", "market"),
         level_boxes=(("f", "Central"), ("m", "Local")),
         own_defaults=(
             ("mortgage_terms", ("1-5",)),
@@ -2813,7 +2816,7 @@ MACRO_PLOT_STYLES = {
     # Net debt (the UK's, batch 3), drawn with gross debt: solid as debt is,
     # in slate grey, a colour no other right-axis curve has.
     "net_debt": {"color": "#708090", "linewidth": 2.5},
-    # Debt at market value (Japan's and Australia's, batch 54.37; fifteen more
+    # Debt at market value (Japan's and Australia's, batch 54.37; eighteen more
     # nations', 54.55), beside the debt at face value as the UK's net is beside
     # its gross, so in its style; the UK, which has both, draws it in a colour
     # of its own (``macro_style``).
@@ -3998,8 +4001,8 @@ IS = CountryMetadata(
 
 
 
-def _central_european(key: str, name: str, adjective: str, short: str, currency: str, yield_title: str, debt_column: str, interest_column: str) -> CountryMetadata:
-    """The words of Poland's, Czechia's, Hungary's or Romania's chart (batch 14.3, ``euro_data``, ``ce_data``), the same but for the nation's: as France's, in its own money."""
+def _central_european(key: str, name: str, adjective: str, short: str, currency: str, yield_title: str, debt_column: str, interest_column: str, market_debt_column: str | None = None) -> CountryMetadata:
+    """The words of Poland's, Czechia's, Hungary's or Romania's chart (batch 14.3, ``euro_data``, ``ce_data``), the same but for the nation's: as France's, in its own money; Romania's debt has no market value published."""
     return CountryMetadata(
         key=key, country_name=name, currency_prefix=CURRENCY_SYMBOLS[currency], yield_title=yield_title, title_nation=adjective, title_short=short,
         debt_column=debt_column, debt_label=f"{adjective} General Government Gross Debt", debt_title=f"{adjective} General Government Gross Debt",
@@ -4008,13 +4011,14 @@ def _central_european(key: str, name: str, adjective: str, short: str, currency:
         # Central and local government; no state level (S1312 is empty).
         level_names=(("f", "Central"), ("n", "Local"), ("p", "Regional"), ("m", "Local")),
         component_debt_label=f"{{}} {adjective} Public Debt", component_debt_title=f"{{}} {adjective} Public Debt",
+        **(_at_market_value(market_debt_column, f"{adjective} General Government Debt") if market_debt_column is not None else {}),
     )
 
 
 # Eurostat's long-term rate (the EMU convergence criterion), as Denmark's.
-PL = _central_european("pl", "Poland", "Polish", "POL", "PLN", "Polish Government 10-Year Yield (monthly average)", PL_DEBT_COLUMN, PL_INTEREST_COLUMN)
-CZ = _central_european("cz", "Czechia", "Czech", "CZE", "CZK", "Czech Government 10-Year Yield (monthly average)", CZ_DEBT_COLUMN, CZ_INTEREST_COLUMN)
-HU = _central_european("hu", "Hungary", "Hungarian", "HUN", "HUF", "Hungarian Government Bond Yields", HU_DEBT_COLUMN, HU_INTEREST_COLUMN)
+PL = _central_european("pl", "Poland", "Polish", "POL", "PLN", "Polish Government 10-Year Yield (monthly average)", PL_DEBT_COLUMN, PL_INTEREST_COLUMN, PL_MARKET_DEBT_COLUMN)
+CZ = _central_european("cz", "Czechia", "Czech", "CZE", "CZK", "Czech Government 10-Year Yield (monthly average)", CZ_DEBT_COLUMN, CZ_INTEREST_COLUMN, CZ_MARKET_DEBT_COLUMN)
+HU = _central_european("hu", "Hungary", "Hungarian", "HUN", "HUF", "Hungarian Government Bond Yields", HU_DEBT_COLUMN, HU_INTEREST_COLUMN, HU_MARKET_DEBT_COLUMN)
 RO = _central_european("ro", "Romania", "Romanian", "ROU", "RON", "Romanian Government Bond Yields", RO_DEBT_COLUMN, RO_INTEREST_COLUMN)
 
 # The European Union (batch 14.3, ratesplot.euro_data): its 27 members together.

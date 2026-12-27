@@ -3233,6 +3233,11 @@ _FRED_SERIES_TITLES = {
     "QPTGANXDCA": "Nominal Total Credit to General Government, Adjusted for Breaks, for Portugal (billions of euros; the BIS's); quarterly, end of quarter",
     "QSEGAMXDCA": "Total Credit to General Government, Adjusted for Breaks, for Sweden (billions of Swedish kronor; the BIS's); quarterly, end of quarter",
     "QSEGANXDCA": "Nominal Total Credit to General Government, Adjusted for Breaks, for Sweden (billions of Swedish kronor; the BIS's); quarterly, end of quarter",
+    "QCZGAMXDCA": "Total Credit to General Government, Adjusted for Breaks, for Czechia (billions of Czech koruny; the BIS's); quarterly, end of quarter",
+    "QCZGANXDCA": "Nominal Total Credit to General Government, Adjusted for Breaks, for Czechia (billions of Czech koruny; the BIS's); quarterly, end of quarter",
+    "QHUGAMXDCA": "Total Credit to General Government, Adjusted for Breaks, for Hungary (billions of Hungarian forints; the BIS's); quarterly, end of quarter",
+    "QPLGAMXDCA": "Total Credit to General Government, Adjusted for Breaks, for Poland (billions of Polish zlotys; the BIS's); quarterly, end of quarter",
+    "QPLGANXDCA": "Nominal Total Credit to General Government, Adjusted for Breaks, for Poland (billions of Polish zlotys; the BIS's); quarterly, end of quarter",
     "QUSGAMXDCA": "Total Credit to General Government, Adjusted for Breaks, for United States (billions of dollars; the BIS's); quarterly, end of quarter",
     "QUSGANXDCA": "Nominal Total Credit to General Government, Adjusted for Breaks, for United States (billions of dollars; the BIS's); quarterly, end of quarter",
     US_FEDERAL_MARKET_VALUE_SERIES_ID: "Market Value of Gross Federal Debt (billions of dollars; the Dallas Fed's, each month's last business day); monthly",
@@ -3314,7 +3319,7 @@ _FRED_SERIES_TITLES = {
     **{code: f"Interest Rates: Long-Term Government Bond Yields: 10-Year: Main (Including Benchmark) for {nation.name}; monthly"
        for nation in EUROSTAT_NATIONS.values() for code in nation.yield_series.values()},
     # A nation's debt before Eurostat's quarters (``EuroNation.older_debt``: Hungary's, batch 14.3).
-    **{nation.older_debt[0]: f"Nominal Total Credit to General Government, Adjusted for Breaks, for {nation.name} (billions, in its own money; the BIS's; ratesplot draws it to {nation.older_debt[1]:%Y-%m}); quarterly, end of quarter"
+    **{nation.older_debt[0]: f"Nominal Total Credit to General Government, Adjusted for Breaks, for {nation.name} (billions, in its own money; the BIS's; the nation's debt is drawn from it to {nation.older_debt[1]:%Y-%m}); quarterly, end of quarter"
        for nation in EUROSTAT_NATIONS.values() if nation.older_debt is not None},
 }
 

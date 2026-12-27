@@ -1,4 +1,4 @@
-# FRED (Federal Reserve Bank of St. Louis), series QHUGANXDCA: Nominal Total Credit to General Government, Adjusted for Breaks, for Hungary (billions, in its own money; the BIS's; ratesplot draws it to 1994-12); quarterly, end of quarter.
+# FRED (Federal Reserve Bank of St. Louis), series QHUGANXDCA: Nominal Total Credit to General Government, Adjusted for Breaks, for Hungary (billions, in its own money; the BIS's; the nation's debt is drawn from it to 1994-12); quarterly, end of quarter.
 # Every row FRED gives, dated as FRED dates it (a month, quarter or year by its first day);
 # a row without a value is a date FRED lists without one.
 # Written by tools/bake_archives.py --only fred (ratesplot.bake), read by ratesplot.baked;
