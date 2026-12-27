@@ -405,9 +405,10 @@ def parse_payments_items(spec: str) -> tuple[str, ...]:
     return (chosen[0],)
 
 
-# The leading parts "debt" alone began with until batch 54.6 added "density": still the debt's, so that a line written
-# before 9.55 draws what it drew.
-_COMPARE_DEBT_KEPT = ("d", "de")
+# The leading parts one measure alone began with until another was added, still that one's, so that a line written before
+# draws what it drew: the debt's until batch 54.6 added "density", the mortgage rates' and GDP's until batch 54.55 added
+# "market" and "gap".
+_COMPARE_PARTS_KEPT = {"d": "debt", "de": "debt", "m": "mortgage", "g": "gdp"}
 
 
 def parse_compare_measure(spec: str) -> tuple[str, ...]:
@@ -434,8 +435,8 @@ def parse_compare_measure(spec: str) -> tuple[str, ...]:
         if match and match.group(1) and match.group(3) == "y":
             term = f"{match.group(1)}{int(match.group(2))}"
         matches = [term] if term in COMPARE_MEASURES else [name for name in COMPARE_OTHER_MEASURES if name.startswith(item)]
-        if item in _COMPARE_DEBT_KEPT:
-            matches = ["debt"]
+        if item in _COMPARE_PARTS_KEPT:
+            matches = [_COMPARE_PARTS_KEPT[item]]
         if len(matches) != 1:
             raise ValueError(
                 f"invalid --compare measure {item!r}: use a yield term (10y, 2y, r10, t10, i10 ...), "
@@ -1210,7 +1211,9 @@ _COMPARE_CHOICES = (
     ("Other measures", ()),
     ("", (
         ("policy", "Policy rate"), ("mortgage", "Mortgage rate"), ("inflation", "Inflation"),
-        ("cpi", "Consumer price index"), ("debt", "Public debt"), ("gdp", "TTM GDP"),
+        ("cpi", "Consumer price index"), ("debt", "Public debt"),
+        ("market", "Debt at market value"), ("gap", "Market over face value"),  # batch 54.55
+        ("gdp", "TTM GDP"),
         ("interest", "TTM interest paid on public debt"), ("population", "Population"),
         ("density", "Population density"),  # batch 54.6
     )),
@@ -1494,8 +1497,8 @@ OPTIONS: tuple[Option, ...] = (
         "compare-measure", Kind.VALUE, ("compare_measures",), "compare", "--compare:MEASURE / --com:MEASURE",
         "the measure compared, one at a time: a\nyield term (10y, the default; 2y, r10,\n"
         "t10, i10 ...), a spread (10y-2y ...),\npolicy, mortgage, inflation, cpi, debt,\n"
-        "gdp, interest, population, density, fx, rfx\n(fx adjusted for inflation), current or\ntrade; -r, -p and --constant act on\n"
-        "the amounts, in the master currency\n(else the base nation's, else USD);\nturns --compare on",
+        "market (debt at market value), gap (market\nover face value), gdp, interest,\npopulation, density, fx, rfx (fx adjusted\nfor inflation), current or trade; -r, -p\n"
+        "and --constant act on the amounts, in the\nmaster currency (else the base nation's,\nelse USD); turns --compare on",
         names=("compare",), shortest=3, parse=parse_compare_measure, turns_on="compare", label="Measure compared",
         format=format_terms, editor="choices", choices=_COMPARE_CHOICES, topic="compare", one_at_a_time=True,
     ),

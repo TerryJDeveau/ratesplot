@@ -1199,6 +1199,11 @@ COMPARE_OTHER_MEASURES = {
     # axis the nations' charts give it).
     "cpi": ("index", "Consumer Price Indexes"),
     "debt": ("amount", "Aggregate Public Debt"),
+    # Batch 54.55 (decision 294; Terry, 2026-12-26: "Yes, add it"): each nation's own line of its "Market value" box, South
+    # Korea's one line, measured as the debt is; and market value over face value in percent, from the Bank for International
+    # Settlements' own pair for every nation (``market_value.market_over_face``), on a linear axis with 0 marked ("gap").
+    "market": ("amount", "Aggregate Public Debt at Market Value"),
+    "gap": ("gap", "Public Debt, Market over Face Value"),
     "gdp": ("amount", "TTM GDP"),
     # Named in full since batch 26.2 (Terry, 2026-11-12: "Just “Interest” is too vague"; was "Interest Outlays").
     "interest": ("amount", "TTM Interest Paid on Public Debt"),
@@ -1306,9 +1311,10 @@ COMPARE_MORTGAGE_TERMS = {
 # the End's rate.
 COMPARE_DEFAULT_CURRENCY = "USD"
 # A nation's curve that is not of what the comparison's measure is of the others', named in brackets after the nation's in
-# the legend, as each mortgage rate is: Mexico's interest, the federal government's alone (batch 14.3), and South Africa's debt
-# and interest, the national government's.
-COMPARE_IN_PART = {("interest", "mx"): "federal", ("debt", "za"): "national", ("interest", "za"): "national"}
+# the legend, as each mortgage rate is: Mexico's interest, the federal government's alone (batch 14.3), South Africa's debt
+# and interest, the national government's, and the U.S. debt at market value, the states' and local governments' part of it at
+# face value (batch 54.55).
+COMPARE_IN_PART = {("interest", "mx"): "federal", ("debt", "za"): "national", ("interest", "za"): "national", ("market", "us"): "state & local at face value"}
 # Each nation's colour on the comparison chart: red for Canada and blue for
 # the U.S., the first two of matplotlib's cycle as they are of the yields';
 # purple for the UK, near-black for Germany, orange for France, green for Portugal, cyan for Italy, olive for Spain,
@@ -1357,7 +1363,7 @@ def compare_spread(measure: str) -> tuple[str, str] | None:
 
 
 def compare_kind(measure: str) -> str:
-    """The kind of curve a comparison measure is (``COMPARE_OTHER_MEASURES``): "yield", "spread", "rate", "amount", "count", "index", "balance" or "fx"."""
+    """The kind of curve a comparison measure is (``COMPARE_OTHER_MEASURES``): "yield", "spread", "rate", "amount", "count", "index", "balance", "gap" or "fx"."""
     if compare_spread(measure) is not None:
         return "spread"
     return "yield" if measure in YIELD_TERMS else COMPARE_OTHER_MEASURES[measure][0]
@@ -1376,7 +1382,7 @@ def compare_title(measure: str) -> str:
 # Batch 54.3 (Terry, 2026-12-15, decision 216): the measures whose nations' total has a meaning, amounts that add up.
 # Yields, rates, the price index, the exchange rates and anything per person or as % of GDP do not add; a balance of
 # payments changes sign, so a share of the balances' total can be meaningless.
-BASE_TOTAL_MEASURES = ("debt", "gdp", "interest", "population")
+BASE_TOTAL_MEASURES = ("debt", "market", "gdp", "interest", "population")
 
 
 def base_total_refusal(measure: str, relative: bool, per_capita: bool) -> str | None:
@@ -1577,6 +1583,9 @@ SERIES_KINDS = {
     "net_debt": SeriesKind(SMOOTH, held=True),
     "market_debt": SeriesKind(SMOOTH, held=True),
     "second_debt": SeriesKind(SMOOTH, held=True),
+    # Market value over face value, compared (batch 54.55): a moment, each quarter's end, but as a price is: joined by
+    # straight lines, neither filled in by the day nor carried on past the last quarter known.
+    "market_over_face": SeriesKind(MARKET),
     "gdp": SeriesKind(SMOOTH, "12 months"),
     "interest": SeriesKind(SMOOTH, "12 months"),
     "central_interest": SeriesKind(SMOOTH, "12 months"),  # South Korea's before 2007 (decision 260), China's before 2018
@@ -1874,6 +1883,8 @@ SPREAD_STYLE = {"linewidth": 2.5} | SERIES_KINDS["spread"].drawstyle
 SPREAD_AXIS_LABEL = "Yield and Spread (%)"
 # The comparison chart's left axis when a spread is compared (batch 54.5 (b)): spreads alone, no yield beside them.
 SPREAD_COMPARE_AXIS_LABEL = "Yield Spread (%)"
+# And when the debts' market value over their face value is (batch 54.55).
+GAP_AXIS_LABEL = "Market value of the debt above or below its face value (%)"
 
 
 # ---------------------------------------------------------------------------
