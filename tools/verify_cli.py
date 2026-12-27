@@ -706,6 +706,18 @@ CASES: list[list[str]] = [
     ["--na:us,is", "--master:isk"], ["--na:us,is", "--master:ISK"], ["--na:us,is", "--master:IKr"], ["--na:us,is", "--master:ikr"], ["--na:us,is", "--master:is"], ["--na:us,is", "--master:kr"],
     ["--na:is", "--is:top:IKr6t"], ["--na:is", "--is:top:isk6t"], ["--na:is", "--is:top:ISK 6t"], ["--na:is", "--is:top:IKr"], ["--na:is", "--is:top:$20b"], ["--na:is", "--is:top:NKr6t"],
     ["--na:is", "--is:top:IKr50%", "-r"], ["--na:is", "--is:top:USD20b"], ["--iceland"], ["--ice"], ["--iceland:max:4"],
+    # Batch 14.3: the European Union: --nations:eu (or eu27), each its prefix too, no option beginning so; its one yield and what it lacks;
+    # no policy rate, its own list of them refused but "none", a list for every chart taken; no mortgage rate, no spread; its levels, three,
+    # and the state and local ones together; one debt; its limits in euros and in dollars; the comparison and a base with it, the total with
+    # a member and without; all twenty-six nations; its name in full and a leading part of it.
+    ["--na:eu"], ["--na:eu27"], ["--na:EU"], ["--na:ca,us,gb,de,fr,pt,it,es,nl,jp,au,fi,ie,dk,no,kr,in,cn,mx,za,br,ch,se,nz,is,eu"], ["--na:eu", "--eu:max:4"], ["--na:eu27", "--eu27:max:4"], ["--na:eu", "--eu:min:-1"],
+    ["--eu:max:4"], ["--eu"], ["--eu27"], ["--na:eu", "--eu:y:10"], ["--na:eu", "--eu:y:10,i10"], ["--na:eu", "--eu:y:i10"], ["--na:eu", "--eu:y:t10"], ["--na:eu", "--eu:y:5"], ["--na:eu", "--y:5,10"], ["--na:eu", "--y:5"],
+    ["--na:eu", "--po"], ["--na:eu", "--po:market"], ["--na:us,eu", "--po:target,market"], ["--na:eu", "--eu:po:target"], ["--na:eu", "--eu:po:market"], ["--na:eu", "--eu:po:none"], ["--na:us,eu", "--eu:po:none"], ["--na:us,eu", "--us:po:market"],
+    ["--na:eu", "--mo"], ["--na:eu", "--eu:mo:var"], ["--na:eu", "--sp"], ["--na:eu", "--eu:sp:10-2"], ["--na:eu", "--inf"], ["--na:eu", "--cpi:sa"],
+    ["--na:eu", "--d:f"], ["--na:eu", "--eu:d:fpm"], ["--na:eu", "--eu:d:n"], ["--na:eu", "--eu:d:s"], ["--na:eu", "--eu:agg:net"], ["--na:eu", "--eu:agg:gross"],
+    ["--na:eu", "--eu:top:30t"], ["--na:eu", "--eu:top:€30t"], ["--na:eu", "--eu:top:USD30t"], ["--na:eu", "--eu:top:120%", "-r"],
+    ["--na:us,eu", "--com:debt"], ["--na:us,eu", "--com:policy"], ["--na:us,eu", "--com:mortgage"], ["--na:us,eu", "--com", "--base:eu"], ["--na:us,eu", "--com", "--base:eu27"], ["--na:us,de,eu", "--com:gdp", "--base-total"],
+    ["--na:us,eu", "--com:gdp", "--base-total"], ["--na:us,eu", "--master:eur"], ["--na:us,eu", "--master:eu"], ["--european-union"], ["--eur"], ["--european-union:max:4"],
     ["--na:ch", "--ch:top:CHF50%", "-r"], ["--na:ch", "--ch:top:USD1t"], ["--switzerland"], ["--swit"], ["--sw"], ["--switzerland:max:4"],
 ]
 

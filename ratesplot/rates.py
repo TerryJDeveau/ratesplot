@@ -1868,7 +1868,7 @@ def policy_target_last(country: str) -> pd.Timestamp | None:
     curve that follows the target asks for no other part. None where the
     target has no values, or never one after today (``_TARGET_NEVER_AHEAD``).
     """
-    if country in _TARGET_NEVER_AHEAD:
+    if country in _TARGET_NEVER_AHEAD or country not in _POLICY_TARGETS:  # the European Union has none (batch 14.3)
         return None
     today = pd.Timestamp.today().normalize()
     with downloads_of(_policy_downloads(country)):  # the first to ask for them with a blank End, before ``rate_curves`` (54.24)
@@ -1906,7 +1906,12 @@ def rate_curves(country: str, yields: pd.DataFrame, config: PlotConfig) -> list[
     """
     curves: list[RateCurve | None] = []
     adjective = nation_by_key(country).adjective
-    if config.policy_rates and not config.policy_terms:
+    if config.policy_rates and not nation_by_key(country).policy_terms:
+        # A nation with no policy rate at all (the European Union, batch 14.3): said only where the line names it, as a nation
+        # with no mortgage rate is (54.35).
+        if config.policy_named:
+            warn_none_drawn(country, "policy rate", "it has none of its own, the ECB's being the euro area's")
+    elif config.policy_rates and not config.policy_terms:
         warn_none_drawn(country, "policy rate", f"none of its policy terms ({','.join(POLICY_TERMS)}) is chosen")
     elif config.policy_rates:
         with downloads_of(_policy_downloads(country)):
@@ -1926,7 +1931,7 @@ def rate_curves(country: str, yields: pd.DataFrame, config: PlotConfig) -> list[
         terms = [term for term in config.mortgage_terms if country in MORTGAGE_TERMS[term][0]]
         if not terms:
             own = ",".join(nation_by_key(country).mortgage_terms)
-            # A nation with no mortgage rate at all (Japan, Australia, South Korea, China) is warned of only where the line names the rates
+            # A nation with no mortgage rate at all (Japan, Australia, South Korea, China, New Zealand, Iceland, the European Union) is warned of only where the line names the rates
             # (batch 54.35, decision 241: "Quiet it"); with them on by default, from 9.50 to 9.51 at every drawing.
             if own or config.mortgages_named:
                 warn_none_drawn(country, "mortgage rate", f"none of its mortgage terms ({own}) is chosen" if own

@@ -330,6 +330,8 @@ def why_not_offered(key: str, term: str, compared: bool = False) -> str:
     if term in LESS_TARGET_TERMS and f"r{years}" in nation.yield_terms and not compared:
         return f"it has the market's {years}-year real yield (r{years})"
     if term in LESS_TARGET_TERMS and MADE_UP_NOMINAL[term] in nation.yield_terms:
+        if not nation.policy_terms:  # the European Union (batch 14.3)
+            return "it has no central bank of its own, the ECB's target being the euro area's"
         return "its central bank sets no inflation target of its own"
     if MADE_UP_NOMINAL[term] in nation.yield_terms:  # China's i30, with no target to take the years to come at
         return f"no {years}-year term is over since its yields begin"

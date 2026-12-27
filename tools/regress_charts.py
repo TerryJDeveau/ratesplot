@@ -1438,6 +1438,45 @@ CASES: dict[str, list[str]] = {
     "cmp_current_is": ["--na:us,no,se,is", "--com:current", "--compare-relative", "-l", "-s:1995"],
     "cmp_fx_base_is": ["--na:us,gb,no,se", "--com:fx", "--base:is", "-l", "-s:1971"],
     "cmp_rfx_is": ["--na:us,no,se,is", "--com:rfx", "-l", "-s:1971"],
+    # Batch 14.3: the European Union, its 27 members as one, on the euro nations' code, the last of the nations: the factory settings, which
+    # draw no policy or mortgage rate and say nothing of it; everything from 1995; its rates, the policy rate named and not drawn; its yield
+    # whole, and less later inflation; the joins of its debt and its interest; its three levels, as shares with the state and local ones
+    # together, and the state's alone; its amounts under each measure; its limits; its prices from 1999-12; its people; the balance of
+    # payments with the world outside it; in dollars; compared beside its members and as their base, its debt, GDP, inflation, density and
+    # current account; the shares of a total with its members ticked, itself left off, and without; the policy rates, left off; the euro
+    # once; all twenty-six nations.
+    "eu_default": ["--na:eu", "-s:2025"],
+    "eu1995_l": ["--gdp", "--debt", "--interest", "--yield", "--na:eu", "-s:1995", "-l"],
+    "eu_rates": ["--na:eu", "--gdp", "--debt", "--interest", "--yield", "--policy:target,market", "--inf", "-l", "-s:2003"],
+    "eu_y2001": ["--na:eu", "--y:10,i10", "-l", "-s:2001"],
+    "eu_joins": ["--na:eu", "--debt", "--interest", "-l", "-s:1995", "--e:2005"],
+    "eu_r1995": ["--no-label", "--gdp", "--debt", "--interest", "--yield", "--na:eu", "-r", "-s:1995"],
+    "eu_p1995_daily": ["--gdp", "--debt", "--na:eu", "-p", "--daily", "-l", "-s:1995"],
+    "eu_lv": ["--gdp", "--debt", "--interest", "--na:eu", "--d:fpm", "-l", "-s:1995"],
+    "eu_lv_fn_r": ["--no-label", "--debt", "--interest", "--na:eu", "--d:fn", "-r", "-s:2000"],
+    "eu_lv_p": ["--na:eu", "--d:p", "-i", "--no-daily", "-l", "-s:2005"],
+    "eu_reg": ["--no-label", "--gdp", "--debt", "--interest", "--na:eu", "--reg", "-s:1995"],
+    "eu_ttm": ["--gdp", "--debt", "--interest", "--na:eu", "--ttm", "-l", "-s:1995"],
+    "eu_nat": ["--no-label", "--gdp", "--debt", "--interest", "--yield", "--na:eu", "--eu:max:8", "--eu:top:30t", "-s:1995"],
+    "eu_inf_cpi1999": ["--na:eu", "--inf", "--cpi", "-l", "-s:1999"],
+    "eu_pop": ["--na:eu", "--pop", "-l", "--reg", "-s:1995"],
+    "eu_constant": ["--gdp", "--debt", "--interest", "--na:eu", "--constant", "-l", "-s:1995"],
+    "eu_pay1999": ["--na:eu", "--pay", "-l", "-s:1999"],
+    "eu_pay_trade_r": ["--na:eu", "--pay:trade", "-r", "-l", "-s:1999"],
+    "eu_master_usd": ["--gdp", "--debt", "--interest", "--na:us,eu", "--master:usd", "-l", "-s:1995"],
+    "all26": ["--gdp", "--debt", "--interest", "--yield", "--na:ca,us,gb,de,fr,pt,it,es,nl,jp,au,fi,ie,dk,no,kr,in,cn,mx,za,br,ch,se,nz,is,eu", "--com:10y", "-l", "-s:2010"],
+    "cmp_eu": ["--na:us,de,it,eu", "--com:10y", "-l", "-s:2001"],
+    "cmp_i10_eu": ["--na:us,de,ch,eu", "--com:i10", "-l", "-s:2001"],
+    "cmp_debt_r_eu": ["--na:us,gb,jp,eu", "--com:debt", "--compare-relative", "-l", "-s:1995"],
+    "cmp_gdp_eu": ["--na:us,cn,in,eu", "--com:gdp", "-l", "-s:1995"],
+    "cmp_base_eu": ["--na:de,fr,it,se", "--com:10y", "--base:eu", "-l", "-s:2001"],
+    "cmp_total_eu": ["--na:us,cn,eu", "--com:gdp", "--base-total", "-l", "-s:1996"],
+    "cmp_total_members_eu": ["--na:us,de,fr,eu", "--com:gdp", "--base-total", "-l", "-s:1996"],
+    "cmp_policy_eu": ["--na:us,de,eu", "--com:policy", "-l", "-s:2001"],
+    "cmp_inf_eu": ["--na:ca,us,gb,eu", "--com:inf", "-l", "-s:2000"],
+    "cmp_density_eu": ["--na:us,cn,in,eu", "--com:density", "-l", "-s:1995"],
+    "cmp_current_eu": ["--na:us,cn,jp,eu", "--com:current", "-l", "-s:1999"],
+    "cmp_fx_eu": ["--na:us,de,gb,eu", "--com:fx", "-l", "-s:1995"],
 }
 
 

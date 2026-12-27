@@ -119,6 +119,7 @@ DEFAULT_CASES = (
     "br_debts_r",  # the central bank's debt, without it
     "ch_rates",  # the Swiss National Bank's, named (batch 14.3)
     "se_rates",  # Sveriges Riksbank's, named (batch 14.3)
+    "eu_lv",  # the European Union's three levels, nobody to name (batch 14.3)
     "is_lv",  # worked out from Statistics Iceland's figures, said and named (batch 14.3)
     "cmp_cpi_nl",  # the price indexes compared, rebased where the Netherlands' begins, after Start
 )

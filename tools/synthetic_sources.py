@@ -271,6 +271,10 @@ class _EuroSynthetic:
     levels_by_quarter: bool = False  # its levels' interest from Eurostat's quarters, not its yearly accounts (Sweden's, 14.3)
 
 
+# The European Union as the ECB codes it, by Eurostat's code of it (batch 14.3); a nation's code is the same in both.
+_ECB_AREAS = {"EU27_2020": "B6"}
+_OF_ECB_AREA = {area: geo for geo, area in _ECB_AREAS.items()}
+
 # The euro area's nations after Germany, by Eurostat's code. France's (batch 14.3): no state level, the social security
 # funds no level of the chart; its yields and mortgage rates between Germany's and the U.S.'.
 _EURO = {
@@ -500,6 +504,26 @@ _EURO = {
         },
         daily_source="riksbank",
     ),
+    # The European Union's (batch 14.3), its 27 members as one: the same shapes in euros, its 10-year the convergence yield's average
+    # from 2001; a state level; its interest by the quarter from 2002 and by the year from 1995; no index before the harmonised one; no
+    # mortgage rate; its balance of payments with the world outside it (``bop_eu6_q``).
+    "EU27_2020": _EuroSynthetic(
+        key="eu", geo="EU27_2020", offset=0.0, yield_series="", yield_from="2001-01-01",
+        cpi_series="", cpi_last="", cpi_path=(0.0, 0.0),
+        sector_shares={"S13": 1.0, "S1311": 0.89, "S1312": 0.076, "S1313": 0.062, "S1314": 0.03},
+        eurostat_paths={
+            "gov_10q_ggdebt": ("2000Q1", 5_252_000, 15_951_000),
+            "gov_10q_ggnfa": ("2002Q1", 72_400, 114_500),
+            "namq_10_gdp": ("1995Q1", 1_519_000, 4_939_000),
+            "namq_10_pe": ("1995Q1", 424_900, 452_700),
+        },
+        hicp_path=(53.9, 104.0), hicp_from="1999-12", yearly_interest_path=(334_900, 356_400), gfs_early_path=(4_447_000, 5_100_000),
+        payments_paths={
+            ("CA", "CRE"): (276_000, 1_523_000), ("CA", "DEB"): (284_000, 1_424_000),
+            ("GS", "CRE"): (219_000, 1_162_000), ("GS", "DEB"): (218_000, 1_031_000),
+        },
+        payments_from="1999Q1", months_from="2008-01", mortgage_bands=(), yield_history_path=(5.34, 4.2), convergence_from="2001-01",
+    ),
 }
 # Each nation's FRED series, by code.
 _EURO_YIELDS = {euro.yield_series: euro for euro in _EURO.values() if euro.yield_series}
@@ -515,7 +539,7 @@ _BDE_YIELDS = {code: (euro, term) for euro in _EURO.values() if euro.daily_sourc
 # Each daily yield of the Riksbank's (Sweden's, 14.3), by series, as BPstat's.
 _RIKSBANK_YIELDS = {code: (euro, term) for euro in _EURO.values() if euro.daily_source == "riksbank"
                     for code, term in euro.daily_yields.items()}
-_EURO_CPIS = {euro.cpi_series: euro for euro in _EURO.values()}
+_EURO_CPIS = {euro.cpi_series: euro for euro in _EURO.values() if euro.cpi_series}
 
 # Every FRED series ``fred`` answers.
 # South Korea's monthly averages (batch 14.3, decision 260): the OECD's 10-year and call rate, each from its first month as
@@ -1154,7 +1178,7 @@ _ECB_SERIES = (
     # from France's fourth stage; Norway has neither (decision 215).
     *(series for geo, euro in _EURO.items() for series in (
         *(("MIR", f"M.{geo}.B.A2C.{band}.R.A.2250.{euro.currency}.N", "PCPA") for band in euro.mortgage_bands),
-        *((("GFS", f"A.N.{geo}.W0.S13.S1.C.L.LE.GD.T._Z.XDC._T.F.V.N._T", "XDC"),) if euro.ecb_annual else ()),
+        *((("GFS", f"A.N.{_ECB_AREAS.get(geo, geo)}.W0.S13.S1.C.L.LE.GD.T._Z.XDC._T.F.V.N._T", "XDC"),) if euro.ecb_annual else ()),
     )),
 )
 
@@ -1203,9 +1227,9 @@ def ecb(url: str) -> bytes:
         offset = _EURO[key.split(".")[1]].offset if key.split(".")[1] in _EURO else _DE_OFFSET  # a euro-area nation's bands (batch 14.3)
         values = list(np.round(_yield_path("demir" + key, months, band, offset) + 1.4, 2))
         periods = [f"{day:%Y-%m}" for day in months]
-    elif flow == "GFS" and key.split(".")[2] in _EURO:
+    elif flow == "GFS" and _OF_ECB_AREA.get(key.split(".")[2], key.split(".")[2]) in _EURO:
         # A euro-area nation's year ends (batch 14.3), 1995 to 1999 and on; from 2000 on the Eurostat quarters' path.
-        euro = _EURO[key.split(".")[2]]
+        euro = _EURO[_OF_ECB_AREA.get(key.split(".")[2], key.split(".")[2])]
         early = pd.date_range("1995-12-31", "1999-12-31", freq="YE")
         quarters = pd.date_range("2000-03-31", "2026-03-31", freq="QE")
         _first, low, high = euro.eurostat_paths["gov_10q_ggdebt"]
@@ -1360,8 +1384,11 @@ _EUROSTAT_SERIES = {
         (f"namq_10_pe.{geo}", ("namq_10_pe", {}, geo)),
         (f"prc_hicp_minr.{geo}", ("prc_hicp_minr", {}, geo)),
         *((f"{dataset}.{item}.{geo}.{flow}", (dataset, {"bop_item": item, "stk_flow": flow}, geo))
-          for dataset in ("bop_c6_q", "bop_c6_m") for item in ("CA", "GS") for flow in ("CRE", "DEB")),
+          for dataset in (("bop_eu6_q",) if geo == "EU27_2020" else ("bop_c6_q", "bop_c6_m")) for item in ("CA", "GS") for flow in ("CRE", "DEB")),
     )},
+    # The European Union's state level, and its interest by the year before the quarters (batch 14.3).
+    **{f"{dataset}.EU27_2020.{sector}": (dataset, {"sector": sector}, "EU27_2020")
+       for dataset, sector in (("gov_10q_ggdebt", "S1312"), ("gov_10a_main", "S1312"), ("gov_10a_main", "S13"))},
     # Italy's 10-year before the OECD's (decision 178), Finland's whole (210); a tree whose de_data has no such query
     # skips it.
     **{f"irt_lt_mcby_m.{geo}": ("irt_lt_mcby_m", {}, geo) for geo, euro in _EURO.items() if euro.yield_history_path},
@@ -1379,14 +1406,14 @@ _IS_PAYMENTS = {("CA", "CRE"): (38_000, 560_000), ("CA", "DEB"): (39_000, 600_00
 
 
 def _euro_payments(euro: _EuroSynthetic, dataset: str, query: dict) -> bytes:
-    """A euro-area nation's ``bop_c6_q`` (quarters from its first to 2026-Q2) or ``bop_c6_m`` (months from its first to 2026-09, each a third of its quarter's path), the query's items and flows (batch 14.3's second stage)."""
+    """A euro-area nation's ``bop_c6_q`` (quarters from its first to 2026-Q2) or ``bop_c6_m`` (months from its first to 2026-09, each a third of its quarter's path), the query's items and flows (batch 14.3's second stage); the European Union's ``bop_eu6_q`` as the first, unadjusted."""
     items, flows = list(query["bop_item"]), list(query["stk_flow"])
     quarters = pd.period_range(euro.payments_from, "2026Q3", freq="Q")
     paths = {
         key: dict(zip(quarters, _growth(quarters.to_timestamp(how="end"), low, high, f"{euro.key}_bop_{key[0]}_{key[1]}")))
         for key, (low, high) in euro.payments_paths.items()
     }
-    if dataset == "bop_c6_q":
+    if dataset in ("bop_c6_q", "bop_eu6_q"):
         periods, frequency, share = list(quarters[:-1]), "Q", 1.0
         times = [f"{p.year}-Q{p.quarter}" for p in periods]
     else:
@@ -1395,7 +1422,8 @@ def _euro_payments(euro: _EuroSynthetic, dataset: str, query: dict) -> bytes:
     by_time = dict(zip(times, periods))
     dims = [
         ("freq", [frequency]), ("currency", [query["currency"]]), ("bop_item", items), ("sector10", [query["sector10"]]),
-        ("sectpart", [query["sectpart"]]), ("stk_flow", flows), ("partner", [query["partner"]]), ("geo", [euro.geo]), ("time", times),
+        ("sectpart", [query["sectpart"]]), *((("s_adj", [query["s_adj"]]),) if "s_adj" in query else ()), ("stk_flow", flows), ("partner", [query["partner"]]),
+        ("geo", [euro.geo]), ("time", times),
     ]
     return _jsonstat(dataset, dims, lambda c: paths[(c["bop_item"], c["stk_flow"])][by_time[c["time"]].asfreq("Q")] * share)
 
@@ -1466,7 +1494,7 @@ def eurostat(url: str, params: tuple) -> bytes:
             yearly = path(f"{euro.key}_gov_10a_main", times, *euro.yearly_interest_path)
             dims = [("freq", ["A"]), ("unit", [unit]), ("sector", list(shares)), *fixed, ("geo", [geo]), ("time", times)]
             return _jsonstat(dataset, dims, lambda c: yearly[c["time"]] * shares[c["sector"]])
-        if dataset in ("bop_c6_q", "bop_c6_m"):
+        if dataset in ("bop_c6_q", "bop_c6_m", "bop_eu6_q"):
             return _euro_payments(euro, dataset, query)
         first, low, high = euro.eurostat_paths[dataset]
         times = quarters(first, "2026Q2" if dataset.startswith("namq") else "2026Q1")
@@ -2593,7 +2621,9 @@ def install_synthetic_bake(folder: Path) -> bool:
     for code, (dataset, chosen, geo) in _EUROSTAT_SERIES.items():
         if dataset not in de_data.EUROSTAT_QUERIES:
             continue  # a tree before the dataset was read (France's, batch 14.3)
-        params, unit = de_data.EUROSTAT_QUERIES[dataset]
+        if geo == "EU27_2020" and not hasattr(de_data, "eurostat_query"):
+            continue  # a tree before the European Union's chart
+        params, unit = de_data.eurostat_query(dataset, geo) if hasattr(de_data, "eurostat_query") else de_data.EUROSTAT_QUERIES[dataset]
         answer = json.loads(eurostat(f"{_EUROSTAT_URL}{dataset}", tuple(sorted((params | {"geo": geo}).items()))))
         # The unit's dimension where it is not ``unit`` (the balance of payments'; a tree before 9.4 takes no such argument).
         dimension = (de_data.EUROSTAT_UNIT_DIMENSIONS.get(dataset, "unit"),) if hasattr(de_data, "EUROSTAT_UNIT_DIMENSIONS") else ()

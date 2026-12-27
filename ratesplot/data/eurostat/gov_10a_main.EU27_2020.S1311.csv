@@ -1,0 +1,37 @@
+# Eurostat, dataset gov_10a_main (geo=EU27_2020 unit=MIO_EUR na_item=D41PAY sector=S1311): Government revenue, expenditure and main aggregates: Interest, expenditure, Central government, European Union; annual.
+# Every value Eurostat gives, as ratesplot.de_data reads it: dated by each period's last day, in MIO_EUR,
+# the dataset's unit (de_data converts it to euros or persons).
+# Written by tools/bake_archives.py --only eurostat (ratesplot.bake), read by ratesplot.baked;
+# not edited by hand.
+date,value
+1995-12-31,293993.7
+1996-12-31,310779.9
+1997-12-31,295907.3
+1998-12-31,281389.7
+1999-12-31,258176.3
+2000-12-31,259480.9
+2001-12-31,258403.6
+2002-12-31,250197.7
+2003-12-31,236951.3
+2004-12-31,232653.7
+2005-12-31,231834.7
+2006-12-31,232928.8
+2007-12-31,247472.8
+2008-12-31,258612.5
+2009-12-31,246254.6
+2010-12-31,252880.1
+2011-12-31,280127.6
+2012-12-31,284224.2
+2013-12-31,266108.7
+2014-12-31,255795.2
+2015-12-31,237994.4
+2016-12-31,223643.1
+2017-12-31,212540.3
+2018-12-31,208919.2
+2019-12-31,193038.4
+2020-12-31,171473.1
+2021-12-31,180387.3
+2022-12-31,234608.5
+2023-12-31,259427.7
+2024-12-31,296195.8
+2025-12-31,315740.8

@@ -196,6 +196,8 @@ _STARTING_ASKED = {
     "nz": {"fred.stlouisfed.org": 1, "stats.bis.org": 1, "api.imf.org": 1},
     # Iceland's (batch 14.3): its real yield from the IMF, its policy rate and its consumer prices from the BIS.
     "is": {"api.imf.org": 1, "stats.bis.org": 2},
+    # The European Union's (batch 14.3): its 10-year yield and its consumer prices, from Eurostat.
+    "eu": {"ec.europa.eu": 2},
     # Each metal's price since the bake (54.14), and the exchange rates of the three nations ticked at first.
     "xau": {"api.frankfurter.dev": 1, "fred.stlouisfed.org": 2, "www.bankofcanada.ca": 1},
     "xag": {"api.frankfurter.dev": 1, "fred.stlouisfed.org": 2, "www.bankofcanada.ca": 1},

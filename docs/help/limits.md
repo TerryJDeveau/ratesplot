@@ -8,7 +8,7 @@ In percent, as plain numbers: `--max:8`, `--min:-0.5`. A negative Min is allowed
 
 ## Top and Bottom: the right axis
 
-- **An amount** in the chart's own currency (C$ for Canada, $ for the U.S., £ for the UK, € for the euro nations, ¥ for Japan, A$ for Australia, DKr for Denmark, NKr for Norway, ₩ for South Korea, ₹ for India, CN¥ for China, MX$ for Mexico, R for South Africa, R$ for Brazil, CHF for Switzerland, SKr for Sweden, NZ$ for New Zealand, IKr for Iceland), with k, m, b or t for thousands, millions, billions or trillions; a number alone is billions: `--top:20t`, `--bottom:500` (500 billion). Under [Per capita](?help=per-capita) the amounts are per person (`--top:100k`).
+- **An amount** in the chart's own currency (C$ for Canada, $ for the U.S., £ for the UK, € for the euro nations and the European Union, ¥ for Japan, A$ for Australia, DKr for Denmark, NKr for Norway, ₩ for South Korea, ₹ for India, CN¥ for China, MX$ for Mexico, R for South Africa, R$ for Brazil, CHF for Switzerland, SKr for Sweden, NZ$ for New Zealand, IKr for Iceland), with k, m, b or t for thousands, millions, billions or trillions; a number alone is billions: `--top:20t`, `--bottom:500` (500 billion). Under [Per capita](?help=per-capita) the amounts are per person (`--top:100k`).
 - **A percentage** under [As % of GDP](?help=percent-of-gdp): `--top:150%`. An amount is refused there, a percentage elsewhere, and the boxes are cleared when the measure changes. The unit beside each box shows the currency, and is blank under % of GDP.
 
 With one of the two set, the other end is not fitted to the curves but set at a fixed default, so that this axis never mixes a limit chosen with one taken from the data: 10 billion or 100 trillion, 0.1 % or 1,000 % under % of GDP, 1 or 1 million per person (in yen a hundred times these). For a close view, set both. Both boxes are greyed while no curve is drawn on the right axis.
@@ -45,7 +45,7 @@ A box dragged over a chart sets that chart's limits from its height, and Start a
 
 ## Each nation's own
 
-The limits are each nation's own, under its chart in the window and in its section on the page ([Canada](?help=canada), [the United States](?help=united-states), [the United Kingdom](?help=united-kingdom), [Germany](?help=germany), [France](?help=france), [Portugal](?help=portugal), [Italy](?help=italy), [Spain](?help=spain), [the Netherlands](?help=netherlands), [Japan](?help=japan), [Australia](?help=australia), [Finland](?help=finland), [Ireland](?help=ireland), [Denmark](?help=denmark), [Norway](?help=norway), [South Korea](?help=south-korea), [India](?help=india), [China](?help=china), [Mexico](?help=mexico), [South Africa](?help=south-africa), [Brazil](?help=brazil), [Switzerland](?help=switzerland), [Sweden](?help=sweden), [New Zealand](?help=new-zealand), [Iceland](?help=iceland)). On the command line a limit with no prefix is for every chart (`--max:8`); a nation's prefix sets its chart alone (`--us:max:8`, `--cdn:top:5t`). Each nation's Top and Bottom are in its own currency:
+The limits are each nation's own, under its chart in the window and in its section on the page ([Canada](?help=canada), [the United States](?help=united-states), [the United Kingdom](?help=united-kingdom), [Germany](?help=germany), [France](?help=france), [Portugal](?help=portugal), [Italy](?help=italy), [Spain](?help=spain), [the Netherlands](?help=netherlands), [Japan](?help=japan), [Australia](?help=australia), [Finland](?help=finland), [Ireland](?help=ireland), [Denmark](?help=denmark), [Norway](?help=norway), [South Korea](?help=south-korea), [India](?help=india), [China](?help=china), [Mexico](?help=mexico), [South Africa](?help=south-africa), [Brazil](?help=brazil), [Switzerland](?help=switzerland), [Sweden](?help=sweden), [New Zealand](?help=new-zealand), [Iceland](?help=iceland), [the European Union](?help=european-union)). On the command line a limit with no prefix is for every chart (`--max:8`); a nation's prefix sets its chart alone (`--us:max:8`, `--cdn:top:5t`). Each nation's Top and Bottom are in its own currency:
 
 ### Canada
 
@@ -156,6 +156,10 @@ Top and Bottom are in New Zealand dollars, NZ$, with k, m, b or t for thousands 
 Top and Bottom are in krónur, IKr, with k, m, b or t for thousands to trillions; a number alone is billions: `--is:top:6000` or `--is:top:IKr6t`. Another nation's currency is named by its code (USD40b), converted at the chart's End date.
 
 ⚠ Max keeps the 38% of February 2001 off a chart with the overnight rate: `--is:max:20`.
+
+### The European Union
+
+Top and Bottom are in euros, €, with k, m, b or t for thousands to trillions; a number alone is billions: `--eu:top:20000` or `--eu:top:€20t`. Another nation's currency is named by its code (USD20t), converted at the chart's End date.
 
 ### Gold
 
