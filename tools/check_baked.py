@@ -137,7 +137,7 @@ sys.path.insert(0, str(ROOT))
 
 import add_south_african_interest  # noqa: E402
 import synthetic_sources  # noqa: E402  (Banco de México's answers made up; no matplotlib, which the daily job has not)
-from ratesplot import au_data, banxico_data, bcb_data, bake, tesouro_data, bake_asker, baked, bis_data, cdn_data, ch_data, cn_data, config, de_data, dk_data, euro_data, http, imf_data, in_data, is_data, jp_data, latest, metals, mofcn_data, mx_data, no_data, nz_data, payments, qpsd_data, rates, rbi_data, se_data, snb_data, uk_data, us_data, za_data  # noqa: E402
+from ratesplot import au_data, banxico_data, bcb_data, bake, tesouro_data, bake_asker, baked, bis_data, cdn_data, ch_data, cli, cn_data, config, de_data, dk_data, euro_data, http, imf_data, in_data, is_data, jp_data, latest, metals, mofcn_data, mx_data, no_data, nz_data, payments, qpsd_data, rates, rbi_data, se_data, snb_data, uk_data, us_data, za_data  # noqa: E402
 from ratesplot.config import DATE_COLUMN  # noqa: E402
 
 RESULTS: list[bool] = []
@@ -1743,7 +1743,7 @@ def check_european_union() -> None:
     check("its interest: a year each to 2001, then four quarters from 2002-Q4 on, no step where they meet", list(interest.index[:8].year) == list(range(1995, 2003)) and interest.index[8] == pd.Timestamp("2003-03-31")
           and abs(interest["2002-12-31"] / interest["2001-12-31"] - 1) < 0.05, interest.iloc[5:10].to_dict())
     check("its prices: from 1999-12, no index joined before them", prices.index[0] == pd.Timestamp("1999-12-01") and prices.is_monotonic_increasing is False and len(prices) == len(pd.date_range(prices.index[0], prices.index[-1], freq="MS")), prices.index[0])
-    check("its three levels' debts: 2 to 7 % more than the whole, what they owe each other in them", ((levels / debt - 1).between(0.02, 0.07)).all(), (round((levels / debt - 1).min(), 4), round((levels / debt - 1).max(), 4)))
+    check("its three levels' debts: as much as the whole or up to 3 % more, what they owe each other in them", ((levels / debt - 1).between(0.0, 0.03)).all(), (round((levels / debt - 1).min(), 4), round((levels / debt - 1).max(), 4)))
 
 
 def check_iceland(folder: Path) -> None:

@@ -2208,7 +2208,7 @@ def less_target_failures(nation: str, drawn: pd.Series, nominal: pd.Series) -> l
 # Batch 51.6: the yield less later inflation, worked out here on its own: the target each bank has in force today, read
 # from its own page 2026-12-09 (not from ratesplot.targets), and the index read by ``price_index``.
 LESS_LATER_SUFFIX = " Yield Less Later Inflation"
-_TARGET_TODAY = {"au": 2.5, "is": 2.5, "in": 4.0, "mx": 3.0, "za": 3.0, "br": 3.0, "cn": None, "ch": None}  # the others 2; China's and Switzerland's banks have none, so no month after the index's last
+_TARGET_TODAY = {"au": 2.5, "is": 2.5, "in": 4.0, "mx": 3.0, "za": 3.0, "br": 3.0, "cn": None, "ch": None, "eu": None}  # the others 2; China's and Switzerland's banks have none, nor has the European Union, so no month after the index's last
 
 
 def made_up_later(index: pd.Series, month: pd.Period, years: int, target: float | None) -> float | None:

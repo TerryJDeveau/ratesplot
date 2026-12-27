@@ -597,7 +597,7 @@ SWEDEN = EuroNation(
 # the UK. Measured 2026-12-26 (``G:\Research\Claude\ratesplot_s143_eu\survey.md``). The 10-year Eurostat's convergence yield, the
 # members' average and no bond that trades, 2001-01 on, none missing (the ECB's own table has the euro area's, not the Union's). Debt
 # from 1995 (the ECB's year ends, Eurostat's quarters from 2000, equal at every year end): the members' added up, not the Union's own
-# bonds; its levels add up to 3 to 6% more than the whole, what they and the social security funds owe each other in them. Interest by
+# bonds; its three levels add up to 0 to 2.9% more than the whole, with the social security funds 3 to 6%, what they owe each other in them. Interest by
 # the quarter from 2002-Q1, before it by the year from 1995, which the quarters add up to within 0.04%; its levels' by the year. GDP
 # and the population from 1995, the people of 2022 3.3 million more, Ukraine's refugees counted. State government (S1312) is
 # Germany's, Austria's, Belgium's and Spain's. The harmonised index from 1999-12 alone: Eurostat's of the Union with the members of
