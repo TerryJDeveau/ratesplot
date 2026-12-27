@@ -1,4 +1,4 @@
-"""The IMF's data service (batch 14.3): the consumer prices, national accounts, government finance and balance of payments of the nations read there, a series by its key: Japan's (``jp_data``, decision 188), South Korea's (``kr_data``, decision 260), India's (``in_data``, decision 264), China's (``cn_data``, decision 271), Mexico's (``mx_data``), South Africa's (``za_data``), Brazil's (``br_data``) and Switzerland's (``ch_data``).
+"""The IMF's data service (batch 14.3): the consumer prices, national accounts, government finance and balance of payments of the nations read there, a series by its key: Japan's (``jp_data``, decision 188), South Korea's (``kr_data``, decision 260), India's (``in_data``, decision 264), China's (``cn_data``, decision 271), Mexico's (``mx_data``), South Africa's (``za_data``), Brazil's (``br_data``), Switzerland's (``ch_data``), Sweden's (``euro_data``) and New Zealand's (``nz_data``).
 
 SDMX 2.1, no key (``config.IMF_SDMX_URL``, the host Canada's stand-ins are on),
 asked by Japan's session (``http.jp_get``), python-requests' own headers. Two
@@ -25,8 +25,8 @@ from .http import jp_get
 
 # The baked files, ``ratesplot/data/imf/KEY.csv``.
 IMF_BAKED_SOURCE = "imf"
-# The dataflows read: consumer prices (monthly), then those of ``parse_imf_series``, each with the dimensions its keys
-# are made of, in their order.
+# The dataflows read: consumer prices (monthly, but New Zealand's, by the quarter: ``parse_imf_series``), then those of
+# ``parse_imf_series``, each with the dimensions its keys are made of, in their order.
 IMF_CPI_FLOW = "IMF.STA,CPI"
 IMF_BOP_FLOW = "IMF.STA,BOP"
 IMF_QUARTERLY_ACCOUNTS_FLOW = "IMF.STA,QNEA"
@@ -39,6 +39,7 @@ IMF_FINANCE_IN_YEAR_FLOW = "IMF.STA,QGFS"  # the government finance statistics w
 IMF_OUTLOOK_FLOW = "IMF.RES,WEO"
 _GFS_DIMENSIONS = ("COUNTRY", "SECTOR", "GFS_GRP", "INDICATOR", "TYPE_OF_TRANSFORMATION", "FREQUENCY")
 _IMF_DIMENSIONS = {
+    IMF_CPI_FLOW: ("COUNTRY", "INDEX_TYPE", "COICOP_1999", "TYPE_OF_TRANSFORMATION", "FREQUENCY"),
     IMF_BOP_FLOW: ("COUNTRY", "BOP_ACCOUNTING_ENTRY", "INDICATOR", "UNIT", "FREQUENCY"),
     IMF_QUARTERLY_ACCOUNTS_FLOW: ("COUNTRY", "INDICATOR", "PRICE_TYPE", "S_ADJUSTMENT", "TYPE_OF_TRANSFORMATION", "FREQUENCY"),
     IMF_OPERATIONS_FLOW: _GFS_DIMENSIONS,

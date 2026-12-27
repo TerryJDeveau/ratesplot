@@ -680,6 +680,19 @@ CASES: list[list[str]] = [
     ["--na:us,se", "--master:sek"], ["--na:us,se", "--master:SEK"], ["--na:us,se", "--master:SKr"], ["--na:us,se", "--master:skr"], ["--na:us,se", "--master:kr"], ["--na:us,se", "--master:krona"],
     ["--na:se", "--swe:top:SKr8t"], ["--na:se", "--swe:top:sek900b"], ["--na:se", "--swe:top:SEK 1t"], ["--na:se", "--swe:top:SKr"], ["--na:se", "--swe:top:$1t"], ["--na:se", "--swe:top:kr1t"],
     ["--na:se", "--swe:top:SKr50%", "-r"], ["--na:se", "--swe:top:USD1t"], ["--sweden"], ["--swed"], ["--sweden:max:4"],
+    # Batch 14.3: New Zealand: --nations:nz (or nzl), each its prefix too; its yield terms and what it lacks (1y, 2, 30, r10, t5); its one
+    # spread; its levels, two; a debt it has no second of; a mortgage rate, which it has none of; its money market rate; its dollar as the
+    # master and in a limit, by its mark and its code, in either case, and what is neither ("$" alone the U.S. dollar's); the comparison and
+    # a base with it, all twenty-four nations; its name in full, a leading part of it, and "--new", a mortgage term's name.
+    ["--na:nz"], ["--na:nzl"], ["--na:NZ"], ["--na:ca,us,gb,de,fr,pt,it,es,nl,jp,au,fi,ie,dk,no,kr,in,cn,mx,za,br,ch,se,nz"], ["--na:nz", "--nz:max:4"], ["--na:nzl", "--nzl:max:4"], ["--na:nz", "--nz:min:-1"],
+    ["--nz:max:4"], ["--nz"], ["--nzl"], ["--na:nz", "--nz:y:3m,10"], ["--na:nz", "--nz:y:t10"], ["--na:nz", "--nz:y:i10"], ["--na:nz", "--nz:y:1"],
+    ["--na:nz", "--nz:y:2"], ["--na:nz", "--nz:y:30"], ["--na:nz", "--nz:y:r10"], ["--na:nz", "--nz:y:t5"], ["--na:nz", "--y:3m,30"], ["--na:nz", "--sp"], ["--na:nz", "--nz:sp:10-3m"], ["--na:nz", "--nz:sp:10-2"],
+    ["--na:nz", "--d:f"], ["--na:nz", "--nz:d:fm"], ["--na:nz", "--nz:d:p"], ["--na:nz", "--nz:d:s"], ["--na:ca,nz", "--d:fpmn"], ["--na:nz", "--nz:agg:net"], ["--na:nz", "--nz:agg:gross"],
+    ["--na:nz", "--mo"], ["--na:nz", "--nz:mo:var"], ["--na:nz", "--mo:30"], ["--na:nz", "--po:target,market"], ["--na:nz", "--nz:po:market"], ["--na:nz", "--cpi:sa"],
+    ["--na:us,nz", "--com:debt"], ["--na:us,nz", "--com:mortgage"], ["--na:us,nz", "--com:t10"], ["--na:us,nz", "--com", "--base:nz"], ["--na:us,nz", "--com:rfx", "--base:nzl"], ["--na:us,nz", "--fx"],
+    ["--na:us,nz", "--master:nzd"], ["--na:us,nz", "--master:NZD"], ["--na:us,nz", "--master:NZ$"], ["--na:us,nz", "--master:nz$"], ["--na:us,nz", "--master:nz"], ["--na:us,nz", "--master:kiwi"],
+    ["--na:nz", "--nz:top:NZ$500b"], ["--na:nz", "--nz:top:nzd500b"], ["--na:nz", "--nz:top:NZD 1t"], ["--na:nz", "--nz:top:NZ$"], ["--na:nz", "--nz:top:$1t"], ["--na:nz", "--nz:top:A$1t"],
+    ["--na:nz", "--nz:top:NZ$50%", "-r"], ["--na:nz", "--nz:top:USD1t"], ["--new-zealand"], ["--new-z"], ["--new"], ["--new-zealand:max:4"],
     ["--na:ch", "--ch:top:CHF50%", "-r"], ["--na:ch", "--ch:top:USD1t"], ["--switzerland"], ["--swit"], ["--sw"], ["--switzerland:max:4"],
 ]
 

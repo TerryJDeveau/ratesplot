@@ -859,7 +859,7 @@ LEFT_OUT: Mapping[str, tuple[str, ...]] = {
         "de_data: _DAYS_IN_A_YEAR _QUARTER_MIDDLE_DAYS", "euro_data: _QUARTER_MIDDLE_MONTHS _QUARTER_MIDDLE_DAYS",
         "fx: CAD_PER_GBP_AT_PAR RAND_PER_POUND", "hover: DAYS_A_YEAR", "in_data: _BILLION _MILLION", "jp_data: _HUNDRED_MILLION _BILLION _MIDYEAR",
         "kr_data: _BILLION _MILLION", "metals: GRAMS_PER_OUNCE _GRAINS_PER_OUNCE POUNDS_PER_OUNCE DOLLARS_PER_POUND_AT_PAR",
-        "mofcn_data: YI", "mx_data: _BILLION _MILLION _COUPON_DAYS _YEAR_DAYS YIELD_DECIMALS", "options: _DEFAULT_DOLLAR_MULTIPLIER",
+        "mofcn_data: YI", "mx_data: _BILLION _MILLION _COUPON_DAYS _YEAR_DAYS YIELD_DECIMALS", "nz_data: _BILLION", "options: _DEFAULT_DOLLAR_MULTIPLIER",
         "payments: _MONTHS_IN_A_YEAR _MONTHS_IN_A_QUARTER", "pdf_files: POINTS_PER_INCH", "rbi_data: CRORE", "real_fx: _LONGEST_MONTH", "regression: _DAYS_PER_YEAR",
         "tesouro_data: _DAYS_A_YEAR", "uk_data: _QUARTER_MIDDLE_DAYS",
         "us_data: _MIDYEAR", "za_data: _BILLION _FISCAL_YEAR_ENDS_AFTER",
@@ -880,6 +880,7 @@ LEFT_OUT: Mapping[str, tuple[str, ...]] = {
         "uk_data: _REAL_CURVE_RECENT", "bcb_data: SGS_LONGEST_SPAN",
         "tesouro_data: NO_RATE_TO _RATE_DECIMALS FIRST_BYTES _BYTES_A_DAY TESOURO_RECENT", "snb_data: FEED_NEXT_AFTER",
         "se_data: ASKED_AGAIN NEXT_AFTER",
+        "nz_data: JUNE_YEARS_FROM",
     ),
     "What keeps the program running, and changes nothing seen: how often it looks, how much it keeps, how it rounds": (
         "announced: BROWSER_FEED_MOST_CHARACTERS", "axes: _SPACED_CHOICES_KEPT", "changes: _REACH_NOISE",

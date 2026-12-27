@@ -107,6 +107,7 @@ LAND_AREAS: dict[str, tuple[LandArea, ...]] = {
     "br": (LandArea("", 8_358_140.0, "Brazil", _FAO),),
     "ch": (LandArea("", 39_509.6, "Switzerland", _FAO),),
     "se": (LandArea("", 407_270.0, "Sweden", _FAO),),
+    "nz": (LandArea("", 263_310.0, "New Zealand", _FAO),),
 }
 
 

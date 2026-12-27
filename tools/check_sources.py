@@ -61,7 +61,7 @@ import pandas as pd
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from ratesplot import announced, au_data, bake, banxico_data, baked, bcb_data, bis_data, br_data, cdn_data, ch_data, cli, cn_data, de_archive_data, de_data, dk_data, euro_data, fx, http, imf_data, in_data, jp_data, kr_data, latest, metal_quotes, metals, mx_data, no_data, payments, plotting, prices, qpsd_data, rates, se_data, snb_data, tesouro_data, uk_archive_data, uk_data, us_data, za_data  # noqa: E402
+from ratesplot import announced, au_data, bake, banxico_data, baked, bcb_data, bis_data, br_data, cdn_data, ch_data, cli, cn_data, de_archive_data, de_data, dk_data, euro_data, fx, http, imf_data, in_data, jp_data, kr_data, latest, metal_quotes, metals, mx_data, no_data, nz_data, payments, plotting, prices, qpsd_data, rates, se_data, snb_data, tesouro_data, uk_archive_data, uk_data, us_data, za_data  # noqa: E402
 from ratesplot.cli import parse_args  # noqa: E402
 from ratesplot.config import (  # noqa: E402
     CDN_DEBT_COLUMN,
@@ -89,6 +89,7 @@ from ratesplot.config import (  # noqa: E402
     ZA,
     BR,
     CH,
+    NZ,
     YIELD_COLUMNS,
     YIELD_TERMS,
     PlotConfig,
@@ -178,7 +179,7 @@ IMF_BRAZIL = 300
 # The Swiss National Bank's (batch 14.3), as the daily job bakes them: its yields a month at a time, on the month's first working
 # day; its mortgage rates, a month dated by its first day, out on the first working day two months after it ends.
 SNB_YIELDS, SNB_MORTGAGES = 45, 105
-# The IMF's monthly rates of South Africa (batch 14.3), each month dated by its first day: 2026-10's were the newest on 2026-12-24.
+# The IMF's monthly rates of South Africa and New Zealand (batch 14.3), each month dated by its first day: 2026-10's and 2026-11's were the newest on 2026-12-24 and 26.
 IMF_RATES = 130
 # The National Treasury's months of South Africa's interest, added by hand from its statements (2026-08's the last on 2026-12-25):
 # past this, a later statement is to be found and added (``tools/add_south_african_interest.py``).
@@ -1839,6 +1840,106 @@ def _za_checks() -> tuple[Check, ...]:
     )
 
 
+# New Zealand (batch 14.3, ``nz_data``): its own readers.
+# Its consumer prices by the quarter, held for its months: 2026-Q3's, its last month dated 2026-09-01, the newest on 2026-12-26; the
+# next quarter's come in late January.
+NZ_PRICES = 190
+
+
+def _nz_yield(term: str) -> Callable[[PlotConfig], tuple[pd.Timestamp | None, str]]:
+    """One of New Zealand's two monthly yields, through its own fetcher."""
+
+    def run(config: PlotConfig) -> tuple[pd.Timestamp | None, str]:
+        column = YIELD_TERMS[term]
+        values = nz_data.fetch_yields(replace(config, yield_terms=(term,), start=TODAY - pd.DateOffset(years=1)))[column].dropna()
+        return _last(values), f"{column} {values.iloc[-1]:.3f}"
+
+    return run
+
+
+def _nz_column(fetch: Callable[[PlotConfig], pd.DataFrame | None], *columns: str, **chosen) -> Callable[[PlotConfig], tuple[pd.Timestamp | None, str]]:
+    """New Zealand's macro curves, through their own fetcher; the note gives each one's newest value."""
+
+    def run(config: PlotConfig) -> tuple[pd.Timestamp | None, str]:
+        frame = fetch(replace(config, **chosen))
+        found = {column: frame[column].dropna() for column in columns if frame is not None and column in frame.columns}
+        if len(found) < len(columns):
+            return None, f"only {', '.join(found) or 'no values'}"
+        return min(values.index[-1] for values in found.values()), "; ".join(
+            f"NZ${values.iloc[-1] / 1e9:,.2f} billion at {values.index[-1]:%Y-%m-%d}, from {values.index[0]:%Y-%m-%d}" for values in found.values())
+
+    return run
+
+
+def _nz_population(_config: PlotConfig) -> tuple[pd.Timestamp | None, str]:
+    people = nz_data.fetch_population()
+    return _last(people), f"{people.iloc[-1] / 1e6:.2f} million, from {people.index[0]:%Y-%m-%d}; a year dated by its middle"
+
+
+def _nz_payments(_config: PlotConfig) -> tuple[pd.Timestamp | None, str]:
+    frame = payments.fetch_payments("nz", "current").set_index("DATE")
+    credits, debits = frame.iloc[:, 0], frame.iloc[:, 1]
+    return _last(frame), (f"credits NZ${credits.iloc[-1] / 1e9:,.1f} billion, debits {debits.iloc[-1] / 1e9:,.1f} billion "
+                          f"over the four quarters to {frame.index[-1]:%Y-%m-%d}, from {frame.index[0]:%Y-%m-%d}")
+
+
+def _nz_joins(_config: PlotConfig) -> tuple[pd.Timestamp | None, str]:
+    """New Zealand's series where two are joined, and against another source of the same figures (batch 14.3): a note, but for what its chart rests on, which fails the check where it is no longer so.
+
+    The IMF's yearly GDP against its four quarters, from 1988 to 2020, the later
+    years being forecasts or estimates; general government's interest against
+    its two levels', whose sum is drawn before it; central government's against
+    its budgetary part's, drawn from 1990 to 2000; the levels' debts against the
+    BIS's; the money market rate against the BIS's overnight cash rate before
+    1999-03, the same rate averaged; the payments' credits less debits
+    against the IMF's current account.
+    """
+    notes, wrong = [], []
+    yearly = imf_data.imf_download(imf_data.IMF_OUTLOOK_FLOW, [nz_data.NZ_OLDER_GDP_KEY])[nz_data.NZ_OLDER_GDP_KEY]
+    quarters = imf_data.imf_frame(imf_data.IMF_QUARTERLY_ACCOUNTS_FLOW, [nz_data.NZ_GDP_KEY])[nz_data.NZ_GDP_KEY].dropna()
+    ratio = (yearly / quarters.rolling(4).sum()).dropna().loc[:"2020-12-31"]
+    notes.append(f"GDP: the IMF's year over its four quarters {ratio.iloc[0]:.5f} at {ratio.index[0]:%Y}, {ratio.min():.4f} to {ratio.max():.4f} to 2020; the years drawn to {nz_data.OLDER_GDP_TO:%Y}")
+    wrong += [f"GDP's two series are {abs(ratio.iloc[0] - 1):.2%} apart in {ratio.index[0]:%Y}"] if abs(ratio.iloc[0] - 1) > 0.005 else []
+    paid = nz_data._interest_by_sector()
+    ratio = ((paid["S1321"] + paid["S1313MIXED"]) / paid["S13"]).dropna()
+    notes.append(f"interest: the two levels' over general government's {ratio.min():.5f} to {ratio.max():.5f} in {len(ratio)} years")
+    wrong += [f"the two levels' interest is {ratio.loc[(ratio - 1).abs().idxmax()]:.4f} of general government's at {(ratio - 1).abs().idxmax():%Y-%m}"] if (ratio - 1).abs().max() > 0.001 else []
+    gap = (paid["S1311B"] - paid["S1321"]).dropna() / 1e9
+    notes.append(f"central government's budgetary part less the whole NZ${gap.min():.2f} to {gap.max():.2f} billion in {len(gap)} years")
+    owed = pd.concat([nz_data._level_debt("f"), nz_data._level_debt("m")], axis=1).dropna().sum(axis=1)
+    ratio = (owed / us_data.fred_quarter_ends(nz_data.NZ_DEBT_SERIES, 1e9)).dropna()
+    notes.append(f"debt: the levels' over the BIS's {ratio.min():.3f} to {ratio.max():.3f}, {ratio.iloc[-1]:.3f} at {ratio.index[-1]:%Y-%m}")
+    months = nz_data._imf_rate(nz_data.NZ_MONEY_MARKET_KEY).loc[: nz_data.MONEY_MARKET_FROM - pd.Timedelta(days=1)]
+    gap = (months - nz_data.policy_rates()[0].resample("MS").mean()).dropna().abs()
+    notes.append(f"the money market rate before 1999-03 from the overnight cash rate's months {gap.mean():.3f} on average, {gap.max():.2f} at most ({gap.idxmax():%Y-%m}) over {len(gap)}")
+    flows = imf_data.imf_frame(imf_data.IMF_BOP_FLOW, list(imf_data.imf_payments_keys("NZL")))
+    balance = imf_data.imf_download(imf_data.IMF_BOP_FLOW, ["NZL.NETCD_T.CAB.USD.Q"])["NZL.NETCD_T.CAB.USD.Q"]
+    gap = (sum(flows[f"NZL.CD_T.{item}.USD.Q"] - flows[f"NZL.DB_T.{item}.USD.Q"] for item in imf_data.IMF_PAYMENTS_ITEMS["current"]) - balance).dropna().abs()
+    notes.append(f"payments: credits less debits against the current account balance, largest gap ${gap.max() / 1e6:,.1f} million over {len(gap)} quarters")
+    if wrong:
+        raise AssertionError("; ".join(wrong))
+    return None, "; ".join(notes)
+
+
+def _nz_checks() -> tuple[Check, ...]:
+    """New Zealand's checks (batch 14.3, ``nz_data``): its two yields, policy and money market rates, debt, GDP, interest, the levels, balance of payments, prices, population, and where its series are joined."""
+    return (
+        Check("fred_nz10", "FRED IRLTLT01NZM156N New Zealand 10-year (OECD, monthly average)", MONTHLY, _nz_yield("10y")),
+        Check("imf_nz_bill", "IMF MFS_IR New Zealand Treasury bill (monthly)", IMF_RATES, _nz_yield("3m")),
+        Check("bis_nz_policy", "BIS WS_CBPOL D.NZ, the overnight cash rate and the Official Cash Rate (daily)", BIS_KOREA, _rate(rates.nz_policy_target)),
+        Check("imf_nz_market", "IMF MFS_IR New Zealand money market rate (monthly; the market's)", IMF_RATES, _rate(rates.nz_policy_market)),
+        Check("fred_nz_debt", "FRED QNZGANXDCA New Zealand general government debt (the BIS's, quarterly)", BIS_CREDIT, _nz_column(nz_data.fetch_debt, NZ.debt_column, include_debt=True)),
+        Check("imf_nz_gdp", "IMF QNEA New Zealand GDP (four quarters' sums), the IMF's years to 1987", QUARTERLY, _nz_column(nz_data.fetch_gdp, GDP_COLUMN)),
+        Check("imf_nz_interest", "IMF GFS_SOO New Zealand general government interest (yearly)", IMF_YEARLY, _nz_column(nz_data.fetch_interest, NZ.interest_column, include_interest=True)),
+        Check("imf_nz_levels", "IMF GFS_BS and GFS_SOO New Zealand debt and interest by level: central, local (yearly)", IMF_YEARLY,
+              _nz_column(nz_data.fetch_components, *(component_column(kind, letter) for kind in ("debt", "interest") for letter in "fm"), include_debt=True, include_interest=True, components="fm")),
+        Check("imf_nz_bop", "IMF BOP New Zealand current account credits and debits (four quarters' sums in its dollars, --payments)", QUARTERLY, _nz_payments),
+        Check("imf_nz_cpi", "IMF CPI New Zealand consumer prices (quarterly), 12-month rise (--inflation)", NZ_PRICES, _rate(partial(rates.inflation_rate, "nz"))),
+        Check("fred_nz_population", "FRED POPTOTNZA647NWDB New Zealand population (yearly, midyear)", ANNUAL, _nz_population),
+        Check("nz_joins", "New Zealand series where two are joined, and against others (a measurement)", None, _nz_joins),
+    )
+
+
 # Brazil (batch 14.3, ``br_data``): its own sources.
 def _br_last(yields: dict[str, pd.Series]) -> tuple[pd.Timestamp | None, str]:
     """The soonest any of Brazil's eight yields ends, and each one's last."""
@@ -2253,6 +2354,7 @@ CHECKS: tuple[Check, ...] = (
     *_br_checks(),
     *_ch_checks(),
     *_se_checks(),
+    *_nz_checks(),
 )
 
 

@@ -63,6 +63,7 @@ Seasonal adjustment takes out the swings that come back each year at the same ti
 - **Sweden, unadjusted, from 1996-01.** Eurostat's harmonised index of consumer prices, all items, 2025 = 100 ([prc_hicp_minr](https://ec.europa.eu/eurostat/databrowser/view/prc_hicp_minr/default/table?lang=en)): 102.08 in 2026-11.
 - **Sweden, unadjusted, 1955 to 1995.** The national consumer price index, all items, monthly, as the OECD published it in its Main Economic Indicators, through FRED ([SWECPIALLMINMEI](https://fred.stlouisfed.org/series/SWECPIALLMINMEI)), scaled to the harmonised index at 1996-01, so the line is in 2025 = 100 throughout. ⚠ The national index has mortgage interest in it, the harmonised one hasn't ([Inflation](?help=inflation)).
 - **Sweden, seasonally adjusted:** none is published with the harmonised index, so with Seas. adj. ticked Sweden's chart draws its index not seasonally adjusted, as France's does.
+- **New Zealand, unadjusted, from 1925-Q3.** Statistics New Zealand's consumer price index, all items, 2017-Q2 = 100, as the IMF carries it ([NZL.CPI._T.IX.Q](https://api.imf.org/external/sdmx/2.1/data/IMF.STA,CPI/NZL.CPI._T.IX.Q)): 136.8 in 2026-Q3. ⚠ Quarterly, as it is published, each quarter's figure held for its three months. Before 1925-Q3 the IMF gives one or two quarters a year alone, left out. None seasonally adjusted is offered, so with Seas. adj. ticked New Zealand's chart draws it unadjusted.
 
 ## How the program keeps these figures
 

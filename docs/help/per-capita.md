@@ -25,6 +25,7 @@ Per capita can't be combined with [As % of GDP](?help=percent-of-gdp): a curve i
 - **Brazil, 1960 on.** The World Bank's midyear estimates, yearly, each dated by its year's middle ([POPTOTBRA647NWDB on FRED](https://fred.stlouisfed.org/series/POPTOTBRA647NWDB)): 212.8 million in 2025, 0.4 % more than in 2024. Brazil's amounts begin in 1995.
 - **Switzerland, 1960 on.** The World Bank's midyear estimates, yearly, each dated by its year's middle ([POPTOTCHA647NWDB on FRED](https://fred.stlouisfed.org/series/POPTOTCHA647NWDB)): 9.09 million in 2025. Switzerland's amounts begin in 1980.
 - **Sweden, 1993 on.** Eurostat's quarterly figures, each quarter's dated by its middle: 10.71 million in 2026-Q3. ⚠ Sweden's GDP begins in 1980, but per person in 1993.
+- **New Zealand, 1960 on.** The World Bank's midyear estimates on FRED ([POPTOTNZA647NWDB](https://fred.stlouisfed.org/series/POPTOTNZA647NWDB)): 5.32 million in 2025.
 
 ## How the program keeps these figures
 

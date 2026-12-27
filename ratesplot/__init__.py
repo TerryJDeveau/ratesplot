@@ -108,6 +108,8 @@ snb_data          the Swiss National Bank's data portal and rate feed (batch 14.
                   bake alone, where a new edition is out; a drawing reads the daily bake
 se_data           the Riksbank's yields, policy rates and overnight rate for Sweden (batch 14.3): asked
                   by the bake alone; the rest of its chart is euro_data's
+nz_data           New Zealand's readers (batch 14.3): FRED's series, the IMF's and the BIS's, prices
+                  by the quarter, its government's years to 30 June
 banxico_data      Banco de México's data service (batch 14.3): asked with the user's own token, a
                   chart's series together, or the daily bake read without one
 mofcn_data        China's Ministry of Finance's pages, read by the bake alone (batch 14.3): no
@@ -150,7 +152,7 @@ hover             the hover read-out (batch 11.2): where each line runs on the p
 refresh           the automatic refresh (batch 11.3): whether each tick draws again
                   (within market hours always, outside them when a quote has
                   changed); the plain matplotlib windows' timer
-plotting         line drawing, draw_country, build_figure (no pyplot), COUNTRIES, run_cdn / run_us / run_uk / run_de / run_fr / run_pt / run_it / run_es / run_nl / run_fi / run_ie / run_dk / run_no / run_kr / run_in / run_cn / run_mx / run_za / run_br / run_ch / run_se
+plotting         line drawing, draw_country, build_figure (no pyplot), COUNTRIES, run_cdn / run_us / run_uk / run_de / run_fr / run_pt / run_it / run_es / run_nl / run_fi / run_ie / run_dk / run_no / run_kr / run_in / run_cn / run_mx / run_za / run_br / run_ch / run_se / run_nz
 compare           the comparison chart (batch 26, a prototype): one measure, a curve for
                   each nation, drawn by the nations' own drawers; CHARTS, the nations'
                   charts and it, as the front ends draw them (build_chart)
@@ -196,4 +198,4 @@ window is opened, so --no-gui and the web page never load tkinter.
 # build, in a commit of its own made before the push (the daily data job's commits leave it). It counts from 0 at
 # the first work on batch 11: its four pushes of 2026-10-27 made 6.4. Shown with the commit the program was
 # started from (version.version_text).
-__version__ = "10.28"
+__version__ = "10.29"

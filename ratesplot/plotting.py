@@ -106,6 +106,7 @@ from .config import (
     BR,
     CH,
     SE,
+    NZ,
     NOMINAL_YIELD_TERMS,
 
     PRICE_INDEX_ADJUSTED_LABEL,
@@ -275,7 +276,7 @@ from .euro_data import (
     fetch_yields,
     series_earliest,
 )
-from . import au_data, br_data, ch_data, cn_data, in_data, jp_data, kr_data, mx_data, za_data
+from . import au_data, br_data, ch_data, cn_data, in_data, jp_data, kr_data, mx_data, nz_data, za_data
 from .de_data import MONTHS_BROKEN_ATTR
 from .uk_data import (
     YIELD_HISTORY_ATTR,
@@ -360,6 +361,7 @@ def inputs_earliest(key: str, config: PlotConfig) -> dict[str, pd.Timestamp]:
             "kr": kr_data.series_earliest, "in": in_data.series_earliest, "cn": cn_data.series_earliest,
             "mx": mx_data.series_earliest, "za": za_data.series_earliest, "br": br_data.series_earliest,
             "ch": ch_data.series_earliest,
+            "nz": nz_data.series_earliest,
         }[key](market)
     return drawn_inputs(earliest | first_days(key, config, earliest), config)
 
@@ -632,6 +634,8 @@ add_br_yield_lines = partial(add_euro_yield_lines, key="br")
 add_ch_yield_lines = partial(add_euro_yield_lines, key="ch")
 # Sweden (batch 14.3): daily throughout, its four weeks without a figure in 1990 a break.
 add_se_yield_lines = partial(add_euro_yield_lines, key="se")
+# New Zealand (batch 14.3): its two monthly yields as steps, a month missing a break.
+add_nz_yield_lines = partial(add_euro_yield_lines, key="nz")
 
 
 def add_stepped_yield_lines(
@@ -2734,6 +2738,39 @@ def prepare_ch(config: PlotConfig) -> tuple[pd.DataFrame, pd.DataFrame, list[Rat
     return yields, expressed, rates
 
 
+@_with_chart_end
+def prepare_nz(config: PlotConfig) -> tuple[pd.DataFrame, pd.DataFrame, list[RateCurve]]:
+    """Fetch and align all selected New Zealand inputs, in the configured measure; return ``(yields, macro, rates)`` (batch 14.3, ``nz_data``).
+
+    As Switzerland's, with one debt; its interest and its levels by the fiscal
+    year, its consumer prices by the quarter.
+    """
+    _require_start(config)
+    _warn_no_yields("nz", config)
+    _note_gross_debt_drawn("nz", config)
+    warn_series_coverage(config.start, inputs_earliest("nz", config))
+    yields = with_made_up_rates(nz_data.fetch_yields(market_config("nz", config)), "nz", config)
+    rates = rate_curves("nz", yields, config)
+    warn_series_coverage(config.start, {curve.label: curve.first for curve in rates if not curve.spread})
+    if _levels_drawn("nz", config):
+        series = (nz_data.fetch_components(config), nz_data.fetch_gdp(config))
+    else:
+        series = (nz_data.fetch_debt(config), nz_data.fetch_gdp(config), nz_data.fetch_interest(config))
+    series += (_payments("nz", config),)
+    parts = [part for part in series if part is not None]
+    observed = {column: observed_through(part[column].dropna().index) for part in parts for column in part.columns}
+    history = pd.concat(parts, axis=1) if parts else pd.DataFrame()
+    macro = project_to_now(align_macro(yields, series, config), observed, config, history)
+    projection = _projection_notes(macro)
+    population, population_from = _population(nz_data.fetch_population() if config.per_capita or config.population else None, config)
+    yields.attrs[QUOTE_TIME_ATTR] = None
+    prices, prices_from = _consumer_prices("nz", config)
+    expressed = express(macro, config, NZ, population, prices, None, prices_through=prices_from)
+    expressed.attrs.update(projection)
+    expressed.attrs[EXTRA_CURVES_ATTR] = _extra_curves("nz", config, population, population_from)
+    return yields, expressed, rates
+
+
 @dataclass(frozen=True)
 class Country:
     """Everything needed to produce one country's chart."""
@@ -2747,7 +2784,7 @@ class Country:
 
 # In drawing order (Canadian, then U.S., then the UK's, Germany's, France's, Portugal's, Italy's, Spain's, the
 # Netherlands', Japan's, Australia's, Finland's, Ireland's, Denmark's, Norway's, South Korea's, India's, China's,
-# Mexico's, South Africa's, Brazil's, Switzerland's and Sweden's), as the command line always has.
+# Mexico's, South Africa's, Brazil's, Switzerland's, Sweden's and New Zealand's), as the command line always has.
 COUNTRIES: tuple[Country, ...] = (
     Country("cdn", "show_cdn", CDN, prepare_cdn, add_canadian_yield_lines),
     Country("us", "show_us", US, prepare_us, add_us_yield_lines),
@@ -2772,6 +2809,7 @@ COUNTRIES: tuple[Country, ...] = (
     Country("br", "show_br", BR, prepare_br, add_br_yield_lines),
     Country("ch", "show_ch", CH, prepare_ch, add_ch_yield_lines),
     Country("se", "show_se", SE, prepare_se, add_se_yield_lines),
+    Country("nz", "show_nz", NZ, prepare_nz, add_nz_yield_lines),
     # Gold and silver (54.14), last: drawn while --fx is on (``PlotConfig.draws``).
     Country("xau", "draws_xau", XAU, partial(prepare_metal, key="xau"), add_metal_yield_lines),
     Country("xag", "draws_xag", XAG, partial(prepare_metal, key="xag"), add_metal_yield_lines),
@@ -3316,5 +3354,6 @@ run_za = partial(run_euro_nation, "za")
 run_br = partial(run_euro_nation, "br")
 run_ch = partial(run_euro_nation, "ch")
 run_se = partial(run_euro_nation, "se")
+run_nz = partial(run_euro_nation, "nz")
 run_xau = partial(run_euro_nation, "xau")  # gold's and silver's (54.14), the same way
 run_xag = partial(run_euro_nation, "xag")

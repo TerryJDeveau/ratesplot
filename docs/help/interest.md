@@ -94,6 +94,14 @@ General government's, "TTM Interest Payable": SKr 40.5 billion in the year to 20
 
 - **From 1995-Q4.** Eurostat's quarterly accounts of government, interest payable as it accrues, the sum of the four quarters to each quarter's end ([gov_10q_ggnfa](https://ec.europa.eu/eurostat/databrowser/view/gov_10q_ggnfa/default/table), D41PAY). SKr 102 billion at its highest, in 1997, and SKr 10.9 billion at its lowest, in the year to 2021-Q3. The quarters add up to Eurostat's yearly accounts exactly.
 
+## New Zealand
+
+General government's, "TTM Interest Payable", by fiscal year, each year's sum drawn at its last day, 30 June: NZ$9.4 billion in the year to June 2025, 2.2 % of GDP and 4.3 % of the debt; NZ$2.3 billion at its lowest (the year to June 2002).
+
+- **From the year to June 2009: the IMF's figure** ([NZL.S13.G2M.G24_T.XDC.A](https://api.imf.org/external/sdmx/2.1/data/IMF.STA,GFS_SOO/NZL.S13.G2M.G24_T.XDC.A)), its government finance statistics.
+- **⚠ From 2001 to 2007: worked out by the program**, central government's and local government's figures, the same source's, added up. The IMF's own figure for the whole is exactly that sum in all 17 years since 2009.
+- **⚠ 2008 is missing**, local government having no figure that year, so the line runs straight from 2007 to 2009.
+
 ## How the program keeps these figures
 
 Each source's figures are kept in the program as the source published them. A job on GitHub asks every live source each day and adds the new figures; a revision of older ones waits for review before it is taken. When a chart is drawn, the program takes only the newest figures from each source and draws the older ones from what it holds: those from 24 months before the last figure it holds where the source revises its figures (GDP, debt, interest, population and the mortgage rates from surveys), from two months before where it doesn't (the yields, and the rates that are set or traded). If a source doesn't answer, the chart is drawn from what the program holds, with a warning naming the source and its last date. Statistics Canada is checked once a day: on a day it doesn't answer, it is asked nothing more until the next day in Ottawa, and where another source publishes the same figures (the consumer price index at the Bank of Canada, GDP in the IMF's copy at FRED, interest, consolidated and federal, at the IMF itself), that source's newer figures follow Statistics Canada's last, and the warning names them. The sources that have stopped (Statistics Canada's old tables, Historical Statistics of Canada, the Bank of Canada's historical tables, the Bank of England's dataset, and the series the Federal Reserve, the Bundesbank and the ECB no longer update) are kept as they were last published, and asked nothing.

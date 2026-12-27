@@ -1343,6 +1343,53 @@ CASES: dict[str, list[str]] = {
     "cmp_current_se": ["--na:ca,us,de,se", "--com:current", "--compare-relative", "-l", "-s:1992"],
     "cmp_fx_base_se": ["--na:ca,us,gb,no", "--com:fx", "--base:se", "-l", "-s:1971"],
     "cmp_rfx_se": ["--na:ca,us,gb,se", "--com:rfx", "-l", "-s:1971"],
+    # Batch 14.3: New Zealand, on readers of its own (nz_data), the last of the nations: the factory settings; everything from 1980; its
+    # rates; its two yields whole, and the bill's missing months; less its target's three steps and less later inflation; its spread;
+    # its policy rate whole, 265 % in it, the week it stood there and the join of its two parts; the money market rate; GDP where the
+    # IMF's years give way to its quarters; its two levels, as shares and one alone; its amounts under each measure; its limits, its
+    # dollars by their mark; its prices by the quarter; the balance of payments; its dollar as a master currency, against the others, at
+    # constant prices and compared; compared, left out of the mortgage rates; all twenty-four nations.
+    "nz_default": ["--na:nz", "-s:2025"],
+    "nz1980_l": ["--gdp", "--debt", "--interest", "--yield", "--na:nz", "-s:1980", "-l"],
+    "nz_rates": ["--na:nz", "--gdp", "--debt", "--interest", "--yields:3m,10", "--policy:target,market", "--inf", "-l", "-s:1999-04"],
+    "nz_y1970": ["--na:nz", "--y:3m,10", "-l", "-s:1970"],
+    "nz_y1985": ["--na:nz", "--y:3m,10", "--sp", "-l", "-s:1984", "--e:1988"],
+    "nz_less": ["--na:nz", "--y:10,t10,i10", "-l", "-s:1970"],
+    "nz_spreads": ["--na:nz", "--y:3m,10", "--sp", "-l", "-s:1978"],
+    "nz_policy1985": ["--na:nz", "--policy:target,market", "-l", "-s:1985"],
+    "nz_policy_week": ["--na:nz", "--policy", "--y:3m,10", "-l", "-s:1985", "--e:1985-06"],
+    "nz_policy1999": ["--na:nz", "--policy:target,market", "-l", "-s:1998-06", "--e:2001"],
+    "nz_gdp_join": ["--na:nz", "--gdp", "-l", "-s:1980", "--e:1995"],
+    "nz_r1980": ["--no-label", "--gdp", "--debt", "--interest", "--yield", "--na:nz", "-r", "-s:1980"],
+    "nz_p1990_daily": ["--gdp", "--debt", "--na:nz", "-p", "--daily", "-l", "-s:1990"],
+    "nz_lv": ["--gdp", "--debt", "--interest", "--na:nz", "--d:fm", "-l", "-s:1972"],
+    "nz_lv_r": ["--no-label", "--debt", "--interest", "--na:nz", "--d:fm", "-r", "-s:2000"],
+    "nz_lv_f": ["--na:nz", "--d:f", "-i", "--no-daily", "-l", "-s:2010"],
+    "nz_reg": ["--no-label", "--gdp", "--debt", "--interest", "--na:nz", "--reg", "-s:1980"],
+    "nz_ttm": ["--gdp", "--debt", "--interest", "--na:nz", "--ttm", "-l", "-s:1990"],
+    "nz_nat": ["--no-label", "--gdp", "--debt", "--interest", "--yield", "--policy", "--na:nz", "--nz:max:30", "--nz:top:NZ$500b", "-s:1980"],
+    "nz_inf_cpi1925": ["--na:nz", "--inf", "--cpi", "-l", "-s:1925"],
+    "nz_pop": ["--na:nz", "--pop", "-l", "--reg", "-s:1960"],
+    "nz_constant": ["--gdp", "--debt", "--interest", "--na:nz", "--constant", "-l", "-s:1980"],
+    "nz_pay2000": ["--na:nz", "--pay", "-l", "-s:2000"],
+    "nz_pay_trade_r": ["--na:nz", "--pay:trade", "-r", "-l", "-s:2000"],
+    "nz_master": ["--no-label", "--gdp", "--debt", "--na:us,nz", "--master:nzd", "-s:1980"],
+    "nz_master_usd": ["--gdp", "--debt", "--interest", "--na:us,nz", "--master:usd", "-l", "-s:1980"],
+    "nz_fx": ["--na:ca,us,gb,jp,au,nz", "--fx", "--no-gdp", "--no-debt", "--no-interest", "-l", "-s:1965"],
+    "nz_fx_real": ["--na:ca,us,au,nz", "--fx:real", "-l", "-s:1971"],
+    "all24": ["--gdp", "--debt", "--interest", "--yield", "--na:ca,us,gb,de,fr,pt,it,es,nl,jp,au,fi,ie,dk,no,kr,in,cn,mx,za,br,ch,se,nz", "--com:10y", "-l", "-s:2010"],
+    "cmp_nz": ["--na:ca,us,jp,au,nz", "--com:10y", "-l", "-s:1970"],
+    "cmp_t10_nz": ["--na:ca,us,au,nz", "--com:t10", "-l", "-s:1990"],
+    "cmp_i10_nz": ["--na:ca,us,au,nz", "--com:i10", "-l", "-s:1970"],
+    "cmp_debt_r_nz": ["--na:ca,us,au,nz", "--com:debt", "--compare-relative", "-l", "-s:1989"],
+    "cmp_interest_nz": ["--na:ca,us,au,nz", "--com:interest", "--compare-relative", "-l", "-s:2001"],
+    "cmp_mort_nz": ["--na:ca,us,nz", "--com:mortgage", "-l", "-s:2004"],
+    "cmp_policy_nz": ["--na:ca,us,au,nz", "--com:policy", "-l", "-s:1999-04"],
+    "cmp_10y3m_nz": ["--na:ca,us,za,nz", "--com:10y-3m", "-l", "-s:1982"],
+    "cmp_inf_nz": ["--na:ca,us,au,nz", "--com:inf", "-l", "-s:1926"],
+    "cmp_current_nz": ["--na:ca,us,au,nz", "--com:current", "--compare-relative", "-l", "-s:2000"],
+    "cmp_fx_base_nz": ["--na:ca,us,gb,au", "--com:fx", "--base:nz", "-l", "-s:1971"],
+    "cmp_rfx_nz": ["--na:ca,us,au,nz", "--com:rfx", "-l", "-s:1971"],
 }
 
 

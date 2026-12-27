@@ -64,6 +64,9 @@ Offline, in seconds:
   the last two years of the daily ones; the feed's days added to its file; another
   page refused, and a failure keeping its cube's files alone; SARON never read; no
   file lacking its edition or the bank's name;
+* New Zealand's prices, GDP and policy rate (``check_new_zealand``, batch 14.3): the IMF's
+  blanks, its forecasts and the years its quarters cover left out by the bake, on made-up
+  answers and in the files; the day the policy rate's two parts meet;
 * the Riksbank's two services (``check_sweden``, batch 14.3), on made-up answers: the
   figures by their days, a bill's 0.0 a blank and a rate's a figure; every series
   asked for whole with no file, after that its last two weeks, the two that have
@@ -129,7 +132,7 @@ sys.path.insert(0, str(ROOT))
 
 import add_south_african_interest  # noqa: E402
 import synthetic_sources  # noqa: E402  (Banco de México's answers made up; no matplotlib, which the daily job has not)
-from ratesplot import au_data, banxico_data, bcb_data, bake, tesouro_data, bake_asker, baked, bis_data, cdn_data, ch_data, cn_data, config, de_data, dk_data, euro_data, http, imf_data, in_data, jp_data, latest, metals, mofcn_data, mx_data, no_data, payments, qpsd_data, rates, rbi_data, se_data, snb_data, uk_data, us_data, za_data  # noqa: E402
+from ratesplot import au_data, banxico_data, bcb_data, bake, tesouro_data, bake_asker, baked, bis_data, cdn_data, ch_data, cn_data, config, de_data, dk_data, euro_data, http, imf_data, in_data, jp_data, latest, metals, mofcn_data, mx_data, no_data, nz_data, payments, qpsd_data, rates, rbi_data, se_data, snb_data, uk_data, us_data, za_data  # noqa: E402
 from ratesplot.config import DATE_COLUMN  # noqa: E402
 
 RESULTS: list[bool] = []
@@ -1679,6 +1682,36 @@ def check_sweden(folder: Path) -> None:
     check("Sweden's GDP by the year, the IMF's outlook: baked to 1992, none of its later years or forecasts", gdp is not None and gdp.index[-1] == pd.Timestamp("1992-12-31") and len(gdp) == 13, None if gdp is None else gdp.index[-1])
 
 
+def check_new_zealand(folder: Path) -> None:
+    """Batch 14.3: what the bake leaves out of New Zealand's series of the IMF's, on made-up answers (``synthetic_sources.imf_series``) and in the files; and where its policy rate's two parts meet."""
+    kept = baked.DATA_FOLDER, http._cached
+    try:
+        baked.DATA_FOLDER = folder / "new_zealand_made_up"
+        http._cached = lambda key, download: synthetic_sources.synth(key)
+        baked.forget_read_files()
+        with contextlib.redirect_stdout(io.StringIO()):
+            made = {result.code: result for result in bake.bake_imf_history(accept_withdrawn=True) if result.code.startswith("NZL.")}
+        baked.forget_read_files()
+        prices, years = (baked.read_series("imf", code) for code in (nz_data.NZ_CPI_KEY, nz_data.NZ_OLDER_GDP_KEY))
+    finally:
+        baked.DATA_FOLDER, http._cached = kept
+        baked.forget_read_files()
+    codes = {key for keys in nz_data.NZ_IMF_READ.values() for key in keys}
+    check("New Zealand's series of the IMF's, all baked", set(made) == codes and all(result.written for result in made.values()), [f"{code}: {result.error}" for code, result in made.items() if result.error])
+    check("... its prices from 1925-Q3, the quarters before them, most given as 0, left out", prices is not None and prices.index[0] == pd.Timestamp("1925-09-30") and (prices > 0).all(), None if prices is None else prices.head(3).to_dict())
+    check("... its GDP by the year to 1987, the years its quarters cover and the forecasts left out", years is not None and (years.index[0].year, years.index[-1].year, len(years)) == (1980, 1987, 8), None if years is None else list(years.index.year))
+    prices, years = (baked.read_series("imf", code) for code in (nz_data.NZ_CPI_KEY, nz_data.NZ_OLDER_GDP_KEY))
+    quarters = pd.period_range("1925Q3", prices.index[-1].to_period("Q"), freq="Q")
+    check("in the files: its prices every quarter from 1925-Q3, none 0", list(prices.index.to_period("Q")) == list(quarters) and (prices > 0).all(), (prices.index[0], len(prices), len(quarters)))
+    check("... its GDP by the year 1980 to 1987", (years.index[0].year, years.index[-1].year, len(years)) == (1980, 1987, 8), list(years.index.year))
+    overnight, official = nz_data.policy_rates()
+    check("its policy rate: the overnight cash rate to 1999-03-16, 265 % on 1985-03-08, the Official Cash Rate from the next day", (overnight.index[0], overnight.index[-1], official.index[0]) == (pd.Timestamp("1985-01-04"), pd.Timestamp("1999-03-16"), pd.Timestamp("1999-03-17"))
+          and overnight.max() == overnight["1985-03-08"] == 265.0 and official.iloc[0] == 4.5, (overnight.index[0], overnight.index[-1], official.index[0], overnight.max(), official.iloc[0]))
+    check("... the second in quarter points alone, never at 0 or below", ((official * 4) % 1 == 0).all() and official.min() == 0.25, official.min())
+    rates = baked.read_series("imf", nz_data.NZ_MONEY_MARKET_KEY)
+    check("its money market rate's blank, the 0 of 2025-01, in the file and not in what is drawn", rates.loc["2025-01-31"] == 0.0 and pd.Timestamp("2025-01-01") not in nz_data.money_market_rate().index and (nz_data.money_market_rate() > 0).all())
+
+
 def main() -> int:
     check_files()
     check_stopped_declared()
@@ -1695,6 +1728,7 @@ def main() -> int:
         check_brazil(Path(temporary))
         check_switzerland(Path(temporary))
         check_sweden(Path(temporary))
+        check_new_zealand(Path(temporary))
     check_report()
     passed = sum(RESULTS)
     print(f"[baked] {passed} of {len(RESULTS)} checks passed")

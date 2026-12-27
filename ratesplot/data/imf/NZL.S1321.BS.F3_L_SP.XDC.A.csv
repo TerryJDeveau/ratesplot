@@ -1,0 +1,29 @@
+# IMF, SDMX data service, dataflow IMF.STA,GFS_BS, series NZL.S1321.BS.F3_L_SP.XDC.A: Balance sheet, debt securities, liabilities, stock position, central government including social security funds, New Zealand, New Zealand dollars; annual.
+# Every value the IMF gives, as ratesplot.nz_data reads it: each period dated by its last day.
+# Written by tools/bake_archives.py --only imf (ratesplot.bake), read by ratesplot.baked;
+# not edited by hand.
+date,value
+2002-12-31,31735676000.0
+2003-12-31,36117308000.0
+2004-12-31,33721861000.0
+2005-12-31,32467550000.0
+2006-12-31,0.0
+2007-12-31,0.0
+2008-12-31,20423000000.0
+2009-12-31,34489860000.0
+2010-12-31,40764930000.0
+2011-12-31,58343630000.0
+2012-12-31,66167650000.0
+2013-12-31,64850180000.0
+2014-12-31,67127320000.0
+2015-12-31,68884710000.0
+2016-12-31,71758880000.0
+2017-12-31,71740700000.0
+2018-12-31,68999153000.0
+2019-12-31,60605694000.0
+2020-12-31,96778738000.0
+2021-12-31,131989690000.0
+2022-12-31,148943031000.0
+2023-12-31,151271962000.0
+2024-12-31,169254459000.0
+2025-12-31,183692079000.0
