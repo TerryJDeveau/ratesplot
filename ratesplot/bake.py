@@ -181,7 +181,7 @@ from .de_data import (
     EURO_CONVERGENCE_YIELD_GEOS,
     EURO_AREA_GEO,
     EUROSTAT_BAKED_SOURCE,
-    EUROSTAT_QUERIES,
+    EUROPEAN_UNION_GEO,
     EUROSTAT_SERIES_READ_BY_GEO,
     ICELAND_GEO,
     SWISS_GEO,
@@ -196,6 +196,7 @@ from .de_data import (
     eurostat_code,
     eurostat_download,
     eurostat_names,
+    eurostat_query,
     parse_bundesbank_csv,
     parse_jsonstat,
     term_structure_key,
@@ -3262,7 +3263,7 @@ _FRED_SERIES_TITLES = {
     # third stage) and the 10-year yield (its fourth; Portugal's from BPstat since 9.13, none on FRED), each read from
     # its page (France's 2026-11-21 and 2026-11-22).
     **{nation.cpi_history_series: f"Consumer Price Indices (CPIs, HICPs), COICOP 1999: Consumer Price Index: Total for {nation.name}; monthly"
-       for nation in EUROSTAT_NATIONS.values()},
+       for nation in EUROSTAT_NATIONS.values() if nation.cpi_history_series is not None},
     **{code: f"Interest Rates: Long-Term Government Bond Yields: 10-Year: Main (Including Benchmark) for {nation.name}; monthly"
        for nation in EUROSTAT_NATIONS.values() for code in nation.yield_series.values()},
 }
@@ -3278,7 +3279,7 @@ def fred_baked_codes() -> list[str]:
         FRED_CDN_GDP_SERIES, *FX_SERIES,
         *(code for pair in (*US_PAYMENTS_SERIES.values(), *US_OLD_PAYMENTS_SERIES.values()) for code in pair), US_OLD_BALANCE_SERIES,
         *US_MONTHLY_TRADE_SERIES,
-        *(code for nation in EUROSTAT_NATIONS.values() for code in (nation.cpi_history_series, *nation.yield_series.values())),
+        *(code for nation in EUROSTAT_NATIONS.values() for code in (*([nation.cpi_history_series] if nation.cpi_history_series is not None else []), *nation.yield_series.values())),
         NBER_SILVER_SERIES, JP_GDP_SERIES, JP_FACE_VALUE_DEBT_SERIES, JP_POPULATION_SERIES, AU_FACE_VALUE_DEBT_SERIES, AU_POPULATION_SERIES,
         *KR_FRED_SERIES, *IN_FRED_SERIES, *CN_FRED_SERIES, *mx_data.MX_FRED_SERIES, *za_data.ZA_FRED_SERIES, *br_data.BR_FRED_SERIES, *ch_data.CH_FRED_SERIES, *nz_data.NZ_FRED_SERIES, *is_data.IS_FRED_SERIES,
     })
@@ -3379,7 +3380,7 @@ _ECB_FLOWS_ASKED = ("EST", "FM", "MIR", "GFS", "EON")
 
 
 def _ecb_by_flow(series: dict[str, tuple[str, str, str]], seconds: float) -> dict[str, pd.Series | Exception]:
-    """Every value of each of ``series`` (``ecb_baked_series``), asked of the ECB a flow at a time (54.33): five requests in place of 48; or the failure.
+    """Every value of each of ``series`` (``ecb_baked_series``), asked of the ECB a flow at a time (54.33): five requests in place of 49; or the failure.
 
     A flow the ECB does not answer in ``ECB_BAKE_TIMEOUT_SECONDS`` goes to
     the end of the line and is asked for again, after a pause, until each is
@@ -3517,6 +3518,11 @@ _EUROSTAT_SERIES_TITLES = {
     # The euro area's nations after Germany (batch 14.3's fourth stage, ``de_data.EURO_EUROSTAT_SERIES_READ``), read
     # from each dataset's answer (France's 2026-11-22).
     **{code: title for nation in EUROSTAT_NATIONS.values() for code, title in _euro_eurostat_titles(nation.geo, nation.name)},
+    # The European Union's own (batch 14.3): its interest by the year before the quarters, its payments with the world outside it.
+    f"gov_10a_main.{EUROPEAN_UNION_GEO}.S13": "Government revenue, expenditure and main aggregates: Interest, expenditure, General government, European Union; annual",
+    **{f"bop_eu6_q.{item}.{EUROPEAN_UNION_GEO}.{flow}": f"European Union and euro area balance of payments - quarterly data (BPM6): {item_name}, {flow_name}, total economy, "
+       "the 27 members of the European Union from 2020 with the world outside it, unadjusted; quarterly"
+       for item, item_name in (("CA", "Current account"), ("GS", "Goods and services")) for flow, flow_name in (("CRE", "Credit"), ("DEB", "Debit"))},
     # Switzerland's (batch 14.3, ``de_data.SWISS_SERIES_READ``), from its answers 2026-12-26.
     **{f"gov_10q_ggnfa.{SWISS_GEO}.{sector}": f"Quarterly non-financial accounts for general government: Interest, expenditure, {name}, unadjusted, Switzerland; quarterly"
        for sector, name in (("S13", "General government"), ("S1311", "Central government"), ("S1312", "State government"), ("S1313", "Local government"))},
@@ -3594,15 +3600,15 @@ def bake_eurostat_history(folder: Path | None = None, *, accept_withdrawn: bool 
         answer = answers[dataset, geo]
         if isinstance(answer, Exception):
             raise answer
-        values = parse_jsonstat(answer, EUROSTAT_QUERIES[dataset][1], EUROSTAT_UNIT_DIMENSIONS.get(dataset, "unit"), **chosen)
+        values = parse_jsonstat(answer, eurostat_query(dataset, geo)[1], EUROSTAT_UNIT_DIMENSIONS.get(dataset, "unit"), **chosen)
         if values.empty:
             raise ValueError(f"Eurostat {dataset} {chosen} ({geo}) has no values")
         return values
 
     def comment(code: str, title: str) -> str:
         dataset, chosen, geo = series[code]
-        params, unit = EUROSTAT_QUERIES[dataset]
-        query = " ".join(f"{name}={value}" for name, value in {**params, "geo": geo, **chosen}.items())
+        params, unit = eurostat_query(dataset, geo)
+        query = " ".join(f"{name}={value}" for name, value in {**params, **chosen}.items())
         # A yield (decision 178) is in percent, its measure MCBY: not converted.
         converted = ("a yield in percent, its measure (euro_data dates each month by its first day)" if dataset == "irt_lt_mcby_m"
                      else "the dataset's unit (de_data converts it to euros or persons)")

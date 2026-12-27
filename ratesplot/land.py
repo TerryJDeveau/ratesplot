@@ -109,6 +109,8 @@ LAND_AREAS: dict[str, tuple[LandArea, ...]] = {
     "se": (LandArea("", 407_270.0, "Sweden", _FAO),),
     "nz": (LandArea("", 263_310.0, "New Zealand", _FAO),),
     "is": (LandArea("", 100_830.0, "Iceland", _FAO),),
+    # With France's overseas regions, as its population counts them.
+    "eu": (LandArea("", 4_101_431.0, "the European Union's 27 members", "Eurostat, reg_area3, land area, 2024"),),
 }
 
 

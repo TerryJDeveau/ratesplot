@@ -1138,6 +1138,9 @@ NZ_INTEREST_COLUMN = "TTM New Zealand Interest Paid (NZD)"
 # Iceland (batch 14.3).
 IS_DEBT_COLUMN = "Total Icelandic Debt (IKr)"
 IS_INTEREST_COLUMN = "TTM Icelandic Interest Paid (IKr)"
+# The European Union (batch 14.3).
+EU_DEBT_COLUMN = "Total EU Debt (€)"
+EU_INTEREST_COLUMN = "TTM EU Interest Paid (€)"
 
 # --payments[:LIST] (batch 23; Terry, 2026-10-24, decisions 61 and 62): the
 # money coming into a nation against the money going out, as two curves on the
@@ -1305,14 +1308,17 @@ COMPARE_IN_PART = {("interest", "mx"): "federal", ("debt", "za"): "national", ("
 # Australia's and India's as thin lines show them; the light coral, 2 farther, is 16 from Canada's red and the Netherlands' brown
 # so, and a grey, as far, reads as a faded curve), ultramarine for Sweden (batch 14.3: 16 from the UK's, the nearest, thin or
 # thick; a light coral, 3 farther, is 17 from Canada's red as a thin line), magenta for New Zealand (batch 14.3: 14 from China's,
-# the nearest; a light rose, 2 farther, is too pale for a thin line, and the greys read as faded), maroon for Iceland (batch 14.3: 15 from Brazil's, the nearest, 17 from Canada's red). A nation
-# added later gets one.
+# the nearest; a light rose, 2 farther, is too pale for a thin line, and the greys read as faded), maroon for Iceland (batch 14.3: 15 from Brazil's, the nearest, 17 from Canada's red), sage
+# green for the European Union (batch 14.3: 15 from Finland's, the nearest, and 22 or more from those likeliest beside it, Canada's, the U.S.',
+# the UK's, Germany's, France's, Italy's, Spain's, China's and Japan's; a slate blue, as far from the nearest, read as Germany's as a thin line). A
+# nation added later gets one.
 COMPARE_COLOURS = {
     "cdn": "#d62728", "us": "#1f77b4", "uk": "#7b3fa0", "de": "#2b2b2b", "fr": "#ff7f0e", "pt": "#2ca02c", "it": "#17becf",
     "es": "#bcbd22", "nl": "#8c564b", "jp": "#e377c2", "au": "#d4a017", "fi": "#00695c",
     "ie": "#606000", "dk": "#800040", "no": "#002060", "kr": "#9080f0", "in": "#a06000", "cn": "#e00070", "mx": "#004000",
     "za": "#00b090", "br": "#603000", "ch": "#a09070", "se": "#1800f0", "nz": "#e000e0",
     "is": "#800000",
+    "eu": "#608060",
 }
 # The base nation (batch 26.3; Terry, 2026-11-12, decision 147: "a “Base
 # nation” option ... One of the nations should be “on” by default"): drawn
@@ -1632,6 +1638,7 @@ PRICE_INDEX_BASES = {
     "se": "2025 = 100",
     "nz": "Q2 2017 = 100",
     "is": "2010 = 100",
+    "eu": "2025 = 100",
 }
 # The nations whose statistics office publishes a seasonally adjusted index
 # (--cpi:sa): every nation but the UK and France (Eurostat's harmonised index,
@@ -2016,6 +2023,10 @@ class Nation:
     # What its "target" policy box is captioned where the rate it draws is no central bank's (``LENDING_RATE_ALONE``:
     # China's "lending rate"); "" for "target".
     official_rate: str = ""
+    # The POLICY_TERMS it has: both, but for the European Union (batch 14.3), which has neither, the ECB's rates being the euro
+    # area's and six of its members setting their own: its panel then offers no policy box, and its chart draws none in
+    # silence unless the line names the policy rate (``PlotConfig.policy_named``).
+    policy_terms: tuple[str, ...] = POLICY_TERMS
     # Gold and silver (54.14, 10.0): no nation, but shown as one wherever the program lists the nations (Terry,
     # 2026-12-18: "Gold and Silver will always appears as tick boxes in the main ‘Country selection’ group"): a box, a
     # tab, a chart, a panel with the master currency's box and the axis limits. Its chart holds the exchange rates
@@ -2081,6 +2092,8 @@ class Nation:
             return tuple(term for term in value if term in self.yield_terms)
         if field == "mortgage_terms":
             return tuple(term for term in value if term in self.mortgage_terms)
+        if field == "policy_terms":
+            return tuple(term for term in value if term in self.policy_terms)
         if field == "spread_pairs":
             return tuple(pair for pair in value if all(term in self.yield_terms for term in pair))
         return value
@@ -2101,7 +2114,7 @@ class Nation:
 # reason), but Ireland's over 1 to 5 years, what most of its borrowers take now, for the variable rate that chart takes
 # for its span. The bands' shares of new loans were not measured (the ECB's API timed out on 2026-12-22): Spain's and
 # Portugal's variable rates and Denmark's over 10 years are to check against the ECB's volumes. Canada and the U.S. take
-# the list for every chart (DEFAULT_MORTGAGE_TERMS), Japan, Australia, South Korea, China, New Zealand and Iceland have none.
+# the list for every chart (DEFAULT_MORTGAGE_TERMS), Japan, Australia, South Korea, China, New Zealand, Iceland and the European Union have none.
 NATIONS: tuple[Nation, ...] = (
     # Canada: all terms but the 20-year (the Bank of Canada has none); the
     # U.S.: all of them (the 3-year, FRED's DGS3, since batch 13.6). Their real
@@ -2110,7 +2123,7 @@ NATIONS: tuple[Nation, ...] = (
     # market real yield of it (Canada t5 t7 t10, Germany t20 t30, France, Japan and India all five, Portugal t5 t7 t10, Spain
     # and Australia t5 t10, Italy, the Netherlands, Finland, Ireland, Norway and South Korea t10; the U.S. and the UK none, and Denmark none,
     # its central bank holding the krone to the euro with no inflation target of its own, nor China, whose has none; Mexico t5 alone,
-    # its real yields being of 10, 20 and 30 years; South Africa t10; Brazil none, having a real yield of 5 and of 10; Switzerland none, its central bank aiming at no figure; Sweden t5 t7 t10; New Zealand t10; Iceland t5 alone, its 10-year being a real one), each from its nominal
+    # its real yields being of 10, 20 and 30 years; South Africa t10; Brazil none, having a real yield of 5 and of 10; Switzerland none, its central bank aiming at no figure; Sweden t5 t7 t10; New Zealand t10; Iceland t5 alone, its 10-year being a real one; the European Union none, the ECB's target being the euro area's), each from its nominal
     # term less its central bank's inflation target (ratesplot.targets). And after them, for every nation, i5 to i30 for each
     # nominal term of 5 to 30 years it has (batch 51.6, decision 209; _with_less_later), but China's and Switzerland's i30, no 30-year
     # term of their yields being over before 2036 and 2027-12.
@@ -2528,6 +2541,20 @@ NATIONS: tuple[Nation, ...] = (
             ("mortgage_terms", ()),
         ),
     ),
+    # The European Union (batch 14.3, decision 244; Terry, 2026-12-22: the 27 as one), after its nations: today's 27 members at
+    # every date, never the UK, on the euro nations' code from Eurostat's and the ECB's own figures of them together
+    # (ratesplot.euro_data); named by --nations:eu (or eu27), a value for it alone "--eu:max:8". Its 10-year the members'
+    # average, by the month from 2001, no bond that trades; its debt the members' added up, not the Union's own bonds; no policy,
+    # overnight or mortgage rate and no inflation target, the ECB's being the euro area's; three levels, as Spain's.
+    Nation(
+        "eu", "European Union", ("eu", "eu27"), _with_less_later("10y"), "EU",
+        shown_by_default=False, market_timezone="Europe/Brussels", currency="EUR", overnight_rate="none", policy_terms=(),
+        level_boxes=(("f", "Central"), ("p", "State"), ("m", "Local"), ("n", "State & Local")),
+        own_defaults=(
+            ("mortgage_terms", ()),
+            ("spread_pairs", ()),
+        ),
+    ),
     # Gold and silver (54.13, 54.14; Terry, 2026-12-17 and 18), last: no nation (``Nation.metal``), named by ISO 4217's
     # codes or by name, --nations:xau or --nations:gold, their own limits --xau:top:5000. Quoted in New York's hours.
     Nation("xau", "Gold", ("xau", "gold"), (), "gold", shown_by_default=False, currency="XAU", overnight_rate="none", metal=True),
@@ -2555,8 +2582,12 @@ def nation_by_key(key: str) -> Nation | None:
 # ``EURO_NATIONS``, the same keys): the euro area's policy rates, the ECB's mortgage bands, Eurostat's series.
 EURO_NATION_KEYS = ("fr", "pt", "it", "es", "nl", "fi", "ie")
 # Europe's nations drawn on the same code from the same Eurostat series, the euro area's and those with a currency and a
-# central bank of their own (``euro_data.EUROSTAT_NATIONS``, the same keys): Denmark (decision 212), Norway (215) and Sweden (14.3).
-EUROSTAT_NATION_KEYS = (*EURO_NATION_KEYS, "dk", "no", "se")
+# central bank of their own (``euro_data.EUROSTAT_NATIONS``, the same keys): Denmark (decision 212), Norway (215) and Sweden (14.3), and the European Union as one.
+EUROSTAT_NATION_KEYS = (*EURO_NATION_KEYS, "dk", "no", "se", "eu")
+# The European Union's key, and those of its members the program draws (batch 14.3): its figures hold theirs, so the shares of the
+# nations' total leave it off while a member is ticked (``compare.draw_compare``).
+EUROPEAN_UNION_KEY = "eu"
+EUROPEAN_UNION_MEMBERS = ("de", *EURO_NATION_KEYS, "dk", "se")
 
 
 # The currency Top and Bottom are given in (batch 18.3): None for the chart's
@@ -3775,6 +3806,26 @@ IS = CountryMetadata(
     component_debt_title="{} Icelandic Public Debt",
 )
 
+# The European Union (batch 14.3, ratesplot.euro_data): its 27 members together.
+EU = CountryMetadata(
+    key="eu",
+    country_name="European Union",
+    currency_prefix=CURRENCY_SYMBOLS["EUR"],
+    # Eurostat's long-term rate (the EMU convergence criterion), as Denmark's: here the members' average.
+    yield_title="EU 10-Year Government Yield (its members' average, monthly)",
+    title_nation="EU",
+    title_short="EU",
+    debt_column=EU_DEBT_COLUMN,
+    debt_label="EU General Government Gross Debt",
+    debt_title="EU General Government Gross Debt",
+    interest_column=EU_INTEREST_COLUMN,
+    interest_label="TTM Interest Payable",
+    # State government (S1312): Germany's, Austria's, Belgium's and Spain's.
+    level_names=(("f", "Central"), ("n", "State & Local"), ("p", "State"), ("m", "Local")),
+    component_debt_label="{} EU Public Debt",
+    component_debt_title="{} EU Public Debt",
+)
+
 
 def _metal_metadata(key: str, currency: str) -> CountryMetadata:
     """A metal's words (54.14): its chart draws no amount, so the debt's and interest's columns name nothing; its currency words the amounts of a chart in it."""
@@ -3797,7 +3848,7 @@ def macro_column_kind(column: str) -> SeriesKind:
     """
     keys = {component_column(kind, letter): f"{kind}_{letter}" for kind in ("debt", "interest") for letter in COMPONENT_LETTERS}
     keys |= dict(zip(PAYMENTS_COLUMNS, _PAYMENTS_KEYS))
-    for metadata in (CDN, US, UK, DE, FR, PT, IT, ES, NL, JP, AU, FI, IE, DK, NO, KR, IN, CN, MX, ZA, BR, CH, SE, NZ, IS):
+    for metadata in (CDN, US, UK, DE, FR, PT, IT, ES, NL, JP, AU, FI, IE, DK, NO, KR, IN, CN, MX, ZA, BR, CH, SE, NZ, IS, EU):
         keys |= {metadata.debt_column: "debt", metadata.gdp_column: "gdp", metadata.interest_column: "interest"}
         if metadata.federal_debt_column is not None:
             keys[metadata.federal_debt_column] = "federal_debt"
@@ -3899,6 +3950,8 @@ class PlotConfig:
     # nothing naming them (the factory settings) Japan and Australia draw none in silence. Not compared: it changes
     # the message log, never a chart, and a line written back shortest may leave a default unnamed.
     mortgages_named: bool = field(default=False, compare=False)
+    # The same for the policy rate, of a nation with none (batch 14.3: the European Union), drawn by default since 54.19.
+    policy_named: bool = field(default=False, compare=False)
     # --prime:MARGIN (batch 9.4): the prime rate drawn plus this many points
     # (negative allowed), for the variable mortgages priced from it; 0 draws
     # the prime rate itself, as before. Per nation (--cdn:prime:-0.25).
@@ -4023,6 +4076,8 @@ class PlotConfig:
     show_nz: bool = False
     # Iceland's chart (batch 14.3): only when asked for (--nations:is).
     show_is: bool = False
+    # The European Union's chart (batch 14.3): only when asked for (--nations:eu).
+    show_eu: bool = False
     # Gold's and silver's boxes (54.14): the tick, kept while --fx is off; the chart is drawn while it is on (``draws``).
     show_xau: bool = False
     show_xag: bool = False

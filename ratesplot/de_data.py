@@ -361,16 +361,40 @@ EUROSTAT_QUERIES = {
     # step where the OECD's begins (13.78, 13.77 at 1991-03). Its one measure sits in ``int_rt`` (MCBY), there being
     # no unit dimension (``EUROSTAT_UNIT_DIMENSIONS``). Finland's whole 10-year too (decision 210).
     "irt_lt_mcby_m": ({"geo": "DE"}, "MCBY"),
+    # The European Union's balance of payments with the world outside it (batch 14.3): a table of its own, without the trade among
+    # its members, in euros alone; it holds years beside the quarters and an adjusted copy beside the unadjusted, so both are asked
+    # for (measured 2026-12-26: left out, an answer holds sixteen sectors too).
+    "bop_eu6_q": (
+        {"geo": "EU27_2020", "freq": "Q", "currency": "MIO_EUR", "partner": "EXT_EU27_2020", "sector10": "S1", "sectpart": "S1", "s_adj": "NSA",
+         "bop_item": ("CA", "GS"), "stk_flow": ("CRE", "DEB")},
+        "MIO_EUR",
+    ),
 }
-_EUROSTAT_MULTIPLIER = {"MIO_NAC": MILLION, "CP_MNAC": MILLION, "THS_PER": THOUSAND, "NR": 1, "I25": 1, "MCBY": 1}
+_EUROSTAT_MULTIPLIER = {"MIO_NAC": MILLION, "CP_MNAC": MILLION, "MIO_EUR": MILLION, "CP_MEUR": MILLION, "THS_PER": THOUSAND, "NR": 1, "I25": 1, "MCBY": 1}
+# The European Union as Eurostat codes it, today's 27 members at every date (batch 14.3, ``euro_data.EUROPEAN_UNION``), and the units
+# its amounts are asked in: it has no national currency, its members' amounts in theirs being converted at each period's rate.
+EUROPEAN_UNION_GEO = "EU27_2020"
+_UNION_UNITS = {"MIO_NAC": "MIO_EUR", "CP_MNAC": "CP_MEUR"}
+
+
+def eurostat_query(dataset: str, geo: str = "DE") -> tuple[dict[str, str | tuple[str, ...]], str]:
+    """The request of ``dataset`` for ``geo`` and the unit it is in (``EUROSTAT_QUERIES``): the European Union's amounts in euros, not national currency."""
+    params, unit = EUROSTAT_QUERIES[dataset]
+    params = params | {"geo": geo}
+    if geo == EUROPEAN_UNION_GEO and unit in _UNION_UNITS:
+        unit = _UNION_UNITS[unit]
+        params["unit"] = unit
+    return params, unit
+
+
 # The dimension holding a dataset's unit where it is not ``unit`` (``parse_jsonstat``).
-EUROSTAT_UNIT_DIMENSIONS = {"bop_c6_q": "currency", "bop_c6_m": "currency", "irt_lt_mcby_m": "int_rt"}
+EUROSTAT_UNIT_DIMENSIONS = {"bop_c6_q": "currency", "bop_c6_m": "currency", "bop_eu6_q": "currency", "irt_lt_mcby_m": "int_rt"}
 # Each dataset's frequency (its one ``freq`` category), measured 2026-10-22;
 # an answer of another raises (``eurostat_download``), since how
 # ``sinceTimePeriod`` is written depends on it (``_eurostat_since``).
 _EUROSTAT_FREQUENCIES = {
     "gov_10q_ggdebt": "Q", "gov_10q_ggnfa": "Q", "gov_10dd_edpt1": "A", "namq_10_gdp": "Q", "namq_10_pe": "Q", "demo_pjan": "A",
-    "prc_hicp_minr": "M", "gov_10a_main": "A", "bop_c6_q": "Q", "bop_c6_m": "M", "irt_lt_mcby_m": "M",
+    "prc_hicp_minr": "M", "gov_10a_main": "A", "bop_c6_q": "Q", "bop_c6_m": "M", "bop_eu6_q": "Q", "irt_lt_mcby_m": "M",
 }
 # Levels of government (--debt:LETTERS): Eurostat's subsectors of each.
 # "n" is the Länder and local government together.
@@ -414,19 +438,20 @@ EURO_EUROSTAT_SERIES_READ: dict[str, tuple[dict[str, str], ...]] = {
     "bop_c6_m": _EURO_PAYMENTS_READ,
 }
 # The euro-area nations' codes (``euro_data.EURO_NATIONS``' ``geo``, in its order), and with them those of the nations
-# beside the euro area read the same way (``euro_data.EUROSTAT_NATIONS``: Denmark, decision 212; Norway, 215; Sweden, 14.3).
+# beside the euro area read the same way (``euro_data.EUROSTAT_NATIONS``: Denmark, decision 212; Norway, 215; Sweden, 14.3), and the
+# European Union's.
 EURO_GEOS = ("FR", "PT", "IT", "ES", "NL", "FI", "IE")
-EUROSTAT_GEOS = (*EURO_GEOS, "DK", "NO", "SE")
+EUROSTAT_GEOS = (*EURO_GEOS, "DK", "NO", "SE", EUROPEAN_UNION_GEO)
 # The euro nations whose 10-year reads Eurostat's convergence-criterion yield: before the OECD's begins (decision 178:
-# Italy's; ``euro_data.EuroNation.yield_history_from``), or alone (decisions 210 and 212: Finland's and Denmark's;
-# ``convergence_yield``),
+# Italy's; ``euro_data.EuroNation.yield_history_from``), or alone (decisions 210 and 212: Finland's and Denmark's,
+# and the European Union's, its members' average; ``convergence_yield``),
 # checked alike by ``tools/check_baked.py``; and the one series read for it, baked as the others are.
-EURO_CONVERGENCE_YIELD_GEOS = ("IT", "FI", "DK")
+EURO_CONVERGENCE_YIELD_GEOS = ("IT", "FI", "DK", EUROPEAN_UNION_GEO)
 EURO_CONVERGENCE_YIELD_READ: dict[str, tuple[dict[str, str], ...]] = {"irt_lt_mcby_m": ({},)}
-# The euro nations with a state level (S1312: Spain's autonomous communities, decision 180), whose debt by quarter and
+# The euro nations with a state level (S1312: Spain's autonomous communities, decision 180; the European Union's four nations that have one), whose debt by quarter and
 # interest by year are read beside the two levels every one has (``euro_data.EuroNation.level_sectors``' "p" and "n",
 # checked alike by ``tools/check_baked.py``).
-EURO_STATE_LEVEL_GEOS = ("ES",)
+EURO_STATE_LEVEL_GEOS = ("ES", EUROPEAN_UNION_GEO)
 EURO_STATE_LEVEL_READ: dict[str, tuple[dict[str, str], ...]] = {
     "gov_10q_ggdebt": ({"sector": "S1312"},),
     "gov_10a_main": ({"sector": "S1312"},),
@@ -436,11 +461,16 @@ EURO_STATE_LEVEL_READ: dict[str, tuple[dict[str, str], ...]] = {
 # months of each empty, measured the same day, and Ireland's the same, measured 2026-12-10): not read, so that pair ends at its quarters
 # (``payments._with_eurostat_months``).
 # Sweden's are there, from 2008-01, but its current account's three months stand up to 2.3 % off their quarter, the debits' 2.1 %
-# in 2026-Q2 (measured 2026-12-26), so neither pair's are read.
-EURO_MONTHS_MISSING = {"ES": ("GS",), "NL": ("CA", "GS"), "IE": ("CA", "GS"), "NO": ("CA", "GS"), "SE": ("CA", "GS")}
+# in 2026-Q2 (measured 2026-12-26), so neither pair's are read; nor the European Union's (``bop_eu6_m``, from 2008-01), up to 50
+# billion off their quarter for the current account and 18 for goods and services (measured the same day).
+EURO_MONTHS_MISSING = {"ES": ("GS",), "NL": ("CA", "GS"), "IE": ("CA", "GS"), "NO": ("CA", "GS"), "SE": ("CA", "GS"),
+                       EUROPEAN_UNION_GEO: ("CA", "GS")}
 # The nations whose levels' interest is read by the quarter, not from the yearly accounts: Sweden's quarters have it from 1995-Q1
 # and add up to the years exactly (measured 2026-12-26; ``euro_data.EuroNation.levels_by_quarter``, checked alike).
 EURO_LEVELS_BY_QUARTER_GEOS = ("SE",)
+# Those whose general government's interest is drawn by the year before Eurostat's quarters begin (``euro_data.EuroNation.years_before_quarters``,
+# checked alike): the European Union's, 1995 to 2001, its quarters since adding up to the years within 0.04 % (measured 2026-12-26).
+EURO_YEARS_BEFORE_QUARTERS_GEOS = (EUROPEAN_UNION_GEO,)
 
 
 def _euro_series_read(geo: str) -> dict[str, tuple[dict[str, str], ...]]:
@@ -454,6 +484,10 @@ def _euro_series_read(geo: str) -> dict[str, tuple[dict[str, str], ...]]:
         read["gov_10q_ggnfa"] += read.pop("gov_10a_main")
     missing = EURO_MONTHS_MISSING.get(geo, ())
     read["bop_c6_m"] = tuple(chosen for chosen in read["bop_c6_m"] if chosen["bop_item"] not in missing)
+    if geo in EURO_YEARS_BEFORE_QUARTERS_GEOS:
+        read["gov_10a_main"] = ({"sector": GENERAL_GOVERNMENT}, *read["gov_10a_main"])
+    if geo == EUROPEAN_UNION_GEO:  # its payments with the world outside it, a table of their own
+        read["bop_eu6_q"] = read.pop("bop_c6_q")
     return read
 
 
@@ -925,8 +959,7 @@ def eurostat_download(dataset: str, start: pd.Timestamp | None = None, geo: str 
     has no period in with an answer of no periods (status 200), which
     ``parse_jsonstat`` reads as no values.
     """
-    params, _unit = EUROSTAT_QUERIES[dataset]
-    params = params | {"geo": geo}
+    params, _unit = eurostat_query(dataset, geo)
     if start is not None:
         params = params | {"sinceTimePeriod": _eurostat_since(dataset, start)}
     data = de_get(EUROSTAT_DATASET_URL.format(dataset=dataset), params).json()
@@ -942,7 +975,7 @@ def _eurostat_frame(dataset: str, codes: dict[str, dict[str, str]], start: pd.Ti
     From ``start`` (a recent part), a series with no value raises, naming
     it: the join would otherwise lose its values from there on.
     """
-    _params, unit = EUROSTAT_QUERIES[dataset]
+    _params, unit = eurostat_query(dataset, geo)
     data = eurostat_download(dataset, start, geo)
     columns = {}
     for code, chosen in codes.items():
@@ -973,7 +1006,7 @@ def eurostat_series(dataset: str, *, geo: str = "DE", **chosen: str) -> pd.Serie
     too since the fourth stage (``EURO_EUROSTAT_SERIES_READ``, 2026-11-22): one
     recent part per dataset for France, as for Germany.
     """
-    _params, unit = EUROSTAT_QUERIES[dataset]
+    _params, unit = eurostat_query(dataset, geo)
     names = eurostat_names(geo)
     code = eurostat_code(dataset, **names, **chosen)
     read = EUROSTAT_SERIES_READ_BY_GEO.get(geo, {}).get(dataset, ())

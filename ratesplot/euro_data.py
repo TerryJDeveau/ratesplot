@@ -1,4 +1,4 @@
-"""The euro area's nations after Germany, and Denmark, Norway and Sweden (batch 14.3, decisions 155, 171, 212, 215): Germany's code paths with each nation's code in place of DE.
+"""The euro area's nations after Germany, Denmark, Norway and Sweden, and the European Union as one (batch 14.3, decisions 155, 171, 212, 215, 244): Germany's code paths with each nation's code in place of DE.
 
 Each nation is an ``EuroNation`` (below, its sources noted above it), and the
 fetchers take it: France (decision 171, 9.3), Portugal (decision 175, 9.7),
@@ -6,7 +6,8 @@ Italy (decision 177, 9.9), Spain (decision 180, 9.11), the Netherlands
 (decision 182, 9.12), Finland (decision 210, 9.32), Ireland (decision 211,
 9.33), and Denmark (decision 212), Norway (decision 215) and Sweden, in Eurostat's
 tables as they are but outside the euro area, each with a currency and a
-policy rate of its own (``dk_data``, ``no_data``, ``se_data``). All on hosts the program already asks (FRED, the ECB, Eurostat), each series measured before it was drawn:
+policy rate of its own (``dk_data``, ``no_data``, ``se_data``), and the European
+Union, its 27 members together, in euros and with no policy rate. All on hosts the program already asks (FRED, the ECB, Eurostat), each series measured before it was drawn:
 
 * The 10-year yield: the OECD's long-term interest rate on FRED
   (``IRLTLT01..M156N``), a monthly average, dated by each month's first day
@@ -95,6 +96,8 @@ from .config import (
     DATE_COLUMN,
     DK_DEBT_COLUMN,
     DK_INTEREST_COLUMN,
+    EU_DEBT_COLUMN,
+    EU_INTEREST_COLUMN,
     FR_DEBT_COLUMN,
     FR_INTEREST_COLUMN,
     ES_DEBT_COLUMN,
@@ -124,6 +127,7 @@ from .baked import frame_with_recent_part, read_series, with_recent_part
 from .de_data import (
     EUROSTAT_BAKED_SOURCE,
     GENERAL_GOVERNMENT,
+    EUROPEAN_UNION_GEO,
     YIELD_HISTORY_ATTR,
     ecb_history,
     eurostat_code,
@@ -166,7 +170,7 @@ BDE_YIELD_TABLE = "ti_1_3"
 
 @dataclass(frozen=True, eq=False)
 class EuroNation:
-    """One nation drawn on Germany's code paths, of the euro area or (Denmark, Norway, Sweden) beside it in Eurostat's tables: its codes, its series and the words its messages use."""
+    """One nation drawn on Germany's code paths, of the euro area or (Denmark, Norway, Sweden, the European Union as one) beside it in Eurostat's tables: its codes, its series and the words its messages use."""
 
     # The program's key ("fr": ``config.NATIONS``), its name and adjective in messages.
     key: str
@@ -185,9 +189,10 @@ class EuroNation:
     level_sectors: dict[str, tuple[str, ...]]
     # The national consumer price index before Eurostat's harmonised one, all items, unadjusted, in the OECD's Main
     # Economic Indicators on FRED (its notes: METHODOLOGY N, the national index, not the harmonised one), and the date
-    # of its last value: stopped, so it is baked and never asked (``us_data.fred_series``' ``stopped``).
-    cpi_history_series: str
-    cpi_history_stopped: pd.Timestamp
+    # of its last value: stopped, so it is baked and never asked (``us_data.fred_series``' ``stopped``). None for both where no
+    # index goes before the harmonised one (the European Union's).
+    cpi_history_series: str | None
+    cpi_history_stopped: pd.Timestamp | None
     # Its columns of debt and interest in the macro frame (``config``).
     debt_column: str
     interest_column: str
@@ -222,6 +227,12 @@ class EuroNation:
     # The levels' interest over four of Eurostat's quarters, as general government's, not by the year (Sweden's; the nation's
     # code in ``de_data.EURO_LEVELS_BY_QUARTER_GEOS`` too).
     levels_by_quarter: bool = False
+    # General government's interest before Eurostat's quarters begin: its yearly accounts, each year at its last day (the European
+    # Union's, 1995 to 2001; its code in ``de_data.EURO_YEARS_BEFORE_QUARTERS_GEOS`` too).
+    years_before_quarters: bool = False
+    # Eurostat's table of its balance of payments, by quarters: the nations' with the rest of the world, or the European Union's
+    # with the world outside it.
+    payments_dataset: str = "bop_c6_q"
 
     @property
     def monthly_yields(self) -> tuple[str, ...]:
@@ -582,10 +593,42 @@ SWEDEN = EuroNation(
     levels_by_quarter=True,
 )
 
+# The European Union (batch 14.3, decision 244), its 27 members of today at every date (Eurostat's EU27_2020, the ECB's B6), never
+# the UK. Measured 2026-12-26 (``G:\Research\Claude\ratesplot_s143_eu\survey.md``). The 10-year Eurostat's convergence yield, the
+# members' average and no bond that trades, 2001-01 on, none missing (the ECB's own table has the euro area's, not the Union's). Debt
+# from 1995 (the ECB's year ends, Eurostat's quarters from 2000, equal at every year end): the members' added up, not the Union's own
+# bonds; its levels add up to 3 to 6% more than the whole, what they and the social security funds owe each other in them. Interest by
+# the quarter from 2002-Q1, before it by the year from 1995, which the quarters add up to within 0.04%; its levels' by the year. GDP
+# and the population from 1995, the people of 2022 3.3 million more, Ukraine's refugees counted. State government (S1312) is
+# Germany's, Austria's, Belgium's and Spain's. The harmonised index from 1999-12 alone: Eurostat's of the Union with the members of
+# each date, from 1996, is up to 1.75 points a year from it. The balance of payments with the world outside the Union, from 1999.
+EUROPEAN_UNION = EuroNation(
+    key="eu",
+    name="European Union",
+    adjective="EU",
+    geo=EUROPEAN_UNION_GEO,
+    yield_series={},
+    convergence_yield=True,
+    yield_earliest={"10-Year": pd.Timestamp("2001-01-01")},
+    ecb_annual_debt=("GFS", "A.N.B6.W0.S13.S1.C.L.LE.GD.T._Z.XDC._T.F.V.N._T", "XDC"),
+    level_sectors={"f": ("S1311",), "n": ("S1312", "S1313"), "p": ("S1312",), "m": ("S1313",)},
+    cpi_history_series=None,
+    cpi_history_stopped=None,
+    debt_column=EU_DEBT_COLUMN,
+    interest_column=EU_INTEREST_COLUMN,
+    series_earliest={
+        "EU General Government Debt (the ECB's year ends from 1995, Eurostat's quarters from 2000)": pd.Timestamp("1995-12-31"),
+        "TTM Nominal GDP (Eurostat's quarters from 1995)": pd.Timestamp("1995-12-31"),
+        "TTM EU Interest Payable (Eurostat's years from 1995, its quarters from 2002)": pd.Timestamp("1995-12-31"),
+    },
+    years_before_quarters=True,
+    payments_dataset="bop_eu6_q",
+)
+
 # The euro area's nations, by their keys (``config.EURO_NATION_KEYS``).
 EURO_NATIONS = {nation.key: nation for nation in (FRANCE, PORTUGAL, ITALY, SPAIN, NETHERLANDS, FINLAND, IRELAND)}
-# Every nation of this module, by its key (``config.EUROSTAT_NATION_KEYS``): the euro area's, then Denmark, Norway and Sweden.
-EUROSTAT_NATIONS = {**EURO_NATIONS, DENMARK.key: DENMARK, NORWAY.key: NORWAY, SWEDEN.key: SWEDEN}
+# Every nation of this module, by its key (``config.EUROSTAT_NATION_KEYS``): the euro area's, then Denmark, Norway and Sweden, and the European Union.
+EUROSTAT_NATIONS = {**EURO_NATIONS, DENMARK.key: DENMARK, NORWAY.key: NORWAY, SWEDEN.key: SWEDEN, EUROPEAN_UNION.key: EUROPEAN_UNION}
 
 
 def series_earliest(nation: EuroNation, config: PlotConfig) -> dict[str, pd.Timestamp]:
@@ -1033,7 +1076,7 @@ def _older_gdp(nation: EuroNation) -> pd.Series:
 
 @downloads_of("Eurostat interest outlays")
 def fetch_interest(nation: EuroNation, config: PlotConfig) -> pd.DataFrame | None:
-    """Return trailing-twelve-month general government interest payable: four-quarter sums of Eurostat's quarters; None, with a warning, if Eurostat fails."""
+    """Return trailing-twelve-month general government interest payable: four-quarter sums of Eurostat's quarters, and before them the yearly accounts where the nation has them read (``years_before_quarters``: the European Union's); None, with a warning, if Eurostat's quarters fail."""
     if not config.include_interest:
         return None
     try:
@@ -1041,6 +1084,11 @@ def fetch_interest(nation: EuroNation, config: PlotConfig) -> pd.DataFrame | Non
     except Exception as exc:
         print(f"  Warning: Eurostat quarterly {nation.adjective} interest unavailable ({exc}); not drawn.")
         return None
+    if nation.years_before_quarters:
+        try:
+            values = before(_yearly_interest(nation, (GENERAL_GOVERNMENT,)), values)
+        except Exception as exc:
+            print(f"  Warning: Eurostat's yearly {nation.adjective} interest before {values.index[0]:%Y} unavailable ({exc}); drawn without it.")
     return values.rename(nation.interest_column).to_frame()
 
 
@@ -1084,6 +1132,8 @@ def with_older_index(nation: EuroNation, harmonised: pd.Series) -> pd.Series:
     warning.
     """
     code = nation.cpi_history_series
+    if code is None:  # no index before the harmonised one (the European Union)
+        return harmonised
     try:
         frame = fred_series(code, revised=False, stopped=nation.cpi_history_stopped)
     except Exception as exc:

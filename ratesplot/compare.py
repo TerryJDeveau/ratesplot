@@ -158,6 +158,9 @@ from .config import (
     DENSITY_AXIS_LABEL,
     DENSITY_LABEL,
     DK,
+    EU,
+    EUROPEAN_UNION_KEY,
+    EUROPEAN_UNION_MEMBERS,
     METAL_KEYS,
     METAL_NAMES,
     NO,
@@ -297,7 +300,7 @@ _BALANCES = {
 }
 # The nations' metadata by key (their words in the title), and by currency (the
 # right axis's label and its ticks' symbol for amounts in that currency).
-_METADATA = {metadata.key: metadata for metadata in (CDN, US, UK, DE, FR, PT, IT, ES, NL, JP, AU, FI, IE, DK, NO, KR, IN, CN, MX, ZA, BR, CH, SE, NZ, IS, XAU, XAG)}
+_METADATA = {metadata.key: metadata for metadata in (CDN, US, UK, DE, FR, PT, IT, ES, NL, JP, AU, FI, IE, DK, NO, KR, IN, CN, MX, ZA, BR, CH, SE, NZ, IS, EU, XAU, XAG)}
 _METADATA_BY_CURRENCY = {nation_by_key(metadata.key).currency: metadata for metadata in _METADATA.values()}
 
 
@@ -533,6 +536,9 @@ def draw_compare(ax_yield: Axes, config: PlotConfig) -> None:
         if measure == "policy" and nation.key in LENDING_RATE_ALONE:
             print(f"  Note: {nation.name}'s chart has a bank lending rate, not its central bank's policy rate; it is left off the comparison.")
             return None
+        if measure == "policy" and not nation.policy_terms:
+            print(f"  Note: {nation.name} has no policy rate of its own, the ECB's being the euro area's; it is left off the comparison.")
+            return None
         if measure == "mortgage" and nation.key not in COMPARE_MORTGAGE_TERMS:
             print(f"  Note: {nation.name} has no mortgage rate; it is left off the comparison.")
             return None
@@ -627,6 +633,13 @@ def draw_compare(ax_yield: Axes, config: PlotConfig) -> None:
         base_key = None
     ticked = [] if fx_reference is not None else [
         country for country in COUNTRIES if country.key not in METAL_KEYS and getattr(config, country.show_field) and country.key != base_key]
+    # The shares of the total (batch 14.3): the European Union's figures hold its members', so with one of them ticked it would be
+    # counted twice.
+    members = [nation_by_key(country.key).name for country in ticked if country.key in EUROPEAN_UNION_MEMBERS]
+    if shares and members and any(country.key == EUROPEAN_UNION_KEY for country in ticked):
+        named = members[0] if len(members) == 1 else f"{', '.join(members[:-1])} and {members[-1]}"
+        print(f"  Note: {nation_by_key(EUROPEAN_UNION_KEY).name} is left off the shares: its figures hold those of {named}, which would count twice in the total.")
+        ticked = [country for country in ticked if country.key != EUROPEAN_UNION_KEY]
     prepare_side_by_side([country for country in COUNTRIES if country.key == base_key] + ticked)
     if base_key is not None:
         base_country = next(country for country in COUNTRIES if country.key == base_key)
