@@ -110,6 +110,8 @@ se_data           the Riksbank's yields, policy rates and overnight rate for Swe
                   by the bake alone; the rest of its chart is euro_data's
 nz_data           New Zealand's readers (batch 14.3): FRED's series, the IMF's and the BIS's, prices
                   by the quarter, its government's years to 30 June
+is_data           Iceland's readers (batch 14.3): Statistics Iceland's yearly debt, asked by the bake
+                  alone, Eurostat's accounts, the IMF's index-linked yield, the BIS's rate and prices
 banxico_data      Banco de México's data service (batch 14.3): asked with the user's own token, a
                   chart's series together, or the daily bake read without one
 mofcn_data        China's Ministry of Finance's pages, read by the bake alone (batch 14.3): no
@@ -152,7 +154,7 @@ hover             the hover read-out (batch 11.2): where each line runs on the p
 refresh           the automatic refresh (batch 11.3): whether each tick draws again
                   (within market hours always, outside them when a quote has
                   changed); the plain matplotlib windows' timer
-plotting         line drawing, draw_country, build_figure (no pyplot), COUNTRIES, run_cdn / run_us / run_uk / run_de / run_fr / run_pt / run_it / run_es / run_nl / run_fi / run_ie / run_dk / run_no / run_kr / run_in / run_cn / run_mx / run_za / run_br / run_ch / run_se / run_nz
+plotting         line drawing, draw_country, build_figure (no pyplot), COUNTRIES, run_cdn / run_us / run_uk / run_de / run_fr / run_pt / run_it / run_es / run_nl / run_fi / run_ie / run_dk / run_no / run_kr / run_in / run_cn / run_mx / run_za / run_br / run_ch / run_se / run_nz / run_is
 compare           the comparison chart (batch 26, a prototype): one measure, a curve for
                   each nation, drawn by the nations' own drawers; CHARTS, the nations'
                   charts and it, as the front ends draw them (build_chart)

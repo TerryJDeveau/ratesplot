@@ -98,6 +98,7 @@ from ratesplot.bake import (  # noqa: E402
     bake_tesouro_history,
     bake_snb_history,
     bake_riksbank_history,
+    bake_statice_history,
     bake_bis_history,
     bake_ssb_history,
     bake_statbank_history,
@@ -151,6 +152,8 @@ LIVE_BAKES = {
     "snb": ("Swiss National Bank", bake_snb_history),
     # Sweden (batch 14.3): asked here alone, thirteen seconds between two requests (``se_data``).
     "riksbank": ("Riksbank", bake_riksbank_history),
+    # Iceland (batch 14.3): its debt by the year, asked here alone, eight seconds between two requests (``is_data``).
+    "statice": ("Statistics Iceland", bake_statice_history),
     # Australia (batch 14.3): the Reserve Bank's tables, the ABS's data API and its spreadsheets; the Reserve
     # Bank's old .xls history (rbahist) no longer changes and is not baked here.
     "rba": ("Reserve Bank of Australia", bake_rba_history),

@@ -468,12 +468,23 @@ SWISS_SERIES_READ: dict[str, tuple[dict[str, str], ...]] = {
     "gov_10q_ggnfa": tuple({"sector": sector} for sector in (GENERAL_GOVERNMENT, "S1311", "S1312", "S1313")),
     "namq_10_gdp": ({},),
 }
+# Iceland (batch 14.3, ``is_data``), of which Eurostat has no debt and no yield: the interest of general government and its two
+# levels, by quarters and before them by years, GDP, and the balance of payments by quarters (it has no months).
+ICELAND_GEO = "IS"
+_ICELAND_SECTORS = tuple({"sector": sector} for sector in (GENERAL_GOVERNMENT, *_EURO_LEVELS_READ))
+ICELAND_SERIES_READ: dict[str, tuple[dict[str, str], ...]] = {
+    "gov_10q_ggnfa": _ICELAND_SECTORS,
+    "gov_10a_main": _ICELAND_SECTORS,
+    "namq_10_gdp": ({},),
+    "bop_c6_q": _EURO_PAYMENTS_READ,
+}
 # Every nation's series read, by its Eurostat code. Germany's files carry no code (named before France's were baked).
 EUROSTAT_SERIES_READ_BY_GEO = {
     "DE": EUROSTAT_SERIES_READ,
     **{geo: _euro_series_read(geo) for geo in EUROSTAT_GEOS},
     EURO_AREA_GEO: EURO_AREA_SERIES_READ,
     SWISS_GEO: SWISS_SERIES_READ,
+    ICELAND_GEO: ICELAND_SERIES_READ,
 }
 EUROSTAT_BAKED_SOURCE = "eurostat"
 
