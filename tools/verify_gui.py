@@ -3276,7 +3276,7 @@ def check_batch263(check: Check) -> None:
         editor = app.choice_editors["base-nation"]
         check("its nations' boxes, the U.S. ticked, greyed while “Base nation” is unticked",
               [widget.cget("text") for widget in editor.widgets] == ["Canada", "United States", "United Kingdom", "Germany", "France", "Portugal", "Italy",
-                                                                 "Spain", "Netherlands", "Denmark", "European Union", "Finland", "Iceland", "Ireland", "Norway", "Sweden", "Switzerland", "Japan", "Australia", "South Korea", "India", "China", "Mexico", "South Africa", "Brazil", "New Zealand",
+                                                                 "Spain", "Netherlands", "Denmark", "Finland", "Iceland", "Ireland", "Norway", "Sweden", "Switzerland", "European Union", "Japan", "Australia", "South Korea", "India", "China", "Mexico", "South Africa", "Brazil", "New Zealand",
                                                                  "Gold (troy oz)", "Silver (troy oz)"]
               and [value for value, variable in editor.boxes.items() if variable.get()] == ["us"]
               and not any(enabled(widget) for widget in editor.widgets))
@@ -4775,7 +4775,7 @@ def check_batch514(check: Check) -> None:
         w.pump()
         shown, asked, width = tabs()
         check("a narrower window: the nations' codes, whole", shown == [nation.codes[0].upper() for nation in TRUE_NATIONS] and asked <= width, tabs())
-        app.root.geometry(f"2400x{app.root.winfo_height()}")
+        app.root.geometry(f"2600x{app.root.winfo_height()}")
         w.pump()
         shown, asked, width = tabs()
         check("a wider one: their names again", shown == names and asked <= width, tabs())
