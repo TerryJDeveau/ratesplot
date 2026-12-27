@@ -487,7 +487,7 @@ def parse_policy_terms(spec: str) -> tuple[str, ...]:
 
 
 def parse_debt_aggregates(spec: str) -> tuple[str, ...]:
-    """Parse ``--aggregate:LIST``: ``gross`` (general government gross debt), ``net`` (the UK's public sector net debt), ``market`` (Japan's and Australia's gross debt at market value, batch 54.37), ``imf`` (China's by the IMF's estimate, decision 272), ``public`` (Mexico's public sector's, decision 274), ``general`` (South Africa's general government's, whose ``gross`` is the national government's) and ``bcb`` (Brazil's by its central bank's measure, whose ``gross`` is the BIS's), in that order.
+    """Parse ``--aggregate:LIST``: ``gross`` (general government gross debt), ``net`` (the UK's public sector net debt), ``market`` (the gross debt at market value, of the nations that have one published, batches 54.37 and 54.55), ``imf`` (China's by the IMF's estimate, decision 272), ``public`` (Mexico's public sector's, decision 274), ``general`` (South Africa's general government's, whose ``gross`` is the national government's) and ``bcb`` (Brazil's by its central bank's measure, whose ``gross`` is the BIS's), in that order.
 
     Repeats are harmless. Never none, not even a nation's own: drawing no
     debt is --no-debt's job (batch 10.4).
@@ -499,7 +499,7 @@ def parse_debt_aggregates(spec: str) -> tuple[str, ...]:
     if unknown:
         raise ValueError(
             f"invalid --aggregate debt {unknown[0]!r}: use gross (general government gross debt, South Africa's the national government's), "
-            "net (the UK's public sector net debt, ex banks), market (Japan's and Australia's at market value) "
+            "net (the UK's public sector net debt, ex banks), market (at market value, where it is published), "
             "imf (China's by the IMF's estimate), public (Mexico's public sector's, with Pemex), general (South "
             "Africa's general government's, every liability) or bcb (Brazil's by its central bank's measure), or several"
         )
@@ -1158,8 +1158,8 @@ _COMPARE_SPREADS = tuple(dict.fromkeys(
 ))
 # The aggregate debts (batch 10.4), one to a row: only the panels of the
 # nations with two show them (Terry, 2026-10-13: "a pair of tick boxes"): the
-# UK's gross and net, Japan's and Australia's at face value and at market
-# value (batch 54.37; their gross box's caption in ``frontend._nation_box``),
+# UK's gross and net, seventeen nations' at face value and at market value
+# (batches 54.37 and 54.55; their gross box's caption in ``frontend._nation_box``),
 # China's official debt and the IMF's estimate (decision 272), Mexico's general
 # government's and its public sector's (decision 274), South Africa's national
 # government's and its general government's, Brazil's by the BIS's measure and by
@@ -1713,8 +1713,8 @@ OPTIONS: tuple[Option, ...] = (
     Option(
         "aggregate", Kind.VALUE, ("debt_aggregates",), "curves", "--aggregate:LIST / --agg:LIST",
         "the aggregate debt drawn: gross (general\ngovernment, the default), net (the UK's\n"
-        "public sector net debt, ex banks), market\n(Japan's and Australia's at market value,\n"
-        "their gross debt being at face value), imf\n(China's by the IMF's estimate, its gross\ndebt being the official one), public\n(Mexico's public sector's, Pemex and the\nstate banks in it), general (South\nAfrica's general government's, its gross\ndebt being the national government's),\nbcb (Brazil's by its central bank's\nmeasure, its gross debt being the\nBIS's), or several; a nation without the\none named draws its gross debt, South\nKorea's at market value alone",
+        "public sector net debt, ex banks), market\n(at market value, the gross debt being at\n"
+        "face value; 17 nations' have one), imf\n(China's by the IMF's estimate, its gross\ndebt being the official one), public\n(Mexico's public sector's, Pemex and the\nstate banks in it), general (South\nAfrica's general government's, its gross\ndebt being the national government's),\nbcb (Brazil's by its central bank's\nmeasure, its gross debt being the\nBIS's), or several; a nation without the\none named draws its gross debt, South\nKorea's at market value alone",
         names=("aggregate",), shortest=3, parse=parse_debt_aggregates, label="Aggregate debts", format=format_terms,
         editor="choices", choices=_AGGREGATE_CHOICES, topic="debt",
     ),

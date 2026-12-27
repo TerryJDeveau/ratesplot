@@ -105,6 +105,7 @@ from .config import (
     DE_DEBT_COLUMN,
     DE_INTEREST_COLUMN,
     DEM_PER_EUR,
+    DE_MARKET_DEBT_COLUMN,
     ECB_MORTGAGE_RATES_DAYS,
     ECB_SERIES_URL,
     ECB_TIMEOUT_SECONDS,
@@ -149,6 +150,7 @@ from .de_archive_data import (
 )
 from .http import BotCheck, de_get, downloads_of
 from .joins import embedded_frame, splice_archived_series, ttm_sum
+from .market_value import with_market_value
 
 # Chart column -> the Bundesbank's code of that residual maturity in the
 # Svensson term structure ("R10XX" = 10.0 years), and the series key with
@@ -1215,14 +1217,17 @@ def _ttm_interest(sectors: tuple[str, ...]) -> pd.Series:
 
 @downloads_of("ECB and Eurostat government debt")
 def fetch_de_debt(config: PlotConfig) -> pd.DataFrame | None:
-    """Return general government gross debt: West Germany's until the ECB's year ends begin (1991-12-31), and those until Eurostat's quarters begin, then the quarters.
+    """Return general government's debts chosen (``--aggregate:LIST``): gross debt (``_gross_debt``), and at market value the BIS's (``market_value``, batch 54.55)."""
+    return with_market_value("de", DE_MARKET_DEBT_COLUMN, config, _gross_debt) if config.include_debt else None
+
+
+def _gross_debt() -> pd.DataFrame | None:
+    """General government gross debt: West Germany's until the ECB's year ends begin (1991-12-31), and those until Eurostat's quarters begin, then the quarters.
 
     If Eurostat fails, the older figures alone, with a warning; if the ECB does, the
     quarters alone (from 2000), with a warning: West Germany's would be drawn straight
     across to them.
     """
-    if not config.include_debt:
-        return None
     try:
         annual = ecb_history(*ECB_ANNUAL_DEBT)
     except Exception as exc:
