@@ -21,7 +21,7 @@ The Magyar Nemzeti Bank aims at a rise in prices of 3% a year. In September 2026
 At the start it draws the 10-year bond yield, the policy rate, the mortgage rate fixed for over 1 to 5 years and inflation on the left, each with its latest value at its end; GDP, debt and interest on the right axis, other yields and mortgage rates, the overnight rate, yield spreads, the price index or the population when they are ticked.
 
 - [TTM nominal GDP](?help=gdp), from the end of 1995 the sum of four quarters of gross domestic product at current prices, not seasonally adjusted, Eurostat's: Ft 90,449 billion in the year to 2026-Q3. Before it, from 1980, the IMF's figure for each year.
-- [Aggregate public debt](?help=debt), by the quarter from the end of 1969: general government gross debt, Eurostat's from 1995-Q1 and before it the BIS's, as FRED copies it: Ft 67,864 billion in 2026-Q2, 76 % of GDP.
+- [Aggregate public debt](?help=debt), by the quarter from the end of 1969: general government gross debt, Eurostat's from 1995-Q1 and before it the BIS's, as FRED copies it: Ft 67,864 billion in 2026-Q2, 76 % of GDP. At market value too, the BIS's, from 1969-Q4, when ticked under Aggregate debts.
 - [TTM interest outlays](?help=interest), from 1995: general government's, Eurostat's: Ft 3,351 billion in the year to 2026-Q2, 3.7 % of GDP.
 - [Debt and interest by level](?help=levels): central or local government instead of the total, the debt by the quarter from 1995, the interest by the year from 1995. Hungary has no state level.
 - [Balance of payments](?help=payments), from 1995: Eurostat's, not seasonally adjusted: the current account's credits and debits, or exports and imports of goods and services. The four-quarter sums begin at the end of 1995.
@@ -46,7 +46,7 @@ At the start it draws the 10-year bond yield, the policy rate, the mortgage rate
 
 ## Its own controls
 
-Under Hungary's chart in the window, and under "Hungary only" on the page, are the controls that set its chart alone: its yields and spreads, the policy rates and mortgage terms it draws, its levels of government, and the [limits of its axes](?help=limits): Min and Max on the left, Top and Bottom on the right, in Ft unless another currency is named by its code (USD200b). On the command line each is written after Hungary's prefix, `--hu:` or `--hun:`, as in `--hu:max:12`.
+Under Hungary's chart in the window, and under "Hungary only" on the page, are the controls that set its chart alone: its yields and spreads, the policy rates and mortgage terms it draws, its debt at face value or market value or both under Aggregate debts, its levels of government, and the [limits of its axes](?help=limits): Min and Max on the left, Top and Bottom on the right, in Ft unless another currency is named by its code (USD200b). On the command line each is written after Hungary's prefix, `--hu:` or `--hun:`, as in `--hu:max:12`.
 
 ## The other nations
 

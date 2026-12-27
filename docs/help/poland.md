@@ -22,7 +22,7 @@ Consumer prices rose by 1,200% in the year to March 1990, and by over 100% a yea
 At the start it draws the 10-year bond yield, the policy rate, the mortgage rate fixed for over 1 to 5 years and inflation on the left, each with its latest value at its end; GDP, debt and interest on the right axis, the overnight rate, the other mortgage rate, the price index or the population when they are ticked.
 
 - [TTM nominal GDP](?help=gdp), from the end of 1995 the sum of four quarters of gross domestic product at current prices, not seasonally adjusted, Eurostat's: zł 4,091 billion in the year to 2026-Q3. Before it, from 1980, the IMF's figure for each year.
-- [Aggregate public debt](?help=debt), from the end of 1995: general government consolidated gross debt, the ECB's year ends, then Eurostat's quarters from 2000-Q1: zł 2,598 billion in 2026-Q2, 64 % of GDP.
+- [Aggregate public debt](?help=debt), from the end of 1995: general government consolidated gross debt, the ECB's year ends, then Eurostat's quarters from 2000-Q1: zł 2,598 billion in 2026-Q2, 64 % of GDP. At market value too, the BIS's, from 1998-Q4, when ticked under Aggregate debts.
 - [TTM interest outlays](?help=interest), from 1995: general government's, Eurostat's: zł 104.1 billion in the year to 2026-Q2, 2.6 % of GDP.
 - [Debt and interest by level](?help=levels): central or local government instead of the total, the debt by the quarter from 2000, the interest by the year from 1995. Poland has no state level.
 - [Balance of payments](?help=payments), from 2004: Eurostat's, not seasonally adjusted: the current account's credits and debits, or exports and imports of goods and services. The four-quarter sums begin at the end of 2004.
@@ -47,7 +47,7 @@ At the start it draws the 10-year bond yield, the policy rate, the mortgage rate
 
 ## Its own controls
 
-Under Poland's chart in the window, and under "Poland only" on the page, are the controls that set its chart alone: its yields, the policy rates and mortgage terms it draws, its levels of government, and the [limits of its axes](?help=limits): Min and Max on the left, Top and Bottom on the right, in zł unless another currency is named by its code (USD600b). On the command line each is written after Poland's prefix, `--pl:`, as in `--pl:max:8`; `pol` names it in `--nations` and `--base` alone, since `--pol` begins `--policy`.
+Under Poland's chart in the window, and under "Poland only" on the page, are the controls that set its chart alone: its yields, the policy rates and mortgage terms it draws, its debt at face value or market value or both under Aggregate debts, its levels of government, and the [limits of its axes](?help=limits): Min and Max on the left, Top and Bottom on the right, in zł unless another currency is named by its code (USD600b). On the command line each is written after Poland's prefix, `--pl:`, as in `--pl:max:8`; `pol` names it in `--nations` and `--base` alone, since `--pol` begins `--policy`.
 
 ## The other nations
 

@@ -18,7 +18,7 @@ The overnight rate averaged 71.5% in May 1997 and 31.6% in June, and the policy 
 At the start it draws the 10-year bond yield, the policy rate, the mortgage rate fixed for over 1 to 5 years and inflation on the left, each with its latest value at its end; GDP, debt and interest on the right axis, the overnight rate, the other mortgage rates, the price index or the population when they are ticked.
 
 - [TTM nominal GDP](?help=gdp), from the end of 1995: the sum of four quarters of gross domestic product at current prices, not seasonally adjusted, Eurostat's: Kč 8,852 billion in the year to 2026-Q3. The IMF has nothing earlier either.
-- [Aggregate public debt](?help=debt), from the end of 1995: general government consolidated gross debt, the ECB's year ends, then Eurostat's quarters from 2000-Q1: Kč 3,842 billion in 2026-Q2, 44 % of GDP.
+- [Aggregate public debt](?help=debt), from the end of 1995: general government consolidated gross debt, the ECB's year ends, then Eurostat's quarters from 2000-Q1: Kč 3,842 billion in 2026-Q2, 44 % of GDP. At market value too, the BIS's, from 1998-Q4, when ticked under Aggregate debts.
 - [TTM interest outlays](?help=interest), from 1995: general government's, Eurostat's: Kč 116.5 billion in the year to 2026-Q2, 1.3 % of GDP.
 - [Debt and interest by level](?help=levels): central or local government instead of the total, the debt by the quarter from 2000, the interest by the year from 1995. Czechia has no state level.
 - [Balance of payments](?help=payments), from 1993: Eurostat's, not seasonally adjusted: the current account's credits and debits, or exports and imports of goods and services. The four-quarter sums begin at the end of 1993.
@@ -43,7 +43,7 @@ At the start it draws the 10-year bond yield, the policy rate, the mortgage rate
 
 ## Its own controls
 
-Under Czechia's chart in the window, and under "Czechia only" on the page, are the controls that set its chart alone: its yields, the policy rates and mortgage terms it draws, its levels of government, and the [limits of its axes](?help=limits): Min and Max on the left, Top and Bottom on the right, in Kč unless another currency is named by its code (USD200b). On the command line each is written after Czechia's prefix, `--cz:` or `--cze:`, as in `--cz:max:8`.
+Under Czechia's chart in the window, and under "Czechia only" on the page, are the controls that set its chart alone: its yields, the policy rates and mortgage terms it draws, its debt at face value or market value or both under Aggregate debts, its levels of government, and the [limits of its axes](?help=limits): Min and Max on the left, Top and Bottom on the right, in Kč unless another currency is named by its code (USD200b). On the command line each is written after Czechia's prefix, `--cz:` or `--cze:`, as in `--cz:max:8`.
 
 ## The other nations
 

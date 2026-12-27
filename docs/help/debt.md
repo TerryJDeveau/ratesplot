@@ -167,25 +167,31 @@ What central and local government and the social security funds owe, at each yea
 
 ## Poland
 
-What central and local government and the social security funds owe, consolidated and at nominal value, in złotys: zł 2,598 billion in 2026-Q2, 64 % of GDP, the highest it has been; 35 % at its lowest (2001-Q2).
+Face value, ticked at the start, is what central and local government and the social security funds owe, consolidated, at the amount to be repaid. Market value is the same debt with its bonds at the day's prices, worked out by the Bank for International Settlements (BIS), so it falls when yields rise. Ticked together, both are drawn. The levels of government are at face value alone, and the comparison draws either.
 
+- **Face value**, in złotys: zł 2,598 billion in 2026-Q2, 64 % of GDP, the highest it has been; 35 % at its lowest (2001-Q2).
 - **From 2000-Q1: Eurostat's quarters** ([gov_10q_ggdebt](https://ec.europa.eu/eurostat/databrowser/view/gov_10q_ggdebt/default/table?lang=en)).
 - **1995 to 1999: the ECB's year ends** ([GFS](https://data.ecb.europa.eu/data/datasets/GFS/GFS.A.N.PL.W0.S13.S1.C.L.LE.GD.T._Z.XDC._T.F.V.N._T)), zł 164 billion at the end of 1995. At the year ends both have they are within 0.001 % of each other, so nothing is scaled at the join.
+- **Market value, when ticked under Aggregate debts, from 1998-Q4.** The BIS's, [QPLGAMXDCA](https://fred.stlouisfed.org/series/QPLGAMXDCA) on FRED: zł 2,581.7 billion in 2026-Q2, 0.6 % under the face value; 8.5 % over it at the most (2015-Q1), 9.8 % under at the least (2022-Q3).
 
 ## Czechia
 
-What central and local government and the social security funds owe, consolidated and at nominal value, in koruny: Kč 3,842 billion in 2026-Q2, 44 % of GDP; 45 % at its highest (2013-Q1) and 12 % at its lowest (1996).
+Face value, ticked at the start, is what central and local government and the social security funds owe, consolidated, at the amount to be repaid. Market value is the same debt with its bonds at the day's prices, worked out by the Bank for International Settlements (BIS), so it falls when yields rise. Ticked together, both are drawn. The levels of government are at face value alone, and the comparison draws either.
 
+- **Face value**, in koruny: Kč 3,842 billion in 2026-Q2, 44 % of GDP; 45 % at its highest (2013-Q1) and 12 % at its lowest (1996).
 - **From 2000-Q1: Eurostat's quarters** ([gov_10q_ggdebt](https://ec.europa.eu/eurostat/databrowser/view/gov_10q_ggdebt/default/table?lang=en)).
 - **1995 to 1999: the ECB's year ends** ([GFS](https://data.ecb.europa.eu/data/datasets/GFS/GFS.A.N.CZ.W0.S13.S1.C.L.LE.GD.T._Z.XDC._T.F.V.N._T)), Kč 217 billion at the end of 1995. The two are equal at every year end both have.
+- **Market value, when ticked under Aggregate debts, from 1998-Q4.** The BIS's, [QCZGAMXDCA](https://fred.stlouisfed.org/series/QCZGAMXDCA) on FRED: Kč 3,722.4 billion in 2026-Q2, 3.1 % under the face value; 15.5 % over it at the most (2015-Q1), 11.0 % under at the least (2022-Q2).
 
 ## Hungary
 
-What central and local government and the social security funds owe, at nominal value, in forints, by the quarter from the end of 1969: Ft 67,864 billion in 2026-Q2, 76 % of GDP; about 90 % at its highest (1995-Q1), 52 % at its lowest since 1980 (2001).
+Face value, ticked at the start, is what central and local government and the social security funds owe, at the amount to be repaid. Market value is the same debt with its bonds at the day's prices, worked out by the Bank for International Settlements (BIS), so it falls when yields rise. Ticked together, both are drawn. The levels of government are at face value alone, and the comparison draws either.
 
+- **Face value**, in forints, by the quarter from the end of 1969: Ft 67,864 billion in 2026-Q2, 76 % of GDP; about 90 % at its highest (1995-Q1), 52 % at its lowest since 1980 (2001).
 - **From 1995-Q1: Eurostat's quarters** ([gov_10q_ggdebt](https://ec.europa.eu/eurostat/databrowser/view/gov_10q_ggdebt/default/table?lang=en)).
 - **1969-Q4 to 1994-Q4: the Bank for International Settlements' quarters**, as FRED copies them ([QHUGANXDCA](https://fred.stlouisfed.org/series/QHUGANXDCA)): Ft 70 billion at the end of 1969. Since 1995 the BIS's figures are 0.974 to 1.000 of Eurostat's, and equal to them in 1995, so nothing is scaled at the join.
 - **⚠ A step in 1995-Q1**, from Ft 3,909 billion to 4,395, 12 % in a quarter, where the two sources meet. The BIS's own figures take the same step, so it isn't made by the join. Its reason isn't known.
+- **Market value, when ticked under Aggregate debts, from 1969-Q4.** The BIS's, [QHUGAMXDCA](https://fred.stlouisfed.org/series/QHUGAMXDCA) on FRED: Ft 67,749 billion in 2026-Q2, 0.2 % under the face value; 13.5 % over it at the most (2015-Q1), 12.4 % under at the least (2022-Q3). ⚠ To 1996-Q1 it stands 0.5 to 1.8 % over the face value in every quarter, so it says little of the bonds' prices in those years; it is drawn as the BIS gives it.
 - As a share of GDP it begins in 1980, with GDP; per person in 1995, with the population.
 
 ## Romania
