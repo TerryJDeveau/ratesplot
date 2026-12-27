@@ -266,6 +266,9 @@ EURO_MORTGAGE_SERIES = {
            "var": "M.HU.B.A2C.F.R.A.2250.HUF.N"},
     "ro": {"1-5": "M.RO.B.A2C.I.R.A.2250.RON.N", "var": "M.RO.B.A2C.F.R.A.2250.RON.N"},
 }
+# The first month drawn of a rate whose months before it are scraps, by nation and term: Poland's 1 to 5 years, of so few loans before 2021-05 that it is
+# missing in 144 months of 196 and jumps by up to 4.8 points from one to the next (2.01 % in 2009-04). Its bake has them all.
+EURO_MORTGAGE_FROM = {("pl", "1-5"): pd.Timestamp("2021-05-01")}
 # Norway's (batch 14.3, decision 215): Statistics Norway's table 10748, new loans secured on dwellings to households,
 # by the period the rate is fixed for (``no_data``), each band from 2013-12, none missing; the floating rate (up to 3
 # months) equal to the total within 0.12 point, almost all new lending; over 5 years 0.21 above 3 to 5 on average
@@ -1538,7 +1541,8 @@ def _de_mortgage(term: str) -> pd.Series:
 def _euro_mortgage(country: str, term: str) -> pd.Series:
     """Return one mortgage band's monthly rate of a euro-area nation after Germany, or of Denmark (the ECB's, ``EURO_MORTGAGE_SERIES``), dated by each month's first day, as Germany's are."""
     monthly = ecb_mortgage_series(DE_MORTGAGE_FLOW, EURO_MORTGAGE_SERIES[country][term], DE_MORTGAGE_UNIT, ECB_MORTGAGE_KEYS)
-    return _clean(monthly.set_axis(monthly.index.to_period("M").start_time))
+    values = _clean(monthly.set_axis(monthly.index.to_period("M").start_time))
+    return values.loc[EURO_MORTGAGE_FROM.get((country, term)):]
 
 
 def cdn_mortgage_history() -> pd.Series:

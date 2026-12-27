@@ -289,12 +289,12 @@ MAGYAR_NEMZETI_BANK = InflationTarget(
     ("https://www.mnb.hu/en/monetary-policy/monetary-policy-framework/inflation-targeting",),
 )
 # The National Bank of Romania's, in consumer prices: one for each December, joined by straight lines as Canada's
-# are, then 2.5% from 2013. Read 2026-12-27 on the bank's page, in a browser (a program gets the page without its table). ⚠ Its targets of
-# December 2005 and 2006 were seen in a search's copy of the page alone, and are left out until they are read there.
+# are, then 2.5% from 2013. Read 2026-12-27 on the bank's page, in a browser (a program gets the page without its table); those of December
+# 2005 and 2006 in a search's copy of it, and in the IMF's statement of February 2006 (7.5% for the end of 2005, an objective of 5% then).
 NATIONAL_BANK_OF_ROMANIA = InflationTarget(
     "the National Bank of Romania",
-    (("2007-12-31", 4.0), ("2008-12-31", 3.8), ("2009-12-31", 3.5), ("2010-12-31", 3.5), ("2011-12-31", 3.0), ("2012-12-31", 3.0), ("2013-01-01", 2.5)),
-    ("https://www.bnr.ro/2512-inflation-targets",),
+    (("2005-12-31", 7.5), ("2006-12-31", 5.0), ("2007-12-31", 4.0), ("2008-12-31", 3.8), ("2009-12-31", 3.5), ("2010-12-31", 3.5), ("2011-12-31", 3.0), ("2012-12-31", 3.0), ("2013-01-01", 2.5)),
+    ("https://www.bnr.ro/2512-inflation-targets", "https://www.imf.org/en/News/Articles/2015/09/28/04/52/mcs020606"),
 )
 # Each nation's central bank, by nation key: Germany and the euro area's other nations the ECB's. Denmark's the ECB's
 # too, read for the years to come alone, as the Federal Reserve's is (decision 212): Danmarks Nationalbank sets no
