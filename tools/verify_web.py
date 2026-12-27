@@ -1940,7 +1940,7 @@ def check_batch105(check: Check) -> None:
         "ch": [],
         "se": [],
         "nz": [],
-        "is": ["r10"],
+        "is": [],
     }
     captions = {
         key: [box.label for box in at.checkbox if box.key and box.key.startswith(f"level:{key}:")] for key in NATION_KEYS
