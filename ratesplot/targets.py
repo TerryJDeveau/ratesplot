@@ -264,6 +264,38 @@ ICELAND = InflationTarget(
         "https://www.bis.org/review/r070223b.pdf",
     ),
 )
+# Narodowy Bank Polski's: 2.5% a year in consumer prices since 2004; before it a target for each year's
+# end, set again in mid-year, is left out. Read 2026-12-27 on the bank's page, in a browser (it answers no program). Steps.
+NARODOWY_BANK_POLSKI = InflationTarget(
+    "Narodowy Bank Polski",
+    (("2004-01-01", 2.5),),
+    ("https://nbp.pl/en/monetary-policy/",),
+)
+# The Czech National Bank's, in consumer prices: a band falling in a straight line from 3 to 5% in January 2002 to 2 to 4% in December
+# 2005, drawn at its middle; 3% from 2006, the middle itself; 2% from 2010. Its targets of 1998 to 2001 were of net inflation, another index, and
+# are left out. Read 2026-12-27.
+CZECH_NATIONAL_BANK = InflationTarget(
+    "the Czech National Bank",
+    (("2002-01-01", 4.0), ("2005-12-31", 3.0), ("2009-12-31", 3.0), ("2010-01-01", 2.0)),
+    ("https://www.cnb.cz/en/monetary-policy/inflation-target/history-of-cnbs-inflation-targets/",),
+)
+# The Magyar Nemzeti Bank's, in consumer prices: one for each December from 2001 to 2006, joined by straight lines as Canada's are, then
+# 3% from 2007 (one point either way since 2015), and 2.5% from 1 January 2028, decided in September 2026. ⚠ The one to come is
+# what a yield less later inflation takes the years from 2028 at (``targets_to_come``). Read 2026-12-27.
+MAGYAR_NEMZETI_BANK = InflationTarget(
+    "the Magyar Nemzeti Bank",
+    (("2001-12-31", 7.0), ("2002-12-31", 4.5), ("2003-12-31", 3.5), ("2004-12-31", 3.5), ("2005-12-31", 4.0), ("2006-12-31", 3.5),
+     ("2007-01-01", 3.0), ("2027-12-31", 3.0), ("2028-01-01", 2.5)),
+    ("https://www.mnb.hu/en/monetary-policy/monetary-policy-framework/inflation-targeting",),
+)
+# The National Bank of Romania's, in consumer prices: one for each December, joined by straight lines as Canada's
+# are, then 2.5% from 2013. Read 2026-12-27 on the bank's page, in a browser (a program gets the page without its table). ⚠ Its targets of
+# December 2005 and 2006 were seen in a search's copy of the page alone, and are left out until they are read there.
+NATIONAL_BANK_OF_ROMANIA = InflationTarget(
+    "the National Bank of Romania",
+    (("2007-12-31", 4.0), ("2008-12-31", 3.8), ("2009-12-31", 3.5), ("2010-12-31", 3.5), ("2011-12-31", 3.0), ("2012-12-31", 3.0), ("2013-01-01", 2.5)),
+    ("https://www.bnr.ro/2512-inflation-targets",),
+)
 # Each nation's central bank, by nation key: Germany and the euro area's other nations the ECB's. Denmark's the ECB's
 # too, read for the years to come alone, as the Federal Reserve's is (decision 212): Danmarks Nationalbank sets no
 # inflation target but holds the krone to the euro, which is to bring Denmark the ECB's close to 2%, in its own words
@@ -292,6 +324,10 @@ TARGETS: dict[str, InflationTarget] = {
     "se": RIKSBANK,
     "nz": NEW_ZEALAND,
     "is": ICELAND,
+    "pl": NARODOWY_BANK_POLSKI,
+    "cz": CZECH_NATIONAL_BANK,
+    "hu": MAGYAR_NEMZETI_BANK,
+    "ro": NATIONAL_BANK_OF_ROMANIA,
     "eu": EUROPEAN_CENTRAL_BANK,
 }
 

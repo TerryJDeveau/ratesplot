@@ -64,7 +64,8 @@ de_data           Bundesbank / ECB / Eurostat fetch for Germany's yields and mac
                   ecb_series, also for rates; eurostat_series)
 euro_data         the euro area's nations after Germany (batch 14.3): France, Portugal,
                   Italy, Spain, the Netherlands, Finland and Ireland, and Denmark,
-                  Norway, Sweden and the European Union as one beside them, on Germany's code paths, each one's code in the
+                  Norway, Sweden, Poland, Czechia, Hungary, Romania and the European Union as one
+                  beside them, on Germany's code paths, each one's code in the
                   same queries
                   (EuroNation, EURO_NATIONS, EUROSTAT_NATIONS)
 dk_data           Statistics Denmark's fetch for Denmark's policy and overnight rates
@@ -108,6 +109,9 @@ snb_data          the Swiss National Bank's data portal and rate feed (batch 14.
                   bake alone, where a new edition is out; a drawing reads the daily bake
 se_data           the Riksbank's yields, policy rates and overnight rate for Sweden (batch 14.3): asked
                   by the bake alone; the rest of its chart is euro_data's
+ce_data           Poland's, Czechia's, Hungary's and Romania's own offices (batch 14.3): Hungary's and
+                  Romania's yields and the four overnight rates, asked by the bake alone, and their
+                  policy rates, the BIS's; the rest of their charts is euro_data's
 nz_data           New Zealand's readers (batch 14.3): FRED's series, the IMF's and the BIS's, prices
                   by the quarter, its government's years to 30 June
 is_data           Iceland's readers (batch 14.3): Statistics Iceland's yearly debt, asked by the bake
@@ -154,7 +158,7 @@ hover             the hover read-out (batch 11.2): where each line runs on the p
 refresh           the automatic refresh (batch 11.3): whether each tick draws again
                   (within market hours always, outside them when a quote has
                   changed); the plain matplotlib windows' timer
-plotting         line drawing, draw_country, build_figure (no pyplot), COUNTRIES, run_cdn / run_us / run_uk / run_de / run_fr / run_pt / run_it / run_es / run_nl / run_fi / run_ie / run_dk / run_no / run_kr / run_in / run_cn / run_mx / run_za / run_br / run_ch / run_se / run_nz / run_is / run_eu
+plotting         line drawing, draw_country, build_figure (no pyplot), COUNTRIES, run_cdn / run_us / run_uk / run_de / run_fr / run_pt / run_it / run_es / run_nl / run_fi / run_ie / run_dk / run_no / run_kr / run_in / run_cn / run_mx / run_za / run_br / run_ch / run_se / run_nz / run_is / run_pl / run_cz / run_hu / run_ro / run_eu
 compare           the comparison chart (batch 26, a prototype): one measure, a curve for
                   each nation, drawn by the nations' own drawers; CHARTS, the nations'
                   charts and it, as the front ends draw them (build_chart)

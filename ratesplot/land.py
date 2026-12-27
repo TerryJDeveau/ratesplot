@@ -64,6 +64,8 @@ _UNITED_KINGDOM = 241_930.0
 _CANADA = 8_788_700.0
 _UNITED_STATES = 9_147_420.0
 
+_EUROSTAT_2026 = "Eurostat, reg_area3, land area, 2026"
+
 LAND_AREAS: dict[str, tuple[LandArea, ...]] = {
     "cdn": (
         LandArea("", _CANADA - _NEWFOUNDLAND_AND_LABRADOR, "Canada without Newfoundland and Labrador",
@@ -109,6 +111,10 @@ LAND_AREAS: dict[str, tuple[LandArea, ...]] = {
     "se": (LandArea("", 407_270.0, "Sweden", _FAO),),
     "nz": (LandArea("", 263_310.0, "New Zealand", _FAO),),
     "is": (LandArea("", 100_830.0, "Iceland", _FAO),),
+    "pl": (LandArea("", 307_236.0, "Poland", _EUROSTAT_2026),),
+    "cz": (LandArea("", 77_212.0, "Czechia", _EUROSTAT_2026),),
+    "hu": (LandArea("", 91_248.0, "Hungary", _EUROSTAT_2026),),
+    "ro": (LandArea("", 234_270.0, "Romania", _EUROSTAT_2026),),
     # With France's overseas regions, as its population counts them.
     "eu": (LandArea("", 4_101_431.0, "the European Union's 27 members", "Eurostat, reg_area3, land area, 2024"),),
 }

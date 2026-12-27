@@ -1,0 +1,5 @@
+The figures in this folder are from the Czech National Bank: CZEONIA, a file a year,
+https://www.cnb.cz/en/financial-markets/money-market/czeonia-reference-interest-rate/yearly.html
+Its terms let the information on its site be stored, distributed and reproduced, but texts that name an author:
+https://www.cnb.cz/en/privacy-statement-and-disclaimer/disclaimer-copyright/
+Read 2026-12-27. A figure ratesplot works out from these is its own, not the source's.

@@ -51,6 +51,10 @@ all-items index, not seasonally adjusted, monthly:
 * Norway (batch 14.3, decision 215): as France's, its national index from
   1955-01, the harmonised index from 2000-01;
 * Sweden (batch 14.3): as France's, its national index from 1955-01;
+* Poland and Hungary (batch 14.3): as France's, their national indexes from 1989-01
+  and 1980-01;
+* Czechia and Romania (batch 14.3): the same, their national indexes the BIS's long
+  series, from 1990-01 and 1990-10, FRED's beginning after them or having none;
 * South Korea (batch 14.3, decision 260): the IMF's index, 2020 = 100, from
   1951-08 (``kr_data.fetch_consumer_prices``), unadjusted, as Japan's;
 * India (batch 14.3, decision 264): the IMF's index, 2024 = 100, from 1957-01

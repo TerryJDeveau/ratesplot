@@ -60,7 +60,19 @@ Every rate goes through the U.S. dollar, as FRED quotes them
   OECD's mean of each month from 1957-01, as the mark's are read: the Federal Reserve
   gives no daily rate, and the Bank of Canada none at all).
 
-The eighteen are baked with FRED's other series (``us_data.fred_series``,
+Four are read at the ECB, neither the Federal Reserve nor the Bank of Canada
+giving a rate of them (batch 14.3; ``ECB_CURRENCIES``): the Polish złoty, the Czech
+koruna, the Hungarian forint and the Romanian leu, each as the ECB's daily
+reference rate of the euro in it over that of the euro in U.S. dollars
+(``EXR.D.PLN.EUR.SP00.A`` over ``EXR.D.USD.EUR.SP00.A``), from 1999-01-04 on: the five
+baked, their last two months asked together, one request. Before it the IMF's
+mean of each month in units per U.S. dollar (``IMF.STA,ER``), from its bake alone: the
+złoty and the leu from 1957-01, the forint from 1968-01, the koruna from 1993-01.
+Against the IMF's months from 1999 the ECB's are 0.05 to 0.11 % apart on average, 1.97 at most
+(measured 2026-12-27). ⚠ Each is in the money of today at every date, as the amounts are: 0.0004 złoty
+to the dollar in 1957.
+
+FRED's are baked with its other series (``us_data.fred_series``,
 ``tools/bake_archives.py --only fred``): a drawing asks FRED only for their
 recent part, and nothing for a chart that ended more than a year ago
 (``baked.chart_ending``). Measured 2026-10-23: the daily rates' newest value
@@ -149,7 +161,9 @@ from .baked import read_series
 from .cdn_archive_data import EMBEDDED_CDN_PER_USD_HISTORY
 from .cdn_data import valet_group_download
 from .config import DATE_COLUMN, DEM_PER_EUR, METAL_CODES
+from .de_data import ecb_exchange_rate
 from .http import downloads_of, warn_once
+from .imf_data import IMF_BAKED_SOURCE
 from .metal_quotes import MetalQuote
 from .metals import price_source, prices
 from .uk_archive_data import (
@@ -223,8 +237,16 @@ HELD_TO_THE_EURO = ("DKK",)
 # The currencies read on FRED alone, Valet having no rate of them and nothing to work one out from: the króna (batch 14.3), whose
 # last month holds until the next is out.
 FRED_ALONE = ("ISK",)
+# The currencies read at the ECB (batch 14.3), each one's daily reference rate per euro over the U.S. dollar's, and the IMF's monthly means
+# before them, units per U.S. dollar, by their keys; the last of these months kept. Valet is not asked for them: the ECB's own last day
+# is the last working day.
+ECB_CURRENCIES = ("PLN", "CZK", "HUF", "RON")
+ECB_RATES_READ = {currency: f"D.{currency}.EUR.SP00.A" for currency in (*ECB_CURRENCIES, "USD")}
+IMF_RATES_READ = {currency: f"{nation}.XDC_USD.PA_RT.M" for currency, nation in zip(ECB_CURRENCIES, ("POL", "CZE", "HUN", "ROU"))}
+IMF_RATES_TO = pd.Timestamp("1998-12-31")
 _EURO_PRICE_DAYS = 10
 VALET_FX_LABEL = "Bank of Canada daily exchange rates"
+ECB_FX_LABEL = "ECB daily exchange rates"
 
 # The Canadian dollar's first month, and its gold par with the pound until
 # J562 begins in 1913: $4.86 2/3 per pound.
@@ -289,12 +311,21 @@ def _older(currency: str) -> tuple[_Older, ...]:
     (``RAND_BY_STERLING_FROM``): over the 49 months from 1957-01 to 1961-01
     that both have, the two are 0.61 % apart at most, sterling's market rate
     moving about the parity the OECD's series holds to.
+
+    Those read at the ECB (``ECB_CURRENCIES``): the IMF's months to 1998-12, a
+    data file each, from its bake alone.
     """
     if currency == "ZAR":
         months = read_series(FRED_BAKED_SOURCE, FX_OLDER_ZAR_PER_USD)
         sterling = _Older(RAND_PER_POUND / _listed(EMBEDDED_UK_USD_PER_GBP_HISTORY).loc[RAND_BY_STERLING_FROM:],
                           f"BoE millennium M15 at {RAND_PER_POUND:g} rand per pound")
         return (*(() if months is None else (_Older(months.dropna(), f"FRED {FX_OLDER_ZAR_PER_USD}"),)), sterling)
+    if currency in ECB_CURRENCIES:
+        months = read_series(IMF_BAKED_SOURCE, IMF_RATES_READ[currency])
+        if months is None:
+            return ()
+        months = months.dropna()  # each dated by its last day in the bake, as the IMF's other series are, by its first here
+        return (_Older(months.set_axis(months.index.to_period("M").start_time), f"IMF {IMF_RATES_READ[currency]}"),)
     if currency != "MXN":
         return _older_lists(currency)
     pesos = read_series(_BANXICO, _BANXICO_PESOS_PER_DOLLAR)
@@ -346,8 +377,17 @@ def _latest(series_id: str, on: pd.Timestamp, stopped: pd.Timestamp | None = Non
     return _latest_value(frame.set_index(DATE_COLUMN)[series_id].dropna(), on, f"FRED {series_id}")
 
 
+def _from_ecb(currency: str) -> pd.Series:
+    """One of ``ECB_CURRENCIES``' units per U.S. dollar by the day, oldest first: the ECB's reference rate of the euro in it over that in U.S. dollars, on the days it gives both."""
+    with downloads_of(ECB_FX_LABEL):
+        own, dollars = (ecb_exchange_rate(ECB_RATES_READ[each], each, tuple(ECB_RATES_READ.values())) for each in (currency, "USD"))
+    return (own / dollars).dropna()
+
+
 def _from_fred(currency: str, on: pd.Timestamp) -> Rate | None:
-    """``currency``'s units per U.S. dollar on ``on`` from FRED's rates, or None before they begin."""
+    """``currency``'s units per U.S. dollar on ``on`` from FRED's rates (the ECB's of ``ECB_CURRENCIES``), or None before they begin."""
+    if currency in ECB_CURRENCIES:
+        return _latest_value(_from_ecb(currency), on, f"ECB EXR.{ECB_RATES_READ[currency]} over {ECB_RATES_READ['USD']}")
     if currency == "CAD":
         return _latest(FX_CAD_PER_USD, on)
     if currency == "GBP":
@@ -419,7 +459,7 @@ def _valet_after(currency: str, last: pd.Timestamp) -> pd.Series:
     euros (``_per_euro``). Empty where Valet has no day after ``last`` yet, or fails:
     FRED's rates are then used alone, with a warning once a drawing.
     """
-    if currency in FRED_ALONE:
+    if currency in FRED_ALONE or currency in ECB_CURRENCIES:
         return pd.Series(dtype=float, index=pd.DatetimeIndex([]))
     if currency in HELD_TO_THE_EURO:
         euro = _valet_after("EUR", last)
@@ -440,8 +480,10 @@ def _valet_after(currency: str, last: pd.Timestamp) -> pd.Series:
 
 def _after_fred(currency: str, on: pd.Timestamp) -> Rate | None:
     """``currency``'s units per U.S. dollar on ``on`` from Valet, where ``on`` is past FRED's last day and Valet has a day after it by then; else None (batch 51.1)."""
+    if currency in FRED_ALONE or currency in ECB_CURRENCIES:
+        return None
     last = _fred_last(currency)
-    if on <= last or currency in FRED_ALONE:
+    if on <= last:
         return None
     return _latest_value(_valet_after(currency, last), on, _valet_source(currency))
 
@@ -497,7 +539,9 @@ def fred_ahead_for(currencies: Iterable[str]) -> None:
 
 
 def _from_fred_history(currency: str) -> list[pd.Series]:
-    """``currency``'s units per U.S. dollar from FRED's rates, newest source first, each a date-indexed series of its observations."""
+    """``currency``'s units per U.S. dollar from FRED's rates, newest source first, each a date-indexed series of its observations; from the ECB's those of ``ECB_CURRENCIES``."""
+    if currency in ECB_CURRENCIES:
+        return [_from_ecb(currency)]
 
     def series(series_id: str, stopped: pd.Timestamp | None = None) -> pd.Series:
         frame = fred_series(series_id, revised=False, stopped=stopped)

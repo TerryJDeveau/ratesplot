@@ -50,6 +50,7 @@ import os
 import re
 import time
 from collections.abc import Callable, Iterable, Sequence
+from typing import NamedTuple
 
 import matplotlib.dates as mdates
 import numpy as np
@@ -60,7 +61,8 @@ from matplotlib.text import Text
 
 from .axes import MULTIPLE_SCALE, NOTHING_LEFT, as_plain
 from .br_data import BANKS_GDP_TO
-from .config import BANXICO_NAMED, BR, BR_BANK_NAMED, BR_BANK_NAMED_ALONE, BR_TREASURY_NAMED, CH, CN, CN_LENDING_RATES, COMPARE_KEY, IN, IS, MASTER_SYMBOLS, METAL_NAMES, MX, PAYMENTS_BALANCE_LABELS, PAYMENTS_LABELS, PESO_RATE_ON_FRED_FROM, RIKSBANK_NAMED, SE, SNB_NAMED, STATICE_NAMED, ZA, ZA_TREASURY_NAMED, PlotConfig, compare_kind, nation_by_key, unit_words, with_compared_units
+from .ce_data import AKK_FROM, BNR_YIELDS_FROM, OVERNIGHT_FROM, polonia_named
+from .config import AKK_NAMED, BANXICO_NAMED, BNR_NAMED, BNR_YIELDS_NAMED, BR, BR_BANK_NAMED, BR_BANK_NAMED_ALONE, BR_TREASURY_NAMED, CH, CN, CN_LENDING_RATES, CNB_NAMED, COMPARE_KEY, CZ, HU, IN, IS, MASTER_SYMBOLS, METAL_NAMES, MNB_NAMED, MX, NBP_NAMED, PAYMENTS_BALANCE_LABELS, PAYMENTS_LABELS, PESO_RATE_ON_FRED_FROM, PL, RIKSBANK_NAMED, RO, SE, SNB_NAMED, STATICE_NAMED, ZA, ZA_TREASURY_NAMED, PlotConfig, compare_kind, nation_by_key, unit_words, with_compared_units
 from .version import version_text
 from .za_data import PRIME_ABOVE_POLICY, PRIME_WORKED_OUT_FROM, ZA_TREASURY_FROM
 
@@ -371,6 +373,31 @@ def _is_riksbanks(name: str, axis: str) -> bool:
     return axis == YIELD_AXIS and not name.startswith("Inflation") and "Mortgage" not in name
 
 
+def _is_an_overnight_rate(name: str, axis: str) -> bool:
+    """Whether Poland's, Czechia's, Hungary's or Romania's curve ``name`` on ``axis`` is its overnight rate, its own central bank's (``rates._ce_policy_market``)."""
+    return axis == YIELD_AXIS and name.startswith(("Overnight Rate", "Interbank Rate"))
+
+
+def _is_a_bond_yield(name: str, axis: str) -> bool:
+    """Whether Hungary's or Romania's curve ``name`` on ``axis`` is a yield, one less inflation, or a spread: not a policy, overnight or mortgage rate, nor inflation."""
+    return axis == YIELD_AXIS and not _is_an_overnight_rate(name, axis) and not name.startswith("Inflation") and "Mortgage" not in name and "Policy Rate" not in name
+
+
+class _Source(NamedTuple):
+    """One of the sources a data file names (``_ACKNOWLEDGED``)."""
+
+    key: str  # the nation the figures are of
+    words: str
+    is_its: Callable[[str, str], bool]  # whether a curve of the nation's chart, by its name and axis, is theirs
+    measures: frozenset[str]  # the comparison's measures that are, by kind ("yield") or name ("interest")
+    first: pd.Timestamp | None = None  # the first day of their figures and the last, where another's stand before or after them
+    last: pd.Timestamp | None = None
+
+    def drawn_in(self, config: PlotConfig) -> bool:
+        """Whether a chart of ``config`` reaches any day of theirs."""
+        return (self.first is None or self.first <= config.end) and (self.last is None or config.start <= self.last)
+
+
 # The sources a data file names in its second row where it holds their figures: the nation they are of, their words, whether a
 # curve of the nation's chart (its name and axis) is theirs, and the comparison's measures that are, by kind ("yield") or
 # name ("interest"). The Reserve Bank of India's terms let its figures be reproduced with acknowledgement (decision 264,
@@ -381,8 +408,9 @@ def _is_riksbanks(name: str, axis: str) -> bool:
 # (batch 14.3), the central bank's debt and GDP by its leave to reproduce its site, the source named. The Swiss National Bank's
 # figures may be used for non-commercial purposes, the source named (batch 14.3, ``snb_data``); the Riksbank's freely, the source
 # named, SWESTR's conditions stated (batch 14.3, ``se_data``, beside its files); Statistics Iceland's under CC BY 4.0, a sum of its
-# figures said to be one (batch 14.3, ``is_data``).
-_ACKNOWLEDGED: tuple[tuple[str, str, Callable[[str, str], bool], frozenset[str]], ...] = (
+# figures said to be one (batch 14.3, ``is_data``). Poland's, Czechia's, Hungary's and Romania's own offices let their figures be used if they
+# are named (batch 14.3, ``ce_data``), Narodowy Bank Polski with the day its figures are as at, and Romania's yields said to be midpoints.
+_ACKNOWLEDGED = tuple(_Source(*source) for source in (
     (IN.key, "the Reserve Bank of India, as it published them", _is_reserve_bank_of_indias,
      frozenset({"yield", "spread", "policy", "mortgage", "interest"})),
     (CN.key, "China's Ministry of Finance", _is_chinas_ministrys, frozenset({"yield", "spread", "debt", "interest"})),
@@ -399,7 +427,15 @@ _ACKNOWLEDGED: tuple[tuple[str, str, Callable[[str, str], bool], frozenset[str]]
     (CH.key, f"the {SNB_NAMED}", _is_swiss_national_banks, frozenset({"yield", "spread", "policy", "mortgage", "current", "trade"})),
     (SE.key, f"{RIKSBANK_NAMED}", _is_riksbanks, frozenset({"yield", "spread", "policy"})),
     (IS.key, f"{STATICE_NAMED}, whose figures of securities and loans are added up", lambda name, _axis: "Debt" in name, frozenset({"debt"})),
-)
+    # From each one's first day, the months before it being Eurostat's; the Magyar Nemzeti Bank's yields are those of the month ends before the ÁKK's days.
+    (PL.key, NBP_NAMED, _is_an_overnight_rate, frozenset(), OVERNIGHT_FROM[PL.key]),
+    (CZ.key, f"the {CNB_NAMED}", _is_an_overnight_rate, frozenset(), OVERNIGHT_FROM[CZ.key]),
+    (HU.key, f"the {AKK_NAMED}", _is_a_bond_yield, frozenset({"yield", "spread"}), AKK_FROM),
+    (HU.key, f"the {MNB_NAMED}", _is_a_bond_yield, frozenset({"yield", "spread"}), None, AKK_FROM - pd.Timedelta(days=1)),
+    (HU.key, f"the {MNB_NAMED}", _is_an_overnight_rate, frozenset(), OVERNIGHT_FROM[HU.key]),
+    (RO.key, f"the {BNR_YIELDS_NAMED} (each yield the midpoint of their bid and ask)", _is_a_bond_yield, frozenset({"yield", "spread"}), BNR_YIELDS_FROM),
+    (RO.key, f"the {BNR_NAMED}", _is_an_overnight_rate, frozenset(), OVERNIGHT_FROM[RO.key]),
+))
 
 
 # An exchange rate's curve that is of the peso ("MXN per USD", "CAD per MXN").
@@ -414,10 +450,11 @@ def _acknowledged(curves: Iterable[tuple[str, str]], config: PlotConfig, nation_
     curves = list(curves)
     if nation_key == COMPARE_KEY:
         kinds = {config.compare_measure, compare_kind(config.compare_measure)}
-        found = [(key, words) for key, words, _is_its, measures in _ACKNOWLEDGED
-                 if kinds & measures and any(name.startswith(nation_by_key(key).name) for name, _axis in curves)]
+        sources = [source for source in _ACKNOWLEDGED
+                   if kinds & source.measures and any(name.startswith(nation_by_key(source.key).name) for name, _axis in curves)]
     else:
-        found = [(key, words) for key, words, is_its, _measures in _ACKNOWLEDGED if key == nation_key and any(is_its(name, axis) for name, axis in curves)]
+        sources = [source for source in _ACKNOWLEDGED if source.key == nation_key and any(source.is_its(name, axis) for name, axis in curves)]
+    found = list(dict.fromkeys((source.key, polonia_named() if source.words == NBP_NAMED else source.words) for source in sources if source.drawn_in(config)))
     # South Africa's interest is its National Treasury's from 2024-07 alone (batch 14.3).
     if config.end < ZA_TREASURY_FROM and (ZA.key, ZA_TREASURY_NAMED) in found:
         found.remove((ZA.key, ZA_TREASURY_NAMED))

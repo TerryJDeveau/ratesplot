@@ -1,0 +1,4 @@
+The figures in this folder are from Hungary's Government Debt Management Agency (Államadósság Kezelő Központ, ÁKK): its benchmark yields,
+https://documents.akk.hu/history/BENCHMARK_2021.xlsx (2002 to 2021) and https://documents.akk.hu/history/BENCHMARK.xlsx (2022 on), the column Yield.
+Its terms forbid only a use that does not name the source: https://www.akk.hu/hu/jogi-nyilatkozatok
+Read 2026-12-27. A figure ratesplot works out from these is its own, not the source's.

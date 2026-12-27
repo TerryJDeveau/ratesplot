@@ -46,6 +46,7 @@ from .config import (
     SNB_SESSION,
     RIKSBANK_SESSION,
     STATICE_SESSION,
+    CE_SESSION,
     BUNDESBANK_DATA_URL,
     DK_SESSION,
     JP_SESSION,
@@ -2104,6 +2105,11 @@ def statice_post(url: str, payload: object, *, timeout: int = HTTP_TIMEOUT_SECON
             raise SourceRefused(f"Statistics Iceland refused the request ({response.status_code})")
         response.raise_for_status()
     return response
+
+
+def ce_get(url: str, whose: str, *, timeout: int = HTTP_TIMEOUT_SECONDS) -> requests.Response:
+    """GET a file of one of Poland's, Czechia's, Hungary's and Romania's own offices, ``whose`` its name, for the bake alone (``ce_data``, which says why no drawing asks; ``_get_for_the_bake``)."""
+    return _get_for_the_bake(CE_SESSION, whose, url, timeout)
 
 
 def ssb_post(url: str, payload: object, *, timeout: int = HTTP_TIMEOUT_SECONDS) -> requests.Response:

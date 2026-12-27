@@ -361,6 +361,9 @@ EUROSTAT_QUERIES = {
     # step where the OECD's begins (13.78, 13.77 at 1991-03). Its one measure sits in ``int_rt`` (MCBY), there being
     # no unit dimension (``EUROSTAT_UNIT_DIMENSIONS``). Finland's whole 10-year too (decision 210).
     "irt_lt_mcby_m": ({"geo": "DE"}, "MCBY"),
+    # The money market's rates, monthly averages, in percent (batch 14.3): of its five terms the day-to-day rate, before Poland's, Czechia's,
+    # Hungary's and Romania's own overnight rates begin (``ce_data.overnight_rates``). Its measure sits in ``int_rt`` too.
+    "irt_st_m": ({"geo": "DE", "int_rt": "IRT_DTD"}, "IRT_DTD"),
     # The European Union's balance of payments with the world outside it (batch 14.3): a table of its own, without the trade among
     # its members, in euros alone; it holds years beside the quarters and an adjusted copy beside the unadjusted, so both are asked
     # for (measured 2026-12-26: left out, an answer holds sixteen sectors too).
@@ -370,7 +373,7 @@ EUROSTAT_QUERIES = {
         "MIO_EUR",
     ),
 }
-_EUROSTAT_MULTIPLIER = {"MIO_NAC": MILLION, "CP_MNAC": MILLION, "MIO_EUR": MILLION, "CP_MEUR": MILLION, "THS_PER": THOUSAND, "NR": 1, "I25": 1, "MCBY": 1}
+_EUROSTAT_MULTIPLIER = {"MIO_NAC": MILLION, "CP_MNAC": MILLION, "MIO_EUR": MILLION, "CP_MEUR": MILLION, "THS_PER": THOUSAND, "NR": 1, "I25": 1, "MCBY": 1, "IRT_DTD": 1}
 # The European Union as Eurostat codes it, today's 27 members at every date (batch 14.3, ``euro_data.EUROPEAN_UNION``), and the units
 # its amounts are asked in: it has no national currency, its members' amounts in theirs being converted at each period's rate.
 EUROPEAN_UNION_GEO = "EU27_2020"
@@ -388,13 +391,13 @@ def eurostat_query(dataset: str, geo: str = "DE") -> tuple[dict[str, str | tuple
 
 
 # The dimension holding a dataset's unit where it is not ``unit`` (``parse_jsonstat``).
-EUROSTAT_UNIT_DIMENSIONS = {"bop_c6_q": "currency", "bop_c6_m": "currency", "bop_eu6_q": "currency", "irt_lt_mcby_m": "int_rt"}
+EUROSTAT_UNIT_DIMENSIONS = {"bop_c6_q": "currency", "bop_c6_m": "currency", "bop_eu6_q": "currency", "irt_lt_mcby_m": "int_rt", "irt_st_m": "int_rt"}
 # Each dataset's frequency (its one ``freq`` category), measured 2026-10-22;
 # an answer of another raises (``eurostat_download``), since how
 # ``sinceTimePeriod`` is written depends on it (``_eurostat_since``).
 _EUROSTAT_FREQUENCIES = {
     "gov_10q_ggdebt": "Q", "gov_10q_ggnfa": "Q", "gov_10dd_edpt1": "A", "namq_10_gdp": "Q", "namq_10_pe": "Q", "demo_pjan": "A",
-    "prc_hicp_minr": "M", "gov_10a_main": "A", "bop_c6_q": "Q", "bop_c6_m": "M", "bop_eu6_q": "Q", "irt_lt_mcby_m": "M",
+    "prc_hicp_minr": "M", "gov_10a_main": "A", "bop_c6_q": "Q", "bop_c6_m": "M", "bop_eu6_q": "Q", "irt_lt_mcby_m": "M", "irt_st_m": "M",
 }
 # Levels of government (--debt:LETTERS): Eurostat's subsectors of each.
 # "n" is the Länder and local government together.
@@ -438,15 +441,15 @@ EURO_EUROSTAT_SERIES_READ: dict[str, tuple[dict[str, str], ...]] = {
     "bop_c6_m": _EURO_PAYMENTS_READ,
 }
 # The euro-area nations' codes (``euro_data.EURO_NATIONS``' ``geo``, in its order), and with them those of the nations
-# beside the euro area read the same way (``euro_data.EUROSTAT_NATIONS``: Denmark, decision 212; Norway, 215; Sweden, 14.3), and the
-# European Union's.
+# beside the euro area read the same way (``euro_data.EUROSTAT_NATIONS``: Denmark, decision 212; Norway, 215; Sweden, Poland, Czechia, Hungary
+# and Romania, 14.3), and the European Union's.
 EURO_GEOS = ("FR", "PT", "IT", "ES", "NL", "FI", "IE")
-EUROSTAT_GEOS = (*EURO_GEOS, "DK", "NO", "SE", EUROPEAN_UNION_GEO)
+EUROSTAT_GEOS = (*EURO_GEOS, "DK", "NO", "SE", "PL", "CZ", "HU", "RO", EUROPEAN_UNION_GEO)
 # The euro nations whose 10-year reads Eurostat's convergence-criterion yield: before the OECD's begins (decision 178:
 # Italy's; ``euro_data.EuroNation.yield_history_from``), or alone (decisions 210 and 212: Finland's and Denmark's,
-# and the European Union's, its members' average; ``convergence_yield``),
+# Poland's and Czechia's, and the European Union's, its members' average; ``convergence_yield``), or before its days begin (Romania's),
 # checked alike by ``tools/check_baked.py``; and the one series read for it, baked as the others are.
-EURO_CONVERGENCE_YIELD_GEOS = ("IT", "FI", "DK", EUROPEAN_UNION_GEO)
+EURO_CONVERGENCE_YIELD_GEOS = ("IT", "FI", "DK", "PL", "CZ", "RO", EUROPEAN_UNION_GEO)
 EURO_CONVERGENCE_YIELD_READ: dict[str, tuple[dict[str, str], ...]] = {"irt_lt_mcby_m": ({},)}
 # The euro nations with a state level (S1312: Spain's autonomous communities, decision 180; the European Union's four nations that have one), whose debt by quarter and
 # interest by year are read beside the two levels every one has (``euro_data.EuroNation.level_sectors``' "p" and "n",
@@ -466,20 +469,27 @@ EURO_STATE_LEVEL_READ: dict[str, tuple[dict[str, str], ...]] = {
 EURO_MONTHS_MISSING = {"ES": ("GS",), "NL": ("CA", "GS"), "IE": ("CA", "GS"), "NO": ("CA", "GS"), "SE": ("CA", "GS"),
                        EUROPEAN_UNION_GEO: ("CA", "GS")}
 # The nations whose levels' interest is read by the quarter, not from the yearly accounts: Sweden's quarters have it from 1995-Q1
-# and add up to the years exactly (measured 2026-12-26; ``euro_data.EuroNation.levels_by_quarter``, checked alike).
-EURO_LEVELS_BY_QUARTER_GEOS = ("SE",)
+# and add up to the years exactly (measured 2026-12-26; ``euro_data.EuroNation.levels_by_quarter``, checked alike), and Romania's.
+EURO_LEVELS_BY_QUARTER_GEOS = ("SE", "RO")
 # Those whose general government's interest is drawn by the year before Eurostat's quarters begin (``euro_data.EuroNation.years_before_quarters``,
-# checked alike): the European Union's, 1995 to 2001, its quarters since adding up to the years within 0.04 % (measured 2026-12-26).
-EURO_YEARS_BEFORE_QUARTERS_GEOS = (EUROPEAN_UNION_GEO,)
+# checked alike): the European Union's, 1995 to 2001, its quarters since adding up to the years within 0.04 % (measured 2026-12-26);
+# Poland's, Czechia's and Hungary's, 1995 to 1998.
+EURO_YEARS_BEFORE_QUARTERS_GEOS = ("PL", "CZ", "HU", EUROPEAN_UNION_GEO)
+# The nations whose overnight rate before their own banks' days is Eurostat's monthly average of the day-to-day rate, drawn from its bake
+# alone (``ce_data.overnight_rates``), and the one series read for it.
+EURO_OVERNIGHT_GEOS = ("PL", "CZ", "HU", "RO")
+EURO_OVERNIGHT_READ: dict[str, tuple[dict[str, str], ...]] = {"irt_st_m": ({},)}
 
 
 def _euro_series_read(geo: str) -> dict[str, tuple[dict[str, str], ...]]:
-    """A euro nation's Eurostat series read: ``EURO_EUROSTAT_SERIES_READ`` with its state level, its convergence yield, its levels' interest by the quarter, and without its months missing."""
+    """A euro nation's Eurostat series read: ``EURO_EUROSTAT_SERIES_READ`` with its state level, its convergence yield, its day-to-day rate, its levels' interest by the quarter, and without its months missing."""
     read = dict(EURO_EUROSTAT_SERIES_READ)
     if geo in EURO_STATE_LEVEL_GEOS:
         read |= {dataset: read[dataset] + extra for dataset, extra in EURO_STATE_LEVEL_READ.items()}
     if geo in EURO_CONVERGENCE_YIELD_GEOS:
         read |= EURO_CONVERGENCE_YIELD_READ
+    if geo in EURO_OVERNIGHT_GEOS:
+        read |= EURO_OVERNIGHT_READ
     if geo in EURO_LEVELS_BY_QUARTER_GEOS:
         read["gov_10q_ggnfa"] += read.pop("gov_10a_main")
     missing = EURO_MONTHS_MISSING.get(geo, ())

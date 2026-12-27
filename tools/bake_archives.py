@@ -92,6 +92,9 @@ the BEGIN/END markers of
   three requests eight seconds apart.
 * ``ratesplot/data/riksbank/``: the Riksbank's yields, policy rates and SWESTR (batch 14.3): ``--only riksbank``
   asks for each one's last two weeks, nine requests thirteen seconds apart.
+* ``ratesplot/data/nbp/``, ``cnb/``, ``akk/``, ``mnb/`` and ``bnr/``: Poland's, Czechia's, Hungary's and
+  Romania's own offices' overnight rates and yields (batch 14.3): ``--only nbp`` and so on, a request
+  each (the BNR's two, the CNB's two in January); with a folder's files gone, all their years.
 
 Nothing is written for a country's archive module unless every one of its
 sources is extracted and the new module compiles.
@@ -130,6 +133,11 @@ from ratesplot.bake import (  # noqa: E402
     bake_tesouro_history,
     bake_snb_history,
     bake_riksbank_history,
+    bake_nbp_history,
+    bake_cnb_history,
+    bake_akk_history,
+    bake_mnb_history,
+    bake_bnr_history,
     bake_statice_history,
     bake_rba_history,
     bake_rbahist_history,
@@ -194,6 +202,11 @@ BAKES = {
     "tesouro": bake_tesouro_history,
     "snb": bake_snb_history,
     "riksbank": bake_riksbank_history,
+    "nbp": bake_nbp_history,
+    "cnb": bake_cnb_history,
+    "akk": bake_akk_history,
+    "mnb": bake_mnb_history,
+    "bnr": bake_bnr_history,
     "statice": bake_statice_history,
     "rba": bake_rba_history,
     "rbahist": bake_rbahist_history,
