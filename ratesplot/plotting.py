@@ -523,7 +523,7 @@ def _draw_yield_pieces(
     """
     target, firsts = yields.attrs.get(YEARS_TO_COME_ATTR, (None, {}))
     first_to_come = firsts.get(column)
-    label = yield_label(column)
+    label = yield_label(column, nation_key)
     legend_line: Line2D | None = None
     for values, form in pieces:
         parts = [(values, False)] if first_to_come is None else _apart_to_come(values, first_to_come, steps=bool(form))
@@ -535,7 +535,8 @@ def _draw_yield_pieces(
                 style |= {"color": legend_line.get_color()}
             (line,) = ax.plot(part.index, part.to_numpy(), label=label if legend_line is None else "_nolegend_", **style)
             mark_series(line, label, YIELD_AXIS)
-            mark_reading(line, partial(_years_to_come_reading, target=target) if to_come else format_yield, quoted=True)
+            area = nation_by_key(nation_key).rates_area
+            mark_reading(line, partial(_years_to_come_reading, target=target, area=area) if to_come else format_yield, quoted=True)
             if to_come:
                 setattr(line, _YEARS_TO_COME_ATTR, target)
             legend_line = legend_line or line
@@ -555,9 +556,10 @@ def _apart_to_come(values: pd.Series, first: pd.Timestamp, *, steps: bool) -> li
     return [(before, False), (after, True)]
 
 
-def _years_to_come_reading(value: float, *, target: float) -> str:
-    """How the read-out writes a yield less later inflation where some of its term's years are still to come: "1.78% (years to come at 2%)"."""
-    return f"{format_yield(value)} (years to come at {target:g}%)"
+def _years_to_come_reading(value: float, *, target: float, area: str = "") -> str:
+    """How the read-out writes a yield less later inflation where some of its term's years are still to come: "1.78% (years to come at 2%)", or "(years to come at the euro area's 2%)" where the target is an ``area``'s (``Nation.rates_area``)."""
+    whose = f"the {area}'s " if area else ""
+    return f"{format_yield(value)} (years to come at {whose}{target:g}%)"
 
 
 def _broken_at_gaps(series: pd.Series) -> pd.Series:
@@ -994,8 +996,8 @@ def _end_label_format(curve: RateCurve, config: PlotConfig) -> ValueFormatter:
     return format_yield
 
 
-def yield_axis_legend(yield_lines: list[Line2D], rate_lines: list[tuple[Line2D, RateCurve]]) -> list[Line2D]:
-    """Return the yield axis's legend entries: the mortgages, the yields longest term first, the policy rate, inflation, the spreads.
+def yield_axis_legend(yield_lines: list[Line2D], rate_lines: list[tuple[Line2D, RateCurve]], key: str) -> list[Line2D]:
+    """Return the yield axis's legend entries on nation ``key``'s chart: the mortgages, the yields longest term first, the policy rate, inflation, the spreads.
 
     Batch 17.2 (Terry, 2026-10-15): the longer terms higher in the legend,
     "sorting downward to the shorter terms. Most of the time, this would echo
@@ -1014,7 +1016,7 @@ def yield_axis_legend(yield_lines: list[Line2D], rate_lines: list[tuple[Line2D, 
     terms = (
         *reversed(NOMINAL_YIELD_TERMS), *reversed(REAL_YIELD_TERMS), *reversed(LESS_TARGET_TERMS), *reversed(LESS_LATER_TERMS)
     )
-    longest_first = {yield_label(YIELD_TERMS[term]): rank for rank, term in enumerate(terms)}
+    longest_first = {yield_label(YIELD_TERMS[term], key): rank for rank, term in enumerate(terms)}
     yields = sorted(yield_lines, key=lambda line: longest_first.get(line.get_label(), len(longest_first)))
 
     def place(item: tuple[Line2D, RateCurve]) -> tuple[int, int]:
@@ -1312,14 +1314,14 @@ def draw_country(
     if shading:
         pair = [line for line, key in zip(macro_lines, macro_keys_drawn) if key in _PAYMENTS_STYLES]
         _add_shading_entries(legend_macro, pair, shading, PAYMENTS_SHADING_LABELS[config.payments_items[0]], config.setting("payments-strength"))
-    legend_yield = yield_axis_legend(yield_lines, rate_lines) + [line for line in right_lines if line.axes is ax_yield]
+    legend_yield = yield_axis_legend(yield_lines, rate_lines, metadata.key) + [line for line in right_lines if line.axes is ax_yield]
     if any(axis.multiples for axis in extra_axes):
         _note_axes([*legend_yield, *legend_macro], ax_yield, ax_macro, outer_axes)
     # A yield less later inflation whose term's years are not all over (batch 51.6): one entry says what the finer dots are.
     taken_at = [getattr(line, _YEARS_TO_COME_ATTR) for line in ax_yield.get_lines() if hasattr(line, _YEARS_TO_COME_ATTR)]
     if taken_at:
         legend_yield.append(Line2D([], [], color=PROJECTION_KEY_COLOR, linewidth=YIELD_LINE_STYLE["linewidth"] * config.line_scale,
-                                   label=years_to_come_label(taken_at[0]), **YEARS_TO_COME_STYLE))
+                                   label=years_to_come_label(taken_at[0], nation_by_key(metadata.key).rates_area), **YEARS_TO_COME_STYLE))
     # The title names only what is on the chart, and the subtitle only the
     # dates it covers; the legend keeps yields and macro curves as separate
     # column groups. In the title the spreads come straight after the yields
@@ -2944,7 +2946,7 @@ def curve_first_dates(
     if config.yield_columns and not yields.empty:
         dates = pd.DatetimeIndex(yields[DATE_COLUMN] if DATE_COLUMN in yields.columns else yields.index)
         for column in config.yield_columns:
-            note(yields, dates, column, yield_label(column))
+            note(yields, dates, column, yield_label(column, metadata.key))
     if not macro.empty:
         dates = pd.DatetimeIndex(macro[DATE_COLUMN])
         for _key, enabled, column, label in metadata.macro_specs(config):
@@ -3084,7 +3086,7 @@ def resolve_start(config: PlotConfig, *, front: str | None = None) -> PlotConfig
     # Nor do the made-up real rates, which begin at their bank's first target (batch 51.4 (b)) or at their nation's
     # index (51.6); the message names which were passed over.
     exempt = {
-        kind: {yield_label(YIELD_TERMS[term]) for term in terms}
+        kind: {yield_label(YIELD_TERMS[term], country.key) for country in chosen for term in terms}
         for kind, terms in (
             ("the real yields", REAL_YIELD_TERMS),
             ("the yields less the target", LESS_TARGET_TERMS),

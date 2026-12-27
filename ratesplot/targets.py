@@ -37,6 +37,7 @@ from .config import (
     YIELD_TERMS,
     PlotConfig,
     nation_by_key,
+    yield_label,
 )
 from .de_data import YIELD_HISTORY_ATTR
 from .later_inflation import first_to_come, yearly_rise_after
@@ -267,7 +268,11 @@ ICELAND = InflationTarget(
 # inflation target but holds the krone to the euro, which is to bring Denmark the ECB's close to 2%, in its own words
 # (https://www.nationalbanken.dk/en/what-we-do/stable-prices-monetary-policy-and-the-danish-economy/
 # learn-about-inflation-interest-rates-and-the-fixed-exchange-rate-policy, read 2026-12-10); no Danish yield less the
-# target is drawn.
+# target is drawn. The European Union's the ECB's as well (Terry, 2026-12-27: "add the 10-year yield less the ECB's 2%
+# inflation target", "extend the later inflation line too, like the euro countries"), though it is the euro area's, 21 of
+# the 27: its curves' names say so (``Nation.rates_area``). Of the other six, Denmark's bank has no target and the five others
+# have their own (the ECB's Convergence Report, June 2026,
+# https://www.ecb.europa.eu/press/other-publications/convergence/html/ecb.cr202606~30e75ae1c2.en.html, read 2026-12-27).
 TARGETS: dict[str, InflationTarget] = {
     "cdn": BANK_OF_CANADA,
     "us": FEDERAL_RESERVE,
@@ -286,6 +291,7 @@ TARGETS: dict[str, InflationTarget] = {
     "se": RIKSBANK,
     "nz": NEW_ZEALAND,
     "is": ICELAND,
+    "eu": EUROPEAN_CENTRAL_BANK,
 }
 
 
@@ -330,8 +336,6 @@ def why_not_offered(key: str, term: str, compared: bool = False) -> str:
     if term in LESS_TARGET_TERMS and f"r{years}" in nation.yield_terms and not compared:
         return f"it has the market's {years}-year real yield (r{years})"
     if term in LESS_TARGET_TERMS and MADE_UP_NOMINAL[term] in nation.yield_terms:
-        if not nation.policy_terms:  # the European Union (batch 14.3)
-            return "it has no central bank of its own, the ECB's target being the euro area's"
         return "its central bank sets no inflation target of its own"
     if MADE_UP_NOMINAL[term] in nation.yield_terms:  # China's i30, with no target to take the years to come at
         return f"no {years}-year term is over since its yields begin"
@@ -445,5 +449,5 @@ def first_days(key: str, config: PlotConfig, inputs: dict[str, pd.Timestamp]) ->
             continue
         nominal = f"{YIELD_TERMS[MADE_UP_NOMINAL[term]]} Yield"
         begins = [first for name, first in inputs.items() if name == nominal or name.startswith(f"{nominal} ")]
-        firsts[f"{YIELD_TERMS[term]} ({what})"] = max(since, min(begins, default=since))
+        firsts[f"{yield_label(YIELD_TERMS[term], key)} ({what})"] = max(since, min(begins, default=since))
     return firsts

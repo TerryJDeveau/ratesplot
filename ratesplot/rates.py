@@ -975,6 +975,25 @@ def euro_policy_target() -> RateCurve | None:
                      parts=parts)
 
 
+def of_its_area(key: str, curve: RateCurve | None) -> RateCurve | None:
+    """Return ``curve``, a rate of the area nation ``key``'s rates are of (``Nation.rates_area``), named so: "ECB Main Refinancing Rate (euro area)", in the chart's title "Euro Area Policy Rate"."""
+    if curve is None:
+        return None
+    area = nation_by_key(key).rates_area
+    named_in = f"{{}} ({area})"
+    return replace(curve, label=named_in.format(curve.label), named_in=named_in.format(curve.named_in), title=f"{area.title()} {curve.title}")
+
+
+def eu_policy_target() -> RateCurve | None:
+    """Return the policy rate the European Union's chart draws (Terry, 2026-12-27): the ECB's main refinancing rate, as a euro nation's (``euro_policy_target``), named as the euro area's, nobody setting one for the 27."""
+    return of_its_area("eu", euro_policy_target())
+
+
+def eu_policy_market(style: dict = POLICY_RATE_STYLE) -> RateCurve | None:
+    """Return the overnight rate the European Union's chart draws (Terry, 2026-12-27): EONIA, then €STR, as a euro nation's (``de_policy_market``), named as the euro area's."""
+    return of_its_area("eu", de_policy_market(style))
+
+
 def _jp_call_rate(style: dict, key: str, named_in: str) -> RateCurve | None:
     """Japan's call rate as one curve (batch 14.3, decision 188 (3); ``jp_data.call_rate``): the collateralized monthly averages from 1960-01, the uncollateralized ones from 1985-07, the daily rate from 1998-01-05; None, with a warning, if the Bank fails with nothing baked.
 
@@ -1806,7 +1825,7 @@ def with_followed(
 
 # Each nation's policy terms (batch 9.1).
 # The euro area's nations after Germany (batch 14.3): the ECB's main refinancing rate, and the euro area's market
-# rate, as Germany's.
+# rate, as Germany's; the European Union's the same two, named as the euro area's.
 # Each asked of its source at every drawing, never answered by a young copy kept on disk (batch 54.8 (b), safeguard 1:
 # a rate decision shown as soon as it is published), as the banks' announcements are (``_releases``).
 _POLICY_TARGETS = {key: asked_fresh()(target) for key, target in {
@@ -1814,14 +1833,14 @@ _POLICY_TARGETS = {key: asked_fresh()(target) for key, target in {
     **dict.fromkeys(EURO_NATION_KEYS, euro_policy_target), "jp": jp_policy_target, "au": au_policy_target,
     "dk": dk_policy_target, "no": no_policy_target, "kr": kr_policy_target, "in": in_policy_target, "cn": cn_policy_target,
     "mx": mx_policy_target, "za": za_policy_target, "br": br_policy_target, "ch": ch_policy_target, "se": se_policy_target,
-    "nz": nz_policy_target, "is": is_policy_target,
+    "nz": nz_policy_target, "is": is_policy_target, "eu": eu_policy_target,
 }.items()}
 _POLICY_MARKETS = {key: asked_fresh()(market) for key, market in {
     "us": us_policy_market, "cdn": cdn_policy_market, "uk": uk_policy_market, "de": de_policy_market,
     **dict.fromkeys(EURO_NATION_KEYS, de_policy_market), "jp": jp_policy_market, "au": au_policy_market,
     "dk": dk_policy_market, "no": no_policy_market, "kr": kr_policy_market, "in": in_policy_market, "cn": cn_policy_market,
     "mx": mx_policy_market, "za": za_policy_market, "br": br_policy_market, "ch": ch_policy_market, "se": se_policy_market,
-    "nz": nz_policy_market, "is": is_policy_market,
+    "nz": nz_policy_market, "is": is_policy_market, "eu": eu_policy_market,
 }.items()}
 # FRED's, which the U.S. chart's request of many (``plotting.prepare_us``) asks outside those functions.
 never_reused(US_MARKET_SERIES, US_MONTHLY_EFFECTIVE_SERIES, US_TARGET_SERIES, *US_TARGET_RANGE_SERIES)
@@ -1868,7 +1887,7 @@ def policy_target_last(country: str) -> pd.Timestamp | None:
     curve that follows the target asks for no other part. None where the
     target has no values, or never one after today (``_TARGET_NEVER_AHEAD``).
     """
-    if country in _TARGET_NEVER_AHEAD or country not in _POLICY_TARGETS:  # the European Union has none (batch 14.3)
+    if country in _TARGET_NEVER_AHEAD:
         return None
     today = pd.Timestamp.today().normalize()
     with downloads_of(_policy_downloads(country)):  # the first to ask for them with a blank End, before ``rate_curves`` (54.24)
@@ -1906,12 +1925,7 @@ def rate_curves(country: str, yields: pd.DataFrame, config: PlotConfig) -> list[
     """
     curves: list[RateCurve | None] = []
     adjective = nation_by_key(country).adjective
-    if config.policy_rates and not nation_by_key(country).policy_terms:
-        # A nation with no policy rate at all (the European Union, batch 14.3): said only where the line names it, as a nation
-        # with no mortgage rate is (54.35).
-        if config.policy_named:
-            warn_none_drawn(country, "policy rate", "it has none of its own, the ECB's being the euro area's")
-    elif config.policy_rates and not config.policy_terms:
+    if config.policy_rates and not config.policy_terms:
         warn_none_drawn(country, "policy rate", f"none of its policy terms ({','.join(POLICY_TERMS)}) is chosen")
     elif config.policy_rates:
         with downloads_of(_policy_downloads(country)):

@@ -1468,16 +1468,20 @@ CASES: dict[str, list[str]] = {
     "cmp_fx_base_is": ["--na:us,gb,no,se", "--com:fx", "--base:is", "-l", "-s:1971"],
     "cmp_rfx_is": ["--na:us,no,se,is", "--com:rfx", "-l", "-s:1971"],
     # Batch 14.3: the European Union, its 27 members as one, on the euro nations' code, the last of the nations: the factory settings, which
-    # draw no policy or mortgage rate and say nothing of it; everything from 1995; its rates, the policy rate named and not drawn; its yield
-    # whole, and less later inflation; the joins of its debt and its interest; its three levels, as shares with the state and local ones
+    # draw no mortgage rate and say nothing of it; everything from 1995; its rates, the euro area's policy rate and overnight rate among
+    # them, the two alone from before the euro, and the overnight rate alone; its yield whole, less later inflation, its years to come at
+    # the euro area's target, and less that target; the joins of its debt and its interest; its three levels, as shares with the state and local ones
     # together, and the state's alone; its amounts under each measure; its limits; its prices from 1999-12; its people; the balance of
     # payments with the world outside it; in dollars; compared beside its members and as their base, its debt, GDP, inflation, density and
-    # current account; the shares of a total with its members ticked, itself left off, and without; the policy rates, left off; the euro
-    # once; all twenty-six nations.
+    # current account; the shares of a total with its members ticked, itself left off, and without; the policy rates and the yields less
+    # the target, its own named as the euro area's, as a base too; the euro once; all twenty-six nations.
     "eu_default": ["--na:eu", "-s:2025"],
     "eu1995_l": ["--gdp", "--debt", "--interest", "--yield", "--na:eu", "-s:1995", "-l"],
     "eu_rates": ["--na:eu", "--gdp", "--debt", "--interest", "--yield", "--policy:target,market", "--inf", "-l", "-s:2003"],
+    "eu_policy1998": ["--na:eu", "--po:target,market", "-l", "-s:1998"],
+    "eu_market1999": ["--na:eu", "--po:market", "-l", "-s:1999"],
     "eu_y2001": ["--na:eu", "--y:10,i10", "-l", "-s:2001"],
+    "eu_t10": ["--na:eu", "--y:10,t10", "-l", "-s:2001"],
     "eu_joins": ["--na:eu", "--debt", "--interest", "-l", "-s:1995", "--e:2005"],
     "eu_r1995": ["--no-label", "--gdp", "--debt", "--interest", "--yield", "--na:eu", "-r", "-s:1995"],
     "eu_p1995_daily": ["--gdp", "--debt", "--na:eu", "-p", "--daily", "-l", "-s:1995"],
@@ -1502,6 +1506,8 @@ CASES: dict[str, list[str]] = {
     "cmp_total_eu": ["--na:us,cn,eu", "--com:gdp", "--base-total", "-l", "-s:1996"],
     "cmp_total_members_eu": ["--na:us,de,fr,eu", "--com:gdp", "--base-total", "-l", "-s:1996"],
     "cmp_policy_eu": ["--na:us,de,eu", "--com:policy", "-l", "-s:2001"],
+    "cmp_policy_base_eu": ["--na:us,de,se", "--com:policy", "--base:eu", "-l", "-s:2001"],
+    "cmp_t10_eu": ["--na:de,eu", "--com:t10", "-l", "-s:2001"],
     "cmp_inf_eu": ["--na:ca,us,gb,eu", "--com:inf", "-l", "-s:2000"],
     "cmp_density_eu": ["--na:us,cn,in,eu", "--com:density", "-l", "-s:1995"],
     "cmp_current_eu": ["--na:us,cn,jp,eu", "--com:current", "-l", "-s:1999"],

@@ -12,12 +12,12 @@ The program charts ten of the 27 by themselves: Germany, France, Portugal, Italy
 
 - **The debt is the members' debts added up**, what each of the 27 governments owes. The Union's own bonds, which the European Commission issues, aren't in it.
 - **The 10-year yield is the members' average**, as Eurostat works it out. No bond of the Union's trades at it.
-- **It has no policy rate and no overnight rate.** The European Central Bank's are the euro area's, and six of the 27 keep a currency and a central bank of their own. They are on the chart of any euro nation, [Germany](?help=germany)'s for one.
+- **The policy rate, the overnight rate and the inflation target are the euro area's.** 21 of the 27 use the euro, and the European Central Bank sets its rate and its target for them ([its list of them](https://www.ecb.europa.eu/euro/intro/html/index.en.html), read 2026-12-27). Sweden, Denmark, Poland, Czechia, Hungary and Romania have currencies and central banks of their own: nobody sets a policy rate or an inflation target for all 27. The names on the chart say "euro area" of each. Everything else drawn is of all 27. The euro area had fewer members in earlier years: 11 in 1999, 12 from 2001, 20 from 2023, 21 since Bulgaria joined in 2026.
 - **Its payments are with the world outside it.** What one member sells to another is in neither its exports nor its imports, while a member's own chart counts both.
 
 ## What the chart draws
 
-At the start it draws the 10-year yield and inflation on the left, each with its latest value at its end; GDP, debt and interest on the right axis, the price index or the population when they are ticked.
+At the start it draws the 10-year yield, the euro area's policy rate and inflation on the left, each with its latest value at its end; GDP, debt and interest on the right axis, the price index or the population when they are ticked.
 
 - [TTM nominal GDP](?help=gdp), from the end of 1995: the sum of four quarters of gross domestic product at current prices, not seasonally adjusted: €19,464 billion in the year to 2026-Q3.
 - [Aggregate public debt](?help=debt), from the end of 1995: general government consolidated gross debt, by the year to 1999 and by the quarter since: €15,951 billion in 2026-Q2, 83 % of GDP.
@@ -25,7 +25,9 @@ At the start it draws the 10-year yield and inflation on the left, each with its
 - [Debt and interest by level](?help=levels): central, state or local government instead of the total, or state and local together.
 - [Balance of payments](?help=payments), from the end of 1999, by quarter, not seasonally adjusted: the current account's credits and debits, or exports and imports of goods and services.
 - [Bond yields](?help=yields): 10 years, by the month from 2001-01: 4.20% in 2026-11.
-- [Yields less later inflation](?help=yields): i10, for the yields of 2001-01 to 2016-11.
+- [Yields less the inflation target](?help=yields): t10, the 10-year less the European Central Bank's 2%, the euro area's target: 2.20% in 2026-11.
+- [Yields less later inflation](?help=yields): i10: less the yearly rise of the 27's prices over the ten years that followed, those still to come at the euro area's 2%: measured in full to the yield of 2016-11, in part from then on.
+- [Policy rates](?help=policy-rates): the euro area's: the European Central Bank's main refinancing rate from 1999-01-01, 2.90% on 2026-12-27; the overnight market's rate, EONIA from 1999-01-04, €STR from 2019-10-01.
 - [Inflation](?help=inflation), from 2000-12: the 12-month rise of the harmonised index of consumer prices: 3.7% in 2026-11, and 11.5% at its highest, in 2022-10.
 - [Per capita](?help=per-capita): divided by the population the Population box draws.
 - [Inflation adjusted](?help=constant-prices): at the consumer prices of one month, by the same index.
@@ -33,7 +35,7 @@ At the start it draws the 10-year yield and inflation on the left, each with its
 - [Population](?help=population): by the quarter from 1995: 452.7 million in 2026-Q3. Its density is on [the Compare tab](?help=compare).
 - [Latest values](?help=latest-values): no quotes during the day; its yield is monthly, so the line ends at the last month published.
 
-All of it is Eurostat's, but the debt of 1995 to 1999, which is the European Central Bank's.
+All of it is Eurostat's, but the debt of 1995 to 1999, the policy rate and the overnight rate, which are the European Central Bank's.
 
 ## Beside its members
 
@@ -42,13 +44,12 @@ All of it is Eurostat's, but the debt of 1995 to 1999, which is the European Cen
 ## What this chart leaves out
 
 - **Yields of other terms, and yield spreads.** Eurostat has the 10-year alone. The European Central Bank's yields of 3 months to 30 years are of euro area governments' bonds, not of the Union's.
-- **Yields less the inflation target.** The Union has no target; the European Central Bank's 2% is of the euro area's inflation.
 - **A mortgage rate.** The European Central Bank's averages are the euro area's.
 - **Prices before 1999-12.** Eurostat has an older index, from 1996, of the Union with the members of each date. Its yearly rise stands up to 1.75 points from this one's, so the two aren't joined.
 
 ## Its own controls
 
-Under the European Union's chart in the window, and under "European Union only" on the page, are the controls that set its chart alone: its yields, its levels of government, and the [limits of its axes](?help=limits): Min and Max on the left, Top and Bottom on the right, in € unless another currency is named by its code (USD20t). It has no list of policy rates or of mortgage rates. On the command line each is written after its prefix, `--eu:` or `--eu27:`, as in `--eu:max:8`.
+Under the European Union's chart in the window, and under "European Union only" on the page, are the controls that set its chart alone: its yields, its policy rates, its levels of government, and the [limits of its axes](?help=limits): Min and Max on the left, Top and Bottom on the right, in € unless another currency is named by its code (USD20t). It has no list of mortgage rates. On the command line each is written after its prefix, `--eu:` or `--eu27:`, as in `--eu:max:8`.
 
 ## The other nations
 

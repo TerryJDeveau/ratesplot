@@ -69,7 +69,7 @@ CASES: dict[str, list[str]] = {
     "za_all": ["--nations:za", "--payments", "--debt", "--gdp", "--interest", "-p"],  # and the rand's (batch 14.3)
     "br_all": ["--nations:br", "--yields:10", "--policy", "--mortgages", "--payments", "--debt", "--gdp", "--interest", "-p"],  # its two hosts, and the real's (batch 14.3)
     "ch_all": ["--nations:ch", "--yields:10", "--policy", "--mortgages", "--payments", "--debt", "--gdp", "--interest", "-p"],  # the daily job's copies, and the franc's (batch 14.3)
-    "eu_all": ["--nations:eu", "--yields:10,i10", "--payments", "--debt", "--gdp", "--interest", "-p"],  # Eurostat alone, its eight datasets (batch 14.3)
+    "eu_all": ["--nations:eu", "--yields:10,t10,i10", "--policy:target,market", "--payments", "--debt", "--gdp", "--interest", "-p"],  # Eurostat's eight datasets, the ECB's two rates (batch 14.3)
     "is_all": ["--nations:is", "--yields:5,r10", "--policy:target,market", "--payments", "--debt", "--gdp", "--interest", "-p"],  # the IMF, the BIS's two flows, Eurostat's three datasets, FRED (batch 14.3)
     "nz_all": ["--nations:nz", "--yields:3m,10", "--policy:target,market", "--payments", "--debt", "--gdp", "--interest", "-p"],  # FRED, the IMF's five dataflows, the BIS, and its dollar's rate (batch 14.3)
     "se_all": ["--nations:se", "--yields:10", "--policy", "--mortgages", "--payments", "--debt", "--gdp", "--interest", "-p"],  # the daily job's copies, Eurostat, the ECB, and the krona's (batch 14.3)

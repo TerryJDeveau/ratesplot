@@ -116,12 +116,12 @@ def check_figures(check) -> None:
     # The euro nations' shared series in the starting counts (2026-12-22): the ECB's main refinancing rate, once.
     ecb = "data-api.ecb.europa.eu"
     starting = wait.Figures()
-    euro = ["de", "fr", "pt", "it", "es", "nl", "fi", "ie"]
-    check("the euro nations' starting counts each hold the ECB's one request, their shared policy rate",
+    euro = ["de", "fr", "pt", "it", "es", "nl", "fi", "ie", "eu"]
+    check("the euro nations' starting counts, and the European Union's, each hold the ECB's one request, their shared policy rate",
           ecb in wait._STARTING_SHARED and all(wait._STARTING_ASKED[nation].get(ecb) == 1 for nation in euro)
           and not any(ecb in wait._STARTING_ASKED[nation] for nation in wait._STARTING_ASKED if nation not in euro))
     check("… one euro nation: its request", [each[0] for each in starting.expected_requests(["fr"])[ecb]] == ["fr"], starting.expected_requests(["fr"]))
-    check("… eight: one request, the first nation's", [each[0] for each in starting.expected_requests(euro)[ecb]] == ["de"], starting.expected_requests(euro))
+    check("… nine: one request, the first nation's", [each[0] for each in starting.expected_requests(euro)[ecb]] == ["de"], starting.expected_requests(euro))
     check("… the other hosts each nation's as before",
           {host: len(each) for host, each in starting.expected_requests(["de", "fr"]).items() if host != ecb}
           == {host: sum(wait._STARTING_ASKED[n].get(host, 0) for n in ("de", "fr")) for host in {*wait._STARTING_ASKED["de"], *wait._STARTING_ASKED["fr"]} if host != ecb})

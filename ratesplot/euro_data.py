@@ -7,7 +7,7 @@ Italy (decision 177, 9.9), Spain (decision 180, 9.11), the Netherlands
 9.33), and Denmark (decision 212), Norway (decision 215) and Sweden, in Eurostat's
 tables as they are but outside the euro area, each with a currency and a
 policy rate of its own (``dk_data``, ``no_data``, ``se_data``), and the European
-Union, its 27 members together, in euros and with no policy rate. All on hosts the program already asks (FRED, the ECB, Eurostat), each series measured before it was drawn:
+Union, its 27 members together, in euros. All on hosts the program already asks (FRED, the ECB, Eurostat), each series measured before it was drawn:
 
 * The 10-year yield: the OECD's long-term interest rate on FRED
   (``IRLTLT01..M156N``), a monthly average, dated by each month's first day
@@ -68,7 +68,9 @@ Union, its 27 members together, in euros and with no policy rate. All on hosts t
 The policy rate is the euro area's (``rates``, Germany's functions; Denmark's
 and Norway's their own central banks', ``dk_data``, ``no_data``), and the
 mortgage rates the ECB's for the nation (``rates.EURO_MORTGAGE_SERIES``;
-Norway's Statistics Norway's, ``no_data``). Sweden's GDP before Eurostat's is the
+Norway's Statistics Norway's, ``no_data``). The European Union's chart draws the
+euro area's policy rate too, named as such (``rates.eu_policy_target``), and no
+mortgage rate. Sweden's GDP before Eurostat's is the
 IMF's, by the year (``EuroNation.older_gdp``), and its levels' interest Eurostat's
 quarters (``levels_by_quarter``).
 Amounts in euros (national currency: before 1999 the nation's own currency at
