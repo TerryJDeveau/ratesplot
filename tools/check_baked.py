@@ -64,6 +64,8 @@ Offline, in seconds:
   the last two years of the daily ones; the feed's days added to its file; another
   page refused, and a failure keeping its cube's files alone; SARON never read; no
   file lacking its edition or the bank's name;
+* the European Union's (``check_european_union``, batch 14.3): its amounts asked in euros and every
+  nation's as before, its payments of their own table, its interest by years and then by quarters;
 * Iceland's (``check_iceland``, batch 14.3), on made-up answers and in the files: Statistics
   Iceland's tables read, their debt securities and loans added up, asked eight seconds apart;
   the IMF's forecasts left out by the bake; the misprints of its real yield not drawn;
@@ -495,7 +497,7 @@ def check_stopped_declared() -> None:
         **{(us_data.FRED_BAKED_SOURCE, code): payments.US_OLD_PAYMENTS_STOPPED
            for code in (*(code for pair in payments.US_OLD_PAYMENTS_SERIES.values() for code in pair), payments.US_OLD_BALANCE_SERIES)},
         # Each euro-area nation's national consumer price index before the harmonised one (batch 14.3's third stage).
-        **{(us_data.FRED_BAKED_SOURCE, nation.cpi_history_series): nation.cpi_history_stopped for nation in euro_data.EUROSTAT_NATIONS.values()},
+        **{(us_data.FRED_BAKED_SOURCE, nation.cpi_history_series): nation.cpi_history_stopped for nation in euro_data.EUROSTAT_NATIONS.values() if nation.cpi_history_series is not None},
         # Australia's quarterly consumer price index, stopped with 2025-Q3 (batch 14.3).
         (au_data.ABS_BAKED_SOURCE, au_data.abs_code(*au_data.ABS_CPI_QUARTERLY)): au_data.ABS_CPI_STOPPED,
         # The Danish overnight rate's trial, which DESTR took the place of (batch 14.3, decision 212).
@@ -555,6 +557,9 @@ def check_euro_reads_listed() -> None:
     by_quarter = tuple(nation.geo for nation in nations.values() if nation.levels_by_quarter)
     check(f"the nations whose levels' interest is read by the quarter alike in euro_data and de_data ({', '.join(by_quarter) or 'none'}; Sweden's, 14.3)",
           by_quarter == de_data.EURO_LEVELS_BY_QUARTER_GEOS, {"euro_data": by_quarter, "de_data": de_data.EURO_LEVELS_BY_QUARTER_GEOS})
+    by_year = tuple(nation.geo for nation in nations.values() if nation.years_before_quarters)
+    check(f"those whose interest is read by the year before the quarters alike in euro_data and de_data ({', '.join(by_year) or 'none'}; 14.3)",
+          by_year == de_data.EURO_YEARS_BEFORE_QUARTERS_GEOS, {"euro_data": by_year, "de_data": de_data.EURO_YEARS_BEFORE_QUARTERS_GEOS})
     pairs = [{"bop_item": item, "stk_flow": flow} for item in payments.EURO_PAYMENTS_ITEMS.values() for flow in payments.EURO_PAYMENTS_FLOWS]
     for nation in nations.values():
         levels = sorted({sector for sectors in nation.level_sectors.values() for sector in sectors})
@@ -563,13 +568,15 @@ def check_euro_reads_listed() -> None:
             "gov_10q_ggnfa": [{"sector": de_data.GENERAL_GOVERNMENT}],
             "gov_10a_main": [{"sector": sector} for sector in levels],
             "namq_10_gdp": [{}], "namq_10_pe": [{}], "prc_hicp_minr": [{}],
-            "bop_c6_q": pairs,
+            nation.payments_dataset: pairs,
             # Eurostat's months hold none of some pairs for some nations (Spain's goods and services, decision 180; the
             # Netherlands' both pairs, decision 182).
             "bop_c6_m": [pair for pair in pairs if pair["bop_item"] not in de_data.EURO_MONTHS_MISSING.get(nation.geo, ())],
         }
         if nation.levels_by_quarter:  # its levels' interest beside the whole's, not from the yearly accounts (14.3)
             read["gov_10q_ggnfa"] += read.pop("gov_10a_main")
+        if nation.years_before_quarters:
+            read["gov_10a_main"] += [{"sector": de_data.GENERAL_GOVERNMENT}]
         if nation.geo in by_eurostat:  # its 10-year before the OECD's (decision 178), or alone (210)
             read["irt_lt_mcby_m"] = [{}]
         listed = as_set({dataset: list(every) for dataset, every in de_data.EUROSTAT_SERIES_READ_BY_GEO.get(nation.geo, {}).items()})
@@ -1715,6 +1722,30 @@ def check_new_zealand(folder: Path) -> None:
     check("its money market rate's blank, the 0 of 2025-01, in the file and not in what is drawn", rates.loc["2025-01-31"] == 0.0 and pd.Timestamp("2025-01-01") not in nz_data.money_market_rate().index and (nz_data.money_market_rate() > 0).all())
 
 
+def check_european_union() -> None:
+    """Batch 14.3: the European Union's requests, in euros where a nation's are in its currency, and its files as its chart joins them."""
+    union = euro_data.EUROPEAN_UNION
+    asked = {dataset: de_data.eurostat_query(dataset, union.geo) for dataset in de_data.EUROSTAT_SERIES_READ_BY_GEO[union.geo]}
+    units = {dataset: unit for dataset, (_params, unit) in asked.items()}
+    check("the European Union's amounts asked in euros, no national currency", units == {
+        "gov_10q_ggdebt": "MIO_EUR", "gov_10q_ggnfa": "MIO_EUR", "gov_10a_main": "MIO_EUR", "namq_10_gdp": "CP_MEUR", "namq_10_pe": "THS_PER",
+        "prc_hicp_minr": "I25", "bop_c6_m": "MIO_EUR", "irt_lt_mcby_m": "MCBY", "bop_eu6_q": "MIO_EUR"}
+        and all(params["geo"] == "EU27_2020" and "NAC" not in str(params.get("unit", "")) for params, _unit in asked.values()), units)
+    params = asked["bop_eu6_q"][0]
+    check("... its payments with the world outside it, by quarters, unadjusted, the whole economy's alone", (params["partner"], params["freq"], params["s_adj"], params["sector10"], params["sectpart"]) == ("EXT_EU27_2020", "Q", "NSA", "S1", "S1"), params)
+    same = [(dataset, geo) for dataset, (params, unit) in de_data.EUROSTAT_QUERIES.items() for geo in ("DE", "FR", "DK", "IS") if de_data.eurostat_query(dataset, geo) != (params | {"geo": geo}, unit)]
+    check("... every nation's request as it was", not same, same)
+    with contextlib.redirect_stdout(io.StringIO()), baked.chart_ending(pd.Timestamp("1950-01-01")):  # the files alone
+        chart = cli.parse_args(["--no-gui", "--na:eu", "--debt", "--gdp", "--interest"])
+        interest = euro_data.fetch_interest(union, chart).iloc[:, 0]
+        prices = euro_data.fetch_consumer_prices(union)
+        debt, levels = euro_data._quarterly_debt(union, ("S13",)), sum(euro_data._quarterly_debt(union, (sector,)) for sector in ("S1311", "S1312", "S1313"))
+    check("its interest: a year each to 2001, then four quarters from 2002-Q4 on, no step where they meet", list(interest.index[:8].year) == list(range(1995, 2003)) and interest.index[8] == pd.Timestamp("2003-03-31")
+          and abs(interest["2002-12-31"] / interest["2001-12-31"] - 1) < 0.05, interest.iloc[5:10].to_dict())
+    check("its prices: from 1999-12, no index joined before them", prices.index[0] == pd.Timestamp("1999-12-01") and prices.is_monotonic_increasing is False and len(prices) == len(pd.date_range(prices.index[0], prices.index[-1], freq="MS")), prices.index[0])
+    check("its three levels' debts: 2 to 7 % more than the whole, what they owe each other in them", ((levels / debt - 1).between(0.02, 0.07)).all(), (round((levels / debt - 1).min(), 4), round((levels / debt - 1).max(), 4)))
+
+
 def check_iceland(folder: Path) -> None:
     """Batch 14.3: Statistics Iceland's tables read and baked from made-up answers in their own form (``synthetic_sources.statice``), the time kept between two requests, the IMF's series as its bake leaves them, and the misprints of the real yield."""
     def raised(run) -> str:
@@ -1848,6 +1879,7 @@ def main() -> int:
         check_sweden(Path(temporary))
         check_new_zealand(Path(temporary))
         check_iceland(Path(temporary))
+        check_european_union()
     check_report()
     passed = sum(RESULTS)
     print(f"[baked] {passed} of {len(RESULTS)} checks passed")

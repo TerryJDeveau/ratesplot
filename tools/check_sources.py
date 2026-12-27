@@ -787,6 +787,17 @@ def _euro_payments_months(nation: euro_data.EuroNation, _config: PlotConfig) -> 
     """
     notes, lasts = [], []
     missing = de_data.EURO_MONTHS_MISSING.get(nation.geo, ())
+    if nation is euro_data.EUROPEAN_UNION:  # its months in a table of their own, not its quarters' either (14.3)
+        for code in payments.EURO_PAYMENTS_ITEMS.values():
+            for flow in payments.EURO_PAYMENTS_FLOWS:
+                found = _eurostat_flat("bop_eu6_m", {"geo": nation.geo, "freq": "M", "currency": "MIO_EUR", "bop_item": code, "stk_flow": flow,
+                                                     "partner": "EXT_EU27_2020", "sector10": "S1", "sectpart": "S1", "s_adj": "NSA"})
+                months = found.set_axis(pd.PeriodIndex(found.index, freq="M"))
+                whole = months.groupby(months.index.asfreq("Q")).agg(["sum", "count"])
+                quarters = de_data.eurostat_series(nation.payments_dataset, geo=nation.geo, bop_item=code, stk_flow=flow)
+                apart = (whole.loc[whole["count"] == 3, "sum"] * 1e6 - quarters.set_axis(quarters.index.to_period("Q"))).dropna().abs()
+                notes.append(f"{code} {flow}: not read, its months' sums up to {apart.max() / 1e9:.0f} billion from the quarters over {len(apart)}")
+        return None, "; ".join(notes)
     for code in payments.EURO_PAYMENTS_ITEMS.values():
         for flow in payments.EURO_PAYMENTS_FLOWS:
             if code in missing:
@@ -836,6 +847,8 @@ def _euro_joins(nation: euro_data.EuroNation, _config: PlotConfig) -> tuple[pd.T
     # against the OECD's below, as every nation's), and Portugal, whose daily 10-year (BPstat, 9.13) is measured
     # against it instead, month by month, as France's (9.14) and Spain's (9.25) are after their daily ones begin.
     code = nation.yield_series.get("10-Year", f"IRLTLT01{nation.geo}M156N")
+    if nation is euro_data.EUROPEAN_UNION:  # the OECD has none of the Union: its members' average against Germany's, how far one member stands from it (14.3)
+        code = "IRLTLT01DEM156N"
     oecd = fetch_fred_csv(code).set_index("DATE")[code].dropna()
     oecd.index = pd.DatetimeIndex(oecd.index).strftime("%Y-%m")
     if "10-Year" in nation.daily_yields:
@@ -857,7 +870,7 @@ def _euro_joins(nation: euro_data.EuroNation, _config: PlotConfig) -> tuple[pd.T
         eurostat = _eurostat_flat("irt_lt_mcby_m", {"geo": nation.geo})
         both = oecd.index.intersection(eurostat.index)
         gap = (oecd[both] - eurostat[both]).abs()
-        notes.append(f"10-year: FRED less Eurostat's convergence yield, largest {gap.max():.2f} ({gap.idxmax()}), "
+        notes.append(f"10-year: FRED{'(Germany)' if nation is euro_data.EUROPEAN_UNION else ''} less Eurostat's convergence yield, largest {gap.max():.2f} ({gap.idxmax()}), "
                      f"{int((gap > 0.005).sum())} of {len(both)} months apart, {both[0]} to {both[-1]} (Eurostat's from {eurostat.index[0]})")
         annual = de_data.ecb_series(*nation.ecb_annual_debt, revised=True)
         quarters = de_data.eurostat_series("gov_10q_ggdebt", geo=nation.geo, sector=de_data.GENERAL_GOVERNMENT)
@@ -868,7 +881,7 @@ def _euro_joins(nation: euro_data.EuroNation, _config: PlotConfig) -> tuple[pd.T
     both = yearly.index.intersection(sums.index)
     notes.append(f"interest: yearly against four-quarter sums, largest gap {(yearly[both] / sums[both] - 1).abs().max():.1e} over {len(both)} years")
     # Norway has no social security funds in Eurostat's tables (decision 215 (7)).
-    sectors = {"S1311": "central", "S1313": "local", **({} if nation is euro_data.NORWAY else {"S1314": "social security funds"})}
+    sectors = {"S1311": "central", **({"S1312": "state"} if nation is euro_data.EUROPEAN_UNION else {}), "S1313": "local", **({} if nation is euro_data.NORWAY else {"S1314": "social security funds"})}
     levels = sum(de_data.eurostat_series("gov_10a_main", geo=nation.geo, sector=sector) for sector in sectors)
     share = (levels / yearly - 1).dropna()
     words = ", ".join(list(sectors.values())[:-1]) + " and " + list(sectors.values())[-1]
@@ -1028,9 +1041,9 @@ def _euro_checks(nation: euro_data.EuroNation) -> tuple[Check, ...]:
         Check(f"est_{key}_population", f"Eurostat namq_10_pe {adjective} population", QUARTERLY, partial(_euro_population, nation)),
         Check(f"est_{key}_cpi", f"Eurostat prc_hicp_minr {adjective} harmonised consumer prices, 12-month rise (--inflation)", PRICES,
               _rate(partial(rates.inflation_rate, key))),
-        Check(f"fred_{key}_cpi", f"FRED {nation.cpi_history_series} {adjective} national consumer prices before 1996 (stopped, baked)", None,
-              partial(_euro_cpi_history, nation)),
-        Check(f"est_{key}_bop", f"Eurostat bop_c6_q {adjective} current account credits and debits (four-quarter sums, --payments)", QUARTERLY,
+        *((Check(f"fred_{key}_cpi", f"FRED {nation.cpi_history_series} {adjective} national consumer prices before 1996 (stopped, baked)", None,
+                 partial(_euro_cpi_history, nation)),) if nation.cpi_history_series is not None else ()),
+        Check(f"est_{key}_bop", f"Eurostat {nation.payments_dataset} {adjective} current account credits and debits (four-quarter sums, --payments)", QUARTERLY,
               partial(_euro_payments, nation)),
         Check(f"est_{key}_bop_months", f"Eurostat bop_c6_m {adjective} balance of payments each month (the quarters after bop_c6_q's last)",
               None if set(payments.EURO_PAYMENTS_ITEMS.values()) <= set(de_data.EURO_MONTHS_MISSING.get(nation.geo, ())) else MONTHLY,
@@ -2462,6 +2475,7 @@ CHECKS: tuple[Check, ...] = (
     *_br_checks(),
     *_ch_checks(),
     *_se_checks(),
+    *_euro_checks(euro_data.EUROPEAN_UNION),
     *_nz_checks(),
     *_is_checks(),
 )

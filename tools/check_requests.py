@@ -1219,6 +1219,28 @@ def check_statice_left_alone() -> None:
                 ("statice",), "Statistics Iceland is not asked", ("Statistics Iceland's debt", "debt (level f)", "debt (level m)"))
 
 
+def check_european_union_together() -> None:
+    """Batch 14.3: the European Union's whole chart asks Eurostat alone, each of its datasets once, in euros; the ECB's year ends, read from their bake, nothing; its levels their debt and yearly interest."""
+    def asked_for(*line: str) -> tuple[list[str], list[str], list[str]]:
+        asked: list[tuple] = []
+        kept = http._cached
+        try:
+            held: dict[tuple, object] = {}
+            http._cached = lambda key, download: held[key] if key in held else held.setdefault(key, (asked.append(key), synthetic_sources.synth(key))[1])
+            with contextlib.redirect_stdout(io.StringIO()):
+                plotting.prepare_eu(plotting.chart_config(plotting.resolve_start(cli.parse_args(["--no-gui", "--na:eu", "-s:1990", "--e:2026-09-01", *line])), "eu"))
+        finally:
+            http._cached = kept
+        of_eurostat = [key for key in asked if "ec.europa.eu" in str(key[1])]
+        return (sorted(str(key[1]).rsplit("/", 1)[1] for key in of_eurostat), [str(key) for key in of_eurostat if "NAC" in str(key)], [str(key[1]) for key in asked if key not in of_eurostat])
+
+    eurostat, national, others = asked_for("--y:10,i10", "--policy:target,market", "--mortgages", "--inflation", "--cpi", "--debt", "--gdp", "--interest", "--pay", "-p")
+    check("the European Union's whole chart: Eurostat its eight datasets once each, none in national currency, and no other host",
+          eurostat == ["bop_eu6_q", "gov_10a_main", "gov_10q_ggdebt", "gov_10q_ggnfa", "irt_lt_mcby_m", "namq_10_gdp", "namq_10_pe", "prc_hicp_minr"] and not national and not others, (eurostat, national, others))
+    eurostat, _national, others = asked_for("--no-yield", "--d:fpm", "--interest")
+    check("... its three levels: their debt and their yearly interest, a request each", eurostat == ["gov_10a_main", "gov_10q_ggdebt"] and not others, (eurostat, others))
+
+
 def check_iceland_together() -> None:
     """Batch 14.3: Iceland's whole chart asks Eurostat its GDP, interest and balance of payments, the IMF its real yield alone, the BIS its two series, FRED its overnight rate and population; its stopped 5-year, the years before Eurostat's and Statistics Iceland's debt, read from their bakes, nothing; its levels Eurostat's interest alone."""
     def asked_for(*line: str) -> tuple[list[str], list[str], list[str], set[str], list[str]]:
@@ -1388,7 +1410,7 @@ def main() -> int:
         "left": lambda: check_left_behind(server), "held": lambda: check_held(server),
         "rbi": check_rbi_left_alone, "mofcn": check_mofcn_left_alone, "tesouro": check_tesouro_left_alone, "south_africa": check_south_africa_together,
         "first_bytes": lambda: check_first_bytes(server), "brazil": check_brazil_together, "snb": check_snb_left_alone, "switzerland": check_switzerland_together,
-        "riksbank": check_riksbank_left_alone, "sweden": check_sweden_together, "new_zealand": check_new_zealand_together, "statice": check_statice_left_alone, "iceland": check_iceland_together,
+        "riksbank": check_riksbank_left_alone, "sweden": check_sweden_together, "new_zealand": check_new_zealand_together, "statice": check_statice_left_alone, "iceland": check_iceland_together, "european_union": check_european_union_together,
     }
     asked_for = next((each.split("=", 1)[1].split(",") for each in sys.argv[1:] if each.startswith("--only=")), list(groups))
     for name in asked_for:
