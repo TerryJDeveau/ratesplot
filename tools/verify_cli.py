@@ -12,11 +12,14 @@ Usage (from the project root)::
     <change the parser>
     python tools/verify_cli.py out/cli_after.txt --compare out/cli_before.txt
 
-With ``--compare`` each case is reported only if it differs; the exit code is
-1 if any case differs. Cases added at the end of ``CASES`` since the earlier
-record (for a new option) are counted as NEW, not as differences. The
-default end date (today) is a default like any other, so records made on
-different days still compare.
+With ``--compare`` the records are paired by the case itself, its ``### [...]``
+line, wherever in ``CASES`` it stands (a case listed twice: the first with the
+first). Until 2026-12-27 they were paired by position, and 10.32's 23 changed
+cases read "649 DIFFER", a merge having put new cases ahead of old ones. A case
+is shown whole only if it differs; one that is not in the earlier record is
+named as NEW, one that is only there as GONE. The exit code is 1 if any case
+differs or is gone. The default end date (today) is a default like any other, so
+records made on different days still compare.
 
 The case list is deliberately heavy on odd spellings: ``Canada`` needs no
 dashes, ``--rel`` is ``-r``. Those behaviours are part of what must not
@@ -31,9 +34,11 @@ the option is gone.)
 from __future__ import annotations
 
 import argparse
+import collections
 import contextlib
 import dataclasses
 import io
+import re
 import sys
 from pathlib import Path
 
@@ -796,36 +801,45 @@ def record(case: list[str]) -> str:
     return "\n".join(lines)
 
 
+def records(path: Path) -> dict[tuple[str, int], str]:
+    """A record file's cases: (the case as its ``###`` line has it, which of the cases so written) to what its parsing gave."""
+    found: dict[tuple[str, int], str] = {}
+    times: collections.Counter[str] = collections.Counter()
+    # The file's final newline belongs to no case, the last one included.
+    for block in re.split(r"\n\n(?=### \[)", path.read_text(encoding="utf-8").rstrip("\n")):
+        case, _, result = block.removeprefix("### ").partition("\n")
+        found[case, times[case]] = result
+        times[case] += 1
+    return found
+
+
+def compare(before: Path, after: Path) -> bool:
+    """Print how the record ``after`` differs from the earlier ``before``, case by case; return True if no earlier case changed or went."""
+    previous, current = records(before), records(after)
+    changed = [key for key in current if key in previous and current[key] != previous[key]]
+    new = [key for key in current if key not in previous]
+    gone = [key for key in previous if key not in current]
+    for key in changed:
+        print(f"DIFFER {key[0]}\n--- before\n{previous[key]}\n--- after\n{current[key]}\n")
+    for verdict, keys in (("NEW", new), ("GONE", gone)):
+        for case, _which in keys:
+            print(f"{verdict} {case}")
+    print(f"[verify_cli] {len(current) - len(changed) - len(new)} IDENTICAL, {len(changed)} DIFFER, {len(new)} NEW, {len(gone)} GONE")
+    return not changed and not gone
+
+
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("outfile", type=Path, help="file to write the records into")
     parser.add_argument("--compare", type=Path, help="earlier record file to compare against")
     args = parser.parse_args(argv)
+    sys.stdout.reconfigure(errors="replace")  # a difference holding ₩, on a console whose code page has none
 
     blocks = [record(case) for case in CASES]
     args.outfile.parent.mkdir(parents=True, exist_ok=True)
     args.outfile.write_text("\n\n".join(blocks) + "\n", encoding="utf-8")
     print(f"[verify_cli] {len(blocks)} cases written to {args.outfile}")
-    if args.compare is None:
-        return 0
-
-    # Split into cases; the file's final newline belongs to no case, so a case
-    # that was last in the earlier record still matches when more follow it.
-    previous = args.compare.read_text(encoding="utf-8").rstrip("\n").split("\n\n### ")
-    current = args.outfile.read_text(encoding="utf-8").rstrip("\n").split("\n\n### ")
-    if len(current) < len(previous):
-        print(f"case count shrank: {len(previous)} before, {len(current)} now")
-        return 1
-    # Cases are only ever appended (for new options), so the earlier record
-    # is compared case by case with the start of this one; the rest are new.
-    differing = 0
-    for before, after in zip(previous, current):
-        if before != after:
-            differing += 1
-            print(f"DIFFER\n--- before\n{before}\n--- after\n{after}\n")
-    new = len(current) - len(previous)
-    print(f"[verify_cli] {len(previous) - differing} IDENTICAL, {differing} DIFFER, {new} NEW")
-    return 1 if differing else 0
+    return 0 if args.compare is None or compare(args.compare, args.outfile) else 1
 
 
 if __name__ == "__main__":

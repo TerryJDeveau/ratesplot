@@ -32,24 +32,46 @@ copy. Two runs with it prove a change neutral in the code, not against real
 data, and its charts show nothing about the data themselves.
 
 ``--commit REV`` exports that revision with ``git archive`` into ``out/tree_REV``
-and renders from it; ``--root DIR`` renders from any other tree. With
-``--compare`` each chart is reported IDENTICAL, DIFFER or MISSING, and the exit
-code is 1 unless all are identical.
+and renders from it; ``--root DIR`` renders from any other tree.
+
+``--compare DIR`` pairs each case's charts with the earlier run's by what they
+hold, then by file number (``verdicts``): where a case draws one chart more,
+every chart after it has another number and is still the same chart. Each is
+reported as
+
+* IDENTICAL, with "moved" and its earlier file name where that is another;
+* DIFFER: changed;
+* NEW: the earlier run has no such chart ("NEW CASE" where it has none of the case);
+* LOST: the earlier run's, drawn no more, by its file name there.
+
+The exit code is 1 unless every chart is identical and none moved, is new or is
+lost: a new chart is no fault, but one to look at. (Paired by file number alone
+until 2026-12-27, 11.0's seven cases that had only gained a chart read DIFFER
+and MISSING, and a lost chart was not reported.) ``--drawn`` compares the charts
+OUTDIR already holds, drawing nothing::
+
+    python tools/regress_charts.py out/after --compare out/before --drawn
 """
 
 from __future__ import annotations
 
 import argparse
+import collections
 import contextlib
 import hashlib
 import importlib
 import io
 import pickle
+import re
 import subprocess
 import sys
 import tarfile
 import time
+from collections.abc import Callable
 from pathlib import Path
+
+import numpy as np
+from PIL import Image
 
 # This tool's own copy, imported before an exported tree's tools/ is put on
 # the path: an older tree has none, and the data must be the same for both.
@@ -1680,10 +1702,76 @@ def sha256(path: Path) -> bytes:
     return hashlib.sha256(path.read_bytes()).digest()
 
 
+def charts_in(folder: Path) -> list[Path]:
+    """The charts of a case's folder in the order they were drawn (chart_10 after chart_9); none if it is not there."""
+    return sorted(folder.glob("chart_*.png"), key=lambda path: int(path.stem.split("_")[1]))
+
+
+def unlikeness(one: np.ndarray, other: np.ndarray) -> float:
+    """How far two charts' pictures (``_small_picture``) are apart, 0 to 255; of two sizes, further than any."""
+    return float(np.abs(one - other).mean()) if one.shape == other.shape else 256.0
+
+
+def _small_picture(path: Path) -> np.ndarray:
+    """A chart in greys at a quarter of its width and height: enough to tell which it is, and 27 of them small."""
+    with Image.open(path) as picture:
+        return np.asarray(picture.convert("L").reduce(4), dtype=np.int16)
+
+
+def verdicts(earlier: list[Path], later: list[Path]) -> list[str]:
+    """What became of each chart of a case, as ``chart_N.png:VERDICT``, in the later run's order, then the lost ones.
+
+    First the charts that hold the same are paired: under the same file name, then under another. What is left on
+    both sides are charts that changed: in their order where as many are left of each run, else the likest two
+    first, so that the chart added or lost beside them is the one named so. ``tools/run_checks.py`` counts the verdicts.
+    """
+    contents = {path: sha256(path) for path in (*earlier, *later)}
+    was: dict[Path, Path] = {}
+    left = list(earlier)
+    for same_name in (True, False):
+        for path in later:
+            if path not in was:
+                same = [old for old in left if contents[old] == contents[path] and (old.name == path.name or not same_name)]
+                if same:
+                    was[path] = same[0]
+                    left.remove(same[0])
+    identical = set(was)
+    unpaired = [path for path in later if path not in was]
+    if len(left) == len(unpaired):
+        pairs = list(zip(left, unpaired))
+    elif left and unpaired:
+        pictures = {path: _small_picture(path) for path in (*left, *unpaired)}
+        pairs = sorted(((old, path) for old in left for path in unpaired), key=lambda pair: unlikeness(pictures[pair[0]], pictures[pair[1]]))
+    else:
+        pairs = []
+    for old, path in pairs:
+        if old in left and path not in was:
+            was[path] = old
+            left.remove(old)
+    found = []
+    for path in later:
+        verdict = "IDENTICAL" if path in identical else "DIFFER" if path in was else "NEW"
+        moved = f"(moved, was {was[path].name})" if path in was and was[path].name != path.name else ""
+        found.append(f"{path.name}:{verdict}{moved}")
+    return found + [f"{old.name}:LOST" for old in left]
+
+
+def summed(found: list[str]) -> str:
+    """The verdicts of ``verdicts`` counted, in a line: "8 IDENTICAL (2 moved), 1 NEW"."""
+    counts = collections.Counter(re.findall(r"\.png:([A-Z]+)", " ".join(found)))
+    moved = sum(":IDENTICAL(moved" in verdict for verdict in found)
+    parts = [f"{counts[verdict]} {verdict}" + (f" ({moved} moved)" if verdict == "IDENTICAL" and moved else "")
+             for verdict in ("IDENTICAL", "DIFFER", "LOST", "NEW") if counts[verdict]]
+    return ", ".join(parts) or "no charts compared"
+
+
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("outdir", type=Path, nargs="?", help="directory to write NAME/chart_N.png into")
-    parser.add_argument("--compare", type=Path, help="directory of an earlier run to hash against")
+    parser.add_argument("--compare", type=Path, help="directory of an earlier run to compare with")
+    parser.add_argument("--as-earlier", action="store_true",
+                        help="the charts drawn here are the earlier ones and --compare's the later (main's drawn after the branch's)")
+    parser.add_argument("--drawn", action="store_true", help="compare the charts OUTDIR already holds; draw nothing")
     source = parser.add_mutually_exclusive_group()
     source.add_argument("--commit", help="render from this git revision (exported, working tree untouched)")
     source.add_argument("--root", type=Path, help="render from this project tree")
@@ -1706,8 +1794,24 @@ def main(argv: list[str]) -> int:
         return 0
     if args.outdir is None:
         parser.error("OUTDIR is required")
+    if args.drawn and args.compare is None:
+        parser.error("--drawn needs --compare")
+    for folder in filter(None, (args.compare, args.outdir if args.drawn else None)):
+        if not folder.is_dir():
+            parser.error(f"{folder}: no such folder")
     cases = CASES if not args.only else {name: CASES[name] for name in args.only.split(",")}
+    if args.compare is not None and not args.only:
+        # A case only the folders hold, gone from CASES since (or not yet in this tree's): compared, not drawn. With
+        # --drawn, no other case than the folders'.
+        folders = [args.compare, *([args.outdir] if args.drawn else [])]
+        held = {path.name for folder in folders for path in folder.iterdir() if path.is_dir()}
+        cases = {name: case for name, case in cases.items() if name in held or not args.drawn} | {
+            name: ["(not in this tree's set)"] for name in sorted(held - CASES.keys())}
     cases = {name: cases[name] for name in side_by_side.part_of(list(cases), args.part)}
+
+    if args.drawn:
+        print(f"[regress] comparing {len(cases)} case(s) of {args.outdir}, drawing nothing")
+        return report(cases, lambda name, _case: (charts_in(args.outdir / name), []), args.compare, args.as_earlier)
 
     tree = export_commit(args.commit) if args.commit else (args.root.resolve() if args.root else ROOT)
     sys.path[:0] = [str(tree / "tools"), str(tree)]
@@ -1723,26 +1827,43 @@ def main(argv: list[str]) -> int:
         print(f"[regress] {tree} has no download cache; downloading live")
     print(f"[regress] rendering {len(cases)} case(s) from {tree}")
 
-    all_same = True
-    for name, case in cases.items():
+    def draw(name: str, case: list[str]) -> tuple[list[Path], list[str]]:
+        """Draw a case into its folder: its charts, and the program's warnings."""
+        if name not in CASES:
+            return [], []
         output = io.StringIO()
         with contextlib.nullcontext() if args.verbose else contextlib.redirect_stdout(output):
             written = verify_charts.run(args.outdir / name, [PINNED_END, *case, *args.extra.split()])
+        for stale in set(charts_in(args.outdir / name)) - set(written):
+            stale.unlink()  # an earlier drawing's into this folder, of more charts: a later run would call it lost
+        lines = (line.strip() for line in output.getvalue().splitlines())
+        return written, [line for line in lines if line.startswith("Warning:") and "requested start" not in line]
+
+    return report(cases, draw, args.compare, args.as_earlier)
+
+
+def report(cases: dict[str, list[str]], charts_of: Callable[[str, list[str]], tuple[list[Path], list[str]]], compare: Path | None, as_earlier: bool) -> int:
+    """Print a line a case (its charts, how they compare with ``compare``'s, its warnings), then the count; return the exit code."""
+    found: list[str] = []
+    for name, case in cases.items():
+        written, warnings = charts_of(name, case)
         status = []
-        if args.compare is not None:
-            for path in written:
-                other = args.compare / name / path.name
-                verdict = "MISSING" if not other.exists() else "IDENTICAL" if sha256(other) == sha256(path) else "DIFFER"
-                status.append(f"{path.name}:{verdict}")
-                all_same &= verdict == "IDENTICAL"
+        if compare is not None:
+            others = charts_in(compare / name)
+            earlier, later = (written, others) if as_earlier else (others, written)
+            status = verdicts(earlier, later)
+            found += status
+            if later and not earlier:
+                status = ["NEW CASE", *status]
         print(f"{name:12} {' '.join(case):40} {len(written)} chart(s) {' '.join(status)}")
-        warnings = [line.strip() for line in output.getvalue().splitlines() if line.strip().startswith("Warning:") and "requested start" not in line]
         for line in warnings:
             print(f"    {line}")
-    if args.compare is not None:
-        print("[regress] ALL IDENTICAL" if all_same else "[regress] SOME DIFFER")
-        return 0 if all_same else 1
-    return 0
+    if compare is None:
+        return 0
+    same = bool(found) and all(verdict.endswith(":IDENTICAL") for verdict in found)
+    kept = not re.search(r":(DIFFER|LOST)", " ".join(found))
+    print(f"[regress] {'ALL IDENTICAL' if same else 'EVERY EARLIER CHART IDENTICAL' if found and kept else 'SOME DIFFER'}: {summed(found)}")
+    return 0 if same else 1
 
 
 if __name__ == "__main__":
