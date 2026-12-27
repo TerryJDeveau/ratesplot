@@ -2782,6 +2782,8 @@ MACRO_PLOT_STYLES.update(
 PROJECTION_ALPHA = 0.4
 PROJECTION_LABEL = "Projected at the recent pace"
 PROJECTION_LABEL_STEERED = "Projected; debt follows market debt"
+# Beside the debt at market value (batch 54.55), a line of its own that nothing steers, "market debt" would read as that line.
+PROJECTION_LABEL_STEERED_AT_FACE = "Projected; debt at face value follows the bonds outstanding"
 # The current account's credits and debits, when steered by trade (batch 43.3,
 # ``latest._trade_steered``), are not straight either.
 PROJECTION_LABEL_TRADE = "Projected; credits and debits follow trade"
@@ -2790,16 +2792,17 @@ PROJECTION_KEY_COLOR = "0.35"
 PROJECTION_LABEL_PREFIX = "≈"
 
 
-def projection_label(steered: set[str] | frozenset[str], level: bool = False) -> str:
+def projection_label(steered: set[str] | frozenset[str], level: bool = False, beside_market: bool = False) -> str:
     """The grey legend entry's words for a chart whose drawn curves ``steered`` are steered (``latest.STEERED_ATTR``): debt by market debt, the balance of payments' pair by trade (batch 43.3), or none. ``level``: a drawn debt is held level (``latest.LEVEL_ATTR``, 54.25)."""
     trade = set(steered) & set(PAYMENTS_COLUMNS)
     debt = set(steered) - trade
+    by_debt = PROJECTION_LABEL_STEERED_AT_FACE if beside_market else PROJECTION_LABEL_STEERED  # ``beside_market``: the debt at market value drawn too
     if debt and trade:
-        words = f"{PROJECTION_LABEL_STEERED}, credits and debits trade"
+        words = f"{by_debt}, credits and debits trade"
     elif trade:
         words = PROJECTION_LABEL_TRADE
     else:
-        words = PROJECTION_LABEL_STEERED if debt else PROJECTION_LABEL
+        words = by_debt if debt else PROJECTION_LABEL
     return words + (PROJECTION_LABEL_LEVEL if level else "")
 
 # --spreads: a spread's inverted stretches (below zero) are shaded between it

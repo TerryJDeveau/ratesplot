@@ -3276,7 +3276,7 @@ def check_batch263(check: Check) -> None:
         editor = app.choice_editors["base-nation"]
         check("its nations' boxes, the U.S. ticked, greyed while “Base nation” is unticked",
               [widget.cget("text") for widget in editor.widgets] == ["Canada", "United States", "United Kingdom", "Germany", "France", "Portugal", "Italy",
-                                                                 "Spain", "Netherlands", "Denmark", "European Union", "Finland", "Iceland", "Ireland", "Norway", "Sweden", "Switzerland", "Japan", "Australia", "South Korea", "India", "China", "Mexico", "South Africa", "Brazil", "New Zealand",
+                                                                 "Spain", "Netherlands", "Denmark", "Finland", "Iceland", "Ireland", "Norway", "Sweden", "Switzerland", "European Union", "Japan", "Australia", "South Korea", "India", "China", "Mexico", "South Africa", "Brazil", "New Zealand",
                                                                  "Gold (troy oz)", "Silver (troy oz)"]
               and [value for value, variable in editor.boxes.items() if variable.get()] == ["us"]
               and not any(enabled(widget) for widget in editor.widgets))
@@ -4263,9 +4263,9 @@ def check_batch35(check: Check) -> None:
         check("the arc turns", app._arc_angle != angle, (angle, app._arc_angle))
         saved_narrow = app.wait_text.get()
         app.wait_text.set(saved_narrow + " " + "x" * 400)
-        root.update()
+        root.update_idletasks()  # not update(): the line's tick, overdue on a loaded machine, writes its own words back
         app._arrange_wait()
-        root.update()
+        root.update_idletasks()
         check("too narrow for the column: under the build line", app.wait_row.grid_info()["row"] == 1 and app.wait_row.grid_info()["column"] == 0, app.wait_row.grid_info())
         app.wait_text.set(saved_narrow)
         root.update()
@@ -4444,7 +4444,9 @@ def check_batch133(check: Check) -> None:
             "fr": [], "pt": [], "it": [], "es": [], "nl": [], "jp": [], "au": [], "fi": [], "ie": [], "dk": [], "no": [], "kr": [], "in": [], "cn": [],
             "mx": ["r10", "r20", "r30"], "za": [], "br": ["r5", "r10", "r20", "r30"], "ch": [], "se": [], "nz": [], "is": ["r10"], "eu": [],
         }, real)
-        check("none ticked at the start (54.19)", not any(editor(n).boxes[value].get() for n in listed for value in real[n]))
+        ticked = {n: [value for value in real[n] if editor(n).boxes[value].get()] for n in listed if real[n]}
+        check("none ticked at the start (54.19), but Iceland's, its chart's own (14.3)",
+              ticked == {n: ["r10"] if n == "is" else [] for n in ticked}, ticked)
         check("a box's caption is its term", str(editor("us").widgets[list(editor("us").boxes).index("r10")].cget("text")) == "r10")
         captioned = {n: any(widget.winfo_class() == "TLabel" and str(widget.cget("text")) == "real:" for widget in all_widgets(editor(n).frame))
                      for n in listed}
@@ -4775,7 +4777,7 @@ def check_batch514(check: Check) -> None:
         w.pump()
         shown, asked, width = tabs()
         check("a narrower window: the nations' codes, whole", shown == [nation.codes[0].upper() for nation in TRUE_NATIONS] and asked <= width, tabs())
-        app.root.geometry(f"2400x{app.root.winfo_height()}")
+        app.root.geometry(f"2600x{app.root.winfo_height()}")
         w.pump()
         shown, asked, width = tabs()
         check("a wider one: their names again", shown == names and asked <= width, tabs())

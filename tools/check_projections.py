@@ -67,6 +67,7 @@ from ratesplot.config import (  # noqa: E402
     PROJECTION_LABEL,
     PROJECTION_LABEL_LEVEL,
     PROJECTION_LABEL_STEERED,
+    PROJECTION_LABEL_STEERED_AT_FACE,
     PROJECTION_LABEL_TRADE,
     SERIES_KINDS,
     STATCAN_CDN_MONTHLY_TRADE_VECTORS,
@@ -490,6 +491,9 @@ def main() -> int:
     for words, steered_set in ((PROJECTION_LABEL, set()), (PROJECTION_LABEL_STEERED, {CDN.debt_column}), (PROJECTION_LABEL_TRADE, {PAYMENTS_CREDITS_COLUMN}),
                                (f"{PROJECTION_LABEL_STEERED}, credits and debits trade", {CDN.debt_column, PAYMENTS_DEBITS_COLUMN})):
         check(f"the legend's words: {words!r}", projection_label(steered_set) == words, projection_label(steered_set))
+    beside = projection_label({CDN.debt_column}, beside_market=True)
+    check(f"the legend's words beside the debt at market value (54.55): {beside!r}", beside == PROJECTION_LABEL_STEERED_AT_FACE
+          and projection_label(set(), beside_market=True) == PROJECTION_LABEL, beside)
     current = replace(config, payments=True)
     for why, key, asked in (("France (its months as far for both pairs)", "fr", current), ("Germany (monthly already)", "de", current),
                             ("trade drawn", "us", replace(current, payments_items=("trade",))), ("--payments off", "us", config),
