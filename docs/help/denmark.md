@@ -11,7 +11,7 @@ Since 1982 Denmark has kept the krone's price fixed, first in Deutsche marks, an
 At the start it draws the 10-year bond yield, the policy rate, inflation and the mortgage rate fixed for over 10 years on the left, each with its latest value at its end; GDP, debt and interest on the right axis, other yields and mortgage rates, yield spreads, the price index or the population when they are ticked.
 
 - [TTM nominal GDP](?help=gdp), from 1995: four-quarter sums of Eurostat's quarterly national accounts at current prices.
-- [Aggregate public debt](?help=debt), from 1995: general government consolidated gross debt, the ECB's year ends 1995 to 1999, then Eurostat's quarters from 2000-Q1.
+- [Aggregate public debt](?help=debt), from 1995: general government consolidated gross debt, the ECB's year ends 1995 to 1999, then Eurostat's quarters from 2000-Q1. At market value too, the BIS's, from 1995-Q1, when ticked under Aggregate debts.
 - [TTM interest outlays](?help=interest), from 1999: four-quarter sums of general government interest payable, Eurostat's quarters from 1999-Q1, so the chart finds its own start at the end of 1999.
 - [Balance of payments](?help=payments), from 2005: Eurostat's balance of payments, not seasonally adjusted: the current account's credits and debits, or exports and imports of goods and services, by quarter, then the whole quarters of its monthly figures after them; the four-quarter sums begin at the end of 2005.
 - [Debt and interest by level](?help=levels): the debt and interest of central or local government instead of the total, from Eurostat's figures by subsector: the debt quarterly from 2000, the interest yearly from 1995 (each year's at its last day). Denmark has no state level, and its social security funds owe DKr 0.4 billion. In 2026-Q2 central government owed DKr 647 billion and local government DKr 281 billion, of a total of DKr 857 billion: each subsector's debt is consolidated within it but not with the others, so the two add up to more than the total.
@@ -27,7 +27,7 @@ At the start it draws the 10-year bond yield, the policy rate, inflation and the
 
 ## Its own controls
 
-Under Denmark's chart in the window, and under "Denmark only" on the page, are the controls that set its chart alone: the policy rates and mortgage terms it draws, its levels of government, and the [limits of its axes](?help=limits): Min and Max on the left, Top and Bottom on the right, in DKr unless another currency is named by its code (USD600b). On the command line each is written after Denmark's prefix, `--dk:` or `--dnk:`, as in `--dk:max:8`.
+Under Denmark's chart in the window, and under "Denmark only" on the page, are the controls that set its chart alone: the policy rates and mortgage terms it draws, its debt at face value or market value or both under Aggregate debts, its levels of government, and the [limits of its axes](?help=limits): Min and Max on the left, Top and Bottom on the right, in DKr unless another currency is named by its code (USD600b). On the command line each is written after Denmark's prefix, `--dk:` or `--dnk:`, as in `--dk:max:8`.
 
 ## The other nations
 

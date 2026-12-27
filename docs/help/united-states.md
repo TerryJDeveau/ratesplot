@@ -7,7 +7,7 @@ The U.S. chart is drawn while its box is ticked, as it is at the start, beside C
 At the start it draws the 10-year bond yield, the policy rate, inflation and the 30-year mortgage rate on the left, each with its latest value at its end; GDP, debt and interest on the right axis, other yields and mortgage rates, yield spreads, the price index or the population when they are ticked.
 
 - [TTM nominal GDP](?help=gdp), from 1947: the Bureau of Economic Analysis' GDP, read from FRED.
-- [Aggregate public debt](?help=debt), from 1966: the federal government's total public debt, from the Treasury, plus the state and local governments' debt securities and loans, from the Federal Reserve's Financial Accounts. What one government owes another isn't netted out, as it is in the other three nations' totals.
+- [Aggregate public debt](?help=debt), from 1966: the federal government's total public debt, from the Treasury, plus the state and local governments' debt securities and loans, from the Federal Reserve's Financial Accounts. What one government owes another isn't netted out, as it is in the other three nations' totals. From the end of 1945 also with the federal debt at market value, the Federal Reserve Bank of Dallas's, when ticked under Aggregate debts.
 - [TTM interest outlays](?help=interest), from 1947: the national accounts' interest payments of all levels of government.
 - [Balance of payments](?help=payments), from 1960: the Bureau of Economic Analysis' international transactions, quarterly, from FRED: the current account's credits and debits, or exports and imports of goods and services.
 - [Debt and interest by level](?help=levels): the debt and interest of the federal, state or local governments, or of the state and local together, instead of the total; the split between state and local comes from yearly figures.
@@ -30,7 +30,7 @@ This product uses the FRED® API but is not endorsed or certified by the Federal
 
 ## Its own controls
 
-Under the U.S. chart in the window, and under "United States only" on the page, are the controls that set its chart alone: the yield terms, spreads, policy rates and mortgage terms it draws (only those it has are offered), the prime rate's margin, its levels of government, and the [limits of its axes](?help=limits): Min and Max on the left, Top and Bottom on the right, in $ unless another currency is named by its code (CAD20t). On the command line each is written after the U.S. prefix, `--us:`, as in `--us:max:8` or `--us:yields:2y,10y`.
+Under the U.S. chart in the window, and under "United States only" on the page, are the controls that set its chart alone: the yield terms, spreads, policy rates and mortgage terms it draws (only those it has are offered), the prime rate's margin, its debt at face value or market value or both under Aggregate debts, its levels of government, and the [limits of its axes](?help=limits): Min and Max on the left, Top and Bottom on the right, in $ unless another currency is named by its code (CAD20t). On the command line each is written after the U.S. prefix, `--us:`, as in `--us:max:8` or `--us:yields:2y,10y`.
 
 ## The other nations
 
