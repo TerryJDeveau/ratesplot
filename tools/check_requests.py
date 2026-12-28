@@ -1137,7 +1137,7 @@ def check_oecd_left_alone() -> None:
     """The OECD is asked by the bake alone: its government accounts (batch 58.1), as every government's revenue is, and its share prices (batch 57)."""
     _left_alone("the OECD's government accounts", {"revenue_sources", "oecd_get", "OECD_SESSION", "OECD_REVENUE_URL"}, {"bake.py", "config.py", "equities.py", "http.py", "revenue_sources.py"},
                 ("sdmx.oecd.org",), "jp", ["--no-gui", "--na:jp", "-s:1995", "--yields:10y", "--debt", "--interest", "--own"], "--debt:fm",
-                ("revenue",), "no revenue of the government that owes it is published", ("Japanese", "Debt [f]", "Debt [m]"))
+                ("revenue",), "no revenue of the government that owes it is published", ("Japanese", "Central Japanese Public Debt", "Local Japanese Public Debt"))
     # The share prices: read by a module that draws (``equities``), whose one function that asks is called by the bake alone.
     naming = {path.name for path in (ROOT / "ratesplot").glob("*.py") if "shares_download" in path.read_text(encoding="utf-8")}
     check("the OECD's share prices: asked for by the bake alone", naming == {"bake.py", "equities.py"}, sorted(naming))
