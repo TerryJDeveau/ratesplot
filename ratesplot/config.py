@@ -122,7 +122,10 @@ DEFAULT_PER_CAPITA_YLIM = (1.0, 1_000_000.0)
 # Nor the krona: Sweden's lie between SKr2 billion (its municipalities' interest) and SKr7 trillion.
 # Nor the New Zealand dollar: New Zealand's lie between NZ$140 million (its local governments' interest) and NZ$460 billion.
 # Nor the króna: Iceland's lie between IKr1 billion (its municipalities' interest) and IKr5.2 trillion.
-MACRO_YLIM_SCALES = {"JPY": 100.0, "KRW": 100.0, "INR": 10.0, "CNY": 10.0}
+# Nor the złoty, the koruna or the leu: from 1995 Poland's lie between zł0.9 billion (its municipalities' interest) and zł4.1 trillion, Czechia's
+# between Kč0.9 billion and Kč8.9 trillion, Romania's debt and GDP between lei0.5 billion and lei2.1 trillion. The forint's ten times: Hungary's
+# GDP, Ft90.4 trillion in 2026-Q3, is at the edge of the 100 trillion that suits the dollar.
+MACRO_YLIM_SCALES = {"JPY": 100.0, "KRW": 100.0, "INR": 10.0, "CNY": 10.0, "HUF": 10.0}
 
 # Yield axis (linear): padding is a fraction of the *displayed* span, clamped
 # to an absolute minimum so a flat series still gets visible breathing room.
@@ -434,6 +437,25 @@ RIKSBANK_NAMED = "Sveriges Riksbank"
 # from its own are to be said to be so.
 STATICE_TABLE_URL = "https://px.hagstofa.is/pxen/api/v1/en/Efnahagur/fjaropinber/{folder}/{table}.px"
 STATICE_NAMED = "Statistics Iceland"
+# Poland's, Czechia's, Hungary's and Romania's own offices (batch 14.3), none with a key, asked by the bake alone (``ce_data``, which
+# says what each gives), and each one's name wherever its figures are given (the message log, a data file, a picture's properties,
+# the help). Their terms, read 2026-12-27, let the figures be used if the office is named:
+# https://static.nbp.pl/dokumenty/regulaminy/regulamin_nbppl_en.pdf (with the day they were obtained and what was changed),
+# https://www.cnb.cz/en/privacy-statement-and-disclaimer/disclaimer-copyright/, https://www.akk.hu/hu/jogi-nyilatkozatok,
+# https://www.mnb.hu/en/the-central-bank/practical-issues/disclaimer and https://www.bnr.ro/2281-termeni-si-conditii.
+NBP_POLONIA_URL = "https://static.nbp.pl/dane/polonia/Stawka_POLONIA.xlsx"
+CNB_CZEONIA_URL = "https://www.cnb.cz/en/financial-markets/money-market/czeonia-reference-interest-rate/yearly.txt?calendarYear={year}"
+AKK_BENCHMARK_URL = "https://documents.akk.hu/history/{book}.xlsx"
+MNB_HUFONIA_URL = "https://www.mnb.hu/letoltes/hufonia.xls"
+MNB_MONTH_ENDS_URL = "https://statisztika.mnb.hu/timeseries/en0904_benchmark.xls"
+BNR_TABLE_URL = "https://www.bnr.ro/idbfiles?cid={table}&dfrom={first}&dto=&period=all&format=CSV"
+NBP_NAMED = "Narodowy Bank Polski (nbp.pl)"
+CNB_NAMED = "Czech National Bank"
+AKK_NAMED = "Government Debt Management Agency (ÁKK)"
+MNB_NAMED = "Magyar Nemzeti Bank"
+BNR_NAMED = "National Bank of Romania"
+# Romania's yields are named as both the bank's, which organises their fixing, and LSEG's, which works it out (Terry, 2026-12-27).
+BNR_YIELDS_NAMED = f"{BNR_NAMED} and LSEG"
 # Gold and silver (54.13, 10.0; ``metals``, which says what each is read for), four hosts first asked for them, none
 # with a key: Frankfurter's daily rates, a blend of central banks'; gold-api.com, a price of the moment; Poland's central
 # bank, its gold price (zlotys a gram) and its dollar rate, for a span "2026-10-20/2026-12-23" of 93 days at most; the
@@ -494,6 +516,12 @@ SOURCE_NAMES = {
     "www.snb.ch": SNB_NAMED,
     "api.riksbank.se": "Riksbank",
     "px.hagstofa.is": STATICE_NAMED,
+    "static.nbp.pl": NBP_NAMED,
+    "www.cnb.cz": CNB_NAMED,
+    "documents.akk.hu": AKK_NAMED,
+    "www.mnb.hu": MNB_NAMED,
+    "statisztika.mnb.hu": MNB_NAMED,
+    "www.bnr.ro": BNR_NAMED,
     "api.frankfurter.dev": "Frankfurter",
     "api.gold-api.com": "gold-api.com",
     "api.nbp.pl": "Poland's central bank",
@@ -562,6 +590,8 @@ SNB_SESSION = requests.Session()
 RIKSBANK_SESSION = requests.Session()
 # Statistics Iceland's tables, for the bake alone (``is_data``): the same.
 STATICE_SESSION = requests.Session()
+# Poland's, Czechia's, Hungary's and Romania's own offices, for the bake alone (``ce_data``): the same.
+CE_SESSION = requests.Session()
 # Australia's sources (batch 14.3, decision 194): the Reserve Bank and the ABS's site, with python-requests' own
 # headers, as the probe of 2026-12-01 asked them; the ABS's data API with the one header it documents for its CSV
 # answer, as the probe asked it. Never varied.
@@ -1066,7 +1096,7 @@ UK_NET_DEBT_COLUMN = "UK Net Debt (£)"
 # Japan's and Australia's, whose "gross" is at face value, as the other
 # nations' is (before, the market value was all they had), and since batch
 # 54.55 (decision 294; Terry, 2026-12-26: "All that have it") every nation's
-# that has one published, fifteen more (``ratesplot.market_value``). "imf" (decision
+# that has one published, eighteen more (``ratesplot.market_value``). "imf" (decision
 # 272; Terry, 2026-12-24: "Yes, official debt"): China's debt as the IMF's
 # staff estimate it, part of what the local governments' financing vehicles
 # owe in it, beside its "gross", the official debt. "public" (decision 274;
@@ -1166,6 +1196,18 @@ NZ_INTEREST_COLUMN = "TTM New Zealand Interest Paid (NZD)"
 # Iceland (batch 14.3).
 IS_DEBT_COLUMN = "Total Icelandic Debt (IKr)"
 IS_INTEREST_COLUMN = "TTM Icelandic Interest Paid (IKr)"
+# Poland, Czechia, Hungary and Romania (batch 14.3).
+PL_DEBT_COLUMN = "Total Polish Debt (PLN)"
+PL_INTEREST_COLUMN = "TTM Polish Interest Paid (PLN)"
+PL_MARKET_DEBT_COLUMN = "Polish Debt at Market Value (PLN)"
+CZ_DEBT_COLUMN = "Total Czech Debt (CZK)"
+CZ_INTEREST_COLUMN = "TTM Czech Interest Paid (CZK)"
+CZ_MARKET_DEBT_COLUMN = "Czech Debt at Market Value (CZK)"
+HU_DEBT_COLUMN = "Total Hungarian Debt (HUF)"
+HU_INTEREST_COLUMN = "TTM Hungarian Interest Paid (HUF)"
+HU_MARKET_DEBT_COLUMN = "Hungarian Debt at Market Value (HUF)"
+RO_DEBT_COLUMN = "Total Romanian Debt (RON)"
+RO_INTEREST_COLUMN = "TTM Romanian Interest Paid (RON)"
 # The European Union (batch 14.3).
 EU_DEBT_COLUMN = "Total EU Debt (€)"
 EU_INTEREST_COLUMN = "TTM EU Interest Paid (€)"
@@ -1311,6 +1353,9 @@ COMPARE_MORTGAGE_TERMS = {
     "ch": ("10f", "10-year fixed, published"),
     # Sweden (batch 14.3): its variable rate, or one fixed for up to a year: 89 % of new housing loans by amount in 2026.
     "se": ("var", "variable rate"),
+    # Poland, Czechia, Hungary and Romania (batch 14.3): fixed for over one and up to five years, the largest part of each one's new
+    # housing loans over the last twelve months, by the ECB's amounts to 2026-10: 58, 90, 71 and 72 %.
+    **{key: ("1-5", "fixed 1 to 5 years") for key in ("pl", "cz", "hu", "ro")},
 }
 # The currency the amounts are compared in when no master currency is chosen
 # (--master, batch 30) and no base nation (decision 231, ``compare.compared_currency``): every nation's converted at
@@ -1349,14 +1394,17 @@ COMPARE_IN_PART = {
 # thick; a light coral, 3 farther, is 17 from Canada's red as a thin line), magenta for New Zealand (batch 14.3: 14 from China's,
 # the nearest; a light rose, 2 farther, is too pale for a thin line, and the greys read as faded), maroon for Iceland (batch 14.3: 15 from Brazil's, the nearest, 17 from Canada's red), sage
 # green for the European Union (batch 14.3: 15 from Finland's, the nearest, and 22 or more from those likeliest beside it, Canada's, the U.S.',
-# the UK's, Germany's, France's, Italy's, Spain's, China's and Japan's; a slate blue, as far from the nearest, read as Germany's as a thin line). A
-# nation added later gets one.
+# the UK's, Germany's, France's, Italy's, Spain's, China's and Japan's; a slate blue, as far from the nearest, read as Germany's as a thin line), and four chosen
+# together (batch 14.3), each far from all these and from the other three: petrol blue for Czechia, dusty rose for Hungary, 15 from the
+# nearest, moss green for Poland, 12 from Spain's, Ireland's and Portugal's, 16 from the European Union's, and lavender for Romania, 12 from South Korea's and 14 from
+# Japan's (two greys, 3 farther, read as each other, as Germany's and as a projection's as thin lines). A nation added later gets one.
 COMPARE_COLOURS = {
     "cdn": "#d62728", "us": "#1f77b4", "uk": "#7b3fa0", "de": "#2b2b2b", "fr": "#ff7f0e", "pt": "#2ca02c", "it": "#17becf",
     "es": "#bcbd22", "nl": "#8c564b", "jp": "#e377c2", "au": "#d4a017", "fi": "#00695c",
     "ie": "#606000", "dk": "#800040", "no": "#002060", "kr": "#9080f0", "in": "#a06000", "cn": "#e00070", "mx": "#004000",
     "za": "#00b090", "br": "#603000", "ch": "#a09070", "se": "#1800f0", "nz": "#e000e0",
     "is": "#800000",
+    "pl": "#789018", "cz": "#004860", "hu": "#d89090", "ro": "#a090c0",
     "eu": "#608060",
 }
 # The base nation (batch 26.3; Terry, 2026-11-12, decision 147: "a “Base
@@ -1455,10 +1503,11 @@ LESS_LATER_STYLE = {"linestyle": (0, (5, 1.3, 1, 1.3, 1, 1.3))}
 YEARS_TO_COME_STYLE = {"linestyle": (0, (1, 1.2))}
 
 
-def years_to_come_label(target: float, area: str = "") -> str:
-    """The grey legend entry's words for a yield less later inflation where some of its term's years are still to come: "Years to come at the 2% target", or "... at the euro area's 2% target" where it is an ``area``'s (``Nation.rates_area``)."""
+def years_to_come_label(target: str, area: str = "") -> str:
+    """The grey legend entry's words for a yield less later inflation where some of its term's years are still to come: "Years to come at the 2% target", "... at the 3% target, 2.5% from 2028" where its bank has set the next one (``targets.target_words``), or "... at the euro area's 2% target" where it is an ``area``'s (``Nation.rates_area``)."""
     whose = f"{area}'s " if area else ""
-    return f"Years to come at the {whose}{target:g}% target"
+    now, comma, then = target.partition(", ")
+    return f"Years to come at the {whose}{now} target{comma}{then}"
 
 
 # The left axis's label (PlotConfig.left_axis_label): with the yields drawn,
@@ -1588,6 +1637,10 @@ SERIES_KINDS = {
     "mortgage_br": SeriesKind(MARKET, "month"),
     "mortgage_ch": SeriesKind(MARKET, "month"),  # at the month's end, drawn across it as Germany's month-end yields are
     "mortgage_se": SeriesKind(MARKET, "month"),
+    "mortgage_pl": SeriesKind(MARKET, "month"),
+    "mortgage_cz": SeriesKind(MARKET, "month"),
+    "mortgage_hu": SeriesKind(MARKET, "month"),
+    "mortgage_ro": SeriesKind(MARKET, "month"),
     "inflation": SeriesKind(SMOOTH, "month"),  # a month's 12-month rise, taken from the price index
     # The right axis: stocks are moments, flows the sums of their windows.
     "debt": SeriesKind(SMOOTH, held=True),
@@ -1681,6 +1734,7 @@ PRICE_INDEX_BASES = {
     "se": "2025 = 100",
     "nz": "Q2 2017 = 100",
     "is": "2010 = 100",
+    "pl": "2025 = 100", "cz": "2025 = 100", "hu": "2025 = 100", "ro": "2025 = 100",
     "eu": "2025 = 100",
 }
 # The nations whose statistics office publishes a seasonally adjusted index
@@ -1732,6 +1786,8 @@ FX_COLOURS = {
     "SEK": "#004000",  # the Swedish krona: dark green (batch 14.3, chosen as the won's was: 18 from the nearest, the euro's)
     "NZD": "#e06000",  # the New Zealand dollar: orange (batch 14.3, chosen as the won's was: 18 from the nearest, the Australian dollar's)
     "ISK": "#600020",  # the Icelandic króna: burgundy (batch 14.3, chosen as the won's was: 17 from the nearest, the pound's)
+    # The złoty: purple, the koruna: brown, the forint: blue, the leu: pink (batch 14.3, four chosen together: 15 from the nearest).
+    "PLN": "#780090", "CZK": "#906048", "HUF": "#0060f0", "RON": "#f078c0",
     "XAU": "#e6a800",  # gold and silver (54.14): their own, brighter than the Australian dollar's goldenrod; a metal's chart's one line too (54.44)
     "XAG": "#8a8a8a",
 }
@@ -1807,9 +1863,12 @@ MORTGAGE_TERMS = {
     # statistics. Ireland (decision 211): the first two; the ECB has no Irish rate for over 10 years. Denmark (decision
     # 212): all three, its loans in kroner.
     # Sweden (batch 14.3): the first two, from 2005-08; the ECB's rate for over 10 years ended in 2010-07.
-    "1-5": (("de", "fr", "pt", "it", "es", "nl", "fi", "ie", "dk", "se"), "5y"),
-    "5-10": (("de", "fr", "pt", "it", "es", "nl", "fi", "ie", "dk", "se"), "10y"),
-    "over10": (("de", "fr", "pt", "it", "es", "nl", "fi", "dk"), "20y"),
+    # Czechia and Hungary (batch 14.3): all three, their loans in koruny and forints. Poland and Romania: the first alone, what most of
+    # their borrowers take, ticked at the start as in the other two; ⚠ Poland's has no figure in 63 of the 64 months from 2016-01 to 2021-04. Over 5
+    # years Poland's have none in five months of six since 2016, and Romania's of 5 to 10 years ended in 2023-08.
+    "1-5": (("de", "fr", "pt", "it", "es", "nl", "fi", "ie", "dk", "se", "pl", "cz", "hu", "ro"), "5y"),
+    "5-10": (("de", "fr", "pt", "it", "es", "nl", "fi", "ie", "dk", "se", "cz", "hu"), "10y"),
+    "over10": (("de", "fr", "pt", "it", "es", "nl", "fi", "dk", "cz", "hu"), "20y"),
     # Norway (batch 14.3, decision 215): its own bands, Statistics Norway's table 10748, new loans secured on dwellings
     # to households by the period the rate is fixed for: 1 to 3 years, 3 to 5 years, over 5 years, each from 2013-12,
     # none missing (measured 2026-12-15). Coloured as the yield of the band's top, over 5 years the 10-year's.
@@ -1834,7 +1893,8 @@ MORTGAGE_TERMS = {
     # missing, offered: it follows neither the policy rate nor the market closely.
     # Sweden's (batch 14.3): from 2005-08, none missing, its largest month-to-month change 1.66 points (2008-12), ticked at the
     # start.
-    "var": (("de", "fr", "pt", "it", "es", "nl", "fi", "ie", "dk", "no", "ch", "se"), "1y"),
+    # Poland's, Czechia's, Hungary's and Romania's (batch 14.3): offered beside what they are fixed for.
+    "var": (("de", "fr", "pt", "it", "es", "nl", "fi", "ie", "dk", "no", "ch", "se", "pl", "cz", "hu", "ro"), "1y"),
     # India (batch 14.3, decision 264): the scheduled commercial banks' weighted average rate on fresh rupee loans
     # sanctioned for housing, whatever period it is fixed for (most float), from 2020-04, none missing. A colour of its own.
     # Brazil's too (batch 14.3): the mean rate of every new loan to persons for housing, its central bank's, from 2011-03,
@@ -1873,7 +1933,7 @@ MORTGAGE_OWN_COLORS = {"15": "#556b2f", "prime": "#696969", "svr": "#696969", "t
 MORTGAGE_STYLE = {"linewidth": 1.5, "linestyle": "--"} | _one_drawstyle(
     "mortgage_us", "mortgage_cdn", "mortgage_cdn_history", "mortgage_uk", "mortgage_de", "mortgage_fr", "mortgage_pt", "mortgage_it", "prime",
     "tracker", "mortgage_es", "mortgage_nl", "mortgage_fi", "mortgage_ie", "mortgage_dk", "mortgage_no", "mortgage_in", "mortgage_mx", "mortgage_br", "mortgage_ch",
-    "mortgage_se",
+    "mortgage_se", "mortgage_pl", "mortgage_cz", "mortgage_hu", "mortgage_ro",
 )
 VARIABLE_MORTGAGE_STYLE = MORTGAGE_STYLE | {"linestyle": "-."}
 # The prime rate: dotted, a base rate rather than a mortgage of a term.
@@ -1908,7 +1968,7 @@ GAP_AXIS_LABEL = "Market value of the debt above or below its face value (%)"
 # which the window and the page also show right of a nation's Top and Bottom
 # boxes (batch 18.1, Terry 2026-10-14: "a $ (or other national currency
 # symbol) drawn to the right of the Top/Bot value boxes").
-CURRENCY_SYMBOLS = {"CAD": "C$", "USD": "$", "GBP": "£", "EUR": "€", "JPY": "¥", "AUD": "A$", "DKK": "DKr", "NOK": "NKr", "KRW": "₩", "INR": "₹", "CNY": "CN¥", "MXN": "MX$", "ZAR": "R", "BRL": "R$", "CHF": "CHF", "SEK": "SKr", "NZD": "NZ$", "ISK": "IKr", "XAU": "oz", "XAG": "oz"}
+CURRENCY_SYMBOLS = {"CAD": "C$", "USD": "$", "GBP": "£", "EUR": "€", "JPY": "¥", "AUD": "A$", "DKK": "DKr", "NOK": "NKr", "KRW": "₩", "INR": "₹", "CNY": "CN¥", "MXN": "MX$", "ZAR": "R", "BRL": "R$", "CHF": "CHF", "SEK": "SKr", "NZD": "NZ$", "ISK": "IKr", "PLN": "zł", "CZK": "Kč", "HUF": "Ft", "RON": "lei", "XAU": "oz", "XAG": "oz"}
 # Gold's and silver's symbol, a troy ounce, stands after the amount, "10.7B oz" (54.14; ``axes.format_currency``).
 SYMBOLS_AFTER = frozenset({"oz"})
 # The symbol a chart converted to another nation's currency writes its
@@ -2038,7 +2098,7 @@ class Nation:
     market_timezone: str = MARKET_TIMEZONE
     # The aggregate debts it has (DEBT_AGGREGATES): gross, the UK net too
     # (batch 10.4), Japan and Australia theirs at market value too (batch
-    # 54.37) and fifteen more nations (54.55), China the IMF's estimate (decision 272), Mexico the public
+    # 54.37) and eighteen more nations (54.55, 14.3), China the IMF's estimate (decision 272), Mexico the public
     # sector's (decision 274), South Africa, whose gross is the national
     # government's, general government's, Brazil its central bank's measure. A nation with one has nothing to choose, so its
     # panel offers no box for it.
@@ -2169,7 +2229,7 @@ NATIONS: tuple[Nation, ...] = (
     # market real yield of it (Canada t5 t7 t10, Germany t20 t30, France, Japan and India all five, Portugal t5 t7 t10, Spain
     # and Australia t5 t10, Italy, the Netherlands, Finland, Ireland, Norway and South Korea t10; the U.S. and the UK none, and Denmark none,
     # its central bank holding the krone to the euro with no inflation target of its own, nor China, whose has none; Mexico t5 alone,
-    # its real yields being of 10, 20 and 30 years; South Africa t10; Brazil none, having a real yield of 5 and of 10; Switzerland none, its central bank aiming at no figure; Sweden t5 t7 t10; New Zealand t10; Iceland t5 alone, its 10-year being a real one; the European Union t10, the euro area's target), each from its nominal
+    # its real yields being of 10, 20 and 30 years; South Africa t10; Brazil none, having a real yield of 5 and of 10; Switzerland none, its central bank aiming at no figure; Sweden t5 t7 t10; New Zealand t10; Iceland t5 alone, its 10-year being a real one; Poland and Czechia t10, Hungary t5 t10 t20, Romania t5 t10; the European Union t10, the euro area's target), each from its nominal
     # term less its central bank's inflation target (ratesplot.targets). And after them, for every nation, i5 to i30 for each
     # nominal term of 5 to 30 years it has (batch 51.6, decision 209; _with_less_later), but China's and Switzerland's i30, no 30-year
     # term of their yields being over before 2036 and 2027-12.
@@ -2587,6 +2647,48 @@ NATIONS: tuple[Nation, ...] = (
             ("mortgage_terms", ()),
         ),
     ),
+    # Poland, Czechia, Hungary and Romania (batch 14.3): of the European Union but not the euro area, on the euro nations' code
+    # (ratesplot.euro_data), each with its own money, its policy rate the BIS's, its overnight rate its own central bank's as the daily job
+    # bakes it (ratesplot.ce_data). Poland's and Czechia's 10-year by the month, Eurostat's; Hungary's yields daily from 2002, its debt
+    # agency's, and at the month ends from 1997; Romania's daily from 2011, the midpoints of its central bank's fixing, its 10-year by the month
+    # from 2005. Each named by its two letters and its three, "--cz:max:8", but Poland's three, "pol", in --nations and --base alone: "--pol" begins
+    # --policy. Their mortgage rate fixed for 1 to 5 years ticked at the start. Hungary's spread 10y-3m and Romania's 10y-3y, neither having a 2-year.
+    Nation(
+        "pl", "Poland", ("pl", "pol"), _with_less_later("10y", "t10"), "Polish",
+        shown_by_default=False, list_only_codes=("pol",), market_timezone="Europe/Warsaw", currency="PLN", overnight_rate="POLONIA", debt_aggregates=("gross", "market"),
+        level_boxes=(("f", "Central"), ("m", "Local")),
+        own_defaults=(
+            ("mortgage_terms", ("1-5",)),
+            ("spread_pairs", ()),
+        ),
+    ),
+    Nation(
+        "cz", "Czechia", ("cz", "cze"), _with_less_later("10y", "t10"), "Czech",
+        shown_by_default=False, market_timezone="Europe/Prague", currency="CZK", overnight_rate="CZEONIA", debt_aggregates=("gross", "market"),
+        level_boxes=(("f", "Central"), ("m", "Local")),
+        own_defaults=(
+            ("mortgage_terms", ("1-5",)),
+            ("spread_pairs", ()),
+        ),
+    ),
+    Nation(
+        "hu", "Hungary", ("hu", "hun"), _with_less_later("3m", "6m", "1y", "3y", "5y", "10y", "20y", "t5", "t10", "t20"), "Hungarian",
+        shown_by_default=False, market_timezone="Europe/Budapest", currency="HUF", overnight_rate="HUFONIA", debt_aggregates=("gross", "market"),
+        level_boxes=(("f", "Central"), ("m", "Local")),
+        own_defaults=(
+            ("mortgage_terms", ("1-5",)),
+            ("spread_pairs", (("10y", "3m"),)),
+        ),
+    ),
+    Nation(
+        "ro", "Romania", ("ro", "rou"), _with_less_later("6m", "1y", "3y", "5y", "10y", "t5", "t10"), "Romanian",
+        shown_by_default=False, market_timezone="Europe/Bucharest", currency="RON", overnight_rate="interbank",
+        level_boxes=(("f", "Central"), ("m", "Local")),
+        own_defaults=(
+            ("mortgage_terms", ("1-5",)),
+            ("spread_pairs", (("10y", "3y"),)),
+        ),
+    ),
     # The European Union (batch 14.3, decision 244; Terry, 2026-12-22: the 27 as one), after its nations: today's 27 members at
     # every date, never the UK, on the euro nations' code from Eurostat's and the ECB's own figures of them together
     # (ratesplot.euro_data); named by --nations:eu (or eu27), a value for it alone "--eu:max:8". Its 10-year the members'
@@ -2631,12 +2733,12 @@ def nation_by_key(key: str) -> Nation | None:
 # ``EURO_NATIONS``, the same keys): the euro area's policy rates, the ECB's mortgage bands, Eurostat's series.
 EURO_NATION_KEYS = ("fr", "pt", "it", "es", "nl", "fi", "ie")
 # Europe's nations drawn on the same code from the same Eurostat series, the euro area's and those with a currency and a
-# central bank of their own (``euro_data.EUROSTAT_NATIONS``, the same keys): Denmark (decision 212), Norway (215) and Sweden (14.3), and the European Union as one.
-EUROSTAT_NATION_KEYS = (*EURO_NATION_KEYS, "dk", "no", "se", "eu")
+# central bank of their own (``euro_data.EUROSTAT_NATIONS``, the same keys): Denmark (decision 212), Norway (215), Sweden, Poland, Czechia, Hungary and Romania (14.3), and the European Union as one.
+EUROSTAT_NATION_KEYS = (*EURO_NATION_KEYS, "dk", "no", "se", "pl", "cz", "hu", "ro", "eu")
 # The European Union's key, and those of its members the program draws (batch 14.3): its figures hold theirs, so the shares of the
 # nations' total leave it off while a member is ticked (``compare.draw_compare``).
 EUROPEAN_UNION_KEY = "eu"
-EUROPEAN_UNION_MEMBERS = ("de", *EURO_NATION_KEYS, "dk", "se")
+EUROPEAN_UNION_MEMBERS = ("de", *EURO_NATION_KEYS, "dk", "se", "pl", "cz", "hu", "ro")
 
 
 # The currency Top and Bottom are given in (batch 18.3): None for the chart's
@@ -2714,7 +2816,7 @@ MACRO_PLOT_STYLES = {
     # Net debt (the UK's, batch 3), drawn with gross debt: solid as debt is,
     # in slate grey, a colour no other right-axis curve has.
     "net_debt": {"color": "#708090", "linewidth": 2.5},
-    # Debt at market value (Japan's and Australia's, batch 54.37; fifteen more
+    # Debt at market value (Japan's and Australia's, batch 54.37; eighteen more
     # nations', 54.55), beside the debt at face value as the UK's net is beside
     # its gross, so in its style; the UK, which has both, draws it in a colour
     # of its own (``macro_style``).
@@ -3897,6 +3999,28 @@ IS = CountryMetadata(
     component_debt_title="{} Icelandic Public Debt",
 )
 
+
+
+def _central_european(key: str, name: str, adjective: str, short: str, currency: str, yield_title: str, debt_column: str, interest_column: str, market_debt_column: str | None = None) -> CountryMetadata:
+    """The words of Poland's, Czechia's, Hungary's or Romania's chart (batch 14.3, ``euro_data``, ``ce_data``), the same but for the nation's: as France's, in its own money; Romania's debt has no market value published."""
+    return CountryMetadata(
+        key=key, country_name=name, currency_prefix=CURRENCY_SYMBOLS[currency], yield_title=yield_title, title_nation=adjective, title_short=short,
+        debt_column=debt_column, debt_label=f"{adjective} General Government Gross Debt", debt_title=f"{adjective} General Government Gross Debt",
+        interest_column=interest_column,
+        interest_label="TTM Interest Payable",  # D.41 payable by general government, consolidated, as Germany's
+        # Central and local government; no state level (S1312 is empty).
+        level_names=(("f", "Central"), ("n", "Local"), ("p", "Regional"), ("m", "Local")),
+        component_debt_label=f"{{}} {adjective} Public Debt", component_debt_title=f"{{}} {adjective} Public Debt",
+        **(_at_market_value(market_debt_column, f"{adjective} General Government Debt") if market_debt_column is not None else {}),
+    )
+
+
+# Eurostat's long-term rate (the EMU convergence criterion), as Denmark's.
+PL = _central_european("pl", "Poland", "Polish", "POL", "PLN", "Polish Government 10-Year Yield (monthly average)", PL_DEBT_COLUMN, PL_INTEREST_COLUMN, PL_MARKET_DEBT_COLUMN)
+CZ = _central_european("cz", "Czechia", "Czech", "CZE", "CZK", "Czech Government 10-Year Yield (monthly average)", CZ_DEBT_COLUMN, CZ_INTEREST_COLUMN, CZ_MARKET_DEBT_COLUMN)
+HU = _central_european("hu", "Hungary", "Hungarian", "HUN", "HUF", "Hungarian Government Bond Yields", HU_DEBT_COLUMN, HU_INTEREST_COLUMN, HU_MARKET_DEBT_COLUMN)
+RO = _central_european("ro", "Romania", "Romanian", "ROU", "RON", "Romanian Government Bond Yields", RO_DEBT_COLUMN, RO_INTEREST_COLUMN)
+
 # The European Union (batch 14.3, ratesplot.euro_data): its 27 members together.
 EU = CountryMetadata(
     key="eu",
@@ -3939,7 +4063,7 @@ def macro_column_kind(column: str) -> SeriesKind:
     """
     keys = {component_column(kind, letter): f"{kind}_{letter}" for kind in ("debt", "interest") for letter in COMPONENT_LETTERS}
     keys |= dict(zip(PAYMENTS_COLUMNS, _PAYMENTS_KEYS))
-    for metadata in (CDN, US, UK, DE, FR, PT, IT, ES, NL, JP, AU, FI, IE, DK, NO, KR, IN, CN, MX, ZA, BR, CH, SE, NZ, IS, EU):
+    for metadata in (CDN, US, UK, DE, FR, PT, IT, ES, NL, JP, AU, FI, IE, DK, NO, KR, IN, CN, MX, ZA, BR, CH, SE, NZ, IS, PL, CZ, HU, RO, EU):
         keys |= {metadata.debt_column: "debt", metadata.gdp_column: "gdp", metadata.interest_column: "interest"}
         if metadata.federal_debt_column is not None:
             keys[metadata.federal_debt_column] = "federal_debt"
@@ -4167,6 +4291,11 @@ class PlotConfig:
     show_nz: bool = False
     # Iceland's chart (batch 14.3): only when asked for (--nations:is).
     show_is: bool = False
+    # Poland's, Czechia's, Hungary's and Romania's charts (batch 14.3): only when asked for (--nations:pl,cz,hu,ro).
+    show_pl: bool = False
+    show_cz: bool = False
+    show_hu: bool = False
+    show_ro: bool = False
     # The European Union's chart (batch 14.3): only when asked for (--nations:eu).
     show_eu: bool = False
     # Gold's and silver's charts (54.14), drawn with --fx or without since 56.1: only when asked for (--commodities:gold,silver).

@@ -1,0 +1,21 @@
+# IMF, SDMX data service, dataflow IMF.RES,WEO, series HUN.NGDP.A: Gross domestic product, current prices, Hungary, forints, to 1994 (the World Economic Outlook's, whose later years, its forecasts
+# among them, are left out); annual.
+# Every value the IMF gives, as ratesplot.euro_data reads it: each period dated by its last day.
+# Written by tools/bake_archives.py --only imf (ratesplot.bake), read by ratesplot.baked;
+# not edited by hand.
+date,value
+1980-12-31,752053478000.0
+1981-12-31,813467843000.0
+1982-12-31,884350790000.0
+1983-12-31,934933339000.0
+1984-12-31,1020554231000.0
+1985-12-31,1078131306000.0
+1986-12-31,1135645800000.0
+1987-12-31,1279134772000.0
+1988-12-31,1502335899000.0
+1989-12-31,1796958175000.0
+1990-12-31,2179206038000.0
+1991-12-31,2605809588000.0
+1992-12-31,3069276778000.0
+1993-12-31,3700926560000.0
+1994-12-31,4552607716000.0

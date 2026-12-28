@@ -1,0 +1,21 @@
+# IMF, SDMX data service, dataflow IMF.RES,WEO, series ROU.NGDP.A: Gross domestic product, current prices, Romania, lei, to 1994 (the World Economic Outlook's, whose later years, its forecasts
+# among them, are left out); annual.
+# Every value the IMF gives, as ratesplot.euro_data reads it: each period dated by its last day.
+# Written by tools/bake_archives.py --only imf (ratesplot.bake), read by ratesplot.baked;
+# not edited by hand.
+date,value
+1980-12-31,82896000.0
+1981-12-31,82979000.0
+1982-12-31,83062000.0
+1983-12-31,83145000.0
+1984-12-31,83228000.0
+1985-12-31,82569000.0
+1986-12-31,84710000.0
+1987-12-31,85377000.0
+1988-12-31,86569000.0
+1989-12-31,80811000.0
+1990-12-31,86660000.0
+1991-12-31,222625000.0
+1992-12-31,609034000.0
+1993-12-31,2023887000.0
+1994-12-31,5027791000.0

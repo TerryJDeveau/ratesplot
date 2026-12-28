@@ -98,6 +98,11 @@ from ratesplot.bake import (  # noqa: E402
     bake_tesouro_history,
     bake_snb_history,
     bake_riksbank_history,
+    bake_nbp_history,
+    bake_cnb_history,
+    bake_akk_history,
+    bake_mnb_history,
+    bake_bnr_history,
     bake_statice_history,
     bake_bis_history,
     bake_ssb_history,
@@ -152,6 +157,13 @@ LIVE_BAKES = {
     "snb": ("Swiss National Bank", bake_snb_history),
     # Sweden (batch 14.3): asked here alone, thirteen seconds between two requests (``se_data``).
     "riksbank": ("Riksbank", bake_riksbank_history),
+    # Poland, Czechia, Hungary and Romania (batch 14.3): their own offices, asked here alone, a file each, the BNR's two and in January the CNB's
+    # two (``ce_data``). If one refuses, the run is marked failed: take its line out, since a refusal is a no.
+    "nbp": ("Narodowy Bank Polski", bake_nbp_history),
+    "cnb": ("Czech National Bank", bake_cnb_history),
+    "akk": ("Government Debt Management Agency (ÁKK)", bake_akk_history),
+    "mnb": ("Magyar Nemzeti Bank", bake_mnb_history),
+    "bnr": ("National Bank of Romania", bake_bnr_history),
     # Iceland (batch 14.3): its debt by the year, asked here alone, eight seconds between two requests (``is_data``).
     "statice": ("Statistics Iceland", bake_statice_history),
     # Australia (batch 14.3): the Reserve Bank's tables, the ABS's data API and its spreadsheets; the Reserve

@@ -59,6 +59,26 @@ Figures before 1999 are Deutsche Marks converted to euros at 1.95583, as the Off
 - **1980 to 1994: the IMF's years.** GDP at current prices, one figure a year, dated by its last day, from its World Economic Outlook ([ISL.NGDP.A](https://api.imf.org/external/sdmx/2.1/data/IMF.RES,WEO/ISL.NGDP.A)): IKr16.9 billion for 1980, 462.4 for 1994. ⚠ That database holds the IMF's forecasts as well, so nothing after 1994 is taken from it.
 - **1995-Q1 on: Eurostat's quarters.** GDP at current prices, not seasonally adjusted, in krónur, summed over four ([namq_10_gdp](https://ec.europa.eu/eurostat/databrowser/view/namq_10_gdp/default/table?lang=en)): IKr5,194.6 billion in the year to 2026-Q3. The IMF's years equal these sums from 1995, so nothing is scaled at the join.
 
+## Poland
+
+- **1980 to 1994: the IMF's years.** GDP at current prices, one figure a year, dated by its last day, from its World Economic Outlook ([POL.NGDP.A](https://api.imf.org/external/sdmx/2.1/data/IMF.RES,WEO/POL.NGDP.A)): zł 0.25 billion for 1980, 236.8 for 1994. ⚠ That database holds the IMF's forecasts as well, so nothing after 1994 is taken from it. In the złotys of 1995 throughout, one for 10,000 of those before.
+- **1995-Q1 on: Eurostat's quarters.** GDP at current prices, not seasonally adjusted, summed over four ([namq_10_gdp](https://ec.europa.eu/eurostat/databrowser/view/namq_10_gdp/default/table?lang=en)): zł 4,091 billion in the year to 2026-Q3. From 1995 to 2025 the IMF's years are 0.979 to 1.000 of these sums, and nothing is scaled at the join.
+
+## Czechia
+
+- **1995-Q1 on: Eurostat's quarters.** GDP at current prices, not seasonally adjusted, summed over four ([namq_10_gdp](https://ec.europa.eu/eurostat/databrowser/view/namq_10_gdp/default/table?lang=en)): Kč 1,608 billion in 1995 and 8,852 in the year to 2026-Q3.
+- **Nothing before 1995**: the IMF's years begin then too, and equal these sums.
+
+## Hungary
+
+- **1980 to 1994: the IMF's years.** GDP at current prices, one figure a year, dated by its last day, from its World Economic Outlook ([HUN.NGDP.A](https://api.imf.org/external/sdmx/2.1/data/IMF.RES,WEO/HUN.NGDP.A)): Ft 752 billion for 1980, 4,553 for 1994. ⚠ That database holds the IMF's forecasts as well, so nothing after 1994 is taken from it.
+- **1995-Q1 on: Eurostat's quarters.** GDP at current prices, not seasonally adjusted, summed over four ([namq_10_gdp](https://ec.europa.eu/eurostat/databrowser/view/namq_10_gdp/default/table?lang=en)): Ft 90,449 billion in the year to 2026-Q3. From 1995 to 2025 the IMF's years are 0.997 to 1.001 of these sums, and nothing is scaled at the join.
+
+## Romania
+
+- **1980 to 1994: the IMF's years.** GDP at current prices, one figure a year, dated by its last day, from its World Economic Outlook ([ROU.NGDP.A](https://api.imf.org/external/sdmx/2.1/data/IMF.RES,WEO/ROU.NGDP.A)): lei 0.08 billion for 1980, 5.03 for 1994. ⚠ That database holds the IMF's forecasts as well, so nothing after 1994 is taken from it. In the lei of 2005 throughout, one for 10,000 of those before.
+- **1995-Q1 on: Eurostat's quarters.** GDP at current prices, not seasonally adjusted, summed over four ([namq_10_gdp](https://ec.europa.eu/eurostat/databrowser/view/namq_10_gdp/default/table?lang=en)): lei 2,075 billion in the year to 2026-Q3. From 1995 to 2025 the IMF's years are 0.957 to 1.020 of these sums, and nothing is scaled at the join.
+
 ## The European Union
 
 Eurostat's quarters from 1995-Q1: the 27 members' GDP at current prices, not seasonally adjusted, in euros, summed over four ([namq_10_gdp](https://ec.europa.eu/eurostat/databrowser/view/namq_10_gdp/default/table?lang=en)): €6,341 billion in 1995 and €19,464 billion in the year to 2026-Q3. The members with other currencies are converted by Eurostat at each quarter's exchange rates, so the sum moves a little with those.

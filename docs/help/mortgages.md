@@ -1,8 +1,8 @@
 # Mortgage rates
 
-Rates on loans for buying a home, in percent a year, drawn on the left axis as dashed steps: each in the colour of the bond yield of its term where the program has one (the 5-year mortgage as the 5-year yield), the variable rates dash-dotted, the prime rate dotted. Mortgage rates draws them; Mortgage terms chooses the terms: by default one for each nation, the one most taken: the U.S. 30-year, Canada's 5-year, the UK's 2-year fixed, the one fixed for over 5 to 10 years of Germany and the Netherlands, for over 10 years of France, Italy and Denmark, for over 1 to 5 years of Ireland, the variable rate of Portugal, Spain, Finland and Sweden, the floating rate of Norway, India's and Brazil's one, of every new home loan, Mexico's one, over 15 years, Switzerland's 10-year fixed, and South Africa's prime rate, which is no mortgage rate but what its home loans are priced from. A term is drawn on its own nation's chart only.
+Rates on loans for buying a home, in percent a year, drawn on the left axis as dashed steps: each in the colour of the bond yield of its term where the program has one (the 5-year mortgage as the 5-year yield), the variable rates dash-dotted, the prime rate dotted. Mortgage rates draws them; Mortgage terms chooses the terms: by default one for each nation, the one most taken: the U.S. 30-year, Canada's 5-year, the UK's 2-year fixed, the one fixed for over 5 to 10 years of Germany and the Netherlands, for over 10 years of France, Italy and Denmark, for over 1 to 5 years of Ireland, Poland, Czechia, Hungary and Romania, the variable rate of Portugal, Spain, Finland and Sweden, the floating rate of Norway, India's and Brazil's one, of every new home loan, Mexico's one, over 15 years, Switzerland's 10-year fixed, and South Africa's prime rate, which is no mortgage rate but what its home loans are priced from. A term is drawn on its own nation's chart only.
 
-The kind of rate differs from nation to nation, so a level on one chart isn't the same measure as on another: survey averages of the rates offered in the U.S., the major banks' posted rates in Canada, quoted rates in the UK, a mean of the rates offered in Mexico and of those the banks publish in Switzerland, and averages of the rates on new loans in Germany, the other euro nations, Sweden, India and Brazil.
+The kind of rate differs from nation to nation, so a level on one chart isn't the same measure as on another: survey averages of the rates offered in the U.S., the major banks' posted rates in Canada, quoted rates in the UK, a mean of the rates offered in Mexico and of those the banks publish in Switzerland, and averages of the rates on new loans in Germany, the other euro nations, Sweden, Poland, Czechia, Hungary, Romania, India and Brazil.
 
 The prime rate is a term too, for Canada, the U.S. and South Africa: the base rate banks price variable loans from. Prime margin (points) draws it plus a margin, as in "Prime Rate + 0.50", which the legend shows; a negative margin is allowed. On South Africa's chart, whose home loans are said to be at "prime less 0.5" and the like, it draws such a loan's rate. Tracker margin (points) does the same for the UK's tracker mortgage, below.
 
@@ -175,6 +175,40 @@ None. The Reserve Bank of New Zealand publishes the rates on new home loans on i
 ## Iceland
 
 None. The IMF has a "lending rate" for Iceland, which is the banks' average on all their loans, not on homes. The comparison of mortgage rates leaves Iceland off, with a note.
+
+## Poland
+
+1–5y, ticked at the start, and variable: the ECB's rates on new loans in złotys to households in Poland for house purchase, those fixed for over 1 to 5 years, and variable or fixed for up to a year. ⚠ The first is drawn from 2021-05 alone (below); the second is monthly from 2005-01, none missing. In 2026-10: 6.13% over 1 to 5 years, 5.74% variable.
+
+- **Fixed for over 1 to 5 years** ([over 1 to 5 years](https://data.ecb.europa.eu/data/datasets/MIR/MIR.M.PL.B.A2C.I.R.A.2250.PLN.N)): 58 % of new loans by amount in the year to 2026-10, so it is the comparison chart's mortgage rate for Poland. 9.10% at its highest (2022-11) and 2.92% at its lowest (2021-11). It moves by 1.59 points at most from one month to the next (2021-12). The legend says "(new loans, avg.)".
+- **⚠ Not before 2021-05.** The ECB's figures begin in 2005-01, but of the 196 months to 2021-04 they lack 144, and those there are jump by up to 4.8 points from one to the next, being averages of few loans. The program leaves them out.
+- **The variable rate** ([variable or up to 1 year](https://data.ecb.europa.eu/data/datasets/MIR/MIR.M.PL.B.A2C.F.R.A.2250.PLN.N)): 31 % of new loans. 9.64% at its highest (2022-11), 2.79% at its lowest (2021-02).
+- **Over 5 years: not offered.** 11 % of new loans are fixed for over 5 to 10 years and next to none for longer, and the ECB has no figure for most months since 2016.
+
+## Czechia
+
+1–5y, ticked at the start, 5–10y, over 10y and variable: the ECB's rates on new loans in koruny to households in Czechia for house purchase, those fixed for over 1 to 5 years, over 5 to 10 and over 10, and variable or fixed for up to a year, monthly from 2006-01. In 2026-10: 5.18% over 1 to 5 years, 4.24% over 5 to 10, 6.53% over 10, 5.08% variable.
+
+- **Fixed for over 1 to 5 years** ([over 1 to 5 years](https://data.ecb.europa.eu/data/datasets/MIR/MIR.M.CZ.B.A2C.I.R.A.2250.CZK.N)): 90 % of new loans by amount in the year to 2026-10, so it is the comparison chart's mortgage rate for Czechia. 5.73% at its highest (2009-01) and 2.09% at its lowest (2021-01). It moves by 0.35 points at most from one month to the next (2022-01). The legend says "(new loans, avg.)".
+- **The variable rate** ([variable or up to 1 year](https://data.ecb.europa.eu/data/datasets/MIR/MIR.M.CZ.B.A2C.F.R.A.2250.CZK.N)): 5 % of new loans, 7.40% at its highest (2023-03).
+- **Fixed for over 5 to 10 years** ([over 5 to 10](https://data.ecb.europa.eu/data/datasets/MIR/MIR.M.CZ.B.A2C.O.R.A.2250.CZK.N)): 4 % of new loans.
+- **⚠ Fixed for over 10 years** ([over 10 years](https://data.ecb.europa.eu/data/datasets/MIR/MIR.M.CZ.B.A2C.P.R.A.2250.CZK.N)): 1 % of new loans, so it is an average of few. 41 months between 2010-09 and 2015-01 are missing, and it jumped by 2.02 points in 2026-05.
+
+## Hungary
+
+1–5y, ticked at the start, 5–10y, over 10y and variable: the ECB's rates on new loans in forints to households in Hungary for house purchase, those fixed for over 1 to 5 years, over 5 to 10 and over 10, and variable or fixed for up to a year, monthly from 2010-01. In 2026-10: 7.00% over 1 to 5 years, 6.06% over 5 to 10, 6.61% over 10, 7.04% variable.
+
+- **Fixed for over 1 to 5 years** ([over 1 to 5 years](https://data.ecb.europa.eu/data/datasets/MIR/MIR.M.HU.B.A2C.I.R.A.2250.HUF.N)): 71 % of new loans by amount in the year to 2026-10, so it is the comparison chart's mortgage rate for Hungary. 16.41% at its highest (2023-01) and 3.90% at its lowest (2019-12). It moves by 2.60 points at most from one month to the next (2024-03). The legend says "(new loans, avg.)".
+- **The variable rate** ([variable or up to 1 year](https://data.ecb.europa.eu/data/datasets/MIR/MIR.M.HU.B.A2C.F.R.A.2250.HUF.N)): 8 % of new loans. 12.55% at its highest (2012-04), 2.82% at its lowest (2018-12).
+- **⚠ Fixed for over 5 to 10 years** ([over 5 to 10](https://data.ecb.europa.eu/data/datasets/MIR/MIR.M.HU.B.A2C.O.R.A.2250.HUF.N)), 13 % of new loans, **and for over 10** ([over 10 years](https://data.ecb.europa.eu/data/datasets/MIR/MIR.M.HU.B.A2C.P.R.A.2250.HUF.N)), 8 %: both jump about in 2010 and 2011, the first up to 19.3% (2010-06), the second down to 0.2% (2010-11). They are drawn as published. The second lacks 2013-09 and 2013-10.
+
+## Romania
+
+1–5y, ticked at the start, and variable: the ECB's rates on new loans in lei to households in Romania for house purchase, those fixed for over 1 to 5 years, and variable or fixed for up to a year, monthly from 2007-01. In 2026-10: 5.44% over 1 to 5 years, 6.22% variable.
+
+- **Fixed for over 1 to 5 years** ([over 1 to 5 years](https://data.ecb.europa.eu/data/datasets/MIR/MIR.M.RO.B.A2C.I.R.A.2250.RON.N)): 72 % of new loans by amount in the year to 2026-10, so it is the comparison chart's mortgage rate for Romania. 15.06% at its highest (2010-07) and 4.10% at its lowest (2022-01). The legend says "(new loans, avg.)". ⚠ Seven months are missing: 2010-02 to 2010-05, 2011-12, 2012-07 and 2017-01. In 2009 and 2010 it jumps by up to 5.7 points from one month to the next (2010-08).
+- **The variable rate** ([variable or up to 1 year](https://data.ecb.europa.eu/data/datasets/MIR/MIR.M.RO.B.A2C.F.R.A.2250.RON.N)): 23 % of new loans, none missing. 12.99% at its highest (2009-09), 3.16% at its lowest (2016-04).
+- **Over 5 years: not offered.** The ECB's rate for over 5 to 10 years ended in 2023-08; that for over 10 years, 5 % of new loans, lacks 95 of its 238 months.
 
 ## The European Union
 

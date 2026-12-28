@@ -1,0 +1,5 @@
+The figures in this folder are from Narodowy Bank Polski (nbp.pl): its workbook of POLONIA, https://static.nbp.pl/dane/polonia/Stawka_POLONIA.xlsx
+Its terms of use let them be used again if one names "nbp.pl" as the source, says when they were obtained, and says what was changed:
+https://static.nbp.pl/dokumenty/regulaminy/regulamin_nbppl_en.pdf
+Data updated as at the last day in the file. Changed in one thing: the workbook gives fractions of one, the file percent.
+Read 2026-12-27. A figure ratesplot works out from these is its own, not the source's.

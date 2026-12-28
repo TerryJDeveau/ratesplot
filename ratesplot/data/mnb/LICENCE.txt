@@ -1,0 +1,5 @@
+The figures in this folder are from the Magyar Nemzeti Bank, Hungary's central bank: HUFONIA, https://www.mnb.hu/letoltes/hufonia.xls, and Hungary's
+benchmark yields at the month ends to 2001-12, https://statisztika.mnb.hu/timeseries/en0904_benchmark.xls, which names the Government Debt Management
+Agency (ÁKK) as its source. Its terms let the information on its site be distributed freely, unchanged, if the source is named:
+https://www.mnb.hu/en/the-central-bank/practical-issues/disclaimer
+Read 2026-12-27. A figure ratesplot works out from these is its own, not the source's.

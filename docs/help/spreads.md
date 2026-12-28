@@ -1,6 +1,6 @@
 # Yield spreads
 
-The difference between two of a nation's bond yields, the first less the second, in percentage points, drawn as thick lines on the left axis. Where a spread is below zero, the shorter term yielding more than the longer (an inverted curve), the stretch between it and zero is shaded. Yield spreads draws them; Spreads chooses the pairs: by default 10y–2y wherever a nation has both terms, the UK 10y–5y (it has no 2-year), Spain 10y–3y, Mexico 10y–1y (its 2-year begins in 2022), South Africa and New Zealand 10y–3m (they have no other pair), Italy, the Netherlands, Finland, Ireland, Denmark, Norway, South Korea and the European Union none (one term each), nor Iceland (an ordinary yield and a real one). 10y–3m, which forecasts recessions better in the research (the New York Fed's model uses it), is a box away. For the euro area's nations the spread most watched is the 10-year over Germany's, which [the comparison chart](?help=compare) draws with Germany as the base nation. Each nation's panel has a box for each of these and for 30y–10y, 2y–3m, 5y–2y, 30y–2y, 20y–10y and 20y–5y that its terms allow, and the command line takes any pair of the terms in [Bond yields](?help=yields), as `--spreads:7-1m`, the real ones too: `--spreads:10y-r10` is a nominal yield less the real one. The colours go to the spreads drawn, in the order given. On [the Compare tab](?help=compare) a spread is a measure of its own: one pair at a time, each nation's in the nation's colour, with a line at 0 in place of the shading.
+The difference between two of a nation's bond yields, the first less the second, in percentage points, drawn as thick lines on the left axis. Where a spread is below zero, the shorter term yielding more than the longer (an inverted curve), the stretch between it and zero is shaded. Yield spreads draws them; Spreads chooses the pairs: by default 10y–2y wherever a nation has both terms, the UK 10y–5y (it has no 2-year), Spain 10y–3y, Mexico 10y–1y (its 2-year begins in 2022), South Africa and New Zealand 10y–3m (they have no other pair), Hungary 10y–3m and Romania 10y–3y (neither has a 2-year), Italy, the Netherlands, Finland, Ireland, Denmark, Norway, South Korea, Poland, Czechia and the European Union none (one term each), nor Iceland (an ordinary yield and a real one). 10y–3m, which forecasts recessions better in the research (the New York Fed's model uses it), is a box away. For the euro area's nations the spread most watched is the 10-year over Germany's, which [the comparison chart](?help=compare) draws with Germany as the base nation. Each nation's panel has a box for each of these and for 30y–10y, 2y–3m, 5y–2y, 30y–2y, 20y–10y and 20y–5y that its terms allow, and the command line takes any pair of the terms in [Bond yields](?help=yields), as `--spreads:7-1m`, the real ones too: `--spreads:10y-r10` is a nominal yield less the real one. The colours go to the spreads drawn, in the order given. On [the Compare tab](?help=compare) a spread is a measure of its own: one pair at a time, each nation's in the nation's colour, with a line at 0 in place of the shading.
 
 Each spread is taken from the yields as the chart has them: the same sources and dates, a value wherever both terms have one. Where either term has a gap, the spread breaks with it, as [the yields](?help=yields) do: a break wherever either has gone ten days or more without a figure. So a spread is a monthly step where either of its yields is monthly, and with [the latest values](?help=latest-values) it runs on to the day's quotes. A pair with a term a nation doesn't have is named in the log and left off its chart. A spread is of two market yields, nominal or real: a yield less the inflation target (t5 to t30) or less later inflation (i5 to i30) is refused, since against its nominal term it would be the target, or that inflation, itself. An end label gives a spread in basis points, hundredths of a percentage point: "+47 pts" is 0.47 points.
 
@@ -103,6 +103,22 @@ Each breaks where either term has no figure: every one in 2005-04 to 2008-03 and
 ## Iceland
 
 None offered. Its two terms are the 5-year and the index-linked 10-year, an ordinary yield and a real one, whose difference is not a slope of the yield curve but, roughly, the inflation the market allowed for; typed, `--is:sp:5-r10`, it is drawn to 2022-08.
+
+## Poland and Czechia
+
+None: Eurostat's 10-year yield is the only one either has, and a spread takes two.
+
+## Hungary
+
+10y–3m ticked at the start, there being no 2-year; 10y–5y, 20y–10y and 20y–5y offered, the last two from 2020-05-20. The ÁKK's daily yields from 2002-01-03, and before them a step a month, from the yields at each month's end, from 1999-01. 10y–3m stood at 0.95 points on 2026-12-23.
+
+10y–3m was highest at 3.90 points on 2018-10-10 and lowest at -6.85 on 2023-01-26. By its monthly averages it was below zero from its first month, 1999-01, to 2003-01, in most months from 2003-05 to 2009-01, from 2022-08 to 2024-03, and from 2026-05 to 2026-07.
+
+## Romania
+
+10y–3y ticked at the start, there being no 2-year; 10y–5y offered. Both daily from 2011-01-10, the difference of two midpoints the program works out of the fixing of the National Bank of Romania and LSEG ([Bond yields](?help=yields)). 10y–3y stood at 0.275 points on 2026-12-24.
+
+10y–3y was highest at 2.605 points on 2017-07-07 and lowest at -0.47 on 2025-05-13. It has been below zero on 65 days, all of them in 2022 and 2025, the most in 2025-10 (17).
 
 ## The European Union
 

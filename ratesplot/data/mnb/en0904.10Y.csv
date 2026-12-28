@@ -1,0 +1,43 @@
+# Source: Magyar Nemzeti Bank: Hungary's government securities, benchmark yield at 10 years, at each month's end to 2001-12 (its table en0904_benchmark,
+# which names the Government Debt Management Agency as its source); monthly, percent per annum.
+# Every value it gives, as ratesplot.ce_data reads it: each month dated by its last day.
+# Used as its terms allow, the source named (LICENCE.txt).
+# Written by tools/bake_archives.py --only mnb (ratesplot.bake), read by ratesplot.baked;
+# not edited by hand.
+date,value
+1999-01-31,9.09
+1999-02-28,9.51
+1999-03-31,9.79
+1999-04-30,9.63
+1999-05-31,9.82
+1999-06-30,10.14
+1999-07-31,10.16
+1999-08-31,10.53
+1999-09-30,10.84
+1999-10-31,10.25
+1999-11-30,9.55
+1999-12-31,8.86
+2000-01-31,8.85
+2000-02-29,8.25
+2000-03-31,8.25
+2000-04-30,8.34
+2000-05-31,8.9
+2000-06-30,8.38
+2000-07-31,8.12
+2000-08-31,7.98
+2000-09-30,8.45
+2000-10-31,9.15
+2000-11-30,8.99
+2000-12-31,8.0
+2001-01-31,8.24
+2001-02-28,8.41
+2001-03-31,8.66
+2001-04-30,8.59
+2001-05-31,7.98
+2001-06-30,7.76
+2001-07-31,7.7
+2001-08-31,7.79
+2001-09-30,8.01
+2001-10-31,7.87
+2001-11-30,7.31
+2001-12-31,7.1

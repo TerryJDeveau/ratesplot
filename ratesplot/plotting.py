@@ -109,6 +109,10 @@ from .config import (
     SE,
     NZ,
     IS,
+    PL,
+    CZ,
+    HU,
+    RO,
     EU,
     NOMINAL_YIELD_TERMS,
 
@@ -185,7 +189,6 @@ from .config import (
     currency_words,
     rate_label,
 )
-from .console import this_thread_output_to
 from .endlabels import ValueFormatter
 from .export import (
     FX_AXIS_PREFIX,
@@ -207,7 +210,7 @@ from .hover import attach as attach_hover
 from .hover import detach as detach_hover
 from .hover import mark as mark_reading
 from .hover import mark_quote
-from .http import download_cache_on, downloads_of, in_parallel, stop_if_left_behind, task_for_nation
+from .http import download_cache_on, downloads_of, in_parallel, silent_pass, stop_if_left_behind, task_for_nation
 from .joins import align_macro
 from .latest import (
     LEVEL_ATTR,
@@ -261,8 +264,10 @@ from .de_data import (
 )
 from .euro_data import (
     EUROSTAT_NATIONS,
+    CZECHIA,
     DENMARK,
     EUROPEAN_UNION,
+    HUNGARY,
     FINLAND,
     FRANCE,
     IRELAND,
@@ -270,7 +275,9 @@ from .euro_data import (
     NETHERLANDS,
     NORWAY,
     SWEDEN,
+    POLAND,
     PORTUGAL,
+    ROMANIA,
     SPAIN,
     EuroNation,
     fetch_components,
@@ -556,10 +563,10 @@ def _apart_to_come(values: pd.Series, first: pd.Timestamp, *, steps: bool) -> li
     return [(before, False), (after, True)]
 
 
-def _years_to_come_reading(value: float, *, target: float, area: str = "") -> str:
-    """How the read-out writes a yield less later inflation where some of its term's years are still to come: "1.78% (years to come at 2%)", or "(years to come at the euro area's 2%)" where the target is an ``area``'s (``Nation.rates_area``)."""
+def _years_to_come_reading(value: float, *, target: str, area: str = "") -> str:
+    """How the read-out writes a yield less later inflation where some of its term's years are still to come: "1.78% (years to come at 2%)", "2.41% (years to come at 3%, 2.5% from 2028)", or "(years to come at the euro area's 2%)" where the target is an ``area``'s (``Nation.rates_area``)."""
     whose = f"the {area}'s " if area else ""
-    return f"{format_yield(value)} (years to come at {whose}{target:g}%)"
+    return f"{format_yield(value)} (years to come at {whose}{target})"
 
 
 def _broken_at_gaps(series: pd.Series) -> pd.Series:
@@ -650,6 +657,12 @@ add_se_yield_lines = partial(add_euro_yield_lines, key="se")
 add_nz_yield_lines = partial(add_euro_yield_lines, key="nz")
 # Iceland (batch 14.3): the same, its real 10-year and its stopped 5-year.
 add_is_yield_lines = partial(add_euro_yield_lines, key="is")
+# Poland and Czechia (batch 14.3): the monthly average as steps, as Denmark's. Hungary: its month ends to 2001 as steps, then the days. Romania: its
+# 10-year's months to 2010 as steps, then the days of every term.
+add_pl_yield_lines = partial(add_euro_yield_lines, key="pl")
+add_cz_yield_lines = partial(add_euro_yield_lines, key="cz")
+add_hu_yield_lines = partial(add_euro_yield_lines, key="hu")
+add_ro_yield_lines = partial(add_euro_yield_lines, key="ro")
 # The European Union (batch 14.3): its members' monthly average as steps.
 add_eu_yield_lines = partial(add_euro_yield_lines, key="eu")
 
@@ -2370,7 +2383,7 @@ def prepare_de(config: PlotConfig) -> tuple[pd.DataFrame, pd.DataFrame, list[Rat
 def _euro_preparer(
     nation: EuroNation, metadata: CountryMetadata
 ) -> Callable[[PlotConfig], tuple[pd.DataFrame, pd.DataFrame, list[RateCurve]]]:
-    """Return the preparation of a euro-area nation's chart, or Denmark's, Norway's, Sweden's or the European Union's (batch 14.3, ``euro_data``), named ``prepare_KEY``.
+    """Return the preparation of a euro-area nation's chart, or Denmark's, Norway's, Sweden's, Poland's, Czechia's, Hungary's, Romania's or the European Union's (batch 14.3, ``euro_data``), named ``prepare_KEY``.
 
     As ``prepare_de``: date-indexed yields (each monthly term's last date
     recorded in ``attrs[de_data.YIELD_HISTORY_ATTR]``; Portugal's daily since
@@ -2428,6 +2441,10 @@ prepare_ie = _euro_preparer(IRELAND, IE)
 prepare_dk = _euro_preparer(DENMARK, DK)
 prepare_no = _euro_preparer(NORWAY, NO)
 prepare_se = _euro_preparer(SWEDEN, SE)
+prepare_pl = _euro_preparer(POLAND, PL)
+prepare_cz = _euro_preparer(CZECHIA, CZ)
+prepare_hu = _euro_preparer(HUNGARY, HU)
+prepare_ro = _euro_preparer(ROMANIA, RO)
 prepare_eu = _euro_preparer(EUROPEAN_UNION, EU)
 
 
@@ -2835,7 +2852,7 @@ class Country:
 
 # In drawing order (Canadian, then U.S., then the UK's, Germany's, France's, Portugal's, Italy's, Spain's, the
 # Netherlands', Japan's, Australia's, Finland's, Ireland's, Denmark's, Norway's, South Korea's, India's, China's,
-# Mexico's, South Africa's, Brazil's, Switzerland's, Sweden's, New Zealand's, Iceland's and the European Union's), as the command line always has.
+# Mexico's, South Africa's, Brazil's, Switzerland's, Sweden's, New Zealand's, Iceland's, Poland's, Czechia's, Hungary's, Romania's and the European Union's), as the command line always has.
 COUNTRIES: tuple[Country, ...] = (
     Country("cdn", "show_cdn", CDN, prepare_cdn, add_canadian_yield_lines),
     Country("us", "show_us", US, prepare_us, add_us_yield_lines),
@@ -2862,6 +2879,10 @@ COUNTRIES: tuple[Country, ...] = (
     Country("se", "show_se", SE, prepare_se, add_se_yield_lines),
     Country("nz", "show_nz", NZ, prepare_nz, add_nz_yield_lines),
     Country("is", "show_is", IS, prepare_is, add_is_yield_lines),
+    Country("pl", "show_pl", PL, prepare_pl, add_pl_yield_lines),
+    Country("cz", "show_cz", CZ, prepare_cz, add_cz_yield_lines),
+    Country("hu", "show_hu", HU, prepare_hu, add_hu_yield_lines),
+    Country("ro", "show_ro", RO, prepare_ro, add_ro_yield_lines),
     Country("eu", "show_eu", EU, prepare_eu, add_eu_yield_lines),
     # Gold and silver (54.14), last: with --fx or without since 56.1.
     Country("xau", "show_xau", XAU, partial(prepare_metal, key="xau"), add_metal_yield_lines),
@@ -2993,7 +3014,7 @@ def resolve_end(config: PlotConfig) -> PlotConfig:
         country.key for country in COUNTRIES
         if getattr(config, country.show_field) and draws_announced(country.key, config.for_nation(country.key))
     ]
-    with this_thread_output_to(None):
+    with silent_pass():
         lasts = in_parallel([task_for_nation(key, partial(policy_target_last, key)) for key in targets])
     latest = max((last for last in lasts if isinstance(last, pd.Timestamp)), default=None)
     if latest is None or latest <= config.end:
@@ -3066,7 +3087,7 @@ def resolve_start(config: PlotConfig, *, front: str | None = None) -> PlotConfig
     firsts: dict[tuple[str, str], pd.Timestamp] = {}  # (country, curve label) -> first date
     unprepared: list[str] = []
     chosen = [country for country in COUNTRIES if getattr(config, country.show_field)]
-    with this_thread_output_to(None):
+    with silent_pass():
         prepared = in_parallel([task_for_nation(country.key, partial(country.prepare, trial.for_nation(country.key))) for country in chosen])
         for country, outcome in zip(chosen, prepared):
             if isinstance(outcome, Exception):  # warned of below, out of the silenced pass
@@ -3154,7 +3175,7 @@ def _download_side_by_side(config: PlotConfig, keys: Iterable[str] | None = None
     if len(chosen) < 2 or not download_cache_on():
         return
     quiet = from_a_year_before(replace(config, current=False))
-    with this_thread_output_to(None):
+    with silent_pass():
         in_parallel([task_for_nation(country.key, partial(country.prepare, quiet.for_nation(country.key))) for country in chosen])
 
 
@@ -3409,6 +3430,10 @@ run_ch = partial(run_euro_nation, "ch")
 run_se = partial(run_euro_nation, "se")
 run_nz = partial(run_euro_nation, "nz")
 run_is = partial(run_euro_nation, "is")
+run_pl = partial(run_euro_nation, "pl")
+run_cz = partial(run_euro_nation, "cz")
+run_hu = partial(run_euro_nation, "hu")
+run_ro = partial(run_euro_nation, "ro")
 run_eu = partial(run_euro_nation, "eu")
 run_xau = partial(run_euro_nation, "xau")  # gold's and silver's (54.14), the same way
 run_xag = partial(run_euro_nation, "xag")

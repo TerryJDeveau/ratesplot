@@ -129,6 +129,11 @@ The sources, measured 2026-11-11 from Buddug (the batch's measurement note):
   from 1992-Q1, both pairs; ``bop_c6_m`` from 2008-01 is not read, the
   current account's three months standing up to 2.3 % off their quarter
   (measured 2026-12-26).
+* Poland, Czechia, Hungary and Romania (batch 14.3): the same datasets for geo PL, CZ,
+  HU and RO, each in its own money, both pairs: ``bop_c6_q`` from 2004-Q1, 1993-Q1,
+  1995-Q1 and 1999-Q1; ``bop_c6_m`` from 2004-01, 2004-01, 2008-01 and 2007-01, whose three
+  months add up to the quarter, 0.007 % apart on average, but for Czechia's latest
+  quarter, 0.6 % off until it is revised (measured 2026-12-27).
 * New Zealand (batch 14.3): the IMF's, as South Korea's, from 2000-Q1; credits
   less debits equal the current account balance within US$1.7 million (measured
   2026-12-26). Each quarter in New Zealand dollars at its mean rate, then four
@@ -229,7 +234,7 @@ from .us_data import fred_series
 
 # The nations whose balance of payments is drawn (batch 23's stages): a chart
 # of another prints a note and draws none.
-PAYMENTS_NATIONS = ("us", "cdn", "uk", "de", "fr", "pt", "it", "es", "nl", "jp", "au", "fi", "ie", "dk", "no", "kr", "in", "cn", "mx", "za", "br", "ch", "se", "nz", "is", "eu")
+PAYMENTS_NATIONS = ("us", "cdn", "uk", "de", "fr", "pt", "it", "es", "nl", "jp", "au", "fi", "ie", "dk", "no", "kr", "in", "cn", "mx", "za", "br", "ch", "se", "nz", "is", "pl", "cz", "hu", "ro", "eu")
 
 # FRED's BEA series, BPM6, from 1999-Q1, millions of dollars a quarter,
 # seasonally adjusted: (credits, debits) of each pair.
@@ -284,6 +289,7 @@ EURO_PAYMENTS_EARLIEST = {
     "es": pd.Timestamp("1993-01-01"), "nl": pd.Timestamp("2003-04-01"), "fi": pd.Timestamp("1995-01-01"),
     "ie": pd.Timestamp("2002-01-01"), "dk": pd.Timestamp("2005-01-01"), "no": pd.Timestamp("2012-01-01"),
     "se": pd.Timestamp("1992-01-01"),
+    "pl": pd.Timestamp("2004-01-01"), "cz": pd.Timestamp("1993-01-01"), "hu": pd.Timestamp("1995-01-01"), "ro": pd.Timestamp("1999-01-01"),
     "eu": pd.Timestamp("1999-01-01"),
 }
 _MONTHS_IN_A_QUARTER = 3
@@ -393,7 +399,7 @@ def _de_months(item: str) -> tuple[pd.Series, pd.Series]:
 
 
 def _euro_quarters(nation: EuroNation, item: str) -> tuple[pd.Series, pd.Series]:
-    """A euro-area nation's, Denmark's, Norway's, Sweden's or the European Union's credits and debits of pair ``item``, each a quarter's flow in its own currency, dated by its last day: Eurostat's quarters, then its months' whole quarters (the module's docstring)."""
+    """A euro-area nation's, Denmark's, Norway's, Sweden's, Poland's, Czechia's, Hungary's, Romania's or the European Union's credits and debits of pair ``item``, each a quarter's flow in its own currency, dated by its last day: Eurostat's quarters, then its months' whole quarters (the module's docstring)."""
     sides = []
     for flow in EURO_PAYMENTS_FLOWS:
         quarters = eurostat_series(nation.payments_dataset, geo=nation.geo, bop_item=EURO_PAYMENTS_ITEMS[item], stk_flow=flow)

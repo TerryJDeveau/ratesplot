@@ -1,0 +1,21 @@
+# IMF, SDMX data service, dataflow IMF.RES,WEO, series POL.NGDP.A: Gross domestic product, current prices, Poland, zlotys, to 1994 (the World Economic Outlook's, whose later years, its forecasts
+# among them, are left out); annual.
+# Every value the IMF gives, as ratesplot.euro_data reads it: each period dated by its last day.
+# Written by tools/bake_archives.py --only imf (ratesplot.bake), read by ratesplot.baked;
+# not edited by hand.
+date,value
+1980-12-31,251630000.0
+1981-12-31,275819000.0
+1982-12-31,555766000.0
+1983-12-31,693871000.0
+1984-12-31,859412000.0
+1985-12-31,1046720000.0
+1986-12-31,1298052000.0
+1987-12-31,1697590000.0
+1988-12-31,2969166000.0
+1989-12-31,9675417000.0
+1990-12-31,59281279000.0
+1991-12-31,85576950000.0
+1992-12-31,121542541000.0
+1993-12-31,164807031000.0
+1994-12-31,236843994000.0

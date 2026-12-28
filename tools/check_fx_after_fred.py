@@ -23,6 +23,9 @@ say today:
   the real (batch 14.3), its FXBRLCAD, and nothing before FRED's first day of it, 1995-01-02, and the Swiss franc, its
   FXCHFCAD, the Swedish krona, its FXSEKCAD, and the New Zealand dollar, quoted as the Australian one is, its FXNZDCAD, and nothing
   of any of the three before 1971-01-04;
+* the Polish złoty, the Czech koruna, the Hungarian forint and the Romanian leu (batch 14.3), read at the ECB: a day's units per euro over its
+  U.S. dollars per euro, on the days it gives both; its last held after it, neither FRED nor Valet asked; before 1999-01-04 the IMF's month,
+  from the program's own files, and nothing before the IMF's first;
 * the Icelandic króna (batch 14.3), which Valet has no rate of: FRED's last month held, and Valet not asked for it;
 * Valet failing: FRED's rates, and its warning written once in a drawing however often a rate is asked.
 
@@ -242,6 +245,43 @@ cross = fx.units_per_unit("ISK", "EUR", until=pd.Timestamp("2026-12-01"))
 check("krónur per euro after both's last on FRED: the month's króna at the euro's days", abs(cross.iloc[-1] - 124.0 / (1.46 / 1.50)) < 1e-6, cross.tail(2).to_dict())
 found = fx.units_per_usd("ISK", pd.Timestamp("1956-12-31"))
 check("the króna before FRED's first month of it: none", found is None, found)
+
+# The złoty, the koruna, the forint and the leu (batch 14.3), at the ECB: made up, each the same every working day from 1999-01-04 to
+# 2026-11-30, but for the last three days, the dollar's rate missing on one of them.
+ECB_DAYS = pd.bdate_range("1999-01-04", "2026-11-30")
+ECB_VALUES = {"PLN": 4.40, "CZK": 24.2, "HUF": 385.0, "RON": 5.50, "USD": 1.10}
+ecb_asked: list[tuple[str, str, int]] = []
+
+
+def fake_ecb(key: str, unit: str, together: tuple[str, ...]) -> pd.Series:
+    ecb_asked.append((key, unit, len(together)))
+    values = pd.Series(ECB_VALUES[unit], index=ECB_DAYS)
+    return values.drop(pd.Timestamp("2026-11-27")) if unit == "USD" else values.where(values.index < "2026-11-26", values * 1.1)
+
+
+fx.ecb_exchange_rate = fake_ecb
+fred_asked.clear()
+asked.clear()
+for currency, name, first, value in (("PLN", "złoty", "1957-01", 0.0004), ("CZK", "koruna", "1993-01", 28.927), ("HUF", "forint", "1968-01", 60.0), ("RON", "leu", "1957-01", 0.0006)):
+    nation = {"PLN": "POL", "CZK": "CZE", "HUF": "HUN", "RON": "ROU"}[currency]
+    found = fx.units_per_usd(currency, pd.Timestamp("2026-11-22"))  # a Sunday: Friday's
+    check(f"the {name}: the ECB's {ECB_VALUES[currency]:g} a euro over its 1.10 dollars a euro", found is not None and abs(found.value - ECB_VALUES[currency] / 1.10) < 1e-9
+          and found.dated == pd.Timestamp("2026-11-20") and found.source == f"ECB EXR.D.{currency}.EUR.SP00.A over D.USD.EUR.SP00.A", found)
+    found = fx.units_per_usd(currency, pd.Timestamp("2026-11-27"))
+    check(f"the {name} on a day without the dollar's: the day before's", found is not None and found.dated == pd.Timestamp("2026-11-26") and abs(found.value - ECB_VALUES[currency] * 1.1 / 1.10) < 1e-9, found)
+    found = fx.units_per_usd(currency, pd.Timestamp("2026-12-24"))
+    check(f"the {name} past the ECB's last day: that day's", found is not None and found.dated == pd.Timestamp("2026-11-30"), found)
+    found = fx.units_per_usd(currency, pd.Timestamp(first) + pd.Timedelta(days=20))
+    check(f"the {name} in the IMF's first month, {first}: its mean, {value:g} in the money of today", found is not None and abs(found.value - value) < 1e-9
+          and found.dated == pd.Timestamp(first) and found.source == f"IMF {nation}.XDC_USD.PA_RT.M", found)
+    found = fx.units_per_usd(currency, pd.Timestamp("1999-01-03"))
+    check(f"the {name} the day before the ECB's first: the IMF's 1998-12", found is not None and found.dated == pd.Timestamp("1998-12-01") and found.source.startswith("IMF "), found)
+    found = fx.units_per_usd(currency, pd.Timestamp(first) - pd.Timedelta(days=1))
+    check(f"the {name} before the IMF's first month: none", found is None, found)
+    whole = fx.units_per_usd_history(currency, until=pd.Timestamp("2026-12-24"))
+    check(f"the {name}'s history: the IMF's months, then the ECB's days, no day added after its last", whole.index[0] == pd.Timestamp(first) and whole.index[-1] == pd.Timestamp("2026-11-30")
+          and list(whole.index[(whole.index >= "1998-12-01")][:2]) == [pd.Timestamp("1998-12-01"), pd.Timestamp("1999-01-04")], (whole.index[0], whole.index[-1]))
+check("... neither FRED nor Valet asked for any of the four, the ECB always for its five rates together", fred_asked == [] and asked == [] and {together for _key, _unit, together in ecb_asked} == {5}, (fred_asked, asked, ecb_asked[:2]))
 
 # A Saturday right after FRED's last (a Monday here would be Valet's next day): none after it yet on a weekend before.
 saved = VALET_DAYS

@@ -1,0 +1,6 @@
+The figures in this folder are from the National Bank of Romania's interactive database, https://www.bnr.ro/1074-baza-de-date-interactiva, whose terms let
+them be passed on if the source is named: https://www.bnr.ro/2281-termeni-si-conditii
+PMZ_RT: the average rate of the day's deals between banks (its table 606), as the bank gives it.
+TSFZ_6M, TSFZ_12M, TSFZ_3Y, TSFZ_5Y and TSFZ_10Y: from the National Bank of Romania and LSEG, the fixing of Romania's government securities (its table 1026), which the bank
+organises and LSEG works out. Each figure here is ratesplot's own, the midpoint of that day's bid and ask (the columns ...BID and ...ASK).
+Read 2026-12-27. A figure ratesplot works out from these is its own, not the source's.

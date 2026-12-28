@@ -107,7 +107,8 @@ logging.getLogger("streamlit.runtime.scriptrunner_utils.script_run_context").add
 )
 
 APP = str(ROOT / "streamlit_app.py")
-TIMEOUT_SECONDS = 180  # per AppTest run: a drawing whose downloads are not cached yet takes about 15 s
+TIMEOUT_SECONDS = 420  # per AppTest run: a drawing whose downloads are not cached yet takes about 15 s; every nation's at
+# once, twelve other jobs running, passed 180 s with twenty-six (11.1's run, 2026-12-27)
 
 
 class _KeptMediaStorage(MemoryMediaFileStorage):
@@ -226,6 +227,9 @@ CHART_CASES = (
     "is_rates", "is_lv", "is_nat", "is_master", "is_y1995", "is_policy2008", "is_default", "all25", "cmp_r10_is",
     # Batch 14.3: the European Union, on the euro nations' code, the euro area's policy and overnight rates, its total among its members', all twenty-six nations.
     "eu_rates", "eu_lv", "eu_nat", "eu_default", "all26", "cmp_eu", "cmp_total_members_eu",
+    # Batch 14.3: Poland, Czechia, Hungary and Romania, on the euro nations' code with their own offices' yields and rates, Hungary's month ends, Romania's
+    # months of its 10-year, their four moneys, all thirty nations.
+    "pl_rates", "pl_lv", "pl_nat", "cz_rates", "cz_nat", "hu_rates", "hu_y1997", "hu_nat", "ro_rates", "ro_join", "ro_lv", "four_fx", "four_master_pln", "all30", "cmp_four",
 )
 
 NATION_KEYS = tuple(nation.key for nation in TRUE_NATIONS)  # in drawing order, as the page's tabs
@@ -1184,7 +1188,7 @@ def check_batch263(check: Check) -> None:
     check("on the tab Compare, “Base nation” after the measure, its nations under it",
           "flag:base" in keys and keys.index("flag:base") > keys.index("choice:compare-measure:population")
           and nations == [f"choice:base-nation:{code}" for code in (
-              "ca", "us", "gb", "de", "fr", "pt", "it", "es", "nl", "dk", "fi", "is", "ie", "no", "se", "ch", "eu", "jp", "au", "kr", "in", "cn", "mx", "za", "br", "nz", "xau", "xag")], nations)
+              "ca", "us", "gb", "de", "fr", "pt", "it", "es", "nl", "cz", "dk", "fi", "hu", "is", "ie", "no", "pl", "ro", "se", "ch", "eu", "jp", "au", "kr", "in", "cn", "mx", "za", "br", "nz", "xau", "xag")], nations)
     check("the U.S. ticked by default, the boxes greyed while “Base nation” is unticked",
           at.checkbox(key="choice:base-nation:us").value and all(at.checkbox(key=key).disabled for key in nations))
     at.checkbox(key="flag:base").check()
@@ -1705,7 +1709,7 @@ def check_batch95(check: Check) -> None:
 def check_batch91(check: Check) -> None:
     """Batch 9.1: each nation's policy terms, target and market, as boxes; the target ticked; greyed while the policy rate is off."""
     # Every nation ticked, so every nation's section is laid out (batch 28.1).
-    at = new_page("--yield --na:ca,us,gb,de,fr,pt,it,es,nl,jp,au,fi,ie,dk,no,kr,in,cn,mx,za,br,ch,se,nz,is,eu --e:2026-09-01")
+    at = new_page("--yield --na:ca,us,gb,de,fr,pt,it,es,nl,jp,au,fi,ie,dk,no,kr,in,cn,mx,za,br,ch,se,nz,is,pl,cz,hu,ro,eu --e:2026-09-01")
     check("no exception", not at.exception, at.exception)
     boxes = {box.key for box in at.checkbox if box.key and ":policy-terms:" in box.key}
     wanted = {f"choice:{key}:policy-terms:{term}" for key in NATION_KEYS for term in ("target", "market")}
@@ -1716,7 +1720,8 @@ def check_batch91(check: Check) -> None:
                     "pt": "market (€STR)", "it": "market (€STR)", "es": "market (€STR)",
                     "nl": "market (€STR)", "jp": "market (call rate)", "au": "market (cash rate)", "fi": "market (€STR)",
                     "ie": "market (€STR)", "dk": "market (DESTR)", "no": "market (none)", "kr": "market (call rate)", "in": "market (call rate)", "cn": "market (none)",
-                    "mx": "market (TIIE)", "za": "market (money market)", "br": "market (Selic)", "ch": "market (none)", "se": "market (SWESTR)", "nz": "market (money market)", "is": "market (overnight)", "eu": "market (€STR)"},
+                    "mx": "market (TIIE)", "za": "market (money market)", "br": "market (Selic)", "ch": "market (none)", "se": "market (SWESTR)", "nz": "market (money market)", "is": "market (overnight)", "eu": "market (€STR)",
+                    "pl": "market (POLONIA)", "cz": "market (CZEONIA)", "hu": "market (HUFONIA)", "ro": "market (interbank)"},
           labels)
     official = {key: at.checkbox(key=f"choice:{key}:policy-terms:target").label for key in NATION_KEYS}
     check("each nation's other box “target”, but China's “lending rate”, which its rate is (decision 271)",
@@ -1744,7 +1749,7 @@ def check_batch91(check: Check) -> None:
           at.checkbox(key="choice:cdn:policy-terms:target").value
           and any("untick “Policy rate”" in str(item.value) for item in list(at.info) + list(at.warning)), address(at))
     check("no exception, one drawing per chart", not at.exception and charts_shown(at) == len(NATION_KEYS), at.exception)
-    page = new_page("--gdp --debt --interest --yield --po:market --na:ca,us,gb,de,fr,pt,it,es,nl,jp,au,fi,ie,dk,no,kr,in,cn,mx,za,br,ch,se,nz,is,eu --e:2026-09-01")
+    page = new_page("--gdp --debt --interest --yield --po:market --na:ca,us,gb,de,fr,pt,it,es,nl,jp,au,fi,ie,dk,no,kr,in,cn,mx,za,br,ch,se,nz,is,pl,cz,hu,ro,eu --e:2026-09-01")
     markets = {f"choice:{key}:policy-terms:market" for key in NATION_KEYS}
     check("--po:market: the market ticked in every section, the target not",
           {key for key in wanted if page.checkbox(key=key).value} == markets and flags(page)["policy"],
@@ -2022,6 +2027,10 @@ def check_batch105(check: Check) -> None:
         "se": [],
         "nz": [],
         "is": [],
+        "pl": [],
+        "cz": [],
+        "hu": [],
+        "ro": [],
         "eu": [],
     }
     captions = {
@@ -3385,6 +3394,10 @@ def check_batch133(check: Check) -> None:
         "se": set(),
         "nz": set(),
         "is": set(),
+        "pl": set(),
+        "cz": set(),
+        "hu": set(),
+        "ro": set(),
         "eu": set(),
     }, offered)
     check("none ticked at the start (54.19; r30 where a nation had it since batch 50.2)",
@@ -3800,16 +3813,16 @@ def check_batch503(check: Check) -> None:
           and maximum.help.endswith("[More](?help=limits)"), maximum.help[-80:])
     # Spain's yields a section of their own since 51.3 (9.25), Italy and the Netherlands sharing one.
     for topic, headings in (("yields", ("## Spain", "## Italy and the Netherlands", "## Japan", "## Australia", "## Finland",
-                                        "## Ireland", "## Denmark", "## Norway", "## South Korea", "## India", "## China", "## Mexico", "## South Africa", "## Brazil", "## Switzerland", "## Sweden", "## New Zealand", "## Iceland", "## The European Union")),
-                            ("spreads", ("## Italy, the Netherlands, Finland, Ireland, Denmark and Norway", "## Japan", "## Australia", "## South Korea", "## India", "## China", "## Mexico", "## South Africa", "## Brazil", "## Switzerland", "## Sweden", "## New Zealand", "## Iceland", "## The European Union")),
-                            ("policy-rates", ("## France, Portugal, Italy, Spain, the Netherlands, Finland and Ireland", "## Denmark", "## Norway", "## South Korea", "## India", "## China", "## Mexico", "## South Africa", "## Brazil", "## Switzerland", "## Sweden", "## New Zealand", "## Iceland", "## The European Union")),
-                            ("mortgages", ("## Denmark", "## Norway", "## South Korea", "## India", "## China", "## Mexico", "## South Africa", "## Brazil", "## Switzerland", "## Sweden", "## New Zealand", "## Iceland", "## The European Union")),
-                            ("inflation", ("## Denmark", "## Norway", "## South Korea", "## India", "## China", "## Mexico", "## South Africa", "## Brazil", "## Switzerland", "## Sweden", "## New Zealand", "## Iceland", "## The European Union")),
-                            ("debt", ("## Japan", "## Australia", "## South Korea", "## India", "## China", "## Mexico", "## South Africa", "## Brazil", "## Switzerland", "## Sweden", "## New Zealand", "## Iceland", "## The European Union")),
-                            ("interest", ("## Germany", "## South Korea", "## India", "## China", "## Mexico", "## South Africa", "## Brazil", "## Switzerland", "## Sweden", "## New Zealand", "## Iceland", "## The European Union")),
+                                        "## Ireland", "## Denmark", "## Norway", "## South Korea", "## India", "## China", "## Mexico", "## South Africa", "## Brazil", "## Switzerland", "## Sweden", "## New Zealand", "## Iceland", "## Poland", "## Czechia", "## Hungary", "## Romania", "## The European Union")),
+                            ("spreads", ("## Italy, the Netherlands, Finland, Ireland, Denmark and Norway", "## Japan", "## Australia", "## South Korea", "## India", "## China", "## Mexico", "## South Africa", "## Brazil", "## Switzerland", "## Sweden", "## New Zealand", "## Iceland", "## Poland and Czechia", "## Hungary", "## Romania", "## The European Union")),
+                            ("policy-rates", ("## France, Portugal, Italy, Spain, the Netherlands, Finland and Ireland", "## Denmark", "## Norway", "## South Korea", "## India", "## China", "## Mexico", "## South Africa", "## Brazil", "## Switzerland", "## Sweden", "## New Zealand", "## Iceland", "## Poland", "## Czechia", "## Hungary", "## Romania", "## The European Union")),
+                            ("mortgages", ("## Denmark", "## Norway", "## South Korea", "## India", "## China", "## Mexico", "## South Africa", "## Brazil", "## Switzerland", "## Sweden", "## New Zealand", "## Iceland", "## Poland", "## Czechia", "## Hungary", "## Romania", "## The European Union")),
+                            ("inflation", ("## Denmark", "## Norway", "## South Korea", "## India", "## China", "## Mexico", "## South Africa", "## Brazil", "## Switzerland", "## Sweden", "## New Zealand", "## Iceland", "## Poland", "## Czechia", "## Hungary", "## Romania", "## The European Union")),
+                            ("debt", ("## Japan", "## Australia", "## South Korea", "## India", "## China", "## Mexico", "## South Africa", "## Brazil", "## Switzerland", "## Sweden", "## New Zealand", "## Iceland", "## Poland", "## Czechia", "## Hungary", "## Romania", "## The European Union")),
+                            ("interest", ("## Germany", "## South Korea", "## India", "## China", "## Mexico", "## South Africa", "## Brazil", "## Switzerland", "## Sweden", "## New Zealand", "## Iceland", "## Poland", "## Czechia", "## Hungary", "## Romania", "## The European Union")),
                             ("levels", ("## France", "## Portugal", "## Italy", "## Spain", "## The Netherlands", "## Japan",
-                                        "## Australia", "## Finland", "## Ireland", "## Denmark", "## Norway", "## South Korea", "## India", "## China", "## Mexico", "## South Africa", "## Brazil", "## Switzerland", "## Sweden", "## New Zealand", "## Iceland", "## The European Union")),
-                            ("limits", ("### Canada", "### Japan", "### Australia", "### Finland", "### Ireland", "### Denmark", "### Norway", "### South Korea", "### India", "### China", "### Mexico", "### South Africa", "### Brazil", "### Switzerland", "### Sweden", "### New Zealand", "### Iceland", "### The European Union"))):
+                                        "## Australia", "## Finland", "## Ireland", "## Denmark", "## Norway", "## South Korea", "## India", "## China", "## Mexico", "## South Africa", "## Brazil", "## Switzerland", "## Sweden", "## New Zealand", "## Iceland", "## Poland", "## Czechia", "## Hungary", "## Romania", "## The European Union")),
+                            ("limits", ("### Canada", "### Japan", "### Australia", "### Finland", "### Ireland", "### Denmark", "### Norway", "### South Korea", "### India", "### China", "### Mexico", "### South Africa", "### Brazil", "### Switzerland", "### Sweden", "### New Zealand", "### Iceland", "### Poland", "### Czechia", "### Hungary", "### Romania", "### The European Union"))):
         view = AppTest.from_file(APP, default_timeout=TIMEOUT_SECONDS)
         view.query_params["help"] = topic
         view.run()
@@ -3820,7 +3833,7 @@ def check_batch503(check: Check) -> None:
 
 def check_batch514(check: Check) -> None:
     """Batch 51.4 (b): the yields less the inflation target: each nation offers its own under a row "less target", none ticked; a box ticked is in the address and drawn; never a spread; the help."""
-    at = new_page("--na:ca,us,gb,de,fr,pt,it,es,nl,jp,au,fi,ie,dk,no,kr,in,cn,mx,za,br,ch,se,nz,is,eu --e:2026-09-01")
+    at = new_page("--na:ca,us,gb,de,fr,pt,it,es,nl,jp,au,fi,ie,dk,no,kr,in,cn,mx,za,br,ch,se,nz,is,pl,cz,hu,ro,eu --e:2026-09-01")
     check("no exception", not at.exception, at.exception)
     keys = {box.key for box in at.checkbox if box.key}
     offered = {
@@ -3843,6 +3856,7 @@ def check_batch514(check: Check) -> None:
         "se": {"t5", "t7", "t10"},  # the Riksbank's (batch 14.3)
         "nz": {"t10"},  # the government's and the Reserve Bank's (batch 14.3)
         "is": {"t5"},  # the Central Bank of Iceland's (batch 14.3)
+        "pl": {"t10"}, "cz": {"t10"}, "hu": {"t5", "t10", "t20"}, "ro": {"t5", "t10"},  # their central banks' (batch 14.3)
         "eu": {"t10"},  # the ECB's, the euro area's (Terry, 2026-12-27)
     }, offered)
     check("none ticked at the start",
@@ -3875,7 +3889,7 @@ def check_batch514(check: Check) -> None:
 
 def check_batch516(check: Check) -> None:
     """Batch 51.6: the yields less later inflation: each nation offers one for each nominal term of 5 to 30 years, under a row "less inflation", none ticked; a box ticked is in the address and drawn; never a spread; the help."""
-    at = new_page("--na:ca,us,gb,de,fr,pt,it,es,nl,jp,au,fi,ie,dk,no,kr,in,cn,mx,za,br,ch,se,nz,is,eu --e:2026-09-01")
+    at = new_page("--na:ca,us,gb,de,fr,pt,it,es,nl,jp,au,fi,ie,dk,no,kr,in,cn,mx,za,br,ch,se,nz,is,pl,cz,hu,ro,eu --e:2026-09-01")
     check("no exception", not at.exception, at.exception)
     keys = {box.key for box in at.checkbox if box.key}
     offered = {
@@ -3887,7 +3901,8 @@ def check_batch516(check: Check) -> None:
         "cdn": {"i5", "i7", "i10", "i30"}, "us": every, "uk": {"i5", "i10", "i20"}, "de": every, "fr": every,
         "pt": {"i5", "i7", "i10"}, "it": {"i10"}, "es": {"i5", "i10"}, "nl": {"i10"}, "jp": every, "au": {"i5", "i10"},
         "fi": {"i10"}, "ie": {"i10"}, "dk": {"i10"}, "no": {"i10"}, "kr": {"i10"}, "in": every, "cn": {"i5", "i7", "i10"},
-        "mx": {"i5", "i10", "i20", "i30"}, "za": {"i10"}, "br": {"i5", "i10"}, "ch": {"i5", "i7", "i10", "i20"}, "se": {"i5", "i7", "i10"}, "nz": {"i10"}, "is": {"i5"}, "eu": {"i10"},
+        "mx": {"i5", "i10", "i20", "i30"}, "za": {"i10"}, "br": {"i5", "i10"}, "ch": {"i5", "i7", "i10", "i20"}, "se": {"i5", "i7", "i10"}, "nz": {"i10"}, "is": {"i5"},
+        "pl": {"i10"}, "cz": {"i10"}, "hu": {"i5", "i10", "i20"}, "ro": {"i5", "i10"}, "eu": {"i10"},
     }, offered)
     check("none ticked at the start",
           not any(at.checkbox(key=f"choice:{nation}:yields:{term}").value for nation, terms in offered.items() for term in terms))
@@ -4307,6 +4322,56 @@ def check_iceland(check: Check) -> None:
         check(f"compared, {measure}: Iceland {'left out' if left_out else 'drawn'}", not page.exception and any("Iceland" in name for name in names) != left_out and any(name.startswith("United States") for name in names), names)
 
 
+def check_central_europe(check: Check) -> None:
+    """Batch 14.3: Poland's, Czechia's, Hungary's and Romania's sections: each one's mortgage rates and spreads; its overnight rate; its limit by its money's mark, in the address; its offices named in the message log, once each; its levels; compared; their help pages."""
+    at = new_page("--na:pl,cz,hu,ro --debt --policy:target,market --yield --mortgages --pay --pl:top:zł5t --cz:top:Kč9t --hu:top:Ft120t --ro:top:lei3t -s:2006 --e:2026-09-01")
+    check("no exception", not at.exception, at.exception)
+
+    def curves(page: AppTest, key: str) -> list[str]:
+        figure = page.session_state[web._DRAWING].figures[key]
+        return [export.series_of(line)[0] for axes in figure.axes for line in axes.get_lines() if export.series_of(line)]
+
+    for key, adjective, policy, market, mortgages, spread, top in (
+        ("pl", "Polish", "Reference Rate", "Overnight Rate (POLONIA)", {"1-5", "var"}, None, 5e12),
+        ("cz", "Czech", "Czech National Bank Policy Rate", "Overnight Rate (CZEONIA)", {"1-5", "5-10", "over10", "var"}, None, 9e12),
+        ("hu", "Hungarian", "Magyar Nemzeti Bank Policy Rate", "Overnight Rate (HUFONIA)", {"1-5", "5-10", "over10", "var"}, "10y-3m", 120e12),
+        ("ro", "Romanian", "National Bank of Romania Policy Rate", "Interbank Rate (the day's deals, avg.)", {"1-5", "var"}, "10y-3y", 3e12),
+    ):
+        boxes = {box.key.split(":", 2)[2]: box.value for box in at.checkbox if box.key and box.key.startswith(f"choice:{key}:")}
+        found = {name.split(":", 1)[1]: value for name, value in boxes.items() if name.startswith("mortgage-terms:")}
+        check(f"{key}: its mortgage rates, the one of over 1 to 5 years ticked", found == {term: term == "1-5" for term in mortgages}, found)
+        found = [name.split(":", 1)[1] for name, value in boxes.items() if name.startswith("spread-pairs:") and value]
+        check(f"{key}: " + ("no spreads" if spread is None else f"its spreads, {spread} ticked"), found == ([] if spread is None else [spread]) and (spread is not None or not any(name.startswith("spread-pairs:") for name in boxes)), sorted(boxes))
+        found = {name.split(":", 1)[1]: value for name, value in boxes.items() if name.startswith("aggregate:")}
+        check(f"{key}: " + ("one debt, no list of them" if key == "ro" else "its debt at two values, face value ticked"), found == ({} if key == "ro" else {"gross": True, "market": False}), found)
+        levels = [box.label for box in at.checkbox if box.key and box.key.startswith(f"level:{key}:")]
+        check(f"{key}: its levels, Central and Local", levels == ["Central", "Local"], levels)
+        drawn = curves(at, key)
+        check(f"{key}: its debt, 10-year, two rates, mortgage rate and current account drawn", {f"{adjective} General Government Gross Debt", "10-Year Yield", policy, market, "1\u20135-Year Mortgage (new loans, avg.)", "TTM Current Account Credits"} <= set(drawn), drawn)
+        limit = at.session_state[web._DRAWING].figures[key].axes[1].get_ylim()[1]
+        check(f"{key}: Top in its money, in the address", math.isclose(limit, top) and f"{key}:top:" in address(at), (limit, address(at)))
+    log = "\n".join(code.value for block in at.expander if block.label == "Message log" for code in block.code)
+    said = ("Poland's overnight rate is from Narodowy Bank Polski (nbp.pl), data updated as at", "Czechia's overnight rate is from the Czech National Bank", "Hungary's bond yields are from the Government Debt Management Agency (ÁKK)",
+            "Hungary's overnight rate is from the Magyar Nemzeti Bank", "Romania's bond yields are worked out as the midpoints of the bid and the ask of the fixing of the National Bank of Romania and LSEG",
+            "Romania's rate of deals between banks is from the National Bank of Romania")
+    check("their offices in the message log, once each", all(log.count(words) == 1 for words in said), {words: log.count(words) for words in said})
+    at.checkbox(key="level:ro:f").check()
+    at.checkbox(key="level:ro:m").check()
+    at.run()
+    check("Romania's two levels ticked: drawn, in the address", not at.exception and {"Central Romanian Public Debt", "Local Romanian Public Debt"} <= set(curves(at, "ro")) and "debt:fm" in address(at), (curves(at, "ro"), address(at)))
+    for measure in ("10y", "mortgage", "fx"):
+        page = new_page(f"--na:us,pl,cz,hu,ro --com:{measure} -s:2015 --e:2026-09-01")
+        names = [text.get_text() for axes in page.session_state[web._DRAWING].figures["compare"].axes if axes.get_legend() for text in axes.get_legend().get_texts()]
+        wanted = ("PLN", "CZK", "HUF", "RON") if measure == "fx" else ("Poland", "Czechia", "Hungary", "Romania")
+        check(f"compared, {measure}: the four drawn", not page.exception and all(any(word in name for name in names) for word in wanted), names)
+    for topic, words in (("poland", "Narodowy Bank Polski"), ("czechia", "Czech National Bank"), ("hungary", "Government Debt Management Agency"), ("romania", "LSEG")):
+        view = new_page("--e:2026-09-01")
+        view.query_params["help"] = topic
+        view.run()
+        text = "\n".join(block.value for block in view.markdown)
+        check(f"?help={topic}: its page, its source named", not view.exception and words in text, text[:60])
+
+
 def check_european_union(check: Check) -> None:
     """Batch 14.3: the European Union's section: its yields and the euro area's policy rate and overnight rate, whose ⓘ says whose they are; no mortgage or debt list; its four boxes of levels; a limit in euros in the address; compared, its policy rate named the euro area's, and off the shares of a total its members are in."""
     at = new_page("--na:us,eu --debt --policy --yield --pay --eu:top:30t -s:2005 --e:2026-09-01")
@@ -4447,7 +4512,7 @@ PAGE_CHECKS = (
     check_batch135, check_batch133, check_batch35, check_front_first, check_wait_colour, check_batch37, check_batch38, check_batch262,
     check_batch263, check_batch512, check_batch473, check_batch46, check_batch141, check_batch142, check_batch503,
     check_batch52, check_batch514, check_batch516, check_refused_feed, check_batch541, check_batch545, check_batch545b,
-    check_batch543, check_batch546, check_batch5417, check_batch5437, check_batch5455, check_batch5441, check_metals, check_commodities, check_real_fx, check_china, check_mexico, check_south_africa, check_brazil, check_switzerland, check_sweden, check_new_zealand, check_iceland, check_european_union, check_settings,
+    check_batch543, check_batch546, check_batch5417, check_batch5437, check_batch5455, check_batch5441, check_metals, check_commodities, check_real_fx, check_china, check_mexico, check_south_africa, check_brazil, check_switzerland, check_sweden, check_new_zealand, check_iceland, check_central_europe, check_european_union, check_settings,
 )
 
 

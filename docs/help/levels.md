@@ -1,6 +1,6 @@
 # Debt and interest by level of government
 
-With a level ticked in a nation's panel, its chart draws [debt](?help=debt) and [interest](?help=interest) for each level ticked instead of the nation's total, each level a line of its own. None ticked draws the totals. The levels each nation offers are its own: Canada's federal, provincial, municipal and non-federal (provincial and municipal together); the U.S.' federal, state, local, and state and local together; the UK's central and local; Germany's federal, Länder, local, and Länder and local together; Spain's central, regional (its autonomous communities), local, and regional and local together; the European Union's central, state, local, and state and local together; France's, Portugal's, Italy's, the Netherlands', Finland's, Ireland's, Denmark's, Norway's, Sweden's, New Zealand's, Iceland's and South Korea's central and local; Japan's central and local, its debt alone (the Bank of Japan's flow of funds; no interest is drawn for Japan). India's central (the Centre) and state; China's central and local; Mexico's and Brazil's federal, and state and municipal together; Switzerland's federal, cantonal, municipal, and cantonal and municipal together. South Africa has none to choose. The euro area's nations after Germany are described on their own pages.
+With a level ticked in a nation's panel, its chart draws [debt](?help=debt) and [interest](?help=interest) for each level ticked instead of the nation's total, each level a line of its own. None ticked draws the totals. The levels each nation offers are its own: Canada's federal, provincial, municipal and non-federal (provincial and municipal together); the U.S.' federal, state, local, and state and local together; the UK's central and local; Germany's federal, Länder, local, and Länder and local together; Spain's central, regional (its autonomous communities), local, and regional and local together; the European Union's central, state, local, and state and local together; France's, Portugal's, Italy's, the Netherlands', Finland's, Ireland's, Denmark's, Norway's, Sweden's, New Zealand's, Iceland's, Poland's, Czechia's, Hungary's, Romania's and South Korea's central and local; Japan's central and local, its debt alone (the Bank of Japan's flow of funds; no interest is drawn for Japan). India's central (the Centre) and state; China's central and local; Mexico's and Brazil's federal, and state and municipal together; Switzerland's federal, cantonal, municipal, and cantonal and municipal together. South Africa has none to choose. The euro area's nations after Germany are described on their own pages.
 
 A level's figures are that government's own. Debt one level owes another is in the borrower's figures, but netted out of the total where the total is consolidated, so the levels need not add up to the total, and usually add up to more. The same holds for interest.
 
@@ -210,6 +210,38 @@ Central and Local, both from 1998: no state level. None ticked, the default, dra
 - **Debt, at each year's end: worked out from Statistics Iceland's figures**, debt securities and loans added up, as the total is ([THJ05281](https://px.hagstofa.is/pxen/pxweb/en/Efnahagur/Efnahagur__fjaropinber__fjarmal_rikissjods/THJ05281.px/) and [THJ05381](https://px.hagstofa.is/pxen/pxweb/en/Efnahagur/Efnahagur__fjaropinber__fjarmal_sveitarf/THJ05381.px/), CC BY 4.0). Central government IKr2,416.9 billion at the end of 2025, local government 389.6. They add up to 0.2 % more than the [total](?help=debt), and to 2.6 % more at most (2003): what one owes the other is in both.
 - **Interest: Eurostat's**, by quarters from 2002 and by years before, as the total is. Central government IKr198.3 billion in the year to 2026-Q2, local government 33.6.
 - **⚠ Central government's steps up in 1999** with the Housing Financing Fund, as the [total](?help=debt) does.
+
+## Poland
+
+Central and Local: no state level. None ticked, the default, draws the totals. Eurostat's figures by subsector, in złotys, the debt by the quarter, the interest by the year.
+
+- **Debt, from 2000-Q1.** Gross debt by subsector ([gov_10q_ggdebt](https://ec.europa.eu/eurostat/databrowser/view/gov_10q_ggdebt/default/table?lang=en)): central government (S.1311) zł 2,586 billion in 2026-Q2, and local government (S.1313) zł 129 billion.
+- **Interest, from 1995** ([gov_10a_main](https://ec.europa.eu/eurostat/databrowser/view/gov_10a_main/default/table?lang=en), D.41), each year's drawn at its last day: zł 91.9 billion and 7.4 in 2025. ⚠ For 1996 Eurostat gives local government zł 27.7 billion, more than the 19.3 of all governments together, between 6.5 the year before and 3.9 the year after. It is drawn as given.
+- **⚠ They don't add up to the total.** Each subsector's debt is consolidated within it but not with the others, so what one owes another is in them and not in the [total](?help=debt), and the social security funds' (S.1314) is in the total alone: 4.5 % more in 2026-Q2, 7.9 % more at most (2020-Q1), and at times to 2005 less, by 1.7 % at most (2005-Q1).
+
+## Czechia
+
+Central and Local: no state level. None ticked, the default, draws the totals. Eurostat's figures by subsector, in koruny, the debt by the quarter, the interest by the year.
+
+- **Debt, from 2000-Q1.** Gross debt by subsector ([gov_10q_ggdebt](https://ec.europa.eu/eurostat/databrowser/view/gov_10q_ggdebt/default/table?lang=en)): central government (S.1311) Kč 3,885 billion in 2026-Q2, and local government (S.1313) Kč 91.9 billion; 119.5 at its highest (2014-Q1).
+- **Interest, from 1995** ([gov_10a_main](https://ec.europa.eu/eurostat/databrowser/view/gov_10a_main/default/table?lang=en), D.41), each year's drawn at its last day: Kč 109.1 billion and 2.9 in 2025. Eurostat has it by the quarter from 2003 too; the years are drawn throughout, so that the line is one.
+- **⚠ They add up to more than the total.** Each subsector's debt is consolidated within it but not with the others, so what one owes another is in them and not in the [total](?help=debt): 3.5 % more in 2026-Q2, and from 0.2 to 7.9 % more since 2000. The interest is within 0.6 % of the total's.
+
+## Hungary
+
+Central and Local: no state level. None ticked, the default, draws the totals. Eurostat's figures by subsector, in forints, the debt by the quarter, the interest by the year.
+
+- **Debt, from 1995-Q1.** Gross debt by subsector ([gov_10q_ggdebt](https://ec.europa.eu/eurostat/databrowser/view/gov_10q_ggdebt/default/table?lang=en)): central government (S.1311) Ft 68,370 billion in 2026-Q2, and local government (S.1313) Ft 437 billion. ⚠ Local government's fell from Ft 1,316 billion in 2011-Q3 to 32 in 2014-Q1, and still jumps about, by 7.9 % in a typical quarter, so the [projection](?help=projections) holds it level.
+- **Interest, from 1995** ([gov_10a_main](https://ec.europa.eu/eurostat/databrowser/view/gov_10a_main/default/table?lang=en), D.41), each year's drawn at its last day: Ft 3,292 billion and 28.6 in 2025.
+- **⚠ They add up to more than the total.** Each subsector's debt is consolidated within it but not with the others, so what one owes another is in them and not in the [total](?help=debt): 1.4 % more in 2026-Q2, 3.7 % at most (2019-Q2). The social security funds (S.1314) owe Ft 209 billion, in the total alone.
+
+## Romania
+
+Central and Local: no state level. None ticked, the default, draws the totals. Eurostat's figures by subsector, in lei, both by the quarter.
+
+- **Debt, from 2000-Q1.** Gross debt by subsector ([gov_10q_ggdebt](https://ec.europa.eu/eurostat/databrowser/view/gov_10q_ggdebt/default/table?lang=en)): central government (S.1311) lei 1,210 billion in 2026-Q2, and local government (S.1313) lei 31.0 billion.
+- **Interest, from 1995-Q4**, four quarters' sums ([gov_10q_ggnfa](https://ec.europa.eu/eurostat/databrowser/view/gov_10q_ggnfa/default/table?lang=en), D41PAY): lei 58.0 billion and 2.1 in the year to 2026-Q2. ⚠ Local government's is 0 in 14 of the 20 quarters to 1999. A sum of nothing isn't drawn, the axis being logarithmic, so its line begins at the end of 1996, at lei 0.0001 billion.
+- **⚠ They add up to more than the total.** Each subsector's debt is consolidated within it but not with the others, so what one owes another is in them and not in the [total](?help=debt): 3.7 % more in 2026-Q2, but as much as 31 % more in 2008-Q1. The social security funds (S.1314) owe lei 16.7 billion, in the total alone.
 
 ## The European Union
 

@@ -86,6 +86,12 @@ from .cdn_data import (
 )
 from .config import (
     RIKSBANK_NAMED,
+    AKK_NAMED,
+    BNR_NAMED,
+    BNR_YIELDS_NAMED,
+    CNB_NAMED,
+    MNB_NAMED,
+    NBP_NAMED,
     STATICE_NAMED,
     ECB_BAKE_PASS_SECONDS,
     ECB_BAKE_PAUSE_SECONDS,
@@ -183,6 +189,7 @@ from .de_data import (
     ECB_ANNUAL_DEBT,
     ECB_BAKED_SOURCE,
     EURO_CONVERGENCE_YIELD_GEOS,
+    EURO_OVERNIGHT_GEOS,
     EURO_AREA_GEO,
     EUROSTAT_BAKED_SOURCE,
     EUROPEAN_UNION_GEO,
@@ -196,6 +203,7 @@ from .de_data import (
     DE_PAYMENTS_SERIES,
     bundesbank_download,
     linked_bond_key,
+    ECB_EXCHANGE_RATES_FLOW,
     ecb_download_together,
     eurostat_code,
     eurostat_download,
@@ -209,7 +217,6 @@ from .euro_data import (
     BDE_BAKED_SOURCE,
     BDE_YIELD_TABLE,
     BPSTAT_BAKED_SOURCE,
-    SWEDEN,
     BPSTAT_YIELD_DATASET,
     EUROSTAT_NATIONS,
     WEBSTAT_BAKED_SOURCE,
@@ -218,7 +225,7 @@ from .euro_data import (
     webstat_download,
 )
 from .ecb_stand_ins import stand_ins
-from .fx import FX_SERIES
+from .fx import ECB_RATES_READ, FX_SERIES, IMF_RATES_READ, IMF_RATES_TO
 from .au_data import (
     ABS_BAKED_SOURCE,
     AU_FACE_VALUE_DEBT_SERIES,
@@ -264,7 +271,7 @@ from .no_data import (
     ssb_code,
     ssb_download,
 )
-from .imf_data import IMF_BAKED_SOURCE, IMF_CPI_FLOW, IMF_OUTLOOK_FLOW, imf_download, imf_monthly_download
+from .imf_data import IMF_BAKED_SOURCE, IMF_CPI_FLOW, IMF_EXCHANGE_RATES_FLOW, IMF_OUTLOOK_FLOW, imf_download, imf_monthly_download
 from .jp_data import (
     BOJ_BAKED_SOURCE,
     BOJ_SERIES_READ,
@@ -277,7 +284,7 @@ from .jp_data import (
     boj_download,
     mof_download,
 )
-from . import banxico_data, bcb_data, br_data, ch_data, is_data, mofcn_data, mx_data, nz_data, qpsd_data, rbi_data, se_data, snb_data, tesouro_data, za_data
+from . import banxico_data, bcb_data, br_data, ce_data, ch_data, is_data, mofcn_data, mx_data, nz_data, qpsd_data, rbi_data, se_data, snb_data, tesouro_data, za_data
 from .cn_data import (
     CENTRAL_DEBT_CODE,
     CN_CPI_KEY,
@@ -3226,6 +3233,11 @@ _FRED_SERIES_TITLES = {
     "QPTGANXDCA": "Nominal Total Credit to General Government, Adjusted for Breaks, for Portugal (billions of euros; the BIS's); quarterly, end of quarter",
     "QSEGAMXDCA": "Total Credit to General Government, Adjusted for Breaks, for Sweden (billions of Swedish kronor; the BIS's); quarterly, end of quarter",
     "QSEGANXDCA": "Nominal Total Credit to General Government, Adjusted for Breaks, for Sweden (billions of Swedish kronor; the BIS's); quarterly, end of quarter",
+    "QCZGAMXDCA": "Total Credit to General Government, Adjusted for Breaks, for Czechia (billions of Czech koruny; the BIS's); quarterly, end of quarter",
+    "QCZGANXDCA": "Nominal Total Credit to General Government, Adjusted for Breaks, for Czechia (billions of Czech koruny; the BIS's); quarterly, end of quarter",
+    "QHUGAMXDCA": "Total Credit to General Government, Adjusted for Breaks, for Hungary (billions of Hungarian forints; the BIS's); quarterly, end of quarter",
+    "QPLGAMXDCA": "Total Credit to General Government, Adjusted for Breaks, for Poland (billions of Polish zlotys; the BIS's); quarterly, end of quarter",
+    "QPLGANXDCA": "Nominal Total Credit to General Government, Adjusted for Breaks, for Poland (billions of Polish zlotys; the BIS's); quarterly, end of quarter",
     "QUSGAMXDCA": "Total Credit to General Government, Adjusted for Breaks, for United States (billions of dollars; the BIS's); quarterly, end of quarter",
     "QUSGANXDCA": "Nominal Total Credit to General Government, Adjusted for Breaks, for United States (billions of dollars; the BIS's); quarterly, end of quarter",
     US_FEDERAL_MARKET_VALUE_SERIES_ID: "Market Value of Gross Federal Debt (billions of dollars; the Dallas Fed's, each month's last business day); monthly",
@@ -3306,6 +3318,9 @@ _FRED_SERIES_TITLES = {
        for nation in EUROSTAT_NATIONS.values() if nation.cpi_history_series is not None},
     **{code: f"Interest Rates: Long-Term Government Bond Yields: 10-Year: Main (Including Benchmark) for {nation.name}; monthly"
        for nation in EUROSTAT_NATIONS.values() for code in nation.yield_series.values()},
+    # A nation's debt before Eurostat's quarters (``EuroNation.older_debt``: Hungary's, batch 14.3).
+    **{nation.older_debt[0]: f"Nominal Total Credit to General Government, Adjusted for Breaks, for {nation.name} (billions, in its own money; the BIS's; the nation's debt is drawn from it to {nation.older_debt[1]:%Y-%m}); quarterly, end of quarter"
+       for nation in EUROSTAT_NATIONS.values() if nation.older_debt is not None},
 }
 
 
@@ -3319,7 +3334,7 @@ def fred_baked_codes() -> list[str]:
         FRED_CDN_GDP_SERIES, *FX_SERIES,
         *(code for pair in (*US_PAYMENTS_SERIES.values(), *US_OLD_PAYMENTS_SERIES.values()) for code in pair), US_OLD_BALANCE_SERIES,
         *US_MONTHLY_TRADE_SERIES,
-        *(code for nation in EUROSTAT_NATIONS.values() for code in (*([nation.cpi_history_series] if nation.cpi_history_series is not None else []), *nation.yield_series.values())),
+        *(code for nation in EUROSTAT_NATIONS.values() for code in (*([nation.cpi_history_series] if nation.cpi_history_series is not None else []), *nation.yield_series.values(), *([nation.older_debt[0]] if nation.older_debt is not None else []))),
         *MARKET_VALUE_FRED_SERIES, US_FEDERAL_MARKET_VALUE_SERIES_ID,
         NBER_SILVER_SERIES, JP_GDP_SERIES, JP_FACE_VALUE_DEBT_SERIES, JP_POPULATION_SERIES, AU_FACE_VALUE_DEBT_SERIES, AU_POPULATION_SERIES,
         *KR_FRED_SERIES, *IN_FRED_SERIES, *CN_FRED_SERIES, *mx_data.MX_FRED_SERIES, *za_data.ZA_FRED_SERIES, *br_data.BR_FRED_SERIES, *ch_data.CH_FRED_SERIES, *nz_data.NZ_FRED_SERIES, *is_data.IS_FRED_SERIES,
@@ -3369,6 +3384,7 @@ _EURO_MORTGAGE_BANDS = {
     "over10": "fixation period of over ten years",
     "var": "variable rate and fixation period of up to one year",
 }
+_EURO_RATE_NAMES = {"PLN": "Polish zloty", "CZK": "Czech koruna", "HUF": "Hungarian forint", "RON": "Romanian leu", "USD": "US dollar"}
 _ECB_SERIES_TITLES = {
     f"{ECB_ANNUAL_DEBT[0]}.{ECB_ANNUAL_DEBT[1]}": "Government debt (consolidated), Germany, general government; annual",
     f"{DE_POLICY_FIXED[0]}.{DE_POLICY_FIXED[1]}":
@@ -3399,15 +3415,18 @@ _ECB_SERIES_TITLES = {
     **{f"{DE_MORTGAGE_FLOW}.{code}":
        f"Bank interest rates on loans to households for house purchase, {_EURO_MORTGAGE_BANDS[term]} (new business), {nation.name}; monthly"
        for key, nation in EUROSTAT_NATIONS.items() if key in EURO_MORTGAGE_SERIES for term, code in EURO_MORTGAGE_SERIES[key].items()},
+    # The euro's reference rates in the four currencies read at the ECB, and in U.S. dollars (batch 14.3, ``fx``).
+    **{f"{ECB_EXCHANGE_RATES_FLOW}.{key}": f"ECB reference exchange rate, {_EURO_RATE_NAMES[currency]}/Euro, 2:15 pm (C.E.T.); daily" for currency, key in ECB_RATES_READ.items()},
 }
 
 
 def ecb_baked_series() -> dict[str, tuple[str, str, str]]:
-    """Every ECB Data Portal series the program reads, by its file's name (``FLOW.KEY``): its flow, key and unit. The annual debt (``de_data``, ``euro_data``); the policy, market and mortgage rates (``rates``), Germany's and each euro-area nation's after it."""
+    """Every ECB Data Portal series the program reads, by its file's name (``FLOW.KEY``): its flow, key and unit. The annual debt (``de_data``, ``euro_data``); the policy, market and mortgage rates (``rates``), Germany's and each euro-area nation's after it; and the exchange rates read there (``fx``)."""
     series = [ECB_ANNUAL_DEBT, DE_POLICY_FIXED, DE_POLICY_MINIMUM_BID, DE_EONIA, DE_ESTR,
               *(nation.ecb_annual_debt for nation in EUROSTAT_NATIONS.values() if nation.ecb_annual_debt is not None),
               *((DE_MORTGAGE_FLOW, key, DE_MORTGAGE_UNIT)
-                for key in (*DE_MORTGAGE_SERIES.values(), *(code for bands in EURO_MORTGAGE_SERIES.values() for code in bands.values())))]
+                for key in (*DE_MORTGAGE_SERIES.values(), *(code for bands in EURO_MORTGAGE_SERIES.values() for code in bands.values()))),
+              *((ECB_EXCHANGE_RATES_FLOW, key, currency) for currency, key in ECB_RATES_READ.items())]
     return {f"{flow}.{key}": (flow, key, unit) for flow, key, unit in sorted(series)}
 
 
@@ -3417,11 +3436,11 @@ def ecb_baked_codes() -> list[str]:
 
 
 # The flows in the order the bake asks for them: the daily rates first, the stopped EONIA last.
-_ECB_FLOWS_ASKED = ("EST", "FM", "MIR", "GFS", "EON")
+_ECB_FLOWS_ASKED = ("EST", "FM", "EXR", "MIR", "GFS", "EON")
 
 
 def _ecb_by_flow(series: dict[str, tuple[str, str, str]], seconds: float) -> dict[str, pd.Series | Exception]:
-    """Every value of each of ``series`` (``ecb_baked_series``), asked of the ECB a flow at a time (54.33): five requests in place of 49; or the failure.
+    """Every value of each of ``series`` (``ecb_baked_series``), asked of the ECB a flow at a time (54.33): six requests in place of 73; or the failure.
 
     A flow the ECB does not answer in ``ECB_BAKE_TIMEOUT_SECONDS`` goes to
     the end of the line and is asked for again, after a pause, until each is
@@ -3432,7 +3451,9 @@ def _ecb_by_flow(series: dict[str, tuple[str, str, str]], seconds: float) -> dic
     flows: dict[str, dict[str, str]] = {}
     for code, (flow, key, _unit) in series.items():
         flows.setdefault(flow, {})[code] = key
-    units = {flow: unit for flow, _key, unit in series.values()}
+    units: dict[str, dict[str, str]] = {}
+    for flow, key, unit in series.values():
+        units.setdefault(flow, {})[key] = unit
     answers: dict[str, dict[str, pd.Series] | Exception] = {}
     line = sorted(flows, key=_ECB_FLOWS_ASKED.index)
     began = time.monotonic()
@@ -3559,8 +3580,12 @@ _EUROSTAT_SERIES_TITLES = {
     # The euro area's nations after Germany (batch 14.3's fourth stage, ``de_data.EURO_EUROSTAT_SERIES_READ``), read
     # from each dataset's answer (France's 2026-11-22).
     **{code: title for nation in EUROSTAT_NATIONS.values() for code, title in _euro_eurostat_titles(nation.geo, nation.name)},
-    # The European Union's own (batch 14.3): its interest by the year before the quarters, its payments with the world outside it.
-    f"gov_10a_main.{EUROPEAN_UNION_GEO}.S13": "Government revenue, expenditure and main aggregates: Interest, expenditure, General government, European Union; annual",
+    # The European Union's own (batch 14.3): its interest by the year before the quarters, as Poland's, Czechia's and Hungary's, and its payments with the world outside it.
+    **{f"gov_10a_main.{nation.geo}.S13": f"Government revenue, expenditure and main aggregates: Interest, expenditure, General government, {nation.name}; annual"
+       for nation in EUROSTAT_NATIONS.values() if nation.years_before_quarters},
+    # The day-to-day rate before four nations' own overnight rates (batch 14.3, ``de_data.EURO_OVERNIGHT_READ``).
+    **{f"irt_st_m.{nation.geo}": f"Money market interest rates - monthly data: Day-to-day rate, {nation.name}; monthly"
+       for nation in EUROSTAT_NATIONS.values() if nation.geo in EURO_OVERNIGHT_GEOS},
     **{f"bop_eu6_q.{item}.{EUROPEAN_UNION_GEO}.{flow}": f"European Union and euro area balance of payments - quarterly data (BPM6): {item_name}, {flow_name}, total economy, "
        "the 27 members of the European Union from 2020 with the world outside it, unadjusted; quarterly"
        for item, item_name in (("CA", "Current account"), ("GS", "Goods and services")) for flow, flow_name in (("CRE", "Credit"), ("DEB", "Debit"))},
@@ -3579,7 +3604,7 @@ _EUROSTAT_SERIES_TITLES = {
     **{eurostat_code("bop_c6_q", **eurostat_names(ICELAND_GEO), bop_item=item, stk_flow=flow): f"Balance of payments by country - quarterly data (BPM6): {what}, {side}, Iceland, "
        "its partner the rest of the world, unadjusted, in krónur; quarterly"
        for item, what in (("CA", "Current account"), ("GS", "Goods and services")) for flow, side in (("CRE", "credit"), ("DEB", "debit"))},
-    # The nations whose levels' interest is read by the quarter (``de_data.EURO_LEVELS_BY_QUARTER_GEOS``: Sweden's, 14.3).
+    # The nations whose levels' interest is read by the quarter (``de_data.EURO_LEVELS_BY_QUARTER_GEOS``: Sweden's and Romania's, 14.3).
     **{f"gov_10q_ggnfa.{nation.geo}.{sector}": f"Quarterly non-financial accounts for general government: Interest, expenditure, {name}, unadjusted, {nation.name}; quarterly"
        for nation in EUROSTAT_NATIONS.values() if nation.levels_by_quarter for sector, name in (("S1311", "Central government"), ("S1313", "Local government"))},
     # The euro area's price index (54.54), from its answer 2026-12-25.
@@ -3652,6 +3677,7 @@ def bake_eurostat_history(folder: Path | None = None, *, accept_withdrawn: bool 
         query = " ".join(f"{name}={value}" for name, value in {**params, **chosen}.items())
         # A yield (decision 178) is in percent, its measure MCBY: not converted.
         converted = ("a yield in percent, its measure (euro_data dates each month by its first day)" if dataset == "irt_lt_mcby_m"
+                     else "a rate in percent, its measure (ce_data dates each month by its first day)" if dataset == "irt_st_m"
                      else "the dataset's unit (de_data converts it to euros or persons)")
         return (
             f"Eurostat, dataset {dataset} ({query}): {title}.\n"
@@ -4152,25 +4178,46 @@ _BIS_POLICY_RATES = {
         "Its 7-day collateralised lending rate to 2009-03-31, its current account rate to 2009-09, the mean of that and of the 28-day certificates of deposit's to\n"
         "2014-05-20, its 7-day term deposit rate since (the BIS's note).",
     ),
+    bis_code(ce_data.POLICY_KEYS["pl"]): (
+        ce_data.POLICY_KEYS["pl"], "Central bank policy rates - Poland - Daily - End of period", "Narodowy Bank Polski's figures",
+        "From 1993-01-16 to 1998-02-25 the Lombard rate, the reference rate since (the BIS's note).",
+    ),
+    bis_code(ce_data.POLICY_KEYS["cz"]): (
+        ce_data.POLICY_KEYS["cz"], "Central bank policy rates - Czechia - Daily - End of period", "the Czech National Bank's figures",
+        "Its two-week repo rate, before 1998 \"just an approximation of the policy stance\" (the BIS's note).",
+    ),
+    bis_code(ce_data.POLICY_KEYS["hu"]): (
+        ce_data.POLICY_KEYS["hu"], "Central bank policy rates - Hungary - Daily - End of period", "the Magyar Nemzeti Bank's figures",
+        "Its deposit or bill rates by turns (the BIS's note).",
+    ),
+    bis_code(ce_data.POLICY_KEYS["ro"]): (
+        ce_data.POLICY_KEYS["ro"], "Central bank policy rates - Romania - Daily - End of period", "the National Bank of Romania's figures",
+        "From 2003-01-06.",
+    ),
 }
 # Its long series of consumer prices read (batch 14.3): each one's key and title in the BIS's words.
 _BIS_PRICES = {
     za_data.ZA_CPI_CODE: (za_data.ZA_CPI_KEY, "Consumer prices, South Africa, Index, 2010 = 100, monthly"),
     is_data.IS_CPI_CODE: (is_data.IS_CPI_KEY, "Consumer prices, Iceland, Index, 2010 = 100, monthly"),
+    # Czechia's and Romania's (``EuroNation.bis_cpi_history``), drawn before Eurostat's begins in 1996-01.
+    **{bis_code(nation.bis_cpi_history, BIS_PRICES_FLOW): (nation.bis_cpi_history, f"Consumer prices, {nation.name}, Index, 2010 = 100, monthly")
+       for nation in EUROSTAT_NATIONS.values() if nation.bis_cpi_history is not None},
 }
 # Whose module's words each file's comment gives: the nation's that reads the BIS's rate in parts, or its prices, else Norway's.
 _BIS_READ_BY = {bis_code(IN_POLICY_KEY): "in_data", bis_code(CN_POLICY_KEY): "cn_data", bis_code(za_data.ZA_POLICY_KEY): "za_data", za_data.ZA_CPI_CODE: "za_data",
                 bis_code(ch_data.CH_POLICY_KEY): "ch_data", bis_code(nz_data.NZ_POLICY_KEY): "nz_data",
-                bis_code(is_data.IS_POLICY_KEY): "is_data", is_data.IS_CPI_CODE: "is_data"}
+                bis_code(is_data.IS_POLICY_KEY): "is_data", is_data.IS_CPI_CODE: "is_data",
+                **{bis_code(key): "ce_data" for key in ce_data.POLICY_KEYS.values()},
+                **{bis_code(nation.bis_cpi_history, BIS_PRICES_FLOW): "euro_data" for nation in EUROSTAT_NATIONS.values() if nation.bis_cpi_history is not None}}
 
 
 def bis_baked_codes() -> list[str]:
-    """The names of the BIS's baked files: Norway's, South Korea's, India's, South Africa's, Switzerland's and New Zealand's policy rates and China's lending rate (``no_data.BIS_POLICY_CODE``, ``kr_data.KR_POLICY_KEY``, ``in_data.IN_POLICY_KEY``, ``za_data.ZA_POLICY_KEY``, ``ch_data.CH_POLICY_KEY``, ``nz_data.NZ_POLICY_KEY``, ``cn_data.CN_POLICY_KEY``), and South Africa's consumer prices (``za_data.ZA_CPI_CODE``)."""
+    """The names of the BIS's baked files: Norway's, South Korea's, India's, South Africa's, Switzerland's and New Zealand's policy rates and China's lending rate (``no_data.BIS_POLICY_CODE``, ``kr_data.KR_POLICY_KEY``, ``in_data.IN_POLICY_KEY``, ``za_data.ZA_POLICY_KEY``, ``ch_data.CH_POLICY_KEY``, ``nz_data.NZ_POLICY_KEY``, ``cn_data.CN_POLICY_KEY``), Iceland's, Poland's, Czechia's, Hungary's and Romania's policy rates (``is_data.IS_POLICY_KEY``, ``ce_data.POLICY_KEYS``), and South Africa's (``za_data.ZA_CPI_CODE``), Iceland's, Czechia's and Romania's consumer prices."""
     return [*_BIS_POLICY_RATES, *_BIS_PRICES]
 
 
 def bake_bis_history(folder: Path | None = None, *, accept_withdrawn: bool = False) -> list[SeriesBake]:
-    """Bake the BIS series the program reads, whole, into ``ratesplot/data/bis/`` (batch 14.3, decisions 215, 260, 264 and 271): Norway's, South Korea's, India's, South Africa's, Switzerland's and New Zealand's policy rates, and China's lending rate, which the BIS lists with them; and South Africa's consumer prices, of another flow.
+    """Bake the BIS series the program reads, whole, into ``ratesplot/data/bis/`` (batch 14.3, decisions 215, 260, 264 and 271): Norway's, South Korea's, India's, South Africa's, Switzerland's and New Zealand's policy rates, and China's lending rate, which the BIS lists with them, Iceland's, Poland's, Czechia's, Hungary's and Romania's policy rates; and South Africa's, Iceland's, Czechia's and Romania's consumer prices, of another flow.
 
     As every live source is baked (``_bake_live_series``: ``folder``,
     ``accept_withdrawn``, what is printed and returned). As
@@ -4417,13 +4464,18 @@ def imf_baked_codes() -> list[str]:
     return [IMF_CPI_KEY, KR_CPI_KEY, IN_CPI_KEY, CN_CPI_KEY, mx_data.MX_CPI_KEY, br_data.BR_CPI_KEY, ch_data.CH_CPI_KEY, *(key for _flow, keys in _IMF_REQUESTS for key in keys)]
 
 
+# The nations of ``euro_data`` whose GDP before Eurostat's is the IMF's (``EuroNation.older_gdp``: Sweden's, Poland's, Hungary's and Romania's), and
+# what each one's money is called.
+_OLDER_GDP_NATIONS = tuple(nation for nation in EUROSTAT_NATIONS.values() if nation.older_gdp is not None)
+_MONEY = {"se": "kronor", "pl": "zlotys", "hu": "forints", "ro": "lei"}
 # The IMF's series of each nation read from more of its dataflows than consumer prices: each request's dataflow and the keys
 # it asks together, one a dataflow but Brazil's.
 _IMF_REQUESTS = (
     *(request for read in (KR_IMF_READ, IN_IMF_READ, CN_IMF_READ, mx_data.MX_IMF_READ, za_data.ZA_IMF_READ) for request in read.items()),
     *br_data.BR_IMF_REQUESTS,
     *ch_data.CH_IMF_READ.items(),
-    (IMF_OUTLOOK_FLOW, (SWEDEN.older_gdp[0],)),
+    (IMF_OUTLOOK_FLOW, tuple(nation.older_gdp[0] for nation in _OLDER_GDP_NATIONS)),
+    (IMF_EXCHANGE_RATES_FLOW, tuple(IMF_RATES_READ.values())),
     *nz_data.NZ_IMF_READ.items(),
     *is_data.IS_IMF_READ.items(),
 )
@@ -4461,11 +4513,15 @@ _IMF_OWN_TITLES = {
                                "among them, are left out); annual",
     is_data.IS_OLDER_GDP_KEY: f"Gross domestic product, current prices, Iceland, krónur, to {is_data.OLDER_GDP_TO:%Y} (the World Economic Outlook's, whose later years, its\n"
                               "forecasts among them, are left out); annual",
-    SWEDEN.older_gdp[0]: f"Gross domestic product, current prices, Sweden, kronor, to {SWEDEN.older_gdp[1]:%Y} (the World Economic Outlook's, whose later years, its forecasts\n"
-                         "among them, are left out); annual",
+    **{nation.older_gdp[0]: f"Gross domestic product, current prices, {nation.name}, {_MONEY[nation.key]}, to {nation.older_gdp[1]:%Y} (the World Economic Outlook's, whose later years, its forecasts\n"
+                            "among them, are left out); annual"
+       for nation in _OLDER_GDP_NATIONS},
+    **{key: f"Exchange rates, national currency per US dollar, period average, {currency} in the money of today, to {IMF_RATES_TO:%Y-%m} (the ECB's days follow); monthly"
+       for currency, key in IMF_RATES_READ.items()},
 }
-# The outlook's series, each with the last year of it kept: nothing the IMF forecasts is baked.
-_IMF_KEPT_TO = {ch_data.OLDER_GDP_KEY: ch_data.OLDER_GDP_TO, SWEDEN.older_gdp[0]: SWEDEN.older_gdp[1], nz_data.NZ_OLDER_GDP_KEY: nz_data.OLDER_GDP_TO,
+# The outlook's series, each with the last year of it kept: nothing the IMF forecasts is baked. And the exchange rates, with the last month.
+_IMF_KEPT_TO = {ch_data.OLDER_GDP_KEY: ch_data.OLDER_GDP_TO, **{nation.older_gdp[0]: nation.older_gdp[1] for nation in _OLDER_GDP_NATIONS}, nz_data.NZ_OLDER_GDP_KEY: nz_data.OLDER_GDP_TO,
+                **dict.fromkeys(IMF_RATES_READ.values(), IMF_RATES_TO),
                 is_data.IS_OLDER_DEBT_KEY: is_data.OLDER_DEBT_TO, is_data.IS_OLDER_GDP_KEY: is_data.OLDER_GDP_TO}
 # And the first day kept of one whose older figures are blanks among a few.
 _IMF_KEPT_FROM = {nz_data.NZ_CPI_KEY: nz_data.CPI_FROM}
@@ -4595,7 +4651,8 @@ def bake_imf_history(folder: Path | None = None, *, accept_withdrawn: bool = Fal
 
     def comment(code: str, title: str) -> str:
         whose, dated = (prices[code][0], "month dated by its first day") if code in prices else (
-            {"IND": "in_data", "CHN": "cn_data", "MEX": "mx_data", "ZAF": "za_data", "BRA": "br_data", "CHE": "ch_data", "SWE": "euro_data", "NZL": "nz_data", "ISL": "is_data"}.get(code.split(".")[0], "kr_data"), "period dated by its last day")
+            {"IND": "in_data", "CHN": "cn_data", "MEX": "mx_data", "ZAF": "za_data", "BRA": "br_data", "CHE": "ch_data", "SWE": "euro_data", "NZL": "nz_data", "ISL": "is_data",
+             **dict.fromkeys(("POL", "CZE", "HUN", "ROU"), "fx" if code in IMF_RATES_READ.values() else "euro_data")}.get(code.split(".")[0], "kr_data"), "period dated by its last day")
         return (
             f"IMF, SDMX data service, dataflow {asked[code][0] if code in asked else IMF_CPI_FLOW}, series {code}: {title}.\n"
             f"Every value the IMF gives, as ratesplot.{whose} reads it: each {dated}.\n"
@@ -5303,6 +5360,127 @@ def bake_riksbank_history(folder: Path | None = None, *, accept_withdrawn: bool 
         )
 
     return _bake_live_series(se_data.RIKSBANK_BAKED_SOURCE, _RIKSBANK_TITLES, se_data.newest_whole, comment, folder, accept_withdrawn)
+
+
+# Poland's, Czechia's, Hungary's and Romania's own offices' (batch 14.3, ``ce_data``): what each series is, by its folder and its file.
+_CE_TERMS = {"3M": "3 months", "6M": "6 months", "12M": "12 months", "3Y": "3 years", "5Y": "5 years", "10Y": "10 years", "20Y": "20 years"}
+_NBP_TITLES = {ce_data.POLONIA: "POLONIA, the average rate of the overnight loans between Poland's banks; working days, percent per annum"}
+_CNB_TITLES = {ce_data.CZEONIA: "CZEONIA, the average rate of the overnight deposits between Czechia's banks; working days, percent per annum"}
+_AKK_TITLES = {code: f"Hungary's government securities, benchmark yield at {_CE_TERMS[ce_data.AKK_TENORS[column]]}, the column Yield; working days, percent per annum"
+               for column, code in ce_data.AKK_YIELD_SERIES.items()}
+_MNB_TITLES = {
+    ce_data.HUFONIA: "HUFONIA, the average rate of the overnight loans between Hungary's banks; working days, percent per annum",
+    **{code: f"Hungary's government securities, benchmark yield at {_CE_TERMS[ce_data.AKK_TENORS[column]]}, at each month's end to {ce_data.MONTH_ENDS_TO:%Y-%m} (its table en0904_benchmark,\n"
+             "which names the Government Debt Management Agency as its source); monthly, percent per annum" for column, code in ce_data.MONTH_END_SERIES.items()},
+}
+_BNR_TITLES = {
+    ce_data.INTERBANK: "Average interest rate of the day's deals between Romania's banks (Operaţiuni interbancare, tranzacţii; rata dobânzii); working days, percent per annum",
+    **{code: f"Romania's government securities at {_CE_TERMS[code.removeprefix('TSFZ_')]}: a yield worked out by ratesplot, the midpoint of the fixing's two columns {code}BID and {code}ASK;\n"
+             "working days, percent per annum" for code in ce_data.BNR_YIELD_SERIES.values()},
+}
+
+
+# What is read of a file where it is not every value as given.
+_CE_READ = {
+    ce_data.POLONIA: "Every value it gives, a fraction of one there, in percent here",
+    ce_data.CZEONIA: "Every value it gives, a day without a loan left out",
+    ce_data.INTERBANK: "Every value it gives, a day without a deal left out",
+    **{code: "Worked out for every day that has both" for code in ce_data.BNR_YIELD_SERIES.values()},
+}
+
+
+def nbp_baked_codes() -> list[str]:
+    """The name of Narodowy Bank Polski's baked file (``ce_data.POLONIA``)."""
+    return list(_NBP_TITLES)
+
+
+def cnb_baked_codes() -> list[str]:
+    """The name of the Czech National Bank's baked file (``ce_data.CZEONIA``)."""
+    return list(_CNB_TITLES)
+
+
+def akk_baked_codes() -> list[str]:
+    """The names of the ÁKK's baked files (``ce_data.AKK_YIELD_SERIES``)."""
+    return list(_AKK_TITLES)
+
+
+def mnb_baked_codes() -> list[str]:
+    """The names of the Magyar Nemzeti Bank's baked files (``ce_data.HUFONIA``, ``ce_data.MONTH_END_SERIES``)."""
+    return list(_MNB_TITLES)
+
+
+def bnr_baked_codes() -> list[str]:
+    """The names of the National Bank of Romania's baked files (``ce_data.INTERBANK``, ``ce_data.BNR_YIELD_SERIES``)."""
+    return list(_BNR_TITLES)
+
+
+def _bake_office(source: str, named: str, titles: dict[str, str], answers: Callable[[str], dict[str, pd.Series]], only: str, folder: Path | None, accept_withdrawn: bool) -> list[SeriesBake]:
+    """Bake one of the four nations' own offices' series into ``ratesplot/data/SOURCE/`` (batch 14.3), as every live source's: ``answers(code)`` gives the series one file answers, that of ``code`` among them, asked for once; if it fails, each keeps its file."""
+    known: dict[str, pd.Series | Exception] = {}
+
+    def download(code: str) -> pd.Series:
+        if code not in known:
+            try:
+                known.update(answers(code))
+            except Exception as exc:
+                known[code] = exc
+        if isinstance(known[code], Exception):
+            raise known[code]
+        return known[code]
+
+    def comment(code: str, title: str) -> str:
+        whose = BNR_YIELDS_NAMED if code in ce_data.BNR_YIELD_SERIES.values() else named
+        return (
+            f"Source: {whose}: {title}.\n"
+            f"{_CE_READ.get(code, 'Every value it gives')}, as ratesplot.ce_data reads it: each {'month dated by its last day' if code in ce_data.MONTH_END_SERIES.values() else 'day dated by itself'}.\n"
+            "Used as its terms allow, the source named (LICENCE.txt).\n"
+            f"Written by tools/bake_archives.py --only {only} (ratesplot.bake), read by ratesplot.baked;\n"
+            "not edited by hand."
+        )
+
+    return _bake_live_series(source, titles, download, comment, folder, accept_withdrawn)
+
+
+def bake_nbp_history(folder: Path | None = None, *, accept_withdrawn: bool = False) -> list[SeriesBake]:
+    """Bake POLONIA into ``ratesplot/data/nbp/`` (batch 14.3): Narodowy Bank Polski's workbook, whole, one request (``ce_data.polonia_download``)."""
+    print("Baking Narodowy Bank Polski's series …")
+    return _bake_office(ce_data.NBP_BAKED_SOURCE, NBP_NAMED, _NBP_TITLES, lambda code: {code: ce_data.polonia_download()}, "nbp", folder, accept_withdrawn)
+
+
+def bake_cnb_history(folder: Path | None = None, *, accept_withdrawn: bool = False) -> list[SeriesBake]:
+    """Bake CZEONIA into ``ratesplot/data/cnb/`` (batch 14.3): the Czech National Bank's file of this year, and in January of the last, over the days the bake has (``ce_data.newest_czeonia``)."""
+    print("Baking the Czech National Bank's series …")
+    return _bake_office(ce_data.CNB_BAKED_SOURCE, CNB_NAMED, _CNB_TITLES, lambda code: {code: ce_data.newest_czeonia()}, "cnb", folder, accept_withdrawn)
+
+
+def bake_akk_history(folder: Path | None = None, *, accept_withdrawn: bool = False) -> list[SeriesBake]:
+    """Bake Hungary's yields into ``ratesplot/data/akk/`` (batch 14.3): the ÁKK's workbook of 2022 on, one request, over the days before it, whose own workbook is asked for only where they are not baked (``ce_data.newest_benchmark``)."""
+    print("Baking the ÁKK's series …")
+    return _bake_office(ce_data.AKK_BAKED_SOURCE, AKK_NAMED, _AKK_TITLES, lambda _code: ce_data.newest_benchmark(), "akk", folder, accept_withdrawn)
+
+
+def bake_mnb_history(folder: Path | None = None, *, accept_withdrawn: bool = False) -> list[SeriesBake]:
+    """Bake HUFONIA and Hungary's yields at the month ends to 2001 into ``ratesplot/data/mnb/`` (batch 14.3): the Magyar Nemzeti Bank's workbook of the one, whole, one request; its table of the others asked for only where they are not baked, no more of them to come (``ce_data``)."""
+    print("Baking the Magyar Nemzeti Bank's series …")
+
+    def answers(code: str) -> dict[str, pd.Series]:
+        if code == ce_data.HUFONIA:
+            return {code: ce_data.hufonia_download()}
+        held = baked.read_series(ce_data.MNB_BAKED_SOURCE, code)
+        return ce_data.month_ends_download() if held is None else {code: held}
+
+    return _bake_office(ce_data.MNB_BAKED_SOURCE, MNB_NAMED, _MNB_TITLES, answers, "mnb", folder, accept_withdrawn)
+
+
+def bake_bnr_history(folder: Path | None = None, *, accept_withdrawn: bool = False) -> list[SeriesBake]:
+    """Bake Romania's rate of deals between banks and its bond yields into ``ratesplot/data/bnr/`` (batch 14.3): the last two weeks of the National Bank of Romania's two tables, a request each, over the days the bake has (``ce_data.newest_bnr``); a yield is the midpoint of the fixing's bid and ask, worked out here."""
+    print("Baking the National Bank of Romania's series …")
+    yields = tuple(ce_data.BNR_YIELD_SERIES.values())
+
+    def answers(code: str) -> dict[str, pd.Series]:
+        return ce_data.newest_bnr(ce_data.FIXING_TABLE, yields) if code in yields else ce_data.newest_bnr(ce_data.INTERBANK_TABLE, (ce_data.INTERBANK,))
+
+    return _bake_office(ce_data.BNR_BAKED_SOURCE, BNR_NAMED, _BNR_TITLES, answers, "bnr", folder, accept_withdrawn)
 
 
 def statice_baked_codes() -> list[str]:

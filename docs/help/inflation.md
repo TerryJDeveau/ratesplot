@@ -126,6 +126,29 @@ The index is the all-items consumer price index, not seasonally adjusted, the on
 - **⚠ The first years are coarse.** To 1967 the index is in whole points of its level in January 1939, so in the first years a rise moves by about a point at a time.
 - **Not Eurostat's harmonised index**, which begins in 2015-12 and leaves out the cost of the owner's own housing: it has risen 1 to 3 points a year less. The Central Bank's target is of the national index.
 
+## Poland
+
+- **From 1997-01: Eurostat's harmonised index of consumer prices.** All items, monthly from 1996-01, 2025 = 100 ([prc_hicp_minr](https://ec.europa.eu/eurostat/databrowser/view/prc_hicp_minr/default/table?lang=en)): 3.7% in 2026-11. 17.9% in its first month, 17.2% in 2023-02, and -1.3% at its lowest (2015-02); it was below zero from 2014-08 to 2016-09.
+- **1990-01 to 1996: the national consumer price index.** All items, monthly, as the OECD published it in its Main Economic Indicators, through FRED ([POLCPIALLMINMEI](https://fred.stlouisfed.org/series/POLCPIALLMINMEI)), from 1989-01 to 2025-03, where FRED's copy stops. It is scaled to the harmonised index at 1996-01. The rises of 1996 are the harmonised index over the national index a year before, up to 0.41 points from the national index's own. In the months both have a rise, from 1997-01, the two are 0.32 points apart on average and 2.03 at most (2023-02).
+- **⚠ 1,200% at its highest**, in 1990-03. It was over 100% to 1991-01 and over 40% to 1993-04. `--pl:max:40` keeps the peak off the chart.
+
+## Czechia
+
+- **From 1997-01: Eurostat's harmonised index of consumer prices.** All items, monthly from 1996-01, 2025 = 100 ([prc_hicp_minr](https://ec.europa.eu/eurostat/databrowser/view/prc_hicp_minr/default/table?lang=en)): 2.0% in 2026-11, 19.1% at its highest (2023-01) and -0.7% at its lowest (2003-01).
+- **1991-01 to 1996: the national consumer price index.** All items, monthly, as the Bank for International Settlements carries it in its long series ([WS_LONG_CPI](https://data.bis.org/topics/CPI/BIS%2CWS_LONG_CPI%2C1.0/M.CZ.628)), from 1990-01: 70.6% at its highest (1991-06). It is scaled to the harmonised index at 1996-01. The rises of 1996 are the harmonised index over the national index a year before, up to 0.48 points from the national index's own. In the months both have a rise, from 1997-01, the two are 0.32 points apart on average and 1.72 at most (2023-02).
+- **Not FRED's copy** of the national index, which begins in 1991-01, after that month's rise of 27%.
+
+## Hungary
+
+- **From 1997-01: Eurostat's harmonised index of consumer prices.** All items, monthly from 1996-01, 2025 = 100 ([prc_hicp_minr](https://ec.europa.eu/eurostat/databrowser/view/prc_hicp_minr/default/table?lang=en)): 2.6% in 2026-11, 26.2% at its highest (2023-01) and -1.4% at its lowest (2015-01).
+- **1981-01 to 1996: the national consumer price index.** All items, monthly, as the OECD published it in its Main Economic Indicators, through FRED ([HUNCPIALLMINMEI](https://fred.stlouisfed.org/series/HUNCPIALLMINMEI)), from 1980-01 to 2025-04, where FRED's copy stops: 38.6% at its highest (1991-06). It was above 10% from 1987-08 to 1998-12 without a break. It is scaled to the harmonised index at 1996-01. The rises of 1996 are the harmonised index over the national index a year before, up to 0.33 points from the national index's own. In the months both have a rise, from 1997-01, the two are 0.15 points apart on average and 3.07 at most (2022-08).
+
+## Romania
+
+- **From 1997-01: Eurostat's harmonised index of consumer prices.** All items, monthly from 1996-01, 2025 = 100 ([prc_hicp_minr](https://ec.europa.eu/eurostat/databrowser/view/prc_hicp_minr/default/table?lang=en)): 6.7% in 2026-11, 177% at its highest (1997-04) and -2.9% at its lowest (2016-05).
+- **1991-10 to 1996: the national consumer price index.** All items, monthly, as the Bank for International Settlements carries it in its long series ([WS_LONG_CPI](https://data.bis.org/topics/CPI/BIS%2CWS_LONG_CPI%2C1.0/M.RO.628)), from 1990-10; FRED has none. It is scaled to the harmonised index at 1996-01. The rises of 1996 are the harmonised index over the national index a year before, up to 0.66 points from the national index's own. In the months both have a rise, from 1997-01, the two are 0.32 points apart on average and 2.46 at most (2022-09).
+- **⚠ 317% at its highest**, in 1993-11. It was over 100% from 1991-10 to 1994-09 and from 1997-02 to 1998-02, and over 20% to 2002-08 without a break. `--ro:max:25` keeps those years' peaks off the chart.
+
 ## The European Union
 
 - **From 2000-12: Eurostat's harmonised index of consumer prices** for the 27 together, all items, not seasonally adjusted, monthly from 1999-12, 2025 = 100 ([prc_hicp_minr](https://ec.europa.eu/eurostat/databrowser/view/prc_hicp_minr/default/table?lang=en)). 3.7% in 2026-11. It was above 5% from 2021-11 to 2023-08, with its highest, 11.5%, in 2022-10; before 2021 its highest was 4.5% (2008-07). It has been below zero in 2009-07, from 2014-12 to 2015-03 and from 2016-02 to 2016-05, -0.6% at its lowest (2015-01).

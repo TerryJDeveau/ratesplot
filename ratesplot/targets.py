@@ -23,6 +23,7 @@ codes ``config.LESS_LATER_TERMS``, for every nation and each nominal term of 5 t
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
+from functools import partial
 
 import numpy as np
 import pandas as pd
@@ -44,7 +45,7 @@ from .later_inflation import first_to_come, yearly_rise_after
 from .prices import consumer_prices
 
 # On a nation's yields with a yield less later inflation (batch 51.6): the target its years to come are taken at, and
-# each such column's first day whose term is not yet over, ``(2.0, {"10-Year Yield Less Later Inflation": 2016-11-01})``.
+# each such column's first day whose term is not yet over, ``("2%", {"10-Year Yield Less Later Inflation": 2016-11-01})``.
 YEARS_TO_COME_ATTR = "years_to_come"
 
 
@@ -263,6 +264,38 @@ ICELAND = InflationTarget(
         "https://www.bis.org/review/r070223b.pdf",
     ),
 )
+# Narodowy Bank Polski's: 2.5% a year in consumer prices since 2004; before it a target for each year's
+# end, set again in mid-year, is left out. Read 2026-12-27 on the bank's page, in a browser (it answers no program). Steps.
+NARODOWY_BANK_POLSKI = InflationTarget(
+    "Narodowy Bank Polski",
+    (("2004-01-01", 2.5),),
+    ("https://nbp.pl/en/monetary-policy/",),
+)
+# The Czech National Bank's, in consumer prices: a band falling in a straight line from 3 to 5% in January 2002 to 2 to 4% in December
+# 2005, drawn at its middle; 3% from 2006, the middle itself; 2% from 2010. Its targets of 1998 to 2001 were of net inflation, another index, and
+# are left out. Read 2026-12-27.
+CZECH_NATIONAL_BANK = InflationTarget(
+    "the Czech National Bank",
+    (("2002-01-01", 4.0), ("2005-12-31", 3.0), ("2009-12-31", 3.0), ("2010-01-01", 2.0)),
+    ("https://www.cnb.cz/en/monetary-policy/inflation-target/history-of-cnbs-inflation-targets/",),
+)
+# The Magyar Nemzeti Bank's, in consumer prices: one for each December from 2001 to 2006, joined by straight lines as Canada's are, then
+# 3% from 2007 (one point either way since 2015), and 2.5% from 1 January 2028, decided in September 2026. ⚠ The one to come is
+# what a yield less later inflation takes the years from 2028 at (``targets_to_come``). Read 2026-12-27.
+MAGYAR_NEMZETI_BANK = InflationTarget(
+    "the Magyar Nemzeti Bank",
+    (("2001-12-31", 7.0), ("2002-12-31", 4.5), ("2003-12-31", 3.5), ("2004-12-31", 3.5), ("2005-12-31", 4.0), ("2006-12-31", 3.5),
+     ("2007-01-01", 3.0), ("2027-12-31", 3.0), ("2028-01-01", 2.5)),
+    ("https://www.mnb.hu/en/monetary-policy/monetary-policy-framework/inflation-targeting",),
+)
+# The National Bank of Romania's, in consumer prices: one for each December, joined by straight lines as Canada's
+# are, then 2.5% from 2013. Read 2026-12-27 on the bank's page, in a browser (a program gets the page without its table); those of December
+# 2005 and 2006 in a search's copy of it, and in the IMF's statement of February 2006 (7.5% for the end of 2005, an objective of 5% then).
+NATIONAL_BANK_OF_ROMANIA = InflationTarget(
+    "the National Bank of Romania",
+    (("2005-12-31", 7.5), ("2006-12-31", 5.0), ("2007-12-31", 4.0), ("2008-12-31", 3.8), ("2009-12-31", 3.5), ("2010-12-31", 3.5), ("2011-12-31", 3.0), ("2012-12-31", 3.0), ("2013-01-01", 2.5)),
+    ("https://www.bnr.ro/2512-inflation-targets", "https://www.imf.org/en/News/Articles/2015/09/28/04/52/mcs020606"),
+)
 # Each nation's central bank, by nation key: Germany and the euro area's other nations the ECB's. Denmark's the ECB's
 # too, read for the years to come alone, as the Federal Reserve's is (decision 212): Danmarks Nationalbank sets no
 # inflation target but holds the krone to the euro, which is to bring Denmark the ECB's close to 2%, in its own words
@@ -291,6 +324,10 @@ TARGETS: dict[str, InflationTarget] = {
     "se": RIKSBANK,
     "nz": NEW_ZEALAND,
     "is": ICELAND,
+    "pl": NARODOWY_BANK_POLSKI,
+    "cz": CZECH_NATIONAL_BANK,
+    "hu": MAGYAR_NEMZETI_BANK,
+    "ro": NATIONAL_BANK_OF_ROMANIA,
     "eu": EUROPEAN_CENTRAL_BANK,
 }
 
@@ -310,8 +347,22 @@ def target_on(key: str, dates: pd.DatetimeIndex | pd.Series) -> np.ndarray:
 
 
 def target_today(key: str) -> float:
-    """The target of nation ``key``'s central bank in force now, in percent: its last; NaN where it has none (China's, decision 271)."""
-    return TARGETS[key].knots[-1][1] if key in TARGETS else float("nan")
+    """The target of nation ``key``'s central bank in force now, in percent; NaN where it has none (China's, decision 271)."""
+    return float(target_on(key, pd.DatetimeIndex([pd.Timestamp.today().normalize()]))[0])
+
+
+def targets_to_come(key: str) -> tuple[tuple[pd.Timestamp, float], ...]:
+    """The targets nation ``key``'s central bank has set for after today, each with its first day (Hungary's 2.5% from 2028-01-01); none for the others."""
+    now, today, changes = target_today(key), pd.Timestamp.today().normalize(), []
+    for day, value in TARGETS[key].knots if key in TARGETS else ():
+        if pd.Timestamp(day) > today and value != (changes[-1][1] if changes else now):
+            changes.append((pd.Timestamp(day), value))
+    return tuple(changes)
+
+
+def target_words(key: str) -> str:
+    """The target a yield less later inflation takes nation ``key``'s years to come at, as the legend and the read-out say it: "2%", or "3%, 2.5% from 2028" where its bank has set the next one."""
+    return ", ".join([f"{target_today(key):g}%", *(f"{value:g}% from {day:%Y}" for day, value in targets_to_come(key))])
 
 
 def offers(key: str, term: str, compared: bool = False) -> bool:
@@ -410,7 +461,7 @@ def with_made_up_rates(yields: pd.DataFrame, key: str, config: PlotConfig) -> pd
             less = target_on(key, dates)
         else:
             years = int(term[1:])
-            less = yearly_rise_after(index, dates, years, target)
+            less = yearly_rise_after(index, dates, years, partial(target_on, key) if targets_to_come(key) else target)
             if not np.isnan(target):
                 to_come[column] = first_to_come(index, years)
         frame[column] = frame[nominal].to_numpy(dtype=float) - less
@@ -419,7 +470,7 @@ def with_made_up_rates(yields: pd.DataFrame, key: str, config: PlotConfig) -> pd
     if YIELD_HISTORY_ATTR in frame.attrs:
         frame.attrs[YIELD_HISTORY_ATTR] = history
     if to_come:
-        frame.attrs[YEARS_TO_COME_ATTR] = (target, to_come)
+        frame.attrs[YEARS_TO_COME_ATTR] = (target_words(key), to_come)
     return frame.drop(columns=[column for column in for_these_alone if column in frame.columns])
 
 

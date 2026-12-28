@@ -185,6 +185,46 @@ target, ticked at the start: the Central Bank of Iceland's, daily from 1998-03-0
 - **market (overnight): the OECD's rate between banks on FRED** ([IRSTCI01ISM156N](https://fred.stlouisfed.org/series/IRSTCI01ISM156N)): 7.89% in 2026-11. Since 2009-06 it has stood 0.11 points under the policy rate on average, and 1.05 from it at most (2009-09).
 - **⚠ The overnight rate's peaks to 2002.** 15.9% in 1999-02, 20.9 in 2000-02, 37.8 in 2001-02 and 36.6 in 2002-02, over a policy rate of 7 to 11. They are drawn as published; `--is:max:20` keeps the three highest off the chart.
 
+## Poland
+
+target, ticked at the start: Narodowy Bank Polski's main rate, daily from 1993-01-16, as the Bank for International Settlements publishes it (its central bank policy rates, [WS_CBPOL](https://data.bis.org/topics/CBPOL/BIS%2CWS_CBPOL%2C1.0/D.PL)): 3.75% since 2026-03-05. It is two rates, by the BIS's own note, and the legend names those the chart shows. market (POLONIA): the overnight rate, a month's average from 1995-01 and, by the day from 2005-01-24, POLONIA.
+
+- **1993-01-16 to 1998-02-25: the Lombard rate.** 37% on its first day, its highest, and 27% on its last.
+- **From 1998-02-26: the reference rate.** The line steps down to 24% there. 0.1% at its lowest, from 2020-05-29 to 2021-10-06, and 6.75% from 2022-09-08 to 2023-09-06.
+- **Market, 1995-01 to 2005-01: Eurostat's monthly average** of the day-to-day rate ([irt_st_m](https://ec.europa.eu/eurostat/databrowser/view/irt_st_m/default/table?lang=en)): 28.4% at its highest (1995-03).
+- **Market, from 2005-01-24: POLONIA**, the rate of overnight loans between banks, every working day, from [Narodowy Bank Polski (nbp.pl)](https://static.nbp.pl/dane/polonia/Stawka_POLONIA.xlsx): 3.55% on 2026-12-18. It stands 0.20 points under the reference rate on average, and 0.16 under Eurostat's months, so the line steps down a little where its days begin. 0.00 on eight days of 2020 and 2021 is its rate, not a blank. On 21 days the bank gives the rate of the day before, marked with a star, and it is drawn.
+
+## Czechia
+
+target, ticked at the start: the Czech National Bank's two-week repo rate, daily from 1995-12-08, as the Bank for International Settlements publishes it (its central bank policy rates, [WS_CBPOL](https://data.bis.org/topics/CBPOL/BIS%2CWS_CBPOL%2C1.0/D.CZ)): 4% since 2026-11-06. market (CZEONIA): the overnight rate, a month's average from 1993-01 and, by the day from 2002-01-02, CZEONIA. ⚠ Both rates have a peak in 1997 that flattens a chart reaching back to it; `--cz:max:20` keeps it off.
+
+- **⚠ Before 1998 the policy rate is an approximation.** The BIS says of those years that the two-week repo rate is "just an approximation of the policy stance".
+- **⚠ The peaks of 1997.** The policy rate stood at 39% from 1997-06-04 to 06-10, and was down to 18.2% by the end of the month. The overnight rate averaged 71.5% in 1997-05 and 31.6% in 1997-06. They are drawn as published.
+- **0.05% at its lowest**, from 2012-11-02 to 2017-08-03, and 7% from 2022-06-23 to 2023-12-21. It was never below zero. The BIS's figures equal the Czech National Bank's own list on every day.
+- **Market, 1993-01 to 2002-01: Eurostat's monthly average** of the day-to-day rate ([irt_st_m](https://ec.europa.eu/eurostat/databrowser/view/irt_st_m/default/table?lang=en)).
+- **Market, from 2002-01-02: CZEONIA**, the rate of overnight loans between banks, from the [Czech National Bank](https://www.cnb.cz/en/financial-markets/money-market/czeonia-reference-interest-rate/yearly.html): 3.34% on 2026-12-22. It stands 0.19 points under the policy rate on average, 0.39 in 2026, and 0.20 under Eurostat's months. ⚠ 142 days of 2018 to 2020 had no loan and so no rate, and are left out.
+- The Czech National Bank has announced a new overnight rate, CZESTR, with no figure yet on 2026-12-27, so CZEONIA may end.
+
+## Hungary
+
+target, ticked at the start: the Magyar Nemzeti Bank's, daily from 1987-01-02, as the Bank for International Settlements publishes it (its central bank policy rates, [WS_CBPOL](https://data.bis.org/topics/CBPOL/BIS%2CWS_CBPOL%2C1.0/D.HU)): 5.5% since 2026-08-26. market (HUFONIA): the overnight rate, a month's average from 1993-01 and, by the day from 2002-01-02, HUFONIA.
+
+- **Several instruments in turn, one line**, by the BIS's own note: the bank's deposit or bill rates.
+- 28% at its highest, from 1995-02-01 to 1996-01-31; 0.6% at its lowest, from 2020-07-22 to 2021-06-22; 13% from 2022-09-28 to 2023-10-24.
+- **⚠ A notch in June 2026.** The BIS gives 6% for 2026-06-24, 6.25 again from 06-25 to 06-30, and 6 from 07-01. HUFONIA fell on 06-24 and didn't return to where it had been, so the cut is likely of that day, and the 6.25% of the four working days after it a slip. The line is drawn as the BIS gives it.
+- **Market, 1993-01 to 2002-01: Eurostat's monthly average** of the day-to-day rate ([irt_st_m](https://ec.europa.eu/eurostat/databrowser/view/irt_st_m/default/table?lang=en)): 35.1% at its highest (1995-03).
+- **Market, from 2002-01-02: HUFONIA**, the rate of overnight loans between banks, from the [Magyar Nemzeti Bank](https://www.mnb.hu/letoltes/hufonia.xls): 5.467% on 2026-12-22. It is within 0.03 points of Eurostat's months on average.
+- **⚠ HUFONIA above the policy rate.** It stood over 13.5% every day from 2022-10-14 to 2023-09-12, and at 18% on four, while the policy rate was 13%. It was below zero at times from 2016-12-30 to 2019-03-26, -0.473% at its lowest (2016-12-30).
+
+## Romania
+
+target, ticked at the start: the National Bank of Romania's, daily from 2003-01-06, as the Bank for International Settlements publishes it (its central bank policy rates, [WS_CBPOL](https://data.bis.org/topics/CBPOL/BIS%2CWS_CBPOL%2C1.0/D.RO)): 6.5% since 2024-08-08. market (interbank): a month's average of the overnight rate from 1999-02 and, from 2005-01-03, the average rate of each day's deals between banks. ⚠ The bank doesn't say that those deals are for one night, so the legend doesn't call their rate overnight: "Interbank Deals (daily avg.)".
+
+- **21.25% at its highest**, from 2003-11-20 to 2004-06-06; 1.25% at its lowest, from 2021-01-18 to 2021-10-05. The BIS's figures equal the bank's own list but on 11 days of 2003.
+- **Market, 1999-02 to 2005-01: Eurostat's monthly average** of the day-to-day rate ([irt_st_m](https://ec.europa.eu/eurostat/databrowser/view/irt_st_m/default/table?lang=en)), the middle between the rates at which banks offer to borrow and to lend. ⚠ 114% in 1999-04, 61% in 2000-01. They are drawn as published; `--ro:max:25` keeps them off the chart.
+- **Market, from 2005-01-03: the deals between banks**, from the National Bank of Romania's [interactive database](https://www.bnr.ro/1074-baza-de-date-interactiva), its series PMZ_RT: 5.65% on 2026-12-23. It is 0.17 points from Eurostat's months on average, and 4.67 at most (2008-10). 31 days without a deal are left out.
+- **⚠ October 2008.** The deals' rate went to 43.56% on 2008-10-22, its highest, with the policy rate at 10.25%. 0.03% at its lowest (2016-01-21).
+
 ## The European Union
 
 target, ticked at the start: the European Central Bank's main refinancing rate, from 1999-01-01. market (€STR): the overnight rate, EONIA from 1999-01-04, €STR from 2019-10-01. ⚠ Both are the euro area's. 21 of the Union's 27 members use the euro; the six others, Sweden, Denmark, Poland, Czechia, Hungary and Romania, have currencies and central banks of their own, and nobody sets a policy rate for all 27. So these two rates hold in the euro countries alone, while the chart's debt, GDP, interest, prices and average 10-year yield are of all 27. The euro area had fewer members in earlier years: 11 in 1999.
@@ -192,7 +232,7 @@ target, ticked at the start: the European Central Bank's main refinancing rate, 
 - **Which countries, and since when.** The European Central Bank lists them ([Our money](https://www.ecb.europa.eu/euro/intro/html/index.en.html), read 2026-12-27): 11 took the euro in 1999, Greece in 2001, and nine more from 2007 (Slovenia) to 2026 (Bulgaria).
 - **Official, from 1999-01-01: the ECB's main refinancing rate.** The line the [euro nations'](?help=germany) charts draw from 1999, on the days it changed ([Official interest rates](https://www.ecb.europa.eu/stats/policy_and_exchange_rates/key_ecb_interest_rates/html/index.en.html)): the rate of the fixed-rate tenders ([MRR_FR](https://data.ecb.europa.eu/data/datasets/FM/FM.B.U2.EUR.4F.KR.MRR_FR.LEV)); from 2000-06-28 to 2008-10-14 the minimum bid rate ([MRR_MBR](https://data.ecb.europa.eu/data/datasets/FM/FM.B.U2.EUR.4F.KR.MRR_MBR.LEV)).
 - **Market: EONIA, then €STR.** The euro nations' line too: the euro overnight index average, daily from 1999-01-04 ([EON.D.EONIA_TO.RATE](https://data.ecb.europa.eu/data/datasets/EON/EON.D.EONIA_TO.RATE)), then the euro short-term rate from 2019-10-01 ([EST.B.EU000A2X2A25.WT](https://data.ecb.europa.eu/data/datasets/EST/EST.B.EU000A2X2A25.WT)).
-- **The names say so.** In the legend and the read-out, "ECB Main Refinancing Rate (euro area)" and "Overnight Rate (€STR) (euro area)"; in the chart's title, "Euro Area Policy Rate"; on [the Compare tab](?help=compare), "European Union (euro area's rate)". [Denmark's](?help=denmark) and [Sweden's](?help=sweden) own rates are on their charts.
+- **The names say so.** In the legend and the read-out, "ECB Main Refinancing Rate (euro area)" and "Overnight Rate (€STR) (euro area)"; in the chart's title, "Euro Area Policy Rate"; on [the Compare tab](?help=compare), "European Union (euro area's rate)". The six others' own rates are on their charts: [Denmark's](?help=denmark), [Sweden's](?help=sweden), [Poland's](?help=poland), [Czechia's](?help=czechia), [Hungary's](?help=hungary) and [Romania's](?help=romania).
 
 ## How the program keeps these figures
 

@@ -808,7 +808,7 @@ FIXED: tuple[RuleGroup, ...] = (
             Rule("gui_settings._COLUMN_GAP_PX", "The gap between the two and its name in the program", "pixels"),
             Rule("gui._HOVER_PAD_PX", "The margin inside the read-out", "pixels"),
             Rule("gui._TAB_PADDING_PX", "The room beside a tab's name", "pixels"),
-            Rule("gui._TAB_NARROW_PADDING_PX", "The same where the tabs are many", "pixels"),
+            Rule("gui._TAB_NARROW_PADDING_PX", "The same where the tabs are many, less where they are more", "pixels"),
             Rule("gui._MIN_TITLE_ON_SCREEN_PX", "How much of its title bar must be on a screen for it to open where it was", "pixels"),
             Rule("frontend.STATE_FILE_MAX_AGE_DAYS", "How long the settings of a command window long closed are kept", "days"),
         ),
@@ -881,6 +881,7 @@ LEFT_OUT: Mapping[str, tuple[str, ...]] = {
         "uk_data: _REAL_CURVE_RECENT", "bcb_data: SGS_LONGEST_SPAN",
         "tesouro_data: NO_RATE_TO _RATE_DECIMALS FIRST_BYTES _BYTES_A_DAY TESOURO_RECENT", "snb_data: FEED_NEXT_AFTER",
         "se_data: ASKED_AGAIN NEXT_AFTER", "is_data: NEXT_AFTER",
+        "ce_data: INTERBANK_TABLE FIXING_TABLE ASKED_AGAIN NEXT_AFTER CZEONIA_FROM_YEAR POLONIA_MOST AKK_LONGEST_GAP",
         "nz_data: JUNE_YEARS_FROM",
     ),
     "What keeps the program running, and changes nothing seen: how often it looks, how much it keeps, how it rounds": (

@@ -46,6 +46,7 @@ from .config import (
     SNB_SESSION,
     RIKSBANK_SESSION,
     STATICE_SESSION,
+    CE_SESSION,
     BUNDESBANK_DATA_URL,
     DK_SESSION,
     JP_SESSION,
@@ -584,7 +585,8 @@ def warn_once(text: str) -> None:
     """Write warning line ``text`` once in the drawing under way, whoever asks for it again; at once outside a drawing (batch 51.1).
 
     For a source asked for each chart of a drawing, whose failure would
-    otherwise be written once per chart (``fx``'s newer rates).
+    otherwise be written once per chart (``fx``'s newer rates). A silent pass
+    before them doesn't count (``silent_pass``).
     """
     drawing = getattr(_log_state, "drawing", None)
     if drawing is not None:
@@ -593,6 +595,27 @@ def warn_once(text: str) -> None:
                 return
             drawing.warned.add(text)
     print(text)
+
+
+@contextlib.contextmanager
+def silent_pass() -> Iterator[None]:
+    """A pass made for its downloads or its dates alone, before the charts are drawn (``plotting.resolve_start``): what the calling thread prints meanwhile is discarded.
+
+    Nor is a line ``warn_once`` writes in it counted as written, so that the
+    drawing writes it when it comes to it. Until 2026-12-27 it was: a source to
+    be named wherever its figures are drawn (the Riksbank, the Swiss National
+    Bank) went unnamed in the message log with three nations or more, their
+    downloads being made side by side in such a pass.
+    """
+    drawing = getattr(_log_state, "drawing", None)
+    before = set() if drawing is None else set(drawing.warned)
+    try:
+        with this_thread_output_to(None):
+            yield
+    finally:
+        if drawing is not None:
+            with drawing.lock:
+                drawing.warned &= before
 
 
 def _why(failure: BaseException) -> str:
@@ -2104,6 +2127,11 @@ def statice_post(url: str, payload: object, *, timeout: int = HTTP_TIMEOUT_SECON
             raise SourceRefused(f"Statistics Iceland refused the request ({response.status_code})")
         response.raise_for_status()
     return response
+
+
+def ce_get(url: str, whose: str, *, timeout: int = HTTP_TIMEOUT_SECONDS) -> requests.Response:
+    """GET a file of one of Poland's, Czechia's, Hungary's and Romania's own offices, ``whose`` its name, for the bake alone (``ce_data``, which says why no drawing asks; ``_get_for_the_bake``)."""
+    return _get_for_the_bake(CE_SESSION, whose, url, timeout)
 
 
 def ssb_post(url: str, payload: object, *, timeout: int = HTTP_TIMEOUT_SECONDS) -> requests.Response:

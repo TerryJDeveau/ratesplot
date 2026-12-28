@@ -72,6 +72,15 @@ Offline, in seconds:
 * New Zealand's prices, GDP and policy rate (``check_new_zealand``, batch 14.3): the IMF's
   blanks, its forecasts and the years its quarters cover left out by the bake, on made-up
   answers and in the files; the day the policy rate's two parts meet;
+* Poland's, Czechia's, Hungary's and Romania's five offices (``check_central_europe``, batch
+  14.3), on made-up answers in the offices' own forms, the old Excel ones too: a fraction read as
+  a percentage, a starred day as the figure given for it, a day without a deal left out, a 0.00
+  kept, a yield the midpoint of its bid and its ask; an answer of another shape refused;
+  every file asked for whole with no bake, six requests after it, seven in January, the
+  ended workbook and the month ends never again; a corrected day put over its file's, a
+  failure keeping its files, a stretch in neither workbook refused; and in the files, where
+  the months give way to the days, one debt to another, the policy rate's two parts meet,
+  and a sum of no interest is left out;
 * the Riksbank's two services (``check_sweden``, batch 14.3), on made-up answers: the
   figures by their days, a bill's 0.0 a blank and a rate's a figure; every series
   asked for whole with no file, after that its last two weeks, the two that have
@@ -124,6 +133,7 @@ import tempfile
 import threading
 import time
 import zipfile
+from datetime import datetime
 from functools import partial
 from pathlib import Path
 from typing import Callable
@@ -137,7 +147,7 @@ sys.path.insert(0, str(ROOT))
 
 import add_south_african_interest  # noqa: E402
 import synthetic_sources  # noqa: E402  (Banco de México's answers made up; no matplotlib, which the daily job has not)
-from ratesplot import au_data, banxico_data, bcb_data, bake, tesouro_data, bake_asker, baked, bis_data, cdn_data, ch_data, cli, cn_data, config, de_data, dk_data, euro_data, http, imf_data, in_data, is_data, jp_data, latest, metals, mofcn_data, mx_data, no_data, nz_data, payments, qpsd_data, rates, rbi_data, se_data, snb_data, uk_data, us_data, za_data  # noqa: E402
+from ratesplot import au_data, banxico_data, bcb_data, bake, tesouro_data, bake_asker, baked, bis_data, cdn_data, ce_data, ch_data, cli, cn_data, config, de_data, dk_data, euro_data, fx, http, imf_data, in_data, is_data, jp_data, latest, metals, mofcn_data, mx_data, no_data, nz_data, payments, qpsd_data, rates, rbi_data, se_data, snb_data, uk_data, us_data, za_data  # noqa: E402
 from ratesplot.config import DATE_COLUMN  # noqa: E402
 
 RESULTS: list[bool] = []
@@ -183,6 +193,11 @@ def check_files() -> None:
         ("Central Bank of Brazil", bcb_data.BCB_BAKED_SOURCE, bake.bcb_baked_codes()),
         ("Swiss National Bank", snb_data.SNB_BAKED_SOURCE, bake.snb_baked_codes()),
         ("Riksbank", se_data.RIKSBANK_BAKED_SOURCE, bake.riksbank_baked_codes()),
+        ("Narodowy Bank Polski", ce_data.NBP_BAKED_SOURCE, bake.nbp_baked_codes()),
+        ("Czech National Bank", ce_data.CNB_BAKED_SOURCE, bake.cnb_baked_codes()),
+        ("ÁKK", ce_data.AKK_BAKED_SOURCE, bake.akk_baked_codes()),
+        ("Magyar Nemzeti Bank", ce_data.MNB_BAKED_SOURCE, bake.mnb_baked_codes()),
+        ("National Bank of Romania", ce_data.BNR_BAKED_SOURCE, bake.bnr_baked_codes()),
         ("Statistics Denmark", dk_data.STATBANK_BAKED_SOURCE, bake.statbank_baked_codes()),
         ("U.S. Treasury", latest.TREASURY_BAKED_SOURCE, bake.treasury_baked_codes()),
         ("BIS", bis_data.BIS_BAKED_SOURCE, bake.bis_baked_codes()),
@@ -560,6 +575,9 @@ def check_euro_reads_listed() -> None:
     by_year = tuple(nation.geo for nation in nations.values() if nation.years_before_quarters)
     check(f"those whose interest is read by the year before the quarters alike in euro_data and de_data ({', '.join(by_year) or 'none'}; 14.3)",
           by_year == de_data.EURO_YEARS_BEFORE_QUARTERS_GEOS, {"euro_data": by_year, "de_data": de_data.EURO_YEARS_BEFORE_QUARTERS_GEOS})
+    by_month = tuple(nations[key].geo for key in ce_data.OVERNIGHT_FROM)
+    check(f"those whose overnight rate is Eurostat's by the month before their banks' days alike in ce_data and de_data ({', '.join(by_month)}; 14.3)",
+          by_month == de_data.EURO_OVERNIGHT_GEOS, {"ce_data": by_month, "de_data": de_data.EURO_OVERNIGHT_GEOS})
     pairs = [{"bop_item": item, "stk_flow": flow} for item in payments.EURO_PAYMENTS_ITEMS.values() for flow in payments.EURO_PAYMENTS_FLOWS]
     for nation in nations.values():
         levels = sorted({sector for sectors in nation.level_sectors.values() for sector in sectors})
@@ -579,6 +597,8 @@ def check_euro_reads_listed() -> None:
             read["gov_10a_main"] += [{"sector": de_data.GENERAL_GOVERNMENT}]
         if nation.geo in by_eurostat:  # its 10-year before the OECD's (decision 178), or alone (210)
             read["irt_lt_mcby_m"] = [{}]
+        if nation.geo in by_month:  # its overnight rate before its bank's days (14.3)
+            read["irt_st_m"] = [{}]
         listed = as_set({dataset: list(every) for dataset, every in de_data.EUROSTAT_SERIES_READ_BY_GEO.get(nation.geo, {}).items()})
         check(f"{nation.name}'s Eurostat series read are those listed to be baked ({len(listed)}; 14.3's fourth stage)",
               listed == as_set(read), {"read, not listed": sorted(as_set(read) - listed), "listed, not read": sorted(listed - as_set(read))})
@@ -1722,6 +1742,179 @@ def check_new_zealand(folder: Path) -> None:
     check("its money market rate's blank, the 0 of 2025-01, in the file and not in what is drawn", rates.loc["2025-01-31"] == 0.0 and pd.Timestamp("2025-01-01") not in nz_data.money_market_rate().index and (nz_data.money_market_rate() > 0).all())
 
 
+def check_central_europe(folder: Path) -> None:
+    """Batch 14.3: Poland's, Czechia's, Hungary's and Romania's own offices, read and baked from made-up answers in their own forms (``synthetic_sources.ce_office``), and their files as their charts join them."""
+    def raised(run) -> str:
+        try:
+            run()
+        except Exception as exc:
+            return str(exc)
+        return ""
+
+    office, made_up = synthetic_sources.ce_office, synthetic_sources.ce_series
+    xls, xlsx = synthetic_sources._xls, synthetic_sources._xlsx
+    day = datetime(2026, 9, 1)
+
+    # The readers.
+    polonia = ce_data.parse_polonia(xlsx([["Data wyliczenia", "Stawka", "Wolumen"], [datetime(2026, 9, 2), 0.0355, 1.0], [day, "1,47%*", 1.0], [datetime(2026, 9, 3), 0, 1.0], [None, None, "a note"]]))
+    check("POLONIA: a fraction of its sheet a percentage here, a day in text with a star the figure given for it, a 0 a figure", polonia.to_dict() == {pd.Timestamp("2026-09-01"): 1.47, pd.Timestamp("2026-09-02"): 3.55, pd.Timestamp("2026-09-03"): 0.0}, polonia.to_dict())
+    check("... other columns, a percentage for a fraction, text without a star, a day twice: refused",
+          "its columns the day and the rate" in raised(lambda: ce_data.parse_polonia(xlsx([["Data", "Stawka"], [day, 0.03]])))
+          and "its rate as a fraction" in raised(lambda: ce_data.parse_polonia(xlsx([["Data wyliczenia", "Stawka"], [day, 3.55]])))
+          and "its rate as a fraction" in raised(lambda: ce_data.parse_polonia(xlsx([["Data wyliczenia", "Stawka"], [day, "n/a"]])))
+          and "two figures" in raised(lambda: ce_data.parse_polonia(xlsx([["Data wyliczenia", "Stawka"], [day, 0.03], [day, 0.03]]))))
+    heading = "Date|Volume (CZK mio)|Rate\n"
+    czeonia = ce_data.parse_czeonia((heading + "02 Jan 2019|7000|1.91\n03 Jan 2019|0|\n04 Jan 2019|400|0.00\n").encode(), 2019)
+    check("CZEONIA: a day without a loan left out, a 0.00 a figure; none of a year only begun", czeonia.to_dict() == {pd.Timestamp("2019-01-02"): 1.91, pd.Timestamp("2019-01-04"): 0.0}
+          and ce_data.parse_czeonia(heading.encode(), 2027).empty, czeonia.to_dict())
+    check("... another year's days, other columns, a loan without its rate: refused", "answered with 02 Jan 2019" in raised(lambda: ce_data.parse_czeonia((heading + "02 Jan 2019|7000|1.91\n").encode(), 2018))
+          and "its columns" in raised(lambda: ce_data.parse_czeonia(b"Date|Rate\n02 Jan 2019|1.91\n", 2019)) and raised(lambda: ce_data.parse_czeonia((heading + "02 Jan 2019|7000|\n").encode(), 2019)) != "")
+    columns = ["Date", "Settle Date", "Tenor", "Name", "Isin", "Maturity Date", "Yield"]
+
+    def benchmark(*rows: tuple[datetime, str, float], terms: tuple[str, ...] = tuple(ce_data.AKK_TENORS.values()), names: list[str] = columns) -> dict[str, pd.Series]:
+        whole = [*rows, *((day, term, 5.0) for term in terms)]
+        return ce_data.parse_benchmark(xlsx([names, *([when, when, term, "2030/A", "HU", when, value] for when, term, value in whole)]))
+
+    read = benchmark((datetime(2020, 3, 14), "3M", 0.0), (datetime(2020, 3, 14), "15Y", 9.0))
+    check("the ÁKK's yields: a row a term, a 0.00 and a Saturday kept, a term the program has none of left out", set(read) == set(ce_data.AKK_YIELD_SERIES.values())
+          and read["BENCHMARK.3M"].to_dict() == {pd.Timestamp("2020-03-14"): 0.0, pd.Timestamp(day): 5.0} and len(read["BENCHMARK.10Y"]) == 1, read["BENCHMARK.3M"].to_dict())
+    check("... a term missing, a term's day twice, other columns: refused", "12M yield has no figure" in raised(lambda: benchmark(terms=("3M", "6M", "3Y", "5Y", "10Y", "20Y")))
+          and "two figures" in raised(lambda: benchmark((day, "5Y", 5.1))) and "their columns" in raised(lambda: benchmark(names=[*columns[:-1], "Price"])))
+    first, second = pd.Timestamp("2011-01-03"), pd.Timestamp("2011-01-04")
+    hufonia = ce_data.parse_hufonia(xls({"info": [["HUFONIA"]], "2010": [["Date", "HUFONIA"], [first, 5.51]], "2011": [["dátum", "átlag"], [first, 5.51], [second, "-0.05"]]}))
+    check("HUFONIA: a sheet a year, a day in two with one figure one day, a figure in text a figure", hufonia.to_dict() == {first: 5.51, second: -0.05}, hufonia.to_dict())
+    check("... a day with two figures, a sheet of other columns, one without a day: refused", "two figures of 2011-01-03" in raised(lambda: ce_data.parse_hufonia(xls({"2010": [["Date", "HUFONIA"], [first, 5.51]], "2011": [["Date", "HUFONIA"], [first, 5.52]]})))
+          and "its columns" in raised(lambda: ce_data.parse_hufonia(xls({"2011": [["Date", "BUBOR"], [first, 5.5]]}))) and "has no day" in raised(lambda: ce_data.parse_hufonia(xls({"2011": [["Date", "HUFONIA"], ["2011-01-03", 5.5]]}))))
+    names = ["End of the month", *ce_data.MONTH_END_TERMS.values()]
+
+    def month_ends(*rows: list, unit: str = "percent") -> dict[str, pd.Series]:
+        return ce_data.parse_month_ends(xls({"benchmark": [["Benchmark yields"], [None] * 6 + [unit], names, *rows, ["Source: ÁKK"]]}))
+
+    read = month_ends(["November 2001", 10.0, 9.9, 9.8, 9.0, 8.5, None], ["December", 9.73, 9.48, 9.01, 8.19, 7.71, 7.1], [], ["January 2002", 9.0, 9.0, 9.0, 9.0, 9.0, 9.0])
+    check("Hungary's yields at the month ends: each by its month's last day, a blank left out, none after 2001-12", read["en0904.3M"].to_dict() == {pd.Timestamp("2001-11-30"): 10.0, pd.Timestamp("2001-12-31"): 9.73}
+          and read["en0904.10Y"].to_dict() == {pd.Timestamp("2001-12-31"): 7.1}, {code: len(values) for code, values in read.items()})
+    row = [9.0] * 6
+    check("... a month out of its order, another unit: refused", "months go from" in raised(lambda: month_ends(["October 2001", *row], ["December", *row])) and "in percent" in raised(lambda: month_ends(["October 2001", *row], unit="index")))
+
+    def table(*rows: str, units: str = "(% p.a.);(mil. lei)", codes: str = "PMZ_RT;PMZ_VT") -> pd.DataFrame:
+        return ce_data.parse_bnr("\n".join(["Nota:;;", "Data;rata;volum", f";{units}", f";{codes}", *rows]).encode("utf-8-sig"), ce_data.BNR_COLUMNS[ce_data.INTERBANK_TABLE])
+
+    read = table("2026-09-23;5.58;100", "2026-09-22;-;-", "2026-09-21;5.60;90")
+    check("the National Bank of Romania's table: its days oldest first, a dash no figure", list(read.index) == [pd.Timestamp(f"2026-09-{number}") for number in (21, 22, 23)]
+          and read["PMZ_RT"].dropna().to_list() == [5.6, 5.58], read["PMZ_RT"].to_dict())
+    check("... another unit, a column missing, a day twice, no figure, a page: refused", "in (% p.a.)" in raised(lambda: table("2026-09-23;5.58;1", units="(%);(mil. lei)")) and "PMZ_RT" in raised(lambda: table("2026-09-23;5.58;1", codes="PMZ_X;PMZ_VT"))
+          and "a day twice" in raised(lambda: table("2026-09-23;5.58;1", "2026-09-23;5.58;1")) and "no figure" in raised(lambda: table("2026-09-23;-;-"))
+          and "expected a table" in raised(lambda: ce_data.parse_bnr(b"<html>", {})))
+    fixing = pd.DataFrame({f"TSFZ_{term}{side}": [value, value if side == "BID" else float("nan")] for term in ("6M", "12M", "3Y", "5Y", "10Y") for side, value in (("BID", 7.27), ("ASK", 7.14))})
+    middle = ce_data.midpoints(fixing)
+    check("Romania's yields: the midpoint of the bid and the ask, none on a day with one of them alone", (middle.iloc[0] == 7.205).all() and middle.iloc[1].isna().all(), middle.to_dict())
+
+    # The bakes.
+    asked: list[str] = []
+    fails: list[str] = []
+    answers: dict[str, bytes] = {}
+
+    def get(url: str, _whose: str, **_words) -> object:
+        asked.append(url)
+        if any(part in url for part in fails):
+            raise requests.HTTPError("503 Server Error")
+        return type("Answer", (), {"content": next((content for part, content in answers.items() if part in url), None) or office(url)})
+
+    bakes = {"nbp": bake.bake_nbp_history, "cnb": bake.bake_cnb_history, "akk": bake.bake_akk_history, "mnb": bake.bake_mnb_history, "bnr": bake.bake_bnr_history}
+    codes = {"nbp": bake.nbp_baked_codes(), "cnb": bake.cnb_baked_codes(), "akk": bake.akk_baked_codes(), "mnb": bake.mnb_baked_codes(), "bnr": bake.bnr_baked_codes()}
+
+    def run(*offices: str) -> dict[str, bake.SeriesBake]:
+        asked.clear()
+        baked.forget_read_files()
+        with contextlib.redirect_stdout(io.StringIO()):
+            made = [result for name in offices or bakes for result in bakes[name](accept_withdrawn=True)]
+        baked.forget_read_files()
+        return {result.code: result for result in made}
+
+    def files() -> dict[str, bytes]:
+        return {f"{name}/{path.stem}": path.read_bytes() for name in bakes for path in (baked.DATA_FOLDER / name).glob("*.csv")}
+
+    renewed = [config.NBP_POLONIA_URL, config.CNB_CZEONIA_URL.format(year=2026), config.AKK_BENCHMARK_URL.format(book="BENCHMARK"), config.MNB_HUFONIA_URL,
+               config.BNR_TABLE_URL.format(table=606, first="16-09-2026"), config.BNR_TABLE_URL.format(table=1026, first="16-09-2026")]
+    kept = baked.DATA_FOLDER, ce_data.ce_get, ce_data.newest_czeonia
+    try:
+        baked.DATA_FOLDER = folder / "central_europe_made_up"
+        ce_data.ce_get, ce_data.newest_czeonia = get, partial(kept[2], pd.Timestamp("2026-09-30"))
+        made = run()
+        years = [config.CNB_CZEONIA_URL.format(year=year) for year in range(2002, 2027)]
+        check("their bake with no file: every file of theirs once, 32 requests", sorted(asked) == sorted([config.NBP_POLONIA_URL, *years, *(config.AKK_BENCHMARK_URL.format(book=book) for book in ("BENCHMARK", "BENCHMARK_2021")),
+              config.MNB_HUFONIA_URL, config.MNB_MONTH_ENDS_URL, *(config.BNR_TABLE_URL.format(table=table, first="") for table in (606, 1026))]), asked)
+        apart = {code: float((baked.read_series(name, code) - made_up(code)).abs().max()) if len(baked.read_series(name, code)) == len(made_up(code)) else "another length" for name in codes for code in codes[name]}
+        check("... each series written, as the made-up answers have it", set(made) == {code for each in codes.values() for code in each} and all(result.written for result in made.values()) and all(isinstance(value, float) and value < 6e-5 for value in apart.values()),
+              ([result.error for result in made.values() if result.error], {code: value for code, value in apart.items() if not isinstance(value, float) or value >= 6e-5}))
+        wanted = {"nbp": "Narodowy Bank Polski", "cnb": "Czech National Bank", "akk": "Government Debt Management Agency (ÁKK)", "mnb": "Magyar Nemzeti Bank", "bnr": "National Bank of Romania"}
+        check("... its office named in every file, LSEG beside the bank in a yield of Romania's, which says it is worked out and from which two columns", all(wanted[name.split("/")[0]].encode() in text for name, text in files().items())
+              and all((b"LSEG" in text and b"a yield worked out by ratesplot, the midpoint" in text and f"{name.split('/')[1]}BID and {name.split('/')[1]}ASK".encode() in text) == ("TSFZ" in name) for name, text in files().items()), sorted(files()))
+        before = files()
+        made = run()
+        check("... its files there: six requests, the ended workbook and the month ends none, the two tables from two weeks before their last day; nothing changed", asked == renewed and files() == before and not any(result.error for result in made.values()), asked)
+        ce_data.newest_czeonia = partial(kept[2], pd.Timestamp("2027-01-15"))
+        run("cnb")
+        check("... in January the year before too, the new one only begun: nothing changed", asked == [config.CNB_CZEONIA_URL.format(year=year) for year in (2026, 2027)] and files() == before, asked)
+        ce_data.newest_czeonia = partial(kept[2], pd.Timestamp("2026-09-30"))
+        answers["cid=606"] = office(renewed[4]).replace(b'"2026-09-28";"500.0";"5.56"', b'"2026-09-28";"500.0";"9.99"')
+        fails[:] = ["hufonia.xls", "cid=1026"]
+        made = run()
+        check("... a day of the last two weeks corrected since: put over its file's", baked.read_series("bnr", "PMZ_RT")["2026-09-28"] == 9.99 and len(baked.read_series("bnr", "PMZ_RT")) == len(made_up("PMZ_RT")), baked.read_series("bnr", "PMZ_RT").tail(4).to_dict())
+        check("... an office's file that fails keeps the files read from it, the others baked", {code for code, result in made.items() if result.error} == {"HUFONIA", *ce_data.BNR_YIELD_SERIES.values()}
+              and {name for name, text in files().items() if text != before[name]} == {"bnr/PMZ_RT"}, [code for code, result in made.items() if result.error])
+        fails.clear()
+        late = [["Date", "Settle Date", "Tenor", "Name", "Isin", "Maturity Date", "Yield"], *([datetime(2026, 11, 2)] * 2 + [term, "2030/A", "HU", datetime(2036, 1, 1), 5.0] for term in ce_data.AKK_TENORS.values())]
+        answers["BENCHMARK.xlsx"] = xlsx(late)
+        made = run("akk")
+        check("... a workbook that begins weeks after the bake's last day: refused, the files kept", all("what lies between is in neither" in (result.error or "") for result in made.values()) and {name: text for name, text in files().items() if name[:3] == "akk"} == {name: text for name, text in before.items() if name[:3] == "akk"},
+              [result.error for result in made.values()])
+    finally:
+        baked.DATA_FOLDER, ce_data.ce_get, ce_data.newest_czeonia = kept
+        baked.forget_read_files()
+
+    # The files.
+    licences = [name for name in bakes if not (baked.DATA_FOLDER / name / "LICENCE.txt").exists()]
+    check("in the files: each office's terms beside them", not licences, licences)
+    held = {code: baked.read_series(name, code) for name in codes for code in codes[name]}
+    firsts = {code: f"{values.index[0]:%Y-%m-%d}" for code, values in held.items()}
+    check("... each series from its first day", firsts == {"POLONIA": "2005-01-24", "CZEONIA": "2002-01-02", "HUFONIA": "2002-01-02", "PMZ_RT": "2005-01-03", **dict.fromkeys(ce_data.BNR_YIELD_SERIES.values(), "2011-01-10"),
+          **dict.fromkeys(ce_data.AKK_YIELD_SERIES.values(), "2002-01-03"), "BENCHMARK.20Y": "2020-05-20", **dict.fromkeys(ce_data.MONTH_END_SERIES.values(), "1997-02-28"), "en0904.10Y": "1999-01-31"}, firsts)
+    yields = [held[code] for code in ce_data.AKK_YIELD_SERIES.values()]
+    check("... Hungary's 176 figures of 0.00 from 2017 to 2020 and its six Saturdays to 2021 kept, its month ends ending with 2001-12", sum(int((values.loc["2017":"2020"] == 0).sum()) for values in yields) == 176
+          and len(held["BENCHMARK.10Y"].loc[:"2021"][lambda values: values.index.dayofweek == 5]) == 6 and {str(held[code].index[-1])[:10] for code in ce_data.MONTH_END_SERIES.values()} == {"2001-12-31"},
+          (sum(int((values.loc["2017":"2020"] == 0).sum()) for values in yields), len(held["BENCHMARK.10Y"].loc[:"2021"][lambda values: values.index.dayofweek == 5])))
+    check("... POLONIA a percentage, its starred days figures; CZEONIA without the 142 days of 2018 to 2020 that had no loan", held["POLONIA"].max() > 1 and not held["POLONIA"].isna().any() and len(pd.bdate_range("2018", "2020-12-31")) - len(held["CZEONIA"].loc["2018":"2020"]) >= 142,
+          (held["POLONIA"].max(), len(held["CZEONIA"].loc["2018":"2020"])))
+    with contextlib.redirect_stdout(io.StringIO()), baked.chart_ending(pd.Timestamp("1950-01-01")):  # the files alone
+        joined = {key: ce_data.overnight_rates(key) for key in ce_data.OVERNIGHT_FROM}
+        lombard, reference = ce_data.policy_rates("pl")
+        chart = cli.parse_args(["--no-gui", "--na:pl,cz,hu,ro", "--debt:fm", "--gdp", "--interest"])
+        debts = {nation.key: euro_data._quarterly_debt(nation, ("S13",)) for nation in (euro_data.POLAND, euro_data.CZECHIA, euro_data.HUNGARY, euro_data.ROMANIA)}
+        whole = {nation.key: euro_data.fetch_debt(nation, chart).iloc[:, 0].dropna() for nation in (euro_data.HUNGARY, euro_data.POLAND)}
+        levels = euro_data.fetch_components(euro_data.ROMANIA, chart)
+        fixed, prices = rates.mortgage_rate("1-5", "pl"), {key: euro_data.fetch_consumer_prices(euro_data.EUROSTAT_NATIONS[key]) for key in ("pl", "cz", "hu", "ro")}
+    check("each overnight rate: Eurostat's months to the month its bank's days begin in, then the days", {key: (f"{months.index[0]:%Y-%m}", f"{months.index[-1]:%Y-%m}", f"{days.index[0]:%Y-%m-%d}") for key, (months, days) in joined.items()} == {
+          "pl": ("1995-01", "2005-01", "2005-01-24"), "cz": ("1993-01", "2002-01", "2002-01-02"), "hu": ("1993-01", "2002-01", "2002-01-02"), "ro": ("1999-02", "2005-01", "2005-01-03")},
+          {key: (str(months.index[0])[:7], str(months.index[-1])[:7], str(days.index[0])[:10]) for key, (months, days) in joined.items()})
+    check("Poland's policy rate: the Lombard rate to 1998-02-25, 27 %, the reference rate from the day after, 24", (lombard.index[0], lombard.index[-1], reference.index[0]) == (pd.Timestamp("1993-01-16"), pd.Timestamp("1998-02-25"), pd.Timestamp("1998-02-26"))
+          and (lombard.iloc[-1], reference.iloc[0]) == (27.0, 24.0), (lombard.index[-1], lombard.iloc[-1], reference.index[0], reference.iloc[0]))
+    older, own = whole["hu"].loc[:"1994-12-31"], whole["hu"].loc["1995-01-01":]
+    check("Hungary's debt: the BIS's quarters from 1969-Q4 to 1994-Q4, then Eurostat's from 1995-Q1, 12 % up between them, none missing", (older.index[0], older.index[-1], own.index[0]) == tuple(map(pd.Timestamp, ("1969-12-31", "1994-12-31", "1995-03-31")))
+          and len(older) == 101 and own.iloc[: len(debts["hu"])].equals(debts["hu"].rename(own.name)) and 0.11 < own.iloc[0] / older.iloc[-1] - 1 < 0.13, (older.index[0], own.index[0], own.iloc[0] / older.iloc[-1] - 1))
+    check("Poland's debt: the ECB's year ends of 1995 to 1999, then Eurostat's quarters", list(whole["pl"].index[:6]) == [*(pd.Timestamp(year, 12, 31) for year in range(1995, 2000)), pd.Timestamp("2000-03-31")], list(whole["pl"].index[:6]))
+    local = next(levels[column] for column in levels if "Interest" in column and "[m]" in column).dropna()
+    check("Romania's local interest: the sums of nothing to 1999 left out, none under a leu", (local >= 1).all() and local.index[0] < pd.Timestamp("2001"), local.head(3).to_dict())
+    check("Poland's mortgage rate fixed for 1 to 5 years: from 2021-05, its bake whole", fixed.values.index[0] == pd.Timestamp("2021-05-01") and baked.read_series("ecb", f"MIR.{rates.EURO_MORTGAGE_SERIES['pl']['1-5']}").index[0].year == 2005, fixed.values.index[0])
+    check("their prices: each national index's first month, every month since, no step where Eurostat's begins", {key: f"{values.index[0]:%Y-%m}" for key, values in prices.items()} == {"pl": "1989-01", "cz": "1990-01", "hu": "1980-01", "ro": "1990-10"}
+          and all(len(values) == len(pd.date_range(values.index[0], values.index[-1], freq="MS")) and 0.9 < values["1996-01-01"] / values["1995-12-01"] < 1.1 for values in prices.values()), {key: (str(values.index[0])[:7], len(values)) for key, values in prices.items()})
+    years = {code: baked.read_series("imf", code) for code in ("POL.NGDP.A", "HUN.NGDP.A", "ROU.NGDP.A")}
+    check("their GDP by the year, the IMF's outlook: 1980 to 1994, none of its later years or forecasts", all(list(values.index.year) == list(range(1980, 1995)) for values in years.values()), {code: (values.index[0], values.index[-1]) for code, values in years.items()})
+    rates_held = {code: baked.read_series("imf", code) for code in fx.IMF_RATES_READ.values()}
+    check("their exchange rates by the month, the IMF's: to 1998-12, every month from the first", all(values.index[-1] == pd.Timestamp("1998-12-31") and len(values) == len(pd.period_range(values.index[0], values.index[-1], freq="M")) for values in rates_held.values()),
+          {code: (values.index[0], values.index[-1], len(values)) for code, values in rates_held.items()})
+
+
 def check_european_union() -> None:
     """Batch 14.3: the European Union's requests, in euros where a nation's are in its currency, and its files as its chart joins them; the euro area's policy rate and overnight rate, Germany's from 1999, named so."""
     union = euro_data.EUROPEAN_UNION
@@ -1733,7 +1926,7 @@ def check_european_union() -> None:
         and all(params["geo"] == "EU27_2020" and "NAC" not in str(params.get("unit", "")) for params, _unit in asked.values()), units)
     params = asked["bop_eu6_q"][0]
     check("... its payments with the world outside it, by quarters, unadjusted, the whole economy's alone", (params["partner"], params["freq"], params["s_adj"], params["sector10"], params["sectpart"]) == ("EXT_EU27_2020", "Q", "NSA", "S1", "S1"), params)
-    same = [(dataset, geo) for dataset, (params, unit) in de_data.EUROSTAT_QUERIES.items() for geo in ("DE", "FR", "DK", "IS") if de_data.eurostat_query(dataset, geo) != (params | {"geo": geo}, unit)]
+    same = [(dataset, geo) for dataset, (params, unit) in de_data.EUROSTAT_QUERIES.items() for geo in ("DE", "FR", "DK", "PL", "IS") if de_data.eurostat_query(dataset, geo) != (params | {"geo": geo}, unit)]
     check("... every nation's request as it was", not same, same)
     with contextlib.redirect_stdout(io.StringIO()), baked.chart_ending(pd.Timestamp("1950-01-01")):  # the files alone
         chart = cli.parse_args(["--no-gui", "--na:eu", "--debt", "--gdp", "--interest"])
@@ -1884,6 +2077,7 @@ def main() -> int:
         check_sweden(Path(temporary))
         check_new_zealand(Path(temporary))
         check_iceland(Path(temporary))
+        check_central_europe(Path(temporary))
         check_european_union()
     check_report()
     passed = sum(RESULTS)

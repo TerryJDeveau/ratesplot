@@ -117,7 +117,7 @@ import pandas as pd  # noqa: E402
 
 import synthetic_sources  # noqa: E402
 import temp_folders  # noqa: E402
-from ratesplot import banxico_data, baked, cdn_data, cli, cn_data, config, de_data, http, in_data, is_data, latest, mx_data, plotting, rates, se_data, snb_data, tesouro_data, us_data, wait  # noqa: E402
+from ratesplot import banxico_data, baked, cdn_data, ce_data, cli, cn_data, config, de_data, http, in_data, is_data, latest, mx_data, plotting, rates, se_data, snb_data, tesouro_data, us_data, wait  # noqa: E402
 
 RESULTS: list[bool] = []
 API_TEST_KEY = "test-key-5420"
@@ -807,7 +807,13 @@ def check_newest_bake(server: Server) -> None:
         ("snb", "zikrepro.M.10"): (lambda: snb_data.snb_series("zikrepro.M.10"), pd.Timedelta(days=95)),
         ("riksbank", "SEGVB10YC"): (lambda: se_data.riksbank_series("SEGVB10YC"), pd.Timedelta(days=2)),
         ("statice", "THJ05181.DEBT"): (lambda: is_data._statice_debt("THJ05181.DEBT"), pd.Timedelta(days=430)),  # fourteen months and a little
+        ("nbp", "POLONIA"): (lambda: ce_data.overnight_rates("pl")[1], pd.Timedelta(days=2)),
+        ("akk", "BENCHMARK.10Y"): (lambda: ce_data.akk_series("BENCHMARK.10Y"), pd.Timedelta(days=2)),
+        ("bnr", "TSFZ_10Y"): (lambda: ce_data.bnr_yield_series("TSFZ_10Y"), pd.Timedelta(days=2)),
     }
+    # The sources named wherever their figures are drawn (14.3): no word on the bake.
+    named = (" are from Sveriges Riksbank.", "worked out from Statistics Iceland's figures", "Poland's overnight rate is from Narodowy Bank Polski (nbp.pl), data updated as at",
+             "Hungary's bond yields are from the Government Debt Management Agency", "Romania's bond yields are worked out as the midpoints of the bid and the ask of the fixing of the National Bank of Romania and LSEG")
     kept = baked.DATA_FOLDER
 
     def drawn(read, ending: pd.Timestamp | None = None) -> tuple[pd.Series, str]:
@@ -831,7 +837,7 @@ def check_newest_bake(server: Server) -> None:
                 check(f"{source} {code}: the daily job's newer bake from GitHub, one request, named so in the log",
                       values.equals(later) and server.asked == {"bake": 1} and "daily copy of" in said and "Warning" not in said, (dict(server.asked), said))
                 values, said = drawn(read, own.index[-1])
-                aside = [line for line in said.splitlines() if " are from Sveriges Riksbank." not in line and "worked out from Statistics Iceland's figures" not in line]  # named wherever their figures are drawn (14.3)
+                aside = [line for line in said.splitlines() if not any(naming in line for naming in named)]
                 check("... a chart that ends by the bake's last value: its own file, nothing asked", values.equals(own) and not server.asked and not aside, (dict(server.asked), said))
                 fresh = own.set_axis(own.index + pd.Timedelta(days=20 if behind.days > 400 else 5 if behind.days > 90 else 1))  # three months are 89 to 92 days
                 baked.write_series(baked.data_file(source, code), fresh.rename_axis("DATE"), "a little younger")
@@ -1243,6 +1249,71 @@ def check_european_union_together() -> None:
     check("... its three levels: their debt and their yearly interest, a request each", eurostat == ["gov_10a_main", "gov_10q_ggdebt"] and not others, (eurostat, others))
 
 
+def check_central_europe_left_alone() -> None:
+    """Poland's, Czechia's, Hungary's and Romania's own offices are asked by the bake alone (batch 14.3), a file each: no drawing asks one, whatever is missing."""
+    names = {"ce_get", "CE_SESSION", "NBP_POLONIA_URL", "CNB_CZEONIA_URL", "AKK_BENCHMARK_URL", "MNB_HUFONIA_URL", "MNB_MONTH_ENDS_URL", "BNR_TABLE_URL",
+             "polonia_download", "czeonia_download", "benchmark_download", "hufonia_download", "month_ends_download", "bnr_download"}
+    hosts, folders = ("nbp.pl", "cnb.cz", "akk.hu", "mnb.hu", "bnr.ro"), ("nbp", "cnb", "akk", "mnb", "bnr")
+    for nation, whose, yields, missing in (
+        ("pl", "Narodowy Bank Polski", "10,t10,i10", ("overnight rate",)), ("cz", "the Czech National Bank", "10,t10,i10", ("overnight rate",)),
+        ("hu", "Hungary's two offices", "3m,6m,1,3,5,10,20,t10,i10", ("3-Month yield", "10-Year yield", "20-Year yield", "overnight rate")),
+        ("ro", "the National Bank of Romania", "6m,1,3,5,10,t10,i10", ("6-Month yield", "10-Year yield", "overnight rate")),
+    ):
+        _left_alone(whose, names, {"config.py", "http.py", "ce_data.py"}, hosts, nation,
+                    ["--no-gui", f"--na:{nation}", "-s:1980", f"--y:{yields}", "--sp", "--policy:target,market", "--mo:var,1-5", "--inflation", "--debt", "--gdp", "--interest", "--pay", "-p"], "--debt:fm",
+                    folders, "is not asked", missing)
+
+
+def check_central_europe_together() -> None:
+    """Batch 14.3: Poland's, Czechia's, Hungary's and Romania's whole charts ask Eurostat each of its datasets once, in the nation's own money, and the BIS the policy rate, no other host; what stands before Eurostat's figures, read from its bake, nothing; the four's exchange rates the ECB, once."""
+    def asked_for(keys: str, *line: str) -> tuple[list[str], list[str]]:
+        asked: list[tuple] = []
+        kept = http._cached
+        try:
+            held: dict[tuple, object] = {}
+            http._cached = lambda key, download: held[key] if key in held else held.setdefault(key, (asked.append(key), synthetic_sources.synth(key))[1])
+            with contextlib.redirect_stdout(io.StringIO()):
+                config = plotting.resolve_start(cli.parse_args(["--no-gui", f"--na:{keys}", "--e:2026-09-01", *line]))
+                for key in keys.split(","):
+                    getattr(plotting, f"prepare_{key}")(plotting.chart_config(config, key))
+        finally:
+            http._cached = kept
+        return (sorted(str(key[1]).rsplit("/", 1)[1] for key in asked if "ec.europa.eu" in str(key[1])),
+                sorted(str(key[1]).split("://")[1] if key[0] != "fred" else f"FRED {key[1]}" for key in asked if "ec.europa.eu" not in str(key[1])))
+
+    levels = {"ro": ["gov_10q_ggdebt", "gov_10q_ggnfa"]}
+    for key, yields, own in (("pl", "10,t10,i10", ["irt_lt_mcby_m"]), ("cz", "10,t10,i10", ["irt_lt_mcby_m"]), ("hu", "3m,6m,1,3,5,10,20,t5,t10,t20,i5,i10,i20", []), ("ro", "6m,1,3,5,10,t5,t10,i5,i10", [])):
+        eurostat, others = asked_for(key, "-s:1969", f"--y:{yields}", "--sp", "--policy:target,market", "--mo:var,1-5,5-10,over10", "--inflation", "--cpi", "--debt", "--gdp", "--interest", "--pay", "-p")
+        check(f"{key}: the whole chart: Eurostat {7 + len(own) + (key != 'ro')} datasets, once each", eurostat == sorted(["bop_c6_m", "bop_c6_q", "gov_10q_ggdebt", "gov_10q_ggnfa", "namq_10_gdp", "namq_10_pe", "prc_hicp_minr", *own, *(["gov_10a_main"] if key != "ro" else [])]), eurostat)
+        check("... the BIS its policy rate, and no other host", others == [f"stats.bis.org/api/v1/data/WS_CBPOL/D.{key.upper()}/all"], others)
+        eurostat, others = asked_for(key, "-s:1990", "--no-yield", "--d:fm", "--interest")
+        check("... its two levels: their debts, and their interest by the " + ("quarter" if key == "ro" else "year") + ", a request each", eurostat == levels.get(key, ["gov_10a_main", "gov_10q_ggdebt"]) and not others, (eurostat, others))
+    eurostat, others = asked_for("pl,cz,hu,ro", "-s:1990", "--fx")
+    check("the four's exchange rates: one request to the ECB, FRED asked the dollar's against none of theirs", not eurostat and sum("data-api.ecb.europa.eu" in url for url in others) == 1 and not [url for url in others if "ecb" not in url], (eurostat, others))
+
+
+def check_named_in_the_log() -> None:
+    """14.3: a source to be named wherever its figures are drawn, named in a drawing's log once, after the passes that make its downloads or find its dates in silence (``http.silent_pass``): with a start given and with the automatic one, one nation and several."""
+    banks = {"se": "are from Sveriges Riksbank.", "ch": "are from the Swiss National Bank", "pl": "Poland's overnight rate is from Narodowy Bank Polski", "cz": "Czechia's overnight rate is from the Czech National Bank",
+             "hu": "Hungary's bond yields are from the Government Debt Management Agency", "ro": "of the fixing of the National Bank of Romania and LSEG"}
+    kept = http._cached, http._download_cache
+    try:
+        held: dict[tuple, object] = {}
+        http._cached = lambda key, download: held[key] if key in held else held.setdefault(key, synthetic_sources.synth(key))
+        http.enable_download_cache()  # as in the window and on the page: the passes are made with it
+        for keys in (("se",), ("hu",), ("us", "se", "ch"), ("pl", "cz", "hu", "ro")):
+            for start in ("-s:2006", "--start:auto"):
+                said = io.StringIO()
+                with contextlib.redirect_stdout(said), http.drawing_downloads():
+                    config = plotting.resolve_start(cli.parse_args(["--no-gui", f"--na:{','.join(keys)}", "--yield", "--policy:target,market", "--e:2026-09-01", start]))
+                    for key in keys:
+                        getattr(plotting, f"prepare_{key}")(plotting.chart_config(config, key))
+                counts = {key: said.getvalue().count(banks[key]) for key in keys if key in banks}
+                check(f"{', '.join(keys)}, {'the automatic start' if start == '--start:auto' else 'a start given'}: each one's bank named in the log, once", set(counts.values()) == {1}, counts)
+    finally:
+        http._cached, http._download_cache = kept
+
+
 def check_iceland_together() -> None:
     """Batch 14.3: Iceland's whole chart asks Eurostat its GDP, interest and balance of payments, the IMF its real yield alone, the BIS its two series, FRED its overnight rate and population; its stopped 5-year, the years before Eurostat's and Statistics Iceland's debt, read from their bakes, nothing; its levels Eurostat's interest alone."""
     def asked_for(*line: str) -> tuple[list[str], list[str], list[str], set[str], list[str]]:
@@ -1413,6 +1484,7 @@ def main() -> int:
         "rbi": check_rbi_left_alone, "mofcn": check_mofcn_left_alone, "tesouro": check_tesouro_left_alone, "south_africa": check_south_africa_together,
         "first_bytes": lambda: check_first_bytes(server), "brazil": check_brazil_together, "snb": check_snb_left_alone, "switzerland": check_switzerland_together,
         "riksbank": check_riksbank_left_alone, "sweden": check_sweden_together, "new_zealand": check_new_zealand_together, "statice": check_statice_left_alone, "iceland": check_iceland_together, "european_union": check_european_union_together,
+        "central_europe": check_central_europe_left_alone, "central_europe_together": check_central_europe_together, "named": check_named_in_the_log,
     }
     asked_for = next((each.split("=", 1)[1].split(",") for each in sys.argv[1:] if each.startswith("--only=")), list(groups))
     for name in asked_for:

@@ -196,6 +196,12 @@ _STARTING_ASKED = {
     "nz": {"fred.stlouisfed.org": 1, "stats.bis.org": 1, "api.imf.org": 1},
     # Iceland's (batch 14.3): its real yield from the IMF, its policy rate and its consumer prices from the BIS.
     "is": {"api.imf.org": 1, "stats.bis.org": 2},
+    # Poland's, Czechia's, Hungary's and Romania's (batch 14.3): the policy rate from the BIS and the consumer prices from Eurostat; the
+    # 10-year yield from Eurostat too, or Hungary's and Romania's, the daily job's newest on GitHub (2026-12-27).
+    "pl": {"ec.europa.eu": 2, "stats.bis.org": 1},
+    "cz": {"ec.europa.eu": 2, "stats.bis.org": 1},
+    "hu": {"ec.europa.eu": 1, "stats.bis.org": 1, GITHUB_RAW_HOST: 1},
+    "ro": {"ec.europa.eu": 1, "stats.bis.org": 1, GITHUB_RAW_HOST: 1},
     # The European Union's (batch 14.3): its 10-year yield and its consumer prices, from Eurostat, and the euro area's policy
     # rate, from the ECB (2026-12-27).
     "eu": {"data-api.ecb.europa.eu": 1, "ec.europa.eu": 2},

@@ -172,6 +172,9 @@ CHART_CASES = (
     "is_rates", "is_lv", "is_nat", "is_master", "is_y1995", "is_policy2008", "is_default", "all25", "cmp_r10_is",
     # Batch 14.3: the European Union, on the euro nations' code, the euro area's policy and overnight rates, its total among its members', all twenty-six nations.
     "eu_rates", "eu_lv", "eu_nat", "eu_default", "all26", "cmp_eu", "cmp_total_members_eu",
+    # Batch 14.3: Poland, Czechia, Hungary and Romania, on the euro nations' code with their own offices' yields and rates, Hungary's month ends, Romania's
+    # months of its 10-year, their four moneys, all thirty nations.
+    "pl_rates", "pl_lv", "pl_nat", "cz_rates", "cz_nat", "hu_rates", "hu_y1997", "hu_nat", "ro_rates", "ro_join", "ro_lv", "four_fx", "four_master_pln", "all30", "cmp_four",
 )
 
 NATION_KEYS = tuple(nation.key for nation in TRUE_NATIONS)  # in drawing order, as the window's tabs
@@ -182,7 +185,9 @@ PLACE = (40, 40)
 PLACE_PATTERN = re.compile(r"\+(-?\d+)\+(-?\d+)")
 # Terry's window on Ambergris (its gui_state.json, 2026-09-29): the size a new control is checked at.
 SIZE = "1728x972+40+40"
-SETTLE_SECONDS = 300  # a drawing whose downloads are not cached yet takes about 15 s; Germany's longer
+# A drawing whose downloads are not cached yet takes about 15 s, Germany's longer; every nation's with six checks running
+# at once more than 300 s (2026-12-27, thirty nations).
+SETTLE_SECONDS = 600
 END = PINNED_END  # every window here ends on the regression set's pinned date
 
 Check = Callable[..., None]
@@ -225,6 +230,13 @@ class Window:
     def pump(self, times: int = 10) -> None:
         for _ in range(times):
             self.root.update()
+
+    def until(self, ready: Callable[[], bool], seconds: float = 10) -> None:
+        """Pump Tk until ``ready`` says so, or ``seconds`` are over: the check after it says what was found."""
+        began = time.monotonic()
+        while not ready() and time.monotonic() - began < seconds:
+            self.root.update()
+            time.sleep(0.05)
 
     def tick(self, name: str, on: bool) -> None:
         """Tick or untick a box of the column (a curve, a measure, a nation, an All box) as a click does."""
@@ -1012,7 +1024,8 @@ def check_policy_terms(check: Check) -> None:
                            "es": "market (€STR)", "nl": "market (€STR)", "jp": "market (call rate)", "au": "market (cash rate)",
                            "fi": "market (€STR)", "ie": "market (€STR)", "dk": "market (DESTR)",
                            "no": "market (none)", "kr": "market (call rate)", "in": "market (call rate)", "cn": "market (none)", "mx": "market (TIIE)", "za": "market (money market)",
-                           "br": "market (Selic)", "ch": "market (none)", "se": "market (SWESTR)", "nz": "market (money market)", "is": "market (overnight)", "eu": "market (€STR)"},
+                           "br": "market (Selic)", "ch": "market (none)", "se": "market (SWESTR)", "nz": "market (money market)", "is": "market (overnight)", "eu": "market (€STR)",
+                           "pl": "market (POLONIA)", "cz": "market (CZEONIA)", "hu": "market (HUFONIA)", "ro": "market (interbank)"},
               captions)
         official = {n: str(editor(n).widgets[list(editor(n).boxes).index("target")].cget("text")) for n in NATION_KEYS}
         check("each nation's other box “target”, but China's “lending rate”, which its rate is (decision 271)",
@@ -1064,6 +1077,10 @@ LEVEL_CAPTIONS = {
     "se": ["Central", "Local"],
     "nz": ["Central", "Local"],
     "is": ["Central", "Local"],
+    "pl": ["Central", "Local"],
+    "cz": ["Central", "Local"],
+    "hu": ["Central", "Local"],
+    "ro": ["Central", "Local"],
     "eu": ["Central", "State", "Local", "State & Local"],
 }
 
@@ -1177,7 +1194,8 @@ def check_limits(check: Check) -> None:
                         "fi:max": "%", "fi:top": "€", "ie:max": "%", "ie:top": "€",
                         "dk:max": "%", "dk:top": "DKr", "no:max": "%", "no:top": "NKr",
                         "kr:max": "%", "kr:top": "₩", "in:max": "%", "in:top": "₹", "cn:max": "%", "cn:top": "CN¥",
-                        "mx:max": "%", "mx:top": "MX$", "za:max": "%", "za:top": "R", "br:max": "%", "br:top": "R$", "ch:max": "%", "ch:top": "CHF", "se:max": "%", "se:top": "SKr", "nz:max": "%", "nz:top": "NZ$", "is:max": "%", "is:top": "IKr", "eu:max": "%", "eu:top": "€"},
+                        "mx:max": "%", "mx:top": "MX$", "za:max": "%", "za:top": "R", "br:max": "%", "br:top": "R$", "ch:max": "%", "ch:top": "CHF", "se:max": "%", "se:top": "SKr", "nz:max": "%", "nz:top": "NZ$", "is:max": "%", "is:top": "IKr",
+                        "pl:max": "%", "pl:top": "zł", "cz:max": "%", "cz:top": "Kč", "hu:max": "%", "hu:top": "Ft", "ro:max": "%", "ro:top": "lei", "eu:max": "%", "eu:top": "€"},
               units)
         check("every All box greyed while its box is blank", all(all_greyed(key) for key in app.all_boxes))
         w.typed("us:max", "8")
@@ -1909,6 +1927,11 @@ def check_wheel(check: Check) -> None:
         column = app._scroll
         column_canvas = next(slave for slave in column.master.grid_slaves() if isinstance(slave, tk.Canvas))  # under the top bar since 31.2
         check("a short window: the column's scroll bar shown", column.winfo_ismapped())
+        # Another program's window over this one takes the wheel (winfo_containing says None): twice in full runs, 2026-12-27.
+        w.root.attributes("-topmost", True)
+        w.root.lift()
+        w.until(lambda: w.root.winfo_containing(column_canvas.winfo_rootx() + column_canvas.winfo_width() // 2,
+                                                column_canvas.winfo_rooty() + column_canvas.winfo_height() // 2) is not None)
         # The middle of the column's visible part: whichever control is there.
         top = column.get()
         wheel_over(w, column_canvas, -1)
@@ -2915,6 +2938,7 @@ def check_batch31(check: Check) -> None:
     with window(f"-c -s:2001 {END}", size=placed("1728x640")) as w:
         canvas = next(slave for slave in w.app._scroll.master.grid_slaves() if isinstance(slave, tk.Canvas))
         panel = canvas.nametowidget(canvas.itemcget(canvas.find_all()[0], "window"))
+        w.until(lambda: canvas.winfo_height() > 1 and int(str(canvas.cget("scrollregion")).split()[3]) == panel.winfo_reqheight())
         region = int(str(canvas.cget("scrollregion")).split()[3])
         check("a short window: the column's scroll region reaches its controls' foot (a block grown after the first fit)",
               region == panel.winfo_reqheight() > canvas.winfo_height(), (region, panel.winfo_reqheight(), canvas.winfo_height()))
@@ -3033,7 +3057,8 @@ def check_batch30(check: Check) -> None:
             "dk": "Use DKK as the master currency", "no": "Use NOK as the master currency",
             "kr": "Use KRW as the master currency", "in": "Use INR as the master currency",
             "cn": "Use CNY as the master currency", "mx": "Use MXN as the master currency", "za": "Use ZAR as the master currency",
-            "br": "Use BRL as the master currency", "ch": "Use CHF as the master currency", "se": "Use SEK as the master currency", "nz": "Use NZD as the master currency", "is": "Use ISK as the master currency", "eu": "Use EUR as the master currency",
+            "br": "Use BRL as the master currency", "ch": "Use CHF as the master currency", "se": "Use SEK as the master currency", "nz": "Use NZD as the master currency", "is": "Use ISK as the master currency",
+            "pl": "Use PLN as the master currency", "cz": "Use CZK as the master currency", "hu": "Use HUF as the master currency", "ro": "Use RON as the master currency", "eu": "Use EUR as the master currency",
             "xau": "Use Gold as the master currency", "xag": "Use Silver as the master currency"}, labels)
 
         def title_row(nation) -> list[str]:
@@ -3055,7 +3080,7 @@ def check_batch30(check: Check) -> None:
               and ticks() == {"cdn": (False, False), "us": (True, False), "uk": (False, False), "de": (False, False), "fr": (False, False),
                               "pt": (False, False), "it": (False, False), "es": (False, False),
                               "nl": (False, False), "jp": (False, False), "au": (False, False), "fi": (False, False),
-                              "ie": (False, False), "dk": (False, False), "no": (False, False), "kr": (False, False), "in": (False, False), "cn": (False, False), "mx": (False, False), "za": (False, False), "br": (False, False), "ch": (False, False), "se": (False, False), "nz": (False, False), "is": (False, False), "eu": (False, False),
+                              "ie": (False, False), "dk": (False, False), "no": (False, False), "kr": (False, False), "in": (False, False), "cn": (False, False), "mx": (False, False), "za": (False, False), "br": (False, False), "ch": (False, False), "se": (False, False), "nz": (False, False), "is": (False, False), "pl": (False, False), "cz": (False, False), "hu": (False, False), "ro": (False, False), "eu": (False, False),
                               "xau": (False, False), "xag": (False, False)}, ticks())
         figure = app.figures["cdn"][0]
         check("the Canadian chart drawn in U.S. dollars, the rate on its axis", figure.axes[1].get_ylabel().startswith("Nominal USD (at ")
@@ -3271,7 +3296,7 @@ def check_batch263(check: Check) -> None:
         editor = app.choice_editors["base-nation"]
         check("its nations' boxes, the U.S. ticked, greyed while “Base nation” is unticked",
               [widget.cget("text") for widget in editor.widgets] == ["Canada", "United States", "United Kingdom", "Germany", "France", "Portugal", "Italy",
-                                                                 "Spain", "Netherlands", "Denmark", "Finland", "Iceland", "Ireland", "Norway", "Sweden", "Switzerland", "European Union", "Japan", "Australia", "South Korea", "India", "China", "Mexico", "South Africa", "Brazil", "New Zealand",
+                                                                 "Spain", "Netherlands", "Czechia", "Denmark", "Finland", "Hungary", "Iceland", "Ireland", "Norway", "Poland", "Romania", "Sweden", "Switzerland", "European Union", "Japan", "Australia", "South Korea", "India", "China", "Mexico", "South Africa", "Brazil", "New Zealand",
                                                                  "Gold (troy oz)", "Silver (troy oz)"]
               and [value for value, variable in editor.boxes.items() if variable.get()] == ["us"]
               and not any(enabled(widget) for widget in editor.widgets))
@@ -3397,8 +3422,8 @@ def check_batch545b(check: Check) -> None:
 
 
 def check_batch5415(check: Check) -> None:
-    """Batch 54.15 (Terry, 2026-12-18): a box's field in the box's own cell, beside it where both fit, under it otherwise, at three widths."""
-    with window(f"-c {END}") as w:
+    """Batch 54.15 (Terry, 2026-12-18): a box's field in the box's own cell, beside it where both fit, under it otherwise, at five widths."""
+    with window(f"-c {END}", f"2100x972+{PLACE[0]}+{PLACE[1]}") as w:
         app = w.app
         w.pump(20)
 
@@ -3425,13 +3450,20 @@ def check_batch5415(check: Check) -> None:
         first = app._current_column_width()
         narrowest = int(app.paned.panecget(app.column, "minsize"))
         seen = {}
-        for label, width in (("the narrowest", narrowest), ("the default", first), ("wide", first + 500)):
-            app.paned.sash_place(0, width, 0)
-            w.pump(30)
+        # Each more column the refresh's block takes puts the minutes under their box again until there is room beside it: beside from 668 px, under
+        # from 770, beside from 927, under from 961; with six columns, all on one row, beside from 1,415 on. "Wide" was the default and
+        # 500 px until 2026-12-27, where both stood beside from 1,255 to 1,257 px alone: 757 px and 500 passed, 752 and 760 did not.
+        for label, width in (("the narrowest", narrowest), ("the default", first), ("three columns", 800), ("the default and 500 px", first + 500), ("wide", 1450)):
+            for _ in range(20):  # on a loaded machine a layout still to come puts the sash back: placed again until it stays
+                app.paned.sash_place(0, width, 0)
+                w.pump(30)
+                if abs(app._current_column_width() - width) <= 4:
+                    break
             found = seen[label] = placed()
             check(f"54.15, the column at {label} ({app._current_column_width()} px): the minutes and the tolerance each in "
                   "its box's cell, where it says it is", all(one and where for one, _beside, where in found.values()), found)
-        check("54.15: wide, both beside their boxes", all(beside for _one, beside, _where in seen["wide"].values()), seen)
+        check("54.15: at the default and wide, both beside their boxes", all(beside for width in ("the default", "wide") for _one, beside, _where in seen[width].values()), seen)
+        check("... the minutes under theirs where the block has just taken a third column", seen["three columns"]["auto-refresh"] == (True, False, True), seen["three columns"])
         # The column's narrowest is set by wider blocks, so the box and its field still fit side by side there: the
         # block holding the refresh laid out as if too narrow for that, then as it is.
         app.paned.sash_place(0, first, 0)
@@ -4437,7 +4469,7 @@ def check_batch133(check: Check) -> None:
         check("each panel offers its nation's real terms", real == {
             "cdn": ["r30"], "us": ["r5", "r7", "r10", "r20", "r30"], "uk": ["r5", "r7", "r10", "r20", "r30"], "de": ["r5", "r7", "r10"],
             "fr": [], "pt": [], "it": [], "es": [], "nl": [], "jp": [], "au": [], "fi": [], "ie": [], "dk": [], "no": [], "kr": [], "in": [], "cn": [],
-            "mx": ["r10", "r20", "r30"], "za": [], "br": ["r5", "r10", "r20", "r30"], "ch": [], "se": [], "nz": [], "is": ["r10"], "eu": [],
+            "mx": ["r10", "r20", "r30"], "za": [], "br": ["r5", "r10", "r20", "r30"], "ch": [], "se": [], "nz": [], "is": ["r10"], "pl": [], "cz": [], "hu": [], "ro": [], "eu": [],
         }, real)
         ticked = {n: [value for value in real[n] if editor(n).boxes[value].get()] for n in listed if real[n]}
         check("none ticked at the start (54.19), but Iceland's, its chart's own (14.3)",
@@ -4709,7 +4741,7 @@ def check_batch503(check: Check) -> None:
 
 def check_batch514(check: Check) -> None:
     """Batch 51.4 (b): the yields less the inflation target: each panel offers its nation's under a row "less target:", none ticked; t10 ticked is written and drawn, in short dashes in the 10-year's colour; alone, the title says so."""
-    with window(f"--na:ca,us,gb,de,fr,pt,it,es,nl,jp,au,fi,ie,dk,no,kr,in,cn,mx,za,br,ch,se,nz,is,eu -s:2015 --no-gdp --no-debt --no-interest {END}") as w:
+    with window(f"--na:ca,us,gb,de,fr,pt,it,es,nl,jp,au,fi,ie,dk,no,kr,in,cn,mx,za,br,ch,se,nz,is,pl,cz,hu,ro,eu -s:2015 --no-gdp --no-debt --no-interest {END}") as w:
         app = w.app
 
         def editor(nation: str):
@@ -4734,6 +4766,7 @@ def check_batch514(check: Check) -> None:
             "se": ["t5", "t7", "t10"],  # the Riksbank's (batch 14.3)
             "nz": ["t10"],  # the government's and the Reserve Bank's (batch 14.3)
             "is": ["t5"],  # the Central Bank of Iceland's (batch 14.3); its 10-year is a real one
+            "pl": ["t10"], "cz": ["t10"], "hu": ["t5", "t10", "t20"], "ro": ["t5", "t10"],  # their central banks' (batch 14.3)
             "eu": ["t10"],  # the ECB's, the euro area's (Terry, 2026-12-27)
         }, made_up)
         check("none ticked at the start", not any(editor(n).boxes[value].get() for n in listed for value in made_up[n]))
@@ -4772,7 +4805,10 @@ def check_batch514(check: Check) -> None:
         w.pump()
         shown, asked, width = tabs()
         check("a narrower window: the nations' codes, whole", shown == [nation.codes[0].upper() for nation in TRUE_NATIONS] and asked <= width, tabs())
-        app.root.geometry(f"2600x{app.root.winfo_height()}")
+        captions, padding = gui._tab_captions([nation.key for nation in NATIONS], width, measure)
+        check("... gold's and silver's tabs with them: whole still (batch 14.3)", 8 + sum(measure(text) + 2 * padding + 2 for text in captions.values()) <= width
+              and list(captions.values()) == [nation.codes[0].upper() for nation in NATIONS], (captions, padding, width))
+        app.root.geometry(f"2800x{app.root.winfo_height()}")  # thirty names ask 1,939 px (2026-12-27)
         w.pump()
         shown, asked, width = tabs()
         check("a wider one: their names again", shown == names and asked <= width, tabs())
@@ -4817,8 +4853,8 @@ def check_batch5437(check: Check) -> None:
             return [export.series_of(line)[0] for ax in app.figures[key][0].axes for line in ax.get_lines() if export.series_of(line)]
 
         editors = {key.split(":")[0]: editor for key, editor in app.choice_editors.items() if key.endswith(":aggregate")}
-        check("a list for every nation but South Korea, India, New Zealand, Iceland and the European Union (54.55)",
-              sorted(editors) == sorted(nation.key for nation in NATIONS if not nation.metal and nation.key not in ("kr", "in", "nz", "is", "eu")), sorted(editors))
+        check("a list for every nation but South Korea, India, New Zealand, Iceland, Romania and the European Union (54.55)",
+              sorted(editors) == sorted(nation.key for nation in NATIONS if not nation.metal and nation.key not in ("kr", "in", "nz", "is", "ro", "eu")), sorted(editors))
         captions = {key: [str(widget.cget("text")) for widget in editors[key].widgets if widget.winfo_class() == "TCheckbutton"] for key in ("jp", "au")}
         check("two boxes, Face value ticked, Market value not", set(map(tuple, captions.values())) == {("Face value", "Market value")}
               and all([editors[key].boxes[item].get() for item in ("gross", "market")] == [True, False] for key in captions), captions)
@@ -5389,6 +5425,58 @@ def check_european_union(check: Check) -> None:
         check("the policy rates compared: the Union's named as the euro area's", {"United States", "European Union (euro area's rate)"} <= set(legend), legend)
 
 
+def check_central_europe(check: Check) -> None:
+    """Batch 14.3: Poland's, Czechia's, Hungary's and Romania's panels: each one's yields, mortgage rates, the one of 1 to 5 years ticked, and spreads, the first two none; its central bank's overnight rate; its limit by its money's mark; its two levels; compared, one of them the base."""
+    ten, less = ["10y"], ["10y", "t10", "i10"]
+    bands, few = ["1-5", "5-10", "over10", "var"], ["1-5", "var"]
+    with window(f"--na:pl,cz,hu,ro --debt --policy:target,market --yield --mortgages --pl:top:zł5t --cz:top:Kč9t --hu:top:Ft120t --ro:top:lei3t -s:2006 {END}") as w:
+        app = w.app
+
+        def names(key: str) -> list[str]:
+            return [export.series_of(line)[0] for ax in app.figures[key][0].axes for line in ax.get_lines() if export.series_of(line)]
+
+        def boxes(name: str) -> dict[str, bool] | None:
+            editor = app.choice_editors.get(name)
+            return None if editor is None else {value: variable.get() for value, variable in editor.boxes.items()}
+
+        for key, adjective, policy, market, yields, mortgages, spread, top in (
+            ("pl", "Polish", "Reference Rate", "Overnight Rate (POLONIA)", less, few, None, 5e12),
+            ("cz", "Czech", "Czech National Bank Policy Rate", "Overnight Rate (CZEONIA)", less, bands, None, 9e12),
+            ("hu", "Hungarian", "Magyar Nemzeti Bank Policy Rate", "Overnight Rate (HUFONIA)", ["3m", "6m", "1y", "3y", "5y", "10y", "20y", "t5", "t10", "t20", "i5", "i10", "i20"], bands, "10y-3m", 120e12),
+            ("ro", "Romanian", "National Bank of Romania Policy Rate", "Interbank Rate (the day's deals, avg.)", ["6m", "1y", "3y", "5y", "10y", "t5", "t10", "i5", "i10"], few, "10y-3y", 3e12),
+        ):
+            found = boxes(f"{key}:yields")
+            check(f"{key}: its yields' boxes, the 10-year ticked alone", found == {value: value in ten for value in yields}, found)
+            found = boxes(f"{key}:mortgage-terms")
+            check(f"{key}: its mortgage rates' boxes, the one of over 1 to 5 years ticked alone", found == {value: value == "1-5" for value in mortgages}, found)
+            found = boxes(f"{key}:spread-pairs")
+            check(f"{key}: " + ("no list of spreads" if spread is None else f"its spreads, {spread} ticked"), found is None if spread is None else [value for value, on in found.items() if on] == [spread], found)
+            found = boxes(f"{key}:aggregate")
+            check(f"{key}: " + ("one debt, so no list of them" if key == "ro" else "its debt at two values, face value ticked"), found == (None if key == "ro" else {"gross": True, "market": False}), found)
+            drawn = names(key)
+            check(f"{key}: drawn, the debt, the 10-year, its two rates and the mortgage rate", {f"{adjective} General Government Gross Debt", "10-Year Yield", policy, market, "1\u20135-Year Mortgage (new loans, avg.)"} <= set(drawn), drawn)
+            limit = app.figures[key][0].axes[1].get_ylim()[1]
+            check(f"{key}: Top, typed in its money by its mark: the axis's, written after --{key}:", math.isclose(limit, top) and any(f"{key}:top:" in token for token in w.command_tokens()), (limit, w.command_tokens()))
+        for name, value in (("hu:yields", "3m"), ("ro:yields", "t5"), ("cz:mortgage-terms", "over10")):
+            app.choice_editors[name].boxes[value].set(True)
+            app.choice_editors[name].box_changed(value)
+        w.settle()
+        check("Hungary's 3-month, Romania's 5-year less its target and Czechia's rate over 10 years ticked: drawn", "3-Month Yield" in names("hu") and "5-Year Yield Less Target" in names("ro") and "Over-10-Year Mortgage (new loans, avg.)" in names("cz"),
+              (names("hu"), names("ro"), names("cz")))
+        check("their charts the written line's", w.written_draws_the_same(("pl", "cz", "hu", "ro")), w.command_tokens())
+        for key in ("pl", "ro"):
+            levels = app.level_editors[f"{key}:debt-parts"]
+            for letter in "fm":
+                levels.boxes[letter].set(True)
+            levels.box_changed()
+        w.settle()
+        check("two levels ticked in Poland's and Romania's: their debts, the whole's not", {"Central Polish Public Debt", "Local Polish Public Debt"} <= set(names("pl")) and "Polish General Government Gross Debt" not in names("pl")
+              and {"Central Romanian Public Debt", "Local Romanian Public Debt"} <= set(names("ro")), (names("pl"), names("ro")))
+    with window(f"--na:de,pl,cz,hu,ro --com:10y --base:pl -s:2005 {END}") as w:
+        legend = [text.get_text() for ax in w.app.figures["compare"][0].axes if ax.get_legend() for text in ax.get_legend().get_texts()]
+        check("compared, Poland the base: the four and Germany", {"Germany", "Poland", "Czechia", "Hungary", "Romania"} <= set(legend) and "--base:pl" in w.command_tokens(), (legend, w.command_tokens()))
+
+
 def check_iceland(check: Check) -> None:
     """Batch 14.3: Iceland's panel: its real 10-year ticked at the start, its 5-year, one less its target and one less later inflation; no spread, no mortgage rate; its overnight rate; a limit in krónur by their mark; one debt, so no list; its two levels."""
     with window(f"--na:is --debt --interest --policy:target,market --yield --is:top:IKr6t -s:2005 {END}") as w:
@@ -5420,7 +5508,7 @@ def check_iceland(check: Check) -> None:
 
 def check_batch516(check: Check) -> None:
     """Batch 51.6: the yields less later inflation: each panel offers one for each nominal term of 5 to 30 years under a row "less inflation:", none ticked; i10 ticked is written and drawn, a dash and two dots, then finer dots the legend names; alone, the title says so."""
-    with window(f"--na:ca,us,gb,de,fr,pt,it,es,nl,jp,au,fi,ie,dk,no,kr,in,cn,mx,za,br,ch,se,nz,is,eu -s:2010 --no-gdp --no-debt --no-interest {END}") as w:
+    with window(f"--na:ca,us,gb,de,fr,pt,it,es,nl,jp,au,fi,ie,dk,no,kr,in,cn,mx,za,br,ch,se,nz,is,pl,cz,hu,ro,eu -s:2010 --no-gdp --no-debt --no-interest {END}") as w:
         app = w.app
 
         def editor(nation: str):
@@ -5432,7 +5520,8 @@ def check_batch516(check: Check) -> None:
             "cdn": ["i5", "i7", "i10", "i30"], "us": every, "uk": ["i5", "i10", "i20"], "de": every, "fr": every,
             "pt": ["i5", "i7", "i10"], "it": ["i10"], "es": ["i5", "i10"], "nl": ["i10"], "jp": every, "au": ["i5", "i10"],
             "fi": ["i10"], "ie": ["i10"], "dk": ["i10"], "no": ["i10"], "kr": ["i10"], "in": every, "cn": ["i5", "i7", "i10"],
-            "mx": ["i5", "i10", "i20", "i30"], "za": ["i10"], "br": ["i5", "i10"], "ch": ["i5", "i7", "i10", "i20"], "se": ["i5", "i7", "i10"], "nz": ["i10"], "is": ["i5"], "eu": ["i10"],
+            "mx": ["i5", "i10", "i20", "i30"], "za": ["i10"], "br": ["i5", "i10"], "ch": ["i5", "i7", "i10", "i20"], "se": ["i5", "i7", "i10"], "nz": ["i10"], "is": ["i5"],
+            "pl": ["i10"], "cz": ["i10"], "hu": ["i5", "i10", "i20"], "ro": ["i5", "i10"], "eu": ["i10"],
         }, made_up)
         check("none ticked at the start", not any(editor(n).boxes[value].get() for n in made_up for value in made_up[n]))
         captioned = [n for n in NATION_KEYS if any(widget.winfo_class() == "TLabel" and str(widget.cget("text")) == "less inflation:"
@@ -5695,6 +5784,7 @@ WINDOW_CHECKS: dict[str, Callable[[Check], None]] = {
     "new_zealand": check_new_zealand,
     "iceland": check_iceland,
     "european_union": check_european_union,
+    "central_europe": check_central_europe,
     "settings": check_settings,
 }
 

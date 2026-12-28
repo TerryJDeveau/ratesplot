@@ -85,6 +85,7 @@ from .br_data import HOME_LOAN_RATE as BR_HOME_LOAN_RATE, home_loan_rates as br_
 from .se_data import overnight_rates as se_overnight_rates, policy_rates as se_policy_rates
 from .nz_data import money_market_rate as nz_money_market_rate, policy_rates as nz_policy_rates
 from .is_data import overnight_rate as is_overnight_rate, policy_rates as is_policy_rates
+from .ce_data import overnight_rates as ce_overnight_rates, policy_rates as ce_policy_rates
 from .prices import consumer_prices, inflation, twelve_month_rise
 from .za_data import ZA_PRIME_KEY, money_market_rate as za_money_market_rate, policy_rates as za_policy_rates, prime_rates as za_prime_rates
 from .uk_archive_data import EMBEDDED_UK_BANK_RATE_HISTORY, EMBEDDED_UK_MORTGAGE_HISTORY
@@ -237,6 +238,10 @@ DE_MORTGAGE_SERIES = {"1-5": "M.DE.B.A2C.I.R.A.2250.EUR.N", "5-10": "M.DE.B.A2C.
 # counted with it (measured 2026-12-10).
 # Sweden's (batch 14.3), of its loans in kronor: the variable rate, over 1 to 5 and over 5 to 10 years, each from 2005-08, none
 # missing, the fixed two never moving a point in a month; over 10 years ended in 2010-07 (measured 2026-12-26).
+# Poland's, Czechia's, Hungary's and Romania's (batch 14.3), of their loans in their own money (measured 2026-12-27): the variable rate from 2005-01, 2006-01,
+# 2010-01 and 2007-01, none missing. Over 1 to 5 years, most of the new loans: Czechia's and Hungary's from the same months, none missing; ⚠ Poland's lacks 144
+# of its 262 months, none of them after 2021-04, Romania's 7 of 238, none after 2017-01. Over 5 to 10 and over 10 years: Czechia's and Hungary's, the first of each
+# whole, over 10 years 41 months missing in Czechia (2010 to 2015) and 2 in Hungary; Poland's and Romania's are not read, their months few and years apart.
 EURO_MORTGAGE_SERIES = {
     "fr": {"1-5": "M.FR.B.A2C.I.R.A.2250.EUR.N", "5-10": "M.FR.B.A2C.O.R.A.2250.EUR.N", "over10": "M.FR.B.A2C.P.R.A.2250.EUR.N",
            "var": "M.FR.B.A2C.F.R.A.2250.EUR.N"},
@@ -254,7 +259,16 @@ EURO_MORTGAGE_SERIES = {
     "dk": {"1-5": "M.DK.B.A2C.I.R.A.2250.DKK.N", "5-10": "M.DK.B.A2C.O.R.A.2250.DKK.N", "over10": "M.DK.B.A2C.P.R.A.2250.DKK.N",
            "var": "M.DK.B.A2C.F.R.A.2250.DKK.N"},
     "se": {"1-5": "M.SE.B.A2C.I.R.A.2250.SEK.N", "5-10": "M.SE.B.A2C.O.R.A.2250.SEK.N", "var": "M.SE.B.A2C.F.R.A.2250.SEK.N"},
+    "pl": {"1-5": "M.PL.B.A2C.I.R.A.2250.PLN.N", "var": "M.PL.B.A2C.F.R.A.2250.PLN.N"},
+    "cz": {"1-5": "M.CZ.B.A2C.I.R.A.2250.CZK.N", "5-10": "M.CZ.B.A2C.O.R.A.2250.CZK.N", "over10": "M.CZ.B.A2C.P.R.A.2250.CZK.N",
+           "var": "M.CZ.B.A2C.F.R.A.2250.CZK.N"},
+    "hu": {"1-5": "M.HU.B.A2C.I.R.A.2250.HUF.N", "5-10": "M.HU.B.A2C.O.R.A.2250.HUF.N", "over10": "M.HU.B.A2C.P.R.A.2250.HUF.N",
+           "var": "M.HU.B.A2C.F.R.A.2250.HUF.N"},
+    "ro": {"1-5": "M.RO.B.A2C.I.R.A.2250.RON.N", "var": "M.RO.B.A2C.F.R.A.2250.RON.N"},
 }
+# The first month drawn of a rate whose months before it are scraps, by nation and term: Poland's 1 to 5 years, of so few loans before 2021-05 that it is
+# missing in 144 months of 196 and jumps by up to 4.8 points from one to the next (2.01 % in 2009-04). Its bake has them all.
+EURO_MORTGAGE_FROM = {("pl", "1-5"): pd.Timestamp("2021-05-01")}
 # Norway's (batch 14.3, decision 215): Statistics Norway's table 10748, new loans secured on dwellings to households,
 # by the period the rate is fixed for (``no_data``), each band from 2013-12, none missing; the floating rate (up to 3
 # months) equal to the total within 0.12 point, almost all new lending; over 5 years 0.21 above 3 to 5 on average
@@ -1188,6 +1202,83 @@ def is_policy_market(style: dict = POLICY_RATE_STYLE) -> RateCurve | None:
                      holds=holding(values, holds_of("policy_monthly_average")))
 
 
+def _ce_policy_target(key: str, *names: str) -> RateCurve | None:
+    """Return Poland's, Czechia's, Hungary's or Romania's policy rate (batch 14.3), daily, as the BIS joins its central bank's (``ce_data.policy_rates``), its parts by ``names``; None, with a warning, if the BIS fails with nothing baked.
+
+    A day's rate holds until the next day's (``holds_of("policy")``).
+    """
+    try:
+        rates = ce_policy_rates(key)
+    except Exception as exc:
+        print(f"  Warning: the BIS's {nation_by_key(key).adjective} policy rate unavailable ({exc}); not drawn.")
+        return None
+    values = _clean(pd.concat(rates))
+    if values.empty:
+        return None
+    parts = _parts(*((part, name, name) for part, name in zip(rates, names))) if len(names) > 1 else ()
+    return RateCurve("policy", _named(parts) if parts else names[0], values, POLICY_RATE_STYLE, title="Policy Rate", holds=holding(values, holds_of("policy")), parts=parts)
+
+
+def pl_policy_target() -> RateCurve | None:
+    """Return Poland's policy rate (batch 14.3): Narodowy Bank Polski's Lombard rate, daily from 1993-01-16, and its reference rate from 1998-02-26, two named parts of the BIS's one series (``_ce_policy_target``): the line steps from 27 to 24 % between them."""
+    return _ce_policy_target("pl", "Lombard Rate", "Reference Rate")
+
+
+def cz_policy_target() -> RateCurve | None:
+    """Return Czechia's policy rate (batch 14.3), daily from 1995-12-08: the Czech National Bank's two-week repo rate, before 1998, the BIS says, an approximation of its stance (``_ce_policy_target``)."""
+    return _ce_policy_target("cz", "Czech National Bank Policy Rate")
+
+
+def hu_policy_target() -> RateCurve | None:
+    """Return Hungary's policy rate (batch 14.3), daily from 1987-01-02: the Magyar Nemzeti Bank's deposit or bill rates by turns (``_ce_policy_target``)."""
+    return _ce_policy_target("hu", "Magyar Nemzeti Bank Policy Rate")
+
+
+def ro_policy_target() -> RateCurve | None:
+    """Return Romania's policy rate (batch 14.3), daily from 2003-01-06 (``_ce_policy_target``)."""
+    return _ce_policy_target("ro", "National Bank of Romania Policy Rate")
+
+
+def _ce_policy_market(key: str, style: dict, named: str, *, alone: str | None = None) -> RateCurve | None:
+    """Return Poland's, Czechia's, Hungary's or Romania's overnight rate (batch 14.3) as one curve: Eurostat's monthly averages of the day-to-day rate, then its central bank's days (``ce_data.overnight_rates``); None, with a warning, if neither is baked.
+
+    Each part holds as it was observed, a month's average across its month, a
+    day's rate across its day. ``named``: the days' name in "Overnight Rate
+    (monthly avg., POLONIA from 2005-01)"; with ``alone``, a rate that is not said to be of one night (Romania's), its own name
+    beside the months'.
+    """
+    try:
+        months, days = (_clean(part) for part in ce_overnight_rates(key))
+    except Exception as exc:
+        print(f"  Warning: {nation_by_key(key).adjective} overnight rate unavailable ({exc}); not drawn.")
+        return None
+    monthly = "monthly avg." if alone is None else OVERNIGHT_RATE_NAMED.format("monthly avg.")
+    named_in = OVERNIGHT_RATE_NAMED if alone is None else "{}"
+    parts = _parts((months, monthly, monthly), (days, alone or named, named))
+    holds = pd.concat([holding(months, holds_of("policy_monthly_average")), holding(days, holds_of("policy_market"))])
+    return RateCurve("policy_market", named_in.format(_named(parts)), pd.concat([months, days]), style, title="Policy Rate", holds=holds, parts=parts, named_in=named_in)
+
+
+def pl_policy_market(style: dict = POLICY_RATE_STYLE) -> RateCurve | None:
+    """Return Poland's overnight rate (batch 14.3): monthly averages from 1995-01, POLONIA, Narodowy Bank Polski's, daily from 2005-01-24 (``_ce_policy_market``)."""
+    return _ce_policy_market("pl", style, "POLONIA")
+
+
+def cz_policy_market(style: dict = POLICY_RATE_STYLE) -> RateCurve | None:
+    """Return Czechia's overnight rate (batch 14.3): monthly averages from 1993-01, 71.5 % in 1997-05, CZEONIA, the Czech National Bank's, daily from 2002-01-02 (``_ce_policy_market``)."""
+    return _ce_policy_market("cz", style, "CZEONIA")
+
+
+def hu_policy_market(style: dict = POLICY_RATE_STYLE) -> RateCurve | None:
+    """Return Hungary's overnight rate (batch 14.3): monthly averages from 1993-01, HUFONIA, the Magyar Nemzeti Bank's, daily from 2002-01-02 (``_ce_policy_market``)."""
+    return _ce_policy_market("hu", style, "HUFONIA")
+
+
+def ro_policy_market(style: dict = POLICY_RATE_STYLE) -> RateCurve | None:
+    """Return Romania's market rate (batch 14.3): monthly averages of the day-to-day rate from 1999-02, 114 % in 1999-04, then the average rate of each day's deals between banks, its central bank's, from 2005-01-03, not named overnight, for the bank does not say that they are (``_ce_policy_market``)."""
+    return _ce_policy_market("ro", style, "Interbank Deals (daily avg.)", alone="Interbank Rate (the day's deals, avg.)")
+
+
 def kr_policy_target() -> RateCurve | None:
     """Return South Korea's policy rate (batch 14.3, decision 260): the Bank of Korea's base rate, daily from 1999-05-06, the target for the overnight call rate to 2008-03-06, one line, as the BIS joins them without a step (``kr_data``); None, with a warning, if the BIS fails with nothing baked.
 
@@ -1450,7 +1541,8 @@ def _de_mortgage(term: str) -> pd.Series:
 def _euro_mortgage(country: str, term: str) -> pd.Series:
     """Return one mortgage band's monthly rate of a euro-area nation after Germany, or of Denmark (the ECB's, ``EURO_MORTGAGE_SERIES``), dated by each month's first day, as Germany's are."""
     monthly = ecb_mortgage_series(DE_MORTGAGE_FLOW, EURO_MORTGAGE_SERIES[country][term], DE_MORTGAGE_UNIT, ECB_MORTGAGE_KEYS)
-    return _clean(monthly.set_axis(monthly.index.to_period("M").start_time))
+    values = _clean(monthly.set_axis(monthly.index.to_period("M").start_time))
+    return values.loc[EURO_MORTGAGE_FROM.get((country, term)):]
 
 
 def cdn_mortgage_history() -> pd.Series:
@@ -1834,6 +1926,7 @@ _POLICY_TARGETS = {key: asked_fresh()(target) for key, target in {
     "dk": dk_policy_target, "no": no_policy_target, "kr": kr_policy_target, "in": in_policy_target, "cn": cn_policy_target,
     "mx": mx_policy_target, "za": za_policy_target, "br": br_policy_target, "ch": ch_policy_target, "se": se_policy_target,
     "nz": nz_policy_target, "is": is_policy_target, "eu": eu_policy_target,
+    "pl": pl_policy_target, "cz": cz_policy_target, "hu": hu_policy_target, "ro": ro_policy_target,
 }.items()}
 _POLICY_MARKETS = {key: asked_fresh()(market) for key, market in {
     "us": us_policy_market, "cdn": cdn_policy_market, "uk": uk_policy_market, "de": de_policy_market,
@@ -1841,6 +1934,7 @@ _POLICY_MARKETS = {key: asked_fresh()(market) for key, market in {
     "dk": dk_policy_market, "no": no_policy_market, "kr": kr_policy_market, "in": in_policy_market, "cn": cn_policy_market,
     "mx": mx_policy_market, "za": za_policy_market, "br": br_policy_market, "ch": ch_policy_market, "se": se_policy_market,
     "nz": nz_policy_market, "is": is_policy_market, "eu": eu_policy_market,
+    "pl": pl_policy_market, "cz": cz_policy_market, "hu": hu_policy_market, "ro": ro_policy_market,
 }.items()}
 # FRED's, which the U.S. chart's request of many (``plotting.prepare_us``) asks outside those functions.
 never_reused(US_MARKET_SERIES, US_MONTHLY_EFFECTIVE_SERIES, US_TARGET_SERIES, *US_TARGET_RANGE_SERIES)

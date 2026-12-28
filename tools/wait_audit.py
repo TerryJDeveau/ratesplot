@@ -50,7 +50,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-ALL_NATIONS = "ca,us,gb,de,fr,pt,it,es,nl,jp,au,fi,ie,dk,no,kr,in,cn,mx,za,br,ch,se,nz,is,eu"
+ALL_NATIONS = "ca,us,gb,de,fr,pt,it,es,nl,jp,au,fi,ie,dk,no,kr,in,cn,mx,za,br,ch,se,nz,is,pl,cz,hu,ro,eu"
 # The cases (53.1 (a): "from a default chart to Terry's of 2026-12-11: one to fourteen nations, with and without the
 # comparison, reaching today and ending before it"): a name and its command line.
 CASES: dict[str, list[str]] = {
@@ -73,6 +73,12 @@ CASES: dict[str, list[str]] = {
     "is_all": ["--nations:is", "--yields:5,r10", "--policy:target,market", "--payments", "--debt", "--gdp", "--interest", "-p"],  # the IMF, the BIS's two flows, Eurostat's three datasets, FRED (batch 14.3)
     "nz_all": ["--nations:nz", "--yields:3m,10", "--policy:target,market", "--payments", "--debt", "--gdp", "--interest", "-p"],  # FRED, the IMF's five dataflows, the BIS, and its dollar's rate (batch 14.3)
     "se_all": ["--nations:se", "--yields:10", "--policy", "--mortgages", "--payments", "--debt", "--gdp", "--interest", "-p"],  # the daily job's copies, Eurostat, the ECB, and the krona's (batch 14.3)
+    # The four of batch 14.3, their rates and payments: Eurostat, the BIS, the ECB, the daily job's copies of their own offices' figures.
+    "pl_all": ["--nations:pl", "--yields:10", "--policy:target,market", "--mortgages", "--payments", "--debt", "--gdp", "--interest", "-p"],
+    "cz_all": ["--nations:cz", "--yields:10", "--policy:target,market", "--mortgages", "--payments", "--debt", "--gdp", "--interest", "-p"],
+    "hu_all": ["--nations:hu", "--yields:10", "--policy:target,market", "--mortgages", "--payments", "--debt", "--gdp", "--interest", "-p"],
+    "ro_all": ["--nations:ro", "--yields:10", "--policy:target,market", "--mortgages", "--payments", "--debt", "--gdp", "--interest", "-p"],
+    "four_fx": ["--nations:us,pl,cz,hu,ro", "--fx"],  # the ECB's five rates, asked together
     "us_rates": ["-u", "--policy", "--mortgages", "--inflation", "-p"],
     "euro_compare": ["--nations:de,fr,it,es,nl", "--compare:debt", "-r"],
     # Terry's of 2026-12-11 as near as its log tells: five nations, their rates, a long command line, policy compared.

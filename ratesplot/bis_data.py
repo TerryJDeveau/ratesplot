@@ -1,4 +1,4 @@
-"""The BIS's daily central bank policy rates (batch 14.3), a series a nation by its key: Norway's (``no_data``, decision 215), South Korea's (``kr_data``, decision 260), India's (``in_data``, decision 264), China's (``cn_data``, decision 271), which is a bank lending rate, and South Africa's (``za_data``); and its long series of consumer prices, South Africa's.
+"""The BIS's daily central bank policy rates (batch 14.3), a series a nation by its key: Norway's (``no_data``, decision 215), South Korea's (``kr_data``, decision 260), India's (``in_data``, decision 264), China's (``cn_data``, decision 271), which is a bank lending rate, South Africa's (``za_data``), and since those of others, Poland's, Czechia's, Hungary's and Romania's the last (``ce_data``); and its long series of consumer prices, South Africa's, Iceland's and, before 1996, Czechia's and Romania's.
 
 Two dataflows, ``WS_CBPOL`` and ``WS_LONG_CPI``, asked of the BIS's data API by a
 series' key ("D.NO": daily, its reference area; "M.ZA.628": monthly, the area, the
@@ -21,7 +21,7 @@ from functools import partial
 
 import pandas as pd
 
-from .baked import with_recent_part
+from .baked import read_series, with_recent_part
 from .config import BIS_BULK_URL, BIS_DATA_URL, DATE_COLUMN, RECENT_PART_REVISED, RECENT_PART_UNREVISED
 from .http import bis_get
 
@@ -122,3 +122,11 @@ def bis_prices_series(key: str) -> pd.Series:
     """Return the BIS's consumer price index ``key`` ("M.ZA.628"), each month dated by its first day: its bake, then its recent part (revised: 24 months)."""
     return with_recent_part(BIS_BAKED_SOURCE, bis_code(key, BIS_PRICES_FLOW), f"BIS {BIS_PRICES_FLOW} {key}",
                             partial(bis_download, key, flow=BIS_PRICES_FLOW), RECENT_PART_REVISED)
+
+
+def bis_prices_baked(key: str) -> pd.Series:
+    """Return the BIS's consumer price index ``key`` ("M.CZ.628") from its bake alone, with no request: one drawn only before another begins (``euro_data.with_older_index``); raises if it is not baked."""
+    held = read_series(BIS_BAKED_SOURCE, bis_code(key, BIS_PRICES_FLOW))
+    if held is None or held.dropna().empty:
+        raise ValueError("not in the program's history")
+    return held.dropna()
