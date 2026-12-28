@@ -807,8 +807,8 @@ FIXED: tuple[RuleGroup, ...] = (
             Rule("gui_settings._LEAST_TEXT_PX", "What its description keeps where the window is narrow", "pixels"),
             Rule("gui_settings._COLUMN_GAP_PX", "The gap between the two and its name in the program", "pixels"),
             Rule("gui._HOVER_PAD_PX", "The margin inside the read-out", "pixels"),
-            Rule("gui._TAB_PADDING_PX", "The room beside a tab's name", "pixels"),
-            Rule("gui._TAB_NARROW_PADDING_PX", "The same where the tabs are many, less where they are more", "pixels"),
+            Rule("tab_rows._TAB_PADDING_PX", "The room beside a tab's name", "pixels"),
+            Rule("tab_rows._SHARED_ROW_SHARE", "The commodities' tabs begin a row of their own where the nations' last row would be fuller than this share"),
             Rule("gui._MIN_TITLE_ON_SCREEN_PX", "How much of its title bar must be on a screen for it to open where it was", "pixels"),
             Rule("frontend.STATE_FILE_MAX_AGE_DAYS", "How long the settings of a command window long closed are kept", "days"),
         ),
@@ -887,11 +887,11 @@ LEFT_OUT: Mapping[str, tuple[str, ...]] = {
     "What keeps the program running, and changes nothing seen: how often it looks, how much it keeps, how it rounds": (
         "announced: BROWSER_FEED_MOST_CHARACTERS", "axes: _SPACED_CHOICES_KEPT", "changes: _REACH_NOISE",
         "export: _NOT_COUNTED _MOST_HELD _HELD_PAUSES", "file_properties: _FIRST_ZIP_TIME", "frontend: STATE_VERSION _REPLACE_RETRY_SECONDS _DOCUMENTS_GUID",
-        "gui: _POLL_MS _FRONT_SHOWN_SECONDS _TAB_EDGES_PX _TABS_MARGIN_PX _TITLE_BAR_PX _WAIT_ARC_PX _WAIT_ARC_MS _WAIT_ARC_STEP_DEGREES "
+        "gui: _POLL_MS _FRONT_SHOWN_SECONDS _TITLE_BAR_PX _WAIT_ARC_PX _WAIT_ARC_MS _WAIT_ARC_STEP_DEGREES "
         "_WAIT_TICK_MS _WAIT_GAP_PX _HAND_BACK_MS _SPANNED",
         "hover: _BOX_SLACK_PX _NUDGE _ONE_DAY_SLACK _BOX_PAD_PX _LINE_GAP_PX", "http: _STRAY_COPY_SECONDS REFUSALS _ANSWERED_POLL_SECONDS",
         "options: _EUROPEANS_A_ROW _MORE_EUROPEANS_A_ROW _OTHERS_A_ROW _HELP_COLUMN _HELP_MIN_GAP", "rates: _PERIOD_END_MARGIN", "refresh: _POLL_MS",
-        "regression: _AREA_POINTS_AT_ONCE _FITS_KEPT _ZORDER", "wait: _CHART_CONSTANT_SECONDS _STOP_SECONDS _SUMMARY_EVERY_SECONDS",
+        "regression: _AREA_POINTS_AT_ONCE _FITS_KEPT _ZORDER", "tab_rows: _FRONT_LARGER_PX _ROWS_MARGIN_PX", "wait: _CHART_CONSTANT_SECONDS _STOP_SECONDS _SUMMARY_EVERY_SECONDS",
         "web: _TURN_POLL_SECONDS _LINE_POLL_SECONDS _STEP_ASIDE_SECONDS _OTHERS_TICK_SECONDS STREAMLIT_SIDEBAR_WIDEST_PX "
         "STREAMLIT_SIDEBAR_WIDEST_SHARE",
     ),

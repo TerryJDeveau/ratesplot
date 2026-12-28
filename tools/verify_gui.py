@@ -108,7 +108,7 @@ import synthetic_sources  # noqa: E402
 from regress_charts import CASES, PINNED_END, install_disk_cache  # noqa: E402
 
 import ratesplot  # noqa: E402
-from ratesplot import cli, export, frontend, gui, hover, http, monitors, options, wait  # noqa: E402
+from ratesplot import cli, export, frontend, gui, hover, http, monitors, options, tab_rows, wait  # noqa: E402
 from ratesplot.axes import format_population, format_yield  # noqa: E402
 from ratesplot.config import COMPARE_KEY, FX_COLOURS, NATIONS, TRUE_NATIONS, WEB_PAGE_ADDRESS  # noqa: E402
 from ratesplot.console import this_thread_output_to  # noqa: E402
@@ -993,6 +993,96 @@ def check_tabs(check: Check) -> None:
         w.tick("germany", True)
         w.settle()
         check("54.16: from the U.S.' tab, Germany ticked: its tab in front, as before", app._current_tab_key() == "de", app._current_tab_key())
+
+
+def check_tab_rows(check: Check) -> None:
+    """56.4 (Terry, 2026-12-28): the tabs in rows: a second row only where one is full; the commodities on a row of their own where the nations' last one, with them on it, is over half full; each name whole; a tab's place kept; the mouse and the wheel (the keys: ``tab_keys``)."""
+    rule = tab_rows.tab_rows
+    nations = {key: 100 for key in ("cdn", "us", "uk", "de", "fr")}
+    check("no commodity: one row while there is room, Compare after the last nation", rule(nations | {"compare": 100}, 600) == [[*nations, "compare"]])
+    check("... and the next row once it is full", rule(nations | {"compare": 100}, 599) == [[*nations], ["compare"]]
+          and rule(nations, 250) == [["cdn", "us"], ["uk", "de"], ["fr"]])
+    metals = {"xau": 50, "xag": 50}
+    check("the commodities' and Compare on the nations' row at half the room", rule({"cdn": 100, "us": 100} | metals | {"compare": 100}, 800)
+          == [["cdn", "us", "xau", "xag", "compare"]])
+    check("... under it at more than half", rule({"cdn": 100, "us": 100} | metals | {"compare": 100}, 799) == [["cdn", "us"], ["xau", "xag", "compare"]])
+    check("the same of a later row, the one the nations end on", rule(nations | metals, 400) == [["cdn", "us", "uk", "de"], ["fr", "xau", "xag"]]
+          and rule(nations | metals, 399) == [["cdn", "us", "uk"], ["de", "fr"], ["xau", "xag"]])
+    check("the commodities' rows filled each before the next", rule({"cdn": 100} | metals | {"wti": 50, "compare": 100}, 160)
+          == [["cdn"], ["xau", "xag", "wti"], ["compare"]])
+    check("no nation: they fill the first row", rule(metals | {"compare": 100}, 200) == [["xau", "xag", "compare"]])
+    with window(f"--na:ca,us,uk,xau -s:2015 {END}") as w:
+        app = w.app
+        rows, labels = app.tab_rows, app.tab_rows.labels
+
+        def whole() -> bool:
+            """Each tab as wide as its name asks at least, inside the rows, none over the next, the page right under the last row."""
+            places = [[(labels[key].winfo_x(), labels[key].winfo_width(), labels[key].winfo_y(), labels[key].winfo_reqwidth()) for key in row] for row in rows.rows]
+            return (all(width >= asked and 0 <= x and x + width <= rows.winfo_width() for row in places for x, width, _y, asked in row)
+                    and all(second[0] >= first[0] + first[1] - 2 for row in places for first, second in zip(row, row[1:]))
+                    and all(max(y for *_, y, _asked in upper) < min(y for *_, y, _asked in lower) for upper, lower in zip(places, places[1:]))
+                    and app.notebook.winfo_y() == rows.winfo_y() + rows.winfo_height()
+                    and sorted(key for row in rows.rows for key in row) == sorted(key for key, label in labels.items() if label.winfo_ismapped()))
+
+        def sized(width: int) -> bool:
+            if app.root.state() == "iconic":  # minimised by a person at the screen
+                app.root.deiconify()
+            app.root.geometry(f"{width}x{app.root.winfo_height()}")
+            w.until(lambda: app.root.winfo_width() == width)
+            w.pump()
+            return app.root.winfo_width() == width
+
+        nations = ["cdn", "us", "uk"]
+        reached = sized(1500)
+        check("1,500 px wide, three nations and gold: one row", reached and rows.rows == [[*nations, "xau"]] and whole(), (rows.rows, rows.winfo_width()))
+        w.tick("silver", True)
+        w.settle()
+        check("silver ticked: over half the room, so the two on a row under the nations'", rows.rows == [nations, ["xau", "xag"]] and whole(), (rows.rows, rows.winfo_width()))
+        check("silver's tab in front, drawn so, no other", app._current_tab_key() == rows.front == "xag"
+              and [key for key, label in labels.items() if label.instate(["selected"])] == ["xag"], (app._current_tab_key(), rows.front))
+        check("a commodity's name in italics, a nation's upright", tkfont.Font(font=labels["xag"].cget("font")).actual("slant") == "italic"
+              and str(labels["cdn"].cget("font")) == "" and [str(labels[key].cget("text")) for key in ("cdn", "xag")] == ["Canada", "Silver"])
+        reached = sized(1728)
+        check("1,728 px wide: one row again", reached and rows.rows == [[*nations, "xau", "xag"]] and whole(), (rows.rows, rows.winfo_width()))
+        sized(1500)
+        labels["us"].event_generate("<Button-1>", x=4, y=4)
+        w.pump()
+        check("a click on a tab of the first row: it comes to the front, and no tab changes place", app._current_tab_key() == rows.front == "us"
+              and rows.rows == [nations, ["xau", "xag"]] and whole(), (app._current_tab_key(), rows.rows))
+        labels["cdn"].event_generate("<MouseWheel>", delta=-120)
+        w.pump()
+        check("a notch of the wheel over them: the next", rows.front == app._current_tab_key() == "uk", rows.front)
+        labels["cdn"].event_generate("<MouseWheel>", delta=-120)
+        w.pump()
+        check("... and on to the second row's first", rows.front == app._current_tab_key() == "xau", rows.front)
+        app.notebook.select(app.tabs["us"])
+        w.pump()
+        labels["uk"].event_generate("<Enter>")
+        under = labels["uk"].instate(["active"])
+        labels["uk"].event_generate("<Leave>")
+        check("the tab under the pointer marked, and no more once it has left", under and not labels["uk"].instate(["active"]))
+        w.tick("us", False)
+        w.settle()
+        check("a nation unticked: its tab gone, the first in front", rows.rows == [["cdn", "uk", "xau", "xag"]] and rows.front == "cdn" and whole(), rows.rows)
+
+
+def check_tab_keys(check: Check) -> None:
+    """56.4: the keys of the tabs in rows, which are the notebook's own: the arrows and Ctrl+Tab, from row to row and round, once a click on the tab in front has given them the keyboard."""
+    with window(f"--na:ca,us,uk,xau,xag -s:2015 {END}", f"1500x972+{PLACE[0]}+{PLACE[1]}") as w:
+        app = w.app
+        rows = app.tab_rows
+        app.root.focus_force()  # as a click on the window gives it; without it Windows sends the keys elsewhere
+        app.notebook.select(app.tabs["us"])
+        w.pump()
+        rows.labels["us"].event_generate("<Button-1>", x=4, y=4)
+        w.pump()
+        check("a click on the tab in front: the keyboard is the tabs'", str(app.root.focus_get()) == str(app.notebook) and len(rows.rows) == 2, (app.root.focus_get(), rows.rows))
+        fronts = []
+        for keys in ("<Right>", "<Right>", "<Left>", "<Control-Tab>", "<Control-Tab>", "<Control-Tab>"):
+            app.notebook.event_generate(keys)
+            w.pump()
+            fronts.append(rows.front)
+        check("the arrows and Ctrl+Tab go through them, from row to row and round", fronts == ["uk", "xau", "uk", "xau", "xag", "cdn"], fronts)
 
 
 def check_policy_terms(check: Check) -> None:
@@ -3738,10 +3828,10 @@ def check_batch512(check: Check) -> None:
                 return [key for frame in packed for key, block in frames.items() if block is frame]
 
             style = ttk.Style(app.root)
-            backgrounds = style.map(f"{gui._TAB_STYLE}.Tab", "background")
+            backgrounds = style.map(tab_rows.TAB_STYLE, "background")
             check("51.2: the tab in front on NG_analysis's light blue, a tab under the pointer lighter",
-                  str(app.notebook.cget("style")) == gui._TAB_STYLE and ("selected", frontend.SELECTED_GROUND) in [tuple(map(str, pair)) for pair in backgrounds]
-                  and frontend.SELECTED_GROUND == "#cce8ff" and gui._TAB_HOVER == "#e5f3ff", backgrounds)
+                  str(app.tab_rows.labels["cdn"].cget("style")) == tab_rows.TAB_STYLE and ("selected", frontend.SELECTED_GROUND) in [tuple(map(str, pair)) for pair in backgrounds]
+                  and frontend.SELECTED_GROUND == "#cce8ff" and tab_rows.TAB_HOVER == "#e5f3ff", backgrounds)
             check("on a nation's tab, the nations' measure block; the comparison's own not", "units" in shown() and "compare-units" not in shown(), shown())
             w.tick("compare", True)
             w.settle()
@@ -4790,13 +4880,14 @@ def check_batch514(check: Check) -> None:
               made is not None and made.get_linestyle() != "-" and made.get_color() == lines["10-Year Yield"].get_color()
               and made._unscaled_dash_pattern != lines["30-Year Real Yield"]._unscaled_dash_pattern, sorted(lines))
         check("its charts the written line's", w.written_draws_the_same(), w.command_tokens())
-        # 14.3 (decision 211): the tabs' captions whole with every nation ticked, the codes where the names don't fit.
-        measure = tkfont.nametofont("TkDefaultFont", app.root).measure
+        # 14.3 (decision 211): the tabs' captions whole with every nation ticked; in rows, by their names at any width, since 56.4.
+        labels = app.tab_rows.labels
 
-        def tabs() -> tuple[list[str], int, int]:
-            shown = [str(app.notebook.tab(tab, "text")) for tab in app.tabs.values() if str(app.notebook.tab(tab, "state")) != "hidden"]
-            padding = int(str(ttk.Style(app.root).lookup(f"{gui._TAB_STYLE}.Tab", "padding")[0]))
-            return shown, 8 + sum(measure(text) + 2 * padding + 2 for text in shown), app.notebook.winfo_width()
+        def tabs() -> tuple[list[str], bool, list[int]]:
+            """The captions in their order, whether each is whole within the rows, and how many a row holds."""
+            shown = [labels[key] for row in app.tab_rows.rows for key in row]
+            whole = all(label.winfo_width() >= label.winfo_reqwidth() and label.winfo_x() + label.winfo_width() <= app.tab_rows.winfo_width() for label in shown)
+            return [str(label.cget("text")) for label in shown], whole, [len(row) for row in app.tab_rows.rows]
 
         def sized(width: int) -> bool:
             """Make the window ``width`` px wide; whether it came to be so. One minimised by a person at the screen keeps its old width until restored (2026-12-28)."""
@@ -4809,20 +4900,15 @@ def check_batch514(check: Check) -> None:
 
         names = [frontend.TAB_TITLES[key] for key in NATION_KEYS]
         wide = app.root.geometry()
-        shown, asked, width = tabs()
-        check("every nation ticked: each tab's caption whole in the notebook's width", asked <= width and len(shown) == len(names), tabs())
+        shown, whole, wide_rows = tabs()
+        check("every nation ticked: each tab's name whole, in rows", whole and shown == names and len(wide_rows) > 1, tabs())
         reached = sized(1500)
-        shown, asked, width = tabs()
-        check("a narrower window: the nations' codes, whole", reached and shown == [nation.codes[0].upper() for nation in TRUE_NATIONS] and asked <= width,
+        shown, whole, rows = tabs()
+        check("a narrower window: more rows, the names whole still", reached and shown == names and whole and len(rows) > len(wide_rows),
               (tabs(), app.root.geometry(), app.root.state()))
-        # The energy prices' too (56.2) ask more than this width, even by their codes: whole in a wider window (``_tab_captions``).
-        with_metals = [nation for nation in NATIONS if not nation.commodity or nation.key in ("xau", "xag")]
-        captions, padding = gui._tab_captions([nation.key for nation in with_metals], width, measure)
-        check("... gold's and silver's tabs with them: whole still (batch 14.3)", 8 + sum(measure(text) + 2 * padding + 2 for text in captions.values()) <= width
-              and list(captions.values()) == [nation.codes[0].upper() for nation in with_metals], (captions, padding, width))
-        reached = sized(2800)  # thirty names ask 1,939 px (2026-12-27)
-        shown, asked, width = tabs()
-        check("a wider one: their names again", reached and shown == names and asked <= width, (tabs(), app.root.geometry(), app.root.state()))
+        reached = sized(3000)  # thirty names ask 2,171 px, of the 2,224 this leaves them (2026-12-28)
+        shown, whole, rows = tabs()
+        check("a wide one: a single row", reached and shown == names and whole and len(rows) == 1, (tabs(), app.root.geometry(), app.root.state()))
         app.root.geometry(wide)
         w.pump()
     with window(f"--na:jp --y:t10 -s:2015 --no-gdp --no-debt --no-interest {END}") as w:
@@ -5175,7 +5261,7 @@ def check_metals(check: Check) -> None:
         check("their words in italics, a nation's upright", all("italic" in str(box.box.cget("style")).lower() for box in boxes.values())
               and str(app.flag_boxes["cdn"].winfo_class()) == "TCheckbutton")
         check("gold's tab shown, silver's not", state("xau") == "normal" and state("xag") == "hidden", (state("xau"), state("xag")))
-        check("gold's tab captioned by a picture of its name", bool(app.notebook.tab(app.tabs["xau"], "image")), app.notebook.tab(app.tabs["xau"], "image"))
+        check("gold's tab's name in italics", tkfont.Font(font=app.tab_rows.labels["xau"].cget("font")).actual("slant") == "italic")
         check("gold's chart: its price in each currency ticked, no debt", curves("xau") == ["CAD per oz Gold", "USD per oz Gold"], curves("xau"))
         check("the nations' charts as they were, without gold", curves("cdn") == ["Aggregate CDN Public Debt", "USD per CAD"], curves("cdn"))
         app.notebook.select(app.tabs["us"])
@@ -5736,6 +5822,8 @@ WINDOW_CHECKS: dict[str, Callable[[Check], None]] = {
     "version": check_version,
     "export": check_export,
     "tabs": check_tabs,
+    "tab_rows": check_tab_rows,
+    "tab_keys": check_tab_keys,
     "policy_terms": check_policy_terms,
     "levels": check_levels,
     "limits": check_limits,
@@ -5828,8 +5916,8 @@ def check_window(groups: list[str]) -> bool:
 
 # The groups that need the screen to themselves, left out of a --part and run after the parts, alone (tools/run_checks.py):
 # a notch of the wheel goes to the window under the pointer, which was another part's (2026-12-22), and the wait line's
-# place is read while the window is narrowed.
-ALONE = ("wheel", "batch35")
+# place is read while the window is narrowed; a key goes to the window that has the keyboard (2026-12-28).
+ALONE = ("wheel", "batch35", "tab_keys")
 # What each slow group took in a full run (2026-12-23, seconds; any other, and a chart case, about the last two), by which
 # ``--part`` shares them out: shared by their order, two parts took 40 minutes and the others 21 to 30.
 GROUP_SECONDS = {

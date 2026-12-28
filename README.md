@@ -317,6 +317,9 @@ In the window and on the page a blank field shows in grey the value it stands fo
 automatic start, today's end, each chart's axis limits as drawn); a value typed in is black,
 and a number typed without the 0 before its point (`.3`) gets it (`0.3`). A country ticked
 becomes the current tab once its chart is drawn; Reset leaves the country boxes as they are.
+The window's tabs take as many rows as their names need. With a commodity ticked, its tab goes on
+the last row of the nations' while that row, all the commodities' tabs and Compare on it, is at
+most half full; else the commodities' tabs begin a row of their own.
 
 A control that would change nothing is greyed, its tick or text kept for when it applies again:
 % of GDP, Per capita, the levels and the regression segments with no right-axis curve; Max and Min

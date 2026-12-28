@@ -42,7 +42,7 @@ def jobs(log: Path, main: str, cli_before: Path | None, cache: Path, against: Pa
                for i in range(1, DRAWN + 1)),
              *((f"gui_{i}", 1, None, ["verify_gui.py", "--place", "+988+-3800", "--cache", str(cache), "--part", f"{i}/{WINDOW}"])
                 for i in range(1, WINDOW + 1)),
-             ("gui_alone", 1, "gui_", ["verify_gui.py", "--place", "+988+-3800", "--cache", str(cache), "--only", "window", "--group", "wheel,batch35"]),
+             ("gui_alone", 1, "gui_", ["verify_gui.py", "--place", "+988+-3800", "--cache", str(cache), "--only", "window", "--group", "wheel,batch35,tab_keys"]),
              *((f"web_page_{i}", 1, None, ["verify_web.py", "--only", "page", "--cache", str(cache), "--part", f"{i}/{PAGE}"]) for i in range(1, PAGE + 1)),
              # main's tree exported once for its parts below
              *([("tree", 1, None, ["regress_charts.py", f"{log}/export", "--commit", main, "--only", "default", "--cache", str(cache)])]
