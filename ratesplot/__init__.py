@@ -178,6 +178,7 @@ monitors          a window kept on its monitor (batch 39): the monitors, the cor
                   suits, the factor that fits; no tkinter (the window is handed in)
 tab_rows          the window's tabs in as many rows as they need (56.4): which tab goes on which
                   row, and the widget that draws them above the notebook of the charts' pages
+                  (the page's tabs, by the same rule: ``web``)
 gui               the interactive window (default; --no-gui for plain matplotlib windows)
 web               the web page (Streamlit; streamlit_app.py): the same charts in a browser
 cli               argument parsing (driven by the options table) and main()
