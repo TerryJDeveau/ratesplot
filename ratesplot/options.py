@@ -956,7 +956,7 @@ def excluded_bases(name: str) -> tuple[str, ...]:
 
 # The comparison's own measure of amounts (batch 51.2), by option name, in the order of ``COMPARE_UNIT_FIELDS``, and
 # the nations' option each stands apart from.
-COMPARE_UNITS = ("compare-relative", "compare-per-capita", "compare-constant", "compare-own-revenue")
+COMPARE_UNITS = ("compare-relative", "compare-per-capita", "compare-constant", "compare-own-revenue")  # by the places of ``config.Units``
 NATION_UNITS = ("relative", "per-capita", "constant", "own-revenue")
 # Those that are percentages, each excluding every other measure.
 _PERCENT_UNITS = ("relative", "own-revenue")
@@ -1744,8 +1744,13 @@ OPTIONS: tuple[Option, ...] = (
     Option(
         "compare-relative", Kind.FLAG, ("compare_relative",), "compare", "--compare-r / --no-compare-r",
         "the comparison's amounts as % of TTM\nGDP (--compare-relative), apart from\n-r, which then acts on the nations'\n"
-        "charts alone; not with the two below;\nwhere not given, -r's",
+        "charts alone; not with the three\nbelow; where not given, -r's",
         names=("compare-relative",), shortest=8, label="As % of GDP", panel="compare-units", topic="compare",
+    ),
+    Option(
+        "compare-own-revenue", Kind.FLAG, ("compare_own_revenue",), "compare", "--compare-o / --no-compare-o",
+        "the debt or interest compared as % of\nits government's revenue\n(--compare-own-revenue), apart from\n--own-revenue; not with the other three;\nwhere not given, --own-revenue's",
+        names=("compare-own-revenue",), shortest=8, label="As % of own revenue", panel="compare-units", topic="compare",
     ),
     Option(
         "compare-per-capita", Kind.FLAG, ("compare_per_capita",), "compare", "--compare-p / --no-compare-p",
@@ -1756,11 +1761,6 @@ OPTIONS: tuple[Option, ...] = (
         "compare-constant", Kind.FLAG, ("compare_constant",), "compare", "--compare-c / --no-compare-c",
         "the comparison's amounts at constant\nprices (--compare-constant), apart from\n--constant; where not given, --constant's",
         names=("compare-constant",), shortest=8, label="Inflation adjusted", panel="compare-units", topic="compare",
-    ),
-    Option(
-        "compare-own-revenue", Kind.FLAG, ("compare_own_revenue",), "compare", "--compare-o / --no-compare-o",
-        "the debt or interest compared as % of\nits government's revenue\n(--compare-own-revenue), apart from\n--own-revenue; not with the three above;\nwhere not given, --own-revenue's",
-        names=("compare-own-revenue",), shortest=8, label="As % of own revenue", panel="compare-units", topic="compare",
     ),
     # Curves. The listing order here is the help order; the selection rule is
     # in ``config_from_choices``.

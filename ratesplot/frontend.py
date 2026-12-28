@@ -990,7 +990,7 @@ def idle_control_reasons(flags: Mapping[str, bool], payloads: Mapping[str, str] 
         reasons["gdp"] = "under % of GDP, GDP is the divisor and is not drawn"
     if flags.get("own-revenue", False) and "own-revenue" not in reasons:
         reasons["gdp"] = "under % of own revenue, GDP is no government's and is not drawn"
-        reasons["payments"] = "under % of own revenue, the balance of payments is no government's and is not drawn"
+        reasons |= dict.fromkeys(("payments", "payments-items"), "under % of own revenue, the balance of payments is no government's and is not drawn")
     # "Also treat as currency" (56.1): where no commodity's curve is there to add or to leave out. The commodities' own boxes are never
     # greyed, as the nations' are not; from 54.14 to 10.32 gold's and silver's waited on the exchange rates.
     if (why := as_currency_idle_reason(payloads or {}, flags)) is not None:
@@ -1043,7 +1043,7 @@ def idle_choice_reasons(payloads: Mapping[str, str], flags: Mapping[str, bool]) 
 GREYABLE_OPTIONS = (
     frozenset(idle_option_reasons(False, False, False))
     | {"gdp", "aggregate", "yields", "min", "max", "current", "master", "cpi-adjustment", "base", "base-nation", "base-total",
-       "end-rates", "treat-as-currency"}
+       "end-rates", "treat-as-currency", "payments", "payments-items"}  # the last two under % of own revenue (batch 58.1)
     | AUTO_REFRESH_OPTIONS
     | set(COMPARE_UNITS)  # the comparison's own measure of amounts (batch 51.2)
 )
