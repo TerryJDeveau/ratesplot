@@ -154,6 +154,7 @@ from .changes import (
 from .console import this_thread_output_to
 from .endlabels import ValueFormatter
 from .config import (
+    REVENUE_MEASURES,
     CANVAS_DPI,
     CDN,
     CN,
@@ -417,6 +418,8 @@ def solo_config(config: PlotConfig) -> PlotConfig:
     amounts = {} if kind in _AMOUNTS else {"relative": False, "per_capita": False, "constant_prices": False}
     if measure == "gdp":
         amounts = {"relative": False}
+    if measure not in REVENUE_MEASURES:  # no government's (batch 58.1)
+        amounts = amounts | {"own_revenue": False}
     if config.ttm_change and config.start is not None:
         amounts |= {"start": config.start - pd.DateOffset(years=1)}
     return replace(
@@ -451,7 +454,7 @@ def compared_currency(config: PlotConfig) -> str | None:
     """
     config = with_compared_units(config)
     solo = solo_config(config)
-    if compare_kind(config.compare_measure) not in _AMOUNTS or solo.relative:
+    if compare_kind(config.compare_measure) not in _AMOUNTS or solo.in_percent:
         return None
     if config.master_in_effect:
         return config.master_in_effect
@@ -552,7 +555,7 @@ def draw_compare(ax_yield: Axes, config: PlotConfig) -> None:
     # date's rate (``_shares``), those at constant prices at the End's, as the amounts compared are.
     shares = config.shares_of_total and base_key is None
     if shares:
-        why = base_total_refusal(measure, solo.relative, solo.per_capita)
+        why = base_total_refusal(measure, solo.relative, solo.per_capita, solo.own_revenue)
         if why is not None:
             print(f"  Note: the shares of the nations' total are not drawn: {why}.")
             shares = False
@@ -718,7 +721,7 @@ def draw_compare(ax_yield: Axes, config: PlotConfig) -> None:
     # differs, in percentage points; an amount, GDP, the population or the price index in per cent. A TTM change, in
     # either, differs from the base's in points. A balance (batch 47.4) differs from the base's in its currency, and
     # changes against the size of its year-ago value.
-    points = kind in ("yield", "spread", "rate", "gap") or (kind in _AMOUNTS and solo.relative) or shares
+    points = kind in ("yield", "spread", "rate", "gap") or (kind in _AMOUNTS and solo.in_percent) or shares
     balance_format = None
     if kind == "balance" and not points:
         balance_format = partial(format_currency, prefix=CURRENCY_SYMBOLS[currency])
@@ -916,7 +919,7 @@ def _draw_amount(
     measure = own.compare_measure
     # At market value (54.55): the box's line, or South Korea's one debt, which is at market value.
     keys = {"debt": ("debt", "federal_debt"), "market": ("debt", "market_debt"), "gdp": ("gdp",), "interest": ("interest", "central_interest")}[measure]
-    macro_format = format_percent if own.relative else partial(format_currency, prefix=CURRENCY_SYMBOLS[currency])
+    macro_format = format_percent if own.in_percent else partial(format_currency, prefix=CURRENCY_SYMBOLS[currency])
     projected = macro.attrs.get(PROJECTION_ATTR, {})
     in_range = filter_to_date_range(macro, DATE_COLUMN, own)
     aggregate_debt = metadata.debt_column in macro.columns
@@ -937,7 +940,7 @@ def _draw_amount(
             projected_from=projected.get(column),
             filled=own.daily and SERIES_KINDS[style_key].filled_in,
             # A change in the read-out (batch 44), as on the nation's chart: in the amounts' currency, under -r in bp or pp.
-            amount=None if own.relative else macro_format,
+            amount=None if own.in_percent else macro_format,
         )
         if line is not None:
             lines.append((line, column))
@@ -965,7 +968,7 @@ def _draw_balance(ax: Axes, macro: pd.DataFrame, own: PlotConfig, nation: Nation
     column, label, _axis = _BALANCES[measure]
     if PAYMENTS_CREDITS_COLUMN not in macro.columns or PAYMENTS_DEBITS_COLUMN not in macro.columns:
         return None
-    macro_format = format_percent if own.relative else partial(format_currency, prefix=CURRENCY_SYMBOLS[currency])
+    macro_format = format_percent if own.in_percent else partial(format_currency, prefix=CURRENCY_SYMBOLS[currency])
     in_range = filter_to_date_range(macro, DATE_COLUMN, own)
     frame = pd.DataFrame({DATE_COLUMN: in_range[DATE_COLUMN],
                           column: in_range[PAYMENTS_CREDITS_COLUMN] - in_range[PAYMENTS_DEBITS_COLUMN]})
@@ -982,7 +985,7 @@ def _draw_balance(ax: Axes, macro: pd.DataFrame, own: PlotConfig, nation: Nation
         strength=own.setting("projection-strength"),
         projected_from=projected.get(column),
         filled=own.daily and SERIES_KINDS["payments_credits"].filled_in,
-        amount=None if own.relative else macro_format,  # a change in the read-out, as the pair's
+        amount=None if own.in_percent else macro_format,  # a change in the read-out, as the pair's
     )
     if line is None:
         return None

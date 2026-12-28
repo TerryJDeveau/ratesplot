@@ -270,6 +270,8 @@ def _macro_unit(figure: Figure, config: PlotConfig, nation_key: str) -> str:
     # A currency marked under -r is the comparison chart's GDP, -r's divisor, compared as an amount (batch 26).
     if config.relative and marked_amounts_currency(figure) is None:
         return "% of TTM GDP"
+    if config.own_revenue and marked_amounts_currency(figure) is None:
+        return "% of own TTM revenue"
     code = amounts_currency(figure, nation_key)
     currency = unit_words(code) if code in COMMODITY_NAMES else _CURRENCY_UNITS.get(code, code)
     unit = f"{currency} per person" if config.per_capita else currency

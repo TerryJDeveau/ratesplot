@@ -28,8 +28,9 @@ from .config import COMPONENT_LETTERS, DATE_COLUMN, GENERAL_LEVEL, CountryMetada
 
 REVENUE_BAKED_SOURCE = "revenue"
 # Whose revenue a nation's aggregate curves are divided by, where they are not general government's: South Africa's debt and
-# interest are the national government's, and Mexico's interest is the federal government's (``config.COMPARE_IN_PART``).
-_AGGREGATES_OF_A_LEVEL = {("za", "debt"): "f", ("za", "interest"): "f", ("mx", "interest"): "f"}
+# interest are the national government's, and Mexico's interest is the federal government's (``config.COMPARE_IN_PART``); and
+# China's interest before 2018, of the general budgets of every level, is general government's, where South Korea's is the centre's.
+_AGGREGATES_OF_A_LEVEL = {("za", "debt"): "f", ("za", "interest"): "f", ("mx", "interest"): "f", ("cn", "central_interest"): GENERAL_LEVEL}
 # Those that are of no government with a revenue of its own here: Mexico's public sector's, state companies in it.
 _WITHOUT_REVENUE = {("mx", "second_debt")}
 
@@ -55,13 +56,11 @@ def levels_of(metadata: CountryMetadata) -> dict[str, str]:
 
 
 def _letters_needed(key: str, config: PlotConfig) -> list[str]:
-    """The levels whose revenue nation ``key``'s chart divides by: those chosen, else general government and the levels its aggregates are of."""
+    """The levels whose revenue nation ``key``'s chart divides by: general government's, and those chosen, else central government's, which some aggregates are of."""
     nation = nation_by_key(key)
     chosen = nation.view("components", config.components)
-    if chosen:
-        return list(chosen)
-    of_a_level = [letter for (nation_key, _name), letter in _AGGREGATES_OF_A_LEVEL.items() if nation_key == key]
-    return list(dict.fromkeys([GENERAL_LEVEL, "f", *of_a_level]))
+    # General government's beside the levels chosen: the U.S. frame holds its aggregate debt too.
+    return list(dict.fromkeys([GENERAL_LEVEL, *(chosen or ("f",))]))
 
 
 def fetch_own_revenue(key: str, config: PlotConfig) -> pd.DataFrame | None:

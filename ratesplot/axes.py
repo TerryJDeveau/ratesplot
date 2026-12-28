@@ -447,7 +447,7 @@ def configure_macro_axis(ax: Axes, metadata: CountryMetadata, config: PlotConfig
     major = LogNiceLocator(tick_fs)
     ax.yaxis.set_major_locator(major)
     ax.yaxis.set_minor_locator(_ComplementLogLocator(major))
-    if config.relative:
+    if config.in_percent:
         ax.yaxis.set_major_formatter(ticker.FuncFormatter(lambda value, _pos: format_percent(value)))
     else:
         ax.yaxis.set_major_formatter(

@@ -257,7 +257,7 @@ def options_of(config: PlotConfig) -> frozenset[str]:
     yield axis's policy rates, mortgage rates and inflation (batch 53.4), and the exchange rates adjusted for inflation
     (54.54), each nation's requests kept with them."""
     return frozenset(name for name, on in (
-        ("payments", config.payments),
+        ("payments", config.draws_payments),
         ("population", config.per_capita or config.population),
         ("policy", config.policy_rates),
         ("mortgages", config.mortgages),

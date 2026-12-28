@@ -41,7 +41,7 @@ import side_by_side  # noqa: E402
 
 from ratesplot.cli import sort_tokens  # noqa: E402
 from ratesplot.compare import COMPARE_KEY, compared_currency, compared_fx_reference  # noqa: E402
-from ratesplot.config import NATIONS, WEB_PAGE_ADDRESS, base_total_refusal, compare_kind  # noqa: E402
+from ratesplot.config import NATIONS, WEB_PAGE_ADDRESS, compare_kind  # noqa: E402
 from ratesplot.frontend import (  # noqa: E402
     NATION_OPTIONS, choice_values, choices_text, drawn_payloads, level_letters, level_text, starting_choices,
 )
@@ -283,11 +283,10 @@ def _compared(config) -> tuple | None:
     if not config.show_compare:
         return None
     measure = config.compare_measure
-    relative, per_capita, _constant = config.compare_units
     kind = compare_kind(measure)
     return (
         measure, config.base_nation, config.ttm_change,
-        config.shares_of_total and base_total_refusal(measure, relative, per_capita) is None,
+        config.shares_of_total and config.compared_total_refusal is None,
         config.compare_units if kind in ("amount", "balance") else None,
         compared_fx_reference(config) if kind == "fx" else compared_currency(config) if config.compared_in_master else None,
         config.end_rates or config.end_rates_bring_nothing is not None,  # each date's rate, where an amount is converted (54.18)

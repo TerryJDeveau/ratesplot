@@ -1,4 +1,4 @@
-"""How the right-axis (macro) curves are measured: in dollars, as a percentage of GDP (-r), or per person (-p); at constant prices (--constant); and in which currency (--master).
+"""How the right-axis (macro) curves are measured: in dollars, as a percentage of GDP (-r) or of each government's own revenue (--own-revenue), or per person (-p); at constant prices (--constant); and in which currency (--master).
 
 The data layers always produce dollar amounts, with each series forward-filled
 onto the chart's dates. ``express`` converts that prepared frame (a ``DATE``
@@ -24,9 +24,11 @@ from .config import (
     component_column,
     macro_column_kind,
     nation_by_key,
+    revenue_column,
 )
 from .frames import at_middle_of_month
 from .joins import REPEATS_ATTR
+from .revenue import levels_of
 
 
 def microseconds(dates) -> np.ndarray:
@@ -78,6 +80,8 @@ def express(
     """
     if config.relative:
         return as_percent_of_gdp(macro, metadata)
+    if config.own_revenue:
+        return as_percent_of_own_revenue(macro, metadata)
     measured = per_person(macro, metadata, population, own_populations) if config.per_capita else macro
     if config.constant_prices:
         measured = in_constant_prices(measured, metadata, prices, config.end, filled=config.daily, published=prices_through)
@@ -293,6 +297,32 @@ def as_percent_of_gdp(macro: pd.DataFrame, metadata: CountryMetadata) -> pd.Data
     gdp = result[metadata.gdp_column]
     for column in columns:
         result[column] = ratio_at_observations(result[column], gdp.where(gdp > 0), _repeated_on(result, column)) * 100.0
+    return result
+
+
+def as_percent_of_own_revenue(macro: pd.DataFrame, metadata: CountryMetadata) -> pd.DataFrame:
+    """Divide debt and interest by the revenue, over the twelve months to each date, of the government that owes it, in percent (--own-revenue, batch 58.1; see ``ratio_at_observations``).
+
+    A level's by its own, an aggregate's by general government's, one level's
+    alone (Canada's federal debt before 1933) by that level's
+    (``revenue.levels_of``). The revenue is in the frame as columns of its own,
+    so it is filled in between its figures and carried on to today as GDP is
+    under -r. Where there is none, before its first year or for a level with
+    no source, the curve is blank, and a level with none at all is named.
+    """
+    columns = _debt_and_interest_columns(macro, metadata)
+    if macro.empty or not columns:
+        return macro
+    levels = levels_of(metadata)
+    result = macro.copy()
+    for column in columns:
+        revenue = revenue_column(levels[column]) if column in levels else None
+        if revenue is None or revenue not in macro.columns or not macro[revenue].notna().any():
+            print(f"  Warning: no revenue of the government that owes it is published for {column.split(' (')[0]}, so it is not drawn as a percentage of it.")
+            result[column] = np.nan
+            continue
+        divisor = macro[revenue]
+        result[column] = ratio_at_observations(result[column], divisor.where(divisor > 0), _repeated_on(result, column)) * 100.0
     return result
 
 

@@ -23,6 +23,7 @@ import pandas as pd
 
 from .baked import recent_start, with_recent_part
 from .config import (
+    REVENUE_COLUMNS,
     BILLION,
     COMPONENT_LETTERS,
     DATE_COLUMN,
@@ -568,7 +569,7 @@ def fetch_us_macro(
         for frame in frames
         for column in frame.columns.drop(DATE_COLUMN)
     }
-    observed = {column: ends[column] for column in (US_MARKET_DEBT_COLUMN, GDP_COLUMN, US_INTEREST_COLUMN, *PAYMENTS_COLUMNS) if column in ends}
+    observed = {column: ends[column] for column in (US_MARKET_DEBT_COLUMN, GDP_COLUMN, US_INTEREST_COLUMN, *PAYMENTS_COLUMNS, *REVENUE_COLUMNS) if column in ends}
     observed.update({column: date for column, date in ends.items() if column.startswith("Interest [")})
     if at_face:
         parts = [ends.get("Fed_Debt")] + ([ends.get("State_Local_Debt")] if state_local_debt_known else [])
@@ -635,7 +636,7 @@ def fetch_us_macro(
                     data[component_column("debt", "p")], data[component_column("debt", "m")] = parts
 
     interest_levels = [component_column("interest", letter) for letter in COMPONENT_LETTERS]
-    for column in [US_MARKET_DEBT_COLUMN, GDP_COLUMN, US_INTEREST_COLUMN, *interest_levels, *PAYMENTS_COLUMNS]:
+    for column in [US_MARKET_DEBT_COLUMN, GDP_COLUMN, US_INTEREST_COLUMN, *interest_levels, *PAYMENTS_COLUMNS, *REVENUE_COLUMNS]:
         if column in data:
             data[column] = held(column, macro_column_kind(column))
 

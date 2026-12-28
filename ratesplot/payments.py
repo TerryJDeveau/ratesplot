@@ -501,7 +501,7 @@ TRADE_STEERED_NATIONS = ("us", "cdn", "uk")
 def _trade_steers(key: str, config: PlotConfig) -> bool:
     """Whether nation ``key``'s trade steers its current account's projection in a chart of ``config`` (``trade_for_projection``)."""
     return bool(
-        key in TRADE_STEERED_NATIONS and config.payments and config.payments_items[0] == "current"
+        key in TRADE_STEERED_NATIONS and config.draws_payments and config.payments_items[0] == "current"
         and config.projections and config.quotes_can_reach
     )
 
@@ -516,7 +516,7 @@ def us_payments_series(config: PlotConfig) -> list[tuple[str, bool]]:
     monthly trade that follows trade's quarters too, baked since 9.48. The BPM5
     series, stopped, are their bake alone.
     """
-    if not config.payments:
+    if not config.draws_payments:
         return []
     items = dict.fromkeys([config.payments_items[0], *(["trade"] if _trade_steers("us", config) else [])])
     return [(series_id, True) for item in items
