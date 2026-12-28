@@ -174,6 +174,7 @@ from .config import (
     EUROPEAN_UNION_MEMBERS,
     COMMODITY_KEYS,
     COMMODITY_NAMES,
+    COMMODITY_SHORT_NAMES,
     COMMODITY_UNITS,
     NO,
     ES,
@@ -1203,7 +1204,7 @@ def _fx_title(drawn: list[_Drawn], reference: str, ttm: bool, adjusted: bool = F
     if adjusted:
         against = f"{against}, Inflation Adjusted" if reference in COMMODITY_NAMES else f"Inflation Adjusted {against}"
     phrase = against + (", TTM % Change" if ttm else "")
-    currencies = [COMMODITY_NAMES.get(curve.nation.currency, curve.nation.currency) for curve in drawn]
+    currencies = [COMMODITY_SHORT_NAMES.get(curve.nation.currency, curve.nation.currency) for curve in drawn]
     if not currencies:
         return f"{phrase}: no other currency ticked has a rate"
     named = currencies[0] if len(currencies) == 1 else f"{', '.join(currencies[:-1])} & {currencies[-1]}"

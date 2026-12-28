@@ -1,10 +1,10 @@
 # Oil, gasoline, diesel and natural gas
 
-The daily price of five sources of energy, each in the unit it is quoted in: WTI and Brent crude oil by the barrel (bbl, 42 U.S. gallons), gasoline and diesel at New York Harbor by the U.S. gallon (gal, 3.785 litres), and natural gas at the Henry Hub by the million British thermal units (MMBtu). Their boxes are in the block Commodities, after the [four metals'](?help=gold-and-silver), and work as theirs do: each ticked gives a tab and a chart of its own, with or without a nation ticked, whether or not [Exchange rates](?help=exchange-rates) is ticked under Curve selection. Seven more, by the month alone, natural gas in Europe and Japan among them: [Copper, grains, soybeans, and gas in Europe and Japan](?help=monthly-prices).
+The daily price of five sources of energy, each in the unit it is quoted in: WTI and Brent crude oil by the barrel (bbl, 42 U.S. gallons), gasoline and diesel at New York Harbor by the U.S. gallon (gal, 3.785 litres), and natural gas at the Henry Hub by the million British thermal units (MMBtu). Their boxes are in the block Commodities, after the [metals'](?help=gold-and-silver), and work as theirs do: each ticked gives a tab and a chart of its own, with or without a nation ticked, whether or not [Exchange rates](?help=exchange-rates) is ticked under Curve selection. Seven more, by the month alone, natural gas in Europe and Japan among them, stand beside them there: [Copper, grains, soybeans, and gas in Europe and Japan](?help=monthly-prices).
 
 ## The chart
 
-One line for each currency of the nations ticked, "CAD per bbl WTI"; with none, the price in U.S. dollars. With Also treat as currency ticked (it is unticked at first), one line more for each other commodity ticked, "gal NYH Gasoline per bbl WTI": how many gallons of gasoline a barrel of oil buys. The master currency, the axis limits, the Compare tab and Inflation adjusted act on these charts as on gold's and silver's: [Gold and silver](?help=gold-and-silver).
+One line for each currency of the nations ticked, "CAD per bbl WTI"; with none, the price in U.S. dollars. With Also treat as currency ticked (it is unticked at first), one line more for each other commodity ticked, "gal NYH gasoline per bbl WTI": how many gallons of gasoline a barrel of oil buys. The master currency, the axis limits, the Compare tab and Inflation adjusted act on these charts as on gold's and silver's: [Gold and silver](?help=gold-and-silver).
 
 A line ends at the last day published, a few days before today. No price of the moment is added, unlike the metals': the quotes to be had are of futures, contracts to deliver next month, which on 2026-12-24 stood from 7 % under to 27 % over the last spot price.
 
@@ -12,11 +12,20 @@ A line ends at the last day published, a few days before today. No price of the 
 
 The spot prices of the [U.S. Energy Information Administration](https://www.eia.gov/dnav/pet/pet_pri_spt_s1_d.htm) (EIA), as FRED carries them, in U.S. dollars, and into other currencies at the [exchange rates](?help=exchange-rates) of the same day.
 
-- **WTI:** West Texas Intermediate crude oil at Cushing, Oklahoma, from 1986-01-02 ([DCOILWTICO](https://fred.stlouisfed.org/series/DCOILWTICO)).
-- **Brent:** the North Sea's crude oil, from 1987-05-20 ([DCOILBRENTEU](https://fred.stlouisfed.org/series/DCOILBRENTEU)).
-- **NYH Gasoline:** conventional regular gasoline at New York Harbor, wholesale and before taxes, from 1986-06-02 ([DGASNYH](https://fred.stlouisfed.org/series/DGASNYH)).
-- **NYH Diesel:** ultra-low-sulphur No. 2 diesel at New York Harbor, the same way, from 2006-06-14 ([DDFUELNYH](https://fred.stlouisfed.org/series/DDFUELNYH)).
-- **Henry Hub Gas:** natural gas at the Henry Hub in Louisiana, from 1997-01-07 ([DHHNGSP](https://fred.stlouisfed.org/series/DHHNGSP)).
+- **WTI crude oil:** West Texas Intermediate at Cushing, Oklahoma, from 1986-01-02 ([DCOILWTICO](https://fred.stlouisfed.org/series/DCOILWTICO)); before that, see below.
+- **Brent crude oil:** the North Sea's, from 1987-05-20 ([DCOILBRENTEU](https://fred.stlouisfed.org/series/DCOILBRENTEU)).
+- **NYH gasoline:** conventional regular gasoline at New York Harbor, wholesale and before taxes, from 1986-06-02 ([DGASNYH](https://fred.stlouisfed.org/series/DGASNYH)).
+- **NYH diesel:** ultra-low-sulphur No. 2 diesel at New York Harbor, the same way, from 2006-06-14 ([DDFUELNYH](https://fred.stlouisfed.org/series/DDFUELNYH)).
+- **Henry Hub NG:** natural gas at the Henry Hub in Louisiana, from 1997-01-07 ([DHHNGSP](https://fred.stlouisfed.org/series/DHHNGSP)); before that, see below.
+
+## Before the daily spot prices
+
+Two of the five go further back. Each month's average is dated by the month's first day and, in another currency, set against that currency's average of the same month.
+
+- **WTI crude oil, 1946 to 1983-03:** the average of each month, as FRED has it ([WTISPLC](https://fred.stlouisfed.org/series/WTISPLC)). To 1973 these are posted prices, which seldom moved; U.S. oil prices were controlled until 1981.
+- **WTI crude oil, 1983-04-04 to 1985-12-31:** by the day, the price of the New York Mercantile Exchange's contract for delivery in the nearest month, as the EIA published it. Its monthly averages are within 0.2 % of the spot price's, the median.
+- **Henry Hub NG, 1989 to 1996:** the average of each month, from the [World Bank's commodity prices](https://www.worldbank.org/en/research/commodity-markets) ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)).
+- **Henry Hub NG, 1960 to 1988:** another price, the average U.S. wellhead price, what producers were paid across the country, from the same World Bank series. The Henry Hub had no published price then. The chart's title, or the line's name on another chart, says "U.S. Wellhead Price before 1989". It is in dollars per thousand cubic feet, about 1.03 million Btu, and drawn as the World Bank gives it. Federal rules held it down for most of those years.
 
 ⚠ **WTI below zero.** On 2020-04-20 WTI's price was -36.98 dollars: with storage full, holders of oil due the next day paid to be rid of it. A log axis shows nothing at or below zero, so that day is left out of the line, and the message log says so.
 
