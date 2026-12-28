@@ -291,6 +291,7 @@ from .plotting import (
     named_for_wellhead,
     note_prices,
     reference_words,
+    wellhead_drawn,
 )
 from .plotting import build_figure as build_nation_figure
 # The nations' charts' own helpers, shared rather than copied: how a rate's end
@@ -680,7 +681,7 @@ def draw_compare(ax_yield: Axes, config: PlotConfig) -> None:
     # nation their reference alone, drawn neither flat nor against.
     fx_reference = compared_fx_reference(config) if kind == "fx" else None
     if fx_reference is not None:
-        drawn, extra_axis = _draw_fx(ax_yield if ttm else ax_macro, config, solo, fx_reference, ttm)
+        drawn, extra_axis, wellhead = _draw_fx(ax_yield if ttm else ax_macro, config, solo, fx_reference, ttm)
         base_key = None
     ticked = [] if fx_reference is not None else [
         country for country in COUNTRIES if country.key not in COMMODITY_KEYS and getattr(config, country.show_field) and country.key != base_key]
@@ -824,7 +825,7 @@ def draw_compare(ax_yield: Axes, config: PlotConfig) -> None:
     if fx_reference is not None:
         # One commodity in the other has no prices to be adjusted by (54.54).
         adjusted = measure == REAL_FX_MEASURE and (not drawn or fx_reference not in COMMODITY_NAMES or any(not curve.nation.commodity for curve in drawn))
-        title = short_title = named_for_wellhead(_fx_title(drawn, fx_reference, ttm, adjusted), fx_reference, config)
+        title = short_title = _fx_title(drawn, fx_reference, ttm, adjusted) + (f" ({wellhead})" if wellhead else "")
     else:
         title, short_title = _titles(drawn, measure, measured, drawn[0].nation if base_key else None,
                                      (points or balance_format is not None) if ttm else None, shares)
@@ -1099,7 +1100,7 @@ def _fx_currencies(config: PlotConfig, reference: str) -> dict[str, Nation]:
     return found
 
 
-def _draw_fx(ax: Axes, config: PlotConfig, own: PlotConfig, reference: str, ttm: bool) -> tuple[list[_Drawn], ExtraAxis | None]:
+def _draw_fx(ax: Axes, config: PlotConfig, own: PlotConfig, reference: str, ttm: bool) -> tuple[list[_Drawn], ExtraAxis | None, str]:
     """The exchange rates compared (batch 54.1): a curve for each currency ticked but the reference, on ``ax``; with the axis they share.
 
     Terry, 2026-12-15: "Add ‘Exchange Rates’ to the ‘Compare Nations’ tab and
@@ -1125,6 +1126,9 @@ def _draw_fx(ax: Axes, config: PlotConfig, own: PlotConfig, reference: str, ttm:
     currencies first (``real_fx.adjusted_for_inflation``), and named so; the
     month whose prices it is at goes unsaid, since at 100 on its first date,
     or as a change, a line is the same at any month's.
+
+    Third, what the title says of the reference where that is the Henry Hub's
+    gas and a line drawn holds its wellhead price (56.5, ``plotting.wellhead_drawn``).
     """
     rates: dict[str, tuple[Nation, pd.Series]] = {}
     currencies = _fx_currencies(config, reference)
@@ -1157,11 +1161,13 @@ def _draw_fx(ax: Axes, config: PlotConfig, own: PlotConfig, reference: str, ttm:
         axis_label = axis_label.replace(FX_TITLE_MANY, f"Price of {COMMODITY_UNITS[reference].article} {reference_words(reference)}")
     drawn: list[_Drawn] = []
     axis: ExtraAxis | None = None
+    wellhead = ""
     for other, (nation, values) in rates.items():
         label = unit = rate_label(other, reference)
         if other in adjusted:
             label = FX_REAL_LABEL_REBASED.format(rate=label)
-        label = named_for_wellhead(label, other, own)
+        label = named_for_wellhead(label, (other,), values, own)
+        said = wellhead_drawn(values, own) if reference == "HHG" else ""  # by its title, for every line
         if not ttm:
             first = firsts[other] if firsts[other] is not None else values.index[0]
             values = values / float(values.loc[first]) * 100.0
@@ -1189,12 +1195,13 @@ def _draw_fx(ax: Axes, config: PlotConfig, own: PlotConfig, reference: str, ttm:
         if line is None:
             print(f"  Note: {label} has no rate in the window; it is left off the comparison.")
             continue
+        wellhead = wellhead or said
         if axis is None:
             axis = ExtraAxis(ax, axis_label, format_index_tick, COMPARED_FX_MIN_PAD_DECADES)
         # Its lines kept, as ``draw_compare`` keeps a nation's: ``_ttm_change`` reads them there.
         drawn.append(_Drawn(nation, [line], [(line, extra.value_format)], own, fitted=[(line, label)], frame=frame,
                             artists=_artists(ax) - before))
-    return drawn, axis
+    return drawn, axis, wellhead
 
 
 def _fx_title(drawn: list[_Drawn], reference: str, ttm: bool, adjusted: bool = False) -> str:

@@ -97,7 +97,7 @@ Government Debt Management Agency, ÁKK), `ratesplot/data/mnb/` (the Magyar Nemz
 Romania; its yields the midpoints, worked out by the program, of the bid and the ask of its and LSEG's fixing), each source named, as the
 `LICENCE.txt` in each says, and read by the daily job alone,
 `ratesplot/data/frankfurter/` (Frankfurter, gold, silver, platinum and palladium), `ratesplot/data/worldbank/` (the World Bank's
-commodity prices, CC BY 4.0: theirs, and the monthly ones of the other commodities, which no drawing asks for), `ratesplot/data/usgs/` (the U.S. Geological Survey, old silver; no longer changes),
+commodity prices, CC BY 4.0: theirs, and the monthly ones of the other commodities, which no drawing asks for), `ratesplot/data/usgs/` (the U.S. Geological Survey, old silver; no longer changes), `ratesplot/data/oil/` (WTI and U.S. gas before their daily prices, from FRED and the U.S. Energy Information Administration; no longer changes),
 one file per series): of each, a drawing asks the source only for the last
 two months, or the last 24 for a series that may be revised (the Bank of England's quoted mortgage
 rates, the Bank of Canada's brokers' variable rate, FRED's GDP, debt, interest, population and

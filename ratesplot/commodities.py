@@ -110,9 +110,9 @@ def months_drawn(code: str) -> tuple[pd.Timestamp, pd.Timestamp]:
     return (GAS_MONTHS_FROM, DAILY_FROM[code] - pd.Timedelta(days=1)) if code == "HHG" else metal_months_drawn(code)
 
 
-def wellhead_words(start: pd.Timestamp, end: pd.Timestamp) -> str:
-    """What a chart from ``start`` to ``end`` says of the Henry Hub's line where it is the U.S. wellhead price (56.5): "U.S. Wellhead Price before 1989", without the year where the chart ends before it; "" where it is not."""
-    if start >= HENRY_HUB_FROM:
+def wellhead_words(first: pd.Timestamp, end: pd.Timestamp) -> str:
+    """What a chart that ends at ``end`` says of the gas's prices, the first it uses ``first``'s, where they are the U.S. wellhead price (56.5): "U.S. Wellhead Price before 1989", without the year where the chart ends before it; "" where they are not."""
+    if first >= HENRY_HUB_FROM:
         return ""
     return "U.S. Wellhead Price" + (f" before {HENRY_HUB_FROM:%Y}" if end >= HENRY_HUB_FROM else "")
 

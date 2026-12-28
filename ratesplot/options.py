@@ -572,7 +572,7 @@ def commodity_word(nation: Nation) -> str:
 
 
 def parse_commodities(spec: str) -> tuple[str, ...]:
-    """Parse ``--commodities:LIST`` (56.1): commodities by name (gold, silver, platinum, palladium, wti, brent, gasoline, diesel, henryhub, copper, wheat, rice, soybeans, maize, europegas, japanlng; corn is maize) or code (xau, xag, xpt, xpd, wti, brt, gsl, dsl, hhg, cpr, wht, ric, soy, maz, eug, lng), to their keys in ``NATIONS`` order."""
+    """Parse ``--commodities:LIST`` (56.1): commodities by name (gold, silver, platinum, palladium, copper, wti, brent, gasoline, diesel, henryhub, europegas, japanlng, wheat, rice, soybeans, maize; corn is maize) or code (xau, xag, xpt, xpd, cpr, wti, brt, gsl, dsl, hhg, eug, lng, wht, ric, soy, maz), to their keys in ``NATIONS`` order."""
     names = [item.strip().lower() for item in spec.split(",") if item.strip()]
     listed = ", ".join(commodity_word(nation) for nation in COMMODITIES)
     if not names:
@@ -1624,7 +1624,7 @@ OPTIONS: tuple[Option, ...] = (
     # alone. --nations takes their codes too, as it did before 11.0. At least "comm": --com is the comparison's.
     Option(
         "commodities", Kind.VALUE, (), "commodities", "--commodities:LIST / --comm:LIST",
-        "the charts of these commodities, gold,\nsilver, platinum, palladium, wti, brent,\ngasoline, diesel, henryhub, copper, wheat,\nrice, soybeans, maize, europegas or\njapanlng, with those of the nations named:\neach one's price in the nations'\n"
+        "the charts of these commodities, gold,\nsilver, platinum, palladium, copper, wti,\nbrent, gasoline, diesel, henryhub,\neuropegas, japanlng, wheat, rice, soybeans\nor maize, with those of the nations named:\neach one's price in the nations'\n"
         "currencies, else in U.S. dollars, with\n--fx or without; with --treat and\n--compare:fx, a curve on that chart too\n"
         "(--nations:xau,xag names them as well)",
         names=("commodities",), shortest=4, parse=parse_commodities, in_gui=False,
