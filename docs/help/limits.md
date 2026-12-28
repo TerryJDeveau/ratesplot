@@ -15,7 +15,7 @@ With one of the two set, the other end is not fitted to the curves but set at a 
 
 Under [TTM % change](?help=general-options) all four limits are greyed, their values kept: each axis fits the changes drawn on it.
 
-On [gold's and silver's](?help=gold-and-silver) charts Top and Bottom are the price axis's own numbers, `5000` or `5k`: a number alone is itself, not billions, and takes no currency. Max and Min are greyed there, and "All" passes the metals by.
+On [a metal's](?help=gold-and-silver) chart Top and Bottom are the price axis's own numbers, `5000` or `5k`: a number alone is itself, not billions, and takes no currency. Max and Min are greyed there, and "All" passes the metals by.
 
 ## A limit in another currency
 
@@ -193,6 +193,14 @@ Top and Bottom are the numbers of its price's axis, each currency's price of a t
 ### Silver
 
 Top and Bottom are the numbers of its price's axis, each currency's price of a troy ounce, as `50`: `--xag:top:50` (or `--silver:top:50`). They take no currency, and "All" passes them by. Max and Min are greyed: the chart has no yields.
+
+### Platinum
+
+Top and Bottom are the numbers of its price's axis, each currency's price of a troy ounce, as `2000` or `2k`: `--xpt:top:2000` (or `--platinum:top:2000`). They take no currency, and "All" passes them by. Max and Min are greyed: the chart has no yields.
+
+### Palladium
+
+Top and Bottom are the numbers of its price's axis, each currency's price of a troy ounce, as `2000` or `2k`: `--xpd:top:2000` (or `--palladium:top:2000`). They take no currency, and "All" passes them by. Max and Min are greyed: the chart has no yields.
 
 ### WTI
 
