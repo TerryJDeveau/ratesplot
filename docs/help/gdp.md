@@ -1,6 +1,6 @@
 # TTM nominal GDP
 
-Each nation's gross domestic product at current prices, over the trailing twelve months (TTM): at each quarter's end, the GDP of the four quarters to that date. It is drawn on the right axis in the nation's own currency, as a step held until the next quarter, and it is the divisor of [As % of GDP](?help=percent-of-gdp). Under that measure GDP itself isn't drawn; under [Per capita](?help=per-capita) it is drawn per person.
+Each nation's gross domestic product at current prices, over the trailing twelve months (TTM): at each quarter's end, the GDP of the four quarters to that date. It is drawn on the right axis in the nation's own currency, as a step held until the next quarter, and it is the divisor of [As % of GDP](?help=percent-of-gdp). Under that measure GDP itself isn't drawn, nor under [As % of own revenue](?help=own-revenue), being no government's; under [Per capita](?help=per-capita) it is drawn per person.
 
 How the twelve months are added up depends on how each source gives its quarters. Canada's and the U.S.' quarters are seasonally adjusted at annual rates: each is already a year's worth, so the TTM figure is the mean of four. The UK's quarters are seasonally adjusted but not annualised, and Germany's are neither: each is one quarter's GDP, so the TTM figure is the sum of four, over which the seasons cancel.
 
