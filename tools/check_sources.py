@@ -66,6 +66,7 @@ from ratesplot.cli import parse_args  # noqa: E402
 from ratesplot.config import (  # noqa: E402
     COMMODITY_NAMES,
     COMMODITY_UNITS,
+    METAL_CODES,
     CDN_DEBT_COLUMN,
     CDN_MARKET_DEBT_COLUMN,
     CDN_INTEREST_COLUMN,
@@ -998,13 +999,13 @@ def _second_gold(_config: PlotConfig) -> tuple[pd.Timestamp | None, str]:
 
 def _world_bank_metals(_config: PlotConfig) -> tuple[pd.Timestamp | None, str]:
     found = metals.world_bank_download()
-    return _last(found), "; ".join(f"{metals.WORLD_BANK_COLUMNS[metal]} {found[metal].dropna().iloc[-1]:,.2f}" for metal in found)
+    return _last(found), "; ".join(f"{metals.WORLD_BANK_COLUMNS[metal][0]} {found[metal].dropna().iloc[-1]:,.2f}" for metal in found)
 
 
 def _metal_quotes(_config: PlotConfig) -> tuple[pd.Timestamp | None, str]:
     """CNBC's two prices, and gold-api.com's beside them."""
-    first = metal_quotes._cnbc_quotes(tuple(metals.WORLD_BANK_COLUMNS))
-    if set(first) != set(metals.WORLD_BANK_COLUMNS):
+    first = metal_quotes._cnbc_quotes(METAL_CODES)
+    if set(first) != set(METAL_CODES):
         raise ValueError(f"unusable quotes: CNBC gave only {sorted(first)}")
     second = {metal: metal_quotes._gold_api_quote(metal) for metal in first}
     said = "; ".join(f"{metal} {first[metal].price:,.2f}, gold-api.com's {second[metal].price:,.2f}" for metal in first)
@@ -2604,9 +2605,9 @@ CHECKS: tuple[Check, ...] = (
     *_no_checks(),
     # Gold and silver (54.13, ``metals``): each day's and its second source, each month's, the prices of the moment.
     *(Check(f"frankfurter_{metal.lower()}", f"Frankfurter {metal}, dollars per troy ounce (daily)", DAILY,
-            partial(_metal_days, metal)) for metal in metals.WORLD_BANK_COLUMNS),
+            partial(_metal_days, metal)) for metal in METAL_CODES),
     Check("nbp_gold", "Poland's central bank, gold in dollars per troy ounce (daily; gold's second source)", DAILY, _second_gold),
-    Check("worldbank_metals", "World Bank Pink Sheet, gold and silver (monthly)", MONTHLY, _world_bank_metals),
+    Check("worldbank_metals", "World Bank Pink Sheet, gold, silver and seven other commodities (monthly)", MONTHLY, _world_bank_metals),
     Check("cnbc_metals", "CNBC quote feed, gold and silver (unofficial), and gold-api.com's", QUOTES, _metal_quotes),
     # The EIA's energy prices (56.2, ``commodities``), as drawn.
     *(Check(f"fred_{code.lower()}", f"FRED {series}, {COMMODITY_NAMES[code]}, dollars per {COMMODITY_UNITS[code].box} (daily; the EIA's)", WEEKLY_NEXT_DAY,

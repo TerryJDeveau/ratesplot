@@ -767,7 +767,7 @@ CASES: list[list[str]] = [
     # 56.1 (11.0): the commodities by name and by code, alone and with nations; drawn without --fx; what is no commodity, or none;
     # their names as options of their own refused; "Also treat as currency" off, by its shortest spelling and not by a shorter one.
     ["--commodities:gold"], ["--comm:gold,silver"], ["--comm:xag,XAU"], ["--na:ca", "--comm:gold"], ["--C", "--comm:silver", "--fx"], ["--na:ca,us,gb", "--comm:gold"],
-    ["--na:ca,xau", "--comm:xag"], ["--com:gold"], ["--comm:wheat"], ["--comm:ca"], ["--comm:"], ["--commodities"], ["--no-comm:gold"], ["--gold"], ["--silver"], ["--xau"],
+    ["--na:ca,xau", "--comm:xag"], ["--com:gold"], ["--comm:barley"], ["--comm:ca"], ["--comm:"], ["--commodities"], ["--no-comm:gold"], ["--gold"], ["--silver"], ["--xau"],
     ["--no-treat-as-currency"], ["--comm:gold,silver", "--no-tre"], ["--comm:gold,silver", "--treat"], ["--no-tr"], ["--treat:gold"], ["--na:ca,us", "--comm:gold,silver", "--fx", "--no-treat"],
     ["--na:ca,us", "--comm:gold,silver", "--com:fx", "--no-treat"], ["--na:ca,us", "--comm:gold", "--com:fx", "--base:gold", "--no-treat"], ["--na:ca,us", "--comm:gold", "--debt", "--master:gold", "--no-treat"],
     ["--comm:gold", "--xau:top:5000", "--reg:2"], ["--comm:gold", "--no-yield"], ["--comm:gold", "--com:debt"],
@@ -777,6 +777,10 @@ CASES: list[list[str]] = [
     ["--na:ca", "--comm:brent", "--debt", "--master:brent"], ["--comm:brent", "--brent:top:200", "--brt:bottom:10"], ["--comm:gasoline", "--gsl:max:5"], ["--na:ca,wti"],
     ["--comm:wti,brent", "--treat"], ["--na:ca,us", "--comm:gold,wti", "--com:fx", "--treat-as-currency"],
     ["--comm:oil"], ["--comm:wti,ca"], ["--wti"], ["--brent"], ["--gasoline"], ["--diesel"], ["--henryhub"], ["--master:oil", "--debt"], ["--base:oil"],
+    # 56.2 (b): the monthly prices, the same.
+    ["--comm:wheat"], ["--comm:japanlng,europegas,maize,soybeans,rice,WHEAT,copper"], ["--comm:cpr,wht,ric,soy,maz,eug,lng"], ["--comm:corn"], ["--na:ca,us", "--comm:copper", "--fx", "--reg:2"],
+    ["--na:ca,us", "--com:fx", "--base:wheat"], ["--na:ca", "--comm:soybeans", "--debt", "--master:soy"], ["--comm:wheat", "--wheat:top:500", "--wht:bottom:100"], ["--comm:rice", "--ric:max:5"],
+    ["--na:ca,cpr"], ["--comm:gas"], ["--comm:lng,ca"], ["--copper"], ["--wheat"], ["--rice"], ["--soybeans"], ["--maize"], ["--corn"], ["--europegas"], ["--japanlng"], ["--master:gas", "--debt"],
 ]
 
 

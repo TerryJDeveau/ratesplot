@@ -3134,7 +3134,8 @@ def check_batch30(check: Check) -> None:
             "br": "Use BRL as the master currency", "ch": "Use CHF as the master currency", "se": "Use SEK as the master currency", "nz": "Use NZD as the master currency", "is": "Use ISK as the master currency",
             "pl": "Use PLN as the master currency", "cz": "Use CZK as the master currency", "hu": "Use HUF as the master currency", "ro": "Use RON as the master currency", "eu": "Use EUR as the master currency",
             "xau": "Use Gold as the master currency", "xag": "Use Silver as the master currency",
-            "wti": "Use WTI as the master currency", "brt": "Use Brent as the master currency", "gsl": "Use NYH Gasoline as the master currency", "dsl": "Use NYH Diesel as the master currency", "hhg": "Use Henry Hub Gas as the master currency"}, labels)
+            "wti": "Use WTI as the master currency", "brt": "Use Brent as the master currency", "gsl": "Use NYH Gasoline as the master currency", "dsl": "Use NYH Diesel as the master currency", "hhg": "Use Henry Hub Gas as the master currency",
+            "cpr": "Use Copper as the master currency", "wht": "Use Wheat as the master currency", "ric": "Use Rice as the master currency", "soy": "Use Soybeans as the master currency", "maz": "Use Maize as the master currency", "eug": "Use Europe Gas as the master currency", "lng": "Use Japan LNG as the master currency"}, labels)
 
         def title_row(nation) -> list[str]:
             """The panel's title (its labelwidget): each widget's text, left to right, and whether the box and ⓘ are its own."""
@@ -3156,7 +3157,7 @@ def check_batch30(check: Check) -> None:
                               "pt": (False, False), "it": (False, False), "es": (False, False),
                               "nl": (False, False), "jp": (False, False), "au": (False, False), "fi": (False, False),
                               "ie": (False, False), "dk": (False, False), "no": (False, False), "kr": (False, False), "in": (False, False), "cn": (False, False), "mx": (False, False), "za": (False, False), "br": (False, False), "ch": (False, False), "se": (False, False), "nz": (False, False), "is": (False, False), "pl": (False, False), "cz": (False, False), "hu": (False, False), "ro": (False, False), "eu": (False, False),
-                              "xau": (False, False), "xag": (False, False), **dict.fromkeys(("wti", "brt", "gsl", "dsl", "hhg"), (False, False))}, ticks())
+                              "xau": (False, False), "xag": (False, False), **dict.fromkeys(("wti", "brt", "gsl", "dsl", "hhg", "cpr", "wht", "ric", "soy", "maz", "eug", "lng"), (False, False))}, ticks())
         figure = app.figures["cdn"][0]
         check("the Canadian chart drawn in U.S. dollars, the rate on its axis", figure.axes[1].get_ylabel().startswith("Nominal USD (at ")
               and any(label.get_text().startswith("US$") for label in figure.axes[1].get_yticklabels()), figure.axes[1].get_ylabel())
@@ -3372,7 +3373,8 @@ def check_batch263(check: Check) -> None:
         check("its nations' boxes, the U.S. ticked, greyed while “Base nation” is unticked",
               [widget.cget("text") for widget in editor.widgets] == ["Canada", "United States", "United Kingdom", "Germany", "France", "Portugal", "Italy",
                                                                  "Spain", "Netherlands", "Czechia", "Denmark", "Finland", "Hungary", "Iceland", "Ireland", "Norway", "Poland", "Romania", "Sweden", "Switzerland", "European Union", "Japan", "Australia", "South Korea", "India", "China", "Mexico", "South Africa", "Brazil", "New Zealand",
-                                                                 "Gold (troy oz)", "Silver (troy oz)", "WTI (barrel)", "Brent (barrel)", "NYH Gasoline (U.S. gallon)", "NYH Diesel (U.S. gallon)", "Henry Hub Gas (MMBtu)"]
+                                                                 "Gold (troy oz)", "Silver (troy oz)", "WTI (barrel)", "Brent (barrel)", "NYH Gasoline (U.S. gallon)", "NYH Diesel (U.S. gallon)", "Henry Hub Gas (MMBtu)",
+                                                                 "Copper (tonne)", "Wheat (tonne)", "Rice (tonne)", "Soybeans (tonne)", "Maize (tonne)", "Europe Gas (MMBtu)", "Japan LNG (MMBtu)"]
               and [value for value, variable in editor.boxes.items() if variable.get()] == ["us"]
               and not any(enabled(widget) for widget in editor.widgets))
         w.tick("base", True)
@@ -3380,7 +3382,8 @@ def check_batch263(check: Check) -> None:
         title = app.figures["compare"][0].axes[0].get_title() or " ".join(text.get_text() for text in app.figures["compare"][0].texts)
         greyed = [widget.cget("text") for widget in editor.widgets if not enabled(widget)]
         check("ticked: --base written, the nations' boxes live, the metals' greyed (54.13: the exchange rates' alone), the title naming the U.S.",
-              "--base" in w.command_tokens() and greyed == ["Gold (troy oz)", "Silver (troy oz)", "WTI (barrel)", "Brent (barrel)", "NYH Gasoline (U.S. gallon)", "NYH Diesel (U.S. gallon)", "Henry Hub Gas (MMBtu)"] and "(base: United States)" in title,
+              "--base" in w.command_tokens() and greyed == ["Gold (troy oz)", "Silver (troy oz)", "WTI (barrel)", "Brent (barrel)", "NYH Gasoline (U.S. gallon)", "NYH Diesel (U.S. gallon)", "Henry Hub Gas (MMBtu)",
+                                                                 "Copper (tonne)", "Wheat (tonne)", "Rice (tonne)", "Soybeans (tonne)", "Maize (tonne)", "Europe Gas (MMBtu)", "Japan LNG (MMBtu)"] and "(base: United States)" in title,
               (w.command_tokens(), greyed, title))
         editor.boxes["gb"].set(True)
         editor.box_changed("gb")
@@ -5372,9 +5375,9 @@ def check_commodities(check: Check) -> None:
         w.pump()
         check("the first alone on a nation's", [bool(frame.winfo_manager()) for frame in frames] == [True, True, False, False])
         box = app.flag_boxes["treat-as-currency"]
-        cells = {name: {key: app.flag_boxes[name].master.grid_info()[key] for key in ("row", "column")} for name in ("gold", "silver", "wti", "brent", "gasoline", "diesel", "henryhub", "treat-as-currency")}
+        cells = {name: {key: app.flag_boxes[name].master.grid_info()[key] for key in ("row", "column")} for name in ("gold", "silver", "wti", "brent", "gasoline", "diesel", "henryhub", "copper", "wheat", "rice", "soybeans", "maize", "europegas", "japanlng", "treat-as-currency")}
         last = max(cell["row"] for name, cell in cells.items() if name != "treat-as-currency")
-        check("“Also treat as currency” under the seven commodities, on a row of its own", str(box.cget("text")) == "Also treat as currency" and cells["gold"]["row"] == cells["silver"]["row"] == 0
+        check("“Also treat as currency” under the commodities, on a row of its own", str(box.cget("text")) == "Also treat as currency" and cells["gold"]["row"] == cells["silver"]["row"] == 0
               and cells["treat-as-currency"] == {"row": last + 1, "column": 0}, cells)
         check("unticked, and greyed with no metal ticked, saying why", not app.flag_vars["treat-as-currency"].get() and not enabled(box)
               and app._info_reason("treat-as-currency") == "Greyed because no commodity is ticked.", app._info_reason("treat-as-currency"))
