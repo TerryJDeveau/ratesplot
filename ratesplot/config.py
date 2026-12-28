@@ -468,7 +468,7 @@ FRANKFURTER_URL = "https://api.frankfurter.dev/v2/rates"
 GOLD_API_URL = "https://api.gold-api.com/price/{metal}"
 NBP_GOLD_URL = "https://api.nbp.pl/api/cenyzlota/{span}/"
 NBP_DOLLAR_URL = "https://api.nbp.pl/api/exchangerates/rates/a/usd/{span}/"
-# Platinum's and palladium's second source (56.2 (c)): Russia's central bank, a metal's price (rubles a gram) and its dollar rate, any span.
+# Silver's, platinum's and palladium's second source (56.2 (c)): Russia's central bank, a metal's price (rubles a gram) and its dollar rate, any span.
 BANK_OF_RUSSIA_METALS_URL = "https://www.cbr.ru/scripts/xml_metall.asp"
 BANK_OF_RUSSIA_DOLLAR_URL = "https://www.cbr.ru/scripts/XML_dynamic.asp"
 WORLD_BANK_COMMODITY_PAGE = "https://www.worldbank.org/en/research/commodity-markets"

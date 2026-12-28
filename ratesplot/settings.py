@@ -581,6 +581,7 @@ FIXED: tuple[RuleGroup, ...] = (
             Rule("announced.FED_MOST_DAYS_TO_EFFECT", "The longest one of its decisions waits to take effect", "days"),
             Rule("latest._PLAUSIBLE_CDN_MARKET_DEBT", "Canada's federal market debt", "Canadian dollars", " to "),
             Rule("metals._PLAUSIBLE_MOVE", "A metal's price of the moment, over or under its last daily one", "times"),
+            Rule("metals._MISPRINT_MOVE", "A metal's daily price this far over, or under, both its neighbours' days is a misprint", "times"),
             Rule("mx_data.WRONG_BY", "A Mexican bond's yield off both its neighbours' days by this is a wrong price", "points"),
             Rule("mx_data.OTHERS_STILL", "where another bond moved by less than this", "points"),
             Rule("cn_data.CPI_WRONG_MONTH_ROSE", "China's price index for July 2020, wrong at its source: the published rise on June, drawn in its place", "times"),
