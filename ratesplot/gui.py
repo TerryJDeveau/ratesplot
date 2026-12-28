@@ -144,12 +144,12 @@ from tkinter import filedialog, ttk
 from tkinter import font as tkfont
 
 import pandas as pd
-from PIL import Image, ImageDraw, ImageFont, ImageTk
+from PIL import Image, ImageTk
 
 from matplotlib.figure import Figure
 
 from . import export, hover, http, monitors, redraw, saved_files
-from .config import COMPARE_KEY, EARLIEST_DATE, COMMODITY_KEYS, COMMODITY_WORDS, NATIONS, WEB_PAGE_ADDRESS, Nation, PlotConfig
+from .config import COMPARE_KEY, EARLIEST_DATE, COMMODITY_WORDS, NATIONS, WEB_PAGE_ADDRESS, Nation, PlotConfig
 from .console import this_thread_output_to
 from .export import EXPORT_CHOICES, FORMATS
 from .file_reader import told
@@ -184,8 +184,6 @@ from .frontend import (
     REMEMBER_LABELS,
     REMEMBER_TITLE,
     RESET_HELP,
-    SELECTED_EDGE,
-    SELECTED_GROUND,
     STATE_VERSION,
     TAB_TITLES,
     UNZOOM_HELP,
@@ -293,6 +291,7 @@ from .compare import CHARTS, CompareChart
 from .compare import build_chart as build_figure
 from .plotting import Country, resolve_start
 from .refresh import Ticker, forget_old_downloads
+from .tab_rows import TabRows
 from .version import version_text
 from .wait import OTHERS_COLOUR, WAIT_COLOUR, Figures, Wait
 
@@ -330,23 +329,6 @@ _HINT_FOREGROUND = "#8c8c8c"
 _INFO_FOREGROUND = "#1a5fb4"
 _INFO_WRAP_PX = 420
 _FIELD_BACKGROUND = "SystemWindow" if sys.platform == "win32" else "white"
-# The tab in front on a light blue ground (batch 51.2; Terry's item 5 of 2026-12-01, decision 198: as NG_analysis's),
-# copied from NG_analysis's ``gui._tab_style`` (its TAB_HOVER and its frontend's colours, ``frontend.SELECTED_GROUND``).
-_TAB_HOVER = "#e5f3ff"  # a tab under the pointer, lighter than the one in front
-_TAB_STYLE = "Chart.TNotebook"
-# The tabs' captions (batch 14.3, decision 211): ttk squeezes each tab where they ask for more than the notebook's
-# width, cutting every caption's end off. Thirteen nations and the comparison ask 1,005 px of the 960 a window 1,728
-# wide leaves them; so the names' room at each side narrows, and where that isn't enough the nations' codes stand for
-# their names, their room narrowed too where it must be, as far as it takes: of the 724 px a window 1,500 wide leaves them,
-# thirty codes ask 711 with the narrow room, gold's and silver's with them 717 with a pixel, and the comparison too 716
-# with none (``_tab_captions``; 2026-12-27). ⚠ With every box ticked, the energy prices' too (56.2), the codes ask 798 with
-# none, 861 with the comparison: whole from a window 1,574 px wide, or 1,637, and squeezed by ttk in a narrower one; the names
-# from 3,151 px, or 3,218 (2026-12-28). In pixels: the room at a caption's side, as ever and narrowed; a tab's two edges;
-# the row's own margin (both measured, 2026-12-10).
-_TAB_PADDING_PX = 6
-_TAB_NARROW_PADDING_PX = 2
-_TAB_EDGES_PX = 2
-_TABS_MARGIN_PX = 8
 _GEOMETRY_PATTERN = re.compile(r"^(\d+)x(\d+)\+(-?\d+)\+(-?\d+)$")
 # A remembered window is put back where it was if this much of its title bar
 # (the band this tall below its top edge) is on a monitor: enough to grab
@@ -1147,59 +1129,20 @@ def _block_overhead(frame: ttk.Frame) -> int:
     return _overheads[kind]
 
 
-def _tab_style(style: ttk.Style, background: str | None) -> None:
-    """The charts' tabs (``_TAB_STYLE``, batch 51.2): the one in front on ``SELECTED_GROUND`` edged in ``SELECTED_EDGE``, the others on the window's own ground.
-
-    NG_analysis's ``gui._tab_style``, copied (Terry, 2026-12-01, decision 198): the tab is the default theme's element,
-    since the vista theme's is an image that takes no colour; made once for each Tk.
-    ttk gives a tab 24 px at the least, more than a code of two narrow letters
-    with little room beside it (``_tab_captions``) asks, 44 px over thirty: no least here.
-    """
-    try:
-        style.element_create("Chart.Notebook.tab", "from", "default")
-    except tk.TclError:  # made already, for an earlier window of this Tk
-        pass
-    style.layout(f"{_TAB_STYLE}.Tab", [("Chart.Notebook.tab", {"sticky": "nswe", "children": [
-        ("Notebook.padding", {"side": "top", "sticky": "nswe", "children": [("Notebook.label", {"side": "top", "sticky": ""})]})]})])
-    ground = background or "#f0f0f0"
-    style.configure(_TAB_STYLE, mintabwidth=1)
-    style.configure(f"{_TAB_STYLE}.Tab", padding=(_TAB_PADDING_PX, 2), borderwidth=1, background=ground, bordercolor="#d9d9d9", lightcolor=ground,
-                    darkcolor="#d9d9d9", focuscolor=ground)
-    style.map(f"{_TAB_STYLE}.Tab", background=[("selected", SELECTED_GROUND), ("active", _TAB_HOVER)],
-              bordercolor=[("selected", SELECTED_EDGE)], lightcolor=[("selected", SELECTED_GROUND)],
-              darkcolor=[("selected", SELECTED_EDGE)], expand=[("selected", (1, 1, 1, 0))])
-
-
 # Gold's and silver's names in italics in the window (decision 243; Terry, 2026-12-22: "in the app text labels and control
 # labels"): the styles of a tick box and of a word beside one (``_italic_styles``). ttk gives a widget one font, so a
-# caption of both kinds is several widgets (``_MixedCheck``), and a tab's is a picture of the word (``_italic_caption``).
+# caption of both kinds is several widgets (``_MixedCheck``); a tab's is its own label's (``tab_rows``).
 _ITALIC_CHECK_STYLE = "Italic.TCheckbutton"
 _ITALIC_LABEL_STYLE = "Italic.TLabel"
-_ITALIC_FONT_FILE = "segoeuii.ttf"  # Segoe UI Italic, Windows' own, as the window's font is Segoe UI
 
 
-def _italic_styles(style: ttk.Style) -> None:
-    """Make the italic styles, in the window's own font."""
+def _italic_styles(style: ttk.Style) -> tkfont.Font:
+    """Make the italic styles, in the window's own font, and return their font, for the window to keep: Tk forgets a named font no Python object holds."""
     font = tkfont.nametofont("TkDefaultFont").copy()
     font.configure(slant="italic")
-    style._ratesplot_italic = font  # kept: Tk forgets a named font no Python object holds
     for name in (_ITALIC_CHECK_STYLE, _ITALIC_LABEL_STYLE):
         style.configure(name, font=font)
-
-
-def _italic_caption(root: tk.Misc, text: str) -> ImageTk.PhotoImage | None:
-    """``text`` in the tabs' font, italic, as a picture on a clear ground (a tab's caption has no style of its own); None where the font's file is not found."""
-    font = tkfont.nametofont("TkDefaultFont")
-    size = font.actual("size")
-    pixels = -size if size < 0 else round(size * root.winfo_fpixels("1i") / 72)
-    try:
-        drawn = ImageFont.truetype(_ITALIC_FONT_FILE, pixels)
-    except OSError:
-        return None
-    width, height = round(drawn.getlength(text)) + 2, font.metrics("linespace")
-    image = Image.new("RGBA", (width, height), (255, 255, 255, 0))
-    ImageDraw.Draw(image).text((1, font.metrics("ascent")), text, font=drawn, fill="black", anchor="ls")
-    return ImageTk.PhotoImage(image, master=root)
+    return font
 
 
 class _MixedCheck(ttk.Frame):
@@ -1249,24 +1192,6 @@ def _tick_box(parent: tk.Misc, text: str, variable: tk.BooleanVar, command: Call
     if re.search(rf"\b({COMMODITY_WORDS})\b", text):
         return _MixedCheck(parent, _caption_parts(text), variable, command)
     return ttk.Checkbutton(parent, text=text, variable=variable, command=command)
-
-
-def _tab_captions(keys: list[str], width: int, measure: Callable[[str], int]) -> tuple[dict[str, str], int]:
-    """The captions of the charts' tabs shown (``keys``), each whole within ``width`` px, and the room at their sides.
-
-    Each nation's name, with the tabs' usual room or a narrower one; where
-    neither fits, its code as --nations: takes it ("GB"), with the same choice
-    of room, then less of it a pixel at a time, down to a tab's edges alone.
-    ``measure``: a text's width in the tabs' font.
-    """
-    names = {key: TAB_TITLES.get(key, key) for key in keys}
-    codes = names | {nation.key: nation.codes[0].upper() for nation in NATIONS if nation.key in names}
-    room = (_TAB_PADDING_PX, _TAB_NARROW_PADDING_PX)
-    for captions, paddings in ((names, room), (codes, (*room, *range(_TAB_NARROW_PADDING_PX - 1, -1, -1)))):
-        for padding in paddings:
-            if _TABS_MARGIN_PX + sum(measure(caption) + 2 * padding + _TAB_EDGES_PX for caption in captions.values()) <= width:
-                return captions, padding
-    return codes, 0
 
 
 def _tooltip_text(option: Option, key: str | None = None) -> str:
@@ -1621,18 +1546,15 @@ class RatesPlotApp:
             block.bind("<Configure>", lambda _event: self._fit_column(), add="+")
 
         charts = ttk.Frame(self.paned, padding=(2, 8, 8, 8))
-        charts.rowconfigure(0, weight=1)
+        charts.rowconfigure(1, weight=1)
         charts.columnconfigure(0, weight=1)
-        # The tab in front on NG_analysis's light blue (batch 51.2, ``_tab_style``).
-        style = ttk.Style(self.root)
-        _tab_style(style, style.lookup("TFrame", "background") or None)
-        self._italic_captions: dict[str, ImageTk.PhotoImage | None] = {}  # a commodity's tab's picture, by its caption
-        self.notebook = ttk.Notebook(charts, style=_TAB_STYLE)
-        self.notebook.grid(row=0, column=0, sticky="nsew")
-        self._tab_padding = _TAB_PADDING_PX
+        # The notebook holds the charts' pages; its tabs are drawn above it, in as many rows as they need (56.4).
+        self.tab_rows = TabRows(charts, self._italic_font)
+        self.tab_rows.grid(row=0, column=0, sticky="ew")
+        self.notebook = self.tab_rows.notebook
+        self.notebook.grid(row=1, column=0, sticky="nsew")
         for country in CHARTS:
             self._build_tab(country)
-        self.notebook.bind("<Configure>", lambda _event: self._fit_tabs(), add="+")
         # The column's blocks follow the tab in front (batch 26.2), from the first.
         self.notebook.bind("<<NotebookTabChanged>>", self._show_blocks, add="+")
         self._show_blocks()
@@ -1766,7 +1688,7 @@ class RatesPlotApp:
         style.configure("Error.TLabel", foreground=_ERROR_FOREGROUND)
         style.configure("Error.TEntry", foreground=_ERROR_FOREGROUND)
         style.configure("Info.TLabel", foreground=_INFO_FOREGROUND)
-        _italic_styles(style)
+        self._italic_font = _italic_styles(style)
 
         self.flows: list[tuple[str, _Flow]] = []
         # Each block's frame by its key, in order: those shown follow the tab in front (``_show_blocks``, batch 26.2).
@@ -2361,36 +2283,10 @@ class RatesPlotApp:
         nation = next((nation for nation in NATIONS if nation.key == key), None)
         if nation is not None:  # the comparison chart (batch 26) has no panel: no nation's own choices reach it
             self._build_nation_panel(tab, nation)
-        self.notebook.add(tab, text=TAB_TITLES.get(country.key, country.key))
+        self.tab_rows.add(key, tab, TAB_TITLES.get(key, key))
         self.tabs[key] = tab
-        if key in COMMODITY_KEYS:
-            self._italicise_tab(key, TAB_TITLES[key])
         self.canvases[key] = canvas
         self.scrollbars[key] = (x_scroll, y_scroll)
-
-    def _italicise_tab(self, key: str, caption: str) -> None:
-        """A commodity's tab captioned by a picture of its name in italics; its text stays under it, shown where no italic font is found."""
-        if caption not in self._italic_captions:
-            self._italic_captions[caption] = _italic_caption(self.root, caption)
-        picture = self._italic_captions[caption]
-        if picture is not None:
-            self.notebook.tab(self.tabs[key], image=picture, compound="image")
-
-    def _fit_tabs(self) -> None:
-        """Caption the tabs shown so that each is whole in the notebook's width (``_tab_captions``): when it changes, and when a chart is added or taken away."""
-        width = self.notebook.winfo_width()
-        if width <= 1:  # not laid out yet: its <Configure> comes
-            return
-        shown = [key for key, tab in self.tabs.items() if str(self.notebook.tab(tab, "state")) != "hidden"]
-        captions, padding = _tab_captions(shown, width, tkfont.nametofont("TkDefaultFont").measure)
-        for key, caption in captions.items():
-            if self.notebook.tab(self.tabs[key], "text") != caption:
-                self.notebook.tab(self.tabs[key], text=caption)
-                if key in COMMODITY_KEYS:
-                    self._italicise_tab(key, caption)
-        if padding != self._tab_padding:
-            self._tab_padding = padding
-            ttk.Style(self.root).configure(f"{_TAB_STYLE}.Tab", padding=(padding, 2))
 
     def _build_nation_panel(self, tab: ttk.Frame, nation: Nation) -> None:
         """The nation's own controls, under its chart (``frontend.NATION_OPTIONS``).
@@ -3016,7 +2912,7 @@ class RatesPlotApp:
             self.notebook.select(self.tabs[key])
         for country in CHARTS:
             self.notebook.tab(self.tabs[country.key], state="normal" if country in countries else "hidden")
-        self._fit_tabs()
+        self.tab_rows.lay_out()
         if key is not None and key != self._current_tab_key():
             self.notebook.select(self.tabs[key])
         work = redraw.plan(config, self._made, self._dates)

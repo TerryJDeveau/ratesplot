@@ -174,6 +174,8 @@ frontend          what the window and the web page share without a GUI toolkit: 
 version           the version as shown and saved, with the commit started from (batch 11.7)
 monitors          a window kept on its monitor (batch 39): the monitors, the corner that
                   suits, the factor that fits; no tkinter (the window is handed in)
+tab_rows          the window's tabs in as many rows as they need (56.4): which tab goes on which
+                  row, and the widget that draws them above the notebook of the charts' pages
 gui               the interactive window (default; --no-gui for plain matplotlib windows)
 web               the web page (Streamlit; streamlit_app.py): the same charts in a browser
 cli               argument parsing (driven by the options table) and main()
@@ -195,7 +197,7 @@ plotting, gui, web, http -> console;
 regression -> {occupancy, http} (http: a drawing left behind stops, 54.39); options -> config -> settings;
 gui -> gui_settings -> settings; web -> web_settings -> settings (batch 55); {plotting, legend, options, cli,
 gui, web} -> export -> {config, version}; {plotting, compare, gui, web} -> hover -> export;
-{plotting, cli, gui, web} -> refresh -> {latest, http, config}; {plotting, gui} -> monitors;
+{plotting, cli, gui, web} -> refresh -> {latest, http, config}; {plotting, gui} -> monitors; gui -> tab_rows -> {frontend, config};
 {cli, gui, web} -> compare -> {plotting and what it imports, land} (batch 26). Data modules never import
 plotting. Nothing imports web or gui, and cli imports gui only when the
 window is opened, so --no-gui and the web page never load tkinter.
