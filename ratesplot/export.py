@@ -12,8 +12,9 @@ and the command line's --save:FILE all come here.
   chart's own dots, a PDF and an SVG the same figure as lines and text, sharp
   at any size.
 * The data (``DATA_FORMATS``, ``chart_data``): the first row the chart's
-  title, the second its subtitle (the dates), then the Reserve Bank of India
-  or China's sources named where their figures are among them, as they ask
+  title, the second its subtitle (the dates), then the Reserve Bank of India,
+  China's sources, the World Bank and others named where their figures are
+  among them, as they ask
   (``_acknowledged``), ending
   with the version that wrote it unless --no-ver (batch 37.2), the third each column's name
   (the date, then each curve as its legend names it), the fourth each
@@ -63,7 +64,8 @@ from .axes import MULTIPLE_SCALE, NOTHING_LEFT, as_plain
 from .br_data import BANKS_GDP_TO
 from .ce_data import AKK_FROM, BNR_YIELDS_FROM, OVERNIGHT_FROM, polonia_named
 from .commodities import MONTHLY_CODES
-from .config import AKK_NAMED, BANXICO_NAMED, BNR_NAMED, BNR_YIELDS_NAMED, BR, BR_BANK_NAMED, BR_BANK_NAMED_ALONE, BR_TREASURY_NAMED, CH, CN, CNB_NAMED, CN_LENDING_RATES, COMMODITY_NAMES, COMPARE_KEY, CZ, HU, IN, IS, MASTER_SYMBOLS, MNB_NAMED, MX, NBP_NAMED, PAYMENTS_BALANCE_LABELS, PAYMENTS_LABELS, PESO_RATE_ON_FRED_FROM, PL, RIKSBANK_NAMED, RO, SE, SNB_NAMED, STATICE_NAMED, US, ZA, ZA_TREASURY_NAMED, PlotConfig, compare_kind, nation_by_key, unit_words, with_compared_units
+from .config import AKK_NAMED, BANXICO_NAMED, BNR_NAMED, BNR_YIELDS_NAMED, BR, BR_BANK_NAMED, BR_BANK_NAMED_ALONE, BR_TREASURY_NAMED, CH, CN, CNB_NAMED, CN_LENDING_RATES, COMMODITY_NAMES, COMPARE_KEY, CZ, HU, IN, IS, MASTER_SYMBOLS, METAL_CODES, MNB_NAMED, MX, NBP_NAMED, PAYMENTS_BALANCE_LABELS, PAYMENTS_LABELS, PESO_RATE_ON_FRED_FROM, PL, RIKSBANK_NAMED, RO, SE, SNB_NAMED, STATICE_NAMED, US, ZA, ZA_TREASURY_NAMED, PlotConfig, compare_kind, nation_by_key, unit_words, with_compared_units
+from .metals import IMF_MONTHS, months_drawn
 from .version import version_text
 from .za_data import PRIME_ABOVE_POLICY, PRIME_WORKED_OUT_FROM, ZA_TREASURY_FROM
 
@@ -448,15 +450,38 @@ _ACKNOWLEDGED = tuple(_Source(*source) for source in (
 
 # An exchange rate's curve that is of the peso ("MXN per USD", "CAD per MXN").
 _PESO_RATE = re.compile(r"\bMXN per |per MXN\b")
-# One that holds a price of the World Bank's by the month ("CAD per tonne Copper", "MMBtu Japan LNG per bbl Brent"; 56.2 (b)), whose licence, CC BY 4.0, asks
-# that it be named.
-_WORLD_BANK_PRICE = re.compile("|".join(rf"\b{re.escape(unit_words(code))}\b" for code in MONTHLY_CODES))
+# One that holds the price of a commodity drawn by the month, in whole ("CAD per tonne Copper", "MMBtu Japan LNG per bbl Brent"; 56.2 (b)) or before its daily
+# prices (gold, silver, platinum, palladium; Terry, 2026-12-28), by its code: the World Bank's, whose licence, CC BY 4.0, asks that it be named, or the IMF's.
+_BY_THE_MONTH = {code: re.compile(rf"\b{re.escape(unit_words(code))}\b") for code in (*METAL_CODES, *MONTHLY_CODES)}
 # One adjusted for inflation, on a nation's chart or the comparison (54.54; ``config.FX_REAL_LABEL``, ``FX_REAL_LABEL_REBASED``),
 # or its change ("..., TTM % change").
 _REAL_RATE = re.compile(r" per .*(?: at \d{4}-\d{2} prices|, inf\. adj\.)")
 
 
-def _acknowledged(curves: Iterable[tuple[str, str]], config: PlotConfig, nation_key: str) -> str:
+def _monthly_prices_named(curves: Iterable[tuple[str, str]], config: PlotConfig, amounts_in: str | None) -> list[str]:
+    """Whose monthly averages of commodities' prices ``curves`` hold: "the World Bank", "the IMF" (palladium's), each once.
+
+    A monthly commodity's are wherever it is drawn; a metal's where the window
+    holds a day its price is a month's average (``metals.months_drawn``), a year
+    earlier where the lines are changes over a year (--ttm). ``amounts_in``, the
+    commodity a chart's amounts are drawn in (the master, "tonne Wheat"): they
+    are worked out from its price on the End, or on each date.
+    """
+    curves, named = list(curves), []
+    for code, pattern in _BY_THE_MONTH.items():
+        priced = any(pattern.search(name) for name, _axis in curves)
+        if not priced and not (code == amounts_in and any(axis == MACRO_AXIS for _name, axis in curves)):
+            continue
+        if code in METAL_CODES:
+            first, last = months_drawn(code)
+            begins = config.start if priced or not config.end_rates else config.end
+            if (begins - pd.DateOffset(years=1) if config.ttm else begins) > last or config.end < first:
+                continue
+        named.append("the IMF" if code in IMF_MONTHS else "the World Bank")
+    return sorted(set(named), reverse=True)
+
+
+def _acknowledged(curves: Iterable[tuple[str, str]], config: PlotConfig, nation_key: str, amounts_in: str | None = None) -> str:
     """The sources of ``_ACKNOWLEDGED`` whose figures ``curves`` (each its name and axis) hold, as a data file's subtitle says it: "with figures of the Reserve Bank of India, as it published them"; on the comparison, those of the nations drawn, the measure being theirs. A nation's own are named together; "" for none."""
     curves = list(curves)
     if nation_key == COMPARE_KEY:
@@ -479,8 +504,7 @@ def _acknowledged(curves: Iterable[tuple[str, str]], config: PlotConfig, nation_
     if (MX.key, BANXICO_NAMED) not in found and any(
             _PESO_RATE.search(name) and (config.start < PESO_RATE_ON_FRED_FROM or _REAL_RATE.search(name)) for name, _axis in curves):
         found.append((MX.key, BANXICO_NAMED))
-    if all(words != "the World Bank" for _key, words in found) and any(_WORLD_BANK_PRICE.search(name) for name, _axis in curves):
-        found.append(("", "the World Bank"))
+    found += [("", words) for words in _monthly_prices_named(curves, config, amounts_in) if all(words != each for _key, each in found)]
     named: dict[str, list[str]] = {}
     for key, words in found:
         named.setdefault(key, []).append(words)
@@ -504,7 +528,7 @@ def title_of(figure: Figure) -> str:
 
 def sources_of(figure: Figure, config: PlotConfig, nation_key: str) -> str:
     """The sources that ask to be named whose figures ``figure`` shows, as ``_acknowledged`` says it, "" for none: a saved picture's (``file_properties``)."""
-    return _acknowledged(_pieces(figure), config.for_nation(nation_key), nation_key)
+    return _acknowledged(_pieces(figure), config.for_nation(nation_key), nation_key, marked_amounts_currency(figure))
 
 
 def chart_data(figure: Figure, config: PlotConfig, nation_key: str) -> ChartData:
@@ -519,7 +543,7 @@ def chart_data(figure: Figure, config: PlotConfig, nation_key: str) -> ChartData
     units = tuple(_unit(axis, figure, config, nation_key) for _name, axis in curves)
     title = title_of(figure)
     subtitle_text = getattr(figure, _SUBTITLE_ATTR, None)
-    subtitle = "; ".join(part for part in (subtitle_text.get_text() if subtitle_text is not None else "", _acknowledged(curves, config, nation_key),
+    subtitle = "; ".join(part for part in (subtitle_text.get_text() if subtitle_text is not None else "", _acknowledged(curves, config, nation_key, marked_amounts_currency(figure)),
                                           _said_worked_out(curves, config, nation_key)) if part)
     rows = tuple(
         tuple(None if np.isnan(column[row]) else float(column[row]) for column in columns) for row in range(len(days))
