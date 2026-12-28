@@ -160,7 +160,6 @@ from .config import (
     METAL_CODES,
     COMMODITY_NAMES,
     COMPARE_COLOURS,
-    FX_REBASED_EACH,
     Nation,
     unit_words,
     SHARES_AXIS_LABEL,
@@ -2163,11 +2162,12 @@ def prepare_commodity(config: PlotConfig, *, key: str) -> tuple[pd.DataFrame, pd
 
 
 def share_curves(wanted: Sequence[tuple[Nation, str]], config: PlotConfig, *, adjusted: bool, by_nation: bool) -> list[tuple[Nation, ExtraCurve]]:
-    """The curves of share-price indexes, each (``config.EQUITIES``) in a currency (batch 57): every one at 100 on its first date in the window, all on one axis.
+    """The curves of share-price indexes, each (``config.EQUITIES``) in a currency (batch 57): every one at 100 on the first date in the window all of them have, on one axis.
 
     An index has no unit and its base year is the OECD's choice, so what a line shows is how many times over the
     price of the shares has changed since the chart begins, for a holder counting in that currency
-    (``equities.in_currency``). The axis names the date where every line's is the same, else "First Date".
+    (``equities.in_currency``). The date is that of the line that begins last, as the price indexes compared have it
+    (``compare._rebased``), so that the lines are read against each other from it on; the axis names it.
     ``adjusted``: over that currency's consumer prices first, and so named; the month whose prices they are goes
     unsaid, a line at 100 on its first date being the same at any. ``by_nation``: each in its nation's colour (the
     comparison, or a chart's one line), else its currency's. The log says what an index leaves out.
@@ -2192,7 +2192,8 @@ def share_curves(wanted: Sequence[tuple[Nation, str]], config: PlotConfig, *, ad
         drawn, real = adjusted_by_own_prices(values, config.end)
     drawn = {key: series for key, series in drawn.items() if not series.empty}
     firsts = {key: _first_in_window(series, config) or series.index[0] for key, series in drawn.items()}
-    base = f"{next(iter(firsts.values())):%Y-%m-%d}" if len(set(firsts.values())) == 1 else FX_REBASED_EACH
+    since = max(firsts.values(), default=None)
+    base = "" if since is None else f"{since:%Y-%m-%d}"
     units = {currency for _key, currency in drawn}
     foreign = len(units) == 1 and any(index.currency not in units for index, _currency in wanted)
     axis_label = SHARES_AXIS_LABEL_IN.format(unit=currency_words(next(iter(units))), base=base) if foreign else SHARES_AXIS_LABEL.format(base=base)
@@ -2208,14 +2209,14 @@ def share_curves(wanted: Sequence[tuple[Nation, str]], config: PlotConfig, *, ad
         warn_series_coverage(config.start, {label: drawn[key].index[0]})
         colour = COMPARE_COLOURS[index.shares_of] if by_nation or len(drawn) == 1 else FX_COLOURS[currency]
         curves.append((index, ExtraCurve(
-            drawn[key] / float(drawn[key].loc[firsts[key]]) * 100.0,
+            drawn[key] / float(drawn[key].asof(since)) * 100.0,
             label=label,
             title=SHARES_TITLE,
             axis_label=axis_label,
             style=SHARES_STYLE | {"color": colour},
             value_format=format_index,
             tick_format=format_index_tick,
-            export_axis=f"{FX_AXIS_PREFIX}index, {firsts[key]:%Y-%m-%d} = 100",
+            export_axis=f"{FX_AXIS_PREFIX}index, {base} = 100",
             kind="shares",
             axis_group="shares",
             currency=currency,

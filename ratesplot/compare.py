@@ -1215,7 +1215,7 @@ def _draw_shares(ax: Axes, config: PlotConfig, own: PlotConfig) -> tuple[list[_D
     """The share prices compared (batch 57): the index of every nation ticked and every index ticked in the block Equities, on ``ax``; with the axis they share, and the one currency they are converted to ("": each in its own).
 
     Converted where a base nation or a master currency is chosen, the base's first, as the exchange rates' reference
-    is. Each at 100 on its first date in the window (``plotting.share_curves``), in its nation's colour; the euro
+    is. Each at 100 on the first date in the window all have (``plotting.share_curves``), in its nation's colour; the euro
     area's where the European Union is ticked. Under --ttm ``own`` begins a year before Start.
     """
     ticked = [index for index in EQUITIES if getattr(config, index.show_field) or getattr(config, nation_by_key(index.shares_of).show_field)]

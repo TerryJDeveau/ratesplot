@@ -1686,7 +1686,7 @@ OPTIONS: tuple[Option, ...] = (
     Option(
         "equities", Kind.VALUE, (), "equities", "--equities:LIST / --eq:LIST",
         "the charts of these nations' share prices,\nby their codes (--equities:ca,us,de), ea\nthe euro area's, with the charts of the\nnations named: the OECD's index by the\n"
-        "month in its own currency and in the\nnations' currencies, each line at 100 on\nits first date; --compare:shares compares\nthem on one chart",
+        "month in its own currency and in the\nnations' currencies, the lines at 100 on\ntheir first common date;\n--compare:shares compares them on one\nchart",
         names=("equities",), shortest=2, parse=parse_equities, in_gui=False,
     ),
     # 56.1 (Terry, 2026-12-26): "an extra tick box in the main ‘Commodities’ block that says ‘Also treat as currency’, which, if

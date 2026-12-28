@@ -1319,8 +1319,8 @@ COMPARE_OTHER_MEASURES = {
     "fx": ("fx", "Exchange Rates"),
     # 54.54: the same, each adjusted for the consumer prices of both its currencies (``real_fx``); "r" as in r10.
     REAL_FX_MEASURE: ("fx", "Inflation Adjusted Exchange Rates"),
-    # Batch 57: the share-price index of each nation ticked and of each index ticked in the block Equities, each at 100 on its first
-    # date in the window, on a log axis ("shares", ``compare._draw_shares``), and the same adjusted for consumer prices.
+    # Batch 57: the share-price index of each nation ticked and of each index ticked in the block Equities, each at 100 on the first
+    # date in the window they all have, on a log axis ("shares", ``compare._draw_shares``), and the same adjusted for consumer prices.
     "shares": ("shares", "Share Prices"),
     REAL_SHARES_MEASURE: ("shares", "Inflation Adjusted Share Prices"),
     # Batch 47.4: the balance of payments as each nation's balance, money in
@@ -1905,7 +1905,7 @@ FX_REAL_AXIS_LABEL_EACH = "Inf. Adj. Units of Each Currency per {reference} at {
 FX_REAL_AXIS_LABEL_REBASED = f"Inf. Adj. {FX_AXIS_LABEL_REBASED}"
 FX_REAL_LABEL = "{rate} at {month} prices"
 FX_REAL_LABEL_REBASED = "{rate}, inf. adj."
-# The share-price indexes (batch 57), each line at 100 on its first date drawn (``FX_REBASED_EACH`` where the lines' differ).
+# The share-price indexes (batch 57), each line at 100 on the first date drawn that all of them have.
 SHARES_STYLE = {"linewidth": 1.5} | SERIES_KINDS["shares"].drawstyle
 SHARES_TITLE = "Share Price Index"
 SHARES_LABEL = "{name} in {unit}"  # "Canadian shares in CAD", "Canadian shares in oz Gold"

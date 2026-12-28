@@ -21,7 +21,7 @@ Measured 2026-12-28 (``G:\\Research\\Claude\\ratesplot_b57\\DESIGN.md``):
 
 An index has no unit, so in another currency it is the index times the month's
 average rate, and only its changes mean anything: a chart draws each line at 100
-on its first date (``plotting.share_prices``). A euro nation's was in its own
+on the first date all of them have (``plotting.share_curves``). A euro nation's was in its own
 currency before 1999: its rate is then that currency's (``OWN_CURRENCY``, the
 Federal Reserve's monthly averages, G.5), over its fixed conversion factor; the
 program's euro before 1999 is the German mark. The euro area's is in another
