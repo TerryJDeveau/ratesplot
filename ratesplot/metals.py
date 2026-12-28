@@ -110,6 +110,8 @@ FRANKFURTER_FROM = {
 UNSETTLED_DAYS = 5
 BOE_GOLD_SERIES = "XUDLGPD"
 BOE_GOLD_ENDED = pd.Timestamp("2017-05-26")
+_LONDON_GOLD_FROM = pd.Timestamp("1979-01-02")  # its first day
+_MONTHS_FROM = pd.Timestamp("1960-01-01")  # the World Bank's first month
 # The World Bank's columns read, by the commodity's code, each with its unit as the workbook gives it: the metals here, the
 # others in ``commodities`` (56.2 (b)).
 WORLD_BANK_COLUMNS = {
@@ -380,7 +382,13 @@ def _months(metal: str) -> pd.Series:
         months = months.set_axis(pd.DatetimeIndex(months.index.to_period("M").to_timestamp(), name=DATE_COLUMN))
     else:
         months = read_series(WORLD_BANK_BAKED_SOURCE, metal)
-    return months.loc[months.index >= "1960-01-01"].dropna()
+    return months.loc[months.index >= _MONTHS_FROM].dropna()
+
+
+def months_drawn(metal: str) -> tuple[pd.Timestamp, pd.Timestamp]:
+    """The first and last day on which ``prices`` is a month's average (``_months``): up to the day before the first daily price, from 1960 for gold and silver, which have older prices, and from the beginning for the others."""
+    daily = _LONDON_GOLD_FROM if metal == "XAU" else FRANKFURTER_FROM[metal] - pd.offsets.BDay(1)
+    return _MONTHS_FROM if metal in ("XAU", "XAG") else pd.Timestamp.min, daily - pd.Timedelta(days=1)
 
 
 def prices(metal: str, until: pd.Timestamp | None = None, quote: MetalQuote | None = None) -> pd.Series:
@@ -415,11 +423,11 @@ def price_source(metal: str, day: pd.Timestamp) -> str:
     """Whose price ``prices`` gives on ``day``, for the message log."""
     if day >= FRANKFURTER_FROM[metal] - pd.offsets.BDay(1):
         return f"Frankfurter {metal}"
-    if metal == "XAU" and day >= pd.Timestamp("1979-01-02"):
+    if metal == "XAU" and day >= _LONDON_GOLD_FROM:
         return f"Bank of England {BOE_GOLD_SERIES}"
     if metal in IMF_MONTHS:
         return "IMF, the month's average"
-    if day >= pd.Timestamp("1960-01-01") or metal == "XPT":
+    if day >= _MONTHS_FROM or metal == "XPT":
         return "World Bank, the month's average"
     if metal == "XAU":
         return "the pound's gold par over BoE millennium M15" if PAPER_DOLLAR[0] <= day < pd.Timestamp("1879-01-01") else "the legal price"
