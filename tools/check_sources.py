@@ -999,7 +999,7 @@ def _second_gold(_config: PlotConfig) -> tuple[pd.Timestamp | None, str]:
 
 
 def _second_metal(metal: str, _config: PlotConfig) -> tuple[pd.Timestamp | None, str]:
-    """Russia's central bank's platinum or palladium against Frankfurter's on the days both have."""
+    """Russia's central bank's silver, platinum or palladium against Frankfurter's on the days both have."""
     start = pd.Timestamp.today().normalize() - pd.Timedelta(days=28)
     found = metals._russian(metal, start)
     apart = (found / metals.frankfurter_download(metal, start) - 1).abs().dropna() * 100

@@ -467,9 +467,24 @@ def check_acknowledged(check) -> None:
                                ("compare", ["USD per tonne Wheat"], world_bank), ("mx", ["Mexican General Government Debt", "MXN per tonne Rice at 2026-11 prices"], f"{world_bank} and Banco de México (www.banxico.org.mx)")):
         found = export._acknowledged([(name, amounts) for name in names], cli.parse_args(["--no-gui", "--na:mx", "--comm:copper,wti", "--com:fx"]), key)
         check(f"{key}: {', '.join(names)}: {'the World Bank named' if wanted else 'nothing to say'}", found == wanted, found)
-    # The Henry Hub's price before its daily ones is the World Bank's too (56.5).
-    older = export._acknowledged([("CAD per MMBtu Henry Hub NG", amounts)], cli.parse_args(["--no-gui", "--na:ca", "--comm:henryhub", "-s:1980"]), "hhg")
-    check("hhg from 1980: the World Bank named", older == world_bank, older)
+    # The metals' months before their daily prices (Terry, 2026-12-28), where the window holds one; amounts drawn in a commodity.
+    imf, both = "with figures of the IMF", "with figures of the World Bank and the IMF"
+    for line, names, wanted in (("-s:1978-06-01", ["CAD per oz Gold"], world_bank), ("-s:1979-01-02", ["CAD per oz Gold"], ""), ("-s:1950 --e:1959-12-31", ["CAD per oz Gold"], ""),
+                                ("-s:2004", ["CAD per oz Silver at 2026-11 prices"], world_bank), ("-s:2005-01-03", ["CAD per oz Silver"], ""), ("-s:2008-06-30", ["oz Platinum per USD"], world_bank),
+                                ("-s:2008-07-01", ["oz Platinum per USD", "oz Palladium per USD"], ""), ("-s:2009-01-01 --ttm", ["CAD per oz Platinum, TTM % change"], world_bank),
+                                ("-s:2000", ["CAD per oz Palladium"], imf), ("-s:2000", ["CAD per oz Platinum", "oz Palladium per oz Platinum"], both), ("-s:2020", ["CAD per oz Gold", "tonne Wheat per oz Gold"], world_bank)):
+        found = export._acknowledged([(name, "fx:") for name in names], cli.parse_args(["--no-gui", "--na:ca", *line.split()]), "xau")
+        check(f"{line}: {', '.join(names)}: {found or 'nothing to say'}", found == wanted, (found, wanted))
+    for line, amounts_in, axis, wanted in (("-s:1970", "XAU", export.MACRO_AXIS, ""), ("-s:1970 --no-end-rates", "XAU", export.MACRO_AXIS, world_bank), ("-s:1980 --no-end-rates", "XAU", export.MACRO_AXIS, ""), ("-s:1970 --e:1975-12-31", "XAU", export.MACRO_AXIS, world_bank),
+                                           ("-s:2020", "WHT", export.MACRO_AXIS, world_bank), ("-s:1990 --no-end-rates", "XPD", export.MACRO_AXIS, imf), ("-s:1970 --no-end-rates", "XAU", rates, ""), ("-s:1970 --no-end-rates", "WTI", export.MACRO_AXIS, ""), ("-s:1970", None, export.MACRO_AXIS, "")):
+        found = export._acknowledged([("Aggregate CDN Public Debt", axis)], cli.parse_args(["--no-gui", "--na:ca", *line.split()]), "cdn", amounts_in)
+        check(f"{line}: {'a yield' if axis == rates else 'an amount'} in {amounts_in or 'its own currency'}: {found or 'nothing to say'}", found == wanted, (found, wanted))
+    # The U.S. gas's months, 1960 to 1996, by the same rule (56.5): its years before them are the EIA's, its days after them FRED's.
+    for line, names, amounts_in, wanted in (("-s:1980", ["CAD per MMBtu Henry Hub NG"], None, world_bank), ("-s:1922 --e:1959-12-31", ["CAD per MMBtu Henry Hub NG"], None, ""), ("-s:1922 --e:1960-01-31", ["CAD per MMBtu Henry Hub NG"], None, world_bank),
+                                            ("-s:1997-01-06", ["MMBtu Henry Hub NG per USD"], None, world_bank), ("-s:1997-01-07", ["MMBtu Henry Hub NG per USD"], None, ""), ("-s:1997-06-01 --ttm", ["CAD per MMBtu Henry Hub NG, TTM % change"], None, world_bank),
+                                            ("-s:1970 --no-end-rates", [], "HHG", world_bank), ("-s:1970", [], "HHG", ""), ("-s:1950", ["CAD per bbl WTI"], None, "")):
+        found = export._acknowledged([*((name, "fx:") for name in names), ("Aggregate CDN Public Debt", export.MACRO_AXIS)], cli.parse_args(["--no-gui", "--na:ca", *line.split()]), "cdn", amounts_in)
+        check(f"{line}: {', '.join(names) or 'an amount in ' + str(amounts_in)}: {found or 'nothing to say'}", found == wanted, (found, wanted))
     # South Africa's (batch 14.3): the World Bank where its general government's debt is drawn, which a comparison never is; its
     # National Treasury where its interest is, on a chart that reaches the Treasury's first month.
     treasury = "with figures of the National Treasury, Republic of South Africa"

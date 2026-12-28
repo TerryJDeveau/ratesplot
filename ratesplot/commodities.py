@@ -75,6 +75,7 @@ from .baked import read_series
 from .config import COMMODITY_NAMES, METAL_CODES
 from .metal_quotes import MetalQuote
 from .metals import WORLD_BANK_BAKED_SOURCE, WORLD_BANK_COLUMNS, misprints
+from .metals import months_drawn as metal_months_drawn
 from .metals import price_source as metal_source
 from .metals import prices as metal_prices
 from .us_data import fred_rates
@@ -102,6 +103,11 @@ HENRY_HUB_FROM = pd.Timestamp("1989-01-01")
 def by_the_month(code: str, day: pd.Timestamp) -> bool:
     """Whether ``code``, a currency's or a commodity's, is priced by a month's average on ``day``; gold's and silver's old months are not counted (their rates are taken by the day)."""
     return code in MONTHLY_CODES or (code in DAILY_FROM and day < DAILY_FROM[code])
+
+
+def months_drawn(code: str) -> tuple[pd.Timestamp, pd.Timestamp]:
+    """The first and last day on which ``prices`` is a month's average of the World Bank's or the IMF's: a metal's (``metals.months_drawn``), or the U.S. gas's, to the day before its first daily price (56.5; its years before 1960 are the EIA's)."""
+    return (GAS_MONTHS_FROM, DAILY_FROM[code] - pd.Timedelta(days=1)) if code == "HHG" else metal_months_drawn(code)
 
 
 def wellhead_words(start: pd.Timestamp, end: pd.Timestamp) -> str:

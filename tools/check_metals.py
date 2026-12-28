@@ -113,7 +113,7 @@ def check_stand_ins() -> None:
     check("Frankfurter down: gold's last days from Poland's central bank, in dollars an ounce, and said", abs(gold.iloc[-1] - 400.0 * 31.1034768 / 4.0) < 1e-6
           and "Poland's central bank" in said, (round(float(gold.iloc[-1]), 2), said.strip()[:120]))
     baked = metals.read_series(metals.FRANKFURTER_BAKED_SOURCE, "XAG")
-    check("silver's to the bake's last day", silver.index[-1] == baked.index[-1] - pd.offsets.BDay(1), silver.index[-1])
+    check("both of silver's down: its line to the bake's last day", silver.index[-1] == baked.index[-1] - pd.offsets.BDay(1), silver.index[-1])
 
 
 def check_quotes() -> None:
@@ -371,10 +371,10 @@ def check_monthly() -> None:
     check("corn is maize", config("--comm:corn") == config("--comm:maize") == config("--comm:maz"))
 
 
-def russian(records: dict[str, tuple[float, float]], dollar: float) -> object:
-    """Russia's central bank's two answers: rubles a gram of platinum and palladium by its dates, a comma the decimal mark, and one dollar rate; asked by the address."""
+def russian(records: dict[str, tuple[float, float, float]], dollar: float) -> object:
+    """Russia's central bank's two answers: rubles a gram of silver, platinum and palladium by its dates, a comma the decimal mark, and one dollar rate; asked by the address."""
     comma = lambda value: f"{value:,.2f}".replace(",", " ").replace(".", ",")  # noqa: E731
-    metal = "".join(f'<Record Date="{day}" Code="{code}"><Buy>{comma(price)}</Buy><Sell>1</Sell></Record>' for day, both in records.items() for code, price in zip(("3", "4"), both))
+    metal = "".join(f'<Record Date="{day}" Code="{code}"><Buy>{comma(price)}</Buy><Sell>1</Sell></Record>' for day, both in records.items() for code, price in zip(("2", "3", "4"), both))
     rate = "".join(f'<Record Date="{day}" Id="R01235"><Nominal>1</Nominal><Value>1</Value><VunitRate>{comma(dollar)}</VunitRate></Record>' for day in records)
 
     def answered(url: str, _params=None, **_kwargs):
@@ -409,13 +409,15 @@ def check_platinum() -> None:
     check("the log says so where the window holds the day", "2009-04-09, 36.16 dollars, is left out: a misprint" in noted and after == "", (noted, after))
     last = metals.read_series(metals.FRANKFURTER_BAKED_SOURCE, "XPT").index[-1]
     days = [last + pd.Timedelta(days=count) for count in range(-8, 9)]
-    records = {f"{day:%d.%m.%Y}": (3450.75, 2400.5) for day in days if day.weekday() not in (6, 0)}  # its week: Tuesday to Saturday
+    records = {f"{day:%d.%m.%Y}": (108.61, 3450.75, 2400.5) for day in days if day.weekday() not in (6, 0)}  # its week: Tuesday to Saturday
     with mock.patch.object(metals, "metals_get", side_effect=russian(records, 82.5)), mock.patch.object(metals, "warn_once", side_effect=print):
-        second = {code: silently(lambda code=code: metals.prices(code)) for code in ("XPT", "XPD")}
+        second = {code: silently(lambda code=code: metals.prices(code)) for code in metals.BANK_OF_RUSSIA_CODES}
     check("Frankfurter down: their last days from Russia's central bank, in dollars an ounce, and said", all(abs(float(values.iloc[-1]) - rubles * 31.1034768 / 82.5) < 1e-6 and "Russia's central bank's since the last bake" in told
-          for (values, told), rubles in zip(second.values(), (3450.75, 2400.5))), {code: (round(float(values.iloc[-1]), 2), told.strip()[:140]) for code, (values, told) in second.items()})
+          for (values, told), rubles in zip(second.values(), (108.61, 3450.75, 2400.5))), {code: (round(float(values.iloc[-1]), 2), told.strip()[:140]) for code, (values, told) in second.items()})
+    given = max(pd.to_datetime(day, format="%d.%m.%Y") for day in records) + pd.offsets.BDay(0)
+    check("each price two weekdays before the date it is given under (a Saturday's the Monday after)", {code: values.index[-1] for code, (values, _told) in second.items()} == dict.fromkeys(second, given - 2 * pd.offsets.BDay(1)), (given, second["XAG"][0].index[-1]))
     newest = second["XPT"][0].loc[last:]
-    check("a Saturday's price dated the Friday it is of, each weekday once", newest.index.is_unique and set(newest.index.weekday) <= set(range(5)) and any(day.weekday() == 4 for day in newest.index), list(newest.index))
+    check("each weekday once", newest.index.is_unique and set(newest.index.weekday) <= set(range(5)) and any(day.weekday() == 4 for day in newest.index), list(newest.index))
     check("an answer with no record refused", bool(raised(lambda: metals.parse_bank_of_russia(b"<Metall></Metall>", "Buy", "3"))))
     check("whose price it is, for the log", [metals.price_source(code, DAY(day)) for code, day in (("XPT", "1970-01-01"), ("XPD", "2000-01-01"), ("XPD", "2008-07-01"))] == ["World Bank, the month's average", "IMF, the month's average", "Frankfurter XPD"])
     check("a price of the moment for each", config("--comm:platinum").quoted_columns("xpt") == config("--comm:palladium").quoted_columns("xpd") == ("Price",) and config("--comm:palladium").refresh_brings_nothing is None)
