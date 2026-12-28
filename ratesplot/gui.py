@@ -338,8 +338,10 @@ _TAB_STYLE = "Chart.TNotebook"
 # width, cutting every caption's end off. Thirteen nations and the comparison ask 1,005 px of the 960 a window 1,728
 # wide leaves them; so the names' room at each side narrows, and where that isn't enough the nations' codes stand for
 # their names, their room narrowed too where it must be, as far as it takes: of the 724 px a window 1,500 wide leaves them,
-# thirty codes ask 711 with the narrow room, gold's and silver's with them 719 with a pixel, and the comparison too 718
-# with none (``_tab_captions``; 2026-12-27). In pixels: the room at a caption's side, as ever and narrowed; a tab's two edges;
+# thirty codes ask 711 with the narrow room, gold's and silver's with them 717 with a pixel, and the comparison too 716
+# with none (``_tab_captions``; 2026-12-27). ⚠ With every box ticked, the energy prices' too (56.2), the codes ask 798 with
+# none, 861 with the comparison: whole from a window 1,574 px wide, or 1,637, and squeezed by ttk in a narrower one; the names
+# from 3,151 px, or 3,218 (2026-12-28). In pixels: the room at a caption's side, as ever and narrowed; a tab's two edges;
 # the row's own margin (both measured, 2026-12-10).
 _TAB_PADDING_PX = 6
 _TAB_NARROW_PADDING_PX = 2

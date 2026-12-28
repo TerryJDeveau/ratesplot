@@ -3409,7 +3409,7 @@ def command_line_tokens(payloads: Mapping[str, str], flags: Mapping[str, bool]) 
     by_default = [option for option in countries if option.fields[0] in {n.show_field for n in NATIONS if n.shown_by_default}]
     if chosen and chosen != by_default:
         by_field = {nation.show_field: nation for nation in NATIONS}
-        named = [option for option in chosen if not by_field[option.fields[0]].metal]
+        named = [option for option in chosen if not by_field[option.fields[0]].commodity]
         if all(option.command_line for option in named):
             tokens += [option.flag for option in named]
         else:
