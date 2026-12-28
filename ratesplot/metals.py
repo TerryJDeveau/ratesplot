@@ -26,8 +26,8 @@ evening; none of the 42 days before it), so the bake leaves its last
 ``UNSETTLED_DAYS`` out. Gold's second is Poland's central bank (``_nbp_gold``:
 its gold price, zlotys a gram, over its own dollar rate; 0.47 % from
 Frankfurter, the median), asked only when Frankfurter fails, and never baked.
-No second daily source of silver was found: its line then ends at the bake,
-with the price of the moment after it.
+Silver's is Russia's (``_russian``), as platinum's and palladium's is, below
+(Terry, 2026-12-28; until 11.7 silver had none, and its line ended at the bake).
 
 Gold from 1979 to 2017-05-26: the Bank of England's database, the London
 afternoon price (``BOE_GOLD_SERIES``), a series that has ended.
@@ -56,9 +56,13 @@ within 0.15 % (platinum) and 0.16 % (palladium) of the World Bank's and the
 IMF's, the median. Before it, by the month: the World Bank's platinum from 1960
 and, as it has no palladium, the IMF's from 1992 (``IMF_MONTHS``; its platinum is
 the World Bank's to 0.03 %). Nothing older is read. The second daily source of
-both is Russia's central bank itself (``_russian``: rubles a gram over its own dollar
-rate; 0.29 % and 0.37 % from Frankfurter, the median), asked only when
-Frankfurter fails, and never baked. Both have a misprint on 2009-04-09 (platinum
+both, and of silver, is Russia's central bank itself (``_russian``: rubles a gram over
+its own dollar rate), asked only when Frankfurter fails, and never baked. It gives a
+price under the second weekday after the one it is of, a day later than
+Frankfurter does (silver's always, the other two's since about 2022-07; measured
+2026-12-28), so its dates are moved a weekday back; it is then 0.61 % (silver),
+0.51 % (platinum) and 0.79 % (palladium) from Frankfurter's since 2022-07, the
+median. Both have a misprint on 2009-04-09 (platinum
 36.162, between 1,153 and 1,202), left out when read (``_misprinted``).
 """
 
@@ -116,7 +120,7 @@ WORLD_BANK_COLUMNS = {
 # The metal the World Bank has no price of, by its key in the IMF's commodity prices (``imf_data.IMF_COMMODITY_FLOW``), baked with the IMF's others.
 IMF_MONTHS = {"XPD": "G001.PPALLA.USD.M"}
 # Russia's central bank's numbers for the metals it is asked for, and for the dollar.
-BANK_OF_RUSSIA_CODES = {"XPT": "3", "XPD": "4"}
+BANK_OF_RUSSIA_CODES = {"XAG": "2", "XPT": "3", "XPD": "4"}
 _BANK_OF_RUSSIA_DOLLAR = "R01235"
 USGS_SILVER_CODE = "DS140.SILVER"
 NBER_SILVER_SERIES = "A04018GB00LONA286NNBR"
@@ -220,14 +224,17 @@ def parse_bank_of_russia(content: bytes, value: str, code: str | None = None) ->
 
 
 def _russian(metal: str, start: pd.Timestamp) -> pd.Series:
-    """Russia's central bank's price of ``metal`` since ``start``, in U.S. dollars per ounce by its own dollar rate, by the date it gives (as Frankfurter's, a day late)."""
+    """Russia's central bank's price of ``metal`` since ``start``, in U.S. dollars per ounce by its own dollar rate, each dated as Frankfurter dates it, a weekday before the date it is given under."""
     span = {"date_req1": f"{start:%d/%m/%Y}", "date_req2": f"{pd.Timestamp.today():%d/%m/%Y}"}
     rubles = parse_bank_of_russia(metals_get(BANK_OF_RUSSIA_METALS_URL, span).content, "Buy", BANK_OF_RUSSIA_CODES[metal])
     dollar = parse_bank_of_russia(metals_get(BANK_OF_RUSSIA_DOLLAR_URL, span | {"VAL_NM_RQ": _BANK_OF_RUSSIA_DOLLAR}).content, "VunitRate")
     values = (rubles * GRAMS_PER_OUNCE / dollar).dropna()
     if values.empty:
         raise ValueError(f"Russia's central bank gave no price of {METAL_NAMES[metal].lower()} on a day of its dollar rate")
-    return values.rename(metal).rename_axis(DATE_COLUMN)
+    values = _as_dated(values).loc[start:]
+    if values.empty:
+        raise ValueError(f"Russia's central bank gave no price of {METAL_NAMES[metal].lower()} since {start:%Y-%m-%d}")
+    return values.rename(metal)
 
 
 def _misprinted(values: pd.Series) -> pd.Series:
@@ -243,7 +250,7 @@ def misprints(metal: str) -> pd.Series:
 
 
 def _daily(metal: str) -> pd.Series:
-    """``metal``'s daily dollar price: Frankfurter's bake and its recent part, that from Poland's central bank (gold) or Russia's (platinum, palladium) where Frankfurter fails; its misprints left out."""
+    """``metal``'s daily dollar price: Frankfurter's bake and its recent part, that from Poland's central bank (gold) or Russia's (the others) where Frankfurter fails; its misprints left out."""
     name = METAL_NAMES[metal].lower()
 
     def fetch(start: pd.Timestamp | None) -> pd.Series:
@@ -251,9 +258,7 @@ def _daily(metal: str) -> pd.Series:
         try:
             with downloads_of(f"{name}'s daily price since the bake, Frankfurter"):
                 return frankfurter_download(metal, start)
-        except Exception as exc:  # noqa: BLE001 - any failure: the second source, where there is one
-            if metal != "XAU" and metal not in BANK_OF_RUSSIA_CODES:
-                raise
+        except Exception as exc:  # noqa: BLE001 - any failure: the second source
             whose = "Poland's" if metal == "XAU" else "Russia's"
             try:
                 with downloads_of(f"{name}'s daily price since the bake, {whose} central bank"):
