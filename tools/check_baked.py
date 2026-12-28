@@ -147,7 +147,7 @@ sys.path.insert(0, str(ROOT))
 
 import add_south_african_interest  # noqa: E402
 import synthetic_sources  # noqa: E402  (Banco de México's answers made up; no matplotlib, which the daily job has not)
-from ratesplot import au_data, banxico_data, bcb_data, bake, tesouro_data, bake_asker, baked, bis_data, cdn_data, ce_data, ch_data, cli, cn_data, config, de_data, dk_data, euro_data, fx, http, imf_data, in_data, is_data, jp_data, latest, metals, mofcn_data, mx_data, no_data, nz_data, payments, qpsd_data, rates, rbi_data, se_data, snb_data, uk_data, us_data, za_data  # noqa: E402
+from ratesplot import au_data, banxico_data, bcb_data, bake, tesouro_data, bake_asker, baked, bis_data, cdn_data, ce_data, ch_data, cn_data, config, de_data, dk_data, euro_data, fx, http, imf_data, in_data, is_data, jp_data, latest, metals, mofcn_data, mx_data, no_data, nz_data, payments, qpsd_data, rates, rbi_data, se_data, snb_data, uk_data, us_data, za_data  # noqa: E402
 from ratesplot.config import DATE_COLUMN  # noqa: E402
 
 RESULTS: list[bool] = []
@@ -1889,7 +1889,7 @@ def check_central_europe(folder: Path) -> None:
     with contextlib.redirect_stdout(io.StringIO()), baked.chart_ending(pd.Timestamp("1950-01-01")):  # the files alone
         joined = {key: ce_data.overnight_rates(key) for key in ce_data.OVERNIGHT_FROM}
         lombard, reference = ce_data.policy_rates("pl")
-        chart = cli.parse_args(["--no-gui", "--na:pl,cz,hu,ro", "--debt:fm", "--gdp", "--interest"])
+        chart = config.PlotConfig(include_debt=True, include_gdp=True, include_interest=True, components="fm")
         debts = {nation.key: euro_data._quarterly_debt(nation, ("S13",)) for nation in (euro_data.POLAND, euro_data.CZECHIA, euro_data.HUNGARY, euro_data.ROMANIA)}
         whole = {nation.key: euro_data.fetch_debt(nation, chart).iloc[:, 0].dropna() for nation in (euro_data.HUNGARY, euro_data.POLAND)}
         levels = euro_data.fetch_components(euro_data.ROMANIA, chart)
@@ -1929,7 +1929,7 @@ def check_european_union() -> None:
     same = [(dataset, geo) for dataset, (params, unit) in de_data.EUROSTAT_QUERIES.items() for geo in ("DE", "FR", "DK", "PL", "IS") if de_data.eurostat_query(dataset, geo) != (params | {"geo": geo}, unit)]
     check("... every nation's request as it was", not same, same)
     with contextlib.redirect_stdout(io.StringIO()), baked.chart_ending(pd.Timestamp("1950-01-01")):  # the files alone
-        chart = cli.parse_args(["--no-gui", "--na:eu", "--debt", "--gdp", "--interest"])
+        chart = config.PlotConfig(include_debt=True, include_gdp=True, include_interest=True)
         interest = euro_data.fetch_interest(union, chart).iloc[:, 0]
         prices = euro_data.fetch_consumer_prices(union)
         debt, levels = euro_data._quarterly_debt(union, ("S13",)), sum(euro_data._quarterly_debt(union, (sector,)) for sector in ("S1311", "S1312", "S1313"))
@@ -2060,6 +2060,10 @@ def check_iceland(folder: Path) -> None:
 
 
 def main() -> int:
+    # GitHub's daily job runs this between its bake and its publishing, and installs no matplotlib: with the command line's module
+    # imported here (2026-12-27) the step failed, and that day's values were not published.
+    drawing = sorted(name for name in ("matplotlib", "PIL", "streamlit") if sys.modules.get(name))
+    check("nothing imported here that the daily job has not installed: no matplotlib", not drawing, drawing)
     check_files()
     check_stopped_declared()
     check_euro_reads_listed()
