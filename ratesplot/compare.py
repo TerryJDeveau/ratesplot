@@ -172,8 +172,9 @@ from .config import (
     EU,
     EUROPEAN_UNION_KEY,
     EUROPEAN_UNION_MEMBERS,
-    METAL_KEYS,
-    METAL_NAMES,
+    COMMODITY_KEYS,
+    COMMODITY_NAMES,
+    COMMODITY_UNITS,
     NO,
     ES,
     FI,
@@ -239,6 +240,11 @@ from .config import (
     nation_by_key,
     projection_label,
     years_to_come_label,
+    BRT,
+    DSL,
+    GSL,
+    HHG,
+    WTI,
     XAG,
     XAU,
     rate_label,
@@ -272,6 +278,7 @@ from .plotting import (
     warn_series_coverage,
     yield_axis_legend,
     metals_now,
+    note_left_out,
     reference_words,
 )
 from .plotting import build_figure as build_nation_figure
@@ -319,7 +326,7 @@ _BALANCES = {
 }
 # The nations' metadata by key (their words in the title), and by currency (the
 # right axis's label and its ticks' symbol for amounts in that currency).
-_METADATA = {metadata.key: metadata for metadata in (CDN, US, UK, DE, FR, PT, IT, ES, NL, JP, AU, FI, IE, DK, NO, KR, IN, CN, MX, ZA, BR, CH, SE, NZ, IS, PL, CZ, HU, RO, EU, XAU, XAG)}
+_METADATA = {metadata.key: metadata for metadata in (CDN, US, UK, DE, FR, PT, IT, ES, NL, JP, AU, FI, IE, DK, NO, KR, IN, CN, MX, ZA, BR, CH, SE, NZ, IS, PL, CZ, HU, RO, EU, XAU, XAG, WTI, BRT, GSL, DSL, HHG)}
 _METADATA_BY_CURRENCY = {nation_by_key(metadata.key).currency: metadata for metadata in _METADATA.values()}
 
 
@@ -655,7 +662,7 @@ def draw_compare(ax_yield: Axes, config: PlotConfig) -> None:
             handle.set_label(named)
         return curve
 
-    if config.metal_base_idle:  # gold or silver, the exchange rates' alone (54.13)
+    if config.commodity_base_idle:  # gold or silver, the exchange rates' alone (54.13)
         print(f"  Note: {nation_by_key(config.base_nations[0]).name} is a base of the exchange rates alone; the comparison is drawn without a base.")
     # The exchange rates (batch 54.1): a curve for each currency, not each nation, by a drawer of their own; a base
     # nation their reference alone, drawn neither flat nor against.
@@ -664,7 +671,7 @@ def draw_compare(ax_yield: Axes, config: PlotConfig) -> None:
         drawn, extra_axis = _draw_fx(ax_yield if ttm else ax_macro, config, solo, fx_reference, ttm)
         base_key = None
     ticked = [] if fx_reference is not None else [
-        country for country in COUNTRIES if country.key not in METAL_KEYS and getattr(config, country.show_field) and country.key != base_key]
+        country for country in COUNTRIES if country.key not in COMMODITY_KEYS and getattr(config, country.show_field) and country.key != base_key]
     # The shares of the total (batch 14.3): the European Union's figures hold its members', so with one of them ticked it would be
     # counted twice.
     members = [nation_by_key(country.key).name for country in ticked if country.key in EUROPEAN_UNION_MEMBERS]
@@ -803,8 +810,8 @@ def draw_compare(ax_yield: Axes, config: PlotConfig) -> None:
     if quote_time is not None:
         mark_quote_time(figure, quote_time, MARKET_TIMEZONE)
     if fx_reference is not None:
-        # One metal in the other has no prices to be adjusted by (54.54).
-        adjusted = measure == REAL_FX_MEASURE and (not drawn or fx_reference not in METAL_NAMES or any(not curve.nation.metal for curve in drawn))
+        # One commodity in the other has no prices to be adjusted by (54.54).
+        adjusted = measure == REAL_FX_MEASURE and (not drawn or fx_reference not in COMMODITY_NAMES or any(not curve.nation.commodity for curve in drawn))
         title = short_title = _fx_title(drawn, fx_reference, ttm, adjusted)
     else:
         title, short_title = _titles(drawn, measure, measured, drawn[0].nation if base_key else None,
@@ -1114,6 +1121,7 @@ def _draw_fx(ax: Axes, config: PlotConfig, own: PlotConfig, reference: str, ttm:
     with chart_ending(own.end):  # a chart that ended long ago asks nothing for the recent part (19.2 (b))
         fred_ahead_for((reference, *currencies))  # FRED's rates asked together, then read in turn
     quotes = metals_now((reference, *currencies), own)
+    note_left_out((reference, *currencies), own)
     for other, nation in currencies.items():
         label = rate_label(other, reference)
         with chart_ending(own.end):
@@ -1133,8 +1141,8 @@ def _draw_fx(ax: Axes, config: PlotConfig, own: PlotConfig, reference: str, ttm:
     shared_first = set(firsts.values())
     base_words = f"{next(iter(shared_first)):%Y-%m-%d}" if len(shared_first) == 1 and None not in shared_first else FX_REBASED_EACH
     axis_label = (FX_REAL_AXIS_LABEL_REBASED if adjusted else FX_AXIS_LABEL_REBASED).format(base=base_words)
-    if reference in METAL_NAMES:  # the price of an ounce in each currency (54.13)
-        axis_label = axis_label.replace(FX_TITLE_MANY, f"Price of a {reference_words(reference)}")
+    if reference in COMMODITY_NAMES:  # the price of an ounce in each currency (54.13)
+        axis_label = axis_label.replace(FX_TITLE_MANY, f"Price of {COMMODITY_UNITS[reference].article} {reference_words(reference)}")
     drawn: list[_Drawn] = []
     axis: ExtraAxis | None = None
     for other, (nation, values) in rates.items():
@@ -1178,12 +1186,12 @@ def _draw_fx(ax: Axes, config: PlotConfig, own: PlotConfig, reference: str, ttm:
 
 def _fx_title(drawn: list[_Drawn], reference: str, ttm: bool, adjusted: bool = False) -> str:
     """The exchange rates' title (batch 54.1): "CAD, GBP & EUR Exchange Rates against USD", ", TTM % Change" after it under --ttm; its short form the same. Adjusted for inflation (54.54), "CAD, GBP & EUR Inflation Adjusted Exchange Rates against USD"."""
-    # Against a metal (54.13): "CAD, USD & GBP per Troy Ounce of Gold".
-    against = f"per {reference_words(reference)}" if reference in METAL_NAMES else f"Exchange Rates against {reference}"
+    # Against a commodity (54.13): "CAD, USD & GBP per Troy Ounce of Gold".
+    against = f"per {reference_words(reference)}" if reference in COMMODITY_NAMES else f"Exchange Rates against {reference}"
     if adjusted:
-        against = f"{against}, Inflation Adjusted" if reference in METAL_NAMES else f"Inflation Adjusted {against}"
+        against = f"{against}, Inflation Adjusted" if reference in COMMODITY_NAMES else f"Inflation Adjusted {against}"
     phrase = against + (", TTM % Change" if ttm else "")
-    currencies = [METAL_NAMES.get(curve.nation.currency, curve.nation.currency) for curve in drawn]
+    currencies = [COMMODITY_NAMES.get(curve.nation.currency, curve.nation.currency) for curve in drawn]
     if not currencies:
         return f"{phrase}: no other currency ticked has a rate"
     named = currencies[0] if len(currencies) == 1 else f"{', '.join(currencies[:-1])} & {currencies[-1]}"

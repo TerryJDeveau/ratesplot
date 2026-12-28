@@ -1029,7 +1029,7 @@ def quote_state(config: PlotConfig) -> tuple[tuple[str, str, str, str], ...]:
         if not getattr(config, nation.show_field):
             continue
         columns = config.quoted_columns(nation.key)
-        if not columns or nation.metal:
+        if not columns or nation.commodity:
             continue
         quotes = fetch_quotes(nation.key, columns)
         for column, symbol in _quote_symbols(nation.key, columns).items():
@@ -1043,7 +1043,7 @@ def quote_state(config: PlotConfig) -> tuple[tuple[str, str, str, str], ...]:
                 continue
             state.append((symbol, last, str(quote.get("change", "")), str(quote["last_time"])))
     # The metals' prices of the moment (54.14), where one of their charts is drawn.
-    metals = [nation.currency for nation in NATIONS if nation.metal and config.quoted_columns(nation.key)]
+    metals = [nation.currency for nation in NATIONS if nation.commodity and config.quoted_columns(nation.key)]
     state += [(metal, f"{quote.price}", "", f"{quote.when}") for metal, quote in quotes_of_the_moment(metals).items() if quote.day <= config.end]
     return tuple(state)
 

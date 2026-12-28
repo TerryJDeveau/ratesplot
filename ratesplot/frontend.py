@@ -419,7 +419,7 @@ def spread_to_nations(payloads: dict[str, str]) -> dict[str, str]:
             key = nation_choice(nation, option)
             if key in payloads:
                 moved[key] = payloads[key]
-            elif option.name in payloads and not nation.metal:  # a metal has none of them but limits of its own (54.14)
+            elif option.name in payloads and not nation.commodity:  # a commodity has none of them but limits of its own (54.14)
                 moved[key] = nation_text(nation, option, payloads[option.name])
     return moved
 
@@ -542,7 +542,7 @@ def starting_choices(
         # writes (batch 18.2), so it ticks its "All" where every nation's box
         # shows it; one given for a nation (--us:max:9) unticks a remembered
         # one, whose boxes it changed. Then the rules (``settled_all_ticks``).
-        # A metal's limits are its own price's, which no "All" sets (54.14).
+        # A commodity's limits are its own price's, which no "All" sets (54.14).
         for name in LIMITS:
             keys = [nation_choice(nation, by_name(name)) for nation in TRUE_NATIONS]
             if name in cli_payloads:
@@ -656,7 +656,7 @@ def none_drawn(flags: Mapping[str, bool]) -> bool:
     """Whether these ticks choose no chart of their own, so that the default nations' would be drawn unticked: no nation and no commodity.
 
     Both front ends then put back the box just unticked (``NONE_LEFT``). From
-    54.14 to 10.32 a metal counted only with the exchange rates on, and its
+    54.14 to 10.32 a commodity counted only with the exchange rates on, and its
     tab was greyed without them; a commodity's own chart needs none (56.1;
     Terry, 2026-12-26: "yes. that was my intention").
     """
@@ -779,7 +779,7 @@ def limit_unit(nation: Nation, name: str, flags: Mapping[str, bool]) -> str:
     """
     if name in _YIELD_LIMITS:
         return "%"
-    if nation.metal:  # its price in several currencies at once (54.14)
+    if nation.commodity:  # its price in several currencies at once (54.14)
         return ""
     return "" if _relative_in_effect(flags) else nation.currency_symbol
 
@@ -800,7 +800,7 @@ ALL_TICKS = tuple(all_tick(name) for name in LIMITS)
 
 
 def nations_ticked(flags: Mapping[str, bool]) -> int:
-    """Return how many nation boxes are ticked, the metals' left out: their limits are a price's, which no "All" sets (54.14)."""
+    """Return how many nation boxes are ticked, the commodities' left out: their limits are a price's, which no "All" sets (54.14)."""
     return sum(1 for nation in TRUE_NATIONS if flags.get(switch_of(nation), False))
 
 
@@ -824,7 +824,7 @@ def all_tick_reason(payloads: Mapping[str, str], flags: Mapping[str, bool], key:
     """Return why the "All" box beside ``key`` is greyed (``all_tick_offered``), a clause to follow "Greyed because"; "" while it is offered (batch 29.1)."""
     option = option_of(key)
     nation = nation_of(key)
-    if nation is not None and nation.metal:
+    if nation is not None and nation.commodity:
         return f"its limits are of {nation.adjective}'s price, on its chart alone"
     text = payloads.get(key, "").strip()
     if not (text or key in blanked):
@@ -858,7 +858,7 @@ def limit_copies(updates: Mapping[str, str], flags: Mapping[str, bool]) -> dict[
     copies: dict[str, str] = {}
     for key, text in updates.items():
         nation, option = nation_of(key), option_of(key)
-        if nation is None or nation.metal or option.name not in LIMITS or not text.strip() or not flags.get(all_tick(option.name), False):
+        if nation is None or nation.commodity or option.name not in LIMITS or not text.strip() or not flags.get(all_tick(option.name), False):
             continue
         copied = text.strip()
         if option.name not in _YIELD_LIMITS and not is_percent_bound(copied):
@@ -907,8 +907,8 @@ MASTER = "master"
 
 
 def master_label(nation: Nation) -> str:
-    """The box's caption in ``nation``'s panel (plan 30.2): "Use CAD as the master currency", its own currency's code, or a metal's name (54.14)."""
-    return f"Use {nation.name if nation.metal else nation.currency} as the master currency"
+    """The box's caption in ``nation``'s panel (plan 30.2): "Use CAD as the master currency", its own currency's code, or a commodity's name (54.14)."""
+    return f"Use {nation.name if nation.commodity else nation.currency} as the master currency"
 
 
 def master_ticked(payloads: Mapping[str, str], nation: Nation) -> bool:
@@ -1053,17 +1053,17 @@ def idle_nation_keys(payloads: Mapping[str, str], flags: Mapping[str, bool]) -> 
 
 def idle_nation_key_reasons(payloads: Mapping[str, str], flags: Mapping[str, bool]) -> dict[str, str]:
     """Return ``idle_nation_keys``' keys, each with why it is greyed, a clause to follow "Greyed because" (batch 29.1)."""
-    metals = {
+    commodities = {
         nation_choice(nation, by_name(name)): f"the {nation.adjective} chart draws its price alone, on the right axis"
         for nation in COMMODITIES for name in _YIELD_LIMITS
     }
-    return idle_margin_reasons(payloads, flags) | idle_aggregate_reasons(payloads, flags) | metals
+    return idle_margin_reasons(payloads, flags) | idle_aggregate_reasons(payloads, flags) | commodities
 
 
 def own_axis(key: str, flags: Mapping[str, bool]) -> bool:
-    """Whether ``key`` is a metal's Top or Bottom (54.14): its price's axis, which the amounts' rules do not grey, only the TTM changes'."""
+    """Whether ``key`` is a commodity's Top or Bottom (54.14): its price's axis, which the amounts' rules do not grey, only the TTM changes'."""
     nation, option = nation_of(key), option_of(key)
-    return nation is not None and nation.metal and option.name in ("top", "bottom") and not flags.get("ttm", False)
+    return nation is not None and nation.commodity and option.name in ("top", "bottom") and not flags.get("ttm", False)
 
 
 def greyed_reason(key: str, payloads: Mapping[str, str], flags: Mapping[str, bool]) -> str:
@@ -1398,7 +1398,7 @@ def panel_lists(nation: Nation) -> list[Option]:
     The mortgage terms of a nation with one alone only where that one takes a
     margin, South Africa's prime rate, which could not be set otherwise.
     """
-    if nation.metal:  # its chart is its price alone (54.14)
+    if nation.commodity:  # its chart is its price alone (54.14)
         return []
     lists = sorted(
         (option for option in NATION_OPTIONS if option.editor in ("choices", "levels")),

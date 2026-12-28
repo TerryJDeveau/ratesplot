@@ -149,7 +149,7 @@ from PIL import Image, ImageDraw, ImageFont, ImageTk
 from matplotlib.figure import Figure
 
 from . import export, hover, http, monitors, redraw, saved_files
-from .config import COMPARE_KEY, EARLIEST_DATE, METAL_KEYS, METAL_NAMES, NATIONS, WEB_PAGE_ADDRESS, Nation, PlotConfig
+from .config import COMPARE_KEY, EARLIEST_DATE, COMMODITY_KEYS, COMMODITY_WORDS, NATIONS, WEB_PAGE_ADDRESS, Nation, PlotConfig
 from .console import this_thread_output_to
 from .export import EXPORT_CHOICES, FORMATS
 from .file_reader import told
@@ -798,7 +798,7 @@ class _ChoicesEditor:
             self.boxes[value] = variable
             check = _tick_box(self.frame, text, variable, lambda v=value: self.box_changed(v))
             self.checks[value] = check
-            # A mixed caption's width is not known until Tk lays it out, so a metal's box spans always.
+            # A mixed caption's width is not known until Tk lays it out, so a commodity's box spans always.
             if self.nation is None and column == len(boxes) and (
                 isinstance(check, _MixedCheck) or check.winfo_reqwidth() > self.widest.get(column, check.winfo_reqwidth())
             ):
@@ -1237,14 +1237,14 @@ class _MixedCheck(ttk.Frame):
 
 
 def _caption_parts(text: str) -> list[tuple[str, bool]]:
-    """A caption's parts for ``_MixedCheck``: a metal's name apart, italic."""
-    parts = re.split(rf"\b({'|'.join(METAL_NAMES.values())})\b", text)
-    return [(words.strip(), words in METAL_NAMES.values()) for words in parts if words.strip()]
+    """A caption's parts for ``_MixedCheck``: a commodity's name apart, italic."""
+    parts = re.split(rf"\b({COMMODITY_WORDS})\b", text)
+    return [(words.strip(), place % 2 == 1) for place, words in enumerate(parts) if words.strip()]
 
 
 def _tick_box(parent: tk.Misc, text: str, variable: tk.BooleanVar, command: Callable[[], None]) -> ttk.Checkbutton | _MixedCheck:
-    """A tick box captioned ``text``, a metal's name in it in italics."""
-    if any(name in text.split() for name in METAL_NAMES.values()):
+    """A tick box captioned ``text``, a commodity's name in it in italics."""
+    if re.search(rf"\b({COMMODITY_WORDS})\b", text):
         return _MixedCheck(parent, _caption_parts(text), variable, command)
     return ttk.Checkbutton(parent, text=text, variable=variable, command=command)
 
@@ -1624,7 +1624,7 @@ class RatesPlotApp:
         # The tab in front on NG_analysis's light blue (batch 51.2, ``_tab_style``).
         style = ttk.Style(self.root)
         _tab_style(style, style.lookup("TFrame", "background") or None)
-        self._italic_captions: dict[str, ImageTk.PhotoImage | None] = {}  # a metal's tab's picture, by its caption
+        self._italic_captions: dict[str, ImageTk.PhotoImage | None] = {}  # a commodity's tab's picture, by its caption
         self.notebook = ttk.Notebook(charts, style=_TAB_STYLE)
         self.notebook.grid(row=0, column=0, sticky="nsew")
         self._tab_padding = _TAB_PADDING_PX
@@ -2361,13 +2361,13 @@ class RatesPlotApp:
             self._build_nation_panel(tab, nation)
         self.notebook.add(tab, text=TAB_TITLES.get(country.key, country.key))
         self.tabs[key] = tab
-        if key in METAL_KEYS:
+        if key in COMMODITY_KEYS:
             self._italicise_tab(key, TAB_TITLES[key])
         self.canvases[key] = canvas
         self.scrollbars[key] = (x_scroll, y_scroll)
 
     def _italicise_tab(self, key: str, caption: str) -> None:
-        """A metal's tab captioned by a picture of its name in italics; its text stays under it, shown where no italic font is found."""
+        """A commodity's tab captioned by a picture of its name in italics; its text stays under it, shown where no italic font is found."""
         if caption not in self._italic_captions:
             self._italic_captions[caption] = _italic_caption(self.root, caption)
         picture = self._italic_captions[caption]
@@ -2384,7 +2384,7 @@ class RatesPlotApp:
         for key, caption in captions.items():
             if self.notebook.tab(self.tabs[key], "text") != caption:
                 self.notebook.tab(self.tabs[key], text=caption)
-                if key in METAL_KEYS:
+                if key in COMMODITY_KEYS:
                     self._italicise_tab(key, caption)
         if padding != self._tab_padding:
             self._tab_padding = padding
@@ -2407,7 +2407,7 @@ class RatesPlotApp:
         """
         frame = ttk.LabelFrame(tab, padding=(8, 2))
         title = ttk.Frame(frame)
-        if nation.metal:  # its name in italics, "only" upright (decision 243)
+        if nation.commodity:  # its name in italics, "only" upright (decision 243)
             words = ttk.Frame(title)
             words.grid(row=0, column=0, sticky="w")
             ttk.Label(words, text=nation.name, style=_ITALIC_LABEL_STYLE).pack(side="left")

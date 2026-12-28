@@ -146,7 +146,8 @@ a unit one troy ounce: units per U.S. dollar are ounces, the inverse of
 ``metals.prices``. A chart that draws a metal's price gives the prices of
 the moment (``quotes``, ``metals.quotes_of_the_moment``), which are drawn on
 their day; a rate asked for a conversion takes the last daily price, as it
-takes the last daily rate of a currency.
+takes the last daily rate of a currency. The energy prices (56.2) are read so too,
+a unit a barrel, a gallon or an MMBtu, with no price of the moment.
 """
 
 from __future__ import annotations
@@ -160,12 +161,12 @@ import pandas as pd
 from .baked import read_series
 from .cdn_archive_data import EMBEDDED_CDN_PER_USD_HISTORY
 from .cdn_data import valet_group_download
-from .config import DATE_COLUMN, DEM_PER_EUR, METAL_CODES
+from .commodities import SPOT_SERIES, price_source, prices
+from .config import DATE_COLUMN, DEM_PER_EUR, COMMODITY_CODES
 from .de_data import ecb_exchange_rate
 from .http import downloads_of, warn_once
 from .imf_data import IMF_BAKED_SOURCE
 from .metal_quotes import MetalQuote
-from .metals import price_source, prices
 from .uk_archive_data import (
     EMBEDDED_UK_CAD_PER_GBP_HISTORY,
     EMBEDDED_UK_DEM_PER_GBP_HISTORY,
@@ -219,6 +220,7 @@ _FRED_SERIES_OF = {
     "AUD": ((FX_USD_PER_AUD, False, None),),
     "NZD": ((FX_USD_PER_NZD, False, None),),
     "ISK": ((FX_ISK_PER_USD, False, None),),
+    **{code: ((series, False, None),) for code, series in SPOT_SERIES.items()},  # the energy prices (56.2)
 }
 FX_FRED_TOGETHER = "FRED exchange rates, asked together"
 # After FRED's last day (batch 51.1): Valet's group of daily rates, each currency's column (Canadian dollars per unit;
@@ -498,7 +500,7 @@ def units_per_usd(currency: str, on: pd.Timestamp) -> Rate | None:
     """
     if currency == "USD":
         return Rate(1.0, on, "")
-    if currency in METAL_CODES:
+    if currency in COMMODITY_CODES:
         price = _latest_value(prices(currency, on), on, "")
         return None if price is None else Rate(1.0 / price.value, price.dated, price_source(currency, price.dated))
     found = _from_fred(currency, on)
@@ -598,7 +600,7 @@ def units_per_usd_history(
     dollar are its prices' inverse, its price of the moment among them where
     ``quotes`` has one.
     """
-    if currency in METAL_CODES:
+    if currency in COMMODITY_CODES:
         return 1.0 / prices(currency, until, (quotes or {}).get(currency))
     joined: pd.Series | None = None
     for part in [*_from_fred_history(currency), *(older.values for older in _older(currency))]:

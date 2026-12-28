@@ -225,6 +225,7 @@ from .euro_data import (
     webstat_download,
 )
 from .ecb_stand_ins import stand_ins
+from .commodities import SPOT_SERIES
 from .fx import ECB_RATES_READ, FX_SERIES, IMF_RATES_READ, IMF_RATES_TO
 from .au_data import (
     ABS_BAKED_SOURCE,
@@ -3311,6 +3312,12 @@ _FRED_SERIES_TITLES = {
     "BOPMGS": "Imports of Goods and Services (DISCONTINUED); quarterly",
     NBER_SILVER_SERIES: "Price of Silver for London, Great Britain (dollars per fine ounce; the NBER's, ended 1933); annual",
     "BOPBCA": "Balance on Current Account (DISCONTINUED); quarterly",
+    # The EIA's spot prices of energy (56.2, ``commodities``), read from FRED's own words of each series 2026-12-28.
+    "DCOILWTICO": "Crude Oil Prices: West Texas Intermediate (WTI) - Cushing, Oklahoma (dollars per barrel; the U.S. Energy Information Administration's); daily",
+    "DCOILBRENTEU": "Crude Oil Prices: Brent - Europe (dollars per barrel; the U.S. Energy Information Administration's); daily",
+    "DGASNYH": "Conventional Gasoline Prices: New York Harbor, Regular (dollars per gallon; the U.S. Energy Information Administration's); daily",
+    "DDFUELNYH": "Ultra-Low-Sulfur No. 2 Diesel Fuel Prices: New York Harbor (dollars per gallon; the U.S. Energy Information Administration's); daily",
+    "DHHNGSP": "Henry Hub Natural Gas Spot Price (dollars per million BTU; the U.S. Energy Information Administration's); daily",
     # The euro area's nations after Germany (``euro_data``): the national consumer prices before 1996 (batch 14.3's
     # third stage) and the 10-year yield (its fourth; Portugal's from BPstat since 9.13, none on FRED), each read from
     # its page (France's 2026-11-21 and 2026-11-22).
@@ -3331,7 +3338,7 @@ def fred_baked_codes() -> list[str]:
         US_FEDERAL_INTEREST_SERIES_ID, US_STATE_LOCAL_INTEREST_SERIES_ID, US_STATE_INTEREST_SERIES_ID,
         US_LOCAL_INTEREST_SERIES_ID, US_GDP_SERIES_ID, US_POPULATION_SERIES_ID, US_CPI_SERIES_ID, US_CPI_SA_SERIES_ID,
         US_MONTHLY_EFFECTIVE_SERIES, US_TARGET_SERIES, *US_TARGET_RANGE_SERIES, US_MARKET_SERIES, *US_MORTGAGE_SERIES.values(),
-        FRED_CDN_GDP_SERIES, *FX_SERIES,
+        FRED_CDN_GDP_SERIES, *FX_SERIES, *SPOT_SERIES.values(),
         *(code for pair in (*US_PAYMENTS_SERIES.values(), *US_OLD_PAYMENTS_SERIES.values()) for code in pair), US_OLD_BALANCE_SERIES,
         *US_MONTHLY_TRADE_SERIES,
         *(code for nation in EUROSTAT_NATIONS.values() for code in (*([nation.cpi_history_series] if nation.cpi_history_series is not None else []), *nation.yield_series.values(), *([nation.older_debt[0]] if nation.older_debt is not None else []))),

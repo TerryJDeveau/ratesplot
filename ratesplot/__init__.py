@@ -72,7 +72,9 @@ dk_data           Statistics Denmark's fetch for Denmark's policy and overnight 
                   (batch 14.3); the rest of its chart is euro_data's
 metals            gold's and silver's prices, U.S. dollars per troy ounce from 1792: their sources
                   joined and stood in for, which fx reads as currencies (XAU, XAG)
-metal_quotes      their prices of the moment (CNBC, then gold-api.com)
+commodities       every commodity's price: gold's and silver's from metals, the EIA's spot prices
+                  of oil, gasoline, diesel and natural gas from FRED (WTI, BRT, GSL, DSL, HHG)
+metal_quotes      gold's and silver's prices of the moment (CNBC, then gold-api.com)
 bis_data          the BIS's daily policy rates, a nation's by its key, and South Africa's
                   consumer prices (batch 14.3)
 imf_data          the IMF's data service: consumer prices, government finance and balance of

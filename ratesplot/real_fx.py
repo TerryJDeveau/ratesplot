@@ -1,9 +1,9 @@
-"""Exchange rates adjusted for inflation (54.54): --fx:real on the nations' charts and the metals', --compare:rfx on the Compare tab.
+"""Exchange rates adjusted for inflation (54.54): --fx:real on the nations' charts and the commodities', --compare:rfx on the Compare tab.
 
 Terry, 2026-12-25: "an ‘Inflation adjusted’ sub-option for ‘Exchange rates’
 ... applied separately for the national inflation over the course of the time
 window as it would pertain to both the top and bottom currencies in the
-exchange rate ratio (except metals, where it would only be applied to the
+exchange rate ratio (except commodities, where it would only be applied to the
 other one)". Nobody publishes such a rate for every currency here, and he
 ruled the same day: "we should use our own internal algorithm for the final
 product, both to avoid adding more downloads that we don't really need, and
@@ -15,8 +15,8 @@ prices on it, over Canada's: the Canadian dollars that bought what a U.S.
 dollar did. Each index is taken against its own value on the date of the
 line's last rate, so a line ends at the rate quoted and only its history
 moves; a rise is then a currency losing more than its prices explain. Gold
-and silver have no consumer prices, so a metal's rate is adjusted by its
-currency's alone, and one metal's in the other not at all. Every figure is
+and silver have no consumer prices, so a commodity's rate is adjusted by its
+currency's alone, and one commodity's in the other not at all. Every figure is
 one the program has already (``fx.units_per_unit``, ``prices.currency_prices``).
 
 The index between its months. A month's index is pinned at the month's middle
@@ -40,7 +40,7 @@ import numpy as np
 import pandas as pd
 
 from .baked import chart_ending
-from .config import METAL_CODES
+from .config import COMMODITY_CODES
 from .frames import at_middle_of_month
 from .http import in_parallel
 from .measures import index_on
@@ -55,7 +55,7 @@ class RealRates:
     """Exchange rates adjusted for inflation, by the currency each is of."""
 
     values: dict[str, pd.Series]  # a currency whose prices could not be read is left out
-    adjusted: frozenset[str]  # those the adjustment touched: all but one metal's rate in the other
+    adjusted: frozenset[str]  # those the adjustment touched: all but one commodity's rate in the other
     month: pd.Timestamp | None  # the last month of the prices the rates are at; None with none adjusted
 
 
@@ -64,15 +64,15 @@ def adjusted_for_inflation(rates: Mapping[str, pd.Series], reference: str, end: 
 
     The price indexes are read side by side, each once. One that cannot be
     read leaves its rates out, with a warning, never drawn as quoted under
-    the name of an adjusted one; the reference's leaves out all but a metal's.
+    the name of an adjusted one; the reference's leaves out all but a commodity's.
     The log says which currencies' prices end before the month the rates are at.
     """
-    wanted = [currency for currency in dict.fromkeys((reference, *rates)) if currency not in METAL_CODES]
+    wanted = [currency for currency in dict.fromkeys((reference, *rates)) if currency not in COMMODITY_CODES]
     indexes = _price_indexes(wanted, end)
     values: dict[str, pd.Series] = {}
     adjusted = []
     for currency, quoted in rates.items():
-        needed = [each for each in (currency, reference) if each not in METAL_CODES]
+        needed = [each for each in (currency, reference) if each not in COMMODITY_CODES]
         missing = [each for each in needed if each not in indexes]
         if missing:
             print(f"  Warning: no consumer prices for {' or '.join(missing)}: {currency} against {reference} cannot be adjusted for inflation; it is not drawn.")
@@ -91,7 +91,7 @@ def adjusted_for_inflation(rates: Mapping[str, pd.Series], reference: str, end: 
 def real_rate(quoted: pd.Series, own_prices: pd.Series | None, reference_prices: pd.Series | None) -> pd.Series:
     """Return a rate by date, units of a currency per unit of the reference, times the reference's prices over the currency's own, each against its value on the rate's last date; from the first date both are known.
 
-    None for a metal, which has no consumer prices; with both None, ``quoted``.
+    None for a commodity, which has no consumer prices; with both None, ``quoted``.
     """
     quoted = quoted.dropna().sort_index()
     if quoted.empty or (own_prices is None and reference_prices is None):

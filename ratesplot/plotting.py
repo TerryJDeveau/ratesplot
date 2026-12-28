@@ -81,6 +81,7 @@ from .cdn_data import (
     fetch_cdn_population,
     fetch_cdn_yields,
 )
+from .commodities import left_out
 from .config import (
     AU,
     CANADIAN_YIELD_HIST_END,
@@ -156,8 +157,9 @@ from .config import (
     DE,
     DK,
     METAL_CODES,
-    METAL_KEYS,
-    METAL_NAMES,
+    COMMODITY_KEYS,
+    COMMODITY_NAMES,
+    COMMODITY_UNITS,
     NO,
     ES,
     FI,
@@ -183,9 +185,14 @@ from .config import (
     ttm_title,
     YEARS_TO_COME_STYLE,
     years_to_come_label,
+    BRT,
+    DSL,
+    GSL,
+    HHG,
+    WTI,
     XAG,
     XAU,
-    FX_PER_OUNCE,
+    FX_PER_UNIT,
     currency_words,
     rate_label,
 )
@@ -1091,7 +1098,7 @@ def draw_country(
     (``build_figure``), so the window and the GUI draw identical charts.
     """
     quote_time = yields.attrs.get(QUOTE_TIME_ATTR)  # --cur: when the day's quotes were taken, if any
-    metal = metadata.key in METAL_KEYS  # gold's or silver's chart (54.14): its price alone
+    commodity = metadata.key in COMMODITY_KEYS  # gold's or silver's chart (54.14): its price alone
     projected = macro.attrs.get(PROJECTION_ATTR, {})  # --projections: {column: date its data end}
     # A chart in the master currency (batch 30): its amounts written with the
     # master's symbol, on the axis, the end labels and the hover read-out;
@@ -1215,7 +1222,7 @@ def draw_country(
             amount=format_population,
         )
         if extra_line is not None:
-            limits = (config.macro_bottom, config.macro_top) if metal else (None, None)  # its own Bottom and Top (54.14)
+            limits = (config.macro_bottom, config.macro_top) if commodity else (None, None)  # its own Bottom and Top (54.14)
             axis = shared if shared is not None else ExtraAxis(ax_extra, extra.axis_label, extra.tick_format, limits=limits)
             if extra.axis_group is not None:
                 group_axes[extra.axis_group] = axis
@@ -1353,13 +1360,13 @@ def draw_country(
     short_title = metadata.title_for(**title_parts, short=True)
     if changed is not None and changed.any:
         title, short_title = (ttm_title(each, in_percent=changed.in_percent, in_points=changed.in_points) for each in (title, short_title))
-    if metal:
-        title = short_title = metal_title(metadata.country_name, [drawn.curve.currency for drawn in drawn_extras],
+    if commodity:
+        title = short_title = commodity_title(metadata, [drawn.curve.currency for drawn in drawn_extras],
                                           next((drawn.curve.price_base for drawn in drawn_extras), None))
         if changed is not None and changed.any:
             title = short_title = ttm_title(title, in_percent=changed.in_percent, in_points=changed.in_points)
         mark_dates_only(ax_yield.figure)  # a zoom moves the dates alone
-    if quote_time is not None and (yield_lines or metal):
+    if quote_time is not None and (yield_lines or commodity):
         # The hover read-out gives a quote's time on its day, as the subtitle does.
         mark_quote_time(ax_yield.figure, quote_time, nation_by_key(metadata.key).market_timezone)
     finish_legend_and_title(
@@ -1369,7 +1376,7 @@ def draw_country(
         config,
         drawn_date_span((ax_yield, ax_macro) + tuple(axis.axes for axis in extra_axes)),
         end_labels,
-        quote_time if yield_lines or metal else None,
+        quote_time if yield_lines or commodity else None,
         rate_labels,
         nation_by_key(metadata.key).market_timezone,
         short_title,
@@ -1842,7 +1849,7 @@ class ExtraCurve:
     # The curves of one group share one axis (--fx's currencies, batch 14.2),
     # its label and ticks the first's; None: an axis of its own.
     axis_group: str | None = None
-    currency: str = ""  # the currency an exchange rate is of (--fx), for a metal's title (54.14)
+    currency: str = ""  # the currency an exchange rate is of (--fx), for a commodity's title (54.14)
     # The month whose prices the exchange rates are at (--fx:real, 54.54), the same for each of a chart's; None as quoted.
     price_base: pd.Timestamp | None = None
 
@@ -1963,24 +1970,32 @@ def _extra_curves(
     return tuple(curve for curve in (index, count) if curve is not None) + _fx_curves(key, config)
 
 
-def metal_title(name: str, currencies: Sequence[str], price_base: pd.Timestamp | None = None) -> str:
-    """A metal's chart's title (54.14): "Gold Price per Troy Ounce in CAD, USD & Silver"; adjusted for inflation (54.54) "Inflation Adjusted Gold Price per Troy Ounce in CAD & USD at 2026-11 Prices"."""
+def commodity_title(metadata: CountryMetadata, currencies: Sequence[str], price_base: pd.Timestamp | None = None) -> str:
+    """A commodity's chart's title (54.14): "Gold Price per Troy Ounce in CAD, USD & Silver"; adjusted for inflation (54.54) "Inflation Adjusted Gold Price per Troy Ounce in CAD & USD at 2026-11 Prices"."""
+    name = metadata.title_nation
     if not currencies:
         return f"{name}: no price in the window"
-    names = [METAL_NAMES.get(currency, currency) for currency in currencies]
-    title = f"{name} Price per Troy Ounce in {names[0] if len(names) == 1 else f'{chr(44).join(names[:-1])} & {names[-1]}'.replace(',', ', ')}"
+    names = [COMMODITY_NAMES.get(currency, currency) for currency in currencies]
+    title = f"{name} Price per {COMMODITY_UNITS[nation_by_key(metadata.key).currency].one} in {names[0] if len(names) == 1 else f'{chr(44).join(names[:-1])} & {names[-1]}'.replace(',', ', ')}"
     return title if price_base is None else FX_REAL_TITLE.format(title=title, month=f"{price_base:%Y-%m}")
 
 
 def reference_words(currency: str) -> str:
     """A rate's reference as an axis label names it: "USD", or "Troy Ounce of Gold" (54.13)."""
-    return FX_PER_OUNCE.format(metal=METAL_NAMES[currency]) if currency in METAL_NAMES else currency
+    return FX_PER_UNIT.format(unit=COMMODITY_UNITS[currency].one, commodity=COMMODITY_NAMES[currency]) if currency in COMMODITY_NAMES else currency
 
 
 def metals_now(currencies: Iterable[str], config: PlotConfig) -> dict[str, MetalQuote]:
-    """The prices of the moment of the metals among ``currencies``, for a chart that draws them to today (--cur; 54.13, ``metal_quotes.quotes_of_the_moment``); none otherwise."""
+    """The prices of the moment of the commodities among ``currencies``, for a chart that draws them to today (--cur; 54.13, ``metal_quotes.quotes_of_the_moment``); none otherwise."""
     wanted = [currency for currency in currencies if currency in METAL_CODES]
     return quotes_of_the_moment(wanted) if wanted and config.current and config.quotes_can_reach else {}
+
+
+def note_left_out(currencies: Iterable[str], config: PlotConfig) -> None:
+    """Say in the log which prices of the commodities among ``currencies`` the window holds but the chart does not draw (56.2, ``commodities.left_out``): WTI's of 2020-04-20."""
+    for currency in currencies:
+        for day, price in left_out(currency, config.start, config.end).items():
+            print(f"  Note: {COMMODITY_NAMES[currency]}'s price of {day:%Y-%m-%d}, {price:,.2f} dollars, is left out: a log axis shows nothing at or below zero.")
 
 
 def _fx_curves(key: str, config: PlotConfig, quotes: Mapping[str, MetalQuote] | None = None) -> tuple[ExtraCurve, ...]:
@@ -2001,8 +2016,8 @@ def _fx_curves(key: str, config: PlotConfig, quotes: Mapping[str, MetalQuote] | 
     coverage warning names one where the chart begins before it (the euro's
     from 1948-06-21). Each line in its other currency's colour, so it keeps
     it on every chart. Gold's and silver's charts are this alone (54.14,
-    ``prepare_metal``), "CAD per oz Gold", and where one holds a single line
-    (one currency ticked, or a master) the line is in the metal's colour
+    ``prepare_commodity``), "CAD per oz Gold", and where one holds a single line
+    (one currency ticked, or a master) the line is in the commodity's colour
     (54.44; Terry, 2026-12-24: "nice to have them also coloured in Gold and
     Silver there"); several keep their currencies' colours, since shades of
     one could not be told apart. ``quotes``, their prices of the moment, asked
@@ -2022,9 +2037,10 @@ def _fx_curves(key: str, config: PlotConfig, quotes: Mapping[str, MetalQuote] | 
         return ()
     fred_ahead_for((reference, *others))  # FRED's rates asked together (batch 54.1), then read in turn
     quotes = metals_now((reference, *others), config) if quotes is None else quotes
+    note_left_out((reference, *others), config)
     rates: dict[str, pd.Series] = {}
     for other in others:
-        # Valet's days after FRED's last, to the End (batch 51.1), and a metal's price of the moment.
+        # Valet's days after FRED's last, to the End (batch 51.1), and a commodity's price of the moment.
         values = units_per_unit(other, reference, until=config.end, quotes=quotes)
         label = rate_label(other, reference)
         if values.empty:
@@ -2057,7 +2073,7 @@ def _fx_curves(key: str, config: PlotConfig, quotes: Mapping[str, MetalQuote] | 
                 label=label,
                 title=title,
                 axis_label=axis_label.format(other=currency_words(other), reference=per),
-                style=FX_STYLE | {"color": FX_COLOURS[reference if nation.metal and not many else other]},
+                style=FX_STYLE | {"color": FX_COLOURS[reference if nation.commodity and not many else other]},
                 value_format=format_fx,
                 tick_format=format_index_tick,
                 export_axis=FX_AXIS_PREFIX + label,
@@ -2070,8 +2086,8 @@ def _fx_curves(key: str, config: PlotConfig, quotes: Mapping[str, MetalQuote] | 
     return tuple(curves)
 
 
-def prepare_metal(config: PlotConfig, *, key: str) -> tuple[pd.DataFrame, pd.DataFrame, list[RateCurve]]:
-    """A metal's chart's inputs (54.14): its price in each currency, --fx's curves, and nothing else; its quote's time where they hold one."""
+def prepare_commodity(config: PlotConfig, *, key: str) -> tuple[pd.DataFrame, pd.DataFrame, list[RateCurve]]:
+    """A commodity's chart's inputs (54.14): its price in each currency, --fx's curves, and nothing else; its quote's time where they hold one."""
     _require_start(config)
     print(f"--- {nation_by_key(key).name}")
     reference, others = config.fx_reference(key)
@@ -2085,8 +2101,8 @@ def prepare_metal(config: PlotConfig, *, key: str) -> tuple[pd.DataFrame, pd.Dat
     return yields, macro, []
 
 
-def add_metal_yield_lines(ax: Axes, yields: pd.DataFrame, config: PlotConfig) -> list[Line2D]:
-    """A metal's yields: none."""
+def add_commodity_yield_lines(ax: Axes, yields: pd.DataFrame, config: PlotConfig) -> list[Line2D]:
+    """A commodity's yields: none."""
     return []
 
 
@@ -2885,8 +2901,10 @@ COUNTRIES: tuple[Country, ...] = (
     Country("ro", "show_ro", RO, prepare_ro, add_ro_yield_lines),
     Country("eu", "show_eu", EU, prepare_eu, add_eu_yield_lines),
     # Gold and silver (54.14), last: with --fx or without since 56.1.
-    Country("xau", "show_xau", XAU, partial(prepare_metal, key="xau"), add_metal_yield_lines),
-    Country("xag", "show_xag", XAG, partial(prepare_metal, key="xag"), add_metal_yield_lines),
+    Country("xau", "show_xau", XAU, partial(prepare_commodity, key="xau"), add_commodity_yield_lines),
+    Country("xag", "show_xag", XAG, partial(prepare_commodity, key="xag"), add_commodity_yield_lines),
+    # The energy prices (56.2), as the two are.
+    *(Country(each.key, f"show_{each.key}", each, partial(prepare_commodity, key=each.key), add_commodity_yield_lines) for each in (WTI, BRT, GSL, DSL, HHG)),
 )
 
 
@@ -3278,7 +3296,7 @@ def limits_in_chart_currency(config: PlotConfig, key: str) -> PlotConfig:
     the same currency). ``config`` is the nation's own (``for_nation``).
     """
     nation = nation_by_key(key)
-    if nation.metal:  # a price in several currencies: its limits are its axis's numbers (54.14)
+    if nation.commodity:  # a price in several currencies: its limits are its axis's numbers (54.14)
         return config
     master = config.master_conversion
     target = nation.currency if master is None else master.currency
@@ -3437,3 +3455,4 @@ run_ro = partial(run_euro_nation, "ro")
 run_eu = partial(run_euro_nation, "eu")
 run_xau = partial(run_euro_nation, "xau")  # gold's and silver's (54.14), the same way
 run_xag = partial(run_euro_nation, "xag")
+run_wti, run_brt, run_gsl, run_dsl, run_hhg = (partial(run_euro_nation, key) for key in ("wti", "brt", "gsl", "dsl", "hhg"))
