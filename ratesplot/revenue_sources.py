@@ -93,8 +93,9 @@ def joined(older: pd.Series, newer: pd.Series) -> pd.Series:
     """``newer``, with ``older``'s figures before its first and, where it has a gap of over a year, in the gap."""
     newer = newer.dropna()
     ends = newer.index
-    last_before = ends[(ends.searchsorted(older.index) - 1).clip(0)]
-    in_gap = (older.index - last_before > pd.Timedelta(days=370)) & ~older.index.isin(ends) & (older.index < ends[-1])
+    # The newer's figures on either side of each of the older's: a gap, where they are over a year apart.
+    after = ends.searchsorted(older.index).clip(1, len(ends) - 1)
+    in_gap = (ends[after] - ends[after - 1] > pd.Timedelta(days=370)) & ~older.index.isin(ends) & (older.index > ends[0]) & (older.index < ends[-1])
     return pd.concat([older.loc[(older.index < ends[0]) | in_gap], newer]).sort_index()
 
 
