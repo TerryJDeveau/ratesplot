@@ -70,6 +70,7 @@ import hashlib
 import importlib
 import importlib.util
 import io
+import json
 import pickle
 import re
 import subprocess
@@ -80,6 +81,8 @@ from collections.abc import Callable
 from pathlib import Path
 
 import numpy as np
+import requests
+import urllib3
 from PIL import Image
 
 # This tool's own copy, imported before an exported tree's tools/ is put on
@@ -1673,13 +1676,41 @@ CASES: dict[str, list[str]] = {
 }
 
 
+# How long a request that met its server's error is left alone, by every process of the cache: the program's own rule
+# (``http.FAILURE_HELD_SECONDS``), which the cache below stands in place of. Without it (until 2026-12-28) each was tried
+# twice at every drawing, two seconds apart, its host kept from the other jobs meanwhile: with the BIS answering 503, one
+# window comparing its thirty nations' charts stood still for half an hour, and two of the page's drawings passed 420 s.
+FAILED_FOR_SECONDS = 600
+
+
+def _noted_failure(note: Path) -> requests.HTTPError | None:
+    """The server's error ``note`` holds, if it is of the last ten minutes, to be raised again; None if the request may be made."""
+    try:
+        if time.time() - note.stat().st_mtime >= FAILED_FOR_SECONDS:
+            return None
+        status, url, said = json.loads(note.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    response = requests.Response()
+    response.status_code, response.url = status, url
+    return requests.HTTPError(said, response=response)
+
+
+def _note_failure(note: Path, failure: Exception) -> None:
+    """Note a server's error (5xx) for the other processes; not one a check has made up, whose response never came off a connection."""
+    response = getattr(failure, "response", None)
+    if isinstance(failure, requests.HTTPError) and response is not None and response.status_code >= 500 and isinstance(response.raw, urllib3.HTTPResponse):
+        side_by_side.whole_file(note, json.dumps([response.status_code, response.url, str(failure)]).encode("utf-8"))
+
+
 def install_disk_cache(http_module, cache_dir: Path) -> bool:
     """Replace the program's in-memory download cache with one pickle per request in ``cache_dir``.
 
     Returns False (and changes nothing) for a tree older than the cache, which
     then downloads live on every run. Several harnesses, or the parts of one
     (``side_by_side``), may share ``cache_dir`` at the same time: a request
-    not in it is made by one of them, the others waiting for its answer.
+    not in it is made by one of them, the others waiting for its answer; one
+    that met a server's error is made again ten minutes later at the earliest.
     """
     if not hasattr(http_module, "_cached"):
         return False
@@ -1688,12 +1719,21 @@ def install_disk_cache(http_module, cache_dir: Path) -> bool:
 
     def disk_cached(key, download):
         path = cache_dir / (hashlib.sha1(repr(key).encode()).hexdigest() + ".pkl")
+        note = path.with_suffix(".failed")
         if path.exists():
             return pickle.loads(path.read_bytes())
+        if (failure := _noted_failure(note)) is not None:
+            raise failure
         with side_by_side.host_asked_alone(cache_dir, host_of(key)):
             if path.exists():  # another part's, while this one waited
                 return pickle.loads(path.read_bytes())
-            result = download()
+            if (failure := _noted_failure(note)) is not None:
+                raise failure
+            try:
+                result = download()
+            except Exception as failure:
+                _note_failure(note, failure)
+                raise
             side_by_side.whole_file(path, pickle.dumps(result))
             if key[0] == "fred":  # its API's 120 requests a minute, counted by each process alone (http.FRED_API_SPACING_SECONDS)
                 time.sleep(getattr(http_module, "FRED_API_SPACING_SECONDS", 0.0))

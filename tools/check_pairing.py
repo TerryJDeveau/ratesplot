@@ -13,6 +13,7 @@ nothing of the program drawn, on made-up charts and records in a temporary folde
 * what the tool says and its exit code, run as ``run_checks.py`` reads it, and with ``--as-earlier``, ``--only`` and ``--part``;
 * a case whose options a version refuses: new, or drawn by its own set's line, where the version is the earlier one; the
   end of the run where it is the one checked;
+* the download cache the harnesses share: a request that met a server's error left alone for ten minutes, one a check made up not;
 * the command lines: cases put among the others; one changed, one gone, one listed twice, a help text with empty lines.
 
     python tools/check_pairing.py
@@ -24,11 +25,16 @@ from __future__ import annotations
 
 import contextlib
 import io
+import os
 import sys
 import tempfile
+import time
+import types
 from pathlib import Path
 
 import numpy as np
+import requests
+import urllib3
 from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -192,6 +198,36 @@ with tempfile.TemporaryDirectory() as temporary:
     check("... another tree's too, where it is not the earlier one", drawn(*here, "--root", tree)[0], 2)
     del regress_charts.CASES["refused"]
     regress_charts.CASES.update(kept)
+
+with tempfile.TemporaryDirectory() as temporary:
+    program = types.SimpleNamespace(_cached=None)
+    regress_charts.install_disk_cache(program, Path(temporary))
+    asked: list[str] = []
+
+    def asks(key: str, status: int, raw: object = None) -> str:
+        """What the cache gives for ``key``, its server answering ``status`` (``raw``: the connection's own response, None a made-up one)."""
+        def download() -> str:
+            asked.append(key)
+            if status != 200:
+                response = requests.Response()
+                response.status_code, response.url, response.raw = status, "https://made.up/" + key, raw
+                raise requests.HTTPError(f"{status} for {key}", response=response)
+            return "an answer"
+
+        try:
+            return program._cached((key,), download)
+        except requests.HTTPError as failure:
+            return f"{failure}, status {failure.response.status_code}"
+
+    wire = urllib3.HTTPResponse()
+    check("a server's error: raised, then raised again without asking", ([asks("down", 503, wire) for _ in range(3)], asked), (["503 for down, status 503"] * 3, ["down"]))
+    for note in Path(temporary).glob("*.failed"):
+        os.utime(note, (time.time() - regress_charts.FAILED_FOR_SECONDS - 1,) * 2)
+    check("... ten minutes later asked again, and its answer kept", ([asks("down", 200), asks("down", 503, wire)], asked), (["an answer", "an answer"], ["down", "down"]))
+    asked.clear()
+    check("a refusal of the request itself (404): asked each time, as before", ([asks("none", 404, wire) for _ in range(2)], asked), (["404 for none, status 404"] * 2, ["none", "none"]))
+    asked.clear()
+    check("a server's error a check has made up: asked each time", ([asks("made", 503) for _ in range(2)], asked), (["503 for made, status 503"] * 2, ["made", "made"]))
 
 HELP = ("['--help']", "exit 0\nstdout:\nusage: ratesplot\n\n### a heading in a text\n\nthe end")
 FIRST, SECOND, THIRD = ("['-c']", "config show_us=False"), ("['--g']", "config show_gdp=True"), ("['--no-g']", "config (all defaults)")
