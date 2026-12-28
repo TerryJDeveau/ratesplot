@@ -108,7 +108,7 @@ import time
 from collections import Counter
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Callable
+from typing import Callable, Iterator
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -1171,15 +1171,29 @@ def check_riksbank_left_alone() -> None:
                 ("riksbank",), "the Riksbank is not asked", ("1-Month yield", "2-Year yield", "10-Year yield", "policy rate", "SWESTR"))
 
 
+@contextlib.contextmanager
+def _newer_mortgage_month(possible: bool) -> Iterator[None]:
+    """The ECB may have published a month of the mortgage rates newer than the bake's last (``possible``), or can't have (``de_data._newer_month_possible``), whatever the day.
+
+    By the calendar, a drawing asks from 28 days after a month's end until the bake has the month: 2026-12-28 was such a day, and two checks, which expected no request, failed.
+    """
+    kept = de_data._newer_month_possible
+    de_data._newer_month_possible = lambda last, today=None: possible
+    try:
+        yield
+    finally:
+        de_data._newer_month_possible = kept
+
+
 def check_sweden_together() -> None:
-    """Batch 14.3: Sweden's whole chart asks Eurostat its debt, GDP, interest, population, prices and balance of payments, and, its chart ending before they do, the ECB's mortgage rates, the Riksbank, the IMF's older GDP and the stopped price index are read from their bakes; its levels Eurostat's quarters, no yearly account."""
+    """Batch 14.3: Sweden's whole chart asks Eurostat its debt, GDP, interest, population, prices and balance of payments, and, on a day the ECB can have no newer month, its mortgage rates, with the Riksbank, the IMF's older GDP and the stopped price index, are read from their bakes; its levels Eurostat's quarters, no yearly account."""
     def asked_for(*line: str) -> tuple[list[str], list[str], list[str]]:
         asked: list[tuple] = []
         kept = http._cached
         try:
             held: dict[tuple, object] = {}
             http._cached = lambda key, download: held[key] if key in held else held.setdefault(key, (asked.append(key), synthetic_sources.synth(key))[1])
-            with contextlib.redirect_stdout(io.StringIO()):
+            with _newer_mortgage_month(False), contextlib.redirect_stdout(io.StringIO()):
                 plotting.prepare_se(plotting.chart_config(plotting.resolve_start(cli.parse_args(["--no-gui", "--na:se", "-s:1980", "--e:2026-09-01", *line])), "se"))
         finally:
             http._cached = kept
@@ -1265,14 +1279,14 @@ def check_central_europe_left_alone() -> None:
 
 
 def check_central_europe_together() -> None:
-    """Batch 14.3: Poland's, Czechia's, Hungary's and Romania's whole charts ask Eurostat each of its datasets once, in the nation's own money, and the BIS the policy rate, no other host; what stands before Eurostat's figures, read from its bake, nothing; the four's exchange rates the ECB, once."""
-    def asked_for(keys: str, *line: str) -> tuple[list[str], list[str]]:
+    """Batch 14.3: Poland's, Czechia's, Hungary's and Romania's whole charts ask Eurostat each of its datasets once, in the nation's own money, and the BIS the policy rate, no other host; what stands before Eurostat's figures, read from its bake, nothing; the four's exchange rates the ECB, once; its mortgage rates only on a day it may have a newer month, once for them all."""
+    def asked_for(keys: str, *line: str, newer_month: bool = False) -> tuple[list[str], list[str]]:
         asked: list[tuple] = []
         kept = http._cached
         try:
             held: dict[tuple, object] = {}
             http._cached = lambda key, download: held[key] if key in held else held.setdefault(key, (asked.append(key), synthetic_sources.synth(key))[1])
-            with contextlib.redirect_stdout(io.StringIO()):
+            with _newer_mortgage_month(newer_month), contextlib.redirect_stdout(io.StringIO()):
                 config = plotting.resolve_start(cli.parse_args(["--no-gui", f"--na:{keys}", "--e:2026-09-01", *line]))
                 for key in keys.split(","):
                     getattr(plotting, f"prepare_{key}")(plotting.chart_config(config, key))
@@ -1290,6 +1304,8 @@ def check_central_europe_together() -> None:
         check("... its two levels: their debts, and their interest by the " + ("quarter" if key == "ro" else "year") + ", a request each", eurostat == levels.get(key, ["gov_10a_main", "gov_10q_ggdebt"]) and not others, (eurostat, others))
     eurostat, others = asked_for("pl,cz,hu,ro", "-s:1990", "--fx")
     check("the four's exchange rates: one request to the ECB, FRED asked the dollar's against none of theirs", not eurostat and sum("data-api.ecb.europa.eu" in url for url in others) == 1 and not [url for url in others if "ecb" not in url], (eurostat, others))
+    _eurostat, others = asked_for("pl,cz,hu,ro", "-s:1990", "--no-yield", "--mo:var,1-5,5-10,over10", newer_month=True)
+    check("... their mortgage rates, on a day the ECB may have a newer month: one request to it for them all, and no other host", len(others) == 1 and others[0].startswith("data-api.ecb.europa.eu/service/data/MIR/"), others)
 
 
 def check_named_in_the_log() -> None:
