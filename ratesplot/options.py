@@ -1579,18 +1579,19 @@ OPTIONS: tuple[Option, ...] = (
     Option(
         "commodities", Kind.VALUE, (), "commodities", "--commodities:LIST / --comm:LIST",
         "the charts of these commodities, gold,\nsilver, wti, brent, gasoline, diesel or\nhenryhub, with those of the nations named:\neach one's price in the nations'\n"
-        "currencies, else in U.S. dollars, with\n--fx or without; with --compare:fx, a\ncurve on that chart too (--nations:xau,xag\n"
-        "names them as well)",
+        "currencies, else in U.S. dollars, with\n--fx or without; with --treat and\n--compare:fx, a curve on that chart too\n"
+        "(--nations:xau,xag names them as well)",
         names=("commodities",), shortest=4, parse=parse_commodities, in_gui=False,
     ),
     # 56.1 (Terry, 2026-12-26): "an extra tick box in the main ‘Commodities’ block that says ‘Also treat as currency’, which, if
     # ticked (on by default), simply produces the behaviour that we already have built, but if off, they are omitted from
     # collections of ticked on currencies": ``PlotConfig.as_currencies``. None with a base's gold and silver ("I think that's
-    # implicit"). At least "tre": --tr is the tracker's margin.
+    # implicit"). Off by default since 11.3 (Terry, 2026-12-28: "eventually, off by default is better"). At least "tre":
+    # --tr is the tracker's margin.
     Option(
         "treat-as-currency", Kind.FLAG, ("commodities_as_currencies",), "commodities", "--treat / --no-treat",
-        "each commodity named also counts as a\ncurrency among those ticked: a curve on\nanother commodity's chart and among the\n"
-        "exchange rates compared; --no-treat, on\nits own chart alone (a base or a master of\nit works either way)",
+        "off by default: each commodity named also\ncounts as a currency among those ticked: a\ncurve on another commodity's chart and\n"
+        "among the exchange rates compared (a base\nor a master of it works either way)",
         names=("treat-as-currency",), shortest=3, label="Also treat as currency", topic="gold-and-silver",
     ),
     # Batch 26 (Terry, 2026-11-11, decision 146: "Let's try your proposals. It

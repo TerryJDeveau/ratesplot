@@ -984,7 +984,7 @@ def idle_control_reasons(flags: Mapping[str, bool], payloads: Mapping[str, str] 
         )
     if flags.get("relative", False) and "relative" not in reasons:
         reasons["gdp"] = "under % of GDP, GDP is the divisor and is not drawn"
-    # "Also treat as currency" (56.1): where no commodity's curve is there to leave out. The commodities' own boxes are never
+    # "Also treat as currency" (56.1): where no commodity's curve is there to add or to leave out. The commodities' own boxes are never
     # greyed, as the nations' are not; from 54.14 to 10.32 gold's and silver's waited on the exchange rates.
     if (why := as_currency_idle_reason(payloads or {}, flags)) is not None:
         reasons["treat-as-currency"] = why

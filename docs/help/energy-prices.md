@@ -4,7 +4,7 @@ The daily price of five sources of energy, each in the unit it is quoted in: WTI
 
 ## The chart
 
-One line for each currency of the nations ticked, "CAD per bbl WTI"; with none, the price in U.S. dollars. While Also treat as currency is ticked, one line more for each other commodity ticked, "gal NYH Gasoline per bbl WTI": how many gallons of gasoline a barrel of oil buys. Untick it to leave those out. The master currency, the axis limits, the Compare tab and Inflation adjusted act on these charts as on gold's and silver's: [Gold and silver](?help=gold-and-silver).
+One line for each currency of the nations ticked, "CAD per bbl WTI"; with none, the price in U.S. dollars. With Also treat as currency ticked (it is unticked at first), one line more for each other commodity ticked, "gal NYH Gasoline per bbl WTI": how many gallons of gasoline a barrel of oil buys. The master currency, the axis limits, the Compare tab and Inflation adjusted act on these charts as on gold's and silver's: [Gold and silver](?help=gold-and-silver).
 
 A line ends at the last day published, a few days before today. No price of the moment is added, unlike gold's and silver's: the quotes to be had are of futures, contracts to deliver next month, which on 2026-12-24 stood from 7 % under to 27 % over the last spot price.
 

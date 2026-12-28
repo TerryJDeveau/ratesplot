@@ -590,12 +590,12 @@ def check_fx() -> None:
         if bool(reason) == bool(charts or compared) or bool(reason) != ("treat-as-currency" in idle_choices(payloads, flags)):
             wrong.append((gold, silver, us, compare, measure, base, master, reason))
     check(f"under a comparison, a base and a master: live in {live} choices, exactly where a commodity's curve would go", not wrong, wrong[:3])
-    one = {**base_flags, "gold": True, "treat-as-currency": False}
+    one = {**base_flags, "gold": True, "treat-as-currency": True}
     check("its reasons", greyed_reason("treat-as-currency", base_payloads, base_flags) == "no commodity is ticked"
           and greyed_reason("treat-as-currency", base_payloads, one).startswith("it acts on another commodity's chart"), greyed_reason("treat-as-currency", base_payloads, one))
     written = command_line_tokens(base_payloads, one)
-    check("greyed, its tick kept and written; the commodities by name, after the nations", written == ["--nations:ca,us,gb", "--commodities:gold", "--no-treat-as-currency"], written)
-    check("ticked, its default, not written", command_line_tokens(base_payloads, {**one, "treat-as-currency": True}) == ["--nations:ca,us,gb", "--commodities:gold"])
+    check("greyed, its tick kept and written; the commodities by name, after the nations", written == ["--nations:ca,us,gb", "--commodities:gold", "--treat-as-currency"], written)
+    check("unticked, its default since 11.3, not written", not base_flags["treat-as-currency"] and command_line_tokens(base_payloads, {**one, "treat-as-currency": False}) == ["--nations:ca,us,gb", "--commodities:gold"])
     check("the last box left cannot be unticked, a commodity's or a nation's", none_drawn(dict.fromkeys(boxes, False))
           and not none_drawn({**dict.fromkeys(boxes, False), "gold": True}) and not none_drawn({**dict.fromkeys(boxes, False), "cdn": True}))
     base = {**base_flags, "compare": True, "base": True}

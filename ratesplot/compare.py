@@ -1081,7 +1081,7 @@ def _draw_count(ax: Axes, macro: pd.DataFrame, own: PlotConfig, nation: Nation) 
 def _fx_currencies(config: PlotConfig, reference: str) -> dict[str, Nation]:
     """The currencies the comparison's exchange rates are drawn for (batch 54.1): each ticked nation's once, in the nations' order, the reference's left out; each with the first nation ticked in it."""
     found: dict[str, Nation] = {}
-    for nation in config.as_currencies:  # gold and silver among them (54.38), but under --no-treat-as-currency (56.1)
+    for nation in config.as_currencies:  # gold and silver among them (54.38), under --treat-as-currency (56.1)
         if nation.currency != reference:
             found.setdefault(nation.currency, nation)
     return found

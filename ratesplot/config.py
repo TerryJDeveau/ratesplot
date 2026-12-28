@@ -4344,10 +4344,11 @@ class PlotConfig:
     show_gsl: bool = False
     show_dsl: bool = False
     show_hhg: bool = False
-    # --treat-as-currency (56.1; Terry, 2026-12-26: "on by default"): a commodity ticked stands among the currencies ticked,
-    # on another commodity's chart (``fx_currencies``) and among the exchange rates compared (``currencies_compared``). Its own
-    # chart, a base of gold (--base:gold) and a master of it (--master:XAU) are the same with it off.
-    commodities_as_currencies: bool = True
+    # --treat-as-currency (56.1): a commodity ticked stands among the currencies ticked, on another commodity's chart
+    # (``fx_currencies``) and among the exchange rates compared (``currencies_compared``). Its own chart, a base of gold
+    # (--base:gold) and a master of it (--master:XAU) are the same with it off. Off by default since 11.3 (Terry, 2026-12-28:
+    # "we will probably want it off by default after there are more than four commodities"); on in 11.0 to 11.2.
+    commodities_as_currencies: bool = False
     # --debt:LETTERS / --interest:LETTERS: the levels of government to split
     # debt and interest into, as letters from COMPONENT_LETTERS in that order
     # ("" = the aggregate lines).
@@ -4492,7 +4493,7 @@ class PlotConfig:
 
     @property
     def as_currencies(self) -> list[Nation]:
-        """The nations drawn whose currencies are gathered where the ticked currencies are, in their order: the commodities among them but under --no-treat-as-currency (56.1)."""
+        """The nations drawn whose currencies are gathered where the ticked currencies are, in their order: the commodities among them under --treat-as-currency alone (56.1)."""
         return [nation for nation in self.nations_drawn if self.commodities_as_currencies or not nation.commodity]
 
     @property
@@ -4518,7 +4519,7 @@ class PlotConfig:
             reference = nation_by_key(self.base_nation).currency if self.base_nation is not None else with_them.master_in_effect
             if any(nation.currency != reference for nation in commodities):
                 return None
-        return "it acts on another commodity's chart and on the exchange rates compared, and neither has a commodity's curve to leave out"
+        return "it acts on another commodity's chart and on the exchange rates compared, and no commodity's curve would go on either"
 
     @property
     def compares_rates(self) -> bool:

@@ -972,8 +972,10 @@ CASES: dict[str, list[str]] = {
     "cmp_gap_base": ["--na:ca,gb,de", "--com:gap", "--base:us", "-l", "-s:2000"],
     "cmp_gap_ttm": ["--no-label", "--na:us,gb,de", "--com:gap", "--ttm", "-s:2000"],
     # 56.1: the commodities named by --commodities, their charts without --fx, and counted as currencies or not, on the other's
-    # chart and among the exchange rates compared, one of them the base.
-    "commodities": ["--na:ca,us", "--comm:gold,silver", "-l", "-s:2000"],
+    # chart and among the exchange rates compared, one of them the base. Off by default since 11.3: --treat stands in every
+    # case drawn with them so counted, and commodities_default holds what is drawn without it.
+    "commodities_default": ["--na:ca,us,gb", "--comm:gold,silver,wti", "--com:fx", "-l", "-s:2010"],
+    "commodities": ["--na:ca,us", "--comm:gold,silver", "--treat", "-l", "-s:2000"],
     "commodities_debt": ["--na:us", "--comm:gold", "--debt", "--reg", "-l", "-s:1970"],
     "commodities_alone": ["--no-label", "--comm:gold,silver", "--no-treat", "-s:2015"],
     "commodities_no_treat": ["--na:ca,us", "--comm:gold,silver", "--fx", "--no-treat", "-l", "-s:2000"],
@@ -982,8 +984,8 @@ CASES: dict[str, list[str]] = {
     # 54.13 and 54.14 (10.0): gold and silver. Each metal's chart, today's years and from 1792; its own limits; as TTM
     # changes; alone, in U.S. dollars; as the master at the End's price and at each date's, one with the rates drawn in it;
     # as the base compared, as quoted and as TTM changes; among the currencies compared; and named without --fx, not drawn.
-    "metals": ["--na:ca,us,gb,xau,xag", "--fx", "-l", "-s:2000"],
-    "metals_old_reg": ["--na:us,xau,xag", "--fx", "--reg:8", "-l", "-s:1792", "--e:1975"],
+    "metals": ["--na:ca,us,gb,xau,xag", "--treat", "--fx", "-l", "-s:2000"],
+    "metals_old_reg": ["--na:us,xau,xag", "--treat", "--fx", "--reg:8", "-l", "-s:1792", "--e:1975"],
     "metals_limits": ["--no-label", "--na:us,de,xau", "--fx", "--xau:top:5000", "--xau:bottom:500", "-s:2015"],
     "metals_ttm": ["--na:ca,us,xau", "--fx", "--ttm", "-l", "-s:2005"],
     "metals_alone": ["--na:gold", "--fx", "-l", "-s:2020"],
@@ -991,7 +993,7 @@ CASES: dict[str, list[str]] = {
     "metals_master_each_fx": ["--na:ca,us,xag", "--master:XAG", "--debt", "-p", "--fx", "--no-end-rates", "-l", "-s:1960"],
     "cmp_metals_base": ["--na:ca,us,gb,de", "--com:fx", "--base:gold", "-l", "-s:2005"],
     "cmp_metals_base_ttm": ["--na:ca,jp", "--com:fx", "--base:silver", "--ttm", "-l", "-s:2010"],
-    "cmp_metals": ["--na:ca,us,xau,xag", "--fx", "--com:fx", "--reg:8", "-l", "-s:2010"],
+    "cmp_metals": ["--na:ca,us,xau,xag", "--treat", "--fx", "--com:fx", "--reg:8", "-l", "-s:2010"],
     "cmp_metals_debt": ["--na:ca,us,xag", "--com:debt", "--master:silver", "-l", "-s:1990"],
     "metals_not_drawn": ["--na:ca,xau", "--debt", "--com:debt", "--base:silver", "-s:2010"],
     # 54.38 (10.1): gold and silver compared without the nations' own exchange rates: with the segments; against a
@@ -1001,9 +1003,9 @@ CASES: dict[str, list[str]] = {
     "cmp_fx_swings_typed": ["--no-label", "--na:us,jp", "--com:fx", "--base:jp", "--reg:0.3", "-s:2010"],
     # 54.44: a metal's tab with one line (a master currency), in the metal's colour.
     "metals_one_line": ["--na:ca,us,gb,xau,xag", "--master:USD", "--fx", "--reg", "-l", "-s:1950"],
-    "cmp_metals_no_fx": ["--na:ca,us,gb,de,jp,xau,xag", "--com:fx", "--reg", "-l", "-s:2025"],
-    "cmp_metals_no_fx_base": ["--na:ca,jp,xau", "--com:fx", "--base:jp", "-l", "-s:2015"],
-    "cmp_metals_no_fx_ratio": ["--na:us,xau,xag", "--com:fx", "--base:gold", "-l", "-s:2000"],
+    "cmp_metals_no_fx": ["--na:ca,us,gb,de,jp,xau,xag", "--treat", "--com:fx", "--reg", "-l", "-s:2025"],
+    "cmp_metals_no_fx_base": ["--na:ca,jp,xau", "--treat", "--com:fx", "--base:jp", "-l", "-s:2015"],
+    "cmp_metals_no_fx_ratio": ["--na:us,xau,xag", "--treat", "--com:fx", "--base:gold", "-l", "-s:2000"],
     # Batch 14.3, decision 260: South Korea, on readers of its own (kr_data), by its prefix --kr: and from --nations:kr:
     # the factory settings; everything from 1960 (GDP, central government's interest dotted to 2007, the debt from 1990);
     # its rates (the BIS's, the call rate of 1998); its amounts under each measure; its levels, yearly; its limits; its
@@ -1047,7 +1049,7 @@ CASES: dict[str, list[str]] = {
     "mult_gdp": ["--na:ca,us,gb,de,au,jp", "--com:gdp", "--base:ca", "-l", "-s:1950"],
     "mult_debt_each": ["--no-label", "--na:ca,us,gb,de,au,jp", "--com:debt", "--base:us", "-p", "--no-end-rates", "-s:1950"],
     "mult_not_gdp": ["--na:ca,gb,au,fr", "--com:gdp", "--base:ca", "-l", "-s:2005"],
-    "mult_metals": ["--na:ca,us,gb,xau,xag", "--fx", "--ttm", "-l", "-s:1974", "--e:1986"],
+    "mult_metals": ["--na:ca,us,gb,xau,xag", "--treat", "--fx", "--ttm", "-l", "-s:1974", "--e:1986"],
     "mult_cmp_silver": ["--na:ca,us,jp", "--com:fx", "--base:silver", "--ttm", "-l", "-s:1974", "--e:1986"],
     "mult_kr": ["--na:ca,us,jp,kr", "--debt", "--gdp", "--interest", "--fx", "--ttm", "-l", "-s:1993", "--e:2005"],
     "mult_kr_rates": ["--na:ca,us,jp,kr", "--debt", "--gdp", "--yield", "--policy", "--fx", "--ttm", "-l", "-s:1993", "--e:2005"],
@@ -1237,18 +1239,18 @@ CASES: dict[str, list[str]] = {
     "fx_real_amounts": ["--na:us,gb", "--debt", "--gdp", "--constant", "--fx:real", "-l", "-s:1990"],
     "fx_real_master": ["--na:ca,us,de", "--fx:real", "--master:USD", "-l", "-s:1955", "--e:2001"],
     "fx_real_ttm": ["--na:us,jp,in", "--fx:real", "--ttm", "-l", "-s:2005"],
-    "metals_real": ["--na:ca,us,xau,xag", "--fx:real", "-l", "-s:1920"],
+    "metals_real": ["--na:ca,us,xau,xag", "--treat", "--fx:real", "-l", "-s:1920"],
     # 56.2: the EIA's energy prices: two oils in two currencies from before either begins; the products and gas, each alone in its currencies;
     # all seven commodities in one another; a master of barrels at each date's rate, before the first; against Brent; adjusted, with segments.
     "energy": ["--na:ca,us", "--comm:wti,brent", "-l", "-s:1985"],
-    "energy_products": ["--na:ca,us", "--comm:gasoline,diesel,henryhub", "--no-treat", "-l", "-s:1996"],
-    "energy_all": ["--comm:gold,silver,wti,brent,gasoline,diesel,henryhub", "-l", "-s:2005"],
+    "energy_products": ["--na:ca,us", "--comm:gasoline,diesel,henryhub", "-l", "-s:1996"],
+    "energy_all": ["--comm:gold,silver,wti,brent,gasoline,diesel,henryhub", "--treat", "-l", "-s:2005"],
     "energy_master": ["--na:ca,us", "--comm:wti", "--master:wti", "--debt", "--no-end-rates", "-l", "-s:1980"],
-    "cmp_energy_base": ["--na:ca,us,jp", "--comm:wti,henryhub", "--com:fx", "--base:brent", "-l", "-s:2000"],
-    "energy_real_reg": ["--na:us", "--comm:wti,henryhub", "--fx:real", "--reg", "-l", "-s:1986"],
+    "cmp_energy_base": ["--na:ca,us,jp", "--comm:wti,henryhub", "--treat", "--com:fx", "--base:brent", "-l", "-s:2000"],
+    "energy_real_reg": ["--na:us", "--comm:wti,henryhub", "--treat", "--fx:real", "--reg", "-l", "-s:1986"],
     "cmp_rfx": ["--na:ca,us,gb,de,jp,in,mx,za", "--com:rfx", "-l", "-s:1975"],
     "cmp_rfx_base_reg": ["--na:ca,us,gb,au,cn", "--com:rfx", "--base:jp", "--reg", "-l", "-s:1950"],
-    "cmp_rfx_gold": ["--na:ca,us,xag", "--com:rfx", "--base:gold", "-l", "-s:1970"],
+    "cmp_rfx_gold": ["--na:ca,us,xag", "--treat", "--com:rfx", "--base:gold", "-l", "-s:1970"],
     "cmp_rfx_ttm": ["--na:ca,us,de,kr,no,dk", "--com:rfx", "--ttm", "-l", "-s:2000"],
     # Batch 14.3: Brazil, on readers of its own (br_data), the last of the nations: the factory settings; everything from 1995,
     # and asked for from 1980; its two debts, the central bank's alone, each a share of GDP; its rates; its yields by the day, the

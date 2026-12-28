@@ -775,6 +775,7 @@ CASES: list[list[str]] = [
     ["--comm:wti"], ["--comm:henryhub,diesel,gasoline,brent,WTI"], ["--comm:brt,gsl,dsl,hhg"], ["--na:ca,us", "--comm:wti", "--fx", "--reg:2"],
     ["--na:ca,us", "--com:fx", "--base:brent"], ["--na:ca,us", "--comm:wti", "--com:fx", "--base:hhg", "--no-treat"], ["--na:ca", "--comm:wti", "--debt", "--master:wti"],
     ["--na:ca", "--comm:brent", "--debt", "--master:brent"], ["--comm:brent", "--brent:top:200", "--brt:bottom:10"], ["--comm:gasoline", "--gsl:max:5"], ["--na:ca,wti"],
+    ["--comm:wti,brent", "--treat"], ["--na:ca,us", "--comm:gold,wti", "--com:fx", "--treat-as-currency"],
     ["--comm:oil"], ["--comm:wti,ca"], ["--wti"], ["--brent"], ["--gasoline"], ["--diesel"], ["--henryhub"], ["--master:oil", "--debt"], ["--base:oil"],
 ]
 
