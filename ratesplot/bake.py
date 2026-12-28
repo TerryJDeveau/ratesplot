@@ -4277,7 +4277,8 @@ def bake_bis_history(folder: Path | None = None, *, accept_withdrawn: bool = Fal
 FRANKFURTER_SPACING_SECONDS = 5
 
 
-# Gold and silver (54.13, ``metals``): each metal's file under Frankfurter's name and the World Bank's.
+# Gold and silver (54.13, ``metals``): each metal's file under Frankfurter's name and the World Bank's, which holds the other
+# commodities' monthly prices too (56.2 (b), ``commodities``).
 def frankfurter_baked_codes() -> list[str]:
     """The names of Frankfurter's baked files: gold's and silver's codes."""
     return list(METAL_CODES)
@@ -4323,13 +4324,13 @@ def bake_frankfurter_history(folder: Path | None = None, *, accept_withdrawn: bo
 
 
 def worldbank_baked_codes() -> list[str]:
-    """The names of the World Bank's baked files: gold's and silver's codes."""
-    return list(METAL_CODES)
+    """The names of the World Bank's baked files: the codes of the commodities read from its workbook."""
+    return list(WORLD_BANK_COLUMNS)
 
 
 def bake_worldbank_history(folder: Path | None = None, *, accept_withdrawn: bool = False) -> list[SeriesBake]:
-    """Bake the World Bank's monthly gold and silver, whole, into ``ratesplot/data/worldbank/`` (54.13), as every live source is baked; its workbook is downloaded once for both."""
-    print("Baking the World Bank's gold and silver …")
+    """Bake the World Bank's monthly prices of commodities, whole, into ``ratesplot/data/worldbank/`` (54.13, 56.2 (b)), as every live source is baked; its workbook is downloaded once for all."""
+    print("Baking the World Bank's prices of commodities …")
     try:
         months: pd.DataFrame | Exception = world_bank_download()
     except Exception as exc:
@@ -4342,13 +4343,14 @@ def bake_worldbank_history(folder: Path | None = None, *, accept_withdrawn: bool
 
     def comment(code: str, title: str) -> str:
         return (
-            f"World Bank Commodity Price Data (The Pink Sheet), monthly prices, {WORLD_BANK_COLUMNS[code]}: {title}.\n"
+            f"World Bank Commodity Price Data (The Pink Sheet), monthly prices, {WORLD_BANK_COLUMNS[code][0]}: {title}.\n"
             "Every month it gives, dated by the month's first day.\n"
             "Written by tools/bake_archives.py --only worldbank (ratesplot.bake), read by ratesplot.baked;\n"
             "not edited by hand."
         )
 
-    titles = {code: "nominal U.S. dollars per troy ounce, the month's average" for code in METAL_CODES}
+    units = {"($/troy oz)": "troy ounce", "($/mt)": "tonne", "($/mmbtu)": "million Btu"}
+    titles = {code: f"nominal U.S. dollars per {units[unit]}, the month's average" for code, (_heading, unit) in WORLD_BANK_COLUMNS.items()}
     return _bake_live_series(WORLD_BANK_BAKED_SOURCE, titles, download, comment, folder, accept_withdrawn)
 
 

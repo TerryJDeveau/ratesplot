@@ -918,13 +918,19 @@ QUOTE_SYMBOLS = {
 METAL_CODES = ("XAU", "XAG")
 METAL_NAMES = {"XAU": "Gold", "XAG": "Silver"}
 METAL_QUOTE_SYMBOLS = {"XAU": "XAU=", "XAG": "XAG="}
-# Every commodity with a chart of its price (56.2, 11.3): gold and silver, then the EIA's daily spot prices of energy
-# (``commodities``), each by a code of the program's own, none a currency's in ISO 4217, now or ever (BRE was Brazil's, so
-# Brent is BRT). Its name on its box, its tab and its lines, and in full in its chart's title.
-COMMODITY_NAMES = {**METAL_NAMES, "WTI": "WTI", "BRT": "Brent", "GSL": "NYH Gasoline", "DSL": "NYH Diesel", "HHG": "Henry Hub Gas"}
+# Every commodity with a chart of its price (56.2, 11.3): gold and silver, then the EIA's daily spot prices of energy, then the
+# World Bank's monthly averages of others (11.5; ``commodities``), each by a code of the program's own, none a currency's in
+# ISO 4217, now or ever (BRE was Brazil's, so Brent is BRT; COP is Colombia's and MZE was Mozambique's, so copper is CPR and
+# maize MAZ). Its name on its box, its tab and its lines, and in full in its chart's title.
+COMMODITY_NAMES = {
+    **METAL_NAMES, "WTI": "WTI", "BRT": "Brent", "GSL": "NYH Gasoline", "DSL": "NYH Diesel", "HHG": "Henry Hub Gas",
+    "CPR": "Copper", "WHT": "Wheat", "RIC": "Rice", "SOY": "Soybeans", "MAZ": "Maize", "EUG": "Europe Gas", "LNG": "Japan LNG",
+}
 COMMODITY_CODES = tuple(COMMODITY_NAMES)
 COMMODITY_TITLES = {
     "WTI": "WTI Crude Oil", "BRT": "Brent Crude Oil", "GSL": "New York Harbor Gasoline", "DSL": "New York Harbor Diesel", "HHG": "Henry Hub Natural Gas",
+    "WHT": "U.S. Hard Red Winter Wheat", "RIC": "Thai Rice", "SOY": "U.S. Soybeans", "MAZ": "U.S. Maize", "EUG": "European Natural Gas",
+    "LNG": "Japan Liquefied Natural Gas",
 }
 
 
@@ -942,7 +948,11 @@ _TROY_OUNCE = CommodityUnit("oz", "Troy Ounce", "Troy Ounces", "a", "troy oz")
 _BARREL = CommodityUnit("bbl", "Barrel", "Barrels", "a", "barrel")
 _GALLON = CommodityUnit("gal", "U.S. Gallon", "U.S. Gallons", "a", "U.S. gallon")
 _MMBTU = CommodityUnit("MMBtu", "MMBtu", "MMBtu", "an", "MMBtu")
-COMMODITY_UNITS = {"XAU": _TROY_OUNCE, "XAG": _TROY_OUNCE, "WTI": _BARREL, "BRT": _BARREL, "GSL": _GALLON, "DSL": _GALLON, "HHG": _MMBTU}
+_TONNE = CommodityUnit("tonne", "Tonne", "Tonnes", "a", "tonne")  # "t" is an amount's trillion
+COMMODITY_UNITS = {
+    "XAU": _TROY_OUNCE, "XAG": _TROY_OUNCE, "WTI": _BARREL, "BRT": _BARREL, "GSL": _GALLON, "DSL": _GALLON, "HHG": _MMBTU,
+    "CPR": _TONNE, "WHT": _TONNE, "RIC": _TONNE, "SOY": _TONNE, "MAZ": _TONNE, "EUG": _MMBTU, "LNG": _MMBTU,
+}
 # A commodity's name in a text, the longest first, for what sets it in italics (decision 243; ``axes.in_italics``, the window, the page).
 COMMODITY_WORDS = "|".join(sorted({*COMMODITY_NAMES.values(), *COMMODITY_TITLES.values()}, key=len, reverse=True))
 METAL_PRICE = "Price"  # what the feed quotes of one, where a nation's chart names its yields (``PlotConfig.quoted_columns``)
@@ -1819,6 +1829,8 @@ FX_COLOURS = {
     "XAG": "#8a8a8a",
     # The energy prices (56.2), five chosen together, as the four above were.
     "WTI": "#006048", "BRT": "#9000f0", "GSL": "#f09060", "DSL": "#18c000", "HHG": "#30c0d8",
+    # The monthly ones (11.5), seven chosen together the same way: 13 from the nearest.
+    "CPR": "#603048", "WHT": "#c0a878", "RIC": "#60c0a8", "SOY": "#006078", "MAZ": "#f03060", "EUG": "#0078d8", "LNG": "#9060c0",
 }
 # FRED's first day of the peso's rate (DEXMXUS); before it Banco de México's own (``fx._older``).
 PESO_RATE_ON_FRED_FROM = pd.Timestamp("1993-11-08")
@@ -2745,6 +2757,14 @@ NATIONS: tuple[Nation, ...] = (
     Nation("gsl", "NYH Gasoline", ("gsl", "gasoline"), (), "NYH gasoline", shown_by_default=False, currency="GSL", overnight_rate="none", commodity=True),
     Nation("dsl", "NYH Diesel", ("dsl", "diesel"), (), "NYH diesel", shown_by_default=False, currency="DSL", overnight_rate="none", commodity=True),
     Nation("hhg", "Henry Hub Gas", ("hhg", "henryhub"), (), "Henry Hub gas", shown_by_default=False, currency="HHG", overnight_rate="none", commodity=True),
+    # The World Bank's monthly averages (56.2 (b), 11.5): a metal, the grains and soybeans, and gas in Europe and Japan.
+    Nation("cpr", "Copper", ("cpr", "copper"), (), "copper", shown_by_default=False, currency="CPR", overnight_rate="none", commodity=True),
+    Nation("wht", "Wheat", ("wht", "wheat"), (), "wheat", shown_by_default=False, currency="WHT", overnight_rate="none", commodity=True),
+    Nation("ric", "Rice", ("ric", "rice"), (), "rice", shown_by_default=False, currency="RIC", overnight_rate="none", commodity=True),
+    Nation("soy", "Soybeans", ("soy", "soybeans"), (), "soybeans", shown_by_default=False, currency="SOY", overnight_rate="none", commodity=True),
+    Nation("maz", "Maize", ("maz", "corn", "maize"), (), "maize", shown_by_default=False, currency="MAZ", overnight_rate="none", commodity=True),
+    Nation("eug", "Europe Gas", ("eug", "europegas"), (), "Europe gas", shown_by_default=False, currency="EUG", overnight_rate="none", commodity=True),
+    Nation("lng", "Japan LNG", ("lng", "japanlng"), (), "Japan LNG", shown_by_default=False, currency="LNG", overnight_rate="none", commodity=True),
 )
 # The commodities (56.1, the block of their own), their keys ("xau"), and the
 # nations proper: every one but these.
@@ -4090,7 +4110,7 @@ def _commodity_metadata(key: str, currency: str) -> CountryMetadata:
 
 XAU = _commodity_metadata("xau", "XAU")
 XAG = _commodity_metadata("xag", "XAG")
-WTI, BRT, GSL, DSL, HHG = (_commodity_metadata(code.lower(), code) for code in COMMODITY_CODES if code not in METAL_CODES)
+WTI, BRT, GSL, DSL, HHG, CPR, WHT, RIC, SOY, MAZ, EUG, LNG = (_commodity_metadata(code.lower(), code) for code in COMMODITY_CODES if code not in METAL_CODES)
 
 
 def macro_column_kind(column: str) -> SeriesKind:
@@ -4344,6 +4364,13 @@ class PlotConfig:
     show_gsl: bool = False
     show_dsl: bool = False
     show_hhg: bool = False
+    show_cpr: bool = False  # the World Bank's monthly prices (56.2 (b))
+    show_wht: bool = False
+    show_ric: bool = False
+    show_soy: bool = False
+    show_maz: bool = False
+    show_eug: bool = False
+    show_lng: bool = False
     # --treat-as-currency (56.1): a commodity ticked stands among the currencies ticked, on another commodity's chart
     # (``fx_currencies``) and among the exchange rates compared (``currencies_compared``). Its own chart, a base of gold
     # (--base:gold) and a master of it (--master:XAU) are the same with it off. Off by default since 11.3 (Terry, 2026-12-28:

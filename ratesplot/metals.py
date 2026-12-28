@@ -86,8 +86,13 @@ FRANKFURTER_FROM = {"XAU": pd.Timestamp("2017-05-30"), "XAG": pd.Timestamp("2005
 UNSETTLED_DAYS = 5
 BOE_GOLD_SERIES = "XUDLGPD"
 BOE_GOLD_ENDED = pd.Timestamp("2017-05-26")
-# The World Bank's columns, and the months each is the main source for.
-WORLD_BANK_COLUMNS = {"XAU": "Gold", "XAG": "Silver"}
+# The World Bank's columns read, by the commodity's code, each with its unit as the workbook gives it: gold and silver here, the
+# others in ``commodities`` (56.2 (b)).
+WORLD_BANK_COLUMNS = {
+    "XAU": ("Gold", "($/troy oz)"), "XAG": ("Silver", "($/troy oz)"), "CPR": ("Copper", "($/mt)"), "WHT": ("Wheat, US HRW", "($/mt)"),
+    "RIC": ("Rice, Thai 5%", "($/mt)"), "SOY": ("Soybeans", "($/mt)"), "MAZ": ("Maize", "($/mt)"), "EUG": ("Natural gas, Europe", "($/mmbtu)"),
+    "LNG": ("Liquefied natural gas, Japan", "($/mmbtu)"),
+}
 USGS_SILVER_CODE = "DS140.SILVER"
 NBER_SILVER_SERIES = "A04018GB00LONA286NNBR"
 NBER_SILVER_ENDED = pd.Timestamp("1933-01-01")
@@ -207,7 +212,7 @@ def world_bank_file_address(page: str) -> str:
 
 
 def parse_world_bank(content: bytes) -> pd.DataFrame:
-    """The World Bank's monthly averages of gold and silver, U.S. dollars per troy ounce, a column for each of ``METAL_CODES``, each month dated by its first day."""
+    """The World Bank's monthly averages, U.S. dollars per unit, a column for each of ``WORLD_BANK_COLUMNS``, each month dated by its first day; raises if a heading is gone or its unit another."""
     from openpyxl import load_workbook  # only the bake reads it
 
     rows = list(load_workbook(io.BytesIO(content), read_only=True, data_only=True)["Monthly Prices"].iter_rows(values_only=True))
@@ -215,10 +220,14 @@ def parse_world_bank(content: bytes) -> pd.DataFrame:
     if names is None:
         raise ValueError("the World Bank's workbook has no column Gold")
     heads = [str(cell).strip() for cell in rows[names]]
-    columns = {metal: heads.index(name) for metal, name in WORLD_BANK_COLUMNS.items()}
-    units = {str(rows[names + 1][place]).strip() for place in columns.values()}
-    if units != {"($/troy oz)"}:
-        raise ValueError(f"the World Bank's gold and silver are in {units}, not dollars per troy ounce")
+    gone = [name for name, _unit in WORLD_BANK_COLUMNS.values() if name not in heads]
+    if gone:
+        raise ValueError(f"the World Bank's workbook has no column {', '.join(gone)}")
+    columns = {code: heads.index(name) for code, (name, _unit) in WORLD_BANK_COLUMNS.items()}
+    units = {code: str(rows[names + 1][place]).strip() for code, place in columns.items()}
+    other = [f"{name} in {units[code]}, not {unit}" for code, (name, unit) in WORLD_BANK_COLUMNS.items() if units[code] != unit]
+    if other:
+        raise ValueError(f"the World Bank gives {'; '.join(other)}")
     found = {
         pd.Timestamp(f"{row[0][:4]}-{row[0][5:]}-01"): [row[place] for place in columns.values()]
         for row in rows[names + 2:] if isinstance(row[0], str) and re.fullmatch(r"\d{4}M\d{2}", row[0])
@@ -230,7 +239,7 @@ def parse_world_bank(content: bytes) -> pd.DataFrame:
 
 
 def world_bank_download() -> pd.DataFrame:
-    """Every month of the World Bank's gold and silver (``parse_world_bank``): its page, then the workbook the page names."""
+    """Every month of the World Bank's prices read (``parse_world_bank``): its page, then the workbook the page names."""
     page = metals_get(WORLD_BANK_COMMODITY_PAGE, page=True).text
     return parse_world_bank(metals_get(world_bank_file_address(page)).content)
 

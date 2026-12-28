@@ -244,6 +244,13 @@ from .config import (
     DSL,
     GSL,
     HHG,
+    CPR,
+    EUG,
+    LNG,
+    MAZ,
+    RIC,
+    SOY,
+    WHT,
     WTI,
     XAG,
     XAU,
@@ -326,7 +333,8 @@ _BALANCES = {
 }
 # The nations' metadata by key (their words in the title), and by currency (the
 # right axis's label and its ticks' symbol for amounts in that currency).
-_METADATA = {metadata.key: metadata for metadata in (CDN, US, UK, DE, FR, PT, IT, ES, NL, JP, AU, FI, IE, DK, NO, KR, IN, CN, MX, ZA, BR, CH, SE, NZ, IS, PL, CZ, HU, RO, EU, XAU, XAG, WTI, BRT, GSL, DSL, HHG)}
+_METADATA = {metadata.key: metadata for metadata in (CDN, US, UK, DE, FR, PT, IT, ES, NL, JP, AU, FI, IE, DK, NO, KR, IN, CN, MX, ZA, BR, CH, SE, NZ, IS, PL, CZ, HU, RO, EU, XAU, XAG, WTI, BRT, GSL, DSL, HHG,
+                                                       CPR, WHT, RIC, SOY, MAZ, EUG, LNG)}
 _METADATA_BY_CURRENCY = {nation_by_key(metadata.key).currency: metadata for metadata in _METADATA.values()}
 
 

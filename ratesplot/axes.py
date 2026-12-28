@@ -67,7 +67,7 @@ def as_plain(text: str) -> str:
     """A text ``in_italics`` made, as it was: for what reads a chart's texts back (Export chart's title)."""
     if "$\\math" not in text:
         return text
-    return re.sub(r"\$\\math(?:it|bfit)\{((?:\w|\\ )+)\}\$", lambda found: found.group(1).replace("\\ ", " "), text).replace(r"\$", "$")
+    return re.sub(r"\$\\math(?:it|bfit)\{((?:\w|\\ |\.)+)\}\$", lambda found: found.group(1).replace("\\ ", " "), text).replace(r"\$", "$")
 
 
 def format_currency(value: float, prefix: str = "$") -> str:

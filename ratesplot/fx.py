@@ -148,6 +148,11 @@ the moment (``quotes``, ``metals.quotes_of_the_moment``), which are drawn on
 their day; a rate asked for a conversion takes the last daily price, as it
 takes the last daily rate of a currency. The energy prices (56.2) are read so too,
 a unit a barrel, a gallon or an MMBtu, with no price of the moment.
+
+The World Bank's monthly prices (56.2 (b), ``commodities.MONTHLY_CODES``) are
+averages of a month, so each is set against the mean of the other currency's rates
+in that month (``_by_month``), a point a month: against each day's rate the price
+would stand still through a month while the rate moved, and step on every 1st.
 """
 
 from __future__ import annotations
@@ -161,7 +166,7 @@ import pandas as pd
 from .baked import read_series
 from .cdn_archive_data import EMBEDDED_CDN_PER_USD_HISTORY
 from .cdn_data import valet_group_download
-from .commodities import SPOT_SERIES, price_source, prices
+from .commodities import MONTHLY_CODES, SPOT_SERIES, price_source, prices
 from .config import DATE_COLUMN, DEM_PER_EUR, COMMODITY_CODES
 from .de_data import ecb_exchange_rate
 from .http import downloads_of, warn_once
@@ -524,6 +529,8 @@ def rate(source: str, target: str, on: pd.Timestamp) -> Rate | None:
     if to_source is None or to_target is None:
         return None
     sources = " and ".join(name for name in (to_source.source, to_target.source) if name)
+    if source in MONTHLY_CODES or target in MONTHLY_CODES:  # the rate as drawn, its month's
+        return _latest_value(units_per_unit(target, source, until=on), on, sources)
     return Rate(to_target.value / to_source.value, min(to_source.dated, to_target.dated), sources)
 
 
@@ -617,6 +624,14 @@ def units_per_usd_history(
     return joined.rename(None).rename_axis(None)
 
 
+def _by_month(currency: str, per_usd: pd.Series, months: pd.DatetimeIndex) -> pd.Series:
+    """``currency``'s units per U.S. dollar averaged over each of ``months`` (their first days), its last average by then where it has no rate in one; a commodity's from its price's average."""
+    values = 1.0 / per_usd if currency in COMMODITY_CODES else per_usd
+    means = values.groupby(values.index.to_period("M").to_timestamp()).mean()
+    means = means.reindex(means.index.union(months)).ffill().reindex(months)
+    return 1.0 / means if currency in COMMODITY_CODES else means
+
+
 def units_per_unit(
     own: str, other: str, until: pd.Timestamp | None = None, quotes: Mapping[str, MetalQuote] | None = None
 ) -> pd.Series:
@@ -628,7 +643,9 @@ def units_per_unit(
     rate in 1999) changes with each. "CAD per USD": ``units_per_unit("CAD",
     "USD")``. ``until``, the chart's End: Valet's days after FRED's last
     added to it (``units_per_usd_history``, batch 51.1). ``quotes``: the
-    metals' prices of the moment, for a chart that draws them.
+    metals' prices of the moment, for a chart that draws them. A commodity
+    priced by the month (``MONTHLY_CODES``) has a rate a month, dated by its
+    first day, from both averages of the month (``_by_month``).
     """
     if own == other:
         raise ValueError(f"no exchange rate of {own!r} with itself")
@@ -640,6 +657,10 @@ def units_per_unit(
     per_own = units_per_usd_history(own, until, quotes)
     if per_own.empty or per_other.empty:
         return pd.Series(dtype=float)
+    monthly = [values.index for currency, values in ((own, per_own), (other, per_other)) if currency in MONTHLY_CODES]
+    if monthly:
+        months = monthly[0] if len(monthly) == 1 else monthly[0].intersection(monthly[1])
+        return (_by_month(own, per_own, months) / _by_month(other, per_other, months)).dropna().rename(None)
     dates = per_own.index.union(per_other.index)
     joined = pd.DataFrame({"own": per_own.reindex(dates).ffill(), "other": per_other.reindex(dates).ffill()}).dropna()
     return (joined["own"] / joined["other"]).rename(None)
