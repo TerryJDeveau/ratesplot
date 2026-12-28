@@ -185,7 +185,9 @@ PLACE = (40, 40)
 PLACE_PATTERN = re.compile(r"\+(-?\d+)\+(-?\d+)")
 # Terry's window on Ambergris (its gui_state.json, 2026-09-29): the size a new control is checked at.
 SIZE = "1728x972+40+40"
-SETTLE_SECONDS = 300  # a drawing whose downloads are not cached yet takes about 15 s; Germany's longer
+# A drawing whose downloads are not cached yet takes about 15 s, Germany's longer; every nation's with six checks running
+# at once more than 300 s (2026-12-27, thirty nations).
+SETTLE_SECONDS = 600
 END = PINNED_END  # every window here ends on the regression set's pinned date
 
 Check = Callable[..., None]
@@ -228,6 +230,13 @@ class Window:
     def pump(self, times: int = 10) -> None:
         for _ in range(times):
             self.root.update()
+
+    def until(self, ready: Callable[[], bool], seconds: float = 10) -> None:
+        """Pump Tk until ``ready`` says so, or ``seconds`` are over: the check after it says what was found."""
+        began = time.monotonic()
+        while not ready() and time.monotonic() - began < seconds:
+            self.root.update()
+            time.sleep(0.05)
 
     def tick(self, name: str, on: bool) -> None:
         """Tick or untick a box of the column (a curve, a measure, a nation, an All box) as a click does."""
@@ -1918,6 +1927,11 @@ def check_wheel(check: Check) -> None:
         column = app._scroll
         column_canvas = next(slave for slave in column.master.grid_slaves() if isinstance(slave, tk.Canvas))  # under the top bar since 31.2
         check("a short window: the column's scroll bar shown", column.winfo_ismapped())
+        # Another program's window over this one takes the wheel (winfo_containing says None): twice in full runs, 2026-12-27.
+        w.root.attributes("-topmost", True)
+        w.root.lift()
+        w.until(lambda: w.root.winfo_containing(column_canvas.winfo_rootx() + column_canvas.winfo_width() // 2,
+                                                column_canvas.winfo_rooty() + column_canvas.winfo_height() // 2) is not None)
         # The middle of the column's visible part: whichever control is there.
         top = column.get()
         wheel_over(w, column_canvas, -1)
@@ -2924,6 +2938,7 @@ def check_batch31(check: Check) -> None:
     with window(f"-c -s:2001 {END}", size=placed("1728x640")) as w:
         canvas = next(slave for slave in w.app._scroll.master.grid_slaves() if isinstance(slave, tk.Canvas))
         panel = canvas.nametowidget(canvas.itemcget(canvas.find_all()[0], "window"))
+        w.until(lambda: canvas.winfo_height() > 1 and int(str(canvas.cget("scrollregion")).split()[3]) == panel.winfo_reqheight())
         region = int(str(canvas.cget("scrollregion")).split()[3])
         check("a short window: the column's scroll region reaches its controls' foot (a block grown after the first fit)",
               region == panel.winfo_reqheight() > canvas.winfo_height(), (region, panel.winfo_reqheight(), canvas.winfo_height()))
