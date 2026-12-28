@@ -81,7 +81,7 @@ from .cdn_data import (
     fetch_cdn_population,
     fetch_cdn_yields,
 )
-from .commodities import DAILY_FROM, HENRY_HUB_FROM, OLD_WTI_SERIES, WTI_SPOT_FROM, left_out, wellhead_words
+from .commodities import DAILY_FROM, GAS_MONTHS_FROM, HENRY_HUB_FROM, MMBTU_PER_MCF, OLD_WTI_SERIES, WTI_SPOT_FROM, left_out, wellhead_words
 from .config import (
     AU,
     CANADIAN_YIELD_HIST_END,
@@ -2018,7 +2018,8 @@ def note_prices(currencies: Iterable[str], config: PlotConfig) -> None:
         print(f"  Note: {COMMODITY_NAMES['WTI']}'s price is the month's average to 1983-03 (FRED {OLD_WTI_SERIES}; posted prices to 1973), "
               "the nearest future of the New York Mercantile Exchange from 1983-04-04, and the daily spot price from 1986-01-02.")
     if "HHG" in currencies and config.start < DAILY_FROM["HHG"]:
-        before = "the average U.S. wellhead price before 1989, then the Henry Hub's, " if config.start < HENRY_HUB_FROM else ""
+        years = "by the year to 1959, from the EIA; " if config.start < GAS_MONTHS_FROM else ""
+        before = f"the average U.S. wellhead price before 1989 ({years}over {MMBTU_PER_MCF}, a thousand cubic feet to a million Btu), then the Henry Hub's, " if config.start < HENRY_HUB_FROM else ""
         print(f"  Note: {COMMODITY_NAMES['HHG']}'s price is {before}by the month to 1996-12 (World Bank), and the daily spot price from 1997-01-07.")
 
 

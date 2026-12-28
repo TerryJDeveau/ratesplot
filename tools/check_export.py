@@ -452,10 +452,13 @@ def check_acknowledged(check) -> None:
                                   ("inflation", "Mexico", banxico), ("debt", "Mexico", world_bank), ("gdp", "Mexico", "")):
         compared("mx", measure, name, wanted)
     # The World Bank's monthly prices of commodities (56.2 (b)), on any chart that holds one, named once.
-    for key, names, wanted in (("cpr", ["CAD per tonne Copper"], world_bank), ("wti", ["CAD per bbl WTI", "MMBtu Japan LNG per bbl WTI"], world_bank), ("wti", ["CAD per bbl WTI"], ""),
+    for key, names, wanted in (("cpr", ["CAD per tonne Copper"], world_bank), ("wti", ["CAD per bbl WTI", "MMBtu Japan LNG per bbl WTI"], world_bank), ("wti", ["CAD per bbl WTI"], ""), ("hhg", ["CAD per MMBtu Henry Hub NG"], ""),
                                ("compare", ["USD per tonne Wheat"], world_bank), ("mx", ["Mexican General Government Debt", "MXN per tonne Rice at 2026-11 prices"], f"{world_bank} and Banco de México (www.banxico.org.mx)")):
         found = export._acknowledged([(name, amounts) for name in names], cli.parse_args(["--no-gui", "--na:mx", "--comm:copper,wti", "--com:fx"]), key)
         check(f"{key}: {', '.join(names)}: {'the World Bank named' if wanted else 'nothing to say'}", found == wanted, found)
+    # The Henry Hub's price before its daily ones is the World Bank's too (56.5).
+    older = export._acknowledged([("CAD per MMBtu Henry Hub NG", amounts)], cli.parse_args(["--no-gui", "--na:ca", "--comm:henryhub", "-s:1980"]), "hhg")
+    check("hhg from 1980: the World Bank named", older == world_bank, older)
     # South Africa's (batch 14.3): the World Bank where its general government's debt is drawn, which a comparison never is; its
     # National Treasury where its interest is, on a chart that reaches the Treasury's first month.
     treasury = "with figures of the National Treasury, Republic of South Africa"

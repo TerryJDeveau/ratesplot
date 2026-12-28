@@ -3282,6 +3282,8 @@ def install_synthetic_bake(folder: Path) -> bool:
         months, days = pd.date_range("1946-01-01", "1983-03-01", freq="MS"), pd.bdate_range("1983-04-04", "1985-12-31")
         bake("oil", "WTISPLC", pd.Series(np.round(np.linspace(1.2, 29.0, len(months)), 2), index=months))
         bake("oil", "RCLC1", pd.Series(np.round(np.linspace(29.4, 26.3, len(days)), 2), index=days))
+        years = pd.date_range("1922-01-01", "1959-01-01", freq="YS")
+        bake("oil", "N9190US3_A", pd.Series(np.round(np.linspace(0.11, 0.13, len(years)), 2), index=years))
         bake(uk_data.BOE_BAKED_SOURCE, metals.BOE_GOLD_SERIES, metal_prices("XAU", pd.bdate_range("1979-01-02", metals.BOE_GOLD_ENDED)))
         years = pd.date_range("1833-01-01", "1933-01-01", freq="YS")
         bake("fred", metals.NBER_SILVER_SERIES, pd.Series(np.linspace(1.3, 0.4, len(years)), index=years))

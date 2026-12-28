@@ -25,8 +25,13 @@ longer change, read from the program's files alone; measured in
   The Henry Hub's spot price from 1989-01 alone (``HENRY_HUB_FROM``): every month
   from 1976 to 1988 is the EIA's average price at the wellhead, figure for figure,
   and the years before agree with that to a cent. The chart says so
-  (``wellhead_words``). It is dollars a thousand cubic feet, about 1.03 million Btu,
-  taken by the World Bank as dollars a million Btu, and drawn as it gives it.
+  (``wellhead_words``). It is dollars a thousand cubic feet, which the World Bank gives as
+  dollars a million Btu; it is drawn over ``MMBTU_PER_MCF`` (Terry, 2026-12-28: "Yes, divide
+  by 1.03 for units conversion").
+* Gas, by the year from 1922 to 1959, the EIA's average wellhead price (N9190US3), over the same
+  1.03, each year's for its twelve months (Terry, the same day: "Yes, let's go to 1922 (admittedly,
+  apples and oranges, but still worth putting on the chart for aesthetics)"). Given to the cent: at
+  5 cents a step is a fifth. Its 1960 is 0.14, as the World Bank's months are.
 
 The others are the World Bank's monthly averages (56.2 (b), 11.5; its Commodity
 Price Data, "The Pink Sheet", CC BY 4.0), from its bake alone, which the daily
@@ -82,6 +87,11 @@ MONTHLY_CODES = tuple(code for code in WORLD_BANK_COLUMNS if code not in METAL_C
 OIL_BAKED_SOURCE = "oil"
 OLD_WTI_SERIES = "WTISPLC"
 WTI_FUTURE_SERIES = "RCLC1"
+# Gas before the World Bank's months: the EIA's average U.S. wellhead price by the year, dollars a thousand cubic feet, to 1959.
+OLD_GAS_SERIES = "N9190US3_A"
+GAS_MONTHS_FROM = pd.Timestamp("1960-01-01")
+# The million Btu in a thousand cubic feet of gas, about: what a wellhead price is divided by to be a price per million Btu, as the Henry Hub's is.
+MMBTU_PER_MCF = 1.03
 # The first day of those priced by the month before it, and by the day from it; the months drawn end with the one before its month.
 DAILY_FROM = {"WTI": pd.Timestamp("1983-04-04"), "HHG": pd.Timestamp("1997-01-07")}
 WTI_SPOT_FROM = pd.Timestamp("1986-01-02")
@@ -110,13 +120,20 @@ def _by_the_month(code: str) -> pd.Series:
 
 
 def _before_the_spot_price(code: str) -> pd.Series:
-    """The energy price ``code`` before FRED's daily spot price (56.5): a month's average by the month's first day, to the month before ``DAILY_FROM``, then WTI's future by the day; empty for the three that have none."""
+    """The energy price ``code`` before FRED's daily spot price (56.5): a month's average by the month's first day, to the month before ``DAILY_FROM``, then WTI's future by the day; empty for the three that have none.
+
+    The gas's before ``HENRY_HUB_FROM`` is the wellhead price, over ``MMBTU_PER_MCF``; its years before
+    ``GAS_MONTHS_FROM``, each year's average for each of its months, so that another currency's month is set against it.
+    """
     if code not in DAILY_FROM:
         return pd.Series(dtype=float)
     months = _by_the_month(code) if code == "HHG" else read_series(OIL_BAKED_SOURCE, OLD_WTI_SERIES).dropna()
     months = months.loc[months.index < DAILY_FROM[code].replace(day=1)]
     if code == "HHG":
-        return months
+        years = read_series(OIL_BAKED_SOURCE, OLD_GAS_SERIES).dropna()
+        held = pd.concat([pd.Series(value, index=pd.date_range(year, periods=12, freq="MS")) for year, value in years.items()])
+        months = pd.concat([held.loc[held.index < GAS_MONTHS_FROM], months.loc[months.index >= GAS_MONTHS_FROM]])
+        return months.where(months.index >= HENRY_HUB_FROM, months / MMBTU_PER_MCF)
     return pd.concat([months, read_series(OIL_BAKED_SOURCE, WTI_FUTURE_SERIES).dropna().loc[DAILY_FROM[code]:WTI_SPOT_FROM - pd.Timedelta(days=1)]])
 
 
@@ -155,9 +172,22 @@ def price_source(code: str, day: pd.Timestamp) -> str:
         return f"New York Mercantile Exchange's nearest future, EIA {WTI_FUTURE_SERIES}"
     if code == "WTI" and day < DAILY_FROM[code]:
         return f"FRED {OLD_WTI_SERIES}, the month's average"
+    if code == "HHG" and day < GAS_MONTHS_FROM:
+        return f"EIA {OLD_GAS_SERIES.removesuffix('_A')}, the year's average U.S. wellhead price, over {MMBTU_PER_MCF}"
     if code == "HHG" and day < HENRY_HUB_FROM:
-        return "World Bank, the month's average U.S. wellhead price"
+        return f"World Bank, the month's average U.S. wellhead price, over {MMBTU_PER_MCF}"
     return "World Bank, the month's average" if by_the_month(code, day) else f"EIA, FRED {SPOT_SERIES[code]}"
+
+
+def parse_wellhead_years(text: str) -> pd.Series:
+    """The EIA's yearly wellhead price from the saved file, ``year,usd_per_mcf``, by each year's first day, to the year before ``GAS_MONTHS_FROM``; a year missing raises."""
+    from io import StringIO  # the bake alone reads it
+
+    table = pd.read_csv(StringIO(text), index_col="year")["usd_per_mcf"].astype(float)
+    years = table.set_axis(pd.to_datetime(table.index.astype(str), format="%Y")).loc[lambda values: values.index < GAS_MONTHS_FROM]
+    if not years.index.equals(pd.date_range(years.index[0], GAS_MONTHS_FROM - pd.DateOffset(years=1), freq="YS")) or years.isna().any():
+        raise ValueError("the wellhead price's years are not one after another to 1959")
+    return years
 
 
 def parse_eia_future(content: bytes, series: str = WTI_FUTURE_SERIES) -> pd.Series:
