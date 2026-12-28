@@ -47,8 +47,11 @@ PRIVATE_LABEL = "Private data"
 PRIVATE_TOPIC = "private-data"  # the help page (docs/help/private-data.md)
 PASSWORD_FILE = "private_data.json"
 # The hash's cost: 64 MB of memory and 0.4 s a try on Buddug (measured 2026-12-26), so that guessing from the file is slow.
-SCRYPT_COST, SCRYPT_BLOCK, SCRYPT_PARALLEL = 2**16, 8, 1
-_SALT_BYTES, _HASH_BYTES = 16, 32
+SCRYPT_COST = 2**16
+SCRYPT_BLOCK = 8
+SCRYPT_PARALLEL = 1
+_SALT_BYTES = 16
+_HASH_BYTES = 32
 # Wrong tries in a row, and how long the box then takes no other.
 WRONG_TRIES = 5
 WAIT_SECONDS = 60.0

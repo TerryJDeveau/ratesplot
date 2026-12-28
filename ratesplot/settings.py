@@ -673,6 +673,7 @@ FIXED: tuple[RuleGroup, ...] = (
             Rule("legend._TITLE_MIN_SHRINK", "A title still too wide is drawn at this share of its size, again and again"),
             Rule("legend._TITLE_ABBREVIATE_BELOW", "A nation's name is shortened (CDN) only where the title would be drawn under this share of its size"),
             Rule("legend._SUBTITLE_FS_REDUCTION_PT", "The subtitle's type under the title's", "points"),
+            Rule("config.PRIVATE_NOTICE_PT", "The type of the owners' notice under a chart of Private data", "points"),
             Rule("legend._AXES_GAP_BELOW_SUBTITLE_PX", "The gap under the subtitle", "pixels"),
             Rule("legend._AXIS_MARGIN_PT", "The room at the picture's edge beside an axis", "points"),
             Rule("legend._AXIS_TITLE_MAX_SHARE", "An axis title is spelled out where it takes no more of the axis's height than this"),
