@@ -809,7 +809,7 @@ FIXED: tuple[RuleGroup, ...] = (
             Rule("gui_settings._COLUMN_GAP_PX", "The gap between the two and its name in the program", "pixels"),
             Rule("gui._HOVER_PAD_PX", "The margin inside the read-out", "pixels"),
             Rule("tab_rows._TAB_PADDING_PX", "The room beside a tab's name", "pixels"),
-            Rule("tab_rows._SHARED_ROW_SHARE", "The commodities' tabs begin a row of their own where the nations' last row would be fuller than this share"),
+            Rule("frontend.SHARED_ROW_SHARE", "The commodities' tabs begin a row of their own, on the page too, where the nations' last row would be fuller than this share"),
             Rule("gui._MIN_TITLE_ON_SCREEN_PX", "How much of its title bar must be on a screen for it to open where it was", "pixels"),
             Rule("frontend.STATE_FILE_MAX_AGE_DAYS", "How long the settings of a command window long closed are kept", "days"),
         ),

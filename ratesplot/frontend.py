@@ -241,6 +241,10 @@ ON_A_ROW_OF_ITS_OWN = frozenset({"treat-as-currency"})
 # width adjustable), and on the page beside the sidebar dragged wide (batch 54.11; Terry, 2026-12-17: "I would like to
 # be able to widen the left panel even more, as I can in the desktop window").
 MIN_CHARTS_PX = 300
+# The charts' tabs stand in rows, in the window (``tab_rows``) and on the page: the commodities' begin a row of their own
+# where the row the nations end on would, with them, be fuller than this (Terry, 2026-12-28: "if one row is longer than half
+# the available space, and there are commodities selected, move them to a second row").
+SHARED_ROW_SHARE = 0.5
 
 
 def block_shown(key: str, tab: str | None) -> bool:

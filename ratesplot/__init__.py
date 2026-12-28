@@ -178,6 +178,7 @@ monitors          a window kept on its monitor (batch 39): the monitors, the cor
                   suits, the factor that fits; no tkinter (the window is handed in)
 tab_rows          the window's tabs in as many rows as they need (56.4): which tab goes on which
                   row, and the widget that draws them above the notebook of the charts' pages
+                  (the page's tabs, by the same rule: ``web``)
 gui               the interactive window (default; --no-gui for plain matplotlib windows)
 web               the web page (Streamlit; streamlit_app.py): the same charts in a browser
 cli               argument parsing (driven by the options table) and main()
@@ -210,4 +211,4 @@ window is opened, so --no-gui and the web page never load tkinter.
 # build, in a commit of its own made before the push (the daily data job's commits leave it). It counts from 0 at
 # the first work on batch 11: its four pushes of 2026-10-27 made 6.4. Shown with the commit the program was
 # started from (version.version_text).
-__version__ = "11.6"
+__version__ = "11.7"
