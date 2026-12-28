@@ -996,7 +996,7 @@ def check_tabs(check: Check) -> None:
 
 
 def check_tab_rows(check: Check) -> None:
-    """56.4 (Terry, 2026-12-28): the tabs in rows: a second row only where one is full; the commodities on a row of their own where the nations' last one, with them on it, is over half full; each name whole; a tab's place kept; the mouse, the wheel and the keys."""
+    """56.4 (Terry, 2026-12-28): the tabs in rows: a second row only where one is full; the commodities on a row of their own where the nations' last one, with them on it, is over half full; each name whole; a tab's place kept; the mouse and the wheel (the keys: ``tab_keys``)."""
     rule = tab_rows.tab_rows
     nations = {key: 100 for key in ("cdn", "us", "uk", "de", "fr")}
     check("no commodity: one row while there is room, Compare after the last nation", rule(nations | {"compare": 100}, 600) == [[*nations, "compare"]])
@@ -1049,17 +1049,14 @@ def check_tab_rows(check: Check) -> None:
         w.pump()
         check("a click on a tab of the first row: it comes to the front, and no tab changes place", app._current_tab_key() == rows.front == "us"
               and rows.rows == [nations, ["xau", "xag"]] and whole(), (app._current_tab_key(), rows.rows))
-        labels["us"].event_generate("<Button-1>", x=4, y=4)  # on the one in front: the tabs have the keyboard, as ttk's own
-        w.pump()
-        fronts = []
-        for keys in ("<Right>", "<Right>", "<Left>", "<Control-Tab>", "<Control-Tab>", "<Control-Tab>"):
-            app.notebook.event_generate(keys)
-            w.pump()
-            fronts.append(rows.front)
-        check("the arrows and Ctrl+Tab go through them, from row to row and round", fronts == ["uk", "xau", "uk", "xau", "xag", "cdn"], fronts)
         labels["cdn"].event_generate("<MouseWheel>", delta=-120)
         w.pump()
-        check("a notch of the wheel over them: the next", rows.front == app._current_tab_key() == "us", rows.front)
+        check("a notch of the wheel over them: the next", rows.front == app._current_tab_key() == "uk", rows.front)
+        labels["cdn"].event_generate("<MouseWheel>", delta=-120)
+        w.pump()
+        check("... and on to the second row's first", rows.front == app._current_tab_key() == "xau", rows.front)
+        app.notebook.select(app.tabs["us"])
+        w.pump()
         labels["uk"].event_generate("<Enter>")
         under = labels["uk"].instate(["active"])
         labels["uk"].event_generate("<Leave>")
@@ -1067,6 +1064,25 @@ def check_tab_rows(check: Check) -> None:
         w.tick("us", False)
         w.settle()
         check("a nation unticked: its tab gone, the first in front", rows.rows == [["cdn", "uk", "xau", "xag"]] and rows.front == "cdn" and whole(), rows.rows)
+
+
+def check_tab_keys(check: Check) -> None:
+    """56.4: the keys of the tabs in rows, which are the notebook's own: the arrows and Ctrl+Tab, from row to row and round, once a click on the tab in front has given them the keyboard."""
+    with window(f"--na:ca,us,uk,xau,xag -s:2015 {END}", f"1500x972+{PLACE[0]}+{PLACE[1]}") as w:
+        app = w.app
+        rows = app.tab_rows
+        app.root.focus_force()  # as a click on the window gives it; without it Windows sends the keys elsewhere
+        app.notebook.select(app.tabs["us"])
+        w.pump()
+        rows.labels["us"].event_generate("<Button-1>", x=4, y=4)
+        w.pump()
+        check("a click on the tab in front: the keyboard is the tabs'", str(app.root.focus_get()) == str(app.notebook) and len(rows.rows) == 2, (app.root.focus_get(), rows.rows))
+        fronts = []
+        for keys in ("<Right>", "<Right>", "<Left>", "<Control-Tab>", "<Control-Tab>", "<Control-Tab>"):
+            app.notebook.event_generate(keys)
+            w.pump()
+            fronts.append(rows.front)
+        check("the arrows and Ctrl+Tab go through them, from row to row and round", fronts == ["uk", "xau", "uk", "xau", "xag", "cdn"], fronts)
 
 
 def check_policy_terms(check: Check) -> None:
@@ -5807,6 +5823,7 @@ WINDOW_CHECKS: dict[str, Callable[[Check], None]] = {
     "export": check_export,
     "tabs": check_tabs,
     "tab_rows": check_tab_rows,
+    "tab_keys": check_tab_keys,
     "policy_terms": check_policy_terms,
     "levels": check_levels,
     "limits": check_limits,
@@ -5899,8 +5916,8 @@ def check_window(groups: list[str]) -> bool:
 
 # The groups that need the screen to themselves, left out of a --part and run after the parts, alone (tools/run_checks.py):
 # a notch of the wheel goes to the window under the pointer, which was another part's (2026-12-22), and the wait line's
-# place is read while the window is narrowed.
-ALONE = ("wheel", "batch35")
+# place is read while the window is narrowed; a key goes to the window that has the keyboard (2026-12-28).
+ALONE = ("wheel", "batch35", "tab_keys")
 # What each slow group took in a full run (2026-12-23, seconds; any other, and a chart case, about the last two), by which
 # ``--part`` shares them out: shared by their order, two parts took 40 minutes and the others 21 to 30.
 GROUP_SECONDS = {
