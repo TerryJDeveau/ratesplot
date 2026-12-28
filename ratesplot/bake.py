@@ -248,6 +248,7 @@ from .au_data import (
 )
 from .dk_data import CERTIFICATES_RATE, DESTR, DISCOUNT_RATE, PRE_DESTR, STATBANK_BAKED_SOURCE, STATBANK_RATES_TABLE, STATBANK_SERIES_READ, statbank_download
 from .metals import (
+    IMF_MONTHS,
     BOE_GOLD_SERIES,
     FRANKFURTER_BAKED_SOURCE,
     FRANKFURTER_FROM,
@@ -272,7 +273,7 @@ from .no_data import (
     ssb_code,
     ssb_download,
 )
-from .imf_data import IMF_BAKED_SOURCE, IMF_CPI_FLOW, IMF_EXCHANGE_RATES_FLOW, IMF_OUTLOOK_FLOW, imf_download, imf_monthly_download
+from .imf_data import IMF_BAKED_SOURCE, IMF_COMMODITY_FLOW, IMF_CPI_FLOW, IMF_EXCHANGE_RATES_FLOW, IMF_OUTLOOK_FLOW, imf_download, imf_monthly_download
 from .jp_data import (
     BOJ_BAKED_SOURCE,
     BOJ_SERIES_READ,
@@ -4280,12 +4281,12 @@ FRANKFURTER_SPACING_SECONDS = 5
 # Gold and silver (54.13, ``metals``): each metal's file under Frankfurter's name and the World Bank's, which holds the other
 # commodities' monthly prices too (56.2 (b), ``commodities``).
 def frankfurter_baked_codes() -> list[str]:
-    """The names of Frankfurter's baked files: gold's and silver's codes."""
+    """The names of Frankfurter's baked files: the metals' codes."""
     return list(METAL_CODES)
 
 
 def bake_frankfurter_history(folder: Path | None = None, *, accept_withdrawn: bool = False) -> list[SeriesBake]:
-    """Bake Frankfurter's daily gold and silver, in U.S. dollars, into ``ratesplot/data/frankfurter/`` (54.13).
+    """Bake Frankfurter's daily gold, silver, platinum and palladium, in U.S. dollars, into ``ratesplot/data/frankfurter/`` (54.13).
 
     As every live source is baked (``_bake_live_series``: ``folder``,
     ``accept_withdrawn``, what is printed and returned), but asked only for
@@ -4295,7 +4296,7 @@ def bake_frankfurter_history(folder: Path | None = None, *, accept_withdrawn: bo
     years at a time. The last ``metals.UNSETTLED_DAYS`` days are left out,
     as Frankfurter still revises its newest.
     """
-    print("Baking Frankfurter's gold and silver …")
+    print("Baking Frankfurter's metals …")
     settled = pd.Timestamp.today().normalize() - pd.Timedelta(days=UNSETTLED_DAYS)
 
     def download(code: str) -> pd.Series:
@@ -4487,6 +4488,7 @@ _IMF_REQUESTS = (
     (IMF_EXCHANGE_RATES_FLOW, tuple(IMF_RATES_READ.values())),
     *nz_data.NZ_IMF_READ.items(),
     *is_data.IS_IMF_READ.items(),
+    (IMF_COMMODITY_FLOW, tuple(IMF_MONTHS.values())),
 )
 # The IMF's words for the codes of South Korea's, India's, China's, Mexico's, South Africa's, Brazil's and Switzerland's keys (its code lists, read 2026-12-24), for their files' titles.
 _IMF_SECTOR_TITLES = {
@@ -4525,6 +4527,7 @@ _IMF_OWN_TITLES = {
     **{nation.older_gdp[0]: f"Gross domestic product, current prices, {nation.name}, {_MONEY[nation.key]}, to {nation.older_gdp[1]:%Y} (the World Economic Outlook's, whose later years, its forecasts\n"
                             "among them, are left out); annual"
        for nation in _OLDER_GDP_NATIONS},
+    IMF_MONTHS["XPD"]: "Primary commodity prices, palladium, U.S. dollars per troy ounce, the month's average; monthly",
     **{key: f"Exchange rates, national currency per US dollar, period average, {currency} in the money of today, to {IMF_RATES_TO:%Y-%m} (the ECB's days follow); monthly"
        for currency, key in IMF_RATES_READ.items()},
 }
@@ -4660,7 +4663,7 @@ def bake_imf_history(folder: Path | None = None, *, accept_withdrawn: bool = Fal
 
     def comment(code: str, title: str) -> str:
         whose, dated = (prices[code][0], "month dated by its first day") if code in prices else (
-            {"IND": "in_data", "CHN": "cn_data", "MEX": "mx_data", "ZAF": "za_data", "BRA": "br_data", "CHE": "ch_data", "SWE": "euro_data", "NZL": "nz_data", "ISL": "is_data",
+            {"IND": "in_data", "CHN": "cn_data", "MEX": "mx_data", "ZAF": "za_data", "BRA": "br_data", "CHE": "ch_data", "SWE": "euro_data", "NZL": "nz_data", "ISL": "is_data", "G001": "metals",
              **dict.fromkeys(("POL", "CZE", "HUN", "ROU"), "fx" if code in IMF_RATES_READ.values() else "euro_data")}.get(code.split(".")[0], "kr_data"), "period dated by its last day")
         return (
             f"IMF, SDMX data service, dataflow {asked[code][0] if code in asked else IMF_CPI_FLOW}, series {code}: {title}.\n"

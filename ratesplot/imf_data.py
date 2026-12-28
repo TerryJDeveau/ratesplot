@@ -38,6 +38,7 @@ IMF_FINANCE_IN_YEAR_FLOW = "IMF.STA,QGFS"  # the government finance statistics w
 # ⚠ The World Economic Outlook, yearly: the IMF's forecasts stand in it after the years known, and no figure says which it is.
 IMF_OUTLOOK_FLOW = "IMF.RES,WEO"
 IMF_EXCHANGE_RATES_FLOW = "IMF.STA,ER"  # exchange rates, by the month
+IMF_COMMODITY_FLOW = "IMF.RES,PCPS"  # primary commodity prices, by the month: palladium's (``metals``)
 _GFS_DIMENSIONS = ("COUNTRY", "SECTOR", "GFS_GRP", "INDICATOR", "TYPE_OF_TRANSFORMATION", "FREQUENCY")
 _IMF_DIMENSIONS = {
     IMF_CPI_FLOW: ("COUNTRY", "INDEX_TYPE", "COICOP_1999", "TYPE_OF_TRANSFORMATION", "FREQUENCY"),
@@ -49,6 +50,7 @@ _IMF_DIMENSIONS = {
     IMF_INTEREST_RATES_FLOW: ("COUNTRY", "INDICATOR", "FREQUENCY"),
     IMF_OUTLOOK_FLOW: ("COUNTRY", "INDICATOR", "FREQUENCY"),
     IMF_EXCHANGE_RATES_FLOW: ("COUNTRY", "INDICATOR", "TYPE_OF_TRANSFORMATION", "FREQUENCY"),
+    IMF_COMMODITY_FLOW: ("COUNTRY", "INDICATOR", "DATA_TRANSFORMATION", "FREQUENCY"),
     # ⚠ The accounts before the sector: in the other order the IMF answers with no series, and status 200.
     IMF_FINANCE_IN_YEAR_FLOW: ("COUNTRY", "ACCOUNTS", "SECTOR", "INDICATOR", "FREQUENCY"),
 }

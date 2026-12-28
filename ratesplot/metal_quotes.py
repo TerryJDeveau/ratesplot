@@ -1,10 +1,10 @@
-"""Gold's and silver's prices of the moment (54.13 and 54.14, 10.0): CNBC's feed, then gold-api.com.
+"""The metals' prices of the moment (54.13 and 54.14, 10.0; platinum's and palladium's 56.2 (c)): CNBC's feed, then gold-api.com.
 
 Apart from ``metals``, whose daily and older prices they follow, so that
 ``latest`` can read them too (``latest.quote_state``, for the automatic
 refresh). U.S. dollars per troy ounce. CNBC's is the feed the yields' quotes
-come from (``XAU=``, ``XAG=``); gold-api.com needs no key, and stood 0.1 % below
-it when both were measured (2026-12-23). Its own terms ask for no more than 6
+come from (``XAU=`` and so on); gold-api.com needs no key, and stood 0.1 % below
+it when both were measured (2026-12-23; platinum 1.5 % above, palladium 0.5 % below, 2026-12-28). Its own terms ask for no more than 6
 requests a second; it is asked only for a metal CNBC gives no price of.
 """
 
@@ -80,7 +80,7 @@ def quotes_of_the_moment(metals: Iterable[str]) -> dict[str, MetalQuote]:
     found: dict[str, MetalQuote] = {}
     why = "it gives none"
     try:
-        with downloads_of("gold and silver prices of the moment, CNBC (--cur)"):
+        with downloads_of("the metals' prices of the moment, CNBC (--cur)"):
             found = _cnbc_quotes(wanted)
     except Exception as exc:  # noqa: BLE001 - any failure: the second source
         why = str(exc) or type(exc).__name__
