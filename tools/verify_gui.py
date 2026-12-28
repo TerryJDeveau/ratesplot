@@ -4798,23 +4798,31 @@ def check_batch514(check: Check) -> None:
             padding = int(str(ttk.Style(app.root).lookup(f"{gui._TAB_STYLE}.Tab", "padding")[0]))
             return shown, 8 + sum(measure(text) + 2 * padding + 2 for text in shown), app.notebook.winfo_width()
 
+        def sized(width: int) -> bool:
+            """Make the window ``width`` px wide; whether it came to be so. One minimised by a person at the screen keeps its old width until restored (2026-12-28)."""
+            if app.root.state() == "iconic":
+                app.root.deiconify()
+            app.root.geometry(f"{width}x{app.root.winfo_height()}")
+            w.until(lambda: app.root.winfo_width() == width)
+            w.pump()
+            return app.root.winfo_width() == width
+
         names = [frontend.TAB_TITLES[key] for key in NATION_KEYS]
         wide = app.root.geometry()
         shown, asked, width = tabs()
         check("every nation ticked: each tab's caption whole in the notebook's width", asked <= width and len(shown) == len(names), tabs())
-        app.root.geometry(f"1500x{app.root.winfo_height()}")
-        w.pump()
+        reached = sized(1500)
         shown, asked, width = tabs()
-        check("a narrower window: the nations' codes, whole", shown == [nation.codes[0].upper() for nation in TRUE_NATIONS] and asked <= width, tabs())
+        check("a narrower window: the nations' codes, whole", reached and shown == [nation.codes[0].upper() for nation in TRUE_NATIONS] and asked <= width,
+              (tabs(), app.root.geometry(), app.root.state()))
         # The energy prices' too (56.2) ask more than this width, even by their codes: whole in a wider window (``_tab_captions``).
         with_metals = [nation for nation in NATIONS if not nation.commodity or nation.key in ("xau", "xag")]
         captions, padding = gui._tab_captions([nation.key for nation in with_metals], width, measure)
         check("... gold's and silver's tabs with them: whole still (batch 14.3)", 8 + sum(measure(text) + 2 * padding + 2 for text in captions.values()) <= width
               and list(captions.values()) == [nation.codes[0].upper() for nation in with_metals], (captions, padding, width))
-        app.root.geometry(f"2800x{app.root.winfo_height()}")  # thirty names ask 1,939 px (2026-12-27)
-        w.pump()
+        reached = sized(2800)  # thirty names ask 1,939 px (2026-12-27)
         shown, asked, width = tabs()
-        check("a wider one: their names again", shown == names and asked <= width, tabs())
+        check("a wider one: their names again", reached and shown == names and asked <= width, (tabs(), app.root.geometry(), app.root.state()))
         app.root.geometry(wide)
         w.pump()
     with window(f"--na:jp --y:t10 -s:2015 --no-gdp --no-debt --no-interest {END}") as w:

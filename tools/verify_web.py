@@ -107,8 +107,8 @@ logging.getLogger("streamlit.runtime.scriptrunner_utils.script_run_context").add
 )
 
 APP = str(ROOT / "streamlit_app.py")
-TIMEOUT_SECONDS = 420  # per AppTest run: a drawing whose downloads are not cached yet takes about 15 s; every nation's at
-# once, twelve other jobs running, passed 180 s with twenty-six (11.1's run, 2026-12-27)
+TIMEOUT_SECONDS = 1200  # per AppTest run: a drawing whose downloads are not cached yet takes about 15 s; every nation's at
+# once, twelve other jobs running, passed 180 s with twenty-six (11.1's run, 2026-12-27) and 420 s with thirty (11.3's)
 
 
 class _KeptMediaStorage(MemoryMediaFileStorage):
@@ -1278,7 +1278,7 @@ def check_batch52(check: Check) -> None:
     boxes = [box for box in at.checkbox if box.key and box.key.startswith("choice:base-nation:")]
     helped = [box.key for box in boxes if box.help]
     check("52.2: no box of the base nation's list with a help of its own, but the last of the commodities' block (56.1)",
-          len(boxes) == len(options.NATIONS) and helped == ["choice:base-nation:xag"]
+          len(boxes) == len(options.NATIONS) and helped == [f"choice:base-nation:{COMMODITY_KEYS[-1]}"]
           and frontend.HELP_ON_ITS_FLAG == {"base-nation"}, (len(boxes), helped))
     check("52.6: a live unticked box's outline darker than a greyed one's (0.65 of the text's colour; Streamlit's 0.2)",
           '[data-testid="stCheckbox"] label:has(input:enabled:not(:checked)) > div:not([data-testid]) {' in web._INFO_ICON_STYLE
