@@ -94,7 +94,7 @@ def published(key: str) -> pd.Series:
     """The index of nation ``key`` as the OECD publishes it, from the bake; raises where it has none."""
     values = read_series(OECD_BAKED_SOURCE, AREAS[key])
     if values is None:
-        raise ValueError(f"the share prices of {nation_by_key(key).name} are not in the program's history, and no drawing asks the OECD for them")
+        raise ValueError(f"the share prices of {nation_by_key(key).name if key != 'eu' else 'the euro area'} are not in the program's history, and no drawing asks the OECD for them")
     return values.dropna().rename(None).rename_axis(None)
 
 

@@ -61,7 +61,7 @@ import pandas as pd
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from ratesplot import announced, au_data, bake, banxico_data, baked, bcb_data, bis_data, br_data, cdn_data, ce_data, ch_data, cli, cn_data, commodities, de_archive_data, de_data, dk_data, euro_data, fx, http, imf_data, in_data, is_data, jp_data, kr_data, latest, market_value, metal_quotes, metals, mx_data, no_data, nz_data, payments, plotting, prices, qpsd_data, rates, revenue, revenue_sources, se_data, snb_data, tesouro_data, uk_archive_data, uk_data, us_data, za_data  # noqa: E402
+from ratesplot import announced, au_data, bake, banxico_data, baked, bcb_data, bis_data, br_data, cdn_data, ce_data, ch_data, cli, cn_data, commodities, de_archive_data, de_data, dk_data, equities, euro_data, fx, http, imf_data, in_data, is_data, jp_data, kr_data, latest, market_value, metal_quotes, metals, mx_data, no_data, nz_data, payments, plotting, prices, qpsd_data, rates, revenue, revenue_sources, se_data, snb_data, tesouro_data, uk_archive_data, uk_data, us_data, za_data  # noqa: E402
 from ratesplot.cli import parse_args  # noqa: E402
 from ratesplot.config import (  # noqa: E402
     COMMODITY_NAMES,
@@ -1027,6 +1027,19 @@ def _revenue_files(_config: PlotConfig) -> tuple[pd.Timestamp | None, str]:
     lasts = {key: baked.read_series(revenue.REVENUE_BAKED_SOURCE, revenue.revenue_code(key, letter)).index[-1] for key, letter in revenue_sources.REVENUE_READERS if letter == GENERAL_LEVEL}
     stale = sorted(lasts, key=lasts.get)[:4]
     return min(lasts.values()), f"{len(lasts)} nations, the oldest " + ", ".join(f"{key} {lasts[key]:%Y-%m}" for key in stale)
+
+
+def _oecd_shares(_config: PlotConfig) -> tuple[pd.Timestamp | None, str]:
+    """The OECD's share-price indexes (batch 57), asked as the daily job asks them: the stalest nation's newest month, which nations stand behind the others, and how many figures have been revised since the bake."""
+    answer = equities.shares_download()
+    lasts = {area: answer[area].dropna().index[-1] for area in answer}
+    behind = {area: f"{last:%Y-%m}" for area, last in lasts.items() if last < max(lasts.values())}
+    changed = 0
+    for area in answer:
+        held = baked.read_series(equities.OECD_BAKED_SOURCE, area).dropna()
+        both = held.index.intersection(answer[area].dropna().index)
+        changed += int(((held[both] - answer[area][both]).abs() > 1e-6 * held[both]).sum())
+    return min(lasts.values()), f"{len(lasts)} indexes to {max(lasts.values()):%Y-%m}" + (f", behind: {behind}" if behind else "") + f"; {changed} figures not as baked"
 
 
 def _world_bank_metals(_config: PlotConfig) -> tuple[pd.Timestamp | None, str]:
@@ -2645,6 +2658,7 @@ CHECKS: tuple[Check, ...] = (
     Check("cnbc_metals", "CNBC quote feed, the four metals (unofficial), and gold-api.com's", QUOTES, _metal_quotes),
     # Governments' revenue (batch 58.1): the one source nothing else asks, and what is baked of all.
     Check("oecd_revenue", "OECD Table 12, government revenue of Japan, South Korea, Australia and Mexico (yearly), which the daily job alone asks", IMF_YEARLY, _oecd_revenue),
+    Check("oecd_shares", "OECD financial market table, share prices of thirty nations (monthly), which the daily job alone asks", MONTHLY, _oecd_shares),
     Check("revenue_files", "each nation's government revenue as baked (by the quarter or the year)", IMF_YEARLY, _revenue_files),
     # The EIA's energy prices (56.2, ``commodities``), as drawn.
     *(Check(f"fred_{code.lower()}", f"FRED {series}, {COMMODITY_NAMES[code]}, dollars per {COMMODITY_UNITS[code].box} (daily; the EIA's)", WEEKLY_NEXT_DAY,

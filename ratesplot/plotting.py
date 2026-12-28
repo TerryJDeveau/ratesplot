@@ -2189,11 +2189,19 @@ def share_curves(wanted: Sequence[tuple[Nation, str]], config: PlotConfig, *, ad
     if converted:
         fred_ahead_for(tuple(converted))  # FRED's rates asked together, then read in turn
     values: dict[tuple[str, str], tuple[str, pd.Series]] = {}
+    missing = set()
     for index in dict.fromkeys(index for index, _currency in wanted):
-        omitted = equities.left_out(index.shares_of, config.start, config.end) if config.start is not None else ""
+        try:
+            omitted = equities.left_out(index.shares_of, config.start, config.end) if config.start is not None else ""
+        except ValueError as exc:  # its file gone: the others are drawn
+            print(f"  Warning: {exc}; not drawn.")
+            missing.add(index)
+            continue
         if omitted:
             print(f"  Note: {index.name}: the OECD's figures {omitted}, are left out.")
     for index, currency in wanted:
+        if index in missing:
+            continue
         series = equities.in_currency(index.shares_of, currency, config.end)
         if series.empty:
             print(f"  Warning: no figure of {index.name} in {currency} by the End; it is not drawn.")

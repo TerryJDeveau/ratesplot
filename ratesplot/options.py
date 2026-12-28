@@ -467,6 +467,8 @@ def parse_base_nation(spec: str) -> tuple[str, ...]:
     keys = parse_nations(spec)
     if len(keys) > 1:
         raise ValueError("--base takes one nation at a time")
+    if nation_by_key(keys[0]).shares_of:  # batch 57: an index is no currency, and none of a nation's figures
+        raise ValueError(f"--base:{spec.strip()}: {nation_by_key(keys[0]).name} is no base; name the nation ({nation_by_key(nation_by_key(keys[0]).shares_of).codes[0]})")
     return keys
 
 
