@@ -1,6 +1,6 @@
 """Every commodity's price in U.S. dollars, each per the unit it is quoted in (batch 56.2, 11.3).
 
-Gold's and silver's are ``metals``'. The energy prices are the U.S. Energy
+Gold's, silver's, platinum's and palladium's are ``metals``'. The energy prices are the U.S. Energy
 Information Administration's daily spot prices, as FRED carries them (public
 domain, its citation asked for): WTI at Cushing, Oklahoma, from 1986-01-02 and
 Brent from 1987-05-20, dollars a barrel; New York Harbor's conventional regular
@@ -50,7 +50,7 @@ import pandas as pd
 from .baked import read_series
 from .config import COMMODITY_NAMES, METAL_CODES
 from .metal_quotes import MetalQuote
-from .metals import WORLD_BANK_BAKED_SOURCE, WORLD_BANK_COLUMNS
+from .metals import WORLD_BANK_BAKED_SOURCE, WORLD_BANK_COLUMNS, misprints
 from .metals import price_source as metal_source
 from .metals import prices as metal_prices
 from .us_data import fred_rates
@@ -70,7 +70,7 @@ def _by_the_month(code: str) -> pd.Series:
 
 
 def prices(code: str, until: pd.Timestamp | None = None, quote: MetalQuote | None = None) -> pd.Series:
-    """U.S. dollars per unit of the commodity ``code`` (``config.COMMODITY_CODES``) on every date its sources give one, oldest first; ``until`` and ``quote`` as ``metals.prices`` takes them, the second gold's and silver's alone."""
+    """U.S. dollars per unit of the commodity ``code`` (``config.COMMODITY_CODES``) on every date its sources give one, oldest first; ``until`` and ``quote`` as ``metals.prices`` takes them, the second the metals' alone."""
     if code in METAL_CODES:
         return metal_prices(code, until, quote)
     values = _by_the_month(code) if code in MONTHLY_CODES else fred_rates(SPOT_SERIES[code])
@@ -81,7 +81,9 @@ def prices(code: str, until: pd.Timestamp | None = None, quote: MetalQuote | Non
 
 
 def left_out(code: str, start: pd.Timestamp | None, end: pd.Timestamp) -> pd.Series:
-    """The prices of ``code`` from ``start`` to ``end`` that ``prices`` leaves out: those not above zero."""
+    """The prices of ``code`` from ``start`` to ``end`` that ``prices`` leaves out: those not above zero, and a metal's misprints (``metals.misprints``)."""
+    if code in METAL_CODES:
+        return misprints(code).loc[start:end]
     if code not in SPOT_SERIES:
         return pd.Series(dtype=float)
     values = fred_rates(SPOT_SERIES[code])

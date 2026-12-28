@@ -465,6 +465,9 @@ FRANKFURTER_URL = "https://api.frankfurter.dev/v2/rates"
 GOLD_API_URL = "https://api.gold-api.com/price/{metal}"
 NBP_GOLD_URL = "https://api.nbp.pl/api/cenyzlota/{span}/"
 NBP_DOLLAR_URL = "https://api.nbp.pl/api/exchangerates/rates/a/usd/{span}/"
+# Platinum's and palladium's second source (56.2 (c)): Russia's central bank, a metal's price (rubles a gram) and its dollar rate, any span.
+BANK_OF_RUSSIA_METALS_URL = "https://www.cbr.ru/scripts/xml_metall.asp"
+BANK_OF_RUSSIA_DOLLAR_URL = "https://www.cbr.ru/scripts/XML_dynamic.asp"
 WORLD_BANK_COMMODITY_PAGE = "https://www.worldbank.org/en/research/commodity-markets"
 USGS_SILVER_URL = (
     "https://d9-wret.s3.us-west-2.amazonaws.com/assets/palladium/production/s3fs-public/media/files/ds140-silver-2021.xlsx"
@@ -524,6 +527,7 @@ SOURCE_NAMES = {
     "www.bnr.ro": BNR_NAMED,
     "api.frankfurter.dev": "Frankfurter",
     "api.gold-api.com": "gold-api.com",
+    "www.cbr.ru": "Bank of Russia",
     "api.nbp.pl": "Poland's central bank",
     "www.worldbank.org": "World Bank",
     "thedocs.worldbank.org": "World Bank",
@@ -913,12 +917,12 @@ QUOTE_SYMBOLS = {
         "10-Year": "DE10Y-DE", "20-Year": "DE20Y-DE", "30-Year": "DE30Y-DE",
     },
 }
-# Gold and silver (54.13 and 54.14, 10.0): their codes in ISO 4217, a troy ounce the unit, their names, and CNBC's symbols
-# for the price of the moment (seen answering from Buddug 2026-12-23).
-METAL_CODES = ("XAU", "XAG")
-METAL_NAMES = {"XAU": "Gold", "XAG": "Silver"}
-METAL_QUOTE_SYMBOLS = {"XAU": "XAU=", "XAG": "XAG="}
-# Every commodity with a chart of its price (56.2, 11.3): gold and silver, then the EIA's daily spot prices of energy, then the
+# Gold and silver (54.13 and 54.14, 10.0), platinum and palladium (56.2 (c), 11.6): their codes in ISO 4217, a troy ounce the
+# unit, their names, and CNBC's symbols for the price of the moment (seen answering from Buddug 2026-12-23 and 28).
+METAL_CODES = ("XAU", "XAG", "XPT", "XPD")
+METAL_NAMES = {"XAU": "Gold", "XAG": "Silver", "XPT": "Platinum", "XPD": "Palladium"}
+METAL_QUOTE_SYMBOLS = {metal: f"{metal}=" for metal in METAL_CODES}
+# Every commodity with a chart of its price (56.2, 11.3): the four metals, then the EIA's daily spot prices of energy, then the
 # World Bank's monthly averages of others (11.5; ``commodities``), each by a code of the program's own, none a currency's in
 # ISO 4217, now or ever (BRE was Brazil's, so Brent is BRT; COP is Colombia's and MZE was Mozambique's, so copper is CPR and
 # maize MAZ). Its name on its box, its tab and its lines, and in full in its chart's title.
@@ -950,7 +954,7 @@ _GALLON = CommodityUnit("gal", "U.S. Gallon", "U.S. Gallons", "a", "U.S. gallon"
 _MMBTU = CommodityUnit("MMBtu", "MMBtu", "MMBtu", "an", "MMBtu")
 _TONNE = CommodityUnit("tonne", "Tonne", "Tonnes", "a", "tonne")  # "t" is an amount's trillion
 COMMODITY_UNITS = {
-    "XAU": _TROY_OUNCE, "XAG": _TROY_OUNCE, "WTI": _BARREL, "BRT": _BARREL, "GSL": _GALLON, "DSL": _GALLON, "HHG": _MMBTU,
+    **dict.fromkeys(METAL_CODES, _TROY_OUNCE), "WTI": _BARREL, "BRT": _BARREL, "GSL": _GALLON, "DSL": _GALLON, "HHG": _MMBTU,
     "CPR": _TONNE, "WHT": _TONNE, "RIC": _TONNE, "SOY": _TONNE, "MAZ": _TONNE, "EUG": _MMBTU, "LNG": _MMBTU,
 }
 # A commodity's name in a text, the longest first, for what sets it in italics (decision 243; ``axes.in_italics``, the window, the page).
@@ -1827,6 +1831,8 @@ FX_COLOURS = {
     "PLN": "#780090", "CZK": "#906048", "HUF": "#0060f0", "RON": "#f078c0",
     "XAU": "#e6a800",  # gold and silver (54.14): their own, brighter than the Australian dollar's goldenrod; a commodity's chart's one line too (54.44)
     "XAG": "#8a8a8a",
+    # Platinum and palladium (11.6), chosen together the same way, 16 from the nearest: their own light greys are 11 from silver's.
+    "XPT": "#0c3c60", "XPD": "#545448",
     # The energy prices (56.2), five chosen together, as the four above were.
     "WTI": "#006048", "BRT": "#9000f0", "GSL": "#f09060", "DSL": "#18c000", "HHG": "#30c0d8",
     # The monthly ones (11.5), seven chosen together the same way: 13 from the nearest.
@@ -2750,6 +2756,9 @@ NATIONS: tuple[Nation, ...] = (
     # codes or by name, --nations:xau or --nations:gold, their own limits --xau:top:5000. Quoted in New York's hours.
     Nation("xau", "Gold", ("xau", "gold"), (), "gold", shown_by_default=False, currency="XAU", overnight_rate="none", commodity=True),
     Nation("xag", "Silver", ("xag", "silver"), (), "silver", shown_by_default=False, currency="XAG", overnight_rate="none", commodity=True),
+    # Platinum and palladium (56.2 (c), 11.6), the same way.
+    Nation("xpt", "Platinum", ("xpt", "platinum"), (), "platinum", shown_by_default=False, currency="XPT", overnight_rate="none", commodity=True),
+    Nation("xpd", "Palladium", ("xpd", "palladium"), (), "palladium", shown_by_default=False, currency="XPD", overnight_rate="none", commodity=True),
     # The EIA's daily spot prices of energy (56.2, 11.3; Terry, 2026-12-26: "Things like food, metals, and energy strike me as being the
     # most heavily followed and globally relevant"), each in the unit it is quoted in (``COMMODITY_UNITS``).
     Nation("wti", "WTI", ("wti",), (), "WTI", shown_by_default=False, currency="WTI", overnight_rate="none", commodity=True),
@@ -4110,6 +4119,8 @@ def _commodity_metadata(key: str, currency: str) -> CountryMetadata:
 
 XAU = _commodity_metadata("xau", "XAU")
 XAG = _commodity_metadata("xag", "XAG")
+XPT = _commodity_metadata("xpt", "XPT")
+XPD = _commodity_metadata("xpd", "XPD")
 WTI, BRT, GSL, DSL, HHG, CPR, WHT, RIC, SOY, MAZ, EUG, LNG = (_commodity_metadata(code.lower(), code) for code in COMMODITY_CODES if code not in METAL_CODES)
 
 
@@ -4359,6 +4370,8 @@ class PlotConfig:
     # Gold's and silver's charts (54.14), drawn with --fx or without since 56.1: only when asked for (--commodities:gold,silver).
     show_xau: bool = False
     show_xag: bool = False
+    show_xpt: bool = False  # platinum's and palladium's (56.2 (c))
+    show_xpd: bool = False
     show_wti: bool = False  # the EIA's energy prices (56.2)
     show_brt: bool = False
     show_gsl: bool = False
@@ -4780,7 +4793,7 @@ class PlotConfig:
         nation = nation_by_key(key)
         if nation is not None and nation.commodity:
             # Its price of the moment (54.14, ``metals``), on its own chart and among the exchange rates compared (54.38).
-            # Gold's and silver's alone: the feed quotes the energy's futures, not the spot price drawn (56.2).
+            # The four metals' alone: the feed quotes the energy's futures, not the spot price drawn (56.2).
             return (METAL_PRICE,) if nation.currency in METAL_CODES and nation in self.nations_drawn else ()
         symbols = QUOTE_SYMBOLS.get(key, {})
         return tuple(column for column in self.for_nation(key).fetched_yield_columns if column in symbols)
@@ -4825,7 +4838,7 @@ class PlotConfig:
         if self.end < _today():
             return f"the End date, {self.end:%Y-%m-%d}, is before today"
         if not any(self.quoted_columns(nation.key) for nation in self.nations_drawn):
-            return "no chart shown has a yield with intraday quotes, or gold's or silver's price"
+            return "no chart shown has a yield with intraday quotes, or a precious metal's price"
         return None
 
     @property

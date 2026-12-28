@@ -2143,7 +2143,7 @@ def synth(key: tuple):
 
 # Gold and silver (54.13, ``ratesplot.metals``): a made-up dollar price a troy ounce, one path from which every source
 # answers, so that their joins are the program's own.
-_METAL_ENDS = {"XAU": (60.0, 3900.0), "XAG": (2.5, 44.0)}
+_METAL_ENDS = {"XAU": (60.0, 3900.0), "XAG": (2.5, 44.0), "XPT": (84.0, 1450.0), "XPD": (24.0, 980.0)}
 # The other commodities the World Bank prices by the month (56.2 (b)), the same way: dollars a tonne, a million Btu.
 _MONTHLY_ENDS = {"CPR": (700.0, 13000.0), "WHT": (60.0, 280.0), "RIC": (105.0, 510.0), "SOY": (92.0, 520.0), "MAZ": (45.0, 215.0), "EUG": (0.4, 27.0), "LNG": (0.9, 16.5)}
 
@@ -3271,6 +3271,10 @@ def install_synthetic_bake(folder: Path) -> bool:
     if metals is not None:
         for metal, first in metals.FRANKFURTER_FROM.items():
             bake(metals.FRANKFURTER_BAKED_SOURCE, metal, metal_prices(metal, pd.bdate_range(first, "2026-10-01")))
+            if metal in getattr(metals, "IMF_MONTHS", {}):  # palladium's, dated by each month's last day (56.2 (c))
+                months = metal_prices(metal, pd.date_range("1992-01-01", "2026-09-01", freq="MS"))
+                bake(metals.IMF_BAKED_SOURCE, metals.IMF_MONTHS[metal], months.set_axis(months.index + pd.offsets.MonthEnd(0)))
+                continue
             bake(metals.WORLD_BANK_BAKED_SOURCE, metal, metal_prices(metal, pd.date_range("1960-01-01", "2026-09-01", freq="MS")))
         for code in _MONTHLY_ENDS:
             bake(metals.WORLD_BANK_BAKED_SOURCE, code, metal_prices(code, pd.date_range("1977-01-01" if code == "LNG" else "1960-01-01", "2026-09-01", freq="MS")))

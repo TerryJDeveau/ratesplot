@@ -199,6 +199,8 @@ from .config import (
     WTI,
     XAG,
     XAU,
+    XPD,
+    XPT,
     FX_PER_UNIT,
     currency_words,
     rate_label,
@@ -1999,10 +2001,11 @@ def metals_now(currencies: Iterable[str], config: PlotConfig) -> dict[str, Metal
 
 
 def note_left_out(currencies: Iterable[str], config: PlotConfig) -> None:
-    """Say in the log which prices of the commodities among ``currencies`` the window holds but the chart does not draw (56.2, ``commodities.left_out``): WTI's of 2020-04-20."""
+    """Say in the log which prices of the commodities among ``currencies`` the window holds but the chart does not draw (56.2, ``commodities.left_out``), and why: WTI's of 2020-04-20, platinum's and palladium's of 2009-04-09."""
     for currency in currencies:
         for day, price in left_out(currency, config.start, config.end).items():
-            print(f"  Note: {COMMODITY_NAMES[currency]}'s price of {day:%Y-%m-%d}, {price:,.2f} dollars, is left out: a log axis shows nothing at or below zero.")
+            why = "a log axis shows nothing at or below zero" if price <= 0 else "a misprint of its source's, far from the days before and after it"
+            print(f"  Note: {COMMODITY_NAMES[currency]}'s price of {day:%Y-%m-%d}, {price:,.2f} dollars, is left out: {why}.")
 
 
 def _fx_curves(key: str, config: PlotConfig, quotes: Mapping[str, MetalQuote] | None = None) -> tuple[ExtraCurve, ...]:
@@ -2907,9 +2910,10 @@ COUNTRIES: tuple[Country, ...] = (
     Country("hu", "show_hu", HU, prepare_hu, add_hu_yield_lines),
     Country("ro", "show_ro", RO, prepare_ro, add_ro_yield_lines),
     Country("eu", "show_eu", EU, prepare_eu, add_eu_yield_lines),
-    # Gold and silver (54.14), last: with --fx or without since 56.1.
+    # Gold, silver, platinum and palladium (54.14, 56.2 (c)), last: with --fx or without since 56.1.
     Country("xau", "show_xau", XAU, partial(prepare_commodity, key="xau"), add_commodity_yield_lines),
     Country("xag", "show_xag", XAG, partial(prepare_commodity, key="xag"), add_commodity_yield_lines),
+    *(Country(each.key, f"show_{each.key}", each, partial(prepare_commodity, key=each.key), add_commodity_yield_lines) for each in (XPT, XPD)),
     # The energy prices (56.2) and the monthly ones, as the two are.
     *(Country(each.key, f"show_{each.key}", each, partial(prepare_commodity, key=each.key), add_commodity_yield_lines) for each in (WTI, BRT, GSL, DSL, HHG, CPR, WHT, RIC, SOY, MAZ, EUG, LNG)),
 )
@@ -3462,5 +3466,7 @@ run_ro = partial(run_euro_nation, "ro")
 run_eu = partial(run_euro_nation, "eu")
 run_xau = partial(run_euro_nation, "xau")  # gold's and silver's (54.14), the same way
 run_xag = partial(run_euro_nation, "xag")
+run_xpt = partial(run_euro_nation, "xpt")
+run_xpd = partial(run_euro_nation, "xpd")
 run_wti, run_brt, run_gsl, run_dsl, run_hhg = (partial(run_euro_nation, key) for key in ("wti", "brt", "gsl", "dsl", "hhg"))
 run_cpr, run_wht, run_ric, run_soy, run_maz, run_eug, run_lng = (partial(run_euro_nation, key) for key in ("cpr", "wht", "ric", "soy", "maz", "eug", "lng"))

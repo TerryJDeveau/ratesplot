@@ -1268,6 +1268,14 @@ CASES: dict[str, list[str]] = {
     "monthly_master": ["--na:ca,us", "--comm:wheat", "--master:wheat", "--debt", "--no-end-rates", "-l", "-s:1955"],
     "cmp_monthly_base": ["--na:ca,us,jp", "--comm:copper,brent", "--treat", "--com:fx", "--base:wheat", "-l", "-s:1990"],
     "monthly_real_reg": ["--na:us", "--comm:corn,gold", "--treat", "--fx:real", "--reg", "-l", "-s:1960"],
+    # 56.2 (c): platinum and palladium, their months and their days; all four metals against the dollar; a master of ounces at each date's price; adjusted, with
+    # segments; alone, in dollars, over the join and the misprint.
+    "platinum": ["--na:ca,us,jp", "--comm:platinum,palladium", "--treat", "-l", "-s:1955"],
+    "platinum_join": ["--comm:platinum,palladium", "-l", "-s:2008", "--e:2010-12"],
+    "platinum_master": ["--na:ca,us", "--comm:palladium", "--master:palladium", "--debt", "--no-end-rates", "-l", "-s:1985"],
+    "cmp_four_metals": ["--na:ca,us,gb", "--comm:gold,silver,platinum,palladium", "--treat", "--com:fx", "-l", "-s:1990"],
+    "cmp_platinum_base": ["--na:ca,us,jp", "--comm:gold", "--treat", "--com:fx", "--base:platinum", "-l", "-s:1970"],
+    "platinum_real_reg": ["--na:us", "--comm:platinum", "--fx:real", "--reg", "-l", "-s:1960"],
     "cmp_rfx": ["--na:ca,us,gb,de,jp,in,mx,za", "--com:rfx", "-l", "-s:1975"],
     "cmp_rfx_base_reg": ["--na:ca,us,gb,au,cn", "--com:rfx", "--base:jp", "--reg", "-l", "-s:1950"],
     "cmp_rfx_gold": ["--na:ca,us,xag", "--treat", "--com:rfx", "--base:gold", "-l", "-s:1970"],

@@ -777,6 +777,9 @@ CASES: list[list[str]] = [
     ["--na:ca", "--comm:brent", "--debt", "--master:brent"], ["--comm:brent", "--brent:top:200", "--brt:bottom:10"], ["--comm:gasoline", "--gsl:max:5"], ["--na:ca,wti"],
     ["--comm:wti,brent", "--treat"], ["--na:ca,us", "--comm:gold,wti", "--com:fx", "--treat-as-currency"],
     ["--comm:oil"], ["--comm:wti,ca"], ["--wti"], ["--brent"], ["--gasoline"], ["--diesel"], ["--henryhub"], ["--master:oil", "--debt"], ["--base:oil"],
+    # 56.2 (c): platinum and palladium, the same.
+    ["--comm:platinum"], ["--comm:PALLADIUM,xpt"], ["--na:ca,us,xpt", "--fx"], ["--na:ca", "--comm:palladium", "--debt", "--master:xpd"], ["--na:ca,us", "--com:fx", "--base:platinum"],
+    ["--comm:platinum", "--xpt:top:2k", "--platinum:bottom:500"], ["--comm:palladium", "--xpd:max:5"], ["--platinum"], ["--palladium"], ["--pla"], ["--pal"], ["--xpt"],
     # 56.2 (b): the monthly prices, the same.
     ["--comm:wheat"], ["--comm:japanlng,europegas,maize,soybeans,rice,WHEAT,copper"], ["--comm:cpr,wht,ric,soy,maz,eug,lng"], ["--comm:corn"], ["--na:ca,us", "--comm:copper", "--fx", "--reg:2"],
     ["--na:ca,us", "--com:fx", "--base:wheat"], ["--na:ca", "--comm:soybeans", "--debt", "--master:soy"], ["--comm:wheat", "--wheat:top:500", "--wht:bottom:100"], ["--comm:rice", "--ric:max:5"],

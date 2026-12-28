@@ -43,7 +43,7 @@ from .http import drawing_downloads, enable_download_cache, enable_last_good_cop
 from .http import not_drawn as why_not_drawn
 from .compare import CHARTS, build_chart, run_compare
 from .plotting import (
-    end_to_resolve, resolve_end, resolve_start, run_au, run_cdn, run_cn, run_de, run_dk, run_es, run_fi, run_fr, run_ie, run_in, run_it, run_xag, run_xau, run_wti, run_brt, run_gsl, run_dsl, run_hhg, run_cpr, run_wht, run_ric, run_soy, run_maz, run_eug, run_lng, run_jp, run_kr, run_mx, run_nl, run_no, run_pt,
+    end_to_resolve, resolve_end, resolve_start, run_au, run_cdn, run_cn, run_de, run_dk, run_es, run_fi, run_fr, run_ie, run_in, run_it, run_xag, run_xau, run_xpd, run_xpt, run_wti, run_brt, run_gsl, run_dsl, run_hhg, run_cpr, run_wht, run_ric, run_soy, run_maz, run_eug, run_lng, run_jp, run_kr, run_mx, run_nl, run_no, run_pt,
     run_uk, run_us, run_za, run_br, run_ch, run_cz, run_eu, run_hu, run_is, run_nz, run_pl, run_ro, run_se,
 )
 from .refresh import Ticker, forget_old_downloads
@@ -486,6 +486,8 @@ def main(argv: list[str] | None = None) -> None:
             (config.show_eu, run_eu, "European Union"),
             (config.show_xau, run_xau, "Gold"),
             (config.show_xag, run_xag, "Silver"),
+            (config.show_xpt, run_xpt, "Platinum"),
+            (config.show_xpd, run_xpd, "Palladium"),
             (config.show_wti, run_wti, "WTI"),
             (config.show_brt, run_brt, "Brent"),
             (config.show_gsl, run_gsl, "NYH Gasoline"),
