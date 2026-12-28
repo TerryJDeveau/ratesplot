@@ -39,7 +39,7 @@ import matplotlib  # noqa: E402
 matplotlib.use("Agg")
 
 import temp_folders  # noqa: E402  (tools/, the script's own folder)
-from ratesplot import http, web, wait  # noqa: E402
+from ratesplot import config, http, web, wait  # noqa: E402
 
 # web's import set FRED not asked (54.20), as on the page: these checks count its requests, of its graph CSV (up to 12
 # series a request), whatever key this machine has.
@@ -82,7 +82,8 @@ def check_figures(check) -> None:
     check("starting: a chart at the default size", figures.chart_seconds(DEFAULT_CANVAS_PX[0] * DEFAULT_CANVAS_PX[1]) == wait.STARTING_CHART_SECONDS)
     check("a larger chart takes longer, a smaller less, not in proportion",
           figures.chart_seconds(800 * 600) < figures.chart == 1.0 < figures.chart_seconds(4096 * 3072) < 4 * figures.chart)
-    check("every nation has its starting requests", set(figures.asked) == {"cdn", "us", "uk", "de", "fr", "pt", "it", "es", "nl", "jp", "au", "fi", "ie", "dk", "no", "kr", "in", "cn", "mx", "za", "br", "ch", "se", "nz", "is", "pl", "cz", "hu", "ro", "eu", "xau", "xag", "xpt", "xpd", "wti", "brt", "gsl", "dsl", "hhg", "cpr", "wht", "ric", "soy", "maz", "eug", "lng"}, sorted(figures.asked))
+    keys = {nation.key for nation in (*config.NATIONS, *config.PRIVATE_INDEXES)}  # the commodities and the share indexes among them
+    check("every nation has its starting requests, and nothing else does", len(keys) > 70 and set(figures.asked) == keys, sorted(set(figures.asked) ^ keys))
     check("every host a starting request names has its starting figure (53.1)",
           {host for hosts in wait._STARTING_ASKED.values() for host in hosts} <= set(wait._STARTING_HOST_SECONDS))
     expected = figures.expected_requests(["uk"])
