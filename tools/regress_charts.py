@@ -1238,6 +1238,14 @@ CASES: dict[str, list[str]] = {
     "fx_real_master": ["--na:ca,us,de", "--fx:real", "--master:USD", "-l", "-s:1955", "--e:2001"],
     "fx_real_ttm": ["--na:us,jp,in", "--fx:real", "--ttm", "-l", "-s:2005"],
     "metals_real": ["--na:ca,us,xau,xag", "--fx:real", "-l", "-s:1920"],
+    # 56.2: the EIA's energy prices: two oils in two currencies from before either begins; the products and gas, each alone in its currencies;
+    # all seven commodities in one another; a master of barrels at each date's rate, before the first; against Brent; adjusted, with segments.
+    "energy": ["--na:ca,us", "--comm:wti,brent", "-l", "-s:1985"],
+    "energy_products": ["--na:ca,us", "--comm:gasoline,diesel,henryhub", "--no-treat", "-l", "-s:1996"],
+    "energy_all": ["--comm:gold,silver,wti,brent,gasoline,diesel,henryhub", "-l", "-s:2005"],
+    "energy_master": ["--na:ca,us", "--comm:wti", "--master:wti", "--debt", "--no-end-rates", "-l", "-s:1980"],
+    "cmp_energy_base": ["--na:ca,us,jp", "--comm:wti,henryhub", "--com:fx", "--base:brent", "-l", "-s:2000"],
+    "energy_real_reg": ["--na:us", "--comm:wti,henryhub", "--fx:real", "--reg", "-l", "-s:1986"],
     "cmp_rfx": ["--na:ca,us,gb,de,jp,in,mx,za", "--com:rfx", "-l", "-s:1975"],
     "cmp_rfx_base_reg": ["--na:ca,us,gb,au,cn", "--com:rfx", "--base:jp", "--reg", "-l", "-s:1950"],
     "cmp_rfx_gold": ["--na:ca,us,xag", "--com:rfx", "--base:gold", "-l", "-s:1970"],

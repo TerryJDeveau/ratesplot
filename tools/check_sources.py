@@ -61,9 +61,11 @@ import pandas as pd
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from ratesplot import announced, au_data, bake, banxico_data, baked, bcb_data, bis_data, br_data, cdn_data, ce_data, ch_data, cli, cn_data, de_archive_data, de_data, dk_data, euro_data, fx, http, imf_data, in_data, is_data, jp_data, kr_data, latest, market_value, metal_quotes, metals, mx_data, no_data, nz_data, payments, plotting, prices, qpsd_data, rates, se_data, snb_data, tesouro_data, uk_archive_data, uk_data, us_data, za_data  # noqa: E402
+from ratesplot import announced, au_data, bake, banxico_data, baked, bcb_data, bis_data, br_data, cdn_data, ce_data, ch_data, cli, cn_data, commodities, de_archive_data, de_data, dk_data, euro_data, fx, http, imf_data, in_data, is_data, jp_data, kr_data, latest, market_value, metal_quotes, metals, mx_data, no_data, nz_data, payments, plotting, prices, qpsd_data, rates, se_data, snb_data, tesouro_data, uk_archive_data, uk_data, us_data, za_data  # noqa: E402
 from ratesplot.cli import parse_args  # noqa: E402
 from ratesplot.config import (  # noqa: E402
+    COMMODITY_NAMES,
+    COMMODITY_UNITS,
     CDN_DEBT_COLUMN,
     CDN_MARKET_DEBT_COLUMN,
     CDN_INTEREST_COLUMN,
@@ -978,6 +980,12 @@ def _metal_days(metal: str, _config: PlotConfig) -> tuple[pd.Timestamp | None, s
     found = metals.frankfurter_download(metal, pd.Timestamp.today().normalize() - pd.Timedelta(days=14))
     held = baked.read_series(metals.FRANKFURTER_BAKED_SOURCE, metal)
     return found.index[-1], f"{found.iloc[-1]:,.2f}; baked to {held.index[-1]:%Y-%m-%d}, {held.iloc[-1]:,.2f}"
+
+
+def _energy_days(code: str, _config: PlotConfig) -> tuple[pd.Timestamp | None, str]:
+    """An energy price as drawn, its last day, and the days left out as not above zero."""
+    found, out = commodities.prices(code), commodities.left_out(code, None, pd.Timestamp.today())
+    return found.index[-1], f"{found.iloc[-1]:,.2f}; {len(found):,} days from {found.index[0]:%Y-%m-%d}; {len(out)} left out"
 
 
 def _second_gold(_config: PlotConfig) -> tuple[pd.Timestamp | None, str]:
@@ -2600,6 +2608,9 @@ CHECKS: tuple[Check, ...] = (
     Check("nbp_gold", "Poland's central bank, gold in dollars per troy ounce (daily; gold's second source)", DAILY, _second_gold),
     Check("worldbank_metals", "World Bank Pink Sheet, gold and silver (monthly)", MONTHLY, _world_bank_metals),
     Check("cnbc_metals", "CNBC quote feed, gold and silver (unofficial), and gold-api.com's", QUOTES, _metal_quotes),
+    # The EIA's energy prices (56.2, ``commodities``), as drawn.
+    *(Check(f"fred_{code.lower()}", f"FRED {series}, {COMMODITY_NAMES[code]}, dollars per {COMMODITY_UNITS[code].box} (daily; the EIA's)", WEEKLY_NEXT_DAY,
+            partial(_energy_days, code)) for code, series in commodities.SPOT_SERIES.items()),
     # Japan (batch 14.3, ``jp_data``).
     *_jp_checks(),
     # Australia (batch 14.3, ``au_data``).

@@ -49,7 +49,7 @@ sys.path.insert(0, str(ROOT))
 
 from ratesplot.cli import sort_tokens  # noqa: E402
 from ratesplot.compare import compared_currency, compared_fx_reference  # noqa: E402
-from ratesplot.config import COMPARE_KEY, EURO_NATION_KEYS, NATIONS, PlotConfig  # noqa: E402
+from ratesplot.config import COMMODITY_KEYS, COMPARE_KEY, EURO_NATION_KEYS, NATIONS, PlotConfig  # noqa: E402
 from ratesplot.frontend import (  # noqa: E402
     ALL_TICKS,
     GREYABLE_OPTIONS,
@@ -107,7 +107,7 @@ def greyed_in_window(key: str, payloads: dict[str, str], flags: dict[str, bool],
         return False
     off = option.turns_on in flags and not flags[option.turns_on]
     # A metal's Top and Bottom are its price's axis (54.14): only the TTM changes grey them.
-    prices = key in ("xau:top", "xau:bottom", "xag:top", "xag:bottom") and not flags.get("ttm", False)
+    prices = key.split(":")[0] in COMMODITY_KEYS and key.split(":")[-1] in ("top", "bottom") and not flags.get("ttm", False)
     return off or (option.name in idle and not prices) or key in nations
 
 
@@ -600,13 +600,13 @@ def check_fx() -> None:
           and not none_drawn({**dict.fromkeys(boxes, False), "gold": True}) and not none_drawn({**dict.fromkeys(boxes, False), "cdn": True}))
     base = {**base_flags, "compare": True, "base": True}
     debt = {**base_payloads, "compare-measure": "debt"}
-    check("as a base, live while the exchange rates are compared alone", sorted(base_items_idle_reasons(debt, base)) == ["xag", "xau"]
+    check("as a base, live while the exchange rates are compared alone", list(base_items_idle_reasons(debt, base)) == list(COMMODITY_KEYS)
           and all(base_items_idle_reasons({**base_payloads, "compare-measure": measure}, base) == {} for measure in ("fx", "rfx")))
     reasons = [greyed_reason("base-commodities", payloads, flags) for payloads, flags in ((debt, {**base, "base": False}), (debt, base), ({**debt, "compare-measure": "fx"}, base))]
     check("their block's ⓘ says why they are greyed, by the base's box or by the measure", reasons[0] == "“Base nation” is unticked" and "a base of the exchange rates alone" in reasons[1]
           and reasons[2] == "", reasons)
     rows = {block: [value for _caption, row in choice_rows(by_name("base-nation"), "", block=block) for value, _box in row] for block in ("base", "base-commodities", None)}
-    check("the base's boxes in two blocks, one list", rows["base-commodities"] == ["xau", "xag"] and not {"xau", "xag"} & set(rows["base"])
+    check("the base's boxes in two blocks, one list", rows["base-commodities"] == list(COMMODITY_KEYS) and not set(COMMODITY_KEYS) & set(rows["base"])
           and rows[None] == rows["base"] + rows["base-commodities"], rows)
     blocks = [key for key, _title, _members in control_blocks()]
     check("each block of commodities next after the nations'", blocks[blocks.index("country") + 1] == "commodities" and blocks[blocks.index("base") + 1] == "base-commodities", blocks)

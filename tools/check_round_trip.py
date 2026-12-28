@@ -183,6 +183,7 @@ VALUES = (
     "--com:rfx", "--com:rfx --base:jp --reg:3", "--com:rfx --master:cad", "--com:rfx --fx:real --ttm", "--com:rfx --base:xau",
     # The commodities by name (56.1), alone, beside nations and beside the default ones, with "Also treat as currency" on and off.
     "--comm:gold", "--comm:gold,silver --no-treat", "--na:ca --comm:silver --fx", "--na:ca,us,gb --commodities:xau", "--na:us,xau,xag --com:fx --no-tre", "--C --comm:gold --com:fx --base:gold --no-treat --xau:top:5k",
+    "--comm:wti,henryhub", "--na:ca --comm:brent --brt:top:200 --fx", "--na:ca,us --comm:gasoline,diesel --com:fx --base:brent --no-treat",
 )
 
 

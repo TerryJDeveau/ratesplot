@@ -269,6 +269,10 @@ _FX = {
     "DEXSZUS": ("1971-01-04", "2026-09-30", "B", 4.318, 0.868),  # the Swiss franc (batch 14.3)
     "DEXSDUS": ("1971-01-04", "2026-09-30", "B", 5.17, 10.5),  # the Swedish krona (batch 14.3)
     "DEXUSNZ": ("1971-01-04", "2026-09-30", "B", 1.114, 0.58),  # the New Zealand dollar (batch 14.3)
+    # The energy prices (56.2), dollars a barrel, a gallon and an MMBtu.
+    "DCOILWTICO": ("1986-01-02", "2026-09-30", "B", 25.6, 86.0), "DCOILBRENTEU": ("1987-05-20", "2026-09-30", "B", 18.6, 92.0),
+    "DGASNYH": ("1986-06-02", "2026-09-30", "B", 0.42, 2.3), "DDFUELNYH": ("2006-06-14", "2026-09-30", "B", 2.08, 3.4),
+    "DHHNGSP": ("1997-01-07", "2026-09-30", "B", 3.82, 3.1),
     "CCUSMA02ISM618N": ("1957-01-01", "2026-09-01", "MS", 0.1629, 123.7),  # the Icelandic króna (batch 14.3), by the month alone
 }
 

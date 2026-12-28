@@ -93,7 +93,7 @@ import ratesplot  # noqa: E402
 from ratesplot import announced, banxico_data, cli, export, frontend, hover, http, options, plotting, rates, web  # noqa: E402
 from ratesplot.cli import sort_tokens  # noqa: E402
 from ratesplot.compare import CHARTS  # noqa: E402
-from ratesplot.config import COMPARE_KEY, NATIONS, TRUE_NATIONS, WEB_PAGE_ADDRESS, PlotConfig  # noqa: E402
+from ratesplot.config import COMMODITY_KEYS, COMPARE_KEY, NATIONS, TRUE_NATIONS, WEB_PAGE_ADDRESS, PlotConfig  # noqa: E402
 from ratesplot.frontend import move_dates_updates, starting_choices  # noqa: E402
 from ratesplot.version import version_text  # noqa: E402
 from ratesplot.options import command_line_tokens, config_from_choices, drawn_config  # noqa: E402
@@ -1195,7 +1195,7 @@ def check_batch263(check: Check) -> None:
     at.run()
     check("ticked: no exception, --base in the address, the nations' boxes live, the metals' greyed (54.13: the exchange rates' alone)",
           not at.exception and "--base" in address(at).split()
-          and [key for key in nations if at.checkbox(key=key).disabled] == ["choice:base-nation:xau", "choice:base-nation:xag"],
+          and [key for key in nations if at.checkbox(key=key).disabled] == [f"choice:base-nation:{key}" for key in COMMODITY_KEYS],
           (at.exception, address(at)))
     at.checkbox(key="choice:base-nation:gb").check()
     at.run()

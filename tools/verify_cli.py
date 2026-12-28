@@ -771,6 +771,11 @@ CASES: list[list[str]] = [
     ["--no-treat-as-currency"], ["--comm:gold,silver", "--no-tre"], ["--comm:gold,silver", "--treat"], ["--no-tr"], ["--treat:gold"], ["--na:ca,us", "--comm:gold,silver", "--fx", "--no-treat"],
     ["--na:ca,us", "--comm:gold,silver", "--com:fx", "--no-treat"], ["--na:ca,us", "--comm:gold", "--com:fx", "--base:gold", "--no-treat"], ["--na:ca,us", "--comm:gold", "--debt", "--master:gold", "--no-treat"],
     ["--comm:gold", "--xau:top:5000", "--reg:2"], ["--comm:gold", "--no-yield"], ["--comm:gold", "--com:debt"],
+    # 56.2: the energy prices, by name and by code; a base, a master, limits; what is no commodity's name, and theirs as options refused.
+    ["--comm:wti"], ["--comm:henryhub,diesel,gasoline,brent,WTI"], ["--comm:brt,gsl,dsl,hhg"], ["--na:ca,us", "--comm:wti", "--fx", "--reg:2"],
+    ["--na:ca,us", "--com:fx", "--base:brent"], ["--na:ca,us", "--comm:wti", "--com:fx", "--base:hhg", "--no-treat"], ["--na:ca", "--comm:wti", "--debt", "--master:wti"],
+    ["--na:ca", "--comm:brent", "--debt", "--master:brent"], ["--comm:brent", "--brent:top:200", "--brt:bottom:10"], ["--comm:gasoline", "--gsl:max:5"], ["--na:ca,wti"],
+    ["--comm:oil"], ["--comm:wti,ca"], ["--wti"], ["--brent"], ["--gasoline"], ["--diesel"], ["--henryhub"], ["--master:oil", "--debt"], ["--base:oil"],
 ]
 
 
