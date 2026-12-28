@@ -51,6 +51,14 @@ and MISSING, and a lost chart was not reported.) ``--drawn`` compares the charts
 OUTDIR already holds, drawing nothing::
 
     python tools/regress_charts.py out/after --compare out/before --drawn
+
+The cases are this tree's, whichever version draws them, so an earlier one
+(``--commit``, or ``--root`` with ``--as-earlier``) can be given an option or a
+value it has not. Its parser is asked first: a case it refuses is drawn by its
+own set's line for that case, and is a new case where its set has none; the
+line under the case says which (``earlier_line``). A case refused by the tree
+being checked ends the run, exit 2. (Until 2026-12-28 any refusal did: 11.2
+refused 11.3's oil, and what stood after it in the part was never compared.)
 """
 
 from __future__ import annotations
@@ -60,6 +68,7 @@ import collections
 import contextlib
 import hashlib
 import importlib
+import importlib.util
 import io
 import pickle
 import re
@@ -1708,6 +1717,47 @@ def export_commit(revision: str) -> Path:
     return target
 
 
+def cases_of(tree: Path) -> dict[str, list[str]]:
+    """The cases of another tree's own copy of this tool; none if it has no copy."""
+    path = tree / "tools" / "regress_charts.py"
+    if not path.exists():
+        return {}
+    spec = importlib.util.spec_from_file_location("regress_charts_of_the_tree", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module.CASES
+
+
+def refusal(parse: Callable[[list[str]], object], line: list[str]) -> str | None:
+    """Why ``parse``, a version's reader of its command line, refuses ``line``; None if it takes it.
+
+    Exit 2 alone is a refusal (argparse's, for what it cannot read); any other end of the program is passed on.
+    """
+    said = io.StringIO()
+    try:
+        with contextlib.redirect_stderr(said):
+            parse(line)
+    except SystemExit as end:
+        if end.code != 2:
+            raise
+        return said.getvalue().strip().rpartition("error: ")[2]
+    return None
+
+
+def earlier_line(parse: Callable[[list[str]], object], case: list[str], own: list[str] | None) -> tuple[list[str] | None, list[str]]:
+    """The arguments an earlier version draws a case by, and what to say of them where they are not the case's.
+
+    Where it refuses the case's, ``own``, the case in that version's set: a case that has gained something new is still
+    compared in what it held before. None, nothing to draw, where its set has no such case: a new one.
+    """
+    refused = refusal(parse, [PINNED_END, *case])
+    if refused is None:
+        return case, []
+    if own is None:
+        return None, [f"Refused by the earlier version, whose set has no such case: {refused}"]
+    return own, [f"Refused by the earlier version, drawn by its own set's line, {' '.join(own)}: {refused}"]
+
+
 def sha256(path: Path) -> bytes:
     return hashlib.sha256(path.read_bytes()).digest()
 
@@ -1836,18 +1886,24 @@ def main(argv: list[str]) -> int:
     if not install(http, cache.resolve()):
         print(f"[regress] {tree} has no download cache; downloading live")
     print(f"[regress] rendering {len(cases)} case(s) from {tree}")
+    earlier = args.commit is not None or (args.root is not None and args.as_earlier)
+    own_cases = cases_of(tree) if earlier else {}
+    parse = importlib.import_module("ratesplot.cli").parse_args
 
     def draw(name: str, case: list[str]) -> tuple[list[Path], list[str]]:
-        """Draw a case into its folder: its charts, and the program's warnings."""
+        """Draw a case into its folder: its charts, and the program's warnings (an earlier version's refusal first)."""
         if name not in CASES:
             return [], []
+        line, said = earlier_line(parse, case, own_cases.get(name)) if earlier else (case, [])
         output = io.StringIO()
-        with contextlib.nullcontext() if args.verbose else contextlib.redirect_stdout(output):
-            written = verify_charts.run(args.outdir / name, [PINNED_END, *case, *args.extra.split()])
+        written: list[Path] = []
+        if line is not None:
+            with contextlib.nullcontext() if args.verbose else contextlib.redirect_stdout(output):
+                written = verify_charts.run(args.outdir / name, [PINNED_END, *line, *args.extra.split()])
         for stale in set(charts_in(args.outdir / name)) - set(written):
             stale.unlink()  # an earlier drawing's into this folder, of more charts: a later run would call it lost
         lines = (line.strip() for line in output.getvalue().splitlines())
-        return written, [line for line in lines if line.startswith("Warning:") and "requested start" not in line]
+        return written, said + [line for line in lines if line.startswith("Warning:") and "requested start" not in line]
 
     return report(cases, draw, args.compare, args.as_earlier)
 
