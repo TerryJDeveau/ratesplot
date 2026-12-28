@@ -4,7 +4,7 @@ The price of a troy ounce of gold, or of silver, in each currency of the nations
 
 ## Also treat as currency
 
-The last box of the block, unticked at first (ticked in versions 11.0 to 11.2). Ticked, a commodity ticked, gold, silver or one of the [energy prices](?help=energy-prices), also counts among the currencies ticked, which is seen in two places: on each other commodity's chart, as a line "oz Silver per oz Gold", and among the exchange rates of the [Compare tab](?help=compare), as a line "oz Gold per USD". Unticked, neither line is drawn. Nothing else hangs on it: a metal's own chart, a metal as the base of the Compare tab's exchange rates and a metal as the [master currency](?help=master-currency) are the same either way. It is greyed while no such line could be drawn.
+The last box of the block, unticked at first (ticked in versions 11.0 to 11.2). Ticked, a commodity ticked, gold, silver, one of the [energy prices](?help=energy-prices) or of the [monthly prices](?help=monthly-prices), also counts among the currencies ticked, which is seen in two places: on each other commodity's chart, as a line "oz Silver per oz Gold", and among the exchange rates of the [Compare tab](?help=compare), as a line "oz Gold per USD". Unticked, neither line is drawn. Nothing else hangs on it: a metal's own chart, a metal as the base of the Compare tab's exchange rates and a metal as the [master currency](?help=master-currency) are the same either way. It is greyed while no such line could be drawn.
 
 ## The chart
 
@@ -22,7 +22,7 @@ With gold or silver as the master, every nation's debt, GDP, interest and balanc
 
 ## On the Compare tab
 
-After the Base nation block, a second Commodities block holds "Gold (troy oz)", "Silver (troy oz)" and the energy prices, "WTI (barrel)" and the others. The two blocks are one choice: a tick in one takes the tick off in the other, and both wait on the Base nation box. The metals are bases of the Exchange rates measure alone, and greyed for any other: each currency's price of an ounce, set to 100 on its first date in the chart, so the chart shows which currencies have lost most against the metal.
+After the Base nation block, a second Commodities block holds "Gold (troy oz)", "Silver (troy oz)", the energy prices, "WTI (barrel)" and the others, and the monthly ones, "Copper (tonne)" and the others. The two blocks are one choice: a tick in one takes the tick off in the other, and both wait on the Base nation box. The metals are bases of the Exchange rates measure alone, and greyed for any other: each currency's price of an ounce, set to 100 on its first date in the chart, so the chart shows which currencies have lost most against the metal.
 
 A metal ticked in the block after Country selection is compared as a currency is, while Also treat as currency is ticked, whether or not Exchange rates is ticked under Curve selection: "oz Gold per USD", the ounces a dollar buys, set to 100 on its first date in the chart. It reads as every other line there does: a falling line is gold gaining value against the dollar, as a falling "CAD per USD" is the Canadian dollar gaining. For the metal's price itself, rising as gold gains, make it the base, or open its own tab. Under Exchange rates, Inflation adjusted compares the same rates adjusted for the currencies' consumer prices.
 

@@ -62,7 +62,8 @@ from matplotlib.text import Text
 from .axes import MULTIPLE_SCALE, NOTHING_LEFT, as_plain
 from .br_data import BANKS_GDP_TO
 from .ce_data import AKK_FROM, BNR_YIELDS_FROM, OVERNIGHT_FROM, polonia_named
-from .config import AKK_NAMED, BANXICO_NAMED, BNR_NAMED, BNR_YIELDS_NAMED, BR, BR_BANK_NAMED, BR_BANK_NAMED_ALONE, BR_TREASURY_NAMED, CH, CN, CNB_NAMED, CN_LENDING_RATES, COMPARE_KEY, CZ, HU, IN, IS, MASTER_SYMBOLS, METAL_NAMES, MNB_NAMED, MX, NBP_NAMED, PAYMENTS_BALANCE_LABELS, PAYMENTS_LABELS, PESO_RATE_ON_FRED_FROM, PL, RIKSBANK_NAMED, RO, SE, SNB_NAMED, STATICE_NAMED, US, ZA, ZA_TREASURY_NAMED, PlotConfig, compare_kind, nation_by_key, unit_words, with_compared_units
+from .commodities import MONTHLY_CODES
+from .config import AKK_NAMED, BANXICO_NAMED, BNR_NAMED, BNR_YIELDS_NAMED, BR, BR_BANK_NAMED, BR_BANK_NAMED_ALONE, BR_TREASURY_NAMED, CH, CN, CNB_NAMED, CN_LENDING_RATES, COMMODITY_NAMES, COMPARE_KEY, CZ, HU, IN, IS, MASTER_SYMBOLS, MNB_NAMED, MX, NBP_NAMED, PAYMENTS_BALANCE_LABELS, PAYMENTS_LABELS, PESO_RATE_ON_FRED_FROM, PL, RIKSBANK_NAMED, RO, SE, SNB_NAMED, STATICE_NAMED, US, ZA, ZA_TREASURY_NAMED, PlotConfig, compare_kind, nation_by_key, unit_words, with_compared_units
 from .version import version_text
 from .za_data import PRIME_ABOVE_POLICY, PRIME_WORKED_OUT_FROM, ZA_TREASURY_FROM
 
@@ -270,7 +271,7 @@ def _macro_unit(figure: Figure, config: PlotConfig, nation_key: str) -> str:
     if config.relative and marked_amounts_currency(figure) is None:
         return "% of TTM GDP"
     code = amounts_currency(figure, nation_key)
-    currency = unit_words(code) if code in METAL_NAMES else _CURRENCY_UNITS.get(code, code)
+    currency = unit_words(code) if code in COMMODITY_NAMES else _CURRENCY_UNITS.get(code, code)
     unit = f"{currency} per person" if config.per_capita else currency
     month = marked_price_base(figure)
     return unit if month is None else f"{unit} at {month:%Y-%m} prices"
@@ -447,6 +448,9 @@ _ACKNOWLEDGED = tuple(_Source(*source) for source in (
 
 # An exchange rate's curve that is of the peso ("MXN per USD", "CAD per MXN").
 _PESO_RATE = re.compile(r"\bMXN per |per MXN\b")
+# One that holds a price of the World Bank's by the month ("CAD per tonne Copper", "MMBtu Japan LNG per bbl Brent"; 56.2 (b)), whose licence, CC BY 4.0, asks
+# that it be named.
+_WORLD_BANK_PRICE = re.compile("|".join(rf"\b{re.escape(unit_words(code))}\b" for code in MONTHLY_CODES))
 # One adjusted for inflation, on a nation's chart or the comparison (54.54; ``config.FX_REAL_LABEL``, ``FX_REAL_LABEL_REBASED``),
 # or its change ("..., TTM % change").
 _REAL_RATE = re.compile(r" per .*(?: at \d{4}-\d{2} prices|, inf\. adj\.)")
@@ -475,6 +479,8 @@ def _acknowledged(curves: Iterable[tuple[str, str]], config: PlotConfig, nation_
     if (MX.key, BANXICO_NAMED) not in found and any(
             _PESO_RATE.search(name) and (config.start < PESO_RATE_ON_FRED_FROM or _REAL_RATE.search(name)) for name, _axis in curves):
         found.append((MX.key, BANXICO_NAMED))
+    if all(words != "the World Bank" for _key, words in found) and any(_WORLD_BANK_PRICE.search(name) for name, _axis in curves):
+        found.append(("", "the World Bank"))
     named: dict[str, list[str]] = {}
     for key, words in found:
         named.setdefault(key, []).append(words)
