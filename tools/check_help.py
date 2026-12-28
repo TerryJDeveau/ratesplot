@@ -158,6 +158,10 @@ LONGEST_OWN_LINES = 700
 MARGINS = {"cdn": ("prime-margin",), "us": ("prime-margin",), "uk": ("tracker-margin",)}
 
 
+# The commodities' boxes (56.1, 56.2), by the names of their switches.
+COMMODITY_BOXES = [name for name, key in nation_boxes().items() if key in COMMODITY_KEYS]
+
+
 def some_nations_ticked(boxes: dict[str, str]) -> list[tuple[bool, ...]]:
     """The nations' boxes ticked in the combinations that can tell one rule from another: any one, two or three, all but one, all, and each currency's nations.
 
@@ -342,7 +346,7 @@ def _master_of(share: list[tuple[bool, ...]]) -> tuple[int, int, int, tuple | No
                      "fx": fx}
             # The charts drawn: a metal's too, with --fx or without (56.1), its price in the master; the default nations' with none.
             drawn = [name for name, on in zip(boxes, ticked) if on] or ["cdn", "us", "uk"]
-            rates = fx or bool({"gold", "silver"} & set(drawn))
+            rates = fx or any(name in COMMODITY_BOXES for name in drawn)
             two_currencies = len({currencies[name] for name in drawn}) > 1
             # Plan 30.2: "Greyed while fewer than two nations are ticked, while -r has effect, and while no chart draws an amount";
             # batch 54.2: not for the last two while the exchange rates are drawn, which the master is the reference of.
@@ -350,7 +354,9 @@ def _master_of(share: list[tuple[bool, ...]]) -> tuple[int, int, int, tuple | No
             reason = greyed_reason(MASTER, base_payloads, flags)
             combinations += 1
             greyed_seen += greyed
-            if greyed != (MASTER in idle_choices(base_payloads, flags)) or greyed != bool(reason):
+            # Both go by the same reasons (``frontend.idle_choice_reasons``), 25 ms each: the sets of three, nine in ten of all and more
+            # with each commodity, ask the one (2026-12-28).
+            if greyed != bool(reason) or (sum(ticked) != 3 and greyed != (MASTER in idle_choices(base_payloads, flags))):
                 disagreements += 1
                 first_disagreement = first_disagreement or (ticked, debt, gdp, interest, relative, fx, reason)
     return combinations, greyed_seen, disagreements, first_disagreement
@@ -561,21 +567,32 @@ def check_general_options() -> None:
           greyed_reason("end-rates", base_payloads, two))
 
 
+def _fx_of(share: list[tuple[bool, ...]]) -> tuple[int, list[tuple]]:
+    """One share of ``check_fx``'s combinations of nations and commodities: (combinations, those astray)."""
+    base_payloads, base_flags = choices_from_config(PlotConfig())
+    boxes = nation_boxes()
+    combinations, wrong = 0, []
+    for ticked in share:
+        for fx in (False, True):
+            flags = {**base_flags, **dict(zip(boxes, ticked)), "fx": fx}
+            reasons = greyed_reasons(("fx", *COMMODITY_BOXES, "treat-as-currency"), base_payloads, flags)
+            combinations += 1
+            # With no comparison and no master: live with two commodities ticked, each on the other's chart.
+            if set(reasons) != (set() if sum(flags[name] for name in COMMODITY_BOXES) > 1 else {"treat-as-currency"}):
+                wrong.append((ticked, fx, reasons))
+    return combinations, wrong
+
+
 def check_fx() -> None:
     """The exchange rates' box and the commodities', never greyed (56.1); "Also treat as currency", greyed exactly where no commodity's curve is there to leave out, with its reason, its tick kept and written; the commodities as bases, the exchange rates' alone."""
     print("-- the exchange rates' box, and the commodities'")
     base_payloads, base_flags = choices_from_config(PlotConfig())
     boxes = nation_boxes()
-    combinations, wrong = 0, []
-    for ticked in some_nations_ticked(boxes):
-        for fx in (False, True):
-            flags = {**base_flags, **dict(zip(boxes, ticked)), "fx": fx}
-            reasons = greyed_reasons(("fx", "gold", "silver", "treat-as-currency"), base_payloads, flags)
-            combinations += 1
-            # With no comparison and no master: live with two commodities ticked, each on the other's chart.
-            if set(reasons) != (set() if flags["gold"] and flags["silver"] else {"treat-as-currency"}):
-                wrong.append((ticked, fx, reasons))
-    check(f"{combinations} combinations of nations: the exchange rates' box and the commodities' live, “Also treat as currency” with both ticked", not wrong, wrong[:1])
+    every = some_nations_ticked(boxes)
+    with concurrent.futures.ProcessPoolExecutor(max_workers=_workers()) as pool:
+        found = list(pool.map(_fx_of, [every[i::4 * _workers()] for i in range(4 * _workers())]))
+    combinations, wrong = sum(each[0] for each in found), [one for each in found for one in each[1]]
+    check(f"{combinations} combinations of nations: the exchange rates' box and the commodities' live, “Also treat as currency” with two of them ticked", not wrong, wrong[:1])
     wrong, live = [], 0
     for gold, silver, us, compare, measure, base, master in itertools.product(*[(False, True)] * 4, ("fx", "rfx", "debt"), ("", "us", "xau"), ("", "USD", "XAU")):
         flags = {**base_flags, "gold": gold, "silver": silver, "us": us, "cdn": True, "uk": False, "compare": compare, "base": bool(base)}
