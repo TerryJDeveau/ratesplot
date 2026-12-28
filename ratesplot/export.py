@@ -63,9 +63,9 @@ from matplotlib.text import Text
 from .axes import MULTIPLE_SCALE, NOTHING_LEFT, as_plain
 from .br_data import BANKS_GDP_TO
 from .ce_data import AKK_FROM, BNR_YIELDS_FROM, OVERNIGHT_FROM, polonia_named
-from .commodities import DAILY_FROM, GAS_MONTHS_FROM, MONTHLY_CODES
+from .commodities import MONTHLY_CODES, months_drawn
 from .config import AKK_NAMED, BANXICO_NAMED, BNR_NAMED, BNR_YIELDS_NAMED, BR, BR_BANK_NAMED, BR_BANK_NAMED_ALONE, BR_TREASURY_NAMED, CH, CN, CNB_NAMED, CN_LENDING_RATES, COMMODITY_NAMES, COMPARE_KEY, CZ, HU, IN, IS, MASTER_SYMBOLS, METAL_CODES, MNB_NAMED, MX, NBP_NAMED, PAYMENTS_BALANCE_LABELS, PAYMENTS_LABELS, PESO_RATE_ON_FRED_FROM, PL, RIKSBANK_NAMED, RO, SE, SNB_NAMED, STATICE_NAMED, US, ZA, ZA_TREASURY_NAMED, PlotConfig, compare_kind, nation_by_key, unit_words, with_compared_units
-from .metals import IMF_MONTHS, months_drawn
+from .metals import IMF_MONTHS
 from .version import version_text
 from .za_data import PRIME_ABOVE_POLICY, PRIME_WORKED_OUT_FROM, ZA_TREASURY_FROM
 
@@ -453,7 +453,7 @@ _ACKNOWLEDGED = tuple(_Source(*source) for source in (
 # An exchange rate's curve that is of the peso ("MXN per USD", "CAD per MXN").
 _PESO_RATE = re.compile(r"\bMXN per |per MXN\b")
 # One that holds the price of a commodity drawn by the month, in whole ("CAD per tonne Copper", "MMBtu Japan LNG per bbl Brent"; 56.2 (b)) or before its daily
-# prices (gold, silver, platinum, palladium; Terry, 2026-12-28; the Henry Hub's gas, 56.5), by its code: the World Bank's, whose licence, CC BY 4.0, asks that it be named, or the IMF's.
+# prices (gold, silver, platinum, palladium; Terry, 2026-12-28; the Henry Hub's, 56.5), by its code: the World Bank's, whose licence, CC BY 4.0, asks that it be named, or the IMF's.
 _BY_THE_MONTH = {code: re.compile(rf"\b{re.escape(unit_words(code))}\b") for code in (*METAL_CODES, "HHG", *MONTHLY_CODES)}
 # One adjusted for inflation, on a nation's chart or the comparison (54.54; ``config.FX_REAL_LABEL``, ``FX_REAL_LABEL_REBASED``),
 # or its change ("..., TTM % change").
@@ -467,8 +467,8 @@ OECD_SHARES_NAMED = "the OECD (Financial market, share prices)"
 def _monthly_prices_named(curves: Iterable[tuple[str, str]], config: PlotConfig, amounts_in: str | None) -> list[str]:
     """Whose monthly averages of commodities' prices ``curves`` hold: "the World Bank", "the IMF" (palladium's), each once.
 
-    A monthly commodity's are wherever it is drawn; a metal's, and the Henry Hub's, where the window
-    holds a day its price is a month's average (``metals.months_drawn``), a year
+    A monthly commodity's are wherever it is drawn; a metal's and the U.S. gas's where the window
+    holds a day its price is a month's average (``commodities.months_drawn``), a year
     earlier where the lines are changes over a year (--ttm). ``amounts_in``, the
     commodity a chart's amounts are drawn in (the master, "tonne Wheat"): they
     are worked out from its price on the End, or on each date.
@@ -478,8 +478,8 @@ def _monthly_prices_named(curves: Iterable[tuple[str, str]], config: PlotConfig,
         priced = any(pattern.search(name) for name, _axis in curves)
         if not priced and not (code == amounts_in and any(axis == MACRO_AXIS for _name, axis in curves)):
             continue
-        if code in METAL_CODES or code == "HHG":
-            first, last = months_drawn(code) if code in METAL_CODES else (GAS_MONTHS_FROM, DAILY_FROM[code] - pd.Timedelta(days=1))
+        if code not in MONTHLY_CODES:
+            first, last = months_drawn(code)
             begins = config.start if priced or not config.end_rates else config.end
             if (begins - pd.DateOffset(years=1) if config.ttm else begins) > last or config.end < first:
                 continue

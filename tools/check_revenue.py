@@ -24,6 +24,7 @@ from __future__ import annotations
 import contextlib
 import io
 import sys
+from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
@@ -32,7 +33,7 @@ import pandas as pd
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from ratesplot import baked, frontend, http, measures, revenue, revenue_sources as sources  # noqa: E402
+from ratesplot import baked, frontend, http, joins, kr_data, latest, measures, revenue, revenue_sources as sources  # noqa: E402
 from ratesplot.cli import parse_args  # noqa: E402
 from ratesplot.config import DATE_COLUMN, GENERAL_LEVEL, MX, TRUE_NATIONS, US, ZA, component_column, revenue_column  # noqa: E402
 from ratesplot.options import choices_from_config  # noqa: E402
@@ -151,27 +152,36 @@ def check_nations() -> None:
                 ("gov_10a_main", "f", "TR"): years(2010, [200, 210, 220]), ("gov_10q_ggnfa", "f", "TR"): quarters("2011-01-01", [50] * 8)}
     nothing = pd.Series(dtype=float, index=pd.DatetimeIndex([], name=DATE_COLUMN))
     imf = years(2011, [420, 462, 504])
+    longer = years(2011, [420, 462])
     with stood_in(_eurostat_values=lambda dataset, _geo, letter, item="TR": european.get((dataset, letter, item), nothing), _gfs=lambda _nation, _sector: imf):
         two, one, danish = (sources._european(key, letter) for key, letter in (("de", "n"), ("de", "f"), ("dk", "f")))
         european["gov_10q_ggnfa", "f", "TR"] = quarters("2011-01-01", [50] * 7)
         few = sources._european("de", "f")
+        european["gov_10q_ggnfa", "f", "TR"] = quarters("2011-01-01", [50] * 8)
+        with stood_in(_gfs=lambda _nation, _sector: longer):
+            not_later = sources._european("dk", "f")
     check("Eurostat, two levels together: their sum less the current and capital transfers each pays the other, one not given counted as none",
           close(two, pd.Series([160.0 - 25.0, 180.0 - 33.0], index=years(2010, [0, 0]).index)), dict(two))
     check("... a level's years, then its quarters' sums", close(one.iloc[:2], pd.Series([200.0, 200.0], index=days("2010-12-31", "2011-12-31"))) and one.index[-1] == pd.Timestamp("2012-12-31") and len(one) == 6, dict(one))
     check("... of fewer than eight quarters, the years alone", close(few, years(2010, [200, 210, 220])))
     check("... Denmark after its last: the IMF's, at the ratio of the last year both have", bool(np.isclose(danish["2013-12-31"], 504 * 200 / 462)) and danish.index[-1] == pd.Timestamp("2013-12-31"), dict(danish.iloc[-2:]))
+    check("... and then by the year throughout, so that it is carried on as a yearly series; by the quarter where the IMF has nothing later",
+          list(danish.index) == list(days("2010-12-31", "2011-12-31", "2012-12-31", "2013-12-31")) and close(not_later, one), (list(danish.index), len(not_later)))
 
     oecd = {(nation, sector): years(2005, [10, 20, 30]) * scale for nation in ("JPN", "KOR", "AUS", "MEX", "NZL") for scale, sector in enumerate(("S13", "S1311", "S1312", "S1313"), 1)}
     grants = pd.DataFrame({"a": years(2005, [1, 2]), "b": years(2005, [0.5, np.nan])})
     older = years(1995, list(range(1, 12)))
     outlook = pd.DataFrame({"IND.GGR.A": years(pd.Timestamp.today().year - 3, [1, 2, 3, 4, 5, 6])})
+    centre = pd.concat([years(2016, [1, 2, 3]), years(2022, [2.5])])
     with stood_in(_oecd=lambda: oecd, _gfs=lambda _nation, _sector: older, imf_download=lambda _flow, keys: outlook if keys == ["IND.GGR.A"] else grants.set_axis(keys, axis=1)):
         japan, japan_local, korea, australia, states = (sources._oecd_nation(key, letter) for key, letter in (("jp", GENERAL_LEVEL), ("jp", "m"), ("kr", "f"), ("au", "n"), ("mx", "p")))
         zealand, africa, china, india = (sources._imf_nation(key, letter) for key, letter in (("nz", "f"), ("za", GENERAL_LEVEL), ("cn", "f"), ("in", GENERAL_LEVEL)))
         brazil = sources._imf_nation("br", "p")
+    with stood_in(_gfs=lambda nation, sector: centre if (nation, sector) == ("IND", "S1311B") else older):
+        india_centre, india_states = sources._imf_nation("in", "f"), sources._imf_nation("in", "p")
     check("Japan: all levels together by the calendar year, the IMF's before 2005", close(japan, pd.concat([older[:"2004-12-31"], oecd["JPN", "S13"]])), f"{japan.index[0]:%Y-%m-%d} to {japan.index[-1]:%Y-%m-%d}")
     check("... its local governments' by the fiscal year that ends on 31 March after", list(japan_local.index[-3:]) == list(days("2006-03-31", "2007-03-31", "2008-03-31")), list(japan_local.index[-3:]))
-    check("South Korea: the calendar year", close(korea, oecd["KOR", "S1311"]))
+    check("South Korea's central government: the IMF's, of the sector its debt and interest are of", close(korea, older) and sources._GFS_SECTORS["KOR"] == (kr_data.KR_LEVEL_SECTORS["f"],) == ("S1321",))
     check("Australia: the year from 1 July, its S1312 state and local governments together", close(australia, oecd["AUS", "S1312"].set_axis(days("2006-06-30", "2007-06-30", "2008-06-30"))), dict(australia))
     check("Mexico: states and municipalities less what they pay each other, a year the IMF hasn't at the year before's",
           close(states, (oecd["MEX", "S1312"] + oecd["MEX", "S1313"]) - pd.Series([1.5, 2.0, 2.0], index=years(2005, [0, 0, 0]).index)), dict(states))
@@ -180,8 +190,9 @@ def check_nations() -> None:
     check("Brazil: the same, of the IMF's", close(brazil.loc["2005-12-31":"2005-12-31"], given), dict(brazil))
     check("New Zealand: a fiscal year each", zealand.index.is_monotonic_increasing and zealand.index.is_unique and set(zealand.index.month) <= {3, 6}, f"{zealand.index[0]:%Y-%m-%d} to {zealand.index[-1]:%Y-%m-%d}")
     check("South Africa: the fiscal year that ends on 31 March after; China: the calendar year", set(africa.index.month) == {3} and africa.index[0] == pd.Timestamp("1996-03-31") and close(china, older))
-    check("India: the fiscal year from April, no forecast: the last ended six months ago or more",
-          set(india.index.month) == {3} and india.index[-1] < pd.Timestamp.today() - pd.DateOffset(months=6) and 2 <= len(india) <= 3, f"to {india.index[-1]:%Y-%m-%d} of {len(outlook)} given")
+    check("India's centre: not past 2018-19, the last on one basis; its states' as given", list(india_centre.index) == list(days("2017-03-31", "2018-03-31", "2019-03-31")) and len(india_states) == len(older), dict(india_centre))
+    check("India: the fiscal year from April, no forecast: the last ended seven months ago or more",
+          set(india.index.month) == {3} and india.index[-1] < pd.Timestamp.today() - pd.DateOffset(months=7) and 2 <= len(india) <= 3, f"to {india.index[-1]:%Y-%m-%d} of {len(outlook)} given")
 
 
 def check_parser() -> None:
@@ -254,9 +265,25 @@ def check_percentages(held: dict[tuple[str, str], pd.Series]) -> None:
     said = io.StringIO()
     with contextlib.redirect_stdout(said):
         made = measures.as_percent_of_own_revenue(frame, US)
-    check("blank before its revenue's first figure and where revenue is not above zero", list(made[US.debt_column].isna()) == [True, True, False, False, False, False] or list(made[US.debt_column].isna()) == [True, True, False, False, True, False], list(made[US.debt_column]))
+    check("blank before its revenue's first figure and where revenue is not above zero", list(made[US.debt_column].isna()) == [True, True, False, False, True, False], list(made[US.debt_column]))
     check("taken where the debt is observed and held to the next, whatever revenue does between", list(made[component_column("debt", "f")]) == [300.0] * 3 + [300.0] * 3, list(made[component_column("debt", "f")]))
-    check("a level with no revenue: blank, and named", made[component_column("debt", "m")].isna().all() and said.getvalue().count("no revenue of the government that owes it") == 1, said.getvalue().strip())
+    check("a level with no revenue: blank, and named", made[component_column("debt", "m")].isna().all() and said.getvalue().count("no revenue of the government that owes it") == 1 and "Local US Public Debt" in said.getvalue(), said.getvalue().strip())
+    # A revenue that ends before the debt does (the review of 2026-12-28): the curve ends with it, held only to the debt's next figure; none in the window; the share of GDP as it was.
+    frame = pd.DataFrame({DATE_COLUMN: when, component_column("debt", "p"): [10.0, 10, 12, 12, 14, 15], revenue_column("p"): [5.0, 5, 5, np.nan, np.nan, np.nan],
+                          component_column("debt", "f"): [6.0] * 6, revenue_column("f"): [np.nan] * 6})
+    said = io.StringIO()
+    with contextlib.redirect_stdout(said):
+        made = measures.as_percent_of_own_revenue(frame, US)
+    ended = made[component_column("debt", "p")]
+    check("a curve ends with its revenue, and the log says when", list(ended[:4]) == [200.0, 200.0, 240.0, 240.0] and ended[4:].isna().all() and f"ends at {when[3]:%Y-%m-%d}" in said.getvalue(), (list(ended), said.getvalue().strip()))
+    check("... and says of one with none in the window that it is not known there", made[component_column("debt", "f")].isna().all() and "not known in the window" in said.getvalue() and "is published" not in said.getvalue())
+    ends = {component_column("debt", "p"): when[4], component_column("debt", "f"): when[4], US.debt_column: when[0]}
+    frame = frame.assign(**{US.debt_column: 1.0})
+    made[US.debt_column] = 1.0
+    made.attrs[latest.PROJECTION_ATTR] = frame.attrs[latest.PROJECTION_ATTR] = ends
+    check("... and it is no projection: none named where nothing is drawn past the debt's last figure", latest.projections_drawn(made) == {US.debt_column: when[0]} and len(latest.projections_drawn(frame)) == 3, latest.projections_drawn(made))
+    owed, gdp = pd.Series([10.0, 12, 14]), pd.Series([5.0, np.nan, np.nan])
+    check("... a share of GDP held as before", list(measures.ratio_at_observations(owed, gdp)) == [2.0, 2.0, 2.0])
 
 
 def frontend_metadata(key: str):
@@ -268,6 +295,12 @@ def frontend_metadata(key: str):
 
 def check_drawing(held: dict[tuple[str, str], pd.Series]) -> None:
     print("-- what a drawing reads")
+    # The debt's years end before the revenue's and begin after them, both with their frequency set (pandas 3.0.6 loses the last).
+    debt, taken = (pd.DataFrame({column: np.arange(1.0, count + 1)}, index=pd.date_range(first, periods=count, freq="YE", name=DATE_COLUMN)) for column, first, count in ((component_column("debt", "m"), "2007-12-31", 18), (revenue_column("m"), "1970-12-31", 56)))
+    with contextlib.redirect_stdout(io.StringIO()):
+        daily = replace(parse_args(["--no-gui", "--own"]), start=pd.Timestamp("2020-01-01"), end=pd.Timestamp("2026-06-30"))
+    aligned = joins.align_macro(pd.DataFrame(), [debt, taken], daily).set_index(DATE_COLUMN)[revenue_column("m")]
+    check("a year's revenue published before its debt is in the frame", aligned["2025-12-31"] == 56 and 55 < aligned["2025-06-30"] < 56, (aligned["2025-06-30"], aligned["2025-12-31"]))
     everything = "--na:" + ",".join(nation.codes[0] for nation in TRUE_NATIONS)
 
     def config_of(*tokens: str):
@@ -302,6 +335,10 @@ def check_drawing(held: dict[tuple[str, str], pd.Series]) -> None:
     check("not under it: nothing read", all(revenue.fetch_own_revenue(nation.key, plain.for_nation(nation.key)) is None for nation in TRUE_NATIONS))
     first = {nation.key: revenue.revenue_earliest(nation.key, own.for_nation(nation.key)) for nation in TRUE_NATIONS}
     check("the coverage warning is given its first figure", first["us"] == {"Government revenue (--own-revenue)": pd.Timestamp("1929-12-31")} and all(first.values()), first["us"])
+    local = config_of("--own", "--debt:m", "--no-interest")
+    by_name = {key: revenue.revenue_earliest(key, local.for_nation(key)) for key in ("uk", "us")}
+    check("... of the levels drawn alone, each by its name", [list(found.values())[0].year for found in by_name.values()] == [1998, 1959] and all(len(found) == 1 and "Government revenue, " in list(found)[0] for found in by_name.values()), by_name)
+    check("the other end of the axis with one limit set: past every nation's share", own.default_macro_ylim() == (0.1, 10_000.0) and replace(own, own_revenue=False, relative=True).default_macro_ylim() == (0.1, 1_000.0))
 
 
 def main() -> int:

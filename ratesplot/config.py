@@ -106,6 +106,8 @@ def default_start(end: pd.Timestamp | None = None, settings: Changed = ()) -> pd
 DEFAULT_YIELD_YLIM = (-0.3, 7.5)
 DEFAULT_MACRO_YLIM = (10_000_000_000, 100_000_000_000_000)
 DEFAULT_RELATIVE_YLIM = (0.1, 1_000.0)
+# Of own revenue (batch 58.1): Japan's central government owed 1,618 % of its own in 2012, past the 1,000 % that suits shares of GDP.
+DEFAULT_OWN_REVENUE_YLIM = (0.1, 10_000.0)
 DEFAULT_PER_CAPITA_YLIM = (1.0, 1_000_000.0)
 # The amounts' fallbacks for a currency whose unit is small, multiplied (batch 50.5, decision 194): set for a currency
 # worth about a hundredth of a dollar or less, so a nation's amounts stay inside them with one end set. The yen's are a
@@ -5150,7 +5152,7 @@ class PlotConfig:
         this default (``axes.set_macro_ylim``).
         """
         if self.in_percent:
-            return DEFAULT_RELATIVE_YLIM
+            return DEFAULT_OWN_REVENUE_YLIM if self.own_revenue else DEFAULT_RELATIVE_YLIM
         low, high = DEFAULT_PER_CAPITA_YLIM if self.per_capita else DEFAULT_MACRO_YLIM
         scale = MACRO_YLIM_SCALES.get(currency, 1.0)
         if self.master_conversion is not None:

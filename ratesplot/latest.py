@@ -329,6 +329,14 @@ def project_to_now(
     return data
 
 
+def projections_drawn(macro: pd.DataFrame) -> dict[str, pd.Timestamp]:
+    """The projected columns of ``macro``, each with the date its data end (``PROJECTION_ATTR``), but those with nothing past it: under --own-revenue a curve can end earlier, with its government's revenue, and is then no projection."""
+    return {
+        column: start for column, start in macro.attrs.get(PROJECTION_ATTR, {}).items()
+        if column not in macro.columns or macro.loc[macro[DATE_COLUMN] > start, column].notna().any()
+    }
+
+
 def project_series(
     values: pd.Series, config: PlotConfig, kind_key: str, name: str, *, adjusted: bool = False
 ) -> tuple[pd.Series, pd.Timestamp | None]:

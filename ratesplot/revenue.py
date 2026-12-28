@@ -80,7 +80,20 @@ def fetch_own_revenue(key: str, config: PlotConfig) -> pd.DataFrame | None:
     return pd.concat(columns, axis=1).sort_index().rename_axis(DATE_COLUMN)
 
 
+def _letters_drawn(key: str, config: PlotConfig) -> list[str]:
+    """The levels whose revenue the curves of nation ``key``'s chart are divided by: those chosen, else the aggregates' own."""
+    chosen = nation_by_key(key).view("components", config.components)
+    kinds = (kind for kind, drawn in (("debt", config.include_debt), ("interest", config.include_interest)) if drawn)
+    return list(chosen) or list(dict.fromkeys(_AGGREGATES_OF_A_LEVEL.get((key, kind), GENERAL_LEVEL) for kind in kinds))
+
+
 def revenue_earliest(key: str, config: PlotConfig) -> dict[str, pd.Timestamp]:
-    """The first figure of the revenue nation ``key``'s chart divides by, for the coverage warning (``plotting.inputs_earliest``)."""
+    """The first figure of each revenue nation ``key``'s curves are divided by, for the coverage warning (``plotting.inputs_earliest``): a level's by its name."""
     frame = fetch_own_revenue(key, config)
-    return {} if frame is None else {"Government revenue (--own-revenue)": min(frame[column].first_valid_index() for column in frame.columns)}
+    if frame is None:
+        return {}
+    names = dict(nation_by_key(key).level_boxes)
+    return {
+        f"Government revenue{'' if letter == GENERAL_LEVEL else ', ' + names.get(letter, 'National')} (--own-revenue)": frame[revenue_column(letter)].first_valid_index()
+        for letter in _letters_drawn(key, config) if revenue_column(letter) in frame.columns
+    }

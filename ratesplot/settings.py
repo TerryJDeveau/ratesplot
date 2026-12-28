@@ -634,6 +634,7 @@ FIXED: tuple[RuleGroup, ...] = (
             Rule("config.DEFAULT_YIELD_YLIM", "The left axis where nothing is drawn on it", "%", " to "),
             Rule("config.DEFAULT_MACRO_YLIM", "The right axis where nothing is, in dollars, pounds or euros", "", " to "),
             Rule("config.DEFAULT_RELATIVE_YLIM", "The same in % of GDP", "%", " to "),
+            Rule("config.DEFAULT_OWN_REVENUE_YLIM", "The same in % of own revenue", "%", " to "),
             Rule("config.DEFAULT_PER_CAPITA_YLIM", "The same for a person", "", " to "),
             Rule("axes._DATE_LABEL_GAP_EM", "The least gap between two dates along the axis", "widths of an m"),
         ),
