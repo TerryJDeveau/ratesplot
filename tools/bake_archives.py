@@ -236,6 +236,7 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--de-debt-csv", type=Path, help="the extract of Germany's debt by level, Fachserie 14 Reihe 5, already on disk")
     parser.add_argument("--de-interest-west-csv", type=Path, help="the extract of West Germany's interest by level, Fachserie 18 Reihe S.29, already on disk")
     parser.add_argument("--de-interest-csv", type=Path, help="the extract of Germany's interest by level from 1991, Fachserie 18 Reihe 1.4, already on disk")
+    parser.add_argument("--eia-wellhead", type=Path, help="the EIA's yearly U.S. wellhead price of gas, a file of year,usd_per_mcf (gas's price of 1922 to 1959)")
     parser.add_argument("--eia-futures", type=Path, help="the EIA's workbook of the exchange's futures by the day, PET_PRI_FUT_S1_D.xls, saved in a browser (WTI's price of 1983 to 1985)")
     args = parser.parse_args(argv)
     all_baked = True
@@ -261,7 +262,7 @@ def main(argv: list[str]) -> int:
                         saved_interest_csv=args.de_interest_csv,
                     )
                 elif key == "oil":
-                    all_baked &= all(item.written for item in bake(saved_futures=args.eia_futures))
+                    all_baked &= all(item.written for item in bake(saved_futures=args.eia_futures, saved_wellhead=args.eia_wellhead))
                 else:
                     # The archives raise when they cannot be baked; a live source's
                     # history returns a SeriesBake per series, each written or not.

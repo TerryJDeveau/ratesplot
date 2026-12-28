@@ -225,7 +225,7 @@ from .euro_data import (
     webstat_download,
 )
 from .ecb_stand_ins import stand_ins
-from .commodities import DAILY_FROM, OIL_BAKED_SOURCE, OLD_WTI_SERIES, SPOT_SERIES, WTI_FUTURE_SERIES, WTI_SPOT_FROM, parse_eia_future
+from .commodities import DAILY_FROM, OIL_BAKED_SOURCE, OLD_GAS_SERIES, OLD_WTI_SERIES, SPOT_SERIES, WTI_FUTURE_SERIES, WTI_SPOT_FROM, parse_eia_future, parse_wellhead_years
 from .fx import ECB_RATES_READ, FX_SERIES, IMF_RATES_READ, IMF_RATES_TO
 from .au_data import (
     ABS_BAKED_SOURCE,
@@ -4380,24 +4380,27 @@ def bake_usgs_history(folder: Path | None = None, *, accept_withdrawn: bool = Fa
 
 
 def oil_baked_codes() -> list[str]:
-    """The names of WTI's older files (56.5): FRED's monthly price and the EIA's future by the day."""
-    return [OLD_WTI_SERIES, WTI_FUTURE_SERIES]
+    """The names of the older oil and gas files (56.5): WTI's monthly price from FRED and the EIA's future by the day, and the EIA's yearly wellhead price of gas."""
+    return [OLD_WTI_SERIES, WTI_FUTURE_SERIES, OLD_GAS_SERIES]
 
 
-def bake_oil_history(folder: Path | None = None, *, accept_withdrawn: bool = False, saved_futures: Path | None = None) -> list[SeriesBake]:
-    """Bake WTI's prices before its daily spot price into ``ratesplot/data/oil/`` (56.5): histories that no longer change, not in the daily job.
+def bake_oil_history(folder: Path | None = None, *, accept_withdrawn: bool = False, saved_futures: Path | None = None, saved_wellhead: Path | None = None) -> list[SeriesBake]:
+    """Bake WTI's prices before its daily spot price, and U.S. gas's by the year before 1960, into ``ratesplot/data/oil/`` (56.5): histories that no longer change, not in the daily job.
 
     ``saved_futures``: the EIA's workbook of the exchange's futures, saved in a
     browser (www.eia.gov refuses programs); without it the future's file is
-    left as it is.
+    left as it is. ``saved_wellhead``: the EIA's yearly wellhead price, ``year,usd_per_mcf``
+    (taken from NG_Analysis's archived copy of the EIA's bulk file of 2026-12-22); the same.
     """
-    print("Baking WTI's older prices …")
+    print("Baking the older oil and gas prices …")
     day = pd.Timedelta(days=1)
 
     def download(code: str) -> pd.Series:
         if code == OLD_WTI_SERIES:
             months = fetch_fred_csv(code).set_index(DATE_COLUMN)[code].astype(float)
             return months.loc[months.index < DAILY_FROM["WTI"].replace(day=1)]
+        if code == OLD_GAS_SERIES:
+            return parse_wellhead_years(saved_wellhead.read_text(encoding="utf-8")).rename(code)
         return parse_eia_future(saved_futures.read_bytes()).loc[DAILY_FROM["WTI"]:WTI_SPOT_FROM - day]
 
     def comment(code: str, title: str) -> str:
@@ -4414,6 +4417,11 @@ def bake_oil_history(folder: Path | None = None, *, accept_withdrawn: bool = Fal
     else:
         titles[WTI_FUTURE_SERIES] = (f"U.S. Energy Information Administration, series {WTI_FUTURE_SERIES}: Cushing, OK Crude Oil Future Contract 1 (New York Mercantile Exchange), "
                                      "dollars per barrel; each day to 1985-12-31, its later days not kept")
+    if saved_wellhead is None:
+        print(f"  {OLD_GAS_SERIES}: left as it is (--eia-wellhead gives the EIA's years).")
+    else:
+        titles[OLD_GAS_SERIES] = ("U.S. Energy Information Administration, series N9190US3, annual: U.S. Natural Gas Wellhead Price, dollars per thousand cubic feet, as published; "
+                                  "each year by its first day, to 1959, its later years not kept (ratesplot.commodities divides it by 1.03)")
     return _bake_live_series(OIL_BAKED_SOURCE, titles, download, comment, folder, accept_withdrawn)
 
 

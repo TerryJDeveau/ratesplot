@@ -215,7 +215,7 @@ def check_files() -> None:
         ("Ministry of Finance of China", cn_data.MOFCN_BAKED_SOURCE, bake.mofcn_baked_codes()),
         ("World Bank (debt statistics)", cn_data.QPSD_BAKED_SOURCE, bake.qpsd_baked_codes()),
         ("U.S. Geological Survey", metals.USGS_BAKED_SOURCE, bake.usgs_baked_codes()),
-        ("WTI's older prices", commodities.OIL_BAKED_SOURCE, bake.oil_baked_codes()),
+        ("older oil and gas prices", commodities.OIL_BAKED_SOURCE, bake.oil_baked_codes()),
         ("National Treasury of South Africa", za_data.ZA_TREASURY_SOURCE, [za_data.ZA_TREASURY_INTEREST]),
     ):
         found = {path.stem for path in (baked.DATA_FOLDER / source).glob("*.csv")}

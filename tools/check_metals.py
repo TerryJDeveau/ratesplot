@@ -248,7 +248,7 @@ def check_energy() -> None:
         out = {code: silently(lambda code=code: commodities.left_out(code, None, DAY("2026-12-22")))[0] for code in (*commodities.SPOT_SERIES, "XAU")}
         _curves, noted = silently(lambda: plotting.note_left_out(("WTI", "USD"), replace(config("--comm:wti"), start=DAY("2020-01-01"), end=DAY("2021-01-01"))))
         _curves, after = silently(lambda: plotting.note_left_out(("WTI", "USD"), replace(config("--comm:wti"), start=DAY("2020-04-21"), end=DAY("2021-01-01"))))
-    check("each from its first day", [f"{values.index[0]:%Y-%m-%d}" for values in found.values()] == ["1946-01-01", "1987-05-20", "1986-06-02", "2006-06-14", "1960-01-01"])
+    check("each from its first day", [f"{values.index[0]:%Y-%m-%d}" for values in found.values()] == ["1946-01-01", "1987-05-20", "1986-06-02", "2006-06-14", "1922-01-01"])
     known = {"WTI": ("2008-07-03", 145.31), "BRT": ("2008-07-03", 143.95), "GSL": ("2022-06-03", 4.509), "DSL": ("2020-04-27", 0.602), "HHG": ("2026-01-23", 30.72)}
     check("known prices", all(float(found[code].loc[day]) == price for code, (day, price) in known.items()), {code: float(found[code].loc[day]) for code, (day, _price) in known.items()})
     check("WTI's day below zero left out, and no other of the five", all((values > 0).all() for values in found.values()) and DAY("2020-04-20") not in found["WTI"].index
@@ -277,15 +277,19 @@ def check_older_energy() -> None:
         both, _said = silently(lambda: fx.units_per_unit("HHG", "WTI", DAY("2026-09-30")))
         limits = [silently(lambda day=day: fx.rate("WTI", "CAD", DAY(day)))[0] for day in ("1975-05-15", "1984-05-15")]
         notes = {(code, start): silently(lambda code=code, start=start: plotting.note_prices((code, "USD"), replace(config("--comm:wti,henryhub"), start=DAY(start), end=DAY("2000-01-01"))))[1]
-                 for code, start in (("WTI", "1980-01-01"), ("WTI", "1986-01-02"), ("HHG", "1980-01-01"), ("HHG", "1990-01-01"), ("HHG", "1997-01-07"))}
+                 for code, start in (("WTI", "1980-01-01"), ("WTI", "1986-01-02"), ("HHG", "1950-01-01"), ("HHG", "1980-01-01"), ("HHG", "1990-01-01"), ("HHG", "1997-01-07"))}
     check("a price a month, then a price a day, in order and none twice", all(values.index.is_monotonic_increasing and values.index.is_unique and (values > 0).all() for values in (wti, gas))
-          and wti.loc[:"1983-04-03"].index.equals(pd.date_range("1946-01-01", "1983-03-01", freq="MS")) and gas.loc[:"1997-01-06"].index.equals(pd.date_range("1960-01-01", "1996-12-01", freq="MS")))
+          and wti.loc[:"1983-04-03"].index.equals(pd.date_range("1946-01-01", "1983-03-01", freq="MS")) and gas.loc[:"1997-01-06"].index.equals(pd.date_range("1922-01-01", "1996-12-01", freq="MS")))
     known = {"1946-01-01": 1.17, "1979-12-01": 32.5, "1983-04-04": 29.44, "1985-12-31": 26.3, "1986-01-02": 25.56}
     check("WTI's known prices, the future's and the spot price's first days beside each other", {day: float(wti.loc[day]) for day in known} == known, {day: float(wti.loc[day]) for day in known})
-    known = {"1960-01-01": 0.14, "1988-01-01": 1.96, "1990-04-01": 1.49, "1996-12-01": 3.82, "1997-01-07": 3.82}
-    check("gas's", {day: round(float(gas.loc[day]), 2) for day in known} == known, {day: float(gas.loc[day]) for day in known})
-    check("whose price it is, for the log", [commodities.price_source(code, DAY(day)) for code, day in (("WTI", "1970-01-01"), ("WTI", "1984-01-03"), ("WTI", "1986-01-02"), ("HHG", "1988-12-01"), ("HHG", "1989-01-01"), ("HHG", "1997-01-07"))]
-          == ["FRED WTISPLC, the month's average", "New York Mercantile Exchange's nearest future, EIA RCLC1", "EIA, FRED DCOILWTICO", "World Bank, the month's average U.S. wellhead price", "World Bank, the month's average", "EIA, FRED DHHNGSP"])
+    known = {"1922-01-01": 0.11 / 1.03, "1922-12-01": 0.11 / 1.03, "1923-01-01": 0.1 / 1.03, "1959-12-01": 0.13 / 1.03, "1960-01-01": 0.14 / 1.03, "1990-04-01": 1.49, "1996-12-01": 3.82, "1997-01-07": 3.82}
+    check("gas's, a wellhead price over 1.03, each year's for its twelve months", all(abs(float(gas.loc[day]) - value) < 0.005 for day, value in known.items() if day > "1989") and all(abs(float(gas.loc[day]) - value) < 1e-4 for day, value in known.items() if day < "1989"), {day: float(gas.loc[day]) for day in known})
+    given = commodities._by_the_month("HHG")
+    check("... divided to 1988-12 and no later", bool(((gas.loc["1960":"1988"] * 1.03 / given.loc["1960":"1988"] - 1).abs() < 1e-12).all()) and gas.loc["1989":"1996"].tolist() == given.loc["1989":"1996"].tolist())
+    lines = "year,usd_per_mcf\n1957,0.11\n1958,0.12\n1959,0.13\n1960,0.14\n"
+    check("the saved years read, to 1959; one missing refused", commodities.parse_wellhead_years(lines).tolist() == [0.11, 0.12, 0.13] and "one after another" in raised(lambda: commodities.parse_wellhead_years(lines.replace("1958,0.12\n", ""))))
+    check("whose price it is, for the log", [commodities.price_source(code, DAY(day)) for code, day in (("WTI", "1970-01-01"), ("WTI", "1984-01-03"), ("WTI", "1986-01-02"), ("HHG", "1950-06-01"), ("HHG", "1988-12-01"), ("HHG", "1989-01-01"), ("HHG", "1997-01-07"))]
+          == ["FRED WTISPLC, the month's average", "New York Mercantile Exchange's nearest future, EIA RCLC1", "EIA, FRED DCOILWTICO", "EIA N9190US3, the year's average U.S. wellhead price, over 1.03", "World Bank, the month's average U.S. wellhead price, over 1.03", "World Bank, the month's average", "EIA, FRED DHHNGSP"])
     may = float(dollars.loc["1975-05"].mean())
     check("in Canadian dollars, a month's price at the month's average rate", abs(float(oil.loc["1975-05-01"]) / (float(wti.loc["1975-05-01"]) * may) - 1) < 1e-12 and len(oil.loc["1975"]) == 12, float(oil.loc["1975-05-01"]))
     check("... from its first day priced so, a day's at the day's", abs(float(oil.loc["1984-05-15"]) / (float(wti.loc["1984-05-15"]) * float(dollars.loc["1984-05-15"])) - 1) < 1e-12)
@@ -293,9 +297,10 @@ def check_older_energy() -> None:
     check("... and its inverse the other way", bool(((oil * inverse - 1).abs() < 1e-12).all()))
     check("a limit's rate the one drawn, by the month and by the day", [round(limit.value, 9) for limit in limits] == [round(float(oil.loc[day]), 9) for day in ("1975-05-01", "1984-05-15")]
           and [f"{limit.dated:%Y-%m-%d}" for limit in limits] == ["1975-05-01", "1984-05-15"], limits)
-    check("oil in gas: by the month while either is, from the later one's first", f"{both.index[0]:%Y-%m-%d}" == "1960-01-01" and len(both.loc["1990"]) == 12 and len(both.loc["1998"]) > 200
+    check("oil in gas: by the month while either is, from the later one's first", f"{both.index[0]:%Y-%m-%d}" == "1946-01-01" and len(both.loc["1990"]) == 12 and len(both.loc["1998"]) > 200
           and abs(float(both.loc["1990-04-01"]) - float(wti.loc["1990-04"].mean()) / 1.49) < 1e-9, len(both.loc["1990"]))
     check("the log says so where the window holds them, and not after", "nearest future" in notes["WTI", "1980-01-01"] and "Note" not in notes["WTI", "1986-01-02"] and "wellhead" in notes["HHG", "1980-01-01"]
+          and "by the year to 1959" in notes["HHG", "1950-01-01"] and "by the year" not in notes["HHG", "1980-01-01"]
           and "wellhead" not in notes["HHG", "1990-01-01"] and "to 1996-12" in notes["HHG", "1990-01-01"] and "Note" not in notes["HHG", "1997-01-07"], notes)
     words = [commodities.wellhead_words(DAY(start), DAY(end)) for start, end in (("1970-01-01", "2026-01-01"), ("1970-01-01", "1988-12-31"), ("1989-01-01", "2026-01-01"))]
     check("the wellhead price named on the chart", words == ["U.S. Wellhead Price before 1989", "U.S. Wellhead Price", ""], words)
