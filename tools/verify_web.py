@@ -24,7 +24,10 @@ component never sends a box. The rule a box goes through,
 is the hover read-out (batch 11.2): here, the data the chart component gets
 after its PNG, unpacked as the page's script unpacks them, against the lines
 the window reads (``hover.chart_lines``); its rules are the window's
-(``tools/verify_gui.py``, group ``hover``); look at it in a browser.
+(``tools/verify_gui.py``, group ``hover``); look at it in a browser. The
+tabs' rows are read in one: the group ``tab_rows`` shows Streamlit's tabs
+alone, with the page's style and script, in the Chrome installed, which
+Playwright drives (``pip install playwright``; no other group needs either).
 
 Downloads come from the regression tool's disk cache (``--cache``, default
 ``out/download_cache``, shared with ``tools/regress_charts.py``), and the
@@ -54,7 +57,9 @@ import json
 import logging
 import math
 import re
+import socket
 import struct
+import subprocess
 import sys
 import tempfile
 import time
@@ -3094,6 +3099,152 @@ def check_start_stopped(check: Check) -> None:
           not again.exception and not wrong and again.text_input(key="value:start").proto.default == "2001", wrong[:8])
 
 
+# The charts' tabs alone, on Streamlit's own list, with the page's style and script (56.4): nothing drawn, nothing asked.
+_TABS_ALONE = """
+import sys
+sys.path.insert(0, {root!r})
+import streamlit as st
+from ratesplot import web
+st.set_page_config(layout="wide")
+keys = st.query_params["keys"].split(",")
+st.sidebar.write("the controls")
+st.html(web._INFO_ICON_STYLE)
+web._lay_tabs_in_rows()
+st.header("The tabs")
+for tab, key in zip(st.tabs([web._PAGE_TITLES[key] for key in keys], key=web._TAB, on_change="rerun"), keys):
+    tab.write(key)
+"""
+# What the browser shows of them: each tab's width with the gap after it, the room with one more, the rows by their tabs'
+# tops, the rows' height, whether the scroll buttons are out, the tab in front and its underline's place under it.
+_TABS_READ = """() => {
+  const list = document.querySelector('[role="tablist"]'), tabs = [...list.querySelectorAll('[role="tab"]')];
+  const gap = parseFloat(getComputedStyle(list).columnGap), rows = {};
+  tabs.forEach((tab, i) => (rows[tab.offsetTop] ??= []).push(i));
+  const front = tabs.find((tab) => tab.getAttribute("aria-selected") === "true").getBoundingClientRect();
+  const line = list.querySelector('[aria-selected="true"] .react-aria-SelectionIndicator').getBoundingClientRect();
+  return { widths: tabs.map((tab) => tab.getBoundingClientRect().width + gap), room: list.getBoundingClientRect().width + gap,
+           rows: Object.values(rows), height: list.getBoundingClientRect().height, scrolls: list.scrollWidth > list.clientWidth + 1,
+           underlined: Math.abs(line.bottom - front.bottom) < 1 && Math.abs(line.left - front.left) < 1 };
+}"""
+
+
+def tabs_read(page, width: int | None = None) -> dict:
+    """The tabs as the browser shows them (``_TABS_READ``), at ``width`` if given: read until two readings, two frames apart, agree."""
+    if width is not None:
+        page.set_viewport_size({"width": width, "height": 700})
+        page.wait_for_function(f"window.innerWidth === {width}")
+    before = None
+    for _reading in range(100):
+        now = page.evaluate(_TABS_READ)
+        if now == before:
+            break
+        before = now
+        page.evaluate("() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done())))")
+    return now
+
+
+@contextlib.contextmanager
+def tabs_alone():
+    """A Streamlit server showing the charts' tabs alone (``_TABS_ALONE``), and Chrome: a function that opens a page for each list of keys, all at once (a page takes some 7 s)."""
+    from playwright.sync_api import sync_playwright  # noqa: PLC0415 (this group's alone; it drives the Chrome installed)
+
+    with tempfile.TemporaryDirectory(prefix="ratesplot_") as folder, socket.socket() as held:
+        script = Path(folder) / "tabs_alone.py"
+        script.write_text(_TABS_ALONE.format(root=str(ROOT)), encoding="utf-8")
+        held.bind(("127.0.0.1", 0))
+        port = held.getsockname()[1]
+        held.close()
+        server = subprocess.Popen(
+            [sys.executable, "-m", "streamlit", "run", str(script), "--server.port", str(port), "--server.address", "127.0.0.1",
+             "--server.headless", "true", "--browser.gatherUsageStats", "false"],
+            cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        try:
+            with sync_playwright() as driver:
+                chrome = driver.chromium.launch(channel="chrome")
+
+                def opened(*lists):
+                    pages = [chrome.new_page(viewport={"width": 1500, "height": 700}) for _keys in lists]
+                    for page, keys in zip(pages, lists):
+                        for _attempt in range(120):  # the server starting
+                            try:
+                                page.goto(f"http://127.0.0.1:{port}/?keys={','.join(keys)}", wait_until="commit")
+                                break
+                            except Exception:  # noqa: BLE001 (refused until it listens)
+                                time.sleep(0.25)
+                    for page, keys in zip(pages, lists):
+                        page.wait_for_function(f"document.querySelectorAll('[role=\"tab\"]').length === {len(keys)}", timeout=180_000)
+                    return pages
+
+                yield opened
+                chrome.close()
+        finally:
+            server.terminate()
+            server.wait(20)
+
+
+def check_tab_rows(check: Check) -> None:
+    """56.4: the page's tabs in rows by the window's rule, in Chrome on Streamlit's own tabs; one row that scrolls on a phone."""
+    from ratesplot.tab_rows import tab_rows  # noqa: PLC0415 (tkinter is loaded only here: the window's rule, to compare with)
+
+    at = new_page("-c --yield --e:2026-09-01")
+    told = [json.loads(element.proto.json) for element in at.get("bidi_component") if element.proto.id.endswith("-tab_rows")]
+    check("the page lays out the tabs' script, told the commodities' names, the window's share and the phone's width",
+          told == [web._tab_rows_data()] and told[0]["share"] == frontend.SHARED_ROW_SHARE and told[0]["narrow"] == web.PHONE_WIDTH_PX
+          and told[0]["commodities"] == [frontend.TAB_TITLES[key] for key in COMMODITY_KEYS], told)
+    nations = [nation.key for nation in TRUE_NATIONS]
+    goods = list(COMMODITY_KEYS)
+
+    def as_window(keys, seen) -> bool:
+        """The rows the browser shows are those the window's rule makes of the same widths in the same room."""
+        rows = tab_rows(dict(zip(keys, seen["widths"])), seen["room"])
+        return [[keys[i] for i in row] for row in seen["rows"]] == rows
+
+    every = [*nations, *goods, COMPARE_KEY]
+    cases = (("two nations and Gold: at most half the room, on one row", [*nations[:2], goods[0], COMPARE_KEY], [4]),
+             ("eight nations and Gold: over half, Gold and Compare on a row of their own", [*nations[:8], goods[0], COMPARE_KEY], [8, 2]),
+             ("eight nations and no commodity: Compare after the last", [*nations[:8], COMPARE_KEY], [9]),
+             ("commodities alone: the first row filled first", [*goods, COMPARE_KEY], None))
+    with tabs_alone() as opened:
+        page, *others = opened(every, *(keys for _name, keys, _shape in cases))
+        seen = {}
+        for width in (1500, 2400, 900):
+            seen[width] = tabs_read(page, width)
+            shape = [len(row) for row in seen[width]["rows"]]
+            check(f"every tab, a browser {width} px wide: the window's rows, no scrolling",
+                  as_window(every, seen[width]) and not seen[width]["scrolls"] and len(shape) > 1, shape)
+        widths = range(720, 3400, 120)
+        apart = []
+        for width in widths:
+            now = tabs_read(page, width)
+            if not as_window(every, now):
+                apart.append((width, [len(row) for row in now["rows"]]))
+        check(f"... and at {len(widths)} widths from 720 to 3,360 px", not apart, apart)
+        tabs_read(page, 1500)
+        gold = page.locator('[role="tab"]', has_text=frontend.TAB_TITLES[goods[0]]).first
+        gold.click()
+        page.wait_for_timeout(600)  # the underline slides there
+        now = tabs_read(page)
+        check("a commodity's tab brought to the front keeps its place, the underline under it",
+              now["rows"] == seen[1500]["rows"] and now["underlined"] and gold.get_attribute("aria-selected") == "true")
+        phone = tabs_read(page, web.PHONE_WIDTH_PX - 1)
+        check("a pixel under the phone's width: one row, which scrolls", len(phone["rows"]) == 1 and phone["scrolls"], len(phone["rows"]))
+        check("... at it, rows", as_window(every, tabs_read(page, web.PHONE_WIDTH_PX)))
+        for (name, keys, shape), other in zip(cases, others):
+            now = tabs_read(other)
+            found = [len(row) for row in now["rows"]]
+            check(name, as_window(keys, now) and (found == shape if shape else True), found)
+        # Eight nations and Gold: the row of their own given up in a wider browser, and taken again.
+        other, keys = others[1], cases[1][1]
+        other.evaluate("() => { window.faultsSeen = []; window.addEventListener('error', (event) => window.faultsSeen.push(event.message)); }")
+        shapes = []
+        for width in (2800, 1500, 2800):
+            now = tabs_read(other, width)
+            shapes.append([len(row) for row in now["rows"]] if as_window(keys, now) else "not the window's rows")
+        faults = other.evaluate("window.faultsSeen")
+        check("... in a browser 2,800 px wide on the nations' row, and back, with no error of the page's script or its size observer",
+              shapes == [[10], [8, 2], [10]] and not faults, (shapes, faults))
+
+
 def check_line_help(check: Check) -> None:
     """The two lines under the charts (Terry, 2026-10-29): each label's ⓘ, its text and More to its topic; the topics shown."""
     at = new_page("-c -s:2001 --e:2019")
@@ -4514,7 +4665,7 @@ PAGE_CHECKS = (
     check_batch31, check_batch324, check_batch34, check_batch30, check_line_help, check_start_stopped, check_batch134,
     check_batch135, check_batch133, check_batch35, check_front_first, check_wait_colour, check_batch37, check_batch38, check_batch262,
     check_batch263, check_batch512, check_batch473, check_batch46, check_batch141, check_batch142, check_batch503,
-    check_batch52, check_batch514, check_batch516, check_refused_feed, check_batch541, check_batch545, check_batch545b,
+    check_batch52, check_tab_rows, check_batch514, check_batch516, check_refused_feed, check_batch541, check_batch545, check_batch545b,
     check_batch543, check_batch546, check_batch5417, check_batch5437, check_batch5455, check_batch5441, check_metals, check_commodities, check_real_fx, check_china, check_mexico, check_south_africa, check_brazil, check_switzerland, check_sweden, check_new_zealand, check_iceland, check_central_europe, check_european_union, check_settings,
 )
 
