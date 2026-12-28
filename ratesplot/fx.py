@@ -141,7 +141,7 @@ currency's units per unit of another on every date either source has, built
 from the same series as ``rate``, so that each point drawn is the rate a
 limit would be converted at on its date.
 
-Gold and silver (54.13 and 54.14, 10.0) are currencies here too, XAU and XAG,
+Gold, silver, platinum and palladium (54.13 and 54.14, 10.0; 56.2 (c), 11.6) are currencies here too, XAU, XAG, XPT and XPD,
 a unit one troy ounce: units per U.S. dollar are ounces, the inverse of
 ``metals.prices``. A chart that draws a metal's price gives the prices of
 the moment (``quotes``, ``metals.quotes_of_the_moment``), which are drawn on

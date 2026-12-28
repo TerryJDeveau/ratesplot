@@ -997,13 +997,30 @@ def _second_gold(_config: PlotConfig) -> tuple[pd.Timestamp | None, str]:
     return found.index[-1], f"{found.iloc[-1]:,.2f}; {apart.median():.2f} % from Frankfurter's, the median of {len(apart)} days"
 
 
+def _second_metal(metal: str, _config: PlotConfig) -> tuple[pd.Timestamp | None, str]:
+    """Russia's central bank's platinum or palladium against Frankfurter's on the days both have."""
+    start = pd.Timestamp.today().normalize() - pd.Timedelta(days=28)
+    found = metals._russian(metal, start)
+    apart = (found / metals.frankfurter_download(metal, start) - 1).abs().dropna() * 100
+    return found.index[-1], f"{found.iloc[-1]:,.2f}; {apart.median():.2f} % from Frankfurter's, the median of {len(apart)} days"
+
+
+def _imf_metal(metal: str, _config: PlotConfig) -> tuple[pd.Timestamp | None, str]:
+    """The IMF's months of the metal the World Bank has none of, beside Frankfurter's own mean of the last one."""
+    key = metals.IMF_MONTHS[metal]
+    found = imf_data.imf_download(imf_data.IMF_COMMODITY_FLOW, [key], pd.Timestamp.today() - pd.Timedelta(days=400))[key].dropna()
+    days = metals._daily(metal)
+    mean = days.loc[days.index.to_period("M") == found.index[-1].to_period("M")].mean()
+    return _last(found), f"{found.iloc[-1]:,.2f}; Frankfurter's days of that month {mean:,.2f}"
+
+
 def _world_bank_metals(_config: PlotConfig) -> tuple[pd.Timestamp | None, str]:
     found = metals.world_bank_download()
     return _last(found), "; ".join(f"{metals.WORLD_BANK_COLUMNS[metal][0]} {found[metal].dropna().iloc[-1]:,.2f}" for metal in found)
 
 
 def _metal_quotes(_config: PlotConfig) -> tuple[pd.Timestamp | None, str]:
-    """CNBC's two prices, and gold-api.com's beside them."""
+    """CNBC's prices of the metals, and gold-api.com's beside them."""
     first = metal_quotes._cnbc_quotes(METAL_CODES)
     if set(first) != set(METAL_CODES):
         raise ValueError(f"unusable quotes: CNBC gave only {sorted(first)}")
@@ -2603,12 +2620,14 @@ CHECKS: tuple[Check, ...] = (
     *_dk_checks(),
     # Norway (batch 14.3, decision 215), beside the euro area.
     *_no_checks(),
-    # Gold and silver (54.13, ``metals``): each day's and its second source, each month's, the prices of the moment.
+    # The metals (54.13 and 56.2 (c), ``metals``): each day's and its second source, each month's, the prices of the moment.
     *(Check(f"frankfurter_{metal.lower()}", f"Frankfurter {metal}, dollars per troy ounce (daily)", DAILY,
             partial(_metal_days, metal)) for metal in METAL_CODES),
     Check("nbp_gold", "Poland's central bank, gold in dollars per troy ounce (daily; gold's second source)", DAILY, _second_gold),
-    Check("worldbank_metals", "World Bank Pink Sheet, gold, silver and seven other commodities (monthly)", MONTHLY, _world_bank_metals),
-    Check("cnbc_metals", "CNBC quote feed, gold and silver (unofficial), and gold-api.com's", QUOTES, _metal_quotes),
+    Check("worldbank_metals", "World Bank Pink Sheet, gold, silver, platinum and seven other commodities (monthly)", MONTHLY, _world_bank_metals),
+    *(Check(f"russia_{metal.lower()}", f"Russia's central bank, {metal} in dollars per troy ounce (daily; its second source)", DAILY, partial(_second_metal, metal)) for metal in metals.BANK_OF_RUSSIA_CODES),
+    *(Check(f"imf_{metal.lower()}", f"IMF primary commodity prices, {metal} (monthly)", MONTHLY, partial(_imf_metal, metal)) for metal in metals.IMF_MONTHS),
+    Check("cnbc_metals", "CNBC quote feed, the four metals (unofficial), and gold-api.com's", QUOTES, _metal_quotes),
     # The EIA's energy prices (56.2, ``commodities``), as drawn.
     *(Check(f"fred_{code.lower()}", f"FRED {series}, {COMMODITY_NAMES[code]}, dollars per {COMMODITY_UNITS[code].box} (daily; the EIA's)", WEEKLY_NEXT_DAY,
             partial(_energy_days, code)) for code, series in commodities.SPOT_SERIES.items()),

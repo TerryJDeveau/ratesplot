@@ -1,12 +1,12 @@
 # Oil, gasoline, diesel and natural gas
 
-The daily price of five sources of energy, each in the unit it is quoted in: WTI and Brent crude oil by the barrel (bbl, 42 U.S. gallons), gasoline and diesel at New York Harbor by the U.S. gallon (gal, 3.785 litres), and natural gas at the Henry Hub by the million British thermal units (MMBtu). Their boxes are in the block Commodities, beside gold's and silver's, and work as theirs do: each ticked gives a tab and a chart of its own, with or without a nation ticked, whether or not [Exchange rates](?help=exchange-rates) is ticked under Curve selection. Seven more, by the month alone, natural gas in Europe and Japan among them: [Copper, grains, soybeans, and gas in Europe and Japan](?help=monthly-prices).
+The daily price of five sources of energy, each in the unit it is quoted in: WTI and Brent crude oil by the barrel (bbl, 42 U.S. gallons), gasoline and diesel at New York Harbor by the U.S. gallon (gal, 3.785 litres), and natural gas at the Henry Hub by the million British thermal units (MMBtu). Their boxes are in the block Commodities, after the [four metals'](?help=gold-and-silver), and work as theirs do: each ticked gives a tab and a chart of its own, with or without a nation ticked, whether or not [Exchange rates](?help=exchange-rates) is ticked under Curve selection. Seven more, by the month alone, natural gas in Europe and Japan among them: [Copper, grains, soybeans, and gas in Europe and Japan](?help=monthly-prices).
 
 ## The chart
 
 One line for each currency of the nations ticked, "CAD per bbl WTI"; with none, the price in U.S. dollars. With Also treat as currency ticked (it is unticked at first), one line more for each other commodity ticked, "gal NYH Gasoline per bbl WTI": how many gallons of gasoline a barrel of oil buys. The master currency, the axis limits, the Compare tab and Inflation adjusted act on these charts as on gold's and silver's: [Gold and silver](?help=gold-and-silver).
 
-A line ends at the last day published, a few days before today. No price of the moment is added, unlike gold's and silver's: the quotes to be had are of futures, contracts to deliver next month, which on 2026-12-24 stood from 7 % under to 27 % over the last spot price.
+A line ends at the last day published, a few days before today. No price of the moment is added, unlike the metals': the quotes to be had are of futures, contracts to deliver next month, which on 2026-12-24 stood from 7 % under to 27 % over the last spot price.
 
 ## Where the prices come from
 

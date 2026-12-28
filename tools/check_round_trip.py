@@ -183,7 +183,7 @@ VALUES = (
     "--com:rfx", "--com:rfx --base:jp --reg:3", "--com:rfx --master:cad", "--com:rfx --fx:real --ttm", "--com:rfx --base:xau",
     # The commodities by name (56.1), alone, beside nations and beside the default ones, with "Also treat as currency" on and off.
     "--comm:gold", "--comm:gold,silver --treat", "--na:ca --comm:silver --fx", "--na:ca,us,gb --commodities:xau", "--na:us,xau,xag --com:fx --tre", "--C --comm:gold --com:fx --base:gold --no-treat --xau:top:5k",
-    "--comm:wti,henryhub", "--na:ca --comm:brent --brt:top:200 --fx", "--na:ca,us --comm:gasoline,diesel --com:fx --base:brent --treat",
+    "--comm:wti,henryhub", "--na:ca --comm:brent --brt:top:200 --fx", "--comm:platinum,palladium", "--na:ca --comm:palladium --xpd:top:2k --fx", "--na:ca,us --comm:platinum --com:fx --base:xpd --treat", "--na:ca --comm:gold,platinum --debt --master:platinum", "--na:ca,us --comm:gasoline,diesel --com:fx --base:brent --treat",
     "--comm:copper,japanlng", "--na:ca --comm:corn --maz:top:350 --fx", "--na:ca,us --comm:wheat,europegas --com:fx --base:copper --treat", "--na:ca --comm:rice,soybeans --debt --master:rice",
 )
 

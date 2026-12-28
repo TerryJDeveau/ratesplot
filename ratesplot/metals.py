@@ -1,4 +1,4 @@
-"""Gold and silver, priced in U.S. dollars per troy ounce (batch 54.13 and 54.14, 10.0).
+"""Gold, silver, platinum and palladium, priced in U.S. dollars per troy ounce (batch 54.13 and 54.14, 10.0; the last two 56.2 (c), 11.6).
 
 Terry, 2026-12-17: two more bases of the exchange rates compared, "Gold and
 Silver (meaning one troy oz in each case)"; 2026-12-18: a chart of each, "the
@@ -46,6 +46,20 @@ is what is drawn. Silver: the legal $1.2929 from 1792, each year's average of
 the NBER's London price (FRED) 1833 to 1899, and the U.S. Geological Survey's
 yearly price 1900 to 1959. The NBER's dollars are converted at the par, so they
 are multiplied by M15 over it: within 1 % but in the paper dollar's years.
+
+Platinum and palladium (XPT, XPD), measured 2026-12-28
+(``G:\\Research\\Claude\\ratesplot_b562c\\DESIGN.md``): each day Frankfurter's too,
+moved as gold's are, but from the price of 2008-07-01 alone. From 1999 to that
+June it is 2 to 10 % low, Russia's central bank, one of three behind it, having
+quoted a buying price well under London's; since then its monthly means are
+within 0.15 % (platinum) and 0.16 % (palladium) of the World Bank's and the
+IMF's, the median. Before it, by the month: the World Bank's platinum from 1960
+and, as it has no palladium, the IMF's from 1992 (``IMF_MONTHS``; its platinum is
+the World Bank's to 0.03 %). Nothing older is read. The second daily source of
+both is Russia's central bank itself (``_russian``: rubles a gram over its own dollar
+rate; 0.29 % and 0.37 % from Frankfurter, the median), asked only when
+Frankfurter fails, and never baked. Both have a misprint on 2009-04-09 (platinum
+36.162, between 1,153 and 1,202), left out when read (``_misprinted``).
 """
 
 from __future__ import annotations
@@ -54,11 +68,14 @@ import functools
 import io
 import re
 from collections.abc import Iterable
+from xml.etree import ElementTree
 
 import pandas as pd
 
 from .baked import read_series, with_recent_part
 from .config import (
+    BANK_OF_RUSSIA_DOLLAR_URL,
+    BANK_OF_RUSSIA_METALS_URL,
     DATE_COLUMN,
     FRANKFURTER_URL,
     METAL_NAMES,
@@ -68,6 +85,7 @@ from .config import (
     WORLD_BANK_COMMODITY_PAGE,
 )
 from .http import downloads_of, metals_get, warn_once
+from .imf_data import IMF_BAKED_SOURCE
 from .metal_quotes import MetalQuote
 from .uk_archive_data import EMBEDDED_UK_USD_PER_GBP_HISTORY
 from .uk_data import BOE_BAKED_SOURCE
@@ -80,19 +98,26 @@ FRANKFURTER_BAKED_SOURCE = "frankfurter"
 WORLD_BANK_BAKED_SOURCE = "worldbank"
 USGS_BAKED_SOURCE = "usgs"
 # The first day Frankfurter is read from, by the date it gives: gold after the Bank of England's last day, silver from
-# the first year it can be trusted in.
-FRANKFURTER_FROM = {"XAU": pd.Timestamp("2017-05-30"), "XAG": pd.Timestamp("2005-01-04")}
+# the first year it can be trusted in, platinum and palladium from the first day.
+FRANKFURTER_FROM = {
+    "XAU": pd.Timestamp("2017-05-30"), "XAG": pd.Timestamp("2005-01-04"), "XPT": pd.Timestamp("2008-07-02"), "XPD": pd.Timestamp("2008-07-02"),
+}
 # The days up to today the bake leaves out, as Frankfurter still revises them.
 UNSETTLED_DAYS = 5
 BOE_GOLD_SERIES = "XUDLGPD"
 BOE_GOLD_ENDED = pd.Timestamp("2017-05-26")
-# The World Bank's columns read, by the commodity's code, each with its unit as the workbook gives it: gold and silver here, the
+# The World Bank's columns read, by the commodity's code, each with its unit as the workbook gives it: the metals here, the
 # others in ``commodities`` (56.2 (b)).
 WORLD_BANK_COLUMNS = {
-    "XAU": ("Gold", "($/troy oz)"), "XAG": ("Silver", "($/troy oz)"), "CPR": ("Copper", "($/mt)"), "WHT": ("Wheat, US HRW", "($/mt)"),
+    "XAU": ("Gold", "($/troy oz)"), "XAG": ("Silver", "($/troy oz)"), "XPT": ("Platinum", "($/troy oz)"), "CPR": ("Copper", "($/mt)"), "WHT": ("Wheat, US HRW", "($/mt)"),
     "RIC": ("Rice, Thai 5%", "($/mt)"), "SOY": ("Soybeans", "($/mt)"), "MAZ": ("Maize", "($/mt)"), "EUG": ("Natural gas, Europe", "($/mmbtu)"),
     "LNG": ("Liquefied natural gas, Japan", "($/mmbtu)"),
 }
+# The metal the World Bank has no price of, by its key in the IMF's commodity prices (``imf_data.IMF_COMMODITY_FLOW``), baked with the IMF's others.
+IMF_MONTHS = {"XPD": "G001.PPALLA.USD.M"}
+# Russia's central bank's numbers for the metals it is asked for, and for the dollar.
+BANK_OF_RUSSIA_CODES = {"XPT": "3", "XPD": "4"}
+_BANK_OF_RUSSIA_DOLLAR = "R01235"
 USGS_SILVER_CODE = "DS140.SILVER"
 NBER_SILVER_SERIES = "A04018GB00LONA286NNBR"
 NBER_SILVER_ENDED = pd.Timestamp("1933-01-01")
@@ -117,6 +142,8 @@ POUNDS_PER_OUNCE = 3.89375 * 12 / 11
 DOLLARS_PER_POUND_AT_PAR = 73 / 15
 # A price of the moment is left out where it is this many times above or below the last daily one.
 _PLAUSIBLE_MOVE = 1.5
+# A daily price is taken for a misprint where it is this many times above, or below, both the day before's and the day after's.
+_MISPRINT_MOVE = 1.25
 
 
 # ---------------------------------------------------------------------------
@@ -179,28 +206,67 @@ def _nbp_gold(start: pd.Timestamp) -> pd.Series:
     return values.rename("XAU").rename_axis(DATE_COLUMN)
 
 
+def parse_bank_of_russia(content: bytes, value: str, code: str | None = None) -> pd.Series:
+    """One series of Russia's central bank's XML: each record's ``value`` ("Buy", "VunitRate"; a comma its decimal mark) by its date, a Saturday's by the Monday after, as Frankfurter dates that price; ``code``, one metal's records alone. No record raises."""
+    found = {
+        pd.to_datetime(record.get("Date"), format="%d.%m.%Y"): float("".join(record.findtext(value, "").split()).replace(",", "."))
+        for record in ElementTree.fromstring(content).iter("Record") if code is None or record.get("Code") == code
+    }
+    if not found:
+        raise ValueError("Russia's central bank gave no prices")
+    values = pd.Series(found, dtype=float).sort_index()
+    values.index = pd.DatetimeIndex(values.index + pd.offsets.BDay(0), name=DATE_COLUMN)
+    return values.loc[~values.index.duplicated(keep="last")]
+
+
+def _russian(metal: str, start: pd.Timestamp) -> pd.Series:
+    """Russia's central bank's price of ``metal`` since ``start``, in U.S. dollars per ounce by its own dollar rate, by the date it gives (as Frankfurter's, a day late)."""
+    span = {"date_req1": f"{start:%d/%m/%Y}", "date_req2": f"{pd.Timestamp.today():%d/%m/%Y}"}
+    rubles = parse_bank_of_russia(metals_get(BANK_OF_RUSSIA_METALS_URL, span).content, "Buy", BANK_OF_RUSSIA_CODES[metal])
+    dollar = parse_bank_of_russia(metals_get(BANK_OF_RUSSIA_DOLLAR_URL, span | {"VAL_NM_RQ": _BANK_OF_RUSSIA_DOLLAR}).content, "VunitRate")
+    values = (rubles * GRAMS_PER_OUNCE / dollar).dropna()
+    if values.empty:
+        raise ValueError(f"Russia's central bank gave no price of {METAL_NAMES[metal].lower()} on a day of its dollar rate")
+    return values.rename(metal).rename_axis(DATE_COLUMN)
+
+
+def _misprinted(values: pd.Series) -> pd.Series:
+    """Which of ``values`` are more than ``_MISPRINT_MOVE`` times above, or below, both the one before and the one after: platinum's and palladium's of 2009-04-09, none of gold's or silver's. The newest is never judged."""
+    before, after = values / values.shift(1), values / values.shift(-1)
+    return ((before > _MISPRINT_MOVE) & (after > _MISPRINT_MOVE)) | ((before < 1 / _MISPRINT_MOVE) & (after < 1 / _MISPRINT_MOVE))
+
+
+def misprints(metal: str) -> pd.Series:
+    """The daily prices of ``metal`` in its bake that ``prices`` leaves out as misprints, by the day each is of."""
+    held = _as_dated(read_series(FRANKFURTER_BAKED_SOURCE, metal).dropna())
+    return held.loc[_misprinted(held)]
+
+
 def _daily(metal: str) -> pd.Series:
-    """``metal``'s daily dollar price: Frankfurter's bake and its recent part, gold's from Poland's central bank where Frankfurter fails."""
+    """``metal``'s daily dollar price: Frankfurter's bake and its recent part, that from Poland's central bank (gold) or Russia's (platinum, palladium) where Frankfurter fails; its misprints left out."""
+    name = METAL_NAMES[metal].lower()
 
     def fetch(start: pd.Timestamp | None) -> pd.Series:
         start = FRANKFURTER_FROM[metal] if start is None else start
         try:
-            with downloads_of(f"{METAL_NAMES[metal].lower()}'s daily price since the bake, Frankfurter"):
+            with downloads_of(f"{name}'s daily price since the bake, Frankfurter"):
                 return frankfurter_download(metal, start)
         except Exception as exc:  # noqa: BLE001 - any failure: the second source, where there is one
-            if metal != "XAU":
+            if metal != "XAU" and metal not in BANK_OF_RUSSIA_CODES:
                 raise
+            whose = "Poland's" if metal == "XAU" else "Russia's"
             try:
-                with downloads_of("gold's daily price since the bake, Poland's central bank"):
-                    values = _nbp_gold(start)
+                with downloads_of(f"{name}'s daily price since the bake, {whose} central bank"):
+                    values = _nbp_gold(start) if metal == "XAU" else _russian(metal, start)
             except Exception:  # noqa: BLE001 - neither answers: Frankfurter's failure is the one to say
                 raise exc from None
-            warn_once(f"  Warning: Frankfurter's gold prices unavailable ({exc}); Poland's central bank's since the last bake.")
+            warn_once(f"  Warning: Frankfurter's {name} prices unavailable ({exc}); {whose} central bank's since the last bake.")
             return values
 
-    return _as_dated(with_recent_part(
+    values = _as_dated(with_recent_part(
         FRANKFURTER_BAKED_SOURCE, metal, f"Frankfurter {metal}", fetch, RECENT_PART_UNREVISED,
     ).dropna())
+    return values.loc[~_misprinted(values)]
 
 
 def world_bank_file_address(page: str) -> str:
@@ -302,6 +368,16 @@ def _joined(parts: Iterable[pd.Series]) -> pd.Series:
     return joined
 
 
+def _months(metal: str) -> pd.Series:
+    """Each month's average price of ``metal`` from 1960, dated by its first day: the World Bank's, or the IMF's of one it lacks (``IMF_MONTHS``; its file dates a month by its last day)."""
+    if metal in IMF_MONTHS:
+        months = read_series(IMF_BAKED_SOURCE, IMF_MONTHS[metal])
+        months = months.set_axis(pd.DatetimeIndex(months.index.to_period("M").to_timestamp(), name=DATE_COLUMN))
+    else:
+        months = read_series(WORLD_BANK_BAKED_SOURCE, metal)
+    return months.loc[months.index >= "1960-01-01"].dropna()
+
+
 def prices(metal: str, until: pd.Timestamp | None = None, quote: MetalQuote | None = None) -> pd.Series:
     """U.S. dollars per troy ounce of ``metal`` (one of ``METAL_CODES``) on every date its sources give one, oldest first.
 
@@ -310,15 +386,14 @@ def prices(metal: str, until: pd.Timestamp | None = None, quote: MetalQuote | No
     is no more than ``_PLAUSIBLE_MOVE`` times above or below that.
     """
     daily = _daily(metal)
-    months = read_series(WORLD_BANK_BAKED_SOURCE, metal)
-    first = months.loc[months.index >= "1960-01-01"].dropna()
+    first = _months(metal)
     if metal == "XAU":
         london = read_series(BOE_BAKED_SOURCE, BOE_GOLD_SERIES).dropna()
         parts = [_old_gold(), first, london, daily]
     else:
-        parts = [_old_silver(), first, daily]
+        parts = [_old_silver(), first, daily] if metal == "XAG" else [first, daily]
     values = _joined(parts)
-    # The World Bank's whole months after the last daily price: only where the daily source has stopped.
+    # The whole months after the last daily price: only where the daily source has stopped.
     values = pd.concat([values, first.loc[first.index > values.index[-1]]])
     if quote is not None and quote.day > values.index[-1]:
         last = float(values.iloc[-1])
@@ -337,7 +412,9 @@ def price_source(metal: str, day: pd.Timestamp) -> str:
         return f"Frankfurter {metal}"
     if metal == "XAU" and day >= pd.Timestamp("1979-01-02"):
         return f"Bank of England {BOE_GOLD_SERIES}"
-    if day >= pd.Timestamp("1960-01-01"):
+    if metal in IMF_MONTHS:
+        return "IMF, the month's average"
+    if day >= pd.Timestamp("1960-01-01") or metal == "XPT":
         return "World Bank, the month's average"
     if metal == "XAU":
         return "the pound's gold par over BoE millennium M15" if PAPER_DOLLAR[0] <= day < pd.Timestamp("1879-01-01") else "the legal price"
