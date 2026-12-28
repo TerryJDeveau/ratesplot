@@ -86,6 +86,13 @@ The tab in front first (54.39)
     chart nothing of whose own has changed is kept from the drawing before,
     with its log. What is drawn, and in what order: ``redraw``.
 
+The tabs in rows (56.4)
+    As many as their names need, by the window's rule (``tab_rows.tab_rows``):
+    the browser fills them (the style, ``_INFO_ICON_STYLE``), and the page's
+    script begins a row for the commodities' where the rule has one
+    (``_TAB_ROWS_JS``). On a screen under ``PHONE_WIDTH_PX`` they stay on
+    Streamlit's one row, which scrolls.
+
 The wait (batch 35.2)
     A drawing runs on a worker thread of its own (``_start_job``), the page's
     script thread rewriting one line above the charts each second with a
@@ -198,6 +205,7 @@ from .announced import BROWSER_FEED_MOST_CHARACTERS, OPEN_TO_BROWSERS, browser_f
 from .cli import sort_tokens  # noqa: E402
 from .config import (  # noqa: E402
     AUTO_REGRESSION_TOLERANCE,
+    COMMODITY_KEYS,
     COMPARE_KEY,
     DEFAULT_AUTO_REFRESH_MINUTES,
 
@@ -244,6 +252,7 @@ from .frontend import (  # noqa: E402
     REMEMBER_TITLE,
     RESET_HELP,
     SELECTED_GROUND,
+    SHARED_ROW_SHARE,
     UNZOOM_HELP,
     HELP_KEY,
     TAB_TITLES,
@@ -488,6 +497,7 @@ _SIZE = "size:"          # + "width", "height", "lock", "ratio": the Size boxes,
 _CHANGED = "changed"     # the text fields changed by hand, oldest first (frontend.field_problems)
 _WRONG = "wrong"         # the fields in the wrong now, by key: their labels are red
 _TAB = "tab"             # the charts' tabs: the title of the one shown
+_TAB_LIST = f'.st-key-{_TAB} [role="tablist"]'  # where the browser finds them: Streamlit's class for that key
 _TICKED = "ticked"       # a nation ticked by hand, whose tab is shown once its chart is drawn (batch 17.4)
 _EXPORT = "export"       # the format last chosen under any chart, by its caption (batch 11.1)
 _EXPORT_MENU = "export:"  # + country key: the format menu under that nation's chart
@@ -1447,6 +1457,61 @@ export default function (component) {
 """
 
 
+# The charts' tabs in rows (56.4; Terry, 2026-12-28), by the window's rule
+# (``tab_rows.tab_rows``). The browser fills the rows by itself (the list
+# wraps, ``_INFO_ICON_STYLE``); what it cannot do is begin a row for the
+# commodities' tabs, which goes by the names' widths. So a component with
+# nothing to show adds up the row the nations end on, and where it would be
+# fuller than the share with every tab after it, writes one rule of style:
+# the list's own ``::before`` as a break, put in order after the last nation's
+# tab. Nothing is added among the tabs, which are React's, and their own
+# order, the arrow keys', stays as it is. A name's width counts the gap after
+# it and the room one gap more, as the browser wraps. Laid out before the
+# tabs are, so that its script is there when they come: it lays them again as
+# tabs come and go (before they are painted: a MutationObserver) and as a
+# width changes (the window's, the sidebar's, a name's as its font arrives).
+_TAB_ROWS_JS = """
+export default function (component) {
+  const rows = (window.ratesplotTabRows ??= { tabs: [], names: [] });
+  rows.data = component.data;
+  if (!rows.style) {
+    rows.style = document.head.appendChild(document.createElement("style"));
+    rows.lay = () => {
+      const { tabs: at, commodities, share, narrow } = rows.data;
+      const first = rows.names.findIndex((name) => commodities.includes(name));
+      let apart = false;
+      if (first > 0) {
+        const gap = parseFloat(getComputedStyle(rows.list).columnGap) || 0;
+        const room = rows.list.getBoundingClientRect().width + gap;
+        const widths = rows.tabs.map((tab) => tab.getBoundingClientRect().width + gap);
+        const last = widths.slice(0, first).reduce((row, width) => (row + width > room ? width : row + width), 0);
+        apart = widths.slice(first).reduce((row, width) => row + width, last) > room * share;
+      }
+      const rule = !apart ? "" : `@media (min-width: ${narrow}px) {
+        ${at}::before { content: ""; order: 1; flex: 0 0 100%; }
+        ${at} [role="tab"]:nth-child(n + ${first + 1}) { order: 2; }
+      }`;
+      if (rows.style.textContent !== rule) rows.style.textContent = rule;
+    };
+    rows.sizes = new ResizeObserver(() => requestAnimationFrame(rows.lay));  // laid within it, the list's new height is an error to it
+    rows.look = () => {  // at every change of the page, so nothing is measured unless the tabs are others
+      const list = document.querySelector(rows.data.tabs);
+      const tabs = list ? [...list.querySelectorAll('[role="tab"]')] : [];
+      const names = tabs.map((tab) => tab.textContent.trim());
+      if (list === rows.list && tabs.length === rows.tabs.length
+          && tabs.every((tab, i) => tab === rows.tabs[i] && names[i] === rows.names[i])) return;
+      Object.assign(rows, { list, tabs, names });
+      rows.sizes.disconnect();
+      if (list) [list, ...tabs].forEach((element) => rows.sizes.observe(element));
+      rows.lay();
+    };
+    new MutationObserver(() => rows.look()).observe(document.body, { childList: true, subtree: true });
+  }
+  rows.look();
+}
+"""
+
+
 # A bank's announcements read by the visitor's browser (2026-12-09), where the
 # server is refused them and the feed lets any page's script read it. A
 # component with nothing to show, laid out only while a drawing's question is
@@ -1551,6 +1616,17 @@ def _read_width() -> None:
     """Lay out the width's component; its answer, when it differs, runs the page again (``_width_told``)."""
     width = st.components.v2.component("ratesplot_width", js=_WIDTH_JS)
     width(key=_WIDTH, data={"narrow": st.session_state.get(_NARROW), "limit": PHONE_WIDTH_PX}, on_narrow_change=_width_told)
+
+
+def _tab_rows_data() -> dict[str, object]:
+    """What the tabs' script is told (``_TAB_ROWS_JS``): where Streamlit's list of them is, the commodities' names, the rule's share, and the width under which the tabs keep one row."""
+    return {"tabs": _TAB_LIST, "commodities": [TAB_TITLES[key] for key in COMMODITY_KEYS], "share": SHARED_ROW_SHARE, "narrow": PHONE_WIDTH_PX}
+
+
+def _lay_tabs_in_rows() -> None:
+    """Lay out the tabs' script (``_TAB_ROWS_JS``), before the tabs."""
+    rows = st.components.v2.component("ratesplot_tab_rows", js=_TAB_ROWS_JS)
+    rows(key="tab_rows", data=_tab_rows_data())
 
 
 def for_screen(config: PlotConfig, narrow: bool) -> PlotConfig:
@@ -3593,6 +3669,8 @@ SIDEBAR_WIDEST_CSS = (f"max(min({STREAMLIT_SIDEBAR_WIDEST_PX}px, {round(STREAMLI
 # wrapper (fixed, ``pointer-events: none``, its own taken back by the
 # strips), not from the tip itself, which scrolls (``overflow: auto``,
 # 300 px at most) and so would clip them.
+# The charts' tabs in as many rows as their names need (56.4; ``_TAB_ROWS_JS`` begins the commodities'), but on a phone, whose
+# screen all of them would fill. Streamlit's gap between the names stays; between the rows, which are 40 px high, none.
 # The space above the page's title (batch 52.1; Terry, 2026-12-08: "remove that white space"): Streamlit's main column
 # starts 6rem down, under a white header 60 px tall; the title's text now starts just under it (measured in Chrome).
 MAIN_TOP_REM = 1
@@ -3625,12 +3703,13 @@ section[data-testid="stSidebar"][aria-expanded="true"] { max-width: SIDEBAR_WIDE
 [class*="st-key-INDENT_KEY"] { padding-left: INDENT_REMrem; box-sizing: border-box; }
 [class*="st-key-NATION_HEAD_KEY"] { border-bottom: 2px solid #a3a8b8; padding-bottom: 8px; }
 [data-testid="stTab"] { padding: 0 0.6rem; }
+@media (min-width: PHONE_WIDTH_PXpx) { TAB_LIST { flex-wrap: wrap; row-gap: 0; } }
 [data-testid="stMainBlockContainer"] { padding-top: MAIN_TOP_REMrem; }
 [data-testid="stCheckbox"] label:has(input:enabled:not(:checked)) > div:not([data-testid]) {
   border-color: rgb(from currentColor r g b / BOX_EDGE_ALPHA);
 }
 [data-testid="stTab"][aria-selected="true"] { background-color: SELECTED_GROUND; color: #262730; border-radius: 0.3rem 0.3rem 0 0; }
-</style>""".replace("SIDEBAR_WIDEST_CSS", SIDEBAR_WIDEST_CSS).replace("NATION_HEAD_KEY", _NATION_HEAD_KEY).replace("INDENT_KEY", _INDENT_KEY).replace("INDENT_REM", str(_INDENT_REM)).replace(
+</style>""".replace("SIDEBAR_WIDEST_CSS", SIDEBAR_WIDEST_CSS).replace("PHONE_WIDTH_PX", str(PHONE_WIDTH_PX)).replace("TAB_LIST", _TAB_LIST).replace("NATION_HEAD_KEY", _NATION_HEAD_KEY).replace("INDENT_KEY", _INDENT_KEY).replace("INDENT_REM", str(_INDENT_REM)).replace(
     "TIP_SHADE_PERCENT", str(TIP_SHADE_PERCENT)).replace("TIP_BRIDGE_PX", str(TIP_BRIDGE_PX)).replace("SELECTED_GROUND", SELECTED_GROUND).replace(
     "MAIN_TOP_REM", str(MAIN_TOP_REM)).replace("BOX_EDGE_ALPHA", str(BOX_EDGE_ALPHA))
 _WAIT_ICON = f'<div class="ratesplot-wait-icon" style="color: {WAIT_COLOUR}"></div>'
@@ -3706,6 +3785,7 @@ def main() -> None:
     # The sidebar's width, kept only while "other choices" is ticked (batch 31.1): on every run, so its script knows the box;
     # before the drawing, so a width past Streamlit's widest is put back at a visit's start without waiting for it.
     _keep_sidebar_width(_boxes_now().choices)
+    _lay_tabs_in_rows()
     st.header(PAGE_TITLE)
     st.caption(PAGE_SUMMARY)
     if state.get(_ADDRESS_PROBLEMS):

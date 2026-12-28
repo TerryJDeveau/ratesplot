@@ -4,7 +4,8 @@
 they ask for more than its width. So the window's notebook holds the charts'
 pages and takes the keys, its own tabs hidden by its style, and ``TabRows``
 above it draws them, each with its name whole, in as many rows as they need.
-Which tab goes on which row is ``tab_rows``, which knows no Tk.
+Which tab goes on which row is ``tab_rows``, which knows no Tk; the page's
+tabs follow the same rule in its own script (``web._TAB_ROWS_JS``).
 """
 
 from __future__ import annotations
@@ -15,7 +16,7 @@ from tkinter import font as tkfont
 from tkinter import ttk
 
 from .config import COMMODITY_KEYS, COMPARE_KEY
-from .frontend import SELECTED_EDGE, SELECTED_GROUND
+from .frontend import SELECTED_EDGE, SELECTED_GROUND, SHARED_ROW_SHARE
 
 # The notebook's style, whose tabs take no room, and a drawn tab's.
 NOTEBOOK_STYLE = "Chart.TNotebook"
@@ -26,9 +27,6 @@ _TAB_PADDING_PX = 6
 # The tab in front is this much larger on three sides, as ttk's own is, and the rows keep this much clear around them.
 _FRONT_LARGER_PX = 1
 _ROWS_MARGIN_PX = 2
-# The commodities' tabs begin a row of their own where the row the nations end on would, with them, be fuller than this
-# (Terry: "if one row is longer than half the available space, and there are commodities selected, move them to a second row").
-_SHARED_ROW_SHARE = 0.5
 
 
 def _filled(keys: Iterable[str], widths: Mapping[str, int], room: int) -> list[list[str]]:
@@ -59,7 +57,7 @@ def tab_rows(widths: Mapping[str, int], room: int) -> list[list[str]]:
     others = [key for key in widths if key in COMMODITY_KEYS or key == COMPARE_KEY]
     nations = [key for key in widths if key not in others]
     rows = _filled(nations, widths, room)
-    if nations and any(key in COMMODITY_KEYS for key in others) and sum(widths[key] for key in (*rows[-1], *others)) > room * _SHARED_ROW_SHARE:
+    if nations and any(key in COMMODITY_KEYS for key in others) and sum(widths[key] for key in (*rows[-1], *others)) > room * SHARED_ROW_SHARE:
         return rows + _filled(others, widths, room)
     return _filled([*nations, *others], widths, room)
 
