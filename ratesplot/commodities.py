@@ -48,7 +48,7 @@ from __future__ import annotations
 import pandas as pd
 
 from .baked import read_series
-from .config import METAL_CODES
+from .config import COMMODITY_NAMES, METAL_CODES
 from .metal_quotes import MetalQuote
 from .metals import WORLD_BANK_BAKED_SOURCE, WORLD_BANK_COLUMNS
 from .metals import price_source as metal_source
@@ -61,11 +61,19 @@ SPOT_SERIES = {"WTI": "DCOILWTICO", "BRT": "DCOILBRENTEU", "GSL": "DGASNYH", "DS
 MONTHLY_CODES = tuple(code for code in WORLD_BANK_COLUMNS if code not in METAL_CODES)
 
 
+def _by_the_month(code: str) -> pd.Series:
+    """The World Bank's monthly averages of ``code``, from the bake; raises where it has none."""
+    values = read_series(WORLD_BANK_BAKED_SOURCE, code)
+    if values is None:
+        raise ValueError(f"{COMMODITY_NAMES[code]}'s prices are not in the program's history, and no drawing asks the World Bank for them")
+    return values.dropna()
+
+
 def prices(code: str, until: pd.Timestamp | None = None, quote: MetalQuote | None = None) -> pd.Series:
     """U.S. dollars per unit of the commodity ``code`` (``config.COMMODITY_CODES``) on every date its sources give one, oldest first; ``until`` and ``quote`` as ``metals.prices`` takes them, the second gold's and silver's alone."""
     if code in METAL_CODES:
         return metal_prices(code, until, quote)
-    values = read_series(WORLD_BANK_BAKED_SOURCE, code).dropna() if code in MONTHLY_CODES else fred_rates(SPOT_SERIES[code])
+    values = _by_the_month(code) if code in MONTHLY_CODES else fred_rates(SPOT_SERIES[code])
     values = values.loc[values > 0]
     if until is not None:
         values = values.loc[values.index <= until]

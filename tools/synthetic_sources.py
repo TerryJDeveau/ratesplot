@@ -2144,10 +2144,12 @@ def synth(key: tuple):
 # Gold and silver (54.13, ``ratesplot.metals``): a made-up dollar price a troy ounce, one path from which every source
 # answers, so that their joins are the program's own.
 _METAL_ENDS = {"XAU": (60.0, 3900.0), "XAG": (2.5, 44.0)}
+# The other commodities the World Bank prices by the month (56.2 (b)), the same way: dollars a tonne, a million Btu.
+_MONTHLY_ENDS = {"CPR": (700.0, 13000.0), "WHT": (60.0, 280.0), "RIC": (105.0, 510.0), "SOY": (92.0, 520.0), "MAZ": (45.0, 215.0), "EUG": (0.4, 27.0), "LNG": (0.9, 16.5)}
 
 
 def metal_prices(metal: str, days: pd.DatetimeIndex) -> pd.Series:
-    first, last = _METAL_ENDS[metal]
+    first, last = (_METAL_ENDS | _MONTHLY_ENDS)[metal]
     every = pd.bdate_range("1960-01-01", "2026-10-01")
     return pd.Series(np.round(_growth(every, first, last, "metal" + metal), 4), index=every).reindex(days, method="ffill")
 
@@ -3270,6 +3272,8 @@ def install_synthetic_bake(folder: Path) -> bool:
         for metal, first in metals.FRANKFURTER_FROM.items():
             bake(metals.FRANKFURTER_BAKED_SOURCE, metal, metal_prices(metal, pd.bdate_range(first, "2026-10-01")))
             bake(metals.WORLD_BANK_BAKED_SOURCE, metal, metal_prices(metal, pd.date_range("1960-01-01", "2026-09-01", freq="MS")))
+        for code in _MONTHLY_ENDS:
+            bake(metals.WORLD_BANK_BAKED_SOURCE, code, metal_prices(code, pd.date_range("1977-01-01" if code == "LNG" else "1960-01-01", "2026-09-01", freq="MS")))
         bake(uk_data.BOE_BAKED_SOURCE, metals.BOE_GOLD_SERIES, metal_prices("XAU", pd.bdate_range("1979-01-02", metals.BOE_GOLD_ENDED)))
         years = pd.date_range("1833-01-01", "1933-01-01", freq="YS")
         bake("fred", metals.NBER_SILVER_SERIES, pd.Series(np.linspace(1.3, 0.4, len(years)), index=years))
