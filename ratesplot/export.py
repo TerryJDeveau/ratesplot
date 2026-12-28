@@ -62,7 +62,7 @@ from matplotlib.text import Text
 from .axes import MULTIPLE_SCALE, NOTHING_LEFT, as_plain
 from .br_data import BANKS_GDP_TO
 from .ce_data import AKK_FROM, BNR_YIELDS_FROM, OVERNIGHT_FROM, polonia_named
-from .commodities import MONTHLY_CODES
+from .commodities import DAILY_FROM, MONTHLY_CODES
 from .config import AKK_NAMED, BANXICO_NAMED, BNR_NAMED, BNR_YIELDS_NAMED, BR, BR_BANK_NAMED, BR_BANK_NAMED_ALONE, BR_TREASURY_NAMED, CH, CN, CNB_NAMED, CN_LENDING_RATES, COMMODITY_NAMES, COMPARE_KEY, CZ, HU, IN, IS, MASTER_SYMBOLS, MNB_NAMED, MX, NBP_NAMED, PAYMENTS_BALANCE_LABELS, PAYMENTS_LABELS, PESO_RATE_ON_FRED_FROM, PL, RIKSBANK_NAMED, RO, SE, SNB_NAMED, STATICE_NAMED, US, ZA, ZA_TREASURY_NAMED, PlotConfig, compare_kind, nation_by_key, unit_words, with_compared_units
 from .version import version_text
 from .za_data import PRIME_ABOVE_POLICY, PRIME_WORKED_OUT_FROM, ZA_TREASURY_FROM
@@ -451,6 +451,8 @@ _PESO_RATE = re.compile(r"\bMXN per |per MXN\b")
 # One that holds a price of the World Bank's by the month ("CAD per tonne Copper", "MMBtu Japan LNG per bbl Brent"; 56.2 (b)), whose licence, CC BY 4.0, asks
 # that it be named.
 _WORLD_BANK_PRICE = re.compile("|".join(rf"\b{re.escape(unit_words(code))}\b" for code in MONTHLY_CODES))
+# One that holds the Henry Hub's price, the World Bank's before its daily ones (56.5).
+_HENRY_HUB_PRICE = re.compile(rf"\b{re.escape(unit_words('HHG'))}\b")
 # One adjusted for inflation, on a nation's chart or the comparison (54.54; ``config.FX_REAL_LABEL``, ``FX_REAL_LABEL_REBASED``),
 # or its change ("..., TTM % change").
 _REAL_RATE = re.compile(r" per .*(?: at \d{4}-\d{2} prices|, inf\. adj\.)")
@@ -479,7 +481,8 @@ def _acknowledged(curves: Iterable[tuple[str, str]], config: PlotConfig, nation_
     if (MX.key, BANXICO_NAMED) not in found and any(
             _PESO_RATE.search(name) and (config.start < PESO_RATE_ON_FRED_FROM or _REAL_RATE.search(name)) for name, _axis in curves):
         found.append((MX.key, BANXICO_NAMED))
-    if all(words != "the World Bank" for _key, words in found) and any(_WORLD_BANK_PRICE.search(name) for name, _axis in curves):
+    if all(words != "the World Bank" for _key, words in found) and any(
+            _WORLD_BANK_PRICE.search(name) or (config.start < DAILY_FROM["HHG"] and _HENRY_HUB_PRICE.search(name)) for name, _axis in curves):
         found.append(("", "the World Bank"))
     named: dict[str, list[str]] = {}
     for key, words in found:

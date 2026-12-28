@@ -2145,7 +2145,7 @@ def synth(key: tuple):
 # answers, so that their joins are the program's own.
 _METAL_ENDS = {"XAU": (60.0, 3900.0), "XAG": (2.5, 44.0), "XPT": (84.0, 1450.0), "XPD": (24.0, 980.0)}
 # The other commodities the World Bank prices by the month (56.2 (b)), the same way: dollars a tonne, a million Btu.
-_MONTHLY_ENDS = {"CPR": (700.0, 13000.0), "WHT": (60.0, 280.0), "RIC": (105.0, 510.0), "SOY": (92.0, 520.0), "MAZ": (45.0, 215.0), "EUG": (0.4, 27.0), "LNG": (0.9, 16.5)}
+_MONTHLY_ENDS = {"CPR": (700.0, 13000.0), "WHT": (60.0, 280.0), "RIC": (105.0, 510.0), "SOY": (92.0, 520.0), "MAZ": (45.0, 215.0), "EUG": (0.4, 27.0), "LNG": (0.9, 16.5), "HHG": (0.14, 3.1)}
 
 
 def metal_prices(metal: str, days: pd.DatetimeIndex) -> pd.Series:
@@ -3278,6 +3278,10 @@ def install_synthetic_bake(folder: Path) -> bool:
             bake(metals.WORLD_BANK_BAKED_SOURCE, metal, metal_prices(metal, pd.date_range("1960-01-01", "2026-09-01", freq="MS")))
         for code in _MONTHLY_ENDS:
             bake(metals.WORLD_BANK_BAKED_SOURCE, code, metal_prices(code, pd.date_range("1977-01-01" if code == "LNG" else "1960-01-01", "2026-09-01", freq="MS")))
+        # WTI's before its daily spot price (56.5; a tree before it reads neither).
+        months, days = pd.date_range("1946-01-01", "1983-03-01", freq="MS"), pd.bdate_range("1983-04-04", "1985-12-31")
+        bake("oil", "WTISPLC", pd.Series(np.round(np.linspace(1.2, 29.0, len(months)), 2), index=months))
+        bake("oil", "RCLC1", pd.Series(np.round(np.linspace(29.4, 26.3, len(days)), 2), index=days))
         bake(uk_data.BOE_BAKED_SOURCE, metals.BOE_GOLD_SERIES, metal_prices("XAU", pd.bdate_range("1979-01-02", metals.BOE_GOLD_ENDED)))
         years = pd.date_range("1833-01-01", "1933-01-01", freq="YS")
         bake("fred", metals.NBER_SILVER_SERIES, pd.Series(np.linspace(1.3, 0.4, len(years)), index=years))

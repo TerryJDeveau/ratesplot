@@ -287,7 +287,8 @@ from .plotting import (
     warn_series_coverage,
     yield_axis_legend,
     metals_now,
-    note_left_out,
+    named_for_wellhead,
+    note_prices,
     reference_words,
 )
 from .plotting import build_figure as build_nation_figure
@@ -822,7 +823,7 @@ def draw_compare(ax_yield: Axes, config: PlotConfig) -> None:
     if fx_reference is not None:
         # One commodity in the other has no prices to be adjusted by (54.54).
         adjusted = measure == REAL_FX_MEASURE and (not drawn or fx_reference not in COMMODITY_NAMES or any(not curve.nation.commodity for curve in drawn))
-        title = short_title = _fx_title(drawn, fx_reference, ttm, adjusted)
+        title = short_title = named_for_wellhead(_fx_title(drawn, fx_reference, ttm, adjusted), fx_reference, config)
     else:
         title, short_title = _titles(drawn, measure, measured, drawn[0].nation if base_key else None,
                                      (points or balance_format is not None) if ttm else None, shares)
@@ -1131,7 +1132,7 @@ def _draw_fx(ax: Axes, config: PlotConfig, own: PlotConfig, reference: str, ttm:
     with chart_ending(own.end):  # a chart that ended long ago asks nothing for the recent part (19.2 (b))
         fred_ahead_for((reference, *currencies))  # FRED's rates asked together, then read in turn
     quotes = metals_now((reference, *currencies), own)
-    note_left_out((reference, *currencies), own)
+    note_prices((reference, *currencies), own)
     for other, nation in currencies.items():
         label = rate_label(other, reference)
         with chart_ending(own.end):
@@ -1159,6 +1160,7 @@ def _draw_fx(ax: Axes, config: PlotConfig, own: PlotConfig, reference: str, ttm:
         label = unit = rate_label(other, reference)
         if other in adjusted:
             label = FX_REAL_LABEL_REBASED.format(rate=label)
+        label = named_for_wellhead(label, other, own)
         if not ttm:
             first = firsts[other] if firsts[other] is not None else values.index[0]
             values = values / float(values.loc[first]) * 100.0

@@ -225,7 +225,7 @@ from .euro_data import (
     webstat_download,
 )
 from .ecb_stand_ins import stand_ins
-from .commodities import SPOT_SERIES
+from .commodities import DAILY_FROM, OIL_BAKED_SOURCE, OLD_WTI_SERIES, SPOT_SERIES, WTI_FUTURE_SERIES, WTI_SPOT_FROM, parse_eia_future
 from .fx import ECB_RATES_READ, FX_SERIES, IMF_RATES_READ, IMF_RATES_TO
 from .au_data import (
     ABS_BAKED_SOURCE,
@@ -4377,6 +4377,44 @@ def bake_usgs_history(folder: Path | None = None, *, accept_withdrawn: bool = Fa
 
     titles = {USGS_SILVER_CODE: "silver, U.S. dollars per troy ounce, the year's average"}
     return _bake_live_series(USGS_BAKED_SOURCE, titles, download, comment, folder, accept_withdrawn)
+
+
+def oil_baked_codes() -> list[str]:
+    """The names of WTI's older files (56.5): FRED's monthly price and the EIA's future by the day."""
+    return [OLD_WTI_SERIES, WTI_FUTURE_SERIES]
+
+
+def bake_oil_history(folder: Path | None = None, *, accept_withdrawn: bool = False, saved_futures: Path | None = None) -> list[SeriesBake]:
+    """Bake WTI's prices before its daily spot price into ``ratesplot/data/oil/`` (56.5): histories that no longer change, not in the daily job.
+
+    ``saved_futures``: the EIA's workbook of the exchange's futures, saved in a
+    browser (www.eia.gov refuses programs); without it the future's file is
+    left as it is.
+    """
+    print("Baking WTI's older prices …")
+    day = pd.Timedelta(days=1)
+
+    def download(code: str) -> pd.Series:
+        if code == OLD_WTI_SERIES:
+            months = fetch_fred_csv(code).set_index(DATE_COLUMN)[code].astype(float)
+            return months.loc[months.index < DAILY_FROM["WTI"].replace(day=1)]
+        return parse_eia_future(saved_futures.read_bytes()).loc[DAILY_FROM["WTI"]:WTI_SPOT_FROM - day]
+
+    def comment(code: str, title: str) -> str:
+        return (
+            f"{title}.\n"
+            "Written by tools/bake_archives.py --only oil (ratesplot.bake), read by ratesplot.baked;\n"
+            "not edited by hand."
+        )
+
+    titles = {OLD_WTI_SERIES: f"FRED (Federal Reserve Bank of St. Louis), series {OLD_WTI_SERIES}: Spot Crude Oil Price: West Texas Intermediate (WTI), dollars per barrel; "
+                              "monthly, dated by the month's first day, to 1983-03, its later months not kept"}
+    if saved_futures is None:
+        print(f"  {WTI_FUTURE_SERIES}: left as it is (--eia-futures gives the EIA's workbook).")
+    else:
+        titles[WTI_FUTURE_SERIES] = (f"U.S. Energy Information Administration, series {WTI_FUTURE_SERIES}: Cushing, OK Crude Oil Future Contract 1 (New York Mercantile Exchange), "
+                                     "dollars per barrel; each day to 1985-12-31, its later days not kept")
+    return _bake_live_series(OIL_BAKED_SOURCE, titles, download, comment, folder, accept_withdrawn)
 
 
 # Each band of Statistics Norway's table 10748 the program reads (``no_data.SSB_MORTGAGE_BANDS``), in the table's words
