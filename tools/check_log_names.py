@@ -40,7 +40,7 @@ from regress_charts import CASES  # noqa: E402
 Found = dict[tuple[str, str], str]  # (the host, the address) -> the calls that led to the request
 # The hosts no drawing may ask at all, named or not, which the daily bake alone reads (Terry, 2026-12-24): the Reserve Bank of
 # India's (decision 264), China's Ministry of Finance's, its yield curve's, and the World Bank's (decisions 271 and 272).
-BAKE_ALONE = ("rbi.org.in", "mof.gov.cn", "chinabond.com.cn", "worldbank.org")
+BAKE_ALONE = ("rbi.org.in", "mof.gov.cn", "chinabond.com.cn", "worldbank.org", "sdmx.oecd.org")
 
 
 def _where() -> str:

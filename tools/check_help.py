@@ -244,8 +244,9 @@ _SWITCHES = (
 _SHARED_SWITCHES = 4
 
 
-# The one variant of ``_reason_variants`` with a box ticked besides, tried apart from the switches: with them it would double their combinations.
+# The two variants of ``_reason_variants`` with a box ticked besides, tried apart from the switches: with them each would double their combinations.
 _TTM_VARIANT = "TTM % change ticked, limits typed"
+_OWN_REVENUE_VARIANT = "As % of own revenue ticked"
 
 
 def _reason_variants(base_payloads: dict) -> dict[str, dict]:
@@ -259,6 +260,7 @@ def _reason_variants(base_payloads: dict) -> dict[str, dict]:
             nation_choice(next(nation for nation in NATIONS if nation.key == "cdn"), by_name("mortgage-terms")): "5",
         },
         _TTM_VARIANT: {"top": "5t", "max": "8", "regression-tolerance": "2"},  # batch 54.17
+        _OWN_REVENUE_VARIANT: {"payments-items": "trade"},  # batch 58.1
     }
 
 
@@ -270,6 +272,7 @@ def _reasons_of(share: tuple[str, tuple[bool, ...]]) -> tuple[int, int, int, int
     name, first_states = share
     base_payloads, base_flags = choices_from_config(PlotConfig())
     base_flags["ttm"] = name == _TTM_VARIANT
+    base_flags["own-revenue"] = name == _OWN_REVENUE_VARIANT
     payloads = {**base_payloads, **_reason_variants(base_payloads)[name]}
     keys = [key for key in (*base_payloads, *base_flags) if key not in ALL_TICKS]
     combinations = disagreements = greyed_seen = 0
@@ -278,8 +281,10 @@ def _reasons_of(share: tuple[str, tuple[bool, ...]]) -> tuple[int, int, int, int
         flags = {**base_flags, **dict(zip(_SWITCHES, (*first_states, *states)))}
         if (flags["relative"] and (flags.get("per-capita") or flags["constant"])) or (flags["cpi"] and flags["population"]):
             continue
-        # Under the TTM changes, a sixteenth of them: the yield axis's other curves together, interest with debt.
-        if flags["ttm"] and (flags["interest"] != flags["debt"] or len({flags[name] for name in ("mortgages", "spreads", "policy", "inflation")}) > 1):
+        if flags["own-revenue"] and (flags["relative"] or flags["constant"]):
+            continue
+        # Under the TTM changes and own revenue, a sixteenth of them: the yield axis's other curves together, interest with debt.
+        if (flags["ttm"] or flags["own-revenue"]) and (flags["interest"] != flags["debt"] or len({flags[name] for name in ("mortgages", "spreads", "policy", "inflation")}) > 1):
             continue
         idle, nations = idle_choices(payloads, flags), idle_nation_keys(payloads, flags)
         reasons = greyed_reasons(keys, payloads, flags)

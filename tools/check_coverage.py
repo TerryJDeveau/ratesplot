@@ -9,7 +9,8 @@ when they were not drawn (--no-debt --no-gdp: France's and Japan's named both). 
 * the defaults (debt, GDP and interest drawn): its debt and GDP named;
 * --no-debt --no-gdp --no-interest: no name of debt, GDP or interest, its yields kept;
 * each measure alone: its names kept, the other two's left out;
-* -r with --no-gdp: GDP kept, being the divisor.
+* -r with --no-gdp: GDP kept, being the divisor;
+* --own-revenue: the government's revenue named, being the divisor, and nowhere else (batch 58.1).
 
     python tools/check_coverage.py
 
@@ -51,6 +52,7 @@ def main() -> int:
         "gdp": [yields, "--gdp"],
         "interest": [yields, "--interest"],
         "relative": [yields, "-r", "--debt", "--interest"],
+        "own": [yields, "--own", "--debt", "--interest"],
     }
     nations = ",".join(nation.codes[0] for nation in TRUE_NATIONS)
     configs = {label: parse_args(["--nations:" + nations, "-s:1600", *tokens]) for label, tokens in lines.items()}
@@ -70,6 +72,8 @@ def main() -> int:
         relative = inputs_earliest(nation.key, configs["relative"].for_nation(nation.key))
         gdp = [name for name in every if "gdp" in _named(name)]
         check(f"{nation.name}, -r without --gdp: GDP kept, its divisor", all(name in relative for name in gdp), gdp)
+        own = inputs_earliest(nation.key, configs["own"].for_nation(nation.key))
+        check(f"{nation.name}, --own: its revenue named, its divisor, and not elsewhere", any("revenue" in name for name in own) and not any("revenue" in name for name in (*every, *relative)), own)
 
     print(f"[coverage] {sum(results)} of {len(results)} checks passed")
     return 0 if all(results) else 1

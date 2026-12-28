@@ -1268,8 +1268,6 @@ CASES: dict[str, list[str]] = {
     "monthly_master": ["--na:ca,us", "--comm:wheat", "--master:wheat", "--debt", "--no-end-rates", "-l", "-s:1955"],
     "cmp_monthly_base": ["--na:ca,us,jp", "--comm:copper,brent", "--treat", "--com:fx", "--base:wheat", "-l", "-s:1990"],
     "monthly_real_reg": ["--na:us", "--comm:corn,gold", "--treat", "--fx:real", "--reg", "-l", "-s:1960"],
-    # 56.2 (c): platinum and palladium, their months and their days; all four metals against the dollar; a master of ounces at each date's price; adjusted, with
-    # segments; alone, in dollars, over the join and the misprint.
     # 56.5: WTI from 1946 and U.S. gas from 1922, by the year to 1959: each in the other and two currencies, across every join; the wellhead's years alone; compared, and as the
     # base; a master at each date's rate over them; adjusted, with segments.
     "older_energy": ["--na:ca,us", "--comm:wti,henryhub", "--treat", "-l", "-s:1920"],
@@ -1279,6 +1277,27 @@ CASES: dict[str, list[str]] = {
     "older_energy_real_reg": ["--na:us", "--comm:wti", "--fx:real", "--reg", "-l", "-s:1946"],
     "cmp_older_energy": ["--na:ca,us,jp", "--comm:wti,henryhub", "--treat", "--com:fx", "-l", "-s:1950"],
     "cmp_older_energy_base": ["--na:ca,us,jp", "--com:fx", "--base:henryhub", "-l", "-s:1920"],
+    # 58.1: debt and interest as % of each government's own revenue: every level of the U.S. and Canada, the U.S.' from the
+    # yearly figures of 1929 on; the UK's from 1946; the aggregates of nations read from five sources, India's and South Africa's
+    # yearly; New Zealand's levels across its gaps; Japan's by fiscal years; Germany's held; TTM changes; segments and limits; the
+    # curves that are no government's left out; the comparison, against a base and changing, and at market value.
+    "u_own_lv": ["-u", "--debt:fpmn", "--own", "-l", "-s:1925"],
+    "c_own_lv": ["-c", "--debt:fpmn", "--interest", "--own", "-l", "-s:1950"],
+    "uk_own_lv": ["--na:gb", "--debt:fm", "--interest", "--own", "-l", "-s:1945"],
+    "own_aggregates": ["--na:ca,us,gb,fr,kr", "--debt", "--interest", "--own", "-l", "-s:1990"],
+    "own_yearly": ["--na:in,za,mx", "--debt", "--interest", "--own", "-l", "-s:1980"],
+    "nz_own_lv": ["--na:nz", "--debt:fm", "--interest", "--own", "-l", "-s:1975"],
+    "jp_own_lv": ["--na:jp", "--debt:fm", "--interest", "--own", "-l", "-s:1995"],
+    "de_own_held": ["--na:de", "--debt:fpmn", "--own", "--no-daily", "-l", "-s:1990"],
+    "own_ttm": ["-c", "-u", "--debt", "--interest", "--own", "--ttm", "-l", "-s:1990"],
+    "own_reg_limits": ["-u", "--debt:fn", "--own", "--reg", "--us:top:1000%", "--us:bottom:20%", "-s:1970"],
+    "own_left_out": ["-u", "--debt", "--gdp", "--pay", "--yields:10y", "--own", "-s:1960"],
+    "cmp_own_debt": ["--na:ca,us,gb,de,jp,au,kr,in,br", "--com:debt", "--compare-own-revenue", "-l", "-s:1990"],
+    "cmp_own_interest_base": ["--na:ca,us,gb,de,jp", "--com:interest", "--compare-own-revenue", "--base:us", "-l", "-s:1990"],
+    "cmp_own_ttm": ["--na:ca,us,gb,de", "--com:debt", "--compare-own-revenue", "--ttm", "-l", "-s:1995"],
+    "cmp_own_market": ["--na:ca,us,gb,de", "--com:market", "--compare-own-revenue", "-l", "-s:1985"],
+    # 56.2 (c): platinum and palladium, their months and their days; all four metals against the dollar; a master of ounces at each date's price; adjusted, with
+    # segments; alone, in dollars, over the join and the misprint.
     "platinum": ["--na:ca,us,jp", "--comm:platinum,palladium", "--treat", "-l", "-s:1955"],
     "platinum_join": ["--comm:platinum,palladium", "-l", "-s:2008", "--e:2010-12"],
     "platinum_master": ["--na:ca,us", "--comm:palladium", "--master:palladium", "--debt", "--no-end-rates", "-l", "-s:1985"],

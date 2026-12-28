@@ -243,6 +243,7 @@ CASES: dict[str, list[str]] = {
     # Large changes as multiples (54.41): the won's rates of 1997 and 1998, debt and GDP on the left axis with the policy rate.
     "ttm_multiples": ["--no-label", "--gdp", "--debt", "--policy", "--fx", "--na:us,jp,kr", "-s:1996", "--e:2004-12-31", "--ttm"],
     "ttm_daily_r": ["--no-label", "--debt", "--interest", "-r", "--yields:10y", "--pop", "--na:ca,de", "-s:2005", "--ttm", "--daily"],
+    "ttm_own": ["--no-label", "--debt:fn", "--interest", "--own", "--yields:10y", "--pop", "--na:ca,us", "-s:2005", "--ttm"],  # batch 58.1
     # Batch 13.4: the consumer price index, each point its month's index read
     # here: alone on the right axis from 1910 (each nation's index beginning
     # inside the window, the UK's join in 1988, France's in 1996), and seasonally adjusted on its
@@ -2738,7 +2739,7 @@ def check_each_rate(key: str, figure, config) -> bool:
 def check_ttm(key: str, figure, config) -> bool:
     """A nation's chart of TTM changes (--ttm, batch 54.17): each point worked out again from the same chart drawn without it, from a year before; True if every point is.
 
-    Now against the same calendar day a year before (29 February's, the 28th): in points on the yield axis and under -r,
+    Now against the same calendar day a year before (29 February's, the 28th): in points on the yield axis, under -r and --own-revenue,
     in per cent otherwise, the price index's, the population's and the exchange rates' always, on whichever axis (54.41: the
     left one where another kind is drawn as multiples, itself still in per cent). The value of a curve's part in steps (Canada's
     yields to 2000) is the one in force; of another, on the straight line between the points either side; of the U.S.
@@ -2788,7 +2789,7 @@ def check_ttm(key: str, figure, config) -> bool:
         dates = points.index
         now, then = (value_on(on, curves[line.label]) for on in (dates, dates - pd.DateOffset(years=1)))
         never_points = line.label in (PRICE_INDEX_LABEL, PRICE_INDEX_ADJUSTED_LABEL, POPULATION_LABEL) or " per " in line.label
-        in_points = line.label in on_the_yield_axis or (config.relative and not never_points)
+        in_points = line.label in on_the_yield_axis or (config.in_percent and not never_points)
         expected = now - then if in_points else (now / then - 1.0) * 100.0
         off = np.abs(points.to_numpy() - expected)
         worst = float(np.nanmax(off)) if np.isfinite(expected).all() else float("inf")

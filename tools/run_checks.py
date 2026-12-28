@@ -29,7 +29,7 @@ from pathlib import Path
 import regress_charts  # how it counts its verdicts
 
 ROOT = Path(__file__).resolve().parents[1]
-SMALL = "pairing units de_parsers wait requests projections last_good baked coverage ecb none_drawn land right_axis metals real_fx ratios formats".split()
+SMALL = "pairing units de_parsers wait requests projections last_good baked coverage ecb none_drawn land right_axis metals real_fx ratios revenue formats".split()
 DRAWN, PAGE, PAGE_CHARTS, WINDOW, REAL, MADE_UP, TRIPS, LABELS, SETTINGS = 4, 6, 4, 8, 8, 6, 3, 4, 3  # parts of each
 
 

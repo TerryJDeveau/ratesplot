@@ -34,7 +34,8 @@ sys.path.insert(0, str(ROOT))
 
 from ratesplot import baked, frontend, http, measures, revenue, revenue_sources as sources  # noqa: E402
 from ratesplot.cli import parse_args  # noqa: E402
-from ratesplot.config import DATE_COLUMN, GENERAL_LEVEL, MX, TRUE_NATIONS, US, ZA, component_column, nation_by_key, revenue_column  # noqa: E402
+from ratesplot.config import DATE_COLUMN, GENERAL_LEVEL, MX, TRUE_NATIONS, US, ZA, component_column, revenue_column  # noqa: E402
+from ratesplot.options import choices_from_config  # noqa: E402
 
 results: list[bool] = []
 MILLION, BILLION = 1e6, 1e9
@@ -277,6 +278,9 @@ def check_drawing(held: dict[tuple[str, str], pd.Series]) -> None:
     check("GDP and the balance of payments not drawn under it, drawn without it", not own.draws_gdp and not own.draws_payments and plain.draws_gdp and plain.draws_payments)
     check("... GDP not asked for", not own.needs_gdp)
     check("neither debt nor interest ticked: no measure", not config_of("--own", "--gdp", "--no-debt", "--no-interest").own_revenue)
+    payloads, flags = choices_from_config(own)
+    reason = frontend.greyed_reason("master", payloads, flags)
+    check("the master currency's boxes greyed under it: a share of revenue is in no currency", "share of revenue is in no currency" in reason, reason)
     asked: list[str] = []
 
     def no_network(*args, **_kwargs):
