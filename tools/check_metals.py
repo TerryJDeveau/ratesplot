@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check gold, silver and the energy prices (56.2) without a network (54.13 and 54.14, 10.0): their sources' answers read, joined and stood in for, and the rules of their charts.
+"""Check gold, silver, the energy prices and the monthly ones (56.2) without a network (54.13 and 54.14, 10.0): their sources' answers read, joined and stood in for, and the rules of their charts.
 
 The downloads are stood in for; the baked files are the package's own. What a
 drawing shows is checked by the regression set's ``metals`` cases, the
@@ -182,7 +182,7 @@ def config(line: str) -> PlotConfig:
 
 def check_rules() -> None:
     print("-- when each is drawn, converted and a base")
-    check("the commodities after the nations, the two metals first", [nation.key for nation in NATIONS if nation.commodity] == ["xau", "xag", "wti", "brt", "gsl", "dsl", "hhg"] and NATIONS[: len(TRUE_NATIONS)] == TRUE_NATIONS)
+    check("the commodities after the nations, the two metals first", [nation.key for nation in NATIONS if nation.commodity] == ["xau", "xag", "wti", "brt", "gsl", "dsl", "hhg", "cpr", "wht", "ric", "soy", "maz", "eug", "lng"] and NATIONS[: len(TRUE_NATIONS)] == TRUE_NATIONS)
     drawn = {line: [nation.key for nation in config(line).nations_drawn] for line in (
         "--na:ca,xau --fx", "--na:ca,xau --debt", "--na:gold --fx", "--na:silver --debt")}
     check("drawn with --fx or without (56.1), alone too", list(drawn.values()) == [["cdn", "xau"], ["cdn", "xau"], ["xau"], ["xag"]], drawn)
@@ -207,8 +207,8 @@ def check_rules() -> None:
     check("--commodities as --nations names them", all(config(one) == config(other) for one, other in (
         ("--comm:gold,silver", "--na:xag,xau"), ("--na:ca --commodities:xau", "--na:ca,gold"), ("--C --comm:silver --fx", "--na:ca,xag --fx"))))
     from ratesplot.cli import sort_tokens
-    refused = {line: sort_tokens([line])[3] for line in ("--comm:wheat", "--comm:ca", "--comm:", "--gold", "--commodities")}
-    check("a wrong one refused in words", refused["--comm:wheat"] == ["--commodities:wheat: wheat is not one of the commodities (gold, silver, wti, brent, gasoline, diesel, henryhub)"]
+    refused = {line: sort_tokens([line])[3] for line in ("--comm:barley", "--comm:ca", "--comm:", "--gold", "--commodities")}
+    check("a wrong one refused in words", refused["--comm:barley"] == ["--commodities:barley: barley is not one of the commodities (gold, silver, wti, brent, gasoline, diesel, henryhub, copper, wheat, rice, soybeans, maize, europegas, japanlng)"]
           and "--nations:ca" in refused["--comm:ca"][0] and "--commodities:gold" in refused["--gold"][0] and all(refused.values()), refused)
     check("the exchange rates drawn or not, gold's chart made from the same", redraw.basis(config("--na:ca,xau"), "xau") == redraw.basis(config("--na:ca,xau --fx"), "xau"))
     both = [config("--na:ca,us,xau,xag --com:debt" + treated) for treated in (" --treat", "")]
@@ -266,6 +266,67 @@ def check_energy() -> None:
     check("no code names two", len(codes) == len(set(codes)))
 
 
+def workbook(change=None) -> bytes:
+    """The World Bank's workbook as far as it is read: a title, the headings, the units, two months of 1.0, 2.0 ...; ``change`` alters its rows first."""
+    import io
+    from openpyxl import Workbook
+    columns = [("Crude oil, average", "($/bbl)"), *metals.WORLD_BANK_COLUMNS.values()]
+    rows = [["World Bank Commodity Price Data (The Pink Sheet)"], [None, *(f"{name} " for name, _unit in columns)], [None, *(unit for _name, unit in columns)],
+            ["2026M10", *(float(place) for place in range(len(columns)))], ["2026M11", *(place + 0.5 for place in range(len(columns) - 1)), "…"], ["Notes", "x"]]
+    if change is not None:
+        change(rows)
+    book, held = Workbook(), io.BytesIO()
+    book.active.title = "Monthly Prices"
+    for row in rows:
+        book.active.append(row)
+    book.save(held)
+    return held.getvalue()
+
+
+def check_monthly() -> None:
+    print("-- the World Bank's monthly prices (56.2 (b)): its workbook, then the baked files")
+    read = metals.parse_world_bank(workbook())
+    check("a column for each code, by its heading, each month dated by its first day", list(read.columns) == list(metals.WORLD_BANK_COLUMNS) and list(read.index) == [DAY("2026-10-01"), DAY("2026-11-01")]
+          and [read[code].iloc[0] for code in ("XAU", "CPR")] == [1.0, 3.0], read.to_dict())
+    check("a month without a price left blank", pd.isna(read["LNG"].iloc[1]) and read["EUG"].iloc[1] == 8.5)
+    gone, other = (raised(lambda change=change: metals.parse_world_bank(workbook(change))) for change in (
+        lambda rows: rows[1].__setitem__(5, "Wheat, HRW"), lambda rows: rows[2].__setitem__(4, "($/lb)")))
+    check("a heading gone, or a unit changed, refused by its name", "no column Wheat, US HRW" in gone and "Copper in ($/lb), not ($/mt)" in other, (gone, other))
+    with mock.patch.object(us_data, "fetch_fred_csv", side_effect=ConnectionError("down")), mock.patch.object(metals, "metals_get", side_effect=AssertionError("asked")):
+        found = {code: commodities.prices(code) for code in commodities.MONTHLY_CODES}
+        dollars, _said = silently(lambda: fx.units_per_usd_history("CAD", DAY("2026-09-30")))
+        canadian, _said = silently(lambda: fx.units_per_unit("CAD", "CPR", DAY("2026-09-30")))
+        inverse, _said = silently(lambda: fx.units_per_unit("CPR", "CAD", DAY("2026-09-30")))
+        barrels, _said = silently(lambda: fx.units_per_unit("BRT", "CPR", DAY("2026-09-30")))
+        both, _said = silently(lambda: fx.units_per_unit("LNG", "EUG", DAY("2026-09-30")))
+        old, _said = silently(lambda: fx.units_per_unit("CAD", "WHT", DAY("1965-06-30")))
+        one, _said = silently(lambda: fx.rate("CPR", "CAD", DAY("2020-04-15")))
+        brent, _said = silently(lambda: commodities.prices("BRT"))
+        early = fx.rate("LNG", "USD", DAY("1976-12-31"))
+    check("each from its first month, one a month, none missing", all(len(values) == len(pd.date_range(values.index[0], values.index[-1], freq="MS")) and (values > 0).all() for values in found.values())
+          and {code: f"{values.index[0]:%Y-%m}" for code, values in found.items()} == {**dict.fromkeys(found, "1960-01"), "LNG": "1977-01"})
+    known = {"CPR": ("2020-04", 5058.0), "WHT": ("1973-08", 192.5), "RIC": ("2008-04", 907.0), "SOY": ("2012-08", 684.0), "MAZ": ("2012-07", 333.1), "EUG": ("2022-08", 70.04), "LNG": ("2022-09", 23.73)}
+    said = {code: round(float(found[code].loc[f"{month}-01"]), 2) for code, (month, _price) in known.items()}
+    check("known prices", said == {code: price for code, (_month, price) in known.items()}, said)
+    april = float(dollars.loc["2020-04"].mean())
+    check("in Canadian dollars, the month's price at the month's average rate, a point a month", abs(float(canadian.loc["2020-04-01"]) / (5058.0 * april) - 1) < 1e-12
+          and canadian.index.equals(found["CPR"].loc[:"2026-09-30"].index), (float(canadian.loc["2020-04-01"]), april))
+    check("... and its inverse the other way", bool(((canadian * inverse - 1).abs() < 1e-12).all()))
+    check("a limit's rate the one drawn, and none before the first month", abs(one.value - float(canadian.loc["2020-04-01"])) < 1e-9 and one.dated == DAY("2020-04-01") and early is None, one)
+    check("in another commodity by the day, that one's average price of the month", abs(float(barrels.loc["2020-04-01"]) - 5058.0 / float(brent.loc["2020-04"].mean())) < 1e-9)
+    check("two by the month: from the later one's first", both.index[0] == DAY("1977-01-01") and abs(float(both.iloc[-1]) - float(found["EUG"].loc[both.index[-1]] / found["LNG"].loc[both.index[-1]])) < 1e-12)
+    check("before the daily exchange rates, at the older ones", len(old) == 66 and bool((old / found["WHT"].loc[:"1965-06-30"]).between(0.95, 1.1).all()), (len(old), float((old / found["WHT"].loc[:"1965-06-30"]).iloc[-1])))
+    check("each in its unit", [rate_label("CAD", code) for code in found] == ["CAD per tonne Copper", "CAD per tonne Wheat", "CAD per tonne Rice", "CAD per tonne Soybeans", "CAD per tonne Maize",
+                                                                               "CAD per MMBtu Europe Gas", "CAD per MMBtu Japan LNG"])
+    title = plotting.commodity_title(plotting.MAZ, ["CAD", "CPR"])
+    check("a title with a period in italics and back", title == "U.S. Maize Price per Tonne in CAD & Copper" and axes.as_plain(axes.in_italics(title, bold=True)) == title, axes.in_italics(title, bold=True))
+    check("whose price it is, for the log", commodities.price_source("RIC", DAY("2020-04-01")) == "World Bank, the month's average")
+    check("no price of the moment for one", config("--comm:wheat").quoted_columns("wht") == () and config("--comm:wheat").refresh_brings_nothing is not None)
+    with mock.patch.object(commodities, "read_series", return_value=None):
+        check("a copy that is missing said in words", "Wheat's prices are not in the program's history" in raised(lambda: commodities.prices("WHT")))
+    check("corn is maize", config("--comm:corn") == config("--comm:maize") == config("--comm:maz"))
+
+
 def check_colours() -> None:
     print("-- the colours of a metal's own chart (54.44)")
 
@@ -286,7 +347,7 @@ def check_colours() -> None:
 
 
 def main() -> int:
-    for part in (check_readers, check_history, check_stand_ins, check_quotes, check_rates, check_rules, check_energy, check_colours):
+    for part in (check_readers, check_history, check_stand_ins, check_quotes, check_rates, check_rules, check_energy, check_monthly, check_colours):
         part()
     print(f"[metals] {sum(RESULTS)} of {len(RESULTS)} checks passed")
     return 0 if all(RESULTS) else 1

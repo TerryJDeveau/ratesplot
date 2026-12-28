@@ -1260,6 +1260,14 @@ CASES: dict[str, list[str]] = {
     "energy_master": ["--na:ca,us", "--comm:wti", "--master:wti", "--debt", "--no-end-rates", "-l", "-s:1980"],
     "cmp_energy_base": ["--na:ca,us,jp", "--comm:wti,henryhub", "--treat", "--com:fx", "--base:brent", "-l", "-s:2000"],
     "energy_real_reg": ["--na:us", "--comm:wti,henryhub", "--treat", "--fx:real", "--reg", "-l", "-s:1986"],
+    # 56.2 (b): the World Bank's monthly prices: a metal and the grains, each in three currencies' monthly averages; the gases by the month beside
+    # the daily one, in one another; a master of tonnes at each date's rate; against wheat; adjusted, with segments; alone, in dollars.
+    "monthly": ["--na:ca,us,jp", "--comm:copper,wheat", "-l", "-s:1960"],
+    "monthly_grains": ["--comm:rice,soybeans,maize", "-l", "-s:1955"],
+    "monthly_gases": ["--na:us,gb", "--comm:henryhub,europegas,japanlng", "--treat", "-l", "-s:1990"],
+    "monthly_master": ["--na:ca,us", "--comm:wheat", "--master:wheat", "--debt", "--no-end-rates", "-l", "-s:1955"],
+    "cmp_monthly_base": ["--na:ca,us,jp", "--comm:copper,brent", "--treat", "--com:fx", "--base:wheat", "-l", "-s:1990"],
+    "monthly_real_reg": ["--na:us", "--comm:corn,gold", "--treat", "--fx:real", "--reg", "-l", "-s:1960"],
     "cmp_rfx": ["--na:ca,us,gb,de,jp,in,mx,za", "--com:rfx", "-l", "-s:1975"],
     "cmp_rfx_base_reg": ["--na:ca,us,gb,au,cn", "--com:rfx", "--base:jp", "--reg", "-l", "-s:1950"],
     "cmp_rfx_gold": ["--na:ca,us,xag", "--treat", "--com:rfx", "--base:gold", "-l", "-s:1970"],

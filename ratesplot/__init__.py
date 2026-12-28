@@ -73,7 +73,9 @@ dk_data           Statistics Denmark's fetch for Denmark's policy and overnight 
 metals            gold's and silver's prices, U.S. dollars per troy ounce from 1792: their sources
                   joined and stood in for, which fx reads as currencies (XAU, XAG)
 commodities       every commodity's price: gold's and silver's from metals, the EIA's spot prices
-                  of oil, gasoline, diesel and natural gas from FRED (WTI, BRT, GSL, DSL, HHG)
+                  of oil, gasoline, diesel and natural gas from FRED (WTI, BRT, GSL, DSL, HHG),
+                  the World Bank's monthly averages of copper, wheat, rice, soybeans, maize and gas
+                  in Europe and Japan (CPR, WHT, RIC, SOY, MAZ, EUG, LNG)
 metal_quotes      gold's and silver's prices of the moment (CNBC, then gold-api.com)
 bis_data          the BIS's daily policy rates, a nation's by its key, and South Africa's
                   consumer prices (batch 14.3)
@@ -208,4 +210,4 @@ window is opened, so --no-gui and the web page never load tkinter.
 # build, in a commit of its own made before the push (the daily data job's commits leave it). It counts from 0 at
 # the first work on batch 11: its four pushes of 2026-10-27 made 6.4. Shown with the commit the program was
 # started from (version.version_text).
-__version__ = "11.4"
+__version__ = "11.5"

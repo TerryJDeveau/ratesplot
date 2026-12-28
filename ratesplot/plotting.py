@@ -186,9 +186,16 @@ from .config import (
     YEARS_TO_COME_STYLE,
     years_to_come_label,
     BRT,
+    CPR,
     DSL,
+    EUG,
     GSL,
     HHG,
+    LNG,
+    MAZ,
+    RIC,
+    SOY,
+    WHT,
     WTI,
     XAG,
     XAU,
@@ -2903,8 +2910,8 @@ COUNTRIES: tuple[Country, ...] = (
     # Gold and silver (54.14), last: with --fx or without since 56.1.
     Country("xau", "show_xau", XAU, partial(prepare_commodity, key="xau"), add_commodity_yield_lines),
     Country("xag", "show_xag", XAG, partial(prepare_commodity, key="xag"), add_commodity_yield_lines),
-    # The energy prices (56.2), as the two are.
-    *(Country(each.key, f"show_{each.key}", each, partial(prepare_commodity, key=each.key), add_commodity_yield_lines) for each in (WTI, BRT, GSL, DSL, HHG)),
+    # The energy prices (56.2) and the monthly ones, as the two are.
+    *(Country(each.key, f"show_{each.key}", each, partial(prepare_commodity, key=each.key), add_commodity_yield_lines) for each in (WTI, BRT, GSL, DSL, HHG, CPR, WHT, RIC, SOY, MAZ, EUG, LNG)),
 )
 
 
@@ -3456,3 +3463,4 @@ run_eu = partial(run_euro_nation, "eu")
 run_xau = partial(run_euro_nation, "xau")  # gold's and silver's (54.14), the same way
 run_xag = partial(run_euro_nation, "xag")
 run_wti, run_brt, run_gsl, run_dsl, run_hhg = (partial(run_euro_nation, key) for key in ("wti", "brt", "gsl", "dsl", "hhg"))
+run_cpr, run_wht, run_ric, run_soy, run_maz, run_eug, run_lng = (partial(run_euro_nation, key) for key in ("cpr", "wht", "ric", "soy", "maz", "eug", "lng"))

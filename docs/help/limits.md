@@ -213,3 +213,31 @@ Top and Bottom are the numbers of its price's axis, each currency's price of a U
 ### Henry Hub Gas
 
 Top and Bottom are the numbers of its price's axis, each currency's price of a million Btu, as `15`: `--hhg:top:15` (or `--henryhub:top:15`). They take no currency, and "All" passes them by. Max and Min are greyed: the chart has no yields.
+
+### Copper
+
+Top and Bottom are the numbers of its price's axis, each currency's price of a tonne, as `15000`: `--cpr:top:15000` (or `--copper:top:15000`). They take no currency, and "All" passes them by. Max and Min are greyed: the chart has no yields.
+
+### Wheat
+
+Top and Bottom are the numbers of its price's axis, each currency's price of a tonne, as `500`: `--wht:top:500` (or `--wheat:top:500`). They take no currency, and "All" passes them by. Max and Min are greyed: the chart has no yields.
+
+### Rice
+
+Top and Bottom are the numbers of its price's axis, each currency's price of a tonne, as `600`: `--ric:top:600` (or `--rice:top:600`). They take no currency, and "All" passes them by. Max and Min are greyed: the chart has no yields.
+
+### Soybeans
+
+Top and Bottom are the numbers of its price's axis, each currency's price of a tonne, as `700`: `--soy:top:700` (or `--soybeans:top:700`). They take no currency, and "All" passes them by. Max and Min are greyed: the chart has no yields.
+
+### Maize
+
+Top and Bottom are the numbers of its price's axis, each currency's price of a tonne, as `350`: `--maz:top:350` (or `--maize:top:350`). They take no currency, and "All" passes them by. Max and Min are greyed: the chart has no yields.
+
+### Europe Gas
+
+Top and Bottom are the numbers of its price's axis, each currency's price of a million Btu, as `50`: `--eug:top:50` (or `--europegas:top:50`). They take no currency, and "All" passes them by. Max and Min are greyed: the chart has no yields.
+
+### Japan LNG
+
+Top and Bottom are the numbers of its price's axis, each currency's price of a million Btu, as `25`: `--lng:top:25` (or `--japanlng:top:25`). They take no currency, and "All" passes them by. Max and Min are greyed: the chart has no yields.

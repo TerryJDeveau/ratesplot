@@ -9,6 +9,26 @@ dollars a U.S. gallon; natural gas at the Henry Hub, Louisiana, from
 1997-01-07, dollars a million British thermal units. ``fx`` reads each as a
 currency of its own, as it reads gold.
 
+The others are the World Bank's monthly averages (56.2 (b), 11.5; its Commodity
+Price Data, "The Pink Sheet", CC BY 4.0), from its bake alone, which the daily
+job renews: no drawing asks for them. Each month is dated by its first day, as
+gold's are, and the newest is published early in the month after it. From
+1960-01, Japan's gas from 1977-01:
+
+* copper: the London Metal Exchange's settlement price, grade A, dollars a tonne;
+* wheat: U.S. hard red winter, for export at the Gulf (No. 1 to 2020-06, No. 2
+  since), dollars a tonne, as the next three;
+* rice: Thailand's, white, 5 % broken, f.o.b. Bangkok;
+* soybeans: U.S., as delivered at Rotterdam to 2024 and at the Gulf from 2025-01;
+* maize: U.S. No. 2 yellow, f.o.b. the Gulf;
+* natural gas in Europe, dollars a million Btu: the Dutch TTF hub's from 2015-04,
+  the average price at the border before (with some spot prices from 2010-04);
+* Japan's liquefied natural gas, its import price as landed, the last two months
+  estimates.
+
+A month's average is worth another currency's average of that month, not its rate
+of one day (``fx.units_per_unit``).
+
 Measured 2026-12-26 and 28 (``G:\\Research\\Claude\\ratesplot_b562\\DESIGN.md``):
 
 * One price of the five series is not above zero, WTI's of 2020-04-20, -36.98
@@ -27,21 +47,33 @@ from __future__ import annotations
 
 import pandas as pd
 
-from .config import METAL_CODES
+from .baked import read_series
+from .config import COMMODITY_NAMES, METAL_CODES
 from .metal_quotes import MetalQuote
+from .metals import WORLD_BANK_BAKED_SOURCE, WORLD_BANK_COLUMNS
 from .metals import price_source as metal_source
 from .metals import prices as metal_prices
 from .us_data import fred_rates
 
 # Each energy price's FRED series, by its commodity's code.
 SPOT_SERIES = {"WTI": "DCOILWTICO", "BRT": "DCOILBRENTEU", "GSL": "DGASNYH", "DSL": "DDFUELNYH", "HHG": "DHHNGSP"}
+# Those priced by the month alone, the World Bank's (``metals.WORLD_BANK_COLUMNS``).
+MONTHLY_CODES = tuple(code for code in WORLD_BANK_COLUMNS if code not in METAL_CODES)
+
+
+def _by_the_month(code: str) -> pd.Series:
+    """The World Bank's monthly averages of ``code``, from the bake; raises where it has none."""
+    values = read_series(WORLD_BANK_BAKED_SOURCE, code)
+    if values is None:
+        raise ValueError(f"{COMMODITY_NAMES[code]}'s prices are not in the program's history, and no drawing asks the World Bank for them")
+    return values.dropna()
 
 
 def prices(code: str, until: pd.Timestamp | None = None, quote: MetalQuote | None = None) -> pd.Series:
     """U.S. dollars per unit of the commodity ``code`` (``config.COMMODITY_CODES``) on every date its sources give one, oldest first; ``until`` and ``quote`` as ``metals.prices`` takes them, the second gold's and silver's alone."""
     if code in METAL_CODES:
         return metal_prices(code, until, quote)
-    values = fred_rates(SPOT_SERIES[code])
+    values = _by_the_month(code) if code in MONTHLY_CODES else fred_rates(SPOT_SERIES[code])
     values = values.loc[values > 0]
     if until is not None:
         values = values.loc[values.index <= until]
@@ -58,4 +90,6 @@ def left_out(code: str, start: pd.Timestamp | None, end: pd.Timestamp) -> pd.Ser
 
 def price_source(code: str, day: pd.Timestamp) -> str:
     """Whose price ``prices`` gives on ``day``, for the message log."""
-    return metal_source(code, day) if code in METAL_CODES else f"EIA, FRED {SPOT_SERIES[code]}"
+    if code in METAL_CODES:
+        return metal_source(code, day)
+    return "World Bank, the month's average" if code in MONTHLY_CODES else f"EIA, FRED {SPOT_SERIES[code]}"
