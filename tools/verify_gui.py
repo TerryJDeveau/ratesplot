@@ -5309,6 +5309,79 @@ def check_sweden(check: Check) -> None:
               and "Swedish General Government Gross Debt" not in names(), names())
 
 
+def check_equities(check: Check) -> None:
+    """Batch 57 (12.0): the block Equities: its boxes, a tab each after the commodities', upright; its chart in the currencies ticked, its own limits, a master; "Also treat as currency" acting on it; the share prices compared, with and without a base."""
+    with window(f"--na:ca,us --eq:ca --debt -s:2015 {END}") as w:
+        app = w.app
+
+        def curves(key: str) -> list[str]:
+            return [export.series_of(line)[0] for ax in app.figures[key][0].axes for line in ax.get_lines() if export.series_of(line)]
+
+        def shown() -> list[str]:
+            return [key for key in app.tabs if str(app.notebook.tab(app.tabs[key], "state")) == "normal"]
+
+        def title(key: str) -> str:
+            return export.as_plain(app.figures[key][0]._suptitle.get_text())
+
+        boxes = {name: app.flag_boxes[name] for name in ("shares-ca", "shares-us", "shares-ea")}
+        check("thirty boxes in the block Equities, named for their nations, live and upright", [str(box.cget("text")) for box in boxes.values()] == ["Canadian shares", "U.S. shares", "Euro area shares"]
+              and all(enabled(box) and str(box).startswith(str(app.block_frames["equities"])) and str(box.winfo_class()) == "TCheckbutton" for box in boxes.values())
+              and sum(name.startswith("shares-") for name in app.flag_boxes) == 30)
+        check("the block next after the commodities'", app.block_frames["equities"].winfo_y() > app.block_frames["commodities"].winfo_y() > app.block_frames["country"].winfo_y())
+        check("its tab after the nations'", shown() == ["cdn", "us", "eqca"] and str(app.tab_rows.labels["eqca"].cget("text")) == "Canadian shares"
+              and tkfont.Font(font=app.tab_rows.labels["eqca"].cget("font") or "TkDefaultFont").actual("slant") == "roman", shown())
+        check("its chart: the index in each currency ticked, no debt; the nations' as they were", curves("eqca") == ["Canadian shares in CAD", "Canadian shares in USD"] and title("eqca") == "Canadian Share Price Index in CAD & USD"
+              and curves("cdn") == ["Aggregate CDN Public Debt"], (curves("eqca"), title("eqca"), curves("cdn")))
+        app.notebook.select(app.tabs["eqca"])
+        w.pump()
+        panel = {name: enabled(app.value_entries[f"eqca:{name}"]) for name in ("max", "min", "top", "bottom")}
+        check("under it the axis limits: Top and Bottom live, Max and Min greyed; no list of yields, rates or levels", panel == {"max": False, "min": False, "top": True, "bottom": True}
+              and not any(key.startswith("eqca:") for key in (*app.choice_editors, *app.level_editors)), panel)
+        app.payload_vars["eqca:top"].set("400")
+        app.payload_vars["eqca:bottom"].set("50")
+        app.request_redraw()
+        w.settle()
+        limits = [round(value) for value in app.figures["eqca"][0].axes[1].get_ylim()]
+        check("its limits the axis's own numbers, and written after its code", limits == [50, 400] and {"--equities:ca", "--eqca:top:400", "--eqca:bottom:50"} <= set(w.command_tokens()), (limits, w.command_tokens()))
+        check("the charts the written line's", w.written_draws_the_same(("cdn", "eqca")), w.command_tokens())
+        w.tick("shares-us", True)
+        w.settle()
+        check("the U.S. index ticked: its tab in front once drawn, U.S. dollars first", app._current_tab_key() == "equs" and curves("equs") == ["U.S. shares in USD", "U.S. shares in CAD"], (app._current_tab_key(), curves("equs")))
+        treat = app.flag_boxes["treat-as-currency"]
+        before = enabled(treat)
+        w.tick("gold", True)
+        w.settle()
+        after = enabled(treat)
+        w.tick("treat-as-currency", True)
+        w.settle()
+        check("“Also treat as currency” live with one commodity ticked, for the indexes' charts; ticked, a line in gold", (before, after) == (False, True) and curves("equs")[-1] == "U.S. shares in oz Gold"
+              and curves("xau") == ["CAD per oz Gold", "USD per oz Gold"], (before, after, curves("equs"), curves("xau")))
+        w.tick("gold", False)
+        w.settle()
+        app.payload_vars["master"].set("USD")
+        app._update_dependent_controls()
+        app.request_redraw()
+        w.settle()
+        check("under a master, in it alone, in the nation's colour", curves("eqca") == ["Canadian shares in USD"] and curves("equs") == ["U.S. shares in USD"], (curves("eqca"), curves("equs")))
+        for name in ("cdn", "us", "shares-us", "shares-ca"):
+            w.tick(name, False)
+        check("the last index not to be unticked", app.flag_vars["shares-ca"].get() and app.status.get() == frontend.NONE_LEFT, app.status.get())
+        w.settle()
+        check("alone: its own chart, in its own currency", shown() == ["eqca"] and curves("eqca") == ["Canadian shares in CAD"], (shown(), curves("eqca")))
+    with window(f"--na:ca,us --eq:jp --compare:shares -s:2015 {END}") as w:
+        app = w.app
+
+        def compared() -> tuple[str, list[str]]:
+            figure = app.figures["compare"][0]
+            return export.as_plain(figure._suptitle.get_text()), [export.series_of(line)[0] for ax in figure.axes for line in ax.get_lines() if export.series_of(line)]
+
+        check("the share prices compared: the nations' and the index's ticked, each in its own currency", compared() == ("Canadian, US & Japanese Share Prices", ["Canadian shares in CAD", "U.S. shares in USD", "Japanese shares in JPY"]), compared())
+        w.tick("base", True)
+        w.settle()
+        check("a base nation: all in its currency, none flat at 0", compared() == ("Canadian, US & Japanese Share Prices in USD", ["Canadian shares in USD", "U.S. shares in USD", "Japanese shares in USD"]), compared())
+        check("the comparison the written line's", w.written_draws_the_same(("compare",)), w.command_tokens())
+
+
 def check_metals(check: Check) -> None:
     """54.13 and 54.14 (10.0): gold and silver as the nations' boxes, greyed with their ticks kept while the exchange rates are off; a tab each, greyed then too, the tab in front going back to the last nation's; their price's own limits; the master kept while they are greyed; the bases of the exchange rates compared alone; their names in italics."""
     with window(f"--na:ca,us,xau --treat --fx --debt -s:2015 {END}") as w:
@@ -5944,6 +6017,7 @@ WINDOW_CHECKS: dict[str, Callable[[Check], None]] = {
     "batch5455": check_batch5455,
     "batch5441": check_batch5441,
     "batch5447": check_batch5447,
+    "equities": check_equities,
     "metals": check_metals,
     "commodities": check_commodities,
     "real_fx": check_real_fx,

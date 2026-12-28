@@ -23,7 +23,7 @@ from typing import Callable
 import pandas as pd
 
 from . import export
-from .config import COMPARE_KEY, COMPARE_TAB_TITLE, NATIONS, Nation, PlotConfig, nation_by_code, nation_by_key
+from .config import COMPARE_KEY, COMPARE_TAB_TITLE, EQUITIES, NATIONS, Nation, PlotConfig, nation_by_code, nation_by_key
 from .console import tolerant_output
 from .options import (
     commodity_word,
@@ -44,7 +44,7 @@ from .http import drawing_downloads, enable_download_cache, enable_last_good_cop
 from .http import not_drawn as why_not_drawn
 from .compare import CHARTS, build_chart, run_compare
 from .plotting import (
-    end_to_resolve, resolve_end, resolve_start, run_au, run_cdn, run_cn, run_de, run_dk, run_es, run_fi, run_fr, run_ie, run_in, run_it, run_xag, run_xau, run_xpd, run_xpt, run_wti, run_brt, run_gsl, run_dsl, run_hhg, run_cpr, run_wht, run_ric, run_soy, run_maz, run_eug, run_lng, run_jp, run_kr, run_mx, run_nl, run_no, run_pt,
+    end_to_resolve, resolve_end, resolve_start, run_au, run_cdn, run_cn, run_de, run_dk, run_es, run_fi, run_fr, run_ie, run_in, run_it, run_xag, run_xau, run_xpd, run_xpt, run_wti, run_brt, run_gsl, run_dsl, run_hhg, run_cpr, run_wht, run_ric, run_soy, run_maz, run_eug, run_lng, run_euro_nation, run_jp, run_kr, run_mx, run_nl, run_no, run_pt,
     run_uk, run_us, run_za, run_br, run_ch, run_cz, run_eu, run_hu, run_is, run_nz, run_pl, run_ro, run_se,
 )
 from .refresh import Ticker, forget_old_downloads
@@ -503,6 +503,7 @@ def main(argv: list[str] | None = None) -> None:
             (config.show_ric, run_ric, "Rice"),
             (config.show_soy, run_soy, "Soybeans"),
             (config.show_maz, run_maz, "Maize"),
+            *((getattr(config, index.show_field), partial(run_euro_nation, index.key), index.name) for index in EQUITIES),  # batch 57
             # The comparison chart (batch 26), after the nations', drawn once (no automatic refresh in the prototype).
             (config.show_compare, lambda config, _again: run_compare(config), COMPARE_TAB_TITLE),
         ):

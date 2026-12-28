@@ -1517,6 +1517,10 @@ def heading_names(heading: str) -> list[str]:
     return [re.sub(r"^the\s+", "", name.strip(), flags=re.IGNORECASE) for name in re.split(r",\s*|\s+and\s+", heading) if name.strip()]
 
 
+# The section of a topic that is every share-price index's (batch 57).
+SHARES_SECTION = "Share-price indexes"
+
+
 def help_section(topic: str | None, nation: Nation | None) -> HelpSection | None:
     """``nation``'s section of topic ``topic`` (batch 50.3): the first heading under the title that names it, else None.
 
@@ -1526,17 +1530,19 @@ def help_section(topic: str | None, nation: Nation | None) -> HelpSection | None
     the heading, kept in the topic so the facts live in one place (the plan's
     call, against a table in the code that would drift from the pages); a
     section that opens with a list has none, and its nation's ⓘ the general
-    text alone.
+    text alone. The share-price indexes (batch 57), one like another, share one
+    section, ``SHARES_SECTION``.
     """
     if not topic or nation is None:
         return None
+    wanted = SHARES_SECTION if nation.shares_of else nation.name
     try:
         lines = [line.strip() for line in help_text(topic).splitlines()]
     except KeyError:
         return None
     for number, line in enumerate(lines):
         heading = _HELP_HEADING.fullmatch(line)
-        if not heading or len(heading.group(1)) < 2 or nation.name not in heading_names(heading.group(2)):
+        if not heading or len(heading.group(1)) < 2 or wanted not in heading_names(heading.group(2)):
             continue
         paragraph: list[str] = []
         for after in lines[number + 1:]:

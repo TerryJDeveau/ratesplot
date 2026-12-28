@@ -98,7 +98,7 @@ import ratesplot  # noqa: E402
 from ratesplot import announced, banxico_data, cli, export, frontend, hover, http, options, plotting, rates, web  # noqa: E402
 from ratesplot.cli import sort_tokens  # noqa: E402
 from ratesplot.compare import CHARTS  # noqa: E402
-from ratesplot.config import COMMODITY_KEYS, COMPARE_KEY, NATIONS, TRUE_NATIONS, WEB_PAGE_ADDRESS, PlotConfig  # noqa: E402
+from ratesplot.config import COMMODITY_KEYS, COMPARE_KEY, NATIONS, PRICED_KEYS, TRUE_NATIONS, WEB_PAGE_ADDRESS, PlotConfig  # noqa: E402
 from ratesplot.frontend import move_dates_updates, starting_choices  # noqa: E402
 from ratesplot.version import version_text  # noqa: E402
 from ratesplot.options import command_line_tokens, config_from_choices, drawn_config  # noqa: E402
@@ -1101,7 +1101,7 @@ def check_layout(check: Check) -> None:
     titles = [header.value for header in at.subheader]
     # The comparison's block on its tab alone since batch 26.2 (``check_batch262``).
     wanted = [
-        "Country selection", "Commodities", "Curve selection",  # the commodities' own since 56.1
+        "Country selection", "Commodities", "Equities", "Curve selection",  # the commodities' own since 56.1, the share indexes' since batch 57
         "Measure of debt, GDP, interest paid, and BOP", "General options",  # its own since 54.17
         "Rates on the yield axis", "Date window", "Final canvas size in pixels",
     ]
@@ -1839,6 +1839,46 @@ def check_batch104(check: Check) -> None:
           page.checkbox(key=gross).value and page.checkbox(key=net).value, address(page))
 
 
+def check_equities(check: Check) -> None:
+    """Batch 57 (12.0): the block Equities on the page, as the window's: its boxes, tabs and sections, its limits, a master, the address; the share prices compared."""
+    at = new_page("--na:ca,us --eq:ca -s:2015 --e:2026-09-01")
+    check("no exception", not at.exception, at.exception)
+
+    def titles() -> list[str]:
+        return [tab.label for tab in at.tabs]
+
+    def curves(key: str) -> list[str]:
+        figure = at.session_state[web._DRAWING].figures[key]
+        return [export.series_of(line)[0] for axes in figure.axes for line in axes.get_lines() if export.series_of(line)]
+
+    heads = [head.value for head in at.subheader if head.value.endswith("only")]
+    blocks = [head.value for head in at.sidebar.subheader]
+    boxes = [box for box in at.sidebar.checkbox if (box.key or "").startswith("flag:shares-")]
+    check("the block Equities after Commodities, thirty boxes, upright", blocks[:3] == ["Country selection", "Commodities", "Equities"] and len(boxes) == 30 and (boxes[0].label, boxes[-1].label) == ("Canadian shares", "Euro area shares"),
+          (blocks[:4], len(boxes)))
+    check("its tab after the nations', and its section", titles() == ["Canada", "United States", "Canadian shares"] and heads == ["Canada only", "United States only", "Canadian shares only"], (titles(), heads))
+    check("the index in each currency ticked", curves("eqca") == ["Canadian shares in CAD", "Canadian shares in USD"], curves("eqca"))
+    greyed = {name: at.text_input(key=f"value:eqca:{name}").disabled for name in ("max", "min", "top", "bottom")}
+    check("its limits: Top and Bottom live, Max and Min greyed", greyed == {"max": True, "min": True, "top": False, "bottom": False}, greyed)
+    at.text_input(key="value:eqca:top").set_value("400")
+    at.checkbox(key="master:us:").check()
+    at.run()
+    check("its Top in the address, and under a master in it alone", {"--equities:ca", "--eqca:top:400", "--master:USD"} <= set(address(at).split()) and curves("eqca") == ["Canadian shares in USD"], (address(at), curves("eqca")))
+    at.checkbox(key="flag:shares-ea").check()
+    at.run()
+    check("the euro area's ticked: its tab in front, both in the address", titles()[-1] == "Euro area shares" and at.session_state["tab"] == "Euro area shares" and "--equities:ca,ea" in address(at).split(), (titles(), at.session_state["tab"], address(at)))
+    for name in ("cdn", "us", "shares-ca", "shares-ea"):
+        at.checkbox(key=f"flag:{name}").uncheck()
+        at.run()
+    check("the last index cannot be unticked", at.checkbox(key="flag:shares-ea").value and titles() == ["Euro area shares"] and any(each.value == frontend.NONE_LEFT for each in at.info), titles())
+    at = new_page("--na:ca,us --eq:jp --com:shares -s:2015 --e:2026-09-01")
+    title = lambda: export.as_plain(at.session_state[web._DRAWING].figures["compare"]._suptitle.get_text())
+    check("the share prices compared, from the address", not at.exception and title() == "Canadian, US & Japanese Share Prices" and at.checkbox(key="choice:compare-measure:shares").value, title())
+    at.checkbox(key="choice:compare-measure:rshares").check()
+    at.run()
+    check("adjusted for inflation: one measure at a time, in the address", not at.checkbox(key="choice:compare-measure:shares").value and "--compare:rshares" in address(at).split() and title() == "Canadian, US & Japanese Inflation Adjusted Share Prices", (title(), address(at)))
+
+
 def check_metals(check: Check) -> None:
     """54.13 and 54.14 (10.0): gold's and silver's boxes, tabs and sections, as the window's: greyed, ticks kept, while the exchange rates are off, the last other tab then in front; the master kept; the bases of the exchange rates compared alone; their names in italics."""
     at = new_page("--na:ca,us,xau --fx --debt -s:2015 --e:2026-09-01")
@@ -1919,7 +1959,7 @@ def check_commodities(check: Check) -> None:
           and "Greyed because no commodity is ticked." in treat().help, treat().help)
     at.session_state["tab"] = "Compare"
     at.run()
-    check("on the tab Compare, another for the bases", blocks()[:4] == ["Country selection", "Commodities", "Comparison chart", "Commodities"], blocks())
+    check("on the tab Compare, another for the bases", blocks()[:5] == ["Country selection", "Commodities", "Equities", "Comparison chart", "Commodities"], blocks())
     order = [box.key for box in at.sidebar.checkbox]
     check("its boxes after the nations' of Base nation", order.index("choice:base-nation:xau") > max(index for index, key in enumerate(order) if key.startswith("choice:base-nation:") and key[-3:] not in commodity_codes))
     last = at.checkbox(key=f"choice:base-nation:{commodity_codes[-1]}")
@@ -3223,7 +3263,7 @@ def check_tab_rows(check: Check) -> None:
     told = [json.loads(element.proto.json) for element in at.get("bidi_component") if element.proto.id.endswith("-tab_rows")]
     check("the page lays out the tabs' script, told the commodities' names, the window's share and the phone's width",
           told == [web._tab_rows_data()] and told[0]["share"] == frontend.SHARED_ROW_SHARE and told[0]["narrow"] == web.PHONE_WIDTH_PX
-          and told[0]["commodities"] == [frontend.TAB_TITLES[key] for key in COMMODITY_KEYS], told)
+          and told[0]["commodities"] == [frontend.TAB_TITLES[key] for key in PRICED_KEYS], told)
     nations = [nation.key for nation in TRUE_NATIONS]
     goods = list(COMMODITY_KEYS)
 
@@ -4699,7 +4739,7 @@ PAGE_CHECKS = (
     check_batch135, check_batch133, check_batch35, check_front_first, check_wait_colour, check_batch37, check_batch38, check_batch262,
     check_batch263, check_batch512, check_batch581, check_batch473, check_batch46, check_batch141, check_batch142, check_batch503,
     check_batch52, check_tab_rows, check_batch514, check_batch516, check_refused_feed, check_batch541, check_batch545, check_batch545b,
-    check_batch543, check_batch546, check_batch5417, check_batch5437, check_batch5455, check_batch5441, check_metals, check_commodities, check_real_fx, check_china, check_mexico, check_south_africa, check_brazil, check_switzerland, check_sweden, check_new_zealand, check_iceland, check_central_europe, check_european_union, check_settings,
+    check_batch543, check_batch546, check_batch5417, check_batch5437, check_batch5455, check_batch5441, check_equities, check_metals, check_commodities, check_real_fx, check_china, check_mexico, check_south_africa, check_brazil, check_switzerland, check_sweden, check_new_zealand, check_iceland, check_central_europe, check_european_union, check_settings,
 )
 
 

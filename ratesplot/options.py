@@ -1663,7 +1663,7 @@ OPTIONS: tuple[Option, ...] = (
     # the nations' share-price indexes, a block of their own after the commodities', chosen and reset with the nations as they are.
     *(Option(
         f"shares-{nation.codes[0].removeprefix('eq')}", Kind.SWITCH, (nation.show_field,), "country", f"--equities:{nation.codes[0].removeprefix('eq')}",
-        "",
+        f"the chart of {nation.name}, the OECD's index\nby the month, in its own currency and in\nthose of the nations ticked, at 100 on its\nfirst month (only when named); with\n--compare:shares, a curve on that chart too",
         names=(f"shares-{nation.codes[0].removeprefix('eq')}",), shortest=9, label=nation.name, command_line=False, panel="equities", topic="share-prices",
     ) for nation in EQUITIES),
     # The same by the nations' codes, for when there are more than two
