@@ -307,7 +307,14 @@ def check_older_energy() -> None:
     older = replace(config("--comm:wti,henryhub"), start=DAY("1970-01-01"), end=DAY("2026-01-01"))
     title = plotting.commodity_title(plotting.HHG, ["CAD", "WTI"], None, words[0])
     check("... in its own title, and in its line's name on another's chart, no other's", title == "Henry Hub Natural Gas Price per MMBtu in CAD & WTI (U.S. Wellhead Price before 1989)" and axes.as_plain(axes.in_italics(title, bold=True)) == title
-          and plotting.named_for_wellhead("MMBtu Henry Hub NG per bbl WTI", "HHG", older) == "MMBtu Henry Hub NG per bbl WTI (U.S. Wellhead Price before 1989)" and plotting.named_for_wellhead("CAD per bbl WTI", "CAD", older) == "CAD per bbl WTI", title)
+          and plotting.named_for_wellhead("MMBtu Henry Hub NG per bbl WTI", ("HHG", "WTI"), gas, older) == "MMBtu Henry Hub NG per bbl WTI (U.S. Wellhead Price before 1989)"
+          and plotting.named_for_wellhead("CAD per bbl WTI", ("CAD", "WTI"), gas, older) == "CAD per bbl WTI", title)
+    # By the prices drawn, not by Start (the review of 2026-12-28): gas on either side of a rate, a line that begins after 1988, a change from the year before.
+    in_gas = plotting.named_for_wellhead("CAD per MMBtu Henry Hub NG", ("CAD", "HHG"), gas, older)
+    later = plotting.named_for_wellhead("MMBtu Henry Hub NG per gal NYH diesel", ("HHG", "DSL"), gas.loc["2006-06-14":], older)
+    changes = [plotting.wellhead_drawn(gas, plotting.from_a_year_before(config(line))) for line in ("--comm:henryhub --ttm -s:1989-06", "--comm:henryhub --ttm -s:1990-01-01", "--comm:henryhub -s:1989-06")]
+    check("... on a line in gas too, not on one that begins after 1988, and on changes from 1988's prices", in_gas == "CAD per MMBtu Henry Hub NG (U.S. Wellhead Price before 1989)" and later == "MMBtu Henry Hub NG per gal NYH diesel"
+          and changes == ["U.S. Wellhead Price before 1989", "", ""], (in_gas, later, changes))
 
 
 def workbook(change=None) -> bytes:

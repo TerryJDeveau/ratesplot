@@ -2639,7 +2639,7 @@ CHECKS: tuple[Check, ...] = (
     *(Check(f"frankfurter_{metal.lower()}", f"Frankfurter {metal}, dollars per troy ounce (daily)", DAILY,
             partial(_metal_days, metal)) for metal in METAL_CODES),
     Check("nbp_gold", "Poland's central bank, gold in dollars per troy ounce (daily; gold's second source)", DAILY, _second_gold),
-    Check("worldbank_metals", "World Bank Pink Sheet, gold, silver, platinum and seven other commodities (monthly)", MONTHLY, _world_bank_metals),
+    Check("worldbank_metals", "World Bank Pink Sheet, gold, silver, platinum and eight other commodities (monthly)", MONTHLY, _world_bank_metals),
     *(Check(f"russia_{metal.lower()}", f"Russia's central bank, {metal} in dollars per troy ounce (daily; its second source)", DAILY, partial(_second_metal, metal)) for metal in metals.BANK_OF_RUSSIA_CODES),
     *(Check(f"imf_{metal.lower()}", f"IMF primary commodity prices, {metal} (monthly)", MONTHLY, partial(_imf_metal, metal)) for metal in metals.IMF_MONTHS),
     Check("cnbc_metals", "CNBC quote feed, the four metals (unofficial), and gold-api.com's", QUOTES, _metal_quotes),

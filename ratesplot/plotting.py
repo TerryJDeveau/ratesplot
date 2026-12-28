@@ -1374,7 +1374,7 @@ def draw_country(
     if commodity:
         title = short_title = commodity_title(metadata, [drawn.curve.currency for drawn in drawn_extras],
                                           next((drawn.curve.price_base for drawn in drawn_extras), None),
-                                          wellhead_words(config.start, config.end) if metadata.key == HHG.key else "")
+                                          next(filter(None, (wellhead_drawn(drawn.curve.values, from_a_year_before(config)) for drawn in drawn_extras)), "") if metadata.key == HHG.key else "")
         if changed is not None and changed.any:
             title = short_title = ttm_title(title, in_percent=changed.in_percent, in_points=changed.in_points)
         mark_dates_only(ax_yield.figure)  # a zoom moves the dates alone
@@ -2004,9 +2004,20 @@ def metals_now(currencies: Iterable[str], config: PlotConfig) -> dict[str, Metal
     return quotes_of_the_moment(wanted) if wanted and config.current and config.quotes_can_reach else {}
 
 
-def named_for_wellhead(label: str, currency: str, config: PlotConfig) -> str:
-    """``label``, a rate's of ``currency``, and where that is the Henry Hub's gas and the window holds its years before 1989, what they are (56.5): "MMBtu Henry Hub NG per bbl WTI (U.S. Wellhead Price before 1989)"."""
-    words = wellhead_words(config.start, config.end) if currency == "HHG" else ""
+def wellhead_drawn(values: pd.Series, config: PlotConfig) -> str:
+    """What is said of ``values``, a line's rates with the Henry Hub's gas on either side, where one it is drawn from is of the wellhead price (56.5, ``commodities.wellhead_words``), "" where none is.
+
+    By the first rate used, not by Start: the line's own first where that is
+    later (gas in New York diesel begins in 2006). ``config`` reads from a year
+    before Start under --ttm (``from_a_year_before``), whose first changes are
+    from that year's prices.
+    """
+    return "" if values.empty else wellhead_words(max(config.start, values.index[0]), config.end)
+
+
+def named_for_wellhead(label: str, pair: tuple[str, ...], values: pd.Series, config: PlotConfig) -> str:
+    """``label``, of the line ``values``, and where the Henry Hub's gas is one of ``pair``, the rate's two currencies, and its wellhead price is in it, that (56.5): "MMBtu Henry Hub NG per bbl WTI (U.S. Wellhead Price before 1989)"; ``config`` as in ``wellhead_drawn``."""
+    words = wellhead_drawn(values, config) if "HHG" in pair else ""
     return f"{label} ({words})" if words else label
 
 
@@ -2100,7 +2111,8 @@ def _fx_curves(key: str, config: PlotConfig, quotes: Mapping[str, MetalQuote] | 
         label = rate_label(other, reference)
         if other in adjusted:
             label = FX_REAL_LABEL.format(rate=label, month=month)
-        label = named_for_wellhead(label, other, config)
+        if key != HHG.key:  # its own chart's title says it
+            label = named_for_wellhead(label, (other, reference), values, config)
         curves.append(
             ExtraCurve(
                 values,
