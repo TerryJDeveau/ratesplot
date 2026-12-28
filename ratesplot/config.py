@@ -2245,6 +2245,9 @@ class Nation:
     # for what is none. No nation either, with a box, a tab and a chart of its price alone, but no currency: ``currency`` is the
     # one it is quoted in, and nothing is priced in it (Terry: a company would be a currency by its market value, not by a price).
     shares_of: str = ""
+    # An index that may not be published (batch 57.1, ``PRIVATE_INDEXES``): FRED's code of it, and who owns it; "" for every other.
+    private: str = ""
+    owner: str = ""
 
     @property
     def priced(self) -> bool:
@@ -2860,6 +2863,26 @@ EQUITY_KEYS = tuple(nation.key for nation in EQUITIES)
 PRICED = COMMODITIES + EQUITIES
 PRICED_KEYS = COMMODITY_KEYS + EQUITY_KEYS
 TRUE_NATIONS = tuple(nation for nation in NATIONS if not nation.priced)
+# The share-price indexes whose owners allow no copying (batch 57.1; FRED: "Copyrighted: Pre-approval required"), drawn by the window alone
+# once its Private data is open (``private_data``). ⚑ They stand in none of the lists above and have no option, so nothing that walks those
+# (the page, the command line, the bake, what is remembered) meets one; ``PlotConfig.private_indexes`` names those drawn. The codes are what
+# a command line might call them, to be refused in words.
+PRIVATE_INDEXES = tuple(
+    Nation(key, name, codes, (), name, shown_by_default=False, market_timezone="America/New_York", currency="USD", overnight_rate="none",
+           shares_of="us", private=series, owner=owner)
+    for key, name, codes, series, owner in (
+        ("sp500", "S&P 500", ("sp500", "s&p500", "s&p", "spx"), "SP500", "S&P Dow Jones Indices LLC"),
+        ("dow", "Dow Jones Industrial Average", ("dow", "djia", "dji"), "DJIA", "S&P Dow Jones Indices LLC"),
+        ("nasdaq", "Nasdaq Composite", ("nasdaq", "nasdaqcom", "ixic"), "NASDAQCOM", "NASDAQ OMX Group, Inc."),
+        ("nasdaq100", "Nasdaq-100", ("nasdaq100", "nasdaq-100", "ndx"), "NASDAQ100", "NASDAQ OMX Group, Inc."),
+    )
+)
+PRIVATE_KEYS = tuple(index.key for index in PRIVATE_INDEXES)
+# Their lines' colours, beside any nation's on the comparison: 46 or more from each other (CIEDE2000), 20 or more from Canada's, the
+# U.S.', the UK's, Germany's, France's, Japan's, China's and the European Union's, and 9 or more from every other's in ``COMPARE_COLOURS``.
+PRIVATE_COLOURS = {"sp500": "#601818", "dow": "#48c000", "nasdaq": "#90a8f0", "nasdaq100": "#004830"}
+# Their owners' notices under a chart that holds one, in points at the default size.
+PRIVATE_NOTICE_PT = 8
 
 
 def nation_by_code(code: str, *, prefix: bool = False) -> Nation | None:
@@ -2871,8 +2894,8 @@ def nation_by_code(code: str, *, prefix: bool = False) -> Nation | None:
 
 
 def nation_by_key(key: str) -> Nation | None:
-    """Return the nation with this key ("cdn"), or None."""
-    return next((nation for nation in NATIONS if nation.key == key), None)
+    """Return the nation with this key ("cdn"), or a private index (batch 57.1), or None."""
+    return next((nation for nation in (*NATIONS, *PRIVATE_INDEXES) if nation.key == key), None)
 
 
 # The euro area's nations after Germany (batch 14.3), drawn on Germany's code paths by ``euro_data`` (its
@@ -4235,6 +4258,14 @@ def _shares_metadata(nation: Nation) -> CountryMetadata:
 
 
 SHARES_METADATA = {nation.key: _shares_metadata(nation) for nation in EQUITIES}
+# The private indexes' words (batch 57.1): "S&P 500" in a title.
+PRIVATE_METADATA = {
+    index.key: CountryMetadata(
+        key=index.key, country_name=index.name, currency_prefix=CURRENCY_SYMBOLS[index.currency], yield_title="", debt_column="", debt_label="",
+        debt_title="", interest_column="", interest_label="", title_nation=index.name, title_short=index.name,
+    )
+    for index in PRIVATE_INDEXES
+}
 
 
 def macro_column_kind(column: str) -> SeriesKind:
@@ -4530,6 +4561,9 @@ class PlotConfig:
     show_eqhu: bool = False
     show_eqro: bool = False
     show_eqea: bool = False
+    # The private indexes drawn (batch 57.1), by key, in ``PRIVATE_INDEXES``' order. ⚑ Not a choice (``options.Choices``): the window alone
+    # fills it in, once Private data is open, after the choices are read; so nothing written from the choices can name one.
+    private_indexes: tuple[str, ...] = ()
     # --treat-as-currency (56.1): a commodity ticked stands among the currencies ticked, on another commodity's chart
     # (``fx_currencies``) and among the exchange rates compared (``currencies_compared``). Its own chart, a base of gold
     # (--base:gold) and a master of it (--master:XAU) are the same with it off. Off by default since 11.3 (Terry, 2026-12-28:
@@ -4689,7 +4723,7 @@ class PlotConfig:
     @property
     def draws_rates(self) -> bool:
         """True when a chart of a nation's or a commodity's holds exchange rates: under --fx, or with a commodity's drawn, whose price is one in each currency (56.1)."""
-        return self.fx or any(nation.priced for nation in self.nations_drawn)
+        return self.fx or bool(self.private_indexes) or any(nation.priced for nation in self.nations_drawn)
 
     @property
     def as_currency_brings_nothing(self) -> str | None:
@@ -5158,6 +5192,13 @@ class PlotConfig:
         if self.master_conversion is not None:
             scale *= self.master_conversion.rate
         return low * scale, high * scale
+
+
+# Whether a private index's chart is drawn (batch 57.1), as ``show_compare`` is read for the comparison's: what the front ends' loops over the
+# charts ask by its name ("show_sp500"), and no field, so that no choice sets it.
+for _index in PRIVATE_INDEXES:
+    setattr(PlotConfig, _index.show_field, property(lambda self, key=_index.key: key in self.private_indexes))
+del _index
 
 
 def with_compared_units(config: PlotConfig) -> PlotConfig:

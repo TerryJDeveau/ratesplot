@@ -175,6 +175,8 @@ from .config import (
     EUROPEAN_UNION_MEMBERS,
     EQUITIES,
     PRICED_KEYS,
+    PRIVATE_INDEXES,
+    PRIVATE_METADATA,
     REAL_SHARES_MEASURE,
     SHARES_METADATA,
     COMMODITY_NAMES,
@@ -278,6 +280,8 @@ from .rates import cut_to
 from .real_fx import adjusted_for_inflation
 from .plotting import (
     COUNTRIES,
+    PRIVATE_COUNTRIES,
+    say_private,
     EXTRA_CURVES_ATTR,
     Country,
     ExtraCurve,
@@ -319,7 +323,7 @@ class CompareChart:
 
 CHART = CompareChart()
 # Every chart a drawing can show, in tab order: the nations', then the comparison chart.
-CHARTS: tuple[Country | CompareChart, ...] = (*COUNTRIES, CHART)
+CHARTS: tuple[Country | CompareChart, ...] = (*COUNTRIES, *PRIVATE_COUNTRIES, CHART)
 
 # Every curve of the nations' charts, off: the comparison chart turns one on (``solo_config``).
 _EVERY_CURVE_OFF = dict(
@@ -346,7 +350,7 @@ _BALANCES = {
 _METADATA = {metadata.key: metadata for metadata in (CDN, US, UK, DE, FR, PT, IT, ES, NL, JP, AU, FI, IE, DK, NO, KR, IN, CN, MX, ZA, BR, CH, SE, NZ, IS, PL, CZ, HU, RO, EU, XAU, XAG, XPT, XPD, WTI, BRT, GSL, DSL, HHG,
                                                        CPR, WHT, RIC, SOY, MAZ, EUG, LNG)}
 _METADATA_BY_CURRENCY = {nation_by_key(metadata.key).currency: metadata for metadata in _METADATA.values()}
-_METADATA |= SHARES_METADATA  # their words alone: an amount is never in one (batch 57)
+_METADATA |= SHARES_METADATA | PRIVATE_METADATA  # their words alone: an amount is never in one (batch 57)
 
 
 def build_chart(chart: Country | CompareChart, config: PlotConfig) -> Figure:
@@ -361,6 +365,8 @@ def build_figure(config: PlotConfig) -> Figure:
     figure = Figure(figsize=config.figsize_inches, dpi=CANVAS_DPI)
     FigureCanvasAgg(figure)
     draw_compare(figure.subplots(), config)
+    if private := private_compared(config):
+        say_private(figure, config, private)
     return figure
 
 
@@ -1218,6 +1224,13 @@ def _draw_fx(ax: Axes, config: PlotConfig, own: PlotConfig, reference: str, ttm:
     return drawn, axis, wellhead
 
 
+def private_compared(config: PlotConfig) -> list[Nation]:
+    """The private indexes on the comparison chart of ``config`` (batch 57.1): those drawn, where it compares share prices."""
+    if compare_kind(config.compare_measure) != "shares":
+        return []
+    return [index for index in PRIVATE_INDEXES if index.key in config.private_indexes]
+
+
 def _draw_shares(ax: Axes, config: PlotConfig, own: PlotConfig) -> tuple[list[_Drawn], ExtraAxis | None, str]:
     """The share prices compared (batch 57): the index of every nation ticked and every index ticked in the block Equities, on ``ax``; with the axis they share, and the one currency they are converted to ("": each in its own).
 
@@ -1226,6 +1239,7 @@ def _draw_shares(ax: Axes, config: PlotConfig, own: PlotConfig) -> tuple[list[_D
     area's where the European Union is ticked. Under --ttm ``own`` begins a year before Start.
     """
     ticked = [index for index in EQUITIES if getattr(config, index.show_field) or getattr(config, nation_by_key(index.shares_of).show_field)]
+    ticked += private_compared(config)  # batch 57.1: each at its days' closes, among the others' months
     one = nation_by_key(config.base_nation).currency if config.base_nation is not None else config.master_in_effect
     if not ticked:
         print("  Note: the share prices compared draw nothing: no nation and no share index is ticked.")

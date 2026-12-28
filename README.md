@@ -188,6 +188,11 @@ and what the file says about itself. Some two hundred and forty
 more are shown in grey, with their values and why they are fixed. A change is written into the command line and the
 address (`--settings:segment-months=120`), so a link draws the same chart; `ratesplot/settings.py` holds the list.
 
+**Private data**, a group in the window's Settings, opens four U.S. share-price indexes behind a password of your own: the
+S&P 500, the Dow, the Nasdaq Composite and the Nasdaq-100, by the day. Their owners don't allow them to be published, so
+they are in no file of this repository, no re-bake, no command line or address, and not on the web page; the window reads
+them from FRED with your own key (`FRED_API_KEY`) and keeps nothing of them on the disk (`ratesplot/private_data.py`).
+
 All three draw the same charts from the same code (`plotting.build_figure`).
 
 The version is shown small at the top left of the window's controls and of the page's sidebar,

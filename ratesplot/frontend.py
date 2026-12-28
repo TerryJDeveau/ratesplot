@@ -65,6 +65,7 @@ from .config import (
     MIN_CANVAS_PX,
     MIN_WINDOW_DAYS,
     PRICED,
+    PRIVATE_INDEXES,
     NATIONS,
     LESS_LATER_ROW,
     LESS_TARGET_ROW,
@@ -77,6 +78,7 @@ from .config import (
 )
 from .settings import SETTINGS_TOPIC, format_settings, help_list, settings_in
 from .export import marked_amounts_currency, marked_dates_only
+from .private_data import PRIVATE_LABEL, PRIVATE_TOPIC
 from .options import (
     AUTO_REFRESH_OPTIONS,
     AUTO_START,
@@ -136,7 +138,7 @@ _FORMER_DEFAULT_START = "1966-01-01"
 # Same PNG metadata as tools/verify_charts.py, so saved files hash identically.
 PNG_METADATA = {"Software": None}
 # Each chart's tab, the nations' then the comparison chart's (batch 26).
-TAB_TITLES = {nation.key: nation.name for nation in NATIONS} | {COMPARE_KEY: COMPARE_TAB_TITLE}
+TAB_TITLES = {nation.key: nation.name for nation in (*NATIONS, *PRIVATE_INDEXES)} | {COMPARE_KEY: COMPARE_TAB_TITLE}
 # The format of the window's remembered-settings file; a file of another version is ignored.
 STATE_VERSION = 1
 # Written in the file since the factory settings (batch 54.19): a file without it was written when a blank Start meant
@@ -1865,7 +1867,8 @@ WEB_PAGE_HELP = (
 )
 WEB_PAGE_TOPIC = "web-page"
 # The topics no option names (``help_text``): the two lines', with their labels.
-LINE_TOPICS = {COMMAND_LINE_TOPIC: COMMAND_LINE_LABEL, WEB_PAGE_TOPIC: WEB_PAGE_LABEL}
+# And Private data's (batch 57.1), whose boxes are no option's either.
+LINE_TOPICS = {COMMAND_LINE_TOPIC: COMMAND_LINE_LABEL, WEB_PAGE_TOPIC: WEB_PAGE_LABEL, PRIVATE_TOPIC: PRIVATE_LABEL}
 # What a blank date field means, in its grey value on the page and in the tip
 # of the calendar's "Blank (default)" in both ("Today when blank."). The
 # Start's is the factory date since batch 54.19 ("automatic" before, which is

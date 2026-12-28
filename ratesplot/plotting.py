@@ -81,7 +81,7 @@ from .cdn_data import (
     fetch_cdn_population,
     fetch_cdn_yields,
 )
-from . import equities
+from . import equities, http, private_data
 from .commodities import DAILY_FROM, GAS_MONTHS_FROM, HENRY_HUB_FROM, MMBTU_PER_MCF, OLD_WTI_SERIES, WTI_SPOT_FROM, left_out, wellhead_words
 from .config import (
     AU,
@@ -166,6 +166,9 @@ from .config import (
     SHARES_AXIS_LABEL_IN,
     SHARES_LABEL,
     SHARES_METADATA,
+    PRIVATE_COLOURS,
+    PRIVATE_METADATA,
+    PRIVATE_NOTICE_PT,
     SHARES_REAL_LABEL,
     SHARES_STYLE,
     SHARES_TITLE,
@@ -2192,7 +2195,7 @@ def share_curves(wanted: Sequence[tuple[Nation, str]], config: PlotConfig, *, ad
     missing = set()
     for index in dict.fromkeys(index for index, _currency in wanted):
         try:
-            omitted = equities.left_out(index.shares_of, config.start, config.end) if config.start is not None else ""
+            omitted = equities.left_out(index.shares_of, config.start, config.end) if config.start is not None and not index.private else ""
         except ValueError as exc:  # its file gone: the others are drawn
             print(f"  Warning: {exc}; not drawn.")
             missing.add(index)
@@ -2202,7 +2205,17 @@ def share_curves(wanted: Sequence[tuple[Nation, str]], config: PlotConfig, *, ad
     for index, currency in wanted:
         if index in missing:
             continue
-        series = equities.in_currency(index.shares_of, currency, config.end)
+        if index.private:  # batch 57.1: by the day, read from FRED now
+            try:
+                series = private_data.in_currency(index, currency, config.end)
+            except Exception as failure:
+                if not by_nation:  # its own chart: not drawn, and why
+                    raise
+                print(f"  Warning: {index.name}: {http.not_drawn(failure)[0]}; it is left off the comparison.")
+                missing.add(index)
+                continue
+        else:
+            series = equities.in_currency(index.shares_of, currency, config.end)
         if series.empty:
             print(f"  Warning: no figure of {index.name} in {currency} by the End; it is not drawn.")
             continue
@@ -2228,7 +2241,8 @@ def share_curves(wanted: Sequence[tuple[Nation, str]], config: PlotConfig, *, ad
         label = SHARES_LABEL.format(name=index.name, unit=unit_words(currency))
         label = SHARES_REAL_LABEL.format(label=label) if key in real else label
         warn_series_coverage(config.start, {label: drawn[key].index[0]})
-        colour = COMPARE_COLOURS[index.shares_of] if by_nation or len(drawn) == 1 else FX_COLOURS[currency]
+        own_colour = PRIVATE_COLOURS[index.key] if index.private else COMPARE_COLOURS[index.shares_of]
+        colour = own_colour if by_nation or len(drawn) == 1 else FX_COLOURS[currency]
         curves.append((index, ExtraCurve(
             drawn[key] / float(drawn[key].asof(since)) * 100.0,
             label=label,
@@ -2241,7 +2255,7 @@ def share_curves(wanted: Sequence[tuple[Nation, str]], config: PlotConfig, *, ad
             kind="shares",
             axis_group="shares",
             currency=currency,
-            held_across_month=True,
+            held_across_month=not index.private,
         )))
     return curves
 
@@ -2257,6 +2271,14 @@ def prepare_shares(config: PlotConfig, *, key: str) -> tuple[pd.DataFrame, pd.Da
     macro = pd.DataFrame({DATE_COLUMN: pd.DatetimeIndex([])})
     macro.attrs[EXTRA_CURVES_ATTR] = tuple(curve for _index, curve in curves)
     return pd.DataFrame(), macro, []
+
+
+def say_private(figure: Figure, config: PlotConfig, indexes: Iterable[Nation]) -> None:
+    """Write the owners' notices of the private indexes on ``figure`` (batch 57.1) under its axes, so that a picture saved of it says what it holds; its zoom moves the dates alone, no choice keeping a limit of theirs."""
+    words = private_data.notice(tuple(indexes))
+    scale = config.font_scale
+    figure.text(0.995, 0.004, words, ha="right", va="bottom", fontsize=PRIVATE_NOTICE_PT * scale, color="#555555")
+    mark_dates_only(figure)
 
 
 def add_commodity_yield_lines(ax: Axes, yields: pd.DataFrame, config: PlotConfig) -> list[Line2D]:
@@ -3067,6 +3089,9 @@ COUNTRIES: tuple[Country, ...] = (
     # The nations' share-price indexes (batch 57), the same way.
     *(Country(key, f"show_{key}", metadata, partial(prepare_shares, key=key), add_commodity_yield_lines) for key, metadata in SHARES_METADATA.items()),
 )
+# The private indexes' (batch 57.1), apart: the window's alone (``PlotConfig.private_indexes``), and in no dates found nor download made ahead.
+PRIVATE_COUNTRIES: tuple[Country, ...] = tuple(
+    Country(key, f"show_{key}", metadata, partial(prepare_shares, key=key), add_commodity_yield_lines) for key, metadata in PRIVATE_METADATA.items())
 
 
 # ---------------------------------------------------------------------------
@@ -3515,6 +3540,8 @@ def build_figure(country: Country, config: PlotConfig) -> Figure:
     ax_yield = figure.subplots()
     yields, macro, rates = country.prepare(from_a_year_before(config))
     draw_country(ax_yield, yields, macro, rates, config, country.metadata, country.draw_yield_lines)
+    if nation_by_key(country.key).private:
+        say_private(figure, config, (nation_by_key(country.key),))
     return figure
 
 

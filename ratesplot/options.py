@@ -97,6 +97,7 @@ from .config import (
     EQUITIES,
     PRICED,
     PRICED_KEYS,
+    PRIVATE_INDEXES,
     REAL_SHARES_MEASURE,
     NATIONS,
     NOMINAL_YIELD_TERMS,
@@ -606,6 +607,9 @@ def parse_equities(spec: str) -> tuple[str, ...]:
     of = {nation.key: nation.codes for nation in TRUE_NATIONS}
     known = {code: nation.key for nation in EQUITIES for code in (equity_word(nation), *nation.codes, *of[nation.shares_of])}
     for name in names:
+        private = next((index for index in PRIVATE_INDEXES if name in index.codes), None)
+        if private is not None:  # batch 57.1: no line names one, and one typed by hand is told why
+            raise ValueError(f"--equities:{spec.strip()}: the {private.name} is private data, drawn in the window alone once it is opened in Settings; leave it out of the line")
         if name not in known:
             raise ValueError(f"--equities:{spec.strip()}: {name} is not the code of a nation with a share-price index ({listed})")
     return tuple(nation.key for nation in EQUITIES if nation.key in {known[name] for name in names})

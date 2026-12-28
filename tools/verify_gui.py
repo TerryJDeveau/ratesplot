@@ -5309,6 +5309,122 @@ def check_sweden(check: Check) -> None:
               and "Swedish General Government Gross Debt" not in names(), names())
 
 
+def _private_made_up(series_id: str, _since=None) -> pd.DataFrame:
+    """A private index's made-up answer (batch 57.1), a figure a business day; no real one is asked for by a check."""
+    days = pd.date_range("2014-01-01", END.split(":", 1)[1], freq="B")
+    return pd.DataFrame({"DATE": days, series_id: [1000.0 + number for number in range(len(days))]})
+
+
+def check_private(check: Check) -> None:
+    """Batch 57.1 (12.0): Private data in Settings: its password, the block of boxes it opens, their charts on made-up figures, and that nothing written or remembered names one."""
+    from unittest import mock
+
+    from ratesplot import private_data, saved_files
+    from ratesplot import settings as settings_table
+
+    names = re.compile(r"S&P|sp500|\bdow\b|DJIA|nasdaq|private|never on disk", re.IGNORECASE)
+    private_data.shut()
+    private_data.password_path().unlink(missing_ok=True)  # the scratch settings folder's
+    # The other series come from the harness's cache as always; the API's answer alone, which nothing else asks for here, is made up.
+    made_up = mock.patch.object(http, "fetch_fred_unkept", _private_made_up), mock.patch.object(http, "fred_api_key", lambda key=http.fred_api_key(): key or "0" * 32)
+    with made_up[0], made_up[1], window(f"--na:ca,us --eq:us --debt -s:2015 {END}") as w:
+        app = w.app
+
+        def curves(key: str) -> list[str]:
+            return [export.series_of(line)[0] for ax in app.figures[key][0].axes for line in ax.get_lines() if export.series_of(line)]
+
+        def shown() -> list[str]:
+            return [key for key in app.tabs if str(app.notebook.tab(app.tabs[key], "state")) == "normal"]
+
+        def tick(key: str, on: bool) -> None:
+            app.private_vars[key].set(on)
+            app._private_ticked(key)
+            w.settle()
+
+        first_line, first_address = app.command.get(), app.web_address.get()
+        check("as the window opens: no block of it, no tab, Private data shut", "private" not in app.block_frames and not app.private_vars and not private_data.is_open() and shown() == ["cdn", "us", "equs"], shown())
+        app._open_settings()
+        w.pump()
+        settings = app.settings_window
+        group = settings.groups[gui.PRIVATE_LABEL]
+        check("in Settings a group of its own, folded, after the settings and before the fixed ones", not group.unfolded and settings.private is None
+              and list(settings.groups).index(gui.PRIVATE_LABEL) == len(settings.groups) - len(settings_table.FIXED) - 1, list(settings.groups))
+        group.fold(False)
+        w.pump()
+        panel = settings.private
+        texts = lambda: " ".join(str(widget.cget("text")) for widget in all_widgets(panel.frame) if "text" in widget.keys())  # noqa: E731
+        check("no password set yet: the first is asked for, masked", "No password is set yet" in texts() and "New password:" in texts() and str(panel.entry.cget("show")) == "•" and str(panel.button.cget("text")) == "Set and open")
+        panel.shown.set(True)
+        panel._mask()
+        check("shown on asking", str(panel.entry.cget("show")) == "")
+        log_before = app.log.get("1.0", "end")
+        panel.typed.set("made up here")
+        panel.submit()
+        w.pump()
+        check("set: open, the box wiped and masked again, and it asks for a new one in Terry's words", private_data.is_open() and panel.typed.get() == "" and str(panel.entry.cget("show")) == "•"
+              and "Change password to new value (optional):" in texts(), texts())
+        check("the password in no log", "made up here" not in app.log.get("1.0", "end") and len(app.log.get("1.0", "end")) > len(log_before))
+        panel.submit()
+        check("left blank, it stays", "stays as it was" in panel.said.get(), panel.said.get())
+        panel.typed.set("another made up")
+        panel.submit()
+        check("filled in, it is changed", panel.said.get() == "The password is changed.", panel.said.get())
+        settings.close()
+        w.pump()
+        order = list(app.block_frames)
+        boxes = [widget for widget in all_widgets(app.block_frames["private"]) if widget.winfo_class() == "TCheckbutton"]
+        check("its block under the share indexes', four boxes, none ticked, each with its ⓘ", order.index("private") == order.index("equities") + 1 and app.block_frames["private"].winfo_y() > app.block_frames["equities"].winfo_y()
+              and [str(box.cget("text")) for box in boxes] == ["S&P 500", "Dow Jones Industrial Average", "Nasdaq Composite", "Nasdaq-100"] and all(f"private-{key}" in app.info_marks for key in app.private_vars), order)
+        tick("sp500", True)
+        check("ticked: a tab of its own once drawn, in front, in each currency ticked", shown() == ["cdn", "us", "equs", "sp500"] and app._current_tab_key() == "sp500" and curves("sp500") == ["S&P 500 in USD", "S&P 500 in CAD"],
+              (shown(), app._current_tab_key(), curves("sp500")))
+        check("the owner's notice on it", any("Private data, for personal use only" in text.get_text() for text in app.figures["sp500"][0].texts))
+        check("the command line, the web address: as before, naming none", (app.command.get(), app.web_address.get()) == (first_line, first_address) and not names.search(app.command.get() + app.web_address.get()))
+        others = {key: app.pngs[key] for key in ("cdn", "us", "equs")}
+        tick("nasdaq", True)
+        check("another ticked: the others' charts kept", all(app.pngs[key] is png for key, png in others.items()) and shown()[-2:] == ["sp500", "nasdaq"], shown())
+        app._remember()
+        kept = "".join(path.read_text(encoding="utf-8") for path in frontend._state_dir().glob("*.json") if path.name != private_data.PASSWORD_FILE)
+        check("nothing remembered names one", '"shares-us": true' in kept and not names.search(kept), names.findall(kept)[:3])
+        geometry = app.geometry["sp500"]
+        left, top, right, bottom = geometry.box
+        app._zoom_to_box("sp500", left + (right - left) * 0.25, top + 20, left + (right - left) * 0.75, bottom - 20)
+        w.settle()
+        check("a box dragged on it zooms the dates alone, for every chart", app.payload_vars["start"].get() not in ("", "2015") and not any(app.payload_vars[key].get() for key in app.payload_vars if key.endswith((":top", ":bottom"))), app.payload_vars["start"].get())
+        check("the zoomed line names none either", not names.search(app.command.get()), app.command.get())
+        app._back()
+        w.settle()
+        check("Back: the dates as before, the private boxes as they stand", app.command.get() == first_line and shown()[-2:] == ["sp500", "nasdaq"], app.command.get())
+        w.tick("compare", True)
+        app.payload_vars["compare-measure"].set("shares")
+        app.request_redraw()
+        w.settle()
+        check("share prices compared: the two after the U.S. index", curves("compare") == ["Canadian shares in CAD", "U.S. shares in USD", "S&P 500 in USD", "Nasdaq Composite in USD"], curves("compare"))
+        tick("sp500", False)
+        check("unticked: its tab gone, its curve too", shown() == ["cdn", "us", "equs", "nasdaq", "compare"] and "S&P 500 in USD" not in curves("compare"), shown())
+        app._reset()
+        w.settle()
+        check("Reset leaves its boxes alone, as the nations'", app.private_vars["nasdaq"].get() and "nasdaq" in shown(), shown())
+        saved = saved_files.file_bytes(".csv", [saved_files.SavedChart(app.figures["nasdaq"][0], app.pngs["nasdaq"], app.figures["nasdaq"][1], "nasdaq", "Nasdaq Composite")]).decode("utf-8-sig")
+        check("its figures saved say whose they are", "NASDAQ OMX Group" in saved and "Private data" in saved, saved[:300])
+    private_data.shut()
+    with window(f"--na:us --debt -s:2015 {END}") as w:
+        check("the next window: shut again, no block and no tab of them", "private" not in w.app.block_frames and not private_data.is_open() and not w.app.private_vars)
+        w.app._open_settings()
+        group = w.app.settings_window.groups[gui.PRIVATE_LABEL]
+        group.fold(False)
+        w.pump()
+        panel = w.app.settings_window.private
+        panel.typed.set("made up here")
+        panel.submit()
+        refused = panel.said.get()
+        panel.typed.set("another made up")
+        panel.submit()
+        w.pump()
+        check("the old password refused, the new one opens it", refused == "That is not the password." and private_data.is_open() and "private" in w.app.block_frames, refused)
+    private_data.shut()
+
+
 def check_equities(check: Check) -> None:
     """Batch 57 (12.0): the block Equities: its boxes, a tab each after the commodities', upright; its chart in the currencies ticked, its own limits, a master; "Also treat as currency" acting on it; the share prices compared, with and without a base."""
     with window(f"--na:ca,us --eq:ca --debt -s:2015 {END}") as w:
@@ -6018,6 +6134,7 @@ WINDOW_CHECKS: dict[str, Callable[[Check], None]] = {
     "batch5441": check_batch5441,
     "batch5447": check_batch5447,
     "equities": check_equities,
+    "private": check_private,
     "metals": check_metals,
     "commodities": check_commodities,
     "real_fx": check_real_fx,

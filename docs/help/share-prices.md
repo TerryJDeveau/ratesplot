@@ -12,6 +12,8 @@ With Exchange rates and Inflation adjusted under it both ticked, each line is di
 
 [TTM % change](?help=general-options), the [regression segments](?help=regression) and the [line labels](?help=end-labels) act on it as on any exchange rate. Under its tab Top and Bottom are the axis's own numbers, `500` for five times the first month's price; Max and Min are greyed, there being no yield axis. The box for the master currency there names the currency the index is quoted in.
 
+The best-known U.S. indexes, the S&P 500, the Dow and the Nasdaq's, may not be published, so they are not among these; the window has them as [Private data](?help=private-data).
+
 An index itself is no currency: it is never the master, never a base on the Compare tab, and never among the exchange rates.
 
 ## What it does and doesn't say

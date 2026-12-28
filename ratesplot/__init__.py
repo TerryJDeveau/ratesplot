@@ -77,6 +77,8 @@ commodities       every commodity's price: those four from metals, the EIA's spo
                   the World Bank's monthly averages of copper, wheat, rice, soybeans, maize and gas
                   in Europe and Japan (CPR, WHT, RIC, SOY, MAZ, EUG, LNG)
 metal_quotes      their prices of the moment (CNBC, then gold-api.com)
+private_data      what may be drawn for its user alone, in the window: the password, four U.S. indexes (57.1)
+gui_private       its password's boxes in the window's Settings
 equities          the nations' share-price indexes, the OECD's by the month (batch 57), what is
                   left out of them, and each in another currency
 bis_data          the BIS's daily policy rates, a nation's by its key, and South Africa's

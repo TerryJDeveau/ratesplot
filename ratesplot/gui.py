@@ -128,6 +128,7 @@ a drawing after a change of the controls being automatic anyway.
 from __future__ import annotations
 
 import calendar
+import dataclasses
 import io
 import os
 import queue
@@ -149,10 +150,11 @@ from PIL import Image, ImageTk
 from matplotlib.figure import Figure
 
 from . import export, hover, http, monitors, redraw, saved_files
-from .config import COMPARE_KEY, EARLIEST_DATE, COMMODITY_WORDS, NATIONS, WEB_PAGE_ADDRESS, Nation, PlotConfig
+from .config import COMPARE_KEY, EARLIEST_DATE, COMMODITY_WORDS, NATIONS, PRIVATE_INDEXES, WEB_PAGE_ADDRESS, Nation, PlotConfig
 from .console import this_thread_output_to
 from .export import EXPORT_CHOICES, FORMATS
 from .file_reader import told
+from .gui_private import BOX_TIP, PRIVATE_LABEL, PRIVATE_TOPIC
 from .gui_settings import SIZE_PX as SETTINGS_SIZE_PX
 from .gui_settings import READER_LABEL, SettingsWindow
 from .settings import SETTINGS_HELP, SETTINGS_LABEL, SETTINGS_OPTION, SETTINGS_TOPIC, button_label, settings_in
@@ -1354,6 +1356,9 @@ class RatesPlotApp:
         self.topic_texts: dict[str, tk.Text] = {}  # each topic window's text, scrolled to a section (batch 50.3)
         for tick in ALL_TICKS:
             self.flag_vars[tick] = tk.BooleanVar(value=False)
+        # The private indexes' ticks (batch 57.1), by key, once Private data is open. ⚑ Never among flag_vars: what is written from
+        # the choices (the command line, the web address, what is remembered, Back) must not name one.
+        self.private_vars: dict[str, tk.BooleanVar] = {}
         # The master currency (batch 30.2): its one text, and its box in each
         # nation's panel, keyed by the nation, ticked where the text names
         # that nation's currency.
@@ -2168,8 +2173,41 @@ class RatesPlotApp:
             return
         self.settings_window = SettingsWindow(
             self.root, _over_window(self.root, *SETTINGS_SIZE_PX), self.payload_vars[SETTINGS_OPTION], self._put_settings, _Hint,
-            lambda: self._show_topic(SETTINGS_TOPIC), self._ask_about_file,
+            lambda: self._show_topic(SETTINGS_TOPIC), self._ask_about_file, self._private_opened,
         )
+
+    def _private_opened(self) -> None:
+        """Private data opened in Settings (batch 57.1): its block of boxes goes into the column, under the share indexes', for as long as this window is open."""
+        if self.private_vars:
+            return
+        frame = ttk.LabelFrame(self.block_frames["equities"].master, text=PRIVATE_LABEL, padding=(8, 4))
+        flow = _Flow(frame)
+        for index in PRIVATE_INDEXES:
+            variable = tk.BooleanVar(self.root, value=False)
+            self.private_vars[index.key] = variable
+            cell = ttk.Frame(frame)
+            box = ttk.Checkbutton(cell, text=index.name, variable=variable, command=lambda key=index.key: self._private_ticked(key))
+            box.grid(row=0, column=0, sticky="w")
+            tip = BOX_TIP.format(name=index.name)
+            _Tooltip(box, tip, info=True)
+            self._info_mark(cell, f"private-{index.key}", None, tip, title=index.name, topic=PRIVATE_TOPIC).grid(row=0, column=1, sticky="w", padx=(1, 0))
+            flow.add(cell)
+        frame.bind("<Configure>", lambda event: flow.fit(event.width), add="+")
+        self.flows.append(("private", flow))
+        # In its place among the blocks, whose order is the column's (``_show_blocks``).
+        self.block_frames = dict(
+            pair for key, block in self.block_frames.items() for pair in ([(key, block), ("private", frame)] if key == "equities" else [(key, block)]))
+        self._show_blocks()
+        self._append_log(f"--- {PRIVATE_LABEL}: open until this window closes\n")
+
+    def _private_ticked(self, key: str) -> None:
+        """A private index's box ticked or unticked: its tab comes to the front once drawn, as a nation's does (``_flag_changed``), but from the comparison's."""
+        if self.private_vars[key].get():
+            if COMPARE_KEY not in (self._current_tab_key(), self._ticked_nation):
+                self._ticked_nation = key
+        elif self._ticked_nation == key:
+            self._ticked_nation = None
+        self.request_redraw()
 
     def _ask_about_file(self) -> None:
         """Ask for a saved file and show what it says about itself and what is hidden in it (batch 55, ``file_reader``), in a window of its own.
@@ -2845,6 +2883,8 @@ class RatesPlotApp:
         problems = self._mark_invalid_fields(payloads, snapshot[1])
         try:
             config = config_from_choices(payloads, snapshot[1])
+            # The private indexes ticked (batch 57.1), after the choices are read: they are none.
+            config = dataclasses.replace(config, private_indexes=tuple(key for key, ticked in self.private_vars.items() if ticked.get()))
         except ValueError as exc:
             # A field's problem first (a problem between fields is on the one
             # changed last); one no field is involved in (-r with -p) alone.
@@ -3858,7 +3898,7 @@ class RatesPlotApp:
                 "payloads": payloads,
                 "flags": flags,
                 "zoom": self.zoom.get(),
-                "tab": self._current_tab_key(),
+                "tab": None if self._current_tab_key() in self.private_vars else self._current_tab_key(),  # no private index's (57.1)
                 "keep_ratio": {name: editor.keep_ratio.get() for name, editor in self.size_editors.items()},
                 "column_width": self._current_column_width(),
             }
