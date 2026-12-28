@@ -205,7 +205,7 @@ from .announced import BROWSER_FEED_MOST_CHARACTERS, OPEN_TO_BROWSERS, browser_f
 from .cli import sort_tokens  # noqa: E402
 from .config import (  # noqa: E402
     AUTO_REGRESSION_TOLERANCE,
-    COMMODITY_KEYS,
+    PRICED_KEYS,
     COMPARE_KEY,
     DEFAULT_AUTO_REFRESH_MINUTES,
 
@@ -1620,7 +1620,7 @@ def _read_width() -> None:
 
 def _tab_rows_data() -> dict[str, object]:
     """What the tabs' script is told (``_TAB_ROWS_JS``): where Streamlit's list of them is, the commodities' names, the rule's share, and the width under which the tabs keep one row."""
-    return {"tabs": _TAB_LIST, "commodities": [TAB_TITLES[key] for key in COMMODITY_KEYS], "share": SHARED_ROW_SHARE, "narrow": PHONE_WIDTH_PX}
+    return {"tabs": _TAB_LIST, "commodities": [TAB_TITLES[key] for key in PRICED_KEYS], "share": SHARED_ROW_SHARE, "narrow": PHONE_WIDTH_PX}
 
 
 def _lay_tabs_in_rows() -> None:

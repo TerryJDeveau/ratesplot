@@ -169,6 +169,8 @@ from ratesplot.bake import (  # noqa: E402
     bake_oil_history,
     bake_usgs_history,
     bake_worldbank_history,
+    bake_g5_history,
+    bake_oecd_history,
     bake_revenue_history,
     bake_us_archives,
 )
@@ -216,6 +218,8 @@ BAKES = {
     "absxl": bake_absxl_history,
     "frankfurter": bake_frankfurter_history,
     "worldbank": bake_worldbank_history,
+    "oecd": bake_oecd_history,
+    "g5": bake_g5_history,
     "revenue": bake_revenue_history,
     "usgs": bake_usgs_history,
     "oil": bake_oil_history,

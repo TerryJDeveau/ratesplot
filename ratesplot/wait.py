@@ -86,7 +86,7 @@ from typing import TYPE_CHECKING
 
 import pandas as pd
 
-from .config import BANXICO_HOST, COMPARE_KEY, DEFAULT_CANVAS_PX, GITHUB_RAW_HOST, PlotConfig
+from .config import BANXICO_HOST, COMPARE_KEY, DEFAULT_CANVAS_PX, EQUITY_KEYS, GITHUB_RAW_HOST, PlotConfig
 from .http import FRED_HOST, always_asked, banxico_token, answered_together, asking_for, download_is_kept, fred_asked_live, host_is_held, host_of, is_held
 
 if TYPE_CHECKING:
@@ -216,6 +216,8 @@ _STARTING_ASKED = {
     **dict.fromkeys(("wti", "brt", "gsl", "dsl", "hhg"), {"fred.stlouisfed.org": 2, "www.bankofcanada.ca": 1}),
     # The monthly ones' are in the bake alone (56.2 (b)): the exchange rates.
     **dict.fromkeys(("cpr", "wht", "ric", "soy", "maz", "eug", "lng"), {"fred.stlouisfed.org": 1, "www.bankofcanada.ca": 1}),
+    # The share-price indexes' too (batch 57).
+    **dict.fromkeys(EQUITY_KEYS, {"fred.stlouisfed.org": 1, "www.bankofcanada.ca": 1}),
 }
 # The hosts whose starting count is one series the nations share: the ECB's main refinancing rate, the euro nations'
 # policy rate, asked by each of them and answered once, the others from its download (2026-12-22, the case ``all``:

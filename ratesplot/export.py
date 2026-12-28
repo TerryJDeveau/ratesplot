@@ -459,6 +459,10 @@ _BY_THE_MONTH = {code: re.compile(rf"\b{re.escape(unit_words(code))}\b") for cod
 # or its change ("..., TTM % change").
 _REAL_RATE = re.compile(r" per .*(?: at \d{4}-\d{2} prices|, inf\. adj\.)")
 
+# A share-price index's curve ("Canadian shares in CAD, inf. adj."; batch 57): the OECD's, which asks to be cited.
+_SHARE_PRICES = re.compile(r"\bshares in \S")
+OECD_SHARES_NAMED = "the OECD (Financial market, share prices)"
+
 
 def _monthly_prices_named(curves: Iterable[tuple[str, str]], config: PlotConfig, amounts_in: str | None) -> list[str]:
     """Whose monthly averages of commodities' prices ``curves`` hold: "the World Bank", "the IMF" (palladium's), each once.
@@ -507,6 +511,8 @@ def _acknowledged(curves: Iterable[tuple[str, str]], config: PlotConfig, nation_
             _PESO_RATE.search(name) and (config.start < PESO_RATE_ON_FRED_FROM or _REAL_RATE.search(name)) for name, _axis in curves):
         found.append((MX.key, BANXICO_NAMED))
     found += [("", words) for words in _monthly_prices_named(curves, config, amounts_in) if all(words != each for _key, each in found)]
+    if any(_SHARE_PRICES.search(name) for name, _axis in curves):
+        found.append(("", OECD_SHARES_NAMED))
     named: dict[str, list[str]] = {}
     for key, words in found:
         named.setdefault(key, []).append(words)

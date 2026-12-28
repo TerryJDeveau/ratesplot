@@ -2054,9 +2054,9 @@ def metals_get(
     return response
 
 
-def oecd_get(key: str, *, timeout: int = HTTP_TIMEOUT_SECONDS) -> requests.Response:
-    """GET one key of the OECD's revenue table (``revenue_sources``, batch 58.1) as CSV, asked once more and cached as the others are; the bake alone asks it."""
-    response = _session_get(OECD_SESSION, "oecd", OECD_REVENUE_URL.format(key=key), {"format": "csvfile"}, timeout=timeout)
+def oecd_get(key: str, *, timeout: int = HTTP_TIMEOUT_SECONDS, url: str = OECD_REVENUE_URL) -> requests.Response:
+    """GET one key of the OECD's revenue table (``revenue_sources``, batch 58.1), or of its share prices (``OECD_SHARES_URL``, batch 57), as CSV, asked once more and cached as the others are; the bake alone asks it."""
+    response = _session_get(OECD_SESSION, "oecd", url.format(key=key), {"format": "csvfile"}, timeout=timeout)
     assert response is not None  # only missing_ok returns None
     return response
 

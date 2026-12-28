@@ -81,6 +81,7 @@ from .cdn_data import (
     fetch_cdn_population,
     fetch_cdn_yields,
 )
+from . import equities
 from .commodities import DAILY_FROM, GAS_MONTHS_FROM, HENRY_HUB_FROM, MMBTU_PER_MCF, OLD_WTI_SERIES, WTI_SPOT_FROM, left_out, wellhead_words
 from .config import (
     AU,
@@ -157,8 +158,18 @@ from .config import (
     DE,
     DK,
     METAL_CODES,
-    COMMODITY_KEYS,
     COMMODITY_NAMES,
+    COMPARE_COLOURS,
+    FX_REBASED_EACH,
+    Nation,
+    unit_words,
+    SHARES_AXIS_LABEL,
+    SHARES_AXIS_LABEL_IN,
+    SHARES_LABEL,
+    SHARES_METADATA,
+    SHARES_REAL_LABEL,
+    SHARES_STYLE,
+    SHARES_TITLE,
     COMMODITY_SHORT_NAMES,
     COMMODITY_UNITS,
     NO,
@@ -263,7 +274,7 @@ from .rates import (
     us_rate_series,
     warn_none_drawn,
 )
-from .real_fx import adjusted_for_inflation
+from .real_fx import adjusted_by_own_prices, adjusted_for_inflation
 from .refresh import Ended as RefreshEnded
 from .refresh import Ticker, forget_old_downloads
 from .refresh import attach as attach_refresh
@@ -1109,7 +1120,7 @@ def draw_country(
     (``build_figure``), so the window and the GUI draw identical charts.
     """
     quote_time = yields.attrs.get(QUOTE_TIME_ATTR)  # --cur: when the day's quotes were taken, if any
-    commodity = metadata.key in COMMODITY_KEYS  # gold's or silver's chart (54.14): its price alone
+    priced = nation_by_key(metadata.key).priced  # a commodity's chart (54.14) or a share-price index's (batch 57): its price alone
     projected = macro.attrs.get(PROJECTION_ATTR, {})  # --projections: {column: date its data end}
     # A chart in the master currency (batch 30): its amounts written with the
     # master's symbol, on the axis, the end labels and the hover read-out;
@@ -1233,7 +1244,7 @@ def draw_country(
             amount=format_population,
         )
         if extra_line is not None:
-            limits = (config.macro_bottom, config.macro_top) if commodity else (None, None)  # its own Bottom and Top (54.14)
+            limits = (config.macro_bottom, config.macro_top) if priced else (None, None)  # its own Bottom and Top (54.14)
             axis = shared if shared is not None else ExtraAxis(ax_extra, extra.axis_label, extra.tick_format, limits=limits)
             if extra.axis_group is not None:
                 group_axes[extra.axis_group] = axis
@@ -1371,14 +1382,17 @@ def draw_country(
     short_title = metadata.title_for(**title_parts, short=True)
     if changed is not None and changed.any:
         title, short_title = (ttm_title(each, in_percent=changed.in_percent, in_points=changed.in_points) for each in (title, short_title))
-    if commodity:
-        title = short_title = commodity_title(metadata, [drawn.curve.currency for drawn in drawn_extras],
-                                          next((drawn.curve.price_base for drawn in drawn_extras), None),
-                                          wellhead_words(config.start, config.end) if metadata.key == HHG.key else "")
+    if priced:
+        currencies = [drawn.curve.currency for drawn in drawn_extras]
+        if nation_by_key(metadata.key).shares_of:
+            title = short_title = shares_title(metadata, currencies, config.fx_adjusted)
+        else:
+            title = short_title = commodity_title(metadata, currencies, next((drawn.curve.price_base for drawn in drawn_extras), None),
+                                                  wellhead_words(config.start, config.end) if metadata.key == HHG.key else "")
         if changed is not None and changed.any:
             title = short_title = ttm_title(title, in_percent=changed.in_percent, in_points=changed.in_points)
         mark_dates_only(ax_yield.figure)  # a zoom moves the dates alone
-    if quote_time is not None and (yield_lines or commodity):
+    if quote_time is not None and (yield_lines or priced):
         # The hover read-out gives a quote's time on its day, as the subtitle does.
         mark_quote_time(ax_yield.figure, quote_time, nation_by_key(metadata.key).market_timezone)
     finish_legend_and_title(
@@ -1388,7 +1402,7 @@ def draw_country(
         config,
         drawn_date_span((ax_yield, ax_macro) + tuple(axis.axes for axis in extra_axes)),
         end_labels,
-        quote_time if yield_lines or commodity else None,
+        quote_time if yield_lines or priced else None,
         rate_labels,
         nation_by_key(metadata.key).market_timezone,
         short_title,
@@ -1982,13 +1996,26 @@ def _extra_curves(
     return tuple(curve for curve in (index, count) if curve is not None) + _fx_curves(key, config)
 
 
+def _listed(names: Sequence[str]) -> str:
+    """"CAD", "CAD & USD", "CAD, USD & Silver"."""
+    return names[0] if len(names) == 1 else f"{', '.join(names[:-1])} & {names[-1]}"
+
+
+def shares_title(metadata: CountryMetadata, currencies: Sequence[str], adjusted: bool) -> str:
+    """A share-price index's chart's title (batch 57): "Canadian Share Price Index in CAD & USD"; adjusted for inflation "Inflation Adjusted Canadian Share Price Index in CAD & USD"."""
+    name = f"{metadata.title_nation} {SHARES_TITLE}"
+    if not currencies:
+        return f"{name}: no figure in the window"
+    return f"{'Inflation Adjusted ' if adjusted else ''}{name} in {_listed([COMMODITY_SHORT_NAMES.get(currency, currency) for currency in currencies])}"
+
+
 def commodity_title(metadata: CountryMetadata, currencies: Sequence[str], price_base: pd.Timestamp | None = None, wellhead: str = "") -> str:
     """A commodity's chart's title (54.14): "Gold Price per Troy Ounce in CAD, USD & Silver"; adjusted for inflation (54.54) "Inflation Adjusted Gold Price per Troy Ounce in CAD & USD at 2026-11 Prices"; the Henry Hub's (56.5) with ``wellhead``, ``commodities.wellhead_words``, in brackets after it."""
     name = metadata.title_nation
     if not currencies:
         return f"{name}: no price in the window"
     names = [COMMODITY_SHORT_NAMES.get(currency, currency) for currency in currencies]
-    title = f"{name} Price per {COMMODITY_UNITS[nation_by_key(metadata.key).currency].one} in {names[0] if len(names) == 1 else f'{chr(44).join(names[:-1])} & {names[-1]}'.replace(',', ', ')}"
+    title = f"{name} Price per {COMMODITY_UNITS[nation_by_key(metadata.key).currency].one} in {_listed(names)}"
     title = title if price_base is None else FX_REAL_TITLE.format(title=title, month=f"{price_base:%Y-%m}")
     return f"{title} ({wellhead})" if wellhead else title
 
@@ -2133,6 +2160,81 @@ def prepare_commodity(config: PlotConfig, *, key: str) -> tuple[pd.DataFrame, pd
     macro = pd.DataFrame({DATE_COLUMN: pd.DatetimeIndex([])})
     macro.attrs[EXTRA_CURVES_ATTR] = curves
     return yields, macro, []
+
+
+def share_curves(wanted: Sequence[tuple[Nation, str]], config: PlotConfig, *, adjusted: bool, by_nation: bool) -> list[tuple[Nation, ExtraCurve]]:
+    """The curves of share-price indexes, each (``config.EQUITIES``) in a currency (batch 57): every one at 100 on its first date in the window, all on one axis.
+
+    An index has no unit and its base year is the OECD's choice, so what a line shows is how many times over the
+    price of the shares has changed since the chart begins, for a holder counting in that currency
+    (``equities.in_currency``). The axis names the date where every line's is the same, else "First Date".
+    ``adjusted``: over that currency's consumer prices first, and so named; the month whose prices they are goes
+    unsaid, a line at 100 on its first date being the same at any. ``by_nation``: each in its nation's colour (the
+    comparison, or a chart's one line), else its currency's. The log says what an index leaves out.
+    """
+    converted = {code for index, currency in wanted if currency != index.currency for code in (currency, index.currency)}
+    if converted:
+        fred_ahead_for(tuple(converted))  # FRED's rates asked together, then read in turn
+    values: dict[tuple[str, str], tuple[str, pd.Series]] = {}
+    for index in dict.fromkeys(index for index, _currency in wanted):
+        omitted = equities.left_out(index.shares_of, config.start, config.end) if config.start is not None else ""
+        if omitted:
+            print(f"  Note: {index.name}: the OECD's figures {omitted}, are left out.")
+    for index, currency in wanted:
+        series = equities.in_currency(index.shares_of, currency, config.end)
+        if series.empty:
+            print(f"  Warning: no figure of {index.name} in {currency} by the End; it is not drawn.")
+            continue
+        values[index.key, currency] = currency, series
+    real: frozenset = frozenset()
+    drawn = {key: series for key, (_currency, series) in values.items()}
+    if adjusted:
+        drawn, real = adjusted_by_own_prices(values, config.end)
+    drawn = {key: series for key, series in drawn.items() if not series.empty}
+    firsts = {key: _first_in_window(series, config) or series.index[0] for key, series in drawn.items()}
+    base = f"{next(iter(firsts.values())):%Y-%m-%d}" if len(set(firsts.values())) == 1 else FX_REBASED_EACH
+    units = {currency for _key, currency in drawn}
+    foreign = len(units) == 1 and any(index.currency not in units for index, _currency in wanted)
+    axis_label = SHARES_AXIS_LABEL_IN.format(unit=currency_words(next(iter(units))), base=base) if foreign else SHARES_AXIS_LABEL.format(base=base)
+    if real:
+        axis_label = f"Inf. Adj. {axis_label}"
+    curves = []
+    for index, currency in wanted:
+        key = index.key, currency
+        if key not in drawn:
+            continue
+        label = SHARES_LABEL.format(name=index.name, unit=unit_words(currency))
+        label = SHARES_REAL_LABEL.format(label=label) if key in real else label
+        warn_series_coverage(config.start, {label: drawn[key].index[0]})
+        colour = COMPARE_COLOURS[index.shares_of] if by_nation or len(drawn) == 1 else FX_COLOURS[currency]
+        curves.append((index, ExtraCurve(
+            drawn[key] / float(drawn[key].loc[firsts[key]]) * 100.0,
+            label=label,
+            title=SHARES_TITLE,
+            axis_label=axis_label,
+            style=SHARES_STYLE | {"color": colour},
+            value_format=format_index,
+            tick_format=format_index_tick,
+            export_axis=f"{FX_AXIS_PREFIX}index, {firsts[key]:%Y-%m-%d} = 100",
+            kind="shares",
+            axis_group="shares",
+            currency=currency,
+            held_across_month=True,
+        )))
+    return curves
+
+
+def prepare_shares(config: PlotConfig, *, key: str) -> tuple[pd.DataFrame, pd.DataFrame, list[RateCurve]]:
+    """A share-price index's chart's inputs (batch 57): the index in its own currency and in each other ticked, or in the master's alone, and nothing else."""
+    _require_start(config)
+    index = nation_by_key(key)
+    print(f"--- {index.name}")
+    _code, currencies = config.fx_reference(key)
+    with chart_ending(config.end):
+        curves = share_curves([(index, currency) for currency in currencies], config, adjusted=config.fx_adjusted, by_nation=False)
+    macro = pd.DataFrame({DATE_COLUMN: pd.DatetimeIndex([])})
+    macro.attrs[EXTRA_CURVES_ATTR] = tuple(curve for _index, curve in curves)
+    return pd.DataFrame(), macro, []
 
 
 def add_commodity_yield_lines(ax: Axes, yields: pd.DataFrame, config: PlotConfig) -> list[Line2D]:
@@ -2940,6 +3042,8 @@ COUNTRIES: tuple[Country, ...] = (
     *(Country(each.key, f"show_{each.key}", each, partial(prepare_commodity, key=each.key), add_commodity_yield_lines) for each in (XPT, XPD)),
     # The energy prices (56.2) and the monthly ones, as the two are.
     *(Country(each.key, f"show_{each.key}", each, partial(prepare_commodity, key=each.key), add_commodity_yield_lines) for each in (CPR, WTI, BRT, GSL, DSL, HHG, EUG, LNG, WHT, RIC, SOY, MAZ)),
+    # The nations' share-price indexes (batch 57), the same way.
+    *(Country(key, f"show_{key}", metadata, partial(prepare_shares, key=key), add_commodity_yield_lines) for key, metadata in SHARES_METADATA.items()),
 )
 
 
@@ -3331,7 +3435,7 @@ def limits_in_chart_currency(config: PlotConfig, key: str) -> PlotConfig:
     the same currency). ``config`` is the nation's own (``for_nation``).
     """
     nation = nation_by_key(key)
-    if nation.commodity:  # a price in several currencies: its limits are its axis's numbers (54.14)
+    if nation.priced:  # a price in several currencies: its limits are its axis's numbers (54.14)
         return config
     master = config.master_conversion
     target = nation.currency if master is None else master.currency

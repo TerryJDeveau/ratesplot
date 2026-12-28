@@ -301,6 +301,8 @@ IMF_SDMX_URL = "https://api.imf.org/external/sdmx/2.1/data/{flow}/{key}"
 # The OECD's SDMX service (no key; 60 requests an hour): the revenue table of its annual government accounts (Table 12), a key
 # of its dimensions, answered as CSV (``revenue_sources``).
 OECD_REVENUE_URL = "https://sdmx.oecd.org/public/rest/data/OECD.SDD.NAD,DSD_NASEC10@DF_TABLE12_REV,/{key}"
+# The OECD's share-price indexes (batch 57), every area's by the month in one answer (its financial market table, 2015 = 100).
+OECD_SHARES_URL = "https://sdmx.oecd.org/public/rest/data/OECD.SDD.STES,DSD_STES@DF_FINMARK,4.0/{key}"
 IMF_QGFS_FLOW = "IMF.STA,QGFS,12.0.0"
 # The Banco de Portugal's BPstat data service (no key; Terry's decisions 179 and 183, 2026-11-23): one dataset of a
 # domain, a series chosen by ``series_ids``, from ``obs_since`` (an ISO day); its answer JSON-stat 2.0
@@ -1287,6 +1289,7 @@ DEFAULT_PAYMENTS_ITEMS = ("current",)
 COMPARE_KEY = "compare"
 COMPARE_TAB_TITLE = "Compare"
 REAL_FX_MEASURE = "rfx"  # the exchange rates adjusted for inflation, compared (54.54)
+REAL_SHARES_MEASURE = "rshares"  # the share prices adjusted for inflation, compared (batch 57)
 COMPARE_OTHER_MEASURES = {
     "policy": ("rate", "Policy Rates"),
     # Batch 47.4 (Terry's item 5 of 2026-11-17, decision 154): each nation's
@@ -1316,6 +1319,10 @@ COMPARE_OTHER_MEASURES = {
     "fx": ("fx", "Exchange Rates"),
     # 54.54: the same, each adjusted for the consumer prices of both its currencies (``real_fx``); "r" as in r10.
     REAL_FX_MEASURE: ("fx", "Inflation Adjusted Exchange Rates"),
+    # Batch 57: the share-price index of each nation ticked and of each index ticked in the block Equities, each at 100 on its first
+    # date in the window, on a log axis ("shares", ``compare._draw_shares``), and the same adjusted for consumer prices.
+    "shares": ("shares", "Share Prices"),
+    REAL_SHARES_MEASURE: ("shares", "Inflation Adjusted Share Prices"),
     # Batch 47.4: the balance of payments as each nation's balance, money in
     # less money out over the trailing year, the pair --payments draws
     # ("balance": an amount that changes sign, on a linear axis with 0 marked).
@@ -1493,7 +1500,7 @@ def compare_spread(measure: str) -> tuple[str, str] | None:
 
 
 def compare_kind(measure: str) -> str:
-    """The kind of curve a comparison measure is (``COMPARE_OTHER_MEASURES``): "yield", "spread", "rate", "amount", "count", "index", "balance", "gap" or "fx"."""
+    """The kind of curve a comparison measure is (``COMPARE_OTHER_MEASURES``): "yield", "spread", "rate", "amount", "count", "index", "balance", "gap", "fx" or "shares"."""
     if compare_spread(measure) is not None:
         return "spread"
     return "yield" if measure in YIELD_TERMS else COMPARE_OTHER_MEASURES[measure][0]
@@ -1739,6 +1746,8 @@ SERIES_KINDS = {
     # An exchange rate (--fx, batch 14.2): a day's rate, or before FRED's daily rates a month's or a year's
     # average, each held to the next.
     "fx": SeriesKind(MARKET, held=True),
+    # A nation's share prices (batch 57): an index's average over a month.
+    "shares": SeriesKind(MARKET, "month"),
 }
 
 
@@ -1896,6 +1905,13 @@ FX_REAL_AXIS_LABEL_EACH = "Inf. Adj. Units of Each Currency per {reference} at {
 FX_REAL_AXIS_LABEL_REBASED = f"Inf. Adj. {FX_AXIS_LABEL_REBASED}"
 FX_REAL_LABEL = "{rate} at {month} prices"
 FX_REAL_LABEL_REBASED = "{rate}, inf. adj."
+# The share-price indexes (batch 57), each line at 100 on its first date drawn (``FX_REBASED_EACH`` where the lines' differ).
+SHARES_STYLE = {"linewidth": 1.5} | SERIES_KINDS["shares"].drawstyle
+SHARES_TITLE = "Share Price Index"
+SHARES_LABEL = "{name} in {unit}"  # "Canadian shares in CAD", "Canadian shares in oz Gold"
+SHARES_REAL_LABEL = "{label}, inf. adj."
+SHARES_AXIS_LABEL = "Share Prices ({base} = 100, Log Scale)"
+SHARES_AXIS_LABEL_IN = "Share Prices in {unit} ({base} = 100, Log Scale)"
 # --mortgages (ratesplot.rates): the terms, as written on the command line ->
 # the countries that have them and the yield term whose colour they take (None:
 # no yield of that term, so a colour of their own, MORTGAGE_OWN_COLORS). In
@@ -2222,6 +2238,16 @@ class Nation:
     # chart holds the exchange rates alone, the price of a unit of it (``COMMODITY_UNITS``), with --fx or without. The energy
     # prices since 56.2, as the two are.
     commodity: bool = False
+    # A nation's share-price index (batch 57, 12.0; Terry, 2026-12-26: "a third parallel block ... much like the ‘Commodities’
+    # block, but for ‘Equities’"): the key of the nation it is of ("cdn"; the euro area's stands under the European Union's), ""
+    # for what is none. No nation either, with a box, a tab and a chart of its price alone, but no currency: ``currency`` is the
+    # one it is quoted in, and nothing is priced in it (Terry: a company would be a currency by its market value, not by a price).
+    shares_of: str = ""
+
+    @property
+    def priced(self) -> bool:
+        """True for a commodity and a share-price index: no nation, its chart its price alone."""
+        return self.commodity or bool(self.shares_of)
 
     @property
     def currency_symbol(self) -> str:
@@ -2810,11 +2836,28 @@ NATIONS: tuple[Nation, ...] = (
     Nation("soy", "Soybeans", ("soy", "soybeans"), (), "soybeans", shown_by_default=False, currency="SOY", overnight_rate="none", commodity=True),
     Nation("maz", "Maize", ("maz", "corn", "maize"), (), "maize", shown_by_default=False, currency="MAZ", overnight_rate="none", commodity=True),
 )
-# The commodities (56.1, the block of their own), their keys ("xau"), and the
+
+
+def _share_index(nation: Nation) -> Nation:
+    """The share-price index of ``nation`` (batch 57): "Canadian shares", its code "eqca"; the European Union's place holds the euro area's, whose index it is."""
+    code, name = ("ea", "Euro area") if nation.key == "eu" else (nation.codes[0], nation.adjective)
+    return Nation(
+        f"eq{code}", f"{name} shares", (f"eq{code}",), (), f"{name} shares",
+        shown_by_default=False, market_timezone=nation.market_timezone, currency=nation.currency, overnight_rate="none", shares_of=nation.key)
+
+
+# The nations' share-price indexes after them all (batch 57), in the nations' order.
+NATIONS += tuple(_share_index(nation) for nation in NATIONS if not nation.commodity)
+# The commodities (56.1, the block of their own), their keys ("xau"), the
+# share-price indexes (batch 57), both together, and the
 # nations proper: every one but these.
 COMMODITIES = tuple(nation for nation in NATIONS if nation.commodity)
 COMMODITY_KEYS = tuple(nation.key for nation in COMMODITIES)
-TRUE_NATIONS = tuple(nation for nation in NATIONS if not nation.commodity)
+EQUITIES = tuple(nation for nation in NATIONS if nation.shares_of)
+EQUITY_KEYS = tuple(nation.key for nation in EQUITIES)
+PRICED = COMMODITIES + EQUITIES
+PRICED_KEYS = COMMODITY_KEYS + EQUITY_KEYS
+TRUE_NATIONS = tuple(nation for nation in NATIONS if not nation.priced)
 
 
 def nation_by_code(code: str, *, prefix: bool = False) -> Nation | None:
@@ -4179,6 +4222,19 @@ XPD = _commodity_metadata("xpd", "XPD")
 CPR, WTI, BRT, GSL, DSL, HHG, EUG, LNG, WHT, RIC, SOY, MAZ = (_commodity_metadata(code.lower(), code) for code in COMMODITY_CODES if code not in METAL_CODES)
 
 
+def _shares_metadata(nation: Nation) -> CountryMetadata:
+    """A share-price index's words (batch 57): "Canadian", "CDN" in a title; its chart draws no amount."""
+    own = next(each for each in (CDN, US, UK, DE, FR, PT, IT, ES, NL, JP, AU, FI, IE, DK, NO, KR, IN, CN, MX, ZA, BR, CH, SE, NZ, IS, PL, CZ, HU, RO, EU) if each.key == nation.shares_of)
+    euro_area = nation.shares_of == EU.key
+    return CountryMetadata(
+        key=nation.key, country_name=nation.name, currency_prefix=CURRENCY_SYMBOLS[nation.currency], yield_title="", debt_column="", debt_label="",
+        debt_title="", interest_column="", interest_label="", title_nation="Euro Area" if euro_area else own.title_nation, title_short="EA" if euro_area else own.title_short,
+    )
+
+
+SHARES_METADATA = {nation.key: _shares_metadata(nation) for nation in EQUITIES}
+
+
 def macro_column_kind(column: str) -> SeriesKind:
     """The kind (``SERIES_KINDS``, batch 42.1) of the series a right-axis column holds, for any nation; a column untagged is an error.
 
@@ -4441,6 +4497,37 @@ class PlotConfig:
     show_maz: bool = False
     show_eug: bool = False
     show_lng: bool = False
+    # The share-price indexes' charts (batch 57), in the nations' order: only when asked for (--equities:ca,us).
+    show_eqca: bool = False
+    show_equs: bool = False
+    show_eqgb: bool = False
+    show_eqde: bool = False
+    show_eqfr: bool = False
+    show_eqpt: bool = False
+    show_eqit: bool = False
+    show_eqes: bool = False
+    show_eqnl: bool = False
+    show_eqjp: bool = False
+    show_eqau: bool = False
+    show_eqfi: bool = False
+    show_eqie: bool = False
+    show_eqdk: bool = False
+    show_eqno: bool = False
+    show_eqkr: bool = False
+    show_eqin: bool = False
+    show_eqcn: bool = False
+    show_eqmx: bool = False
+    show_eqza: bool = False
+    show_eqbr: bool = False
+    show_eqch: bool = False
+    show_eqse: bool = False
+    show_eqnz: bool = False
+    show_eqis: bool = False
+    show_eqpl: bool = False
+    show_eqcz: bool = False
+    show_eqhu: bool = False
+    show_eqro: bool = False
+    show_eqea: bool = False
     # --treat-as-currency (56.1): a commodity ticked stands among the currencies ticked, on another commodity's chart
     # (``fx_currencies``) and among the exchange rates compared (``currencies_compared``). Its own chart, a base of gold
     # (--base:gold) and a master of it (--master:XAU) are the same with it off. Off by default since 11.3 (Terry, 2026-12-28:
@@ -4577,8 +4664,8 @@ class PlotConfig:
         for field_name, value in nation.own_defaults if nation is not None else ():
             if field_name not in own and getattr(self, field_name) == _LIST_DEFAULTS[field_name]:
                 own[field_name] = value
-        if nation is not None and nation.commodity:
-            # A commodity's chart (54.14; Terry, 2026-12-18: "The Gold and Silver tabs will only show the exchange rates
+        if nation is not None and nation.priced:
+            # A commodity's chart, or a share-price index's (54.14; Terry, 2026-12-18: "The Gold and Silver tabs will only show the exchange rates
             # curves, even if other curves show on the other tabs"); a limit given for every chart is an amount's.
             own = _COMMODITY_CURVES | dict.fromkeys(_LIMIT_FIELDS) | own
         return replace(self, **own) if own else self
@@ -4594,13 +4681,13 @@ class PlotConfig:
 
     @property
     def as_currencies(self) -> list[Nation]:
-        """The nations drawn whose currencies are gathered where the ticked currencies are, in their order: the commodities among them under --treat-as-currency alone (56.1)."""
-        return [nation for nation in self.nations_drawn if self.commodities_as_currencies or not nation.commodity]
+        """The nations drawn whose currencies are gathered where the ticked currencies are, in their order: the commodities among them under --treat-as-currency alone (56.1); a share-price index never (batch 57)."""
+        return [nation for nation in self.nations_drawn if not nation.priced or (nation.commodity and self.commodities_as_currencies)]
 
     @property
     def draws_rates(self) -> bool:
         """True when a chart of a nation's or a commodity's holds exchange rates: under --fx, or with a commodity's drawn, whose price is one in each currency (56.1)."""
-        return self.fx or any(nation.commodity for nation in self.nations_drawn)
+        return self.fx or any(nation.priced for nation in self.nations_drawn)
 
     @property
     def as_currency_brings_nothing(self) -> str | None:
@@ -4614,13 +4701,13 @@ class PlotConfig:
         if not commodities:
             return "no commodity is ticked"
         with_them, without = (replace(self, commodities_as_currencies=counted) for counted in (True, False))
-        if any(with_them.fx_reference(nation.key) != without.fx_reference(nation.key) for nation in commodities):
+        if any(with_them.fx_reference(nation.key) != without.fx_reference(nation.key) for nation in self.nations_drawn if nation.priced):
             return None
         if self.compares_rates:
             reference = nation_by_key(self.base_nation).currency if self.base_nation is not None else with_them.master_in_effect
             if any(nation.currency != reference for nation in commodities):
                 return None
-        return "it acts on another commodity's chart and on the exchange rates compared, and no commodity's curve would go on either"
+        return "it acts on the charts of another commodity and of a share index and on the exchange rates compared, and no commodity's curve would go on any"
 
     @property
     def compares_rates(self) -> bool:
@@ -4757,7 +4844,7 @@ class PlotConfig:
             shares = self.shares_of_total and self.compared_total_refusal is None
             based = nation_by_key(self.base_nation).currency if self.base_nation is not None else None
             currency = self.master_in_effect or based or COMPARE_DEFAULT_CURRENCY
-            if measured and not shares and {nation.currency for nation in shown if not nation.commodity} | ({based} if based else set()) != {currency}:
+            if measured and not shares and {nation.currency for nation in shown if not nation.priced} | ({based} if based else set()) != {currency}:
                 return None
         return "no amount drawn is converted to another currency"
 
@@ -4786,6 +4873,8 @@ class PlotConfig:
             if self.master_currency in {nation.currency for nation in self.nations_drawn}:  # gold's own, though it is no curve (56.1)
                 currencies.add(self.master_currency)
             return self.base_nation is None and len(currencies) > 1
+        if kind == "shares":  # each index in its own currency, or all in the master's (batch 57)
+            return self.base_nation is None and len({nation.currency for nation in self.nations_drawn if not nation.commodity}) > 1
         if kind not in ("amount", "balance") or self.compare_units.in_percent(measure):
             return False
         # Asked for as shares that do not add up, the measure itself is drawn (54.3).
@@ -4813,7 +4902,7 @@ class PlotConfig:
         kind = compare_kind(measure)
         if self.ttm_change:
             return "the comparison's TTM changes"
-        if kind == "fx":
+        if kind in ("fx", "shares"):
             return None
         if kind not in ("amount", "count", "index"):
             return "the measure compared"
@@ -4862,7 +4951,7 @@ class PlotConfig:
         as the yields it is taken from do (plotting).
         """
         nation = nation_by_key(key)
-        if nation is not None and nation.commodity:
+        if nation is not None and nation.priced:
             # Its price of the moment (54.14, ``metals``), on its own chart and among the exchange rates compared (54.38).
             # The four metals' alone: the feed quotes the energy's futures, not the spot price drawn (56.2).
             return (METAL_PRICE,) if nation.currency in METAL_CODES and nation in self.nations_drawn else ()
@@ -5012,6 +5101,8 @@ class PlotConfig:
         the others by four decades.
         """
         nation = nation_by_key(key)
+        if nation.shares_of:  # a share-price index (batch 57): its own currency, then each other ticked
+            return tuple(dict.fromkeys((nation.currency, *(other.currency for other in self.as_currencies))))
         if not (self.fx or nation.commodity):
             return ()
         others = tuple(dict.fromkeys(
@@ -5034,6 +5125,8 @@ class PlotConfig:
         """
         own = nation_by_key(key).currency
         master = self.master_in_effect
+        if nation_by_key(key).shares_of:  # the index itself, in the master's currency alone or in each (batch 57)
+            return key.upper(), self.fx_currencies(key) if master is None else (master,)
         if nation_by_key(key).commodity and master is not None and master != own:
             return own, (master,)
         if self.fx and master is not None and master != own:

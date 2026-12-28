@@ -32,7 +32,7 @@ each month's middle too, so that its line follows the prices.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Hashable, Mapping
 from dataclasses import dataclass
 from functools import partial
 
@@ -86,6 +86,25 @@ def adjusted_for_inflation(rates: Mapping[str, pd.Series], reference: str, end: 
     if month is not None:
         print(f"  Exchange rates adjusted for inflation, at {month:%Y-%m} prices" + (f"; the last published held for {', '.join(earlier)}" if earlier else "") + ".")
     return RealRates(values, frozenset(adjusted), month)
+
+
+def adjusted_by_own_prices(values: Mapping[Hashable, tuple[str, pd.Series]], end: pd.Timestamp) -> tuple[dict[Hashable, pd.Series], frozenset[Hashable]]:
+    """Return prices by date, each a currency's code and what something costs in it, over that currency's consumer prices (the share prices', batch 57), and which were adjusted.
+
+    Each against the prices of its last date, begun where the price index is. One priced in a commodity, which has
+    none, stays as it is; one whose currency's cannot be read is left out, with a warning, as an exchange rate is.
+    """
+    indexes = _price_indexes([currency for currency in dict.fromkeys(currency for currency, _series in values.values()) if currency not in COMMODITY_CODES], end)
+    done, adjusted = {}, []
+    for key, (currency, quoted) in values.items():
+        if currency in COMMODITY_CODES:
+            done[key] = quoted
+        elif currency not in indexes:
+            print(f"  Warning: no consumer prices for {currency}: the share prices in it cannot be adjusted for inflation; not drawn.")
+        else:
+            done[key] = real_rate(quoted.loc[quoted.index <= end], indexes[currency], None)
+            adjusted.append(key)
+    return done, frozenset(adjusted)
 
 
 def real_rate(quoted: pd.Series, own_prices: pd.Series | None, reference_prices: pd.Series | None) -> pd.Series:

@@ -27,6 +27,7 @@ from .config import COMPARE_KEY, COMPARE_TAB_TITLE, NATIONS, Nation, PlotConfig,
 from .console import tolerant_output
 from .options import (
     commodity_word,
+    equity_word,
     OPTIONS,
     Kind,
     Option,
@@ -137,6 +138,8 @@ def _refuse_nation_switch(token: str, word: str) -> None:
         if letters in nation.codes or spells(switch, word):
             if nation.commodity:
                 raise ValueError(f"{token}: {nation.name} is chosen with --commodities:{commodity_word(nation)}")
+            if nation.shares_of:
+                raise ValueError(f"{token}: {nation.name} is chosen with --equities:{equity_word(nation)}")
             raise ValueError(
                 f"{token}: {nation.name} is chosen with --nations:{nation.codes[0]} "
                 f"(with others: --nations:ca,us,{nation.codes[0]})"
@@ -209,7 +212,7 @@ def sort_tokens(raw_tokens: list[str]) -> tuple[dict[str, str], dict[str, bool],
     are the tokens the table does not know (``--help``, or unrecognised), for
     argparse; ``misspelled`` holds a message for each token that spells an
     option in the wrong form (``match_token``), or a bad ``--nations:LIST``
-    or ``--commodities:LIST`` (56.1), each of which is recorded as the switches
+    or ``--commodities:LIST`` (56.1) or ``--equities:LIST`` (batch 57), each of which is recorded as the switches
     of those it names. The web page reads a chart's
     command line from its address with this, where exiting is not an option.
     """
@@ -227,7 +230,7 @@ def sort_tokens(raw_tokens: list[str]) -> tuple[dict[str, str], dict[str, bool],
         if prefixed:
             nation, option, value = prefixed
             payloads[nation_choice(nation, option)] = value
-        elif matched is not None and matched[0].name in ("nations", "commodities"):
+        elif matched is not None and matched[0].name in ("nations", "commodities", "equities"):
             # As if each nation's switch were given (--nations:ca,us is -c -u).
             try:
                 flags.update({switch_of(nation_by_key(key)): True for key in matched[0].parse(str(matched[1]))})

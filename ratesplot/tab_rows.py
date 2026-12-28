@@ -15,7 +15,7 @@ from collections.abc import Iterable, Mapping
 from tkinter import font as tkfont
 from tkinter import ttk
 
-from .config import COMMODITY_KEYS, COMPARE_KEY
+from .config import COMMODITY_KEYS, COMPARE_KEY, PRICED_KEYS
 from .frontend import SELECTED_EDGE, SELECTED_GROUND, SHARED_ROW_SHARE
 
 # The notebook's style, whose tabs take no room, and a drawn tab's.
@@ -46,7 +46,7 @@ def tab_rows(widths: Mapping[str, int], room: int) -> list[list[str]]:
     """The tabs shown, in rows within ``room`` pixels. ``widths``: each tab's, by its chart's key, in the charts' order.
 
     Terry's rule (2026-12-28): the nations fill the first row, then the next.
-    With no commodity shown that is all, the comparison's tab after the last
+    With no commodity and no share index (batch 57) shown that is all, the comparison's tab after the last
     nation's. With one, the row the nations end on is added up as it would be
     with every commodity's tab and the comparison's on it: at most half the
     room, and they go there; more, and they begin a row under it, filling as
@@ -54,10 +54,10 @@ def tab_rows(widths: Mapping[str, int], room: int) -> list[list[str]]:
     from, and they fill the first row, then the next. The comparison's tab is
     the last in every case.
     """
-    others = [key for key in widths if key in COMMODITY_KEYS or key == COMPARE_KEY]
+    others = [key for key in widths if key in PRICED_KEYS or key == COMPARE_KEY]
     nations = [key for key in widths if key not in others]
     rows = _filled(nations, widths, room)
-    if nations and any(key in COMMODITY_KEYS for key in others) and sum(widths[key] for key in (*rows[-1], *others)) > room * SHARED_ROW_SHARE:
+    if nations and any(key in PRICED_KEYS for key in others) and sum(widths[key] for key in (*rows[-1], *others)) > room * SHARED_ROW_SHARE:
         return rows + _filled(others, widths, room)
     return _filled([*nations, *others], widths, room)
 
