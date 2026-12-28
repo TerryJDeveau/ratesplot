@@ -193,3 +193,23 @@ Top and Bottom are the numbers of its price's axis, each currency's price of a t
 ### Silver
 
 Top and Bottom are the numbers of its price's axis, each currency's price of a troy ounce, as `50`: `--xag:top:50` (or `--silver:top:50`). They take no currency, and "All" passes them by. Max and Min are greyed: the chart has no yields.
+
+### WTI
+
+Top and Bottom are the numbers of its price's axis, each currency's price of a barrel, as `150`: `--wti:top:150`. They take no currency, and "All" passes them by. Max and Min are greyed: the chart has no yields.
+
+### Brent
+
+Top and Bottom are the numbers of its price's axis, each currency's price of a barrel, as `150`: `--brt:top:150` (or `--brent:top:150`). They take no currency, and "All" passes them by. Max and Min are greyed: the chart has no yields.
+
+### NYH Gasoline
+
+Top and Bottom are the numbers of its price's axis, each currency's price of a U.S. gallon, as `5`: `--gsl:top:5` (or `--gasoline:top:5`). They take no currency, and "All" passes them by. Max and Min are greyed: the chart has no yields.
+
+### NYH Diesel
+
+Top and Bottom are the numbers of its price's axis, each currency's price of a U.S. gallon, as `6`: `--dsl:top:6` (or `--diesel:top:6`). They take no currency, and "All" passes them by. Max and Min are greyed: the chart has no yields.
+
+### Henry Hub Gas
+
+Top and Bottom are the numbers of its price's axis, each currency's price of a million Btu, as `15`: `--hhg:top:15` (or `--henryhub:top:15`). They take no currency, and "All" passes them by. Max and Min are greyed: the chart has no yields.

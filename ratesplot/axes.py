@@ -37,7 +37,7 @@ from .config import (
     CountryMetadata,
     PlotConfig,
     nation_by_key,
-    METAL_NAMES,
+    COMMODITY_WORDS,
     SYMBOLS_AFTER,
 )
 
@@ -45,29 +45,29 @@ from .config import (
 _CURRENCY_SCALES = ((1e12, "T"), (1e9, "B"), (1e6, "M"), (1e3, "K"), (1.0, ""))
 
 
-# Gold's and silver's names, where a text drawn on a chart names one.
-_METAL_WORDS = re.compile(rf"\b({'|'.join(METAL_NAMES.values())})\b")
+# A commodity's name, where a text drawn on a chart names one.
+_COMMODITY_NAMED = re.compile(rf"\b({COMMODITY_WORDS})\b")
 
 
 def in_italics(text: str, *, bold: bool = False) -> str:
-    """``text`` as a chart draws it: gold's and silver's names in italics (decision 243; Terry, 2026-12-22: "I also want them built that way in the app text labels"), the rest as it is.
+    """``text`` as a chart draws it: a commodity's name in italics (decision 243; Terry, 2026-12-22: "I also want them built that way in the app text labels"), the rest as it is.
 
     Every label is plain text in the program, in its log and in what it
     exports; a title, an axis label or a legend's entry passes here as it is
     drawn. matplotlib mixes styles within a text only through its mathtext,
     in which any other "$" is escaped. ``bold`` for a title.
     """
-    if not _METAL_WORDS.search(text):
+    if not _COMMODITY_NAMED.search(text):
         return text
     style = "mathbfit" if bold else "mathit"
-    return _METAL_WORDS.sub(lambda found: rf"$\{style}{{{found.group(1)}}}$", text.replace("$", r"\$"))
+    return _COMMODITY_NAMED.sub(lambda found: rf"$\{style}{{{found.group(1)}}}$".replace(" ", r"\ "), text.replace("$", r"\$"))
 
 
 def as_plain(text: str) -> str:
     """A text ``in_italics`` made, as it was: for what reads a chart's texts back (Export chart's title)."""
     if "$\\math" not in text:
         return text
-    return re.sub(r"\$\\math(?:it|bfit)\{(\w+)\}\$", r"\1", text).replace(r"\$", "$")
+    return re.sub(r"\$\\math(?:it|bfit)\{((?:\w|\\ )+)\}\$", lambda found: found.group(1).replace("\\ ", " "), text).replace(r"\$", "$")
 
 
 def format_currency(value: float, prefix: str = "$") -> str:

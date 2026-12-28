@@ -208,6 +208,9 @@ _STARTING_ASKED = {
     # Each metal's price since the bake (54.14), and the exchange rates of the three nations ticked at first.
     "xau": {"api.frankfurter.dev": 1, "fred.stlouisfed.org": 2, "www.bankofcanada.ca": 1},
     "xag": {"api.frankfurter.dev": 1, "fred.stlouisfed.org": 2, "www.bankofcanada.ca": 1},
+    # Each energy price's (56.2), asked of FRED together with the exchange rates (2026-12-28, the audit's cases ``wti`` and
+    # ``commodities``, cold, warm and restarted: each estimate within the aim).
+    **dict.fromkeys(("wti", "brt", "gsl", "dsl", "hhg"), {"fred.stlouisfed.org": 2, "www.bankofcanada.ca": 1}),
 }
 # The hosts whose starting count is one series the nations share: the ECB's main refinancing rate, the euro nations'
 # policy rate, asked by each of them and answered once, the others from its download (2026-12-22, the case ``all``:

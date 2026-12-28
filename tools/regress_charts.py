@@ -51,6 +51,14 @@ and MISSING, and a lost chart was not reported.) ``--drawn`` compares the charts
 OUTDIR already holds, drawing nothing::
 
     python tools/regress_charts.py out/after --compare out/before --drawn
+
+The cases are this tree's, whichever version draws them, so an earlier one
+(``--commit``, or ``--root`` with ``--as-earlier``) can be given an option or a
+value it has not. Its parser is asked first: a case it refuses is drawn by its
+own set's line for that case, and is a new case where its set has none; the
+line under the case says which (``earlier_line``). A case refused by the tree
+being checked ends the run, exit 2. (Until 2026-12-28 any refusal did: 11.2
+refused 11.3's oil, and what stood after it in the part was never compared.)
 """
 
 from __future__ import annotations
@@ -60,7 +68,9 @@ import collections
 import contextlib
 import hashlib
 import importlib
+import importlib.util
 import io
+import json
 import pickle
 import re
 import subprocess
@@ -71,6 +81,8 @@ from collections.abc import Callable
 from pathlib import Path
 
 import numpy as np
+import requests
+import urllib3
 from PIL import Image
 
 # This tool's own copy, imported before an exported tree's tools/ is put on
@@ -972,8 +984,10 @@ CASES: dict[str, list[str]] = {
     "cmp_gap_base": ["--na:ca,gb,de", "--com:gap", "--base:us", "-l", "-s:2000"],
     "cmp_gap_ttm": ["--no-label", "--na:us,gb,de", "--com:gap", "--ttm", "-s:2000"],
     # 56.1: the commodities named by --commodities, their charts without --fx, and counted as currencies or not, on the other's
-    # chart and among the exchange rates compared, one of them the base.
-    "commodities": ["--na:ca,us", "--comm:gold,silver", "-l", "-s:2000"],
+    # chart and among the exchange rates compared, one of them the base. Off by default since 11.3: --treat stands in every
+    # case drawn with them so counted, and commodities_default holds what is drawn without it.
+    "commodities_default": ["--na:ca,us,gb", "--comm:gold,silver,wti", "--com:fx", "-l", "-s:2010"],
+    "commodities": ["--na:ca,us", "--comm:gold,silver", "--treat", "-l", "-s:2000"],
     "commodities_debt": ["--na:us", "--comm:gold", "--debt", "--reg", "-l", "-s:1970"],
     "commodities_alone": ["--no-label", "--comm:gold,silver", "--no-treat", "-s:2015"],
     "commodities_no_treat": ["--na:ca,us", "--comm:gold,silver", "--fx", "--no-treat", "-l", "-s:2000"],
@@ -982,8 +996,8 @@ CASES: dict[str, list[str]] = {
     # 54.13 and 54.14 (10.0): gold and silver. Each metal's chart, today's years and from 1792; its own limits; as TTM
     # changes; alone, in U.S. dollars; as the master at the End's price and at each date's, one with the rates drawn in it;
     # as the base compared, as quoted and as TTM changes; among the currencies compared; and named without --fx, not drawn.
-    "metals": ["--na:ca,us,gb,xau,xag", "--fx", "-l", "-s:2000"],
-    "metals_old_reg": ["--na:us,xau,xag", "--fx", "--reg:8", "-l", "-s:1792", "--e:1975"],
+    "metals": ["--na:ca,us,gb,xau,xag", "--treat", "--fx", "-l", "-s:2000"],
+    "metals_old_reg": ["--na:us,xau,xag", "--treat", "--fx", "--reg:8", "-l", "-s:1792", "--e:1975"],
     "metals_limits": ["--no-label", "--na:us,de,xau", "--fx", "--xau:top:5000", "--xau:bottom:500", "-s:2015"],
     "metals_ttm": ["--na:ca,us,xau", "--fx", "--ttm", "-l", "-s:2005"],
     "metals_alone": ["--na:gold", "--fx", "-l", "-s:2020"],
@@ -991,7 +1005,7 @@ CASES: dict[str, list[str]] = {
     "metals_master_each_fx": ["--na:ca,us,xag", "--master:XAG", "--debt", "-p", "--fx", "--no-end-rates", "-l", "-s:1960"],
     "cmp_metals_base": ["--na:ca,us,gb,de", "--com:fx", "--base:gold", "-l", "-s:2005"],
     "cmp_metals_base_ttm": ["--na:ca,jp", "--com:fx", "--base:silver", "--ttm", "-l", "-s:2010"],
-    "cmp_metals": ["--na:ca,us,xau,xag", "--fx", "--com:fx", "--reg:8", "-l", "-s:2010"],
+    "cmp_metals": ["--na:ca,us,xau,xag", "--treat", "--fx", "--com:fx", "--reg:8", "-l", "-s:2010"],
     "cmp_metals_debt": ["--na:ca,us,xag", "--com:debt", "--master:silver", "-l", "-s:1990"],
     "metals_not_drawn": ["--na:ca,xau", "--debt", "--com:debt", "--base:silver", "-s:2010"],
     # 54.38 (10.1): gold and silver compared without the nations' own exchange rates: with the segments; against a
@@ -1001,9 +1015,9 @@ CASES: dict[str, list[str]] = {
     "cmp_fx_swings_typed": ["--no-label", "--na:us,jp", "--com:fx", "--base:jp", "--reg:0.3", "-s:2010"],
     # 54.44: a metal's tab with one line (a master currency), in the metal's colour.
     "metals_one_line": ["--na:ca,us,gb,xau,xag", "--master:USD", "--fx", "--reg", "-l", "-s:1950"],
-    "cmp_metals_no_fx": ["--na:ca,us,gb,de,jp,xau,xag", "--com:fx", "--reg", "-l", "-s:2025"],
-    "cmp_metals_no_fx_base": ["--na:ca,jp,xau", "--com:fx", "--base:jp", "-l", "-s:2015"],
-    "cmp_metals_no_fx_ratio": ["--na:us,xau,xag", "--com:fx", "--base:gold", "-l", "-s:2000"],
+    "cmp_metals_no_fx": ["--na:ca,us,gb,de,jp,xau,xag", "--treat", "--com:fx", "--reg", "-l", "-s:2025"],
+    "cmp_metals_no_fx_base": ["--na:ca,jp,xau", "--treat", "--com:fx", "--base:jp", "-l", "-s:2015"],
+    "cmp_metals_no_fx_ratio": ["--na:us,xau,xag", "--treat", "--com:fx", "--base:gold", "-l", "-s:2000"],
     # Batch 14.3, decision 260: South Korea, on readers of its own (kr_data), by its prefix --kr: and from --nations:kr:
     # the factory settings; everything from 1960 (GDP, central government's interest dotted to 2007, the debt from 1990);
     # its rates (the BIS's, the call rate of 1998); its amounts under each measure; its levels, yearly; its limits; its
@@ -1047,7 +1061,7 @@ CASES: dict[str, list[str]] = {
     "mult_gdp": ["--na:ca,us,gb,de,au,jp", "--com:gdp", "--base:ca", "-l", "-s:1950"],
     "mult_debt_each": ["--no-label", "--na:ca,us,gb,de,au,jp", "--com:debt", "--base:us", "-p", "--no-end-rates", "-s:1950"],
     "mult_not_gdp": ["--na:ca,gb,au,fr", "--com:gdp", "--base:ca", "-l", "-s:2005"],
-    "mult_metals": ["--na:ca,us,gb,xau,xag", "--fx", "--ttm", "-l", "-s:1974", "--e:1986"],
+    "mult_metals": ["--na:ca,us,gb,xau,xag", "--treat", "--fx", "--ttm", "-l", "-s:1974", "--e:1986"],
     "mult_cmp_silver": ["--na:ca,us,jp", "--com:fx", "--base:silver", "--ttm", "-l", "-s:1974", "--e:1986"],
     "mult_kr": ["--na:ca,us,jp,kr", "--debt", "--gdp", "--interest", "--fx", "--ttm", "-l", "-s:1993", "--e:2005"],
     "mult_kr_rates": ["--na:ca,us,jp,kr", "--debt", "--gdp", "--yield", "--policy", "--fx", "--ttm", "-l", "-s:1993", "--e:2005"],
@@ -1237,10 +1251,18 @@ CASES: dict[str, list[str]] = {
     "fx_real_amounts": ["--na:us,gb", "--debt", "--gdp", "--constant", "--fx:real", "-l", "-s:1990"],
     "fx_real_master": ["--na:ca,us,de", "--fx:real", "--master:USD", "-l", "-s:1955", "--e:2001"],
     "fx_real_ttm": ["--na:us,jp,in", "--fx:real", "--ttm", "-l", "-s:2005"],
-    "metals_real": ["--na:ca,us,xau,xag", "--fx:real", "-l", "-s:1920"],
+    "metals_real": ["--na:ca,us,xau,xag", "--treat", "--fx:real", "-l", "-s:1920"],
+    # 56.2: the EIA's energy prices: two oils in two currencies from before either begins; the products and gas, each alone in its currencies;
+    # all seven commodities in one another; a master of barrels at each date's rate, before the first; against Brent; adjusted, with segments.
+    "energy": ["--na:ca,us", "--comm:wti,brent", "-l", "-s:1985"],
+    "energy_products": ["--na:ca,us", "--comm:gasoline,diesel,henryhub", "-l", "-s:1996"],
+    "energy_all": ["--comm:gold,silver,wti,brent,gasoline,diesel,henryhub", "--treat", "-l", "-s:2005"],
+    "energy_master": ["--na:ca,us", "--comm:wti", "--master:wti", "--debt", "--no-end-rates", "-l", "-s:1980"],
+    "cmp_energy_base": ["--na:ca,us,jp", "--comm:wti,henryhub", "--treat", "--com:fx", "--base:brent", "-l", "-s:2000"],
+    "energy_real_reg": ["--na:us", "--comm:wti,henryhub", "--treat", "--fx:real", "--reg", "-l", "-s:1986"],
     "cmp_rfx": ["--na:ca,us,gb,de,jp,in,mx,za", "--com:rfx", "-l", "-s:1975"],
     "cmp_rfx_base_reg": ["--na:ca,us,gb,au,cn", "--com:rfx", "--base:jp", "--reg", "-l", "-s:1950"],
-    "cmp_rfx_gold": ["--na:ca,us,xag", "--com:rfx", "--base:gold", "-l", "-s:1970"],
+    "cmp_rfx_gold": ["--na:ca,us,xag", "--treat", "--com:rfx", "--base:gold", "-l", "-s:1970"],
     "cmp_rfx_ttm": ["--na:ca,us,de,kr,no,dk", "--com:rfx", "--ttm", "-l", "-s:2000"],
     # Batch 14.3: Brazil, on readers of its own (br_data), the last of the nations: the factory settings; everything from 1995,
     # and asked for from 1980; its two debts, the central bank's alone, each a share of GDP; its rates; its yields by the day, the
@@ -1654,13 +1676,41 @@ CASES: dict[str, list[str]] = {
 }
 
 
+# How long a request that met its server's error is left alone, by every process of the cache: the program's own rule
+# (``http.FAILURE_HELD_SECONDS``), which the cache below stands in place of. Without it (until 2026-12-28) each was tried
+# twice at every drawing, two seconds apart, its host kept from the other jobs meanwhile: with the BIS answering 503, one
+# window comparing its thirty nations' charts stood still for half an hour, and two of the page's drawings passed 420 s.
+FAILED_FOR_SECONDS = 600
+
+
+def _noted_failure(note: Path) -> requests.HTTPError | None:
+    """The server's error ``note`` holds, if it is of the last ten minutes, to be raised again; None if the request may be made."""
+    try:
+        if time.time() - note.stat().st_mtime >= FAILED_FOR_SECONDS:
+            return None
+        status, url, said = json.loads(note.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    response = requests.Response()
+    response.status_code, response.url = status, url
+    return requests.HTTPError(said, response=response)
+
+
+def _note_failure(note: Path, failure: Exception) -> None:
+    """Note a server's error (5xx) for the other processes; not one a check has made up, whose response never came off a connection."""
+    response = getattr(failure, "response", None)
+    if isinstance(failure, requests.HTTPError) and response is not None and response.status_code >= 500 and isinstance(response.raw, urllib3.HTTPResponse):
+        side_by_side.whole_file(note, json.dumps([response.status_code, response.url, str(failure)]).encode("utf-8"))
+
+
 def install_disk_cache(http_module, cache_dir: Path) -> bool:
     """Replace the program's in-memory download cache with one pickle per request in ``cache_dir``.
 
     Returns False (and changes nothing) for a tree older than the cache, which
     then downloads live on every run. Several harnesses, or the parts of one
     (``side_by_side``), may share ``cache_dir`` at the same time: a request
-    not in it is made by one of them, the others waiting for its answer.
+    not in it is made by one of them, the others waiting for its answer; one
+    that met a server's error is made again ten minutes later at the earliest.
     """
     if not hasattr(http_module, "_cached"):
         return False
@@ -1669,12 +1719,21 @@ def install_disk_cache(http_module, cache_dir: Path) -> bool:
 
     def disk_cached(key, download):
         path = cache_dir / (hashlib.sha1(repr(key).encode()).hexdigest() + ".pkl")
+        note = path.with_suffix(".failed")
         if path.exists():
             return pickle.loads(path.read_bytes())
+        if (failure := _noted_failure(note)) is not None:
+            raise failure
         with side_by_side.host_asked_alone(cache_dir, host_of(key)):
             if path.exists():  # another part's, while this one waited
                 return pickle.loads(path.read_bytes())
-            result = download()
+            if (failure := _noted_failure(note)) is not None:
+                raise failure
+            try:
+                result = download()
+            except Exception as failure:
+                _note_failure(note, failure)
+                raise
             side_by_side.whole_file(path, pickle.dumps(result))
             if key[0] == "fred":  # its API's 120 requests a minute, counted by each process alone (http.FRED_API_SPACING_SECONDS)
                 time.sleep(getattr(http_module, "FRED_API_SPACING_SECONDS", 0.0))
@@ -1696,6 +1755,47 @@ def export_commit(revision: str) -> Path:
         with tarfile.open(fileobj=io.BytesIO(archive)) as tar:
             tar.extractall(target, filter="data")
     return target
+
+
+def cases_of(tree: Path) -> dict[str, list[str]]:
+    """The cases of another tree's own copy of this tool; none if it has no copy."""
+    path = tree / "tools" / "regress_charts.py"
+    if not path.exists():
+        return {}
+    spec = importlib.util.spec_from_file_location("regress_charts_of_the_tree", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module.CASES
+
+
+def refusal(parse: Callable[[list[str]], object], line: list[str]) -> str | None:
+    """Why ``parse``, a version's reader of its command line, refuses ``line``; None if it takes it.
+
+    Exit 2 alone is a refusal (argparse's, for what it cannot read); any other end of the program is passed on.
+    """
+    said = io.StringIO()
+    try:
+        with contextlib.redirect_stderr(said):
+            parse(line)
+    except SystemExit as end:
+        if end.code != 2:
+            raise
+        return said.getvalue().strip().rpartition("error: ")[2]
+    return None
+
+
+def earlier_line(parse: Callable[[list[str]], object], case: list[str], own: list[str] | None) -> tuple[list[str] | None, list[str]]:
+    """The arguments an earlier version draws a case by, and what to say of them where they are not the case's.
+
+    Where it refuses the case's, ``own``, the case in that version's set: a case that has gained something new is still
+    compared in what it held before. None, nothing to draw, where its set has no such case: a new one.
+    """
+    refused = refusal(parse, [PINNED_END, *case])
+    if refused is None:
+        return case, []
+    if own is None:
+        return None, [f"Refused by the earlier version, whose set has no such case: {refused}"]
+    return own, [f"Refused by the earlier version, drawn by its own set's line, {' '.join(own)}: {refused}"]
 
 
 def sha256(path: Path) -> bytes:
@@ -1826,18 +1926,24 @@ def main(argv: list[str]) -> int:
     if not install(http, cache.resolve()):
         print(f"[regress] {tree} has no download cache; downloading live")
     print(f"[regress] rendering {len(cases)} case(s) from {tree}")
+    earlier = args.commit is not None or (args.root is not None and args.as_earlier)
+    own_cases = cases_of(tree) if earlier else {}
+    parse = importlib.import_module("ratesplot.cli").parse_args
 
     def draw(name: str, case: list[str]) -> tuple[list[Path], list[str]]:
-        """Draw a case into its folder: its charts, and the program's warnings."""
+        """Draw a case into its folder: its charts, and the program's warnings (an earlier version's refusal first)."""
         if name not in CASES:
             return [], []
+        line, said = earlier_line(parse, case, own_cases.get(name)) if earlier else (case, [])
         output = io.StringIO()
-        with contextlib.nullcontext() if args.verbose else contextlib.redirect_stdout(output):
-            written = verify_charts.run(args.outdir / name, [PINNED_END, *case, *args.extra.split()])
+        written: list[Path] = []
+        if line is not None:
+            with contextlib.nullcontext() if args.verbose else contextlib.redirect_stdout(output):
+                written = verify_charts.run(args.outdir / name, [PINNED_END, *line, *args.extra.split()])
         for stale in set(charts_in(args.outdir / name)) - set(written):
             stale.unlink()  # an earlier drawing's into this folder, of more charts: a later run would call it lost
         lines = (line.strip() for line in output.getvalue().splitlines())
-        return written, [line for line in lines if line.startswith("Warning:") and "requested start" not in line]
+        return written, said + [line for line in lines if line.startswith("Warning:") and "requested start" not in line]
 
     return report(cases, draw, args.compare, args.as_earlier)
 

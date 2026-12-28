@@ -66,7 +66,7 @@ _NATIONS_TICKED: dict[str, object] = {
 }
 # Whether the commodities count as currencies (56.1): it too reaches a chart through its currencies alone, and the comparison
 # where that is of the exchange rates.
-_AS_CURRENCIES: dict[str, object] = {"commodities_as_currencies": True}
+_AS_CURRENCIES: dict[str, object] = {"commodities_as_currencies": PlotConfig.__dataclass_fields__["commodities_as_currencies"].default}
 
 
 def basis(config: PlotConfig, key: str) -> tuple:

@@ -93,7 +93,7 @@ import ratesplot  # noqa: E402
 from ratesplot import announced, banxico_data, cli, export, frontend, hover, http, options, plotting, rates, web  # noqa: E402
 from ratesplot.cli import sort_tokens  # noqa: E402
 from ratesplot.compare import CHARTS  # noqa: E402
-from ratesplot.config import COMPARE_KEY, NATIONS, TRUE_NATIONS, WEB_PAGE_ADDRESS, PlotConfig  # noqa: E402
+from ratesplot.config import COMMODITY_KEYS, COMPARE_KEY, NATIONS, TRUE_NATIONS, WEB_PAGE_ADDRESS, PlotConfig  # noqa: E402
 from ratesplot.frontend import move_dates_updates, starting_choices  # noqa: E402
 from ratesplot.version import version_text  # noqa: E402
 from ratesplot.options import command_line_tokens, config_from_choices, drawn_config  # noqa: E402
@@ -107,8 +107,8 @@ logging.getLogger("streamlit.runtime.scriptrunner_utils.script_run_context").add
 )
 
 APP = str(ROOT / "streamlit_app.py")
-TIMEOUT_SECONDS = 420  # per AppTest run: a drawing whose downloads are not cached yet takes about 15 s; every nation's at
-# once, twelve other jobs running, passed 180 s with twenty-six (11.1's run, 2026-12-27)
+TIMEOUT_SECONDS = 1200  # per AppTest run: a drawing whose downloads are not cached yet takes about 15 s; every nation's at
+# once, twelve other jobs running, passed 180 s with twenty-six (11.1's run, 2026-12-27) and 420 s with thirty (11.3's)
 
 
 class _KeptMediaStorage(MemoryMediaFileStorage):
@@ -1188,14 +1188,14 @@ def check_batch263(check: Check) -> None:
     check("on the tab Compare, “Base nation” after the measure, its nations under it",
           "flag:base" in keys and keys.index("flag:base") > keys.index("choice:compare-measure:population")
           and nations == [f"choice:base-nation:{code}" for code in (
-              "ca", "us", "gb", "de", "fr", "pt", "it", "es", "nl", "cz", "dk", "fi", "hu", "is", "ie", "no", "pl", "ro", "se", "ch", "eu", "jp", "au", "kr", "in", "cn", "mx", "za", "br", "nz", "xau", "xag")], nations)
+              "ca", "us", "gb", "de", "fr", "pt", "it", "es", "nl", "cz", "dk", "fi", "hu", "is", "ie", "no", "pl", "ro", "se", "ch", "eu", "jp", "au", "kr", "in", "cn", "mx", "za", "br", "nz", "xau", "xag", "wti", "brt", "gsl", "dsl", "hhg")], nations)
     check("the U.S. ticked by default, the boxes greyed while “Base nation” is unticked",
           at.checkbox(key="choice:base-nation:us").value and all(at.checkbox(key=key).disabled for key in nations))
     at.checkbox(key="flag:base").check()
     at.run()
     check("ticked: no exception, --base in the address, the nations' boxes live, the metals' greyed (54.13: the exchange rates' alone)",
           not at.exception and "--base" in address(at).split()
-          and [key for key in nations if at.checkbox(key=key).disabled] == ["choice:base-nation:xau", "choice:base-nation:xag"],
+          and [key for key in nations if at.checkbox(key=key).disabled] == [f"choice:base-nation:{key}" for key in COMMODITY_KEYS],
           (at.exception, address(at)))
     at.checkbox(key="choice:base-nation:gb").check()
     at.run()
@@ -1278,7 +1278,7 @@ def check_batch52(check: Check) -> None:
     boxes = [box for box in at.checkbox if box.key and box.key.startswith("choice:base-nation:")]
     helped = [box.key for box in boxes if box.help]
     check("52.2: no box of the base nation's list with a help of its own, but the last of the commodities' block (56.1)",
-          len(boxes) == len(options.NATIONS) and helped == ["choice:base-nation:xag"]
+          len(boxes) == len(options.NATIONS) and helped == [f"choice:base-nation:{COMMODITY_KEYS[-1]}"]
           and frontend.HELP_ON_ITS_FLAG == {"base-nation"}, (len(boxes), helped))
     check("52.6: a live unticked box's outline darker than a greyed one's (0.65 of the text's colour; Streamlit's 0.2)",
           '[data-testid="stCheckbox"] label:has(input:enabled:not(:checked)) > div:not([data-testid]) {' in web._INFO_ICON_STYLE
@@ -1853,7 +1853,7 @@ def check_metals(check: Check) -> None:
     title = export.as_plain(at.session_state[web._DRAWING].figures["compare"]._suptitle.get_text())
     check("gold the base from the address", title == "CAD & USD per Troy Ounce of Gold" and not at.checkbox(key="choice:base-nation:xag").disabled, title)
     # 54.38 (Terry, 2026-12-23): the exchange rates compared, the nations' own off.
-    at = new_page("--na:ca,us --debt --com:fx -s:2015 --e:2026-09-01")
+    at = new_page("--na:ca,us --debt --com:fx --treat -s:2015 --e:2026-09-01")
     at.checkbox(key="flag:gold").check()
     at.run()
     check("gold ticked: a curve among those compared, and its own tab", not at.exception and curves("compare") == ["CAD per USD", "oz Gold per USD"]
@@ -1861,7 +1861,7 @@ def check_metals(check: Check) -> None:
 
 
 def check_commodities(check: Check) -> None:
-    """56.1 (11.0): the two blocks of commodities as the window's: titled, after the nations'; "Also treat as currency", ticked, greyed with nothing to leave out; the bases' one choice with Base nation's; the address."""
+    """56.1 (11.0): the two blocks of commodities as the window's: titled, after the nations'; "Also treat as currency", unticked at first (11.3), greyed with nothing to add; the bases' one choice with Base nation's; the address."""
     at = new_page("--na:ca,us --com:fx -s:2015 --e:2026-09-01")
     check("no exception", not at.exception, at.exception)
 
@@ -1872,27 +1872,28 @@ def check_commodities(check: Check) -> None:
     def blocks() -> list[str]:
         return [head.value for head in at.sidebar.subheader]
 
+    commodity_codes = [nation.codes[0] for nation in NATIONS if nation.commodity]
     treat = lambda: at.checkbox(key="flag:treat-as-currency")
     at.session_state["tab"] = "Canada"
     at.run()
     check("on a nation's tab, one block Commodities, after Country selection", blocks()[:2] == ["Country selection", "Commodities"] and blocks().count("Commodities") == 1, blocks())
-    check("its tick box, ticked, greyed with no metal ticked, saying why", (treat().label, treat().value, treat().disabled) == ("Also treat as currency", True, True)
+    check("its tick box, unticked, greyed with no metal ticked, saying why", (treat().label, treat().value, treat().disabled) == ("Also treat as currency", False, True)
           and "Greyed because no commodity is ticked." in treat().help, treat().help)
     at.session_state["tab"] = "Compare"
     at.run()
     check("on the tab Compare, another for the bases", blocks()[:4] == ["Country selection", "Commodities", "Comparison chart", "Commodities"], blocks())
     order = [box.key for box in at.sidebar.checkbox]
-    check("its boxes after the nations' of Base nation", order.index("choice:base-nation:xau") > max(index for index, key in enumerate(order) if key.startswith("choice:base-nation:") and key[-3:] not in ("xau", "xag")))
-    silver = at.checkbox(key="choice:base-nation:xag")
-    check("greyed until Base nation is ticked, the last one's tip saying so", silver.disabled and "Greyed because “Base nation” is unticked." in silver.help, silver.help)
+    check("its boxes after the nations' of Base nation", order.index("choice:base-nation:xau") > max(index for index, key in enumerate(order) if key.startswith("choice:base-nation:") and key[-3:] not in commodity_codes))
+    last = at.checkbox(key=f"choice:base-nation:{commodity_codes[-1]}")
+    check("greyed until Base nation is ticked, the last one's tip saying so", last.disabled and "Greyed because “Base nation” is unticked." in last.help, last.help)
     at.checkbox(key="flag:gold").check()
     at.run()
-    check("gold ticked: live, a curve among the rates compared, its own chart without the exchange rates", not treat().disabled and curves("compare") == ["CAD per USD", "oz Gold per USD"]
+    check("gold ticked: live, no curve among the rates compared, its own chart without the exchange rates", not treat().disabled and curves("compare") == ["CAD per USD"]
           and curves("xau") == ["CAD per oz Gold", "USD per oz Gold"], (curves("compare"), curves("xau")))
-    treat().uncheck()
+    treat().check()
     at.run()
-    check("unticked: off the comparison; in the address, gold by name", curves("compare") == ["CAD per USD"] and "--no-treat-as-currency" in address(at) and "--commodities:gold" in address(at),
-          (curves("compare"), address(at)))
+    check("ticked: a curve among the rates compared; in the address, gold by name", curves("compare") == ["CAD per USD", "oz Gold per USD"] and "--treat-as-currency" in address(at)
+          and "--commodities:gold" in address(at), (curves("compare"), address(at)))
     at.checkbox(key="flag:base").check()
     at.run()
     at.checkbox(key="choice:base-nation:xau").check()
@@ -1900,7 +1901,9 @@ def check_commodities(check: Check) -> None:
     ticked = [key for key in order if key.startswith("choice:base-nation:") and at.checkbox(key=key).value]
     check("gold the base: the United States' tick off, one choice", ticked == ["choice:base-nation:xau"] and curves("compare") == ["CAD per oz Gold", "USD per oz Gold"], (ticked, curves("compare")))
     at = new_page("--na:ca,xau,xag -s:2015 --e:2026-09-01")
-    check("a link from before 11.0 read as it was", curves("xau") == ["CAD per oz Gold", "oz Silver per oz Gold"] and not treat().disabled and treat().value, curves("xau"))
+    check("a link from before 11.0: its boxes, each metal's price alone since 11.3", curves("xau") == ["CAD per oz Gold"] and not treat().disabled and not treat().value, curves("xau"))
+    at = new_page("--na:ca --comm:gold,wti --treat -s:2015 --e:2026-09-01")
+    check("--treat in the address: the box ticked, oil on gold's chart", treat().value and curves("xau") == ["CAD per oz Gold", "bbl WTI per oz Gold"], curves("xau"))
 
 
 def check_batch5441(check: Check) -> None:

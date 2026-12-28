@@ -9,7 +9,7 @@ plot functions.
 from __future__ import annotations
 
 from dataclasses import dataclass, field, replace
-from typing import Iterable
+from typing import Iterable, NamedTuple
 
 import pandas as pd
 import requests
@@ -918,6 +918,33 @@ QUOTE_SYMBOLS = {
 METAL_CODES = ("XAU", "XAG")
 METAL_NAMES = {"XAU": "Gold", "XAG": "Silver"}
 METAL_QUOTE_SYMBOLS = {"XAU": "XAU=", "XAG": "XAG="}
+# Every commodity with a chart of its price (56.2, 11.3): gold and silver, then the EIA's daily spot prices of energy
+# (``commodities``), each by a code of the program's own, none a currency's in ISO 4217, now or ever (BRE was Brazil's, so
+# Brent is BRT). Its name on its box, its tab and its lines, and in full in its chart's title.
+COMMODITY_NAMES = {**METAL_NAMES, "WTI": "WTI", "BRT": "Brent", "GSL": "NYH Gasoline", "DSL": "NYH Diesel", "HHG": "Henry Hub Gas"}
+COMMODITY_CODES = tuple(COMMODITY_NAMES)
+COMMODITY_TITLES = {
+    "WTI": "WTI Crude Oil", "BRT": "Brent Crude Oil", "GSL": "New York Harbor Gasoline", "DSL": "New York Harbor Diesel", "HHG": "Henry Hub Natural Gas",
+}
+
+
+class CommodityUnit(NamedTuple):
+    """What a commodity is priced by (56.2): the unit it is quoted in."""
+
+    symbol: str  # after an amount and in a rate's name: "10.7B oz", "CAD per oz Gold"
+    one: str  # in a title or an axis label: "Gold Price per Troy Ounce"
+    many: str  # an axis of amounts: "Troy Ounces of Gold"
+    article: str  # "Price of a Troy Ounce", "Price of an MMBtu"
+    box: str  # on a base's box: "Gold (troy oz)"
+
+
+_TROY_OUNCE = CommodityUnit("oz", "Troy Ounce", "Troy Ounces", "a", "troy oz")
+_BARREL = CommodityUnit("bbl", "Barrel", "Barrels", "a", "barrel")
+_GALLON = CommodityUnit("gal", "U.S. Gallon", "U.S. Gallons", "a", "U.S. gallon")
+_MMBTU = CommodityUnit("MMBtu", "MMBtu", "MMBtu", "an", "MMBtu")
+COMMODITY_UNITS = {"XAU": _TROY_OUNCE, "XAG": _TROY_OUNCE, "WTI": _BARREL, "BRT": _BARREL, "GSL": _GALLON, "DSL": _GALLON, "HHG": _MMBTU}
+# A commodity's name in a text, the longest first, for what sets it in italics (decision 243; ``axes.in_italics``, the window, the page).
+COMMODITY_WORDS = "|".join(sorted({*COMMODITY_NAMES.values(), *COMMODITY_TITLES.values()}, key=len, reverse=True))
 METAL_PRICE = "Price"  # what the feed quotes of one, where a nation's chart names its yields (``PlotConfig.quoted_columns``)
 # The feed's quotes are at most this old: a Friday's last quotes on the Tuesday
 # after a long weekend. A window ending earlier than that cannot use them, so
@@ -1788,8 +1815,10 @@ FX_COLOURS = {
     "ISK": "#600020",  # the Icelandic króna: burgundy (batch 14.3, chosen as the won's was: 17 from the nearest, the pound's)
     # The złoty: purple, the koruna: brown, the forint: blue, the leu: pink (batch 14.3, four chosen together: 15 from the nearest).
     "PLN": "#780090", "CZK": "#906048", "HUF": "#0060f0", "RON": "#f078c0",
-    "XAU": "#e6a800",  # gold and silver (54.14): their own, brighter than the Australian dollar's goldenrod; a metal's chart's one line too (54.44)
+    "XAU": "#e6a800",  # gold and silver (54.14): their own, brighter than the Australian dollar's goldenrod; a commodity's chart's one line too (54.44)
     "XAG": "#8a8a8a",
+    # The energy prices (56.2), five chosen together, as the four above were.
+    "WTI": "#006048", "BRT": "#9000f0", "GSL": "#f09060", "DSL": "#18c000", "HHG": "#30c0d8",
 }
 # FRED's first day of the peso's rate (DEXMXUS); before it Banco de México's own (``fx._older``).
 PESO_RATE_ON_FRED_FROM = pd.Timestamp("1993-11-08")
@@ -1799,8 +1828,8 @@ FX_TITLE = "Exchange Rate"
 FX_TITLE_MANY = "Exchange Rates"
 FX_AXIS_LABEL = "{other} per {reference} (Log Scale)"
 FX_AXIS_LABEL_EACH = "Units of Each Currency per {reference} (Log Scale)"
-# On a metal's chart, or against one (54.13, 54.14): "per Troy Ounce of Gold".
-FX_PER_OUNCE = "Troy Ounce of {metal}"
+# On a commodity's chart, or against one (54.13, 54.14): "per Troy Ounce of Gold", "per Barrel of WTI".
+FX_PER_UNIT = "{unit} of {commodity}"
 # Each at 100 on its first date drawn, as --fx drew two or more from 14.2 to 54.2: the Compare tab's (54.1).
 FX_AXIS_LABEL_REBASED = "Exchange Rates ({base} = 100, Log Scale)"
 # The base where the currencies' first dates drawn differ (one beginning
@@ -1968,9 +1997,9 @@ GAP_AXIS_LABEL = "Market value of the debt above or below its face value (%)"
 # which the window and the page also show right of a nation's Top and Bottom
 # boxes (batch 18.1, Terry 2026-10-14: "a $ (or other national currency
 # symbol) drawn to the right of the Top/Bot value boxes").
-CURRENCY_SYMBOLS = {"CAD": "C$", "USD": "$", "GBP": "£", "EUR": "€", "JPY": "¥", "AUD": "A$", "DKK": "DKr", "NOK": "NKr", "KRW": "₩", "INR": "₹", "CNY": "CN¥", "MXN": "MX$", "ZAR": "R", "BRL": "R$", "CHF": "CHF", "SEK": "SKr", "NZD": "NZ$", "ISK": "IKr", "PLN": "zł", "CZK": "Kč", "HUF": "Ft", "RON": "lei", "XAU": "oz", "XAG": "oz"}
-# Gold's and silver's symbol, a troy ounce, stands after the amount, "10.7B oz" (54.14; ``axes.format_currency``).
-SYMBOLS_AFTER = frozenset({"oz"})
+CURRENCY_SYMBOLS = {"CAD": "C$", "USD": "$", "GBP": "£", "EUR": "€", "JPY": "¥", "AUD": "A$", "DKK": "DKr", "NOK": "NKr", "KRW": "₩", "INR": "₹", "CNY": "CN¥", "MXN": "MX$", "ZAR": "R", "BRL": "R$", "CHF": "CHF", "SEK": "SKr", "NZD": "NZ$", "ISK": "IKr", "PLN": "zł", "CZK": "Kč", "HUF": "Ft", "RON": "lei"} | {code: unit.symbol for code, unit in COMMODITY_UNITS.items()}
+# A commodity's symbol, its unit, stands after the amount, "10.7B oz" (54.14; ``axes.format_currency``).
+SYMBOLS_AFTER = frozenset(unit.symbol for unit in COMMODITY_UNITS.values())
 # The symbol a chart converted to another nation's currency writes its
 # amounts with (--master, batch 30): unmistakable there, "US$" on the
 # Canadian chart, where "$" alone would read as Canadian dollars; the U.S.
@@ -1979,13 +2008,13 @@ MASTER_SYMBOLS = {**CURRENCY_SYMBOLS, "USD": "US$"}
 
 
 def currency_words(currency: str) -> str:
-    """A currency as an axis label or a title names it: its code, or for a metal its unit and name, "Troy Ounces of Gold" (54.14)."""
-    return f"Troy Ounces of {METAL_NAMES[currency]}" if currency in METAL_NAMES else currency
+    """A currency as an axis label or a title names it: its code, or for a commodity its unit and name, "Troy Ounces of Gold" (54.14)."""
+    return f"{COMMODITY_UNITS[currency].many} of {COMMODITY_NAMES[currency]}" if currency in COMMODITY_NAMES else currency
 
 
 def unit_words(currency: str) -> str:
-    """One unit of a currency as a rate names it: its code ("CAD"), or for a metal "oz Gold" ("CAD per oz Gold"; Terry, 2026-12-17: "one troy oz in each case")."""
-    return f"oz {METAL_NAMES[currency]}" if currency in METAL_NAMES else currency
+    """One unit of a currency as a rate names it: its code ("CAD"), or for a commodity "oz Gold" ("CAD per oz Gold"; Terry, 2026-12-17: "one troy oz in each case")."""
+    return f"{COMMODITY_UNITS[currency].symbol} {COMMODITY_NAMES[currency]}" if currency in COMMODITY_NAMES else currency
 
 
 def rate_label(other: str, reference: str) -> str:
@@ -2138,8 +2167,9 @@ class Nation:
     # Gold and silver (54.14, 10.0): no nation, but shown as one wherever the program lists the nations (Terry,
     # 2026-12-18: "Gold and Silver will always appears as tick boxes in the main ‘Country selection’ group"): a box (in a
     # block of their own since 56.1), a tab, a chart, a panel with the master currency's box and the axis limits. Its
-    # chart holds the exchange rates alone, the price of a troy ounce of it, with --fx or without.
-    metal: bool = False
+    # chart holds the exchange rates alone, the price of a unit of it (``COMMODITY_UNITS``), with --fx or without. The energy
+    # prices since 56.2, as the two are.
+    commodity: bool = False
 
     @property
     def currency_symbol(self) -> str:
@@ -2704,16 +2734,23 @@ NATIONS: tuple[Nation, ...] = (
             ("spread_pairs", ()),
         ),
     ),
-    # Gold and silver (54.13, 54.14; Terry, 2026-12-17 and 18), last: no nation (``Nation.metal``), named by ISO 4217's
+    # Gold and silver (54.13, 54.14; Terry, 2026-12-17 and 18), last: no nation (``Nation.commodity``), named by ISO 4217's
     # codes or by name, --nations:xau or --nations:gold, their own limits --xau:top:5000. Quoted in New York's hours.
-    Nation("xau", "Gold", ("xau", "gold"), (), "gold", shown_by_default=False, currency="XAU", overnight_rate="none", metal=True),
-    Nation("xag", "Silver", ("xag", "silver"), (), "silver", shown_by_default=False, currency="XAG", overnight_rate="none", metal=True),
+    Nation("xau", "Gold", ("xau", "gold"), (), "gold", shown_by_default=False, currency="XAU", overnight_rate="none", commodity=True),
+    Nation("xag", "Silver", ("xag", "silver"), (), "silver", shown_by_default=False, currency="XAG", overnight_rate="none", commodity=True),
+    # The EIA's daily spot prices of energy (56.2, 11.3; Terry, 2026-12-26: "Things like food, metals, and energy strike me as being the
+    # most heavily followed and globally relevant"), each in the unit it is quoted in (``COMMODITY_UNITS``).
+    Nation("wti", "WTI", ("wti",), (), "WTI", shown_by_default=False, currency="WTI", overnight_rate="none", commodity=True),
+    Nation("brt", "Brent", ("brt", "brent"), (), "Brent", shown_by_default=False, currency="BRT", overnight_rate="none", commodity=True),
+    Nation("gsl", "NYH Gasoline", ("gsl", "gasoline"), (), "NYH gasoline", shown_by_default=False, currency="GSL", overnight_rate="none", commodity=True),
+    Nation("dsl", "NYH Diesel", ("dsl", "diesel"), (), "NYH diesel", shown_by_default=False, currency="DSL", overnight_rate="none", commodity=True),
+    Nation("hhg", "Henry Hub Gas", ("hhg", "henryhub"), (), "Henry Hub gas", shown_by_default=False, currency="HHG", overnight_rate="none", commodity=True),
 )
-# The commodities (56.1, the block of their own; gold and silver, till 56.2 adds others), the metals' keys ("xau"), and the
+# The commodities (56.1, the block of their own), their keys ("xau"), and the
 # nations proper: every one but these.
-COMMODITIES = tuple(nation for nation in NATIONS if nation.metal)
-METAL_KEYS = tuple(nation.key for nation in COMMODITIES)
-TRUE_NATIONS = tuple(nation for nation in NATIONS if not nation.metal)
+COMMODITIES = tuple(nation for nation in NATIONS if nation.commodity)
+COMMODITY_KEYS = tuple(nation.key for nation in COMMODITIES)
+TRUE_NATIONS = tuple(nation for nation in NATIONS if not nation.commodity)
 
 
 def nation_by_code(code: str, *, prefix: bool = False) -> Nation | None:
@@ -4042,17 +4079,18 @@ EU = CountryMetadata(
 )
 
 
-def _metal_metadata(key: str, currency: str) -> CountryMetadata:
-    """A metal's words (54.14): its chart draws no amount, so the debt's and interest's columns name nothing; its currency words the amounts of a chart in it."""
-    name = METAL_NAMES[currency]
+def _commodity_metadata(key: str, currency: str) -> CountryMetadata:
+    """A commodity's words (54.14): its chart draws no amount, so the debt's and interest's columns name nothing; its currency words the amounts of a chart in it."""
+    name = COMMODITY_NAMES[currency]
     return CountryMetadata(
         key=key, country_name=name, currency_prefix=CURRENCY_SYMBOLS[currency], yield_title="", debt_column="", debt_label="",
-        debt_title="", interest_column="", interest_label="", title_nation=name,
+        debt_title="", interest_column="", interest_label="", title_nation=COMMODITY_TITLES.get(currency, name),
     )
 
 
-XAU = _metal_metadata("xau", "XAU")
-XAG = _metal_metadata("xag", "XAG")
+XAU = _commodity_metadata("xau", "XAU")
+XAG = _commodity_metadata("xag", "XAG")
+WTI, BRT, GSL, DSL, HHG = (_commodity_metadata(code.lower(), code) for code in COMMODITY_CODES if code not in METAL_CODES)
 
 
 def macro_column_kind(column: str) -> SeriesKind:
@@ -4083,9 +4121,9 @@ def macro_column_kind(column: str) -> SeriesKind:
 # Runtime configuration
 # ---------------------------------------------------------------------------
 
-# What a metal's chart draws of the choices for every chart (54.14): its price, which is the exchange rates' curves alone, with
+# What a commodity's chart draws of the choices for every chart (54.14): its price, which is the exchange rates' curves alone, with
 # --fx or without (56.1), in no measure of amounts.
-_METAL_CURVES = dict(
+_COMMODITY_CURVES = dict(
     fx=True,
     include_yield=False, policy_rates=False, inflation=False, mortgages=False, spreads=False, include_debt=False, include_gdp=False,
     include_interest=False, payments=False, price_index=False, population=False, relative=False, per_capita=False, constant_prices=False,
@@ -4211,7 +4249,7 @@ class PlotConfig:
     # unit on the right (``options.right_axis_kinds``); never divided either.
     fx: bool = False
     # --fx:real (54.54): each of them adjusted for the consumer prices of both its currencies (``real_fx``), on the
-    # nations' charts and the metals'; no effect without fx. Apart from constant_prices, which is the amounts' alone.
+    # nations' charts and the commodities'; no effect without fx. Apart from constant_prices, which is the amounts' alone.
     # The comparison's are a measure of their own (REAL_FX_MEASURE).
     fx_adjusted: bool = False
     # --compare[:MEASURE] (batch 26, a prototype, decision 146): a chart after
@@ -4301,10 +4339,16 @@ class PlotConfig:
     # Gold's and silver's charts (54.14), drawn with --fx or without since 56.1: only when asked for (--commodities:gold,silver).
     show_xau: bool = False
     show_xag: bool = False
-    # --treat-as-currency (56.1; Terry, 2026-12-26: "on by default"): a commodity ticked stands among the currencies ticked,
-    # on another commodity's chart (``fx_currencies``) and among the exchange rates compared (``currencies_compared``). Its own
-    # chart, a base of gold (--base:gold) and a master of it (--master:XAU) are the same with it off.
-    commodities_as_currencies: bool = True
+    show_wti: bool = False  # the EIA's energy prices (56.2)
+    show_brt: bool = False
+    show_gsl: bool = False
+    show_dsl: bool = False
+    show_hhg: bool = False
+    # --treat-as-currency (56.1): a commodity ticked stands among the currencies ticked, on another commodity's chart
+    # (``fx_currencies``) and among the exchange rates compared (``currencies_compared``). Its own chart, a base of gold
+    # (--base:gold) and a master of it (--master:XAU) are the same with it off. Off by default since 11.3 (Terry, 2026-12-28:
+    # "we will probably want it off by default after there are more than four commodities"); on in 11.0 to 11.2.
+    commodities_as_currencies: bool = False
     # --debt:LETTERS / --interest:LETTERS: the levels of government to split
     # debt and interest into, as letters from COMPONENT_LETTERS in that order
     # ("" = the aggregate lines).
@@ -4432,30 +4476,30 @@ class PlotConfig:
         for field_name, value in nation.own_defaults if nation is not None else ():
             if field_name not in own and getattr(self, field_name) == _LIST_DEFAULTS[field_name]:
                 own[field_name] = value
-        if nation is not None and nation.metal:
-            # A metal's chart (54.14; Terry, 2026-12-18: "The Gold and Silver tabs will only show the exchange rates
+        if nation is not None and nation.commodity:
+            # A commodity's chart (54.14; Terry, 2026-12-18: "The Gold and Silver tabs will only show the exchange rates
             # curves, even if other curves show on the other tabs"); a limit given for every chart is an amount's.
-            own = _METAL_CURVES | dict.fromkeys(_LIMIT_FIELDS) | own
+            own = _COMMODITY_CURVES | dict.fromkeys(_LIMIT_FIELDS) | own
         return replace(self, **own) if own else self
 
     @property
     def nations_drawn(self) -> list[Nation]:
-        """The nations whose charts are drawn, in their order, the metals among them.
+        """The nations whose charts are drawn, in their order, the commodities among them.
 
-        A metal's since 56.1 with the exchange rates drawn or not (Terry,
+        A commodity's since 56.1 with the exchange rates drawn or not (Terry,
         2026-12-26); from 54.14 it waited on them.
         """
         return [nation for nation in NATIONS if getattr(self, nation.show_field)]
 
     @property
     def as_currencies(self) -> list[Nation]:
-        """The nations drawn whose currencies are gathered where the ticked currencies are, in their order: the metals among them but under --no-treat-as-currency (56.1)."""
-        return [nation for nation in self.nations_drawn if self.commodities_as_currencies or not nation.metal]
+        """The nations drawn whose currencies are gathered where the ticked currencies are, in their order: the commodities among them under --treat-as-currency alone (56.1)."""
+        return [nation for nation in self.nations_drawn if self.commodities_as_currencies or not nation.commodity]
 
     @property
     def draws_rates(self) -> bool:
-        """True when a chart of a nation's or a metal's holds exchange rates: under --fx, or with a metal's drawn, whose price is one in each currency (56.1)."""
-        return self.fx or any(nation.metal for nation in self.nations_drawn)
+        """True when a chart of a nation's or a commodity's holds exchange rates: under --fx, or with a commodity's drawn, whose price is one in each currency (56.1)."""
+        return self.fx or any(nation.commodity for nation in self.nations_drawn)
 
     @property
     def as_currency_brings_nothing(self) -> str | None:
@@ -4465,17 +4509,17 @@ class PlotConfig:
         quotes that in itself alone (``fx_reference``), and on the exchange
         rates compared, where the commodity is not their reference.
         """
-        metals = [nation for nation in self.nations_drawn if nation.metal]
-        if not metals:
+        commodities = [nation for nation in self.nations_drawn if nation.commodity]
+        if not commodities:
             return "no commodity is ticked"
         with_them, without = (replace(self, commodities_as_currencies=counted) for counted in (True, False))
-        if any(with_them.fx_reference(nation.key) != without.fx_reference(nation.key) for nation in metals):
+        if any(with_them.fx_reference(nation.key) != without.fx_reference(nation.key) for nation in commodities):
             return None
         if self.compares_rates:
             reference = nation_by_key(self.base_nation).currency if self.base_nation is not None else with_them.master_in_effect
-            if any(nation.currency != reference for nation in metals):
+            if any(nation.currency != reference for nation in commodities):
                 return None
-        return "it acts on another commodity's chart and on the exchange rates compared, and neither has a commodity's curve to leave out"
+        return "it acts on another commodity's chart and on the exchange rates compared, and no commodity's curve would go on either"
 
     @property
     def compares_rates(self) -> bool:
@@ -4500,14 +4544,14 @@ class PlotConfig:
         alone: with another measure, no base (Terry, 2026-12-17: "If ‘Exchange
         rates’ is not selected, they would be greyed-out").
         """
-        if not (self.compare and self.base) or self.metal_base_idle:
+        if not (self.compare and self.base) or self.commodity_base_idle:
             return None
         return self.base_nations[0]
 
     @property
-    def metal_base_idle(self) -> bool:
-        """Whether the base chosen is a metal and the measure compared is not the exchange rates, the only one a metal is a base of (54.13)."""
-        return self.compare and self.base and self.base_nations[0] in METAL_KEYS and compare_kind(self.compare_measure) != "fx"
+    def commodity_base_idle(self) -> bool:
+        """Whether the base chosen is a commodity and the measure compared is not the exchange rates, the only one a commodity is a base of (54.13)."""
+        return self.compare and self.base and self.base_nations[0] in COMMODITY_KEYS and compare_kind(self.compare_measure) != "fx"
 
     @property
     def shares_of_total(self) -> bool:
@@ -4556,7 +4600,7 @@ class PlotConfig:
 
         Gold or silver as the master (54.14) is in effect while its box is
         ticked, with the exchange rates drawn or not, and so with one nation's
-        chart, whose amounts are then in ounces. A metal's own chart is quoted
+        chart, whose amounts are then in ounces. A commodity's own chart is quoted
         in the master (``fx_reference``), with --fx or without (56.1).
         """
         shown = self.nations_drawn
@@ -4606,7 +4650,7 @@ class PlotConfig:
             shares = self.shares_of_total and base_total_refusal(self.compare_measure, relative, per_capita) is None
             based = nation_by_key(self.base_nation).currency if self.base_nation is not None else None
             currency = self.master_in_effect or based or COMPARE_DEFAULT_CURRENCY
-            if measured and not shares and {nation.currency for nation in shown if not nation.metal} | ({based} if based else set()) != {currency}:
+            if measured and not shares and {nation.currency for nation in shown if not nation.commodity} | ({based} if based else set()) != {currency}:
                 return None
         return "no amount drawn is converted to another currency"
 
@@ -4707,9 +4751,10 @@ class PlotConfig:
         as the yields it is taken from do (plotting).
         """
         nation = nation_by_key(key)
-        if nation is not None and nation.metal:
+        if nation is not None and nation.commodity:
             # Its price of the moment (54.14, ``metals``), on its own chart and among the exchange rates compared (54.38).
-            return (METAL_PRICE,) if nation in self.nations_drawn else ()
+            # Gold's and silver's alone: the feed quotes the energy's futures, not the spot price drawn (56.2).
+            return (METAL_PRICE,) if nation.currency in METAL_CODES and nation in self.nations_drawn else ()
         symbols = QUOTE_SYMBOLS.get(key, {})
         return tuple(column for column in self.for_nation(key).fetched_yield_columns if column in symbols)
 
@@ -4753,7 +4798,7 @@ class PlotConfig:
         if self.end < _today():
             return f"the End date, {self.end:%Y-%m-%d}, is before today"
         if not any(self.quoted_columns(nation.key) for nation in self.nations_drawn):
-            return "no chart shown has a yield with intraday quotes, or a metal's price"
+            return "no chart shown has a yield with intraday quotes, or gold's or silver's price"
         return None
 
     @property
@@ -4842,20 +4887,20 @@ class PlotConfig:
     def fx_currencies(self, key: str) -> tuple[str, ...]:
         """The currencies whose rates --fx draws on nation ``key``'s chart (batch 14.2): every other ticked nation's, once each, in the nations' order, the chart's own left out; none without --fx.
 
-        A metal's chart (54.14), with --fx or without (56.1): each ticked
-        nation's currency and the other metal where the metals count as
+        A commodity's chart (54.14), with --fx or without (56.1): each ticked
+        nation's currency and the other commodity where the commodities count as
         currencies (``as_currencies``), or the U.S. dollar with neither. A
-        nation's leaves the metals
-        out: the metal's own chart draws that rate the way up a price is
+        nation's leaves the commodities
+        out: the commodity's own chart draws that rate the way up a price is
         read, and 0.0003 of an ounce per dollar would stretch the log axis of
         the others by four decades.
         """
         nation = nation_by_key(key)
-        if not (self.fx or nation.metal):
+        if not (self.fx or nation.commodity):
             return ()
         others = tuple(dict.fromkeys(
-            other.currency for other in self.as_currencies if other.currency != nation.currency and (nation.metal or not other.metal)))
-        return others or ((COMPARE_DEFAULT_CURRENCY,) if nation.metal else ())
+            other.currency for other in self.as_currencies if other.currency != nation.currency and (nation.commodity or not other.commodity)))
+        return others or ((COMPARE_DEFAULT_CURRENCY,) if nation.commodity else ())
 
     def fx_reference(self, key: str) -> tuple[str, tuple[str, ...]]:
         """The currency nation ``key``'s exchange rates are quoted in, and those quoted per unit (batch 54.2); no others without --fx.
@@ -4868,12 +4913,12 @@ class PlotConfig:
         rate, its own per unit of the master ("CAD per USD", decision 230); a
         chart in the master's currency, or any chart with no master, each
         other currency ticked (``fx_currencies``) per unit of its own. A
-        metal's chart is its price whatever the master (54.14): in the
+        commodity's chart is its price whatever the master (54.14): in the
         master's currency alone, "USD per oz Gold".
         """
         own = nation_by_key(key).currency
         master = self.master_in_effect
-        if nation_by_key(key).metal and master is not None and master != own:
+        if nation_by_key(key).commodity and master is not None and master != own:
             return own, (master,)
         if self.fx and master is not None and master != own:
             return master, (own,)

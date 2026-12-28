@@ -92,8 +92,8 @@ from .config import (
     MORTGAGE_TERMS,
     NATION_UNIT_FIELDS,
     COMMODITIES,
-    METAL_KEYS,
-    METAL_NAMES,
+    COMMODITY_KEYS,
+    COMMODITY_UNITS,
     NATIONS,
     NOMINAL_YIELD_TERMS,
     PAYMENTS_ITEMS,
@@ -452,7 +452,7 @@ def parse_compare_measure(spec: str) -> tuple[str, ...]:
 
 
 def parse_base_nation(spec: str) -> tuple[str, ...]:
-    """Parse ``--base:NATION`` (batch 26.3): one nation's code, as --nations takes it (ca, cdn or can, us or usa, gb, uk or gbr, de, ger or deu, fr or fra, pt or prt, it or ita, es or esp, nl or nld, jp or jpn, au or aus, fi or fin, ie or irl, dk or dnk, no or nor, kr, kor or rok, in or ind, cn or chn, mx or mex, za or zaf, br or bra, ch or che, se or swe, nz or nzl, is or isl, pl or pol, cz or cze, hu or hun, ro or rou, eu or eu27), or a metal's (xau or gold, xag or silver; 54.13), to its key.
+    """Parse ``--base:NATION`` (batch 26.3): one nation's code, as --nations takes it (ca, cdn or can, us or usa, gb, uk or gbr, de, ger or deu, fr or fra, pt or prt, it or ita, es or esp, nl or nld, jp or jpn, au or aus, fi or fin, ie or irl, dk or dnk, no or nor, kr, kor or rok, in or ind, cn or chn, mx or mex, za or zaf, br or bra, ch or che, se or swe, nz or nzl, is or isl, pl or pol, cz or cze, hu or hun, ro or rou, eu or eu27), or a commodity's (xau or gold, xag or silver; 54.13), to its key.
 
     One at a time: a list of two is refused, as is "none" (--no-base draws
     the comparison without a base).
@@ -553,7 +553,7 @@ def parse_spread_pair(item: str, *, kind: str, what: str) -> tuple[str, str]:
 
 
 def parse_nations(spec: str) -> tuple[str, ...]:
-    """Parse ``--nations:LIST``: nations' codes (ca, cdn or can, us or usa, gb, uk or gbr, de, ger or deu, fr or fra, pt or prt, it or ita, es or esp, nl or nld, jp or jpn, au or aus, fi or fin, ie or irl, dk or dnk, no or nor, kr, kor or rok, in or ind, cn or chn, mx or mex, za or zaf, br or bra, ch or che, se or swe, nz or nzl, is or isl, pl or pol, cz or cze, hu or hun, ro or rou, eu or eu27), and the metals' (xau or gold, xag or silver; 54.14), to their keys
+    """Parse ``--nations:LIST``: nations' codes (ca, cdn or can, us or usa, gb, uk or gbr, de, ger or deu, fr or fra, pt or prt, it or ita, es or esp, nl or nld, jp or jpn, au or aus, fi or fin, ie or irl, dk or dnk, no or nor, kr, kor or rok, in or ind, cn or chn, mx or mex, za or zaf, br or bra, ch or che, se or swe, nz or nzl, is or isl, pl or pol, cz or cze, hu or hun, ro or rou, eu or eu27), and the commodities' (xau or gold, xag or silver; 54.14), to their keys
     in ``NATIONS`` order."""
     codes = [item.strip().lower() for item in spec.split(",") if item.strip()]
     if not codes:
@@ -572,7 +572,7 @@ def commodity_word(nation: Nation) -> str:
 
 
 def parse_commodities(spec: str) -> tuple[str, ...]:
-    """Parse ``--commodities:LIST`` (56.1): commodities by name (gold, silver) or code (xau, xag), to their keys in ``NATIONS`` order."""
+    """Parse ``--commodities:LIST`` (56.1): commodities by name (gold, silver, wti, brent, gasoline, diesel, henryhub) or code (xau, xag, wti, brt, gsl, dsl, hhg), to their keys in ``NATIONS`` order."""
     names = [item.strip().lower() for item in spec.split(",") if item.strip()]
     listed = ", ".join(commodity_word(nation) for nation in COMMODITIES)
     if not names:
@@ -641,7 +641,7 @@ CURRENCY_MARKS = {
     CURRENCY_SYMBOLS["CZK"]: "CZK",  # the Czech koruna, Kč (batch 14.3)
     CURRENCY_SYMBOLS["HUF"]: "HUF",  # the Hungarian forint, Ft (batch 14.3)
     CURRENCY_SYMBOLS["RON"]: "RON",  # the Romanian leu, lei (batch 14.3)
-    **{name.upper(): code for code, name in METAL_NAMES.items()},  # gold and silver, by name too (54.14)
+    **{word.upper(): nation.currency for nation in COMMODITIES for word in nation.codes},  # gold and silver, by name too (54.14), and the others
 }
 
 
@@ -654,14 +654,14 @@ def _currency_mark(spec: str) -> tuple[str | None, str]:
 
 
 def parse_master_currency(spec: str) -> str:
-    """Parse ``--master:CODE`` (batch 30): a currency's ISO code or its mark (``CURRENCY_MARKS``: CAD, USD, GBP, EUR, JPY, AUD, DKK, NOK, KRW, INR, CNY, MXN, ZAR, BRL, CHF, SEK, NZD, ISK, PLN, CZK, HUF, RON; C$, US$, £, €, ¥, A$, DKr, NKr, ₩, ₹, CN¥, MX$, R, R$, SKr, NZ$, IKr, zł, Kč, Ft, lei), or a metal's (XAU or gold, XAG or silver; 54.14), in either case; return its code."""
+    """Parse ``--master:CODE`` (batch 30): a currency's ISO code or its mark (``CURRENCY_MARKS``: CAD, USD, GBP, EUR, JPY, AUD, DKK, NOK, KRW, INR, CNY, MXN, ZAR, BRL, CHF, SEK, NZD, ISK, PLN, CZK, HUF, RON; C$, US$, £, €, ¥, A$, DKr, NKr, ₩, ₹, CN¥, MX$, R, R$, SKr, NZ$, IKr, zł, Kč, Ft, lei), or a commodity's (XAU or gold, XAG or silver, 54.14; WTI, BRT or brent, GSL or gasoline, DSL or diesel, HHG or henryhub, 56.2), in either case; return its code."""
     value = spec.strip()
     currency, rest = _currency_mark(value)
     if currency is not None and not rest:
         return currency
     if value.startswith("$"):
         raise ValueError(f"--master:{value}: say whose dollars, USD, CAD or AUD")
-    raise ValueError(f"--master:{value} names no currency: use CAD, USD, GBP, EUR, JPY, AUD, DKK, NOK, KRW, INR, CNY, MXN, ZAR, BRL, CHF, SEK, NZD, ISK, PLN, CZK, HUF or RON (or C$, US$, £, €, ¥, A$, DKr, NKr, ₩, ₹, CN¥, MX$, R, R$, SKr, NZ$, IKr, zł, Kč, Ft, lei), or XAU or XAG (gold, silver)")
+    raise ValueError(f"--master:{value} names no currency: use CAD, USD, GBP, EUR, JPY, AUD, DKK, NOK, KRW, INR, CNY, MXN, ZAR, BRL, CHF, SEK, NZD, ISK, PLN, CZK, HUF or RON (or C$, US$, £, €, ¥, A$, DKr, NKr, ₩, ₹, CN¥, MX$, R, R$, SKr, NZ$, IKr, zł, Kč, Ft, lei), or a commodity: XAU, XAG, WTI, BRT, GSL, DSL or HHG (gold, silver, wti, brent, gasoline, diesel, henryhub)")
 
 
 # --cpi:sa (batch 13.4): the one value the price index's adjustment takes.
@@ -754,7 +754,7 @@ def parse_macro_bound(spec: str, *, kind: str) -> tuple[float, str | None]:
 
 
 def parse_price_bound(spec: str, *, kind: str) -> float:
-    """Parse a metal's Top or Bottom (54.14): a price as its axis writes it, ``5000`` or ``5k``, with no currency and no percentage.
+    """Parse a commodity's Top or Bottom (54.14): a price as its axis writes it, ``5000`` or ``5k``, with no currency and no percentage.
 
     A plain number is itself, not billions as an amount's is
     (``parse_macro_bound``): the axis holds each currency's price of an ounce.
@@ -1292,7 +1292,7 @@ _BASE_CHOICES = tuple(
 # silver (54.13; Terry, 2026-12-17: "two additional ‘base nation’ options should be present: Gold and Silver (meaning one troy
 # oz in each case)"), greyed unless the measure is the exchange rates (``base_items_idle_reasons``). Each a row's cell, as many
 # to a row as fit.
-_BASE_COMMODITIES = (("", tuple((nation.codes[0], f"{nation.name} (troy oz)") for nation in COMMODITIES)),)
+_BASE_COMMODITIES = (("", tuple((nation.codes[0], f"{nation.name} ({COMMODITY_UNITS[nation.currency].box})") for nation in COMMODITIES)),)
 
 # Help-listing sections, in display order: key -> heading (and any notes).
 # The GUI titles its panels with the heading up to the first " (" or ":".
@@ -1539,6 +1539,32 @@ OPTIONS: tuple[Option, ...] = (
         "silver's chart, its price in each currency\n(only when named); with --compare:fx, a\ncurve on that chart too",
         names=("silver",), shortest=3, label="Silver", command_line=False, panel="commodities", topic="gold-and-silver",
     ),
+    # 56.2 (11.3): the EIA's daily energy prices.
+    Option(
+        "wti", Kind.SWITCH, ("show_wti",), "country", "--commodities:wti",
+        "WTI crude oil's chart, its price a barrel\nin each currency (only when named); with\n--compare:fx, a curve on that chart too",
+        names=("wti",), shortest=3, label="WTI", command_line=False, panel="commodities", topic="energy-prices",
+    ),
+    Option(
+        "brent", Kind.SWITCH, ("show_brt",), "country", "--commodities:brent",
+        "Brent crude oil's chart, its price a\nbarrel in each currency (only when\nnamed); with --compare:fx, a curve on\nthat chart too",
+        names=("brent",), shortest=3, label="Brent", command_line=False, panel="commodities", topic="energy-prices",
+    ),
+    Option(
+        "gasoline", Kind.SWITCH, ("show_gsl",), "country", "--commodities:gasoline",
+        "New York Harbor gasoline's chart, its\nprice a U.S. gallon in each currency\n(only when named); with --compare:fx, a\ncurve on that chart too",
+        names=("gasoline",), shortest=3, label="NYH Gasoline", command_line=False, panel="commodities", topic="energy-prices",
+    ),
+    Option(
+        "diesel", Kind.SWITCH, ("show_dsl",), "country", "--commodities:diesel",
+        "New York Harbor diesel's chart, its price\na U.S. gallon in each currency (only when\nnamed); with --compare:fx, a curve on\nthat chart too",
+        names=("diesel",), shortest=3, label="NYH Diesel", command_line=False, panel="commodities", topic="energy-prices",
+    ),
+    Option(
+        "henryhub", Kind.SWITCH, ("show_hhg",), "country", "--commodities:henryhub",
+        "the Henry Hub's natural gas's chart, its\nprice a million Btu in each currency (only\nwhen named); with --compare:fx, a curve on\nthat chart too",
+        names=("henryhub",), shortest=3, label="Henry Hub Gas", command_line=False, panel="commodities", topic="energy-prices",
+    ),
     # The same by the nations' codes, for when there are more than two
     # (batch 2). The command line turns it into the switches of the nations it
     # names (``cli.sort_tokens``), so it sets no field of its own and has no
@@ -1552,19 +1578,20 @@ OPTIONS: tuple[Option, ...] = (
     # alone. --nations takes their codes too, as it did before 11.0. At least "comm": --com is the comparison's.
     Option(
         "commodities", Kind.VALUE, (), "commodities", "--commodities:LIST / --comm:LIST",
-        "the charts of these commodities, gold or\nsilver, with those of the nations named:\neach one's price in the nations'\n"
-        "currencies, else in U.S. dollars, with\n--fx or without; with --compare:fx, a\ncurve on that chart too (--nations:xau,xag\n"
-        "names them as well)",
+        "the charts of these commodities, gold,\nsilver, wti, brent, gasoline, diesel or\nhenryhub, with those of the nations named:\neach one's price in the nations'\n"
+        "currencies, else in U.S. dollars, with\n--fx or without; with --treat and\n--compare:fx, a curve on that chart too\n"
+        "(--nations:xau,xag names them as well)",
         names=("commodities",), shortest=4, parse=parse_commodities, in_gui=False,
     ),
     # 56.1 (Terry, 2026-12-26): "an extra tick box in the main ‘Commodities’ block that says ‘Also treat as currency’, which, if
     # ticked (on by default), simply produces the behaviour that we already have built, but if off, they are omitted from
     # collections of ticked on currencies": ``PlotConfig.as_currencies``. None with a base's gold and silver ("I think that's
-    # implicit"). At least "tre": --tr is the tracker's margin.
+    # implicit"). Off by default since 11.3 (Terry, 2026-12-28: "eventually, off by default is better"). At least "tre":
+    # --tr is the tracker's margin.
     Option(
         "treat-as-currency", Kind.FLAG, ("commodities_as_currencies",), "commodities", "--treat / --no-treat",
-        "each commodity named also counts as a\ncurrency among those ticked: a curve on\nanother commodity's chart and among the\n"
-        "exchange rates compared; --no-treat, on\nits own chart alone (a base or a master of\ngold or silver works either way)",
+        "off by default: each commodity named also\ncounts as a currency among those ticked: a\ncurve on another commodity's chart and\n"
+        "among the exchange rates compared (a base\nor a master of it works either way)",
         names=("treat-as-currency",), shortest=3, label="Also treat as currency", topic="gold-and-silver",
     ),
     # Batch 26 (Terry, 2026-11-11, decision 146: "Let's try your proposals. It
@@ -1605,7 +1632,7 @@ OPTIONS: tuple[Option, ...] = (
     ),
     Option(
         "base-nation", Kind.VALUE, ("base_nations",), "compare", "--base:NATION",
-        "the base nation, by its code as --nations\ntakes it (ca, us, gb, de, fr, pt, it, es,\nnl, jp, au), one at a time; turns --base on;\nwith --compare:fx also gold or silver, a\ntroy ounce of it",
+        "the base nation, by its code as --nations\ntakes it (ca, us, gb, de, fr, pt, it, es,\nnl, jp, au), one at a time; turns --base on;\nwith --compare:fx also a commodity (xau,\nxag, wti, brt, gsl, dsl, hhg), a unit of it",
         names=("base",), shortest=3, parse=parse_base_nation, turns_on="base", label="Base nation's box",
         format=format_base_nation, editor="choices", choices=_BASE_CHOICES, panel="base", topic="compare",
         one_at_a_time=True, choices_apart=_BASE_COMMODITIES, apart_in="base-commodities",
@@ -1959,7 +1986,7 @@ OPTIONS: tuple[Option, ...] = (
     # ambiguous with --current. --fx's reference on every chart but its own (batch 54.2, ``PlotConfig.fx_reference``).
     Option(
         "master", Kind.VALUE, ("master_currency",), "units", "--master:CODE / --mas:CODE",
-        "every chart's amounts in this currency\n(CAD, USD, GBP, EUR, JPY, AUD, DKK,\nNOK, KRW, INR, CNY, MXN, ZAR, BRL, CHF,\nSEK, NZD, ISK, PLN, CZK, HUF, RON, or C$\nUS$ £ € ¥ A$ DKr NKr ₩ ₹ CN¥ MX$ R R$\nSKr NZ$ IKr zł Kč Ft lei), or in troy ounces of gold or silver\n(XAU, XAG), converted at the rate of\nits "
+        "every chart's amounts in this currency\n(CAD, USD, GBP, EUR, JPY, AUD, DKK,\nNOK, KRW, INR, CNY, MXN, ZAR, BRL, CHF,\nSEK, NZD, ISK, PLN, CZK, HUF, RON, or C$\nUS$ £ € ¥ A$ DKr NKr ₩ ₹ CN¥ MX$ R R$\nSKr NZ$ IKr zł Kč Ft lei), or in troy ounces of gold or silver\n(XAU, XAG), barrels of oil (WTI, BRT),\ngallons of gasoline or diesel (GSL, DSL)\nor MMBtu of gas (HHG), converted at the\nrate of its "
         "End date, while a chart in\nit is drawn with another; Top and Bottom keep their\nown; not with -r; --fx's rates quoted in\n"
         "it, even with -r: one line on each chart\nbut its own",
         names=("master",), shortest=3, parse=parse_master_currency, label="Master currency",
@@ -2585,8 +2612,8 @@ def _nation_settings(payloads: Mapping[str, str], values: Mapping[str, object]) 
         own = dict(values)
         given: dict[str, str] = {}
         try:
-            if nation.metal:
-                overrides = _metal_settings(nation, payloads)
+            if nation.commodity:
+                overrides = _commodity_settings(nation, payloads)
                 if overrides:
                     settings.append((nation.key, overrides))
                 continue
@@ -2653,8 +2680,8 @@ def _nation_settings(payloads: Mapping[str, str], values: Mapping[str, object]) 
     return tuple(settings)
 
 
-def _metal_settings(nation: Nation, payloads: Mapping[str, str]) -> tuple[tuple[str, float], ...]:
-    """A metal's own Top and Bottom (54.14, ``parse_price_bound``), the two values its chart has; raise ValueError for one that draws a curve it has not, or limits an axis it has not."""
+def _commodity_settings(nation: Nation, payloads: Mapping[str, str]) -> tuple[tuple[str, float], ...]:
+    """A commodity's own Top and Bottom (54.14, ``parse_price_bound``), the two values its chart has; raise ValueError for one that draws a curve it has not, or limits an axis it has not."""
     limits: dict[str, float] = {}
     for option in options_of(Kind.VALUE):
         text = payloads.get(nation_choice(nation, option), "").strip() if per_nation(option) else ""
@@ -3057,7 +3084,7 @@ def base_items_idle_reasons(payloads: Mapping[str, str], flags: Mapping[str, boo
     measure = _compared_measure(payloads) if flags.get("compare", False) else None
     if measure is None or compare_kind(measure) == "fx":
         return {}
-    why = "a metal is a base of the exchange rates alone, and the measure compared is another"
+    why = "a commodity is a base of the exchange rates alone, and the measure compared is another"
     return {nation.codes[0]: why for nation in COMMODITIES}
 
 
@@ -3146,7 +3173,7 @@ def choices_from_config(config: PlotConfig) -> tuple[dict[str, str], dict[str, b
                 value = nation_view(nation, option, getattr(own, option.fields[0]))
                 others = tuple(getattr(own, field) for field in option.fields[1:])
                 payloads[nation_choice(nation, option)] = (
-                    "" if value is None else f"{value:.10g}" if nation.metal and option.name in ("top", "bottom") else option.format((value, *others), own))
+                    "" if value is None else f"{value:.10g}" if nation.commodity and option.name in ("top", "bottom") else option.format((value, *others), own))
         elif option.kind is Kind.VALUE:
             at_moving_default = any(field in moving for field in option.fields) and field_values == tuple(
                 getattr(defaults, field) for field in option.fields
@@ -3353,15 +3380,15 @@ def command_line_tokens(payloads: Mapping[str, str], flags: Mapping[str, bool]) 
     if yield_axis_idle(flags):
         idle = idle | {"min", "max"}
     idle = idle | frozenset(ttm_idle_reasons(flags))
-    # A metal's limits (54.14), after its code, while its chart is drawn; nothing else of a metal's is a choice.
-    metals_limits = [] if flags.get("ttm", False) else [
+    # A commodity's limits (54.14), after its code, while its chart is drawn; nothing else of a commodity's is a choice.
+    price_limits = [] if flags.get("ttm", False) else [
         f"--{nation.prefix}:{bound}:{text}"
-        for nation in NATIONS if nation.metal and flags.get(switch_of(nation), False)
+        for nation in NATIONS if nation.commodity and flags.get(switch_of(nation), False)
         for bound in ("top", "bottom") if (text := payloads.get(nation_choice(nation, by_name(bound)), "").strip())
     ]
     payloads = {
         key: text for key, text in payloads.items()
-        if key.split(":")[-1] not in idle and key not in idle_keys and key.split(":")[0] not in METAL_KEYS
+        if key.split(":")[-1] not in idle and key not in idle_keys and key.split(":")[0] not in COMMODITY_KEYS
     }
     # The automatic refresh's minutes are greyed where it brings nothing new
     # (batch 11.3); its box is written, as every greyed tick is.
@@ -3383,7 +3410,7 @@ def command_line_tokens(payloads: Mapping[str, str], flags: Mapping[str, bool]) 
     by_default = [option for option in countries if option.fields[0] in {n.show_field for n in NATIONS if n.shown_by_default}]
     if chosen and chosen != by_default:
         by_field = {nation.show_field: nation for nation in NATIONS}
-        named = [option for option in chosen if not by_field[option.fields[0]].metal]
+        named = [option for option in chosen if not by_field[option.fields[0]].commodity]
         if all(option.command_line for option in named):
             tokens += [option.flag for option in named]
         else:
@@ -3483,7 +3510,7 @@ def command_line_tokens(payloads: Mapping[str, str], flags: Mapping[str, bool]) 
     if flags.get("version") is False:
         tokens.append(NO_VERSION_TOKEN)
     tokens[curves_at:curves_at] = [series[option.name] for option in options_of(Kind.TOGGLE) if series[option.name]]
-    return tokens + values + metals_limits
+    return tokens + values + price_limits
 
 
 # The page's query parameter that holds the chart's command line.
@@ -3680,7 +3707,7 @@ the settings remembered, with the options named laid over them.
 """
 _HELP_NATIONS = (
     "A nation's code in front sets a value for its chart only: --us:top:20t, --cdn:yields:2,10, "
-    "--us:no-y:30 (codes ca or cdn, us, gb or uk, ger or deu, fr or fra, pt or prt, it or ita, es or esp, nl or nld, jp or jpn, aus, fi or fin, ie or irl, dk or dnk, nor, kr or kor or rok, ind, cn or chn, mx or mex, za or zaf, br or bra, ch or che, swe, nz or nzl, is or isl, pl, cz or cze, hu or hun, ro or rou, eu or eu27, and for a metal's limits xau or gold, xag or silver, written in full; Germany's de, Australia's au, "
+    "--us:no-y:30 (codes ca or cdn, us, gb or uk, ger or deu, fr or fra, pt or prt, it or ita, es or esp, nl or nld, jp or jpn, aus, fi or fin, ie or irl, dk or dnk, nor, kr or kor or rok, ind, cn or chn, mx or mex, za or zaf, br or bra, ch or che, swe, nz or nzl, is or isl, pl, cz or cze, hu or hun, ro or rou, eu or eu27, and for a commodity's limits xau or gold, xag or silver, wti, brt or brent, gsl or gasoline, dsl or diesel, hhg or henryhub, written in full; Germany's de, Australia's au, "
     "Norway's no, India's in, Sweden's se and Poland's pol only in --nations, since --de is --debt, --au --auto-refresh, --no- the start of --no-yields, --in --interest, --se --settings and --pol the start of --policy). It goes on {names}; the nation's own value replaces the one for both charts. "
     "A nation's own list may be none (--cdn:yields:none). A list for every chart draws on each chart the items that "
     "nation has; a chart left none of them draws none, with a warning (-c --yields:7,20)."

@@ -237,7 +237,7 @@ def check_charts() -> None:
     check("as quoted, neither is said, and the name is the rate's", list(lines) == ["MXN per USD"] and not export._said_worked_out(export._pieces(figure), config, "us")
           and "Banco" not in export._acknowledged(export._pieces(figure), config, "us"), list(lines))
 
-    figure, _config, _said, lines = drawn("xau", "--na:us,xau,xag", "--fx:real", "-s:1950")
+    figure, _config, _said, lines = drawn("xau", "--na:us,xau,xag", "--treat", "--fx:real", "-s:1950")
     check("gold: its price at the End's prices, silver as quoted", list(lines) == ["USD per oz Gold at 2022-12 prices", "oz Silver per oz Gold"], list(lines))
     check("… each point by hand, the legal price's years among them", *as_worked_out(lines["USD per oz Gold at 2022-12 prices"], "USD", "XAU"))
     fifties = points(lines["USD per oz Gold at 2022-12 prices"]).loc["1950":"1959"]
@@ -269,10 +269,10 @@ def check_charts() -> None:
     check("the title and the axis", "CAD, EUR & CNY Inflation Adjusted Exchange Rates against USD" in heading(figure)
           and "Inflation Adjusted Exchange Rates (First Date = 100, Log Scale)" in [ax.get_ylabel() for ax in figure.axes], (heading(figure), [ax.get_ylabel() for ax in figure.axes]))
     check("Export chart says they are worked out", bool(export._said_worked_out(export._pieces(figure), config, COMPARE_KEY)))
-    figure, _config, _said, lines = drawn(COMPARE_KEY, "--na:ca,us,xag", "--com:rfx", "--base:gold", "-s:1980")
+    figure, _config, _said, lines = drawn(COMPARE_KEY, "--na:ca,us,xag", "--treat", "--com:rfx", "--base:gold", "-s:1980")
     check("gold the base: the currencies adjusted, silver not", list(lines) == ["CAD per oz Gold, inf. adj.", "USD per oz Gold, inf. adj.", "oz Silver per oz Gold"], list(lines))
     check("… the title says adjusted", export.title_of(figure) == "CAD, USD & Silver per Troy Ounce of Gold, Inflation Adjusted", export.title_of(figure))
-    figure, _config, _said, lines = drawn(COMPARE_KEY, "--na:xag", "--fx", "--com:rfx", "--base:gold", "-s:1980")
+    figure, _config, _said, lines = drawn(COMPARE_KEY, "--na:xag", "--treat", "--fx", "--com:rfx", "--base:gold", "-s:1980")
     check("… silver alone, nothing adjusted: neither the title nor the axis says so", list(lines) == ["oz Silver per oz Gold"]
           and export.title_of(figure) == "Silver per Troy Ounce of Gold" and not any("Inflation" in ax.get_ylabel() for ax in figure.axes),
           (list(lines), export.title_of(figure), [ax.get_ylabel() for ax in figure.axes]))

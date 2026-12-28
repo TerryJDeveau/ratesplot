@@ -213,7 +213,7 @@ from .config import (  # noqa: E402
     PHONE_WIDTH_PX,
     Nation,
     PlotConfig,
-    METAL_NAMES,
+    COMMODITY_WORDS,
 )
 from .console import this_thread_output_to  # noqa: E402
 from .export import EXPORT_CHOICES, MIME_TYPES  # noqa: E402
@@ -1944,12 +1944,12 @@ def _config_for(choices: Choices) -> tuple[PlotConfig | None, list[str]]:
 
 # Gold's and silver's names in a control's label, in italics (decision 243; Terry, 2026-12-22: "in the app text labels
 # and control labels"): Streamlit's labels take Markdown.
-_METAL_WORDS = re.compile(rf"\b({'|'.join(METAL_NAMES.values())})\b")
+_COMMODITY_NAMED = re.compile(rf"\b({COMMODITY_WORDS})\b")
 
 
 def _italicised(label: str) -> str:
-    """``label`` as the page shows it, a metal's name in italics."""
-    return _METAL_WORDS.sub(r"*\1*", label)
+    """``label`` as the page shows it, a commodity's name in italics."""
+    return _COMMODITY_NAMED.sub(r"*\1*", label)
 
 
 # The charts' tabs' titles as the page shows them, by key: Streamlit keeps the front one's in the session (``_TAB``).

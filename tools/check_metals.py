@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check gold and silver without a network (54.13 and 54.14, 10.0): their sources' answers read, joined and stood in for, and the rules of their charts.
+"""Check gold, silver and the energy prices (56.2) without a network (54.13 and 54.14, 10.0): their sources' answers read, joined and stood in for, and the rules of their charts.
 
 The downloads are stood in for; the baked files are the package's own. What a
 drawing shows is checked by the regression set's ``metals`` cases, the
@@ -25,7 +25,7 @@ import pandas as pd
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from ratesplot import axes, compare, fx, metal_quotes, metals, options, plotting, redraw  # noqa: E402
+from ratesplot import axes, commodities, compare, fx, metal_quotes, metals, options, plotting, redraw, us_data  # noqa: E402
 from ratesplot.config import FX_COLOURS, METAL_CODES, NATIONS, TRUE_NATIONS, PlotConfig, nation_by_key, rate_label  # noqa: E402
 
 RESULTS: list[bool] = []
@@ -182,11 +182,11 @@ def config(line: str) -> PlotConfig:
 
 def check_rules() -> None:
     print("-- when each is drawn, converted and a base")
-    check("two metals after the nations", [nation.key for nation in NATIONS if nation.metal] == ["xau", "xag"] and NATIONS[: len(TRUE_NATIONS)] == TRUE_NATIONS)
+    check("the commodities after the nations, the two metals first", [nation.key for nation in NATIONS if nation.commodity] == ["xau", "xag", "wti", "brt", "gsl", "dsl", "hhg"] and NATIONS[: len(TRUE_NATIONS)] == TRUE_NATIONS)
     drawn = {line: [nation.key for nation in config(line).nations_drawn] for line in (
         "--na:ca,xau --fx", "--na:ca,xau --debt", "--na:gold --fx", "--na:silver --debt")}
     check("drawn with --fx or without (56.1), alone too", list(drawn.values()) == [["cdn", "xau"], ["cdn", "xau"], ["xau"], ["xag"]], drawn)
-    compared = {line: config(line) for line in ("--na:ca,us,xau --com:fx", "--na:ca,us,xau --com:fx --fx", "--na:ca,us,xau --com:debt", "--na:ca,us,xau --com:fx --no-com")}
+    compared = {line: config(line) for line in ("--na:ca,us,xau --treat --com:fx", "--na:ca,us,xau --treat --com:fx --fx", "--na:ca,us,xau --com:debt", "--na:ca,us,xau --com:fx --no-com")}
     check("among the exchange rates compared, with --fx or without (54.38)",
           [list(compare._fx_currencies(each, "USD")) for each in list(compared.values())[:2]] == [["CAD", "XAU"]] * 2)
     check("its price of the moment asked for wherever its box is ticked", [bool(each.quoted_columns("xau")) for each in compared.values()] == [True] * 4)
@@ -196,8 +196,9 @@ def check_rules() -> None:
     check("one nation and a metal compared: a master currency named acts", config("--na:us,xau --com:fx --master:USD").master_in_effect == "USD")
     # 56.1: "Also treat as currency", and the commodities by name.
     lines = "--na:ca,us,xau,xag", "--na:ca,us,xau,xag --fx --com:fx", "--comm:gold,silver", "--na:ca,us,xau,xag --master:USD", "--na:ca,us,xau,xag --com:fx --base:gold"
-    rates = {line: [(each.fx_reference("xau")[1], tuple(compare._fx_currencies(each, compare.compared_fx_reference(each)))) for each in (config(line), config(line + " --no-treat"))] for line in lines}
-    check("--no-treat: off the other metal's chart and off the rates compared, and off nothing else", rates == {
+    rates = {line: [(each.fx_reference("xau")[1], tuple(compare._fx_currencies(each, compare.compared_fx_reference(each)))) for each in (config(line + " --treat"), config(line))] for line in lines}
+    check("off by default (11.3), as --no-treat says", not PlotConfig().commodities_as_currencies and all(config(line) == config(line + " --no-treat") for line in lines))
+    check("without --treat: off the other metal's chart and off the rates compared, and off nothing else", rates == {
         lines[0]: [(("CAD", "USD", "XAG"), ("CAD", "XAU", "XAG")), (("CAD", "USD"), ("CAD",))], lines[1]: [(("CAD", "USD", "XAG"), ("CAD", "XAU", "XAG")), (("CAD", "USD"), ("CAD",))],
         lines[2]: [(("XAG",), ("XAU", "XAG")), (("USD",), ())], lines[3]: [(("USD",), ("CAD", "XAU", "XAG")), (("USD",), ("CAD",))],
         lines[4]: [(("CAD", "USD", "XAG"), ("CAD", "USD", "XAG")), (("CAD", "USD"), ("CAD", "USD"))]}, rates)
@@ -207,16 +208,16 @@ def check_rules() -> None:
         ("--comm:gold,silver", "--na:xag,xau"), ("--na:ca --commodities:xau", "--na:ca,gold"), ("--C --comm:silver --fx", "--na:ca,xag --fx"))))
     from ratesplot.cli import sort_tokens
     refused = {line: sort_tokens([line])[3] for line in ("--comm:wheat", "--comm:ca", "--comm:", "--gold", "--commodities")}
-    check("a wrong one refused in words", refused["--comm:wheat"] == ["--commodities:wheat: wheat is not one of the commodities (gold, silver)"]
+    check("a wrong one refused in words", refused["--comm:wheat"] == ["--commodities:wheat: wheat is not one of the commodities (gold, silver, wti, brent, gasoline, diesel, henryhub)"]
           and "--nations:ca" in refused["--comm:ca"][0] and "--commodities:gold" in refused["--gold"][0] and all(refused.values()), refused)
     check("the exchange rates drawn or not, gold's chart made from the same", redraw.basis(config("--na:ca,xau"), "xau") == redraw.basis(config("--na:ca,xau --fx"), "xau"))
-    both = [config("--na:ca,us,xau,xag --com:debt" + treated) for treated in ("", " --no-treat")]
+    both = [config("--na:ca,us,xau,xag --com:debt" + treated) for treated in (" --treat", "")]
     check("and “Also treat as currency” draws again the metals' charts alone, with debt compared", [key for key in ("cdn", "us", "xau", "xag", "compare")
           if redraw.basis(both[0], key) != redraw.basis(both[1], key)] == ["xau", "xag"])
-    both = [config("--na:ca,us,xau --com:fx" + treated) for treated in ("", " --no-treat")]
+    both = [config("--na:ca,us,xau --com:fx" + treated) for treated in (" --treat", "")]
     check("the comparison alone, with one metal and the exchange rates compared", [key for key in ("cdn", "us", "xau", "compare")
           if redraw.basis(both[0], key) != redraw.basis(both[1], key)] == ["compare"])
-    quoted = {line: config(line).fx_reference("xau") for line in ("--na:ca,us,xau,xag --fx", "--na:gold --fx", "--na:ca,us,xau --fx --master:USD", "--na:ca,us,xau --fx --master:gold")}
+    quoted = {line: config(line).fx_reference("xau") for line in ("--na:ca,us,xau,xag --treat --fx", "--na:gold --fx", "--na:ca,us,xau --fx --master:USD", "--na:ca,us,xau --fx --master:gold")}
     check("gold's chart: every currency and silver; U.S. dollars alone; the master's alone; every currency as the master",
           list(quoted.values()) == [("XAU", ("CAD", "USD", "XAG")), ("XAU", ("USD",)), ("XAU", ("USD",)), ("XAU", ("CAD", "USD"))], quoted)
     check("a nation's chart without them; under gold as the master, in it", config("--na:ca,us,xau --fx").fx_reference("cdn") == ("CAD", ("USD",))
@@ -231,10 +232,38 @@ def check_rules() -> None:
     for line in ("--na:ca,xau --fx --xau:max:5", "--na:ca,xau --fx --xau:top:USD5000", "--na:ca,xau --fx --xau:top:50%", "--na:ca,xau --fx --xau:top:10 --xau:bottom:20"):
         check(f"{line.split()[-1]} refused", bool(raised(lambda line=line: config(line))), raised(lambda line=line: config(line))[:100])
     base = config("--na:ca,us --com:fx --base:gold"), config("--na:ca,us --com:debt --base:gold")
-    check("a base of the exchange rates compared alone", base[0].base_nation == "xau" and base[1].base_nation is None and base[1].metal_base_idle)
+    check("a base of the exchange rates compared alone", base[0].base_nation == "xau" and base[1].base_nation is None and base[1].commodity_base_idle)
     check("the names in italics on a chart, as they were for what reads it back", axes.in_italics("CAD per oz Gold (US$5)") == r"CAD per oz $\mathit{Gold}$ (US\$5)"
           and axes.as_plain(axes.in_italics("CAD per oz Gold (US$5)")) == "CAD per oz Gold (US$5)" and axes.in_italics("US$5") == "US$5")
     check("no nation's currency read as a metal's", nation_by_key("us").currency not in METAL_CODES)
+
+
+def check_energy() -> None:
+    print("-- the energy prices (56.2), from the baked files")
+    with mock.patch.object(us_data, "fetch_fred_csv", side_effect=ConnectionError("down")):
+        found = {code: silently(lambda code=code: commodities.prices(code))[0] for code in commodities.SPOT_SERIES}
+        ounces, _said = silently(lambda: fx.units_per_usd_history("WTI", DAY("2020-04-22")))
+        ratio, _said = silently(lambda: fx.units_per_unit("GSL", "WTI", DAY("2026-12-22")))
+        out = {code: silently(lambda code=code: commodities.left_out(code, None, DAY("2026-12-22")))[0] for code in (*commodities.SPOT_SERIES, "XAU")}
+        _curves, noted = silently(lambda: plotting.note_left_out(("WTI", "USD"), replace(config("--comm:wti"), start=DAY("2020-01-01"), end=DAY("2021-01-01"))))
+        _curves, after = silently(lambda: plotting.note_left_out(("WTI", "USD"), replace(config("--comm:wti"), start=DAY("2020-04-21"), end=DAY("2021-01-01"))))
+    check("each from its first day", [f"{values.index[0]:%Y-%m-%d}" for values in found.values()] == ["1986-01-02", "1987-05-20", "1986-06-02", "2006-06-14", "1997-01-07"])
+    known = {"WTI": ("2008-07-03", 145.31), "BRT": ("2008-07-03", 143.95), "GSL": ("2022-06-03", 4.509), "DSL": ("2020-04-27", 0.602), "HHG": ("2026-01-23", 30.72)}
+    check("known prices", all(float(found[code].loc[day]) == price for code, (day, price) in known.items()), {code: float(found[code].loc[day]) for code, (day, _price) in known.items()})
+    check("WTI's day below zero left out, and no other of the five", all((values > 0).all() for values in found.values()) and DAY("2020-04-20") not in found["WTI"].index
+          and {code: len(values) for code, values in out.items()} == {"WTI": 1, "BRT": 0, "GSL": 0, "DSL": 0, "HHG": 0, "XAU": 0}, {code: len(values) for code, values in out.items()})
+    check("the log says so where the window holds the day, and not after it", "2020-04-20, -36.98 dollars, is left out" in noted and "left out" not in after, (noted, after))
+    check("barrels a dollar buys, the price's inverse", abs(float(ounces.iloc[-1]) * float(found["WTI"].loc["2020-04-22"]) - 1) < 1e-12)
+    check("gallons of gasoline a barrel buys", abs(float(ratio.iloc[-1]) - float(found["WTI"].iloc[-1]) / float(found["GSL"].iloc[-1])) < 1e-9, float(ratio.iloc[-1]))
+    check("each in its unit", [rate_label("CAD", code) for code in found] == ["CAD per bbl WTI", "CAD per bbl Brent", "CAD per gal NYH Gasoline", "CAD per gal NYH Diesel", "CAD per MMBtu Henry Hub Gas"])
+    check("its amounts too, after the figure", [axes.format_currency(2e9, nation_by_key(key).currency_symbol) for key in ("wti", "gsl", "hhg")] == ["2B bbl", "2B gal", "2B MMBtu"])
+    title = plotting.commodity_title(plotting.HHG, ["CAD", "WTI"])
+    check("its title in full, names of several words in italics and back", title == "Henry Hub Natural Gas Price per MMBtu in CAD & WTI"
+          and axes.in_italics(title, bold=True) == r"$\mathbfit{Henry\ Hub\ Natural\ Gas}$ Price per MMBtu in CAD & $\mathbfit{WTI}$" and axes.as_plain(axes.in_italics(title)) == title, axes.in_italics(title, bold=True))
+    check("no price of the moment for one, so nothing for a refresh to bring", config("--comm:wti").quoted_columns("wti") == () and config("--comm:wti").refresh_brings_nothing is not None
+          and config("--comm:wti,gold").refresh_brings_nothing is None)
+    codes = [code for nation in NATIONS for code in nation.codes]
+    check("no code names two", len(codes) == len(set(codes)))
 
 
 def check_colours() -> None:
@@ -252,12 +281,12 @@ def check_colours() -> None:
     for key, code in (("xau", "XAU"), ("xag", "XAG")):
         for line in (f"--na:ca,us,gb,{key} --fx --master:USD", f"--na:{key} --fx", f"--na:ca,{key} --fx"):
             check(f"{line}: one line, in the metal's colour", colours(line, key) == [code], colours(line, key))
-    check("several lines: each currency's own", colours("--na:ca,us,xau,xag --fx", "xau") == ["CAD", "USD", "XAG"], colours("--na:ca,us,xau,xag --fx", "xau"))
+    check("several lines: each currency's own", colours("--na:ca,us,xau,xag --treat --fx", "xau") == ["CAD", "USD", "XAG"], colours("--na:ca,us,xau,xag --treat --fx", "xau"))
     check("a nation's one line: the other currency's, as before", colours("--na:ca,us --fx", "cdn") == ["USD"], colours("--na:ca,us --fx", "cdn"))
 
 
 def main() -> int:
-    for part in (check_readers, check_history, check_stand_ins, check_quotes, check_rates, check_rules, check_colours):
+    for part in (check_readers, check_history, check_stand_ins, check_quotes, check_rates, check_rules, check_energy, check_colours):
         part()
     print(f"[metals] {sum(RESULTS)} of {len(RESULTS)} checks passed")
     return 0 if all(RESULTS) else 1

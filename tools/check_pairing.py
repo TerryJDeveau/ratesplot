@@ -11,6 +11,9 @@ nothing of the program drawn, on made-up charts and records in a temporary folde
   beside one added and beside one lost (all of them altered too); two that hold the same; two that changed places; ten and
   more, by their numbers; a new case, one drawn no more, and one the tree's set has no longer;
 * what the tool says and its exit code, run as ``run_checks.py`` reads it, and with ``--as-earlier``, ``--only`` and ``--part``;
+* a case whose options a version refuses: new, or drawn by its own set's line, where the version is the earlier one; the
+  end of the run where it is the one checked;
+* the download cache the harnesses share: a request that met a server's error left alone for ten minutes, one a check made up not;
 * the command lines: cases put among the others; one changed, one gone, one listed twice, a help text with empty lines.
 
     python tools/check_pairing.py
@@ -22,11 +25,16 @@ from __future__ import annotations
 
 import contextlib
 import io
+import os
 import sys
 import tempfile
+import time
+import types
 from pathlib import Path
 
 import numpy as np
+import requests
+import urllib3
 from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -134,6 +142,92 @@ with tempfile.TemporaryDirectory() as temporary:
         except SystemExit as exc:
             code = exc.code
     check("a folder that is not there: refused before anything is drawn", code, 2)
+
+
+
+def reads(line: list[str]) -> None:
+    """A made-up earlier version's parser: it has ``-c`` and ``--comm:gold``, and ends otherwise at ``--crash``."""
+    for token in line:
+        if token == "--crash":
+            sys.exit(1)
+        if token not in (regress_charts.PINNED_END, "-c", "--comm:gold"):
+            print(f"usage: ratesplot\nratesplot: error: {token}: not known", file=sys.stderr)
+            sys.exit(2)
+
+
+check("an earlier version that takes a case's options draws by them", regress_charts.earlier_line(reads, ["-c"], ["--comm:gold"]), (["-c"], []))
+check("... that refuses them, the case new: nothing drawn", regress_charts.earlier_line(reads, ["-c", "--comm:wti"], None),
+      (None, ["Refused by the earlier version, whose set has no such case: --comm:wti: not known"]))
+check("... that refuses them and has the case: drawn by its own line", regress_charts.earlier_line(reads, ["--comm:gold,wti"], ["--comm:gold"]),
+      (["--comm:gold"], ["Refused by the earlier version, drawn by its own set's line, --comm:gold: --comm:gold,wti: not known"]))
+try:
+    ended: object = regress_charts.earlier_line(reads, ["--crash"], ["-c"])
+except SystemExit as exc:
+    ended = exc.code
+check("... that ends otherwise than by a refusal: passed on", ended, 1)
+
+
+def drawn(*options: str) -> tuple[object, list[str]]:
+    """The exit code and the lines of the tool told to draw a case this tree refuses, then one its set has not: nothing is drawn or asked for."""
+    said = io.StringIO()
+    with contextlib.redirect_stdout(said), contextlib.redirect_stderr(io.StringIO()):
+        try:
+            code: object = regress_charts.main(list(options))
+        except SystemExit as exc:
+            code = exc.code
+    return code, [" ".join(line.split()) for line in said.getvalue().splitlines()]
+
+
+regress_charts.CASES["refused"] = ["--no-such-option"]
+with tempfile.TemporaryDirectory() as temporary:
+    folder(Path(temporary, "after"), "refused", [CA])
+    folder(Path(temporary, "after"), "gone", [US])
+    folder(Path(temporary, "main"), "refused", [GOLD, US])  # an earlier drawing's
+    tree = str(Path(__file__).resolve().parents[1])
+    only = [name for name in regress_charts.CASES if name != "refused"]
+    kept = {name: regress_charts.CASES.pop(name) for name in only}
+    here = [str(Path(temporary, "main")), "--compare", str(Path(temporary, "after")), "--cache", str(Path(temporary, "cache"))]
+    code, lines = drawn(*here, "--root", tree, "--as-earlier")
+    check("the earlier version refuses a new case: NEW, its old drawings gone, and the part goes on", (code, [
+        line for line in lines if line.startswith(("refused", "Refused", "gone"))], lines[-1]), (1, [
+            "refused --no-such-option 0 chart(s) NEW CASE chart_1.png:NEW",
+            "Refused by the earlier version, whose set has no such case: unrecognized arguments: --no-such-option",
+            "gone (not in this tree's set) 0 chart(s) NEW CASE chart_1.png:NEW"], "[regress] EVERY EARLIER CHART IDENTICAL: 2 NEW"))
+    check("... no chart of it left in its folder", regress_charts.charts_in(Path(temporary, "main", "refused")), [])
+    check("the version checked refuses it: the run ends, exit 2", drawn(*here)[0], 2)
+    check("... another tree's too, where it is not the earlier one", drawn(*here, "--root", tree)[0], 2)
+    del regress_charts.CASES["refused"]
+    regress_charts.CASES.update(kept)
+
+with tempfile.TemporaryDirectory() as temporary:
+    program = types.SimpleNamespace(_cached=None)
+    regress_charts.install_disk_cache(program, Path(temporary))
+    asked: list[str] = []
+
+    def asks(key: str, status: int, raw: object = None) -> str:
+        """What the cache gives for ``key``, its server answering ``status`` (``raw``: the connection's own response, None a made-up one)."""
+        def download() -> str:
+            asked.append(key)
+            if status != 200:
+                response = requests.Response()
+                response.status_code, response.url, response.raw = status, "https://made.up/" + key, raw
+                raise requests.HTTPError(f"{status} for {key}", response=response)
+            return "an answer"
+
+        try:
+            return program._cached((key,), download)
+        except requests.HTTPError as failure:
+            return f"{failure}, status {failure.response.status_code}"
+
+    wire = urllib3.HTTPResponse()
+    check("a server's error: raised, then raised again without asking", ([asks("down", 503, wire) for _ in range(3)], asked), (["503 for down, status 503"] * 3, ["down"]))
+    for note in Path(temporary).glob("*.failed"):
+        os.utime(note, (time.time() - regress_charts.FAILED_FOR_SECONDS - 1,) * 2)
+    check("... ten minutes later asked again, and its answer kept", ([asks("down", 200), asks("down", 503, wire)], asked), (["an answer", "an answer"], ["down", "down"]))
+    asked.clear()
+    check("a refusal of the request itself (404): asked each time, as before", ([asks("none", 404, wire) for _ in range(2)], asked), (["404 for none, status 404"] * 2, ["none", "none"]))
+    asked.clear()
+    check("a server's error a check has made up: asked each time", ([asks("made", 503) for _ in range(2)], asked), (["503 for made, status 503"] * 2, ["made", "made"]))
 
 HELP = ("['--help']", "exit 0\nstdout:\nusage: ratesplot\n\n### a heading in a text\n\nthe end")
 FIRST, SECOND, THIRD = ("['-c']", "config show_us=False"), ("['--g']", "config show_gdp=True"), ("['--no-g']", "config (all defaults)")

@@ -79,6 +79,9 @@ CASES: dict[str, list[str]] = {
     "hu_all": ["--nations:hu", "--yields:10", "--policy:target,market", "--mortgages", "--payments", "--debt", "--gdp", "--interest", "-p"],
     "ro_all": ["--nations:ro", "--yields:10", "--policy:target,market", "--mortgages", "--payments", "--debt", "--gdp", "--interest", "-p"],
     "four_fx": ["--nations:us,pl,cz,hu,ro", "--fx"],  # the ECB's five rates, asked together
+    "gold": ["--commodities:gold"],  # one commodity and all seven, their prices and the exchange rates (56.2)
+    "wti": ["--commodities:wti"],
+    "commodities": ["--nations:ca,us,gb", "--commodities:gold,silver,wti,brent,gasoline,diesel,henryhub"],
     "us_rates": ["-u", "--policy", "--mortgages", "--inflation", "-p"],
     "euro_compare": ["--nations:de,fr,it,es,nl", "--compare:debt", "-r"],
     # Terry's of 2026-12-11 as near as its log tells: five nations, their rates, a long command line, policy compared.
