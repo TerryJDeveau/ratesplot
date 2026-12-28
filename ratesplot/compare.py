@@ -268,7 +268,7 @@ from .hover import attach as attach_hover
 from .hover import remark as remark_reading
 from .land import population_density
 from .market_value import BIS_FACE_AND_MARKET, gap_ahead, market_over_face
-from .latest import LEVEL_ATTR, PROJECTION_ATTR, QUOTE_TIME_ATTR
+from .latest import LEVEL_ATTR, PROJECTION_ATTR, QUOTE_TIME_ATTR, projections_drawn
 from .legend import finish_legend_and_title
 from .measures import PRICE_BASE_ATTR
 from .rates import cut_to
@@ -921,7 +921,7 @@ def _draw_amount(
     # At market value (54.55): the box's line, or South Korea's one debt, which is at market value.
     keys = {"debt": ("debt", "federal_debt"), "market": ("debt", "market_debt"), "gdp": ("gdp",), "interest": ("interest", "central_interest")}[measure]
     macro_format = format_percent if own.in_percent else partial(format_currency, prefix=CURRENCY_SYMBOLS[currency])
-    projected = macro.attrs.get(PROJECTION_ATTR, {})
+    projected = projections_drawn(macro)
     in_range = filter_to_date_range(macro, DATE_COLUMN, own)
     aggregate_debt = metadata.debt_column in macro.columns
     lines: list[tuple[Line2D, str]] = []

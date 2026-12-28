@@ -26,9 +26,13 @@ what they found):
   some, and its years (``gov_10a_main``), from 1995, before them and where there
   are none. A level that is two together is their sum less the current and
   capital transfers each pays the other, by the year. Denmark's end in 2023;
-  after it the IMF's, times the ratio of the two in the last year both have.
+  after it the IMF's, times the ratio of the two in the last year both have,
+  and the whole then by the year (``_with_later_years``).
 * **Japan, South Korea, Australia, Mexico**: the OECD's annual government
-  accounts (Table 12). ⚠ The year a figure is of differs: Japan's general
+  accounts (Table 12), but South Korea's central government's: its debt and
+  interest are the IMF's ``S1321``, its social security funds in it, so its
+  revenue is that sector's too (676 trillion won in 2024; the OECD's ``S1311``,
+  without them, 430). ⚠ The year a figure is of differs: Japan's general
   government's is the calendar year and its levels' the fiscal year from April
   (its taxes by level do not add up to the total's, as every other nation's do);
   Australia's is the year from 1 July of the year named. Japan's before 2005
@@ -36,7 +40,9 @@ what they found):
 * **New Zealand, South Africa, China, Brazil, India**: the IMF's Government
   Finance Statistics, dated as those nations' readers date their interest;
   India's general government's is of its World Economic Outlook, which holds
-  forecasts: cut at the last fiscal year ended. New Zealand's years the IMF has
+  forecasts: cut at the last fiscal year ended seven months ago, by when the
+  October edition has replaced April's forecast of it. Its central government's
+  is cut at 2018-19 (``INDIA_CENTRAL_TO``). New Zealand's years the IMF has
   not (its general government's before 2009, its levels' in the 1990s) are the
   OECD's, of years to 31 March (the two within 6 % in most years).
 """
@@ -53,6 +59,7 @@ from .config import DATE_COLUMN, GENERAL_LEVEL, ONS_TIMESERIES_URL, MILLION, BIL
 from .de_data import EUROSTAT_DATASET_URL, parse_jsonstat
 from .http import de_get, fetch_fred_csv, oecd_get, uk_get
 from .imf_data import IMF_FINANCE_IN_YEAR_FLOW, IMF_OPERATIONS_FLOW, IMF_OUTLOOK_FLOW, imf_download
+from .kr_data import KR_LEVEL_SECTORS
 
 # FRED's codes of the U.S. levels: by the quarter, and by the year before it or alone.
 US_QUARTERS = {GENERAL_LEVEL: "W066RC1Q027SBEA", "f": "W018RC1Q027SBEA", "n": "W077RC1Q027SBEA"}
@@ -78,6 +85,10 @@ _GRANTS_PAID_KEY = "{nation}.{sector}.G2M.G26_S13U_T.XDC.A"
 # A fiscal year ends this long after the calendar year it is named by: Japan's, South Africa's and India's on 31 March.
 _FROM_APRIL = pd.offsets.QuarterEnd(1)
 _FROM_JULY = pd.offsets.QuarterEnd(2)
+# India's central government's last figure on one basis. The IMF's one later figure, for 2022-23, is of revenue without the
+# states' share of the taxes, which the years to 2018-19 hold: 24.95 trillion rupees for 2018-19, 24.51 for 2022-23, while
+# general government's rose from 37.7 to 54.1 (its tax line fell from 22.7 to 18.1). Joined, debt over it leapt from 376 % to 637 %.
+INDIA_CENTRAL_TO = pd.Timestamp("2019-03-31")
 
 
 def over_twelve_months(quarters: pd.Series) -> pd.Series:
@@ -192,7 +203,10 @@ def _with_later_years(known: pd.Series, letter: str) -> pd.Series:
     years = known.loc[(known.index.month == 12) & known.index.isin(imf.index)]
     last = years.index[-1]
     later = imf.loc[imf.index > last] * (years.iloc[-1] / imf.loc[last])
-    return pd.concat([known, later.loc[~later.index.isin(known.index)]]).sort_index()
+    later = later.loc[~later.index.isin(known.index)]
+    # With a year added, by the year throughout: a series by the quarter is carried past its last figure for a year alone, and
+    # one by the year for two and a half (``latest._yearly``, which goes by its last three).
+    return pd.concat([known.loc[known.index.month == 12], later]).sort_index() if len(later) else known
 
 
 @cache
@@ -219,6 +233,8 @@ def parse_oecd_revenue(text: str) -> dict[tuple[str, str], pd.Series]:
 
 def _oecd_nation(key: str, letter: str) -> pd.Series:
     nation = OECD_NATIONS_READ[key][0]
+    if key == "kr" and letter == "f":  # the sector its debt and interest are of (``kr_data.KR_LEVEL_SECTORS``)
+        return _gfs("KOR", KR_LEVEL_SECTORS[letter])
     answer = _oecd()
     if key == "au":
         # Its S1312 is state and local governments together.
@@ -247,7 +263,7 @@ def _gfs_answer(nation: str, sectors: tuple[str, ...]) -> pd.DataFrame:
 
 
 _GFS_SECTORS = {
-    "DNK": ("S13", "S1321", "S1313MIXED"), "JPN": ("S13", "S1313MIXED"), "NZL": ("S13", "S1321", "S1313MIXED"),
+    "DNK": ("S13", "S1321", "S1313MIXED"), "KOR": ("S1321",), "JPN": ("S13", "S1313MIXED"), "NZL": ("S13", "S1321", "S1313MIXED"),
     "ZAF": ("S13", "S1311B", "S1321"), "CHN": ("S13", "S1311B", "S1313MIXED"), "IND": ("S1311B", "S1312MIXED"), "BRA": ("S1312MIXED", "S1313MIXED"),
 }
 
@@ -281,9 +297,10 @@ def _imf_nation(key: str, letter: str) -> pd.Series:
         return _gfs("CHN", {GENERAL_LEVEL: "S13", "f": "S1311B", "m": "S1313MIXED"}[letter])
     if key == "in":
         if letter != GENERAL_LEVEL:
-            return _shifted(_gfs("IND", {"f": "S1311B", "p": "S1312MIXED"}[letter]), _FROM_APRIL)
+            levels = _shifted(_gfs("IND", {"f": "S1311B", "p": "S1312MIXED"}[letter]), _FROM_APRIL)
+            return levels.loc[:INDIA_CENTRAL_TO] if letter == "f" else levels
         years = _shifted(imf_download(IMF_OUTLOOK_FLOW, ["IND.GGR.A"])["IND.GGR.A"].dropna(), _FROM_APRIL)
-        return years.loc[years.index < pd.Timestamp.today().normalize() - pd.DateOffset(months=6)]
+        return years.loc[years.index < pd.Timestamp.today().normalize() - pd.DateOffset(months=7)]
     assert key == "br", key
     if letter == "p":
         both = (_gfs("BRA", "S1312MIXED") + _gfs("BRA", "S1313MIXED")).dropna()
@@ -322,7 +339,7 @@ def _readers() -> dict[tuple[str, str], tuple[Callable[[], pd.Series], str]]:
         found |= {(key, letter): (partial(_european, key, letter), words) for letter in letters}
     for key, (_nation, *letters) in OECD_NATIONS_READ.items():
         words = _SOURCE_WORDS["oecd"] + ("; before 2005 the International Monetary Fund's" if key == "jp" else "")
-        found |= {(key, letter): (partial(_oecd_nation, key, letter), words) for letter in (GENERAL_LEVEL, *letters)}
+        found |= {(key, letter): (partial(_oecd_nation, key, letter), _SOURCE_WORDS["imf"] if (key, letter) == ("kr", "f") else words) for letter in (GENERAL_LEVEL, *letters)}
     for key, letters in _IMF_NATIONS.items():
         found |= {(key, letter): (partial(_imf_nation, key, letter), _SOURCE_WORDS["nz" if key == "nz" else "in" if (key, letter) == ("in", GENERAL_LEVEL) else "imf"]) for letter in (GENERAL_LEVEL, *letters)}
     return found

@@ -240,6 +240,7 @@ from .latest import (
     observed_through,
     project_series,
     project_to_now,
+    projections_drawn,
 )
 from .legend import finish_legend_and_title, note_entry, quote_time_text
 from .market_value import market_value_earliest
@@ -1110,7 +1111,7 @@ def draw_country(
     """
     quote_time = yields.attrs.get(QUOTE_TIME_ATTR)  # --cur: when the day's quotes were taken, if any
     commodity = metadata.key in COMMODITY_KEYS  # gold's or silver's chart (54.14): its price alone
-    projected = macro.attrs.get(PROJECTION_ATTR, {})  # --projections: {column: date its data end}
+    projected = projections_drawn(macro)  # --projections: {column: date its data end}
     # A chart in the master currency (batch 30): its amounts written with the
     # master's symbol, on the axis, the end labels and the hover read-out;
     # the figure says which currency, for Export chart and a zoom's limits.

@@ -14,20 +14,20 @@ Debt and interest drawn as a percentage of what the government that owes them to
 
 Everything a government receives: taxes, social contributions, sales, property income, and **what other governments pay it**. A province's transfers from Ottawa are part of the province's revenue. So the levels' revenues add up to more than general government's, in which payments between governments cancel out.
 
-An example, at 2026-06-30: U.S. federal debt was 660% of the federal government's revenue, and state and local governments' debt 86% of theirs. As shares of GDP they were 121% and 11%.
+An example, at 2026-06-30: U.S. federal debt was 659% of the federal government's revenue, and state and local governments' debt 85% of theirs. As shares of GDP they were 121% and 11%.
 
 ## Where the figures come from
 
 - **United States:** the Bureau of Economic Analysis's total receipts, from 1929, by the quarter since 1947. State and local apart by the year, from 1959.
 - **Canada:** Statistics Canada, by the quarter: table 10-10-0015 from 1990, 36-10-0477 from 1961 before it.
 - **United Kingdom:** the Office for National Statistics, by the quarter: from 1946, local government from 1997.
-- **Germany, France and the other European nations, and the European Union:** Eurostat, from 1995 (Finland 1975, Iceland 1998), by the quarter where it has one, else by the year. Denmark's figures after 2023 are the IMF's, scaled to Eurostat's.
-- **Japan, South Korea, Australia, Mexico:** the OECD's annual government accounts. Japan's before 2005 are the IMF's.
+- **Germany, France and the other European nations, and the European Union:** Eurostat, from 1995 (Finland 1975, Iceland 1998), by the quarter where it has one, else by the year. Denmark's figures after 2023 are the IMF's, scaled to Eurostat's, and are by the year.
+- **Japan, South Korea, Australia, Mexico:** the OECD's annual government accounts. Japan's before 2005 are the IMF's, and so are South Korea's central government's, with its social security funds, which its debt and interest include.
 - **New Zealand, South Africa, China, Brazil, India:** the IMF, by the year, Brazil's by the quarter.
 
 Each curve starts where both its debt, or interest, and its government's revenue are known. The twelve-month sums, and the two levels together outside the U.S., are worked out from the published figures. They are refreshed once a day.
 
-A yearly revenue is spread over its year with [Daily values](?help=daily), and [carried on](?help=projections) past its last figure at its recent pace, as GDP is. A curve whose revenue stopped long ago ends with it: India's states' revenue is known to 2018, its central government's to 2023.
+A yearly revenue is spread over its year with [Daily values](?help=daily), and [carried on](?help=projections) past its last figure at its recent pace, as GDP is; the line of a debt stays solid there, the debt itself being known. A curve whose revenue stopped long ago ends within a year of it, and the message log says so: India's states' revenue is known to 2018, and its central government's to 2019 (one later figure, for the year to March 2023, leaves out the states' share of the taxes, which the earlier ones hold).
 
 ## On the command line
 

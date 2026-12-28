@@ -233,6 +233,19 @@ def repeats(
     return tuple((known.index[at - 1 if filled else at], known.index[at]) for at in np.flatnonzero(again))
 
 
+def _without_frequency(part: pd.DataFrame) -> pd.DataFrame:
+    """``part`` with no frequency set on its dates, so that it can be joined to others by them.
+
+    ⚠ pandas 3.0.6 loses rows where two frames' dates have the same one: of a
+    frame that begins before the first and ends after it, those after the
+    first's end (2026-12-28: South Korea's local revenue of 2025 beside its
+    debt to 2024). A series dated by the ends of its years has one.
+    """
+    if getattr(part.index, "freq", None) is None:
+        return part
+    return part.set_axis(pd.DatetimeIndex(part.index, freq=None))
+
+
 def align_macro(
     yields_all: pd.DataFrame, series: Iterable[pd.DataFrame | None], config: PlotConfig
 ) -> pd.DataFrame:
@@ -263,7 +276,7 @@ def align_macro(
         plot_index = pd.date_range(config.start, config.end, freq="D")
     else:
         plot_index = pd.DatetimeIndex(yields_all.index)
-    parts = [part for part in series if part is not None]
+    parts = [_without_frequency(part) for part in series if part is not None]
     if not parts:
         return pd.DataFrame({DATE_COLUMN: plot_index})
 
