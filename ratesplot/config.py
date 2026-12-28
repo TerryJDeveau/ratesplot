@@ -298,6 +298,9 @@ STATCAN_HOST = "www150.statcan.gc.ca"
 # ``startPeriod``; its answer structure-specific XML, each figure in units (``SCALE`` only how it is shown). Its
 # Quarterly Government Finance Statistics hold Canada's interest as Statistics Canada's own (batch 49's second stage).
 IMF_SDMX_URL = "https://api.imf.org/external/sdmx/2.1/data/{flow}/{key}"
+# The OECD's SDMX service (no key; 60 requests an hour): the revenue table of its annual government accounts (Table 12), a key
+# of its dimensions, answered as CSV (``revenue_sources``).
+OECD_REVENUE_URL = "https://sdmx.oecd.org/public/rest/data/OECD.SDD.NAD,DSD_NASEC10@DF_TABLE12_REV,/{key}"
 IMF_QGFS_FLOW = "IMF.STA,QGFS,12.0.0"
 # The Banco de Portugal's BPstat data service (no key; Terry's decisions 179 and 183, 2026-11-23): one dataset of a
 # domain, a series chosen by ``series_ids``, from ``obs_since`` (an ISO day); its answer JSON-stat 2.0
@@ -494,6 +497,7 @@ SOURCE_NAMES = {
     "quote.cnbc.com": "CNBC",
     "www2.census.gov": "Census Bureau",
     "api.imf.org": "IMF",
+    "sdmx.oecd.org": "OECD",
     "bpstat.bportugal.pt": "Banco de Portugal",
     WEBSTAT_HOST: "Banque de France",
     "www.bde.es": "Banco de España",
@@ -613,6 +617,9 @@ NO_SESSION = requests.Session()
 # Gold and silver's (54.13): a session of their own with python-requests' own headers, as they were measured
 # (2026-12-23); never varied. Their prices of the moment go through LATEST_SESSION, as the yields' quotes do.
 METALS_SESSION = requests.Session()
+# The OECD's data service (batch 58.1: government revenue by level), asked by the bake alone, with python-requests' own headers,
+# as it was measured (2026-12-28); never varied.
+OECD_SESSION = requests.Session()
 # The Federal Reserve Board's site (batch 32.7, decision 213): its monetary press releases' feed, a decision's
 # statement and its implementation note, with python-requests' own headers, as they were measured (2026-12-15);
 # never varied.
@@ -1698,6 +1705,8 @@ SERIES_KINDS = {
     "gdp": SeriesKind(SMOOTH, "12 months"),
     "interest": SeriesKind(SMOOTH, "12 months"),
     "central_interest": SeriesKind(SMOOTH, "12 months"),  # South Korea's before 2007 (decision 260), China's before 2018
+    # Never drawn: what debt and interest are a percentage of under --own-revenue (batch 58.1, ``revenue``).
+    "own_revenue": SeriesKind(SMOOTH, "12 months"),
     "payments_credits": SeriesKind(SMOOTH, "12 months"),
     "payments_debits": SeriesKind(SMOOTH, "12 months"),
     "payments_balance": SeriesKind(SMOOTH, "12 months"),
@@ -2996,6 +3005,15 @@ def projection_label(steered: set[str] | frozenset[str], level: bool = False, be
 SPREAD_INVERSION_ALPHA = 0.2
 
 
+# General government, all its levels together, where a level's letter would name one of them (batch 58.1).
+GENERAL_LEVEL = "all"
+
+
+def revenue_column(letter: str) -> str:
+    """Return the macro frame's column for the revenue of the twelve months of one level of government, or of all together (``GENERAL_LEVEL``; --own-revenue, batch 58.1)."""
+    return f"Own Revenue [{letter}] ($)"
+
+
 def component_column(kind: str, letter: str) -> str:
     """Return the column holding one level's ``kind`` ("debt" or "interest"), e.g. ``"Debt [f] ($)"``."""
     return f"{kind.capitalize()} [{letter}] ($)"
@@ -4136,6 +4154,7 @@ def macro_column_kind(column: str) -> SeriesKind:
     """
     keys = {component_column(kind, letter): f"{kind}_{letter}" for kind in ("debt", "interest") for letter in COMPONENT_LETTERS}
     keys |= dict(zip(PAYMENTS_COLUMNS, _PAYMENTS_KEYS))
+    keys |= {revenue_column(letter): "own_revenue" for letter in (GENERAL_LEVEL, *COMPONENT_LETTERS)}
     for metadata in (CDN, US, UK, DE, FR, PT, IT, ES, NL, JP, AU, FI, IE, DK, NO, KR, IN, CN, MX, ZA, BR, CH, SE, NZ, IS, PL, CZ, HU, RO, EU):
         keys |= {metadata.debt_column: "debt", metadata.gdp_column: "gdp", metadata.interest_column: "interest"}
         if metadata.federal_debt_column is not None:

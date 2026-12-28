@@ -111,6 +111,7 @@ from ratesplot.bake import (  # noqa: E402
     bake_treasury_history,
     bake_webstat_history,
     bake_worldbank_history,
+    bake_revenue_history,
     bake_us_archives,
     baked_census_debt,
     census_years_listed,
@@ -175,6 +176,8 @@ LIVE_BAKES = {
     # Survey's old silver (usgs) and WTI's older prices (oil) no longer change and are not baked here.
     "frankfurter": ("Frankfurter", bake_frankfurter_history),
     "worldbank": ("World Bank", bake_worldbank_history),
+    # Governments' revenue by level (batch 58.1): some 50 requests of sources already asked, and one of the OECD's; no drawing asks for it.
+    "revenue": ("governments' revenue", bake_revenue_history),
 }
 # The U.S. Census's state and local debt (23.3): a data module, not a file per series; its two
 # levels reported as two series of it. Their "source" sends them to review (``destination``).

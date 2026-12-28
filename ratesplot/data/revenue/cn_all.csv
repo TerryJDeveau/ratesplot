@@ -1,0 +1,26 @@
+# Government revenue, China, all levels together, from the International Monetary Fund, Government Finance Statistics.
+# The revenue of the twelve months to each date, in units of the nation's currency, worked out from the source's quarters or
+# years as ratesplot.revenue_sources says; what other governments pay it is in it.
+# Written by tools/bake_archives.py --only revenue (ratesplot.bake), read by ratesplot.baked;
+# not edited by hand.
+date,value
+2005-12-31,4820621610000.0
+2006-12-31,5911220000000.0
+2007-12-31,9354038400000.0
+2008-12-31,8363180570000.0
+2009-12-31,9402533969528.0
+2010-12-31,11096483507987.0
+2011-12-31,13298625680000.0
+2012-12-31,15235000000000.0
+2013-12-31,16995193780030.0
+2014-12-31,18521123093500.0
+2015-12-31,20012784487042.0
+2016-12-31,21006525854199.0
+2017-12-31,23054014131229.0
+2018-12-31,25777014912000.0
+2019-12-31,27014850680000.0
+2020-12-31,25169464060000.0
+2021-12-31,29279332830000.0
+2022-12-31,29989418780000.0
+2023-12-31,32499912880000.0
+2024-12-31,33375342410000.0

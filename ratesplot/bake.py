@@ -85,6 +85,8 @@ from .cdn_data import (
     valet_group_download,
 )
 from .config import (
+    GENERAL_LEVEL,
+    nation_by_key,
     RIKSBANK_NAMED,
     AKK_NAMED,
     BNR_NAMED,
@@ -247,6 +249,8 @@ from .au_data import (
     sheets_download,
 )
 from .dk_data import CERTIFICATES_RATE, DESTR, DISCOUNT_RATE, PRE_DESTR, STATBANK_BAKED_SOURCE, STATBANK_RATES_TABLE, STATBANK_SERIES_READ, statbank_download
+from . import revenue_sources
+from .revenue import REVENUE_BAKED_SOURCE, revenue_code
 from .metals import (
     IMF_MONTHS,
     BOE_GOLD_SERIES,
@@ -4353,6 +4357,40 @@ def bake_worldbank_history(folder: Path | None = None, *, accept_withdrawn: bool
     units = {"($/troy oz)": "troy ounce", "($/mt)": "tonne", "($/mmbtu)": "million Btu"}
     titles = {code: f"nominal U.S. dollars per {units[unit]}, the month's average" for code, (_heading, unit) in WORLD_BANK_COLUMNS.items()}
     return _bake_live_series(WORLD_BANK_BAKED_SOURCE, titles, download, comment, folder, accept_withdrawn)
+
+
+def revenue_baked_codes() -> list[str]:
+    """The names of the baked files of government revenue: a nation's key and a level's letter, "us_f"."""
+    return [revenue_code(key, letter) for key, letter in revenue_sources.REVENUE_READERS]
+
+
+def bake_revenue_history(folder: Path | None = None, *, accept_withdrawn: bool = False) -> list[SeriesBake]:
+    """Bake each government's revenue over twelve months, by nation and level, into ``ratesplot/data/revenue/`` (batch 58.1): worked out from the sources' figures by ``revenue_sources``, which no drawing asks."""
+    print("Baking governments' revenue by nation and level …")
+    revenue_sources.forget_answers()
+    readers = {revenue_code(key, letter): (key, letter, *reader) for (key, letter), reader in revenue_sources.REVENUE_READERS.items()}
+
+    def download(code: str) -> pd.Series:
+        values = readers[code][2]()
+        if values.empty or not (values > 0).all():
+            raise ValueError("no figures, or one that is not above zero")
+        # To the unit: the sources give millions at the finest.
+        return values.round(0).rename(code)
+
+    def comment(code: str, title: str) -> str:
+        return (
+            f"Government revenue, {title}, from {readers[code][3]}.\n"
+            "The revenue of the twelve months to each date, in units of the nation's currency, worked out from the source's quarters or\n"
+            "years as ratesplot.revenue_sources says; what other governments pay it is in it.\n"
+            "Written by tools/bake_archives.py --only revenue (ratesplot.bake), read by ratesplot.baked;\n"
+            "not edited by hand."
+        )
+
+    titles = {}
+    for code, (key, letter, _reader, _words) in readers.items():
+        level = "all levels together" if letter == GENERAL_LEVEL else dict(nation_by_key(key).level_boxes).get(letter, "National")
+        titles[code] = f"{nation_by_key(key).name}, {level}"
+    return _bake_live_series(REVENUE_BAKED_SOURCE, titles, download, comment, folder, accept_withdrawn)
 
 
 def usgs_baked_codes() -> list[str]:
