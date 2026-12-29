@@ -430,7 +430,11 @@ def check_master() -> None:
               greyed_reason(MASTER, base_payloads, flags))
     nations = {nation.key: nation for nation in NATIONS}
     usd = {**base_payloads, MASTER: "USD"}
-    check("USD ticks the U.S. box alone", [key for key, nation in nations.items() if master_ticked(usd, nation)] == ["us"])
+    ticked = [key for key, nation in nations.items() if master_ticked(usd, nation)]
+    # Every box shows the one text, so those of a currency are ticked together: a share index's is its nation's currency (batch 57).
+    check("USD ticks the U.S. box and its share index's, no other", ticked == ["us", "equs"], ticked)
+    ticked = {nation.shares_of or key for key, nation in nations.items() if master_ticked({MASTER: "EUR"}, nation)}
+    check("EUR ticks the euro nations' boxes and their indexes', no other", ticked == {"de", "eu", *EURO_NATION_KEYS}, sorted(ticked))
     check("a mark ticks it too (US$)", master_ticked({MASTER: "us$"}, nations["us"]))
     check("ticking Canada's makes CAD the master, unticking it none", (master_text(nations["cdn"], True), master_text(nations["cdn"], False)) == ("CAD", ""))
     check("its caption names the nation's currency", master_label(nations["uk"]) == "Use GBP as the master currency")
