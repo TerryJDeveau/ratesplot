@@ -29,7 +29,7 @@ from .config import (
 )
 from .frames import at_middle_of_month
 from .joins import REPEATS_ATTR
-from .latest import PROJECTION_ATTR
+from .latest import LEVEL_ATTR, PROJECTION_ATTR
 from .revenue import levels_of
 
 
@@ -347,7 +347,7 @@ def _amount_named(metadata: CountryMetadata, column: str) -> str:
 
 
 def _repeated_on(macro: pd.DataFrame, column: str) -> pd.Series:
-    """Whether each row of ``macro`` shows an observation of ``column`` equal to the one before it (``joins.repeats``; none where the frame records none)."""
+    """Whether each row of ``macro`` shows an observation of ``column`` equal to the one before it (``joins.repeats``; none where the frame records none), or is past the last of a column carried on to today that can stand still there."""
     when = microseconds(macro[DATE_COLUMN])
     shown = np.zeros(len(when), dtype=bool)
     for after, through in macro.attrs.get(REPEATS_ATTR, {}).get(column, ()):
@@ -355,8 +355,10 @@ def _repeated_on(macro: pd.DataFrame, column: str) -> pd.Series:
         shown |= (when > first) & (when <= last)
         shown[np.searchsorted(when, last) :][:1] = True  # the first row on or after its date, if there is one
     carried_from = macro.attrs.get(PROJECTION_ATTR, {}).get(column)
-    if carried_from is not None and macro_column_kind(column).priced:
-        # A market value carried on by share prices (25.1) stands still after their last month, while GDP, people and prices go on.
+    if carried_from is not None and (macro_column_kind(column).priced or column in macro.attrs.get(LEVEL_ATTR, ())):
+        # A market value carried on by share prices (25.1) stands still after their last month, and a debt that jumps about is held
+        # level (54.25, Norway's), while GDP, people and prices go on: each day's own, as every other curve carried on is divided. Until
+        # 13.0 the debt kept its last figure's ratio, 2.2 % above the debt drawn over the GDP drawn on 2026-12-29.
         shown |= when > microseconds([carried_from])[0]
     return pd.Series(shown, index=macro.index)
 

@@ -213,7 +213,7 @@ def check_files() -> None:
         ("Frankfurter", metals.FRANKFURTER_BAKED_SOURCE, bake.frankfurter_baked_codes()),
         ("World Bank", metals.WORLD_BANK_BAKED_SOURCE, bake.worldbank_baked_codes()),
         ("OECD", equities.OECD_BAKED_SOURCE, bake.oecd_baked_codes()),
-        ("the euro nations' own currencies", equities.G5_BAKED_SOURCE, bake.g5_baked_codes()),
+        ("the euro nations' own currencies", fx.G5_BAKED_SOURCE, bake.g5_baked_codes()),
         ("governments' revenue", revenue.REVENUE_BAKED_SOURCE, bake.revenue_baked_codes()),
         ("listed companies", listed.LISTED_BAKED_SOURCE, bake.listed_baked_codes()),
         ("Ministry of Finance of China", cn_data.MOFCN_BAKED_SOURCE, bake.mofcn_baked_codes()),

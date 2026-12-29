@@ -3317,8 +3317,8 @@ def install_synthetic_bake(folder: Path) -> bool:
             wave = 1.0 + 0.2 * np.sin(np.arange(len(months)) / 17.0 + place)
             made_up[equities.OECD_BAKED_SOURCE, area] = pd.Series(np.round(np.geomspace(2.0 + place / 10.0, 180.0 + 5.0 * place, len(months)) * wave, 4), index=months)
         for series, _inverted, factor in equities.OWN_CURRENCY.values():
-            months = baked.read_series(equities.G5_BAKED_SOURCE, series).index
-            made_up[equities.G5_BAKED_SOURCE, series] = pd.Series(np.round(np.linspace(factor * 1.1, factor * 0.85, len(months)), 5), index=months)
+            months = baked.read_series("g5", series).index
+            made_up["g5", series] = pd.Series(np.round(np.linspace(factor * 1.1, factor * 0.85, len(months)), 5), index=months)
         for (source, code), values in made_up.items():
             bake(source, code, values)
     try:

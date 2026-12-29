@@ -952,6 +952,14 @@ CASES: dict[str, list[str]] = {
     "cmp_each_base": ["--no-label", "--na:ca,us,gb", "--com:debt", "--base:de", "--no-end-rates", "-s:2000"],
     "cmp_each_gdp_ttm": ["--na:ca,us,gb,jp", "--com:gdp", "--ttm", "--no-end-rates", "-l", "-s:2005"],
     "cmp_each_current": ["--na:ca,gb,de", "--com:current", "--master:cad", "--no-end-rates", "-l", "-s:2005"],
+    # 13.1: a euro nation's amounts before 1999 at its own currency's rate: each at its date's, at constant prices, on a chart
+    # ended before the euro at its End's, with a limit; compared in U.S. dollars, against Germany, in euros by the mark; and as shares.
+    "each_rate_euro": ["--na:us,fr", "--gdp", "--debt", "--master:usd", "--no-end-rates", "-l", "-s:1980"],
+    "each_rate_euro_const": ["--no-label", "--na:us,it", "--gdp", "--debt", "--constant", "--master:usd", "--no-end-rates", "-s:1995", "--e:2005"],
+    "master_before_euro": ["--na:us,fi", "--gdp", "--debt", "--master:usd", "--fi:top:eur200b", "-l", "-s:1990", "--e:1997-12-31"],
+    "cmp_each_euro": ["--na:us,de,fr,it,fi,ie,eu", "--com:gdp", "--no-end-rates", "-l", "-s:1980", "--e:2005"],
+    "cmp_each_euro_base": ["--no-label", "--na:fr,fi", "--com:gdp", "--base:de", "--no-end-rates", "-s:1980", "--e:2005"],
+    "cmp_share_euro": ["--na:us,de,fr,it", "--com:gdp", "--base-total", "-l", "-s:1995", "--e:2005"],
     # Batch 54.28: segments under a month, labelled with their own rise, the legend saying so.
     "cmp_fx_reg_short": ["--no-label", "--na:us,gb,jp", "--com:fx", "--reg", "-s:2026-01-02"],
     # Batch 54.37 (decision 253): Japan's and Australia's debt at face value and at market value, both from their first

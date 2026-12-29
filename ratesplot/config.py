@@ -1019,6 +1019,9 @@ BILLION = 1_000_000_000
 # The rate fixed when the euro replaced the mark (1998-12-31): marks per euro. Here, not in
 # ``fx``, so the data modules may convert a source's marks without importing it.
 DEM_PER_EUR = 1.95583
+# The euro's first day: the program's euro before it is the German mark, and the other euro nations' amounts are in the
+# currencies they had then (``fx.OWN_CURRENCY``).
+EURO_FROM = pd.Timestamp("1999-01-01")
 
 # ---------------------------------------------------------------------------
 # Column names shared across data and plotting layers
@@ -4918,7 +4921,8 @@ class PlotConfig:
         It acts where an amount is converted: a nation's chart in the
         master currency (``master_for``), or the comparison's amounts and
         balances of nations in more than one currency, or of one in another
-        than the comparison's. Not the shares of the nations' total, always
+        than the comparison's; before 1999 also of euro nations alone, each
+        but Germany in its own currency then (13.1). Not the shares of the nations' total, always
         at each date's rate (at the End's at constant prices, 54.3).
         """
         shown = self.nations_drawn
@@ -4930,6 +4934,9 @@ class PlotConfig:
             based = nation_by_key(self.base_nation).currency if self.base_nation is not None else None
             currency = self.master_in_effect or based or COMPARE_DEFAULT_CURRENCY
             if measured and not shares and {nation.currency for nation in shown if not nation.priced} | ({based} if based else set()) != {currency}:
+                return None
+            first = self.start if self.start is None or not self.ttm_change else self.start - pd.DateOffset(years=1)  # a change's year before
+            if measured and not shares and (first is None or first < EURO_FROM) and ({nation.key for nation in shown} | {self.base_nation}) & {*EURO_NATION_KEYS, "eu"}:
                 return None
         return "no amount drawn is converted to another currency"
 

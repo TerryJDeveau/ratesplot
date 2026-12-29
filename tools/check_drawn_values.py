@@ -238,6 +238,8 @@ CASES: dict[str, list[str]] = {
     # themselves (``check_ttm``), in steps and with Daily values.
     "each_rate": ["--no-label", "--gdp", "--debt", "--interest", "--na:ca,us", "-s:2005", "--master:usd", "--no-end-rates"],
     "each_rate_daily": ["--no-label", "--gdp", "--debt", "--na:ca,us", "-s:2005", "--master:usd", "--no-end-rates", "--daily"],
+    # 13.1: France's in USD, by the franc before 1999, not the mark, and by the euro from then.
+    "each_rate_euro": ["--no-label", "--gdp", "--debt", "--na:us,fr", "-s:1980", "--master:usd", "--no-end-rates"],
     "each_rate_constant": ["--no-label", "--debt", "--na:ca,us", "-s:2005", "--master:usd", "--no-end-rates", "--constant"],
     "ttm": ["--no-label", "--gdp", "--debt", "--interest", "--yields:2y,10y", "--policy", "--inflation", "--cpi", "--na:ca,us,gb", "-s:2000", "--ttm"],
     # Large changes as multiples (54.41): the won's rates of 1997 and 1998, debt and GDP on the left axis with the policy rate.
@@ -2703,12 +2705,19 @@ def check_master(key: str, figure, config) -> bool:
 def check_each_rate(key: str, figure, config) -> bool:
     """A chart converted at each date's rate (--no-end-rates, batch 54.18): each right-axis point the same chart's own-currency curve on its date times the rate in force, worked out here from FRED's Canadian dollars per U.S. dollar; at constant prices, times the mean of its month's rates. True if every point is.
 
-    Canada's chart in USD, from 1971 on, where that series has every rate; the U.S.' own, unchanged.
+    Canada's chart in USD, from 1971 on, where that series has every rate; the U.S.' own, unchanged. France's (13.1): the francs a dollar
+    was worth in each month to 1998-12 (FRED EXFRUS, the program's file), 6.55957 a euro, then FRED's U.S. dollars per euro, and on the
+    three days before its first, 1999-01-04, the mark's average of that month, fixed to the euro by then (FRED EXGEUS).
     """
     with this_thread_output_to(None):
         plain = build_figure(next(country for country in COUNTRIES if country.key == key), replace(config, master_currency=None))
         published = us_data.fred_series("DEXCAUS", revised=False).set_index("DATE")["DEXCAUS"].dropna()
+        euro = us_data.fred_series("DEXUSEU", revised=False).set_index("DATE")["DEXUSEU"].dropna() if key == "fr" else None
+        marks = us_data.fred_series("EXGEUS", revised=False, stopped=pd.Timestamp("2001-12-01")).set_index("DATE")["EXGEUS"]
     per_dollar = 1.0 / published  # the whole of the End's month, as its price index is
+    if euro is not None:
+        francs = pd.read_csv(ROOT / "ratesplot" / "data" / "g5" / "EXFRUS.csv", comment="#", index_col="date", parse_dates=True)["value"].dropna()
+        per_dollar = pd.concat([6.55957 / francs, 1.95583 / marks.loc["1999-01-01":"1999-01-01"], euro])  # U.S. dollars per euro
     passed = True
     plain_curves = {line.label: line.values for line in drawn_curves(plain.axes[1])}
     for line in drawn_curves(figure.axes[1]):

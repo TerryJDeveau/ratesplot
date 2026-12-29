@@ -132,7 +132,7 @@ for daily in (True, False):
     check(f"carried on by its source, {'filled in' if daily else 'each value held'}: March's share to December",
           bool((held == held.iloc[0]).all()) and abs(held.iloc[0] - 88.0 / GDP["1961-03-31"] * 1e11) < 1e-9, f"{held.nunique()} value(s), {held.iloc[0]:.3f} %")
 
-# A debt that jumps about, projected level: its last figure's share, while GDP goes on growing.
+# A debt that jumps about, projected level: over each day's own GDP, which goes on growing, as every other projected debt is (13.1).
 today = pd.Timestamp.now().normalize()
 quarters = pd.date_range(end=today - pd.Timedelta(days=100), periods=24, freq="QE")
 jumping = pd.Series(100e9 * np.where(np.arange(24) % 2, 1.12, 1.0), index=quarters)
@@ -148,9 +148,13 @@ for daily in (True, False):
     levelled = ZA.debt_column in frame.attrs.get(latest.LEVEL_ATTR, [])
     grew = frame[GDP_COLUMN].iloc[-1] > growing.iloc[-1] * 1.005
     share = measures.express(frame, config, ZA).set_index("DATE")[ZA.debt_column]
-    after = share.loc[quarters[-1]:]
-    check(f"projected level, {'filled in' if daily else 'each value held'}: the last figure's share to today",
-          levelled and grew and after.nunique() == 1 and abs(after.iloc[0] - jumping.iloc[-1] / growing.iloc[-1] * 100) < 1e-9, f"{after.nunique()} value(s) over {len(after)} rows")
+    after, gdp = share.loc[quarters[-1]:], frame.set_index("DATE")[GDP_COLUMN].loc[quarters[-1]:]
+    check(f"projected level, {'filled in' if daily else 'each value held'}: the last figure over each day's GDP to today",
+          levelled and grew and bool(((after - jumping.iloc[-1] / gdp * 100).abs() < 1e-9).all()) and after.iloc[-1] < after.iloc[0], f"{after.iloc[0]:.4f} to {after.iloc[-1]:.4f} over {len(after)} rows")
+    people = pd.Series([10e6, 11e6], index=pd.to_datetime([quarters[0], today + pd.Timedelta(days=30)]))
+    each = measures.per_person(frame, ZA, people).set_index("DATE")[ZA.debt_column].loc[quarters[-1]:]
+    check(f"projected level, {'filled in' if daily else 'each value held'}: ... and over each day's people",
+          bool(((each - jumping.iloc[-1] / measures.population_on(pd.Series(each.index), people).to_numpy()).abs() < 1e-6).all()) and each.iloc[-1] < each.iloc[0], f"{each.iloc[0]:.2f} to {each.iloc[-1]:.2f}")
     second = share.loc[:quarters[-2]].iloc[-1] if daily else share.asof(quarters[-2] + pd.Timedelta(days=5))
     check(f"projected level, {'filled in' if daily else 'each value held'}: the equal figure before it still seen",
           abs(second - jumping.iloc[-2] / growing.iloc[-2] * 100) < 1e-9, f"{second:.4f}, worked out {jumping.iloc[-2] / growing.iloc[-2] * 100:.4f}")

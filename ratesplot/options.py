@@ -3163,13 +3163,17 @@ def end_rates_idle_reason(payloads: Mapping[str, str], flags: Mapping[str, bool]
     """Why "Use End date exchange rates" (--end-rates, batch 54.18) changes no chart of these choices (``PlotConfig.end_rates_bring_nothing``), or None when it may.
 
     Judged with the box unticked, where the master currency acts on a TTM % change too. None where the choices draw nothing.
+    By the dates too, since euro nations alone are converted among themselves before 1999 (13.1); without them while one is
+    half typed, so that the box doesn't change with every key.
     """
-    read = {key: text.strip() for key, text in payloads.items() if key in ("master", "compare-measure", "base-nation") and text.strip()}
-    try:
-        config = config_from_choices(read, {**flags, "end-rates": False})
-    except ValueError:
-        return None
-    return config.end_rates_bring_nothing
+    read = {key: text.strip() for key, text in payloads.items() if key in ("master", "compare-measure", "base-nation", "start", "end", "settings") and text.strip()}
+    undated = {key: text for key, text in read.items() if key not in ("start", "end")}
+    for texts in (read, undated):
+        try:
+            return config_from_choices(texts, {**flags, "end-rates": False}).end_rates_bring_nothing
+        except ValueError:
+            continue
+    return None
 
 
 def master_idle_reason(text: str, flags: Mapping[str, bool], payloads: Mapping[str, str] | None = None) -> str | None:

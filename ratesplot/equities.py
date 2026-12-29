@@ -22,7 +22,7 @@ Measured 2026-12-28 (``G:\\Research\\Claude\\ratesplot_b57\\DESIGN.md``):
 An index has no unit, so in another currency it is the index times the month's
 average rate, and only its changes mean anything: a chart draws each line at 100
 on the first date all of them have (``plotting.share_curves``). A euro nation's was in its own
-currency before 1999: its rate is then that currency's (``OWN_CURRENCY``, the
+currency before 1999: its rate is then that currency's (``fx.OWN_CURRENCY``, the
 Federal Reserve's monthly averages, G.5), over its fixed conversion factor; the
 program's euro before 1999 is the German mark. The euro area's is in another
 currency from 1999 alone. Whether the figures of a nation's early years have been
@@ -37,7 +37,7 @@ import pandas as pd
 
 from .baked import read_series
 from .config import OECD_SHARES_URL, nation_by_key
-from .fx import monthly_per_usd
+from .fx import EURO_FROM, OWN_CURRENCY, money_of, monthly_per_usd
 from .http import downloads_of, oecd_get
 
 OECD_BAKED_SOURCE = "oecd"
@@ -53,14 +53,6 @@ SHARES_BASE_YEAR = 2015
 # The first month drawn of an index whose earlier ones stand on another scale (above), and single months left out.
 BEGINS = {"br": pd.Timestamp("1993-01-01"), "in": pd.Timestamp("1973-04-01")}
 MISPRINTS = {"za": (pd.Timestamp("1965-09-01"),)}
-# The euro nations' own currencies before 1999-01, Germany's mark being the program's euro then: FRED's series, whether it is
-# dollars per unit (the Irish pound's), and the units a euro was fixed at (Council Regulation (EC) No 2866/98).
-EURO_FROM = pd.Timestamp("1999-01-01")
-G5_BAKED_SOURCE = "g5"
-OWN_CURRENCY = {
-    "fr": ("EXFRUS", False, 6.55957), "it": ("EXITUS", False, 1936.27), "es": ("EXSPUS", False, 166.386), "nl": ("EXNEUS", False, 2.20371),
-    "pt": ("EXPOUS", False, 200.482), "fi": ("EXFNUS", False, 5.94573), "ie": ("EXUSIR", True, 0.787564),
-}
 
 
 def shares_download() -> pd.DataFrame:
@@ -116,17 +108,8 @@ def left_out(key: str, start: pd.Timestamp, end: pd.Timestamp) -> str:
 
 def _home_per_usd(key: str, months: pd.DatetimeIndex, until: pd.Timestamp | None) -> pd.Series:
     """The units of the currency nation ``key``'s index is in, now, per U.S. dollar in each month: a euro nation's before 1999 from its own currency then, over the euro's fixed factor; the euro area's from 1999 alone."""
-    per_usd = monthly_per_usd(nation_by_key(key).currency, months, until)
-    if key == "eu":
-        return per_usd.where(per_usd.index >= EURO_FROM)
-    if key not in OWN_CURRENCY:
-        return per_usd
-    series, inverted, factor = OWN_CURRENCY[key]
-    own = read_series(G5_BAKED_SOURCE, series)
-    if own is None:
-        raise ValueError(f"the exchange rate {series} is not in the program's history")
-    own = (1.0 / own if inverted else own) / factor
-    return per_usd.where(per_usd.index >= EURO_FROM, own.reindex(per_usd.index))
+    per_usd = monthly_per_usd(money_of(key), months, until)
+    return per_usd.where(per_usd.index >= EURO_FROM) if key == "eu" else per_usd
 
 
 def in_currency(key: str, currency: str, until: pd.Timestamp | None = None, *, all_in_one: bool = False) -> pd.Series:
@@ -137,7 +120,7 @@ def in_currency(key: str, currency: str, until: pd.Timestamp | None = None, *, a
     currency then, begins in 1999. As published, a lira's fall would stand as a gain.
     """
     values = share_index(key, until)
-    own = currency == nation_by_key(key).currency and not (all_in_one and (key in OWN_CURRENCY or key == "eu"))
+    own = currency == nation_by_key(key).currency and not (all_in_one and key in OWN_CURRENCY)
     if own or values.empty:
         return values
     return (values * monthly_per_usd(currency, values.index, until) / _home_per_usd(key, values.index, until)).dropna()

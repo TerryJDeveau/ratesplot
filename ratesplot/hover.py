@@ -62,7 +62,11 @@ drew it asks:
   figure says so, "≈114.9  2026-08 (provisional)"; the measured point a dashed
   stretch starts from reads as measured. A band of a stack is read on its top
   edge and says the band's own figure, not the height of its top (the values
-  ``export.mark_series`` keeps for it).
+  ``export.mark_series`` keeps for it). A dot that stands alone, no line drawn
+  to it (the only point of its stretch, or one of a series drawn as dots), is
+  read where it is drawn, the pointer caught within reach of its edge
+  (``Run.dot``; Terry, 2026-12-25: a forecast's first dot, half a Bcf from
+  another line's point, said nothing), and nothing is read between such dots.
 
 Values are written as the end labels write them (-l, --labels). The regression
 segments are a fit, not a series, and say nothing, as Export chart leaves them
@@ -126,7 +130,7 @@ from matplotlib.figure import Figure
 from matplotlib.lines import Line2D
 from matplotlib.patches import FancyBboxPatch
 from matplotlib.text import Text
-from matplotlib.transforms import IdentityTransform
+from matplotlib.transforms import Bbox, IdentityTransform
 
 from .export import series_of
 
@@ -528,6 +532,9 @@ class Run:
     # page's data stay small: a daily yield's changes are a few dozen texts, its dates every day.
     change: np.ndarray | None = None
     back: np.ndarray | None = None
+    # A stretch drawn as dots, no line between them (its only point, or a series of dots alone): each dot's half width in
+    # image pixels, its edge in it. 0 where a line is drawn, dots on it or not, or where nothing is; and on dates.
+    dot: float = 0.0
 
     @property
     def day(self) -> np.ndarray:
@@ -635,7 +642,7 @@ def _nearest_line(run: Run, px: float, py: float, reach: float, box: tuple[float
     segments wins. The point read is the segment's first, or its second where the
     nearest place on the segment is that point itself (decision 127: never a value
     from a later day); ``nearer``, its second from halfway along. A run of one
-    point draws nothing.
+    point draws no line (its dot, where it has one: ``_nearest_dot``).
     """
     count = len(run.x)
     if count < 2:
@@ -658,6 +665,16 @@ def _nearest_line(run: Run, px: float, py: float, reach: float, box: tuple[float
         return None
     index = low + best + (1 if along[best] >= (0.5 if nearer else 1.0) else 0)
     return _Found(float(distance[best]), float(run.x[index]), float(run.y[index]), index, run.at[index].item())
+
+
+def _nearest_dot(run: Run, px: float, py: float, reach: float, box: tuple[float, float, float, float]) -> _Found | None:
+    """The dot of a run drawn as dots (``Run.dot``) nearest (px, py), its edge within ``reach``: the first of equally near ones; the distance is from its edge, 0 on it."""
+    away = np.where(_inside(run.x, run.y, box), np.hypot(px - run.x, py - run.y), np.inf)
+    best = int(np.argmin(away))
+    distance = max(float(away[best]) - run.dot, 0.0)
+    if not distance <= reach:
+        return None
+    return _Found(distance, float(run.x[best]), float(run.y[best]), best, run.at[best].item())
 
 
 def _nearest_steps(run: Run, px: float, py: float, reach: float, box: tuple[float, float, float, float]) -> _Found | None:
@@ -736,7 +753,8 @@ class ChartLines:
         best: dict[str, tuple[_Found, int, Curve, Run]] = {}
         for order, curve in enumerate(self.curves):
             for run in curve.runs:
-                found = (_nearest_steps(run, x, y, reach, self.box) if curve.steps
+                found = (_nearest_dot(run, x, y, reach, self.box) if run.dot
+                         else _nearest_steps(run, x, y, reach, self.box) if curve.steps
                          else _nearest_line(run, x, y, reach, self.box, curve.nearer))
                 kept = best.get(curve.name)
                 if found is not None and (kept is None or found.distance < kept[0].distance):
@@ -785,6 +803,31 @@ def _decimated(x: np.ndarray, y: np.ndarray) -> np.ndarray:
     group = np.repeat(np.arange(len(starts)), np.diff(np.r_[starts, len(x)]))
     by_value = np.lexsort((y, group))  # by column, then by y: each column's lowest y first, its highest last
     return np.unique(np.concatenate([starts, ends, by_value[starts], by_value[ends]]))
+
+
+def _dots(line: Line2D, count: int) -> tuple[float, np.ndarray]:
+    """The half width in image pixels of the dots ``line`` draws, their edge in it, and which of its ``count`` points have one."""
+    marker, every = line.get_marker(), line.get_markevery()
+    size = line.get_markersize() * (0.5 if marker == "." else 1.0)  # matplotlib draws "." at half its size
+    has = np.ones(count, dtype=bool)
+    if marker in (None, "None", "none", " ", "") or not size > 0:
+        return 0.0, ~has
+    if every is not None:
+        has[:] = False
+        if isinstance(every, tuple):  # (the first, every how many)
+            has[slice(every[0], None, every[1])] = True
+        elif isinstance(every, int):
+            has[::every] = True
+        else:
+            has[every] = True
+    return (size + line.get_markeredgewidth()) / 2 * line.figure.dpi / 72, has
+
+
+def _dot_of(line: Line2D, dots: tuple[float, np.ndarray], index: np.ndarray) -> float:
+    """``Run.dot`` of the stretch of ``line`` made of its points ``index``."""
+    size, has = dots
+    alone = len(index) == 1 or line.get_linestyle() in ("None", "none", " ", "")
+    return size if alone and has[index].all() else 0.0
 
 
 def _stretches(valid: np.ndarray) -> list[tuple[int, int]]:
@@ -975,6 +1018,7 @@ def _curve_by_when(line: Line2D, name: str, values_given: np.ndarray | None, how
     changes: dict[str, int] = {}
     runs: list[Run] = []
     every_at, every_value = every
+    dots = _dots(line, len(xy))
 
     def written(value: float, where: float) -> str:
         said = how.value_format(value)
@@ -997,7 +1041,7 @@ def _curve_by_when(line: Line2D, name: str, values_given: np.ndarray | None, how
         indexes = np.array([texts.setdefault(written(float(values[i]), float(at[i])), len(texts)) for i in keep], dtype=np.int32)
         befores = np.searchsorted(every_at, at[keep], "left") - 1
         changed = np.array([change(float(values[i]), float(at[i]), int(before)) for i, before in zip(keep, befores)], dtype=np.int32)
-        runs.append(Run(x[keep], y[keep], at[keep], indexes, change=changed))
+        runs.append(Run(x[keep], y[keep], at[keep], indexes, change=changed, dot=_dot_of(line, dots, index)))
     if not runs:
         return None
     return Curve(name, to_hex(line.get_color()), False, False, False, tuple(texts), tuple(runs), tuple(changes),
@@ -1013,7 +1057,7 @@ def chart_lines(figure: Figure) -> ChartLines | None:
     if not figure.axes:
         return None
     height = figure.bbox.height
-    extent = figure.axes[0].get_window_extent()
+    extent = Bbox.union([ax.get_window_extent() for ax in figure.axes])  # a panel beneath the chart in it too
     origin, next_day = figure.axes[0].transData.transform([(_EPOCH, 0.0), (_EPOCH + 1.0, 0.0)])[:, 0]
     marked: list[tuple[Line2D, str, np.ndarray | None, _Mark]] = []
     for ax in figure.axes:
@@ -1115,6 +1159,7 @@ def _payload_by_when(lines: ChartLines) -> dict:
                 "t": run.text.tolist(),
                 "w": [whens.setdefault(_when(curve, float(at)), len(whens)) for at in run.at],
                 "d": run.change.tolist(),
+                **({"o": round(run.dot, 1)} if run.dot else {}),  # drawn as dots: each one's half width
             })
         curves.append({"name": curve.name, "color": curve.color, "texts": list(curve.texts), "whens": list(whens), "changes": list(curve.changes),
                        "runs": runs})

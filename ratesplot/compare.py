@@ -270,7 +270,7 @@ from .config import (
 )
 from .export import DENSITY_AXIS, FX_AXIS_PREFIX, INDEX_AXIS_PREFIX, YIELD_AXIS, mark_amounts_currency, mark_dates_only, mark_price_base, mark_series, series_of
 from .frames import filter_to_date_range
-from .fx import fred_ahead_for, units_per_unit
+from .fx import EURO_FROM, fred_ahead_for, money_of, units_per_unit
 from .hover import attach as attach_hover
 from .hover import remark as remark_reading
 from .land import population_density
@@ -510,11 +510,17 @@ def _in_currency(solo: PlotConfig, nation: Nation, currency: str, *, by_date: bo
 
     ``plotting.in_master_currency`` converts only while the master has effect
     on the nations' charts (``PlotConfig.master_for``); here every nation not
-    already in ``currency`` is converted, whichever nations are ticked.
+    already in ``currency`` is converted, whichever nations are ticked. Of those
+    in euros, before 1999 only Germany's money was what the euro stands for
+    here, its mark: another's is converted into it wherever its rate then
+    counts (13.1), as its share prices are (``equities.in_currency``), so the
+    nations stand to one another as they do in U.S. dollars.
     """
-    if nation.currency == currency:
+    money = money_of(nation.key)
+    before_euro = (solo.start is None or solo.start < EURO_FROM) if by_date else solo.end < EURO_FROM
+    if money == currency or (nation.currency == currency and not before_euro):
         return solo
-    found = conversion_to(currency, nation.currency, solo, by_date=by_date)
+    found = conversion_to(currency, money, solo, by_date=by_date)
     if found is None:
         print(f"  Warning: no {nation.currency} to {currency} rate on or before {solo.end:%Y-%m-%d}; {nation.name} is left off the comparison.")
         return None
@@ -1507,7 +1513,8 @@ def _usd_per_unit(drawn: list[_Drawn], end: pd.Timestamp) -> dict[str, tuple[np.
     """Each drawn nation's U.S. dollars per unit of its currency on every date its rates give one, by nation key, as day numbers and rates; none for a nation in dollars.
 
     FRED's rates asked together first (``fx.fred_ahead_for``); Valet's days after FRED's last to the End
-    (``fx.units_per_unit``). The dollar is only the common unit: a share is the same in any.
+    (``fx.units_per_unit``). The dollar is only the common unit: a share is the same in any. A euro nation's
+    before 1999 by its own currency then (``fx.money_of``, 13.1).
     """
     currencies = {curve.nation.currency for curve in drawn} - {"USD"}
     found: dict[str, tuple[np.ndarray, np.ndarray]] = {}
@@ -1518,7 +1525,7 @@ def _usd_per_unit(drawn: list[_Drawn], end: pd.Timestamp) -> dict[str, tuple[np.
         for curve in drawn:
             if curve.nation.currency == "USD":
                 continue
-            values = units_per_unit("USD", curve.nation.currency, until=end).dropna()
+            values = units_per_unit("USD", money_of(curve.nation.key), until=end).dropna()
             found[curve.nation.key] = (_day_numbers(values.index), values.to_numpy(dtype=float))
             if not values.empty:
                 print(f"  {curve.nation.name}: {curve.nation.currency} in USD at each date's rate, from {values.index[0]:%Y-%m-%d}.")

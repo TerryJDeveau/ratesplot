@@ -194,6 +194,7 @@ from .de_data import (
     EURO_OVERNIGHT_GEOS,
     EURO_AREA_GEO,
     EUROSTAT_BAKED_SOURCE,
+    EUROSTAT_DATASET_URL,
     EUROPEAN_UNION_GEO,
     EUROSTAT_SERIES_READ_BY_GEO,
     ICELAND_GEO,
@@ -215,7 +216,7 @@ from .de_data import (
     parse_jsonstat,
     term_structure_key,
 )
-from .equities import AREAS, G5_BAKED_SOURCE, OECD_BAKED_SOURCE, OWN_CURRENCY, SHARES_BASE_YEAR, shares_download
+from .equities import AREAS, OECD_BAKED_SOURCE, SHARES_BASE_YEAR, shares_download
 from .euro_data import (
     BDE_BAKED_SOURCE,
     BDE_YIELD_TABLE,
@@ -229,7 +230,7 @@ from .euro_data import (
 )
 from .ecb_stand_ins import stand_ins
 from .commodities import DAILY_FROM, OIL_BAKED_SOURCE, OLD_GAS_SERIES, OLD_WTI_SERIES, SPOT_SERIES, WTI_FUTURE_SERIES, WTI_SPOT_FROM, parse_eia_future, parse_wellhead_years
-from .fx import ECB_RATES_READ, FX_SERIES, IMF_RATES_READ, IMF_RATES_TO
+from .fx import ECB_RATES_READ, ECU_SERIES, FX_SERIES, G5_BAKED_SOURCE, IMF_RATES_READ, IMF_RATES_TO, OWN_CURRENCY
 from .au_data import (
     ABS_BAKED_SOURCE,
     AU_FACE_VALUE_DEBT_SERIES,
@@ -4394,27 +4395,35 @@ def bake_oecd_history(folder: Path | None = None, *, accept_withdrawn: bool = Fa
 
 
 def g5_baked_codes() -> list[str]:
-    """The names of the baked files of the euro nations' own currencies: FRED's."""
+    """The names of the baked files of the euro nations' own currencies: FRED's, and Eurostat's of the ECU."""
     return [series for series, _inverted, _factor in OWN_CURRENCY.values()]
 
 
 def bake_g5_history(folder: Path | None = None, *, accept_withdrawn: bool = False) -> list[SeriesBake]:
-    """Bake the euro nations' own currencies against the U.S. dollar to 1998-12 into ``ratesplot/data/g5/`` (batch 57): a history that no longer changes, not in the daily job."""
+    """Bake the euro nations' own currencies against the U.S. dollar to 1998-12 into ``ratesplot/data/g5/`` (batch 57), and the ECU, the European Union's (13.1): a history that no longer changes, not in the daily job."""
     print("Baking the euro nations' own currencies …")
 
     def download(code: str) -> pd.Series:
+        if code == ECU_SERIES:
+            dataset, currency = code.split(".")
+            answer = de_get(EUROSTAT_DATASET_URL.format(dataset=dataset), {"freq": "M", "statinfo": "AVG", "unit": "NAC", "currency": currency}).json()
+            months = parse_jsonstat(answer, "NAC").dropna().loc[:"1998-12-31"]  # each dated by its last day: by its first here, as FRED's are
+            return months.set_axis(months.index.to_period("M").start_time).rename_axis(None).rename(code)
         frame = fetch_fred_csv(code)
         return frame.set_index(DATE_COLUMN)[code].astype(float).dropna().loc[:"1998-12-31"].rename(code)
 
     def comment(code: str, title: str) -> str:
+        source = ("Eurostat, Euro/ECU exchange rates, monthly data" if code == ECU_SERIES
+                  else "Board of Governors of the Federal Reserve System, G.5 Foreign Exchange Rates, by FRED")
         return (
-            f"Board of Governors of the Federal Reserve System, G.5 Foreign Exchange Rates, by FRED, {code}: {title}.\n"
+            f"{source}, {code}: {title}.\n"
             "Every month to 1998-12, dated by the month's first day.\n"
             "Written by tools/bake_archives.py --only g5 (ratesplot.bake), read by ratesplot.baked;\n"
             "not edited by hand."
         )
 
-    titles = {series: f"{nation_by_key(key).name}'s own currency before the euro, {'U.S. dollars per unit' if inverted else 'units per U.S. dollar'}, the month's average"
+    titles = {series: "U.S. dollars per ECU, the month's average" if series == ECU_SERIES
+              else f"{nation_by_key(key).name}'s own currency before the euro, {'U.S. dollars per unit' if inverted else 'units per U.S. dollar'}, the month's average"
               for key, (series, inverted, _factor) in OWN_CURRENCY.items()}
     return _bake_live_series(G5_BAKED_SOURCE, titles, download, comment, folder, accept_withdrawn)
 
