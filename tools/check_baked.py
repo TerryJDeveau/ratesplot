@@ -147,7 +147,7 @@ sys.path.insert(0, str(ROOT))
 
 import add_south_african_interest  # noqa: E402
 import synthetic_sources  # noqa: E402  (Banco de México's answers made up; no matplotlib, which the daily job has not)
-from ratesplot import au_data, banxico_data, bcb_data, bake, tesouro_data, bake_asker, baked, bis_data, cdn_data, ce_data, ch_data, cn_data, commodities, config, de_data, dk_data, equities, euro_data, fx, http, imf_data, in_data, is_data, jp_data, latest, metals, mofcn_data, mx_data, no_data, nz_data, payments, qpsd_data, revenue, rates, rbi_data, se_data, snb_data, uk_data, us_data, za_data  # noqa: E402
+from ratesplot import au_data, banxico_data, bcb_data, bake, tesouro_data, bake_asker, baked, bis_data, cdn_data, ce_data, ch_data, cn_data, commodities, config, de_data, dk_data, equities, euro_data, fx, http, imf_data, in_data, is_data, jp_data, listed, latest, metals, mofcn_data, mx_data, no_data, nz_data, payments, qpsd_data, revenue, rates, rbi_data, se_data, snb_data, uk_data, us_data, za_data  # noqa: E402
 from ratesplot.config import DATE_COLUMN  # noqa: E402
 
 RESULTS: list[bool] = []
@@ -215,6 +215,7 @@ def check_files() -> None:
         ("OECD", equities.OECD_BAKED_SOURCE, bake.oecd_baked_codes()),
         ("the euro nations' own currencies", equities.G5_BAKED_SOURCE, bake.g5_baked_codes()),
         ("governments' revenue", revenue.REVENUE_BAKED_SOURCE, bake.revenue_baked_codes()),
+        ("listed companies", listed.LISTED_BAKED_SOURCE, bake.listed_baked_codes()),
         ("Ministry of Finance of China", cn_data.MOFCN_BAKED_SOURCE, bake.mofcn_baked_codes()),
         ("World Bank (debt statistics)", cn_data.QPSD_BAKED_SOURCE, bake.qpsd_baked_codes()),
         ("U.S. Geological Survey", metals.USGS_BAKED_SOURCE, bake.usgs_baked_codes()),

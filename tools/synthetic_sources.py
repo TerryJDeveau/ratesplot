@@ -3330,6 +3330,20 @@ def install_synthetic_bake(folder: Path) -> bool:
         days = pd.date_range(since, "2026-06-30", freq=every)
         whole = np.round(_growth(days, first, last, "revenue" + key) * _REVENUE_SHARES[letter])
         bake("revenue", f"{key}_{letter}", pd.Series(whole, index=days))
+    # The listed companies' value (25.1), read from its files alone: on the days of the program's files to the last End drawn, a made-up path, a multiple of the
+    # nation's revenue above that makes it an amount like its GDP.
+    try:
+        listed = importlib.import_module("ratesplot.listed")
+        listed_readers = importlib.import_module("ratesplot.listed_sources").LISTED_READERS
+    except ModuleNotFoundError:  # a tree before 25.1
+        listed, listed_readers = None, ()
+    if listed is not None:
+        baked = importlib.import_module("ratesplot.baked")
+        held = {key: baked.read_series(listed.LISTED_BAKED_SOURCE, key).loc[:"2026-06-30"].index for key in listed_readers}  # all read before any is written
+        for place, (key, days) in enumerate(held.items()):
+            first, last, _since, _every = _REVENUE_ENDS[key]
+            wave = 1.0 + 0.25 * np.sin(np.arange(len(days)) / 6.0 + place)
+            bake(listed.LISTED_BAKED_SOURCE, key, pd.Series(np.round(_growth(days, 2.0 * first, 4.0 * last, "listed" + key) * wave), index=days))
     baked.DATA_FOLDER = folder
     baked.forget_read_files()
     return True

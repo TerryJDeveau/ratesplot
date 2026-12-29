@@ -82,6 +82,8 @@ CHANGES = [
     ("the comparison's own per capita, which a density does not take", ["--compare-per-capita"], (), []),
     ("the comparison's own % of revenue, which a density does not take (58.1)", ["--compare-own-revenue"], (), []),
     ("... and which a debt compared does", ["--compare:debt", "--compare-own-revenue"], ("--compare",), ["compare"]),
+    ("the measure compared, to the listed companies' value (25.1)", ["--compare:listed"], ("--compare",), ["compare"]),
+    ("the listed companies' value on the nations' charts (25.1)", ["--listed"], (), ["cdn", "us", "uk"]),
     ("the hover read-out", ["--no-hover"], (), []),
     ("a nation's own limit", ["--us:max:8"], (), ["us"]),
     ("a nation's own yield terms", ["--cdn:yields:2y,10y"], (), ["cdn"]),

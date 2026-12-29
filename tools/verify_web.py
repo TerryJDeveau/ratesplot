@@ -1354,6 +1354,23 @@ def check_batch581(check: Check) -> None:
           and back.checkbox(key="flag:base-total").disabled, address(back))
 
 
+def check_listed_box(check: Check) -> None:
+    """25.1: “Listed companies' value” on the page: ticked, in the address and drawn; greyed under own revenue and for Iceland alone; compared, from an address."""
+    at = new_page("-u --debt --e:2026-09-01")
+    box = at.checkbox(key="flag:listed")
+    check("its box, live and unticked", not at.exception and box.label.startswith("Listed companies' value") and not box.value and not box.disabled, box.label)
+    box.check()
+    at.run()
+    check("ticked: in the address", not at.exception and "--listed" in address(at).split(), address(at))
+    at.checkbox(key="flag:own-revenue").check()
+    at.run()
+    check("under own revenue: greyed, its tick kept", at.checkbox(key="flag:listed").disabled and at.checkbox(key="flag:listed").value)
+    alone = new_page("--na:is --gdp --listed --e:2026-09-01")
+    check("Iceland alone: greyed, saying why", alone.checkbox(key="flag:listed").disabled and "Iceland is the only nation ticked" in alone.checkbox(key="flag:listed").help, alone.checkbox(key="flag:listed").help[-300:])
+    compared = new_page("--na:us,ch --com:listed --compare-r --e:2026-09-01")
+    check("compared, from an address", not compared.exception and compared.checkbox(key="choice:compare-measure:listed").value and "--compare:listed" in address(compared).split(), address(compared))
+
+
 def check_batch473(check: Check) -> None:
     """Batch 47.3 (decision 159): “TTM % change” on the tab Compare; written. Since 54.12 in a block of its own, General options, on every tab since 54.17, as in the window."""
     at = new_page("--com --e:2026-09-01")
@@ -2892,7 +2909,7 @@ def check_batch291(check: Check) -> None:
     at = new_page("-c --yield --e:2026-09-01")
     box = at.checkbox(key="flag:relative")
     check("% of GDP greyed, its tip saying why, then More to its topic", not at.exception and box.disabled
-          and "Greyed because it acts on debt, interest and the balance of payments, and none is ticked." in box.help
+          and "Greyed because it acts on debt, interest, the listed companies' value and the balance of payments, and none is ticked." in box.help
           and box.help.endswith("[More](?help=percent-of-gdp)"), box.help)
     # Every control names a topic since batch 29.3: Regression segments' is
     # taken away for the while, so a control with nothing more to say is
@@ -4763,7 +4780,7 @@ PAGE_CHECKS = (
     check_batch281, check_batch28s2, check_batch283, check_batch284, check_batch291, check_batch292, check_batch293,
     check_batch31, check_batch324, check_batch34, check_batch30, check_line_help, check_start_stopped, check_batch134,
     check_batch135, check_batch133, check_batch35, check_front_first, check_wait_colour, check_batch37, check_batch38, check_batch262,
-    check_batch263, check_batch512, check_batch581, check_batch473, check_batch46, check_batch141, check_batch142, check_batch503,
+    check_batch263, check_batch512, check_batch581, check_listed_box, check_batch473, check_batch46, check_batch141, check_batch142, check_batch503,
     check_batch52, check_tab_rows, check_batch514, check_batch516, check_refused_feed, check_batch541, check_batch545, check_batch545b,
     check_batch543, check_batch546, check_batch5417, check_batch5437, check_batch5455, check_batch5441, check_equities, check_metals, check_commodities, check_real_fx, check_china, check_mexico, check_south_africa, check_brazil, check_switzerland, check_sweden, check_new_zealand, check_iceland, check_central_europe, check_european_union, check_settings,
 )

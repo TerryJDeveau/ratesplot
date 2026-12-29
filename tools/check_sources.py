@@ -61,7 +61,7 @@ import pandas as pd
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from ratesplot import announced, au_data, bake, banxico_data, baked, bcb_data, bis_data, br_data, cdn_data, ce_data, ch_data, cli, cn_data, commodities, de_archive_data, de_data, dk_data, equities, euro_data, fx, http, imf_data, in_data, is_data, jp_data, kr_data, latest, market_value, metal_quotes, metals, mx_data, no_data, nz_data, payments, plotting, prices, qpsd_data, rates, revenue, revenue_sources, se_data, snb_data, tesouro_data, uk_archive_data, uk_data, us_data, za_data  # noqa: E402
+from ratesplot import announced, au_data, bake, banxico_data, baked, bcb_data, bis_data, br_data, cdn_data, ce_data, ch_data, cli, cn_data, commodities, de_archive_data, de_data, dk_data, equities, euro_data, fx, http, imf_data, in_data, is_data, jp_data, listed, listed_sources, kr_data, latest, market_value, metal_quotes, metals, mx_data, no_data, nz_data, payments, plotting, prices, qpsd_data, rates, revenue, revenue_sources, se_data, snb_data, tesouro_data, uk_archive_data, uk_data, us_data, za_data  # noqa: E402
 from ratesplot.cli import parse_args  # noqa: E402
 from ratesplot.config import (  # noqa: E402
     COMMODITY_NAMES,
@@ -1027,6 +1027,32 @@ def _revenue_files(_config: PlotConfig) -> tuple[pd.Timestamp | None, str]:
     lasts = {key: baked.read_series(revenue.REVENUE_BAKED_SOURCE, revenue.revenue_code(key, letter)).index[-1] for key, letter in revenue_sources.REVENUE_READERS if letter == GENERAL_LEVEL}
     stale = sorted(lasts, key=lasts.get)[:4]
     return min(lasts.values()), f"{len(lasts)} nations, the oldest " + ", ".join(f"{key} {lasts[key]:%Y-%m}" for key in stale)
+
+
+def _listed_oecd(_config: PlotConfig) -> tuple[pd.Timestamp | None, str]:
+    """The listed companies' value of the nations read from the OECD (25.1), asked as the daily job asks it: the stalest nation's newest quarter, which stand behind, and how many figures have been revised since the bake."""
+    answer = listed_sources._oecd("Q")
+    lasts = {key: answer[code].index[-1] for key, code in listed_sources.OECD_NATIONS_READ.items()}
+    behind = {key: f"{last:%Y-%m}" for key, last in lasts.items() if last < max(lasts.values())}
+    changed = 0
+    for key, code in listed_sources.OECD_NATIONS_READ.items():
+        held = baked.read_series(listed.LISTED_BAKED_SOURCE, key)
+        both = held.index.intersection(answer[code].index)
+        changed += int(((held[both] - answer[code][both]).abs() > 1e-6 * held[both]).sum())
+    return min(lasts.values()), f"{len(lasts)} nations to {max(lasts.values()):%Y-%m}, behind: {behind}; {changed} figures not as baked"
+
+
+def _listed_world_bank(_config: PlotConfig) -> tuple[pd.Timestamp | None, str]:
+    """The World Bank's market value of the companies on eight nations' exchanges (25.1), asked as the daily job asks it: the stalest nation's newest year, India's 2025 (left out, both its exchanges added) aside."""
+    answer = listed_sources._world_bank()
+    lasts = {key: listed_sources._from_world_bank(key).index[-1] for key in listed_sources.WORLD_BANK_NATIONS_READ}
+    return min(last for key, last in lasts.items() if key != "in"), "; ".join(f"{key} to {last:%Y}" for key, last in lasts.items()) + f" (India's own last {answer['IND'].index[-1]})"
+
+
+def _listed_others(_config: PlotConfig) -> tuple[pd.Timestamp | None, str]:
+    """The same of the Federal Reserve's, less the funds' shares, the Bank of Japan's and Eurostat's 27 (25.1)."""
+    found = {key: listed_sources.LISTED_READERS[key][0]() for key in ("us", "jp", "eu")}
+    return min(found[key].index[-1] for key in ("us", "jp")), "; ".join(f"{key} {values.iloc[-1] / 1e12:,.2f} trillion at {values.index[-1]:%Y-%m-%d}" for key, values in found.items())
 
 
 def _oecd_shares(_config: PlotConfig) -> tuple[pd.Timestamp | None, str]:
@@ -2660,6 +2686,10 @@ CHECKS: tuple[Check, ...] = (
     Check("oecd_revenue", "OECD Table 12, government revenue of Japan, South Korea, Australia and Mexico (yearly), which the daily job alone asks", IMF_YEARLY, _oecd_revenue),
     Check("oecd_shares", "OECD financial market table, share prices of thirty nations (monthly), which the daily job alone asks", MONTHLY, _oecd_shares),
     Check("revenue_files", "each nation's government revenue as baked (by the quarter or the year)", IMF_YEARLY, _revenue_files),
+    # The listed companies' value (25.1), which the daily job alone asks; a quarter's figures about four months after it, a year's some months more.
+    Check("listed_oecd", "OECD Table 720, listed shares of eighteen nations (quarterly), which the daily job alone asks", IMF_YEARLY, _listed_oecd),
+    Check("listed_world_bank", "World Bank, market value of the companies on eight nations' exchanges (yearly), which the daily job alone asks", IMF_YEARLY, _listed_world_bank),
+    Check("listed_others", "listed companies' value: the Federal Reserve's less funds' shares, the Bank of Japan's (quarterly), Eurostat's 27 (yearly)", IMF_YEARLY, _listed_others),
     # The EIA's energy prices (56.2, ``commodities``), as drawn.
     *(Check(f"fred_{code.lower()}", f"FRED {series}, {COMMODITY_NAMES[code]}, dollars per {COMMODITY_UNITS[code].box} (daily; the EIA's)", WEEKLY_NEXT_DAY,
             partial(_energy_days, code)) for code, series in commodities.SPOT_SERIES.items()),

@@ -250,9 +250,10 @@ _SWITCHES = (
 _SHARED_SWITCHES = 4
 
 
-# The two variants of ``_reason_variants`` with a box ticked besides, tried apart from the switches: with them each would double their combinations.
+# The three variants of ``_reason_variants`` with a box ticked besides, tried apart from the switches: with them each would double their combinations.
 _TTM_VARIANT = "TTM % change ticked, limits typed"
 _OWN_REVENUE_VARIANT = "As % of own revenue ticked"
+_LISTED_VARIANT = "Listed companies' value ticked"
 
 
 def _reason_variants(base_payloads: dict) -> dict[str, dict]:
@@ -267,6 +268,7 @@ def _reason_variants(base_payloads: dict) -> dict[str, dict]:
         },
         _TTM_VARIANT: {"top": "5t", "max": "8", "regression-tolerance": "2"},  # batch 54.17
         _OWN_REVENUE_VARIANT: {"payments-items": "trade"},  # batch 58.1
+        _LISTED_VARIANT: {"top": "5t"},  # 25.1
     }
 
 
@@ -279,6 +281,7 @@ def _reasons_of(share: tuple[str, tuple[bool, ...]]) -> tuple[int, int, int, int
     base_payloads, base_flags = choices_from_config(PlotConfig())
     base_flags["ttm"] = name == _TTM_VARIANT
     base_flags["own-revenue"] = name == _OWN_REVENUE_VARIANT
+    base_flags["listed"] = name == _LISTED_VARIANT
     payloads = {**base_payloads, **_reason_variants(base_payloads)[name]}
     keys = [key for key in (*base_payloads, *base_flags) if key not in ALL_TICKS]
     combinations = disagreements = greyed_seen = 0
@@ -289,8 +292,8 @@ def _reasons_of(share: tuple[str, tuple[bool, ...]]) -> tuple[int, int, int, int
             continue
         if flags["own-revenue"] and (flags["relative"] or flags["constant"]):
             continue
-        # Under the TTM changes and own revenue, a sixteenth of them: the yield axis's other curves together, interest with debt.
-        if (flags["ttm"] or flags["own-revenue"]) and (flags["interest"] != flags["debt"] or len({flags[name] for name in ("mortgages", "spreads", "policy", "inflation")}) > 1):
+        # Under the TTM changes, own revenue and the listed companies' value, a sixteenth of them: the yield axis's other curves together, interest with debt.
+        if (flags["ttm"] or flags["own-revenue"] or flags["listed"]) and (flags["interest"] != flags["debt"] or len({flags[name] for name in ("mortgages", "spreads", "policy", "inflation")}) > 1):
             continue
         idle, nations = idle_choices(payloads, flags), idle_nation_keys(payloads, flags)
         reasons = greyed_reasons(keys, payloads, flags)
@@ -316,7 +319,7 @@ def check_reasons() -> None:
     check(f"{combinations} combinations, {found[0][1]} controls each ({greyed_seen} greyed): a reason exactly where greyed",
           disagreements == 0, first_disagreement)
     check("greyed_reason agrees with greyed_reasons", greyed_reason("relative", base_payloads, {**base_flags, "debt": False, "interest": False})
-          == "it acts on debt, interest and the balance of payments, and none is ticked")
+          == "it acts on debt, interest, the listed companies' value and the balance of payments, and none is ticked")
     check("the line a greyed control's help gains", greyed_line("“Bond yields” is unticked") == "Greyed because “Bond yields” is unticked.")
 
 
@@ -331,7 +334,7 @@ def check_all_ticks() -> None:
         "a text the box refuses": ({nation_choice(us, by_name("max")): "eight"}, two, "the Max box's text is not a value it takes"),
         "one nation": ({nation_choice(us, by_name("max")): "8"}, {"us": True}, "only one nation is ticked"),
         "Top with no right-axis curve": ({nation_choice(us, by_name("top")): "20t"}, {**two, "debt": False, "gdp": False, "interest": False},
-                                         "it acts on the right axis's curves, and none of debt, GDP, interest and the balance of payments is ticked"),
+                                         "it acts on the right axis's curves, and none of debt, GDP, interest, the listed companies' value and the balance of payments is ticked"),
     }
     for label, (payloads, flags, expected) in cases.items():
         key = next(iter(payloads), nation_choice(us, by_name("max")))

@@ -1296,6 +1296,24 @@ CASES: dict[str, list[str]] = {
     "cmp_own_interest_base": ["--na:ca,us,gb,de,jp", "--com:interest", "--compare-own-revenue", "--base:us", "-l", "-s:1990"],
     "cmp_own_ttm": ["--na:ca,us,gb,de", "--com:debt", "--compare-own-revenue", "--ttm", "-l", "-s:1995"],
     "cmp_own_market": ["--na:ca,us,gb,de", "--com:market", "--compare-own-revenue", "-l", "-s:1985"],
+    # 25.1: the listed companies' value: the U.S.' from 1945 beside debt and GDP; as % of GDP, Ireland's and the 27's; four by the year, India's and
+    # Australia's with years left out; held in steps; under a master, with segments; per person at constant prices beside levels; as TTM changes; Iceland, which has
+    # none; under own revenue, left out; an End between two figures; the factory window. Compared: as % of GDP, against a base, shares of the total, TTM changes.
+    "listed_us": ["-u", "--listed", "--debt", "--gdp", "-l", "-s:1945"],
+    "listed_r": ["--na:ca,us,ie,eu", "--listed", "--debt", "-r", "-l", "-s:1980"],
+    "listed_yearly": ["--na:ch,in,za,au", "--listed", "--gdp", "-l", "-s:1980"],
+    "listed_held": ["--na:jp,mx", "--listed", "--no-daily", "-l", "-s:1985"],
+    "listed_master_reg": ["--na:us,gb,jp", "--listed", "--master:USD", "--reg", "-l", "-s:1995"],
+    "listed_pc_con": ["--na:de,ro", "--listed", "--debt:fm", "-p", "--con", "-l", "-s:1995"],
+    "listed_ttm": ["--na:ca,kr", "--listed", "--debt", "--ttm", "-l", "-s:2000"],
+    "listed_none": ["--na:is", "--listed", "--debt", "-s:2010"],
+    "listed_own": ["-u", "--debt", "--listed", "--own", "-s:1990"],
+    "listed_past": ["--na:pl,br", "--listed", "-l", "-s:2000", "--e:2015-03"],
+    "listed_factory": ["--na:us,ch", "--listed", "-l"],
+    "cmp_listed_r": ["--na:ca,us,gb,de,jp,ie,ch,in", "--com:listed", "--compare-r", "-l", "-s:2000"],
+    "cmp_listed_base": ["--na:us,de,jp,ch", "--com:listed", "--base:us", "--compare-p", "-l", "-s:2000"],
+    "cmp_listed_total": ["--na:us,de,jp,cn,kr", "--com:listed", "--base-total", "-l", "-s:2000"],
+    "cmp_listed_ttm": ["--na:ca,us,gb", "--com:listed", "--ttm", "-l", "-s:2010"],
     # 56.2 (c): platinum and palladium, their months and their days; all four metals against the dollar; a master of ounces at each date's price; adjusted, with
     # segments; alone, in dollars, over the join and the misprint.
     "platinum": ["--na:ca,us,jp", "--comm:platinum,palladium", "--treat", "-l", "-s:1955"],

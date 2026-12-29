@@ -451,6 +451,10 @@ CASES: list[list[str]] = [
     ["--com:policy", "--compare-p"], ["--com:gdp", "-r", "--compare-r"], ["--com:gdp", "--compare-r", "--compare-p"],
     ["--compare-p"], ["--no-com", "--compare-r"], ["--com", "--compare"], ["--compare-r:1"], ["--com:current", "-p", "--compare-r"],
     ["--com:debt", "--yields:10", "-r", "--compare-r"], ["--com:debt", "--compare-relative", "--no-compare-relative"],
+    # 25.1: the listed companies' value, at least "lis"; its measures and limits; greyed for Iceland alone; compared.
+    ["--listed"], ["--lis"], ["--li"], ["--listed:1"], ["--no-listed"], ["--listed", "--no-listed", "--debt"], ["--listed", "-r"], ["--listed", "-r", "--top:300%"],
+    ["--listed", "--top:300%"], ["--listed", "--own"], ["--listed", "--debt", "--own"], ["--na:is", "--listed"], ["--listed", "--cpi", "--pop"],
+    ["--com:listed"], ["--com:lis"], ["--com:l"], ["--com:listed", "--compare-r"], ["--com:listed", "--compare-o"], ["--com:listed", "--base-total"],
     # Batch 58.1: debt and interest as % of each government's own revenue, from "own"; not with -r, -p or --constant; its limits
     # percentages; without debt or interest none; the comparison's own, from "compare-o", greyed but for debt and interest.
     ["--own"], ["--own-revenue"], ["--ownrev"], ["--ow"], ["--o"], ["--no-own"], ["--own:1"], ["--own", "--debt"], ["--own", "--no-own", "--debt"],

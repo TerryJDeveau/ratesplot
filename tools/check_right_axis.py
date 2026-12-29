@@ -89,6 +89,7 @@ TITLES: dict[str, tuple[list[str], str]] = {
     "inflation adjusted": (["-c", "--debt", "--constant"], "Inflation Adjusted CAD at 2026-09 Prices (Log Scale)"),
     "inflation adjusted per capita": (["-c", "--debt", "--constant", "-p"], "Inflation Adjusted CAD per Capita at 2026-09 Prices (Log Scale)"),
     "as % of GDP: no currency": (["-u", "--debt", "-r"], "Percent of TTM GDP (Log Scale)"),
+    "the listed companies' value alone (25.1)": (["-u", "--listed"], "Nominal USD (Log Scale)"),
     "as % of own revenue: no currency": (["-u", "--debt:f", "--own"], "Percent of Own TTM Revenue (Log Scale)"),
 }
 MASTER_TITLES: dict[str, tuple[list[str], str, str]] = {
