@@ -183,7 +183,7 @@ def config(line: str) -> PlotConfig:
 
 def check_rules() -> None:
     print("-- when each is drawn, converted and a base")
-    check("the commodities after the nations, the four metals first", [nation.key for nation in NATIONS if nation.commodity] == ["xau", "xag", "xpt", "xpd", "wti", "brt", "gsl", "dsl", "hhg", "cpr", "wht", "ric", "soy", "maz", "eug", "lng"] and NATIONS[: len(TRUE_NATIONS)] == TRUE_NATIONS)
+    check("the commodities after the nations, the four metals first", [nation.key for nation in NATIONS if nation.commodity] == ["xau", "xag", "xpt", "xpd", "cpr", "wti", "brt", "gsl", "dsl", "hhg", "eug", "lng", "wht", "ric", "soy", "maz"] and NATIONS[: len(TRUE_NATIONS)] == TRUE_NATIONS)
     drawn = {line: [nation.key for nation in config(line).nations_drawn] for line in (
         "--na:ca,xau --fx", "--na:ca,xau --debt", "--na:gold --fx", "--na:silver --debt")}
     check("drawn with --fx or without (56.1), alone too", list(drawn.values()) == [["cdn", "xau"], ["cdn", "xau"], ["xau"], ["xag"]], drawn)
@@ -209,7 +209,7 @@ def check_rules() -> None:
         ("--comm:gold,silver", "--na:xag,xau"), ("--na:ca --commodities:xau", "--na:ca,gold"), ("--C --comm:silver --fx", "--na:ca,xag --fx"))))
     from ratesplot.cli import sort_tokens
     refused = {line: sort_tokens([line])[3] for line in ("--comm:barley", "--comm:ca", "--comm:", "--gold", "--commodities")}
-    check("a wrong one refused in words", refused["--comm:barley"] == ["--commodities:barley: barley is not one of the commodities (gold, silver, platinum, palladium, wti, brent, gasoline, diesel, henryhub, copper, wheat, rice, soybeans, maize, europegas, japanlng)"]
+    check("a wrong one refused in words", refused["--comm:barley"] == ["--commodities:barley: barley is not one of the commodities (gold, silver, platinum, palladium, copper, wti, brent, gasoline, diesel, henryhub, europegas, japanlng, wheat, rice, soybeans, maize)"]
           and "--nations:ca" in refused["--comm:ca"][0] and "--commodities:gold" in refused["--gold"][0] and all(refused.values()), refused)
     check("the exchange rates drawn or not, gold's chart made from the same", redraw.basis(config("--na:ca,xau"), "xau") == redraw.basis(config("--na:ca,xau --fx"), "xau"))
     both = [config("--na:ca,us,xau,xag --com:debt" + treated) for treated in (" --treat", "")]
@@ -248,7 +248,7 @@ def check_energy() -> None:
         out = {code: silently(lambda code=code: commodities.left_out(code, None, DAY("2026-12-22")))[0] for code in (*commodities.SPOT_SERIES, "XAU")}
         _curves, noted = silently(lambda: plotting.note_left_out(("WTI", "USD"), replace(config("--comm:wti"), start=DAY("2020-01-01"), end=DAY("2021-01-01"))))
         _curves, after = silently(lambda: plotting.note_left_out(("WTI", "USD"), replace(config("--comm:wti"), start=DAY("2020-04-21"), end=DAY("2021-01-01"))))
-    check("each from its first day", [f"{values.index[0]:%Y-%m-%d}" for values in found.values()] == ["1986-01-02", "1987-05-20", "1986-06-02", "2006-06-14", "1997-01-07"])
+    check("each from its first day", [f"{values.index[0]:%Y-%m-%d}" for values in found.values()] == ["1946-01-01", "1987-05-20", "1986-06-02", "2006-06-14", "1922-01-01"])
     known = {"WTI": ("2008-07-03", 145.31), "BRT": ("2008-07-03", 143.95), "GSL": ("2022-06-03", 4.509), "DSL": ("2020-04-27", 0.602), "HHG": ("2026-01-23", 30.72)}
     check("known prices", all(float(found[code].loc[day]) == price for code, (day, price) in known.items()), {code: float(found[code].loc[day]) for code, (day, _price) in known.items()})
     check("WTI's day below zero left out, and no other of the five", all((values > 0).all() for values in found.values()) and DAY("2020-04-20") not in found["WTI"].index
@@ -256,7 +256,7 @@ def check_energy() -> None:
     check("the log says so where the window holds the day, and not after it", "2020-04-20, -36.98 dollars, is left out" in noted and "left out" not in after, (noted, after))
     check("barrels a dollar buys, the price's inverse", abs(float(ounces.iloc[-1]) * float(found["WTI"].loc["2020-04-22"]) - 1) < 1e-12)
     check("gallons of gasoline a barrel buys", abs(float(ratio.iloc[-1]) - float(found["WTI"].iloc[-1]) / float(found["GSL"].iloc[-1])) < 1e-9, float(ratio.iloc[-1]))
-    check("each in its unit", [rate_label("CAD", code) for code in found] == ["CAD per bbl WTI", "CAD per bbl Brent", "CAD per gal NYH Gasoline", "CAD per gal NYH Diesel", "CAD per MMBtu Henry Hub Gas"])
+    check("each in its unit", [rate_label("CAD", code) for code in found] == ["CAD per bbl WTI", "CAD per bbl Brent", "CAD per gal NYH gasoline", "CAD per gal NYH diesel", "CAD per MMBtu Henry Hub NG"])
     check("its amounts too, after the figure", [axes.format_currency(2e9, nation_by_key(key).currency_symbol) for key in ("wti", "gsl", "hhg")] == ["2B bbl", "2B gal", "2B MMBtu"])
     title = plotting.commodity_title(plotting.HHG, ["CAD", "WTI"])
     check("its title in full, names of several words in italics and back", title == "Henry Hub Natural Gas Price per MMBtu in CAD & WTI"
@@ -265,6 +265,56 @@ def check_energy() -> None:
           and config("--comm:wti,gold").refresh_brings_nothing is None)
     codes = [code for nation in NATIONS for code in nation.codes]
     check("no code names two", len(codes) == len(set(codes)))
+
+
+def check_older_energy() -> None:
+    print("-- WTI and U.S. gas before their daily spot prices (56.5), from the baked files")
+    with mock.patch.object(us_data, "fetch_fred_csv", side_effect=ConnectionError("down")):
+        wti, gas = (silently(lambda code=code: commodities.prices(code))[0] for code in ("WTI", "HHG"))
+        dollars, _said = silently(lambda: fx.units_per_usd_history("CAD", DAY("2026-09-30")))
+        oil, _said = silently(lambda: fx.units_per_unit("CAD", "WTI", DAY("2026-09-30")))
+        inverse, _said = silently(lambda: fx.units_per_unit("WTI", "CAD", DAY("2026-09-30")))
+        both, _said = silently(lambda: fx.units_per_unit("HHG", "WTI", DAY("2026-09-30")))
+        limits = [silently(lambda day=day: fx.rate("WTI", "CAD", DAY(day)))[0] for day in ("1975-05-15", "1984-05-15")]
+        notes = {(code, start): silently(lambda code=code, start=start: plotting.note_prices((code, "USD"), replace(config("--comm:wti,henryhub"), start=DAY(start), end=DAY("2000-01-01"))))[1]
+                 for code, start in (("WTI", "1980-01-01"), ("WTI", "1986-01-02"), ("HHG", "1950-01-01"), ("HHG", "1980-01-01"), ("HHG", "1990-01-01"), ("HHG", "1997-01-07"))}
+    check("a price a month, then a price a day, in order and none twice", all(values.index.is_monotonic_increasing and values.index.is_unique and (values > 0).all() for values in (wti, gas))
+          and wti.loc[:"1983-04-03"].index.equals(pd.date_range("1946-01-01", "1983-03-01", freq="MS")) and gas.loc[:"1997-01-06"].index.equals(pd.date_range("1922-01-01", "1996-12-01", freq="MS")))
+    known = {"1946-01-01": 1.17, "1979-12-01": 32.5, "1983-04-04": 29.44, "1985-12-31": 26.3, "1986-01-02": 25.56}
+    check("WTI's known prices, the future's and the spot price's first days beside each other", {day: float(wti.loc[day]) for day in known} == known, {day: float(wti.loc[day]) for day in known})
+    known = {"1922-01-01": 0.11 / 1.03, "1922-12-01": 0.11 / 1.03, "1923-01-01": 0.1 / 1.03, "1959-12-01": 0.13 / 1.03, "1960-01-01": 0.14 / 1.03, "1990-04-01": 1.49, "1996-12-01": 3.82, "1997-01-07": 3.82}
+    check("gas's, a wellhead price over 1.03, each year's for its twelve months", all(abs(float(gas.loc[day]) - value) < 0.005 for day, value in known.items() if day > "1989") and all(abs(float(gas.loc[day]) - value) < 1e-4 for day, value in known.items() if day < "1989"), {day: float(gas.loc[day]) for day in known})
+    given = commodities._by_the_month("HHG")
+    check("... divided to 1988-12 and no later", bool(((gas.loc["1960":"1988"] * 1.03 / given.loc["1960":"1988"] - 1).abs() < 1e-12).all()) and gas.loc["1989":"1996"].tolist() == given.loc["1989":"1996"].tolist())
+    lines = "year,usd_per_mcf\n1957,0.11\n1958,0.12\n1959,0.13\n1960,0.14\n"
+    check("the saved years read, to 1959; one missing refused", commodities.parse_wellhead_years(lines).tolist() == [0.11, 0.12, 0.13] and "one after another" in raised(lambda: commodities.parse_wellhead_years(lines.replace("1958,0.12\n", ""))))
+    check("whose price it is, for the log", [commodities.price_source(code, DAY(day)) for code, day in (("WTI", "1970-01-01"), ("WTI", "1984-01-03"), ("WTI", "1986-01-02"), ("HHG", "1950-06-01"), ("HHG", "1988-12-01"), ("HHG", "1989-01-01"), ("HHG", "1997-01-07"))]
+          == ["FRED WTISPLC, the month's average", "New York Mercantile Exchange's nearest future, EIA RCLC1", "EIA, FRED DCOILWTICO", "EIA N9190US3, the year's average U.S. wellhead price, over 1.03", "World Bank, the month's average U.S. wellhead price, over 1.03", "World Bank, the month's average", "EIA, FRED DHHNGSP"])
+    may = float(dollars.loc["1975-05"].mean())
+    check("in Canadian dollars, a month's price at the month's average rate", abs(float(oil.loc["1975-05-01"]) / (float(wti.loc["1975-05-01"]) * may) - 1) < 1e-12 and len(oil.loc["1975"]) == 12, float(oil.loc["1975-05-01"]))
+    check("... from its first day priced so, a day's at the day's", abs(float(oil.loc["1984-05-15"]) / (float(wti.loc["1984-05-15"]) * float(dollars.loc["1984-05-15"])) - 1) < 1e-12)
+    check("... nothing between the last month and the first day", not len(oil.loc["1983-03-02":"1983-04-03"]) and oil.index.is_monotonic_increasing and oil.index.is_unique)
+    check("... and its inverse the other way", bool(((oil * inverse - 1).abs() < 1e-12).all()))
+    check("a limit's rate the one drawn, by the month and by the day", [round(limit.value, 9) for limit in limits] == [round(float(oil.loc[day]), 9) for day in ("1975-05-01", "1984-05-15")]
+          and [f"{limit.dated:%Y-%m-%d}" for limit in limits] == ["1975-05-01", "1984-05-15"], limits)
+    check("oil in gas: by the month while either is, from the later one's first", f"{both.index[0]:%Y-%m-%d}" == "1946-01-01" and len(both.loc["1990"]) == 12 and len(both.loc["1998"]) > 200
+          and abs(float(both.loc["1990-04-01"]) - float(wti.loc["1990-04"].mean()) / 1.49) < 1e-9, len(both.loc["1990"]))
+    check("the log says so where the window holds them, and not after", "nearest future" in notes["WTI", "1980-01-01"] and "Note" not in notes["WTI", "1986-01-02"] and "wellhead" in notes["HHG", "1980-01-01"]
+          and "by the year to 1959" in notes["HHG", "1950-01-01"] and "by the year" not in notes["HHG", "1980-01-01"]
+          and "wellhead" not in notes["HHG", "1990-01-01"] and "to 1996-12" in notes["HHG", "1990-01-01"] and "Note" not in notes["HHG", "1997-01-07"], notes)
+    words = [commodities.wellhead_words(DAY(start), DAY(end)) for start, end in (("1970-01-01", "2026-01-01"), ("1970-01-01", "1988-12-31"), ("1989-01-01", "2026-01-01"))]
+    check("the wellhead price named on the chart", words == ["U.S. Wellhead Price before 1989", "U.S. Wellhead Price", ""], words)
+    older = replace(config("--comm:wti,henryhub"), start=DAY("1970-01-01"), end=DAY("2026-01-01"))
+    title = plotting.commodity_title(plotting.HHG, ["CAD", "WTI"], None, words[0])
+    check("... in its own title, and in its line's name on another's chart, no other's", title == "Henry Hub Natural Gas Price per MMBtu in CAD & WTI (U.S. Wellhead Price before 1989)" and axes.as_plain(axes.in_italics(title, bold=True)) == title
+          and plotting.named_for_wellhead("MMBtu Henry Hub NG per bbl WTI", ("HHG", "WTI"), gas, older) == "MMBtu Henry Hub NG per bbl WTI (U.S. Wellhead Price before 1989)"
+          and plotting.named_for_wellhead("CAD per bbl WTI", ("CAD", "WTI"), gas, older) == "CAD per bbl WTI", title)
+    # By the prices drawn, not by Start (the review of 2026-12-28): gas on either side of a rate, a line that begins after 1988, a change from the year before.
+    in_gas = plotting.named_for_wellhead("CAD per MMBtu Henry Hub NG", ("CAD", "HHG"), gas, older)
+    later = plotting.named_for_wellhead("MMBtu Henry Hub NG per gal NYH diesel", ("HHG", "DSL"), gas.loc["2006-06-14":], older)
+    changes = [plotting.wellhead_drawn(gas, plotting.from_a_year_before(config(line))) for line in ("--comm:henryhub --ttm -s:1989-06", "--comm:henryhub --ttm -s:1990-01-01", "--comm:henryhub -s:1989-06")]
+    check("... on a line in gas too, not on one that begins after 1988, and on changes from 1988's prices", in_gas == "CAD per MMBtu Henry Hub NG (U.S. Wellhead Price before 1989)" and later == "MMBtu Henry Hub NG per gal NYH diesel"
+          and changes == ["U.S. Wellhead Price before 1989", "", ""], (in_gas, later, changes))
 
 
 def workbook(change=None) -> bytes:
@@ -289,7 +339,7 @@ def check_monthly() -> None:
     read = metals.parse_world_bank(workbook())
     check("a column for each code, by its heading, each month dated by its first day", list(read.columns) == list(metals.WORLD_BANK_COLUMNS) and list(read.index) == [DAY("2026-10-01"), DAY("2026-11-01")]
           and [read[code].iloc[0] for code in ("XAU", "XPT", "CPR")] == [1.0, 3.0, 4.0], read.to_dict())
-    check("a month without a price left blank", pd.isna(read["LNG"].iloc[1]) and read["EUG"].iloc[1] == 9.5)
+    check("a month without a price left blank", pd.isna(read["HHG"].iloc[1]) and read["EUG"].iloc[1] == 9.5 and read["LNG"].iloc[1] == 10.5)
     gone, other = (raised(lambda change=change: metals.parse_world_bank(workbook(change))) for change in (
         lambda rows: rows[1].__setitem__(6, "Wheat, HRW"), lambda rows: rows[2].__setitem__(5, "($/lb)")))
     check("a heading gone, or a unit changed, refused by its name", "no column Wheat, US HRW" in gone and "Copper in ($/lb), not ($/mt)" in other, (gone, other))
@@ -318,7 +368,7 @@ def check_monthly() -> None:
     check("two by the month: from the later one's first", both.index[0] == DAY("1977-01-01") and abs(float(both.iloc[-1]) - float(found["EUG"].loc[both.index[-1]] / found["LNG"].loc[both.index[-1]])) < 1e-12)
     check("before the daily exchange rates, at the older ones", len(old) == 66 and bool((old / found["WHT"].loc[:"1965-06-30"]).between(0.95, 1.1).all()), (len(old), float((old / found["WHT"].loc[:"1965-06-30"]).iloc[-1])))
     check("each in its unit", [rate_label("CAD", code) for code in found] == ["CAD per tonne Copper", "CAD per tonne Wheat", "CAD per tonne Rice", "CAD per tonne Soybeans", "CAD per tonne Maize",
-                                                                               "CAD per MMBtu Europe Gas", "CAD per MMBtu Japan LNG"])
+                                                                               "CAD per MMBtu Europe NG", "CAD per MMBtu Japan LNG"])
     title = plotting.commodity_title(plotting.MAZ, ["CAD", "CPR"])
     check("a title with a period in italics and back", title == "U.S. Maize Price per Tonne in CAD & Copper" and axes.as_plain(axes.in_italics(title, bold=True)) == title, axes.in_italics(title, bold=True))
     check("whose price it is, for the log", commodities.price_source("RIC", DAY("2020-04-01")) == "World Bank, the month's average")
@@ -400,7 +450,7 @@ def check_colours() -> None:
 
 
 def main() -> int:
-    for part in (check_readers, check_history, check_stand_ins, check_quotes, check_rates, check_rules, check_energy, check_monthly, check_platinum, check_colours):
+    for part in (check_readers, check_history, check_stand_ins, check_quotes, check_rates, check_rules, check_energy, check_older_energy, check_monthly, check_platinum, check_colours):
         part()
     print(f"[metals] {sum(RESULTS)} of {len(RESULTS)} checks passed")
     return 0 if all(RESULTS) else 1

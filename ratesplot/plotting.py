@@ -81,7 +81,7 @@ from .cdn_data import (
     fetch_cdn_population,
     fetch_cdn_yields,
 )
-from .commodities import left_out
+from .commodities import DAILY_FROM, GAS_MONTHS_FROM, HENRY_HUB_FROM, MMBTU_PER_MCF, OLD_WTI_SERIES, WTI_SPOT_FROM, left_out, wellhead_words
 from .config import (
     AU,
     CANADIAN_YIELD_HIST_END,
@@ -159,6 +159,7 @@ from .config import (
     METAL_CODES,
     COMMODITY_KEYS,
     COMMODITY_NAMES,
+    COMMODITY_SHORT_NAMES,
     COMMODITY_UNITS,
     NO,
     ES,
@@ -1371,7 +1372,8 @@ def draw_country(
         title, short_title = (ttm_title(each, in_percent=changed.in_percent, in_points=changed.in_points) for each in (title, short_title))
     if commodity:
         title = short_title = commodity_title(metadata, [drawn.curve.currency for drawn in drawn_extras],
-                                          next((drawn.curve.price_base for drawn in drawn_extras), None))
+                                          next((drawn.curve.price_base for drawn in drawn_extras), None),
+                                          next(filter(None, (wellhead_drawn(drawn.curve.values, from_a_year_before(config)) for drawn in drawn_extras)), "") if metadata.key == HHG.key else "")
         if changed is not None and changed.any:
             title = short_title = ttm_title(title, in_percent=changed.in_percent, in_points=changed.in_points)
         mark_dates_only(ax_yield.figure)  # a zoom moves the dates alone
@@ -1979,25 +1981,56 @@ def _extra_curves(
     return tuple(curve for curve in (index, count) if curve is not None) + _fx_curves(key, config)
 
 
-def commodity_title(metadata: CountryMetadata, currencies: Sequence[str], price_base: pd.Timestamp | None = None) -> str:
-    """A commodity's chart's title (54.14): "Gold Price per Troy Ounce in CAD, USD & Silver"; adjusted for inflation (54.54) "Inflation Adjusted Gold Price per Troy Ounce in CAD & USD at 2026-11 Prices"."""
+def commodity_title(metadata: CountryMetadata, currencies: Sequence[str], price_base: pd.Timestamp | None = None, wellhead: str = "") -> str:
+    """A commodity's chart's title (54.14): "Gold Price per Troy Ounce in CAD, USD & Silver"; adjusted for inflation (54.54) "Inflation Adjusted Gold Price per Troy Ounce in CAD & USD at 2026-11 Prices"; the Henry Hub's (56.5) with ``wellhead``, ``commodities.wellhead_words``, in brackets after it."""
     name = metadata.title_nation
     if not currencies:
         return f"{name}: no price in the window"
-    names = [COMMODITY_NAMES.get(currency, currency) for currency in currencies]
+    names = [COMMODITY_SHORT_NAMES.get(currency, currency) for currency in currencies]
     title = f"{name} Price per {COMMODITY_UNITS[nation_by_key(metadata.key).currency].one} in {names[0] if len(names) == 1 else f'{chr(44).join(names[:-1])} & {names[-1]}'.replace(',', ', ')}"
-    return title if price_base is None else FX_REAL_TITLE.format(title=title, month=f"{price_base:%Y-%m}")
+    title = title if price_base is None else FX_REAL_TITLE.format(title=title, month=f"{price_base:%Y-%m}")
+    return f"{title} ({wellhead})" if wellhead else title
 
 
 def reference_words(currency: str) -> str:
     """A rate's reference as an axis label names it: "USD", or "Troy Ounce of Gold" (54.13)."""
-    return FX_PER_UNIT.format(unit=COMMODITY_UNITS[currency].one, commodity=COMMODITY_NAMES[currency]) if currency in COMMODITY_NAMES else currency
+    return FX_PER_UNIT.format(unit=COMMODITY_UNITS[currency].one, commodity=COMMODITY_SHORT_NAMES[currency]) if currency in COMMODITY_NAMES else currency
 
 
 def metals_now(currencies: Iterable[str], config: PlotConfig) -> dict[str, MetalQuote]:
     """The prices of the moment of the commodities among ``currencies``, for a chart that draws them to today (--cur; 54.13, ``metal_quotes.quotes_of_the_moment``); none otherwise."""
     wanted = [currency for currency in currencies if currency in METAL_CODES]
     return quotes_of_the_moment(wanted) if wanted and config.current and config.quotes_can_reach else {}
+
+
+def wellhead_drawn(values: pd.Series, config: PlotConfig) -> str:
+    """What is said of ``values``, a line's rates with the Henry Hub's gas on either side, where one it is drawn from is of the wellhead price (56.5, ``commodities.wellhead_words``), "" where none is.
+
+    By the first rate used, not by Start: the line's own first where that is
+    later (gas in New York diesel begins in 2006). ``config`` reads from a year
+    before Start under --ttm (``from_a_year_before``), whose first changes are
+    from that year's prices.
+    """
+    return "" if values.empty else wellhead_words(max(config.start, values.index[0]), config.end)
+
+
+def named_for_wellhead(label: str, pair: tuple[str, ...], values: pd.Series, config: PlotConfig) -> str:
+    """``label``, of the line ``values``, and where the Henry Hub's gas is one of ``pair``, the rate's two currencies, and its wellhead price is in it, that (56.5): "MMBtu Henry Hub NG per bbl WTI (U.S. Wellhead Price before 1989)"; ``config`` as in ``wellhead_drawn``."""
+    words = wellhead_drawn(values, config) if "HHG" in pair else ""
+    return f"{label} ({words})" if words else label
+
+
+def note_prices(currencies: Iterable[str], config: PlotConfig) -> None:
+    """Say in the log what the chart's prices of commodities are where they are not what their names say: those left out (``note_left_out``), and the older ones of WTI and the Henry Hub's gas (56.5)."""
+    currencies = tuple(currencies)
+    note_left_out(currencies, config)
+    if "WTI" in currencies and config.start < WTI_SPOT_FROM:
+        print(f"  Note: {COMMODITY_NAMES['WTI']}'s price is the month's average to 1983-03 (FRED {OLD_WTI_SERIES}; posted prices to 1973), "
+              "the nearest future of the New York Mercantile Exchange from 1983-04-04, and the daily spot price from 1986-01-02.")
+    if "HHG" in currencies and config.start < DAILY_FROM["HHG"]:
+        years = "by the year to 1959, from the EIA; " if config.start < GAS_MONTHS_FROM else ""
+        before = f"the average U.S. wellhead price before 1989 ({years}over {MMBTU_PER_MCF}, a thousand cubic feet to a million Btu), then the Henry Hub's, " if config.start < HENRY_HUB_FROM else ""
+        print(f"  Note: {COMMODITY_NAMES['HHG']}'s price is {before}by the month to 1996-12 (World Bank), and the daily spot price from 1997-01-07.")
 
 
 def note_left_out(currencies: Iterable[str], config: PlotConfig) -> None:
@@ -2047,7 +2080,7 @@ def _fx_curves(key: str, config: PlotConfig, quotes: Mapping[str, MetalQuote] | 
         return ()
     fred_ahead_for((reference, *others))  # FRED's rates asked together (batch 54.1), then read in turn
     quotes = metals_now((reference, *others), config) if quotes is None else quotes
-    note_left_out((reference, *others), config)
+    note_prices((reference, *others), config)
     rates: dict[str, pd.Series] = {}
     for other in others:
         # Valet's days after FRED's last, to the End (batch 51.1), and a commodity's price of the moment.
@@ -2077,6 +2110,8 @@ def _fx_curves(key: str, config: PlotConfig, quotes: Mapping[str, MetalQuote] | 
         label = rate_label(other, reference)
         if other in adjusted:
             label = FX_REAL_LABEL.format(rate=label, month=month)
+        if key != HHG.key:  # its own chart's title says it
+            label = named_for_wellhead(label, (other, reference), values, config)
         curves.append(
             ExtraCurve(
                 values,
@@ -2915,7 +2950,7 @@ COUNTRIES: tuple[Country, ...] = (
     Country("xag", "show_xag", XAG, partial(prepare_commodity, key="xag"), add_commodity_yield_lines),
     *(Country(each.key, f"show_{each.key}", each, partial(prepare_commodity, key=each.key), add_commodity_yield_lines) for each in (XPT, XPD)),
     # The energy prices (56.2) and the monthly ones, as the two are.
-    *(Country(each.key, f"show_{each.key}", each, partial(prepare_commodity, key=each.key), add_commodity_yield_lines) for each in (WTI, BRT, GSL, DSL, HHG, CPR, WHT, RIC, SOY, MAZ, EUG, LNG)),
+    *(Country(each.key, f"show_{each.key}", each, partial(prepare_commodity, key=each.key), add_commodity_yield_lines) for each in (CPR, WTI, BRT, GSL, DSL, HHG, EUG, LNG, WHT, RIC, SOY, MAZ)),
 )
 
 

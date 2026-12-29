@@ -225,7 +225,7 @@ from .euro_data import (
     webstat_download,
 )
 from .ecb_stand_ins import stand_ins
-from .commodities import SPOT_SERIES
+from .commodities import DAILY_FROM, OIL_BAKED_SOURCE, OLD_GAS_SERIES, OLD_WTI_SERIES, SPOT_SERIES, WTI_FUTURE_SERIES, WTI_SPOT_FROM, parse_eia_future, parse_wellhead_years
 from .fx import ECB_RATES_READ, FX_SERIES, IMF_RATES_READ, IMF_RATES_TO
 from .au_data import (
     ABS_BAKED_SOURCE,
@@ -4377,6 +4377,52 @@ def bake_usgs_history(folder: Path | None = None, *, accept_withdrawn: bool = Fa
 
     titles = {USGS_SILVER_CODE: "silver, U.S. dollars per troy ounce, the year's average"}
     return _bake_live_series(USGS_BAKED_SOURCE, titles, download, comment, folder, accept_withdrawn)
+
+
+def oil_baked_codes() -> list[str]:
+    """The names of the older oil and gas files (56.5): WTI's monthly price from FRED and the EIA's future by the day, and the EIA's yearly wellhead price of gas."""
+    return [OLD_WTI_SERIES, WTI_FUTURE_SERIES, OLD_GAS_SERIES]
+
+
+def bake_oil_history(folder: Path | None = None, *, accept_withdrawn: bool = False, saved_futures: Path | None = None, saved_wellhead: Path | None = None) -> list[SeriesBake]:
+    """Bake WTI's prices before its daily spot price, and U.S. gas's by the year before 1960, into ``ratesplot/data/oil/`` (56.5): histories that no longer change, not in the daily job.
+
+    ``saved_futures``: the EIA's workbook of the exchange's futures, saved in a
+    browser (www.eia.gov refuses programs); without it the future's file is
+    left as it is. ``saved_wellhead``: the EIA's yearly wellhead price, ``year,usd_per_mcf``
+    (taken from NG_Analysis's archived copy of the EIA's bulk file of 2026-12-22); the same.
+    """
+    print("Baking the older oil and gas prices …")
+    day = pd.Timedelta(days=1)
+
+    def download(code: str) -> pd.Series:
+        if code == OLD_WTI_SERIES:
+            months = fetch_fred_csv(code).set_index(DATE_COLUMN)[code].astype(float)
+            return months.loc[months.index < DAILY_FROM["WTI"].replace(day=1)]
+        if code == OLD_GAS_SERIES:
+            return parse_wellhead_years(saved_wellhead.read_text(encoding="utf-8")).rename(code)
+        return parse_eia_future(saved_futures.read_bytes()).loc[DAILY_FROM["WTI"]:WTI_SPOT_FROM - day]
+
+    def comment(code: str, title: str) -> str:
+        return (
+            f"{title}.\n"
+            "Written by tools/bake_archives.py --only oil (ratesplot.bake), read by ratesplot.baked;\n"
+            "not edited by hand."
+        )
+
+    titles = {OLD_WTI_SERIES: f"FRED (Federal Reserve Bank of St. Louis), series {OLD_WTI_SERIES}: Spot Crude Oil Price: West Texas Intermediate (WTI), dollars per barrel; "
+                              "monthly, dated by the month's first day, to 1983-03, its later months not kept"}
+    if saved_futures is None:
+        print(f"  {WTI_FUTURE_SERIES}: left as it is (--eia-futures gives the EIA's workbook).")
+    else:
+        titles[WTI_FUTURE_SERIES] = (f"U.S. Energy Information Administration, series {WTI_FUTURE_SERIES}: Cushing, OK Crude Oil Future Contract 1 (New York Mercantile Exchange), "
+                                     "dollars per barrel; each day to 1985-12-31, its later days not kept")
+    if saved_wellhead is None:
+        print(f"  {OLD_GAS_SERIES}: left as it is (--eia-wellhead gives the EIA's years).")
+    else:
+        titles[OLD_GAS_SERIES] = ("U.S. Energy Information Administration, series N9190US3, annual: U.S. Natural Gas Wellhead Price, dollars per thousand cubic feet, as published; "
+                                  "each year by its first day, to 1959, its later years not kept (ratesplot.commodities divides it by 1.03)")
+    return _bake_live_series(OIL_BAKED_SOURCE, titles, download, comment, folder, accept_withdrawn)
 
 
 # Each band of Statistics Norway's table 10748 the program reads (``no_data.SSB_MORTGAGE_BANDS``), in the table's words

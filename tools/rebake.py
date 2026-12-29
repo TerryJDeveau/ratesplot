@@ -172,7 +172,7 @@ LIVE_BAKES = {
     "abs": ("ABS", bake_abs_history),
     "absxl": ("ABS spreadsheets", bake_absxl_history),
     # Gold and silver (54.13): each day's from Frankfurter, each month's from the World Bank; the U.S. Geological
-    # Survey's old silver (usgs) no longer changes and is not baked here.
+    # Survey's old silver (usgs) and WTI's older prices (oil) no longer change and are not baked here.
     "frankfurter": ("Frankfurter", bake_frankfurter_history),
     "worldbank": ("World Bank", bake_worldbank_history),
 }

@@ -1270,6 +1270,15 @@ CASES: dict[str, list[str]] = {
     "monthly_real_reg": ["--na:us", "--comm:corn,gold", "--treat", "--fx:real", "--reg", "-l", "-s:1960"],
     # 56.2 (c): platinum and palladium, their months and their days; all four metals against the dollar; a master of ounces at each date's price; adjusted, with
     # segments; alone, in dollars, over the join and the misprint.
+    # 56.5: WTI from 1946 and U.S. gas from 1922, by the year to 1959: each in the other and two currencies, across every join; the wellhead's years alone; compared, and as the
+    # base; a master at each date's rate over them; adjusted, with segments.
+    "older_energy": ["--na:ca,us", "--comm:wti,henryhub", "--treat", "-l", "-s:1920"],
+    "older_energy_wellhead": ["--na:ca", "--comm:henryhub", "-l", "-s:1920", "--e:1988-12"],
+    "older_energy_joins": ["--na:ca,us", "--comm:wti", "-l", "-s:1982", "--e:1987-12"],
+    "older_energy_master": ["--na:ca,us", "--comm:henryhub", "--master:henryhub", "--debt", "--no-end-rates", "-l", "-s:1915"],
+    "older_energy_real_reg": ["--na:us", "--comm:wti", "--fx:real", "--reg", "-l", "-s:1946"],
+    "cmp_older_energy": ["--na:ca,us,jp", "--comm:wti,henryhub", "--treat", "--com:fx", "-l", "-s:1950"],
+    "cmp_older_energy_base": ["--na:ca,us,jp", "--com:fx", "--base:henryhub", "-l", "-s:1920"],
     "platinum": ["--na:ca,us,jp", "--comm:platinum,palladium", "--treat", "-l", "-s:1955"],
     "platinum_join": ["--comm:platinum,palladium", "-l", "-s:2008", "--e:2010-12"],
     "platinum_master": ["--na:ca,us", "--comm:palladium", "--master:palladium", "--debt", "--no-end-rates", "-l", "-s:1985"],

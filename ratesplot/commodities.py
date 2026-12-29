@@ -9,6 +9,30 @@ dollars a U.S. gallon; natural gas at the Henry Hub, Louisiana, from
 1997-01-07, dollars a million British thermal units. ``fx`` reads each as a
 currency of its own, as it reads gold.
 
+Before them, for two of the five (56.5; Terry, 2026-12-28: "It appears that we
+don't have WTI prices prior to 1986. How can we fix that?"; histories that no
+longer change, read from the program's files alone; measured in
+``G:\\Research\\Claude\\ratesplot_b565\\DESIGN.md``):
+
+* WTI, by the month from 1946-01 to 1983-03, FRED's WTISPLC: posted prices, which
+  seldom moved, to 1973. From 1986 its months are the daily prices' means to
+  0.07 %, the median.
+* WTI, by the day from 1983-04-04 to 1985-12-31: the New York Mercantile
+  Exchange's future of the nearest month, the EIA's RCLC1, from the file Terry
+  saved from its site. Its monthly means are within 0.19 % of WTISPLC's, the
+  median, and from 1986 to 1988 its days within 0.23 % of the spot price's.
+* Gas, by the month from 1960-01 to 1996-12, the World Bank's "Natural gas, US".
+  The Henry Hub's spot price from 1989-01 alone (``HENRY_HUB_FROM``): every month
+  from 1976 to 1988 is the EIA's average price at the wellhead, figure for figure,
+  and the years before agree with that to a cent. The chart says so
+  (``wellhead_words``). It is dollars a thousand cubic feet, which the World Bank gives as
+  dollars a million Btu; it is drawn over ``MMBTU_PER_MCF`` (Terry, 2026-12-28: "Yes, divide
+  by 1.03 for units conversion").
+* Gas, by the year from 1922 to 1959, the EIA's average wellhead price (N9190US3), over the same
+  1.03, each year's for its twelve months (Terry, the same day: "Yes, let's go to 1922 (admittedly,
+  apples and oranges, but still worth putting on the chart for aesthetics)"). Given to the cent: at
+  5 cents a step is a fifth. Its 1960 is 0.14, as the World Bank's months are.
+
 The others are the World Bank's monthly averages (56.2 (b), 11.5; its Commodity
 Price Data, "The Pink Sheet", CC BY 4.0), from its bake alone, which the daily
 job renews: no drawing asks for them. Each month is dated by its first day, as
@@ -26,8 +50,8 @@ gold's are, and the newest is published early in the month after it. From
 * Japan's liquefied natural gas, its import price as landed, the last two months
   estimates.
 
-A month's average is worth another currency's average of that month, not its rate
-of one day (``fx.units_per_unit``).
+A month's average, theirs or an energy price's before its daily ones, is worth another
+currency's average of that month, not its rate of one day (``fx.units_per_unit``).
 
 Measured 2026-12-26 and 28 (``G:\\Research\\Claude\\ratesplot_b562\\DESIGN.md``):
 
@@ -51,6 +75,7 @@ from .baked import read_series
 from .config import COMMODITY_NAMES, METAL_CODES
 from .metal_quotes import MetalQuote
 from .metals import WORLD_BANK_BAKED_SOURCE, WORLD_BANK_COLUMNS, misprints
+from .metals import months_drawn as metal_months_drawn
 from .metals import price_source as metal_source
 from .metals import prices as metal_prices
 from .us_data import fred_rates
@@ -58,7 +83,38 @@ from .us_data import fred_rates
 # Each energy price's FRED series, by its commodity's code.
 SPOT_SERIES = {"WTI": "DCOILWTICO", "BRT": "DCOILBRENTEU", "GSL": "DGASNYH", "DSL": "DDFUELNYH", "HHG": "DHHNGSP"}
 # Those priced by the month alone, the World Bank's (``metals.WORLD_BANK_COLUMNS``).
-MONTHLY_CODES = tuple(code for code in WORLD_BANK_COLUMNS if code not in METAL_CODES)
+MONTHLY_CODES = tuple(code for code in WORLD_BANK_COLUMNS if code not in METAL_CODES and code not in SPOT_SERIES)
+# WTI before its daily spot price (56.5): the files of ``ratesplot/data/oil/``, FRED's months and the EIA's future by the day.
+OIL_BAKED_SOURCE = "oil"
+OLD_WTI_SERIES = "WTISPLC"
+WTI_FUTURE_SERIES = "RCLC1"
+# Gas before the World Bank's months: the EIA's average U.S. wellhead price by the year, dollars a thousand cubic feet, to 1959.
+OLD_GAS_SERIES = "N9190US3_A"
+GAS_MONTHS_FROM = pd.Timestamp("1960-01-01")
+# The million Btu in a thousand cubic feet of gas, about: what a wellhead price is divided by to be a price per million Btu, as the Henry Hub's is.
+MMBTU_PER_MCF = 1.03
+# The first day of those priced by the month before it, and by the day from it; the months drawn end with the one before its month.
+DAILY_FROM = {"WTI": pd.Timestamp("1983-04-04"), "HHG": pd.Timestamp("1997-01-07")}
+WTI_SPOT_FROM = pd.Timestamp("1986-01-02")
+# The first month of the World Bank's U.S. gas that is the Henry Hub's price; before it, the average U.S. wellhead price.
+HENRY_HUB_FROM = pd.Timestamp("1989-01-01")
+
+
+def by_the_month(code: str, day: pd.Timestamp) -> bool:
+    """Whether ``code``, a currency's or a commodity's, is priced by a month's average on ``day``; gold's and silver's old months are not counted (their rates are taken by the day)."""
+    return code in MONTHLY_CODES or (code in DAILY_FROM and day < DAILY_FROM[code])
+
+
+def months_drawn(code: str) -> tuple[pd.Timestamp, pd.Timestamp]:
+    """The first and last day on which ``prices`` is a month's average of the World Bank's or the IMF's: a metal's (``metals.months_drawn``), or the U.S. gas's, to the day before its first daily price (56.5; its years before 1960 are the EIA's)."""
+    return (GAS_MONTHS_FROM, DAILY_FROM[code] - pd.Timedelta(days=1)) if code == "HHG" else metal_months_drawn(code)
+
+
+def wellhead_words(first: pd.Timestamp, end: pd.Timestamp) -> str:
+    """What a chart that ends at ``end`` says of the gas's prices, the first it uses ``first``'s, where they are the U.S. wellhead price (56.5): "U.S. Wellhead Price before 1989", without the year where the chart ends before it; "" where they are not."""
+    if first >= HENRY_HUB_FROM:
+        return ""
+    return "U.S. Wellhead Price" + (f" before {HENRY_HUB_FROM:%Y}" if end >= HENRY_HUB_FROM else "")
 
 
 def _by_the_month(code: str) -> pd.Series:
@@ -69,11 +125,35 @@ def _by_the_month(code: str) -> pd.Series:
     return values.dropna()
 
 
+def _before_the_spot_price(code: str) -> pd.Series:
+    """The energy price ``code`` before FRED's daily spot price (56.5): a month's average by the month's first day, to the month before ``DAILY_FROM``, then WTI's future by the day; empty for the three that have none.
+
+    The gas's before ``HENRY_HUB_FROM`` is the wellhead price, over ``MMBTU_PER_MCF``; its years before
+    ``GAS_MONTHS_FROM``, each year's average for each of its months, so that another currency's month is set against it.
+    """
+    if code not in DAILY_FROM:
+        return pd.Series(dtype=float)
+    months = _by_the_month(code) if code == "HHG" else read_series(OIL_BAKED_SOURCE, OLD_WTI_SERIES).dropna()
+    months = months.loc[months.index < DAILY_FROM[code].replace(day=1)]
+    if code == "HHG":
+        years = read_series(OIL_BAKED_SOURCE, OLD_GAS_SERIES).dropna()
+        held = pd.concat([pd.Series(value, index=pd.date_range(year, periods=12, freq="MS")) for year, value in years.items()])
+        months = pd.concat([held.loc[held.index < GAS_MONTHS_FROM], months.loc[months.index >= GAS_MONTHS_FROM]])
+        return months.where(months.index >= HENRY_HUB_FROM, months / MMBTU_PER_MCF)
+    return pd.concat([months, read_series(OIL_BAKED_SOURCE, WTI_FUTURE_SERIES).dropna().loc[DAILY_FROM[code]:WTI_SPOT_FROM - pd.Timedelta(days=1)]])
+
+
+def _energy(code: str) -> pd.Series:
+    """The energy price ``code`` on every date there is one, below zero too."""
+    older, spot = _before_the_spot_price(code), fred_rates(SPOT_SERIES[code])
+    return spot if older.empty else pd.concat([older, spot])
+
+
 def prices(code: str, until: pd.Timestamp | None = None, quote: MetalQuote | None = None) -> pd.Series:
     """U.S. dollars per unit of the commodity ``code`` (``config.COMMODITY_CODES``) on every date its sources give one, oldest first; ``until`` and ``quote`` as ``metals.prices`` takes them, the second the metals' alone."""
     if code in METAL_CODES:
         return metal_prices(code, until, quote)
-    values = _by_the_month(code) if code in MONTHLY_CODES else fred_rates(SPOT_SERIES[code])
+    values = _by_the_month(code) if code in MONTHLY_CODES else _energy(code)
     values = values.loc[values > 0]
     if until is not None:
         values = values.loc[values.index <= until]
@@ -94,4 +174,40 @@ def price_source(code: str, day: pd.Timestamp) -> str:
     """Whose price ``prices`` gives on ``day``, for the message log."""
     if code in METAL_CODES:
         return metal_source(code, day)
-    return "World Bank, the month's average" if code in MONTHLY_CODES else f"EIA, FRED {SPOT_SERIES[code]}"
+    if code == "WTI" and DAILY_FROM[code] <= day < WTI_SPOT_FROM:
+        return f"New York Mercantile Exchange's nearest future, EIA {WTI_FUTURE_SERIES}"
+    if code == "WTI" and day < DAILY_FROM[code]:
+        return f"FRED {OLD_WTI_SERIES}, the month's average"
+    if code == "HHG" and day < GAS_MONTHS_FROM:
+        return f"EIA {OLD_GAS_SERIES.removesuffix('_A')}, the year's average U.S. wellhead price, over {MMBTU_PER_MCF}"
+    if code == "HHG" and day < HENRY_HUB_FROM:
+        return f"World Bank, the month's average U.S. wellhead price, over {MMBTU_PER_MCF}"
+    return "World Bank, the month's average" if by_the_month(code, day) else f"EIA, FRED {SPOT_SERIES[code]}"
+
+
+def parse_wellhead_years(text: str) -> pd.Series:
+    """The EIA's yearly wellhead price from the saved file, ``year,usd_per_mcf``, by each year's first day, to the year before ``GAS_MONTHS_FROM``; a year missing raises."""
+    from io import StringIO  # the bake alone reads it
+
+    table = pd.read_csv(StringIO(text), index_col="year")["usd_per_mcf"].astype(float)
+    years = table.set_axis(pd.to_datetime(table.index.astype(str), format="%Y")).loc[lambda values: values.index < GAS_MONTHS_FROM]
+    if not years.index.equals(pd.date_range(years.index[0], GAS_MONTHS_FROM - pd.DateOffset(years=1), freq="YS")) or years.isna().any():
+        raise ValueError("the wellhead price's years are not one after another to 1959")
+    return years
+
+
+def parse_eia_future(content: bytes, series: str = WTI_FUTURE_SERIES) -> pd.Series:
+    """One series of the EIA's workbook of the exchange's futures (PET_PRI_FUT_S1_D.xls), by the day: its column named by its key, in the second row of a sheet of data; raises where none holds it."""
+    import xlrd  # the bake alone reads it: not in requirements.txt
+
+    book = xlrd.open_workbook(file_contents=content)
+    for sheet in book.sheets():
+        if sheet.nrows < 4 or series not in sheet.row_values(1):
+            continue
+        place = sheet.row_values(1).index(series)
+        found = {
+            xlrd.xldate_as_datetime(sheet.cell_value(row, 0), book.datemode): sheet.cell_value(row, place)
+            for row in range(3, sheet.nrows) if sheet.cell_type(row, place) == xlrd.XL_CELL_NUMBER
+        }
+        return pd.Series(found, dtype=float).sort_index().rename(series).rename_axis("date")
+    raise ValueError(f"the EIA's workbook has no series {series}")

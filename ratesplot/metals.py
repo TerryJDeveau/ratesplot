@@ -117,7 +117,7 @@ _MONTHS_FROM = pd.Timestamp("1960-01-01")  # the World Bank's first month
 WORLD_BANK_COLUMNS = {
     "XAU": ("Gold", "($/troy oz)"), "XAG": ("Silver", "($/troy oz)"), "XPT": ("Platinum", "($/troy oz)"), "CPR": ("Copper", "($/mt)"), "WHT": ("Wheat, US HRW", "($/mt)"),
     "RIC": ("Rice, Thai 5%", "($/mt)"), "SOY": ("Soybeans", "($/mt)"), "MAZ": ("Maize", "($/mt)"), "EUG": ("Natural gas, Europe", "($/mmbtu)"),
-    "LNG": ("Liquefied natural gas, Japan", "($/mmbtu)"),
+    "LNG": ("Liquefied natural gas, Japan", "($/mmbtu)"), "HHG": ("Natural gas, US", "($/mmbtu)"),  # the last read to 1996-12 alone (56.5)
 }
 # The metal the World Bank has no price of, by its key in the IMF's commodity prices (``imf_data.IMF_COMMODITY_FLOW``), baked with the IMF's others.
 IMF_MONTHS = {"XPD": "G001.PPALLA.USD.M"}

@@ -572,7 +572,7 @@ def commodity_word(nation: Nation) -> str:
 
 
 def parse_commodities(spec: str) -> tuple[str, ...]:
-    """Parse ``--commodities:LIST`` (56.1): commodities by name (gold, silver, platinum, palladium, wti, brent, gasoline, diesel, henryhub, copper, wheat, rice, soybeans, maize, europegas, japanlng; corn is maize) or code (xau, xag, xpt, xpd, wti, brt, gsl, dsl, hhg, cpr, wht, ric, soy, maz, eug, lng), to their keys in ``NATIONS`` order."""
+    """Parse ``--commodities:LIST`` (56.1): commodities by name (gold, silver, platinum, palladium, copper, wti, brent, gasoline, diesel, henryhub, europegas, japanlng, wheat, rice, soybeans, maize; corn is maize) or code (xau, xag, xpt, xpd, cpr, wti, brt, gsl, dsl, hhg, eug, lng, wht, ric, soy, maz), to their keys in ``NATIONS`` order."""
     names = [item.strip().lower() for item in spec.split(",") if item.strip()]
     listed = ", ".join(commodity_word(nation) for nation in COMMODITIES)
     if not names:
@@ -1550,37 +1550,46 @@ OPTIONS: tuple[Option, ...] = (
         "palladium's chart, its price in each\ncurrency (only when named); with\n--compare:fx, a curve on that chart too",
         names=("palladium",), shortest=3, label="Palladium", command_line=False, panel="commodities", topic="gold-and-silver",
     ),
-    # 56.2 (11.3): the EIA's daily energy prices.
-    Option(
-        "wti", Kind.SWITCH, ("show_wti",), "country", "--commodities:wti",
-        "WTI crude oil's chart, its price a barrel\nin each currency (only when named); with\n--compare:fx, a curve on that chart too",
-        names=("wti",), shortest=3, label="WTI", command_line=False, panel="commodities", topic="energy-prices",
-    ),
-    Option(
-        "brent", Kind.SWITCH, ("show_brt",), "country", "--commodities:brent",
-        "Brent crude oil's chart, its price a\nbarrel in each currency (only when\nnamed); with --compare:fx, a curve on\nthat chart too",
-        names=("brent",), shortest=3, label="Brent", command_line=False, panel="commodities", topic="energy-prices",
-    ),
-    Option(
-        "gasoline", Kind.SWITCH, ("show_gsl",), "country", "--commodities:gasoline",
-        "New York Harbor gasoline's chart, its\nprice a U.S. gallon in each currency\n(only when named); with --compare:fx, a\ncurve on that chart too",
-        names=("gasoline",), shortest=3, label="NYH Gasoline", command_line=False, panel="commodities", topic="energy-prices",
-    ),
-    Option(
-        "diesel", Kind.SWITCH, ("show_dsl",), "country", "--commodities:diesel",
-        "New York Harbor diesel's chart, its price\na U.S. gallon in each currency (only when\nnamed); with --compare:fx, a curve on\nthat chart too",
-        names=("diesel",), shortest=3, label="NYH Diesel", command_line=False, panel="commodities", topic="energy-prices",
-    ),
-    Option(
-        "henryhub", Kind.SWITCH, ("show_hhg",), "country", "--commodities:henryhub",
-        "the Henry Hub's natural gas's chart, its\nprice a million Btu in each currency (only\nwhen named); with --compare:fx, a curve on\nthat chart too",
-        names=("henryhub",), shortest=3, label="Henry Hub Gas", command_line=False, panel="commodities", topic="energy-prices",
-    ),
-    # 56.2 (b) (11.5): the World Bank's monthly prices.
+    # 56.2 (11.3, 11.5), in Terry's order (56.6): copper, energy (the EIA's by the day, two gases of the World Bank's by the month), the grains and soybeans.
     Option(
         "copper", Kind.SWITCH, ("show_cpr",), "country", "--commodities:copper",
         "copper's chart, its price a tonne in each\ncurrency, by the month (only when named);\nwith --compare:fx, a curve on that chart too",
         names=("copper",), shortest=3, label="Copper", command_line=False, panel="commodities", topic="monthly-prices",
+    ),
+    Option(
+        "wti", Kind.SWITCH, ("show_wti",), "country", "--commodities:wti",
+        "WTI crude oil's chart, its price a barrel\nin each currency (only when named); with\n--compare:fx, a curve on that chart too",
+        names=("wti",), shortest=3, label="WTI crude oil", command_line=False, panel="commodities", topic="energy-prices",
+    ),
+    Option(
+        "brent", Kind.SWITCH, ("show_brt",), "country", "--commodities:brent",
+        "Brent crude oil's chart, its price a\nbarrel in each currency (only when\nnamed); with --compare:fx, a curve on\nthat chart too",
+        names=("brent",), shortest=3, label="Brent crude oil", command_line=False, panel="commodities", topic="energy-prices",
+    ),
+    Option(
+        "gasoline", Kind.SWITCH, ("show_gsl",), "country", "--commodities:gasoline",
+        "New York Harbor gasoline's chart, its\nprice a U.S. gallon in each currency\n(only when named); with --compare:fx, a\ncurve on that chart too",
+        names=("gasoline",), shortest=3, label="NYH gasoline", command_line=False, panel="commodities", topic="energy-prices",
+    ),
+    Option(
+        "diesel", Kind.SWITCH, ("show_dsl",), "country", "--commodities:diesel",
+        "New York Harbor diesel's chart, its price\na U.S. gallon in each currency (only when\nnamed); with --compare:fx, a curve on\nthat chart too",
+        names=("diesel",), shortest=3, label="NYH diesel", command_line=False, panel="commodities", topic="energy-prices",
+    ),
+    Option(
+        "henryhub", Kind.SWITCH, ("show_hhg",), "country", "--commodities:henryhub",
+        "the Henry Hub's natural gas's chart, its\nprice a million Btu in each currency (only\nwhen named); with --compare:fx, a curve on\nthat chart too",
+        names=("henryhub",), shortest=3, label="Henry Hub NG", command_line=False, panel="commodities", topic="energy-prices",
+    ),
+    Option(
+        "europegas", Kind.SWITCH, ("show_eug",), "country", "--commodities:europegas",
+        "Europe's natural gas's chart, its price a\nmillion Btu in each currency, by the month\n(only when named); with --compare:fx, a\ncurve on that chart too",
+        names=("europegas",), shortest=3, label="Europe NG", command_line=False, panel="commodities", topic="monthly-prices",
+    ),
+    Option(
+        "japanlng", Kind.SWITCH, ("show_lng",), "country", "--commodities:japanlng",
+        "Japan's liquefied natural gas's chart, its\nimport price a million Btu in each\ncurrency, by the month (only when named);\nwith --compare:fx, a curve on that chart too",
+        names=("japanlng",), shortest=3, label="Japan LNG", command_line=False, panel="commodities", topic="monthly-prices",
     ),
     Option(
         "wheat", Kind.SWITCH, ("show_wht",), "country", "--commodities:wheat",
@@ -1602,16 +1611,6 @@ OPTIONS: tuple[Option, ...] = (
         "maize's (corn's) chart, its price a tonne\nin each currency, by the month (only when\nnamed); with --compare:fx, a curve on\nthat chart too",
         names=("maize",), shortest=3, label="Maize", command_line=False, panel="commodities", topic="monthly-prices",
     ),
-    Option(
-        "europegas", Kind.SWITCH, ("show_eug",), "country", "--commodities:europegas",
-        "Europe's natural gas's chart, its price a\nmillion Btu in each currency, by the month\n(only when named); with --compare:fx, a\ncurve on that chart too",
-        names=("europegas",), shortest=3, label="Europe Gas", command_line=False, panel="commodities", topic="monthly-prices",
-    ),
-    Option(
-        "japanlng", Kind.SWITCH, ("show_lng",), "country", "--commodities:japanlng",
-        "Japan's liquefied natural gas's chart, its\nimport price a million Btu in each\ncurrency, by the month (only when named);\nwith --compare:fx, a curve on that chart too",
-        names=("japanlng",), shortest=3, label="Japan LNG", command_line=False, panel="commodities", topic="monthly-prices",
-    ),
     # The same by the nations' codes, for when there are more than two
     # (batch 2). The command line turns it into the switches of the nations it
     # names (``cli.sort_tokens``), so it sets no field of its own and has no
@@ -1625,7 +1624,7 @@ OPTIONS: tuple[Option, ...] = (
     # alone. --nations takes their codes too, as it did before 11.0. At least "comm": --com is the comparison's.
     Option(
         "commodities", Kind.VALUE, (), "commodities", "--commodities:LIST / --comm:LIST",
-        "the charts of these commodities, gold,\nsilver, platinum, palladium, wti, brent,\ngasoline, diesel, henryhub, copper, wheat,\nrice, soybeans, maize, europegas or\njapanlng, with those of the nations named:\neach one's price in the nations'\n"
+        "the charts of these commodities, gold,\nsilver, platinum, palladium, copper, wti,\nbrent, gasoline, diesel, henryhub,\neuropegas, japanlng, wheat, rice, soybeans\nor maize, with those of the nations named:\neach one's price in the nations'\n"
         "currencies, else in U.S. dollars, with\n--fx or without; with --treat and\n--compare:fx, a curve on that chart too\n"
         "(--nations:xau,xag names them as well)",
         names=("commodities",), shortest=4, parse=parse_commodities, in_gui=False,

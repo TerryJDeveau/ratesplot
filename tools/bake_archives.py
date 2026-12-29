@@ -166,6 +166,7 @@ from ratesplot.bake import (  # noqa: E402
     bake_treasury_history,
     bake_webstat_history,
     bake_uk_archives,
+    bake_oil_history,
     bake_usgs_history,
     bake_worldbank_history,
     bake_us_archives,
@@ -215,12 +216,13 @@ BAKES = {
     "frankfurter": bake_frankfurter_history,
     "worldbank": bake_worldbank_history,
     "usgs": bake_usgs_history,
+    "oil": bake_oil_history,
 }
 
 
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--only", choices=sorted(BAKES), help="bake one nation's archives, or one live source's history (boe, boc, fred, ecb, eurostat, ons, bbk, statcan, treasury, bpstat, webstat, bde, statbank, bis, ssb, mof, boj, imf, rbi, mofcn, qpsd, banxico, rba, rbahist, abs, absxl, frankfurter, worldbank, usgs)")
+    parser.add_argument("--only", choices=sorted(BAKES), help="bake one nation's archives, or one live source's history (boe, boc, fred, ecb, eurostat, ons, bbk, statcan, treasury, bpstat, webstat, bde, statbank, bis, ssb, mof, boj, imf, rbi, mofcn, qpsd, banxico, rba, rbahist, abs, absxl, frankfurter, worldbank, usgs, oil)")
     parser.add_argument("--us-hist-fin", action="store_true", help="read the Census historical database itself and write its extract before the U.S. bake (Windows: pyodbc and the Microsoft Access ODBC driver)")
     parser.add_argument("--uk-workbook", type=Path, help="the UK millennium workbook already on disk (not downloaded)")
     parser.add_argument("--de-csv", type=Path, help="the Bundesbank's WU0004 download already on disk (not downloaded)")
@@ -234,6 +236,8 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--de-debt-csv", type=Path, help="the extract of Germany's debt by level, Fachserie 14 Reihe 5, already on disk")
     parser.add_argument("--de-interest-west-csv", type=Path, help="the extract of West Germany's interest by level, Fachserie 18 Reihe S.29, already on disk")
     parser.add_argument("--de-interest-csv", type=Path, help="the extract of Germany's interest by level from 1991, Fachserie 18 Reihe 1.4, already on disk")
+    parser.add_argument("--eia-wellhead", type=Path, help="the EIA's yearly U.S. wellhead price of gas, a file of year,usd_per_mcf (gas's price of 1922 to 1959)")
+    parser.add_argument("--eia-futures", type=Path, help="the EIA's workbook of the exchange's futures by the day, PET_PRI_FUT_S1_D.xls, saved in a browser (WTI's price of 1983 to 1985)")
     args = parser.parse_args(argv)
     all_baked = True
     # One pass, as a drawing: a source that does not answer is asked nothing more in it (batch 19.3).
@@ -257,6 +261,8 @@ def main(argv: list[str]) -> int:
                         saved_interest_west_csv=args.de_interest_west_csv,
                         saved_interest_csv=args.de_interest_csv,
                     )
+                elif key == "oil":
+                    all_baked &= all(item.written for item in bake(saved_futures=args.eia_futures, saved_wellhead=args.eia_wellhead))
                 else:
                     # The archives raise when they cannot be baked; a live source's
                     # history returns a SeriesBake per series, each written or not.

@@ -202,29 +202,37 @@ Top and Bottom are the numbers of its price's axis, each currency's price of a t
 
 Top and Bottom are the numbers of its price's axis, each currency's price of a troy ounce, as `2000` or `2k`: `--xpd:top:2000` (or `--palladium:top:2000`). They take no currency, and "All" passes them by. Max and Min are greyed: the chart has no yields.
 
-### WTI
-
-Top and Bottom are the numbers of its price's axis, each currency's price of a barrel, as `150`: `--wti:top:150`. They take no currency, and "All" passes them by. Max and Min are greyed: the chart has no yields.
-
-### Brent
-
-Top and Bottom are the numbers of its price's axis, each currency's price of a barrel, as `150`: `--brt:top:150` (or `--brent:top:150`). They take no currency, and "All" passes them by. Max and Min are greyed: the chart has no yields.
-
-### NYH Gasoline
-
-Top and Bottom are the numbers of its price's axis, each currency's price of a U.S. gallon, as `5`: `--gsl:top:5` (or `--gasoline:top:5`). They take no currency, and "All" passes them by. Max and Min are greyed: the chart has no yields.
-
-### NYH Diesel
-
-Top and Bottom are the numbers of its price's axis, each currency's price of a U.S. gallon, as `6`: `--dsl:top:6` (or `--diesel:top:6`). They take no currency, and "All" passes them by. Max and Min are greyed: the chart has no yields.
-
-### Henry Hub Gas
-
-Top and Bottom are the numbers of its price's axis, each currency's price of a million Btu, as `15`: `--hhg:top:15` (or `--henryhub:top:15`). They take no currency, and "All" passes them by. Max and Min are greyed: the chart has no yields.
-
 ### Copper
 
 Top and Bottom are the numbers of its price's axis, each currency's price of a tonne, as `15000`: `--cpr:top:15000` (or `--copper:top:15000`). They take no currency, and "All" passes them by. Max and Min are greyed: the chart has no yields.
+
+### WTI crude oil
+
+Top and Bottom are the numbers of its price's axis, each currency's price of a barrel, as `150`: `--wti:top:150`. They take no currency, and "All" passes them by. Max and Min are greyed: the chart has no yields.
+
+### Brent crude oil
+
+Top and Bottom are the numbers of its price's axis, each currency's price of a barrel, as `150`: `--brt:top:150` (or `--brent:top:150`). They take no currency, and "All" passes them by. Max and Min are greyed: the chart has no yields.
+
+### NYH gasoline
+
+Top and Bottom are the numbers of its price's axis, each currency's price of a U.S. gallon, as `5`: `--gsl:top:5` (or `--gasoline:top:5`). They take no currency, and "All" passes them by. Max and Min are greyed: the chart has no yields.
+
+### NYH diesel
+
+Top and Bottom are the numbers of its price's axis, each currency's price of a U.S. gallon, as `6`: `--dsl:top:6` (or `--diesel:top:6`). They take no currency, and "All" passes them by. Max and Min are greyed: the chart has no yields.
+
+### Henry Hub NG
+
+Top and Bottom are the numbers of its price's axis, each currency's price of a million Btu, as `15`: `--hhg:top:15` (or `--henryhub:top:15`). They take no currency, and "All" passes them by. Max and Min are greyed: the chart has no yields.
+
+### Europe NG
+
+Top and Bottom are the numbers of its price's axis, each currency's price of a million Btu, as `50`: `--eug:top:50` (or `--europegas:top:50`). They take no currency, and "All" passes them by. Max and Min are greyed: the chart has no yields.
+
+### Japan LNG
+
+Top and Bottom are the numbers of its price's axis, each currency's price of a million Btu, as `25`: `--lng:top:25` (or `--japanlng:top:25`). They take no currency, and "All" passes them by. Max and Min are greyed: the chart has no yields.
 
 ### Wheat
 
@@ -241,11 +249,3 @@ Top and Bottom are the numbers of its price's axis, each currency's price of a t
 ### Maize
 
 Top and Bottom are the numbers of its price's axis, each currency's price of a tonne, as `350`: `--maz:top:350` (or `--maize:top:350`). They take no currency, and "All" passes them by. Max and Min are greyed: the chart has no yields.
-
-### Europe Gas
-
-Top and Bottom are the numbers of its price's axis, each currency's price of a million Btu, as `50`: `--eug:top:50` (or `--europegas:top:50`). They take no currency, and "All" passes them by. Max and Min are greyed: the chart has no yields.
-
-### Japan LNG
-
-Top and Bottom are the numbers of its price's axis, each currency's price of a million Btu, as `25`: `--lng:top:25` (or `--japanlng:top:25`). They take no currency, and "All" passes them by. Max and Min are greyed: the chart has no yields.

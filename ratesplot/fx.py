@@ -152,7 +152,9 @@ a unit a barrel, a gallon or an MMBtu, with no price of the moment.
 The World Bank's monthly prices (56.2 (b), ``commodities.MONTHLY_CODES``) are
 averages of a month, so each is set against the mean of the other currency's rates
 in that month (``_by_month``), a point a month: against each day's rate the price
-would stand still through a month while the rate moved, and step on every 1st.
+would stand still through a month while the rate moved, and step on every 1st. WTI's
+and the U.S. gas's months before their daily prices (56.5, ``commodities.DAILY_FROM``)
+are read so too, and joined to each day's rate from then on.
 """
 
 from __future__ import annotations
@@ -166,7 +168,7 @@ import pandas as pd
 from .baked import read_series
 from .cdn_archive_data import EMBEDDED_CDN_PER_USD_HISTORY
 from .cdn_data import valet_group_download
-from .commodities import MONTHLY_CODES, SPOT_SERIES, price_source, prices
+from .commodities import DAILY_FROM, MONTHLY_CODES, SPOT_SERIES, by_the_month, price_source, prices
 from .config import DATE_COLUMN, DEM_PER_EUR, COMMODITY_CODES
 from .de_data import ecb_exchange_rate
 from .http import downloads_of, warn_once
@@ -529,7 +531,7 @@ def rate(source: str, target: str, on: pd.Timestamp) -> Rate | None:
     if to_source is None or to_target is None:
         return None
     sources = " and ".join(name for name in (to_source.source, to_target.source) if name)
-    if source in MONTHLY_CODES or target in MONTHLY_CODES:  # the rate as drawn, its month's
+    if by_the_month(source, on) or by_the_month(target, on):  # the rate as drawn, its month's
         return _latest_value(units_per_unit(target, source, until=on), on, sources)
     return Rate(to_target.value / to_source.value, min(to_source.dated, to_target.dated), sources)
 
@@ -645,7 +647,9 @@ def units_per_unit(
     added to it (``units_per_usd_history``, batch 51.1). ``quotes``: the
     metals' prices of the moment, for a chart that draws them. A commodity
     priced by the month (``MONTHLY_CODES``) has a rate a month, dated by its
-    first day, from both averages of the month (``_by_month``).
+    first day, from both averages of the month (``_by_month``); one priced by
+    the month before a day (``DAILY_FROM``), such a rate for each month before
+    that day's, then each day's.
     """
     if own == other:
         raise ValueError(f"no exchange rate of {own!r} with itself")
@@ -663,4 +667,10 @@ def units_per_unit(
         return (_by_month(own, per_own, months) / _by_month(other, per_other, months)).dropna().rename(None)
     dates = per_own.index.union(per_other.index)
     joined = pd.DataFrame({"own": per_own.reindex(dates).ffill(), "other": per_other.reindex(dates).ffill()}).dropna()
-    return (joined["own"] / joined["other"]).rename(None)
+    daily = (joined["own"] / joined["other"]).rename(None)
+    daily_from = max((DAILY_FROM[currency] for currency in (own, other) if currency in DAILY_FROM), default=None)
+    if daily_from is None or daily.empty or daily.index[0] >= daily_from:
+        return daily
+    months = pd.DatetimeIndex(daily.index[daily.index < daily_from.replace(day=1)].to_period("M").unique().to_timestamp())
+    older = (_by_month(own, per_own, months) / _by_month(other, per_other, months)).dropna().rename(None)
+    return pd.concat([older, daily.loc[daily.index >= daily_from]])

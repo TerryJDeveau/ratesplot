@@ -1,6 +1,6 @@
 # Copper, grains, soybeans, and gas in Europe and Japan
 
-The price of seven commodities more, by the month: copper, wheat, rice, soybeans and maize (corn) by the tonne (1,000 kilograms), and natural gas in Europe and liquefied natural gas (LNG) in Japan by the million British thermal units (MMBtu). Their boxes are in the block Commodities, after the [energy prices](?help=energy-prices), and work as theirs do: each ticked gives a tab and a chart of its own, with or without a nation ticked, whether or not [Exchange rates](?help=exchange-rates) is ticked under Curve selection.
+The price of seven commodities more, by the month: copper, wheat, rice, soybeans and maize (corn) by the tonne (1,000 kilograms), and natural gas in Europe and liquefied natural gas (LNG) in Japan by the million British thermal units (MMBtu). Their boxes are in the block Commodities, copper after the [four metals](?help=gold-and-silver), the two gases after the [energy prices](?help=energy-prices), the rest last, and work as theirs do: each ticked gives a tab and a chart of its own, with or without a nation ticked, whether or not [Exchange rates](?help=exchange-rates) is ticked under Curve selection.
 
 ## The chart
 
@@ -17,7 +17,7 @@ The [World Bank's commodity prices](https://www.worldbank.org/en/research/commod
 - **Rice:** Thai white rice, 5 % broken, for export at Bangkok.
 - **Soybeans:** U.S. soybeans, as delivered at Rotterdam to 2024, and for export at the Gulf from 2025-01.
 - **Maize:** U.S. No. 2 yellow, for export at the Gulf.
-- **Europe Gas:** from 2015-04 the price at the Dutch hub TTF; before that the average price at Europe's borders, partly spot prices from 2010-04.
+- **Europe NG:** from 2015-04 the price at the Dutch hub TTF; before that the average price at Europe's borders, partly spot prices from 2010-04.
 - **Japan LNG:** the average price of what Japan imports, as landed. The last two months are the World Bank's estimates.
 
 ⚠ **Prices that hardly move.** For some years in the 1960s and early 1970s several of these stand still for months on end: posted, contract or supported prices, not those of an open market.
