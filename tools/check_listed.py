@@ -290,7 +290,7 @@ def check_drawing(held: dict[str, pd.Series]) -> None:
     check("no share index's or commodity's chart draws it", not any(config.for_nation(nation.key).draws_listed for nation in (nation_by_key("eqca"), nation_by_key("xau"))))
 
     print("-- each nation's chart prepared, nothing answering")
-    for name, tokens in (("to today", ()), ("in steps, to today", ("--no-daily",)), ("with no projection", ("--no-projections",)), ("to a past End", ("--e:2026-03-20",))):
+    for name, tokens in (("to today", ()), ("in steps, to today", ("--no-daily",)), ("with no projection", ("--no-projections",)), ("in steps, with none", ("--no-daily", "--no-projections")), ("to a past End", ("--e:2026-03-20",))):
         wrong, chart = {}, config_of(everything, "--listed", "-s:2015", *tokens)
         http._cached, http.requests.Session.get = no_network, no_network
         try:
@@ -304,7 +304,7 @@ def check_drawing(held: dict[str, pd.Series]) -> None:
                 drawn = own.loc[own.index >= pd.Timestamp("2015-01-01")]
                 figures = held[country.key].loc["2015-01-01":min(until, last)]
                 met = drawn.reindex(figures.index).dropna()
-                if drawn.index[-1] > until or (until - drawn.index[-1]).days > 6:
+                if drawn.index[-1] > until or (until - drawn.index[-1]).days > (0 if until == last else 6):
                     wrong[country.key] = f"runs to {drawn.index[-1]:%Y-%m-%d}, not {until:%Y-%m-%d}"
                 elif len(met) < len(figures) * 0.6 or not np.allclose(met, figures[met.index]):
                     wrong[country.key] = f"{len(met)} of {len(figures)} figures met"

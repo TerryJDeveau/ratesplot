@@ -295,6 +295,11 @@ def align_macro(
             # of its own, so a curve drawn through its rows passes through
             # each observation on its date, whatever the yields' dates.
             plot_index = plot_index.union(macro.index[(macro.index >= config.start) & (macro.index <= config.end)])
+        for column in macro.columns:
+            if macro_column_kind(column).priced and macro[column].notna().any():
+                # A market value ends at its last figure (below): a row on its day, whatever the yields' dates, and one the day after, blank.
+                last_day = macro[column].dropna().index.max()
+                plot_index = plot_index.union([day for day in (last_day, last_day + pd.Timedelta(days=1)) if config.start <= day <= config.end])
         every = macro.reindex(macro.index.union(plot_index)).sort_index()
         aligned = every.apply(lambda column: carried(column, filled=config.daily and macro_column_kind(column.name).filled_in))
         aligned = aligned.reindex(plot_index)

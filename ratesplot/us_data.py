@@ -606,11 +606,14 @@ def fetch_us_macro(
         # chart's curves stopped at the figure before, and one drawing no
         # yield and no debt ended its subtitle there (decision 143).
         edges = [last_yield_date]
+    until = last_yield_date if last_yield_date is not None else config.end
+    if ends.get(LISTED_COLUMN) is not None and ends[LISTED_COLUMN] < until:
+        edges.append(ends[LISTED_COLUMN] + pd.Timedelta(days=1))  # blank unless carried on: the value ends at its last figure (below)
     if LISTED_COLUMN in ends and share_prices is not None:
         # The middle of each month its share prices are known for after the listed companies' last figure (25.1): this frame has rows
         # on the figures' dates alone, and carried on over three months it would be one straight line.
         middles = at_middle_of_month(pd.DatetimeIndex(share_prices.index))
-        edges += [day for day in middles if ends[LISTED_COLUMN] < day <= (last_yield_date if last_yield_date is not None else config.end)]
+        edges += [day for day in middles if ends[LISTED_COLUMN] < day <= until]
     missing = [edge for edge in edges if not (data[DATE_COLUMN] == edge).any()]
     if missing:
         data = pd.concat([data, pd.DataFrame({DATE_COLUMN: missing})], ignore_index=True).sort_values(DATE_COLUMN)
