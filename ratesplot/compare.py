@@ -173,7 +173,13 @@ from .config import (
     EU,
     EUROPEAN_UNION_KEY,
     EUROPEAN_UNION_MEMBERS,
-    COMMODITY_KEYS,
+    EQUITIES,
+    PRICED_KEYS,
+    PRIVATE_INDEXES,
+    PRIVATE_METADATA,
+    REAL_SHARES_MEASURE,
+    SHARES_MEASURE,
+    SHARES_METADATA,
     COMMODITY_NAMES,
     COMMODITY_SHORT_NAMES,
     COMMODITY_UNITS,
@@ -275,6 +281,8 @@ from .rates import cut_to
 from .real_fx import adjusted_for_inflation
 from .plotting import (
     COUNTRIES,
+    PRIVATE_COUNTRIES,
+    say_private,
     EXTRA_CURVES_ATTR,
     Country,
     ExtraCurve,
@@ -283,6 +291,7 @@ from .plotting import (
     conversion_to,
     drawn_date_span,
     extra_points,
+    share_curves,
     last_piece,
     mark_quote_time,
     rate_said,
@@ -315,7 +324,7 @@ class CompareChart:
 
 CHART = CompareChart()
 # Every chart a drawing can show, in tab order: the nations', then the comparison chart.
-CHARTS: tuple[Country | CompareChart, ...] = (*COUNTRIES, CHART)
+CHARTS: tuple[Country | CompareChart, ...] = (*COUNTRIES, *PRIVATE_COUNTRIES, CHART)
 
 # Every curve of the nations' charts, off: the comparison chart turns one on (``solo_config``).
 _EVERY_CURVE_OFF = dict(
@@ -342,6 +351,7 @@ _BALANCES = {
 _METADATA = {metadata.key: metadata for metadata in (CDN, US, UK, DE, FR, PT, IT, ES, NL, JP, AU, FI, IE, DK, NO, KR, IN, CN, MX, ZA, BR, CH, SE, NZ, IS, PL, CZ, HU, RO, EU, XAU, XAG, XPT, XPD, WTI, BRT, GSL, DSL, HHG,
                                                        CPR, WHT, RIC, SOY, MAZ, EUG, LNG)}
 _METADATA_BY_CURRENCY = {nation_by_key(metadata.key).currency: metadata for metadata in _METADATA.values()}
+_METADATA |= SHARES_METADATA | PRIVATE_METADATA  # their words alone: an amount is never in one (batch 57)
 
 
 def build_chart(chart: Country | CompareChart, config: PlotConfig) -> Figure:
@@ -356,6 +366,8 @@ def build_figure(config: PlotConfig) -> Figure:
     figure = Figure(figsize=config.figsize_inches, dpi=CANVAS_DPI)
     FigureCanvasAgg(figure)
     draw_compare(figure.subplots(), config)
+    if private := private_compared(config):
+        say_private(figure, config, private)
     return figure
 
 
@@ -412,8 +424,8 @@ def solo_config(config: PlotConfig) -> PlotConfig:
         curves |= {"payments": True, "payments_items": (measure,)}
     elif kind == "fx":
         curves |= {"fx": True}  # batch 54.1: no nation is prepared for it (``_draw_fx``)
-    elif kind == "gap":
-        pass  # batch 54.55: no nation is prepared for it (``_draw_gap``)
+    elif kind in ("gap", "shares"):
+        pass  # batches 54.55 and 57: no nation is prepared for it (``_draw_gap``, ``_draw_shares``)
     else:
         curves |= {"population": True}
     amounts = {} if kind in _AMOUNTS else {"relative": False, "per_capita": False, "constant_prices": False}
@@ -686,8 +698,14 @@ def draw_compare(ax_yield: Axes, config: PlotConfig) -> None:
     if fx_reference is not None:
         drawn, extra_axis, wellhead = _draw_fx(ax_yield if ttm else ax_macro, config, solo, fx_reference, ttm)
         base_key = None
-    ticked = [] if fx_reference is not None else [
-        country for country in COUNTRIES if country.key not in COMMODITY_KEYS and getattr(config, country.show_field) and country.key != base_key]
+    # The share prices (batch 57), the same way: a curve for each index, none of a nation's own chart's.
+    in_one = ""
+    if kind == "shares":
+        drawn, extra_axis, in_one = _draw_shares(ax_yield if ttm else ax_macro, config, solo)
+        base_key = None
+    by_own_drawer = fx_reference is not None or kind == "shares"
+    ticked = [] if by_own_drawer else [
+        country for country in COUNTRIES if country.key not in PRICED_KEYS and getattr(config, country.show_field) and country.key != base_key]
     # The shares of the total (batch 14.3): the European Union's figures hold its members', so with one of them ticked it would be
     # counted twice.
     members = [nation_by_key(country.key).name for country in ticked if country.key in EUROPEAN_UNION_MEMBERS]
@@ -707,7 +725,7 @@ def draw_compare(ax_yield: Axes, config: PlotConfig) -> None:
             base_key = None
         else:
             drawn.append(base_curve)
-    if base_key is None and config.base_nation is not None and fx_reference is None:
+    if base_key is None and config.base_nation is not None and not by_own_drawer:
         # The base that could not be drawn is drawn as any other nation ticked, as it was tried in the nations' turn.
         ticked = [country for country in COUNTRIES if country in ticked or (country.key == config.base_nation and getattr(config, country.show_field))]
     for country in ticked:
@@ -797,7 +815,7 @@ def draw_compare(ax_yield: Axes, config: PlotConfig) -> None:
         print("  Note: --reg draws no segments on a comparison against a base nation.")
     elif measured.regression and shares:
         print("  Note: --reg draws no segments on the shares of the nations' total.")
-    elif measured.regression and ttm and kind in ("amount", "count", "fx"):
+    elif measured.regression and ttm and kind in ("amount", "count", "fx", "shares"):
         print("  Note: --reg draws no segments on the comparison's TTM changes.")
     elif measured.regression and kind == "balance":
         print("  Note: --reg draws no segments on the balances, which change sign (its pieces fit a log axis).")
@@ -831,7 +849,7 @@ def draw_compare(ax_yield: Axes, config: PlotConfig) -> None:
         title = short_title = _fx_title(drawn, fx_reference, ttm, adjusted) + (f" ({wellhead})" if wellhead else "")
     else:
         title, short_title = _titles(drawn, measure, measured, drawn[0].nation if base_key else None,
-                                     (points or balance_format is not None) if ttm else None, shares)
+                                     (points or balance_format is not None) if ttm else None, shares, in_one)
     finish_legend_and_title(
         ax_yield,
         [handles, []] if on_left else [[], handles],
@@ -1207,6 +1225,46 @@ def _draw_fx(ax: Axes, config: PlotConfig, own: PlotConfig, reference: str, ttm:
     return drawn, axis, wellhead
 
 
+def private_compared(config: PlotConfig) -> list[Nation]:
+    """The private indexes on the comparison chart of ``config`` (batch 57.1): those drawn, where it compares share prices."""
+    if compare_kind(config.compare_measure) != "shares":
+        return []
+    return [index for index in PRIVATE_INDEXES if index.key in config.private_indexes]
+
+
+def _draw_shares(ax: Axes, config: PlotConfig, own: PlotConfig) -> tuple[list[_Drawn], ExtraAxis | None, str]:
+    """The share prices compared (batch 57): the index of every nation ticked and every index ticked in the block Equities, on ``ax``; with the axis they share, and the one currency they are converted to ("": each in its own).
+
+    Converted where a base nation or a master currency is chosen, the base's first, as the exchange rates' reference
+    is. Each at 100 on the first date in the window all have (``plotting.share_curves``), in its nation's colour; the euro
+    area's where the European Union is ticked. Under --ttm ``own`` begins a year before Start.
+    """
+    ticked = [index for index in EQUITIES if getattr(config, index.show_field) or getattr(config, nation_by_key(index.shares_of).show_field)]
+    ticked += private_compared(config)  # batch 57.1: each at its days' closes, among the others' months
+    one = nation_by_key(config.base_nation).currency if config.base_nation is not None else config.master_in_effect
+    if not ticked:
+        print("  Note: the share prices compared draw nothing: no nation and no share index is ticked.")
+    with chart_ending(own.end):
+        curves = share_curves([(index, one or index.currency) for index in ticked], own, adjusted=config.compare_measure == REAL_SHARES_MEASURE, by_nation=True, all_in_one=bool(one))
+    drawn: list[_Drawn] = []
+    axis: ExtraAxis | None = None
+    for index, extra in curves:
+        frame = pd.DataFrame({DATE_COLUMN: extra.values.index, extra.label: extra.values.to_numpy()})  # its figures, --reg's
+        in_range, _projected = extra_points(extra, own)
+        before = _artists(ax)
+        line = add_macro_line(
+            ax, in_range, enabled=True, column=extra.label, label=extra.label, style=extra.style, value_format=extra.value_format,
+            strength=own.setting("projection-strength"), axis=extra.export_axis, filled=False, amount=format_population,
+        )
+        if line is None:
+            print(f"  Note: {index.name} has no figure in the window; it is left off the comparison.")
+            continue
+        if axis is None:
+            axis = ExtraAxis(ax, extra.axis_label, format_index_tick, COMPARED_FX_MIN_PAD_DECADES)
+        drawn.append(_Drawn(index, [line], [(line, extra.value_format)], own, fitted=[(line, extra.label)], frame=frame, artists=_artists(ax) - before))
+    return drawn, axis, one or ""
+
+
 def _fx_title(drawn: list[_Drawn], reference: str, ttm: bool, adjusted: bool = False) -> str:
     """The exchange rates' title (batch 54.1): "CAD, GBP & EUR Exchange Rates against USD", ", TTM % Change" after it under --ttm; its short form the same. Adjusted for inflation (54.54), "CAD, GBP & EUR Inflation Adjusted Exchange Rates against USD"."""
     # Against a commodity (54.13): "CAD, USD & GBP per Troy Ounce of Gold".
@@ -1223,7 +1281,7 @@ def _fx_title(drawn: list[_Drawn], reference: str, ttm: bool, adjusted: bool = F
 
 def _titles(
     drawn: list[_Drawn], measure: str, config: PlotConfig, base: Nation | None = None, ttm_points: bool | None = None,
-    shares: bool = False,
+    shares: bool = False, in_one: str = "",
 ) -> tuple[str, str]:
     """The chart's title and its short form: "Canadian, US, UK & German 10-Year Yields", "CDN, US, UK & DEU 10-Year Yields" (decision 50's words for each nation).
 
@@ -1233,9 +1291,14 @@ def _titles(
     TTM changes (batch 47.3): the measure's words end ", TTM Change" for a
     measure in percent (True), ", TTM % Change" for the others (False).
     ``shares``, the shares of the nations' total (batch 54.3): ", Shares of
-    Their Total" after the measure's words, before the TTM change's.
+    Their Total" after the measure's words, before the TTM change's. ``in_one``: the currency share prices are all
+    converted to, " in USD" after them.
     """
+    if in_one in COMMODITY_NAMES and measure == REAL_SHARES_MEASURE:  # a commodity has no consumer prices: nothing is adjusted
+        measure = SHARES_MEASURE
     phrase = compare_title(measure) + (measure_title_suffix(config) if compare_kind(measure) in _AMOUNTS else "")
+    if in_one:  # the share prices all in one currency (batch 57)
+        phrase += f" in {COMMODITY_SHORT_NAMES.get(in_one, in_one)}"
     if shares:
         phrase += SHARES_TITLE
     if ttm_points is not None:

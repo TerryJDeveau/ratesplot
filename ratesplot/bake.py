@@ -215,6 +215,7 @@ from .de_data import (
     parse_jsonstat,
     term_structure_key,
 )
+from .equities import AREAS, G5_BAKED_SOURCE, OECD_BAKED_SOURCE, OWN_CURRENCY, SHARES_BASE_YEAR, shares_download
 from .euro_data import (
     BDE_BAKED_SOURCE,
     BDE_YIELD_TABLE,
@@ -4357,6 +4358,63 @@ def bake_worldbank_history(folder: Path | None = None, *, accept_withdrawn: bool
     units = {"($/troy oz)": "troy ounce", "($/mt)": "tonne", "($/mmbtu)": "million Btu"}
     titles = {code: f"nominal U.S. dollars per {units[unit]}, the month's average" for code, (_heading, unit) in WORLD_BANK_COLUMNS.items()}
     return _bake_live_series(WORLD_BANK_BAKED_SOURCE, titles, download, comment, folder, accept_withdrawn)
+
+
+def oecd_baked_codes() -> list[str]:
+    """The names of the OECD's baked share-price indexes: its areas' codes ("CAN", "EA20")."""
+    return list(AREAS.values())
+
+
+def bake_oecd_history(folder: Path | None = None, *, accept_withdrawn: bool = False) -> list[SeriesBake]:
+    """Bake the OECD's monthly share-price indexes, whole, into ``ratesplot/data/oecd/`` (batch 57), as every live source is baked; one request for all."""
+    print("Baking the OECD's share prices …")
+    try:
+        table: pd.DataFrame | Exception = shares_download()
+    except Exception as exc:
+        table = exc
+
+    def download(code: str) -> pd.Series:
+        if isinstance(table, Exception):
+            raise table
+        return table[code].dropna().rename(code)
+
+    def comment(code: str, title: str) -> str:
+        return (
+            f"OECD, Financial market, {title} (https://data-explorer.oecd.org/, DSD_STES@DF_FINMARK, {code}.M.SHARE.IX).\n"
+            "Every month it gives, dated by the month's first day.\n"
+            "Written by tools/bake_archives.py --only oecd (ratesplot.bake), read by ratesplot.baked;\n"
+            "not edited by hand."
+        )
+
+    places = {area: "the euro area" if key == "eu" else nation_by_key(key).name for key, area in AREAS.items()}
+    titles = {area: f"Share prices, {place}, the month's average, {SHARES_BASE_YEAR} = 100, not seasonally adjusted" for area, place in places.items()}
+    return _bake_live_series(OECD_BAKED_SOURCE, titles, download, comment, folder, accept_withdrawn)
+
+
+def g5_baked_codes() -> list[str]:
+    """The names of the baked files of the euro nations' own currencies: FRED's."""
+    return [series for series, _inverted, _factor in OWN_CURRENCY.values()]
+
+
+def bake_g5_history(folder: Path | None = None, *, accept_withdrawn: bool = False) -> list[SeriesBake]:
+    """Bake the euro nations' own currencies against the U.S. dollar to 1998-12 into ``ratesplot/data/g5/`` (batch 57): a history that no longer changes, not in the daily job."""
+    print("Baking the euro nations' own currencies …")
+
+    def download(code: str) -> pd.Series:
+        frame = fetch_fred_csv(code)
+        return frame.set_index(DATE_COLUMN)[code].astype(float).dropna().loc[:"1998-12-31"].rename(code)
+
+    def comment(code: str, title: str) -> str:
+        return (
+            f"Board of Governors of the Federal Reserve System, G.5 Foreign Exchange Rates, by FRED, {code}: {title}.\n"
+            "Every month to 1998-12, dated by the month's first day.\n"
+            "Written by tools/bake_archives.py --only g5 (ratesplot.bake), read by ratesplot.baked;\n"
+            "not edited by hand."
+        )
+
+    titles = {series: f"{nation_by_key(key).name}'s own currency before the euro, {'U.S. dollars per unit' if inverted else 'units per U.S. dollar'}, the month's average"
+              for key, (series, inverted, _factor) in OWN_CURRENCY.items()}
+    return _bake_live_series(G5_BAKED_SOURCE, titles, download, comment, folder, accept_withdrawn)
 
 
 def revenue_baked_codes() -> list[str]:

@@ -185,6 +185,9 @@ VALUES = (
     "--comm:gold", "--comm:gold,silver --treat", "--na:ca --comm:silver --fx", "--na:ca,us,gb --commodities:xau", "--na:us,xau,xag --com:fx --tre", "--C --comm:gold --com:fx --base:gold --no-treat --xau:top:5k",
     "--comm:wti,henryhub", "--na:ca --comm:brent --brt:top:200 --fx", "--comm:platinum,palladium", "--na:ca --comm:palladium --xpd:top:2k --fx", "--na:ca,us --comm:platinum --com:fx --base:xpd --treat", "--na:ca --comm:gold,platinum --debt --master:platinum", "--na:ca,us --comm:gasoline,diesel --com:fx --base:brent --treat",
     "--comm:copper,japanlng", "--na:ca --comm:corn --maz:top:350 --fx", "--na:ca,us --comm:wheat,europegas --com:fx --base:copper --treat", "--na:ca --comm:rice,soybeans --debt --master:rice",
+    # The share-price indexes (batch 57), alone, with nations and commodities, with a limit of their own, under a master, adjusted; compared.
+    "--eq:ca", "--eq:ca,us,ea --treat", "--na:ca,us --equities:gb,ro --eqgb:top:500 --eqro:bottom:20", "--na:us --comm:gold --eq:us --treat --fx:real", "--na:ca,us,jp --eq:jp --master:usd",
+    "--na:ca,us --com:shares", "--na:ca,us --eq:ch --com:shares --base:us", "--na:ca --eq:us --com:rshares --master:cad --reg:3", "--eq:eu --com:rshares --ttm", "--C --eq:ca --fx", "--na:ca,us --eq:ca --com:debt --compare-r",
 )
 
 

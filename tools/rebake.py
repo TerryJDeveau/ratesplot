@@ -111,6 +111,7 @@ from ratesplot.bake import (  # noqa: E402
     bake_treasury_history,
     bake_webstat_history,
     bake_worldbank_history,
+    bake_oecd_history,
     bake_revenue_history,
     bake_us_archives,
     baked_census_debt,
@@ -176,6 +177,8 @@ LIVE_BAKES = {
     # Survey's old silver (usgs) and WTI's older prices (oil) no longer change and are not baked here.
     "frankfurter": ("Frankfurter", bake_frankfurter_history),
     "worldbank": ("World Bank", bake_worldbank_history),
+    # The nations' share prices (batch 57), one request; no drawing asks for them.
+    "oecd": ("OECD", bake_oecd_history),
     # Governments' revenue by level (batch 58.1): some 50 requests of sources already asked, and one of the OECD's; no drawing asks for it.
     "revenue": ("governments' revenue", bake_revenue_history),
 }

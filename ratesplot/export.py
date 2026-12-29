@@ -65,6 +65,8 @@ from .br_data import BANKS_GDP_TO
 from .ce_data import AKK_FROM, BNR_YIELDS_FROM, OVERNIGHT_FROM, polonia_named
 from .commodities import MONTHLY_CODES, months_drawn
 from .config import AKK_NAMED, BANXICO_NAMED, BNR_NAMED, BNR_YIELDS_NAMED, BR, BR_BANK_NAMED, BR_BANK_NAMED_ALONE, BR_TREASURY_NAMED, CH, CN, CNB_NAMED, CN_LENDING_RATES, COMMODITY_NAMES, COMPARE_KEY, CZ, HU, IN, IS, MASTER_SYMBOLS, METAL_CODES, MNB_NAMED, MX, NBP_NAMED, PAYMENTS_BALANCE_LABELS, PAYMENTS_LABELS, PESO_RATE_ON_FRED_FROM, PL, RIKSBANK_NAMED, RO, SE, SNB_NAMED, STATICE_NAMED, US, ZA, ZA_TREASURY_NAMED, PlotConfig, compare_kind, nation_by_key, unit_words, with_compared_units
+from . import private_data
+from .config import PRIVATE_INDEXES
 from .metals import IMF_MONTHS
 from .version import version_text
 from .za_data import PRIME_ABOVE_POLICY, PRIME_WORKED_OUT_FROM, ZA_TREASURY_FROM
@@ -459,6 +461,14 @@ _BY_THE_MONTH = {code: re.compile(rf"\b{re.escape(unit_words(code))}\b") for cod
 # or its change ("..., TTM % change").
 _REAL_RATE = re.compile(r" per .*(?: at \d{4}-\d{2} prices|, inf\. adj\.)")
 
+# A share-price index's curve ("Canadian shares in CAD, inf. adj."; batch 57): the OECD's, which asks to be cited.
+_SHARE_PRICES = re.compile(r"\bshares in \S")
+# One that holds the peso's rate, Mexico's index in another currency or another's in pesos; and one adjusted for inflation.
+_PESO_SHARES = re.compile(r"^Mexican shares in (?!MXN\b)|^(?!Mexican ).*\bshares in MXN\b")
+_REAL_SHARES = re.compile(r"(?:\bshares|" + "|".join(re.escape(index.name) for index in PRIVATE_INDEXES) + r") in \S.*, inf\. adj\.")
+_REAL_PESO_SHARES = re.compile(r"\bshares in MXN, inf\. adj\.")
+OECD_SHARES_NAMED = "the OECD (Financial market, share prices)"
+
 
 def _monthly_prices_named(curves: Iterable[tuple[str, str]], config: PlotConfig, amounts_in: str | None) -> list[str]:
     """Whose monthly averages of commodities' prices ``curves`` hold: "the World Bank", "the IMF" (palladium's), each once.
@@ -504,9 +514,14 @@ def _acknowledged(curves: Iterable[tuple[str, str]], config: PlotConfig, nation_
     # The peso's rate before FRED's is Banco de México's too, on any nation's chart (batch 14.3, ``fx``), and so are the
     # prices one adjusted for inflation is worked out from, at any date (54.54).
     if (MX.key, BANXICO_NAMED) not in found and any(
-            _PESO_RATE.search(name) and (config.start < PESO_RATE_ON_FRED_FROM or _REAL_RATE.search(name)) for name, _axis in curves):
+            _PESO_RATE.search(name) and (config.start < PESO_RATE_ON_FRED_FROM or _REAL_RATE.search(name))
+            or _PESO_SHARES.search(name) and config.start < PESO_RATE_ON_FRED_FROM or _REAL_PESO_SHARES.search(name) for name, _axis in curves):
         found.append((MX.key, BANXICO_NAMED))
     found += [("", words) for words in _monthly_prices_named(curves, config, amounts_in) if all(words != each for _key, each in found)]
+    if any(_SHARE_PRICES.search(name) for name, _axis in curves):
+        found.append(("", OECD_SHARES_NAMED))
+    if private := tuple(index for index in PRIVATE_INDEXES if any(name.startswith(f"{index.name} in ") for name, _axis in curves)):
+        found.append(("", private_data.notice(private)))  # batch 57.1: whose they are, and that they are for the user alone
     named: dict[str, list[str]] = {}
     for key, words in found:
         named.setdefault(key, []).append(words)
@@ -520,6 +535,8 @@ def _said_worked_out(curves: Iterable[tuple[str, str]], config: PlotConfig, nati
         said.append(f"the prime lending rate from {PRIME_WORKED_OUT_FROM:%Y-%m-%d} worked out as the policy rate plus {PRIME_ABOVE_POLICY:.2f} points")
     if any(_REAL_RATE.search(name) for name, _axis in curves):
         said.append("the exchange rates adjusted for inflation worked out from the rates quoted and each currency's consumer prices")
+    if any(_REAL_SHARES.search(name) for name, _axis in curves):
+        said.append("the share prices adjusted for inflation worked out from the indexes published and consumer prices")
     return "; ".join(said)
 
 

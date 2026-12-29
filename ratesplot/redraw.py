@@ -41,7 +41,7 @@ from typing import TypeVar
 import pandas as pd
 
 from . import http
-from .compare import CHARTS, CompareChart, drawn_from
+from .compare import CHARTS, CompareChart, drawn_from, private_compared
 from .config import COMPARE_KEY, DOWNLOAD_MAX_AGE_SECONDS, FAILURE_HELD_SECONDS, PlotConfig
 from .frontend import TAB_TITLES
 from .plotting import Country, download_others, end_to_resolve, listed_ahead
@@ -80,10 +80,11 @@ def basis(config: PlotConfig, key: str) -> tuple:
     nations ticked, and the master's by the comparison too.
     """
     if key == COMPARE_KEY:
-        return drawn_from(replace(config, settings=config.drawn_settings, **_DRAW_NOTHING, **({} if config.compares_rates else _AS_CURRENCIES)))
+        private = tuple(index.key for index in private_compared(config))
+        return *drawn_from(replace(config, settings=config.drawn_settings, private_indexes=private, **_DRAW_NOTHING, **({} if config.compares_rates else _AS_CURRENCIES))), private
     own = config.for_nation(key)
     currencies = own.master_for(key), own.fx_reference(key) if own.fx else None
-    return replace(own, nation_settings=(), master_currency=None, settings=own.drawn_settings, **_DRAW_NOTHING, **_COMPARISON_ALONE, **_NATIONS_TICKED,
+    return replace(own, nation_settings=(), master_currency=None, settings=own.drawn_settings, private_indexes=(), **_DRAW_NOTHING, **_COMPARISON_ALONE, **_NATIONS_TICKED,
                    **_AS_CURRENCIES), *currencies
 
 
@@ -118,7 +119,7 @@ class Dates:
 
 def _dates_basis(config: PlotConfig) -> PlotConfig:
     """What the End and the automatic start are found from: every choice but the comparison's own (its curves count for neither) and what draws nothing."""
-    return replace(config, settings=config.drawn_settings, **(_DRAW_NOTHING | {"end_blank": config.end_blank}), **_COMPARISON_ALONE)
+    return replace(config, settings=config.drawn_settings, private_indexes=(), **(_DRAW_NOTHING | {"end_blank": config.end_blank}), **_COMPARISON_ALONE)
 
 
 @dataclass(frozen=True)

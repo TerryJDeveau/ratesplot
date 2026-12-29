@@ -793,6 +793,13 @@ CASES: list[list[str]] = [
     ["--comm:wheat"], ["--comm:japanlng,europegas,maize,soybeans,rice,WHEAT,copper"], ["--comm:cpr,wht,ric,soy,maz,eug,lng"], ["--comm:corn"], ["--na:ca,us", "--comm:copper", "--fx", "--reg:2"],
     ["--na:ca,us", "--com:fx", "--base:wheat"], ["--na:ca", "--comm:soybeans", "--debt", "--master:soy"], ["--comm:wheat", "--wheat:top:500", "--wht:bottom:100"], ["--comm:rice", "--ric:max:5"],
     ["--na:ca,cpr"], ["--comm:gas"], ["--comm:lng,ca"], ["--copper"], ["--wheat"], ["--rice"], ["--soybeans"], ["--maize"], ["--corn"], ["--europegas"], ["--japanlng"], ["--master:gas", "--debt"],
+    # Batch 57 (12.0): the share-price indexes by their nations' codes and by their own, alone and with nations and commodities; what is none; their names as
+    # options of their own refused; limits, a master, a base; "--e" still the End; compared.
+    ["--equities:ca"], ["--eq:ca,us,ea"], ["--eq:EU,usa,cdn"], ["--eq:eqca,eqgb"], ["--na:ca,us", "--eq:jp"], ["--na:eqca"], ["--C", "--eq:ca", "--fx"], ["--na:ca", "--comm:gold", "--eq:us", "--treat"],
+    ["--eq:xx"], ["--eq:gold"], ["--eq:"], ["--equities"], ["--no-eq:ca"], ["--eqca"], ["--eqea"], ["--equ:ca"], ["--e:ca"], ["--comm:eqca"], ["--shares"], ["--shares-ca"],
+    ["--eq:ca", "--eqca:top:500", "--eqca:bottom:50"], ["--eq:ca", "--eqca:top:1k"], ["--eq:ca", "--eqca:max:5"], ["--eq:ca", "--eqca:top:USD500"], ["--eq:ca", "--eqca:top:10", "--eqca:bottom:20"],
+    ["--na:ca,us", "--eq:ca", "--master:usd"], ["--na:ca,us", "--eq:ca", "--master:eqca"], ["--na:ca,us", "--com:fx", "--base:eqca"], ["--eq:us", "--fx:real", "--reg:2"],
+    ["--na:ca,us", "--com:shares"], ["--na:ca,us", "--com:rshares"], ["--na:ca,us", "--com:share"], ["--na:ca,us", "--eq:ch", "--com:shares", "--base:us"], ["--eq:ca,us", "--com:shares", "--ttm"],
 ]
 
 

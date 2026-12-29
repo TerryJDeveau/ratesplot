@@ -1304,6 +1304,23 @@ CASES: dict[str, list[str]] = {
     "cmp_four_metals": ["--na:ca,us,gb", "--comm:gold,silver,platinum,palladium", "--treat", "--com:fx", "-l", "-s:1990"],
     "cmp_platinum_base": ["--na:ca,us,jp", "--comm:gold", "--treat", "--com:fx", "--base:platinum", "-l", "-s:1970"],
     "platinum_real_reg": ["--na:us", "--comm:platinum", "--fx:real", "--reg", "-l", "-s:1960"],
+    # Batch 57 (12.0): the nations' share-price indexes: two in two currencies; alone, no currency else; a franc before 1999, the euro area's from then, one
+    # begun late; the three whose figures are left out in part; in gold, with segments; under a master; adjusted, with segments; as TTM changes; its own limits.
+    # Compared: five, each in its own currency; one ticked beside the nations, all in the base's; in a master's; adjusted, with segments; as TTM changes.
+    "shares": ["--na:ca,us", "--eq:ca,us", "-l", "-s:2000"],
+    "shares_alone": ["--no-label", "--eq:gb", "-s:1990"],
+    "shares_franc": ["--na:us,fr", "--eq:fr,ea,ro", "-l", "-s:1960"],
+    "shares_faults": ["--na:us", "--eq:br,in,za", "-l", "-s:1955"],
+    "shares_gold_reg": ["--na:us", "--eq:us", "--comm:gold", "--treat", "--reg", "-l", "-s:1970"],
+    "shares_master": ["--na:ca,us,jp", "--eq:jp", "--master:USD", "-l", "-s:1970"],
+    "shares_real_reg": ["--na:ca,us", "--eq:us", "--fx:real", "--reg", "-l", "-s:1960"],
+    "shares_ttm": ["--na:ca,us", "--eq:ca", "--ttm", "-l", "-s:2000"],
+    "shares_limits": ["--no-label", "--na:ca", "--eq:ca", "--eqca:top:500", "--eqca:bottom:50", "-s:2000"],
+    "cmp_shares": ["--na:ca,us,gb,de,jp", "--com:shares", "-l", "-s:2000"],
+    "cmp_shares_base": ["--na:ca,us,gb,eu", "--eq:ch", "--com:shares", "--base:us", "-l", "-s:1990"],
+    "cmp_shares_master": ["--na:ca,us,jp", "--com:shares", "--master:CAD", "-l", "-s:1980"],
+    "cmp_rshares_reg": ["--na:ca,us,gb", "--com:rshares", "--reg", "-l", "-s:1960"],
+    "cmp_shares_ttm": ["--na:ca,us", "--com:shares", "--ttm", "-l", "-s:2015"],
     "cmp_rfx": ["--na:ca,us,gb,de,jp,in,mx,za", "--com:rfx", "-l", "-s:1975"],
     "cmp_rfx_base_reg": ["--na:ca,us,gb,au,cn", "--com:rfx", "--base:jp", "--reg", "-l", "-s:1950"],
     "cmp_rfx_gold": ["--na:ca,us,xag", "--treat", "--com:rfx", "--base:gold", "-l", "-s:1970"],

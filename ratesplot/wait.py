@@ -86,8 +86,8 @@ from typing import TYPE_CHECKING
 
 import pandas as pd
 
-from .config import BANXICO_HOST, COMPARE_KEY, DEFAULT_CANVAS_PX, GITHUB_RAW_HOST, PlotConfig
-from .http import FRED_HOST, always_asked, banxico_token, answered_together, asking_for, download_is_kept, fred_asked_live, host_is_held, host_of, is_held
+from .config import BANXICO_HOST, COMPARE_KEY, DEFAULT_CANVAS_PX, EQUITY_KEYS, GITHUB_RAW_HOST, PRIVATE_KEYS, PlotConfig
+from .http import FRED_HOST, NEVER_ON_DISK, always_asked, banxico_token, answered_together, asking_for, download_is_kept, fred_asked_live, host_is_held, host_of, is_held
 
 if TYPE_CHECKING:
     from .http import _Drawing
@@ -216,6 +216,10 @@ _STARTING_ASKED = {
     **dict.fromkeys(("wti", "brt", "gsl", "dsl", "hhg"), {"fred.stlouisfed.org": 2, "www.bankofcanada.ca": 1}),
     # The monthly ones' are in the bake alone (56.2 (b)): the exchange rates.
     **dict.fromkeys(("cpr", "wht", "ric", "soy", "maz", "eug", "lng"), {"fred.stlouisfed.org": 1, "www.bankofcanada.ca": 1}),
+    # The share-price indexes' too (batch 57).
+    **dict.fromkeys(EQUITY_KEYS, {"fred.stlouisfed.org": 1, "www.bankofcanada.ca": 1}),
+    # The private indexes' (batch 57.1): the index itself besides, whole.
+    **dict.fromkeys(PRIVATE_KEYS, {"fred.stlouisfed.org": 2, "www.bankofcanada.ca": 1}),
 }
 # The hosts whose starting count is one series the nations share: the ECB's main refinancing rate, the euro nations'
 # policy rate, asked by each of them and answered once, the others from its download (2026-12-22, the case ``all``:
@@ -499,9 +503,11 @@ class Figures:
         with self._lock:
             requests, request_options = {}, {}
             for (nation, live), options in sorted(self._newest.items()):
+                if nation in PRIVATE_KEYS:  # batch 57.1: what is remembered names no private index; the table's count serves the next window
+                    continue
                 keys = self._keys[(nation, live)][options]
                 if live and keys:
-                    requests[nation] = [saved for saved in map(_key_saved, sorted(keys, key=repr)) if saved is not None]
+                    requests[nation] = [saved for saved in map(_key_saved, sorted(keys, key=repr)) if saved is not None and NEVER_ON_DISK not in saved]  # the comparison's asks for them too
                     if options:
                         request_options[nation] = sorted(options)
             written = {
@@ -510,12 +516,12 @@ class Figures:
                 "start": round(self.start, 3),
                 "late": round(self.late, 3),
                 "hosts": {host: round(seconds, 3) for host, seconds in self.hosts.items()},
-                "asked": {nation: dict(hosts) for nation, hosts in self.asked.items()},
+                "asked": {nation: dict(hosts) for nation, hosts in self.asked.items() if nation not in PRIVATE_KEYS},
                 "requests": requests,
-                "always": [saved for saved in map(_key_saved, sorted(self._always, key=repr)) if saved is not None],
+                "always": [saved for saved in map(_key_saved, sorted(self._always, key=repr)) if saved is not None and NEVER_ON_DISK not in saved],
             }
             if self._asked_options:
-                written["asked_options"] = {nation: sorted(options) for nation, options in sorted(self._asked_options.items())}
+                written["asked_options"] = {nation: sorted(options) for nation, options in sorted(self._asked_options.items()) if nation not in PRIVATE_KEYS}
             if request_options:
                 written["request_options"] = request_options
             return written
@@ -1160,7 +1166,7 @@ class Wait:
             expected = (turn - self.began) + plan.get("wait", 0.0)
         return {
             "when": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S"),
-            "nations": list(self._nations),
+            "nations": [nation for nation in self._nations if nation not in PRIVATE_KEYS],
             "pixels": self._pixels,
             "live": self._live,
             "quotes": self._quotes,

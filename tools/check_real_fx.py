@@ -280,7 +280,7 @@ def check_charts() -> None:
 
 def check_choices() -> None:
     print("-- the choices")
-    for tokens, wanted in ((["--fx:real"], ["--fx:real"]), (["--com:rfx"], ["--compare:rfx"]), (["--fx:real", "--no-fx"], []), (["--com:r"], ["--compare:rfx"])):
+    for tokens, wanted in ((["--fx:real"], ["--fx:real"]), (["--com:rfx"], ["--compare:rfx"]), (["--fx:real", "--no-fx"], []), (["--com:rf"], ["--compare:rfx"]), (["--com:rs"], ["--compare:rshares"])):  # "r" alone is either since batch 57
         config = parse_args(tokens)
         written = command_line_tokens(*choices_from_config(config))
         check(f"{' '.join(tokens)} is written {' '.join(wanted) or 'as nothing'}, and read back the same", written == wanted and parse_args(written) == config, written)

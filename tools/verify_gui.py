@@ -110,7 +110,7 @@ from regress_charts import CASES, PINNED_END, install_disk_cache  # noqa: E402
 import ratesplot  # noqa: E402
 from ratesplot import cli, export, frontend, gui, hover, http, monitors, options, tab_rows, wait  # noqa: E402
 from ratesplot.axes import format_population, format_yield  # noqa: E402
-from ratesplot.config import COMPARE_KEY, FX_COLOURS, NATIONS, TRUE_NATIONS, WEB_PAGE_ADDRESS  # noqa: E402
+from ratesplot.config import COMPARE_KEY, EQUITIES, EQUITY_KEYS, FX_COLOURS, NATIONS, TRUE_NATIONS, WEB_PAGE_ADDRESS  # noqa: E402
 from ratesplot.console import this_thread_output_to  # noqa: E402
 from ratesplot.compare import CHARTS, build_chart  # noqa: E402
 from ratesplot.plotting import mark_quote_time, resolve_start  # noqa: E402
@@ -238,6 +238,28 @@ class Window:
             self.root.update()
             time.sleep(0.05)
 
+    def shown(self) -> None:
+        """Wait until Windows has the window on the screen, laid out: until then the handle can't be moved, every width is 1 and a click
+        falls on nothing (12.0's full run, 2026-12-29). One minimised is put back; one never shown says why."""
+        self.until(lambda: self.app.paned.winfo_ismapped() and self.app.column.winfo_width() > 1 or self.root.state() == "iconic")
+        if self.root.state() == "iconic":
+            print("    the window was minimised by someone or something else: put back")
+            self.root.deiconify()
+            self.until(lambda: self.app.paned.winfo_ismapped() and self.app.column.winfo_width() > 1)
+        if not self.app.paned.winfo_ismapped():
+            print(f"    Windows has not shown the window ({self.root.state()}, {self.root.geometry()}): too many are open at once "
+                  "(run_checks.WINDOWS_AT_ONCE); what follows here says nothing of the program")
+
+    def sash(self, width: int) -> None:
+        """Move the column's handle to ``width``: placed again until it stays, for on a loaded machine a layout still to come puts it back."""
+        for _ in range(20):
+            self.app.paned.sash_place(0, width, 0)
+            self.pump(20)
+            if self.app._current_column_width() == width:
+                return
+        print(f"    the handle stays at {self.app._current_column_width()} px, not {width}: the window {self.root.state()}, {self.root.geometry()}, "
+              f"its panes {self.app.paned.winfo_width()} px, its place {self.root.winfo_rootx()}, {self.root.winfo_rooty()}")
+
     def tick(self, name: str, on: bool) -> None:
         """Tick or untick a box of the column (a curve, a measure, a nation, an All box) as a click does."""
         self.app.flag_vars[name].set(on)
@@ -299,6 +321,7 @@ def window(tokens: str, size: str | None = None):
     """A ``Window``, closed afterwards whatever happens."""
     opened = Window(tokens, size)
     try:
+        opened.shown()
         yield opened
     finally:
         opened.close()
@@ -2666,6 +2689,7 @@ def check_batch292(check: Check) -> None:
         app._show_topic("debt")
         root.update()
         text = next(widget for widget in all_widgets(app.topic_windows["debt"]) if widget.winfo_class() == "Text")
+        w.until(lambda: text.winfo_width() > 1)  # with other windows opening beside it, not laid out yet: a click fell on nothing
         links = {text.get(*text.tag_ranges(tag)[:2]): tag for tag in text.tag_names() if tag.startswith("link-")}
         check("the debt page's links: to other topics and to the sources", {"Debt and interest by level", "Per capita", "As % of GDP"} <= set(links)
               and "36-10-0467" in links, sorted(links)[:6])
@@ -2693,6 +2717,7 @@ def check_batch292(check: Check) -> None:
         app._show_topic("united-kingdom")
         root.update()
         text = next(widget for widget in all_widgets(app.topic_windows["united-kingdom"]) if widget.winfo_class() == "Text")
+        w.until(lambda: text.winfo_width() > 1)
         links = {text.get(*text.tag_ranges(tag)[:2]): tag for tag in text.tag_names() if tag.startswith("link-")}
         check("the UK's page: its title, its links to the curves' pages and to the other nations'",
               app.topic_windows["united-kingdom"].title() == "The United Kingdom"
@@ -2707,7 +2732,7 @@ def check_batch292(check: Check) -> None:
         root.update()
         germany = app.topic_windows.get("germany")
         check("a click on “Germany”: Germany's page in its own window", germany is not None and germany.title() == "Germany",
-              germany.title() if germany is not None else None)
+              germany.title() if germany is not None else ("no window opened; the UK's stands at", text.winfo_toplevel().winfo_geometry()))
 
 
 @contextlib.contextmanager
@@ -2820,8 +2845,7 @@ def check_batch31(check: Check) -> None:
             check("31.1: ticked, the column's width kept with the settings", kept().get("column_width") == first,
                   (first, kept().get("column_width")))
             set_boxes(app, False)
-            app.paned.sash_place(0, first + 120, 0)
-            w.pump(20)
+            w.sash(first + 120)
             moved = app._current_column_width()
             app._remember()
             check("unticked, the handle moved: the width read at the start saved (none here, 34.2), the window's place still "
@@ -2832,8 +2856,7 @@ def check_batch31(check: Check) -> None:
             app._remember()
             check("ticked again: the width shown kept", kept().get("column_width") == moved, kept().get("column_width"))
             set_boxes(app, False)
-            app.paned.sash_place(0, first, 0)
-            w.pump(20)
+            w.sash(first)
         check("closed while unticked: the width read at the start saved, not the one saved while ticked",
               kept().get("column_width") is None, kept().get("column_width"))
         state = {**kept(), "column_width": moved}  # a width remembered from an earlier session
@@ -2847,8 +2870,7 @@ def check_batch31(check: Check) -> None:
             check("the next start: the column at the width kept", started.app._current_column_width() == moved,
                   started.app._current_column_width())
             set_boxes(started.app, False)
-            started.app.paned.sash_place(0, first, 0)
-            started.pump(20)
+            started.sash(first)
             narrowed = started.app._current_column_width()
             started.close()
             check("unticked, the handle moved, then closed: the width read at the start stays kept",
@@ -2864,6 +2886,7 @@ def check_batch31(check: Check) -> None:
         w.pump(20)
         top, refresh, reset, box = app._top, app.refresh_button, app.reset_button, app.remember_row
         first_block = app.flows[0][1].frame
+        w.until(lambda: reset.winfo_width() > 1)
 
         def bottom(widget) -> int:
             return widget.winfo_rooty() + widget.winfo_height()
@@ -2880,7 +2903,7 @@ def check_batch31(check: Check) -> None:
               [str(button.cget("text")) for button in app._bar_buttons] == ["Export chart… (Ctrl+S)", "Save log file…"]
               and refresh not in app._bar_buttons and app._bar.master.master is app.column)
         narrowest = int(app.paned.panecget(app.column, "minsize"))
-        app.paned.sash_place(0, narrowest, 0)
+        w.sash(narrowest)
         w.pump(30)
         right = app.column.winfo_rootx() + app.column.winfo_width()
         # 31.3: under the command line, the same chart on the web page, with its own Copy.
@@ -3152,7 +3175,9 @@ def check_batch30(check: Check) -> None:
             "xau": "Use Gold as the master currency", "xag": "Use Silver as the master currency",
             "xpt": "Use Platinum as the master currency", "xpd": "Use Palladium as the master currency",
             "wti": "Use WTI crude oil as the master currency", "brt": "Use Brent crude oil as the master currency", "gsl": "Use NYH gasoline as the master currency", "dsl": "Use NYH diesel as the master currency", "hhg": "Use Henry Hub NG as the master currency",
-            "cpr": "Use Copper as the master currency", "wht": "Use Wheat as the master currency", "ric": "Use Rice as the master currency", "soy": "Use Soybeans as the master currency", "maz": "Use Maize as the master currency", "eug": "Use Europe NG as the master currency", "lng": "Use Japan LNG as the master currency"}, labels)
+            "cpr": "Use Copper as the master currency", "wht": "Use Wheat as the master currency", "ric": "Use Rice as the master currency", "soy": "Use Soybeans as the master currency", "maz": "Use Maize as the master currency", "eug": "Use Europe NG as the master currency", "lng": "Use Japan LNG as the master currency",
+            # A share index's tab has the box of the currency it is quoted in (batch 57, call 30).
+            **{nation.key: f"Use {nation.currency} as the master currency" for nation in EQUITIES}}, labels)
 
         def title_row(nation) -> list[str]:
             """The panel's title (its labelwidget): each widget's text, left to right, and whether the box and ⓘ are its own."""
@@ -3174,7 +3199,9 @@ def check_batch30(check: Check) -> None:
                               "pt": (False, False), "it": (False, False), "es": (False, False),
                               "nl": (False, False), "jp": (False, False), "au": (False, False), "fi": (False, False),
                               "ie": (False, False), "dk": (False, False), "no": (False, False), "kr": (False, False), "in": (False, False), "cn": (False, False), "mx": (False, False), "za": (False, False), "br": (False, False), "ch": (False, False), "se": (False, False), "nz": (False, False), "is": (False, False), "pl": (False, False), "cz": (False, False), "hu": (False, False), "ro": (False, False), "eu": (False, False),
-                              "xau": (False, False), "xag": (False, False), **dict.fromkeys(("xpt", "xpd", "wti", "brt", "gsl", "dsl", "hhg", "cpr", "wht", "ric", "soy", "maz", "eug", "lng"), (False, False))}, ticks())
+                              "xau": (False, False), "xag": (False, False), **dict.fromkeys(("xpt", "xpd", "wti", "brt", "gsl", "dsl", "hhg", "cpr", "wht", "ric", "soy", "maz", "eug", "lng"), (False, False)),
+                              # The U.S. index's box shows the one text too, as the euro nations' share EUR (batch 57, call 30).
+                              **dict.fromkeys(EQUITY_KEYS, (False, False)), "equs": (True, False)}, ticks())
         figure = app.figures["cdn"][0]
         check("the Canadian chart drawn in U.S. dollars, the rate on its axis", figure.axes[1].get_ylabel().startswith("Nominal USD (at ")
               and any(label.get_text().startswith("US$") for label in figure.axes[1].get_yticklabels()), figure.axes[1].get_ylabel())
@@ -3195,6 +3222,7 @@ def check_batch30(check: Check) -> None:
         # Found 2026-10-29 by Terry: on a monitor above the primary the panel came up on the primary's top edge.
         areas = monitors.monitor_work_areas()
         panel = app.info_panel
+        w.until(lambda: panel.winfo_width() > 1)
         panel_rect = (panel.winfo_rootx(), panel.winfo_rooty(), panel.winfo_rootx() + panel.winfo_width(), panel.winfo_rooty() + panel.winfo_height())
         root_rect = (root.winfo_rootx(), root.winfo_rooty(), root.winfo_rootx() + root.winfo_width(), root.winfo_rooty() + root.winfo_height())
         check("the ⓘ's panel on the window's own monitor", not areas or monitors.monitor_of(panel_rect, areas) == monitors.monitor_of(root_rect, areas),
@@ -3973,11 +4001,11 @@ def check_batch512(check: Check) -> None:
             editor = app.choice_editors["compare-measure"]
             heads = [head.winfo_children()[0].cget("text") for head in editor.headings]
             # Batch 54.5: the yields less target and less later inflation, two groups after the real yields; (b) the
-            # spreads after them.
-            check("its list in eight groups, each heading over a grid of its own",
+            # spreads after them. The share prices, 57.
+            check("its list in nine groups, each heading over a grid of its own",
                   heads == ["Bond yields", "Real bond yields (inflation-linked)", "Bond yields less inflation target",
-                            "Bond yields less later inflation", "Bond yield spreads", "Other measures", "Exchange rates", "Balance of payments"]
-                  and len(editor.flows) == 8 and len({str(flow.frame) for flow in editor.flows}) == 8, heads)
+                            "Bond yields less later inflation", "Bond yield spreads", "Other measures", "Exchange rates", "Share prices", "Balance of payments"]
+                  and len(editor.flows) == 9 and len({str(flow.frame) for flow in editor.flows}) == 9, heads)
             terms = [widget.cget("text") for widget in editor.flows[0].frame.winfo_children()]
             check("the terms in their order", terms == ["1m", "3m", "6m", "1y", "2y", "3y", "5y", "7y", "10y", "20y", "30y"], terms)
             wide = [flow.columns for flow in editor.flows]
@@ -3992,8 +4020,9 @@ def check_batch512(check: Check) -> None:
             check("narrower, fewer to a row: the other measures one to a row where “TTM interest paid…” alone fits",
                   narrow[0] < wide[0] and narrow[5] == 1 and all(flow.width_for(flow.columns) <= longest.winfo_reqwidth() + 20 for flow in editor.flows), narrow)
             editor.fit(10_000)
-            # The exchange rates a group of their own since 54.54; 54.5 (b), the spreads (twelve with Spain's 5y-3y, decision 227, and Mexico's 10y-1y).
-            check("wider, every group's boxes in one row", [flow.columns for flow in editor.flows] == [11, 5, 5, 5, 12, 11, 2, 2],
+            # The exchange rates a group of their own since 54.54; 54.5 (b), the spreads (twelve with Spain's 5y-3y, decision 227, and Mexico's 10y-1y);
+            # the share prices, as quoted and adjusted (57).
+            check("wider, every group's boxes in one row", [flow.columns for flow in editor.flows] == [11, 5, 5, 5, 12, 11, 2, 2, 2],
                   [flow.columns for flow in editor.flows])
             ones = {key: flow.width_for(1) + gui._block_overhead(flow.frame) for key, flow in app.flows}
             check("its block's least width, its groups one to a row, sets no width of the column's: another block needs more",
@@ -5019,7 +5048,7 @@ def check_batch5437(check: Check) -> None:
 
         editors = {key.split(":")[0]: editor for key, editor in app.choice_editors.items() if key.endswith(":aggregate")}
         check("a list for every nation but South Korea, India, New Zealand, Iceland, Romania and the European Union (54.55)",
-              sorted(editors) == sorted(nation.key for nation in NATIONS if not nation.commodity and nation.key not in ("kr", "in", "nz", "is", "ro", "eu")), sorted(editors))
+              sorted(editors) == sorted(nation.key for nation in TRUE_NATIONS if nation.key not in ("kr", "in", "nz", "is", "ro", "eu")), sorted(editors))
         captions = {key: [str(widget.cget("text")) for widget in editors[key].widgets if widget.winfo_class() == "TCheckbutton"] for key in ("jp", "au")}
         check("two boxes, Face value ticked, Market value not", set(map(tuple, captions.values())) == {("Face value", "Market value")}
               and all([editors[key].boxes[item].get() for item in ("gross", "market")] == [True, False] for key in captions), captions)
@@ -5307,6 +5336,195 @@ def check_sweden(check: Check) -> None:
         w.settle()
         check("two levels ticked: the central government's debt and the local governments'", {"Central Swedish Public Debt", "Local Swedish Public Debt"} <= set(names())
               and "Swedish General Government Gross Debt" not in names(), names())
+
+
+def _private_made_up(series_id: str, _since=None) -> pd.DataFrame:
+    """A private index's made-up answer (batch 57.1), a figure a business day; no real one is asked for by a check."""
+    days = pd.date_range("2014-01-01", END.split(":", 1)[1], freq="B")
+    return pd.DataFrame({"DATE": days, series_id: [1000.0 + number for number in range(len(days))]})
+
+
+def check_private(check: Check) -> None:
+    """Batch 57.1 (12.0): Private data in Settings: its password, the block of boxes it opens, their charts on made-up figures, and that nothing written or remembered names one."""
+    from unittest import mock
+
+    from ratesplot import private_data, saved_files
+    from ratesplot import settings as settings_table
+
+    names = re.compile(r"S&P|sp500|\bdow\b|DJIA|nasdaq|private|never on disk", re.IGNORECASE)
+    private_data.shut()
+    private_data.password_path().unlink(missing_ok=True)  # the scratch settings folder's
+    # The other series come from the harness's cache as always; the API's answer alone, which nothing else asks for here, is made up.
+    made_up = mock.patch.object(http, "fetch_fred_unkept", _private_made_up), mock.patch.object(http, "fred_api_key", lambda key=http.fred_api_key(): key or "0" * 32)
+    with made_up[0], made_up[1], window(f"--na:ca,us --eq:us --debt -s:2015 {END}") as w:
+        app = w.app
+
+        def curves(key: str) -> list[str]:
+            return [export.series_of(line)[0] for ax in app.figures[key][0].axes for line in ax.get_lines() if export.series_of(line)]
+
+        def shown() -> list[str]:
+            return [key for key in app.tabs if str(app.notebook.tab(app.tabs[key], "state")) == "normal"]
+
+        def tick(key: str, on: bool) -> None:
+            app.private_vars[key].set(on)
+            app._private_ticked(key)
+            w.settle()
+
+        first_line, first_address = app.command.get(), app.web_address.get()
+        check("as the window opens: no block of it, no tab, Private data shut", "private" not in app.block_frames and not app.private_vars and not private_data.is_open() and shown() == ["cdn", "us", "equs"], shown())
+        app._open_settings()
+        w.pump()
+        settings = app.settings_window
+        group = settings.groups[gui.PRIVATE_LABEL]
+        check("in Settings a group of its own, folded, after the settings and before the fixed ones", not group.unfolded and settings.private is None
+              and list(settings.groups).index(gui.PRIVATE_LABEL) == len(settings.groups) - len(settings_table.FIXED) - 1, list(settings.groups))
+        group.fold(False)
+        w.pump()
+        panel = settings.private
+        texts = lambda: " ".join(str(widget.cget("text")) for widget in all_widgets(panel.frame) if "text" in widget.keys())  # noqa: E731
+        check("no password set yet: the first is asked for, masked", "No password is set yet" in texts() and "New password:" in texts() and str(panel.entry.cget("show")) == "•" and str(panel.button.cget("text")) == "Set and open")
+        panel.shown.set(True)
+        panel._mask()
+        check("shown on asking", str(panel.entry.cget("show")) == "")
+        log_before = app.log.get("1.0", "end")
+        panel.typed.set("made up here")
+        panel.submit()
+        w.pump()
+        check("set: open, the box wiped and masked again, and it asks for a new one in Terry's words", private_data.is_open() and panel.typed.get() == "" and str(panel.entry.cget("show")) == "•"
+              and "Change password to new value (optional):" in texts(), texts())
+        check("the password in no log", "made up here" not in app.log.get("1.0", "end") and len(app.log.get("1.0", "end")) > len(log_before))
+        panel.submit()
+        check("left blank, it stays", "stays as it was" in panel.said.get(), panel.said.get())
+        panel.typed.set("another made up")
+        panel.submit()
+        check("filled in, it is changed", panel.said.get() == "The password is changed.", panel.said.get())
+        settings.close()
+        w.pump()
+        order = list(app.block_frames)
+        boxes = [widget for widget in all_widgets(app.block_frames["private"]) if widget.winfo_class() == "TCheckbutton"]
+        check("its block under the share indexes', four boxes, none ticked, each with its ⓘ", order.index("private") == order.index("equities") + 1 and app.block_frames["private"].winfo_y() > app.block_frames["equities"].winfo_y()
+              and [str(box.cget("text")) for box in boxes] == ["S&P 500", "Dow Jones Industrial Average", "Nasdaq Composite", "Nasdaq-100"] and all(f"private-{key}" in app.info_marks for key in app.private_vars), order)
+        tick("sp500", True)
+        check("ticked: a tab of its own once drawn, in front, in each currency ticked", shown() == ["cdn", "us", "equs", "sp500"] and app._current_tab_key() == "sp500" and curves("sp500") == ["S&P 500 in USD", "S&P 500 in CAD"],
+              (shown(), app._current_tab_key(), curves("sp500")))
+        check("the owner's notice on it", any("Private data, for personal use only" in text.get_text() for text in app.figures["sp500"][0].texts))
+        check("the command line, the web address: as before, naming none", (app.command.get(), app.web_address.get()) == (first_line, first_address) and not names.search(app.command.get() + app.web_address.get()))
+        others = {key: app.pngs[key] for key in ("cdn", "us", "equs")}
+        tick("nasdaq", True)
+        check("another ticked: the others' charts kept", all(app.pngs[key] is png for key, png in others.items()) and shown()[-2:] == ["sp500", "nasdaq"], shown())
+        app._remember()
+        kept = "".join(path.read_text(encoding="utf-8") for path in frontend._state_dir().glob("*.json") if path.name != private_data.PASSWORD_FILE)
+        check("nothing remembered names one", '"shares-us": true' in kept and not names.search(kept), names.findall(kept)[:3])
+        geometry = app.geometry["sp500"]
+        left, top, right, bottom = geometry.box
+        app._zoom_to_box("sp500", left + (right - left) * 0.25, top + 20, left + (right - left) * 0.75, bottom - 20)
+        w.settle()
+        check("a box dragged on it zooms the dates alone, for every chart", app.payload_vars["start"].get() not in ("", "2015") and not any(app.payload_vars[key].get() for key in app.payload_vars if key.endswith((":top", ":bottom"))), app.payload_vars["start"].get())
+        check("the zoomed line names none either", not names.search(app.command.get()), app.command.get())
+        app._back()
+        w.settle()
+        check("Back: the dates as before, the private boxes as they stand", app.command.get() == first_line and shown()[-2:] == ["sp500", "nasdaq"], app.command.get())
+        w.tick("compare", True)
+        app.payload_vars["compare-measure"].set("shares")
+        app.request_redraw()
+        w.settle()
+        check("share prices compared: the two after the U.S. index", curves("compare") == ["Canadian shares in CAD", "U.S. shares in USD", "S&P 500 in USD", "Nasdaq Composite in USD"], curves("compare"))
+        tick("sp500", False)
+        check("unticked: its tab gone, its curve too", shown() == ["cdn", "us", "equs", "nasdaq", "compare"] and "S&P 500 in USD" not in curves("compare"), shown())
+        app._reset()
+        w.settle()
+        check("Reset leaves its boxes alone, as the nations'", app.private_vars["nasdaq"].get() and "nasdaq" in shown(), shown())
+        saved = saved_files.file_bytes(".csv", [saved_files.SavedChart(app.figures["nasdaq"][0], app.pngs["nasdaq"], app.figures["nasdaq"][1], "nasdaq", "Nasdaq Composite")]).decode("utf-8-sig")
+        check("its figures saved say whose they are", "NASDAQ OMX Group" in saved and "Private data" in saved, saved[:300])
+    private_data.shut()
+    with window(f"--na:us --debt -s:2015 {END}") as w:
+        check("the next window: shut again, no block and no tab of them", "private" not in w.app.block_frames and not private_data.is_open() and not w.app.private_vars)
+        w.app._open_settings()
+        group = w.app.settings_window.groups[gui.PRIVATE_LABEL]
+        group.fold(False)
+        w.pump()
+        panel = w.app.settings_window.private
+        panel.typed.set("made up here")
+        panel.submit()
+        refused = panel.said.get()
+        panel.typed.set("another made up")
+        panel.submit()
+        w.pump()
+        check("the old password refused, the new one opens it", refused == "That is not the password." and private_data.is_open() and "private" in w.app.block_frames, refused)
+    private_data.shut()
+
+
+def check_equities(check: Check) -> None:
+    """Batch 57 (12.0): the block Equities: its boxes, a tab each after the commodities', upright; its chart in the currencies ticked, its own limits, a master; "Also treat as currency" acting on it; the share prices compared, with and without a base."""
+    with window(f"--na:ca,us --eq:ca --debt -s:2015 {END}") as w:
+        app = w.app
+
+        def curves(key: str) -> list[str]:
+            return [export.series_of(line)[0] for ax in app.figures[key][0].axes for line in ax.get_lines() if export.series_of(line)]
+
+        def shown() -> list[str]:
+            return [key for key in app.tabs if str(app.notebook.tab(app.tabs[key], "state")) == "normal"]
+
+        def title(key: str) -> str:
+            return export.as_plain(app.figures[key][0]._suptitle.get_text())
+
+        boxes = {name: app.flag_boxes[name] for name in ("shares-ca", "shares-us", "shares-ea")}
+        check("thirty boxes in the block Equities, named for their nations, live and upright", [str(box.cget("text")) for box in boxes.values()] == ["Canadian shares", "U.S. shares", "Euro area shares"]
+              and all(enabled(box) and str(box).startswith(str(app.block_frames["equities"])) and str(box.winfo_class()) == "TCheckbutton" for box in boxes.values())
+              and sum(name.startswith("shares-") for name in app.flag_boxes) == 30)
+        check("the block next after the commodities'", app.block_frames["equities"].winfo_y() > app.block_frames["commodities"].winfo_y() > app.block_frames["country"].winfo_y())
+        check("its tab after the nations'", shown() == ["cdn", "us", "eqca"] and str(app.tab_rows.labels["eqca"].cget("text")) == "Canadian shares"
+              and tkfont.Font(font=app.tab_rows.labels["eqca"].cget("font") or "TkDefaultFont").actual("slant") == "roman", shown())
+        check("its chart: the index in each currency ticked, no debt; the nations' as they were", curves("eqca") == ["Canadian shares in CAD", "Canadian shares in USD"] and title("eqca") == "Canadian Share Price Index in CAD & USD"
+              and curves("cdn") == ["Aggregate CDN Public Debt"], (curves("eqca"), title("eqca"), curves("cdn")))
+        app.notebook.select(app.tabs["eqca"])
+        w.pump()
+        panel = {name: enabled(app.value_entries[f"eqca:{name}"]) for name in ("max", "min", "top", "bottom")}
+        check("under it the axis limits: Top and Bottom live, Max and Min greyed; no list of yields, rates or levels", panel == {"max": False, "min": False, "top": True, "bottom": True}
+              and not any(key.startswith("eqca:") for key in (*app.choice_editors, *app.level_editors)), panel)
+        app.payload_vars["eqca:top"].set("400")
+        app.payload_vars["eqca:bottom"].set("50")
+        app.request_redraw()
+        w.settle()
+        limits = [round(value) for value in app.figures["eqca"][0].axes[1].get_ylim()]
+        check("its limits the axis's own numbers, and written after its code", limits == [50, 400] and {"--equities:ca", "--eqca:top:400", "--eqca:bottom:50"} <= set(w.command_tokens()), (limits, w.command_tokens()))
+        check("the charts the written line's", w.written_draws_the_same(("cdn", "eqca")), w.command_tokens())
+        w.tick("shares-us", True)
+        w.settle()
+        check("the U.S. index ticked: its tab in front once drawn, U.S. dollars first", app._current_tab_key() == "equs" and curves("equs") == ["U.S. shares in USD", "U.S. shares in CAD"], (app._current_tab_key(), curves("equs")))
+        treat = app.flag_boxes["treat-as-currency"]
+        before = enabled(treat)
+        w.tick("gold", True)
+        w.settle()
+        after = enabled(treat)
+        w.tick("treat-as-currency", True)
+        w.settle()
+        check("“Also treat as currency” live with one commodity ticked, for the indexes' charts; ticked, a line in gold", (before, after) == (False, True) and curves("equs")[-1] == "U.S. shares in oz Gold"
+              and curves("xau") == ["CAD per oz Gold", "USD per oz Gold"], (before, after, curves("equs"), curves("xau")))
+        w.tick("gold", False)
+        w.settle()
+        app.payload_vars["master"].set("USD")
+        app._update_dependent_controls()
+        app.request_redraw()
+        w.settle()
+        check("under a master, in it alone, in the nation's colour", curves("eqca") == ["Canadian shares in USD"] and curves("equs") == ["U.S. shares in USD"], (curves("eqca"), curves("equs")))
+        for name in ("cdn", "us", "shares-us", "shares-ca"):
+            w.tick(name, False)
+        check("the last index not to be unticked", app.flag_vars["shares-ca"].get() and app.status.get() == frontend.NONE_LEFT, app.status.get())
+        w.settle()
+        check("alone: its own chart, in its own currency", shown() == ["eqca"] and curves("eqca") == ["Canadian shares in CAD"], (shown(), curves("eqca")))
+    with window(f"--na:ca,us --eq:jp --compare:shares -s:2015 {END}") as w:
+        app = w.app
+
+        def compared() -> tuple[str, list[str]]:
+            figure = app.figures["compare"][0]
+            return export.as_plain(figure._suptitle.get_text()), [export.series_of(line)[0] for ax in figure.axes for line in ax.get_lines() if export.series_of(line)]
+
+        check("the share prices compared: the nations' and the index's ticked, each in its own currency", compared() == ("Canadian, US & Japanese Share Prices", ["Canadian shares in CAD", "U.S. shares in USD", "Japanese shares in JPY"]), compared())
+        w.tick("base", True)
+        w.settle()
+        check("a base nation: all in its currency, none flat at 0", compared() == ("Canadian, US & Japanese Share Prices in USD", ["Canadian shares in USD", "U.S. shares in USD", "Japanese shares in USD"]), compared())
+        check("the comparison the written line's", w.written_draws_the_same(("compare",)), w.command_tokens())
 
 
 def check_metals(check: Check) -> None:
@@ -5944,6 +6162,8 @@ WINDOW_CHECKS: dict[str, Callable[[Check], None]] = {
     "batch5455": check_batch5455,
     "batch5441": check_batch5441,
     "batch5447": check_batch5447,
+    "equities": check_equities,
+    "private": check_private,
     "metals": check_metals,
     "commodities": check_commodities,
     "real_fx": check_real_fx,

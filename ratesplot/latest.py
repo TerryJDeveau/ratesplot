@@ -1037,7 +1037,7 @@ def quote_state(config: PlotConfig) -> tuple[tuple[str, str, str, str], ...]:
         if not getattr(config, nation.show_field):
             continue
         columns = config.quoted_columns(nation.key)
-        if not columns or nation.commodity:
+        if not columns or nation.priced:
             continue
         quotes = fetch_quotes(nation.key, columns)
         for column, symbol in _quote_symbols(nation.key, columns).items():

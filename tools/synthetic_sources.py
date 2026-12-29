@@ -3303,6 +3303,24 @@ def install_synthetic_bake(folder: Path) -> bool:
         bake("fred", metals.NBER_SILVER_SERIES, pd.Series(np.linspace(1.3, 0.4, len(years)), index=years))
         years = pd.date_range("1900-01-01", "1959-01-01", freq="YS")
         bake(metals.USGS_BAKED_SOURCE, metals.USGS_SILVER_CODE, pd.Series(np.linspace(0.6, 0.9, len(years)), index=years))
+    # The nations' share prices and the euro nations' own currencies (batch 57; a tree before it reads neither): the months of the
+    # program's files, to 2026-09, each value made up.
+    try:
+        equities = importlib.import_module("ratesplot.equities")
+    except ModuleNotFoundError:
+        equities = None
+    if equities is not None:
+        baked = importlib.import_module("ratesplot.baked")
+        made_up: dict[tuple[str, str], pd.Series] = {}  # all read before any is written
+        for place, area in enumerate(equities.AREAS.values()):
+            months = baked.read_series(equities.OECD_BAKED_SOURCE, area).loc[:"2026-09-01"].index
+            wave = 1.0 + 0.2 * np.sin(np.arange(len(months)) / 17.0 + place)
+            made_up[equities.OECD_BAKED_SOURCE, area] = pd.Series(np.round(np.geomspace(2.0 + place / 10.0, 180.0 + 5.0 * place, len(months)) * wave, 4), index=months)
+        for series, _inverted, factor in equities.OWN_CURRENCY.values():
+            months = baked.read_series(equities.G5_BAKED_SOURCE, series).index
+            made_up[equities.G5_BAKED_SOURCE, series] = pd.Series(np.round(np.linspace(factor * 1.1, factor * 0.85, len(months)), 5), index=months)
+        for (source, code), values in made_up.items():
+            bake(source, code, values)
     try:
         revenue_sources = importlib.import_module("ratesplot.revenue_sources")
     except ModuleNotFoundError:  # a tree before batch 58.1

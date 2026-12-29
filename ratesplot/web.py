@@ -200,12 +200,12 @@ from streamlit.delta_generator import DeltaGenerator  # noqa: E402
 from streamlit.runtime.scriptrunner import get_script_run_ctx  # noqa: E402
 from matplotlib.figure import Figure  # noqa: E402
 
-from . import hover, http, redraw, saved_files  # noqa: E402
+from . import hover, http, private_data, redraw, saved_files  # noqa: E402
 from .announced import BROWSER_FEED_MOST_CHARACTERS, OPEN_TO_BROWSERS, browser_feed  # noqa: E402
 from .cli import sort_tokens  # noqa: E402
 from .config import (  # noqa: E402
     AUTO_REGRESSION_TOLERANCE,
-    COMMODITY_KEYS,
+    PRICED_KEYS,
     COMPARE_KEY,
     DEFAULT_AUTO_REFRESH_MINUTES,
 
@@ -1620,7 +1620,7 @@ def _read_width() -> None:
 
 def _tab_rows_data() -> dict[str, object]:
     """What the tabs' script is told (``_TAB_ROWS_JS``): where Streamlit's list of them is, the commodities' names, the rule's share, and the width under which the tabs keep one row."""
-    return {"tabs": _TAB_LIST, "commodities": [TAB_TITLES[key] for key in COMMODITY_KEYS], "share": SHARED_ROW_SHARE, "narrow": PHONE_WIDTH_PX}
+    return {"tabs": _TAB_LIST, "commodities": [TAB_TITLES[key] for key in PRICED_KEYS], "share": SHARED_ROW_SHARE, "narrow": PHONE_WIDTH_PX}
 
 
 def _lay_tabs_in_rows() -> None:
@@ -1825,6 +1825,8 @@ _use_market_time_zone()
 http.enable_download_cache(max_age_seconds=DOWNLOAD_MAX_AGE_SECONDS)
 # FRED asked nothing (batch 54.20, decision 232): its series drawn from the daily bake, the newest read from GitHub (9.48).
 http.ask_fred_live(False)
+# Nor is anything private drawn here, whatever a password: FRED's terms allow those figures on no site (batch 57.1).
+private_data.never_here()
 # Their folder's pass (batch 41.2) says nothing unless it meets an error: then a line in the server's log.
 _COPIES_NOTE = http.enable_last_good_copies()
 if _COPIES_NOTE:
@@ -3150,6 +3152,8 @@ def _draw(config: PlotConfig, tokens: tuple[str, ...], job: _Job | None = None) 
     next request or chart (``http.DrawingStopped``, batch 54.9), its Drawing then
     being nobody's. None: drawn here and now (the checks).
     """
+    if config.private_indexes:  # no choice gives one; this holds should one ever come (batch 57.1)
+        raise private_data.PrivateDataShut("private data is never drawn on the page, whose drawings every visitor shares")
     if job is None:
         job = _new_job(config, tokens)
     work, previous = job.work, job.previous

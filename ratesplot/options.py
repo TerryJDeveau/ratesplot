@@ -93,8 +93,12 @@ from .config import (
     MORTGAGE_TERMS,
     NATION_UNIT_FIELDS,
     COMMODITIES,
-    COMMODITY_KEYS,
     COMMODITY_UNITS,
+    EQUITIES,
+    PRICED,
+    PRICED_KEYS,
+    PRIVATE_INDEXES,
+    REAL_SHARES_MEASURE,
     NATIONS,
     NOMINAL_YIELD_TERMS,
     PAYMENTS_ITEMS,
@@ -464,6 +468,8 @@ def parse_base_nation(spec: str) -> tuple[str, ...]:
     keys = parse_nations(spec)
     if len(keys) > 1:
         raise ValueError("--base takes one nation at a time")
+    if nation_by_key(keys[0]).shares_of:  # batch 57: an index is no currency, and none of a nation's figures
+        raise ValueError(f"--base:{spec.strip()}: {nation_by_key(keys[0]).name} is no base; name the nation ({nation_by_key(nation_by_key(keys[0]).shares_of).codes[0]})")
     return keys
 
 
@@ -562,7 +568,7 @@ def parse_nations(spec: str) -> tuple[str, ...]:
     known = {code: nation.key for nation in NATIONS for code in nation.codes}
     unknown = [code for code in codes if code not in known]
     if unknown:
-        listed = ", ".join(code for nation in NATIONS for code in nation.codes)
+        listed = ", ".join(code for nation in NATIONS if not nation.shares_of for code in nation.codes)
         raise ValueError(f"--nations:{spec.strip()}: {unknown[0]} is not a nation's code (codes: {listed})")
     return tuple(nation.key for nation in NATIONS if nation.key in {known[code] for code in codes})
 
@@ -585,6 +591,28 @@ def parse_commodities(spec: str) -> tuple[str, ...]:
             raise ValueError(f"--commodities:{spec.strip()}: " + (
                 f"{name} is a nation's code (--nations:{name})" if nation is not None else f"{name} is not one of the commodities ({listed})"))
     return tuple(nation.key for nation in COMMODITIES if nation.key in {known[name] for name in names})
+
+
+def equity_word(nation: Nation) -> str:
+    """A share-price index's word as ``--equities:LIST`` writes it: its nation's first code ("ca"), "ea" the euro area's."""
+    return nation.codes[0].removeprefix("eq")
+
+
+def parse_equities(spec: str) -> tuple[str, ...]:
+    """Parse ``--equities:LIST`` (batch 57): share-price indexes by their nations' codes as --nations takes them (ca, cdn or can, us ...), "ea" (or eu) the euro area's, or by their own (eqca); keys in the nations' order."""
+    names = [item.strip().lower() for item in spec.split(",") if item.strip()]
+    listed = ", ".join(equity_word(nation) for nation in EQUITIES)
+    if not names:
+        raise ValueError(f"empty --equities list: name one or more of {listed}")
+    of = {nation.key: nation.codes for nation in TRUE_NATIONS}
+    known = {code: nation.key for nation in EQUITIES for code in (equity_word(nation), *nation.codes, *of[nation.shares_of])}
+    for name in names:
+        private = next((index for index in PRIVATE_INDEXES if name in index.codes), None)
+        if private is not None:  # batch 57.1: no line names one, and one typed by hand is told why
+            raise ValueError(f"--equities:{spec.strip()}: the {private.name} is private data, drawn in the window alone once it is opened in Settings; leave it out of the line")
+        if name not in known:
+            raise ValueError(f"--equities:{spec.strip()}: {name} is not the code of a nation with a share-price index ({listed})")
+    return tuple(nation.key for nation in EQUITIES if nation.key in {known[name] for name in names})
 
 
 def parse_save_file(spec: str) -> str:
@@ -1270,6 +1298,9 @@ _COMPARE_CHOICES = (
     # rates’ is more appropriate just for human friendliness"), one measure of ten boxes having no place for a box under it.
     ("Exchange rates", ()),
     ("", (("fx", "As quoted"), (REAL_FX_MEASURE, "Inflation adjusted"))),
+    # Batch 57: the share-price indexes, the same way.
+    ("Share prices", ()),
+    ("", (("shares", "As published"), (REAL_SHARES_MEASURE, "Inflation adjusted"))),
     # Batch 47.4: the balance of payments' two balances under a heading of their own, as the nations' charts offer the pair.
     ("Balance of payments", ()),
     ("", (("current", "Current account balance"), ("trade", "Trade balance"))),
@@ -1318,6 +1349,11 @@ GROUPS: dict[str, str] = {
     "commodities": (
         "Commodities (a chart of each one's price in the currencies ticked, after the\n"
         'nations\'):'
+    ),
+    # Batch 57 (Terry, 2026-12-26): "a third parallel block ... much like the ‘Commodities’ block, but for ‘Equities’".
+    "equities": (
+        "Equities (a chart of each nation's share prices, by the month, in the\n"
+        'currencies ticked, after the commodities\'):'
     ),
     "compare": (
         'Comparison chart (a prototype; one measure, a curve for each nation\n'
@@ -1627,6 +1663,13 @@ OPTIONS: tuple[Option, ...] = (
         "maize's (corn's) chart, its price a tonne\nin each currency, by the month (only when\nnamed); with --compare:fx, a curve on\nthat chart too",
         names=("maize",), shortest=3, label="Maize", command_line=False, panel="commodities", topic="monthly-prices",
     ),
+    # Batch 57 (Terry, 2026-12-26: "Initially, it would just have the major indexes"; "start with the national indexes alone"):
+    # the nations' share-price indexes, a block of their own after the commodities', chosen and reset with the nations as they are.
+    *(Option(
+        f"shares-{nation.codes[0].removeprefix('eq')}", Kind.SWITCH, (nation.show_field,), "country", f"--equities:{nation.codes[0].removeprefix('eq')}",
+        f"the chart of {nation.name}, the OECD's index\nby the month, in its own currency and in\nthose of the nations ticked, at 100 on its\nfirst month (only when named); with\n--compare:shares, a curve on that chart too",
+        names=(f"shares-{nation.codes[0].removeprefix('eq')}",), shortest=9, label=nation.name, command_line=False, panel="equities", topic="share-prices",
+    ) for nation in EQUITIES),
     # The same by the nations' codes, for when there are more than two
     # (batch 2). The command line turns it into the switches of the nations it
     # names (``cli.sort_tokens``), so it sets no field of its own and has no
@@ -1644,6 +1687,13 @@ OPTIONS: tuple[Option, ...] = (
         "currencies, else in U.S. dollars, with\n--fx or without; with --treat and\n--compare:fx, a curve on that chart too\n"
         "(--nations:xau,xag names them as well)",
         names=("commodities",), shortest=4, parse=parse_commodities, in_gui=False,
+    ),
+    # Batch 57: by the nations' codes, to which it adds as --commodities does. At least "eq": --e is the End.
+    Option(
+        "equities", Kind.VALUE, (), "equities", "--equities:LIST / --eq:LIST",
+        "the charts of these nations' share prices,\nby their codes (--equities:ca,us,de), ea\nthe euro area's, with the charts of the\nnations named: the OECD's index by the\n"
+        "month in its own currency and in the\nnations' currencies, the lines at 100 on\ntheir first common date;\n--compare:shares compares them on one\nchart",
+        names=("equities",), shortest=2, parse=parse_equities, in_gui=False,
     ),
     # 56.1 (Terry, 2026-12-26): "an extra tick box in the main ‘Commodities’ block that says ‘Also treat as currency’, which, if
     # ticked (on by default), simply produces the behaviour that we already have built, but if off, they are omitted from
@@ -2686,7 +2736,7 @@ def _nation_settings(payloads: Mapping[str, str], values: Mapping[str, object]) 
         own = dict(values)
         given: dict[str, str] = {}
         try:
-            if nation.commodity:
+            if nation.priced:
                 overrides = _commodity_settings(nation, payloads)
                 if overrides:
                     settings.append((nation.key, overrides))
@@ -2906,7 +2956,7 @@ def config_from_choices(payloads: Mapping[str, str], flags: Mapping[str, bool]) 
     idle = idle_options(
         values["include_debt"], values["include_gdp"], values["include_interest"],
         extra_curve=values["price_index"] or values["population"], payments=values["payments"],
-        inflation=values["inflation"], fx=values["fx"] or any(values[nation.show_field] for nation in COMMODITIES),
+        inflation=values["inflation"], fx=values["fx"] or any(values[nation.show_field] for nation in PRICED),
     )
     if values["relative"] and "relative" in idle:
         values["relative"] = False
@@ -3129,7 +3179,7 @@ def master_idle_reason(text: str, flags: Mapping[str, bool], payloads: Mapping[s
 
 def rates_drawn(flags: Mapping[str, bool]) -> bool:
     """Whether a nation's chart or a commodity's holds exchange rates under these ticks: "Exchange rates" ticked, or a commodity, whose chart is its price in each currency (56.1; ``PlotConfig.draws_rates``)."""
-    return flags.get("fx", False) or any(flags.get(switch_of(nation), False) for nation in COMMODITIES)
+    return flags.get("fx", False) or any(flags.get(switch_of(nation), False) for nation in PRICED)
 
 
 def as_currency_idle_reason(payloads: Mapping[str, str], flags: Mapping[str, bool]) -> str | None:
@@ -3255,7 +3305,7 @@ def choices_from_config(config: PlotConfig) -> tuple[dict[str, str], dict[str, b
                 value = nation_view(nation, option, getattr(own, option.fields[0]))
                 others = tuple(getattr(own, field) for field in option.fields[1:])
                 payloads[nation_choice(nation, option)] = (
-                    "" if value is None else f"{value:.10g}" if nation.commodity and option.name in ("top", "bottom") else option.format((value, *others), own))
+                    "" if value is None else f"{value:.10g}" if nation.priced and option.name in ("top", "bottom") else option.format((value, *others), own))
         elif option.kind is Kind.VALUE:
             at_moving_default = any(field in moving for field in option.fields) and field_values == tuple(
                 getattr(defaults, field) for field in option.fields
@@ -3465,12 +3515,12 @@ def command_line_tokens(payloads: Mapping[str, str], flags: Mapping[str, bool]) 
     # A commodity's limits (54.14), after its code, while its chart is drawn; nothing else of a commodity's is a choice.
     price_limits = [] if flags.get("ttm", False) else [
         f"--{nation.prefix}:{bound}:{text}"
-        for nation in NATIONS if nation.commodity and flags.get(switch_of(nation), False)
+        for nation in NATIONS if nation.priced and flags.get(switch_of(nation), False)
         for bound in ("top", "bottom") if (text := payloads.get(nation_choice(nation, by_name(bound)), "").strip())
     ]
     payloads = {
         key: text for key, text in payloads.items()
-        if key.split(":")[-1] not in idle and key not in idle_keys and key.split(":")[0] not in COMMODITY_KEYS
+        if key.split(":")[-1] not in idle and key not in idle_keys and key.split(":")[0] not in PRICED_KEYS
     }
     # The automatic refresh's minutes are greyed where it brings nothing new
     # (batch 11.3); its box is written, as every greyed tick is.
@@ -3492,15 +3542,19 @@ def command_line_tokens(payloads: Mapping[str, str], flags: Mapping[str, bool]) 
     by_default = [option for option in countries if option.fields[0] in {n.show_field for n in NATIONS if n.shown_by_default}]
     if chosen and chosen != by_default:
         by_field = {nation.show_field: nation for nation in NATIONS}
-        named = [option for option in chosen if not by_field[option.fields[0]].commodity]
+        named = [option for option in chosen if not by_field[option.fields[0]].priced]
+        goods = [by_field[option.fields[0]] for option in chosen if by_field[option.fields[0]].commodity]
+        shares = [by_field[option.fields[0]] for option in chosen if by_field[option.fields[0]].shares_of]
         if all(option.command_line for option in named):
             tokens += [option.flag for option in named]
         else:
             # A nation with no switch on the command line: every chosen nation
             # by its code (its first: ca, us, gb, de), "--nations:ca,gb".
             tokens.append("--nations:" + ",".join(by_field[option.fields[0]].codes[0] for option in named))
-        if len(named) < len(chosen):
-            tokens.append("--commodities:" + ",".join(commodity_word(by_field[option.fields[0]]) for option in chosen if option not in named))
+        if goods:
+            tokens.append("--commodities:" + ",".join(commodity_word(nation) for nation in goods))
+        if shares:
+            tokens.append("--equities:" + ",".join(equity_word(nation) for nation in shares))
 
     # The curves go here, once the values are written: what they say depends on
     # whether those name a series (``_series_tokens``).

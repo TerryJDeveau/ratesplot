@@ -77,6 +77,10 @@ commodities       every commodity's price: those four from metals, the EIA's spo
                   the World Bank's monthly averages of copper, wheat, rice, soybeans, maize and gas
                   in Europe and Japan (CPR, WHT, RIC, SOY, MAZ, EUG, LNG)
 metal_quotes      their prices of the moment (CNBC, then gold-api.com)
+private_data      what may be drawn for its user alone, in the window: the password, four U.S. indexes (57.1)
+gui_private       its password's boxes in the window's Settings
+equities          the nations' share-price indexes, the OECD's by the month (batch 57), what is
+                  left out of them, and each in another currency
 bis_data          the BIS's daily policy rates, a nation's by its key, and South Africa's
                   consumer prices (batch 14.3)
 imf_data          the IMF's data service: consumer prices, government finance and balance of
@@ -211,4 +215,4 @@ window is opened, so --no-gui and the web page never load tkinter.
 # build, in a commit of its own made before the push (the daily data job's commits leave it). It counts from 0 at
 # the first work on batch 11: its four pushes of 2026-10-27 made 6.4. Shown with the commit the program was
 # started from (version.version_text).
-__version__ = "11.9"
+__version__ = "12.0"

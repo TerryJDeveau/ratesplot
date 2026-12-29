@@ -83,6 +83,8 @@ CASES: dict[str, list[str]] = {
     "wti": ["--commodities:wti"],
     "wheat": ["--nations:ca", "--commodities:wheat"],
     "commodities": ["--nations:ca,us,gb", "--commodities:gold,silver,platinum,palladium,wti,brent,gasoline,diesel,henryhub,copper,wheat,rice,soybeans,maize,europegas,japanlng"],
+    "shares": ["--nations:ca,us,gb", "--equities:ca,jp"],  # the share-price indexes, in the currencies ticked, and compared (batch 57)
+    "shares_compared": ["--nations:ca,us,gb,de,jp", "--compare:shares"],
     "us_rates": ["-u", "--policy", "--mortgages", "--inflation", "-p"],
     "euro_compare": ["--nations:de,fr,it,es,nl", "--compare:debt", "-r"],
     # Terry's of 2026-12-11 as near as its log tells: five nations, their rates, a long command line, policy compared.

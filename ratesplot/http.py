@@ -1434,7 +1434,7 @@ def _downloaded(key: tuple, download: Callable[[], T]) -> T:
         drawing.requests.append((getattr(_log_state, "nation", None), key, seconds if share is None else share))
         if share is not None:
             drawing.together[key] = _log_state.together
-    if _copies_folder is not None and result is not None:  # None: a 404 asked for with missing_ok
+    if _copies_folder is not None and result is not None and key[-1] != NEVER_ON_DISK:  # None: a 404 asked for with missing_ok
         _keep_copy(key, result)
     with _download_cache_lock:
         if _download_cache is not None:
@@ -2054,9 +2054,9 @@ def metals_get(
     return response
 
 
-def oecd_get(key: str, *, timeout: int = HTTP_TIMEOUT_SECONDS) -> requests.Response:
-    """GET one key of the OECD's revenue table (``revenue_sources``, batch 58.1) as CSV, asked once more and cached as the others are; the bake alone asks it."""
-    response = _session_get(OECD_SESSION, "oecd", OECD_REVENUE_URL.format(key=key), {"format": "csvfile"}, timeout=timeout)
+def oecd_get(key: str, *, timeout: int = HTTP_TIMEOUT_SECONDS, url: str = OECD_REVENUE_URL) -> requests.Response:
+    """GET one key of the OECD's revenue table (``revenue_sources``, batch 58.1), or of its share prices (``OECD_SHARES_URL``, batch 57), as CSV, asked once more and cached as the others are; the bake alone asks it."""
+    response = _session_get(OECD_SESSION, "oecd", url.format(key=key), {"format": "csvfile"}, timeout=timeout)
     assert response is not None  # only missing_ok returns None
     return response
 
@@ -2447,6 +2447,21 @@ def fetch_fred_csv(series_id: str, *, since: pd.Timestamp | None = None) -> pd.D
         return _with_retries(f"FRED {series_id} request", attempt)
 
     return _cached(("fred", series_id), download).copy()
+
+
+# The last part of a download's key whose answer is held in this process alone, never among the last good copies (batch 57.1).
+NEVER_ON_DISK = "never on disk"
+
+
+def fetch_fred_unkept(series_id: str) -> pd.DataFrame:
+    """One FRED series whole, as ``fetch_fred_csv`` gives it, from its API with the user's own key alone, and never written to disk (the private indexes, batch 57.1).
+
+    FRED's terms forbid keeping its figures in an archive or a cache, and
+    their owners any copy; so a source that fails has no copy to stand in.
+    """
+    if not _fred_live or fred_api_key() is None:
+        raise FredNotAsked(f"FRED {series_id}: asked with the user's own key alone, and there is none here")
+    return _cached(("fred", series_id, NEVER_ON_DISK), partial(_fred_api_download, series_id, None)).copy()
 
 
 def fred_key(series_id: str, since: pd.Timestamp) -> tuple:

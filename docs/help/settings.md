@@ -2,6 +2,8 @@
 
 The program makes many choices of its own: how large a chart is drawn, how closely a regression segment follows its curve, how long a figure is carried on after its last date, what a saved file is. Settings lists them. Those that can be changed without spoiling a chart have a box, a default and bounds; the others are shown too, in grey, with their values and why they are fixed, so that a discussion of the program's design has something to point at.
 
+In the window a group stands between the two, [Private data](?help=private-data): a password there opens four share-price indexes that may not be published. It is no setting: no command line, web address or remembered setting names it, and only a hash of the password is kept.
+
 It opens from the button Settings, under Refresh: in a window of its own, or, on the web page, in place of the charts until "Back to the charts". The button says how many are changed: "Settings (2 changed)".
 
 ## Changing one

@@ -673,6 +673,7 @@ FIXED: tuple[RuleGroup, ...] = (
             Rule("legend._TITLE_MIN_SHRINK", "A title still too wide is drawn at this share of its size, again and again"),
             Rule("legend._TITLE_ABBREVIATE_BELOW", "A nation's name is shortened (CDN) only where the title would be drawn under this share of its size"),
             Rule("legend._SUBTITLE_FS_REDUCTION_PT", "The subtitle's type under the title's", "points"),
+            Rule("config.PRIVATE_NOTICE_PT", "The type of the owners' notice under a chart of Private data", "points"),
             Rule("legend._AXES_GAP_BELOW_SUBTITLE_PX", "The gap under the subtitle", "pixels"),
             Rule("legend._AXIS_MARGIN_PT", "The room at the picture's edge beside an axis", "points"),
             Rule("legend._AXIS_TITLE_MAX_SHARE", "An axis title is spelled out where it takes no more of the axis's height than this"),
@@ -858,7 +859,7 @@ FIXED: tuple[RuleGroup, ...] = (
 # The constants not shown, by reason: "module: CONSTANT CONSTANT". A new constant goes in one of the three lists.
 LEFT_OUT: Mapping[str, tuple[str, ...]] = {
     "Units and conversions, which are what they are": (
-        "au_data: _BILLION", "br_data: _BILLION _MILLION", "ch_data: _BILLION _MILLION", "axes: NOTHING_LEFT _SHORTEST_MONTH_DAYS", "cn_data: _BILLION", "commodities: MMBTU_PER_MCF", "config: THOUSAND MILLION BILLION DEM_PER_EUR",
+        "au_data: _BILLION", "br_data: _BILLION _MILLION", "ch_data: _BILLION _MILLION", "axes: NOTHING_LEFT _SHORTEST_MONTH_DAYS", "cn_data: _BILLION", "commodities: MMBTU_PER_MCF", "equities: SHARES_BASE_YEAR", "config: THOUSAND MILLION BILLION DEM_PER_EUR",
         "de_data: _DAYS_IN_A_YEAR _QUARTER_MIDDLE_DAYS", "euro_data: _QUARTER_MIDDLE_MONTHS _QUARTER_MIDDLE_DAYS",
         "fx: CAD_PER_GBP_AT_PAR RAND_PER_POUND", "hover: DAYS_A_YEAR", "in_data: _BILLION _MILLION", "jp_data: _HUNDRED_MILLION _BILLION _MIDYEAR",
         "kr_data: _BILLION _MILLION", "metals: GRAMS_PER_OUNCE _GRAINS_PER_OUNCE POUNDS_PER_OUNCE DOLLARS_PER_POUND_AT_PAR",
@@ -868,6 +869,7 @@ LEFT_OUT: Mapping[str, tuple[str, ...]] = {
         "us_data: _MIDYEAR", "za_data: _BILLION _FISCAL_YEAR_ENDS_AFTER",
     ),
     "Facts about a nation, with their sources beside them": (
+        "config: FIRST_CLOSE_BY",
         "land: _NEWFOUNDLAND_AND_LABRADOR _NORTHERN_IRELAND _IRELAND _UNITED_KINGDOM _CANADA _UNITED_STATES",
     ),
     "How the daily job and the history's making read each source: its pages, its years, when it publishes": (
@@ -892,7 +894,7 @@ LEFT_OUT: Mapping[str, tuple[str, ...]] = {
         "gui: _POLL_MS _FRONT_SHOWN_SECONDS _TITLE_BAR_PX _WAIT_ARC_PX _WAIT_ARC_MS _WAIT_ARC_STEP_DEGREES "
         "_WAIT_TICK_MS _WAIT_GAP_PX _HAND_BACK_MS _SPANNED",
         "hover: _BOX_SLACK_PX _NUDGE _ONE_DAY_SLACK _BOX_PAD_PX _LINE_GAP_PX", "http: _STRAY_COPY_SECONDS REFUSALS _ANSWERED_POLL_SECONDS",
-        "options: _EUROPEANS_A_ROW _MORE_EUROPEANS_A_ROW _OTHERS_A_ROW _HELP_COLUMN _HELP_MIN_GAP", "rates: _PERIOD_END_MARGIN", "refresh: _POLL_MS",
+        "private_data: SCRYPT_COST SCRYPT_BLOCK SCRYPT_PARALLEL _SALT_BYTES _HASH_BYTES WRONG_TRIES WAIT_SECONDS", "gui_private: _BOX_CHARS", "options: _EUROPEANS_A_ROW _MORE_EUROPEANS_A_ROW _OTHERS_A_ROW _HELP_COLUMN _HELP_MIN_GAP", "rates: _PERIOD_END_MARGIN", "refresh: _POLL_MS",
         "regression: _AREA_POINTS_AT_ONCE _FITS_KEPT _ZORDER", "tab_rows: _FRONT_LARGER_PX _ROWS_MARGIN_PX", "wait: _CHART_CONSTANT_SECONDS _STOP_SECONDS _SUMMARY_EVERY_SECONDS",
         "web: _TURN_POLL_SECONDS _LINE_POLL_SECONDS _STEP_ASIDE_SECONDS _OTHERS_TICK_SECONDS STREAMLIT_SIDEBAR_WIDEST_PX "
         "STREAMLIT_SIDEBAR_WIDEST_SHARE",

@@ -634,6 +634,13 @@ def _by_month(currency: str, per_usd: pd.Series, months: pd.DatetimeIndex) -> pd
     return 1.0 / means if currency in COMMODITY_CODES else means
 
 
+def monthly_per_usd(currency: str, months: pd.DatetimeIndex, until: pd.Timestamp | None = None) -> pd.Series:
+    """``currency``'s units per U.S. dollar, the average of each of ``months`` (their first days), for a price that is a month's average itself (the share prices, batch 57); none before its first rate."""
+    if currency == "USD":
+        return pd.Series(1.0, index=months)
+    return _by_month(currency, units_per_usd_history(currency, until), months)
+
+
 def units_per_unit(
     own: str, other: str, until: pd.Timestamp | None = None, quotes: Mapping[str, MetalQuote] | None = None
 ) -> pd.Series:

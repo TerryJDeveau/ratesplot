@@ -32,9 +32,10 @@ each month's middle too, so that its line follows the prices.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Callable, Hashable, Mapping
 from dataclasses import dataclass
 from functools import partial
+from typing import NamedTuple
 
 import numpy as np
 import pandas as pd
@@ -44,7 +45,7 @@ from .config import COMMODITY_CODES
 from .frames import at_middle_of_month
 from .http import in_parallel
 from .measures import index_on
-from .prices import currency_prices
+from .prices import consumer_prices, currency_prices
 
 # The longest a rate stands before its line is given the months' middles between: a monthly average's month.
 _LONGEST_MONTH = pd.Timedelta(days=31)
@@ -88,6 +89,45 @@ def adjusted_for_inflation(rates: Mapping[str, pd.Series], reference: str, end: 
     return RealRates(values, frozenset(adjusted), month)
 
 
+class Priced(NamedTuple):
+    """What something costs by date in ``currency``: ``nation``, whose own consumer prices it goes by ("": the currency's); ``monthly``, months' averages dated by their first day."""
+
+    currency: str
+    values: pd.Series
+    nation: str = ""
+    monthly: bool = False
+
+
+def adjusted_by_own_prices(values: Mapping[Hashable, Priced], end: pd.Timestamp) -> tuple[dict[Hashable, pd.Series], frozenset[Hashable]]:
+    """Return prices by date, each over the consumer prices of its currency or its nation (the share prices', batch 57), and which were adjusted.
+
+    Each against the prices of its last date, begun where the price index is. One priced in a commodity, which has
+    none, stays as it is; one whose prices cannot be read is left out, with a warning, as an exchange rate is. A
+    month's average goes by that month's prices, which stand at its middle: at its first day they are half a month's
+    rise short, 6 % for Mexico in 1987-12.
+    """
+    plain = [each for each in values.values() if each.currency not in COMMODITY_CODES]
+    by_currency = _price_indexes(list(dict.fromkeys(each.currency for each in plain if not each.nation)), end)
+    by_nation = _price_indexes(list(dict.fromkeys(each.nation for each in plain if each.nation)), end, consumer_prices)
+    done, adjusted = {}, []
+    for key, each in values.items():
+        own = by_nation.get(each.nation) if each.nation else by_currency.get(each.currency)
+        if each.currency in COMMODITY_CODES:
+            done[key] = each.values
+        elif own is None:
+            print(f"  Warning: no consumer prices for {each.nation or each.currency}: the share prices in {each.currency} cannot be adjusted for inflation; not drawn.")
+        else:
+            quoted = each.values.loc[each.values.index <= end]
+            if each.monthly and not quoted.empty:
+                middles = at_middle_of_month(quoted.index)
+                real = real_rate(pd.Series(quoted.to_numpy(), index=middles), own, None).reindex(middles)
+                done[key] = pd.Series(real.to_numpy(), index=quoted.index).dropna()
+            else:
+                done[key] = real_rate(quoted, own, None)
+            adjusted.append(key)
+    return done, frozenset(adjusted)
+
+
 def real_rate(quoted: pd.Series, own_prices: pd.Series | None, reference_prices: pd.Series | None) -> pd.Series:
     """Return a rate by date, units of a currency per unit of the reference, times the reference's prices over the currency's own, each against its value on the rate's last date; from the first date both are known.
 
@@ -118,12 +158,12 @@ def _with_months_middles(quoted: pd.Series) -> pd.Series:
     return quoted.reindex(dates.union(middles)).ffill()
 
 
-def _price_indexes(currencies: list[str], end: pd.Timestamp) -> dict[str, pd.Series]:
-    """Each currency's price index to the last month begun by ``end`` (``prices.currency_prices``), read side by side; one not to be had, or beginning after ``end``, is left out, a failure with a warning."""
+def _price_indexes(currencies: list[str], end: pd.Timestamp, prices_of: Callable[[str], pd.Series] | None = None) -> dict[str, pd.Series]:
+    """Each currency's price index (``currency_prices``; by ``prices_of``, each nation's) to the last month begun by ``end``, read side by side; one not to be had, or beginning after ``end``, is left out, a failure with a warning."""
 
     def read(currency: str) -> pd.Series:
         with chart_ending(end):  # the calling thread's is its own
-            index = currency_prices(currency).dropna()
+            index = (prices_of or currency_prices)(currency).dropna()
         return index.loc[index.index <= end]
 
     found: dict[str, pd.Series] = {}

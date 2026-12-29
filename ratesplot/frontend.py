@@ -64,7 +64,8 @@ from .config import (
     MAX_CANVAS_PX,
     MIN_CANVAS_PX,
     MIN_WINDOW_DAYS,
-    COMMODITIES,
+    PRICED,
+    PRIVATE_INDEXES,
     NATIONS,
     LESS_LATER_ROW,
     LESS_TARGET_ROW,
@@ -77,6 +78,7 @@ from .config import (
 )
 from .settings import SETTINGS_TOPIC, format_settings, help_list, settings_in
 from .export import marked_amounts_currency, marked_dates_only
+from .private_data import PRIVATE_LABEL, PRIVATE_TOPIC
 from .options import (
     AUTO_REFRESH_OPTIONS,
     AUTO_START,
@@ -136,7 +138,7 @@ _FORMER_DEFAULT_START = "1966-01-01"
 # Same PNG metadata as tools/verify_charts.py, so saved files hash identically.
 PNG_METADATA = {"Software": None}
 # Each chart's tab, the nations' then the comparison chart's (batch 26).
-TAB_TITLES = {nation.key: nation.name for nation in NATIONS} | {COMPARE_KEY: COMPARE_TAB_TITLE}
+TAB_TITLES = {nation.key: nation.name for nation in (*NATIONS, *PRIVATE_INDEXES)} | {COMPARE_KEY: COMPARE_TAB_TITLE}
 # The format of the window's remembered-settings file; a file of another version is ignored.
 STATE_VERSION = 1
 # Written in the file since the factory settings (batch 54.19): a file without it was written when a blank Start meant
@@ -169,6 +171,8 @@ CONTROL_BLOCKS: tuple[tuple[str, str | None, tuple[str, ...]], ...] = (
     # The commodities (56.1; Terry, 2026-12-26: "so that ‘Gold’ and ‘Silver’ move into their own parallel block called
     # ‘Commodities’"), each one's box, then "Also treat as currency"; and as bases (below), under the same title.
     ("commodities", group_title("commodities"), ()),
+    # The nations' share-price indexes (batch 57), a third block beside the two.
+    ("equities", group_title("equities"), ()),
     ("compare", group_title("compare"), ()),
     # The base nation (batch 26.3): its box and the nations' under it, after the measure, untitled: the box names it.
     ("base", None, ()),
@@ -423,7 +427,7 @@ def spread_to_nations(payloads: dict[str, str]) -> dict[str, str]:
             key = nation_choice(nation, option)
             if key in payloads:
                 moved[key] = payloads[key]
-            elif option.name in payloads and not nation.commodity:  # a commodity has none of them but limits of its own (54.14)
+            elif option.name in payloads and not nation.priced:  # a commodity or a share index has none of them but limits of its own (54.14)
                 moved[key] = nation_text(nation, option, payloads[option.name])
     return moved
 
@@ -653,7 +657,7 @@ def remember_from_command_line(config: PlotConfig, cli_payloads: dict[str, str],
 
 
 # What the front ends say as they put back the last box unticked (``none_drawn``).
-NONE_LEFT = "At least one country or commodity must stay selected."
+NONE_LEFT = "At least one country, commodity or share index must stay selected."
 
 
 def none_drawn(flags: Mapping[str, bool]) -> bool:
@@ -783,7 +787,7 @@ def limit_unit(nation: Nation, name: str, flags: Mapping[str, bool]) -> str:
     """
     if name in _YIELD_LIMITS:
         return "%"
-    if nation.commodity:  # its price in several currencies at once (54.14)
+    if nation.priced:  # its price in several currencies at once (54.14)
         return ""
     return "" if _relative_in_effect(flags) else nation.currency_symbol
 
@@ -828,7 +832,7 @@ def all_tick_reason(payloads: Mapping[str, str], flags: Mapping[str, bool], key:
     """Return why the "All" box beside ``key`` is greyed (``all_tick_offered``), a clause to follow "Greyed because"; "" while it is offered (batch 29.1)."""
     option = option_of(key)
     nation = nation_of(key)
-    if nation is not None and nation.commodity:
+    if nation is not None and nation.priced:
         return f"its limits are of {nation.adjective}'s price, on its chart alone"
     text = payloads.get(key, "").strip()
     if not (text or key in blanked):
@@ -862,7 +866,7 @@ def limit_copies(updates: Mapping[str, str], flags: Mapping[str, bool]) -> dict[
     copies: dict[str, str] = {}
     for key, text in updates.items():
         nation, option = nation_of(key), option_of(key)
-        if nation is None or nation.commodity or option.name not in LIMITS or not text.strip() or not flags.get(all_tick(option.name), False):
+        if nation is None or nation.priced or option.name not in LIMITS or not text.strip() or not flags.get(all_tick(option.name), False):
             continue
         copied = text.strip()
         if option.name not in _YIELD_LIMITS and not is_percent_bound(copied):
@@ -1062,7 +1066,7 @@ def idle_nation_key_reasons(payloads: Mapping[str, str], flags: Mapping[str, boo
     """Return ``idle_nation_keys``' keys, each with why it is greyed, a clause to follow "Greyed because" (batch 29.1)."""
     commodities = {
         nation_choice(nation, by_name(name)): f"the {nation.adjective} chart draws its price alone, on the right axis"
-        for nation in COMMODITIES for name in _YIELD_LIMITS
+        for nation in PRICED for name in _YIELD_LIMITS
     }
     return idle_margin_reasons(payloads, flags) | idle_aggregate_reasons(payloads, flags) | commodities
 
@@ -1070,7 +1074,7 @@ def idle_nation_key_reasons(payloads: Mapping[str, str], flags: Mapping[str, boo
 def own_axis(key: str, flags: Mapping[str, bool]) -> bool:
     """Whether ``key`` is a commodity's Top or Bottom (54.14): its price's axis, which the amounts' rules do not grey, only the TTM changes'."""
     nation, option = nation_of(key), option_of(key)
-    return nation is not None and nation.commodity and option.name in ("top", "bottom") and not flags.get("ttm", False)
+    return nation is not None and nation.priced and option.name in ("top", "bottom") and not flags.get("ttm", False)
 
 
 def greyed_reason(key: str, payloads: Mapping[str, str], flags: Mapping[str, bool]) -> str:
@@ -1405,7 +1409,7 @@ def panel_lists(nation: Nation) -> list[Option]:
     The mortgage terms of a nation with one alone only where that one takes a
     margin, South Africa's prime rate, which could not be set otherwise.
     """
-    if nation.commodity:  # its chart is its price alone (54.14)
+    if nation.priced:  # its chart is its price alone (54.14)
         return []
     lists = sorted(
         (option for option in NATION_OPTIONS if option.editor in ("choices", "levels")),
@@ -1515,6 +1519,10 @@ def heading_names(heading: str) -> list[str]:
     return [re.sub(r"^the\s+", "", name.strip(), flags=re.IGNORECASE) for name in re.split(r",\s*|\s+and\s+", heading) if name.strip()]
 
 
+# The section of a topic that is every share-price index's (batch 57).
+SHARES_SECTION = "Share-price indexes"
+
+
 def help_section(topic: str | None, nation: Nation | None) -> HelpSection | None:
     """``nation``'s section of topic ``topic`` (batch 50.3): the first heading under the title that names it, else None.
 
@@ -1524,17 +1532,19 @@ def help_section(topic: str | None, nation: Nation | None) -> HelpSection | None
     the heading, kept in the topic so the facts live in one place (the plan's
     call, against a table in the code that would drift from the pages); a
     section that opens with a list has none, and its nation's ⓘ the general
-    text alone.
+    text alone. The share-price indexes (batch 57), one like another, share one
+    section, ``SHARES_SECTION``.
     """
     if not topic or nation is None:
         return None
+    wanted = SHARES_SECTION if nation.shares_of else nation.name
     try:
         lines = [line.strip() for line in help_text(topic).splitlines()]
     except KeyError:
         return None
     for number, line in enumerate(lines):
         heading = _HELP_HEADING.fullmatch(line)
-        if not heading or len(heading.group(1)) < 2 or nation.name not in heading_names(heading.group(2)):
+        if not heading or len(heading.group(1)) < 2 or wanted not in heading_names(heading.group(2)):
             continue
         paragraph: list[str] = []
         for after in lines[number + 1:]:
@@ -1857,7 +1867,8 @@ WEB_PAGE_HELP = (
 )
 WEB_PAGE_TOPIC = "web-page"
 # The topics no option names (``help_text``): the two lines', with their labels.
-LINE_TOPICS = {COMMAND_LINE_TOPIC: COMMAND_LINE_LABEL, WEB_PAGE_TOPIC: WEB_PAGE_LABEL}
+# And Private data's (batch 57.1), whose boxes are no option's either.
+LINE_TOPICS = {COMMAND_LINE_TOPIC: COMMAND_LINE_LABEL, WEB_PAGE_TOPIC: WEB_PAGE_LABEL, PRIVATE_TOPIC: PRIVATE_LABEL}
 # What a blank date field means, in its grey value on the page and in the tip
 # of the calendar's "Blank (default)" in both ("Today when blank."). The
 # Start's is the factory date since batch 54.19 ("automatic" before, which is

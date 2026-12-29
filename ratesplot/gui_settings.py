@@ -20,6 +20,7 @@ import tkinter as tk
 from collections.abc import Callable
 from tkinter import ttk
 
+from .gui_private import PRIVATE_LABEL, PrivatePanel
 from .settings import (
     ALL_DEFAULTS_LABEL,
     CHOICE,
@@ -154,11 +155,11 @@ class _Group:
 
 
 class SettingsWindow:
-    """The window itself. ``variable`` holds the settings' text, ``change`` puts another in force, ``hint`` lays a grey value over a box, ``more`` opens the help, ``ask`` asks what a file holds."""
+    """The window itself. ``variable`` holds the settings' text, ``change`` puts another in force, ``hint`` lays a grey value over a box, ``more`` opens the help, ``ask`` asks what a file holds, ``opened`` is told that Private data was opened (batch 57.1, ``gui_private``)."""
 
     def __init__(
         self, root: tk.Misc, geometry: str, variable: tk.StringVar, change: Callable[[str], None], hint: Callable, more: Callable[[], None],
-        ask: Callable[[], None],
+        ask: Callable[[], None], opened: Callable[[], None],
     ) -> None:
         self.variable = variable
         self._change = change
@@ -188,6 +189,13 @@ class SettingsWindow:
         self._note(self.panel, SETTINGS_INTRO)
         for title, members in groups().items():
             self.groups[title] = _Group(self.panel, title, lambda body, members=members: self._build_rows(body, members, hint), True, "Settings.TLabel")
+        # After them, folded (57.1): no setting, so "All defaults" and --settings leave it alone.
+        self.private: PrivatePanel | None = None
+
+        def build_private(body: ttk.Frame) -> None:
+            self.private = PrivatePanel(body, self._width - 16, opened)
+
+        self.groups[PRIVATE_LABEL] = _Group(self.panel, PRIVATE_LABEL, build_private, False, "Settings.TLabel")
         ttk.Label(self.panel, text=FIXED_HEADING, style="Settings.TLabel").pack(anchor="w", pady=(18, 0))
         self._note(self.panel, FIXED_INTRO)
         for group in FIXED:
@@ -236,6 +244,8 @@ class SettingsWindow:
             label.configure(wraplength=width)
         for row in self.rows.values():
             row.wrap(width - 16)
+        if self.private is not None:
+            self.private.wrap(width - 16)
 
     def _build_rows(self, body: ttk.Frame, members: list[Setting], hint: Callable) -> None:
         for setting in members:
