@@ -234,7 +234,7 @@ from .export import (
     series_of,
 )
 from .frames import filter_to_date_range
-from .fx import Rate, fred_ahead_for, rate, units_per_unit
+from .fx import EURO_FROM, Rate, code_of, fred_ahead_for, money_of, own_before_euro, rate, units_per_unit
 from .metal_quotes import MetalQuote, quotes_of_the_moment
 from . import monitors
 from .hover import attach as attach_hover
@@ -3444,7 +3444,7 @@ def in_master_currency(config: PlotConfig, key: str) -> PlotConfig:
     if master is None:
         return replace(config, master_conversion=None) if config.master_conversion is not None else config
     nation = nation_by_key(key)
-    found = conversion_to(master, nation.currency, config, by_date=not config.end_rates)
+    found = conversion_to(master, money_of(key), config, by_date=not config.end_rates)
     if found is None:
         print(
             f"  Warning: no {nation.currency} to {master} rate on or before {config.end:%Y-%m-%d}; "
@@ -3456,13 +3456,15 @@ def in_master_currency(config: PlotConfig, key: str) -> PlotConfig:
 
 
 def conversion_to(currency: str, own: str, config: PlotConfig, *, by_date: bool) -> MasterConversion | None:
-    """The conversion of amounts in ``own`` to ``currency`` on ``config``'s chart: at the End's rate, the latest on or before it (``fx.rate``); None where none is known by then.
+    """The conversion of amounts in ``own`` (a nation's money, ``fx.money_of``) to ``currency`` on ``config``'s chart: at the End's rate, the latest on or before it (``fx.rate``); None where none is known by then.
 
     ``by_date`` (--no-end-rates, batch 54.18): with the rate on every date
     there is one, for each amount to be converted at its own date's, or at
     constant prices at its month's average (``measures.rates_on``). A chart
     ending before the first rate then takes the first ("whether forward or
-    backward in time from the required date").
+    backward in time from the required date"). A euro nation's amounts before
+    1999 go by its own currency then (13.1); into the euro itself they are
+    converted to that day alone, the two being one since.
     """
     # A chart that ended long ago asks nothing for the recent part (19.2 (b)).
     end = config.end
@@ -3472,16 +3474,24 @@ def conversion_to(currency: str, own: str, config: PlotConfig, *, by_date: bool)
             fred_ahead_for((currency, own))  # FRED's rates asked together, then read in turn
             rates = units_per_unit(currency, own, until=end).dropna()
         found = rate(own, currency, end)
+    code = code_of(own)
     if rates is None or rates.empty:
-        return None if found is None else MasterConversion(currency, own, found.value, found.dated, found.source)
+        return None if found is None else MasterConversion(currency, code, found.value, found.dated, found.source)
+    if currency == code:
+        rates = pd.concat([rates.loc[: EURO_FROM - pd.Timedelta(days=1)], rates.loc[EURO_FROM:].iloc[:1]])
     if found is None:
         found = Rate(float(rates.iloc[0]), rates.index[0], "the first there is")
-    return MasterConversion(currency, own, found.value, found.dated, found.source, rates, monthly=config.constant_prices)
+    source = "the euro itself" if currency == code and end >= EURO_FROM else found.source
+    if code != own and end >= EURO_FROM > rates.index[0]:
+        source = f"{source}; before 1999 {own_before_euro(own.partition(':')[2]).source}"
+    return MasterConversion(currency, code, found.value, found.dated, source, rates, monthly=config.constant_prices)
 
 
 def rate_said(conversion: MasterConversion) -> str:
     """How the message log says at what rate a chart is converted, after its currency: ": 0.72134 USD per CAD on 2026-10-16 (FRED DEXCAUS)"; at each date's (54.18) ", each amount at its own date's rate, from 1971-01-04 to ...", at constant prices its month's average."""
     per = f"{conversion.currency} per {conversion.own}"
+    if conversion.currency == conversion.own:  # a euro nation's amounts before 1999, in the euro as the program takes it then (13.1)
+        per = f"{conversion.currency} at the German mark's rate per {conversion.own} at its own currency's"
     rates = conversion.by_date
     if rates is None:
         return f": {conversion.rate:.5g} {per} on {conversion.dated:%Y-%m-%d} ({conversion.source})"
@@ -3512,6 +3522,7 @@ def limits_in_chart_currency(config: PlotConfig, key: str) -> PlotConfig:
         return config
     master = config.master_conversion
     target = nation.currency if master is None else master.currency
+    money = {nation.currency: money_of(key)}  # the nation's own: a euro nation's before 1999 its own currency then (13.1)
     symbol = nation.currency_symbol if master is None else master.symbol
     limits = {"Top": ("macro_top", "macro_top_currency"), "Bottom": ("macro_bottom", "macro_bottom_currency")}
     changes: dict[str, object] = {}
@@ -3529,7 +3540,7 @@ def limits_in_chart_currency(config: PlotConfig, key: str) -> PlotConfig:
         else:
             # A chart that ended long ago asks nothing for the recent part (19.2 (b)).
             with chart_ending(config.end):
-                found = rate(currency, target, config.end)
+                found = rate(money.get(currency, currency), money.get(target, target), config.end)
         if found is None:
             print(f"  Warning: no {currency} to {target} rate on or before {config.end:%Y-%m-%d}; {given} is left to the axis.")
             changes[field] = None

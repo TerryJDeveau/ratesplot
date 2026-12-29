@@ -160,7 +160,10 @@ def check_figures() -> None:
 
 
 def flat_months(currency: str, months: pd.DatetimeIndex, _until=None) -> pd.Series:
-    return pd.Series(FLAT[currency], index=months)
+    """One rate in every month; a euro nation's money (``fx.money_of``) before 1999 at its own currency's published months."""
+    code, _colon, key = currency.partition(":")
+    flat = pd.Series(FLAT[code], index=months)
+    return flat.where(flat.index >= fx.EURO_FROM, fx.own_before_euro(key).values.reindex(months)) if key else flat
 
 
 def check_currencies() -> None:
@@ -173,18 +176,18 @@ def check_currencies() -> None:
     check("in its own currency, as published", own.equals(given["us"]) and shown.equals(given["fr"]))
     check("in another, times the month's rate", ((canadian / given["us"] - 1.25).abs() < 1e-12).all() and len(canadian) == len(given["us"]))
     check("in gold, ounces", ((golden / given["cdn"] - 0.001 / 1.25).abs() < 1e-12).all())
-    frank, irish = read_series(equities.G5_BAKED_SOURCE, "EXFRUS"), read_series(equities.G5_BAKED_SOURCE, "EXUSIR")
+    frank, irish = read_series(fx.G5_BAKED_SOURCE, "EXFRUS"), read_series(fx.G5_BAKED_SOURCE, "EXUSIR")
     day = DAY("1980-06-01")
     check("France's before 1999 by the franc, over its fixed factor", abs(float(franc.loc[day]) - float(given["fr"].loc[day]) / (float(frank.loc[day]) / 6.55957)) < 1e-9, float(frank.loc[day]))
     check("... from the franc's first month, 1971, and by the euro from 1999", franc.index[0] == DAY("1971-01-01") and abs(float(franc.loc["1999-01-01"]) - float(given["fr"].loc["1999-01-01"]) / 0.8) < 1e-9)
     check("Ireland's by the pound, dollars a unit", abs(float(punt.loc[day]) - float(given["ie"].loc[day]) * float(irish.loc[day]) * 0.787564) < 1e-9, float(irish.loc[day]))
     check("Germany's by the program's own euro of those years, its mark", len(mark) == len(given["de"]))
     check("the euro area's in another currency from 1999 alone", euro.index[0] == equities.EURO_FROM and given["eu"].index[0] < equities.EURO_FROM)
-    last = {key: (1 / float(read_series(equities.G5_BAKED_SOURCE, series).iloc[-1]) if inverted else float(read_series(equities.G5_BAKED_SOURCE, series).iloc[-1])) / factor
+    last = {key: (1 / float(read_series(fx.G5_BAKED_SOURCE, series).iloc[-1]) if inverted else float(read_series(fx.G5_BAKED_SOURCE, series).iloc[-1])) / factor
             for key, (series, inverted, factor) in equities.OWN_CURRENCY.items()}
-    check("every one of the seven at the euro's own rate at its end, 1998-12, within 0.1 %", max(last.values()) / min(last.values()) < 1.001
-          and all(read_series(equities.G5_BAKED_SOURCE, series).index[-1] == DAY("1998-12-01") for series, _inverted, _factor in equities.OWN_CURRENCY.values()), {key: round(1 / value, 4) for key, value in last.items()})
-    check("a euro nation without a currency of its own in the list: Germany alone", {nation.key for nation in TRUE_NATIONS if nation.currency == "EUR"} - set(equities.OWN_CURRENCY) == {"de", "eu"})
+    check("every one of the eight at the euro's own rate at its end, 1998-12, within 0.1 %", max(last.values()) / min(last.values()) < 1.001
+          and all(read_series(fx.G5_BAKED_SOURCE, series).index[-1] == DAY("1998-12-01") for series, _inverted, _factor in equities.OWN_CURRENCY.values()), {key: round(1 / value, 4) for key, value in last.items()})
+    check("a euro nation without a currency of its own in the list: Germany alone", {nation.key for nation in TRUE_NATIONS if nation.currency == "EUR"} - set(equities.OWN_CURRENCY) == {"de"})
     days = pd.Series([1.0, 3.0, 5.0], index=pd.to_datetime(["2020-01-10", "2020-01-20", "2020-02-03"]))
     with mock.patch.object(fx, "units_per_usd_history", return_value=days):
         rate = fx.monthly_per_usd("CAD", pd.DatetimeIndex(["2020-01-01", "2020-02-01"]))

@@ -26,6 +26,10 @@ say today:
 * the Polish złoty, the Czech koruna, the Hungarian forint and the Romanian leu (batch 14.3), read at the ECB: a day's units per euro over its
   U.S. dollars per euro, on the days it gives both; its last held after it, neither FRED nor Valet asked; before 1999-01-04 the IMF's month,
   from the program's own files, and nothing before the IMF's first;
+* a euro nation's money (13.1, ``fx.money_of``): to 1998-12 its own currency's month, from the program's own files, over the units a euro
+  was fixed at, the European Union's the ECU's, and from the euro's first day the euro's own rate; Germany's the mark's throughout; the
+  currencies all within 0.1 % of one another at their end; France's GDP of 1980 in U.S. dollars as the World Bank has it; into the euro
+  itself no longer than to 1999; and the box for the End's rate greyed only where no amount is converted;
 * the Icelandic króna (batch 14.3), which Valet has no rate of: FRED's last month held, and Valet not asked for it;
 * Valet failing: FRED's rates, and its warning written once in a drawing however often a rate is asked.
 
@@ -38,6 +42,7 @@ from __future__ import annotations
 import contextlib
 import io
 import sys
+from dataclasses import replace
 from pathlib import Path
 
 import pandas as pd
@@ -45,8 +50,12 @@ import pandas as pd
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from ratesplot import fx, http  # noqa: E402
-from ratesplot.config import DATE_COLUMN  # noqa: E402
+from ratesplot import fx, http, plotting  # noqa: E402
+from ratesplot.baked import read_series  # noqa: E402
+from ratesplot.cli import parse_args  # noqa: E402
+from ratesplot.config import DATE_COLUMN, EURO_NATION_KEYS, TRUE_NATIONS  # noqa: E402
+
+FRANCE_1980_USD = 694.53
 
 failures = 0
 passed = 0
@@ -307,6 +316,55 @@ check("units_per_unit with until: the cross after FRED's last (CAD per EUR 1.50)
       cross_history.index[-1] == pd.Timestamp("2026-12-01") and abs(cross_history.iloc[-1] - 1.50) < 1e-9, cross_history.tail(2))
 plain = fx.units_per_unit("CAD", "EUR")
 check("units_per_unit without until: FRED's last day its last", plain.index[-1] == FRED_LAST, plain.index[-1])
+
+# A euro nation's money before 1999 (13.1). FRED's rate of the euro begins in 2026 here, the mark's months are 2 a dollar.
+end_1995 = pd.Timestamp("1995-12-31")
+lire = read_series("g5", "EXITUS")
+found = fx.units_per_usd("EUR:it", end_1995)
+check("Italy's money at the end of 1995: the lira's month, over 1936.27, named", found is not None and abs(found.value - lire["1995-12-01"] / 1936.27) < 1e-12
+      and found.dated == pd.Timestamp("1995-12-01") and found.source == "FRED EXITUS at 1936.27 lire per euro", found)
+irish, ecu = fx.units_per_usd("EUR:ie", end_1995), fx.units_per_usd("EUR:eu", end_1995)
+check("... Ireland's by U.S. dollars a pound, the Union's by U.S. dollars an ECU", abs(irish.value * read_series("g5", "EXUSIR")["1995-12-01"] * 0.787564 - 1) < 1e-12
+      and abs(ecu.value * read_series("g5", "ert_bil_eur_m.USD")["1995-12-01"] - 1) < 1e-12 and "Eurostat" in ecu.source, (irish, ecu))
+check("Germany's money is the euro, the mark before it", fx.money_of("de") == "EUR" and abs(fx.units_per_usd("EUR", end_1995).value - 2.0 / 1.95583) < 1e-12 and fx.money_of("us") == "USD")
+check("every other euro nation has its own", {nation.key for nation in TRUE_NATIONS if nation.currency == "EUR"} - {"de"} == set(fx.OWN_CURRENCY)
+      and set(fx.OWN_CURRENCY) == set(fx.OWN_CURRENCY_SAID) == {*EURO_NATION_KEYS, "eu"} and all(fx.money_of(key) == f"EUR:{key}" for key in fx.OWN_CURRENCY))
+check("... its last month's within 0.1 % of the others'", (lambda last: max(last) / min(last) < 1.001)([float(fx.own_before_euro(key).values.iloc[-1]) for key in fx.OWN_CURRENCY]))
+today = pd.Timestamp("2026-11-20")
+check("from the euro's first day on, the euro's own", all(fx.units_per_usd("EUR:it", day) == fx.units_per_usd("EUR", day) is not None
+      for day in (*pd.date_range("1999-01-01", "1999-01-05"), pd.Timestamp("2001-06-30"), today)))
+history, euro_history = fx.units_per_usd_history("EUR:it", until=today), fx.units_per_usd_history("EUR", until=today)
+check("its history: the lira's months to 1998-12, then the euro's own", list(history.loc[:"1998-12-31"].index) == list(lire.dropna().index)
+      and history.loc["1999":].equals(euro_history.loc["1999":]) and history.index.is_monotonic_increasing, history.index)
+# The World Bank's GDP of France in 1980 (NY.GDP.MKTP.CD, read 2026-12-29): 694.53 billion U.S. dollars; INSEE's as the program draws it, 447.42 billion euros at 6.55957 francs.
+year = fx.units_per_usd_history("EUR:fr").loc["1980"].mean()
+check("France's GDP of 1980 at the year's rate is the World Bank's within 0.1 %", abs(447.42 / year / FRANCE_1980_USD - 1) < 0.001, 447.42 / year)
+
+
+def converted(key: str, currency: str, *line: str):
+    config = replace(parse_args(["--no-gui", f"--na:{key}", "--gdp", *line]))
+    return plotting.conversion_to(currency, fx.money_of(key), config, by_date=not config.end_rates)
+
+
+dollars = converted("it", "USD", "--no-end-rates", "-s:1995", "--e:2026-11-20")
+check("each amount at its date's rate: the lira's, then the euro's, and the log says so", dollars.own == "EUR" and abs(dollars.by_date["1995-12-01"] - 1936.27 / lire["1995-12-01"]) < 1e-12
+      and dollars.by_date.iloc[-1] == 1.10 and "before 1999 FRED EXITUS at 1936.27 lire per euro" in plotting.rate_said(dollars), plotting.rate_said(dollars))
+ounces = converted("it", "XAU", "--no-end-rates", "-s:1995", "--e:1999-01-02")
+check("... on a chart ended in the euro's first days too, where the other's rate, gold's here, is of the year before", "before 1999 FRED EXITUS" in ounces.source and ounces.dated < pd.Timestamp("1999-01-01"), ounces)
+marks = converted("it", "EUR", "--no-end-rates", "-s:1995", "--e:2026-11-20")
+check("into the euro itself: by the mark to 1998-12, one from then, no rate after its first day", abs(marks.by_date["1995-12-01"] - (2.0 / 1.95583) / (lire["1995-12-01"] / 1936.27)) < 1e-12
+      and (marks.by_date.loc["1999":] == 1.0).all() and len(marks.by_date.loc["1999":]) == 1 and marks.rate == 1.0, marks.by_date.tail(3))
+ended = converted("it", "USD", "-s:1995", "--e:1996-06-30")
+check("a chart ended before the euro: every amount at the lira's rate then", ended.by_date is None and abs(ended.rate - 1936.27 / lire["1996-06-01"]) < 1e-12, ended)
+
+
+def greyed(*line: str) -> bool:
+    return parse_args(["--no-gui", "--com:gdp", *line]).end_rates_bring_nothing is not None
+
+
+check("the End's rate or each date's: nothing to choose among nations in euros from 1999 on, or of Germany alone",
+      greyed("--na:fr,it", "--master:eur", "-s:1999-01-01") and greyed("--na:de", "--master:eur", "-s:1980") and not greyed("--na:fr,it", "--base:de", "-s:1998-12-31")
+      and not greyed("--na:fr,it", "--base:de", "--ttm", "-s:1999-06-30") and not greyed("--na:fr,us", "--base:de", "-s:2010"))
 
 # Valet failing: FRED's rate, its warning once in a drawing.
 valet_fails = True

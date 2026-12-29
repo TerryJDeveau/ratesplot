@@ -18,6 +18,14 @@ Every rate goes through the U.S. dollar, as FRED quotes them
   EXGEUS (marks per U.S. dollar, monthly averages 1971-01 to 2001-12, the
   month dated by its first day; FRED has no daily series of the mark,
   measured 2026-10-23);
+  The other euro nations' amounts before 1999 are in the currency each had
+  then, over the units of it a euro was fixed at, and the European Union's in
+  ECU, so their rate is that currency's, not the mark's (13.1): ``money_of``
+  names it ("EUR:it"), and every function here takes that name as a currency's
+  (``OWN_CURRENCY``: the Federal Reserve's monthly averages, G.5, and Eurostat's
+  of the ECU, from the program's own files). At the mark's, until 13.0, France's
+  GDP of 1980 in U.S. dollars was 31 % too low, Finland's of 1990 20 %, its debt
+  of 1993 11 % too high, Italy's of 1995 12 %, Ireland's 8 %, the Union's 4 %;
 * the yen (batch 14.3, decision 188), FRED DEXJPUS (yen per U.S. dollar,
   daily from 1971-01-04); no older rate: Japan's amounts begin in 1981;
 * the Australian dollar (batch 14.3, decision 195), FRED DEXUSAL (U.S.
@@ -169,7 +177,7 @@ from .baked import read_series
 from .cdn_archive_data import EMBEDDED_CDN_PER_USD_HISTORY
 from .cdn_data import valet_group_download
 from .commodities import DAILY_FROM, MONTHLY_CODES, SPOT_SERIES, by_the_month, price_source, prices
-from .config import DATE_COLUMN, DEM_PER_EUR, COMMODITY_CODES
+from .config import COMMODITY_CODES, DATE_COLUMN, DEM_PER_EUR, EURO_FROM, nation_by_key
 from .de_data import ecb_exchange_rate
 from .http import downloads_of, warn_once
 from .imf_data import IMF_BAKED_SOURCE
@@ -203,6 +211,20 @@ FX_ISK_PER_USD = "CCUSMA02ISM618N"
 # EXGEUS's last month (FRED, measured 2026-10-23): the mark gave way to the
 # euro, so the series has stopped and is read from its bake alone (19.3).
 FX_DEM_ENDED = pd.Timestamp("2001-12-01")
+# The euro nations' own currencies before 1999-01, Germany's mark being the program's euro then: the series, whether it is
+# dollars per unit, and the units a euro was fixed at (Council Regulation (EC) No 2866/98). FRED's, the Federal Reserve's
+# monthly averages, but the European Union's: the ECU, Eurostat's average of each month, a euro each.
+G5_BAKED_SOURCE = "g5"
+ECU_SERIES = "ert_bil_eur_m.USD"
+OWN_CURRENCY = {
+    "fr": ("EXFRUS", False, 6.55957), "it": ("EXITUS", False, 1936.27), "es": ("EXSPUS", False, 166.386), "nl": ("EXNEUS", False, 2.20371),
+    "pt": ("EXPOUS", False, 200.482), "fi": ("EXFNUS", False, 5.94573), "ie": ("EXUSIR", True, 0.787564), "eu": (ECU_SERIES, True, 1.0),
+}
+# What a euro was fixed at, for the message log.
+OWN_CURRENCY_SAID = {
+    "fr": "6.55957 francs", "it": "1936.27 lire", "es": "166.386 pesetas", "nl": "2.20371 guilders",
+    "pt": "200.482 escudos", "fi": "5.94573 markkaa", "ie": "0.787564 Irish pounds", "eu": "one ECU",
+}
 # Every FRED series read here, for the bake (``bake.fred_baked_codes``).
 FX_SERIES = (FX_CAD_PER_USD, FX_USD_PER_GBP, FX_USD_PER_EUR, FX_DEM_PER_USD, FX_JPY_PER_USD, FX_USD_PER_AUD, FX_DKK_PER_USD, FX_NOK_PER_USD,
              FX_KRW_PER_USD, FX_INR_PER_USD, FX_CNY_PER_USD, FX_MXN_PER_USD, FX_ZAR_PER_USD, FX_OLDER_ZAR_PER_USD, FX_BRL_PER_USD, FX_CHF_PER_USD, FX_SEK_PER_USD,
@@ -284,12 +306,34 @@ class Rate:
     source: str
 
 
+def money_of(key: str) -> str:
+    """The name of the money nation ``key``'s amounts are in, for a rate of them: its currency's code, or for a euro nation of ``OWN_CURRENCY`` "EUR:it", the euro and before 1999 its own currency then, over the units of it a euro was fixed at (13.1)."""
+    code = nation_by_key(key).currency
+    return f"{code}:{key}" if key in OWN_CURRENCY else code
+
+
+def code_of(money: str) -> str:
+    """The currency's code in ``money`` (``money_of``): "EUR" of "EUR:it"; a code as it is."""
+    return money.partition(":")[0]
+
+
 @dataclass(frozen=True)
 class _Older:
     """One of the older sources of a currency's units per U.S. dollar (batch 18.4)."""
 
     values: pd.Series  # units per U.S. dollar, by the date each describes
     source: str
+
+
+def own_before_euro(key: str) -> _Older:
+    """The units of a euro nation's money per U.S. dollar before 1999, by each month's first day: its own currency's then, over the units a euro was fixed at; raises where the bake has none."""
+    series, inverted, factor = OWN_CURRENCY[key]
+    own = read_series(G5_BAKED_SOURCE, series)
+    if own is None:
+        raise ValueError(f"the exchange rate {series} is not in the program's history")
+    own = own.dropna()
+    source = f"Eurostat {series}" if series == ECU_SERIES else f"FRED {series}"
+    return _Older(((1.0 / own if inverted else own) / factor).rename(None).rename_axis(None), f"{source} at {OWN_CURRENCY_SAID[key]} per euro")
 
 
 def _listed(rows: list[tuple[str, float]]) -> pd.Series:
@@ -503,10 +547,18 @@ def units_per_usd(currency: str, on: pd.Timestamp) -> Rate | None:
     ``currency`` is an ISO 4217 code of ``config.CURRENCY_SYMBOLS``. Valet's
     daily rates after FRED's last day (batch 51.1), FRED's rates, then the
     older ones (``_older``): a source is read only where every newer one has
-    no rate yet, so each is used only before the next begins.
+    no rate yet, so each is used only before the next begins. A euro nation's
+    money (``money_of``) before the euro: its own currency's (``own_before_euro``).
     """
     if currency == "USD":
         return Rate(1.0, on, "")
+    code, _colon, key = currency.partition(":")
+    if key:
+        euro = units_per_usd(code, on)
+        if euro is not None and euro.dated >= EURO_FROM:
+            return euro
+        own = own_before_euro(key)
+        return _latest_value(own.values, on, own.source)
     if currency in COMMODITY_CODES:
         price = _latest_value(prices(currency, on), on, "")
         return None if price is None else Rate(1.0 / price.value, price.dated, price_source(currency, price.dated))
@@ -544,7 +596,7 @@ def fred_ahead_for(currencies: Iterable[str]) -> None:
     about 10 s each. Nothing for the U.S. dollar, or when the downloads are
     not kept.
     """
-    wanted = [series for currency in dict.fromkeys(currencies) for series in _FRED_SERIES_OF.get(currency, ())]
+    wanted = [series for currency in dict.fromkeys(code_of(each) for each in currencies) for series in _FRED_SERIES_OF.get(currency, ())]
     with downloads_of(FX_FRED_TOGETHER):
         fred_ahead(wanted)
 
@@ -607,8 +659,13 @@ def units_per_usd_history(
     last day, Valet's days after it are added, to ``until`` (batch 51.1); no
     ``until``, or one FRED reaches, asks Valet nothing. A metal's ounces per
     dollar are its prices' inverse, its price of the moment among them where
-    ``quotes`` has one.
+    ``quotes`` has one. A euro nation's money (``money_of``): its own currency's
+    months to 1998-12, then the euro's days.
     """
+    code, _colon, key = currency.partition(":")
+    if key:
+        euro = units_per_usd_history(code, until)
+        return pd.concat([own_before_euro(key).values, euro.loc[euro.index >= EURO_FROM]])
     if currency in COMMODITY_CODES:
         return 1.0 / prices(currency, until, (quotes or {}).get(currency))
     joined: pd.Series | None = None

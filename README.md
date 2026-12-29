@@ -104,7 +104,7 @@ figures of the U.S. Bureau of Economic Analysis, Statistics Canada, the ONS, Eur
 OECD Data Explorer, <https://data-explorer.oecd.org/>; the Board of Governors of the Federal Reserve System, its funds' shares taken out by the program; the
 Bank of Japan; Eurostat; and the World Bank, CC BY 4.0, turned from U.S. dollars by the program; which no drawing asks for),
 `ratesplot/data/oecd/` (the share-price indexes of thirty nations, for `--equities`: OECD (2026), Financial market, Share prices,
-OECD Data Explorer, <https://data-explorer.oecd.org/>; which no drawing asks for), `ratesplot/data/g5/` (the euro nations' own currencies before 1999, the Federal Reserve Board's monthly averages, from FRED; no longer changes),
+OECD Data Explorer, <https://data-explorer.oecd.org/>; which no drawing asks for), `ratesplot/data/g5/` (the euro nations' own currencies before 1999, the Federal Reserve Board's monthly averages, from FRED, and Eurostat's of the ECU; no longer changes),
 one file per series): of each, a drawing asks the source only for the last
 two months, or the last 24 for a series that may be revised (the Bank of England's quoted mortgage
 rates, the Bank of Canada's brokers' variable rate, FRED's GDP, debt, interest, population and
@@ -375,7 +375,8 @@ Top and Bottom may be given in any of the nations' currencies, its code first: `
 own currency at the exchange rate of its end date, the latest on or before it, and the message
 log says which rate it used: a chart with a fixed end draws the same every time, one ending today
 follows the rate. The rates are FRED's from 1971: the Canadian dollar and the pound daily, the
-euro from 1999, and before it the Deutsche mark at its fixed 1.95583 per euro. Before 1971 they
+euro from 1999, and before it the Deutsche mark at its fixed 1.95583 per euro; but another euro nation's
+own amounts before 1999 go by the currency it had then, and the European Union's by the ECU. Before 1971 they
 are older rates built into the program: the pound against the U.S. dollar monthly from 1791 (the
 Bank of England's millennium dataset); the Canadian dollar from 1858, at its gold par with the
 pound to 1912, then each year's average to 1962 (*Historical Statistics of Canada*), then monthly

@@ -4362,6 +4362,17 @@ def check_batch5417(check: Check) -> None:
         w.settle()
         check("ticked again: a change the same in any currency, the master's box greyed, its tick kept", not enabled(app.master_boxes["us"])
               and app.master_vars["us"].get() and labels(w)[1] == "TTM % change" and "--master:USD" not in w.command_tokens(), (labels(w), w.command_tokens()))
+    with window("--na:fr --com:gdp --base:de --gdp --no-debt --no-interest --no-yield --no-label -s:2005 --e:2010") as w:
+        rates = w.app.flag_boxes["end-rates"]
+        later = enabled(rates)
+        w.typed("start", "1990")
+        w.app.request_redraw()  # as Return does
+        w.settle()
+        earlier = enabled(rates)
+        w.tick("end-rates", False)
+        w.settle()
+        check("France against Germany (13.1): greyed from 2005, live once a Start before 1999 is typed, and its line draws the same", not later and earlier
+              and "--no-end-rates" in w.command_tokens() and w.written_draws_the_same(("compare",)), (later, earlier, w.command_tokens()))
 
 
 def check_batch134(check: Check) -> None:

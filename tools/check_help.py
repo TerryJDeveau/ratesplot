@@ -574,6 +574,13 @@ def check_general_options() -> None:
                 wrong.setdefault("compared", (some, measure, against, unit, ttm, master, live))
     check(f"{combinations} combinations ({greyed_seen} greyed): the End's rates live exactly where an amount is converted, the master under --ttm "
           "where a change is a currency's own", not wrong, wrong)
+    # 13.1: euro nations alone, converted among themselves before 1999: the box by the dates typed, as the window and the page grey it.
+    alone = {**base_flags, **dict.fromkeys(names.values(), False), names["fr"]: True, names["it"]: True, "compare": True, "base": True, "end-rates": False}
+    against = {**base_payloads, "compare-measure": "gdp", "base-nation": "de"}
+    dated = {(start, end, ttm): "end-rates" not in idle_choices({**against, "start": start, "end": end}, {**alone, "ttm": ttm})
+             for start, end, ttm in (("1980", "", False), ("", "1997-12-31", False), ("1999-06-30", "", True), ("1999-01-01", "", False), ("2010", "", True), ("", "", False), ("19x", "", False))}
+    check("euro nations alone against Germany: live from a Start before 1999, or a change's year before it; a date half typed as none",
+          list(dated.values()) == [True, True, True, False, False, False, False], dated)
     two = {**base_flags, "uk": False, "debt": True, "ttm": True}
     reason = greyed_reason(MASTER, base_payloads, two)
     check("the master's reason under --ttm", reason
