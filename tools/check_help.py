@@ -423,11 +423,11 @@ def check_master() -> None:
     for label, flags, expected in (
         ("one nation", {**two, "us": False}, "only one nation's chart is drawn"),
         ("% of GDP", {**two, "relative": True}, "% of GDP is in effect, and a share of GDP is in no currency"),
-        ("no amount", {**two, "debt": False, "gdp": False, "interest": False}, "no chart draws debt, GDP, interest or exchange rates, the amounts it converts and the rates it quotes"),
+        ("no amount", {**two, "debt": False, "gdp": False, "interest": False}, "no chart draws debt, GDP, interest, the listed companies' value or exchange rates, the amounts it converts and the rates it quotes"),
         ("% of GDP with --fx", {**two, "relative": True, "fx": True}, None),
         ("no amount with --fx", {**two, "debt": False, "gdp": False, "interest": False, "fx": True}, None),
         ("no amount with --fx, one currency", {**two, "cdn": False, "us": False, "germany": True, "france": True, "debt": False, "gdp": False, "interest": False,
-                                              "fx": True}, "no chart draws debt, GDP, interest or exchange rates, the amounts it converts and the rates it quotes"),
+                                              "fx": True}, "no chart draws debt, GDP, interest, the listed companies' value or exchange rates, the amounts it converts and the rates it quotes"),
     ):
         check(f"{label}: {expected or 'offered'}", (greyed_reason(MASTER, base_payloads, flags) or None) == expected,
               greyed_reason(MASTER, base_payloads, flags))
@@ -500,7 +500,7 @@ def check_compared_segments() -> None:
         if written != (["--reg:3"] if fitted else ["--regression"]):
             wrong.append((measure, against, unit, ttm, written))
     check(f"{combinations} controls ({greyed_seen} greyed): live exactly where the comparison draws what they act on, the tolerance written there", not wrong, wrong[:3])
-    ends = ", and no nation's chart draws debt, GDP, interest or the balance of payments"
+    ends = ", and no nation's chart draws debt, GDP, interest, the listed companies' value or the balance of payments"
     said = {}
     for name, measure, more in (("a base", "debt", {"base": True}), ("the total", "gdp", {"base-total": True}), ("a yield", "10y", {}), ("a balance", "trade", {})):
         flags = {**base_flags, **none_ticked, "compare": True, "regression": True, **more}

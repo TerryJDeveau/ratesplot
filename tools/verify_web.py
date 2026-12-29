@@ -1290,8 +1290,8 @@ def check_batch512(check: Check) -> None:
     rows = [len(boxes) for _caption, boxes in frontend.choice_rows(options.by_name("compare-measure"), "")]
     # The exchange rates, the tenth of the other measures from 54.1 (54.6), a group of two of their own since 54.54.
     # Batch 54.5: the yields less target and less later inflation, two groups after the real yields; (b) the spreads, twelve with Spain's 5y-3y (decision 227) and Mexico's 10y-1y;
-    # the share prices, as quoted and adjusted, after the exchange rates (57).
-    check("its list: each heading's boxes in one row, which wraps on its own", rows == [0, 11, 0, 5, 0, 5, 0, 5, 0, 12, 0, 11, 0, 2, 0, 2, 0, 2], rows)
+    # the share prices, as quoted and adjusted, after the exchange rates (57); the listed companies' value, the twelfth of the other measures (25.1).
+    check("its list: each heading's boxes in one row, which wraps on its own", rows == [0, 11, 0, 5, 0, 5, 0, 5, 0, 12, 0, 12, 0, 2, 0, 2, 0, 2], rows)
     check("the tab in front on NG_analysis's light blue", f'[data-testid="stTab"][aria-selected="true"] {{ background-color: {frontend.SELECTED_GROUND};'
           in web._INFO_ICON_STYLE and frontend.SELECTED_GROUND == "#cce8ff")
 

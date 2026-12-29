@@ -2813,7 +2813,7 @@ def check_batch291(check: Check) -> None:
         app.info_marks["relative"].event_generate("<Button-1>")
         root.update()
         key, tip, reason = app.info_shown
-        check("a click opens its panel: the control's tip", key == "relative" and "As % of GDP: debt, interest and the balance of payments" in tip, tip)
+        check("a click opens its panel: the control's tip", key == "relative" and "As % of GDP: debt, interest, the listed companies' value and the balance of payments" in tip, tip)
         check("the panel says why it is greyed", reason == "Greyed because it acts on debt, interest, the listed companies' value and the balance of payments, and none is ticked.", reason)
         check("More in the lower right, Close beside it", set(panel_buttons(app)) == {"More", "Close"}, sorted(panel_buttons(app)))
         panel_buttons(app)["More"].invoke()
@@ -4253,8 +4253,8 @@ def check_batch512(check: Check) -> None:
                   narrow[0] < wide[0] and narrow[5] == 1 and all(flow.width_for(flow.columns) <= longest.winfo_reqwidth() + 20 for flow in editor.flows), narrow)
             editor.fit(10_000)
             # The exchange rates a group of their own since 54.54; 54.5 (b), the spreads (twelve with Spain's 5y-3y, decision 227, and Mexico's 10y-1y);
-            # the share prices, as quoted and adjusted (57).
-            check("wider, every group's boxes in one row", [flow.columns for flow in editor.flows] == [11, 5, 5, 5, 12, 11, 2, 2, 2],
+            # the share prices, as quoted and adjusted (57); the listed companies' value, the twelfth of the other measures (25.1).
+            check("wider, every group's boxes in one row", [flow.columns for flow in editor.flows] == [11, 5, 5, 5, 12, 12, 2, 2, 2],
                   [flow.columns for flow in editor.flows])
             ones = {key: flow.width_for(1) + gui._block_overhead(flow.frame) for key, flow in app.flows}
             check("its block's least width, its groups one to a row, sets no width of the column's: another block needs more",
