@@ -113,6 +113,7 @@ from ratesplot.bake import (  # noqa: E402
     bake_worldbank_history,
     bake_oecd_history,
     bake_revenue_history,
+    bake_listed_history,
     bake_us_archives,
     baked_census_debt,
     census_years_listed,
@@ -181,6 +182,9 @@ LIVE_BAKES = {
     "oecd": ("OECD", bake_oecd_history),
     # Governments' revenue by level (batch 58.1): some 50 requests of sources already asked, and one of the OECD's; no drawing asks for it.
     "revenue": ("governments' revenue", bake_revenue_history),
+    # The value of the nations' listed companies (25.1): some ten requests of sources already asked; no drawing asks for it. After FRED's,
+    # whose last rate of each year turns the World Bank's dollars back.
+    "listed": ("listed companies", bake_listed_history),
 }
 # The U.S. Census's state and local debt (23.3): a data module, not a file per series; its two
 # levels reported as two series of it. Their "source" sends them to review (``destination``).

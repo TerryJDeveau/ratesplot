@@ -112,6 +112,7 @@ from .config import (
     nation_by_key,
 )
 from .baked import newer_published, read_series
+from .frames import at_middle_of_month
 from .http import PUBLISHED_BAKE_OF, baked_alone, downloads_of, latest_get, note_quote_seconds, parse_boc_csv
 from .metal_quotes import quotes_of_the_moment
 
@@ -230,6 +231,7 @@ def project_to_now(
     history: pd.DataFrame,
     market: pd.Series | None = None,
     trade: pd.DataFrame | None = None,
+    share_prices: pd.Series | None = None,
 ) -> pd.DataFrame:
     """Carry each column of ``observed`` from the date its data end to the frame's last date (see the module docstring).
 
@@ -247,7 +249,9 @@ def project_to_now(
     instead (``_market_steered``); with ``trade`` (the trade pair's
     twelve-month sums, date-indexed, from ``payments.trade_for_projection``)
     the current account's credits and debits follow trade's where it runs
-    later (``_trade_steered``, batch 43.3). Rows are added at each starting date so a
+    later (``_trade_steered``, batch 43.3). The listed companies' value follows
+    ``share_prices``, the nation's index (``_share_price_steered``, 25.1), and
+    has no pace of its own. Rows are added at each starting date so a
     projection begins exactly where its data end. Only with --projections,
     whatever --cur is, on a chart reaching today; the columns projected, with
     their starting dates, are recorded in ``attrs[PROJECTION_ATTR]``.
@@ -307,6 +311,8 @@ def project_to_now(
         elif trade is not None and column in trade.columns:
             # None where trade ends no later than the curve: then trade at its pace and the rest at its are the curve's own pace.
             steered = _trade_steered(data.loc[later, DATE_COLUMN], start, value, paced[1], trade[column])
+        elif kind.priced:
+            steered = _share_price_steered(data.loc[later, DATE_COLUMN], start, value, share_prices)
         projected[column] = start
         if steered is not None:
             values, note = steered
@@ -716,6 +722,26 @@ def _market_steered(
 # current account's is read at (``_trade_steered``): both are dated by their
 # quarters' last days, so they meet exactly.
 _TRADE_MAX_GAP_DAYS = 7
+
+
+def _share_price_steered(dates: pd.Series, start: pd.Timestamp, value: float, index: pd.Series | None) -> tuple[np.ndarray, str]:
+    """The value of a nation's listed companies after ``start``, its last figure ``value``, as its share prices have gone since (25.1), and how, for the message log.
+
+    ``index``: the nation's share-price index, a month's average by each
+    month's first day (``listed.share_prices``). A value is of one day, so
+    each average is pinned at the middle of its month and the index read
+    between two in a straight line (as the price index is with Daily values,
+    ``measures.index_on``); after the last month's middle it stands still. With no index at
+    the figure's date, or none, the figure is held level.
+    """
+    known = pd.Series(dtype=float) if index is None else index.dropna().sort_index()
+    middles = at_middle_of_month(pd.DatetimeIndex(known.index)) if len(known) else pd.DatetimeIndex([])
+    if not len(known) or start < middles[0] or start >= middles[-1]:
+        return np.full(len(dates), value), "held level at that figure: no share prices are known after it"
+    days = (middles - start).days.to_numpy(dtype=float)
+    then = np.interp((pd.DatetimeIndex(dates) - start).days.to_numpy(dtype=float), days, known.to_numpy(dtype=float))
+    now = value * then / np.interp(0.0, days, known.to_numpy(dtype=float))
+    return now, f"as the nation's share prices have gone since, to {known.index[-1]:%Y-%m}, {now[-1] / value - 1:+.1%}" if len(now) else ""
 
 
 def _trade_steered(

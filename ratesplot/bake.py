@@ -251,6 +251,8 @@ from .au_data import (
 )
 from .dk_data import CERTIFICATES_RATE, DESTR, DISCOUNT_RATE, PRE_DESTR, STATBANK_BAKED_SOURCE, STATBANK_RATES_TABLE, STATBANK_SERIES_READ, statbank_download
 from . import revenue_sources
+from . import listed_sources
+from .listed import LISTED_BAKED_SOURCE
 from .revenue import REVENUE_BAKED_SOURCE, revenue_code
 from .metals import (
     IMF_MONTHS,
@@ -4449,6 +4451,35 @@ def bake_revenue_history(folder: Path | None = None, *, accept_withdrawn: bool =
         level = "all levels together" if letter == GENERAL_LEVEL else dict(nation_by_key(key).level_boxes).get(letter, "National")
         titles[code] = f"{nation_by_key(key).name}, {level}"
     return _bake_live_series(REVENUE_BAKED_SOURCE, titles, download, comment, folder, accept_withdrawn)
+
+
+def listed_baked_codes() -> list[str]:
+    """The names of the baked files of the listed companies' value: a nation's key, "us"."""
+    return list(listed_sources.LISTED_READERS)
+
+
+def bake_listed_history(folder: Path | None = None, *, accept_withdrawn: bool = False) -> list[SeriesBake]:
+    """Bake the value of each nation's listed companies into ``ratesplot/data/listed/`` (25.1): from the sources ``listed_sources`` names, some ten requests, which no drawing asks."""
+    print("Baking the value of the nations' listed companies …")
+    listed_sources.forget_answers()
+
+    def download(code: str) -> pd.Series:
+        values = listed_sources.LISTED_READERS[code][0]()
+        if values.empty or not (values > 0).all():
+            raise ValueError("no figures, or one that is not above zero")
+        # To the unit: the sources give millions at the finest, and a figure turned from dollars has no more digits than they.
+        return values.round(0).rename(code)
+
+    def comment(code: str, title: str) -> str:
+        return (
+            f"The value of the listed companies of {title}, from {listed_sources.LISTED_READERS[code][1]}.\n"
+            "Market value on each date, in units of the nation's currency.\n"
+            "Written by tools/bake_archives.py --only listed (ratesplot.bake), read by ratesplot.baked;\n"
+            "not edited by hand."
+        )
+
+    titles = {code: nation_by_key(code).name for code in listed_sources.LISTED_READERS}
+    return _bake_live_series(LISTED_BAKED_SOURCE, titles, download, comment, folder, accept_withdrawn)
 
 
 def usgs_baked_codes() -> list[str]:

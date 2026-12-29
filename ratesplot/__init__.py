@@ -81,6 +81,10 @@ private_data      what may be drawn for its user alone, in the window: the passw
 gui_private       its password's boxes in the window's Settings
 equities          the nations' share-price indexes, the OECD's by the month (batch 57), what is
                   left out of them, and each in another currency
+listed            the value of each nation's listed companies (25.1), from its files alone, and the
+                  share prices it is carried on to today by
+listed_sources    where it comes from: the OECD, the Federal Reserve, the Bank of Japan, Eurostat and
+                  the World Bank, asked by the bake alone
 bis_data          the BIS's daily policy rates, a nation's by its key, and South Africa's
                   consumer prices (batch 14.3)
 imf_data          the IMF's data service: consumer prices, government finance and balance of

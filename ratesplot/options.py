@@ -1005,14 +1005,14 @@ def excluded_measures(name: str) -> tuple[str, ...]:
 
 
 # The right side's kinds of unit (batch 14.1; Terry, 2026-10-13: "up to two kinds of unit at once, each on an axis of
-# its own"): the amounts (debt, GDP, interest and the balance of payments, in one currency, or in % of GDP under -r),
+# its own"): the amounts (debt, GDP, interest, the listed companies' value and the balance of payments, in one currency, or in % of GDP under -r),
 # the consumer price index's points (13.4), the population's persons (13.5) and the exchange rates (14.2), however
 # many currencies they draw. The amounts keep the axis next to the chart; a second kind takes an axis of its own
 # outside it (``plotting.draw_country``).
 RIGHT_AXIS_KINDS = 2
 # The boxes that draw an amount on the right axis (``PlotConfig.has_macro_series``), and those that draw a curve on an
 # extra axis, nearest the chart first (``plotting._extra_curves``), with their fields and switches.
-AMOUNT_BOXES = ("debt", "gdp", "interest", "payments")
+AMOUNT_BOXES = ("debt", "gdp", "interest", "listed", "payments")
 EXTRA_BOXES = ("cpi", "population", "fx")
 _EXTRA_FIELDS = {"cpi": "price_index", "population": "population", "fx": "fx"}
 
@@ -1023,7 +1023,7 @@ def right_axis_kinds(values: Mapping[str, object]) -> list[str]:
     --fx counts wherever it is chosen, even with one currency ticked, where it
     draws nothing: the window's boxes keep the rule without the nations.
     """
-    amounts = any(values[field] for field in ("include_debt", "include_gdp", "include_interest", "payments"))
+    amounts = any(values[field] for field in ("include_debt", "include_gdp", "include_interest", "include_listed", "payments"))
     extras = [name for name in EXTRA_BOXES if values[_EXTRA_FIELDS[name]]]
     return ["amounts"] * amounts + extras
 
@@ -1041,9 +1041,9 @@ def check_right_axis_kinds(values: Mapping[str, object]) -> None:
     if "amounts" not in kinds:
         raise ValueError(f"{', '.join(switches[:-1])} and {switches[-1]} cannot all be drawn: {rule}; leave one out")
     if len(switches) == 2:
-        raise ValueError(f"{switches[0]} and {switches[1]} cannot both be drawn beside debt, GDP, interest or --payments: {rule}; leave one out")
+        raise ValueError(f"{switches[0]} and {switches[1]} cannot both be drawn beside debt, GDP, interest, --listed or --payments: {rule}; leave one out")
     raise ValueError(
-        f"{', '.join(switches[:-1])} and {switches[-1]} cannot be drawn beside debt, GDP, interest or --payments: {rule}; "
+        f"{', '.join(switches[:-1])} and {switches[-1]} cannot be drawn beside debt, GDP, interest, --listed or --payments: {rule}; "
         "leave two out"
     )
 
@@ -1076,7 +1076,7 @@ def check_macro_bound_units(payloads: Mapping[str, str], values: Mapping[str, ob
     -r has no effect then either, and its percentages were valid before -r
     lost its effect there (2026-10-13).
     """
-    if "top" in idle_options(values["include_debt"], values["include_gdp"], values["include_interest"], payments=values["payments"]):
+    if "top" in idle_options(values["include_debt"], values["include_gdp"], values["include_interest"], listed=values["include_listed"], payments=values["payments"]):
         return
     for name in ("top", "bottom"):
         if name not in payloads:
@@ -1291,7 +1291,8 @@ _COMPARE_CHOICES = (
         ("cpi", "Consumer price index"), ("debt", "Public debt"),
         ("market", "Debt at market value"), ("gap", "Market over face value"),  # batch 54.55
         ("gdp", "TTM GDP"),
-        ("interest", "TTM interest paid on public debt"), ("population", "Population"),
+        ("interest", "TTM interest paid on public debt"), ("listed", "Listed companies' value"),  # 25.1
+        ("population", "Population"),
         ("density", "Population density"),  # batch 54.6
     )),
     # Batch 54.1; under a heading of their own since 54.54 (Terry, 2026-12-25: "a separate sub-option under ‘Exchange
@@ -1724,7 +1725,7 @@ OPTIONS: tuple[Option, ...] = (
         "compare-measure", Kind.VALUE, ("compare_measures",), "compare", "--compare:MEASURE / --com:MEASURE",
         "the measure compared, one at a time: a\nyield term (10y, the default; 2y, r10,\n"
         "t10, i10 ...), a spread (10y-2y ...),\npolicy, mortgage, inflation, cpi, debt,\n"
-        "market (debt at market value), gap (market\nover face value), gdp, interest,\npopulation, density, fx, rfx (fx adjusted\nfor inflation), current or trade; -r, -p\n"
+        "market (debt at market value), gap (market\nover face value), gdp, interest, listed\n(the listed companies' value),\npopulation, density, fx, rfx (fx adjusted\nfor inflation), current or trade; -r, -p\n"
         "and --constant act on the amounts, in the\nmaster currency (else the base nation's,\nelse USD); turns --compare on",
         names=("compare",), shortest=3, parse=parse_compare_measure, turns_on="compare", label="Measure compared",
         format=format_terms, editor="choices", choices=_COMPARE_CHOICES, topic="compare", one_at_a_time=True,
@@ -1826,6 +1827,17 @@ OPTIONS: tuple[Option, ...] = (
         "interest", Kind.TOGGLE, ("include_interest",), "curves", "--interest / --no-interest", "TTM interest outlays",
         names=("interest",), label="TTM interest outlays", topic="interest",
     ),
+    # 25.1 (Terry, 2026-12-26: "Your suggestion of the total value of a nations companies is good. Let's try it."): the value of
+    # each nation's listed companies, an amount beside debt and GDP (``ratesplot.listed``). A flag, off until named, and a series
+    # under the series rule, as the balance of payments is. At least "lis": "--l" is the line labels'. Not "--companies", kept
+    # for the companies the block Equities is to hold (batch 57).
+    Option(
+        "listed", Kind.FLAG, ("include_listed",), "curves", "--listed / --no-listed",
+        "the market value of each nation's listed\ncompanies: those resident in it by its\nnational accounts, by the quarter; for\n"
+        "Australia, South Korea, India, China,\nSouth Africa, Brazil, Switzerland and New\nZealand those on its exchanges, by the\n"
+        "year; none for Iceland",
+        names=("listed",), shortest=3, label="Listed companies' value", topic="listed-companies",
+    ),
     # Batch 23 (Terry, 2026-10-24 and 25, decisions 61 and 62): the money
     # coming into each nation against the money going out, two curves on the
     # right axis and the gap between them shaded. A flag, off until named, and
@@ -1882,7 +1894,7 @@ OPTIONS: tuple[Option, ...] = (
         "each country's population, in persons, on\na log axis of its own (outside the right\n"
         "axis when debt, GDP, interest or the\nprice index is drawn): the UK from 1707,\n"
         "Canada from 1867, the U.S. from 1947,\nGermany from 1950; with --cpi only when\n"
-        "no debt, GDP, interest or --payments is\ndrawn (two kinds of unit on the right)",
+        "no debt, GDP, interest, --listed or\n--payments is drawn (two kinds of unit on\nthe right)",
         names=("population",), shortest=3, label="Population", panel="curves", topic="population",
     ),
     # Batch 14.2 (Terry asked 2026-10-06: "the exchange rates of all the
@@ -1901,7 +1913,7 @@ OPTIONS: tuple[Option, ...] = (
         "the exchange rates of the other nations\nticked against each chart's currency,\n"
         "each one's units per unit of it (\"CAD\nper USD\" on the U.S. chart), each as\nquoted, on a log axis of their own; with\n"
         "--master, every chart but the master's\ndraws one, its own units per unit of the\nmaster; FRED's daily rates from 1971,\n"
-        "the older ones before them; with --cpi\nor --population only when no debt, GDP,\ninterest or --payments is drawn",
+        "the older ones before them; with --cpi\nor --population only when no debt, GDP,\ninterest, --listed or --payments is drawn",
         names=("fx",), shortest=2, label="Exchange rates", panel="curves", topic="exchange-rates",
     ),
     # 54.54 (Terry, 2026-12-25): the rates adjusted for the prices of both currencies (``real_fx``), a value that turns
@@ -2073,21 +2085,21 @@ OPTIONS: tuple[Option, ...] = (
     # countries.
     Option(
         "relative", Kind.SWITCH, ("relative",), "units", "--R / -r / --relative",
-        "debt, interest and the balance of\npayments as % of TTM GDP (log percent\naxis); GDP itself is not drawn; no\neffect without one of them",
-        names=("relative",), flag="--R", flag_help="debt, interest and the balance of payments as a percentage of GDP", label="As % of GDP",
+        "debt, interest, the listed companies'\nvalue and the balance of payments as % of\nTTM GDP (log percent axis); GDP itself is\nnot drawn; no effect without one of them",
+        names=("relative",), flag="--R", flag_help="debt, interest, the listed companies' value and the balance of payments as a percentage of GDP", label="As % of GDP",
         topic="percent-of-gdp",
     ),
     # Batch 58.1 (Terry, 2026-12-28: "Add own revenue: ... debt and interest as % of each level's own revenue"): a percentage as
     # -r is, each level of government over what its own government took in. A FLAG, not a SWITCH, as "constant" is.
     Option(
         "own-revenue", Kind.FLAG, ("own_revenue",), "units", "--own / --own-revenue / --no-own",
-        "debt and interest as % of the revenue of\nthe government that owes it over twelve\nmonths: each level's own, the aggregates'\ngeneral government's (log percent axis);\nGDP and the balance of payments are not\ndrawn; not with -r, -p or --constant",
+        "debt and interest as % of the revenue of\nthe government that owes it over twelve\nmonths: each level's own, the aggregates'\ngeneral government's (log percent axis);\nGDP, the listed companies' value and the\nbalance of payments are not drawn; not\nwith -r, -p or --constant",
         names=("own-revenue",), shortest=3, label="As % of own revenue", topic="own-revenue",
     ),
     Option(
         "per-capita", Kind.SWITCH, ("per_capita",), "units", "--P / -p / --per-capita",
-        "GDP, debt, interest and the balance of\npayments per person (log dollar axis);\nnot with -r",
-        names=("per-capita",), flag="--P", flag_help="GDP, debt, interest and the balance of payments per person", label="Per capita",
+        "GDP, debt, interest, the listed\ncompanies' value and the balance of\npayments per person (log dollar axis);\nnot with -r",
+        names=("per-capita",), flag="--P", flag_help="GDP, debt, interest, the listed companies' value and the balance of payments per person", label="Per capita",
         topic="per-capita",
     ),
     # Batch 13.2 (Terry asked 2026-10-12 for an "inflation adjusted" option
@@ -2097,7 +2109,7 @@ OPTIONS: tuple[Option, ...] = (
     # "con", leaving "--co" free for an option to come.
     Option(
         "constant", Kind.FLAG, ("constant_prices",), "units", "--con / --constant / --no-con",
-        "GDP, debt, interest and the balance of\npayments at constant prices: each amount\n"
+        "GDP, debt, interest, the listed\ncompanies' value and the balance of\npayments at constant prices: each amount\n"
         "divided by its nation's consumer price\nindex on its date, at the index of the\n"
         "End's month (or the latest published);\nwith -p, per person; not with -r",
         names=("constant",), shortest=3, label="Inflation adjusted", topic="constant-prices",
@@ -2239,8 +2251,8 @@ OPTIONS: tuple[Option, ...] = (
     # to the next, as before. At least "da": "--d:" is --debt's levels.
     Option(
         "daily", Kind.FLAG, ("daily",), "labels", "--da / --daily / --no-da",
-        "on by default: debt, GDP, interest, the\nbalance of payments, inflation, the price\n"
-        "index and the population filled in\nbetween their figures, drawn straight\nthrough them and read day by day",
+        "on by default: debt, GDP, interest, the\nlisted companies' value, the balance of\npayments, inflation, the price index and\nthe population filled in "
+        "between their figures, drawn straight\nthrough them and read day by day",
         names=("daily",), shortest=2, label="Daily values", panel="labels", topic="daily",
     ),
     # The hover read-out (batch 11.2, ratesplot.hover), on by default with a
@@ -2961,7 +2973,7 @@ def config_from_choices(payloads: Mapping[str, str], flags: Mapping[str, bool]) 
     # changes nothing.
     idle = idle_options(
         values["include_debt"], values["include_gdp"], values["include_interest"],
-        extra_curve=values["price_index"] or values["population"], payments=values["payments"],
+        extra_curve=values["price_index"] or values["population"], listed=values["include_listed"], payments=values["payments"],
         inflation=values["inflation"], fx=values["fx"] or any(values[nation.show_field] for nation in PRICED),
     )
     if values["relative"] and "relative" in idle:
@@ -3037,7 +3049,7 @@ def segments_idle_reason(payloads: Mapping[str, str], flags: Mapping[str, bool])
     """
     config = _comparison(payloads, flags)
     refused = None if config is None else config.compared_segments_refusal
-    return None if refused is None else f"no segments are fitted to {refused}, and no nation's chart draws debt, GDP, interest or the balance of payments"
+    return None if refused is None else f"no segments are fitted to {refused}, and no nation's chart draws debt, GDP, interest, the listed companies' value or the balance of payments"
 
 
 def comparison_takes(payloads: Mapping[str, str], flags: Mapping[str, bool]) -> frozenset[str]:
@@ -3060,7 +3072,7 @@ def comparison_takes(payloads: Mapping[str, str], flags: Mapping[str, bool]) -> 
 
 
 def idle_options(
-    debt: bool, gdp: bool, interest: bool, *, extra_curve: bool = False, payments: bool = False, inflation: bool = False,
+    debt: bool, gdp: bool, interest: bool, *, extra_curve: bool = False, listed: bool = False, payments: bool = False, inflation: bool = False,
     fx: bool = False, compared: frozenset[str] = frozenset(),
 ) -> frozenset[str]:
     """Return the options that change nothing on any chart while these right-axis curves are chosen.
@@ -3087,8 +3099,8 @@ def idle_options(
     exchange rates are a market's, not smooth, so Daily values and the
     projections pass them by.
 
-    The balance of payments (``payments``, batch 23) is an amount on the
-    right axis, measured, fitted and projected as debt and interest are: -r
+    The listed companies' value (``listed``, 25.1) and the balance of
+    payments (``payments``, batch 23) are amounts on the right axis, measured, fitted and projected as debt and interest are: -r
     divides it by GDP, so -r is not idle while it is drawn, nor is any of
     the others; the levels of government still need debt or interest.
 
@@ -3101,33 +3113,33 @@ def idle_options(
     idle with none of the nations' curves.
     """
     return frozenset(idle_option_reasons(
-        debt, gdp, interest, extra_curve=extra_curve, payments=payments, inflation=inflation, fx=fx, compared=compared))
+        debt, gdp, interest, extra_curve=extra_curve, listed=listed, payments=payments, inflation=inflation, fx=fx, compared=compared))
 
 
 def idle_option_reasons(
-    debt: bool, gdp: bool, interest: bool, *, extra_curve: bool = False, payments: bool = False, inflation: bool = False,
+    debt: bool, gdp: bool, interest: bool, *, extra_curve: bool = False, listed: bool = False, payments: bool = False, inflation: bool = False,
     fx: bool = False, compared: frozenset[str] = frozenset(),
 ) -> dict[str, str]:
     """Return ``idle_options``' names, each with why it is idle, a clause to follow "Greyed because" (batch 29.1)."""
     reasons: dict[str, str] = {}
-    if not (debt or gdp or interest or payments or extra_curve or inflation):
+    if not (debt or gdp or interest or listed or payments or extra_curve or inflation):
         reasons["daily"] = (
-            "it acts on the series that change steadily (debt, GDP, interest, the balance of payments, inflation, "
+            "it acts on the series filled in between their figures (debt, GDP, interest, the listed companies' value, the balance of payments, inflation, "
             "the price index and the population), and none is ticked"
         )
         reasons["projections"] = (
-            "it carries on the series that change steadily (debt, GDP, interest, the balance of payments, inflation, "
+            "it carries on past their last figures the same series (debt, GDP, interest, the listed companies' value, the balance of payments, inflation, "
             "the price index and the population), and none is ticked"
         )
     if not (debt or interest):
         reasons |= dict.fromkeys(("debt-parts", "interest-parts", "own-revenue"), "it acts on debt and interest, and neither is ticked")
-        if not payments:
-            reasons["relative"] = "it acts on debt, interest and the balance of payments, and none is ticked"
-    if not (debt or gdp or interest or payments):
+        if not (listed or payments):
+            reasons["relative"] = "it acts on debt, interest, the listed companies' value and the balance of payments, and none is ticked"
+    if not (debt or gdp or interest or listed or payments):
         amounts = ("per-capita", "constant", "top", "bottom")
         reasons |= dict.fromkeys(
             amounts if extra_curve or fx else (*amounts, "regression", "regression-tolerance"),
-            "it acts on the right axis's curves, and none of debt, GDP, interest and the balance of payments is ticked",
+            "it acts on the right axis's curves, and none of debt, GDP, interest, the listed companies' value and the balance of payments is ticked",
         )
     return {name: why for name, why in reasons.items() if name not in compared}
 
@@ -3511,7 +3523,7 @@ def command_line_tokens(payloads: Mapping[str, str], flags: Mapping[str, bool]) 
     tokens: list[str] = []
     idle = idle_options(
         flags.get("debt", True), flags.get("gdp", True), flags.get("interest", True),
-        extra_curve=flags.get("cpi", False) or flags.get("population", False), payments=flags.get("payments", False),
+        extra_curve=flags.get("cpi", False) or flags.get("population", False), listed=flags.get("listed", False), payments=flags.get("payments", False),
         inflation=flags.get("inflation", False), fx=rates_drawn(flags), compared=comparison_takes(payloads, flags),
     )
     idle_keys = idle_margins(payloads, flags) | idle_aggregates(payloads, flags)
@@ -3707,7 +3719,7 @@ def compare_unit_idle_reasons(payloads: Mapping[str, str], flags: Mapping[str, b
     if compare_kind(measure) not in ("amount", "balance"):
         return dict.fromkeys(
             COMPARE_UNITS,
-            "it acts on the amounts compared (debt, GDP, interest and the balances of payments), and the measure compared is not one",
+            "it acts on the amounts compared (debt, GDP, interest, the listed companies' value and the balances of payments), and the measure compared is not one",
         )
     greyed = {}
     if measure == "gdp":

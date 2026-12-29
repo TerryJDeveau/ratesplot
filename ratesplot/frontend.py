@@ -64,7 +64,9 @@ from .config import (
     MAX_CANVAS_PX,
     MIN_CANVAS_PX,
     MIN_WINDOW_DAYS,
+    LISTED_NONE,
     PRICED,
+    PRICED_KEYS,
     PRIVATE_INDEXES,
     NATIONS,
     LESS_LATER_ROW,
@@ -75,6 +77,7 @@ from .config import (
     TRUE_NATIONS,
     PlotConfig,
     default_start,
+    nation_by_key,
 )
 from .settings import SETTINGS_TOPIC, format_settings, help_list, settings_in
 from .export import marked_amounts_currency, marked_dates_only
@@ -972,7 +975,7 @@ def idle_control_reasons(flags: Mapping[str, bool], payloads: Mapping[str, str] 
     """
     reasons = idle_option_reasons(
         flags.get("debt", True), flags.get("gdp", True), flags.get("interest", True),
-        extra_curve=flags.get("cpi", False) or flags.get("population", False), payments=flags.get("payments", False),
+        extra_curve=flags.get("cpi", False) or flags.get("population", False), listed=flags.get("listed", False), payments=flags.get("payments", False),
         inflation=flags.get("inflation", False), fx=rates_drawn(flags), compared=comparison_takes(payloads or {}, flags),
     )
     # The segments' two in the comparison's words where it is drawn and has no curve they fit (54.50).
@@ -994,7 +997,13 @@ def idle_control_reasons(flags: Mapping[str, bool], payloads: Mapping[str, str] 
         reasons["gdp"] = "under % of GDP, GDP is the divisor and is not drawn"
     if flags.get("own-revenue", False) and "own-revenue" not in reasons:
         reasons["gdp"] = "under % of own revenue, GDP is no government's and is not drawn"
+        reasons["listed"] = "under % of own revenue, the value of a nation's companies is no government's and is not drawn"
         reasons |= dict.fromkeys(("payments", "payments-items"), "under % of own revenue, the balance of payments is no government's and is not drawn")
+    # The listed companies' value (25.1), where every nation ticked is one without it.
+    ticked_nations = [key for box, key in nation_boxes().items() if flags.get(box, False) and key not in PRICED_KEYS]
+    if ticked_nations and set(ticked_nations) <= set(LISTED_NONE):
+        named = nation_by_key(ticked_nations[0]).name
+        reasons.setdefault("listed", f"no source that a program may read publishes the value of {named}'s listed companies, and {named} is the only nation ticked")
     # "Also treat as currency" (56.1): where no commodity's curve is there to add or to leave out. The commodities' own boxes are never
     # greyed, as the nations' are not; from 54.14 to 10.32 gold's and silver's waited on the exchange rates.
     if (why := as_currency_idle_reason(payloads or {}, flags)) is not None:
@@ -1047,7 +1056,7 @@ def idle_choice_reasons(payloads: Mapping[str, str], flags: Mapping[str, bool]) 
 GREYABLE_OPTIONS = (
     frozenset(idle_option_reasons(False, False, False))
     | {"gdp", "aggregate", "yields", "min", "max", "current", "master", "cpi-adjustment", "base", "base-nation", "base-total",
-       "end-rates", "treat-as-currency", "payments", "payments-items"}  # the last two under % of own revenue (batch 58.1)
+       "end-rates", "treat-as-currency", "listed", "payments", "payments-items"}  # the last three under % of own revenue (batch 58.1, 25.1)
     | AUTO_REFRESH_OPTIONS
     | set(COMPARE_UNITS)  # the comparison's own measure of amounts (batch 51.2)
 )

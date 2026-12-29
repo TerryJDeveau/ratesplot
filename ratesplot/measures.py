@@ -18,6 +18,7 @@ import pandas as pd
 from .config import (
     COMPONENT_LETTERS,
     DATE_COLUMN,
+    LISTED_COLUMN,
     PAYMENTS_COLUMNS,
     CountryMetadata,
     PlotConfig,
@@ -269,16 +270,16 @@ def _rows_on(macro: pd.DataFrame, columns: list[str], dates: pd.DatetimeIndex, c
 
 
 def _debt_and_interest_columns(macro: pd.DataFrame, metadata: CountryMetadata) -> list[str]:
-    """The amounts other than GDP present in ``macro``: the aggregates, federal debt alone, net debt, debt at market value, a nation's second debt, central government's interest alone, each level, and the balance of payments' pair (batch 23)."""
+    """The amounts other than GDP present in ``macro``: the aggregates, federal debt alone, net debt, debt at market value, a nation's second debt, central government's interest alone, each level, the listed companies' value (25.1), and the balance of payments' pair (batch 23)."""
     candidates = [metadata.debt_column, metadata.federal_debt_column, metadata.net_debt_column, metadata.market_debt_column,
                   metadata.second_debt_column, metadata.interest_column, metadata.central_interest_column] + [
         component_column(kind, letter) for kind in ("debt", "interest") for letter in COMPONENT_LETTERS
-    ] + list(PAYMENTS_COLUMNS)
+    ] + [LISTED_COLUMN, *PAYMENTS_COLUMNS]
     return [column for column in candidates if column is not None and column in macro.columns]
 
 
 def as_percent_of_gdp(macro: pd.DataFrame, metadata: CountryMetadata) -> pd.DataFrame:
-    """Divide debt, interest and the balance of payments by TTM GDP, in percent (see ``ratio_at_observations``).
+    """Divide debt, interest, the listed companies' value and the balance of payments by TTM GDP, in percent (see ``ratio_at_observations``).
 
     Where GDP is missing (in Canada, before 1926, so the federal-only debt
     from 1867 shows only from 1926) the ratio is missing too. The GDP column

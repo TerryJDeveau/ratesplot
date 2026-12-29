@@ -161,6 +161,7 @@ from .config import (
     COMPARED_FX_MIN_PAD_DECADES,
     COMPARE_COLOURS,
     COMPARE_IN_PART,
+    LISTED_COLUMN,
     COMPARE_DEFAULT_CURRENCY,
     COMPARE_KEY,
     COMPARE_MORTGAGE_TERMS,
@@ -329,7 +330,7 @@ CHARTS: tuple[Country | CompareChart, ...] = (*COUNTRIES, *PRIVATE_COUNTRIES, CH
 # Every curve of the nations' charts, off: the comparison chart turns one on (``solo_config``).
 _EVERY_CURVE_OFF = dict(
     include_yield=False, policy_rates=False, inflation=False, mortgages=False, spreads=False,
-    include_debt=False, include_gdp=False, include_interest=False, payments=False, price_index=False,
+    include_debt=False, include_gdp=False, include_interest=False, include_listed=False, payments=False, price_index=False,
     population=False, fx=False, fx_adjusted=False,
 )
 # Every curve solid on this chart, where each is one measure and its colour says
@@ -836,7 +837,7 @@ def draw_compare(ax_yield: Axes, config: PlotConfig) -> None:
         ))
     if any(curve.projection_drawn for curve in drawn):
         width = max(style["linewidth"] for style in MACRO_PLOT_STYLES.values()) * measured.line_scale
-        words = projection_label(frozenset(), level=any(curve.held_level for curve in drawn))
+        words = projection_label({LISTED_COLUMN} if measure == "listed" else frozenset(), level=any(curve.held_level for curve in drawn), alone=measure == "listed")
         handles.append(Line2D([], [], color=PROJECTION_KEY_COLOR, linewidth=width, alpha=measured.setting("projection-strength"), label=words))
     if rate_labels:
         handles.append(regression_legend_entry(measured, rate_labels))
@@ -934,10 +935,10 @@ def _draw_rate(ax: Axes, rates: list, own: PlotConfig, nation: Nation) -> _Drawn
 def _draw_amount(
     ax: Axes, macro: pd.DataFrame, own: PlotConfig, nation: Nation, metadata: CountryMetadata, currency: str | None
 ) -> _Drawn | None:
-    """Debt (at face or at market value), GDP or interest, by ``plotting.add_macro_line``, as the nation's chart draws it but solid (``_SOLID``): Canada's and Mexico's federal debt alone before its aggregate dotted, and South Korea's central government's interest and China's general budgets' before their general government's, the projection faint."""
+    """Debt (at face or at market value), GDP, interest or the listed companies' value, by ``plotting.add_macro_line``, as the nation's chart draws it but solid (``_SOLID``): Canada's and Mexico's federal debt alone before its aggregate dotted, and South Korea's central government's interest and China's general budgets' before their general government's, the projection faint."""
     measure = own.compare_measure
     # At market value (54.55): the box's line, or South Korea's one debt, which is at market value.
-    keys = {"debt": ("debt", "federal_debt"), "market": ("debt", "market_debt"), "gdp": ("gdp",), "interest": ("interest", "central_interest")}[measure]
+    keys = {"debt": ("debt", "federal_debt"), "market": ("debt", "market_debt"), "gdp": ("gdp",), "interest": ("interest", "central_interest"), "listed": ("listed",)}[measure]
     macro_format = format_percent if own.in_percent else partial(format_currency, prefix=CURRENCY_SYMBOLS[currency])
     projected = projections_drawn(macro)
     in_range = filter_to_date_range(macro, DATE_COLUMN, own)
