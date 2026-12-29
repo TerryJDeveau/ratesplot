@@ -110,7 +110,7 @@ from regress_charts import CASES, PINNED_END, install_disk_cache  # noqa: E402
 import ratesplot  # noqa: E402
 from ratesplot import cli, export, frontend, gui, hover, http, monitors, options, tab_rows, wait  # noqa: E402
 from ratesplot.axes import format_population, format_yield  # noqa: E402
-from ratesplot.config import COMPARE_KEY, FX_COLOURS, NATIONS, TRUE_NATIONS, WEB_PAGE_ADDRESS  # noqa: E402
+from ratesplot.config import COMPARE_KEY, EQUITIES, EQUITY_KEYS, FX_COLOURS, NATIONS, TRUE_NATIONS, WEB_PAGE_ADDRESS  # noqa: E402
 from ratesplot.console import this_thread_output_to  # noqa: E402
 from ratesplot.compare import CHARTS, build_chart  # noqa: E402
 from ratesplot.plotting import mark_quote_time, resolve_start  # noqa: E402
@@ -3152,7 +3152,9 @@ def check_batch30(check: Check) -> None:
             "xau": "Use Gold as the master currency", "xag": "Use Silver as the master currency",
             "xpt": "Use Platinum as the master currency", "xpd": "Use Palladium as the master currency",
             "wti": "Use WTI crude oil as the master currency", "brt": "Use Brent crude oil as the master currency", "gsl": "Use NYH gasoline as the master currency", "dsl": "Use NYH diesel as the master currency", "hhg": "Use Henry Hub NG as the master currency",
-            "cpr": "Use Copper as the master currency", "wht": "Use Wheat as the master currency", "ric": "Use Rice as the master currency", "soy": "Use Soybeans as the master currency", "maz": "Use Maize as the master currency", "eug": "Use Europe NG as the master currency", "lng": "Use Japan LNG as the master currency"}, labels)
+            "cpr": "Use Copper as the master currency", "wht": "Use Wheat as the master currency", "ric": "Use Rice as the master currency", "soy": "Use Soybeans as the master currency", "maz": "Use Maize as the master currency", "eug": "Use Europe NG as the master currency", "lng": "Use Japan LNG as the master currency",
+            # A share index's tab has the box of the currency it is quoted in (batch 57, call 30).
+            **{nation.key: f"Use {nation.currency} as the master currency" for nation in EQUITIES}}, labels)
 
         def title_row(nation) -> list[str]:
             """The panel's title (its labelwidget): each widget's text, left to right, and whether the box and ⓘ are its own."""
@@ -3174,7 +3176,9 @@ def check_batch30(check: Check) -> None:
                               "pt": (False, False), "it": (False, False), "es": (False, False),
                               "nl": (False, False), "jp": (False, False), "au": (False, False), "fi": (False, False),
                               "ie": (False, False), "dk": (False, False), "no": (False, False), "kr": (False, False), "in": (False, False), "cn": (False, False), "mx": (False, False), "za": (False, False), "br": (False, False), "ch": (False, False), "se": (False, False), "nz": (False, False), "is": (False, False), "pl": (False, False), "cz": (False, False), "hu": (False, False), "ro": (False, False), "eu": (False, False),
-                              "xau": (False, False), "xag": (False, False), **dict.fromkeys(("xpt", "xpd", "wti", "brt", "gsl", "dsl", "hhg", "cpr", "wht", "ric", "soy", "maz", "eug", "lng"), (False, False))}, ticks())
+                              "xau": (False, False), "xag": (False, False), **dict.fromkeys(("xpt", "xpd", "wti", "brt", "gsl", "dsl", "hhg", "cpr", "wht", "ric", "soy", "maz", "eug", "lng"), (False, False)),
+                              # The U.S. index's box shows the one text too, as the euro nations' share EUR (batch 57, call 30).
+                              **dict.fromkeys(EQUITY_KEYS, (False, False)), "equs": (True, False)}, ticks())
         figure = app.figures["cdn"][0]
         check("the Canadian chart drawn in U.S. dollars, the rate on its axis", figure.axes[1].get_ylabel().startswith("Nominal USD (at ")
               and any(label.get_text().startswith("US$") for label in figure.axes[1].get_yticklabels()), figure.axes[1].get_ylabel())
@@ -3973,11 +3977,11 @@ def check_batch512(check: Check) -> None:
             editor = app.choice_editors["compare-measure"]
             heads = [head.winfo_children()[0].cget("text") for head in editor.headings]
             # Batch 54.5: the yields less target and less later inflation, two groups after the real yields; (b) the
-            # spreads after them.
-            check("its list in eight groups, each heading over a grid of its own",
+            # spreads after them. The share prices, 57.
+            check("its list in nine groups, each heading over a grid of its own",
                   heads == ["Bond yields", "Real bond yields (inflation-linked)", "Bond yields less inflation target",
-                            "Bond yields less later inflation", "Bond yield spreads", "Other measures", "Exchange rates", "Balance of payments"]
-                  and len(editor.flows) == 8 and len({str(flow.frame) for flow in editor.flows}) == 8, heads)
+                            "Bond yields less later inflation", "Bond yield spreads", "Other measures", "Exchange rates", "Share prices", "Balance of payments"]
+                  and len(editor.flows) == 9 and len({str(flow.frame) for flow in editor.flows}) == 9, heads)
             terms = [widget.cget("text") for widget in editor.flows[0].frame.winfo_children()]
             check("the terms in their order", terms == ["1m", "3m", "6m", "1y", "2y", "3y", "5y", "7y", "10y", "20y", "30y"], terms)
             wide = [flow.columns for flow in editor.flows]
@@ -3992,8 +3996,9 @@ def check_batch512(check: Check) -> None:
             check("narrower, fewer to a row: the other measures one to a row where “TTM interest paid…” alone fits",
                   narrow[0] < wide[0] and narrow[5] == 1 and all(flow.width_for(flow.columns) <= longest.winfo_reqwidth() + 20 for flow in editor.flows), narrow)
             editor.fit(10_000)
-            # The exchange rates a group of their own since 54.54; 54.5 (b), the spreads (twelve with Spain's 5y-3y, decision 227, and Mexico's 10y-1y).
-            check("wider, every group's boxes in one row", [flow.columns for flow in editor.flows] == [11, 5, 5, 5, 12, 11, 2, 2],
+            # The exchange rates a group of their own since 54.54; 54.5 (b), the spreads (twelve with Spain's 5y-3y, decision 227, and Mexico's 10y-1y);
+            # the share prices, as quoted and adjusted (57).
+            check("wider, every group's boxes in one row", [flow.columns for flow in editor.flows] == [11, 5, 5, 5, 12, 11, 2, 2, 2],
                   [flow.columns for flow in editor.flows])
             ones = {key: flow.width_for(1) + gui._block_overhead(flow.frame) for key, flow in app.flows}
             check("its block's least width, its groups one to a row, sets no width of the column's: another block needs more",
@@ -5019,7 +5024,7 @@ def check_batch5437(check: Check) -> None:
 
         editors = {key.split(":")[0]: editor for key, editor in app.choice_editors.items() if key.endswith(":aggregate")}
         check("a list for every nation but South Korea, India, New Zealand, Iceland, Romania and the European Union (54.55)",
-              sorted(editors) == sorted(nation.key for nation in NATIONS if not nation.commodity and nation.key not in ("kr", "in", "nz", "is", "ro", "eu")), sorted(editors))
+              sorted(editors) == sorted(nation.key for nation in TRUE_NATIONS if nation.key not in ("kr", "in", "nz", "is", "ro", "eu")), sorted(editors))
         captions = {key: [str(widget.cget("text")) for widget in editors[key].widgets if widget.winfo_class() == "TCheckbutton"] for key in ("jp", "au")}
         check("two boxes, Face value ticked, Market value not", set(map(tuple, captions.values())) == {("Face value", "Market value")}
               and all([editors[key].boxes[item].get() for item in ("gross", "market")] == [True, False] for key in captions), captions)
