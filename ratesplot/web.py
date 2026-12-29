@@ -1843,11 +1843,22 @@ def _gui_options(kind_is_value: bool) -> list[Option]:
     return [option for option in OPTIONS if option.in_gui and (option.kind is Kind.VALUE) == kind_is_value]
 
 
-def _value_keys() -> list[tuple[str, Option, Nation | None]]:
-    """Every value control: ``(choice key, option, nation)``; a nation's own (``NATION_OPTIONS``) once for each nation."""
+@functools.cache
+def _value_keys() -> tuple[tuple[str, Option, Nation | None], ...]:
+    """Every value control: ``(choice key, option, nation)``; a nation's own (``NATION_OPTIONS``) once for each nation.
+
+    Worked out once: it is the same for every visitor, and was made afresh some 13,500 times for each click until 12.1.
+    """
     shared = [(option.name, option, None) for option in _gui_options(True) if option not in NATION_OPTIONS]
     own = [(nation_choice(nation, option), option, nation) for nation in NATIONS for option in NATION_OPTIONS]
-    return shared + own
+    return tuple(shared + own)
+
+
+@functools.cache
+def _values_offered(key: str) -> tuple[str, ...]:
+    """The values the list control ``key`` offers every visitor: a nation's own, those its chart can draw. Worked out once, as ``_value_keys``."""
+    _key, option, nation = next(entry for entry in _value_keys() if entry[0] == key)
+    return tuple(value for _caption, boxes in choice_rows(option, "", nation) for value, _box in boxes)
 
 
 def _choices_from_line(text: str) -> tuple[Choices | None, list[str]]:
@@ -2139,10 +2150,8 @@ def _set_lock(lock: bool) -> None:
 
 
 def _choice_values_offered(key: str) -> list[str]:
-    """Every value a list control has a box for now: those offered, then any others given (``_CHOICE_OTHERS``)."""
-    _key, option, nation = next(entry for entry in _value_keys() if entry[0] == key)
-    offered = [value for _caption, boxes in choice_rows(option, "", nation) for value, _box in boxes]
-    return offered + st.session_state.get(_CHOICE_OTHERS + key, [])
+    """Every value a list control has a box for now: those offered (``_values_offered``), then any others given (``_CHOICE_OTHERS``)."""
+    return [*_values_offered(key), *st.session_state.get(_CHOICE_OTHERS + key, [])]
 
 
 def _choice_changed(key: str, value: str) -> None:

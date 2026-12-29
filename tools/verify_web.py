@@ -617,6 +617,27 @@ def check_bad_addresses(check: Check) -> None:
     check("-r -p reported", bool(both.warning), [w.value for w in both.warning])
 
 
+def check_page_work(check: Check) -> None:
+    """12.1: a click lays the page out without working out every nation's lists again and again: in 12.0 some 13,500 times, and with each nation more."""
+    at = new_page("--na:ca,us -s:2015 --e:2026-09-01")
+    real, asked = web.choice_rows, []
+
+    def counted(option, *args, **named):
+        asked.append(option.name)
+        return real(option, *args, **named)
+
+    web.choice_rows = counted
+    try:
+        at.run()
+    finally:
+        web.choice_rows = real
+    check("laid out again: the lists on the page worked out, not every nation's at every control", not at.exception and 0 < len(asked) < 200, len(asked))
+    keys = {key for key, option, _nation in web._value_keys() if option.editor == "choices"}
+    check("what is kept is what the tables say, list by list", all(
+        list(web._values_offered(key)) == [value for _caption, boxes in real(option, "", nation) for value, _box in boxes]
+        for key, option, nation in web._value_keys() if key in keys) and len(keys) > 300, len(keys))
+
+
 def check_view_buttons(check: Check) -> None:
     """Back, Unzoom and the date buttons, on a pinned window; Reset undone by Back; Later off at today."""
     view = new_page("-c -s:2001 --e:2019")
@@ -4735,7 +4756,7 @@ def check_settings(check: Check) -> None:
 
 
 PAGE_CHECKS = (
-    check_address_and_rules, check_bad_addresses, check_view_buttons, check_calendars, check_size_boxes, check_choice_boxes,
+    check_address_and_rules, check_page_work, check_bad_addresses, check_view_buttons, check_calendars, check_size_boxes, check_choice_boxes,
     check_nation_sections, check_uk, check_de, check_fr, check_es, check_none_lists, check_greyed, check_wrong_fields, check_layout,
     check_batch15, check_batch9, check_batch94, check_batch17, check_batch91, check_batch95, check_batch104, check_batch105,
     check_batch18, check_batch11, check_batch54_tab, check_batch112, check_batch113, check_batch117, check_batch247, check_batch246, check_batch55_3,
