@@ -16,7 +16,10 @@ counting, which a nation's file never mixes:
     Ireland's quarters to 2012 are estimates, 0.83 to 1.37 times its own
     years', so its years stand to then. ⚠ Romania's quarters before 2007 and
     Poland's years before 1998 are broken (moves of up to 19 times that no
-    share price shows) and are left out. ⚠ Mexico's value is 1.29 to 1.45 times
+    share price shows) and are left out. ⚠ Czechia's first quarter, 2004-03, repeats
+    the figure of the year's end before it, while its share prices rose by a
+    quarter, and is left out; its quarters begin about a fifth lower against
+    share prices than its years end. ⚠ Mexico's value is 1.29 to 1.45 times
     that of the companies on its exchange in every year since 2009; of the 4.5
     trillion pesos between them at the end of 2025, 1.8 are the shares of
     listed trusts and holding companies, and the rest is not explained.
@@ -35,7 +38,9 @@ counting, which a nation's file never mixes:
   from each currency at the year's last rate, and is turned back here at the last
   daily rate of the year. ⚠ India's 2018 and 2025 add its two exchanges, on
   both of which most companies are (1.99 times the BSE's own figure, where the
-  years between are 0.99), and are left out. ⚠ Australia's years before 1989
+  years between are 0.99), and are left out; a new year of any of the eight
+  that parts as far from its share prices stops its bake (``doubted_year``). New
+  Zealand's has no 2010 and 2011. ⚠ Australia's years before 1989
   and South Africa's before 1981 jump as no share price does (a third to twice)
   and are left out.
 
@@ -53,6 +58,7 @@ import pandas as pd
 from .baked import read_series
 from .config import DATE_COLUMN, MILLION, OECD_BALANCE_SHEET_URLS, WORLD_BANK_INDICATOR_URL
 from .de_data import EUROSTAT_DATASET_URL, parse_jsonstat
+from .equities import share_index
 from .frames import at_quarter_end
 from .fx import FX_BRL_PER_USD, FX_CHF_PER_USD, FX_CNY_PER_USD, FX_INR_PER_USD, FX_KRW_PER_USD, FX_USD_PER_AUD, FX_USD_PER_NZD, FX_ZAR_PER_USD
 from .http import de_get, fetch_fred_csv, oecd_get, qpsd_get
@@ -70,7 +76,7 @@ OECD_NATIONS_READ = {
 # consolidation, liability, stock, instrument, maturity, unit, currency, valuation, price base, transformation, table, debt breakdown.
 _OECD_KEY = "{frequency}.N.{nations}.W.S1.S1.N.L.LE.F511._Z.XDC._T.S.V.N.T0720._Z"
 # The first quarter read of a nation whose earlier ones are estimates or broken (above), and its first year.
-OECD_QUARTERS_FROM = {"ie": pd.Timestamp("2013-03-31"), "ro": pd.Timestamp("2007-03-31")}
+OECD_QUARTERS_FROM = {"ie": pd.Timestamp("2013-03-31"), "ro": pd.Timestamp("2007-03-31"), "cz": pd.Timestamp("2004-06-30")}
 OECD_YEARS_FROM = {"pl": pd.Timestamp("1998-12-31"), "ro": pd.Timestamp("2007-12-31")}
 # The Federal Reserve's levels in millions of dollars, through FRED: publicly traded equity, and the funds' shares in it.
 US_TRADED = "BOGZ1LM883164115Q"
@@ -88,6 +94,9 @@ WORLD_BANK_NATIONS_READ = {
 }
 WORLD_BANK_FROM = {"au": 1989, "za": 1981}
 WORLD_BANK_YEARS_LEFT_OUT = {"in": (2018, 2025)}
+# A new year whose value has moved this many times as far as the nation's share prices, either way, is not baked until it has been looked at: India's
+# doubled years stand at about twice (its 2025 at 2.06), and the largest true move of the eight nations' years at 1.45 but for China's of 2007 (1.66).
+_DOUBTED_MOVE = 1.6
 
 
 # ---------------------------------------------------------------------------
@@ -188,6 +197,27 @@ def _from_world_bank(key: str) -> pd.Series:
     dollars = dollars.loc[dollars.index >= WORLD_BANK_FROM.get(key, dollars.index[0])].drop(list(WORLD_BANK_YEARS_LEFT_OUT.get(key, ())), errors="ignore")
     own = (dollars * _year_ends_per_usd(rate, inverted)).dropna()
     return own.set_axis(pd.DatetimeIndex([pd.Timestamp(year, 12, 31) for year in own.index], name=DATE_COLUMN))
+
+
+def doubted_year(key: str, values: pd.Series, held: pd.Series | None) -> str:
+    """Why a year of ``values`` later than the last of ``held``, the file as it stands, should be looked at before it is drawn (``_DOUBTED_MOVE``), or "": for the nations read from the World Bank, whose India has twice come with both its exchanges added.
+
+    The daily job then keeps the file and is marked failed, day after day, until the year is
+    either left out by name (``WORLD_BANK_YEARS_LEFT_OUT``) or found true.
+    """
+    if key not in WORLD_BANK_NATIONS_READ or held is None:
+        return ""
+    prices = share_index(key)
+    prices = prices.loc[prices.index.month == 12]
+    prices = prices.set_axis(prices.index.year)
+    for when in values.index[values.index > held.index[-1]]:
+        before = values.index[values.index < when][-1]
+        if not {when.year, before.year} <= set(prices.index):
+            return f"its share prices of December {when.year} are not known yet, to hold its new figure against"
+        move = (values[when] / values[before]) / (prices[when.year] / prices[before.year])
+        if not 1.0 / _DOUBTED_MOVE < move < _DOUBTED_MOVE:
+            return f"its figure for {when.year} has moved {move:.2f} times as far as its share prices since {before.year}: both of a nation's exchanges added, or another fault? To be looked at before it is drawn"
+    return ""
 
 
 # ---------------------------------------------------------------------------

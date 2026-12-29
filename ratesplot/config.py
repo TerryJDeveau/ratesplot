@@ -3117,7 +3117,7 @@ PROJECTION_LABEL_PREFIX = "≈"
 def projection_label(steered: set[str] | frozenset[str], level: bool = False, beside_market: bool = False, alone: bool = False) -> str:
     """The grey legend entry's words for a chart whose drawn curves ``steered`` are steered (``latest.STEERED_ATTR``): debt by market debt, the balance of payments' pair by trade (batch 43.3), the listed companies' value by share prices (25.1; ``alone``, nothing else being projected), or none. ``level``: a drawn debt is held level (``latest.LEVEL_ATTR``, 54.25)."""
     listed = LISTED_COLUMN in steered
-    if listed and alone:
+    if set(steered) == {LISTED_COLUMN} and alone:
         return f"Projected; {PROJECTION_LISTED}"
     trade = set(steered) & set(PAYMENTS_COLUMNS)
     debt = set(steered) - trade - {LISTED_COLUMN}

@@ -315,8 +315,14 @@ def align_macro(
         # dates unsorted (a series' dates missing from the first come after it).
         last = macro[column].dropna().index.max()
         if not pd.isna(last):
-            held_for = pd.Timedelta(0) if macro_column_kind(column).priced else MACRO_CARRY_LIMIT
-            aligned.loc[aligned.index > last + held_for, column] = float("nan")
+            priced = macro_column_kind(column).priced
+            aligned.loc[aligned.index > last + (pd.Timedelta(0) if priced else MACRO_CARRY_LIMIT), column] = float("nan")
+            if priced and not config.daily:
+                # In steps, a yearly value is held for its year; a year with no figure (India's 2018, New Zealand's 2010 and 2011) is blank.
+                known = macro[column].dropna().sort_index().index
+                for figure, following in zip(known, known[1:]):
+                    if following > (over := figure + pd.DateOffset(years=1)):
+                        aligned.loc[(aligned.index >= over) & (aligned.index < following), column] = float("nan")
     result = normalize_date_column(aligned.rename_axis(DATE_COLUMN).reset_index())
     result.attrs[REPEATS_ATTR] = repeated
     return result

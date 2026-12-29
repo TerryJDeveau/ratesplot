@@ -276,6 +276,7 @@ from .hover import remark as remark_reading
 from .land import population_density
 from .market_value import BIS_FACE_AND_MARKET, gap_ahead, market_over_face
 from .latest import LEVEL_ATTR, PROJECTION_ATTR, QUOTE_TIME_ATTR, projections_drawn
+from .listed import listed_value
 from .legend import finish_legend_and_title
 from .measures import PRICE_BASE_ATTR
 from .rates import cut_to
@@ -663,7 +664,7 @@ def draw_compare(ax_yield: Axes, config: PlotConfig) -> None:
         elif kind == "rate":
             curve = _draw_rate(ax_yield, rates, own, nation)
         elif kind == "amount":
-            curve = _draw_amount(macro_axis, macro, own, nation, country.metadata, nation.currency if per_date else currency)
+            curve = _draw_amount(macro_axis, macro, own, nation, country.metadata, nation.currency if per_date else currency, rests_on)
             if price_base is None:  # --constant: the month the amounts are in, the same for every nation
                 price_base = macro.attrs.get(PRICE_BASE_ATTR)
         elif kind == "gap":
@@ -717,6 +718,9 @@ def draw_compare(ax_yield: Axes, config: PlotConfig) -> None:
     if kind == "gap":
         with chart_ending(solo.end):
             gap_ahead([*([base_key] if base_key is not None else []), *(country.key for country in ticked)])
+    rests_on: pd.Timestamp | None = None
+    if measure == "listed" and (base_key is not None or shares):
+        rests_on = _rests_on([base_key] if base_key is not None else [country.key for country in ticked], config, "the differences from the base end" if base_key is not None else "the shares end")
     prepare_side_by_side([country for country in COUNTRIES if country.key == base_key] + ticked)
     if base_key is not None:
         base_country = next(country for country in COUNTRIES if country.key == base_key)
@@ -933,7 +937,7 @@ def _draw_rate(ax: Axes, rates: list, own: PlotConfig, nation: Nation) -> _Drawn
 
 
 def _draw_amount(
-    ax: Axes, macro: pd.DataFrame, own: PlotConfig, nation: Nation, metadata: CountryMetadata, currency: str | None
+    ax: Axes, macro: pd.DataFrame, own: PlotConfig, nation: Nation, metadata: CountryMetadata, currency: str | None, rests_on: pd.Timestamp | None = None
 ) -> _Drawn | None:
     """Debt (at face or at market value), GDP, interest or the listed companies' value, by ``plotting.add_macro_line``, as the nation's chart draws it but solid (``_SOLID``): Canada's and Mexico's federal debt alone before its aggregate dotted, and South Korea's central government's interest and China's general budgets' before their general government's, the projection faint."""
     measure = own.compare_measure
@@ -941,6 +945,8 @@ def _draw_amount(
     keys = {"debt": ("debt", "federal_debt"), "market": ("debt", "market_debt"), "gdp": ("gdp",), "interest": ("interest", "central_interest"), "listed": ("listed",)}[measure]
     macro_format = format_percent if own.in_percent else partial(format_currency, prefix=CURRENCY_SYMBOLS[currency])
     projected = projections_drawn(macro)
+    if rests_on is not None:  # what it is drawn against is worked out from this date on (``_rests_on``), and so is it
+        projected = {column: min(start, rests_on) for column, start in projected.items()}
     in_range = filter_to_date_range(macro, DATE_COLUMN, own)
     aggregate_debt = metadata.debt_column in macro.columns
     lines: list[tuple[Line2D, str]] = []
@@ -974,6 +980,23 @@ def _draw_amount(
     return _Drawn(nation, [lines[0][0]], end_labels, own, fitted=lines, frame=macro, projected=projected,
                   projection_drawn=any(column in projected for _line, column in lines),
                   held_level=any(column in macro.attrs.get(LEVEL_ATTR, []) for _line, column in lines))
+
+
+def _rests_on(keys: list[str], config: PlotConfig, whose: str) -> pd.Timestamp | None:
+    """The date from which a comparison of the listed companies' value against the nations ``keys`` (the base alone, or every one summed) rests on a value carried on by share prices: the earliest of their last figures; None where none is.
+
+    For this measure alone (25.1): a figure of it may be two years old, India's, where the other amounts' projections run a
+    quarter or two. With an End in the past nothing is carried on, and the curves end there: the log says whose figure ends them.
+    """
+    lasts = {key: values.index[-1] for key in keys if (values := listed_value(key)) is not None}
+    if not lasts:
+        return None
+    first = min(lasts, key=lasts.get)
+    if config.projections and config.quotes_can_reach:
+        return lasts[first]
+    if lasts[first] < config.end:
+        print(f"  Note: {whose} at {lasts[first]:%Y-%m-%d}, {nation_by_key(first).name}'s last figure.")
+    return None
 
 
 def _draw_balance(ax: Axes, macro: pd.DataFrame, own: PlotConfig, nation: Nation, currency: str | None) -> _Drawn | None:

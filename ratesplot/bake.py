@@ -4467,6 +4467,8 @@ def bake_listed_history(folder: Path | None = None, *, accept_withdrawn: bool = 
         values = listed_sources.LISTED_READERS[code][0]()
         if values.empty or not (values > 0).all():
             raise ValueError("no figures, or one that is not above zero")
+        if doubt := listed_sources.doubted_year(code, values, baked.read_series(LISTED_BAKED_SOURCE, code)):
+            raise ValueError(doubt)
         # To the unit: the sources give millions at the finest, and a figure turned from dollars has no more digits than they.
         return values.round(0).rename(code)
 

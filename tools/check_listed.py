@@ -133,10 +133,11 @@ def check_oecd() -> None:
         return type("Answer", (), {"text": text})()
 
     with stood_in(sources, oecd_get=answer):
-        made = {key: sources.LISTED_READERS[key][0]() for key in ("de", "ie", "pl", "ro")}
+        made = {key: sources.LISTED_READERS[key][0]() for key in ("de", "ie", "pl", "ro", "cz")}
     check("the years before the quarters, then the quarters", list(made["de"].index[:11].year) == list(range(1995, 2005)) + [2005] and made["de"].index[10] == pd.Timestamp("2005-03-31"), made["de"].index[:12].strftime("%Y-%m").tolist())
     check("Ireland by the year to 2012, by the quarter from 2013", list(made["ie"].index[-9:].strftime("%Y-%m")) == ["2012-12"] + [f"{y}-{m}" for y in (2013, 2014) for m in ("03", "06", "09", "12")], made["ie"].index[-10:].strftime("%Y-%m").tolist())
     check("Poland's years from 1998", made["pl"].index[0] == pd.Timestamp("1998-12-31"), made["pl"].index[0])
+    check("... its first quarter, a copy of the year's end, left out of Czechia's", pd.Timestamp("2005-03-31") in made["cz"].index and sources.OECD_QUARTERS_FROM["cz"] == pd.Timestamp("2004-06-30"))
     check("Romania's quarters from 2007, no year before them", made["ro"].index[0] == pd.Timestamp("2007-03-31"), made["ro"].index[0])
 
 
@@ -177,6 +178,16 @@ def check_other_sources() -> None:
     check("a year with no figure left out, and this year's December no year's end", pd.Timestamp("2010-12-31") not in made["ch"].index and made["ch"].index[-1].year == min(2026, this_year - 1), made["ch"].index[-1])
     check("India without 2018 and 2025, Australia from 1989, South Africa from 1981", not {2018, 2025} & set(made["in"].index.year) and made["au"].index[0].year == 1989 and made["za"].index[0].year == 1981 and made["ch"].index[0].year == 1980,
           (made["in"].index[-1], made["au"].index[0], made["za"].index[0]))
+    ends = pd.to_datetime(["2024-12-31", "2026-12-31"])
+    prices = pd.Series([100.0, 110.0, 120.0], index=pd.to_datetime(["2024-12-01", "2025-12-01", "2026-12-01"]))
+    held = pd.Series([50.0], index=ends[:1])
+    with stood_in(sources, share_index=lambda _key: prices):
+        found = {name: sources.doubted_year(key, pd.Series(values, index=ends), held) for name, key, values in (
+            ("doubled", "in", [50.0, 125.0]), ("halved", "za", [50.0, 30.0]), ("as its share prices", "in", [50.0, 62.0]), ("no yearly nation", "de", [50.0, 500.0]))}
+    with stood_in(sources, share_index=lambda _key: prices.iloc[:2]):
+        found["share prices not out"] = sources.doubted_year("in", pd.Series([50.0, 62.0], index=ends), held)
+    check("a new year that parts from the share prices stops the bake, as India's doubled ones would; one like them doesn't",
+          "2.08 times as far" in found["doubled"] and found["halved"] and "not known yet" in found["share prices not out"] and not found["as its share prices"] and not found["no yearly nation"], found)
     for name, answer in (("an error's", [{"message": [{"id": "120"}]}]), ("another indicator's", [{"pages": 1}, [{"indicator": {"id": "X"}, "value": 1, "countryiso3code": "CHE", "date": "2000"}]]),
                          ("one of several pages", [{"pages": 2}, [{"indicator": {"id": sources.WORLD_BANK_INDICATOR}, "value": 1, "countryiso3code": "CHE", "date": "2000"}]])):
         ok, why = refused(lambda: sources.parse_world_bank(answer), "the World Bank")
@@ -202,6 +213,15 @@ def check_files() -> dict[str, pd.Series]:
             far[key] = (round(float(now), 3), trillions)
     check("the figures of 2025 as surveyed, within 5 %", not far, far)
     by_year = [key for key in LISTED_BY_LISTING if held[key].index.to_series().diff().dt.days.min() < 360]
+    copies = {key: values.index[values.diff() == 0].strftime("%Y-%m").tolist() for key, values in held.items() if (values.diff() == 0).any()}
+    check("no figure a copy of the one before it", not copies, copies)
+    yearly = {}
+    for key in LISTED_BY_LISTING:
+        own, prices = held[key].set_axis(held[key].index.year), equities.share_index(key).loc[lambda index: index.index.month == 12].pipe(lambda index: index.set_axis(index.index.year))
+        moves = (own / own.shift()) / (prices.reindex(own.index) / prices.reindex(own.index).shift())
+        if beyond := {int(year): round(float(move), 2) for year, move in moves.items() if not np.isnan(move) and not 1 / 1.6 < move < 1.6}:
+            yearly[key] = beyond
+    check("no year of the eight parts from its share prices by 1.6 times, but China's 2007 (its big banks listed)", yearly == {"cn": {2007: yearly.get("cn", {}).get(2007)}}, yearly)
     check("the eight by place of listing by the year alone", not by_year, by_year)
     unlike = {}
     for key, values in held.items():
@@ -242,8 +262,7 @@ def check_carried(held: dict[str, pd.Series]) -> None:
     check("the last figure times the index's move since, each month's average at its middle", np.allclose(values, here, rtol=1e-3) and abs(values[0] / 50.0 - 1) < 0.01, (values[0], values[-1]))
     check("... level after the last month's middle, the log saying to when", len(set(np.round(values[dates.to_numpy() >= np.datetime64("2026-11-17")], 9))) == 1 and "to 2026-11" in words, words)
     for name, known in (("no index", None), ("an index that ends before the figure", index.loc[:"2026-05-01"]), ("one that begins after it", index.loc["2026-08-01":])):
-        values, words = latest._share_price_steered(dates, start, 50.0, known)
-        check(f"{name}: held level, and said", set(values) == {50.0} and "held level" in words, words)
+        check(f"{name}: nothing to carry it on by", latest._share_price_steered(dates, start, 50.0, known) is None)
     kind = SERIES_KINDS["listed"]
     check("its kind: filled in and carried on, but no debt", kind.filled_in and kind.projected and kind.in_steps and not kind.is_debt and macro_column_kind(LISTED_COLUMN) is kind)
     missed = {}
@@ -317,6 +336,31 @@ def check_drawing(held: dict[str, pd.Series]) -> None:
         finally:
             http._cached, http.requests.Session.get = kept
         check(f"{name}: all twenty-nine through their figures, and " + ("on by their share prices" if until_today(tokens) else "ending at the last, or at the End"), not wrong, wrong)
+    http._cached, http.requests.Session.get = no_network, no_network
+    kept_prices = equities.share_index
+    try:
+        steps = {}
+        for key, first in (("in", 2016), ("nz", 2008)):
+            chart = config_of(everything, "--listed", f"-s:{first}", "--no-daily", "--e:2026-06-30")
+            country = next(country for country in plotting.COUNTRIES if country.key == key)
+            macro, _said = said_by(lambda: country.prepare(plotting.chart_config(chart, key))[1])
+            steps[key] = macro.set_index(DATE_COLUMN)[LISTED_COLUMN]
+        listed_prices, listed.share_index = listed.share_index, lambda key: kept_prices(key).loc[:"2026-05-01"]
+        try:
+            chart = config_of("--na:de", "--listed", "-s:2020")
+            country = next(country for country in plotting.COUNTRIES if country.key == "de")
+            ended, said = said_by(lambda: country.prepare(plotting.chart_config(chart, "de"))[1])
+        finally:
+            listed.share_index = listed_prices
+    finally:
+        http._cached, http.requests.Session.get = kept
+    blank = {"in": ("2018-12-31", "2019-12-30", "2019-12-31"), "nz": ("2010-12-31", "2012-12-30", "2012-12-31")}
+    check("in steps, a year with no figure is blank, not the year before's held on",
+          all(steps[key].loc[first:last].isna().all() and steps[key].loc[:first].iloc[-2] > 0 and steps[key][after] == held[key][pd.Timestamp(after)] for key, (first, last, after) in blank.items()))
+    check("an index that stops before the last figure: the value ends there, no projection, and the log says so",
+          ended.set_index(DATE_COLUMN)[LISTED_COLUMN].last_valid_index() == held["de"].index[-1] and LISTED_COLUMN not in latest.projections_drawn(ended) and "no share prices are known after it" in said, said.strip()[-160:])
+    _none, said = said_by(lambda: listed.fetch_listed("in", replace(config_of("--na:in", "--listed", "-s:2026"), end=held["in"].index[-1] + pd.Timedelta(days=930)).for_nation("in")))
+    check("a figure too old to be carried on: not drawn, and said", "too old to be carried on" in said, said.strip())
     late, said = said_by(lambda: listed.fetch_listed("ch", config_of("--na:ch", "--listed", "-s:2026-02", "--e:2026-08-01").for_nation("ch")))
     check("a window after the last figure, nothing carrying it on: not drawn, and said", late is None and "before Start" in said, said.strip())
 
@@ -324,6 +368,9 @@ def check_drawing(held: dict[str, pd.Series]) -> None:
     frame = pd.DataFrame({DATE_COLUMN: when, LISTED_COLUMN: [200.0, 220, 210], GDP_COLUMN: [100.0, 100, 105]})
     share = measures.as_percent_of_gdp(frame, US)[LISTED_COLUMN]
     check("as % of GDP", np.allclose(share, [200, 220, 200]), list(share))
+    level = pd.DataFrame({DATE_COLUMN: when, LISTED_COLUMN: [200.0, 220, 220], GDP_COLUMN: [100.0, 100, 110]})
+    level.attrs[latest.PROJECTION_ATTR] = {LISTED_COLUMN: when[0]}
+    check("... on each day after its last figure, though it stands still there", np.allclose(measures.as_percent_of_gdp(level, US)[LISTED_COLUMN], [200, 220, 200]), list(measures.as_percent_of_gdp(level, US)[LISTED_COLUMN]))
     people = pd.Series([10.0, 10.0], index=pd.to_datetime(["2020-07-01", "2030-07-01"]))
     check("per person", np.allclose(measures.per_person(frame, US, people)[LISTED_COLUMN], [20, 22, 21]))
 
@@ -333,10 +380,11 @@ def check_drawing(held: dict[str, pd.Series]) -> None:
           and set(LISTED_BY_LISTING) == set(sources.WORLD_BANK_NATIONS_READ))
     ours, debt, trade = {LISTED_COLUMN}, {"Total Canadian Debt ($)"}, set(PAYMENTS_COLUMNS)
     check("the grey entry's words, alone and beside the others'",
-          [projection_label(ours, alone=True), projection_label(ours), projection_label(ours | debt), projection_label(ours | trade, level=True), projection_label(set())] == [
+          [projection_label(ours, alone=True), projection_label(ours), projection_label(ours | debt), projection_label(ours | trade, level=True), projection_label(set()), projection_label(ours | debt, alone=True), projection_label(ours | trade, alone=True)] == [
               "Projected; companies' value follows share prices", "Projected at the recent pace; companies' value follows share prices",
               "Projected; debt follows market debt; companies' value follows share prices",
-              "Projected; credits and debits follow trade, or held level; companies' value follows share prices", "Projected at the recent pace"])
+              "Projected; credits and debits follow trade, or held level; companies' value follows share prices", "Projected at the recent pace",
+              "Projected; debt follows market debt; companies' value follows share prices", "Projected; credits and debits follow trade; companies' value follows share prices"])
     title = plotting.US.title_for(yields_drawn=False, macro_keys_drawn=("gdp", "listed"), config=config_of("-u", "--gdp", "--listed"))
     both = plotting.US.title_for(yields_drawn=False, macro_keys_drawn=("debt_f", "interest_f", "listed"), config=config_of("-u", "--debt:f", "--interest:f", "--listed"))
     check("the title names it, beside a level's debt and interest too", title == "United States: TTM GDP & Listed Companies' Value" and "Listed Companies' Value" in both, (title, both))
@@ -359,6 +407,12 @@ def check_drawing(held: dict[str, pd.Series]) -> None:
     check("shares of the nations' total: it adds up", config_of("--na:us,ch", "--compare:listed", "--base-total").base_total)
     named = {nation.key: export._acknowledged([(listed_label(nation.key), export.MACRO_AXIS)], config.for_nation(nation.key), nation.key) for nation in TRUE_NATIONS if nation.key in held}
     check("a saved file names whose figures each nation's are", all(named.values()) and "the World Bank" in named["ch"] and "the OECD" in named["cdn"] and "Federal Reserve" in named["us"] and "Bank of Japan" in named["jp"] and "Eurostat" in named["eu"], {key: words for key, words in named.items() if not words})
+    with_india = config_of("--na:us,in", "--compare:listed", "--base:in")
+    last = held["in"].index[-1]
+    rests, said = said_by(lambda: compare._rests_on(["in", "us"], with_india, "the shares end"))
+    past, said_past = said_by(lambda: compare._rests_on(["in", "us"], replace(with_india, end=pd.Timestamp("2026-06-30")), "the shares end"))
+    check("against India, or in a total with it, worked out from India's last figure on; with an End in the past, the log says it ends them",
+          rests == last and not said and past is None and f"the shares end at {last:%Y-%m-%d}, India's last figure" in said_past, (rests, said_past.strip()))
     here = [(listed_label("us"), export.MACRO_AXIS)]
     past = replace(config, end=pd.Timestamp("2020-12-31"))
     check("... and that its last stretch is worked out, on a chart that has one", "worked out from each nation's share prices" in export._said_worked_out(here, config, "us") and not export._said_worked_out(here, past, "us"))

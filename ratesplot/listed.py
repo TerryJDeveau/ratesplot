@@ -37,6 +37,7 @@ import pandas as pd
 from .baked import read_series
 from .config import DATE_COLUMN, LISTED_COLUMN, LISTED_NONE, PlotConfig, nation_by_key
 from .equities import share_index
+from .latest import _recent_enough
 
 LISTED_BAKED_SOURCE = "listed"
 # What the log says of a nation's figure where a reader of its curve should know more than the legend has room for.
@@ -45,7 +46,8 @@ _NOTES = {
     "ie": "companies resident in Ireland, multinationals with their legal seat there among them, whose business and listing are mostly elsewhere; to 2012 by the year",
     "mx": "by the national accounts, whose figure stands 1.3 to 1.45 times above that of the companies on its exchange, partly for listed trusts and holding companies",
     "in": "the World Bank's figures for 2018 and 2025, which add India's two exchanges, are left out",
-    "eu": "the companies of the 27 members, by the year",
+    "nz": "the World Bank has no figures for 2010 and 2011",
+    "eu": "the companies of the 27 members, by the year; carried on to today by the euro area's share prices",
 }
 
 
@@ -73,9 +75,13 @@ def fetch_listed(key: str, config: PlotConfig) -> pd.DataFrame | None:
         why = "no source that a program may read publishes it" if key in LISTED_NONE else "it is not in the program's history, and no drawing asks a source for it"
         print(f"  Warning: the value of {nation.name}'s listed companies is not drawn: {why}.")
         return None
-    if config.start is not None and values.index[-1] < config.start and not (config.projections and config.quotes_can_reach):
-        print(f"  Warning: the value of {nation.name}'s listed companies is not drawn: its last figure is of {values.index[-1]:%Y-%m-%d}, before Start, and nothing carries it on (--projections, on a chart that reaches today).")
-        return None
+    last = values.index[-1]
+    if config.start is not None and last < config.start:
+        carried = config.projections and config.quotes_can_reach
+        if not carried or not _recent_enough(values, last, config.end, config):
+            why = "it is too old to be carried on to the End" if carried else "nothing carries it on (--projections, on a chart that reaches today)"
+            print(f"  Warning: the value of {nation.name}'s listed companies is not drawn: its last figure is of {last:%Y-%m-%d}, before Start, and {why}.")
+            return None
     if key in _NOTES:
         print(f"  Note: listed companies' value: {_NOTES[key]}.")
     return values.rename(LISTED_COLUMN).to_frame().rename_axis(DATE_COLUMN)

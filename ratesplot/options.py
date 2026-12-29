@@ -1833,7 +1833,7 @@ OPTIONS: tuple[Option, ...] = (
     # for the companies the block Equities is to hold (batch 57).
     Option(
         "listed", Kind.FLAG, ("include_listed",), "curves", "--listed / --no-listed",
-        "the market value of each nation's listed\ncompanies: those resident in it by its\nnational accounts, by the quarter; for\n"
+        "the market value of each nation's listed\ncompanies: those resident in it by its\nnational accounts, by the quarter (the\nEuropean Union's by the year); for\n"
         "Australia, South Korea, India, China,\nSouth Africa, Brazil, Switzerland and New\nZealand those on its exchanges, by the\n"
         "year; none for Iceland",
         names=("listed",), shortest=3, label="Listed companies' value", topic="listed-companies",

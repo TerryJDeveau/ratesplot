@@ -29,6 +29,7 @@ from .config import (
 )
 from .frames import at_middle_of_month
 from .joins import REPEATS_ATTR
+from .latest import PROJECTION_ATTR
 from .revenue import levels_of
 
 
@@ -353,6 +354,10 @@ def _repeated_on(macro: pd.DataFrame, column: str) -> pd.Series:
         first, last = microseconds([after, through])
         shown |= (when > first) & (when <= last)
         shown[np.searchsorted(when, last) :][:1] = True  # the first row on or after its date, if there is one
+    carried_from = macro.attrs.get(PROJECTION_ATTR, {}).get(column)
+    if carried_from is not None and macro_column_kind(column).priced:
+        # A market value carried on by share prices (25.1) stands still after their last month, while GDP, people and prices go on.
+        shown |= when > microseconds([carried_from])[0]
     return pd.Series(shown, index=macro.index)
 
 

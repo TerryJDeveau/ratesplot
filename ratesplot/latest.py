@@ -315,6 +315,9 @@ def project_to_now(
             steered = _trade_steered(data.loc[later, DATE_COLUMN], start, value, paced[1], trade[column])
         elif kind.priced:
             steered = _share_price_steered(data.loc[later, DATE_COLUMN], start, value, share_prices)
+            if steered is None:
+                print(f"  {column}: ends at {start:%Y-%m-%d}: no share prices are known after it to carry it on by")
+                continue
         projected[column] = start
         if steered is not None:
             values, note = steered
@@ -726,20 +729,20 @@ def _market_steered(
 _TRADE_MAX_GAP_DAYS = 7
 
 
-def _share_price_steered(dates: pd.Series, start: pd.Timestamp, value: float, index: pd.Series | None) -> tuple[np.ndarray, str]:
+def _share_price_steered(dates: pd.Series, start: pd.Timestamp, value: float, index: pd.Series | None) -> tuple[np.ndarray, str] | None:
     """The value of a nation's listed companies after ``start``, its last figure ``value``, as its share prices have gone since (25.1), and how, for the message log.
 
     ``index``: the nation's share-price index, a month's average by each
     month's first day (``listed.share_prices``). A value is of one day, so
     each average is pinned at the middle of its month and the index read
     between two in a straight line (as the price index is with Daily values,
-    ``measures.index_on``); after the last month's middle it stands still. With no index at
-    the figure's date, or none, the figure is held level.
+    ``measures.index_on``); after the last month's middle it stands still. None
+    with no index, or none at the figure's date or after it.
     """
     known = pd.Series(dtype=float) if index is None else index.dropna().sort_index()
     middles = at_middle_of_month(pd.DatetimeIndex(known.index)) if len(known) else pd.DatetimeIndex([])
     if not len(known) or start < middles[0] or start >= middles[-1]:
-        return np.full(len(dates), value), "held level at that figure: no share prices are known after it"
+        return None
     days = (middles - start).days.to_numpy(dtype=float)
     then = np.interp((pd.DatetimeIndex(dates) - start).days.to_numpy(dtype=float), days, known.to_numpy(dtype=float))
     now = value * then / np.interp(0.0, days, known.to_numpy(dtype=float))
