@@ -37,6 +37,7 @@ At the start it draws the 10-year bond yield, the policy rate, the mortgage rate
 - [TTM interest outlays](?help=interest), from the end of 1995: general government's, four quarters' sums, Eurostat's: lei 60.2 billion in the year to 2026-Q2, 3.0 % of GDP.
 - [Debt and interest by level](?help=levels): central or local government instead of the total, both by the quarter. Romania has no state level.
 - [Balance of payments](?help=payments), from 1999: Eurostat's, not seasonally adjusted: the current account's credits and debits, or exports and imports of goods and services. The four-quarter sums begin at the end of 1999.
+- [Listed companies' value](?help=listed-companies), from 2007: the OECD's financial balance sheets: the listed shares of the companies resident in Romania, by the quarter.
 - [Bond yields](?help=yields): 6 and 12 months, 3, 5 and 10 years, daily from 2011-01-10, the 10-year by the month from 2005-04: 6.995% at 10 years on 2026-12-24.
 - [Yields less the inflation target](?help=yields): t5 from 2011-01-10, t10 from 2006-01.
 - [Yields less later inflation](?help=yields): i5 and i10, the years still to come at the target of 2.5%.

@@ -6,7 +6,7 @@ On by default. The pointer resting on a line for half a second shows a small box
 
 - **Every line within 3 screen pixels** of the pointer, the nearest first, each once, with a ring on the point read; the box's border is in the nearest line's colour. Where lines cross, all of them are read in the one box.
 - **A line drawn through observations** (the yields, the spreads): the last observation on or before the day under the pointer, never a value between two or from a later day. On the sparse monthly yields of earlier years the ring stays on a month's point until the pointer passes the next.
-- **A line filled in between its figures** ([Daily values](?help=daily): debt, GDP, interest, the balance of payments, inflation, the price index, the population): its value on the line on the day under the pointer.
+- **A line filled in between its figures** ([Daily values](?help=daily): debt, GDP, interest, the listed companies' value, the balance of payments, inflation, the price index, the population): its value on the line on the day under the pointer.
 - **A line drawn as steps** (policy rates, mortgage rates; with Daily values unticked, a quarterly figure held until the next): the value in force on the day under the pointer, with "(observed DATE)" where that value was observed earlier.
 - **A projection** ([Projections to today](?help=projections)): its value on the day under the pointer, with "≈".
 - **A quote of the day** ([Latest values](?help=latest-values)): its time, as the subtitle gives it. A policy rate drawn from its bank's announcement adds "(announced)".

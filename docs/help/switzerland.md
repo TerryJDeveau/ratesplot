@@ -24,6 +24,7 @@ At the start it draws the 10-year bond yield, the policy rate, the 10-year mortg
 - [TTM interest outlays](?help=interest), from the end of 1995: general government's, four quarters' sums, Eurostat's: CHF2.17 billion in the year to 2026-Q2, 0.24 % of GDP.
 - [Debt and interest by level](?help=levels): the Confederation (Federal), the cantons, the municipalities, or the last two together, instead of the total.
 - [Balance of payments](?help=payments), from 1983: the Swiss National Bank's, by quarter, not seasonally adjusted, in francs: the current account's credits (goods and services, primary and secondary income received) and debits, or exports and imports of goods and services. The four-quarter sums begin at the end of 1983.
+- [Listed companies' value](?help=listed-companies), from 1975: the World Bank's, by the year: the companies on Switzerland's own exchanges, turned into francs at the year's last rate.
 - [Bond yields](?help=yields): 1, 2, 3, 5, 7, 10 and 20 years from 1988-01-04 and 30 years from 1997-12-29, daily since 1998, and the 10-year by the month from 1955: 0.592% at 10 years on 2026-12-23. ⚠ Every term has been below zero, the 10-year from 2015 to 2022, at -1.072% at its lowest (2019-08-16).
 - [Yield spreads](?help=spreads): 10y–2y, 30y–10y, 5y–2y, 30y–2y, 10y–5y, 20y–10y and 20y–5y.
 - [Policy rate](?help=policy-rates), from 1946: the Swiss National Bank's discount rate, the middle of its target range from 2000, and the SNB policy rate from 2019-06-13: 0% since 2025-06-20.

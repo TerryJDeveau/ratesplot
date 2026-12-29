@@ -24,6 +24,7 @@ At the start it draws the 10-year yield, the euro area's policy rate and inflati
 - [TTM interest outlays](?help=interest), from 1995: general government's: €378.5 billion in the year to 2026-Q2, 2.0 % of GDP.
 - [Debt and interest by level](?help=levels): central, state or local government instead of the total, or state and local together.
 - [Balance of payments](?help=payments), from the end of 1999, by quarter, not seasonally adjusted: the current account's credits and debits, or exports and imports of goods and services.
+- [Listed companies' value](?help=listed-companies), from 2001: Eurostat's, of the 27 members' companies, by the year.
 - [Bond yields](?help=yields): 10 years, by the month from 2001-01: 4.20% in 2026-11.
 - [Yields less the inflation target](?help=yields): t10, the 10-year less the European Central Bank's 2%, the euro area's target: 2.20% in 2026-11.
 - [Yields less later inflation](?help=yields): i10: less the yearly rise of the 27's prices over the ten years that followed, those still to come at the euro area's 2%: measured in full to the yield of 2016-11, in part from then on.

@@ -30,6 +30,7 @@ At the start it draws the index-linked 10-year yield, the policy rate and inflat
 - [TTM interest outlays](?help=interest), from 1998: general government's, Eurostat's: IKr232 billion in the year to 2026-Q2, 4.5 % of GDP.
 - [Debt and interest by level](?help=levels), from 1998: central or local government instead of the total.
 - [Balance of payments](?help=payments), from the end of 1995: Eurostat's, by quarter, not seasonally adjusted: the current account's credits and debits, or exports and imports of goods and services.
+- [Listed companies' value](?help=listed-companies): none; no source that a program may read publishes it.
 - [Bond yields](?help=yields), by the month: r10, the index-linked 10-year, from 1992-01; and 5 years, from 1993-11 to 2022-08, when its source stopped.
 - [Yields less the inflation target](?help=yields): t5, from 2001-03-27 to 2022-08.
 - [Policy rate](?help=policy-rates), daily from 1998-03-02: 8% since 2026-08-19. The overnight rate between banks is a box beside it, by the month from 1998-06.

@@ -22,6 +22,7 @@ At the start it draws the 10-year bond yield, the policy rate, the variable mort
 - [TTM interest outlays](?help=interest), from the end of 1995: general government's, four quarters' sums, Eurostat's: SKr 40.5 billion in the year to 2026-Q2, 0.6 % of GDP.
 - [Debt and interest by level](?help=levels): central or local government instead of the total, both by the quarter. Sweden has no state level.
 - [Balance of payments](?help=payments), from 1992: Eurostat's, by quarter, not seasonally adjusted, in kronor: the current account's credits and debits, or exports and imports of goods and services. The four-quarter sums begin at the end of 1992.
+- [Listed companies' value](?help=listed-companies), from 1995: the OECD's financial balance sheets: the listed shares of the companies resident in Sweden, by the quarter from 1998-12, by the year before it.
 - [Bond yields](?help=yields), daily: the state's bonds of 5 years from 1985-01-02 and of 2, 7 and 10 years from January 1987, its bills of 1 and 3 months from 1983-01-03 and 6 months from 1984-01-02: 3.002% at 10 years on 2026-12-23. ⚠ None of any term from 1990-01-25 to 02-18, a break in every line. Every term has been below zero, the 10-year from 2019 to 2020, at -0.514% at its lowest (2020-03-09).
 - [Yields less the inflation target](?help=yields): 5, 7 and 10 years, from 1995-01-01, when the Riksbank's target of 2% began to apply.
 - [Yield spreads](?help=spreads): 10y–2y, 10y–3m, 2y–3m, 5y–2y and 10y–5y.

@@ -26,6 +26,7 @@ At the start it draws the 10-year bond yield, the policy rate, the mortgage rate
 - [TTM interest outlays](?help=interest), from 1995: general government's, Eurostat's: zł 104.1 billion in the year to 2026-Q2, 2.6 % of GDP.
 - [Debt and interest by level](?help=levels): central or local government instead of the total, the debt by the quarter from 2000, the interest by the year from 1995. Poland has no state level.
 - [Balance of payments](?help=payments), from 2004: Eurostat's, not seasonally adjusted: the current account's credits and debits, or exports and imports of goods and services. The four-quarter sums begin at the end of 2004.
+- [Listed companies' value](?help=listed-companies), from 1998: the OECD's financial balance sheets: the listed shares of the companies resident in Poland, by the quarter from 2003-12, by the year before it.
 - [Bond yields](?help=yields): 10 years, a monthly average, from 2001-01: 6.18% in 2026-11.
 - [Yields less the inflation target](?help=yields): t10, from 2004-01, when the target of 2.5% began: 3.68% in 2026-11.
 - [Yields less later inflation](?help=yields): i10, measured in full to the yield of 2016-11, in part from then on.

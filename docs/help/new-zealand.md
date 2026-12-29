@@ -23,6 +23,7 @@ At the start it draws the 10-year bond yield, the policy rate and inflation on t
 - [TTM interest outlays](?help=interest), from June 2001: general government's, by fiscal year, the IMF's: NZ$9.4 billion in the year to June 2025, 2.2 % of GDP.
 - [Debt and interest by level](?help=levels): central or local government instead of the total, both by fiscal year.
 - [Balance of payments](?help=payments), from the end of 2000: the IMF's, by quarter, not seasonally adjusted, in U.S. dollars, each quarter turned into New Zealand dollars at its average exchange rate: the current account's credits and debits, or exports and imports of goods and services.
+- [Listed companies' value](?help=listed-companies), from 1985: the World Bank's, by the year: the companies on New Zealand's own exchanges, turned into New Zealand dollars at the year's last rate.
 - [Bond yields](?help=yields), by the month: 10 years from 1970-01, the OECD's on FRED: 4.78% in 2026-11; and 3 months, the Treasury bill, from 1978-01, the IMF's: 3.05%. ⚠ 18 months of the bill's are missing, fourteen of them between 1985-02 and 1986-04.
 - [Yields less the inflation target](?help=yields): 10 years, from 1990-03.
 - [Yield spreads](?help=spreads): 10y–3m, the one pair its two terms make.

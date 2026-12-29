@@ -1,6 +1,6 @@
 # As % of GDP (-r)
 
-Debt, interest and the [balance of payments](?help=payments) drawn as a percentage of the nation's GDP over the same twelve months, rather than in its currency. A share of GDP has no currency, so the nations' charts can be read against each other without exchange rates.
+Debt, interest, the [listed companies' value](?help=listed-companies) and the [balance of payments](?help=payments) drawn as a percentage of the nation's GDP over the same twelve months, rather than in its currency. A share of GDP has no currency, so the nations' charts can be read against each other without exchange rates.
 
 To divide each level of government by what it takes in itself, see [As % of own revenue](?help=own-revenue).
 

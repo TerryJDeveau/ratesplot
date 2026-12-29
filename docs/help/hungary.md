@@ -25,6 +25,7 @@ At the start it draws the 10-year bond yield, the policy rate, the mortgage rate
 - [TTM interest outlays](?help=interest), from 1995: general government's, Eurostat's: Ft 3,351 billion in the year to 2026-Q2, 3.7 % of GDP.
 - [Debt and interest by level](?help=levels): central or local government instead of the total, the debt by the quarter from 1995, the interest by the year from 1995. Hungary has no state level.
 - [Balance of payments](?help=payments), from 1995: Eurostat's, not seasonally adjusted: the current account's credits and debits, or exports and imports of goods and services. The four-quarter sums begin at the end of 1995.
+- [Listed companies' value](?help=listed-companies), from 1990: the OECD's financial balance sheets: the listed shares of the companies resident in Hungary, by the quarter from 1998-12, by the year before it.
 - [Bond yields](?help=yields): bills of 3, 6 and 12 months and bonds of 3, 5 and 10 years, daily from 2002-01-03, and 20 years from 2020-05-20: 5.34% at 10 years on 2026-12-23. ⚠ Before 2002 they are the yields at each month's end, a step a month, from 1997-02, the 10-year from 1999-01.
 - [Yields less the inflation target](?help=yields): t5 and t10 from the end of 2001, t20 from 2020-05-20.
 - [Yields less later inflation](?help=yields): i5, i10 and i20, the years still to come at the targets above.
