@@ -32,7 +32,8 @@ Controls
     (``frontend.NATION_OPTIONS``: its yield terms, spreads, policy and
     mortgage terms, the UK's aggregate debts and its levels of government as
     tick boxes, and its axis limits) are in a panel under its tab, keyed
-    "NATION:OPTION", as many to a row as fit (batch 10). Right of each axis
+    "NATION:OPTION", as many to a row as fit (batch 10), made when the tab is
+    first shown (12.2, ``RatesPlotApp._make_panel``). Right of each axis
     limit box its unit ("%", the nation's currency) and an "All" tick that
     copies its value to every nation's box and keeps them alike while
     ticked (batch 18, ``frontend.settled_all_ticks``). The controls scroll when the
@@ -644,7 +645,7 @@ class _LevelsEditor:
         self.boxes = {letter: tk.BooleanVar(value=False) for letter, _caption in nation.level_boxes}
         self.widgets: list[ttk.Checkbutton] = []
         self.syncing = False
-        self.payload.trace_add("write", lambda *_args: self._payload_changed())
+        self.payload.trace_add("write", lambda *_args: self.show(self.payload.get()))
 
     def set_state(self, state: list[str]) -> None:
         for widget in self.widgets:
@@ -660,11 +661,11 @@ class _LevelsEditor:
             self.syncing = False
         self.on_change()
 
-    def _payload_changed(self) -> None:
+    def show(self, text: str) -> None:
         """Show letters set from elsewhere (loading, Back, Reset) in the boxes."""
         if self.syncing:
             return
-        letters = level_letters(self.payload.get(), self.nation)
+        letters = level_letters(text, self.nation)
         self.syncing = True
         try:
             for letter, box in self.boxes.items():
@@ -712,7 +713,7 @@ class _ChoicesEditor:
         self.flows: list[_Flow] = []
         self.headings: list[ttk.Frame] = []
         self._group: ttk.Frame | None = None
-        self.payload.trace_add("write", lambda *_args: self._payload_changed())
+        self.payload.trace_add("write", lambda *_args: self.show(self.payload.get()))
 
     def _add_grouped_row(self, caption: str, boxes: list[tuple[str, str]]) -> None:
         """A grouped list's row: a heading (a caption) starts a group of its own; its boxes flow in a grid of their own under it."""
@@ -832,11 +833,11 @@ class _ChoicesEditor:
             self.syncing = False
         self.on_change()
 
-    def _payload_changed(self) -> None:
+    def show(self, text: str) -> None:
         """Show a text set from elsewhere (loading, Back, Reset) in the boxes."""
         if self.syncing:
             return
-        values = choice_values(self.option, self.payload.get(), self.nation)
+        values = choice_values(self.option, text, self.nation)
         new = [(value, value.replace("-", "–")) for value in values if value not in self.boxes]
         if new:
             self.add_row("other", new)
@@ -1183,6 +1184,17 @@ class _MixedCheck(ttk.Frame):
         return self.text if key == "text" else super().cget(key)
 
 
+def _panel_texts(nation: Nation) -> list[tuple[str, bool]]:
+    """The keys of the texts under ``nation``'s tab, in its controls' order, each with whether it is typed in a field: its lists, a margin after the list it stands in, its limits."""
+    texts: list[tuple[str, bool]] = []
+    for option in panel_lists(nation):
+        texts.append((nation_choice(nation, option), False))
+        if option.fields == ("mortgage_terms",):
+            offered = {value for _caption, boxes in choice_rows(option, "", nation) for value, _text in boxes}
+            texts += [(nation_choice(nation, margin), True) for term, margin in margin_options().items() if term in offered]
+    return texts + [(nation_choice(nation, by_name(name)), True) for names in LIMIT_COLUMNS for name in names]
+
+
 def _caption_parts(text: str) -> list[tuple[str, bool]]:
     """A caption's parts for ``_MixedCheck``: a commodity's name apart, italic."""
     parts = re.split(rf"\b({COMMODITY_WORDS})\b", text)
@@ -1377,6 +1389,14 @@ class RatesPlotApp:
         self.tabs: dict[str, ttk.Frame] = {}
         # The panel under each tab: its cells, as many to a row as fit (batch 10).
         self.panel_flows: dict[str, _Flow] = {}
+        # A nation's controls are made when its tab is first shown (12.2, ``_make_panel``): those not yet made, by the
+        # tab's key. ⚑ Until then its texts are in payload_vars as every other's, and nothing of it is in the tables of
+        # widgets above. What it will show that no text holds: each list's texts so far (one naming an item without a
+        # box gives it one, which stays), the fields' grey values, and which fields are marked wrong.
+        self._unmade: dict[str, Nation] = {}
+        self._listed: dict[str, dict[str, None]] = {}
+        self._hint_texts: dict[str, str] = {}
+        self._problems: dict[str, str] = {}
         self.canvases: dict[str, tk.Canvas] = {}
         self.scrollbars: dict[str, tuple[ttk.Scrollbar, ttk.Scrollbar]] = {}
         self.pngs: dict[str, bytes] = {}
@@ -1560,7 +1580,10 @@ class RatesPlotApp:
         self.notebook.grid(row=1, column=0, sticky="nsew")
         for country in CHARTS:
             self._build_tab(country)
-        # The column's blocks follow the tab in front (batch 26.2), from the first.
+        # A tab's controls come with it the first time (12.2): before a click, the wheel or a key brings it to the front, and
+        # however else it got there. The column's blocks follow the tab in front (batch 26.2), from the first.
+        self.tab_rows.before_front(self._make_panel)
+        self.notebook.bind("<<NotebookTabChanged>>", lambda _event: self._make_panel(self._current_tab_key()), add="+")
         self.notebook.bind("<<NotebookTabChanged>>", self._show_blocks, add="+")
         self._show_blocks()
         self.paned.add(self.column, stretch="never")
@@ -1796,6 +1819,14 @@ class RatesPlotApp:
                 frame.pack(fill="x", pady=(0, 6), before=anchor)
         self._fit_column()
 
+    def _text_of(self, key: str, typed: bool = False) -> tk.StringVar:
+        """The text of control ``key`` ("max", "us:max"), made if it is not yet: a nation's are before its controls (``_make_panel``). ``typed``: a field's, drawn again once changed by hand."""
+        if key not in self.payload_vars:
+            self.payload_vars[key] = variable = tk.StringVar()
+            if typed:
+                variable.trace_add("write", lambda *_args: self._text_changed(key))
+        return self.payload_vars[key]
+
     def _add_flag_control(
         self, cell: ttk.Frame, row: int, option: Option, value: Option | None = None, field: ttk.Frame | None = None
     ) -> None:
@@ -1837,8 +1868,7 @@ class RatesPlotApp:
         ``text`` replaces the option's label before the field; ``after`` is put after it ("% of axis").
         """
         key = key or option.name
-        variable = tk.StringVar()
-        self.payload_vars[key] = variable
+        variable = self._text_of(key, typed=True)
         label = ttk.Label(frame, text=option.label if text is None else text)
         label.grid(row=row, column=0, sticky="w", padx=(0, 6), pady=pady)
         entry = ttk.Entry(frame, textvariable=variable, width=entry_width)
@@ -1848,7 +1878,6 @@ class RatesPlotApp:
         # A number typed without its 0 gets it on Enter or on leaving the field (batch 15.5).
         entry.bind("<Return>", lambda _event: (self._add_leading_zero(key), self.request_redraw()))
         entry.bind("<FocusOut>", lambda _event: self._add_leading_zero(key), add="+")
-        variable.trace_add("write", lambda *_args: self._text_changed(key))
         self.value_labels[key] = label
         self.value_entries[key] = entry
         tip = _tooltip_text(option, key) + "\nBlank = default (shown in grey)."
@@ -1876,8 +1905,7 @@ class RatesPlotApp:
         ``--interest:`` take the same letters).
         """
         key = nation_choice(nation, option)
-        payload = tk.StringVar()
-        self.payload_vars[key] = payload
+        payload = self._text_of(key)
         head = ttk.Frame(cell)  # the label and its ⓘ
         head.grid(row=0, column=0, columnspan=2, sticky="w")
         label = ttk.Label(head, text=option.label)
@@ -1913,8 +1941,7 @@ class RatesPlotApp:
         the column it is in, another holding some of its boxes (``_add_boxes_apart``).
         """
         key = nation_choice(nation, option) if nation else option.name
-        payload = tk.StringVar()
-        self.payload_vars[key] = payload
+        payload = self._text_of(key)
         box = ttk.Frame(frame)
         tip = _tooltip_text(option, key)
         if nation is not None:
@@ -2320,11 +2347,40 @@ class RatesPlotApp:
         canvas.bind("<Leave>", lambda _event: self.hover.moved(None, 0.0, 0.0))
         nation = next((nation for nation in NATIONS if nation.key == key), None)
         if nation is not None:  # the comparison chart (batch 26) has no panel: no nation's own choices reach it
-            self._build_nation_panel(tab, nation)
+            for name, typed in _panel_texts(nation):
+                self._text_of(name, typed)
+                if not typed:
+                    self._listed[name] = {}
+            self._unmade[key] = nation
         self.tab_rows.add(key, tab, TAB_TITLES.get(key, key))
         self.tabs[key] = tab
         self.canvases[key] = canvas
         self.scrollbars[key] = (x_scroll, y_scroll)
+
+    def _make_panel(self, key: str | None) -> None:
+        """Make the controls under tab ``key`` if they are not yet, showing what they would had they been there from the start.
+
+        Every tab's at the start took some 4,300 of the 10,000 handles Windows
+        gives one program (12.1, 81 tabs), and most are never looked at. What
+        is drawn, written and remembered is read from the texts
+        (``payload_vars``), never from a control, so one not yet made is
+        missed by nothing: a command line, a remembered setting, Back and an
+        "All" tick write its text all the same.
+        """
+        nation = self._unmade.pop(key, None)
+        if nation is None:
+            return
+        self._build_nation_panel(self.tabs[nation.key], nation)
+        for name, _typed in _panel_texts(nation):
+            text = self.payload_vars[name].get()
+            if name in self._listed:
+                editor = self.choice_editors.get(name) or self.level_editors[name]
+                for shown in (*self._listed.pop(name), text):
+                    editor.show(shown)
+            if name in self.hints:
+                self.hints[name].set(self._hint_texts.get(name, ""))
+        self._show_problems()
+        self._update_dependent_controls()
 
     def _build_nation_panel(self, tab: ttk.Frame, nation: Nation) -> None:
         """The nation's own controls, under its chart (``frontend.NATION_OPTIONS``).
@@ -2576,6 +2632,8 @@ class RatesPlotApp:
     def _load_choices(self, choices: Choices) -> None:
         """Set every control from ``choices`` without triggering a redraw per control."""
         payloads, flags = choices
+        for name in self._listed.keys() & payloads.keys():
+            self._listed[name][payloads[name]] = None
         self._loading = True
         try:
             for name, text in payloads.items():
@@ -2796,16 +2854,16 @@ class RatesPlotApp:
 
     def _clicked_anywhere(self, event: tk.Event) -> None:
         """A click settles every limit box blanked by typing but the one clicked (Terry: "a click anywhere else")."""
-        for key in [key for key in self._blanked if self.value_entries[key] is not event.widget]:
+        for key in [key for key in self._blanked if self.value_entries.get(key) is not event.widget]:
             self._limit_settled(key)
 
     def _show_hints(self) -> None:
         """Give each blank field the value in effect, from the charts on screen (``frontend.field_hints``)."""
         drawn = self.drawn_config
         keys = [country.key for country in CHARTS if drawn is not None and getattr(drawn, country.show_field)]
-        hints = field_hints(drawn, {key: self.geometry.get(key) for key in keys})
+        self._hint_texts = field_hints(drawn, {key: self.geometry.get(key) for key in keys})
         for key, hint in self.hints.items():
-            hint.set(hints.get(key, ""))
+            hint.set(self._hint_texts.get(key, ""))
 
     def _add_leading_zero(self, key: str) -> None:
         """Rewrite a number typed without the 0 before its point with it: ".3" → "0.3" (Terry, 2026-10-13, batch 15.5).
@@ -2856,16 +2914,20 @@ class RatesPlotApp:
         not sure at once which of the width and height boxes was wrong; and
         crossed or equal limits marked too, on the box changed last.
         """
-        problems = field_problems(payloads, flags, self._changed)
-        for key, label in self.value_labels.items():
-            label.configure(style="Error.TLabel" if key in problems else "TLabel")
-        for key, entry in self.value_entries.items():
-            entry.configure(style="Error.TEntry" if key in problems else "TEntry")
+        self._problems = problems = field_problems(payloads, flags, self._changed)
+        self._show_problems()
         for name, entries in self.size_entries.items():
             faults = size_boxes_at_fault(payloads[name]) if name in problems else (False, False)
             for entry, fault in zip(entries, faults):
                 entry.configure(style="Error.TEntry" if fault else "TEntry")
         return [problem_text(key, message) for key, message in problems.items()]
+
+    def _show_problems(self) -> None:
+        """The label and the text of each field in the wrong when last looked at in the error's colour, the others in their own."""
+        for key, label in self.value_labels.items():
+            label.configure(style="Error.TLabel" if key in self._problems else "TLabel")
+        for key, entry in self.value_entries.items():
+            entry.configure(style="Error.TEntry" if key in self._problems else "TEntry")
 
     # -- drawing ------------------------------------------------------------
 
@@ -2949,12 +3011,12 @@ class RatesPlotApp:
         key = current_tab([country.key for country in countries], current)
         if key is not None and key != current:  # before its tab goes, or Tk would bring its neighbour to the front
             self.notebook.tab(self.tabs[key], state="normal")
-            self.notebook.select(self.tabs[key])
+            self._to_front(key)
         for country in CHARTS:
             self.notebook.tab(self.tabs[country.key], state="normal" if country in countries else "hidden")
         self.tab_rows.lay_out()
         if key is not None and key != self._current_tab_key():
-            self.notebook.select(self.tabs[key])
+            self._to_front(key)
         work = redraw.plan(config, self._made, self._dates)
         wait = self._wait_for(work, began=waiting_since)
         # What is really downloaded is logged line by line, and what is
@@ -3123,7 +3185,12 @@ class RatesPlotApp:
         """Make a nation just ticked the current tab (batch 17.4), if its chart is among those ``ready``."""
         if self._ticked_nation in ready:
             key, self._ticked_nation = self._ticked_nation, None
-            self.notebook.select(self.tabs[key])
+            self._to_front(key)
+
+    def _to_front(self, key: str) -> None:
+        """Bring the tab ``key`` to the front, its controls made with it."""
+        self._make_panel(key)
+        self.notebook.select(self.tabs[key])
 
     def _front_shown(self, config: PlotConfig, dated: PlotConfig) -> None:
         """The tab in front has its chart in its final form, and the others are being drawn behind it (54.39).
