@@ -238,6 +238,28 @@ class Window:
             self.root.update()
             time.sleep(0.05)
 
+    def shown(self) -> None:
+        """Wait until Windows has the window on the screen, laid out: until then the handle can't be moved, every width is 1 and a click
+        falls on nothing (12.0's full run, 2026-12-29). One minimised is put back; one never shown says why."""
+        self.until(lambda: self.app.paned.winfo_ismapped() and self.app.column.winfo_width() > 1 or self.root.state() == "iconic")
+        if self.root.state() == "iconic":
+            print("    the window was minimised by someone or something else: put back")
+            self.root.deiconify()
+            self.until(lambda: self.app.paned.winfo_ismapped() and self.app.column.winfo_width() > 1)
+        if not self.app.paned.winfo_ismapped():
+            print(f"    Windows has not shown the window ({self.root.state()}, {self.root.geometry()}): too many are open at once "
+                  "(run_checks.WINDOWS_AT_ONCE); what follows here says nothing of the program")
+
+    def sash(self, width: int) -> None:
+        """Move the column's handle to ``width``: placed again until it stays, for on a loaded machine a layout still to come puts it back."""
+        for _ in range(20):
+            self.app.paned.sash_place(0, width, 0)
+            self.pump(20)
+            if self.app._current_column_width() == width:
+                return
+        print(f"    the handle stays at {self.app._current_column_width()} px, not {width}: the window {self.root.state()}, {self.root.geometry()}, "
+              f"its panes {self.app.paned.winfo_width()} px, its place {self.root.winfo_rootx()}, {self.root.winfo_rooty()}")
+
     def tick(self, name: str, on: bool) -> None:
         """Tick or untick a box of the column (a curve, a measure, a nation, an All box) as a click does."""
         self.app.flag_vars[name].set(on)
@@ -299,6 +321,7 @@ def window(tokens: str, size: str | None = None):
     """A ``Window``, closed afterwards whatever happens."""
     opened = Window(tokens, size)
     try:
+        opened.shown()
         yield opened
     finally:
         opened.close()
@@ -2666,6 +2689,7 @@ def check_batch292(check: Check) -> None:
         app._show_topic("debt")
         root.update()
         text = next(widget for widget in all_widgets(app.topic_windows["debt"]) if widget.winfo_class() == "Text")
+        w.until(lambda: text.winfo_width() > 1)  # with other windows opening beside it, not laid out yet: a click fell on nothing
         links = {text.get(*text.tag_ranges(tag)[:2]): tag for tag in text.tag_names() if tag.startswith("link-")}
         check("the debt page's links: to other topics and to the sources", {"Debt and interest by level", "Per capita", "As % of GDP"} <= set(links)
               and "36-10-0467" in links, sorted(links)[:6])
@@ -2693,6 +2717,7 @@ def check_batch292(check: Check) -> None:
         app._show_topic("united-kingdom")
         root.update()
         text = next(widget for widget in all_widgets(app.topic_windows["united-kingdom"]) if widget.winfo_class() == "Text")
+        w.until(lambda: text.winfo_width() > 1)
         links = {text.get(*text.tag_ranges(tag)[:2]): tag for tag in text.tag_names() if tag.startswith("link-")}
         check("the UK's page: its title, its links to the curves' pages and to the other nations'",
               app.topic_windows["united-kingdom"].title() == "The United Kingdom"
@@ -2707,7 +2732,7 @@ def check_batch292(check: Check) -> None:
         root.update()
         germany = app.topic_windows.get("germany")
         check("a click on “Germany”: Germany's page in its own window", germany is not None and germany.title() == "Germany",
-              germany.title() if germany is not None else None)
+              germany.title() if germany is not None else ("no window opened; the UK's stands at", text.winfo_toplevel().winfo_geometry()))
 
 
 @contextlib.contextmanager
@@ -2820,8 +2845,7 @@ def check_batch31(check: Check) -> None:
             check("31.1: ticked, the column's width kept with the settings", kept().get("column_width") == first,
                   (first, kept().get("column_width")))
             set_boxes(app, False)
-            app.paned.sash_place(0, first + 120, 0)
-            w.pump(20)
+            w.sash(first + 120)
             moved = app._current_column_width()
             app._remember()
             check("unticked, the handle moved: the width read at the start saved (none here, 34.2), the window's place still "
@@ -2832,8 +2856,7 @@ def check_batch31(check: Check) -> None:
             app._remember()
             check("ticked again: the width shown kept", kept().get("column_width") == moved, kept().get("column_width"))
             set_boxes(app, False)
-            app.paned.sash_place(0, first, 0)
-            w.pump(20)
+            w.sash(first)
         check("closed while unticked: the width read at the start saved, not the one saved while ticked",
               kept().get("column_width") is None, kept().get("column_width"))
         state = {**kept(), "column_width": moved}  # a width remembered from an earlier session
@@ -2847,8 +2870,7 @@ def check_batch31(check: Check) -> None:
             check("the next start: the column at the width kept", started.app._current_column_width() == moved,
                   started.app._current_column_width())
             set_boxes(started.app, False)
-            started.app.paned.sash_place(0, first, 0)
-            started.pump(20)
+            started.sash(first)
             narrowed = started.app._current_column_width()
             started.close()
             check("unticked, the handle moved, then closed: the width read at the start stays kept",
@@ -2864,6 +2886,7 @@ def check_batch31(check: Check) -> None:
         w.pump(20)
         top, refresh, reset, box = app._top, app.refresh_button, app.reset_button, app.remember_row
         first_block = app.flows[0][1].frame
+        w.until(lambda: reset.winfo_width() > 1)
 
         def bottom(widget) -> int:
             return widget.winfo_rooty() + widget.winfo_height()
@@ -2880,7 +2903,7 @@ def check_batch31(check: Check) -> None:
               [str(button.cget("text")) for button in app._bar_buttons] == ["Export chart… (Ctrl+S)", "Save log file…"]
               and refresh not in app._bar_buttons and app._bar.master.master is app.column)
         narrowest = int(app.paned.panecget(app.column, "minsize"))
-        app.paned.sash_place(0, narrowest, 0)
+        w.sash(narrowest)
         w.pump(30)
         right = app.column.winfo_rootx() + app.column.winfo_width()
         # 31.3: under the command line, the same chart on the web page, with its own Copy.
@@ -3199,6 +3222,7 @@ def check_batch30(check: Check) -> None:
         # Found 2026-10-29 by Terry: on a monitor above the primary the panel came up on the primary's top edge.
         areas = monitors.monitor_work_areas()
         panel = app.info_panel
+        w.until(lambda: panel.winfo_width() > 1)
         panel_rect = (panel.winfo_rootx(), panel.winfo_rooty(), panel.winfo_rootx() + panel.winfo_width(), panel.winfo_rooty() + panel.winfo_height())
         root_rect = (root.winfo_rootx(), root.winfo_rooty(), root.winfo_rootx() + root.winfo_width(), root.winfo_rooty() + root.winfo_height())
         check("the ⓘ's panel on the window's own monitor", not areas or monitors.monitor_of(panel_rect, areas) == monitors.monitor_of(root_rect, areas),
