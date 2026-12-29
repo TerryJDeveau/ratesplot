@@ -3636,6 +3636,61 @@ def check_batch543(check: Check) -> None:
               not enabled(total) and "Shares" not in title and title.startswith("Canadian, US, UK & German 10-Year Yields"), title)
 
 
+def check_batch581(check: Check) -> None:
+    """Batch 58.1: “As % of own revenue”: the measure drawn and written, GDP and the balance of payments greyed under it, its limits in percent, one percentage at a time, greyed without debt or interest; the comparison's shares of a total greyed."""
+    with window(f"-u -s:2000 --no-yields --gdp --pay --debt:fn {END}") as w:
+        app = w.app
+
+        def title() -> str:
+            figure = app.figures["us"][0]
+            return figure.axes[0].get_title() or " ".join(text.get_text() for text in figure.texts)
+
+        def ticked() -> dict[str, bool]:
+            return {name: app.flag_vars[name].get() for name in options.NATION_UNITS if app.flag_vars[name].get()}
+
+        width = app.column.winfo_reqwidth()
+        app.payload_vars["us:top"].set("50t")
+        w.settle()
+        w.tick("own-revenue", True)
+        w.settle()
+        labels = [axis.get_ylabel() for axis in app.figures["us"][0].axes]
+        check("ticked: written, the title and the right axis say so", "--own-revenue" in w.command_tokens() and "as % of Own TTM Revenue" in title() and "Percent of Own TTM Revenue (Log Scale)" in labels, (title(), labels))
+        drawn = [line.get_label() for axis in app.figures["us"][0].axes for line in axis.get_lines() if not line.get_label().startswith("_")]
+        check("the two levels' debt over their own revenue, neither GDP nor the balance of payments", drawn and all(label.endswith(" / Own TTM Revenue") for label in drawn), drawn)
+        reasons = {name: frontend.greyed_reason(name, *app._snapshot()) for name in ("gdp", "payments")}
+        check("GDP and the balance of payments greyed, their ticks kept, saying why", not any(enabled(app.flag_boxes[name]) for name in reasons)
+              and app.flag_vars["gdp"].get() and app.flag_vars["payments"].get() and all("no government's" in reason for reason in reasons.values()), reasons)
+        pairs = app.choice_editors["payments-items"]
+        check("... and the pairs under it", not any(enabled(widget) for widget in pairs.widgets), [str(widget.state()) for widget in pairs.widgets])
+        check("an amount in Top cleared as the axis turns to a percentage", w.text("us:top") == "", w.text("us:top"))
+        check("its chart the written line's", w.written_draws_the_same(("us",)))
+        w.typed("us:top", "900%")
+        w.settle()
+        check("Top taken in percent", "--us:top:900%" in w.command_tokens() and abs(app.figures["us"][0].axes[labels.index("Percent of Own TTM Revenue (Log Scale)")].get_ylim()[1] - 900) < 1e-6, w.command_tokens())
+        for other in ("relative", "per-capita", "constant"):
+            w.tick(other, True)
+            w.settle()
+            check(f"{other} ticked: own revenue unticked", ticked() == {other: True}, ticked())
+            w.tick("own-revenue", True)
+            w.settle()
+            check(f"own revenue ticked: {other} unticked", ticked() == {"own-revenue": True}, ticked())
+        w.tick("own-revenue", False)
+        w.settle()
+        check("unticked: GDP and the balance of payments live and drawn again", all(enabled(app.flag_boxes[name]) for name in ("gdp", "payments")) and all(enabled(widget) for widget in pairs.widgets)
+              and any("GDP" in line.get_label() for axis in app.figures["us"][0].axes for line in axis.get_lines()))
+        w.tick("own-revenue", True)
+        w.tick("debt", False)
+        w.settle()
+        reason = frontend.greyed_reason("own-revenue", *app._snapshot())
+        check("neither debt nor interest ticked: greyed, its tick kept, not in force", not enabled(app.flag_boxes["own-revenue"]) and app.flag_vars["own-revenue"].get() and "neither is ticked" in reason
+              and any("GDP" in line.get_label() for axis in app.figures["us"][0].axes for line in axis.get_lines()), reason)
+        check("the column no wider for the box", app.column.winfo_reqwidth() == width, (width, app.column.winfo_reqwidth()))
+    with window(f"-c -u -s:2000 --com:debt --compare-own-revenue {END}") as w:
+        app = w.app
+        reason = frontend.greyed_reason("base-total", *app._snapshot())
+        check("the debt compared as % of own revenue: “Base = total of tab nations” greyed, saying why", not enabled(app.flag_boxes["base-total"]) and "revenue" in reason, reason)
+
+
 def check_batch541(check: Check) -> None:
     """Batch 54.1 (decision 216): “Exchange rates” among the comparison's other measures; a curve for each currency against USD, at 100 on the first date; a base nation their reference; their TTM changes."""
 
@@ -3843,9 +3898,12 @@ def check_batch512(check: Check) -> None:
                   app._current_tab_key() == "compare" and shown()[shown().index("base"):][:3] == ["base", "base-commodities", "compare-units"] and "units" not in shown(), shown())
             check("… titled as the nations' block, its boxes named as theirs",
                   frames["compare-units"].cget("text") == frames["units"].cget("text")
-                  and [app.flag_boxes[name].cget("text") for name in units] == ["As % of GDP", "Per capita", "Inflation adjusted"])
+                  and [app.flag_boxes[name].cget("text") for name in units] == ["As % of GDP", "Per capita", "Inflation adjusted", "As % of own revenue"])
+            boxes = sorted(units, key=lambda name: (app.flag_boxes[name].winfo_rooty() // 12, app.flag_boxes[name].winfo_rootx()))
+            check("… and in the nations' order, As % of own revenue second (58.1)", boxes == ["compare-relative", "compare-own-revenue", "compare-per-capita", "compare-constant"]
+                  and [option.name for option in options.OPTIONS if option.name in options.NATION_UNITS] == ["relative", "own-revenue", "per-capita", "constant"], boxes)
             check("at its opening, the nations' ticks of that moment (Per capita); greyed with the 10-year compared, the default",
-                  own() == (False, True, False) and not any(enabled(app.flag_boxes[name]) for name in units), own())
+                  own() == (False, True, False, False) and not any(enabled(app.flag_boxes[name]) for name in units), own())
             editor = app.choice_editors["compare-measure"]
             editor.boxes["debt"].set(True)
             editor.box_changed("debt")
@@ -3861,25 +3919,31 @@ def check_batch512(check: Check) -> None:
             w.tick("compare-constant", True)
             w.tick("compare-relative", True)
             w.settle()
-            check("its % of GDP ticked: its other two unticked, as the nations' are; --compare-relative written",
-                  own() == (True, False, False) and written(w) == ["--compare-relative"] and "% of TTM GDP" in title(app), (own(), written(w), title(app)))
+            w.tick("compare-own-revenue", True)
+            w.settle()
+            check("its % of own revenue ticked: its other three unticked; --compare-own-revenue written (58.1)",
+                  own() == (False, False, False, True) and written(w) == ["--compare-own-revenue"] and "Aggregate Public Debt as % of Own TTM Revenue" in title(app), (own(), written(w), title(app)))
+            w.tick("compare-relative", True)
+            w.settle()
+            check("its % of GDP ticked: its other three unticked, as the nations' are; --compare-relative written",
+                  own() == (True, False, False, False) and written(w) == ["--compare-relative"] and "% of TTM GDP" in title(app), (own(), written(w), title(app)))
             w.tick("compare", False)
             w.settle()
             check("“Compare the nations” unticked: none of its own written", not written(w), written(w))
             w.tick("compare", True)
             w.settle()
-            check("ticked again: the nations' ticks of that moment again", own() == (False, True, False), own())
+            check("ticked again: the nations' ticks of that moment again", own() == (False, True, False, False), own())
             editor.boxes["policy"].set(True)
             editor.box_changed("policy")
             w.settle()
             reason = frontend.greyed_reason("compare-per-capita", *app._snapshot())
-            check("a rate compared: its three greyed, saying why", not any(enabled(app.flag_boxes[name]) for name in units)
+            check("a rate compared: its four greyed, saying why", not any(enabled(app.flag_boxes[name]) for name in units)
                   and "not one" in reason, reason)
             editor.boxes["gdp"].set(True)
             editor.box_changed("gdp")
             w.settle()
-            check("GDP compared: its % of GDP alone greyed", [enabled(app.flag_boxes[name]) for name in units] == [False, True, True],
-                  frontend.greyed_reason("compare-relative", *app._snapshot()))
+            check("GDP compared: its % of GDP and of own revenue greyed", [enabled(app.flag_boxes[name]) for name in units] == [False, True, True, False],
+                  (frontend.greyed_reason("compare-relative", *app._snapshot()), frontend.greyed_reason("compare-own-revenue", *app._snapshot())))
             editor.boxes["debt"].set(True)
             editor.box_changed("debt")
             w.tick("compare-per-capita", False)
@@ -3889,10 +3953,10 @@ def check_batch512(check: Check) -> None:
             app._remember()
             state, _note, _path = frontend.load_state()
             kept = {name: state.get("flags", {}).get(name) for name in units}
-            check("left with the comparison on and Remember ticked: its own kept", kept == dict(zip(units, (False, False, True))), kept)
+            check("left with the comparison on and Remember ticked: its own kept", kept == dict(zip(units, (False, False, True, False))), kept)
             started = next_start(state)
             check("… and given back at the next opening, the nations' Per capita as it was",
-                  tuple(started[name] for name in units) == (False, False, True) and started["per-capita"] and started["compare"],
+                  tuple(started[name] for name in units) == (False, False, True, False) and started["per-capita"] and started["compare"],
                   {name: started[name] for name in (*units, "per-capita", "compare")})
             w.tick("compare", False)
             w.settle()
@@ -3900,7 +3964,7 @@ def check_batch512(check: Check) -> None:
             state, _note, _path = frontend.load_state()
             check("left with it unticked: none of its own kept", not any(name in state.get("flags", {}) for name in units), state.get("flags", {}))
             started = next_start({**state, "flags": {**state["flags"], "compare": True}})
-            check("… so its next opening takes the nations' ticks (Per capita)", tuple(started[name] for name in units) == (False, True, False),
+            check("… so its next opening takes the nations' ticks (Per capita)", tuple(started[name] for name in units) == (False, True, False, False),
                   {name: started[name] for name in units})
         with window(f"-c -u -s:2015 --com {END}") as w:
             app = w.app
@@ -5862,6 +5926,7 @@ WINDOW_CHECKS: dict[str, Callable[[Check], None]] = {
     "batch262": check_batch262,
     "batch263": check_batch263,
     "batch512": check_batch512,
+    "batch581": check_batch581,
     "batch473": check_batch473,
     "batch141": check_batch141,
     "batch142": check_batch142,

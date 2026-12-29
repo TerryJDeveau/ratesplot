@@ -240,6 +240,7 @@ from .latest import (
     observed_through,
     project_series,
     project_to_now,
+    projections_drawn,
 )
 from .legend import finish_legend_and_title, note_entry, quote_time_text
 from .market_value import market_value_earliest
@@ -267,6 +268,7 @@ from .real_fx import adjusted_for_inflation
 from .refresh import Ended as RefreshEnded
 from .refresh import Ticker, forget_old_downloads
 from .refresh import attach as attach_refresh
+from .revenue import fetch_own_revenue, revenue_earliest
 from .regression import RateLabel, add_regression_segments
 from .regression import legend_entry as regression_legend_entry
 from .de_data import (
@@ -397,7 +399,7 @@ def inputs_earliest(key: str, config: PlotConfig) -> dict[str, pd.Timestamp]:
     at_market = market_value_earliest(key, config)
     if at_market and not {"gross", "net"} & set(nation_by_key(key).view("debt_aggregates", config.debt_aggregates)):
         earliest = {name: first for name, first in earliest.items() if "debt" not in name.split(" (")[0].lower()}
-    return drawn_inputs(earliest | at_market | first_days(key, config, earliest), config)
+    return drawn_inputs(earliest | at_market | first_days(key, config, earliest), config) | revenue_earliest(key, config)
 
 
 def warn_macro_limits_coverage(
@@ -410,7 +412,7 @@ def warn_macro_limits_coverage(
     def limit_text(value: float | None) -> str:
         if value is None:
             return "None"
-        return format_percent(value) if config.relative else format_currency(value, "")
+        return format_percent(value) if config.in_percent else format_currency(value, "")
 
     limits_text = f"--bottom:{limit_text(config.macro_bottom)}, --top:{limit_text(config.macro_top)}"
     bottom = config.macro_bottom if config.macro_bottom is not None else float("-inf")
@@ -1109,7 +1111,7 @@ def draw_country(
     """
     quote_time = yields.attrs.get(QUOTE_TIME_ATTR)  # --cur: when the day's quotes were taken, if any
     commodity = metadata.key in COMMODITY_KEYS  # gold's or silver's chart (54.14): its price alone
-    projected = macro.attrs.get(PROJECTION_ATTR, {})  # --projections: {column: date its data end}
+    projected = projections_drawn(macro)  # --projections: {column: date its data end}
     # A chart in the master currency (batch 30): its amounts written with the
     # master's symbol, on the axis, the end labels and the hover read-out;
     # the figure says which currency, for Export chart and a zoom's limits.
@@ -1141,7 +1143,7 @@ def draw_country(
     macro_columns_drawn: list[str] = []
     # How a right-axis value is written, as its tick labels write them:
     # dollars, or percent of GDP under -r (the end labels, the hover read-out).
-    macro_format = format_percent if config.relative else partial(format_currency, prefix=metadata.currency_prefix)
+    macro_format = format_percent if config.in_percent else partial(format_currency, prefix=metadata.currency_prefix)
     # The aggregate debt's column is missing only when its source failed; in
     # a window before it begins (the UK's to 1900) it is there, empty.
     aggregate_debt = metadata.debt_column in macro.columns
@@ -1160,7 +1162,7 @@ def draw_country(
             projected_from=projected.get(column),
             filled=config.daily and SERIES_KINDS[style_key].filled_in,
             # A change in the read-out (batch 44): in the amounts' currency, with its percentage; under -r in bp or pp.
-            amount=None if config.relative else macro_format,
+            amount=None if config.in_percent else macro_format,
         )
         if line is not None:
             macro_lines.append(line)
@@ -1189,7 +1191,7 @@ def draw_country(
             strength=config.setting("projection-strength"),
             projected_from=projected.get(PAYMENTS_BALANCE_COLUMN),
             filled=payments_filled,
-            amount=None if config.relative else macro_format,
+            amount=None if config.in_percent else macro_format,
         )
         if line is not None:
             macro_lines.append(line)
@@ -1432,8 +1434,8 @@ class _ChangeAxes:
         self._tick_formats = {unit: lambda value, write=write: write(value).replace("-", "−", 1) for unit, write in formats.items()}
 
     def unit_of(self, style_key: str) -> str:
-        """The unit of an amount's changes: percentage points under -r, else its currency for the balance of payments' two, per cent for any other."""
-        if self._config.relative:
+        """The unit of an amount's changes: percentage points under -r and --own-revenue, else its currency for the balance of payments' two, per cent for any other."""
+        if self._config.in_percent:
             return self.POINTS
         return self.AMOUNT if style_key in _PAYMENTS_CURVES else self.PERCENT
 
@@ -1505,7 +1507,7 @@ class _ChangeAxes:
     def _label(self, unit: str, amounts_in_percent: bool) -> str:
         conversion = self._config.master_conversion
         if unit == self.POINTS:
-            return "TTM change in % of TTM GDP (percentage points)"
+            return f"TTM change in % of {'own TTM revenue' if self._config.own_revenue else 'TTM GDP'} (percentage points)"
         if unit == self.AMOUNT:
             own = self._metadata.macro_axis_label(self._config).replace(" – Log Scale", "").replace(" (Log Scale)", "")
             return f"TTM Change in {own}"
@@ -2225,7 +2227,7 @@ def _payments(key: str, config: PlotConfig) -> pd.DataFrame | None:
     source that fails leaves the chart without the pair, with a warning, as
     a curve whose source fails is left out.
     """
-    if not config.payments:
+    if not config.draws_payments:
         return None
     earliest = payments_earliest(key)
     if earliest is not None:
@@ -2261,7 +2263,7 @@ def prepare_cdn(config: PlotConfig) -> tuple[pd.DataFrame, pd.DataFrame, list[Ra
         series = (fetch_cdn_components(config), fetch_cdn_gdp(config))
     else:
         series = (fetch_cdn_debt(config), fetch_cdn_gdp(config), fetch_cdn_interest(config))
-    series += (_payments("cdn", config),)
+    series += (_payments("cdn", config), fetch_own_revenue("cdn", config))
     # --cur on a chart reaching today: each curve carried on from its last data,
     # debt steered by the Government of Canada's market debt (ratesplot.latest),
     # the current account's credits and debits by trade, which the monthly trade release gives a quarter sooner.
@@ -2339,9 +2341,9 @@ def prepare_us(config: PlotConfig) -> tuple[pd.DataFrame, pd.DataFrame, list[Rat
     # A spread is cut where its yields are (from the start): their own coverage is the one warned about.
     warn_series_coverage(config.start, {curve.label: curve.first for curve in rates if not curve.spread})
 
-    payments = _payments("us", config)
+    beside = [part for part in (_payments("us", config), fetch_own_revenue("us", config)) if part is not None]  # never both
     macro = fetch_us_macro(
-        config, last_yield_date, None if payments is None else payments.reset_index(), trade_for_projection("us", config)
+        config, last_yield_date, beside[0].reset_index() if beside else None, trade_for_projection("us", config)
     )
     projection = _projection_notes(macro)
     if not macro.empty:
@@ -2378,7 +2380,7 @@ def prepare_uk(config: PlotConfig) -> tuple[pd.DataFrame, pd.DataFrame, list[Rat
         series = (fetch_uk_components(config), fetch_uk_gdp(config))
     else:
         series = (fetch_uk_debt(config), fetch_uk_gdp(config), fetch_uk_interest(config))
-    series += (_payments("uk", config),)
+    series += (_payments("uk", config), fetch_own_revenue("uk", config))
     parts = [part for part in series if part is not None]
     observed = {column: observed_through(part[column].dropna().index) for part in parts for column in part.columns}
     history = pd.concat(parts, axis=1) if parts else pd.DataFrame()
@@ -2422,7 +2424,7 @@ def prepare_de(config: PlotConfig) -> tuple[pd.DataFrame, pd.DataFrame, list[Rat
         series = (fetch_de_components(config), fetch_de_gdp(config))
     else:
         series = (fetch_de_debt(config), fetch_de_gdp(config), fetch_de_interest(config))
-    series += (_payments("de", config),)
+    series += (_payments("de", config), fetch_own_revenue("de", config))
     parts = [part for part in series if part is not None]
     observed = {column: observed_through(part[column].dropna().index) for part in parts for column in part.columns}
     history = pd.concat(parts, axis=1) if parts else pd.DataFrame()
@@ -2469,7 +2471,7 @@ def _euro_preparer(
             series = (fetch_components(nation, config), fetch_gdp(nation, config))
         else:
             series = (fetch_debt(nation, config), fetch_gdp(nation, config), fetch_interest(nation, config))
-        series += (_payments(key, config),)
+        series += (_payments(key, config), fetch_own_revenue(key, config))
         parts = [part for part in series if part is not None]
         observed = {column: observed_through(part[column].dropna().index) for part in parts for column in part.columns}
         history = pd.concat(parts, axis=1) if parts else pd.DataFrame()
@@ -2530,7 +2532,7 @@ def prepare_jp(config: PlotConfig) -> tuple[pd.DataFrame, pd.DataFrame, list[Rat
         series = (jp_data.fetch_components(config), jp_data.fetch_gdp(config))
     else:
         series = (jp_data.fetch_debt(config), jp_data.fetch_gdp(config), jp_data.fetch_interest(config))
-    series += (_payments("jp", config),)
+    series += (_payments("jp", config), fetch_own_revenue("jp", config))
     parts = [part for part in series if part is not None]
     observed = {column: observed_through(part[column].dropna().index) for part in parts for column in part.columns}
     history = pd.concat(parts, axis=1) if parts else pd.DataFrame()
@@ -2566,7 +2568,7 @@ def prepare_au(config: PlotConfig) -> tuple[pd.DataFrame, pd.DataFrame, list[Rat
         series = (au_data.fetch_components(config), au_data.fetch_gdp(config))
     else:
         series = (au_data.fetch_debt(config), au_data.fetch_gdp(config), au_data.fetch_interest(config))
-    series += (_payments("au", config),)
+    series += (_payments("au", config), fetch_own_revenue("au", config))
     parts = [part for part in series if part is not None]
     observed = {column: observed_through(part[column].dropna().index) for part in parts for column in part.columns}
     history = pd.concat(parts, axis=1) if parts else pd.DataFrame()
@@ -2603,7 +2605,7 @@ def prepare_kr(config: PlotConfig) -> tuple[pd.DataFrame, pd.DataFrame, list[Rat
         series = (kr_data.fetch_components(config), kr_data.fetch_gdp(config))
     else:
         series = (kr_data.fetch_debt(config), kr_data.fetch_gdp(config), kr_data.fetch_interest(config))
-    series += (_payments("kr", config),)
+    series += (_payments("kr", config), fetch_own_revenue("kr", config))
     parts = [part for part in series if part is not None]
     observed = {column: observed_through(part[column].dropna().index) for part in parts for column in part.columns}
     history = pd.concat(parts, axis=1) if parts else pd.DataFrame()
@@ -2641,7 +2643,7 @@ def prepare_in(config: PlotConfig) -> tuple[pd.DataFrame, pd.DataFrame, list[Rat
         series = (in_data.fetch_components(config), in_data.fetch_gdp(config))
     else:
         series = (in_data.fetch_debt(config), in_data.fetch_gdp(config), in_data.fetch_interest(config))
-    series += (_payments("in", config),)
+    series += (_payments("in", config), fetch_own_revenue("in", config))
     parts = [part for part in series if part is not None]
     observed = {column: observed_through(part[column].dropna().index) for part in parts for column in part.columns}
     history = pd.concat(parts, axis=1) if parts else pd.DataFrame()
@@ -2676,7 +2678,7 @@ def prepare_cn(config: PlotConfig) -> tuple[pd.DataFrame, pd.DataFrame, list[Rat
         series = (cn_data.fetch_components(config), cn_data.fetch_gdp(config))
     else:
         series = (cn_data.fetch_debt(config), cn_data.fetch_gdp(config), cn_data.fetch_interest(config))
-    series += (_payments("cn", config),)
+    series += (_payments("cn", config), fetch_own_revenue("cn", config))
     parts = [part for part in series if part is not None]
     observed = {column: observed_through(part[column].dropna().index) for part in parts for column in part.columns}
     history = pd.concat(parts, axis=1) if parts else pd.DataFrame()
@@ -2717,7 +2719,7 @@ def prepare_mx(config: PlotConfig) -> tuple[pd.DataFrame, pd.DataFrame, list[Rat
             series = (mx_data.fetch_components(config), mx_data.fetch_gdp(config))
         else:
             series = (mx_data.fetch_debt(config), mx_data.fetch_gdp(config), mx_data.fetch_interest(config))
-        series += (_payments("mx", config),)
+        series += (_payments("mx", config), fetch_own_revenue("mx", config))
         parts = [part for part in series if part is not None]
         observed = {column: observed_through(part[column].dropna().index) for part in parts for column in part.columns}
         history = pd.concat(parts, axis=1) if parts else pd.DataFrame()
@@ -2753,7 +2755,7 @@ def prepare_za(config: PlotConfig) -> tuple[pd.DataFrame, pd.DataFrame, list[Rat
     rates = rate_curves("za", yields, config)
     warn_series_coverage(config.start, {curve.label: curve.first for curve in rates if not curve.spread})
     _levels_drawn("za", config)  # none: the note alone
-    series = (za_data.fetch_debt(config), za_data.fetch_gdp(config), za_data.fetch_interest(config), _payments("za", config))
+    series = (za_data.fetch_debt(config), za_data.fetch_gdp(config), za_data.fetch_interest(config), _payments("za", config), fetch_own_revenue("za", config))
     parts = [part for part in series if part is not None]
     observed = {column: observed_through(part[column].dropna().index) for part in parts for column in part.columns}
     history = pd.concat(parts, axis=1) if parts else pd.DataFrame()
@@ -2786,7 +2788,7 @@ def prepare_br(config: PlotConfig) -> tuple[pd.DataFrame, pd.DataFrame, list[Rat
         series = (br_data.fetch_components(config), br_data.fetch_gdp(config))
     else:
         series = (br_data.fetch_debt(config), br_data.fetch_gdp(config), br_data.fetch_interest(config))
-    series += (_payments("br", config),)
+    series += (_payments("br", config), fetch_own_revenue("br", config))
     parts = [part for part in series if part is not None]
     observed = {column: observed_through(part[column].dropna().index) for part in parts for column in part.columns}
     history = pd.concat(parts, axis=1) if parts else pd.DataFrame()
@@ -2819,7 +2821,7 @@ def prepare_ch(config: PlotConfig) -> tuple[pd.DataFrame, pd.DataFrame, list[Rat
         series = (ch_data.fetch_components(config), ch_data.fetch_gdp(config))
     else:
         series = (ch_data.fetch_debt(config), ch_data.fetch_gdp(config), ch_data.fetch_interest(config))
-    series += (_payments("ch", config),)
+    series += (_payments("ch", config), fetch_own_revenue("ch", config))
     parts = [part for part in series if part is not None]
     observed = {column: observed_through(part[column].dropna().index) for part in parts for column in part.columns}
     history = pd.concat(parts, axis=1) if parts else pd.DataFrame()
@@ -2852,7 +2854,7 @@ def prepare_nz(config: PlotConfig) -> tuple[pd.DataFrame, pd.DataFrame, list[Rat
         series = (nz_data.fetch_components(config), nz_data.fetch_gdp(config))
     else:
         series = (nz_data.fetch_debt(config), nz_data.fetch_gdp(config), nz_data.fetch_interest(config))
-    series += (_payments("nz", config),)
+    series += (_payments("nz", config), fetch_own_revenue("nz", config))
     parts = [part for part in series if part is not None]
     observed = {column: observed_through(part[column].dropna().index) for part in parts for column in part.columns}
     history = pd.concat(parts, axis=1) if parts else pd.DataFrame()
@@ -2885,7 +2887,7 @@ def prepare_is(config: PlotConfig) -> tuple[pd.DataFrame, pd.DataFrame, list[Rat
         series = (is_data.fetch_components(config), is_data.fetch_gdp(config))
     else:
         series = (is_data.fetch_debt(config), is_data.fetch_gdp(config), is_data.fetch_interest(config))
-    series += (_payments("is", config),)
+    series += (_payments("is", config), fetch_own_revenue("is", config))
     parts = [part for part in series if part is not None]
     observed = {column: observed_through(part[column].dropna().index) for part in parts for column in part.columns}
     history = pd.concat(parts, axis=1) if parts else pd.DataFrame()
@@ -3354,7 +3356,7 @@ def limits_in_chart_currency(config: PlotConfig, key: str) -> PlotConfig:
         if currency is None and master is None:
             continue
         changes[currency_field] = None
-        if value is None or config.relative or (currency or nation.currency) == target:
+        if value is None or config.in_percent or (currency or nation.currency) == target:
             continue
         # As a field writes it ("USD20t"); the result as the axis does ("C$27.8T").
         given = f"{name} {currency or nation.currency}{format_currency(value, '').lower()}"

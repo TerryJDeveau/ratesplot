@@ -1,0 +1,26 @@
+# Government revenue, Japan, Central, from the OECD, annual government non-financial accounts (Table 12); before 2005 the International Monetary Fund's.
+# The revenue of the twelve months to each date, in units of the nation's currency, worked out from the source's quarters or
+# years as ratesplot.revenue_sources says; what other governments pay it is in it.
+# Written by tools/bake_archives.py --only revenue (ratesplot.bake), read by ratesplot.baked;
+# not edited by hand.
+date,value
+2006-03-31,63381000000000.0
+2007-03-31,66141700000000.0
+2008-03-31,64805900000000.0
+2009-03-31,57209200000000.0
+2010-03-31,50468800000000.0
+2011-03-31,52669200000000.0
+2012-03-31,54331000000000.0
+2013-03-31,56626600000000.0
+2014-03-31,61400600000000.0
+2015-03-31,67481400000000.0
+2016-03-31,70374100000000.0
+2017-03-31,69052100000000.0
+2018-03-31,73064800000000.0
+2019-03-31,75077300000000.0
+2020-03-31,73901500000000.0
+2021-03-31,75587600000000.0
+2022-03-31,82979700000000.0
+2023-03-31,89355400000000.0
+2024-03-31,91567900000000.0
+2025-03-31,95978200000000.0

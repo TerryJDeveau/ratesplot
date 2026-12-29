@@ -61,12 +61,13 @@ import pandas as pd
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from ratesplot import announced, au_data, bake, banxico_data, baked, bcb_data, bis_data, br_data, cdn_data, ce_data, ch_data, cli, cn_data, commodities, de_archive_data, de_data, dk_data, euro_data, fx, http, imf_data, in_data, is_data, jp_data, kr_data, latest, market_value, metal_quotes, metals, mx_data, no_data, nz_data, payments, plotting, prices, qpsd_data, rates, se_data, snb_data, tesouro_data, uk_archive_data, uk_data, us_data, za_data  # noqa: E402
+from ratesplot import announced, au_data, bake, banxico_data, baked, bcb_data, bis_data, br_data, cdn_data, ce_data, ch_data, cli, cn_data, commodities, de_archive_data, de_data, dk_data, euro_data, fx, http, imf_data, in_data, is_data, jp_data, kr_data, latest, market_value, metal_quotes, metals, mx_data, no_data, nz_data, payments, plotting, prices, qpsd_data, rates, revenue, revenue_sources, se_data, snb_data, tesouro_data, uk_archive_data, uk_data, us_data, za_data  # noqa: E402
 from ratesplot.cli import parse_args  # noqa: E402
 from ratesplot.config import (  # noqa: E402
     COMMODITY_NAMES,
     COMMODITY_UNITS,
     METAL_CODES,
+    GENERAL_LEVEL,
     CDN_DEBT_COLUMN,
     CDN_MARKET_DEBT_COLUMN,
     CDN_INTEREST_COLUMN,
@@ -1012,6 +1013,20 @@ def _imf_metal(metal: str, _config: PlotConfig) -> tuple[pd.Timestamp | None, st
     days = metals._daily(metal)
     mean = days.loc[days.index.to_period("M") == found.index[-1].to_period("M")].mean()
     return _last(found), f"{found.iloc[-1]:,.2f}; Frankfurter's days of that month {mean:,.2f}"
+
+
+def _oecd_revenue(_config: PlotConfig) -> tuple[pd.Timestamp | None, str]:
+    """The OECD's yearly revenue of the nations read from it (batch 58.1), asked as the daily job asks it: the stalest nation's newest year, and each one's."""
+    answer = revenue_sources.parse_oecd_revenue(http.oecd_get(revenue_sources.OECD_KEY).text)
+    lasts = {nation: answer[nation, "S13"].index[-1] for nation, *_levels in revenue_sources.OECD_NATIONS_READ.values()}
+    return min(lasts.values()), "; ".join(f"{nation} to {last:%Y}" for nation, last in lasts.items())
+
+
+def _revenue_files(_config: PlotConfig) -> tuple[pd.Timestamp | None, str]:
+    """Every nation's revenue, all levels together, as baked: the stalest nation's newest figure."""
+    lasts = {key: baked.read_series(revenue.REVENUE_BAKED_SOURCE, revenue.revenue_code(key, letter)).index[-1] for key, letter in revenue_sources.REVENUE_READERS if letter == GENERAL_LEVEL}
+    stale = sorted(lasts, key=lasts.get)[:4]
+    return min(lasts.values()), f"{len(lasts)} nations, the oldest " + ", ".join(f"{key} {lasts[key]:%Y-%m}" for key in stale)
 
 
 def _world_bank_metals(_config: PlotConfig) -> tuple[pd.Timestamp | None, str]:
@@ -2628,6 +2643,9 @@ CHECKS: tuple[Check, ...] = (
     *(Check(f"russia_{metal.lower()}", f"Russia's central bank, {metal} in dollars per troy ounce (daily; its second source)", DAILY, partial(_second_metal, metal)) for metal in metals.BANK_OF_RUSSIA_CODES),
     *(Check(f"imf_{metal.lower()}", f"IMF primary commodity prices, {metal} (monthly)", MONTHLY, partial(_imf_metal, metal)) for metal in metals.IMF_MONTHS),
     Check("cnbc_metals", "CNBC quote feed, the four metals (unofficial), and gold-api.com's", QUOTES, _metal_quotes),
+    # Governments' revenue (batch 58.1): the one source nothing else asks, and what is baked of all.
+    Check("oecd_revenue", "OECD Table 12, government revenue of Japan, South Korea, Australia and Mexico (yearly), which the daily job alone asks", IMF_YEARLY, _oecd_revenue),
+    Check("revenue_files", "each nation's government revenue as baked (by the quarter or the year)", IMF_YEARLY, _revenue_files),
     # The EIA's energy prices (56.2, ``commodities``), as drawn.
     *(Check(f"fred_{code.lower()}", f"FRED {series}, {COMMODITY_NAMES[code]}, dollars per {COMMODITY_UNITS[code].box} (daily; the EIA's)", WEEKLY_NEXT_DAY,
             partial(_energy_days, code)) for code, series in commodities.SPOT_SERIES.items()),

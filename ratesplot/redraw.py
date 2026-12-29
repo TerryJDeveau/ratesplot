@@ -58,7 +58,7 @@ _DRAW_NOTHING: dict[str, object] = {
 # The comparison's own choices: its measure, its base and its units (``basis``).
 _COMPARISON_ALONE: dict[str, object] = {
     name: PlotConfig.__dataclass_fields__[name].default
-    for name in ("compare", "compare_measures", "base", "base_nations", "base_total", "compare_relative", "compare_per_capita", "compare_constant")
+    for name in ("compare", "compare_measures", "base", "base_nations", "base_total", "compare_relative", "compare_per_capita", "compare_constant", "compare_own_revenue")
 }
 # The nations' boxes: which others are drawn reaches a chart through its currencies alone (``basis``).
 _NATIONS_TICKED: dict[str, object] = {

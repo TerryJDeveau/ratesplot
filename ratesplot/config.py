@@ -106,6 +106,8 @@ def default_start(end: pd.Timestamp | None = None, settings: Changed = ()) -> pd
 DEFAULT_YIELD_YLIM = (-0.3, 7.5)
 DEFAULT_MACRO_YLIM = (10_000_000_000, 100_000_000_000_000)
 DEFAULT_RELATIVE_YLIM = (0.1, 1_000.0)
+# Of own revenue (batch 58.1): Japan's central government owed 1,618 % of its own in 2012, past the 1,000 % that suits shares of GDP.
+DEFAULT_OWN_REVENUE_YLIM = (0.1, 10_000.0)
 DEFAULT_PER_CAPITA_YLIM = (1.0, 1_000_000.0)
 # The amounts' fallbacks for a currency whose unit is small, multiplied (batch 50.5, decision 194): set for a currency
 # worth about a hundredth of a dollar or less, so a nation's amounts stay inside them with one end set. The yen's are a
@@ -298,6 +300,9 @@ STATCAN_HOST = "www150.statcan.gc.ca"
 # ``startPeriod``; its answer structure-specific XML, each figure in units (``SCALE`` only how it is shown). Its
 # Quarterly Government Finance Statistics hold Canada's interest as Statistics Canada's own (batch 49's second stage).
 IMF_SDMX_URL = "https://api.imf.org/external/sdmx/2.1/data/{flow}/{key}"
+# The OECD's SDMX service (no key; 60 requests an hour): the revenue table of its annual government accounts (Table 12), a key
+# of its dimensions, answered as CSV (``revenue_sources``).
+OECD_REVENUE_URL = "https://sdmx.oecd.org/public/rest/data/OECD.SDD.NAD,DSD_NASEC10@DF_TABLE12_REV,/{key}"
 IMF_QGFS_FLOW = "IMF.STA,QGFS,12.0.0"
 # The Banco de Portugal's BPstat data service (no key; Terry's decisions 179 and 183, 2026-11-23): one dataset of a
 # domain, a series chosen by ``series_ids``, from ``obs_since`` (an ISO day); its answer JSON-stat 2.0
@@ -494,6 +499,7 @@ SOURCE_NAMES = {
     "quote.cnbc.com": "CNBC",
     "www2.census.gov": "Census Bureau",
     "api.imf.org": "IMF",
+    "sdmx.oecd.org": "OECD",
     "bpstat.bportugal.pt": "Banco de Portugal",
     WEBSTAT_HOST: "Banque de France",
     "www.bde.es": "Banco de España",
@@ -613,6 +619,9 @@ NO_SESSION = requests.Session()
 # Gold and silver's (54.13): a session of their own with python-requests' own headers, as they were measured
 # (2026-12-23); never varied. Their prices of the moment go through LATEST_SESSION, as the yields' quotes do.
 METALS_SESSION = requests.Session()
+# The OECD's data service (batch 58.1: government revenue by level), asked by the bake alone, with python-requests' own headers,
+# as it was measured (2026-12-28); never varied.
+OECD_SESSION = requests.Session()
 # The Federal Reserve Board's site (batch 32.7, decision 213): its monetary press releases' feed, a decision's
 # statement and its implementation note, with python-requests' own headers, as they were measured (2026-12-15);
 # never varied.
@@ -1328,24 +1337,44 @@ COMPARE_MEASURES = (*MARKET_YIELD_TERMS, *MADE_UP_TERMS, *COMPARE_OTHER_MEASURES
 DEFAULT_COMPARE_MEASURES = ("10y",)
 # The comparison's own measure of amounts (batch 51.2, decision 199), in the order of the nations' fields: the
 # PlotConfig fields of its three, and the nations' fields each stands in for.
-COMPARE_UNIT_FIELDS = ("compare_relative", "compare_per_capita", "compare_constant")
-NATION_UNIT_FIELDS = ("relative", "per_capita", "constant_prices")
+COMPARE_UNIT_FIELDS = ("compare_relative", "compare_per_capita", "compare_constant", "compare_own_revenue")
+NATION_UNIT_FIELDS = ("relative", "per_capita", "constant_prices", "own_revenue")
+# The amounts compared that have a government behind them, which its own revenue divides (--own-revenue, batch 58.1): not GDP,
+# nor a balance of payments.
+REVENUE_MEASURES = ("debt", "market", "interest")
 
 
-def compared_units(own: tuple[bool | None, ...], nations: tuple[bool, ...]) -> tuple[bool, bool, bool]:
-    """The comparison's (% of GDP, per capita, constant prices) from its own, each None where not given, and the nations'.
+class Units(NamedTuple):
+    """The comparison's measure of amounts, in the order of ``COMPARE_UNIT_FIELDS``."""
+
+    relative: bool
+    per_capita: bool
+    constant: bool
+    own_revenue: bool
+
+    def in_percent(self, measure: str) -> bool:
+        """Whether ``measure`` is compared as a percentage: of GDP, which GDP itself is not, or of revenue, which the ``REVENUE_MEASURES`` alone are."""
+        return (self.relative and measure != "gdp") or (self.own_revenue and measure in REVENUE_MEASURES)
+
+
+def compared_units(own: tuple[bool | None, ...], nations: tuple[bool, ...]) -> Units:
+    """The comparison's (% of GDP, per capita, constant prices, % of own revenue) from its own, each None where not given, and the nations'.
 
     % of GDP excludes the other two, as the nations' -r does: the comparison's own % of GDP ticked unticks its other
     two, and one of those ticked unticks its % of GDP, before the nations' fill what is left unsaid. So
-    ``-p --compare-relative`` compares shares of GDP, and ``-r --compare-per-capita`` amounts per person.
+    ``-p --compare-relative`` compares shares of GDP, and ``-r --compare-per-capita`` amounts per person. % of own
+    revenue (batch 58.1) excludes the others as % of GDP does.
     """
-    relative, per_capita, constant = own
-    if relative:
+    relative, per_capita, constant, own_revenue = own
+    if relative or own_revenue:
         per_capita = False if per_capita is None else per_capita
         constant = False if constant is None else constant
-    elif relative is None and (per_capita or constant):
-        relative = False
-    return tuple(given if given is not None else theirs for given, theirs in zip((relative, per_capita, constant), nations))
+        relative = False if relative is None else relative
+        own_revenue = False if own_revenue is None else own_revenue
+    elif per_capita or constant:
+        relative = False if relative is None else relative
+        own_revenue = False if own_revenue is None else own_revenue
+    return Units(*(given if given is not None else theirs for given, theirs in zip((relative, per_capita, constant, own_revenue), nations)))
 # Each nation's headline mortgage rate on the comparison chart (batch 47.4, decision 154: no term is common to all
 # four), its MORTGAGE_TERMS key and the words the legend gives it: "United Kingdom (2-year fixed)". Canada's 5-year
 # conventional (posted) rate, the U.S. 30-year fixed, the UK's 2-year fixed at 75 % loan to value, Germany's fixed
@@ -1488,7 +1517,7 @@ def compare_title(measure: str) -> str:
 BASE_TOTAL_MEASURES = ("debt", "market", "gdp", "interest", "population")
 
 
-def base_total_refusal(measure: str, relative: bool, per_capita: bool) -> str | None:
+def base_total_refusal(measure: str, relative: bool, per_capita: bool, own_revenue: bool = False) -> str | None:
     """Why the comparison of ``measure`` cannot be drawn as shares of the nations' total (batch 54.3), a clause to follow "Greyed because"; None where it can.
 
     ``relative`` and ``per_capita``: the comparison's -r and -p as they act on it. GDP is compared as an amount under
@@ -1500,6 +1529,8 @@ def base_total_refusal(measure: str, relative: bool, per_capita: bool) -> str | 
         return None
     if relative and measure != "gdp":
         return "shares of GDP do not add up across nations"
+    if own_revenue and measure in REVENUE_MEASURES:
+        return "percentages of each government's revenue do not add up across nations"
     if per_capita:
         return "amounts per person do not add up across nations"
     return None
@@ -1698,6 +1729,8 @@ SERIES_KINDS = {
     "gdp": SeriesKind(SMOOTH, "12 months"),
     "interest": SeriesKind(SMOOTH, "12 months"),
     "central_interest": SeriesKind(SMOOTH, "12 months"),  # South Korea's before 2007 (decision 260), China's before 2018
+    # Never drawn: what debt and interest are a percentage of under --own-revenue (batch 58.1, ``revenue``).
+    "own_revenue": SeriesKind(SMOOTH, "12 months"),
     "payments_credits": SeriesKind(SMOOTH, "12 months"),
     "payments_debits": SeriesKind(SMOOTH, "12 months"),
     "payments_balance": SeriesKind(SMOOTH, "12 months"),
@@ -2996,6 +3029,18 @@ def projection_label(steered: set[str] | frozenset[str], level: bool = False, be
 SPREAD_INVERSION_ALPHA = 0.2
 
 
+# General government, all its levels together, where a level's letter would name one of them (batch 58.1).
+GENERAL_LEVEL = "all"
+
+
+def revenue_column(letter: str) -> str:
+    """Return the macro frame's column for the revenue of the twelve months of one level of government, or of all together (``GENERAL_LEVEL``; --own-revenue, batch 58.1)."""
+    return f"Own Revenue [{letter}] ($)"
+
+
+REVENUE_COLUMNS = tuple(revenue_column(letter) for letter in (GENERAL_LEVEL, *COMPONENT_LETTERS))
+
+
 def component_column(kind: str, letter: str) -> str:
     """Return the column holding one level's ``kind`` ("debt" or "interest"), e.g. ``"Debt [f] ($)"``."""
     return f"{kind.capitalize()} [{letter}] ($)"
@@ -3007,6 +3052,10 @@ def component_column(kind: str, letter: str) -> str:
 RELATIVE_AXIS_LABEL = "Percent of TTM GDP (Log Scale)"
 RELATIVE_LABEL_SUFFIX = " / TTM GDP"
 RELATIVE_TITLE_SUFFIX = " as % of TTM GDP"
+# --own-revenue (batch 58.1): each level of government over its own government's revenue, the aggregates over general government's.
+REVENUE_AXIS_LABEL = "Percent of Own TTM Revenue (Log Scale)"
+REVENUE_LABEL_SUFFIX = " / Own TTM Revenue"
+REVENUE_TITLE_SUFFIX = " as % of Own TTM Revenue"
 PER_CAPITA_SUFFIX = " per Capita"
 # Ends the title when debt or interest is drawn for more than one level of
 # government; the legend names the levels (Terry, 2026-09-27: the title need
@@ -3023,6 +3072,8 @@ def _measure_suffixes(config: PlotConfig) -> tuple[str, str]:
     """
     if config.relative:
         return RELATIVE_LABEL_SUFFIX, RELATIVE_TITLE_SUFFIX
+    if config.own_revenue:
+        return REVENUE_LABEL_SUFFIX, REVENUE_TITLE_SUFFIX
     legend_suffix = PER_CAPITA_SUFFIX if config.per_capita else ""
     prices = "" if config.price_base is None else f" at {config.price_base:%Y-%m} Prices"
     return legend_suffix, legend_suffix + prices
@@ -3147,6 +3198,8 @@ class CountryMetadata:
         """Return the right (macro) axis label for the measure ``config`` asks for (``amounts_axis_label``)."""
         if config.relative:
             return RELATIVE_AXIS_LABEL
+        if config.own_revenue:
+            return REVENUE_AXIS_LABEL
         master = config.master_conversion
         return amounts_axis_label(
             nation_by_key(self.key).currency if master is None else master.currency,
@@ -3389,7 +3442,7 @@ _PAYMENTS_KEYS = ("payments_credits", "payments_debits")
 def _payments_specs(config: PlotConfig) -> list[tuple[str, bool, str, str]]:
     """The balance of payments' two ``macro_specs`` entries (batch 23): the pair chosen, credits then debits, after every other amount."""
     labels = PAYMENTS_LABELS[config.payments_items[0]]
-    return [(key, config.payments, column, label) for key, column, label in zip(_PAYMENTS_KEYS, PAYMENTS_COLUMNS, labels)]
+    return [(key, config.draws_payments, column, label) for key, column, label in zip(_PAYMENTS_KEYS, PAYMENTS_COLUMNS, labels)]
 
 
 def payments_balance_label(config: PlotConfig) -> str:
@@ -4136,6 +4189,7 @@ def macro_column_kind(column: str) -> SeriesKind:
     """
     keys = {component_column(kind, letter): f"{kind}_{letter}" for kind in ("debt", "interest") for letter in COMPONENT_LETTERS}
     keys |= dict(zip(PAYMENTS_COLUMNS, _PAYMENTS_KEYS))
+    keys |= {revenue_column(letter): "own_revenue" for letter in (GENERAL_LEVEL, *COMPONENT_LETTERS)}
     for metadata in (CDN, US, UK, DE, FR, PT, IT, ES, NL, JP, AU, FI, IE, DK, NO, KR, IN, CN, MX, ZA, BR, CH, SE, NZ, IS, PL, CZ, HU, RO, EU):
         keys |= {metadata.debt_column: "debt", metadata.gdp_column: "gdp", metadata.interest_column: "interest"}
         if metadata.federal_debt_column is not None:
@@ -4161,7 +4215,7 @@ def macro_column_kind(column: str) -> SeriesKind:
 _COMMODITY_CURVES = dict(
     fx=True,
     include_yield=False, policy_rates=False, inflation=False, mortgages=False, spreads=False, include_debt=False, include_gdp=False,
-    include_interest=False, payments=False, price_index=False, population=False, relative=False, per_capita=False, constant_prices=False,
+    include_interest=False, payments=False, price_index=False, population=False, relative=False, own_revenue=False, per_capita=False, constant_prices=False,
 )
 # Min, Max, Bottom and Top, and the currencies of the last two.
 _LIMIT_FIELDS = ("yield_ymin", "yield_ymax", "macro_bottom", "macro_top", "macro_bottom_currency", "macro_top_currency")
@@ -4316,6 +4370,7 @@ class PlotConfig:
     compare_relative: bool | None = None
     compare_per_capita: bool | None = None
     compare_constant: bool | None = None
+    compare_own_revenue: bool | None = None
     show_cdn: bool = True
     show_us: bool = True
     # The UK's chart (batch 3): only when asked for (--uk, --nations:gb).
@@ -4405,6 +4460,10 @@ class PlotConfig:
     # -r: debt and interest as a percentage of TTM GDP, on a log percent axis;
     # GDP itself is not drawn.
     relative: bool = False
+    # --own-revenue (batch 58.1; Terry, 2026-12-28: "debt and interest as % of each level's own revenue"): debt and interest as a
+    # percentage of the revenue of the twelve months of the government that owes it (``revenue``), on -r's log percent axis; GDP
+    # and the balance of payments, no government's, are not drawn. Never with any of the other three.
+    own_revenue: bool = False
     # -p: GDP, debt and interest per person, still on a log dollar axis. At
     # most one of relative / per_capita is set (options.config_from_choices).
     per_capita: bool = False
@@ -4608,11 +4667,16 @@ class PlotConfig:
         return self.compare and self.ttm
 
     @property
-    def compare_units(self) -> tuple[bool, bool, bool]:
-        """The comparison's -r, -p and --constant (batch 51.2): its own where given, else the nations' (``compared_units``)."""
+    def in_percent(self) -> bool:
+        """True where debt and interest are drawn as a percentage: of GDP (-r), or of their own government's revenue (--own-revenue, batch 58.1)."""
+        return self.relative or self.own_revenue
+
+    @property
+    def compare_units(self) -> Units:
+        """The comparison's -r, -p, --constant and --own-revenue (batch 51.2, 58.1): its own where given, else the nations' (``compared_units``)."""
         return compared_units(
-            (self.compare_relative, self.compare_per_capita, self.compare_constant),
-            (self.relative, self.per_capita, self.constant_prices),
+            (self.compare_relative, self.compare_per_capita, self.compare_constant, self.compare_own_revenue),
+            (self.relative, self.per_capita, self.constant_prices, self.own_revenue),
         )
 
     def same_chart(self, other: PlotConfig | None) -> bool:
@@ -4654,6 +4718,8 @@ class PlotConfig:
         fx = (self.draws_rates and len({nation.currency for nation in shown}) > 1) or self.compared_in_master
         if self.relative and not fx:
             return "% of GDP is in effect, and a share of GDP is in no currency"
+        if self.own_revenue and not fx:
+            return "% of own revenue is in effect, and a share of revenue is in no currency"
         if not self.has_macro_series and not fx:
             return "no chart draws debt, GDP, interest or exchange rates, the amounts it converts and the rates it quotes"
         if not self.amounts_in_a_currency and not fx:
@@ -4671,9 +4737,9 @@ class PlotConfig:
         payments' changes are in a currency, and at each date's rate
         (--no-end-rates) every change is.
         """
-        if self.relative or not self.has_macro_series:
+        if self.in_percent or not self.has_macro_series:
             return False
-        return not self.ttm or self.payments or not self.end_rates
+        return not self.ttm or self.draws_payments or not self.end_rates
 
     @property
     def end_rates_bring_nothing(self) -> str | None:
@@ -4689,14 +4755,19 @@ class PlotConfig:
         if any(self.for_nation(nation.key).master_for(nation.key) is not None for nation in shown):
             return None
         if self.show_compare and compare_kind(self.compare_measure) in ("amount", "balance"):
-            relative, per_capita, _constant = self.compare_units
-            measured = not relative or self.compare_measure == "gdp"
-            shares = self.shares_of_total and base_total_refusal(self.compare_measure, relative, per_capita) is None
+            measured = not self.compare_units.in_percent(self.compare_measure)
+            shares = self.shares_of_total and self.compared_total_refusal is None
             based = nation_by_key(self.base_nation).currency if self.base_nation is not None else None
             currency = self.master_in_effect or based or COMPARE_DEFAULT_CURRENCY
             if measured and not shares and {nation.currency for nation in shown if not nation.commodity} | ({based} if based else set()) != {currency}:
                 return None
         return "no amount drawn is converted to another currency"
+
+    @property
+    def compared_total_refusal(self) -> str | None:
+        """Why the measure compared is not drawn as shares of the nations' total (``base_total_refusal``), None where it can be."""
+        units = self.compare_units
+        return base_total_refusal(self.compare_measure, units.relative, units.per_capita, units.own_revenue)
 
     @property
     def compared_in_master(self) -> bool:
@@ -4717,11 +4788,10 @@ class PlotConfig:
             if self.master_currency in {nation.currency for nation in self.nations_drawn}:  # gold's own, though it is no curve (56.1)
                 currencies.add(self.master_currency)
             return self.base_nation is None and len(currencies) > 1
-        relative, per_capita, _constant = self.compare_units
-        if kind not in ("amount", "balance") or (relative and measure != "gdp"):
+        if kind not in ("amount", "balance") or self.compare_units.in_percent(measure):
             return False
         # Asked for as shares that do not add up, the measure itself is drawn (54.3).
-        shares = self.shares_of_total and base_total_refusal(measure, relative, per_capita) is None
+        shares = self.shares_of_total and self.compared_total_refusal is None
         if kind == "balance":
             return True
         if shares:
@@ -4751,8 +4821,7 @@ class PlotConfig:
             return "the measure compared"
         if self.base_nation is not None:
             return "a comparison against a base nation"
-        relative, per_capita, _constant = self.compare_units
-        if self.shares_of_total and base_total_refusal(measure, relative, per_capita) is None:
+        if self.shares_of_total and self.compared_total_refusal is None:
             return "shares of the nations' total"
         return None
 
@@ -4905,18 +4974,23 @@ class PlotConfig:
 
     @property
     def draws_gdp(self) -> bool:
-        """True when the GDP curve is drawn: selected, and not the -r denominator."""
-        return self.include_gdp and not self.relative
+        """True when the GDP curve is drawn: selected, and not the -r denominator, nor under --own-revenue (batch 58.1)."""
+        return self.include_gdp and not self.in_percent
+
+    @property
+    def draws_payments(self) -> bool:
+        """True when the balance of payments' pair is drawn: selected, and not under --own-revenue, being no government's (batch 58.1)."""
+        return self.payments and not self.own_revenue
 
     @property
     def needs_gdp(self) -> bool:
         """True when GDP must be fetched: to draw it, or to divide debt, interest or the balance of payments by it (-r)."""
-        return self.include_gdp or (self.relative and (self.include_debt or self.include_interest or self.payments))
+        return self.draws_gdp or (self.relative and (self.include_gdp or self.include_debt or self.include_interest or self.payments))
 
     @property
     def has_macro_series(self) -> bool:
         """True when at least one curve on the right (log) axis is drawn: debt, GDP, interest or the balance of payments (batch 23)."""
-        return self.include_debt or self.draws_gdp or self.include_interest or self.payments
+        return self.include_debt or self.draws_gdp or self.include_interest or self.draws_payments
 
     @property
     def draws_price_index(self) -> bool:
@@ -4984,8 +5058,8 @@ class PlotConfig:
         (plan 30.1): one of Top and Bottom pinned leaves the other end at
         this default (``axes.set_macro_ylim``).
         """
-        if self.relative:
-            return DEFAULT_RELATIVE_YLIM
+        if self.in_percent:
+            return DEFAULT_OWN_REVENUE_YLIM if self.own_revenue else DEFAULT_RELATIVE_YLIM
         low, high = DEFAULT_PER_CAPITA_YLIM if self.per_capita else DEFAULT_MACRO_YLIM
         scale = MACRO_YLIM_SCALES.get(currency, 1.0)
         if self.master_conversion is not None:

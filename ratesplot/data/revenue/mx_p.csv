@@ -1,0 +1,24 @@
+# Government revenue, Mexico, State & Municipal, from the OECD, annual government non-financial accounts (Table 12).
+# The revenue of the twelve months to each date, in units of the nation's currency, worked out from the source's quarters or
+# years as ratesplot.revenue_sources says; what other governments pay it is in it.
+# Written by tools/bake_archives.py --only revenue (ratesplot.bake), read by ratesplot.baked;
+# not edited by hand.
+date,value
+2008-12-31,1235572654497.0
+2009-12-31,1323002325751.0
+2010-12-31,1380854707526.0
+2011-12-31,1507644101185.0
+2012-12-31,1629074978950.0
+2013-12-31,1768459757901.0
+2014-12-31,1951678887092.0
+2015-12-31,2024249429305.0
+2016-12-31,2119276737590.0
+2017-12-31,2307606002326.0
+2018-12-31,2459625108001.0
+2019-12-31,2576011007466.0
+2020-12-31,2560601207868.0
+2021-12-31,2681355796008.0
+2022-12-31,3017171336396.0
+2023-12-31,3365223927466.0
+2024-12-31,3506397339587.0
+2025-12-31,3747587598587.0

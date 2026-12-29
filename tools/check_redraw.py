@@ -80,6 +80,8 @@ CHANGES = [
     ("the measure compared, to amounts", ["--compare:debt"], ("--compare",), ["compare"]),
     ("the comparison's base", ["--base:us"], (), ["compare"]),
     ("the comparison's own per capita, which a density does not take", ["--compare-per-capita"], (), []),
+    ("the comparison's own % of revenue, which a density does not take (58.1)", ["--compare-own-revenue"], (), []),
+    ("... and which a debt compared does", ["--compare:debt", "--compare-own-revenue"], ("--compare",), ["compare"]),
     ("the hover read-out", ["--no-hover"], (), []),
     ("a nation's own limit", ["--us:max:8"], (), ["us"]),
     ("a nation's own yield terms", ["--cdn:yields:2y,10y"], (), ["cdn"]),

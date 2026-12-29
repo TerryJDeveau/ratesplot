@@ -766,8 +766,8 @@ def current_tab(shown: Sequence[str], current: str | None, ticked: str | None = 
 
 
 def _relative_in_effect(flags: Mapping[str, bool]) -> bool:
-    """True when the right axis is a percentage of GDP: -r ticked, with debt or interest to act on (``idle_controls``)."""
-    return flags.get("relative", False) and "relative" not in idle_controls(flags)
+    """True when the right axis is a percentage, of GDP or of own revenue (batch 58.1): one of the two ticked, with a curve to act on (``idle_controls``)."""
+    return any(flags.get(name, False) and name not in idle_controls(flags) for name in ("relative", "own-revenue"))
 
 
 def limit_unit(nation: Nation, name: str, flags: Mapping[str, bool]) -> str:
@@ -988,6 +988,9 @@ def idle_control_reasons(flags: Mapping[str, bool], payloads: Mapping[str, str] 
         )
     if flags.get("relative", False) and "relative" not in reasons:
         reasons["gdp"] = "under % of GDP, GDP is the divisor and is not drawn"
+    if flags.get("own-revenue", False) and "own-revenue" not in reasons:
+        reasons["gdp"] = "under % of own revenue, GDP is no government's and is not drawn"
+        reasons |= dict.fromkeys(("payments", "payments-items"), "under % of own revenue, the balance of payments is no government's and is not drawn")
     # "Also treat as currency" (56.1): where no commodity's curve is there to add or to leave out. The commodities' own boxes are never
     # greyed, as the nations' are not; from 54.14 to 10.32 gold's and silver's waited on the exchange rates.
     if (why := as_currency_idle_reason(payloads or {}, flags)) is not None:
@@ -1040,7 +1043,7 @@ def idle_choice_reasons(payloads: Mapping[str, str], flags: Mapping[str, bool]) 
 GREYABLE_OPTIONS = (
     frozenset(idle_option_reasons(False, False, False))
     | {"gdp", "aggregate", "yields", "min", "max", "current", "master", "cpi-adjustment", "base", "base-nation", "base-total",
-       "end-rates", "treat-as-currency"}
+       "end-rates", "treat-as-currency", "payments", "payments-items"}  # the last two under % of own revenue (batch 58.1)
     | AUTO_REFRESH_OPTIONS
     | set(COMPARE_UNITS)  # the comparison's own measure of amounts (batch 51.2)
 )
@@ -1182,7 +1185,7 @@ def bounds_in_other_units(payloads: Mapping[str, str], flags: Mapping[str, bool]
     idle = idle_controls(flags)
     if "top" in idle:
         return []
-    relative = flags.get("relative", False) and "relative" not in idle
+    relative = _relative_in_effect(flags)
     return [key for key in bound_keys() if payloads.get(key, "").strip() and is_percent_bound(payloads[key]) != relative]
 
 
@@ -2023,8 +2026,8 @@ def axis_updates(geometry: ChartGeometry, config: PlotConfig | None, top_y: floa
     if config.has_macro_series:
         low, high = geometry.value_at(bottom_y, "right"), geometry.value_at(top_y, "right")
         if 0 < low < high:
-            bound_text = _format_relative if config.relative else _format_dollars
-            mark = "" if config.relative else geometry.right_currency
+            bound_text = _format_relative if config.in_percent else _format_dollars
+            mark = "" if config.in_percent else geometry.right_currency
             updates.update({"bottom": mark + bound_text(low), "top": mark + bound_text(high)})
     return updates
 

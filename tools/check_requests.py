@@ -1133,6 +1133,13 @@ def check_mofcn_left_alone() -> None:
                 ("2-Year yield", "10-Year yield", "Chinese official debt", "interest on local governments' special debt", "debt (level f)", "debt (level m)", "interest (level m)"))
 
 
+def check_oecd_left_alone() -> None:
+    """The OECD's government accounts are asked by the bake alone (batch 58.1), as every government's revenue is."""
+    _left_alone("the OECD's government accounts", {"revenue_sources", "oecd_get", "OECD_SESSION", "OECD_REVENUE_URL"}, {"bake.py", "config.py", "http.py", "revenue_sources.py"},
+                ("sdmx.oecd.org",), "jp", ["--no-gui", "--na:jp", "-s:1995", "--yields:10y", "--debt", "--interest", "--own"], "--debt:fm",
+                ("revenue",), "no revenue of the government that owes it is published", ("Japanese", "Central Japanese Public Debt", "Local Japanese Public Debt"))
+
+
 def check_snb_left_alone() -> None:
     """The Swiss National Bank's portal and feed are asked by the bake alone (batch 14.3), its help asking that its data not be polled."""
     _left_alone("the Swiss National Bank", {"snb_get", "SNB_SESSION", "SNB_CUBE_URL", "SNB_RATES_FEED_URL", "cube_download", "feed_download", "edition_out"}, {"config.py", "http.py", "snb_data.py"},
@@ -1497,7 +1504,7 @@ def main() -> int:
         "bake": lambda: check_published_bake(server), "newest": lambda: check_newest_bake(server), "treasury": lambda: check_treasury(server),
         "challenged": lambda: check_challenged_apart(server), "spans": check_spans,
         "left": lambda: check_left_behind(server), "held": lambda: check_held(server),
-        "rbi": check_rbi_left_alone, "mofcn": check_mofcn_left_alone, "tesouro": check_tesouro_left_alone, "south_africa": check_south_africa_together,
+        "rbi": check_rbi_left_alone, "mofcn": check_mofcn_left_alone, "oecd": check_oecd_left_alone, "tesouro": check_tesouro_left_alone, "south_africa": check_south_africa_together,
         "first_bytes": lambda: check_first_bytes(server), "brazil": check_brazil_together, "snb": check_snb_left_alone, "switzerland": check_switzerland_together,
         "riksbank": check_riksbank_left_alone, "sweden": check_sweden_together, "new_zealand": check_new_zealand_together, "statice": check_statice_left_alone, "iceland": check_iceland_together, "european_union": check_european_union_together,
         "central_europe": check_central_europe_left_alone, "central_europe_together": check_central_europe_together, "named": check_named_in_the_log,

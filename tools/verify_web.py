@@ -1229,12 +1229,12 @@ def check_batch512(check: Check) -> None:
     at.checkbox(key="flag:compare").check()
     at.run()
     keys = [box.key for box in at.checkbox if box.key]
-    check("“Compare the nations” ticked: on its tab its own three after the base nation's boxes, the nations' left out",
+    check("“Compare the nations” ticked: on its tab its own four after the base nation's boxes, the nations' left out",
           not at.exception and at.session_state["tab"] == "Compare" and all(f"flag:{name}" in keys for name in units)
           and keys.index(f"flag:{units[0]}") > keys.index("choice:base-nation:au")
           and not any(f"flag:{name}" in keys for name in options.NATION_UNITS), keys[-8:])
     check("at its opening, the nations' ticks of that moment (Per capita), greyed with the 10-year compared",
-          own(at) == [False, True, False] and all(at.checkbox(key=f"flag:{name}").disabled for name in units), own(at))
+          own(at) == [False, True, False, False] and all(at.checkbox(key=f"flag:{name}").disabled for name in units), own(at))
     at.checkbox(key="choice:compare-measure:debt").check()
     at.run()
     check("debt compared: live, none of its own in the address", not any(at.checkbox(key=f"flag:{name}").disabled for name in units)
@@ -1246,9 +1246,13 @@ def check_batch512(check: Check) -> None:
     check("… and in the line the cookie keeps", written(line_given(at) or "") == ["--no-compare-per-capita"], memory(at))
     at.checkbox(key="flag:compare-constant").check()
     at.run()
+    at.checkbox(key="flag:compare-own-revenue").check()
+    at.run()
+    check("its % of own revenue ticked: its other three unticked, --compare-own-revenue (58.1)", own(at) == [False, False, False, True]
+          and written(address(at)) == ["--compare-own-revenue"], (own(at), address(at)))
     at.checkbox(key="flag:compare-relative").check()
     at.run()
-    check("its % of GDP ticked: its other two unticked, --compare-relative", own(at) == [True, False, False]
+    check("its % of GDP ticked: its other three unticked, --compare-relative", own(at) == [True, False, False, False]
           and written(address(at)) == ["--compare-relative"], (own(at), address(at)))
     at.checkbox(key="flag:compare").uncheck()
     at.run()
@@ -1256,7 +1260,7 @@ def check_batch512(check: Check) -> None:
           not written(address(at)) and line_given(at) and not written(line_given(at)), address(at))
     at.checkbox(key="flag:compare").check()
     at.run()
-    check("ticked again: the nations' ticks of that moment again", own(at) == [False, True, False], own(at))
+    check("ticked again: the nations' ticks of that moment again", own(at) == [False, True, False, False], own(at))
     kept = urllib.parse.quote("-c -u -p --com:debt --no-compare-p --e:2026-09-01")
     back = new_page(heard=kept)
     check("a line kept with the comparison on gives its own back at the next visit, the nations' Per capita as it was",
@@ -1295,6 +1299,35 @@ def gui_title() -> str:
     import ratesplot.gui as gui  # noqa: PLC0415 (tkinter is loaded only here)
 
     return gui.WINDOW_TITLE
+
+
+def check_batch581(check: Check) -> None:
+    """Batch 58.1: “As % of own revenue” on the page: second in the measure's row, one percentage at a time, GDP and the balance of payments greyed under it, greyed without debt or interest, in the address."""
+    at = new_page("-u --debt:fn --gdp --e:2026-09-01")
+    keys = [box.key for box in at.checkbox if box.key and box.key.removeprefix("flag:") in options.NATION_UNITS]
+    check("the measure's boxes in order", keys == ["flag:relative", "flag:own-revenue", "flag:per-capita", "flag:constant"], keys)
+    at.checkbox(key="flag:own-revenue").check()
+    at.run()
+    check("ticked: in the address, GDP and the balance of payments greyed", not at.exception and "--own-revenue" in address(at).split() and at.checkbox(key="flag:gdp").disabled
+          and at.checkbox(key="flag:gdp").value and at.checkbox(key="flag:payments").disabled, address(at))
+    pay = new_page("-u --debt --pay --own --e:2026-09-01")
+    check("... and its two pairs, its tick kept and written", not pay.exception and pay.checkbox(key="flag:payments").value and "--payments" in address(pay).split()
+          and all(pay.checkbox(key=f"choice:payments-items:{pair}").disabled for pair in ("current", "trade")), address(pay))
+    for other in ("relative", "per-capita", "constant"):
+        at.checkbox(key=f"flag:{other}").check()
+        at.run()
+        first = [name for name in options.NATION_UNITS if at.checkbox(key=f"flag:{name}").value]
+        at.checkbox(key="flag:own-revenue").check()
+        at.run()
+        then = [name for name in options.NATION_UNITS if at.checkbox(key=f"flag:{name}").value]
+        check(f"{other} and own revenue: each unticks the other", first == [other] and then == ["own-revenue"], (first, then))
+    at.checkbox(key="flag:debt").uncheck()
+    at.run()
+    check("neither debt nor interest ticked: greyed, its tick kept; GDP live again", at.checkbox(key="flag:own-revenue").disabled and at.checkbox(key="flag:own-revenue").value
+          and not at.checkbox(key="flag:gdp").disabled)
+    back = new_page("-c -u --com:debt --compare-o --e:2026-09-01")
+    check("the comparison's own from an address: ticked, the shares of a total greyed", not back.exception and back.checkbox(key="flag:compare-own-revenue").value
+          and back.checkbox(key="flag:base-total").disabled, address(back))
 
 
 def check_batch473(check: Check) -> None:
@@ -4664,7 +4697,7 @@ PAGE_CHECKS = (
     check_batch281, check_batch28s2, check_batch283, check_batch284, check_batch291, check_batch292, check_batch293,
     check_batch31, check_batch324, check_batch34, check_batch30, check_line_help, check_start_stopped, check_batch134,
     check_batch135, check_batch133, check_batch35, check_front_first, check_wait_colour, check_batch37, check_batch38, check_batch262,
-    check_batch263, check_batch512, check_batch473, check_batch46, check_batch141, check_batch142, check_batch503,
+    check_batch263, check_batch512, check_batch581, check_batch473, check_batch46, check_batch141, check_batch142, check_batch503,
     check_batch52, check_tab_rows, check_batch514, check_batch516, check_refused_feed, check_batch541, check_batch545, check_batch545b,
     check_batch543, check_batch546, check_batch5417, check_batch5437, check_batch5455, check_batch5441, check_metals, check_commodities, check_real_fx, check_china, check_mexico, check_south_africa, check_brazil, check_switzerland, check_sweden, check_new_zealand, check_iceland, check_central_europe, check_european_union, check_settings,
 )

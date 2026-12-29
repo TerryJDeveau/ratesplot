@@ -68,6 +68,8 @@ from .config import (
     IMF_SDMX_URL,
     LATEST_SESSION,
     METALS_SESSION,
+    OECD_REVENUE_URL,
+    OECD_SESSION,
     NO_SESSION,
     PUBLISHED_BAKE_TIMEOUT_SECONDS,
     PUBLISHED_BAKE_URL,
@@ -2048,6 +2050,13 @@ def metals_get(
 ) -> requests.Response:
     """GET a source of gold's and silver's prices (``metals``, 54.13), asked once more and cached as the others are; ``page`` for the World Bank's web page."""
     response = _session_get(METALS_SESSION, "metals", url, params, timeout=timeout, page=page)
+    assert response is not None  # only missing_ok returns None
+    return response
+
+
+def oecd_get(key: str, *, timeout: int = HTTP_TIMEOUT_SECONDS) -> requests.Response:
+    """GET one key of the OECD's revenue table (``revenue_sources``, batch 58.1) as CSV, asked once more and cached as the others are; the bake alone asks it."""
+    response = _session_get(OECD_SESSION, "oecd", OECD_REVENUE_URL.format(key=key), {"format": "csvfile"}, timeout=timeout)
     assert response is not None  # only missing_ok returns None
     return response
 

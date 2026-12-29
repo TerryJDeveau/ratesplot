@@ -128,6 +128,7 @@ DEFAULT_CASES = (
     "cmp_market",  # the same among the nations' compared
     "cmp_gap",  # the BIS's market value over its face value, in %, nobody to name
     "cmp_cpi_nl",  # the price indexes compared, rebased where the Netherlands' begins, after Start
+    "u_own_lv", "own_left_out",  # % of each government's own revenue (batch 58.1)
 )
 # The comparison chart under its own -r, -p and --constant (batch 51.2), and the unit its amounts are exported in.
 COMPARED_UNITS = {
@@ -135,6 +136,7 @@ COMPARED_UNITS = {
     "cmp_gdp_eur_own_pc": "€ per person",
     "cmp_cur_own_pc_con": "US$ per person at 2026-09 prices",
     "cmp_debt_pc_own_total": "US$",  # the nations' charts per person, the comparison not
+    "cmp_own_debt": "% of own TTM revenue",  # batch 58.1
 }
 # --save is run from the command line on these: two nations, four with their own levels, then two and the comparison chart.
 SAVE_CASES = ("default", "nat_levels", "cmp_cpi_nl")
@@ -410,6 +412,15 @@ def check_compared_units(check, name: str) -> None:
         figure = build_chart(CHART, config)
     data = export.chart_data(figure, config.for_nation(COMPARE_KEY), COMPARE_KEY)
     check(f"{name}: each of its {len(data.names)} curves in {COMPARED_UNITS[name]!r}", set(data.units) == {COMPARED_UNITS[name]}, data.units)
+
+
+def check_own_revenue_units(check, name: str) -> None:
+    """The U.S. chart of case ``name`` under --own-revenue (batch 58.1): its amounts in % of own TTM revenue, its yields in %, and neither GDP nor the balance of payments among them."""
+    for key, figure, config in _drawn([PINNED_END, *CASES[name]]):
+        data = export.chart_data(figure, config, key)
+        amounts = {unit for title, unit in zip(data.names, data.units) if "Yield" not in title}
+        check(f"{name} {key}: its {len(data.names)} curves' units", amounts == {"% of own TTM revenue"} and {unit for title, unit in zip(data.names, data.units) if "Yield" in title} <= {"%"}
+              and not any("GDP" in title or "Current Account" in title for title in data.names), list(zip(data.names, data.units)))
 
 
 def check_acknowledged(check) -> None:
@@ -975,6 +986,8 @@ def main(argv: list[str]) -> int:
         print("-- the comparison's amounts under its own -r, -p and --constant")
         for name in COMPARED_UNITS:
             check_compared_units(check, name)
+        for name in ("u_own_lv", "own_left_out"):
+            check_own_revenue_units(check, name)
         print("-- the Reserve Bank of India, China's Ministry of Finance and Banco de México acknowledged where their figures are, and not elsewhere (decisions 264, 271 and 272, batch 14.3)")
         check_acknowledged(check)
         print("-- the version in the saved data")

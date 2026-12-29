@@ -1,4 +1,4 @@
-"""How the right-axis (macro) curves are measured: in dollars, as a percentage of GDP (-r), or per person (-p); at constant prices (--constant); and in which currency (--master).
+"""How the right-axis (macro) curves are measured: in dollars, as a percentage of GDP (-r) or of each government's own revenue (--own-revenue), or per person (-p); at constant prices (--constant); and in which currency (--master).
 
 The data layers always produce dollar amounts, with each series forward-filled
 onto the chart's dates. ``express`` converts that prepared frame (a ``DATE``
@@ -24,9 +24,11 @@ from .config import (
     component_column,
     macro_column_kind,
     nation_by_key,
+    revenue_column,
 )
 from .frames import at_middle_of_month
 from .joins import REPEATS_ATTR
+from .revenue import levels_of
 
 
 def microseconds(dates) -> np.ndarray:
@@ -78,6 +80,8 @@ def express(
     """
     if config.relative:
         return as_percent_of_gdp(macro, metadata)
+    if config.own_revenue:
+        return as_percent_of_own_revenue(macro, metadata)
     measured = per_person(macro, metadata, population, own_populations) if config.per_capita else macro
     if config.constant_prices:
         measured = in_constant_prices(measured, metadata, prices, config.end, filled=config.daily, published=prices_through)
@@ -296,6 +300,50 @@ def as_percent_of_gdp(macro: pd.DataFrame, metadata: CountryMetadata) -> pd.Data
     return result
 
 
+def as_percent_of_own_revenue(macro: pd.DataFrame, metadata: CountryMetadata) -> pd.DataFrame:
+    """Divide debt and interest by the revenue, over the twelve months to each date, of the government that owes it, in percent (--own-revenue, batch 58.1; see ``ratio_at_observations``).
+
+    A level's by its own, an aggregate's by general government's, one level's
+    alone (Canada's federal debt before 1933) by that level's
+    (``revenue.levels_of``). The revenue is in the frame as columns of its own,
+    so it is filled in between its figures and carried on to today as GDP is
+    under -r. Where there is none, before its first year, after it has ended or
+    for a level with no source, the curve is blank, and the log says so of one
+    that ends before its debt does or is not drawn at all.
+    """
+    columns = _debt_and_interest_columns(macro, metadata)
+    if macro.empty or not columns:
+        return macro
+    levels = levels_of(metadata)
+    result = macro.copy()
+    for column in columns:
+        revenue = revenue_column(levels[column]) if column in levels else None
+        name = _amount_named(metadata, column)
+        if revenue is None or revenue not in macro.columns:
+            print(f"  Warning: no revenue of the government that owes it is published for {name}, so it is not drawn as a percentage of it.")
+            result[column] = np.nan
+            continue
+        divisor, owed = macro[revenue], result[column]
+        result[column] = share = ratio_at_observations(owed, divisor.where(divisor > 0), _repeated_on(result, column), held_without=False) * 100.0
+        if share.notna().any():
+            last = share.last_valid_index()
+            if owed.last_valid_index() > last:
+                print(f"  Note: {name} ends at {macro.loc[last, DATE_COLUMN]:%Y-%m-%d}, before the amount does: the revenue of the government that owes it is not known later.")
+        elif owed.notna().any():
+            print(f"  Warning: the revenue of the government that owes it is not known in the window for {name}, so it is not drawn as a percentage of it.")
+    return result
+
+
+def _amount_named(metadata: CountryMetadata, column: str) -> str:
+    """A curve of debt or interest as the log names it: a level's as the legend does ("Central Public Debt"), an aggregate's by its column's own words."""
+    names = dict(metadata.level_names)
+    for kind, label in (("debt", metadata.component_debt_label), ("interest", metadata.component_interest_label)):
+        for letter, name in names.items():
+            if column == component_column(kind, letter):
+                return label.format(name)
+    return column.split(" (")[0]
+
+
 def _repeated_on(macro: pd.DataFrame, column: str) -> pd.Series:
     """Whether each row of ``macro`` shows an observation of ``column`` equal to the one before it (``joins.repeats``; none where the frame records none)."""
     when = microseconds(macro[DATE_COLUMN])
@@ -307,7 +355,7 @@ def _repeated_on(macro: pd.DataFrame, column: str) -> pd.Series:
     return pd.Series(shown, index=macro.index)
 
 
-def ratio_at_observations(numerator: pd.Series, denominator: pd.Series, repeated: pd.Series | None = None) -> pd.Series:
+def ratio_at_observations(numerator: pd.Series, denominator: pd.Series, repeated: pd.Series | None = None, *, held_without: bool = True) -> pd.Series:
     """Return ``numerator / denominator``, taken when the numerator is observed and held until its next observation.
 
     Both series are already carried forward onto the chart's dates, so an
@@ -322,12 +370,16 @@ def ratio_at_observations(numerator: pd.Series, denominator: pd.Series, repeated
     the year and jumping at its end: a sawtooth that is not in the data.
     Taken at the observation, a year-end debt is divided by the TTM GDP to
     that year end. The ratio ends where the numerator does (federal debt
-    alone stops when the aggregate begins).
+    alone stops when the aggregate begins). ``held_without``: an observation
+    with no denominator holds the ratio before it on, as under -r; False, it is
+    blank (--own-revenue, whose revenue can end years before the debt: India's
+    states' share stood at its 2019 value to today).
     """
     observed = numerator.notna() & numerator.ne(numerator.shift())
     if repeated is not None:
         observed |= numerator.notna() & repeated
-    return (numerator / denominator).where(observed).ffill().where(numerator.notna())
+    taken = (numerator / denominator).where(observed)
+    return (taken.ffill() if held_without else taken.groupby(observed.cumsum()).ffill()).where(numerator.notna())
 
 
 def per_person(

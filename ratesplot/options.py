@@ -57,6 +57,7 @@ from typing import Callable, Mapping, Sequence
 import pandas as pd
 
 from .config import (
+    REVENUE_MEASURES,
     AUTO_REGRESSION_TOLERANCE,
     COMPARE_MEASURES,
     COMPARE_OTHER_MEASURES,
@@ -808,7 +809,7 @@ def format_macro_bound(values: tuple, config: PlotConfig) -> str:
     """Format a right-axis bound, ``(amount, currency)``: a percentage under -r, otherwise the amount after its currency's code, if any (``USD20t``); blank when unset."""
     if values[0] is None:
         return ""
-    if config.relative:
+    if config.in_percent:
         return f"{values[0]:g}%"
     currency = values[1] if len(values) > 1 else None
     return (currency or "") + format_dollar_bound(values)
@@ -910,6 +911,13 @@ def check_single_measure(values: Mapping[str, object]) -> None:
         raise ValueError("-r (% of GDP) and -p (per capita) cannot be combined; choose one")
     if values["relative"] and values["constant_prices"]:
         raise ValueError("-r (% of GDP) and --constant cannot be combined: a share of GDP is free of inflation already")
+    if values["own_revenue"]:
+        if values["relative"]:
+            raise ValueError("-r (% of GDP) and --own-revenue (% of own revenue) cannot be combined; choose one")
+        if values["per_capita"]:
+            raise ValueError("--own-revenue (% of own revenue) and -p (per capita) cannot be combined; choose one")
+        if values["constant_prices"]:
+            raise ValueError("--own-revenue (% of own revenue) and --constant cannot be combined: a share of revenue is free of inflation already")
 
 
 def check_compare_units(values: Mapping[str, object]) -> None:
@@ -917,7 +925,10 @@ def check_compare_units(values: Mapping[str, object]) -> None:
 
     Only the comparison's own, given: one of them given leaves the rest to follow (``config.compared_units``).
     """
-    relative, per_capita, constant = (values[field] for field in COMPARE_UNIT_FIELDS)
+    relative, per_capita, constant, own_revenue = (values[field] for field in COMPARE_UNIT_FIELDS)
+    if own_revenue and (relative or per_capita or constant):
+        other = "--compare-relative (% of GDP)" if relative else "--compare-per-capita" if per_capita else "--compare-constant"
+        raise ValueError(f"--compare-own-revenue (% of own revenue) and {other} cannot be combined; choose one")
     if relative and per_capita:
         raise ValueError("--compare-relative (% of GDP) and --compare-per-capita cannot be combined; choose one")
     if relative and constant:
@@ -945,21 +956,24 @@ def excluded_bases(name: str) -> tuple[str, ...]:
 
 # The comparison's own measure of amounts (batch 51.2), by option name, in the order of ``COMPARE_UNIT_FIELDS``, and
 # the nations' option each stands apart from.
-COMPARE_UNITS = ("compare-relative", "compare-per-capita", "compare-constant")
-NATION_UNITS = ("relative", "per-capita", "constant")
+COMPARE_UNITS = ("compare-relative", "compare-per-capita", "compare-constant", "compare-own-revenue")  # by the places of ``config.Units``
+NATION_UNITS = ("relative", "per-capita", "constant", "own-revenue")
+# Those that are percentages, each excluding every other measure.
+_PERCENT_UNITS = ("relative", "own-revenue")
 
 
 def excluded_measures(name: str) -> tuple[str, ...]:
     """The measures that ticking ``name`` unticks in the window and on the page: the "units" group's tick boxes, or the comparison's own (batch 51.2).
 
-    -r excludes the others (``check_single_measure``); per capita and
+    -r excludes the others (``check_single_measure``), and so does % of own
+    revenue (batch 58.1); per capita and
     constant prices combine (batch 13.2: real debt per person). The
-    comparison's own three likewise among themselves (``check_compare_units``).
+    comparison's own four likewise among themselves (``check_compare_units``).
     """
     if name in COMPARE_UNITS:
         return tuple(COMPARE_UNITS[NATION_UNITS.index(other)] for other in excluded_measures(NATION_UNITS[COMPARE_UNITS.index(name)]))
     measures = tuple(option.name for option in options_in("units") if option.kind is not Kind.VALUE and option.name != name)
-    return measures if name == "relative" else tuple(other for other in measures if other == "relative")
+    return measures if name in _PERCENT_UNITS else tuple(other for other in measures if other in _PERCENT_UNITS)
 
 
 # The right side's kinds of unit (batch 14.1; Terry, 2026-10-13: "up to two kinds of unit at once, each on an axis of
@@ -1042,8 +1056,10 @@ def check_macro_bound_units(payloads: Mapping[str, str], values: Mapping[str, ob
         spec = payloads[name].strip()
         if values["relative"] and not is_percent_bound(spec):
             raise ValueError(f"with -r the --{name} limit is a percentage of GDP, e.g. --{name}:150%")
-        if not values["relative"] and is_percent_bound(spec):
-            raise ValueError(f"--{name}:{spec} is a percentage, which needs -r with debt or interest (as % of GDP)")
+        if values["own_revenue"] and not is_percent_bound(spec):
+            raise ValueError(f"with --own-revenue the --{name} limit is a percentage of revenue, e.g. --{name}:500%")
+        if not (values["relative"] or values["own_revenue"]) and is_percent_bound(spec):
+            raise ValueError(f"--{name}:{spec} is a percentage, which needs -r (as % of GDP) or --own-revenue, with debt or interest")
 
 
 # ---------------------------------------------------------------------------
@@ -1728,8 +1744,13 @@ OPTIONS: tuple[Option, ...] = (
     Option(
         "compare-relative", Kind.FLAG, ("compare_relative",), "compare", "--compare-r / --no-compare-r",
         "the comparison's amounts as % of TTM\nGDP (--compare-relative), apart from\n-r, which then acts on the nations'\n"
-        "charts alone; not with the two below;\nwhere not given, -r's",
+        "charts alone; not with the three\nbelow; where not given, -r's",
         names=("compare-relative",), shortest=8, label="As % of GDP", panel="compare-units", topic="compare",
+    ),
+    Option(
+        "compare-own-revenue", Kind.FLAG, ("compare_own_revenue",), "compare", "--compare-o / --no-compare-o",
+        "the debt or interest compared as % of\nits government's revenue\n(--compare-own-revenue), apart from\n--own-revenue; not with the other three;\nwhere not given, --own-revenue's",
+        names=("compare-own-revenue",), shortest=8, label="As % of own revenue", panel="compare-units", topic="compare",
     ),
     Option(
         "compare-per-capita", Kind.FLAG, ("compare_per_capita",), "compare", "--compare-p / --no-compare-p",
@@ -2005,6 +2026,13 @@ OPTIONS: tuple[Option, ...] = (
         "debt, interest and the balance of\npayments as % of TTM GDP (log percent\naxis); GDP itself is not drawn; no\neffect without one of them",
         names=("relative",), flag="--R", flag_help="debt, interest and the balance of payments as a percentage of GDP", label="As % of GDP",
         topic="percent-of-gdp",
+    ),
+    # Batch 58.1 (Terry, 2026-12-28: "Add own revenue: ... debt and interest as % of each level's own revenue"): a percentage as
+    # -r is, each level of government over what its own government took in. A FLAG, not a SWITCH, as "constant" is.
+    Option(
+        "own-revenue", Kind.FLAG, ("own_revenue",), "units", "--own / --own-revenue / --no-own",
+        "debt and interest as % of the revenue of\nthe government that owes it over twelve\nmonths: each level's own, the aggregates'\ngeneral government's (log percent axis);\nGDP and the balance of payments are not\ndrawn; not with -r, -p or --constant",
+        names=("own-revenue",), shortest=3, label="As % of own revenue", topic="own-revenue",
     ),
     Option(
         "per-capita", Kind.SWITCH, ("per_capita",), "units", "--P / -p / --per-capita",
@@ -2882,6 +2910,8 @@ def config_from_choices(payloads: Mapping[str, str], flags: Mapping[str, bool]) 
     )
     if values["relative"] and "relative" in idle:
         values["relative"] = False
+    if values["own_revenue"] and "own-revenue" in idle:  # neither debt nor interest (batch 58.1)
+        values["own_revenue"] = False
     # Constant prices with no right-axis curve change nothing and are greyed
     # (``idle_options``); off, no drawing reads a price index it does not use.
     if values["constant_prices"] and "constant" in idle:
@@ -2919,11 +2949,17 @@ def config_from_choices(payloads: Mapping[str, str], flags: Mapping[str, bool]) 
         # line it writes, which gives the fewest (``_compare_unit_tokens``), make one config.
         nations = tuple(values[field] for field in NATION_UNIT_FIELDS)
         wanted = compared_units(tuple(values[field] for field in COMPARE_UNIT_FIELDS), nations)
-        counted = (1, 2) if values["compare_measures"][0] == "gdp" else (0, 1, 2)
+        counted = _units_counted(values["compare_measures"][0])
         values.update(zip(COMPARE_UNIT_FIELDS, _fewest_own(wanted, nations, counted)))
     check_macro_bound_units(payloads, values)
     values["nation_settings"] = _nation_settings(payloads, values)
     return PlotConfig(**values)
+
+
+def _units_counted(measure: str) -> tuple[int, ...]:
+    """The places in ``COMPARE_UNITS`` of the units that act on ``measure`` compared: GDP is no share of itself, and neither it nor a balance of payments is a government's (batch 58.1)."""
+    return tuple(place for place, name in enumerate(NATION_UNITS)
+                 if (name != "relative" or measure != "gdp") and (name != "own-revenue" or measure in REVENUE_MEASURES))
 
 
 def _comparison(payloads: Mapping[str, str], flags: Mapping[str, bool]) -> PlotConfig | None:
@@ -3028,7 +3064,7 @@ def idle_option_reasons(
             "the price index and the population), and none is ticked"
         )
     if not (debt or interest):
-        reasons |= dict.fromkeys(("debt-parts", "interest-parts"), "it acts on debt and interest, and neither is ticked")
+        reasons |= dict.fromkeys(("debt-parts", "interest-parts", "own-revenue"), "it acts on debt and interest, and neither is ticked")
         if not payments:
             reasons["relative"] = "it acts on debt, interest and the balance of payments, and none is ticked"
     if not (debt or gdp or interest or payments):
@@ -3613,9 +3649,12 @@ def compare_unit_idle_reasons(payloads: Mapping[str, str], flags: Mapping[str, b
             COMPARE_UNITS,
             "it acts on the amounts compared (debt, GDP, interest and the balances of payments), and the measure compared is not one",
         )
+    greyed = {}
     if measure == "gdp":
-        return {"compare-relative": "GDP is compared as an amount, never as a share of itself"}
-    return {}
+        greyed["compare-relative"] = "GDP is compared as an amount, never as a share of itself"
+    if measure not in REVENUE_MEASURES:
+        greyed["compare-own-revenue"] = "it acts on debt and interest, which a government owes, and the measure compared is neither"
+    return greyed
 
 
 def base_total_idle_reasons(payloads: Mapping[str, str], flags: Mapping[str, bool]) -> dict[str, str]:
@@ -3630,15 +3669,15 @@ def base_total_idle_reasons(payloads: Mapping[str, str], flags: Mapping[str, boo
     measure = _compared_measure(payloads)
     if measure is None:
         return {}
-    relative, per_capita, _constant = compared_units(
+    units = compared_units(
         tuple(flags.get(name) for name in COMPARE_UNITS), tuple(bool(flags.get(name, False)) for name in NATION_UNITS)
     )
-    why = base_total_refusal(measure, relative, per_capita)
+    why = base_total_refusal(measure, units.relative, units.per_capita, units.own_revenue)
     return {} if why is None else {"base-total": why}
 
 
 def _compare_unit_tokens(payloads: Mapping[str, str], flags: Mapping[str, bool], idle: frozenset[str]) -> list[str]:
-    """The fewest of --compare-relative, --compare-per-capita and --compare-constant (or their --no- forms) that give the comparison its own measure (batch 51.2).
+    """The fewest of --compare-relative, --compare-per-capita, --compare-constant and --compare-own-revenue (or their --no- forms) that give the comparison its own measure (batch 51.2).
 
     None while the comparison is off (decision 199: its own are then forgotten, and its next opening takes the
     nations'). Each box is judged against what the nations' give it where none is written: -r and --constant as
@@ -3651,6 +3690,7 @@ def _compare_unit_tokens(payloads: Mapping[str, str], flags: Mapping[str, bool],
         bool(flags.get("relative", False)) and "relative" not in idle,
         bool(flags.get("per-capita", False)),
         bool(flags.get("constant", False)) and "constant" not in idle,
+        bool(flags.get("own-revenue", False)) and "own-revenue" not in idle,
     )
     greyed = compare_unit_idle_reasons(payloads, flags)
     wanted = tuple(bool(flags.get(name, theirs)) for name, theirs in zip(COMPARE_UNITS, nations))
@@ -3660,14 +3700,14 @@ def _compare_unit_tokens(payloads: Mapping[str, str], flags: Mapping[str, bool],
 
 
 def _fewest_own(wanted: tuple[bool, ...], nations: tuple[bool, ...], counted: tuple[int, ...]) -> tuple[bool | None, ...]:
-    """The comparison's own three with the fewest given (each True, False or None) that ``config.compared_units`` turns into ``wanted`` at the places ``counted``, the nations' ``nations`` filling the rest.
+    """The comparison's own four with the fewest given (each True, False or None) that ``config.compared_units`` turns into ``wanted`` at the places ``counted``, the nations' ``nations`` filling the rest.
 
     The first found of the fewest, in the order None, True, False at each place; none refused by
-    ``check_compare_units``. Three places of three values: 27 tried.
+    ``check_compare_units``. Four places of three values: 81 tried.
     """
     best: tuple[bool | None, ...] | None = None
     for own in product((None, True, False), repeat=len(COMPARE_UNITS)):
-        if own[0] and (own[1] or own[2]):
+        if (own[0] or own[3]) and sum(map(bool, own)) > 1:
             continue  # refused (``check_compare_units``)
         units = compared_units(own, nations)
         if all(units[index] == wanted[index] for index in counted):

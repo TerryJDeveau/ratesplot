@@ -451,6 +451,15 @@ CASES: list[list[str]] = [
     ["--com:policy", "--compare-p"], ["--com:gdp", "-r", "--compare-r"], ["--com:gdp", "--compare-r", "--compare-p"],
     ["--compare-p"], ["--no-com", "--compare-r"], ["--com", "--compare"], ["--compare-r:1"], ["--com:current", "-p", "--compare-r"],
     ["--com:debt", "--yields:10", "-r", "--compare-r"], ["--com:debt", "--compare-relative", "--no-compare-relative"],
+    # Batch 58.1: debt and interest as % of each government's own revenue, from "own"; not with -r, -p or --constant; its limits
+    # percentages; without debt or interest none; the comparison's own, from "compare-o", greyed but for debt and interest.
+    ["--own"], ["--own-revenue"], ["--ownrev"], ["--ow"], ["--o"], ["--no-own"], ["--own:1"], ["--own", "--debt"], ["--own", "--no-own", "--debt"],
+    ["--own", "--debt", "-r"], ["--own", "--debt", "-p"], ["--own", "--debt", "--constant"], ["--own", "--gdp"], ["--own", "--debt", "--gdp", "--pay"],
+    ["--own", "--debt", "--top:500%"], ["--own", "--debt", "--top:5t"], ["--own", "--top:500%"], ["--debt", "--top:500%"], ["--own", "--debt:fpmn", "--us:top:800%"],
+    ["--own", "--debt", "--master:USD"], ["--com:debt", "--compare-own-revenue"], ["--com:debt", "--compare-o"], ["--com:debt", "--own", "--debt"],
+    ["--com:debt", "--own", "--debt", "--no-compare-o"], ["--com:debt", "-r", "--debt", "--compare-o"], ["--com:debt", "--compare-o", "--compare-r"],
+    ["--com:debt", "--compare-o", "--compare-p"], ["--com:debt", "--compare-o", "--compare-c"], ["--com:market", "--compare-o"], ["--com:gdp", "--compare-o"],
+    ["--com:10y", "--compare-o"], ["--com:current", "--compare-o"], ["--com:debt", "--compare-o", "--base-total"], ["--compare-o"],
     # Batch 51.3, decision 202: Spain's three daily terms from the Banco de España (3, 5 and 10 years): its own
     # defaults (3 and 10, the spread 10y-3y), each term alone, a term it lacks (2-year, 30-year) noted, its spreads
     # named, a spread of a term it lacks, the comparison of its 3-year with Portugal's.

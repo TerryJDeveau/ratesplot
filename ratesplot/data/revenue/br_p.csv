@@ -1,0 +1,22 @@
+# Government revenue, Brazil, State & Municipal, from the International Monetary Fund, Government Finance Statistics.
+# The revenue of the twelve months to each date, in units of the nation's currency, worked out from the source's quarters or
+# years as ratesplot.revenue_sources says; what other governments pay it is in it.
+# Written by tools/bake_archives.py --only revenue (ratesplot.bake), read by ratesplot.baked;
+# not edited by hand.
+date,value
+2010-12-31,700980424427.0
+2011-12-31,795279591747.0
+2012-12-31,879795323882.0
+2013-12-31,958859272200.0
+2014-12-31,1048133457491.0
+2015-12-31,1115564764011.0
+2016-12-31,1183964152298.0
+2017-12-31,1230374618724.0
+2018-12-31,1328595066981.0
+2019-12-31,1450414452374.0
+2020-12-31,1552446760911.0
+2021-12-31,1802865524994.0
+2022-12-31,2131511082137.0
+2023-12-31,2230974395926.0
+2024-12-31,2519300364847.0
+2025-12-31,2755461756620.0

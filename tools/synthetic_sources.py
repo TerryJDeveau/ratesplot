@@ -2146,6 +2146,20 @@ def synth(key: tuple):
 _METAL_ENDS = {"XAU": (60.0, 3900.0), "XAG": (2.5, 44.0), "XPT": (84.0, 1450.0), "XPD": (24.0, 980.0)}
 # The other commodities the World Bank prices by the month (56.2 (b)), the same way: dollars a tonne, a million Btu.
 _MONTHLY_ENDS = {"CPR": (700.0, 13000.0), "WHT": (60.0, 280.0), "RIC": (105.0, 510.0), "SOY": (92.0, 520.0), "MAZ": (45.0, 215.0), "EUG": (0.4, 27.0), "LNG": (0.9, 16.5), "HHG": (0.14, 3.1)}
+# Governments' revenue over twelve months (batch 58.1), read from its files alone: each nation's general government's first figure
+# and last, in its currency, the day of the first, and how its figures are dated (by the quarter, or the year ending then); the
+# levels' as shares of it.
+_REVENUE_ENDS = {
+    "us": (1.1e10, 9.3e12, "1929-12-31", "QE"), "cdn": (1.2e10, 1.4e12, "1961-12-31", "QE"), "uk": (3.7e9, 1.2e12, "1946-12-31", "QE"), "de": (8.7e11, 2.2e12, "1995-12-31", "QE"),
+    "fr": (6.2e11, 1.6e12, "1995-12-31", "QE"), "pt": (3.3e10, 1.4e11, "1995-12-31", "QE"), "it": (4.4e11, 1.1e12, "1995-12-31", "QE"), "es": (1.7e11, 7.5e11, "1995-12-31", "QE"),
+    "nl": (1.5e11, 5.2e11, "1995-12-31", "QE"), "fi": (7.9e9, 1.5e11, "1975-12-31", "QE"), "ie": (2.1e10, 1.5e11, "1995-12-31", "QE"), "dk": (5.7e11, 1.5e12, "1995-12-31", "QE"),
+    "no": (5.2e11, 3.4e12, "1995-12-31", "QE"), "ch": (1.3e11, 3.0e11, "1995-12-31", "QE"), "se": (1.1e12, 3.2e12, "1995-12-31", "QE"), "is": (2.4e11, 2.2e12, "1998-12-31", "QE"),
+    "pl": (1.5e11, 1.8e12, "1995-12-31", "QE"), "cz": (6.5e11, 3.6e12, "1995-12-31", "QE"), "hu": (2.7e12, 3.8e13, "1995-12-31", "QE"), "ro": (2.5e9, 7.0e11, "1995-12-31", "QE"),
+    "eu": (2.9e12, 8.9e12, "1995-12-31", "QE"), "jp": (1.5e14, 2.3e14, "1994-12-31", "YE"), "kr": (5.4e11, 9.0e14, "1970-12-31", "YE"), "au": (3.3e9, 1.1e12, "1960-06-30", "YE-JUN"),
+    "mx": (1.6e12, 8.2e12, "2003-12-31", "YE"), "nz": (2.8e10, 1.7e11, "1987-06-30", "YE-JUN"), "za": (9.1e9, 2.6e12, "1978-03-31", "YE-MAR"), "cn": (4.8e12, 3.3e13, "2005-12-31", "YE"),
+    "br": (1.4e12, 5.3e12, "2010-12-31", "QE"), "in": (7.7e11, 7.2e13, "1989-03-31", "YE-MAR"),
+}
+_REVENUE_SHARES = {"all": 1.0, "f": 0.6, "p": 0.35, "m": 0.25, "n": 0.5}
 
 
 def metal_prices(metal: str, days: pd.DatetimeIndex) -> pd.Series:
@@ -3289,6 +3303,15 @@ def install_synthetic_bake(folder: Path) -> bool:
         bake("fred", metals.NBER_SILVER_SERIES, pd.Series(np.linspace(1.3, 0.4, len(years)), index=years))
         years = pd.date_range("1900-01-01", "1959-01-01", freq="YS")
         bake(metals.USGS_BAKED_SOURCE, metals.USGS_SILVER_CODE, pd.Series(np.linspace(0.6, 0.9, len(years)), index=years))
+    try:
+        revenue_sources = importlib.import_module("ratesplot.revenue_sources")
+    except ModuleNotFoundError:  # a tree before batch 58.1
+        revenue_sources = None
+    for key, letter in revenue_sources.REVENUE_READERS if revenue_sources else ():
+        first, last, since, every = _REVENUE_ENDS[key]
+        days = pd.date_range(since, "2026-06-30", freq=every)
+        whole = np.round(_growth(days, first, last, "revenue" + key) * _REVENUE_SHARES[letter])
+        bake("revenue", f"{key}_{letter}", pd.Series(whole, index=days))
     baked.DATA_FOLDER = folder
     baked.forget_read_files()
     return True
