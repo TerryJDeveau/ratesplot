@@ -270,7 +270,9 @@ def align_macro(
     published, months later, but a column whose source stopped must not run
     on flat (2026-10-21: with Statistics Canada down, Canada's debt, GDP and
     interest, left with their baked history to 1994, were drawn flat from
-    1994 to the day on the web page).
+    1994 to the day on the web page). A market value (``SeriesKind.priced``,
+    25.1) isn't carried at all: it moves every day, and ends at its last figure
+    unless ``latest.project_to_now`` carries it on by share prices.
     """
     if yields_all.empty:
         plot_index = pd.date_range(config.start, config.end, freq="D")
@@ -308,7 +310,8 @@ def align_macro(
         # dates unsorted (a series' dates missing from the first come after it).
         last = macro[column].dropna().index.max()
         if not pd.isna(last):
-            aligned.loc[aligned.index > last + MACRO_CARRY_LIMIT, column] = float("nan")
+            held_for = pd.Timedelta(0) if macro_column_kind(column).priced else MACRO_CARRY_LIMIT
+            aligned.loc[aligned.index > last + held_for, column] = float("nan")
     result = normalize_date_column(aligned.rename_axis(DATE_COLUMN).reset_index())
     result.attrs[REPEATS_ATTR] = repeated
     return result

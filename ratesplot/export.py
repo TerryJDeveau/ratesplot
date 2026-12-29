@@ -64,7 +64,7 @@ from .axes import MULTIPLE_SCALE, NOTHING_LEFT, as_plain
 from .br_data import BANKS_GDP_TO
 from .ce_data import AKK_FROM, BNR_YIELDS_FROM, OVERNIGHT_FROM, polonia_named
 from .commodities import MONTHLY_CODES, months_drawn
-from .config import AKK_NAMED, BANXICO_NAMED, BNR_NAMED, BNR_YIELDS_NAMED, BR, BR_BANK_NAMED, BR_BANK_NAMED_ALONE, BR_TREASURY_NAMED, CH, CN, CNB_NAMED, CN_LENDING_RATES, COMMODITY_NAMES, COMPARE_KEY, CZ, HU, IN, IS, LISTED_BY_LISTING, LISTED_LABEL, LISTED_NONE, MASTER_SYMBOLS, METAL_CODES, MNB_NAMED, MX, NBP_NAMED, PAYMENTS_BALANCE_LABELS, PAYMENTS_LABELS, PESO_RATE_ON_FRED_FROM, PL, RIKSBANK_NAMED, RO, SE, SNB_NAMED, STATICE_NAMED, TRUE_NATIONS, US, ZA, ZA_TREASURY_NAMED, PlotConfig, compare_kind, nation_by_key, unit_words, with_compared_units
+from .config import AKK_NAMED, BANXICO_NAMED, BNR_NAMED, BNR_YIELDS_NAMED, BR, BR_BANK_NAMED, BR_BANK_NAMED_ALONE, BR_TREASURY_NAMED, CH, CN, CNB_NAMED, CN_LENDING_RATES, COMMODITY_NAMES, COMPARE_KEY, CZ, HU, IN, IS, LISTED_BY_LISTING, LISTED_LABEL, MASTER_SYMBOLS, METAL_CODES, MNB_NAMED, MX, NBP_NAMED, PAYMENTS_BALANCE_LABELS, PAYMENTS_LABELS, PESO_RATE_ON_FRED_FROM, PL, RIKSBANK_NAMED, RO, SE, SNB_NAMED, STATICE_NAMED, TRUE_NATIONS, US, ZA, ZA_TREASURY_NAMED, PlotConfig, compare_kind, nation_by_key, unit_words, with_compared_units
 from . import private_data
 from .config import PRIVATE_INDEXES
 from .metals import IMF_MONTHS
@@ -454,14 +454,22 @@ _ACKNOWLEDGED = tuple(_Source(*source) for source in (
 
 # Whose figures each nation's listed companies' value is (25.1; ``listed_sources``): every one of them asks to be named, the World
 # Bank's licence too (CC BY 4.0), and what was done to them said.
-_LISTED_NAMED = dict.fromkeys(LISTED_BY_LISTING, "the World Bank (the companies on its exchanges, turned from U.S. dollars at each year's last rate)") | {
+_LISTED_NAMED = dict.fromkeys(LISTED_BY_LISTING, "the World Bank (the companies on each nation's exchanges, turned from U.S. dollars at each year's last rate)") | {
     "us": "the Federal Reserve Board (the shares of funds taken out of its total)", "jp": "the Bank of Japan", "eu": "Eurostat",
 }
 _LISTED_NAMED_ELSE = "the OECD (Financial balance sheets, listed shares)"
-_ACKNOWLEDGED += tuple(
-    _Source(nation.key, _LISTED_NAMED.get(nation.key, _LISTED_NAMED_ELSE), lambda name, _axis: name.startswith(LISTED_LABEL), frozenset({"listed"}))
-    for nation in TRUE_NATIONS if nation.key not in LISTED_NONE
-)
+
+
+def _listed_named(names: Iterable[str], config: PlotConfig, nation_key: str) -> list[str]:
+    """Whose figures of the listed companies' value the curves ``names`` hold, each source once: a nation's chart's, or on the comparison of it those of the nations drawn."""
+    names = list(names)
+    if nation_key != COMPARE_KEY:
+        drawn = [nation_key] if any(name.startswith(LISTED_LABEL) for name in names) else []
+    elif config.compare_measure == "listed":
+        drawn = [nation.key for nation in TRUE_NATIONS if any(name.startswith(nation.name) for name in names)]
+    else:
+        drawn = []
+    return list(dict.fromkeys(_LISTED_NAMED.get(key, _LISTED_NAMED_ELSE) for key in drawn))
 
 
 # An exchange rate's curve that is of the peso ("MXN per USD", "CAD per MXN").
@@ -530,6 +538,7 @@ def _acknowledged(curves: Iterable[tuple[str, str]], config: PlotConfig, nation_
             or _PESO_SHARES.search(name) and config.start < PESO_RATE_ON_FRED_FROM or _REAL_PESO_SHARES.search(name) for name, _axis in curves):
         found.append((MX.key, BANXICO_NAMED))
     found += [("", words) for words in _monthly_prices_named(curves, config, amounts_in) if all(words != each for _key, each in found)]
+    found += [("", words) for words in _listed_named((name for name, _axis in curves), config, nation_key)]
     if any(_SHARE_PRICES.search(name) for name, _axis in curves):
         found.append(("", OECD_SHARES_NAMED))
     if private := tuple(index for index in PRIVATE_INDEXES if any(name.startswith(f"{index.name} in ") for name, _axis in curves)):

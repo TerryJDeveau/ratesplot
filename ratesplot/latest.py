@@ -298,7 +298,9 @@ def project_to_now(
         paced = found if days == _PROJECTION_RATE_DAYS else _year_before(history[column], start, days)
         per_day = _per_day(*paced)
         later = data[DATE_COLUMN] > start
-        if not _yearly(history[column].sort_index(), start):
+        if kind.priced:
+            data.loc[data[DATE_COLUMN] == start, column] = value  # blank where it ended before the window or between two rows (``joins.align_macro``)
+        elif not _yearly(history[column].sort_index(), start):
             # Not past the year ``joins.align_macro`` holds a value for; a yearly figure's next takes longer (54.36;
             # South Korea's interest for 2024 was its last at the end of 2026, decision 260).
             later &= data[column].notna()

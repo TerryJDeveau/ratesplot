@@ -24,7 +24,7 @@ where the shares have gone since. No source publishes the value of the moment
 for these nations, so it is worked out, and drawn faint as every projection is.
 Tested at each figure since 2000 (2026-12-29,
 ``G:\\Research\\Claude\\ratesplot_b251\\backtest.py``): the next quarter's published
-figure is met within 2.6 to 5.8 % (root mean square) for eighteen of the twenty
+figure is met within 2.6 to 6.3 % (root mean square) for eighteen of the twenty
 with quarters, Ireland within 7.6 and Romania 10.3, where the last figure held
 level misses by 7 to 13; a year ahead, within 3.6 to 8.2 % for seventeen.
 What it can't know is new listings, and companies that leave.
@@ -72,6 +72,9 @@ def fetch_listed(key: str, config: PlotConfig) -> pd.DataFrame | None:
     if values is None:
         why = "no source that a program may read publishes it" if key in LISTED_NONE else "it is not in the program's history, and no drawing asks a source for it"
         print(f"  Warning: the value of {nation.name}'s listed companies is not drawn: {why}.")
+        return None
+    if config.start is not None and values.index[-1] < config.start and not (config.projections and config.quotes_can_reach):
+        print(f"  Warning: the value of {nation.name}'s listed companies is not drawn: its last figure is of {values.index[-1]:%Y-%m-%d}, before Start, and nothing carries it on (--projections, on a chart that reaches today).")
         return None
     if key in _NOTES:
         print(f"  Note: listed companies' value: {_NOTES[key]}.")

@@ -46,7 +46,7 @@ from .config import (
     macro_column_kind,
     nation_by_key,
 )
-from .frames import at_quarter_end
+from .frames import at_middle_of_month, at_quarter_end
 from .http import download_cache_on, downloads_of, fetch_fred_csv, fetch_fred_together, fred_asked_live, fred_key, published_bake_key
 from .joins import REPEATS_ATTR, repeats
 from .joins import carried as carried_onto_rows
@@ -606,6 +606,11 @@ def fetch_us_macro(
         # chart's curves stopped at the figure before, and one drawing no
         # yield and no debt ended its subtitle there (decision 143).
         edges = [last_yield_date]
+    if LISTED_COLUMN in ends and share_prices is not None:
+        # The middle of each month its share prices are known for after the listed companies' last figure (25.1): this frame has rows
+        # on the figures' dates alone, and carried on over three months it would be one straight line.
+        middles = at_middle_of_month(pd.DatetimeIndex(share_prices.index))
+        edges += [day for day in middles if ends[LISTED_COLUMN] < day <= (last_yield_date if last_yield_date is not None else config.end)]
     missing = [edge for edge in edges if not (data[DATE_COLUMN] == edge).any()]
     if missing:
         data = pd.concat([data, pd.DataFrame({DATE_COLUMN: missing})], ignore_index=True).sort_values(DATE_COLUMN)
@@ -679,6 +684,8 @@ def fetch_us_macro(
         tail[DATE_COLUMN] = last_yield_date
         data = pd.concat([data, tail], ignore_index=True)
 
+    if LISTED_COLUMN in data and observed.get(LISTED_COLUMN) is not None:  # a market value isn't held past its last figure (``joins.align_macro``)
+        data.loc[data[DATE_COLUMN] > observed[LISTED_COLUMN], LISTED_COLUMN] = float("nan")
     data.attrs[REPEATS_ATTR] = repeated  # as joins.align_macro records them
     # --cur, on a chart reaching today: carried on from the last data, as a debt clock is.
     return project_to_now(data, observed, config, history, trade=trade, share_prices=share_prices)

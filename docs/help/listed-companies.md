@@ -17,9 +17,9 @@ For most nations the two ways agree within a few percent. For Ireland they don't
 
 ## Between the figures, and after the last
 
-With [Daily values](?help=daily) the line runs straight from one figure to the next; without, each is held to the next, as debt is.
+With [Daily values](?help=daily) the line runs straight from one figure to the next; without, each is held to the next, as debt is. Where nothing carries it on (an End before today, or [Projections](?help=projections) unticked) it ends at its last figure: a market value isn't held past it, as debt is.
 
-After the last figure the line is carried on to today by the nation's own [share-price index](?help=share-prices): the last figure times how far the index has moved since, to the index's last month, then level. No source publishes it, so it is worked out by RatesPlot, and drawn faint, "≈" before its value, as every [projection](?help=projections) is. Tested at each figure since 2000, it met the next quarter's published figure within 3 to 6 % for eighteen of the twenty nations with quarters (root mean square; Ireland 8 %, Romania 10 %), where the last figure held level missed by 7 to 13 %. For the nations by the year, a year ahead, within 5 to 12 %, but China's 15 %: it comes out too low there by 9 % on average, since the index knows nothing of new listings.
+On a chart that reaches today the line is carried on after its last figure to today by the nation's own [share-price index](?help=share-prices): the last figure times how far the index has moved since, to the index's last month, then level. No source publishes it, so it is worked out by RatesPlot, and drawn faint, "≈" before its value, as every [projection](?help=projections) is. Tested at each figure since 2000, it met the next quarter's published figure within 3 to 6 % for eighteen of the twenty nations with quarters (root mean square; Ireland 8 %, Romania 10 %), where the last figure held level missed by 7 to 13 %. For the nations by the year, a year ahead, within 5 to 12 %, but China's 15 %: it comes out too low there by 9 % on average, since the index knows nothing of new listings.
 
 ## Sources, and what is left out
 
