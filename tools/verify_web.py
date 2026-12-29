@@ -3241,6 +3241,14 @@ _TABS_READ = """() => {
            underlined: Math.abs(line.bottom - front.bottom) < 1 && Math.abs(line.left - front.left) < 1 };
 }"""
 
+# Its tabs there, the page's style that wraps them and the script that has seen them: each comes by itself, some hundredths of a second
+# apart, and a reading in between finds one row (the full run of 13.0, 2026-12-29).
+_TABS_LAID = """(tabs) => {
+  const list = document.querySelector('[role="tablist"]');
+  return list && getComputedStyle(list).flexWrap === "wrap" && list.querySelectorAll('[role="tab"]').length === tabs
+         && window.ratesplotTabRows?.tabs.length === tabs;
+}"""
+
 
 def tabs_read(page, width: int | None = None) -> dict:
     """The tabs as the browser shows them (``_TABS_READ``), at ``width`` if given: read until two readings, two frames apart, agree."""
@@ -3286,7 +3294,7 @@ def tabs_alone():
                             except Exception:  # noqa: BLE001 (refused until it listens)
                                 time.sleep(0.25)
                     for page, keys in zip(pages, lists):
-                        page.wait_for_function(f"document.querySelectorAll('[role=\"tab\"]').length === {len(keys)}", timeout=180_000)
+                        page.wait_for_function(_TABS_LAID, arg=len(keys), timeout=180_000)
                     return pages
 
                 yield opened
