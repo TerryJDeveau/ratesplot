@@ -178,6 +178,7 @@ from .config import (
     PRIVATE_INDEXES,
     PRIVATE_METADATA,
     REAL_SHARES_MEASURE,
+    SHARES_MEASURE,
     SHARES_METADATA,
     COMMODITY_NAMES,
     COMMODITY_SHORT_NAMES,
@@ -1244,7 +1245,7 @@ def _draw_shares(ax: Axes, config: PlotConfig, own: PlotConfig) -> tuple[list[_D
     if not ticked:
         print("  Note: the share prices compared draw nothing: no nation and no share index is ticked.")
     with chart_ending(own.end):
-        curves = share_curves([(index, one or index.currency) for index in ticked], own, adjusted=config.compare_measure == REAL_SHARES_MEASURE, by_nation=True)
+        curves = share_curves([(index, one or index.currency) for index in ticked], own, adjusted=config.compare_measure == REAL_SHARES_MEASURE, by_nation=True, all_in_one=bool(one))
     drawn: list[_Drawn] = []
     axis: ExtraAxis | None = None
     for index, extra in curves:
@@ -1293,9 +1294,11 @@ def _titles(
     Their Total" after the measure's words, before the TTM change's. ``in_one``: the currency share prices are all
     converted to, " in USD" after them.
     """
+    if in_one in COMMODITY_NAMES and measure == REAL_SHARES_MEASURE:  # a commodity has no consumer prices: nothing is adjusted
+        measure = SHARES_MEASURE
     phrase = compare_title(measure) + (measure_title_suffix(config) if compare_kind(measure) in _AMOUNTS else "")
     if in_one:  # the share prices all in one currency (batch 57)
-        phrase += f" in {in_one}"
+        phrase += f" in {COMMODITY_SHORT_NAMES.get(in_one, in_one)}"
     if shares:
         phrase += SHARES_TITLE
     if ttm_points is not None:

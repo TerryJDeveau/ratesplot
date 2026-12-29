@@ -133,7 +133,7 @@ def _matches(password: str) -> bool:
         kept = json.loads(path.read_text(encoding="utf-8"))
         salt, wanted = bytes.fromhex(kept["salt"]), bytes.fromhex(kept["hash"])
         found = _hashed(password, salt, int(kept["cost"]), int(kept["block"]), int(kept["parallel"]))
-    except (OSError, ValueError, KeyError, TypeError) as unread:
+    except (OSError, ValueError, KeyError, TypeError, OverflowError, MemoryError) as unread:
         raise ValueError(f"The password's file can't be read ({type(unread).__name__}). Delete it to set a new password: {path}") from unread
     return hmac.compare_digest(found, wanted)
 

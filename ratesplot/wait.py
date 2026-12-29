@@ -507,7 +507,7 @@ class Figures:
                     continue
                 keys = self._keys[(nation, live)][options]
                 if live and keys:
-                    requests[nation] = [saved for saved in map(_key_saved, sorted(keys, key=repr)) if saved is not None]
+                    requests[nation] = [saved for saved in map(_key_saved, sorted(keys, key=repr)) if saved is not None and NEVER_ON_DISK not in saved]  # the comparison's asks for them too
                     if options:
                         request_options[nation] = sorted(options)
             written = {
@@ -1166,7 +1166,7 @@ class Wait:
             expected = (turn - self.began) + plan.get("wait", 0.0)
         return {
             "when": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S"),
-            "nations": list(self._nations),
+            "nations": [nation for nation in self._nations if nation not in PRIVATE_KEYS],
             "pixels": self._pixels,
             "live": self._live,
             "quotes": self._quotes,

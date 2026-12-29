@@ -129,9 +129,15 @@ def _home_per_usd(key: str, months: pd.DatetimeIndex, until: pd.Timestamp | None
     return per_usd.where(per_usd.index >= EURO_FROM, own.reindex(per_usd.index))
 
 
-def in_currency(key: str, currency: str, until: pd.Timestamp | None = None) -> pd.Series:
-    """The index of nation ``key`` for a holder counting in ``currency`` (a code; a commodity's too): as published in its own, else times the month's average rate, from the first month both are known."""
+def in_currency(key: str, currency: str, until: pd.Timestamp | None = None, *, all_in_one: bool = False) -> pd.Series:
+    """The index of nation ``key`` for a holder counting in ``currency`` (a code; a commodity's too): as published in its own, else times the month's average rate, from the first month both are known.
+
+    ``all_in_one``, beside others all in ``currency``: a euro nation's index in EUR goes by its own currency's rate
+    against the program's euro of before 1999, the German mark, as every other's does; the euro area's, which had no
+    currency then, begins in 1999. As published, a lira's fall would stand as a gain.
+    """
     values = share_index(key, until)
-    if currency == nation_by_key(key).currency or values.empty:
+    own = currency == nation_by_key(key).currency and not (all_in_one and (key in OWN_CURRENCY or key == "eu"))
+    if own or values.empty:
         return values
     return (values * monthly_per_usd(currency, values.index, until) / _home_per_usd(key, values.index, until)).dropna()

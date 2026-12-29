@@ -149,7 +149,7 @@ from PIL import Image, ImageTk
 
 from matplotlib.figure import Figure
 
-from . import export, hover, http, monitors, redraw, saved_files
+from . import export, hover, http, monitors, private_data, redraw, saved_files
 from .config import COMPARE_KEY, EARLIEST_DATE, COMMODITY_WORDS, NATIONS, PRIVATE_INDEXES, WEB_PAGE_ADDRESS, Nation, PlotConfig
 from .console import this_thread_output_to
 from .export import EXPORT_CHOICES, FORMATS
@@ -3693,7 +3693,10 @@ class RatesPlotApp:
             return
         self._save_folder = os.path.dirname(path)
         try:
-            written = self._write_saved(path, self.log.get("1.0", "end-1c").replace("\n", os.linesep).encode("utf-8"))
+            text = self.log.get("1.0", "end-1c")
+            if named := tuple(index for index in PRIVATE_INDEXES if index.name in text):  # batch 57.1: whose they are, as in every saved file
+                text += "\n" + private_data.notice(named)
+            written = self._write_saved(path, text.replace("\n", os.linesep).encode("utf-8"))
         except OSError as exc:
             self.status.set(f"Message log not saved: {exc}")
             return

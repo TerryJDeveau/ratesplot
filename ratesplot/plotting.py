@@ -162,6 +162,7 @@ from .config import (
     COMPARE_COLOURS,
     Nation,
     unit_words,
+    FIRST_CLOSE_BY,
     SHARES_AXIS_LABEL,
     SHARES_AXIS_LABEL_IN,
     SHARES_LABEL,
@@ -277,7 +278,7 @@ from .rates import (
     us_rate_series,
     warn_none_drawn,
 )
-from .real_fx import adjusted_by_own_prices, adjusted_for_inflation
+from .real_fx import Priced, adjusted_by_own_prices, adjusted_for_inflation
 from .refresh import Ended as RefreshEnded
 from .refresh import Ticker, forget_old_downloads
 from .refresh import attach as attach_refresh
@@ -1388,7 +1389,7 @@ def draw_country(
     if priced:
         currencies = [drawn.curve.currency for drawn in drawn_extras]
         if nation_by_key(metadata.key).shares_of:
-            title = short_title = shares_title(metadata, currencies, config.fx_adjusted)
+            title = short_title = shares_title(metadata, currencies, any(drawn.curve.label.endswith(SHARES_REAL_LABEL.format(label="")) for drawn in drawn_extras))
         else:
             title = short_title = commodity_title(metadata, currencies, next((drawn.curve.price_base for drawn in drawn_extras), None),
                                                   next(filter(None, (wellhead_drawn(drawn.curve.values, from_a_year_before(config)) for drawn in drawn_extras)), "") if metadata.key == HHG.key else "")
@@ -2177,21 +2178,24 @@ def prepare_commodity(config: PlotConfig, *, key: str) -> tuple[pd.DataFrame, pd
     return yields, macro, []
 
 
-def share_curves(wanted: Sequence[tuple[Nation, str]], config: PlotConfig, *, adjusted: bool, by_nation: bool) -> list[tuple[Nation, ExtraCurve]]:
+def share_curves(wanted: Sequence[tuple[Nation, str]], config: PlotConfig, *, adjusted: bool, by_nation: bool, all_in_one: bool = False) -> list[tuple[Nation, ExtraCurve]]:
     """The curves of share-price indexes, each (``config.EQUITIES``) in a currency (batch 57): every one at 100 on the first date in the window all of them have, on one axis.
 
     An index has no unit and its base year is the OECD's choice, so what a line shows is how many times over the
     price of the shares has changed since the chart begins, for a holder counting in that currency
     (``equities.in_currency``). The date is that of the line that begins last, as the price indexes compared have it
     (``compare._rebased``), so that the lines are read against each other from it on; the axis names it.
-    ``adjusted``: over that currency's consumer prices first, and so named; the month whose prices they are goes
+    ``adjusted``: over consumer prices first, and so named: its nation's own for an index in its own currency (Italy's
+    before 1999 was in lire), else that currency's; the month whose prices they are goes
     unsaid, a line at 100 on its first date being the same at any. ``by_nation``: each in its nation's colour (the
-    comparison, or a chart's one line), else its currency's. The log says what an index leaves out.
+    comparison, or a chart's one line), else its currency's. The log says what an index leaves out. ``all_in_one``:
+    all are converted to one currency (``equities.in_currency``). A private index, by the day, beside monthly ones
+    is at 100 on the average of its days in the first month, as they are, and begins at the first whole month it has.
     """
     converted = {code for index, currency in wanted if currency != index.currency for code in (currency, index.currency)}
     if converted:
         fred_ahead_for(tuple(converted))  # FRED's rates asked together, then read in turn
-    values: dict[tuple[str, str], tuple[str, pd.Series]] = {}
+    values: dict[tuple[str, str], Priced] = {}
     missing = set()
     for index in dict.fromkeys(index for index, _currency in wanted):
         try:
@@ -2215,17 +2219,22 @@ def share_curves(wanted: Sequence[tuple[Nation, str]], config: PlotConfig, *, ad
                 missing.add(index)
                 continue
         else:
-            series = equities.in_currency(index.shares_of, currency, config.end)
+            series = equities.in_currency(index.shares_of, currency, config.end, all_in_one=all_in_one)
         if series.empty:
             print(f"  Warning: no figure of {index.name} in {currency} by the End; it is not drawn.")
             continue
-        values[index.key, currency] = currency, series
+        own = currency == index.currency and not all_in_one and index.shares_of != "eu"  # the euro area's: the euro's
+        values[index.key, currency] = Priced(currency, series, index.shares_of if own else "", not index.private)
     real: frozenset = frozenset()
-    drawn = {key: series for key, (_currency, series) in values.items()}
+    drawn = {key: each.values for key, each in values.items()}
     if adjusted:
         drawn, real = adjusted_by_own_prices(values, config.end)
     drawn = {key: series for key, series in drawn.items() if not series.empty}
     firsts = {key: _first_in_window(series, config) or series.index[0] for key, series in drawn.items()}
+    by_day = {key for key in drawn if not values[key].monthly} if any(values[key].monthly for key in drawn) else set()
+    for key in by_day:  # beside months: from the first whole month
+        month = firsts[key].to_period("M").start_time
+        firsts[key] = month if firsts[key].day <= FIRST_CLOSE_BY else month + pd.DateOffset(months=1)
     since = max(firsts.values(), default=None)
     base = "" if since is None else f"{since:%Y-%m-%d}"
     units = {currency for _key, currency in drawn}
@@ -2234,6 +2243,12 @@ def share_curves(wanted: Sequence[tuple[Nation, str]], config: PlotConfig, *, ad
     if real:
         axis_label = f"Inf. Adj. {axis_label}"
     curves = []
+
+    def at_base(key: tuple[str, str]) -> float:
+        series = drawn[key]
+        days = series.loc[(series.index >= since) & (series.index < since + pd.DateOffset(months=1))] if key in by_day else series.iloc[:0]
+        return float(days.mean() if len(days) else series.asof(since))
+
     for index, currency in wanted:
         key = index.key, currency
         if key not in drawn:
@@ -2244,7 +2259,7 @@ def share_curves(wanted: Sequence[tuple[Nation, str]], config: PlotConfig, *, ad
         own_colour = PRIVATE_COLOURS[index.key] if index.private else COMPARE_COLOURS[index.shares_of]
         colour = own_colour if by_nation or len(drawn) == 1 else FX_COLOURS[currency]
         curves.append((index, ExtraCurve(
-            drawn[key] / float(drawn[key].asof(since)) * 100.0,
+            drawn[key] / at_base(key) * 100.0,
             label=label,
             title=SHARES_TITLE,
             axis_label=axis_label,

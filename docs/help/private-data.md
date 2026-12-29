@@ -20,7 +20,7 @@ Only a hash of the password is kept, in the file `private_data.json` in the prog
 
 Once open, a block Private data stands under Equities, with a box for each index. A box ticked gives the index a tab and a chart of its own, which works as those of the [nations' share prices](?help=share-prices) do: the index in U.S. dollars and in the currency of each other nation ticked, every line at 100 on the first day in the window they all have, adjusted for inflation if Exchange rates and Inflation adjusted under it are ticked. Two things differ: the figures are by the day, not the month, and in another currency each day's is multiplied by that day's rate.
 
-On the Compare tab with Share prices chosen, those ticked are drawn beside the nations' indexes.
+On the Compare tab with Share prices chosen, those ticked are drawn beside the nations' indexes. Those are monthly averages, so there an index by the day is set to 100 on the average of its own days in the first month all lines have, not on one day's close.
 
 A zoom moves the dates alone: these charts have no Top and Bottom of their own. At least one nation, commodity or share index stays ticked beside them.
 

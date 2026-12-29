@@ -1291,7 +1291,8 @@ DEFAULT_PAYMENTS_ITEMS = ("current",)
 COMPARE_KEY = "compare"
 COMPARE_TAB_TITLE = "Compare"
 REAL_FX_MEASURE = "rfx"  # the exchange rates adjusted for inflation, compared (54.54)
-REAL_SHARES_MEASURE = "rshares"  # the share prices adjusted for inflation, compared (batch 57)
+SHARES_MEASURE = "shares"  # the share prices compared (batch 57)
+REAL_SHARES_MEASURE = "rshares"  # the same adjusted for inflation
 COMPARE_OTHER_MEASURES = {
     "policy": ("rate", "Policy Rates"),
     # Batch 47.4 (Terry's item 5 of 2026-11-17, decision 154): each nation's
@@ -1912,6 +1913,8 @@ SHARES_STYLE = {"linewidth": 1.5} | SERIES_KINDS["shares"].drawstyle
 SHARES_TITLE = "Share Price Index"
 SHARES_LABEL = "{name} in {unit}"  # "Canadian shares in CAD", "Canadian shares in oz Gold"
 SHARES_REAL_LABEL = "{label}, inf. adj."
+# The latest day of a month a daily index may begin on and have the month whole: the first close of a year has come by the 4th.
+FIRST_CLOSE_BY = 4
 SHARES_AXIS_LABEL = "Share Prices ({base} = 100, Log Scale)"
 SHARES_AXIS_LABEL_IN = "Share Prices in {unit} ({base} = 100, Log Scale)"
 # --mortgages (ratesplot.rates): the terms, as written on the command line ->

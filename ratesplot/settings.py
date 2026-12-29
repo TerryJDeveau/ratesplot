@@ -869,6 +869,7 @@ LEFT_OUT: Mapping[str, tuple[str, ...]] = {
         "us_data: _MIDYEAR", "za_data: _BILLION _FISCAL_YEAR_ENDS_AFTER",
     ),
     "Facts about a nation, with their sources beside them": (
+        "config: FIRST_CLOSE_BY",
         "land: _NEWFOUNDLAND_AND_LABRADOR _NORTHERN_IRELAND _IRELAND _UNITED_KINGDOM _CANADA _UNITED_STATES",
     ),
     "How the daily job and the history's making read each source: its pages, its years, when it publishes": (

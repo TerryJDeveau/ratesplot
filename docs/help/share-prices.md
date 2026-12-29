@@ -8,7 +8,7 @@ An index has no unit, and its own base (2015 = 100) is only a convention. So eac
 
 The first line is the index in its own currency, "Canadian shares in CAD". Each other currency of the nations ticked adds a line, "Canadian shares in USD": the same shares for someone who counts in U.S. dollars, whose gain or loss takes in the exchange rate's. With a commodity ticked and Also treat as currency ticked with it, there is a line in that too, "Canadian shares in oz Gold". With a [master currency](?help=master-currency) in effect the index is drawn in that currency alone. A chart with one line draws it in its nation's colour; with several, each line has its currency's colour, as on the [exchange rates](?help=exchange-rates)' charts.
 
-With Exchange rates and Inflation adjusted under it both ticked, each line is divided by the consumer prices of the currency it is in, "U.S. shares in USD, inf. adj.", and begins where those prices do. A line in a commodity stays as it is, since a commodity has no consumer prices.
+With Exchange rates and Inflation adjusted under it both ticked, each line is divided by consumer prices, "U.S. shares in USD, inf. adj.", and begins where those prices do: an index in its own currency by its own nation's, so that Italy's before 1999, quoted in lire, goes by Italy's prices; converted to another currency, by that currency's. Each month's index goes by the same month's prices. A line in a commodity stays as it is, since a commodity has no consumer prices.
 
 [TTM % change](?help=general-options), the [regression segments](?help=regression) and the [line labels](?help=end-labels) act on it as on any exchange rate. Under its tab Top and Bottom are the axis's own numbers, `500` for five times the first month's price; Max and Min are greyed, there being no yield axis. The box for the master currency there names the currency the index is quoted in.
 
@@ -27,7 +27,7 @@ An index itself is no currency: it is never the master, never a base on the Comp
 
 Under the heading Share prices, one measure at a time: **As published** and **Inflation adjusted**. Each draws the index of every nation ticked, and of every one ticked in the block Equities, all at 100 on the first month they all have, each in its nation's colour. With the European Union ticked, the euro area's index stands for it.
 
-Each is in its own currency. With a [base nation](?help=compare) or a master currency they are all converted to that one's, which the title says ("in USD"), so they can be compared as one investor would have seen them; no line is taken as 0, as it is for the other measures. The base nation's own index is drawn if the nation or its index is ticked.
+Each is in its own currency. With a [base nation](?help=compare) or a master currency they are all converted to that one's, which the title says ("in USD"), so they can be compared as one investor would have seen them: all in EUR, the euro nations' own indexes too are converted before 1999, from the franc, the lira and the others to the German mark, which stands for the euro then, and the euro area's begins in 1999; no line is taken as 0, as it is for the other measures. The base nation's own index is drawn if the nation or its index is ticked.
 
 ## Where the figures come from
 

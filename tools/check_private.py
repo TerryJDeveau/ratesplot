@@ -192,6 +192,9 @@ def check_password() -> None:
             check("after it, the right one opens", private_data.give("the second") is None)
         private_data.shut()
         path.write_text("{", encoding="utf-8")
+        path.write_text(json.dumps({"salt": "00", "hash": "00", "cost": 1 << 40, "block": 8, "parallel": 1}), encoding="utf-8")
+        check("a cost no computer can meet is a damaged file too", "can't be read" in (private_data.give("the second") or ""))
+        path.write_text("{", encoding="utf-8")
         check("a damaged file says so, with its place, and is not overwritten", "can't be read" in (private_data.give("the second") or "") and str(path) in (private_data.give("x") or "") and path.read_text(encoding="utf-8") == "{")
         path.unlink()
         check("forgotten, the file deleted: a new one is set", private_data.give("a new one") is None and private_data.password_is_set())
@@ -253,7 +256,11 @@ def check_wait() -> None:
         figures._keys[(nation, True)] = {frozenset(): {key}}
         figures._newest[(nation, True)] = frozenset()
         figures._asked_options[nation] = frozenset({"x"})
+    # The comparison asks for them too, beside the nations' (found by a review, 2026-12-29: its requests named them).
+    figures._keys[("compare", True)] = {frozenset(): {("fred", "SP500", http.NEVER_ON_DISK), ("fred", "DGS10", "2026-01-01")}}
+    figures._newest[("compare", True)] = frozenset()
     saved = json.dumps(figures.to_saved())
+    check("the comparison's requests are kept without them", '"compare": [["fred", "DGS10", "2026-01-01"]]' in saved, saved)
     check("another chart's figures are kept, a private index's none", "DGS10" in saved and '"us"' in saved and not re.search("SP500|never on disk", saved, re.IGNORECASE), saved)
 
 

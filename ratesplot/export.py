@@ -463,6 +463,10 @@ _REAL_RATE = re.compile(r" per .*(?: at \d{4}-\d{2} prices|, inf\. adj\.)")
 
 # A share-price index's curve ("Canadian shares in CAD, inf. adj."; batch 57): the OECD's, which asks to be cited.
 _SHARE_PRICES = re.compile(r"\bshares in \S")
+# One that holds the peso's rate, Mexico's index in another currency or another's in pesos; and one adjusted for inflation.
+_PESO_SHARES = re.compile(r"^Mexican shares in (?!MXN\b)|^(?!Mexican ).*\bshares in MXN\b")
+_REAL_SHARES = re.compile(r"(?:\bshares|" + "|".join(re.escape(index.name) for index in PRIVATE_INDEXES) + r") in \S.*, inf\. adj\.")
+_REAL_PESO_SHARES = re.compile(r"\bshares in MXN, inf\. adj\.")
 OECD_SHARES_NAMED = "the OECD (Financial market, share prices)"
 
 
@@ -510,7 +514,8 @@ def _acknowledged(curves: Iterable[tuple[str, str]], config: PlotConfig, nation_
     # The peso's rate before FRED's is Banco de México's too, on any nation's chart (batch 14.3, ``fx``), and so are the
     # prices one adjusted for inflation is worked out from, at any date (54.54).
     if (MX.key, BANXICO_NAMED) not in found and any(
-            _PESO_RATE.search(name) and (config.start < PESO_RATE_ON_FRED_FROM or _REAL_RATE.search(name)) for name, _axis in curves):
+            _PESO_RATE.search(name) and (config.start < PESO_RATE_ON_FRED_FROM or _REAL_RATE.search(name))
+            or _PESO_SHARES.search(name) and config.start < PESO_RATE_ON_FRED_FROM or _REAL_PESO_SHARES.search(name) for name, _axis in curves):
         found.append((MX.key, BANXICO_NAMED))
     found += [("", words) for words in _monthly_prices_named(curves, config, amounts_in) if all(words != each for _key, each in found)]
     if any(_SHARE_PRICES.search(name) for name, _axis in curves):
@@ -530,6 +535,8 @@ def _said_worked_out(curves: Iterable[tuple[str, str]], config: PlotConfig, nati
         said.append(f"the prime lending rate from {PRIME_WORKED_OUT_FROM:%Y-%m-%d} worked out as the policy rate plus {PRIME_ABOVE_POLICY:.2f} points")
     if any(_REAL_RATE.search(name) for name, _axis in curves):
         said.append("the exchange rates adjusted for inflation worked out from the rates quoted and each currency's consumer prices")
+    if any(_REAL_SHARES.search(name) for name, _axis in curves):
+        said.append("the share prices adjusted for inflation worked out from the indexes published and consumer prices")
     return "; ".join(said)
 
 

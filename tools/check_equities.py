@@ -20,6 +20,7 @@ from dataclasses import replace
 from pathlib import Path
 from unittest import mock
 
+import numpy as np
 import pandas as pd
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -28,7 +29,7 @@ sys.path.insert(0, str(ROOT))
 from ratesplot import compare, equities, fx, options, plotting, redraw  # noqa: E402
 from ratesplot.baked import read_series  # noqa: E402
 from ratesplot.cli import sort_tokens  # noqa: E402
-from ratesplot.config import COMPARE_COLOURS, EQUITIES, FX_COLOURS, NATIONS, SHARES_METADATA, TRUE_NATIONS, PlotConfig  # noqa: E402
+from ratesplot.config import COMPARE_COLOURS, EQUITIES, FX_COLOURS, NATIONS, SHARES_METADATA, TRUE_NATIONS, PlotConfig, nation_by_key  # noqa: E402
 
 RESULTS: list[bool] = []
 DAY = pd.Timestamp
@@ -87,6 +88,50 @@ def check_reader() -> None:
     said = {name: raised(lambda change=change: equities.parse_oecd_shares(answer(change))) for name, change in changed.items()}
     for name, words in wanted.items():
         check(f"refused, {name}", words in said[name], said[name])
+
+
+def check_reviewed() -> None:
+    print("-- what a review found before 12.0 (2026-12-29)")
+    from ratesplot import export, plotting, prices, private_data, real_fx  # noqa: PLC0415
+
+    span = slice(DAY("1971-01-01"), DAY("1998-12-01"))
+
+    def grew(series: pd.Series) -> float:
+        series = series.loc[span]
+        return float(series.iloc[-1] / series.iloc[0])
+
+    line = config("--nations:us --equities:it --fx:real -s:1971-01-01 -e:1998-12-31")
+    italy = nation_by_key("eqit")
+    curves = {curve.label: curve.values for _index, curve in plotting.share_curves([(italy, "EUR"), (italy, "USD")], line, adjusted=True, by_nation=False)}
+    own = prices.consumer_prices("it")
+    wanted = grew(equities.published("it")) / grew(own)
+    check("Italy's index in its own currency goes by Italy's prices before 1999, not Germany's", abs(grew(curves["Italian shares in EUR, inf. adj."]) / wanted - 1) < 0.02, (grew(curves["Italian shares in EUR, inf. adj."]), wanted))
+    in_usd, in_one = equities.in_currency("it", "USD"), equities.in_currency("it", "EUR", all_in_one=True)
+    check("all in EUR, Italy's goes through the lira's rate to the mark", abs(grew(in_one) / grew(in_usd) - 1) < 1e-9 and grew(in_one) < 0.5 * grew(equities.published("it")), (grew(in_one), grew(equities.published("it"))))
+    after = equities.published("it").loc[DAY("1999-01-01"):]
+    check("from 1999 it is as published, and Germany's always is", (in_one.loc[after.index] / after - 1).abs().max() < 1e-12 and equities.in_currency("de", "EUR", all_in_one=True).equals(equities.share_index("de")))
+    check("the euro area's all in EUR begins in 1999", equities.in_currency("eu", "EUR", all_in_one=True).index[0] == DAY("1999-01-01") and equities.in_currency("eu", "EUR").index[0] == DAY("1986-12-01"))
+    months = pd.date_range("1987-01-01", "1988-12-01", freq="MS")
+    rising = pd.Series(100 * 1.15 ** np.arange(len(months)), index=months)
+    with mock.patch.object(real_fx, "currency_prices", lambda _currency: rising):
+        done, _real = real_fx.adjusted_by_own_prices({"m": real_fx.Priced("MXN", rising, "", True)}, DAY("1988-12-31"))
+    check("a month's average goes by its own month's prices: an index that rises as they do stands still", (done["m"] / done["m"].iloc[0] - 1).abs().max() < 1e-9 and list(done["m"].index) == list(months), done["m"].iloc[[0, 5, -1]].tolist())
+    days = pd.date_range("2016-12-29", "2020-12-31", freq="B")
+    monthly = equities.published("us")
+    daily = pd.Series(monthly.reindex(days, method="ffill").to_numpy() * (1 + 0.1 * (days.day.to_numpy() / 31 - 0.5)), index=days)  # the same market, each month rising through its days
+    private = private_data.PRIVATE_INDEXES[0]
+    with mock.patch.object(private_data, "in_currency", lambda _index, _currency, _until=None: daily):
+        beside = {index.key: curve.values for index, curve in plotting.share_curves([(nation_by_key("equs"), "USD"), (private, "USD")], config("--nations:us --compare:shares -s:2015-01-01 -e:2020-12-31"), adjusted=False, by_nation=True)}
+    mean = beside[private.key].loc["2020-06"].mean() / beside["equs"].loc[DAY("2020-06-01")]
+    check("a daily index beside monthly ones: at 100 on its first whole month's average, so the same market stands alike", abs(float(beside[private.key].loc["2017-01"].mean()) - 100) < 1e-9 and abs(beside["equs"].loc[DAY("2017-01-01")] - 100) < 1e-9 and abs(mean - 1) < 0.02, mean)
+    peso, real = "Mexican shares in USD", "Canadian shares in CAD, inf. adj."
+    early, late = config("--nations:mx,us -s:1980"), config("--nations:mx,us -s:2015")
+    names = {(name, when): export._acknowledged([(name, "index")], chosen, "") for name in (peso, "Mexican shares in MXN", "U.S. shares in MXN", "Mexican shares in MXN, inf. adj.") for when, chosen in (("early", early), ("late", late))}
+    bank = {each for each, words in names.items() if "Banco de" in words}
+    check("Banco de México named where its peso rate or its prices are in a share line", bank == {(peso, "early"), ("U.S. shares in MXN", "early"), ("Mexican shares in MXN, inf. adj.", "early"), ("Mexican shares in MXN, inf. adj.", "late")}, bank)
+    titles = {unit: compare._titles([], "rshares", late, in_one=unit)[0].partition(" compared")[0] for unit in ("XAU", "USD")}
+    check("compared in gold nothing is adjusted, nor is it said; in dollars it is", titles == {"XAU": "Share Prices in Gold", "USD": "Inflation Adjusted Share Prices in USD"}, titles)
+    check("a share line adjusted for inflation is said to be worked out, another not", "share prices adjusted" in export._said_worked_out([(real, "index")], late, "") and "share prices adjusted" in export._said_worked_out([("S&P 500 in USD, inf. adj.", "index")], late, "") and not export._said_worked_out([(peso, "index")], late, ""))
 
 
 def check_figures() -> None:
@@ -237,6 +282,8 @@ def check_comparison() -> None:
 def main() -> int:
     for part in (check_reader, check_figures, check_currencies, check_lines, check_rules, check_comparison):
         part()
+    with mock.patch.object(equities, "monthly_per_usd", side_effect=flat_months), mock.patch.object(plotting, "fred_ahead_for"):
+        check_reviewed()
     print(f"[equities] {sum(RESULTS)} of {len(RESULTS)} checks passed")
     return 0 if all(RESULTS) else 1
 
