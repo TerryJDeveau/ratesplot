@@ -81,6 +81,10 @@ private_data      what may be drawn for its user alone, in the window: the passw
 gui_private       its password's boxes in the window's Settings
 equities          the nations' share-price indexes, the OECD's by the month (batch 57), what is
                   left out of them, and each in another currency
+listed            the value of each nation's listed companies (25.1), from its files alone, and the
+                  share prices it is carried on to today by
+listed_sources    where it comes from: the OECD, the Federal Reserve, the Bank of Japan, Eurostat and
+                  the World Bank, asked by the bake alone
 bis_data          the BIS's daily policy rates, a nation's by its key, and South Africa's
                   consumer prices (batch 14.3)
 imf_data          the IMF's data service: consumer prices, government finance and balance of
@@ -215,4 +219,4 @@ window is opened, so --no-gui and the web page never load tkinter.
 # build, in a commit of its own made before the push (the daily data job's commits leave it). It counts from 0 at
 # the first work on batch 11: its four pushes of 2026-10-27 made 6.4. Shown with the commit the program was
 # started from (version.version_text).
-__version__ = "12.2"
+__version__ = "13.0"

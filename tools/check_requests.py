@@ -1126,7 +1126,7 @@ def check_rbi_left_alone() -> None:
 def check_mofcn_left_alone() -> None:
     """China's Ministry of Finance is asked by the bake alone (Terry, 2026-12-24, decisions 271 and 272), and the World Bank's debt statistics with it, slow to answer."""
     _left_alone("China's Ministry of Finance", {"mofcn_data", "qpsd_data", "mofcn_get", "qpsd_get", "MOFCN_SESSION", "QPSD_SESSION", "MOFCN_CURVE_URL", "MOFCN_RELEASES_URL",
-                                                "MOFCN_BUDGET_URL", "QPSD_URL"}, {"bake.py", "config.py", "http.py", "mofcn_data.py", "qpsd_data.py"},
+                                                "MOFCN_BUDGET_URL", "QPSD_URL"}, {"bake.py", "config.py", "http.py", "listed_sources.py", "mofcn_data.py", "qpsd_data.py"},
                 ("mof.gov.cn", "chinabond.com.cn", "worldbank.org"), "cn", ["--no-gui", "--na:cn", "-s:2000", "--y:3m,6m,1,2,3,5,7,10,30,i5,i10", "--sp:10-2", "--policy:target,market",
                                                                           "--inflation", "--debt", "--agg:gross,imf", "--gdp", "--interest", "--pay", "-p"], "--debt:fm",
                 ("mofcn", "qpsd"), "China's Ministry of Finance is not asked|no drawing asks the World Bank",
@@ -1134,8 +1134,11 @@ def check_mofcn_left_alone() -> None:
 
 
 def check_oecd_left_alone() -> None:
-    """The OECD is asked by the bake alone: its government accounts (batch 58.1), as every government's revenue is, and its share prices (batch 57)."""
-    _left_alone("the OECD's government accounts", {"revenue_sources", "oecd_get", "OECD_SESSION", "OECD_REVENUE_URL"}, {"bake.py", "config.py", "equities.py", "http.py", "revenue_sources.py"},
+    """The OECD is asked by the bake alone: its government accounts (batch 58.1), as every government's revenue is, and its share prices (batch 57); and so is every source of the listed companies' value (25.1)."""
+    _left_alone("the sources of the listed companies' value", {"listed_sources", "OECD_BALANCE_SHEET_URLS", "WORLD_BANK_INDICATOR_URL"}, {"bake.py", "config.py", "listed_sources.py"},
+                ("sdmx.oecd.org", "worldbank.org"), "ch", ["--no-gui", "--na:ch", "-s:1995", "--yields:10y", "--debt", "--gdp", "--interest", "--listed", "-r"], "--debt:fm",
+                ("listed",), "it is not in the program's history, and no drawing asks a source for it", ("Switzerland's listed companies",))
+    _left_alone("the OECD's government accounts", {"revenue_sources", "oecd_get", "OECD_SESSION", "OECD_REVENUE_URL"}, {"bake.py", "config.py", "equities.py", "http.py", "listed_sources.py", "revenue_sources.py"},
                 ("sdmx.oecd.org",), "jp", ["--no-gui", "--na:jp", "-s:1995", "--yields:10y", "--debt", "--interest", "--own"], "--debt:fm",
                 ("revenue",), "no revenue of the government that owes it is published", ("Japanese", "Central Japanese Public Debt", "Local Japanese Public Debt"))
     # The share prices: read by a module that draws (``equities``), whose one function that asks is called by the bake alone.

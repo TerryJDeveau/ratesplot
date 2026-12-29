@@ -259,6 +259,7 @@ from .latest import (
 from .legend import finish_legend_and_title, note_entry, quote_time_text
 from .market_value import market_value_earliest
 from .measures import PRICE_BASE_ATTR, express
+from .listed import fetch_listed, listed_earliest, share_prices
 from .payments import fetch_payments, payments_earliest, trade_for_projection, us_payments_series
 from .prices import consumer_prices, no_index_note
 from .rates import (
@@ -1277,7 +1278,7 @@ def draw_country(
         axis_of = {id(axis.axes): axis for axis in extra_axes}  # a curve in per cent on the left axis, beside multiples, is on none of these
         drawn_extras = [drawn._replace(axis=axis_of.get(id(drawn.line.axes), drawn.axis)) for drawn in drawn_extras]
         # The right side is all changes, each unit's axis one of ``extra_axes``; no amounts' log axis is made.
-        axes_config = replace(config, include_debt=False, include_gdp=False, include_interest=False, payments=False)
+        axes_config = replace(config, include_debt=False, include_gdp=False, include_interest=False, include_listed=False, payments=False)
         if any(line.axes is ax_yield for line in macro_lines + [drawn.line for drawn in drawn_extras]):
             axes_config = replace(axes_config, include_yield=True, yield_terms=("10y",))  # the left axis has curves of its own, whatever is chosen on it
         mark_dates_only(ax_yield.figure)  # a zoom moves the dates alone: Min, Max, Top and Bottom are the curves' own
@@ -1353,7 +1354,9 @@ def draw_country(
         width = max(style["linewidth"] for style in MACRO_PLOT_STYLES.values()) * config.line_scale
         steered = set(macro.attrs.get(STEERED_ATTR, [])) & set(macro_columns_drawn)
         label = projection_label(steered, level=bool(set(macro.attrs.get(LEVEL_ATTR, [])) & set(macro_columns_drawn)),
-                                 beside_market=metadata.market_debt_column in macro_columns_drawn)
+                                 beside_market=metadata.market_debt_column in macro_columns_drawn,
+                                 alone=steered == {column for column in macro_columns_drawn if column in projected}
+                                 and all(drawn.drawn_from is None for drawn in drawn_extras) and all(curve.projected is None for _line, curve in rate_lines))
         legend_macro.append(Line2D([], [], color=PROJECTION_KEY_COLOR, linewidth=width, alpha=config.setting("projection-strength"), label=label))
     if rate_labels:
         legend_macro.append(regression_legend_entry(config, rate_labels))
@@ -2388,6 +2391,13 @@ def _payments(key: str, config: PlotConfig) -> pd.DataFrame | None:
     return None if frame is None else frame.set_index(DATE_COLUMN)
 
 
+def _beside(key: str, config: PlotConfig) -> tuple[pd.DataFrame | None, ...]:
+    """What nation ``key``'s chart reads beside its debt, GDP and interest, whatever the nation, each date-indexed and None where the chart has no use for it: the listed companies' value (25.1), the balance of payments' pair, and the revenue its debt and interest are divided by."""
+    if config.draws_listed and (earliest := listed_earliest(key)) is not None:
+        warn_series_coverage(config.start, {"Listed companies' value (--listed)": earliest})
+    return fetch_listed(key, config), _payments(key, config), fetch_own_revenue(key, config)
+
+
 @_with_chart_end
 def prepare_cdn(config: PlotConfig) -> tuple[pd.DataFrame, pd.DataFrame, list[RateCurve]]:
     """Fetch and align all selected Canadian inputs, in the configured measure; return ``(yields, macro, rates)``.
@@ -2411,7 +2421,7 @@ def prepare_cdn(config: PlotConfig) -> tuple[pd.DataFrame, pd.DataFrame, list[Ra
         series = (fetch_cdn_components(config), fetch_cdn_gdp(config))
     else:
         series = (fetch_cdn_debt(config), fetch_cdn_gdp(config), fetch_cdn_interest(config))
-    series += (_payments("cdn", config), fetch_own_revenue("cdn", config))
+    series += _beside("cdn", config)
     # --cur on a chart reaching today: each curve carried on from its last data,
     # debt steered by the Government of Canada's market debt (ratesplot.latest),
     # the current account's credits and debits by trade, which the monthly trade release gives a quarter sooner.
@@ -2420,7 +2430,8 @@ def prepare_cdn(config: PlotConfig) -> tuple[pd.DataFrame, pd.DataFrame, list[Ra
     history = pd.concat(parts, axis=1) if parts else pd.DataFrame()
     market = market_debt_for_projection(observed, config)
     macro = project_to_now(
-        align_cdn_macro(yields, series, config), observed, config, history, market, trade=trade_for_projection("cdn", config)
+        align_cdn_macro(yields, series, config), observed, config, history, market, trade=trade_for_projection("cdn", config),
+        share_prices=share_prices("cdn", config),
     )
     projection = _projection_notes(macro)
     population, population_from = _population(fetch_cdn_population() if config.per_capita or config.population else None, config)
@@ -2489,9 +2500,9 @@ def prepare_us(config: PlotConfig) -> tuple[pd.DataFrame, pd.DataFrame, list[Rat
     # A spread is cut where its yields are (from the start): their own coverage is the one warned about.
     warn_series_coverage(config.start, {curve.label: curve.first for curve in rates if not curve.spread})
 
-    beside = [part for part in (_payments("us", config), fetch_own_revenue("us", config)) if part is not None]  # never both
+    beside = [part.reset_index() for part in _beside("us", config) if part is not None]
     macro = fetch_us_macro(
-        config, last_yield_date, beside[0].reset_index() if beside else None, trade_for_projection("us", config)
+        config, last_yield_date, beside, trade_for_projection("us", config), share_prices("us", config)
     )
     projection = _projection_notes(macro)
     if not macro.empty:
@@ -2528,7 +2539,7 @@ def prepare_uk(config: PlotConfig) -> tuple[pd.DataFrame, pd.DataFrame, list[Rat
         series = (fetch_uk_components(config), fetch_uk_gdp(config))
     else:
         series = (fetch_uk_debt(config), fetch_uk_gdp(config), fetch_uk_interest(config))
-    series += (_payments("uk", config), fetch_own_revenue("uk", config))
+    series += _beside("uk", config)
     parts = [part for part in series if part is not None]
     observed = {column: observed_through(part[column].dropna().index) for part in parts for column in part.columns}
     history = pd.concat(parts, axis=1) if parts else pd.DataFrame()
@@ -2538,7 +2549,7 @@ def prepare_uk(config: PlotConfig) -> tuple[pd.DataFrame, pd.DataFrame, list[Rat
     if UK.federal_debt_column in aligned.columns and UK.debt_column in aligned.columns:
         aligned.loc[aligned[UK.debt_column].notna(), UK.federal_debt_column] = np.nan
     # The current account's credits and debits steered by trade, which the monthly trade release gives a quarter sooner.
-    macro = project_to_now(aligned, observed, config, history, trade=trade_for_projection("uk", config))
+    macro = project_to_now(aligned, observed, config, history, trade=trade_for_projection("uk", config), share_prices=share_prices("uk", config))
     projection = _projection_notes(macro)
     population, population_from = _population(fetch_uk_population() if config.per_capita or config.population else None, config)
     yields.attrs[QUOTE_TIME_ATTR] = quote_time
@@ -2572,12 +2583,12 @@ def prepare_de(config: PlotConfig) -> tuple[pd.DataFrame, pd.DataFrame, list[Rat
         series = (fetch_de_components(config), fetch_de_gdp(config))
     else:
         series = (fetch_de_debt(config), fetch_de_gdp(config), fetch_de_interest(config))
-    series += (_payments("de", config), fetch_own_revenue("de", config))
+    series += _beside("de", config)
     parts = [part for part in series if part is not None]
     observed = {column: observed_through(part[column].dropna().index) for part in parts for column in part.columns}
     history = pd.concat(parts, axis=1) if parts else pd.DataFrame()
     aligned = align_macro(yields, series, config)
-    macro = project_to_now(aligned, observed, config, history)
+    macro = project_to_now(aligned, observed, config, history, share_prices=share_prices("de", config))
     projection = _projection_notes(macro)
     population, population_from = _population(fetch_de_population() if config.per_capita or config.population else None, config)
     yields.attrs[QUOTE_TIME_ATTR] = quote_time
@@ -2619,12 +2630,12 @@ def _euro_preparer(
             series = (fetch_components(nation, config), fetch_gdp(nation, config))
         else:
             series = (fetch_debt(nation, config), fetch_gdp(nation, config), fetch_interest(nation, config))
-        series += (_payments(key, config), fetch_own_revenue(key, config))
+        series += _beside(key, config)
         parts = [part for part in series if part is not None]
         observed = {column: observed_through(part[column].dropna().index) for part in parts for column in part.columns}
         history = pd.concat(parts, axis=1) if parts else pd.DataFrame()
         aligned = align_macro(yields, series, config)
-        macro = project_to_now(aligned, observed, config, history)
+        macro = project_to_now(aligned, observed, config, history, share_prices=share_prices(key, config))
         projection = _projection_notes(macro)
         population, population_from = _population(fetch_population(nation) if config.per_capita or config.population else None, config)
         yields.attrs[QUOTE_TIME_ATTR] = None
@@ -2680,12 +2691,12 @@ def prepare_jp(config: PlotConfig) -> tuple[pd.DataFrame, pd.DataFrame, list[Rat
         series = (jp_data.fetch_components(config), jp_data.fetch_gdp(config))
     else:
         series = (jp_data.fetch_debt(config), jp_data.fetch_gdp(config), jp_data.fetch_interest(config))
-    series += (_payments("jp", config), fetch_own_revenue("jp", config))
+    series += _beside("jp", config)
     parts = [part for part in series if part is not None]
     observed = {column: observed_through(part[column].dropna().index) for part in parts for column in part.columns}
     history = pd.concat(parts, axis=1) if parts else pd.DataFrame()
     aligned = align_macro(yields, series, config)
-    macro = project_to_now(aligned, observed, config, history)
+    macro = project_to_now(aligned, observed, config, history, share_prices=share_prices("jp", config))
     projection = _projection_notes(macro)
     population, population_from = _population(jp_data.fetch_population() if config.per_capita or config.population else None, config)
     yields.attrs[QUOTE_TIME_ATTR] = None
@@ -2716,12 +2727,12 @@ def prepare_au(config: PlotConfig) -> tuple[pd.DataFrame, pd.DataFrame, list[Rat
         series = (au_data.fetch_components(config), au_data.fetch_gdp(config))
     else:
         series = (au_data.fetch_debt(config), au_data.fetch_gdp(config), au_data.fetch_interest(config))
-    series += (_payments("au", config), fetch_own_revenue("au", config))
+    series += _beside("au", config)
     parts = [part for part in series if part is not None]
     observed = {column: observed_through(part[column].dropna().index) for part in parts for column in part.columns}
     history = pd.concat(parts, axis=1) if parts else pd.DataFrame()
     aligned = align_macro(yields, series, config)
-    macro = project_to_now(aligned, observed, config, history)
+    macro = project_to_now(aligned, observed, config, history, share_prices=share_prices("au", config))
     projection = _projection_notes(macro)
     population, population_from = _population(au_data.fetch_population() if config.per_capita or config.population else None, config)
     yields.attrs[QUOTE_TIME_ATTR] = None
@@ -2753,7 +2764,7 @@ def prepare_kr(config: PlotConfig) -> tuple[pd.DataFrame, pd.DataFrame, list[Rat
         series = (kr_data.fetch_components(config), kr_data.fetch_gdp(config))
     else:
         series = (kr_data.fetch_debt(config), kr_data.fetch_gdp(config), kr_data.fetch_interest(config))
-    series += (_payments("kr", config), fetch_own_revenue("kr", config))
+    series += _beside("kr", config)
     parts = [part for part in series if part is not None]
     observed = {column: observed_through(part[column].dropna().index) for part in parts for column in part.columns}
     history = pd.concat(parts, axis=1) if parts else pd.DataFrame()
@@ -2761,7 +2772,7 @@ def prepare_kr(config: PlotConfig) -> tuple[pd.DataFrame, pd.DataFrame, list[Rat
     # Central government's interest alone is kept only until general government's begins, as the UK's national debt is.
     if KR.central_interest_column in aligned.columns and KR.interest_column in aligned.columns:
         aligned.loc[aligned[KR.interest_column].notna(), KR.central_interest_column] = np.nan
-    macro = project_to_now(aligned, observed, config, history)
+    macro = project_to_now(aligned, observed, config, history, share_prices=share_prices("kr", config))
     projection = _projection_notes(macro)
     population, population_from = _population(kr_data.fetch_population() if config.per_capita or config.population else None, config)
     yields.attrs[QUOTE_TIME_ATTR] = None
@@ -2791,11 +2802,11 @@ def prepare_in(config: PlotConfig) -> tuple[pd.DataFrame, pd.DataFrame, list[Rat
         series = (in_data.fetch_components(config), in_data.fetch_gdp(config))
     else:
         series = (in_data.fetch_debt(config), in_data.fetch_gdp(config), in_data.fetch_interest(config))
-    series += (_payments("in", config), fetch_own_revenue("in", config))
+    series += _beside("in", config)
     parts = [part for part in series if part is not None]
     observed = {column: observed_through(part[column].dropna().index) for part in parts for column in part.columns}
     history = pd.concat(parts, axis=1) if parts else pd.DataFrame()
-    macro = project_to_now(align_macro(yields, series, config), observed, config, history)
+    macro = project_to_now(align_macro(yields, series, config), observed, config, history, share_prices=share_prices("in", config))
     projection = _projection_notes(macro)
     population, population_from = _population(in_data.fetch_population() if config.per_capita or config.population else None, config)
     yields.attrs[QUOTE_TIME_ATTR] = None
@@ -2826,7 +2837,7 @@ def prepare_cn(config: PlotConfig) -> tuple[pd.DataFrame, pd.DataFrame, list[Rat
         series = (cn_data.fetch_components(config), cn_data.fetch_gdp(config))
     else:
         series = (cn_data.fetch_debt(config), cn_data.fetch_gdp(config), cn_data.fetch_interest(config))
-    series += (_payments("cn", config), fetch_own_revenue("cn", config))
+    series += _beside("cn", config)
     parts = [part for part in series if part is not None]
     observed = {column: observed_through(part[column].dropna().index) for part in parts for column in part.columns}
     history = pd.concat(parts, axis=1) if parts else pd.DataFrame()
@@ -2834,7 +2845,7 @@ def prepare_cn(config: PlotConfig) -> tuple[pd.DataFrame, pd.DataFrame, list[Rat
     # The general budgets' interest alone is kept only until general government's begins, as South Korea's central government's.
     if CN.central_interest_column in aligned.columns and CN.interest_column in aligned.columns:
         aligned.loc[aligned[CN.interest_column].notna(), CN.central_interest_column] = np.nan
-    macro = project_to_now(aligned, observed, config, history)
+    macro = project_to_now(aligned, observed, config, history, share_prices=share_prices("cn", config))
     projection = _projection_notes(macro)
     population, population_from = _population(cn_data.fetch_population() if config.per_capita or config.population else None, config)
     yields.attrs[QUOTE_TIME_ATTR] = None
@@ -2867,7 +2878,7 @@ def prepare_mx(config: PlotConfig) -> tuple[pd.DataFrame, pd.DataFrame, list[Rat
             series = (mx_data.fetch_components(config), mx_data.fetch_gdp(config))
         else:
             series = (mx_data.fetch_debt(config), mx_data.fetch_gdp(config), mx_data.fetch_interest(config))
-        series += (_payments("mx", config), fetch_own_revenue("mx", config))
+        series += _beside("mx", config)
         parts = [part for part in series if part is not None]
         observed = {column: observed_through(part[column].dropna().index) for part in parts for column in part.columns}
         history = pd.concat(parts, axis=1) if parts else pd.DataFrame()
@@ -2875,7 +2886,7 @@ def prepare_mx(config: PlotConfig) -> tuple[pd.DataFrame, pd.DataFrame, list[Rat
         # The federal debt alone is kept only until general government's begins, as the UK's national debt is.
         if MX.federal_debt_column in aligned.columns and MX.debt_column in aligned.columns:
             aligned.loc[aligned[MX.debt_column].notna(), MX.federal_debt_column] = np.nan
-        macro = project_to_now(aligned, observed, config, history)
+        macro = project_to_now(aligned, observed, config, history, share_prices=share_prices("mx", config))
         projection = _projection_notes(macro)
         population, population_from = _population(mx_data.fetch_population() if config.per_capita or config.population else None, config)
         yields.attrs[QUOTE_TIME_ATTR] = None
@@ -2903,11 +2914,11 @@ def prepare_za(config: PlotConfig) -> tuple[pd.DataFrame, pd.DataFrame, list[Rat
     rates = rate_curves("za", yields, config)
     warn_series_coverage(config.start, {curve.label: curve.first for curve in rates if not curve.spread})
     _levels_drawn("za", config)  # none: the note alone
-    series = (za_data.fetch_debt(config), za_data.fetch_gdp(config), za_data.fetch_interest(config), _payments("za", config), fetch_own_revenue("za", config))
+    series = (za_data.fetch_debt(config), za_data.fetch_gdp(config), za_data.fetch_interest(config), *_beside("za", config))
     parts = [part for part in series if part is not None]
     observed = {column: observed_through(part[column].dropna().index) for part in parts for column in part.columns}
     history = pd.concat(parts, axis=1) if parts else pd.DataFrame()
-    macro = project_to_now(align_macro(yields, series, config), observed, config, history)
+    macro = project_to_now(align_macro(yields, series, config), observed, config, history, share_prices=share_prices("za", config))
     projection = _projection_notes(macro)
     population, population_from = _population(za_data.fetch_population() if config.per_capita or config.population else None, config)
     yields.attrs[QUOTE_TIME_ATTR] = None
@@ -2936,11 +2947,11 @@ def prepare_br(config: PlotConfig) -> tuple[pd.DataFrame, pd.DataFrame, list[Rat
         series = (br_data.fetch_components(config), br_data.fetch_gdp(config))
     else:
         series = (br_data.fetch_debt(config), br_data.fetch_gdp(config), br_data.fetch_interest(config))
-    series += (_payments("br", config), fetch_own_revenue("br", config))
+    series += _beside("br", config)
     parts = [part for part in series if part is not None]
     observed = {column: observed_through(part[column].dropna().index) for part in parts for column in part.columns}
     history = pd.concat(parts, axis=1) if parts else pd.DataFrame()
-    macro = project_to_now(align_macro(yields, series, config), observed, config, history)
+    macro = project_to_now(align_macro(yields, series, config), observed, config, history, share_prices=share_prices("br", config))
     projection = _projection_notes(macro)
     population, population_from = _population(br_data.fetch_population() if config.per_capita or config.population else None, config)
     yields.attrs[QUOTE_TIME_ATTR] = None
@@ -2969,11 +2980,11 @@ def prepare_ch(config: PlotConfig) -> tuple[pd.DataFrame, pd.DataFrame, list[Rat
         series = (ch_data.fetch_components(config), ch_data.fetch_gdp(config))
     else:
         series = (ch_data.fetch_debt(config), ch_data.fetch_gdp(config), ch_data.fetch_interest(config))
-    series += (_payments("ch", config), fetch_own_revenue("ch", config))
+    series += _beside("ch", config)
     parts = [part for part in series if part is not None]
     observed = {column: observed_through(part[column].dropna().index) for part in parts for column in part.columns}
     history = pd.concat(parts, axis=1) if parts else pd.DataFrame()
-    macro = project_to_now(align_macro(yields, series, config), observed, config, history)
+    macro = project_to_now(align_macro(yields, series, config), observed, config, history, share_prices=share_prices("ch", config))
     projection = _projection_notes(macro)
     population, population_from = _population(ch_data.fetch_population() if config.per_capita or config.population else None, config)
     yields.attrs[QUOTE_TIME_ATTR] = None
@@ -3002,11 +3013,11 @@ def prepare_nz(config: PlotConfig) -> tuple[pd.DataFrame, pd.DataFrame, list[Rat
         series = (nz_data.fetch_components(config), nz_data.fetch_gdp(config))
     else:
         series = (nz_data.fetch_debt(config), nz_data.fetch_gdp(config), nz_data.fetch_interest(config))
-    series += (_payments("nz", config), fetch_own_revenue("nz", config))
+    series += _beside("nz", config)
     parts = [part for part in series if part is not None]
     observed = {column: observed_through(part[column].dropna().index) for part in parts for column in part.columns}
     history = pd.concat(parts, axis=1) if parts else pd.DataFrame()
-    macro = project_to_now(align_macro(yields, series, config), observed, config, history)
+    macro = project_to_now(align_macro(yields, series, config), observed, config, history, share_prices=share_prices("nz", config))
     projection = _projection_notes(macro)
     population, population_from = _population(nz_data.fetch_population() if config.per_capita or config.population else None, config)
     yields.attrs[QUOTE_TIME_ATTR] = None
@@ -3035,11 +3046,11 @@ def prepare_is(config: PlotConfig) -> tuple[pd.DataFrame, pd.DataFrame, list[Rat
         series = (is_data.fetch_components(config), is_data.fetch_gdp(config))
     else:
         series = (is_data.fetch_debt(config), is_data.fetch_gdp(config), is_data.fetch_interest(config))
-    series += (_payments("is", config), fetch_own_revenue("is", config))
+    series += _beside("is", config)
     parts = [part for part in series if part is not None]
     observed = {column: observed_through(part[column].dropna().index) for part in parts for column in part.columns}
     history = pd.concat(parts, axis=1) if parts else pd.DataFrame()
-    macro = project_to_now(align_macro(yields, series, config), observed, config, history)
+    macro = project_to_now(align_macro(yields, series, config), observed, config, history, share_prices=share_prices("is", config))
     projection = _projection_notes(macro)
     population, population_from = _population(is_data.fetch_population() if config.per_capita or config.population else None, config)
     yields.attrs[QUOTE_TIME_ATTR] = None

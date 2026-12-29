@@ -244,6 +244,8 @@ CASES: dict[str, list[str]] = {
     "ttm_multiples": ["--no-label", "--gdp", "--debt", "--policy", "--fx", "--na:us,jp,kr", "-s:1996", "--e:2004-12-31", "--ttm"],
     "ttm_daily_r": ["--no-label", "--debt", "--interest", "-r", "--yields:10y", "--pop", "--na:ca,de", "-s:2005", "--ttm", "--daily"],
     "ttm_own": ["--no-label", "--debt:fn", "--interest", "--own", "--yields:10y", "--pop", "--na:ca,us", "-s:2005", "--ttm"],  # batch 58.1
+    "listed": ["--no-label", "--listed", "--debt", "--yields:10y", "--na:ca,us,ch", "-s:2005"],  # 25.1: by the quarter, by the year, carried on by share prices
+    "ttm_listed": ["--no-label", "--listed", "--yields:10y", "--na:ca,ch", "-s:2005", "--ttm"],
     # Batch 13.4: the consumer price index, each point its month's index read
     # here: alone on the right axis from 1910 (each nation's index beginning
     # inside the window, the UK's join in 1988, France's in 1996), and seasonally adjusted on its

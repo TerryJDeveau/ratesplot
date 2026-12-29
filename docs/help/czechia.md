@@ -22,6 +22,7 @@ At the start it draws the 10-year bond yield, the policy rate, the mortgage rate
 - [TTM interest outlays](?help=interest), from 1995: general government's, Eurostat's: Kč 116.5 billion in the year to 2026-Q2, 1.3 % of GDP.
 - [Debt and interest by level](?help=levels): central or local government instead of the total, the debt by the quarter from 2000, the interest by the year from 1995. Czechia has no state level.
 - [Balance of payments](?help=payments), from 1993: Eurostat's, not seasonally adjusted: the current account's credits and debits, or exports and imports of goods and services. The four-quarter sums begin at the end of 1993.
+- [Listed companies' value](?help=listed-companies), from 1995: the OECD's financial balance sheets: the listed shares of the companies resident in Czechia, by the quarter from 2004-06, by the year before it.
 - [Bond yields](?help=yields): 10 years, a monthly average, from 2000-04: 5.24% in 2026-11.
 - [Yields less the inflation target](?help=yields): t10, from 2002-01: 3.24% in 2026-11, the target being 2%.
 - [Yields less later inflation](?help=yields): i10, measured in full to the yield of 2016-11, in part from then on.

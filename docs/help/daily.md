@@ -1,6 +1,6 @@
 # Daily values
 
-On by default. Debt, GDP, interest, the balance of payments, inflation, the consumer price index and the population change steadily, but each is published only now and then: a quarter's debt, a month's index, a year's population estimate. With this box ticked, each of them is filled in between its figures: drawn as a straight line from one figure to the next, and read day by day by the [hover read-out](?help=hover). Unticked, each figure is held until the next, drawn in steps, as before 2026-11-11.
+On by default. Debt, GDP, interest, the [listed companies' value](?help=listed-companies), the balance of payments, inflation, the consumer price index and the population are each published only now and then: a quarter's debt, a month's index, a year's population estimate. With this box ticked, each of them is filled in between its figures: drawn as a straight line from one figure to the next, and read day by day by the [hover read-out](?help=hover). Unticked, each figure is held until the next, drawn in steps, as before 2026-11-11.
 
 ## Where each figure is pinned
 

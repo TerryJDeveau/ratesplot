@@ -2813,8 +2813,8 @@ def check_batch291(check: Check) -> None:
         app.info_marks["relative"].event_generate("<Button-1>")
         root.update()
         key, tip, reason = app.info_shown
-        check("a click opens its panel: the control's tip", key == "relative" and "As % of GDP: debt, interest and the balance of payments" in tip, tip)
-        check("the panel says why it is greyed", reason == "Greyed because it acts on debt, interest and the balance of payments, and none is ticked.", reason)
+        check("a click opens its panel: the control's tip", key == "relative" and "As % of GDP: debt, interest, the listed companies' value and the balance of payments" in tip, tip)
+        check("the panel says why it is greyed", reason == "Greyed because it acts on debt, interest, the listed companies' value and the balance of payments, and none is ticked.", reason)
         check("More in the lower right, Close beside it", set(panel_buttons(app)) == {"More", "Close"}, sorted(panel_buttons(app)))
         panel_buttons(app)["More"].invoke()
         root.update()
@@ -3904,6 +3904,53 @@ def check_batch581(check: Check) -> None:
         check("the debt compared as % of own revenue: “Base = total of tab nations” greyed, saying why", not enabled(app.flag_boxes["base-total"]) and "revenue" in reason, reason)
 
 
+def check_listed_box(check: Check) -> None:
+    """25.1: “Listed companies' value”: its box beside the others', drawn and written, measured; greyed under own revenue and for Iceland alone, saying why; a measure of the comparison."""
+    with window(f"-u -s:2000 --no-yields --debt {END}") as w:
+        app = w.app
+
+        def drawn(key: str = "us") -> list[str]:
+            return [line.get_label() for axis in app.figures[key][0].axes for line in axis.get_lines() if not line.get_label().startswith("_")]
+
+        width = app.column.winfo_reqwidth()
+        box = app.flag_boxes["listed"]
+        check("its box, live and unticked, by its name", box.cget("text") == "Listed companies' value" and enabled(box) and not app.flag_vars["listed"].get(), box.cget("text"))
+        w.tick("listed", True)
+        w.settle()
+        check("ticked: written and drawn beside the debt", "--listed" in w.command_tokens() and "Listed Companies' Value" in drawn() and any("Debt" in name for name in drawn()), drawn())
+        check("its chart the written line's", w.written_draws_the_same(("us",)))
+        w.tick("debt", False)
+        w.tick("relative", True)
+        w.settle()
+        check("alone, as % of GDP: live, and drawn so", enabled(app.flag_boxes["relative"]) and drawn() == ["Listed Companies' Value / TTM GDP"], drawn())
+        w.tick("debt", True)
+        w.tick("own-revenue", True)
+        w.settle()
+        reason = frontend.greyed_reason("listed", *app._snapshot())
+        check("under own revenue: greyed, its tick kept, not drawn, saying why", not enabled(box) and app.flag_vars["listed"].get() and "no government's" in reason and not any("Listed" in name for name in drawn()), (reason, drawn()))
+        check("the column no wider for the box", app.column.winfo_reqwidth() == width, (width, app.column.winfo_reqwidth()))
+    with window(f"--na:is -s:2010 --no-yields --gdp --listed {END}") as w:
+        app = w.app
+        reason = frontend.greyed_reason("listed", *app._snapshot())
+        check("Iceland alone: greyed, saying why", not enabled(app.flag_boxes["listed"]) and "Iceland is the only nation ticked" in reason, reason)
+        w.tick("cdn", True)
+        w.settle()
+        check("... Canada ticked too: live, drawn on its chart alone", enabled(app.flag_boxes["listed"]) and any("Listed" in line.get_label() for axis in app.figures["cdn"][0].axes for line in axis.get_lines())
+              and not any("Listed" in line.get_label() for axis in app.figures["is"][0].axes for line in axis.get_lines()))
+    with window(f"--na:us,ch,ie -s:2005 --com:listed --compare-r {END}") as w:
+        app = w.app
+        figure = app.figures["compare"][0]
+        names = [text.get_text() for axis in figure.axes if axis.get_legend() for text in axis.get_legend().get_texts()]
+        check("compared: each nation's, the two that need a word with it", {"United States", "Switzerland (by place of listing)", "Ireland (with multinationals seated there)"} <= set(names), names)
+        editor = app.choice_editors["compare-measure"]
+        texts = [widget.cget("text") for flow in editor.flows for widget in flow.frame.winfo_children()]
+        check("... among the comparison's boxes, once, after the interest", texts.count("Listed companies' value") == 1 and texts.index("Listed companies' value") == texts.index("TTM interest paid on public debt") + 1, texts[-24:])
+        check("... “Base = total of tab nations” greyed as % of GDP alone", not enabled(app.flag_boxes["base-total"]))
+        w.tick("compare-relative", False)
+        w.settle()
+        check("... and live for the amounts", enabled(app.flag_boxes["base-total"]))
+
+
 def check_batch541(check: Check) -> None:
     """Batch 54.1 (decision 216): “Exchange rates” among the comparison's other measures; a curve for each currency against USD, at 100 on the first date; a base nation their reference; their TTM changes."""
 
@@ -4206,8 +4253,8 @@ def check_batch512(check: Check) -> None:
                   narrow[0] < wide[0] and narrow[5] == 1 and all(flow.width_for(flow.columns) <= longest.winfo_reqwidth() + 20 for flow in editor.flows), narrow)
             editor.fit(10_000)
             # The exchange rates a group of their own since 54.54; 54.5 (b), the spreads (twelve with Spain's 5y-3y, decision 227, and Mexico's 10y-1y);
-            # the share prices, as quoted and adjusted (57).
-            check("wider, every group's boxes in one row", [flow.columns for flow in editor.flows] == [11, 5, 5, 5, 12, 11, 2, 2, 2],
+            # the share prices, as quoted and adjusted (57); the listed companies' value, the twelfth of the other measures (25.1).
+            check("wider, every group's boxes in one row", [flow.columns for flow in editor.flows] == [11, 5, 5, 5, 12, 12, 2, 2, 2],
                   [flow.columns for flow in editor.flows])
             ones = {key: flow.width_for(1) + gui._block_overhead(flow.frame) for key, flow in app.flows}
             check("its block's least width, its groups one to a row, sets no width of the column's: another block needs more",
@@ -6331,6 +6378,7 @@ WINDOW_CHECKS: dict[str, Callable[[Check], None]] = {
     "batch263": check_batch263,
     "batch512": check_batch512,
     "batch581": check_batch581,
+    "listed": check_listed_box,
     "batch473": check_batch473,
     "batch141": check_batch141,
     "batch142": check_batch142,

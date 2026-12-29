@@ -16,7 +16,7 @@ the recent part; ``rates`` and ``cdn_data`` read theirs through it too.
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 
 import numpy as np
 import pandas as pd
@@ -29,6 +29,7 @@ from .config import (
     DATE_COLUMN,
     GDP_COLUMN,
     MILLION,
+    LISTED_COLUMN,
     PAYMENTS_COLUMNS,
     POPULATION_COLUMN,
     RECENT_PART_REVISED,
@@ -45,7 +46,7 @@ from .config import (
     macro_column_kind,
     nation_by_key,
 )
-from .frames import at_quarter_end
+from .frames import at_middle_of_month, at_quarter_end
 from .http import download_cache_on, downloads_of, fetch_fred_csv, fetch_fred_together, fred_asked_live, fred_key, published_bake_key
 from .joins import REPEATS_ATTR, repeats
 from .joins import carried as carried_onto_rows
@@ -501,8 +502,9 @@ def us_macro_series(config: PlotConfig) -> list[tuple[str, bool]]:
 def fetch_us_macro(
     config: PlotConfig,
     last_yield_date: pd.Timestamp | None,
-    payments: pd.DataFrame | None = None,
+    beside: Sequence[pd.DataFrame] = (),
     trade: pd.DataFrame | None = None,
+    share_prices: pd.Series | None = None,
 ) -> pd.DataFrame:
     """Fetch the selected U.S. macro series and align them on one ``DATE`` column.
 
@@ -510,13 +512,17 @@ def fetch_us_macro(
         last_yield_date: When later than the final macro observation, the last
             macro row is repeated at this date so the step curves extend to the
             right edge of the yield data instead of stopping a quarter early.
-        payments: The balance of payments' pair (--payments, batch 23), a
-            ``[DATE, credits, debits]`` frame of TTM sums read by
-            ``ratesplot.payments`` (which reads FRED through this module, so
-            ``plotting`` hands it in), or None.
+        beside: What every nation's chart may draw or divide by beside these
+            (``plotting._beside``), each a frame with a ``DATE`` column: the
+            listed companies' value (25.1); the balance of payments' pair
+            (--payments, batch 23), read by
+            ``ratesplot.payments``, which reads FRED through this module, so
+            ``plotting`` hands it in; and the governments' revenue.
         trade: The trade pair's TTM sums, date-indexed, steering the current
             account's projection (``payments.trade_for_projection``, batch
             43.3), or None.
+        share_prices: The index the listed companies' value is carried on by
+            (``listed.share_prices``, 25.1), or None.
     """
     if not config.has_macro_series:
         return pd.DataFrame()
@@ -558,8 +564,7 @@ def fetch_us_macro(
         gdp[GDP_COLUMN] = gdp["GDP_SAAR"].rolling(4, min_periods=4).mean()
         frames.append(gdp[[DATE_COLUMN, GDP_COLUMN]])
 
-    if payments is not None:
-        frames.append(payments)
+    frames += beside
 
     # The date each drawn curve's data describe up to, for --cur's projection to
     # today (ratesplot.latest). The aggregate debt is known as late as the later
@@ -569,7 +574,7 @@ def fetch_us_macro(
         for frame in frames
         for column in frame.columns.drop(DATE_COLUMN)
     }
-    observed = {column: ends[column] for column in (US_MARKET_DEBT_COLUMN, GDP_COLUMN, US_INTEREST_COLUMN, *PAYMENTS_COLUMNS, *REVENUE_COLUMNS) if column in ends}
+    observed = {column: ends[column] for column in (US_MARKET_DEBT_COLUMN, GDP_COLUMN, US_INTEREST_COLUMN, LISTED_COLUMN, *PAYMENTS_COLUMNS, *REVENUE_COLUMNS) if column in ends}
     observed.update({column: date for column, date in ends.items() if column.startswith("Interest [")})
     if at_face:
         parts = [ends.get("Fed_Debt")] + ([ends.get("State_Local_Debt")] if state_local_debt_known else [])
@@ -579,7 +584,7 @@ def fetch_us_macro(
             observed[component_column("debt", letter)] = ends.get("State_Local_Debt") if state_local_debt_known else None
 
     if not frames:
-        return pd.DataFrame()  # the balance of payments alone, its source failed
+        return pd.DataFrame()  # what stands beside them alone, its source failed
     # Outer merge keeps every observation date from every source.
     data = frames[0]
     for frame in frames[1:]:
@@ -601,6 +606,14 @@ def fetch_us_macro(
         # chart's curves stopped at the figure before, and one drawing no
         # yield and no debt ended its subtitle there (decision 143).
         edges = [last_yield_date]
+    until = last_yield_date if last_yield_date is not None else config.end
+    if ends.get(LISTED_COLUMN) is not None and ends[LISTED_COLUMN] < until:
+        edges.append(ends[LISTED_COLUMN] + pd.Timedelta(days=1))  # blank unless carried on: the value ends at its last figure (below)
+    if LISTED_COLUMN in ends and share_prices is not None:
+        # The middle of each month its share prices are known for after the listed companies' last figure (25.1): this frame has rows
+        # on the figures' dates alone, and carried on over three months it would be one straight line.
+        middles = at_middle_of_month(pd.DatetimeIndex(share_prices.index))
+        edges += [day for day in middles if ends[LISTED_COLUMN] < day <= until]
     missing = [edge for edge in edges if not (data[DATE_COLUMN] == edge).any()]
     if missing:
         data = pd.concat([data, pd.DataFrame({DATE_COLUMN: missing})], ignore_index=True).sort_values(DATE_COLUMN)
@@ -636,7 +649,7 @@ def fetch_us_macro(
                     data[component_column("debt", "p")], data[component_column("debt", "m")] = parts
 
     interest_levels = [component_column("interest", letter) for letter in COMPONENT_LETTERS]
-    for column in [US_MARKET_DEBT_COLUMN, GDP_COLUMN, US_INTEREST_COLUMN, *interest_levels, *PAYMENTS_COLUMNS, *REVENUE_COLUMNS]:
+    for column in [US_MARKET_DEBT_COLUMN, GDP_COLUMN, US_INTEREST_COLUMN, *interest_levels, LISTED_COLUMN, *PAYMENTS_COLUMNS, *REVENUE_COLUMNS]:
         if column in data:
             data[column] = held(column, macro_column_kind(column))
 
@@ -663,7 +676,7 @@ def fetch_us_macro(
         carried = before.iloc[[-1]].copy()
         carried[DATE_COLUMN] = config.start
         data = pd.concat([carried, data], ignore_index=True)
-    candidates = [US_DEBT_COLUMN, US_MARKET_DEBT_COLUMN, GDP_COLUMN, US_INTEREST_COLUMN, *PAYMENTS_COLUMNS] + [
+    candidates = [US_DEBT_COLUMN, US_MARKET_DEBT_COLUMN, GDP_COLUMN, US_INTEREST_COLUMN, LISTED_COLUMN, *PAYMENTS_COLUMNS] + [
         component_column(kind, letter) for kind in ("debt", "interest") for letter in COMPONENT_LETTERS
     ]
     macro_columns = [c for c in candidates if c in data.columns]
@@ -674,6 +687,8 @@ def fetch_us_macro(
         tail[DATE_COLUMN] = last_yield_date
         data = pd.concat([data, tail], ignore_index=True)
 
+    if LISTED_COLUMN in data and observed.get(LISTED_COLUMN) is not None:  # a market value isn't held past its last figure (``joins.align_macro``)
+        data.loc[data[DATE_COLUMN] > observed[LISTED_COLUMN], LISTED_COLUMN] = float("nan")
     data.attrs[REPEATS_ATTR] = repeated  # as joins.align_macro records them
     # --cur, on a chart reaching today: carried on from the last data, as a debt clock is.
-    return project_to_now(data, observed, config, history, trade=trade)
+    return project_to_now(data, observed, config, history, trade=trade, share_prices=share_prices)

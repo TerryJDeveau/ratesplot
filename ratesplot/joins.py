@@ -270,7 +270,9 @@ def align_macro(
     published, months later, but a column whose source stopped must not run
     on flat (2026-10-21: with Statistics Canada down, Canada's debt, GDP and
     interest, left with their baked history to 1994, were drawn flat from
-    1994 to the day on the web page).
+    1994 to the day on the web page). A market value (``SeriesKind.priced``,
+    25.1) isn't carried at all: it moves every day, and ends at its last figure
+    unless ``latest.project_to_now`` carries it on by share prices.
     """
     if yields_all.empty:
         plot_index = pd.date_range(config.start, config.end, freq="D")
@@ -293,6 +295,11 @@ def align_macro(
             # of its own, so a curve drawn through its rows passes through
             # each observation on its date, whatever the yields' dates.
             plot_index = plot_index.union(macro.index[(macro.index >= config.start) & (macro.index <= config.end)])
+        for column in macro.columns:
+            if macro_column_kind(column).priced and macro[column].notna().any():
+                # A market value ends at its last figure (below): a row on its day, whatever the yields' dates, and one the day after, blank.
+                last_day = macro[column].dropna().index.max()
+                plot_index = plot_index.union([day for day in (last_day, last_day + pd.Timedelta(days=1)) if config.start <= day <= config.end])
         every = macro.reindex(macro.index.union(plot_index)).sort_index()
         aligned = every.apply(lambda column: carried(column, filled=config.daily and macro_column_kind(column.name).filled_in))
         aligned = aligned.reindex(plot_index)
@@ -308,7 +315,14 @@ def align_macro(
         # dates unsorted (a series' dates missing from the first come after it).
         last = macro[column].dropna().index.max()
         if not pd.isna(last):
-            aligned.loc[aligned.index > last + MACRO_CARRY_LIMIT, column] = float("nan")
+            priced = macro_column_kind(column).priced
+            aligned.loc[aligned.index > last + (pd.Timedelta(0) if priced else MACRO_CARRY_LIMIT), column] = float("nan")
+            if priced and not config.daily:
+                # In steps, a yearly value is held for its year; a year with no figure (India's 2018, New Zealand's 2010 and 2011) is blank.
+                known = macro[column].dropna().sort_index().index
+                for figure, following in zip(known, known[1:]):
+                    if following > (over := figure + pd.DateOffset(years=1)):
+                        aligned.loc[(aligned.index >= over) & (aligned.index < following), column] = float("nan")
     result = normalize_date_column(aligned.rename_axis(DATE_COLUMN).reset_index())
     result.attrs[REPEATS_ATTR] = repeated
     return result

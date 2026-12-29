@@ -69,7 +69,7 @@ import sys
 import urllib.parse
 import zipfile
 import zlib
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import replace
 from pathlib import Path
 
@@ -129,6 +129,7 @@ DEFAULT_CASES = (
     "cmp_gap",  # the BIS's market value over its face value, in %, nobody to name
     "cmp_cpi_nl",  # the price indexes compared, rebased where the Netherlands' begins, after Start
     "u_own_lv", "own_left_out",  # % of each government's own revenue (batch 58.1)
+    "listed_r", "listed_yearly", "cmp_listed_r",  # the listed companies' value, its sources named (25.1)
 )
 # The comparison chart under its own -r, -p and --constant (batch 51.2), and the unit its amounts are exported in.
 COMPARED_UNITS = {
@@ -137,11 +138,27 @@ COMPARED_UNITS = {
     "cmp_cur_own_pc_con": "US$ per person at 2026-09 prices",
     "cmp_debt_pc_own_total": "US$",  # the nations' charts per person, the comparison not
     "cmp_own_debt": "% of own TTM revenue",  # batch 58.1
+    "cmp_listed_r": "% of TTM GDP",  # 25.1
 }
 # --save is run from the command line on these: two nations, four with their own levels, then two and the comparison chart.
 SAVE_CASES = ("default", "nat_levels", "cmp_cpi_nl")
 OUT = ROOT / "out" / "check_export"
 DIGITS = 15  # the significant digits a CSV's numbers are written to (export._text)
+
+
+# Whose figures the listed companies' value is on the charts of the cases drawing it (25.1), as a data file's subtitle says it.
+_LISTED_BANK = "the World Bank (the companies on each nation's exchanges, turned from U.S. dollars at each year's last rate)"
+_LISTED_SAID = {
+    "cdn": "the OECD (Financial balance sheets, listed shares)", "ie": "the OECD (Financial balance sheets, listed shares)", "eu": "Eurostat",
+    "us": "the Federal Reserve Board (the shares of funds taken out of its total)", **dict.fromkeys(("ch", "in", "za", "au"), _LISTED_BANK),
+    COMPARE_KEY: f"the OECD (Financial balance sheets, listed shares), the Federal Reserve Board (the shares of funds taken out of its total), the Bank of Japan and {_LISTED_BANK}",
+}
+
+
+def _listed_said(key: str, names: Sequence[str]) -> str:
+    """What a data file says of the listed companies' value among ``names``, "" where there is none: the sources, each once."""
+    drawn = any(name.startswith("Listed Companies' Value") or name.endswith(("(by place of listing)", "(with multinationals seated there)")) for name in names)
+    return f"; with figures of {_LISTED_SAID[key]}" if drawn else ""
 
 
 def _drawn(tokens: list[str]) -> list[tuple[str, object, object]]:
@@ -216,7 +233,7 @@ def check_chart(check, label: str, figure, config, key: str) -> None:
     rows = list(csv.reader(io.StringIO(export.delimited_bytes(data, ",").decode("utf-8-sig"))))
     # Batch 37.2: the subtitle drawn, then the version; alone under --no-ver, the rest of the data as it is.
     subtitle = getattr(figure, export._SUBTITLE_ATTR).get_text()
-    subtitle += {  # their cases here hold the figures (decisions 264, 271 and 272)
+    subtitle += _listed_said(key, data.names) or {  # their cases here hold the figures (decisions 264, 271 and 272)
         "in": "; with figures of the Reserve Bank of India, as it published them",
         "us": "; with figures of the Federal Reserve Bank of Dallas" if any("market value" in name for name in data.names) else "",  # batch 54.55
         COMPARE_KEY: "; with figures of the Federal Reserve Bank of Dallas" if any(name.startswith("United States") and "market value" in name for name in data.names) else "",

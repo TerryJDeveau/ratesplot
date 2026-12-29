@@ -24,13 +24,17 @@ The Bank of Canada publishes the Government of Canada's marketable debt, its tre
 
 Its debt [at market value](?help=debt) isn't steered: like the other nations', it goes on at its own pace over the year before, since what moves it is prices as much as borrowing. Where both are drawn the legend says that the debt at face value follows the bonds outstanding.
 
+## The listed companies' value follows share prices
+
+A market value has no pace to go on at. The [listed companies' value](?help=listed-companies) is carried on by the nation's own [share-price index](?help=share-prices), which is published by the month where the value is by the quarter or the year: the last figure times how far the index has moved since, to the index's last month, then level. Each month's average is placed at the middle of its month. Its topic says how close that comes to the figures published later. The legend's grey entry says "companies' value follows share prices".
+
 ## The current account follows trade
 
 The [balance of payments](?help=payments)' current account is published a quarter at a time, about twelve weeks after the quarter for the United States, thirteen for the United Kingdom and eight for Canada. Their trade in goods and services comes sooner, in each month's trade release, five or six weeks after the month, so a quarter's trade is known about six weeks before its current account (three for Canada); trade is about two thirds of the credits and of the debits (four fifths of Canada's). Drawn as trade, the trade pair takes those quarters as published figures. Drawn as the current account, each line is projected as trade plus the rest (income received or paid, and transfers): trade's sum over the trailing twelve months as published to its last quarter, then at its own pace over the half year before; the rest from the current account's last quarter at its pace over the half year to it. Tested from 2000, standing at each quarter's end with the next quarter's trade known, this cut the root-mean-square error in the next quarter's sums to between a fifth and a half of the plain pace's (the U.S.' credits 0.60 % of the figure against 1.85 %, its debits 0.44 % against 1.96 %, the UK's credits 1.11 % against 2.08 %, Canada's receipts 0.32 % against 2.08 % and its payments 0.40 % against 1.64 %); with one month of the quarter's trade known, to between 0.69 and 0.83 of it. Where a line is steered, the legend's entry reads "Projected; credits and debits follow trade". Once the current account catches up with trade, nothing is steered and the plain pace is drawn. Germany's figures are monthly, trade's and the current account's alike, so its keep the plain pace.
 
 ## When it adds nothing
 
-The projections are drawn only on a chart whose End is no more than four days before today, the rule for the day's quotes ([Latest values](?help=latest-values)). The box is greyed when the End is earlier, and while none of debt, GDP, interest, the balance of payments, inflation, the price index and the population is drawn, on the nations' charts or the [comparison chart](?help=compare).
+The projections are drawn only on a chart whose End is no more than four days before today, the rule for the day's quotes ([Latest values](?help=latest-values)). The box is greyed when the End is earlier, and while none of debt, GDP, interest, the listed companies' value, the balance of payments, inflation, the price index and the population is drawn, on the nations' charts or the [comparison chart](?help=compare).
 
 It has been a box of its own since 2026-10-27; until then "Intraday quotes on end date" turned both on and off. The quotes draw values published since the regular sources' last figures; this box draws an estimate.
 

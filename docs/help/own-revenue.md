@@ -8,7 +8,7 @@ Debt and interest drawn as a percentage of what the government that owes them to
 - **The aggregate** by general government's, all levels together.
 - **Two levels together** (Non-federal, State & Local) by the revenue of the two, what each pays the other counted once. It is less than the two added up.
 - South Africa's debt and interest are its national government's, and Mexico's interest its federal government's, so that government's revenue divides them. Mexico's public sector debt, which includes state companies', has no revenue to go with it and is not drawn.
-- **GDP and the balance of payments** are no government's. They are not drawn, and their boxes are greyed.
+- **GDP, the listed companies' value and the balance of payments** are no government's. They are not drawn, and their boxes are greyed.
 
 ## What revenue is
 

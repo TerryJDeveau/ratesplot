@@ -1290,8 +1290,8 @@ def check_batch512(check: Check) -> None:
     rows = [len(boxes) for _caption, boxes in frontend.choice_rows(options.by_name("compare-measure"), "")]
     # The exchange rates, the tenth of the other measures from 54.1 (54.6), a group of two of their own since 54.54.
     # Batch 54.5: the yields less target and less later inflation, two groups after the real yields; (b) the spreads, twelve with Spain's 5y-3y (decision 227) and Mexico's 10y-1y;
-    # the share prices, as quoted and adjusted, after the exchange rates (57).
-    check("its list: each heading's boxes in one row, which wraps on its own", rows == [0, 11, 0, 5, 0, 5, 0, 5, 0, 12, 0, 11, 0, 2, 0, 2, 0, 2], rows)
+    # the share prices, as quoted and adjusted, after the exchange rates (57); the listed companies' value, the twelfth of the other measures (25.1).
+    check("its list: each heading's boxes in one row, which wraps on its own", rows == [0, 11, 0, 5, 0, 5, 0, 5, 0, 12, 0, 12, 0, 2, 0, 2, 0, 2], rows)
     check("the tab in front on NG_analysis's light blue", f'[data-testid="stTab"][aria-selected="true"] {{ background-color: {frontend.SELECTED_GROUND};'
           in web._INFO_ICON_STYLE and frontend.SELECTED_GROUND == "#cce8ff")
 
@@ -1352,6 +1352,23 @@ def check_batch581(check: Check) -> None:
     back = new_page("-c -u --com:debt --compare-o --e:2026-09-01")
     check("the comparison's own from an address: ticked, the shares of a total greyed", not back.exception and back.checkbox(key="flag:compare-own-revenue").value
           and back.checkbox(key="flag:base-total").disabled, address(back))
+
+
+def check_listed_box(check: Check) -> None:
+    """25.1: “Listed companies' value” on the page: ticked, in the address and drawn; greyed under own revenue and for Iceland alone; compared, from an address."""
+    at = new_page("-u --debt --e:2026-09-01")
+    box = at.checkbox(key="flag:listed")
+    check("its box, live and unticked", not at.exception and box.label.startswith("Listed companies' value") and not box.value and not box.disabled, box.label)
+    box.check()
+    at.run()
+    check("ticked: in the address", not at.exception and "--listed" in address(at).split(), address(at))
+    at.checkbox(key="flag:own-revenue").check()
+    at.run()
+    check("under own revenue: greyed, its tick kept", at.checkbox(key="flag:listed").disabled and at.checkbox(key="flag:listed").value)
+    alone = new_page("--na:is --gdp --listed --e:2026-09-01")
+    check("Iceland alone: greyed, saying why", alone.checkbox(key="flag:listed").disabled and "Iceland is the only nation ticked" in alone.checkbox(key="flag:listed").help, alone.checkbox(key="flag:listed").help[-300:])
+    compared = new_page("--na:us,ch --com:listed --compare-r --e:2026-09-01")
+    check("compared, from an address", not compared.exception and compared.checkbox(key="choice:compare-measure:listed").value and "--compare:listed" in address(compared).split(), address(compared))
 
 
 def check_batch473(check: Check) -> None:
@@ -2892,7 +2909,7 @@ def check_batch291(check: Check) -> None:
     at = new_page("-c --yield --e:2026-09-01")
     box = at.checkbox(key="flag:relative")
     check("% of GDP greyed, its tip saying why, then More to its topic", not at.exception and box.disabled
-          and "Greyed because it acts on debt, interest and the balance of payments, and none is ticked." in box.help
+          and "Greyed because it acts on debt, interest, the listed companies' value and the balance of payments, and none is ticked." in box.help
           and box.help.endswith("[More](?help=percent-of-gdp)"), box.help)
     # Every control names a topic since batch 29.3: Regression segments' is
     # taken away for the while, so a control with nothing more to say is
@@ -3224,6 +3241,14 @@ _TABS_READ = """() => {
            underlined: Math.abs(line.bottom - front.bottom) < 1 && Math.abs(line.left - front.left) < 1 };
 }"""
 
+# Its tabs there, the page's style that wraps them and the script that has seen them: each comes by itself, some hundredths of a second
+# apart, and a reading in between finds one row (the full run of 13.0, 2026-12-29).
+_TABS_LAID = """(tabs) => {
+  const list = document.querySelector('[role="tablist"]');
+  return list && getComputedStyle(list).flexWrap === "wrap" && list.querySelectorAll('[role="tab"]').length === tabs
+         && window.ratesplotTabRows?.tabs.length === tabs;
+}"""
+
 
 def tabs_read(page, width: int | None = None) -> dict:
     """The tabs as the browser shows them (``_TABS_READ``), at ``width`` if given: read until two readings, two frames apart, agree."""
@@ -3269,7 +3294,7 @@ def tabs_alone():
                             except Exception:  # noqa: BLE001 (refused until it listens)
                                 time.sleep(0.25)
                     for page, keys in zip(pages, lists):
-                        page.wait_for_function(f"document.querySelectorAll('[role=\"tab\"]').length === {len(keys)}", timeout=180_000)
+                        page.wait_for_function(_TABS_LAID, arg=len(keys), timeout=180_000)
                     return pages
 
                 yield opened
@@ -4763,7 +4788,7 @@ PAGE_CHECKS = (
     check_batch281, check_batch28s2, check_batch283, check_batch284, check_batch291, check_batch292, check_batch293,
     check_batch31, check_batch324, check_batch34, check_batch30, check_line_help, check_start_stopped, check_batch134,
     check_batch135, check_batch133, check_batch35, check_front_first, check_wait_colour, check_batch37, check_batch38, check_batch262,
-    check_batch263, check_batch512, check_batch581, check_batch473, check_batch46, check_batch141, check_batch142, check_batch503,
+    check_batch263, check_batch512, check_batch581, check_listed_box, check_batch473, check_batch46, check_batch141, check_batch142, check_batch503,
     check_batch52, check_tab_rows, check_batch514, check_batch516, check_refused_feed, check_batch541, check_batch545, check_batch545b,
     check_batch543, check_batch546, check_batch5417, check_batch5437, check_batch5455, check_batch5441, check_equities, check_metals, check_commodities, check_real_fx, check_china, check_mexico, check_south_africa, check_brazil, check_switzerland, check_sweden, check_new_zealand, check_iceland, check_central_europe, check_european_union, check_settings,
 )

@@ -305,6 +305,11 @@ IMF_SDMX_URL = "https://api.imf.org/external/sdmx/2.1/data/{flow}/{key}"
 OECD_REVENUE_URL = "https://sdmx.oecd.org/public/rest/data/OECD.SDD.NAD,DSD_NASEC10@DF_TABLE12_REV,/{key}"
 # The OECD's share-price indexes (batch 57), every area's by the month in one answer (its financial market table, 2015 = 100).
 OECD_SHARES_URL = "https://sdmx.oecd.org/public/rest/data/OECD.SDD.STES,DSD_STES@DF_FINMARK,4.0/{key}"
+# The OECD's financial balance sheets (Table 720), by the quarter and by the year: the value of the listed shares (``listed_sources``, 25.1).
+OECD_BALANCE_SHEET_URLS = {
+    "Q": "https://sdmx.oecd.org/public/rest/data/OECD.SDD.NAD,DSD_NASEC20@DF_T720R_Q,/{key}",
+    "A": "https://sdmx.oecd.org/public/rest/data/OECD.SDD.NAD,DSD_NASEC20@DF_T720R_A,/{key}",
+}
 IMF_QGFS_FLOW = "IMF.STA,QGFS,12.0.0"
 # The Banco de Portugal's BPstat data service (no key; Terry's decisions 179 and 183, 2026-11-23): one dataset of a
 # domain, a series chosen by ``series_ids``, from ``obs_since`` (an ISO day); its answer JSON-stat 2.0
@@ -407,6 +412,8 @@ MOFCN_BUDGET_URL = "http://yss.mof.gov.cn/"
 # The World Bank's Quarterly Public Sector Debt database (its API's source 20), one series of a country, every period
 # (``qpsd_data``: China's central government debt). By the bake alone: it takes half a minute to a minute to answer. CC BY 4.0.
 QPSD_URL = "https://api.worldbank.org/v2/sources/20/country/{country}/series/{series}/time/all?format=json&per_page=400"
+# The World Bank's yearly indicators, several nations' in one answer (25.1: the value of the companies on each nation's exchanges), under CC BY 4.0.
+WORLD_BANK_INDICATOR_URL = "https://api.worldbank.org/v2/country/{countries}/indicator/{indicator}?format=json&per_page=2000"
 
 # Brazil's two (batch 14.3), neither with a key, both under the Open Database License (ODbL): use and republication free,
 # the source and the licence named, and a table made from them under it too. Its Treasury's file of the rates of every
@@ -1312,6 +1319,7 @@ COMPARE_OTHER_MEASURES = {
     "gdp": ("amount", "TTM GDP"),
     # Named in full since batch 26.2 (Terry, 2026-11-12: "Just “Interest” is too vague"; was "Interest Outlays").
     "interest": ("amount", "TTM Interest Paid on Public Debt"),
+    "listed": ("amount", "Listed Companies' Value"),  # 25.1
     "population": ("count", "Population"),
     # Batch 54.6 (Terry's request of 2026-12-15, decision 216): the population over the land area of the territory it
     # counts (``land.LAND_AREAS``), in persons per km², on a log axis; a count too, never divided by -r or -p.
@@ -1522,7 +1530,7 @@ def compare_title(measure: str) -> str:
 # Batch 54.3 (Terry, 2026-12-15, decision 216): the measures whose nations' total has a meaning, amounts that add up.
 # Yields, rates, the price index, the exchange rates and anything per person or as % of GDP do not add; a balance of
 # payments changes sign, so a share of the balances' total can be meaningless.
-BASE_TOTAL_MEASURES = ("debt", "market", "gdp", "interest", "population")
+BASE_TOTAL_MEASURES = ("debt", "market", "gdp", "interest", "listed", "population")
 
 
 def base_total_refusal(measure: str, relative: bool, per_capita: bool, own_revenue: bool = False) -> str | None:
@@ -1532,7 +1540,7 @@ def base_total_refusal(measure: str, relative: bool, per_capita: bool, own_reven
     -r (``compare.solo_config``) and the population under neither, so neither refuses them.
     """
     if measure not in BASE_TOTAL_MEASURES:
-        return "a total has a meaning only for amounts that add up (debt, GDP, interest and the population), and the measure compared is not one"
+        return "a total has a meaning only for amounts that add up (debt, GDP, interest, the listed companies' value and the population), and the measure compared is not one"
     if measure == "population":
         return None
     if relative and measure != "gdp":
@@ -1542,6 +1550,24 @@ def base_total_refusal(measure: str, relative: bool, per_capita: bool, own_reven
     if per_capita:
         return "amounts per person do not add up across nations"
     return None
+
+
+# --listed (25.1; Terry, 2026-12-26: "the total value of a nations companies is good. Let's try it"): the market value of a
+# nation's listed companies (``ratesplot.listed``), a column of one name for every nation, as the balance of payments' are. By
+# residence, but for those whose accounts don't give it, theirs being by listing, on the nation's exchanges; Iceland has none.
+LISTED_COLUMN = "Listed Companies' Value ($)"
+LISTED_LABEL = "Listed Companies' Value"
+LISTED_BY_LISTING = ("au", "kr", "in", "cn", "za", "br", "ch", "nz")
+LISTED_NONE = ("is",)
+# What the legend says after the label, in brackets, and the comparison after the nation's name.
+LISTED_IN_BRACKETS = dict.fromkeys(LISTED_BY_LISTING, "by place of listing") | {"ie": "with multinationals seated there"}
+COMPARE_IN_PART |= {("listed", key): words for key, words in LISTED_IN_BRACKETS.items()}
+
+
+def listed_label(key: str) -> str:
+    """The legend's name of the value of nation ``key``'s listed companies: "Listed Companies' Value (by place of listing)"."""
+    words = LISTED_IN_BRACKETS.get(key)
+    return LISTED_LABEL if words is None else f"{LISTED_LABEL} ({words})"
 
 
 PAYMENTS_CREDITS_COLUMN = "TTM Credits ($)"
@@ -1650,6 +1676,9 @@ class SeriesKind:
     # A moment drawn held to the next observation, in steps (see above); a
     # period's value and a set rate are always held.
     held: bool = False
+    # A market value (25.1): filled in between its observations as a debt is, but carried on past the last
+    # by its nation's share prices (``latest.project_to_now``), a price having no pace.
+    priced: bool = False
 
     def __post_init__(self) -> None:
         assert self.type in SERIES_TYPES, self.type
@@ -1668,8 +1697,8 @@ class SeriesKind:
 
     @property
     def is_debt(self) -> bool:
-        """True for a debt, at any level, gross or net: the one smooth series held at each moment's figure to the next (54.25)."""
-        return self.type == SMOOTH and self.held
+        """True for a debt, at any level, gross or net: a smooth series held at each moment's figure to the next (54.25), and no market value (25.1)."""
+        return self.type == SMOOTH and self.held and not self.priced
 
     @property
     def in_steps(self) -> bool:
@@ -1737,6 +1766,7 @@ SERIES_KINDS = {
     "gdp": SeriesKind(SMOOTH, "12 months"),
     "interest": SeriesKind(SMOOTH, "12 months"),
     "central_interest": SeriesKind(SMOOTH, "12 months"),  # South Korea's before 2007 (decision 260), China's before 2018
+    "listed": SeriesKind(SMOOTH, held=True, priced=True),  # the listed companies' value at a quarter's or a year's end (25.1)
     # Never drawn: what debt and interest are a percentage of under --own-revenue (batch 58.1, ``revenue``).
     "own_revenue": SeriesKind(SMOOTH, "12 months"),
     "payments_credits": SeriesKind(SMOOTH, "12 months"),
@@ -3005,6 +3035,9 @@ MACRO_PLOT_STYLES = {
     # Their balance, a curve of its own among the TTM changes alone (54.46), whose axis is linear and passes through 0, where
     # the amounts' log axis cannot: a blue 63 (CIELAB) from the nearest of the charts' other colours, the Canadian dollar's.
     "payments_balance": {"color": "#1818f0", "linewidth": 2.5},
+    # The value of the listed companies (25.1): a sky blue, of those tried the farthest from the right axis's thick lines and the
+    # thin ones together (CIEDE2000): 20 from the slate, the nearest of the first, 18 from the 3-month yield's blue.
+    "listed": {"color": "#00aaff", "linewidth": 2.5},
 }
 # A curve that hands over to another at nearly its level, where the other begins: its end has no label of its own (-l)
 # while the other is drawn, which would lie on it. South Korea's central government's interest stands 3 % under its
@@ -3076,14 +3109,18 @@ PROJECTION_LABEL_STEERED_AT_FACE = "Projected; debt at face value follows the bo
 # ``latest._trade_steered``), are not straight either.
 PROJECTION_LABEL_TRADE = "Projected; credits and debits follow trade"
 PROJECTION_LABEL_LEVEL = ", or held level"  # after any of the three
+PROJECTION_LISTED = "companies' value follows share prices"  # after them all, or alone (25.1, ``latest._share_price_steered``)
 PROJECTION_KEY_COLOR = "0.35"
 PROJECTION_LABEL_PREFIX = "≈"
 
 
-def projection_label(steered: set[str] | frozenset[str], level: bool = False, beside_market: bool = False) -> str:
-    """The grey legend entry's words for a chart whose drawn curves ``steered`` are steered (``latest.STEERED_ATTR``): debt by market debt, the balance of payments' pair by trade (batch 43.3), or none. ``level``: a drawn debt is held level (``latest.LEVEL_ATTR``, 54.25)."""
+def projection_label(steered: set[str] | frozenset[str], level: bool = False, beside_market: bool = False, alone: bool = False) -> str:
+    """The grey legend entry's words for a chart whose drawn curves ``steered`` are steered (``latest.STEERED_ATTR``): debt by market debt, the balance of payments' pair by trade (batch 43.3), the listed companies' value by share prices (25.1; ``alone``, nothing else being projected), or none. ``level``: a drawn debt is held level (``latest.LEVEL_ATTR``, 54.25)."""
+    listed = LISTED_COLUMN in steered
+    if set(steered) == {LISTED_COLUMN} and alone:
+        return f"Projected; {PROJECTION_LISTED}"
     trade = set(steered) & set(PAYMENTS_COLUMNS)
-    debt = set(steered) - trade
+    debt = set(steered) - trade - {LISTED_COLUMN}
     by_debt = PROJECTION_LABEL_STEERED_AT_FACE if beside_market else PROJECTION_LABEL_STEERED  # ``beside_market``: the debt at market value drawn too
     if debt and trade:
         words = f"{by_debt}, credits and debits trade"
@@ -3091,7 +3128,7 @@ def projection_label(steered: set[str] | frozenset[str], level: bool = False, be
         words = PROJECTION_LABEL_TRADE
     else:
         words = by_debt if debt else PROJECTION_LABEL
-    return words + (PROJECTION_LABEL_LEVEL if level else "")
+    return words + (PROJECTION_LABEL_LEVEL if level else "") + (f"; {PROJECTION_LISTED}" if listed else "")
 
 # --spreads: a spread's inverted stretches (below zero) are shaded between it
 # and zero in its own colour, this opaque (plotting.add_rate_lines).
@@ -3316,7 +3353,7 @@ class CountryMetadata:
                  self.component_interest_label.format(self.level_name(letter)))
                 for letter in letters
             ]
-            specs += _payments_specs(config)
+            specs += _listed_specs(self.key, config) + _payments_specs(config)
             return tuple((key, enabled, column, _with_suffix(label, suffix)) for key, enabled, column, label in specs)
         aggregates = nation_by_key(self.key).view("debt_aggregates", config.debt_aggregates)
         gross = config.include_debt and "gross" in aggregates
@@ -3347,7 +3384,7 @@ class CountryMetadata:
             # Debt" in a title).
             label = self.federal_debt_label if aggregate_debt else _without_years(self.federal_debt_label)
             specs.insert(1, ("federal_debt", gross, self.federal_debt_column, label))
-        specs += _payments_specs(config)
+        specs += _listed_specs(self.key, config) + _payments_specs(config)
         return tuple((key, enabled, column, _with_suffix(label, suffix)) for key, enabled, column, label in specs)
 
     def title_for(
@@ -3446,6 +3483,7 @@ class CountryMetadata:
             "gdp": self.gdp_title,
             "interest": self.interest_title,
             "central_interest": self.central_interest_title,
+            "listed": LISTED_LABEL,
         }
         # Component lines ("debt_f", "interest_p" …). A single level is named,
         # "Federal Canadian Public Debt"; with more, the legend names them and
@@ -3468,7 +3506,7 @@ class CountryMetadata:
         if len(split) == 2 and names["debt"] == names["interest"]:
             both = templates["debt"].format(names["debt"]).strip() + " and " + templates["interest"].format("").strip()
             naming.add(both)
-            macro_parts = ([self.gdp_title] if "gdp" in drawn else []) + [both]
+            macro_parts = [macro_titles[key] for key in ("gdp", "listed") if key in drawn] + [both]
         else:
             for kind in split:
                 drawn.add(kind)
@@ -3506,6 +3544,11 @@ class CountryMetadata:
 
 # The balance of payments' two curves' style keys (MACRO_PLOT_STYLES), credits first.
 _PAYMENTS_KEYS = ("payments_credits", "payments_debits")
+
+
+def _listed_specs(key: str, config: PlotConfig) -> list[tuple[str, bool, str, str]]:
+    """The ``macro_specs`` entry of the value of nation ``key``'s listed companies (25.1), after its interest."""
+    return [("listed", config.draws_listed, LISTED_COLUMN, listed_label(key))]
 
 
 def _payments_specs(config: PlotConfig) -> list[tuple[str, bool, str, str]]:
@@ -4278,7 +4321,7 @@ def macro_column_kind(column: str) -> SeriesKind:
     smooth series is projected.
     """
     keys = {component_column(kind, letter): f"{kind}_{letter}" for kind in ("debt", "interest") for letter in COMPONENT_LETTERS}
-    keys |= dict(zip(PAYMENTS_COLUMNS, _PAYMENTS_KEYS))
+    keys |= dict(zip(PAYMENTS_COLUMNS, _PAYMENTS_KEYS)) | {LISTED_COLUMN: "listed"}
     keys |= {revenue_column(letter): "own_revenue" for letter in (GENERAL_LEVEL, *COMPONENT_LETTERS)}
     for metadata in (CDN, US, UK, DE, FR, PT, IT, ES, NL, JP, AU, FI, IE, DK, NO, KR, IN, CN, MX, ZA, BR, CH, SE, NZ, IS, PL, CZ, HU, RO, EU):
         keys |= {metadata.debt_column: "debt", metadata.gdp_column: "gdp", metadata.interest_column: "interest"}
@@ -4305,7 +4348,7 @@ def macro_column_kind(column: str) -> SeriesKind:
 _COMMODITY_CURVES = dict(
     fx=True,
     include_yield=False, policy_rates=False, inflation=False, mortgages=False, spreads=False, include_debt=False, include_gdp=False,
-    include_interest=False, payments=False, price_index=False, population=False, relative=False, own_revenue=False, per_capita=False, constant_prices=False,
+    include_interest=False, include_listed=False, payments=False, price_index=False, population=False, relative=False, own_revenue=False, per_capita=False, constant_prices=False,
 )
 # Min, Max, Bottom and Top, and the currencies of the last two.
 _LIMIT_FIELDS = ("yield_ymin", "yield_ymax", "macro_bottom", "macro_top", "macro_bottom_currency", "macro_top_currency")
@@ -4405,6 +4448,9 @@ class PlotConfig:
     include_debt: bool = False
     include_gdp: bool = False
     include_interest: bool = False
+    # --listed (25.1): the market value of the nation's listed companies (``ratesplot.listed``), an amount beside them; a flag, off
+    # until named, measured as the other amounts are but under --own-revenue, being no government's, and fitted by --reg.
+    include_listed: bool = False
     # --payments[:LIST] (batch 23): the balance of payments' pair on the right
     # axis, the item of PAYMENTS_ITEMS chosen (one at a time, decision 61); a
     # flag, off until named, measured as the other amounts are (-r, -p,
@@ -4845,7 +4891,7 @@ class PlotConfig:
         if self.own_revenue and not fx:
             return "% of own revenue is in effect, and a share of revenue is in no currency"
         if not self.has_macro_series and not fx:
-            return "no chart draws debt, GDP, interest or exchange rates, the amounts it converts and the rates it quotes"
+            return "no chart draws debt, GDP, interest, the listed companies' value or exchange rates, the amounts it converts and the rates it quotes"
         if not self.amounts_in_a_currency and not fx:
             return "a TTM % change is the same in any currency while every amount is converted at the End date's exchange rate"
         if self.master_currency is not None and not any(nation.currency == self.master_currency for nation in shown):
@@ -5104,19 +5150,24 @@ class PlotConfig:
         return self.include_gdp and not self.in_percent
 
     @property
+    def draws_listed(self) -> bool:
+        """True when the value of the listed companies is drawn (25.1): selected, and not under --own-revenue, being no government's."""
+        return self.include_listed and not self.own_revenue
+
+    @property
     def draws_payments(self) -> bool:
         """True when the balance of payments' pair is drawn: selected, and not under --own-revenue, being no government's (batch 58.1)."""
         return self.payments and not self.own_revenue
 
     @property
     def needs_gdp(self) -> bool:
-        """True when GDP must be fetched: to draw it, or to divide debt, interest or the balance of payments by it (-r)."""
-        return self.draws_gdp or (self.relative and (self.include_gdp or self.include_debt or self.include_interest or self.payments))
+        """True when GDP must be fetched: to draw it, or to divide debt, interest, the listed companies' value or the balance of payments by it (-r)."""
+        return self.draws_gdp or (self.relative and (self.include_gdp or self.include_debt or self.include_interest or self.include_listed or self.payments))
 
     @property
     def has_macro_series(self) -> bool:
-        """True when at least one curve on the right (log) axis is drawn: debt, GDP, interest or the balance of payments (batch 23)."""
-        return self.include_debt or self.draws_gdp or self.include_interest or self.draws_payments
+        """True when at least one curve on the right (log) axis is drawn: debt, GDP, interest, the listed companies' value (25.1) or the balance of payments (batch 23)."""
+        return self.include_debt or self.draws_gdp or self.include_interest or self.draws_listed or self.draws_payments
 
     @property
     def draws_price_index(self) -> bool:
