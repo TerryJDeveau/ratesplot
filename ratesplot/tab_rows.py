@@ -11,7 +11,7 @@ tabs follow the same rule in its own script (``web._TAB_ROWS_JS``).
 from __future__ import annotations
 
 import tkinter as tk
-from collections.abc import Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from tkinter import font as tkfont
 from tkinter import ttk
 
@@ -114,6 +114,22 @@ class TabRows(ttk.Frame):
         label.bind("<Leave>", lambda _event: label.state(["!active"]))
         label.bind("<MouseWheel>", self._wheel)
         self.labels[key], self._pages[key] = label, page
+
+    def before_front(self, prepare: Callable[[str], None]) -> None:
+        """Have ``prepare`` called with a chart's key before a click, the wheel or a key brings its tab to the front.
+
+        Each of the three ends in Tk's own ``ttk::notebook::ActivateTab``, which
+        gives the keyboard to the first control it finds under the new tab: so
+        what ``prepare`` makes there must be there before it, and
+        ``<<NotebookTabChanged>>`` comes after.
+        """
+        def entered(command: str, _operation: str) -> None:
+            _procedure, notebook, tab = self.tk.splitlist(command)
+            if str(notebook) == str(self.notebook):
+                page = self.notebook.tabs()[self.notebook.index(tab)]
+                prepare(next(key for key, each in self._pages.items() if str(each) == page))
+
+        self.tk.call("trace", "add", "execution", "ttk::notebook::ActivateTab", "enter", self.register(entered))
 
     def shown(self) -> list[str]:
         """The charts whose tabs are shown, in their order."""

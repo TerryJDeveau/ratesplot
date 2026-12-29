@@ -50,7 +50,7 @@ import textwrap
 import urllib.parse
 from dataclasses import dataclass
 from enum import Enum
-from functools import partial
+from functools import cache, partial
 from itertools import product
 from typing import Callable, Mapping, Sequence
 
@@ -2357,6 +2357,7 @@ def options_in(group: str) -> list[Option]:
 GROUPS_CHOSEN_TOGETHER = ("country", "units")
 
 
+@cache  # ``OPTIONS`` never changes, and one change of a control asked this some 1,800 times (12.2)
 def by_name(name: str) -> Option:
     """Return the option called ``name``."""
     for option in OPTIONS:
@@ -2368,6 +2369,12 @@ def by_name(name: str) -> Option:
 def per_nation(option: Option) -> bool:
     """True for a value option a nation's code may be put in front of (``--us:top:20t``)."""
     return option.kind is Kind.VALUE and bool(option.fields) and set(option.fields) <= set(PER_NATION_FIELDS)
+
+
+@cache
+def nation_values() -> tuple[Option, ...]:
+    """The value options a nation's code may be put in front of (``per_nation``), in table order."""
+    return tuple(option for option in options_of(Kind.VALUE) if per_nation(option))
 
 
 def nation_choice(nation: Nation, option: Option) -> str:
@@ -2621,7 +2628,8 @@ def _check_nation_terms(nation: Nation, field: str, values: Mapping[str, object]
         raise ValueError(f"{nation.name} has no {lacking[0]} yield (its terms: {','.join(listed)})")
 
 
-def margin_options() -> dict[str, Option]:
+@cache
+def margin_options() -> Mapping[str, Option]:
     """Return the options of the mortgage terms drawn plus a margin (``config.MORTGAGE_MARGINS``): term -> option ("prime" -> --prime:MARGIN)."""
     return {term: next(option for option in OPTIONS if option.fields == (field,)) for term, field in MORTGAGE_MARGINS.items()}
 
@@ -2741,9 +2749,7 @@ def _nation_settings(payloads: Mapping[str, str], values: Mapping[str, object]) 
                 if overrides:
                     settings.append((nation.key, overrides))
                 continue
-            for option in options_of(Kind.VALUE):
-                if not per_nation(option):
-                    continue
+            for option in nation_values():
                 key = nation_choice(nation, option)
                 if key in payloads and option.removes:
                     # Taken out of what the nation draws: its own default
@@ -2807,8 +2813,8 @@ def _nation_settings(payloads: Mapping[str, str], values: Mapping[str, object]) 
 def _commodity_settings(nation: Nation, payloads: Mapping[str, str]) -> tuple[tuple[str, float], ...]:
     """A commodity's own Top and Bottom (54.14, ``parse_price_bound``), the two values its chart has; raise ValueError for one that draws a curve it has not, or limits an axis it has not."""
     limits: dict[str, float] = {}
-    for option in options_of(Kind.VALUE):
-        text = payloads.get(nation_choice(nation, option), "").strip() if per_nation(option) else ""
+    for option in nation_values():
+        text = payloads.get(nation_choice(nation, option), "").strip()
         if option.name in ("top", "bottom") and text:
             limits[option.fields[0]] = parse_price_bound(text, kind=option.name)
         elif option.name in ("min", "max") and text:

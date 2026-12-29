@@ -68,7 +68,7 @@ import threading
 import time
 import types
 from pathlib import Path
-from typing import Callable
+from typing import Callable, Mapping
 
 # The window's buttons are labelled "◀ Back" and the like; a console or pipe
 # in the Windows code page cannot encode them. Escape what it cannot show
@@ -198,8 +198,65 @@ Check = Callable[..., None]
 # ---------------------------------------------------------------------------
 
 
+# The window's tables of controls, by key: a nation's are in them once its tab has been shown (12.2, ``RatesPlotApp._make_panel``).
+CONTROL_TABLES = frozenset({
+    "value_labels", "value_entries", "level_editors", "choice_editors", "hints", "unit_labels", "all_boxes", "info_marks", "master_vars", "master_boxes",
+    "panel_flows",
+})
+
+
+class _Controls(Mapping):
+    """One of those tables as a check reads it, whichever tabs the window has shown: a nation's control not yet made is made
+    first, as opening its tab makes it, and every nation's where all are asked for."""
+
+    def __init__(self, app: gui.RatesPlotApp, name: str) -> None:
+        self._app, self._table = app, getattr(app, name)
+
+    def __getitem__(self, key: str):
+        if key not in self._table:
+            make_panels(self._app, key.split(":")[0])
+        return self._table[key]
+
+    def __iter__(self):
+        make_panels(self._app, *self._app._unmade)
+        return iter(self._table)
+
+    def __len__(self) -> int:
+        return len(list(iter(self)))
+
+
+def make_panels(app: gui.RatesPlotApp, *keys: str) -> None:
+    """Make the controls of the tabs ``keys`` where they are not made yet; making them must change no choice."""
+    for key in [key for key in keys if key in app._unmade]:
+        before = app._snapshot()
+        app._make_panel(key)
+        if app._snapshot() != before:
+            raise AssertionError(f"making the controls of the tab {key} changed the choices")
+
+
+class _App:
+    """The window's ``RatesPlotApp`` as a check has it: itself, but for its tables of controls (``_Controls``)."""
+
+    def __init__(self, app: gui.RatesPlotApp) -> None:
+        object.__setattr__(self, "itself", app)
+
+    def __getattr__(self, name: str):
+        return _Controls(self.itself, name) if name in CONTROL_TABLES else getattr(self.itself, name)
+
+    def __setattr__(self, name: str, value: object) -> None:
+        setattr(self.itself, name, value)
+
+
 class Window:
     """A window opened on a command line, as ``gui.run_gui`` opens it, and the calls its controls make."""
+
+    @property
+    def app(self) -> gui.RatesPlotApp:
+        return self._app
+
+    @app.setter
+    def app(self, app: gui.RatesPlotApp) -> None:
+        self._app = _App(app)
 
     def __init__(self, tokens: str, size: str | None = None, settle: bool = True) -> None:
         size = size or SIZE  # read when called: --place sets it
@@ -1087,6 +1144,133 @@ def check_tab_rows(check: Check) -> None:
         w.tick("us", False)
         w.settle()
         check("a nation unticked: its tab gone, the first in front", rows.rows == [["cdn", "uk", "xau", "xag"]] and rows.front == "cdn" and whole(), rows.rows)
+
+
+def _said(widget: tk.Misc) -> list:
+    """All a widget shows: its class, every option (a variable by its value), its state, its tip and its place; its class alone
+    where it is put nowhere (the grey value of a field that is filled or greyed)."""
+    if not widget.winfo_manager():
+        return [widget.winfo_class()]
+    call = lambda *words: widget.tk.splitlist(widget.tk.call(widget._w, *words))  # noqa: E731
+    options = {}
+    for spec in map(widget.tk.splitlist, call("configure")):
+        if len(spec) == 5:  # not a synonym
+            name, value = str(spec[0]), str(spec[4])
+            if name.endswith("variable") and value:
+                value = str(widget.tk.globalgetvar(value))
+            elif name.endswith("command"):  # a name of tkinter's own making
+                value = bool(value)
+            options[name] = value
+    manager = widget.winfo_manager()
+    place = {"grid": widget.grid_info, "pack": widget.pack_info, "place": widget.place_info}.get(manager, dict)()
+    return [widget.winfo_class(), options, sorted(map(str, widget.state())) if isinstance(widget, ttk.Widget) else None, manager,
+            {name: str(value) for name, value in place.items()}, gui._Tooltip.tips.get(widget),
+            widget.winfo_ismapped(), widget.winfo_x(), widget.winfo_y(), widget.winfo_width(), widget.winfo_height()]
+
+
+def windows_handles(peak: bool = False) -> int:
+    """The window handles this process holds of the 10,000 Windows gives one program, or the most it has held; 0 off Windows."""
+    if sys.platform != "win32":
+        return 0
+    import ctypes
+
+    ctypes.windll.kernel32.GetCurrentProcess.restype = ctypes.c_void_p
+    return ctypes.windll.user32.GetGuiResources(ctypes.c_void_p(ctypes.windll.kernel32.GetCurrentProcess()), 4 if peak else 1)
+
+
+def check_tab_controls(check: Check) -> None:
+    """12.2: a nation's controls made when its tab is first shown, and showing then all they would had they been there from the start."""
+    line = f"--nations:us,ca,gb,de,jp --yield --spreads --debt --us:spreads:30y-5y,10y-1m --fr:spreads:30y-5y --gb:debt:n --jp:min:0.5 -s:2015 {END}"
+
+    # What is done in the window, and the tab first opened after it.
+    def nothing(w: Window) -> None:
+        pass
+
+    def all_max(w: Window) -> None:
+        w.typed("cdn:max", "7")
+        w.app.flag_vars["all-max"].set(True)
+        w.app._all_ticked("cdn:max")
+
+    def reset(w: Window) -> None:
+        w.app._reset()
+
+    def back(w: Window) -> None:
+        w.app._back()
+
+    def wrong(w: Window) -> None:
+        w.typed("cdn:max", "7x")
+
+    def master(w: Window) -> None:
+        w.typed("cdn:max", "8")
+        w.app.master_vars["cdn"].set(True)
+        w.app._master_ticked(NATIONS[0])
+
+    # And how: a click on it, the wheel over the tabs, from the first tab's, or its page brought forward by the program. ⚑ France's
+    # is opened after Reset, when its text no longer names the spread that has no box of its own; the U.S.' after Back, when it does again.
+    steps = ((nothing, "uk", "click"), (all_max, "de", "click"), (wrong, "jp", "program"), (master, "xau", "program"), (reset, "fr", "program"), (back, "us", "wheel"),
+             (nothing, "eqca", "program"))
+
+    def told(early: bool) -> tuple[list, list, list[str], int]:
+        """The controls of each step's tab as they are once it is opened, the choices after each step, the texts' names, and the handles the window took; ``early``: every tab's controls made at once, as until 12.1."""
+        before = windows_handles()
+        tabs, choices = [], []
+        with window(line) as w:
+            app = w.app.itself
+            took = windows_handles() - before
+            if early:
+                make_panels(app, *app._unmade)
+            else:
+                check("the tab in front alone has its controls", app._current_tab_key() == "cdn"
+                      and set(app._unmade) == {nation.key for nation in NATIONS} - {"cdn"} and list(app.panel_flows) == ["cdn"], list(app.panel_flows))
+                check("each other tab's texts are there all the same, and written in the command line", {f"{nation.key}:top" for nation in NATIONS} <= set(app.payload_vars)
+                      and w.text("us:spread-pairs") == "30y-5y,10y-1m" and any(token.startswith("--us:spreads:") for token in w.command_tokens()), w.command_tokens())
+            for step, key, how in steps:
+                step(w)
+                w.settle()
+                choices.append((app._snapshot(), app.command.get(), app.web_address.get(), app.status.get()))
+                app.notebook.tab(app.tabs[key], state="normal")  # some are of no chart drawn
+                if how == "wheel":  # to the next tab
+                    app.notebook.select(app.tabs["cdn"])
+                    w.pump()
+                app.value_entries["start"].focus_force()
+                w.pump()
+                if how == "click":
+                    app.tab_rows.labels[key].event_generate("<Button-1>")
+                elif how == "wheel":
+                    app.tab_rows.labels["cdn"].event_generate("<MouseWheel>", delta=-120)
+                else:
+                    app.notebook.select(app.tabs[key])
+                if how != "program" and not early:
+                    check(f"the {how}: the tab {key} in front with its controls at once", app._current_tab_key() == key and key not in app._unmade)
+                w.pump()
+                keyboard = str(app.root.tk.call("focus", "-lastfor", app.root._w))
+                choices.append(keyboard)
+                if how != "program":
+                    check(f"... and the keyboard on the first of them, as ever{', made at the start' if early else ''}", keyboard == str(app.master_boxes[key]), keyboard)
+                w.until(lambda: not app._resize_after_ids)  # the chart's place, looked at again a moment after a resize
+                if not early:
+                    check(f"after {step.__name__.replace('_', ' ')}, the tab {key} opened: its controls on the screen", key not in app._unmade
+                          and app.panel_flows[key].frame.winfo_ismapped() and app.panel_flows[key].frame.winfo_height() > 20, sorted(app.panel_flows))
+                tabs.append([_said(widget) for widget in all_widgets(app.tabs[key])])
+                choices.append((app._snapshot(), app.command.get(), app.web_address.get(), app.status.get()))
+            if not early:
+                check("a tab never opened has none to the end", len(app._unmade) == len(NATIONS) - 1 - len(steps), len(app._unmade))
+            return tabs, choices, list(app.payload_vars), took
+
+    late, late_choices, late_names, late_took = told(early=False)
+    early, early_choices, early_names, _took = told(early=True)
+    for (step, key, _how), one, other in zip(steps, late, early):
+        differ = [(a, b) for a, b in zip(one, other) if a != b]
+        check(f"after {step.__name__.replace('_', ' ')}, the tab {key}: each of its {len(other)} widgets as one made at the start",
+              len(one) == len(other) and not differ,
+              [(a[0], [(p, q) for p, q in zip(a[1:], b[1:]) if p != q] or (len(a), len(b))) for a, b in differ[:2]] or ("" if len(one) == len(other) else len(one)))
+    shown = {key: str(tab) for (_step, key, _how), tab in zip(steps, late)}
+    check("among them: the wrong value red, the grey values, a greyed control, a spread without a box of its own, France's after Reset too",
+          "Error.TEntry" in shown["jp"] and "TkTextFont" in shown["uk"] and "disabled" in shown["uk"] and "30y–5y" in shown["us"] and "30y–5y" in shown["fr"])
+    check("the choices, the lines written, what is said and where the keyboard is the same at every step", late_choices == early_choices,
+          [index for index, (a, b) in enumerate(zip(late_choices, early_choices)) if a != b])
+    check("the texts in the same order, by which a problem is told", late_names == early_names)
+    check("the window at its start takes under 1,500 of Windows' handles (5,246 in 12.1)", late_took < 1500, late_took)
 
 
 def check_tab_keys(check: Check) -> None:
@@ -2962,12 +3146,13 @@ def check_batch31(check: Check) -> None:
               app._current_column_width() == narrowest
               and all(b.winfo_width() >= b.winfo_reqwidth() and b.winfo_rootx() + b.winfo_width() <= right for b in buttons),
               [(str(b.cget("text"))[:7], b.winfo_reqwidth(), b.winfo_width()) for b in buttons])
+        make_panels(app, *app._unmade)
         found = [widget for widget in all_widgets(root) if widget.winfo_class() in BUTTON_CLASSES]
         # A metal's box is inside a frame with its caption's other words, and the frame has the tip (``gui._MixedCheck``).
         missing = [widget.cget("text") or str(widget) for widget in found
                    if (widget.master if isinstance(widget.master, gui._MixedCheck) else widget) not in gui._Tooltip.tips]
         check(f"every button and box in the window has a tip ({len(found)}, every nation's panel among them)",
-              len(found) > 100 and not missing, missing)
+              len(found) > 1000 and not missing, missing)
         tips = {widget.cget("text"): gui._Tooltip.tips.get(widget) for widget in found if widget.winfo_class() == "TButton"}
         page = {"Refresh (F5)": frontend.REFRESH_HELP, "Reset to defaults": frontend.RESET_HELP, "◀ Back (Alt+←)": frontend.BACK_HELP,
                 "Unzoom": frontend.UNZOOM_HELP, f"{frontend.EXPORT_LABEL}… (Ctrl+S)": frontend.EXPORT_HELP}
@@ -6109,6 +6294,7 @@ WINDOW_CHECKS: dict[str, Callable[[Check], None]] = {
     "export": check_export,
     "tabs": check_tabs,
     "tab_rows": check_tab_rows,
+    "tab_controls": check_tab_controls,
     "tab_keys": check_tab_keys,
     "policy_terms": check_policy_terms,
     "levels": check_levels,
@@ -6199,7 +6385,7 @@ def check_window(groups: list[str]) -> bool:
         except Exception as exc:  # the group stops; its failure is counted and shown
             check(f"{name} ran to its end", False, f"{type(exc).__name__}: {exc}")
         print(f"   ({time.monotonic() - began:.0f} s)")
-    print(f"[gui] window: {sum(results)} of {len(results)} checks passed")
+    print(f"[gui] window: {sum(results)} of {len(results)} checks passed; at most {windows_handles(peak=True):,} of Windows' handles at once")
     return all(results)
 
 
