@@ -112,8 +112,9 @@ logging.getLogger("streamlit.runtime.scriptrunner_utils.script_run_context").add
 )
 
 APP = str(ROOT / "streamlit_app.py")
-TIMEOUT_SECONDS = 1200  # per AppTest run: a drawing whose downloads are not cached yet takes about 15 s; every nation's at
-# once, twelve other jobs running, passed 180 s with twenty-six (11.1's run, 2026-12-27) and 420 s with thirty (11.3's)
+TIMEOUT_SECONDS = 3600  # per AppTest run: a drawing whose downloads are not cached yet takes about 15 s; every nation's at
+# once, twelve other jobs running, passed 180 s with twenty-six (11.1's run, 2026-12-27), 420 s with thirty (11.3's) and
+# 1,200 s with another project's checks beside them (12.0's, 2026-12-29): the limit is for a drawing that never ends
 
 
 class _KeptMediaStorage(MemoryMediaFileStorage):
@@ -4692,8 +4693,10 @@ def check_settings(check: Check) -> None:
     check("all put back", at.session_state["value:settings"] == "" and at.session_state["value:dimensions"] == "2048x1536"
           and at.button(key="settings:reset").disabled)
 
-    # The saved files' settings (10.15): taken by the next file, nothing drawn for them; the file is the command line's.
+    # The saved files' settings (10.15): taken by the next file, nothing drawn for them; the file is the command line's. With an
+    # End, for a chart that ends at a bond's live quote differs from the file saved a moment later while the market is open.
     at.button(key="settings:back").click().run()
+    at.text_input(key="value:end").input("2026-09-01").run()
     drawing = at.session_state[web._DRAWING]
     at.button(key="settings").click().run()
     at.text_input(key="setting:watermark").input("Draft, copy = 50 % + é “x” ¥").run()
