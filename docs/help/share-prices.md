@@ -2,6 +2,50 @@
 
 An index of the prices of the shares traded in each nation, by the month: the Organisation for Economic Co-operation and Development's (OECD), for each of the thirty nations here, the euro area's in the European Union's place. Their boxes are in a block of their own, Equities, after the Commodities, shown once its Select button is pressed, and work as a commodity's do: each ticked gives the index a tab and a chart of its own, "Canadian shares", with or without a nation ticked. The chart holds the index alone, whatever the nations' charts draw.
 
+## Foreign companies
+
+A company can have its legal home in one nation and its shares on another's stock exchange. The OECD publishes the index each nation reports to it and doesn't choose what is in it, so what happens to such a company depends on the index. Two things hold for nearly all of them:
+
+- **Only what is listed on the nation's own exchange is in its index.** A nation's own company whose shares trade only abroad is left out (of the euro area's index, one that trades nowhere in the euro area in euros).
+- **A company in the index counts with all its business**, at home and abroad. Nothing is taken off for what it earns elsewhere.
+
+What each index does with a company whose legal home is abroad, by the index's own rules (linked):
+
+- **Canada**, [S&P/TSX Composite](https://www.tsx.com/en/company-services/learning-academy?id=962): none until 2026-12-21, only companies incorporated in Canada and listed in Toronto. Since then a foreign one listed there can be added if its business is closely tied to Canada.
+- **The United States**, [NYSE Composite](https://www.nyse.com/publicdocs/nyse/indices/nyse_sector_index_methodology.pdf): in it, if listed on the New York Stock Exchange, and said to be a third of it or more. American companies listed on Nasdaq, such as Apple and Microsoft, are not in it.
+- **The United Kingdom**, [FTSE 100](https://www.lseg.com/content/dam/ftse-russell/en_us/documents/ground-rules/ftse-uk-index-series-ground-rules.pdf): in it, if the index's maker counts them as British, which mostly means that London is where their shares trade most.
+- **Germany**, [CDAX](https://www.stoxx.com/documents/stoxxnet/Documents/News/2026/August/DAX_Equity_Index_Methodology_Guide_20260819.pdf): none. A German company that moves its legal home abroad drops out.
+- **France**, [SBF 250, since 2011 probably the CAC All-Tradable](https://cbonds.com.ua/download/indexdocs/indexdescrs/1560): in it, if Paris is their main market. Airbus, STMicroelectronics and ArcelorMittal, all three foreign by law, made up 8.5 % of it in 2026-09.
+- **Portugal**, [PSI All-Share](https://live.euronext.com/sites/default/files/documentation/index-rules2/PSI_All-Share_and_Portugal_Sector_Index_Family_Rulebook.pdf): in it, if listed in Lisbon and traded enough. EDP Renewables, Spanish by law, was about a seventh of it in 2026-09.
+- **Italy**, [MIB Storico](https://www.lseg.com/content/dam/ftse-russell/en_us/documents/ground-rules/ftse-italia-index-series-ground-rules-english.pdf): probably in it, if listed in Milan and among the largest.
+- **Spain**, [Madrid General (IGBM)](https://www.bolsasymercados.es/dam/descargas/indices/regulacion/technical-regulations-calculation-exchange-indices-en.pdf): in it, if traded in Madrid; one that trades mostly elsewhere counts only for Spain's share of the trading.
+- **The Netherlands**, [AEX All-Share](https://live.euronext.com/sites/default/files/documentation/index-rules2/AEX_All-Share_and_Netherlands_Sector_Index_Family_Rulebook.pdf): in it, if listed in Amsterdam and traded enough, and at their full size: at least a quarter of it in 2026-09, Shell and Unilever above all.
+- **Japan**, [TOPIX](https://www.jpx.co.jp/english/markets/indices/line-up/files/e_cal2_30_topix.pdf): none.
+- **Australia**, [S&P/ASX 200](https://www.asx.com.au/content/asx/home/blog/listed-at-asx/sandp-asx-indices-101.html): in it, if listed in Sydney, but only for the shares held through the Australian market.
+- **Finland**, [OMX Helsinki All-Share](https://indexes.nasdaqomx.com/docs/NASDAQ_OMX_Equity_Indexes.pdf): in it, but only for the shares registered in the Nordic countries (rules of 2013).
+- **Ireland**, [ISEQ All-Share](https://live.euronext.com/sites/default/files/documentation/index-rules2/ISEQ_All-Share_and_Ireland_Sector_Index_Family_Rulebook.pdf): in it, if listed in Dublin and traded enough. The other way round weighs more here: large Irish companies that moved their listing to New York, such as CRH, are no longer in it.
+- **Denmark**, [OMX Copenhagen All-Share](https://indexes.nasdaqomx.com/docs/NASDAQ_OMX_Equity_Indexes.pdf): in it, but only for the part registered or traded there (rules of 2013).
+- **Norway**, [Oslo All-Share](https://cbonds.ru/download/indexdocs/indexdescrs/1468): in it: every share listed in Oslo counts, whatever the company's nation.
+- **South Korea**, [KOSPI](https://en.wikipedia.org/wiki/KOSPI): it seems so, but only a handful are listed there.
+- **India**, [BSE SENSEX](https://cbonds.ru/download/indexdocs/indexdescrs/1300): not found: the rules of the index, thirty large companies listed in Bombay, don't say.
+- **China**, [SSE Composite](https://www.caixinglobal.com/2020-06-20/shanghai-composite-index-gets-first-revamp-in-three-decades-101570372.html): since 2020-07-22 Chinese businesses incorporated abroad, if they are listed in Shanghai. Chinese companies listed only in Shenzhen, Hong Kong or New York are not in it.
+- **Mexico**, [S&P/BMV IPC](https://cbonds.ru/download/indexdocs/indexdescrs/1616): the rules ask for a listing in Mexico City and don't ask where a company is incorporated.
+- **South Africa**, [FTSE/JSE All Share](https://www.lseg.com/content/dam/ftse-russell/en_us/documents/ground-rules/ftse-jse-africa-index-series-ground-rules.pdf): in it: a share listed and traded in Johannesburg counts as South African. Global companies such as BHP and Richemont are in it, some of them only for the shares held in South Africa.
+- **Brazil**, [Ibovespa](https://www.b3.com.br/pt_br/noticias/ibovespa-b3-tera-bdrs-de-empresas-brasileiras-a-partir-de-maio-de-2027-entenda-as-novas-regras.htm): none, and so not Brazilian companies that moved their legal home abroad, such as JBS. From 2027-05 those can be in it, up to a tenth of it.
+- **Switzerland**, [UBS 100 or Swiss Performance Index](https://www.six-group.com/dam/download/market-data/indices/equity-indices/six-methodology-smi-equity-and-re-en.pdf): in it, if their main listing is in Zurich. Which of the two the OECD has isn't known; they move together, and the rule is the same.
+- **Sweden**, [Affärsvärlden General (AFGX)](https://indexes.nasdaqomx.com/docs/NASDAQ_OMX_Equity_Indexes.pdf): not found for this index. Its near twin, the Stockholm All-Share, takes them for the shares registered in the Nordic countries.
+- **New Zealand**, [NZSE All Shares](https://cbonds.ru/download/indexdocs/indexdescrs/1576): none (rules of 2012).
+- **Iceland**, [OMX Iceland All-Share](https://indexes.nasdaqomx.com/Index/Overview/OMXIPI): in it, if listed in Reykjavik, probably only for the shares registered in the Nordic countries.
+- **Poland**, [WIG](https://gpwbenchmark.pl/pub/BENCHMARK/files/indeksy-gieldowe-regulacje/en/Rules_GPW_Indices_7.09.2026.pdf): in it: 27 of 325 companies and a twelfth of the value in 2025-09, two of the largest of them registered in Luxembourg.
+- **Czechia**, [PX](https://www.pse.cz/en/news/uprava-pravidel-pro-vypocet-indexu-px-px-tr-a-px-trnet-burzy-cennych-papiru-praha): in it: the Austrian bank Erste is one of its largest. Since 2026-12-21 one that trades little in Prague counts for less.
+- **Hungary**, [BUX](https://bet.hu/newkibdata/128241137/Manual_of_Hungarian_Indices_01072019_vk.pdf): only by the exchange's decision, where the business is closely tied to Hungary.
+- **Romania**, [BET](https://m.bvb.ro/info/indices/2025/BVB-RO_Manual-BET_V_01-2022.pdf): only those the exchange counts as Romanian by their business. Digi, a Dutch company by law, is in it.
+- **The euro area**, [EURO STOXX](https://www.stoxx.com/documents/stoxxnet/Documents/Indices/Common/Indexguide/stoxx_indexguide.pdf): in it, if the index's maker assigns them to a euro nation and they trade in euros. It is an index of its own, not the euro nations' indexes added up.
+
+**How sure this is.** The OECD's newest list of the indexes' names that could be found is [of 2006](https://www.mfcr.cz/assets/cs/media/OECD_Dokumentace-Pr-014_2006_Hlavni-ekonomicke-indikatory-vysvetlivky.pdf), and some may have been replaced since. The figures themselves bear out Denmark's, Finland's, Iceland's, Sweden's and the euro area's to 2024, the United Kingdom's to 2013 and Brazil's of 2010 to 2018. Romania's name is not in the list and was worked out from its figures. The rules are those of today, or of the year given; earlier ones may have differed.
+
+What all of a nation's companies are worth is another figure, with rules of its own: [Listed companies' value](?help=listed-companies).
+
 ## The chart
 
 An index has no unit, and its own base (2015 = 100) is only a convention. So each line is set to 100 on its first month in the window, and shows how the price of the shares has changed since. A line at 250 stands at two and a half times that month's price. Where the lines of a chart begin in different months, all are at 100 on the first month every one of them has, which the axis's label gives. The axis is a log one: a rise of 10 % has the same height wherever it is.
@@ -21,8 +65,8 @@ An index itself is no currency: it is never the master, never a base on the Comp
 ## What it does and doesn't say
 
 - **Each month's figure is the average of its days**, dated by the month's first day, so a fall and a recovery within one month hardly show: in October 1987 the U.S. line falls by 12 %, where U.S. shares fell by about 20 % on the 19th alone.
-- **Dividends are left out.** What an investor earned, dividends reinvested, was more, over decades much more.
-- **What is in the index differs between nations**, and has changed over the years. It is the index each nation reports to the OECD.
+- **Dividends are left out**, but for Poland's, Hungary's and Brazil's, whose indexes count them as reinvested, by their makers' rules, and so rise faster than the others. Elsewhere what an investor earned, dividends reinvested, was more, over decades much more.
+- **What is in the index differs between nations**, and has changed over the years: Foreign companies, above.
 - A line ends at the last month published, about the middle of the month after. No price of the moment is added.
 
 ## On the Compare tab
