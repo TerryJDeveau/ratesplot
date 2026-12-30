@@ -218,7 +218,7 @@ from .de_data import (
     term_structure_key,
 )
 from . import companies_sources
-from .companies import COMPANIES_BAKED_SOURCE
+from .companies import COMPANIES_BAKED_SOURCE, EARNINGS, PRICE, REPORTED_IN, REVENUE, listed_on, share_code
 from .equities import AREAS, OECD_BAKED_SOURCE, SHARES_BASE_YEAR, shares_download
 from .euro_data import (
     BDE_BAKED_SOURCE,
@@ -4398,12 +4398,33 @@ def bake_oecd_history(folder: Path | None = None, *, accept_withdrawn: bool = Fa
 
 
 def companies_baked_codes() -> list[str]:
-    """The names of the baked files of the companies' market values: their codes ("NVDA")."""
-    return list(COMPANY_NAMES)
+    """The names of the baked files of the companies' figures: of their market values their codes ("NVDA"), then of a share's price, earnings and revenue ("NVDA_price", 14.1); none of the results of a company that has filed none since its listing (Anthropic)."""
+    of_a_share = [share_code(code, measure) for code in COMPANY_NAMES for measure in (PRICE, EARNINGS, REVENUE)]
+    return [*COMPANY_NAMES, *(name for name in of_a_share if name.endswith(PRICE) or baked.data_file(COMPANIES_BAKED_SOURCE, name).exists())]
+
+
+def companies_comment(name: str, title: str) -> str:
+    """The comment of the companies' baked file ``name`` (``companies_baked_codes``)."""
+    code, _line, measure = name.partition("_")
+    what = {
+        "": "U.S. dollars, to the million, at each quarter's end (and on the day it was listed, where that is the first).\n"
+            "Worked out: the price of a share, from what money managers report to the U.S. Securities and Exchange Commission (form 13F),\n"
+            "times the shares outstanding, every class counted, from the company's own reports (ratesplot.companies_sources).\n",
+        PRICE: "U.S. dollars, at each quarter's end (and on the day it was listed, where that is the first), in the shares of that day:\n"
+               "no later split is worked in (companies.SPLITS). From what money managers report to the U.S. Securities and Exchange Commission\n"
+               "(form 13F), its value over the number of shares, where two agree (ratesplot.companies_sources).\n",
+        EARNINGS: "{currency}, diluted, over the twelve months to the end of each of the company's quarters, in the shares of that day:\n"
+                  "no later split is worked in (companies.SPLITS). Added up from the figures of its reports to the U.S. Securities and Exchange\n"
+                  "Commission, as first filed (ratesplot.companies_sources).\n",
+        REVENUE: "{currency}, over the twelve months to the end of each of the company's quarters, in the shares of that day:\n"
+                 "no later split is worked in (companies.SPLITS). Worked out: the revenue its reports to the U.S. Securities and Exchange\n"
+                 "Commission give, as first filed, over the average diluted shares of the same twelve months (ratesplot.companies_sources).\n",
+    }[measure].format(currency="Euro" if REPORTED_IN.get((code, measure)) == "EUR" else "U.S. dollars")
+    return f"{title}, {what}Written by tools/bake_archives.py --only companies (ratesplot.bake), read by ratesplot.companies;\nnot edited by hand."
 
 
 def bake_companies_history(folder: Path | None = None, *, accept_withdrawn: bool = False) -> list[SeriesBake]:
-    """Add each quarter's market value of the largest companies, once it is out, to ``ratesplot/data/companies/`` (14.0), worked out from filings with the SEC (``companies_sources``); most days nothing is due and nothing is asked.
+    """Add each quarter's market value of the largest companies, once it is out, to ``ratesplot/data/companies/`` (14.0), and a share's price, earnings and revenue (14.1), worked out from filings with the SEC (``companies_sources``); most days nothing is due and nothing is asked.
 
     The history before was worked out by hand once, by the same reader from 2013-06 and from older filings before
     (``companies``), and is not read again here.
@@ -4412,22 +4433,27 @@ def bake_companies_history(folder: Path | None = None, *, accept_withdrawn: bool
     companies_sources.forget_answers()
     today = pd.Timestamp.now().normalize()
 
-    def download(code: str) -> pd.Series:
-        known = baked.read_series(COMPANIES_BAKED_SOURCE, code)
+    def history(name: str) -> pd.Series | None:
+        return baked.read_series(COMPANIES_BAKED_SOURCE, name)
+
+    def download(name: str) -> pd.Series:
+        code, _line, measure = name.partition("_")
+        known = history(name)
+        if measure in (EARNINGS, REVENUE) and (known is not None or listed_on(code) is not None):
+            return companies_sources.results_carried_on(code, measure, known, today, history(code).index[0]).rename(name)
         if known is None:
             raise ValueError("it has no history to add to")
-        return companies_sources.carried_on(code, known, today).rename(code)
+        if measure == PRICE:
+            return companies_sources.prices_carried_on(code, known, companies_sources.carried_on(code, history(code), today)).rename(name)
+        return companies_sources.carried_on(code, known, today).rename(name)
 
-    def comment(code: str, title: str) -> str:
-        return (
-            f"{title}, U.S. dollars, to the million, at each quarter's end (and on the day it was listed, where that is the first).\n"
-            "Worked out: the price of a share, from what money managers report to the U.S. Securities and Exchange Commission (form 13F),\n"
-            "times the shares outstanding, every class counted, from the company's own reports (ratesplot.companies_sources).\n"
-            "Written by tools/bake_archives.py --only companies (ratesplot.bake), read by ratesplot.companies;\n"
-            "not edited by hand."
-        )
-
-    return _bake_live_series(COMPANIES_BAKED_SOURCE, {code: f"{name}'s market value" for code, name in COMPANY_NAMES.items()}, download, comment, folder, accept_withdrawn)
+    titles = {code: f"{name}'s market value" for code, name in COMPANY_NAMES.items()}
+    for code, name in COMPANY_NAMES.items():
+        for measure, title in ((PRICE, "price of a share"), (EARNINGS, "earnings a share"), (REVENUE, "revenue a share")):
+            # Of a company that has filed no results since its listing, none before it does; the file of any other gone is a fault.
+            if measure == PRICE or history(share_code(code, measure)) is not None or listed_on(code) is None or companies_sources.first_results(code, measure, today, history(code).index[0]):
+                titles[share_code(code, measure)] = f"{name}'s {title}"
+    return _bake_live_series(COMPANIES_BAKED_SOURCE, titles, download, companies_comment, folder, accept_withdrawn)
 
 
 def g5_baked_codes() -> list[str]:
