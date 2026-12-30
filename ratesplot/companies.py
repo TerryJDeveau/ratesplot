@@ -4,8 +4,10 @@ Terry, 2026-12-26: "we would soon add some of the most highly-capitalized global
 the default measure, and maybe the only one used as a ‘currency’". No source publishes these freely, so each figure is
 **worked out**: the price of a share at a quarter's end times all the shares outstanding, every class counted, both from
 filings with the U.S. Securities and Exchange Commission (``companies_sources`` says how, and how near it comes to what
-the companies state themselves). Read from the daily job's bake alone (``ratesplot/data/companies/``, a file a company,
-U.S. dollars): no drawing asks. A line ends at its last quarter's end, whose figure is out some 45 days after it:
+the companies state themselves). From 1999-03, the first quarter whose holdings were filed as a computer can read them, or
+from a later listing. The figures to 2013-03 were read once, by hand, from ten managers' plain-text filings and the
+covers of the companies' reports (``G:\\Research\\Claude\\ratesplot_b140\\history``); since 2013-06 the daily job's reader
+gives them. All are read from ``ratesplot/data/companies/`` alone (a file a company, U.S. dollars): no drawing asks. A line ends at its last quarter's end, whose figure is out some 45 days after it:
 nothing carries it on to today, since carried by the U.S. share index it misses the next quarter's figure by 17 %
 (RMS), held level by 19 %.
 
@@ -14,7 +16,10 @@ dashed line, perhaps, that would be valuable (for the others as well)"): all of 
 converted, at the price some were sold at, or valued at by a fund that held them; the same measure as a listed
 company's, so that the dashed line meets the solid one at the listing. Each is an **estimate**, and is called one
 wherever it is written: a round's price is the newest shares', whose rights are worth more than the older ones'. Every one
-rests on a published figure, named beside it in ``ratesplot/data/companies/before_listing.csv``.
+rests on a published price and a published count, named beside it in ``ratesplot/data/companies/before_listing.csv``;
+a count not published for the day is the nearest that is, with the sales since whose number is published, and nothing is
+filled in between two. Amazon's dashed line ends at its offering, in 1997-05, and its solid one begins in 1999-03: between
+them no quarter's price was filed, so nothing is drawn.
 
 As a currency a company is one unit, whole, at its last listed figure (``fx``, ``commodities.prices``); an estimate
 prices nothing.
@@ -31,6 +36,7 @@ from .config import COMPANY_CODES, COMPANY_NAMES
 
 COMPANIES_BAKED_SOURCE = "companies"
 BEFORE_LISTING = "before_listing"  # the file of the estimates: company, date, usd, price, shares, kind, source
+OFFERING = "offering"  # the kind of a last figure that no listed one follows at once: the shares at the price of their offering
 
 
 def market_value(code: str, until: pd.Timestamp | None = None) -> pd.Series:
@@ -57,21 +63,24 @@ def _before_listing() -> pd.DataFrame:
 
 
 def estimated_value(code: str, until: pd.Timestamp | None = None) -> pd.Series:
-    """What ``code`` was worth before its listing by the estimates, U.S. dollars, to its first listed figure, where the dashed line ends; empty where it has none."""
+    """What ``code`` was worth before its listing by the estimates, U.S. dollars, to its first listed figure, where the dashed line ends, or to its offering where the file gives that (Amazon's); empty where it has none."""
     table = _before_listing()
     own = table.loc[table["company"] == code].sort_values("date")
     if own.empty:
         return pd.Series(dtype=float)
-    first = market_value(code).iloc[:1]
-    values = pd.concat([pd.Series(own["usd"].to_numpy(float), index=pd.DatetimeIndex(own["date"])).loc[lambda each: each.index < first.index[0]], first])
+    values = pd.Series(own["usd"].to_numpy(float), index=pd.DatetimeIndex(own["date"]))
+    if own["kind"].iloc[-1] != OFFERING:
+        first = market_value(code).iloc[:1]
+        values = pd.concat([values.loc[values.index < first.index[0]], first])
     return values if until is None else values.loc[values.index <= until]
 
 
 # What each kind of estimate rests on, as the message log counts them.
 _RESTS_ON = {
     "round": ("a round of funding", "rounds of funding"), "tender": ("an offer to buy its shares", "offers to buy its shares"),
-    "company stated": ("the company's own valuation", "the company's own valuations"),
+    "company stated": ("a valuation of the company's own", "valuations of the company's own"),
     "fund marks": ("a valuation by funds that held them", "valuations by funds that held them"),
+    OFFERING: ("the price of its offering", "prices of its offerings"),
 }
 
 
@@ -82,5 +91,5 @@ def estimates_said(code: str, start: pd.Timestamp, end: pd.Timestamp) -> str:
     if own.empty:
         return ""
     counts = own["kind"].value_counts()
-    said = [f"{counts[kind]} {words[int(counts[kind] > 1)]}" for kind, words in _RESTS_ON.items() if kind in counts]
+    said = [words[0] if counts[kind] == 1 else f"{counts[kind]} {words[1]}" for kind, words in _RESTS_ON.items() if kind in counts]
     return f"from {own['date'].min():%Y-%m-%d} to {own['date'].max():%Y-%m-%d}, by {', '.join(said)}"
