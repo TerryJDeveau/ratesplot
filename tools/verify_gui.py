@@ -110,7 +110,7 @@ from regress_charts import CASES, PINNED_END, install_disk_cache  # noqa: E402
 import ratesplot  # noqa: E402
 from ratesplot import cli, export, frontend, gui, hover, http, monitors, options, tab_rows, wait  # noqa: E402
 from ratesplot.axes import format_population, format_yield  # noqa: E402
-from ratesplot.config import COMPARE_KEY, EQUITIES, EQUITY_KEYS, FX_COLOURS, NATIONS, TRUE_NATIONS, WEB_PAGE_ADDRESS  # noqa: E402
+from ratesplot.config import COMMODITY_KEYS, COMPARE_KEY, EQUITIES, EQUITY_KEYS, FX_COLOURS, NATIONS, TRUE_NATIONS, WEB_PAGE_ADDRESS  # noqa: E402
 from ratesplot.console import this_thread_output_to  # noqa: E402
 from ratesplot.compare import CHARTS, build_chart  # noqa: E402
 from ratesplot.plotting import mark_quote_time, resolve_start  # noqa: E402
@@ -248,7 +248,13 @@ class _App:
 
 
 class Window:
-    """A window opened on a command line, as ``gui.run_gui`` opens it, and the calls its controls make."""
+    """A window opened on a command line, as ``gui.run_gui`` opens it, and the calls its controls make.
+
+    ``blocks_open``: the boxes behind a button (``frontend.SELECT_BLOCKS``, 13.2) shown from the start, as after a press of
+    each, for the checks that look at them; False: as a person finds the window.
+    """
+
+    blocks_open = True
 
     @property
     def app(self) -> gui.RatesPlotApp:
@@ -257,9 +263,13 @@ class Window:
     @app.setter
     def app(self, app: gui.RatesPlotApp) -> None:
         self._app = _App(app)
+        if self.blocks_open:
+            for key in app.select_heads:
+                app.show_boxes(key, True)
 
-    def __init__(self, tokens: str, size: str | None = None, settle: bool = True) -> None:
+    def __init__(self, tokens: str, size: str | None = None, settle: bool = True, blocks_open: bool = True) -> None:
         size = size or SIZE  # read when called: --place sets it
+        self.blocks_open = blocks_open
         payloads, flags, _parser = cli.parse_choices(tokens.split())
         config = cli.config_from_choices(payloads, flags)
         choices, notes = frontend.starting_choices(config, payloads, flags, {})
@@ -374,9 +384,9 @@ def cli_png(tokens: list[str], key: str) -> bytes:
 
 
 @contextlib.contextmanager
-def window(tokens: str, size: str | None = None):
+def window(tokens: str, size: str | None = None, blocks_open: bool = True):
     """A ``Window``, closed afterwards whatever happens."""
-    opened = Window(tokens, size)
+    opened = Window(tokens, size, blocks_open=blocks_open)
     try:
         opened.shown()
         yield opened
@@ -5697,6 +5707,85 @@ def check_private(check: Check) -> None:
     private_data.shut()
 
 
+def check_select_blocks(check: Check) -> None:
+    """13.2 (Terry, 2026-12-29): the boxes of Country selection, Commodities and Equities behind a button on the title's line, "Select" and then "Close"; how many are ticked beside it; no choice changed, nothing drawn, the column no other width."""
+    with window(f"--na:ca,us --comm:gold --treat --yield -s:2015 {END}", blocks_open=False) as w:
+        app = w.app
+        w.pump(20)
+
+        def read(key: str) -> tuple[str, str, int, int]:
+            """The button's word, the count, how many boxes are laid out, and the block's height."""
+            flow, button, ticked, _thin = app.select_heads[key]
+            return str(button.cget("text")), str(ticked.cget("text")), sum(bool(cell.winfo_manager()) for cell, _wide in flow.cells), app.block_frames[key].winfo_height()
+
+        def press(key: str) -> None:
+            app.select_heads[key][1].invoke()
+            w.pump(20)
+
+        shown = ("country", "commodities", "equities")
+        first = {key: read(key) for key in shown}
+        check("as the window opens: “Select” on each, no box, each a line high", list(app.select_heads) == list(frontend.SELECT_BLOCKS)
+              and all(word == "Select" and boxes == 0 and 0 < height < 60 for word, _count, boxes, height in first.values()), first)
+        check("how many are ticked: Canada and the U.S., gold and Also treat as currency, none", [count for _word, count, _boxes, _height in first.values()] == ["2 ticked", "2 ticked", "none ticked"], first)
+        head = app.block_frames["country"].nametowidget(app.block_frames["country"].cget("labelwidget"))
+        title, button = head.winfo_children()[:2]
+        check("the button on the title's line, to its right, with a tip", str(title.cget("text")) == "Country selection" and abs((title.winfo_rooty() + title.winfo_height() / 2) - (button.winfo_rooty() + button.winfo_height() / 2)) <= 2
+              and button.winfo_rootx() > title.winfo_rootx() + title.winfo_width() and gui._Tooltip.tips.get(button) == frontend.SELECT_TIP)
+        width, before, drawn = app.column.winfo_width(), app._snapshot(), {key: id(figure) for key, (figure, *_rest) in app.figures.items()}
+        needs = {key: [app.select_heads[key][0].width_for(columns) for columns in (1, 2)] for key in shown}
+        button.event_generate("<Enter>")
+        w.pump()
+        tip = gui._Tooltip.shown
+        button.event_generate("<ButtonPress-1>", x=4, y=4)
+        button.event_generate("<ButtonRelease-1>", x=4, y=4)
+        w.pump(20)
+        check("a click takes its tip away, which would lie over the boxes", tip is not None and tip.text == frontend.SELECT_TIP and tip.window is None and gui._Tooltip.shown is None)
+        opened = {key: read(key) for key in shown}
+        check("a press: that block's boxes, and “Close”; the others as they were", opened["country"][0] == "Close" and opened["country"][2] == len(app.select_heads["country"][0].cells) == len(TRUE_NATIONS) + 1
+              and opened["country"][3] > 150 and all(box.winfo_ismapped() for box in (app.flag_boxes["cdn"], app.flag_boxes["compare"])) and all(opened[key] == first[key] for key in shown[1:]), opened)
+        check("the column as wide as it was, no choice changed, nothing drawn or asked for", app.column.winfo_width() == width and app._snapshot() == before
+              and {key: id(figure) for key, (figure, *_rest) in app.figures.items()} == drawn and not app.rendering and app.pending is None)
+        app.flag_boxes["cdn"].focus_force()
+        w.pump(5)
+        press("country")
+        check("“Close”: hidden again, as high as before; the keyboard not left on a hidden box", read("country") == first["country"] and str(app.root.focus_get()) == str(button), (read("country"), app.root.focus_get()))
+        for key in shown:
+            app.show_boxes(key, True)
+        w.pump(20)
+        check("a hidden block needs the width it needs shown, so the column's default is the same", {key: [app.select_heads[key][0].width_for(columns) for columns in (1, 2)] for key in shown} == needs
+              and all(two > one > 50 for one, two in needs.values()), needs)
+        for key in shown:
+            app.show_boxes(key, False)
+        w.tick("uk", True)
+        check("a nation ticked: counted while its box is hidden", read("country")[1] == "3 ticked", read("country"))
+        w.settle()
+        app._reset()
+        w.settle()
+        check("... after Reset, which leaves the charts ticked and takes off Also treat as currency", [read(key)[1] for key in shown] == ["3 ticked", "1 ticked", "none ticked"], [read(key)[1] for key in shown])
+        app._load_choices(before)
+        app.request_redraw()
+        w.settle()
+        check("... and with earlier choices put back, as Back does", [read(key)[1] for key in shown] == ["2 ticked", "2 ticked", "none ticked"], [read(key)[1] for key in shown])
+        w.tick("compare", True)
+        w.settle()
+        check("on the tab Compare the bases' block has one of its own", app.block_frames["base-commodities"].winfo_ismapped() and read("base-commodities")[:3] == ("Select", "none ticked", 0), read("base-commodities"))
+        press("base-commodities")
+        check("... and opens", read("base-commodities")[0] == "Close" and read("base-commodities")[2] == len(COMMODITY_KEYS), read("base-commodities"))
+        flow, frame = app.select_heads["country"][0], app.block_frames["country"]
+        across = []
+        for column in (width, width + 200, width + 400):
+            w.sash(column)
+            press("country")
+            boxes = [cell for cell, _wide in flow.cells]
+            room = frame.winfo_width() - gui._block_overhead(frame)
+            fit = max(columns for columns in range(1, len(boxes) + 1) if flow.width_for(columns) <= room)
+            across.append(len({box.winfo_x() for box in boxes}))
+            check(f"opened with the column {column} px wide: in as many columns as fit, none past the edge", across[-1] == fit
+                  and all(box.winfo_x() + box.winfo_width() <= frame.winfo_width() for box in boxes), (across[-1], fit))
+            press("country")
+        check("... more of them in a wider one", across[0] < across[-1], across)
+
+
 def check_equities(check: Check) -> None:
     """Batch 57 (12.0): the block Equities: its boxes, a tab each after the commodities', upright; its chart in the currencies ticked, its own limits, a master; "Also treat as currency" acting on it; the share prices compared, with and without a base."""
     with window(f"--na:ca,us --eq:ca --debt -s:2015 {END}") as w:
@@ -6407,6 +6496,7 @@ WINDOW_CHECKS: dict[str, Callable[[Check], None]] = {
     "batch5455": check_batch5455,
     "batch5441": check_batch5441,
     "batch5447": check_batch5447,
+    "select_blocks": check_select_blocks,
     "equities": check_equities,
     "private": check_private,
     "metals": check_metals,

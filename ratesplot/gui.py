@@ -186,6 +186,8 @@ from .frontend import (
     REMEMBER_HELPS,
     REMEMBER_LABELS,
     REMEMBER_TITLE,
+    SELECT_BLOCKS,
+    SELECT_TIP,
     RESET_HELP,
     STATE_VERSION,
     TAB_TITLES,
@@ -208,6 +210,7 @@ from .frontend import (
     all_tick_reason,
     block_shown,
     bound_keys,
+    boxes_ticked,
     bounds_in_other_units,
     choice_is_list,
     choice_refusal,
@@ -254,6 +257,7 @@ from .frontend import (
     save_dialog_folder,
     saved_log_name,
     scale_dates_updates,
+    select_label,
     settled_all_ticks,
     size_boxes_at_fault,
     starting_choices,
@@ -320,6 +324,8 @@ _SCREEN_FRACTION = 0.9
 _ERROR_FOREGROUND = "#b00020"
 # The version at the column's top left (batch 11.7): small, grey, out of the way.
 _VERSION_FOREGROUND = "#808080"
+# The button on the title's line of a block whose boxes stand behind it (13.2).
+_SELECT_STYLE = "Select.TButton"
 # The message log's tag for a chart not drawn: red and bold (batch 19.4).
 _NOT_DRAWN_TAG = "not drawn"
 # The canvas items of the hover read-out (batch 11.2): its box, its text and the ring on the point read.
@@ -958,6 +964,7 @@ class _Flow:
         self.cells: list[tuple[tk.Widget, bool]] = []
         self.starts: set[tk.Widget] = set()  # the cells that begin a row
         self.columns = 0  # the most columns that fit, as last laid out
+        self.shown = True  # False: its cells taken out, their places still worked out (``show``)
 
     def add(self, cell: tk.Widget, wide: bool = False, *, starts: bool = False) -> None:
         self.cells.append((cell, wide))
@@ -1060,7 +1067,24 @@ class _Flow:
         if columns == self.columns:
             return
         self.columns = columns
-        places = self._places(columns)
+        if self.shown:
+            self._place()
+
+    def show(self, shown: bool) -> None:
+        """Put the cells in their places, or take them out (13.2, a block's boxes behind its button). A flow taken out still says how
+        wide it would be (``width_for``), so the column's width is the same either way."""
+        if shown == self.shown:
+            return
+        self.shown = shown
+        if shown:
+            self._place()
+        else:
+            for cell, _wide in self.cells:
+                cell.grid_forget()
+
+    def _place(self) -> None:
+        """Each cell in its row and column, with the most columns that fit."""
+        places = self._places(max(1, self.columns))
         used = max((column for _cell, _row, column, wide in places if not wide), default=0) + 1
         for cell, row, column, wide in places:
             if wide:
@@ -1716,16 +1740,21 @@ class RatesPlotApp:
         style.configure("Error.TLabel", foreground=_ERROR_FOREGROUND)
         style.configure("Error.TEntry", foreground=_ERROR_FOREGROUND)
         style.configure("Info.TLabel", foreground=_INFO_FOREGROUND)
+        style.configure(_SELECT_STYLE, padding=(6, 0), width=-6)  # as low as its words let it be, as wide as "Select" either way
         self._italic_font = _italic_styles(style)
 
         self.flows: list[tuple[str, _Flow]] = []
         # Each block's frame by its key, in order: those shown follow the tab in front (``_show_blocks``, batch 26.2).
         self.block_frames: dict[str, ttk.LabelFrame] = {}
+        # Of each block whose boxes stand behind a button (13.2): its flow, the button, how many are ticked, and what keeps it a line high.
+        self.select_heads: dict[str, tuple[_Flow, ttk.Button, ttk.Label, ttk.Frame]] = {}
         for key, title, members in control_blocks():
             frame = ttk.LabelFrame(panel, text=title or "", padding=(8, 4))
             frame.pack(fill="x", pady=(0, 6))
             self.block_frames[key] = frame
             flow = _Flow(frame)
+            if key in SELECT_BLOCKS:
+                self._add_select_button(key, title or "", flow)
             # A value that belongs to a flag (the regression tolerance) goes on
             # the flag's own row, which keeps the column short; tick boxes for
             # a flag's list (mortgage terms, spreads) go on the rows under it,
@@ -1777,6 +1806,38 @@ class RatesPlotApp:
                     flow.add(cell, wide=option.name in ON_A_ROW_OF_ITS_OWN, starts=option.name in under)
             frame.bind("<Configure>", lambda event, flow=flow: flow.fit(event.width), add="+")
             self.flows.append((key, flow))
+
+    def _add_select_button(self, key: str, title: str, flow: _Flow) -> None:
+        """The title of block ``key`` with its button and how many of its boxes are ticked on one line, the boxes hidden (``frontend.SELECT_BLOCKS``, 13.2)."""
+        head = ttk.Frame(flow.frame)
+        ttk.Label(head, text=title).pack(side="left")
+        button = ttk.Button(head, text=select_label(False), style=_SELECT_STYLE, command=lambda: self.show_boxes(key, not flow.shown))
+        button.pack(side="left", padx=(8, 6))
+        tip = _Tooltip(button, SELECT_TIP)
+        button.bind("<ButtonPress-1>", tip._hide, add="+")  # the pointer stays on the button, and its tip would lie over the boxes just shown
+        ticked = ttk.Label(head, foreground=_VERSION_FOREGROUND, font=("TkDefaultFont", 8))
+        ticked.pack(side="left", padx=(0, 4))
+        flow.frame.configure(labelwidget=head)
+        # A frame whose last cell is taken out keeps the height it had: with this thin one in it, it is a line high.
+        thin = ttk.Frame(flow.frame, width=1, height=1)
+        thin.grid(row=0, column=0)
+        flow.show(False)
+        self.select_heads[key] = (flow, button, ticked, thin)
+
+    def show_boxes(self, key: str, shown: bool) -> None:
+        """Show or hide the boxes of block ``key`` (13.2); no choice changes, and nothing is drawn."""
+        flow, button, _ticked, thin = self.select_heads[key]
+        if shown == flow.shown:
+            return
+        if not shown:
+            thin.grid(row=0, column=0)
+            focused = self.root.focus_get()
+            if focused is not None and str(focused).startswith(f"{flow.frame}."):
+                button.focus_set()  # not left on a box no longer to be seen
+        flow.show(shown)
+        if shown:
+            thin.grid_remove()
+        button.configure(text=select_label(shown))
 
     def _add_boxes_apart(self, flow: _Flow, option: Option, key: str) -> None:
         """The boxes of list ``option`` that stand in block ``key`` (``Option.choices_apart``, 56.1), each a cell of its flow; the last with the block's ⓘ.
@@ -2770,6 +2831,8 @@ class RatesPlotApp:
             if key in self.level_editors:
                 self.level_editors[key].set_state(state)
         self._update_limit_extras()
+        for key, (_flow, _button, ticked, _thin) in self.select_heads.items():
+            ticked.configure(text=f"{boxes_ticked(key, self._snapshot()) or 'none'} ticked")
         # The master currency's boxes: each ticked where the one text names its
         # nation's currency, all greyed together (batch 30.2).
         payloads = self._snapshot()[0]
