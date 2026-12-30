@@ -1,9 +1,30 @@
 # Berkshire Hathaway's revenue a share, U.S. dollars, over the twelve months to the end of each of the company's quarters, in the shares of that day:
 # no later split is worked in (companies.SPLITS). Worked out: the revenue its reports to the U.S. Securities and Exchange
-# Commission give, as first filed, over the average diluted shares of the same twelve months (ratesplot.companies_sources).
+# Commission give, as first filed, over the average diluted shares (to 1996 or 1997 by the older rules: fully diluted, or primary) of the same twelve months (ratesplot.companies_sources).
 # Written by tools/bake_archives.py --only companies (ratesplot.bake), read by ratesplot.companies;
 # not edited by hand.
 date,value
+1993-12-31,105.326
+1994-03-31,110.273
+1994-06-30,114.376
+1994-09-30,115.215
+1994-12-31,108.893
+1995-03-31,109.051
+1995-06-30,112.78
+1995-09-30,120.511
+1995-12-31,126.013
+1996-03-31,217.157
+1996-06-30,241.221
+1996-09-30,265.566
+1996-12-31,290.403
+1997-03-31,231.327
+1997-06-30,239.638
+1997-09-30,249.179
+1997-12-31,281.924
+1998-03-31,315.184
+1998-06-30,357.653
+1998-09-30,371.33
+1998-12-31,368.45
 1999-03-31,402.867
 1999-06-30,419.324
 1999-09-30,493.991

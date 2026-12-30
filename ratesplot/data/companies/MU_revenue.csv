@@ -1,9 +1,31 @@
 # Micron's revenue a share, U.S. dollars, over the twelve months to the end of each of the company's quarters, in the shares of that day:
 # no later split is worked in (companies.SPLITS). Worked out: the revenue its reports to the U.S. Securities and Exchange
-# Commission give, as first filed, over the average diluted shares of the same twelve months (ratesplot.companies_sources).
+# Commission give, as first filed, over the average diluted shares (to 1996 or 1997 by the older rules: fully diluted, or primary) of the same twelve months (ratesplot.companies_sources).
 # Written by tools/bake_archives.py --only companies (ratesplot.bake), read by ratesplot.companies;
 # not edited by hand.
 date,value
+1993-09-02,20.4418
+1993-12-02,24.8718
+1994-03-03,29.8293
+1994-06-02,13.8377
+1994-09-01,15.481
+1994-12-01,17.4367
+1995-03-02,19.5527
+1995-06-01,11.2876
+1995-08-31,13.6573
+1995-11-30,16.5526
+1996-02-29,18.2514
+1996-05-30,18.3386
+1996-08-29,16.9944
+1996-11-28,14.9124
+1997-02-27,14.3327
+1997-05-29,15.166
+1997-08-28,16.4046
+1997-11-27,17.3522
+1998-02-26,16.9492
+1998-05-28,15.3433
+1998-09-03,14.1937
+1998-12-03,13.0152
 1999-03-04,13.368
 1999-06-03,13.6808
 1999-09-02,14.4381

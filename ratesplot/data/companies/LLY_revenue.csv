@@ -1,9 +1,30 @@
 # Eli Lilly's revenue a share, U.S. dollars, over the twelve months to the end of each of the company's quarters, in the shares of that day:
 # no later split is worked in (companies.SPLITS). Worked out: the revenue its reports to the U.S. Securities and Exchange
-# Commission give, as first filed, over the average diluted shares of the same twelve months (ratesplot.companies_sources).
+# Commission give, as first filed, over the average diluted shares (to 1996 or 1997 by the older rules: fully diluted, or primary) of the same twelve months (ratesplot.companies_sources).
 # Written by tools/bake_archives.py --only companies (ratesplot.bake), read by ratesplot.companies;
 # not edited by hand.
 date,value
+1993-12-31,17.6646
+1994-03-31,17.8366
+1994-06-30,18.1669
+1994-09-30,19.1738
+1994-12-31,19.5116
+1995-03-31,20.8636
+1995-06-30,21.7418
+1995-09-30,22.1204
+1995-12-31,11.5809
+1996-03-31,11.818
+1996-06-30,12.0987
+1996-09-30,12.562
+1996-12-31,13.1529
+1997-03-31,13.3681
+1997-06-30,14.0164
+1997-09-30,14.5855
+1997-12-31,7.73554
+1998-03-31,7.46909
+1998-06-30,7.6525
+1998-09-30,7.92007
+1998-12-31,8.23622
 1999-03-31,8.41597
 1999-06-30,8.61503
 1999-09-30,8.85168

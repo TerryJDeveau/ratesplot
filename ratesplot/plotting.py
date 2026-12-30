@@ -2425,7 +2425,7 @@ def _company_axis(currency: str) -> str:
 
 
 def company_curves(wanted: Sequence[tuple[Nation, str]], config: PlotConfig, *, adjusted: bool, by_company: bool, listed_alone: bool = False) -> list[tuple[Nation, ExtraCurve]]:
-    """The curves of companies' market values (batch 57, 14.0), each company (``config.COMPANIES``) in a currency, on one axis, but for those in commodities or in other companies (``_company_axis``): from its listing, or 1999, at each quarter's end; before it, where there are estimates, those, dashed, and a dashed stretch from the last to the value at the listing.
+    """The curves of companies' market values (batch 57, 14.0), each company (``config.COMPANIES``) in a currency, on one axis, but for those in commodities or in other companies (``_company_axis``): from its listing, or 1993-12, at each quarter's end; before it, where there are estimates, those, dashed, and a dashed stretch from the last to the value at the listing.
 
     Each figure is turned into the currency at its own day's rate (``fx.units_per_unit``). Joined by straight lines
     with Daily values, held in steps without, as debt is; no figure stands between two quarters' ends in either, so
@@ -2484,7 +2484,7 @@ def company_curves(wanted: Sequence[tuple[Nation, str]], config: PlotConfig, *, 
             elif (company.key, currency, True) not in values:
                 begins[label] = series.index[0]
             join = None
-            if estimated and (listed := values.get((company.key, currency, False))) is not None and companies.runs_to_listing(company.currency):
+            if estimated and (listed := values.get((company.key, currency, False))) is not None:
                 join = pd.concat([series.iloc[-1:], listed[1].iloc[:1]])
             style = (COMPANY_BEFORE_STYLE if estimated else COMPANY_STYLE) | {"color": COMPANY_COLOURS[company.currency] if by_company or alone else FX_COLOURS[currency]}
             if estimated:  # its own dates are few, and shown
@@ -2574,7 +2574,7 @@ def company_share_curves(company: Nation, currency: str, config: PlotConfig, *, 
             join = None
             if estimated:
                 label = COMPANY_BEFORE_LABEL.format(label=label)
-                if (each.measure, False) in values and companies.runs_to_listing(company.currency):
+                if (each.measure, False) in values:
                     join = pd.concat([series.iloc[-1:], values[each.measure, False][1].iloc[:1]])
             elif (each.measure, True) not in values:
                 begins[label] = series.index[0]

@@ -218,7 +218,7 @@ from .de_data import (
     term_structure_key,
 )
 from . import companies_sources
-from .companies import COMPANIES_BAKED_SOURCE, EARNINGS, PRICE, REPORTED_IN, REVENUE, listed_on, share_code
+from .companies import COMPANIES_BAKED_SOURCE, EARNINGS, OLDER_EARNINGS, PRICE, REPORTED_IN, REVENUE, listed_on, share_code
 from .equities import AREAS, OECD_BAKED_SOURCE, SHARES_BASE_YEAR, shares_download
 from .euro_data import (
     BDE_BAKED_SOURCE,
@@ -4413,13 +4413,14 @@ def companies_comment(name: str, title: str) -> str:
         PRICE: "U.S. dollars, at each quarter's end (and on the day it was listed, where that is the first), in the shares of that day:\n"
                "no later split is worked in (companies.SPLITS). From what money managers report to the U.S. Securities and Exchange Commission\n"
                "(form 13F), its value over the number of shares, where two agree (ratesplot.companies_sources).\n",
-        EARNINGS: "{currency}, diluted, over the twelve months to the end of each of the company's quarters, in the shares of that day:\n"
+        EARNINGS: "{currency}, diluted{older}, over the twelve months to the end of each of the company's quarters, in the shares of that day:\n"
                   "no later split is worked in (companies.SPLITS). Added up from the figures of its reports to the U.S. Securities and Exchange\n"
                   "Commission, as first filed (ratesplot.companies_sources).\n",
         REVENUE: "{currency}, over the twelve months to the end of each of the company's quarters, in the shares of that day:\n"
                  "no later split is worked in (companies.SPLITS). Worked out: the revenue its reports to the U.S. Securities and Exchange\n"
-                 "Commission give, as first filed, over the average diluted shares of the same twelve months (ratesplot.companies_sources).\n",
-    }[measure].format(currency="Euro" if REPORTED_IN.get((code, measure)) == "EUR" else "U.S. dollars")
+                 "Commission give, as first filed, over the average diluted shares{older} of the same twelve months (ratesplot.companies_sources).\n",
+    }[measure].format(currency="Euro" if REPORTED_IN.get((code, measure)) == "EUR" else "U.S. dollars",
+                      older=" (to 1996 or 1997 by the older rules: fully diluted, or primary)" if code in OLDER_EARNINGS else "")
     return f"{title}, {what}Written by tools/bake_archives.py --only companies (ratesplot.bake), read by ratesplot.companies;\nnot edited by hand."
 
 

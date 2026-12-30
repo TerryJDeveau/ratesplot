@@ -299,7 +299,8 @@ STATED = {
     ("AMD", "2023-06-30"): 182900000000, ("AMD", "2024-06-30"): 261400000000,  # as first filed; the next year's report gives 232.3 billion for the same day
 }
 # The first figure of each: the first quarter whose filings a computer can read, or the day it was listed.
-FIRSTS = {code: "1999-03-31" for code in COMPANY_CODES} | {
+FIRSTS = {code: "1993-12-31" for code in COMPANY_CODES} | {
+    "ASML": "1995-03-31", "AMZN": "1997-05-15", "TSM": "1997-12-31",  # listed in New York 1995-03-15, 1997-05-15 and 1997-10-08
     "NVDA": "1999-01-22", "GOOG": "2004-08-19", "AVGO": "2009-08-06", "TSLA": "2010-06-29", "META": "2012-05-18", "SPCX": "2026-06-12", "ANT": "2026-11-19"}
 
 
@@ -309,7 +310,7 @@ def check_figures() -> None:
     check("each company's, above zero, in order", all(len(series) and series.index.is_monotonic_increasing and series.index.is_unique and (series > 0).all() for series in drawn.values()))
     check("from the first quarter filed, or the listing", {code: f"{series.index[0]:%Y-%m-%d}" for code, series in drawn.items()} == FIRSTS, {code: f"{series.index[0]:%Y-%m-%d}" for code, series in drawn.items() if f"{series.index[0]:%Y-%m-%d}" != FIRSTS[code]})
     missing = {code: [f"{day:%Y-%m-%d}" for day in pd.date_range(series.index[0], series.index[-1], freq="QE").difference(series.index)] for code, series in drawn.items()}
-    check("then every quarter's end and no other day, but for TSMC's 1999-06", {code: days for code, days in missing.items() if days} == {"TSM": ["1999-06-30"]}
+    check("then every quarter's end and no other day, but for the four with no price or no footing to be had", {code: days for code, days in missing.items() if days} == {"BRK": ["1994-09-30"], "ASML": ["1995-06-30"], "TSM": ["1998-06-30", "1999-06-30"]}
           and all(series.index[1:].is_quarter_end.all() for series in drawn.values()), {code: days for code, days in missing.items() if days})
     shares = {key: stated / float(drawn[key[0]].loc[key[1]]) for key, stated in STATED.items()}
     check("against what the companies state outsiders hold: 97 to 101 % for four whose insiders hold little", all(0.965 < share < 1.015 for share in shares.values()), f"{min(shares.values()):.3f} to {max(shares.values()):.3f}")
@@ -329,9 +330,8 @@ def check_estimates() -> None:
     check("a filing with the SEC behind each", table["source"].str.startswith("https://www.sec.gov/Archives/edgar/data/").all())
     check("each is its price times its shares", ((table["usd"] / (table["price"] * table["shares"]) - 1).abs() < 0.002).all(), (table["usd"] / (table["price"] * table["shares"]) - 1).abs().max())
     own = {code: companies.estimated_value(code) for code in COMPANY_CODES}
-    check("eight companies have them, Amazon's to its offering, the others' running on to the first listed figure, which is none of them",
-          {code for code, series in own.items() if len(series)} == {"NVDA", "GOOG", "AMZN", "META", "AVGO", "TSLA", "SPCX", "ANT"} and own["AMZN"].index[-1] == DAY("1997-05-15")
-          and {code for code in COMPANY_CODES if companies.runs_to_listing(code)} == {"NVDA", "GOOG", "META", "AVGO", "TSLA", "SPCX", "ANT"} and all(series.index[-1] < baked(code).index[0] for code, series in own.items() if len(series)))
+    check("eight companies have them, each running on to the first listed figure, which is none of them",
+          {code for code, series in own.items() if len(series)} == {"NVDA", "GOOG", "AMZN", "META", "AVGO", "TSLA", "SPCX", "ANT"} and all(series.index[-1] < baked(code).index[0] == companies.listed_on(code) for code, series in own.items() if len(series)))
     steps = {code: round((baked(code).iloc[0] / own[code].iloc[-1] - 1) * 100) for code in ("SPCX", "ANT")}
     told = (ROOT / "docs" / "help" / "companies.md").read_text(encoding="utf-8")
     check("the help's steps at the two offerings of 2026 are the files'", f"SpaceX was worth {steps['SPCX']} % more" in told and f"Anthropic {steps['ANT']} % more" in told, steps)
@@ -343,7 +343,7 @@ def check_estimates() -> None:
     cut = companies.estimated_value("TSLA", DAY("2009-06-30"))
     check("the End: nothing after it, nor the join", len(cut) == 2 and cut.index[-1] == DAY("2009-05-15"), list(cut.index))
     said = [companies.estimates_said(*each) for each in (("AMZN", DAY("1990-01-01"), DAY("2026-01-01")), ("META", DAY("2011-02-01"), DAY("2011-07-01")), ("AAPL", DAY("1990-01-01"), DAY("2026-01-01")), ("TSLA", DAY("2015-01-01"), DAY("2026-01-01")))]
-    check("what they rest on, for the log, in the window alone", said == ["from 1995-12-06 to 1997-05-15, by 2 rounds of funding, the price of its offering", "from 2011-03-01 to 2011-06-30, by an offer to buy its shares, 2 valuations of the company's own", "", ""], said)
+    check("what they rest on, for the log, in the window alone", said == ["from 1995-12-06 to 1996-06-21, by 2 rounds of funding", "from 2011-03-01 to 2011-06-30, by an offer to buy its shares, 2 valuations of the company's own", "", ""], said)
     wrong = {"a kind unknown": ("kind", "rumour"), "a value of 0": ("usd", 0.0), "no source": ("source", None), "a company unknown": ("company", "QQQ")}
     for name, (column, text) in wrong.items():
         spoiled = table.copy().astype({"usd": float})
@@ -901,15 +901,19 @@ def check_share_figures() -> None:
     yearly = {f"ASML {measure}": ["2000-12-31", "2001-12-31", "2002-06-30", "2002-12-31"] for measure in (companies.EARNINGS, companies.REVENUE)}  # its reports before 2003 are by the year and the half-year
     check("no quarter missing between a company's first results and its last, but ASML's before 2002-12", {name: days for name, days in gaps.items() if days} == yearly, {name: days for name, days in gaps.items() if days})
     begins = {code: f"{held[code][companies.EARNINGS].index[0]:%Y-%m-%d}" for code in COMPANY_CODES if not held[code][companies.EARNINGS].empty}
-    check("... from 1999, from the listing, or from the first that could be read", all(day <= "1999-03-31" for code, day in begins.items() if code not in ("GOOG", "META", "AVGO", "TSLA", "SPCX", "TSM", "ASML")) and all(
-        0 <= (DAY(begins[code]) - baked(code).index[0]).days <= 92 for code in ("GOOG", "META", "AVGO", "TSLA", "SPCX")) and begins["TSM"] == "2003-09-30", begins)
+    check("... from the first twelve months the reports filed for a computer give, from the listing, or from the first that could be read", {code: begins[code] for code in ("AAPL", "MSFT", "MU", "LLY", "BRK", "AMD", "JPM", "WMT")}
+          == {"AAPL": "1993-09-24", "MSFT": "1993-09-30", "MU": "1993-09-02", "LLY": "1993-12-31", "BRK": "1993-12-31", "AMD": "1993-12-26", "JPM": "1993-12-31", "WMT": "1994-01-31"} and all(
+        0 <= (DAY(begins[code]) - baked(code).index[0]).days <= 92 for code in ("NVDA", "GOOG", "AMZN", "META", "AVGO", "TSLA", "SPCX")) and begins["TSM"] == "2003-09-30" and begins["ASML"] == "1999-12-31", begins)
     margin = {code: held[code][companies.EARNINGS] / held[code][companies.REVENUE] for code in begins}
-    check("earnings and revenue on the same dates, and no margin above 0.7", all(held[code][companies.EARNINGS].index.equals(held[code][companies.REVENUE].index) for code in begins) and all(each.max() < 0.7 for each in margin.values()), {code: round(float(each.max()), 2) for code, each in margin.items()})
+    apart = {code: [f"{day:%Y-%m-%d}" for day in held[code][companies.EARNINGS].index.symmetric_difference(held[code][companies.REVENUE].index)] for code in begins}
+    check("earnings and revenue on the same dates, but Walmart's first two, whose revenue of 1993-04 no report gives, and no margin above 0.7", {code: days for code, days in apart.items() if days} == {"WMT": ["1994-01-31", "1994-04-30"]} and all(each.max() < 0.7 for each in margin.values()), {code: round(float(each.max()), 2) for code, each in margin.items()})
     moved = {f"{code} {day:%Y-%m-%d}": round(move, 2) for code in COMPANY_CODES for day, move in (held[code][companies.PRICE] / held[code][companies.PRICE].shift()).dropna().items() if not 1 / 4.0 < move < 4.0}
     check("no split left in a price: none moves by over 4 times in a quarter (AMD's fell to 0.28 of itself in 2001-09)", not moved, moved)
     # Each a figure the company stated itself, in the shares of that day: a report's, diluted, for the year.
     said = {("AAPL", "2025-09-27"): 7.46, ("NVDA", "2026-01-25"): 4.90, ("WMT", "2026-01-31"): 2.73, ("TSLA", "2025-12-31"): 1.08, ("META", "2025-12-31"): 23.49,
             ("MSFT", "2000-06-30"): 1.70, ("AMZN", "2001-12-31"): -1.56, ("MU", "2001-08-30"): -1.05, ("WMT", "2005-01-31"): 2.41, ("GOOG", "2005-12-31"): 5.02, ("LLY", "2007-12-31"): 2.71, ("JPM", "2007-12-31"): 4.38,
+            ("AAPL", "1995-09-29"): 3.45, ("MSFT", "1995-06-30"): 2.32, ("MU", "1995-08-31"): 3.90, ("WMT", "1995-01-31"): 1.17, ("LLY", "1996-12-31"): 2.72, ("JPM", "1993-12-31"): 5.77, ("BRK", "1996-12-31"): round(2064.79 / 30, 4),  # by the rules of those years, but Lilly's, whose 1.36 of 1998 is of half a share
+            ("AMD", "1995-12-31"): 2.81, ("LLY", "1999-09-30"): 2.26,
             ("BRK", "2008-12-31"): round(3224 / 30, 4), ("BRK", "2025-12-31"): round(46563 / 1500, 4), ("ASML", "2025-12-31"): 24.71}
     found = {(code, day): float(baked_share(code, companies.EARNINGS).get(DAY(day), float("nan"))) for code, day in said}
     check("a year's earnings are the yearly report's own", all(abs(found[each] - figure) < 0.006 for each, figure in said.items()), found)
