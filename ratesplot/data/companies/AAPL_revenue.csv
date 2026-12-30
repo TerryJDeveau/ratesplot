@@ -1,6 +1,6 @@
 # Apple's revenue a share, U.S. dollars, over the twelve months to the end of each of the company's quarters, in the shares of that day:
 # no later split is worked in (companies.SPLITS). Worked out: the revenue its reports to the U.S. Securities and Exchange
-# Commission give, as first filed, over the average diluted shares (to 1996 or 1997 by the older rules: fully diluted, or primary) of the same twelve months (ratesplot.companies_sources).
+# Commission give, as first filed but for what docs/help/companies.md names, over the average diluted shares (to 1996 or 1997 by the older rules: fully diluted, or primary) of the same twelve months (ratesplot.companies_sources).
 # Written by tools/bake_archives.py --only companies (ratesplot.bake), read by ratesplot.companies;
 # not edited by hand.
 date,value
@@ -23,11 +23,11 @@ date,value
 1997-09-26,56.1708
 1997-12-26,50.2738
 1998-03-27,46.9495
-1998-06-26,42.6112
+1998-06-26,40.9965
 1998-09-25,35.3806
-1998-12-26,34.5131
-1999-03-27,33.9033
-1999-06-26,33.6211
+1998-12-26,36.7122
+1999-03-27,35.9838
+1999-06-26,36.7368
 1999-09-25,35.2197
 2000-01-01,38.4907
 2000-04-01,40.4145

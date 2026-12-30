@@ -1,6 +1,6 @@
 # Berkshire Hathaway's earnings a share, U.S. dollars, diluted (to 1996 or 1997 by the older rules: fully diluted, or primary), over the twelve months to the end of each of the company's quarters, in the shares of that day:
 # no later split is worked in (companies.SPLITS). Added up from the figures of its reports to the U.S. Securities and Exchange
-# Commission, as first filed (ratesplot.companies_sources).
+# Commission, as first filed but for what docs/help/companies.md names (ratesplot.companies_sources).
 # Written by tools/bake_archives.py --only companies (ratesplot.bake), read by ratesplot.companies;
 # not edited by hand.
 date,value

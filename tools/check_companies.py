@@ -298,6 +298,11 @@ STATED = {
     ("JPM", "2022-06-30"): 327588442114, ("JPM", "2024-06-30"): 573443601053, ("JPM", "2025-06-30"): 794433813496,
     ("AMD", "2023-06-30"): 182900000000, ("AMD", "2024-06-30"): 261400000000,  # as first filed; the next year's report gives 232.3 billion for the same day
 }
+# The same of two whose founders' families hold much, on the covers dated at a quarter's end: a share of the value that hardly moves from year to year.
+OUTSIDERS = {
+    "WMT": ((0.585, 0.615), {"1995-03-31": 36044647699, "1996-03-31": 31355857289, "1997-03-31": 37486838461, "1998-03-31": 67141204191, "1999-03-31": 121319774111}),
+    "BRK": ((0.52, 0.575), {"1994-03-31": 10435387500, "1995-03-31": 13936050000, "1996-03-31": 21750705600, "1997-03-31": 25503205420, "1998-03-31": 46812567000}),
+}
 # The first figure of each: the first quarter whose filings a computer can read, or the day it was listed.
 FIRSTS = {code: "1993-12-31" for code in COMPANY_CODES} | {
     "ASML": "1995-03-31", "AMZN": "1997-05-15", "TSM": "1997-12-31",  # listed in New York 1995-03-15, 1997-05-15 and 1997-10-08
@@ -314,6 +319,8 @@ def check_figures() -> None:
           and all(series.index[1:].is_quarter_end.all() for series in drawn.values()), {code: days for code, days in missing.items() if days})
     shares = {key: stated / float(drawn[key[0]].loc[key[1]]) for key, stated in STATED.items()}
     check("against what the companies state outsiders hold: 97 to 101 % for four whose insiders hold little", all(0.965 < share < 1.015 for share in shares.values()), f"{min(shares.values()):.3f} to {max(shares.values()):.3f}")
+    held = {f"{code} {day}": round(stated / float(drawn[code].loc[day]), 3) for code, (_between, each) in OUTSIDERS.items() for day, stated in each.items()}
+    check("... and Walmart's and Berkshire's from 1994 on, whose founders' families hold much: the same share of it year after year", all(OUTSIDERS[name[:3]][0][0] < share < OUTSIDERS[name[:3]][0][1] for name, share in held.items()), held)
     moved = {code: (series / series.shift()).dropna().pipe(lambda ratio: ratio.where(ratio > 1, 1 / ratio)) for code, series in drawn.items()}
     large = {(code, f"{day:%Y-%m-%d}"): round(float(ratio), 2) for code, ratios in moved.items() for day, ratio in ratios.items() if ratio >= sources.LARGEST_MOVE}
     check("no quarter's value moves by three times or more but two that were looked at, AMD's fall of 2001-09 and Micron's rise of 2026-06", large == {("AMD", "2001-09-30"): 3.6, ("MU", "2026-06-30"): 3.42}, large)
@@ -901,7 +908,7 @@ def check_share_figures() -> None:
     yearly = {f"ASML {measure}": ["2000-12-31", "2001-12-31", "2002-06-30", "2002-12-31"] for measure in (companies.EARNINGS, companies.REVENUE)}  # its reports before 2003 are by the year and the half-year
     check("no quarter missing between a company's first results and its last, but ASML's before 2002-12", {name: days for name, days in gaps.items() if days} == yearly, {name: days for name, days in gaps.items() if days})
     begins = {code: f"{held[code][companies.EARNINGS].index[0]:%Y-%m-%d}" for code in COMPANY_CODES if not held[code][companies.EARNINGS].empty}
-    check("... from the first twelve months the reports filed for a computer give, from the listing, or from the first that could be read", {code: begins[code] for code in ("AAPL", "MSFT", "MU", "LLY", "BRK", "AMD", "JPM", "WMT")}
+    check("... from about where the prices begin, from the listing, or from the first that could be read", {code: begins[code] for code in ("AAPL", "MSFT", "MU", "LLY", "BRK", "AMD", "JPM", "WMT")}
           == {"AAPL": "1993-09-24", "MSFT": "1993-09-30", "MU": "1993-09-02", "LLY": "1993-12-31", "BRK": "1993-12-31", "AMD": "1993-12-26", "JPM": "1993-12-31", "WMT": "1994-01-31"} and all(
         0 <= (DAY(begins[code]) - baked(code).index[0]).days <= 92 for code in ("NVDA", "GOOG", "AMZN", "META", "AVGO", "TSLA", "SPCX")) and begins["TSM"] == "2003-09-30" and begins["ASML"] == "1999-12-31", begins)
     margin = {code: held[code][companies.EARNINGS] / held[code][companies.REVENUE] for code in begins}
@@ -909,6 +916,24 @@ def check_share_figures() -> None:
     check("earnings and revenue on the same dates, but Walmart's first two, whose revenue of 1993-04 no report gives, and no margin above 0.7", {code: days for code, days in apart.items() if days} == {"WMT": ["1994-01-31", "1994-04-30"]} and all(each.max() < 0.7 for each in margin.values()), {code: round(float(each.max()), 2) for code, each in margin.items()})
     moved = {f"{code} {day:%Y-%m-%d}": round(move, 2) for code in COMPANY_CODES for day, move in (held[code][companies.PRICE] / held[code][companies.PRICE].shift()).dropna().items() if not 1 / 4.0 < move < 4.0}
     check("no split left in a price: none moves by over 4 times in a quarter (AMD's fell to 0.28 of itself in 2001-09)", not moved, moved)
+    # The shares there are, in today's: by them a split left out or put twice shows at once, and so does a class of shares not counted.
+    now = {code: (baked(code) / baked_share(code, companies.PRICE)) * [companies.split_between(code, day, DAY.max) for day in baked(code).index] for code in COMPANY_CODES}
+    steps = {code: (each / each.shift() - 1).dropna() for code, each in now.items()}
+    early = {(code, f"{day:%Y-%m}") for code, each in steps.items() for day, step in each.loc[:"1999-03-31"].items() if abs(step) > 0.015}
+    check("to 1999-03 the shares move by over 1.5 % in a quarter only where some were given for a business, for loans or for work, or taken in", early == {
+        ("AMD", "1995-03"), ("AMD", "1996-03"), ("JPM", "1994-09"), ("JPM", "1995-06"), ("JPM", "1996-03"), ("LLY", "1995-09"), ("AAPL", "1998-03"), ("AMZN", "1998-06"), ("AMZN", "1998-09"),
+        ("AMZN", "1998-12"), ("MU", "1998-09"), ("TSM", "1998-09"), ("BRK", "1996-12"), ("BRK", "1998-12"), ("AMD", "1996-12"), ("JPM", "1996-12"), ("MSFT", "1998-12"), ("NVDA", "1999-03")}, sorted(early))
+    large = {(code, f"{day:%Y-%m}") for code, each in steps.items() for day, step in each.items() if not 1 / 1.33 < 1 + step < 1.33}
+    check("... and over all the years by a third or more only in the great mergers: Chemical's and Chase's, J.P. Morgan's, Bank One's, Broadcom's and Xilinx'", large == {
+        ("JPM", "1996-03"), ("JPM", "2000-12"), ("JPM", "2004-09"), ("AVGO", "2016-03"), ("AMD", "2022-03")}, sorted(large))
+    # A year's revenue over the average shares, both as the report prints them (Berkshire's a class A share's, a thirtieth here), and AMD's four quarters across its merger.
+    year = {("AAPL", "1995-09-29"): 11062 / 123.047, ("LLY", "1995-12-31"): 6763.8 / 584.049, ("MSFT", "1996-06-30"): 8671 / 640, ("AMD", "1995-12-31"): 2429.724 / 107.035, ("JPM", "1995-12-31"): 8455 / 263.8,
+            ("MU", "1995-08-31"): 2952.7 / 216.2, ("BRK", "1995-12-31"): 4487.7 / 1.187102 / 30}
+    got = {(code, day): float(baked_share(code, companies.REVENUE).get(DAY(day), float("nan"))) for code, day in year}
+    check("a year's revenue a share is the report's own revenue over its own shares", all(abs(got[each] / figure - 1) < 0.002 for each, figure in year.items()), {each: (round(got[each], 3), round(figure, 3)) for each, figure in year.items()})
+    quarters = {"1996-03-31": 0.59 + 0.30 + 0.07 + 0.18, "1996-06-30": 0.30 + 0.07 + 0.18 - 0.26, "1996-09-29": 0.07 + 0.18 - 0.26 - 0.28}
+    held_then = {day: float(baked_share("AMD", companies.EARNINGS)[DAY(day)]) for day in quarters}
+    check("AMD's twelve months across its merger with NexGen: the quarters its later reports give, a profit to 1996-06 and a loss to 1996-09", all(abs(held_then[day] - figure) < 0.035 for day, figure in quarters.items()), held_then)
     # Each a figure the company stated itself, in the shares of that day: a report's, diluted, for the year.
     said = {("AAPL", "2025-09-27"): 7.46, ("NVDA", "2026-01-25"): 4.90, ("WMT", "2026-01-31"): 2.73, ("TSLA", "2025-12-31"): 1.08, ("META", "2025-12-31"): 23.49,
             ("MSFT", "2000-06-30"): 1.70, ("AMZN", "2001-12-31"): -1.56, ("MU", "2001-08-30"): -1.05, ("WMT", "2005-01-31"): 2.41, ("GOOG", "2005-12-31"): 5.02, ("LLY", "2007-12-31"): 2.71, ("JPM", "2007-12-31"): 4.38,

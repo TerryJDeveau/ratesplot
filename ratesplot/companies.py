@@ -7,7 +7,7 @@ filings with the U.S. Securities and Exchange Commission (``companies_sources`` 
 the companies state themselves). From 1993-12, the first quarter whose holdings were filed as a computer can read them, or
 from a later listing in New York. The figures to 2013-03 were read once, by hand, from managers' plain-text filings and the
 covers of the companies' reports: from 1999-03 ten managers' (``G:\\Research\\Claude\\ratesplot_b140\\history``), before it,
-in the older form 13F-E, those of 118 (57.3; ``G:\\Research\\Claude\\ratesplot_before_1999``, whose NOTES.md has each doubt);
+in the older form 13F-E, those of thirty (57.3; ``G:\\Research\\Claude\\ratesplot_before_1999``, whose NOTES.md has each doubt);
 since 2013-06 the daily job's reader gives them. All are read from ``ratesplot/data/companies/`` alone (a file a company, U.S. dollars): no drawing asks. A line ends at its last quarter's end, whose figure is out some 45 days after it:
 nothing carries it on to today, since carried by the U.S. share index it misses the next quarter's figure by 17 %
 (RMS), held level by 19 %.
@@ -57,7 +57,7 @@ PRICE, EARNINGS, REVENUE = "price", "earnings", "revenue"
 REPORTED_IN = {("ASML", EARNINGS): "EUR", ("ASML", REVENUE): "EUR"}
 # Every split and dividend paid in shares since 1993-12: the first day a share was a new one, and how many each became (``ratesplot_b140/history/splits.csv``
 # names the filing of each before 2013, ``ratesplot_before_1999/results/splits_before_1999.csv`` of those before 1999; ASML's of 1997-05 is in no filing found, but in
-# two published tables of splits, and fits its counts; TSMC's of 1998 is 45 % and the staff's shares). Where a filing gives the month alone, the day is one in it that has every price and figure on its right
+# two published tables of splits, and fits its counts; TSMC's are what a holder was given, without the staff's shares). Where a filing gives the month alone, the day is one in it that has every price and figure on its right
 # side. ⚠ Not ASML's two of 2007-10 and 2012-11, 9 shares put together into 8 and 100 into 77 with cash paid back: buybacks in effect. With the
 # cash taken off, the price carries on within 1 to 3 % by itself, and ASML restated no earnings a share for them.
 SPLITS: dict[str, tuple[tuple[str, float], ...]] = {
@@ -67,7 +67,7 @@ SPLITS: dict[str, tuple[tuple[str, float], ...]] = {
     "MSFT": (("1994-05-07", 2.0), ("1996-12-10", 2.0), ("1998-02-21", 2.0), ("1999-03-27", 2.0), ("2003-02-15", 2.0)),
     "LLY": (("1995-12-21", 2.0), ("1997-10-16", 2.0)),
     "AMZN": (("1998-06-02", 2.0), ("1999-01-05", 3.0), ("1999-09-02", 2.0), ("2022-06-06", 20.0)),
-    "TSM": (("1998-07-15", 1.4816789), ("1999-07-02", 1.23), ("2000-06-16", 1.28), ("2001-06-16", 1.4), ("2002-06-16", 1.1), ("2003-07-16", 1.08), ("2004-06-16", 1.1408668), ("2005-06-16", 1.0499971), ("2006-06-16", 1.0299903), ("2007-06-16", 1.0049991), ("2008-07-16", 1.0050417), ("2009-07-16", 1.0049998)),
+    "TSM": (("1998-07-15", 1.45), ("1999-07-02", 1.23), ("2000-06-16", 1.28), ("2001-06-16", 1.4), ("2002-06-16", 1.1), ("2003-07-16", 1.08), ("2004-06-16", 1.1408668), ("2005-06-16", 1.0499971), ("2006-06-16", 1.0299903), ("2007-06-16", 1.0049991), ("2008-07-16", 1.0050417), ("2009-07-16", 1.0049998)),
     "AVGO": (("2024-07-15", 10.0),),
     "TSLA": (("2020-08-31", 5.0), ("2022-08-25", 3.0)),
     "MU": (("1994-04-15", 2.5), ("1995-05-19", 2.0), ("2000-05-02", 2.0)),
