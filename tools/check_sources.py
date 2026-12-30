@@ -1060,6 +1060,13 @@ def _companies(_config: PlotConfig) -> tuple[pd.Timestamp | None, str]:
     companies_sources.forget_answers()
     last = companies.market_value("AAPL").index[-1]
     found = {code: companies_sources.value_at(code, last)[0] / float(companies.market_value(code).loc[last]) - 1.0 for code in ("AAPL", "GOOG", "META", "BRK", "TSM")}
+    # 14.1: a share's newest earnings and revenue the same way, one company of each way its results are read.
+    for code in ("AAPL", *companies_sources.READERS):
+        stated = companies_sources._stated(code, pd.Timestamp.now().normalize(), companies.per_share(code, companies.EARNINGS).index[-2])
+        for measure in (companies.EARNINGS, companies.REVENUE):
+            held = baked.read_series(companies.COMPANIES_BAKED_SOURCE, companies.share_code(code, measure))
+            again = companies_sources.a_share_over_twelve_months(code, stated, measure)
+            found[f"{code} {measure}"] = float(again.loc[held.index[-1]]) / float(held.iloc[-1]) - 1.0
     return last, "against the files: " + ", ".join(f"{code} {gap:+.2%}" for code, gap in found.items())
 
 
@@ -2693,7 +2700,7 @@ CHECKS: tuple[Check, ...] = (
     # Governments' revenue (batch 58.1): the one source nothing else asks, and what is baked of all.
     Check("oecd_revenue", "OECD Table 12, government revenue of Japan, South Korea, Australia and Mexico (yearly), which the daily job alone asks", IMF_YEARLY, _oecd_revenue),
     Check("oecd_shares", "OECD financial market table, share prices of thirty nations (monthly), which the daily job alone asks", MONTHLY, _oecd_shares),
-    Check("companies", "SEC, five companies' market values at the last quarter baked, worked out afresh, which the daily job alone asks", QUARTERLY, _companies),
+    Check("companies", "SEC, five companies' market values at the last quarter baked, and four's earnings and revenue a share, worked out afresh, which the daily job alone asks", QUARTERLY, _companies),
     Check("revenue_files", "each nation's government revenue as baked (by the quarter or the year)", IMF_YEARLY, _revenue_files),
     # The listed companies' value (25.1), which the daily job alone asks; a quarter's figures about four months after it, a year's some months more.
     Check("listed_oecd", "OECD Table 720, listed shares of eighteen nations (quarterly), which the daily job alone asks", IMF_YEARLY, _listed_oecd),

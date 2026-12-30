@@ -3330,6 +3330,12 @@ def install_synthetic_bake(folder: Path) -> bool:
     if companies is not None:
         baked = importlib.import_module("ratesplot.baked")
         held = {code: companies.market_value(code).loc[:"2026-12-20"].index for code in companies.COMPANY_CODES}  # all read before any is written
+        of_a_share = {}  # 14.1: a share's figures, on their files' own dates
+        for code in companies.COMPANY_CODES if hasattr(companies, "share_code") else ():
+            for measure in (companies.PRICE, companies.EARNINGS, companies.REVENUE):
+                figures = baked.read_series(companies.COMPANIES_BAKED_SOURCE, companies.share_code(code, measure))
+                if figures is not None:
+                    of_a_share[code, measure] = figures.loc[:"2026-12-20"].index
         table = companies._before_listing().copy()
         for place, (code, days) in enumerate(held.items()):
             wave = 1.0 + 0.3 * np.sin(np.arange(len(days)) / 5.0 + place)
@@ -3337,6 +3343,17 @@ def install_synthetic_bake(folder: Path) -> bool:
             baked.write_series(folder / companies.COMPANIES_BAKED_SOURCE / f"{code}.csv", values, f"synthetic {code}, tools/synthetic_sources.py")
             own = table["company"] == code
             table.loc[own, "usd"] = np.round(np.geomspace(values.iloc[0] / 40.0, values.iloc[0] * 0.8, own.sum()), -3)
+        for place, ((code, measure), days) in enumerate(of_a_share.items()):
+            wave = np.sin(np.arange(len(days)) / 4.0 + place)
+            # The earnings fall below zero now and then, as some companies' have.
+            made = np.linspace(0.4, 9.0, len(days)) + 1.5 * wave if measure == companies.EARNINGS else np.geomspace(6.0 + place, 400.0 - 4.0 * place, len(days)) * (1.0 + 0.2 * wave)
+            made *= [companies.split_between(code, day, pd.Timestamp.max) for day in days]  # as filed, before the splits since
+            name = companies.share_code(code, measure)
+            baked.write_series(folder / companies.COMPANIES_BAKED_SOURCE / f"{name}.csv", pd.Series(np.round(made, 4), index=days, name=name), f"synthetic {name}, tools/synthetic_sources.py")
+        if of_a_share:
+            for code in table["company"].unique():
+                own = table["company"] == code
+                table.loc[own, "price"] = np.round(np.geomspace(0.5, 20.0, own.sum()), 4)
         table.to_csv(folder / companies.COMPANIES_BAKED_SOURCE / f"{companies.BEFORE_LISTING}.csv", index=False)
         companies._before_listing.cache_clear()
     try:

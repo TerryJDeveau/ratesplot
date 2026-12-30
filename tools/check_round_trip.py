@@ -191,6 +191,8 @@ VALUES = (
     "--na:ca,us --com:shares", "--na:ca,us --eq:ch --com:shares --base:us", "--na:ca --eq:us --com:rshares --master:cad --reg:3", "--eq:eu --com:rshares --ttm", "--C --eq:ca --fx", "--na:ca,us --eq:ca --com:debt --compare-r",
     # The largest companies (14.0), alone, with the other blocks and their boxes, with a limit of their own, as a master, adjusted; compared.
     "--compan:nvda", "--compan:nvidia,brk,spacex --treat-c", "--na:ca,us --companies:goog,ant --goog:top:5t --ant:bottom:1b", "--na:us --comm:gold --eq:us --compan:msft --treat --treat-c --fx:real", "--na:us --compan:nvda --debt --master:nvda",
+    # 14.1: what a company's chart draws.
+    "--compan:nvda --share-price", "--compan:nvda,meta --no-market-value --earnings --revenue", "--na:ca,us --compan:tsm --share --earn --reve --master:cad --fx:real", "--na:us --compan:brk --no-mark", "--na:us --share --no-mark",
     "--compan:aapl,tsla --com:companies", "--na:ca,us --compan:lly --com:companies --base:ca", "--na:ca --compan:mu,amd --com:rcompanies --master:cad --reg:3", "--compan:jpm,wmt --com:companies --base-total", "--compan:jpm --com:companies --ttm", "--C --compan:asml --fx",
     "--na:ca,us --compan:nvda,tsm --com:fx --treat-c", "--na:ca,us --compan:avgo --com:debt --compare-r",
 )

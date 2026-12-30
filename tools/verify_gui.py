@@ -3572,7 +3572,8 @@ def check_batch262(check: Check) -> None:
             packed = frames["country"].master.pack_slaves()
             return [key for frame in packed for key, own in frames.items() if own is frame]
 
-        every = list(frames)
+        # A company's own block (14.1) stands on a company's tab alone (the group "companies").
+        every = [key for key in frames if key not in frontend.COMPANIES_ONLY_BLOCKS]
         nations_tab = [key for key in every if key not in frontend.COMPARE_ONLY_BLOCKS]  # the base nation's too since 26.3
         check("on a nation's tab every block but the comparison's, in order", shown() == nations_tab, shown())
         box = app.flag_boxes["compare"]
@@ -5825,6 +5826,31 @@ def check_companies(check: Check) -> None:
         limits = [round(value / 1e9) for value in app.figures["nvda"][0].axes[1].get_ylim()]
         check("its limits the axis's own numbers, and written after its symbol", limits == [1, 10000] and {"--companies:nvda,tsla", "--nvda:top:10t", "--nvda:bottom:1b"} <= set(w.command_tokens()), (limits, w.command_tokens()))
         check("the charts the written line's", w.written_draws_the_same(("cdn", "nvda", "tsla")), w.command_tokens())
+        app.payload_vars["nvda:top"].set("")
+        app.payload_vars["nvda:bottom"].set("")
+        # 14.1: what a company's chart draws, in a block its tab alone shows, the same for every company.
+        block = app.block_frames["company-curves"]
+        own = {name: app.flag_boxes[name] for name in ("market-value", "share-price", "earnings-per-share", "revenue-per-share")}
+        check("with a company in front, the block of its curves: four boxes, the market value's ticked, live", block.winfo_ismapped() and [str(box.cget("text")) for box in own.values()] == ["Market value", "Share price", "Earnings per share", "Revenue per share"]
+              and all(enabled(box) and str(box).startswith(str(block)) for box in own.values()) and [app.flag_vars[name].get() for name in own] == [True, False, False, False])
+        for name in ("share-price", "earnings-per-share", "revenue-per-share"):
+            w.tick(name, True)
+        w.settle()
+        check("ticked: a share's three curves in U.S. dollars beside the market value in each currency, on every company's chart", set(lines("nvda")) == {
+            "Nvidia market value in USD", "Nvidia market value in CAD", "Nvidia share price in USD", "Nvidia TTM earnings per share in USD", "Nvidia TTM revenue per share in USD"} and "Tesla share price in USD" in lines("tsla")
+              and title("nvda") == "Nvidia Market Value in USD & CAD, Share Price, Revenue & Earnings per Share in USD", (list(lines("nvda")), title("nvda")))
+        check("... written, and the written line's charts the same", {"--share-price", "--earnings-per-share", "--revenue-per-share"} <= set(w.command_tokens()) and w.written_draws_the_same(("cdn", "nvda", "tsla")), w.command_tokens())
+        w.tick("market-value", False)
+        w.settle()
+        check("the market value unticked: a share's alone", set(lines("nvda")) == {"Nvidia share price in USD", "Nvidia TTM earnings per share in USD", "Nvidia TTM revenue per share in USD"} and "--no-market-value" in w.command_tokens(), (list(lines("nvda")), w.command_tokens()))
+        w.tick("market-value", True)
+        for name in ("share-price", "earnings-per-share", "revenue-per-share"):
+            w.tick(name, False)
+        app.notebook.select(app.tabs["cdn"])
+        w.settle()
+        check("a nation's tab in front: no such block", not block.winfo_ismapped())
+        app.notebook.select(app.tabs["nvda"])
+        w.settle()
         treat = app.flag_boxes["treat-companies-as-currency"]
         before = enabled(treat), enabled(app.flag_boxes["treat-as-currency"])
         w.tick("treat-companies-as-currency", True)

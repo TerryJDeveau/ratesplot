@@ -810,6 +810,9 @@ CASES: list[list[str]] = [
     ["--compan:xx"], ["--compan:gold"], ["--compan:"], ["--companies"], ["--no-compan:nvda"], ["--nvda"], ["--ant"], ["--compa:nvda"], ["--comm:nvda"], ["--eq:nvda"], ["--company-nvda"],
     ["--compan:nvda", "--nvda:top:10t", "--nvda:bottom:100b"], ["--compan:nvda", "--nvidia:top:5"], ["--compan:nvda", "--nvda:max:5"], ["--compan:nvda", "--nvda:top:USD5t"], ["--compan:nvda", "--nvda:top:1t", "--nvda:bottom:2t"],
     ["--na:us", "--compan:nvda", "--master:nvda"], ["--na:us", "--master:NVDA"], ["--na:ca,us", "--com:fx", "--base:nvda"], ["--compan:aapl", "--fx:real", "--reg:2"], ["--compan:nvda,aapl", "--treat-companies"], ["--compan:nvda,aapl", "--no-treat-companies"],
+    # 14.1: what a company's chart draws, each by its shortest and one letter less; with none.
+    ["--compan:nvda", "--share-price"], ["--compan:nvda", "--shar", "--earn", "--reve"], ["--compan:nvda", "--earnings-per-share", "--no-market-value"], ["--compan:nvda", "--no-mark"], ["--compan:nvda", "--revenue"], ["--no-share-price"],
+    ["--sha"], ["--ear"], ["--rev"], ["--mar"], ["--share-price:5"], ["--compan:nvda", "--nvda:share-price"],
     ["--compan:nvda,aapl", "--com:companies"], ["--compan:nvda,aapl", "--com:rcompanies"], ["--compan:nvda,aapl", "--com:com"], ["--compan:nvda,aapl", "--com:companies", "--base-total"], ["--na:ca,us", "--compan:nvda", "--com:companies", "--base:ca"], ["--compan:nvda", "--com:companies", "--ttm"],
 ]
 

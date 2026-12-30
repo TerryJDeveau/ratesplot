@@ -1902,6 +1902,25 @@ def check_companies(check: Check) -> None:
           (curves("nvda"), curves("tsla")))
     greyed = {name: at.text_input(key=f"value:nvda:{name}").disabled for name in ("max", "min", "top", "bottom")}
     check("its limits: Top and Bottom live, Max and Min greyed", greyed == {"max": True, "min": True, "top": False, "bottom": False}, greyed)
+    # 14.1: what a company's chart draws, in a block its tab alone shows.
+    of_a_share = ("share-price", "earnings-per-share", "revenue-per-share")
+    shown = lambda: [box.label for box in at.sidebar.checkbox if (box.key or "") in {f"flag:{name}" for name in ("market-value", *of_a_share)}]
+    check("a nation in front: no block of a company's curves", shown() == [] and "Companies' curves" not in [head.value for head in at.sidebar.subheader], shown())
+    at.session_state["tab"] = "Nvidia"
+    at.run()
+    check("a company in front: its four boxes, the market value's ticked", shown() == ["Market value", "Share price", "Earnings per share", "Revenue per share"] and at.checkbox(key="flag:market-value").value and not any(at.checkbox(key=f"flag:{name}").value for name in of_a_share), shown())
+    for name in of_a_share:
+        at.checkbox(key=f"flag:{name}").check()
+    at.run()
+    check("ticked: a share's three curves in U.S. dollars, in the address", set(curves("nvda")) == {"Nvidia market value in USD", "Nvidia market value in CAD", "Nvidia share price in USD", "Nvidia TTM revenue per share in USD", "Nvidia TTM earnings per share in USD"}
+          and {"--share-price", "--earnings-per-share", "--revenue-per-share"} <= set(address(at).split()), (curves("nvda"), address(at)))
+    at.checkbox(key="flag:market-value").uncheck()
+    at.run()
+    check("the market value unticked: a share's alone", len(curves("nvda")) == 3 and "--no-market-value" in address(at).split(), (curves("nvda"), address(at)))
+    at.checkbox(key="flag:market-value").check()
+    for name in of_a_share:
+        at.checkbox(key=f"flag:{name}").uncheck()
+    at.run()
     at.text_input(key="value:nvda:top").set_value("10t")
     at.checkbox(key="flag:treat-companies-as-currency").check()
     at.run()

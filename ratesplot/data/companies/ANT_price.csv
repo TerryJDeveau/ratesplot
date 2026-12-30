@@ -1,0 +1,7 @@
+# Anthropic's price of a share, U.S. dollars, at each quarter's end (and on the day it was listed, where that is the first), in the shares of that day:
+# no later split is worked in (companies.SPLITS). From what money managers report to the U.S. Securities and Exchange Commission
+# (form 13F), its value over the number of shares, where two agree (ratesplot.companies_sources).
+# Written by tools/bake_archives.py --only companies (ratesplot.bake), read by ratesplot.companies;
+# not edited by hand.
+date,value
+2026-11-19,83.0

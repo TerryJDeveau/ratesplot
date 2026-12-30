@@ -79,8 +79,11 @@ commodities       every commodity's price: those four from metals, the EIA's spo
 metal_quotes      their prices of the moment (CNBC, then gold-api.com)
 private_data      what may be drawn for its user alone, in the window: the password, four U.S. indexes (57.1)
 companies         the largest companies' market values by the quarter, worked out from filings with the SEC, and what
-                  each was worth before its listing, estimated (14.0)
-companies_sources how: a share's price from money managers' reports times the shares outstanding; asked by the bake alone
+                  each was worth before its listing, estimated (14.0); a share's price, earnings and revenue, in the
+                  shares of today (14.1)
+companies_sources how: a share's price from money managers' reports times the shares outstanding; twelve months put
+                  together from the companies' own reports; asked by the bake alone
+companies_releases TSMC's and ASML's quarters, from their releases, which the SEC's tables lack (14.1)
 gui_private       its password's boxes in the window's Settings
 equities          the nations' share-price indexes, the OECD's by the month (batch 57), what is
                   left out of them, and each in another currency
@@ -222,4 +225,4 @@ window is opened, so --no-gui and the web page never load tkinter.
 # build, in a commit of its own made before the push (the daily data job's commits leave it). It counts from 0 at
 # the first work on batch 11: its four pushes of 2026-10-27 made 6.4. Shown with the commit the program was
 # started from (version.version_text).
-__version__ = "14.0"
+__version__ = "14.1"

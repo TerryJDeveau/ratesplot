@@ -1363,6 +1363,17 @@ CASES: dict[str, list[str]] = {
     "companies_debt_in": ["--na:us", "--compan:nvda", "--debt", "--gdp", "--master:NVDA", "-l", "-s:2010"],
     "companies_real_reg": ["--na:ca,us", "--compan:wmt", "--fx:real", "--reg", "-l", "-s:1999"],
     "companies_ttm": ["--na:ca", "--compan:meta", "--ttm", "-l", "-s:2010"],
+    # 14.1: a share's price, earnings and revenue: all four curves; from before a listing, steps, in a master's currency adjusted with segments; a loss
+    # alone on the right axis; changes, a fiscal year of 52 weeks among them; in euro reports; nothing yet to draw; no curve; what a company as the master leaves out.
+    "company_share": ["--compan:nvda,mu,brk", "--share", "--earn", "--reve", "-l", "-s:1999"],
+    "company_share_cad": ["--na:ca,us", "--compan:meta,tsla", "--no-daily", "--share", "--earn", "-l", "-s:2007"],
+    "company_share_real": ["--na:ca", "--compan:wmt,lly", "--no-mark", "--share", "--reve", "--master:cad", "--fx:real", "--reg", "-l", "-s:1999"],
+    "company_earnings": ["--compan:amd,amzn,avgo", "--no-mark", "--earn", "--reg", "-l", "-s:1999"],
+    "company_share_ttm": ["--compan:aapl,jpm", "--share", "--earn", "--reve", "--ttm", "-l", "-s:2005"],
+    "company_share_abroad": ["--compan:tsm,asml", "--no-mark", "--share", "--earn", "--reve", "-l", "-s:1999"],
+    "company_share_new": ["--compan:spcx,ant", "--share", "--earn", "--reve", "-l", "-s:2015", "--e:2026-12-20"],
+    "company_none": ["--compan:goog", "--no-mark", "-s:2010"],
+    "company_share_gold": ["--na:us", "--compan:msft,nvda", "--share", "--master:nvda", "-l", "-s:2005"],
     "companies_limits": ["--no-label", "--compan:nvda", "--nvda:top:10t", "--nvda:bottom:1t", "-s:2020"],
     "shares_company": ["--na:us", "--eq:us", "--compan:aapl", "--treat-c", "-l", "-s:2000"],
     "cmp_companies": ["--compan:nvda,aapl,goog,msft,amzn,tsla", "--com:companies", "-l", "-s:1999"],

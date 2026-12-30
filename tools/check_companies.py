@@ -30,9 +30,10 @@ matplotlib.use("Agg")
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from ratesplot import commodities, companies, companies_sources as sources, compare, equities, export, fx, hover, options, plotting, real_fx, redraw  # noqa: E402
+from ratesplot import commodities, companies, companies_releases as releases, companies_sources as sources, compare, equities, export, frontend, fx, hover, options, plotting, real_fx, redraw  # noqa: E402
+from ratesplot.axes import format_a_share  # noqa: E402
 from ratesplot.cli import sort_tokens  # noqa: E402
-from ratesplot.config import COMMODITY_CODES, COMPANIES, COMPANY_CODES, COMPANY_COLOURS, COMPANY_NAMES, EQUITIES, FX_COLOURS, NATIONS, MasterConversion, PlotConfig, company_price  # noqa: E402
+from ratesplot.config import COMMODITY_CODES, COMPANIES, COMPANY_CODES, COMPANY_COLOURS, COMPANY_NAMES, COMPANY_SHARE_CURVES, EQUITIES, FX_COLOURS, NATIONS, MasterConversion, PlotConfig, company_price  # noqa: E402
 
 RESULTS: list[bool] = []
 DAY = pd.Timestamp
@@ -207,7 +208,7 @@ def check_reader() -> None:
     with answered(the_sec({}, yearly)):
         then, after = (sources.shares_at("TSM", DAY(day), DAY("2026-12-01")).shares for day in ("2026-03-31", "2026-06-30"))
     check("a foreign company's yearly count: the newest filed by then, five of its own shares to one in New York", (then, after) == (5.0e9, 6.0e9), (then, after))
-    with mock.patch.dict(sources.SPLITS, {"NVDA": (("2026-04-10", 10.0),)}):
+    with mock.patch.dict(companies.SPLITS, {"NVDA": (("2026-04-10", 10.0),)}):
         undone = sources.shares_on("NVDA", sources.Count(DAY("2026-05-20"), DAY("2026-05-20"), 1.0e10), QUARTER)
         worked_in = sources.shares_on("NVDA", sources.Count(DAY("2026-02-18"), DAY("2026-02-18"), 1.0e9), DAY("2026-06-30"))
     check("a split between the count and the quarter's end is undone, or worked in", (undone, worked_in) == (1.0e9, 1.0e10), (undone, worked_in))
@@ -218,7 +219,7 @@ def check_job() -> None:
     baked = pd.Series([1.6e11, 1.65e11], index=pd.DatetimeIndex([DAY("2025-09-30"), BEFORE]))
 
     def carried(filed, counts=COUNTS, today="2026-06-20", was=baked, splits=None):
-        with answered(the_sec(filed, counts)) as get, mock.patch.dict(sources.SPLITS, {"NVDA": splits or ()}):
+        with answered(the_sec(filed, counts)) as get, mock.patch.dict(companies.SPLITS, {"NVDA": splits or ()}):
             try:
                 result, _said = silently(lambda: sources.carried_on("NVDA", was, DAY(today)))
             except ValueError as failure:
@@ -286,7 +287,7 @@ def check_job() -> None:
     due_from = {day: [f"{quarter:%Y-%m-%d}" for quarter in sources.quarters_due(DAY("2026-09-30"), DAY(day))] for day in ("2027-02-10", "2027-02-11", "2027-05-13")}
     check("a quarter is due 42 days after its end", list(due_from.values()) == [[], ["2026-12-31"], ["2026-12-31", "2027-03-31"]], due_from)
     check("a listing's own day is followed by its first quarter's end", sources.quarters_due(DAY("2026-11-19"), DAY("2027-02-20")) == [DAY("2026-12-31")])
-    check("a filer for every company, and no other", tuple(sources.FILERS) == COMPANY_CODES and set(sources.SPLITS) | set(sources.MOVES_SEEN) <= set(COMPANY_CODES))
+    check("a filer for every company, and no other", tuple(sources.FILERS) == COMPANY_CODES and set(companies.SPLITS) | set(sources.MOVES_SEEN) <= set(COMPANY_CODES))
 
 
 # What companies state of themselves (``EntityPublicFloat``, or the report's cover before 2009): the shares outsiders hold, U.S. dollars.
@@ -579,7 +580,7 @@ def check_rules() -> None:
     check("with the nations, commodities and share indexes named", [nation.key for nation in config("--na:ca --comm:gold --eq:de --compan:meta").nations_drawn] == ["cdn", "xau", "eqde", "meta"])
     refused = {
         "--companies:xx": "xx is not one of the companies it draws (nvda, aapl", "--companies:gold": "gold is not one of the companies", "--companies:": "empty --companies list", "--companies": "needs a value", "--nvda": "--companies:nvda",
-        "--nvda:max:5": "draws its market value alone", "--nvda:top:USD5t": "a number as its axis writes it", "--nvda:top:50%": "a number as its axis writes it", "--nvda:top:1t --nvda:bottom:2t": "bottom must be less than top",
+        "--nvda:max:5": "draws its market value and figures of a share, no yields", "--nvda:top:USD5t": "a number as its axis writes it", "--nvda:top:50%": "a number as its axis writes it", "--nvda:top:1t --nvda:bottom:2t": "bottom must be less than top",
         "--comm:nvda": "not one of the commodities", "--eq:nvda": "is not the code of a nation", "--na:ca,us --com:fx --base:nvda": "--master:NVDA quotes", "--master:QQQ": "or a company: NVDA, AAPL",
     }
     said = {line: raised(lambda line=line: config(line)) for line in refused}
@@ -602,8 +603,18 @@ def check_rules() -> None:
     short = {word: raised(lambda word=word: config(f"--compan:nvda,aapl {word}")) for word in ("--treat-c", "--treat-companies", "--no-treat-companies", "--treat", "--tre")}
     check("its spellings, at least --treat-c; --treat is the commodities'", not any(short.values()) and config("--compan:nvda --treat-c").companies_as_currencies and not config("--compan:nvda --treat").companies_as_currencies and config("--comm:gold --treat").commodities_as_currencies, short)
     check("no price of the moment, so nothing for a refresh to bring", config("--compan:nvda").quoted_columns("nvda") == () and config("--compan:nvda").refresh_brings_nothing is not None)
-    titles = [plotting.company_title("Nvidia", *each) for each in ((("USD",),), (("USD", "CAD", "XAU", "AAPL"),), (("USD",), DAY("2026-11-01")), ((),))]
-    check("the titles", titles == ["Nvidia Market Value in USD", "Nvidia Market Value in USD, CAD, Gold & Apple", "Inflation Adjusted Nvidia Market Value in USD at 2026-11 Prices", "Nvidia: no market value in the window"], titles)
+    def drawn(currencies: tuple[str, ...], title: str = "Market Value", month: pd.Timestamp | None = None) -> list[SimpleNamespace]:
+        return [SimpleNamespace(currency=currency, title=title, price_base=month) for currency in currencies]
+
+    in_usd = {title: drawn(("USD",), title) for title in ("Share Price", "Revenue per Share", "Earnings per Share")}
+    titles = [plotting.company_title("Nvidia", each, PlotConfig()) for each in (
+        drawn(("USD",)), drawn(("USD", "CAD", "XAU", "AAPL")), drawn(("USD",), month=DAY("2026-11-01")), [], [*drawn(("USD",)), *sum(in_usd.values(), [])], [*drawn(("USD", "CAD")), *in_usd["Share Price"]],
+        in_usd["Revenue per Share"] + in_usd["Earnings per Share"], in_usd["Earnings per Share"])]
+    check("the titles", titles == [
+        "Nvidia Market Value in USD", "Nvidia Market Value in USD, CAD, Gold & Apple", "Inflation Adjusted Nvidia Market Value in USD at 2026-11 Prices", "Nvidia: no market value in the window",
+        "Nvidia Market Value, Share Price, Revenue & Earnings per Share in USD", "Nvidia Market Value in USD & CAD, Share Price in USD", "Nvidia Revenue & Earnings per Share in USD", "Nvidia Earnings per Share in USD"], titles)
+    empty = [plotting.company_title("Nvidia", [], PlotConfig(**choices)) for choices in ({"company_value": False}, {"company_value": False, "company_price": True}, {"company_earnings": True})]
+    check("... with nothing to draw", empty == ["Nvidia: no curve chosen", "Nvidia: no figure of a share in the window", "Nvidia: no market value or figure of a share in the window"], empty)
     basis = {line: redraw.basis(config(line), "nvda") for line in ("--na:ca,us --compan:nvda", "--na:ca,us --compan:nvda --com:debt", "--na:ca,us --compan:nvda --us:top:20t", "--na:ca,us --compan:nvda --nvda:top:9t", "--na:ca,us,jp --compan:nvda")}
     same, compared, elsewhere, limited, more = basis.values()
     check("drawn again for its own limit and another currency, not for the comparison's or another nation's choice", same == compared == elsewhere and limited != same and more != same)
@@ -647,6 +658,346 @@ def check_comparison() -> None:
     check("a master acts on it but beside a base and on shares of the total", [bool(value) for value in acts.values()] == [True, False, False, False], acts)
 
 
+# ---------------------------------------------------------------------------
+# A share's price, earnings and revenue (14.1)
+# ---------------------------------------------------------------------------
+
+
+def spans(*rows: tuple[str, str, float, str]) -> dict[tuple[pd.Timestamp, pd.Timestamp], tuple[float, pd.Timestamp]]:
+    """What reports state: (the first day, the last, the figure, the day filed), as ``companies_sources._spans`` gives them."""
+    return {(DAY(first) - pd.Timedelta(days=1), DAY(last)): (figure, DAY(filed)) for first, last, figure, filed in rows}
+
+
+def concept(rows: list[tuple[str, str, float, str]], unit: str = "USD") -> SimpleNamespace:
+    """The SEC's answer for a fact with the figures ``rows``, as ``spans`` takes them."""
+    return _json({"units": {unit: [{"start": first, "end": last, "val": figure, "filed": filed} for first, last, figure, filed in rows]}})
+
+
+# A company whose year is the calendar's: 2024, 2025 to September, 2025 whole, 2026 to March and to June; four shares for one on 2026-05-01.
+EARNED = spans(("2024-01-01", "2024-12-31", 4.0, "2025-02-01"), ("2025-01-01", "2025-03-31", 1.0, "2025-04-20"), ("2025-01-01", "2025-06-30", 2.4, "2025-07-20"), ("2025-01-01", "2025-12-31", 6.0, "2026-02-01"),
+               ("2026-01-01", "2026-03-31", 2.0, "2026-04-20"), ("2026-01-01", "2026-06-30", 1.2, "2026-07-20"))
+
+
+def check_share_reader() -> None:
+    print("-- twelve months of a company's results")
+    plain = sources.over_twelve_months({span: figure for span, (figure, _filed) in EARNED.items()})
+    wanted = {"2024-12-31": 4.0, "2025-12-31": 6.0, "2026-03-31": 7.0, "2026-06-30": 4.8}
+    check("a year's own figure; else the year, plus this year to date, less last year's", {f"{day:%Y-%m-%d}": round(value, 9) for day, value in plain.items()} == wanted, plain.to_dict())
+    quarters = {(DAY(first), DAY(last)): figure for first, last, figure in (("2024-12-31", "2025-03-31", 1.0), ("2025-03-31", "2025-06-30", 2.0), ("2025-06-30", "2025-09-30", 3.0), ("2025-09-30", "2025-12-31", 4.0), ("2025-12-31", "2026-03-31", 5.0))}
+    check("four quarters where nothing else is stated, and none short of a year", {f"{day:%Y-%m-%d}": value for day, value in sources.over_twelve_months(quarters).items()} == {"2025-12-31": 10.0, "2026-03-31": 14.0}, sources.over_twelve_months(quarters).to_dict())
+    del quarters[DAY("2025-03-31"), DAY("2025-06-30")]
+    check("a quarter that nothing gives: no twelve months over it", sources.over_twelve_months(quarters).empty)
+    weeks = {(DAY("2024-09-28"), DAY("2025-09-27")): 8.0, (DAY("2025-09-27"), DAY("2025-12-27")): 3.0, (DAY("2024-09-30"), DAY("2024-12-28")): 2.0}
+    check("a year of 52 weeks, one of its ends given two days off", sources.over_twelve_months(weeks).to_dict() == {DAY("2025-09-27"): 8.0, DAY("2025-12-27"): 9.0}, sources.over_twelve_months(weeks).to_dict())
+    check("nothing stated: nothing", sources.over_twelve_months({}).empty)
+    shares = spans(*[(f"{start + pd.Timedelta(days=1):%Y-%m-%d}", f"{end:%Y-%m-%d}", 100.0 if filed < DAY("2026-05-01") else 400.0, f"{filed:%Y-%m-%d}") for (start, end), (_figure, filed) in EARNED.items()])
+    revenue = {span: (figure * 1000.0 * (1 if filed < DAY("2026-05-01") else 4), filed) for span, (figure, filed) in EARNED.items()}
+    stated = sources.Stated(EARNED, revenue, shares)
+    with mock.patch.dict(companies.SPLITS, {"NVDA": (("2026-05-01", 4.0),)}):
+        earned, taken = (sources.a_share_over_twelve_months("NVDA", stated, measure) for measure in (companies.EARNINGS, companies.REVENUE))
+        with mock.patch.object(companies, "read_series", return_value=earned):
+            today = companies.per_share("NVDA", companies.EARNINGS)
+        check("figures filed before a split and after it, each in the shares of its date", earned.round(6).to_dict() == {DAY("2024-12-31"): 4.0, DAY("2025-12-31"): 6.0, DAY("2026-03-31"): 7.0, DAY("2026-06-30"): round((6.0 - 2.4) / 4 + 1.2, 6)}, earned.to_dict())
+        check("... and drawn in today's", today.round(6).to_dict() == {DAY("2024-12-31"): 1.0, DAY("2025-12-31"): 1.5, DAY("2026-03-31"): 1.75, DAY("2026-06-30"): 2.1}, today.to_dict())
+        check("revenue over the average diluted shares of the same months", ((taken / earned - 10.0).abs() < 1e-6).all(), (taken / earned).to_dict())
+        check("no doubt of it", sources.doubted_average("NVDA", stated, DAY("1999-01-22")) == "")
+    with mock.patch.dict(companies.SPLITS, {"NVDA": (("2026-07-10", 4.0),)}):  # between a quarter's end and its report, which is in the new shares
+        late = sources.a_share_over_twelve_months("NVDA", stated, companies.EARNINGS)
+    check("a split after a quarter's end and before its report: the report is in the new shares, the figure in those of its date", late.round(6).iloc[-1] == round(6.0 - 2.4 + 1.2 * 4, 6) and late.round(6).iloc[-2] == 7.0, late.to_dict())
+    doubt = sources.doubted_average("NVDA", stated, DAY("1999-01-22"))
+    check("the split not typed: refused, since the average shares are four times the year before's", "4.00 times those of a year before" in doubt and "a split not in the program" in doubt, doubt)
+    check("... but not in the two years after a listing, when preferred shares have become common ones", sources.doubted_average("NVDA", stated, DAY("2025-11-19")) == sources.doubted_average("NVDA", stated, DAY("2024-07-15")) == "")
+    with mock.patch.dict(sources.MOVES_SEEN, {"NVDA": ("2025-09-30",)}):
+        check("... nor in the year after a move named as true", sources.doubted_average("NVDA", stated, DAY("1999-01-22")) == "")
+    with mock.patch.dict(sources.MOVES_SEEN, {"NVDA": ("2025-03-31",)}):
+        check("... though in the year after that", "4.00 times" in sources.doubted_average("NVDA", stated, DAY("1999-01-22")))
+    with mock.patch.object(sources, "listed_on", return_value=DAY("2025-08-15")), mock.patch.object(sources, "shares_there_were", return_value=pd.Series([500.0, 800.0], index=[DAY("2025-09-30"), DAY("2026-06-30")])), mock.patch.dict(companies.SPLITS, {"NVDA": ()}):
+        young = sources.Stated(EARNED, {span: (1000.0, filed) for span, (_figure, filed) in EARNED.items()}, {span: (100.0, filed) for span, (_figure, filed) in EARNED.items()})
+        whole = sources.a_share_over_twelve_months("NVDA", young, companies.EARNINGS).round(6).to_dict()
+        with mock.patch.object(sources, "listed_on", return_value=DAY("2025-04-10")):
+            second = sources.a_share_over_twelve_months("NVDA", sources.Stated(EARNED, young.revenue, {span: (10.0 if span[1] < DAY("2025-07-01") else 100.0, filed) for span, (_figure, filed) in EARNED.items()}), companies.EARNINGS)
+        # 600 in 2025 and 120 to June, less 24 in the June before, over 100 x 365 + 100 x 181 - 10 x 181 days' shares; a sum of the figures a share is 4.8.
+        check("... and in the year after, the income over the average shares: no figure a share from before the listing is taken off", abs(second.iloc[-1] - 696.0 / ((365 * 100 + 181 * 100 - 181 * 10) / 365)) < 1e-4, second.to_dict())
+        check("twelve months that began before the listing: over all the shares there are, not the common ones' average", whole == {DAY("2024-12-31"): 4.0, DAY("2025-12-31"): 1.2, DAY("2026-03-31"): round(700 / 800, 6), DAY("2026-06-30"): 0.6}, whole)
+
+    asked: list[str] = []
+    rows = [(f"{start + pd.Timedelta(days=1):%Y-%m-%d}", f"{end:%Y-%m-%d}", figure, f"{filed:%Y-%m-%d}") for (start, end), (figure, filed) in EARNED.items()]
+    later = [*rows, ("2025-01-01", "2025-12-31", 9.9, "2026-07-20"), ("2025-12-01", "2025-12-31", 5.0, "2026-02-01")]
+
+    def get(url: str) -> SimpleNamespace:
+        asked.append(url)
+        if missing in url:
+            raise _not_there()
+        return concept(later if "EarningsPerShare" in url else [(first, last, 100.0, filed) for first, last, _figure, filed in rows])
+
+    missing = "nothing"
+    held = pd.Series([6.0], index=[DAY("2025-12-31")])
+    listed = DAY("1999-01-22")
+    with answered(get), mock.patch.dict(companies.SPLITS, {"NVDA": ()}):
+        early = sources.results_carried_on("NVDA", companies.EARNINGS, held, DAY("2026-04-15"), listed)
+        check("nothing asked before a quarter's results may be out", early.equals(held) and not asked, asked)
+        found = sources.results_carried_on("NVDA", companies.EARNINGS, held, DAY("2026-08-01"), listed)
+        check("each quarter filed since is added, as first filed, what is baked kept", found.round(6).to_dict() == {DAY("2025-12-31"): 6.0, DAY("2026-03-31"): 7.0, DAY("2026-06-30"): 4.8}, found.to_dict())
+        check("... from five answers, two of them of its revenue's names", len(asked) == 5 and all("companyconcept/CIK0001045810/us-gaap/" in url for url in asked), asked)
+        newest = found.iloc[-1:]
+        waits, said = silently(lambda: sources.results_carried_on("NVDA", companies.EARNINGS, newest, DAY("2026-10-25"), listed))
+        check("not filed yet: said, and what is baked kept", waits.equals(newest) and "not filed yet" in said, said)
+        late = raised(lambda: sources.results_carried_on("NVDA", companies.EARNINGS, newest, DAY("2027-01-10"), listed))
+        check("overdue: a fault", "no results of NVDA's since 2026-06-30" in late, late)
+        # A quarter that no report gives (Lilly's of 2013-03, whose report named its earnings otherwise), the next one there.
+        full = list(rows)
+        rows[:] = later[:] = [each for each in rows if each[1] != "2026-03-31"]
+        sources.forget_answers()
+        hole = raised(lambda: sources.results_carried_on("NVDA", companies.EARNINGS, held, DAY("2026-08-01"), listed))
+        check("a quarter missing before the next: a fault, not a hole left in the file", "no twelve months between 2025-12-31 and 2026-06-30" in hole, hole)
+        rows[:], later[:] = full, full
+        sources.forget_answers()
+        # Meta's report of 2012-10-24: the earnings' signs reversed in the SEC's tables.
+        losing = lambda url: concept([(start, end, -100.0 if "NetIncomeLoss" in url and end == "2026-06-30" else 100.0 if "EarningsPerShare" not in url else figure, day) for start, end, figure, day in full])
+        with answered(losing):
+            reversed_sign = raised(lambda: sources.results_carried_on("NVDA", companies.EARNINGS, held, DAY("2026-08-01"), listed))
+        check("earnings a share of the other sign than the net income: refused", "of the other sign than its net income to 2026-06-30" in reversed_sign, reversed_sign)
+        # Alphabet's revenue, renamed in 2025-07: its last year stands under the old name.
+        renamed = lambda url: concept([each for each in full if ("Revenues" in url) == (each[3] >= "2026-07-01")] if "Revenue" in url else [(start, end, 100.0, day) for start, end, _figure, day in full])
+        with answered(renamed):
+            both = sources.results_carried_on("NVDA", companies.REVENUE, held, DAY("2026-08-01"), listed)
+            under = sources._first_filed(1, ("Revenues", "RevenueFromContractWithCustomerExcludingAssessedTax"))
+        check("revenue that changed its name: its last year taken from the old one, each figure as first filed", len(both) == 3 and len(under) == len(full), both.to_dict())
+        quadrupled = lambda url: concept(later if "EarningsPerShare" in url else [(start, end, 100.0 if day < "2026-05-01" else 400.0, day) for start, end, _figure, day in rows])
+        with answered(quadrupled):
+            unsaid = raised(lambda: sources.results_carried_on("NVDA", companies.EARNINGS, held, DAY("2026-08-01"), listed))
+        check("shares that quadruple with no split typed: the job refuses the quarter", "a split not in the program" in unsaid, unsaid)
+        early = [raised(lambda day=day: sources.results_carried_on("ANT", companies.EARNINGS, None, DAY(day), DAY("2026-07-02"))) for day in ("2027-04-20", "2027-10-20")]
+        check("a company just listed is waited for to its first yearly report", early[0] == "" and "no results of ANT's since 2026-07-02" in early[1], early)
+        first = [sources.first_results("ANT", companies.EARNINGS, DAY(day), DAY("2025-12-20")) for day in ("2026-02-01", "2026-04-25")]
+        check("a company with none: its first twelve months after its listing, once they may be out", first == [False, True], first)
+        begun = sources.results_carried_on("ANT", companies.EARNINGS, None, DAY("2026-08-01"), DAY("2025-12-20"))
+        check("... those that end after it alone", begun.index[0] == DAY("2025-12-31") and len(begun) == 3, begun.to_dict())
+    missing = "companyconcept"
+    with answered(get):
+        none = silently(lambda: sources.first_results("ANT", companies.EARNINGS, DAY("2026-04-25"), DAY("2025-12-20")))[0]
+        check("no table of its reports yet: none, and no fault", none is False)
+    prices = pd.Series([180.0], index=[DAY("2025-12-31")])
+    with answered(the_sec(managers(190.0, 190.0, 190.05, 0))):
+        carried = sources.prices_carried_on("NVDA", prices, pd.Series([1.0, 2.0], index=[DAY("2025-12-31"), DAY("2026-03-31")]))
+    check("a share's price goes with the value it is in, no quarter without one", carried.to_dict() == {DAY("2025-12-31"): 180.0, DAY("2026-03-31"): 190.0} and sources.prices_carried_on("NVDA", prices, prices).equals(prices), carried.to_dict())
+
+
+def statement(lengths: tuple[int, ...], ends: tuple[str, ...], earned: tuple[str, ...], revenue: tuple[str, ...], shares: tuple[str, ...], title: str = "Consolidated Statements of Earnings - USD ($) $ in Millions") -> str:
+    """Berkshire Hathaway's statement of earnings as the SEC lays it out, with class B's rows and a division's revenue after class A's."""
+    def row(*cells: str) -> str:
+        return "<tr>" + "".join(f'<td class="nump">{cell}</td>' for cell in cells) + "</tr>"
+
+    blank = ("",) * len(ends)
+    return "<table>" + "<tr>" + f'<th class="tl" colspan="2" rowspan="2"><div>{title}</div></th>' + "".join(f"<th>{length} Months Ended</th>" for length in lengths) + "</tr>" + "<tr>" + "".join(f"<th><div>{end}</div></th>" for end in ends) + "</tr>" + (
+        row("Total revenues", "", *revenue) + row("Equivalent Class A [Member]", "", *blank) + row("Net earnings per average equivalent", "", *earned) + row("Average equivalent shares outstanding", "", *shares)
+        + row("Equivalent Class B [Member]", "", *blank) + row("Net earnings per average equivalent", "[1]", *("$ 9.99",) * len(ends)) + row("Average equivalent shares outstanding", "", *("9",) * len(ends))
+        + row("Insurance and Other [Member]", "", *blank) + row("Total revenues", "", *("1",) * len(ends))) + "</table>"
+
+
+def check_by_class() -> None:
+    print("-- a company that states its results by class of share")
+    pages = {
+        "2026-02-20": statement((12,), ("Dec. 31, 2025", "Dec. 31, 2024"), ("$ 46,500", "$ 61,500"), ("371,000", "370,000"), ("1,440,000", "1,441,000")),
+        "2025-05-02": statement((3,), ("Mar. 31, 2025", "Mar. 31, 2024"), ("$ 3,000", "$ 8,000"), ("90,000", "89,000"), ("1,440,000", "1,441,000")),
+        "2026-05-04": statement((3,), ("Mar. 31, 2026", "Mar. 31, 2025"), ("$ (1,500)", "$ 3,200"), ("94,000", "90,500"), ("1,438,000", "1,440,000")),
+        "2026-08-08": statement((3, 6), ("Jun. 30, 2026", "Jun. 30, 2025", "Jun. 30, 2026", "Jun. 30, 2025"), ("$ 6,000", "$ 9,000", "$ 4,500", "$ 12,000"), ("95,000", "92,000", "189,000", "182,000"), ("1,430,000",) * 4),
+    }
+    found = sources.parse_earnings_by_class(pages["2026-08-08"], 1500.0)
+    half = found[DAY("2025-12-31"), DAY("2026-06-30")]
+    check("each column by its months, class A's as class B's, the whole revenue and no division's", len(found) == 4 and half == (3.0, 189e9, 1430000 * 1500.0) and found[DAY("2026-03-31"), DAY("2026-06-30")][0] == 4.0, found)
+    check("a loss in brackets", sources.parse_earnings_by_class(pages["2026-05-04"], 1500.0)[DAY("2025-12-31"), DAY("2026-03-31")][0] == -1.0)
+    wrong = {"another page": statement((3,), ("Mar. 31, 2026",), ("$ 1",), ("2",), ("3",), title="Consolidated Balance Sheets - USD ($) $ in Millions"), "a row gone": pages["2026-05-04"].replace("Total revenues", "Revenues")}
+    refused = {name: raised(lambda page=page: sources.parse_earnings_by_class(page, 1500.0)) for name, page in wrong.items()}
+    check("laid out otherwise: refused in words", "no statement of earnings" in refused["another page"] and "no revenue" in refused["a row gone"], refused)
+
+    def get(url: str) -> SimpleNamespace:
+        if "submissions" in url:
+            return _json({"filings": {"recent": {"reportDate": list(pages), "form": ["10-K" if day == "2026-02-20" else "10-Q" for day in pages], "accessionNumber": list(pages), "filingDate": list(pages)}, "files": []}})
+        return SimpleNamespace(text=next(page for day, page in pages.items() if day.replace("-", "") in url and url.endswith("R4.htm")))
+
+    with answered(get):
+        carried = {measure: sources.results_carried_on("BRK", measure, pd.Series([31.0], index=[DAY("2025-12-31")]), DAY("2026-08-20"), DAY("1999-03-31")).round(4).to_dict() for measure in (companies.EARNINGS, companies.REVENUE)}
+    check("twelve months from its reports, each figure as first filed", carried[companies.EARNINGS] == {DAY("2025-12-31"): 31.0, DAY("2026-03-31"): 28.0, DAY("2026-06-30"): 26.0}, carried)
+    check("a reader for each whose results the SEC's tables lack", set(sources.READERS) == {"BRK", "TSM", "ASML"}, sorted(sources.READERS))
+
+
+TSMC_SAYS = (
+    "TSMC Reports Third Quarter EPS of NT$29.43 HSINCHU, Taiwan, R.O.C., Oct. 15, 2026 -- TSMC today announced consolidated revenue of NT$1,494.24 billion, net income of NT$763.10 billion, and diluted earnings per share of "
+    "NT$29.43 (US$4.60 per ADR unit) for the third quarter ended September 30, 2026. In US dollars, third quarter revenue was $46.72 billion, which increased 41.2% year-over-year. "
+    "(Unit: NT$ million, except for EPS) 3Q26 Amount a 3Q25 Amount 2Q26 Amount YoY Inc. (Dec.) % QoQ Inc. (Dec.) % Net sales 1,494,243 989,918 1,300,000 50.9 14.9 Net income 763,100 452,302 700,000 68.7 9.0 EPS (NT$) 29.43 b 17.44 c 27.00 "
+    "a: 3Q2026 figures have not been approved by Board of Directors b: Based on 25,930 million weighted average outstanding shares"
+)
+ASML_SAYS = (
+    "ASML - Summary US GAAP Consolidated Statements of Operations (unaudited, in millions euro, except per share data) Three months ended, Nine months ended, Sep 28, Sep 27, Sep 28, Sep 27, 2025 2026 2025 2026 Net system sales 5,554.2 7,000.0 16,889.7 20,000.0 "
+    "Net service and field option sales 1,962.0 2,500.0 6,059.8 7,300.0 Total net sales 7,516.2 9,500.0 22,949.5 27,300.0 Net income 2,124.5 2,900.0 6,770.0 8,100.0 Basic net income per ordinary share 5.49 7.55 17.38 21.00 "
+    "Diluted net income per ordinary share 1) 5.48 7.54 17.37 20.97 Weighted average number of ordinary shares used in computing per share amounts (in millions): Basic 387.4 384.0 389.5 385.6 Diluted 1) 387.6 384.6 389.8 386.2"
+)
+
+
+def check_releases() -> None:
+    print("-- TSMC's and ASML's releases")
+    end = DAY("2026-09-30")
+    taiwan = releases.tsmc_result(releases.plain(TSMC_SAYS), end)
+    check("TSMC's quarter in its own U.S. dollars, a share of five", taiwan == {(DAY("2026-06-30"), end): releases.Result(4.6, 46.72e9, 5186e6)}, taiwan)
+    refused = raised(lambda: releases.tsmc_result(TSMC_SAYS.replace("1,494,243", "1,594,243"), end)), raised(lambda: releases.tsmc_result(TSMC_SAYS.replace("per ADR unit", "each"), end))
+    check("... refused where its sentence and its table disagree, or a figure isn't found", "its first sentence says" in refused[0] and "worded otherwise" in refused[1], refused)
+    check("... another quarter's, and another exhibit: neither", releases.tsmc_result(TSMC_SAYS, DAY("2026-06-30")) is None and releases.tsmc_result("TSMC September 2026 Revenue Report", end) is None)
+    dutch = releases.asml_result(ASML_SAYS, end)
+    check("ASML's four columns, each on its own Sunday, begun at the calendar's quarter", dutch is not None and dutch[DAY("2026-06-30"), DAY("2026-09-27")] == releases.Result(7.54, 9500e6, 384.6e6) and dutch[DAY("2024-12-31"), DAY("2025-09-28")] == releases.Result(17.37, 22949.5e6, 389.8e6) and len(dutch) == 4, dutch)
+    check("... in thousands; a loss in brackets", releases.asml_result(ASML_SAYS.replace("2026 Net system", "2026 (in thousands) Net system").replace("5.48 7.54", "(5.48) 7.54"), end)[DAY("2025-06-30"), DAY("2025-09-28")][:2] == (-5.48, 7516.2 * 1e3))
+    check("... none by international rules, nor of another quarter; a row short of a figure refused", releases.asml_result("IFRS " + ASML_SAYS, end) is None and releases.asml_result(ASML_SAYS, DAY("2026-06-30")) is None and "laid out otherwise" in raised(lambda: releases.asml_result(ASML_SAYS.replace("5.48 7.54 17.37", "5.48 7.54"), end)))
+    ends = pd.to_datetime(["2025-12-31", "2026-03-31", "2026-06-30", "2026-09-30"])
+    asked: list[str] = []
+
+    def get(url: str) -> SimpleNamespace:
+        asked.append(url)
+        if "submissions" in url:
+            listed = [("6-K", when + pd.Timedelta(days=days), size, f"0-{place}-{size}", name) for place, when in enumerate(ends) for days, size, name in ((10, 100_000, "tsm-revenue.htm"), (15, 2_000_000, "tsm-20260101x6k.htm"), (44, 9_000_000, "tsm-fs.htm"))]
+            return _json({"filings": {"recent": dict(zip(("form", "filingDate", "size", "accessionNumber", "primaryDocument"), map(list, zip(*[(form, f"{day:%Y-%m-%d}", size, number, name) for form, day, size, number, name in listed]))))}})
+        if url.endswith("-index.htm"):
+            return SimpleNamespace(text='<a href="/Archives/x/ex991.htm">ex991.htm</a></td> <td scope="row">EX-99.1</td>')
+        when = ends[int(url.split("/")[-2][1])]
+        this, before, last = (f"{day.quarter}Q{day.year % 100}" for day in (when, when - pd.DateOffset(years=1), when - pd.offsets.QuarterEnd()))
+        return SimpleNamespace(text=TSMC_SAYS.replace("3Q26 Amount a 3Q25 Amount 2Q26", f"{this} Amount a {before} Amount {last}"))
+
+    held = pd.Series([15.0], index=[DAY("2026-06-30")])
+    with answered(get):
+        carried = [sources.results_carried_on("TSM", measure, held, DAY("2026-10-20"), DAY("1999-03-31")) for measure in (companies.EARNINGS, companies.REVENUE)]
+        requests = len(asked)
+    check("twelve months from the last four releases, asked for once for both", [round(float(each.iloc[-1]), 3) for each in carried] == [18.4, round(4 * 46.72 / 5.186, 3)] and requests == 9 and list(carried[0].index) == [DAY("2026-06-30"), end], (carried, requests))
+    with answered(get):
+        asked.clear()
+        ends = ends[:3]
+        waits, said = silently(lambda: sources.results_carried_on("TSM", companies.EARNINGS, held, DAY("2026-10-20"), DAY("1999-03-31")))
+    check("its newest quarter not out: one request, and nothing more is asked", waits.equals(held) and "not filed yet" in said and len(asked) == 1, asked)
+
+
+def _not_there() -> Exception:
+    failure = RuntimeError("404 Not Found")
+    failure.response = SimpleNamespace(status_code=404)
+    return failure
+
+
+def share_curves(line: str) -> tuple[list, str]:
+    """``company_share_curves`` of the one company ``line`` ticks, at the flat rates."""
+    drawn = config(line)
+    drawn = replace(drawn, start=drawn.start or DAY("1990-01-01"), end=drawn.end or PINNED)
+    company = next(each for each in COMPANIES if getattr(drawn, each.show_field))
+    with no_rates_asked():
+        return silently(lambda: plotting.company_share_curves(company, drawn.fx_reference(company.key)[1][0], drawn, adjusted=drawn.fx_adjusted, listed_alone=drawn.ttm, value_drawn=drawn.company_value))
+
+
+def check_share_figures() -> None:
+    print("-- a share's figures as baked")
+    for code in COMPANY_CODES:
+        value, price = baked(code), companies.per_share(code, companies.PRICE, PINNED)
+        if not price.index.equals(value.index):
+            check(f"{code}: a price for each market value, and no other", False, value.index.symmetric_difference(price.index))
+    held = {code: {measure: companies.per_share(code, measure, PINNED) for measure in (companies.PRICE, companies.EARNINGS, companies.REVENUE)} for code in COMPANY_CODES}
+    check("a price for every market value of every company", all(held[code][companies.PRICE].index.equals(baked(code).index) for code in COMPANY_CODES))
+    check("results of every company but Anthropic, which has filed none since its listing", [code for code in COMPANY_CODES if held[code][companies.EARNINGS].empty or held[code][companies.REVENUE].empty] == ["ANT"])
+    gaps = {f"{code} {measure}": [f"{day:%Y-%m-%d}" for day, before in zip(values.index[1:], values.index) if (day - before).days > 105] for code, each in held.items() for measure, values in each.items() if measure != companies.PRICE and len(values)}
+    yearly = {f"ASML {measure}": ["2000-12-31", "2001-12-31", "2002-06-30", "2002-12-31"] for measure in (companies.EARNINGS, companies.REVENUE)}  # its reports before 2003 are by the year and the half-year
+    check("no quarter missing between a company's first results and its last, but ASML's before 2002-12", {name: days for name, days in gaps.items() if days} == yearly, {name: days for name, days in gaps.items() if days})
+    begins = {code: f"{held[code][companies.EARNINGS].index[0]:%Y-%m-%d}" for code in COMPANY_CODES if not held[code][companies.EARNINGS].empty}
+    check("... from 1999, from the listing, or from the first that could be read", all(day <= "1999-03-31" for code, day in begins.items() if code not in ("GOOG", "META", "AVGO", "TSLA", "SPCX", "TSM", "ASML")) and all(
+        0 <= (DAY(begins[code]) - baked(code).index[0]).days <= 92 for code in ("GOOG", "META", "AVGO", "TSLA", "SPCX")) and begins["TSM"] == "2003-09-30", begins)
+    margin = {code: held[code][companies.EARNINGS] / held[code][companies.REVENUE] for code in begins}
+    check("earnings and revenue on the same dates, and no margin above 0.7", all(held[code][companies.EARNINGS].index.equals(held[code][companies.REVENUE].index) for code in begins) and all(each.max() < 0.7 for each in margin.values()), {code: round(float(each.max()), 2) for code, each in margin.items()})
+    moved = {f"{code} {day:%Y-%m-%d}": round(move, 2) for code in COMPANY_CODES for day, move in (held[code][companies.PRICE] / held[code][companies.PRICE].shift()).dropna().items() if not 1 / 4.0 < move < 4.0}
+    check("no split left in a price: none moves by over 4 times in a quarter (AMD's fell to 0.28 of itself in 2001-09)", not moved, moved)
+    # Each a figure the company stated itself, in the shares of that day: a report's, diluted, for the year.
+    said = {("AAPL", "2025-09-27"): 7.46, ("NVDA", "2026-01-25"): 4.90, ("WMT", "2026-01-31"): 2.73, ("TSLA", "2025-12-31"): 1.08, ("META", "2025-12-31"): 23.49,
+            ("MSFT", "2000-06-30"): 1.70, ("AMZN", "2001-12-31"): -1.56, ("MU", "2001-08-30"): -1.05, ("WMT", "2005-01-31"): 2.41, ("GOOG", "2005-12-31"): 5.02, ("LLY", "2007-12-31"): 2.71, ("JPM", "2007-12-31"): 4.38,
+            ("BRK", "2008-12-31"): round(3224 / 30, 4), ("BRK", "2025-12-31"): round(46563 / 1500, 4), ("ASML", "2025-12-31"): 24.71}
+    found = {(code, day): float(baked_share(code, companies.EARNINGS).get(DAY(day), float("nan"))) for code, day in said}
+    check("a year's earnings are the yearly report's own", all(abs(found[each] - figure) < 0.006 for each, figure in said.items()), found)
+
+
+def baked_share(code: str, measure: str) -> pd.Series:
+    """A share's figures of ``code`` as its file holds them, in the shares of each date."""
+    return companies.read_series(companies.COMPANIES_BAKED_SOURCE, companies.share_code(code, measure)).loc[:PINNED]
+
+
+def check_share_lines() -> None:
+    print("-- a share's lines on the chart")
+    check("none by default; the market value is", share_curves("--compan:aapl")[0] == [] and PlotConfig().company_value and not any(getattr(PlotConfig(), each.field) for each in COMPANY_SHARE_CURVES))
+    three, said = share_curves("--compan:aapl --share --earn --reve -s:1990 --daily")
+    kept = {curve.label: curve for curve in three}
+    check("each named, in its colour, its values the figures in today's shares", list(kept) == ["Apple share price in USD", "Apple TTM revenue per share in USD", "Apple TTM earnings per share in USD"]
+          and all(curve.values.equals(companies.per_share("AAPL", each.measure, PINNED)) and curve.style["color"] == each.colour and curve.figures_alone for curve, each in zip(three, COMPANY_SHARE_CURVES)), list(kept))
+    check("price and revenue on one log axis, earnings on a linear one", [(curve.axis_group, curve.linear) for curve in three] == [("company_share", False), ("company_share", False), ("company_earnings", True)]
+          and [curve.axis_label for curve in three] == ["Share Price & TTM Revenue per Share in USD (Log Scale)"] * 2 + ["TTM Earnings per Share in USD"], [curve.axis_label for curve in three])
+    check("... whose label names what is on it alone", share_curves("--compan:aapl --share")[0][0].axis_label == "Share Price in USD (Log Scale)")
+    check("the log says where each comes from", "Apple's share price: at each quarter's end" in said and "Apple's results over twelve months" in said and "as first filed" in said, said)
+    check("joined by straight lines with Daily values, held in steps without", all("drawstyle" not in curve.style for curve in three) and all(curve.style.get("drawstyle") == "steps-post" for curve in share_curves("--compan:aapl --share --earn --reve --no-daily")[0]))
+    both, said = share_curves("--compan:tsla --share --earn --no-mark -s:1990")
+    before = next(curve for curve in both if curve.estimated)
+    check("a price before the listing dashed, an estimate, its stretch to the listed line apart", before.label == "Tesla share price in USD, before listing, estimated" and before.style["linestyle"] != "-" and before.join.iloc[-1] == both[0].values.iloc[0]
+          and abs(before.values.iloc[0] * 15.0 / companies._before_listing().query("company == 'TSLA'")["price"].iloc[0] - 1.0) < 1e-9 and "Tesla's share price before its listing is what some shares were sold or valued at" in said, (before.values.to_dict(), said))
+    check("... not for the changes, and the earnings begin at the listing", [curve.estimated for curve in share_curves("--compan:tsla --share --ttm")[0]] == [False] and not any(curve.estimated for curve in both if curve.kind == "company_earnings") and both[-1].values.index[0] >= baked("TSLA").index[0])
+    cad, _said = share_curves("--na:ca,us --compan:aapl --share --earn --master:CAD -s:1990")
+    usd, _said = share_curves("--na:ca,us --compan:aapl --share --earn -s:1990")
+    check("in one currency, U.S. dollars, or the master's", {curve.currency for curve in usd} == {"USD"} and {curve.currency for curve in cad} == {"CAD"} and all(((a.values / b.values - 1.25).abs() < 1e-9).all() for a, b in zip(cad, usd)))
+    euro, _said = share_curves("--na:de,us --compan:asml --share --earn --reve --master:EUR -s:1990")
+    dollars, _said = share_curves("--compan:asml --share --earn --reve -s:1990")
+    check("ASML's results, stated in euro, as stated in euro and turned into dollars", euro[2].values.equals(companies.per_share("ASML", companies.EARNINGS, PINNED)) and abs(float((dollars[2].values / euro[2].values).iloc[-1]) - 1.25) < 1e-9 and abs(float((dollars[0].values / euro[0].values).iloc[-1]) - 1.25) < 1e-9)
+    none, said = share_curves("--compan:nvda,aapl --share --master:AAPL")
+    check("none in another company, and said", none == [] and "billionths of Apple" in said, said)
+    ant, said = share_curves("--compan:ant --share --earn")
+    check("Anthropic: its price, and no earnings yet, said", [curve.kind for curve in ant] == ["company_price"] * 2 and "Anthropic has no TTM earnings per share by the End" in said, said)
+    real, said = share_curves("--compan:aapl --share --earn --fx:real -s:1990")
+    check("adjusted for inflation: at the newest month's prices, said in the label, the axis and the log", abs(real[0].values.iloc[0] / usd[0].values.iloc[0] - 2) < 1e-9 and real[1].label == "Apple TTM earnings per share in USD at 2026-11 prices"
+          and real[1].axis_label == "Inf. Adj. TTM Earnings per Share in USD at 2026-11 Prices" and "Figures of a share adjusted for inflation" in said, (real[1].axis_label, said))
+    with mock.patch.object(companies, "read_series", return_value=None):
+        gone, said = share_curves("--compan:aapl --share --earn")
+    check("their files gone: said, no line", not gone and "Apple's share price is not in the program's history" in said and "no TTM earnings per share" in said, said)
+
+    def axes_of(line: str) -> dict[str, tuple[str, str, bool]]:
+        figure = chart(line, "amd")[0]
+        figure.canvas.draw()
+        left = next(ax for ax in figure.axes if ax.get_xlabel() == "Date")
+        return {export.series_of(each)[0]: (ax.get_yscale(), ax.get_ylabel(), ax is left) for ax in figure.axes for each in ax.get_lines() if export.series_of(each)}
+
+    every = axes_of("--compan:amd --share --earn --reve -s:2009")
+    check("the market value on the right, the earnings on the left, linear, price and revenue outside", {name.removeprefix("AMD "): (scale, left) for name, (scale, _label, left) in every.items()} == {
+        "market value in USD": ("log", False), "share price in USD": ("log", False), "TTM revenue per share in USD": ("log", False), "TTM earnings per share in USD": ("linear", True)}, every)
+    lone = axes_of("--compan:amd --earn --no-mark -s:2009")
+    check("earnings alone: on the right, mirrored on the left, linear", lone == {"AMD TTM earnings per share in USD": ("linear", "TTM Earnings per Share in USD", False)}, lone)
+    figure, said, _config = chart("--compan:amd --earn --no-mark --reg -s:2009", "amd")
+    check("no segments are fitted to earnings, and the log says why", "no segments are fitted to AMD TTM earnings per share in USD" in said and not any(line.get_label() == "_regression" for ax in figure.axes for line in ax.get_lines()), said)
+    lowest = points(figure, "AMD TTM earnings per share in USD").min()
+    check("a loss is drawn", lowest < -1.0 and any(ax.get_ylim()[0] < lowest for ax in figure.axes), lowest)
+    apple = chart("--compan:aapl --share --earn --reve --ttm -s:2015", "aapl")[0]
+    changed = points(apple, "Apple TTM earnings per share in USD")
+    figures = companies.per_share("AAPL", companies.EARNINGS, PINNED)
+    check("changes of a year of 52 weeks: each quarter against the same one a year before, a day or a week off", len(changed) >= 40 and abs(changed.iloc[-1] - (figures.iloc[-1] / figures.iloc[-5] - 1) * 100) < 1e-6, (len(changed), changed.tail(1).to_dict()))
+    near = {start: points(chart(f"--compan:aapl --earn --ttm -s:{start}", "aapl")[0], "Apple TTM earnings per share in USD").index[0] for start in ("2023-09-20", "2023-09-28")}
+    check("... from the first quarter in the window, though the one a year before it ended days sooner in the year", set(near.values()) == {DAY("2023-09-30")}, near)
+    limited = {}
+    for typed in ("--share --no-mark --nvda:top:10t --nvda:bottom:100b", "--share --no-mark --nvda:top:500 --nvda:bottom:1", "--share --nvda:top:500 --nvda:bottom:1", "--share --no-mark --nvda:bottom:-3", "--earn --no-mark --nvda:bottom:-3 --nvda:top:12"):
+        figure, said, _config = chart(f"--compan:nvda {typed} -s:2015", "nvda")
+        limited[typed] = tuple(round(float(each), 3) for each in next(ax for ax in figure.axes if ax.get_xlabel() != "Date").get_ylim()), "is passed over" in said
+    ranges = list(limited.values())
+    check("limits that hold none of what is on the right axis are passed over, and said; those that hold some stand; a loss may bound earnings alone", ranges[0][1] and ranges[0][0][1] < 1000 and ranges[1] == ((1.0, 500.0), False)
+          and ranges[2][1] and ranges[2][0][1] > 1e12 and ranges[3][1] and ranges[3][0][0] > 0 and ranges[4] == ((-3.0, 12.0), False), limited)
+    money = [format_a_share(*each) for each in ((186.434, "$"), (1120.7, "$"), (0.04404, "$"), (-1.1, "$"), (-0.0441, "C$"), (0.999, "$"), (0.0, "$"))]
+    check("written to the cent, a loss with a hyphen, a price under one to three figures", money == ["$186.43", "$1,120.70", "$0.044", "-$1.10", "-C$0.0441", "$1.00", "$0"], money)
+    line = config("--compan:nvda --share --earn --reve")
+    words = {name: export._said_worked_out([(name, "fx:USD a share")], line, "nvda") for name in ("Nvidia share price in USD", "Nvidia TTM earnings per share in USD", "Nvidia TTM revenue per share in USD", "Canadian shares in CAD")}
+    check("a saved file says how each is worked out, and names the SEC's reports", [any(part in said for part in ("a share's price", "added up from", "worked out: twelve")) for said in words.values()] == [True, True, True, False]
+          and all((export.SEC_NAMED in export._acknowledged([(name, "fx:")], line, "nvda")) == bool(said) for name, said in words.items()), words)
+    figure, _said, line = chart("--compan:aapl --share --earn --reve -s:2015", "aapl")
+    table = export.chart_data(figure, line, "aapl")
+    check("... and in what unit", dict(zip(table.names, table.units)) == {"Apple market value in USD": "USD", "Apple share price in USD": "USD a share", "Apple TTM revenue per share in USD": "USD a share", "Apple TTM earnings per share in USD": "USD a share"}, table.units)
+    basis = {line: (redraw.basis(config(line), "nvda"), redraw.basis(config(line), "cdn"), redraw.basis(config(line), compare.CHART.key)) for line in ("--na:ca,us --compan:nvda --com:companies", "--na:ca,us --compan:nvda --com:companies --share", "--na:ca,us --compan:nvda --com:companies --no-mark")}
+    plain, *others = basis.values()
+    check("ticking one draws the companies' charts again, no nation's and not the comparison", all(each[0] != plain[0] and each[1:] == plain[1:] for each in others))
+    shown = {tab: frontend.block_shown("company-curves", tab) for tab in ("nvda", "ant", "cdn", "xau", "eqca", compare.CHART.key, None)}
+    check("their boxes on a company's tab alone", [tab for tab, on in shown.items() if on] == ["nvda", "ant"], shown)
+
+
 def _no_network(_socket, address) -> None:
     """In place of ``socket.connect``: nothing here may ask the network."""
     raise AssertionError(f"check_companies asked the network: {address}")
@@ -654,7 +1005,7 @@ def _no_network(_socket, address) -> None:
 
 def main() -> int:
     socket.socket.connect = _no_network
-    for part in (check_reader, check_job, check_figures, check_estimates, check_lines, check_figures_alone, check_rules, check_comparison):
+    for part in (check_reader, check_job, check_figures, check_estimates, check_lines, check_figures_alone, check_rules, check_comparison, check_share_reader, check_by_class, check_releases, check_share_figures, check_share_lines):
         part()
     print(f"[companies] {sum(RESULTS)} of {len(RESULTS)} checks passed")
     return 0 if all(RESULTS) else 1

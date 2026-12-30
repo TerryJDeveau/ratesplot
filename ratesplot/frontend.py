@@ -55,6 +55,7 @@ from matplotlib.figure import Figure
 
 from .config import (
     AUTO_REGRESSION_TOLERANCE,
+    COMPANY_KEYS,
     COMPARE_KEY,
     COMPARE_TAB_TITLE,
     COMPONENT_LETTERS,
@@ -85,6 +86,7 @@ from .private_data import PRIVATE_LABEL, PRIVATE_TOPIC
 from .options import (
     AUTO_REFRESH_OPTIONS,
     AUTO_START,
+    COMPANY_CURVES_BLOCK,
     COMPARE_UNITS,
     GROUPS,
     GROUPS_CHOSEN_TOGETHER,
@@ -179,6 +181,8 @@ CONTROL_BLOCKS: tuple[tuple[str, str | None, tuple[str, ...]], ...] = (
     ("equities", group_title("equities"), ()),
     # The largest companies (14.0), a fourth, with a box as the commodities' "Also treat as currency".
     ("companies", group_title("companies"), ()),
+    # What a company's chart draws (14.1), while one is in front (``COMPANIES_ONLY_BLOCKS``).
+    (COMPANY_CURVES_BLOCK, "Companies' curves", ()),
     ("compare", group_title("compare"), ()),
     # The base nation (batch 26.3): its box and the nations' under it, after the measure, untitled: the box names it.
     ("base", None, ()),
@@ -234,6 +238,8 @@ LIMITS_HELP = (
 # Since batch 51.2 (decision 199) the comparison's own measure of amounts on its tab, the nations' on theirs.
 COMPARE_ONLY_BLOCKS = frozenset({"compare", "base", "base-commodities", "compare-units"})  # the base nation's since batch 26.3
 NATIONS_ONLY_BLOCKS = frozenset({"curves", "rates", "units"})
+# What a company's chart draws (14.1), the same for every company: on a company's tab alone, since it touches no other chart.
+COMPANIES_ONLY_BLOCKS = frozenset({COMPANY_CURVES_BLOCK})
 # A list under its flag whose help the flag's ⓘ gives whole: no ⓘ of its own at the end of its first row (batch 52.2;
 # Terry, 2026-12-08: the base nation's "very nearly duplicates the information on the “Base nation” “i”").
 HELP_ON_ITS_FLAG = frozenset({"base-nation"})
@@ -289,6 +295,8 @@ def boxes_ticked(key: str, choices: Choices) -> int:
 
 def block_shown(key: str, tab: str | None) -> bool:
     """True when the column shows block ``key`` with tab ``tab`` (a chart's key, ``TAB_TITLES``) in front; None, no tab yet, as a nation's."""
+    if key in COMPANIES_ONLY_BLOCKS:
+        return tab in COMPANY_KEYS
     if tab == COMPARE_KEY:
         return key not in NATIONS_ONLY_BLOCKS
     return key not in COMPARE_ONLY_BLOCKS
@@ -1109,7 +1117,7 @@ def idle_nation_keys(payloads: Mapping[str, str], flags: Mapping[str, bool]) -> 
 def idle_nation_key_reasons(payloads: Mapping[str, str], flags: Mapping[str, bool]) -> dict[str, str]:
     """Return ``idle_nation_keys``' keys, each with why it is greyed, a clause to follow "Greyed because" (batch 29.1)."""
     commodities = {
-        nation_choice(nation, by_name(name)): f"the {nation.adjective} chart draws its {nation.drawn_alone} alone, on the right axis"
+        nation_choice(nation, by_name(name)): f"the {nation.adjective} chart draws its {nation.drawn_alone}"
         for nation in PRICED for name in _YIELD_LIMITS
     }
     return idle_margin_reasons(payloads, flags) | idle_aggregate_reasons(payloads, flags) | commodities

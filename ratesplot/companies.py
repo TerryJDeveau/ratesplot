@@ -24,6 +24,19 @@ them no quarter's price was filed, so nothing is drawn.
 
 As a currency a company is one unit, whole, at its last listed figure (``fx``, ``commodities.prices``); an estimate
 prices nothing.
+
+**A share's price, earnings and revenue** (14.1; Terry, 2026-12-26: "for drawing just curves, ‘Share price’, ‘Earnings
+per share’, and ‘Revenue per share’ may be selectable as well"), each in the shares of today: the files hold every
+figure in the shares of its own date, and ``per_share`` divides it by the splits since (``SPLITS``), so that a new split
+is one entry there. The price is the one the market value rests on, at each quarter's end. Earnings, diluted, and
+revenue are of the twelve months to the end of each of the company's own quarters, put together from the figures its
+reports give (``companies_sources.over_twelve_months``), as first filed. Revenue is over the average diluted shares of
+the same twelve months, those the earnings are over, so that the one over the other is the profit margin. TSMC's are of
+its share in New York, five of its own, in the U.S. dollars it states itself; ASML's are in euro, as it reports
+(``REPORTED_IN``). They begin with the first twelve months that end after the listing. ⚠ Until those begin after it
+too, both are over all the shares there are (``shares_there_were``): the average is of common shares alone, and before
+a listing most are preferred ones. SpaceX's went from 2.9 to 12.5 billion, by which its revenue a share would have
+fallen from 5.90 to 5.18 U.S. dollars in the quarter to 2026-09 as its revenue rose by 39 %.
 """
 
 from __future__ import annotations
@@ -37,6 +50,29 @@ from .config import COMPANY_CODES, COMPANY_NAMES
 
 COMPANIES_BAKED_SOURCE = "companies"
 BEFORE_LISTING = "before_listing"  # the file of the estimates: company, date, usd, price, shares, kind, source
+# A share's figures (14.1), as their files are named after the company's ("NVDA_price"), and the currency of those not in U.S. dollars.
+PRICE, EARNINGS, REVENUE = "price", "earnings", "revenue"
+REPORTED_IN = {("ASML", EARNINGS): "EUR", ("ASML", REVENUE): "EUR"}
+# Every split and dividend paid in shares since 1999: the first day a share was a new one, and how many each became (``ratesplot_b140/history/splits.csv``
+# names the filing of each before 2013). Where a filing gives the month alone, the day is one in it that has every price and figure on its right
+# side. ⚠ Not ASML's two of 2007-10 and 2012-11, 9 shares put together into 8 and 100 into 77 with cash paid back: buybacks in effect. With the
+# cash taken off, the price carries on within 1 to 3 % by itself, and ASML restated no earnings a share for them.
+SPLITS: dict[str, tuple[tuple[str, float], ...]] = {
+    "NVDA": (("2000-06-27", 2.0), ("2001-09-18", 2.0), ("2006-04-07", 2.0), ("2007-09-11", 1.5), ("2021-07-20", 4.0), ("2024-06-10", 10.0)),
+    "AAPL": (("2000-06-21", 2.0), ("2005-02-26", 2.0), ("2014-06-09", 7.0), ("2020-08-31", 4.0)),
+    "GOOG": (("2014-04-03", 2.0), ("2022-07-18", 20.0)),
+    "MSFT": (("1999-03-27", 2.0), ("2003-02-15", 2.0)),
+    "AMZN": (("1998-06-02", 2.0), ("1999-01-05", 3.0), ("1999-09-02", 2.0), ("2022-06-06", 20.0)),
+    "TSM": (("1999-07-02", 1.23), ("2000-06-16", 1.28), ("2001-06-16", 1.4), ("2002-06-16", 1.1), ("2003-07-16", 1.08), ("2004-06-16", 1.1408668), ("2005-06-16", 1.0499971), ("2006-06-16", 1.0299903), ("2007-06-16", 1.0049991), ("2008-07-16", 1.0050417), ("2009-07-16", 1.0049998)),
+    "AVGO": (("2024-07-15", 10.0),),
+    "TSLA": (("2020-08-31", 5.0), ("2022-08-25", 3.0)),
+    "MU": (("2000-05-02", 2.0),),
+    "BRK": (("2010-01-21", 50.0),),
+    "AMD": (("2000-08-22", 2.0),),
+    "JPM": (("1998-06-13", 2.0), ("2000-06-10", 1.5)),
+    "WMT": (("1999-04-20", 2.0), ("2024-02-26", 3.0)),
+    "ASML": (("2000-04-16", 3.0),),
+}
 OFFERING = "offering"  # the kind of a last figure that no listed one follows at once: the shares at the price of their offering
 
 
@@ -46,6 +82,46 @@ def market_value(code: str, until: pd.Timestamp | None = None) -> pd.Series:
     if values is None:
         raise ValueError(f"{COMPANY_NAMES[code]}'s market value is not in the program's history, and no drawing asks for it")
     values = values.dropna().rename(None).rename_axis(None)
+    return values if until is None else values.loc[values.index <= until]
+
+
+def share_code(code: str, measure: str) -> str:
+    """The name of the baked file of a share's figure: "NVDA_price"."""
+    return f"{code}_{measure}"
+
+
+def listed_on(code: str) -> pd.Timestamp | None:
+    """The day ``code`` was listed, where that is in the program: the first date of its market values where no quarter ends on it."""
+    values = read_series(COMPANIES_BAKED_SOURCE, code)
+    first = None if values is None else values.index[0]
+    return None if first is None or first.is_quarter_end else first
+
+
+def shares_there_were(code: str) -> pd.Series:
+    """All the shares of ``code`` on each date of its market values, as counted then: the value over the price."""
+    values, prices = (read_series(COMPANIES_BAKED_SOURCE, name) for name in (code, share_code(code, PRICE)))
+    return pd.Series(dtype=float, index=pd.DatetimeIndex([])) if values is None or prices is None else (values / prices).dropna()
+
+
+def split_between(code: str, after: pd.Timestamp, by: pd.Timestamp) -> float:
+    """How many shares one of ``code``'s became by splits after ``after`` and on or before ``by``."""
+    factor = 1.0
+    for day, ratio in SPLITS.get(code, ()):
+        if after < pd.Timestamp(day) <= by:
+            factor *= ratio
+    return factor
+
+
+def per_share(code: str, measure: str, until: pd.Timestamp | None = None) -> pd.Series:
+    """A share of ``code``'s ``PRICE``, ``EARNINGS`` or ``REVENUE`` by date, in the shares of today and the currency ``REPORTED_IN`` names, else U.S. dollars; ``until``, the chart's End: nothing after it. Empty for a company that has filed no results since its listing, so has no file of them (Anthropic). Raises where its price has no file."""
+    values = read_series(COMPANIES_BAKED_SOURCE, share_code(code, measure))
+    if values is None:
+        if measure == PRICE:
+            raise ValueError(f"{COMPANY_NAMES[code]}'s share price is not in the program's history, and no drawing asks for it")
+        return pd.Series(dtype=float, index=pd.DatetimeIndex([]))
+    values = values.dropna().rename(None).rename_axis(None)
+    now = pd.Timestamp.max
+    values = values / [split_between(code, day, now) for day in values.index]
     return values if until is None else values.loc[values.index <= until]
 
 
@@ -68,6 +144,17 @@ def estimated_value(code: str, until: pd.Timestamp | None = None) -> pd.Series:
     table = _before_listing()
     own = table.loc[table["company"] == code].sort_values("date")
     values = pd.Series(own["usd"].to_numpy(float), index=pd.DatetimeIndex(own["date"]))
+    return values if until is None else values.loc[values.index <= until]
+
+
+def estimated_price(code: str, until: pd.Timestamp | None = None) -> pd.Series:
+    """What a share of ``code`` was sold or valued at before its listing, U.S. dollars, in the shares of today: the price each estimate of its value rests on (``estimated_value``), given in the shares of the listing."""
+    table = _before_listing()
+    own = table.loc[table["company"] == code].sort_values("date")
+    values = pd.Series(own["price"].to_numpy(float), index=pd.DatetimeIndex(own["date"]))
+    if values.empty:
+        return values
+    values = values / split_between(code, values.index[-1], pd.Timestamp.max)
     return values if until is None else values.loc[values.index <= until]
 
 

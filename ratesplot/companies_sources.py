@@ -17,11 +17,21 @@ outstanding**, every class counted. Measured 2026-12-29 (``G:\\Research\\Claude\
   from its balance sheet. A foreign company gives its count once a year.
 * ⚠ **A split** between the quarter's end and the cover's date leaves the price before it and the count after it
   (Alphabet's 2022-06 was 20 times too large); one between the last count and the quarter's end, the other way round,
-  and then two counts in a row show nothing. Every split is typed in ``SPLITS``; a count that jumps with none there to
+  and then two counts in a row show nothing. Every split is typed in ``companies.SPLITS``; a count that jumps with none there to
   say why stops that company's bake (``doubted_count``), and so do the managers' own numbers of shares when they jump
   alike as the price goes the other way (``doubted_holdings``): over the 849 quarters a company has from 2013-09 to
   2026-09 that names each of the ten splits, were it not typed, and no quarter without one. Alphabet's of 2014-04 it
   doesn't see: it was paid in shares of another class, which its count shows.
+
+* **A share's price, earnings and revenue** (14.1), each kept in the shares of its own date. The price is the one above.
+  **Earnings and revenue are of twelve months** to the end of each of the company's quarters, from the figures its reports
+  state, as first filed: a quarter's, the year's to date, a year's. Each is taken as an edge from the day before it begins
+  to the day it ends, and twelve months as the shortest way back a year (``over_twelve_months``): a year's own figure, or
+  the year before, plus this year to date, less the same of the year before; so no quarter is missing where a report
+  leaves one out, as every yearly report leaves out the fourth. ⚠ A figure is in the shares of the day it was filed.
+  Revenue is over the average diluted shares of the same twelve months, put together the same way by the day. Measured
+  2026-12-30 (``G:\\Research\\Claude\\ratesplot_b141``): of eleven companies, nine's earnings are a data service's to a cent; Meta's
+  (29.31) and Tesla's (0.91) are not, but are their net incomes over their shares.
 
 The check: the value of the shares that outsiders hold, which each company states once a year on its report's cover
 (``EntityPublicFloat``): 98.7 to 101.3 % of these figures for Apple, Microsoft and AMD, lower by what insiders hold for others.
@@ -31,7 +41,8 @@ from __future__ import annotations
 
 import json
 import re
-from collections.abc import Iterable
+from collections import defaultdict, deque
+from collections.abc import Callable, Iterable, Mapping
 from functools import cache
 from html import unescape
 from math import log10
@@ -40,6 +51,8 @@ from typing import NamedTuple
 
 import pandas as pd
 
+from .companies import EARNINGS, listed_on, shares_there_were, split_between
+from .companies_releases import filings_listed, last_year
 from .http import sec_get
 
 # The managers whose holdings are read, by their numbers at the SEC; Swiss National Bank's hold no bank's shares, and few hold those
@@ -63,10 +76,26 @@ COUNT_AFTER_DAYS = 100
 # Managers have 45 days to report: the bake begins to ask this many days after a quarter's end, and calls a figure still missing after the second a fault.
 REPORTED_AFTER_DAYS = 42
 OVERDUE_AFTER_DAYS = 80
+# A company's own quarter is out from this many days after its end (Meta's and Tesla's 22, 2026-10), by the second at the latest: a yearly
+# report's last day is the 60th to the 90th.
+RESULTS_AFTER_DAYS = 18
+RESULTS_OVERDUE_DAYS = 100
+QUARTER_DAYS = 91
+# The figures of a report by the days they cover: a quarter, the year to date, a year of 52 or 53 weeks.
+SPANS_DAYS = ((80, 100), (170, 195), (260, 285), (345, 380))
+# Two dates this near are one: a year of 52 weeks, its end given as the month's in some reports; a quarter that ends on the Sunday nearest the month's end.
+SAME_DATE_DAYS = 7
+# How long after its listing a company's average shares may still grow by what became common shares at it: to its second yearly report.
+SETTLED_AFTER_DAYS = 730
+# A company just listed has its first twelve months with its first yearly report, by this many days after its listing at the latest.
+FIRST_RESULTS_OVERDUE_DAYS = 460
+# How far from a quarter of a company's own the shares counted for its market value may stand, in days: the calendar's quarter before it, whose value is out sooner.
+SHARES_COUNTED_WITHIN_DAYS = 100
 FIRST_QUARTER = pd.Timestamp("2013-06-30")  # the managers' tables of holdings begin
 SUBMISSIONS_URL = "https://data.sec.gov/submissions/{name}"
 CONCEPT_URL = "https://data.sec.gov/api/xbrl/companyconcept/CIK{cik:010d}/{taxonomy}/{tag}.json"
 ARCHIVE_URL = "https://www.sec.gov/Archives/edgar/data/{cik}/{accession}/{name}"
+FOLDER_URL = "https://www.sec.gov/Archives/edgar/data/{cik}/{{number}}"
 
 COVER = ("dei", "EntityCommonStockSharesOutstanding")
 SHEET = ("us-gaap", "CommonStockSharesOutstanding")
@@ -81,38 +110,29 @@ class Filer(NamedTuple):
     weights: tuple[tuple[str, float], ...] = ()  # what a class's share is in shares of the one priced, by its letter; one for one unnamed
     issuer: str = ""  # how the managers' tables name it, where its CUSIP isn't known yet
     own_shares: float = 1.0  # how many of the company's own shares one share in New York stands for
+    revenue: tuple[str, ...] = ("RevenueFromContractWithCustomerExcludingAssessedTax",)  # what its reports call its whole revenue, today's name first, then those of its last year
 
 
 FILERS = {
-    "NVDA": Filer((1045810,), ("67066G104",)),
+    "NVDA": Filer((1045810,), ("67066G104",), revenue=("Revenues", "RevenueFromContractWithCustomerExcludingAssessedTax")),
     "AAPL": Filer((320193,), ("037833100",)),
-    "GOOG": Filer((1288776, 1652044), ("38259P508", "02079K305"), "sheet"),
+    "GOOG": Filer((1288776, 1652044), ("38259P508", "02079K305"), "sheet", revenue=("Revenues", "RevenueFromContractWithCustomerExcludingAssessedTax")),
     "MSFT": Filer((789019,), ("594918104",)),
     "AMZN": Filer((1018724,), ("023135106",)),
     "TSM": Filer((1046179,), ("874039100",), "yearly", own_shares=5.0),
     "META": Filer((1326801,), ("30303M102",), "classes"),
     "AVGO": Filer((1441634, 1649338, 1730168), ("Y0486S104", "Y09827109", "11135F101")),
-    "TSLA": Filer((1318605,), ("88160R101",)),
+    "TSLA": Filer((1318605,), ("88160R101",), revenue=("Revenues",)),
     "MU": Filer((723125,), ("595112103",)),
-    "LLY": Filer((59478,), ("532457108",)),
+    "LLY": Filer((59478,), ("532457108",), revenue=("Revenues",)),
     "BRK": Filer((1067983,), ("084670702",), "classes", (("A", 1500.0),)),
     "AMD": Filer((2488,), ("007903107",)),
-    "JPM": Filer((19617,), ("46625H100",)),
-    "WMT": Filer((104169,), ("931142103",)),
+    "JPM": Filer((19617,), ("46625H100",), revenue=("RevenuesNetOfInterestExpense",)),
+    "WMT": Filer((104169,), ("931142103",), revenue=("Revenues",)),
     "ASML": Filer((937966,), ("N07059210",), "yearly"),
     "SPCX": Filer((1181412,), ("84615Q103",), "classes"),
     # Listed 2026-11-19: no manager's table has held it yet, so its CUSIP is not known.
     "ANT": Filer((2130357,), (), "classes", issuer="ANTHROPIC"),
-}
-# Every split since ``FIRST_QUARTER``: the first day traded after it, and how many shares each became.
-SPLITS: dict[str, tuple[tuple[str, float], ...]] = {
-    "AAPL": (("2014-06-09", 7.0), ("2020-08-31", 4.0)),
-    "GOOG": (("2014-04-03", 2.0), ("2022-07-18", 20.0)),
-    "AMZN": (("2022-06-06", 20.0),),
-    "NVDA": (("2021-07-20", 4.0), ("2024-06-10", 10.0)),
-    "TSLA": (("2020-08-31", 5.0), ("2022-08-25", 3.0)),
-    "AVGO": (("2024-07-15", 10.0),),
-    "WMT": (("2024-02-26", 3.0),),
 }
 # A move larger than ``LARGEST_MOVE`` or ``LARGEST_COUNT_MOVE`` that was looked at and is true: Micron's price; the shares given for Xilinx and for the old Broadcom.
 MOVES_SEEN: dict[str, tuple[str, ...]] = {"MU": ("2026-06-30",), "AMD": ("2022-03-31",), "AVGO": ("2016-03-31",)}
@@ -124,7 +144,7 @@ class NotYet(ValueError):
 
 def forget_answers() -> None:
     """Ask everything afresh: what one bake read isn't kept for the next in the same process."""
-    for kept in (_filings, _holdings, _concept, _on_covers):
+    for kept in (_filings, _holdings, _concept, _on_covers, _spans, _stated):
         kept.cache_clear()
 
 
@@ -325,15 +345,6 @@ def _facts_of(cik: int, count: str) -> tuple[tuple[pd.Timestamp, pd.Timestamp, f
         raise
 
 
-def split_between(code: str, after: pd.Timestamp, by: pd.Timestamp) -> float:
-    """How many shares one of ``code``'s became by splits after ``after`` and on or before ``by``."""
-    factor = 1.0
-    for day, ratio in SPLITS.get(code, ()):
-        if after < pd.Timestamp(day) <= by:
-            factor *= ratio
-    return factor
-
-
 def shares_on(code: str, count: Count, day: pd.Timestamp) -> float:
     """``count`` as it would have been counted on ``day``: the splits between the two undone, or worked in."""
     return count.shares / split_between(code, day, count.basis) * split_between(code, count.basis, day)
@@ -371,6 +382,257 @@ def carried_on(code: str, baked: pd.Series, today: pd.Timestamp) -> pd.Series:
             raise ValueError(doubt)
         values = pd.concat([values, pd.Series([round(value, -6)], index=pd.DatetimeIndex([quarter]))])
     return values
+
+
+def prices_carried_on(code: str, baked: pd.Series, values: pd.Series) -> pd.Series:
+    """The price of ``code``'s share as baked, with that of each quarter's end since that its market ``values`` hold: a price is taken with the value it is in, whose guards see a split."""
+    prices = baked.dropna()
+    for quarter in values.index[values.index > prices.index[-1]]:
+        prices = pd.concat([prices, pd.Series([float(f"{price_at(code, quarter):.6g}")], index=pd.DatetimeIndex([quarter]))])
+    return prices
+
+
+@cache
+def _spans(cik: int, tag: str) -> dict[tuple[pd.Timestamp, pd.Timestamp], tuple[float, pd.Timestamp]]:
+    """What ``cik``'s reports state of ``tag`` over a quarter, a year to date or a year: (the day before it begins, the day it ends) to (the figure, the day filed), as first filed."""
+    try:
+        units = json.loads(_text(CONCEPT_URL.format(cik=cik, taxonomy="us-gaap", tag=tag)))["units"]
+    except Exception as failure:
+        if getattr(getattr(failure, "response", None), "status_code", None) == 404:
+            return {}  # no report with it yet
+        raise
+    found: dict[tuple[pd.Timestamp, pd.Timestamp], tuple[float, pd.Timestamp]] = {}
+    for each in sorted(max(units.values(), key=len), key=lambda each: each["filed"]):
+        if "start" in each:
+            start, end = pd.Timestamp(each["start"]), pd.Timestamp(each["end"])
+            if any(least <= (end - start).days <= most for least, most in SPANS_DAYS):
+                found.setdefault((start - pd.Timedelta(days=1), end), (float(each["val"]), pd.Timestamp(each["filed"])))
+    return found
+
+
+def over_twelve_months(figures: Mapping[tuple[pd.Timestamp, pd.Timestamp], float]) -> pd.Series:
+    """The twelve months to the end of each quarter of ``figures``, stated of spans from the day before each begins to the day it ends: the fewest of them that lead from a year before to it, each added, or taken off where it leads back; none where they don't."""
+    days = sorted({day for span in figures for day in span})
+    one: dict[pd.Timestamp, pd.Timestamp] = {}  # each date by the first of those that are the same
+    for before, day in zip([None, *days], days):
+        one[day] = one[before] if before is not None and (day - before).days <= SAME_DATE_DAYS else day
+    ways: dict[pd.Timestamp, list[tuple[pd.Timestamp, float]]] = defaultdict(list)
+    for (start, end), figure in figures.items():
+        ways[one[start]].append((one[end], figure))
+        ways[one[end]].append((one[start], -figure))
+    least, most = SPANS_DAYS[-1]
+    sums: dict[pd.Timestamp, float] = {}
+    for end in sorted({one[end]: end for end in sorted(end for _start, end in figures)}.values()):
+        a_year_before = [day for day in ways if least <= (one[end] - day).days <= most]
+        if not a_year_before:
+            continue
+        first = min(a_year_before, key=lambda day: abs((one[end] - day).days - 365))
+        reached, waiting = {first: 0.0}, deque([first])
+        while waiting and one[end] not in reached:
+            here = waiting.popleft()
+            for day, figure in ways[here]:
+                if day not in reached:
+                    reached[day] = reached[here] + figure
+                    waiting.append(day)
+        if one[end] in reached:
+            sums[end] = reached[one[end]]
+    return pd.Series(sums, index=pd.DatetimeIndex(list(sums)), dtype=float)
+
+
+class Stated(NamedTuple):
+    """What a company's reports state, each by its span: earnings a share (diluted), revenue, and the average diluted shares, with the day each was first filed; and its net income, by which the earnings' sign is told (``doubted_sign``)."""
+
+    earnings: dict[tuple[pd.Timestamp, pd.Timestamp], tuple[float, pd.Timestamp]]
+    revenue: dict[tuple[pd.Timestamp, pd.Timestamp], tuple[float, pd.Timestamp]]
+    shares: dict[tuple[pd.Timestamp, pd.Timestamp], tuple[float, pd.Timestamp]]
+    income: dict[tuple[pd.Timestamp, pd.Timestamp], tuple[float, pd.Timestamp]] = {}
+
+
+def a_share_over_twelve_months(code: str, stated: Stated, measure: str) -> pd.Series:
+    """What a share of ``code`` earned, or took in, over the twelve months to the end of each quarter ``stated``, in the shares of that day; over all the shares there are where the twelve months began before its listing (``companies.shares_there_were``), and in the year after that the whole income over the average shares."""
+    now = pd.Timestamp.max
+    in_todays = {span: figure / split_between(code, filed, now) for span, (figure, filed) in stated.earnings.items()}
+    share_days = over_twelve_months({(start, end): figure * split_between(code, filed, now) * (end - start).days for (start, end), (figure, filed) in stated.shares.items()})
+    days = over_twelve_months({(start, end): float((end - start).days) for start, end in stated.shares})
+    if measure == EARNINGS:
+        found = over_twelve_months(in_todays)
+    else:
+        revenue = over_twelve_months({span: figure for span, (figure, _filed) in stated.revenue.items()})
+        found = (revenue / (share_days / days)).dropna()
+    if (listed := listed_on(code)) is not None and not (young := found.loc[found.index < listed + pd.DateOffset(years=2)]).empty:
+        # In the first year the average is of common shares alone, and before the listing most were preferred: over all the shares there are.
+        # In the second, a figure a share from before the listing would be taken off (Tesla's twelve months to 2011-06 came to +2.04, a loss of
+        # 2.03): the income over the average shares of the twelve months.
+        whole = over_twelve_months({span: figure * stated.shares[span][0] for span, (figure, _filed) in stated.earnings.items() if span in stated.shares} if measure == EARNINGS
+                                   else {span: figure for span, (figure, _filed) in stated.revenue.items()})
+        counted, average = shares_there_were(code), share_days / days
+        for day in young.index.intersection(whole.index):
+            nearest = min(counted.index, key=lambda when: abs((when - day).days), default=None)
+            if day >= listed + pd.DateOffset(years=1):
+                if day in average.index:
+                    found[day] = whole[day] / average[day]
+            elif nearest is not None and abs((nearest - day).days) <= SHARES_COUNTED_WITHIN_DAYS:
+                found[day] = whole[day] / (counted[nearest] * split_between(code, nearest, now))
+    return pd.Series([float(f"{figure * split_between(code, day, now):.6g}") for day, figure in found.items()], index=found.index, dtype=float)
+
+
+def _first_filed(cik: int, tags: Iterable[str]) -> dict[tuple[pd.Timestamp, pd.Timestamp], tuple[float, pd.Timestamp]]:
+    """``_spans`` of several names of one thing, each span's figure the first filed under any: a company that changes the name leaves its last year under the old one (Alphabet's revenue, 2025-07)."""
+    found: dict[tuple[pd.Timestamp, pd.Timestamp], tuple[float, pd.Timestamp]] = {}
+    for tag in tags:
+        for span, (figure, filed) in _spans(cik, tag).items():
+            if span not in found or filed < found[span][1]:
+                found[span] = figure, filed
+    return found
+
+
+def stated_in_tables(code: str, _today: pd.Timestamp, _after: pd.Timestamp) -> Stated:
+    """What the SEC's tables of facts hold of ``code``'s results under today's number and the names its reports use."""
+    filer = FILERS[code]
+    cik = filer.ciks[-1]
+    return Stated(_spans(cik, "EarningsPerShareDiluted"), _first_filed(cik, filer.revenue), _spans(cik, "WeightedAverageNumberOfDilutedSharesOutstanding"), _spans(cik, "NetIncomeLoss"))
+
+
+def _table_rows(page: str) -> list[list[str]]:
+    """The rows of a report's page as the SEC lays it out (``R4.htm``), each cell's words."""
+    page = re.sub(r"<script.*?</script>|<style.*?</style>", "", page, flags=re.S)
+    return [[re.sub(r"\s+", " ", unescape(re.sub(r"<[^>]+>", " ", cell))).strip() for cell in re.findall(r"<t[dh].*?</t[dh]>", row, re.S)] for row in re.findall(r"<tr.*?</tr>", page, re.S)]
+
+
+def parse_earnings_by_class(page: str, a_class: float) -> dict[tuple[pd.Timestamp, pd.Timestamp], tuple[float, float, float]]:
+    """Berkshire Hathaway's statement of earnings: by span, earnings of a class B share, total revenue and the average shares, all as class B ones, from what it states of class A, ``a_class`` of B to one, which has more figures. Raises where the page is laid out otherwise."""
+    rows = _table_rows(page)
+    if len(rows) < 3 or not re.search(r"statements? of earnings", rows[0][0], re.I):
+        raise ValueError("the page is no statement of earnings")
+    lengths = [int(found.group(1)) for cell in rows[0][1:] if (found := re.match(r"(\d+) Months Ended", cell))]
+    ends = [pd.Timestamp(cell) for cell in rows[1]]
+    scale = {"thousands": 1e3, "millions": 1e6}.get((re.search(r"\$ in (thousands|millions)", rows[0][0], re.I) or ["", ""])[1].lower(), 1.0)
+    if not lengths or len(ends) % len(lengths):
+        raise ValueError("its columns are not told by their months")
+    months = [length for length in lengths for _each in range(len(ends) // len(lengths))]
+    member, found = "", {}
+    for cells in rows[2:]:
+        figures = [float(re.sub(r"[$,()\s]", "", cell)) * (-1.0 if "(" in cell else 1.0) for cell in cells[1:] if re.fullmatch(r"\$?\s*\(?\$?\s*[\d,]+(\.\d+)?\)?", cell)]
+        if cells[0].endswith("[Member]"):
+            member = cells[0]
+        elif len(figures) == len(ends):
+            for what, row, under in (("earned", "Net earnings per average equivalent", "Class A"), ("shares", "Average equivalent shares outstanding", "Class A"), ("revenue", "Total revenues", "")):
+                if cells[0].startswith(row) and (under in member if under else not member):
+                    found.setdefault(what, figures)
+    if len(found) != 3:
+        raise ValueError(f"it has no {' and no '.join(sorted({'earned', 'shares', 'revenue'} - set(found)))}")
+    return {
+        (end - pd.offsets.MonthEnd(length), end): (earned / a_class, revenue * scale, shares * a_class)
+        for end, length, earned, revenue, shares in zip(ends, months, found["earned"], found["revenue"], found["shares"])
+    }
+
+
+# Its last yearly report and what came after it are among the reports of this many days.
+_REPORTS_READ_DAYS = 500
+
+
+def _stated_by_berkshire(code: str, _today: pd.Timestamp, after: pd.Timestamp) -> Stated:
+    """Berkshire Hathaway's results, which it states by class of share, so that the SEC's tables hold none of them a share: from the statement of earnings of each of its last reports; nothing where none is of a quarter ``after``."""
+    filer = FILERS[code]
+    cik = filer.ciks[-1]
+    listed = [each for each in _filings(cik) if each[1] in ("10-Q", "10-K")]
+    stated = Stated({}, {}, {})
+    if not any(pd.Timestamp(when) > after for when, *_rest in listed):
+        return stated
+    reports = [(pd.Timestamp(filed), number) for _when, _form, number, filed in listed]
+    newest = max(filed for filed, _number in reports)
+    for filed, number in sorted(reports):
+        if (newest - filed).days <= _REPORTS_READ_DAYS:
+            page = _text(ARCHIVE_URL.format(cik=cik, accession=number.replace("-", ""), name="R4.htm"))
+            for span, figures in parse_earnings_by_class(page, dict(filer.weights)["A"]).items():
+                for kept, figure in zip(stated, figures):
+                    kept.setdefault(span, (figure, filed))
+    return stated
+
+
+def _stated_in_releases(code: str, today: pd.Timestamp, _after: pd.Timestamp) -> Stated:
+    """What a foreign company's releases of its last four quarters state (``companies_releases``); nothing where the newest that may be out by ``today`` is not."""
+    cik = FILERS[code].ciks[-1]
+    recent = filings_listed(_text(SUBMISSIONS_URL.format(name=f"CIK{cik:010d}.json")))
+    stated = Stated({}, {}, {})
+    for results, filed in reversed(last_year(code, today, recent, FOLDER_URL.format(cik=cik), _text)):  # the oldest first, so that each figure is as first filed
+        for span, result in results.items():
+            for kept, figure in zip(stated, result):
+                kept.setdefault(span, (figure, filed))
+    return stated
+
+
+# A company whose results the SEC's tables hold in part or not at all, by what reads them.
+READERS: dict[str, Callable[[str, pd.Timestamp, pd.Timestamp], Stated]] = {"BRK": _stated_by_berkshire, "TSM": _stated_in_releases, "ASML": _stated_in_releases}
+
+
+@cache
+def _stated(code: str, today: pd.Timestamp, after: pd.Timestamp) -> Stated:
+    """``code``'s results as its reports state them by ``today``, by the reader it needs, those of a quarter ``after`` wanted; asked once for its earnings and its revenue."""
+    return READERS.get(code, stated_in_tables)(code, today, after)
+
+
+def results_due(last: pd.Timestamp, today: pd.Timestamp) -> bool:
+    """Whether the results of the quarter after the one that ended on ``last`` may be out by ``today``."""
+    return (today - last).days >= QUARTER_DAYS + RESULTS_AFTER_DAYS
+
+
+def results_carried_on(code: str, measure: str, baked: pd.Series | None, today: pd.Timestamp, listed: pd.Timestamp) -> pd.Series:
+    """``code``'s earnings or revenue a share as baked (None: none yet), with those of each quarter since, or since the day it was ``listed``, that is filed by ``today``; nothing is asked before one may be (``results_due``). Raises for one overdue, and where its average shares jump with no split typed to say why (``doubted_average``)."""
+    values = pd.Series(dtype=float, index=pd.DatetimeIndex([])) if baked is None else baked.dropna()
+    last = listed if values.empty else values.index[-1]
+    if not results_due(last, today):
+        return values
+    stated = _stated(code, today, last)
+    found = a_share_over_twelve_months(code, stated, measure)
+    newer = found.loc[found.index > (last if values.empty else last + pd.Timedelta(days=SPANS_DAYS[0][0]))]
+    if newer.empty:
+        waited = (today - last).days - QUARTER_DAYS
+        if waited > (FIRST_RESULTS_OVERDUE_DAYS - QUARTER_DAYS if values.empty else RESULTS_OVERDUE_DAYS):
+            raise ValueError(f"no results of {code}'s since {last:%Y-%m-%d}, {waited} days after the next quarter's end")
+        print(f"  {code}: its next quarter's results are not filed yet.")
+        return values
+    if doubt := doubted_average(code, stated, listed) or doubted_sign(code, stated):
+        raise ValueError(doubt)
+    ends = [*values.index[-1:], *newer.index]
+    if missed := [f"{before:%Y-%m-%d} and {after:%Y-%m-%d}" for before, after in zip(ends, ends[1:]) if (after - before).days > QUARTER_DAYS + SPANS_DAYS[0][0] // 2]:
+        raise ValueError(f"{code}'s reports give no twelve months between {', '.join(missed)}: to be read from the report itself and put into its file")
+    return newer if values.empty else pd.concat([values, newer])
+
+
+def first_results(code: str, measure: str, today: pd.Timestamp, listed: pd.Timestamp) -> bool:
+    """Whether ``code``, which had filed no results since it was ``listed``, has now; True where that can't be told, so that its bake says why."""
+    try:
+        return not results_carried_on(code, measure, None, today, listed).empty
+    except Exception:
+        return True
+
+
+def doubted_sign(code: str, stated: Stated) -> str:
+    """Why ``stated`` isn't taken: its newest report states earnings a share of the other sign than its net income over the same months, as Meta's of 2012-10-24 does in the SEC's tables, by which its twelve months would be 0.79, not 0.13; "" where not."""
+    newest = max(filed for _figure, filed in stated.earnings.values())
+    wrong = [f"{end:%Y-%m-%d}" for (start, end), (figure, filed) in stated.earnings.items()
+             if filed == newest and (income := stated.income.get((start, end))) is not None and income[1] == filed and figure * income[0] < 0]
+    return f"{code}'s report of {newest:%Y-%m-%d} has earnings a share of the other sign than its net income to {', '.join(wrong)}: to be read from the report itself" if wrong else ""
+
+
+def doubted_average(code: str, stated: Stated, listed: pd.Timestamp) -> str:
+    """Why ``stated`` isn't taken: the average shares of the newest report are so many times those of the same months a year before, splits apart, that one is missing in ``companies.SPLITS``, which would leave some of the twelve months in other shares; "" where not, or where the year before was in part before it was ``listed``, when its preferred shares were no common ones."""
+    end = max(end for _start, end in stated.shares)
+    # A move named counts for the year after it: so long the average of the same months a year before has none of it.
+    seen = any(0 <= (end.to_period("Q").end_time - pd.Timestamp(quarter)).days <= 370 for quarter in MOVES_SEEN.get(code, ()))
+    if seen or (end - listed).days < SETTLED_AFTER_DAYS:
+        return ""
+    now = pd.Timestamp.max
+    for (start, last), (shares, filed) in stated.shares.items():
+        if last != end:
+            continue
+        for (before, then), (fewer, filed_then) in stated.shares.items():
+            if abs((end - then).days - 365) <= 10 and abs((end - start).days - (then - before).days) <= 10:
+                moved = shares * split_between(code, filed, now) / (fewer * split_between(code, filed_then, now))
+                if not 1 / LARGEST_COUNT_MOVE <= moved <= LARGEST_COUNT_MOVE:
+                    return f"{code}'s average shares to {end:%Y-%m-%d} are {moved:.2f} times those of a year before: a split not in the program, or a true move to be named as one (companies_sources)"
+    return ""
 
 
 def doubted_move(code: str, quarter: pd.Timestamp, value: float, before: float | None) -> str:
