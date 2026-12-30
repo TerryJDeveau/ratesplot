@@ -356,7 +356,7 @@ _CELL_GAP_PX = 12
 # the nations, the yields, spreads, policy and mortgages, Start and End on one
 # line, the aspect tick beside the size boxes, the measure), and the
 # regression segments' row whole, its tolerance after the check box.
-_TWO_COLUMN_BLOCKS = ("country", "commodities", "equities", "rates", "dates", "canvas", "units", "regression")
+_TWO_COLUMN_BLOCKS = ("country", "commodities", "equities", "companies", "rates", "dates", "canvas", "units", "regression")
 # A date field's width in characters: room for YYYY-MM-DD.
 _DATE_ENTRY_CHARS = 11
 # What the drawings have taught the wait line (batch 35.1), in the settings file.

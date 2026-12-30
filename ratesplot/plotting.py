@@ -81,7 +81,7 @@ from .cdn_data import (
     fetch_cdn_population,
     fetch_cdn_yields,
 )
-from . import equities, http, private_data
+from . import companies, equities, http, private_data
 from .commodities import DAILY_FROM, GAS_MONTHS_FROM, HENRY_HUB_FROM, MMBTU_PER_MCF, OLD_WTI_SERIES, WTI_SPOT_FROM, left_out, wellhead_words
 from .config import (
     AU,
@@ -167,6 +167,22 @@ from .config import (
     SHARES_AXIS_LABEL_IN,
     SHARES_LABEL,
     SHARES_METADATA,
+    COMPANY_AXIS_LABEL,
+    COMPANY_AXIS_LABEL_EACH,
+    COMPANY_BEFORE_LABEL,
+    COMPANY_BEFORE_STYLE,
+    COMPANY_COLOURS,
+    COMPANY_LABEL,
+    COMPANY_METADATA,
+    COMPANY_NAMES,
+    COMPANY_REAL_AXIS_LABEL,
+    COMPANY_REAL_AXIS_LABEL_EACH,
+    COMPANY_REAL_LABEL,
+    COMPANY_STYLE,
+    COMPANY_TITLE,
+    CURRENCY_SYMBOLS,
+    ASSET_CODES,
+    ASSET_SHORT_NAMES,
     PRIVATE_COLOURS,
     PRIVATE_METADATA,
     PRIVATE_NOTICE_PT,
@@ -234,7 +250,7 @@ from .export import (
     series_of,
 )
 from .frames import filter_to_date_range
-from .fx import EURO_FROM, Rate, code_of, fred_ahead_for, money_of, own_before_euro, rate, units_per_unit
+from .fx import EURO_FROM, Rate, code_of, fred_ahead_for, money_of, own_before_euro, rate, units_per_unit, units_per_usd_history
 from .metal_quotes import MetalQuote, quotes_of_the_moment
 from . import monitors
 from .hover import attach as attach_hover
@@ -279,7 +295,7 @@ from .rates import (
     us_rate_series,
     warn_none_drawn,
 )
-from .real_fx import Priced, adjusted_by_own_prices, adjusted_for_inflation
+from .real_fx import Priced, adjusted_by_own_prices, adjusted_for_inflation, at_newest_prices
 from .refresh import Ended as RefreshEnded
 from .refresh import Ticker, forget_old_downloads
 from .refresh import attach as attach_refresh
@@ -1322,6 +1338,8 @@ def draw_country(
     elif config.regression:
         rate_labels = add_regression_segments(ax_macro, macro, zip(macro_lines, macro_columns_drawn), projected, config)
         for drawn in drawn_extras:
+            if drawn.curve.estimated:
+                continue
             # On its own axis, whose height gives its tolerance (batch 13.4); its figures alone, not its projection.
             extra_projected = {} if drawn.curve.projected_from is None else {drawn.curve.label: drawn.curve.projected_from}
             rate_labels += add_regression_segments(drawn.axis.axes, drawn.frame, [(drawn.line, drawn.curve.label)], extra_projected, config)
@@ -1339,7 +1357,7 @@ def draw_country(
             if HANDED_OVER_TO.get(key) not in macro_keys_drawn
         ] + [
             (drawn.line, drawn.curve.value_format if drawn.drawn_from is None else _projected_reading(drawn.curve.value_format))
-            for drawn in drawn_extras
+            for drawn in drawn_extras if not _named_by_the_listed(drawn.curve, [other.curve for other in drawn_extras])
         ]
         if changed is not None:
             end_labels = [(line, change_label(formatter, changed.change_of(line))) for line, formatter in end_labels]
@@ -1391,7 +1409,9 @@ def draw_country(
         title, short_title = (ttm_title(each, in_percent=changed.in_percent, in_points=changed.in_points) for each in (title, short_title))
     if priced:
         currencies = [drawn.curve.currency for drawn in drawn_extras]
-        if nation_by_key(metadata.key).shares_of:
+        if nation_by_key(metadata.key).company:
+            title = short_title = company_title(metadata.title_nation, list(dict.fromkeys(currencies)), next((drawn.curve.price_base for drawn in drawn_extras), None))
+        elif nation_by_key(metadata.key).shares_of:
             title = short_title = shares_title(metadata, currencies, any(drawn.curve.label.endswith(SHARES_REAL_LABEL.format(label="")) for drawn in drawn_extras))
         else:
             title = short_title = commodity_title(metadata, currencies, next((drawn.curve.price_base for drawn in drawn_extras), None),
@@ -1885,6 +1905,9 @@ class ExtraCurve:
     currency: str = ""  # the currency an exchange rate is of (--fx), for a commodity's title (54.14)
     # The month whose prices the exchange rates are at (--fx:real, 54.54), the same for each of a chart's; None as quoted.
     price_base: pd.Timestamp | None = None
+    # A company's value before its listing (14.0), an estimate: no segments are fitted to it, no TTM change is taken of it, and
+    # the line at the chart's edge is named by the listed one after it where the window holds that.
+    estimated: bool = False
 
 
 class _DrawnExtra(NamedTuple):
@@ -2016,6 +2039,14 @@ def shares_title(metadata: CountryMetadata, currencies: Sequence[str], adjusted:
     return f"{'Inflation Adjusted ' if adjusted else ''}{name} in {_listed([COMMODITY_SHORT_NAMES.get(currency, currency) for currency in currencies])}"
 
 
+def company_title(name: str, currencies: Sequence[str], price_base: pd.Timestamp | None = None) -> str:
+    """A company's chart's title (14.0): "Nvidia Market Value in CAD & USD"; adjusted for inflation "Inflation Adjusted Nvidia Market Value in CAD & USD at 2026-11 Prices"."""
+    if not currencies:
+        return f"{name}: no market value in the window"
+    title = f"{name} {COMPANY_TITLE} in {_listed([ASSET_SHORT_NAMES.get(currency, currency) for currency in currencies])}"
+    return title if price_base is None else FX_REAL_TITLE.format(title=title, month=f"{price_base:%Y-%m}")
+
+
 def commodity_title(metadata: CountryMetadata, currencies: Sequence[str], price_base: pd.Timestamp | None = None, wellhead: str = "") -> str:
     """A commodity's chart's title (54.14): "Gold Price per Troy Ounce in CAD, USD & Silver"; adjusted for inflation (54.54) "Inflation Adjusted Gold Price per Troy Ounce in CAD & USD at 2026-11 Prices"; the Henry Hub's (56.5) with ``wellhead``, ``commodities.wellhead_words``, in brackets after it."""
     name = metadata.title_nation
@@ -2028,7 +2059,9 @@ def commodity_title(metadata: CountryMetadata, currencies: Sequence[str], price_
 
 
 def reference_words(currency: str) -> str:
-    """A rate's reference as an axis label names it: "USD", or "Troy Ounce of Gold" (54.13)."""
+    """A rate's reference as an axis label names it: "USD", or "Troy Ounce of Gold" (54.13), or "Nvidia", a whole company (14.0)."""
+    if currency in COMPANY_NAMES:
+        return COMPANY_NAMES[currency]
     return FX_PER_UNIT.format(unit=COMMODITY_UNITS[currency].one, commodity=COMMODITY_SHORT_NAMES[currency]) if currency in COMMODITY_NAMES else currency
 
 
@@ -2288,6 +2321,109 @@ def prepare_shares(config: PlotConfig, *, key: str) -> tuple[pd.DataFrame, pd.Da
         curves = share_curves([(index, currency) for currency in currencies], config, adjusted=config.fx_adjusted, by_nation=False)
     macro = pd.DataFrame({DATE_COLUMN: pd.DatetimeIndex([])})
     macro.attrs[EXTRA_CURVES_ATTR] = tuple(curve for _index, curve in curves)
+    return pd.DataFrame(), macro, []
+
+
+def _named_by_the_listed(curve: ExtraCurve, drawn: Sequence[ExtraCurve]) -> bool:
+    """Whether ``curve`` is a company's estimates whose listed line, in the same currency, is among ``drawn`` and takes the end label (14.0)."""
+    return curve.estimated and any(COMPANY_BEFORE_LABEL.format(label=other.label) == curve.label for other in drawn)
+
+
+def company_curves(wanted: Sequence[tuple[Nation, str]], config: PlotConfig, *, adjusted: bool, by_company: bool) -> list[tuple[Nation, ExtraCurve]]:
+    """The curves of companies' market values (batch 57, 14.0), each company (``config.COMPANIES``) in a currency, on one axis: from its listing, or 1999, at each quarter's end; before it, where there are estimates, those, dashed, to the value at the listing.
+
+    Each figure is turned into the currency at its own day's rate (``fx.units_per_unit``). Joined by straight lines
+    with Daily values, held in steps without, as debt is; no figure stands between two quarters' ends in either, so
+    the read-out gives the figures worked out and no other. A line ends at its last figure: nothing carries it on to
+    today (``companies``). One figure alone, Anthropic's until its first quarter's end is filed, is a dot. ``adjusted``: each at the
+    consumer prices of the last month published by the End, of its currency (``real_fx.at_newest_prices``).
+    ``by_company``: each in its company's colour (the comparison, or a chart's one line), else its currency's. The log
+    says what the estimates in the window rest on.
+    """
+    codes = [currency for _company, currency in wanted if currency not in ASSET_CODES]
+    fred_ahead_for(tuple(dict.fromkeys(codes)))  # FRED's rates asked together, then read in turn
+    values: dict[tuple[str, str, bool], tuple[str, pd.Series]] = {}
+    for company, currency in wanted:
+        try:
+            listed = units_per_unit(currency, company.currency, until=config.end)
+            before = companies.estimated_value(company.currency, config.end)
+        except ValueError as failure:  # its file gone: the others are drawn
+            print(f"  Warning: {failure}; not drawn.")
+            continue
+        if not before.empty and currency != "USD":
+            per_usd = units_per_usd_history(currency, config.end)
+            before = (before * per_usd.reindex(per_usd.index.union(before.index)).ffill().reindex(before.index)).dropna()
+        if listed.empty and before.empty:
+            print(f"  Warning: {company.name} has no market value in {currency} by the End; it is not drawn.")
+        for estimated, series in ((False, listed), (True, before)):
+            if len(series) > estimated:  # the estimates end with the listing's figure: that alone is no line
+                values[company.key, currency, estimated] = currency, series
+    month, real = None, frozenset()
+    if adjusted:
+        done = at_newest_prices(values, config.end)
+        values, real, month = {key: (key[1], series) for key, series in done.values.items() if not series.empty}, done.adjusted, done.month
+    units = {currency for _key, currency, _estimated in values}
+    said = {"month": f"{month:%Y-%m}"} if real else {}
+    if len(units) == 1:
+        axis_label = (COMPANY_REAL_AXIS_LABEL if real else COMPANY_AXIS_LABEL).format(unit=currency_words(next(iter(units))), **said)
+    else:
+        axis_label = (COMPANY_REAL_AXIS_LABEL_EACH if real else COMPANY_AXIS_LABEL_EACH).format(**said)
+    alone = len({(key, currency) for key, currency, _estimated in values}) == 1
+    curves = []
+    begins: dict[str, pd.Timestamp] = {}
+    for company, currency in wanted:
+        for estimated in (False, True):
+            key = company.key, currency, estimated
+            if key not in values:
+                continue
+            series = values[key][1]
+            label = COMPANY_LABEL.format(name=company.name, unit=unit_words(currency))
+            label = COMPANY_REAL_LABEL.format(label=label, **said) if key in real else label
+            if estimated:
+                label = COMPANY_BEFORE_LABEL.format(label=label)
+            elif (company.key, currency, True) not in values:
+                begins[label] = series.index[0]
+            style = (COMPANY_BEFORE_STYLE if estimated else COMPANY_STYLE) | {"color": COMPANY_COLOURS[company.currency] if by_company or alone else FX_COLOURS[currency]}
+            shown = series.loc[(series.index >= config.start) & (series.index <= config.end)]
+            if len(shown) == 1 or estimated:  # one figure alone has no line; an estimate's own dates are few, and shown
+                style |= {"marker": "o", "markersize": 5.0 if len(shown) == 1 else 3.0}
+            if not config.daily and not estimated:
+                style |= SERIES_KINDS["companies"].drawstyle
+            curves.append((company, ExtraCurve(
+                series,
+                label=label,
+                title=COMPANY_TITLE,
+                axis_label=axis_label,
+                style=style,
+                value_format=partial(format_currency, prefix=CURRENCY_SYMBOLS[currency]),
+                tick_format=format_population,
+                export_axis=f"{FX_AXIS_PREFIX}{unit_words(currency)}" + (f", {month:%Y-%m} prices" if key in real else ""),
+                kind="companies",
+                axis_group="companies",
+                currency=currency,
+                price_base=month if key in real else None,
+                estimated=estimated,
+            )))
+    warn_series_coverage(config.start, begins)
+    if any(curve.estimated for _company, curve in curves):
+        for company in dict.fromkeys(company for company, curve in curves if curve.estimated):
+            said_of = companies.estimates_said(company.currency, config.start, config.end)
+            if said_of:
+                print(f"  {company.name} before its listing is an estimate, all of its shares at the price some were sold or valued at: {said_of}.")
+    return curves
+
+
+def prepare_company(config: PlotConfig, *, key: str) -> tuple[pd.DataFrame, pd.DataFrame, list[RateCurve]]:
+    """A company's chart's inputs (14.0): its market value in U.S. dollars and in each other currency ticked, or in the master's alone, and nothing else."""
+    _require_start(config)
+    company = nation_by_key(key)
+    print(f"--- {company.name}")
+    _code, currencies = config.fx_reference(key)
+    with chart_ending(config.end):
+        curves = company_curves([(company, currency) for currency in currencies], config, adjusted=config.fx_adjusted, by_company=False)
+    macro = pd.DataFrame({DATE_COLUMN: pd.DatetimeIndex([])})
+    # The TTM changes are of listed figures alone: an estimate's distance from another says nothing of a year's.
+    macro.attrs[EXTRA_CURVES_ATTR] = tuple(curve for _company, curve in curves if not (curve.estimated and config.ttm))
     return pd.DataFrame(), macro, []
 
 
@@ -3114,6 +3250,8 @@ COUNTRIES: tuple[Country, ...] = (
     *(Country(each.key, f"show_{each.key}", each, partial(prepare_commodity, key=each.key), add_commodity_yield_lines) for each in (CPR, WTI, BRT, GSL, DSL, HHG, EUG, LNG, WHT, RIC, SOY, MAZ)),
     # The nations' share-price indexes (batch 57), the same way.
     *(Country(key, f"show_{key}", metadata, partial(prepare_shares, key=key), add_commodity_yield_lines) for key, metadata in SHARES_METADATA.items()),
+    # The largest companies (14.0), the same way.
+    *(Country(key, f"show_{key}", metadata, partial(prepare_company, key=key), add_commodity_yield_lines) for key, metadata in COMPANY_METADATA.items()),
 )
 # The private indexes' (batch 57.1), apart: the window's alone (``PlotConfig.private_indexes``), and in no dates found nor download made ahead.
 PRIVATE_COUNTRIES: tuple[Country, ...] = tuple(
@@ -3205,7 +3343,10 @@ def curve_first_dates(
                 note(macro, dates, column, label)
     for curve in rates:
         firsts[curve.label] = curve.first
-    for extra in macro.attrs.get(EXTRA_CURVES_ATTR, ()):
+    extras = macro.attrs.get(EXTRA_CURVES_ATTR, ())
+    for extra in extras:
+        if any(other.estimated and _named_by_the_listed(other, [extra]) for other in extras):
+            continue  # a company's estimates begin before its listed line (14.0)
         if not extra.values.empty:
             firsts[extra.label] = extra.values.index[0]
     return firsts

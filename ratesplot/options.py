@@ -94,7 +94,10 @@ from .config import (
     NATION_UNIT_FIELDS,
     COMMODITIES,
     COMMODITY_UNITS,
+    COMPANIES,
+    COMPANIES_MEASURE,
     EQUITIES,
+    REAL_COMPANIES_MEASURE,
     PRICED,
     PRICED_KEYS,
     PRIVATE_INDEXES,
@@ -468,6 +471,8 @@ def parse_base_nation(spec: str) -> tuple[str, ...]:
     keys = parse_nations(spec)
     if len(keys) > 1:
         raise ValueError("--base takes one nation at a time")
+    if nation_by_key(keys[0]).company:  # 14.0: the exchange rates compared are quoted in one by the master
+        raise ValueError(f"--base:{spec.strip()}: {nation_by_key(keys[0]).name} is no base; --master:{nation_by_key(keys[0]).currency} quotes the exchange rates compared in it")
     if nation_by_key(keys[0]).shares_of:  # batch 57: an index is no currency, and none of a nation's figures
         raise ValueError(f"--base:{spec.strip()}: {nation_by_key(keys[0]).name} is no base; name the nation ({nation_by_key(nation_by_key(keys[0]).shares_of).codes[0]})")
     return keys
@@ -568,7 +573,7 @@ def parse_nations(spec: str) -> tuple[str, ...]:
     known = {code: nation.key for nation in NATIONS for code in nation.codes}
     unknown = [code for code in codes if code not in known]
     if unknown:
-        listed = ", ".join(code for nation in NATIONS if not nation.shares_of for code in nation.codes)
+        listed = ", ".join(code for nation in NATIONS if not nation.shares_of and not nation.company for code in nation.codes)
         raise ValueError(f"--nations:{spec.strip()}: {unknown[0]} is not a nation's code (codes: {listed})")
     return tuple(nation.key for nation in NATIONS if nation.key in {known[code] for code in codes})
 
@@ -613,6 +618,19 @@ def parse_equities(spec: str) -> tuple[str, ...]:
         if name not in known:
             raise ValueError(f"--equities:{spec.strip()}: {name} is not the code of a nation with a share-price index ({listed})")
     return tuple(nation.key for nation in EQUITIES if nation.key in {known[name] for name in names})
+
+
+def parse_companies(spec: str) -> tuple[str, ...]:
+    """Parse ``--companies:LIST`` (14.0): companies by their shares' symbols or names (nvda or nvidia, goog, googl or alphabet ...), as keys in their boxes' order."""
+    names = [item.strip().lower() for item in spec.split(",") if item.strip()]
+    listed = ", ".join(company.codes[0] for company in COMPANIES)
+    if not names:
+        raise ValueError(f"empty --companies list: name one or more of {listed}")
+    known = {code: company.key for company in COMPANIES for code in company.codes}
+    for name in names:
+        if name not in known:
+            raise ValueError(f"--companies:{spec.strip()}: {name} is not one of the companies it draws ({listed})")
+    return tuple(company.key for company in COMPANIES if company.key in {known[name] for name in names})
 
 
 def parse_save_file(spec: str) -> str:
@@ -670,7 +688,7 @@ CURRENCY_MARKS = {
     CURRENCY_SYMBOLS["CZK"]: "CZK",  # the Czech koruna, Kč (batch 14.3)
     CURRENCY_SYMBOLS["HUF"]: "HUF",  # the Hungarian forint, Ft (batch 14.3)
     CURRENCY_SYMBOLS["RON"]: "RON",  # the Romanian leu, lei (batch 14.3)
-    **{word.upper(): nation.currency for nation in COMMODITIES for word in nation.codes},  # gold and silver, by name too (54.14), and the others
+    **{word.upper(): nation.currency for nation in (*COMMODITIES, *COMPANIES) for word in nation.codes},  # gold and silver, by name too (54.14), the others and the companies (14.0)
 }
 
 
@@ -1302,6 +1320,9 @@ _COMPARE_CHOICES = (
     # Batch 57: the share-price indexes, the same way.
     ("Share prices", ()),
     ("", (("shares", "As published"), (REAL_SHARES_MEASURE, "Inflation adjusted"))),
+    # 14.0: the companies' market values, the same way.
+    ("Companies' market values", ()),
+    ("", ((COMPANIES_MEASURE, "As traded"), (REAL_COMPANIES_MEASURE, "Inflation adjusted"))),
     # Batch 47.4: the balance of payments' two balances under a heading of their own, as the nations' charts offer the pair.
     ("Balance of payments", ()),
     ("", (("current", "Current account balance"), ("trade", "Trade balance"))),
@@ -1355,6 +1376,11 @@ GROUPS: dict[str, str] = {
     "equities": (
         "Equities (a chart of each nation's share prices, by the month, in the\n"
         'currencies ticked, after the commodities\'):'
+    ),
+    # 14.0 (Terry, 2026-12-26 and 29): the largest companies, a fourth block of the kind.
+    "companies": (
+        "Companies (a chart of each one's market value, by the quarter, in U.S. dollars\n"
+        "and the currencies ticked, after the share prices'):"
     ),
     "compare": (
         'Comparison chart (a prototype; one measure, a curve for each nation\n'
@@ -1695,6 +1721,28 @@ OPTIONS: tuple[Option, ...] = (
         "the charts of these nations' share prices,\nby their codes (--equities:ca,us,de), ea\nthe euro area's, with the charts of the\nnations named: the OECD's index by the\n"
         "month in its own currency and in the\nnations' currencies, the lines at 100 on\ntheir first common date;\n--compare:shares compares them on one\nchart",
         names=("equities",), shortest=2, parse=parse_equities, in_gui=False,
+    ),
+    # 14.0 (Terry, 2026-12-26: "some of the most highly-capitalized global corporations"): a block of their own after the share
+    # indexes', chosen and reset with the nations as those are.
+    *(Option(
+        f"company-{company.codes[0]}", Kind.SWITCH, (company.show_field,), "country", f"--companies:{company.codes[0]}",
+        f"the chart of {company.name}'s market value, by the\nquarter, in U.S. dollars and in the\ncurrencies of the nations ticked (only when\nnamed); with --compare:companies, a curve\non that chart too",
+        names=(f"company-{company.codes[0]}",), shortest=len(f"company-{company.codes[0]}"), label=company.name, command_line=False, panel="companies", topic="companies",
+    ) for company in COMPANIES),
+    # By their shares' symbols or names, to which it adds as --commodities does. At least "compan": --compa is --compare.
+    Option(
+        "companies", Kind.VALUE, (), "companies", "--companies:LIST / --compan:LIST",
+        "the charts of these companies' market\nvalues, by their shares' symbols or names\n(--companies:nvda,apple), with the charts\nof the nations named: the price of a share\n"
+        "times the shares, at each quarter's end;\nbefore a listing, an estimate, dashed;\n--compare:companies compares them on one\nchart",
+        names=("companies",), shortest=6, parse=parse_companies, in_gui=False,
+    ),
+    # 14.0 (Terry, 2026-12-26: "the individual companies should be usable as a currency if ‘Also use as currency’ is ticked"): what
+    # --treat-as-currency is to the commodities. At least "treat-c".
+    Option(
+        "treat-companies-as-currency", Kind.FLAG, ("companies_as_currencies",), "companies", "--treat-companies / --no-treat-companies",
+        "off by default: each company named also\ncounts as a currency among those ticked, one\nunit the whole company: a curve on another\ncompany's, a commodity's or a share index's\n"
+        "chart and among the exchange rates compared\n(a master of it, --master:NVDA, works either\nway)",
+        names=("treat-companies-as-currency",), shortest=7, label="Also treat as currency", topic="companies",
     ),
     # 56.1 (Terry, 2026-12-26): "an extra tick box in the main ‘Commodities’ block that says ‘Also treat as currency’, which, if
     # ticked (on by default), simply produces the behaviour that we already have built, but if off, they are omitted from
@@ -3215,6 +3263,17 @@ def as_currency_idle_reason(payloads: Mapping[str, str], flags: Mapping[str, boo
         return None
 
 
+def companies_as_currency_idle_reason(payloads: Mapping[str, str], flags: Mapping[str, bool]) -> str | None:
+    """The same of the companies' box (--treat-companies-as-currency, 14.0; ``PlotConfig.companies_as_currency_bring_nothing``)."""
+    if not any(flags.get(switch_of(company), False) for company in COMPANIES):
+        return PlotConfig().companies_as_currency_bring_nothing
+    read = {key: text.strip() for key, text in payloads.items() if key in ("master", "compare-measure", "base-nation") and text.strip()}
+    try:
+        return config_from_choices(read, flags).companies_as_currency_bring_nothing
+    except ValueError:
+        return None
+
+
 def adjusted_index_drawn(flags: Mapping[str, bool]) -> bool:
     """True when a nation these flags tick publishes a seasonally adjusted price index (``SEASONALLY_ADJUSTED_NATIONS``, batch 13.4).
 
@@ -3567,6 +3626,7 @@ def command_line_tokens(payloads: Mapping[str, str], flags: Mapping[str, bool]) 
         named = [option for option in chosen if not by_field[option.fields[0]].priced]
         goods = [by_field[option.fields[0]] for option in chosen if by_field[option.fields[0]].commodity]
         shares = [by_field[option.fields[0]] for option in chosen if by_field[option.fields[0]].shares_of]
+        firms = [by_field[option.fields[0]] for option in chosen if by_field[option.fields[0]].company]
         if all(option.command_line for option in named):
             tokens += [option.flag for option in named]
         else:
@@ -3577,6 +3637,8 @@ def command_line_tokens(payloads: Mapping[str, str], flags: Mapping[str, bool]) 
             tokens.append("--commodities:" + ",".join(commodity_word(nation) for nation in goods))
         if shares:
             tokens.append("--equities:" + ",".join(equity_word(nation) for nation in shares))
+        if firms:
+            tokens.append("--companies:" + ",".join(company.codes[0] for company in firms))
 
     # The curves go here, once the values are written: what they say depends on
     # whether those name a series (``_series_tokens``).

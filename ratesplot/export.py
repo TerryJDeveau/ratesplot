@@ -64,7 +64,7 @@ from .axes import MULTIPLE_SCALE, NOTHING_LEFT, as_plain
 from .br_data import BANKS_GDP_TO
 from .ce_data import AKK_FROM, BNR_YIELDS_FROM, OVERNIGHT_FROM, polonia_named
 from .commodities import MONTHLY_CODES, months_drawn
-from .config import AKK_NAMED, BANXICO_NAMED, BNR_NAMED, BNR_YIELDS_NAMED, BR, BR_BANK_NAMED, BR_BANK_NAMED_ALONE, BR_TREASURY_NAMED, CH, CN, CNB_NAMED, CN_LENDING_RATES, COMMODITY_NAMES, COMPARE_KEY, CZ, HU, IN, IS, LISTED_BY_LISTING, LISTED_LABEL, MASTER_SYMBOLS, METAL_CODES, MNB_NAMED, MX, NBP_NAMED, PAYMENTS_BALANCE_LABELS, PAYMENTS_LABELS, PESO_RATE_ON_FRED_FROM, PL, RIKSBANK_NAMED, RO, SE, SNB_NAMED, STATICE_NAMED, TRUE_NATIONS, US, ZA, ZA_TREASURY_NAMED, PlotConfig, compare_kind, nation_by_key, unit_words, with_compared_units
+from .config import AKK_NAMED, ASSET_CODES, BANXICO_NAMED, BNR_NAMED, BNR_YIELDS_NAMED, BR, BR_BANK_NAMED, BR_BANK_NAMED_ALONE, BR_TREASURY_NAMED, CH, CN, CNB_NAMED, CN_LENDING_RATES, COMPARE_KEY, CZ, HU, IN, IS, LISTED_BY_LISTING, LISTED_LABEL, MASTER_SYMBOLS, METAL_CODES, MNB_NAMED, MX, NBP_NAMED, PAYMENTS_BALANCE_LABELS, PAYMENTS_LABELS, PESO_RATE_ON_FRED_FROM, PL, RIKSBANK_NAMED, RO, SE, SNB_NAMED, STATICE_NAMED, TRUE_NATIONS, US, ZA, ZA_TREASURY_NAMED, PlotConfig, compare_kind, nation_by_key, unit_words, with_compared_units
 from . import private_data
 from .config import PRIVATE_INDEXES
 from .metals import IMF_MONTHS
@@ -277,7 +277,7 @@ def _macro_unit(figure: Figure, config: PlotConfig, nation_key: str) -> str:
     if config.own_revenue and marked_amounts_currency(figure) is None:
         return "% of own TTM revenue"
     code = amounts_currency(figure, nation_key)
-    currency = unit_words(code) if code in COMMODITY_NAMES else _CURRENCY_UNITS.get(code, code)
+    currency = unit_words(code) if code in ASSET_CODES else _CURRENCY_UNITS.get(code, code)
     unit = f"{currency} per person" if config.per_capita else currency
     month = marked_price_base(figure)
     return unit if month is None else f"{unit} at {month:%Y-%m} prices"

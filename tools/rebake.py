@@ -111,6 +111,7 @@ from ratesplot.bake import (  # noqa: E402
     bake_treasury_history,
     bake_webstat_history,
     bake_worldbank_history,
+    bake_companies_history,
     bake_oecd_history,
     bake_revenue_history,
     bake_listed_history,
@@ -180,6 +181,7 @@ LIVE_BAKES = {
     "worldbank": ("World Bank", bake_worldbank_history),
     # The nations' share prices (batch 57), one request; no drawing asks for them.
     "oecd": ("OECD", bake_oecd_history),
+    "companies": ("SEC, the companies' values", bake_companies_history),
     # Governments' revenue by level (batch 58.1): some 50 requests of sources already asked, and one of the OECD's; no drawing asks for it.
     "revenue": ("governments' revenue", bake_revenue_history),
     # The value of the nations' listed companies (25.1): some ten requests of sources already asked; no drawing asks for it. After FRED's,

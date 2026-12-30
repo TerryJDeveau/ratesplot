@@ -86,7 +86,7 @@ from typing import TYPE_CHECKING
 
 import pandas as pd
 
-from .config import BANXICO_HOST, COMPARE_KEY, DEFAULT_CANVAS_PX, EQUITY_KEYS, GITHUB_RAW_HOST, PRIVATE_KEYS, PlotConfig
+from .config import BANXICO_HOST, COMPANY_KEYS, COMPARE_KEY, DEFAULT_CANVAS_PX, EQUITY_KEYS, GITHUB_RAW_HOST, PRIVATE_KEYS, PlotConfig
 from .http import FRED_HOST, NEVER_ON_DISK, always_asked, banxico_token, answered_together, asking_for, download_is_kept, fred_asked_live, host_is_held, host_of, is_held
 
 if TYPE_CHECKING:
@@ -218,6 +218,8 @@ _STARTING_ASKED = {
     **dict.fromkeys(("cpr", "wht", "ric", "soy", "maz", "eug", "lng"), {"fred.stlouisfed.org": 1, "www.bankofcanada.ca": 1}),
     # The share-price indexes' too (batch 57).
     **dict.fromkeys(EQUITY_KEYS, {"fred.stlouisfed.org": 1, "www.bankofcanada.ca": 1}),
+    # The companies' (14.0): the exchange rates alone.
+    **dict.fromkeys(COMPANY_KEYS, {"fred.stlouisfed.org": 1, "www.bankofcanada.ca": 1}),
     # The private indexes' (batch 57.1): the index itself besides, whole.
     **dict.fromkeys(PRIVATE_KEYS, {"fred.stlouisfed.org": 2, "www.bankofcanada.ca": 1}),
 }

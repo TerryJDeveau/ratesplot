@@ -1,0 +1,9 @@
+# SpaceX's market value, U.S. dollars, to the million, at each quarter's end (and on the day it was listed, where that is the first).
+# Worked out: the price of a share, from what money managers report to the U.S. Securities and Exchange Commission (form 13F),
+# times the shares outstanding, every class counted, from the company's own reports (ratesplot.companies_sources).
+# Written by tools/bake_archives.py --only companies (ratesplot.bake), read by ratesplot.companies;
+# not edited by hand.
+date,value
+2026-06-12,1767265000000.0
+2026-06-30,2252239000000.0
+2026-09-30,2048839000000.0
