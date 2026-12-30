@@ -22,7 +22,8 @@
 # Run by hand with an address in "probe" (gh workflow run rebake.yml --ref BRANCH -f probe=URL),
 # it bakes nothing: it asks that address once, for its first 64 KB, as the program asks (plain
 # python-requests), and prints what came back. A source new to the program is so tried from
-# GitHub's servers before it is built on (Brazil's Treasury, batch 14.3).
+# GitHub's servers before it is built on (Brazil's Treasury, batch 14.3). With a client's name in
+# "probe_agent" it asks under that name: the SEC refuses plain python-requests (14.0).
 
 name: Daily re-bake
 
@@ -39,6 +40,10 @@ on:
         default: false
       probe:
         description: "Bake nothing: ask this one address from the runner and print the answer's status"
+        type: string
+        default: ""
+      probe_agent:
+        description: "The client name the probe asks under (blank: python-requests' own)"
         type: string
         default: ""
   push:
@@ -64,13 +69,15 @@ jobs:
       - name: Ask the address once
         env:
           PROBE: ${{ inputs.probe }}
+          PROBE_AGENT: ${{ inputs.probe_agent }}
         run: |
           python -m pip install --quiet requests
           python - <<'EOF_PROBE'
           import os, time
           import requests
+          agent = os.environ["PROBE_AGENT"].strip()
           began = time.time()
-          answer = requests.get(os.environ["PROBE"], headers={"Range": "bytes=0-65535"}, timeout=60, stream=True)
+          answer = requests.get(os.environ["PROBE"], headers={"Range": "bytes=0-65535"} | ({"User-Agent": agent} if agent else {}), timeout=60, stream=True)
           body = next(answer.iter_content(65536), b"")
           print(answer.status_code, answer.reason, f"{time.time() - began:.1f} s", answer.url)
           for name in ("Server", "Content-Type", "Content-Length", "Content-Range", "Last-Modified", "Retry-After"):
