@@ -40,7 +40,7 @@ The line meets the listed one at the offering: the price the shares were offered
 
 ## The chart
 
-One line for the company in U.S. dollars, and one for each other currency of the nations ticked, "Nvidia market value in CAD", each figure at its own day's [exchange rate](?help=exchange-rates). With a [master currency](?help=master-currency) in effect it is drawn in that one alone. The axis is a log one. With Daily values the figures are joined by straight lines, without it each is held until the next, as a nation's debt is; the read-out and an exported file have the quarters' figures alone. Where one figure is all there is to show, it is a dot.
+One line for the company in U.S. dollars, and one for each other currency of the nations ticked, "Nvidia market value in CAD", each figure at its own day's [exchange rate](?help=exchange-rates). With a [master currency](?help=master-currency) in effect it is drawn in that one alone. The axis is a log one. With Daily values the figures are joined by straight lines, without it each is held until the next, as a nation's debt is; the read-out and an exported file have the quarters' figures alone. Where one figure is all there is to show, it is a dot. The Start the program opens with, 2026-01-01, leaves a company three or four figures; with 1999, or `--start:auto`, the line is seen whole.
 
 With Exchange rates and Inflation adjusted under it both ticked, each line is at the prices of the last month published, of its own currency. [TTM % change](?help=general-options), the [regression segments](?help=regression) and the [line labels](?help=end-labels) act on the listed line; the estimates take no part in the first two.
 
