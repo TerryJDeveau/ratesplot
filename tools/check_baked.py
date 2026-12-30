@@ -166,7 +166,9 @@ def series(values: dict[str, float], code: str = "X") -> pd.Series:
 
 
 def check_files() -> None:
-    files = sorted(baked.DATA_FOLDER.glob("*/*.csv"))
+    # One file is a table of several companies' estimates, not a baked series: read below by its own reader.
+    table = baked.data_file(companies.COMPANIES_BAKED_SOURCE, companies.BEFORE_LISTING)
+    files = sorted(path for path in baked.DATA_FOLDER.glob("*/*.csv") if path != table)
     problems = []
     for path in files:
         try:
@@ -176,6 +178,11 @@ def check_files() -> None:
         except Exception as exc:
             problems.append(f"{path.name}: {exc}")
     check(f"every baked file reads in the bake's form ({len(files)} files)", bool(files) and not problems, problems)
+    try:
+        estimates, problem = len(companies._before_listing()), ""
+    except Exception as exc:
+        estimates, problem = 0, str(exc)
+    check("the table of the companies' estimates reads by its own reader", table.exists() and estimates > 0, problem or f"{estimates} estimates")
     for name, source, read in (
         ("Bank of England", uk_data.BOE_BAKED_SOURCE, bake.boe_baked_codes()),
         ("Bank of Canada", cdn_data.BOC_BAKED_SOURCE, bake.boc_baked_codes()),
