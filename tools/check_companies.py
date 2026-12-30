@@ -541,6 +541,8 @@ def check_figures_alone() -> None:
     check("... a listing's month by its quarter's end", abs((listed.loc["2026-06-01"] / listed.iloc[-1]) / ((index.loc["2026-06-01"] / baked("SPCX").loc["2026-06-30"]) / (index.loc[listed.index[-1]] / baked("SPCX").iloc[-1])) - 1) < 1e-9, listed.to_dict())
     figure, _said, _line = chart("--na:ca,us --compan:nvda --com:shares --master:NVDA -s:2020")
     check("... and compared with a company the master", {date.month for date in points(figure, "Canadian shares in Nvidia").index} <= {3, 6, 9, 12}, points(figure, "Canadian shares in Nvidia").tail(2).to_dict())
+    figure, _said, _line = chart("--na:ca,us --compan:spcx --com:shares --master:SPCX -s:2026-07-15")
+    check("... one figure left there a dot too", one_dot(figure, "Canadian shares in SpaceX"), points(figure, "Canadian shares in SpaceX").to_dict())
     _figure, said, _line = chart("--compan:nvda,aapl,spcx --com:companies --ttm --master:NVDA -s:2020")
     check("one left off for its few figures: the log gives its own first day, not the first both have", "SpaceX's listed figures begin on 2026-06-12" in said, said)
 
