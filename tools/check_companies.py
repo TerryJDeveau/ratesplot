@@ -266,7 +266,9 @@ def check_estimates() -> None:
           and all(series.index[-1] == companies.market_value(code).index[0] and series.iloc[-1] == companies.market_value(code).iloc[0] for code, series in own.items() if len(series) and code != "AMZN"))
     check("none after a listing", all((table.loc[table["company"] == code, "date"] < companies.market_value(code).index[0]).all() for code in set(table["company"])))
     marks = table.loc[(table["company"] == "SPCX") & table["date"].eq(DAY("2015-01-20"))].iloc[0]
-    check("SpaceX's count of 2015 by the shares sold since alone, 8,860 million less 1,616", abs(marks["shares"] / 7.244e9 - 1) < 0.001, marks["shares"])
+    check("SpaceX's count of 2015: 8,860 million of 2022-12-31 less the 1,616 sold since and 45 a year to employees, the mean of three published years", abs(marks["shares"] / 6.887e9 - 1) < 0.001 and abs(marks["usd"] / 1.0669e10 - 1) < 0.001, (marks["shares"], marks["usd"]))
+    head = companies.data_file(companies.COMPANIES_BAKED_SOURCE, companies.BEFORE_LISTING).read_text(encoding="utf-8").partition("company,date")[0]
+    check("... which the file says is an estimate, how it is made and its likely error", all(words in head for words in ("is an estimate", "45 million a year", "47, 23 and 64 million", "1 % in 2021, 6 % in 2015")), head[-400:])
     cut = companies.estimated_value("TSLA", DAY("2009-06-30"))
     check("the End: nothing after it, nor the join", len(cut) == 2 and cut.index[-1] == DAY("2009-05-15"), list(cut.index))
     said = [companies.estimates_said(*each) for each in (("AMZN", DAY("1990-01-01"), DAY("2026-01-01")), ("META", DAY("2011-02-01"), DAY("2011-07-01")), ("AAPL", DAY("1990-01-01"), DAY("2026-01-01")), ("TSLA", DAY("2015-01-01"), DAY("2026-01-01")))]

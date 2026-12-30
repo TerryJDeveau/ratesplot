@@ -17,8 +17,9 @@ converted, at the price some were sold at, or valued at by a fund that held them
 company's, so that the dashed line meets the solid one at the listing. Each is an **estimate**, and is called one
 wherever it is written: a round's price is the newest shares', whose rights are worth more than the older ones'. Every one
 rests on a published price and a published count, named beside it in ``ratesplot/data/companies/before_listing.csv``;
-a count not published for the day is the nearest that is, with the sales since whose number is published, and nothing is
-filled in between two. Amazon's dashed line ends at its offering, in 1997-05, and its solid one begins in 1999-03: between
+a count not published for the day is the nearest that is, with the sales since whose number is published, and no line is
+drawn between two. SpaceX's before 2022-12-31 is estimated: walked back by the shares sold since and by 45 million a year
+given to employees, the mean of three published years, its likely error 1 % in 2021 and 6 % in 2015 (Terry, 2026-12-30). Amazon's dashed line ends at its offering, in 1997-05, and its solid one begins in 1999-03: between
 them no quarter's price was filed, so nothing is drawn.
 
 As a currency a company is one unit, whole, at its last listed figure (``fx``, ``commodities.prices``); an estimate
