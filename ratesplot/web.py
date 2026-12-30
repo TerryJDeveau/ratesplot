@@ -121,7 +121,11 @@ Zoom and dates
     the window (batch 24.7, ``_wheel_turned``, ``frontend.scale_dates_updates``;
     Ctrl since batch 52.4): the notches are collected and applied once the
     wheel has been still for 350 ms, one drawing for each turn. The plain
-    wheel scrolls the page, over a chart too.
+    wheel scrolls the page, over a chart too. Off a chart's axes Ctrl and the
+    wheel are the browser's own zoom, with which the chart grows and shrinks
+    as all the rest does, and a right drag opens the chart in a window of its
+    own and moves it (batch 59.2, ``web_window``). A pan or a turn made while
+    a chart is being drawn adds to the one before (``_awaited``).
     "◀ Earlier" and "Later ▶" move the dates by half the window, "Zoom out"
     doubles their span (``frontend.move_dates_updates``: between 1600 and
     today, keeping the span). "Back" undoes one zoom, move, Unzoom or Reset;
@@ -200,7 +204,7 @@ from streamlit.delta_generator import DeltaGenerator  # noqa: E402
 from streamlit.runtime.scriptrunner import get_script_run_ctx  # noqa: E402
 from matplotlib.figure import Figure  # noqa: E402
 
-from . import hover, http, private_data, redraw, saved_files  # noqa: E402
+from . import hover, http, private_data, redraw, saved_files, web_window  # noqa: E402
 from .announced import BROWSER_FEED_MOST_CHARACTERS, OPEN_TO_BROWSERS, browser_feed  # noqa: E402
 from .cli import sort_tokens  # noqa: E402
 from .config import (  # noqa: E402
@@ -271,6 +275,7 @@ from .frontend import (  # noqa: E402
     Choices,
     all_tick,
     all_tick_reason,
+    awaited,
     block_shown,
     bound_keys,
     boxes_ticked,
@@ -282,6 +287,7 @@ from .frontend import (  # noqa: E402
     choices_text,
     control_blocks,
     current_tab,
+    dates_alone,
     drawn_payloads,
     field_hints,
     field_problems,
@@ -295,9 +301,11 @@ from .frontend import (  # noqa: E402
     level_text,
     limit_copies,
     limit_unit,
+    limits_at,
     date_buttons,
     move_dates_updates,
     pan_updates,
+    pinned_since,
     master_label,
     master_text,
     master_ticked,
@@ -313,6 +321,7 @@ from .frontend import (  # noqa: E402
     reset_changes_nothing,
     boxes_at_start,
     reset_choices,
+    same_measures,
     saved_export_name,
     saved_log_name,
     scale_dates_updates,
@@ -461,7 +470,8 @@ _HISTORY_LIMIT = 50
 # The window's words and bars (Terry, 2026-10-08); the pan as in the window since 35.4.
 _ZOOM_HINT = (
     "Drag pointer: zoom to box (its width sets the dates, its height the axes' limits) | "
-    "right/middle click-drag: pan | Ctrl+wheel: zoom dates | buttons: move the dates | Back: undo a zoom"
+    "right/middle click-drag: pan | Ctrl+wheel: zoom dates | off the axes: Ctrl+wheel is the browser's own zoom, "
+    "right-drag (on Windows) opens the chart in a window of its own and moves it | buttons: move the dates | Back: undo a zoom"
 )
 # How far a pan may say the pointer moved, in pictures: a drag is held to the
 # screen, so a check on what reaches the server (a phone-sized picture on a wide screen stays within this).
@@ -492,6 +502,7 @@ _WIDTH = "width"         # the component that says whether the screen is narrow 
 _NARROW = "narrow"       # True below PHONE_WIDTH_PX; absent until the page's script has said
 _NOTICE = "notice"   # a message from a control's callback, shown once
 _DRAWING = "drawing"  # the last Drawing
+_SINCE_DRAWN = "since_drawn"  # what has been written into the fields since the drawing in sight (``_SinceDrawn``)
 _JOB = "job"          # the drawing under way, a _Job, until its Drawing is taken (batch 35.2)
 _FORCE = "force_redraw"
 _HINTS = "hints"    # the grey values the fields were laid out with (frontend.field_hints), by key
@@ -632,6 +643,15 @@ class Drawing:
 # browser's own zoom stays at Ctrl and the wheel anywhere off a chart, and
 # at Ctrl + and Ctrl -. A turn not yet sent when the page runs again is dropped.
 #
+# Since batch 59.2 (Terry, 2026-12-28) Ctrl and the wheel, and a right or
+# middle drag, are the chart's over its axes alone: where these are follows the
+# PNG (``_chart_bytes``). Off them the script leaves the events as they are, and
+# the page's own (``web_window``) takes them. Over them it says ``preventDefault``.
+# A pan leaves the picture off its place until the page has drawn it again, many
+# seconds on a busy server: the axes are then where they show, and where they
+# will be again, so the frame round the picture hears the events, not the
+# picture; and a second pan goes on from where the first left it.
+#
 # Streamlit builds the component's element afresh on every run of the page
 # (measured with Streamlit 1.64: a new parent element each run, and the
 # function returned below called just before), so nothing is kept between
@@ -653,8 +673,10 @@ class Drawing:
 # ``hover._nearest_steps`` and ``hover.Controller`` line for line: the read-out
 # says on the page what it says in the window. Its reach is 3 of the
 # screen's pixels, whatever size the picture is shown at; a touch shows nothing.
+_AXES_FORMAT = "<4f"  # the axes' place, after the PNG's bytes (``_chart_bytes``)
 _CHART_JS = """
 const MIN_DRAG = 8;
+const AXES_BYTES = __AXES_BYTES__;
 const SHOW_DELAY_MS = __SHOW_DELAY_MS__;
 const HIDE_DELAY_MS = __HIDE_DELAY_MS__;
 const REACH_PX = __REACH_PX__;
@@ -894,10 +916,13 @@ export default function (component) {
   img.height = header.getUint32(20);
   const url = URL.createObjectURL(new Blob([data.subarray(0, pngEnd)], { type: "image/png" }));
   img.src = url;
+  // Where the axes are in the picture's pixels: left, top, right, bottom; all nought on a chart without any.
+  const axesAt = [0, 4, 8, 12].map((at) => new DataView(data.buffer, data.byteOffset + pngEnd, AXES_BYTES).getFloat32(at, true));
+  const linesFrom = pngEnd + AXES_BYTES;
 
   let lines = null;
-  if (pngEnd < data.byteLength) {
-    readLines(data.subarray(pngEnd)).then((read) => { lines = read; }).catch(() => {});
+  if (linesFrom < data.byteLength) {
+    readLines(data.subarray(linesFrom)).then((read) => { lines = read; }).catch(() => {});
   }
   // Each line read: its name in its colour, its value and date under it, its change under that (batch 44); a ring on
   // its point. Bordered in the nearest's colour.
@@ -938,19 +963,28 @@ export default function (component) {
   };
   const controller = new Controller(show, hide);
 
-  // The pan (35.4), as the window's: a right- or middle-drag with the mouse, the
+  // Whether the pointer is over the axes: where the picture shows them, or, a pan not yet drawn having moved it, where they will be again (batch 59.2).
+  const moved = { x: 0, y: 0 };
+  const overAxes = (event) => {
+    const rect = img.getBoundingClientRect(), [left, top, right, bottom] = axesAt.map((each) => each * rect.width / imageWidth);
+    const within = (x, y) => right > left && x >= left && x <= right && y >= top && y <= bottom;
+    const x = event.clientX - rect.left, y = event.clientY - rect.top;
+    return within(x, y) || within(x + moved.x, y + moved.y);
+  };
+  // The pan (35.4), as the window's: a right- or middle-drag with the mouse begun over the axes, the
   // picture following the pointer until the page draws it again. A finger drag
   // scrolls the page, as it did. A right click with no drag keeps the browser's
   // own menu: it comes after the button is let go on Windows, but as it is
   // pressed elsewhere, where it would stop the drag, so there it is held back.
   let panFrom = null, panned = false;
-  img.oncontextmenu = (event) => {
+  frame.oncontextmenu = (event) => {
     if (panFrom !== null || panned) event.preventDefault();
     panned = false;
   };
+  const placeAt = (x, y) => { img.style.transform = x || y ? "translate(" + x + "px, " + y + "px)" : ""; };
   const panTo = (event) => {
     const dx = event.clientX - panFrom.x, dy = event.clientY - panFrom.y;
-    img.style.transform = "translate(" + dx + "px, " + dy + "px)";
+    placeAt(moved.x + dx, moved.y + dy);
     return { dx, dy };
   };
   const panEnded = () => {
@@ -976,10 +1010,12 @@ export default function (component) {
     band.style.height = Math.abs(b.y - a.y) + "px";
     band.style.display = "block";
   };
-  img.onpointerdown = (event) => {
+  frame.onpointerdown = (event) => {
+    if (event.target !== img && !overAxes(event)) return;  // beside a picture that a pan has moved: the page's
     controller.stop();
     if (event.pointerType === "touch") return;
     if (event.button === 1 || event.button === 2) {
+      if (!overAxes(event)) return;  // off the axes the drag is the window's (web_window.py)
       event.preventDefault();  // a middle button would start the browser's own scrolling
       img.setPointerCapture(event.pointerId);
       panFrom = { x: event.clientX, y: event.clientY };
@@ -988,13 +1024,13 @@ export default function (component) {
       img.style.cursor = "grabbing";
       return;
     }
-    if (event.button !== 0) return;
+    if (event.button !== 0 || event.target !== img) return;  // a box is what it holds of the picture
     event.preventDefault();
     img.setPointerCapture(event.pointerId);
     start = point(event);
     showBand(start, start);
   };
-  img.onpointermove = (event) => {
+  frame.onpointermove = (event) => {
     if (panFrom !== null) {
       panTo(event);
       return;
@@ -1003,21 +1039,23 @@ export default function (component) {
       showBand(start, point(event));
       return;
     }
-    if (lines === null || event.pointerType === "touch" || event.buttons !== 0) return;
+    if (lines === null || event.target !== img || event.pointerType === "touch" || event.buttons !== 0) return;
     const at = point(event);
     const perScreen = imageWidth / at.width;  // image pixels per screen pixel
     controller.moved(reading(lines, at.x * perScreen, at.y * perScreen, REACH_PX * perScreen), at.x, at.y);
   };
   img.onpointerleave = () => controller.moved(null, 0, 0);
-  img.onpointerup = (event) => {
+  frame.onpointerup = (event) => {
     if (panFrom !== null) {
       const { dx, dy } = panTo(event);
       const rect = img.getBoundingClientRect();
       panEnded();
       if (Math.abs(dx) < MIN_DRAG && Math.abs(dy) < MIN_DRAG) {
-        img.style.transform = "";
+        placeAt(moved.x, moved.y);
         return;
       }
+      moved.x += dx;  // this pan's own way is sent, and added to those not yet drawn (``_awaited``)
+      moved.y += dy;
       panned = true;
       setTriggerValue("pan", { dx: dx / rect.width, dy: dy / rect.height });
       return;
@@ -1035,25 +1073,27 @@ export default function (component) {
       y1: Math.max(a.y, b.y) / b.height,
     });
   };
-  img.onpointercancel = () => {
+  frame.onpointercancel = () => {
     start = null;
     band.style.display = "none";
     if (panFrom !== null) {
       panEnded();
-      img.style.transform = "";
+      placeAt(moved.x, moved.y);
     }
   };
 
   // Ctrl and the wheel (or a trackpad's pinch) zoom the dates; the plain wheel is the page's scroll (batch 52.4).
   let notches = 0, wheelX = 0, wheelTimer = null;
-  img.addEventListener("wheel", (event) => {
+  frame.addEventListener("wheel", (event) => {
     if (!event.ctrlKey || event.deltaY === 0) return;
-    event.preventDefault();  // not the browser's own zoom, over the picture
+    if (!overAxes(event)) return;  // off the axes, the browser's own zoom (web_window.py)
+    event.preventDefault();
     if (start || panFrom !== null) return;  // a box is being dragged, or the chart panned
     controller.stop();
     notches -= event.deltaY / (event.deltaMode === 1 ? 3 : event.deltaMode === 2 ? 1 : 100);
     const at = point(event);
-    wheelX = at.x / at.width;
+    const across = event.clientX - img.getBoundingClientRect().left + moved.x;  // in the picture's own place, where the next is drawn
+    wheelX = Math.min(Math.max(across / at.width, 0), 1);
     wheelBox.textContent = wheelText(notches);
     wheelBox.style.display = "block";
     besidePointer(wheelBox, at.x, at.y, img.getBoundingClientRect());
@@ -1078,9 +1118,10 @@ export default function (component) {
     "__REACH_PX__", str(hover.REACH_PX)
 ).replace("__OFFSET_PX__", str(hover.OFFSET_PX)).replace("__WHEEL_DELAY_MS__", str(WHEEL_DELAY_MS)).replace(
     "__WHEEL_ZOOM_FACTOR__", str(WHEEL_ZOOM_FACTOR)
-).replace("__WHEEL_WORDS__", json.dumps(WHEEL_ZOOM_WORDS))
+).replace("__WHEEL_WORDS__", json.dumps(WHEEL_ZOOM_WORDS)).replace("__AXES_BYTES__", str(struct.calcsize(_AXES_FORMAT)))
+# The picture is as wide as its column; the variable is what the browser's own zoom took from that (batch 59.2, ``web_window``).
 _CHART_CSS = f"""
-.chart {{ position: relative; line-height: 0; }}
+.chart {{ position: relative; line-height: 0; width: calc(100% + var(--ratesplot-more-width, 0px)); }}
 .chart img {{ width: 100%; height: auto; cursor: crosshair; user-select: none; -webkit-user-select: none; }}
 .band {{
   position: absolute; display: none; box-sizing: border-box; pointer-events: none;
@@ -1340,10 +1381,11 @@ def sidebar_widest(window_px: float) -> int:
     return max(own, int(window_px) - MIN_CHARTS_PX)
 
 
-_SIDEBAR_JS = _TIP_LINKS_JS + _INFO_PRESS_JS + """
+_SIDEBAR_JS = _TIP_LINKS_JS + _INFO_PRESS_JS + web_window.JS + """
 export default function (component) {
   keepTipLinksLive();  // first: the lines below may return early
   keepInfoFromTicking();
+  letWindowMove();  // web_window.py
   const { remember, key, widerKey, streamlitWidest, streamlitShare, minCharts } = component.data;
   // As sidebar_widest: the window less the charts' least, never under Streamlit's own widest (batch 54.11).
   const widest = () => Math.max(Math.min(streamlitWidest, Math.floor(window.innerWidth * streamlitShare)),
@@ -1454,7 +1496,13 @@ export default function (component) {
   width.trigger = setTriggerValue;
   if (width.told === width.page) width.told = undefined;  // the page has heard it
   width.tell ??= () => {
-    const narrow = window.innerWidth < width.limit;
+    // As wide as at no zoom, by the browser window's own width, which its zoom leaves alone as it does another monitor's scale: a zoom makes no
+    // phone of a window (batch 59.2). On Streamlit Community Cloud the window's is the page's round this one, of which this may be a part.
+    let round = window;
+    try {
+      if (window.top.innerWidth) round = window.top;
+    } catch (error) {}  // another site's
+    const narrow = window.innerWidth * (round.outerWidth ? round.outerWidth / round.innerWidth : 1) < width.limit;
     const known = width.told === undefined ? width.page : width.told;
     if (narrow !== known) {
       width.told = narrow;
@@ -1794,14 +1842,15 @@ def _png_size(png: bytes) -> tuple[int, int]:
 
 
 def _chart_bytes(drawing: Drawing, key: str) -> bytes:
-    """What the chart component gets: the PNG, then, while the hover read-out is on, its data (batch 11.2).
+    """What the chart component gets: the PNG; where its axes are, four numbers in its pixels, nought where it has none (batch 59.2); then, while the hover read-out is on, its data (batch 11.2).
 
     One payload, since the component takes one: the script finds the PNG's
     end by its IEND chunk (``_CHART_JS``), and the browser shows the PNG
     alone, the bytes drawn.
     """
-    png = drawing.pngs[key]
-    return png + drawing.readouts.get(key, b"") if drawing.config.hover else png
+    geometry = drawing.geometry.get(key)
+    axes = struct.pack(_AXES_FORMAT, *(geometry.box if geometry is not None else (0.0,) * 4))
+    return drawing.pngs[key] + axes + (drawing.readouts.get(key, b"") if drawing.config.hover else b"")
 
 
 def png_part(data: bytes) -> bytes:
@@ -1813,6 +1862,16 @@ def png_part(data: bytes) -> bytes:
         if kind == b"IEND":
             return data[:at]
     return data
+
+
+def axes_part(data: bytes) -> tuple[float, ...]:
+    """Where a chart component's bytes say its axes are: left, top, right and bottom in the picture's pixels."""
+    return struct.unpack_from(_AXES_FORMAT, data, len(png_part(data)))
+
+
+def readout_part(data: bytes) -> bytes:
+    """The hover read-out's data at the end of a chart component's bytes, as deflated; empty with the read-out off."""
+    return data[len(png_part(data)) + struct.calcsize(_AXES_FORMAT):]
 
 
 # ---------------------------------------------------------------------------
@@ -1959,6 +2018,7 @@ def _starting_choices() -> tuple[Choices, str, list[str], list[str], Boxes] | No
 def _load_choices(choices: Choices) -> None:
     """Set every control from ``choices``."""
     payloads, flags = choices
+    since = _since_drawn()
     for key, option, nation in _value_keys():
         if option.editor == "levels":
             letters = level_letters(payloads.get(key, ""), nation)
@@ -1974,7 +2034,10 @@ def _load_choices(choices: Choices) -> None:
                 for value, _box in boxes:
                     st.session_state[_CHOICE + key + ":" + value] = value in ticked
         else:
-            st.session_state[_VALUE + key] = payloads.get(key, "")
+            before, text = st.session_state.get(_VALUE + key, ""), payloads.get(key, "")
+            if before != text or key in since.written:  # as Back and Reset leave it, not as a gesture before them did
+                since.note(key, before, text)
+            st.session_state[_VALUE + key] = text
             if option.editor == "size":
                 _size_boxes_from_text(key)
     for option in _gui_options(kind_is_value=False):
@@ -2251,9 +2314,105 @@ def _apply_view(updates: dict[str, str], key: str | None = None) -> None:
     if all(payloads.get(name, "") == text for name, text in updates.items()):
         return
     _remember_view()
+    since = _since_drawn()
     # A limit whose "All" is ticked goes into every nation's field (batch 18.2).
     for name, text in {**updates, **limit_copies(updates, flags)}.items():
+        since.note(name, payloads.get(name, ""), text)
         st.session_state[_VALUE + name] = text
+
+
+@dataclass
+class _SinceDrawn:
+    """What a visitor has asked for since the drawing in sight was asked for (batch 59.2); a new one begins another.
+
+    ``written``: by field, the values it has had since, and the last one put in
+    it, by a gesture, by Back, Unzoom or Reset, or by hand. ``limits``: by
+    chart, the limits a pan or a box asked for, by field, and its axes so pinned.
+    """
+
+    config: PlotConfig | None  # the drawing's own; the same in every run while its charts come in, tab by tab, though not one object
+    written: dict[str, tuple[frozenset[str], str]] = field(default_factory=dict)
+    limits: dict[str, tuple[dict[str, str], ChartGeometry]] = field(default_factory=dict)
+    changed: set[str] = field(default_factory=set)  # the fields Streamlit says were changed by hand in this run (``_field_changed``)
+
+    def note(self, name: str, before: str, text: str) -> None:
+        self.written[name] = (self.written.get(name, (frozenset(), ""))[0] | {before}, text)
+
+
+def _since_drawn() -> _SinceDrawn:
+    """The record of the drawing in sight, begun now if there is none."""
+    drawing: Drawing | None = st.session_state.get(_DRAWING)
+    config = drawing.config if drawing is not None else None
+    since: _SinceDrawn | None = st.session_state.get(_SINCE_DRAWN)
+    if since is None or since.config != config:
+        since = st.session_state[_SINCE_DRAWN] = _SinceDrawn(config)
+    return since
+
+
+def _keep_what_was_typed() -> None:
+    """Take what a visitor has typed over what a gesture wrote for the last word, though the field had that value before: at a run's start, no gesture having come with it."""
+    since = _since_drawn()
+    for name in since.changed & since.written.keys():
+        text = st.session_state.get(_VALUE + name, "")
+        since.note(name, text, text)
+    since.changed.clear()
+
+
+def _fields_as_asked() -> None:
+    """Put back what was last written in a field, where the browser hadn't yet heard of it as it sent this gesture (batch 59.2).
+
+    With each gesture the browser sends every field as it has it. On a busy
+    server that is still as it was before the last gesture, seconds after it,
+    and would undo it: a second pan then began from the first one's place. So
+    a field holding a value it had since the drawing in sight, but for the last
+    one put in it, is given that one. Forgotten with the next drawing, whose run
+    has told the browser.
+    """
+    since = _since_drawn()
+    since.changed.clear()  # Streamlit takes such a value for one typed
+    for name, (earlier, last) in since.written.items():
+        if st.session_state.get(_VALUE + name, "") in earlier - {last}:
+            st.session_state[_VALUE + name] = last
+
+
+def _as_shown_here(config: PlotConfig) -> PlotConfig:
+    """``config`` at the size this page draws it: for a narrow screen, and no larger than its server gives so many charts."""
+    config = for_screen(config, bool(st.session_state.get(_NARROW)))
+    return config.for_page(sum(bool(getattr(config, chart.show_field)) for chart in CHARTS))
+
+
+def _asked_since(drawing: Drawing) -> PlotConfig | None:
+    """The choices as the controls have them now, where the charts in sight aren't of them: what is being drawn. None where they are, or can't be read."""
+    payloads, flags = _snapshot()
+    try:
+        asked = _as_shown_here(config_from_choices(drawn_payloads(payloads, flags), flags))
+    except ValueError:
+        return None
+    return None if asked.same_chart(drawing.config) else asked
+
+
+def _awaited(drawing: Drawing, key: str, asked: PlotConfig | None) -> ChartGeometry:
+    """Where ``key``'s chart will have its dates and limits once what is ``asked`` for is drawn: a pan or a turn made meanwhile adds to the one before, as in the window (batch 59.2)."""
+    geometry = drawing.geometry[key]
+    if asked is None:
+        return geometry
+    texts, pinned = _since_drawn().limits.get(key, ({}, geometry))
+    if all(st.session_state.get(_VALUE + name, "") == text for name, text in texts.items()):
+        geometry = pinned_since(geometry, pinned, texts)
+    return awaited(geometry, asked.start, asked.end)
+
+
+def _gesture_applied(drawing: Drawing, key: str, asked: PlotConfig | None, updates: dict[str, str], pinned: Callable[[dict[str, str]], ChartGeometry]) -> None:
+    """Write a box's or a pan's texts: the dates alone where the chart being drawn measures something else than the one in sight; its limits kept for the next (``_awaited``)."""
+    if asked is not None and not same_measures(drawing.config.for_nation(key), asked.for_nation(key)):
+        updates = dates_alone(updates)
+    if not updates:
+        return
+    nation = next((nation for nation in NATIONS if nation.key == key), None)
+    limits = {nation_choice(nation, option_of(name)): text for name, text in updates.items() if name not in dates_alone(updates)} if nation else {}
+    if limits:
+        _since_drawn().limits[key] = (limits, pinned(updates))
+    _apply_view(updates, key)
 
 
 def _box_dragged(key: str) -> None:
@@ -2264,18 +2423,11 @@ def _box_dragged(key: str) -> None:
     box = (st.session_state.get(drawing.chart_key(key)) or {}).get("box")
     if not box:
         return
+    _fields_as_asked()
     width, height = _png_size(drawing.pngs[key])
-    _apply_view(
-        zoom_updates(
-            drawing.geometry[key],
-            drawing.drawn.for_nation(key) if drawing.drawn is not None else None,
-            box["x0"] * width,
-            box["y0"] * height,
-            box["x1"] * width,
-            box["y1"] * height,
-        ),
-        key,
-    )
+    geometry, top, bottom = drawing.geometry[key], box["y0"] * height, box["y1"] * height
+    updates = zoom_updates(geometry, drawing.drawn.for_nation(key) if drawing.drawn is not None else None, box["x0"] * width, top, box["x1"] * width, bottom)
+    _gesture_applied(drawing, key, _asked_since(drawing), updates, lambda kept: limits_at(geometry, kept, top, bottom))
 
 
 def _wheel_zoom(drawing: Drawing, key: str, wheel: object) -> dict[str, str] | None:
@@ -2303,6 +2455,8 @@ def _wheel_turned(key: str) -> None:
     drawing: Drawing | None = st.session_state.get(_DRAWING)
     if drawing is None or drawing.geometry.get(key) is None:
         return
+    _fields_as_asked()
+    drawing = replace(drawing, geometry={**drawing.geometry, key: _awaited(drawing, key, _asked_since(drawing))})
     updates = _wheel_zoom(drawing, key, (st.session_state.get(drawing.chart_key(key)) or {}).get("wheel"))
     if updates:
         _apply_view(updates)
@@ -2330,9 +2484,13 @@ def _panned(key: str) -> None:
     drawing: Drawing | None = st.session_state.get(_DRAWING)
     if drawing is None or drawing.geometry.get(key) is None:
         return
-    updates = _pan_view(drawing, key, (st.session_state.get(drawing.chart_key(key)) or {}).get("pan"))
+    _fields_as_asked()
+    asked = _asked_since(drawing)
+    geometry, pan = _awaited(drawing, key, asked), (st.session_state.get(drawing.chart_key(key)) or {}).get("pan")
+    updates = _pan_view(replace(drawing, geometry={**drawing.geometry, key: geometry}), key, pan)
     if updates:
-        _apply_view(updates, key)
+        down = float(pan["dy"]) * _png_size(drawing.pngs[key])[1]
+        _gesture_applied(drawing, key, asked, updates, lambda kept: limits_at(geometry, kept, geometry.box[1] - down, geometry.box[3] - down))
 
 
 def _move_dates(shift: float, scale: float) -> None:
@@ -2465,6 +2623,7 @@ def _field_changed(key: str) -> None:
     """Record a field changed by hand, last (``_CHANGED``)."""
     changed = [other for other in st.session_state.get(_CHANGED, []) if other != key]
     st.session_state[_CHANGED] = [*changed, key]
+    _since_drawn().changed.add(key)
 
 
 def _field_typed(key: str) -> None:
@@ -3801,6 +3960,8 @@ def main() -> None:
         return
     state = st.session_state
     loading = not state.get(_READY)
+    if not loading:
+        _keep_what_was_typed()
     if loading:
         started = _starting_choices()
         if started is None:
@@ -3820,8 +3981,7 @@ def main() -> None:
     config, problems = _config_for(choices)
     if config is not None:
         # Drawn for the screen it is looked at on, and no larger than the page's server can hold (batch 55).
-        config = for_screen(config, bool(state.get(_NARROW)))
-        config = config.for_page(sum(bool(getattr(config, chart.show_field)) for chart in CHARTS))
+        config = _as_shown_here(config)
     st.html(_INFO_ICON_STYLE)
     _controls()
     if loading:
