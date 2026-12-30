@@ -1813,7 +1813,8 @@ class RatesPlotApp:
         ttk.Label(head, text=title).pack(side="left")
         button = ttk.Button(head, text=select_label(False), style=_SELECT_STYLE, command=lambda: self.show_boxes(key, not flow.shown))
         button.pack(side="left", padx=(8, 6))
-        _Tooltip(button, SELECT_TIP)
+        tip = _Tooltip(button, SELECT_TIP)
+        button.bind("<ButtonPress-1>", tip._hide, add="+")  # the pointer stays on the button, and its tip would lie over the boxes just shown
         ticked = ttk.Label(head, foreground=_VERSION_FOREGROUND, font=("TkDefaultFont", 8))
         ticked.pack(side="left", padx=(0, 4))
         flow.frame.configure(labelwidget=head)

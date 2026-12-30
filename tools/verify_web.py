@@ -3333,7 +3333,7 @@ st.header("The sidebar")
 """
 # Each block behind a button as the browser shows it: its key, the button's word, how many of its boxes can be seen, its height, the count beside the button.
 _BLOCKS_READ = """() => [...document.querySelectorAll('[class*="st-key-BEHIND"]')].map((block) => [
-  block.className.match(/st-key-BEHIND([a-z-]+)/)[1], block.querySelector("summary").innerText.trim(),
+  block.className.match(/st-key-BEHIND([a-z-]+)/)[1], [...block.querySelectorAll("summary .closed, summary .open")].filter((word) => word.offsetParent).map((word) => word.innerText).join("+"),
   [...block.querySelectorAll('[data-testid="stCheckbox"]')].filter((box) => box.offsetParent).length,
   Math.round(block.getBoundingClientRect().height), block.querySelector('[data-testid="stCaptionContainer"]')?.innerText.trim() ?? ""])""".replace("BEHIND", web._BEHIND_KEY)
 
@@ -3343,10 +3343,13 @@ def check_select_blocks(check: Check) -> None:
     line = "--na:ca,us --comm:gold --treat --yield --compare --base:us -s:2015 --e:2026-09-01"
     at = new_page(line)
     heads = [element.proto.body for element in at.get("html") if "ratesplot-select" in element.proto.body and "<details" in element.proto.body]
-    check("a button in each block's line, the bases' on the tab Compare too, each with both words and a tip", not at.exception and heads == [web._SELECT_HTML] * 4
-          and all(word in web._SELECT_HTML for word in (">Select<", ">Close<", frontend.SELECT_TIP)), len(heads))
+    check("a button in each block's line, the bases' on the tab Compare too, each with both words and a tip", not at.exception and heads == [web._SELECT_HTML.format(title=title) for title in ("Country selection", "Commodities", "Equities", "Commodities")]
+          and all(word in web._SELECT_HTML for word in (">Select<", ">Close<", frontend.SELECT_TIP)), heads)
     counts = [each.value for each in at.sidebar.caption if each.value.startswith("✓")]
     check("how many are ticked: two nations and Compare the nations, gold and Also treat as currency; nothing where none is", counts == ["✓ 3", "✓ 2"], counts)
+    button(at, "Reset").click().run()
+    counts = [each.value for each in at.sidebar.caption if each.value.startswith("✓")]
+    check("... after Reset, which leaves the charts ticked and takes off Compare the nations and Also treat as currency", counts == ["✓ 2", "✓ 1"], counts)
     check("every box laid out all the same, so its tick is kept", {"cdn", "us", "shares-ca", "copper"} <= set(flags(at)), sorted(flags(at))[:5])
     with served_alone(_SIDEBAR_ALONE.format(root=str(ROOT))) as served:
         page, = served("line=" + urllib.parse.quote_plus(line))
@@ -3377,6 +3380,10 @@ def check_select_blocks(check: Check) -> None:
         page.locator(f".st-key-{web._BEHIND_KEY}equities summary").focus()
         page.keyboard.press("Enter")
         check("by the keyboard too", read()["equities"][:2] == ["Close", len(TRUE_NATIONS)], read()["equities"])
+        spoken = [each.inner_text().split() for each in page.locator(".ratesplot-select summary").all()]
+        check("each named with its block's title for a screen reader, which the eye isn't shown", [words[0] for words in spoken] == ["Select", "Select", "Close", "Close"]
+              and [" ".join(words[1:]) for words in spoken] == ["Country selection", "Commodities", "Equities", "Commodities"]
+              and page.locator(".ratesplot-select .whose").first.bounding_box()["width"] <= 1, spoken)
 
 
 def check_tab_rows(check: Check) -> None:
