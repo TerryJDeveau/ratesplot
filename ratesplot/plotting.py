@@ -1267,6 +1267,9 @@ def draw_country(
             amount=format_population,
         )
         if extra_line is not None:
+            draw_join(ax_extra, extra, config)
+            if extra.kind == "companies":
+                read_alone(extra_line)
             limits = (config.macro_bottom, config.macro_top) if priced and ax_extra is ax_macro else (None, None)  # its own Bottom and Top (54.14)
             axis = shared if shared is not None else ExtraAxis(ax_extra, extra.axis_label, extra.tick_format, limits=limits)
             if extra.axis_group is not None:
@@ -1908,8 +1911,10 @@ class ExtraCurve:
     # The month whose prices the exchange rates are at (--fx:real, 54.54), the same for each of a chart's; None as quoted.
     price_base: pd.Timestamp | None = None
     # A company's value before its listing (14.0), an estimate: no segments are fitted to it, no TTM change is taken of it, and
-    # the line at the chart's edge is named by the listed one after it where the window holds that.
+    # the line at the chart's edge is named by the listed one after it where the window holds that. ``join``: its last estimate and
+    # the first listed figure, the stretch between them drawn dashed too but holding no figure (``draw_join``), for the second is no estimate.
     estimated: bool = False
+    join: pd.Series | None = None
 
 
 class _DrawnExtra(NamedTuple):
@@ -2333,6 +2338,18 @@ def prepare_shares(config: PlotConfig, *, key: str) -> tuple[pd.DataFrame, pd.Da
     return pd.DataFrame(), macro, []
 
 
+def read_alone(line: Line2D) -> None:
+    """Give a line of one figure, a dot (Anthropic's listed value until its first quarter's end is filed, 14.0), its point twice over: the hover read-out, the window's and the page's, reads the stretches between points, and would say nothing of it."""
+    if len(line.get_xdata()) == 1:
+        line.set_data(*(np.repeat(np.asarray(each), 2) for each in line.get_data()))
+
+
+def draw_join(ax: Axes, curve: ExtraCurve, config: PlotConfig) -> None:
+    """Draw the dashed stretch from a company's last estimate to its first listed figure, where the window holds both (14.0): marked as no curve, so that neither the read-out nor a saved file takes the listing's own figure for an estimate."""
+    if curve.join is not None and curve.join.index[0] >= config.start and curve.join.index[-1] <= config.end:
+        ax.plot(curve.join.index, curve.join.to_numpy(), label="_join", **{key: value for key, value in curve.style.items() if key not in ("marker", "markersize")})
+
+
 def _named_by_the_listed(curve: ExtraCurve, drawn: Sequence[ExtraCurve]) -> bool:
     """Whether ``curve`` is a company's estimates whose listed line, in the same currency, is among ``drawn`` and takes the end label (14.0)."""
     return curve.estimated and any(COMPANY_BEFORE_LABEL.format(label=other.label) == curve.label for other in drawn)
@@ -2344,7 +2361,7 @@ def _company_axis(currency: str) -> str:
 
 
 def company_curves(wanted: Sequence[tuple[Nation, str]], config: PlotConfig, *, adjusted: bool, by_company: bool, listed_alone: bool = False) -> list[tuple[Nation, ExtraCurve]]:
-    """The curves of companies' market values (batch 57, 14.0), each company (``config.COMPANIES``) in a currency, on one axis, but for those in commodities or in other companies (``_company_axis``): from its listing, or 1999, at each quarter's end; before it, where there are estimates, those, dashed, to the value at the listing.
+    """The curves of companies' market values (batch 57, 14.0), each company (``config.COMPANIES``) in a currency, on one axis, but for those in commodities or in other companies (``_company_axis``): from its listing, or 1999, at each quarter's end; before it, where there are estimates, those, dashed, and a dashed stretch from the last to the value at the listing.
 
     Each figure is turned into the currency at its own day's rate (``fx.units_per_unit``). Joined by straight lines
     with Daily values, held in steps without, as debt is; no figure stands between two quarters' ends in either, so
@@ -2371,7 +2388,7 @@ def company_curves(wanted: Sequence[tuple[Nation, str]], config: PlotConfig, *, 
         if listed.empty and before.empty:
             print(f"  Warning: {company.name} has no market value in {currency} by the End; it is not drawn.")
         for estimated, series in ((False, listed), (True, before)):
-            if len(series) > estimated:  # the estimates end with the listing's figure: that alone is no line
+            if not series.empty and not (estimated and series.index[0] in listed.index):  # the estimates end with the listing's figure, which alone is none
                 values[company.key, currency, estimated] = currency, series
     month, real = None, frozenset()
     if adjusted:
@@ -2400,6 +2417,9 @@ def company_curves(wanted: Sequence[tuple[Nation, str]], config: PlotConfig, *, 
                 label = COMPANY_BEFORE_LABEL.format(label=label)
             elif (company.key, currency, True) not in values:
                 begins[label] = series.index[0]
+            join = None
+            if estimated and (listed := values.get((company.key, currency, False))) is not None and series.index[-1] == listed[1].index[0]:
+                series, join = series.iloc[:-1], series.iloc[-2:]
             style = (COMPANY_BEFORE_STYLE if estimated else COMPANY_STYLE) | {"color": COMPANY_COLOURS[company.currency] if by_company or alone else FX_COLOURS[currency]}
             shown = series.loc[(series.index >= config.start) & (series.index <= config.end)]
             if len(shown) == 1 or estimated:  # one figure alone has no line; an estimate's own dates are few, and shown
@@ -2420,6 +2440,7 @@ def company_curves(wanted: Sequence[tuple[Nation, str]], config: PlotConfig, *, 
                 currency=currency,
                 price_base=month if key in real else None,
                 estimated=estimated,
+                join=join,
             )))
     warn_series_coverage(config.start, begins)
     lasts = {company.name: curve.values.index[-1] for company, curve in curves if not curve.estimated}

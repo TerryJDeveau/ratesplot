@@ -301,6 +301,8 @@ from .plotting import (
     drawn_date_span,
     extra_points,
     company_curves,
+    draw_join,
+    read_alone,
     share_curves,
     last_piece,
     mark_quote_time,
@@ -1343,6 +1345,8 @@ def _draw_companies(ax: Axes, config: PlotConfig, own: PlotConfig, *, listed_alo
             if not extra.estimated:
                 print(f"  Note: {company.name} has no listed figure in the window.")
             continue
+        draw_join(ax, extra, own)
+        read_alone(line)
         line.set_label(COMPANY_BEFORE_LABEL.format(label=company.name) if extra.estimated else company.name)
         if axis is None:
             axis = ExtraAxis(ax, extra.axis_label, extra.tick_format)

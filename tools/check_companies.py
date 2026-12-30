@@ -26,7 +26,7 @@ import pandas as pd
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from ratesplot import commodities, companies, companies_sources as sources, compare, export, fx, options, plotting, real_fx, redraw  # noqa: E402
+from ratesplot import commodities, companies, companies_sources as sources, compare, export, fx, hover, options, plotting, real_fx, redraw  # noqa: E402
 from ratesplot.cli import sort_tokens  # noqa: E402
 from ratesplot.config import COMMODITY_CODES, COMPANIES, COMPANY_CODES, COMPANY_COLOURS, COMPANY_NAMES, EQUITIES, FX_COLOURS, NATIONS, MasterConversion, PlotConfig, company_price  # noqa: E402
 
@@ -319,8 +319,16 @@ def check_lines() -> None:
     steps = curves("--compan:aapl -s:1990 --no-daily")[0][0].style
     check("held in steps, and joined under Daily values", steps.get("drawstyle") == "steps-post" and "drawstyle" not in curves("--compan:aapl -s:1990 --daily")[0][0].style, steps)
     both, said = curves("--compan:tsla -s:1990")
-    check("two with estimates: the second dashed, dotted at its figures, to the listed line's first", len(both) == 2 and both[1].estimated and both[1].label == "Tesla market value in USD, before listing, estimated"
-          and both[1].style["linestyle"] != "-" and both[1].style["marker"] == "o" and both[1].values.index[-1] == both[0].values.index[0] and "drawstyle" not in both[1].style, [curve.label for curve in both])
+    check("the stretch from the last estimate to the first listed figure apart from the estimates, whose figures it isn't among", list(both[1].join.index) == [DAY("2009-08-15"), DAY("2010-06-29")] and both[1].join.iloc[-1] == both[0].values.iloc[0] and both[0].join is None, both[1].join)
+    from matplotlib.figure import Figure  # noqa: PLC0415
+    drawn = {start: Figure().add_subplot() for start in ("1990-01-01", "2010-01-01")}
+    for start, ax in drawn.items():
+        plotting.draw_join(ax, both[1], replace(config("--compan:tsla"), start=DAY(start), end=DAY("2026-12-29")))
+    joined, cut = (ax.get_lines() for ax in drawn.values())
+    check("... drawn dashed with no dot, no entry in the legend and no mark of a curve, and only where the window holds both ends", len(joined) == 1 and not cut and joined[0].get_linestyle() == "--" and joined[0].get_marker() == "None"
+          and joined[0].get_label().startswith("_") and export.series_of(joined[0]) is None, (len(joined), len(cut)))
+    check("two with estimates: the second dashed, dotted at its figures, to the last of them", len(both) == 2 and both[1].estimated and both[1].label == "Tesla market value in USD, before listing, estimated"
+          and both[1].style["linestyle"] != "-" and both[1].style["marker"] == "o" and both[1].values.index[-1] == DAY("2009-08-15") and "drawstyle" not in both[1].style, [curve.label for curve in both])
     check("the log says how the values are worked out, and to when", "Market values worked out: a share's price at each quarter's end" in said and f"to {apple.index[-1]:%Y-%m-%d}." in said, said)
     check("... that the dashed line is an estimate and what it rests on", "Tesla before its listing is an estimate" in said and "3 rounds of funding" in said, said)
     late, said = curves("--compan:tsla -s:2015")
@@ -329,6 +337,20 @@ def check_lines() -> None:
     check("the listed line alone for the TTM changes and the shares of a total", [curve.estimated for curve in alone] == [False])
     (first, before), _said = curves("--compan:ant -s:1990")
     check("one listed figure alone is a dot", first.style["marker"] == "o" and len(first.values) == 1 and before.estimated)
+    chart = next(each for each in compare.CHARTS if each.key == "ant")
+    line = replace(config("--compan:ant --daily"), start=DAY("2020-01-01"), end=DAY("2026-12-29"))
+    with no_rates_asked():
+        figure, _said = silently(lambda: compare.build_chart(chart, plotting.chart_config(line, "ant")))
+    figure.canvas.draw()
+    read = hover.chart_lines(figure)
+    dot = next(curve for curve in read.curves if curve.name == "Anthropic market value in USD")
+    found = read.reading(float(dot.runs[0].x[0]) + 3, float(dot.runs[0].y[0]) + 3, 12)
+    check("... which the read-out says, and not as an estimate", found is not None and found.each[0].name == "Anthropic market value in USD" and found.each[0].when == "2026-11-19" and len(found.each) == 1, found and found.lines)
+    table = export.chart_data(figure, line, "ant")
+    last = dict(zip(table.names, table.values[-1]))
+    check("... and a saved file has once, in the listed column alone", table.dates[-1] == DAY("2026-11-19") and last["Anthropic market value in USD, before listing, estimated"] is None and abs(last["Anthropic market value in USD"] / 1.09723e12 - 1) < 1e-9
+          and len(set(table.dates)) == len(table.dates), (table.dates[-1], last))
+    check("... with how it is worked out, and that the others are estimates", all(words in table.subtitle for words in ("market value worked out", "before its listing an estimate", export.SEC_NAMED)), table.subtitle)
     several, _said = curves("--na:ca,us --compan:aapl -s:1990")
     check("two currencies: two lines in theirs, each figure at its day's rate", [curve.style["color"] for curve in several] == [FX_COLOURS["USD"], FX_COLOURS["CAD"]] and ((several[1].values / apple - 1.25).abs() < 1e-9).all()
           and several[0].axis_label == "Market Value in Each Currency (Log Scale)", [curve.label for curve in several])
