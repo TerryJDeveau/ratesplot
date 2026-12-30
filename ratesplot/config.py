@@ -2163,9 +2163,9 @@ MASTER_SYMBOLS = {**CURRENCY_SYMBOLS, "USD": "US$"}
 
 
 def currency_words(currency: str) -> str:
-    """A currency as an axis label or a title names it: its code, or for a commodity its unit and name, "Troy Ounces of Gold" (54.14); for a company "Times Nvidia's Market Value" (14.0)."""
+    """A currency as an axis label or a title names it: its code, or for a commodity its unit and name, "Troy Ounces of Gold" (54.14); for a company "Nvidia Market Values" (14.0)."""
     if currency in COMPANY_NAMES:
-        return f"Times {COMPANY_NAMES[currency]}'s Market Value"
+        return f"{COMPANY_NAMES[currency]} Market Values"
     return f"{COMMODITY_UNITS[currency].many} of {COMMODITY_SHORT_NAMES[currency]}" if currency in COMMODITY_NAMES else currency
 
 
