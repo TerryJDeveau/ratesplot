@@ -1,6 +1,6 @@
 # Share prices of the nations
 
-An index of the prices of the shares traded in each nation, by the month: the Organisation for Economic Co-operation and Development's (OECD), for each of the thirty nations here, the euro area's in the European Union's place. Their boxes are in a block of their own, Equities, after the Commodities, and work as a commodity's do: each ticked gives the index a tab and a chart of its own, "Canadian shares", with or without a nation ticked. The chart holds the index alone, whatever the nations' charts draw.
+An index of the prices of the shares traded in each nation, by the month: the Organisation for Economic Co-operation and Development's (OECD), for each of the thirty nations here, the euro area's in the European Union's place. Their boxes are in a block of their own, Equities, after the Commodities, shown once its Select button is pressed, and work as a commodity's do: each ticked gives the index a tab and a chart of its own, "Canadian shares", with or without a nation ticked. The chart holds the index alone, whatever the nations' charts draw.
 
 ## The chart
 

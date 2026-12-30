@@ -3266,13 +3266,13 @@ def tabs_read(page, width: int | None = None) -> dict:
 
 
 @contextlib.contextmanager
-def tabs_alone():
-    """A Streamlit server showing the charts' tabs alone (``_TABS_ALONE``), and Chrome: a function that opens a page for each list of keys, all at once (a page takes some 7 s)."""
-    from playwright.sync_api import sync_playwright  # noqa: PLC0415 (this group's alone; it drives the Chrome installed)
+def served_alone(text: str):
+    """A Streamlit server showing the script ``text`` alone, a part of the page with nothing drawn, and Chrome: a function that opens a page for each query, all at once (a page takes some 7 s)."""
+    from playwright.sync_api import sync_playwright  # noqa: PLC0415 (these groups' alone; it drives the Chrome installed)
 
     with tempfile.TemporaryDirectory(prefix="ratesplot_") as folder, socket.socket() as held:
-        script = Path(folder) / "tabs_alone.py"
-        script.write_text(_TABS_ALONE.format(root=str(ROOT)), encoding="utf-8")
+        script = Path(folder) / "part_alone.py"
+        script.write_text(text, encoding="utf-8")
         held.bind(("127.0.0.1", 0))
         port = held.getsockname()[1]
         held.close()
@@ -3284,17 +3284,15 @@ def tabs_alone():
             with sync_playwright() as driver:
                 chrome = driver.chromium.launch(channel="chrome")
 
-                def opened(*lists):
-                    pages = [chrome.new_page(viewport={"width": 1500, "height": 700}) for _keys in lists]
-                    for page, keys in zip(pages, lists):
+                def opened(*queries):
+                    pages = [chrome.new_page(viewport={"width": 1500, "height": 700}) for _query in queries]
+                    for page, query in zip(pages, queries):
                         for _attempt in range(120):  # the server starting
                             try:
-                                page.goto(f"http://127.0.0.1:{port}/?keys={','.join(keys)}", wait_until="commit")
+                                page.goto(f"http://127.0.0.1:{port}/?{query}", wait_until="commit")
                                 break
                             except Exception:  # noqa: BLE001 (refused until it listens)
                                 time.sleep(0.25)
-                    for page, keys in zip(pages, lists):
-                        page.wait_for_function(_TABS_LAID, arg=len(keys), timeout=180_000)
                     return pages
 
                 yield opened
@@ -3302,6 +3300,83 @@ def tabs_alone():
         finally:
             server.terminate()
             server.wait(20)
+
+
+@contextlib.contextmanager
+def tabs_alone():
+    """The charts' tabs alone (``_TABS_ALONE``) in Chrome: a function that opens a page for each list of keys."""
+    with served_alone(_TABS_ALONE.format(root=str(ROOT))) as served:
+
+        def opened(*lists):
+            pages = served(*(f"keys={','.join(keys)}" for keys in lists))
+            for page, keys in zip(pages, lists):
+                page.wait_for_function(_TABS_LAID, arg=len(keys), timeout=180_000)
+            return pages
+
+        yield opened
+
+
+# The page's sidebar alone, with the choices of the line in its address, the tab Compare in front: nothing is drawn.
+_SIDEBAR_ALONE = """
+import sys
+sys.path.insert(0, {root!r})
+import streamlit as st
+from ratesplot import web
+st.set_page_config(layout="wide")
+if web._READY not in st.session_state:
+    st.session_state[web._READY] = True
+    web._load_choices(web._choices_from_line(st.query_params["line"])[0])
+    st.session_state[web._TICKED] = web.COMPARE_KEY
+st.html(web._INFO_ICON_STYLE)
+web._controls()
+st.header("The sidebar")
+"""
+# Each block behind a button as the browser shows it: its key, the button's word, how many of its boxes can be seen, its height, the count beside the button.
+_BLOCKS_READ = """() => [...document.querySelectorAll('[class*="st-key-BEHIND"]')].map((block) => [
+  block.className.match(/st-key-BEHIND([a-z-]+)/)[1], block.querySelector("summary").innerText.trim(),
+  [...block.querySelectorAll('[data-testid="stCheckbox"]')].filter((box) => box.offsetParent).length,
+  Math.round(block.getBoundingClientRect().height), block.querySelector('[data-testid="stCaptionContainer"]')?.innerText.trim() ?? ""])""".replace("BEHIND", web._BEHIND_KEY)
+
+
+def check_select_blocks(check: Check) -> None:
+    """13.2 (Terry, 2026-12-29): the boxes of Country selection, Commodities and Equities behind a button, "Select" and then "Close", worked by the browser alone; how many are ticked beside it."""
+    line = "--na:ca,us --comm:gold --treat --yield --compare --base:us -s:2015 --e:2026-09-01"
+    at = new_page(line)
+    heads = [element.proto.body for element in at.get("html") if "ratesplot-select" in element.proto.body and "<details" in element.proto.body]
+    check("a button in each block's line, the bases' on the tab Compare too, each with both words and a tip", not at.exception and heads == [web._SELECT_HTML] * 4
+          and all(word in web._SELECT_HTML for word in (">Select<", ">Close<", frontend.SELECT_TIP)), len(heads))
+    counts = [each.value for each in at.sidebar.caption if each.value.startswith("✓")]
+    check("how many are ticked: two nations and Compare the nations, gold and Also treat as currency; nothing where none is", counts == ["✓ 3", "✓ 2"], counts)
+    check("every box laid out all the same, so its tick is kept", {"cdn", "us", "shares-ca", "copper"} <= set(flags(at)), sorted(flags(at))[:5])
+    with served_alone(_SIDEBAR_ALONE.format(root=str(ROOT))) as served:
+        page, = served("line=" + urllib.parse.quote_plus(line))
+        page.wait_for_selector(f".st-key-{web._BEHIND_KEY}base-commodities summary", timeout=180_000)
+        page.wait_for_selector("h2:has-text('The sidebar')", timeout=60_000)
+
+        def read() -> dict[str, list]:
+            return {key: rest for key, *rest in page.evaluate(_BLOCKS_READ)}
+
+        def press(key: str) -> None:
+            page.locator(f".st-key-{web._BEHIND_KEY}{key} summary").click()
+
+        first = read()
+        check("as the page opens: “Select” on each, no box to be seen, each a line high", list(first) == list(frontend.SELECT_BLOCKS[:3]) + ["base-commodities"]
+              and all(word == "Select" and boxes == 0 and height < 60 for word, boxes, height, _count in first.values()), first)
+        press("country")
+        opened = read()
+        check("a press: that block's boxes, and “Close”; the others as they were", opened["country"][:2] == ["Close", len(TRUE_NATIONS) + 1]
+              and opened["country"][2] > 300 and all(opened[key] == first[key] for key in first if key != "country"), opened)
+        page.locator(".st-key-flag-uk label").first.click()
+        page.wait_for_function(f"document.querySelector('.st-key-{web._BEHIND_KEY}country [data-testid=\"stCaptionContainer\"]').innerText.includes('4')", timeout=60_000)
+        ticked = read()
+        check("a box ticked: the page runs, the block stays open, one more is counted", ticked["country"][:2] == opened["country"][:2] and ticked["country"][3] == "✓ 4", ticked["country"])
+        press("country")
+        press("base-commodities")
+        after = read()
+        check("“Close”: hidden again, the count as it was; and the bases' own", after["country"] == ["Select", 0, first["country"][2], "✓ 4"] and after["base-commodities"][:2] == ["Close", len(COMMODITY_KEYS)], after)
+        page.locator(f".st-key-{web._BEHIND_KEY}equities summary").focus()
+        page.keyboard.press("Enter")
+        check("by the keyboard too", read()["equities"][:2] == ["Close", len(TRUE_NATIONS)], read()["equities"])
 
 
 def check_tab_rows(check: Check) -> None:
@@ -3400,13 +3475,13 @@ def check_batch30(check: Check) -> None:
           and ticks(at) == {"cdn": (False, False), "us": (False, False)}, (labels, ticks(at)))
 
     def heading_rows(node) -> dict[str, list]:
-        """Each nation's heading row (batch 54.4, ``web._NATION_HEAD_KEY``): wrapping, horizontal; its elements, in order."""
+        """Each nation's heading row (batch 54.4, ``web._RULED_HEAD_KEY``): wrapping, horizontal; its elements, in order."""
         rows = {}
         for child in getattr(node, "children", {}).values():
             proto = getattr(child, "proto", None)
-            if proto is not None and str(getattr(proto, "id", "")).count(web._NATION_HEAD_KEY):
+            if proto is not None and str(getattr(proto, "id", "")).count(web._RULED_HEAD_KEY) and proto.id.rsplit(web._RULED_HEAD_KEY, 1)[1] not in frontend.SELECT_BLOCKS:
                 flex = proto.flex_container
-                rows[proto.id.rsplit(web._NATION_HEAD_KEY, 1)[1]] = [flex.direction == flex.HORIZONTAL, flex.wrap] + [
+                rows[proto.id.rsplit(web._RULED_HEAD_KEY, 1)[1]] = [flex.direction == flex.HORIZONTAL, flex.wrap] + [
                     getattr(element, "key", None) or element.value for element in child.children.values()]
             rows |= heading_rows(child)
         return rows
@@ -4789,7 +4864,7 @@ PAGE_CHECKS = (
     check_batch31, check_batch324, check_batch34, check_batch30, check_line_help, check_start_stopped, check_batch134,
     check_batch135, check_batch133, check_batch35, check_front_first, check_wait_colour, check_batch37, check_batch38, check_batch262,
     check_batch263, check_batch512, check_batch581, check_listed_box, check_batch473, check_batch46, check_batch141, check_batch142, check_batch503,
-    check_batch52, check_tab_rows, check_batch514, check_batch516, check_refused_feed, check_batch541, check_batch545, check_batch545b,
+    check_batch52, check_tab_rows, check_select_blocks, check_batch514, check_batch516, check_refused_feed, check_batch541, check_batch545, check_batch545b,
     check_batch543, check_batch546, check_batch5417, check_batch5437, check_batch5455, check_batch5441, check_equities, check_metals, check_commodities, check_real_fx, check_china, check_mexico, check_south_africa, check_brazil, check_switzerland, check_sweden, check_new_zealand, check_iceland, check_central_europe, check_european_union, check_settings,
 )
 

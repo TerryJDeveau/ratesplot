@@ -251,6 +251,10 @@ from .frontend import (  # noqa: E402
     REMEMBER_LABELS,
     REMEMBER_TITLE,
     RESET_HELP,
+    CLOSE_LABEL,
+    SELECT_BLOCKS,
+    SELECT_LABEL,
+    SELECT_TIP,
     SELECTED_GROUND,
     SHARED_ROW_SHARE,
     UNZOOM_HELP,
@@ -269,6 +273,7 @@ from .frontend import (  # noqa: E402
     all_tick_reason,
     block_shown,
     bound_keys,
+    boxes_ticked,
     bounds_in_other_units,
     choice_is_list,
     choice_refusal,
@@ -528,10 +533,16 @@ _FLAG_FIELD_PX = 170
 # the page's 16 px to the rem: its boxes start under the flag's text.
 _INDENT_KEY = "ratesplot-indent-"
 _INDENT_REM = 1.4
-# A nation's heading and its master currency box in one row (batch 54.4): the row's container's key starts with this,
+# A heading with a control on its line: a nation's and its master currency box (batch 54.4), a block's and its "Select"
+# (13.2). The row's container's key starts with this,
 # and the page's style rules the row's foot as a heading's grey divider is (Streamlit's, measured in Chrome: 2 px,
 # #a3a8b8, 8 px under the text), so the rule spans the sidebar whether the box sits beside the heading or wraps under it.
-_NATION_HEAD_KEY = "ratesplot-nation-head-"
+_RULED_HEAD_KEY = "ratesplot-ruled-head-"
+# A block whose boxes stand behind a button (13.2, ``_behind_button``): its container's key, its boxes' within it, and the
+# button, which opens and closes by itself: the style shows the boxes while it is open, and one of its two words.
+_BEHIND_KEY = "ratesplot-behind-"
+_BOXES_KEY = "ratesplot-boxes-"
+_SELECT_HTML = f'<details class="ratesplot-select"><summary title="{SELECT_TIP}"><span>{SELECT_LABEL}</span><span>{CLOSE_LABEL}</span></summary></details>'
 # How much of the theme's text colour a tip's background takes, set apart
 # from the sidebar's (batch 46.1, _INFO_ICON_STYLE).
 TIP_SHADE_PERCENT = 8
@@ -2804,7 +2815,10 @@ def _controls() -> None:
             # Left out for the tab in front (batch 26.2), its values kept.
             _keep_block(members)
             continue
-        if title:
+        where = bar
+        if key in SELECT_BLOCKS:
+            where = _behind_button(bar, key, title or "")
+        elif title:
             bar.subheader(title, divider="gray")
         else:
             bar.divider()
@@ -2840,10 +2854,10 @@ def _controls() -> None:
         # window indents a list ("so they are portrayed as sub-choices"): the
         # window's list takes a row of its own under the block's first column
         # (gui._Flow), which on the page left it under another box.
-        row = bar.container(horizontal=True, wrap=True) if flags else None
+        row = where.container(horizontal=True, wrap=True) if flags else None
         for option in flags:
             if option.name in ON_A_ROW_OF_ITS_OWN:
-                _flag_control(bar, option)
+                _flag_control(where, option)
                 continue
             value = attached.get(option.name)
             if value is None and not beside[option.name]:
@@ -2866,18 +2880,18 @@ def _controls() -> None:
         # of the default sidebar left "2000-01-01" showing "200"); other text
         # fields two to a row (Max and Min, Top and Bottom).
         dates = [option for option in values if option.editor == "date"]
-        row = bar.container(horizontal=True, wrap=True) if dates else None
+        row = where.container(horizontal=True, wrap=True) if dates else None
         for option in dates:
             _date_control(row, option)
         paired = [option for option in values if option.editor not in ("date", "levels", "size", "choices")]
         for index in range(0, len(paired), 2):
-            for column, option in zip(bar.columns(2), paired[index:index + 2]):
+            for column, option in zip(where.columns(2), paired[index:index + 2]):
                 _value_control(column, option)
         for option in values:
             if option.editor == "choices":
-                _choices_control(bar, option, block=key)
+                _choices_control(where, option, block=key)
             elif option.editor == "size":
-                _size_control(bar, option)
+                _size_control(where, option)
     # Only a ticked nation's section, as the window shows a tab only for a
     # ticked nation (batch 28.1). Terry, 2026-10-26: "remove the national
     # sub-panel from the interface completely, if the box isn't ticked, as
@@ -2905,6 +2919,24 @@ def _tab_in_front() -> str | None:
     if front == COMPARE_KEY and not st.session_state.get(_FLAG + "compare", False):
         return None
     return front
+
+
+def _behind_button(bar, key: str, title: str):
+    """The title of block ``key`` with its button and how many of its boxes are ticked on one line; return where the boxes go, hidden until it is pressed (``frontend.SELECT_BLOCKS``, 13.2).
+
+    The button is the browser's own (``_SELECT_HTML``) and the page's style hides the boxes while it isn't pressed: a
+    button of Streamlit's runs the whole page again, 1.5 to 2.5 s a press on an idle page. So the boxes are laid out in every run,
+    as they were, and Streamlit keeps their ticks; and which blocks are open is known to the browser alone.
+    """
+    block = bar.container(key=_BEHIND_KEY + key)
+    head = block.container(key=_RULED_HEAD_KEY + key, horizontal=True, vertical_alignment="center", gap="xsmall")
+    head.subheader(title, width="content")
+    head.html(_SELECT_HTML, width="content")
+    # A tick and a number, where the window says "3 ticked": the words would take a second line at the sidebar's default width.
+    ticked = boxes_ticked(key, _snapshot())
+    if ticked:
+        head.caption(f"✓ {ticked}", width="content")
+    return block.container(key=_BOXES_KEY + key)
 
 
 def _keep_block(members: list[Option]) -> None:
@@ -2941,7 +2973,7 @@ def _nation_controls(bar, nation: Nation) -> None:
     right (batch 18, ``_limit_control``). The master currency's box beside the heading, as in the window (batch 54.4),
     wrapping under it where the sidebar is too narrow; after the limits before.
     """
-    head = bar.container(key=_NATION_HEAD_KEY + nation.key, horizontal=True, vertical_alignment="center")
+    head = bar.container(key=_RULED_HEAD_KEY + nation.key, horizontal=True, vertical_alignment="center")
     head.subheader(_italicised(f"{nation.name} only"), width="content")
     _master_control(head, nation)
     for option in panel_lists(nation):
@@ -3714,7 +3746,15 @@ div[role="tooltip"]:has(> div[data-testid="stTooltipContent"])::after { top: 100
 @keyframes ratesplot-wait-turn { to { transform: rotate(360deg); } }
 section[data-testid="stSidebar"][aria-expanded="true"] { max-width: SIDEBAR_WIDEST_CSS !important; }
 [class*="st-key-INDENT_KEY"] { padding-left: INDENT_REMrem; box-sizing: border-box; }
-[class*="st-key-NATION_HEAD_KEY"] { border-bottom: 2px solid #a3a8b8; padding-bottom: 8px; }
+[class*="st-key-RULED_HEAD_KEY"] { border-bottom: 2px solid #a3a8b8; padding-bottom: 8px; }
+.ratesplot-select summary {
+  display: block; min-width: 3.4rem; box-sizing: border-box; text-align: center; padding: 0.2rem 0.4rem; border: 1px solid rgb(from currentColor r g b / 0.2); border-radius: 0.5rem;
+  background-color: rgb(from currentColor r g b / 0.03); font-size: 0.875rem; line-height: 1.4; cursor: pointer; user-select: none;
+}
+.ratesplot-select summary:hover { border-color: currentColor; }
+.ratesplot-select summary::-webkit-details-marker { display: none; }
+.ratesplot-select:not([open]) span:last-child, .ratesplot-select[open] span:first-child { display: none; }
+[class*="st-key-BEHIND_KEY"]:not(:has(.ratesplot-select[open])) :is([data-testid="stLayoutWrapper"]:has(> [class*="st-key-BOXES_KEY"]), [class*="st-key-BOXES_KEY"]) { display: none; }
 [data-testid="stTab"] { padding: 0 0.6rem; }
 @media (min-width: PHONE_WIDTH_PXpx) { TAB_LIST { flex-wrap: wrap; row-gap: 0; } }
 [data-testid="stMainBlockContainer"] { padding-top: MAIN_TOP_REMrem; }
@@ -3722,7 +3762,7 @@ section[data-testid="stSidebar"][aria-expanded="true"] { max-width: SIDEBAR_WIDE
   border-color: rgb(from currentColor r g b / BOX_EDGE_ALPHA);
 }
 [data-testid="stTab"][aria-selected="true"] { background-color: SELECTED_GROUND; color: #262730; border-radius: 0.3rem 0.3rem 0 0; }
-</style>""".replace("SIDEBAR_WIDEST_CSS", SIDEBAR_WIDEST_CSS).replace("PHONE_WIDTH_PX", str(PHONE_WIDTH_PX)).replace("TAB_LIST", _TAB_LIST).replace("NATION_HEAD_KEY", _NATION_HEAD_KEY).replace("INDENT_KEY", _INDENT_KEY).replace("INDENT_REM", str(_INDENT_REM)).replace(
+</style>""".replace("SIDEBAR_WIDEST_CSS", SIDEBAR_WIDEST_CSS).replace("PHONE_WIDTH_PX", str(PHONE_WIDTH_PX)).replace("TAB_LIST", _TAB_LIST).replace("RULED_HEAD_KEY", _RULED_HEAD_KEY).replace("BEHIND_KEY", _BEHIND_KEY).replace("BOXES_KEY", _BOXES_KEY).replace("INDENT_KEY", _INDENT_KEY).replace("INDENT_REM", str(_INDENT_REM)).replace(
     "TIP_SHADE_PERCENT", str(TIP_SHADE_PERCENT)).replace("TIP_BRIDGE_PX", str(TIP_BRIDGE_PX)).replace("SELECTED_GROUND", SELECTED_GROUND).replace(
     "MAIN_TOP_REM", str(MAIN_TOP_REM)).replace("BOX_EDGE_ALPHA", str(BOX_EDGE_ALPHA))
 _WAIT_ICON = f'<div class="ratesplot-wait-icon" style="color: {WAIT_COLOUR}"></div>'

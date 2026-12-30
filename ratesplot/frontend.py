@@ -254,6 +254,36 @@ MIN_CHARTS_PX = 300
 SHARED_ROW_SHARE = 0.5
 
 
+# The blocks whose boxes are shown only once asked for (13.2; Terry, 2026-12-29: "a button on the same line, and to the right
+# of, each of “Country selection”, “Commodities”, and “Equities”. The button would say “Select” and the pane of selections
+# would only appear once it is pressed (upon which the button label would change to “Close”)"): what has a tab of its own,
+# some eighty boxes, and the commodities as bases, a block of the same title on the tab Compare. Closed as the window and
+# the page open; opening and closing changes no choice, is no step of Back's and isn't remembered. How many are ticked is
+# told beside the button, since a tick such as "Also treat as currency" has no tab to show it.
+SELECT_BLOCKS = ("country", "commodities", "equities", "base-commodities")
+SELECT_LABEL = "Select"
+CLOSE_LABEL = "Close"
+SELECT_TIP = "Show or hide these boxes. What is ticked stays ticked while they are hidden."
+
+
+def select_label(shown: bool) -> str:
+    """The words on the button of a block of ``SELECT_BLOCKS``: what a press does, with its boxes ``shown`` or not."""
+    return CLOSE_LABEL if shown else SELECT_LABEL
+
+
+def boxes_ticked(key: str, choices: Choices) -> int:
+    """How many of block ``key``'s boxes are ticked, told on the line of its button (13.2)."""
+    payloads, flags = choices
+    count = 0
+    for option in next(members for block, _title, members in control_blocks() if block == key):
+        if option.kind is not Kind.VALUE:
+            count += bool(flags.get(option.name, False))
+        elif option.editor == "choices":
+            offered = {value for _caption, boxes in choice_rows(option, "", block=key) for value, _box in boxes}
+            count += len(offered & set(choice_values(option, payloads.get(option.name, ""))))
+    return count
+
+
 def block_shown(key: str, tab: str | None) -> bool:
     """True when the column shows block ``key`` with tab ``tab`` (a chart's key, ``TAB_TITLES``) in front; None, no tab yet, as a nation's."""
     if tab == COMPARE_KEY:
