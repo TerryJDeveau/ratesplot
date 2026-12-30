@@ -22,7 +22,8 @@ The axis, the title and the legend say so, and at which month's prices the rates
 - a line begins where the rate and both price indexes do, which the log says: the yuan's in 1986-01, when China's index begins;
 - the euro's prices are Eurostat's harmonised index for the euro area, its members at each date ([prc_hicp_minr](https://ec.europa.eu/eurostat/databrowser/view/prc_hicp_minr/default/table?lang=en), area EA), from 1999-01, on every chart, a euro nation's own among them; before 1999, when the euro's line is the mark's, Germany's index, scaled to meet it. It is read from the copy the program renews each day;
 - the metals and the other commodities have no consumer prices, so a commodity's rate is adjusted by the other currency's alone, and the rate of one commodity in another is drawn as quoted: [Gold and silver](?help=gold-and-silver);
-- a [share-price index](?help=share-prices), whose own chart this box adjusts too, is divided by the consumer prices of the one currency its line is in.
+- a [share-price index](?help=share-prices), whose own chart this box adjusts too, is divided by the consumer prices of the one currency its line is in;
+- a [company's](?help=companies) market value likewise: each line at the prices of the last month published, of its own currency.
 
 How close they come to published rates, checked on 2026-12-25 on monthly averages: the yen against the U.S. dollar is 0.19 % on average (2.7 % at most) from the one that follows from the Banco Central do Brasil's real rates, 1988-02 to 2026-09, and the peso 0.21 % (2.1 % at most) from the Banco Central de Reserva del Perú's, 1991-01 to 2026-11. Put together with the Bank for International Settlements' trade weights, they follow its real effective rates to 0.3 % on average for Canada and Mexico since 1990, 0.4 % for the pound since 1999 and 0.7 % for the U.S. dollar since 1990. India's stands 8 % off since 1994: the BIS takes another price index for India before 2013.
 

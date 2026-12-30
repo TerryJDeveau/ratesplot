@@ -110,7 +110,7 @@ from regress_charts import CASES, PINNED_END, install_disk_cache  # noqa: E402
 import ratesplot  # noqa: E402
 from ratesplot import cli, export, frontend, gui, hover, http, monitors, options, tab_rows, wait  # noqa: E402
 from ratesplot.axes import format_population, format_yield  # noqa: E402
-from ratesplot.config import COMMODITY_KEYS, COMPARE_KEY, EQUITIES, EQUITY_KEYS, FX_COLOURS, NATIONS, TRUE_NATIONS, WEB_PAGE_ADDRESS  # noqa: E402
+from ratesplot.config import COMMODITY_KEYS, COMPANIES, COMPANY_KEYS, COMPARE_KEY, EQUITIES, EQUITY_KEYS, FX_COLOURS, NATIONS, TRUE_NATIONS, WEB_PAGE_ADDRESS  # noqa: E402
 from ratesplot.console import this_thread_output_to  # noqa: E402
 from ratesplot.compare import CHARTS, build_chart  # noqa: E402
 from ratesplot.plotting import mark_quote_time, resolve_start  # noqa: E402
@@ -3372,7 +3372,8 @@ def check_batch30(check: Check) -> None:
             "wti": "Use WTI crude oil as the master currency", "brt": "Use Brent crude oil as the master currency", "gsl": "Use NYH gasoline as the master currency", "dsl": "Use NYH diesel as the master currency", "hhg": "Use Henry Hub NG as the master currency",
             "cpr": "Use Copper as the master currency", "wht": "Use Wheat as the master currency", "ric": "Use Rice as the master currency", "soy": "Use Soybeans as the master currency", "maz": "Use Maize as the master currency", "eug": "Use Europe NG as the master currency", "lng": "Use Japan LNG as the master currency",
             # A share index's tab has the box of the currency it is quoted in (batch 57, call 30).
-            **{nation.key: f"Use {nation.currency} as the master currency" for nation in EQUITIES}}, labels)
+            **{nation.key: f"Use {nation.currency} as the master currency" for nation in EQUITIES},
+            **{company.key: f"Use {company.name} as the master currency" for company in COMPANIES}}, labels)
 
         def title_row(nation) -> list[str]:
             """The panel's title (its labelwidget): each widget's text, left to right, and whether the box and ⓘ are its own."""
@@ -3396,7 +3397,7 @@ def check_batch30(check: Check) -> None:
                               "ie": (False, False), "dk": (False, False), "no": (False, False), "kr": (False, False), "in": (False, False), "cn": (False, False), "mx": (False, False), "za": (False, False), "br": (False, False), "ch": (False, False), "se": (False, False), "nz": (False, False), "is": (False, False), "pl": (False, False), "cz": (False, False), "hu": (False, False), "ro": (False, False), "eu": (False, False),
                               "xau": (False, False), "xag": (False, False), **dict.fromkeys(("xpt", "xpd", "wti", "brt", "gsl", "dsl", "hhg", "cpr", "wht", "ric", "soy", "maz", "eug", "lng"), (False, False)),
                               # The U.S. index's box shows the one text too, as the euro nations' share EUR (batch 57, call 30).
-                              **dict.fromkeys(EQUITY_KEYS, (False, False)), "equs": (True, False)}, ticks())
+                              **dict.fromkeys((*EQUITY_KEYS, *COMPANY_KEYS), (False, False)), "equs": (True, False)}, ticks())
         figure = app.figures["cdn"][0]
         check("the Canadian chart drawn in U.S. dollars, the rate on its axis", figure.axes[1].get_ylabel().startswith("Nominal USD (at ")
               and any(label.get_text().startswith("US$") for label in figure.axes[1].get_yticklabels()), figure.axes[1].get_ylabel())
@@ -4244,10 +4245,10 @@ def check_batch512(check: Check) -> None:
             heads = [head.winfo_children()[0].cget("text") for head in editor.headings]
             # Batch 54.5: the yields less target and less later inflation, two groups after the real yields; (b) the
             # spreads after them. The share prices, 57.
-            check("its list in nine groups, each heading over a grid of its own",
+            check("its list in ten groups, each heading over a grid of its own",
                   heads == ["Bond yields", "Real bond yields (inflation-linked)", "Bond yields less inflation target",
-                            "Bond yields less later inflation", "Bond yield spreads", "Other measures", "Exchange rates", "Share prices", "Balance of payments"]
-                  and len(editor.flows) == 9 and len({str(flow.frame) for flow in editor.flows}) == 9, heads)
+                            "Bond yields less later inflation", "Bond yield spreads", "Other measures", "Exchange rates", "Share prices", "Companies' market values", "Balance of payments"]
+                  and len(editor.flows) == 10 and len({str(flow.frame) for flow in editor.flows}) == 10, heads)
             terms = [widget.cget("text") for widget in editor.flows[0].frame.winfo_children()]
             check("the terms in their order", terms == ["1m", "3m", "6m", "1y", "2y", "3y", "5y", "7y", "10y", "20y", "30y"], terms)
             wide = [flow.columns for flow in editor.flows]
@@ -4263,8 +4264,9 @@ def check_batch512(check: Check) -> None:
                   narrow[0] < wide[0] and narrow[5] == 1 and all(flow.width_for(flow.columns) <= longest.winfo_reqwidth() + 20 for flow in editor.flows), narrow)
             editor.fit(10_000)
             # The exchange rates a group of their own since 54.54; 54.5 (b), the spreads (twelve with Spain's 5y-3y, decision 227, and Mexico's 10y-1y);
-            # the share prices, as quoted and adjusted (57); the listed companies' value, the twelfth of the other measures (25.1).
-            check("wider, every group's boxes in one row", [flow.columns for flow in editor.flows] == [11, 5, 5, 5, 12, 12, 2, 2, 2],
+            # the share prices, as quoted and adjusted (57); the listed companies' value, the twelfth of the other measures (25.1);
+            # the companies' market values, as traded and adjusted (14.0).
+            check("wider, every group's boxes in one row", [flow.columns for flow in editor.flows] == [11, 5, 5, 5, 12, 12, 2, 2, 2, 2],
                   [flow.columns for flow in editor.flows])
             ones = {key: flow.width_for(1) + gui._block_overhead(flow.frame) for key, flow in app.flows}
             check("its block's least width, its groups one to a row, sets no width of the column's: another block needs more",
@@ -5708,7 +5710,7 @@ def check_private(check: Check) -> None:
 
 
 def check_select_blocks(check: Check) -> None:
-    """13.2 (Terry, 2026-12-29): the boxes of Country selection, Commodities and Equities behind a button on the title's line, "Select" and then "Close"; how many are ticked beside it; no choice changed, nothing drawn, the column no other width."""
+    """13.2 (Terry, 2026-12-29): the boxes of Country selection, Commodities, Equities and, since 14.0, Companies behind a button on the title's line, "Select" and then "Close"; how many are ticked beside it; no choice changed, nothing drawn, the column no other width."""
     with window(f"--na:ca,us --comm:gold --treat --yield -s:2015 {END}", blocks_open=False) as w:
         app = w.app
         w.pump(20)
@@ -5722,11 +5724,11 @@ def check_select_blocks(check: Check) -> None:
             app.select_heads[key][1].invoke()
             w.pump(20)
 
-        shown = ("country", "commodities", "equities")
+        shown = ("country", "commodities", "equities", "companies")
         first = {key: read(key) for key in shown}
         check("as the window opens: “Select” on each, no box, each a line high", list(app.select_heads) == list(frontend.SELECT_BLOCKS)
               and all(word == "Select" and boxes == 0 and 0 < height < 60 for word, _count, boxes, height in first.values()), first)
-        check("how many are ticked: Canada and the U.S., gold and Also treat as currency, none", [count for _word, count, _boxes, _height in first.values()] == ["2 ticked", "2 ticked", "none ticked"], first)
+        check("how many are ticked: Canada and the U.S., gold and Also treat as currency, none", [count for _word, count, _boxes, _height in first.values()] == ["2 ticked", "2 ticked", "none ticked", "none ticked"], first)
         head = app.block_frames["country"].nametowidget(app.block_frames["country"].cget("labelwidget"))
         title, button = head.winfo_children()[:2]
         check("the button on the title's line, to its right, with a tip", str(title.cget("text")) == "Country selection" and abs((title.winfo_rooty() + title.winfo_height() / 2) - (button.winfo_rooty() + button.winfo_height() / 2)) <= 2
@@ -5761,11 +5763,11 @@ def check_select_blocks(check: Check) -> None:
         w.settle()
         app._reset()
         w.settle()
-        check("... after Reset, which leaves the charts ticked and takes off Also treat as currency", [read(key)[1] for key in shown] == ["3 ticked", "1 ticked", "none ticked"], [read(key)[1] for key in shown])
+        check("... after Reset, which leaves the charts ticked and takes off Also treat as currency", [read(key)[1] for key in shown] == ["3 ticked", "1 ticked", "none ticked", "none ticked"], [read(key)[1] for key in shown])
         app._load_choices(before)
         app.request_redraw()
         w.settle()
-        check("... and with earlier choices put back, as Back does", [read(key)[1] for key in shown] == ["2 ticked", "2 ticked", "none ticked"], [read(key)[1] for key in shown])
+        check("... and with earlier choices put back, as Back does", [read(key)[1] for key in shown] == ["2 ticked", "2 ticked", "none ticked", "none ticked"], [read(key)[1] for key in shown])
         w.tick("compare", True)
         w.settle()
         check("on the tab Compare the bases' block has one of its own", app.block_frames["base-commodities"].winfo_ismapped() and read("base-commodities")[:3] == ("Select", "none ticked", 0), read("base-commodities"))
@@ -5784,6 +5786,87 @@ def check_select_blocks(check: Check) -> None:
                   and all(box.winfo_x() + box.winfo_width() <= frame.winfo_width() for box in boxes), (across[-1], fit))
             press("country")
         check("... more of them in a wider one", across[0] < across[-1], across)
+
+
+def check_companies(check: Check) -> None:
+    """14.0: the block Companies: its boxes, a tab each after the share indexes'; its chart in the currencies ticked, dashed before the listing; its own limits; its own "Also treat as currency"; a company as the master; the companies compared, with a base and as shares of their total."""
+    with window(f"--na:ca,us --compan:nvda,tsla --debt -s:2005 {END}") as w:
+        app = w.app
+
+        def lines(key: str) -> dict[str, object]:
+            return {export.series_of(line)[0]: line for ax in app.figures[key][0].axes for line in ax.get_lines() if export.series_of(line)}
+
+        def shown() -> list[str]:
+            return [key for key in app.tabs if str(app.notebook.tab(app.tabs[key], "state")) == "normal"]
+
+        def title(key: str) -> str:
+            return export.as_plain(app.figures[key][0]._suptitle.get_text())
+
+        boxes = {name: app.flag_boxes[name] for name in ("company-nvda", "company-jpm", "company-ant")}
+        check("eighteen boxes in the block Companies, live and upright, and one more", [str(box.cget("text")) for box in boxes.values()] == ["Nvidia", "JPMorgan Chase", "Anthropic"]
+              and all(enabled(box) and str(box).startswith(str(app.block_frames["companies"])) and str(box.winfo_class()) == "TCheckbutton" for box in boxes.values())
+              and sum(name.startswith("company-") for name in app.flag_boxes) == 18 and str(app.flag_boxes["treat-companies-as-currency"]).startswith(str(app.block_frames["companies"])))
+        check("the block next after the share indexes'", app.block_frames["companies"].winfo_y() > app.block_frames["equities"].winfo_y() > app.block_frames["commodities"].winfo_y()
+              and list(app.block_frames).index("companies") == list(app.block_frames).index("equities") + 1)
+        check("their tabs after the nations'", shown() == ["cdn", "us", "nvda", "tsla"] and [str(app.tab_rows.labels[key].cget("text")) for key in ("nvda", "tsla")] == ["Nvidia", "Tesla"], shown())
+        dashed = {name for name, line in lines("tsla").items() if line.get_linestyle() == "--"}
+        check("its chart: the market value in each currency ticked, no debt; before the listing dashed", list(lines("nvda")) == ["Nvidia market value in USD", "Nvidia market value in CAD"] and title("nvda") == "Nvidia Market Value in USD & CAD"
+              and dashed == {"Tesla market value in USD, before listing, estimated", "Tesla market value in CAD, before listing, estimated"} and len(lines("tsla")) == 4 and list(lines("cdn")) == ["Aggregate CDN Public Debt"],
+              (list(lines("nvda")), title("nvda"), list(lines("tsla")), dashed))
+        app.notebook.select(app.tabs["nvda"])
+        w.pump()
+        panel = {name: enabled(app.value_entries[f"nvda:{name}"]) for name in ("max", "min", "top", "bottom")}
+        check("under it the axis limits: Top and Bottom live, Max and Min greyed; no list of yields, rates or levels", panel == {"max": False, "min": False, "top": True, "bottom": True}
+              and not any(key.startswith("nvda:") for key in (*app.choice_editors, *app.level_editors)), panel)
+        app.payload_vars["nvda:top"].set("10t")
+        app.payload_vars["nvda:bottom"].set("1b")
+        app.request_redraw()
+        w.settle()
+        limits = [round(value / 1e9) for value in app.figures["nvda"][0].axes[1].get_ylim()]
+        check("its limits the axis's own numbers, and written after its symbol", limits == [1, 10000] and {"--companies:nvda,tsla", "--nvda:top:10t", "--nvda:bottom:1b"} <= set(w.command_tokens()), (limits, w.command_tokens()))
+        check("the charts the written line's", w.written_draws_the_same(("cdn", "nvda", "tsla")), w.command_tokens())
+        treat = app.flag_boxes["treat-companies-as-currency"]
+        before = enabled(treat), enabled(app.flag_boxes["treat-as-currency"])
+        w.tick("treat-companies-as-currency", True)
+        w.settle()
+        check("“Also treat as currency” of its own, live with two companies ticked, the commodities' not; ticked, each on the other's chart", before == (True, False) and "Tesla market value in Nvidia" in lines("tsla") and "Nvidia market value in Tesla" in lines("nvda"),
+              (before, list(lines("tsla"))))
+        w.tick("treat-companies-as-currency", False)
+        w.settle()
+        app.payload_vars["master"].set("NVDA")
+        app._update_dependent_controls()
+        app.request_redraw()
+        w.settle()
+        axis = " ".join(ax.get_ylabel() for ax in app.figures["us"][0].axes)
+        check("a company the master: the nations' debt in it, the other company too", "Nvidia Market Values" in axis and "Tesla market value in Nvidia" in lines("tsla") and "Tesla market value in USD" not in lines("tsla"), (axis, list(lines("tsla"))))
+        app.payload_vars["master"].set("")
+        app._update_dependent_controls()
+        app.request_redraw()
+        w.settle()
+        for name in ("cdn", "us", "company-tsla", "company-nvda"):
+            w.tick(name, False)
+        check("the last company not to be unticked", app.flag_vars["company-nvda"].get() and app.status.get() == frontend.NONE_LEFT, app.status.get())
+        w.settle()
+        check("alone: its own chart, in U.S. dollars", shown() == ["nvda"] and list(lines("nvda")) == ["Nvidia market value in USD"], (shown(), list(lines("nvda"))))
+    with window(f"--na:ca,us --compan:aapl,msft --compare:companies -s:2015 {END}") as w:
+        app = w.app
+
+        def compared() -> tuple[str, list[str]]:
+            figure = app.figures["compare"][0]
+            return export.as_plain(figure._suptitle.get_text()), [export.series_of(line)[0] for ax in figure.axes for line in ax.get_lines() if export.series_of(line)]
+
+        check("the companies compared, in U.S. dollars, the nations ticked having no line", compared() == ("Apple & Microsoft Market Values in USD", ["Apple market value in USD", "Microsoft market value in USD"]), compared())
+        w.tick("base", True)
+        app.payload_vars["base-nation"].set("ca")
+        app.request_redraw()
+        w.settle()
+        check("a base nation: all in its currency", compared() == ("Apple & Microsoft Market Values in CAD", ["Apple market value in CAD", "Microsoft market value in CAD"]), compared())
+        w.tick("base", False)
+        w.tick("base-total", True)
+        w.settle()
+        shares = [line.get_ydata()[-1] for ax in app.figures["compare"][0].axes for line in ax.get_lines() if export.series_of(line)]
+        check("as shares of the companies' total, which add up to 100", len(shares) == 2 and abs(sum(shares) - 100) < 1e-6 and "companies' total" in " ".join(ax.get_ylabel() for ax in app.figures["compare"][0].axes), (compared(), shares))
+        check("the comparison the written line's", w.written_draws_the_same(("compare",)), w.command_tokens())
 
 
 def check_equities(check: Check) -> None:
@@ -6498,6 +6581,7 @@ WINDOW_CHECKS: dict[str, Callable[[Check], None]] = {
     "batch5447": check_batch5447,
     "select_blocks": check_select_blocks,
     "equities": check_equities,
+    "companies": check_companies,
     "private": check_private,
     "metals": check_metals,
     "commodities": check_commodities,

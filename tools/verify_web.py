@@ -1123,7 +1123,7 @@ def check_layout(check: Check) -> None:
     titles = [header.value for header in at.subheader]
     # The comparison's block on its tab alone since batch 26.2 (``check_batch262``).
     wanted = [
-        "Country selection", "Commodities", "Equities", "Curve selection",  # the commodities' own since 56.1, the share indexes' since batch 57
+        "Country selection", "Commodities", "Equities", "Companies", "Curve selection",  # the commodities' own since 56.1, the share indexes' since batch 57, the companies' since 14.0
         "Measure of debt, GDP, interest paid, and BOP", "General options",  # its own since 54.17
         "Rates on the yield axis", "Date window", "Final canvas size in pixels",
     ]
@@ -1290,8 +1290,9 @@ def check_batch512(check: Check) -> None:
     rows = [len(boxes) for _caption, boxes in frontend.choice_rows(options.by_name("compare-measure"), "")]
     # The exchange rates, the tenth of the other measures from 54.1 (54.6), a group of two of their own since 54.54.
     # Batch 54.5: the yields less target and less later inflation, two groups after the real yields; (b) the spreads, twelve with Spain's 5y-3y (decision 227) and Mexico's 10y-1y;
-    # the share prices, as quoted and adjusted, after the exchange rates (57); the listed companies' value, the twelfth of the other measures (25.1).
-    check("its list: each heading's boxes in one row, which wraps on its own", rows == [0, 11, 0, 5, 0, 5, 0, 5, 0, 12, 0, 12, 0, 2, 0, 2, 0, 2], rows)
+    # the share prices, as quoted and adjusted, after the exchange rates (57); the listed companies' value, the twelfth of the other measures (25.1);
+    # the companies' market values, as traded and adjusted (14.0).
+    check("its list: each heading's boxes in one row, which wraps on its own", rows == [0, 11, 0, 5, 0, 5, 0, 5, 0, 12, 0, 12, 0, 2, 0, 2, 0, 2, 0, 2], rows)
     check("the tab in front on NG_analysis's light blue", f'[data-testid="stTab"][aria-selected="true"] {{ background-color: {frontend.SELECTED_GROUND};'
           in web._INFO_ICON_STYLE and frontend.SELECTED_GROUND == "#cce8ff")
 
@@ -1310,8 +1311,8 @@ def check_batch52(check: Check) -> None:
     boxes = [box for box in at.checkbox if box.key and box.key.startswith("choice:base-nation:")]
     helped = [box.key for box in boxes if box.help]
     check("52.2: no box of the base nation's list with a help of its own, but the last of the commodities' block (56.1)",
-          # A share index is never a base (57, call 10): no box of its own here.
-          len(boxes) == sum(not nation.shares_of for nation in options.NATIONS) == 46 and helped == [f"choice:base-nation:{COMMODITY_KEYS[-1]}"]
+          # A share index is never a base (57, call 10), nor a company (14.0): no box of its own here.
+          len(boxes) == sum(not nation.shares_of and not nation.company for nation in options.NATIONS) == 46 and helped == [f"choice:base-nation:{COMMODITY_KEYS[-1]}"]
           and frontend.HELP_ON_ITS_FLAG == {"base-nation"}, (len(boxes), helped))
     check("52.6: a live unticked box's outline darker than a greyed one's (0.65 of the text's colour; Streamlit's 0.2)",
           '[data-testid="stCheckbox"] label:has(input:enabled:not(:checked)) > div:not([data-testid]) {' in web._INFO_ICON_STYLE
@@ -1880,6 +1881,47 @@ def check_batch104(check: Check) -> None:
           page.checkbox(key=gross).value and page.checkbox(key=net).value, address(page))
 
 
+def check_companies(check: Check) -> None:
+    """14.0: the block Companies on the page, as the window's: its boxes, tabs and sections, its limits, its own "Also treat as currency", the address; the companies compared."""
+    at = new_page("--na:ca,us --compan:nvda,tsla -s:2005 --e:2026-09-01")
+    check("no exception", not at.exception, at.exception)
+
+    def titles() -> list[str]:
+        return [tab.label for tab in at.tabs]
+
+    def curves(key: str) -> list[str]:
+        figure = at.session_state[web._DRAWING].figures[key]
+        return [export.series_of(line)[0] for axes in figure.axes for line in axes.get_lines() if export.series_of(line)]
+
+    heads = [head.value for head in at.subheader if head.value.endswith("only")]
+    blocks = [head.value for head in at.sidebar.subheader]
+    boxes = [box for box in at.sidebar.checkbox if (box.key or "").startswith("flag:company-")]
+    check("the block Companies after Equities, eighteen boxes, upright", blocks[:4] == ["Country selection", "Commodities", "Equities", "Companies"] and len(boxes) == 18 and (boxes[0].label, boxes[-1].label) == ("Nvidia", "Anthropic"), (blocks[:5], len(boxes)))
+    check("their tabs after the nations', and their sections", titles() == ["Canada", "United States", "Nvidia", "Tesla"] and heads == ["Canada only", "United States only", "Nvidia only", "Tesla only"], (titles(), heads))
+    check("the market value in each currency ticked, before the listing apart", curves("nvda") == ["Nvidia market value in USD", "Nvidia market value in CAD"] and len(curves("tsla")) == 4 and sum(name.endswith("before listing, estimated") for name in curves("tsla")) == 2,
+          (curves("nvda"), curves("tsla")))
+    greyed = {name: at.text_input(key=f"value:nvda:{name}").disabled for name in ("max", "min", "top", "bottom")}
+    check("its limits: Top and Bottom live, Max and Min greyed", greyed == {"max": True, "min": True, "top": False, "bottom": False}, greyed)
+    at.text_input(key="value:nvda:top").set_value("10t")
+    at.checkbox(key="flag:treat-companies-as-currency").check()
+    at.run()
+    check("its Top and its block's box in the address; each company on the other's chart", {"--companies:nvda,tsla", "--nvda:top:10t"} <= set(address(at).split()) and any(each.startswith("--treat-comp") for each in address(at).split())
+          and "Tesla market value in Nvidia" in curves("tsla"), (address(at), curves("tsla")))
+    at.checkbox(key="flag:company-ant").check()
+    at.run()
+    check("Anthropic ticked: its tab in front, its estimates to the End", titles()[-1] == "Anthropic" and at.session_state["tab"] == "Anthropic" and curves("ant")[0] == "Anthropic market value in USD, before listing, estimated", (titles(), curves("ant")))
+    for name in ("cdn", "us", "company-tsla", "company-ant", "company-nvda"):
+        at.checkbox(key=f"flag:{name}").uncheck()
+        at.run()
+    check("the last company cannot be unticked", at.checkbox(key="flag:company-nvda").value and titles() == ["Nvidia"] and any(each.value == frontend.NONE_LEFT for each in at.info), titles())
+    at = new_page("--compan:aapl,msft --com:companies -s:2015 --e:2026-09-01")
+    title = lambda: export.as_plain(at.session_state[web._DRAWING].figures["compare"]._suptitle.get_text())
+    check("the companies compared, from the address", not at.exception and title() == "Apple & Microsoft Market Values in USD" and at.checkbox(key="choice:compare-measure:companies").value, title())
+    at.checkbox(key="choice:compare-measure:rcompanies").check()
+    at.run()
+    check("adjusted for inflation: one measure at a time, in the address", not at.checkbox(key="choice:compare-measure:companies").value and "--compare:rcompanies" in address(at).split() and "Inflation Adjusted" in title(), (title(), address(at)))
+
+
 def check_equities(check: Check) -> None:
     """Batch 57 (12.0): the block Equities on the page, as the window's: its boxes, tabs and sections, its limits, a master, the address; the share prices compared."""
     at = new_page("--na:ca,us --eq:ca -s:2015 --e:2026-09-01")
@@ -2000,7 +2042,7 @@ def check_commodities(check: Check) -> None:
           and "Greyed because no commodity is ticked." in treat().help, treat().help)
     at.session_state["tab"] = "Compare"
     at.run()
-    check("on the tab Compare, another for the bases", blocks()[:5] == ["Country selection", "Commodities", "Equities", "Comparison chart", "Commodities"], blocks())
+    check("on the tab Compare, another for the bases", blocks()[:6] == ["Country selection", "Commodities", "Equities", "Companies", "Comparison chart", "Commodities"], blocks())
     order = [box.key for box in at.sidebar.checkbox]
     check("its boxes after the nations' of Base nation", order.index("choice:base-nation:xau") > max(index for index, key in enumerate(order) if key.startswith("choice:base-nation:") and key[-3:] not in commodity_codes))
     last = at.checkbox(key=f"choice:base-nation:{commodity_codes[-1]}")
@@ -3343,7 +3385,7 @@ def check_select_blocks(check: Check) -> None:
     line = "--na:ca,us --comm:gold --treat --yield --compare --base:us -s:2015 --e:2026-09-01"
     at = new_page(line)
     heads = [element.proto.body for element in at.get("html") if "ratesplot-select" in element.proto.body and "<details" in element.proto.body]
-    check("a button in each block's line, the bases' on the tab Compare too, each with both words and a tip", not at.exception and heads == [web._SELECT_HTML.format(title=title) for title in ("Country selection", "Commodities", "Equities", "Commodities")]
+    check("a button in each block's line, the bases' on the tab Compare too, each with both words and a tip", not at.exception and heads == [web._SELECT_HTML.format(title=title) for title in ("Country selection", "Commodities", "Equities", "Companies", "Commodities")]
           and all(word in web._SELECT_HTML for word in (">Select<", ">Close<", frontend.SELECT_TIP)), heads)
     counts = [each.value for each in at.sidebar.caption if each.value.startswith("✓")]
     check("how many are ticked: two nations and Compare the nations, gold and Also treat as currency; nothing where none is", counts == ["✓ 3", "✓ 2"], counts)
@@ -3363,7 +3405,7 @@ def check_select_blocks(check: Check) -> None:
             page.locator(f".st-key-{web._BEHIND_KEY}{key} summary").click()
 
         first = read()
-        check("as the page opens: “Select” on each, no box to be seen, each a line high", list(first) == list(frontend.SELECT_BLOCKS[:3]) + ["base-commodities"]
+        check("as the page opens: “Select” on each, no box to be seen, each a line high", list(first) == list(frontend.SELECT_BLOCKS[:4]) + ["base-commodities"] and "companies" in first
               and all(word == "Select" and boxes == 0 and height < 60 for word, boxes, height, _count in first.values()), first)
         press("country")
         opened = read()
@@ -3381,8 +3423,8 @@ def check_select_blocks(check: Check) -> None:
         page.keyboard.press("Enter")
         check("by the keyboard too", read()["equities"][:2] == ["Close", len(TRUE_NATIONS)], read()["equities"])
         spoken = [each.inner_text().split() for each in page.locator(".ratesplot-select summary").all()]
-        check("each named with its block's title for a screen reader, which the eye isn't shown", [words[0] for words in spoken] == ["Select", "Select", "Close", "Close"]
-              and [" ".join(words[1:]) for words in spoken] == ["Country selection", "Commodities", "Equities", "Commodities"]
+        check("each named with its block's title for a screen reader, which the eye isn't shown", [words[0] for words in spoken] == ["Select", "Select", "Close", "Select", "Close"]
+              and [" ".join(words[1:]) for words in spoken] == ["Country selection", "Commodities", "Equities", "Companies", "Commodities"]
               and page.locator(".ratesplot-select .whose").first.bounding_box()["width"] <= 1, spoken)
 
 
@@ -4872,7 +4914,7 @@ PAGE_CHECKS = (
     check_batch135, check_batch133, check_batch35, check_front_first, check_wait_colour, check_batch37, check_batch38, check_batch262,
     check_batch263, check_batch512, check_batch581, check_listed_box, check_batch473, check_batch46, check_batch141, check_batch142, check_batch503,
     check_batch52, check_tab_rows, check_select_blocks, check_batch514, check_batch516, check_refused_feed, check_batch541, check_batch545, check_batch545b,
-    check_batch543, check_batch546, check_batch5417, check_batch5437, check_batch5455, check_batch5441, check_equities, check_metals, check_commodities, check_real_fx, check_china, check_mexico, check_south_africa, check_brazil, check_switzerland, check_sweden, check_new_zealand, check_iceland, check_central_europe, check_european_union, check_settings,
+    check_batch543, check_batch546, check_batch5417, check_batch5437, check_batch5455, check_batch5441, check_equities, check_companies, check_metals, check_commodities, check_real_fx, check_china, check_mexico, check_south_africa, check_brazil, check_switzerland, check_sweden, check_new_zealand, check_iceland, check_central_europe, check_european_union, check_settings,
 )
 
 

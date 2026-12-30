@@ -804,6 +804,13 @@ CASES: list[list[str]] = [
     ["--eq:ca", "--eqca:top:500", "--eqca:bottom:50"], ["--eq:ca", "--eqca:top:1k"], ["--eq:ca", "--eqca:max:5"], ["--eq:ca", "--eqca:top:USD500"], ["--eq:ca", "--eqca:top:10", "--eqca:bottom:20"],
     ["--na:ca,us", "--eq:ca", "--master:usd"], ["--na:ca,us", "--eq:ca", "--master:eqca"], ["--na:ca,us", "--com:fx", "--base:eqca"], ["--eq:us", "--fx:real", "--reg:2"],
     ["--na:ca,us", "--com:shares"], ["--na:ca,us", "--com:rshares"], ["--na:ca,us", "--com:share"], ["--na:ca,us", "--eq:ch", "--com:shares", "--base:us"], ["--eq:ca,us", "--com:shares", "--ttm"],
+    # 14.0: the largest companies by their shares' symbols and by name, alone and with the other blocks; what is none; their names as options of their own refused;
+    # limits, a master, a base; "--compa" still --compare; the shortest spelling of their box; compared.
+    ["--companies:nvda"], ["--compan:nvda,apple,spacex"], ["--compan:GOOGL,brk"], ["--na:ca,us", "--compan:tsm"], ["--na:nvda"], ["--C", "--compan:meta", "--fx"], ["--na:ca", "--comm:gold", "--eq:us", "--compan:aapl", "--treat", "--treat-c"],
+    ["--compan:xx"], ["--compan:gold"], ["--compan:"], ["--companies"], ["--no-compan:nvda"], ["--nvda"], ["--ant"], ["--compa:nvda"], ["--comm:nvda"], ["--eq:nvda"], ["--company-nvda"],
+    ["--compan:nvda", "--nvda:top:10t", "--nvda:bottom:100b"], ["--compan:nvda", "--nvidia:top:5"], ["--compan:nvda", "--nvda:max:5"], ["--compan:nvda", "--nvda:top:USD5t"], ["--compan:nvda", "--nvda:top:1t", "--nvda:bottom:2t"],
+    ["--na:us", "--compan:nvda", "--master:nvda"], ["--na:us", "--master:NVDA"], ["--na:ca,us", "--com:fx", "--base:nvda"], ["--compan:aapl", "--fx:real", "--reg:2"], ["--compan:nvda,aapl", "--treat-companies"], ["--compan:nvda,aapl", "--no-treat-companies"],
+    ["--compan:nvda,aapl", "--com:companies"], ["--compan:nvda,aapl", "--com:rcompanies"], ["--compan:nvda,aapl", "--com:com"], ["--compan:nvda,aapl", "--com:companies", "--base-total"], ["--na:ca,us", "--compan:nvda", "--com:companies", "--base:ca"], ["--compan:nvda", "--com:companies", "--ttm"],
 ]
 
 

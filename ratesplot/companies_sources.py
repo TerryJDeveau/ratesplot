@@ -47,7 +47,8 @@ AGREED = 0.001
 # The middle price of the shares in a filing is about this many dollars: 16 to 90 in the 216 filings read, 2013 to 2026. So its unit,
 # a power of ten of dollars, is the one that brings it nearest.
 MIDDLE_PRICE = 40.0
-# A value that moves by more than this many times in a quarter is not taken until it is looked at (``MOVES_SEEN``); so is a count of shares.
+# A value that moves by more than this many times in a quarter is not taken until it is looked at (``MOVES_SEEN``); nor is one whose
+# count of shares does by more than the second, splits apart: a split of 3 for 2 or more not in ``SPLITS``. Two true ones since 2013.
 LARGEST_MOVE = 3.0
 LARGEST_COUNT_MOVE = 1.3
 # The furthest a count may stand from its quarter's end, in days, before it and after it: the covers of a company's reports are three months apart.
@@ -107,8 +108,8 @@ SPLITS: dict[str, tuple[tuple[str, float], ...]] = {
     "AVGO": (("2024-07-15", 10.0),),
     "WMT": (("2024-02-26", 3.0),),
 }
-# A move larger than ``LARGEST_MOVE`` that was looked at and is true.
-MOVES_SEEN: dict[str, tuple[str, ...]] = {"MU": ("2026-06-30",)}
+# A move larger than ``LARGEST_MOVE`` or ``LARGEST_COUNT_MOVE`` that was looked at and is true: Micron's price; the shares given for Xilinx and for the old Broadcom.
+MOVES_SEEN: dict[str, tuple[str, ...]] = {"MU": ("2026-06-30",), "AMD": ("2022-03-31",), "AVGO": ("2016-03-31",)}
 
 
 class NotYet(ValueError):
@@ -301,10 +302,14 @@ def split_between(code: str, after: pd.Timestamp, by: pd.Timestamp) -> float:
     return factor
 
 
+def shares_on(code: str, count: Count, day: pd.Timestamp) -> float:
+    """``count`` as it would have been counted on ``day``: the splits between the two undone, or worked in."""
+    return count.shares / split_between(code, day, count.basis) * split_between(code, count.basis, day)
+
+
 def value_at(code: str, quarter: pd.Timestamp, today: pd.Timestamp | None = None) -> tuple[float, float, float]:
     """``code``'s market value at ``quarter``'s end, U.S. dollars, with its price and its shares, both as they were then."""
-    count = shares_at(code, quarter, today)
-    shares = count.shares / split_between(code, quarter, count.basis) * split_between(code, count.basis, quarter)
+    shares = shares_on(code, shares_at(code, quarter, today), quarter)
     price = price_at(code, quarter)
     return price * shares, price, shares
 
@@ -318,18 +323,18 @@ def quarters_due(last: pd.Timestamp | None, today: pd.Timestamp) -> list[pd.Time
 def carried_on(code: str, baked: pd.Series, today: pd.Timestamp) -> pd.Series:
     """``code``'s values as baked, with each quarter's since that is out by ``today``: nothing is asked where none is due, and no value baked is worked out again.
 
-    Raises for a quarter overdue, and for a value or a count that moves as no company's does unseen (``doubted_move``).
+    Raises for a quarter overdue, and for a value or a count that moves as no company's does unseen (``doubted_move``, ``doubted_count``).
     """
     values = baked.dropna()
     for quarter in quarters_due(values.index[-1], today):
         try:
-            value, _price, _shares = value_at(code, quarter, today)
+            value, _price, shares = value_at(code, quarter, today)
         except NotYet as missing:
             if (today - quarter).days > OVERDUE_AFTER_DAYS:
                 raise ValueError(f"{missing}, {(today - quarter).days} days after the quarter's end") from None
             print(f"  {code}: {missing}.")
             break
-        if doubt := doubted_move(code, quarter, value, float(values.iloc[-1])):
+        if doubt := doubted_move(code, quarter, value, float(values.iloc[-1])) or doubted_count(code, quarter, shares, today):
             raise ValueError(doubt)
         values = pd.concat([values, pd.Series([round(value, -6)], index=pd.DatetimeIndex([quarter]))])
     return values
@@ -340,3 +345,17 @@ def doubted_move(code: str, quarter: pd.Timestamp, value: float, before: float |
     if before is None or f"{quarter:%Y-%m-%d}" in MOVES_SEEN.get(code, ()) or 1 / LARGEST_MOVE <= value / before <= LARGEST_MOVE:
         return ""
     return f"{code}'s value at {quarter:%Y-%m-%d} is {value / before:.2f} times the quarter's before it: a split not in the program, or a true move to be named as one (companies_sources)"
+
+
+def doubted_count(code: str, quarter: pd.Timestamp, shares: float, today: pd.Timestamp | None = None) -> str:
+    """Why a value with ``shares`` isn't taken: the quarter before had so many fewer or more, splits apart, that one may be missing here, which twice the value would not show; "" where not, or where no count of that quarter was filed (just listed)."""
+    before = quarter - pd.offsets.QuarterEnd()
+    if f"{quarter:%Y-%m-%d}" in MOVES_SEEN.get(code, ()):
+        return ""
+    try:
+        moved = shares / shares_on(code, shares_at(code, before, today), quarter)
+    except ValueError:  # NotYet too
+        return ""
+    if 1 / LARGEST_COUNT_MOVE <= moved <= LARGEST_COUNT_MOVE:
+        return ""
+    return f"{code}'s shares at {quarter:%Y-%m-%d} are {moved:.2f} times the quarter's before it: a split not in the program, or a true move to be named as one (companies_sources)"

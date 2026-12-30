@@ -708,7 +708,7 @@ def parse_master_currency(spec: str) -> str:
         return currency
     if value.startswith("$"):
         raise ValueError(f"--master:{value}: say whose dollars, USD, CAD or AUD")
-    raise ValueError(f"--master:{value} names no currency: use CAD, USD, GBP, EUR, JPY, AUD, DKK, NOK, KRW, INR, CNY, MXN, ZAR, BRL, CHF, SEK, NZD, ISK, PLN, CZK, HUF or RON (or C$, US$, £, €, ¥, A$, DKr, NKr, ₩, ₹, CN¥, MX$, R, R$, SKr, NZ$, IKr, zł, Kč, Ft, lei), or a commodity: XAU, XAG, XPT, XPD, WTI, BRT, GSL, DSL, HHG, CPR, WHT, RIC, SOY, MAZ, EUG or LNG (gold, silver, platinum, palladium, wti, brent, gasoline, diesel, henryhub, copper, wheat, rice, soybeans, maize, europegas, japanlng)")
+    raise ValueError(f"--master:{value} names no currency: use CAD, USD, GBP, EUR, JPY, AUD, DKK, NOK, KRW, INR, CNY, MXN, ZAR, BRL, CHF, SEK, NZD, ISK, PLN, CZK, HUF or RON (or C$, US$, £, €, ¥, A$, DKr, NKr, ₩, ₹, CN¥, MX$, R, R$, SKr, NZ$, IKr, zł, Kč, Ft, lei), or a commodity: XAU, XAG, XPT, XPD, WTI, BRT, GSL, DSL, HHG, CPR, WHT, RIC, SOY, MAZ, EUG or LNG (gold, silver, platinum, palladium, wti, brent, gasoline, diesel, henryhub, copper, wheat, rice, soybeans, maize, europegas, japanlng), or a company: {', '.join(company.currency for company in COMPANIES)}")
 
 
 # --cpi:sa (batch 13.4): the one value the price index's adjustment takes.
@@ -801,7 +801,7 @@ def parse_macro_bound(spec: str, *, kind: str) -> tuple[float, str | None]:
 
 
 def parse_price_bound(spec: str, *, kind: str) -> float:
-    """Parse a commodity's Top or Bottom (54.14): a price as its axis writes it, ``5000`` or ``5k``, with no currency and no percentage.
+    """Parse a commodity's Top or Bottom (54.14), or a share index's or a company's: a price as its axis writes it, ``5000`` or ``5k``, or a company's market value, ``5t``, with no currency and no percentage.
 
     A plain number is itself, not billions as an amount's is
     (``parse_macro_bound``): the axis holds each currency's price of an ounce.
@@ -811,7 +811,7 @@ def parse_price_bound(spec: str, *, kind: str) -> float:
     try:
         parsed = float(value[:-1].strip() if multiplier is not None else value) * (multiplier or 1.0)
     except ValueError:
-        raise ValueError(f"invalid {kind} price limit {spec!r}: a price as its axis writes it, such as 5000") from None
+        raise ValueError(f"invalid {kind} price limit {spec!r}: a number as its axis writes it, such as 5000 or 5T") from None
     if parsed <= 0:
         raise ValueError(f"{kind} price limit must be positive, got {parsed:g}")
     return parsed
@@ -1737,12 +1737,12 @@ OPTIONS: tuple[Option, ...] = (
         names=("companies",), shortest=6, parse=parse_companies, in_gui=False,
     ),
     # 14.0 (Terry, 2026-12-26: "the individual companies should be usable as a currency if ‘Also use as currency’ is ticked"): what
-    # --treat-as-currency is to the commodities. At least "treat-c".
+    # --treat-as-currency is to the commodities. At least "treat-c", whose hyphen is no letter.
     Option(
         "treat-companies-as-currency", Kind.FLAG, ("companies_as_currencies",), "companies", "--treat-companies / --no-treat-companies",
         "off by default: each company named also\ncounts as a currency among those ticked, one\nunit the whole company: a curve on another\ncompany's, a commodity's or a share index's\n"
         "chart and among the exchange rates compared\n(a master of it, --master:NVDA, works either\nway)",
-        names=("treat-companies-as-currency",), shortest=7, label="Also treat as currency", topic="companies",
+        names=("treat-companies-as-currency",), shortest=6, label="Also treat as currency", topic="companies",
     ),
     # 56.1 (Terry, 2026-12-26): "an extra tick box in the main ‘Commodities’ block that says ‘Also treat as currency’, which, if
     # ticked (on by default), simply produces the behaviour that we already have built, but if off, they are omitted from
@@ -1751,8 +1751,8 @@ OPTIONS: tuple[Option, ...] = (
     # --tr is the tracker's margin.
     Option(
         "treat-as-currency", Kind.FLAG, ("commodities_as_currencies",), "commodities", "--treat / --no-treat",
-        "off by default: each commodity named also\ncounts as a currency among those ticked: a\ncurve on another commodity's chart and\n"
-        "among the exchange rates compared (a base\nor a master of it works either way)",
+        "off by default: each commodity named also\ncounts as a currency among those ticked: a\ncurve on another commodity's, a share\nindex's or a company's chart and among the\n"
+        "exchange rates compared (a base or a master\nof it works either way)",
         names=("treat-as-currency",), shortest=3, label="Also treat as currency", topic="gold-and-silver",
     ),
     # Batch 26 (Terry, 2026-11-11, decision 146: "Let's try your proposals. It
@@ -2170,7 +2170,7 @@ OPTIONS: tuple[Option, ...] = (
     # ambiguous with --current. --fx's reference on every chart but its own (batch 54.2, ``PlotConfig.fx_reference``).
     Option(
         "master", Kind.VALUE, ("master_currency",), "units", "--master:CODE / --mas:CODE",
-        "every chart's amounts in this currency\n(CAD, USD, GBP, EUR, JPY, AUD, DKK,\nNOK, KRW, INR, CNY, MXN, ZAR, BRL, CHF,\nSEK, NZD, ISK, PLN, CZK, HUF, RON, or C$\nUS$ £ € ¥ A$ DKr NKr ₩ ₹ CN¥ MX$ R R$\nSKr NZ$ IKr zł Kč Ft lei), or in troy ounces of gold, silver,\nplatinum or palladium (XAU, XAG, XPT,\nXPD), barrels of oil (WTI, BRT),\ngallons of gasoline or diesel (GSL, DSL),\nMMBtu of gas (HHG, EUG, LNG) or tonnes of\ncopper, wheat, rice, soybeans or maize\n(CPR, WHT, RIC, SOY, MAZ), converted at the\nrate of its "
+        "every chart's amounts in this currency\n(CAD, USD, GBP, EUR, JPY, AUD, DKK,\nNOK, KRW, INR, CNY, MXN, ZAR, BRL, CHF,\nSEK, NZD, ISK, PLN, CZK, HUF, RON, or C$\nUS$ £ € ¥ A$ DKr NKr ₩ ₹ CN¥ MX$ R R$\nSKr NZ$ IKr zł Kč Ft lei), or in troy ounces of gold, silver,\nplatinum or palladium (XAU, XAG, XPT,\nXPD), barrels of oil (WTI, BRT),\ngallons of gasoline or diesel (GSL, DSL),\nMMBtu of gas (HHG, EUG, LNG) or tonnes of\ncopper, wheat, rice, soybeans or maize\n(CPR, WHT, RIC, SOY, MAZ), or in companies\nof one's market value (NVDA, AAPL, any of\n--companies'), converted at the\nrate of its "
         "End date, while a chart in\nit is drawn with another; Top and Bottom keep their\nown; not with -r; --fx's rates quoted in\n"
         "it, even with -r: one line on each chart\nbut its own",
         names=("master",), shortest=3, parse=parse_master_currency, label="Master currency",
@@ -2871,14 +2871,14 @@ def _nation_settings(payloads: Mapping[str, str], values: Mapping[str, object]) 
 
 
 def _commodity_settings(nation: Nation, payloads: Mapping[str, str]) -> tuple[tuple[str, float], ...]:
-    """A commodity's own Top and Bottom (54.14, ``parse_price_bound``), the two values its chart has; raise ValueError for one that draws a curve it has not, or limits an axis it has not."""
+    """A commodity's, a share index's or a company's own Top and Bottom (54.14, ``parse_price_bound``), the two values its chart has; raise ValueError for one that draws a curve it has not, or limits an axis it has not."""
     limits: dict[str, float] = {}
     for option in nation_values():
         text = payloads.get(nation_choice(nation, option), "").strip()
         if option.name in ("top", "bottom") and text:
             limits[option.fields[0]] = parse_price_bound(text, kind=option.name)
         elif option.name in ("min", "max") and text:
-            raise ValueError(f"the chart draws its price alone, on the right axis: --{nation.prefix}:top and --{nation.prefix}:bottom set it")
+            raise ValueError(f"the chart draws its {nation.drawn_alone} alone, on the right axis: --{nation.prefix}:top and --{nation.prefix}:bottom set it")
     if len(limits) == 2 and limits["macro_bottom"] >= limits["macro_top"]:
         raise ValueError("bottom must be less than top")
     return tuple(sorted(limits.items()))
@@ -3931,7 +3931,7 @@ the settings remembered, with the options named laid over them.
 """
 _HELP_NATIONS = (
     "A nation's code in front sets a value for its chart only: --us:top:20t, --cdn:yields:2,10, "
-    "--us:no-y:30 (codes ca or cdn, us, gb or uk, ger or deu, fr or fra, pt or prt, it or ita, es or esp, nl or nld, jp or jpn, aus, fi or fin, ie or irl, dk or dnk, nor, kr or kor or rok, ind, cn or chn, mx or mex, za or zaf, br or bra, ch or che, swe, nz or nzl, is or isl, pl, cz or cze, hu or hun, ro or rou, eu or eu27, and for a commodity's limits xau or gold, xag or silver, xpt or platinum, xpd or palladium, wti, brt or brent, gsl or gasoline, dsl or diesel, hhg or henryhub, cpr or copper, wht or wheat, ric or rice, soy or soybeans, maz, corn or maize, eug or europegas, lng or japanlng, written in full; Germany's de, Australia's au, "
+    "--us:no-y:30 (codes ca or cdn, us, gb or uk, ger or deu, fr or fra, pt or prt, it or ita, es or esp, nl or nld, jp or jpn, aus, fi or fin, ie or irl, dk or dnk, nor, kr or kor or rok, ind, cn or chn, mx or mex, za or zaf, br or bra, ch or che, swe, nz or nzl, is or isl, pl, cz or cze, hu or hun, ro or rou, eu or eu27, and for a commodity's limits xau or gold, xag or silver, xpt or platinum, xpd or palladium, wti, brt or brent, gsl or gasoline, dsl or diesel, hhg or henryhub, cpr or copper, wht or wheat, ric or rice, soy or soybeans, maz, corn or maize, eug or europegas, lng or japanlng, written in full, for a share index's its nation's after eq, and for a company's its share's symbol; Germany's de, Australia's au, "
     "Norway's no, India's in, Sweden's se and Poland's pol only in --nations, since --de is --debt, --au --auto-refresh, --no- the start of --no-yields, --in --interest, --se --settings and --pol the start of --policy). It goes on {names}; the nation's own value replaces the one for both charts. "
     "A nation's own list may be none (--cdn:yields:none). A list for every chart draws on each chart the items that "
     "nation has; a chart left none of them draws none, with a warning (-c --yields:7,20)."

@@ -2353,6 +2353,11 @@ class Nation:
         return self.commodity or self.company
 
     @property
+    def drawn_alone(self) -> str:
+        """What the chart of one ``priced`` draws alone, for a sentence: "price", or a company's "market value" (14.0)."""
+        return "market value" if self.company else "price"
+
+    @property
     def currency_symbol(self) -> str:
         """The symbol its chart writes its amounts with ("C$"), shown right of its Top and Bottom boxes."""
         return CURRENCY_SYMBOLS[self.currency]

@@ -869,7 +869,7 @@ def all_tick_reason(payloads: Mapping[str, str], flags: Mapping[str, bool], key:
     option = option_of(key)
     nation = nation_of(key)
     if nation is not None and nation.priced:
-        return f"its limits are of {nation.adjective}'s price, on its chart alone"
+        return f"its limits are of {nation.adjective}'s {nation.drawn_alone}, on its chart alone"
     text = payloads.get(key, "").strip()
     if not (text or key in blanked):
         return f"the {option.label} box is blank"
@@ -1109,7 +1109,7 @@ def idle_nation_keys(payloads: Mapping[str, str], flags: Mapping[str, bool]) -> 
 def idle_nation_key_reasons(payloads: Mapping[str, str], flags: Mapping[str, bool]) -> dict[str, str]:
     """Return ``idle_nation_keys``' keys, each with why it is greyed, a clause to follow "Greyed because" (batch 29.1)."""
     commodities = {
-        nation_choice(nation, by_name(name)): f"the {nation.adjective} chart draws its price alone, on the right axis"
+        nation_choice(nation, by_name(name)): f"the {nation.adjective} chart draws its {nation.drawn_alone} alone, on the right axis"
         for nation in PRICED for name in _YIELD_LIMITS
     }
     return idle_margin_reasons(payloads, flags) | idle_aggregate_reasons(payloads, flags) | commodities
@@ -1566,7 +1566,7 @@ def heading_names(heading: str) -> list[str]:
 # The section of a topic that is every share-price index's (batch 57).
 SHARES_SECTION = "Share-price indexes"
 # And every company's (14.0).
-COMPANIES_SECTION = "The companies"
+COMPANIES_SECTION = "Companies"
 
 
 def help_section(topic: str | None, nation: Nation | None) -> HelpSection | None:

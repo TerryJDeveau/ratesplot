@@ -3321,6 +3321,24 @@ def install_synthetic_bake(folder: Path) -> bool:
             made_up["g5", series] = pd.Series(np.round(np.linspace(factor * 1.1, factor * 0.85, len(months)), 5), index=months)
         for (source, code), values in made_up.items():
             bake(source, code, values)
+    # The largest companies' market values and what they were worth before their listings (14.0): on the days of the program's files, a made-up path, the
+    # estimates rising to it; whole, for Anthropic's one figure is of 2026-11.
+    try:
+        companies = importlib.import_module("ratesplot.companies")
+    except ModuleNotFoundError:
+        companies = None
+    if companies is not None:
+        baked = importlib.import_module("ratesplot.baked")
+        held = {code: companies.market_value(code).loc[:"2026-12-20"].index for code in companies.COMPANY_CODES}  # all read before any is written
+        table = companies._before_listing().copy()
+        for place, (code, days) in enumerate(held.items()):
+            wave = 1.0 + 0.3 * np.sin(np.arange(len(days)) / 5.0 + place)
+            values = pd.Series(np.round(np.geomspace(4e9 * (place + 1), 5e12 / (place + 1), len(days)) * wave, -6), index=days, name=code)
+            baked.write_series(folder / companies.COMPANIES_BAKED_SOURCE / f"{code}.csv", values, f"synthetic {code}, tools/synthetic_sources.py")
+            own = table["company"] == code
+            table.loc[own, "usd"] = np.round(np.geomspace(values.iloc[0] / 40.0, values.iloc[0] * 0.8, own.sum()), -3)
+        table.to_csv(folder / companies.COMPANIES_BAKED_SOURCE / f"{companies.BEFORE_LISTING}.csv", index=False)
+        companies._before_listing.cache_clear()
     try:
         revenue_sources = importlib.import_module("ratesplot.revenue_sources")
     except ModuleNotFoundError:  # a tree before batch 58.1

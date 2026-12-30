@@ -1,0 +1,431 @@
+#!/usr/bin/env python3
+"""Check the largest companies' market values (batch 57, 14.0) without a network: the SEC's filings read, the guards on what is read, the baked figures against what the companies state themselves, the estimates before a listing, and the rules of their charts.
+
+The answers are small ones written here in the filings' own form; the baked files are the package's own. What a
+drawing shows is checked by the regression set's ``companies`` cases, the window's and the page's groups of that name;
+that no drawing asks the SEC, by ``tools/check_requests.py``; what it answers today, by ``tools/check_sources.py``.
+
+Usage (from the project root)::
+
+    python tools/check_companies.py
+"""
+
+from __future__ import annotations
+
+import contextlib
+import io
+import json
+import sys
+from dataclasses import replace
+from pathlib import Path
+from types import SimpleNamespace
+from unittest import mock
+
+import pandas as pd
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
+from ratesplot import commodities, companies, companies_sources as sources, compare, fx, options, plotting, real_fx, redraw  # noqa: E402
+from ratesplot.cli import sort_tokens  # noqa: E402
+from ratesplot.config import COMMODITY_CODES, COMPANIES, COMPANY_CODES, COMPANY_COLOURS, COMPANY_NAMES, EQUITIES, FX_COLOURS, NATIONS, PlotConfig  # noqa: E402
+
+RESULTS: list[bool] = []
+DAY = pd.Timestamp
+# Units of each currency a U.S. dollar buys, the same every day, so that no rate is asked for: what is checked is the arithmetic.
+FLAT = {"CAD": 1.25, "EUR": 0.8, "GBP": 0.5, "JPY": 100.0, "XAU": 0.001}
+
+
+def check(label: str, condition: bool, detail: object = "") -> None:
+    RESULTS.append(bool(condition))
+    detail = f"{detail}"
+    print(f"{'ok  ' if condition else 'FAIL'} {label}" + (f"  [{detail}]" if not condition or detail != "" else ""))
+
+
+def raised(call, kind: type[Exception] = ValueError) -> str:
+    """The message of the exception ``call`` raises, "" for none."""
+    try:
+        call()
+    except kind as exc:
+        return f"{type(exc).__name__}: {exc}"
+    return ""
+
+
+def silently(call):
+    said = io.StringIO()
+    with contextlib.redirect_stdout(said):
+        result = call()
+    return result, said.getvalue()
+
+
+def config(line: str) -> PlotConfig:
+    payloads, flags, unmatched, misspelled = sort_tokens(line.split())
+    if unmatched or misspelled:
+        raise ValueError("; ".join((*unmatched, *misspelled)))
+    return options.config_from_choices(payloads, flags)
+
+
+# ---------------------------------------------------------------------------
+# The SEC stood in for: one quarter, 2026-03-31, and the one before it
+# ---------------------------------------------------------------------------
+
+NVDA, META = sources.FILERS["NVDA"], sources.FILERS["META"]
+QUARTER, BEFORE = DAY("2026-03-31"), DAY("2025-12-31")
+OTHERS = {f"99999{number:04d}": 40.0 + number for number in range(5)}  # a filing's other shares, about the middle price
+
+
+def holdings(prices: dict[str, float], unit: float = 1.0, prefix: str = "") -> str:
+    """A form 13F's table of holdings: 1,000 shares of each CUSIP at ``prices``, its value in units of ``unit`` dollars."""
+    rows = "".join(
+        f"<{prefix}infoTable><{prefix}nameOfIssuer>ISSUER {cusip}</{prefix}nameOfIssuer><{prefix}cusip>{cusip}</{prefix}cusip><{prefix}value>{price * 1000 / unit}</{prefix}value>"
+        f"<{prefix}shrsOrPrnAmt><{prefix}sshPrnamt>1000</{prefix}sshPrnamt><{prefix}sshPrnamtType>SH</{prefix}sshPrnamtType></{prefix}shrsOrPrnAmt></{prefix}infoTable>"
+        for cusip, price in prices.items())
+    return f"<informationTable>{rows}</informationTable>"
+
+
+def the_sec(filed: dict[int, str], facts: dict[int, list[tuple[str, str, float]]] | None = None, covers: dict[str, str] | None = None):
+    """A stand-in for ``http.sec_get``: each manager's table by its number, a company's counts as (date, filed, shares), and cover pages by the day filed."""
+    asked: list[str] = []
+
+    def get(url: str):
+        asked.append(url)
+        for cik, table in filed.items():
+            if url.endswith(f"CIK{cik:010d}.json") and "submissions" in url:
+                return _json({"filings": {"recent": {"reportDate": ["2026-03-31"], "form": ["13F-HR"], "accessionNumber": [f"{cik}-1"], "filingDate": ["2026-05-10"]}, "files": []}})
+            if f"/data/{cik}/" in url:
+                return _json({"directory": {"item": [{"name": "primary_doc.xml"}, {"name": "table.xml"}]}}) if url.endswith("index.json") else SimpleNamespace(text=table)
+        for cik, counts in (facts or {}).items():
+            if f"companyconcept/CIK{cik:010d}" in url:
+                return _json({"units": {"shares": [{"end": when, "filed": day, "val": value} for when, day, value in counts]}})
+        if "submissions" in url and covers:
+            return _json({"filings": {"recent": {"reportDate": list(covers), "form": ["10-Q"] * len(covers), "accessionNumber": list(covers), "filingDate": list(covers)}, "files": []}})
+        for day, page in (covers or {}).items():
+            if day.replace("-", "") in url and url.endswith("R1.htm"):
+                return SimpleNamespace(text=page)
+        raise AssertionError(f"not stood in for: {url}")
+
+    get.asked = asked
+    return get
+
+
+def _json(answer: object) -> SimpleNamespace:
+    return SimpleNamespace(text=json.dumps(answer))
+
+
+@contextlib.contextmanager
+def answered(get):
+    sources.forget_answers()
+    with mock.patch.object(sources, "sec_get", get):
+        yield get
+    sources.forget_answers()
+
+
+def managers(*prices: float, units: tuple[float, ...] = (1.0, 1000.0, 1.0, 1.0)) -> dict[int, str]:
+    """The four managers' filings with Nvidia at ``prices``, one after another; 0 for one that holds none."""
+    return {cik: holdings(OTHERS | ({NVDA.cusips[0]: price} if price else {}), unit)
+            for cik, price, unit in zip((*sources.MANAGERS.values(), *sources.RESERVES.values()), (*prices, *[0.0] * 7), (*units, 1.0, 1.0, 1.0))}
+
+
+COUNTS = {NVDA.ciks[0]: [("2025-11-20", "2025-11-25", 1.02e9), ("2026-02-18", "2026-02-25", 1.02e9), ("2026-05-20", "2026-05-27", 1.0e9)]}
+
+
+def cover(*rows: tuple[str, str], scale: str = "") -> str:
+    """A report's cover page as the SEC lays it out: a head, then a row a fact."""
+    return f"<table><tr><th>Cover page - shares{f' shares in {scale}' if scale else ''}</th></tr>" + "".join(f"<tr><td>{name}</td><td>{value}</td></tr>" for name, value in rows) + "</table>"
+
+
+def check_reader() -> None:
+    print("-- the filings read")
+    table = holdings({"67066G104": 170.0}, prefix="ns1:") + (
+        "<infoTable><nameOfIssuer>NVIDIA</nameOfIssuer><cusip>67066G104</cusip><value>5</value><sshPrnamt>1</sshPrnamt><sshPrnamtType>SH</sshPrnamtType><putCall>Put</putCall></infoTable>"
+        "<infoTable><nameOfIssuer>NVIDIA</nameOfIssuer><cusip>67066G104</cusip><value>9</value><sshPrnamt>1</sshPrnamt><sshPrnamtType>PRN</sshPrnamtType></infoTable>"
+        "<infoTable><nameOfIssuer>Apple</nameOfIssuer><cusip>37833100</cusip><value>100</value><sshPrnamt>1</sshPrnamt><sshPrnamtType>SH</sshPrnamtType></infoTable>"
+        "<infoTable><nameOfIssuer>Apple</nameOfIssuer><cusip>037833100</cusip><value>300</value><sshPrnamt>3</sshPrnamt><sshPrnamtType>SH</sshPrnamtType></infoTable>")
+    held = sources.parse_holdings(table)
+    check("a table of holdings: options and bonds left out, two rows of one share added, a CUSIP's lost zero put back", held["67066G104"] == (170000.0, 1000.0) and held["037833100"] == (400.0, 4.0) and held["APPLE"] == (400.0, 4.0), held)
+    check("two prices within 0.1 % agree, the nearest two of several, the mean of them", round(sources.agreed_price([100.0, 100.05]), 6) == 100.025 and round(sources.agreed_price([90.0, 100.0, 100.02, 100.09]), 6) == 100.01)
+    check("two further apart don't, nor one alone, nor none", sources.agreed_price([100.0, 100.2]) is sources.agreed_price([100.0]) is sources.agreed_price([]) is None)
+    pages = {
+        "one class": (cover(("Entity Common Stock, Shares Outstanding", "24,221,000,000")), {"": 24.221e9}),
+        "classes A and B, a row each": (cover(("Class A Common Stock", ""), ("Entity Common Stock, Shares Outstanding", "2,180,000,000"), ("Class B Common Stock", ""), ("Entity Common Stock, Shares Outstanding", "343,000,000")), {"A": 2.18e9, "B": 3.43e8}),
+        "in thousands": (cover(("Entity Common Stock, Shares Outstanding", "2,180,000"), scale="Thousands"), {"": 2.18e9}),
+        "a page without a count": (cover(("Entity Registrant Name", "META")), {}),
+    }
+    for name, (page, wanted) in pages.items():
+        check(f"a report's cover, {name}", sources.parse_cover(page) == wanted, sources.parse_cover(page))
+    with answered(the_sec(managers(170.0, 170.05, 165.0, 0.0), COUNTS)):
+        value, price, shares = sources.value_at("NVDA", QUARTER, DAY("2026-08-01"))
+    check("a value: the price two managers agree on, one in dollars and one in thousands, times the count nearest the quarter's end", (round(price, 3), shares) == (170.025, 1.02e9) and abs(value - price * shares) < 1, (price, shares))
+    with answered(the_sec(managers(150.0, 170.0, 165.0, 0.0, 170.1), COUNTS)) as get:
+        price = sources.price_at("NVDA", QUARTER)
+    check("where no two of the four agree, the others are asked", round(price, 2) == 170.05 and any(str(sources.RESERVES["Geode"]) in url for url in get.asked), price)
+    with answered(the_sec(managers(150.0, 170.0, 165.0, 0.0, 180.0), COUNTS)):
+        apart = raised(lambda: sources.price_at("NVDA", QUARTER))
+    check("no two of them all: refused, each named", "no two managers agree" in apart and "Geode 180.00" in apart, apart)
+    with answered(the_sec(managers(170.0), COUNTS)):
+        alone = raised(lambda: sources.price_at("NVDA", QUARTER))
+    check("one manager's price alone: not yet", alone.startswith("NotYet") and "two are needed" in alone, alone)
+    with answered(the_sec({}, COUNTS)):
+        early, late = (raised(lambda day=day: sources.shares_at("NVDA", QUARTER, DAY(day))) for day in ("2026-05-05", "2026-05-14"))
+        nearest = sources.shares_at("NVDA", QUARTER, DAY("2026-05-14")).when
+    check("a count before the quarter's end waits while a nearer one may come", early.startswith("NotYet") and "may be nearer" in early and not late and nearest == DAY("2026-02-18"), (early, late))
+    other_unit = {NVDA.ciks[0]: [*COUNTS[NVDA.ciks[0]], ("2026-04-01", "2026-04-02", 1000.0)]}
+    with answered(the_sec({}, other_unit)):
+        kept = sources.shares_at("NVDA", QUARTER, DAY("2026-08-01")).shares
+    check("a count in another unit is passed over", kept == 1.02e9, kept)
+    classes = {"2026-04-23": cover(("Class A Common Stock", ""), ("Entity Common Stock, Shares Outstanding", "2,180,000,000"), ("Class B Common Stock", ""), ("Entity Common Stock, Shares Outstanding", "343,000,000"))}
+    with answered(the_sec({}, covers=classes)):
+        meta, berkshire = (sources.shares_at(code, QUARTER, DAY("2026-08-01")).shares for code in ("META", "BRK"))
+    check("a company of several classes: each counted, Berkshire's class A as 1,500", meta == 2.523e9 and berkshire == 2.18e9 * 1500 + 3.43e8, (meta, berkshire))
+    yearly = {sources.FILERS["TSM"].ciks[0]: [("2024-12-31", "2025-04-17", 2.5e10), ("2025-12-31", "2026-04-16", 3.0e10)]}
+    with answered(the_sec({}, yearly)):
+        then, after = (sources.shares_at("TSM", DAY(day), DAY("2026-12-01")).shares for day in ("2026-03-31", "2026-06-30"))
+    check("a foreign company's yearly count: the newest filed by then, five of its own shares to one in New York", (then, after) == (5.0e9, 6.0e9), (then, after))
+    with mock.patch.dict(sources.SPLITS, {"NVDA": (("2026-04-10", 10.0),)}):
+        undone = sources.shares_on("NVDA", sources.Count(DAY("2026-05-20"), DAY("2026-05-20"), 1.0e10), QUARTER)
+        worked_in = sources.shares_on("NVDA", sources.Count(DAY("2026-02-18"), DAY("2026-02-18"), 1.0e9), DAY("2026-06-30"))
+    check("a split between the count and the quarter's end is undone, or worked in", (undone, worked_in) == (1.0e9, 1.0e10), (undone, worked_in))
+
+
+def check_job() -> None:
+    print("-- the daily job's step")
+    baked = pd.Series([1.6e11, 1.65e11], index=pd.DatetimeIndex([DAY("2025-09-30"), BEFORE]))
+
+    def carried(filed, counts=COUNTS, today="2026-06-20", was=baked, splits=None):
+        with answered(the_sec(filed, counts)) as get, mock.patch.dict(sources.SPLITS, {"NVDA": splits or ()}):
+            try:
+                result, _said = silently(lambda: sources.carried_on("NVDA", was, DAY(today)))
+            except ValueError as failure:
+                result = str(failure)
+        return result, get.asked
+
+    nothing, asked = carried(managers(170.0, 170.0), today="2026-05-11")
+    check("no quarter due: nothing asked, nothing changed", nothing.equals(baked) and not asked, asked)
+    due, asked = carried(managers(170.0, 170.0))
+    check("one due: its figure added, to the million, those baked as they were", isinstance(due, pd.Series) and due.iloc[-1] == 1.734e11 and due.iloc[:-1].equals(baked) and due.index[-1] == QUARTER and asked, due)
+    early, _asked = carried(managers(170.0), today="2026-06-15")
+    late, _asked = carried(managers(170.0), today="2026-06-30")
+    check("a price missing: waited for, and a fault once 80 days have passed", isinstance(early, pd.Series) and early.equals(baked) and "91 days after the quarter's end" in str(late), (early, late))
+    leapt, _asked = carried(managers(680.0, 680.0))
+    check("a value over three times the quarter's before: refused", "4.20 times" in str(leapt), leapt)
+    doubled = {NVDA.ciks[0]: [*COUNTS[NVDA.ciks[0]][:2], ("2026-04-20", "2026-04-22", 2.04e9)]}
+    unsaid, _asked = carried(managers(170.0, 170.0), doubled)
+    said, _asked = carried(managers(170.0, 170.0), doubled, splits=(("2026-04-10", 2.0),))
+    check("a split of 2 for 1 not in the program: refused by the count, which the value alone would let pass", "shares at 2026-03-31 are 2.00 times" in str(unsaid), unsaid)
+    check("... and named there, taken", isinstance(said, pd.Series) and said.iloc[-1] == 1.734e11, said)
+    with mock.patch.object(sources, "doubted_count", lambda *_: ""):
+        passed, _asked = carried(managers(170.0, 170.0), doubled)
+    check("... so without that guard twice the value would stand", isinstance(passed, pd.Series) and passed.iloc[-1] == 3.468e11, passed)
+    due_from = {day: [f"{quarter:%Y-%m-%d}" for quarter in sources.quarters_due(DAY("2026-09-30"), DAY(day))] for day in ("2027-02-10", "2027-02-11", "2027-05-13")}
+    check("a quarter is due 42 days after its end", list(due_from.values()) == [[], ["2026-12-31"], ["2026-12-31", "2027-03-31"]], due_from)
+    check("a listing's own day is followed by its first quarter's end", sources.quarters_due(DAY("2026-11-19"), DAY("2027-02-20")) == [DAY("2026-12-31")])
+    check("a filer for every company, and no other", tuple(sources.FILERS) == COMPANY_CODES and set(sources.SPLITS) | set(sources.MOVES_SEEN) <= set(COMPANY_CODES))
+
+
+# What companies state of themselves (``EntityPublicFloat``, or the report's cover before 2009): the shares outsiders hold, U.S. dollars.
+STATED = {
+    ("AAPL", "2024-03-31"): 2628553000000, ("AAPL", "2025-03-31"): 3253431000000, ("AAPL", "2010-03-31"): 208565000000,
+    ("MSFT", "2023-12-31"): 2800000000000, ("MSFT", "2024-12-31"): 3100000000000, ("MSFT", "2025-12-31"): 3600000000000,
+    ("JPM", "2002-06-30"): 67549000000, ("JPM", "2004-06-30"): 80330277311, ("JPM", "2008-06-30"): 117255349362, ("JPM", "2012-06-30"): 134979087091,
+    ("JPM", "2022-06-30"): 327588442114, ("JPM", "2024-06-30"): 573443601053, ("JPM", "2025-06-30"): 794433813496,
+    ("AMD", "2023-06-30"): 182900000000, ("AMD", "2024-06-30"): 261400000000,  # as first filed; the next year's report gives 232.3 billion for the same day
+}
+# The first figure of each: the first quarter whose filings a computer can read, or the day it was listed.
+FIRSTS = {code: "1999-03-31" for code in COMPANY_CODES} | {
+    "NVDA": "1999-01-22", "GOOG": "2004-08-19", "AVGO": "2009-08-06", "TSLA": "2010-06-29", "META": "2012-05-18", "SPCX": "2026-06-12", "ANT": "2026-11-19"}
+
+
+def check_figures() -> None:
+    print("-- the figures, from the baked files")
+    drawn = {code: companies.market_value(code) for code in COMPANY_CODES}
+    check("each company's, above zero, in order", all(len(series) and series.index.is_monotonic_increasing and series.index.is_unique and (series > 0).all() for series in drawn.values()))
+    check("from the first quarter filed, or the listing", {code: f"{series.index[0]:%Y-%m-%d}" for code, series in drawn.items()} == FIRSTS, {code: f"{series.index[0]:%Y-%m-%d}" for code, series in drawn.items() if f"{series.index[0]:%Y-%m-%d}" != FIRSTS[code]})
+    missing = {code: [f"{day:%Y-%m-%d}" for day in pd.date_range(series.index[0], series.index[-1], freq="QE").difference(series.index)] for code, series in drawn.items()}
+    check("then every quarter's end and no other day, but for TSMC's 1999-06", {code: days for code, days in missing.items() if days} == {"TSM": ["1999-06-30"]}
+          and all(series.index[1:].is_quarter_end.all() for series in drawn.values()), {code: days for code, days in missing.items() if days})
+    shares = {key: stated / float(drawn[key[0]].loc[key[1]]) for key, stated in STATED.items()}
+    check("against what the companies state outsiders hold: 97 to 101 % for four whose insiders hold little", all(0.965 < share < 1.015 for share in shares.values()), f"{min(shares.values()):.3f} to {max(shares.values()):.3f}")
+    moved = {code: (series / series.shift()).dropna().pipe(lambda ratio: ratio.where(ratio > 1, 1 / ratio)) for code, series in drawn.items()}
+    large = {(code, f"{day:%Y-%m-%d}"): round(float(ratio), 2) for code, ratios in moved.items() for day, ratio in ratios.items() if ratio >= sources.LARGEST_MOVE}
+    check("no quarter's value moves by three times or more but two that were looked at, AMD's fall of 2001-09 and Micron's rise of 2026-06", large == {("AMD", "2001-09-30"): 3.6, ("MU", "2026-06-30"): 3.42}, large)
+    check("the End: nothing after it", companies.market_value("AAPL", DAY("2008-01-15")).index[-1] == DAY("2007-12-31"))
+    check("as a currency's price, the listed figures alone", commodities.prices("ANT").equals(drawn["ANT"]))
+    with mock.patch.object(companies, "read_series", return_value=None):
+        gone = raised(lambda: companies.market_value("NVDA"))
+    check("one not in the program's history: said in words", "Nvidia's market value is not in the program's history" in gone, gone)
+
+
+def check_estimates() -> None:
+    print("-- before the listing")
+    table = companies._before_listing()
+    check("a filing with the SEC behind each", table["source"].str.startswith("https://www.sec.gov/Archives/edgar/data/").all())
+    check("each is its price times its shares", ((table["usd"] / (table["price"] * table["shares"]) - 1).abs() < 0.002).all(), (table["usd"] / (table["price"] * table["shares"]) - 1).abs().max())
+    own = {code: companies.estimated_value(code) for code in COMPANY_CODES}
+    check("eight companies have them, Amazon's to its offering, the others' to the first listed figure",
+          {code for code, series in own.items() if len(series)} == {"NVDA", "GOOG", "AMZN", "META", "AVGO", "TSLA", "SPCX", "ANT"} and own["AMZN"].index[-1] == DAY("1997-05-15")
+          and all(series.index[-1] == companies.market_value(code).index[0] and series.iloc[-1] == companies.market_value(code).iloc[0] for code, series in own.items() if len(series) and code != "AMZN"))
+    check("none after a listing", all((table.loc[table["company"] == code, "date"] < companies.market_value(code).index[0]).all() for code in set(table["company"])))
+    marks = table.loc[(table["company"] == "SPCX") & table["date"].eq(DAY("2015-01-20"))].iloc[0]
+    check("SpaceX's count of 2015 by the shares sold since alone, 8,860 million less 1,616", abs(marks["shares"] / 7.244e9 - 1) < 0.001, marks["shares"])
+    cut = companies.estimated_value("TSLA", DAY("2009-06-30"))
+    check("the End: nothing after it, nor the join", len(cut) == 2 and cut.index[-1] == DAY("2009-05-15"), list(cut.index))
+    said = [companies.estimates_said(*each) for each in (("AMZN", DAY("1990-01-01"), DAY("2026-01-01")), ("META", DAY("2011-02-01"), DAY("2011-07-01")), ("AAPL", DAY("1990-01-01"), DAY("2026-01-01")), ("TSLA", DAY("2015-01-01"), DAY("2026-01-01")))]
+    check("what they rest on, for the log, in the window alone", said == ["from 1995-12-06 to 1997-05-15, by 2 rounds of funding, the price of its offering", "from 2011-03-01 to 2011-06-30, by an offer to buy its shares, 2 valuations of the company's own", "", ""], said)
+    wrong = {"a kind unknown": ("kind", "rumour"), "a value of 0": ("usd", 0.0), "no source": ("source", None), "a company unknown": ("company", "QQQ")}
+    for name, (column, text) in wrong.items():
+        spoiled = table.copy().astype({"usd": float})
+        spoiled.loc[0, column] = text
+        with mock.patch.object(companies.pd, "read_csv", return_value=spoiled):
+            failure = raised(companies._before_listing.__wrapped__)
+        check(f"the file refused, {name}", "before_listing.csv" in failure, failure)
+
+
+def flat_history(currency: str, until: pd.Timestamp | None = None, *_others, **_choices) -> pd.Series:
+    """Units per U.S. dollar: ``FLAT``'s every day, a company's by its own file."""
+    if currency in COMPANY_CODES:
+        return 1.0 / companies.market_value(currency, until)
+    days = pd.date_range("1990-01-01", until or "2026-12-29", freq="D")
+    return pd.Series(FLAT.get(currency, 1.0), index=days)
+
+
+def rising_prices(_currencies: list[str], _end: pd.Timestamp) -> dict[str, pd.Series]:
+    """Consumer prices for ``real_fx._price_indexes``: 100 to 1999-12, 200 from 2000-01, to 2026-11."""
+    months = pd.date_range("1990-01-01", "2026-11-01", freq="MS")
+    return {currency: pd.Series([100.0 if month.year < 2000 else 200.0 for month in months], index=months) for currency in _currencies}
+
+
+@contextlib.contextmanager
+def no_rates_asked():
+    with mock.patch.object(fx, "units_per_usd_history", side_effect=flat_history), mock.patch.object(plotting, "units_per_usd_history", side_effect=flat_history), \
+            mock.patch.object(plotting, "fred_ahead_for"), mock.patch.object(real_fx, "_price_indexes", side_effect=rising_prices):
+        yield
+
+
+def curves(line: str, *, by_company: bool = False, listed_alone: bool = False) -> tuple[list, str]:
+    """``company_curves`` of every company ``line`` ticks, in the currencies its chart shows it in, at the flat rates."""
+    drawn = config(line)
+    drawn = replace(drawn, start=drawn.start or DAY("1990-01-01"), end=drawn.end or DAY("2026-12-29"))
+    wanted = [(company, currency) for company in COMPANIES if getattr(drawn, company.show_field) for currency in drawn.fx_reference(company.key)[1]]
+    with no_rates_asked():
+        return silently(lambda: [curve for _company, curve in plotting.company_curves(wanted, drawn, adjusted=drawn.fx_adjusted, by_company=by_company, listed_alone=listed_alone)])
+
+
+def check_lines() -> None:
+    print("-- the lines of a chart")
+    (one,), said = curves("--compan:aapl -s:1990")
+    apple = companies.market_value("AAPL")
+    check("one line, the figures as they are, in the company's colour, solid", ((one.values / apple - 1).abs() < 1e-12).all() and len(one.values) == len(apple) and one.style["color"] == COMPANY_COLOURS["AAPL"] and "linestyle" not in one.style and one.label == "Apple market value in USD"
+          and one.axis_label == "Market Value in USD (Log Scale)" and not one.estimated, (one.label, one.axis_label))
+    steps = curves("--compan:aapl -s:1990 --no-daily")[0][0].style
+    check("held in steps, and joined under Daily values", steps.get("drawstyle") == "steps-post" and "drawstyle" not in curves("--compan:aapl -s:1990 --daily")[0][0].style, steps)
+    both, said = curves("--compan:tsla -s:1990")
+    check("two with estimates: the second dashed, dotted at its figures, to the listed line's first", len(both) == 2 and both[1].estimated and both[1].label == "Tesla market value in USD, before listing, estimated"
+          and both[1].style["linestyle"] != "-" and both[1].style["marker"] == "o" and both[1].values.index[-1] == both[0].values.index[0] and "drawstyle" not in both[1].style, [curve.label for curve in both])
+    check("the log says that it is an estimate and what it rests on", "Tesla before its listing is an estimate" in said and "3 rounds of funding" in said, said)
+    late, said = curves("--compan:tsla -s:2015")
+    check("a window after the listing: nothing said of estimates", "estimate" not in said, said)
+    alone, _said = curves("--compan:tsla -s:1990", listed_alone=True)
+    check("the listed line alone for the TTM changes and the shares of a total", [curve.estimated for curve in alone] == [False])
+    (first, before), _said = curves("--compan:ant -s:1990")
+    check("one listed figure alone is a dot", first.style["marker"] == "o" and len(first.values) == 1 and before.estimated)
+    several, _said = curves("--na:ca,us --compan:aapl -s:1990")
+    check("two currencies: two lines in theirs, each figure at its day's rate", [curve.style["color"] for curve in several] == [FX_COLOURS["USD"], FX_COLOURS["CAD"]] and ((several[1].values / apple - 1.25).abs() < 1e-9).all()
+          and several[0].axis_label == "Market Value in Each Currency (Log Scale)", [curve.label for curve in several])
+    golden, _said = curves("--na:us --comm:gold --treat --compan:aapl -s:1990")
+    check("in gold with the commodities' box", [curve.label for curve in golden] == ["Apple market value in USD", "Apple market value in oz Gold"] and abs(golden[1].values.iloc[-1] / apple.iloc[-1] - 0.001) < 1e-9, [curve.label for curve in golden])
+    paired, _said = curves("--compan:nvda,aapl --treat-c -s:2020")
+    nvidia = companies.market_value("NVDA")
+    ratio = next(curve for curve in paired if curve.label == "Apple market value in Nvidia")
+    check("in another company with the companies' box: at the quarters both have, one over the other", abs(ratio.values.iloc[-1] - apple.iloc[-1] / nvidia.iloc[-1]) < 1e-9 and ratio.values.index[-1] == apple.index[-1]
+          and ratio.values.index[1:].is_quarter_end.all(), ratio.values.tail(2).tolist())
+    (real,), said = curves("--compan:aapl --fx:real -s:1990")
+    check("adjusted for inflation: at the newest month's prices, said in the label, the axis and the log", abs(real.values.iloc[0] / apple.iloc[0] - 2) < 1e-9 and real.values.iloc[-1] == apple.iloc[-1] and real.label == "Apple market value in USD at 2026-11 prices"
+          and real.axis_label == "Inf. Adj. Market Value in USD at 2026-11 Prices (Log Scale)" and "at 2026-11 prices" in said, (real.label, real.axis_label))
+    with mock.patch.object(companies, "read_series", return_value=None):
+        gone, said = curves("--compan:aapl -s:1990")
+    check("its file gone: a warning, no line", not gone and "Apple's market value is not in the program's history" in said, said)
+
+
+def check_rules() -> None:
+    print("-- when each is drawn, and what it is not")
+    check("eighteen, last of all, in the order of their names", [company.currency for company in COMPANIES] == list(COMPANY_NAMES) and NATIONS[-len(COMPANIES):] == COMPANIES and len(COMPANIES) == 18)
+    codes = [code for nation in NATIONS for code in nation.codes]
+    check("no code names two, and no company's symbol is a commodity's or a nation's currency", len(codes) == len(set(codes)) and not set(COMPANY_CODES) & ({nation.currency for nation in NATIONS if not nation.company} | set(COMMODITY_CODES)))
+    check("a colour each", len(set(COMPANY_COLOURS.values())) == 18 and tuple(COMPANY_COLOURS) == COMPANY_CODES)
+    check("off by default", not any(getattr(PlotConfig(), company.show_field) for company in COMPANIES) and not PlotConfig().companies_as_currencies)
+    check("by symbol or by name, in either case, in their own order", all(config(line).nations_drawn == config("--companies:nvda,goog,spcx").nations_drawn for line in ("--companies:nvidia,alphabet,spacex", "--compan:GOOGL,SPCX,NVDA", "--compan:goog,spacex,Nvidia")))
+    check("with the nations, commodities and share indexes named", [nation.key for nation in config("--na:ca --comm:gold --eq:de --compan:meta").nations_drawn] == ["cdn", "xau", "eqde", "meta"])
+    refused = {
+        "--companies:xx": "xx is not one of the companies it draws (nvda, aapl", "--companies:gold": "gold is not one of the companies", "--companies:": "empty --companies list", "--companies": "needs a value", "--nvda": "--companies:nvda",
+        "--nvda:max:5": "draws its market value alone", "--nvda:top:USD5t": "a number as its axis writes it", "--nvda:top:50%": "a number as its axis writes it", "--nvda:top:1t --nvda:bottom:2t": "bottom must be less than top",
+        "--comm:nvda": "not one of the commodities", "--eq:nvda": "is not the code of a nation", "--na:ca,us --com:fx --base:nvda": "--master:NVDA quotes", "--master:QQQ": "or a company: NVDA, AAPL",
+    }
+    said = {line: raised(lambda line=line: config(line)) for line in refused}
+    for line, words in refused.items():
+        check(f"{line} refused", words in said[line], said[line][:110])
+    check("its own limits, numbers of its axis; every chart's are the amounts'", (config("--compan:nvda --nvda:top:10t --nvda:bottom:100b").for_nation("nvda").macro_top, config("--compan:nvda --nvidia:bottom:5").for_nation("nvda").macro_bottom) == (1e13, 5.0)
+          and config("--na:ca --compan:nvda --debt --top:20t").for_nation("nvda").macro_top is None)
+    whole = config("--na:ca,us --compan:nvda --debt --gdp --yield --policy --cpi -r").for_nation("nvda")
+    check("its chart draws no amount, no yield and no other curve", not whole.has_macro_series and not whole.has_left_axis_series and not whole.price_index)
+    lines = ("--compan:nvda", "--na:ca,us --compan:nvda", "--na:us --compan:nvda,aapl", "--na:us --compan:nvda,aapl --treat-c", "--na:us --compan:nvda --comm:gold", "--na:us --compan:nvda --comm:gold --treat", "--na:ca,us --compan:nvda --master:CAD", "--compan:nvda,aapl --master:AAPL")
+    quoted = {line: config(line).fx_reference("nvda")[1] for line in lines}
+    check("U.S. dollars first, then each nation's ticked; a commodity and a company under their own boxes; the master alone",
+          list(quoted.values()) == [("USD",), ("USD", "CAD"), ("USD",), ("USD", "AAPL"), ("USD",), ("USD", "XAU"), ("CAD",), ("AAPL",)], quoted)
+    check("on another's chart under its box: a share index's, a commodity's", config("--eq:ca --compan:nvda --treat-c").fx_reference("eqca")[1] == ("CAD", "NVDA") and "NVDA" in config("--comm:gold --compan:nvda --treat-c").fx_reference("xau")[1]
+          and "NVDA" not in config("--comm:gold --compan:nvda").fx_reference("xau")[1])
+    check("off the nations' charts either way", all("NVDA" not in config(f"--na:ca,us --compan:nvda --fx {box}").fx_reference("cdn")[1] for box in ("", "--treat-c")))
+    check("among the exchange rates compared under its box alone", ["NVDA" in compare._fx_currencies(config(f"--na:ca,us --compan:nvda --com:fx {box}"), "USD") for box in ("", "--treat-c")] == [False, True])
+    why = {line: config(line).companies_as_currency_bring_nothing for line in ("--na:ca,us", "--na:ca,us --compan:nvda", "--compan:nvda,aapl", "--eq:ca --compan:nvda", "--na:ca,us --compan:nvda --com:fx")}
+    check("“Also treat as currency”: why it is greyed, and when it isn't", [words is None for words in why.values()] == [False, False, True, True, True] and "no company is ticked" in why["--na:ca,us"], why)
+    short = {word: raised(lambda word=word: config(f"--compan:nvda,aapl {word}")) for word in ("--treat-c", "--treat-companies", "--no-treat-companies", "--treat", "--tre")}
+    check("its spellings, at least --treat-c; --treat is the commodities'", not any(short.values()) and config("--compan:nvda --treat-c").companies_as_currencies and not config("--compan:nvda --treat").companies_as_currencies and config("--comm:gold --treat").commodities_as_currencies, short)
+    check("no price of the moment, so nothing for a refresh to bring", config("--compan:nvda").quoted_columns("nvda") == () and config("--compan:nvda").refresh_brings_nothing is not None)
+    titles = [plotting.company_title("Nvidia", *each) for each in ((("USD",),), (("USD", "CAD", "XAU", "AAPL"),), (("USD",), DAY("2026-11-01")), ((),))]
+    check("the titles", titles == ["Nvidia Market Value in USD", "Nvidia Market Value in USD, CAD, Gold & Apple", "Inflation Adjusted Nvidia Market Value in USD at 2026-11 Prices", "Nvidia: no market value in the window"], titles)
+    basis = {line: redraw.basis(config(line), "nvda") for line in ("--na:ca,us --compan:nvda", "--na:ca,us --compan:nvda --com:debt", "--na:ca,us --compan:nvda --us:top:20t", "--na:ca,us --compan:nvda --nvda:top:9t", "--na:ca,us,jp --compan:nvda")}
+    same, compared, elsewhere, limited, more = basis.values()
+    check("drawn again for its own limit and another currency, not for the comparison's or another nation's choice", same == compared == elsewhere and limited != same and more != same)
+    index = EQUITIES[0]
+    check("a share index is still no currency", index.currency not in COMPANY_CODES and not index.asset)
+
+
+def check_comparison() -> None:
+    print("-- the companies compared")
+    import matplotlib
+
+    matplotlib.use("Agg")
+    from matplotlib.figure import Figure
+
+    def of(line: str, listed_alone: bool = False) -> tuple[list[str], str, str]:
+        own = replace(config(line), start=config(line).start or DAY("1995-01-01"), end=DAY("2026-12-29"))
+        with no_rates_asked():
+            (drawn, axis, one), said = silently(lambda: compare._draw_companies(Figure().add_subplot(), own, own, listed_alone=listed_alone))
+        return [handle.get_label() for each in drawn for handle in each.handles], one, said, axis
+
+    found, one, _said, axis = of("--compan:aapl,tsla --com:companies -s:1995")
+    check("each by its name, its estimates in an entry of their own, in U.S. dollars", found == ["Apple", "Tesla", "Tesla, before listing, estimated"] and one == "USD" and axis.label == "Market Value in USD (Log Scale)", (found, one))
+    units = {line: of(line)[1] for line in ("--compan:aapl --na:ca,us --com:companies --base:ca", "--compan:aapl --na:ca,us --com:companies --master:CAD", "--compan:aapl,nvda --com:companies --master:NVDA")}
+    check("in the base's currency, else the master's", list(units.values()) == ["CAD", "CAD", "NVDA"], units)
+    check("the company that is the master has no line of its own", of("--compan:aapl,nvda --com:companies --master:NVDA -s:2015")[0] == ["Apple"], of("--compan:aapl,nvda --com:companies --master:NVDA -s:2015")[0])
+    listed, _one, said, _axis = of("--compan:aapl,ant --com:companies", listed_alone=True)
+    check("as shares of their total: listed figures alone, one with too few left off and said", listed == ["Apple"] and "Anthropic was listed on 2026-11-19 and has too few figures since" in said, (listed, said))
+    none, _one, said, _axis = of("--na:ca,us --com:companies")
+    check("no company ticked: nothing, and said", not none and "no company is ticked" in said, said)
+    line = config("--compan:aapl,nvda --com:companies")
+    drawn = [SimpleNamespace(nation=company) for company in COMPANIES]
+    titles = [compare._titles(drawn[:count], measure, line, in_one=one)[0] for count, measure, one in ((2, "companies", "USD"), (18, "companies", "USD"), (3, "rcompanies", "CAD"), (3, "rcompanies", "XAU"))]
+    check("the title names up to six, more by their number; in gold nothing is adjusted, nor said to be", titles[0] == "Nvidia & Apple Market Values in USD" and titles[1] == "Market Values of 18 Companies in USD"
+          and "Inflation Adjusted" in titles[2] and titles[2].endswith("in CAD") and titles[3] == "Nvidia, Apple & Alphabet Market Values in Gold", titles)
+    acts = {each: config(each).compared_in_master for each in ("--compan:aapl --com:companies --master:CAD --na:ca,us", "--compan:aapl --na:ca,us --com:companies --master:USD", "--compan:aapl --com:companies --master:CAD --na:ca,us --base:us", "--compan:aapl --com:companies --master:CAD --na:ca,us --base-total")}
+    check("a master acts on it but beside a base and on shares of the total", [bool(value) for value in acts.values()] == [True, False, False, False], acts)
+
+
+def main() -> int:
+    for part in (check_reader, check_job, check_figures, check_estimates, check_lines, check_rules, check_comparison):
+        part()
+    print(f"[companies] {sum(RESULTS)} of {len(RESULTS)} checks passed")
+    return 0 if all(RESULTS) else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

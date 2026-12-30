@@ -29,7 +29,7 @@ from pathlib import Path
 import regress_charts  # how it counts its verdicts
 
 ROOT = Path(__file__).resolve().parents[1]
-SMALL = "pairing units de_parsers wait requests projections last_good baked coverage ecb none_drawn land right_axis metals equities private real_fx ratios revenue listed formats".split()
+SMALL = "pairing units de_parsers wait requests projections last_good baked coverage ecb none_drawn land right_axis metals equities companies private real_fx ratios revenue listed formats".split()
 DRAWN, PAGE, PAGE_CHARTS, WINDOW, REAL, MADE_UP, TRIPS, LABELS, SETTINGS = 4, 6, 4, 8, 8, 6, 3, 4, 3  # parts of each
 # Windows open at once: each of the program's holds some 1,100 of Windows' window handles as it opens and up to 5,400 where a
 # check reads every tab's controls (12.2; 5,400 from the start in 12.0), and all the programs of a desktop share 20 MB for theirs. From about 32,000 on, no program's new window is shown (2026-12-29: eight parts
