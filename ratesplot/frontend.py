@@ -283,8 +283,9 @@ CHART_BLOCKS = tuple(key for key in SELECT_BLOCKS if key not in COMPARE_ONLY_BLO
 # to the right of it, called ‘Clear all’, greyed-out if nothing is actually ticked, but made active when at least one is.
 # It vanished after ‘Close’ is pressed").
 CLEAR_LABEL = "Clear all"
-CLEAR_TIP = ("Untick every box in this block. If nothing is left to draw, the charts stay as they are until a country, commodity, "
-             "share index or company is ticked.")
+_CLEAR_TIP = ("Untick every box in this block. If nothing is left to draw,\nthe charts stay as they are until a country, commodity,\n"
+              "share index or company is ticked.")
+_CLEAR_BASE_TIP = "Untick the commodity here. The comparison's base is then\nthe {default} again, since it has to have one."
 
 
 def select_label(shown: bool) -> str:
@@ -329,9 +330,24 @@ def block_cleared(key: str, choices: Choices) -> Choices:
     return payloads, flags
 
 
+def clear_tip(key: str) -> str:
+    """The tip of block ``key``'s Clear all."""
+    if key in CHART_BLOCKS:
+        return _CLEAR_TIP
+    return _CLEAR_BASE_TIP.format(default=" and ".join(nation.name for nation in NATIONS if nation.key in PlotConfig().base_nations))
+
+
 def chart_ticks(flags: Mapping[str, bool]) -> dict[str, bool]:
-    """The ticks of the blocks that give the charts (``CHART_BLOCKS``), each by its option's name: what a Clear all may have to give back (``ticks_in_force``)."""
+    """The ticks of the blocks that give the charts (``CHART_BLOCKS``), each by its option's name: of the charts in sight, what a Clear all may have to give back (``ticks_in_force``)."""
     return {option.name: bool(flags.get(option.name, False)) for key in CHART_BLOCKS for option, offered in _block_boxes(key) if offered is None}
+
+
+def ticks_held(drawn: Mapping[str, bool], in_force: Mapping[str, bool]) -> dict[str, bool]:
+    """The ticks a Clear all that leaves nothing to draw keeps (``ticks_in_force``): of the charts in sight, ``drawn`` the ticks they were drawn by, those still
+    ``in_force`` before it. So neither one ticked and not drawn yet comes, nor one unticked and still there; where that leaves none, the charts in sight all."""
+    kept, ticked = chart_ticks(drawn), chart_ticks(in_force)
+    both = {name: on and ticked[name] for name, on in kept.items()}
+    return kept if none_drawn(both) else both
 
 
 def ticks_in_force(flags: Mapping[str, bool], held: Mapping[str, bool] | None) -> dict[str, bool]:
@@ -340,7 +356,7 @@ def ticks_in_force(flags: Mapping[str, bool], held: Mapping[str, bool] | None) -
     The same, but where Clear all has left no country, commodity, share index
     or company ticked: a line with none of them draws the default nations, so
     until one is ticked the charts, and all that is said, written and kept of
-    them, go by the ticks from before it, ``held`` (``chart_ticks``). So they
+    them, go by the ticks they were drawn for, ``held`` (``chart_ticks``). So they
     stay as they are, and everything else on them still works.
     """
     return {**flags, **held} if held and none_drawn(flags) else dict(flags)
@@ -757,7 +773,7 @@ def remember_from_command_line(config: PlotConfig, cli_payloads: dict[str, str],
 NONE_LEFT = "At least one country, commodity, share index or company must stay selected."
 # ... while Clear all has left none ticked (56.8), and as its ticks come back, the last open block of ``CHART_BLOCKS`` closed so.
 NOTHING_TICKED = "Nothing is ticked: the charts stay as they are until a country, commodity, share index or company is."
-TICKS_BACK = f"{NONE_LEFT} The boxes were closed with none ticked, so those ticked before “{CLEAR_LABEL}” are ticked again."
+TICKS_BACK = f"{NONE_LEFT} The boxes were closed with none ticked, so those of the charts in sight are ticked again."
 
 
 def none_drawn(flags: Mapping[str, bool]) -> bool:

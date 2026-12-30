@@ -6183,11 +6183,19 @@ def check_clear_all(check: Check) -> None:
         press("equities")
         places = [each.winfo_rootx() for each in (heads["country"].button, heads["country"].clear, heads["country"].ticked)]
         check("open: Clear all right of Close, before the count, with a tip; active where a box is ticked, greyed where none is", heads["country"].clear.winfo_ismapped() and places == sorted(places)
-              and str(heads["country"].clear.cget("text")) == "Clear all" and gui._Tooltip.tips.get(heads["country"].clear) == frontend.CLEAR_TIP
+              and str(heads["country"].clear.cget("text")) == "Clear all" and gui._Tooltip.tips.get(heads["country"].clear) == frontend.clear_tip("country")
               and enabled(heads["country"].clear) and not enabled(heads["equities"].clear) and not heads["commodities"].clear.winfo_manager(), places)
 
         press("commodities")
-        press("commodities", clear=True)
+        button = heads["commodities"].clear
+        button.event_generate("<Enter>")
+        w.pump()
+        tip = gui._Tooltip.shown
+        button.event_generate("<ButtonPress-1>", x=4, y=4)
+        button.event_generate("<ButtonRelease-1>", x=4, y=4)
+        w.pump(20)
+        w.settle()
+        check("a click takes its tip away, which would lie over the boxes", tip is not None and tip.text == frontend.clear_tip("commodities") and tip.window is None and gui._Tooltip.shown is None)
         check("Commodities cleared: gold and Also treat as currency unticked, one drawing, gold's tab gone, nothing held back", ticked("gold", "treat-as-currency", "cdn", "us", "uk") == [False, False, True, True, True]
               and drawings == [("cdn", "us", "uk")] and shown() == ["cdn", "us", "uk"] and app._snapshot() == app._as_ticked() and not enabled(heads["commodities"].clear)
               and str(heads["commodities"].ticked.cget("text")) == "none ticked", (drawings, shown()))
@@ -6226,8 +6234,23 @@ def check_clear_all(check: Check) -> None:
         w.settle()
         check("Reset meanwhile brings them back too, with the charts at its values", ticked("germany", "cdn") == [True, False] and shown() == ["de"] and app._snapshot() == app._as_ticked(), shown())
         w.tick("france", True)
+        noted = app._ticked_nation
+        heads["country"].clear.invoke()
+        left = app._ticked_nation
+        w.settle()
+        check("a nation ticked, and cleared before its chart is drawn: the charts in sight stay, its own doesn't come", (noted, left) == ("fr", None) and shown() == ["de"] and app._current_tab_key() == "de"
+              and not any(ticked("france", "germany")) and app._snapshot()[1]["germany"] and not app._snapshot()[1]["france"], (noted, left, shown()))
+        w.tick("compare", True)
+        noted = app._ticked_nation
+        app._reset()
+        left = app._ticked_nation
+        w.settle()
+        w.tick("france", True)
+        w.settle()
+        check("Compare the nations ticked meanwhile, then Reset: its tab isn't waited for, and the next nation's comes forward", (noted, left) == ("compare", None) and set(shown()) == {"de", "fr"} and app._current_tab_key() == "fr", (noted, left, shown(), app._current_tab_key()))
+        w.tick("france", False)
         press("country", clear=True)
-        check("a nation ticked and cleared before its chart was drawn isn't brought forward later than its drawing", app._ticked_nation is None and not any(ticked("france", "germany")), app._ticked_nation)
+        check("... and one unticked, and the rest cleared before the charts are drawn without it, doesn't come back", shown() == ["de"] and app._snapshot()[1]["germany"] and not app._snapshot()[1]["france"], shown())
         w.tick("us", True)
         w.settle()
         check("... and the next tick draws its own chart alone", shown() == ["us"] and app._current_tab_key() == "us", shown())

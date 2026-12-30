@@ -3489,7 +3489,7 @@ def check_clear_all(check: Check) -> None:
         return [each.value for each in at.info]
 
     check("a Clear all in every block with a Select button, with its tip: active where a box is ticked, greyed where none is", not at.exception
-          and [clear(key).disabled for key in frontend.SELECT_BLOCKS[:4]] == [False, False, True, True] and clear("country").label == "Clear all" and clear("country").help == frontend.CLEAR_TIP)
+          and [clear(key).disabled for key in frontend.SELECT_BLOCKS[:4]] == [False, False, True, True] and clear("country").label == "Clear all" and clear("country").help == frontend.clear_tip("country"))
     first = at.session_state[web._DRAWING]
     clear("commodities").click().run()
     second = at.session_state[web._DRAWING]
@@ -3515,6 +3515,20 @@ def check_clear_all(check: Check) -> None:
     clear("country").click().run()
     button(at, "Reset").click().run()
     check("Reset meanwhile brings the ticks back, with the charts at its values", not at.exception and ticks() == {"germany"} and not told() and "--start:2016" not in address(at), (ticks(), told(), address(at)))
+
+    at.session_state["flag:france"], at.session_state[web._TICKED] = True, "fr"  # as its tick leaves them, its drawing stopped by the next press
+    clear("country").click().run()
+    last = at.session_state[web._DRAWING]
+    check("a nation ticked, and cleared before its chart is drawn: the charts in sight stay, its own doesn't come", not at.exception and not ticks() and set(last.pngs) == {"de"} and web._TICKED not in at.session_state
+          and at.session_state[web._TAB] == "Germany" and told() == [frontend.NOTHING_TICKED], (ticks(), sorted(last.pngs), told()))
+    held = frontend.ticks_held({"cdn": True, "gold": True, "compare": True}, {"cdn": True, "germany": True, "compare": False})
+    check("... nor is one unticked before the charts are drawn without it among those kept; with none left of both, the charts in sight all", {name for name, on in held.items() if on} == {"cdn"}
+          and {name for name, on in frontend.ticks_held({"cdn": True}, {"germany": True}).items() if on} == {"cdn"}, held)
+    at.text_input(key="value:start").input("2016-01-01")  # at the defaults Reset is greyed
+    at.checkbox(key="flag:compare").check().run()
+    noted = at.session_state[web._TICKED] if web._TICKED in at.session_state else None
+    button(at, "Reset").click().run()
+    check("Compare the nations ticked meanwhile, then Reset: its tab isn't waited for", not at.exception and noted == "compare" and web._TICKED not in at.session_state and ticks() == {"germany"}, (noted, ticks()))
 
     based = new_page("--na:ca,us --compare:fx --base:xau -s:2015 --e:2026-09-01")
     based.session_state[web._TICKED] = web.COMPARE_KEY
@@ -3561,14 +3575,28 @@ def check_open_blocks(check: Check) -> None:
         ready()
         first = shown()
         check("in Chrome, a first visit: all closed, no Clear all to be seen", list(first) == [*frontend.SELECT_BLOCKS] and set(first.values()) == {closed}, first)
-        press("companies")
+        press("country")
         press("base-commodities")
         after = shown()
-        check("a press: Close and Clear all in that block alone", after == {**first, "companies": opened, "base-commodities": opened}, after)
-        boxes = [each.bounding_box() for each in (page.locator(f".st-key-{web._BEHIND_KEY}companies summary"), clear("companies"))]
-        check("on one line, as high as each other, Clear all to the right (in the sidebar's default width all but Country selection, whose title is the longest)", boxes[1]["x"] > boxes[0]["x"] + boxes[0]["width"] and abs(boxes[0]["y"] - boxes[1]["y"]) <= 2 and abs(boxes[0]["height"] - boxes[1]["height"]) <= 2, boxes)
+        check("a press: Close and Clear all in that block alone", after == {**first, "country": opened, "base-commodities": opened}, after)
+        boxes = [each.bounding_box() for each in (page.locator(f".st-key-{web._BEHIND_KEY}country summary"), clear("country"))]
+        check("in the sidebar's default width, beside the longest title: on one line, as high as each other, Clear all to the right, inside the sidebar", boxes[1]["x"] > boxes[0]["x"] + boxes[0]["width"] and abs(boxes[0]["y"] - boxes[1]["y"]) <= 2 and abs(boxes[0]["height"] - boxes[1]["height"]) <= 2
+              and boxes[1]["x"] + boxes[1]["width"] < page.locator('[data-testid="stSidebar"]').bounding_box()["width"] - 10, boxes)
         found = again(line)
         check("the next visit: those two open as they were left", found == after, found)
+        quick = page.context.browser.new_page()  # a storage of its own, so a first visit; its Country selection opened as soon as it is there, before the page's script
+        quick.add_init_script("""new MutationObserver((_changes, watch) => {
+          const block = document.querySelector('details.ratesplot-select[data-block="country"]');
+          if (block) { block.open = true; window.openedEarly = window.ratesplotBlocks === undefined; watch.disconnect(); }
+        }).observe(document, { childList: true, subtree: true })""")
+        quick.goto(page.url)
+        quick.wait_for_function("window.ratesplotBlocks?.told !== undefined", timeout=60_000)
+        quick.locator(f".st-key-{web._CLEAR_KEY}country button:visible").click()
+        quick.wait_for_selector("h2:has-text('nothing ticked')", timeout=60_000)
+        quick.wait_for_timeout(2500)
+        check("a block opened before the page's script is there, then cleared: still open and empty", quick.evaluate("window.openedEarly") and quick.evaluate("window.ratesplotBlocks.open.has('country')")
+              and "nothing ticked" in quick.locator("h2").last.inner_text(), quick.locator("h2").last.inner_text())
+        quick.close()
         found = again(line + "&link")
         check("one from a link: all closed", found == first, found)
         found = again(line)
@@ -3591,7 +3619,15 @@ def check_open_blocks(check: Check) -> None:
         check("closed with nothing ticked, Commodities open: nothing comes back", "nothing ticked" in page.locator("h2").last.inner_text(), page.locator("h2").last.inner_text())
         press("commodities")
         page.wait_for_function("""(key) => document.querySelector(`.st-key-${key}country [data-testid="stCaptionContainer"]`)?.innerText.includes("3")""", arg=web._BEHIND_KEY, timeout=60_000)
-        check("the last of them closed: the ticks come back, and why is said", frontend.TICKS_BACK in page.locator('[data-testid="stAlert"]').inner_text(), page.locator('[data-testid="stAlert"]').all_inner_texts())
+        page.wait_for_selector('[data-testid="stAlert"]', timeout=60_000)
+        back = page.locator('[data-testid="stAlert"]').all_inner_texts()
+        press("country")
+        clear("country").click()
+        press("country")  # before the page has run and could say that nothing is ticked
+        page.wait_for_selector("h2:has-text('Run 5')", timeout=60_000)
+        page.wait_for_function("""(key) => document.querySelector(`.st-key-${key}country [data-testid="stCaptionContainer"]`)?.innerText.includes("3")""", arg=web._BEHIND_KEY, timeout=60_000)
+        check("... and so with Close pressed at once after Clear all", frontend.TICKS_BACK in page.locator('[data-testid="stAlert"]').inner_text() and page.evaluate("window.ratesplotBlocks.told.blocks.nothingTicked") is False, page.locator("h2").last.inner_text())
+        check("the last of them closed: the ticks come back, and why is said", any(frontend.TICKS_BACK in each for each in back), back)
 
 
 def web_ticks(at: AppTest) -> dict[str, bool]:

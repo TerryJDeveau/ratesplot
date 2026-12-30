@@ -178,7 +178,6 @@ from .frontend import (
     HELP_ON_ITS_FLAG,
     CHART_BLOCKS,
     CLEAR_LABEL,
-    CLEAR_TIP,
     NONE_LEFT,
     NOTHING_TICKED,
     TICKS_BACK,
@@ -224,7 +223,7 @@ from .frontend import (
     bound_keys,
     boxes_ticked,
     bounds_in_other_units,
-    chart_ticks,
+    clear_tip,
     choice_is_list,
     choice_refusal,
     choice_rows,
@@ -279,6 +278,7 @@ from .frontend import (
     settled_all_ticks,
     size_boxes_at_fault,
     starting_choices,
+    ticks_held,
     ticks_in_force,
     trim_history,
     unzoom_target,
@@ -1875,7 +1875,8 @@ class RatesPlotApp:
         tip = _Tooltip(button, SELECT_TIP)
         button.bind("<ButtonPress-1>", tip._hide, add="+")  # the pointer stays on the button, and its tip would lie over the boxes just shown
         clear = ttk.Button(head, text=CLEAR_LABEL, style=_SELECT_STYLE, command=lambda: self.clear_boxes(key))  # beside "Close" alone (``show_boxes``)
-        _Tooltip(clear, CLEAR_TIP)
+        over_boxes = _Tooltip(clear, clear_tip(key))
+        clear.bind("<ButtonPress-1>", over_boxes._hide, add="+")  # as the button beside it
         ticked = ttk.Label(head, foreground=_VERSION_FOREGROUND, font=("TkDefaultFont", 8))
         ticked.pack(side="left", padx=(0, 4))
         flow.frame.configure(labelwidget=head)
@@ -1917,10 +1918,12 @@ class RatesPlotApp:
 
         Where that leaves no country, commodity, share index or company, the
         charts stay as they are, by the ticks they were drawn for
-        (``_held_ticks``, ``frontend.ticks_in_force``), until one is ticked.
+        (``_held_ticks``, ``frontend.ticks_in_force``), until one is ticked: a
+        chart ticked and not drawn yet is not among them, nor one just unticked.
         """
         payloads, flags = block_cleared(key, self._as_ticked())
-        self._put_ticks(payloads, flags, held=chart_ticks(self._snapshot()[1]) if none_drawn(flags) else None)
+        in_force = self._snapshot()
+        self._put_ticks(payloads, flags, held=ticks_held((self.drawn_choices or in_force)[1], in_force[1]) if none_drawn(flags) else None)
         if self._nothing_ticked():
             self.status.set(NOTHING_TICKED)
 
@@ -1941,13 +1944,15 @@ class RatesPlotApp:
                     self.flag_vars[name].set(ticked)
         finally:
             self._loading = False
-        # A chart just ticked, and cleared before it was drawn, isn't brought to the front.
-        in_force = self._snapshot()[1]
-        box = "compare" if self._ticked_nation == COMPARE_KEY else next((name for name, key in nation_boxes().items() if key == self._ticked_nation), None)
-        if box is not None and not in_force[box]:
-            self._ticked_nation = None
+        self._forget_unticked_front()
         self._update_dependent_controls()
         self.request_redraw()
+
+    def _forget_unticked_front(self) -> None:
+        """Leave alone the tab in front where the chart just ticked, whose tab was to come forward once drawn, is ticked no more: many boxes set at once (Clear all, Back, Reset)."""
+        box = "compare" if self._ticked_nation == COMPARE_KEY else next((name for name, key in nation_boxes().items() if key == self._ticked_nation), None)
+        if box is not None and not self._snapshot()[1][box]:
+            self._ticked_nation = None
 
     def _add_boxes_apart(self, flow: _Flow, option: Option, key: str) -> None:
         """The boxes of list ``option`` that stand in block ``key`` (``Option.choices_apart``, 56.1), each a cell of its flow; the last with the block's ⓘ.
@@ -2870,6 +2875,7 @@ class RatesPlotApp:
         finally:
             self._loading = False
         self._blanked.clear()  # the boxes' texts are the choices' now
+        self._forget_unticked_front()
         self._update_dependent_controls()
 
     def _as_ticked(self) -> Choices:

@@ -242,7 +242,6 @@ from .frontend import (  # noqa: E402
     HELP_ON_ITS_FLAG,
     CHART_BLOCKS,
     CLEAR_LABEL,
-    CLEAR_TIP,
     NONE_LEFT,
     NOTHING_TICKED,
     TICKS_BACK,
@@ -287,7 +286,8 @@ from .frontend import (  # noqa: E402
     bound_keys,
     boxes_ticked,
     bounds_in_other_units,
-    chart_ticks,
+    choices_from_config,
+    clear_tip,
     choice_is_list,
     choice_refusal,
     choice_rows,
@@ -336,6 +336,7 @@ from .frontend import (  # noqa: E402
     settled_all_ticks,
     size_boxes_at_fault,
     starting_choices,
+    ticks_held,
     ticks_in_force,
     trim_history,
     unzoom_target,
@@ -564,7 +565,10 @@ _RULED_HEAD_KEY = "ratesplot-ruled-head-"
 # button, which opens and closes by itself: the style shows the boxes while it is open, and one of its two words.
 _BEHIND_KEY = "ratesplot-behind-"
 _BOXES_KEY = "ratesplot-boxes-"
-_CLEAR_KEY = "ratesplot-clear-"  # its "Clear all" (56.8), which the style shows while it is open
+# Its "Clear all" (56.8), which the style shows while it is open, to the right of "Close" in the sidebar's default width too:
+# beside "Country selection", the longest title, it takes 14 of the 30 px the sidebar leaves free at its edge (a negative margin,
+# which the count after it makes up for where both are on one line).
+_CLEAR_KEY = "ratesplot-clear-"
 # Its third word, the block's title, is for a screen reader alone, whose list of the page's buttons would hold four called "Select".
 _SELECT_HTML = (f'<details class="ratesplot-select" data-block="{{key}}"><summary title="{SELECT_TIP}"><span class="closed">{SELECT_LABEL}</span><span class="open">{CLOSE_LABEL}</span>'
                 '<span class="whose"> {title}</span></summary></details>')
@@ -1411,8 +1415,14 @@ function keepBlocksAsLeft({ data, setTriggerValue }) {
   const { openKey, asLeft, chartBlocks } = data.blocks;
   const kept = (window.ratesplotBlocks ??= {});
   kept.told = data;
-  kept.back = () => setTriggerValue("closed", true);
-  if (kept.open) return;
+  // Asked as a block is closed and with each run, which may be the first to say that nothing is ticked: Close can come before it.
+  kept.ask = () => {
+    if (kept.told.blocks.nothingTicked && !chartBlocks.some((name) => kept.open.has(name))) setTriggerValue("closed", true);
+  };
+  if (kept.open) {
+    kept.ask();
+    return;
+  }
   kept.open = new Set();
   const all = () => [...document.querySelectorAll("details.ratesplot-select")];
   if (asLeft) {
@@ -1426,7 +1436,8 @@ function keepBlocksAsLeft({ data, setTriggerValue }) {
     for (const block of all()) {
       if (met.has(block)) continue;
       met.add(block);
-      if (kept.open.has(block.dataset.block)) block.open = true;
+      if (block.open) kept.open.add(block.dataset.block);  // opened by hand before this script came
+      else if (kept.open.has(block.dataset.block)) block.open = true;
     }
   };
   new MutationObserver(meet).observe(document.body, { childList: true, subtree: true });
@@ -1439,19 +1450,19 @@ function keepBlocksAsLeft({ data, setTriggerValue }) {
       return;
     }
     kept.open.delete(block.dataset.block);
-    if (kept.told.blocks.nothingTicked && !chartBlocks.some((name) => kept.open.has(name))) kept.back();
+    kept.ask();
   }, true);  // it doesn't bubble
   const leave = () => {
     try {
       const now = localStorage.getItem(openKey);
+      const mine = kept.written !== undefined && kept.written === now;  // no other tab has written since
       let text = kept.before;
       if (kept.told.remember) {
-        if (text === undefined) kept.before = now;
-        text = kept.open.size ? JSON.stringify([...kept.open].sort()) : null;
-      } else if (text === undefined) {
-        return;  // nothing written in this visit: what was kept stays
+        if (!mine) kept.before = now;
+        kept.written = text = kept.open.size ? JSON.stringify([...kept.open].sort()) : null;
       } else {
-        kept.before = undefined;
+        kept.written = undefined;
+        if (!mine) return;  // nothing of this visit's there: what is kept stays
       }
       if (text === now) return;
       if (text === null) localStorage.removeItem(openKey);
@@ -2135,6 +2146,7 @@ def _load_choices(choices: Choices) -> None:
         st.session_state[_FLAG + option.name] = bool(flags.get(option.name, False))
     _set_all_ticks({name: bool(flags.get(all_tick(name), False)) for name in LIMITS})
     _settle_master_boxes()
+    _forget_unticked_front()
 
 
 def _limit_keys(name: str) -> list[str]:
@@ -2250,12 +2262,16 @@ def _clear_all(key: str) -> None:
 
     Where that leaves no country, commodity, share index or company, the
     charts stay as they are, by the ticks they were drawn for (``_HELD``,
-    ``frontend.ticks_in_force``), until one is ticked; or until the last open
-    block of theirs is closed (``_ticks_back``).
+    ``frontend.ticks_in_force``), until one is ticked, or the last open block
+    of theirs is closed (``_ticks_back``). A chart ticked and not drawn yet is
+    not among them, nor one just unticked.
     """
     state = st.session_state
     payloads, flags = block_cleared(key, _as_ticked())
-    state[_HELD] = chart_ticks(_snapshot()[1]) if none_drawn(flags) else None
+    in_sight: Drawing | None = state.get(_DRAWING)
+    in_force = _snapshot()[1]
+    drawn = in_force if in_sight is None else choices_from_config(in_sight.config)[1]
+    state[_HELD] = ticks_held(drawn, in_force) if none_drawn(flags) else None
     for option in next(members for block, _title, members in control_blocks() if block == key):
         if option.kind is not Kind.VALUE:
             state[_FLAG + option.name] = flags[option.name]
@@ -2263,11 +2279,15 @@ def _clear_all(key: str) -> None:
             ticked = choice_values(option, payloads[option.name])
             for value in _choice_values_offered(option.name):
                 state[_CHOICE + option.name + ":" + value] = value in ticked
-    # A chart just ticked, and cleared before it was drawn, isn't brought to the front.
-    front = state.get(_TICKED)
+    _forget_unticked_front()
+
+
+def _forget_unticked_front() -> None:
+    """Leave alone the tab in front where the chart just ticked, whose tab was to come forward once drawn, is ticked no more: many boxes set at once (Clear all, Back, Reset)."""
+    front = st.session_state.get(_TICKED)
     box = "compare" if front == COMPARE_KEY else next((name for name, nation in nation_boxes().items() if nation == front), None)
     if box is not None and not _snapshot()[1][box]:
-        del state[_TICKED]
+        del st.session_state[_TICKED]
 
 
 def _nothing_ticked() -> bool:
@@ -2282,6 +2302,7 @@ def _ticks_back() -> None:
             st.session_state[_FLAG + name] = ticked
         st.session_state[_HELD] = None
         st.session_state[_NOTICE] = TICKS_BACK
+        _forget_unticked_front()
 
 
 def _compare_changed(name: str) -> None:
@@ -3219,10 +3240,10 @@ def _tab_in_front() -> str | None:
     "Compare the nations" does; the comparison's tab is not in front once
     its box is unticked.
     """
-    front = st.session_state.get(_TICKED) or _tab_kept()
-    if front == COMPARE_KEY and not _flag_in_force("compare"):
-        return None
-    return front
+    for front in (st.session_state.get(_TICKED), _tab_kept()):
+        if front is not None and (front != COMPARE_KEY or _flag_in_force("compare")):
+            return front
+    return None
 
 
 def _behind_button(bar, key: str, title: str):
@@ -3238,7 +3259,7 @@ def _behind_button(bar, key: str, title: str):
     head.subheader(title, width="content")
     head.html(_SELECT_HTML.format(title=title, key=key), width="content")
     ticked = boxes_ticked(key, _as_ticked())
-    head.button(CLEAR_LABEL, key=_CLEAR_KEY + key, on_click=_clear_all, args=(key,), help=CLEAR_TIP, disabled=not ticked, width="content")
+    head.button(CLEAR_LABEL, key=_CLEAR_KEY + key, on_click=_clear_all, args=(key,), help=clear_tip(key), disabled=not ticked, width="content")
     # A tick and a number, where the window says "3 ticked": the words would take a second line at the sidebar's default width.
     if ticked:
         head.caption(f"✓ {ticked}", width="content")
@@ -4054,7 +4075,7 @@ section[data-testid="stSidebar"][aria-expanded="true"] { max-width: SIDEBAR_WIDE
 [class*="st-key-INDENT_KEY"] { padding-left: INDENT_REMrem; box-sizing: border-box; }
 [class*="st-key-RULED_HEAD_KEY"] { border-bottom: 2px solid #a3a8b8; padding-bottom: 8px; }
 .ratesplot-select summary {
-  display: block; min-width: 3.4rem; box-sizing: border-box; text-align: center; padding: 0.2rem 0.4rem; border: 1px solid #a3a8b8; border-radius: 0.5rem;
+  display: block; min-width: 3.1rem; box-sizing: border-box; text-align: center; padding: 0.2rem 0.25rem; border: 1px solid #a3a8b8; border-radius: 0.5rem;
   border-color: rgb(from currentColor r g b / 0.2);
   background-color: rgb(from currentColor r g b / 0.03); font-size: 0.875rem; line-height: 1.4; cursor: pointer; user-select: none;
 }
@@ -4064,7 +4085,10 @@ section[data-testid="stSidebar"][aria-expanded="true"] { max-width: SIDEBAR_WIDE
 .ratesplot-select .whose { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 [class*="st-key-BEHIND_KEY"]:not(:has(.ratesplot-select[open])) :is([data-testid="stLayoutWrapper"]:has(> [class*="st-key-BOXES_KEY"]), [class*="st-key-BOXES_KEY"]) { display: none; }
 [class*="st-key-BEHIND_KEY"]:not(:has(.ratesplot-select[open])) :is([data-testid="stLayoutWrapper"]:has(> [class*="st-key-CLEAR_KEY"]), [class*="st-key-CLEAR_KEY"]) { display: none; }
-[class*="st-key-CLEAR_KEY"] button { min-height: 0; padding: 0.2rem 0.4rem; font-size: 0.875rem; line-height: 1.4; }
+[class*="st-key-CLEAR_KEY"] button { min-height: 0; padding: 0.2rem 0.25rem; font-size: 0.875rem; line-height: 1.4; }
+[class*="st-key-RULED_HEAD_KEY"]:has(.ratesplot-select) { gap: 0.375rem; }
+[class*="st-key-CLEAR_KEY"] { margin-right: -1rem; }
+[class*="st-key-RULED_HEAD_KEY"]:has(.ratesplot-select[open]) > [class*="st-key-CLEAR_KEY"] + * { padding-left: 1rem; }
 [class*="st-key-CLEAR_KEY"] button p { font-size: inherit; line-height: inherit; }
 [data-testid="stTab"] { padding: 0 0.6rem; }
 @media (min-width: PHONE_WIDTH_PXpx) { TAB_LIST { flex-wrap: wrap; row-gap: 0; } }
