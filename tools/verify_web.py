@@ -3128,7 +3128,9 @@ def check_batch31(check: Check) -> None:
     # 31.1: the sidebar width's keeper, whose script puts back the width kept while the box is unticked (AppTest runs no script).
     # 2026-11-11 (Terry): the keeper also widens the sidebar past Streamlit's 600 px, to 800; since 54.11 to the browser
     # window less the charts' 300 px, never under Streamlit's own widest.
-    wider = {"widerKey": "ratesplotSidebarWidth", "streamlitWidest": 600, "streamlitShare": 0.9, "minCharts": 300}
+    wider = {"widerKey": "ratesplotSidebarWidth", "streamlitWidest": 600, "streamlitShare": 0.9, "minCharts": 300,
+             # 56.8: the blocks with a Select button; a link's visit, so closed at its start.
+             "blocks": {"openKey": "ratesplotOpenBlocks", "asLeft": False, "chartBlocks": ["country", "commodities", "equities", "companies"], "nothingTicked": False}}
     check("31.1: the sidebar width's keeper laid out, told the box is ticked",
           sidebar_keeper(at) == {"remember": True, "key": "sidebarWidth", **wider}, sidebar_keeper(at))
     set_boxes(at, False)
@@ -3407,7 +3409,7 @@ def check_select_blocks(check: Check) -> None:
     line = "--na:ca,us --comm:gold --treat --yield --compare --base:us -s:2015 --e:2026-09-01"
     at = new_page(line)
     heads = [element.proto.body for element in at.get("html") if "ratesplot-select" in element.proto.body and "<details" in element.proto.body]
-    check("a button in each block's line, the bases' on the tab Compare too, each with both words and a tip", not at.exception and heads == [web._SELECT_HTML.format(title=title) for title in ("Country selection", "Commodities", "Equities", "Companies", "Commodities")]
+    check("a button in each block's line, the bases' on the tab Compare too, each with both words and a tip", not at.exception and heads == [web._SELECT_HTML.format(title=title, key=key) for key, title in zip(frontend.SELECT_BLOCKS, ("Country selection", "Commodities", "Equities", "Companies", "Commodities"))]
           and all(word in web._SELECT_HTML for word in (">Select<", ">Close<", frontend.SELECT_TIP)), heads)
     counts = [each.value for each in at.sidebar.caption if each.value.startswith("✓")]
     check("how many are ticked: two nations and Compare the nations, gold and Also treat as currency; nothing where none is", counts == ["✓ 3", "✓ 2"], counts)
@@ -3448,6 +3450,158 @@ def check_select_blocks(check: Check) -> None:
         check("each named with its block's title for a screen reader, which the eye isn't shown", [words[0] for words in spoken] == ["Select", "Select", "Close", "Select", "Close"]
               and [" ".join(words[1:]) for words in spoken] == ["Country selection", "Commodities", "Equities", "Companies", "Commodities"]
               and page.locator(".ratesplot-select .whose").first.bounding_box()["width"] <= 1, spoken)
+
+
+# The page's sidebar with its keeper and what the page says over the charts: nothing is drawn. A visit from a link where the
+# query says "link", else one of the visitor's own; "other choices" as its box has it.
+_SIDEBAR_KEPT = """
+import sys
+sys.path.insert(0, {root!r})
+import streamlit as st
+from ratesplot import web
+st.set_page_config(layout="wide")
+if web._READY not in st.session_state:
+    st.session_state[web._READY] = True
+    web._load_choices(web._choices_from_line(st.query_params["line"])[0])
+    st.session_state[web._AS_LEFT] = "link" not in st.query_params
+    st.session_state[web._TICKED] = web.COMPARE_KEY
+st.html(web._INFO_ICON_STYLE)
+web._controls()
+web._keep_sidebar(web._boxes_now().choices)
+if st.session_state.get(web._NOTICE):
+    st.info(st.session_state.pop(web._NOTICE))
+st.header("Run " + str(st.session_state.setdefault("runs", 0) + 1) + (" nothing ticked" if web._nothing_ticked() else ""))
+st.session_state["runs"] += 1
+"""
+
+
+def check_clear_all(check: Check) -> None:
+    """56.8 (Terry, 2026-12-30): "Clear all": one drawing for all of a block's boxes; with nothing left ticked the charts stay as they are until the first new tick; on which visits the blocks open as they were left."""
+    at = new_page("--na:ca,us --comm:gold --treat --yield --compare -s:2015 --e:2026-09-01")
+
+    def clear(key: str):
+        return at.button(key=web._CLEAR_KEY + key)
+
+    def ticks() -> set[str]:
+        return {name for name, ticked in web_ticks(at).items() if ticked}
+
+    def told() -> list[str]:
+        return [each.value for each in at.info]
+
+    check("a Clear all in every block with a Select button, with its tip: active where a box is ticked, greyed where none is", not at.exception
+          and [clear(key).disabled for key in frontend.SELECT_BLOCKS[:4]] == [False, False, True, True] and clear("country").label == "Clear all" and clear("country").help == frontend.CLEAR_TIP)
+    first = at.session_state[web._DRAWING]
+    clear("commodities").click().run()
+    second = at.session_state[web._DRAWING]
+    check("Commodities cleared: gold and Also treat as currency unticked, the others' charts there, gold's gone", not at.exception and ticks() == {"cdn", "us", "compare"}
+          and set(first.pngs) - set(second.pngs) == {"xau"} and clear("commodities").disabled and not told(), (ticks(), sorted(second.pngs), told()))
+    line = address(at)
+    clear("country").click().run()
+    third = at.session_state[web._DRAWING]
+    check("Country selection cleared, nothing else ticked: the charts and the address as they were, nothing drawn, and why is said", not at.exception and not ticks() and third.finished == second.finished
+          and third.pngs == second.pngs and address(at) == line and told() == [frontend.NOTHING_TICKED] and clear("country").disabled, (ticks(), address(at), told()))
+    check("... their nations' sections, the comparison's tab and what is remembered too", {"value:cdn:max", "value:us:max"} <= {field.key for field in at.text_input}
+          and any(tab.label == "Compare" for tab in at.tabs) and line.replace(" ", "") in memory(at)["parts"]["choices"]["text"].replace(" ", "") and sidebar_keeper(at)["blocks"]["nothingTicked"], memory(at)["parts"])
+    at.text_input(key="value:start").input("2016-01-01").run()
+    fourth = at.session_state[web._DRAWING]
+    check("... a change of theirs is drawn, the boxes left unticked, and it is said again", not at.exception and fourth.finished != third.finished and set(fourth.pngs) == {"cdn", "us", "compare"}
+          and not ticks() and "--start:2016-01-01" in address(at) and told() == [frontend.NOTHING_TICKED], (sorted(fourth.pngs), address(at), told()))
+    at.checkbox(key="flag:germany").check().run()
+    fifth = at.session_state[web._DRAWING]
+    check("the first new tick: its chart alone, its tab in front", not at.exception and ticks() == {"germany"} and set(fifth.pngs) == {"de"} and at.session_state[web._TAB] == "Germany" and not told()
+          and not sidebar_keeper(at)["blocks"]["nothingTicked"], (ticks(), sorted(fifth.pngs), told()))
+    at.checkbox(key="flag:germany").uncheck().run()
+    check("... and the last box can't be unticked by hand, as before", ticks() == {"germany"} and told() == [frontend.NONE_LEFT], (ticks(), told()))
+    clear("country").click().run()
+    button(at, "Reset").click().run()
+    check("Reset meanwhile brings the ticks back, with the charts at its values", not at.exception and ticks() == {"germany"} and not told() and "--start:2016" not in address(at), (ticks(), told(), address(at)))
+
+    based = new_page("--na:ca,us --compare:fx --base:xau -s:2015 --e:2026-09-01")
+    based.session_state[web._TICKED] = web.COMPARE_KEY
+    based.run()
+    was = based.button(key=web._CLEAR_KEY + "base-commodities").disabled
+    based.button(key=web._CLEAR_KEY + "base-commodities").click().run()
+    check("a commodity as the base cleared: the default base, the United States", not based.exception and not was and based.checkbox(key="choice:base-nation:us").value
+          and not based.checkbox(key="choice:base-nation:xau").value and based.button(key=web._CLEAR_KEY + "base-commodities").disabled, was)
+
+    # What a visit opens on: from a link closed, from the visitor's own address, as a reload gives it, as they were left.
+    kept = urllib.parse.quote(web._KEPT_LINE_MARK + "--nations:ca --start:2015-01-01 --end:2019-01-01")
+    own = [as_left(new_page(chart, heard=heard)) for chart, heard in ((None, kept), ("--nations:ca --start:2015-01-01 --end:2019-01-01", kept), ("--nations:us --start:2015-01-01 --end:2019-01-01", kept), ("--nations:ca --start:2015-01-01 --end:2019-01-01", ""))]
+    check("as they were left on a bare address and on a reload's, closed from someone else's link", own == [True, True, False, False], own)
+
+
+def check_open_blocks(check: Check) -> None:
+    """56.8 in Chrome: "Clear all" beside "Close" and only there; the blocks open or closed as they were left; the ticks back once the last block is closed with none."""
+    line = "line=" + urllib.parse.quote_plus("--na:ca,us --yield --compare --base:us -s:2015 --e:2026-09-01")
+    with served_alone(_SIDEBAR_KEPT.format(root=str(ROOT))) as served:
+        page, = served(line)
+
+        def ready() -> None:
+            page.wait_for_selector(f".st-key-{web._BEHIND_KEY}base-commodities summary", timeout=180_000)
+            page.wait_for_function("window.ratesplotBlocks?.told !== undefined", timeout=60_000)
+            page.wait_for_selector("h2:has-text('Run')", timeout=60_000)
+
+        def clear(key: str):
+            """Block ``key``'s Clear all as it is seen: Streamlit lays a button with a tip out twice, one of the two for a touch screen."""
+            return page.locator(f".st-key-{web._CLEAR_KEY}{key} button:visible")
+
+        def shown() -> dict[str, tuple[str, bool]]:
+            """Each block's button's word, and whether its Clear all is seen."""
+            return {key: (rest[0], clear(key).count() == 1) for key, *rest in page.evaluate(_BLOCKS_READ)}
+
+        def press(key: str) -> None:
+            page.locator(f".st-key-{web._BEHIND_KEY}{key} summary").click()
+
+        def again(query: str) -> dict[str, tuple[str, bool]]:
+            page.goto(page.url.split("?")[0] + "?" + query)
+            ready()
+            return shown()
+
+        closed, opened = ("Select", False), ("Close", True)
+        ready()
+        first = shown()
+        check("in Chrome, a first visit: all closed, no Clear all to be seen", list(first) == [*frontend.SELECT_BLOCKS] and set(first.values()) == {closed}, first)
+        press("companies")
+        press("base-commodities")
+        after = shown()
+        check("a press: Close and Clear all in that block alone", after == {**first, "companies": opened, "base-commodities": opened}, after)
+        boxes = [each.bounding_box() for each in (page.locator(f".st-key-{web._BEHIND_KEY}companies summary"), clear("companies"))]
+        check("on one line, as high as each other, Clear all to the right (in the sidebar's default width all but Country selection, whose title is the longest)", boxes[1]["x"] > boxes[0]["x"] + boxes[0]["width"] and abs(boxes[0]["y"] - boxes[1]["y"]) <= 2 and abs(boxes[0]["height"] - boxes[1]["height"]) <= 2, boxes)
+        found = again(line)
+        check("the next visit: those two open as they were left", found == after, found)
+        found = again(line + "&link")
+        check("one from a link: all closed", found == first, found)
+        found = again(line)
+        check("... left with the box ticked, so that is what is kept", found == first, found)
+        press("equities")
+        press("commodities")
+        found = again(line)
+        press("equities")
+        page.locator(f".st-key-{web._REMEMBER.choices.replace(':', '-')} label").first.click()
+        page.wait_for_function("window.ratesplotBlocks.told.remember === false", timeout=60_000)
+        left = again(line)
+        check("“other choices” unticked as the visit ends: what was kept before stays", found == left == {**first, "equities": opened, "commodities": opened}, (found, left))
+        press("equities")
+        press("country")
+        clear("country").click()
+        page.wait_for_selector("h2:has-text('nothing ticked')", timeout=60_000)
+        check("Clear all in Chrome: the block stays open, none counted", shown()["country"] == opened and page.evaluate(_BLOCKS_READ)[0][4] == "", page.evaluate(_BLOCKS_READ)[0])
+        press("country")
+        page.wait_for_timeout(1500)
+        check("closed with nothing ticked, Commodities open: nothing comes back", "nothing ticked" in page.locator("h2").last.inner_text(), page.locator("h2").last.inner_text())
+        press("commodities")
+        page.wait_for_function("""(key) => document.querySelector(`.st-key-${key}country [data-testid="stCaptionContainer"]`)?.innerText.includes("3")""", arg=web._BEHIND_KEY, timeout=60_000)
+        check("the last of them closed: the ticks come back, and why is said", frontend.TICKS_BACK in page.locator('[data-testid="stAlert"]').inner_text(), page.locator('[data-testid="stAlert"]').all_inner_texts())
+
+
+def web_ticks(at: AppTest) -> dict[str, bool]:
+    """The boxes of the blocks that give the charts, as the page shows them, by option."""
+    return {name: at.checkbox(key="flag:" + name).value for name in frontend.chart_ticks({})}
+
+
+def as_left(at: AppTest) -> bool:
+    """Whether the visit's Select blocks open as they were left, as their keeper is told."""
+    return sidebar_keeper(at)["blocks"]["asLeft"]
 
 
 def check_tab_rows(check: Check) -> None:
@@ -4935,7 +5089,7 @@ PAGE_CHECKS = (
     check_batch31, check_batch324, check_batch34, check_batch30, check_line_help, check_start_stopped, check_batch134,
     check_batch135, check_batch133, check_batch35, check_front_first, check_wait_colour, check_batch37, check_batch38, check_batch262,
     check_batch263, check_batch512, check_batch581, check_listed_box, check_batch473, check_batch46, check_batch141, check_batch142, check_batch503,
-    check_batch52, check_tab_rows, check_select_blocks, check_batch514, check_batch516, check_refused_feed, check_batch541, check_batch545, check_batch545b,
+    check_batch52, check_tab_rows, check_select_blocks, check_clear_all, check_open_blocks, check_batch514, check_batch516, check_refused_feed, check_batch541, check_batch545, check_batch545b,
     check_batch543, check_batch546, check_batch5417, check_batch5437, check_batch5455, check_batch5441, check_equities, check_companies, check_metals, check_commodities, check_real_fx, check_china, check_mexico, check_south_africa, check_brazil, check_switzerland, check_sweden, check_new_zealand, check_iceland, check_central_europe, check_european_union, check_settings,
 )
 

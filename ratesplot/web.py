@@ -60,7 +60,8 @@ Remembered settings
     the defaults, whose line removes the cookie then. The sidebar's width, which
     Streamlit keeps in the browser once it is dragged, is kept only while
     the box is ticked, as the window's column's is (batch 31.1,
-    ``_keep_sidebar_width``).
+    ``_keep_sidebar``), and so is which blocks with a Select button are open
+    (56.8, ``_OPEN_BLOCKS_JS``).
 
 Visitors
     Streamlit runs each visitor's page in its own thread, all in one process.
@@ -239,7 +240,12 @@ from .frontend import (  # noqa: E402
     EXPORT_LABEL,
     APART,
     HELP_ON_ITS_FLAG,
+    CHART_BLOCKS,
+    CLEAR_LABEL,
+    CLEAR_TIP,
     NONE_LEFT,
+    NOTHING_TICKED,
+    TICKS_BACK,
     ON_A_ROW_OF_ITS_OWN,
     LIMIT_COLUMNS,
     LIMITS,
@@ -276,10 +282,12 @@ from .frontend import (  # noqa: E402
     all_tick,
     all_tick_reason,
     awaited,
+    block_cleared,
     block_shown,
     bound_keys,
     boxes_ticked,
     bounds_in_other_units,
+    chart_ticks,
     choice_is_list,
     choice_refusal,
     choice_rows,
@@ -328,6 +336,7 @@ from .frontend import (  # noqa: E402
     settled_all_ticks,
     size_boxes_at_fault,
     starting_choices,
+    ticks_in_force,
     trim_history,
     unzoom_target,
     with_leading_zero,
@@ -420,7 +429,7 @@ _REMEMBER_DAYS = 365
 # The one line under the boxes, saying what is kept (Terry, decision 60).
 _REMEMBER_LINE = (
     "Kept in this browser as you leave the page, each if it is ticked then, as in the address, in a cookie for a year, with a "
-    "second marking the tab that wrote it; and, with the other choices, the sidebar's width once it is dragged."
+    "second marking the tab that wrote it; and, with the other choices, the sidebar's width once it is dragged and which Select blocks are open."
 )
 # What a blank field means, shown in it until a drawing gives the value in
 # effect (``frontend.field_hints``: Terry, 2026-10-08, a blank field shows its
@@ -500,6 +509,8 @@ _READER = "reader"       # the component that reads the cookie back (batch 24.6)
 _HEARD = "heard"         # the cookie's value as its script sent it; absent until it has answered
 _WIDTH = "width"         # the component that says whether the screen is narrow (batch 28.4)
 _NARROW = "narrow"       # True below PHONE_WIDTH_PX; absent until the page's script has said
+_HELD = "held_ticks"  # the ticks a Clear all that left nothing to draw took off (56.8), the charts' own until something is ticked (``_snapshot``)
+_AS_LEFT = "as_left"  # whether this visit's Select blocks come back open as they were left (56.8, ``_opens_as_left``)
 _NOTICE = "notice"   # a message from a control's callback, shown once
 _DRAWING = "drawing"  # the last Drawing
 _SINCE_DRAWN = "since_drawn"  # what has been written into the fields since the drawing in sight (``_SinceDrawn``)
@@ -553,8 +564,9 @@ _RULED_HEAD_KEY = "ratesplot-ruled-head-"
 # button, which opens and closes by itself: the style shows the boxes while it is open, and one of its two words.
 _BEHIND_KEY = "ratesplot-behind-"
 _BOXES_KEY = "ratesplot-boxes-"
+_CLEAR_KEY = "ratesplot-clear-"  # its "Clear all" (56.8), which the style shows while it is open
 # Its third word, the block's title, is for a screen reader alone, whose list of the page's buttons would hold four called "Select".
-_SELECT_HTML = (f'<details class="ratesplot-select"><summary title="{SELECT_TIP}"><span class="closed">{SELECT_LABEL}</span><span class="open">{CLOSE_LABEL}</span>'
+_SELECT_HTML = (f'<details class="ratesplot-select" data-block="{{key}}"><summary title="{SELECT_TIP}"><span class="closed">{SELECT_LABEL}</span><span class="open">{CLOSE_LABEL}</span>'
                 '<span class="whose"> {title}</span></summary></details>')
 # How much of the theme's text colour a tip's background takes, set apart
 # from the sidebar's (batch 46.1, _INFO_ICON_STYLE).
@@ -1381,11 +1393,81 @@ def sidebar_widest(window_px: float) -> int:
     return max(own, int(window_px) - MIN_CHARTS_PX)
 
 
-_SIDEBAR_JS = _TIP_LINKS_JS + _INFO_PRESS_JS + web_window.JS + """
+# The blocks with a Select button open or closed as they were left (56.8;
+# Terry, 2026-12-30), while "other choices" is ticked: which are open is the
+# browser's alone to know (``_SELECT_HTML``), so its script keeps their names
+# in localStorage under OPEN_BLOCKS_KEY as the visit ends ("pagehide", or the
+# page hidden, as a phone's tab closed from its switcher is), by the box as it
+# stands then: unticked, what an earlier hiding of this visit wrote is put back
+# to what was there. At the visit's start it opens those named there, each as
+# the page lays it out, before it is painted (a MutationObserver); not in a
+# visit from a link (``_opens_as_left``). A block that leaves the page with its
+# tab, the bases', comes back as it was too.
+# With nothing ticked after a Clear all, the last open block of those that give
+# the charts closed is told to the page, which puts the ticks back (``_ticks_back``).
+OPEN_BLOCKS_KEY = "ratesplotOpenBlocks"
+_OPEN_BLOCKS_JS = """
+function keepBlocksAsLeft({ data, setTriggerValue }) {
+  const { openKey, asLeft, chartBlocks } = data.blocks;
+  const kept = (window.ratesplotBlocks ??= {});
+  kept.told = data;
+  kept.back = () => setTriggerValue("closed", true);
+  if (kept.open) return;
+  kept.open = new Set();
+  const all = () => [...document.querySelectorAll("details.ratesplot-select")];
+  if (asLeft) {
+    try {
+      const names = JSON.parse(localStorage.getItem(openKey) ?? "[]");
+      if (Array.isArray(names)) names.forEach((name) => kept.open.add(name));
+    } catch (error) {}  // nothing kept, or nothing of this page's: all closed
+  }
+  const met = new WeakSet();
+  const meet = () => {
+    for (const block of all()) {
+      if (met.has(block)) continue;
+      met.add(block);
+      if (kept.open.has(block.dataset.block)) block.open = true;
+    }
+  };
+  new MutationObserver(meet).observe(document.body, { childList: true, subtree: true });
+  meet();
+  document.addEventListener("toggle", (event) => {
+    const block = event.target;
+    if (!(block instanceof Element) || !block.matches("details.ratesplot-select")) return;
+    if (block.open) {
+      kept.open.add(block.dataset.block);
+      return;
+    }
+    kept.open.delete(block.dataset.block);
+    if (kept.told.blocks.nothingTicked && !chartBlocks.some((name) => kept.open.has(name))) kept.back();
+  }, true);  // it doesn't bubble
+  const leave = () => {
+    try {
+      const now = localStorage.getItem(openKey);
+      let text = kept.before;
+      if (kept.told.remember) {
+        if (text === undefined) kept.before = now;
+        text = kept.open.size ? JSON.stringify([...kept.open].sort()) : null;
+      } else if (text === undefined) {
+        return;  // nothing written in this visit: what was kept stays
+      } else {
+        kept.before = undefined;
+      }
+      if (text === now) return;
+      if (text === null) localStorage.removeItem(openKey);
+      else localStorage.setItem(openKey, text);
+    } catch (error) {}  // the browser keeps nothing for this page
+  };
+  window.addEventListener("pagehide", leave);
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") leave(); });
+}
+"""
+_SIDEBAR_JS = _TIP_LINKS_JS + _INFO_PRESS_JS + web_window.JS + _OPEN_BLOCKS_JS + """
 export default function (component) {
   keepTipLinksLive();  // first: the lines below may return early
   keepInfoFromTicking();
   letWindowMove();  // web_window.py
+  keepBlocksAsLeft(component);
   const { remember, key, widerKey, streamlitWidest, streamlitShare, minCharts } = component.data;
   // As sidebar_widest: the window less the charts' least, never under Streamlit's own widest (batch 54.11).
   const widest = () => Math.max(Math.min(streamlitWidest, Math.floor(window.innerWidth * streamlitShare)),
@@ -1462,18 +1544,19 @@ export default function (component) {
 
 
 def _sidebar_keeper_data(remember: bool) -> dict[str, object]:
-    """What the sidebar width's keeper is told (``_SIDEBAR_JS``)."""
+    """What the keeper of the sidebar's width and of its open blocks is told (``_SIDEBAR_JS``)."""
     return {
+        "blocks": {"openKey": OPEN_BLOCKS_KEY, "asLeft": bool(st.session_state.get(_AS_LEFT)), "chartBlocks": CHART_BLOCKS, "nothingTicked": _nothing_ticked()},
         "remember": remember, "key": SIDEBAR_WIDTH_KEY, "widerKey": SIDEBAR_WIDER_KEY,
         "streamlitWidest": STREAMLIT_SIDEBAR_WIDEST_PX, "streamlitShare": STREAMLIT_SIDEBAR_WIDEST_SHARE,
         "minCharts": MIN_CHARTS_PX,
     }
 
 
-def _keep_sidebar_width(remember: bool) -> None:
-    """Lay out the sidebar width's keeper (``_SIDEBAR_JS``): with the box unticked, the width kept is put back as the visit ends; a width past Streamlit's widest kept."""
+def _keep_sidebar(remember: bool) -> None:
+    """Lay out the keeper of the sidebar's width and of its open blocks (``_SIDEBAR_JS``): with the box unticked, what was kept is put back as the visit ends; a width past Streamlit's widest kept."""
     keeper = st.components.v2.component("ratesplot_sidebar", js=_SIDEBAR_JS)
-    keeper(key="sidebar_width", data=_sidebar_keeper_data(remember))
+    keeper(key="sidebar_width", data=_sidebar_keeper_data(remember), on_closed_change=_ticks_back)
 
 
 # The screen's width (batch 28.4): a component with nothing to show, whose
@@ -1982,6 +2065,14 @@ def _boxes_at_start(address: str) -> Boxes | None:
     return Boxes(settings=kept.settings and same.settings and (same.choices or not kept.choices), choices=kept.choices and same.choices)
 
 
+def _opens_as_left(started_from: str) -> bool:
+    """Whether this visit's Select blocks come back open as they were left (56.8): not from a link, whose blocks are closed; a reload's address is the visitor's own (``_boxes_at_start``)."""
+    if started_from != "address":
+        return True
+    address, remembered = st.query_params.get(ADDRESS_KEY, "").split(), _remembered_line()
+    return bool(address) and remembered is not None and _line_parts(_without_no_version(address)).choices == _line_parts(remembered).choices
+
+
 def _starting_choices() -> tuple[Choices, str, list[str], list[str], Boxes] | None:
     """Return a visit's starting choices, what they came from, any problems with the address and with the settings remembered, and how the "Remember my" boxes start.
 
@@ -2059,7 +2150,13 @@ def _set_all_ticks(ticks: dict[str, bool]) -> None:
 
 
 def _snapshot() -> Choices:
-    """Return every control's value, blanks included, as the window's ``_snapshot`` does."""
+    """Return the choices the charts go by, as the window's ``_snapshot`` does: the controls' own (``_as_ticked``), but for the ticks Clear all took off while nothing else is ticked (56.8, ``frontend.ticks_in_force``)."""
+    payloads, flags = _as_ticked()
+    return payloads, ticks_in_force(flags, st.session_state.get(_HELD))
+
+
+def _as_ticked() -> Choices:
+    """Return every control's value, blanks included."""
     payloads: dict[str, str] = {}
     for key, option, nation in _value_keys():
         if option.editor == "levels":
@@ -2136,7 +2233,7 @@ def _country_changed(name: str) -> None:
     easier to experiment on that tab by turning some nations on and off"):
     the nation's tab is added behind it.
     """
-    if none_drawn(_snapshot()[1]):
+    if none_drawn(_as_ticked()[1]):
         st.session_state[_FLAG + name] = True
         st.session_state[_NOTICE] = NONE_LEFT
         return
@@ -2146,6 +2243,45 @@ def _country_changed(name: str) -> None:
             st.session_state[_TICKED] = key
     elif st.session_state.get(_TICKED) == key:
         del st.session_state[_TICKED]
+
+
+def _clear_all(key: str) -> None:
+    """Clear all (56.8): every box of block ``key`` unticked at once, and one drawing for all of them.
+
+    Where that leaves no country, commodity, share index or company, the
+    charts stay as they are, by the ticks they were drawn for (``_HELD``,
+    ``frontend.ticks_in_force``), until one is ticked; or until the last open
+    block of theirs is closed (``_ticks_back``).
+    """
+    state = st.session_state
+    payloads, flags = block_cleared(key, _as_ticked())
+    state[_HELD] = chart_ticks(_snapshot()[1]) if none_drawn(flags) else None
+    for option in next(members for block, _title, members in control_blocks() if block == key):
+        if option.kind is not Kind.VALUE:
+            state[_FLAG + option.name] = flags[option.name]
+        elif option.editor == "choices":
+            ticked = choice_values(option, payloads[option.name])
+            for value in _choice_values_offered(option.name):
+                state[_CHOICE + option.name + ":" + value] = value in ticked
+    # A chart just ticked, and cleared before it was drawn, isn't brought to the front.
+    front = state.get(_TICKED)
+    box = "compare" if front == COMPARE_KEY else next((name for name, nation in nation_boxes().items() if nation == front), None)
+    if box is not None and not _snapshot()[1][box]:
+        del state[_TICKED]
+
+
+def _nothing_ticked() -> bool:
+    """Whether Clear all has left nothing ticked that gives a chart, and nothing has been since."""
+    return bool(st.session_state.get(_HELD)) and none_drawn(_as_ticked()[1])
+
+
+def _ticks_back() -> None:
+    """The last open block of those that give the charts has been closed (``_SIDEBAR_JS``) with nothing ticked: the ticks Clear all took off come back (56.8), as in the window."""
+    if _nothing_ticked():
+        for name, ticked in st.session_state[_HELD].items():
+            st.session_state[_FLAG + name] = ticked
+        st.session_state[_HELD] = None
+        st.session_state[_NOTICE] = TICKS_BACK
 
 
 def _compare_changed(name: str) -> None:
@@ -2886,7 +3022,7 @@ def _choices_control(where, option: Option, nation: Nation | None = None, block:
     (``Option.choices_apart``, 56.1): those alone there, the others alone here.
     """
     key = nation_choice(nation, option) if nation else option.name
-    disabled = option.turns_on is not None and not st.session_state.get(_FLAG + option.turns_on, False)
+    disabled = option.turns_on is not None and not _flag_in_force(option.turns_on)
     disabled = disabled or option.name in _idle() or key in idle_nation_keys(*_snapshot())
     labelled = option.turns_on is None or nation is not None
     if labelled:
@@ -3068,6 +3204,13 @@ def _controls() -> None:
             _keep_section(nation)
 
 
+def _flag_in_force(name: str) -> bool:
+    """Whether box ``name`` is ticked as the charts go by it (``_snapshot``)."""
+    if st.session_state.get(_HELD):
+        return bool(_snapshot()[1].get(name, False))
+    return bool(st.session_state.get(_FLAG + name, False))
+
+
 def _tab_in_front() -> str | None:
     """The chart whose tab is in front, by key, as the sidebar is laid out (batch 26.2); None before any is shown.
 
@@ -3077,7 +3220,7 @@ def _tab_in_front() -> str | None:
     its box is unticked.
     """
     front = st.session_state.get(_TICKED) or _tab_kept()
-    if front == COMPARE_KEY and not st.session_state.get(_FLAG + "compare", False):
+    if front == COMPARE_KEY and not _flag_in_force("compare"):
         return None
     return front
 
@@ -3087,14 +3230,16 @@ def _behind_button(bar, key: str, title: str):
 
     The button is the browser's own (``_SELECT_HTML``) and the page's style hides the boxes while it isn't pressed: a
     button of Streamlit's runs the whole page again, 1.5 to 2.5 s a press on an idle page. So the boxes are laid out in every run,
-    as they were, and Streamlit keeps their ticks; and which blocks are open is known to the browser alone.
+    as they were, and Streamlit keeps their ticks; and which blocks are open is known to the browser alone, whose script
+    opens those that were left open (56.8, ``_SIDEBAR_JS``).
     """
     block = bar.container(key=_BEHIND_KEY + key)
     head = block.container(key=_RULED_HEAD_KEY + key, horizontal=True, vertical_alignment="center", gap="xsmall")
     head.subheader(title, width="content")
-    head.html(_SELECT_HTML.format(title=title), width="content")
+    head.html(_SELECT_HTML.format(title=title, key=key), width="content")
+    ticked = boxes_ticked(key, _as_ticked())
+    head.button(CLEAR_LABEL, key=_CLEAR_KEY + key, on_click=_clear_all, args=(key,), help=CLEAR_TIP, disabled=not ticked, width="content")
     # A tick and a number, where the window says "3 ticked": the words would take a second line at the sidebar's default width.
-    ticked = boxes_ticked(key, _snapshot())
     if ticked:
         head.caption(f"✓ {ticked}", width="content")
     return block.container(key=_BOXES_KEY + key)
@@ -3918,6 +4063,9 @@ section[data-testid="stSidebar"][aria-expanded="true"] { max-width: SIDEBAR_WIDE
 .ratesplot-select:not([open]) .open, .ratesplot-select[open] .closed { display: none; }
 .ratesplot-select .whose { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 [class*="st-key-BEHIND_KEY"]:not(:has(.ratesplot-select[open])) :is([data-testid="stLayoutWrapper"]:has(> [class*="st-key-BOXES_KEY"]), [class*="st-key-BOXES_KEY"]) { display: none; }
+[class*="st-key-BEHIND_KEY"]:not(:has(.ratesplot-select[open])) :is([data-testid="stLayoutWrapper"]:has(> [class*="st-key-CLEAR_KEY"]), [class*="st-key-CLEAR_KEY"]) { display: none; }
+[class*="st-key-CLEAR_KEY"] button { min-height: 0; padding: 0.2rem 0.4rem; font-size: 0.875rem; line-height: 1.4; }
+[class*="st-key-CLEAR_KEY"] button p { font-size: inherit; line-height: inherit; }
 [data-testid="stTab"] { padding: 0 0.6rem; }
 @media (min-width: PHONE_WIDTH_PXpx) { TAB_LIST { flex-wrap: wrap; row-gap: 0; } }
 [data-testid="stMainBlockContainer"] { padding-top: MAIN_TOP_REMrem; }
@@ -3925,7 +4073,7 @@ section[data-testid="stSidebar"][aria-expanded="true"] { max-width: SIDEBAR_WIDE
   border-color: rgb(from currentColor r g b / BOX_EDGE_ALPHA);
 }
 [data-testid="stTab"][aria-selected="true"] { background-color: SELECTED_GROUND; color: #262730; border-radius: 0.3rem 0.3rem 0 0; }
-</style>""".replace("SIDEBAR_WIDEST_CSS", SIDEBAR_WIDEST_CSS).replace("PHONE_WIDTH_PX", str(PHONE_WIDTH_PX)).replace("TAB_LIST", _TAB_LIST).replace("RULED_HEAD_KEY", _RULED_HEAD_KEY).replace("BEHIND_KEY", _BEHIND_KEY).replace("BOXES_KEY", _BOXES_KEY).replace("INDENT_KEY", _INDENT_KEY).replace("INDENT_REM", str(_INDENT_REM)).replace(
+</style>""".replace("SIDEBAR_WIDEST_CSS", SIDEBAR_WIDEST_CSS).replace("PHONE_WIDTH_PX", str(PHONE_WIDTH_PX)).replace("TAB_LIST", _TAB_LIST).replace("RULED_HEAD_KEY", _RULED_HEAD_KEY).replace("BEHIND_KEY", _BEHIND_KEY).replace("BOXES_KEY", _BOXES_KEY).replace("CLEAR_KEY", _CLEAR_KEY).replace("INDENT_KEY", _INDENT_KEY).replace("INDENT_REM", str(_INDENT_REM)).replace(
     "TIP_SHADE_PERCENT", str(TIP_SHADE_PERCENT)).replace("TIP_BRIDGE_PX", str(TIP_BRIDGE_PX)).replace("SELECTED_GROUND", SELECTED_GROUND).replace(
     "MAIN_TOP_REM", str(MAIN_TOP_REM)).replace("BOX_EDGE_ALPHA", str(BOX_EDGE_ALPHA))
 _WAIT_ICON = f'<div class="ratesplot-wait-icon" style="color: {WAIT_COLOUR}"></div>'
@@ -3972,6 +4120,7 @@ def main() -> None:
         if state[_STARTED_FROM] == "address" and choices[1].get("compare"):
             state[_TICKED] = COMPARE_KEY  # an address naming the comparison opens on it, as the window does (54.29, decision 234)
         state[_NO_VERSION] = choices[1].get("version") is False
+        state[_AS_LEFT] = _opens_as_left(state[_STARTED_FROM])
         state[_BOXES_AT_START] = boxes  # as they were kept, or as the address leaves them (batches 38 and 55.3)
         for key, ticked in zip(_REMEMBER, boxes):
             state[key] = ticked
@@ -3999,9 +4148,9 @@ def main() -> None:
         # Not ready, the next run loads them again, with their values.
         state[_READY] = True
     _read_width()
-    # The sidebar's width, kept only while "other choices" is ticked (batch 31.1): on every run, so its script knows the box;
+    # The sidebar's width and its open blocks, kept only while "other choices" is ticked (batches 31.1 and 56.8): on every run, so its script knows the box;
     # before the drawing, so a width past Streamlit's widest is put back at a visit's start without waiting for it.
-    _keep_sidebar_width(_boxes_now().choices)
+    _keep_sidebar(_boxes_now().choices)
     _lay_tabs_in_rows()
     st.header(PAGE_TITLE)
     st.caption(PAGE_SUMMARY)
@@ -4020,6 +4169,8 @@ def main() -> None:
         )
     if state.get(_NOTICE):
         st.info(state.pop(_NOTICE))
+    if _nothing_ticked():
+        st.info(NOTHING_TICKED)
     if state.get(_SETTINGS_OPEN):
         # In place of the charts, which are drawn on the way back, once, whatever is changed here. The settings' keeper
         # stays on the page, with the last chart's line, as below.

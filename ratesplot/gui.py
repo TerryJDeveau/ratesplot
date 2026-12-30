@@ -146,9 +146,10 @@ import time
 import tkinter as tk
 import weakref
 import webbrowser
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from tkinter import filedialog, ttk
 from tkinter import font as tkfont
+from typing import NamedTuple
 
 import pandas as pd
 from PIL import Image, ImageTk
@@ -175,7 +176,12 @@ from .frontend import (
     EXPORT_LABEL,
     GREYABLE_OPTIONS,
     HELP_ON_ITS_FLAG,
+    CHART_BLOCKS,
+    CLEAR_LABEL,
+    CLEAR_TIP,
     NONE_LEFT,
+    NOTHING_TICKED,
+    TICKS_BACK,
     ON_A_ROW_OF_ITS_OWN,
     LIMIT_COLUMNS,
     LIMITS,
@@ -213,10 +219,12 @@ from .frontend import (
     all_tick,
     all_tick_offered,
     all_tick_reason,
+    block_cleared,
     block_shown,
     bound_keys,
     boxes_ticked,
     bounds_in_other_units,
+    chart_ticks,
     choice_is_list,
     choice_refusal,
     choice_rows,
@@ -271,6 +279,7 @@ from .frontend import (
     settled_all_ticks,
     size_boxes_at_fault,
     starting_choices,
+    ticks_in_force,
     trim_history,
     unzoom_target,
     wheel_zoom_text,
@@ -397,7 +406,8 @@ _ZOOM_HINT = (
 # on which monitor, the save folder) is kept whatever the box says (Terry,
 # decision 74: "Other things that are presently remembered even with the
 # option off are ok").
-_SETTINGS_KEYS = ("payloads", "flags", "zoom", "tab", "keep_ratio", "column_width")
+_OPEN_BLOCKS_KEY = "open_blocks"  # the blocks with a Select button that were open (56.8)
+_SETTINGS_KEYS = ("payloads", "flags", "zoom", "tab", "keep_ratio", "column_width", _OPEN_BLOCKS_KEY)
 _REMEMBER_TIPS = Boxes(REMEMBER_HELPS.settings, f"{REMEMBER_HELPS.choices} The window's size and place and the save folder are kept either way.")
 # The tips of the window's buttons that the page has no match for (batch
 # 31.6; the others are the page's, from ``frontend``).
@@ -1112,6 +1122,16 @@ class _Flow:
         return max((int(cell.grid_info().get("column", 0)) + 1 for cell, wide in self.cells if not wide and cell.grid_info()), default=1)
 
 
+class _SelectHead(NamedTuple):
+    """A block whose boxes stand behind a button (13.2), and what is on its title's line."""
+
+    flow: _Flow
+    button: ttk.Button  # "Select", or "Close" while the boxes are shown
+    ticked: ttk.Label  # how many are
+    thin: ttk.Frame  # what keeps the block a line high while they aren't
+    clear: ttk.Button  # "Clear all" (56.8), there while they are shown
+
+
 class _BoxAndField(ttk.Frame):
     """A flag's box and its text field, one cell of a block's flow (batch 54.15): the field beside the box where the column can take both, else under it.
 
@@ -1420,6 +1440,8 @@ class RatesPlotApp:
         self.said_window: tk.Toplevel | None = None  # what a file holds, the last asked about
         self.master_vars: dict[str, tk.BooleanVar] = {}
         self.master_boxes: dict[str, ttk.Checkbutton] = {}
+        # The ticks a Clear all that left nothing to draw took off (56.8): the charts' own until something is ticked (``_snapshot``).
+        self._held_ticks: dict[str, bool] | None = None
         # Limit boxes blanked by typing, not yet by Return or by leaving the
         # box: their "All" waits (decision 47).
         self._blanked: set[str] = set()
@@ -1566,6 +1588,10 @@ class RatesPlotApp:
         hover_box = self.flag_vars["hover"]
         hover_box.trace_add("write", lambda *_args: _Tooltip.show_info(hover_box.get()))
         self._load_choices(choices)
+        kept_open = [] if from_reset else state.get(_OPEN_BLOCKS_KEY)
+        for key in kept_open if isinstance(kept_open, list) else ():
+            if isinstance(key, str) and key in self.select_heads:  # as they were left (56.8), but closed where the command line names a series
+                self.show_boxes(key, True)
         _Tooltip.show_info(hover_box.get())
         for name, keep in ({} if from_reset else state.get("keep_ratio", {})).items():
             if name in self.size_editors and isinstance(keep, bool):
@@ -1780,8 +1806,7 @@ class RatesPlotApp:
         self.flows: list[tuple[str, _Flow]] = []
         # Each block's frame by its key, in order: those shown follow the tab in front (``_show_blocks``, batch 26.2).
         self.block_frames: dict[str, ttk.LabelFrame] = {}
-        # Of each block whose boxes stand behind a button (13.2): its flow, the button, how many are ticked, and what keeps it a line high.
-        self.select_heads: dict[str, tuple[_Flow, ttk.Button, ttk.Label, ttk.Frame]] = {}
+        self.select_heads: dict[str, _SelectHead] = {}  # of each block whose boxes stand behind a button (13.2)
         for key, title, members in control_blocks():
             frame = ttk.LabelFrame(panel, text=title or "", padding=(8, 4))
             frame.pack(fill="x", pady=(0, 6))
@@ -1849,6 +1874,8 @@ class RatesPlotApp:
         button.pack(side="left", padx=(8, 6))
         tip = _Tooltip(button, SELECT_TIP)
         button.bind("<ButtonPress-1>", tip._hide, add="+")  # the pointer stays on the button, and its tip would lie over the boxes just shown
+        clear = ttk.Button(head, text=CLEAR_LABEL, style=_SELECT_STYLE, command=lambda: self.clear_boxes(key))  # beside "Close" alone (``show_boxes``)
+        _Tooltip(clear, CLEAR_TIP)
         ticked = ttk.Label(head, foreground=_VERSION_FOREGROUND, font=("TkDefaultFont", 8))
         ticked.pack(side="left", padx=(0, 4))
         flow.frame.configure(labelwidget=head)
@@ -1856,11 +1883,17 @@ class RatesPlotApp:
         thin = ttk.Frame(flow.frame, width=1, height=1)
         thin.grid(row=0, column=0)
         flow.show(False)
-        self.select_heads[key] = (flow, button, ticked, thin)
+        self.select_heads[key] = _SelectHead(flow, button, ticked, thin, clear)
 
     def show_boxes(self, key: str, shown: bool) -> None:
-        """Show or hide the boxes of block ``key`` (13.2); no choice changes, and nothing is drawn."""
-        flow, button, _ticked, thin = self.select_heads[key]
+        """Show or hide the boxes of block ``key`` (13.2), "Clear all" with them; no choice changes, and nothing is drawn.
+
+        But for the last open block of those that give the charts, closed with
+        nothing ticked after a Clear all: the ticks it took off come back
+        (56.8), since something has to stay ticked. Not while another of them
+        is open, where the first new tick may be made.
+        """
+        flow, button, _ticked, thin, clear = self.select_heads[key]
         if shown == flow.shown:
             return
         if not shown:
@@ -1871,7 +1904,50 @@ class RatesPlotApp:
         flow.show(shown)
         if shown:
             thin.grid_remove()
+            clear.pack(side="left", padx=(0, 6), after=button)
+        else:
+            clear.pack_forget()
         button.configure(text=select_label(shown))
+        if not shown and self._nothing_ticked() and not any(self.select_heads[each].flow.shown for each in CHART_BLOCKS):
+            self._put_ticks({}, self._held_ticks)
+            self.status.set(TICKS_BACK)
+
+    def clear_boxes(self, key: str) -> None:
+        """Clear all (56.8): every box of block ``key`` unticked at once, and one drawing for all of them.
+
+        Where that leaves no country, commodity, share index or company, the
+        charts stay as they are, by the ticks they were drawn for
+        (``_held_ticks``, ``frontend.ticks_in_force``), until one is ticked.
+        """
+        payloads, flags = block_cleared(key, self._as_ticked())
+        self._put_ticks(payloads, flags, held=chart_ticks(self._snapshot()[1]) if none_drawn(flags) else None)
+        if self._nothing_ticked():
+            self.status.set(NOTHING_TICKED)
+
+    def _nothing_ticked(self) -> bool:
+        """Whether Clear all has left nothing ticked that gives a chart, and nothing has been since."""
+        return bool(self._held_ticks) and none_drawn(self._as_ticked()[1])
+
+    def _put_ticks(self, payloads: Mapping[str, str], flags: Mapping[str, bool], held: dict[str, bool] | None = None) -> None:
+        """Set many boxes at once, their lists' texts with them, with one drawing for all; ``held``: the ticks the charts keep while nothing is ticked."""
+        self._held_ticks = held
+        self._loading = True
+        try:
+            for name, text in payloads.items():
+                if self.payload_vars[name].get() != text:
+                    self.payload_vars[name].set(text)
+            for name, ticked in flags.items():
+                if name in self.flag_vars:
+                    self.flag_vars[name].set(ticked)
+        finally:
+            self._loading = False
+        # A chart just ticked, and cleared before it was drawn, isn't brought to the front.
+        in_force = self._snapshot()[1]
+        box = "compare" if self._ticked_nation == COMPARE_KEY else next((name for name, key in nation_boxes().items() if key == self._ticked_nation), None)
+        if box is not None and not in_force[box]:
+            self._ticked_nation = None
+        self._update_dependent_controls()
+        self.request_redraw()
 
     def _add_boxes_apart(self, flow: _Flow, option: Option, key: str) -> None:
         """The boxes of list ``option`` that stand in block ``key`` (``Option.choices_apart``, 56.1), each a cell of its flow; the last with the block's ⓘ.
@@ -2796,19 +2872,24 @@ class RatesPlotApp:
         self._blanked.clear()  # the boxes' texts are the choices' now
         self._update_dependent_controls()
 
-    def _snapshot(self) -> Choices:
+    def _as_ticked(self) -> Choices:
         """Return every control's current value, blanks included, and --no-ver where the window was started with it (batch 37.2)."""
         flags = {name: var.get() for name, var in self.flag_vars.items()}
         if self._no_version:
             flags["version"] = False
         return {name: var.get() for name, var in self.payload_vars.items()}, flags
 
+    def _snapshot(self) -> Choices:
+        """Return the choices the charts go by: the controls' own (``_as_ticked``), but for the ticks Clear all took off while nothing else is ticked (56.8, ``frontend.ticks_in_force``)."""
+        payloads, flags = self._as_ticked()
+        return payloads, ticks_in_force(flags, self._held_ticks)
+
     def _flag_changed(self, name: str) -> None:
         if name == "hover" and not self.flag_vars[name].get():
             self.hover.stop()  # unticked: the read-out goes now (batch 11.2); no chart is drawn again
         # The command-line rule "no country means both" would make unticking
         # the last country draw both, which would look like a bug here.
-        if name in nation_boxes() and none_drawn(self._snapshot()[1]):
+        if name in nation_boxes() and none_drawn(self._as_ticked()[1]):
             self.flag_vars[name].set(True)
             self.status.set(NONE_LEFT)
             return
@@ -2893,9 +2974,9 @@ class RatesPlotApp:
         chart draws not its term, the prime rate, and the UK's aggregate debts
         while none is drawn (``frontend.idle_nation_keys``).
         """
-        flags = {name: variable.get() for name, variable in self.flag_vars.items()}
-        idle = idle_choices(self._snapshot()[0], flags)
-        idle_keys = idle_nation_keys(self._snapshot()[0], flags)
+        payloads, flags = self._snapshot()
+        idle = idle_choices(payloads, flags)
+        idle_keys = idle_nation_keys(payloads, flags)
         for name, box in self.flag_boxes.items():
             if name in GREYABLE_OPTIONS:
                 box.state(["disabled"] if name in idle else ["!disabled"])
@@ -2919,8 +3000,10 @@ class RatesPlotApp:
             if key in self.level_editors:
                 self.level_editors[key].set_state(state)
         self._update_limit_extras()
-        for key, (_flow, _button, ticked, _thin) in self.select_heads.items():
-            ticked.configure(text=f"{boxes_ticked(key, self._snapshot()) or 'none'} ticked")
+        for key, head in self.select_heads.items():
+            count = boxes_ticked(key, self._as_ticked())
+            head.ticked.configure(text=f"{count or 'none'} ticked")
+            head.clear.state(["!disabled"] if count else ["disabled"])
         # The master currency's boxes: each ticked where the one text names its
         # nation's currency, all greyed together (batch 30.2).
         payloads = self._snapshot()[0]
@@ -3417,6 +3500,8 @@ class RatesPlotApp:
             self._schedule_auto_refresh(restart=True)
             if self._auto_minutes is not None:
                 self.status.set(f"{self.status.get()} Refreshed every {self._auto_minutes} minutes.")
+            if self._nothing_ticked():
+                self.status.set(f"{self.status.get()} {NOTHING_TICKED}")
         else:
             self.status.set(f"Drawing failed: {error} (details in the message log)")
             self.status_label.configure(foreground=_ERROR_FOREGROUND)
@@ -4230,6 +4315,7 @@ class RatesPlotApp:
                 "tab": None if self._current_tab_key() in self.private_vars else self._current_tab_key(),  # no private index's (57.1)
                 "keep_ratio": {name: editor.keep_ratio.get() for name, editor in self.size_editors.items()},
                 "column_width": round(self._usual_column_width(self.window_zoom.factor)),
+                _OPEN_BLOCKS_KEY: [key for key, head in self.select_heads.items() if head.flow.shown],
             }
         # What is changed inside Settings, by its own box; a size that stood at the one's default goes to the other's.
         shown = self.kept_choices[0] if boxes.settings and self.kept_choices is not None else at_start.get("payloads", {})
