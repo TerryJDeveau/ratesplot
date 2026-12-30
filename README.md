@@ -149,7 +149,8 @@ rate and the main refinancing rate from FRED (`ratesplot/ecb_stand_ins.py`). No 
 - **The web page** (`ratesplot/web.py`): open <https://ratesplot.streamlit.app> and choose
   the charts in the panel on the left. Drag a box on a chart to zoom to it, or turn the mouse
   wheel over it with Ctrl held to zoom the dates about the pointer, or drag with the right or middle button to
-  move it; buttons move the dates and undo a zoom; each date has a calendar; the size keeps its shape when you change one side. Unzoom goes
+  move it. Off a chart's axes Ctrl and the wheel are the browser's own zoom, the chart growing with the rest, and on
+  Windows a right drag opens the chart in a window of its own and moves it. Buttons move the dates and undo a zoom; each date has a calendar; the size keeps its shape when you change one side. Unzoom goes
   back to the charts before the first zoom or move since the last Reset. The page's
   address holds the chart's settings, so a chart can be bookmarked or
   sent; under the command line its link is in a box with a copy button (the default charts' link

@@ -8,7 +8,7 @@ The text and the lines are scaled with the size: every font by the smaller of wi
 
 ## How large everything in the window is shown
 
-This is the window's alone, and changes no chart's size in pixels. With the pointer anywhere but over a chart's axes, Ctrl and the wheel make everything in the window larger or smaller about the pointer, the window's frame with it: a tenth for each notch, from a window of 640 by 480 pixels to four times the usual size. Ctrl and 0 go back to the usual size. The chart grows with the rest: with "Fit to window" it fills its tab as before, and at "Actual size" it is shown at so many times its own pixels. How large is remembered with the window's size and place, whatever "Remember my" says. On the page the browser's own zoom does it.
+This is the window's alone, and changes no chart's size in pixels. With the pointer anywhere but over a chart's axes, Ctrl and the wheel make everything in the window larger or smaller about the pointer, the window's frame with it: a tenth for each notch, from a window of 640 by 480 pixels to four times the usual size. Ctrl and 0 go back to the usual size. The chart grows with the rest: with "Fit to window" it fills its tab as before, and at "Actual size" it is shown at so many times its own pixels. How large is remembered with the window's size and place, whatever "Remember my" says. On the page the browser's own zoom does it: Ctrl and the wheel off the axes, or Ctrl with + and -, and the page scrolls sideways where the chart no longer fits.
 
 A right or middle drag begun there moves the window, as its title bar does, which may be off the screen.
 

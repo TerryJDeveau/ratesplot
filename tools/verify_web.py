@@ -2096,7 +2096,7 @@ def check_batch5441(check: Check) -> None:
 
     check("South Korea's chart: debt in per cent on the left, the rate as multiples on the right", axes("kr") == ["TTM % change", "Multiple of a Year Earlier (Log Scale)"], axes("kr"))
     data = chart_bytes(at, "kr")
-    sent = json.loads(zlib.decompress(data[len(web.png_part(data)):]))
+    sent = json.loads(zlib.decompress(web.readout_part(data)))
     texts = {curve["name"]: curve["texts"] for curve in sent["curves"]}
     rate, debt = (next(values for name, values in texts.items() if words in name) for words in ("USD per KRW", "Debt"))
     check("the browser's data: the rate both ways, debt in per cent alone", all("x (" in text for text in rate) and not any("x (" in text for text in debt), (rate[:3], debt[:3]))
@@ -2475,7 +2475,10 @@ def check_batch112(check: Check) -> None:
         sizes[key] = (len(png), len(data) - len(png))
         check(f"{key}: the PNG drawn, then the read-out's data", png == drawing.pngs[key] and len(data) > len(png), sizes[key])
         # The data as the page's script unpacks it, against the lines as the window reads them.
-        sent = json.loads(zlib.decompress(data[len(png):]))
+        box = at.session_state["drawing"].geometry[key].box
+        check(f"{key}: where its axes are, between the picture and the read-out's data (batch 59.2)", all(abs(sent - its) < 0.01 for sent, its in zip(web.axes_part(data), box, strict=True)),
+              (web.axes_part(data), box))
+        sent = json.loads(zlib.decompress(web.readout_part(data)))
         lines = hover.chart_lines(drawing.figures[key])
         origin, per_day = sent["days_to_x"]
         same = sent["box"] == [round(value, 2) for value in lines.box] and [c["name"] for c in sent["curves"]] == [c.name for c in lines.curves]
@@ -2502,16 +2505,16 @@ def check_batch112(check: Check) -> None:
     # to about 60 to 90 KB here, measured 2026-11-11, so the bound moved from a tenth of the PNG to a fifth.
     check("the data a fifth of the PNG or less", all(extra * 5 <= png for png, extra in sizes.values()), sizes)
     at.checkbox(key="flag:hover").uncheck().run()
-    check("unticked: nothing drawn again, each chart its PNG alone", at.session_state["drawing"].finished == finished
-          and all(chart_bytes(at, key) == drawing.pngs[key] for key in ("cdn", "us")))
+    check("unticked: nothing drawn again, each chart its PNG and its axes' place, no lines", at.session_state["drawing"].finished == finished
+          and all(web.png_part(chart_bytes(at, key)) == drawing.pngs[key] and web.readout_part(chart_bytes(at, key)) == b"" for key in ("cdn", "us")))
     check("unticked: --no-hover in the address and the command line shown", "--no-hover" in address(at)
           and any("--no-hover" in code.value for code in at.code), address(at))
     at.checkbox(key="flag:hover").check().run()
     check("ticked again: the data again, nothing drawn, the address as before", at.session_state["drawing"].finished == finished
-          and len(chart_bytes(at, "us")) > len(drawing.pngs["us"]) and address(at) == chart, address(at))
+          and len(web.readout_part(chart_bytes(at, "us"))) > 1000 and address(at) == chart, address(at))
     page = new_page("--no-hover -s:2015 --e:2026-09-01")
-    check("from an address with --no-hover: unticked, each chart its PNG alone", not page.checkbox(key="flag:hover").value
-          and all(chart_bytes(page, key) == page.session_state["drawing"].pngs[key] for key in ("cdn", "us")))
+    check("from an address with --no-hover: unticked, no chart's lines sent", not page.checkbox(key="flag:hover").value
+          and all(web.png_part(chart_bytes(page, key)) == page.session_state["drawing"].pngs[key] and web.readout_part(chart_bytes(page, key)) == b"" for key in ("cdn", "us")))
 
 
 class _Rerun(Exception):
