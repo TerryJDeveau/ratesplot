@@ -1996,6 +1996,9 @@ COMPANY_REAL_LABEL = "{label} at {month} prices"
 COMPANY_BEFORE_LABEL = "{label}, before listing, estimated"
 COMPANY_AXIS_LABEL = "Market Value in {unit} (Log Scale)"
 COMPANY_AXIS_LABEL_EACH = "Market Value in Each Currency (Log Scale)"
+# Under "Also treat as currency" a value in other companies ("1.15" of them), and one in ounces or barrels, has an axis of its own beside
+# the one in money, which is trillions away: on one axis each line would be flat.
+COMPANY_AXIS_IN = {"companies_goods": ("Market Value in {unit} (Log Scale)", "Market Value in Each Commodity (Log Scale)"), "companies_firms": ("Market Value in {unit} (Log Scale)", "Market Value in Each Company (Log Scale)")}
 COMPANY_REAL_AXIS_LABEL = "Inf. Adj. Market Value in {unit} at {month} Prices (Log Scale)"
 COMPANY_REAL_AXIS_LABEL_EACH = "Inf. Adj. Market Value in Each Currency at {month} Prices (Log Scale)"
 # --mortgages (ratesplot.rates): the terms, as written on the command line ->
@@ -2169,6 +2172,13 @@ def currency_words(currency: str) -> str:
     return f"{COMMODITY_UNITS[currency].many} of {COMMODITY_SHORT_NAMES[currency]}" if currency in COMMODITY_NAMES else currency
 
 
+def company_price(rate: float) -> str:
+    """What one company is worth where ``rate`` of it is one unit of a currency (14.0): "4.842T" for 2.0652e-13, which says nothing to a reader."""
+    value = 1.0 / rate
+    size, letter = next(((size, letter) for size, letter in ((1e12, "T"), (1e9, "B")) if value >= size), (1e6, "M"))
+    return f"{value / size:.4g}{letter}"
+
+
 def unit_words(currency: str) -> str:
     """One unit of a currency as a rate names it: its code ("CAD"), or for a commodity "oz Gold" ("CAD per oz Gold"; Terry, 2026-12-17: "one troy oz in each case"); a company whole, "CAD per Nvidia" (14.0)."""
     if currency in COMPANY_NAMES:
@@ -2246,6 +2256,8 @@ class MasterConversion:
         """The rate as the axis label gives it, the currency's code being named before it: "at 0.72134 per CAD, 2026-10-16"; "at each date's rate", "at each month's average rate" (54.18)."""
         if self.by_date is not None:
             return each_dates_rate(self.monthly)
+        if self.currency in COMPANY_NAMES:
+            return f"at {company_price(self.rate)} {self.own} each, {self.dated:%Y-%m-%d}"
         return f"at {self.rate:.5g} per {self.own}, {self.dated:%Y-%m-%d}"
 
 

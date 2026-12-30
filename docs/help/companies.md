@@ -48,7 +48,7 @@ Under its tab Top and Bottom are the axis's own numbers, `5T` for five trillion;
 
 ## Also treat as currency
 
-The last box of the block, unticked at first. Ticked, each company ticked also counts as a currency, one unit being the whole company: another company's chart, a commodity's and a share index's get a line in it, "Apple market value in Nvidia", and it stands among the exchange rates compared. Without it, a company's tab still has the box that makes it the [master currency](?help=master-currency), which draws every chart's amounts in it: the U.S. federal debt was worth 7.1 Nvidias at 2026-09-30.
+The last box of the block, unticked at first. Ticked, each company ticked also counts as a currency, one unit being the whole company: another company's chart, a commodity's and a share index's get a line in it, "Apple market value in Nvidia", and it stands among the exchange rates compared. On a company's chart and a commodity's that line has an axis of its own at the right, since a value in Nvidias is near 1 and one in dollars in the trillions. Without it, a company's tab still has the box that makes it the [master currency](?help=master-currency), which draws every chart's amounts in it: the public debt of the United States, all levels of government, came to 8.0 Nvidias at 2026-09-30.
 
 A company is priced at its listed figures alone, never at an estimate, so nothing is drawn in one before its listing. A rate between two companies, or between one and a currency, has a figure at each quarter's end; a nation's amounts are converted at the last figure before each date.
 

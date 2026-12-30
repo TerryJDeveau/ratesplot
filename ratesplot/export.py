@@ -64,7 +64,7 @@ from .axes import MULTIPLE_SCALE, NOTHING_LEFT, as_plain
 from .br_data import BANKS_GDP_TO
 from .ce_data import AKK_FROM, BNR_YIELDS_FROM, OVERNIGHT_FROM, polonia_named
 from .commodities import MONTHLY_CODES, months_drawn
-from .config import AKK_NAMED, ASSET_CODES, BANXICO_NAMED, BNR_NAMED, BNR_YIELDS_NAMED, BR, BR_BANK_NAMED, BR_BANK_NAMED_ALONE, BR_TREASURY_NAMED, CH, CN, CNB_NAMED, CN_LENDING_RATES, COMPARE_KEY, CZ, HU, IN, IS, LISTED_BY_LISTING, LISTED_LABEL, MASTER_SYMBOLS, METAL_CODES, MNB_NAMED, MX, NBP_NAMED, PAYMENTS_BALANCE_LABELS, PAYMENTS_LABELS, PESO_RATE_ON_FRED_FROM, PL, RIKSBANK_NAMED, RO, SE, SNB_NAMED, STATICE_NAMED, TRUE_NATIONS, US, ZA, ZA_TREASURY_NAMED, PlotConfig, compare_kind, nation_by_key, unit_words, with_compared_units
+from .config import AKK_NAMED, ASSET_CODES, COMPANY_NAMES, BANXICO_NAMED, BNR_NAMED, BNR_YIELDS_NAMED, BR, BR_BANK_NAMED, BR_BANK_NAMED_ALONE, BR_TREASURY_NAMED, CH, CN, CNB_NAMED, CN_LENDING_RATES, COMPARE_KEY, CZ, HU, IN, IS, LISTED_BY_LISTING, LISTED_LABEL, MASTER_SYMBOLS, METAL_CODES, MNB_NAMED, MX, NBP_NAMED, PAYMENTS_BALANCE_LABELS, PAYMENTS_LABELS, PESO_RATE_ON_FRED_FROM, PL, RIKSBANK_NAMED, RO, SE, SNB_NAMED, STATICE_NAMED, TRUE_NATIONS, US, ZA, ZA_TREASURY_NAMED, PlotConfig, compare_kind, nation_by_key, unit_words, with_compared_units
 from . import private_data
 from .config import PRIVATE_INDEXES
 from .metals import IMF_MONTHS
@@ -488,6 +488,12 @@ _PESO_SHARES = re.compile(r"^Mexican shares in (?!MXN\b)|^(?!Mexican ).*\bshares
 _REAL_SHARES = re.compile(r"(?:\bshares|" + "|".join(re.escape(index.name) for index in PRIVATE_INDEXES) + r") in \S.*, inf\. adj\.")
 _REAL_PESO_SHARES = re.compile(r"\bshares in MXN, inf\. adj\.")
 OECD_SHARES_NAMED = "the OECD (Financial market, share prices)"
+# A figure that a company's market value is in (14.0): the value itself, "Nvidia market value in CAD"; a rate or a value in a company, "CAD per Nvidia",
+# "Nvidia per USD", "Apple market value in Nvidia", "Canadian shares in Nvidia"; amounts in one as the master are told by their currency.
+_COMPANY_WORDS = "|".join(re.escape(name) for name in sorted(COMPANY_NAMES.values(), key=len, reverse=True))
+_COMPANY_FIGURES = re.compile(rf" market value in \S|\b(?:{_COMPANY_WORDS}) per |(?: per | in )(?:{_COMPANY_WORDS})\b")
+_ESTIMATED = re.compile(r"before listing, estimated")
+SEC_NAMED = "companies' and money managers' reports to the U.S. Securities and Exchange Commission"
 
 
 def _monthly_prices_named(curves: Iterable[tuple[str, str]], config: PlotConfig, amounts_in: str | None) -> list[str]:
@@ -541,6 +547,8 @@ def _acknowledged(curves: Iterable[tuple[str, str]], config: PlotConfig, nation_
     found += [("", words) for words in _listed_named((name for name, _axis in curves), config, nation_key)]
     if any(_SHARE_PRICES.search(name) for name, _axis in curves):
         found.append(("", OECD_SHARES_NAMED))
+    if _holds_a_company(curves, amounts_in):
+        found.append(("", SEC_NAMED))
     if private := tuple(index for index in PRIVATE_INDEXES if any(name.startswith(f"{index.name} in ") for name, _axis in curves)):
         found.append(("", private_data.notice(private)))  # batch 57.1: whose they are, and that they are for the user alone
     named: dict[str, list[str]] = {}
@@ -549,8 +557,13 @@ def _acknowledged(curves: Iterable[tuple[str, str]], config: PlotConfig, nation_
     return "; ".join("with figures of " + " and ".join(filter(None, (", ".join(words[:-1]), words[-1]))) for words in named.values())
 
 
-def _said_worked_out(curves: Iterable[tuple[str, str]], config: PlotConfig, nation_key: str) -> str:
-    """What a data file's subtitle says of a curve whose values no source publishes, "" for none: South Africa's prime lending rate from the day it is worked out from its policy rate (batch 14.3, ``za_data.prime_rates``), and the exchange rates adjusted for inflation (54.54, ``real_fx``)."""
+def _holds_a_company(curves: Iterable[tuple[str, str]], amounts_in: str | None) -> bool:
+    """Whether a curve is a company's market value or is priced in one (14.0), ``amounts_in`` the currency the chart's amounts are in."""
+    return amounts_in in COMPANY_NAMES or any(_COMPANY_FIGURES.search(name) for name, _axis in curves)
+
+
+def _said_worked_out(curves: Iterable[tuple[str, str]], config: PlotConfig, nation_key: str, amounts_in: str | None = None) -> str:
+    """What a data file's subtitle says of a curve whose values no source publishes, "" for none: the companies' market values (14.0), South Africa's prime lending rate from the day it is worked out from its policy rate (batch 14.3, ``za_data.prime_rates``), and the exchange rates adjusted for inflation (54.54, ``real_fx``)."""
     curves, said = list(curves), []
     if nation_key == ZA.key and config.end >= PRIME_WORKED_OUT_FROM and any(name.startswith("Prime Lending Rate") for name, _axis in curves):
         said.append(f"the prime lending rate from {PRIME_WORKED_OUT_FROM:%Y-%m-%d} worked out as the policy rate plus {PRIME_ABOVE_POLICY:.2f} points")
@@ -561,6 +574,10 @@ def _said_worked_out(curves: Iterable[tuple[str, str]], config: PlotConfig, nati
             said.append("the listed companies' value after its last figure worked out from each nation's share prices, the OECD's")
     if any(_REAL_SHARES.search(name) for name, _axis in curves):
         said.append("the share prices adjusted for inflation worked out from the indexes published and consumer prices")
+    if _holds_a_company(curves, amounts_in):
+        said.append("a company's market value worked out: a share's price at the quarter's end, from money managers' reports, times the shares outstanding, from its own")
+    if any(_ESTIMATED.search(name) for name, _axis in curves):
+        said.append("before its listing an estimate, from what some of its shares were sold or valued at")
     return "; ".join(said)
 
 
@@ -587,7 +604,7 @@ def chart_data(figure: Figure, config: PlotConfig, nation_key: str) -> ChartData
     title = title_of(figure)
     subtitle_text = getattr(figure, _SUBTITLE_ATTR, None)
     subtitle = "; ".join(part for part in (subtitle_text.get_text() if subtitle_text is not None else "", _acknowledged(curves, config, nation_key, marked_amounts_currency(figure)),
-                                          _said_worked_out(curves, config, nation_key)) if part)
+                                          _said_worked_out(curves, config, nation_key, marked_amounts_currency(figure))) if part)
     rows = tuple(
         tuple(None if np.isnan(column[row]) else float(column[row]) for column in columns) for row in range(len(days))
     )

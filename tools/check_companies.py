@@ -26,9 +26,9 @@ import pandas as pd
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from ratesplot import commodities, companies, companies_sources as sources, compare, fx, options, plotting, real_fx, redraw  # noqa: E402
+from ratesplot import commodities, companies, companies_sources as sources, compare, export, fx, options, plotting, real_fx, redraw  # noqa: E402
 from ratesplot.cli import sort_tokens  # noqa: E402
-from ratesplot.config import COMMODITY_CODES, COMPANIES, COMPANY_CODES, COMPANY_COLOURS, COMPANY_NAMES, EQUITIES, FX_COLOURS, NATIONS, PlotConfig  # noqa: E402
+from ratesplot.config import COMMODITY_CODES, COMPANIES, COMPANY_CODES, COMPANY_COLOURS, COMPANY_NAMES, EQUITIES, FX_COLOURS, NATIONS, MasterConversion, PlotConfig, company_price  # noqa: E402
 
 RESULTS: list[bool] = []
 DAY = pd.Timestamp
@@ -321,7 +321,8 @@ def check_lines() -> None:
     both, said = curves("--compan:tsla -s:1990")
     check("two with estimates: the second dashed, dotted at its figures, to the listed line's first", len(both) == 2 and both[1].estimated and both[1].label == "Tesla market value in USD, before listing, estimated"
           and both[1].style["linestyle"] != "-" and both[1].style["marker"] == "o" and both[1].values.index[-1] == both[0].values.index[0] and "drawstyle" not in both[1].style, [curve.label for curve in both])
-    check("the log says that it is an estimate and what it rests on", "Tesla before its listing is an estimate" in said and "3 rounds of funding" in said, said)
+    check("the log says how the values are worked out, and to when", "Market values worked out: a share's price at each quarter's end" in said and f"to {apple.index[-1]:%Y-%m-%d}." in said, said)
+    check("... that the dashed line is an estimate and what it rests on", "Tesla before its listing is an estimate" in said and "3 rounds of funding" in said, said)
     late, said = curves("--compan:tsla -s:2015")
     check("a window after the listing: nothing said of estimates", "estimate" not in said, said)
     alone, _said = curves("--compan:tsla -s:1990", listed_alone=True)
@@ -333,11 +334,21 @@ def check_lines() -> None:
           and several[0].axis_label == "Market Value in Each Currency (Log Scale)", [curve.label for curve in several])
     golden, _said = curves("--na:us --comm:gold --treat --compan:aapl -s:1990")
     check("in gold with the commodities' box", [curve.label for curve in golden] == ["Apple market value in USD", "Apple market value in oz Gold"] and abs(golden[1].values.iloc[-1] / apple.iloc[-1] - 0.001) < 1e-9, [curve.label for curve in golden])
+    check("... on an axis of its own beside the dollars', the gold one's", [curve.axis_group for curve in golden] == ["companies", "companies_goods"] and golden[1].axis_label == "Market Value in Troy Ounces of Gold (Log Scale)" and golden[0].axis_label == "Market Value in USD (Log Scale)",
+          [curve.axis_label for curve in golden])
     paired, _said = curves("--compan:nvda,aapl --treat-c -s:2020")
     nvidia = companies.market_value("NVDA")
     ratio = next(curve for curve in paired if curve.label == "Apple market value in Nvidia")
     check("in another company with the companies' box: at the quarters both have, one over the other", abs(ratio.values.iloc[-1] - apple.iloc[-1] / nvidia.iloc[-1]) < 1e-9 and ratio.values.index[-1] == apple.index[-1]
-          and ratio.values.index[1:].is_quarter_end.all(), ratio.values.tail(2).tolist())
+          and ratio.values.index[1:].is_quarter_end.all() and (ratio.axis_group, ratio.axis_label) == ("companies_firms", "Market Value in Each Company (Log Scale)"), ratio.values.tail(2).tolist())
+    with no_rates_asked():
+        ounces, _said = silently(lambda: plotting._fx_curves("xau", replace(config("--na:us --comm:gold --compan:nvda,aapl --treat-c -s:2020"), end=DAY("2026-12-29")).for_nation("xau"), {}))
+    check("on gold's chart the companies too, on one axis of theirs", {curve.label: (curve.axis_group, curve.axis_label) for curve in ounces} == {
+        "USD per oz Gold": ("fx", "USD per Troy Ounce of Gold (Log Scale)"), "Nvidia per oz Gold": ("fx_firms", "Units of Each Company per Troy Ounce of Gold (Log Scale)"),
+        "Apple per oz Gold": ("fx_firms", "Units of Each Company per Troy Ounce of Gold (Log Scale)")}, {curve.label: curve.axis_label for curve in ounces})
+    worth = [company_price(rate) for rate in (1 / 5.504e12, 1 / 8.243e9, 1 / 3.434e8)]
+    check("a company the master: what one is worth, not the part of it a dollar buys", worth == ["5.504T", "8.243B", "343.4M"]
+          and MasterConversion("NVDA", "USD", 1 / 5.504e12, DAY("2026-09-30"), "x").rate_text == "at 5.504T USD each, 2026-09-30", worth)
     (real,), said = curves("--compan:aapl --fx:real -s:1990")
     check("adjusted for inflation: at the newest month's prices, said in the label, the axis and the log", abs(real.values.iloc[0] / apple.iloc[0] - 2) < 1e-9 and real.values.iloc[-1] == apple.iloc[-1] and real.label == "Apple market value in USD at 2026-11 prices"
           and real.axis_label == "Inf. Adj. Market Value in USD at 2026-11 Prices (Log Scale)" and "at 2026-11 prices" in said, (real.label, real.axis_label))
@@ -385,6 +396,14 @@ def check_rules() -> None:
     basis = {line: redraw.basis(config(line), "nvda") for line in ("--na:ca,us --compan:nvda", "--na:ca,us --compan:nvda --com:debt", "--na:ca,us --compan:nvda --us:top:20t", "--na:ca,us --compan:nvda --nvda:top:9t", "--na:ca,us,jp --compan:nvda")}
     same, compared, elsewhere, limited, more = basis.values()
     check("drawn again for its own limit and another currency, not for the comparison's or another nation's choice", same == compared == elsewhere and limited != same and more != same)
+    names = {
+        "Nvidia market value in CAD": (True, False), "Tesla market value in USD, before listing, estimated": (True, True), "CAD per Nvidia": (True, False), "Nvidia per USD": (True, False),
+        "Canadian shares in Nvidia": (True, False), "Aggregate CDN Public Debt": (False, False), "CAD per USD": (False, False), "Canadian shares in CAD": (False, False), "CAD per oz Gold": (False, False),
+    }
+    line = config("--na:ca,us --compan:nvda,tsla")
+    told = {name: (export.SEC_NAMED in export._acknowledged([(name, "fx:")], line, "nvda"), "market value worked out" in (words := export._said_worked_out([(name, "fx:")], line, "nvda")), "an estimate" in words) for name in names}
+    check("a saved file names the SEC's reports, says a value is worked out, and an estimate one, wherever a company's value is in a curve", told == {name: (held, held, guessed) for name, (held, guessed) in names.items()}, told)
+    check("... and where the amounts are in one, a company the master", "worked out" in export._said_worked_out([("Aggregate CDN Public Debt", export.MACRO_AXIS)], line, "cdn", "NVDA") and not export._said_worked_out([("Aggregate CDN Public Debt", export.MACRO_AXIS)], line, "cdn", "USD"))
     index = EQUITIES[0]
     check("a share index is still no currency", index.currency not in COMPANY_CODES and not index.asset)
 
