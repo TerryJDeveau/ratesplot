@@ -2329,7 +2329,7 @@ def _named_by_the_listed(curve: ExtraCurve, drawn: Sequence[ExtraCurve]) -> bool
     return curve.estimated and any(COMPANY_BEFORE_LABEL.format(label=other.label) == curve.label for other in drawn)
 
 
-def company_curves(wanted: Sequence[tuple[Nation, str]], config: PlotConfig, *, adjusted: bool, by_company: bool) -> list[tuple[Nation, ExtraCurve]]:
+def company_curves(wanted: Sequence[tuple[Nation, str]], config: PlotConfig, *, adjusted: bool, by_company: bool, listed_alone: bool = False) -> list[tuple[Nation, ExtraCurve]]:
     """The curves of companies' market values (batch 57, 14.0), each company (``config.COMPANIES``) in a currency, on one axis: from its listing, or 1999, at each quarter's end; before it, where there are estimates, those, dashed, to the value at the listing.
 
     Each figure is turned into the currency at its own day's rate (``fx.units_per_unit``). Joined by straight lines
@@ -2337,6 +2337,7 @@ def company_curves(wanted: Sequence[tuple[Nation, str]], config: PlotConfig, *, 
     the read-out gives the figures worked out and no other. A line ends at its last figure: nothing carries it on to
     today (``companies``). One figure alone, Anthropic's until its first quarter's end is filed, is a dot. ``adjusted``: each at the
     consumer prices of the last month published by the End, of its currency (``real_fx.at_newest_prices``).
+    ``listed_alone``: without the estimates, for the TTM changes and the shares of a total, in which they have no place.
     ``by_company``: each in its company's colour (the comparison, or a chart's one line), else its currency's. The log
     says what the estimates in the window rest on.
     """
@@ -2346,7 +2347,7 @@ def company_curves(wanted: Sequence[tuple[Nation, str]], config: PlotConfig, *, 
     for company, currency in wanted:
         try:
             listed = units_per_unit(currency, company.currency, until=config.end)
-            before = companies.estimated_value(company.currency, config.end)
+            before = pd.Series(dtype=float) if listed_alone else companies.estimated_value(company.currency, config.end)
         except ValueError as failure:  # its file gone: the others are drawn
             print(f"  Warning: {failure}; not drawn.")
             continue
@@ -2420,10 +2421,9 @@ def prepare_company(config: PlotConfig, *, key: str) -> tuple[pd.DataFrame, pd.D
     print(f"--- {company.name}")
     _code, currencies = config.fx_reference(key)
     with chart_ending(config.end):
-        curves = company_curves([(company, currency) for currency in currencies], config, adjusted=config.fx_adjusted, by_company=False)
+        curves = company_curves([(company, currency) for currency in currencies], config, adjusted=config.fx_adjusted, by_company=False, listed_alone=config.ttm)
     macro = pd.DataFrame({DATE_COLUMN: pd.DatetimeIndex([])})
-    # The TTM changes are of listed figures alone: an estimate's distance from another says nothing of a year's.
-    macro.attrs[EXTRA_CURVES_ATTR] = tuple(curve for _company, curve in curves if not (curve.estimated and config.ttm))
+    macro.attrs[EXTRA_CURVES_ATTR] = tuple(curve for _company, curve in curves)
     return pd.DataFrame(), macro, []
 
 

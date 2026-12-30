@@ -1325,11 +1325,13 @@ def _draw_companies(ax: Axes, config: PlotConfig, own: PlotConfig, *, listed_alo
         print("  Note: the market values compared draw nothing: no company is ticked.")
     ticked = [company for company in ticked if company.currency != one]
     with chart_ending(own.end):
-        curves = company_curves([(company, one) for company in ticked], own, adjusted=config.compare_measure == REAL_COMPANIES_MEASURE, by_company=True)
+        curves = company_curves([(company, one) for company in ticked], own, adjusted=config.compare_measure == REAL_COMPANIES_MEASURE, by_company=True, listed_alone=listed_alone)
     drawn: dict[str, _Drawn] = {}
     axis: ExtraAxis | None = None
     for company, extra in curves:
-        if extra.estimated and listed_alone:
+        figures = extra.values.index
+        if listed_alone and len(figures) and figures[-1] < figures[0] + (pd.DateOffset(years=1) if config.ttm else pd.Timedelta(days=1)):
+            print(f"  Note: {company.name} was listed on {figures[0]:%Y-%m-%d} and has too few figures since; it is left off the comparison.")
             continue
         in_range, _projected = extra_points(extra, own)
         before = _artists(ax)
