@@ -6,6 +6,12 @@ The chart's width and height in pixels, from 800 to 8192 each way; 2048 by 1536 
 
 The text and the lines are scaled with the size: every font by the smaller of width ÷ 2048 and height ÷ 1536, never below half its size, with the spacing tied to the text (the legend's margins, the gaps around the titles); the lines never thinner than on the default chart. On a narrow screen (under 700 pixels wide) the page draws 800 by 800 unless a size is typed, and its text is never below 80 % of its size: at half size, with the chart shown as a phone shows it, the legend and the ticks could not be read.
 
+## How large everything in the window is shown
+
+This is the window's alone, and changes no chart's size in pixels. With the pointer anywhere but over a chart's axes, Ctrl and the wheel make everything in the window larger or smaller about the pointer, the window's frame with it: a tenth for each notch, from a window of 640 by 480 pixels to four times the usual size. Ctrl and 0 go back to the usual size. The chart grows with the rest: with "Fit to window" it fills its tab as before, and at "Actual size" it is shown at so many times its own pixels. How large is remembered with the window's size and place, whatever "Remember my" says. On the page the browser's own zoom does it.
+
+A right or middle drag begun there moves the window, as its title bar does, which may be off the screen.
+
 ## The title and the subtitle
 
 The title is made from what the chart draws, its phrases joined by commas and a last "&": "Canadian Benchmark Yields, Aggregate Public Debt, TTM GDP & Interest Outlays". The nation is named once, near the beginning: by its adjective (Canadian, German; US and UK), or by its short form (CDN, DEU) only where that lets a long title be drawn in larger type. A title that doesn't name the nation in its first phrase begins with its name ("Canada: Policy Rate"); a title too wide for the chart is drawn smaller until it fits.

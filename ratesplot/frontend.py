@@ -45,7 +45,7 @@ import re
 import sys
 import time
 from collections.abc import Collection, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any, NamedTuple
 
@@ -62,6 +62,7 @@ from .config import (
     COMPONENT_SYNONYMS,
     DEFAULT_AUTO_REFRESH_MINUTES,
     EARLIEST_DATE,
+    LIMIT_FIELDS,
     MAX_CANVAS_PX,
     MIN_CANVAS_PX,
     MIN_WINDOW_DAYS,
@@ -2133,6 +2134,48 @@ def field_hints(drawn: PlotConfig | None, geometries: Mapping[str, ChartGeometry
         texts = axis_updates(geometry, drawn.for_nation(nation.key), top, bottom)
         hints.update({nation_choice(nation, by_name(name)): text for name, text in texts.items()})
     return hints
+
+
+def in_axes(geometry: ChartGeometry, x: float, y: float) -> bool:
+    """True when image point (x, y) is over the axes: there Ctrl and the wheel, and a right or middle drag, are the chart's, and anywhere else the window's (batch 59)."""
+    left, top, right, bottom = geometry.box
+    return left <= x <= right and top <= y <= bottom
+
+
+def limits_at(geometry: ChartGeometry, updates: Mapping[str, str], top_y: float, bottom_y: float) -> ChartGeometry:
+    """``geometry`` with its y axes pinned to image rows ``top_y``..``bottom_y``, those of them that ``updates`` (``axis_updates``' texts) pin."""
+    pinned = {}
+    for side, name in (("left", "max"), ("right", "top")):
+        if name in updates:
+            pinned[f"{side}_ylim"] = (geometry.value_at(bottom_y, side), geometry.value_at(top_y, side))
+    return replace(geometry, **pinned)
+
+
+def awaited(geometry: ChartGeometry, start: pd.Timestamp | None, end: pd.Timestamp) -> ChartGeometry:
+    """``geometry``, the chart's in sight, as it will be once the chart asked for since is drawn, from ``start`` (None: found by the drawing, so as now) to ``end``.
+
+    A pan or a turn of the wheel made meanwhile then adds to the one before it,
+    where it had taken its place (batch 59.1). The dates' ends keep their
+    places in the picture, since the pads beside them are a share of it.
+    """
+    first, last = geometry.window
+    window = (first if start is None else float(mdates.date2num(start)), float(mdates.date2num(end)))
+    if window == geometry.window or not window[0] < window[1] or not first < last:
+        return geometry
+    a_day = (window[1] - window[0]) / (last - first)  # in days of the picture's own axis
+    low, high = geometry.xlim
+    return replace(geometry, window=window, xlim=(window[0] - (first - low) * a_day, window[1] + (high - last) * a_day))
+
+
+def same_measures(drawn: PlotConfig, asked: PlotConfig) -> bool:
+    """Whether the nation's chart ``asked`` for differs from the one ``drawn`` in its dates and its axes' limits at the most, so that a limit read off the one is one of the other's."""
+    view = {name: getattr(drawn, name) for name in ("start", "end", "end_blank", "nation_settings", *LIMIT_FIELDS)}
+    return replace(asked, **view).same_chart(drawn)
+
+
+def dates_alone(updates: Mapping[str, str]) -> dict[str, str]:
+    """Of a zoom's or a pan's texts the dates': what a gesture over a chart sets while one of other measures is awaited, a limit being the chart's own."""
+    return {name: text for name, text in updates.items() if name in ("start", "end")}
 
 
 def zoom_updates(
