@@ -1,0 +1,119 @@
+# What companies were worth before their shares were listed: estimates, every share at the price some were sold or valued at (ratesplot.companies).
+# Gathered by hand once from the filings named (2026-12-29); a listed company's past doesn't change. price: U.S. dollars, a share as counted at the listing; shares: every one, preferred counted as converted.
+# A count of shares not published on the day is the nearest published one, with the sales since whose day and number are published. SpaceX's before
+# 2022-12-31 is an estimate: walked back by the shares sold since (published) and 45 million a year given to employees, the mean of the three years
+# published (47, 23 and 64 million); its likely error 1 % in 2021, 6 % in 2015.
+# A day the filing doesn't give is the middle of the month or the quarter it names. An offering: its price times the shares after it, for a company whose
+# listed line begins later (Amazon)
+company,date,usd,price,shares,kind,source
+NVDA,1995-07-15,128300000,6.6667,19240000,round,https://www.sec.gov/Archives/edgar/data/1045810/0001012870-98-000618.txt
+NVDA,1997-08-31,123400000,5.26,23468000,round,https://www.sec.gov/Archives/edgar/data/1045810/0001012870-98-000618.txt
+GOOG,2001-07-13,486800000,2.3425,207820000,round,https://www.sec.gov/Archives/edgar/data/1288776/000119312504142742/ds1a.htm
+GOOG,2003-02-14,2825000000,13.09,215780000,company stated,https://www.sec.gov/Archives/edgar/data/1288776/000119312504143377/d424b4.htm
+GOOG,2003-05-15,7334000000,33.99,215780000,company stated,https://www.sec.gov/Archives/edgar/data/1288776/000119312504143377/d424b4.htm
+GOOG,2003-08-15,12170000000,52.33,232530000,company stated,https://www.sec.gov/Archives/edgar/data/1288776/000119312504143377/d424b4.htm
+GOOG,2003-11-15,17450000000,75.05,232530000,company stated,https://www.sec.gov/Archives/edgar/data/1288776/000119312504143377/d424b4.htm
+GOOG,2004-02-14,20490000000,88.13,232530000,company stated,https://www.sec.gov/Archives/edgar/data/1288776/000119312504143377/d424b4.htm
+GOOG,2004-05-15,23690000000,97.03,244110000,company stated,https://www.sec.gov/Archives/edgar/data/1288776/000119312504143377/d424b4.htm
+AMZN,1995-12-06,4851000,0.3333,14555000,round,https://www.sec.gov/Archives/edgar/data/1018724/0000891020-97-000847.txt
+AMZN,1996-06-21,44050000,2.3417,18812000,round,https://www.sec.gov/Archives/edgar/data/1018724/0000891020-97-000847.txt
+AMZN,1997-05-15,429500000,18,23859000,offering,https://www.sec.gov/Archives/edgar/data/1018724/0000891020-97-000868.txt
+META,2009-05-26,7050000000,4.5416,1552200000,round,https://www.sec.gov/Archives/edgar/data/1326801/000119312512235588/d287954ds1a.htm
+META,2010-12-27,35760000000,20.85,1715200000,round,https://www.sec.gov/Archives/edgar/data/1326801/000119312512235588/d287954ds1a.htm
+META,2010-12-31,35760000000,20.85,1715200000,company stated,https://www.sec.gov/Archives/edgar/data/1326801/000119312512240111/d287954d424b4.htm
+META,2011-01-21,36760000000,20.85,1763100000,round,https://www.sec.gov/Archives/edgar/data/1326801/000119312512235588/d287954ds1a.htm
+META,2011-03-01,44080000000,25,1763100000,tender,https://www.sec.gov/Archives/edgar/data/1326801/000119312512240111/d287954d424b4.htm
+META,2011-03-31,45030000000,25.54,1763100000,company stated,https://www.sec.gov/Archives/edgar/data/1326801/000119312512240111/d287954d424b4.htm
+META,2011-06-30,53020000000,30.07,1763100000,company stated,https://www.sec.gov/Archives/edgar/data/1326801/000119312512240111/d287954d424b4.htm
+META,2011-09-30,56390000000,30.07,1875200000,company stated,https://www.sec.gov/Archives/edgar/data/1326801/000119312512240111/d287954d424b4.htm
+META,2011-12-31,55750000000,29.73,1875200000,company stated,https://www.sec.gov/Archives/edgar/data/1326801/000119312512240111/d287954d424b4.htm
+META,2012-01-31,57920000000,30.89,1875200000,company stated,https://www.sec.gov/Archives/edgar/data/1326801/000119312512240111/d287954d424b4.htm
+META,2012-03-31,60740000000,32,1898100000,fund marks,https://www.sec.gov/Archives/edgar/data/1509470/000114420412026438/v312103_10q.htm
+AVGO,2005-12-01,1051000000,5,210230000,round,https://www.sec.gov/Archives/edgar/data/1441634/000119312509166258/d424b4.htm
+AVGO,2008-07-01,2280000000,10.68,213520000,company stated,https://www.sec.gov/Archives/edgar/data/1441634/000119312509166258/d424b4.htm
+AVGO,2008-08-28,2280000000,10.68,213520000,company stated,https://www.sec.gov/Archives/edgar/data/1441634/000119312509166258/d424b4.htm
+AVGO,2008-12-03,1734000000,8.12,213520000,company stated,https://www.sec.gov/Archives/edgar/data/1441634/000119312509166258/d424b4.htm
+AVGO,2009-03-03,1446000000,6.76,213940000,company stated,https://www.sec.gov/Archives/edgar/data/1441634/000119312509166258/d424b4.htm
+TSLA,2007-05-15,237200000,7.3209,32400000,round,https://www.sec.gov/Archives/edgar/data/1318605/000119312510149105/d424b4.htm
+TSLA,2009-05-15,512300000,7.5372,67976000,round,https://www.sec.gov/Archives/edgar/data/1318605/000119312510149105/d424b4.htm
+TSLA,2009-08-15,688200000,8.9076,77262000,round,https://www.sec.gov/Archives/edgar/data/1318605/000119312510149105/d424b4.htm
+SPCX,2015-01-20,10670000000,1.5492,6887000000,round,https://www.sec.gov/Archives/edgar/data/1181412/000118141215000001/primary_doc.xml
+SPCX,2015-03-31,10680000000,1.5492,6895000000,fund marks,https://www.sec.gov/Archives/edgar/data/24238/000031570015000076/Main.htm
+SPCX,2015-06-30,10700000000,1.5492,6906000000,fund marks,https://www.sec.gov/Archives/edgar/data/24238/000072257415000288/main.htm
+SPCX,2015-09-30,12310000000,1.78,6918000000,fund marks,https://www.sec.gov/Archives/edgar/data/24238/000137949115001530/filing706.htm
+SPCX,2015-12-31,12330000000,1.78,6929000000,fund marks,https://www.sec.gov/Archives/edgar/data/24238/000002423816000025/Main.htm
+SPCX,2016-03-31,13380000000,1.9284,6940000000,fund marks,https://www.sec.gov/Archives/edgar/data/24238/000137949116004311/filing706.htm
+SPCX,2016-06-30,13410000000,1.9284,6952000000,fund marks,https://www.sec.gov/Archives/edgar/data/24238/000137949116005364/filing706.htm
+SPCX,2016-09-30,13430000000,1.9284,6963000000,fund marks,https://www.sec.gov/Archives/edgar/data/24238/000137949116007548/filing706.htm
+SPCX,2016-12-31,15210000000,2.181,6974000000,fund marks,https://www.sec.gov/Archives/edgar/data/24238/000137949117000981/filing706.htm
+SPCX,2017-03-31,14670000000,2.1,6985000000,fund marks,https://www.sec.gov/Archives/edgar/data/24238/000137949117003201/filing706.htm
+SPCX,2017-06-30,14690000000,2.1,6996000000,fund marks,https://www.sec.gov/Archives/edgar/data/24238/000137949117005591/filing706.htm
+SPCX,2017-07-26,19350000000,2.7,7166000000,round,https://www.sec.gov/Archives/edgar/data/1181412/000118141217000001/primary_doc.xml
+SPCX,2017-09-30,20070000000,2.798,7174000000,fund marks,https://www.sec.gov/Archives/edgar/data/24238/000137949117007752/filing706.htm
+SPCX,2017-12-31,19590000000,2.726,7186000000,fund marks,https://www.sec.gov/Archives/edgar/data/24238/000137949118000849/filing706.htm
+SPCX,2018-03-31,23890000000,3.3193,7197000000,fund marks,https://www.sec.gov/Archives/edgar/data/24238/000137949118002500/filing706.htm
+SPCX,2018-04-05,24830000000,3.38,7345000000,round,https://www.sec.gov/Archives/edgar/data/1181412/000118141218000001/primary_doc.xml
+SPCX,2018-06-30,24440000000,3.3223,7356000000,fund marks,https://www.sec.gov/Archives/edgar/data/24238/000137949118004082/filing706.htm
+SPCX,2018-09-30,26390000000,3.5825,7367000000,fund marks,https://www.sec.gov/Archives/edgar/data/24238/000137949118006129/filing706.htm
+SPCX,2018-12-21,27940000000,3.72,7512000000,round,https://www.sec.gov/Archives/edgar/data/1181412/000118141219000001/primary_doc.xml
+SPCX,2018-12-31,27910000000,3.7152,7513000000,fund marks,https://www.sec.gov/Archives/edgar/data/24238/000137949119000865/filing706.htm
+SPCX,2019-01-31,27960000000,3.72,7517000000,fund marks,https://www.sec.gov/Archives/edgar/data/754510/000137949119001353/filing989.htm
+SPCX,2019-02-28,27970000000,3.72,7520000000,fund marks,https://www.sec.gov/Archives/edgar/data/707823/000137949119002113/filing936.htm
+SPCX,2019-04-08,31240000000,4.08,7658000000,round,https://www.sec.gov/Archives/edgar/data/1181412/000118141219000002/primary_doc.xml
+SPCX,2019-06-24,33130000000,4.28,7741000000,round,https://www.sec.gov/Archives/edgar/data/1181412/000118141219000005/primary_doc.xml
+SPCX,2019-06-30,33280000000,4.2992,7741000000,fund marks,https://www.sec.gov/Archives/edgar/data/24238/000137949119003885/filing706.htm
+SPCX,2019-09-30,33120000000,4.2719,7753000000,fund marks,https://www.sec.gov/Archives/edgar/data/24238/000175272419179064/primary_doc.xml
+SPCX,2019-12-31,32320000000,4.1632,7764000000,fund marks,https://www.sec.gov/Archives/edgar/data/24238/000175272420034290/primary_doc.xml
+SPCX,2020-02-28,34790000000,4.4,7906000000,round,https://www.sec.gov/Archives/edgar/data/1181412/000118141220000001/primary_doc.xml
+SPCX,2020-03-31,33870000000,4.2825,7910000000,fund marks,https://www.sec.gov/Archives/edgar/data/24238/000175272420103123/primary_doc.xml
+SPCX,2020-06-30,35570000000,4.49,7921000000,fund marks,https://www.sec.gov/Archives/edgar/data/24238/000175272420161916/primary_doc.xml
+SPCX,2020-08-04,45340000000,5.4,8396000000,round,https://www.sec.gov/Archives/edgar/data/1181412/000118141220000003/primary_doc.xml
+SPCX,2020-09-30,42980000000,5.1153,8403000000,fund marks,https://www.sec.gov/Archives/edgar/data/24238/000175272420240857/primary_doc.xml
+SPCX,2020-12-31,45750000000,5.4372,8414000000,fund marks,https://www.sec.gov/Archives/edgar/data/24238/000175272421030971/primary_doc.xml
+SPCX,2021-02-16,71890000000,8.3998,8558000000,round,https://www.sec.gov/Archives/edgar/data/1181412/000118141221000001/primary_doc.xml
+SPCX,2021-03-31,71940000000,8.3998,8564000000,fund marks,https://www.sec.gov/Archives/edgar/data/24238/000175272421107285/primary_doc.xml
+SPCX,2021-06-30,70170000000,8.1826,8575000000,fund marks,https://www.sec.gov/Archives/edgar/data/24238/000175272421181146/primary_doc.xml
+SPCX,2021-09-30,71710000000,8.3515,8586000000,fund marks,https://www.sec.gov/Archives/edgar/data/24238/000175272421248611/primary_doc.xml
+SPCX,2021-12-14,97130000000,11.2,8672000000,round,https://www.sec.gov/Archives/edgar/data/1181412/000118141221000004/primary_doc.xml
+SPCX,2021-12-31,96760000000,11.155,8674000000,fund marks,https://www.sec.gov/Archives/edgar/data/24238/000175272422044103/primary_doc.xml
+SPCX,2022-03-31,98500000000,11.341,8685000000,fund marks,https://www.sec.gov/Archives/edgar/data/24238/000175272422120072/primary_doc.xml
+SPCX,2022-05-27,123400000000,14,8815000000,round,https://www.sec.gov/Archives/edgar/data/1181412/000118141222000001/primary_doc.xml
+SPCX,2022-06-30,123500000000,14,8819000000,fund marks,https://www.sec.gov/Archives/edgar/data/24238/000175272422196158/primary_doc.xml
+SPCX,2022-09-30,123900000000,14,8849000000,fund marks,https://www.sec.gov/Archives/edgar/data/24238/000175272422264854/primary_doc.xml
+SPCX,2022-12-31,135200000000,15.26,8860000000,fund marks,https://www.sec.gov/Archives/edgar/data/24238/000175272423034757/primary_doc.xml
+SPCX,2023-03-31,136400000000,15.4,8860000000,fund marks,https://www.sec.gov/Archives/edgar/data/24238/000175272423115278/primary_doc.xml
+SPCX,2023-06-30,143300000000,16.17,8860000000,fund marks,https://www.sec.gov/Archives/edgar/data/24238/000175272423189066/primary_doc.xml
+SPCX,2023-09-30,143500000000,16.2,8860000000,fund marks,https://www.sec.gov/Archives/edgar/data/24238/000175272423265982/primary_doc.xml
+SPCX,2023-12-31,160400000000,18.003,8907000000,fund marks,https://www.sec.gov/Archives/edgar/data/24238/000175272424037051/primary_doc.xml
+SPCX,2024-03-31,172800000000,19.4,8907000000,fund marks,https://www.sec.gov/Archives/edgar/data/24238/000175272424116389/primary_doc.xml
+SPCX,2024-06-30,199500000000,22.4,8907000000,fund marks,https://www.sec.gov/Archives/edgar/data/24238/000175272424194406/primary_doc.xml
+SPCX,2024-09-30,199500000000,22.4,8907000000,fund marks,https://www.sec.gov/Archives/edgar/data/24238/000175272424266641/primary_doc.xml
+SPCX,2024-12-31,330400000000,37,8930000000,fund marks,https://www.sec.gov/Archives/edgar/data/24238/000175272425037249/primary_doc.xml
+SPCX,2025-03-31,330400000000,37,8930000000,fund marks,https://www.sec.gov/Archives/edgar/data/24238/000175272425121849/primary_doc.xml
+SPCX,2025-06-30,330400000000,37,8930000000,fund marks,https://www.sec.gov/Archives/edgar/data/24238/000175272425198411/primary_doc.xml
+SPCX,2025-09-07,378600000000,42.4,8930000000,company stated,https://www.sec.gov/Archives/edgar/data/1181412/000162828026042639/spaceexplorationtechnologi.htm
+SPCX,2025-09-30,378600000000,42.4,8930000000,fund marks,https://www.sec.gov/Archives/edgar/data/24238/000003540225002095/primary_doc.xml
+SPCX,2025-12-31,757300000000,84.2,8994000000,fund marks,https://www.sec.gov/Archives/edgar/data/24238/000003540226001136/primary_doc.xml
+SPCX,2026-02-02,1285000000000,105.318,12199000000,company stated,https://www.sec.gov/Archives/edgar/data/1181412/000162828026042639/spaceexplorationtechnologi.htm
+SPCX,2026-03-31,1319000000000,105.318,12520000000,fund marks,https://www.sec.gov/Archives/edgar/data/1303459/000003540226003443/primary_doc.xml
+SPCX,2026-04-30,1319000000000,105.318,12520000000,fund marks,https://www.sec.gov/Archives/edgar/data/275309/000003540226004028/primary_doc.xml
+SPCX,2026-05-31,1320000000000,105.32,12535000000,fund marks,https://www.sec.gov/Archives/edgar/data/320351/000003540226004745/primary_doc.xml
+ANT,2021-05-28,569800000,0.257,2217000000,round,https://www.sec.gov/Archives/edgar/data/2130357/000162828026074944/anthropicpbc-424b4.htm
+ANT,2022-04-29,3479000000,1.1226,3098900000,round,https://www.sec.gov/Archives/edgar/data/2130357/000162828026074944/anthropicpbc-424b4.htm
+ANT,2023-05-23,3925000000,1.1226,3496500000,round,https://www.sec.gov/Archives/edgar/data/2130357/000162828026074944/anthropicpbc-424b4.htm
+ANT,2024-05-31,11870000000,3.0004,3956300000,round,https://www.sec.gov/Archives/edgar/data/2130357/000162828026074944/anthropicpbc-424b4.htm
+ANT,2024-06-30,11870000000,3,3956300000,fund marks,https://www.sec.gov/Archives/edgar/data/720318/000175272424194634/primary_doc.xml
+ANT,2024-09-30,12760000000,3.225,3956300000,fund marks,https://www.sec.gov/Archives/edgar/data/720318/000175272424266921/primary_doc.xml
+ANT,2024-12-31,14910000000,3.744,3981200000,fund marks,https://www.sec.gov/Archives/edgar/data/720318/000175272425037451/primary_doc.xml
+ANT,2025-03-03,34300000000,5.6086,6115200000,round,https://www.sec.gov/Archives/edgar/data/2130357/000162828026074944/anthropicpbc-424b4.htm
+ANT,2025-03-31,34300000000,5.6088,6115200000,fund marks,https://www.sec.gov/Archives/edgar/data/24238/000175272425121849/primary_doc.xml
+ANT,2025-06-30,38140000000,6.1808,6170900000,fund marks,https://www.sec.gov/Archives/edgar/data/24238/000175272425198411/primary_doc.xml
+ANT,2025-09-02,102900000000,14.097,7300500000,round,https://www.sec.gov/Archives/edgar/data/2130357/000162828026074944/anthropicpbc-424b4.htm
+ANT,2025-09-30,103100000000,14.097,7311100000,fund marks,https://www.sec.gov/Archives/edgar/data/1303459/000003540225002257/primary_doc.xml
+ANT,2025-12-31,190900000000,25.91,7367000000,company stated,https://www.sec.gov/Archives/edgar/data/2130357/000162828026067315/filename1.htm
+ANT,2026-02-12,228100000000,25.914,8804000000,round,https://www.sec.gov/Archives/edgar/data/2130357/000162828026074944/anthropicpbc-424b4.htm
+ANT,2026-03-31,240400000000,27.31,8804000000,company stated,https://www.sec.gov/Archives/edgar/data/2130357/000162828026067315/filename1.htm
+ANT,2026-04-30,243200000000,25.914,9383300000,tender,https://www.sec.gov/Archives/edgar/data/2130357/000162828026074944/anthropicpbc-424b4.htm
+ANT,2026-05-28,633100000000,58.901,10749000000,round,https://www.sec.gov/Archives/edgar/data/2130357/000162828026074944/anthropicpbc-424b4.htm
+ANT,2026-06-30,635600000000,59.13,10749000000,company stated,https://www.sec.gov/Archives/edgar/data/2130357/000162828026067315/filename1.htm
+ANT,2026-09-30,763600000000,70.96,10761000000,company stated,https://www.sec.gov/Archives/edgar/data/2130357/000162828026067315/filename1.htm

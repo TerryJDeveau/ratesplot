@@ -95,6 +95,7 @@ from .options import (
     Option,
     adjusted_index_drawn,
     as_currency_idle_reason,
+    companies_as_currency_idle_reason,
     auto_refresh_idle,
     base_items_idle_reasons,
     base_total_idle_reasons,
@@ -176,6 +177,8 @@ CONTROL_BLOCKS: tuple[tuple[str, str | None, tuple[str, ...]], ...] = (
     ("commodities", group_title("commodities"), ()),
     # The nations' share-price indexes (batch 57), a third block beside the two.
     ("equities", group_title("equities"), ()),
+    # The largest companies (14.0), a fourth, with a box as the commodities' "Also treat as currency".
+    ("companies", group_title("companies"), ()),
     ("compare", group_title("compare"), ()),
     # The base nation (batch 26.3): its box and the nations' under it, after the measure, untitled: the box names it.
     ("base", None, ()),
@@ -243,7 +246,7 @@ APART = {option.apart_in: option for option in OPTIONS if option.apart_in is not
 # list under both (9.51; from 9.46 to 9.50 the page put the box beside the whole cell, after the list's last box).
 ON_ITS_LINE = {"base-total": "base"}
 # A box that begins a row of its block, whatever room the row before has left (56.1: under the commodities' boxes, however many).
-ON_A_ROW_OF_ITS_OWN = frozenset({"treat-as-currency"})
+ON_A_ROW_OF_ITS_OWN = frozenset({"treat-as-currency", "treat-companies-as-currency"})
 # The least the charts keep beside the controls, in pixels: in the window beside its column (Terry, 2026-10-08: its
 # width adjustable), and on the page beside the sidebar dragged wide (batch 54.11; Terry, 2026-12-17: "I would like to
 # be able to widen the left panel even more, as I can in the desktop window").
@@ -260,7 +263,7 @@ SHARED_ROW_SHARE = 0.5
 # some eighty boxes, and the commodities as bases, a block of the same title on the tab Compare. Closed as the window and
 # the page open; opening and closing changes no choice, is no step of Back's and isn't remembered. How many are ticked is
 # told beside the button, since a tick such as "Also treat as currency" has no tab to show it.
-SELECT_BLOCKS = ("country", "commodities", "equities", "base-commodities")
+SELECT_BLOCKS = ("country", "commodities", "equities", "companies", "base-commodities")
 SELECT_LABEL = "Select"
 CLOSE_LABEL = "Close"
 SELECT_TIP = "Show or hide these boxes. What is ticked stays ticked while they are hidden."
@@ -690,7 +693,7 @@ def remember_from_command_line(config: PlotConfig, cli_payloads: dict[str, str],
 
 
 # What the front ends say as they put back the last box unticked (``none_drawn``).
-NONE_LEFT = "At least one country, commodity or share index must stay selected."
+NONE_LEFT = "At least one country, commodity, share index or company must stay selected."
 
 
 def none_drawn(flags: Mapping[str, bool]) -> bool:
@@ -866,7 +869,7 @@ def all_tick_reason(payloads: Mapping[str, str], flags: Mapping[str, bool], key:
     option = option_of(key)
     nation = nation_of(key)
     if nation is not None and nation.priced:
-        return f"its limits are of {nation.adjective}'s price, on its chart alone"
+        return f"its limits are of {nation.adjective}'s {nation.drawn_alone}, on its chart alone"
     text = payloads.get(key, "").strip()
     if not (text or key in blanked):
         return f"the {option.label} box is blank"
@@ -949,7 +952,7 @@ MASTER = "master"
 
 def master_label(nation: Nation) -> str:
     """The box's caption in ``nation``'s panel (plan 30.2): "Use CAD as the master currency", its own currency's code, or a commodity's name (54.14)."""
-    return f"Use {nation.name if nation.commodity else nation.currency} as the master currency"
+    return f"Use {nation.name if nation.asset else nation.currency} as the master currency"
 
 
 def master_ticked(payloads: Mapping[str, str], nation: Nation) -> bool:
@@ -1038,6 +1041,8 @@ def idle_control_reasons(flags: Mapping[str, bool], payloads: Mapping[str, str] 
     # greyed, as the nations' are not; from 54.14 to 10.32 gold's and silver's waited on the exchange rates.
     if (why := as_currency_idle_reason(payloads or {}, flags)) is not None:
         reasons["treat-as-currency"] = why
+    if (why := companies_as_currency_idle_reason(payloads or {}, flags)) is not None:
+        reasons["treat-companies-as-currency"] = why
     # The master currency's boxes (batch 30.2): fewer than two nations, % of
     # GDP in effect, no amount drawn (``options.master_idle_reason``).
     master = master_idle_reason("", flags, payloads)
@@ -1086,7 +1091,7 @@ def idle_choice_reasons(payloads: Mapping[str, str], flags: Mapping[str, bool]) 
 GREYABLE_OPTIONS = (
     frozenset(idle_option_reasons(False, False, False))
     | {"gdp", "aggregate", "yields", "min", "max", "current", "master", "cpi-adjustment", "base", "base-nation", "base-total",
-       "end-rates", "treat-as-currency", "listed", "payments", "payments-items"}  # the last three under % of own revenue (batch 58.1, 25.1)
+       "end-rates", "treat-as-currency", "treat-companies-as-currency", "listed", "payments", "payments-items"}  # the last three under % of own revenue (batch 58.1, 25.1)
     | AUTO_REFRESH_OPTIONS
     | set(COMPARE_UNITS)  # the comparison's own measure of amounts (batch 51.2)
 )
@@ -1104,7 +1109,7 @@ def idle_nation_keys(payloads: Mapping[str, str], flags: Mapping[str, bool]) -> 
 def idle_nation_key_reasons(payloads: Mapping[str, str], flags: Mapping[str, bool]) -> dict[str, str]:
     """Return ``idle_nation_keys``' keys, each with why it is greyed, a clause to follow "Greyed because" (batch 29.1)."""
     commodities = {
-        nation_choice(nation, by_name(name)): f"the {nation.adjective} chart draws its price alone, on the right axis"
+        nation_choice(nation, by_name(name)): f"the {nation.adjective} chart draws its {nation.drawn_alone} alone, on the right axis"
         for nation in PRICED for name in _YIELD_LIMITS
     }
     return idle_margin_reasons(payloads, flags) | idle_aggregate_reasons(payloads, flags) | commodities
@@ -1560,6 +1565,8 @@ def heading_names(heading: str) -> list[str]:
 
 # The section of a topic that is every share-price index's (batch 57).
 SHARES_SECTION = "Share-price indexes"
+# And every company's (14.0).
+COMPANIES_SECTION = "Companies"
 
 
 def help_section(topic: str | None, nation: Nation | None) -> HelpSection | None:
@@ -1572,11 +1579,11 @@ def help_section(topic: str | None, nation: Nation | None) -> HelpSection | None
     call, against a table in the code that would drift from the pages); a
     section that opens with a list has none, and its nation's ⓘ the general
     text alone. The share-price indexes (batch 57), one like another, share one
-    section, ``SHARES_SECTION``.
+    section, ``SHARES_SECTION``; so do the companies (14.0), ``COMPANIES_SECTION``.
     """
     if not topic or nation is None:
         return None
-    wanted = SHARES_SECTION if nation.shares_of else nation.name
+    wanted = SHARES_SECTION if nation.shares_of else COMPANIES_SECTION if nation.company else nation.name
     try:
         lines = [line.strip() for line in help_text(topic).splitlines()]
     except KeyError:

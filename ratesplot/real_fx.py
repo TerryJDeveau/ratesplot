@@ -41,7 +41,7 @@ import numpy as np
 import pandas as pd
 
 from .baked import chart_ending
-from .config import COMMODITY_CODES
+from .config import ASSET_CODES, COMPANY_CODES
 from .frames import at_middle_of_month
 from .http import in_parallel
 from .measures import index_on
@@ -68,17 +68,20 @@ def adjusted_for_inflation(rates: Mapping[str, pd.Series], reference: str, end: 
     the name of an adjusted one; the reference's leaves out all but a commodity's.
     The log says which currencies' prices end before the month the rates are at.
     """
-    wanted = [currency for currency in dict.fromkeys((reference, *rates)) if currency not in COMMODITY_CODES]
+    wanted = [currency for currency in dict.fromkeys((reference, *rates)) if currency not in ASSET_CODES]
     indexes = _price_indexes(wanted, end)
     values: dict[str, pd.Series] = {}
     adjusted = []
     for currency, quoted in rates.items():
-        needed = [each for each in (currency, reference) if each not in COMMODITY_CODES]
+        needed = [each for each in (currency, reference) if each not in ASSET_CODES]
         missing = [each for each in needed if each not in indexes]
         if missing:
             print(f"  Warning: no consumer prices for {' or '.join(missing)}: {currency} against {reference} cannot be adjusted for inflation; it is not drawn.")
             continue
-        values[currency] = real_rate(quoted.loc[quoted.index <= end], indexes.get(currency), indexes.get(reference))
+        quoted = quoted.loc[quoted.index <= end]
+        real = real_rate(quoted, indexes.get(currency), indexes.get(reference))
+        # A company's rate has its quarters' ends alone (14.0): none at the months' middles between, where its value isn't known.
+        values[currency] = real.loc[real.index.isin(quoted.index)] if {currency, reference} & set(COMPANY_CODES) else real
         if needed:
             adjusted.append(currency)
     used = {each: indexes[each].index[-1] for each in dict.fromkeys((reference, *adjusted)) if each in indexes and adjusted}
@@ -86,6 +89,31 @@ def adjusted_for_inflation(rates: Mapping[str, pd.Series], reference: str, end: 
     earlier = [f"{currency} to {last:%Y-%m}" for currency, last in used.items() if last < month]
     if month is not None:
         print(f"  Exchange rates adjusted for inflation, at {month:%Y-%m} prices" + (f"; the last published held for {', '.join(earlier)}" if earlier else "") + ".")
+    return RealRates(values, frozenset(adjusted), month)
+
+
+def at_newest_prices(amounts: Mapping[Hashable, tuple[str, pd.Series]], end: pd.Timestamp) -> RealRates:
+    """Return amounts by date, each with its currency (a company's market value, 14.0), at the consumer prices of the last month published by ``end``, each by its own currency's, on its own dates alone; from the first date the prices are known.
+
+    One in gold, or in another company, has no consumer prices and stays as it is; one whose prices cannot be read is
+    left out, with a warning, as an exchange rate is.
+    """
+    indexes = _price_indexes(list(dict.fromkeys(currency for currency, _values in amounts.values() if currency not in ASSET_CODES)), end)
+    values, adjusted = {}, []
+    for key, (currency, each) in amounts.items():
+        if currency in ASSET_CODES:
+            values[key] = each
+        elif currency not in indexes:
+            print(f"  Warning: no consumer prices for {currency}: the market values in {currency} cannot be adjusted for inflation; not drawn.")
+        else:
+            on = index_on(pd.Series(each.index), indexes[currency], filled=True).to_numpy(dtype=float)
+            values[key] = (each * float(indexes[currency].iloc[-1]) / on).dropna()
+            adjusted.append(key)
+    used = {amounts[key][0]: indexes[amounts[key][0]].index[-1] for key in adjusted}
+    month = max(used.values(), default=None)
+    earlier = [f"{currency} to {last:%Y-%m}" for currency, last in used.items() if last < month]
+    if month is not None:
+        print(f"  Market values adjusted for inflation, at {month:%Y-%m} prices" + (f"; the last published for {', '.join(earlier)}" if earlier else "") + ".")
     return RealRates(values, frozenset(adjusted), month)
 
 
@@ -106,13 +134,13 @@ def adjusted_by_own_prices(values: Mapping[Hashable, Priced], end: pd.Timestamp)
     month's average goes by that month's prices, which stand at its middle: at its first day they are half a month's
     rise short, 6 % for Mexico in 1987-12.
     """
-    plain = [each for each in values.values() if each.currency not in COMMODITY_CODES]
+    plain = [each for each in values.values() if each.currency not in ASSET_CODES]
     by_currency = _price_indexes(list(dict.fromkeys(each.currency for each in plain if not each.nation)), end)
     by_nation = _price_indexes(list(dict.fromkeys(each.nation for each in plain if each.nation)), end, consumer_prices)
     done, adjusted = {}, []
     for key, each in values.items():
         own = by_nation.get(each.nation) if each.nation else by_currency.get(each.currency)
-        if each.currency in COMMODITY_CODES:
+        if each.currency in ASSET_CODES:
             done[key] = each.values
         elif own is None:
             print(f"  Warning: no consumer prices for {each.nation or each.currency}: the share prices in {each.currency} cannot be adjusted for inflation; not drawn.")

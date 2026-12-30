@@ -85,6 +85,7 @@ from .cdn_data import (
     valet_group_download,
 )
 from .config import (
+    COMPANY_NAMES,
     GENERAL_LEVEL,
     nation_by_key,
     RIKSBANK_NAMED,
@@ -216,6 +217,8 @@ from .de_data import (
     parse_jsonstat,
     term_structure_key,
 )
+from . import companies_sources
+from .companies import COMPANIES_BAKED_SOURCE
 from .equities import AREAS, OECD_BAKED_SOURCE, SHARES_BASE_YEAR, shares_download
 from .euro_data import (
     BDE_BAKED_SOURCE,
@@ -4392,6 +4395,39 @@ def bake_oecd_history(folder: Path | None = None, *, accept_withdrawn: bool = Fa
     places = {area: "the euro area" if key == "eu" else nation_by_key(key).name for key, area in AREAS.items()}
     titles = {area: f"Share prices, {place}, the month's average, {SHARES_BASE_YEAR} = 100, not seasonally adjusted" for area, place in places.items()}
     return _bake_live_series(OECD_BAKED_SOURCE, titles, download, comment, folder, accept_withdrawn)
+
+
+def companies_baked_codes() -> list[str]:
+    """The names of the baked files of the companies' market values: their codes ("NVDA")."""
+    return list(COMPANY_NAMES)
+
+
+def bake_companies_history(folder: Path | None = None, *, accept_withdrawn: bool = False) -> list[SeriesBake]:
+    """Add each quarter's market value of the largest companies, once it is out, to ``ratesplot/data/companies/`` (14.0), worked out from filings with the SEC (``companies_sources``); most days nothing is due and nothing is asked.
+
+    The history before was worked out by hand once, by the same reader from 2013-06 and from older filings before
+    (``companies``), and is not read again here.
+    """
+    print("Baking the largest companies' market values …")
+    companies_sources.forget_answers()
+    today = pd.Timestamp.now().normalize()
+
+    def download(code: str) -> pd.Series:
+        known = baked.read_series(COMPANIES_BAKED_SOURCE, code)
+        if known is None:
+            raise ValueError("it has no history to add to")
+        return companies_sources.carried_on(code, known, today).rename(code)
+
+    def comment(code: str, title: str) -> str:
+        return (
+            f"{title}, U.S. dollars, to the million, at each quarter's end (and on the day it was listed, where that is the first).\n"
+            "Worked out: the price of a share, from what money managers report to the U.S. Securities and Exchange Commission (form 13F),\n"
+            "times the shares outstanding, every class counted, from the company's own reports (ratesplot.companies_sources).\n"
+            "Written by tools/bake_archives.py --only companies (ratesplot.bake), read by ratesplot.companies;\n"
+            "not edited by hand."
+        )
+
+    return _bake_live_series(COMPANIES_BAKED_SOURCE, {code: f"{name}'s market value" for code, name in COMPANY_NAMES.items()}, download, comment, folder, accept_withdrawn)
 
 
 def g5_baked_codes() -> list[str]:

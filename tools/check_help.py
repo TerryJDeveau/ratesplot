@@ -49,7 +49,7 @@ sys.path.insert(0, str(ROOT))
 
 from ratesplot.cli import sort_tokens  # noqa: E402
 from ratesplot.compare import compared_currency, compared_fx_reference  # noqa: E402
-from ratesplot.config import COMMODITY_KEYS, COMPARE_KEY, EQUITY_KEYS, EURO_NATION_KEYS, NATIONS, PlotConfig  # noqa: E402
+from ratesplot.config import COMMODITY_KEYS, COMPANY_KEYS, COMPARE_KEY, EQUITY_KEYS, PRICED_KEYS, EURO_NATION_KEYS, NATIONS, PlotConfig  # noqa: E402
 from ratesplot.frontend import (  # noqa: E402
     ALL_TICKS,
     GREYABLE_OPTIONS,
@@ -106,8 +106,8 @@ def greyed_in_window(key: str, payloads: dict[str, str], flags: dict[str, bool],
     if option.turns_on not in flags and option.name not in GREYABLE_OPTIONS:
         return False
     off = option.turns_on in flags and not flags[option.turns_on]
-    # A metal's Top and Bottom are its price's axis (54.14), as a share index's are (batch 57): only the TTM changes grey them.
-    prices = key.split(":")[0] in (*COMMODITY_KEYS, *EQUITY_KEYS) and key.split(":")[-1] in ("top", "bottom") and not flags.get("ttm", False)
+    # A metal's Top and Bottom are its price's axis (54.14), as a share index's (batch 57) and a company's (14.0) are: only the TTM changes grey them.
+    prices = key.split(":")[0] in PRICED_KEYS and key.split(":")[-1] in ("top", "bottom") and not flags.get("ttm", False)
     return off or (option.name in idle and not prices) or key in nations
 
 
@@ -163,7 +163,9 @@ COMMODITY_BOXES = [name for name, key in nation_boxes().items() if key in COMMOD
 # The share-price indexes' (batch 57), and those of both blocks that go into the sets of three (``some_nations_ticked``): no rule tells one commodity from
 # another, nor one index from another but by the currency it is quoted in, a nation's too.
 EQUITY_BOXES = [name for name, key in nation_boxes().items() if key in EQUITY_KEYS]
-IN_THREES = {name for name, key in nation_boxes().items() if key not in (*COMMODITY_KEYS, *EQUITY_KEYS) or key in ("xau", "xag", "wti", "eqca", "equs", "eqde", "eqea")}
+# The companies' (14.0), two of them in the sets: one like another too, but that a company is its own currency.
+COMPANY_BOXES = [name for name, key in nation_boxes().items() if key in COMPANY_KEYS]
+IN_THREES = {name for name, key in nation_boxes().items() if key not in PRICED_KEYS or key in ("xau", "xag", "wti", "eqca", "equs", "eqde", "eqea", "nvda", "aapl")}
 
 
 def some_nations_ticked(boxes: dict[str, str]) -> list[tuple[bool, ...]]:
@@ -358,9 +360,9 @@ def _master_of(share: list[tuple[bool, ...]]) -> tuple[int, int, int, tuple | No
         for debt, gdp, interest, relative, fx in itertools.product((False, True), repeat=5):
             flags = {**base_flags, **dict(zip(boxes, ticked)), "debt": debt, "gdp": gdp, "interest": interest, "relative": relative,
                      "fx": fx}
-            # The charts drawn: a metal's too, with --fx or without (56.1), its price in the master, and a share index's (batch 57); the default nations' with none.
+            # The charts drawn: a metal's too, with --fx or without (56.1), its price in the master, and a share index's (batch 57) and a company's (14.0); the default nations' with none.
             drawn = [name for name, on in zip(boxes, ticked) if on] or ["cdn", "us", "uk"]
-            rates = fx or any(name in COMMODITY_BOXES or name in EQUITY_BOXES for name in drawn)
+            rates = fx or any(name in (*COMMODITY_BOXES, *EQUITY_BOXES, *COMPANY_BOXES) for name in drawn)
             two_currencies = len({currencies[name] for name in drawn}) > 1
             # Plan 30.2: "Greyed while fewer than two nations are ticked, while -r has effect, and while no chart draws an amount";
             # batch 54.2: not for the last two while the exchange rates are drawn, which the master is the reference of.
@@ -600,11 +602,13 @@ def _fx_of(share: list[tuple[bool, ...]]) -> tuple[int, list[tuple]]:
     for ticked in share:
         for fx in (False, True):
             flags = {**base_flags, **dict(zip(boxes, ticked)), "fx": fx}
-            reasons = greyed_reasons(("fx", *COMMODITY_BOXES, *EQUITY_BOXES, "treat-as-currency"), base_payloads, flags)
+            reasons = greyed_reasons(("fx", *COMMODITY_BOXES, *EQUITY_BOXES, *COMPANY_BOXES, "treat-as-currency", "treat-companies-as-currency"), base_payloads, flags)
             combinations += 1
-            # With no comparison and no master: live with two commodities ticked, each on the other's chart, or one and a share index, on the index's (batch 57).
-            goods, shares = (sum(flags[name] for name in names) for names in (COMMODITY_BOXES, EQUITY_BOXES))
-            if set(reasons) != (set() if goods > 1 or (goods and shares) else {"treat-as-currency"}):
+            # With no comparison and no master: live with two commodities ticked, each on the other's chart, or one and a share index or a company, on
+            # theirs (batch 57, 14.0); and so the companies' with two of them, or one and another thing priced.
+            goods, shares, firms = (sum(flags[name] for name in names) for names in (COMMODITY_BOXES, EQUITY_BOXES, COMPANY_BOXES))
+            greyed = {name for name, own, others in (("treat-as-currency", goods, shares + firms), ("treat-companies-as-currency", firms, shares + goods)) if not (own > 1 or (own and others))}
+            if set(reasons) != greyed:
                 wrong.append((ticked, fx, reasons))
     return combinations, wrong
 
@@ -618,7 +622,7 @@ def check_fx() -> None:
     with concurrent.futures.ProcessPoolExecutor(max_workers=_workers()) as pool:
         found = list(pool.map(_fx_of, [every[i::4 * _workers()] for i in range(4 * _workers())]))
     combinations, wrong = sum(each[0] for each in found), [one for each in found for one in each[1]]
-    check(f"{combinations} combinations of nations: the exchange rates' box, the commodities' and the share indexes' live, “Also treat as currency” with two commodities ticked or one and an index", not wrong, wrong[:1])
+    check(f"{combinations} combinations of nations: the exchange rates' box, the commodities', the share indexes' and the companies' live, each “Also treat as currency” with two of its block ticked or one and another thing priced", not wrong, wrong[:1])
     wrong, live = [], 0
     for gold, silver, us, shares, compare, measure, base, master in itertools.product(*[(False, True)] * 5, ("fx", "rfx", "debt"), ("", "us", "xau"), ("", "USD", "XAU")):
         flags = {**base_flags, "gold": gold, "silver": silver, "us": us, "cdn": True, "uk": False, "shares-ca": shares, "compare": compare, "base": bool(base)}
@@ -633,9 +637,23 @@ def check_fx() -> None:
         if bool(reason) == bool(charts or compared) or bool(reason) != ("treat-as-currency" in idle_choices(payloads, flags)):
             wrong.append((gold, silver, us, shares, compare, measure, base, master, reason))
     check(f"under a comparison, a base and a master: live in {live} choices, exactly where a commodity's curve would go", not wrong, wrong[:3])
+    wrong, live = [], 0
+    for nvidia, apple, gold, us, compare, measure, base, master in itertools.product(*[(False, True)] * 5, ("fx", "companies"), ("", "us"), ("", "USD", "NVDA")):
+        flags = {**base_flags, "company-nvda": nvidia, "company-aapl": apple, "gold": gold, "us": us, "cdn": True, "uk": False, "compare": compare, "base": bool(base)}
+        payloads = {**base_payloads, "compare-measure": measure, "base-nation": base or "us", MASTER: master}
+        # The companies' box (14.0) by the same rule: on the other company's chart and on gold's.
+        applied = "" if (master == "USD" and not us) or (master == "NVDA" and not nvidia) else master
+        charts = (nvidia and apple and applied in ("", "NVDA")) or (gold and (nvidia or apple) and not applied)
+        reference = {"us": "USD", "": applied or "USD"}[base]
+        compared = compare and measure == "fx" and bool({code for code, on in (("NVDA", nvidia), ("AAPL", apple)) if on} - {reference})
+        reason = greyed_reason("treat-companies-as-currency", payloads, flags)
+        live += not reason
+        if bool(reason) == bool(charts or compared) or bool(reason) != ("treat-companies-as-currency" in idle_choices(payloads, flags)):
+            wrong.append((nvidia, apple, gold, us, compare, measure, base, master, reason))
+    check(f"the companies' box, by the same rule: live in {live} choices, exactly where a company's curve would go", not wrong, wrong[:3])
     one = {**base_flags, "gold": True, "treat-as-currency": True}
     check("its reasons", greyed_reason("treat-as-currency", base_payloads, base_flags) == "no commodity is ticked"
-          and greyed_reason("treat-as-currency", base_payloads, one).startswith("it acts on the charts of another commodity and of a share index"), greyed_reason("treat-as-currency", base_payloads, one))
+          and greyed_reason("treat-as-currency", base_payloads, one).startswith("it acts on the charts of another commodity, of a share index and of a company"), greyed_reason("treat-as-currency", base_payloads, one))
     written = command_line_tokens(base_payloads, one)
     check("greyed, its tick kept and written; the commodities by name, after the nations", written == ["--nations:ca,us,gb", "--commodities:gold", "--treat-as-currency"], written)
     check("unticked, its default since 11.3, not written", not base_flags["treat-as-currency"] and command_line_tokens(base_payloads, {**one, "treat-as-currency": False}) == ["--nations:ca,us,gb", "--commodities:gold"])
@@ -652,9 +670,9 @@ def check_fx() -> None:
     check("the base's boxes in two blocks, one list", rows["base-commodities"] == list(COMMODITY_KEYS) and not set(COMMODITY_KEYS) & set(rows["base"])
           and rows[None] == rows["base"] + rows["base-commodities"], rows)
     blocks = [key for key, _title, _members in control_blocks()]
-    check("each block of commodities next after the nations', the share indexes' after the first (batch 57)", blocks[blocks.index("country") + 1 : blocks.index("country") + 3] == ["commodities", "equities"] and blocks[blocks.index("base") + 1] == "base-commodities", blocks)
+    check("each block of commodities next after the nations', the share indexes' (batch 57) and the companies' (14.0) after the first", blocks[blocks.index("country") + 1 : blocks.index("country") + 4] == ["commodities", "equities", "companies"] and blocks[blocks.index("base") + 1] == "base-commodities", blocks)
     check("the bases' on the tab Compare alone", block_shown("base-commodities", COMPARE_KEY) and not block_shown("base-commodities", "cdn")
-          and all(block_shown(block, tab) for block in ("commodities", "equities") for tab in (COMPARE_KEY, "cdn", "eqca")))
+          and all(block_shown(block, tab) for block in ("commodities", "equities", "companies") for tab in (COMPARE_KEY, "cdn", "eqca", "nvda")))
 
 
 def _a_yield_limit(token: str) -> bool:

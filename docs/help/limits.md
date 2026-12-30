@@ -15,7 +15,7 @@ With one of the two set, the other end is not fitted to the curves but set at a 
 
 Under [TTM % change](?help=general-options) all four limits are greyed, their values kept: each axis fits the changes drawn on it.
 
-On [a metal's](?help=gold-and-silver) chart Top and Bottom are the price axis's own numbers, `5000` or `5k`: a number alone is itself, not billions, and takes no currency. Max and Min are greyed there, and "All" passes the metals by. So it is on a [share-price index's](?help=share-prices) chart, whose axis begins at 100: `500` is five times the first month's price.
+On [a metal's](?help=gold-and-silver) chart Top and Bottom are the price axis's own numbers, `5000` or `5k`: a number alone is itself, not billions, and takes no currency. Max and Min are greyed there, and "All" passes the metals by. So it is on a [share-price index's](?help=share-prices) chart, whose axis begins at 100: `500` is five times the first month's price; and on a [company's](?help=companies), whose axis is in dollars: `5T` is five trillion of them, `5` is five.
 
 ## A limit in another currency
 
@@ -254,3 +254,7 @@ Top and Bottom are the numbers of its price's axis, each currency's price of a t
 ### Share-price indexes
 
 Top and Bottom are the numbers of the chart's axis, on which the share prices are 100 on their first date, as `500` for five times as much: `--eqca:top:500` for Canadian shares, `--eqgb:top:500` for UK shares, "eq" before the nation's code. They take no currency, and "All" passes them by. Max and Min are greyed: the chart has no yields.
+
+### Companies
+
+Top and Bottom are the numbers of the chart's axis, the company's market value, as `10T` for ten trillion U.S. dollars, or of the currency the chart is drawn in: `--nvda:top:10t`, `--nvda:bottom:100b`, by its share's symbol or its name. A number alone is itself, not billions. They take no currency, and "All" passes them by. Max and Min are greyed: the chart has no yields.

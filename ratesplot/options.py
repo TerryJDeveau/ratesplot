@@ -94,7 +94,10 @@ from .config import (
     NATION_UNIT_FIELDS,
     COMMODITIES,
     COMMODITY_UNITS,
+    COMPANIES,
+    COMPANIES_MEASURE,
     EQUITIES,
+    REAL_COMPANIES_MEASURE,
     PRICED,
     PRICED_KEYS,
     PRIVATE_INDEXES,
@@ -468,6 +471,8 @@ def parse_base_nation(spec: str) -> tuple[str, ...]:
     keys = parse_nations(spec)
     if len(keys) > 1:
         raise ValueError("--base takes one nation at a time")
+    if nation_by_key(keys[0]).company:  # 14.0: the exchange rates compared are quoted in one by the master
+        raise ValueError(f"--base:{spec.strip()}: {nation_by_key(keys[0]).name} is no base; --master:{nation_by_key(keys[0]).currency} quotes the exchange rates compared in it")
     if nation_by_key(keys[0]).shares_of:  # batch 57: an index is no currency, and none of a nation's figures
         raise ValueError(f"--base:{spec.strip()}: {nation_by_key(keys[0]).name} is no base; name the nation ({nation_by_key(nation_by_key(keys[0]).shares_of).codes[0]})")
     return keys
@@ -568,7 +573,7 @@ def parse_nations(spec: str) -> tuple[str, ...]:
     known = {code: nation.key for nation in NATIONS for code in nation.codes}
     unknown = [code for code in codes if code not in known]
     if unknown:
-        listed = ", ".join(code for nation in NATIONS if not nation.shares_of for code in nation.codes)
+        listed = ", ".join(code for nation in NATIONS if not nation.shares_of and not nation.company for code in nation.codes)
         raise ValueError(f"--nations:{spec.strip()}: {unknown[0]} is not a nation's code (codes: {listed})")
     return tuple(nation.key for nation in NATIONS if nation.key in {known[code] for code in codes})
 
@@ -613,6 +618,19 @@ def parse_equities(spec: str) -> tuple[str, ...]:
         if name not in known:
             raise ValueError(f"--equities:{spec.strip()}: {name} is not the code of a nation with a share-price index ({listed})")
     return tuple(nation.key for nation in EQUITIES if nation.key in {known[name] for name in names})
+
+
+def parse_companies(spec: str) -> tuple[str, ...]:
+    """Parse ``--companies:LIST`` (14.0): companies by their shares' symbols or names (nvda or nvidia, goog, googl or alphabet ...), as keys in their boxes' order."""
+    names = [item.strip().lower() for item in spec.split(",") if item.strip()]
+    listed = ", ".join(company.codes[0] for company in COMPANIES)
+    if not names:
+        raise ValueError(f"empty --companies list: name one or more of {listed}")
+    known = {code: company.key for company in COMPANIES for code in company.codes}
+    for name in names:
+        if name not in known:
+            raise ValueError(f"--companies:{spec.strip()}: {name} is not one of the companies it draws ({listed})")
+    return tuple(company.key for company in COMPANIES if company.key in {known[name] for name in names})
 
 
 def parse_save_file(spec: str) -> str:
@@ -670,7 +688,7 @@ CURRENCY_MARKS = {
     CURRENCY_SYMBOLS["CZK"]: "CZK",  # the Czech koruna, Kč (batch 14.3)
     CURRENCY_SYMBOLS["HUF"]: "HUF",  # the Hungarian forint, Ft (batch 14.3)
     CURRENCY_SYMBOLS["RON"]: "RON",  # the Romanian leu, lei (batch 14.3)
-    **{word.upper(): nation.currency for nation in COMMODITIES for word in nation.codes},  # gold and silver, by name too (54.14), and the others
+    **{word.upper(): nation.currency for nation in (*COMMODITIES, *COMPANIES) for word in nation.codes},  # gold and silver, by name too (54.14), the others and the companies (14.0)
 }
 
 
@@ -690,7 +708,7 @@ def parse_master_currency(spec: str) -> str:
         return currency
     if value.startswith("$"):
         raise ValueError(f"--master:{value}: say whose dollars, USD, CAD or AUD")
-    raise ValueError(f"--master:{value} names no currency: use CAD, USD, GBP, EUR, JPY, AUD, DKK, NOK, KRW, INR, CNY, MXN, ZAR, BRL, CHF, SEK, NZD, ISK, PLN, CZK, HUF or RON (or C$, US$, £, €, ¥, A$, DKr, NKr, ₩, ₹, CN¥, MX$, R, R$, SKr, NZ$, IKr, zł, Kč, Ft, lei), or a commodity: XAU, XAG, XPT, XPD, WTI, BRT, GSL, DSL, HHG, CPR, WHT, RIC, SOY, MAZ, EUG or LNG (gold, silver, platinum, palladium, wti, brent, gasoline, diesel, henryhub, copper, wheat, rice, soybeans, maize, europegas, japanlng)")
+    raise ValueError(f"--master:{value} names no currency: use CAD, USD, GBP, EUR, JPY, AUD, DKK, NOK, KRW, INR, CNY, MXN, ZAR, BRL, CHF, SEK, NZD, ISK, PLN, CZK, HUF or RON (or C$, US$, £, €, ¥, A$, DKr, NKr, ₩, ₹, CN¥, MX$, R, R$, SKr, NZ$, IKr, zł, Kč, Ft, lei), or a commodity: XAU, XAG, XPT, XPD, WTI, BRT, GSL, DSL, HHG, CPR, WHT, RIC, SOY, MAZ, EUG or LNG (gold, silver, platinum, palladium, wti, brent, gasoline, diesel, henryhub, copper, wheat, rice, soybeans, maize, europegas, japanlng), or a company: {', '.join(company.currency for company in COMPANIES)}")
 
 
 # --cpi:sa (batch 13.4): the one value the price index's adjustment takes.
@@ -783,7 +801,7 @@ def parse_macro_bound(spec: str, *, kind: str) -> tuple[float, str | None]:
 
 
 def parse_price_bound(spec: str, *, kind: str) -> float:
-    """Parse a commodity's Top or Bottom (54.14): a price as its axis writes it, ``5000`` or ``5k``, with no currency and no percentage.
+    """Parse a commodity's Top or Bottom (54.14), or a share index's or a company's: a price as its axis writes it, ``5000`` or ``5k``, or a company's market value, ``5t``, with no currency and no percentage.
 
     A plain number is itself, not billions as an amount's is
     (``parse_macro_bound``): the axis holds each currency's price of an ounce.
@@ -793,7 +811,7 @@ def parse_price_bound(spec: str, *, kind: str) -> float:
     try:
         parsed = float(value[:-1].strip() if multiplier is not None else value) * (multiplier or 1.0)
     except ValueError:
-        raise ValueError(f"invalid {kind} price limit {spec!r}: a price as its axis writes it, such as 5000") from None
+        raise ValueError(f"invalid {kind} price limit {spec!r}: a number as its axis writes it, such as 5000 or 5T") from None
     if parsed <= 0:
         raise ValueError(f"{kind} price limit must be positive, got {parsed:g}")
     return parsed
@@ -1302,6 +1320,9 @@ _COMPARE_CHOICES = (
     # Batch 57: the share-price indexes, the same way.
     ("Share prices", ()),
     ("", (("shares", "As published"), (REAL_SHARES_MEASURE, "Inflation adjusted"))),
+    # 14.0: the companies' market values, the same way.
+    ("Companies' market values", ()),
+    ("", ((COMPANIES_MEASURE, "As traded"), (REAL_COMPANIES_MEASURE, "Inflation adjusted"))),
     # Batch 47.4: the balance of payments' two balances under a heading of their own, as the nations' charts offer the pair.
     ("Balance of payments", ()),
     ("", (("current", "Current account balance"), ("trade", "Trade balance"))),
@@ -1355,6 +1376,11 @@ GROUPS: dict[str, str] = {
     "equities": (
         "Equities (a chart of each nation's share prices, by the month, in the\n"
         'currencies ticked, after the commodities\'):'
+    ),
+    # 14.0 (Terry, 2026-12-26 and 29): the largest companies, a fourth block of the kind.
+    "companies": (
+        "Companies (a chart of each one's market value, by the quarter, in U.S. dollars\n"
+        "and the currencies ticked, after the share prices'):"
     ),
     "compare": (
         'Comparison chart (a prototype; one measure, a curve for each nation\n'
@@ -1696,6 +1722,28 @@ OPTIONS: tuple[Option, ...] = (
         "month in its own currency and in the\nnations' currencies, the lines at 100 on\ntheir first common date;\n--compare:shares compares them on one\nchart",
         names=("equities",), shortest=2, parse=parse_equities, in_gui=False,
     ),
+    # 14.0 (Terry, 2026-12-26: "some of the most highly-capitalized global corporations"): a block of their own after the share
+    # indexes', chosen and reset with the nations as those are.
+    *(Option(
+        f"company-{company.codes[0]}", Kind.SWITCH, (company.show_field,), "country", f"--companies:{company.codes[0]}",
+        f"the chart of {company.name}'s market value, by the\nquarter, in U.S. dollars and in the\ncurrencies of the nations ticked (only when\nnamed); with --compare:companies, a curve\non that chart too",
+        names=(f"company-{company.codes[0]}",), shortest=len(f"company-{company.codes[0]}"), label=company.name, command_line=False, panel="companies", topic="companies",
+    ) for company in COMPANIES),
+    # By their shares' symbols or names, to which it adds as --commodities does. At least "compan": --compa is --compare.
+    Option(
+        "companies", Kind.VALUE, (), "companies", "--companies:LIST / --compan:LIST",
+        "the charts of these companies' market\nvalues, by their shares' symbols or names\n(--companies:nvda,apple), with the charts\nof the nations named: the price of a share\n"
+        "times the shares, at each quarter's end;\nbefore a listing, an estimate, dashed;\n--compare:companies compares them on one\nchart",
+        names=("companies",), shortest=6, parse=parse_companies, in_gui=False,
+    ),
+    # 14.0 (Terry, 2026-12-26: "the individual companies should be usable as a currency if ‘Also use as currency’ is ticked"): what
+    # --treat-as-currency is to the commodities. At least "treat-c", whose hyphen is no letter.
+    Option(
+        "treat-companies-as-currency", Kind.FLAG, ("companies_as_currencies",), "companies", "--treat-companies / --no-treat-companies",
+        "off by default: each company named also\ncounts as a currency among those ticked, one\nunit the whole company: a curve on another\ncompany's, a commodity's or a share index's\n"
+        "chart and among the exchange rates compared\n(a master of it, --master:NVDA, works either\nway)",
+        names=("treat-companies-as-currency",), shortest=6, label="Also treat as currency", topic="companies",
+    ),
     # 56.1 (Terry, 2026-12-26): "an extra tick box in the main ‘Commodities’ block that says ‘Also treat as currency’, which, if
     # ticked (on by default), simply produces the behaviour that we already have built, but if off, they are omitted from
     # collections of ticked on currencies": ``PlotConfig.as_currencies``. None with a base's gold and silver ("I think that's
@@ -1703,8 +1751,8 @@ OPTIONS: tuple[Option, ...] = (
     # --tr is the tracker's margin.
     Option(
         "treat-as-currency", Kind.FLAG, ("commodities_as_currencies",), "commodities", "--treat / --no-treat",
-        "off by default: each commodity named also\ncounts as a currency among those ticked: a\ncurve on another commodity's chart and\n"
-        "among the exchange rates compared (a base\nor a master of it works either way)",
+        "off by default: each commodity named also\ncounts as a currency among those ticked: a\ncurve on another commodity's, a share\nindex's or a company's chart and among the\n"
+        "exchange rates compared (a base or a master\nof it works either way)",
         names=("treat-as-currency",), shortest=3, label="Also treat as currency", topic="gold-and-silver",
     ),
     # Batch 26 (Terry, 2026-11-11, decision 146: "Let's try your proposals. It
@@ -2122,7 +2170,7 @@ OPTIONS: tuple[Option, ...] = (
     # ambiguous with --current. --fx's reference on every chart but its own (batch 54.2, ``PlotConfig.fx_reference``).
     Option(
         "master", Kind.VALUE, ("master_currency",), "units", "--master:CODE / --mas:CODE",
-        "every chart's amounts in this currency\n(CAD, USD, GBP, EUR, JPY, AUD, DKK,\nNOK, KRW, INR, CNY, MXN, ZAR, BRL, CHF,\nSEK, NZD, ISK, PLN, CZK, HUF, RON, or C$\nUS$ £ € ¥ A$ DKr NKr ₩ ₹ CN¥ MX$ R R$\nSKr NZ$ IKr zł Kč Ft lei), or in troy ounces of gold, silver,\nplatinum or palladium (XAU, XAG, XPT,\nXPD), barrels of oil (WTI, BRT),\ngallons of gasoline or diesel (GSL, DSL),\nMMBtu of gas (HHG, EUG, LNG) or tonnes of\ncopper, wheat, rice, soybeans or maize\n(CPR, WHT, RIC, SOY, MAZ), converted at the\nrate of its "
+        "every chart's amounts in this currency\n(CAD, USD, GBP, EUR, JPY, AUD, DKK,\nNOK, KRW, INR, CNY, MXN, ZAR, BRL, CHF,\nSEK, NZD, ISK, PLN, CZK, HUF, RON, or C$\nUS$ £ € ¥ A$ DKr NKr ₩ ₹ CN¥ MX$ R R$\nSKr NZ$ IKr zł Kč Ft lei), or in troy ounces of gold, silver,\nplatinum or palladium (XAU, XAG, XPT,\nXPD), barrels of oil (WTI, BRT),\ngallons of gasoline or diesel (GSL, DSL),\nMMBtu of gas (HHG, EUG, LNG) or tonnes of\ncopper, wheat, rice, soybeans or maize\n(CPR, WHT, RIC, SOY, MAZ), or in companies\nof one's market value (NVDA, AAPL, any of\n--companies'), converted at the\nrate of its "
         "End date, while a chart in\nit is drawn with another; Top and Bottom keep their\nown; not with -r; --fx's rates quoted in\n"
         "it, even with -r: one line on each chart\nbut its own",
         names=("master",), shortest=3, parse=parse_master_currency, label="Master currency",
@@ -2823,14 +2871,14 @@ def _nation_settings(payloads: Mapping[str, str], values: Mapping[str, object]) 
 
 
 def _commodity_settings(nation: Nation, payloads: Mapping[str, str]) -> tuple[tuple[str, float], ...]:
-    """A commodity's own Top and Bottom (54.14, ``parse_price_bound``), the two values its chart has; raise ValueError for one that draws a curve it has not, or limits an axis it has not."""
+    """A commodity's, a share index's or a company's own Top and Bottom (54.14, ``parse_price_bound``), the two values its chart has; raise ValueError for one that draws a curve it has not, or limits an axis it has not."""
     limits: dict[str, float] = {}
     for option in nation_values():
         text = payloads.get(nation_choice(nation, option), "").strip()
         if option.name in ("top", "bottom") and text:
             limits[option.fields[0]] = parse_price_bound(text, kind=option.name)
         elif option.name in ("min", "max") and text:
-            raise ValueError(f"the chart draws its price alone, on the right axis: --{nation.prefix}:top and --{nation.prefix}:bottom set it")
+            raise ValueError(f"the chart draws its {nation.drawn_alone} alone, on the right axis: --{nation.prefix}:top and --{nation.prefix}:bottom set it")
     if len(limits) == 2 and limits["macro_bottom"] >= limits["macro_top"]:
         raise ValueError("bottom must be less than top")
     return tuple(sorted(limits.items()))
@@ -3215,6 +3263,17 @@ def as_currency_idle_reason(payloads: Mapping[str, str], flags: Mapping[str, boo
         return None
 
 
+def companies_as_currency_idle_reason(payloads: Mapping[str, str], flags: Mapping[str, bool]) -> str | None:
+    """The same of the companies' box (--treat-companies-as-currency, 14.0; ``PlotConfig.companies_as_currency_bring_nothing``)."""
+    if not any(flags.get(switch_of(company), False) for company in COMPANIES):
+        return PlotConfig().companies_as_currency_bring_nothing
+    read = {key: text.strip() for key, text in payloads.items() if key in ("master", "compare-measure", "base-nation") and text.strip()}
+    try:
+        return config_from_choices(read, flags).companies_as_currency_bring_nothing
+    except ValueError:
+        return None
+
+
 def adjusted_index_drawn(flags: Mapping[str, bool]) -> bool:
     """True when a nation these flags tick publishes a seasonally adjusted price index (``SEASONALLY_ADJUSTED_NATIONS``, batch 13.4).
 
@@ -3567,6 +3626,7 @@ def command_line_tokens(payloads: Mapping[str, str], flags: Mapping[str, bool]) 
         named = [option for option in chosen if not by_field[option.fields[0]].priced]
         goods = [by_field[option.fields[0]] for option in chosen if by_field[option.fields[0]].commodity]
         shares = [by_field[option.fields[0]] for option in chosen if by_field[option.fields[0]].shares_of]
+        firms = [by_field[option.fields[0]] for option in chosen if by_field[option.fields[0]].company]
         if all(option.command_line for option in named):
             tokens += [option.flag for option in named]
         else:
@@ -3577,6 +3637,8 @@ def command_line_tokens(payloads: Mapping[str, str], flags: Mapping[str, bool]) 
             tokens.append("--commodities:" + ",".join(commodity_word(nation) for nation in goods))
         if shares:
             tokens.append("--equities:" + ",".join(equity_word(nation) for nation in shares))
+        if firms:
+            tokens.append("--companies:" + ",".join(company.codes[0] for company in firms))
 
     # The curves go here, once the values are written: what they say depends on
     # whether those name a series (``_series_tokens``).
@@ -3869,7 +3931,7 @@ the settings remembered, with the options named laid over them.
 """
 _HELP_NATIONS = (
     "A nation's code in front sets a value for its chart only: --us:top:20t, --cdn:yields:2,10, "
-    "--us:no-y:30 (codes ca or cdn, us, gb or uk, ger or deu, fr or fra, pt or prt, it or ita, es or esp, nl or nld, jp or jpn, aus, fi or fin, ie or irl, dk or dnk, nor, kr or kor or rok, ind, cn or chn, mx or mex, za or zaf, br or bra, ch or che, swe, nz or nzl, is or isl, pl, cz or cze, hu or hun, ro or rou, eu or eu27, and for a commodity's limits xau or gold, xag or silver, xpt or platinum, xpd or palladium, wti, brt or brent, gsl or gasoline, dsl or diesel, hhg or henryhub, cpr or copper, wht or wheat, ric or rice, soy or soybeans, maz, corn or maize, eug or europegas, lng or japanlng, written in full; Germany's de, Australia's au, "
+    "--us:no-y:30 (codes ca or cdn, us, gb or uk, ger or deu, fr or fra, pt or prt, it or ita, es or esp, nl or nld, jp or jpn, aus, fi or fin, ie or irl, dk or dnk, nor, kr or kor or rok, ind, cn or chn, mx or mex, za or zaf, br or bra, ch or che, swe, nz or nzl, is or isl, pl, cz or cze, hu or hun, ro or rou, eu or eu27, and for a commodity's limits xau or gold, xag or silver, xpt or platinum, xpd or palladium, wti, brt or brent, gsl or gasoline, dsl or diesel, hhg or henryhub, cpr or copper, wht or wheat, ric or rice, soy or soybeans, maz, corn or maize, eug or europegas, lng or japanlng, written in full, for a share index's its nation's after eq, and for a company's its share's symbol; Germany's de, Australia's au, "
     "Norway's no, India's in, Sweden's se and Poland's pol only in --nations, since --de is --debt, --au --auto-refresh, --no- the start of --no-yields, --in --interest, --se --settings and --pol the start of --policy). It goes on {names}; the nation's own value replaces the one for both charts. "
     "A nation's own list may be none (--cdn:yields:none). A list for every chart draws on each chart the items that "
     "nation has; a chart left none of them draws none, with a warning (-c --yields:7,20)."

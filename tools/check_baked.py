@@ -147,7 +147,7 @@ sys.path.insert(0, str(ROOT))
 
 import add_south_african_interest  # noqa: E402
 import synthetic_sources  # noqa: E402  (Banco de México's answers made up; no matplotlib, which the daily job has not)
-from ratesplot import au_data, banxico_data, bcb_data, bake, tesouro_data, bake_asker, baked, bis_data, cdn_data, ce_data, ch_data, cn_data, commodities, config, de_data, dk_data, equities, euro_data, fx, http, imf_data, in_data, is_data, jp_data, listed, latest, metals, mofcn_data, mx_data, no_data, nz_data, payments, qpsd_data, revenue, rates, rbi_data, se_data, snb_data, uk_data, us_data, za_data  # noqa: E402
+from ratesplot import au_data, banxico_data, companies, bcb_data, bake, tesouro_data, bake_asker, baked, bis_data, cdn_data, ce_data, ch_data, cn_data, commodities, config, de_data, dk_data, equities, euro_data, fx, http, imf_data, in_data, is_data, jp_data, listed, latest, metals, mofcn_data, mx_data, no_data, nz_data, payments, qpsd_data, revenue, rates, rbi_data, se_data, snb_data, uk_data, us_data, za_data  # noqa: E402
 from ratesplot.config import DATE_COLUMN  # noqa: E402
 
 RESULTS: list[bool] = []
@@ -166,7 +166,9 @@ def series(values: dict[str, float], code: str = "X") -> pd.Series:
 
 
 def check_files() -> None:
-    files = sorted(baked.DATA_FOLDER.glob("*/*.csv"))
+    # One file is a table of several companies' estimates, not a baked series: read below by its own reader.
+    table = baked.data_file(companies.COMPANIES_BAKED_SOURCE, companies.BEFORE_LISTING)
+    files = sorted(path for path in baked.DATA_FOLDER.glob("*/*.csv") if path != table)
     problems = []
     for path in files:
         try:
@@ -176,6 +178,11 @@ def check_files() -> None:
         except Exception as exc:
             problems.append(f"{path.name}: {exc}")
     check(f"every baked file reads in the bake's form ({len(files)} files)", bool(files) and not problems, problems)
+    try:
+        estimates, problem = len(companies._before_listing()), ""
+    except Exception as exc:
+        estimates, problem = 0, str(exc)
+    check("the table of the companies' estimates reads by its own reader", table.exists() and estimates > 0, problem or f"{estimates} estimates")
     for name, source, read in (
         ("Bank of England", uk_data.BOE_BAKED_SOURCE, bake.boe_baked_codes()),
         ("Bank of Canada", cdn_data.BOC_BAKED_SOURCE, bake.boc_baked_codes()),
@@ -213,6 +220,7 @@ def check_files() -> None:
         ("Frankfurter", metals.FRANKFURTER_BAKED_SOURCE, bake.frankfurter_baked_codes()),
         ("World Bank", metals.WORLD_BANK_BAKED_SOURCE, bake.worldbank_baked_codes()),
         ("OECD", equities.OECD_BAKED_SOURCE, bake.oecd_baked_codes()),
+        ("the companies' values", companies.COMPANIES_BAKED_SOURCE, [*bake.companies_baked_codes(), companies.BEFORE_LISTING]),
         ("the euro nations' own currencies", fx.G5_BAKED_SOURCE, bake.g5_baked_codes()),
         ("governments' revenue", revenue.REVENUE_BAKED_SOURCE, bake.revenue_baked_codes()),
         ("listed companies", listed.LISTED_BAKED_SOURCE, bake.listed_baked_codes()),

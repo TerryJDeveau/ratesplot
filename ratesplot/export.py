@@ -64,7 +64,7 @@ from .axes import MULTIPLE_SCALE, NOTHING_LEFT, as_plain
 from .br_data import BANKS_GDP_TO
 from .ce_data import AKK_FROM, BNR_YIELDS_FROM, OVERNIGHT_FROM, polonia_named
 from .commodities import MONTHLY_CODES, months_drawn
-from .config import AKK_NAMED, BANXICO_NAMED, BNR_NAMED, BNR_YIELDS_NAMED, BR, BR_BANK_NAMED, BR_BANK_NAMED_ALONE, BR_TREASURY_NAMED, CH, CN, CNB_NAMED, CN_LENDING_RATES, COMMODITY_NAMES, COMPARE_KEY, CZ, HU, IN, IS, LISTED_BY_LISTING, LISTED_LABEL, MASTER_SYMBOLS, METAL_CODES, MNB_NAMED, MX, NBP_NAMED, PAYMENTS_BALANCE_LABELS, PAYMENTS_LABELS, PESO_RATE_ON_FRED_FROM, PL, RIKSBANK_NAMED, RO, SE, SNB_NAMED, STATICE_NAMED, TRUE_NATIONS, US, ZA, ZA_TREASURY_NAMED, PlotConfig, compare_kind, nation_by_key, unit_words, with_compared_units
+from .config import AKK_NAMED, ASSET_CODES, COMPANY_NAMES, BANXICO_NAMED, BNR_NAMED, BNR_YIELDS_NAMED, BR, BR_BANK_NAMED, BR_BANK_NAMED_ALONE, BR_TREASURY_NAMED, CH, CN, CNB_NAMED, CN_LENDING_RATES, COMPARE_KEY, CZ, HU, IN, IS, LISTED_BY_LISTING, LISTED_LABEL, MASTER_SYMBOLS, METAL_CODES, MNB_NAMED, MX, NBP_NAMED, PAYMENTS_BALANCE_LABELS, PAYMENTS_LABELS, PESO_RATE_ON_FRED_FROM, PL, RIKSBANK_NAMED, RO, SE, SNB_NAMED, STATICE_NAMED, TRUE_NATIONS, US, ZA, ZA_TREASURY_NAMED, PlotConfig, compare_kind, nation_by_key, unit_words, with_compared_units
 from . import private_data
 from .config import PRIVATE_INDEXES
 from .metals import IMF_MONTHS
@@ -106,6 +106,8 @@ _SERIES_ATTR = "_ratesplot_export_series"
 _SUBTITLE_ATTR = "_ratesplot_export_subtitle"
 _CURRENCY_ATTR = "_ratesplot_amounts_currency"
 _PRICE_BASE_ATTR = "_ratesplot_price_base"
+# On a line whose points are its figures, nothing known between them (a company's market value at each quarter's end, 14.0).
+_FIGURES_ALONE_ATTR = "_ratesplot_figures_alone"
 # The comparison chart's (batch 26): a zoom or a pan on it moves the dates alone.
 _DATES_ONLY_ATTR = "_ratesplot_dates_only"
 YIELD_AXIS = "yield"
@@ -137,6 +139,17 @@ def mark_series(line: Line2D, name: str, axis: str) -> Line2D:
 def series_of(line: Line2D) -> tuple[str, str] | None:
     """The curve ``line`` is (a piece of), as ``mark_series`` marked it: ``(name, axis)``; None if it is not marked."""
     return getattr(line, _SERIES_ATTR, None)
+
+
+def mark_figures_alone(line: Line2D) -> Line2D:
+    """Record that ``line`` is known at its own points alone (a company's market value, or a rate in one, at the quarters' ends; 14.0): a data file has them and no value between, though the line is drawn on."""
+    setattr(line, _FIGURES_ALONE_ATTR, True)
+    return line
+
+
+def figures_alone(line: Line2D) -> bool:
+    """Whether ``mark_figures_alone`` marked ``line``."""
+    return getattr(line, _FIGURES_ALONE_ATTR, False)
 
 
 def mark_subtitle(figure: Figure, text: Text) -> None:
@@ -199,12 +212,13 @@ class ChartData:
 
 @dataclasses.dataclass
 class _Piece:
-    """One drawn piece of a curve: its points (dates as matplotlib's day numbers), drawn as steps or not, and the value a logarithmic axis counts from (0; -100 % on one of multiples), None on a linear one."""
+    """One drawn piece of a curve: its points (dates as matplotlib's day numbers), drawn as steps or not, the value a logarithmic axis counts from (0; -100 % on one of multiples), None on a linear one, and whether it is known at its points alone (``mark_figures_alone``)."""
 
     x: np.ndarray
     y: np.ndarray
     steps: bool
     log_from: float | None
+    alone: bool = False
 
 
 # What the logarithm is taken of on each logarithmic scale: the value less this.
@@ -223,7 +237,7 @@ def _pieces(figure: Figure) -> dict[tuple[str, str], list[_Piece]]:
             if not len(xy):
                 continue
             steps = line.get_drawstyle().startswith("steps")
-            curves.setdefault(mark, []).append(_Piece(xy[:, 0], xy[:, 1], steps, _LOG_FROM.get(line.axes.get_yscale())))
+            curves.setdefault(mark, []).append(_Piece(xy[:, 0], xy[:, 1], steps, _LOG_FROM.get(line.axes.get_yscale()), figures_alone(line)))
     for pieces in curves.values():
         pieces.sort(key=lambda piece: piece.x[0])
     return curves
@@ -236,7 +250,8 @@ def _values_on(pieces: list[_Piece], days: np.ndarray) -> np.ndarray:
     last value until the curve's next piece begins (Canada's monthly yields
     until its daily ones); a piece drawn as a line joins its points straight
     as the axis draws them (in the logarithm on a log axis). A point whose
-    value is NaN is a break in the line.
+    value is NaN is a break in the line. A piece known at its points alone
+    (a company's market value) shows none on any other day.
     """
     out = np.full(len(days), np.nan)
     for index, piece in enumerate(pieces):
@@ -248,6 +263,9 @@ def _values_on(pieces: list[_Piece], days: np.ndarray) -> np.ndarray:
             continue
         when = days[inside]
         at = np.searchsorted(piece.x, when, side="right") - 1  # the last point on or before each date
+        if piece.alone:
+            out[inside] = np.where(piece.x[at] == when, piece.y[at], np.nan)
+            continue
         if piece.steps:
             out[inside] = piece.y[at]
             continue
@@ -277,7 +295,7 @@ def _macro_unit(figure: Figure, config: PlotConfig, nation_key: str) -> str:
     if config.own_revenue and marked_amounts_currency(figure) is None:
         return "% of own TTM revenue"
     code = amounts_currency(figure, nation_key)
-    currency = unit_words(code) if code in COMMODITY_NAMES else _CURRENCY_UNITS.get(code, code)
+    currency = unit_words(code) if code in ASSET_CODES else _CURRENCY_UNITS.get(code, code)
     unit = f"{currency} per person" if config.per_capita else currency
     month = marked_price_base(figure)
     return unit if month is None else f"{unit} at {month:%Y-%m} prices"
@@ -487,7 +505,16 @@ _SHARE_PRICES = re.compile(r"\bshares in \S")
 _PESO_SHARES = re.compile(r"^Mexican shares in (?!MXN\b)|^(?!Mexican ).*\bshares in MXN\b")
 _REAL_SHARES = re.compile(r"(?:\bshares|" + "|".join(re.escape(index.name) for index in PRIVATE_INDEXES) + r") in \S.*, inf\. adj\.")
 _REAL_PESO_SHARES = re.compile(r"\bshares in MXN, inf\. adj\.")
+# A company's market value adjusted for inflation (14.0), "Nvidia market value in CAD at 2026-11 prices"; and one in pesos.
+_REAL_COMPANY = re.compile(r" market value in \S.* at \d{4}-\d{2} prices")
+_REAL_PESO_COMPANY = re.compile(r" market value in MXN at \d{4}-\d{2} prices")
 OECD_SHARES_NAMED = "the OECD (Financial market, share prices)"
+# A figure that a company's market value is in (14.0): the value itself, "Nvidia market value in CAD"; a rate or a value in a company, "CAD per Nvidia",
+# "Nvidia per USD", "Apple market value in Nvidia", "Canadian shares in Nvidia"; amounts in one as the master are told by their currency.
+_COMPANY_WORDS = "|".join(re.escape(name) for name in sorted(COMPANY_NAMES.values(), key=len, reverse=True))
+_COMPANY_FIGURES = re.compile(rf" market value in \S|\b(?:{_COMPANY_WORDS}) per |(?: per | in )(?:{_COMPANY_WORDS})\b")
+_ESTIMATED = re.compile(r"before listing, estimated")
+SEC_NAMED = "companies' and money managers' reports to the U.S. Securities and Exchange Commission"
 
 
 def _monthly_prices_named(curves: Iterable[tuple[str, str]], config: PlotConfig, amounts_in: str | None) -> list[str]:
@@ -535,12 +562,15 @@ def _acknowledged(curves: Iterable[tuple[str, str]], config: PlotConfig, nation_
     # prices one adjusted for inflation is worked out from, at any date (54.54).
     if (MX.key, BANXICO_NAMED) not in found and any(
             _PESO_RATE.search(name) and (config.start < PESO_RATE_ON_FRED_FROM or _REAL_RATE.search(name))
-            or _PESO_SHARES.search(name) and config.start < PESO_RATE_ON_FRED_FROM or _REAL_PESO_SHARES.search(name) for name, _axis in curves):
+            or _PESO_SHARES.search(name) and config.start < PESO_RATE_ON_FRED_FROM or _REAL_PESO_SHARES.search(name)
+            or _REAL_PESO_COMPANY.search(name) for name, _axis in curves):
         found.append((MX.key, BANXICO_NAMED))
     found += [("", words) for words in _monthly_prices_named(curves, config, amounts_in) if all(words != each for _key, each in found)]
     found += [("", words) for words in _listed_named((name for name, _axis in curves), config, nation_key)]
     if any(_SHARE_PRICES.search(name) for name, _axis in curves):
         found.append(("", OECD_SHARES_NAMED))
+    if _holds_a_company(curves, amounts_in):
+        found.append(("", SEC_NAMED))
     if private := tuple(index for index in PRIVATE_INDEXES if any(name.startswith(f"{index.name} in ") for name, _axis in curves)):
         found.append(("", private_data.notice(private)))  # batch 57.1: whose they are, and that they are for the user alone
     named: dict[str, list[str]] = {}
@@ -549,8 +579,13 @@ def _acknowledged(curves: Iterable[tuple[str, str]], config: PlotConfig, nation_
     return "; ".join("with figures of " + " and ".join(filter(None, (", ".join(words[:-1]), words[-1]))) for words in named.values())
 
 
-def _said_worked_out(curves: Iterable[tuple[str, str]], config: PlotConfig, nation_key: str) -> str:
-    """What a data file's subtitle says of a curve whose values no source publishes, "" for none: South Africa's prime lending rate from the day it is worked out from its policy rate (batch 14.3, ``za_data.prime_rates``), and the exchange rates adjusted for inflation (54.54, ``real_fx``)."""
+def _holds_a_company(curves: Iterable[tuple[str, str]], amounts_in: str | None) -> bool:
+    """Whether a curve is a company's market value or is priced in one (14.0), ``amounts_in`` the currency the chart's amounts are in."""
+    return amounts_in in COMPANY_NAMES or any(_COMPANY_FIGURES.search(name) for name, _axis in curves)
+
+
+def _said_worked_out(curves: Iterable[tuple[str, str]], config: PlotConfig, nation_key: str, amounts_in: str | None = None) -> str:
+    """What a data file's subtitle says of a curve whose values no source publishes, "" for none: the companies' market values (14.0), South Africa's prime lending rate from the day it is worked out from its policy rate (batch 14.3, ``za_data.prime_rates``), and the exchange rates adjusted for inflation (54.54, ``real_fx``)."""
     curves, said = list(curves), []
     if nation_key == ZA.key and config.end >= PRIME_WORKED_OUT_FROM and any(name.startswith("Prime Lending Rate") for name, _axis in curves):
         said.append(f"the prime lending rate from {PRIME_WORKED_OUT_FROM:%Y-%m-%d} worked out as the policy rate plus {PRIME_ABOVE_POLICY:.2f} points")
@@ -561,6 +596,12 @@ def _said_worked_out(curves: Iterable[tuple[str, str]], config: PlotConfig, nati
             said.append("the listed companies' value after its last figure worked out from each nation's share prices, the OECD's")
     if any(_REAL_SHARES.search(name) for name, _axis in curves):
         said.append("the share prices adjusted for inflation worked out from the indexes published and consumer prices")
+    if _holds_a_company(curves, amounts_in):
+        said.append("a company's market value worked out: a share's price at the quarter's end, from money managers' reports, times the shares outstanding, from its own")
+    if any(_REAL_COMPANY.search(name) for name, _axis in curves):
+        said.append("the market values adjusted for inflation with the consumer prices of the currency each is in")
+    if any(_ESTIMATED.search(name) for name, _axis in curves):
+        said.append("before its listing an estimate, from what some of its shares were sold or valued at")
     return "; ".join(said)
 
 
@@ -587,7 +628,7 @@ def chart_data(figure: Figure, config: PlotConfig, nation_key: str) -> ChartData
     title = title_of(figure)
     subtitle_text = getattr(figure, _SUBTITLE_ATTR, None)
     subtitle = "; ".join(part for part in (subtitle_text.get_text() if subtitle_text is not None else "", _acknowledged(curves, config, nation_key, marked_amounts_currency(figure)),
-                                          _said_worked_out(curves, config, nation_key)) if part)
+                                          _said_worked_out(curves, config, nation_key, marked_amounts_currency(figure))) if part)
     rows = tuple(
         tuple(None if np.isnan(column[row]) else float(column[row]) for column in columns) for row in range(len(days))
     )

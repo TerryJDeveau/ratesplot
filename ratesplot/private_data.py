@@ -40,7 +40,7 @@ from pathlib import Path
 import pandas as pd
 
 from . import http
-from .config import FRED_KEY_VARIABLE, PRIVATE_INDEXES, Nation
+from .config import COMPANY_CODES, FRED_KEY_VARIABLE, PRIVATE_INDEXES, Nation
 from .fx import units_per_usd_history
 
 PRIVATE_LABEL = "Private data"
@@ -207,11 +207,13 @@ def index_values(index: Nation, until: pd.Timestamp | None = None) -> pd.Series:
 
 
 def in_currency(index: Nation, currency: str, until: pd.Timestamp | None = None) -> pd.Series:
-    """One of ``PRIVATE_INDEXES`` for a holder counting in ``currency`` (a code; a commodity's too): in U.S. dollars as published, else each day's times that day's rate, the latest by then."""
+    """One of ``PRIVATE_INDEXES`` for a holder counting in ``currency`` (a code; a commodity's too): in U.S. dollars as published, else each day's times that day's rate, the latest by then; in a company, known at the quarters' ends alone (14.0), the last close by each."""
     values = index_values(index, until)
     if currency == index.currency or values.empty:
         return values
     rates = units_per_usd_history(currency, until).dropna().sort_index()
+    if currency in COMPANY_CODES:
+        return (values.reindex(rates.index, method="ffill", tolerance=pd.Timedelta(days=5)) * rates).dropna()
     return (values * rates.reindex(values.index, method="ffill")).dropna()
 
 

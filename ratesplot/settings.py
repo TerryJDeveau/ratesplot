@@ -672,6 +672,7 @@ FIXED: tuple[RuleGroup, ...] = (
             Rule("legend._TITLE_MAX_WIDTH_FRACTION", "The most of the width a title takes"),
             Rule("legend._TITLE_MIN_SHRINK", "A title still too wide is drawn at this share of its size, again and again"),
             Rule("legend._TITLE_ABBREVIATE_BELOW", "A nation's name is shortened (CDN) only where the title would be drawn under this share of its size"),
+            Rule("compare.COMPANIES_NAMED", "A comparison's title names up to this many companies one by one, more of them by their number", "companies"),
             Rule("legend._SUBTITLE_FS_REDUCTION_PT", "The subtitle's type under the title's", "points"),
             Rule("config.PRIVATE_NOTICE_PT", "The type of the owners' notice under a chart of Private data", "points"),
             Rule("legend._AXES_GAP_BELOW_SUBTITLE_PX", "The gap under the subtitle", "pixels"),
@@ -878,6 +879,7 @@ LEFT_OUT: Mapping[str, tuple[str, ...]] = {
         "_DE_WEST_POPULATION_AT_UNIFICATION_YEARS _DE_DEBT_LEVELS_ADD_UP_WITHIN _DE_WEST_INTEREST_YEARS _DE_WEST_INTEREST_LAST_KEPT "
         "_DE_INTEREST_FIRST_YEAR _DE_EARLY_INTEREST_WHOLE_FROM _DE_EARLY_INTEREST_YEARS _DE_EARLY_INTEREST_MEETS_WITHIN _REVISIONS_LISTED "
         "FRANKFURTER_SPACING_SECONDS", "listed_sources: _DOUBTED_MOVE",
+        "companies_sources: AGREED MIDDLE_PRICE LARGEST_MOVE LARGEST_COUNT_MOVE MOVED_ALIKE COUNT_BEFORE_DAYS COUNT_AFTER_DAYS REPORTED_AFTER_DAYS OVERDUE_AFTER_DAYS", "http: _SEC_EVERY_SECONDS",
         "config: ECB_MORTGAGE_RATES_DAYS ECB_BAKE_TIMEOUT_SECONDS ECB_BAKE_PAUSE_SECONDS ECB_BAKE_PASS_SECONDS ECB_BAKE_SECOND_PASS_SECONDS",
         "dk_data: _SPARE_DAYS", "ecb_stand_ins: _COMPARED", "jp_data: MOF_RECENT_PART",
         "mofcn_data: CURVE_SPAN_DAYS CURVE_OVERLAP_DAYS HISTORY_REQUESTS CURVE_PUBLISHED_HOUR RELEASE_DUE_AFTER_DAYS ACCOUNTS_DUE_MONTH",

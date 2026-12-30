@@ -631,6 +631,10 @@ METALS_SESSION = requests.Session()
 # The OECD's data service (batch 58.1: government revenue by level), asked by the bake alone, with python-requests' own headers,
 # as it was measured (2026-12-28); never varied.
 OECD_SESSION = requests.Session()
+# The U.S. Securities and Exchange Commission's filings (the companies' values, 14.0), for the bake alone. It refuses a client that
+# doesn't name itself ("Undeclared Automated Tool", 403), and asks for a contact address: a generic name and none, Terry's ruling of 2026-12-29.
+SEC_SESSION = requests.Session()
+SEC_SESSION.headers.update({"User-Agent": "generic-statistics-survey/1.0", "Accept-Encoding": "gzip, deflate"})
 # The Federal Reserve Board's site (batch 32.7, decision 213): its monetary press releases' feed, a decision's
 # statement and its implementation note, with python-requests' own headers, as they were measured (2026-12-15);
 # never varied.
@@ -980,6 +984,26 @@ COMMODITY_UNITS = {
 }
 # A commodity's name in a text, the longest first, for what sets it in italics (decision 243; ``axes.in_italics``, the window, the page).
 COMMODITY_WORDS = "|".join(sorted({*COMMODITY_NAMES.values(), *COMMODITY_SHORT_NAMES.values(), *COMMODITY_TITLES.values()}, key=len, reverse=True))
+# The largest companies (batch 57, 14.0; Terry, 2026-12-26: "some of the most highly-capitalized global corporations"), each by its market
+# value (``companies``), in the order of their boxes and tabs: the sixteen largest at 2026-09-30 whose figures are at the SEC, the largest
+# first, then the two listed in 2026 that Terry named. The list is looked at once a year and changed by a version. Each by its share's
+# symbol in New York, every class of its shares counted; it is the company's code where a currency's stands (AMD's is the
+# Armenian dram's too, which the program has not).
+COMPANY_NAMES = {
+    "NVDA": "Nvidia", "AAPL": "Apple", "GOOG": "Alphabet", "MSFT": "Microsoft", "AMZN": "Amazon", "TSM": "TSMC", "META": "Meta", "AVGO": "Broadcom",
+    "TSLA": "Tesla", "MU": "Micron", "LLY": "Eli Lilly", "BRK": "Berkshire Hathaway", "AMD": "AMD", "JPM": "JPMorgan Chase", "WMT": "Walmart",
+    "ASML": "ASML", "SPCX": "SpaceX", "ANT": "Anthropic",
+}
+COMPANY_CODES = tuple(COMPANY_NAMES)
+# Its colour, on the comparison and where it stands among the currencies: 24 or more from each other (CIEDE2000), Nvidia's its own green.
+COMPANY_COLOURS = {
+    "NVDA": "#78c000", "AAPL": "#786060", "GOOG": "#0078f0", "MSFT": "#00c0d8", "AMZN": "#d8a800", "TSM": "#780000", "META": "#7800f0", "AVGO": "#f048f0",
+    "TSLA": "#f00060", "MU": "#006060", "LLY": "#906000", "BRK": "#600048", "AMD": "#007800", "JPM": "#303000", "WMT": "#909078", "ASML": "#a8a8c0",
+    "SPCX": "#003060", "ANT": "#f07848",
+}
+# What has a price in U.S. dollars and stands where a currency does: a commodity's unit, or a whole company.
+ASSET_CODES = COMMODITY_CODES + COMPANY_CODES
+ASSET_SHORT_NAMES = COMMODITY_SHORT_NAMES | COMPANY_NAMES
 METAL_PRICE = "Price"  # what the feed quotes of one, where a nation's chart names its yields (``PlotConfig.quoted_columns``)
 # The feed's quotes are at most this old: a Friday's last quotes on the Tuesday
 # after a long weekend. A window ending earlier than that cannot use them, so
@@ -1303,6 +1327,8 @@ COMPARE_TAB_TITLE = "Compare"
 REAL_FX_MEASURE = "rfx"  # the exchange rates adjusted for inflation, compared (54.54)
 SHARES_MEASURE = "shares"  # the share prices compared (batch 57)
 REAL_SHARES_MEASURE = "rshares"  # the same adjusted for inflation
+COMPANIES_MEASURE = "companies"  # the companies' market values compared (14.0)
+REAL_COMPANIES_MEASURE = "rcompanies"  # the same adjusted for inflation
 COMPARE_OTHER_MEASURES = {
     "policy": ("rate", "Policy Rates"),
     # Batch 47.4 (Terry's item 5 of 2026-11-17, decision 154): each nation's
@@ -1337,6 +1363,10 @@ COMPARE_OTHER_MEASURES = {
     # date in the window they all have, on a log axis ("shares", ``compare._draw_shares``), and the same adjusted for consumer prices.
     "shares": ("shares", "Share Prices"),
     REAL_SHARES_MEASURE: ("shares", "Inflation Adjusted Share Prices"),
+    # 14.0: the market value of each company ticked in the block Companies, all in one currency ("companies",
+    # ``compare._draw_companies``), which add up; and the same adjusted for consumer prices.
+    COMPANIES_MEASURE: ("companies", "Market Values"),
+    REAL_COMPANIES_MEASURE: ("companies", "Inflation Adjusted Market Values"),
     # Batch 47.4: the balance of payments as each nation's balance, money in
     # less money out over the trailing year, the pair --payments draws
     # ("balance": an amount that changes sign, on a linear axis with 0 marked).
@@ -1514,7 +1544,7 @@ def compare_spread(measure: str) -> tuple[str, str] | None:
 
 
 def compare_kind(measure: str) -> str:
-    """The kind of curve a comparison measure is (``COMPARE_OTHER_MEASURES``): "yield", "spread", "rate", "amount", "count", "index", "balance", "gap", "fx" or "shares"."""
+    """The kind of curve a comparison measure is (``COMPARE_OTHER_MEASURES``): "yield", "spread", "rate", "amount", "count", "index", "balance", "gap", "fx", "shares" or "companies"."""
     if compare_spread(measure) is not None:
         return "spread"
     return "yield" if measure in YIELD_TERMS else COMPARE_OTHER_MEASURES[measure][0]
@@ -1542,6 +1572,8 @@ def base_total_refusal(measure: str, relative: bool, per_capita: bool, own_reven
     ``relative`` and ``per_capita``: the comparison's -r and -p as they act on it. GDP is compared as an amount under
     -r (``compare.solo_config``) and the population under neither, so neither refuses them.
     """
+    if measure in (COMPANIES_MEASURE, REAL_COMPANIES_MEASURE):  # the companies' total (14.0), which no -r or -p touches
+        return None
     if measure not in BASE_TOTAL_MEASURES:
         return "a total has a meaning only for amounts that add up (debt, GDP, interest, the listed companies' value and the population), and the measure compared is not one"
     if measure == "population":
@@ -1784,6 +1816,9 @@ SERIES_KINDS = {
     "fx": SeriesKind(MARKET, held=True),
     # A nation's share prices (batch 57): an index's average over a month.
     "shares": SeriesKind(MARKET, "month"),
+    # A company's market value (14.0): at a quarter's end, a price at a moment. Joined by straight lines with Daily values, held in
+    # steps without, as debt is; no figure is filled in between two, so the read-out and an exported file hold the quarters' alone.
+    "companies": SeriesKind(MARKET, held=True),
 }
 
 
@@ -1916,7 +1951,7 @@ FX_COLOURS = {
     "WTI": "#006048", "BRT": "#9000f0", "GSL": "#f09060", "DSL": "#18c000", "HHG": "#30c0d8",
     # The monthly ones (11.5), seven chosen together the same way: 13 from the nearest.
     "CPR": "#603048", "WHT": "#c0a878", "RIC": "#60c0a8", "SOY": "#006078", "MAZ": "#f03060", "EUG": "#0078d8", "LNG": "#9060c0",
-}
+} | COMPANY_COLOURS
 # FRED's first day of the peso's rate (DEXMXUS); before it Banco de México's own (``fx._older``).
 PESO_RATE_ON_FRED_FROM = pd.Timestamp("1993-11-08")
 FX_STYLE = {"linewidth": 1.5} | SERIES_KINDS["fx"].drawstyle
@@ -1950,6 +1985,23 @@ SHARES_REAL_LABEL = "{label}, inf. adj."
 FIRST_CLOSE_BY = 4
 SHARES_AXIS_LABEL = "Share Prices ({base} = 100, Log Scale)"
 SHARES_AXIS_LABEL_IN = "Share Prices in {unit} ({base} = 100, Log Scale)"
+# The companies' market values (14.0): worked out, price times shares, at each quarter's end. What a company was worth before its listing
+# is an estimate from what its shares were sold or valued at, dashed (Terry, 2026-12-29: "a way to estimate their enterprise value prior to
+# IPO as a dashed line"), and so named wherever it is written.
+COMPANY_STYLE = {"linewidth": 1.8}
+COMPANY_BEFORE_STYLE = {"linewidth": 1.8, "linestyle": (0, (4, 2.5))}
+COMPANY_ALONE_STYLE = {"marker": "o", "markersize": 5.0}  # a line with one figure to show (``plotting.show_alone``)
+COMPANY_TITLE = "Market Value"
+COMPANY_LABEL = "{name} market value in {unit}"  # "Nvidia market value in CAD"
+COMPANY_REAL_LABEL = "{label} at {month} prices"
+COMPANY_BEFORE_LABEL = "{label}, before listing, estimated"
+COMPANY_AXIS_LABEL = "Market Value in {unit} (Log Scale)"
+COMPANY_AXIS_LABEL_EACH = "Market Value in Each Currency (Log Scale)"
+# Under "Also treat as currency" a value in other companies ("1.15" of them), and one in ounces or barrels, has an axis of its own beside
+# the one in money, which is trillions away: on one axis each line would be flat.
+COMPANY_AXIS_IN = {"companies_goods": ("Market Value in {unit} (Log Scale)", "Market Value in Each Commodity (Log Scale)"), "companies_firms": ("Market Value in {unit} (Log Scale)", "Market Value in Each Company (Log Scale)")}
+COMPANY_REAL_AXIS_LABEL = "Inf. Adj. Market Value in {unit} at {month} Prices (Log Scale)"
+COMPANY_REAL_AXIS_LABEL_EACH = "Inf. Adj. Market Value in Each Currency at {month} Prices (Log Scale)"
 # --mortgages (ratesplot.rates): the terms, as written on the command line ->
 # the countries that have them and the yield term whose colour they take (None:
 # no yield of that term, so a colour of their own, MORTGAGE_OWN_COLORS). In
@@ -2103,9 +2155,10 @@ GAP_AXIS_LABEL = "Market value of the debt above or below its face value (%)"
 # which the window and the page also show right of a nation's Top and Bottom
 # boxes (batch 18.1, Terry 2026-10-14: "a $ (or other national currency
 # symbol) drawn to the right of the Top/Bot value boxes").
-CURRENCY_SYMBOLS = {"CAD": "C$", "USD": "$", "GBP": "£", "EUR": "€", "JPY": "¥", "AUD": "A$", "DKK": "DKr", "NOK": "NKr", "KRW": "₩", "INR": "₹", "CNY": "CN¥", "MXN": "MX$", "ZAR": "R", "BRL": "R$", "CHF": "CHF", "SEK": "SKr", "NZD": "NZ$", "ISK": "IKr", "PLN": "zł", "CZK": "Kč", "HUF": "Ft", "RON": "lei"} | {code: unit.symbol for code, unit in COMMODITY_UNITS.items()}
+CURRENCY_SYMBOLS = {"CAD": "C$", "USD": "$", "GBP": "£", "EUR": "€", "JPY": "¥", "AUD": "A$", "DKK": "DKr", "NOK": "NKr", "KRW": "₩", "INR": "₹", "CNY": "CN¥", "MXN": "MX$", "ZAR": "R", "BRL": "R$", "CHF": "CHF", "SEK": "SKr", "NZD": "NZ$", "ISK": "IKr", "PLN": "zł", "CZK": "Kč", "HUF": "Ft", "RON": "lei"} | {code: unit.symbol for code, unit in COMMODITY_UNITS.items()} | {code: code for code in COMPANY_CODES}
 # A commodity's symbol, its unit, stands after the amount, "10.7B oz" (54.14; ``axes.format_currency``).
-SYMBOLS_AFTER = frozenset(unit.symbol for unit in COMMODITY_UNITS.values())
+# A company's, its share's symbol, too: "7.12 NVDA" is what 7.12 companies of Nvidia's size are worth (14.0).
+SYMBOLS_AFTER = frozenset(unit.symbol for unit in COMMODITY_UNITS.values()) | frozenset(COMPANY_CODES)
 # The symbol a chart converted to another nation's currency writes its
 # amounts with (--master, batch 30): unmistakable there, "US$" on the
 # Canadian chart, where "$" alone would read as Canadian dollars; the U.S.
@@ -2114,12 +2167,23 @@ MASTER_SYMBOLS = {**CURRENCY_SYMBOLS, "USD": "US$"}
 
 
 def currency_words(currency: str) -> str:
-    """A currency as an axis label or a title names it: its code, or for a commodity its unit and name, "Troy Ounces of Gold" (54.14)."""
+    """A currency as an axis label or a title names it: its code, or for a commodity its unit and name, "Troy Ounces of Gold" (54.14); for a company "Nvidia Market Values" (14.0)."""
+    if currency in COMPANY_NAMES:
+        return f"{COMPANY_NAMES[currency]} Market Values"
     return f"{COMMODITY_UNITS[currency].many} of {COMMODITY_SHORT_NAMES[currency]}" if currency in COMMODITY_NAMES else currency
 
 
+def company_price(rate: float) -> str:
+    """What one company is worth where ``rate`` of it is one unit of a currency (14.0): "4.842T" for 2.0652e-13, which says nothing to a reader."""
+    value = 1.0 / rate
+    size, letter = next(((size, letter) for size, letter in ((1e12, "T"), (1e9, "B")) if value >= size), (1e6, "M"))
+    return f"{value / size:.4g}{letter}"
+
+
 def unit_words(currency: str) -> str:
-    """One unit of a currency as a rate names it: its code ("CAD"), or for a commodity "oz Gold" ("CAD per oz Gold"; Terry, 2026-12-17: "one troy oz in each case")."""
+    """One unit of a currency as a rate names it: its code ("CAD"), or for a commodity "oz Gold" ("CAD per oz Gold"; Terry, 2026-12-17: "one troy oz in each case"); a company whole, "CAD per Nvidia" (14.0)."""
+    if currency in COMPANY_NAMES:
+        return COMPANY_NAMES[currency]
     return f"{COMMODITY_UNITS[currency].symbol} {COMMODITY_SHORT_NAMES[currency]}" if currency in COMMODITY_NAMES else currency
 
 
@@ -2193,6 +2257,8 @@ class MasterConversion:
         """The rate as the axis label gives it, the currency's code being named before it: "at 0.72134 per CAD, 2026-10-16"; "at each date's rate", "at each month's average rate" (54.18)."""
         if self.by_date is not None:
             return each_dates_rate(self.monthly)
+        if self.currency in COMPANY_NAMES:
+            return f"at {company_price(self.rate)} {self.own} each, {self.dated:%Y-%m-%d}"
         return f"at {self.rate:.5g} per {self.own}, {self.dated:%Y-%m-%d}"
 
 
@@ -2281,14 +2347,28 @@ class Nation:
     # for what is none. No nation either, with a box, a tab and a chart of its price alone, but no currency: ``currency`` is the
     # one it is quoted in, and nothing is priced in it (Terry: a company would be a currency by its market value, not by a price).
     shares_of: str = ""
+    # One of the largest companies (batch 57, 14.0), a commodity in form: a box, a tab and a chart of its market value alone, and a
+    # currency by it (Terry, 2026-12-26: "market value would be the default measure, and maybe the only one used as a ‘currency’"),
+    # one unit the whole company, its code (``COMPANY_NAMES``) the ``currency``.
+    company: bool = False
     # An index that may not be published (batch 57.1, ``PRIVATE_INDEXES``): FRED's code of it, and who owns it; "" for every other.
     private: str = ""
     owner: str = ""
 
     @property
     def priced(self) -> bool:
-        """True for a commodity and a share-price index: no nation, its chart its price alone."""
-        return self.commodity or bool(self.shares_of)
+        """True for a commodity, a share-price index and a company: no nation, its chart its price alone."""
+        return self.asset or bool(self.shares_of)
+
+    @property
+    def asset(self) -> bool:
+        """True for a commodity and a company (14.0): what is no nation's currency and may stand among the currencies all the same."""
+        return self.commodity or self.company
+
+    @property
+    def drawn_alone(self) -> str:
+        """What the chart of one ``priced`` draws alone, for a sentence: "price", or a company's "market value" (14.0)."""
+        return "market value" if self.company else "price"
 
     @property
     def currency_symbol(self) -> str:
@@ -2889,6 +2969,12 @@ def _share_index(nation: Nation) -> Nation:
 
 # The nations' share-price indexes after them all (batch 57), in the nations' order.
 NATIONS += tuple(_share_index(nation) for nation in NATIONS if not nation.commodity)
+# The largest companies after those (14.0), by their shares' symbols and names (``--companies:nvda,apple``).
+_COMPANY_WORDS = {"GOOG": ("goog", "googl", "alphabet"), "BRK": ("brk", "berkshire"), "TSM": ("tsm", "tsmc"), "LLY": ("lly", "lilly"), "JPM": ("jpm", "jpmorgan"), "AMD": ("amd",), "ASML": ("asml",), "META": ("meta",)}
+NATIONS += tuple(
+    Nation(code.lower(), name, _COMPANY_WORDS.get(code, (code.lower(), name.lower())), (), name, shown_by_default=False, currency=code, overnight_rate="none", company=True)
+    for code, name in COMPANY_NAMES.items()
+)
 # The commodities (56.1, the block of their own), their keys ("xau"), the
 # share-price indexes (batch 57), both together, and the
 # nations proper: every one but these.
@@ -2896,8 +2982,10 @@ COMMODITIES = tuple(nation for nation in NATIONS if nation.commodity)
 COMMODITY_KEYS = tuple(nation.key for nation in COMMODITIES)
 EQUITIES = tuple(nation for nation in NATIONS if nation.shares_of)
 EQUITY_KEYS = tuple(nation.key for nation in EQUITIES)
-PRICED = COMMODITIES + EQUITIES
-PRICED_KEYS = COMMODITY_KEYS + EQUITY_KEYS
+COMPANIES = tuple(nation for nation in NATIONS if nation.company)
+COMPANY_KEYS = tuple(nation.key for nation in COMPANIES)
+PRICED = COMMODITIES + EQUITIES + COMPANIES
+PRICED_KEYS = COMMODITY_KEYS + EQUITY_KEYS + COMPANY_KEYS
 TRUE_NATIONS = tuple(nation for nation in NATIONS if not nation.priced)
 # The share-price indexes whose owners allow no copying (batch 57.1; FRED: "Copyrighted: Pre-approval required"), drawn by the window alone
 # once its Private data is open (``private_data``). ⚑ They stand in none of the lists above and have no option, so nothing that walks those
@@ -4307,6 +4395,14 @@ def _shares_metadata(nation: Nation) -> CountryMetadata:
 
 
 SHARES_METADATA = {nation.key: _shares_metadata(nation) for nation in EQUITIES}
+# A company's words (14.0): "Nvidia" in a title; its currency words the amounts of a chart in it.
+COMPANY_METADATA = {
+    company.key: CountryMetadata(
+        key=company.key, country_name=company.name, currency_prefix=CURRENCY_SYMBOLS[company.currency], yield_title="", debt_column="", debt_label="",
+        debt_title="", interest_column="", interest_label="", title_nation=company.name, title_short=company.name,
+    )
+    for company in COMPANIES
+}
 # The private indexes' words (batch 57.1): "S&P 500" in a title.
 PRIVATE_METADATA = {
     index.key: CountryMetadata(
@@ -4613,6 +4709,25 @@ class PlotConfig:
     show_eqhu: bool = False
     show_eqro: bool = False
     show_eqea: bool = False
+    # The largest companies' charts (14.0), in their boxes' order: only when asked for (--companies:nvda,aapl).
+    show_nvda: bool = False
+    show_aapl: bool = False
+    show_goog: bool = False
+    show_msft: bool = False
+    show_amzn: bool = False
+    show_tsm: bool = False
+    show_meta: bool = False
+    show_avgo: bool = False
+    show_tsla: bool = False
+    show_mu: bool = False
+    show_lly: bool = False
+    show_brk: bool = False
+    show_amd: bool = False
+    show_jpm: bool = False
+    show_wmt: bool = False
+    show_asml: bool = False
+    show_spcx: bool = False
+    show_ant: bool = False
     # The private indexes drawn (batch 57.1), by key, in ``PRIVATE_INDEXES``' order. ⚑ Not a choice (``options.Choices``): the window alone
     # fills it in, once Private data is open, after the choices are read; so nothing written from the choices can name one.
     private_indexes: tuple[str, ...] = ()
@@ -4621,6 +4736,9 @@ class PlotConfig:
     # (--base:gold) and a master of it (--master:XAU) are the same with it off. Off by default since 11.3 (Terry, 2026-12-28:
     # "we will probably want it off by default after there are more than four commodities"); on in 11.0 to 11.2.
     commodities_as_currencies: bool = False
+    # --treat-companies-as-currency (14.0; Terry, 2026-12-26: "the individual companies should be usable as a currency if
+    # ‘Also use as currency’ is ticked"): the same for the companies, each by its market value.
+    companies_as_currencies: bool = False
     # --debt:LETTERS / --interest:LETTERS: the levels of government to split
     # debt and interest into, as letters from COMPONENT_LETTERS in that order
     # ("" = the aggregate lines).
@@ -4769,8 +4887,9 @@ class PlotConfig:
 
     @property
     def as_currencies(self) -> list[Nation]:
-        """The nations drawn whose currencies are gathered where the ticked currencies are, in their order: the commodities among them under --treat-as-currency alone (56.1); a share-price index never (batch 57)."""
-        return [nation for nation in self.nations_drawn if not nation.priced or (nation.commodity and self.commodities_as_currencies)]
+        """The nations drawn whose currencies are gathered where the ticked currencies are, in their order: the commodities among them under --treat-as-currency alone (56.1), the companies under --treat-companies-as-currency (14.0); a share-price index never (batch 57)."""
+        return [nation for nation in self.nations_drawn
+                if not nation.priced or (nation.commodity and self.commodities_as_currencies) or (nation.company and self.companies_as_currencies)]
 
     @property
     def draws_rates(self) -> bool:
@@ -4779,23 +4898,31 @@ class PlotConfig:
 
     @property
     def as_currency_brings_nothing(self) -> str | None:
-        """Return why --treat-as-currency can change no chart, or None when it may (56.1): a clause to follow "Greyed because".
+        """Return why --treat-as-currency can change no chart, or None when it may (56.1): a clause to follow "Greyed because"."""
+        return self._as_currencies_bring_nothing("commodities_as_currencies", [nation for nation in self.nations_drawn if nation.commodity], "commodity")
 
-        It acts on another commodity's chart, where no master currency
+    @property
+    def companies_as_currency_bring_nothing(self) -> str | None:
+        """The same of --treat-companies-as-currency (14.0)."""
+        return self._as_currencies_bring_nothing("companies_as_currencies", [nation for nation in self.nations_drawn if nation.company], "company")
+
+    def _as_currencies_bring_nothing(self, field_name: str, ticked: list[Nation], what: str) -> str | None:
+        """Why the box ``field_name`` can change no chart, with ``ticked`` the commodities or the companies (``what``) ticked.
+
+        It acts on the chart of another thing priced, where no master currency
         quotes that in itself alone (``fx_reference``), and on the exchange
-        rates compared, where the commodity is not their reference.
+        rates compared, where the one ticked is not their reference.
         """
-        commodities = [nation for nation in self.nations_drawn if nation.commodity]
-        if not commodities:
-            return "no commodity is ticked"
-        with_them, without = (replace(self, commodities_as_currencies=counted) for counted in (True, False))
+        if not ticked:
+            return f"no {what} is ticked"
+        with_them, without = (replace(self, **{field_name: counted}) for counted in (True, False))
         if any(with_them.fx_reference(nation.key) != without.fx_reference(nation.key) for nation in self.nations_drawn if nation.priced):
             return None
         if self.compares_rates:
             reference = nation_by_key(self.base_nation).currency if self.base_nation is not None else with_them.master_in_effect
-            if any(nation.currency != reference for nation in commodities):
+            if any(nation.currency != reference for nation in ticked):
                 return None
-        return "it acts on the charts of another commodity and of a share index and on the exchange rates compared, and no commodity's curve would go on any"
+        return f"it acts on the charts of another commodity, of a share index and of a company, and on the exchange rates compared, and no {what}'s curve would go on any"
 
     @property
     def compares_rates(self) -> bool:
@@ -4966,7 +5093,10 @@ class PlotConfig:
                 currencies.add(self.master_currency)
             return self.base_nation is None and len(currencies) > 1
         if kind == "shares":  # each index in its own currency, or all in the master's (batch 57)
-            return self.base_nation is None and len({nation.currency for nation in self.nations_drawn if not nation.commodity}) > 1
+            return self.base_nation is None and len({nation.currency for nation in self.nations_drawn if not nation.asset}) > 1
+        if kind == "companies":  # each value in U.S. dollars, or all in the master's currency (14.0); as shares of their total the same in any
+            return self.base_nation is None and any(nation.company for nation in self.nations_drawn) and self.master_currency != COMPARE_DEFAULT_CURRENCY and not (
+                self.shares_of_total and self.compared_total_refusal is None)
         if kind not in ("amount", "balance") or self.compare_units.in_percent(measure):
             return False
         # Asked for as shares that do not add up, the measure itself is drawn (54.3).
@@ -4994,8 +5124,10 @@ class PlotConfig:
         kind = compare_kind(measure)
         if self.ttm_change:
             return "the comparison's TTM changes"
-        if kind in ("fx", "shares"):
+        if kind in ("fx", "shares") or (kind == "companies" and not self.shares_of_total):
             return None
+        if kind == "companies":
+            return "shares of the companies' total"
         if kind not in ("amount", "count", "index"):
             return "the measure compared"
         if self.base_nation is not None:
@@ -5198,12 +5330,14 @@ class PlotConfig:
         the others by four decades.
         """
         nation = nation_by_key(key)
+        if nation.company:  # its market value (14.0) in U.S. dollars, then in each other currency ticked
+            return tuple(dict.fromkeys((COMPARE_DEFAULT_CURRENCY, *(other.currency for other in self.as_currencies if other != nation))))
         if nation.shares_of:  # a share-price index (batch 57): its own currency, then each other ticked
             return tuple(dict.fromkeys((nation.currency, *(other.currency for other in self.as_currencies))))
         if not (self.fx or nation.commodity):
             return ()
         others = tuple(dict.fromkeys(
-            other.currency for other in self.as_currencies if other.currency != nation.currency and (nation.commodity or not other.commodity)))
+            other.currency for other in self.as_currencies if other.currency != nation.currency and (nation.commodity or not other.asset)))
         return others or ((COMPARE_DEFAULT_CURRENCY,) if nation.commodity else ())
 
     def fx_reference(self, key: str) -> tuple[str, tuple[str, ...]]:
@@ -5224,7 +5358,7 @@ class PlotConfig:
         master = self.master_in_effect
         if nation_by_key(key).shares_of:  # the index itself, in the master's currency alone or in each (batch 57)
             return key.upper(), self.fx_currencies(key) if master is None else (master,)
-        if nation_by_key(key).commodity and master is not None and master != own:
+        if nation_by_key(key).asset and master is not None and master != own:
             return own, (master,)
         if self.fx and master is not None and master != own:
             return master, (own,)

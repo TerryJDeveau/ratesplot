@@ -1347,6 +1347,32 @@ CASES: dict[str, list[str]] = {
     "cmp_shares_master": ["--na:ca,us,jp", "--com:shares", "--master:CAD", "-l", "-s:1980"],
     "cmp_rshares_reg": ["--na:ca,us,gb", "--com:rshares", "--reg", "-l", "-s:1960"],
     "cmp_shares_ttm": ["--na:ca,us", "--com:shares", "--ttm", "-l", "-s:2015"],
+    # Batch 57 (14.0): the largest companies' market values: one in two currencies; one alone; three from before their listings; one whose estimates end at its
+    # offering, 22 months before its line; the two listed in 2026, to a later End than the others'; in steps; one in another; with gold, segments, both boxes;
+    # the U.S. debt in Nvidias; adjusted, with segments; as TTM changes, no estimate among them; its own limits; on a share index's chart.
+    # Compared: six named in the title; all eighteen; in the base's currency; in a master that is one of them; adjusted, with segments; as shares of their total;
+    # as TTM changes; and among the exchange rates.
+    "companies": ["--na:ca,us", "--compan:nvda", "-l", "-s:2000"],
+    "companies_alone": ["--no-label", "--compan:jpm", "-s:1999"],
+    "companies_before": ["--compan:goog,tsla,spcx", "-l", "-s:1995"],
+    "companies_gap": ["--compan:amzn", "-l", "-s:1995"],
+    "companies_2026": ["--compan:ant,spcx", "-l", "-s:2015", "--e:2026-12-20"],
+    "companies_steps": ["--no-daily", "--na:us,gb", "--compan:aapl,avgo", "-l", "-s:2005"],
+    "companies_treat": ["--na:us", "--compan:nvda,aapl", "--treat-c", "-l", "-s:2005"],
+    "companies_gold_reg": ["--na:us", "--compan:msft", "--comm:gold", "--treat", "--treat-c", "--reg", "-l", "-s:1999"],
+    "companies_debt_in": ["--na:us", "--compan:nvda", "--debt", "--gdp", "--master:NVDA", "-l", "-s:2010"],
+    "companies_real_reg": ["--na:ca,us", "--compan:wmt", "--fx:real", "--reg", "-l", "-s:1999"],
+    "companies_ttm": ["--na:ca", "--compan:meta", "--ttm", "-l", "-s:2010"],
+    "companies_limits": ["--no-label", "--compan:nvda", "--nvda:top:10t", "--nvda:bottom:1t", "-s:2020"],
+    "shares_company": ["--na:us", "--eq:us", "--compan:aapl", "--treat-c", "-l", "-s:2000"],
+    "cmp_companies": ["--compan:nvda,aapl,goog,msft,amzn,tsla", "--com:companies", "-l", "-s:1999"],
+    "cmp_companies_all": ["--compan:nvda,aapl,goog,msft,amzn,tsm,meta,avgo,tsla,mu,lly,brk,amd,jpm,wmt,asml,spcx,ant", "--com:companies", "-l", "-s:1995", "--e:2026-12-20"],
+    "cmp_companies_base": ["--na:ca,us", "--compan:aapl,msft", "--com:companies", "--base:ca", "-l", "-s:2005"],
+    "cmp_companies_master": ["--compan:nvda,aapl", "--com:companies", "--master:NVDA", "-l", "-s:2010"],
+    "cmp_rcompanies_reg": ["--compan:aapl,wmt", "--com:rcompanies", "--reg", "-l", "-s:1999"],
+    "cmp_companies_total": ["--compan:nvda,aapl,goog,msft,amzn,meta,tsla", "--com:companies", "--base-total", "-l", "-s:2010"],
+    "cmp_companies_ttm": ["--compan:nvda,aapl,spcx", "--com:companies", "--ttm", "-l", "-s:2015"],
+    "cmp_fx_companies": ["--na:ca,us,gb", "--compan:nvda,aapl", "--comm:gold", "--com:fx", "--treat", "--treat-c", "-l", "-s:2010"],
     "cmp_rfx": ["--na:ca,us,gb,de,jp,in,mx,za", "--com:rfx", "-l", "-s:1975"],
     "cmp_rfx_base_reg": ["--na:ca,us,gb,au,cn", "--com:rfx", "--base:jp", "--reg", "-l", "-s:1950"],
     "cmp_rfx_gold": ["--na:ca,us,xag", "--treat", "--com:rfx", "--base:gold", "-l", "-s:1970"],

@@ -72,7 +72,8 @@ from __future__ import annotations
 import pandas as pd
 
 from .baked import read_series
-from .config import COMMODITY_NAMES, METAL_CODES
+from .companies import market_value
+from .config import COMMODITY_NAMES, COMPANY_CODES, METAL_CODES
 from .metal_quotes import MetalQuote
 from .metals import WORLD_BANK_BAKED_SOURCE, WORLD_BANK_COLUMNS, misprints
 from .metals import months_drawn as metal_months_drawn
@@ -150,9 +151,11 @@ def _energy(code: str) -> pd.Series:
 
 
 def prices(code: str, until: pd.Timestamp | None = None, quote: MetalQuote | None = None) -> pd.Series:
-    """U.S. dollars per unit of the commodity ``code`` (``config.COMMODITY_CODES``) on every date its sources give one, oldest first; ``until`` and ``quote`` as ``metals.prices`` takes them, the second the metals' alone."""
+    """U.S. dollars per unit of the commodity ``code`` (``config.COMMODITY_CODES``), or for a whole company (``COMPANY_CODES``, 14.0; its listed figures alone), on every date its sources give one, oldest first; ``until`` and ``quote`` as ``metals.prices`` takes them, the second the metals' alone."""
     if code in METAL_CODES:
         return metal_prices(code, until, quote)
+    if code in COMPANY_CODES:
+        return market_value(code, until)
     values = _by_the_month(code) if code in MONTHLY_CODES else _energy(code)
     values = values.loc[values > 0]
     if until is not None:
@@ -174,6 +177,8 @@ def price_source(code: str, day: pd.Timestamp) -> str:
     """Whose price ``prices`` gives on ``day``, for the message log."""
     if code in METAL_CODES:
         return metal_source(code, day)
+    if code in COMPANY_CODES:
+        return "its market value then, a quarter's end or the day it was listed, worked out from filings with the SEC"
     if code == "WTI" and DAILY_FROM[code] <= day < WTI_SPOT_FROM:
         return f"New York Mercantile Exchange's nearest future, EIA {WTI_FUTURE_SERIES}"
     if code == "WTI" and day < DAILY_FROM[code]:

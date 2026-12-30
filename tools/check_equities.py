@@ -225,7 +225,7 @@ def check_lines() -> None:
 
 def check_rules() -> None:
     print("-- when each is drawn, and what it is not")
-    check("thirty, after the commodities, in the nations' order", [index.shares_of for index in EQUITIES] == [nation.key for nation in TRUE_NATIONS] and NATIONS[-len(EQUITIES):] == EQUITIES and len(EQUITIES) == 30)
+    check("thirty, after the commodities, in the nations' order", [index.shares_of for index in EQUITIES] == [nation.key for nation in TRUE_NATIONS] and tuple(nation for nation in NATIONS if not nation.company)[-len(EQUITIES):] == EQUITIES and len(EQUITIES) == 30)
     codes = [code for nation in NATIONS for code in nation.codes]
     check("no code names two", len(codes) == len(set(codes)))
     check("off by default", not any(getattr(PlotConfig(), index.show_field) for index in EQUITIES))
@@ -234,7 +234,7 @@ def check_rules() -> None:
     check("with the nations and the commodities named", [nation.key for nation in config("--na:ca --comm:gold --eq:de").nations_drawn] == ["cdn", "xau", "eqde"])
     refused = {
         "--eq:xx": "xx is not the code of a nation with a share-price index", "--eq:gold": "gold is not the code", "--eq:": "empty --equities list", "--equities": "needs a value", "--eqca": "--equities:ca",
-        "--eqca:max:5": "--eqca:top and --eqca:bottom set it", "--eqca:top:USD500": "a price as its axis writes it", "--eqca:top:50%": "a price as its axis writes it", "--eqca:top:10 --eqca:bottom:20": "bottom must be less than top",
+        "--eqca:max:5": "--eqca:top and --eqca:bottom set it", "--eqca:top:USD500": "a number as its axis writes it", "--eqca:top:50%": "a number as its axis writes it", "--eqca:top:10 --eqca:bottom:20": "bottom must be less than top",
         "--master:eqca": "names no currency", "--comm:eqca": "not one of the commodities", "--na:ca,us --com:fx --base:eqca": "is no base", "--na:ca,us --com:shares --base:eqca": "is no base; name the nation (ca)",
     }
     said = {line: raised(lambda line=line: config(line)) for line in refused}

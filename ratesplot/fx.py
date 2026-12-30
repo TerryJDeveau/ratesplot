@@ -177,7 +177,7 @@ from .baked import read_series
 from .cdn_archive_data import EMBEDDED_CDN_PER_USD_HISTORY
 from .cdn_data import valet_group_download
 from .commodities import DAILY_FROM, MONTHLY_CODES, SPOT_SERIES, by_the_month, price_source, prices
-from .config import COMMODITY_CODES, DATE_COLUMN, DEM_PER_EUR, EURO_FROM, nation_by_key
+from .config import ASSET_CODES, COMPANY_CODES, DATE_COLUMN, DEM_PER_EUR, EURO_FROM, nation_by_key
 from .de_data import ecb_exchange_rate
 from .http import downloads_of, warn_once
 from .imf_data import IMF_BAKED_SOURCE
@@ -559,7 +559,7 @@ def units_per_usd(currency: str, on: pd.Timestamp) -> Rate | None:
             return euro
         own = own_before_euro(key)
         return _latest_value(own.values, on, own.source)
-    if currency in COMMODITY_CODES:
+    if currency in ASSET_CODES:
         price = _latest_value(prices(currency, on), on, "")
         return None if price is None else Rate(1.0 / price.value, price.dated, price_source(currency, price.dated))
     found = _from_fred(currency, on)
@@ -666,7 +666,7 @@ def units_per_usd_history(
     if key:
         euro = units_per_usd_history(code, until)
         return pd.concat([own_before_euro(key).values, euro.loc[euro.index >= EURO_FROM]])
-    if currency in COMMODITY_CODES:
+    if currency in ASSET_CODES:
         return 1.0 / prices(currency, until, (quotes or {}).get(currency))
     joined: pd.Series | None = None
     for part in [*_from_fred_history(currency), *(older.values for older in _older(currency))]:
@@ -684,11 +684,14 @@ def units_per_usd_history(
 
 
 def _by_month(currency: str, per_usd: pd.Series, months: pd.DatetimeIndex) -> pd.Series:
-    """``currency``'s units per U.S. dollar averaged over each of ``months`` (their first days), its last average by then where it has no rate in one; a commodity's from its price's average."""
-    values = 1.0 / per_usd if currency in COMMODITY_CODES else per_usd
-    means = values.groupby(values.index.to_period("M").to_timestamp()).mean()
+    """``currency``'s units per U.S. dollar averaged over each of ``months`` (their first days), its last average by then where it has no rate in one; a commodity's from its price's average. A company's (14.0), known at the quarters' ends alone: the month's last figure, none in a month without one."""
+    values = 1.0 / per_usd if currency in ASSET_CODES else per_usd
+    by_month = values.groupby(values.index.to_period("M").to_timestamp())
+    if currency in COMPANY_CODES:
+        return 1.0 / by_month.last().reindex(months)
+    means = by_month.mean()
     means = means.reindex(means.index.union(months)).ffill().reindex(months)
-    return 1.0 / means if currency in COMMODITY_CODES else means
+    return 1.0 / means if currency in ASSET_CODES else means
 
 
 def monthly_per_usd(currency: str, months: pd.DatetimeIndex, until: pd.Timestamp | None = None) -> pd.Series:
@@ -713,7 +716,10 @@ def units_per_unit(
     priced by the month (``MONTHLY_CODES``) has a rate a month, dated by its
     first day, from both averages of the month (``_by_month``); one priced by
     the month before a day (``DAILY_FROM``), such a rate for each month before
-    that day's, then each day's.
+    that day's, then each day's. A company (14.0) has one at each of its
+    figures' dates alone, a quarter's end, the other's latest by then: no rate
+    between two, whose own days would seem to move it; two companies, on the dates
+    both have a figure, never one's over the other's of the quarter before.
     """
     if own == other:
         raise ValueError(f"no exchange rate of {own!r} with itself")
@@ -725,6 +731,11 @@ def units_per_unit(
     per_own = units_per_usd_history(own, until, quotes)
     if per_own.empty or per_other.empty:
         return pd.Series(dtype=float)
+    quarterly = [values.index for currency, values in ((own, per_own), (other, per_other)) if currency in COMPANY_CODES]
+    if quarterly:
+        dates = quarterly[0] if len(quarterly) == 1 else quarterly[0].intersection(quarterly[1])
+        values = [each.reindex(each.index.union(dates)).ffill().reindex(dates) for each in (per_own, per_other)]
+        return (values[0] / values[1]).dropna().rename(None)
     monthly = [values.index for currency, values in ((own, per_own), (other, per_other)) if currency in MONTHLY_CODES]
     if monthly:
         months = monthly[0] if len(monthly) == 1 else monthly[0].intersection(monthly[1])

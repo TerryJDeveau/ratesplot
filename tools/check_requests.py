@@ -1174,6 +1174,42 @@ def check_oecd_left_alone() -> None:
           and all(f"the share prices of {whose} are not in the program's history" in printed.getvalue() for whose in ("France", "the euro area")), labels)
 
 
+def check_sec_left_alone() -> None:
+    """The U.S. Securities and Exchange Commission's filings are asked for by the bake alone (14.0): two companies' charts, the comparison and a company as a master ask it nothing, their figures there or not."""
+    names, modules = ("import companies_sources", "companies_sources import", "sec_get", "SEC_SESSION"), {"bake.py", "companies_sources.py", "config.py", "http.py"}
+    pattern = re.compile(r"\b(?:" + "|".join(names) + r")\b")
+    naming = {path.name for path in (ROOT / "ratesplot").glob("*.py")
+              if any(pattern.search(line.split("#", 1)[0]) for line in re.sub(r'""".*?"""', "", path.read_text(encoding="utf-8"), flags=re.S).splitlines())}
+    check("the SEC: asked for by the bake alone", naming == modules, sorted(naming))
+    tried: list[str] = []
+
+    def refuse(url: str, began: object = None) -> None:
+        tried.append(url)
+        raise ConnectionError("no network in this check")
+
+    kept, printed = (http.log_download, baked.DATA_FOLDER), io.StringIO()
+    asked, labels = {}, {}
+    try:
+        http.log_download = refuse
+        with tempfile.TemporaryDirectory(prefix="ratesplot_check_requests_companies_") as temporary:
+            without = Path(temporary) / "data"
+            shutil.copytree(kept[1], without, ignore=shutil.ignore_patterns("TSLA.csv"))
+            for name, folder in (("as baked", kept[1]), ("without one file", without)):
+                baked.DATA_FOLDER = folder
+                baked.forget_read_files()
+                drawn = plotting.resolve_start(cli.parse_args(["--no-gui", "--na:us,ca", "--compan:nvda,tsla", "-s:1995", "--fx:real"]))
+                with contextlib.redirect_stdout(printed), http.drawing_downloads():
+                    labels[name] = [curve.label for key in ("nvda", "tsla") for curve in plotting.prepare_company(plotting.chart_config(drawn, key), key=key)[1].attrs[plotting.EXTRA_CURVES_ATTR]]
+                asked[name], tried[:] = list(tried), []
+    finally:
+        http.log_download, baked.DATA_FOLDER = kept
+        baked.forget_read_files()
+    check("two companies' charts, their figures there and not: the exchange rates asked for, the SEC never", all(asked.values()) and not any("sec.gov" in url.lower() for urls in asked.values() for url in urls),
+          {name: sorted(set(urls)) for name, urls in asked.items()})
+    check("... a company without its figures left out, with a warning, the other drawn", {label.split(" market")[0] for label in labels["as baked"]} == {"Nvidia", "Tesla"} and {label.split(" market")[0] for label in labels["without one file"]} == {"Nvidia"}
+          and "Tesla's market value is not in the program's history" in printed.getvalue(), labels)
+
+
 def check_snb_left_alone() -> None:
     """The Swiss National Bank's portal and feed are asked by the bake alone (batch 14.3), its help asking that its data not be polled."""
     _left_alone("the Swiss National Bank", {"snb_get", "SNB_SESSION", "SNB_CUBE_URL", "SNB_RATES_FEED_URL", "cube_download", "feed_download", "edition_out"}, {"config.py", "http.py", "snb_data.py"},
@@ -1538,7 +1574,7 @@ def main() -> int:
         "bake": lambda: check_published_bake(server), "newest": lambda: check_newest_bake(server), "treasury": lambda: check_treasury(server),
         "challenged": lambda: check_challenged_apart(server), "spans": check_spans,
         "left": lambda: check_left_behind(server), "held": lambda: check_held(server),
-        "rbi": check_rbi_left_alone, "mofcn": check_mofcn_left_alone, "oecd": check_oecd_left_alone, "tesouro": check_tesouro_left_alone, "south_africa": check_south_africa_together,
+        "rbi": check_rbi_left_alone, "mofcn": check_mofcn_left_alone, "oecd": check_oecd_left_alone, "sec": check_sec_left_alone, "tesouro": check_tesouro_left_alone, "south_africa": check_south_africa_together,
         "first_bytes": lambda: check_first_bytes(server), "brazil": check_brazil_together, "snb": check_snb_left_alone, "switzerland": check_switzerland_together,
         "riksbank": check_riksbank_left_alone, "sweden": check_sweden_together, "new_zealand": check_new_zealand_together, "statice": check_statice_left_alone, "iceland": check_iceland_together, "european_union": check_european_union_together,
         "central_europe": check_central_europe_left_alone, "central_europe_together": check_central_europe_together, "named": check_named_in_the_log,

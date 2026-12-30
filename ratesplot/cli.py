@@ -23,7 +23,7 @@ from typing import Callable
 import pandas as pd
 
 from . import export
-from .config import COMPARE_KEY, COMPARE_TAB_TITLE, EQUITIES, NATIONS, Nation, PlotConfig, nation_by_code, nation_by_key
+from .config import COMPANIES, COMPARE_KEY, COMPARE_TAB_TITLE, EQUITIES, NATIONS, Nation, PlotConfig, nation_by_code, nation_by_key
 from .console import tolerant_output
 from .options import (
     commodity_word,
@@ -140,6 +140,8 @@ def _refuse_nation_switch(token: str, word: str) -> None:
                 raise ValueError(f"{token}: {nation.name} is chosen with --commodities:{commodity_word(nation)}")
             if nation.shares_of:
                 raise ValueError(f"{token}: {nation.name} is chosen with --equities:{equity_word(nation)}")
+            if nation.company:
+                raise ValueError(f"{token}: {nation.name} is chosen with --companies:{nation.codes[0]}")
             raise ValueError(
                 f"{token}: {nation.name} is chosen with --nations:{nation.codes[0]} "
                 f"(with others: --nations:ca,us,{nation.codes[0]})"
@@ -212,7 +214,7 @@ def sort_tokens(raw_tokens: list[str]) -> tuple[dict[str, str], dict[str, bool],
     are the tokens the table does not know (``--help``, or unrecognised), for
     argparse; ``misspelled`` holds a message for each token that spells an
     option in the wrong form (``match_token``), or a bad ``--nations:LIST``
-    or ``--commodities:LIST`` (56.1) or ``--equities:LIST`` (batch 57), each of which is recorded as the switches
+    or ``--commodities:LIST`` (56.1) or ``--equities:LIST`` (batch 57) or ``--companies:LIST`` (14.0), each of which is recorded as the switches
     of those it names. The web page reads a chart's
     command line from its address with this, where exiting is not an option.
     """
@@ -230,7 +232,7 @@ def sort_tokens(raw_tokens: list[str]) -> tuple[dict[str, str], dict[str, bool],
         if prefixed:
             nation, option, value = prefixed
             payloads[nation_choice(nation, option)] = value
-        elif matched is not None and matched[0].name in ("nations", "commodities", "equities"):
+        elif matched is not None and matched[0].name in ("nations", "commodities", "equities", "companies"):
             # As if each nation's switch were given (--nations:ca,us is -c -u).
             try:
                 flags.update({switch_of(nation_by_key(key)): True for key in matched[0].parse(str(matched[1]))})
@@ -504,6 +506,7 @@ def main(argv: list[str] | None = None) -> None:
             (config.show_soy, run_soy, "Soybeans"),
             (config.show_maz, run_maz, "Maize"),
             *((getattr(config, index.show_field), partial(run_euro_nation, index.key), index.name) for index in EQUITIES),  # batch 57
+            *((getattr(config, company.show_field), partial(run_euro_nation, company.key), company.name) for company in COMPANIES),  # 14.0
             # The comparison chart (batch 26), after the nations', drawn once (no automatic refresh in the prototype).
             (config.show_compare, lambda config, _again: run_compare(config), COMPARE_TAB_TITLE),
         ):

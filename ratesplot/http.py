@@ -53,6 +53,7 @@ from .config import (
     MOFCN_SESSION,
     QPSD_SESSION,
     RBI_SESSION,
+    SEC_SESSION,
     CANADIAN_SESSION,
     DE_SESSION,
     DATE_COLUMN,
@@ -2089,6 +2090,16 @@ def rbi_get(url: str, *, timeout: int = HTTP_TIMEOUT_SECONDS) -> requests.Respon
 def mofcn_get(url: str, *, timeout: int = HTTP_TIMEOUT_SECONDS) -> requests.Response:
     """GET one of China's Ministry of Finance's pages, for the bake alone (``mofcn_data``; no drawing asks the ministry: decision 271; ``_get_for_the_bake``)."""
     return _get_for_the_bake(MOFCN_SESSION, "China's Ministry of Finance", url, timeout)
+
+
+# The SEC answers one address at most ten times a second; the bake asks it three.
+_SEC_EVERY_SECONDS = 0.35
+
+
+def sec_get(url: str, *, timeout: int = HTTP_TIMEOUT_SECONDS) -> requests.Response:
+    """GET one of the U.S. Securities and Exchange Commission's files, for the bake alone (``companies_sources``, 14.0; ``_get_for_the_bake``), at its pace."""
+    time.sleep(_SEC_EVERY_SECONDS)
+    return _get_for_the_bake(SEC_SESSION, "the U.S. Securities and Exchange Commission", url, timeout)
 
 
 def qpsd_get(url: str, *, timeout: int = HTTP_TIMEOUT_SECONDS) -> requests.Response:
