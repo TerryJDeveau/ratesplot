@@ -73,8 +73,13 @@ Zoom and pan
     the single source of truth (and the command line, the remembered settings
     and "Export chart" all follow). Left-drag a box to zoom to it: its width sets
     Start/End, its height sets the yield Min/Max and the right-axis Top/Bottom of
-    whichever axes are drawn. Right- or middle-drag pans. The wheel zooms the
-    dates about the pointer. "Back" undoes one zoom, pan, Unzoom or Reset;
+    whichever axes are drawn. Over the axes a right- or middle-drag pans, and
+    Ctrl and the wheel zoom the dates about the pointer; anywhere else in the
+    window (batch 59, ``window_zoom``) the drag moves the window, as its title
+    bar does, and Ctrl and the wheel make everything in it larger or smaller,
+    its frame with it (Ctrl and 0: the usual size). A pan or a turn of the
+    wheel made while a chart is being drawn adds to the one before
+    (``_awaited``). The plain wheel scrolls. "Back" undoes one zoom, pan, Unzoom or Reset;
     "◀ Earlier" and "Later ▶" move the dates by half the window, "Zoom out"
     doubles their span, as on the page (35.4, ``_move_dates``).
     "Unzoom" returns to the view before the first zoom since the last Reset
@@ -150,7 +155,7 @@ from PIL import Image, ImageTk
 
 from matplotlib.figure import Figure
 
-from . import export, hover, http, monitors, private_data, redraw, saved_files
+from . import export, hover, http, monitors, private_data, redraw, saved_files, window_zoom
 from .config import COMPARE_KEY, EARLIEST_DATE, COMMODITY_WORDS, NATIONS, PRIVATE_INDEXES, WEB_PAGE_ADDRESS, Nation, PlotConfig
 from .console import this_thread_output_to
 from .export import EXPORT_CHOICES, FORMATS
@@ -222,16 +227,19 @@ from .frontend import (
     drawn_payloads,
     field_hints,
     field_problems,
+    dates_alone,
     greyed_line,
     greyed_reason,
     help_blocks,
     help_link_topic,
     help_text,
     idle_choices,
+    in_axes,
     idle_nation_keys,
     level_letters,
     level_text,
     limit_copies,
+    limits_at,
     limit_unit,
     load_state,
     master_label,
@@ -247,6 +255,8 @@ from .frontend import (
     date_buttons,
     move_dates_updates,
     pan_updates,
+    pinned_since,
+    same_measures,
     panel_lists,
     png_bytes,
     problem_text,
@@ -266,6 +276,7 @@ from .frontend import (
     wheel_zoom_text,
     with_leading_zero,
     zoom_updates,
+    awaited,
     none_drawn,
     own_axis,
 )
@@ -371,7 +382,11 @@ _WAIT_GAP_PX = 10
 # The Preview's note wraps at the column's width, never narrower than this.
 _NOTE_WRAP_PX = 150
 # Terry's wording, 2026-10-08: "Drag pointer", "right/middle click", bars between.
-_ZOOM_HINT = "Drag pointer: zoom to box | right/middle click-drag: pan | Ctrl+wheel: zoom dates"
+# Its last part, batch 59: what the same two do anywhere but over a chart's axes.
+_ZOOM_HINT = (
+    "Drag pointer: zoom to box | right/middle click-drag: pan | Ctrl+wheel: zoom dates | "
+    "the last two off the axes: move the window, make everything in it larger or smaller (Ctrl+0: usual size)"
+)
 # What the two "Remember my" boxes (batches 24.6 and 55.3) govern in the remembered
 # state: the settings' text among the payloads is the one's, the rest the other's,
 # the chart's choices, the preview's, and the column's width (batch 31.1;
@@ -1250,7 +1265,7 @@ def _render_help(text: tk.Text, blocks: list[HelpBlock], open_topic: Callable[[s
     any other in the browser (``webbrowser``). The program's own topics name
     no file on this machine.
     """
-    base = tkfont.nametofont("TkTextFont").actual()
+    base = window_zoom.usual_font(text, "TkTextFont")  # the window it is in puts it at the size of everything (``window_zoom.adopt``)
     size = abs(int(base["size"])) or 10
     text.configure(font=(base["family"], size), spacing3=6)
     text.tag_configure("h1", font=(base["family"], size + 5, "bold"), spacing1=4, spacing3=8)
@@ -1451,6 +1466,13 @@ class RatesPlotApp:
         self.geometry: dict[str, ChartGeometry | None] = {}
         # Where each preview image sits on its canvas: (scale, left, top) in canvas coordinates.
         self.placement: dict[str, tuple[float, float, float]] = {}
+        # How far pans not yet drawn have left it off that place (batch 59), and the limits they ask for: the texts
+        # written, and the geometry with its axes so pinned.
+        self.moved: dict[str, tuple[float, float]] = {}
+        self._limits_awaited: dict[str, tuple[dict[str, str], ChartGeometry]] = {}
+        self._zoomed_after: str | None = None  # what waits for the window to be laid out at another factor (``_window_zoomed``)
+        # The charts whose picture is made once their tab is shown (``_holds_its_picture``).
+        self._pictures_waiting: set[str] = set()
         # The hover read-out (batch 11.2): each chart's lines as it reads them,
         # the tab the pointer was last over, and its timing.
         self.hover_lines: dict[str, hover.ChartLines | None] = {}
@@ -1519,15 +1541,26 @@ class RatesPlotApp:
         self.status = tk.StringVar(value="Starting …")
 
         self._build_layout()
+        # Ctrl and the wheel, and a right or middle drag, off a chart's axes: everything in the window larger or smaller, and the
+        # window moved (batch 59). Its size when last closed, and how large everything was in it.
+        self.window_zoom = window_zoom.WindowZoom(root, self.canvases.values, self._window_zoomed, (self._italic_font.name,))
+        factor = window_zoom.kept_factor(state, normal_geometry)
         # A click anywhere settles a limit box blanked by typing (decision 47):
         # a click on a widget that takes no focus leaves the box no FocusOut.
-        self.root.bind_all("<ButtonPress>", self._clicked_anywhere, add="+")
+        # ⚑ Tk calls, of what is bound to every widget, the most particular alone: so what the zoom binds for the
+        # right and middle buttons, and for Ctrl and the wheel, has this and the wheel's below bound beside it.
+        for sequence in ("<ButtonPress>", "<ButtonPress-2>", "<ButtonPress-3>"):
+            self.root.bind_all(sequence, self._clicked_anywhere, add="+")
         # A turn of the wheel over a window of this program gives it the
         # keyboard, as a click does (batch 31.9); run_gui turns it on, so a
         # window a test drives with made-up turns takes nothing.
         self.wheel_takes_keyboard = False
-        self.root.bind_all("<MouseWheel>", self._wheel_takes_keyboard, add="+")
-        self._set_column_width(state.get("column_width"))
+        for sequence in ("<MouseWheel>", "<Control-MouseWheel>"):
+            self.root.bind_all(sequence, self._wheel_takes_keyboard, add="+")
+        self._set_column_width(state.get("column_width"), larger=factor > 1.0)
+        if factor != 1.0:
+            self.window_zoom.contents(factor)
+            self._window_zoomed(factor)
         # The tips that repeat an ⓘ follow the "Hover read-out" box (batch
         # 31.7), however it is set: a click, the command line, Back, Reset.
         hover_box = self.flag_vars["hover"]
@@ -1609,6 +1642,7 @@ class RatesPlotApp:
         self.tab_rows.before_front(self._make_panel)
         self.notebook.bind("<<NotebookTabChanged>>", lambda _event: self._make_panel(self._current_tab_key()), add="+")
         self.notebook.bind("<<NotebookTabChanged>>", self._show_blocks, add="+")
+        self.notebook.bind("<<NotebookTabChanged>>", self._picture_shown, add="+")
         self._show_blocks()
         self.paned.add(self.column, stretch="never")
         self.paned.add(charts, stretch="always", minsize=_MIN_CHARTS_PX)
@@ -2109,7 +2143,7 @@ class RatesPlotApp:
         _Tooltip(lock, "When ticked, changing one box changes the other to keep the current shape.")
         return lock
 
-    def _set_column_width(self, remembered: object) -> None:
+    def _set_column_width(self, remembered: object, larger: bool = False) -> None:
         """Give the column its remembered width, or the default; and the narrowest the handle lets it be.
 
         The default is wide enough for two columns in the blocks Terry named
@@ -2119,11 +2153,36 @@ class RatesPlotApp:
         in one column, the Preview panel, the bar above the controls and the
         pinned bar in two rows; the handle stops there, and the charts keep
         at least ``_MIN_CHARTS_PX``.
-        A remembered width outside those bounds (another screen) is not used.
+        A remembered width outside those bounds (another screen) is not used,
+        but for one narrower than that in a window whose every part is larger
+        than usual (``window_zoom``): tick boxes keep their size, so as at the
+        usual size, as which it is kept, the narrowest there is less.
         """
+        narrowest, two, around = self._narrowest_column()
+        default = max([narrowest, *(width + around for width in two)])
+        widest = self.root.winfo_screenwidth() - _MIN_CHARTS_PX
+        width = remembered if isinstance(remembered, int) and narrowest <= remembered <= widest else default
+        self._column_width = self._column_laid = width
+        narrower = larger and isinstance(remembered, int) and 0 < remembered < narrowest
+        self._column_usual = float(remembered if narrower else width)
+        self.paned.paneconfigure(self.column, minsize=narrowest, width=width)
+
+    def _usual_column_width(self, factor: float) -> float:
+        """The column's width as at the usual size of everything, ``factor`` being the size now: as it was set by hand, whatever its controls have since made of it."""
+        now = self._current_column_width()
+        if self._zoomed_after is None and abs(now - self._column_laid) > 1:  # the handle moved since
+            self._column_usual, self._column_laid = now / factor, now
+        return self._column_usual
+
+    def _wrap_note(self, width: int) -> None:
+        """The Preview's note wrapped for a panel ``width`` pixels wide."""
+        self._zoom_note.configure(wraplength=max(window_zoom.px(self.root, _NOTE_WRAP_PX), width - 24))
+
+    def _narrowest_column(self) -> tuple[int, list[int], int]:
+        """The least width the column's controls need as they are now, what the blocks in two columns need, and what stands around a block."""
         # The Preview's note at its narrowest wrap: it widens with the column
         # (``_build_actions``), and its width then is no measure of the least.
-        self._zoom_note.configure(wraplength=_NOTE_WRAP_PX)
+        self._zoom_note.configure(wraplength=window_zoom.px(self.root, _NOTE_WRAP_PX))
         self.root.update_idletasks()
         around = 2 * _PANEL_PAD_PX + self._scroll.winfo_reqwidth()  # the panel's padding, and room for its scroll bar
         one = [flow.width_for(1) + _block_overhead(flow.frame) for _key, flow in self.flows]
@@ -2131,11 +2190,33 @@ class RatesPlotApp:
         two = [flow.width_for(2, beside=True) + _block_overhead(flow.frame) for key, flow in self.flows if key in _TWO_COLUMN_BLOCKS]
         bar = self._pinned.winfo_reqwidth() - self._bar.winfo_reqwidth() + self._bar_width(2)  # its padding, and two rows
         narrowest = max(max(one) + around, self._preview.winfo_reqwidth() + around, bar, self._top.winfo_reqwidth())
-        default = max([narrowest, *(width + around for width in two)])
-        widest = self.root.winfo_screenwidth() - _MIN_CHARTS_PX
-        width = remembered if isinstance(remembered, int) and narrowest <= remembered <= widest else default
-        self._column_width = width
-        self.paned.paneconfigure(self.column, minsize=narrowest, width=width)
+        self._wrap_note(self._preview.winfo_width())
+        return narrowest, two, around
+
+    def _window_zoomed(self, ratio: float) -> None:
+        """Everything in the window was made ``ratio`` times as large (``window_zoom``): what is laid out by pixels here goes with it."""
+        factor = self.window_zoom.factor
+        self._column_width = round(self._usual_column_width(factor / ratio) * factor)  # the handle's place is still the old one: nothing is laid out again yet
+        self.paned.paneconfigure(self.column, minsize=1, width=self._column_width)
+        self.paned.paneconfigure(self.notebook.master, minsize=round(_MIN_CHARTS_PX * factor))
+        far = window_zoom.px(self.root, _WAIT_ARC_PX) - 2
+        self.wait_arc.coords(self._wait_arc_item, 2, 2, far, far)
+        if self._zoomed_after is None:
+            self._zoomed_after = self.root.after_idle(self._laid_out_again)
+        self.status.set(window_zoom.said(factor))
+
+    def _laid_out_again(self) -> None:
+        """Once Tk has laid the window out at another factor: the handle's least place, the tabs' rows and the pictures."""
+        self._zoomed_after = None
+        narrowest, _two, _around = self._narrowest_column()
+        self.paned.paneconfigure(self.column, minsize=narrowest)
+        self.root.update_idletasks()
+        self._column_laid = self._current_column_width()
+        self.tab_rows.lay_out()
+        front = self._current_tab_key()
+        for key in self.images:
+            if key == front or key in self._pictures_waiting or not self._holds_its_picture(key):
+                self._refresh_view(key)
 
     def _current_column_width(self) -> int:
         """The column's width now (the handle's place), or the one it was given while the window is not shown."""
@@ -2196,7 +2277,7 @@ class RatesPlotApp:
         hint = ttk.Label(preview, text=_ZOOM_HINT, wraplength=_NOTE_WRAP_PX, foreground="#555555")
         hint.grid(row=3, column=0, columnspan=2, sticky="w", pady=(2, 0))
         # The note wraps to the column's width, whatever the handle makes it.
-        preview.bind("<Configure>", lambda event: hint.configure(wraplength=max(_NOTE_WRAP_PX, event.width - 24)), add="+")
+        preview.bind("<Configure>", lambda event: self._wrap_note(event.width), add="+")
         self._zoom_note = hint
 
         # Above the controls, under the version, as first in the page's
@@ -2260,9 +2341,13 @@ class RatesPlotApp:
             self.settings_window.window.focus_set()
             return
         self.settings_window = SettingsWindow(
-            self.root, _over_window(self.root, *SETTINGS_SIZE_PX), self.payload_vars[SETTINGS_OPTION], self._put_settings, _Hint,
+            self.root, self._over_this(SETTINGS_SIZE_PX), self.payload_vars[SETTINGS_OPTION], self._put_settings, _Hint,
             lambda: self._show_topic(SETTINGS_TOPIC), self._ask_about_file, self._private_opened,
         )
+
+    def _over_this(self, size: tuple[int, int]) -> str:
+        """The geometry of a window opened over this one (``_over_window``), ``size`` at the usual size of everything (``window_zoom``)."""
+        return _over_window(self.root, *(window_zoom.px(self.root, side) for side in size))
 
     def _private_opened(self) -> None:
         """Private data opened in Settings (batch 57.1): its block of boxes goes into the column, under the share indexes', for as long as this window is open."""
@@ -2321,7 +2406,7 @@ class RatesPlotApp:
         """``said`` in a window over ``parent``, to be read and copied."""
         window = tk.Toplevel(parent)
         window.title(title)
-        window.geometry(_over_window(self.root, *_SAID_SIZE_PX))
+        window.geometry(self._over_this(_SAID_SIZE_PX))
         text = tk.Text(window, wrap="word", padx=14, pady=10, borderwidth=0, font="TkDefaultFont")
         bar = ttk.Scrollbar(window, command=text.yview)
         text.configure(yscrollcommand=bar.set)
@@ -2432,6 +2517,7 @@ class RatesPlotApp:
         if nation is None:
             return
         self._build_nation_panel(self.tabs[nation.key], nation)
+        window_zoom.adopt(self.tabs[nation.key])
         for name, _typed in _panel_texts(nation):
             text = self.payload_vars[name].get()
             if name in self._listed:
@@ -2633,6 +2719,7 @@ class RatesPlotApp:
         ttk.Button(buttons, text="Close", command=self._close_info).pack(side="right", padx=(0, 6) if topic else 0)
         panel.bind("<Escape>", lambda _event: self._close_info())
         panel.protocol("WM_DELETE_WINDOW", self._close_info)
+        window_zoom.adopt(panel)
         # Right of the ⓘ, its top level with it, kept on the ⓘ's monitor (``_beside``).
         panel.update_idletasks()
         spot = (mark.winfo_rootx(), mark.winfo_rooty(), mark.winfo_rootx() + mark.winfo_width(), mark.winfo_rooty() + mark.winfo_height())
@@ -2668,7 +2755,7 @@ class RatesPlotApp:
         window = tk.Toplevel(self.root)
         title = next((block for block in blocks if block.kind == "heading"), None)
         window.title(" ".join(span.text for span in title.spans) if title else topic)
-        window.geometry(_over_window(self.root, *_TOPIC_SIZE_PX))  # on the window's own monitor (batch 31.10)
+        window.geometry(self._over_this(_TOPIC_SIZE_PX))  # on the window's own monitor (batch 31.10)
         text = tk.Text(window, wrap="word", padx=14, pady=10, borderwidth=0, cursor="arrow")
         bar = ttk.Scrollbar(window, command=text.yview)
         text.configure(yscrollcommand=bar.set)
@@ -2676,6 +2763,7 @@ class RatesPlotApp:
         text.pack(side="left", fill="both", expand=True)
         _render_help(text, blocks, self._show_topic)
         text.configure(state="disabled")
+        window_zoom.adopt(window)
         window.bind("<Escape>", lambda _event: window.destroy())
         self.topic_windows[topic] = window
         self.topic_texts[topic] = text
@@ -3357,6 +3445,7 @@ class RatesPlotApp:
             self._start_render(*pending, waiting_since=self._wait.began if self._wait is not None else None)
         else:
             self._end_wait()
+            self._pictures_in_place()
 
     # -- preview ------------------------------------------------------------
 
@@ -3393,6 +3482,16 @@ class RatesPlotApp:
         if image is None:
             return
         self._put_reading_away(key)  # the picture is drawn again, maybe at another scale
+        self.moved.pop(key, None)  # and in its place
+        if self._drag is not None and self._drag["key"] == key:
+            self._drag["moved"] = (0.0, 0.0)
+        if not self._holds_its_picture(key):
+            self._pictures_waiting.add(key)
+            canvas.delete("all")
+            self.photos.pop(key, None)
+            self.placement.pop(key, None)
+            return
+        self._pictures_waiting.discard(key)
         # Scroll bars only mean something at actual size.
         for scrollbar in self.scrollbars[key]:
             if self.zoom.get() == "fit":
@@ -3412,11 +3511,32 @@ class RatesPlotApp:
             left, top = (view_width - shown.width) // 2, (view_height - shown.height) // 2
             canvas.configure(scrollregion=(0, 0, view_width, view_height))
         else:
-            shown, scale, left, top = image, 1.0, 0, 0
-            canvas.configure(scrollregion=(0, 0, image.width, image.height))
+            # With everything in the window larger or smaller, so many times its pixels (batch 59), as an image is in a browser's zoom.
+            shown, scale, left, top = image, self.window_zoom.factor, 0, 0
+            if scale != 1.0:
+                shown = image.resize((max(1, round(image.width * scale)), max(1, round(image.height * scale))), Image.Resampling.LANCZOS)
+                scale = shown.width / image.width
+            canvas.configure(scrollregion=(0, 0, shown.width, shown.height))
         self.photos[key] = ImageTk.PhotoImage(shown)
         canvas.create_image(left, top, image=self.photos[key], anchor="nw", tags="chart")
         self.placement[key] = (scale, left, top)
+
+    def _holds_its_picture(self, key: str) -> bool:
+        """Whether ``key``'s picture, at the scale it is shown at, is made now: with everything larger than usual, that of the tab in front alone (batch 59).
+
+        Four times as large, a picture takes sixteen times the memory, half a
+        gigabyte in a large window, and there may be some eighty tabs.
+        """
+        return self.window_zoom.factor <= 1.0 or key == self._current_tab_key()
+
+    def _picture_shown(self, _event: tk.Event | None = None) -> None:
+        """Another tab came to the front: its picture made if it waited for that, or if it is of another factor; the others' let go where one alone is held."""
+        key = self._current_tab_key()
+        for other in [each for each in self.photos if each != key and not self._holds_its_picture(each)]:
+            self._refresh_view(other)
+        behind = self.zoom.get() != "fit" and key in self.placement and abs(self.placement[key][0] / self.window_zoom.factor - 1.0) > 0.01
+        if key in self._pictures_waiting or behind:
+            self._refresh_view(key)
 
     # -- zoom and pan -------------------------------------------------------
 
@@ -3428,20 +3548,74 @@ class RatesPlotApp:
         scale, left, top = self.placement[key]
         return (canvas.canvasx(event.x) - left) / scale, (canvas.canvasy(event.y) - top) / scale
 
+    def _pictures_in_place(self) -> None:
+        """Nothing is being drawn: each picture that a pan left off its place put back, its chart having been kept (Back came first) or not drawn; but for one being dragged."""
+        self._limits_awaited.clear()
+        for key in [key for key in self.moved if self._drag is None or self._drag["key"] != key]:
+            self._refresh_view(key)
+
+    def _on_picture(self, key: str, point: tuple[float, float]) -> tuple[float, float]:
+        """``_image_point``'s place on the picture where pans not yet drawn have left it."""
+        scale, (across, down) = self.placement[key][0], self.moved.get(key, (0.0, 0.0))
+        return point[0] - across / scale, point[1] - down / scale
+
+    def _over_axes(self, key: str, event: tk.Event) -> bool:
+        """Whether the pointer is over the axes of ``key``'s chart: there Ctrl and the wheel, and a right or middle drag, are the chart's; anywhere else the window's (batch 59).
+
+        By the picture in sight, whatever chart is being drawn: a slow drawing
+        doesn't give the window what is meant for the chart (Terry,
+        2026-12-30, of NG_Analysis's). While a pan waits to be drawn the picture
+        lies off its place: the axes are where they show, and where they will
+        be again.
+        """
+        point = self._image_point(key, event)
+        if point is None:
+            return False
+        geometry = self.geometry[key]
+        return in_axes(geometry, *point) or in_axes(geometry, *self._on_picture(key, point))
+
+    def _awaited(self, key: str) -> ChartGeometry:
+        """Where ``key``'s chart will have its dates and limits once what is asked for is drawn: a pan or a turn of the wheel made meanwhile adds to the one before (batch 59)."""
+        geometry = self.geometry[key]
+        if not self.rendering:
+            return geometry
+        coming = self.pending[0] if self.pending is not None else self.target_config
+        if coming is None or coming.same_chart(self._drawn_for.get(key)):
+            return geometry
+        texts, pinned = self._limits_awaited.get(key, ({}, geometry))
+        if all(self.payload_vars[name].get() == text for name, text in texts.items()):
+            geometry = pinned_since(geometry, pinned, texts)
+        return awaited(geometry, coming.start, coming.end)
+
+    def _limits_hold(self, key: str, read: PlotConfig | None) -> bool:
+        """Whether limits read off a picture of ``key``'s drawn for ``read`` are ones of the chart being drawn, or, none being, of the one in sight: not where its axes measure something else."""
+        coming = self.pending[0] if self.rendering and self.pending is not None else self.target_config if self.rendering else self._drawn_for.get(key)
+        return coming is None or read is None or same_measures(read, coming.for_nation(key))
+
     def _drag_start(self, key: str, event: tk.Event, mode: str) -> None:
         self.hover.stop()
+        if mode == "pan" and not self._over_axes(key, event):
+            self.window_zoom.press(event)
+            return
         point = self._image_point(key, event)
         if point is None:
             return
         canvas = self.canvases[key]
         x, y = canvas.canvasx(event.x), canvas.canvasy(event.y)
-        self._drag = {"key": key, "mode": mode, "image": point, "canvas": (x, y), "last": (x, y), "band": None}
+        # The picture as it is now, by which the drag is read at its end: another may have come by then.
+        self._drag = {
+            "key": key, "mode": mode, "image": self._on_picture(key, point), "canvas": (x, y), "last": (x, y), "band": None,
+            "scale": self.placement[key][0], "drawn": (self.geometry[key], self._shown_for(key)), "moved": self.moved.get(key, (0.0, 0.0)),
+        }
         if mode == "zoom":
             self._drag["band"] = canvas.create_rectangle(x, y, x, y, outline="#1f5fbf", dash=(4, 2), width=2)
         else:
             canvas.configure(cursor="fleur")
 
     def _drag_motion(self, key: str, event: tk.Event) -> None:
+        if self.window_zoom.dragging:
+            self.window_zoom.motion(event)
+            return
         drag = self._drag
         if drag is None or drag["key"] != key:
             return
@@ -3455,9 +3629,14 @@ class RatesPlotApp:
             # redraw happens on release.
             last_x, last_y = drag["last"]
             canvas.move("chart", x - last_x, y - last_y)
+            across, down = self.moved.get(key, (0.0, 0.0))
+            self.moved[key] = (across + x - last_x, down + y - last_y)
             drag["last"] = (x, y)
 
     def _drag_end(self, key: str, event: tk.Event) -> None:
+        if self.window_zoom.dragging:
+            self.window_zoom.release(event)
+            return
         drag, self._drag = self._drag, None
         if drag is None or drag["key"] != key:
             return
@@ -3465,33 +3644,44 @@ class RatesPlotApp:
         canvas.configure(cursor="crosshair")
         if drag["band"] is not None:
             canvas.delete(drag["band"])
-        end = self._image_point(key, event)
-        if end is None:
+        if self.geometry.get(key) is None:
             return
-        (x0, y0), (x1, y1) = drag["image"], end
+        dx, dy = ((canvas.canvasx(event.x) - drag["canvas"][0]) / drag["scale"], (canvas.canvasy(event.y) - drag["canvas"][1]) / drag["scale"])
         if drag["mode"] == "zoom":
-            self._zoom_to_box(key, min(x0, x1), min(y0, y1), max(x0, x1), max(y0, y1))
+            (x0, y0), (x1, y1) = drag["image"], (drag["image"][0] + dx, drag["image"][1] + dy)
+            self._zoom_to_box(key, min(x0, x1), min(y0, y1), max(x0, x1), max(y0, y1), drag["drawn"])
         else:
-            self._pan(key, x1 - x0, y1 - y0)
+            self._pan(key, dx, dy, drag["moved"])
 
-    def _zoom_to_box(self, key: str, x0: float, y0: float, x1: float, y1: float) -> None:
-        geometry = self.geometry.get(key)
+    def _zoom_to_box(self, key: str, x0: float, y0: float, x1: float, y1: float, drawn: tuple[ChartGeometry, PlotConfig | None] | None = None) -> None:
+        """Zoom to a box of the picture, the one in sight or, given ``drawn``, the one the box was begun on: what the box holds of that."""
+        geometry, config = drawn or (self.geometry.get(key), self._shown_for(key))
         if geometry is None:
             return
-        updates = zoom_updates(geometry, self._shown_for(key), x0, y0, x1, y1)
+        updates = zoom_updates(geometry, config, x0, y0, x1, y1)
+        if not self._limits_hold(key, config):
+            updates = dates_alone(updates)
         if updates:
-            self._apply_view(updates, "Zoomed", key)
+            self._apply_view(updates, "Zoomed", key, limits_at(geometry, updates, y0, y1))
 
-    def _pan(self, key: str, dx: float, dy: float) -> None:
-        """Shift the view so the point under the pointer moves by (dx, dy) image pixels."""
-        geometry = self.geometry.get(key)
-        if geometry is None:
+    def _pan(self, key: str, dx: float, dy: float, moved: tuple[float, float] | None = None) -> None:
+        """Shift the view so the point under the pointer moves by (dx, dy) image pixels. ``moved``: how far off its place the picture lay before the drag."""
+        if self.geometry.get(key) is None:
             return
+        geometry = self._awaited(key)
         updates = pan_updates(geometry, self._shown_for(key), dx, dy)
+        if not self._limits_hold(key, self._shown_for(key)):
+            updates = dates_alone(updates)
+        if moved is not None and key in self.placement:  # until it is drawn the picture lies as far off as the pans asked for
+            scale, left, top = self.placement[key]
+            across, down = moved[0] + (dx * scale if "start" in updates else 0.0), moved[1] + (dy * scale if len(updates) > len(dates_alone(updates)) else 0.0)
+            self.moved[key] = (across, down)
+            self.canvases[key].coords("chart", left + across, top + down)
         if updates:
-            self._apply_view(updates, "Panned", key)
-        else:
-            self._refresh_view(key)  # put the picture back where it was
+            _left, top_y, _right, bottom_y = geometry.box
+            self._apply_view(updates, "Panned", key, limits_at(geometry, updates, top_y - dy, bottom_y - dy))
+        if not self.rendering:
+            self._pictures_in_place()  # it changed no date and no limit
 
     def _wheel_scrolled(self, event: tk.Event, scroll: Callable[[int, str], None]) -> None:
         """The plain wheel over a chart (batch 52.4): a unit a notch, as its scroll bar moves it; nothing where it fits its tab."""
@@ -3500,11 +3690,12 @@ class RatesPlotApp:
         scroll(-1 if event.delta > 0 else 1, "units")
 
     def _wheel_turned(self, key: str, event: tk.Event) -> None:
-        """Collect the notches of Ctrl and the wheel; zoom the dates about the pointer once the wheel stops."""
+        """Collect the notches of Ctrl and the wheel; zoom the dates about the pointer once the wheel stops. Off the axes they are the window's (batch 59)."""
         self.hover.stop()
-        point = self._image_point(key, event)
-        if point is None:
+        if not self._over_axes(key, event):
+            self.window_zoom.turned(event)
             return
+        point = self._image_point(key, event)  # by the picture's own place, where the next is drawn
         if self._wheel is None or self._wheel["key"] != key:
             self._wheel = {"key": key, "notches": 0.0, "x": point[0], "after": None}
         wheel = self._wheel
@@ -3519,9 +3710,8 @@ class RatesPlotApp:
         wheel, self._wheel = self._wheel, None
         if wheel is None or self.geometry.get(wheel["key"]) is None:
             return
-        geometry = self.geometry[wheel["key"]]
         factor = WHEEL_ZOOM_FACTOR ** wheel["notches"]
-        self._apply_view(scale_dates_updates(geometry, factor, wheel["x"]), "Zoomed")
+        self._apply_view(scale_dates_updates(self._awaited(wheel["key"]), factor, wheel["x"]), "Zoomed")
 
     def _shown_for(self, key: str) -> PlotConfig | None:
         """Return the config the chart in tab ``key`` was drawn with (its nation's own values applied): its own, since the tab in front has a new chart before the others (54.39)."""
@@ -3596,17 +3786,22 @@ class RatesPlotApp:
         if self._hover_key == key:
             self.hover.stop()
 
-    def _apply_view(self, updates: dict[str, str], verb: str, key: str | None = None) -> None:
+    def _apply_view(self, updates: dict[str, str], verb: str, key: str | None = None, pinned: ChartGeometry | None = None) -> None:
         """Write zoom/pan results into the fields (undoably) and redraw.
 
         The axis limits go into the fields of the chart's own nation (tab
-        ``key``); the dates are the same for every chart.
+        ``key``); the dates are the same for every chart. ``pinned``: the
+        chart's geometry with those limits, for the next pan if it comes
+        before the chart is drawn (``_awaited``).
         """
         nation = next((nation for nation in NATIONS if nation.key == key), None)
         own = {option.name for option in NATION_OPTIONS}
         updates = {
             nation_choice(nation, by_name(name)) if nation and name in own else name: text for name, text in updates.items()
         }
+        limits = {name: text for name, text in updates.items() if name not in ("start", "end")}
+        if key is not None and pinned is not None and limits:
+            self._limits_awaited[key] = (limits, pinned)
         self._remember_step()
         # A limit whose "All" is ticked goes into every nation's box (batch 18.2).
         copies = limit_copies(updates, self._snapshot()[1])
@@ -4034,7 +4229,7 @@ class RatesPlotApp:
                 "zoom": self.zoom.get(),
                 "tab": None if self._current_tab_key() in self.private_vars else self._current_tab_key(),  # no private index's (57.1)
                 "keep_ratio": {name: editor.keep_ratio.get() for name, editor in self.size_editors.items()},
-                "column_width": self._current_column_width(),
+                "column_width": round(self._usual_column_width(self.window_zoom.factor)),
             }
         # What is changed inside Settings, by its own box; a size that stood at the one's default goes to the other's.
         shown = self.kept_choices[0] if boxes.settings and self.kept_choices is not None else at_start.get("payloads", {})
@@ -4050,6 +4245,8 @@ class RatesPlotApp:
                 # The size and place before maximizing, and whether it is maximized.
                 "geometry": geometry,
                 "maximized": self._maximized,
+                # How large everything in it is made (batch 59), kept with its size whatever the boxes say.
+                window_zoom.STATE_KEY: round(self.window_zoom.factor, 4),
                 # The work area of the monitor it is on, so that if that monitor
                 # is gone at the next start, the window keeps its place relative
                 # to another's corner (batch 15.4). None off Windows.
@@ -4070,12 +4267,13 @@ class RatesPlotApp:
         # Every callback still waiting, or it fires after the window is gone
         # ("invalid command name ..."): the poll, and a view refresh after a
         # resize, a redraw after typing, or a zoom after the wheel stops.
-        pending = [self._wait_after, self._arc_after, self._poll_id, self._text_after_id, self._auto_after_id, *self._resize_after_ids.values()]
+        pending = [self._zoomed_after, self._wait_after, self._arc_after, self._poll_id, self._text_after_id, self._auto_after_id, *self._resize_after_ids.values()]
         if self._wheel is not None:
             pending.append(self._wheel["after"])
         for after_id in pending:
             if after_id is not None:
                 self.root.after_cancel(after_id)
+        self.window_zoom.cancel()
         self.root.destroy()
 
 

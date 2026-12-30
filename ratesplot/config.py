@@ -4483,7 +4483,8 @@ _COMMODITY_CURVES = dict(
     include_interest=False, include_listed=False, payments=False, price_index=False, population=False, relative=False, own_revenue=False, per_capita=False, constant_prices=False,
 )
 # Min, Max, Bottom and Top, and the currencies of the last two.
-_LIMIT_FIELDS = ("yield_ymin", "yield_ymax", "macro_bottom", "macro_top", "macro_bottom_currency", "macro_top_currency")
+# The axis limits', which a zoom or a pan of a chart sets with its dates.
+LIMIT_FIELDS = ("yield_ymin", "yield_ymax", "macro_bottom", "macro_top", "macro_bottom_currency", "macro_top_currency")
 
 
 @dataclass(frozen=True)
@@ -4913,7 +4914,7 @@ class PlotConfig:
         if nation is not None and nation.priced:
             # A commodity's chart, or a share-price index's (54.14; Terry, 2026-12-18: "The Gold and Silver tabs will only show the exchange rates
             # curves, even if other curves show on the other tabs"); a limit given for every chart is an amount's.
-            own = _COMMODITY_CURVES | dict.fromkeys(_LIMIT_FIELDS) | own
+            own = _COMMODITY_CURVES | dict.fromkeys(LIMIT_FIELDS) | own
         return replace(self, **own) if own else self
 
     @property

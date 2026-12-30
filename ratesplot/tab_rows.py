@@ -99,10 +99,12 @@ class TabRows(ttk.Frame):
         self._italic = italic
         self.labels: dict[str, ttk.Label] = {}  # each chart's tab, by its key
         self.rows: list[list[str]] = []  # as last laid out
+        self._sizes: tuple[dict[str, int], int] = ({}, 0)  # the tabs' widths then, and their height
         self.front: str | None = None
         self._pages: dict[str, tk.Misc] = {}
         self.bind("<Configure>", lambda _event: self.lay_out())
         self.bind("<MouseWheel>", self._wheel)
+        self.bind("<Control-MouseWheel>", lambda _event: None)  # everything in the window larger or smaller (``window_zoom``), no other tab
         self.notebook.bind("<<NotebookTabChanged>>", lambda _event: self.lay_out(), add="+")
 
     def add(self, key: str, page: tk.Misc, caption: str) -> None:
@@ -113,6 +115,7 @@ class TabRows(ttk.Frame):
         label.bind("<Enter>", lambda _event: label.state(["active"]))
         label.bind("<Leave>", lambda _event: label.state(["!active"]))
         label.bind("<MouseWheel>", self._wheel)
+        label.bind("<Control-MouseWheel>", lambda _event: None)
         self.labels[key], self._pages[key] = label, page
 
     def before_front(self, prepare: Callable[[str], None]) -> None:
@@ -143,10 +146,10 @@ class TabRows(ttk.Frame):
         front = next((key for key, page in self._pages.items() if str(page) == self.notebook.select()), None)
         widths = {key: self.labels[key].winfo_reqwidth() for key in self.shown()}
         rows = tab_rows(widths, width - 2 * _ROWS_MARGIN_PX)
-        if (rows, front) == (self.rows, self.front):
-            return
-        self.rows, self.front = rows, front
         height = max((label.winfo_reqheight() for label in self.labels.values()), default=0)
+        if (rows, front, (widths, height)) == (self.rows, self.front, self._sizes):  # the sizes: everything made larger or smaller
+            return
+        self.rows, self.front, self._sizes = rows, front, (widths, height)
         for key, label in self.labels.items():
             if key not in widths:
                 label.place_forget()

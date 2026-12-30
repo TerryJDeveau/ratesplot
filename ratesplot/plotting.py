@@ -151,6 +151,7 @@ from .config import (
     PROJECTION_LABEL_PREFIX,
     LESS_LATER_STYLE,
     LESS_LATER_TERMS,
+    LIMIT_FIELDS,
     LESS_TARGET_STYLE,
     LESS_TARGET_TERMS,
     REAL_YIELD_STYLE,
@@ -3763,12 +3764,8 @@ def chart_config(config: PlotConfig, key: str) -> PlotConfig:
     """
     own = config.for_nation(key)
     if own.ttm:  # TTM changes (batch 54.17): the limits are the curves' own, and each axis fits its changes
-        own = replace(own, **dict.fromkeys(_LIMIT_FIELDS))
+        own = replace(own, **dict.fromkeys(LIMIT_FIELDS))
     return limits_in_chart_currency(in_master_currency(own, key), key)
-
-
-# Min, Max, Bottom and Top, and the currencies of the last two.
-_LIMIT_FIELDS = ("yield_ymin", "yield_ymax", "macro_bottom", "macro_top", "macro_bottom_currency", "macro_top_currency")
 
 
 def in_master_currency(config: PlotConfig, key: str) -> PlotConfig:

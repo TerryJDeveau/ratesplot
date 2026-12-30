@@ -108,7 +108,7 @@ import synthetic_sources  # noqa: E402
 from regress_charts import CASES, PINNED_END, install_disk_cache  # noqa: E402
 
 import ratesplot  # noqa: E402
-from ratesplot import cli, export, frontend, gui, hover, http, monitors, options, tab_rows, wait  # noqa: E402
+from ratesplot import cli, export, frontend, gui, gui_settings, hover, http, monitors, options, tab_rows, wait, window_zoom  # noqa: E402
 from ratesplot.axes import format_population, format_yield  # noqa: E402
 from ratesplot.config import COMMODITY_KEYS, COMPANIES, COMPANY_KEYS, COMPARE_KEY, EQUITIES, EQUITY_KEYS, FX_COLOURS, NATIONS, TRUE_NATIONS, WEB_PAGE_ADDRESS  # noqa: E402
 from ratesplot.console import this_thread_output_to  # noqa: E402
@@ -2224,6 +2224,366 @@ def wheel_stopped(w: Window) -> None:
         w.root.update()
         time.sleep(0.02)
     w.settle()
+
+
+def dragged(w: Window, widget: tk.Misc, button: int, x: float, y: float, across: int, down: int, steps: int = 3, let_go: bool = True) -> None:
+    """``button`` pressed over ``widget`` at x, y in it, the pointer moved ``across`` and ``down`` on the screen, and let go there."""
+    x, y = round(x), round(y)
+    from_x, from_y = widget.winfo_rootx() + x, widget.winfo_rooty() + y
+    held = {1: 0x0100, 2: 0x0200, 3: 0x0400}[button]
+    widget.event_generate(f"<ButtonPress-{button}>", x=x, y=y, rootx=from_x, rooty=from_y)
+    for step in range(1, steps + 1):
+        dx, dy = round(across * step / steps), round(down * step / steps)
+        widget.event_generate("<Motion>", x=x + dx, y=y + dy, rootx=from_x + dx, rooty=from_y + dy, state=held)
+        w.root.update()
+    if let_go:
+        widget.event_generate(f"<ButtonRelease-{button}>", x=x + across, y=y + down, rootx=from_x + across, rooty=from_y + down, state=held)
+        w.root.update()
+
+
+def on_chart(w: Window, key: str, across: float, down: float) -> tuple[float, float]:
+    """A place on ``key``'s canvas by shares of its axes: 0.5, 0.5 their middle, a share under 0 or over 1 off them."""
+    canvas, (scale, left, top), box = w.app.canvases[key], w.app.placement[key], w.app.geometry[key].box
+    return (left + (box[0] + (box[2] - box[0]) * across) * scale - canvas.canvasx(0), top + (box[1] + (box[3] - box[1]) * down) * scale - canvas.canvasy(0))
+
+
+def turned_off_axes(w: Window, widget: tk.Misc, notches: int, x: float | None = None, y: float | None = None) -> None:
+    """Ctrl and the wheel over ``widget``, notch by notch, and the wait until all is laid out again."""
+    for _ in range(abs(notches)):
+        wheel_over(w, widget, 1 if notches > 0 else -1, x, y, state=CTRL)
+    w.until(lambda: w.app.window_zoom._after is None and w.app._zoomed_after is None and not w.app._resize_after_ids)
+    w.pump(5)
+
+
+def looks(w: Window) -> dict[str, object]:
+    """Every widget's font as drawn and wrap, the tables of Tk's fonts, and the window's size: what is the same again at the usual size."""
+    found: dict[str, object] = {"size": (w.root.winfo_width(), w.root.winfo_height()), "column": w.app._current_column_width()}
+    for name in ("TkDefaultFont", "TkTextFont", "TkFixedFont", "TkHeadingFont", w.app._italic_font.name):
+        found[name] = tkfont.nametofont(name).actual("size")
+    for widget in all_widgets(w.app.column):
+        for option in ("font", "wraplength"):
+            try:
+                written = str(widget.cget(option))
+            except tk.TclError:
+                continue
+            found[f"{widget} {option}"] = tuple(sorted(tkfont.Font(font=written).actual().items())) if option == "font" and written else written
+    return found
+
+
+def check_window_zoom(check: Check) -> None:
+    """Batch 59.1: Ctrl and the wheel off a chart's axes make everything in the window larger or smaller, its frame with it, as a browser's zoom does."""
+    with window(f"-c --commodities:gold --fx --debt --yield -s:2015 {END}", size=placed("1100x760")) as w:
+        app, root = w.app, w.root
+        app.notebook.select(app.tabs["cdn"])
+        w.pump()
+        usual, fields, drawn = looks(w), view_fields(w), dict(app.pngs)
+        header = app.version_label
+        place = (header.winfo_rootx() + 20, header.winfo_rooty() + 5)
+        offset = (place[0] - root.winfo_rootx(), place[1] - root.winfo_rooty())
+        logs = tkfont.Font(font=app.log.cget("font")).metrics("linespace")
+        tab_px, scrolled = app.tab_rows.labels["cdn"].winfo_height(), app._scroll.get()
+        turned_off_axes(w, header, 3, 20, 5)
+        factor = app.window_zoom.factor
+        size = (root.winfo_width(), root.winfo_height())
+        check("three notches over the column: everything 1.1 times as large each", abs(factor - 1.1 ** 3) < 0.001 and app.status.get() == f"Everything in the window at {factor:.0%} of its usual size.",
+              (factor, app.status.get()))
+        check("the window with it, in both ways alike", all(abs(now / before - factor) < 0.01 for now, before in zip(size, usual["size"])), (size, usual["size"]))
+        check("... about the pointer: what was under it is", all(abs(corner + part * factor - at) <= 3 for corner, part, at in zip((root.winfo_rootx(), root.winfo_rooty()), offset, place)),
+              ((root.winfo_rootx(), root.winfo_rooty()), offset, place))
+        check("the column's handle as far along", abs(app._current_column_width() / usual["column"] - factor) < 0.03, (app._current_column_width(), usual["column"]))
+        check("the log's type, written out in the program, too", abs(tkfont.Font(font=app.log.cget("font")).metrics("linespace") / logs - factor) < 0.12)
+        check("... the commodities' italics", abs(app._italic_font.metrics("linespace") / tkfont.nametofont("TkDefaultFont").metrics("linespace") - 1.0) < 0.08)
+        check("... and the tabs' rows, laid out again", app.tab_rows.labels["cdn"].winfo_height() > tab_px * 1.2, (tab_px, app.tab_rows.labels["cdn"].winfo_height()))
+        check("no date, no chart and no scroll changed", view_fields(w) == fields and app.pngs == drawn and not app.rendering and (app._scroll.get()[0] == scrolled[0]))
+        canvas, scale = app.canvases["cdn"], app.placement["cdn"][0]
+        check("the chart fills its tab still", abs(scale - min(canvas.winfo_width() / app.images["cdn"].width, canvas.winfo_height() / app.images["cdn"].height)) < 0.01)
+        check("with everything larger, the tab in front alone holds its picture", set(app.photos) == {"cdn"}, set(app.photos))
+        app.notebook.select(app.tabs["xau"])
+        w.until(lambda: set(app.photos) == {"xau"})
+        check("... another's made as it is shown, the first let go", set(app.photos) == {"xau"} and "xau" in app.placement, set(app.photos))
+        app.notebook.select(app.tabs["cdn"])
+        w.until(lambda: "cdn" in app.photos)
+
+        # What is opened now: at the size of everything.
+        app.info_marks["log"].event_generate("<Button-1>") if "log" in app.info_marks else app.info_marks["gdp"].event_generate("<Button-1>")
+        w.pump()
+        wraps = [int(str(each.cget("wraplength"))) for each in all_widgets(app.info_panel) if isinstance(each, ttk.Label)]
+        check("an ⓘ's panel opened now wraps its text so much wider", wraps and set(wraps) == {round(gui._INFO_WRAP_PX * factor)}, wraps)
+        app._close_info()
+        app._show_topic("settings")
+        w.pump()
+        topic, text = app.topic_windows["settings"], app.topic_texts["settings"]
+        check("a help window opens so much larger, its headings' type too", abs(topic.winfo_width() / gui._TOPIC_SIZE_PX[0] - factor) < 0.01
+              and abs(tkfont.Font(font=text.tag_cget("h1", "font")).metrics("linespace") / tkfont.Font(font=(tkfont.nametofont("TkTextFont").actual("family"), app.window_zoom.fonts["TkTextFont"][0] + 5, "bold")).metrics("linespace") - factor) < 0.1)
+        app._open_settings()
+        w.pump()
+        shown = app.settings_window
+        check("Settings too", abs(shown.window.winfo_width() / gui_settings.SIZE_PX[0] - factor) < 0.01)
+        shown.canvas.yview_moveto(0.0)
+        before = shown.canvas.yview()
+        turned_off_axes(w, shown.panel, -1, 40, 40)
+        check("Ctrl and the wheel over it: smaller, nothing scrolled", shown.canvas.yview()[0] == before[0] and abs(app.window_zoom.factor - 1.1 ** 2) < 0.001, (before, shown.canvas.yview()))
+        box = next(row for row in shown.rows.values() if row._words)
+        chosen = box.text.get()
+        wheel_over(w, box.entry, -1, state=CTRL)
+        turned_off_axes(w, box.entry, 1)
+        check("... nor over one of its lists, nothing chosen in it", box.text.get() == chosen and shown.canvas.yview()[0] == before[0])
+        shown.close()
+        topic.destroy()
+
+        front = app._current_tab_key()
+        turned_off_axes(w, app.tab_rows.labels["xau"], 1)
+        check("over the tabs: larger, no other tab", app._current_tab_key() == front and app.window_zoom.factor > 1.2, (app._current_tab_key(), app.window_zoom.factor))
+        check("Ctrl and 0 bound in every window", "<Control-Key-0>" in root.bind_all())
+        app.window_zoom.to(1.0)  # what it does: a made key press goes to the window that has the keyboard
+        w.until(lambda: app._zoomed_after is None and not app._resize_after_ids)
+        w.pump(5)
+        now = looks(w)
+        wrong = {name: (value, now.get(name)) for name, value in usual.items() if now.get(name) != value and name not in ("size", "column")}
+        check("Ctrl and 0: every font and every width of text as at first", app.window_zoom.factor == 1.0 and not wrong, dict(list(wrong.items())[:4]))
+        check("... the window and its column within a few pixels", all(abs(a - b) <= 6 for a, b in zip((*now["size"], now["column"]), (*usual["size"], usual["column"]))), (now["size"], usual["size"], now["column"], usual["column"]))
+        check("... and the tabs behind have their pictures again", set(app.photos) == set(app.images), (set(app.photos), set(app.images)))
+
+        # The ends.
+        turned_off_axes(w, header, -30, 20, 5)
+        small = (root.winfo_width(), root.winfo_height())
+        check("thirty notches out: it stops at the smallest window", small[0] >= window_zoom.LEAST_PX[0] - 2 and small[1] >= window_zoom.LEAST_PX[1] - 2
+              and (small[0] <= window_zoom.LEAST_PX[0] + 4 or small[1] <= window_zoom.LEAST_PX[1] + 4), small)
+        turned_off_axes(w, header, 1, 20, 5)
+        check("... and grows again from there", root.winfo_width() > small[0] * 1.05, (small, root.winfo_width()))
+    check("the largest: four times, or 16,000 pixels a side", window_zoom.held(3.9, 9.0, (2000, 1000)) == 4.0 and abs(window_zoom.held(3.0, 9.0, (12000, 1000)) - 4.0) < 1e-9
+          and abs(window_zoom.held(1.0, 3.0, (8000, 1000)) - 2.0) < 1e-9)
+
+
+def check_window_drag(check: Check) -> None:
+    """Batch 59.1: a right or middle drag off a chart's axes moves the window as its title bar does; over them both gestures stay the chart's, at any size of the chart."""
+    with window(f"-c --debt --yield -s:2015 {END}", size=placed("1300x820")) as w:
+        app, root, key = w.app, w.root, "cdn"
+        canvas = app.canvases[key]
+
+        def corner() -> tuple[int, int]:
+            w.pump(5)
+            return root.winfo_x(), root.winfo_y()
+
+        fields, began = view_fields(w), corner()
+        dragged(w, app.version_label, 3, 10, 5, 60, 40)
+        check("a right drag over the column: the window goes with the pointer", corner() == (began[0] + 60, began[1] + 40), (began, corner()))
+        dragged(w, canvas, 2, *on_chart(w, key, 0.5, -0.06), -60, -40)
+        check("a middle drag over the chart's title: the window again", corner() == began and view_fields(w) == fields, (began, corner()))
+        dragged(w, canvas, 3, *on_chart(w, key, 0.5, -0.06), 2, 1)
+        check("a press that hardly moves: nothing", corner() == began and view_fields(w) == fields)
+        dragged(w, canvas, 3, *on_chart(w, key, 0.5, 0.5), 120, 0)
+        w.settle()
+        check("a right drag over the axes: the chart's dates, the window where it was", corner() == began and view_fields(w)[0] != fields[0], (fields, view_fields(w)))
+        before = view_fields(w)
+        wheel_over(w, canvas, 1, *on_chart(w, key, 0.5, 0.5), state=CTRL)
+        check("Ctrl and the wheel over the axes: the dates'", app._wheel is not None and app.window_zoom._after is None)
+        wheel_stopped(w)
+        check("... the window as it was", app.window_zoom.factor == 1.0 and view_fields(w) != before)
+        before = view_fields(w)
+        turned_off_axes(w, canvas, 1, *on_chart(w, key, -0.05, 0.5))
+        check("over the figures beside the axes: everything larger", app._wheel is None and abs(app.window_zoom.factor - 1.1) < 0.001 and view_fields(w) == before, app.window_zoom.factor)
+
+        # A click still settles a limit box blanked by typing, whatever the button (decision 47).
+        app.payload_vars["cdn:max"].set("9")
+        app._blanked.add("cdn:max")
+        dragged(w, app.version_label, 3, 10, 5, 0, 0)
+        check("a right click settles a limit box blanked by typing, as a left one does", "cdn:max" not in app._blanked)
+        app.payload_vars["cdn:max"].set("")
+        w.settle()
+
+        # A middle drag begun on a field moves the window: nothing is pasted into the field as the button is let go.
+        line = next(each for each in all_widgets(root) if isinstance(each, ttk.Entry) and str(each.cget("textvariable")) == str(app.command))
+        line.selection_range(0, "end")
+        before, began = app.value_entries["start"].get(), corner()
+        dragged(w, app.value_entries["start"], 2, 10, 5, 30, 20)
+        check("a middle drag begun on a field moves the window and pastes nothing", app.value_entries["start"].get() == before and corner() == (began[0] + 30, began[1] + 20), (before, app.value_entries["start"].get(), began, corner()))
+        dragged(w, app.version_label, 2, 10, 5, -30, -20)
+
+        # The chart at Actual size: as many times its pixels as everything is larger, and known where it is scrolled to.
+        app.zoom.set("actual")
+        app._refresh_all_views()
+        w.pump()
+        width = app.images[key].width
+        check("Actual size: so many times its own pixels", abs(app.photos[key].width() / width - app.window_zoom.factor) < 0.001, (app.photos[key].width(), width))
+        turned_off_axes(w, app.version_label, -1, 10, 5)
+        check("... at the usual size pixel for pixel", app.photos[key].width() == width and app.placement[key] == (1.0, 0, 0), (app.photos[key].width(), app.placement[key]))
+        canvas.xview_moveto(0.4)
+        canvas.yview_moveto(0.4)
+        w.pump()
+        box, spot = app.geometry[key].box, (canvas.winfo_width() // 2, canvas.winfo_height() // 2)
+        at = app._image_point(key, _Event(*spot))
+        check("... scrolled: over the axes where they are now", canvas.canvasy(0) > box[1] and box[0] < at[0] < box[2] and box[1] < at[1] < box[3] and app._over_axes(key, _Event(*spot))
+              and not app._over_axes(key, _Event(spot[0], box[1] - canvas.canvasy(0) - 5)), (spot, at, box))
+        scrolled = canvas.yview()
+        wheel_over(w, canvas, -1, *spot)
+        check("... the plain wheel scrolls it, as before", canvas.yview() != scrolled and app.window_zoom.factor == 1.0)
+        app.zoom.set("fit")
+        app._refresh_all_views()
+
+        # A maximized window dragged comes down to its own size, the pointer as far across it.
+        size = (root.winfo_width(), root.winfo_height())
+        root.state("zoomed")
+        w.until(lambda: root.winfo_width() > size[0] + 50)
+        wide = root.winfo_width()
+        app.window_zoom.to(1.0)
+        w.pump()
+        check("Ctrl and 0 at the usual size leaves a maximized window maximized", root.state() == "zoomed" and root.winfo_width() == wide, (root.state(), root.winfo_width(), wide))
+        dragged(w, app.version_label, 3, 10, 5, 30, 30)
+        w.until(lambda: root.state() == "normal")
+        check("a maximized window dragged: its own size again, under the pointer", root.state() == "normal" and wide > size[0] and abs(root.winfo_width() - size[0]) <= 4, (size, wide, root.winfo_width()))
+
+
+def check_window_awaited(check: Check) -> None:
+    """Batch 59.1: while a chart is being drawn, however long, the wheel and the drags over the axes in sight are still the chart's, and add to those before."""
+    gate, real_build = threading.Event(), gui.build_figure
+
+    def held(country, dated):
+        while not gate.wait(0.05):
+            http.stop_if_left_behind()
+        return real_build(country, dated)
+
+    gate.set()
+    gui.build_figure = held
+    try:
+        with window("-c -u --debt --yield -s:2010 --e:2020-01-01 --no-cur", size=placed("1300x1300")) as w:
+            app, root, key = w.app, w.root, "cdn"
+            app.notebook.select(app.tabs[key])
+            w.pump()
+            canvas, geometry, config = app.canvases[key], app.geometry[key], app._shown_for(key)
+            scale = app.placement[key][0]
+            place = (root.winfo_x(), root.winfo_y())
+            gate.clear()
+            dragged(w, canvas, 3, *on_chart(w, key, 0.4, 0.5), 60, 0)
+            once = frontend.pan_updates(geometry, config, 60 / scale, 0)
+            check("a pan: asked for, the drawing under way", app.rendering and (w.text("start"), w.text("end")) == (once["start"], once["end"]), view_fields(w))
+            check("... its picture left where the pan put it", app.moved.get(key) == (60.0, 0.0), app.moved)
+            dragged(w, canvas, 3, *on_chart(w, key, 0.4, 0.5), 60, 30)
+            twice = frontend.pan_updates(geometry, config, 120 / scale, 30 / scale)
+            days = [abs((pd.Timestamp(w.text(name)) - pd.Timestamp(twice[name])).days) for name in ("start", "end")]
+            check("a second pan meanwhile adds to the first", max(days) <= 2 and app.moved.get(key) == (120.0, 30.0), (view_fields(w), twice))
+            check("... its limits too", w.text("cdn:max") == twice["max"] and w.text("cdn:top") == twice["top"], (w.text("cdn:max"), twice.get("max")))
+            dragged(w, canvas, 3, *on_chart(w, key, 0.4, 0.5), 0, 30)
+            thrice = frontend.pan_updates(geometry, config, 120 / scale, 60 / scale)
+            check("a third, downwards alone: the limits by both, the dates as they were", w.text("cdn:max") == thrice["max"] and max(
+                abs((pd.Timestamp(w.text(name)) - pd.Timestamp(twice[name])).days) for name in ("start", "end")) <= 2, (w.text("cdn:max"), thrice["max"], twice["max"]))
+            at = on_chart(w, key, 1.0, 0.5)
+            check("over the axes where the picture shows them, past their own place", app._over_axes(key, _Event(at[0] + 100, at[1])) and app._over_axes(key, _Event(at[0] - 20, at[1]))
+                  and not app._over_axes(key, _Event(at[0] + 140, at[1])))
+            span = (pd.Timestamp(w.text("end")) - pd.Timestamp(w.text("start"))).days
+            wheel_over(w, canvas, 1, *on_chart(w, key, 0.5, 0.5), state=CTRL)
+            while app._wheel is not None:
+                root.update()
+                time.sleep(0.02)
+            closer = (pd.Timestamp(w.text("end")) - pd.Timestamp(w.text("start"))).days
+            check("a notch meanwhile: the span asked for so much shorter, not the one in sight", abs(closer / span - frontend.WHEEL_ZOOM_FACTOR) < 0.01 and app.rendering, (span, closer))
+            check("the window moved by none of it, nor made larger", (root.winfo_x(), root.winfo_y()) == place and app.window_zoom.factor == 1.0)
+            app.notebook.select(app.tabs["us"])
+            w.pump()
+            before = view_fields(w)
+            dragged(w, app.canvases["us"], 3, *on_chart(w, "us", 0.4, 0.5), 40, 0)
+            moved = (pd.Timestamp(before[0]) - pd.Timestamp(w.text("start"))).days
+            check("another tab's chart panned meanwhile: from the dates asked for", moved > 0 and abs(
+                (pd.Timestamp(w.text("end")) - pd.Timestamp(w.text("start"))).days - closer) <= 2, (before, view_fields(w)))
+            app.notebook.select(app.tabs[key])
+            w.tick("per-capita", True)
+            before = view_fields(w)
+            dragged(w, canvas, 3, *on_chart(w, key, 0.4, 0.5), 30, 30)
+            check("a chart of other measures asked for: a pan over the old one moves the dates alone", app.rendering and view_fields(w)[2:] == before[2:]
+                  and w.text("start") != before[0] and not app._limits_hold(key, app._shown_for(key)), (before, view_fields(w)))
+            gate.set()
+            w.settle()
+            check("drawn: the picture in its place, by the dates asked for", key not in app.moved and app._awaited(key) is app.geometry[key]
+                  and app.drawn_config.start == pd.Timestamp(w.text("start")), (app.moved, app.drawn_config.start))
+
+            def lies() -> tuple[float, ...]:
+                return tuple(canvas.coords("chart"))
+
+            place, before = lies(), view_fields(w)
+            gate.clear()
+            dragged(w, canvas, 3, *on_chart(w, key, 0.4, 0.5), 50, 0)
+            off = lies()
+            app._back()
+            gate.set()
+            w.settle()
+            check("Back before a pan is drawn: the dates and the picture where they were", off[0] == place[0] + 50 and lies() == place and view_fields(w) == before and not app.moved,
+                  (place, off, lies(), app.moved))
+            gate.clear()
+            dragged(w, canvas, 3, *on_chart(w, key, 0.4, 0.5), 50, 0, let_go=False)
+            app._refresh_view(key)  # as a chart that comes during the drag does
+            canvas.event_generate("<ButtonRelease-3>", x=round(on_chart(w, key, 0.4, 0.5)[0]) + 50, y=round(on_chart(w, key, 0.4, 0.5)[1]), state=0x0400)
+            check("a chart that comes during a pan: the picture no farther off than the drag", abs(app.moved.get(key, (0, 0))[0] - 50) <= 1, app.moved)
+            gate.set()
+            w.settle()
+            geometry = app.geometry[key]
+            other = dataclasses.replace(geometry, left_ylim=(1.0, 2.0), right_ylim=(3.0, 4.0))
+            check("limits awaited: of the axis they pin alone", frontend.pinned_since(geometry, other, ["cdn:top", "cdn:bottom"]) == dataclasses.replace(geometry, right_ylim=(3.0, 4.0))
+                  and frontend.pinned_since(geometry, other, ["cdn:max"]) == dataclasses.replace(geometry, left_ylim=(1.0, 2.0)) and frontend.pinned_since(geometry, other, []) == geometry)
+    finally:
+        gate.set()
+        gui.build_figure = real_build
+
+
+def check_window_factor_kept(check: Check) -> None:
+    """Batch 59.1: how large everything was made is kept with the window's size, whatever the "Remember my" boxes say, and put on again at the next start."""
+    folder_root = str(temp_folders.make("verify_gui_b59"))
+    appdata = os.environ["APPDATA"]
+    os.environ["APPDATA"] = folder_root
+    try:
+        with window(f"-c -s:2015 {END}", size=placed("1400x700")) as w:
+            app = w.app
+            for box in app.remember:
+                box.set(False)
+            turned_off_axes(w, app.version_label, 2, 10, 5)
+            size, column, line = (w.root.winfo_width(), w.root.winfo_height()), app._current_column_width(), app.log.winfo_reqheight()
+            field = app.value_entries["cdn:max"].winfo_reqheight()
+            fonts = {name: tkfont.nametofont(name).metrics("linespace") for name in ("TkDefaultFont", "TkTextFont")}
+            app._remember()
+            state = frontend.load_state()[0]
+            narrowest = int(str(app.paned.panecget(app.column, "minsize")))
+            w.sash(narrowest)
+            for box in app.remember:  # the column's width goes by the box
+                box.set(True)
+            app._remember()
+            narrow = frontend.load_state()[0]
+            check("the column at its narrowest there: kept as at the usual size, less than the narrowest there", abs(narrow["column_width"] - narrowest / 1.21) <= 1, (narrow["column_width"], narrowest))
+            turned_off_axes(w, app.version_label, -5, 10, 5)
+            turned_off_axes(w, app.version_label, 5, 10, 5)
+            check("... smaller and larger again: as narrow as it was set", abs(app._current_column_width() - narrowest) <= 2, (app._current_column_width(), narrowest))
+        check("kept with the size, both boxes unticked", state.get(window_zoom.STATE_KEY) == 1.21 and state["geometry"].startswith(f"{size[0]}x{size[1]}+"), (state.get(window_zoom.STATE_KEY), state["geometry"]))
+        payloads, flags, _parser = cli.parse_choices(f"-c -s:2015 {END}".split())
+        choices, notes = frontend.starting_choices(cli.config_from_choices(payloads, flags), payloads, flags, state)
+        root = new_root(state["geometry"])
+        again = Window.__new__(Window)
+        again.root, again.app = root, gui.RatesPlotApp(root, choices, notes, state, normal_geometry=state["geometry"])
+        try:
+            again.settle()
+            again.until(lambda: again.app._zoomed_after is None)
+            app = again.app
+            check("the next window opens so: its size, its type and its column", app.window_zoom.factor == 1.21 and (root.winfo_width(), root.winfo_height()) == size
+                  and {name: tkfont.nametofont(name).metrics("linespace") for name in fonts} == fonts and app.log.winfo_reqheight() == line and abs(app._current_column_width() - column) <= 3,
+                  (app.window_zoom.factor, root.geometry(), size, app._current_column_width(), column))
+            check("... a tab's controls, made when it is first shown, at that size too", app.value_entries["cdn:max"].winfo_reqheight() == field, (app.value_entries["cdn:max"].winfo_reqheight(), field))
+            turned_off_axes(again, app.version_label, -2, 10, 5)
+            check("... and goes back to the usual size", app.window_zoom.factor == 1.0 and tkfont.nametofont("TkDefaultFont").cget("size") == app.window_zoom.fonts["TkDefaultFont"][0])
+        finally:
+            again.close()
+        root = new_root(state["geometry"])
+        again = Window.__new__(Window)
+        again.root, again.app = root, gui.RatesPlotApp(root, choices, notes, narrow, normal_geometry=state["geometry"])
+        try:
+            again.settle()
+            again.until(lambda: again.app._zoomed_after is None)
+            check("the narrow column too", abs(again.app._current_column_width() - narrowest) <= 2, (again.app._current_column_width(), narrowest))
+        finally:
+            again.close()
+        kept = {"geometry": "1200x800+10+10", window_zoom.STATE_KEY: 1.5}
+        found = [window_zoom.kept_factor(state, geometry) for state, geometry in (
+            (kept, "1200x800+10+10"), (kept, "600x400+0+0"), (kept, "1000x667+0+0"), ({**kept, window_zoom.STATE_KEY: 0.6}, "600x400+0+0"),
+            ({**kept, window_zoom.STATE_KEY: 9}, "1200x800+10+10"), ({**kept, window_zoom.STATE_KEY: True}, "1200x800+10+10"), ({}, "1200x800+10+10"), (kept, None), ({**kept, "geometry": "0x800+0+0"}, "1200x800+10+10"))]
+        check("the factor for a window that had to shrink to fit another monitor: as much smaller, but not under 1", found == [1.5, 1.0, 1.25, 0.6, 1.0, 1.0, 1.0, 1.0, 1.0], found)
+    finally:
+        os.environ["APPDATA"] = appdata
 
 
 def check_wheel(check: Check) -> None:
@@ -6560,6 +6920,10 @@ WINDOW_CHECKS: dict[str, Callable[[Check], None]] = {
     "auto_refresh": check_auto_refresh,
     "hover": check_hover,
     "wheel": check_wheel,
+    "window_zoom": check_window_zoom,
+    "window_drag": check_window_drag,
+    "window_awaited": check_window_awaited,
+    "window_factor_kept": check_window_factor_kept,
     "not_drawn": check_not_drawn,
     "settings_files": check_settings_files,
     "remember": check_remember,

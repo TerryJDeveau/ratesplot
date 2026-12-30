@@ -174,7 +174,9 @@ rate and the main refinancing rate from FRED (`ratesplot/ecb_stand_ins.py`). No 
   is the same chart's address on the web page, each with its own Copy, and Go opens it in the
   browser. As it opens, the window gives the keyboard back to the window it was started from; a
   click or a turn of the wheel over it takes it (Ctrl+S, with or without Shift or Caps Lock, and F5
-  then work). More's windows open over the window, on its monitor. The handle between the controls and the charts sets the controls'
+  then work). Anywhere but over a chart's axes, Ctrl and the wheel make everything in the window
+  larger or smaller, its frame with it, as a browser's zoom does (Ctrl and 0: the usual size), and
+  a right or middle drag moves the window; the size is remembered. More's windows open over the window, on its monitor. The handle between the controls and the charts sets the controls'
   width, remembered with the settings, and each row of controls takes as many as fit it. "Save log file" saves the
   message log as text (on the page, beside the log, the file named in UTC and marked Z). Its dialog and Export chart's open in
   the folder last saved to, remembered with the settings, and the first time in Documents; never in

@@ -20,6 +20,7 @@ import tkinter as tk
 from collections.abc import Callable
 from tkinter import ttk
 
+from . import window_zoom
 from .gui_private import PRIVATE_LABEL, PrivatePanel
 from .settings import (
     ALL_DEFAULTS_LABEL,
@@ -68,6 +69,7 @@ class _Row:
             self.entry.bind("<<ComboboxSelected>>", lambda _event: self._chosen())
             # The wheel moves the window's rows over a list too, and doesn't choose in it (Tk's own way).
             self.entry.bind("<MouseWheel>", self._wheel_passes)
+            self.entry.bind("<Control-MouseWheel>", lambda _event: None)  # everything larger or smaller (``window_zoom``)
         else:
             self.entry = ttk.Entry(self.frame, textvariable=self.text, width=_WIDE_BOX_CHARS if setting.kind == TEXT else _BOX_CHARS)
             self.hint = hint(self.entry, self.text, setting.about, setting.default_caption)
@@ -151,6 +153,7 @@ class _Group:
         if self._build is not None:
             self._build(self.body)
             self._build = None
+            window_zoom.adopt(self.body, pixels=False)  # its texts wrap at the width the window has
         self.body.pack(fill="x", before=self._place)
 
 
@@ -222,9 +225,11 @@ class SettingsWindow:
         self.canvas.bind("<Configure>", widen)
         # Every widget of the window passes its events on to the window itself.
         self.window.bind("<MouseWheel>", lambda event: self.canvas.yview_scroll(-1 if event.delta > 0 else 1, "units"))
+        self.window.bind("<Control-MouseWheel>", lambda _event: None)  # everything larger or smaller (``window_zoom``), nothing scrolled
         self.window.bind("<Escape>", lambda _event: self.close())
         self.window.protocol("WM_DELETE_WINDOW", self.close)
         self.window.bind("<Destroy>", self._gone, add="+")
+        window_zoom.adopt(self.window)
         self._trace = variable.trace_add("write", lambda *_args: self.show())
         self.show()
 
@@ -263,7 +268,7 @@ class SettingsWindow:
             [ttk.Label(table, text=text, style="Greyed.TLabel", justify="left", **look) for text in texts]
             for texts, look in (
                 ([rule.says for rule in group.rules], {}),
-                ([rule.value_text for rule in group.rules], {"wraplength": _VALUE_PX}),
+                ([rule.value_text for rule in group.rules], {"wraplength": window_zoom.px(self.window, _VALUE_PX)}),
                 ([rule.where for rule in group.rules], {"font": ("TkFixedFont", 8)}),
             )
         ]
@@ -271,6 +276,7 @@ class SettingsWindow:
             for place, label in enumerate(labels):
                 label.grid(row=place, column=column, sticky="w", padx=(_COLUMN_GAP_PX if column else 0, 0), pady=1)
         value, name = (max(label.winfo_reqwidth() for label in labels) for labels in (values, names))
+        built = window_zoom.factor_of(self.window)
         fitted = 0
 
         def fit(event: tk.Event) -> None:
@@ -279,9 +285,11 @@ class SettingsWindow:
             if event.width == fitted:  # its height alone changed, by the wrapping
                 return
             fitted = event.width
-            room = event.width - value - 3 * _COLUMN_GAP_PX  # one more than there are: a wrapped line's last space counts in its label's width
-            name_room = min(name, max(_LEAST_TEXT_PX, room - _LEAST_TEXT_PX))
-            for labels, width in ((says, max(_LEAST_TEXT_PX, room - name_room)), (names, name_room)):
+            since = window_zoom.factor_of(self.window) / built  # everything larger or smaller since: the two columns with it
+            least = window_zoom.px(self.window, _LEAST_TEXT_PX)
+            room = event.width - round(value * since) - 3 * _COLUMN_GAP_PX  # one more than there are: a wrapped line's last space counts in its label's width
+            name_room = min(round(name * window_zoom.factor_of(self.window)), max(least, room - least))  # measured before its font was scaled
+            for labels, width in ((says, max(least, room - name_room)), (names, name_room)):
                 for label in labels:
                     label.configure(wraplength=width)
 
