@@ -55,7 +55,7 @@ GREATEST_PX = 16000  # the longest side
 LEAST_PX = (640, 480)  # the smallest window, inside its frame
 MOVED_PX = 4  # a press with less movement than this moves nothing
 _BY_WHEEL = ("Text", "Entry", "TEntry", "TCombobox", "TSpinbox", "Spinbox", "Listbox", "TNotebook", "Scrollbar", "TScrollbar", "TScale", "Scale", "Panedwindow")
-_MIDDLE = ("<Button-2>", "<B2-Motion>", "<ButtonRelease-2>")
+_MIDDLE = ("<Button-2>", "<B2-Motion>", "<ButtonRelease-2>", "<<PasteSelection>>")  # the last is what a field does as the button is let go, unless it has scrolled
 
 STATE_KEY = "window_factor"  # among the remembered settings; their "zoom" is the preview's
 _GEOMETRY = re.compile(r"(\d+)x(\d+)[+]")
@@ -85,7 +85,7 @@ def kept_factor(state: dict, geometry: str | None) -> float:
     """The factor remembered in ``state``, for a window opened at ``geometry``, the size and place remembered; 1 for one that isn't. Smaller where the
     window had to be, to fit another monitor (``gui._moved_onto_a_monitor``), but not under 1 for that."""
     saved, was, now = state.get(STATE_KEY), _GEOMETRY.match(str(state.get("geometry", ""))), _GEOMETRY.match(geometry or "")
-    if isinstance(saved, bool) or not isinstance(saved, (int, float)) or not ZOOMS[0] <= saved <= ZOOMS[1] or not was or not now:
+    if isinstance(saved, bool) or not isinstance(saved, (int, float)) or not ZOOMS[0] <= saved <= ZOOMS[1] or not was or not int(was[1]) or not now:
         return 1.0
     return float(saved) if saved <= 1.0 else max(1.0, saved * min(1.0, int(now[1]) / int(was[1])))
 
@@ -199,12 +199,12 @@ class WindowZoom:
     def to(self, wanted: float, window: tk.Tk | tk.Toplevel | None = None, point: tuple[int, int] | None = None) -> None:
         """Go to the factor ``wanted``, or as near as its ends let it: ``window`` (the first, unless given) about ``point`` of the screen, or its corner."""
         window = window or self.root
-        self._made_normal(self.root)
-        self._made_normal(window)
         factor = held(self.factor, wanted, (self.root.winfo_width(), self.root.winfo_height()))
         ratio = factor / self.factor
         if abs(ratio - 1.0) < 1e-6:
             return
+        self._made_normal(self.root)  # not before: a maximized window stays so where nothing changes
+        self._made_normal(window)
         for each in self._windows():
             place, frame = self._place(each)
             corner = (place[2] + frame[0], place[3] + frame[1])

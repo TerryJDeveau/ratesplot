@@ -44,7 +44,7 @@ import os
 import re
 import sys
 import time
-from collections.abc import Collection, Mapping, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any, NamedTuple
@@ -2165,6 +2165,13 @@ def awaited(geometry: ChartGeometry, start: pd.Timestamp | None, end: pd.Timesta
     a_day = (window[1] - window[0]) / (last - first)  # in days of the picture's own axis
     low, high = geometry.xlim
     return replace(geometry, window=window, xlim=(window[0] - (first - low) * a_day, window[1] + (high - last) * a_day))
+
+
+def pinned_since(geometry: ChartGeometry, pinned: ChartGeometry, names: Iterable[str]) -> ChartGeometry:
+    """``geometry`` with the y axes that the limits ``names`` ("max", "us:top") pin taken from ``pinned``, a pan's or a box's of before (``limits_at``); the other axis as it is."""
+    kinds = {name.rsplit(":", 1)[-1] for name in names}
+    sides = [side for side, limits in (("left", {"min", "max"}), ("right", {"bottom", "top"})) if kinds & limits]
+    return replace(geometry, **{f"{side}_ylim": getattr(pinned, f"{side}_ylim") for side in sides})
 
 
 def same_measures(drawn: PlotConfig, asked: PlotConfig) -> bool:

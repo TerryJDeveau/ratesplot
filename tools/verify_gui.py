@@ -2392,6 +2392,14 @@ def check_window_drag(check: Check) -> None:
         app.payload_vars["cdn:max"].set("")
         w.settle()
 
+        # A middle drag begun on a field moves the window: nothing is pasted into the field as the button is let go.
+        line = next(each for each in all_widgets(root) if isinstance(each, ttk.Entry) and str(each.cget("textvariable")) == str(app.command))
+        line.selection_range(0, "end")
+        before, began = app.value_entries["start"].get(), corner()
+        dragged(w, app.value_entries["start"], 2, 10, 5, 30, 20)
+        check("a middle drag begun on a field moves the window and pastes nothing", app.value_entries["start"].get() == before and corner() == (began[0] + 30, began[1] + 20), (before, app.value_entries["start"].get(), began, corner()))
+        dragged(w, app.version_label, 2, 10, 5, -30, -20)
+
         # The chart at Actual size: as many times its pixels as everything is larger, and known where it is scrolled to.
         app.zoom.set("actual")
         app._refresh_all_views()
@@ -2418,6 +2426,9 @@ def check_window_drag(check: Check) -> None:
         root.state("zoomed")
         w.until(lambda: root.winfo_width() > size[0] + 50)
         wide = root.winfo_width()
+        app.window_zoom.to(1.0)
+        w.pump()
+        check("Ctrl and 0 at the usual size leaves a maximized window maximized", root.state() == "zoomed" and root.winfo_width() == wide, (root.state(), root.winfo_width(), wide))
         dragged(w, app.version_label, 3, 10, 5, 30, 30)
         w.until(lambda: root.state() == "normal")
         check("a maximized window dragged: its own size again, under the pointer", root.state() == "normal" and wide > size[0] and abs(root.winfo_width() - size[0]) <= 4, (size, wide, root.winfo_width()))
@@ -2479,11 +2490,35 @@ def check_window_awaited(check: Check) -> None:
             before = view_fields(w)
             dragged(w, canvas, 3, *on_chart(w, key, 0.4, 0.5), 30, 30)
             check("a chart of other measures asked for: a pan over the old one moves the dates alone", app.rendering and view_fields(w)[2:] == before[2:]
-                  and w.text("start") != before[0] and not app._limits_hold(key), (before, view_fields(w)))
+                  and w.text("start") != before[0] and not app._limits_hold(key, app._shown_for(key)), (before, view_fields(w)))
             gate.set()
             w.settle()
             check("drawn: the picture in its place, by the dates asked for", key not in app.moved and app._awaited(key) is app.geometry[key]
                   and app.drawn_config.start == pd.Timestamp(w.text("start")), (app.moved, app.drawn_config.start))
+
+            def lies() -> tuple[float, ...]:
+                return tuple(canvas.coords("chart"))
+
+            place, before = lies(), view_fields(w)
+            gate.clear()
+            dragged(w, canvas, 3, *on_chart(w, key, 0.4, 0.5), 50, 0)
+            off = lies()
+            app._back()
+            gate.set()
+            w.settle()
+            check("Back before a pan is drawn: the dates and the picture where they were", off[0] == place[0] + 50 and lies() == place and view_fields(w) == before and not app.moved,
+                  (place, off, lies(), app.moved))
+            gate.clear()
+            dragged(w, canvas, 3, *on_chart(w, key, 0.4, 0.5), 50, 0, let_go=False)
+            app._refresh_view(key)  # as a chart that comes during the drag does
+            canvas.event_generate("<ButtonRelease-3>", x=round(on_chart(w, key, 0.4, 0.5)[0]) + 50, y=round(on_chart(w, key, 0.4, 0.5)[1]), state=0x0400)
+            check("a chart that comes during a pan: the picture no farther off than the drag", abs(app.moved.get(key, (0, 0))[0] - 50) <= 1, app.moved)
+            gate.set()
+            w.settle()
+            geometry = app.geometry[key]
+            other = dataclasses.replace(geometry, left_ylim=(1.0, 2.0), right_ylim=(3.0, 4.0))
+            check("limits awaited: of the axis they pin alone", frontend.pinned_since(geometry, other, ["cdn:top", "cdn:bottom"]) == dataclasses.replace(geometry, right_ylim=(3.0, 4.0))
+                  and frontend.pinned_since(geometry, other, ["cdn:max"]) == dataclasses.replace(geometry, left_ylim=(1.0, 2.0)) and frontend.pinned_since(geometry, other, []) == geometry)
     finally:
         gate.set()
         gui.build_figure = real_build
@@ -2495,7 +2530,7 @@ def check_window_factor_kept(check: Check) -> None:
     appdata = os.environ["APPDATA"]
     os.environ["APPDATA"] = folder_root
     try:
-        with window(f"-c -s:2015 {END}", size=placed("1000x700")) as w:
+        with window(f"-c -s:2015 {END}", size=placed("1400x700")) as w:
             app = w.app
             for box in app.remember:
                 box.set(False)
@@ -2505,6 +2540,16 @@ def check_window_factor_kept(check: Check) -> None:
             fonts = {name: tkfont.nametofont(name).metrics("linespace") for name in ("TkDefaultFont", "TkTextFont")}
             app._remember()
             state = frontend.load_state()[0]
+            narrowest = int(str(app.paned.panecget(app.column, "minsize")))
+            w.sash(narrowest)
+            for box in app.remember:  # the column's width goes by the box
+                box.set(True)
+            app._remember()
+            narrow = frontend.load_state()[0]
+            check("the column at its narrowest there: kept as at the usual size, less than the narrowest there", abs(narrow["column_width"] - narrowest / 1.21) <= 1, (narrow["column_width"], narrowest))
+            turned_off_axes(w, app.version_label, -5, 10, 5)
+            turned_off_axes(w, app.version_label, 5, 10, 5)
+            check("... smaller and larger again: as narrow as it was set", abs(app._current_column_width() - narrowest) <= 2, (app._current_column_width(), narrowest))
         check("kept with the size, both boxes unticked", state.get(window_zoom.STATE_KEY) == 1.21 and state["geometry"].startswith(f"{size[0]}x{size[1]}+"), (state.get(window_zoom.STATE_KEY), state["geometry"]))
         payloads, flags, _parser = cli.parse_choices(f"-c -s:2015 {END}".split())
         choices, notes = frontend.starting_choices(cli.config_from_choices(payloads, flags), payloads, flags, state)
@@ -2523,11 +2568,20 @@ def check_window_factor_kept(check: Check) -> None:
             check("... and goes back to the usual size", app.window_zoom.factor == 1.0 and tkfont.nametofont("TkDefaultFont").cget("size") == app.window_zoom.fonts["TkDefaultFont"][0])
         finally:
             again.close()
+        root = new_root(state["geometry"])
+        again = Window.__new__(Window)
+        again.root, again.app = root, gui.RatesPlotApp(root, choices, notes, narrow, normal_geometry=state["geometry"])
+        try:
+            again.settle()
+            again.until(lambda: again.app._zoomed_after is None)
+            check("the narrow column too", abs(again.app._current_column_width() - narrowest) <= 2, (again.app._current_column_width(), narrowest))
+        finally:
+            again.close()
         kept = {"geometry": "1200x800+10+10", window_zoom.STATE_KEY: 1.5}
         found = [window_zoom.kept_factor(state, geometry) for state, geometry in (
             (kept, "1200x800+10+10"), (kept, "600x400+0+0"), (kept, "1000x667+0+0"), ({**kept, window_zoom.STATE_KEY: 0.6}, "600x400+0+0"),
-            ({**kept, window_zoom.STATE_KEY: 9}, "1200x800+10+10"), ({**kept, window_zoom.STATE_KEY: True}, "1200x800+10+10"), ({}, "1200x800+10+10"), (kept, None))]
-        check("the factor for a window that had to shrink to fit another monitor: as much smaller, but not under 1", found == [1.5, 1.0, 1.25, 0.6, 1.0, 1.0, 1.0, 1.0], found)
+            ({**kept, window_zoom.STATE_KEY: 9}, "1200x800+10+10"), ({**kept, window_zoom.STATE_KEY: True}, "1200x800+10+10"), ({}, "1200x800+10+10"), (kept, None), ({**kept, "geometry": "0x800+0+0"}, "1200x800+10+10"))]
+        check("the factor for a window that had to shrink to fit another monitor: as much smaller, but not under 1", found == [1.5, 1.0, 1.25, 0.6, 1.0, 1.0, 1.0, 1.0, 1.0], found)
     finally:
         os.environ["APPDATA"] = appdata
 
