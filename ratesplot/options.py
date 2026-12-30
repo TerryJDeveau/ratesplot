@@ -800,11 +800,12 @@ def parse_macro_bound(spec: str, *, kind: str) -> tuple[float, str | None]:
     return parsed * multiplier, currency
 
 
-def parse_price_bound(spec: str, *, kind: str) -> float:
+def parse_price_bound(spec: str, *, kind: str, above_zero: bool = True) -> float:
     """Parse a commodity's Top or Bottom (54.14), or a share index's or a company's: a price as its axis writes it, ``5000`` or ``5k``, or a company's market value, ``5t``, with no currency and no percentage.
 
     A plain number is itself, not billions as an amount's is
     (``parse_macro_bound``): the axis holds each currency's price of an ounce.
+    ``above_zero`` unless it may be a company's earnings alone, which can be a loss (14.1).
     """
     value = spec.strip().lower().replace(",", "")
     multiplier = _DOLLAR_SUFFIX_MULTIPLIERS.get(value[-1:])
@@ -812,7 +813,7 @@ def parse_price_bound(spec: str, *, kind: str) -> float:
         parsed = float(value[:-1].strip() if multiplier is not None else value) * (multiplier or 1.0)
     except ValueError:
         raise ValueError(f"invalid {kind} price limit {spec!r}: a number as its axis writes it, such as 5000 or 5T") from None
-    if parsed <= 0:
+    if above_zero and parsed <= 0:
         raise ValueError(f"{kind} price limit must be positive, got {parsed:g}")
     return parsed
 
@@ -1380,7 +1381,8 @@ GROUPS: dict[str, str] = {
     # 14.0 (Terry, 2026-12-26 and 29): the largest companies, a fourth block of the kind.
     "companies": (
         "Companies (a chart of each one's market value, by the quarter, in U.S. dollars\n"
-        "and the currencies ticked, after the share prices'):"
+        "and the currencies ticked, after the share prices'; and of a share's price,\n"
+        "earnings and revenue):"
     ),
     "compare": (
         'Comparison chart (a prototype; one measure, a curve for each nation\n'
@@ -1419,6 +1421,9 @@ GROUPS: dict[str, str] = {
     "settings": 'The program\'s own rules, each with a default and bounds (at least "set"):',
     "interface": 'Interface (--gui spelled in full; --save at least "sa", --hover "ho"):',
 }
+
+# The block of the control column that holds what a company's chart draws (14.1), a key of ``frontend.CONTROL_BLOCKS``.
+COMPANY_CURVES_BLOCK = "company-curves"
 
 OPTIONS: tuple[Option, ...] = (
     # Country selection: argparse store_true flags; no flag at all means both.
@@ -1743,6 +1748,29 @@ OPTIONS: tuple[Option, ...] = (
         "off by default: each company named also\ncounts as a currency among those ticked, one\nunit the whole company: a curve on another\ncompany's, a commodity's or a share index's\n"
         "chart and among the exchange rates compared\n(a master of it, --master:NVDA, works either\nway)",
         names=("treat-companies-as-currency",), shortest=6, label="Also treat as currency", topic="companies",
+    ),
+    # 14.1 (Terry, 2026-12-26: "market value would be the default measure ... but for drawing just curves, ‘Share price’, ‘Earnings per
+    # share’, and ‘Revenue per share’ may be selectable as well"): what every company's chart draws, in a block of their own that a
+    # company's tab alone shows (``frontend.COMPANIES_ONLY_BLOCKS``).
+    Option(
+        "market-value", Kind.FLAG, ("company_value",), "companies", "--market-value / --no-market-value",
+        "on by default: a company's market value on\nits chart, in U.S. dollars and in each\ncurrency ticked (at least --mark); the\ncomparison draws it either way",
+        names=("market-value",), shortest=4, label="Market value", panel=COMPANY_CURVES_BLOCK, topic="companies",
+    ),
+    Option(
+        "share-price", Kind.FLAG, ("company_price",), "companies", "--share-price / --no-share-price",
+        "off by default: the price of a share of each\ncompany named, at each quarter's end, in the\nshares of today and in U.S. dollars, or the\nmaster's currency (at least --shar); before a\nlisting, dashed, an estimate",
+        names=("share-price",), shortest=4, label="Share price", panel=COMPANY_CURVES_BLOCK, topic="companies",
+    ),
+    Option(
+        "earnings-per-share", Kind.FLAG, ("company_earnings",), "companies", "--earnings / --no-earnings",
+        "off by default: what a share of each company\nnamed earned over the twelve months to each\nof its quarters' ends, diluted, as its reports\nfirst gave it (at least --earn), on a linear\naxis, since it can be a loss",
+        names=("earnings-per-share",), shortest=4, label="Earnings per share", panel=COMPANY_CURVES_BLOCK, topic="companies",
+    ),
+    Option(
+        "revenue-per-share", Kind.FLAG, ("company_revenue",), "companies", "--revenue / --no-revenue",
+        "off by default: each company's revenue over\nthe same twelve months, over the same shares\n(at least --reve; a government's is\n--own-revenue)",
+        names=("revenue-per-share",), shortest=4, label="Revenue per share", panel=COMPANY_CURVES_BLOCK, topic="companies",
     ),
     # 56.1 (Terry, 2026-12-26): "an extra tick box in the main ‘Commodities’ block that says ‘Also treat as currency’, which, if
     # ticked (on by default), simply produces the behaviour that we already have built, but if off, they are omitted from
@@ -2876,9 +2904,9 @@ def _commodity_settings(nation: Nation, payloads: Mapping[str, str]) -> tuple[tu
     for option in nation_values():
         text = payloads.get(nation_choice(nation, option), "").strip()
         if option.name in ("top", "bottom") and text:
-            limits[option.fields[0]] = parse_price_bound(text, kind=option.name)
+            limits[option.fields[0]] = parse_price_bound(text, kind=option.name, above_zero=not nation.company)
         elif option.name in ("min", "max") and text:
-            raise ValueError(f"the chart draws its {nation.drawn_alone} alone, on the right axis: --{nation.prefix}:top and --{nation.prefix}:bottom set it")
+            raise ValueError(f"the chart draws its {nation.drawn_alone}: --{nation.prefix}:top and --{nation.prefix}:bottom set it")
     if len(limits) == 2 and limits["macro_bottom"] >= limits["macro_top"]:
         raise ValueError("bottom must be less than top")
     return tuple(sorted(limits.items()))

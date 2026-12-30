@@ -2,7 +2,7 @@
 
 What each of eighteen companies was worth at each quarter's end: the price of a share times all the shares there were. Sixteen are the largest by that measure at 2026-09-30 whose figures are filed with the U.S. Securities and Exchange Commission (SEC): Nvidia, Apple, Alphabet, Microsoft, Amazon, TSMC, Meta, Broadcom, Tesla, Micron, Eli Lilly, Berkshire Hathaway, AMD, JPMorgan Chase, Walmart and ASML. The other two, SpaceX and Anthropic, were listed in 2026. The list is looked at once a year. Saudi Aramco and Samsung are as large as some of these, and are not among them, since they file no such reports there.
 
-Their boxes are in a block of their own, Companies, after Equities, shown once its Select button is pressed, and work as a commodity's do: each ticked gives the company a tab and a chart of its own, "Nvidia Market Value", with or without a nation ticked. The chart holds the company alone, whatever the nations' charts draw.
+Their boxes are in a block of their own, Companies, after Equities, shown once its Select button is pressed, and work as a commodity's do: each ticked gives the company a tab and a chart of its own, "Nvidia Market Value", with or without a nation ticked. The chart holds the company alone, whatever the nations' charts draw: its market value, and if ticked the price, earnings and revenue of one share, below.
 
 ## Worked out, not published
 
@@ -29,6 +29,26 @@ Each dot is all the company's shares, preferred ones counted as the common ones 
 
 The line meets the listed one at the offering: the price the shares were offered at, times the shares after it. The step there is real, not smoothed: at its offering SpaceX was worth 34 % more than at the last estimate, two weeks before, and Anthropic 44 % more than at the last, seven weeks before. Amazon's dashed line stops at its offering in 1997 and its listed one begins in 1999, since no quarter between them can be read.
 
+## One share: its price, earnings and revenue
+
+While a company's tab is in front, a block Companies' curves holds four boxes, the same for every company: Market value, ticked at first, and three that are not. Each is of one share, **in the shares of today**: every earlier figure is divided by the splits since, and by the dividends paid in shares, so that a split makes no step. Nvidia's share cost 21.14 U.S. dollars at 1999-03-31 and has since become 480, so the chart shows 0.044.
+
+- **Share price**: the price at each quarter's end that the market value rests on. Before the listing, dashed, it is the price at which some shares were sold or valued, an estimate as the market value's is.
+- **Earnings per share**: the company's net income over the twelve months to the end of each of its quarters, divided by its average diluted shares (those there would be if the options and other rights that count were used). These are the companies' own figures, as their reports first gave them; what was restated later is not taken, but for Apple's of the years to 2009-09, which it gave anew in 2010-01 under other rules, those of every report since. It can be a loss, so it stands on a linear axis: the left one, or the right one where nothing else is drawn.
+- **Revenue per share**: the company's whole revenue over the same twelve months, divided by the same shares. So earnings over revenue is the profit margin. Walmart's holds its membership fees, and JPMorgan Chase's is net of the interest it pays, as each reports it.
+
+**Twelve months** are put together from what the reports state: the last year's figure, plus this year to date, less the same months of the year before. Of eleven companies compared at 2026-12-24 with the figures of a data service, nine agreed to a cent. Meta's (29.31 U.S. dollars here, 25.46 there) and Tesla's (0.91 and 0.83) did not; each company's net income over its shares gives the figure drawn here.
+
+A company's quarters are its own: Nvidia's end in January, April, July and October. Each figure stands on the day its quarter ended, some weeks before it was known. Earnings and revenue begin with the first twelve months that end after the listing. In a company's first year on the exchange those twelve months began before it, when most of its shares were preferred ones, which the average leaves out; so both are then divided by all the shares there are, the number its market value rests on. SpaceX's average went from 2.9 to 12.5 billion shares: by it, revenue per share would have fallen in the quarter to 2026-09 while the revenue rose by 39 %.
+
+- **TSMC's** are of its share in New York, which stands for five of its own, in the U.S. dollars its own releases state. They begin in 2003-09: before the end of 2002 its reports to the SEC were on paper or gave no U.S. dollars.
+- **Micron, Walmart, Berkshire Hathaway and AMD** changed once or twice what they count as revenue, mostly on selling a business (2001, 2003, 2002 and 2008); the older quarters were not all given anew, so in the year after it their revenue holds some of each.
+- **ASML** reports in euro. Its figures are turned into other currencies at the rate of each quarter's last day, and with the euro as [master currency](?help=master-currency) they are as reported. Its first four figures are of whole years, 1999 to 2001, and of the year to 2002-06; from 2002-12 there is one each quarter. In 2007 and 2012 it gave fewer shares for the old ones and paid cash back with them, which is a buyback in effect: the earlier figures stay as they were.
+- **Alphabet's** are its class A share's, **Berkshire Hathaway's** its class B share's. Berkshire's earnings hold what its own shares in other companies gained or lost since 2018, so they swing with the market.
+- **Anthropic** has filed no results since its listing: its first are due with its yearly report, by the end of March 2027.
+
+These three curves are in U.S. dollars, or in the master currency where one is in effect, whatever currencies are ticked; only the market value has a line for each. Each figure is turned at its own day's rate, so the price over the earnings is the same in every currency. In another company, as the master, they are not drawn, one share being billionths of it. The Compare tab compares the market values alone, and a company as a currency is its market value.
+
 ## What to know of each line
 
 - **SpaceX** includes xAI from 2026-02-02, and from 2026-01 shares of Mr. Musk's that he keeps only if very distant goals are met, 1,302 million of some 12,500 million. So a good part of the rise that winter is a change in what the company is.
@@ -42,9 +62,9 @@ The line meets the listed one at the offering: the price the shares were offered
 
 One line for the company in U.S. dollars, and one for each other currency of the nations ticked, "Nvidia market value in CAD", each figure at its own day's [exchange rate](?help=exchange-rates). With a [master currency](?help=master-currency) in effect it is drawn in that one alone. The axis is a log one. With Daily values the figures are joined by straight lines, without it each is held until the next, as a nation's debt is; the read-out and an exported file have the quarters' figures alone. Where one figure is all there is to show, it is a dot. The Start the program opens with, 2026-01-01, leaves a company three or four figures; with 1999, or `--start:auto`, the line is seen whole.
 
-With Exchange rates and Inflation adjusted under it both ticked, each line is at the prices of the last month published, of its own currency. [TTM % change](?help=general-options), the [regression segments](?help=regression) and the [line labels](?help=end-labels) act on the listed line; the estimates take no part in the first two.
+Share price and Revenue per share have a log axis of their own, outside the market value's. With Exchange rates and Inflation adjusted under it both ticked, each line is at the prices of the last month published, of its own currency. [TTM % change](?help=general-options), the [regression segments](?help=regression) and the [line labels](?help=end-labels) act on the listed line; the estimates take no part in the first two. No segments are fitted to earnings, and a change from a loss is left out, a percentage of a loss meaning nothing.
 
-Under its tab Top and Bottom are the axis's own numbers, `5T` for five trillion; Max and Min are greyed, there being no yield axis.
+Under its tab Top and Bottom are the right axis's own numbers, `5T` for five trillion (the share's, `500`, where Market value is unticked; a loss, `-2`, where earnings stand there alone). Limits that hold none of what is there are passed over, and the message log says so; Max and Min are greyed, there being no yield axis.
 
 ## Also treat as currency
 
@@ -66,4 +86,4 @@ With [Base = total](?help=compare) each line is the company's share of the total
 
 ## On the command line
 
-`--companies:LIST`, at least `--compan`, names companies by their shares' symbols or their names: `--companies:nvda,apple,spacex`. The symbols are nvda, aapl, goog, msft, amzn, tsm, meta, avgo, tsla, mu, lly, brk, amd, jpm, wmt, asml, spcx and ant. `--nations:ca,us --companies:nvda` draws Canada's and the United States' charts and Nvidia's in both currencies; `--companies:nvda` alone, that chart alone. `--nvda:top:10t` and `--nvda:bottom:100b` set its axis. `--treat-companies`, at least `--treat-c`, is the box Also treat as currency, and `--master:NVDA` draws every chart's amounts in Nvidias. `--fx:real` adjusts for inflation. `--compare:companies` compares the companies, `--compare:rcompanies` the same adjusted for inflation.
+`--companies:LIST`, at least `--compan`, names companies by their shares' symbols or their names: `--companies:nvda,apple,spacex`. The symbols are nvda, aapl, goog, msft, amzn, tsm, meta, avgo, tsla, mu, lly, brk, amd, jpm, wmt, asml, spcx and ant. `--nations:ca,us --companies:nvda` draws Canada's and the United States' charts and Nvidia's in both currencies; `--companies:nvda` alone, that chart alone. `--nvda:top:10t` and `--nvda:bottom:100b` set its axis. `--treat-companies`, at least `--treat-c`, is the box Also treat as currency, and `--master:NVDA` draws every chart's amounts in Nvidias. `--fx:real` adjusts for inflation. `--share-price`, `--earnings` and `--revenue`, at least `--shar`, `--earn` and `--reve`, add the curves of one share to every company's chart, and `--no-market-value`, at least `--no-mark`, takes the market value off. `--compare:companies` compares the companies, `--compare:rcompanies` the same adjusted for inflation.

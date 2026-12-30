@@ -94,6 +94,15 @@ def says_projected(formatter) -> bool:
         return False
 
 
+# How far from the day a year before the same quarter of a company's may have ended: a week for a year of 53 weeks, a day or two for the calendar's.
+SAME_QUARTER_DAYS = 10
+
+
+def first_with_a_year_before(dates: pd.DatetimeIndex) -> pd.Timestamp | None:
+    """The first of ``dates``, each a quarter's end, that has one a year before it, to ``SAME_QUARTER_DAYS``: where a company's changes begin (14.1); None for none."""
+    return next((day for day in dates if (abs((dates - (day - pd.DateOffset(years=1))).days) <= SAME_QUARTER_DAYS).any()), None)
+
+
 def years_on(x: np.ndarray, years: int) -> np.ndarray:
     """Each date ``x`` (matplotlib day numbers) moved ``years`` years on (back where negative), to the same calendar day and time: 29 February to 28 February.
 
@@ -248,7 +257,9 @@ def to_ttm_change(lines: list[Line2D], bands: Iterable[Artist], change: Change, 
     balance, (now − then) ÷ |then|: tried, it read −140,000 % where Canada's
     current account had been near 0 a year before (2009, 2023). A curve known
     at its points alone (a company's value at the quarters' ends, 14.0) is
-    changed on those with one a year before, no value between two standing in.
+    changed on those with one a year before, no value between two standing in;
+    a company whose year has 52 weeks or 53 ends its quarters on another day
+    each year, so a point ``SAME_QUARTER_DAYS`` off is that quarter's (14.1).
     """
     start_x = -np.inf if start is None else day_number(start)
     uppers = [line for line in lines if is_upper(line)]
@@ -276,11 +287,17 @@ def to_ttm_change(lines: list[Line2D], bands: Iterable[Artist], change: Change, 
         x = np.union1d(xs, year_on[(year_on >= first) & (year_on <= last)])
         if first < start_x <= last:
             x = np.union1d(x, [start_x])  # the value in force at Start, where the piece runs across it
+        year_ago = years_on(x, -1)
         if figures_alone(line):
-            x = np.intersect1d(xs, year_on)
+            x = np.unique(xs)
+            year_ago = years_on(x, -1)
+            nearest = x[np.abs(x[None, :] - year_ago[:, None]).argmin(axis=1)]
+            known = np.abs(nearest - year_ago) <= SAME_QUARTER_DAYS
+            x, year_ago = x[known], nearest[known]
+        year_ago = year_ago[x >= start_x]
         x = x[x >= start_x]
         now = curve_at(x, value_at([line], x))
-        then = curve_at(years_on(x, -1))
+        then = curve_at(year_ago)
         with np.errstate(invalid="ignore", divide="ignore"):
             y = now - then if change.differs else np.where(then > 0, (now / then - 1.0) * 100.0, np.nan)
         if not np.isfinite(y).any():

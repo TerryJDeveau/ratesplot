@@ -41,6 +41,7 @@ from .axes import (
     ExtraAxis,
     apply_axes_formatting,
     colour_axis,
+    format_a_share,
     format_currency,
     format_fx,
     format_index,
@@ -62,8 +63,10 @@ from .changes import (
     MULTIPLES_AXIS_LABEL,
     PERCENT_AXIS_LABEL,
     POINTS_AXIS_LABEL,
+    SAME_QUARTER_DAYS,
     Change,
     change_label,
+    first_with_a_year_before,
     in_its_unit,
     in_place_of,
     read_as_multiples,
@@ -177,9 +180,14 @@ from .config import (
     COMPANY_LABEL,
     COMPANY_METADATA,
     COMPANY_NAMES,
+    COMPANY_PER_SHARE,
     COMPANY_REAL_AXIS_LABEL,
     COMPANY_REAL_AXIS_LABEL_EACH,
     COMPANY_REAL_LABEL,
+    COMPANY_SHARE_AXIS,
+    COMPANY_SHARE_CURVES,
+    COMPANY_SHARE_LABEL,
+    COMPANY_SHARE_REAL_AXIS,
     COMPANY_STYLE,
     COMPANY_TITLE,
     CURRENCY_SYMBOLS,
@@ -1164,6 +1172,8 @@ def draw_country(
     window, config = config, from_a_year_before(config)
     if config.ttm:
         print(f"  TTM % change: each curve's change over the twelve months to each date, read from {config.start:%Y-%m-%d}, a year before Start.")
+        if nation_by_key(metadata.key).company:  # whose quarter of a year before may have ended some days sooner (14.1)
+            config = replace(config, start=config.start - pd.Timedelta(days=SAME_QUARTER_DAYS))
     yield_lines = draw_yield_lines(ax_yield, yields, config)
     # Policy and mortgage rates and spreads (ratesplot.rates): on the yield
     # axis, listed with the yields. A spread's change below 0 is no inversion, so none is shaded.
@@ -1252,7 +1262,8 @@ def draw_country(
                 continue
             ax_extra = right_changes.axes_of(_ChangeAxes.PERCENT)  # its changes in per cent, as the amounts' are
         else:
-            ax_extra = shared.axes if shared is not None else ax_macro if right_free else ax_yield.twinx()
+            # On a linear axis (a company's earnings, 14.1) the left one, which nothing else has on such a chart, once the right one is taken.
+            ax_extra = shared.axes if shared is not None else ax_macro if right_free else ax_yield if extra.linear else ax_yield.twinx()
         extra_line = add_macro_line(
             ax_extra,
             extra_in_range,
@@ -1274,12 +1285,14 @@ def draw_country(
             if extra.figures_alone:
                 mark_figures_alone(extra_line)
             limits = (config.macro_bottom, config.macro_top) if priced and ax_extra is ax_macro else (None, None)  # its own Bottom and Top (54.14)
-            axis = shared if shared is not None else ExtraAxis(ax_extra, extra.axis_label, extra.tick_format, limits=limits)
+            axis = shared if shared is not None else ExtraAxis(ax_extra, extra.axis_label, extra.tick_format, limits=limits, linear=extra.linear)
             if extra.axis_group is not None:
                 group_axes[extra.axis_group] = axis
             drawn_extras.append(_DrawnExtra(extra, extra_line, axis, extra_from, extra_frame))
-        elif ax_extra is not ax_macro and shared is None:
+        elif ax_extra not in (ax_macro, ax_yield) and shared is None:
             ax_extra.remove()  # nothing of the curve in the window
+    if priced and nation_by_key(metadata.key).company and right_changes is None:
+        drawn_extras = _with_limits_that_hold(drawn_extras, ax_macro)
     # Each axis once, nearest the chart first.
     extra_axes = list({id(drawn.axis.axes): drawn.axis for drawn in drawn_extras}.values())
     # --ttm (batch 54.17): every curve made its change, cut at Start; what is left of each, on the axes of the changes'
@@ -1338,6 +1351,9 @@ def draw_country(
         len(yield_lines) + len(rate_lines) + len(macro_lines) + len(extra_lines),
         None if config.has_left_axis_series or any(line.axes is ax_yield for line in right_lines) else ax_yield,
     )
+    for drawn in drawn_extras:
+        if drawn.curve.linear and changed is None and drawn.line.axes is ax_yield:
+            colour_axis(ax_yield, drawn.line.get_color(), left=True)  # its own there, as a right axis of one series is its (14.1)
     warn_macro_limits_coverage(macro_in_range, macro_columns_drawn, config)
     # --reg: each right-axis curve fitted by straight pieces on its log axis,
     # drawn now that the axis limits (which set the tolerance) are known; their
@@ -1349,6 +1365,9 @@ def draw_country(
         rate_labels = add_regression_segments(ax_macro, macro, zip(macro_lines, macro_columns_drawn), projected, config)
         for drawn in drawn_extras:
             if drawn.curve.estimated:
+                continue
+            if drawn.curve.linear:
+                print(f"  Note: no segments are fitted to {drawn.curve.label}, which can fall below zero and stands on a linear axis.")
                 continue
             # On its own axis, whose height gives its tolerance (batch 13.4); its figures alone, not its projection.
             extra_projected = {} if drawn.curve.projected_from is None else {drawn.curve.label: drawn.curve.projected_from}
@@ -1420,7 +1439,7 @@ def draw_country(
     if priced:
         currencies = [drawn.curve.currency for drawn in drawn_extras]
         if nation_by_key(metadata.key).company:
-            title = short_title = company_title(metadata.title_nation, list(dict.fromkeys(currencies)), next((drawn.curve.price_base for drawn in drawn_extras), None))
+            title = short_title = company_title(metadata.title_nation, [drawn.curve for drawn in drawn_extras], config)
         elif nation_by_key(metadata.key).shares_of:
             title = short_title = shares_title(metadata, currencies, any(drawn.curve.label.endswith(SHARES_REAL_LABEL.format(label="")) for drawn in drawn_extras))
         else:
@@ -1445,6 +1464,22 @@ def draw_country(
         short_title,
         (lambda: _place_outside(outer_axes, ax_macro, config)) if outer_axes else None,
     )
+
+
+def _with_limits_that_hold(drawn_extras: list[_DrawnExtra], right: Axes) -> list[_DrawnExtra]:
+    """A company's curves with its Top and Bottom passed over, and said, where they hold none of what its ``right`` axis shows (14.1): that is its market value, or with that unticked a share's price, and limits typed for the one would blank the other. On a log axis one not above zero is none."""
+    there = [drawn for drawn in drawn_extras if drawn.axis.axes is right]
+    if not there or there[0].axis.limits == (None, None):
+        return drawn_extras
+    given = there[0].axis.limits
+    limits = given if there[0].axis.linear else tuple(None if limit is not None and limit <= 0 else limit for limit in given)
+    bottom, top = (-np.inf if limits[0] is None else limits[0]), (np.inf if limits[1] is None else limits[1])
+    values = np.concatenate([np.asarray(drawn.line.get_ydata(), dtype=float) for drawn in there])
+    if not ((values >= bottom) & (values <= top)).any():
+        limits = (None, None)
+    if limits != given:
+        print(f"  Note: Top or Bottom is passed over: the right axis shows {there[0].axis.label}, and nothing of it is within them.")
+    return [drawn._replace(axis=drawn.axis._replace(limits=limits)) if drawn.axis.axes is right else drawn for drawn in drawn_extras]
 
 
 def _has_values(data: pd.DataFrame, column: str) -> bool:
@@ -1922,6 +1957,8 @@ class ExtraCurve:
     join: pd.Series | None = None
     # A company's value or a rate in one (14.0): known at its own dates, the quarters' ends, alone (``export.mark_figures_alone``).
     figures_alone: bool = False
+    # What can fall below zero (a company's earnings, 14.1): its axis is linear, the left one where another curve has the right one.
+    linear: bool = False
 
 
 class _DrawnExtra(NamedTuple):
@@ -2053,11 +2090,23 @@ def shares_title(metadata: CountryMetadata, currencies: Sequence[str], adjusted:
     return f"{'Inflation Adjusted ' if adjusted else ''}{name} in {_listed([ASSET_SHORT_NAMES.get(currency, currency) for currency in currencies])}"
 
 
-def company_title(name: str, currencies: Sequence[str], price_base: pd.Timestamp | None = None) -> str:
-    """A company's chart's title (14.0): "Nvidia Market Value in CAD & USD"; adjusted for inflation "Inflation Adjusted Nvidia Market Value in CAD & USD at 2026-11 Prices"."""
-    if not currencies:
-        return f"{name}: no market value in the window"
-    title = f"{name} {COMPANY_TITLE} in {_listed([ASSET_SHORT_NAMES.get(currency, currency) for currency in currencies])}"
+def company_title(name: str, curves: Sequence[ExtraCurve], config: PlotConfig) -> str:
+    """A company's chart's title (14.0), of the ``curves`` drawn: "Nvidia Market Value in CAD & USD", "Nvidia Share Price, Earnings & Revenue per Share in USD" (14.1); adjusted for inflation "Inflation Adjusted Nvidia Market Value in CAD & USD at 2026-11 Prices"."""
+    if not curves:
+        chosen = [COMPANY_TITLE.lower()] * config.company_value + ["figure of a share"] * any(getattr(config, each.field) for each in COMPANY_SHARE_CURVES)
+        return f"{name}: no {' or '.join(chosen)} in the window" if chosen else f"{name}: no curve chosen"
+    shares = {each.title: each.kind for each in COMPANY_SHARE_CURVES}
+    said: dict[tuple[str, ...], list[str]] = {}  # what is drawn, by the currencies it is in
+    for titles in ((COMPANY_TITLE,), tuple(shares)):
+        drawn = [curve for curve in curves if curve.title in titles]
+        if drawn:
+            named = [title for title in titles if any(curve.title == title for curve in drawn)]
+            *first, last = named
+            if first and last.endswith(COMPANY_PER_SHARE) and first[-1].endswith(COMPANY_PER_SHARE):  # "Earnings & Revenue per Share"
+                first[-1] = first[-1].removesuffix(COMPANY_PER_SHARE)
+            said.setdefault(tuple(dict.fromkeys(curve.currency for curve in drawn)), []).extend([*first, last])
+    title = f"{name} {', '.join(f'{_listed(named)} in {_listed([ASSET_SHORT_NAMES.get(currency, currency) for currency in currencies])}' for currencies, named in said.items())}"
+    price_base = next((curve.price_base for curve in curves if curve.price_base is not None), None)
     return title if price_base is None else FX_REAL_TITLE.format(title=title, month=f"{price_base:%Y-%m}")
 
 
@@ -2470,16 +2519,108 @@ def company_curves(wanted: Sequence[tuple[Nation, str]], config: PlotConfig, *, 
     return curves
 
 
+def company_share_curves(company: Nation, currency: str, config: PlotConfig, *, adjusted: bool, listed_alone: bool = False, value_drawn: bool = True) -> list[ExtraCurve]:
+    """The curves chosen of a share of ``company`` in ``currency`` (14.1, ``COMPANY_SHARE_CURVES``): its price at each quarter's end, before the listing dashed, what some were sold or valued at; its revenue and its earnings over the twelve months to the end of each of the company's own quarters.
+
+    Every figure in the shares of today (``companies.per_share``) and turned into the currency at its own day's rate, so that
+    price over earnings is the same in each. In one currency, where the market value has a line for each ticked: three curves for each
+    would be more than a chart can show. Drawn as the market value is (``company_curves``), whose log lines name what the estimates
+    rest on where it is drawn (``value_drawn``). None in another company, a share being billionths of it.
+    """
+    chosen = [each for each in COMPANY_SHARE_CURVES if getattr(config, each.field)]
+    if not chosen:
+        return []
+    if currency in COMPANY_NAMES:
+        print(f"  Note: a share of {company.name} is billionths of {COMPANY_NAMES[currency]}: its price, earnings and revenue are not drawn in it.")
+        return []
+
+    def in_currency(values: pd.Series, own: str) -> pd.Series:
+        if values.empty or own == currency:
+            return values
+        rate = units_per_unit(currency, own, until=config.end)
+        return (values * rate.reindex(rate.index.union(values.index)).ffill().reindex(values.index)).dropna()
+
+    values: dict[tuple[str, bool], tuple[str, pd.Series]] = {}
+    for each in chosen:
+        try:
+            figures = in_currency(companies.per_share(company.currency, each.measure, config.end), companies.REPORTED_IN.get((company.currency, each.measure), "USD"))
+        except ValueError as failure:  # its file gone: the others are drawn
+            print(f"  Warning: {failure}; not drawn.")
+            continue
+        if figures.empty:
+            print(f"  Note: {company.name} has no {each.words} by the End.")
+        else:
+            values[each.measure, False] = currency, figures
+        before = pd.Series(dtype=float) if listed_alone or each.measure != companies.PRICE else in_currency(companies.estimated_price(company.currency, config.end), "USD")
+        if not before.empty:
+            values[each.measure, True] = currency, before
+    month, real = None, frozenset()
+    if adjusted and values:
+        done = at_newest_prices(values, config.end, "figures of a share")
+        values, real, month = {key: (currency, series) for key, series in done.values.items() if not series.empty}, done.adjusted, done.month
+    unit, said = unit_words(currency), {"month": f"{month:%Y-%m}"} if real else {}
+    inside = {key for key, (_currency, series) in values.items() if not series.loc[config.start:config.end].empty}
+    curves, begins = [], {}
+    for each in chosen:
+        beside = [other.axis for other in chosen if other.linear == each.linear and {(other.measure, False), (other.measure, True)} & inside] or [each.axis]
+        axis_label = (COMPANY_SHARE_REAL_AXIS if real else COMPANY_SHARE_AXIS).format(names=_listed(beside), unit=currency_words(currency), **said) + ("" if each.linear else " (Log Scale)")
+        for estimated in (False, True):
+            if (each.measure, estimated) not in values:
+                continue
+            series = values[each.measure, estimated][1]
+            label = COMPANY_SHARE_LABEL.format(name=company.name, words=each.words, unit=unit)
+            label = COMPANY_REAL_LABEL.format(label=label, **said) if real else label
+            join = None
+            if estimated:
+                label = COMPANY_BEFORE_LABEL.format(label=label)
+                if (each.measure, False) in values and companies.runs_to_listing(company.currency):
+                    join = pd.concat([series.iloc[-1:], values[each.measure, False][1].iloc[:1]])
+            elif (each.measure, True) not in values:
+                begins[label] = series.index[0]
+            style = (COMPANY_BEFORE_STYLE | {"marker": "o", "markersize": 3.0} if estimated else COMPANY_STYLE) | {"color": each.colour}
+            if not config.daily and not estimated:
+                style |= SERIES_KINDS[each.kind].drawstyle
+            curves.append(ExtraCurve(
+                series,
+                label=label,
+                title=each.title,
+                axis_label=axis_label,
+                style=style,
+                value_format=partial(format_a_share, prefix=CURRENCY_SYMBOLS[currency]),
+                tick_format=format_index_tick,
+                export_axis=f"{FX_AXIS_PREFIX}{unit} a share" + (f", {month:%Y-%m} prices" if real else ""),
+                kind=each.kind,
+                axis_group=each.kind if each.linear else "company_share",
+                currency=currency,
+                price_base=month if real else None,
+                estimated=estimated,
+                join=join,
+                figures_alone=True,
+                linear=each.linear,
+            ))
+    warn_series_coverage(config.start, begins)
+    if any(curve.kind == "company_price" and not curve.estimated for curve in curves):
+        print(f"  {company.name}'s share price: at each quarter's end, from money managers' reports to the U.S. Securities and Exchange Commission, in the shares of today.")
+    ends = [curve.values.index[-1] for curve in curves if curve.kind != "company_price"]
+    if ends:
+        print(f"  {company.name}'s results over twelve months, a share: from its own reports, as first filed, over its average diluted shares, in the shares of today; to {max(ends):%Y-%m-%d}.")
+    if not value_drawn and any(curve.estimated for curve in curves) and (rests_on := companies.estimates_said(company.currency, config.start, config.end)):
+        print(f"  {company.name}'s share price before its listing is what some shares were sold or valued at: {rests_on}.")
+    return curves
+
+
 def prepare_company(config: PlotConfig, *, key: str) -> tuple[pd.DataFrame, pd.DataFrame, list[RateCurve]]:
-    """A company's chart's inputs (14.0): its market value in U.S. dollars and in each other currency ticked, or in the master's alone, and nothing else."""
+    """A company's chart's inputs: its market value in U.S. dollars and in each other currency ticked, or in the master's alone (14.0), unless it is unticked, and the curves chosen of one share in the first of them (14.1), and nothing else."""
     _require_start(config)
     company = nation_by_key(key)
     print(f"--- {company.name}")
     _code, currencies = config.fx_reference(key)
     with chart_ending(config.end):
-        curves = company_curves([(company, currency) for currency in currencies], config, adjusted=config.fx_adjusted, by_company=False, listed_alone=config.ttm)
+        choices = {"adjusted": config.fx_adjusted, "listed_alone": config.ttm}
+        curves = [curve for _company, curve in company_curves([(company, currency) for currency in currencies], config, by_company=False, **choices)] if config.company_value else []
+        curves += company_share_curves(company, currencies[0], config, value_drawn=config.company_value, **choices)
     macro = pd.DataFrame({DATE_COLUMN: pd.DatetimeIndex([])})
-    macro.attrs[EXTRA_CURVES_ATTR] = tuple(curve for _company, curve in curves)
+    macro.attrs[EXTRA_CURVES_ATTR] = tuple(curves)
     return pd.DataFrame(), macro, []
 
 
@@ -3524,6 +3665,10 @@ def resolve_start(config: PlotConfig, *, front: str | None = None) -> PlotConfig
             own = trial.for_nation(country.key)
             for label, first in curve_first_dates(yields, macro, rates, own, country.metadata).items():
                 firsts[(country.metadata.country_name, label)] = first
+            for extra in macro.attrs.get(EXTRA_CURVES_ATTR, ()) if config.ttm and nation_by_key(country.key).company else ():
+                # Its first change, on a date of its own a year after its first quarter to some days (14.1); a year is added below.
+                if (country.metadata.country_name, extra.label) in firsts and (changed := first_with_a_year_before(extra.values.index)) is not None:
+                    firsts[(country.metadata.country_name, extra.label)] = changed - pd.DateOffset(years=1)
     if config.ttm:  # a curve's change over twelve months begins a year after the curve (batch 54.17)
         firsts = {curve: first + pd.DateOffset(years=1) for curve, first in firsts.items()}
     for which in unprepared:

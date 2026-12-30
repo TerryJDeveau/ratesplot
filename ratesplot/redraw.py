@@ -42,7 +42,7 @@ import pandas as pd
 
 from . import http
 from .compare import CHARTS, CompareChart, drawn_from, private_compared
-from .config import COMPARE_KEY, DOWNLOAD_MAX_AGE_SECONDS, FAILURE_HELD_SECONDS, PlotConfig
+from .config import COMPARE_KEY, DOWNLOAD_MAX_AGE_SECONDS, FAILURE_HELD_SECONDS, PlotConfig, nation_by_key
 from .frontend import TAB_TITLES
 from .plotting import Country, download_others, end_to_resolve, listed_ahead
 from .wait import Figures, Wait
@@ -69,6 +69,10 @@ _NATIONS_TICKED: dict[str, object] = {
 _AS_CURRENCIES: dict[str, object] = {name: PlotConfig.__dataclass_fields__[name].default for name in ("commodities_as_currencies", "companies_as_currencies")}
 
 
+# What a company's chart draws (14.1): no other chart's concern.
+_COMPANY_CURVES: dict[str, object] = {name: PlotConfig.__dataclass_fields__[name].default for name in ("company_value", "company_price", "company_earnings", "company_revenue")}
+
+
 def basis(config: PlotConfig, key: str) -> tuple:
     """All that chart ``key`` of ``config``, its dates found, is drawn from: two drawings with an equal one draw the same chart from the same data.
 
@@ -81,11 +85,11 @@ def basis(config: PlotConfig, key: str) -> tuple:
     """
     if key == COMPARE_KEY:
         private = tuple(index.key for index in private_compared(config))
-        return *drawn_from(replace(config, settings=config.drawn_settings, private_indexes=private, **_DRAW_NOTHING, **({} if config.compares_rates else _AS_CURRENCIES))), private
+        return *drawn_from(replace(config, settings=config.drawn_settings, private_indexes=private, **_DRAW_NOTHING, **_COMPANY_CURVES, **({} if config.compares_rates else _AS_CURRENCIES))), private
     own = config.for_nation(key)
     currencies = own.master_for(key), own.fx_reference(key) if own.fx else None
     return replace(own, nation_settings=(), master_currency=None, settings=own.drawn_settings, private_indexes=(), **_DRAW_NOTHING, **_COMPARISON_ALONE, **_NATIONS_TICKED,
-                   **_AS_CURRENCIES), *currencies
+                   **_AS_CURRENCIES, **({} if nation_by_key(key).company else _COMPANY_CURVES)), *currencies
 
 
 @dataclass(frozen=True)

@@ -92,11 +92,11 @@ def adjusted_for_inflation(rates: Mapping[str, pd.Series], reference: str, end: 
     return RealRates(values, frozenset(adjusted), month)
 
 
-def at_newest_prices(amounts: Mapping[Hashable, tuple[str, pd.Series]], end: pd.Timestamp) -> RealRates:
+def at_newest_prices(amounts: Mapping[Hashable, tuple[str, pd.Series]], end: pd.Timestamp, what: str = "market values") -> RealRates:
     """Return amounts by date, each with its currency (a company's market value, 14.0), at the consumer prices of the last month published by ``end``, each by its own currency's, on its own dates alone; from the first date the prices are known.
 
     One in gold, or in another company, has no consumer prices and stays as it is; one whose prices cannot be read is
-    left out, with a warning, as an exchange rate is.
+    left out, with a warning, as an exchange rate is. ``what`` they are, for the log.
     """
     indexes = _price_indexes(list(dict.fromkeys(currency for currency, _values in amounts.values() if currency not in ASSET_CODES)), end)
     values, adjusted = {}, []
@@ -104,7 +104,7 @@ def at_newest_prices(amounts: Mapping[Hashable, tuple[str, pd.Series]], end: pd.
         if currency in ASSET_CODES:
             values[key] = each
         elif currency not in indexes:
-            print(f"  Warning: no consumer prices for {currency}: the market values in {currency} cannot be adjusted for inflation; not drawn.")
+            print(f"  Warning: no consumer prices for {currency}: the {what} in {currency} cannot be adjusted for inflation; not drawn.")
         else:
             on = index_on(pd.Series(each.index), indexes[currency], filled=True).to_numpy(dtype=float)
             values[key] = (each * float(indexes[currency].iloc[-1]) / on).dropna()
@@ -113,7 +113,7 @@ def at_newest_prices(amounts: Mapping[Hashable, tuple[str, pd.Series]], end: pd.
     month = max(used.values(), default=None)
     earlier = [f"{currency} to {last:%Y-%m}" for currency, last in used.items() if last < month]
     if month is not None:
-        print(f"  Market values adjusted for inflation, at {month:%Y-%m} prices" + (f"; the last published for {', '.join(earlier)}" if earlier else "") + ".")
+        print(f"  {what[0].upper()}{what[1:]} adjusted for inflation, at {month:%Y-%m} prices" + (f"; the last published for {', '.join(earlier)}" if earlier else "") + ".")
     return RealRates(values, frozenset(adjusted), month)
 
 

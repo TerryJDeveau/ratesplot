@@ -64,7 +64,7 @@ from .axes import MULTIPLE_SCALE, NOTHING_LEFT, as_plain
 from .br_data import BANKS_GDP_TO
 from .ce_data import AKK_FROM, BNR_YIELDS_FROM, OVERNIGHT_FROM, polonia_named
 from .commodities import MONTHLY_CODES, months_drawn
-from .config import AKK_NAMED, ASSET_CODES, COMPANY_NAMES, BANXICO_NAMED, BNR_NAMED, BNR_YIELDS_NAMED, BR, BR_BANK_NAMED, BR_BANK_NAMED_ALONE, BR_TREASURY_NAMED, CH, CN, CNB_NAMED, CN_LENDING_RATES, COMPARE_KEY, CZ, HU, IN, IS, LISTED_BY_LISTING, LISTED_LABEL, MASTER_SYMBOLS, METAL_CODES, MNB_NAMED, MX, NBP_NAMED, PAYMENTS_BALANCE_LABELS, PAYMENTS_LABELS, PESO_RATE_ON_FRED_FROM, PL, RIKSBANK_NAMED, RO, SE, SNB_NAMED, STATICE_NAMED, TRUE_NATIONS, US, ZA, ZA_TREASURY_NAMED, PlotConfig, compare_kind, nation_by_key, unit_words, with_compared_units
+from .config import AKK_NAMED, ASSET_CODES, COMPANY_NAMES, COMPANY_SHARE_CURVES, BANXICO_NAMED, BNR_NAMED, BNR_YIELDS_NAMED, BR, BR_BANK_NAMED, BR_BANK_NAMED_ALONE, BR_TREASURY_NAMED, CH, CN, CNB_NAMED, CN_LENDING_RATES, COMPARE_KEY, CZ, HU, IN, IS, LISTED_BY_LISTING, LISTED_LABEL, MASTER_SYMBOLS, METAL_CODES, MNB_NAMED, MX, NBP_NAMED, PAYMENTS_BALANCE_LABELS, PAYMENTS_LABELS, PESO_RATE_ON_FRED_FROM, PL, RIKSBANK_NAMED, RO, SE, SNB_NAMED, STATICE_NAMED, TRUE_NATIONS, US, ZA, ZA_TREASURY_NAMED, PlotConfig, compare_kind, nation_by_key, unit_words, with_compared_units
 from . import private_data
 from .config import PRIVATE_INDEXES
 from .metals import IMF_MONTHS
@@ -506,8 +506,11 @@ _PESO_SHARES = re.compile(r"^Mexican shares in (?!MXN\b)|^(?!Mexican ).*\bshares
 _REAL_SHARES = re.compile(r"(?:\bshares|" + "|".join(re.escape(index.name) for index in PRIVATE_INDEXES) + r") in \S.*, inf\. adj\.")
 _REAL_PESO_SHARES = re.compile(r"\bshares in MXN, inf\. adj\.")
 # A company's market value adjusted for inflation (14.0), "Nvidia market value in CAD at 2026-11 prices"; and one in pesos.
-_REAL_COMPANY = re.compile(r" market value in \S.* at \d{4}-\d{2} prices")
-_REAL_PESO_COMPANY = re.compile(r" market value in MXN at \d{4}-\d{2} prices")
+# A company's market value, and what is drawn of its share (14.1): "Nvidia share price in USD", "Nvidia TTM earnings per share in USD".
+_OF_A_COMPANY = rf" (?:market value|{'|'.join(re.escape(each.words) for each in COMPANY_SHARE_CURVES)})"
+_REAL_COMPANY = re.compile(rf"{_OF_A_COMPANY} in \S.* at \d{{4}}-\d{{2}} prices")
+_REAL_PESO_COMPANY = re.compile(rf"{_OF_A_COMPANY} in MXN at \d{{4}}-\d{{2}} prices")
+_SHARE_CURVES = {each.measure: re.compile(rf" {re.escape(each.words)} in \S") for each in COMPANY_SHARE_CURVES}
 OECD_SHARES_NAMED = "the OECD (Financial market, share prices)"
 # A figure that a company's market value is in (14.0): the value itself, "Nvidia market value in CAD"; a rate or a value in a company, "CAD per Nvidia",
 # "Nvidia per USD", "Apple market value in Nvidia", "Canadian shares in Nvidia"; amounts in one as the master are told by their currency.
@@ -569,7 +572,7 @@ def _acknowledged(curves: Iterable[tuple[str, str]], config: PlotConfig, nation_
     found += [("", words) for words in _listed_named((name for name, _axis in curves), config, nation_key)]
     if any(_SHARE_PRICES.search(name) for name, _axis in curves):
         found.append(("", OECD_SHARES_NAMED))
-    if _holds_a_company(curves, amounts_in):
+    if _holds_a_company(curves, amounts_in) or any(_of_its_share(curves).values()):
         found.append(("", SEC_NAMED))
     if private := tuple(index for index in PRIVATE_INDEXES if any(name.startswith(f"{index.name} in ") for name, _axis in curves)):
         found.append(("", private_data.notice(private)))  # batch 57.1: whose they are, and that they are for the user alone
@@ -582,6 +585,12 @@ def _acknowledged(curves: Iterable[tuple[str, str]], config: PlotConfig, nation_
 def _holds_a_company(curves: Iterable[tuple[str, str]], amounts_in: str | None) -> bool:
     """Whether a curve is a company's market value or is priced in one (14.0), ``amounts_in`` the currency the chart's amounts are in."""
     return amounts_in in COMPANY_NAMES or any(_COMPANY_FIGURES.search(name) for name, _axis in curves)
+
+
+def _of_its_share(curves: Iterable[tuple[str, str]]) -> dict[str, bool]:
+    """Which of the curves of a company's share (14.1, ``COMPANY_SHARE_CURVES``) are among ``curves``, by what each measures."""
+    names = [name for name, _axis in curves]
+    return {measure: any(its.search(name) for name in names) for measure, its in _SHARE_CURVES.items()}
 
 
 def _said_worked_out(curves: Iterable[tuple[str, str]], config: PlotConfig, nation_key: str, amounts_in: str | None = None) -> str:
@@ -598,8 +607,15 @@ def _said_worked_out(curves: Iterable[tuple[str, str]], config: PlotConfig, nati
         said.append("the share prices adjusted for inflation worked out from the indexes published and consumer prices")
     if _holds_a_company(curves, amounts_in):
         said.append("a company's market value worked out: a share's price at the quarter's end, from money managers' reports, times the shares outstanding, from its own")
+    of_its_share = _of_its_share(curves)
+    if of_its_share["price"]:
+        said.append("a share's price at the quarter's end from money managers' reports, in the shares of today")
+    if of_its_share["earnings"]:
+        said.append("earnings per share over twelve months added up from the company's reports, as first filed, in the shares of today")
+    if of_its_share["revenue"]:
+        said.append("revenue per share worked out: twelve months' revenue in the company's reports, as first filed, over the average diluted shares, in the shares of today")
     if any(_REAL_COMPANY.search(name) for name, _axis in curves):
-        said.append("the market values adjusted for inflation with the consumer prices of the currency each is in")
+        said.append("a company's figures adjusted for inflation with the consumer prices of the currency each is in")
     if any(_ESTIMATED.search(name) for name, _axis in curves):
         said.append("before its listing an estimate, from what some of its shares were sold or valued at")
     return "; ".join(said)

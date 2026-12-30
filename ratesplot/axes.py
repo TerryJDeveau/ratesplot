@@ -179,6 +179,15 @@ def format_population(value: float) -> str:
     return format_currency(value, prefix="")
 
 
+def format_a_share(value: float, prefix: str = "$") -> str:
+    """Format what a share costs, earns or takes in (14.1): to the cent from 1 up, ``$186.43``, ``$1,120.71``, below it to three significant figures, ``$0.0441``; a loss with a hyphen first, ``-$1.10``."""
+    if prefix in SYMBOLS_AFTER:
+        return f"{format_a_share(value, '')} {prefix}"
+    if value < 0:
+        return "-" + format_a_share(-value, prefix)
+    return f"{prefix}{value:,.2f}" if value >= 0.995 else format_currency(value, prefix)
+
+
 def format_fx(value: float) -> str:
     """Format an exchange rate to five significant figures, as FRED gives the Federal Reserve's: ``1.3612``, ``0.73465``, ``157.23`` (batch 14.2)."""
     if not math.isfinite(value) or value <= 0:

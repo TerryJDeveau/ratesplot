@@ -1819,6 +1819,11 @@ SERIES_KINDS = {
     # A company's market value (14.0): at a quarter's end, a price at a moment. Joined by straight lines with Daily values, held in
     # steps without, as debt is; no figure is filled in between two, so the read-out and an exported file hold the quarters' alone.
     "companies": SeriesKind(MARKET, held=True),
+    # Of a share of it (14.1): its price then, and what it earned and took in over the twelve months to the end of each of the company's
+    # own quarters, drawn as its value is: a company's results have no pace to be filled in or carried on by.
+    "company_price": SeriesKind(MARKET, held=True),
+    "company_earnings": SeriesKind(MARKET, "12 months"),
+    "company_revenue": SeriesKind(MARKET, "12 months"),
 }
 
 
@@ -2002,6 +2007,34 @@ COMPANY_AXIS_LABEL_EACH = "Market Value in Each Currency (Log Scale)"
 COMPANY_AXIS_IN = {"companies_goods": ("Market Value in {unit} (Log Scale)", "Market Value in Each Commodity (Log Scale)"), "companies_firms": ("Market Value in {unit} (Log Scale)", "Market Value in Each Company (Log Scale)")}
 COMPANY_REAL_AXIS_LABEL = "Inf. Adj. Market Value in {unit} at {month} Prices (Log Scale)"
 COMPANY_REAL_AXIS_LABEL_EACH = "Inf. Adj. Market Value in Each Currency at {month} Prices (Log Scale)"
+
+
+class CompanyShareCurve(NamedTuple):
+    """One of the curves of a company's share (14.1), beside its market value on its own chart."""
+
+    measure: str  # as ``companies.per_share`` names it
+    field: str  # the PlotConfig field that draws it
+    kind: str  # its key of ``SERIES_KINDS``
+    words: str  # in its legend's name: "Nvidia share price in USD"
+    title: str  # in the chart's title, with others "Earnings & Revenue per Share"
+    axis: str  # in its axis's label
+    colour: str
+    linear: bool = False  # on a linear axis of its own, the left one beside another curve
+
+
+# Terry, 2026-12-26: "for drawing just curves, ‘Share price’, ‘Earnings per share’, and ‘Revenue per share’ may be selectable as well."
+# The price and the revenue are on one log axis, a gap between them the price paid for a dollar of revenue; the earnings on a linear one,
+# which can show a loss. The three colours are 15 or more (CIEDE2000) from every company's and from the main currencies', and dark enough for an axis's labels.
+COMPANY_SHARE_CURVES = (
+    CompanyShareCurve("price", "company_price", "company_price", "share price", "Share Price", "Share Price", "#001818"),
+    CompanyShareCurve("revenue", "company_revenue", "company_revenue", "TTM revenue per share", "Revenue per Share", "TTM Revenue per Share", "#00a878"),
+    # Last, so that the left axis is its where another curve has the right one.
+    CompanyShareCurve("earnings", "company_earnings", "company_earnings", "TTM earnings per share", "Earnings per Share", "TTM Earnings per Share", "#d87890", linear=True),
+)
+COMPANY_PER_SHARE = " per Share"  # said once in a title that names two of them: "Revenue & Earnings per Share"
+COMPANY_SHARE_LABEL = "{name} {words} in {unit}"  # "Nvidia TTM earnings per share in USD"
+COMPANY_SHARE_AXIS = "{names} in {unit}"  # "Share Price & TTM Revenue per Share in USD (Log Scale)"
+COMPANY_SHARE_REAL_AXIS = "Inf. Adj. {names} in {unit} at {month} Prices"
 # --mortgages (ratesplot.rates): the terms, as written on the command line ->
 # the countries that have them and the yield term whose colour they take (None:
 # no yield of that term, so a colour of their own, MORTGAGE_OWN_COLORS). In
@@ -2367,8 +2400,8 @@ class Nation:
 
     @property
     def drawn_alone(self) -> str:
-        """What the chart of one ``priced`` draws alone, for a sentence: "price", or a company's "market value" (14.0)."""
-        return "market value" if self.company else "price"
+        """What the chart of one ``priced`` draws, for a sentence: "price alone, on the right axis", or a company's "market value and figures of a share, no yields" (14.1)."""
+        return "market value and figures of a share, no yields" if self.company else "price alone, on the right axis"
 
     @property
     def currency_symbol(self) -> str:
@@ -4739,6 +4772,13 @@ class PlotConfig:
     # --treat-companies-as-currency (14.0; Terry, 2026-12-26: "the individual companies should be usable as a currency if
     # ‘Also use as currency’ is ticked"): the same for the companies, each by its market value.
     companies_as_currencies: bool = False
+    # What a company's chart draws (14.1; Terry, 2026-12-26: "market value would be the default measure"): its value, and of one share
+    # its price, its earnings and its revenue over twelve months (``COMPANY_SHARE_CURVES``). The same for every company; the
+    # comparison and a company as a currency are its value whatever these say.
+    company_value: bool = True
+    company_price: bool = False
+    company_earnings: bool = False
+    company_revenue: bool = False
     # --debt:LETTERS / --interest:LETTERS: the levels of government to split
     # debt and interest into, as letters from COMPONENT_LETTERS in that order
     # ("" = the aggregate lines).
