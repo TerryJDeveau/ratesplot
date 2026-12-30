@@ -1301,8 +1301,6 @@ def draw_country(
         extra_axes = right_changes.drawn(amounts_drawn)
         axis_of = {id(axis.axes): axis for axis in extra_axes}  # a curve in per cent on the left axis, beside multiples, is on none of these
         drawn_extras = [drawn._replace(axis=axis_of.get(id(drawn.line.axes), drawn.axis)) for drawn in drawn_extras]
-    for drawn in drawn_extras:
-        show_alone(drawn.line)
         # The right side is all changes, each unit's axis one of ``extra_axes``; no amounts' log axis is made.
         axes_config = replace(config, include_debt=False, include_gdp=False, include_interest=False, include_listed=False, payments=False)
         if any(line.axes is ax_yield for line in macro_lines + [drawn.line for drawn in drawn_extras]):
@@ -1310,6 +1308,8 @@ def draw_country(
         mark_dates_only(ax_yield.figure)  # a zoom moves the dates alone: Min, Max, Top and Bottom are the curves' own
     outer_axes = [axis.axes for axis in extra_axes if axis.axes not in (ax_macro, ax_yield)]
     extra_lines = [drawn.line for drawn in drawn_extras]
+    for line in extra_lines:
+        show_alone(line)
 
     # A break in the inflation curve says why, in the message log (batch 40.3).
     price_index = next((drawn.curve for drawn in drawn_extras if drawn.curve.kind == "price_index"), None)
