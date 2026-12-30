@@ -24,7 +24,8 @@ from typing import NamedTuple
 import pandas as pd
 
 # A company's results are filed this many days after its quarter's end: TSMC's 12 to 21, ASML's 13 to 29.
-_FILED_FROM_DAYS, _FILED_BY_DAYS = 8, 45
+_FILED_FROM_DAYS = 8
+_FILED_BY_DAYS = 45
 # How many filings of those days are opened before the quarter is taken as not out yet.
 _FILINGS_TRIED = 4
 # A quarter's end on its statement is this near the calendar's.
