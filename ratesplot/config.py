@@ -1990,6 +1990,7 @@ SHARES_AXIS_LABEL_IN = "Share Prices in {unit} ({base} = 100, Log Scale)"
 # IPO as a dashed line"), and so named wherever it is written.
 COMPANY_STYLE = {"linewidth": 1.8}
 COMPANY_BEFORE_STYLE = {"linewidth": 1.8, "linestyle": (0, (4, 2.5))}
+COMPANY_ALONE_STYLE = {"marker": "o", "markersize": 5.0}  # a line with one figure to show (``plotting.show_alone``)
 COMPANY_TITLE = "Market Value"
 COMPANY_LABEL = "{name} market value in {unit}"  # "Nvidia market value in CAD"
 COMPANY_REAL_LABEL = "{label} at {month} prices"

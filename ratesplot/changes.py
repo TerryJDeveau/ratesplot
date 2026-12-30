@@ -20,7 +20,7 @@ from matplotlib.lines import Line2D
 
 from .axes import NOTHING_LEFT, format_multiple
 from .config import PROJECTION_LABEL_PREFIX, PlotConfig
-from .export import YIELD_AXIS, mark_series, series_of
+from .export import YIELD_AXIS, figures_alone, mark_series, series_of
 from .hover import remark as remark_reading
 from .hover import rounded
 
@@ -246,7 +246,9 @@ def to_ttm_change(lines: list[Line2D], bands: Iterable[Artist], change: Change, 
     unit (``Change.differs``), now less then, so that a deficit narrowing reads
     as a rise. Not batch 47's planned change against the size of the year-ago
     balance, (now − then) ÷ |then|: tried, it read −140,000 % where Canada's
-    current account had been near 0 a year before (2009, 2023).
+    current account had been near 0 a year before (2009, 2023). A curve known
+    at its points alone (a company's value at the quarters' ends, 14.0) is
+    changed on those with one a year before, no value between two standing in.
     """
     start_x = -np.inf if start is None else day_number(start)
     uppers = [line for line in lines if is_upper(line)]
@@ -274,6 +276,8 @@ def to_ttm_change(lines: list[Line2D], bands: Iterable[Artist], change: Change, 
         x = np.union1d(xs, year_on[(year_on >= first) & (year_on <= last)])
         if first < start_x <= last:
             x = np.union1d(x, [start_x])  # the value in force at Start, where the piece runs across it
+        if figures_alone(line):
+            x = np.intersect1d(xs, year_on)
         x = x[x >= start_x]
         now = curve_at(x, value_at([line], x))
         then = curve_at(years_on(x, -1))

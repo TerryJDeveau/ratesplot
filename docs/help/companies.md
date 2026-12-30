@@ -27,7 +27,7 @@ Each dot is all the company's shares, preferred ones counted as the common ones 
 - **Where the shares were not counted that day**, the nearest count published is used, with the sales since whose number is known. SpaceX's before the end of 2022 is itself an estimate: the count of that day less the shares sold in between, which are published, and less 45 million a year given to employees, the mean of the three years that are (47, 23 and 64 million). Its likely error is 1 % in 2021 and 6 % in 2015. Its counts from 2022 to 2025 are worked out from its prospectus, which counts xAI's shares in, to within 0.7 %.
 - **Alphabet's of 2003 and 2004 are Google's own**, set afterwards for its accounts; the last is above the price of its offering.
 
-The line meets the listed one at the offering: the price the shares were offered at, times the shares after it. The step there is real, not smoothed: SpaceX was offered at 34 % more than the last estimate, Anthropic at 30 %. Amazon's dashed line stops at its offering in 1997 and its listed one begins in 1999, since no quarter between them can be read.
+The line meets the listed one at the offering: the price the shares were offered at, times the shares after it. The step there is real, not smoothed: at its offering SpaceX was worth 34 % more than at the last estimate, two weeks before, and Anthropic 44 % more than at the last, seven weeks before. Amazon's dashed line stops at its offering in 1997 and its listed one begins in 1999, since no quarter between them can be read.
 
 ## What to know of each line
 
@@ -40,7 +40,7 @@ The line meets the listed one at the offering: the price the shares were offered
 
 ## The chart
 
-One line for the company in U.S. dollars, and one for each other currency of the nations ticked, "Nvidia market value in CAD", each figure at its own day's [exchange rate](?help=exchange-rates). With a [master currency](?help=master-currency) in effect it is drawn in that one alone. The axis is a log one. With Daily values the figures are joined by straight lines, without it each is held until the next, as a nation's debt is; the read-out and an exported file have the quarters' figures alone.
+One line for the company in U.S. dollars, and one for each other currency of the nations ticked, "Nvidia market value in CAD", each figure at its own day's [exchange rate](?help=exchange-rates). With a [master currency](?help=master-currency) in effect it is drawn in that one alone. The axis is a log one. With Daily values the figures are joined by straight lines, without it each is held until the next, as a nation's debt is; the read-out and an exported file have the quarters' figures alone. Where one figure is all there is to show, it is a dot.
 
 With Exchange rates and Inflation adjusted under it both ticked, each line is at the prices of the last month published, of its own currency. [TTM % change](?help=general-options), the [regression segments](?help=regression) and the [line labels](?help=end-labels) act on the listed line; the estimates take no part in the first two.
 
@@ -50,7 +50,7 @@ Under its tab Top and Bottom are the axis's own numbers, `5T` for five trillion;
 
 The last box of the block, unticked at first. Ticked, each company ticked also counts as a currency, one unit being the whole company: another company's chart, a commodity's and a share index's get a line in it, "Apple market value in Nvidia", and it stands among the exchange rates compared. On a company's chart and a commodity's that line has an axis of its own at the right, since a value in Nvidias is near 1 and one in dollars in the trillions. Without it, a company's tab still has the box that makes it the [master currency](?help=master-currency), which draws every chart's amounts in it: the public debt of the United States, all levels of government, came to 8.0 Nvidias at 2026-09-30.
 
-A company is priced at its listed figures alone, never at an estimate, so nothing is drawn in one before its listing. A rate between two companies, or between one and a currency, has a figure at each quarter's end; a nation's amounts are converted at the last figure before each date.
+A company is priced at its listed figures alone, never at an estimate, so nothing is drawn in one before its listing. A rate between two companies, or between one and a currency, has a figure at each quarter's end, between two companies only where both have one; an estimate from before a listing is set against the other company's last figure by then. A nation's amounts are converted at the last figure before each date.
 
 A company can't be the base nation of the Compare tab: the master currency does that work there.
 
@@ -58,7 +58,7 @@ A company can't be the base nation of the Compare tab: the master currency does 
 
 Under the heading Companies' market values, one measure at a time: **As traded** and **Inflation adjusted**. Each draws every company ticked in the block Companies, in its own colour, all in one currency: the base nation's, else the master's, else U.S. dollars. The dashed lines are drawn with them. The title names up to six companies, and more of them by their number.
 
-With [Base = total](?help=compare) each line is the company's share of the total of those ticked, on every date they all have a listed figure, so a company listed late shortens the chart. Under it, and under TTM % change, the estimates are left out, and so is a company with too few listed figures, with a note in the message log.
+With [Base = total](?help=compare) each line is the company's share of the total of those ticked, on every date they all have a listed figure, so a company listed late shortens the chart. A company that is the master is one of them still, a share being the same in any currency. Under it, and under TTM % change, the estimates are left out, and so is a company with too few listed figures, with a note in the message log.
 
 ## Where the figures come from
 

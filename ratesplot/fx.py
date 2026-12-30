@@ -715,7 +715,8 @@ def units_per_unit(
     the month before a day (``DAILY_FROM``), such a rate for each month before
     that day's, then each day's. A company (14.0) has one at each of its
     figures' dates alone, a quarter's end, the other's latest by then: no rate
-    between two, whose own days would seem to move it.
+    between two, whose own days would seem to move it; two companies, on the dates
+    both have a figure, never one's over the other's of the quarter before.
     """
     if own == other:
         raise ValueError(f"no exchange rate of {own!r} with itself")
@@ -729,7 +730,7 @@ def units_per_unit(
         return pd.Series(dtype=float)
     quarterly = [values.index for currency, values in ((own, per_own), (other, per_other)) if currency in COMPANY_CODES]
     if quarterly:
-        dates = quarterly[0] if len(quarterly) == 1 else quarterly[0].union(quarterly[1])
+        dates = quarterly[0] if len(quarterly) == 1 else quarterly[0].intersection(quarterly[1])
         values = [each.reindex(each.index.union(dates)).ffill().reindex(dates) for each in (per_own, per_other)]
         return (values[0] / values[1]).dropna().rename(None)
     monthly = [values.index for currency, values in ((own, per_own), (other, per_other)) if currency in MONTHLY_CODES]

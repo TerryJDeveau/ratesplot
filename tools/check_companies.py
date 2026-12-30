@@ -21,8 +21,11 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
+import matplotlib
+import matplotlib.dates as mdates
 import pandas as pd
 
+matplotlib.use("Agg")
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
@@ -32,6 +35,8 @@ from ratesplot.config import COMMODITY_CODES, COMPANIES, COMPANY_CODES, COMPANY_
 
 RESULTS: list[bool] = []
 DAY = pd.Timestamp
+# The End of every line drawn here, and of the files read: a quarter the daily job adds after it changes nothing below.
+PINNED = DAY("2026-12-29")
 # Units of each currency a U.S. dollar buys, the same every day, so that no rate is asked for: what is checked is the arithmetic.
 FLAT = {"CAD": 1.25, "EUR": 0.8, "GBP": 0.5, "JPY": 100.0, "XAU": 0.001}
 
@@ -74,26 +79,35 @@ QUARTER, BEFORE = DAY("2026-03-31"), DAY("2025-12-31")
 OTHERS = {f"99999{number:04d}": 40.0 + number for number in range(5)}  # a filing's other shares, about the middle price
 
 
-def holdings(prices: dict[str, float], unit: float = 1.0, prefix: str = "") -> str:
-    """A form 13F's table of holdings: 1,000 shares of each CUSIP at ``prices``, its value in units of ``unit`` dollars."""
+def baked(code: str) -> pd.Series:
+    """``code``'s listed figures as baked, to ``PINNED``."""
+    return companies.market_value(code, PINNED)
+
+
+def holdings(prices: dict[str, float], unit: float = 1.0, prefix: str = "", held: int = 1000) -> str:
+    """A form 13F's table of holdings: ``held`` shares of each CUSIP at ``prices``, its value in units of ``unit`` dollars."""
     rows = "".join(
-        f"<{prefix}infoTable><{prefix}nameOfIssuer>ISSUER {cusip}</{prefix}nameOfIssuer><{prefix}cusip>{cusip}</{prefix}cusip><{prefix}value>{price * 1000 / unit}</{prefix}value>"
-        f"<{prefix}shrsOrPrnAmt><{prefix}sshPrnamt>1000</{prefix}sshPrnamt><{prefix}sshPrnamtType>SH</{prefix}sshPrnamtType></{prefix}shrsOrPrnAmt></{prefix}infoTable>"
+        f"<{prefix}infoTable><{prefix}nameOfIssuer>ISSUER {cusip}</{prefix}nameOfIssuer><{prefix}cusip>{cusip}</{prefix}cusip><{prefix}value>{price * held / unit}</{prefix}value>"
+        f"<{prefix}shrsOrPrnAmt><{prefix}sshPrnamt>{held}</{prefix}sshPrnamt><{prefix}sshPrnamtType>SH</{prefix}sshPrnamtType></{prefix}shrsOrPrnAmt></{prefix}infoTable>"
         for cusip, price in prices.items())
     return f"<informationTable>{rows}</informationTable>"
 
 
-def the_sec(filed: dict[int, str], facts: dict[int, list[tuple[str, str, float]]] | None = None, covers: dict[str, str] | None = None):
-    """A stand-in for ``http.sec_get``: each manager's table by its number, a company's counts as (date, filed, shares), and cover pages by the day filed."""
+def the_sec(filed: dict[int, str | dict[str, str]], facts: dict[int, list[tuple[str, str, float]]] | None = None, covers: dict[str, str] | None = None):
+    """A stand-in for ``http.sec_get``: each manager's table by its number, or one for each of several quarters ("" for one that fails), a company's counts as (date, filed, shares), and cover pages by the day filed."""
     asked: list[str] = []
 
     def get(url: str):
         asked.append(url)
-        for cik, table in filed.items():
+        for cik, each in filed.items():
+            tables = each if isinstance(each, dict) else {"2026-03-31": each}
             if url.endswith(f"CIK{cik:010d}.json") and "submissions" in url:
-                return _json({"filings": {"recent": {"reportDate": ["2026-03-31"], "form": ["13F-HR"], "accessionNumber": [f"{cik}-1"], "filingDate": ["2026-05-10"]}, "files": []}})
-            if f"/data/{cik}/" in url:
-                return _json({"directory": {"item": [{"name": "primary_doc.xml"}, {"name": "table.xml"}]}}) if url.endswith("index.json") else SimpleNamespace(text=table)
+                return _json({"filings": {"recent": {"reportDate": list(tables), "form": ["13F-HR"] * len(tables), "accessionNumber": [f"{cik}-{when}" for when in tables], "filingDate": list(tables)}, "files": []}})
+            for when, table in tables.items():
+                if f"/data/{cik}/{cik}{when.replace('-', '')}/" in url:
+                    if not table:
+                        raise ConnectionError("503 for the SEC")
+                    return _json({"directory": {"item": [{"name": "primary_doc.xml"}, {"name": "table.xml"}]}}) if url.endswith("index.json") else SimpleNamespace(text=table)
         for cik, counts in (facts or {}).items():
             if f"companyconcept/CIK{cik:010d}" in url:
                 return _json({"units": {"shares": [{"end": when, "filed": day, "val": value} for when, day, value in counts]}})
@@ -165,6 +179,17 @@ def check_reader() -> None:
     with answered(the_sec(managers(170.0), COUNTS)):
         alone = raised(lambda: sources.price_at("NVDA", QUARTER))
     check("one manager's price alone: not yet", alone.startswith("NotYet") and "two are needed" in alone, alone)
+    four = managers(170.0, 170.05, 170.05, 0.0)
+    first, second, third = list(four)[:3]
+    blank = holdings(OTHERS | {NVDA.cusips[0]: 170.0}).replace("<value>170000.0</value>", "<value></value>")
+    spoiled = {"a value left blank": four | {first: blank}, "a request that fails": four | {first: ""}}
+    for name, filed in spoiled.items():
+        with answered(the_sec(filed, COUNTS)) as get:
+            (price, again), said = silently(lambda: (sources.price_at("NVDA", QUARTER), sources.price_at("NVDA", QUARTER)))
+        check(f"one manager's filing can't be read, {name}: passed over, said once, two others being enough", round(price, 2) == round(again, 2) == 170.05 and said.count("can't be read") == 1 and "Swiss National Bank" in said, (price, said))
+    with answered(the_sec(four | {first: "", second: blank}, COUNTS)):
+        unread, _said = silently(lambda: raised(lambda: sources.price_at("NVDA", QUARTER)))
+    check("... but a fault where too few are left by it, each named", unread.startswith("ValueError") and "what Swiss National Bank, CalPERS filed can't be read" in unread, unread)
     with answered(the_sec({}, COUNTS)):
         early, late = (raised(lambda day=day: sources.shares_at("NVDA", QUARTER, DAY(day))) for day in ("2026-05-05", "2026-05-14"))
         nearest = sources.shares_at("NVDA", QUARTER, DAY("2026-05-14")).when
@@ -216,6 +241,26 @@ def check_job() -> None:
     with mock.patch.object(sources, "doubted_count", lambda *_: ""):
         passed, _asked = carried(managers(170.0, 170.0), doubled)
     check("... so without that guard twice the value would stand", isinstance(passed, pd.Series) and passed.iloc[-1] == 3.468e11, passed)
+    # A split of 2 for 1 on 2026-03-10: the counts near the quarter's end are both from before it, its price from after.
+    counted = {NVDA.ciks[0]: COUNTS[NVDA.ciks[0]][:2]}
+
+    def through_a_split(*moved: float, now: float = 85.0) -> dict[int, dict[str, str]]:
+        """The four managers' tables of the quarter and of the one before, at 165 dollars, each holding so many times as many of Nvidia's shares."""
+        others = {cusip: price for cusip, price in OTHERS.items()}
+        return {cik: {"2025-12-31": holdings(others | {NVDA.cusips[0]: 165.0}), "2026-03-31": holdings(others).replace("</informationTable>", "") + holdings({NVDA.cusips[0]: now}, held=round(1000 * times)).removeprefix("<informationTable>")}
+                for cik, times in zip(sources.MANAGERS.values(), moved)}
+
+    split = through_a_split(2.0, 1.96, 2.1, 1.99)
+    halved, _asked = carried(split, counted)
+    named, _asked = carried(split, counted, splits=(("2026-03-10", 2.0),))
+    check("a split between the last count and the quarter's end, not in the program: refused by the managers' numbers, which double alike", "held 2.00 times as many of NVDA's shares at 2026-03-31" in str(halved) and "at 0.52 times the price" in str(halved), halved)
+    check("... and named there, taken whole", isinstance(named, pd.Series) and named.iloc[-1] == 1.734e11, named)
+    with mock.patch.object(sources, "doubted_holdings", lambda *_: ""):
+        passed, _asked = carried(split, counted)
+    check("... so without that guard half the value would stand", isinstance(passed, pd.Series) and passed.iloc[-1] == 8.67e10, passed)
+    bought = {"each by another number": carried(through_a_split(1.4, 2.0, 1.0, 1.7, now=150.0), counted)[0], "two alike, the price up": carried(through_a_split(1.5, 1.5, 1.5, 1.5, now=180.0), counted)[0],
+              "two alike of four": carried(through_a_split(1.4, 1.4, 1.0, 1.0, now=150.0), counted)[0]}
+    check("managers who only bought more are no split", all(isinstance(each, pd.Series) for each in bought.values()), {name: each for name, each in bought.items() if not isinstance(each, pd.Series)})
     due_from = {day: [f"{quarter:%Y-%m-%d}" for quarter in sources.quarters_due(DAY("2026-09-30"), DAY(day))] for day in ("2027-02-10", "2027-02-11", "2027-05-13")}
     check("a quarter is due 42 days after its end", list(due_from.values()) == [[], ["2026-12-31"], ["2026-12-31", "2027-03-31"]], due_from)
     check("a listing's own day is followed by its first quarter's end", sources.quarters_due(DAY("2026-11-19"), DAY("2027-02-20")) == [DAY("2026-12-31")])
@@ -237,7 +282,7 @@ FIRSTS = {code: "1999-03-31" for code in COMPANY_CODES} | {
 
 def check_figures() -> None:
     print("-- the figures, from the baked files")
-    drawn = {code: companies.market_value(code) for code in COMPANY_CODES}
+    drawn = {code: baked(code) for code in COMPANY_CODES}
     check("each company's, above zero, in order", all(len(series) and series.index.is_monotonic_increasing and series.index.is_unique and (series > 0).all() for series in drawn.values()))
     check("from the first quarter filed, or the listing", {code: f"{series.index[0]:%Y-%m-%d}" for code, series in drawn.items()} == FIRSTS, {code: f"{series.index[0]:%Y-%m-%d}" for code, series in drawn.items() if f"{series.index[0]:%Y-%m-%d}" != FIRSTS[code]})
     missing = {code: [f"{day:%Y-%m-%d}" for day in pd.date_range(series.index[0], series.index[-1], freq="QE").difference(series.index)] for code, series in drawn.items()}
@@ -249,7 +294,7 @@ def check_figures() -> None:
     large = {(code, f"{day:%Y-%m-%d}"): round(float(ratio), 2) for code, ratios in moved.items() for day, ratio in ratios.items() if ratio >= sources.LARGEST_MOVE}
     check("no quarter's value moves by three times or more but two that were looked at, AMD's fall of 2001-09 and Micron's rise of 2026-06", large == {("AMD", "2001-09-30"): 3.6, ("MU", "2026-06-30"): 3.42}, large)
     check("the End: nothing after it", companies.market_value("AAPL", DAY("2008-01-15")).index[-1] == DAY("2007-12-31"))
-    check("as a currency's price, the listed figures alone", commodities.prices("ANT").equals(drawn["ANT"]))
+    check("as a currency's price, the listed figures alone", commodities.prices("ANT", PINNED).equals(drawn["ANT"]))
     with mock.patch.object(companies, "read_series", return_value=None):
         gone = raised(lambda: companies.market_value("NVDA"))
     check("one not in the program's history: said in words", "Nvidia's market value is not in the program's history" in gone, gone)
@@ -261,9 +306,12 @@ def check_estimates() -> None:
     check("a filing with the SEC behind each", table["source"].str.startswith("https://www.sec.gov/Archives/edgar/data/").all())
     check("each is its price times its shares", ((table["usd"] / (table["price"] * table["shares"]) - 1).abs() < 0.002).all(), (table["usd"] / (table["price"] * table["shares"]) - 1).abs().max())
     own = {code: companies.estimated_value(code) for code in COMPANY_CODES}
-    check("eight companies have them, Amazon's to its offering, the others' to the first listed figure",
+    check("eight companies have them, Amazon's to its offering, the others' running on to the first listed figure, which is none of them",
           {code for code, series in own.items() if len(series)} == {"NVDA", "GOOG", "AMZN", "META", "AVGO", "TSLA", "SPCX", "ANT"} and own["AMZN"].index[-1] == DAY("1997-05-15")
-          and all(series.index[-1] == companies.market_value(code).index[0] and series.iloc[-1] == companies.market_value(code).iloc[0] for code, series in own.items() if len(series) and code != "AMZN"))
+          and {code for code in COMPANY_CODES if companies.runs_to_listing(code)} == {"NVDA", "GOOG", "META", "AVGO", "TSLA", "SPCX", "ANT"} and all(series.index[-1] < baked(code).index[0] for code, series in own.items() if len(series)))
+    steps = {code: round((baked(code).iloc[0] / own[code].iloc[-1] - 1) * 100) for code in ("SPCX", "ANT")}
+    told = (ROOT / "docs" / "help" / "companies.md").read_text(encoding="utf-8")
+    check("the help's steps at the two offerings of 2026 are the files'", f"SpaceX was worth {steps['SPCX']} % more" in told and f"Anthropic {steps['ANT']} % more" in told, steps)
     check("none after a listing", all((table.loc[table["company"] == code, "date"] < companies.market_value(code).index[0]).all() for code in set(table["company"])))
     marks = table.loc[(table["company"] == "SPCX") & table["date"].eq(DAY("2015-01-20"))].iloc[0]
     check("SpaceX's count of 2015: 8,860 million of 2022-12-31 less the 1,616 sold since and 45 a year to employees, the mean of three published years", abs(marks["shares"] / 6.887e9 - 1) < 0.001 and abs(marks["usd"] / 1.0669e10 - 1) < 0.001, (marks["shares"], marks["usd"]))
@@ -286,7 +334,7 @@ def flat_history(currency: str, until: pd.Timestamp | None = None, *_others, **_
     """Units per U.S. dollar: ``FLAT``'s every day, a company's by its own file."""
     if currency in COMPANY_CODES:
         return 1.0 / companies.market_value(currency, until)
-    days = pd.date_range("1990-01-01", until or "2026-12-29", freq="D")
+    days = pd.date_range("1990-01-01", until or PINNED, freq="D")
     return pd.Series(FLAT.get(currency, 1.0), index=days)
 
 
@@ -306,7 +354,7 @@ def no_rates_asked():
 def curves(line: str, *, by_company: bool = False, listed_alone: bool = False) -> tuple[list, str]:
     """``company_curves`` of every company ``line`` ticks, in the currencies its chart shows it in, at the flat rates."""
     drawn = config(line)
-    drawn = replace(drawn, start=drawn.start or DAY("1990-01-01"), end=drawn.end or DAY("2026-12-29"))
+    drawn = replace(drawn, start=drawn.start or DAY("1990-01-01"), end=drawn.end or PINNED)
     wanted = [(company, currency) for company in COMPANIES if getattr(drawn, company.show_field) for currency in drawn.fx_reference(company.key)[1]]
     with no_rates_asked():
         return silently(lambda: [curve for _company, curve in plotting.company_curves(wanted, drawn, adjusted=drawn.fx_adjusted, by_company=by_company, listed_alone=listed_alone)])
@@ -315,7 +363,7 @@ def curves(line: str, *, by_company: bool = False, listed_alone: bool = False) -
 def check_lines() -> None:
     print("-- the lines of a chart")
     (one,), said = curves("--compan:aapl -s:1990")
-    apple = companies.market_value("AAPL")
+    apple = baked("AAPL")
     check("one line, the figures as they are, in the company's colour, solid", ((one.values / apple - 1).abs() < 1e-12).all() and len(one.values) == len(apple) and one.style["color"] == COMPANY_COLOURS["AAPL"] and "linestyle" not in one.style and one.label == "Apple market value in USD"
           and one.axis_label == "Market Value in USD (Log Scale)" and not one.estimated, (one.label, one.axis_label))
     steps = curves("--compan:aapl -s:1990 --no-daily")[0][0].style
@@ -325,7 +373,7 @@ def check_lines() -> None:
     from matplotlib.figure import Figure  # noqa: PLC0415
     drawn = {start: Figure().add_subplot() for start in ("1990-01-01", "2010-01-01")}
     for start, ax in drawn.items():
-        plotting.draw_join(ax, both[1], replace(config("--compan:tsla"), start=DAY(start), end=DAY("2026-12-29")))
+        plotting.draw_join(ax, both[1], replace(config("--compan:tsla"), start=DAY(start), end=PINNED))
     joined, cut = (ax.get_lines() for ax in drawn.values())
     check("... drawn dashed with no dot, no entry in the legend and no mark of a curve, and only where the window holds both ends", len(joined) == 1 and not cut and joined[0].get_linestyle() == "--" and joined[0].get_marker() == "None"
           and joined[0].get_label().startswith("_") and export.series_of(joined[0]) is None, (len(joined), len(cut)))
@@ -338,15 +386,16 @@ def check_lines() -> None:
     alone, _said = curves("--compan:tsla -s:1990", listed_alone=True)
     check("the listed line alone for the TTM changes and the shares of a total", [curve.estimated for curve in alone] == [False])
     (first, before), _said = curves("--compan:ant -s:1990")
-    check("one listed figure alone is a dot", first.style["marker"] == "o" and len(first.values) == 1 and before.estimated)
+    check("one listed figure alone, and the estimates before it", len(first.values) == 1 and before.estimated and first.figures_alone and before.figures_alone)
     chart = next(each for each in compare.CHARTS if each.key == "ant")
-    line = replace(config("--compan:ant --daily"), start=DAY("2020-01-01"), end=DAY("2026-12-29"))
+    line = replace(config("--compan:ant --daily"), start=DAY("2020-01-01"), end=PINNED)
     with no_rates_asked():
         figure, _said = silently(lambda: compare.build_chart(chart, plotting.chart_config(line, "ant")))
     figure.canvas.draw()
     read = hover.chart_lines(figure)
     dot = next(curve for curve in read.curves if curve.name == "Anthropic market value in USD")
     found = read.reading(float(dot.runs[0].x[0]) + 3, float(dot.runs[0].y[0]) + 3, 12)
+    check("... is a dot", one_dot(figure, "Anthropic market value in USD"), points(figure, "Anthropic market value in USD"))
     check("... which the read-out says, and not as an estimate", found is not None and found.each[0].name == "Anthropic market value in USD" and found.each[0].when == "2026-11-19" and len(found.each) == 1, found and found.lines)
     table = export.chart_data(figure, line, "ant")
     last = dict(zip(table.names, table.values[-1]))
@@ -361,12 +410,12 @@ def check_lines() -> None:
     check("... on an axis of its own beside the dollars', the gold one's", [curve.axis_group for curve in golden] == ["companies", "companies_goods"] and golden[1].axis_label == "Market Value in Troy Ounces of Gold (Log Scale)" and golden[0].axis_label == "Market Value in USD (Log Scale)",
           [curve.axis_label for curve in golden])
     paired, _said = curves("--compan:nvda,aapl --treat-c -s:2020")
-    nvidia = companies.market_value("NVDA")
+    nvidia = baked("NVDA")
     ratio = next(curve for curve in paired if curve.label == "Apple market value in Nvidia")
     check("in another company with the companies' box: at the quarters both have, one over the other", abs(ratio.values.iloc[-1] - apple.iloc[-1] / nvidia.iloc[-1]) < 1e-9 and ratio.values.index[-1] == apple.index[-1]
           and ratio.values.index[1:].is_quarter_end.all() and (ratio.axis_group, ratio.axis_label) == ("companies_firms", "Market Value in Each Company (Log Scale)"), ratio.values.tail(2).tolist())
     with no_rates_asked():
-        ounces, _said = silently(lambda: plotting._fx_curves("xau", replace(config("--na:us --comm:gold --compan:nvda,aapl --treat-c -s:2020"), end=DAY("2026-12-29")).for_nation("xau"), {}))
+        ounces, _said = silently(lambda: plotting._fx_curves("xau", replace(config("--na:us --comm:gold --compan:nvda,aapl --treat-c -s:2020"), end=PINNED).for_nation("xau"), {}))
     check("on gold's chart the companies too, on one axis of theirs", {curve.label: (curve.axis_group, curve.axis_label) for curve in ounces} == {
         "USD per oz Gold": ("fx", "USD per Troy Ounce of Gold (Log Scale)"), "Nvidia per oz Gold": ("fx_firms", "Units of Each Company per Troy Ounce of Gold (Log Scale)"),
         "Apple per oz Gold": ("fx_firms", "Units of Each Company per Troy Ounce of Gold (Log Scale)")}, {curve.label: curve.axis_label for curve in ounces})
@@ -379,6 +428,105 @@ def check_lines() -> None:
     with mock.patch.object(companies, "read_series", return_value=None):
         gone, said = curves("--compan:aapl -s:1990")
     check("its file gone: a warning, no line", not gone and "Apple's market value is not in the program's history" in said, said)
+
+
+def chart(line: str, key: str = compare.CHART.key):
+    """The chart ``key`` of ``line``, the comparison's unless given, at the flat rates; and what its log says."""
+    drawn = config(line)
+    drawn = replace(drawn, start=drawn.start or DAY("1990-01-01"), end=drawn.end or PINNED)
+    shown = next(each for each in compare.CHARTS if each.key == key)
+    with no_rates_asked():
+        figure, said = silently(lambda: compare.build_chart(shown, drawn if shown is compare.CHART else plotting.chart_config(drawn, key)))
+    figure.canvas.draw()
+    return figure, said, drawn
+
+
+def lines_of(figure, name: str) -> list:
+    """The lines ``figure`` marks as ``name``, as drawn, as a share or as a change; not the estimates before a listing."""
+    return [line for ax in figure.axes for line in ax.get_lines() if (mark := export.series_of(line)) and (mark[0] == name or mark[0].startswith(f"{name}, ") and "before listing" not in mark[0])]
+
+
+def points(figure, name: str) -> pd.Series:
+    """The points of ``lines_of``, by date."""
+    lines = lines_of(figure, name)
+    found = [pd.Series(line.get_ydata(), index=pd.DatetimeIndex([pd.Timestamp(when) for when in mdates.num2date(line.get_xdata(orig=False))]).tz_localize(None)) for line in lines]
+    return pd.concat(found) if found else pd.Series(dtype=float)
+
+
+def one_dot(figure, name: str) -> bool:
+    """Whether the curve ``name`` is one figure, shown as a dot."""
+    lines = lines_of(figure, name)
+    return len(lines) == 1 and lines[0].get_marker() == "o" and len(set(lines[0].get_xdata(orig=False))) == 1
+
+
+def check_figures_alone() -> None:
+    """What stands on a company's own dates, and no other: in another company, in a saved file, over a year, as shares; and one figure left, a dot."""
+    print("-- a company's figures, and none between them")
+    pair = fx.units_per_unit("NVDA", "BRK")
+    late = {"BRK": baked("BRK").iloc[:-1], "NVDA": baked("NVDA")}
+    with mock.patch.object(commodities, "market_value", side_effect=lambda code, until=None: late[code]):
+        behind = fx.units_per_unit("NVDA", "BRK")
+    check("two companies: on the dates both have a figure, one whose newest quarter isn't in yet with none for it", pair.index.equals(companies.market_value("NVDA").index.intersection(companies.market_value("BRK").index))
+          and behind.index[-1] == late["BRK"].index[-1] and abs(behind.iloc[-1] - late["BRK"].iloc[-1] / late["NVDA"].loc[late["BRK"].index[-1]]) < 1e-12, behind.tail(2).to_dict())
+    check("two never listed on one date together: no rate", fx.units_per_unit("NVDA", "ANT", PINNED).empty)
+    drawn, _said = curves("--compan:goog,aapl,meta --treat-c -s:2003 -e:2013")
+    named = {curve.label: curve for curve in drawn}
+    check("Apple in Alphabet from the first quarter's end both have", named["Apple market value in Alphabet"].values.index[0] == DAY("2004-09-30"), named["Apple market value in Alphabet"].values.head(1).to_dict())
+    drawn, _said = curves("--compan:nvda,spcx --treat-c -s:2015")
+    before = next(curve for curve in drawn if curve.label == "SpaceX market value in Nvidia, before listing, estimated")
+    check("estimates in another company: none is the listing's own figure, and the dashes run to the first quarter both have", before.values.index[-1] == DAY("2026-05-31") and list(before.join.index) == [DAY("2026-05-31"), DAY("2026-06-30")], before.join)
+    drawn, _said = curves("--compan:nvda,ant --treat-c -s:2015")
+    before = next(curve for curve in drawn if curve.label == "Anthropic market value in Nvidia, before listing, estimated")
+    check("... nor where no quarter has both, which has no dashes on", before.values.index[-1] == DAY("2026-09-30") and before.join is None and not any(curve.label == "Anthropic market value in Nvidia" for curve in drawn), before.values.tail(1).to_dict())
+
+    for steps in ("--daily", "--no-daily"):
+        figure, _said, line = chart(f"--compan:nvda,spcx,ant --com:companies -s:1994 {steps}")
+        table = export.chart_data(figure, line, compare.CHART.key)
+        own = {f"{COMPANY_NAMES[code]} market value in USD": baked(code) for code in ("NVDA", "SPCX", "ANT")}
+        own |= {f"{COMPANY_NAMES[code]} market value in USD, before listing, estimated": companies.estimated_value(code, PINNED) for code in ("NVDA", "SPCX", "ANT")}
+        saved = {name: pd.Series({date: row[place] for date, row in zip(table.dates, table.values) if row[place] is not None}) for place, name in enumerate(table.names)}
+        wrong = {name for name, series in own.items() if name not in saved or not saved[name].index.equals(series.loc["1994":].index) or ((saved[name] / series.loc["1994":] - 1).abs() > 1e-9).any()}
+        check(f"a saved comparison holds each company's figures on their own dates and nothing on the others', {steps}", set(saved) == set(own) and not wrong, wrong or set(saved) ^ set(own))
+    figure, _said, line = chart("--na:ca,us --compan:tsla -s:2008 -e:2012", "tsla")
+    table = export.chart_data(figure, line, "tsla")
+    check("... and so does a company's own chart", all(date in baked("TSLA").index or date in companies.estimated_value("TSLA").index for date in table.dates) and {row[0] is None for row, date in zip(table.values, table.dates) if date < DAY("2010-06-29")} == {True}, table.dates)
+    plain = export._values_on([export._Piece(pd.Series([0.0, 10.0]).to_numpy(), pd.Series([1.0, 3.0]).to_numpy(), False, None)], pd.Series([0.0, 5.0]).to_numpy())
+    check("a line that is known between its points is still read there", list(plain) == [1.0, 2.0], plain)
+
+    figure, _said, _line = chart("--compan:nvda,tsla --ttm -s:2010", "tsla")
+    changes, tesla = points(figure, "Tesla market value in USD"), baked("TSLA")
+    year = {date: (tesla.loc[date] / tesla.loc[date - pd.DateOffset(years=1) + pd.offsets.MonthEnd(0)] - 1) * 100 for date in tesla.index if date >= DAY("2011-06-30")}
+    check("a TTM change on the quarters' ends a year apart alone, not a year after a listing, nor at Start", list(changes.index) == list(year) and max(abs(changes.loc[date] - value) for date, value in year.items()) < 1e-6 * 1e4, (list(changes.index[:2]), len(changes), len(year)))
+    figure, said, _line = chart("--compan:nvda --ttm -s:2026-08-01", "nvda")
+    check("one change left in the window: a dot", one_dot(figure, "Nvidia market value in USD"), points(figure, "Nvidia market value in USD"))
+    figure, _said, _line = chart("--na:us,ca --compan:nvda,ant --treat-c --com:fx -s:2020")
+    check("one rate left on the comparison: a dot, the others lines", one_dot(figure, "Anthropic per USD") and not one_dot(figure, "Nvidia per USD") and len(points(figure, "Nvidia per USD")) > 20, points(figure, "Anthropic per USD"))
+    figure, _said, _line = chart("--na:us --comm:gold --compan:nvda,ant --treat-c -s:2020", "xau")
+    check("... and on gold's chart", one_dot(figure, "Anthropic per oz Gold") and not one_dot(figure, "Nvidia per oz Gold"), points(figure, "Anthropic per oz Gold"))
+    figure, _said, _line = chart("--na:us,ca --compan:nvda --treat-c --com:rfx -s:2020")
+    real = points(figure, "Nvidia per USD")
+    check("a rate in a company adjusted for inflation: at the quarters' ends too, none at the months' middles between", len(real) > 20 and real.index.is_quarter_end.all(), real.head(3).to_dict())
+
+    lines = {"as they are": "--compan:nvda,aapl,msft --com:companies --base-total -s:2024", "one of them the master": "--compan:nvda,aapl,msft --com:companies --base-total --master:NVDA -s:2024", "the Canadian dollar the master": "--na:ca,us --compan:nvda,aapl,msft --com:companies --base-total --master:CAD -s:2024"}
+    total = sum(baked(code) for code in ("NVDA", "AAPL", "MSFT")).dropna().loc["2024":]
+    for name, line in lines.items():
+        figure, _said, _line = chart(line)
+        shares = {code: points(figure, f"{COMPANY_NAMES[code]} market value in USD, share of the companies' total") for code in ("NVDA", "AAPL", "MSFT")}
+        check(f"shares of the companies' total, {name}: the three, 100 % together", all(len(series) == len(total) and ((series / (baked(code).loc[total.index] / total * 100) - 1).abs() < 1e-9).all() for code, series in shares.items())
+              and "Nvidia" in export.title_of(figure), {code: series.tail(1).round(2).to_dict() for code, series in shares.items()})
+    figure, _said, _line = chart("--compan:nvda,aapl --master:AAPL --ttm --com:companies --base-total -s:2024")
+    apple = points(figure, "Apple market value in USD, share of the companies' total")
+    check("... the master's own change over a year isn't 0", len(apple) > 8 and (apple.abs() > 0.1).any(), apple.tail(2).to_dict())
+    figure, said, _line = chart("--compan:nvda,spcx,ant --com:companies --base-total -s:2024")
+    shares = {name: points(figure, f"{name} market value in USD, share of the companies' total") for name in ("Nvidia", "SpaceX")}
+    both = baked("NVDA").index.intersection(baked("SPCX").index)
+    check("... on the dates all have a figure alone, so not on the day one was listed; one with a single figure left off and said", all(series.index.equals(both) for series in shares.values()) and points(figure, "Anthropic market value in USD").empty
+          and "Anthropic was listed on 2026-11-19 and has too few figures" in said and "SpaceX's first figure, 2026-06-12, is the latest" in said, (shares, said))
+    figure, _said, line = chart("--na:us,mx --compan:nvda,aapl --com:rcompanies -s:2020")
+    table = export.chart_data(figure, line, compare.CHART.key)
+    pesos = export._acknowledged([("Nvidia market value in MXN at 2026-11 prices", "fx:")], line, "nvda")
+    check("a saved file of values adjusted for inflation says so, by what; one in pesos names the bank whose prices they are", "adjusted for inflation with the consumer prices of the currency each is in" in table.subtitle and "Banco de México" in pesos
+          and "Banco de México" not in export._acknowledged([("Nvidia market value in MXN", "fx:")], line, "nvda"), (table.subtitle, pesos))
 
 
 def check_rules() -> None:
@@ -434,13 +582,10 @@ def check_rules() -> None:
 
 def check_comparison() -> None:
     print("-- the companies compared")
-    import matplotlib
-
-    matplotlib.use("Agg")
     from matplotlib.figure import Figure
 
     def of(line: str, listed_alone: bool = False) -> tuple[list[str], str, str]:
-        own = replace(config(line), start=config(line).start or DAY("1995-01-01"), end=DAY("2026-12-29"))
+        own = replace(config(line), start=config(line).start or DAY("1995-01-01"), end=PINNED)
         with no_rates_asked():
             (drawn, axis, one), said = silently(lambda: compare._draw_companies(Figure().add_subplot(), own, own, listed_alone=listed_alone))
         return [handle.get_label() for each in drawn for handle in each.handles], one, said, axis
@@ -464,7 +609,7 @@ def check_comparison() -> None:
 
 
 def main() -> int:
-    for part in (check_reader, check_job, check_figures, check_estimates, check_lines, check_rules, check_comparison):
+    for part in (check_reader, check_job, check_figures, check_estimates, check_lines, check_figures_alone, check_rules, check_comparison):
         part()
     print(f"[companies] {sum(RESULTS)} of {len(RESULTS)} checks passed")
     return 0 if all(RESULTS) else 1

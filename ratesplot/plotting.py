@@ -167,8 +167,9 @@ from .config import (
     SHARES_AXIS_LABEL_IN,
     SHARES_LABEL,
     SHARES_METADATA,
-    COMPANY_AXIS_LABEL,
+    COMPANY_ALONE_STYLE,
     COMPANY_AXIS_IN,
+    COMPANY_AXIS_LABEL,
     COMPANY_AXIS_LABEL_EACH,
     COMPANY_BEFORE_LABEL,
     COMPANY_BEFORE_STYLE,
@@ -246,7 +247,9 @@ from .export import (
     POPULATION_AXIS,
     YIELD_AXIS,
     mark_amounts_currency,
+    figures_alone,
     mark_dates_only,
+    mark_figures_alone,
     mark_price_base,
     mark_series,
     series_of,
@@ -1268,8 +1271,8 @@ def draw_country(
         )
         if extra_line is not None:
             draw_join(ax_extra, extra, config)
-            if extra.kind == "companies":
-                read_alone(extra_line)
+            if extra.figures_alone:
+                mark_figures_alone(extra_line)
             limits = (config.macro_bottom, config.macro_top) if priced and ax_extra is ax_macro else (None, None)  # its own Bottom and Top (54.14)
             axis = shared if shared is not None else ExtraAxis(ax_extra, extra.axis_label, extra.tick_format, limits=limits)
             if extra.axis_group is not None:
@@ -1298,6 +1301,8 @@ def draw_country(
         extra_axes = right_changes.drawn(amounts_drawn)
         axis_of = {id(axis.axes): axis for axis in extra_axes}  # a curve in per cent on the left axis, beside multiples, is on none of these
         drawn_extras = [drawn._replace(axis=axis_of.get(id(drawn.line.axes), drawn.axis)) for drawn in drawn_extras]
+    for drawn in drawn_extras:
+        show_alone(drawn.line)
         # The right side is all changes, each unit's axis one of ``extra_axes``; no amounts' log axis is made.
         axes_config = replace(config, include_debt=False, include_gdp=False, include_interest=False, include_listed=False, payments=False)
         if any(line.axes is ax_yield for line in macro_lines + [drawn.line for drawn in drawn_extras]):
@@ -1915,6 +1920,8 @@ class ExtraCurve:
     # the first listed figure, the stretch between them drawn dashed too but holding no figure (``draw_join``), for the second is no estimate.
     estimated: bool = False
     join: pd.Series | None = None
+    # A company's value or a rate in one (14.0): known at its own dates, the quarters' ends, alone (``export.mark_figures_alone``).
+    figures_alone: bool = False
 
 
 class _DrawnExtra(NamedTuple):
@@ -2208,6 +2215,7 @@ def _fx_curves(key: str, config: PlotConfig, quotes: Mapping[str, MetalQuote] | 
                 axis_group=group,
                 currency=other,
                 price_base=price_base,
+                figures_alone=other in COMPANY_NAMES or reference in COMPANY_NAMES,
             )
         )
     return tuple(curves)
@@ -2338,10 +2346,15 @@ def prepare_shares(config: PlotConfig, *, key: str) -> tuple[pd.DataFrame, pd.Da
     return pd.DataFrame(), macro, []
 
 
-def read_alone(line: Line2D) -> None:
-    """Give a line of one figure, a dot (Anthropic's listed value until its first quarter's end is filed, 14.0), its point twice over: the hover read-out, the window's and the page's, reads the stretches between points, and would say nothing of it."""
-    if len(line.get_xdata()) == 1:
-        line.set_data(*(np.repeat(np.asarray(each), 2) for each in line.get_data()))
+def show_alone(line: Line2D) -> None:
+    """Make a line known at its points alone (``export.mark_figures_alone``) that has one left a dot (Anthropic's listed value until its first quarter's end is filed, 14.0; the one change over a year in a short window), its point twice over: a line of one point draws nothing, and the hover read-out, the window's and the page's, reads the stretches between points. Called once whatever is drawn is what the chart shows."""
+    if not figures_alone(line):
+        return
+    x, y = (np.asarray(each) for each in line.get_data())
+    known = np.isfinite(y.astype(float))
+    if len(np.unique(x[known])) == 1:
+        line.set_data(np.repeat(x[known][:1], 2), np.repeat(y[known][:1], 2))
+        line.set(**COMPANY_ALONE_STYLE)
 
 
 def draw_join(ax: Axes, curve: ExtraCurve, config: PlotConfig) -> None:
@@ -2366,7 +2379,9 @@ def company_curves(wanted: Sequence[tuple[Nation, str]], config: PlotConfig, *, 
     Each figure is turned into the currency at its own day's rate (``fx.units_per_unit``). Joined by straight lines
     with Daily values, held in steps without, as debt is; no figure stands between two quarters' ends in either, so
     the read-out gives the figures worked out and no other. A line ends at its last figure: nothing carries it on to
-    today (``companies``). One figure alone, Anthropic's until its first quarter's end is filed, is a dot. ``adjusted``: each at the
+    today (``companies``). One figure alone, Anthropic's until its first quarter's end is filed, is a dot (``show_alone``). In another
+    company the listed line has the dates both have a figure; an estimate, few and on days of its own, is over the
+    other's last figure by then. ``adjusted``: each at the
     consumer prices of the last month published by the End, of its currency (``real_fx.at_newest_prices``).
     ``listed_alone``: without the estimates, for the TTM changes and the shares of a total, in which they have no place.
     ``by_company``: each in its company's colour (the comparison, or a chart's one line), else its currency's. The log
@@ -2388,7 +2403,7 @@ def company_curves(wanted: Sequence[tuple[Nation, str]], config: PlotConfig, *, 
         if listed.empty and before.empty:
             print(f"  Warning: {company.name} has no market value in {currency} by the End; it is not drawn.")
         for estimated, series in ((False, listed), (True, before)):
-            if not series.empty and not (estimated and series.index[0] in listed.index):  # the estimates end with the listing's figure, which alone is none
+            if not series.empty:
                 values[company.key, currency, estimated] = currency, series
     month, real = None, frozenset()
     if adjusted:
@@ -2418,12 +2433,11 @@ def company_curves(wanted: Sequence[tuple[Nation, str]], config: PlotConfig, *, 
             elif (company.key, currency, True) not in values:
                 begins[label] = series.index[0]
             join = None
-            if estimated and (listed := values.get((company.key, currency, False))) is not None and series.index[-1] == listed[1].index[0]:
-                series, join = series.iloc[:-1], series.iloc[-2:]
+            if estimated and (listed := values.get((company.key, currency, False))) is not None and companies.runs_to_listing(company.currency):
+                join = pd.concat([series.iloc[-1:], listed[1].iloc[:1]])
             style = (COMPANY_BEFORE_STYLE if estimated else COMPANY_STYLE) | {"color": COMPANY_COLOURS[company.currency] if by_company or alone else FX_COLOURS[currency]}
-            shown = series.loc[(series.index >= config.start) & (series.index <= config.end)]
-            if len(shown) == 1 or estimated:  # one figure alone has no line; an estimate's own dates are few, and shown
-                style |= {"marker": "o", "markersize": 5.0 if len(shown) == 1 else 3.0}
+            if estimated:  # its own dates are few, and shown
+                style |= {"marker": "o", "markersize": 3.0}
             if not config.daily and not estimated:
                 style |= SERIES_KINDS["companies"].drawstyle
             curves.append((company, ExtraCurve(
@@ -2441,6 +2455,7 @@ def company_curves(wanted: Sequence[tuple[Nation, str]], config: PlotConfig, *, 
                 price_base=month if key in real else None,
                 estimated=estimated,
                 join=join,
+                figures_alone=True,
             )))
     warn_series_coverage(config.start, begins)
     lasts = {company.name: curve.values.index[-1] for company, curve in curves if not curve.estimated}

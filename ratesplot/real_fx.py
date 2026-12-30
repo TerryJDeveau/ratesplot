@@ -41,7 +41,7 @@ import numpy as np
 import pandas as pd
 
 from .baked import chart_ending
-from .config import ASSET_CODES
+from .config import ASSET_CODES, COMPANY_CODES
 from .frames import at_middle_of_month
 from .http import in_parallel
 from .measures import index_on
@@ -78,7 +78,10 @@ def adjusted_for_inflation(rates: Mapping[str, pd.Series], reference: str, end: 
         if missing:
             print(f"  Warning: no consumer prices for {' or '.join(missing)}: {currency} against {reference} cannot be adjusted for inflation; it is not drawn.")
             continue
-        values[currency] = real_rate(quoted.loc[quoted.index <= end], indexes.get(currency), indexes.get(reference))
+        quoted = quoted.loc[quoted.index <= end]
+        real = real_rate(quoted, indexes.get(currency), indexes.get(reference))
+        # A company's rate has its quarters' ends alone (14.0): none at the months' middles between, where its value isn't known.
+        values[currency] = real.loc[real.index.isin(quoted.index)] if {currency, reference} & set(COMPANY_CODES) else real
         if needed:
             adjusted.append(currency)
     used = {each: indexes[each].index[-1] for each in dict.fromkeys((reference, *adjusted)) if each in indexes and adjusted}

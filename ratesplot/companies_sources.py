@@ -16,8 +16,12 @@ outstanding**, every class counted. Measured 2026-12-29 (``G:\\Research\\Claude\
   in the SEC's tables of facts; its classes are read from the report's cover page (``R1.htm``), Alphabet's total
   from its balance sheet. A foreign company gives its count once a year.
 * ⚠ **A split** between the quarter's end and the cover's date leaves the price before it and the count after it
-  (Alphabet's 2022-06 was 20 times too large). Every split is typed in ``SPLITS``; a count that jumps with none
-  there to say why stops that company's bake.
+  (Alphabet's 2022-06 was 20 times too large); one between the last count and the quarter's end, the other way round,
+  and then two counts in a row show nothing. Every split is typed in ``SPLITS``; a count that jumps with none there to
+  say why stops that company's bake (``doubted_count``), and so do the managers' own numbers of shares when they jump
+  alike as the price goes the other way (``doubted_holdings``): over the 849 quarters a company has from 2013-09 to
+  2026-09 that names each of the ten splits, were it not typed, and no quarter without one. Alphabet's of 2014-04 it
+  doesn't see: it was paid in shares of another class, which its count shows.
 
 The check: the value of the shares that outsiders hold, which each company states once a year on its report's cover
 (``EntityPublicFloat``): 98.7 to 101.3 % of these figures for Apple, Microsoft and AMD, lower by what insiders hold for others.
@@ -51,6 +55,8 @@ MIDDLE_PRICE = 40.0
 # count of shares does by more than the second, splits apart: a split of 3 for 2 or more not in ``SPLITS``. Two true ones since 2013.
 LARGEST_MOVE = 3.0
 LARGEST_COUNT_MOVE = 1.3
+# Two managers' numbers of a share held have moved alike when their moves over a quarter are within this many times each other.
+MOVED_ALIKE = 1.1
 # The furthest a count may stand from its quarter's end, in days, before it and after it: the covers of a company's reports are three months apart.
 COUNT_BEFORE_DAYS = 60
 COUNT_AFTER_DAYS = 100
@@ -118,7 +124,7 @@ class NotYet(ValueError):
 
 def forget_answers() -> None:
     """Ask everything afresh: what one bake read isn't kept for the next in the same process."""
-    for kept in (_filings, _prices, _concept):
+    for kept in (_filings, _holdings, _concept):
         kept.cache_clear()
 
 
@@ -151,9 +157,25 @@ def parse_holdings(xml: str) -> dict[str, tuple[float, float]]:
     return held
 
 
+class Held(NamedTuple):
+    """What a manager's filing says of a share: its price at the quarter's end, U.S. dollars, and how many the manager held."""
+
+    price: float
+    shares: float
+
+
 @cache
-def _prices(manager: str, quarter: str) -> dict[str, float]:
-    """Each share's price at ``quarter``'s end by CUSIP (and by its issuer's name), U.S. dollars, as ``manager``'s first filing gives it; empty where it has none."""
+def _holdings(manager: str, quarter: str) -> dict[str, Held] | None:
+    """Each share ``manager`` held at ``quarter``'s end, by CUSIP and by its issuer's name; empty where it has filed nothing. None where its filing can't be read, said in the log once: two others that agree are enough."""
+    try:
+        return _read_holdings(manager, quarter)
+    except Exception as failure:
+        print(f"  {manager}'s holdings at {quarter} can't be read and are passed over: {failure}.")
+        return None
+
+
+def _read_holdings(manager: str, quarter: str) -> dict[str, Held]:
+    """``_holdings``, asked: the first filing of the quarter, its values turned into dollars (``MIDDLE_PRICE``)."""
     cik = (MANAGERS | RESERVES)[manager]
     accession = next((number for when, form, number, _filed in _filings(cik) if when == quarter and form == "13F-HR"), None)
     if accession is None:
@@ -165,11 +187,20 @@ def _prices(manager: str, quarter: str) -> dict[str, float]:
         name = each["name"]
         if name.lower().endswith(".xml") and "primary" not in name.lower():
             held |= parse_holdings(_text(ARCHIVE_URL.format(**folder, name=name)))
-    prices = {cusip: value / shares for cusip, (value, shares) in held.items() if shares > 0 and value > 0}
-    if not prices:
+    found = {name: Held(value / shares, shares) for name, (value, shares) in held.items() if shares > 0 and value > 0}
+    if not found:
         return {}
-    unit = 10.0 ** round(log10(MIDDLE_PRICE / median(prices.values())))
-    return {cusip: price * unit for cusip, price in prices.items()}
+    unit = 10.0 ** round(log10(MIDDLE_PRICE / median(each.price for each in found.values())))
+    return {name: Held(each.price * unit, each.shares) for name, each in found.items()}
+
+
+def _held(manager: str, code: str, quarter: pd.Timestamp) -> Held | None:
+    """What ``manager`` held of ``code`` at ``quarter``'s end; None where it held none, has filed nothing, or its filing can't be read."""
+    filer, held = FILERS[code], _holdings(manager, f"{quarter:%Y-%m-%d}") or {}
+    own = next((held[cusip] for cusip in filer.cusips if cusip in held), None)
+    if own is None and filer.issuer:
+        own = next((each for name, each in held.items() if name.startswith(filer.issuer)), None)
+    return own
 
 
 def agreed_price(prices: Iterable[float]) -> float | None:
@@ -181,19 +212,19 @@ def agreed_price(prices: Iterable[float]) -> float | None:
 
 
 def price_at(code: str, quarter: pd.Timestamp) -> float:
-    """The price of ``code``'s share at ``quarter``'s end, U.S. dollars, as traded then; raises ``NotYet`` with fewer than two managers' prices, ``ValueError`` where no two agree."""
-    filer = FILERS[code]
+    """The price of ``code``'s share at ``quarter``'s end, U.S. dollars, as traded then; raises ``NotYet`` with fewer than two managers' prices, ``ValueError`` where no two agree or where too few are left by filings that can't be read."""
     found: dict[str, float] = {}
+    unread: list[str] = []
     for asked in (MANAGERS, RESERVES):
         for manager in asked:
-            prices = _prices(manager, f"{quarter:%Y-%m-%d}")
-            price = next((prices[cusip] for cusip in filer.cusips if cusip in prices), None)
-            if price is None and filer.issuer:
-                price = next((each for name, each in prices.items() if name.startswith(filer.issuer)), None)
-            if price is not None:
-                found[manager] = price
+            if (held := _held(manager, code, quarter)) is not None:
+                found[manager] = held.price
+            elif _holdings(manager, f"{quarter:%Y-%m-%d}") is None:
+                unread.append(manager)
         if (price := agreed_price(found.values())) is not None:
             return price
+    if len(found) < 2 and unread:
+        raise ValueError(f"{len(found)} of the managers read hold {code} at {quarter:%Y-%m-%d}; two are needed, and what {', '.join(unread)} filed can't be read")
     if len(found) < 2:
         raise NotYet(f"{len(found)} of the managers read hold {code} at {quarter:%Y-%m-%d}; two are needed")
     raise ValueError(f"no two managers agree on {code}'s price at {quarter:%Y-%m-%d}: " + ", ".join(f"{name} {value:.2f}" for name, value in found.items()))
@@ -323,7 +354,8 @@ def quarters_due(last: pd.Timestamp | None, today: pd.Timestamp) -> list[pd.Time
 def carried_on(code: str, baked: pd.Series, today: pd.Timestamp) -> pd.Series:
     """``code``'s values as baked, with each quarter's since that is out by ``today``: nothing is asked where none is due, and no value baked is worked out again.
 
-    Raises for a quarter overdue, and for a value or a count that moves as no company's does unseen (``doubted_move``, ``doubted_count``).
+    Raises for a quarter overdue, and for a value, a count or the managers' holdings that move as no company's do unseen
+    (``doubted_move``, ``doubted_count``, ``doubted_holdings``).
     """
     values = baked.dropna()
     for quarter in quarters_due(values.index[-1], today):
@@ -334,7 +366,7 @@ def carried_on(code: str, baked: pd.Series, today: pd.Timestamp) -> pd.Series:
                 raise ValueError(f"{missing}, {(today - quarter).days} days after the quarter's end") from None
             print(f"  {code}: {missing}.")
             break
-        if doubt := doubted_move(code, quarter, value, float(values.iloc[-1])) or doubted_count(code, quarter, shares, today):
+        if doubt := doubted_move(code, quarter, value, float(values.iloc[-1])) or doubted_count(code, quarter, shares, today) or doubted_holdings(code, quarter):
             raise ValueError(doubt)
         values = pd.concat([values, pd.Series([round(value, -6)], index=pd.DatetimeIndex([quarter]))])
     return values
@@ -359,3 +391,21 @@ def doubted_count(code: str, quarter: pd.Timestamp, shares: float, today: pd.Tim
     if 1 / LARGEST_COUNT_MOVE <= moved <= LARGEST_COUNT_MOVE:
         return ""
     return f"{code}'s shares at {quarter:%Y-%m-%d} are {moved:.2f} times the quarter's before it: a split not in the program, or a true move to be named as one (companies_sources)"
+
+
+def doubted_holdings(code: str, quarter: pd.Timestamp) -> str:
+    """Why a value isn't taken whose count was made before ``quarter``'s end: the managers' numbers of its shares moved alike since the quarter before, splits apart, as the price went the other way, the mark of a split since that count; "" where not, or with fewer than two that held it at both ends."""
+    before = quarter - pd.offsets.QuarterEnd()
+    if f"{quarter:%Y-%m-%d}" in MOVES_SEEN.get(code, ()):
+        return ""
+    split = split_between(code, before, quarter)
+    held = [(now, was) for manager in MANAGERS if (now := _held(manager, code, quarter)) and (was := _held(manager, code, before))]
+    if len(held) < 2:
+        return ""
+    moved = sorted(now.shares / was.shares / split for now, was in held)
+    middle, price = median(moved), median(now.price / was.price * split for now, was in held)
+    alike = any(high / low <= MOVED_ALIKE and (low > LARGEST_COUNT_MOVE or high < 1 / LARGEST_COUNT_MOVE) for low, high in zip(moved, moved[1:]))
+    if 1 / LARGEST_COUNT_MOVE <= middle <= LARGEST_COUNT_MOVE or (middle > 1) == (price > 1) or not alike:
+        return ""
+    return (f"the managers read held {middle:.2f} times as many of {code}'s shares at {quarter:%Y-%m-%d} as the quarter before, at {price:.2f} times the price: "
+            "a split not in the program, or a true move to be named as one (companies_sources)")

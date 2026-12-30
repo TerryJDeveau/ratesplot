@@ -99,7 +99,7 @@ sides alike: "Multiple of Canada (Log Scale)", "Multiple of a Year Earlier".
 from __future__ import annotations
 
 from dataclasses import dataclass, field, replace
-from functools import partial
+from functools import partial, reduce
 
 import matplotlib.pyplot as plt
 import numpy as np
@@ -275,7 +275,7 @@ from .config import (
     rate_label,
     with_compared_units,
 )
-from .export import DENSITY_AXIS, FX_AXIS_PREFIX, INDEX_AXIS_PREFIX, YIELD_AXIS, mark_amounts_currency, mark_dates_only, mark_price_base, mark_series, series_of
+from .export import DENSITY_AXIS, FX_AXIS_PREFIX, INDEX_AXIS_PREFIX, YIELD_AXIS, mark_amounts_currency, mark_dates_only, mark_figures_alone, mark_price_base, mark_series, series_of
 from .frames import filter_to_date_range
 from .fx import EURO_FROM, fred_ahead_for, money_of, units_per_unit
 from .hover import attach as attach_hover
@@ -302,7 +302,7 @@ from .plotting import (
     extra_points,
     company_curves,
     draw_join,
-    read_alone,
+    show_alone,
     share_curves,
     last_piece,
     mark_quote_time,
@@ -724,7 +724,7 @@ def draw_compare(ax_yield: Axes, config: PlotConfig) -> None:
         drawn, extra_axis, in_one = _draw_shares(ax_yield if ttm else ax_macro, config, solo)
         base_key = None
     if kind == "companies":  # 14.0, the same way; on the yield axis as shares of the companies' total
-        drawn, extra_axis, in_one = _draw_companies(ax_yield if ttm or shares else ax_macro, config, solo, listed_alone=ttm or shares)
+        drawn, extra_axis, in_one = _draw_companies(ax_yield if ttm or shares else ax_macro, config, solo, listed_alone=ttm or shares, shares=shares)
         base_key = None
     by_own_drawer = fx_reference is not None or kind in ("shares", "companies")
     ticked = [] if by_own_drawer else [
@@ -789,6 +789,9 @@ def draw_compare(ax_yield: Axes, config: PlotConfig) -> None:
     # base's is in points.
     in_percent = not points and balance_format is None and (base_key is not None) != ttm
     multiples = in_percent and _as_multiples(drawn, ax_macro, config, against_base=base_key is not None)
+    for curve in drawn:
+        for line in _drawn_lines(curve):
+            show_alone(line)
     if rebased_on is not None and extra_axis is not None:
         extra_axis = extra_axis._replace(label=f"Consumer price index ({rebased_on} = 100)")
 
@@ -1251,6 +1254,7 @@ def _draw_fx(ax: Axes, config: PlotConfig, own: PlotConfig, reference: str, ttm:
             export_axis=FX_AXIS_PREFIX + unit,
             kind="fx",
             axis_group="fx",
+            figures_alone=other in COMPANY_NAMES or reference in COMPANY_NAMES,
         )
         frame = pd.DataFrame({DATE_COLUMN: values.index, label: values.to_numpy()})  # its figures, --reg's
         in_range, drawn_from = extra_points(extra, own)
@@ -1263,6 +1267,8 @@ def _draw_fx(ax: Axes, config: PlotConfig, own: PlotConfig, reference: str, ttm:
         if line is None:
             print(f"  Note: {label} has no rate in the window; it is left off the comparison.")
             continue
+        if extra.figures_alone:
+            mark_figures_alone(line)
         wellhead = wellhead or said
         if axis is None:
             axis = ExtraAxis(ax, axis_label, format_index_tick, COMPARED_FX_MIN_PAD_DECADES)
@@ -1312,29 +1318,44 @@ def _draw_shares(ax: Axes, config: PlotConfig, own: PlotConfig) -> tuple[list[_D
     return drawn, axis, one or ""
 
 
-def _draw_companies(ax: Axes, config: PlotConfig, own: PlotConfig, *, listed_alone: bool) -> tuple[list[_Drawn], ExtraAxis | None, str]:
+def _draw_companies(ax: Axes, config: PlotConfig, own: PlotConfig, *, listed_alone: bool, shares: bool = False) -> tuple[list[_Drawn], ExtraAxis | None, str]:
     """The companies' market values compared (14.0): each company ticked in the block Companies, on ``ax``, all in one currency; with the axis they share, and that currency.
 
     The base nation's currency, else the master's, else U.S. dollars, as the exchange rates' reference is. Each in its
     own colour, named by its name alone, the axis and the title saying what it is of; what it was worth before its
     listing dashed, in an entry of its own (``plotting.company_curves``). ``listed_alone``: without that, for the TTM
-    changes and for the shares of the companies' total, which an estimate has no place in. Under --ttm ``own`` begins
-    a year before Start.
+    changes and for the shares of the companies' total, which an estimate has no place in. Those (``shares``) are taken
+    in U.S. dollars whatever the master, a share being the same in any currency and a company its own master still one
+    of the total; on the dates every company drawn has a figure, so that no value between two quarters' ends goes in.
+    Under --ttm ``own`` begins a year before Start.
     """
     ticked = [company for company in COMPANIES if getattr(config, company.show_field)]
     one = nation_by_key(config.base_nation).currency if config.base_nation is not None else config.master_in_effect or COMPARE_DEFAULT_CURRENCY
+    if shares:
+        one = COMPARE_DEFAULT_CURRENCY
     if not ticked:
         print("  Note: the market values compared draw nothing: no company is ticked.")
     ticked = [company for company in ticked if company.currency != one]
     with chart_ending(own.end):
         curves = company_curves([(company, one) for company in ticked], own, adjusted=config.compare_measure == REAL_COMPANIES_MEASURE, by_company=True, listed_alone=listed_alone)
+    if listed_alone:
+        kept = []
+        for company, extra in curves:
+            figures = extra.values.index
+            if len(figures) and figures[-1] < figures[0] + (pd.DateOffset(years=1) if config.ttm else pd.Timedelta(days=1)):
+                print(f"  Note: {company.name} was listed on {figures[0]:%Y-%m-%d} and has too few figures since; it is left off the comparison.")
+            else:
+                kept.append((company, extra))
+        curves = kept
+    if shares and curves:
+        common = reduce(pd.DatetimeIndex.intersection, (extra.values.index for _company, extra in curves))
+        latest, extra = max(curves, key=lambda curve: curve[1].values.index[0])
+        if (first := extra.values.index[0]) > own.start and len(curves) > 1:
+            print(f"  {latest.name}'s first figure, {first:%Y-%m-%d}, is the latest; the shares are taken on the dates all of them have one.")
+        curves = [(company, replace(extra, values=extra.values.loc[common])) for company, extra in curves]
     drawn: dict[str, _Drawn] = {}
     axis: ExtraAxis | None = None
     for company, extra in curves:
-        figures = extra.values.index
-        if listed_alone and len(figures) and figures[-1] < figures[0] + (pd.DateOffset(years=1) if config.ttm else pd.Timedelta(days=1)):
-            print(f"  Note: {company.name} was listed on {figures[0]:%Y-%m-%d} and has too few figures since; it is left off the comparison.")
-            continue
         in_range, _projected = extra_points(extra, own)
         before = _artists(ax)
         line = add_macro_line(
@@ -1346,7 +1367,7 @@ def _draw_companies(ax: Axes, config: PlotConfig, own: PlotConfig, *, listed_alo
                 print(f"  Note: {company.name} has no listed figure in the window.")
             continue
         draw_join(ax, extra, own)
-        read_alone(line)
+        mark_figures_alone(line)
         line.set_label(COMPANY_BEFORE_LABEL.format(label=company.name) if extra.estimated else company.name)
         if axis is None:
             axis = ExtraAxis(ax, extra.axis_label, extra.tick_format)

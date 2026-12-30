@@ -106,6 +106,8 @@ _SERIES_ATTR = "_ratesplot_export_series"
 _SUBTITLE_ATTR = "_ratesplot_export_subtitle"
 _CURRENCY_ATTR = "_ratesplot_amounts_currency"
 _PRICE_BASE_ATTR = "_ratesplot_price_base"
+# On a line whose points are its figures, nothing known between them (a company's market value at each quarter's end, 14.0).
+_FIGURES_ALONE_ATTR = "_ratesplot_figures_alone"
 # The comparison chart's (batch 26): a zoom or a pan on it moves the dates alone.
 _DATES_ONLY_ATTR = "_ratesplot_dates_only"
 YIELD_AXIS = "yield"
@@ -137,6 +139,17 @@ def mark_series(line: Line2D, name: str, axis: str) -> Line2D:
 def series_of(line: Line2D) -> tuple[str, str] | None:
     """The curve ``line`` is (a piece of), as ``mark_series`` marked it: ``(name, axis)``; None if it is not marked."""
     return getattr(line, _SERIES_ATTR, None)
+
+
+def mark_figures_alone(line: Line2D) -> Line2D:
+    """Record that ``line`` is known at its own points alone (a company's market value, or a rate in one, at the quarters' ends; 14.0): a data file has them and no value between, though the line is drawn on."""
+    setattr(line, _FIGURES_ALONE_ATTR, True)
+    return line
+
+
+def figures_alone(line: Line2D) -> bool:
+    """Whether ``mark_figures_alone`` marked ``line``."""
+    return getattr(line, _FIGURES_ALONE_ATTR, False)
 
 
 def mark_subtitle(figure: Figure, text: Text) -> None:
@@ -199,12 +212,13 @@ class ChartData:
 
 @dataclasses.dataclass
 class _Piece:
-    """One drawn piece of a curve: its points (dates as matplotlib's day numbers), drawn as steps or not, and the value a logarithmic axis counts from (0; -100 % on one of multiples), None on a linear one."""
+    """One drawn piece of a curve: its points (dates as matplotlib's day numbers), drawn as steps or not, the value a logarithmic axis counts from (0; -100 % on one of multiples), None on a linear one, and whether it is known at its points alone (``mark_figures_alone``)."""
 
     x: np.ndarray
     y: np.ndarray
     steps: bool
     log_from: float | None
+    alone: bool = False
 
 
 # What the logarithm is taken of on each logarithmic scale: the value less this.
@@ -223,7 +237,7 @@ def _pieces(figure: Figure) -> dict[tuple[str, str], list[_Piece]]:
             if not len(xy):
                 continue
             steps = line.get_drawstyle().startswith("steps")
-            curves.setdefault(mark, []).append(_Piece(xy[:, 0], xy[:, 1], steps, _LOG_FROM.get(line.axes.get_yscale())))
+            curves.setdefault(mark, []).append(_Piece(xy[:, 0], xy[:, 1], steps, _LOG_FROM.get(line.axes.get_yscale()), figures_alone(line)))
     for pieces in curves.values():
         pieces.sort(key=lambda piece: piece.x[0])
     return curves
@@ -236,7 +250,8 @@ def _values_on(pieces: list[_Piece], days: np.ndarray) -> np.ndarray:
     last value until the curve's next piece begins (Canada's monthly yields
     until its daily ones); a piece drawn as a line joins its points straight
     as the axis draws them (in the logarithm on a log axis). A point whose
-    value is NaN is a break in the line.
+    value is NaN is a break in the line. A piece known at its points alone
+    (a company's market value) shows none on any other day.
     """
     out = np.full(len(days), np.nan)
     for index, piece in enumerate(pieces):
@@ -248,6 +263,9 @@ def _values_on(pieces: list[_Piece], days: np.ndarray) -> np.ndarray:
             continue
         when = days[inside]
         at = np.searchsorted(piece.x, when, side="right") - 1  # the last point on or before each date
+        if piece.alone:
+            out[inside] = np.where(piece.x[at] == when, piece.y[at], np.nan)
+            continue
         if piece.steps:
             out[inside] = piece.y[at]
             continue
@@ -487,6 +505,9 @@ _SHARE_PRICES = re.compile(r"\bshares in \S")
 _PESO_SHARES = re.compile(r"^Mexican shares in (?!MXN\b)|^(?!Mexican ).*\bshares in MXN\b")
 _REAL_SHARES = re.compile(r"(?:\bshares|" + "|".join(re.escape(index.name) for index in PRIVATE_INDEXES) + r") in \S.*, inf\. adj\.")
 _REAL_PESO_SHARES = re.compile(r"\bshares in MXN, inf\. adj\.")
+# A company's market value adjusted for inflation (14.0), "Nvidia market value in CAD at 2026-11 prices"; and one in pesos.
+_REAL_COMPANY = re.compile(r" market value in \S.* at \d{4}-\d{2} prices")
+_REAL_PESO_COMPANY = re.compile(r" market value in MXN at \d{4}-\d{2} prices")
 OECD_SHARES_NAMED = "the OECD (Financial market, share prices)"
 # A figure that a company's market value is in (14.0): the value itself, "Nvidia market value in CAD"; a rate or a value in a company, "CAD per Nvidia",
 # "Nvidia per USD", "Apple market value in Nvidia", "Canadian shares in Nvidia"; amounts in one as the master are told by their currency.
@@ -541,7 +562,8 @@ def _acknowledged(curves: Iterable[tuple[str, str]], config: PlotConfig, nation_
     # prices one adjusted for inflation is worked out from, at any date (54.54).
     if (MX.key, BANXICO_NAMED) not in found and any(
             _PESO_RATE.search(name) and (config.start < PESO_RATE_ON_FRED_FROM or _REAL_RATE.search(name))
-            or _PESO_SHARES.search(name) and config.start < PESO_RATE_ON_FRED_FROM or _REAL_PESO_SHARES.search(name) for name, _axis in curves):
+            or _PESO_SHARES.search(name) and config.start < PESO_RATE_ON_FRED_FROM or _REAL_PESO_SHARES.search(name)
+            or _REAL_PESO_COMPANY.search(name) for name, _axis in curves):
         found.append((MX.key, BANXICO_NAMED))
     found += [("", words) for words in _monthly_prices_named(curves, config, amounts_in) if all(words != each for _key, each in found)]
     found += [("", words) for words in _listed_named((name for name, _axis in curves), config, nation_key)]
@@ -576,6 +598,8 @@ def _said_worked_out(curves: Iterable[tuple[str, str]], config: PlotConfig, nati
         said.append("the share prices adjusted for inflation worked out from the indexes published and consumer prices")
     if _holds_a_company(curves, amounts_in):
         said.append("a company's market value worked out: a share's price at the quarter's end, from money managers' reports, times the shares outstanding, from its own")
+    if any(_REAL_COMPANY.search(name) for name, _axis in curves):
+        said.append("the market values adjusted for inflation with the consumer prices of the currency each is in")
     if any(_ESTIMATED.search(name) for name, _axis in curves):
         said.append("before its listing an estimate, from what some of its shares were sold or valued at")
     return "; ".join(said)

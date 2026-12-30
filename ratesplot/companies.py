@@ -64,16 +64,18 @@ def _before_listing() -> pd.DataFrame:
 
 
 def estimated_value(code: str, until: pd.Timestamp | None = None) -> pd.Series:
-    """What ``code`` was worth before its listing by the estimates, U.S. dollars, to its first listed figure, where the dashed line ends, or to its offering where the file gives that (Amazon's); empty where it has none."""
+    """What ``code`` was worth before its listing by the estimates, U.S. dollars, each on its own date; empty where it has none. The figure at the listing is none of them (``market_value``)."""
     table = _before_listing()
     own = table.loc[table["company"] == code].sort_values("date")
-    if own.empty:
-        return pd.Series(dtype=float)
     values = pd.Series(own["usd"].to_numpy(float), index=pd.DatetimeIndex(own["date"]))
-    if own["kind"].iloc[-1] != OFFERING:
-        first = market_value(code).iloc[:1]
-        values = pd.concat([values.loc[values.index < first.index[0]], first])
     return values if until is None else values.loc[values.index <= until]
+
+
+def runs_to_listing(code: str) -> bool:
+    """Whether the dashed line of ``code``'s estimates runs on to its first listed figure: not where the last of them is its offering, years before the first quarter that can be read (Amazon's)."""
+    table = _before_listing()
+    own = table.loc[table["company"] == code].sort_values("date")
+    return not own.empty and own["kind"].iloc[-1] != OFFERING
 
 
 # What each kind of estimate rests on, as the message log counts them.
