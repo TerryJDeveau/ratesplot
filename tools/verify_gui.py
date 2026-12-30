@@ -3572,7 +3572,8 @@ def check_batch262(check: Check) -> None:
             packed = frames["country"].master.pack_slaves()
             return [key for frame in packed for key, own in frames.items() if own is frame]
 
-        every = list(frames)
+        # A company's own block (14.1) stands on a company's tab alone (the group "companies").
+        every = [key for key in frames if key not in frontend.COMPANIES_ONLY_BLOCKS]
         nations_tab = [key for key in every if key not in frontend.COMPARE_ONLY_BLOCKS]  # the base nation's too since 26.3
         check("on a nation's tab every block but the comparison's, in order", shown() == nations_tab, shown())
         box = app.flag_boxes["compare"]
