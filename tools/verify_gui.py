@@ -5732,7 +5732,14 @@ def check_select_blocks(check: Check) -> None:
         check("the button on the title's line, to its right, with a tip", str(title.cget("text")) == "Country selection" and abs((title.winfo_rooty() + title.winfo_height() / 2) - (button.winfo_rooty() + button.winfo_height() / 2)) <= 2
               and button.winfo_rootx() > title.winfo_rootx() + title.winfo_width() and gui._Tooltip.tips.get(button) == frontend.SELECT_TIP)
         width, before, drawn = app.column.winfo_width(), app._snapshot(), {key: id(figure) for key, (figure, *_rest) in app.figures.items()}
-        press("country")
+        needs = {key: [app.select_heads[key][0].width_for(columns) for columns in (1, 2)] for key in shown}
+        button.event_generate("<Enter>")
+        w.pump()
+        tip = gui._Tooltip.shown
+        button.event_generate("<ButtonPress-1>", x=4, y=4)
+        button.event_generate("<ButtonRelease-1>", x=4, y=4)
+        w.pump(20)
+        check("a click takes its tip away, which would lie over the boxes", tip is not None and tip.text == frontend.SELECT_TIP and tip.window is None and gui._Tooltip.shown is None)
         opened = {key: read(key) for key in shown}
         check("a press: that block's boxes, and “Close”; the others as they were", opened["country"][0] == "Close" and opened["country"][2] == len(app.select_heads["country"][0].cells) == len(TRUE_NATIONS) + 1
               and opened["country"][3] > 150 and all(box.winfo_ismapped() for box in (app.flag_boxes["cdn"], app.flag_boxes["compare"])) and all(opened[key] == first[key] for key in shown[1:]), opened)
@@ -5742,22 +5749,41 @@ def check_select_blocks(check: Check) -> None:
         w.pump(5)
         press("country")
         check("“Close”: hidden again, as high as before; the keyboard not left on a hidden box", read("country") == first["country"] and str(app.root.focus_get()) == str(button), (read("country"), app.root.focus_get()))
+        for key in shown:
+            app.show_boxes(key, True)
+        w.pump(20)
+        check("a hidden block needs the width it needs shown, so the column's default is the same", {key: [app.select_heads[key][0].width_for(columns) for columns in (1, 2)] for key in shown} == needs
+              and all(two > one > 50 for one, two in needs.values()), needs)
+        for key in shown:
+            app.show_boxes(key, False)
         w.tick("uk", True)
         check("a nation ticked: counted while its box is hidden", read("country")[1] == "3 ticked", read("country"))
         w.settle()
+        app._reset()
+        w.settle()
+        check("... after Reset, which leaves the charts ticked and takes off Also treat as currency", [read(key)[1] for key in shown] == ["3 ticked", "1 ticked", "none ticked"], [read(key)[1] for key in shown])
+        app._load_choices(before)
+        app.request_redraw()
+        w.settle()
+        check("... and with earlier choices put back, as Back does", [read(key)[1] for key in shown] == ["2 ticked", "2 ticked", "none ticked"], [read(key)[1] for key in shown])
         w.tick("compare", True)
         w.settle()
         check("on the tab Compare the bases' block has one of its own", app.block_frames["base-commodities"].winfo_ismapped() and read("base-commodities")[:3] == ("Select", "none ticked", 0), read("base-commodities"))
         press("base-commodities")
         check("... and opens", read("base-commodities")[0] == "Close" and read("base-commodities")[2] == len(COMMODITY_KEYS), read("base-commodities"))
-        for column in (420, 900):
-            app.paned.sash_place(0, column, 0)
-            w.pump(20)
+        flow, frame = app.select_heads["country"][0], app.block_frames["country"]
+        across = []
+        for column in (width, width + 200, width + 400):
+            w.sash(column)
             press("country")
-            boxes = [cell for cell, _wide in app.select_heads["country"][0].cells]
-            check(f"opened at another width of the column ({column}): in as many columns as fit", len({box.winfo_x() for box in boxes}) == app.select_heads["country"][0].columns
-                  and all(box.winfo_x() + box.winfo_width() <= app.block_frames["country"].winfo_width() for box in boxes), app.select_heads["country"][0].columns)
+            boxes = [cell for cell, _wide in flow.cells]
+            room = frame.winfo_width() - gui._block_overhead(frame)
+            fit = max(columns for columns in range(1, len(boxes) + 1) if flow.width_for(columns) <= room)
+            across.append(len({box.winfo_x() for box in boxes}))
+            check(f"opened with the column {column} px wide: in as many columns as fit, none past the edge", across[-1] == fit
+                  and all(box.winfo_x() + box.winfo_width() <= frame.winfo_width() for box in boxes), (across[-1], fit))
             press("country")
+        check("... more of them in a wider one", across[0] < across[-1], across)
 
 
 def check_equities(check: Check) -> None:

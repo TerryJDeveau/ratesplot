@@ -542,7 +542,9 @@ _RULED_HEAD_KEY = "ratesplot-ruled-head-"
 # button, which opens and closes by itself: the style shows the boxes while it is open, and one of its two words.
 _BEHIND_KEY = "ratesplot-behind-"
 _BOXES_KEY = "ratesplot-boxes-"
-_SELECT_HTML = f'<details class="ratesplot-select"><summary title="{SELECT_TIP}"><span>{SELECT_LABEL}</span><span>{CLOSE_LABEL}</span></summary></details>'
+# Its third word, the block's title, is for a screen reader alone, whose list of the page's buttons would hold four called "Select".
+_SELECT_HTML = (f'<details class="ratesplot-select"><summary title="{SELECT_TIP}"><span class="closed">{SELECT_LABEL}</span><span class="open">{CLOSE_LABEL}</span>'
+                '<span class="whose"> {title}</span></summary></details>')
 # How much of the theme's text colour a tip's background takes, set apart
 # from the sidebar's (batch 46.1, _INFO_ICON_STYLE).
 TIP_SHADE_PERCENT = 8
@@ -2931,7 +2933,7 @@ def _behind_button(bar, key: str, title: str):
     block = bar.container(key=_BEHIND_KEY + key)
     head = block.container(key=_RULED_HEAD_KEY + key, horizontal=True, vertical_alignment="center", gap="xsmall")
     head.subheader(title, width="content")
-    head.html(_SELECT_HTML, width="content")
+    head.html(_SELECT_HTML.format(title=title), width="content")
     # A tick and a number, where the window says "3 ticked": the words would take a second line at the sidebar's default width.
     ticked = boxes_ticked(key, _snapshot())
     if ticked:
@@ -3748,12 +3750,14 @@ section[data-testid="stSidebar"][aria-expanded="true"] { max-width: SIDEBAR_WIDE
 [class*="st-key-INDENT_KEY"] { padding-left: INDENT_REMrem; box-sizing: border-box; }
 [class*="st-key-RULED_HEAD_KEY"] { border-bottom: 2px solid #a3a8b8; padding-bottom: 8px; }
 .ratesplot-select summary {
-  display: block; min-width: 3.4rem; box-sizing: border-box; text-align: center; padding: 0.2rem 0.4rem; border: 1px solid rgb(from currentColor r g b / 0.2); border-radius: 0.5rem;
+  display: block; min-width: 3.4rem; box-sizing: border-box; text-align: center; padding: 0.2rem 0.4rem; border: 1px solid #a3a8b8; border-radius: 0.5rem;
+  border-color: rgb(from currentColor r g b / 0.2);
   background-color: rgb(from currentColor r g b / 0.03); font-size: 0.875rem; line-height: 1.4; cursor: pointer; user-select: none;
 }
 .ratesplot-select summary:hover { border-color: currentColor; }
 .ratesplot-select summary::-webkit-details-marker { display: none; }
-.ratesplot-select:not([open]) span:last-child, .ratesplot-select[open] span:first-child { display: none; }
+.ratesplot-select:not([open]) .open, .ratesplot-select[open] .closed { display: none; }
+.ratesplot-select .whose { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 [class*="st-key-BEHIND_KEY"]:not(:has(.ratesplot-select[open])) :is([data-testid="stLayoutWrapper"]:has(> [class*="st-key-BOXES_KEY"]), [class*="st-key-BOXES_KEY"]) { display: none; }
 [data-testid="stTab"] { padding: 0 0.6rem; }
 @media (min-width: PHONE_WIDTH_PXpx) { TAB_LIST { flex-wrap: wrap; row-gap: 0; } }
