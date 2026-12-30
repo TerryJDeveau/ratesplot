@@ -684,9 +684,12 @@ def units_per_usd_history(
 
 
 def _by_month(currency: str, per_usd: pd.Series, months: pd.DatetimeIndex) -> pd.Series:
-    """``currency``'s units per U.S. dollar averaged over each of ``months`` (their first days), its last average by then where it has no rate in one; a commodity's from its price's average."""
+    """``currency``'s units per U.S. dollar averaged over each of ``months`` (their first days), its last average by then where it has no rate in one; a commodity's from its price's average. A company's (14.0), known at the quarters' ends alone: the month's last figure, none in a month without one."""
     values = 1.0 / per_usd if currency in ASSET_CODES else per_usd
-    means = values.groupby(values.index.to_period("M").to_timestamp()).mean()
+    by_month = values.groupby(values.index.to_period("M").to_timestamp())
+    if currency in COMPANY_CODES:
+        return 1.0 / by_month.last().reindex(months)
+    means = by_month.mean()
     means = means.reindex(means.index.union(months)).ffill().reindex(months)
     return 1.0 / means if currency in ASSET_CODES else means
 

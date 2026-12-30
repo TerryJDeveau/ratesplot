@@ -15,6 +15,7 @@ from __future__ import annotations
 import contextlib
 import io
 import json
+import socket
 import sys
 from dataclasses import replace
 from pathlib import Path
@@ -29,7 +30,7 @@ matplotlib.use("Agg")
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from ratesplot import commodities, companies, companies_sources as sources, compare, export, fx, hover, options, plotting, real_fx, redraw  # noqa: E402
+from ratesplot import commodities, companies, companies_sources as sources, compare, equities, export, fx, hover, options, plotting, real_fx, redraw  # noqa: E402
 from ratesplot.cli import sort_tokens  # noqa: E402
 from ratesplot.config import COMMODITY_CODES, COMPANIES, COMPANY_CODES, COMPANY_COLOURS, COMPANY_NAMES, EQUITIES, FX_COLOURS, NATIONS, MasterConversion, PlotConfig, company_price  # noqa: E402
 
@@ -260,6 +261,27 @@ def check_job() -> None:
     check("... so without that guard half the value would stand", isinstance(passed, pd.Series) and passed.iloc[-1] == 8.67e10, passed)
     bought = {"each by another number": carried(through_a_split(1.4, 2.0, 1.0, 1.7, now=150.0), counted)[0], "two alike, the price up": carried(through_a_split(1.5, 1.5, 1.5, 1.5, now=180.0), counted)[0],
               "two alike of four": carried(through_a_split(1.4, 1.4, 1.0, 1.0, now=150.0), counted)[0]}
+    # TSMC gives its count once a year; two of the four managers read first don't hold it here.
+    taiwan = sources.FILERS["TSM"]
+    counted_yearly = {taiwan.ciks[0]: [("2024-12-31", "2025-04-17", 2.5e10), ("2025-12-31", "2026-03-01", 2.5e10)]}
+
+    def of_taiwan(holders: tuple[str, ...], failing: tuple[str, ...] = ()) -> object:
+        """TSMC's step through a split of 2 for 1 on 2026-03-10 not in the program, held by ``holders``, ``failing``'s filings of the quarter before refused."""
+        held = {cik: {"2025-12-31": "" if name in failing else holdings(OTHERS | ({taiwan.cusips[0]: 200.0} if name in holders else {})), "2026-03-31": holdings(OTHERS | ({taiwan.cusips[0]: 100.0} if name in holders else {}), held=2000)}
+                for name, cik in (sources.MANAGERS | sources.RESERVES).items()}
+        with answered(the_sec(held, counted_yearly)):
+            try:
+                return silently(lambda: sources.carried_on("TSM", pd.Series([1.0e12], index=pd.DatetimeIndex([BEFORE])), DAY("2026-06-20")))[0]
+            except ValueError as failure:
+                return str(failure)
+
+    fallen_back, kept_from = of_taiwan(("Northern Trust", "Geode", "Charles Schwab")), of_taiwan(("Swiss National Bank", "CalPERS", "Northern Trust", "New York State Common Retirement Fund"), failing=("Swiss National Bank", "CalPERS", "Northern Trust", "New York State Common Retirement Fund"))
+    check("a split told by the managers asked in reserve, where fewer than two of the first four hold the share", "held 2.00 times as many of TSM's shares" in str(fallen_back), fallen_back)
+    check("... and refused where filings that can't be read leave fewer than two to tell by", "were split by 2026-03-31, after their last count, can't be told: what Swiss National Bank, CalPERS" in str(kept_from), kept_from)
+    after_it = {NVDA.ciks[0]: [("2025-11-20", "2025-11-25", 1.02e9), ("2026-04-20", "2026-04-25", 1.02e9)]}
+    with answered(the_sec(through_a_split(1.6, 1.62, 1.6, 1.2, now=150.0), after_it)):
+        counted_after = silently(lambda: sources.doubted_holdings("NVDA", QUARTER, DAY("2026-06-20")))[0]
+    check("... and not asked of a count made after the quarter's end, which shows a split itself", counted_after == "", counted_after)
     check("managers who only bought more are no split", all(isinstance(each, pd.Series) for each in bought.values()), {name: each for name, each in bought.items() if not isinstance(each, pd.Series)})
     due_from = {day: [f"{quarter:%Y-%m-%d}" for quarter in sources.quarters_due(DAY("2026-09-30"), DAY(day))] for day in ("2027-02-10", "2027-02-11", "2027-05-13")}
     check("a quarter is due 42 days after its end", list(due_from.values()) == [[], ["2026-12-31"], ["2026-12-31", "2027-03-31"]], due_from)
@@ -347,7 +369,8 @@ def rising_prices(_currencies: list[str], _end: pd.Timestamp) -> dict[str, pd.Se
 @contextlib.contextmanager
 def no_rates_asked():
     with mock.patch.object(fx, "units_per_usd_history", side_effect=flat_history), mock.patch.object(plotting, "units_per_usd_history", side_effect=flat_history), \
-            mock.patch.object(plotting, "fred_ahead_for"), mock.patch.object(real_fx, "_price_indexes", side_effect=rising_prices):
+            mock.patch.object(plotting, "fred_ahead_for"), mock.patch.object(compare, "fred_ahead_for"), mock.patch.object(real_fx, "_price_indexes", side_effect=rising_prices), \
+            mock.patch.object(plotting, "metals_now", return_value={}), mock.patch.object(compare, "metals_now", return_value={}):
         yield
 
 
@@ -507,6 +530,20 @@ def check_figures_alone() -> None:
     real = points(figure, "Nvidia per USD")
     check("a rate in a company adjusted for inflation: at the quarters' ends too, none at the months' middles between", len(real) > 20 and real.index.is_quarter_end.all(), real.head(3).to_dict())
 
+    figure, said, line = chart("--eq:ca --compan:nvda,spcx --treat-c -s:2025", "eqca")
+    shares, listed = points(figure, "Canadian shares in Nvidia"), points(figure, "Canadian shares in SpaceX")
+    index, value = equities.share_index("cdn").loc["2025":], baked("NVDA").loc["2025":]
+    ratio = pd.Series({date: index.loc[date.replace(day=1)] / value.loc[date] for date in value.index if date.replace(day=1) in index.index})
+    table = export.chart_data(figure, line, "eqca")
+    column = table.names.index("Canadian shares in Nvidia")
+    check("a share index in a company: for the months of its quarters' ends alone, on the chart and in a saved file", list(shares.index) == [date.replace(day=1) for date in ratio.index] and ((shares.to_numpy() / ratio.to_numpy()) / (shares.iloc[0] / ratio.iloc[0]) - 1).__abs__().max() < 1e-9
+          and [date for date, row in zip(table.dates, table.values) if row[column] is not None] == list(shares.index), shares.tail(2).to_dict())
+    check("... a listing's month by its quarter's end", abs((listed.loc["2026-06-01"] / listed.iloc[-1]) / ((index.loc["2026-06-01"] / baked("SPCX").loc["2026-06-30"]) / (index.loc[listed.index[-1]] / baked("SPCX").iloc[-1])) - 1) < 1e-9, listed.to_dict())
+    figure, _said, _line = chart("--na:ca,us --compan:nvda --com:shares --master:NVDA -s:2020")
+    check("... and compared with a company the master", {date.month for date in points(figure, "Canadian shares in Nvidia").index} <= {3, 6, 9, 12}, points(figure, "Canadian shares in Nvidia").tail(2).to_dict())
+    _figure, said, _line = chart("--compan:nvda,aapl,spcx --com:companies --ttm --master:NVDA -s:2020")
+    check("one left off for its few figures: the log gives its own first day, not the first both have", "SpaceX's listed figures begin on 2026-06-12" in said, said)
+
     lines = {"as they are": "--compan:nvda,aapl,msft --com:companies --base-total -s:2024", "one of them the master": "--compan:nvda,aapl,msft --com:companies --base-total --master:NVDA -s:2024", "the Canadian dollar the master": "--na:ca,us --compan:nvda,aapl,msft --com:companies --base-total --master:CAD -s:2024"}
     total = sum(baked(code) for code in ("NVDA", "AAPL", "MSFT")).dropna().loc["2024":]
     for name, line in lines.items():
@@ -521,7 +558,7 @@ def check_figures_alone() -> None:
     shares = {name: points(figure, f"{name} market value in USD, share of the companies' total") for name in ("Nvidia", "SpaceX")}
     both = baked("NVDA").index.intersection(baked("SPCX").index)
     check("... on the dates all have a figure alone, so not on the day one was listed; one with a single figure left off and said", all(series.index.equals(both) for series in shares.values()) and points(figure, "Anthropic market value in USD").empty
-          and "Anthropic was listed on 2026-11-19 and has too few figures" in said and "SpaceX's first figure, 2026-06-12, is the latest" in said, (shares, said))
+          and "Anthropic's listed figures begin on 2026-11-19 and are too few" in said and "SpaceX's first figure, 2026-06-12, is the latest" in said, (shares, said))
     figure, _said, line = chart("--na:us,mx --compan:nvda,aapl --com:rcompanies -s:2020")
     table = export.chart_data(figure, line, compare.CHART.key)
     pesos = export._acknowledged([("Nvidia market value in MXN at 2026-11 prices", "fx:")], line, "nvda")
@@ -596,7 +633,7 @@ def check_comparison() -> None:
     check("in the base's currency, else the master's", list(units.values()) == ["CAD", "CAD", "NVDA"], units)
     check("the company that is the master has no line of its own", of("--compan:aapl,nvda --com:companies --master:NVDA -s:2015")[0] == ["Apple"], of("--compan:aapl,nvda --com:companies --master:NVDA -s:2015")[0])
     listed, _one, said, _axis = of("--compan:aapl,ant --com:companies", listed_alone=True)
-    check("as shares of their total: listed figures alone, one with too few left off and said", listed == ["Apple"] and "Anthropic was listed on 2026-11-19 and has too few figures since" in said, (listed, said))
+    check("as shares of their total: listed figures alone, one with too few left off and said", listed == ["Apple"] and "Anthropic's listed figures begin on 2026-11-19 and are too few" in said, (listed, said))
     none, _one, said, _axis = of("--na:ca,us --com:companies")
     check("no company ticked: nothing, and said", not none and "no company is ticked" in said, said)
     line = config("--compan:aapl,nvda --com:companies")
@@ -608,7 +645,13 @@ def check_comparison() -> None:
     check("a master acts on it but beside a base and on shares of the total", [bool(value) for value in acts.values()] == [True, False, False, False], acts)
 
 
+def _no_network(_socket, address) -> None:
+    """In place of ``socket.connect``: nothing here may ask the network."""
+    raise AssertionError(f"check_companies asked the network: {address}")
+
+
 def main() -> int:
+    socket.socket.connect = _no_network
     for part in (check_reader, check_job, check_figures, check_estimates, check_lines, check_figures_alone, check_rules, check_comparison):
         part()
     print(f"[companies] {sum(RESULTS)} of {len(RESULTS)} checks passed")

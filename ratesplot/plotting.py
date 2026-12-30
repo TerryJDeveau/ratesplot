@@ -2328,7 +2328,8 @@ def share_curves(wanted: Sequence[tuple[Nation, str]], config: PlotConfig, *, ad
             kind="shares",
             axis_group="shares",
             currency=currency,
-            held_across_month=not index.private,
+            held_across_month=not index.private and currency not in COMPANY_NAMES,
+            figures_alone=currency in COMPANY_NAMES,
         )))
     return curves
 

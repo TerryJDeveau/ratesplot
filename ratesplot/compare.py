@@ -112,7 +112,7 @@ from matplotlib.figure import Figure
 from matplotlib.lines import Line2D
 from matplotlib.ticker import FuncFormatter
 
-from . import http
+from . import companies, http
 from .axes import (
     ExtraAxis,
     apply_axes_formatting,
@@ -1312,6 +1312,8 @@ def _draw_shares(ax: Axes, config: PlotConfig, own: PlotConfig) -> tuple[list[_D
         if line is None:
             print(f"  Note: {index.name} has no figure in the window; it is left off the comparison.")
             continue
+        if extra.figures_alone:
+            mark_figures_alone(line)
         if axis is None:
             axis = ExtraAxis(ax, extra.axis_label, format_index_tick, COMPARED_FX_MIN_PAD_DECADES)
         drawn.append(_Drawn(index, [line], [(line, extra.value_format)], own, fitted=[(line, extra.label)], frame=frame, artists=_artists(ax) - before))
@@ -1343,7 +1345,8 @@ def _draw_companies(ax: Axes, config: PlotConfig, own: PlotConfig, *, listed_alo
         for company, extra in curves:
             figures = extra.values.index
             if len(figures) and figures[-1] < figures[0] + (pd.DateOffset(years=1) if config.ttm else pd.Timedelta(days=1)):
-                print(f"  Note: {company.name} was listed on {figures[0]:%Y-%m-%d} and has too few figures since; it is left off the comparison.")
+                begins = companies.market_value(company.currency).index[0]
+                print(f"  Note: {company.name}'s listed figures begin on {begins:%Y-%m-%d} and are too few for this chart; it is left off the comparison.")
             else:
                 kept.append((company, extra))
         curves = kept

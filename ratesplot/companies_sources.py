@@ -124,7 +124,7 @@ class NotYet(ValueError):
 
 def forget_answers() -> None:
     """Ask everything afresh: what one bake read isn't kept for the next in the same process."""
-    for kept in (_filings, _holdings, _concept):
+    for kept in (_filings, _holdings, _concept, _on_covers):
         kept.cache_clear()
 
 
@@ -271,6 +271,7 @@ class Count(NamedTuple):
     shares: float
 
 
+@cache
 def _on_covers(code: str, quarter: pd.Timestamp) -> list[Count]:
     """``code``'s shares on the cover page of each report filed near ``quarter``'s end, each class in shares of the one priced (``Filer.weights``), dated by the day filed."""
     filer = FILERS[code]
@@ -366,7 +367,7 @@ def carried_on(code: str, baked: pd.Series, today: pd.Timestamp) -> pd.Series:
                 raise ValueError(f"{missing}, {(today - quarter).days} days after the quarter's end") from None
             print(f"  {code}: {missing}.")
             break
-        if doubt := doubted_move(code, quarter, value, float(values.iloc[-1])) or doubted_count(code, quarter, shares, today) or doubted_holdings(code, quarter):
+        if doubt := doubted_move(code, quarter, value, float(values.iloc[-1])) or doubted_count(code, quarter, shares, today) or doubted_holdings(code, quarter, today):
             raise ValueError(doubt)
         values = pd.concat([values, pd.Series([round(value, -6)], index=pd.DatetimeIndex([quarter]))])
     return values
@@ -393,15 +394,21 @@ def doubted_count(code: str, quarter: pd.Timestamp, shares: float, today: pd.Tim
     return f"{code}'s shares at {quarter:%Y-%m-%d} are {moved:.2f} times the quarter's before it: a split not in the program, or a true move to be named as one (companies_sources)"
 
 
-def doubted_holdings(code: str, quarter: pd.Timestamp) -> str:
-    """Why a value isn't taken whose count was made before ``quarter``'s end: the managers' numbers of its shares moved alike since the quarter before, splits apart, as the price went the other way, the mark of a split since that count; "" where not, or with fewer than two that held it at both ends."""
+def doubted_holdings(code: str, quarter: pd.Timestamp, today: pd.Timestamp | None = None) -> str:
+    """Why a value isn't taken whose count was made before ``quarter``'s end: the managers' numbers of its shares moved alike since the quarter before, splits apart, as the price went the other way, the mark of a split since that count, which the count can't show; or a filing that can't be read leaves fewer than two to tell by. "" where not, or with fewer than two that held it at both ends (just listed)."""
     before = quarter - pd.offsets.QuarterEnd()
-    if f"{quarter:%Y-%m-%d}" in MOVES_SEEN.get(code, ()):
+    if f"{quarter:%Y-%m-%d}" in MOVES_SEEN.get(code, ()) or shares_at(code, quarter, today).when >= quarter:
         return ""
     split = split_between(code, before, quarter)
-    held = [(now, was) for manager in MANAGERS if (now := _held(manager, code, quarter)) and (was := _held(manager, code, before))]
+    held: list[tuple[Held, Held]] = []
+    unread: list[str] = []
+    for asked in (MANAGERS, RESERVES):
+        if len(held) < 2:
+            held += [(now, was) for manager in asked if (now := _held(manager, code, quarter)) and (was := _held(manager, code, before))]
+            unread += [manager for manager in asked if None in (_holdings(manager, f"{quarter:%Y-%m-%d}"), _holdings(manager, f"{before:%Y-%m-%d}"))]
     if len(held) < 2:
-        return ""
+        return (f"whether {code}'s shares were split by {quarter:%Y-%m-%d}, after their last count, can't be told: "
+                f"what {', '.join(unread)} filed can't be read") if unread else ""
     moved = sorted(now.shares / was.shares / split for now, was in held)
     middle, price = median(moved), median(now.price / was.price * split for now, was in held)
     alike = any(high / low <= MOVED_ALIKE and (low > LARGEST_COUNT_MOVE or high < 1 / LARGEST_COUNT_MOVE) for low, high in zip(moved, moved[1:]))
