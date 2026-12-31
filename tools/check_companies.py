@@ -27,6 +27,7 @@ import matplotlib
 import matplotlib.dates as mdates
 import numpy as np
 import pandas as pd
+import requests
 
 matplotlib.use("Agg")
 ROOT = Path(__file__).resolve().parents[1]
@@ -1134,6 +1135,9 @@ def check_funds() -> None:
     unread["SPDR", "2026-03-31"] = [""]
     failure, _asked = price(unread)
     check("... but where the fund isn't among the others, said, and no quarter that is not out yet", isinstance(failure, ValueError) and not isinstance(failure, sources.NotYet) and "can't be read (404 for that report)" in str(failure), failure)
+    unread["SPDR", "2026-03-31"] = ["<html>The site is being mended</html>"]
+    failure, _asked = price(unread)
+    check("... nor one whose first bytes name no fund, a page in its place", isinstance(failure, ValueError) and not isinstance(failure, sources.NotYet) and "names no fund" in str(failure), failure)
     unread["SPDR", "2026-03-31"] = ["refused"] * 5
     failure, asked = price(unread)
     check("a refusal among the first bytes: no more of them asked for", isinstance(failure, http.SourceRefused) and len(asked["start"]) == 1, (failure, asked))
@@ -1202,32 +1206,60 @@ def check_typed() -> None:
         ("a company unknown", row.replace("SAMSUNG", "SAMSONG"), "a company unknown: SAMSONG"), ("a class unknown", row.replace(",common,", ",golden,"), "SAMSUNG has no golden share"), ("a row twice", f"{row}\n{row}", "typed twice"),
         ("no source", ",".join(row.split(",")[:4]) + ",", "no source"), ("nought", row.replace(figure, "0"), "not above zero"), ("a day that ends no quarter", row.replace("-31,", "-30,"), "not a quarter's end"),
         ("a year mistyped, to come", row.replace(",2025-", ",2055-"), "a day to come"), ("ten times as many, a figure mistyped", row.replace(figure, figure + "0"), "9.92 times the shares of"),
-        ("a tenth more, one given for ten held and not told", row.replace(figure, str(round(int(figure) * 1.1))), "1.09 times the shares of"),
+        ("a tenth more, one given for ten held and not told", row.replace(figure, str(round(int(figure) * 1.1))), "1.09 times the shares of"), ("a tenth as many", row.replace(figure, figure[:-1]), "0.0992 times the shares of"),
+        ("a day there isn't", row.replace("-31,", "-32,"), "can't be read: date '2025-"), ("a letter in it", row.replace(figure, f"{figure}o"), f"can't be read: shares '{figure}o'"),
+        ("commas in it", row.replace(figure, f"{int(figure):,}"), "cells, not 5"), ("no day", f"SAMSUNG,,{row.split(',', 2)[2]}", "can't be read: date ''"),
     ):
         failure, others = refused(abroad.COUNTS, row, new)
         check(f"a number of shares with {name}: refused, the other companies' read", "counts.csv" in failure and words in failure and others, failure[:300])
     aramco = next(line for line in text[abroad.RESULTS].splitlines() if line.startswith("ARAMCO,2024-01-01,2024-12-31"))
-    for name, new, words in (("neither earnings nor income", aramco.replace(",105038,", ",,"), "neither earnings a share nor income"), ("a span that ends before it begins", aramco.replace("2024-01-01", "2025-01-01"), "begins after it ends"),
-                             ("no revenue", aramco.replace(",480446,", ",,"), "no revenue"), ("a row twice", f"{aramco}\n{aramco}", "typed twice")):
-        failure, others = refused(abroad.RESULTS, aramco, new, "ARAMCO")
-        check(f"a result with {name}: refused, the other companies' read", "results.csv, ARAMCO" in failure and words in failure and others, failure[:300])
+    samsung = next(line for line in text[abroad.RESULTS].splitlines() if line.startswith("SAMSUNG,2026-01-01,2026-03-31,,7056,47101190,133873444,"))
+    newest = next(line for line in text[abroad.RESULTS].splitlines() if line.startswith("SAMSUNG,2026-01-01,2026-09-30,,29012,193578792,500626123,"))
+    jumps = "times that of the one before it, a figure mistyped"
+    for name, old, new, words in (
+        ("neither earnings nor income", aramco, aramco.replace(",105038,", ",,"), "2024-12-31: no income"), ("a span that ends before it begins", aramco, aramco.replace("2024-01-01", "2025-01-01"), "not of the year to date"),
+        ("no revenue", aramco, aramco.replace(",480446,", ",,"), "no revenue"), ("a row twice", aramco, f"{aramco}\n{aramco}", "typed twice"), ("earnings and no income", samsung, samsung.replace(",47101190,", ",,"), "2026-03-31: no income"),
+        ("the first day of the year before's row", samsung, samsung.replace("2026-01-01", "2025-01-01"), "not of the year to date"), ("a first day a month late", samsung, samsung.replace("2026-01-01", "2026-02-01"), "not of the year to date"),
+        ("no average shares", samsung, samsung.replace(",6674.972,", ",,"), "no average shares"), ("earnings ten times too small", samsung, samsung.replace(",7056,", ",705.6,"), "over 5% off the income"),
+        ("earnings with a wrong sign", samsung, samsung.replace(",7056,", ",-7056,"), "over 5% off the income"), ("an income ten times too large", samsung, samsung.replace(",47101190,", ",471011900,"), "over 5% off the income"),
+        ("a revenue ten times too large", samsung, samsung.replace(",133873444,", ",1338734440,"), jumps), ("a revenue ten times too small", samsung, samsung.replace(",133873444,", ",13387344,"), jumps),
+        ("a revenue ten times too large, the newest", newest, newest.replace(",500626123,", ",5006261230,"), f"2026-09-30: the quarter's own revenue 27.4 {jumps}"),
+        ("a year's revenue ten times too small", aramco, aramco.replace(",480446,", ",48044,"), f"-2.57 {jumps}"),
+        ("a day there isn't", samsung, samsung.replace("2026-03-31", "2026-03-32"), "2026-01-01,2026-03-32: can't be read: last '2026-03-32'"), ("commas in a figure", samsung, samsung.replace(",47101190,", ',"47,101,190",'), "can't be read: income '47,101,190'"),
+        ("a mistyped day its shares are counted on", samsung, samsung.replace(",,7056,", ",2026-04-31,7056,"), "can't be read: counted '2026-04-31'"),
+    ):
+        code = old.partition(",")[0]
+        failure, others = refused(abroad.RESULTS, old, new, code)
+        check(f"a result with {name}: refused, the other companies' read", f"results.csv, {code}" in failure and words in failure and others, failure[:300])
+    with mock.patch.dict(sources.MOVES_SEEN, {"SAMSUNG": ("2026-03-31", "2026-06-30", "2026-09-30")}):
+        true = [refused(abroad.RESULTS, samsung, samsung.replace(old, new), "SAMSUNG")[0] for old, new in ((",133873444,", ",280000000,"), (",7056,", ",6000,"))]
+    check("... a true one, named in MOVES_SEEN: taken", true == ["", ""], true)
 
     def doubted(**changed: object) -> str:
         """What is said of Tencent's newest result with some of its figures changed."""
         table = abroad._table(abroad.RESULTS).copy()
         last = table.index[(table["company"] == "TENCENT") & (table["last"] == DAY("2026-09-30"))][0]
         for column, value in changed.items():
+            table[column] = table[column].astype(float)
             table.loc[last, column] = value
         kept = abroad._table
         with mock.patch.object(abroad, "_table", side_effect=lambda name: table if name == abroad.RESULTS else kept(name)):
             return raised(lambda: abroad.results_abroad("TENCENT", companies.EARNINGS, DAY("2019-09-30")))
 
-    check("a figure typed ten times too large: its earnings by the revenue, its average shares by those there are", "times the revenue" in doubted(earnings=193.54) and "10.1 times those there were" in doubted(shares=91560.0, earnings=1.9354) and not doubted(earnings=19.355), (doubted(earnings=193.54), doubted(shares=91560.0, earnings=1.9354)))
+    apart = [doubted(earnings=193.54, income=1777270.0), doubted(shares=91560.0, earnings=1.9354), doubted(shares=915.6, earnings=193.54), doubted(earnings=19.355)]
+    check("a figure typed ten times too large: its earnings and income by the revenue, its average shares by those there are; too few of them too", "times the revenue" in apart[0] and "10.1 times those there were" in apart[1] and "0.101 times those there were" in apart[2] and not apart[3], apart)
     check("a result in the shares of after a split, not said to be: refused", "goes into the column counted" in doubted(earnings=19.354 / 5, shares=9156.0 * 5))
+    kept = abroad._table
+    for name, day, words in (("a year left out, its next quarters typed", "2025-12-31", "no twelve months to 2026-03-31, 2026-06-30, 2026-09-30"), ("a quarter left out, the year after typed", "2025-06-30", "no twelve months to 2026-06-30")):
+        fewer = results.loc[~((results["company"] == "TENCENT") & (results["last"] == DAY(day)))]
+        with mock.patch.object(abroad, "_table", side_effect=lambda table, fewer=fewer: fewer if table == abroad.RESULTS else kept(table)):
+            said = [raised(lambda: abroad.results_abroad("TENCENT", measure, DAY("2019-09-30"))) for measure in (companies.EARNINGS, companies.REVENUE)]
+        check(f"{name}: said, no quarter passed over in silence", all(words in each for each in said), said)
     check("each row's source an address", counts["source"].str.startswith("https://").all() and results["source"].str.startswith("https://").all())
 
     shares = abroad.shares_abroad
     check("the shares of a day: its own row's; the nearest one's, by the splits between", shares("TENCENT", "common", DAY("2025-12-31")) == 9120235999 and shares("TENCENT", "common", DAY("2025-12-20")) == 9120235999
+          and shares("TENCENT", "common", DAY("2025-11-15")) == 9120235999 != shares("TENCENT", "common", DAY("2025-11-14"))  # as near to 2025-09-30: the later
           and abs(shares("ARAMCO", "common", DAY("2022-06-30")) / (199911.7e6 * 1.1) - 1) < 1e-12 and shares("ARAMCO", "common", DAY("2022-03-31")) == 199911.7e6)
     files = lambda name: read_series(companies.COMPANIES_BAKED_SOURCE, name)  # noqa: E731
     today = files("TENCENT").index[-1] + pd.Timedelta(days=abroad.FUNDS_AFTER_DAYS - 1)
@@ -1316,6 +1348,7 @@ def check_abroad_bake() -> None:
 
     def answer(pieces: list[bytes], status: int = 200):
         closing = mock.MagicMock(status_code=status)
+        closing.raise_for_status.side_effect = requests.HTTPError(f"{status} for that address") if status >= 400 else None
         closing.iter_content.return_value = iter(pieces)
         closing.__enter__.return_value = closing
         return mock.patch.object(http.SEC_SESSION, "get", return_value=closing)
@@ -1325,7 +1358,9 @@ def check_abroad_bake() -> None:
             start = silently(lambda: http.sec_get_start("https://www.sec.gov/x", 20))[0]
         with answer([], 403):
             refusal = raised(lambda: silently(lambda: http.sec_get_start("https://www.sec.gov/x", 20)), http.SourceRefused)
-    check("the first bytes, however short the pieces they come in; a refusal said as one", start == "<seriesId>S000014048" and "refused the request (403)" in refusal, (start, refusal))
+        with answer([b"<seriesId>S000014048"], 500):
+            failure = raised(lambda: silently(lambda: http.sec_get_start("https://www.sec.gov/x", 20)), requests.HTTPError)
+    check("the first bytes, however short the pieces they come in; a refusal said as one, a failure as another", start == "<seriesId>S000014048" and "refused the request (403)" in refusal and "500 for that address" in failure, (start, refusal, failure))
 
 
 def check_abroad_words() -> None:

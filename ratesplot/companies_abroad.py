@@ -28,6 +28,7 @@ Check against published prices: SK hynix's prospectus of 2026-07-10 gives the lo
 
 from __future__ import annotations
 
+import csv
 import json
 import re
 from collections.abc import Callable
@@ -74,10 +75,14 @@ YEARLY_COUNTS = frozenset({"ARAMCO"})
 _HEAD_BYTES = 6000
 # A figure typed by hand is doubted: a number of shares this many times the one typed before it, splits apart (the largest true move since 2019 is
 # 1.03, and Saudi Aramco's gifts of one share for ten are 1.1); average diluted shares this many times those there were, or fewer (1.035, SK hynix's
-# convertible bonds); earnings this many times the revenue (1.02, SK hynix's half-year to 2026-06, a gain on its investments in it).
+# convertible bonds); earnings this many times the revenue (1.02, SK hynix's half-year to 2026-06, a gain on its investments in it); a quarter's own revenue
+# this many times that of the one before it, or fewer (0.56 to 1.64, Saudi Aramco's in 2020); earnings a share times the average shares this far from the
+# income typed beside them, a share of it (0.019, SK hynix's year 2024, whose diluted earnings are of a profit adjusted for the bonds).
 LARGEST_TYPED_MOVE = 1.06
 LARGEST_DILUTION = 1.06
 LARGEST_MARGIN = 1.2
+LARGEST_REVENUE_MOVE = 2.0
+INCOME_WITHIN = 0.05
 
 
 def _once(function):
@@ -168,8 +173,11 @@ def _holdings(family: str, series: str, quarter: str) -> dict[str, Holding] | No
         if when != quarter:
             continue
         try:
-            if _series_of(family, number) == series:
+            told = _series_of(family, number)
+            if told == series:
                 return parse_fund_holdings(sec_get(_report_url(family, number)).text)
+            if not told:
+                untold = f"{family}'s report {number} of {quarter} names no fund"
         except SourceRefused:
             raise
         except Exception as failure:
@@ -232,10 +240,19 @@ def doubted_split(code: str, share: str, quarter: pd.Timestamp, before: pd.Times
 
 @cache
 def _table(name: str) -> pd.DataFrame:
-    """A table kept by hand, ``COUNTS`` or ``RESULTS``, its rows by company and date; raises for a company unknown, whose rows would be nobody's."""
+    """A table kept by hand, ``COUNTS`` or ``RESULTS``, its rows by company and date, with what of a row can't be read in the column ``unread``, "" where all can: that stops its own company alone (``typed_rows``). Raises for a company unknown, whose rows would be nobody's."""
     path = data_file(COMPANIES_BAKED_SOURCE, name)
-    dates = ["date"] if name == COUNTS else ["first", "last", "counted"]
-    table = pd.read_csv(path, comment="#", parse_dates=dates)
+    with path.open(encoding="utf-8", newline="") as file:
+        header, *rows = csv.reader(line for line in file if line.strip() and not line.startswith("#"))
+    dates, numbers = (["date"], ["shares"]) if name == COUNTS else (["first", "last", "counted"], ["earnings", "income", "revenue", "shares"])
+    table = pd.DataFrame([[cell.strip() for cell in (row + [""] * len(header))[:len(header)]] for row in rows], columns=header)
+    unread = [[] if len(row) == len(header) else [f"{len(row)} cells, not {len(header)}"] for row in rows]
+    for column in (*dates, *numbers):
+        typed = table[column]
+        table[column] = pd.to_datetime(typed, format="%Y-%m-%d", errors="coerce") if column in dates else pd.to_numeric(typed, errors="coerce")
+        for place in table.index[table[column].isna() & ((typed != "") | (column in dates and column != "counted"))]:
+            unread[place].append(f"{column} {typed[place]!r}")
+    table["unread"] = [f"{','.join(row[1:3])}: can't be read: {', '.join(what)}" if what else "" for row, what in zip(rows, unread)]
     if unknown := sorted(set(table["company"]) - set(ABROAD)):
         raise ValueError(f"{path.name}: a company unknown: {', '.join(map(str, unknown))}")
     return table.sort_values(["company", dates[-1 if name == COUNTS else 1]], kind="stable")
@@ -246,12 +263,14 @@ def _now() -> pd.Timestamp:
 
 
 def typed_rows(name: str, code: str) -> pd.DataFrame:
-    """``code``'s rows of the table ``name``, by date; raises ``ValueError``, naming each, for a row that can't be: twice, without a source, not of a quarter's end, or of a day to come; a class of share it hasn't, a number of shares that isn't above zero or jumps with no split to say why; no revenue, or neither earnings nor income. Another company's rows stop nothing here."""
+    """``code``'s rows of the table ``name``, by date; raises ``ValueError``, naming each, for a row that can't be: unreadable, twice, without a source, not of a quarter's end, or of a day to come; a class of share it hasn't, a number of shares that isn't above zero or jumps with no split to say why; results not of the year to date, with a figure left out, whose earnings aren't the income's, or whose revenue jumps in a quarter. A true jump is named in ``MOVES_SEEN``. Another company's rows stop nothing here."""
     table = _table(name)
     own = table.loc[table["company"] == code]
+    if unread := [each for each in own["unread"] if each]:
+        raise ValueError(f"{name}.csv, {code}: {'; '.join(unread)}")
     ends = own["date" if name == COUNTS else "last"]
     wrong = [f"{end:%Y-%m-%d}: {why}" for why, some in (
-        ("no source", own["source"].isna()), ("not a quarter's end", ~ends.dt.is_quarter_end), ("a day to come", ends > _now()),
+        ("no source", own["source"] == ""), ("not a quarter's end", ~ends.dt.is_quarter_end), ("a day to come", ends > _now()),
         ("typed twice", own.duplicated(["date", "class"] if name == COUNTS else ["first", "last"])),
     ) for end in ends[some]]
     if name == COUNTS:
@@ -264,13 +283,26 @@ def typed_rows(name: str, code: str) -> pd.DataFrame:
                 if not 1 / LARGEST_TYPED_MOVE <= moved <= LARGEST_TYPED_MOVE and f"{day:%Y-%m-%d}" not in MOVES_SEEN.get(code, ()):
                     wrong.append(f"{day:%Y-%m-%d}: {moved:.3g} times the shares of {then:%Y-%m-%d}, a figure mistyped, a split not in companies.SPLITS, or a true move to be named in MOVES_SEEN (companies_sources)")
     else:
+        moved, seen = _revenue_moves(own), ends.dt.strftime("%Y-%m-%d").isin(MOVES_SEEN.get(code, ()))
+        apart = (own["earnings"] * own["shares"] / own["income"] - 1.0).abs()
         wrong += [f"{end:%Y-%m-%d}: {why}" for why, some in (
-            ("no revenue", ~(own["revenue"] > 0)), ("begins after it ends", own["first"] >= own["last"]),
-            ("neither earnings a share nor income and shares", own["earnings"].isna() & (own["income"].isna() | own["shares"].isna())),
+            ("no revenue", ~(own["revenue"] > 0)), ("no income", own["income"].isna()), ("no average shares", ~(own["shares"] > 0)),
+            ("not of the year to date, from its 1 January", own["first"] != ends.dt.to_period("Y").dt.start_time),
+            (f"earnings a share times the shares are over {INCOME_WITHIN:.0%} off the income: one of the three mistyped", (apart > INCOME_WITHIN) & ~seen),
         ) for end in ends[some]]
+        wrong += [f"{end:%Y-%m-%d}: the quarter's own revenue {moved[place]:.3g} times that of the one before it, a figure mistyped, or a true move to be named in MOVES_SEEN (companies_sources)"
+                  for place, end in ends[moved.notna() & ~moved.between(1 / LARGEST_REVENUE_MOVE, LARGEST_REVENUE_MOVE) & ~seen].items()]
     if wrong:
         raise ValueError(f"{name}.csv, {code}: {'; '.join(wrong)}")
     return own
+
+
+def _revenue_moves(own: pd.DataFrame) -> pd.Series:
+    """How many times the revenue of the quarter before each row's quarter had, both taken out of the years to date typed; none where one of them can't be."""
+    first = own["last"].dt.month == 3
+    follows = own["last"].dt.to_period("Q") == own["last"].shift(1).dt.to_period("Q") + 1
+    alone = own["revenue"].where(first, (own["revenue"] - own["revenue"].shift(1)).where(follows))
+    return (alone / alone.shift(1)).where(follows)
 
 
 def shares_abroad(code: str, share: str, day: pd.Timestamp) -> float:
@@ -303,8 +335,7 @@ def stated_by_hand(code: str) -> Stated:
         counted = row.last if pd.isna(row.counted) else row.counted
         stated.earnings[span] = (row.income / row.shares if pd.isna(row.earnings) else row.earnings), counted
         stated.revenue[span] = row.revenue * 1e6, counted
-        if not pd.isna(row.shares):
-            stated.shares[span] = row.shares * 1e6, counted
+        stated.shares[span] = row.shares * 1e6, counted
     return stated
 
 
@@ -326,11 +357,13 @@ def doubted_results(code: str, stated: Stated, since: pd.Timestamp) -> str:
 
 
 def results_abroad(code: str, measure: str, since: pd.Timestamp) -> pd.Series:
-    """What a share of ``code`` earned, or took in, over the twelve months to the end of each quarter typed, from the first that ended after ``since``, where its prices begin; raises where a figure typed is doubted (``doubted_results``)."""
+    """What a share of ``code`` earned, or took in, over the twelve months to the end of each quarter typed, from the first that ended after ``since``, where its prices begin; raises where a figure typed is doubted (``doubted_results``), and where a quarter typed has no twelve months, one before it left out."""
     stated = stated_by_hand(code)
     if doubt := doubted_results(code, stated, since):
         raise ValueError(doubt)
     found = a_share_over_twelve_months(code, stated, measure)
+    if lost := sorted({end for _start, end in stated.revenue if end >= since} - set(found.index)):
+        raise ValueError(f"results.csv, {code}: no twelve months to {', '.join(f'{end:%Y-%m-%d}' for end in lost)}: the year before, or the same part of it, isn't typed")
     return found.loc[found.index >= since]
 
 
