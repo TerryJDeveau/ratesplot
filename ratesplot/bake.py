@@ -217,7 +217,7 @@ from .de_data import (
     parse_jsonstat,
     term_structure_key,
 )
-from . import companies_sources
+from . import companies_abroad, companies_sources
 from .companies import COMPANIES_BAKED_SOURCE, EARNINGS, OLDER_EARNINGS, PRICE, REPORTED_IN, REVENUE, listed_on, share_code
 from .equities import AREAS, OECD_BAKED_SOURCE, SHARES_BASE_YEAR, shares_download
 from .euro_data import (
@@ -4398,14 +4398,35 @@ def bake_oecd_history(folder: Path | None = None, *, accept_withdrawn: bool = Fa
 
 
 def companies_baked_codes() -> list[str]:
-    """The names of the baked files of the companies' figures: of their market values their codes ("NVDA"), then of a share's price, earnings and revenue ("NVDA_price", 14.1); none of the results of a company that has filed none since its listing (Anthropic)."""
+    """The names of the baked files of the companies' figures: of their market values their codes ("NVDA"), then of a share's price, earnings and revenue ("NVDA_price", 14.1); none of the results of a company that has filed none since its listing (Anthropic). Last the price of another class of share, "SAMSUNG_preferred"."""
     of_a_share = [share_code(code, measure) for code in COMPANY_NAMES for measure in (PRICE, EARNINGS, REVENUE)]
-    return [*COMPANY_NAMES, *(name for name in of_a_share if name.endswith(PRICE) or baked.data_file(COMPANIES_BAKED_SOURCE, name).exists())]
+    other_classes = [share_code(code, share) for code, each in companies_abroad.ABROAD.items() for share in each.shares if share != companies_abroad.COMMON]
+    return [*COMPANY_NAMES, *(name for name in of_a_share if name.endswith(PRICE) or baked.data_file(COMPANIES_BAKED_SOURCE, name).exists()), *other_classes]
+
+
+def _abroad_comment(code: str, measure: str) -> str:
+    """What the comment of a file of a company not listed in New York says of its figures (``companies_abroad``)."""
+    if measure in (EARNINGS, REVENUE):
+        currency = {"KRW": "won", "CNY": "yuan"}.get(REPORTED_IN.get((code, measure), ""), "U.S. dollars, as it gives them itself")
+        how = "Added up from" if measure == EARNINGS else "Worked out, revenue over the average diluted shares, from"
+        return (f"{currency}, over the twelve months to the end of each quarter, in the shares of that day: no later split is worked in (companies.SPLITS).\n"
+                f"{how} the figures of its own reports as first given, typed by hand into results.csv (ratesplot.companies_abroad).\n")
+    if measure:
+        first = {"ARAMCO": " Its first figure is the price of its offering, on the day it was listed.", "SAMSUNG": " To 2025-09 of one family's, the other holding none." if measure == PRICE else ""}.get(code, "")
+        return ("U.S. dollars, at each quarter's end, in the shares of that day: no later split is worked in (companies.SPLITS). The exchange's closing\n"
+                "price, from what American index funds of two families report to the U.S. Securities and Exchange Commission (form N-PORT) where they\n"
+                f"agree, at the exchange rate they give (ratesplot.companies_abroad).{first}\n")
+    return ("U.S. dollars, to the million, at each quarter's end (and on the day it was listed, where that is the first).\n"
+            "Worked out: the price of a share, from what American index funds report to the U.S. Securities and Exchange Commission (form N-PORT), times the\n"
+            "shares there are but for those the company holds, from its own reports, typed by hand into counts.csv; each class at its own price\n"
+            "(ratesplot.companies_abroad). A quarter whose number of shares isn't typed yet has the nearest one's, and is worked out again.\n")
 
 
 def companies_comment(name: str, title: str) -> str:
     """The comment of the companies' baked file ``name`` (``companies_baked_codes``)."""
     code, _line, measure = name.partition("_")
+    if code in companies_abroad.ABROAD:
+        return f"{title}, {_abroad_comment(code, measure)}Written by tools/bake_archives.py --only companies (ratesplot.bake), read by ratesplot.companies;\nnot edited by hand."
     what = {
         "": "U.S. dollars, to the million, at each quarter's end (and on the day it was listed, where that is the first).\n"
             "Worked out: the price of a share, from what money managers report to the U.S. Securities and Exchange Commission (form 13F),\n"
@@ -4426,13 +4447,14 @@ def companies_comment(name: str, title: str) -> str:
 
 
 def bake_companies_history(folder: Path | None = None, *, accept_withdrawn: bool = False) -> list[SeriesBake]:
-    """Add each quarter's market value of the largest companies, once it is out, to ``ratesplot/data/companies/`` (14.0), and a share's price, earnings and revenue (14.1), worked out from filings with the SEC (``companies_sources``); most days nothing is due and nothing is asked.
+    """Add each quarter's market value of the largest companies, once it is out, to ``ratesplot/data/companies/`` (14.0), and a share's price, earnings and revenue (14.1), worked out from filings with the SEC (``companies_sources``; those not listed in New York, ``companies_abroad``); most days nothing is due and nothing is asked.
 
     The history before was worked out by hand once, by the same reader from 2013-06 and from older filings before
     (``companies``), and is not read again here.
     """
     print("Baking the largest companies' market values …")
     companies_sources.forget_answers()
+    companies_abroad.forget_answers()
     today = pd.Timestamp.now().normalize()
 
     def history(name: str) -> pd.Series | None:
@@ -4441,6 +4463,8 @@ def bake_companies_history(folder: Path | None = None, *, accept_withdrawn: bool
     def download(name: str) -> pd.Series:
         code, _line, measure = name.partition("_")
         known = history(name)
+        if code in companies_abroad.ABROAD:
+            return companies_abroad.carried_on_abroad(code, measure, history, today).rename(name)
         if measure in (EARNINGS, REVENUE) and (known is not None or listed_on(code) is not None):
             return companies_sources.results_carried_on(code, measure, known, today, history(code).index[0]).rename(name)
         if known is None:
@@ -4455,6 +4479,8 @@ def bake_companies_history(folder: Path | None = None, *, accept_withdrawn: bool
             # Of a company that has filed no results since its listing, none before it does; the file of any other gone is a fault.
             if measure == PRICE or history(share_code(code, measure)) is not None or listed_on(code) is None or companies_sources.first_results(code, measure, today, history(code).index[0]):
                 titles[share_code(code, measure)] = f"{name}'s {title}"
+    for code, each in companies_abroad.ABROAD.items():
+        titles |= {share_code(code, share): f"{COMPANY_NAMES[code]}'s price of a {share} share" for share in each.shares if share != companies_abroad.COMMON}
     return _bake_live_series(COMPANIES_BAKED_SOURCE, titles, download, companies_comment, folder, accept_withdrawn)
 
 

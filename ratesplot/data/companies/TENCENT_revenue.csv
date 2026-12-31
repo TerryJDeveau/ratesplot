@@ -1,0 +1,34 @@
+# Tencent's revenue a share, yuan, over the twelve months to the end of each quarter, in the shares of that day: no later split is worked in (companies.SPLITS).
+# Worked out, revenue over the average diluted shares, from the figures of its own reports as first given, typed by hand into results.csv (ratesplot.companies_abroad).
+# Written by tools/bake_archives.py --only companies (ratesplot.bake), read by ratesplot.companies;
+# not edited by hand.
+date,value
+2019-09-30,37.2103
+2019-12-31,39.2887
+2020-03-31,41.6037
+2020-06-30,44.267
+2020-09-30,47.1068
+2020-12-31,49.9548
+2021-03-31,52.665
+2021-06-30,54.9732
+2021-09-30,56.4845
+2021-12-31,57.7679
+2022-03-31,57.7823
+2022-06-30,57.3759
+2022-09-30,57.2474
+2022-12-31,57.1998
+2023-03-31,58.7448
+2023-06-30,60.4197
+2023-09-30,62.1301
+2023-12-31,63.373
+2024-03-31,64.6517
+2024-06-30,66.1772
+2024-09-30,67.9365
+2024-12-31,70.1804
+2025-03-31,72.7886
+2025-06-30,75.6986
+2025-09-30,78.7417
+2025-12-31,81.3248
+2026-03-31,83.2983
+2026-06-30,85.7105
+2026-09-30,87.5417

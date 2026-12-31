@@ -1,0 +1,36 @@
+# Tencent's market value, U.S. dollars, to the million, at each quarter's end (and on the day it was listed, where that is the first).
+# Worked out: the price of a share, from what American index funds report to the U.S. Securities and Exchange Commission (form N-PORT), times the
+# shares there are but for those the company holds, from its own reports, typed by hand into counts.csv; each class at its own price
+# (ratesplot.companies_abroad). A quarter whose number of shares isn't typed yet has the nearest one's, and is worked out again.
+# Written by tools/bake_archives.py --only companies (ratesplot.bake), read by ratesplot.companies;
+# not edited by hand.
+date,value
+2019-09-30,402381000000.0
+2019-12-31,460479000000.0
+2020-03-31,468606000000.0
+2020-06-30,614700000000.0
+2020-09-30,632586000000.0
+2020-12-31,697843000000.0
+2021-03-31,752829000000.0
+2021-06-30,721622000000.0
+2021-09-30,568775000000.0
+2021-12-31,562973000000.0
+2022-03-31,459299000000.0
+2022-06-30,434584000000.0
+2022-09-30,325655000000.0
+2022-12-31,409478000000.0
+2023-03-31,470263000000.0
+2023-06-30,405118000000.0
+2023-09-30,372500000000.0
+2023-12-31,356559000000.0
+2024-03-31,367285000000.0
+2024-06-30,446199000000.0
+2024-09-30,531123000000.0
+2024-12-31,495213000000.0
+2025-03-31,587792000000.0
+2025-06-30,587293000000.0
+2025-09-30,779965000000.0
+2025-12-31,701872000000.0
+2026-03-31,563245000000.0
+2026-06-30,498319000000.0
+2026-09-30,499431000000.0

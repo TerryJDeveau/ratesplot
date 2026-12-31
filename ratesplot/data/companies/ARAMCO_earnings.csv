@@ -1,0 +1,33 @@
+# Saudi Aramco's earnings a share, U.S. dollars, as it gives them itself, over the twelve months to the end of each quarter, in the shares of that day: no later split is worked in (companies.SPLITS).
+# Added up from the figures of its own reports as first given, typed by hand into results.csv (ratesplot.companies_abroad).
+# Written by tools/bake_archives.py --only companies (ratesplot.bake), read by ratesplot.companies;
+# not edited by hand.
+date,value
+2019-12-31,0.441349
+2020-03-31,0.415073
+2020-06-30,0.325125
+2020-09-30,0.277727
+2020-12-31,0.246708
+2021-03-31,0.266788
+2021-06-30,0.354206
+2021-09-30,0.440634
+2021-12-31,0.527182
+2022-03-31,0.611767
+2022-06-30,0.656661
+2022-09-30,0.713637
+2022-12-31,0.724182
+2023-03-31,0.694412
+2023-06-30,0.559708
+2023-09-30,0.523827
+2023-12-31,0.499039
+2024-03-31,0.483499
+2024-06-30,0.480517
+2024-09-30,0.451973
+2024-12-31,0.434232
+2025-03-31,0.425766
+2025-06-30,0.403145
+2025-09-30,0.402758
+2025-12-31,0.383704
+2026-03-31,0.410667
+2026-06-30,0.450215
+2026-09-30,0.494452

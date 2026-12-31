@@ -1,0 +1,35 @@
+# Tencent's price of a share, U.S. dollars, at each quarter's end, in the shares of that day: no later split is worked in (companies.SPLITS). The exchange's closing
+# price, from what American index funds of two families report to the U.S. Securities and Exchange Commission (form N-PORT) where they
+# agree, at the exchange rate they give (ratesplot.companies_abroad).
+# Written by tools/bake_archives.py --only companies (ratesplot.bake), read by ratesplot.companies;
+# not edited by hand.
+date,value
+2019-09-30,42.12057
+2019-12-31,48.204523
+2020-03-31,49.052368
+2020-06-30,64.331748
+2020-09-30,66.0
+2020-12-31,72.738059
+2021-03-31,78.462142
+2021-06-30,75.20104
+2021-09-30,59.270487
+2021-12-31,58.591896
+2022-03-31,47.782006
+2022-06-30,45.164045
+2022-09-30,33.936738
+2022-12-31,42.793356
+2023-03-31,49.14681
+2023-06-30,42.314269
+2023-09-30,39.096765
+2023-12-31,37.599811
+2024-03-31,38.817088
+2024-06-30,47.698337
+2024-09-30,57.238494
+2024-12-31,53.682117
+2025-03-31,63.879285
+2025-06-30,64.076433
+2025-09-30,85.214128
+2025-12-31,76.957667
+2026-03-31,61.733119
+2026-06-30,54.807098
+2026-09-30,54.927199

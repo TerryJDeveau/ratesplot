@@ -1,0 +1,35 @@
+# SK hynix's price of a share, U.S. dollars, at each quarter's end, in the shares of that day: no later split is worked in (companies.SPLITS). The exchange's closing
+# price, from what American index funds of two families report to the U.S. Securities and Exchange Commission (form N-PORT) where they
+# agree, at the exchange rate they give (ratesplot.companies_abroad).
+# Written by tools/bake_archives.py --only companies (ratesplot.bake), read by ratesplot.companies;
+# not edited by hand.
+date,value
+2019-09-30,68.720477
+2019-12-31,81.369708
+2020-03-31,68.427323
+2020-06-30,70.748639
+2020-09-30,71.825565
+2020-12-31,109.08589
+2021-03-31,117.07533
+2021-06-30,113.2176
+2021-09-30,86.993243
+2021-12-31,110.19979
+2022-03-31,97.355719
+2022-06-30,70.08626
+2022-09-30,58.083456
+2022-12-31,59.311981
+2023-03-31,68.056996
+2023-06-30,87.428375
+2023-09-30,85.000741
+2023-12-31,109.86878
+2024-03-31,132.36769
+2024-06-30,171.81257
+2024-09-30,133.51686
+2024-12-31,118.12655
+2025-03-31,129.50764
+2025-06-30,216.3604
+2025-09-30,247.67471
+2025-12-31,451.91073
+2026-03-31,526.88277
+2026-06-30,1710.4499
+2026-09-30,1312.1537

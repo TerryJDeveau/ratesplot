@@ -2102,6 +2102,22 @@ def sec_get(url: str, *, timeout: int = HTTP_TIMEOUT_SECONDS) -> requests.Respon
     return _get_for_the_bake(SEC_SESSION, "the U.S. Securities and Exchange Commission", url, timeout)
 
 
+def sec_get_start(url: str, size: int, *, timeout: int = HTTP_TIMEOUT_SECONDS) -> str:
+    """The first ``size`` bytes of one of the U.S. Securities and Exchange Commission's files, the rest not taken: what a report of some megabytes is of (``companies_abroad``). Asked as ``sec_get`` asks."""
+    time.sleep(_SEC_EVERY_SECONDS)
+    log_download(url)
+    with host_turn(url), SEC_SESSION.get(url, timeout=timeout, stream=True) as response:
+        if response.status_code in REFUSALS:
+            raise SourceRefused(f"the U.S. Securities and Exchange Commission refused the request ({response.status_code})")
+        response.raise_for_status()
+        start = b""
+        for piece in response.iter_content(size):  # a piece can be shorter than asked for
+            start += piece
+            if len(start) >= size:
+                break
+        return start[:size].decode("utf-8", "replace")
+
+
 def qpsd_get(url: str, *, timeout: int = HTTP_TIMEOUT_SECONDS) -> requests.Response:
     """GET the World Bank's data API, for the bake alone (``qpsd_data``; ``_get_for_the_bake``)."""
     return _get_for_the_bake(QPSD_SESSION, "the World Bank", url, timeout)

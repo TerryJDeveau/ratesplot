@@ -1,0 +1,33 @@
+# Saudi Aramco's revenue a share, U.S. dollars, as it gives them itself, over the twelve months to the end of each quarter, in the shares of that day: no later split is worked in (companies.SPLITS).
+# Worked out, revenue over the average diluted shares, from the figures of its own reports as first given, typed by hand into results.csv (ratesplot.companies_abroad).
+# Written by tools/bake_archives.py --only companies (ratesplot.bake), read by ratesplot.companies;
+# not edited by hand.
+date,value
+2019-12-31,1.65001
+2020-03-31,1.58693
+2020-06-30,1.34284
+2020-09-30,1.24128
+2020-12-31,1.15012
+2021-03-31,1.21654
+2021-06-30,1.49745
+2021-09-30,1.73325
+2021-12-31,2.00328
+2022-03-31,2.29236
+2022-06-30,2.4458
+2022-09-30,2.69865
+2022-12-31,2.7482
+2023-03-31,2.67893
+2023-06-30,2.2148
+2023-09-30,2.07695
+2023-12-31,2.04616
+2024-03-31,2.022
+2024-06-30,2.04666
+2024-09-30,2.01995
+2024-12-31,1.98618
+2025-03-31,1.97713
+2025-06-30,1.90718
+2025-09-30,1.85598
+2025-12-31,1.84244
+2026-03-31,1.88392
+2026-06-30,2.01032
+2026-09-30,2.13015

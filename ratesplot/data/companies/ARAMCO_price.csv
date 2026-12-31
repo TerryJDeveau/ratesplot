@@ -1,0 +1,35 @@
+# Saudi Aramco's price of a share, U.S. dollars, at each quarter's end, in the shares of that day: no later split is worked in (companies.SPLITS). The exchange's closing
+# price, from what American index funds of two families report to the U.S. Securities and Exchange Commission (form N-PORT) where they
+# agree, at the exchange rate they give (ratesplot.companies_abroad). Its first figure is the price of its offering, on the day it was listed.
+# Written by tools/bake_archives.py --only companies (ratesplot.bake), read by ratesplot.companies;
+# not edited by hand.
+date,value
+2019-12-11,8.5333333
+2019-12-31,9.3967424
+2020-03-31,8.0250199
+2020-06-30,8.6643563
+2020-09-30,9.5710363
+2020-12-31,9.3293528
+2021-03-31,9.598976
+2021-06-30,9.3590018
+2021-09-30,9.5982084
+2021-12-31,9.5354783
+2022-03-31,11.488738
+2022-06-30,10.340876
+2022-09-30,9.5421879
+2022-12-31,8.5417776
+2023-03-31,8.6048432
+2023-06-30,8.598395
+2023-09-30,9.3322135
+2023-12-31,8.8133333
+2024-03-31,8.1989068
+2024-06-30,7.3835164
+2024-09-30,7.2239697
+2024-12-31,7.4652685
+2025-03-31,7.1312415
+2025-06-30,6.4844687
+2025-09-30,6.5649832
+2025-12-31,6.3533113
+2026-03-31,7.3016042
+2026-06-30,6.9519855
+2026-09-30,6.7167359

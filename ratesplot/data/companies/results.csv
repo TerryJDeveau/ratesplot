@@ -1,0 +1,137 @@
+# What the companies not listed in New York report of their results, from the first day to the last of each span, as first given (ratesplot.companies_abroad): from its own
+# report, or, for some of 2018, 2019, 2021 and 2023, from the next year's, which repeats it; Saudi Aramco's revenue of the parts of 2019 as its reports
+# of 2020 give it, 0.9 % more than at first.
+# Kept by hand: a row is typed from each report, named beside it, once it is out (since 2026-12-30). Samsung and SK hynix in won, Tencent in yuan, Saudi
+# Aramco in U.S. dollars as it gives them itself (3.75 riyals). earnings: a share, diluted; where empty, income over shares. income (of the shareholders) and revenue: millions.
+# shares: the average diluted ones, millions (Samsung's: common and preferred together; Saudi Aramco's: its yearly average, as counted on the day "counted").
+company,first,last,counted,earnings,income,revenue,shares,source
+ARAMCO,2019-01-01,2019-03-31,,,22194,79369,199993,https://www.aramco.com/-/media/publications/corporate-reports/reports-and-presentations/2020/q1/saudi-aramco-q1-2020-interim-report-en.pdf
+ARAMCO,2019-01-01,2019-06-30,,,46938,165318,199993,https://www.aramco.com/-/media/publications/corporate-reports/reports-and-presentations/2020/q2---h1/saudi-aramco-q2-2020-interim-report-english.pdf
+ARAMCO,2019-01-01,2019-09-30,,,68215,246557,199993,https://www.aramco.com/-/media/publications/corporate-reports/reports-and-presentations/2020/q3/saudi-aramco-q3-2020-interim-report-english.pdf
+ARAMCO,2019-01-01,2019-12-31,,,88218,329809,199993,https://www.aramco.com/-/media/publications/corporate-reports/reports-and-presentations/2019/q4---fy/saudi-aramco-fy-2019-full-financials-english.pdf
+ARAMCO,2020-01-01,2020-03-31,,,16942,66759,199884,https://www.aramco.com/-/media/publications/corporate-reports/reports-and-presentations/2020/q1/saudi-aramco-q1-2020-interim-report-en.pdf
+ARAMCO,2020-01-01,2020-06-30,,,23707,103920,199884,https://www.aramco.com/-/media/publications/corporate-reports/reports-and-presentations/2020/q2---h1/saudi-aramco-q2-2020-interim-report-english.pdf
+ARAMCO,2020-01-01,2020-09-30,,,35514,164878,199884,https://www.aramco.com/-/media/publications/corporate-reports/reports-and-presentations/2020/q3/saudi-aramco-q3-2020-interim-report-english.pdf
+ARAMCO,2020-01-01,2020-12-31,,,49313,229891,199884,https://www.aramco.com/-/media/publications/corporate-reports/reports-and-presentations/2020/q4---fy/saudi-aramco-fy-2020-full-financials-english.pdf
+ARAMCO,2021-01-01,2021-03-31,,,20957,80042,199906,https://www.aramco.com/-/media/publications/corporate-reports/reports-and-presentations/2021/q1/saudi-aramco-q1-2021-interim-report-english.pdf
+ARAMCO,2021-01-01,2021-06-30,,,45198,173362,199906,https://www.aramco.com/-/media/publications/corporate-reports/reports-and-presentations/2021/q2---h1/saudi-aramco-q2-2021-interim-report-english.pdf
+ARAMCO,2021-01-01,2021-09-30,,,74284,281464,199906,https://www.aramco.com/-/media/publications/corporate-reports/reports-and-presentations/2021/q3/saudi-aramco-q3-2021-interim-report-english.pdf
+ARAMCO,2021-01-01,2021-12-31,2022-05-15,,105387,400468,219897,https://www.aramco.com/-/media/publications/corporate-reports/reports-and-presentations/2022/q4---fy/saudi-aramco-fy-2022-full-financials-english.pdf
+ARAMCO,2022-01-01,2022-03-31,2022-05-15,,37869,137839,219913,https://www.aramco.com/-/media/publications/corporate-reports/reports-and-presentations/2022/q1/saudi-aramco-q1-2022-interim-report-english.pdf
+ARAMCO,2022-01-01,2022-06-30,,,84215,310739,219913,https://www.aramco.com/-/media/publications/corporate-reports/reports-and-presentations/2022/q2---h1/saudi-aramco-h1-2022-interim-report-english.pdf
+ARAMCO,2022-01-01,2022-09-30,,,125833,474455,219913,https://www.aramco.com/-/media/publications/corporate-reports/reports-and-presentations/2022/q3/saudi-aramco-q3-2022-interim-report-english.pdf
+ARAMCO,2022-01-01,2022-12-31,,,159257,604366,219913,https://www.aramco.com/-/media/publications/corporate-reports/reports-and-presentations/2022/q4---fy/saudi-aramco-fy-2022-full-financials-english.pdf
+ARAMCO,2023-01-01,2023-03-31,2023-05-09,,31326,122622,241933,https://www.aramco.com/-/media/publications/corporate-reports/reports-and-presentations/2023/q1/saudi-aramco-q1-2023-interim-report-english.pdf
+ARAMCO,2023-01-01,2023-06-30,,,60361,242174,241933,https://www.aramco.com/-/media/publications/corporate-reports/reports-and-presentations/2023/q2---h1/saudi-aramco-h1-2023-interim-report-english.pdf
+ARAMCO,2023-01-01,2023-09-30,,,93303,372556,241933,https://www.aramco.com/-/media/publications/corporate-reports/reports-and-presentations/2023/q3/saudi-aramco-q3-2023-interim-report-english.pdf
+ARAMCO,2023-01-01,2023-12-31,,,120734,495033,241933,https://www.aramco.com/-/media/publications/corporate-reports/reports-and-presentations/2023/fy/saudi-aramco-fy-2023-full-financials-english.pdf
+ARAMCO,2024-01-01,2024-03-31,,,27562,116759,241894,https://www.aramco.com/-/media/publications/corporate-reports/reports-and-presentations/2024/q1/saudi-aramco-q1-2024-interim-report-english.pdf
+ARAMCO,2024-01-01,2024-06-30,,,55871,242256,241894,https://www.aramco.com/-/media/publications/corporate-reports/reports-and-presentations/2024/h1/saudi-aramco-h1-2024-interim-report-english.pdf
+ARAMCO,2024-01-01,2024-09-30,,,81903,366156,241894,https://www.aramco.com/-/media/publications/corporate-reports/reports-and-presentations/2024/q3/saudi-aramco-q3-2024-interim-report-english.pdf
+ARAMCO,2024-01-01,2024-12-31,,,105038,480446,241894,https://www.aramco.com/-/media/publications/corporate-reports/reports-and-presentations/2024/fy/saudi-aramco-fy-2024-full-financials-english.pdf
+ARAMCO,2025-01-01,2025-03-31,,,25513,114563,241882,https://www.aramco.com/-/media/publications/corporate-reports/reports-and-presentations/2025/q1/saudi-aramco-q1-2025-interim-report-english.pdf
+ARAMCO,2025-01-01,2025-06-30,,,48349,223135,241882,https://www.aramco.com/-/media/publications/corporate-reports/reports-and-presentations/2025/h1/saudi-aramco-h1-2025-interim-report-english.pdf
+ARAMCO,2025-01-01,2025-09-30,,,74286,334644,241882,https://www.aramco.com/-/media/publications/corporate-reports/reports-and-presentations/2025/q3/saudi-aramco-q3-2025-interim-report-english.pdf
+ARAMCO,2025-01-01,2025-12-31,,,92811,445654,241882,https://www.aramco.com/-/media/publications/corporate-reports/reports-and-presentations/2025/fy/saudi-aramco-fy-2025-full-financials-english.pdf
+ARAMCO,2026-01-01,2026-03-31,,,32035,124596,241882,https://www.aramco.com/-/media/publications/corporate-reports/reports-and-presentations/2026/q1/saudi-aramco-q1-2026-interim-report-english.pdf
+ARAMCO,2026-01-01,2026-06-30,,,64437,263742,241882,https://www.aramco.com/-/media/publications/corporate-reports/reports-and-presentations/2026/h1/saudi-aramco-h1-2026-interim-report-english.pdf
+ARAMCO,2026-01-01,2026-09-30,,,101074,404234,241882,https://www.aramco.com/-/media/publications/corporate-reports/reports-and-presentations/2026/q3/saudi-aramco-q3-2026-interim-report-english.pdf
+SAMSUNG,2018-01-01,2018-09-30,,5234,,184506365,6793.766,https://images.samsung.com/is/content/samsung/assets/global/ir/docs/2019_con_quarter03_soi.pdf
+SAMSUNG,2018-01-01,2018-12-31,,6461,,243771415,6793.49,https://images.samsung.com/is/content/samsung/assets/global/ir/docs/2019_con_quarter04_soi.pdf
+SAMSUNG,2019-01-01,2019-03-31,,752,,52385546,6792.67,https://images.samsung.com/is/content/samsung/assets/global/ir/docs/2019_con_quarter01_soi.pdf
+SAMSUNG,2019-01-01,2019-06-30,,1497,,108512650,6792.67,https://images.samsung.com/is/content/samsung/assets/global/ir/docs/2019_con_quarter02_soi.pdf
+SAMSUNG,2019-01-01,2019-09-30,,2396,,170516121,6792.67,https://images.samsung.com/is/content/samsung/assets/global/ir/docs/2019_con_quarter03_soi.pdf
+SAMSUNG,2019-01-01,2019-12-31,,3166,,230400881,6792.67,https://images.samsung.com/is/content/samsung/assets/global/ir/docs/2019_con_quarter04_soi.pdf
+SAMSUNG,2020-01-01,2020-03-31,,720,,55325178,6792.67,https://images.samsung.com/is/content/samsung/assets/global/ir/docs/2020_con_quarter01_soi.pdf
+SAMSUNG,2020-01-01,2020-06-30,,1528,,108291320,6792.67,https://images.samsung.com/is/content/samsung/assets/global/ir/docs/2020_con_quarter02_soi.pdf
+SAMSUNG,2020-01-01,2020-09-30,,2892,,175255480,6792.67,https://images.samsung.com/is/content/samsung/assets/global/ir/docs/2020_con_quarter03_soi.pdf
+SAMSUNG,2020-01-01,2020-12-31,,3841,,236806988,6792.67,https://images.samsung.com/is/content/samsung/assets/global/ir/docs/2020_con_quarter04_soi.pdf
+SAMSUNG,2021-01-01,2021-03-31,,1044,,65388503,6792.67,https://images.samsung.com/is/content/samsung/assets/global/ir/docs/2021_con_quarter01_soi.pdf
+SAMSUNG,2021-01-01,2021-06-30,,2435,,129060088,6792.67,https://images.samsung.com/is/content/samsung/assets/global/ir/docs/2021_con_quarter02_soi.pdf
+SAMSUNG,2021-01-01,2021-09-30,,4211,,203039275,6792.67,https://images.samsung.com/is/content/samsung/assets/global/ir/docs/2021_con_quarter03_soi.pdf
+SAMSUNG,2021-01-01,2021-12-31,,5777,,279604799,6792.67,https://images.samsung.com/is/content/samsung/assets/global/ir/docs/2021_con_quarter04_soi.pdf
+SAMSUNG,2022-01-01,2022-03-31,,1638,,77781498,6792.67,https://images.samsung.com/is/content/samsung/assets/global/ir/docs/2022_con_quarter01_soi.pdf
+SAMSUNG,2022-01-01,2022-06-30,,3251,,154985105,6792.67,https://images.samsung.com/is/content/samsung/assets/global/ir/docs/2022_con_quarter02_soi.pdf
+SAMSUNG,2022-01-01,2022-09-30,,4597,,231766785,6792.67,https://images.samsung.com/is/content/samsung/assets/global/ir/docs/2022_con_quarter03_soi.pdf
+SAMSUNG,2022-01-01,2022-12-31,,8057,,302231360,6792.67,https://images.samsung.com/is/content/samsung/assets/global/ir/docs/2022_con_quarter04_soi.pdf
+SAMSUNG,2023-01-01,2023-03-31,,206,,63745371,6792.67,https://images.samsung.com/is/content/samsung/assets/global/ir/docs/2023_con_quarter01_soi.pdf
+SAMSUNG,2023-01-01,2023-06-30,,434,,123750904,6792.67,https://images.samsung.com/is/content/samsung/assets/global/ir/docs/2023_con_quarter02_soi.pdf
+SAMSUNG,2023-01-01,2023-09-30,,1244,,191155556,6792.67,https://images.samsung.com/is/content/samsung/assets/global/ir/docs/2023_con_quarter03_soi.pdf
+SAMSUNG,2023-01-01,2023-12-31,,2131,,258935494,6792.67,https://images.samsung.com/is/content/samsung/assets/global/ir/docs/2023_con_quarter04_soi.pdf
+SAMSUNG,2024-01-01,2024-03-31,,975,,71915601,6792.67,https://images.samsung.com/is/content/samsung/assets/global/ir/docs/2024_con_quarter01_soi.pdf
+SAMSUNG,2024-01-01,2024-06-30,,2394,,145983903,6792.67,https://images.samsung.com/is/content/samsung/assets/global/ir/docs/2024_con_quarter02_soi.pdf
+SAMSUNG,2024-01-01,2024-09-30,,3834,,225082634,6792.67,https://images.samsung.com/is/content/samsung/assets/global/ir/docs/2024_con_quarter03_soi.pdf
+SAMSUNG,2024-01-01,2024-12-31,,4950,,300870903,6792.543,https://images.samsung.com/is/content/samsung/assets/global/ir/docs/2024_con_quarter04_soi.pdf
+SAMSUNG,2025-01-01,2025-03-31,,1192,,79140503,6737.064,https://images.samsung.com/is/content/samsung/assets/global/ir/docs/2025_con_quarter01_soi.pdf
+SAMSUNG,2025-01-01,2025-06-30,,1929,,153706820,6718.265,https://images.samsung.com/is/content/samsung/assets/global/ir/docs/2025_con_quarter02_soi.pdf
+SAMSUNG,2025-01-01,2025-09-30,,3723,,239768567,6707.398,https://images.samsung.com/is/content/samsung/assets/global/ir/docs/2025_con_quarter03_soi.pdf
+SAMSUNG,2025-01-01,2025-12-31,,6603,,333605938,6702.754,https://images.samsung.com/is/content/samsung/assets/global/ir/docs/2025_con_quarter04_soi.pdf
+SAMSUNG,2026-01-01,2026-03-31,,7056,,133873444,6674.972,https://images.samsung.com/is/content/samsung/assets/global/ir/docs/2026_con_quarter01_soi.pdf
+SAMSUNG,2026-01-01,2026-06-30,,17768,,305372914,6661.627,https://images.samsung.com/is/content/samsung/assets/global/ir/docs/2026_con_quarter02_soi.pdf
+SAMSUNG,2026-01-01,2026-09-30,,29012,,500626123,6668.767,https://images.samsung.com/is/content/samsung/assets/global/ir/docs/2026_con_quarter03_soi.pdf
+SKHY,2018-01-01,2018-09-30,,17270,,30506985,703.181187,https://www.skhynix.com/ir/UI-FR-IR12_T4 (2019q3)
+SKHY,2018-01-01,2018-12-31,,22252,,40445066,698.364251,https://www.skhynix.com/ir/UI-FR-IR12_T4 (2019q4)
+SKHY,2019-01-01,2019-03-31,,1612,,6772655,684.066765,https://www.skhynix.com/ir/UI-FR-IR12_T4 (2020q1)
+SKHY,2019-01-01,2019-06-30,,2395,,13224856,684.072776,https://www.skhynix.com/ir/UI-FR-IR12_T4 (2019q2)
+SKHY,2019-01-01,2019-09-30,,3116,,20063622,684.08042,https://www.skhynix.com/ir/UI-FR-IR12_T4 (2019q3)
+SKHY,2019-01-01,2019-12-31,,2943,,26990733,684.089944,https://www.skhynix.com/ir/UI-FR-IR12_T4 (2019q4)
+SKHY,2020-01-01,2020-03-31,,947,,7198892,684.144285,https://www.skhynix.com/ir/UI-FR-IR12_T4 (2020q1)
+SKHY,2020-01-01,2020-06-30,,2793,,15805426,684.131695,https://www.skhynix.com/ir/UI-FR-IR12_T4 (2020q2)
+SKHY,2020-01-01,2020-09-30,,4368,,23934193,684.12606,https://www.skhynix.com/ir/UI-FR-IR12_T4 (2020q3)
+SKHY,2020-01-01,2020-12-31,,6950,,31900418,684.139222,https://www.skhynix.com/ir/UI-FR-IR12_T4 (2020q4)
+SKHY,2021-01-01,2021-03-31,,1447,,8494188,684.274215,https://www.skhynix.com/ir/UI-FR-IR12_T4 (2021q1)
+SKHY,2021-01-01,2021-06-30,,4340,,18815859,685.451859,https://www.skhynix.com/ir/UI-FR-IR12_T4 (2021q2)
+SKHY,2021-01-01,2021-09-30,,9159,,30621183,686.260372,https://www.skhynix.com/ir/UI-FR-IR12_T4 (2021q3)
+SKHY,2021-01-01,2021-12-31,,13984,,42997792,686.661446,https://www.skhynix.com/ir/UI-FR-IR12_T4 (2021q4)
+SKHY,2022-01-01,2022-03-31,,2877,,12155653,687.828024,https://www.skhynix.com/ir/UI-FR-IR12_T4 (2022q1)
+SKHY,2022-01-01,2022-06-30,,7052,,25966654,687.821571,https://www.skhynix.com/ir/UI-FR-IR12_T4 (2022q2)
+SKHY,2022-01-01,2022-09-30,,8661,,36949537,687.80598,https://www.skhynix.com/ir/UI-FR-IR12_T4 (2022q3)
+SKHY,2022-01-01,2022-12-31,,3242,,44621568,687.80076,https://www.skhynix.com/ir/UI-FR-IR12_T4 (2022q4)
+SKHY,2023-01-01,2023-03-31,,-3751,,5088111,687.884807,https://www.skhynix.com/ir/UI-FR-IR12_T4 (2023q1)
+SKHY,2023-01-01,2023-06-30,,-8098,,12394044,687.982626,https://www.skhynix.com/ir/UI-FR-IR12_T4 (2023q2)
+SKHY,2023-01-01,2023-09-30,,-11272,,21460214,688.024496,https://www.skhynix.com/ir/UI-FR-IR12_T4 (2023q3)
+SKHY,2023-01-01,2023-12-31,,-13244,,32765719,688.051238,https://www.skhynix.com/ir/UI-FR-IR12_T4 (2023q4)
+SKHY,2024-01-01,2024-03-31,,2788,,12429598,688.946675,https://www.skhynix.com/ir/UI-FR-IR12_T4 (2024q1)
+SKHY,2024-01-01,2024-06-30,,8761,,28852856,689.349007,https://www.skhynix.com/ir/UI-FR-IR12_T4 (2024q2)
+SKHY,2024-01-01,2024-09-30,,16751,,46425925,709.753052,https://www.skhynix.com/ir/UI-FR-IR12_T4 (2024q3)
+SKHY,2024-01-01,2024-12-31,,28419,,66192960,709.834641,https://www.skhynix.com/ir/UI-FR-IR12_T4 (2024q4)
+SKHY,2025-01-01,2025-03-31,,11411,,17639141,710.834107,https://www.skhynix.com/ir/UI-FR-IR12_T4 (2025q1)
+SKHY,2025-01-01,2025-06-30,,20996,,39871093,711.094878,https://www.skhynix.com/ir/UI-FR-IR12_T4 (2025q2)
+SKHY,2025-01-01,2025-09-30,,38850,,64320022,711.232778,https://www.skhynix.com/ir/UI-FR-IR12_T4 (2025q3)
+SKHY,2025-01-01,2025-12-31,,60378,,97146675,711.266733,https://www.skhynix.com/ir/UI-FR-IR12_T4 (2025q4)
+SKHY,2026-01-01,2026-03-31,,56670,,52576287,711.592641,https://www.skhynix.com/ir/UI-FR-IR12_T4 (2026q1)
+SKHY,2026-01-01,2026-06-30,,188193,,131895033,711.615569,https://www.skhynix.com/ir/UI-FR-IR12_T4 (2026q2)
+SKHY,2026-01-01,2026-09-30,,242279,,236510516,715.236972,https://www.sec.gov/Archives/edgar/data/2120882/000119312526461909/d166755d6k.htm
+TENCENT,2018-01-01,2018-09-30,,6.741,,227798,9567,https://static.www.tencent.com/uploads/2019/11/13/de3544602b4489c2118fae39905b7173.pdf
+TENCENT,2018-01-01,2018-12-31,,8.228,,312694,9568,https://static.www.tencent.com/storage/uploads/2019/11/09/3a720270f02cc12cd0e69bbef64de1a5.pdf
+TENCENT,2019-01-01,2019-03-31,,2.844,,85465,9568,https://static.www.tencent.com/uploads/2020/05/13/9a37a7c0c48137220311b26dfdc942ae.pdf
+TENCENT,2019-01-01,2019-06-30,,5.362,,174286,9575,https://static.www.tencent.com/uploads/2020/08/12/c55264cf0ff1792728fea840f769bd78.pdf
+TENCENT,2019-01-01,2019-09-30,,7.486,,271522,9581,https://static.www.tencent.com/uploads/2019/11/13/de3544602b4489c2118fae39905b7173.pdf
+TENCENT,2019-01-01,2019-12-31,,9.643,,377289,9603,https://static.www.tencent.com/uploads/2020/03/18/6b095b5499bdb2a9aceb07296fd03a15.pdf
+TENCENT,2020-01-01,2020-03-31,,2.999,,108065,9604,https://static.www.tencent.com/uploads/2020/05/13/9a37a7c0c48137220311b26dfdc942ae.pdf
+TENCENT,2020-01-01,2020-06-30,,6.44,,222948,9614,https://static.www.tencent.com/uploads/2020/08/12/c55264cf0ff1792728fea840f769bd78.pdf
+TENCENT,2020-01-01,2020-09-30,,10.403,,348395,9632,https://static.www.tencent.com/uploads/2020/11/12/401d8dc30afe99cf54753beed1c06fa7.pdf
+TENCENT,2020-01-01,2020-12-31,,16.523,,482064,9650,https://static.www.tencent.com/uploads/2021/03/24/126c521057dbe25e51aa3d30d55b259f.pdf
+TENCENT,2021-01-01,2021-03-31,,4.917,,135303,9687,https://static.www.tencent.com/uploads/2021/05/20/46c908329b03d6d2e3cf9879d1fc2ea0.pdf
+TENCENT,2021-01-01,2021-06-30,,9.299,,273562,9694,https://static.www.tencent.com/uploads/2021/08/18/56f0153d6360435934c7d66aede5e161.pdf
+TENCENT,2021-01-01,2021-09-30,,13.313,,415930,9739,https://static.www.tencent.com/uploads/2021/11/10/aecb171a1ace5d6ddc1dce47d6e7dca1.pdf
+TENCENT,2021-01-01,2021-12-31,,23.164,,560118,9696,https://static.www.tencent.com/uploads/2022/03/23/08030c33af5d5ae19d4978a0c4cb2c25.PDF
+TENCENT,2022-01-01,2022-03-31,,2.404,,135471,9689,https://static.www.tencent.com/uploads/2022/05/18/102d15c49274446defc72a71f165d02a.pdf
+TENCENT,2022-01-01,2022-06-30,,4.32,,269505,9685,https://static.www.tencent.com/uploads/2022/08/17/791713851693e0db85c6e7f5c870d9d6.pdf
+TENCENT,2022-01-01,2022-09-30,,8.398,,409598,9709,https://static.www.tencent.com/uploads/2022/11/16/ba3e1ba6a94660e1c7e4fb6780dec613.PDF
+TENCENT,2022-01-01,2022-12-31,,19.341,,554552,9695,https://static.www.tencent.com/uploads/2023/03/22/353102f62813d629d9136362ff86c8e1.PDF
+TENCENT,2023-01-01,2023-03-31,,2.639,,149986,9657,https://static.www.tencent.com/uploads/2023/05/17/f8ae318abe141110e463ee1f2a008fd3.pdf
+TENCENT,2023-01-01,2023-06-30,,5.334,,299194,9634,https://static.www.tencent.com/uploads/2024/08/14/83f51aea3f9ebb3ccb4ef4a8cc539cc7.pdf
+TENCENT,2023-01-01,2023-09-30,,9.075,,453819,9632,https://static.www.tencent.com/uploads/2023/11/15/8861f49a7e89b0a319874f51d332a597.PDF
+TENCENT,2023-01-01,2023-12-31,,11.887,,609015,9610,https://static.www.tencent.com/uploads/2024/03/20/24a000d9b92e5f16ce75c7df13a3aee4.pdf
+TENCENT,2024-01-01,2024-03-31,,4.386,,159501,9484,https://static.www.tencent.com/uploads/2024/05/14/063e189abd210e0b2b77157b3cfd73ec.pdf
+TENCENT,2024-01-01,2024-06-30,,9.377,,320618,9466,https://static.www.tencent.com/uploads/2024/08/14/83f51aea3f9ebb3ccb4ef4a8cc539cc7.pdf
+TENCENT,2024-01-01,2024-09-30,,15.008,,487811,9438,https://static.www.tencent.com/uploads/2024/11/13/3fba55fd8dcb38a2ff37e34895a5f8db.pdf
+TENCENT,2024-01-01,2024-12-31,,20.486,,660257,9408,https://static.www.tencent.com/uploads/2025/03/19/0902084d7daee8fac5203387d9ad3af9.pdf
+TENCENT,2025-01-01,2025-03-31,,5.129,,180022,9261,https://static.www.tencent.com/uploads/2025/05/14/974f3a6fa84a248511004ddf4a498767.pdf
+TENCENT,2025-01-01,2025-06-30,,11.126,,364526,9253,https://static.www.tencent.com/uploads/2025/08/13/04bb9aff753a14a149d7c278f9fd29fa.pdf
+TENCENT,2025-01-01,2025-09-30,,17.882,,557395,9252,https://static.www.tencent.com/uploads/2025/11/13/e63656944030f90a5e4c8f1718d8bdd6.pdf
+TENCENT,2025-01-01,2025-12-31,,24.153,,751766,9244,https://static.www.tencent.com/uploads/2026/03/18/f78591955e05a6db4e31e128bdaefefa.pdf
+TENCENT,2026-01-01,2026-03-31,,6.302,,196458,9173,https://static.www.tencent.com/uploads/2026/05/13/59cf8219adbb046153f69387479350ac.pdf
+TENCENT,2026-01-01,2026-06-30,,12.417,,401243,9163,https://www.tencent.com/wp-content/uploads/2026/08/E700_IRA.pdf
+TENCENT,2026-01-01,2026-09-30,,19.354,,608579,9156,https://www.tencent.com/wp-content/uploads/2026/11/E700_3Qresults.pdf

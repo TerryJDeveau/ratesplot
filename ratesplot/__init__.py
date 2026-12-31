@@ -84,6 +84,8 @@ companies         the largest companies' market values by the quarter, worked ou
 companies_sources how: a share's price from money managers' reports times the shares outstanding; twelve months put
                   together from the companies' own reports; asked by the bake alone
 companies_releases TSMC's and ASML's quarters, from their releases, which the SEC's tables lack (14.1)
+companies_abroad  Saudi Aramco, Samsung, SK hynix and Tencent: a share's price from American index funds' reports of what
+                  they hold, their shares and results typed by hand from their own; read by the bake alone
 gui_private       its password's boxes in the window's Settings
 equities          the nations' share-price indexes, the OECD's by the month (batch 57), what is
                   left out of them, and each in another currency

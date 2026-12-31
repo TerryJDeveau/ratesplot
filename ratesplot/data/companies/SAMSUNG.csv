@@ -1,0 +1,36 @@
+# Samsung's market value, U.S. dollars, to the million, at each quarter's end (and on the day it was listed, where that is the first).
+# Worked out: the price of a share, from what American index funds report to the U.S. Securities and Exchange Commission (form N-PORT), times the
+# shares there are but for those the company holds, from its own reports, typed by hand into counts.csv; each class at its own price
+# (ratesplot.companies_abroad). A quarter whose number of shares isn't typed yet has the nearest one's, and is worked out again.
+# Written by tools/bake_archives.py --only companies (ratesplot.bake), read by ratesplot.companies;
+# not edited by hand.
+date,value
+2019-09-30,271974000000.0
+2019-12-31,320354000000.0
+2020-03-31,261268000000.0
+2020-06-30,293859000000.0
+2020-09-30,332618000000.0
+2020-12-31,500890000000.0
+2021-03-31,482448000000.0
+2021-06-30,481648000000.0
+2021-09-30,421988000000.0
+2021-12-31,442501000000.0
+2022-03-31,385577000000.0
+2022-06-30,295031000000.0
+2022-09-30,248542000000.0
+2022-12-31,293938000000.0
+2023-03-31,327549000000.0
+2023-06-30,364270000000.0
+2023-09-30,335838000000.0
+2023-12-31,403676000000.0
+2024-03-31,399373000000.0
+2024-06-30,391480000000.0
+2024-09-30,312783000000.0
+2024-12-31,239245000000.0
+2025-03-31,257340000000.0
+2025-06-30,290080000000.0
+2025-09-30,386494000000.0
+2025-12-31,534744000000.0
+2026-03-31,692056000000.0
+2026-06-30,1352445000000.0
+2026-09-30,1250143000000.0

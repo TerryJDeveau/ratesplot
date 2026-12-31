@@ -72,7 +72,7 @@ from __future__ import annotations
 import pandas as pd
 
 from .baked import read_series
-from .companies import market_value
+from .companies import FUND_PRICED, market_value
 from .config import COMMODITY_NAMES, COMPANY_CODES, METAL_CODES
 from .metal_quotes import MetalQuote
 from .metals import WORLD_BANK_BAKED_SOURCE, WORLD_BANK_COLUMNS, misprints
@@ -178,7 +178,8 @@ def price_source(code: str, day: pd.Timestamp) -> str:
     if code in METAL_CODES:
         return metal_source(code, day)
     if code in COMPANY_CODES:
-        return "its market value then, a quarter's end or the day it was listed, worked out from filings with the SEC"
+        filings = "index funds' filings with the SEC and its own reports" if code in FUND_PRICED else "filings with the SEC"
+        return f"its market value then, a quarter's end or the day it was listed, worked out from {filings}"
     if code == "WTI" and DAILY_FROM[code] <= day < WTI_SPOT_FROM:
         return f"New York Mercantile Exchange's nearest future, EIA {WTI_FUTURE_SERIES}"
     if code == "WTI" and day < DAILY_FROM[code]:

@@ -1,0 +1,34 @@
+# SK hynix's earnings a share, won, over the twelve months to the end of each quarter, in the shares of that day: no later split is worked in (companies.SPLITS).
+# Added up from the figures of its own reports as first given, typed by hand into results.csv (ratesplot.companies_abroad).
+# Written by tools/bake_archives.py --only companies (ratesplot.bake), read by ratesplot.companies;
+# not edited by hand.
+date,value
+2019-09-30,8098.0
+2019-12-31,2943.0
+2020-03-31,2278.0
+2020-06-30,3341.0
+2020-09-30,4195.0
+2020-12-31,6950.0
+2021-03-31,7450.0
+2021-06-30,8497.0
+2021-09-30,11741.0
+2021-12-31,13984.0
+2022-03-31,15414.0
+2022-06-30,16696.0
+2022-09-30,13486.0
+2022-12-31,3242.0
+2023-03-31,-3386.0
+2023-06-30,-11908.0
+2023-09-30,-16691.0
+2023-12-31,-13244.0
+2024-03-31,-6705.0
+2024-06-30,3615.0
+2024-09-30,14779.0
+2024-12-31,28419.0
+2025-03-31,37042.0
+2025-06-30,40654.0
+2025-09-30,50518.0
+2025-12-31,60378.0
+2026-03-31,105637.0
+2026-06-30,227575.0
+2026-09-30,263807.0

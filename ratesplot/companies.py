@@ -43,6 +43,7 @@ first, up to the first twelve months that today's rule covers whole (57.3).
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from functools import cache
 
 import pandas as pd
@@ -54,7 +55,10 @@ COMPANIES_BAKED_SOURCE = "companies"
 BEFORE_LISTING = "before_listing"  # the file of the estimates: company, date, usd, price, shares, kind, source
 # A share's figures (14.1), as their files are named after the company's ("NVDA_price"), and the currency of those not in U.S. dollars.
 PRICE, EARNINGS, REVENUE = "price", "earnings", "revenue"
-REPORTED_IN = {("ASML", EARNINGS): "EUR", ("ASML", REVENUE): "EUR"}
+REPORTED_IN = {
+    ("ASML", EARNINGS): "EUR", ("ASML", REVENUE): "EUR", ("TENCENT", EARNINGS): "CNY", ("TENCENT", REVENUE): "CNY",
+    ("SAMSUNG", EARNINGS): "KRW", ("SAMSUNG", REVENUE): "KRW", ("SKHY", EARNINGS): "KRW", ("SKHY", REVENUE): "KRW",
+}
 # Every split and dividend paid in shares since 1993-12: the first day a share was a new one, and how many each became (``ratesplot_b140/history/splits.csv``
 # names the filing of each before 2013, ``ratesplot_before_1999/results/splits_before_1999.csv`` of those before 1999; ASML's of 1997-05 is in no filing found, but in
 # two published tables of splits, and fits its counts; TSMC's are what a holder was given, without the staff's shares). Where a filing gives the month alone, the day is one in it that has every price and figure on its right
@@ -76,7 +80,12 @@ SPLITS: dict[str, tuple[tuple[str, float], ...]] = {
     "JPM": (("1998-06-13", 2.0), ("2000-06-10", 1.5)),
     "WMT": (("1999-04-20", 2.0), ("2024-02-26", 3.0)),
     "ASML": (("1997-05-12", 2.0), ("1998-05-08", 2.0), ("2000-04-16", 3.0)),
+    # One share more for ten held, each from the day its first report counts it: the shareholders gave their yes on 2022-05-12 and on 2023-05-08.
+    "ARAMCO": (("2022-05-15", 1.1), ("2023-05-09", 1.1)),
 }
+# Those not listed in New York when they were added: a share's price is from index funds' reports, not managers', and the shares there are from
+# the company's own reports alone (``companies_abroad.ABROAD``, which the bake alone reads).
+FUND_PRICED = frozenset({"ARAMCO", "SAMSUNG", "SKHY", "TENCENT"})
 # Whose earnings and revenue a share reach back before today's rule for diluted earnings: "fully diluted", or "primary", until it.
 OLDER_EARNINGS = frozenset({"AAPL", "MSFT", "MU", "LLY", "BRK", "AMD", "JPM", "WMT"})
 
@@ -88,6 +97,12 @@ def market_value(code: str, until: pd.Timestamp | None = None) -> pd.Series:
         raise ValueError(f"{COMPANY_NAMES[code]}'s market value is not in the program's history, and no drawing asks for it")
     values = values.dropna().rename(None).rename_axis(None)
     return values if until is None else values.loc[values.index <= until]
+
+
+def holders_named(codes: Iterable[str]) -> str:
+    """Whose reports the share prices of ``codes`` come from, for a sentence: "money managers'", "index funds'" (``FUND_PRICED``), or both."""
+    codes = set(codes)
+    return " and ".join(words for words, some in (("money managers'", codes - FUND_PRICED), ("index funds'", codes & FUND_PRICED)) if some)
 
 
 def share_code(code: str, measure: str) -> str:

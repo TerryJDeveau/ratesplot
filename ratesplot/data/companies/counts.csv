@@ -1,0 +1,127 @@
+# The shares of the companies not listed in New York at each quarter's end, all there are less those the company holds itself (ratesplot.companies_abroad).
+# Kept by hand: each quarter's rows are typed from the company's own report, named beside them, once it is out (since 2026-12-30). A date without a
+# row takes the nearest one's number, so a quarter's value is worked out again when its own is typed. Saudi Aramco gives its own shares once a year.
+company,date,class,shares,source
+ARAMCO,2019-12-31,common,199882800000,https://www.aramco.com/-/media/publications/corporate-reports/reports-and-presentations/2019/q4---fy/saudi-aramco-fy-2019-full-financials-english.pdf
+ARAMCO,2020-12-31,common,199898000000,https://www.aramco.com/-/media/publications/corporate-reports/reports-and-presentations/2022/q4---fy/saudi-aramco-fy-2022-full-financials-english.pdf
+ARAMCO,2021-12-31,common,199911700000,https://www.aramco.com/-/media/publications/corporate-reports/reports-and-presentations/2022/q4---fy/saudi-aramco-fy-2022-full-financials-english.pdf
+ARAMCO,2022-12-31,common,219923400000,https://www.aramco.com/-/media/publications/corporate-reports/reports-and-presentations/2022/q4---fy/saudi-aramco-fy-2022-full-financials-english.pdf
+ARAMCO,2023-12-31,common,241948700000,https://www.aramco.com/-/media/publications/corporate-reports/reports-and-presentations/2023/fy/saudi-aramco-fy-2023-full-financials-english.pdf
+ARAMCO,2024-12-31,common,241854700000,https://www.aramco.com/-/media/publications/corporate-reports/reports-and-presentations/2024/fy/saudi-aramco-fy-2024-full-financials-english.pdf
+ARAMCO,2025-12-31,common,241907400000,https://www.aramco.com/-/media/publications/corporate-reports/reports-and-presentations/2025/fy/saudi-aramco-fy-2025-full-financials-english.pdf
+SAMSUNG,2019-09-30,common,5969782550,https://www.samsung.com/global/ir/stock-information/listing-Info
+SAMSUNG,2019-09-30,preferred,822886700,https://www.samsung.com/global/ir/stock-information/listing-Info
+SAMSUNG,2019-12-31,common,5969782550,https://images.samsung.com/is/content/samsung/assets/global/ir/docs/2019_con_quarter04_note.pdf
+SAMSUNG,2019-12-31,preferred,822886700,https://images.samsung.com/is/content/samsung/assets/global/ir/docs/2019_con_quarter04_note.pdf
+SAMSUNG,2020-03-31,common,5969782550,https://www.samsung.com/global/ir/stock-information/listing-Info
+SAMSUNG,2020-03-31,preferred,822886700,https://www.samsung.com/global/ir/stock-information/listing-Info
+SAMSUNG,2020-06-30,common,5969782550,https://www.samsung.com/global/ir/stock-information/listing-Info
+SAMSUNG,2020-06-30,preferred,822886700,https://www.samsung.com/global/ir/stock-information/listing-Info
+SAMSUNG,2020-09-30,common,5969782550,https://www.samsung.com/global/ir/stock-information/listing-Info
+SAMSUNG,2020-09-30,preferred,822886700,https://www.samsung.com/global/ir/stock-information/listing-Info
+SAMSUNG,2020-12-31,common,5969782550,https://www.samsung.com/global/ir/stock-information/listing-Info
+SAMSUNG,2020-12-31,preferred,822886700,https://www.samsung.com/global/ir/stock-information/listing-Info
+SAMSUNG,2021-03-31,common,5969782550,https://www.samsung.com/global/ir/stock-information/listing-Info
+SAMSUNG,2021-03-31,preferred,822886700,https://www.samsung.com/global/ir/stock-information/listing-Info
+SAMSUNG,2021-06-30,common,5969782550,https://www.samsung.com/global/ir/stock-information/listing-Info
+SAMSUNG,2021-06-30,preferred,822886700,https://www.samsung.com/global/ir/stock-information/listing-Info
+SAMSUNG,2021-09-30,common,5969782550,https://www.samsung.com/global/ir/stock-information/listing-Info
+SAMSUNG,2021-09-30,preferred,822886700,https://www.samsung.com/global/ir/stock-information/listing-Info
+SAMSUNG,2021-12-31,common,5969782550,https://www.samsung.com/global/ir/stock-information/listing-Info
+SAMSUNG,2021-12-31,preferred,822886700,https://www.samsung.com/global/ir/stock-information/listing-Info
+SAMSUNG,2022-03-31,common,5969782550,https://www.samsung.com/global/ir/stock-information/listing-Info
+SAMSUNG,2022-03-31,preferred,822886700,https://www.samsung.com/global/ir/stock-information/listing-Info
+SAMSUNG,2022-06-30,common,5969782550,https://www.samsung.com/global/ir/stock-information/listing-Info
+SAMSUNG,2022-06-30,preferred,822886700,https://www.samsung.com/global/ir/stock-information/listing-Info
+SAMSUNG,2022-09-30,common,5969782550,https://www.samsung.com/global/ir/stock-information/listing-Info
+SAMSUNG,2022-09-30,preferred,822886700,https://www.samsung.com/global/ir/stock-information/listing-Info
+SAMSUNG,2022-12-31,common,5969782550,https://www.samsung.com/global/ir/stock-information/listing-Info
+SAMSUNG,2022-12-31,preferred,822886700,https://www.samsung.com/global/ir/stock-information/listing-Info
+SAMSUNG,2023-03-31,common,5969782550,https://www.samsung.com/global/ir/stock-information/listing-Info
+SAMSUNG,2023-03-31,preferred,822886700,https://www.samsung.com/global/ir/stock-information/listing-Info
+SAMSUNG,2023-06-30,common,5969782550,https://www.samsung.com/global/ir/stock-information/listing-Info
+SAMSUNG,2023-06-30,preferred,822886700,https://www.samsung.com/global/ir/stock-information/listing-Info
+SAMSUNG,2023-09-30,common,5969782550,https://www.samsung.com/global/ir/stock-information/listing-Info
+SAMSUNG,2023-09-30,preferred,822886700,https://www.samsung.com/global/ir/stock-information/listing-Info
+SAMSUNG,2023-12-31,common,5969782550,https://www.samsung.com/global/ir/stock-information/listing-Info
+SAMSUNG,2023-12-31,preferred,822886700,https://www.samsung.com/global/ir/stock-information/listing-Info
+SAMSUNG,2024-03-31,common,5969782550,https://www.samsung.com/global/ir/stock-information/listing-Info
+SAMSUNG,2024-03-31,preferred,822886700,https://www.samsung.com/global/ir/stock-information/listing-Info
+SAMSUNG,2024-06-30,common,5969782550,https://www.samsung.com/global/ir/stock-information/listing-Info
+SAMSUNG,2024-06-30,preferred,822886700,https://www.samsung.com/global/ir/stock-information/listing-Info
+SAMSUNG,2024-09-30,common,5969782550,https://images.samsung.com/is/content/samsung/assets/global/ir/docs/2024_con_quarter03_note.pdf
+SAMSUNG,2024-09-30,preferred,822886700,https://images.samsung.com/is/content/samsung/assets/global/ir/docs/2024_con_quarter03_note.pdf
+SAMSUNG,2024-12-31,common,5940082550,https://images.samsung.com/is/content/samsung/assets/global/ir/docs/2024_con_quarter04_note.pdf
+SAMSUNG,2024-12-31,preferred,818836700,https://images.samsung.com/is/content/samsung/assets/global/ir/docs/2024_con_quarter04_note.pdf
+SAMSUNG,2025-03-31,common,5892637922,https://images.samsung.com/is/content/samsung/assets/global/ir/docs/2025_con_quarter01_note.pdf
+SAMSUNG,2025-03-31,preferred,812249664,https://images.samsung.com/is/content/samsung/assets/global/ir/docs/2025_con_quarter01_note.pdf
+SAMSUNG,2025-06-30,common,5876745450,https://images.samsung.com/is/content/samsung/assets/global/ir/docs/2025_con_quarter02_note.pdf
+SAMSUNG,2025-06-30,preferred,809337676,https://images.samsung.com/is/content/samsung/assets/global/ir/docs/2025_con_quarter02_note.pdf
+SAMSUNG,2025-09-30,common,5828224765,https://images.samsung.com/is/content/samsung/assets/global/ir/docs/2025_con_quarter03_note.pdf
+SAMSUNG,2025-09-30,preferred,802437676,https://images.samsung.com/is/content/samsung/assets/global/ir/docs/2025_con_quarter03_note.pdf
+SAMSUNG,2025-12-31,common,5827808935,https://images.samsung.com/is/content/samsung/assets/global/ir/docs/2025_con_quarter04_note.pdf
+SAMSUNG,2025-12-31,preferred,802371203,https://images.samsung.com/is/content/samsung/assets/global/ir/docs/2025_con_quarter04_note.pdf
+SAMSUNG,2026-03-31,common,5792563304,https://images.samsung.com/is/content/samsung/assets/global/ir/docs/2026_con_quarter01_note.pdf
+SAMSUNG,2026-03-31,preferred,802371203,https://images.samsung.com/is/content/samsung/assets/global/ir/docs/2026_con_quarter01_note.pdf
+SAMSUNG,2026-06-30,common,5764191903,https://images.samsung.com/is/content/samsung/assets/global/ir/docs/2026_con_quarter02_note.pdf
+SAMSUNG,2026-06-30,preferred,802371203,https://images.samsung.com/is/content/samsung/assets/global/ir/docs/2026_con_quarter02_note.pdf
+SAMSUNG,2026-09-30,common,5718607814,https://images.samsung.com/is/content/samsung/assets/global/ir/docs/2026_con_quarter03_note.pdf
+SAMSUNG,2026-09-30,preferred,802371203,https://images.samsung.com/is/content/samsung/assets/global/ir/docs/2026_con_quarter03_note.pdf
+SKHY,2019-09-30,common,684001795,"https://www.skhynix.com/ir/UI-FR-IR12_T4 (review report 2019 Q3, note on capital stock)"
+SKHY,2019-12-31,common,684001795,"https://www.skhynix.com/ir/UI-FR-IR12_T4 (audit report 2019 Q4, note on capital stock)"
+SKHY,2020-03-31,common,684001795,"https://www.skhynix.com/ir/UI-FR-IR12_T4 (review report 2020 Q1, note on capital stock)"
+SKHY,2020-06-30,common,684001795,"https://www.skhynix.com/ir/UI-FR-IR12_T4 (review report 2020 Q2, note on capital stock)"
+SKHY,2020-09-30,common,684001795,"https://www.skhynix.com/ir/UI-FR-IR12_T4 (review report 2020 Q3, note on capital stock)"
+SKHY,2020-12-31,common,684001795,"https://www.skhynix.com/ir/UI-FR-IR12_T4 (audit report 2020 Q4, note on capital stock)"
+SKHY,2021-03-31,common,684001795,"https://www.skhynix.com/ir/UI-FR-IR12_T4 (review report 2021 Q1, note on capital stock)"
+SKHY,2021-06-30,common,687620673,"https://www.skhynix.com/ir/UI-FR-IR12_T4 (review report 2021 Q2, note on capital stock)"
+SKHY,2021-09-30,common,687620673,"https://www.skhynix.com/ir/UI-FR-IR12_T4 (review report 2021 Q3, note on capital stock)"
+SKHY,2021-12-31,common,687620673,"https://www.skhynix.com/ir/UI-FR-IR12_T4 (audit report 2021 Q4, note on capital stock)"
+SKHY,2022-03-31,common,687647800,"https://www.skhynix.com/ir/UI-FR-IR12_T4 (review report 2022 Q1, note on capital stock)"
+SKHY,2022-06-30,common,687651040,"https://www.skhynix.com/ir/UI-FR-IR12_T4 (review report 2022 Q2, note on capital stock)"
+SKHY,2022-09-30,common,687651040,"https://www.skhynix.com/ir/UI-FR-IR12_T4 (review report 2022 Q3, note on capital stock)"
+SKHY,2022-12-31,common,687651040,"https://www.skhynix.com/ir/UI-FR-IR12_T4 (audit report 2022 Q4, note on capital stock)"
+SKHY,2023-03-31,common,688059197,"https://www.skhynix.com/ir/UI-FR-IR12_T4 (review report 2023 Q1, note on capital stock)"
+SKHY,2023-06-30,common,688090311,"https://www.skhynix.com/ir/UI-FR-IR12_T4 (review report 2023 Q2, note on capital stock)"
+SKHY,2023-09-30,common,688116189,"https://www.skhynix.com/ir/UI-FR-IR12_T4 (review report 2023 Q3, note on capital stock)"
+SKHY,2023-12-31,common,688138649,"https://www.skhynix.com/ir/UI-FR-IR12_T4 (audit report 2023 Q4, note on capital stock)"
+SKHY,2024-03-31,common,688614914,"https://www.skhynix.com/ir/UI-FR-IR12_T4 (review report 2024 Q1, note on capital stock)"
+SKHY,2024-06-30,common,688617645,"https://www.skhynix.com/ir/UI-FR-IR12_T4 (review report 2024 Q2, note on capital stock)"
+SKHY,2024-09-30,common,689038731,"https://www.skhynix.com/ir/UI-FR-IR12_T4 (review report 2024 Q3, note on capital stock)"
+SKHY,2024-12-31,common,689038731,"https://www.skhynix.com/ir/UI-FR-IR12_T4 (audit report 2024 Q4, note on capital stock)"
+SKHY,2025-03-31,common,690344530,"https://www.skhynix.com/ir/UI-FR-IR12_T4 (review report 2025 Q1, note on capital stock)"
+SKHY,2025-06-30,common,690412123,"https://www.skhynix.com/ir/UI-FR-IR12_T4 (review report 2025 Q2, note on capital stock)"
+SKHY,2025-09-30,common,690455268,"https://www.skhynix.com/ir/UI-FR-IR12_T4 (review report 2025 Q3, note on capital stock)"
+SKHY,2025-12-31,common,701691520,"https://www.skhynix.com/ir/UI-FR-IR12_T4 (audit report 2025 Q4, note on capital stock)"
+SKHY,2026-03-31,common,708297021,"https://www.skhynix.com/ir/UI-FR-IR12_T4 (review report 2026 Q1, note on capital stock)"
+SKHY,2026-06-30,common,711075500,"https://www.skhynix.com/ir/UI-FR-IR12_T4 (review report 2026 Q2, note on capital stock)"
+SKHY,2026-09-30,common,711116596,https://www.sec.gov/Archives/edgar/data/2120882/000119312526461909/d166755d6k.htm
+TENCENT,2019-09-30,common,9553072924,https://static.www.tencent.com/storage/uploads/2019/11/09/9d3627b8fd6ab441d3f63845351f6735.pdf
+TENCENT,2019-12-31,common,9552615286,https://static.www.tencent.com/uploads/2020/01/07/cc3f929cc7b18b26c98043fbe79b7dcd.pdf
+TENCENT,2020-03-31,common,9553177241,https://static.www.tencent.com/uploads/2020/04/06/5e5ae09f42986caaad5e75b75f0a0d8e.pdf
+TENCENT,2020-06-30,common,9555165469,https://static.www.tencent.com/uploads/2020/07/06/c8f155c010f8532caee24de91d40e6a4.pdf
+TENCENT,2020-09-30,common,9584642164,https://static.www.tencent.com/uploads/2020/10/08/84c364458fdf0337ac65b5fcbd21b8d8.pdf
+TENCENT,2020-12-31,common,9593912711,https://static.www.tencent.com/uploads/2021/01/06/e41e6df53c48821615c8deada1decb2d.pdf
+TENCENT,2021-03-31,common,9594805917,https://static.www.tencent.com/uploads/2021/04/09/abfc62b1f3a7635278bffe3cc58d4411.pdf
+TENCENT,2021-06-30,common,9595900007,https://static.www.tencent.com/uploads/2021/07/07/d586fd1f7c08201390c04627f502a674.pdf
+TENCENT,2021-09-30,common,9596256199,https://static.www.tencent.com/uploads/2021/10/07/e7313a4473a355b75f8219e3e46c1323.pdf
+TENCENT,2021-12-31,common,9608378469,https://static.www.tencent.com/uploads/2022/01/06/c272c37efff1e78cedac9d69810ad2a7.pdf
+TENCENT,2022-03-31,common,9612388626,https://static.www.tencent.com/uploads/2022/04/07/8d3c28ae5cde1ca984b236e69ca787ce.pdf
+TENCENT,2022-06-30,common,9622348978,https://static.www.tencent.com/uploads/2022/07/07/ca56f0108156e121d34e205420d3eb04.pdf
+TENCENT,2022-09-30,common,9595942595,https://static.www.tencent.com/uploads/2022/10/07/e3b789fdae139b68f6bfc6380384225a.pdf
+TENCENT,2022-12-31,common,9568738935,https://static.www.tencent.com/uploads/2023/01/06/7e5b2ee807f18cf7165775b03cef0165.pdf
+TENCENT,2023-03-31,common,9568527245,https://static.www.tencent.com/uploads/2023/04/11/43debb7045e6785a7283726ff2f37889.pdf
+TENCENT,2023-06-30,common,9574017108,https://static.www.tencent.com/uploads/2023/07/06/68d0304dc20c9b14e12826679b401767.pdf
+TENCENT,2023-09-30,common,9527640104,https://static.www.tencent.com/uploads/2023/10/06/c2e78121c2828914726ee09e12477a1d.pdf
+TENCENT,2023-12-31,common,9482992820,https://static.www.tencent.com/uploads/2024/01/05/da9bcc0c6497ee812f14e632427b3f9f.pdf
+TENCENT,2024-03-31,common,9461930714,https://static.www.tencent.com/uploads/2024/04/08/42994c9444b94cfc69f3f85a28045668.pdf
+TENCENT,2024-06-30,common,9354596965,https://static.www.tencent.com/uploads/2024/07/05/01ad6e9d32c4a73de68f0c754e5447cf.pdf
+TENCENT,2024-09-30,common,9279116754,https://static.www.tencent.com/uploads/2024/10/07/1ce76774a587544819625d25fc8e7488.pdf
+TENCENT,2024-12-31,common,9224914953,https://static.www.tencent.com/uploads/2025/01/07/8b9c68b9d32c8a9deb8d46fcc03cca11.pdf
+TENCENT,2025-03-31,common,9201600349,https://static.www.tencent.com/uploads/2025/04/07/dfa3569c3a7fbe95bad0f94232c1206b.pdf
+TENCENT,2025-06-30,common,9165513622,https://static.www.tencent.com/uploads/2025/07/07/ae6529804d4af9197466cb3995f50981.pdf
+TENCENT,2025-09-30,common,9153003220,https://static.www.tencent.com/uploads/2025/10/08/5cfcdee2aed5f8c8a403dc5eb44e6c5a.pdf
+TENCENT,2025-12-31,common,9120235999,https://static.www.tencent.com/uploads/2026/01/07/9a3875ee737bbc11be7889e8485a2d54.pdf
+TENCENT,2026-03-31,common,9123863279,https://static.www.tencent.com/uploads/2026/04/09/66d50f88c9a3b30def185eabafa70b29.pdf
+TENCENT,2026-06-30,common,9092234841,https://static.www.tencent.com/uploads/2026/07/07/4f08345e3e0d6243499a4b6922c9b3e7.pdf
+TENCENT,2026-09-30,common,9092605595,https://www.tencent.com/wp-content/uploads/2026/10/e_THL_monthly-return-September-2026.pdf
