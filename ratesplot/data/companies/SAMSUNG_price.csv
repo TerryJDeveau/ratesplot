@@ -1,9 +1,50 @@
 # Samsung's price of a share, U.S. dollars, at each quarter's end, in the shares of that day: no later split is worked in (companies.SPLITS). The exchange's closing
 # price, from what American index funds of two families report to the U.S. Securities and Exchange Commission (form N-PORT) where they
-# agree, at the exchange rate they give (ratesplot.companies_abroad). To 2025-09 of one family's, the other holding none.
+# agree, at the exchange rate they give (ratesplot.companies_abroad). From 2019-09 to 2025-09 of one family's, the other holding none.
+# To 2019-06 from the older reports (forms N-Q, N-CSR and N-CSRS), read once: the index funds' price, or, where none held the share, the one most
+# other funds give alike, which may be up to 2 % from the closing price.
 # Written by tools/bake_archives.py --only companies (ratesplot.bake), read by ratesplot.companies;
 # not edited by hand.
 date,value
+2009-12-31,686.1461
+2010-03-31,722.96612
+2010-06-30,633.40587
+2010-09-30,681.42975
+2010-12-31,836.19705
+2011-03-31,849.62847
+2011-06-30,773.66188
+2011-09-30,713.04256
+2011-12-31,918.40302
+2012-03-31,1125.2811
+2012-06-30,1048.5875
+2012-09-30,1211.0585
+2012-12-31,1421.6655
+2013-03-31,1372.4609
+2013-06-30,1175.0801
+2013-09-30,1272.0121
+2013-12-31,1300.0428
+2014-03-31,1261.684
+2014-06-30,1306.5826
+2014-09-30,1122.0089
+2014-12-31,1207.2966
+2015-03-31,1298.8414
+2015-06-30,1136.7608
+2015-09-30,956.71994
+2015-12-31,1074.581
+2016-03-31,1147.2545
+2016-06-30,1237.14
+2016-09-30,1450.9467
+2016-12-31,1491.969
+2017-03-31,1842.0814
+2017-06-30,2077.5248
+2017-09-30,2238.6167
+2017-12-31,2380.085
+2018-03-31,2308.847
+2018-06-30,41.857337
+2018-09-30,41.875141
+2018-12-31,34.683635
+2019-03-31,39.335741
+2019-06-30,40.704979
 2019-09-30,41.006563
 2019-12-31,48.251114
 2020-03-31,39.224545

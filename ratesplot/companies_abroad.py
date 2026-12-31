@@ -12,15 +12,24 @@ They file no yearly report with the U.S. Securities and Exchange Commission (SK 
   SPDR's funds as a receipt traded in London until 2025-09, so its price stands on Franklin's alone for those 25 quarters; the same
   reports' prices of SK hynix and of Samsung's preferred share are SPDR's to the won. ⚠ The SEC's listing by fund is closed to
   programs (``/cgi-bin`` in its robots.txt): a fund's report is found among its family's by the first bytes of each.
+* **Before 2019-09** (57.5; ``G:\\Research\\Claude\\ratesplot_b145old``) the price is from the same reports' forerunners (forms N-Q, N-CSR and
+  N-CSRS: plain text or web pages, no exchange rate), read once: a holding's value in U.S. dollars over its number of shares. Of some
+  2,400 reports of 49 fund companies, those of index funds (SPDR's, iShares', WisdomTree's, Franklin's) agree to the last digit in 92 of the
+  96 cases where two or more hold a share, SPDR's standing alone in the other four. Where none held it, the price that most of the
+  other families give alike: 0.5 % off the index funds' (RMS), 2 % at worst, where both are had. Tencent's 61 prices, in Hong Kong dollars at
+  the day's official rate, all fall on a step its exchange allows, within 0.01 % in the middle.
 * **The shares** are typed by hand, into ``ratesplot/data/companies/counts.csv``, from each company's own report of the quarter, less those
   it holds itself; no program asks the companies' sites (Tencent's refused one, the Hong Kong exchange's terms forbid them, Samsung's
   and Saudi Aramco's allow a person's use). A quarter whose own number isn't typed yet takes the nearest one's (the quarter before's
   misses by 0.3 to 0.4 %, RMS, 1.6 at worst), and its value is **worked out again** once it is: a value here is never kept, only the prices.
 * **Samsung has two classes** listed: the common share, and a preferred one without votes, an eighth of all, at 63 to 94 % of
   the common one's price. Each counts at its own price.
+  Before 2009 Tencent's, and before 2008 SK hynix's, are typed for each half-year, as their reports gave them.
 * **Earnings and revenue** are typed too (``results.csv``), as each report first gave them, and put together over twelve months as the
   other companies' are (``companies_sources.a_share_over_twelve_months``). Saudi Aramco rounds its earnings a share to 0.01 riyal, up to
-  1.4 % of a quarter's, so its are its net income over its shares.
+  1.4 % of a quarter's, so its are its net income over its shares. SK hynix's before 2008 are by the half-year; its quarters of 2008 and 2009
+  are the parent company's, its years the group's, whose sales are 5 % larger; its 2010 is as the reports of 2011 give it anew, by the
+  accounting rules it changed to (as first given, the twelve months to 2011-09 come out 9 % off). Samsung's 2009 is as its reports of 2010 give it.
 
 Check against published prices: SK hynix's prospectus of 2026-07-10 gives the lowest close of 2022 as 75,000 won and the highest of
 2023's last quarter as 141,500, the prices here of 2022-12-31 and 2023-12-31.
@@ -71,15 +80,18 @@ FUNDS_OVERDUE_DAYS = 90
 TYPED_OVERDUE_DAYS = 120
 # ... but for the number of a company that gives its own shares once a year.
 YEARLY_COUNTS = frozenset({"ARAMCO"})
+# From these quarters on each has its row in both tables. Before them some have none, and never will: SK hynix reported by the half-year, Tencent
+# its number of shares; Samsung's of 2010-03 isn't in its report. A twelve months that can't be put together for that is left out.
+EVERY_QUARTER_SINCE = {"SAMSUNG": "2010-06-30", "SKHY": "2008-03-31", "TENCENT": "2009-03-31"}
 # The first bytes of a report hold its fund's name and series.
 _HEAD_BYTES = 6000
-# A figure typed by hand is doubted: a number of shares this many times the one typed before it, splits apart (the largest true move since 2019 is
-# 1.03, and Saudi Aramco's gifts of one share for ten are 1.1); average diluted shares this many times those there were, or fewer (1.035, SK hynix's
-# convertible bonds); earnings this many times the revenue (1.02, SK hynix's half-year to 2026-06, a gain on its investments in it); a quarter's own revenue
+# A figure typed by hand is doubted: a number of shares this many times the one typed before it, splits apart (the largest true move is 1.05,
+# Tencent's in the half-year after its listing, but for SK hynix's three sales of shares; Saudi Aramco's gifts of one share for ten are 1.1); average
+# diluted shares this many times the most there were in their months, or fewer than the least (1.065, SK hynix's convertible bonds in 2010); earnings this many times the revenue (1.02, SK hynix's half-year to 2026-06, a gain on its investments in it); a quarter's own revenue
 # this many times that of the one before it, or fewer (0.56 to 1.64, Saudi Aramco's in 2020); earnings a share times the average shares this far from the
 # income typed beside them, a share of it (0.019, SK hynix's year 2024, whose diluted earnings are of a profit adjusted for the bonds).
 LARGEST_TYPED_MOVE = 1.06
-LARGEST_DILUTION = 1.06
+LARGEST_DILUTION = 1.07
 LARGEST_MARGIN = 1.2
 LARGEST_REVENUE_MOVE = 2.0
 INCOME_WITHIN = 0.05
@@ -315,6 +327,14 @@ def shares_abroad(code: str, share: str, day: pd.Timestamp) -> float:
     return float(nearest["shares"]) / split_between(code, day, nearest["date"]) * split_between(code, nearest["date"], day)
 
 
+def shares_within(code: str, start: pd.Timestamp, end: pd.Timestamp) -> tuple[float, float]:
+    """The fewest and the most shares of ``code`` there were from ``start`` to ``end``, all its classes, as counted today: at both and at each date between that has a number typed."""
+    own = typed_rows(COUNTS, code)["date"]
+    days = {start, end, *own[(own > start) & (own < end)]}
+    there = [sum(shares_abroad(code, share, day) for share in ABROAD[code].shares) * split_between(code, day, pd.Timestamp.max) for day in days]
+    return min(there), max(there)
+
+
 def values_abroad(code: str, prices: dict[str, pd.Series]) -> pd.Series:
     """``code``'s market value on each date its ``prices`` hold, by class: each class's price times its shares then, added up. Raises for a move no company makes unseen (``companies_sources.doubted_move``)."""
     days = prices[COMMON].index
@@ -340,36 +360,37 @@ def stated_by_hand(code: str) -> Stated:
 
 
 def doubted_results(code: str, stated: Stated, since: pd.Timestamp) -> str:
-    """Why ``stated``, typed by hand, isn't taken, "" where it is: earnings many times the revenue; average diluted shares far from those there were at the span's end, a figure mistyped or a split counted otherwise than typed (``counted``); or, from ``since`` on, an average that jumps in a year (``companies_sources.doubted_average``)."""
+    """Why ``stated``, typed by hand, isn't taken, "" where it is: earnings many times the revenue; average diluted shares far from those there were in the span (``shares_within``), a figure mistyped or a split counted otherwise than typed (``counted``); or, from ``since`` on, an average that jumps in a year (``companies_sources.doubted_average``)."""
     now = pd.Timestamp.max
     for span, (average, counted) in stated.shares.items():
         end = span[1]
         margin = abs(stated.earnings[span][0]) * average / stated.revenue[span][0]
         if margin > LARGEST_MARGIN:
             return f"results.csv, {code} to {end:%Y-%m-%d}: earnings {margin:.3g} times the revenue: a figure mistyped, or a true one to be looked at (companies_abroad)"
-        if end < since:
+        if end < since or (span[0] < since and not since.is_quarter_end):  # before its listing, when its preferred shares were no common ones
             continue
-        there = sum(shares_abroad(code, share, end) for share in ABROAD[code].shares) * split_between(code, end, now)
-        diluted = average * split_between(code, counted, now) / there
-        if not 1 / LARGEST_DILUTION <= diluted <= LARGEST_DILUTION:
-            return f"results.csv, {code} to {end:%Y-%m-%d}: average shares {diluted:.3g} times those there were: a figure mistyped, or shares counted as after a split, whose day goes into the column counted"
+        fewest, most = shares_within(code, *span)
+        diluted = average * split_between(code, counted, now)
+        if not fewest / LARGEST_DILUTION <= diluted <= most * LARGEST_DILUTION:
+            return f"results.csv, {code} to {end:%Y-%m-%d}: average shares {diluted / (most if diluted > most else fewest):.3g} times those there were: a figure mistyped, or shares counted as after a split, whose day goes into the column counted"
     return doubted_average(code, stated, since)
 
 
 def results_abroad(code: str, measure: str, since: pd.Timestamp) -> pd.Series:
-    """What a share of ``code`` earned, or took in, over the twelve months to the end of each quarter typed, from the first that ended after ``since``, where its prices begin; raises where a figure typed is doubted (``doubted_results``), and where a quarter typed has no twelve months, one before it left out."""
+    """What a share of ``code`` earned, or took in, over the twelve months to the end of each quarter typed, from the first that ended after ``since``, where its prices begin; raises where a figure typed is doubted (``doubted_results``), and where a quarter typed has no twelve months, one before it left out (but before ``EVERY_QUARTER_SINCE``)."""
     stated = stated_by_hand(code)
     if doubt := doubted_results(code, stated, since):
         raise ValueError(doubt)
     found = a_share_over_twelve_months(code, stated, measure)
-    if lost := sorted({end for _start, end in stated.revenue if end >= since} - set(found.index)):
+    every = max(since, pd.Timestamp(EVERY_QUARTER_SINCE.get(code, since)))
+    if lost := sorted({end for _start, end in stated.revenue if end >= every} - set(found.index)):
         raise ValueError(f"results.csv, {code}: no twelve months to {', '.join(f'{end:%Y-%m-%d}' for end in lost)}: the year before, or the same part of it, isn't typed")
     return found.loc[found.index >= since]
 
 
 def to_be_typed(code: str, since: pd.Timestamp, today: pd.Timestamp, after_days: int = TYPED_OVERDUE_DAYS) -> str:
-    """What of ``code`` should have been typed by ``today``, ``after_days`` after its quarter's end, and is not: the number of each class of its shares and its results of every quarter from ``since``, where its prices begin; "" for nothing."""
-    quarters = pd.date_range(since, today - pd.Timedelta(days=after_days), freq="QE")
+    """What of ``code`` should have been typed by ``today``, ``after_days`` after its quarter's end, and is not: the number of each class of its shares and its results of every quarter from ``since``, where its prices begin, or from ``EVERY_QUARTER_SINCE``; "" for nothing."""
+    quarters = pd.date_range(max(since, pd.Timestamp(EVERY_QUARTER_SINCE.get(code, since))), today - pd.Timedelta(days=after_days), freq="QE")
     counts, results = typed_rows(COUNTS, code), typed_rows(RESULTS, code)
     counted = quarters[quarters.is_year_end] if code in YEARLY_COUNTS else quarters
     missing = [f"its {share} shares at {day:%Y-%m-%d} (counts.csv)" for share in ABROAD[code].shares for day in counted.difference(pd.DatetimeIndex(counts.loc[counts["class"] == share, "date"]))]
