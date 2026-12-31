@@ -1,9 +1,30 @@
-# JPMorgan Chase's earnings a share, U.S. dollars, diluted, over the twelve months to the end of each of the company's quarters, in the shares of that day:
+# JPMorgan Chase's earnings a share, U.S. dollars, diluted (to 1996 or 1997 by the older rules: fully diluted, or primary), over the twelve months to the end of each of the company's quarters, in the shares of that day:
 # no later split is worked in (companies.SPLITS). Added up from the figures of its reports to the U.S. Securities and Exchange
-# Commission, as first filed (ratesplot.companies_sources).
+# Commission, as first filed but for what docs/help/companies.md names (ratesplot.companies_sources).
 # Written by tools/bake_archives.py --only companies (ratesplot.bake), read by ratesplot.companies;
 # not edited by hand.
 date,value
+1993-12-31,5.77
+1994-03-31,5.55
+1994-06-30,5.48
+1994-09-30,5.24
+1994-12-31,4.64
+1995-03-31,4.85
+1995-06-30,5.26
+1995-09-30,5.23
+1995-12-31,6.47
+1996-03-31,4.39
+1996-06-30,4.67
+1996-09-30,4.96
+1996-12-31,4.94
+1997-03-31,7.23
+1997-06-30,7.5
+1997-09-30,7.82
+1997-12-31,8.03
+1998-03-31,7.65
+1998-06-30,4.025
+1998-09-30,3.9
+1998-12-31,4.24
 1999-03-31,4.765
 1999-06-30,5.16
 1999-09-30,5.61

@@ -4,6 +4,10 @@
 # Written by tools/bake_archives.py --only companies (ratesplot.bake), read by ratesplot.companies;
 # not edited by hand.
 date,value
+1997-12-31,14845000000.0
+1998-03-31,21121000000.0
+1998-09-30,14816000000.0
+1998-12-31,17159000000.0
 1999-03-31,28573000000.0
 1999-09-30,45261000000.0
 1999-12-31,69037000000.0

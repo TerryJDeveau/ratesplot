@@ -1,9 +1,30 @@
-# AMD's earnings a share, U.S. dollars, diluted, over the twelve months to the end of each of the company's quarters, in the shares of that day:
+# AMD's earnings a share, U.S. dollars, diluted (to 1996 or 1997 by the older rules: fully diluted, or primary), over the twelve months to the end of each of the company's quarters, in the shares of that day:
 # no later split is worked in (companies.SPLITS). Added up from the figures of its reports to the U.S. Securities and Exchange
-# Commission, as first filed (ratesplot.companies_sources).
+# Commission, as first filed but for what docs/help/companies.md names (ratesplot.companies_sources).
 # Written by tools/bake_archives.py --only companies (ratesplot.bake), read by ratesplot.companies;
 # not edited by hand.
 date,value
+1993-12-26,2.24
+1994-03-27,2.45
+1994-06-26,2.71
+1994-09-25,2.95
+1994-12-25,2.92
+1995-04-02,3.01
+1995-07-02,2.97
+1995-10-01,2.68
+1995-12-31,2.81
+1996-03-31,1.11
+1996-06-30,0.28
+1996-09-29,-0.28
+1996-12-29,-0.51
+1997-03-30,-0.6
+1997-06-29,-0.27
+1997-09-28,-0.21
+1997-12-28,-0.15
+1998-03-29,-0.68
+1998-06-28,-1.2
+1998-09-27,-0.97
+1998-12-27,-0.72
 1999-03-28,-1.16
 1999-06-27,-0.16
 1999-09-26,-0.9

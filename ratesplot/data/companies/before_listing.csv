@@ -3,8 +3,7 @@
 # A count of shares not published on the day is the nearest published one, with the sales since whose day and number are published. SpaceX's before
 # 2022-12-31 is an estimate: walked back by the shares sold since (published) and 45 million a year given to employees, the mean of the three years
 # published (47, 23 and 64 million); its likely error 1 % in 2021, 6 % in 2015.
-# A day the filing doesn't give is the middle of the month or the quarter it names. An offering: its price times the shares after it, for a company whose
-# listed line begins later (Amazon)
+# A day the filing doesn't give is the middle of the month or the quarter it names.
 company,date,usd,price,shares,kind,source
 NVDA,1995-07-15,128300000,6.6667,19240000,round,https://www.sec.gov/Archives/edgar/data/1045810/0001012870-98-000618.txt
 NVDA,1997-08-31,123400000,5.26,23468000,round,https://www.sec.gov/Archives/edgar/data/1045810/0001012870-98-000618.txt
@@ -17,7 +16,6 @@ GOOG,2004-02-14,20490000000,88.13,232530000,company stated,https://www.sec.gov/A
 GOOG,2004-05-15,23690000000,97.03,244110000,company stated,https://www.sec.gov/Archives/edgar/data/1288776/000119312504143377/d424b4.htm
 AMZN,1995-12-06,4851000,0.3333,14555000,round,https://www.sec.gov/Archives/edgar/data/1018724/0000891020-97-000847.txt
 AMZN,1996-06-21,44050000,2.3417,18812000,round,https://www.sec.gov/Archives/edgar/data/1018724/0000891020-97-000847.txt
-AMZN,1997-05-15,429500000,18,23859000,offering,https://www.sec.gov/Archives/edgar/data/1018724/0000891020-97-000868.txt
 META,2009-05-26,7050000000,4.5416,1552200000,round,https://www.sec.gov/Archives/edgar/data/1326801/000119312512235588/d287954ds1a.htm
 META,2010-12-27,35760000000,20.85,1715200000,round,https://www.sec.gov/Archives/edgar/data/1326801/000119312512235588/d287954ds1a.htm
 META,2010-12-31,35760000000,20.85,1715200000,company stated,https://www.sec.gov/Archives/edgar/data/1326801/000119312512240111/d287954d424b4.htm

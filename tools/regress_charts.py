@@ -1347,8 +1347,8 @@ CASES: dict[str, list[str]] = {
     "cmp_shares_master": ["--na:ca,us,jp", "--com:shares", "--master:CAD", "-l", "-s:1980"],
     "cmp_rshares_reg": ["--na:ca,us,gb", "--com:rshares", "--reg", "-l", "-s:1960"],
     "cmp_shares_ttm": ["--na:ca,us", "--com:shares", "--ttm", "-l", "-s:2015"],
-    # Batch 57 (14.0): the largest companies' market values: one in two currencies; one alone; three from before their listings; one whose estimates end at its
-    # offering, 22 months before its line; the two listed in 2026, to a later End than the others'; in steps; one in another; with gold, segments, both boxes;
+    # Batch 57 (14.0): the largest companies' market values: one in two currencies; one alone; three from before their listings;
+    # one with two estimates before its listing; the two listed in 2026, to a later End than the others'; in steps; one in another; with gold, segments, both boxes;
     # the U.S. debt in Nvidias; adjusted, with segments; as TTM changes, no estimate among them; its own limits; on a share index's chart.
     # Compared: six named in the title; all eighteen; in the base's currency; in a master that is one of them; adjusted, with segments; as shares of their total;
     # as TTM changes; and among the exchange rates.
@@ -1372,12 +1372,16 @@ CASES: dict[str, list[str]] = {
     "company_share_ttm": ["--compan:aapl,jpm", "--share", "--earn", "--reve", "--ttm", "-l", "-s:2005"],
     "company_share_abroad": ["--compan:tsm,asml", "--no-mark", "--share", "--earn", "--reve", "-l", "-s:1999"],
     "company_share_new": ["--compan:spcx,ant", "--share", "--earn", "--reve", "-l", "-s:2015", "--e:2026-12-20"],
+    # 57.3: from the end of 1993, by the older rules for earnings a share; the oldest compared.
+    "company_share_1993": ["--compan:msft,mu,lly,brk", "--share", "--earn", "--reve", "-l", "-s:1993", "--e:2005-12-31"],
+    "company_share_1993b": ["--compan:aapl,amd,jpm,wmt", "--share", "--earn", "--reve", "-l", "-s:1993", "--e:2005-12-31"],
     "company_none": ["--compan:goog", "--no-mark", "-s:2010"],
     "company_share_gold": ["--na:us", "--compan:msft,nvda", "--share", "--master:nvda", "-l", "-s:2005"],
     "companies_limits": ["--no-label", "--compan:nvda", "--nvda:top:10t", "--nvda:bottom:1t", "-s:2020"],
     "shares_company": ["--na:us", "--eq:us", "--compan:aapl", "--treat-c", "-l", "-s:2000"],
     "cmp_companies": ["--compan:nvda,aapl,goog,msft,amzn,tsla", "--com:companies", "-l", "-s:1999"],
     "cmp_companies_all": ["--compan:nvda,aapl,goog,msft,amzn,tsm,meta,avgo,tsla,mu,lly,brk,amd,jpm,wmt,asml,spcx,ant", "--com:companies", "-l", "-s:1995", "--e:2026-12-20"],
+    "cmp_companies_1993": ["--compan:aapl,msft,mu,lly,brk,amd,jpm,wmt,amzn,tsm,asml", "--com:companies", "-l", "-s:1993", "--e:2003-12-31"],
     "cmp_companies_base": ["--na:ca,us", "--compan:aapl,msft", "--com:companies", "--base:ca", "-l", "-s:2005"],
     "cmp_companies_master": ["--compan:nvda,aapl", "--com:companies", "--master:NVDA", "-l", "-s:2010"],
     "cmp_rcompanies_reg": ["--compan:aapl,wmt", "--com:rcompanies", "--reg", "-l", "-s:1999"],

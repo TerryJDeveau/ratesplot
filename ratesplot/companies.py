@@ -4,10 +4,11 @@ Terry, 2026-12-26: "we would soon add some of the most highly-capitalized global
 the default measure, and maybe the only one used as a ‘currency’". No source publishes these freely, so each figure is
 **worked out**: the price of a share at a quarter's end times all the shares outstanding, every class counted, both from
 filings with the U.S. Securities and Exchange Commission (``companies_sources`` says how, and how near it comes to what
-the companies state themselves). From 1999-03, the first quarter whose holdings were filed as a computer can read them, or
-from a later listing. The figures to 2013-03 were read once, by hand, from ten managers' plain-text filings and the
-covers of the companies' reports (``G:\\Research\\Claude\\ratesplot_b140\\history``); since 2013-06 the daily job's reader
-gives them. All are read from ``ratesplot/data/companies/`` alone (a file a company, U.S. dollars): no drawing asks. A line ends at its last quarter's end, whose figure is out some 45 days after it:
+the companies state themselves). From 1993-12, the first quarter whose holdings were filed as a computer can read them, or
+from a later listing in New York. The figures to 2013-03 were read once, by hand, from managers' plain-text filings and the
+covers of the companies' reports: from 1999-03 ten managers' (``G:\\Research\\Claude\\ratesplot_b140\\history``), before it,
+in the older form 13F-E, those of thirty (57.3; ``G:\\Research\\Claude\\ratesplot_before_1999``, whose NOTES.md has each doubt);
+since 2013-06 the daily job's reader gives them. All are read from ``ratesplot/data/companies/`` alone (a file a company, U.S. dollars): no drawing asks. A line ends at its last quarter's end, whose figure is out some 45 days after it:
 nothing carries it on to today, since carried by the U.S. share index it misses the next quarter's figure by 17 %
 (RMS), held level by 19 %.
 
@@ -19,8 +20,7 @@ wherever it is written: a round's price is the newest shares', whose rights are 
 rests on a published price and a published count, named beside it in ``ratesplot/data/companies/before_listing.csv``;
 a count not published for the day is the nearest that is, with the sales since whose number is published, and no line is
 drawn between two. SpaceX's before 2022-12-31 is estimated: walked back by the shares sold since and by 45 million a year
-given to employees, the mean of three published years, its likely error 1 % in 2021 and 6 % in 2015 (Terry, 2026-12-30). Amazon's dashed line ends at its offering, in 1997-05, and its solid one begins in 1999-03: between
-them no quarter's price was filed, so nothing is drawn.
+given to employees, the mean of three published years, its likely error 1 % in 2021 and 6 % in 2015 (Terry, 2026-12-30).
 
 As a currency a company is one unit, whole, at its last listed figure (``fx``, ``commodities.prices``); an estimate
 prices nothing.
@@ -36,7 +36,9 @@ its share in New York, five of its own, in the U.S. dollars it states itself; AS
 (``REPORTED_IN``). They begin with the first twelve months that end after the listing. ⚠ Until those begin after it
 too, both are over all the shares there are (``shares_there_were``): the average is of common shares alone, and before
 a listing most are preferred ones. SpaceX's went from 2.9 to 12.5 billion, by which its revenue a share would have
-fallen from 5.90 to 5.18 U.S. dollars in the quarter to 2026-09 as its revenue rose by 39 %.
+fallen from 5.90 to 5.18 U.S. dollars in the quarter to 2026-09 as its revenue rose by 39 %. Before the rule for diluted
+earnings of 1997-12 the reports gave "primary" ones and "fully diluted": the second where every quarter has it, else the
+first, up to the first twelve months that today's rule covers whole (57.3).
 """
 
 from __future__ import annotations
@@ -53,27 +55,30 @@ BEFORE_LISTING = "before_listing"  # the file of the estimates: company, date, u
 # A share's figures (14.1), as their files are named after the company's ("NVDA_price"), and the currency of those not in U.S. dollars.
 PRICE, EARNINGS, REVENUE = "price", "earnings", "revenue"
 REPORTED_IN = {("ASML", EARNINGS): "EUR", ("ASML", REVENUE): "EUR"}
-# Every split and dividend paid in shares since 1999: the first day a share was a new one, and how many each became (``ratesplot_b140/history/splits.csv``
-# names the filing of each before 2013). Where a filing gives the month alone, the day is one in it that has every price and figure on its right
+# Every split and dividend paid in shares since 1993-12: the first day a share was a new one, and how many each became (``ratesplot_b140/history/splits.csv``
+# names the filing of each before 2013, ``ratesplot_before_1999/results/splits_before_1999.csv`` of those before 1999; ASML's of 1997-05 is in no filing found, but in
+# two published tables of splits, and fits its counts; TSMC's are what a holder was given, without the staff's shares). Where a filing gives the month alone, the day is one in it that has every price and figure on its right
 # side. ⚠ Not ASML's two of 2007-10 and 2012-11, 9 shares put together into 8 and 100 into 77 with cash paid back: buybacks in effect. With the
 # cash taken off, the price carries on within 1 to 3 % by itself, and ASML restated no earnings a share for them.
 SPLITS: dict[str, tuple[tuple[str, float], ...]] = {
     "NVDA": (("2000-06-27", 2.0), ("2001-09-18", 2.0), ("2006-04-07", 2.0), ("2007-09-11", 1.5), ("2021-07-20", 4.0), ("2024-06-10", 10.0)),
     "AAPL": (("2000-06-21", 2.0), ("2005-02-26", 2.0), ("2014-06-09", 7.0), ("2020-08-31", 4.0)),
     "GOOG": (("2014-04-03", 2.0), ("2022-07-18", 20.0)),
-    "MSFT": (("1999-03-27", 2.0), ("2003-02-15", 2.0)),
+    "MSFT": (("1994-05-07", 2.0), ("1996-12-10", 2.0), ("1998-02-21", 2.0), ("1999-03-27", 2.0), ("2003-02-15", 2.0)),
+    "LLY": (("1995-12-21", 2.0), ("1997-10-16", 2.0)),
     "AMZN": (("1998-06-02", 2.0), ("1999-01-05", 3.0), ("1999-09-02", 2.0), ("2022-06-06", 20.0)),
-    "TSM": (("1999-07-02", 1.23), ("2000-06-16", 1.28), ("2001-06-16", 1.4), ("2002-06-16", 1.1), ("2003-07-16", 1.08), ("2004-06-16", 1.1408668), ("2005-06-16", 1.0499971), ("2006-06-16", 1.0299903), ("2007-06-16", 1.0049991), ("2008-07-16", 1.0050417), ("2009-07-16", 1.0049998)),
+    "TSM": (("1998-07-15", 1.45), ("1999-07-02", 1.23), ("2000-06-16", 1.28), ("2001-06-16", 1.4), ("2002-06-16", 1.1), ("2003-07-16", 1.08), ("2004-06-16", 1.1408668), ("2005-06-16", 1.0499971), ("2006-06-16", 1.0299903), ("2007-06-16", 1.0049991), ("2008-07-16", 1.0050417), ("2009-07-16", 1.0049998)),
     "AVGO": (("2024-07-15", 10.0),),
     "TSLA": (("2020-08-31", 5.0), ("2022-08-25", 3.0)),
-    "MU": (("2000-05-02", 2.0),),
+    "MU": (("1994-04-15", 2.5), ("1995-05-19", 2.0), ("2000-05-02", 2.0)),
     "BRK": (("2010-01-21", 50.0),),
     "AMD": (("2000-08-22", 2.0),),
     "JPM": (("1998-06-13", 2.0), ("2000-06-10", 1.5)),
     "WMT": (("1999-04-20", 2.0), ("2024-02-26", 3.0)),
-    "ASML": (("2000-04-16", 3.0),),
+    "ASML": (("1997-05-12", 2.0), ("1998-05-08", 2.0), ("2000-04-16", 3.0)),
 }
-OFFERING = "offering"  # the kind of a last figure that no listed one follows at once: the shares at the price of their offering
+# Whose earnings and revenue a share reach back before today's rule for diluted earnings: "fully diluted", or "primary", until it.
+OLDER_EARNINGS = frozenset({"AAPL", "MSFT", "MU", "LLY", "BRK", "AMD", "JPM", "WMT"})
 
 
 def market_value(code: str, until: pd.Timestamp | None = None) -> pd.Series:
@@ -158,19 +163,11 @@ def estimated_price(code: str, until: pd.Timestamp | None = None) -> pd.Series:
     return values if until is None else values.loc[values.index <= until]
 
 
-def runs_to_listing(code: str) -> bool:
-    """Whether the dashed line of ``code``'s estimates runs on to its first listed figure: not where the last of them is its offering, years before the first quarter that can be read (Amazon's)."""
-    table = _before_listing()
-    own = table.loc[table["company"] == code].sort_values("date")
-    return not own.empty and own["kind"].iloc[-1] != OFFERING
-
-
 # What each kind of estimate rests on, as the message log counts them.
 _RESTS_ON = {
     "round": ("a round of funding", "rounds of funding"), "tender": ("an offer to buy its shares", "offers to buy its shares"),
     "company stated": ("a valuation of the company's own", "valuations of the company's own"),
     "fund marks": ("a valuation by funds that held them", "valuations by funds that held them"),
-    OFFERING: ("the price of its offering", "prices of its offerings"),
 }
 
 

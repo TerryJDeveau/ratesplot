@@ -1,9 +1,30 @@
 # JPMorgan Chase's revenue a share, U.S. dollars, over the twelve months to the end of each of the company's quarters, in the shares of that day:
 # no later split is worked in (companies.SPLITS). Worked out: the revenue its reports to the U.S. Securities and Exchange
-# Commission give, as first filed, over the average diluted shares of the same twelve months (ratesplot.companies_sources).
+# Commission give, as first filed but for what docs/help/companies.md names, over the average diluted shares (to 1996 or 1997 by the older rules: fully diluted, or primary) of the same twelve months (ratesplot.companies_sources).
 # Written by tools/bake_archives.py --only companies (ratesplot.bake), read by ratesplot.companies;
 # not edited by hand.
 date,value
+1993-12-31,34.4745
+1994-03-31,34.3162
+1994-06-30,33.6186
+1994-09-30,33.7698
+1994-12-31,33.1769
+1995-03-31,32.0667
+1995-06-30,32.4835
+1995-09-30,32.2049
+1995-12-31,32.0508
+1996-03-31,33.8073
+1996-06-30,34.6042
+1996-09-30,34.9268
+1996-12-31,34.9625
+1997-03-31,35.6725
+1997-06-30,36.8639
+1997-09-30,38.0704
+1997-12-31,38.2127
+1998-03-31,39.4736
+1998-06-30,20.4372
+1998-09-30,20.3563
+1998-12-31,21.4609
 1999-03-31,22.0322
 1999-06-30,23.1153
 1999-09-30,24.3861

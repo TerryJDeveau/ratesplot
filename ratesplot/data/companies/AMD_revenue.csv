@@ -1,9 +1,30 @@
 # AMD's revenue a share, U.S. dollars, over the twelve months to the end of each of the company's quarters, in the shares of that day:
 # no later split is worked in (companies.SPLITS). Worked out: the revenue its reports to the U.S. Securities and Exchange
-# Commission give, as first filed, over the average diluted shares of the same twelve months (ratesplot.companies_sources).
+# Commission give, as first filed but for what docs/help/companies.md names, over the average diluted shares (to 1996 or 1997 by the older rules: fully diluted, or primary) of the same twelve months (ratesplot.companies_sources).
 # Written by tools/bake_archives.py --only companies (ratesplot.bake), read by ratesplot.companies;
 # not edited by hand.
 date,value
+1993-12-26,16.1496
+1994-03-27,17.0656
+1994-06-26,18.172
+1994-09-25,19.2798
+1994-12-25,20.4137
+1995-04-02,21.2768
+1995-07-02,22.0009
+1995-10-01,22.3197
+1995-12-31,22.7003
+1996-03-31,17.1368
+1996-06-30,16.0503
+1996-09-29,15.0834
+1996-12-29,14.4533
+1997-03-30,14.2899
+1997-06-29,14.8101
+1997-09-28,16.0859
+1997-12-28,16.777
+1998-03-29,16.8251
+1998-06-28,16.4685
+1998-09-27,16.5594
+1998-12-27,17.6946
 1999-03-28,18.2182
 1999-06-27,18.5806
 1999-09-26,18.3039

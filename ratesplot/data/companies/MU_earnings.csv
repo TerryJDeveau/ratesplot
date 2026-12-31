@@ -1,9 +1,31 @@
-# Micron's earnings a share, U.S. dollars, diluted, over the twelve months to the end of each of the company's quarters, in the shares of that day:
+# Micron's earnings a share, U.S. dollars, diluted (to 1996 or 1997 by the older rules: fully diluted, or primary), over the twelve months to the end of each of the company's quarters, in the shares of that day:
 # no later split is worked in (companies.SPLITS). Added up from the figures of its reports to the U.S. Securities and Exchange
-# Commission, as first filed (ratesplot.companies_sources).
+# Commission, as first filed but for what docs/help/companies.md names (ratesplot.companies_sources).
 # Written by tools/bake_archives.py --only companies (ratesplot.bake), read by ratesplot.companies;
 # not edited by hand.
 date,value
+1993-09-02,2.575
+1993-12-02,4.125
+1994-03-03,5.985
+1994-06-02,3.08
+1994-09-01,3.8
+1994-12-01,4.66
+1995-03-02,5.53
+1995-06-01,3.29
+1995-08-31,3.9
+1995-11-30,4.655
+1996-02-29,4.685
+1996-05-30,3.95
+1996-08-29,2.76
+1996-11-28,1.35
+1997-02-27,1.13
+1997-05-29,1.29
+1997-08-28,1.55
+1997-11-27,1.49
+1998-02-26,0.6
+1998-05-28,-0.35
+1998-09-03,-1.1
+1998-12-03,-1.33
 1999-03-04,-1.01
 1999-06-03,-0.62
 1999-09-02,-0.26

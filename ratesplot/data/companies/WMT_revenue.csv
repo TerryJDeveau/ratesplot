@@ -1,9 +1,27 @@
 # Walmart's revenue a share, U.S. dollars, over the twelve months to the end of each of the company's quarters, in the shares of that day:
 # no later split is worked in (companies.SPLITS). Worked out: the revenue its reports to the U.S. Securities and Exchange
-# Commission give, as first filed, over the average diluted shares of the same twelve months (ratesplot.companies_sources).
+# Commission give, as first filed but for what docs/help/companies.md names, over the average diluted shares (to 1996 or 1997 by the older rules: fully diluted, or primary) of the same twelve months (ratesplot.companies_sources).
 # Written by tools/bake_archives.py --only companies (ratesplot.bake), read by ratesplot.companies;
 # not edited by hand.
 date,value
+1994-07-31,32.873
+1994-10-31,34.4653
+1995-01-31,36.2819
+1995-04-30,37.51
+1995-07-31,38.7512
+1995-10-31,39.8687
+1996-01-31,41.2611
+1996-04-30,42.3082
+1996-07-31,43.5571
+1996-10-31,44.8329
+1997-01-31,46.2308
+1997-04-30,47.5624
+1997-07-31,49.0936
+1997-10-31,50.5304
+1998-01-31,52.6358
+1998-04-30,54.7625
+1998-07-31,57.1704
+1998-10-31,59.2982
 1999-01-31,62.0771
 1999-04-30,32.2124
 1999-07-31,33.3818
