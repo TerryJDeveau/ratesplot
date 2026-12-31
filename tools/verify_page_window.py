@@ -143,7 +143,7 @@ class Trial:
         return len(self.opened)
 
     def noted(self, page, words: str, seconds: float = 40) -> bool:
-        """Whether a note with these words shows: it is there for ten seconds, which on a busy machine end before the chart is drawn."""
+        """Whether a note with these words shows: it is there for ten seconds, twenty with a button, which on a busy machine end before the chart is drawn."""
         end = time.monotonic() + seconds
         while time.monotonic() < end:
             try:
@@ -385,12 +385,13 @@ class Trial:
             page.mouse.move(760, 24, steps=3)
         page.mouse.move(1650, 24, steps=12)
         page.mouse.up(button="right")
-        self.ready(got.value)
+        self.noted(got.value, "until you let the page")  # before the chart is drawn, which on a busy machine takes longer than the note's twenty seconds
         got.value.wait_for_timeout(500)
         # Seen, not only there: within the window it is in, since the tab lies under that (NG_Analysis's fault of 2026-12-30).
         rect = self.ask(got.value, "() => { const r = document.querySelector('.ratesplot-window-note')?.getBoundingClientRect(); return r && r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight; }")
         self.check("a window dragged out of the tab and past the edge offers it itself, in sight, the tab lying under it",
                    self.app(got.value).locator(".ratesplot-window-note button").count() == 1 and rect is True and not self.ask(page, NOTES), f"{self.ask(got.value, NOTES)} {rect} {self.ask(page, NOTES)}")
+        self.ready(got.value)
         got.value.close()
         self.drag(window, head, (300, 0), steps=12)  # the note anew: it stays ten seconds, which a full machine has used up by now
         self.permit(browser, page, "granted")
