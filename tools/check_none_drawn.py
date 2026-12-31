@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check which charts warn that they draw no mortgage rate or spread, and name their price index (54.35, 54.26, 54.21), with no network.
+"""Check which charts warn that they draw no mortgage rate or spread, name their price index, and leave out a yield they have no figure of (54.35, 54.26, 54.21, 59.3), with no network.
 
 Terry, 2026-12-22, of Japan's and Australia's "Warning: no mortgage rate on the Japanese chart: none is drawn for it
 (no source on a host the program asks)", written at every drawing once the mortgage rates were on by default (9.50):
@@ -16,6 +16,10 @@ Then the spreads (54.26, decision 233: "no spread on the Italian chart: no sprea
 has both terms of warns every nation with two market terms or more, and none with fewer. And --cpi:sa's note (54.21, the
 UK's words on every chart without an adjusted index): each nation's own name, the ONS's words the UK's alone, and the
 reason "Seas. adj." is greyed names the UK only where it is the only nation ticked.
+
+Last, the yields (59.3; Terry, 2026-12-30: "Leave it out"): on made-up figures, one with none in the dates drawn is
+neither drawn nor named, by any nation's own drawer, and comes back with its first figure. The United States' come as
+one table, where the 1-month's column is blank before 2001-07 and was named all the same.
 
 The rates themselves are not read: ``rates.mortgage_rate`` and ``rates.with_followed`` stand in, and the policy rates,
 inflation and the spreads are left out, so only what is drawn and what is said is checked.
@@ -36,11 +40,15 @@ from types import SimpleNamespace
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
+import numpy as np  # noqa: E402
 import pandas as pd  # noqa: E402
+from matplotlib.figure import Figure  # noqa: E402
 
 from ratesplot import frontend, plotting, rates  # noqa: E402
 from ratesplot.cli import sort_tokens  # noqa: E402
-from ratesplot.config import MADE_UP_TERMS, SEASONALLY_ADJUSTED_NATIONS, TRUE_NATIONS, nation_by_key  # noqa: E402
+from ratesplot.config import (  # noqa: E402
+    DATE_COLUMN, MADE_UP_TERMS, SEASONALLY_ADJUSTED_NATIONS, TRUE_NATIONS, YIELD_TERMS, PlotConfig, nation_by_key,
+)
 from ratesplot.options import config_from_choices, drawn_config  # noqa: E402
 
 NONE_AT_ALL = {"jp", "au", "kr", "cn", "nz", "is", "eu"}  # the nations with no mortgage rate on a host the program asks (54.19)
@@ -111,6 +119,31 @@ def check_adjusted_note(codes: dict[str, str]) -> None:
           and not reasons[("uk", "de")], reasons)
 
 
+def check_blank_yields() -> None:
+    """59.3: a yield with no figure in the dates drawn is no line, so the legend can't name it."""
+    days = pd.date_range("1999-01-01", "2002-12-31", freq="D", name=DATE_COLUMN)
+    wrong = {}
+    for country in plotting.COUNTRIES:
+        if country.key not in {nation.key for nation in TRUE_NATIONS}:
+            continue
+        chosen = tuple(term for term in nation_by_key(country.key).yield_terms if term not in MADE_UP_TERMS)
+        terms = [YIELD_TERMS[term] for term in chosen]
+        frame = pd.DataFrame({name: 5.0 for name in terms}, index=days)
+        frame.loc[:"2001-07-30", terms[0]] = float("nan")
+        config = replace(PlotConfig(), include_yield=True, yield_terms=chosen)
+        table = frame.reset_index() if country.key == "us" else frame  # FRED's has its dates in a column
+        named = {}
+        for end in ("2001-07-30", "2001-07-31"):
+            axes = Figure().subplots()
+            lines = country.draw_yield_lines(axes, table, replace(config, start=pd.Timestamp("2000-01-01"), end=pd.Timestamp(end)))
+            blank = sum(not np.isfinite(np.asarray(line.get_ydata(), dtype=float)).any() for line in axes.get_lines())
+            named[end] = [line.get_label() for line in lines], blank
+        labels = [plotting.yield_label(name, country.key) for name in terms]
+        if named != {"2001-07-30": (labels[1:], 0), "2001-07-31": (labels, 0)}:
+            wrong[country.key] = named
+    check("59.3: each nation's yield with no figure in the dates drawn: no line, so no name; with its first figure, both", not wrong, wrong or "")
+
+
 def main() -> int:
     real = rates.mortgage_rate, rates.with_followed
     # A curve with a value, begun before the End, in place of each band's download.
@@ -143,6 +176,7 @@ def main() -> int:
         rates.mortgage_rate, rates.with_followed = real
     check_spreads(codes)
     check_adjusted_note(codes)
+    check_blank_yields()
     print(f"[none_drawn] {sum(results)} of {len(results)} checks passed")
     return 0 if all(results) else 1
 
