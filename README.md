@@ -156,8 +156,8 @@ rate and the main refinancing rate from FRED (`ratesplot/ecb_stand_ins.py`). No 
   sent; under the command line its link is in a box with a copy button (the default charts' link
   ends `?chart=`). The page remembers your last chart for your next visit, in a cookie in your
   browser, by the two boxes under Settings, "Remember my: settings, other choices" (see the window
-  below), and the panel's width once you drag it; a link
-  with a chart in it opens on that chart. Settings remembered before version 9.50 (the page's
+  below), with the panel's width once you drag it and which of the blocks with a Select button are open;
+  a link with a chart in it opens on that chart, those blocks closed. Settings remembered before version 9.50 (the page's
   cookie, the window's file) go on drawing what they drew; a link follows the factory settings.
   On a narrow screen (under 700 px, a phone) the page draws the chart 800 x 800 px with larger
   text, unless another size is given; its link and command line still draw the full-size chart.
@@ -169,7 +169,9 @@ rate and the main refinancing rate from FRED (`ratesplot/ecb_stand_ins.py`). No 
   that no longer fits is moved to the corner that suits and shrunk, keeping its shape, only if it
   cannot fit there at all, and one whose monitor has gone goes to the nearest. Two boxes, on the page too, say
   what is kept as you leave: "Remember my: settings" what is changed inside Settings, "other choices"
-  everything chosen outside it. Untick one to draw other charts without replacing its part of what
+  everything chosen outside it, and which of the blocks with a Select button are open. Beside each such button, once it says
+  Close, Clear all unticks the whole block; where nothing is left ticked, the charts stay as they are
+  until the first new tick. Untick one of the two boxes to draw other charts without replacing its part of what
   was kept before. Both are ticked at first, and then start as you left them, unless the command line names a series or says `--no-rem`: both
   then start unticked, for that window alone. How the first is left is one of the other choices; that "other choices" is unticked is kept by itself. Under its command line
   is the same chart's address on the web page, each with its own Copy, and Go opens it in the

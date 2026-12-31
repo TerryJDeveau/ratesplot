@@ -6078,7 +6078,7 @@ def check_select_blocks(check: Check) -> None:
 
         def read(key: str) -> tuple[str, str, int, int]:
             """The button's word, the count, how many boxes are laid out, and the block's height."""
-            flow, button, ticked, _thin = app.select_heads[key]
+            flow, button, ticked, *_rest = app.select_heads[key]
             return str(button.cget("text")), str(ticked.cget("text")), sum(bool(cell.winfo_manager()) for cell, _wide in flow.cells), app.block_frames[key].winfo_height()
 
         def press(key: str) -> None:
@@ -6147,6 +6147,180 @@ def check_select_blocks(check: Check) -> None:
                   and all(box.winfo_x() + box.winfo_width() <= frame.winfo_width() for box in boxes), (across[-1], fit))
             press("country")
         check("... more of them in a wider one", across[0] < across[-1], across)
+
+
+def check_clear_all(check: Check) -> None:
+    """56.8 (Terry, 2026-12-30): "Clear all" beside "Close"; with nothing left ticked the charts stay as they are until the first new tick, and the ticks come back where the blocks are closed so; the blocks open or closed as they were left."""
+    with window(f"--na:ca,us,gb --comm:gold --treat --yield -s:2015 {END}", blocks_open=False) as w:
+        app = w.app
+        drawings: list[tuple[str, ...]] = []
+        start_render = app._start_render
+
+        def counted(config, *args, **kwargs):
+            drawings.append(tuple(app._nations_of(config)))
+            return start_render(config, *args, **kwargs)
+
+        app._start_render = counted
+
+        def press(key: str, clear: bool = False) -> None:
+            head = app.select_heads[key]
+            (head.clear if clear else head.button).invoke()
+            w.pump(20)
+            w.settle()
+
+        def ticked(*names: str) -> list[bool]:
+            return [app.flag_vars[name].get() for name in names]
+
+        def shown() -> list[str]:
+            return [key for row in app.tab_rows.rows for key in row]
+
+        def pictures() -> dict[str, int]:
+            return {key: id(figure) for key, (figure, *_rest) in app.figures.items() if key in shown()}
+
+        heads = app.select_heads
+        check("closed: no Clear all on any", not any(head.clear.winfo_manager() for head in heads.values()))
+        press("country")
+        press("equities")
+        places = [each.winfo_rootx() for each in (heads["country"].button, heads["country"].clear, heads["country"].ticked)]
+        check("open: Clear all right of Close, before the count, with a tip; active where a box is ticked, greyed where none is", heads["country"].clear.winfo_ismapped() and places == sorted(places)
+              and str(heads["country"].clear.cget("text")) == "Clear all" and gui._Tooltip.tips.get(heads["country"].clear) == frontend.clear_tip("country")
+              and enabled(heads["country"].clear) and not enabled(heads["equities"].clear) and not heads["commodities"].clear.winfo_manager(), places)
+
+        press("commodities")
+        button = heads["commodities"].clear
+        button.event_generate("<Enter>")
+        w.pump()
+        tip = gui._Tooltip.shown
+        button.event_generate("<ButtonPress-1>", x=4, y=4)
+        button.event_generate("<ButtonRelease-1>", x=4, y=4)
+        w.pump(20)
+        w.settle()
+        check("a click takes its tip away, which would lie over the boxes", tip is not None and tip.text == frontend.clear_tip("commodities") and tip.window is None and gui._Tooltip.shown is None)
+        check("Commodities cleared: gold and Also treat as currency unticked, one drawing, gold's tab gone, nothing held back", ticked("gold", "treat-as-currency", "cdn", "us", "uk") == [False, False, True, True, True]
+              and drawings == [("cdn", "us", "uk")] and shown() == ["cdn", "us", "uk"] and app._snapshot() == app._as_ticked() and not enabled(heads["commodities"].clear)
+              and str(heads["commodities"].ticked.cget("text")) == "none ticked", (drawings, shown()))
+        press("commodities")
+
+        line, before, kept = app.command.get(), pictures(), app._snapshot()
+        press("country", clear=True)
+        check("Country selection cleared, nothing else ticked: every box unticked, the charts as they were, nothing drawn, and why is said", not any(app._as_ticked()[1][name] for name in frontend.nation_boxes())
+              and len(drawings) == 1 and pictures() == before and shown() == ["cdn", "us", "uk"] and app.status.get() == frontend.NOTHING_TICKED
+              and str(heads["country"].ticked.cget("text")) == "none ticked" and not enabled(heads["country"].clear), (drawings, app.status.get()))
+        check("... the command line and what is remembered still those of the charts shown", app.command.get() == line and app._snapshot() == kept and app._no_version is False)
+        app._apply_view({"start": "2016-01-01"}, "Zoom")
+        w.settle()
+        check("... a zoom of them works, the boxes left unticked, and it is said again", drawings[1:] == [("cdn", "us", "uk")] and "--start:2016-01-01" in app.command.get() and not any(ticked("cdn", "us", "uk"))
+              and frontend.NOTHING_TICKED in app.status.get(), (drawings, app.status.get()))
+        w.tick("compare", True)
+        w.settle()
+        check("... Compare the nations ticked meanwhile waits for the first nation", len(drawings) == 2 and "compare" not in shown() and ticked("compare") == [True], (drawings, shown()))
+        w.tick("compare", False)
+        w.tick("germany", True)
+        w.settle()
+        check("the first new tick: its chart alone, in one drawing", drawings[2:] == [("de",)] and shown() == ["de"] and app._current_tab_key() == "de" and app._snapshot() == app._as_ticked(), (drawings, shown()))
+        w.tick("germany", False)
+        check("... and the last box can't be unticked by hand, as before", ticked("germany") == [True] and app.status.get() == frontend.NONE_LEFT, app.status.get())
+
+        press("country", clear=True)
+        press("country")
+        check("Country selection closed with nothing ticked, Equities open: still nothing ticked", ticked("germany") == [False] and not heads["country"].flow.shown and app._nothing_ticked())
+        before = pictures()
+        press("equities")
+        check("the last of them closed: the ticks come back, nothing drawn, and why is said", ticked("germany", "cdn") == [True, False] and pictures() == before and len(drawings) == 3
+              and app.status.get() == frontend.TICKS_BACK and str(heads["country"].ticked.cget("text")) == "1 ticked", (drawings, app.status.get()))
+        press("country")
+        press("country", clear=True)
+        app._reset()
+        w.settle()
+        check("Reset meanwhile brings them back too, with the charts at its values", ticked("germany", "cdn") == [True, False] and shown() == ["de"] and app._snapshot() == app._as_ticked(), shown())
+        w.tick("france", True)
+        noted = app._ticked_nation
+        heads["country"].clear.invoke()
+        left = app._ticked_nation
+        w.settle()
+        check("a nation ticked, and cleared before its chart is drawn: the charts in sight stay, its own doesn't come", (noted, left) == ("fr", None) and shown() == ["de"] and app._current_tab_key() == "de"
+              and not any(ticked("france", "germany")) and app._snapshot()[1]["germany"] and not app._snapshot()[1]["france"], (noted, left, shown()))
+        w.tick("compare", True)
+        noted = app._ticked_nation
+        app._reset()
+        left = app._ticked_nation
+        w.settle()
+        w.tick("france", True)
+        w.settle()
+        check("Compare the nations ticked meanwhile, then Reset: its tab isn't waited for, and the next nation's comes forward", (noted, left) == ("compare", None) and set(shown()) == {"de", "fr"} and app._current_tab_key() == "fr", (noted, left, shown(), app._current_tab_key()))
+        w.tick("france", False)
+        press("country", clear=True)
+        check("... and one unticked, and the rest cleared before the charts are drawn without it, doesn't come back", shown() == ["de"] and app._snapshot()[1]["germany"] and not app._snapshot()[1]["france"], shown())
+        w.tick("us", True)
+        w.settle()
+        check("... and the next tick draws its own chart alone", shown() == ["us"] and app._current_tab_key() == "us", shown())
+
+    with window(f"--na:ca,us --compare:fx --base:xau -s:2015 {END}", blocks_open=False) as w:
+        app = w.app
+        head = app.select_heads["base-commodities"]
+        app.show_boxes("base-commodities", True)
+        w.pump(20)
+        was = (str(head.ticked.cget("text")), enabled(head.clear))
+        head.clear.invoke()
+        w.settle()
+        check("a commodity as the base cleared: the default base, the United States, since the comparison has one", was == ("1 ticked", True) and app.payload_vars["base-nation"].get() == "us"
+              and str(head.ticked.cget("text")) == "none ticked" and not enabled(head.clear) and app.choice_editors["base-nation"].boxes["us"].get() and not app._nothing_ticked(), (was, app.payload_vars["base-nation"].get()))
+
+    # Open or closed as they were left, from window to window.
+    appdata = os.environ["APPDATA"]
+    os.environ["APPDATA"] = str(temp_folders.make("verify_gui_b568"))
+
+    def started(line: str) -> "Window":
+        """A window started as ``run_gui`` starts one from this command line, from what is in the settings file."""
+        payloads, flags, _parser = cli.parse_choices([*line.split(), "--no-gui"])
+        flags.pop("gui")
+        state, _note, remembered_in = frontend.load_state()
+        choices, notes = frontend.starting_choices(cli.parse_args([*line.split(), "--no-gui"]), payloads, flags, state, remembered_in)
+        opened = Window.__new__(Window)
+        opened.blocks_open = False
+        opened.root = new_root(SIZE)
+        opened.app = gui.RatesPlotApp(opened.root, choices, notes, state, normal_geometry=SIZE, **gui.line_start(payloads, flags, state))
+        opened.settle()
+        return opened
+
+    def session(line: str, press: tuple[str, ...] = (), remember: bool | None = None, clear: str | None = None) -> tuple[list[str], list[str]]:
+        """One window from its opening to its closing: the blocks open as it opened, and those kept as it closed."""
+        w = started(line)
+        try:
+            found = [key for key, head in w.app.select_heads.items() if head.flow.shown]
+            if remember is not None:
+                w.app.remember.choices.set(remember)
+            for key in press:
+                w.app.select_heads[key].button.invoke()
+            if clear is not None:
+                w.app.select_heads[clear].clear.invoke()
+            w.pump(10)
+        finally:
+            w.close()
+        return found, frontend.load_state()[0].get("open_blocks")
+
+    try:
+        plain = f"-c -s:2015 {END}"
+        check("the first window: all closed; left with two open, both kept", session(plain, ("commodities", "country")) == ([], ["country", "commodities"]))
+        found = session(plain, ("commodities",))
+        check("the next: those two open; one closed, the other kept", found == (["country", "commodities"], ["country"]), found)
+        found = session(plain, ("country", "equities"), remember=False)
+        check("“other choices” unticked: open as kept, and what was kept left as it was", found == (["country"], ["country"]), found)
+        found = session(plain, remember=True)
+        check("ticked again: as it was left before", found == (["country"], ["country"]), found)
+        found = session(f"-c --yield -s:2015 {END}", ("equities",))
+        check("a command line naming a series: all closed, and what was kept stays", found == ([], ["country"]), found)
+        found = session(plain, clear="country")
+        state = frontend.load_state()[0]
+        check("closed with nothing ticked: the charts' own ticks are remembered", found == (["country"], ["country"]) and state["flags"]["cdn"] is True, (found, state["flags"].get("cdn")))
+        frontend.save_state({**state, "open_blocks": ["nonsense", ["country"], 3, "equities"]})
+        found = session(plain)
+        check("names of no block, and what is no name, are passed over", found == (["equities"], ["equities"]), found)
+        frontend.save_state({**state, "open_blocks": "country"})
+        found = session(plain)
+        check("... and what is no list", found == ([], []), found)
+    finally:
+        os.environ["APPDATA"] = appdata
 
 
 def check_companies(check: Check) -> None:
@@ -6970,6 +7144,7 @@ WINDOW_CHECKS: dict[str, Callable[[Check], None]] = {
     "batch5441": check_batch5441,
     "batch5447": check_batch5447,
     "select_blocks": check_select_blocks,
+    "clear_all": check_clear_all,
     "equities": check_equities,
     "companies": check_companies,
     "private": check_private,

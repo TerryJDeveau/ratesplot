@@ -10,6 +10,8 @@ What all of a nation's listed companies are worth on the stock market: every sha
 
 The two ways agree within 5 % for ten of the sixteen nations that have both; Canada's is 8 % smaller by residence, Spain's a fifth, Mexico's two fifths larger. For Ireland they are far apart: 167 % of GDP by residence in 2018, 28 % by listing, since multinationals have their legal seat there and their shares in New York. Its legend says "(with multinationals seated there)".
 
+The nation's [share-price index](?help=share-prices) goes by the rules of its exchange instead: its topic says, nation by nation, which foreign companies are in it.
+
 ## What it doesn't say
 
 - **A company's value is that of its whole business**, wherever the business is. About a quarter of American corporations' profits came from abroad in 2026. Switzerland's and South Africa's companies are worth two to three times their nation's GDP, partly because so much of what they do is elsewhere.

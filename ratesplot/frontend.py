@@ -37,6 +37,7 @@ from __future__ import annotations
 
 import contextlib
 import ctypes
+import functools
 import io
 import json
 import math
@@ -267,13 +268,24 @@ SHARED_ROW_SHARE = 0.5
 # The blocks whose boxes are shown only once asked for (13.2; Terry, 2026-12-29: "a button on the same line, and to the right
 # of, each of “Country selection”, “Commodities”, and “Equities”. The button would say “Select” and the pane of selections
 # would only appear once it is pressed (upon which the button label would change to “Close”)"): what has a tab of its own,
-# some eighty boxes, and the commodities as bases, a block of the same title on the tab Compare. Closed as the window and
-# the page open; opening and closing changes no choice, is no step of Back's and isn't remembered. How many are ticked is
-# told beside the button, since a tick such as "Also treat as currency" has no tab to show it.
+# some eighty boxes, and the commodities as bases, a block of the same title on the tab Compare. Opening and closing
+# changes no choice and is no step of Back's. How many are ticked is told beside the button, since a tick such as "Also
+# treat as currency" has no tab to show it. Closed at first; since 56.8 each comes back open or closed as it was left,
+# while "Remember my: other choices" is ticked (Terry, 2026-12-30: "I agree that select blocks open/closed as left if
+# remember is on is probably best"), but closed where the command line names a series or the page is opened by a link.
 SELECT_BLOCKS = ("country", "commodities", "equities", "companies", "base-commodities")
 SELECT_LABEL = "Select"
 CLOSE_LABEL = "Close"
 SELECT_TIP = "Show or hide these boxes. What is ticked stays ticked while they are hidden."
+# Those of them whose boxes each give a chart: of these one stays ticked (``none_drawn``).
+CHART_BLOCKS = tuple(key for key in SELECT_BLOCKS if key not in COMPARE_ONLY_BLOCKS)
+# Beside "Close" (56.8; Terry, 2026-12-30: "when the ‘Select’ button is changed to ‘Close’, a second button should appear,
+# to the right of it, called ‘Clear all’, greyed-out if nothing is actually ticked, but made active when at least one is.
+# It vanished after ‘Close’ is pressed").
+CLEAR_LABEL = "Clear all"
+_CLEAR_TIP = ("Untick every box in this block. If nothing is left to draw,\nthe charts stay as they are until a country, commodity,\n"
+              "share index or company is ticked.")
+_CLEAR_BASE_TIP = "Untick the commodity here. The comparison's base is then\nthe {default} again, since it has to have one."
 
 
 def select_label(shown: bool) -> str:
@@ -281,17 +293,73 @@ def select_label(shown: bool) -> str:
     return CLOSE_LABEL if shown else SELECT_LABEL
 
 
+@functools.cache
+def _block_boxes(key: str) -> tuple[tuple[Option, frozenset[str] | None], ...]:
+    """Block ``key``'s options that are boxes, by the options' table: a box of its own with None, a list with the items it has boxes for there."""
+    return tuple(
+        (option, None if option.kind is not Kind.VALUE else frozenset(value for _caption, boxes in choice_rows(option, "", block=key) for value, _box in boxes))
+        for option in next(members for block, _title, members in control_blocks() if block == key)
+        if option.kind is not Kind.VALUE or option.editor == "choices"
+    )
+
+
 def boxes_ticked(key: str, choices: Choices) -> int:
     """How many of block ``key``'s boxes are ticked, told on the line of its button (13.2)."""
     payloads, flags = choices
-    count = 0
-    for option in next(members for block, _title, members in control_blocks() if block == key):
-        if option.kind is not Kind.VALUE:
-            count += bool(flags.get(option.name, False))
-        elif option.editor == "choices":
-            offered = {value for _caption, boxes in choice_rows(option, "", block=key) for value, _box in boxes}
-            count += len(offered & set(choice_values(option, payloads.get(option.name, ""))))
-    return count
+    return sum(
+        bool(flags.get(option.name, False)) if offered is None else len(offered & set(choice_values(option, payloads.get(option.name, ""))))
+        for option, offered in _block_boxes(key)
+    )
+
+
+def block_cleared(key: str, choices: Choices) -> Choices:
+    """``choices`` with every box of block ``key`` unticked that ``boxes_ticked`` counts: "Clear all" (56.8).
+
+    A list that must name something, the comparison's base, goes back to its
+    default once no item of it is left ticked.
+    """
+    payloads, flags = dict(choices[0]), dict(choices[1])
+    for option, offered in _block_boxes(key):
+        if offered is None:
+            flags[option.name] = False
+            continue
+        ticked = choice_values(option, payloads.get(option.name, ""))
+        kept = [value for value in ticked if value not in offered]
+        if kept != ticked:
+            payloads[option.name] = choices_text(option, kept) if kept else choices_from_config(PlotConfig())[0][option.name]
+    return payloads, flags
+
+
+def clear_tip(key: str) -> str:
+    """The tip of block ``key``'s Clear all."""
+    if key in CHART_BLOCKS:
+        return _CLEAR_TIP
+    return _CLEAR_BASE_TIP.format(default=" and ".join(nation.name for nation in NATIONS if nation.key in PlotConfig().base_nations))
+
+
+def chart_ticks(flags: Mapping[str, bool]) -> dict[str, bool]:
+    """The ticks of the blocks that give the charts (``CHART_BLOCKS``), each by its option's name: of the charts in sight, what a Clear all may have to give back (``ticks_in_force``)."""
+    return {option.name: bool(flags.get(option.name, False)) for key in CHART_BLOCKS for option, offered in _block_boxes(key) if offered is None}
+
+
+def ticks_held(drawn: Mapping[str, bool], in_force: Mapping[str, bool]) -> dict[str, bool]:
+    """The ticks a Clear all that leaves nothing to draw keeps (``ticks_in_force``): of the charts in sight, ``drawn`` the ticks they were drawn by, those still
+    ``in_force`` before it. So neither one ticked and not drawn yet comes, nor one unticked and still there; where that leaves none, the charts in sight all."""
+    kept, ticked = chart_ticks(drawn), chart_ticks(in_force)
+    both = {name: on and ticked[name] for name, on in kept.items()}
+    return kept if none_drawn(both) else both
+
+
+def ticks_in_force(flags: Mapping[str, bool], held: Mapping[str, bool] | None) -> dict[str, bool]:
+    """The ticks the charts go by, from the boxes' own (56.8).
+
+    The same, but where Clear all has left no country, commodity, share index
+    or company ticked: a line with none of them draws the default nations, so
+    until one is ticked the charts, and all that is said, written and kept of
+    them, go by the ticks they were drawn for, ``held`` (``chart_ticks``). So they
+    stay as they are, and everything else on them still works.
+    """
+    return {**flags, **held} if held and none_drawn(flags) else dict(flags)
 
 
 def block_shown(key: str, tab: str | None) -> bool:
@@ -703,12 +771,15 @@ def remember_from_command_line(config: PlotConfig, cli_payloads: dict[str, str],
 
 # What the front ends say as they put back the last box unticked (``none_drawn``).
 NONE_LEFT = "At least one country, commodity, share index or company must stay selected."
+# ... while Clear all has left none ticked (56.8), and as its ticks come back, the last open block of ``CHART_BLOCKS`` closed so.
+NOTHING_TICKED = "Nothing is ticked: the charts stay as they are until a country, commodity, share index or company is."
+TICKS_BACK = f"{NONE_LEFT} The boxes were closed with none ticked, so those of the charts in sight are ticked again."
 
 
 def none_drawn(flags: Mapping[str, bool]) -> bool:
     """Whether these ticks choose no chart of their own, so that the default nations' would be drawn unticked: no nation and no commodity.
 
-    Both front ends then put back the box just unticked (``NONE_LEFT``). From
+    Both front ends then put back the box just unticked (``NONE_LEFT``); "Clear all" alone may leave them so (56.8, ``ticks_in_force``). From
     54.14 to 10.32 a commodity counted only with the exchange rates on, and its
     tab was greyed without them; a commodity's own chart needs none (56.1;
     Terry, 2026-12-26: "yes. that was my intention").
@@ -1874,7 +1945,8 @@ REMEMBER_HELPS = Boxes(
     "Ticked as you leave (the window closed, or the page's tab closed or left), what is changed inside Settings is kept for next time. "
     f"Unticked then, what was kept of it before is left as it was. {_BOXES_HELP}",
     "Ticked as you leave (the window closed, or the page's tab closed or left), everything chosen outside Settings is kept for next time, "
-    "whether the box beside this one is ticked among it. Unticked then, what was kept before is left as it was, whatever was drawn meanwhile: "
+    "whether the box beside this one is ticked among it, and which of the blocks with a Select button are open. "
+    "Unticked then, what was kept before is left as it was, whatever was drawn meanwhile: "
     f"only that this box is unticked is kept. {_BOXES_HELP}",
 )
 

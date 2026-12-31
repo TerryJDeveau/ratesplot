@@ -22,7 +22,7 @@ Once open, a block Private data stands under Equities, with a box for each index
 
 On the Compare tab with Share prices chosen, those ticked are drawn beside the nations' indexes. Those are monthly averages, so there an index by the day is set to 100 on the average of its own days in the first month all lines have, not on one day's close.
 
-A zoom moves the dates alone: these charts have no Top and Bottom of their own. At least one nation, commodity or share index stays ticked beside them.
+A zoom moves the dates alone: these charts have no Top and Bottom of their own. At least one nation, commodity, share index or company stays ticked beside them.
 
 The first day of each: the S&P 500 and the Dow, the last ten years only, all that their owner lets FRED show; the Nasdaq Composite 1971-02-05; the Nasdaq-100 1986-01-02. None has dividends in it.
 
