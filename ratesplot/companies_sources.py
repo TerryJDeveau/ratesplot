@@ -29,7 +29,8 @@ outstanding**, every class counted. Measured 2026-12-29 (``G:\\Research\\Claude\
   to the day it ends, and twelve months as the shortest way back a year (``over_twelve_months``): a year's own figure, or
   the year before, plus this year to date, less the same of the year before; so no quarter is missing where a report
   leaves one out, as every yearly report leaves out the fourth. ⚠ A figure is in the shares of the day it was filed.
-  Revenue is over the average diluted shares of the same twelve months, put together the same way by the day. Measured
+  Revenue is over the average diluted shares of the same twelve months, which can't be put together so
+  (``average_shares_over_twelve_months``). Measured
   2026-12-30 (``G:\\Research\\Claude\\ratesplot_b141``): of eleven companies, nine's earnings are a data service's to a cent; Meta's
   (29.31) and Tesla's (0.91) are not, but are their net incomes over their shares.
 
@@ -448,24 +449,63 @@ class Stated(NamedTuple):
     income: dict[tuple[pd.Timestamp, pd.Timestamp], tuple[float, pd.Timestamp]] = {}
 
 
+def average_shares_over_twelve_months(shares: Mapping[tuple[pd.Timestamp, pd.Timestamp], float]) -> pd.Series:
+    """The average diluted ``shares`` of the twelve months to the end of each quarter, from those stated of spans (``over_twelve_months``), all counted alike: a year's as its report gives it, else the mean of its four quarters' own, by their days.
+
+    An average of diluted shares can't be put together as a sum of money can, the year's, plus this year to date, less last
+    year's: convertible shares and options count in some periods and not in others, and none in a loss, so what comes out can
+    lie outside every average printed (AMD's twelve months to 2005-06: 359 million, its quarters 375 to 418). A year's
+    last quarter is seldom stated by itself: the middle one of the quarter before, the quarter after and the year less its
+    other three stands for it, 1.6 % off (RMS) on the 305 whose releases print it, which is 0.4 % of the twelve months'.
+    That way of a sum is left for a quarter that nothing else gives.
+    """
+    near = pd.Timedelta(days=SAME_DATE_DAYS)
+
+    def long_as(lengths: tuple[int, int]) -> dict[tuple[pd.Timestamp, pd.Timestamp], float]:
+        """Those of ``shares`` of so many days, one stated twice, its dates a few days apart, once: as first given."""
+        kept: dict[tuple[pd.Timestamp, pd.Timestamp], float] = {}
+        for span, figure in shares.items():
+            if lengths[0] <= (span[1] - span[0]).days <= lengths[1] and not any(abs(span[0] - start) <= near and abs(span[1] - end) <= near for start, end in kept):
+                kept[span] = figure
+        return kept
+
+    quarters, years = long_as(SPANS_DAYS[0]), long_as(SPANS_DAYS[-1])
+    for (start, end), figure in years.items():
+        within = sorted(span for span in quarters if span[0] >= start - near and span[1] <= end + near)
+        after = next((span for span in quarters if abs(span[0] - end) <= near), None)
+        if len(within) == 3 and end - within[-1][1] > near and after is not None:
+            last = within[-1][1], end
+            less = (figure * (end - start).days - sum(quarters[span] * (span[1] - span[0]).days for span in within)) / (last[1] - last[0]).days
+            quarters[last] = median((less, quarters[within[-1]], quarters[after]))
+
+    def by_days(stated: Mapping[tuple[pd.Timestamp, pd.Timestamp], float]) -> pd.Series:
+        lengths = {(start, end): float((end - start).days) for start, end in stated}
+        return over_twelve_months({span: figure * lengths[span] for span, figure in stated.items()}) / over_twelve_months(lengths)
+
+    found = by_days(shares)
+    for day, figure in by_days(quarters).items():
+        if day in found.index and not any(abs(day - end) <= near for _start, end in years):
+            found[day] = figure
+    return found
+
+
 def a_share_over_twelve_months(code: str, stated: Stated, measure: str) -> pd.Series:
     """What a share of ``code`` earned, or took in, over the twelve months to the end of each quarter ``stated``, in the shares of that day; over all the shares there are where the twelve months began before its listing (``companies.shares_there_were``), and in the year after that the whole income over the average shares."""
     now = pd.Timestamp.max
     in_todays = {span: figure / split_between(code, filed, now) for span, (figure, filed) in stated.earnings.items()}
-    share_days = over_twelve_months({(start, end): figure * split_between(code, filed, now) * (end - start).days for (start, end), (figure, filed) in stated.shares.items()})
-    days = over_twelve_months({(start, end): float((end - start).days) for start, end in stated.shares})
+    average = average_shares_over_twelve_months({span: figure * split_between(code, filed, now) for span, (figure, filed) in stated.shares.items()})
     if measure == EARNINGS:
         found = over_twelve_months(in_todays)
     else:
         revenue = over_twelve_months({span: figure for span, (figure, _filed) in stated.revenue.items()})
-        found = (revenue / (share_days / days)).dropna()
+        found = (revenue / average).dropna()
     if (listed := listed_on(code)) is not None and not (young := found.loc[found.index < listed + pd.DateOffset(years=2)]).empty:
         # In the first year the average is of common shares alone, and before the listing most were preferred: over all the shares there are.
         # In the second, a figure a share from before the listing would be taken off (Tesla's twelve months to 2011-06 came to +2.04, a loss of
         # 2.03): the income over the average shares of the twelve months.
         whole = over_twelve_months({span: figure * stated.shares[span][0] for span, (figure, _filed) in stated.earnings.items() if span in stated.shares} if measure == EARNINGS
                                    else {span: figure for span, (figure, _filed) in stated.revenue.items()})
-        counted, average = shares_there_were(code), share_days / days
+        counted = shares_there_were(code)
         for day in young.index.intersection(whole.index):
             nearest = min(counted.index, key=lambda when: abs((when - day).days), default=None)
             if day >= listed + pd.DateOffset(years=1):

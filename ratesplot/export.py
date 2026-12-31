@@ -630,7 +630,7 @@ def _said_worked_out(curves: Iterable[tuple[str, str]], config: PlotConfig, nati
     if of_its_share["earnings"]:
         said.append("earnings per share over twelve months added up from the company's reports, as first filed, in the shares of today")
     if of_its_share["revenue"]:
-        said.append("revenue per share worked out: twelve months' revenue in the company's reports, as first filed, over the average diluted shares, in the shares of today")
+        said.append("revenue per share worked out: twelve months' revenue in the company's reports, as first filed, over the average diluted shares, a fourth quarter's estimated where the company doesn't state it, in the shares of today")
     if any(_REAL_COMPANY.search(name) for name, _axis in curves):
         said.append("a company's figures adjusted for inflation with the consumer prices of the currency each is in")
     if any(_ESTIMATED.search(name) for name, _axis in curves):
