@@ -255,7 +255,7 @@ def check_energy() -> None:
           and {code: len(values) for code, values in out.items()} == {"WTI": 1, "BRT": 0, "GSL": 0, "DSL": 0, "HHG": 0, "XAU": 0}, {code: len(values) for code, values in out.items()})
     check("the log says so where the window holds the day, and not after it", "2020-04-20, -36.98 dollars, is left out" in noted and "left out" not in after, (noted, after))
     check("barrels a dollar buys, the price's inverse", abs(float(ounces.iloc[-1]) * float(found["WTI"].loc["2020-04-22"]) - 1) < 1e-12)
-    check("gallons of gasoline a barrel buys", abs(float(ratio.iloc[-1]) - float(found["WTI"].iloc[-1]) / float(found["GSL"].iloc[-1])) < 1e-9, float(ratio.iloc[-1]))
+    check("gallons of gasoline a barrel buys", ratio.index[-1] == DAY("2026-12-22") and abs(float(ratio.iloc[-1]) - float(found["WTI"].loc["2026-12-22"]) / float(found["GSL"].loc["2026-12-22"])) < 1e-9, (ratio.index[-1], float(ratio.iloc[-1])))
     check("each in its unit", [rate_label("CAD", code) for code in found] == ["CAD per bbl WTI", "CAD per bbl Brent", "CAD per gal NYH gasoline", "CAD per gal NYH diesel", "CAD per MMBtu Henry Hub NG"])
     check("its amounts too, after the figure", [axes.format_currency(2e9, nation_by_key(key).currency_symbol) for key in ("wti", "gsl", "hhg")] == ["2B bbl", "2B gal", "2B MMBtu"])
     title = plotting.commodity_title(plotting.HHG, ["CAD", "WTI"])
