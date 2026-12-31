@@ -1,6 +1,7 @@
 # Nvidia's revenue a share, U.S. dollars, over the twelve months to the end of each of the company's quarters, in the shares of that day:
 # no later split is worked in (companies.SPLITS). Worked out: the revenue its reports to the U.S. Securities and Exchange
-# Commission give, as first filed, over the average diluted shares of the same twelve months (ratesplot.companies_sources).
+# Commission give, as first filed, over the average diluted shares of the same twelve months, a fourth quarter's own estimated where
+# neither a report nor an earnings release states it (ratesplot.companies_sources).
 # Written by tools/bake_archives.py --only companies (ratesplot.bake), read by ratesplot.companies;
 # not edited by hand.
 date,value
@@ -21,9 +22,9 @@ date,value
 2002-07-28,10.7422
 2002-10-27,11.3883
 2003-01-26,11.3392
-2003-04-27,10.5255
-2003-07-27,10.6296
-2003-10-26,10.649
+2003-04-27,10.5321
+2003-07-27,10.6362
+2003-10-26,10.6553
 2004-01-25,10.5551
 2004-04-25,10.7587
 2004-07-25,10.6939

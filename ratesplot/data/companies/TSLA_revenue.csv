@@ -1,6 +1,7 @@
 # Tesla's revenue a share, U.S. dollars, over the twelve months to the end of each of the company's quarters, in the shares of that day:
 # no later split is worked in (companies.SPLITS). Worked out: the revenue its reports to the U.S. Securities and Exchange
-# Commission give, as first filed, over the average diluted shares of the same twelve months (ratesplot.companies_sources).
+# Commission give, as first filed, over the average diluted shares of the same twelve months, a fourth quarter's own estimated where
+# neither a report nor an earnings release states it (ratesplot.companies_sources).
 # Written by tools/bake_archives.py --only companies (ratesplot.bake), read by ratesplot.companies;
 # not edited by hand.
 date,value
@@ -43,9 +44,9 @@ date,value
 2019-06-30,141.122
 2019-09-30,137.037
 2019-12-31,138.859
-2020-03-31,139.974
-2020-06-30,132.893
-2020-09-30,27.794
+2020-03-31,139.408
+2020-06-30,132.377
+2020-09-30,27.691
 2020-12-31,29.1191
 2021-03-31,32.628
 2021-06-30,37.2951

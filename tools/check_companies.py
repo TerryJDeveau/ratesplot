@@ -723,6 +723,8 @@ def check_share_reader() -> None:
     check("... the year less the other three, where that lies between those beside it", between.get("2025-03-31") == round(mean((420, 91), (410, 92), (400, 92), (390, 90)), 6), between)
     stated_too = averages(own | year | to_date | {(ends[3], ends[4]): 370.0})
     check("... and a fourth quarter's own where it is stated, the year's end still its report's", stated_too.get("2025-03-31") == round(mean((420, 91), (410, 92), (370, 92), (390, 90)), 6) and stated_too.get("2024-12-31") == 360.0, stated_too)
+    twice = averages({(DAY("2024-04-02"), ends[2]): 420.5} | own | year | to_date | {(ends[3], DAY("2024-12-30")): 370.0, (ends[3], ends[4]): 371.0})
+    check("... and a quarter stated twice, its dates a day or two apart, counted once, as first given", abs(twice.get("2025-03-31", 0.0) - mean((420.5, 91), (410, 92), (370, 92), (390, 90))) < 0.5, twice)
     halves = averages({span: figure for span, figure in (year | to_date | {(ends[0], ends[2]): 350.0}).items()})
     check("... and as a sum is put together where a company states half-years alone", halves.get("2025-06-30") == round((360 * 366 + 387 * 181 - 350 * 182) / (366 + 181 - 182), 6), halves)
     shares = spans(*[(f"{start + pd.Timedelta(days=1):%Y-%m-%d}", f"{end:%Y-%m-%d}", 100.0 if filed < DAY("2026-05-01") else 400.0, f"{filed:%Y-%m-%d}") for (start, end), (_figure, filed) in EARNED.items()])
@@ -960,14 +962,21 @@ def check_share_figures() -> None:
     got = {(code, day): float(baked_share(code, companies.REVENUE).get(DAY(day), float("nan"))) for code, day in year}
     check("a year's revenue a share is the report's own revenue over its own shares", all(abs(got[each] / figure - 1) < 0.002 for each, figure in year.items()), {each: (round(got[each], 3), round(figure, 3)) for each, figure in year.items()})
     # Between two years' ends the revenue is over the mean of the four quarters' own average shares (57.4), as the reports and the releases of the fourth quarters print them:
-    # AMD's to 2005-06 (from 359 million by subtraction), Nvidia's to 2009-10 (515), Broadcom's to 2018-08 (415), Meta's to 2013-09 (2,630), and Meta's earnings then, the four quarters' published ones.
+    # AMD's to 2005-06 (from 359 million by subtraction), Nvidia's to 2009-10 (515), Broadcom's to 2018-08 (415), Meta's to 2013-09 (2,630) and ten more; and Meta's earnings then, the four quarters' published ones.
     # Millions: the revenue of the twelve months, and the shares of each quarter with its days.
     four = {("AMD", "2005-06-26"): (4989.711, ((417.576, 91), (375.308, 91), (393.077, 91), (405.739, 91))), ("NVDA", "2009-10-25"): (2825.097, ((537.595, 91), (542.307, 91), (546.639, 91), (574.381, 91))),
-            ("AVGO", "2018-08-05"): (20248.0, ((424, 91), (426, 98), (448, 91), (441, 91))), ("META", "2013-09-30"): (6871.0, ((2506, 92), (2499, 90), (2502, 91), (2528, 92)))}
+            ("AVGO", "2018-08-05"): (20248.0, ((424, 91), (426, 98), (448, 91), (441, 91))), ("META", "2013-09-30"): (6871.0, ((2506, 92), (2499, 90), (2502, 91), (2528, 92))),
+            ("AMZN", "2002-06-30"): (3407.48, ((368.052, 92), (384.045, 92), (373.031, 90), (376.937, 91))), ("AMZN", "2013-09-30"): (70133, ((461, 92), (463, 90), (456, 91), (457, 92))),
+            ("TSLA", "2020-06-30"): (25708, ((184, 92), (187, 92), (199, 91), (207, 91))), ("MU", "2005-12-01"): (4981.7, ((701.3, 91), (648.2, 91), (650.0, 91), (707.1, 91))),
+            ("ASML", "2006-04-02"): (2473.677, ((542.348, 91), (486.156, 91), (487.253, 97), (545.732, 92))), ("LLY", "2018-09-30"): (24277.8, ((1051.091, 92), (1049.8, 90), (1030.2, 91), (1026.3, 92))),
+            ("GOOG", "2016-06-30"): (81761, ((694.319, 92), (697.025, 92), (699.311, 91), (696.847, 91))), ("JPM", "2009-06-30"): (82611, ((3444.6, 92), (3737.5, 92), (3758.7, 90), (3824.1, 91))),
+            ("MSFT", "2003-03-31"): (31375, ((11061, 91), (10916, 92), (10882, 92), (10864, 90))), ("WMT", "2003-07-31"): (251307, ((4434, 92), (4425, 92), (4395, 89), (4388, 92)))}
     drawn = {(code, day): float(baked_share(code, companies.REVENUE)[DAY(day)]) for code, day in four}
     check("between years' ends a revenue a share is over the mean of the four quarters' own average shares", all(
         abs(drawn[each] / (revenue / (sum(shares * days for shares, days in spans) / sum(days for _shares, days in spans))) - 1) < 1e-4 for each, (revenue, spans) in four.items()), drawn)
     check("... and Meta's earnings then are its four quarters' published ones", abs(float(baked_share("META", companies.EARNINGS)[DAY("2013-09-30")]) - (0.03 + 0.09 + 0.13 + 0.17)) < 0.006)
+    # The SEC's table gives Amazon's quarter to 2012-12-31 the figures of a year before (0.38 and 17,431 million for 0.21 and 21,268), as its yearly report has them there.
+    check("... and Amazon's to 2013-09: the year, with these nine months, less the nine of the year before", abs(float(baked_share("AMZN", companies.EARNINGS)[DAY("2013-09-30")]) - (0.21 + 0.07)) < 0.006)
     quarters = {"1996-03-31": 0.59 + 0.30 + 0.07 + 0.18, "1996-06-30": 0.30 + 0.07 + 0.18 - 0.26, "1996-09-29": 0.07 + 0.18 - 0.26 - 0.28}
     held_then = {day: float(baked_share("AMD", companies.EARNINGS)[DAY(day)]) for day in quarters}
     check("AMD's twelve months across its merger with NexGen: the quarters its later reports give, a profit to 1996-06 and a loss to 1996-09", all(abs(held_then[day] - figure) < 0.035 for day, figure in quarters.items()), held_then)

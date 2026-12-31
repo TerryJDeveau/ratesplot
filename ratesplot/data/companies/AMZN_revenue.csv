@@ -1,6 +1,7 @@
 # Amazon's revenue a share, U.S. dollars, over the twelve months to the end of each of the company's quarters, in the shares of that day:
 # no later split is worked in (companies.SPLITS). Worked out: the revenue its reports to the U.S. Securities and Exchange
-# Commission give, as first filed, over the average diluted shares of the same twelve months (ratesplot.companies_sources).
+# Commission give, as first filed, over the average diluted shares of the same twelve months, a fourth quarter's own estimated where
+# neither a report nor an earnings release states it (ratesplot.companies_sources).
 # Written by tools/bake_archives.py --only companies (ratesplot.bake), read by ratesplot.companies;
 # not edited by hand.
 date,value
@@ -23,9 +24,9 @@ date,value
 2001-06-30,8.34953
 2001-09-30,8.27112
 2001-12-31,8.57314
-2002-03-31,8.88308
-2002-06-30,9.15143
-2002-09-30,9.64512
+2002-03-31,8.80693
+2002-06-30,9.07388
+2002-09-30,9.56402
 2002-12-31,10.3946
 2003-03-31,10.743
 2003-06-30,11.3776
@@ -69,7 +70,7 @@ date,value
 2012-12-31,134.863
 2013-03-31,138.934
 2013-06-30,145.323
-2013-09-30,144.361
+2013-09-30,152.716
 2013-12-31,160.112
 2014-03-31,169.103
 2014-06-30,176.498

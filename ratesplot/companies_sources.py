@@ -29,7 +29,8 @@ outstanding**, every class counted. Measured 2026-12-29 (``G:\\Research\\Claude\
   to the day it ends, and twelve months as the shortest way back a year (``over_twelve_months``): a year's own figure, or
   the year before, plus this year to date, less the same of the year before; so no quarter is missing where a report
   leaves one out, as every yearly report leaves out the fourth. ⚠ A figure is in the shares of the day it was filed.
-  Revenue is over the average diluted shares of the same twelve months, put together the same way by the day. Measured
+  Revenue is over the average diluted shares of the same twelve months, which can't be put together so
+  (``average_shares_over_twelve_months``). Measured
   2026-12-30 (``G:\\Research\\Claude\\ratesplot_b141``): of eleven companies, nine's earnings are a data service's to a cent; Meta's
   (29.31) and Tesla's (0.91) are not, but are their net incomes over their shares.
 
@@ -455,13 +456,20 @@ def average_shares_over_twelve_months(shares: Mapping[tuple[pd.Timestamp, pd.Tim
     year's: convertible shares and options count in some periods and not in others, and none in a loss, so what comes out can
     lie outside every average printed (AMD's twelve months to 2005-06: 359 million, its quarters 375 to 418). A year's
     last quarter is seldom stated by itself: the middle one of the quarter before, the quarter after and the year less its
-    other three stands for it, 1.6 % off (RMS) on the 296 whose releases print it, which is 0.4 % of the twelve months'.
+    other three stands for it, 1.6 % off (RMS) on the 305 whose releases print it, which is 0.4 % of the twelve months'.
     That way of a sum is left for a quarter that nothing else gives.
     """
-    least, most = SPANS_DAYS[0]
-    quarters = {span: figure for span, figure in shares.items() if least <= (span[1] - span[0]).days <= most}
-    years = {span: figure for span, figure in shares.items() if SPANS_DAYS[-1][0] <= (span[1] - span[0]).days <= SPANS_DAYS[-1][1]}
     near = pd.Timedelta(days=SAME_DATE_DAYS)
+
+    def long_as(lengths: tuple[int, int]) -> dict[tuple[pd.Timestamp, pd.Timestamp], float]:
+        """Those of ``shares`` of so many days, one stated twice, its dates a few days apart, once: as first given."""
+        kept: dict[tuple[pd.Timestamp, pd.Timestamp], float] = {}
+        for span, figure in shares.items():
+            if lengths[0] <= (span[1] - span[0]).days <= lengths[1] and not any(abs(span[0] - start) <= near and abs(span[1] - end) <= near for start, end in kept):
+                kept[span] = figure
+        return kept
+
+    quarters, years = long_as(SPANS_DAYS[0]), long_as(SPANS_DAYS[-1])
     for (start, end), figure in years.items():
         within = sorted(span for span in quarters if span[0] >= start - near and span[1] <= end + near)
         after = next((span for span in quarters if abs(span[0] - end) <= near), None)

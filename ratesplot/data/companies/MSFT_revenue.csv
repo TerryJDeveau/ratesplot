@@ -1,6 +1,7 @@
 # Microsoft's revenue a share, U.S. dollars, over the twelve months to the end of each of the company's quarters, in the shares of that day:
 # no later split is worked in (companies.SPLITS). Worked out: the revenue its reports to the U.S. Securities and Exchange
-# Commission give, as first filed but for what docs/help/companies.md names, over the average diluted shares (to 1996 or 1997 by the older rules: fully diluted, or primary) of the same twelve months (ratesplot.companies_sources).
+# Commission give, as first filed but for what docs/help/companies.md names, over the average diluted shares (to 1996 or 1997 by the older rules: fully diluted, or primary) of the same twelve months, a fourth quarter's own estimated where
+# neither a report nor an earnings release states it (ratesplot.companies_sources).
 # Written by tools/bake_archives.py --only companies (ratesplot.bake), read by ratesplot.companies;
 # not edited by hand.
 date,value
@@ -40,9 +41,9 @@ date,value
 2001-12-31,4.82578
 2002-03-31,4.97691
 2002-06-30,5.10805
-2002-09-30,5.42663
-2002-12-31,5.6008
-2003-03-31,2.87107
+2002-09-30,5.42527
+2002-12-31,5.59938
+2003-03-31,2.87034
 2003-06-30,2.95782
 2003-09-30,3.00331
 2003-12-31,3.15032

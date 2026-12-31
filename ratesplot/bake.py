@@ -4439,7 +4439,8 @@ def companies_comment(name: str, title: str) -> str:
                   "Commission, as first filed{but} (ratesplot.companies_sources).\n",
         REVENUE: "{currency}, over the twelve months to the end of each of the company's quarters, in the shares of that day:\n"
                  "no later split is worked in (companies.SPLITS). Worked out: the revenue its reports to the U.S. Securities and Exchange\n"
-                 "Commission give, as first filed{but}, over the average diluted shares{older} of the same twelve months (ratesplot.companies_sources).\n",
+                 "Commission give, as first filed{but}, over the average diluted shares{older} of the same twelve months, a fourth quarter's own estimated where\n"
+                 "neither a report nor an earnings release states it (ratesplot.companies_sources).\n",
     }[measure].format(currency="Euro" if REPORTED_IN.get((code, measure)) == "EUR" else "U.S. dollars",
                       older=" (to 1996 or 1997 by the older rules: fully diluted, or primary)" if code in OLDER_EARNINGS else "",
                       but=" but for what docs/help/companies.md names" if code in OLDER_EARNINGS else "")
