@@ -37,13 +37,13 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 from ratesplot import web_window  # noqa: E402
 
-PARTS = ("opens", "carries", "moves", "leaves", "waits", "crosses", "asks", "spread", "zooms", "zooms_tab", "narrow", "reloads", "unkept", "scales")
+PARTS = ("opens", "carries", "moves", "leaves", "waits", "unheard", "crosses", "asks", "spread", "zooms", "zooms_tab", "narrow", "reloads", "unkept", "scales")
 AT_ONCE = 4
 SLOW_SECONDS = 12
 CHART = "-c --yield --debt --no-interest --no-gdp -s:2010 --e:2026-09-01"
 TWO = CHART + " -u"  # a second tab, drawn after the one in front
 MONITORS = ["--screen-info={1600x1000}{1600,-200 900x1400}"]
-SIZE = {"opens": ["--window-size=1400,900"], "leaves": ["--window-size=1400,900"], "waits": ["--window-size=1400,900"], "crosses": MONITORS, "asks": MONITORS, "spread": MONITORS,
+SIZE = {"opens": ["--window-size=1400,900"], "leaves": ["--window-size=1400,900"], "waits": ["--window-size=1400,900"], "unheard": ["--window-size=1400,900"], "crosses": MONITORS, "asks": MONITORS, "spread": MONITORS,
         "narrow": ["--window-size=640,900"], "reloads": ["--window-size=1700,900"], "scales": ["--window-size=1200,900"]}
 # What Community Cloud puts round the app: its frame's own attributes, and an address kept the same as the app's.
 ALLOW = ("accelerometer; ambient-light-sensor; autoplay; battery; camera; clipboard-write; document-domain; encrypted-media; fullscreen; geolocation; gyroscope; "
@@ -92,6 +92,7 @@ class Trial:
         self.said: list[str] = []
         self.failed = 0
         self.opened: list = []
+        self.held: list | None = None  # what the server says, while it is held back from the browser ("unheard")
 
     def check(self, name: str, ok: bool, detail: object = "") -> None:
         self.failed += not ok
@@ -104,6 +105,31 @@ class Trial:
     def dress(self, context) -> None:
         """The page round the app, on every page of ``context`` that asks for it."""
         context.route("**/round?*", lambda route: route.fulfill(status=200, content_type="text/html", body=ROUND))
+
+    def between(self, socket) -> None:
+        """Between the page and its server: what the server says goes on to the browser, but while it is held back."""
+        server = socket.connect_to_server()
+        server.on_message(lambda message: socket.send(message) if self.held is None else self.held.append((socket.send, message)))
+
+    def say(self, count: int | None = None) -> None:
+        """Send on what was held back, the first ``count`` or all, in its order: more may come in as each is sent."""
+        while self.held and count != 0:
+            send, message = self.held.pop(0)
+            send(message)
+            count = None if count is None else count - 1
+
+    def start_held(self, page, after: int = 0, seconds: float = 11) -> tuple[int, str]:
+        """The place, past the first ``after``, of the message held back that gives the Start box its text, and the text; (0, "") if none comes."""
+        from streamlit.proto.ForwardMsg_pb2 import ForwardMsg  # noqa: PLC0415
+
+        end = time.monotonic() + seconds
+        while time.monotonic() < end:
+            for place, (_send, message) in enumerate(self.held[after:], after + 1):
+                box = ForwardMsg.FromString(message).delta.new_element.text_input
+                if box.label == "Start" and box.set_value:
+                    return place, box.value
+            page.wait_for_timeout(50)
+        return 0, ""
 
     def app(self, page):
         """The frame the app is in: the page's own, or the one inside it."""
@@ -240,6 +266,30 @@ class Trial:
         self.panned(page, before)
         ended = self.ask(page, START)
         self.check("a pan taken back and another: the second alone", 0.6 <= (year_of(third) - year_of(ended)) / ((starts[2] - starts[3]) / 4) <= 1.4, f"{third} {ended} {starts}")
+
+    def unheard(self, context, page, img) -> None:
+        """Back clicked before the browser has heard of a pan, and another pan before it has heard of Back: it then says the first's Start, which
+        Back was sent without. A busy server's work, done here by holding back what it says (14.4's full run, 2026-12-31: the Back was lost)."""
+        start, by, before, line = at(img, 0.45, 0.5), img["w"] * 0.2, self.ask(page, START), self.ask(page, LINE)
+        self.drag(page, start, (by / 2, 0), steps=3)
+        self.asked_since(page, before)
+        self.panned(page, line)
+        drawn, line = self.ask(page, START), self.ask(page, LINE)  # one pan drawn first: Back is greyed until then
+        self.held = []
+        self.drag(page, start, (by / 2, 0), steps=3)
+        told, first = self.start_held(page)
+        self.app(page).get_by_role("button", name="Back").click()
+        back = self.start_held(page, told)[1]
+        self.check("Back is clicked, the browser not knowing of the pan", first != drawn == back == self.ask(page, START), f"{drawn} {first} {back} {self.ask(page, START)}")
+        self.say(told)
+        self.check("then it hears of the pan, not of Back", self.asked_since(page, drawn) == first and bool(self.held), f"{first} {self.ask(page, START)} {len(self.held)}")
+        self.drag(page, start, (by / 4, 0), steps=2)
+        self.say()
+        self.held = None
+        self.panned(page, line)
+        ended = self.ask(page, START)
+        shares = [(year_of(drawn) - year_of(text)) / (year_of(before) - year_of(drawn)) for text in (first, ended)]
+        self.check("a pan then goes on from where Back went, not from the first", 0.8 <= shares[0] <= 1.2 and 0.4 <= shares[1] <= 0.6, f"{before} {drawn} {first} {ended} {shares}")
 
     def narrow(self, context, page, img) -> None:
         """Under 700 pixels the page draws a square chart for a phone: a pan there sets the limits too."""
@@ -536,6 +586,8 @@ class Trial:
                 self.dress(context)
                 if self.part == "unkept":
                     context.add_init_script("for (const name of ['sessionStorage', 'localStorage']) Object.defineProperty(window, name, { get() { throw new DOMException('no storage', 'SecurityError'); } });")
+                if self.part == "unheard":
+                    context.route_web_socket("**/_stcore/stream", self.between)
                 page, errors = context.new_page(), []
                 context.on("page", lambda new: self.opened.append(new))  # not the list's own method, which Playwright can't mark
                 page.on("pageerror", lambda error: errors.append(str(error)))
@@ -597,7 +649,7 @@ def main(argv: list[str]) -> int:
         parser.error(f"unknown part: {', '.join(sorted(unknown))}")
     with served(args.cache, 0) as base, served(args.cache, SLOW_SECONDS) as slow, ThreadPoolExecutor(AT_ONCE) as pool:
         run: Callable[[Trial], Trial] = Trial.run
-        trials = [Trial(part, slow if part == "waits" else base, framed) for part in parts for framed in ((False,) if args.plain else (False, True))]
+        trials = [Trial(part, slow if part in ("waits", "unheard") else base, framed) for part in parts for framed in ((False,) if args.plain else (False, True))]
         failed = checks = 0
         for trial in pool.map(run, trials):
             print("\n".join(trial.said), flush=True)

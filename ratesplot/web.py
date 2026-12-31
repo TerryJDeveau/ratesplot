@@ -2493,7 +2493,10 @@ class _SinceDrawn:
     changed: set[str] = field(default_factory=set)  # the fields Streamlit says were changed by hand in this run (``_field_changed``)
 
     def note(self, name: str, before: str, text: str) -> None:
-        self.written[name] = (self.written.get(name, (frozenset(), ""))[0] | {before}, text)
+        """Record ``text``, put in field ``name``, which held ``before`` as the browser has it. What was put there last counts as one it
+        had, too: after a pan and Back the browser may say the pan's, which Back was sent without."""
+        earlier, last = self.written.get(name, (frozenset(), before))
+        self.written[name] = (earlier | {before, last}, text)
 
 
 def _since_drawn() -> _SinceDrawn:
