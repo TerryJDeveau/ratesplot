@@ -772,13 +772,17 @@ def add_stepped_yield_lines(
 def add_us_yield_lines(ax: Axes, yields: pd.DataFrame, config: PlotConfig) -> list[Line2D]:
     """Plot U.S. yield curves as ordinary daily time-series lines.
 
-    ``yields`` has a ``DATE`` column (FRED frames are not date-indexed).
+    ``yields`` has a ``DATE`` column (FRED frames are not date-indexed). They
+    come as one table, a column each: one with no figure in the dates drawn
+    (the 1-month before 2001-07) is left out, as every other curve is, or the
+    legend would name a line that isn't there (batch 59.3).
     """
     if not config.yield_columns or yields.empty:
         return []
 
     data = filter_to_date_range(yields, DATE_COLUMN, config).set_index(DATE_COLUMN)
-    drawn = [_draw_yield_pieces(ax, column, [(data[column], {})], yields, config, "us") for column in config.yield_columns if column in data.columns]
+    there = [column for column in config.yield_columns if column in data.columns and data[column].notna().any()]
+    drawn = [_draw_yield_pieces(ax, column, [(data[column], {})], yields, config, "us") for column in there]
     return [line for line in drawn if line is not None]
 
 
