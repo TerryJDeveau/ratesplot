@@ -31,7 +31,8 @@ figure in the shares of its own date, and ``per_share`` divides it by the splits
 is one entry there. The price is the one the market value rests on, at each quarter's end. Earnings, diluted, and
 revenue are of the twelve months to the end of each of the company's own quarters, put together from the figures its
 reports give (``companies_sources.over_twelve_months``), as first filed. Revenue is over the average diluted shares of
-the same twelve months, those the earnings are over, so that the one over the other is the profit margin. TSMC's are of
+the same twelve months (``companies_sources.average_shares_over_twelve_months``: a year's as reported, else the mean of its
+four quarters'; 57.4), so that the one over the other is the profit margin, or close to it. TSMC's are of
 its share in New York, five of its own, in the U.S. dollars it states itself; ASML's are in euro, as it reports
 (``REPORTED_IN``). They begin with the first twelve months that end after the listing. ⚠ Until those begin after it
 too, both are over all the shares there are (``shares_there_were``): the average is of common shares alone, and before
