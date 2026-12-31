@@ -1,0 +1,35 @@
+# Samsung's price of a share, U.S. dollars, at each quarter's end, in the shares of that day: no later split is worked in (companies.SPLITS). The exchange's closing
+# price, from what American index funds of two families report to the U.S. Securities and Exchange Commission (form N-PORT) where they
+# agree, at the exchange rate they give (ratesplot.companies_abroad). To 2025-09 of one family's, the other holding none.
+# Written by tools/bake_archives.py --only companies (ratesplot.bake), read by ratesplot.companies;
+# not edited by hand.
+date,value
+2019-09-30,41.006563
+2019-12-31,48.251114
+2020-03-31,39.224545
+2020-06-30,43.895748
+2020-09-30,49.764857
+2020-12-31,74.565038
+2021-03-31,71.924011
+2021-06-30,71.660081
+2021-09-30,62.58446
+2021-12-31,65.867508
+2022-03-31,57.423374
+2022-06-30,43.900185
+2022-09-30,37.114699
+2022-12-31,43.732701
+2023-03-31,49.16081
+2023-06-30,54.794521
+2023-09-30,50.689195
+2023-12-31,60.951937
+2024-03-31,60.01857
+2024-06-30,59.208136
+2024-09-30,47.029135
+2024-12-31,36.137622
+2025-03-31,39.252971
+2025-06-30,44.309425
+2025-09-30,59.798296
+2025-12-31,83.232099
+2026-03-31,109.16332
+2026-06-30,215.58123
+2026-09-30,198.37458

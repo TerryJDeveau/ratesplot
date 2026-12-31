@@ -61,7 +61,7 @@ import pandas as pd
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from ratesplot import announced, au_data, bake, banxico_data, baked, bcb_data, bis_data, br_data, cdn_data, ce_data, ch_data, cli, cn_data, commodities, companies, companies_sources, de_archive_data, de_data, dk_data, equities, euro_data, fx, http, imf_data, in_data, is_data, jp_data, listed, listed_sources, kr_data, latest, market_value, metal_quotes, metals, mx_data, no_data, nz_data, payments, plotting, prices, qpsd_data, rates, revenue, revenue_sources, se_data, snb_data, tesouro_data, uk_archive_data, uk_data, us_data, za_data  # noqa: E402
+from ratesplot import announced, au_data, bake, banxico_data, baked, bcb_data, bis_data, br_data, cdn_data, ce_data, ch_data, cli, cn_data, commodities, companies, companies_abroad, companies_sources, de_archive_data, de_data, dk_data, equities, euro_data, fx, http, imf_data, in_data, is_data, jp_data, listed, listed_sources, kr_data, latest, market_value, metal_quotes, metals, mx_data, no_data, nz_data, payments, plotting, prices, qpsd_data, rates, revenue, revenue_sources, se_data, snb_data, tesouro_data, uk_archive_data, uk_data, us_data, za_data  # noqa: E402
 from ratesplot.cli import parse_args  # noqa: E402
 from ratesplot.config import (  # noqa: E402
     COMMODITY_NAMES,
@@ -1067,6 +1067,17 @@ def _companies(_config: PlotConfig) -> tuple[pd.Timestamp | None, str]:
             held = baked.read_series(companies.COMPANIES_BAKED_SOURCE, companies.share_code(code, measure))
             again = companies_sources.a_share_over_twelve_months(code, stated, measure)
             found[f"{code} {measure}"] = float(again.loc[held.index[-1]]) / float(held.iloc[-1]) - 1.0
+    return last, "against the files: " + ", ".join(f"{code} {gap:+.2%}" for code, gap in found.items())
+
+
+def _companies_abroad(_config: PlotConfig) -> tuple[pd.Timestamp | None, str]:
+    """The newest price of each class of share of the companies not listed in New York, read afresh from the index funds' reports as the daily job reads them, and how far each stands from the file."""
+    companies_abroad.forget_answers()
+    last, found = companies.market_value("TENCENT").index[-1], {}
+    for code, each in companies_abroad.ABROAD.items():
+        for share in each.shares:
+            held = baked.read_series(companies.COMPANIES_BAKED_SOURCE, companies.share_code(code, companies.PRICE if share == companies_abroad.COMMON else share))
+            found[f"{code} {share}"] = companies_abroad.price_abroad(code, share, last) / float(held.loc[last]) - 1.0
     return last, "against the files: " + ", ".join(f"{code} {gap:+.2%}" for code, gap in found.items())
 
 
@@ -2701,6 +2712,7 @@ CHECKS: tuple[Check, ...] = (
     Check("oecd_revenue", "OECD Table 12, government revenue of Japan, South Korea, Australia and Mexico (yearly), which the daily job alone asks", IMF_YEARLY, _oecd_revenue),
     Check("oecd_shares", "OECD financial market table, share prices of thirty nations (monthly), which the daily job alone asks", MONTHLY, _oecd_shares),
     Check("companies", "SEC, five companies' market values at the last quarter baked, and four's earnings and revenue a share, worked out afresh, which the daily job alone asks", QUARTERLY, _companies),
+    Check("companies_abroad", "SEC, the prices of the companies not listed in New York at the last quarter baked, from two families' index funds, which the daily job alone asks", QUARTERLY, _companies_abroad),
     Check("revenue_files", "each nation's government revenue as baked (by the quarter or the year)", IMF_YEARLY, _revenue_files),
     # The listed companies' value (25.1), which the daily job alone asks; a quarter's figures about four months after it, a year's some months more.
     Check("listed_oecd", "OECD Table 720, listed shares of eighteen nations (quarterly), which the daily job alone asks", IMF_YEARLY, _listed_oecd),

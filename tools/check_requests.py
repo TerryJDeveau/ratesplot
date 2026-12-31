@@ -1176,7 +1176,8 @@ def check_oecd_left_alone() -> None:
 
 def check_sec_left_alone() -> None:
     """The U.S. Securities and Exchange Commission's filings are asked for by the bake alone (14.0): two companies' charts, the comparison and a company as a master ask it nothing, their figures there or not."""
-    names, modules = ("import companies_sources", "companies_sources import", "sec_get", "SEC_SESSION"), {"bake.py", "companies_sources.py", "config.py", "http.py"}
+    names = ("import companies_abroad", "companies_abroad import", "import companies_sources", "companies_sources import", "sec_get", "sec_get_start", "SEC_SESSION")
+    modules = {"bake.py", "companies_abroad.py", "companies_sources.py", "config.py", "http.py"}
     pattern = re.compile(r"\b(?:" + "|".join(names) + r")\b")
     naming = {path.name for path in (ROOT / "ratesplot").glob("*.py")
               if any(pattern.search(line.split("#", 1)[0]) for line in re.sub(r'""".*?"""', "", path.read_text(encoding="utf-8"), flags=re.S).splitlines())}

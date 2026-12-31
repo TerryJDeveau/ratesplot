@@ -1375,6 +1375,11 @@ CASES: dict[str, list[str]] = {
     # 57.3: from the end of 1993, by the older rules for earnings a share; the oldest compared.
     "company_share_1993": ["--compan:msft,mu,lly,brk", "--share", "--earn", "--reve", "-l", "-s:1993", "--e:2005-12-31"],
     "company_share_1993b": ["--compan:aapl,amd,jpm,wmt", "--share", "--earn", "--reve", "-l", "-s:1993", "--e:2005-12-31"],
+    # Those not listed in New York: their values in three currencies; a share's figures in won, yuan and U.S. dollars, a loss among them; one in its own currency; beside American ones.
+    "companies_abroad": ["--na:kr,cn", "--compan:aramco,samsung,skhy,tencent", "-l", "-s:2019"],
+    "company_share_home": ["--compan:aramco,samsung,skhy,tencent", "--no-mark", "--share", "--earn", "--reve", "-l", "-s:2019"],
+    "company_share_won": ["--na:kr", "--compan:samsung", "--share", "--earn", "--reve", "--master:krw", "--ttm", "-l", "-s:2019"],
+    "cmp_companies_abroad": ["--compan:nvda,tsm,aramco,samsung,skhy,tencent", "--com:companies", "-l", "-s:2015"],
     "company_none": ["--compan:goog", "--no-mark", "-s:2010"],
     "company_share_gold": ["--na:us", "--compan:msft,nvda", "--share", "--master:nvda", "-l", "-s:2005"],
     "companies_limits": ["--no-label", "--compan:nvda", "--nvda:top:10t", "--nvda:bottom:1t", "-s:2020"],

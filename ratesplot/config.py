@@ -986,20 +986,23 @@ COMMODITY_UNITS = {
 COMMODITY_WORDS = "|".join(sorted({*COMMODITY_NAMES.values(), *COMMODITY_SHORT_NAMES.values(), *COMMODITY_TITLES.values()}, key=len, reverse=True))
 # The largest companies (batch 57, 14.0; Terry, 2026-12-26: "some of the most highly-capitalized global corporations"), each by its market
 # value (``companies``), in the order of their boxes and tabs: the sixteen largest at 2026-09-30 whose figures are at the SEC, the largest
-# first, then the two listed in 2026 that Terry named. The list is looked at once a year and changed by a version. Each by its share's
-# symbol in New York, every class of its shares counted; it is the company's code where a currency's stands (AMD's is the
-# Armenian dram's too, which the program has not).
+# first, then the two listed in 2026 that Terry named, then the four largest whose share counts are not there (2026-12-30; ``companies_abroad``;
+# SK hynix is listed in New York too, since 2026-07-10). The list is looked at once a year and changed by a version. Each by its share's
+# symbol in New York, or by its name where its exchange gives a number alone (2222, 005930, 0700); every class of its shares counted. It is the
+# company's code where a currency's stands (AMD's is the Armenian dram's too, which the program has not).
 COMPANY_NAMES = {
     "NVDA": "Nvidia", "AAPL": "Apple", "GOOG": "Alphabet", "MSFT": "Microsoft", "AMZN": "Amazon", "TSM": "TSMC", "META": "Meta", "AVGO": "Broadcom",
     "TSLA": "Tesla", "MU": "Micron", "LLY": "Eli Lilly", "BRK": "Berkshire Hathaway", "AMD": "AMD", "JPM": "JPMorgan Chase", "WMT": "Walmart",
     "ASML": "ASML", "SPCX": "SpaceX", "ANT": "Anthropic",
+    "ARAMCO": "Saudi Aramco", "SAMSUNG": "Samsung", "SKHY": "SK hynix", "TENCENT": "Tencent",
 }
 COMPANY_CODES = tuple(COMPANY_NAMES)
-# Its colour, on the comparison and where it stands among the currencies: 24 or more from each other (CIEDE2000), Nvidia's its own green.
+# Its colour, on the comparison and where it stands among the currencies: 24 or more from each other (CIEDE2000), Nvidia's its own green; the last four 18 or more from every other.
 COMPANY_COLOURS = {
     "NVDA": "#78c000", "AAPL": "#786060", "GOOG": "#0078f0", "MSFT": "#00c0d8", "AMZN": "#d8a800", "TSM": "#780000", "META": "#7800f0", "AVGO": "#f048f0",
     "TSLA": "#f00060", "MU": "#006060", "LLY": "#906000", "BRK": "#600048", "AMD": "#007800", "JPM": "#303000", "WMT": "#909078", "ASML": "#a8a8c0",
     "SPCX": "#003060", "ANT": "#f07848",
+    "ARAMCO": "#848400", "SAMSUNG": "#846cb4", "SKHY": "#d80c00", "TENCENT": "#b42490",
 }
 # What has a price in U.S. dollars and stands where a currency does: a commodity's unit, or a whole company.
 ASSET_CODES = COMMODITY_CODES + COMPANY_CODES
@@ -3003,7 +3006,8 @@ def _share_index(nation: Nation) -> Nation:
 # The nations' share-price indexes after them all (batch 57), in the nations' order.
 NATIONS += tuple(_share_index(nation) for nation in NATIONS if not nation.commodity)
 # The largest companies after those (14.0), by their shares' symbols and names (``--companies:nvda,apple``).
-_COMPANY_WORDS = {"GOOG": ("goog", "googl", "alphabet"), "BRK": ("brk", "berkshire"), "TSM": ("tsm", "tsmc"), "LLY": ("lly", "lilly"), "JPM": ("jpm", "jpmorgan"), "AMD": ("amd",), "ASML": ("asml",), "META": ("meta",)}
+_COMPANY_WORDS = {"GOOG": ("goog", "googl", "alphabet"), "BRK": ("brk", "berkshire"), "TSM": ("tsm", "tsmc"), "LLY": ("lly", "lilly"), "JPM": ("jpm", "jpmorgan"), "AMD": ("amd",), "ASML": ("asml",), "META": ("meta",),
+                  "ARAMCO": ("aramco", "saudiaramco"), "SAMSUNG": ("samsung",), "SKHY": ("skhy", "skhynix", "hynix"), "TENCENT": ("tencent",)}
 NATIONS += tuple(
     Nation(code.lower(), name, _COMPANY_WORDS.get(code, (code.lower(), name.lower())), (), name, shown_by_default=False, currency=code, overnight_rate="none", company=True)
     for code, name in COMPANY_NAMES.items()
@@ -4762,6 +4766,10 @@ class PlotConfig:
     show_asml: bool = False
     show_spcx: bool = False
     show_ant: bool = False
+    show_aramco: bool = False
+    show_samsung: bool = False
+    show_skhy: bool = False
+    show_tencent: bool = False
     # The private indexes drawn (batch 57.1), by key, in ``PRIVATE_INDEXES``' order. ⚑ Not a choice (``options.Choices``): the window alone
     # fills it in, once Private data is open, after the choices are read; so nothing written from the choices can name one.
     private_indexes: tuple[str, ...] = ()

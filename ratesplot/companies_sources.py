@@ -134,8 +134,8 @@ FILERS = {
     # Listed 2026-11-19: no manager's table has held it yet, so its CUSIP is not known.
     "ANT": Filer((2130357,), (), "classes", issuer="ANTHROPIC"),
 }
-# A move larger than ``LARGEST_MOVE`` or ``LARGEST_COUNT_MOVE`` that was looked at and is true: Micron's price; the shares given for Xilinx and for the old Broadcom.
-MOVES_SEEN: dict[str, tuple[str, ...]] = {"MU": ("2026-06-30",), "AMD": ("2022-03-31",), "AVGO": ("2016-03-31",)}
+# A move larger than ``LARGEST_MOVE`` or ``LARGEST_COUNT_MOVE`` that was looked at and is true: Micron's and SK hynix's price; the shares given for Xilinx and for the old Broadcom.
+MOVES_SEEN: dict[str, tuple[str, ...]] = {"MU": ("2026-06-30",), "AMD": ("2022-03-31",), "AVGO": ("2016-03-31",), "SKHY": ("2026-06-30",)}
 
 
 class NotYet(ValueError):
@@ -671,6 +671,11 @@ def doubted_holdings(code: str, quarter: pd.Timestamp, today: pd.Timestamp | Non
     if len(held) < 2:
         return (f"whether {code}'s shares were split by {quarter:%Y-%m-%d}, after their last count, can't be told: "
                 f"what {', '.join(unread)} filed can't be read") if unread else ""
+    return split_shown(code, quarter, held, split)
+
+
+def split_shown(code: str, quarter: pd.Timestamp, held: list[tuple[Held, Held]], split: float) -> str:
+    """Why ``held``, what each of two or more holders had of ``code`` at ``quarter``'s end and at the quarter's before, shows a split other than ``split``, those known between the two: their numbers of shares moved alike as the price went the other way; "" where it shows none."""
     moved = sorted(now.shares / was.shares / split for now, was in held)
     middle, price = median(moved), median(now.price / was.price * split for now, was in held)
     alike = any(high / low <= MOVED_ALIKE and (low > LARGEST_COUNT_MOVE or high < 1 / LARGEST_COUNT_MOVE) for low, high in zip(moved, moved[1:]))

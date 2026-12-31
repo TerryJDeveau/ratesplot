@@ -1,0 +1,36 @@
+# SK hynix's market value, U.S. dollars, to the million, at each quarter's end (and on the day it was listed, where that is the first).
+# Worked out: the price of a share, from what American index funds report to the U.S. Securities and Exchange Commission (form N-PORT), times the
+# shares there are but for those the company holds, from its own reports, typed by hand into counts.csv; each class at its own price
+# (ratesplot.companies_abroad). A quarter whose number of shares isn't typed yet has the nearest one's, and is worked out again.
+# Written by tools/bake_archives.py --only companies (ratesplot.bake), read by ratesplot.companies;
+# not edited by hand.
+date,value
+2019-09-30,47005000000.0
+2019-12-31,55657000000.0
+2020-03-31,46804000000.0
+2020-06-30,48392000000.0
+2020-09-30,49129000000.0
+2020-12-31,74615000000.0
+2021-03-31,80080000000.0
+2021-06-30,77851000000.0
+2021-09-30,59818000000.0
+2021-12-31,75776000000.0
+2022-03-31,66946000000.0
+2022-06-30,48195000000.0
+2022-09-30,39941000000.0
+2022-12-31,40786000000.0
+2023-03-31,46827000000.0
+2023-06-30,60159000000.0
+2023-09-30,58490000000.0
+2023-12-31,75605000000.0
+2024-03-31,91150000000.0
+2024-06-30,118313000000.0
+2024-09-30,91998000000.0
+2024-12-31,81394000000.0
+2025-03-31,89405000000.0
+2025-06-30,149378000000.0
+2025-09-30,171008000000.0
+2025-12-31,317102000000.0
+2026-03-31,373189000000.0
+2026-06-30,1216259000000.0
+2026-09-30,933094000000.0

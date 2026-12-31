@@ -1,0 +1,36 @@
+# Saudi Aramco's market value, U.S. dollars, to the million, at each quarter's end (and on the day it was listed, where that is the first).
+# Worked out: the price of a share, from what American index funds report to the U.S. Securities and Exchange Commission (form N-PORT), times the
+# shares there are but for those the company holds, from its own reports, typed by hand into counts.csv; each class at its own price
+# (ratesplot.companies_abroad). A quarter whose number of shares isn't typed yet has the nearest one's, and is worked out again.
+# Written by tools/bake_archives.py --only companies (ratesplot.bake), read by ratesplot.companies;
+# not edited by hand.
+date,value
+2019-12-11,1705667000000.0
+2019-12-31,1878247000000.0
+2020-03-31,1604063000000.0
+2020-06-30,1731856000000.0
+2020-09-30,1913231000000.0
+2020-12-31,1864919000000.0
+2021-03-31,1918816000000.0
+2021-06-30,1870846000000.0
+2021-09-30,1918794000000.0
+2021-12-31,1906254000000.0
+2022-03-31,2296733000000.0
+2022-06-30,2273988000000.0
+2022-09-30,2098550000000.0
+2022-12-31,1878537000000.0
+2023-03-31,1892406000000.0
+2023-06-30,2080087000000.0
+2023-09-30,2257917000000.0
+2023-12-31,2132375000000.0
+2024-03-31,1983715000000.0
+2024-06-30,1786432000000.0
+2024-09-30,1747151000000.0
+2024-12-31,1805510000000.0
+2025-03-31,1724724000000.0
+2025-06-30,1568299000000.0
+2025-09-30,1588118000000.0
+2025-12-31,1536913000000.0
+2026-03-31,1766312000000.0
+2026-06-30,1681737000000.0
+2026-09-30,1624828000000.0

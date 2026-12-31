@@ -2515,7 +2515,9 @@ def company_curves(wanted: Sequence[tuple[Nation, str]], config: PlotConfig, *, 
     warn_series_coverage(config.start, begins)
     lasts = {company.name: curve.values.index[-1] for company, curve in curves if not curve.estimated}
     if lasts:
-        print(f"  Market values worked out: a share's price at each quarter's end, from money managers' reports to the U.S. Securities and Exchange Commission, times the shares outstanding; to {max(lasts.values()):%Y-%m-%d}.")
+        # With the company its value is given in, where it is another's (``companies_as_currencies``, or as the master).
+        holders = companies.holders_named(code for company, curve in curves if not curve.estimated for code in (company.currency, curve.currency) if code in COMPANY_NAMES)
+        print(f"  Market values worked out: a share's price at each quarter's end, from {holders} reports to the U.S. Securities and Exchange Commission, times the shares outstanding; to {max(lasts.values()):%Y-%m-%d}.")
     if any(curve.estimated for _company, curve in curves):
         for company in dict.fromkeys(company for company, curve in curves if curve.estimated):
             said_of = companies.estimates_said(company.currency, config.start, config.end)
@@ -2605,7 +2607,7 @@ def company_share_curves(company: Nation, currency: str, config: PlotConfig, *, 
             ))
     warn_series_coverage(config.start, begins)
     if any(curve.kind == "company_price" and not curve.estimated for curve in curves):
-        print(f"  {company.name}'s share price: at each quarter's end, from money managers' reports to the U.S. Securities and Exchange Commission, in the shares of today.")
+        print(f"  {company.name}'s share price: at each quarter's end, from {companies.holders_named([company.currency])} reports to the U.S. Securities and Exchange Commission, in the shares of today.")
     ends = [curve.values.index[-1] for curve in curves if curve.kind != "company_price"]
     if ends:
         print(f"  {company.name}'s results over twelve months, a share: from its own reports, as first filed, over its average diluted shares, in the shares of today; to {max(ends):%Y-%m-%d}.")

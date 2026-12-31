@@ -17,6 +17,7 @@ import io
 import json
 import socket
 import sys
+import tempfile
 from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
@@ -24,14 +25,17 @@ from unittest import mock
 
 import matplotlib
 import matplotlib.dates as mdates
+import numpy as np
 import pandas as pd
+import requests
 
 matplotlib.use("Agg")
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from ratesplot import commodities, companies, companies_releases as releases, companies_sources as sources, compare, equities, export, frontend, fx, hover, options, plotting, real_fx, redraw  # noqa: E402
+from ratesplot import bake, commodities, companies, companies_abroad as abroad, companies_releases as releases, companies_sources as sources, compare, equities, export, frontend, fx, hover, http, options, plotting, real_fx, redraw  # noqa: E402
 from ratesplot.axes import format_a_share  # noqa: E402
+from ratesplot.baked import read_series  # noqa: E402
 from ratesplot.cli import sort_tokens  # noqa: E402
 from ratesplot.config import COMMODITY_CODES, COMPANIES, COMPANY_CODES, COMPANY_COLOURS, COMPANY_NAMES, COMPANY_SHARE_CURVES, EQUITIES, FX_COLOURS, NATIONS, MasterConversion, PlotConfig, company_price  # noqa: E402
 
@@ -287,7 +291,7 @@ def check_job() -> None:
     due_from = {day: [f"{quarter:%Y-%m-%d}" for quarter in sources.quarters_due(DAY("2026-09-30"), DAY(day))] for day in ("2027-02-10", "2027-02-11", "2027-05-13")}
     check("a quarter is due 42 days after its end", list(due_from.values()) == [[], ["2026-12-31"], ["2026-12-31", "2027-03-31"]], due_from)
     check("a listing's own day is followed by its first quarter's end", sources.quarters_due(DAY("2026-11-19"), DAY("2027-02-20")) == [DAY("2026-12-31")])
-    check("a filer for every company, and no other", tuple(sources.FILERS) == COMPANY_CODES and set(companies.SPLITS) | set(sources.MOVES_SEEN) <= set(COMPANY_CODES))
+    check("a filer for every company, and no other", tuple(sources.FILERS) == tuple(code for code in COMPANY_CODES if code not in companies.FUND_PRICED) and set(companies.SPLITS) | set(sources.MOVES_SEEN) <= set(COMPANY_CODES))
 
 
 # What companies state of themselves (``EntityPublicFloat``, or the report's cover before 2009): the shares outsiders hold, U.S. dollars.
@@ -306,7 +310,9 @@ OUTSIDERS = {
 # The first figure of each: the first quarter whose filings a computer can read, or the day it was listed.
 FIRSTS = {code: "1993-12-31" for code in COMPANY_CODES} | {
     "ASML": "1995-03-31", "AMZN": "1997-05-15", "TSM": "1997-12-31",  # listed in New York 1995-03-15, 1997-05-15 and 1997-10-08
-    "NVDA": "1999-01-22", "GOOG": "2004-08-19", "AVGO": "2009-08-06", "TSLA": "2010-06-29", "META": "2012-05-18", "SPCX": "2026-06-12", "ANT": "2026-11-19"}
+    "NVDA": "1999-01-22", "GOOG": "2004-08-19", "AVGO": "2009-08-06", "TSLA": "2010-06-29", "META": "2012-05-18", "SPCX": "2026-06-12", "ANT": "2026-11-19",
+    # Priced from index funds' reports, public from 2019-09 on.
+    "ARAMCO": "2019-12-11", "SAMSUNG": "2019-09-30", "SKHY": "2019-09-30", "TENCENT": "2019-09-30"}
 
 
 def check_figures() -> None:
@@ -323,7 +329,7 @@ def check_figures() -> None:
     check("... and Walmart's and Berkshire's from 1994 on, whose founders' families hold much: the same share of it year after year", all(OUTSIDERS[name[:3]][0][0] < share < OUTSIDERS[name[:3]][0][1] for name, share in held.items()), held)
     moved = {code: (series / series.shift()).dropna().pipe(lambda ratio: ratio.where(ratio > 1, 1 / ratio)) for code, series in drawn.items()}
     large = {(code, f"{day:%Y-%m-%d}"): round(float(ratio), 2) for code, ratios in moved.items() for day, ratio in ratios.items() if ratio >= sources.LARGEST_MOVE}
-    check("no quarter's value moves by three times or more but two that were looked at, AMD's fall of 2001-09 and Micron's rise of 2026-06", large == {("AMD", "2001-09-30"): 3.6, ("MU", "2026-06-30"): 3.42}, large)
+    check("no quarter's value moves by three times or more but three that were looked at, AMD's fall of 2001-09 and Micron's and SK hynix's rise of 2026-06", large == {("AMD", "2001-09-30"): 3.6, ("MU", "2026-06-30"): 3.42, ("SKHY", "2026-06-30"): 3.26}, large)
     check("the End: nothing after it", companies.market_value("AAPL", DAY("2008-01-15")).index[-1] == DAY("2007-12-31"))
     check("as a currency's price, the listed figures alone", commodities.prices("ANT", PINNED).equals(drawn["ANT"]))
     with mock.patch.object(companies, "read_series", return_value=None):
@@ -578,10 +584,10 @@ def check_figures_alone() -> None:
 
 def check_rules() -> None:
     print("-- when each is drawn, and what it is not")
-    check("eighteen, last of all, in the order of their names", [company.currency for company in COMPANIES] == list(COMPANY_NAMES) and NATIONS[-len(COMPANIES):] == COMPANIES and len(COMPANIES) == 18)
+    check("twenty-two, last of all, in the order of their names", [company.currency for company in COMPANIES] == list(COMPANY_NAMES) and NATIONS[-len(COMPANIES):] == COMPANIES and len(COMPANIES) == 22)
     codes = [code for nation in NATIONS for code in nation.codes]
     check("no code names two, and no company's symbol is a commodity's or a nation's currency", len(codes) == len(set(codes)) and not set(COMPANY_CODES) & ({nation.currency for nation in NATIONS if not nation.company} | set(COMMODITY_CODES)))
-    check("a colour each", len(set(COMPANY_COLOURS.values())) == 18 and tuple(COMPANY_COLOURS) == COMPANY_CODES)
+    check("a colour each", len(set(COMPANY_COLOURS.values())) == 22 and tuple(COMPANY_COLOURS) == COMPANY_CODES)
     check("off by default", not any(getattr(PlotConfig(), company.show_field) for company in COMPANIES) and not PlotConfig().companies_as_currencies)
     check("by symbol or by name, in either case, in their own order", all(config(line).nations_drawn == config("--companies:nvda,goog,spcx").nations_drawn for line in ("--companies:nvidia,alphabet,spacex", "--compan:GOOGL,SPCX,NVDA", "--compan:goog,spacex,Nvidia")))
     check("with the nations, commodities and share indexes named", [nation.key for nation in config("--na:ca --comm:gold --eq:de --compan:meta").nations_drawn] == ["cdn", "xau", "eqde", "meta"])
@@ -913,7 +919,7 @@ def check_share_figures() -> None:
         0 <= (DAY(begins[code]) - baked(code).index[0]).days <= 92 for code in ("NVDA", "GOOG", "AMZN", "META", "AVGO", "TSLA", "SPCX")) and begins["TSM"] == "2003-09-30" and begins["ASML"] == "1999-12-31", begins)
     margin = {code: held[code][companies.EARNINGS] / held[code][companies.REVENUE] for code in begins}
     apart = {code: [f"{day:%Y-%m-%d}" for day in held[code][companies.EARNINGS].index.symmetric_difference(held[code][companies.REVENUE].index)] for code in begins}
-    check("earnings and revenue on the same dates, but Walmart's first two, whose revenue of 1993-04 no report gives, and no margin above 0.7", {code: days for code, days in apart.items() if days} == {"WMT": ["1994-01-31", "1994-04-30"]} and all(each.max() < 0.7 for each in margin.values()), {code: round(float(each.max()), 2) for code, each in margin.items()})
+    check("earnings and revenue on the same dates, but Walmart's first two, whose revenue of 1993-04 no report gives, and no margin above 0.7 but SK hynix's, a gain of 53 trillion won on its investments in the quarter to 2026-06 in it", {code: days for code, days in apart.items() if days} == {"WMT": ["1994-01-31", "1994-04-30"]} and all(each.max() < 0.7 for code, each in margin.items() if code != "SKHY") and margin["SKHY"].loc[:"2026-03-31"].max() < 0.7 < margin["SKHY"].max() < 0.87, {code: round(float(each.max()), 2) for code, each in margin.items()})
     moved = {f"{code} {day:%Y-%m-%d}": round(move, 2) for code in COMPANY_CODES for day, move in (held[code][companies.PRICE] / held[code][companies.PRICE].shift()).dropna().items() if not 1 / 4.0 < move < 4.0}
     check("no split left in a price: none moves by over 4 times in a quarter (AMD's fell to 0.28 of itself in 2001-09)", not moved, moved)
     # The shares there are, in today's: by them a split left out or put twice shows at once, and so does a class of shares not counted.
@@ -1027,6 +1033,361 @@ def check_share_lines() -> None:
     check("their boxes on a company's tab alone", [tab for tab, on in shown.items() if on] == ["nvda", "ant"], shown)
 
 
+# ---------------------------------------------------------------------------
+# Those not listed in New York: index funds' reports (form N-PORT), and the tables typed by hand
+# ---------------------------------------------------------------------------
+
+def fund_report(series: str, held: dict[str, tuple[float, float, float]], prefix: str = "", extra: str = "") -> str:
+    """A form N-PORT of the fund ``series`` holding each ISIN of ``held``: (its price in its own currency, that currency's units to a U.S. dollar, the shares held)."""
+    rows = "".join(
+        f'<{prefix}invstOrSec><{prefix}name>X</{prefix}name><{prefix}identifiers><{prefix}isin value="{isin}"/></{prefix}identifiers><{prefix}balance>{shares}</{prefix}balance><{prefix}units>NS</{prefix}units>'
+        f'<{prefix}currencyConditional curCd="KRW" exchangeRt="{rate}"/><{prefix}valUSD>{price * shares / rate!r}</{prefix}valUSD></{prefix}invstOrSec>'
+        for isin, (price, rate, shares) in held.items())
+    return f"<{prefix}edgarSubmission><{prefix}genInfo><{prefix}seriesName>A Fund</{prefix}seriesName><{prefix}seriesId>{series}</{prefix}seriesId></{prefix}genInfo>{rows}{extra}</{prefix}edgarSubmission>"
+
+
+@contextlib.contextmanager
+def the_funds(reports: dict[tuple[str, str], list[str]], refused: Exception | None = None):
+    """The SEC stood in for: each family's reports of a quarter, (family, the quarter's end) to their texts, in the order they were filed, a day apart, each after the first of its quarter's three an amended one ("" for one whose first bytes fail); ``refused`` answers everything else. Yields what was asked, whole and in part."""
+    asked: dict[str, list[str]] = {"whole": [], "start": []}
+    texts = {f"{abroad.FAMILIES[family]}-{when}-{place}": text for (family, when), each in reports.items() for place, text in enumerate(each)}
+
+    def get(url: str):
+        asked["whole"].append(url)
+        if refused is not None:
+            raise refused
+        for family, cik in abroad.FAMILIES.items():
+            if url.endswith(f"CIK{cik:010d}.json"):
+                mine = [number for number in texts if number.startswith(f"{cik}-")]
+                return _json({"filings": {"recent": {
+                    "reportDate": [number[len(str(cik)) + 1:][:10] for number in mine] + ["2026-03-31"], "form": ["NPORT-P/A" if number.endswith("-2") else "NPORT-P" for number in mine] + ["497"],
+                    "accessionNumber": [*mine, "0-0"], "filingDate": [f"2026-05-2{number[-1]}" for number in mine] + ["2026-05-29"]}}})
+        return SimpleNamespace(text=text_of(url))
+
+    def text_of(url: str) -> str:
+        return next(text for number, text in texts.items() if f"/{number.replace('-', '')}/primary_doc.xml" in url)
+
+    def get_start(url: str, size: int) -> str:
+        asked["start"].append(url)
+        if text_of(url) == "refused":
+            raise http.SourceRefused("the SEC refused the request (403)")
+        if not text_of(url):
+            raise ConnectionError("404 for that report")
+        return text_of(url)[:size]
+
+    abroad.forget_answers()
+    with mock.patch.object(abroad, "sec_get", get), mock.patch.object(abroad, "sec_get_start", get_start):
+        yield asked
+    abroad.forget_answers()
+
+
+HYNIX, OTHER_FUND = abroad.ABROAD["SKHY"], "S000000001"
+HYNIX_ISIN = HYNIX.shares[abroad.COMMON]
+
+
+def both_families(prices: tuple[float, float], when: str = "2026-03-31", rates: tuple[float, float] = (1500.0, 1500.0), held: tuple[float, float] = (1000.0, 50.0)) -> dict[tuple[str, str], list[str]]:
+    """Both families' reports of ``when``, SK hynix's share at ``prices`` won, 0 for a fund that holds none; another fund's report filed after each, so read before it."""
+    return {(family, when): [fund_report(series, {HYNIX_ISIN: (price, rate, shares)} if price else {"XX": (1.0, 1.0, 1.0)}, prefix="ns1:"), fund_report(OTHER_FUND, {HYNIX_ISIN: (1.0, 1.0, 1.0)})]
+            for (family, series), price, rate, shares in zip(HYNIX.funds.items(), prices, rates, held)}
+
+
+def check_funds() -> None:
+    print("-- a price from index funds' reports")
+    check("the companies so priced: those no manager's list is read for", set(abroad.ABROAD) == companies.FUND_PRICED == set(COMPANY_CODES) - set(sources.FILERS) and tuple(sources.FILERS) == tuple(code for code in COMPANY_CODES if code not in companies.FUND_PRICED))
+    text = fund_report("S000000009", {"A": (300.0, 1500.0, 10.0), "B": (5.0, 1.0, 3.0)}, extra=(
+        '<invstOrSec><identifiers><isin value="A"/></identifiers><balance>30</balance><units>NS</units><currencyConditional curCd="KRW" exchangeRt="1500"/><valUSD>6.0</valUSD></invstOrSec>'
+        '<invstOrSec><identifiers><isin value="C"/></identifiers><balance>30</balance><units>PA</units><valUSD>6.0</valUSD></invstOrSec>'
+        '<invstOrSec><identifiers><isin value="D"/></identifiers><balance>-30</balance><units>NS</units><valUSD>-6.0</valUSD></invstOrSec>'
+        '<invstOrSec><identifiers><isin value="E"/></identifiers><balance>4</balance><units>NS</units><curCd>USD</curCd><valUSD>8.0</valUSD></invstOrSec>'))
+    held = abroad.parse_fund_holdings(text)
+    check("two positions in a share taken together; a bond, a share owed left out; one in U.S. dollars at 1", set(held) == {"A", "B", "E"} and held["A"].shares == 40.0 and abs(held["A"].usd - 0.2) < 1e-12 and held["A"].rate == 1500.0 and held["E"] == abroad.Holding(2.0, 1.0, 4.0), held)
+    check("a report's fund, by its first bytes; none where they don't say", (abroad.parse_series(text[:200]), abroad.parse_series("<x>")) == ("S000000009", ""))
+
+    def price(reports) -> tuple[object, dict[str, list[str]]]:
+        with the_funds(reports) as asked:
+            try:
+                return abroad.price_abroad("SKHY", abroad.COMMON, QUARTER), asked
+            except ValueError as failure:
+                return failure, asked
+
+    agreed, asked = price(both_families((900000.0, 900000.0)))
+    check("two families alike: the price in U.S. dollars", isinstance(agreed, float) and abs(agreed - 600.0) < 1e-9, agreed)
+    check("... each fund found by the first bytes of its family's reports, that one alone read whole", len(asked["start"]) == 4 and sum(url.endswith(".xml") for url in asked["whole"]) == 2, asked)
+    for name, reports, words in (
+        ("a price that one of them moved, 0.2 % apart: refused", both_families((900000.0, 901800.0)), "the funds differ on SKHY's common share"),
+        ("the price alike and the exchange rate not: refused", both_families((900000.0, 900000.0), rates=(1500.0, 1510.0)), "the funds differ"),
+        ("one family alone that holds it: refused", both_families((900000.0, 0.0)), "SPDR alone holds SKHY's common share"),
+        ("neither: refused", both_families((0.0, 0.0)), "no family alone holds"),
+        ("alike in U.S. dollars and not in won: refused", both_families((900000.0, 906000.0), rates=(1500.0, 1510.0)), "the funds differ"),
+    ):
+        failure, _asked = price(reports)
+        check(name, isinstance(failure, ValueError) and not isinstance(failure, sources.NotYet) and words in str(failure), failure)
+    late, _asked = price({key: each for key, each in both_families((900000.0, 900000.0)).items() if key[0] == "SPDR"})
+    check("a family's report not out: not yet", isinstance(late, sources.NotYet) and "Franklin's fund has not reported" in str(late), late)
+    amended = both_families((909000.0, 900000.0))
+    amended["SPDR", "2026-03-31"].append(fund_report(HYNIX.funds["SPDR"], {HYNIX_ISIN: (900000.0, 1500.0, 1000.0)}))
+    mended, _asked = price(amended)
+    check("a report amended since: as amended", isinstance(mended, float) and abs(mended - 600.0) < 1e-9, mended)
+    unread = both_families((900000.0, 900000.0))
+    unread["SPDR", "2026-03-31"].append("")
+    past, _asked = price(unread)
+    check("another fund's report that can't be read: passed over", isinstance(past, float) and abs(past - 600.0) < 1e-9, past)
+    unread["SPDR", "2026-03-31"] = [""]
+    failure, _asked = price(unread)
+    check("... but where the fund isn't among the others, said, and no quarter that is not out yet", isinstance(failure, ValueError) and not isinstance(failure, sources.NotYet) and "can't be read (404 for that report)" in str(failure), failure)
+    unread["SPDR", "2026-03-31"] = ["<html>The site is being mended</html>"]
+    failure, _asked = price(unread)
+    check("... nor one whose first bytes name no fund, a page in its place", isinstance(failure, ValueError) and not isinstance(failure, sources.NotYet) and "names no fund" in str(failure), failure)
+    unread["SPDR", "2026-03-31"] = ["refused"] * 5
+    failure, asked = price(unread)
+    check("a refusal among the first bytes: no more of them asked for", isinstance(failure, http.SourceRefused) and len(asked["start"]) == 1, (failure, asked))
+    with the_funds({}, http.SourceRefused("the SEC refused the request (403)")) as asked:
+        answers = [raised(lambda: abroad.price_abroad(code, abroad.COMMON, QUARTER)) for code in (*abroad.ABROAD, *abroad.ABROAD)]
+    check("a refusal: every price's fault, and asked once for all of them", all("403" in each for each in answers) and len(asked["whole"]) == 1, (answers, asked))
+    near, _asked = price(both_families((900000.0, 900450.0)))
+    check("0.05 % apart: taken, their mean", isinstance(near, float) and abs(near - 600.15) < 1e-9, near)
+
+    was = pd.Series([500.0], index=pd.DatetimeIndex([BEFORE]))
+
+    def carried(reports, today: str, splits: tuple[tuple[str, float], ...] = (), seen: tuple[str, ...] = ()) -> tuple[object, dict[str, list[str]]]:
+        with the_funds(reports) as asked, mock.patch.dict(companies.SPLITS, {"SKHY": splits}), mock.patch.dict(sources.MOVES_SEEN, {"SKHY": seen}):
+            try:
+                return silently(lambda: abroad.prices_abroad("SKHY", abroad.COMMON, was, DAY(today)))[0], asked
+            except ValueError as failure:
+                return str(failure), asked
+
+    before = both_families((750000.0, 750000.0), "2025-12-31")
+    nothing, asked = carried(both_families((900000.0, 900000.0)), "2026-05-23")
+    check("no quarter due: nothing asked, nothing changed", isinstance(nothing, pd.Series) and nothing.equals(was) and not asked["whole"], nothing)
+    due, asked = carried(both_families((900000.0, 900000.0)), "2026-05-24")
+    check("one due: added, those baked as they were, the quarter before's reports not asked for", isinstance(due, pd.Series) and due.tolist() == [500.0, 600.0] and due.index[-1] == QUARTER and all("20260331" in url for url in asked["whole"] if url.endswith(".xml")), due)
+    waiting, _asked = carried({}, "2026-06-20")
+    overdue, _asked = carried({}, "2026-06-30")
+    check("a report missing: waited for, and a fault once 90 days have passed", isinstance(waiting, pd.Series) and waiting.equals(was) and "91 days after the quarter's end" in str(overdue), (waiting, overdue))
+    halved = both_families((375000.0, 375000.0), held=(2000.0, 101.0)) | before
+    check("a price halved as the funds' shares doubled: refused, a split not told of", "a split not in the program" in str(carried(halved, "2026-06-01")[0]), carried(halved, "2026-06-01")[0])
+    told, _asked = carried(halved, "2026-06-01", (("2026-02-10", 2.0),))
+    check("... told of: taken as traded", isinstance(told, pd.Series) and told.iloc[-1] == 250.0, told)
+    true, _asked = carried(halved, "2026-06-01", seen=("2026-03-31",))
+    check("... or a true move, named as one: taken", isinstance(true, pd.Series) and true.iloc[-1] == 250.0, true)
+    alone = both_families((375000.0, 375000.0), held=(2000.0, 101.0)) | {key: each if key[0] == "SPDR" else [fund_report(HYNIX.funds["Franklin"], {"XX": (1.0, 1.0, 1.0)})] for key, each in before.items()}
+    one, _asked = carried(alone, "2026-06-01")
+    check("... shown by one family alone, the other having held none before: no split is told by that", isinstance(one, pd.Series) and one.iloc[-1] == 250.0, one)
+    later = both_families((900000.0, 900000.0), "2026-06-30") | {key: each for key, each in both_families((900000.0, 900000.0)).items() if key[0] == "SPDR"}
+    stopped, _asked = carried(later, "2026-06-29")
+    gap, _asked = carried(later, "2026-08-30")
+    check("a quarter not out and the next one out: neither added, and a fault in time", isinstance(stopped, pd.Series) and stopped.equals(was) and "152 days after the quarter's end" in str(gap), (stopped, gap))
+    fallen, _asked = carried(both_families((375000.0, 375000.0)) | before, "2026-06-01")
+    check("a price halved with the shares held as they were: taken", isinstance(fallen, pd.Series) and fallen.iloc[-1] == 250.0, fallen)
+
+
+def check_typed() -> None:
+    print("-- the tables typed by hand, and what is worked out from them")
+    counts, results = abroad._table(abroad.COUNTS), abroad._table(abroad.RESULTS)
+    begins = {code: read_series(companies.COMPANIES_BAKED_SOURCE, f"{code}_price").index[0] for code in abroad.ABROAD}
+    text = {name: companies.data_file(companies.COMPANIES_BAKED_SOURCE, name).read_text(encoding="utf-8") for name in (abroad.COUNTS, abroad.RESULTS)}
+    first = {name: next(line for line in each.splitlines() if line.startswith("SAMSUNG,2025") or line.startswith("SAMSUNG,2025-12-31,common")) for name, each in text.items()}
+
+    def refused(name: str, old: str, new: str, code: str = "SAMSUNG") -> tuple[str, bool]:
+        """What is said of the table ``name`` with a row changed, and whether another company's rows are read all the same."""
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / f"{name}.csv"
+            path.write_text(text[name].replace(old, new, 1), encoding="utf-8")
+            abroad.forget_answers()
+            with mock.patch.object(abroad, "data_file", return_value=path):
+                failure = raised(lambda: abroad.typed_rows(name, code))
+                others = "SAMSONG" in failure or len(abroad.typed_rows(name, "TENCENT")) > 20
+        abroad.forget_answers()
+        return failure, others
+
+    row = first[abroad.COUNTS]
+    figure = row.split(",")[3]
+    for name, new, words in (
+        ("a company unknown", row.replace("SAMSUNG", "SAMSONG"), "a company unknown: SAMSONG"), ("a class unknown", row.replace(",common,", ",golden,"), "SAMSUNG has no golden share"), ("a row twice", f"{row}\n{row}", "typed twice"),
+        ("no source", ",".join(row.split(",")[:4]) + ",", "no source"), ("nought", row.replace(figure, "0"), "not above zero"), ("a day that ends no quarter", row.replace("-31,", "-30,"), "not a quarter's end"),
+        ("a year mistyped, to come", row.replace(",2025-", ",2055-"), "a day to come"), ("ten times as many, a figure mistyped", row.replace(figure, figure + "0"), "9.92 times the shares of"),
+        ("a tenth more, one given for ten held and not told", row.replace(figure, str(round(int(figure) * 1.1))), "1.09 times the shares of"), ("a tenth as many", row.replace(figure, figure[:-1]), "0.0992 times the shares of"),
+        ("a day there isn't", row.replace("-31,", "-32,"), "can't be read: date '2025-"), ("a letter in it", row.replace(figure, f"{figure}o"), f"can't be read: shares '{figure}o'"),
+        ("commas in it", row.replace(figure, f"{int(figure):,}"), "cells, not 5"), ("no day", f"SAMSUNG,,{row.split(',', 2)[2]}", "can't be read: date ''"),
+    ):
+        failure, others = refused(abroad.COUNTS, row, new)
+        check(f"a number of shares with {name}: refused, the other companies' read", "counts.csv" in failure and words in failure and others, failure[:300])
+    aramco = next(line for line in text[abroad.RESULTS].splitlines() if line.startswith("ARAMCO,2024-01-01,2024-12-31"))
+    samsung = next(line for line in text[abroad.RESULTS].splitlines() if line.startswith("SAMSUNG,2026-01-01,2026-03-31,,7056,47101190,133873444,"))
+    newest = next(line for line in text[abroad.RESULTS].splitlines() if line.startswith("SAMSUNG,2026-01-01,2026-09-30,,29012,193578792,500626123,"))
+    jumps = "times that of the one before it, a figure mistyped"
+    for name, old, new, words in (
+        ("neither earnings nor income", aramco, aramco.replace(",105038,", ",,"), "2024-12-31: no income"), ("a span that ends before it begins", aramco, aramco.replace("2024-01-01", "2025-01-01"), "not of the year to date"),
+        ("no revenue", aramco, aramco.replace(",480446,", ",,"), "no revenue"), ("a row twice", aramco, f"{aramco}\n{aramco}", "typed twice"), ("earnings and no income", samsung, samsung.replace(",47101190,", ",,"), "2026-03-31: no income"),
+        ("the first day of the year before's row", samsung, samsung.replace("2026-01-01", "2025-01-01"), "not of the year to date"), ("a first day a month late", samsung, samsung.replace("2026-01-01", "2026-02-01"), "not of the year to date"),
+        ("no average shares", samsung, samsung.replace(",6674.972,", ",,"), "no average shares"), ("earnings ten times too small", samsung, samsung.replace(",7056,", ",705.6,"), "over 5% off the income"),
+        ("earnings with a wrong sign", samsung, samsung.replace(",7056,", ",-7056,"), "over 5% off the income"), ("an income ten times too large", samsung, samsung.replace(",47101190,", ",471011900,"), "over 5% off the income"),
+        ("a revenue ten times too large", samsung, samsung.replace(",133873444,", ",1338734440,"), jumps), ("a revenue ten times too small", samsung, samsung.replace(",133873444,", ",13387344,"), jumps),
+        ("a revenue ten times too large, the newest", newest, newest.replace(",500626123,", ",5006261230,"), f"2026-09-30: the quarter's own revenue 27.4 {jumps}"),
+        ("a year's revenue ten times too small", aramco, aramco.replace(",480446,", ",48044,"), f"-2.57 {jumps}"),
+        ("a day there isn't", samsung, samsung.replace("2026-03-31", "2026-03-32"), "2026-01-01,2026-03-32: can't be read: last '2026-03-32'"), ("commas in a figure", samsung, samsung.replace(",47101190,", ',"47,101,190",'), "can't be read: income '47,101,190'"),
+        ("a mistyped day its shares are counted on", samsung, samsung.replace(",,7056,", ",2026-04-31,7056,"), "can't be read: counted '2026-04-31'"),
+    ):
+        code = old.partition(",")[0]
+        failure, others = refused(abroad.RESULTS, old, new, code)
+        check(f"a result with {name}: refused, the other companies' read", f"results.csv, {code}" in failure and words in failure and others, failure[:300])
+    with mock.patch.dict(sources.MOVES_SEEN, {"SAMSUNG": ("2026-03-31", "2026-06-30", "2026-09-30")}):
+        true = [refused(abroad.RESULTS, samsung, samsung.replace(old, new), "SAMSUNG")[0] for old, new in ((",133873444,", ",280000000,"), (",7056,", ",6000,"))]
+    check("... a true one, named in MOVES_SEEN: taken", true == ["", ""], true)
+
+    def doubted(**changed: object) -> str:
+        """What is said of Tencent's newest result with some of its figures changed."""
+        table = abroad._table(abroad.RESULTS).copy()
+        last = table.index[(table["company"] == "TENCENT") & (table["last"] == DAY("2026-09-30"))][0]
+        for column, value in changed.items():
+            table[column] = table[column].astype(float)
+            table.loc[last, column] = value
+        kept = abroad._table
+        with mock.patch.object(abroad, "_table", side_effect=lambda name: table if name == abroad.RESULTS else kept(name)):
+            return raised(lambda: abroad.results_abroad("TENCENT", companies.EARNINGS, DAY("2019-09-30")))
+
+    apart = [doubted(earnings=193.54, income=1777270.0), doubted(shares=91560.0, earnings=1.9354), doubted(shares=915.6, earnings=193.54), doubted(earnings=19.355)]
+    check("a figure typed ten times too large: its earnings and income by the revenue, its average shares by those there are; too few of them too", "times the revenue" in apart[0] and "10.1 times those there were" in apart[1] and "0.101 times those there were" in apart[2] and not apart[3], apart)
+    check("a result in the shares of after a split, not said to be: refused", "goes into the column counted" in doubted(earnings=19.354 / 5, shares=9156.0 * 5))
+    kept = abroad._table
+    for name, day, words in (("a year left out, its next quarters typed", "2025-12-31", "no twelve months to 2026-03-31, 2026-06-30, 2026-09-30"), ("a quarter left out, the year after typed", "2025-06-30", "no twelve months to 2026-06-30")):
+        fewer = results.loc[~((results["company"] == "TENCENT") & (results["last"] == DAY(day)))]
+        with mock.patch.object(abroad, "_table", side_effect=lambda table, fewer=fewer: fewer if table == abroad.RESULTS else kept(table)):
+            said = [raised(lambda: abroad.results_abroad("TENCENT", measure, DAY("2019-09-30"))) for measure in (companies.EARNINGS, companies.REVENUE)]
+        check(f"{name}: said, no quarter passed over in silence", all(words in each for each in said), said)
+    check("each row's source an address", counts["source"].str.startswith("https://").all() and results["source"].str.startswith("https://").all())
+
+    shares = abroad.shares_abroad
+    check("the shares of a day: its own row's; the nearest one's, by the splits between", shares("TENCENT", "common", DAY("2025-12-31")) == 9120235999 and shares("TENCENT", "common", DAY("2025-12-20")) == 9120235999
+          and shares("TENCENT", "common", DAY("2025-11-15")) == 9120235999 != shares("TENCENT", "common", DAY("2025-11-14"))  # as near to 2025-09-30: the later
+          and abs(shares("ARAMCO", "common", DAY("2022-06-30")) / (199911.7e6 * 1.1) - 1) < 1e-12 and shares("ARAMCO", "common", DAY("2022-03-31")) == 199911.7e6)
+    files = lambda name: read_series(companies.COMPANIES_BAKED_SOURCE, name)  # noqa: E731
+    today = files("TENCENT").index[-1] + pd.Timedelta(days=abroad.FUNDS_AFTER_DAYS - 1)
+    again = {(code, measure): abroad.carried_on_abroad(code, measure, files, today) for code in abroad.ABROAD for measure in ("", companies.PRICE, companies.EARNINGS, companies.REVENUE)} | {
+        ("SAMSUNG", abroad.PREFERRED): abroad.carried_on_abroad("SAMSUNG", abroad.PREFERRED, files, today)}
+    off = [f"{code} {measure}" for (code, measure), each in again.items() if not (each.equals(files(f"{code}_{measure}" if measure else code)) or (each.index.equals(files(f"{code}_{measure}" if measure else code).index) and np.allclose(each, files(f"{code}_{measure}" if measure else code), rtol=1e-12)))]
+    check("every baked file is what the tables and the prices give, no quarter being due", not off, off)
+    day = DAY("2025-12-31")
+    both = float(files("SAMSUNG_price")[day]) * 5827808935 + float(files("SAMSUNG_preferred")[day]) * 802371203
+    check("Samsung's value: the common shares at their price and the preferred at theirs", abs(float(files("SAMSUNG")[day]) / both - 1) < 1e-5, (float(files("SAMSUNG")[day]), both))
+    won = {when: float(files("SKHY_price")[DAY(when)]) * rate for when, rate in (("2022-12-31", 1264.5), ("2023-12-31", 1287.9))}  # the rates of the funds' reports
+    check("SK hynix's prices of 2022-12 and 2023-12 are the lowest close of 2022 and the highest of 2023's last quarter in its prospectus", abs(won["2022-12-31"] - 75000) < 1 and abs(won["2023-12-31"] - 141500) < 1, won)
+    # As its yearly reports print them, two decimals for Saudi Aramco's in riyals; 2024's in the shares of 2024.
+    printed = {("SAMSUNG", "2024-12-31"): 4950.0, ("SKHY", "2023-12-31"): -13244.0, ("TENCENT", "2025-12-31"): 24.153}
+    check("a year's earnings a share as the yearly report prints them", all(float(files(f"{code}_earnings")[DAY(when)]) == figure for (code, when), figure in printed.items())
+          and all(abs(float(files("ARAMCO_earnings")[DAY(when)]) * 3.75 - riyals) < 0.0051 for when, riyals in (("2023-12-31", 1.87), ("2024-12-31", 1.63), ("2025-12-31", 1.44))))
+    check("twelve months across a year's end: the year, plus this year to date, less the same of the year before", float(files("TENCENT_earnings")[DAY("2026-09-30")]) == round(24.153 + 19.354 - 17.882, 6) and float(files("SAMSUNG_earnings")[DAY("2026-03-31")]) == 6603 + 7056 - 1192)
+    check("revenue over the average diluted shares, Samsung's of both classes", abs(float(files("SAMSUNG_revenue")[day]) / (333605938e6 / 6702754e3) - 1) < 1e-5 and abs(float(files("ARAMCO_revenue")[day]) / (445654 / 241882) - 1) < 1e-5)
+
+    # A quarter whose number of shares isn't typed yet, then typed: the tables and the prices to ``PINNED``, whatever has been typed since.
+    counts, results = counts.loc[counts["date"] <= PINNED], results.loc[results["last"] <= PINNED]
+    files = lambda name: read_series(companies.COMPANIES_BAKED_SOURCE, name).loc[:PINNED]  # noqa: E731
+    pinned = mock.patch.object(abroad, "_table", side_effect=lambda name: counts if name == abroad.COUNTS else results)
+    pinned.start()
+    to_day = mock.patch.object(abroad, "_now", return_value=DAY("2027-08-20"))
+    to_day.start()
+    later = {"TENCENT_price": pd.concat([files("TENCENT_price"), pd.Series([float(files("TENCENT_price").iloc[-1])], index=pd.DatetimeIndex(["2026-12-31"]))])}
+    history = lambda name: later.get(name, files(name))  # noqa: E731
+    waiting = abroad.carried_on_abroad("TENCENT", "", history, DAY("2027-01-10"))
+    typed = pd.concat([counts, counts.iloc[[-1]].assign(company="TENCENT", date=DAY("2026-12-31"), shares=9.0e9)])
+    with mock.patch.object(abroad, "_table", side_effect=lambda name: typed if name == abroad.COUNTS else results):
+        after = abroad.carried_on_abroad("TENCENT", "", history, DAY("2027-01-10"))
+    price = float(later["TENCENT_price"].iloc[-1])
+    check("a quarter not typed yet: at the number before it; worked out again once it is typed", waiting.iloc[-1] == round(price * 9092605595, -6) and after.iloc[-1] == round(price * 9.0e9, -6) and after.iloc[:-1].equals(waiting.iloc[:-1]), (waiting.iloc[-1], after.iloc[-1]))
+    due = {code: tuple(abroad.to_be_typed(code, begins[code], DAY(day)) for day in ("2027-04-29", "2027-04-30")) for code in abroad.ABROAD}
+    wanted = {code: f"{code}: to be typed from its own report: " + ", ".join([*(f"its {share} shares at 2026-12-31 (counts.csv)" for share in each.shares), "its results to 2026-12-31 (results.csv)"]) for code, each in abroad.ABROAD.items()}
+    check("what is to be typed: nothing for 119 days, then the number of each class and the results by name", all(not early and late == wanted[code] for code, (early, late) in due.items()), due)
+    more = pd.concat([counts, counts.iloc[[-1]].assign(company="TENCENT", date=DAY("2027-03-31"), shares=9.0e9)]), pd.concat([results, results.iloc[[-1]].assign(company="TENCENT", first=DAY("2027-01-01"), last=DAY("2027-03-31"))])
+    with mock.patch.object(abroad, "_table", side_effect=lambda name: more[0] if name == abroad.COUNTS else more[1]):
+        skipped = abroad.to_be_typed("TENCENT", begins["TENCENT"], DAY("2027-08-20"))
+        with mock.patch.object(abroad, "_now", return_value=DAY("2027-03-01")):
+            early = raised(lambda: abroad.to_be_typed("TENCENT", begins["TENCENT"], DAY("2027-03-01")))
+    check("... a quarter left out and the next one typed: said, and the next one refused before its day", skipped == wanted["TENCENT"] and "a day to come" in early, (skipped, early))
+    without = counts.loc[~((counts["company"] == "SAMSUNG") & (counts["class"] == "preferred") & (counts["date"] == DAY("2026-03-31")))]
+    with mock.patch.object(abroad, "_table", side_effect=lambda name: without if name == abroad.COUNTS else results):
+        hole = abroad.to_be_typed("SAMSUNG", begins["SAMSUNG"], DAY("2026-12-29"))
+    check("... a class left out in the middle, the newer ones typed: said", hole == "SAMSUNG: to be typed from its own report: its preferred shares at 2026-03-31 (counts.csv)", hole)
+    yearly = [abroad.to_be_typed("ARAMCO", begins["ARAMCO"], DAY(day)) for day in ("2026-12-29", "2027-07-29")]
+    check("... a company that gives its own shares once a year asked for them once a year", not yearly[0] and yearly[1].count("counts.csv") == 1 and yearly[1].endswith("its results to 2027-03-31 (results.csv)"), yearly)
+    late = raised(lambda: abroad.carried_on_abroad("SKHY", companies.EARNINGS, files, DAY("2027-04-30")))
+    check("... said as a fault of its results, its value not held up", "SKHY: to be typed" in late and len(abroad.values_abroad("SKHY", {"common": files("SKHY_price")})) == len(files("SKHY")), late)
+    with mock.patch.dict(companies.SPLITS, {"TENCENT": (("2027-02-10", 5.0),)}):
+        typed = pd.concat([counts, counts.iloc[[-1]].assign(company="TENCENT", date=DAY("2027-03-31"), shares=4.5e10)])
+        with mock.patch.object(abroad, "typed_rows", return_value=typed.loc[typed["company"] == "TENCENT"]):
+            split = [abroad.shares_abroad("TENCENT", "common", DAY(day)) for day in ("2027-02-20", "2027-02-09", "2026-10-20")]
+    check("a number typed after a split: undone for a day before it", split == [4.5e10, 9.0e9, 9092605595.0], split)
+    prices = {share: files(f"SAMSUNG_{'price' if share == 'common' else share}") for share in ("common", "preferred")}
+    check("classes priced on different dates: refused", "prices on different dates" in raised(lambda: abroad.values_abroad("SAMSUNG", prices | {"preferred": prices["preferred"].iloc[:-1]})))
+    leapt = pd.concat([files("TENCENT_price").iloc[:-1], files("TENCENT_price").iloc[-1:] * 3.4])
+    check("a value over three times the quarter's before: refused", "a split not in the program" in raised(lambda: abroad.values_abroad("TENCENT", {"common": leapt})))
+    check("a file of prices gone: said", "have no history to add to" in raised(lambda: abroad.carried_on_abroad("TENCENT", "", lambda name: None, DAY("2026-12-20"))))
+    # Its results don't wait for the funds: nothing is asked for them, whatever the day.
+    with the_funds({}, http.SourceRefused("the SEC refused the request (403)")) as asked, mock.patch.object(abroad, "_table", side_effect=lambda name: counts if name == abroad.COUNTS else results):
+        kept = abroad.carried_on_abroad("SKHY", companies.EARNINGS, files, DAY("2027-04-01"))
+    check("the results asked of no fund", len(kept) == len(files("SKHY_earnings")) and not asked["whole"], asked)
+    pinned.stop()
+    to_day.stop()
+
+
+def check_abroad_bake() -> None:
+    print("-- the daily job's bake of them, and the first bytes of a report")
+    asked: list[tuple[str, str]] = []
+
+    def carried(code: str, measure: str, history, _today) -> pd.Series:
+        asked.append((code, measure))
+        return history(f"{code}_{measure}" if measure else code)
+
+    forgotten = mock.Mock()
+    unchanged = {name: (lambda place: lambda *args: args[place])(place) for name, place in (("carried_on", 1), ("prices_carried_on", 1), ("results_carried_on", 2))}
+    with tempfile.TemporaryDirectory() as folder, mock.patch.object(abroad, "carried_on_abroad", carried), mock.patch.object(abroad, "forget_answers", forgotten), mock.patch.multiple(sources, first_results=lambda *_args: False, **unchanged):
+        baked_now, _said = silently(lambda: bake.bake_companies_history(Path(folder)))
+        same = [each.code for each in baked_now if each.error or not each.written]
+        written = {path.stem for path in Path(folder).glob("*.csv")}
+    check("each file of theirs by their own reader, the preferred share's too, the others by the managers'", sorted(asked) == sorted([(code, measure) for code in abroad.ABROAD for measure in ("", "price", "earnings", "revenue")] + [("SAMSUNG", "preferred")])
+          and not same and written == set(bake.companies_baked_codes()) and forgotten.called, (sorted(asked), same))
+
+    def answer(pieces: list[bytes], status: int = 200):
+        closing = mock.MagicMock(status_code=status)
+        closing.raise_for_status.side_effect = requests.HTTPError(f"{status} for that address") if status >= 400 else None
+        closing.iter_content.return_value = iter(pieces)
+        closing.__enter__.return_value = closing
+        return mock.patch.object(http.SEC_SESSION, "get", return_value=closing)
+
+    with mock.patch.object(http.time, "sleep"):
+        with answer([b"<seri", b"esId>S000014048<", b"never read"]):
+            start = silently(lambda: http.sec_get_start("https://www.sec.gov/x", 20))[0]
+        with answer([], 403):
+            refusal = raised(lambda: silently(lambda: http.sec_get_start("https://www.sec.gov/x", 20)), http.SourceRefused)
+        with answer([b"<seriesId>S000014048"], 500):
+            failure = raised(lambda: silently(lambda: http.sec_get_start("https://www.sec.gov/x", 20)), requests.HTTPError)
+    check("the first bytes, however short the pieces they come in; a refusal said as one, a failure as another", start == "<seriesId>S000014048" and "refused the request (403)" in refusal and "500 for that address" in failure, (start, refusal, failure))
+
+
+def check_abroad_words() -> None:
+    print("-- whose reports a figure is said to be from")
+    check("whose holdings the prices are from", [companies.holders_named(codes) for codes in (["NVDA"], ["SAMSUNG", "SKHY"], ["TENCENT", "NVDA"])] == ["money managers'", "index funds'", "money managers' and index funds'"])
+    line = config("--na:kr --compan:nvda,samsung,amd --share")
+    told = {name: (export._acknowledged([(name, "fx:")], line, "nvda"), export._said_worked_out([(name, "fx:")], line, "nvda")) for name in ("Nvidia market value in USD", "Samsung market value in KRW", "Samsung share price in KRW", "KRW per SK hynix")}
+    check("a saved file: Nvidia's as before; Samsung's and SK hynix's from index funds' reports and their own", export.SEC_NAMED in told["Nvidia market value in USD"][0] and "money managers' reports" in told["Nvidia market value in USD"][1]
+          and all("index funds' reports to the U.S. Securities and Exchange Commission and the companies' own reports" in source and "money managers" not in source + words and "index funds' reports" in words for name, (source, words) in told.items() if not name.startswith("Nvidia")), told)
+    pair = [("Nvidia market value in USD", "companies"), ("Tencent market value in USD", "companies")]
+    check("... both kinds: both", "money managers' and index funds' reports" in export._acknowledged(pair, line, "nvda") and "from money managers' and index funds' reports, times" in export._said_worked_out(pair, line, "nvda"))
+    kept, said = curves("--compan:nvda,samsung")
+    check("the message log", bool(kept) and "from money managers' and index funds' reports to the U.S." in said and "from index funds' reports" in curves("--compan:samsung,tencent")[1], said)
+    check("the exchange rate's source", "index funds' filings with the SEC and its own reports" in commodities.price_source("SKHY", QUARTER) and commodities.price_source("NVDA", QUARTER).endswith("worked out from filings with the SEC"))
+    drawn = replace(config("--compan:samsung,nvda --master:SAMSUNG"), start=DAY("2019-01-01"), end=PINNED)
+    nvidia = next(company for company in COMPANIES if company.currency == "NVDA")
+    with no_rates_asked():
+        against, said = silently(lambda: plotting.company_curves([(nvidia, "SAMSUNG")], drawn, adjusted=False, by_company=False, listed_alone=False))
+    check("... Nvidia's value in Samsung, on its own chart: both companies' holders", [curve.currency for _company, curve in against if not curve.estimated] == ["SAMSUNG"] and "from money managers' and index funds' reports" in said, said)
+    own = share_curves("--compan:samsung --share")[1]
+    check("... a share's price", "Samsung's share price: at each quarter's end, from index funds' reports" in own, own)
+    master = export._said_worked_out([("Aggregate Public Debt", "")], line, "kr", "SKHY")
+    check("... amounts in one as the master", "index funds' reports" in master and "money managers" not in master, master)
+    said = {name: bake.companies_comment(name, "X") for name in bake.companies_baked_codes() if name.partition("_")[0] in abroad.ABROAD}
+    check("each file of theirs says so, and in which currency", len(said) == 17 and all("ratesplot.companies_abroad" in each and "13F" not in each for each in said.values()) and "won" in said["SKHY_earnings"] and "yuan" in said["TENCENT_revenue"] and "U.S. dollars, as it gives them" in said["ARAMCO_earnings"], len(said))
+
+
 def _no_network(_socket, address) -> None:
     """In place of ``socket.connect``: nothing here may ask the network."""
     raise AssertionError(f"check_companies asked the network: {address}")
@@ -1034,7 +1395,7 @@ def _no_network(_socket, address) -> None:
 
 def main() -> int:
     socket.socket.connect = _no_network
-    for part in (check_reader, check_job, check_figures, check_estimates, check_lines, check_figures_alone, check_rules, check_comparison, check_share_reader, check_by_class, check_releases, check_share_figures, check_share_lines):
+    for part in (check_reader, check_job, check_figures, check_estimates, check_lines, check_figures_alone, check_rules, check_comparison, check_share_reader, check_by_class, check_releases, check_share_figures, check_share_lines, check_funds, check_typed, check_abroad_bake, check_abroad_words):
         part()
     print(f"[companies] {sum(RESULTS)} of {len(RESULTS)} checks passed")
     return 0 if all(RESULTS) else 1

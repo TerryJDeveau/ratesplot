@@ -6337,10 +6337,10 @@ def check_companies(check: Check) -> None:
         def title(key: str) -> str:
             return export.as_plain(app.figures[key][0]._suptitle.get_text())
 
-        boxes = {name: app.flag_boxes[name] for name in ("company-nvda", "company-jpm", "company-ant")}
-        check("eighteen boxes in the block Companies, live and upright, and one more", [str(box.cget("text")) for box in boxes.values()] == ["Nvidia", "JPMorgan Chase", "Anthropic"]
+        boxes = {name: app.flag_boxes[name] for name in ("company-nvda", "company-jpm", "company-ant", "company-skhy")}
+        check("a box for each company in the block Companies, live and upright, and one more", [str(box.cget("text")) for box in boxes.values()] == ["Nvidia", "JPMorgan Chase", "Anthropic", "SK hynix"]
               and all(enabled(box) and str(box).startswith(str(app.block_frames["companies"])) and str(box.winfo_class()) == "TCheckbutton" for box in boxes.values())
-              and sum(name.startswith("company-") for name in app.flag_boxes) == 18 and str(app.flag_boxes["treat-companies-as-currency"]).startswith(str(app.block_frames["companies"])))
+              and sum(name.startswith("company-") for name in app.flag_boxes) == 22 and str(app.flag_boxes["treat-companies-as-currency"]).startswith(str(app.block_frames["companies"])))
         check("the block next after the share indexes'", app.block_frames["companies"].winfo_y() > app.block_frames["equities"].winfo_y() > app.block_frames["commodities"].winfo_y()
               and list(app.block_frames).index("companies") == list(app.block_frames).index("equities") + 1)
         check("their tabs after the nations'", shown() == ["cdn", "us", "nvda", "tsla"] and [str(app.tab_rows.labels[key].cget("text")) for key in ("nvda", "tsla")] == ["Nvidia", "Tesla"], shown())

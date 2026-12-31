@@ -64,6 +64,7 @@ from .axes import MULTIPLE_SCALE, NOTHING_LEFT, as_plain
 from .br_data import BANKS_GDP_TO
 from .ce_data import AKK_FROM, BNR_YIELDS_FROM, OVERNIGHT_FROM, polonia_named
 from .commodities import MONTHLY_CODES, months_drawn
+from .companies import FUND_PRICED, holders_named
 from .config import AKK_NAMED, ASSET_CODES, COMPANY_NAMES, COMPANY_SHARE_CURVES, BANXICO_NAMED, BNR_NAMED, BNR_YIELDS_NAMED, BR, BR_BANK_NAMED, BR_BANK_NAMED_ALONE, BR_TREASURY_NAMED, CH, CN, CNB_NAMED, CN_LENDING_RATES, COMPARE_KEY, CZ, HU, IN, IS, LISTED_BY_LISTING, LISTED_LABEL, MASTER_SYMBOLS, METAL_CODES, MNB_NAMED, MX, NBP_NAMED, PAYMENTS_BALANCE_LABELS, PAYMENTS_LABELS, PESO_RATE_ON_FRED_FROM, PL, RIKSBANK_NAMED, RO, SE, SNB_NAMED, STATICE_NAMED, TRUE_NATIONS, US, ZA, ZA_TREASURY_NAMED, PlotConfig, compare_kind, nation_by_key, unit_words, with_compared_units
 from . import private_data
 from .config import PRIVATE_INDEXES
@@ -573,7 +574,7 @@ def _acknowledged(curves: Iterable[tuple[str, str]], config: PlotConfig, nation_
     if any(_SHARE_PRICES.search(name) for name, _axis in curves):
         found.append(("", OECD_SHARES_NAMED))
     if _holds_a_company(curves, amounts_in) or any(_of_its_share(curves).values()):
-        found.append(("", SEC_NAMED))
+        found.append(("", _sec_named(_companies_in(curves, amounts_in))))
     if private := tuple(index for index in PRIVATE_INDEXES if any(name.startswith(f"{index.name} in ") for name, _axis in curves)):
         found.append(("", private_data.notice(private)))  # batch 57.1: whose they are, and that they are for the user alone
     named: dict[str, list[str]] = {}
@@ -585,6 +586,21 @@ def _acknowledged(curves: Iterable[tuple[str, str]], config: PlotConfig, nation_
 def _holds_a_company(curves: Iterable[tuple[str, str]], amounts_in: str | None) -> bool:
     """Whether a curve is a company's market value or is priced in one (14.0), ``amounts_in`` the currency the chart's amounts are in."""
     return amounts_in in COMPANY_NAMES or any(_COMPANY_FIGURES.search(name) for name, _axis in curves)
+
+
+def _companies_in(curves: Iterable[tuple[str, str]], amounts_in: str | None) -> set[str]:
+    """The companies, by their codes, whose values, rates or shares' figures are among ``curves``, with ``amounts_in`` where it is one."""
+    named = " | ".join(name for name, _axis in curves if _COMPANY_FIGURES.search(name) or any(its.search(name) for its in _SHARE_CURVES.values()))
+    return {code for code, name in COMPANY_NAMES.items() if code == amounts_in or re.search(rf"\b{re.escape(name)}\b", named)}
+
+
+def _sec_named(codes: set[str]) -> str:
+    """Whose reports the figures of ``codes`` are from: ``SEC_NAMED``, or with those of companies whose own reports are not there (``FUND_PRICED``)."""
+    if not codes & FUND_PRICED:
+        return SEC_NAMED
+    if codes <= FUND_PRICED:
+        return "index funds' reports to the U.S. Securities and Exchange Commission and the companies' own reports"
+    return "companies', money managers' and index funds' reports to the U.S. Securities and Exchange Commission and other companies' own reports"
 
 
 def _of_its_share(curves: Iterable[tuple[str, str]]) -> dict[str, bool]:
@@ -605,11 +621,12 @@ def _said_worked_out(curves: Iterable[tuple[str, str]], config: PlotConfig, nati
             said.append("the listed companies' value after its last figure worked out from each nation's share prices, the OECD's")
     if any(_REAL_SHARES.search(name) for name, _axis in curves):
         said.append("the share prices adjusted for inflation worked out from the indexes published and consumer prices")
+    holders = holders_named(_companies_in(curves, amounts_in))
     if _holds_a_company(curves, amounts_in):
-        said.append("a company's market value worked out: a share's price at the quarter's end, from money managers' reports, times the shares outstanding, from its own")
+        said.append(f"a company's market value worked out: a share's price at the quarter's end, from {holders} reports, times the shares outstanding, from its own")
     of_its_share = _of_its_share(curves)
     if of_its_share["price"]:
-        said.append("a share's price at the quarter's end from money managers' reports, in the shares of today")
+        said.append(f"a share's price at the quarter's end from {holders} reports, in the shares of today")
     if of_its_share["earnings"]:
         said.append("earnings per share over twelve months added up from the company's reports, as first filed, in the shares of today")
     if of_its_share["revenue"]:

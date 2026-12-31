@@ -1,0 +1,34 @@
+# Tencent's earnings a share, yuan, over the twelve months to the end of each quarter, in the shares of that day: no later split is worked in (companies.SPLITS).
+# Added up from the figures of its own reports as first given, typed by hand into results.csv (ratesplot.companies_abroad).
+# Written by tools/bake_archives.py --only companies (ratesplot.bake), read by ratesplot.companies;
+# not edited by hand.
+date,value
+2019-09-30,8.973
+2019-12-31,9.643
+2020-03-31,9.798
+2020-06-30,10.721
+2020-09-30,12.56
+2020-12-31,16.523
+2021-03-31,18.441
+2021-06-30,19.382
+2021-09-30,19.433
+2021-12-31,23.164
+2022-03-31,20.651
+2022-06-30,18.185
+2022-09-30,18.249
+2022-12-31,19.341
+2023-03-31,19.576
+2023-06-30,20.355
+2023-09-30,20.018
+2023-12-31,11.887
+2024-03-31,13.634
+2024-06-30,15.93
+2024-09-30,17.82
+2024-12-31,20.486
+2025-03-31,21.229
+2025-06-30,22.235
+2025-09-30,23.36
+2025-12-31,24.153
+2026-03-31,25.326
+2026-06-30,25.444
+2026-09-30,25.625
