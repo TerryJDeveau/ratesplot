@@ -1,18 +1,17 @@
 # SK hynix's earnings a share, won, over the twelve months to the end of each quarter, in the shares of that day: no later split is worked in (companies.SPLITS).
-# Added up from the figures of its own reports as first given, but 2010 as in those of 2011, typed by hand into results.csv (ratesplot.companies_abroad).
+# Added up from the figures of its own reports as first given, but 2007 as in those of 2008 and 2010 as in those of 2011, typed by hand into results.csv (ratesplot.companies_abroad).
 # Written by tools/bake_archives.py --only companies (ratesplot.bake), read by ratesplot.companies;
 # not edited by hand.
 date,value
-2004-06-30,2446.0
 2004-12-31,3856.0
 2005-06-30,2909.0
 2005-12-31,4128.0
 2006-06-30,4254.0
 2006-12-31,4509.0
-2007-06-30,4502.0
+2007-06-30,4533.0
 2007-12-31,754.0
 2008-03-31,-1639.0
-2008-06-30,-3614.0
+2008-06-30,-3645.0
 2008-09-30,-7618.0
 2008-12-31,-10273.0
 2009-03-31,-11148.0

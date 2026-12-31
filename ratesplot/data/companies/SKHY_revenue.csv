@@ -1,9 +1,8 @@
 # SK hynix's revenue a share, won, over the twelve months to the end of each quarter, in the shares of that day: no later split is worked in (companies.SPLITS).
-# Worked out, revenue over the average diluted shares, from the figures of its own reports as first given, but 2010 as in those of 2011, typed by hand into results.csv (ratesplot.companies_abroad).
+# Worked out, revenue over the average diluted shares, from the figures of its own reports as first given, but 2007 as in those of 2008 and 2010 as in those of 2011, typed by hand into results.csv (ratesplot.companies_abroad).
 # Written by tools/bake_archives.py --only companies (ratesplot.bake), read by ratesplot.companies;
 # not edited by hand.
 date,value
-2004-06-30,11537.7
 2004-12-31,14998.8
 2005-06-30,13944.6
 2005-12-31,13300.7

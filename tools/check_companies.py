@@ -937,7 +937,7 @@ def check_share_figures() -> None:
     check("results of every company but Anthropic, which has filed none since its listing", [code for code in COMPANY_CODES if held[code][companies.EARNINGS].empty or held[code][companies.REVENUE].empty] == ["ANT"])
     gaps = {f"{code} {measure}": [f"{day:%Y-%m-%d}" for day, before in zip(values.index[1:], values.index) if (day - before).days > 105] for code, each in held.items() for measure, values in each.items() if measure != companies.PRICE and len(values)}
     yearly = {f"ASML {measure}": ["2000-12-31", "2001-12-31", "2002-06-30", "2002-12-31"] for measure in (companies.EARNINGS, companies.REVENUE)}  # its reports before 2003 are by the year and the half-year
-    yearly |= {f"SKHY {measure}": [f"{year}-{end}" for year in range(2004, 2008) for end in ("06-30", "12-31")][1:] for measure in (companies.EARNINGS, companies.REVENUE)}  # its reports before 2008 are by the half-year
+    yearly |= {f"SKHY {measure}": [f"{year}-{end}" for year in range(2005, 2008) for end in ("06-30", "12-31")] for measure in (companies.EARNINGS, companies.REVENUE)}  # its reports before 2008 are by the half-year
     check("no quarter missing between a company's first results and its last, but ASML's before 2002-12 and SK hynix's before 2008", {name: days for name, days in gaps.items() if days} == yearly, {name: days for name, days in gaps.items() if days})
     begins = {code: f"{held[code][companies.EARNINGS].index[0]:%Y-%m-%d}" for code in COMPANY_CODES if not held[code][companies.EARNINGS].empty}
     check("... from about where the prices begin, from the listing, or from the first that could be read", {code: begins[code] for code in ("AAPL", "MSFT", "MU", "LLY", "BRK", "AMD", "JPM", "WMT")}
@@ -1233,15 +1233,14 @@ def check_older(results: pd.DataFrame, table_of: Callable[[str], pd.DataFrame]) 
     prices = {code: companies.per_share(code, companies.PRICE, PINNED) for code in ("SAMSUNG", "TENCENT")}
     check("a share's price in today's shares goes on across a split: Samsung's fifty for one, Tencent's five", abs(prices["SAMSUNG"][DAY("2018-03-31")] - 2308.847 / 50) < 1e-4 and abs(prices["TENCENT"][DAY("2014-03-31")] - 69.55 / 5) < 1e-3
           and all(0.7 < prices[code][DAY(after)] / prices[code][DAY(before)] < 1.3 for code, before, after in (("SAMSUNG", "2018-03-31", "2018-06-30"), ("TENCENT", "2014-03-31", "2014-06-30"))))
+    won = {day: float(files("SKHY_price")[DAY(day)]) * rate / close - 1 for day, rate, close in (("2008-09-30", 1206.95, 20000), ("2010-06-30", 1221.97, 24700), ("2011-09-30", 1178.05, 21350), ("2012-12-31", 1070.57, 25750))}
+    check("SK hynix's prices in won, at the rate that makes Samsung's a whole 1,000: on the Korean exchange's steps", all(abs(off) < 1e-4 for off in won.values()), won)
     first = DAY("2009-12-31")
     check("Samsung's first value: what it held itself taken off each class", files("SAMSUNG")[first] == round(float(files("SAMSUNG_price")[first]) * (147299337 - 19027950) + float(files("SAMSUNG_preferred")[first]) * (22833427 - 2979693), -6), files("SAMSUNG")[first])
     printed = {("SAMSUNG", "2009-12-31"): 64586.0, ("SAMSUNG", "2017-12-31"): 299868.0, ("SKHY", "2008-12-31"): -10273.0, ("SKHY", "2014-12-31"): 5842.0, ("TENCENT", "2007-12-31"): 0.853, ("TENCENT", "2013-12-31"): 8.298}
     check("a year's earnings a share as the older yearly reports print them", all(float(files(f"{code}_earnings")[DAY(when)]) == figure for (code, when), figure in printed.items()))
     check("SK hynix's twelve months to a June before 2008: the year, plus this half, less the last one", float(files("SKHY_earnings")[DAY("2006-06-30")]) == 4128 + 1365 - 1239)
     check("the first year after a listing goes over all the shares there were", abs(float(files("TENCENT_earnings")[DAY("2004-06-30")]) / ((0.244 * 1321.151 + 0.170 * 1300.263 - 0.103 * 1359.808) / 1680.641260) - 1) < 1e-3)
-
-    fewest, most = abroad.shares_within("SKHY", DAY("2008-12-31"), DAY("2009-12-31"))
-    check("the fewest and the most shares of a year in which some were sold", (fewest, most) == (459602790.0, 589638561.0), (fewest, most))
 
     def told(last: str, since: str = "2004-06-30", **changed: float) -> str:
         """What is said of SK hynix's result to ``last``, some of its figures changed; left out where none is."""
@@ -1254,8 +1253,8 @@ def check_older(results: pd.DataFrame, table_of: Callable[[str], pd.DataFrame]) 
         with mock.patch.object(abroad, "_table", side_effect=lambda name: table if name == abroad.RESULTS else table_of(name)):
             return raised(lambda: abroad.results_abroad("SKHY", companies.EARNINGS, DAY(since)))
 
-    apart = [told("2009-06-30", shares=531.273881), told("2009-06-30", shares=420.0, earnings=-1245234 / 420), told("2009-06-30", shares=640.0, earnings=-1245234 / 640)]
-    check("average shares between those of the span's ends: taken; fewer than the fewest, or more than the most: refused", apart[0] == "" and "0.914 times" in apart[1] and "1.09 times" in apart[2], apart)
+    apart = [told("2010-06-30", shares=627.506582), told("2009-12-31", shares=520.0, earnings=-347785 / 520), told("2009-12-31", shares=640.0, earnings=-347785 / 640)]
+    check("average shares far from those there were: refused, but at a quarter's end named in MOVES_SEEN, as with convertible bonds in 2010", apart[0] == "" and "0.882 times" in apart[1] and "1.09 times" in apart[2], apart)
     gone = {last: told(last) for last in ("2006-06-30", "2007-09-30", "2008-06-30")}
     check("a half-year left out before every quarter was reported: said of nothing; a quarter after: said", not gone["2006-06-30"] and "no twelve months to 2008-09-30" in gone["2007-09-30"] and "no twelve months to 2009-06-30" in gone["2008-06-30"], gone)
     due = {code: abroad.to_be_typed(code, files(f"{code}_price").index[0], DAY("2026-12-31")) for code in ("SAMSUNG", "SKHY", "TENCENT")}
@@ -1306,6 +1305,8 @@ def check_typed() -> None:
         ("a revenue ten times too large", samsung, samsung.replace(",133873444,", ",1338734440,"), jumps), ("a revenue ten times too small", samsung, samsung.replace(",133873444,", ",13387344,"), jumps),
         ("a revenue ten times too large, the newest", newest, newest.replace(",500626123,", ",5006261230,"), f"2026-09-30: the quarter's own revenue 27.4 {jumps}"),
         ("a year's revenue ten times too small", aramco, aramco.replace(",480446,", ",48044,"), f"-2.57 {jumps}"),
+        ("the third quarter's own figures typed for the nine months'", newest, newest.replace(",29012,193578792,", f",{29012 - 18420},{193578792 - 122905000},"), "2026-09-30: the quarter's own income is a loss after a profit"),
+        ("the income of the year before's row", samsung, samsung.replace(",7056,47101190,", ",1192,8028407,"), "2025-03-31: the income of another row"),
         ("a day there isn't", samsung, samsung.replace("2026-03-31", "2026-03-32"), "2026-01-01,2026-03-32: can't be read: last '2026-03-32'"), ("commas in a figure", samsung, samsung.replace(",47101190,", ',"47,101,190",'), "can't be read: income '47,101,190'"),
         ("a mistyped day its shares are counted on", samsung, samsung.replace(",,7056,", ",2026-04-31,7056,"), "can't be read: counted '2026-04-31'"),
     ):
@@ -1328,7 +1329,7 @@ def check_typed() -> None:
             return raised(lambda: abroad.results_abroad("TENCENT", companies.EARNINGS, DAY("2019-09-30")))
 
     apart = [doubted(earnings=193.54, income=1777270.0), doubted(shares=91560.0, earnings=1.9354), doubted(shares=915.6, earnings=193.54), doubted(earnings=19.355)]
-    check("a figure typed ten times too large: its earnings and income by the revenue, its average shares by those there are; too few of them too", "times the revenue" in apart[0] and "10 times those there were" in apart[1] and "0.101 times those there were" in apart[2] and not apart[3], apart)
+    check("a figure typed ten times too large: its earnings and income by the revenue, its average shares by those there are; too few of them too", "times the revenue" in apart[0] and "10.1 times those there were" in apart[1] and "0.101 times those there were" in apart[2] and not apart[3], apart)
     check("a result in the shares of after a split, not said to be: refused", "goes into the column counted" in doubted(earnings=19.354 / 5, shares=9156.0 * 5))
     kept = abroad._table
     for name, day, words in (("a year left out, its next quarters typed", "2025-12-31", "no twelve months to 2026-03-31, 2026-06-30, 2026-09-30"), ("a quarter left out, the year after typed", "2025-06-30", "no twelve months to 2026-06-30")):
@@ -1379,7 +1380,7 @@ def check_typed() -> None:
     due = {code: tuple(abroad.to_be_typed(code, begins[code], DAY(day)) for day in ("2027-04-29", "2027-04-30")) for code in abroad.ABROAD}
     wanted = {code: f"{code}: to be typed from its own report: " + ", ".join([*(f"its {share} shares at 2026-12-31 (counts.csv)" for share in each.shares), "its results to 2026-12-31 (results.csv)"]) for code, each in abroad.ABROAD.items()}
     check("what is to be typed: nothing for 119 days, then the number of each class and the results by name", all(not early and late == wanted[code] for code, (early, late) in due.items()), due)
-    more = pd.concat([counts, counts.iloc[[-1]].assign(company="TENCENT", date=DAY("2027-03-31"), shares=9.0e9)]), pd.concat([results, results.iloc[[-1]].assign(company="TENCENT", first=DAY("2027-01-01"), last=DAY("2027-03-31"))])
+    more = pd.concat([counts, counts.iloc[[-1]].assign(company="TENCENT", date=DAY("2027-03-31"), shares=9.0e9)]), pd.concat([results, results.iloc[[-1]].assign(company="TENCENT", first=DAY("2027-01-01"), last=DAY("2027-03-31"), income=float(results.iloc[-1]["income"]) + 1)])
     with mock.patch.object(abroad, "_table", side_effect=lambda name: more[0] if name == abroad.COUNTS else more[1]):
         skipped = abroad.to_be_typed("TENCENT", begins["TENCENT"], DAY("2027-08-20"))
         with mock.patch.object(abroad, "_now", return_value=DAY("2027-03-01")):

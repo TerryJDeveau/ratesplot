@@ -136,8 +136,11 @@ FILERS = {
     "ANT": Filer((2130357,), (), "classes", issuer="ANTHROPIC"),
 }
 # A move larger than ``LARGEST_MOVE`` or ``LARGEST_COUNT_MOVE`` that was looked at and is true: Micron's and SK hynix's price (2026), and SK hynix's in the
-# last quarter of 2008; the shares given for Xilinx and for the old Broadcom, and those SK hynix sold in 2009 and, to SK Telecom, in 2012.
-MOVES_SEEN: dict[str, tuple[str, ...]] = {"MU": ("2026-06-30",), "AMD": ("2022-03-31",), "AVGO": ("2016-03-31",), "SKHY": ("2008-12-31", "2009-03-31", "2009-06-30", "2012-03-31", "2026-06-30")}
+# last quarter of 2008; the shares given for Xilinx and for the old Broadcom, and those SK hynix sold in 2009 and, to SK Telecom, in 2012; its average
+# shares with its convertible bonds in 2010; its first losses after a profit (2007-12, 2011-09, 2019-12, 2022-12).
+MOVES_SEEN: dict[str, tuple[str, ...]] = {"MU": ("2026-06-30",), "AMD": ("2022-03-31",), "AVGO": ("2016-03-31",), "SKHY": (
+    "2007-12-31", "2008-12-31", "2009-03-31", "2009-06-30", "2009-09-30", "2010-03-31", "2010-06-30", "2010-09-30", "2010-12-31", "2011-09-30", "2012-03-31", "2019-12-31", "2022-12-31",
+    "2026-06-30")}
 
 
 class NotYet(ValueError):

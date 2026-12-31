@@ -2,7 +2,7 @@
 # price, from what American index funds of two families report to the U.S. Securities and Exchange Commission (form N-PORT) where they
 # agree, at the exchange rate they give (ratesplot.companies_abroad).
 # To 2019-06 from the older reports (forms N-Q, N-CSR and N-CSRS), read once: the index funds' price, or, where none held the share, the one most
-# other funds give alike, which may be up to 2 % from the closing price.
+# other funds give alike, which may be up to 3 % from the closing price.
 # Written by tools/bake_archives.py --only companies (ratesplot.bake), read by ratesplot.companies;
 # not edited by hand.
 date,value
@@ -20,27 +20,27 @@ date,value
 2007-03-31,34.447096
 2007-06-30,36.098015
 2007-09-30,34.215102
-2007-12-31,27.557686
-2008-03-31,28.185582
-2008-06-30,23.859562
+2007-12-31,27.723343
+2008-03-31,28.118452
+2008-06-30,23.899437
 2008-09-30,16.570561
 2008-12-31,5.4808326
-2009-03-31,8.9654075
-2009-06-30,10.625561
-2009-09-30,16.750526
+2009-03-31,8.9275031
+2009-06-30,10.714789
+2009-09-30,16.804533
 2009-12-31,19.886316
 2010-03-31,23.598998
 2010-06-30,20.213063
 2010-09-30,19.425764
 2010-12-31,21.147023
-2011-03-31,28.446316
+2011-03-31,28.533988
 2011-06-30,23.462921
 2011-09-30,18.122927
 2011-12-31,19.053771
 2012-03-31,25.815329
 2012-06-30,20.823336
 2012-09-30,20.469207
-2012-12-31,23.889026
+2012-12-31,24.052525
 2013-03-31,25.840361
 2013-06-30,27.319261
 2013-09-30,28.148014

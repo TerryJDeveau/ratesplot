@@ -1,7 +1,7 @@
 # What the companies not listed in New York report of their results, from the first day to the last of each span, as first given (ratesplot.companies_abroad): from its own
-# report, or, for some of 2018, 2019, 2021 and 2023, from the next year's, which repeats it; Saudi Aramco's revenue of the parts of 2019 as its reports
-# of 2020 give it, 0.9 % more than at first. Before 2018 (typed together on 2026-12-31): Samsung's of 2009 as its reports of 2010 give it; SK hynix's by the half-year
-# to 2006, the parent company's own but for its years, which are the group's (2003: the parent's), to 2009, and 2010 as its reports of 2011 give it anew by new accounting rules.
+# report, or, for some, from the next year's, which repeats it, as the source of each row says; Saudi Aramco's revenue of the parts of 2019 as its reports
+# of 2020 give it, 0.9 % more than at first. Before 2018-09 (typed together on 2026-12-31): Samsung's 2009 as its reports of 2010 give it. SK hynix's by the half-year
+# to 2006, its parts of a year before 2010 the parent company's, its years the group's; its 2007 as the reports of 2008 give it anew, its 2010 as those of 2011, by new accounting rules.
 # Kept by hand: a row is typed from each report, named beside it, once it is out (since 2026-12-30). Samsung and SK hynix in won, Tencent in yuan, Saudi
 # Aramco in U.S. dollars as it gives them itself (3.75 riyals). earnings: a share, diluted; where empty, income over shares. income and revenue: millions;
 # income is the shareholders' profit as the report gives it, which earnings times shares must come near (within 3 % so far: some diluted earnings are of a profit adjusted for the dilution).
@@ -109,8 +109,6 @@ SAMSUNG,2025-01-01,2025-12-31,,6603,44260956,333605938,6702.754,https://images.s
 SAMSUNG,2026-01-01,2026-03-31,,7056,47101190,133873444,6674.972,https://images.samsung.com/is/content/samsung/assets/global/ir/docs/2026_con_quarter01_soi.pdf
 SAMSUNG,2026-01-01,2026-06-30,,17768,118370658,305372914,6661.627,https://images.samsung.com/is/content/samsung/assets/global/ir/docs/2026_con_quarter02_soi.pdf
 SAMSUNG,2026-01-01,2026-09-30,,29012,193578792,500626123,6668.767,https://images.samsung.com/is/content/samsung/assets/global/ir/docs/2026_con_quarter03_soi.pdf
-SKHY,2003-01-01,2003-06-30,,-4752,-1577559,1460291,332.012244,https://www.skhynix.com/ir/UI-FR-IR12_T4 (2004q2)
-SKHY,2003-01-01,2003-12-31,,-4492,-1745002,3620426,388.471812,https://www.skhynix.com/ir/UI-FR-IR12_T4 (2004q4 non-consolidated)
 SKHY,2004-01-01,2004-06-30,,2186,976314,2980159,447.048026,https://www.skhynix.com/ir/UI-FR-IR12_T4 (2004q2)
 SKHY,2004-01-01,2004-12-31,,3856,1720357,6703685,446.949018,https://www.skhynix.com/ir/UI-FR-IR12_T4 (2004q4)
 SKHY,2005-01-01,2005-06-30,,1239,554863,2518821,448.467512,https://www.skhynix.com/ir/UI-FR-IR12_T4 (2005q2)
@@ -118,7 +116,7 @@ SKHY,2005-01-01,2005-12-31,,4128,1848276,5957863,447.936322,https://www.skhynix.
 SKHY,2006-01-01,2006-06-30,,1365,613838,3088643,449.637259,https://www.skhynix.com/ir/UI-FR-IR12_T4 (2006q2)
 SKHY,2006-01-01,2006-12-31,,4509,2055232,7731932,456.922132,https://www.skhynix.com/ir/UI-FR-IR12_T4 (2007q4)
 SKHY,2007-01-01,2007-03-31,,924,428572,2418521,468.717818,https://www.skhynix.com/ir/UI-FR-IR12_T4 (2008q1)
-SKHY,2007-01-01,2007-06-30,,1358,627206,4360134,468.933712,https://www.skhynix.com/ir/UI-FR-IR12_T4 (2007q2)
+SKHY,2007-01-01,2007-06-30,,1389,642050,4360134,468.933712,https://www.skhynix.com/ir/UI-FR-IR12_T4 (2008q2)
 SKHY,2007-01-01,2007-09-30,,1769,815051,6699907,468.728634,https://www.skhynix.com/ir/UI-FR-IR12_T4 (2008q3)
 SKHY,2007-01-01,2007-12-31,,754,346295,8643565,459.28576,https://www.skhynix.com/ir/UI-FR-IR12_T4 (2007q4)
 SKHY,2008-01-01,2008-03-31,,-1469,-674785,1572657,459.25992,https://www.skhynix.com/ir/UI-FR-IR12_T4 (2008q1)
@@ -200,7 +198,7 @@ TENCENT,2003-01-01,2003-06-30,,0.103,139.565,297.152,1359.808,https://static.www
 TENCENT,2003-01-01,2003-09-30,,0.17,227.705,503.209,1341.609,https://static.www.tencent.com/storage/uploads/2019/11/09/cb9a0db7f3ef2affbce4b68217638a03.pdf
 TENCENT,2003-01-01,2003-12-31,,0.244,322.196,734.957,1321.151,https://static.www.tencent.com/storage/uploads/2019/11/09/c459fb4aa0170518390f341b40624cf3.pdf
 TENCENT,2004-01-01,2004-03-31,,0.084,106.46,257.553,1260.481,https://static.www.tencent.com/storage/uploads/2019/11/09/83bf1e3d08d5134f62663d30fab8db65.pdf
-TENCENT,2004-01-01,2004-06-30,,0.17,220.593,528.066,1300.263,https://static.www.tencent.com/storage/uploads/2019/11/09/cc4725841932de0dc2eb87a8102612f0.pdf
+TENCENT,2004-01-01,2004-06-30,,0.17,220.593,528.066,1300.263,https://static.www.tencent.com/storage/uploads/2019/11/09/3c6357f3cd197d6c32d273903c39b5d2.pdf
 TENCENT,2004-01-01,2004-09-30,,0.224,328.568,829.052,1468.037,https://static.www.tencent.com/storage/uploads/2019/11/09/cb9a0db7f3ef2affbce4b68217638a03.pdf
 TENCENT,2004-01-01,2004-12-31,,0.287,446.702,1143.533,1554.028,https://static.www.tencent.com/storage/uploads/2019/11/09/c459fb4aa0170518390f341b40624cf3.pdf
 TENCENT,2005-01-01,2005-03-31,,0.054,96.954,300.471,1812.002,https://static.www.tencent.com/storage/uploads/2019/11/09/83bf1e3d08d5134f62663d30fab8db65.pdf

@@ -4410,13 +4410,13 @@ def _abroad_comment(code: str, measure: str) -> str:
         currency = {"KRW": "won", "CNY": "yuan"}.get(REPORTED_IN.get((code, measure), ""), "U.S. dollars, as it gives them itself")
         how = "Added up from" if measure == EARNINGS else "Worked out, revenue over the average diluted shares, from"
         return (f"{currency}, over the twelve months to the end of each quarter, in the shares of that day: no later split is worked in (companies.SPLITS).\n"
-                f"{how} the figures of its own reports as first given{', but 2010 as in those of 2011' if code == 'SKHY' else ''}, typed by hand into results.csv (ratesplot.companies_abroad).\n")
+                f"{how} the figures of its own reports as first given{', but 2007 as in those of 2008 and 2010 as in those of 2011' if code == 'SKHY' else ''}, typed by hand into results.csv (ratesplot.companies_abroad).\n")
     if measure:
         first = {"ARAMCO": " Its first figure is the price of its offering, on the day it was listed.", "SAMSUNG": " From 2019-09 to 2025-09 of one family's, the other holding none." if measure == PRICE else "",
                  "TENCENT": " Its first figure is the price of its offering, on the day it was listed."}.get(code, "")
         if code != "ARAMCO":
             first += ("\nTo 2019-06 from the older reports (forms N-Q, N-CSR and N-CSRS), read once: the index funds' price, or, where none held the share, the one most\n"
-                      "other funds give alike, which may be up to 2 % from the closing price.")
+                      "other funds give alike, which may be up to 3 % from the closing price.")
         return ("U.S. dollars, at each quarter's end, in the shares of that day: no later split is worked in (companies.SPLITS). The exchange's closing\n"
                 "price, from what American index funds of two families report to the U.S. Securities and Exchange Commission (form N-PORT) where they\n"
                 f"agree, at the exchange rate they give (ratesplot.companies_abroad).{first}\n")
