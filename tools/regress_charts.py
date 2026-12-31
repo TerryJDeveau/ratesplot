@@ -1381,6 +1381,8 @@ CASES: dict[str, list[str]] = {
     "company_share_won": ["--na:kr", "--compan:samsung", "--share", "--earn", "--reve", "--master:krw", "--ttm", "-l", "-s:2019"],
     # Their years before 2019-09: SK hynix's results by the half-year, a loss, shares split.
     "company_share_2004": ["--compan:samsung,skhy,tencent", "--share", "--earn", "--reve", "-l", "-s:2004", "--e:2019-06-30"],
+    # Samsung from 1997: results by the year alone, by the half-year and by the quarter, two losses, revenue by the year to 2008.
+    "company_share_1997": ["--compan:samsung", "--share", "--earn", "--reve", "-l", "-s:1997", "--e:2010-12-31"],
     "cmp_companies_abroad": ["--compan:nvda,tsm,aramco,samsung,skhy,tencent", "--com:companies", "-l", "-s:2015"],
     "company_none": ["--compan:goog", "--no-mark", "-s:2010"],
     "company_share_gold": ["--na:us", "--compan:msft,nvda", "--share", "--master:nvda", "-l", "-s:2005"],

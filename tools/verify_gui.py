@@ -2479,7 +2479,7 @@ def check_window_awaited(check: Check) -> None:
             check("a notch meanwhile: the span asked for so much shorter, not the one in sight", abs(closer / span - frontend.WHEEL_ZOOM_FACTOR) < 0.01 and app.rendering, (span, closer))
             check("the window moved by none of it, nor made larger", (root.winfo_x(), root.winfo_y()) == place and app.window_zoom.factor == 1.0)
             app.notebook.select(app.tabs["us"])
-            w.pump()
+            w.until(lambda: app.placement["us"][0] > 0.01)  # shown for the first time: its picture is laid out for its size gui._RESIZE_DELAY_MS later
             before = view_fields(w)
             dragged(w, app.canvases["us"], 3, *on_chart(w, "us", 0.4, 0.5), 40, 0)
             moved = (pd.Timestamp(before[0]) - pd.Timestamp(w.text("start"))).days

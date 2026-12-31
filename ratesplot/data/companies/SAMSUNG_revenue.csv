@@ -1,8 +1,24 @@
 # Samsung's revenue a share, won, over the twelve months to the end of each quarter, in the shares of that day: no later split is worked in (companies.SPLITS).
 # Worked out, revenue over the average diluted shares, from the figures of its own reports as first given, typed by hand into results.csv (ratesplot.companies_abroad).
+# To 2008-12 at the years' ends alone: its parts of a year before 2008 gave the parent company's sales, not the group's. 2008's by the accounting rules of 2009's figures.
 # Written by tools/bake_archives.py --only companies (ratesplot.bake), read by ratesplot.companies;
 # not edited by hand.
 date,value
+1997-12-31,198983.0
+1998-12-31,200823.0
+1999-12-31,189857.0
+2000-12-31,248984.0
+2001-12-31,270324.0
+2002-12-31,351457.0
+2003-12-31,390748.0
+2004-12-31,510388.0
+2005-12-31,519867.0
+2006-12-31,562967.0
+2007-12-31,665913.0
+2008-12-31,800853.0
+2009-03-31,818564.0
+2009-06-30,841256.0
+2009-09-30,880235.0
 2009-12-31,920019.0
 2010-03-31,958862.0
 2010-06-30,992226.0

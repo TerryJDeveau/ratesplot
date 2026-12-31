@@ -137,10 +137,11 @@ FILERS = {
 }
 # A move larger than ``LARGEST_MOVE`` or ``LARGEST_COUNT_MOVE`` that was looked at and is true: Micron's and SK hynix's price (2026), and SK hynix's in the
 # last quarter of 2008; the shares given for Xilinx and for the old Broadcom, and those SK hynix sold in 2009 and, to SK Telecom, in 2012; its average
-# shares with its convertible bonds in 2010; its first losses after a profit (2007-12, 2011-09, 2019-12, 2022-12).
+# shares with its convertible bonds in 2010; its first losses after a profit (2007-12, 2011-09, 2019-12, 2022-12), and Samsung's (2008-12). Samsung's four sales of shares in 1998 and
+# 1999; its losses of 1997 and 1998, a common share's alone, over both classes' shares; what it paid for preferred shares in 2007, taken off its earnings a share.
 MOVES_SEEN: dict[str, tuple[str, ...]] = {"MU": ("2026-06-30",), "AMD": ("2022-03-31",), "AVGO": ("2016-03-31",), "SKHY": (
     "2007-12-31", "2008-12-31", "2009-03-31", "2009-06-30", "2009-09-30", "2010-03-31", "2010-06-30", "2010-09-30", "2010-12-31", "2011-09-30", "2012-03-31", "2019-12-31", "2022-12-31",
-    "2026-06-30")}
+    "2026-06-30"), "SAMSUNG": ("1997-12-31", "1998-06-30", "1998-12-31", "1999-03-31", "1999-06-30", "2007-03-31", "2007-06-30", "2008-12-31")}
 
 
 class NotYet(ValueError):

@@ -13,6 +13,7 @@ Usage (from the project root)::
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import io
 import json
 import socket
@@ -309,11 +310,13 @@ OUTSIDERS = {
     "BRK": ((0.52, 0.575), {"1994-03-31": 10435387500, "1995-03-31": 13936050000, "1996-03-31": 21750705600, "1997-03-31": 25503205420, "1998-03-31": 46812567000}),
 }
 # The first figure of each: the first quarter whose filings a computer can read, or the day it was listed.
+# The typed rows before 2019-09 of Samsung, SK hynix and Tencent: how many, and their sum, as compared with the reports.
+SUMS = {"counts": (270, "d1f44f65ea86"), "results": (203, "18f9c5aec0a0")}
 FIRSTS = {code: "1993-12-31" for code in COMPANY_CODES} | {
     "ASML": "1995-03-31", "AMZN": "1997-05-15", "TSM": "1997-12-31",  # listed in New York 1995-03-15, 1997-05-15 and 1997-10-08
     "NVDA": "1999-01-22", "GOOG": "2004-08-19", "AVGO": "2009-08-06", "TSLA": "2010-06-29", "META": "2012-05-18", "SPCX": "2026-06-12", "ANT": "2026-11-19",
     # Priced from index funds' reports: from their listing, from where the company's own reports begin, and from the first quarter two funds give alike.
-    "ARAMCO": "2019-12-11", "TENCENT": "2004-06-16", "SAMSUNG": "2009-12-31", "SKHY": "2004-06-30"}
+    "ARAMCO": "2019-12-11", "TENCENT": "2004-06-16", "SAMSUNG": "1997-12-31", "SKHY": "2004-06-30"}
 
 
 def check_figures() -> None:
@@ -938,23 +941,25 @@ def check_share_figures() -> None:
     gaps = {f"{code} {measure}": [f"{day:%Y-%m-%d}" for day, before in zip(values.index[1:], values.index) if (day - before).days > 105] for code, each in held.items() for measure, values in each.items() if measure != companies.PRICE and len(values)}
     yearly = {f"ASML {measure}": ["2000-12-31", "2001-12-31", "2002-06-30", "2002-12-31"] for measure in (companies.EARNINGS, companies.REVENUE)}  # its reports before 2003 are by the year and the half-year
     yearly |= {f"SKHY {measure}": [f"{year}-{end}" for year in range(2005, 2008) for end in ("06-30", "12-31")] for measure in (companies.EARNINGS, companies.REVENUE)}  # its reports before 2008 are by the half-year
-    check("no quarter missing between a company's first results and its last, but ASML's before 2002-12 and SK hynix's before 2008", {name: days for name, days in gaps.items() if days} == yearly, {name: days for name, days in gaps.items() if days})
+    yearly |= {"SAMSUNG earnings": ["1998-12-31", "1999-12-31", "2000-06-30", "2000-12-31"], "SAMSUNG revenue": [f"{year}-12-31" for year in range(1998, 2009)]}  # the group's sales by the year alone to 2008
+    check("no quarter missing between a company's first results and its last, but ASML's before 2002-12, SK hynix's before 2008, Samsung's before 2001 and its revenue before 2009", {name: days for name, days in gaps.items() if days} == yearly, {name: days for name, days in gaps.items() if days})
     begins = {code: f"{held[code][companies.EARNINGS].index[0]:%Y-%m-%d}" for code in COMPANY_CODES if not held[code][companies.EARNINGS].empty}
     check("... from about where the prices begin, from the listing, or from the first that could be read", {code: begins[code] for code in ("AAPL", "MSFT", "MU", "LLY", "BRK", "AMD", "JPM", "WMT")}
           == {"AAPL": "1993-09-24", "MSFT": "1993-09-30", "MU": "1993-09-02", "LLY": "1993-12-31", "BRK": "1993-12-31", "AMD": "1993-12-26", "JPM": "1993-12-31", "WMT": "1994-01-31"} and all(
         0 <= (DAY(begins[code]) - baked(code).index[0]).days <= 92 for code in ("NVDA", "GOOG", "AMZN", "META", "AVGO", "TSLA", "SPCX")) and begins["TSM"] == "2003-09-30" and begins["ASML"] == "1999-12-31", begins)
     margin = {code: held[code][companies.EARNINGS] / held[code][companies.REVENUE] for code in begins}
     apart = {code: [f"{day:%Y-%m-%d}" for day in held[code][companies.EARNINGS].index.symmetric_difference(held[code][companies.REVENUE].index)] for code in begins}
-    check("earnings and revenue on the same dates, but Walmart's first two, whose revenue of 1993-04 no report gives, and no margin above 0.7 but SK hynix's, a gain of 53 trillion won on its investments in the quarter to 2026-06 in it", {code: days for code, days in apart.items() if days} == {"WMT": ["1994-01-31", "1994-04-30"]} and all(each.max() < 0.7 for code, each in margin.items() if code != "SKHY") and margin["SKHY"].loc[:"2026-03-31"].max() < 0.7 < margin["SKHY"].max() < 0.87, {code: round(float(each.max()), 2) for code, each in margin.items()})
+    check("earnings and revenue on the same dates, but Walmart's first two, whose revenue of 1993-04 no report gives, and Samsung's between two years' ends before 2008-12, and no margin above 0.7 but SK hynix's, a gain of 53 trillion won on its investments in the quarter to 2026-06 in it", {code: days for code, days in apart.items() if days} == {"WMT": ["1994-01-31", "1994-04-30"], "SAMSUNG": ["2000-06-30", *(f"{day:%Y-%m-%d}" for day in pd.date_range("2001-03-31", "2008-09-30", freq="QE") if day.month != 12)]} and all(each.max() < 0.7 for code, each in margin.items() if code != "SKHY") and margin["SKHY"].loc[:"2026-03-31"].max() < 0.7 < margin["SKHY"].max() < 0.87, {code: round(float(each.max()), 2) for code, each in margin.items()})
     moved = {f"{code} {day:%Y-%m-%d}": round(move, 2) for code in COMPANY_CODES for day, move in (held[code][companies.PRICE] / held[code][companies.PRICE].shift()).dropna().items() if not 1 / 4.0 < move < 4.0}
     check("no split left in a price: none moves by over 4 times in a quarter (AMD's fell to 0.28 of itself in 2001-09)", not moved, moved)
     # The shares there are, in today's: by them a split left out or put twice shows at once, and so does a class of shares not counted.
     now = {code: (baked(code) / baked_share(code, companies.PRICE)) * [companies.split_between(code, day, DAY.max) for day in baked(code).index] for code in COMPANY_CODES}
     steps = {code: (each / each.shift() - 1).dropna() for code, each in now.items()}
     early = {(code, f"{day:%Y-%m}") for code, each in steps.items() for day, step in each.loc[:"1999-03-31"].items() if abs(step) > 0.015}
-    check("to 1999-03 the shares move by over 1.5 % in a quarter only where some were given for a business, for loans or for work, or taken in", early == {
+    check("to 1999-03 the shares move by over 1.5 % in a quarter only where some were sold, given for a business, for loans or for work, or taken in", early == {
         ("AMD", "1995-03"), ("AMD", "1996-03"), ("JPM", "1994-09"), ("JPM", "1995-06"), ("JPM", "1996-03"), ("LLY", "1995-09"), ("AAPL", "1998-03"), ("AMZN", "1998-06"), ("AMZN", "1998-09"),
-        ("AMZN", "1998-12"), ("MU", "1998-09"), ("TSM", "1998-09"), ("BRK", "1996-12"), ("BRK", "1998-12"), ("AMD", "1996-12"), ("JPM", "1996-12"), ("MSFT", "1998-12"), ("NVDA", "1999-03")}, sorted(early))
+        ("AMZN", "1998-12"), ("MU", "1998-09"), ("TSM", "1998-09"), ("BRK", "1996-12"), ("BRK", "1998-12"), ("AMD", "1996-12"), ("JPM", "1996-12"), ("MSFT", "1998-12"), ("NVDA", "1999-03"),
+        ("SAMSUNG", "1998-06"), ("SAMSUNG", "1998-09"), ("SAMSUNG", "1999-03")}, sorted(early))
     large = {(code, f"{day:%Y-%m}") for code, each in steps.items() for day, step in each.items() if not 1 / 1.33 < 1 + step < 1.33}
     check("... and over all the years by a third or more only in the great mergers: Chemical's and Chase's, J.P. Morgan's, Bank One's, Broadcom's and Xilinx'", large == {
         ("JPM", "1996-03"), ("JPM", "2000-12"), ("JPM", "2004-09"), ("AVGO", "2016-03"), ("AMD", "2022-03")}, sorted(large))
@@ -1236,7 +1241,7 @@ def check_older(results: pd.DataFrame, table_of: Callable[[str], pd.DataFrame]) 
     won = {day: float(files("SKHY_price")[DAY(day)]) * rate / close - 1 for day, rate, close in (("2008-09-30", 1206.95, 20000), ("2010-06-30", 1221.97, 24700), ("2011-09-30", 1178.05, 21350), ("2012-12-31", 1070.57, 25750))}
     check("SK hynix's prices in won, at the rate that makes Samsung's a whole 1,000: on the Korean exchange's steps", all(abs(off) < 1e-4 for off in won.values()), won)
     first = DAY("2009-12-31")
-    check("Samsung's first value: what it held itself taken off each class", files("SAMSUNG")[first] == round(float(files("SAMSUNG_price")[first]) * (147299337 - 19027950) + float(files("SAMSUNG_preferred")[first]) * (22833427 - 2979693), -6), files("SAMSUNG")[first])
+    check("Samsung's value at 2009-12: what it held itself taken off each class", files("SAMSUNG")[first] == round(float(files("SAMSUNG_price")[first]) * (147299337 - 19027950) + float(files("SAMSUNG_preferred")[first]) * (22833427 - 2979693), -6), files("SAMSUNG")[first])
     printed = {("SAMSUNG", "2009-12-31"): 64586.0, ("SAMSUNG", "2017-12-31"): 299868.0, ("SKHY", "2008-12-31"): -10273.0, ("SKHY", "2014-12-31"): 5842.0, ("TENCENT", "2007-12-31"): 0.853, ("TENCENT", "2013-12-31"): 8.298}
     check("a year's earnings a share as the older yearly reports print them", all(float(files(f"{code}_earnings")[DAY(when)]) == figure for (code, when), figure in printed.items()))
     check("SK hynix's twelve months to a June before 2008: the year, plus this half, less the last one", float(files("SKHY_earnings")[DAY("2006-06-30")]) == 4128 + 1365 - 1239)
@@ -1257,8 +1262,68 @@ def check_older(results: pd.DataFrame, table_of: Callable[[str], pd.DataFrame]) 
     check("average shares far from those there were: refused, but at a quarter's end named in MOVES_SEEN, as with convertible bonds in 2010", apart[0] == "" and "0.882 times" in apart[1] and "1.09 times" in apart[2], apart)
     gone = {last: told(last) for last in ("2006-06-30", "2007-09-30", "2008-06-30")}
     check("a half-year left out before every quarter was reported: said of nothing; a quarter after: said", not gone["2006-06-30"] and "no twelve months to 2008-09-30" in gone["2007-09-30"] and "no twelve months to 2009-06-30" in gone["2008-06-30"], gone)
+    check_samsung_before_2010(results, table_of)
     due = {code: abroad.to_be_typed(code, files(f"{code}_price").index[0], DAY("2026-12-31")) for code in ("SAMSUNG", "SKHY", "TENCENT")}
     check("nothing of the older years is asked to be typed", not any(due.values()), due)
+
+
+def check_samsung_before_2010(results: pd.DataFrame, table_of: Callable[[str], pd.DataFrame]) -> None:
+    """Samsung from 1997-12 (57.5): against the closes it printed itself, at the Federal Reserve's rate of the day, and what its reports leave out."""
+    files = {name: read_series(companies.COMPANIES_BAKED_SOURCE, f"SAMSUNG{name}") for name in ("", "_price", "_preferred", "_earnings", "_revenue")}
+    common, preferred = files["_price"], files["_preferred"]
+    first = DAY("1997-12-31")
+    check("Samsung's first value: 98,070,040 common shares and 23,893,427 preferred less those it held, each at its own price", files[""][first] == round(float(common[first]) * (98070040 - 3457318) + float(preferred[first]) * (23893427 - 869693), -6), files[""][first])
+    rate = read_series("fred", "DEXKOUS").dropna()
+    closes = dict(zip(pd.date_range("2004-03-31", "2007-12-31", freq="QE"), (572000, 477000, 458000, 450500, 502000, 494000, 588000, 659000, 630000, 603000, 664000, 613000, 563000, 566000, 575000, 556000)))
+    off = {f"{day:%Y-%m}": float(common[day]) * float(rate.asof(day)) / close - 1 for day, close in closes.items()}
+    check("its sixteen closes of 2004 to 2007 as its yearly reports print them, at the official rate, within 0.2 %", all(abs(each) < 0.002 for each in off.values()), off)
+    ends = {day: float(preferred[DAY(day)]) * float(rate.asof(DAY(day))) / close - 1 for day, close in (("2001-12-31", 113500), ("2002-12-31", 150000), ("2003-12-31", 245500), ("2005-12-31", 491000))}
+    check("its preferred share's at four years' ends as its notes print them", all(abs(each) < 0.001 for each in ends.values()), ends)
+    ratio = (preferred / common).loc[:"2004-06-30"]
+    guessed = [day for before, day, after in zip(ratio.index, ratio.index[1:], ratio.index[2:]) if abs(ratio[day] - (ratio[before] + ratio[after]) / 2) < 1e-7]
+    check("the preferred share's eleven estimated prices, the March and September ones to 2003-09 but 2001-09's: midway between the ratios beside them, and no other", [f"{day:%Y-%m}" for day in guessed]
+          == [f"{year}-{month}" for year in range(1998, 2004) for month in ("03", "09") if (year, month) != (2001, "09")], guessed)
+    check("... and the comment of its file names each as estimated", all(f"{day:%Y-%m}" in companies.data_file(companies.COMPANIES_BAKED_SOURCE, "SAMSUNG_preferred").read_text(encoding="utf-8").partition("ESTIMATED")[2].partition("date,value")[0] for day in guessed))
+    counts = table_of(abroad.COUNTS)
+    held = {(f"{row.date:%Y-%m}", row[3]): int(row.shares) for row in counts.loc[counts["company"] == "SAMSUNG"].itertuples()}
+    check("its shares at 1999-03: those at the year's end and the 9,580,000 sold in February; with June's sale, those at June's end", held["1999-03", "common"] == held["1998-12", "common"] + 9580000 == held["1999-06", "common"] - 15400000)
+    check("... at 2000-09 June's: the 3,000,000 and 400,000 it bought back were bought in October", all(held["2000-09", share] == held["2000-06", share] for share in ("common", "preferred")) and held["2000-12", "preferred"] == held["2000-06", "preferred"] - 400000)
+    figures = {"1998-12-31": -3582.0, "1999-12-31": 18877.0, "2000-06-30": 18877.0 + 18147 - 8316, "2004-12-31": 66881.0, "2008-09-30": 48924.0 + 37482 - 33987}
+    check("its earnings a share as printed at the years' ends, and added up between them", all(float(files["_earnings"][DAY(day)]) == figure for day, figure in figures.items()), {day: float(files["_earnings"][DAY(day)]) for day in figures})
+    revenue = files["_revenue"]
+    check("its revenue a share by the year alone to 2008-12, then by the quarter: 118.38 trillion won over 147,963,702 plus the preferred shares there were", [day.month for day in revenue.loc[:"2008-12-31"].index] == [12] * 12
+          and abs(float(revenue[DAY("2008-12-31")]) / (118.38e12 / (127963702 + 19853734)) - 1) < 1e-5 and abs(float(revenue[DAY("2009-03-31")]) / ((118.38 + 28.670961 - 26.01) * 1e12) * 147.87e6 - 1) < 2e-3, revenue.loc[:"2009-03-31"])
+
+    def told(last: str, **changed: float) -> str:
+        """What is said of Samsung's result to ``last``, some of its figures changed."""
+        table = results.copy()
+        row = table.index[(table["company"] == "SAMSUNG") & (table["last"] == DAY(last))][0]
+        for column, value in changed.items():
+            table[column] = table[column].astype(float)
+            table.loc[row, column] = value
+        with mock.patch.object(abroad, "_table", side_effect=lambda name: table if name == abroad.RESULTS else table_of(name)):
+            return raised(lambda: abroad.results_abroad("SAMSUNG", companies.EARNINGS, first))
+
+    blank = float("nan")
+    check("an older part of a year with no revenue and no average shares: taken", told("2000-03-31") == "" and told("2005-03-31") == "")
+    check("... with earnings that aren't its income's, over the shares there were: refused", "one of the two mistyped" in told("2000-03-31", earnings=8106.0) and "one of the two mistyped" in told("2000-03-31", income=1995717.0), told("2000-03-31", earnings=8106.0))
+    check("... with neither earnings nor average shares, or a revenue of nothing: refused", "neither earnings nor average shares" in told("2000-03-31", earnings=blank) and "no revenue" in told("2005-03-31", revenue=0.0), told("2000-03-31", earnings=blank))
+    check("nothing else may be blank: a year's revenue, 2008's by the quarter, an average that its report prints", all(words in told(last, **{figure: blank}) for last, figure, words in (
+        ("2003-12-31", "revenue", "no revenue"), ("2008-03-31", "revenue", "no revenue"), ("2010-06-30", "revenue", "no revenue"), ("2005-03-31", "shares", "no average shares"), ("2009-06-30", "shares", "no average shares"))))
+
+    def blanked(code: str, last: str) -> str:
+        """What is said of ``code``'s rows with the revenue to ``last`` left blank."""
+        table = results.copy()
+        table.loc[(table["company"] == code) & (table["last"] == DAY(last)), "revenue"] = blank
+        with mock.patch.object(abroad, "_table", side_effect=lambda name: table if name == abroad.RESULTS else table_of(name)):
+            return raised(lambda: abroad.typed_rows(abroad.RESULTS, code))
+
+    check("... nor any of another company's", all("no revenue" in blanked(code, last) for code, last in (("SKHY", "2006-12-31"), ("TENCENT", "2007-12-31"))))
+    # A quarter's end named in MOVES_SEEN loses its guards, and a yearly revenue has none: what was compared with the reports, by a reader of its own, stands by its sum.
+    older = {name: [line for line in companies.data_file(companies.COMPANIES_BAKED_SOURCE, name).read_text(encoding="utf-8").splitlines()
+                    if line.startswith(("SAMSUNG,", "SKHY,", "TENCENT,")) and line.split(",")[1 if name == abroad.COUNTS else 2] < "2019-09"] for name in (abroad.COUNTS, abroad.RESULTS)}
+    sums = {name: (len(lines), hashlib.md5("\n".join(lines).encode()).hexdigest()[:12]) for name, lines in older.items()}
+    check("the rows before 2019-09 as they were compared with the companies' reports on 2026-12-31 (one corrected since: its new sum here)", sums == SUMS, sums)
 
 
 def check_typed() -> None:
@@ -1313,7 +1378,7 @@ def check_typed() -> None:
         code = old.partition(",")[0]
         failure, others = refused(abroad.RESULTS, old, new, code)
         check(f"a result with {name}: refused, the other companies' read", f"results.csv, {code}" in failure and words in failure and others, failure[:300])
-    with mock.patch.dict(sources.MOVES_SEEN, {"SAMSUNG": ("2026-03-31", "2026-06-30", "2026-09-30")}):
+    with mock.patch.dict(sources.MOVES_SEEN, {"SAMSUNG": (*sources.MOVES_SEEN["SAMSUNG"], "2026-03-31", "2026-06-30", "2026-09-30")}):
         true = [refused(abroad.RESULTS, samsung, samsung.replace(old, new), "SAMSUNG")[0] for old, new in ((",133873444,", ",280000000,"), (",7056,", ",6000,"))]
     check("... a true one, named in MOVES_SEEN: taken", true == ["", ""], true)
 
