@@ -1,11 +1,61 @@
 # Samsung's price of a preferred share, U.S. dollars, at each quarter's end, in the shares of that day: no later split is worked in (companies.SPLITS). The exchange's closing
 # price, from what American index funds of two families report to the U.S. Securities and Exchange Commission (form N-PORT) where they
 # agree, at the exchange rate they give (ratesplot.companies_abroad).
-# To 2019-06 from the older reports (forms N-Q, N-CSR and N-CSRS), read once: the index funds' price, or, where none held the share, the one most
+# To 2009-09 the common share's price times the ratio of the two in the same fund's report. ESTIMATED, the mean of the ratios at the half-years on both sides, since no report gives
+# them: the prices of 1998-03, 1998-09, 1999-03, 1999-09, 2000-03, 2000-09, 2001-03, 2002-03, 2002-09, 2003-03, 2003-09 and 2004-03 (some 5 % off, RMS, or 0.5 % of the company's value).
+# To 2019-06 from the older reports (forms N-Q, N-CSR, N-CSRS and N-30D), read once: the index funds' price, or, where none held the share, the one most
 # other funds give alike, which may be up to 3 % from the closing price.
 # Written by tools/bake_archives.py --only companies (ratesplot.bake), read by ratesplot.companies;
 # not edited by hand.
 date,value
+1997-12-31,6.8436547
+1998-03-31,18.205639
+1998-06-30,12.017485
+1998-09-30,12.027118
+1998-12-31,32.91771
+1999-03-31,38.688846
+1999-06-30,55.723543
+1999-09-30,95.040109
+1999-12-31,155.87847
+2000-03-31,168.03084
+2000-06-30,146.63348
+2000-09-30,79.69473
+2000-12-31,54.545457
+2001-03-31,66.93372
+2001-06-30,61.899269
+2001-09-30,45.154438
+2001-12-31,86.410357
+2002-03-31,121.54002
+2002-06-30,135.49461
+2002-09-30,118.29957
+2002-12-31,126.47021
+2003-03-31,108.44094
+2003-06-30,142.73755
+2003-09-30,174.61028
+2003-12-31,206.04272
+2004-03-31,294.26136
+2004-06-30,262.22414
+2004-09-30,261.83239
+2004-12-31,288.35008
+2005-03-31,328.40965
+2005-06-30,328.97543
+2005-09-30,435.90976
+2005-12-31,485.89383
+2006-03-31,512.04185
+2006-06-30,488.01054
+2006-09-30,525.23118
+2006-12-31,516.11574
+2007-03-31,470.34441
+2007-06-30,468.14288
+2007-09-30,465.47282
+2007-12-31,458.28776
+2008-03-31,449.64087
+2008-06-30,431.13376
+2008-09-30,307.55559
+2008-12-31,204.7268
+2009-03-31,228.64071
+2009-06-30,305.87267
+2009-09-30,418.34796
 2009-12-31,450.74479
 2010-03-31,475.4915
 2010-06-30,426.29755

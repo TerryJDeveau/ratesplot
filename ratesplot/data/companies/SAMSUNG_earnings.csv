@@ -1,8 +1,49 @@
 # Samsung's earnings a share, won, over the twelve months to the end of each quarter, in the shares of that day: no later split is worked in (companies.SPLITS).
 # Added up from the figures of its own reports as first given, typed by hand into results.csv (ratesplot.companies_abroad).
+# Before 2009 a part of a year is the parent company's, a year the group's; the two profits are within 4 % from 1999 on.
 # Written by tools/bake_archives.py --only companies (ratesplot.bake), read by ratesplot.companies;
 # not edited by hand.
 date,value
+1997-12-31,-6830.0
+1998-12-31,-3582.0
+1999-12-31,18877.0
+2000-06-30,28708.0
+2000-12-31,34327.0
+2001-03-31,32521.0
+2001-06-30,28547.0
+2001-09-30,21481.0
+2001-12-31,17858.0
+2002-03-31,21652.0
+2002-06-30,27831.0
+2002-09-30,35577.0
+2002-12-31,41610.0
+2003-03-31,37268.0
+2003-06-30,32916.0
+2003-09-30,33749.0
+2003-12-31,35950.0
+2004-03-31,48351.0
+2004-06-30,60772.0
+2004-09-30,66516.0
+2004-12-31,66881.0
+2005-03-31,57272.0
+2005-06-30,48748.0
+2005-09-30,44116.0
+2005-12-31,49128.0
+2006-03-31,51815.0
+2006-06-30,50915.0
+2006-09-30,53198.0
+2006-12-31,52120.0
+2007-03-31,49449.0
+2007-06-30,49183.0
+2007-09-30,49516.0
+2007-12-31,48924.0
+2008-03-31,54146.0
+2008-06-30,59003.0
+2008-09-30,52419.0
+2008-12-31,37340.0
+2009-03-31,26540.0
+2009-06-30,27411.0
+2009-09-30,44437.0
 2009-12-31,64586.0
 2010-03-31,87567.0
 2010-06-30,100089.0
