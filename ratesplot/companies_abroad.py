@@ -23,12 +23,12 @@ They file no yearly report with the U.S. Securities and Exchange Commission (SK 
   it holds itself; no program asks the companies' sites (Tencent's refused one, the Hong Kong exchange's terms forbid them, Samsung's
   and Saudi Aramco's allow a person's use). A quarter whose own number isn't typed yet takes the nearest one's (the quarter before's
   misses by 0.3 to 0.4 %, RMS, 1.6 at worst), and its value is **worked out again** once it is: a value here is never kept, only the prices.
-  Before 2009 Tencent's, and before 2008 SK hynix's, are typed for each half-year, as their reports gave them; Samsung's to 2000-06 too, and its
-  1999-03, the year's end's and those it sold since.
+  Before 2009 Tencent's, and before 2008 SK hynix's, are typed for each half-year, as their reports gave them; Samsung's to 2000-06 too, and two
+  put together: its 1999-03, the year's end's and those it sold since, and its 2000-09, June's, since what it bought back that autumn was bought in October.
 * **Samsung has two classes** listed: the common share, and a preferred one without votes, an eighth of all (a fifth in 1997), at 30 to 94 % of
   the common one's price. Each counts at its own price. To 2009-09 the preferred share's is the common one's times the ratio of the two in the
-  same fund's report, the Korea Fund's mostly, which held both at every half-year's end. **Estimated** are twelve March and September prices of it
-  to 2004-03, which no report gives: the mean of the ratios at the half-years on both sides, some 0.5 % off the company's value (RMS, on 21 known
+  same fund's report, the Korea Fund's mostly, which held both at every half-year's end to 2006. **Estimated** are eleven March and September prices of it
+  to 2003-09, which no report gives: the mean of the ratios at the half-years on both sides, some 0.5 % off the company's value (RMS, on 21 known
   quarters), and 1.0 % at twice the distance, on 14 of 1998 to 2004.
 * **Earnings and revenue** are typed too (``results.csv``), as each report first gave them, and put together over twelve months as the
   other companies' are (``companies_sources.a_share_over_twelve_months``). Saudi Aramco rounds its earnings a share to 0.01 riyal, up to
@@ -92,13 +92,19 @@ TYPED_OVERDUE_DAYS = 120
 # ... but for the number of a company that gives its own shares once a year.
 YEARLY_COUNTS = frozenset({"ARAMCO"})
 # From these quarters on each has its row in both tables. Before them some have none, and never will: SK hynix reported by the half-year, Tencent
-# its number of shares; Samsung its number of shares to 2000, and its results of 1999 but for June's and the year's; its shares of 2010-03 aren't in its report. A twelve
-# months that can't be put together for that is left out. Before them too a revenue or average shares that no report gives may be blank.
+# its number of shares; Samsung its number of shares to 2000-06, and its results of 1999 but for June's and the year's; its shares of 2010-03 aren't in its report. A twelve
+# months that can't be put together for that is left out.
 EVERY_QUARTER_SINCE = {"SAMSUNG": "2010-06-30", "SKHY": "2008-03-31", "TENCENT": "2009-03-31"}
+# What a company's older reports don't give, by the quarter's end: a row may leave it blank there, and nowhere else. Samsung's parts of a year before 2008 give the
+# parent company's sales, not the group's; its report of 2000-03 no average shares.
+NOT_GIVEN = {
+    ("SAMSUNG", "revenue"): tuple(f"{end:%Y-%m-%d}" for end in pd.date_range("1999-06-30", "2007-09-30", freq="QE") if end.month != 12),
+    ("SAMSUNG", "shares"): ("2000-03-31",),
+}
 # The first bytes of a report hold its fund's name and series.
 _HEAD_BYTES = 6000
 # A figure typed by hand is doubted: a number of shares this many times the one typed before it, splits apart (the largest true move is 1.05,
-# Tencent's in the half-year after its listing, but for SK hynix's three sales of shares, named in ``MOVES_SEEN``; Saudi Aramco's gifts of one share
+# Tencent's in the half-year after its listing, but for SK hynix's three sales of shares and Samsung's four, named in ``MOVES_SEEN``; Saudi Aramco's gifts of one share
 # for ten are 1.1); average diluted shares this many times those there were at their months' end, or fewer (1.035, SK hynix's convertible bonds in
 # 2021; those of 2010, and its sales of shares, are named too); earnings this many times the revenue (1.02, SK hynix's half-year to 2026-06, a gain
 # on its investments in it); a quarter's own revenue this many times that of the one before it, or fewer (0.56 to 1.64, Saudi Aramco's in 2020);
@@ -309,13 +315,13 @@ def typed_rows(name: str, code: str) -> pd.DataFrame:
                 if not 1 / LARGEST_TYPED_MOVE <= moved <= LARGEST_TYPED_MOVE and f"{day:%Y-%m-%d}" not in MOVES_SEEN.get(code, ()):
                     wrong.append(f"{day:%Y-%m-%d}: {moved:.3g} times the shares of {then:%Y-%m-%d}, a figure mistyped, a split not in companies.SPLITS, or a true move to be named in MOVES_SEEN (companies_sources)")
     else:
-        older = ends < pd.Timestamp(EVERY_QUARTER_SINCE.get(code, "1900-01-01"))  # whose reports may give no revenue of the group's, or no average shares: left blank
+        blank = {figure: own[figure].isna() & ends.isin(pd.to_datetime(NOT_GIVEN.get((code, figure), ()))) for figure in ("revenue", "shares")}
         moved, seen = _revenue_moves(own), ends.dt.strftime("%Y-%m-%d").isin(MOVES_SEEN.get(code, ()))
         apart = (own["earnings"] * own["shares"] / own["income"] - 1.0).abs()
         earned = _quarters_own(own, "income")
         lost = (earned < 0) & (earned.shift(1) > 0)
         wrong += [f"{end:%Y-%m-%d}: {why}" for why, some in (
-            ("no revenue", ~(own["revenue"] > 0) & ~(older & own["revenue"].isna())), ("no income", own["income"].isna()), ("no average shares", ~(own["shares"] > 0) & ~(older & own["shares"].isna())),
+            ("no revenue", ~(own["revenue"] > 0) & ~blank["revenue"]), ("no income", own["income"].isna()), ("no average shares", ~(own["shares"] > 0) & ~blank["shares"]),
             ("neither earnings nor average shares", own["earnings"].isna() & own["shares"].isna()),
             ("not of the year to date, from its 1 January", own["first"] != ends.dt.to_period("Y").dt.start_time),
             ("the income of another row", own.duplicated("income", keep=False) & own["income"].notna()),

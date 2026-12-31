@@ -2,7 +2,7 @@
 # price, from what American index funds of two families report to the U.S. Securities and Exchange Commission (form N-PORT) where they
 # agree, at the exchange rate they give (ratesplot.companies_abroad).
 # To 2009-09 the common share's price times the ratio of the two in the same fund's report. ESTIMATED, the mean of the ratios at the half-years on both sides, since no report gives
-# them: the prices of 1998-03, 1998-09, 1999-03, 1999-09, 2000-03, 2000-09, 2001-03, 2002-03, 2002-09, 2003-03, 2003-09 and 2004-03 (some 5 % off, RMS, or 0.5 % of the company's value).
+# them: the prices of 1998-03, 1998-09, 1999-03, 1999-09, 2000-03, 2000-09, 2001-03, 2002-03, 2002-09, 2003-03 and 2003-09 (some 5 % off, RMS, or 0.5 % of the company's value).
 # To 2019-06 from the older reports (forms N-Q, N-CSR, N-CSRS and N-30D), read once: the index funds' price, or, where none held the share, the one most
 # other funds give alike, which may be up to 3 % from the closing price.
 # Written by tools/bake_archives.py --only companies (ratesplot.bake), read by ratesplot.companies;
@@ -33,7 +33,7 @@ date,value
 2003-06-30,142.73755
 2003-09-30,174.61028
 2003-12-31,206.04272
-2004-03-31,294.26136
+2004-03-31,293.51475
 2004-06-30,262.22414
 2004-09-30,261.83239
 2004-12-31,288.35008

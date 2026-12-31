@@ -4411,12 +4411,12 @@ def _abroad_comment(code: str, measure: str) -> str:
         how = "Added up from" if measure == EARNINGS else "Worked out, revenue over the average diluted shares, from"
         return (f"{currency}, over the twelve months to the end of each quarter, in the shares of that day: no later split is worked in (companies.SPLITS).\n"
                 f"{how} the figures of its own reports as first given{', but 2007 as in those of 2008 and 2010 as in those of 2011' if code == 'SKHY' else ''}, typed by hand into results.csv (ratesplot.companies_abroad).\n"
-                + ("" if code != "SAMSUNG" else "Before 2008 at the years' ends alone: its parts of a year gave the parent company's sales, not the group's. 2008's by the accounting rules of 2009's figures.\n" if measure == REVENUE
+                + ("" if code != "SAMSUNG" else "To 2008-12 at the years' ends alone: its parts of a year before 2008 gave the parent company's sales, not the group's. 2008's by the accounting rules of 2009's figures.\n" if measure == REVENUE
                    else "Before 2009 a part of a year is the parent company's, a year the group's; the two profits are within 4 % from 1999 on.\n"))
     if measure:
         first = {"ARAMCO": " Its first figure is the price of its offering, on the day it was listed.", "SAMSUNG": " From 2019-09 to 2025-09 of one family's, the other holding none." if measure == PRICE else (
                      "\nTo 2009-09 the common share's price times the ratio of the two in the same fund's report. ESTIMATED, the mean of the ratios at the half-years on both sides, since no report gives\n"
-                     "them: the prices of 1998-03, 1998-09, 1999-03, 1999-09, 2000-03, 2000-09, 2001-03, 2002-03, 2002-09, 2003-03, 2003-09 and 2004-03 (some 5 % off, RMS, or 0.5 % of the company's value)."),
+                     "them: the prices of 1998-03, 1998-09, 1999-03, 1999-09, 2000-03, 2000-09, 2001-03, 2002-03, 2002-09, 2003-03 and 2003-09 (some 5 % off, RMS, or 0.5 % of the company's value)."),
                  "TENCENT": " Its first figure is the price of its offering, on the day it was listed."}.get(code, "")
         if code != "ARAMCO":
             first += ("\nTo 2019-06 from the older reports (forms N-Q, N-CSR, N-CSRS and N-30D), read once: the index funds' price, or, where none held the share, the one most\n"

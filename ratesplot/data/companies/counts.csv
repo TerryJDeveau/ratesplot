@@ -2,7 +2,8 @@
 # Kept by hand: each quarter's rows are typed from the company's own report, named beside them, once it is out (since 2026-12-30). A date without a
 # row takes the nearest one's number, so a quarter's value is worked out again when its own is typed. Saudi Aramco gives its own shares once a year.
 # The rows before 2019-09 were typed together on 2026-12-31: Tencent's before 2009 and SK hynix's before 2008 by the half-year, as their reports give them; Samsung's
-# before 2009-12 from the copies the Internet Archive kept of its statements, but for 1999-03: the number at 1998-12 and the 9,580,000 sold on 1999-02-12, added up.
+# before 2009-12 from the copies the Internet Archive kept of its statements, but for two:
+# 1999-03, the number at 1998-12 and the 9,580,000 sold on 1999-02-12, added up; 2000-09, June's, since the shares it bought back that autumn were bought in October.
 company,date,class,shares,source
 ARAMCO,2019-12-31,common,199882800000,https://www.aramco.com/-/media/publications/corporate-reports/reports-and-presentations/2019/q4---fy/saudi-aramco-fy-2019-full-financials-english.pdf
 ARAMCO,2020-12-31,common,199898000000,https://www.aramco.com/-/media/publications/corporate-reports/reports-and-presentations/2022/q4---fy/saudi-aramco-fy-2022-full-financials-english.pdf
@@ -25,6 +26,8 @@ SAMSUNG,1999-12-31,common,147765367,https://web.archive.org/web/2009/http://www.
 SAMSUNG,1999-12-31,preferred,23023734,https://web.archive.org/web/2009/http://www.samsung.com/us/aboutsamsung/ir/financialinformation/auditedfinancialstatements/downloads/parent/99_end_note.pdf
 SAMSUNG,2000-06-30,common,148747384,https://web.archive.org/web/2009/http://www.samsung.com/us/aboutsamsung/ir/financialinformation/auditedfinancialstatements/downloads/parent/2000_half_note.pdf
 SAMSUNG,2000-06-30,preferred,23023734,https://web.archive.org/web/2009/http://www.samsung.com/us/aboutsamsung/ir/financialinformation/auditedfinancialstatements/downloads/parent/2000_half_note.pdf
+SAMSUNG,2000-09-30,common,148747384,https://web.archive.org/web/2009/http://www.samsung.com/us/aboutsamsung/ir/financialinformation/annualreport/downloads/2000/eng_all.pdf
+SAMSUNG,2000-09-30,preferred,23023734,https://web.archive.org/web/2009/http://www.samsung.com/us/aboutsamsung/ir/financialinformation/annualreport/downloads/2000/eng_all.pdf
 SAMSUNG,2000-12-31,common,145991974,https://web.archive.org/web/2009/http://www.samsung.com/us/aboutsamsung/ir/financialinformation/auditedfinancialstatements/downloads/parent/2000_end_04_note.pdf
 SAMSUNG,2000-12-31,preferred,22623734,https://web.archive.org/web/2009/http://www.samsung.com/us/aboutsamsung/ir/financialinformation/auditedfinancialstatements/downloads/parent/2000_end_04_note.pdf
 SAMSUNG,2001-03-31,common,145991974,https://web.archive.org/web/2009/http://www.samsung.com/us/aboutsamsung/ir/financialinformation/auditedfinancialstatements/downloads/parent/2001_quart01_note.pdf

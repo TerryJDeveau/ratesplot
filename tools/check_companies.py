@@ -13,6 +13,7 @@ Usage (from the project root)::
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import io
 import json
 import socket
@@ -309,6 +310,8 @@ OUTSIDERS = {
     "BRK": ((0.52, 0.575), {"1994-03-31": 10435387500, "1995-03-31": 13936050000, "1996-03-31": 21750705600, "1997-03-31": 25503205420, "1998-03-31": 46812567000}),
 }
 # The first figure of each: the first quarter whose filings a computer can read, or the day it was listed.
+# The typed rows before 2019-09 of Samsung, SK hynix and Tencent: how many, and their sum, as compared with the reports.
+SUMS = {"counts": (270, "d1f44f65ea86"), "results": (203, "18f9c5aec0a0")}
 FIRSTS = {code: "1993-12-31" for code in COMPANY_CODES} | {
     "ASML": "1995-03-31", "AMZN": "1997-05-15", "TSM": "1997-12-31",  # listed in New York 1995-03-15, 1997-05-15 and 1997-10-08
     "NVDA": "1999-01-22", "GOOG": "2004-08-19", "AVGO": "2009-08-06", "TSLA": "2010-06-29", "META": "2012-05-18", "SPCX": "2026-06-12", "ANT": "2026-11-19",
@@ -1278,12 +1281,13 @@ def check_samsung_before_2010(results: pd.DataFrame, table_of: Callable[[str], p
     check("its preferred share's at four years' ends as its notes print them", all(abs(each) < 0.001 for each in ends.values()), ends)
     ratio = (preferred / common).loc[:"2004-06-30"]
     guessed = [day for before, day, after in zip(ratio.index, ratio.index[1:], ratio.index[2:]) if abs(ratio[day] - (ratio[before] + ratio[after]) / 2) < 1e-7]
-    check("the preferred share's twelve estimated prices, the March and September ones to 2004-03 but 2001-09's: midway between the ratios beside them, and no other", [f"{day:%Y-%m}" for day in guessed]
-          == [f"{year}-{month}" for year in range(1998, 2005) for month in ("03", "09") if (year, month) not in ((2001, "09"), (2004, "09"))], guessed)
+    check("the preferred share's eleven estimated prices, the March and September ones to 2003-09 but 2001-09's: midway between the ratios beside them, and no other", [f"{day:%Y-%m}" for day in guessed]
+          == [f"{year}-{month}" for year in range(1998, 2004) for month in ("03", "09") if (year, month) != (2001, "09")], guessed)
     check("... and the comment of its file names each as estimated", all(f"{day:%Y-%m}" in companies.data_file(companies.COMPANIES_BAKED_SOURCE, "SAMSUNG_preferred").read_text(encoding="utf-8").partition("ESTIMATED")[2].partition("date,value")[0] for day in guessed))
     counts = table_of(abroad.COUNTS)
     held = {(f"{row.date:%Y-%m}", row[3]): int(row.shares) for row in counts.loc[counts["company"] == "SAMSUNG"].itertuples()}
     check("its shares at 1999-03: those at the year's end and the 9,580,000 sold in February; with June's sale, those at June's end", held["1999-03", "common"] == held["1998-12", "common"] + 9580000 == held["1999-06", "common"] - 15400000)
+    check("... at 2000-09 June's: the 3,000,000 and 400,000 it bought back were bought in October", all(held["2000-09", share] == held["2000-06", share] for share in ("common", "preferred")) and held["2000-12", "preferred"] == held["2000-06", "preferred"] - 400000)
     figures = {"1998-12-31": -3582.0, "1999-12-31": 18877.0, "2000-06-30": 18877.0 + 18147 - 8316, "2004-12-31": 66881.0, "2008-09-30": 48924.0 + 37482 - 33987}
     check("its earnings a share as printed at the years' ends, and added up between them", all(float(files["_earnings"][DAY(day)]) == figure for day, figure in figures.items()), {day: float(files["_earnings"][DAY(day)]) for day in figures})
     revenue = files["_revenue"]
@@ -1301,10 +1305,25 @@ def check_samsung_before_2010(results: pd.DataFrame, table_of: Callable[[str], p
             return raised(lambda: abroad.results_abroad("SAMSUNG", companies.EARNINGS, first))
 
     blank = float("nan")
-    check("an older part of a year with no revenue and no average shares: taken", told("2005-03-31") == "" and told("2004-03-31", shares=blank) == "")
-    check("... with earnings that aren't its income's, over the shares there were: refused", "one of the two mistyped" in told("2005-03-31", earnings=8544.0) and "one of the two mistyped" in told("2005-03-31", income=1998412.0), told("2005-03-31", earnings=8544.0))
-    check("... with neither earnings nor average shares, or a revenue of nothing: refused", "neither earnings nor average shares" in told("2005-03-31", earnings=blank) and "no revenue" in told("2005-03-31", revenue=0.0), told("2005-03-31", earnings=blank))
-    check("since every quarter is typed, none may be blank", "no revenue" in told("2010-06-30", revenue=blank) and "no average shares" in told("2010-06-30", shares=blank))
+    check("an older part of a year with no revenue and no average shares: taken", told("2000-03-31") == "" and told("2005-03-31") == "")
+    check("... with earnings that aren't its income's, over the shares there were: refused", "one of the two mistyped" in told("2000-03-31", earnings=8106.0) and "one of the two mistyped" in told("2000-03-31", income=1995717.0), told("2000-03-31", earnings=8106.0))
+    check("... with neither earnings nor average shares, or a revenue of nothing: refused", "neither earnings nor average shares" in told("2000-03-31", earnings=blank) and "no revenue" in told("2005-03-31", revenue=0.0), told("2000-03-31", earnings=blank))
+    check("nothing else may be blank: a year's revenue, 2008's by the quarter, an average that its report prints", all(words in told(last, **{figure: blank}) for last, figure, words in (
+        ("2003-12-31", "revenue", "no revenue"), ("2008-03-31", "revenue", "no revenue"), ("2010-06-30", "revenue", "no revenue"), ("2005-03-31", "shares", "no average shares"), ("2009-06-30", "shares", "no average shares"))))
+
+    def blanked(code: str, last: str) -> str:
+        """What is said of ``code``'s rows with the revenue to ``last`` left blank."""
+        table = results.copy()
+        table.loc[(table["company"] == code) & (table["last"] == DAY(last)), "revenue"] = blank
+        with mock.patch.object(abroad, "_table", side_effect=lambda name: table if name == abroad.RESULTS else table_of(name)):
+            return raised(lambda: abroad.typed_rows(abroad.RESULTS, code))
+
+    check("... nor any of another company's", all("no revenue" in blanked(code, last) for code, last in (("SKHY", "2006-12-31"), ("TENCENT", "2007-12-31"))))
+    # A quarter's end named in MOVES_SEEN loses its guards, and a yearly revenue has none: what was compared with the reports, by a reader of its own, stands by its sum.
+    older = {name: [line for line in companies.data_file(companies.COMPANIES_BAKED_SOURCE, name).read_text(encoding="utf-8").splitlines()
+                    if line.startswith(("SAMSUNG,", "SKHY,", "TENCENT,")) and line.split(",")[1 if name == abroad.COUNTS else 2] < "2019-09"] for name in (abroad.COUNTS, abroad.RESULTS)}
+    sums = {name: (len(lines), hashlib.md5("\n".join(lines).encode()).hexdigest()[:12]) for name, lines in older.items()}
+    check("the rows before 2019-09 as they were compared with the companies' reports on 2026-12-31 (one corrected since: its new sum here)", sums == SUMS, sums)
 
 
 def check_typed() -> None:
