@@ -1,9 +1,10 @@
 # What the companies not listed in New York report of their results, from the first day to the last of each span, as first given (ratesplot.companies_abroad): from its own
-# report, or, for some of 2018, 2019, 2021 and 2023, from the next year's, which repeats it; Saudi Aramco's revenue of the parts of 2019 as its reports
-# of 2020 give it, 0.9 % more than at first.
+# report, or, for some, from the next year's, which repeats it, as the source of each row says; Saudi Aramco's revenue of the parts of 2019 as its reports
+# of 2020 give it, 0.9 % more than at first. Before 2018-09 (typed together on 2026-12-31): Samsung's 2009 as its reports of 2010 give it. SK hynix's by the half-year
+# to 2006, its parts of a year before 2010 the parent company's, its years the group's; its 2007 as the reports of 2008 give it anew, its 2010 as those of 2011, by new accounting rules.
 # Kept by hand: a row is typed from each report, named beside it, once it is out (since 2026-12-30). Samsung and SK hynix in won, Tencent in yuan, Saudi
 # Aramco in U.S. dollars as it gives them itself (3.75 riyals). earnings: a share, diluted; where empty, income over shares. income and revenue: millions;
-# income is the shareholders' profit as the report gives it, which earnings times shares must come near (within 2 % so far: some diluted earnings are of a profit adjusted for the dilution).
+# income is the shareholders' profit as the report gives it, which earnings times shares must come near (within 3 % so far: some diluted earnings are of a profit adjusted for the dilution).
 # shares: the average diluted ones, millions (Samsung's: common and preferred together; Saudi Aramco's: its yearly average, as counted on the day "counted").
 company,first,last,counted,earnings,income,revenue,shares,source
 ARAMCO,2019-01-01,2019-03-31,,,22194,79369,199993,https://www.aramco.com/-/media/publications/corporate-reports/reports-and-presentations/2020/q1/saudi-aramco-q1-2020-interim-report-en.pdf
@@ -37,6 +38,44 @@ ARAMCO,2025-01-01,2025-12-31,,,92811,445654,241882,https://www.aramco.com/-/medi
 ARAMCO,2026-01-01,2026-03-31,,,32035,124596,241882,https://www.aramco.com/-/media/publications/corporate-reports/reports-and-presentations/2026/q1/saudi-aramco-q1-2026-interim-report-english.pdf
 ARAMCO,2026-01-01,2026-06-30,,,64437,263742,241882,https://www.aramco.com/-/media/publications/corporate-reports/reports-and-presentations/2026/h1/saudi-aramco-h1-2026-interim-report-english.pdf
 ARAMCO,2026-01-01,2026-09-30,,,101074,404234,241882,https://www.aramco.com/-/media/publications/corporate-reports/reports-and-presentations/2026/q3/saudi-aramco-q3-2026-interim-report-english.pdf
+SAMSUNG,2009-01-01,2009-03-31,,3982,589985,28670961,147.95837,https://images.samsung.com/is/content/samsung/assets/global/ir/docs/2010_con_quarter01_soi.pdf
+SAMSUNG,2009-01-01,2009-06-30,,19335,2865402,61181438,148.016945,https://images.samsung.com/is/content/samsung/assets/global/ir/docs/2010_con_quarter02_soi.pdf
+SAMSUNG,2009-01-01,2009-09-30,,44579,6587134,97075246,147.785364,https://images.samsung.com/is/content/samsung/assets/global/ir/docs/2010_con_quarter03_soi.pdf
+SAMSUNG,2009-01-01,2009-12-31,,64586,9571598,136323670,148.174856,https://images.samsung.com/is/content/samsung/assets/global/ir/docs/2010_con_quarter04_soi.pdf
+SAMSUNG,2010-01-01,2010-03-31,,26963,4016443,34638070,148.853274,https://images.samsung.com/is/content/samsung/assets/global/ir/docs/2010_con_quarter01_soi.pdf
+SAMSUNG,2010-01-01,2010-06-30,,54838,8189135,72529988,149.336366,https://images.samsung.com/is/content/samsung/assets/global/ir/docs/2010_con_quarter02_soi.pdf
+SAMSUNG,2010-01-01,2010-09-30,,83577,12499510,112759249,149.533821,https://images.samsung.com/is/content/samsung/assets/global/ir/docs/2010_con_quarter03_soi.pdf
+SAMSUNG,2010-01-01,2010-12-31,,105672,15799035,154630328,149.525054,https://images.samsung.com/is/content/samsung/assets/global/ir/docs/2010_con_quarter04_soi.pdf
+SAMSUNG,2011-01-01,2011-03-31,,17793,2714645,36985017,150.167,https://images.samsung.com/is/content/samsung/assets/global/ir/docs/2011_con_quarter01_soi.pdf
+SAMSUNG,2011-01-01,2011-06-30,,41020,6171601,76423871,150.207,https://images.samsung.com/is/content/samsung/assets/global/ir/docs/2012_con_quarter02_soi.pdf
+SAMSUNG,2011-01-01,2011-09-30,,63061,9471758,117697836,150.2,https://images.samsung.com/is/content/samsung/assets/global/ir/docs/2012_con_quarter03_soi.pdf
+SAMSUNG,2011-01-01,2011-12-31,,88990,13359192,165001771,150.145,https://images.samsung.com/is/content/samsung/assets/global/ir/docs/2011_con_quarter04_soi.pdf
+SAMSUNG,2012-01-01,2012-03-31,,32315,4860894,45270517,150.418,https://images.samsung.com/is/content/samsung/assets/global/ir/docs/2013_con_quarter01_soi.pdf
+SAMSUNG,2012-01-01,2012-06-30,,65823,9909936,92867496,150.572,https://images.samsung.com/is/content/samsung/assets/global/ir/docs/2012_con_quarter02_soi.pdf
+SAMSUNG,2012-01-01,2012-09-30,,108463,16334808,145044766,150.615,https://images.samsung.com/is/content/samsung/assets/global/ir/docs/2012_con_quarter03_soi.pdf
+SAMSUNG,2012-01-01,2012-12-31,,153950,23185375,201103613,150.62,https://images.samsung.com/is/content/samsung/assets/global/ir/docs/2013_con_quarter04_soi.pdf
+SAMSUNG,2013-01-01,2013-03-31,,46274,6976918,52868095,150.772,https://images.samsung.com/is/content/samsung/assets/global/ir/docs/2013_con_quarter01_soi.pdf
+SAMSUNG,2013-01-01,2013-06-30,,96506,14551934,110332543,150.784,https://images.samsung.com/is/content/samsung/assets/global/ir/docs/2013_con_quarter02_soi.pdf
+SAMSUNG,2013-01-01,2013-09-30,,149891,22601471,169416042,150.783,https://images.samsung.com/is/content/samsung/assets/global/ir/docs/2013_con_quarter03_soi.pdf
+SAMSUNG,2013-01-01,2013-12-31,,197800,29821215,228692667,150.765,https://images.samsung.com/is/content/samsung/assets/global/ir/docs/2013_con_quarter04_soi.pdf
+SAMSUNG,2014-01-01,2014-03-31,,49635,7484680,53675326,150.793,https://images.samsung.com/is/content/samsung/assets/global/ir/docs/2014_con_quarter01_soi.pdf
+SAMSUNG,2014-01-01,2014-06-30,,90584,13661186,106028555,150.81,https://images.samsung.com/is/content/samsung/assets/global/ir/docs/2014_con_quarter02_soi.pdf
+SAMSUNG,2014-01-01,2014-09-30,,118000,17796608,153475865,150.813,https://images.samsung.com/is/content/samsung/assets/global/ir/docs/2015_con_quarter03_soi.pdf
+SAMSUNG,2014-01-01,2014-12-31,,153096,23082499,206205987,150.782,https://images.samsung.com/is/content/samsung/assets/global/ir/docs/2014_con_quarter04_soi.pdf
+SAMSUNG,2015-01-01,2015-03-31,,30311,4519323,47117918,149.09,https://images.samsung.com/is/content/samsung/assets/global/ir/docs/2016_con_quarter01_soi.pdf
+SAMSUNG,2015-01-01,2015-06-30,,68089,10146057,95655457,149.004,https://images.samsung.com/is/content/samsung/assets/global/ir/docs/2016_con_quarter02_soi.pdf
+SAMSUNG,2015-01-01,2015-09-30,,103718,15452161,147338029,148.976,https://images.samsung.com/is/content/samsung/assets/global/ir/docs/2015_con_quarter03_soi.pdf
+SAMSUNG,2015-01-01,2015-12-31,,126303,18694628,200653482,148.711,https://images.samsung.com/is/content/samsung/assets/global/ir/docs/2015_con_quarter04_soi.pdf
+SAMSUNG,2016-01-01,2016-03-31,,36356,5263506,49782252,144.906,https://images.samsung.com/is/content/samsung/assets/global/ir/docs/2016_con_quarter01_soi.pdf
+SAMSUNG,2016-01-01,2016-06-30,,77266,11089684,100719372,143.709,https://images.samsung.com/is/content/samsung/assets/global/ir/docs/2016_con_quarter02_soi.pdf
+SAMSUNG,2016-01-01,2016-09-30,,108728,15498474,148535005,142.768,https://images.samsung.com/is/content/samsung/assets/global/ir/docs/2016_con_quarter03_soi.pdf
+SAMSUNG,2016-01-01,2016-12-31,,157967,22415655,201866745,142.067,https://images.samsung.com/is/content/samsung/assets/global/ir/docs/2016_con_quarter04_soi.pdf
+SAMSUNG,2017-01-01,2017-03-31,,53656,7488532,50547526,139.624,https://images.samsung.com/is/content/samsung/assets/global/ir/docs/2017_con_quarter01_soi.pdf
+SAMSUNG,2017-01-01,2017-06-30,,131615,18288474,111548063,139.048,https://images.samsung.com/is/content/samsung/assets/global/ir/docs/2017_con_quarter02_soi.pdf
+SAMSUNG,2017-01-01,2017-09-30,,211936,29328245,173596964,138.503,https://images.samsung.com/is/content/samsung/assets/global/ir/docs/2017_con_quarter03_soi.pdf
+SAMSUNG,2017-01-01,2017-12-31,,299868,41344569,239575376,138.025,https://images.samsung.com/is/content/samsung/assets/global/ir/docs/2017_con_quarter04_soi.pdf
+SAMSUNG,2018-01-01,2018-03-31,,85435,11611833,60563714,135.92,https://images.samsung.com/is/content/samsung/assets/global/ir/docs/2018_con_quarter01_soi.pdf
+SAMSUNG,2018-01-01,2018-06-30,,3325,22593380,119046372,6794.324,https://images.samsung.com/is/content/samsung/assets/global/ir/docs/2018_con_quarter02_soi.pdf
 SAMSUNG,2018-01-01,2018-09-30,,5234,35560808,184506365,6793.766,https://images.samsung.com/is/content/samsung/assets/global/ir/docs/2019_con_quarter03_soi.pdf
 SAMSUNG,2018-01-01,2018-12-31,,6461,43890877,243771415,6793.49,https://images.samsung.com/is/content/samsung/assets/global/ir/docs/2019_con_quarter04_soi.pdf
 SAMSUNG,2019-01-01,2019-03-31,,752,5107490,52385546,6792.67,https://images.samsung.com/is/content/samsung/assets/global/ir/docs/2019_con_quarter01_soi.pdf
@@ -70,6 +109,58 @@ SAMSUNG,2025-01-01,2025-12-31,,6603,44260956,333605938,6702.754,https://images.s
 SAMSUNG,2026-01-01,2026-03-31,,7056,47101190,133873444,6674.972,https://images.samsung.com/is/content/samsung/assets/global/ir/docs/2026_con_quarter01_soi.pdf
 SAMSUNG,2026-01-01,2026-06-30,,17768,118370658,305372914,6661.627,https://images.samsung.com/is/content/samsung/assets/global/ir/docs/2026_con_quarter02_soi.pdf
 SAMSUNG,2026-01-01,2026-09-30,,29012,193578792,500626123,6668.767,https://images.samsung.com/is/content/samsung/assets/global/ir/docs/2026_con_quarter03_soi.pdf
+SKHY,2004-01-01,2004-06-30,,2186,976314,2980159,447.048026,https://www.skhynix.com/ir/UI-FR-IR12_T4 (2004q2)
+SKHY,2004-01-01,2004-12-31,,3856,1720357,6703685,446.949018,https://www.skhynix.com/ir/UI-FR-IR12_T4 (2004q4)
+SKHY,2005-01-01,2005-06-30,,1239,554863,2518821,448.467512,https://www.skhynix.com/ir/UI-FR-IR12_T4 (2005q2)
+SKHY,2005-01-01,2005-12-31,,4128,1848276,5957863,447.936322,https://www.skhynix.com/ir/UI-FR-IR12_T4 (2005q4)
+SKHY,2006-01-01,2006-06-30,,1365,613838,3088643,449.637259,https://www.skhynix.com/ir/UI-FR-IR12_T4 (2006q2)
+SKHY,2006-01-01,2006-12-31,,4509,2055232,7731932,456.922132,https://www.skhynix.com/ir/UI-FR-IR12_T4 (2007q4)
+SKHY,2007-01-01,2007-03-31,,924,428572,2418521,468.717818,https://www.skhynix.com/ir/UI-FR-IR12_T4 (2008q1)
+SKHY,2007-01-01,2007-06-30,,1389,642050,4360134,468.933712,https://www.skhynix.com/ir/UI-FR-IR12_T4 (2008q2)
+SKHY,2007-01-01,2007-09-30,,1769,815051,6699907,468.728634,https://www.skhynix.com/ir/UI-FR-IR12_T4 (2008q3)
+SKHY,2007-01-01,2007-12-31,,754,346295,8643565,459.28576,https://www.skhynix.com/ir/UI-FR-IR12_T4 (2007q4)
+SKHY,2008-01-01,2008-03-31,,-1469,-674785,1572657,459.25992,https://www.skhynix.com/ir/UI-FR-IR12_T4 (2008q1)
+SKHY,2008-01-01,2008-06-30,,-3010,-1382598,3419898,459.268116,https://www.skhynix.com/ir/UI-FR-IR12_T4 (2008q2)
+SKHY,2008-01-01,2008-09-30,,-6603,-3033056,5290787,459.362644,https://www.skhynix.com/ir/UI-FR-IR12_T4 (2008q3)
+SKHY,2008-01-01,2008-12-31,,-10273,-4719633,6817985,459.423009,https://www.skhynix.com/ir/UI-FR-IR12_T4 (2008q4)
+SKHY,2009-01-01,2009-03-31,,-2344,-1194512,1197769,509.611311,https://www.skhynix.com/ir/UI-FR-IR12_T4 (2009q1)
+SKHY,2009-01-01,2009-06-30,,-2344,-1245234,2801337,531.273881,https://www.skhynix.com/ir/UI-FR-IR12_T4 (2009q2)
+SKHY,2009-01-01,2009-09-30,,-1814,-999834,4854392,551.203364,https://www.skhynix.com/ir/UI-FR-IR12_T4 (2009q3)
+SKHY,2009-01-01,2009-12-31,,-620,-347785,7906350,560.89146,https://www.skhynix.com/ir/UI-FR-IR12_T4 (2009q4)
+SKHY,2010-01-01,2010-03-31,,1305,819633,2823913,625.959521,https://www.skhynix.com/ir/UI-FR-IR12_T4 (2011q1)
+SKHY,2010-01-01,2010-06-30,,2500,1547697,6103829,627.506582,https://www.skhynix.com/ir/UI-FR-IR12_T4 (2011q2)
+SKHY,2010-01-01,2010-09-30,,4114,2601945,9355422,628.389638,https://www.skhynix.com/ir/UI-FR-IR12_T4 (2011q3)
+SKHY,2010-01-01,2010-12-31,,4171,2620962,12106090,628.387645,https://www.skhynix.com/ir/UI-FR-IR12_T4 (2011q4)
+SKHY,2011-01-01,2011-03-31,,462,273264,2793185,591.690582,https://www.skhynix.com/ir/UI-FR-IR12_T4 (2011q1)
+SKHY,2011-01-01,2011-06-30,,1246,744352,5551547,612.056014,https://www.skhynix.com/ir/UI-FR-IR12_T4 (2011q2)
+SKHY,2011-01-01,2011-09-30,,309,183252,7842652,592.221552,https://www.skhynix.com/ir/UI-FR-IR12_T4 (2011q3)
+SKHY,2011-01-01,2011-12-31,,-96,-56641,10395811,592.171582,https://www.skhynix.com/ir/UI-FR-IR12_T4 (2011q4)
+SKHY,2012-01-01,2012-03-31,,-420,-271119,2388389,644.779348,https://www.skhynix.com/ir/UI-FR-IR12_T4 (2012q1)
+SKHY,2012-01-01,2012-06-30,,-484,-324278,5020341,669.43565,https://www.skhynix.com/ir/UI-FR-IR12_T4 (2012q2)
+SKHY,2012-01-01,2012-09-30,,-476,-322392,7443823,677.724663,https://www.skhynix.com/ir/UI-FR-IR12_T4 (2012q3)
+SKHY,2012-01-01,2012-12-31,,-233,-158886,10162210,682.727787,https://www.skhynix.com/ir/UI-FR-IR12_T4 (2012q4)
+SKHY,2013-01-01,2013-03-31,,257,178595,2781147,694.165294,https://www.skhynix.com/ir/UI-FR-IR12_T4 (2013q1)
+SKHY,2013-01-01,2013-06-30,,1606,1125401,6713794,713.03857,https://www.skhynix.com/ir/UI-FR-IR12_T4 (2013q2)
+SKHY,2013-01-01,2013-09-30,,2934,2083680,10797415,710.200891,https://www.skhynix.com/ir/UI-FR-IR12_T4 (2013q3)
+SKHY,2013-01-01,2013-12-31,,4045,2872470,14165102,710.200891,https://www.skhynix.com/ir/UI-FR-IR12_T4 (2013q4)
+SKHY,2014-01-01,2014-03-31,,1104,802538,3742690,726.638891,https://www.skhynix.com/ir/UI-FR-IR12_T4 (2014q1)
+SKHY,2014-01-01,2014-06-30,,2063,1475739,7665565,715.28852,https://www.skhynix.com/ir/UI-FR-IR12_T4 (2014q2)
+SKHY,2014-01-01,2014-09-30,,3596,2571059,11977634,714.901735,https://www.skhynix.com/ir/UI-FR-IR12_T4 (2014q3)
+SKHY,2014-01-01,2014-12-31,,5842,4195456,17125566,718.197377,https://www.skhynix.com/ir/UI-FR-IR12_T4 (2014q4)
+SKHY,2015-01-01,2015-03-31,,1780,1295730,4818341,728.001795,https://www.skhynix.com/ir/UI-FR-IR12_T4 (2016q1)
+SKHY,2015-01-01,2015-06-30,,3302,2403799,9456920,728.001795,https://www.skhynix.com/ir/UI-FR-IR12_T4 (2015q2)
+SKHY,2015-01-01,2015-09-30,,4762,3452106,14381954,724.908931,https://www.skhynix.com/ir/UI-FR-IR12_T4 (2015q3)
+SKHY,2015-01-01,2015-12-31,,6002,4322356,18797998,720.143294,https://www.skhynix.com/ir/UI-FR-IR12_T4 (2015q4)
+SKHY,2016-01-01,2016-03-31,,629,444194,3655717,706.001795,https://www.skhynix.com/ir/UI-FR-IR12_T4 (2016q1)
+SKHY,2016-01-01,2016-06-30,,1034,730335,7596644,706.001795,https://www.skhynix.com/ir/UI-FR-IR12_T4 (2016q2)
+SKHY,2016-01-01,2016-09-30,,1880,1327109,11840289,706.001795,https://www.skhynix.com/ir/UI-FR-IR12_T4 (2017q3)
+SKHY,2016-01-01,2016-12-31,,4184,2953774,17197975,706.001795,https://www.skhynix.com/ir/UI-FR-IR12_T4 (2017q4)
+SKHY,2017-01-01,2017-03-31,,2688,1897969,6289518,706.001795,https://www.skhynix.com/ir/UI-FR-IR12_T4 (2017q1)
+SKHY,2017-01-01,2017-06-30,,6185,4366515,12981796,706.001795,https://www.skhynix.com/ir/UI-FR-IR12_T4 (2018q2)
+SKHY,2017-01-01,2017-09-30,,10511,7420763,21081881,706.010823,https://www.skhynix.com/ir/UI-FR-IR12_T4 (2017q3)
+SKHY,2017-01-01,2017-12-31,,15072,10641512,30109434,706.038232,https://www.skhynix.com/ir/UI-FR-IR12_T4 (2017q4)
+SKHY,2018-01-01,2018-03-31,,4419,3120254,8719691,706.075772,https://www.skhynix.com/ir/UI-FR-IR12_T4 (2018q1)
+SKHY,2018-01-01,2018-06-30,,10551,7450200,19090197,706.09175,https://www.skhynix.com/ir/UI-FR-IR12_T4 (2018q2)
 SKHY,2018-01-01,2018-09-30,,17270,12143821,30506985,703.181187,https://www.skhynix.com/ir/UI-FR-IR12_T4 (2019q3)
 SKHY,2018-01-01,2018-12-31,,22252,15540111,40445066,698.364251,https://www.skhynix.com/ir/UI-FR-IR12_T4 (2019q4)
 SKHY,2019-01-01,2019-03-31,,1612,1102753,6772655,684.066765,https://www.skhynix.com/ir/UI-FR-IR12_T4 (2020q1)
@@ -103,6 +194,67 @@ SKHY,2025-01-01,2025-12-31,,60378,42919287,97146675,711.266733,https://www.skhyn
 SKHY,2026-01-01,2026-03-31,,56670,40330176,52576287,711.592641,https://www.skhynix.com/ir/UI-FR-IR12_T4 (2026q1)
 SKHY,2026-01-01,2026-06-30,,188193,134150412,131895033,711.615569,https://www.skhynix.com/ir/UI-FR-IR12_T4 (2026q2)
 SKHY,2026-01-01,2026-09-30,,242279,173684804,236510516,715.236972,https://www.sec.gov/Archives/edgar/data/2120882/000119312526461909/d166755d6k.htm
+TENCENT,2003-01-01,2003-06-30,,0.103,139.565,297.152,1359.808,https://static.www.tencent.com/storage/uploads/2019/11/09/cc4725841932de0dc2eb87a8102612f0.pdf
+TENCENT,2003-01-01,2003-09-30,,0.17,227.705,503.209,1341.609,https://static.www.tencent.com/storage/uploads/2019/11/09/cb9a0db7f3ef2affbce4b68217638a03.pdf
+TENCENT,2003-01-01,2003-12-31,,0.244,322.196,734.957,1321.151,https://static.www.tencent.com/storage/uploads/2019/11/09/c459fb4aa0170518390f341b40624cf3.pdf
+TENCENT,2004-01-01,2004-03-31,,0.084,106.46,257.553,1260.481,https://static.www.tencent.com/storage/uploads/2019/11/09/83bf1e3d08d5134f62663d30fab8db65.pdf
+TENCENT,2004-01-01,2004-06-30,,0.17,220.593,528.066,1300.263,https://static.www.tencent.com/storage/uploads/2019/11/09/3c6357f3cd197d6c32d273903c39b5d2.pdf
+TENCENT,2004-01-01,2004-09-30,,0.224,328.568,829.052,1468.037,https://static.www.tencent.com/storage/uploads/2019/11/09/cb9a0db7f3ef2affbce4b68217638a03.pdf
+TENCENT,2004-01-01,2004-12-31,,0.287,446.702,1143.533,1554.028,https://static.www.tencent.com/storage/uploads/2019/11/09/c459fb4aa0170518390f341b40624cf3.pdf
+TENCENT,2005-01-01,2005-03-31,,0.054,96.954,300.471,1812.002,https://static.www.tencent.com/storage/uploads/2019/11/09/83bf1e3d08d5134f62663d30fab8db65.pdf
+TENCENT,2005-01-01,2005-06-30,,0.156,283.927,634.136,1814.435,https://static.www.tencent.com/storage/uploads/2019/11/09/d3e044f6ab19fa46cbf12e32aeee3320.pdf
+TENCENT,2005-01-01,2005-09-30,,0.199,361.682,996.965,1816.604,https://static.www.tencent.com/storage/uploads/2019/11/09/1c325f8dc7f3f4453ec913f64aaf20b3.pdf
+TENCENT,2005-01-01,2005-12-31,,0.267,485.362,1426.395,1818.977,https://static.www.tencent.com/storage/uploads/2019/11/09/166574eb49ea378367c184e30a157ac3.pdf
+TENCENT,2006-01-01,2006-03-31,,0.137,249.7,645.305,1822.61,https://static.www.tencent.com/storage/uploads/2019/11/09/c285f82d59ce547a9f3ed9251a520e66.pdf
+TENCENT,2006-01-01,2006-06-30,,0.282,517.589,1350.286,1834.829,https://static.www.tencent.com/storage/uploads/2019/11/09/49d9c1949e881e30daec9f4f82b7434d.pdf
+TENCENT,2006-01-01,2006-09-30,,0.436,800.177,2087.216,1834.743,https://static.www.tencent.com/storage/uploads/2019/11/09/651e0b542aff7d8d70eb038a58ff2354.pdf
+TENCENT,2006-01-01,2006-12-31,,0.585,1063.8,2800.441,1818.535,https://static.www.tencent.com/storage/uploads/2019/11/09/024a84e930680f6455dd590b0de49c27.pdf
+TENCENT,2007-01-01,2007-03-31,,0.158,290.169,773.061,1831.066,https://static.www.tencent.com/storage/uploads/2019/11/09/9a3b72bf98cb79d310d6c2f2f1ab949e.pdf
+TENCENT,2007-01-01,2007-06-30,,0.341,624.655,1641.077,1831.828,https://static.www.tencent.com/storage/uploads/2019/11/09/5e189c5ebe5a17e46ea96db1f654a7dc.pdf
+TENCENT,2007-01-01,2007-09-30,,0.573,1051.056,2698.703,1833.219,https://static.www.tencent.com/storage/uploads/2019/11/09/0d2e6b17b2abe2d35a2120b8ca9371ed.pdf
+TENCENT,2007-01-01,2007-12-31,,0.853,1566.02,3820.923,1836.964,https://static.www.tencent.com/storage/uploads/2019/11/09/f8db325a3ae4775d78abded6f4fe8c74.pdf
+TENCENT,2008-01-01,2008-03-31,,0.29,534.378,1432.911,1843.499,https://static.www.tencent.com/storage/uploads/2019/11/09/038e04876ca9124bd4e48d129d468867.pdf
+TENCENT,2008-01-01,2008-06-30,,0.639,1178.357,3032.689,1845.434,https://static.www.tencent.com/storage/uploads/2019/11/09/cbe2733b822835ba874c4312609e17c6.pdf
+TENCENT,2008-01-01,2008-09-30,,1.04,1915.48,5057.163,1841.217,https://static.www.tencent.com/storage/uploads/2019/11/09/e071bbd8cd95bde5704299010c4151b0.pdf
+TENCENT,2008-01-01,2008-12-31,,1.514,2784.577,7154.544,1838.797,https://static.www.tencent.com/storage/uploads/2019/11/09/0a3259e9eccf5f84f4aed73569a07321.pdf
+TENCENT,2009-01-01,2009-03-31,,0.566,1035.44,2504.365,1830.218,https://static.www.tencent.com/storage/uploads/2019/11/09/26a8204e813427c9f58c6cb5e18bf0af.pdf
+TENCENT,2009-01-01,2009-06-30,,1.213,2227.85,5382.788,1837.074,https://static.www.tencent.com/storage/uploads/2019/11/09/e1c2ba9976822b144e6c767c6df9a71b.pdf
+TENCENT,2009-01-01,2009-09-30,,1.98,3647.701,8751.696,1842.73,https://static.www.tencent.com/storage/uploads/2019/11/09/3e2a49fd1e14cee8eeb7cc86e9038ce5.pdf
+TENCENT,2009-01-01,2009-12-31,,2.791,5155.646,12439.96,1847.285,https://static.www.tencent.com/storage/uploads/2019/11/09/d7ad76e236883b17f847941daae91b77.pdf
+TENCENT,2010-01-01,2010-03-31,,0.959,1783.194,4226.06,1858.666,https://static.www.tencent.com/storage/uploads/2019/11/09/a8aaaa5c3ec1cbb7287394a3fa832038.pdf
+TENCENT,2010-01-01,2010-06-30,,1.99,3699.696,8895.24,1859.046,https://static.www.tencent.com/storage/uploads/2019/11/09/98c14243b2663b6dfb1605b2cf06c362.pdf
+TENCENT,2010-01-01,2010-09-30,,3.148,5852.807,14121.868,1859.334,https://static.www.tencent.com/storage/uploads/2019/11/09/0d2162f102fa1d3b911d8ca0bd78ae79.pdf
+TENCENT,2010-01-01,2010-12-31,,4.328,8053.625,19646.031,1860.983,https://static.www.tencent.com/storage/uploads/2019/11/09/b38a1d7375c77aa36c1ba5d825527b98.pdf
+TENCENT,2011-01-01,2011-03-31,,1.54,2870.374,6338.42,1863.702,https://static.www.tencent.com/storage/uploads/2019/11/09/4fd056e27aa8779e39ab961968ed707b.pdf
+TENCENT,2011-01-01,2011-06-30,,2.8,5219.62,13077.464,1864.087,https://static.www.tencent.com/storage/uploads/2019/11/09/59bd52006379fdc09c457a56d017c409.pdf
+TENCENT,2011-01-01,2011-09-30,,4.113,7666.057,20573.621,1864.058,https://static.www.tencent.com/storage/uploads/2019/11/09/fca919a3cc165cf5cf3bcd19cd16d661.pdf
+TENCENT,2011-01-01,2011-12-31,,5.49,10203.083,28496.072,1858.546,https://static.www.tencent.com/storage/uploads/2019/11/09/94c40e806bcaabfa16097dff0e3a7546.pdf
+TENCENT,2012-01-01,2012-03-31,,1.587,2949.51,9647.858,1858.843,https://static.www.tencent.com/storage/uploads/2019/11/09/baaa416b989437d603a873411592b3cf.pdf
+TENCENT,2012-01-01,2012-06-30,,3.252,6049.585,20175.102,1860.422,https://static.www.tencent.com/storage/uploads/2019/11/09/ee5e3c411fd93c86ad6c5538841740b9.pdf
+TENCENT,2012-01-01,2012-09-30,,4.977,9268.278,31740.658,1862.339,https://static.www.tencent.com/storage/uploads/2019/11/09/65cf2febf099904458619a9df68c7533.pdf
+TENCENT,2012-01-01,2012-12-31,,6.833,12731.871,43893.711,1863.29,https://static.www.tencent.com/storage/uploads/2019/11/09/c9361e0cc24280d1e7af157564c27710.pdf
+TENCENT,2013-01-01,2013-03-31,,2.166,4043.819,13547.554,1867.025,https://static.www.tencent.com/storage/uploads/2019/11/09/fed8ce480a52c005cfc1e8dfb18b1ace.pdf
+TENCENT,2013-01-01,2013-06-30,,4.141,7724.208,27932.075,1865.417,https://static.www.tencent.com/storage/uploads/2019/11/09/9e94b71724ae30ecb38302a3b3ce0b1e.pdf
+TENCENT,2013-01-01,2013-09-30,,6.208,11590.87,43467.187,1867.18,https://static.www.tencent.com/storage/uploads/2019/11/09/1c6c963d78f62f6f0e29cb84b32aab26.pdf
+TENCENT,2013-01-01,2013-12-31,,8.298,15502,60437,1868,https://static.www.tencent.com/storage/uploads/2019/11/09/7bc8494faa7363452a7195620730a2d0.pdf
+TENCENT,2014-01-01,2014-03-31,,3.449,6457,18400,1872,https://static.www.tencent.com/storage/uploads/2019/11/09/bcb7cf48793e35ee2c09a04198a048c4.pdf
+TENCENT,2014-01-01,2014-06-30,,1.313,12293,38146,9361,https://static.www.tencent.com/storage/uploads/2019/11/09/32b6765938bc6829310f3c55b18101c6.pdf
+TENCENT,2014-01-01,2014-09-30,,1.918,17950,57954,9361,https://static.www.tencent.com/storage/uploads/2019/11/09/38715a3bc51c9452ef5e9e300f6d5a85.pdf
+TENCENT,2014-01-01,2014-12-31,,2.545,23810,78932,9357,https://static.www.tencent.com/storage/uploads/2019/11/09/1f4533f097ae055c83dd1fd46aed1f2b.pdf
+TENCENT,2015-01-01,2015-03-31,,0.733,6883,22399,9385,https://static.www.tencent.com/storage/uploads/2019/11/09/08b3d8c04dc298b4e761a0baa656355f.pdf
+TENCENT,2015-01-01,2015-06-30,,1.512,14197,45828,9391,https://static.www.tencent.com/storage/uploads/2019/11/09/30d2f158394ac50b907854d3506af9ed.pdf
+TENCENT,2015-01-01,2015-09-30,,2.298,21642,72422,9420,https://static.www.tencent.com/storage/uploads/2019/11/09/9360100061da6be61ce138d0250b6d30.pdf
+TENCENT,2015-01-01,2015-12-31,,3.055,28806,102863,9430,https://static.www.tencent.com/storage/uploads/2019/11/09/c20db5d30e1518eff49f1ba60e58cacb.pdf
+TENCENT,2016-01-01,2016-03-31,,0.97,9183,31995,9469,https://static.www.tencent.com/storage/uploads/2019/11/09/fb4a606235c3daa3ae45bcc1b1f58dc2.pdf
+TENCENT,2016-01-01,2016-06-30,,2.102,19920,67686,9475,https://static.www.tencent.com/storage/uploads/2019/11/09/115e1cbf39911c8a87c6ee79b39fa79b.pdf
+TENCENT,2016-01-01,2016-09-30,,3.222,30566,108074,9486,https://static.www.tencent.com/storage/uploads/2019/11/09/623d380025f37fd250fa09f7b90e3d6e.pdf
+TENCENT,2016-01-01,2016-12-31,,4.329,41095,151938,9494,https://static.www.tencent.com/storage/uploads/2019/11/09/a1d895124f4e76d3629d9e0c92684ff6.PDF
+TENCENT,2017-01-01,2017-03-31,,1.522,14476,49552,9512,https://static.www.tencent.com/storage/uploads/2019/11/09/30a348dbd0a150df887fb736f9bb4a81.PDF
+TENCENT,2017-01-01,2017-06-30,,3.436,32707,106158,9520,https://static.www.tencent.com/storage/uploads/2019/11/09/fbac4ba384a3d8315d033cf09b1277d3.PDF
+TENCENT,2017-01-01,2017-09-30,,5.323,50713,171368,9528,https://static.www.tencent.com/storage/uploads/2019/11/09/775da0444800d6370048d22010d8f457.PDF
+TENCENT,2017-01-01,2017-12-31,,7.499,71510,237760,9536,https://static.www.tencent.com/storage/uploads/2019/11/09/15d762dc32de41391f264d30a626b506.PDF
+TENCENT,2018-01-01,2018-03-31,,2.435,23290,73528,9564,https://static.www.tencent.com/storage/uploads/2019/11/09/9eed76e0262269742e22fbafe8be0b0b.PDF
+TENCENT,2018-01-01,2018-06-30,,4.303,41157,147203,9564,https://static.www.tencent.com/storage/uploads/2019/11/09/ae45b6a0baf07ba164f4ca59adac10f1.PDF
 TENCENT,2018-01-01,2018-09-30,,6.741,64490,227798,9567,https://static.www.tencent.com/uploads/2019/11/13/de3544602b4489c2118fae39905b7173.pdf
 TENCENT,2018-01-01,2018-12-31,,8.228,78719,312694,9568,https://static.www.tencent.com/storage/uploads/2019/11/09/3a720270f02cc12cd0e69bbef64de1a5.pdf
 TENCENT,2019-01-01,2019-03-31,,2.844,27210,85465,9568,https://static.www.tencent.com/uploads/2020/05/13/9a37a7c0c48137220311b26dfdc942ae.pdf

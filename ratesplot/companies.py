@@ -83,6 +83,8 @@ SPLITS: dict[str, tuple[tuple[str, float], ...]] = {
     "ASML": (("1997-05-12", 2.0), ("1998-05-08", 2.0), ("2000-04-16", 3.0)),
     # One share more for ten held, each from the day its first report counts it: the shareholders gave their yes on 2022-05-12 and on 2023-05-08.
     "ARAMCO": (("2022-05-15", 1.1), ("2023-05-09", 1.1)),
+    "SAMSUNG": (("2018-05-04", 50.0),),
+    "TENCENT": (("2014-05-15", 5.0),),
 }
 # Those not listed in New York when they were added: a share's price is from index funds' reports, not managers', and the shares there are from
 # the company's own reports alone (``companies_abroad.ABROAD``, which the bake alone reads).
