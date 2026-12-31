@@ -1896,7 +1896,7 @@ def check_companies(check: Check) -> None:
     heads = [head.value for head in at.subheader if head.value.endswith("only")]
     blocks = [head.value for head in at.sidebar.subheader]
     boxes = [box for box in at.sidebar.checkbox if (box.key or "").startswith("flag:company-")]
-    check("the block Companies after Equities, eighteen boxes, upright", blocks[:4] == ["Country selection", "Commodities", "Equities", "Companies"] and len(boxes) == 18 and (boxes[0].label, boxes[-1].label) == ("Nvidia", "Anthropic"), (blocks[:5], len(boxes)))
+    check("the block Companies after Equities, a box for each company, upright", blocks[:4] == ["Country selection", "Commodities", "Equities", "Companies"] and len(boxes) == 22 and (boxes[0].label, boxes[-1].label) == ("Nvidia", "Tencent"), (blocks[:5], len(boxes)))
     check("their tabs after the nations', and their sections", titles() == ["Canada", "United States", "Nvidia", "Tesla"] and heads == ["Canada only", "United States only", "Nvidia only", "Tesla only"], (titles(), heads))
     check("the market value in each currency ticked, before the listing apart", curves("nvda") == ["Nvidia market value in USD", "Nvidia market value in CAD"] and len(curves("tsla")) == 4 and sum(name.endswith("before listing, estimated") for name in curves("tsla")) == 2,
           (curves("nvda"), curves("tsla")))
