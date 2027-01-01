@@ -2385,7 +2385,7 @@ def commodity_curves(wanted: Sequence[Nation], currency: str, config: PlotConfig
             continue
         prices[code] = values
     if adjusted and prices and currency not in ASSET_CODES:
-        prices, real = over_consumer_prices(prices, currency, config.end, month_span), True
+        prices, real = over_consumer_prices(prices, currency, config.end), True
     firsts = _firsts_drawn(prices, config)
     latest = max(firsts.values(), default=None)
     # By the day where the month they are at 100 in isn't whole among its months' averages; in a company's value, at its quarters' ends, none is.

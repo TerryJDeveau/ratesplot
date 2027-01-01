@@ -172,6 +172,7 @@ import functools
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 
+import numpy as np
 import pandas as pd
 
 from .baked import read_series
@@ -277,6 +278,12 @@ ECB_RATES_READ = {currency: f"D.{currency}.EUR.SP00.A" for currency in (*ECB_CUR
 IMF_RATES_READ = {currency: f"{nation}.XDC_USD.PA_RT.M" for currency, nation in zip(ECB_CURRENCIES, ("POL", "CZE", "HUN", "ROU"))}
 IMF_RATES_TO = pd.Timestamp("1998-12-31")
 _EURO_PRICE_DAYS = 10
+# The days on which a currency's rate is a month's average, dated by the month's first day: the first, and the first day of the
+# month its daily rates begin in (the króna has none). The Canadian dollar's of 1913 to 1962 are a year's, each year's held through its months.
+MONTHLY_RATES = {
+    "GBP": (pd.Timestamp.min, pd.Timestamp("1971-01-01")), "CAD": (pd.Timestamp.min, pd.Timestamp("1971-01-01")), "EUR": (pd.Timestamp("1963-01-01"), EURO_FROM),
+    "ZAR": (pd.Timestamp.min, pd.Timestamp("1980-01-01")), "ISK": (pd.Timestamp.min, pd.Timestamp.max), **{currency: (pd.Timestamp.min, EURO_FROM) for currency in ECB_CURRENCIES},
+}
 VALET_FX_LABEL = "Bank of Canada daily exchange rates"
 ECB_FX_LABEL = "ECB daily exchange rates"
 
@@ -707,6 +714,24 @@ def _whole_month(until: pd.Timestamp | None) -> pd.Timestamp | None:
     return None if until is None else until + pd.offsets.MonthEnd(0)
 
 
+def averages_on(own: str, other: str, dates: pd.DatetimeIndex) -> tuple[np.ndarray, np.ndarray]:
+    """On which of ``dates`` the rate of each of the two currencies behind ``units_per_unit(own, other)`` is its month's average, and so is worth what that month's consumer prices say, not its first day's (56.9).
+
+    Both are where a commodity is priced by the month, its average being set against the other's. Else each by its own
+    (``MONTHLY_RATES``): the króna's of a month beside a day's euro. The U.S. dollar's is as the other's, the rate
+    between the two being that one's.
+    """
+    def within(*spans: tuple[pd.Timestamp, pd.Timestamp] | None) -> np.ndarray:
+        found = np.zeros(len(dates), dtype=bool)
+        for first, until in filter(None, spans):
+            found |= (dates >= first) & (dates < until)
+        return found
+
+    goods = within(month_span(own), month_span(other))
+    of_own, of_other = (goods | within(MONTHLY_RATES.get(currency)) for currency in (own, other))
+    return of_other if own == "USD" else of_own, of_own if other == "USD" else of_other
+
+
 def units_per_unit(
     own: str, other: str, until: pd.Timestamp | None = None, quotes: Mapping[str, MetalQuote] | None = None
 ) -> pd.Series:
@@ -720,10 +745,10 @@ def units_per_unit(
     added to it (``units_per_usd_history``, batch 51.1). ``quotes``: the
     metals' prices of the moment, for a chart that draws them. A commodity
     priced by the month (``MONTHLY_CODES``) has a rate a month, dated by its
-    first day, from both averages of the month (``_by_month``), the whole month's where the
-    End falls within it; one priced by
-    the month over a span of its days (``commodities.month_span``), such a rate for each
-    whole month of the span, and each day's before and after it. A company (14.0) has one at each of its
+    first day, from both averages of the month (``_by_month``), the whole month's
+    where the End falls within it; one priced by the month over a span of its days
+    (``commodities.month_span``), such a rate for each whole month of the span,
+    and each day's before and after it. A company (14.0) has one at each of its
     figures' dates alone, a quarter's end, the other's latest by then: no rate
     between two, whose own days would seem to move it; two companies, on the dates
     both have a figure, never one's over the other's of the quarter before.
