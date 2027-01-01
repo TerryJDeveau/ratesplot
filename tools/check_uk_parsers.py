@@ -24,7 +24,10 @@ parser and compares a value read off the response by eye.
   warning; an answer without values in the recent part, the same;
 * CNBC's UK quotes: every symbol the chart asks for is there and readable,
   and the 3-month symbol (a repo rate, not a yield) is not asked for;
-* the bake's reading of the millennium workbook's period cells.
+* the bake's reading of the millennium workbook's period cells;
+* the Bank's yield-curve files (50.4), on made-up curves: the par yields and
+  the swaps' rates worked out, the bills' yield, the Bank's misprints mended
+  and the months a spread is taken by.
 
 The live check of the same sources is ``tools/check_sources.py``.
 
@@ -41,17 +44,20 @@ import contextlib
 import datetime as dt
 import io
 import json
+import math
 import sys
 import tempfile
+import zipfile
 from pathlib import Path
 
+import openpyxl
 import pandas as pd
 import requests
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from ratesplot import bake, baked, latest, uk_data  # noqa: E402
+from ratesplot import bake, baked, latest, uk_curves, uk_data  # noqa: E402
 from ratesplot.config import (  # noqa: E402
     CNBC_QUOTE_URL,
     DEBT_AGGREGATES,
@@ -162,6 +168,8 @@ def check_ons() -> None:
 # The saved ONS responses, by the URL the program asks for each (``uk_data.ONS_SERIES``).
 SAVED_ONS = {ONS_TIMESERIES_URL.format(path=uk_data.ONS_SERIES[cdid][0]): f"ons_{cdid.lower()}.json"
              for cdid in ("BKPX", "HF6W", "MDYT", "EBAQ", "YBHA", "NMYX")}
+# The dataset YBHA is published in sooner (batch 43.3), here with no quarter more.
+SAVED_ONS[ONS_TIMESERIES_URL.format(path=uk_data.ONS_SOONER["YBHA"])] = "ons_ybha.json"
 
 
 def answer(url: str, body: bytes) -> requests.Response:
@@ -176,6 +184,64 @@ def saved_get(url: str, params: dict | None = None, **_kwargs) -> requests.Respo
     if params or url not in SAVED_ONS:
         raise requests.ConnectionError(f"no saved response for {url} {params}")
     return answer(url, (FIXTURES / SAVED_ONS[url]).read_bytes())
+
+
+def workbook(sheets: dict[str, list[list]]) -> bytes:
+    book = openpyxl.Workbook(write_only=True)
+    for name, rows in sheets.items():
+        sheet = book.create_sheet(name)
+        for row in rows:
+            sheet.append(row)
+    written = io.BytesIO()
+    book.save(written)
+    return written.getvalue()
+
+
+def bundle(**books: bytes) -> bytes:
+    written = io.BytesIO()
+    with zipfile.ZipFile(written, "w") as archive:
+        for name, body in books.items():
+            archive.writestr(f"{name.replace('_', ' ')} daily data.xlsx", body)
+    return written.getvalue()
+
+
+def check_curves() -> None:
+    """The Bank's yield-curve files (50.4, ``uk_curves``): the sheet, the par yields and the swaps' rates, on made-up curves whose answers are known."""
+    day, later = dt.datetime(2020, 1, 2), dt.datetime(2020, 1, 3)
+    halves = [half / 2 for half in range(1, 61)]
+    flat = [["years:", *halves], [None], [day, *[4.0] * 60], [later, None, *[4.0] * 49, *[None] * 10]]
+    swaps = {"1. fwds, short end": [["months:", *range(1, 61)], [day, *[9.0] * 60]], "3. spot, short end": [["months:", *range(1, 61)], [day, *[6.0] * 60]],
+             "4. spot curve": [["years:", *halves[:20]], [day, *[8.0] * 20]]}
+    zipped = bundle(GLC_Nominal=workbook({"info": [["text"]], "2. fwd curve": [["years:", *halves], [day, *[9.0] * 60]], "3. spot, short end": [["months:", *range(1, 61)], [day, *[9.0] * 60]],
+                                          "4. nominal spot curve": flat}), OIS=workbook(swaps))
+    par = uk_curves.parse_curve(zipped, uk_curves.NOMINAL)
+    level = round(200 * (math.exp(0.02) - 1), 4)
+    check("curves: on a flat curve of 4% every par yield is the same coupon paid in halves, 4.0403%", level == 4.0403 and (par.loc["2020-01-02"] == level).all() and list(par) == list(uk_curves.UK_PAR_TERMS), par.to_dict())
+    check("curves: a day blank at the half-year has its par yields, and none past the curve's end", (par.loc["2020-01-03", ["1-Year", "2-Year", "3-Year", "7-Year"]] == level).all() and math.isnan(par.loc["2020-01-03", "30-Year"]), par.loc["2020-01-03"].to_dict())
+    rising = pd.DataFrame([[2.0, 3.0, 3.5, 4.0]], columns=[0.5, 1.0, 1.5, 2.0])
+    worth = [math.exp(-time * rate / 100) for time, rate in ((0.5, 2.0), (1.0, 3.0), (1.5, 3.5), (2.0, 4.0))]
+    coupon = float(uk_curves.par_yields(rising, {"2-Year": 2}).iloc[0, 0])
+    check("curves: a gilt paying the 2-year par yield in halves is worth 100 on a rising curve", abs(sum(coupon / 2 * each for each in worth) + 100 * worth[-1] - 100) < 1e-4, coupon)
+    rates = uk_curves.parse_curve(zipped, uk_curves.SWAPS)
+    check("curves: the swaps by months, from the short end's sheet, made simple yearly rates", [round(float(rates.iloc[0][name]), 4) for name in ("1-Month", "3-Month")] == [6.015, 6.0452], rates.to_dict())
+    old = bundle(OIS=workbook({"1. fwd curve": swaps["1. fwds, short end"], "2. spot curve": swaps["3. spot, short end"]}))
+    check("curves: ... and from the only spot sheet of 2009 to 2015", uk_curves.parse_curve(old, uk_curves.SWAPS).equals(rates))
+    for what, content in (("no workbook of the curve", bundle(OIS=workbook(swaps))), ("no sheet of spot yields", bundle(GLC_Nominal=workbook({"2. fwd curve": flat}))), ("no row of maturities", bundle(GLC_Nominal=workbook({"4. spot curve": flat[2:]})))):
+        check(f"curves: {what}: refused", bool(raises(uk_curves.parse_curve, content, uk_curves.NOMINAL)))
+    published = pd.Series([4.738, 4.9666, 4.653], index=pd.DatetimeIndex(["2003-09-11", "2003-09-12", "2003-09-15"]))
+    mended = uk_data._mended("10-Year", published)
+    corrected = uk_data._mended("10-Year", published.replace(4.9666, 4.6251))
+    check("the Bank's misprint of 2003-09-12 drawn as its curve's, 4.6254; once it is corrected there, as published", list(mended) == [4.738, 4.6254, 4.653] and corrected.iloc[1] == 4.6251 and published.iloc[1] == 4.9666, list(mended))
+    bills = uk_data.bill_yields()
+    check("the bills' yield from their discount: 16.2838 in 1980-03 is 16.9729, by the month's first day, to 2008-12", bills["1980-03-01"] == 16.9729 and len(bills) == 408 and bills.index[-1] == pd.Timestamp("2008-12-01"), (bills["1980-03-01"], len(bills)))
+    days = pd.bdate_range("2000-01-03", "2000-04-28")
+    columns = {"20-Year": pd.Series([5.0, 6.0], index=pd.DatetimeIndex(["2000-01-01", "2000-02-01"])), "3-Month": pd.Series([1.0, 2.0, 3.0], index=pd.DatetimeIndex(["2000-01-01", "2000-02-01", "2000-03-01"])),
+               "2-Year": pd.Series(range(len(days)), index=days, dtype=float)}
+    beside = uk_data._beside_months(columns, {"20-Year": pd.Timestamp("2000-02-01"), "3-Month": pd.Timestamp("2000-03-01")})
+    two = columns["2-Year"]
+    check("a spread's other side by the month: its average beside an average, its last figure beside a month's end, none of two monthly terms",
+          beside == {"20-Year": {"2-Year": {pd.Timestamp("2000-01-01"): two.loc["2000-01"].mean(), pd.Timestamp("2000-02-01"): two.loc["2000-02"].mean()}},
+                     "3-Month": {"2-Year": {pd.Timestamp(f"2000-0{month}-01"): two.loc[f"2000-0{month}"].iloc[-1] for month in (1, 2, 3)}}}, beside)
 
 
 def check_fetchers() -> None:
@@ -290,7 +356,7 @@ def check_bake_periods() -> None:
 
 
 def main() -> int:
-    for group in (check_iadb, check_ons, check_fetchers, check_ons_bake, check_cnbc, check_bake_periods):
+    for group in (check_iadb, check_ons, check_curves, check_fetchers, check_ons_bake, check_cnbc, check_bake_periods):
         group()
     passed = sum(RESULTS)
     print(f"[uk parsers] {passed} of {len(RESULTS)} checks passed")

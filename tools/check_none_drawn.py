@@ -138,8 +138,8 @@ def check_blank_yields() -> None:
             lines = country.draw_yield_lines(axes, table, replace(config, start=pd.Timestamp("2000-01-01"), end=pd.Timestamp(end)))
             blank = sum(not np.isfinite(np.asarray(line.get_ydata(), dtype=float)).any() for line in axes.get_lines())
             named[end] = [line.get_label() for line in lines], blank
-        labels = [plotting.yield_label(name, country.key) for name in terms]
-        if named != {"2001-07-30": (labels[1:], 0), "2001-07-31": (labels, 0)}:
+        labels = {end: [plotting.yield_label(name, country.key, pd.Timestamp("2000-01-01"), pd.Timestamp(end)) for name in terms] for end in named}
+        if named != {"2001-07-30": (labels["2001-07-30"][1:], 0), "2001-07-31": (labels["2001-07-31"], 0)}:
             wrong[country.key] = named
     check("59.3: each nation's yield with no figure in the dates drawn: no line, so no name; with its first figure, both", not wrong, wrong or "")
 

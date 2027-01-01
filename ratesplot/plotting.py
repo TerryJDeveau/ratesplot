@@ -587,7 +587,7 @@ def _draw_yield_pieces(
     """
     target, firsts = yields.attrs.get(YEARS_TO_COME_ATTR, (None, {}))
     first_to_come = firsts.get(column)
-    label = yield_label(column, nation_key)
+    label = yield_label(column, nation_key, config.start, config.end)
     legend_line: Line2D | None = None
     for values, form in pieces:
         parts = [(values, False)] if first_to_come is None else _apart_to_come(values, first_to_come, steps=bool(form))
@@ -1090,8 +1090,10 @@ def yield_axis_legend(yield_lines: list[Line2D], rate_lines: list[tuple[Line2D, 
     terms = (
         *reversed(NOMINAL_YIELD_TERMS), *reversed(REAL_YIELD_TERMS), *reversed(LESS_TARGET_TERMS), *reversed(LESS_LATER_TERMS)
     )
-    longest_first = {yield_label(YIELD_TERMS[term], key): rank for rank, term in enumerate(terms)}
-    yields = sorted(yield_lines, key=lambda line: longest_first.get(line.get_label(), len(longest_first)))
+    # By the name without what it says in brackets, which goes by the window (``config.YIELD_WORDS``).
+    plain = lambda name: name.partition(" (")[0]  # noqa: E731
+    longest_first = {plain(yield_label(YIELD_TERMS[term], key)): rank for rank, term in enumerate(terms)}
+    yields = sorted(yield_lines, key=lambda line: longest_first.get(plain(line.get_label()), len(longest_first)))
 
     def place(item: tuple[Line2D, RateCurve]) -> tuple[int, int]:
         key = item[1].key
@@ -3671,7 +3673,7 @@ def curve_first_dates(
     if config.yield_columns and not yields.empty:
         dates = pd.DatetimeIndex(yields[DATE_COLUMN] if DATE_COLUMN in yields.columns else yields.index)
         for column in config.yield_columns:
-            note(yields, dates, column, yield_label(column, metadata.key))
+            note(yields, dates, column, yield_label(column, metadata.key, config.start, config.end))
     if not macro.empty:
         dates = pd.DatetimeIndex(macro[DATE_COLUMN])
         for _key, enabled, column, label in metadata.macro_specs(config):

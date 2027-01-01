@@ -94,8 +94,8 @@ def check_rule(check) -> None:
     check("Canada's 7-year alone, which has no quote: nothing", config("--au", "-c", "--yields:7").refresh_brings_nothing is not None)
     check("the U.S.'s none, Canada's own: something", config("--au", "--us:yields:none").refresh_brings_nothing is None)
     check("both nations' none: nothing", config("--au", "-c", "-u", "--us:yields:none", "--cdn:yields:none").refresh_brings_nothing is not None)
-    every_uk = config("--au", "--na:gb", "--yields:5,10,20,r30").quoted_columns("uk")
-    check("the UK alone: its three quoted", every_uk == ("5-Year", "10-Year", "20-Year"), every_uk)
+    every_uk = config("--au", "--na:gb", "--yields:1m,3m,1,2,3,5,7,10,20,30,r30").quoted_columns("uk")
+    check("the UK alone: its eight quoted, no repo rate for a bill", every_uk == ("1-Year", "2-Year", "3-Year", "5-Year", "7-Year", "10-Year", "20-Year", "30-Year"), every_uk)
     check("… its 10-year at the factory settings", config("--au", "--na:gb").quoted_columns("uk") == ("10-Year",))
 
 

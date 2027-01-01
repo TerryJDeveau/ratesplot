@@ -61,7 +61,7 @@ import pandas as pd
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from ratesplot import announced, au_data, bake, banxico_data, baked, bcb_data, bis_data, br_data, cdn_data, ce_data, ch_data, cli, cn_data, commodities, companies, companies_abroad, companies_sources, de_archive_data, de_data, dk_data, equities, euro_data, fx, http, imf_data, in_data, is_data, jp_data, listed, listed_sources, kr_data, latest, market_value, metal_quotes, metals, mx_data, no_data, nz_data, payments, plotting, prices, qpsd_data, rates, revenue, revenue_sources, se_data, snb_data, tesouro_data, uk_archive_data, uk_data, us_data, za_data  # noqa: E402
+from ratesplot import announced, au_data, bake, banxico_data, baked, bcb_data, bis_data, br_data, cdn_data, ce_data, ch_data, cli, cn_data, commodities, companies, companies_abroad, companies_sources, de_archive_data, de_data, dk_data, equities, euro_data, fx, http, imf_data, in_data, is_data, jp_data, listed, listed_sources, kr_data, latest, market_value, metal_quotes, metals, mx_data, no_data, nz_data, payments, plotting, prices, qpsd_data, rates, revenue, revenue_sources, se_data, snb_data, tesouro_data, uk_archive_data, uk_curves, uk_data, us_data, za_data  # noqa: E402
 from ratesplot.cli import parse_args  # noqa: E402
 from ratesplot.config import (  # noqa: E402
     COMMODITY_NAMES,
@@ -605,6 +605,21 @@ def _uk_yields(config: PlotConfig) -> tuple[pd.Timestamp | None, str]:
     frame = uk_data.fetch_uk_yields(chosen)
     columns = tuple(uk_data.UK_YIELD_SERIES)
     return _last(_all_yields(frame, columns)), ", ".join(f"{column} {frame[column].dropna().iloc[-1]:.4f}" for column in columns)
+
+
+def _uk_curves(config: PlotConfig) -> tuple[pd.Timestamp | None, str]:
+    """The Bank's current month's file (50.4): the nominal curve's terms and the swaps', and its par yields worked out at 5 and 10 years against those its database publishes; raises where they are 0.3 points apart."""
+    terms = uk_curves.UK_PAR_TERMS | {"5-Year": 5, "10-Year": 10}
+    par = uk_curves.curve_latest(replace(uk_curves.NOMINAL, made=lambda spot, _terms: uk_curves.par_yields(spot, terms)))
+    swaps = uk_curves.curve_latest(uk_curves.SWAPS)
+    notes = []
+    for column in ("5-Year", "10-Year"):
+        gap = (par[column] - uk_data.iadb_series(uk_data.UK_YIELD_SERIES[column])).dropna()
+        if not gap.empty and gap.abs().max() > 0.3:
+            raise ValueError(f"the {column} par yield worked out is {gap.abs().max():.2f} points from the published")
+        notes.append(f"{column} worked out less published {gap.median():+.3f}" if not gap.empty else f"{column}: no day of both")
+    both = pd.concat([par.drop(columns=["5-Year", "10-Year"]), swaps], axis=1)
+    return _last(_all_yields(both, tuple(both.columns))), "; ".join([", ".join(f"{column} {both[column].dropna().iloc[-1]:.2f}" for column in both), *notes])
 
 
 def _uk_ons(fetch: Callable[[PlotConfig], pd.DataFrame | None], column: str, *, components: str = "") -> Callable[[PlotConfig], tuple[pd.Timestamp | None, str]]:
@@ -2635,6 +2650,7 @@ CHECKS: tuple[Check, ...] = (
     Check("census", "U.S. Census state and local finances: a year newer than baked?", None, _census),
     # The UK (batch 3).
     Check("boe_yields", "Bank of England par yields IUDSNPY, IUDMNPY, IUDLNPY (5, 10, 20 years)", DAILY, _uk_yields),
+    Check("boe_curves", "Bank of England nominal curve (1 2 3 7 30 years, worked out) and swaps (1 3 months), the current month's file", DAILY, _uk_curves),
     Check("boe_bank_rate", "Bank of England Bank Rate IUDBEDR (--policy)", DAILY, _rate(rates.uk_policy_target)),
     Check("boe_sonia", "Bank of England SONIA IUDSOIA (--policy:market)", DAILY, _rate(rates.uk_policy_market)),
     Check("boe_announced", "Bank of England news: Bank Rate as announced (--policy)", ANNOUNCED,
@@ -2665,7 +2681,7 @@ CHECKS: tuple[Check, ...] = (
     Check("ons_int_local", "ONS NUGW local government interest", QUARTERLY,
           _uk_ons(uk_data.fetch_uk_components, component_column("interest", "m"), components="fm")),
     Check("ons_population", "ONS EBAQ UK population", QUARTERLY, _uk_population),
-    Check("cnbc_uk", "CNBC quote feed, UK gilt yields, 5 10 20 years (unofficial)", QUOTES, _quotes("uk", tuple(uk_data.UK_YIELD_SERIES))),
+    Check("cnbc_uk", "CNBC quote feed, UK gilt yields, 1 to 30 years (unofficial)", QUOTES, _quotes("uk", tuple(QUOTE_SYMBOLS["uk"]))),
     Check("uk_joins", "UK history against the live series where they meet (a measurement)", None, _uk_joins),
     # Germany (batch 4). The yields as the program reads them (batch 19.2): their bake and recent part, a
     # WARN if the Bundesbank fails or sends its bot check; de_joins reads the 10-year so too.

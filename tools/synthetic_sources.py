@@ -1109,6 +1109,7 @@ _IADB_SERIES = {
     "IUMBV37": ("1995-01-31", "ME", 3, 1.25),
     "IUMBV42": ("1995-01-31", "ME", 5, 1.3),
     "IUMTLMV": ("1995-01-31", "ME", 0, 3.0),
+    "IUMAJNB": ("1975-01-31", "ME", 0, -0.1),  # the Treasury bills' discount (50.4), to 2017-06 (``iadb``)
 }
 # ONS series: CDID -> (unit as its description gives it, first period,
 # "stock" or "flow", first and last value in that unit, and whether it has
@@ -1139,7 +1140,7 @@ def iadb(params: tuple) -> bytes:
     """A Bank of England database CSV (``CSVF=TN``): DATE, then the series asked for, dates "01 Sep 2026"."""
     code = dict(params)["SeriesCodes"]
     first, freq, years, margin = _IADB_SERIES[code]
-    dates = pd.bdate_range(first, "2026-10-02") if freq == "B" else pd.date_range(first, "2026-08-31", freq="ME")
+    dates = pd.bdate_range(first, "2026-10-02") if freq == "B" else pd.date_range(first, "2017-06-30" if code == "IUMAJNB" else "2026-08-31", freq="ME")
     if years == 0:
         values = np.round(np.maximum(_anchors(_SHORT, dates) + _UK_OFFSET - 0.5, 0.1) + margin, 2)
     else:
@@ -1164,29 +1165,59 @@ def uk_real_curve() -> pd.DataFrame:
     return frame
 
 
-def _uk_real_zip(url: str) -> bytes:
-    """One of the Bank's yield-curve zips: a workbook of the real curve, its sheet of the spot curve (``uk_data.parse_real_spot_curves``).
+@functools.cache
+def uk_nominal_curve() -> pd.DataFrame:
+    """The nominal spot curve (50.4), a date-indexed column a half-year to 30: each year's path, the halves between two; past 25 years from 2016 alone, as the Bank's is, and blank at the half-year on Fridays."""
+    dates = pd.bdate_range("1979-01-02", "2026-10-02")
+    years = np.arange(0.5, 30.5, 0.5)
+    ends = {year: _yield_path(f"uknom{year}", dates, year, _UK_OFFSET) for year in (1, 2, 3, 5, 7, 10, 20, 30)}
+    table = np.column_stack(list(ends.values()))
+    values = np.array([np.interp(years, list(ends), row) for row in table])
+    frame = pd.DataFrame(np.round(values, 6), index=dates, columns=years)
+    frame.loc[frame.index < "2016-01-04", frame.columns > 25] = np.nan
+    frame.loc[frame.index.weekday == 4, 0.5] = np.nan
+    return frame
 
-    The archive holds the days to the bake's end, the current month's file
-    those after it: so the join gives the whole answer, as for the others.
+
+def uk_swap_curve() -> pd.DataFrame:
+    """The curve of overnight index swaps (50.4), a date-indexed column a month to 6: a little over the short rate."""
+    dates = pd.bdate_range("2009-01-02", "2026-10-02")
+    short = np.maximum(_anchors(_SHORT, dates) + _UK_OFFSET - 0.5, 0.1)
+    return pd.DataFrame({float(month): np.round(short + 0.01 * month, 6) for month in range(1, 7)}, index=dates)
+
+
+# Each curve's workbooks (``uk_curves.CURVES``): how their names begin -> the curve, and the archive that holds it.
+_UK_CURVES = {"GLC Real": (uk_real_curve, "glcrealddata"), "GLC Nominal": (uk_nominal_curve, "glcnominalddata"), "OIS": (uk_swap_curve, "oisddata")}
+
+
+def _uk_curve_zip(url: str) -> bytes:
+    """One of the Bank's yield-curve zips: a workbook for each curve it holds, its sheet of the spot curve (``uk_curves.parse_curve``).
+
+    An archive holds its curve's days to the bake's end, the current month's file
+    every curve's after it: so the join gives the whole answer, as for the others.
     """
     import openpyxl
 
-    frame = uk_real_curve()
     latest = "latest-yield-curve-data" in url
-    frame = frame.loc[frame.index > SYNTHETIC_BAKE_END] if latest else frame.loc[frame.index <= SYNTHETIC_BAKE_END]
-    book = openpyxl.Workbook(write_only=True)
-    sheet = book.create_sheet("4. spot curve")
-    years = [2.5, *frame.columns, 40]
-    sheet.append(["years:", *years])
-    for day, row in frame.iterrows():
-        sheet.append([day.to_pydatetime(), None, *(None if np.isnan(value) else float(value) for value in row), None])
-    workbook = io.BytesIO()
-    book.save(workbook)
     buffer = io.BytesIO()
-    name = "GLC Real daily data current month.xlsx" if latest else "GLC Real daily data_1985 to present.xlsx"
     with zipfile.ZipFile(buffer, "w") as archive:
-        archive.writestr(name, workbook.getvalue())
+        for name, (curve, address) in _UK_CURVES.items():
+            if not latest and address not in url:
+                continue
+            frame = curve()
+            frame = frame.loc[frame.index > SYNTHETIC_BAKE_END] if latest else frame.loc[frame.index <= SYNTHETIC_BAKE_END]
+            book = openpyxl.Workbook(write_only=True)
+            if name == "OIS":  # by months, on the short end's sheet, beside a spot curve by years
+                book.create_sheet("4. spot curve").append(["years:", *(each / 2 for each in range(1, 11))])
+            sheet = book.create_sheet("3. spot, short end" if name == "OIS" else "4. spot curve")
+            real = name == "GLC Real"
+            sheet.append(["years:", *([2.5, *frame.columns, 40] if real else frame.columns)])
+            for day, row in frame.iterrows():
+                cells = [None if np.isnan(value) else float(value) for value in row]
+                sheet.append([day.to_pydatetime(), *([None, *cells, None] if real else cells)])
+            workbook = io.BytesIO()
+            book.save(workbook)
+            archive.writestr(f"{name} daily data {'current month' if latest else '_1979 to present'}.xlsx", workbook.getvalue())
     return buffer.getvalue()
 
 
@@ -2076,7 +2107,7 @@ def synth(key: tuple):
     if "bankofengland.co.uk/boeapps/database" in url:
         return _response(iadb(params))
     if "bankofengland.co.uk/-/media/boe/files/statistics/yield-curves/" in url:
-        return _response(_uk_real_zip(url))
+        return _response(_uk_curve_zip(url))
     if "ons.gov.uk" in url:
         return _response(ons(url.split("/timeseries/")[1].split("/")[0].upper()))
     if "api.statistiken.bundesbank.de/rest/download/" in url or "api.statistiken.bundesbank.de/rest/data/" in url:
@@ -2942,7 +2973,16 @@ def install_synthetic_bake(folder: Path) -> bool:
     if hasattr(uk_data, "UK_REAL_TERMS"):
         curve = uk_real_curve()
         for column, years in uk_data.UK_REAL_TERMS.items():
-            bake(uk_data.BOE_BAKED_SOURCE, uk_data.real_curve_code(column), curve[years])
+            bake(uk_data.BOE_BAKED_SOURCE, f"GLC.REAL.SPOT.{years}", curve[years])
+    try:  # its nominal curve's terms and its swaps' (50.4), made by the tree's own sum
+        uk_curves = importlib.import_module("ratesplot.uk_curves")
+    except ModuleNotFoundError:
+        uk_curves = None
+    if uk_curves is not None:
+        for curve, whole in ((uk_curves.NOMINAL, uk_nominal_curve()), (uk_curves.SWAPS, uk_swap_curve())):
+            made = curve.made(whole[list(curve.points)], curve.terms)
+            for column in curve.terms:
+                bake(uk_curves.BOE_BAKED_SOURCE, uk_curves.curve_code(column), made[column])
     valet_url = "https://www.bankofcanada.ca/valet/observations/"
     group = http.parse_boc_csv(valet(f"{valet_url}group/bond_yields_benchmark/csv", ()).decode())
     for code in group.columns:

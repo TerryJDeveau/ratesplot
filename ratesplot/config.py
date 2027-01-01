@@ -799,6 +799,9 @@ BOE_IADB_FROM = "01/Jan/1975"
 # (25 MB, a workbook per span, 1985 on) holds the months finished; the
 # current month's days are only in the other (191 KB).
 BOE_REAL_CURVE_ARCHIVE_URL = "https://www.bankofengland.co.uk/-/media/boe/files/statistics/yield-curves/glcrealddata.zip"
+# Its nominal curve's (39 MB, from 1979) and its overnight index swaps' (12 MB, from 2009), measured 2027-01-01 (50.4).
+BOE_NOMINAL_CURVE_ARCHIVE_URL = "https://www.bankofengland.co.uk/-/media/boe/files/statistics/yield-curves/glcnominalddata.zip"
+BOE_SWAP_CURVE_ARCHIVE_URL = "https://www.bankofengland.co.uk/-/media/boe/files/statistics/yield-curves/oisddata.zip"
 BOE_LATEST_CURVES_URL = "https://www.bankofengland.co.uk/-/media/boe/files/statistics/yield-curves/latest-yield-curve-data.zip"
 ONS_TIMESERIES_URL = "https://www.ons.gov.uk{path}/data"
 UK_MILLENNIUM_URL = (
@@ -926,9 +929,13 @@ QUOTE_SYMBOLS = {
         "1-Month": "CA1M", "3-Month": "CA3M", "6-Month": "CA6M", "1-Year": "CA1Y", "2-Year": "CA2Y",
         "3-Year": "CA3Y", "5-Year": "CA5Y", "10-Year": "CA10Y", "30-Year": "CA30Y",
     },
-    # The UK's three terms (batch 3; seen answering from the laptop 2026-10-06,
-    # tools/uk_fixtures). Not GB3M-GB: that is a gilt repo rate, not a yield.
-    "uk": {"5-Year": "GB5Y-GB", "10-Year": "GB10Y-GB", "20-Year": "GB20Y-GB"},
+    # The UK's bond terms (batch 3; seen answering from the laptop 2026-10-06,
+    # tools/uk_fixtures; the 1-, 2-, 3-, 7- and 30-year from Buddug 2027-01-01,
+    # 50.4). Not GB1M-GB or GB3M-GB: those are gilt repo rates, not yields.
+    "uk": {
+        "1-Year": "GB1Y-GB", "2-Year": "GB2Y-GB", "3-Year": "GB3Y-GB", "5-Year": "GB5Y-GB", "7-Year": "GB7Y-GB",
+        "10-Year": "GB10Y-GB", "20-Year": "GB20Y-GB", "30-Year": "GB30Y-GB",
+    },
     # Germany's terms (batch 4; all seen answering from the laptop
     # 2026-10-06, tools/de_fixtures; the 3-year, DE3Y-DE, from Buddug
     # 2026-11-27, batch 50.2). CNBC does not know DE3M-DE. Quotes of
@@ -1134,9 +1141,33 @@ NOMINAL_YIELD_TERMS = tuple(term for term in YIELD_TERMS if term not in REAL_YIE
 MARKET_YIELD_TERMS = (*NOMINAL_YIELD_TERMS, *REAL_YIELD_TERMS)
 
 
-def yield_label(column: str, key: str) -> str:
-    """The legend's name of a yield column on nation ``key``'s chart: "10-Year Yield", "10-Year Real Yield"; a made-up real rate's its column, "10-Year Yield Less Target", or "10-Year Yield Less Euro Area Target" where the target is that of an area the nation is not (``Nation.rates_area``)."""
-    return column.replace("Less Target", less_target_words(key)) if column in MADE_UP_COLUMNS else f"{column} Yield"
+# The yields that are worked out from what their source publishes, or are another instrument's than a government's bond: what
+# the legend says of one in brackets, by nation and column, each part from its first day (None: from the beginning). The UK's
+# (50.4): par yields from the Bank of England's spot curve, and its short rates, the bills' to 2008 and then the overnight
+# index swaps'.
+UK_SWAPS_FROM = pd.Timestamp("2009-01-01")
+YIELD_WORDS = {
+    "uk": {
+        **dict.fromkeys(("1-Year", "2-Year", "3-Year", "7-Year", "30-Year"), (("worked out", None),)),
+        "1-Month": (("OIS", None),), "3-Month": (("Treasury Bills", None), ("OIS", UK_SWAPS_FROM)),
+    },
+}
+
+
+def yield_label(column: str, key: str, start: pd.Timestamp | None = None, end: pd.Timestamp | None = None) -> str:
+    """The legend's name of a yield column on nation ``key``'s chart: "10-Year Yield", "10-Year Real Yield"; a made-up real rate's its column, "10-Year Yield Less Target", or "10-Year Yield Less Euro Area Target" where the target is that of an area the nation is not (``Nation.rates_area``).
+
+    One of ``YIELD_WORDS`` says what it is: "2-Year Yield (worked out)"; of
+    two parts, those a chart from ``start`` to ``end`` holds: "3-Month Yield
+    (Treasury Bills, OIS from 2009)", or "3-Month Yield (OIS)" from 2010.
+    """
+    if column in MADE_UP_COLUMNS:
+        return column.replace("Less Target", less_target_words(key))
+    parts = YIELD_WORDS.get(key, {}).get(column, ())
+    nexts = [since for _words, since in parts[1:]] + [None]
+    held = [(words, since) for (words, since), until in zip(parts, nexts) if (until is None or start is None or start < until) and (since is None or end is None or end >= since)]
+    said = ", ".join(words if not place else f"{words} from {since:%Y}" for place, (words, since) in enumerate(held))
+    return f"{column} Yield ({said})" if said else f"{column} Yield"
 
 
 def less_target_words(key: str) -> str:
@@ -2537,19 +2568,19 @@ NATIONS: tuple[Nation, ...] = (
     # (Terry, 2026-10-08, batch 10.2: for nations other than Canada and the
     # U.S., all ticked; the standard variable rate alone before; the tracker
     # with them since batch 9.5, as the plan said: "five UK mortgage lines
-    # when mortgages are ticked"), the 10y-5y and 20y-10y spreads.
+    # when mortgages are ticked"), the 10y-5y and 20y-10y spreads. Every nominal
+    # term but the 6-month since 50.4 (14.13), the 5-, 10- and 20-year alone before.
     Nation(
-        "uk", "United Kingdom", ("gb", "uk", "gbr"), _with_less_later("5y", "10y", "20y", *REAL_YIELD_TERMS), "UK",
+        "uk", "United Kingdom", ("gb", "uk", "gbr"),
+        _with_less_later("1m", "3m", "1y", "2y", "3y", "5y", "7y", "10y", "20y", "30y", *REAL_YIELD_TERMS), "UK",
         market_timezone="Europe/London", currency="GBP", debt_aggregates=("gross", "net", "market"), overnight_rate="SONIA",
         # Central and local government: the devolved governments are inside
         # central government in its accounts (CountryMetadata UK, uk_data).
         level_boxes=(("f", "Central"), ("m", "Local")), level_synonyms=(("n", "m"),),
-        # Its own defaults since batch 54.19 (the factory settings): its 2-year fixed mortgage, the one most taken; 10y-5y,
-        # having no 2-year. Its yields the 10-year, every chart's (its own 5y 10y 20y r30 from batch 50.2 until then).
-        own_defaults=(
-            ("mortgage_terms", ("2f",)),
-            ("spread_pairs", (("10y", "5y"),)),
-        ),
+        # Its own default since batch 54.19 (the factory settings): its 2-year fixed mortgage, the one most taken. Its yields the
+        # 10-year, every chart's (its own 5y 10y 20y r30 from batch 50.2 until then); its spread 10y-2y, every chart's, since
+        # it has a 2-year (50.4, 14.13; 10y-5y until then).
+        own_defaults=(("mortgage_terms", ("2f",)),),
     ),
     # Batch 4: drawn only when asked for, as the UK is. Its code "de" names it
     # in --nations only: "--de" is --debt and "--de:fp" --debt:fp, so a value

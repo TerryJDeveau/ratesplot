@@ -65,10 +65,11 @@ from .br_data import BANKS_GDP_TO
 from .ce_data import AKK_FROM, BNR_YIELDS_FROM, OVERNIGHT_FROM, polonia_named
 from .commodities import MONTHLY_CODES, OLDER_PRICES, ORE_IRON_PERCENT, ORE_SPOT_FROM, months_drawn
 from .companies import FUND_PRICED, holders_named
-from .config import AKK_NAMED, ASSET_CODES, COMPANY_NAMES, COMPANY_SHARE_CURVES, BANXICO_NAMED, BNR_NAMED, BNR_YIELDS_NAMED, BR, BR_BANK_NAMED, BR_BANK_NAMED_ALONE, BR_TREASURY_NAMED, CH, CN, CNB_NAMED, CN_LENDING_RATES, COMPARE_KEY, CZ, HU, IN, IS, LISTED_BY_LISTING, LISTED_LABEL, MASTER_SYMBOLS, METAL_CODES, MNB_NAMED, MX, NBP_NAMED, PAYMENTS_BALANCE_LABELS, PAYMENTS_LABELS, PESO_RATE_ON_FRED_FROM, PL, RIKSBANK_NAMED, RO, SE, SNB_NAMED, STATICE_NAMED, TRUE_NATIONS, US, ZA, ZA_TREASURY_NAMED, PlotConfig, compare_kind, nation_by_key, unit_words, with_compared_units
+from .config import AKK_NAMED, ASSET_CODES, COMPANY_NAMES, COMPANY_SHARE_CURVES, BANXICO_NAMED, BNR_NAMED, BNR_YIELDS_NAMED, BR, BR_BANK_NAMED, BR_BANK_NAMED_ALONE, BR_TREASURY_NAMED, CH, CN, CNB_NAMED, CN_LENDING_RATES, COMPARE_KEY, CZ, HU, IN, IS, LISTED_BY_LISTING, LISTED_LABEL, MASTER_SYMBOLS, METAL_CODES, MNB_NAMED, MX, NBP_NAMED, PAYMENTS_BALANCE_LABELS, PAYMENTS_LABELS, PESO_RATE_ON_FRED_FROM, PL, RIKSBANK_NAMED, RO, SE, SNB_NAMED, STATICE_NAMED, MADE_UP_NOMINAL, TRUE_NATIONS, UK_SWAPS_FROM, US, YIELD_TERMS, ZA, ZA_TREASURY_NAMED, PlotConfig, compare_kind, compare_spread, nation_by_key, unit_words, with_compared_units
 from . import private_data
 from .config import PRIVATE_INDEXES
 from .metals import IMF_MONTHS
+from .uk_curves import UK_PAR_TERMS
 from .version import version_text
 from .za_data import PRIME_ABOVE_POLICY, PRIME_WORKED_OUT_FROM, ZA_TREASURY_FROM
 
@@ -609,11 +610,33 @@ def _of_its_share(curves: Iterable[tuple[str, str]]) -> dict[str, bool]:
     return {measure: any(its.search(name) for name in names) for measure, its in _SHARE_CURVES.items()}
 
 
+def _holds_uk_term(curves: Iterable[tuple[str, str]], config: PlotConfig, nation_key: str, term: str) -> bool:
+    """Whether a file holds the UK's yield of ``term``, or a curve taken from it: a spread, one less later inflation, or the comparison of any of these."""
+    names = [name for name, axis in curves if axis == YIELD_AXIS]
+    if nation_key == COMPARE_KEY:
+        measure = config.compare_measure
+        pair = compare_spread(measure)
+        return any(name.startswith(nation_by_key("uk").name) for name in names) and term in (pair or (MADE_UP_NOMINAL.get(measure, measure),))
+    if nation_key != "uk":
+        return False
+    return any(name.startswith(f"{YIELD_TERMS[term]} Yield") or term.upper() in name.removesuffix(" Spread").split("–") for name in names)
+
+
+def _uk_par_years(curves: Iterable[tuple[str, str]], config: PlotConfig, nation_key: str) -> str:
+    """Which of the UK's yields a file holds are par yields worked out (50.4, ``uk_curves``): "2- and 30-year yields", "2-year yield"; "" for none."""
+    years = [str(years) for column, years in UK_PAR_TERMS.items() if _holds_uk_term(curves, config, nation_key, f"{years}y")]
+    return "" if not years else f"{years[0]}-year yield" if len(years) == 1 else f"{'-, '.join(years[:-1])}- and {years[-1]}-year yields"
+
+
 def _said_worked_out(curves: Iterable[tuple[str, str]], config: PlotConfig, nation_key: str, amounts_in: str | None = None, title: str = "") -> str:
-    """What a data file's subtitle says of a curve whose values no source publishes, "" for none: the companies' market values (14.0), South Africa's prime lending rate from the day it is worked out from its policy rate (batch 14.3, ``za_data.prime_rates``), and the exchange rates adjusted for inflation (54.54, ``real_fx``)."""
+    """What a data file's subtitle says of a curve whose values no source publishes, "" for none: the UK's yields of its curve (50.4, ``uk_curves``), the companies' market values (14.0), South Africa's prime lending rate from the day it is worked out from its policy rate (batch 14.3, ``za_data.prime_rates``), and the exchange rates adjusted for inflation (54.54, ``real_fx``)."""
     curves, said = list(curves), []
     if nation_key == ZA.key and config.end >= PRIME_WORKED_OUT_FROM and any(name.startswith("Prime Lending Rate") for name, _axis in curves):
         said.append(f"the prime lending rate from {PRIME_WORKED_OUT_FROM:%Y-%m-%d} worked out as the policy rate plus {PRIME_ABOVE_POLICY:.2f} points")
+    if (years := _uk_par_years(curves, config, nation_key)):
+        said.append(f"the UK's {years} worked out, as par yields, from the Bank of England's spot curve")
+    if _holds_uk_term(curves, config, nation_key, "3m") and config.start < UK_SWAPS_FROM:
+        said.append("the UK's 3-month yield before 2009 worked out from its Treasury bills' rate of discount")
     if any(_REAL_RATE.search(name) for name, _axis in curves):
         prices = nation_key == COMPARE_KEY and compare_kind(config.compare_measure) == "commodities"  # 56.3
         said.append("the commodities' prices adjusted for inflation worked out from the prices quoted and the currency's consumer prices" if prices

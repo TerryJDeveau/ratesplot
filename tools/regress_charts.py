@@ -1848,6 +1848,14 @@ CASES: dict[str, list[str]] = {
     "copper_real_mx": ["--na:us,mx", "--comm:copper", "--fx:real", "-l", "-s:1987-12", "--e:1995-12-31"],
     "cmp_rfx_1989": ["--na:us,pl,is", "--com:rfx", "-l", "-s:1989", "--e:2000-12-31"],
     "cmp_fx_parities": ["--na:ca,us,de", "--com:fx", "-l", "-s:1950-02", "--e:1960-06-30"],
+    # 50.4 (14.13): the UK's ten nominal terms, those worked out from its curve, the bills' and the swaps'; spreads by the month while either term is, then by the day;
+    # the swaps alone; two terms less later inflation; and a term and a spread of it compared.
+    "uk_curve_terms": ["--na:gb", "--y:1m,3m,1,2,3,5,7,10,20,30", "-l", "-s:1974"],
+    "uk_spreads_months": ["--na:gb", "--y:2,10", "--sp:10-2,10-3m,20-10,30-10", "-l", "-s:1978"],
+    "uk_short_2012": ["--no-label", "--na:gb", "--y:1m,3m,2", "--sp:2-3m", "-s:2012"],
+    "uk_less_later7": ["--na:gb", "--y:7,i7,i30", "-l", "-s:1979"],
+    "cmp_2y_uk": ["--na:ca,us,gb,de", "--com:2y", "-l", "-s:1979"],
+    "cmp_10y3m_uk": ["--na:ca,us,gb", "--com:10y-3m", "-l", "-s:1975"],
 }
 
 

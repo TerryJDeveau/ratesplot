@@ -1256,7 +1256,7 @@ _SPREAD_CHOICES = (
     ("", tuple((f"{a}-{b}", f"{a}–{b}") for a, b in DEFAULT_SPREADS)),
     # 10y-3m and 30y-10y, defaults with 10y-2y until batch 50.2 (decision 189), offered first.
     ("", tuple((f"{a}-{b}", f"{a}–{b}") for a, b in (("10y", "3m"), ("30y", "10y"), ("2y", "3m"), ("5y", "2y"), ("30y", "2y")))),
-    # The UK has only the 5-, 10- and 20-year (batch 3); the U.S. has them too.
+    # The UK's own until it had a 2-year (batch 3 to 50.4); the U.S. has them too.
     ("", tuple((f"{a}-{b}", f"{a}–{b}") for a, b in (("10y", "5y"), ("20y", "10y"), ("20y", "5y")))),
 )
 # The spreads the Compare tab's boxes offer (batch 54.5 (b)): each pair a nation's list offers, those of
@@ -2201,7 +2201,7 @@ OPTIONS: tuple[Option, ...] = (
     Option(
         "spread-pairs", Kind.VALUE, ("spread_pairs",), "rates", "--spreads:LIST / --sp:LIST",
         "pairs of yield terms, the first less the\nsecond (default "
-        f"{format_spreads((DEFAULT_SPREADS,), PlotConfig())};\nthe UK's: 10y-5y); turns --spreads on",
+        f"{format_spreads((DEFAULT_SPREADS,), PlotConfig())}); turns --spreads on",
         names=("spreads",), shortest=2, parse=parse_spreads, turns_on="spreads",
         label="Spreads", format=format_spreads, editor="choices", choices=_SPREAD_CHOICES, panel="rates",
         topic="spreads",

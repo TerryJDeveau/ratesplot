@@ -12,9 +12,11 @@ reach them; ``tools/uk_fixtures/README.md`` holds the measurements):
   millennium's are redemption yields of real gilts, which the par curve
   follows (a par yield is the coupon a gilt priced at par would pay) and the
   zero-coupon curve does not, by up to 0.9 points in 1979-1981; and the
-  market quotes the 10-year as a gilt's yield. The 2- and 30-year are not
-  offered: only the Bank's workbooks have them (the 30-year from 2016 only),
-  and the current ones are inside a 39 MB archive.
+  market quotes the 10-year as a gilt's yield. The 1-, 2-, 3-, 7- and
+  30-year, which the database lacks, are par yields worked out from the
+  Bank's spot curve, and the 1- and 3-month its curve of overnight index
+  swaps (50.4, ``uk_curves``); before that curve the 3-month is the yield of
+  Treasury bills (``bill_yields``).
 * Debt: general government consolidated gross debt (ONS BKPX, the
   Maastricht measure, the counterpart of Canada's general government gross
   debt), monthly from 1975-03. Before it the millennium's national debt
@@ -61,10 +63,9 @@ fails, the baked history alone, with a warning.
 
 from __future__ import annotations
 
-import functools
 import io
-import zipfile
 from datetime import datetime
+from collections.abc import Iterable
 from functools import partial
 
 import pandas as pd
@@ -73,8 +74,6 @@ from .config import (
     BILLION,
     BOE_IADB_FROM,
     BOE_IADB_URL,
-    BOE_LATEST_CURVES_URL,
-    BOE_REAL_CURVE_ARCHIVE_URL,
     DATE_COLUMN,
     GDP_COLUMN,
     MILLION,
@@ -88,15 +87,17 @@ from .config import (
     UK_MARKET_DEBT_COLUMN,
     UK_NATIONAL_DEBT_COLUMN,
     UK_NET_DEBT_COLUMN,
+    UK_SWAPS_FROM,
     YIELD_TERMS,
     PlotConfig,
     component_column,
     nation_by_key,
 )
-from .baked import with_recent_part
+from .baked import read_series, with_recent_part
 from .http import downloads_of, uk_get
 from .joins import CARRIED_ATTR, chain, embedded_frame, ttm_sum
 from .market_value import with_market_value
+from .uk_curves import BOE_BAKED_SOURCE, UK_CURVE_EARLIEST, UK_PAR_TERMS, UK_REAL_EARLIEST, UK_REAL_TERMS, UK_SWAP_TERMS, curve_of, curve_series
 from .uk_archive_data import (
     EMBEDDED_UK_10Y_HISTORY,
     EMBEDDED_UK_20Y_HISTORY,
@@ -105,9 +106,6 @@ from .uk_archive_data import (
     EMBEDDED_UK_POPULATION_HISTORY,
 )
 
-# The Bank of England database's series are baked (batch 19.2) under
-# ``ratesplot/data/boe/`` (``tools/bake_archives.py --only boe``).
-BOE_BAKED_SOURCE = "boe"
 # ``Datefrom`` names the month in English (``iadb_date``); strftime's %b
 # would follow the machine's locale.
 _ENGLISH_MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
@@ -120,37 +118,33 @@ UK_YIELD_EARLIEST = {
     "10-Year": pd.Timestamp("1993-11-01"),
     "20-Year": pd.Timestamp("2000-01-04"),
 }
-# The UK's terms (config.YIELD_TERMS keys), in their order.
+# The terms of the database's par yields (config.YIELD_TERMS keys), in their order.
 UK_YIELD_TERMS = tuple(term for term, column in YIELD_TERMS.items() if column in UK_YIELD_SERIES)
 # The baked monthly history of a term, drawn as steps before its daily series begins.
 _YIELD_HISTORY = {"10-Year": EMBEDDED_UK_10Y_HISTORY, "20-Year": EMBEDDED_UK_20Y_HISTORY}
-# The real yields (batch 13.3): chart column -> its years on the Bank of
-# England's real spot curve, fitted to index-linked gilts, in Excel files on its
-# Yield curves page, and the first day of each (measured 2026-11-04: daily; 5, 7
-# and 10 years from the first; 20 years with none from 1988-10 to 1992-04 or from
-# 1995-12 to 1996-02, breaks in its line; 30 years only since the curve was
-# published past 25, 2016).
-UK_REAL_TERMS = {"5-Year Real": 5, "7-Year Real": 7, "10-Year Real": 10, "20-Year Real": 20, "30-Year Real": 30}
-UK_REAL_EARLIEST = {
-    "5-Year Real": pd.Timestamp("1985-01-02"),
-    "7-Year Real": pd.Timestamp("1985-01-02"),
-    "10-Year Real": pd.Timestamp("1985-01-02"),
-    "20-Year Real": pd.Timestamp("1986-06-09"),
-    "30-Year Real": pd.Timestamp("2016-01-04"),
+# The 3-month before the swaps' curve (``uk_curves``) begins: the Bank's month-end rate of discount of 3-month Treasury
+# bills, from 1975-01; it stopped with 2017-06. A discount is a part of the sum repaid, so the yield, on what the bill
+# costs, is higher (``bill_yields``): 16.97 for the 16.28 of 1980-03.
+UK_BILLS_SERIES = "IUMAJNB"
+UK_BILLS_EARLIEST = pd.Timestamp("1975-01-01")
+_BILL_DAYS = 91
+_YEAR_DAYS = 365
+# Two days on which the Bank's par yields are misprints at all three terms: 0.15 to 0.43 points from the par yields of its
+# own curve, which runs on smoothly from the day before to the day after, and equals them to 0.01 on both of those. Each
+# by what is published and what is drawn, the curve's (``uk_curves.par_yields``; 2027-01-01).
+_PAR_MISPRINTS = {
+    "5-Year": {"2003-09-12": (4.8220, 4.3911), "2006-12-18": (4.7861, 4.9404)},
+    "10-Year": {"2003-09-12": (4.9666, 4.6254), "2006-12-18": (4.5190, 4.6860)},
+    "20-Year": {"2003-09-12": (4.9011, 4.7110), "2006-12-18": (4.2278, 4.3975)},
 }
-# In either of the Bank's zips: the real curve's workbooks, by their names'
-# start, and in each the sheet of its spot curve ("4. spot curve", "4.  real
-# spot curve" to 2004), not its short end's.
-_REAL_WORKBOOK_START = "GLC Real"
-_REAL_SPOT_SHEET_WORD = "spot curve"
-# The current month's file is all a drawing asks for, so it can only add days
-# after the bake's last (a bake more than a few days old leaves a gap, a break
-# in the line, until the daily job's next run): the recent part begins the day
-# after it. A fitted curve's day is not revised there.
-_REAL_CURVE_RECENT = pd.DateOffset(days=-1)
 # Where ``fetch_uk_yields`` records, in the frame's ``attrs``, the last date
 # of each column's monthly history ({column: date}), which is drawn as steps.
 YIELD_HISTORY_ATTR = "monthly_history_through"
+# Where it records what a spread sets against a term's monthly figure while the other term is daily (50.4): the other's
+# average of that month, or its last figure in it where the monthly ones are month ends' (the bills'). {monthly column:
+# {daily column: {month: figure}}}, plain figures: pandas compares attrs by value.
+BESIDE_MONTHS_ATTR = "beside_months"
+MONTH_ENDS = ("3-Month",)
 _NO_VALUES = pd.Series(dtype=float, index=pd.DatetimeIndex([], name=DATE_COLUMN))
 # Short forward-fill of the daily yields: bridges a holiday or a missing
 # print in one term, so a spread has a value on the days the other has (as
@@ -341,78 +335,23 @@ def iadb_series(code: str, *, revised: bool = False) -> pd.Series:
     )
 
 
-def real_curve_code(column: str) -> str:
-    """The name of a real yield's baked file: the Bank's curve and its years (``GLC.REAL.SPOT.10``)."""
-    return f"GLC.REAL.SPOT.{UK_REAL_TERMS[column]}"
+def bill_yields() -> pd.Series:
+    """The yields of the UK's 3-month Treasury bills at each month's end, worked out from the Bank's rate of discount (``UK_BILLS_SERIES``), dated by the month's first day, to the last month before the swaps' curve; from the bake alone, a series that has stopped."""
+    discount = read_series(BOE_BAKED_SOURCE, UK_BILLS_SERIES)
+    if discount is None:
+        raise ValueError(f"{UK_BILLS_SERIES} is not in the program's history")
+    discount = discount.dropna().loc[lambda values: values.index < UK_SWAPS_FROM]
+    yields = (discount / (1.0 - discount / 100.0 * _BILL_DAYS / _YEAR_DAYS)).round(4)
+    return yields.set_axis(pd.DatetimeIndex(yields.index.to_period("M").start_time, name=DATE_COLUMN).as_unit(discount.index.unit))
 
 
-@functools.lru_cache(maxsize=2)
-def parse_real_spot_curves(content: bytes) -> pd.DataFrame:
-    """Read one of the Bank's yield-curve zips: its real spot curve at the years of ``UK_REAL_TERMS``, a date-indexed float column per chart column.
-
-    Each workbook of the real curve holds a sheet of the spot curve: a row of
-    its years, then a row per day, the date first, an empty cell at a year
-    with no value (no bonds there that day). A zip with no such workbook or
-    sheet, or a sheet with no row of years, raises; a month with no day yet
-    is no rows. Cached as it is read once for each term: the caller's own copy.
-    """
-    import openpyxl
-
-    wanted = {years: column for column, years in UK_REAL_TERMS.items()}
-    rows: dict[pd.Timestamp, dict[str, float]] = {}
-    with zipfile.ZipFile(io.BytesIO(content)) as bundle:
-        names = [name for name in bundle.namelist() if name.startswith(_REAL_WORKBOOK_START) and name.endswith(".xlsx")]
-        if not names:
-            raise ValueError(f"no workbook of the real curve among {bundle.namelist()}")
-        for name in names:
-            book = openpyxl.load_workbook(io.BytesIO(bundle.read(name)), read_only=True, data_only=True)
-            sheets = [sheet for sheet in book.sheetnames if _REAL_SPOT_SHEET_WORD in sheet.lower() and "short" not in sheet.lower()]
-            if len(sheets) != 1:
-                raise ValueError(f"{name}: expected one sheet of the spot curve, found {book.sheetnames}")
-            places: dict[int, str] | None = None
-            for row in book[sheets[0]].iter_rows(values_only=True):
-                if places is None:
-                    # The row of years: numbers after its first cell (2.5, 3 … 25 or 40).
-                    if sum(isinstance(cell, (int, float)) for cell in row[1:]) > len(wanted):
-                        places = {place: wanted[cell] for place, cell in enumerate(row) if cell in wanted}
-                elif isinstance(row[0], datetime):
-                    values = {
-                        column: float(row[place]) for place, column in places.items()
-                        if place < len(row) and isinstance(row[place], (int, float))
-                    }
-                    if values:
-                        rows[pd.Timestamp(row[0])] = values
-            book.close()
-            if places is None:
-                raise ValueError(f"{name}: no row of years in its sheet {sheets[0]!r}")
-    frame = pd.DataFrame.from_dict(rows, orient="index", columns=list(UK_REAL_TERMS), dtype=float)
-    return frame.set_axis(pd.DatetimeIndex(frame.index, name=DATE_COLUMN)).sort_index()
-
-
-def real_curve_latest() -> pd.DataFrame:
-    """Ask the Bank for the current month's file of its curves: the real spot curve's days so far this month (``parse_real_spot_curves``)."""
-    return parse_real_spot_curves(uk_get(BOE_LATEST_CURVES_URL).content).copy()
-
-
-def real_curve_archive() -> pd.DataFrame:
-    """Ask the Bank for its archive of the real curve, 25 MB: every finished month (``parse_real_spot_curves``); for the bake alone, and a copy with no bake."""
-    return parse_real_spot_curves(uk_get(BOE_REAL_CURVE_ARCHIVE_URL).content).copy()
-
-
-def real_spot_series(column: str) -> pd.Series:
-    """Return one real yield of the Bank's spot curve, without missing days: its baked history, then the days of the current month's file after it.
-
-    As ``iadb_series`` (batch 19.2), but for what the recent part can be
-    (``_REAL_CURVE_RECENT``). If the Bank fails, the baked history alone, to
-    its last date, with a warning.
-    """
-
-    def answer(start: pd.Timestamp | None) -> pd.Series:
-        latest = real_curve_latest()
-        whole = latest if start is not None else pd.concat([real_curve_archive(), latest]).sort_index()
-        return whole[column].dropna()
-
-    return with_recent_part(BOE_BAKED_SOURCE, real_curve_code(column), f"Bank of England {real_curve_code(column)}", answer, _REAL_CURVE_RECENT)
+def _mended(column: str, daily: pd.Series) -> pd.Series:
+    """A daily par yield with its misprints (``_PAR_MISPRINTS``) put right, where the Bank still publishes them."""
+    for day, (published, right) in _PAR_MISPRINTS.get(column, {}).items():
+        if abs(daily.get(pd.Timestamp(day), 0.0) - published) < 5e-5:
+            daily = daily.copy()
+            daily[pd.Timestamp(day)] = right
+    return daily
 
 
 def _ons_date(row: dict, frequency: str) -> pd.Timestamp:
@@ -544,6 +483,11 @@ def uk_series_earliest(config: PlotConfig) -> dict[str, pd.Timestamp]:
             earliest[f"{column} Yield ({source})"] = pd.Timestamp(history[0][0]) if history else UK_YIELD_EARLIEST[column]
         elif term in terms and column in UK_REAL_TERMS:
             earliest[f"{column} Yield (the Bank of England's real spot curve)"] = UK_REAL_EARLIEST[column]
+        elif term in terms and column in UK_PAR_TERMS:
+            earliest[f"{column} Yield (worked out from the Bank of England's nominal spot curve)"] = UK_CURVE_EARLIEST[column]
+        elif term in terms and column in UK_SWAP_TERMS:
+            bills = column == "3-Month"
+            earliest[f"{column} Yield ({'Treasury bills before the' if bills else 'the'} overnight index swaps)"] = UK_BILLS_EARLIEST if bills else UK_CURVE_EARLIEST[column]
     named = {
         "UK National Debt (alone, before 1975)": EMBEDDED_UK_DEBT_HISTORY,
         "TTM Nominal GDP (UK, annual before 1955)": EMBEDDED_UK_GDP_HISTORY,
@@ -562,11 +506,14 @@ def fetch_uk_yields(config: PlotConfig) -> pd.DataFrame:
     fails is drawn from its bake (batch 19.2, ``iadb_series``); one neither
     baked nor answered leaves the term drawn from its monthly history alone,
     or left out where it has none, with a warning. A chosen term the UK does
-    not have is named. A real yield (batch 13.3) is its daily spot curve
-    (``real_spot_series``), with no history before it.
+    not have is named. A yield of the Bank's curves (``uk_curves``: the real
+    ones, batch 13.3; those the database lacks and the short rates, 50.4) is
+    daily, with no history before it but the 3-month's, the Treasury bills'
+    (``bill_yields``).
     """
-    chosen = [column for column in config.fetched_yield_columns if column in UK_YIELD_SERIES or column in UK_REAL_TERMS]
-    absent = [column for column in config.yield_columns if column not in UK_YIELD_SERIES and column not in UK_REAL_TERMS]
+    offered = lambda column: column in UK_YIELD_SERIES or curve_of(column) is not None  # noqa: E731
+    chosen = [column for column in config.fetched_yield_columns if offered(column)]
+    absent = [column for column in config.yield_columns if not offered(column)]
     if absent and len(absent) < len(config.yield_columns):  # none left: plotting._warn_no_yields
         print(f"  Note: no UK {', '.join(absent)} yield; the UK chart is drawn without it.")
     if not chosen:
@@ -575,18 +522,13 @@ def fetch_uk_yields(config: PlotConfig) -> pd.DataFrame:
     columns: dict[str, pd.Series] = {}
     history_through: dict[str, pd.Timestamp] = {}
     for column in chosen:
-        if column in UK_REAL_TERMS:
-            try:
-                columns[column] = real_spot_series(column).rename(column)
-            except Exception as exc:
-                print(f"  Warning: Bank of England {column} yield unavailable ({exc}); drawn without it.")
-            continue
-        code = UK_YIELD_SERIES[column]
-        history = embedded_frame(_YIELD_HISTORY.get(column, []), column)
+        of_a_curve = curve_of(column) is not None
+        code = "" if of_a_curve else UK_YIELD_SERIES[column]
+        history = bill_yields().to_frame(column) if column == "3-Month" else embedded_frame(_YIELD_HISTORY.get(column, []), column)
         try:
-            daily = iadb_series(code)
+            daily = curve_series(column) if of_a_curve else _mended(column, iadb_series(code))
         except Exception as exc:
-            print(f"  Warning: Bank of England {column} par yield ({code}) unavailable ({exc}); "
+            print(f"  Warning: Bank of England {column} {'yield' if of_a_curve else f'par yield ({code})'} unavailable ({exc}); "
                   + ("drawn from its monthly history alone." if history is not None else "drawn without it."))
             daily = _NO_VALUES
         monthly = history[column] if history is not None else _NO_VALUES
@@ -604,9 +546,41 @@ def fetch_uk_yields(config: PlotConfig) -> pd.DataFrame:
     for column in frame.columns:
         daily_part = frame.index > history_through.get(column, pd.Timestamp.min)
         frame.loc[daily_part, column] = frame.loc[daily_part, column].ffill(limit=_DAILY_FILL_LIMIT)
+    beside = _beside_months(columns, history_through)
     frame = frame.rename_axis(DATE_COLUMN).loc[config.start : config.end]
     frame.attrs[YIELD_HISTORY_ATTR] = history_through
+    frame.attrs[BESIDE_MONTHS_ATTR] = beside
+    _note_worked_out(frame.columns)
     return frame
+
+
+def _beside_months(columns: dict[str, pd.Series], through: dict[str, pd.Timestamp]) -> dict[str, dict[str, dict[pd.Timestamp, float]]]:
+    """What ``BESIDE_MONTHS_ATTR`` holds: for each term with a monthly history, each other term's figure of those months from its own daily ones, from whole series, before the window cuts them."""
+    found: dict[str, dict[str, dict[pd.Timestamp, float]]] = {}
+    for monthly, last in through.items():
+        months = columns[monthly].loc[:last].index
+        for other, values in columns.items():
+            days = values.loc[values.index > through.get(other, pd.Timestamp.min)].dropna()
+            if other == monthly or days.empty:
+                continue
+            by_month = days.groupby(days.index.to_period("M").start_time)
+            figures = (by_month.last() if monthly in MONTH_ENDS else by_month.mean())
+            figures = figures.loc[figures.index.isin(months)]
+            if not figures.empty:
+                found.setdefault(monthly, {})[other] = {month: float(value) for month, value in figures.items()}
+    return found
+
+
+def _note_worked_out(columns: Iterable[str]) -> None:
+    """Say in the log which of the yields the Bank of England does not publish as they are drawn (50.4): a comparison's and a spread's legend have no room for it."""
+    years = [str(UK_PAR_TERMS[column]) for column in UK_PAR_TERMS if column in columns]
+    if years:
+        listed = f"{'-, '.join(years[:-1])}- and {years[-1]}-year yields are" if len(years) > 1 else f"{years[0]}-year yield is"
+        print(f"  Note: the UK's {listed} worked out, as par yields, from the Bank of England's spot curve.")
+    if "3-Month" in columns:
+        print("  Note: the UK's 3-month yield is its Treasury bills' at each month's end to 2008-12, worked out from their rate of discount, and from 2009 the rate of overnight index swaps, no government's yield.")
+    if "1-Month" in columns:
+        print("  Note: the UK's 1-month yield is the rate of overnight index swaps, no government's yield.")
 
 
 @downloads_of("ONS public sector debt")
