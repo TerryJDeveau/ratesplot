@@ -277,6 +277,10 @@ ECB_CURRENCIES = ("PLN", "CZK", "HUF", "RON")
 ECB_RATES_READ = {currency: f"D.{currency}.EUR.SP00.A" for currency in (*ECB_CURRENCIES, "USD")}
 IMF_RATES_READ = {currency: f"{nation}.XDC_USD.PA_RT.M" for currency, nation in zip(ECB_CURRENCIES, ("POL", "CZE", "HUN", "ROU"))}
 IMF_RATES_TO = pd.Timestamp("1998-12-31")
+# One of those months is a misprint at the IMF, the zloty's of 1998-11: 3.2191 between 3.4955 and 3.4858. The OECD's average of
+# it (FRED CCUSMA02PLM618N), within 0.5 % of the IMF's in the months beside it, is drawn in its place while the IMF gives it
+# so (2027-01-01): the month, what is given and what is drawn.
+IMF_RATE_MISPRINTS = {"PLN": (pd.Timestamp("1998-11-01"), 3.2191, 3.4462)}
 _EURO_PRICE_DAYS = 10
 # The days on which a currency's rate is a month's average, dated by the month's first day: the first, and the first day of the
 # month its daily rates begin in (the króna has none). The Canadian dollar's of 1913 to 1962 are a year's, each year's held through its months.
@@ -386,7 +390,11 @@ def _older(currency: str) -> tuple[_Older, ...]:
         if months is None:
             return ()
         months = months.dropna()  # each dated by its last day in the bake, as the IMF's other series are, by its first here
-        return (_Older(months.set_axis(months.index.to_period("M").start_time), f"IMF {IMF_RATES_READ[currency]}"),)
+        months = months.set_axis(months.index.to_period("M").start_time)
+        month, given, drawn = IMF_RATE_MISPRINTS.get(currency, (None, 0.0, 0.0))
+        if month in months.index and abs(months[month] - given) < 5e-4:
+            months[month] = drawn
+        return (_Older(months, f"IMF {IMF_RATES_READ[currency]}"),)
     if currency != "MXN":
         return _older_lists(currency)
     pesos = read_series(_BANXICO, _BANXICO_PESOS_PER_DOLLAR)

@@ -139,6 +139,11 @@ def check_sum() -> None:
 
 def check_averages() -> None:
     print("-- which rates are months' averages (56.9), against the baked figures")
+    with chart_ending(END), contextlib.redirect_stdout(io.StringIO()):
+        zloty = units_per_usd_history("PLN", END)
+    given = read_series("imf", "POL.XDC_USD.PA_RT.M")
+    check("the zloty's month that is a misprint at the IMF drawn as the OECD has it, the bake left as the IMF gives it, the other months as they are", zloty[DAY("1998-11-01")] == 3.4462 and abs(float(given["1998-11"].iloc[0]) - 3.2191) < 5e-4
+          and np.allclose(zloty.loc["1990":"1998-10"], given.loc["1990":"1998-10"]), (zloty[DAY("1998-11-01")], float(given["1998-11"].iloc[0])))
     for code in (each for each in CURRENCY_SYMBOLS if each not in ASSET_CODES and each != "USD"):
         with chart_ending(END), contextlib.redirect_stdout(io.StringIO()):
             days = units_per_usd_history(code, END).loc[:END].index
