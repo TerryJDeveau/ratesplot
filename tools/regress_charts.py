@@ -1330,6 +1330,22 @@ CASES: dict[str, list[str]] = {
     "cmp_four_metals": ["--na:ca,us,gb", "--comm:gold,silver,platinum,palladium", "--treat", "--com:fx", "-l", "-s:1990"],
     "cmp_platinum_base": ["--na:ca,us,jp", "--comm:gold", "--treat", "--com:fx", "--base:platinum", "-l", "-s:1970"],
     "platinum_real_reg": ["--na:us", "--comm:platinum", "--fx:real", "--reg", "-l", "-s:1960"],
+    # 14.12: twelve more by the month (56.2 (d)): the metals, over iron ore's misprint; coal and the food by the kilogram, in two currencies; one the master; gold's, silver's and
+    # platinum's old months in another currency, a point a month; and the commodities' prices compared (56.3): by the day and by the month together; in a master's currency over the
+    # gas's wellhead years; more than are named; in gold; adjusted, against a base's currency, with segments; as TTM changes; in a company; none ticked.
+    "monthly_metals": ["--na:ca,us", "--comm:aluminium,nickel,zinc,lead,tin,ironore", "-l", "-s:1960"],
+    "monthly_food": ["--na:ca,us", "--comm:coal,coffee,cocoa,sugar,cotton,beef", "-l", "-s:1960"],
+    "monthly_ore_held": ["--comm:ironore", "-l", "-s:1963", "--e:1968-12"],
+    "monthly_beef_master": ["--na:ca,us", "--comm:beef", "--master:beef", "--debt", "-l", "-s:1980"],
+    "metals_old_months": ["--na:ca,jp", "--comm:gold,silver,platinum", "-l", "-s:1971", "--e:1982-12"],
+    "cmp_commodities": ["--na:us", "--comm:gold,silver,copper,wti", "--com:commodities", "-l", "-s:1990"],
+    "cmp_commodities_master": ["--na:ca,us", "--comm:gold,wti,henryhub", "--com:commodities", "--master:CAD", "-l", "-s:1975"],
+    "cmp_commodities_many": ["--na:us", "--comm:gold,copper,ironore,coal,wheat,coffee,sugar,beef", "--com:commodities", "-l", "-s:1972"],
+    "cmp_commodities_gold": ["--na:us", "--comm:gold,silver,wti", "--com:commodities", "--base:gold", "-l", "-s:1970"],
+    "cmp_rcommodities_reg": ["--na:ca,us", "--comm:gold,wheat", "--com:rcommodities", "--base:ca", "--reg", "-l", "-s:1960"],
+    "cmp_commodities_ttm": ["--na:us", "--comm:copper,brent", "--com:commodities", "--ttm", "-l", "-s:2015"],
+    "cmp_commodities_company": ["--na:us", "--comm:gold,copper", "--compan:nvda", "--com:commodities", "--master:NVDA", "-l", "-s:2015"],
+    "cmp_commodities_none": ["--na:ca,us", "--com:commodities", "-s:2015"],
     # Batch 57 (12.0): the nations' share-price indexes: two in two currencies; alone, no currency else; a franc before 1999, the euro area's from then, one
     # begun late; the three whose figures are left out in part; in gold, with segments; under a master; adjusted, with segments; as TTM changes; its own limits.
     # Compared: five, each in its own currency; one ticked beside the nations, all in the base's; in a master's; adjusted, with segments; as TTM changes.

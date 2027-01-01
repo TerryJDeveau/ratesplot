@@ -1332,6 +1332,8 @@ DEFAULT_PAYMENTS_ITEMS = ("current",)
 COMPARE_KEY = "compare"
 COMPARE_TAB_TITLE = "Compare"
 REAL_FX_MEASURE = "rfx"  # the exchange rates adjusted for inflation, compared (54.54)
+COMMODITIES_MEASURE = "commodities"  # the commodities' prices compared (56.3)
+REAL_COMMODITIES_MEASURE = "rcommodities"  # the same adjusted for inflation
 SHARES_MEASURE = "shares"  # the share prices compared (batch 57)
 REAL_SHARES_MEASURE = "rshares"  # the same adjusted for inflation
 COMPANIES_MEASURE = "companies"  # the companies' market values compared (14.0)
@@ -1366,6 +1368,10 @@ COMPARE_OTHER_MEASURES = {
     "fx": ("fx", "Exchange Rates"),
     # 54.54: the same, each adjusted for the consumer prices of both its currencies (``real_fx``); "r" as in r10.
     REAL_FX_MEASURE: ("fx", "Inflation Adjusted Exchange Rates"),
+    # 56.3 (14.12): the price of each commodity ticked, all in one currency, each at 100 on the first date in the window they all
+    # have, on a log axis ("commodities", ``compare._draw_commodities``), and the same adjusted for consumer prices.
+    COMMODITIES_MEASURE: ("commodities", "Commodity Prices"),
+    REAL_COMMODITIES_MEASURE: ("commodities", "Inflation Adjusted Commodity Prices"),
     # Batch 57: the share-price index of each nation ticked and of each index ticked in the block Equities, each at 100 on the first
     # date in the window they all have, on a log axis ("shares", ``compare._draw_shares``), and the same adjusted for consumer prices.
     "shares": ("shares", "Share Prices"),
@@ -1391,6 +1397,8 @@ COMPARE_MEASURES = (*MARKET_YIELD_TERMS, *MADE_UP_TERMS, *COMPARE_OTHER_MEASURES
 # command line any other (--compare:7y-1m). Kind "spread": each nation's drawn as its chart draws it, broken at gaps, on
 # the yield axis, with a 0 line in place of the shading of its inverted stretches (``compare._draw_spread``).
 DEFAULT_COMPARE_MEASURES = ("10y",)
+# The kinds of measure a commodity can be the base of (54.13, 56.3): each currency's price of an ounce of gold, each commodity's.
+COMMODITY_BASED = ("fx", "commodities")
 # The comparison's own measure of amounts (batch 51.2, decision 199), in the order of the nations' fields: the
 # PlotConfig fields of its three, and the nations' fields each stands in for.
 COMPARE_UNIT_FIELDS = ("compare_relative", "compare_per_capita", "compare_constant", "compare_own_revenue")
@@ -1551,7 +1559,7 @@ def compare_spread(measure: str) -> tuple[str, str] | None:
 
 
 def compare_kind(measure: str) -> str:
-    """The kind of curve a comparison measure is (``COMPARE_OTHER_MEASURES``): "yield", "spread", "rate", "amount", "count", "index", "balance", "gap", "fx", "shares" or "companies"."""
+    """The kind of curve a comparison measure is (``COMPARE_OTHER_MEASURES``): "yield", "spread", "rate", "amount", "count", "index", "balance", "gap", "fx", "commodities", "shares" or "companies"."""
     if compare_spread(measure) is not None:
         return "spread"
     return "yield" if measure in YIELD_TERMS else COMPARE_OTHER_MEASURES[measure][0]
@@ -1991,6 +1999,8 @@ FX_REAL_AXIS_LABEL_EACH = "Inf. Adj. Units of Each Currency per {reference} at {
 FX_REAL_AXIS_LABEL_REBASED = f"Inf. Adj. {FX_AXIS_LABEL_REBASED}"
 FX_REAL_LABEL = "{rate} at {month} prices"
 FX_REAL_LABEL_REBASED = "{rate}, inf. adj."
+# The commodities' prices compared (56.3), each line at 100 on the first date drawn that all of them have: "in USD", "in Troy Ounces of Gold".
+COMMODITIES_AXIS_LABEL = "Commodity Prices in {unit} ({base} = 100, Log Scale)"
 # The share-price indexes (batch 57), each line at 100 on the first date drawn that all of them have.
 SHARES_STYLE = {"linewidth": 1.5} | SERIES_KINDS["shares"].drawstyle
 SHARES_TITLE = "Share Price Index"
@@ -5037,8 +5047,9 @@ class PlotConfig:
         """The nation the comparison chart is drawn against, by key (--base:NATION, batch 26.3); None without a base or a comparison.
 
         Gold or silver (54.13) is the reference of the exchange rates compared
-        alone: with another measure, no base (Terry, 2026-12-17: "If ‘Exchange
-        rates’ is not selected, they would be greyed-out").
+        alone, and since 56.3 what the commodities' prices compared are in: with
+        another measure, no base (Terry, 2026-12-17: "If ‘Exchange rates’ is not
+        selected, they would be greyed-out").
         """
         if not (self.compare and self.base) or self.commodity_base_idle:
             return None
@@ -5046,8 +5057,8 @@ class PlotConfig:
 
     @property
     def commodity_base_idle(self) -> bool:
-        """Whether the base chosen is a commodity and the measure compared is not the exchange rates, the only one a commodity is a base of (54.13)."""
-        return self.compare and self.base and self.base_nations[0] in COMMODITY_KEYS and compare_kind(self.compare_measure) != "fx"
+        """Whether the base chosen is a commodity and the measure compared is neither of the two a commodity is a base of, the exchange rates (54.13) and the commodities' prices (56.3)."""
+        return self.compare and self.base and self.base_nations[0] in COMMODITY_KEYS and compare_kind(self.compare_measure) not in COMMODITY_BASED
 
     @property
     def shares_of_total(self) -> bool:
@@ -5186,6 +5197,9 @@ class PlotConfig:
             if self.master_currency in {nation.currency for nation in self.nations_drawn}:  # gold's own, though it is no curve (56.1)
                 currencies.add(self.master_currency)
             return self.base_nation is None and len(currencies) > 1
+        if kind == "commodities":  # each price in U.S. dollars, or all in the master's currency (56.3)
+            return self.base_nation is None and self.master_currency != COMPARE_DEFAULT_CURRENCY and any(
+                nation.commodity and nation.currency != self.master_currency for nation in self.nations_drawn)
         if kind == "shares":  # each index in its own currency, or all in the master's (batch 57)
             return self.base_nation is None and len({nation.currency for nation in self.nations_drawn if not nation.asset}) > 1
         if kind == "companies":  # each value in U.S. dollars, or all in the master's currency (14.0); as shares of their total the same in any
@@ -5218,7 +5232,7 @@ class PlotConfig:
         kind = compare_kind(measure)
         if self.ttm_change:
             return "the comparison's TTM changes"
-        if kind in ("fx", "shares") or (kind == "companies" and not self.shares_of_total):
+        if kind in ("fx", "commodities", "shares") or (kind == "companies" and not self.shares_of_total):
             return None
         if kind == "companies":
             return "shares of the companies' total"

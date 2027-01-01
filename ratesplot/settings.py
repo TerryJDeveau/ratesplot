@@ -672,7 +672,7 @@ FIXED: tuple[RuleGroup, ...] = (
             Rule("legend._TITLE_MAX_WIDTH_FRACTION", "The most of the width a title takes"),
             Rule("legend._TITLE_MIN_SHRINK", "A title still too wide is drawn at this share of its size, again and again"),
             Rule("legend._TITLE_ABBREVIATE_BELOW", "A nation's name is shortened (CDN) only where the title would be drawn under this share of its size"),
-            Rule("compare.COMPANIES_NAMED", "A comparison's title names up to this many companies one by one, more of them by their number", "companies"),
+            Rule("compare.COMPANIES_NAMED", "A comparison's title names up to this many companies, or commodities, one by one, more of them by their number", "names"),
             Rule("legend._SUBTITLE_FS_REDUCTION_PT", "The subtitle's type under the title's", "points"),
             Rule("config.PRIVATE_NOTICE_PT", "The type of the owners' notice under a chart of Private data", "points"),
             Rule("legend._AXES_GAP_BELOW_SUBTITLE_PX", "The gap under the subtitle", "pixels"),

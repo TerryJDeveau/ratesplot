@@ -1998,6 +1998,16 @@ def check_equities(check: Check) -> None:
     at.checkbox(key="choice:compare-measure:rshares").check()
     at.run()
     check("adjusted for inflation: one measure at a time, in the address", not at.checkbox(key="choice:compare-measure:shares").value and "--compare:rshares" in address(at).split() and title() == "Canadian, US & Japanese Inflation Adjusted Share Prices", (title(), address(at)))
+    # 56.3: the commodities' prices, under a heading of their own before the share prices'.
+    at = new_page("--na:ca,us --comm:gold,wti --com:commodities --base:ca -s:2015 --e:2026-09-01")
+    at.session_state["tab"] = "Compare"  # as a click on its tab leaves it
+    at.run()
+    heads = [block.value for block in at.markdown if block.value in ("Exchange rates", "Commodity prices", "Share prices", "Companies' market values")]
+    check("the commodity prices compared, from the address, in the base's currency; their heading after the exchange rates'", not at.exception and title() == "Gold & WTI Crude Oil Prices in CAD" and heads == ["Exchange rates", "Commodity prices", "Share prices", "Companies' market values"]
+          and at.checkbox(key="choice:compare-measure:commodities").value and not at.checkbox(key="choice:base-nation:xau").disabled, (title(), heads))
+    at.checkbox(key="choice:compare-measure:rcommodities").check()
+    at.run()
+    check("... adjusted for inflation, and written", title() == "Inflation Adjusted Gold & WTI Crude Oil Prices in CAD" and "--compare:rcommodities" in address(at).split(), (title(), address(at)))
 
 
 def check_metals(check: Check) -> None:

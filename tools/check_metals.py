@@ -20,13 +20,18 @@ from dataclasses import replace
 from pathlib import Path
 from unittest import mock
 
+import matplotlib.dates as mdates
+import numpy as np
 import pandas as pd
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from ratesplot import axes, commodities, compare, fx, metal_quotes, metals, options, plotting, redraw, us_data  # noqa: E402
+from ratesplot import axes, commodities, compare, export, fx, metal_quotes, metals, options, plotting, redraw, us_data  # noqa: E402
+from ratesplot.baked import chart_ending  # noqa: E402
 from ratesplot.config import FX_COLOURS, METAL_CODES, NATIONS, TRUE_NATIONS, PlotConfig, nation_by_key, rate_label  # noqa: E402
+from ratesplot.frames import at_middle_of_month  # noqa: E402
+from ratesplot.prices import currency_prices  # noqa: E402
 
 RESULTS: list[bool] = []
 DAY = pd.Timestamp
@@ -452,6 +457,79 @@ def check_platinum() -> None:
     check("a price of the moment for each", config("--comm:platinum").quoted_columns("xpt") == config("--comm:palladium").quoted_columns("xpd") == ("Price",) and config("--comm:palladium").refresh_brings_nothing is None)
 
 
+def check_compared() -> None:
+    """The commodities' prices compared (56.3), each figure worked out here from the prices, the rates and the consumer prices by themselves."""
+    print("-- the commodities' prices compared (56.3), from the baked files")
+    end = DAY("2026-09-30")
+
+    def drawn(line: str):
+        """The comparison of a command line, its configuration, the log, its curves by their names in a saved file, and the legend's words."""
+        settings = plotting.resolve_start(config(f"{line} --e:{end:%Y-%m-%d}"))
+        figure, said = silently(lambda: compare.build_figure(settings))
+        lines = {export.series_of(each)[0]: each for ax in figure.axes for each in ax.get_lines() if export.series_of(each)}
+        data = {name: pd.Series(np.asarray(each.get_xydata(), dtype=float)[:, 1], index=pd.DatetimeIndex(mdates.num2date(np.asarray(each.get_xydata(), dtype=float)[:, 0])).tz_localize(None).normalize()) for name, each in lines.items()}
+        return figure, settings, said, data, [axes.as_plain(each.get_label()) for each in lines.values()]
+
+    with mock.patch.object(us_data, "fetch_fred_csv", side_effect=ConnectionError("down")), mock.patch.object(metals, "metals_get", side_effect=ConnectionError("down")), mock.patch.object(fx, "valet_group_download", side_effect=ConnectionError("down")), chart_ending(end):
+        price, _said = silently(lambda: {code: commodities.prices(code).loc[:end] for code in ("XAU", "XAG", "WTI", "CPR", "WHT")})
+        rate, _said = silently(lambda: fx.units_per_usd_history("CAD", end).loc[:end])
+        consumer, _said = silently(lambda: currency_prices("CAD").loc[:end])
+        plain, base, gold, real, both, join, ttm, none = (drawn(line) for line in (
+            "--na:us --comm:gold,copper,wti --com:commodities -s:1990", "--na:ca,us --comm:copper,wheat --com:commodities --base:ca -s:1985", "--na:us --comm:gold,silver,copper --com:commodities --base:gold -s:2010",
+            "--na:ca,us --comm:copper,gold --com:rcommodities --master:CAD -s:2000", "--na:us --comm:gold,wti --com:commodities -s:2000", "--na:us --comm:wti,copper --com:commodities -s:1983-04-01",
+            "--na:us --comm:copper,gold --com:commodities --ttm -s:2015", "--na:ca,us --com:commodities -s:2015"))
+
+    def same(found: pd.Series, wanted: pd.Series) -> bool:
+        """Whether a curve's points are ``wanted``'s on their dates, and it has some."""
+        return len(found) > 20 and bool(((found / wanted.reindex(found.index)) - 1).abs().max() < 1e-9)
+
+    check("in U.S. dollars with no base: each by its name, \"USD per oz Gold\" in a saved file", list(plain[3]) == ["USD per oz Gold", "USD per tonne Copper", "USD per bbl WTI"] and plain[4] == ["Gold", "Copper", "WTI crude oil"], (list(plain[3]), plain[4]))
+    january = lambda code: float(price[code].loc["1990-01"].mean())  # noqa: E731
+    check("... copper, by the month, at 100 on 1990-01; gold and oil, by the day, on their average of that month", same(plain[3]["USD per tonne Copper"], price["CPR"] / float(price["CPR"].loc["1990-01-01"]) * 100.0)
+          and all(same(plain[3][name], price[code] / january(code) * 100.0) for name, code in (("USD per oz Gold", "XAU"), ("USD per bbl WTI", "WTI"))), {name: round(float(values.iloc[-1]), 2) for name, values in plain[3].items()})
+    check("... its title and its axis", export.title_of(plain[0]) == "Gold, Copper & WTI Crude Oil Prices in USD" and {axes.as_plain(ax.get_ylabel()) for ax in plain[0].axes} == {"Commodity Prices in USD (1990-01-01 = 100, Log Scale)"},
+          (export.title_of(plain[0]), [ax.get_ylabel() for ax in plain[0].axes]))
+    monthly = rate.groupby(rate.index.to_period("M")).mean()
+    canadian = {code: price[code] * monthly.reindex(price[code].index.to_period("M")).to_numpy() for code in ("CPR", "WHT")}
+    check("with Canada the base: in its dollars, at each month's average rate", all(same(base[3][f"CAD per tonne {name}"], canadian[code] / float(canadian[code].loc["1985-01-01"]) * 100.0) for name, code in (("Copper", "CPR"), ("Wheat", "WHT"))) and export.title_of(base[0]).endswith("Prices in CAD"), export.title_of(base[0]))
+    months = price["XAU"].groupby(price["XAU"].index.to_period("M")).mean()
+    ounces = price["CPR"] / months.reindex(price["CPR"].index.to_period("M")).to_numpy()
+    check("with gold the base: in ounces of it, and it has no line", list(gold[3]) == ["oz Gold per oz Silver", "oz Gold per tonne Copper"] and same(gold[3]["oz Gold per tonne Copper"], ounces / float(ounces.loc["2010-01-01"]) * 100.0)
+          and "Gold is what the prices compared are in; it has no line." in gold[2] and export.title_of(gold[0]) == "Silver & Copper Prices in Gold", (list(gold[3]), export.title_of(gold[0])))
+    middles = at_middle_of_month(consumer.index)
+    dated = price["CPR"].loc["2000":] * monthly.reindex(price["CPR"].loc["2000":].index.to_period("M")).to_numpy()
+    deflated = dated / np.interp(mdates.date2num(dated.index), mdates.date2num(middles), consumer.to_numpy())
+    found = real[3]["CAD per tonne Copper, inf. adj."]
+    gap = float((found / (deflated / float(deflated.iloc[0]) * 100.0).reindex(found.index) - 1).abs().max())
+    check("adjusted for inflation under Canada's dollar as the master: over its consumer prices", gap < 2e-4 and export.title_of(real[0]) == "Inflation Adjusted Gold & Copper Prices in CAD" and real[4] == ["Gold, inf. adj.", "Copper, inf. adj."], (gap, export.title_of(real[0]), real[4]))
+    said = export.chart_data(real[0], real[1], "compare").subtitle
+    check("... a saved file says how, and names the World Bank", "the commodities' prices adjusted for inflation worked out from the prices quoted and the currency's consumer prices" in said and "exchange rates adjusted" not in said and "World Bank" in said, said)
+    first = max(price[code].loc["2000":].index[0] for code in ("XAU", "WTI"))
+    check("both by the day: at 100 on the later one's first day", all(abs(float(values.asof(first)) - 100.0) < 1e-9 for values in both[3].values()) and f"({first:%Y-%m-%d} = 100" in both[0].axes[0].get_ylabel() + both[0].axes[1].get_ylabel(), (first, {name: float(values.asof(first)) for name, values in both[3].items()}))
+    april = float(price["WTI"].loc["1983-04-04":"1983-04-30"].mean())
+    check("oil in the month its daily prices begin: on the average of that month's days", same(join[3]["USD per bbl WTI"].loc["1983-04-04":], price["WTI"] / april * 100.0), (april, float(join[3]["USD per bbl WTI"].iloc[0])))
+    wanted = price["CPR"].loc["2026-08-01"] / price["CPR"].loc["2025-08-01"]
+    changes = next((values for name, values in ttm[3].items() if "Copper" in name), pd.Series(dtype=float))
+    change = float(changes.loc[:"2026-08-20"].iloc[-1]) if len(changes) else float("nan")
+    check("as changes over twelve months: copper's of 2026-08, whether in % or as a multiple", any(abs(change - each) < 1e-6 for each in (wanted, (wanted - 1) * 100.0)) and export.title_of(ttm[0]).endswith(", TTM % Change"), (change, wanted, list(ttm[3]), export.title_of(ttm[0])))
+    check("no commodity ticked: said, and nothing drawn", "no commodity is ticked" in none[2] and not none[3] and "none of the commodities ticked" in export.title_of(none[0]), export.title_of(none[0]))
+    many = ",".join(options.commodity_word(nation) for nation in NATIONS if nation.commodity)
+    figure = drawn(f"--na:us --comm:{many} --com:commodities -s:2015")
+    check("every one at once: counted in the title, each in the legend once, none alike in its colour", export.title_of(figure[0]) == f"Prices of {len(figure[3])} Commodities in USD" and len(set(figure[4])) == len(figure[3]) == many.count(",") + 1
+          and len({line.get_color() for ax in figure[0].axes for line in ax.get_lines() if export.series_of(line)}) == len(figure[3]), (export.title_of(figure[0]), len(figure[3])))
+    # The choices.
+    check("its two words, and the companies' shorter ones as before", [config(f"--com:{word}").compare_measure for word in ("comm", "commodities", "rcomm", "com", "co", "rcom", "rc")]
+          == ["commodities", "commodities", "rcommodities", "companies", "companies", "rcompanies", "rcompanies"])
+    based = config("--na:ca,us --comm:gold,wti --com:commodities --base:gold")
+    check("a commodity its base, the rates' and no other's", based.base_nation == "xau" and not based.commodity_base_idle and config("--com:shares --base:gold").commodity_base_idle
+          and options.base_items_idle_reasons({"compare-measure": "commodities"}, {"compare": True}) == {} and len(options.base_items_idle_reasons({"compare-measure": "shares"}, {"compare": True})) == many.count(",") + 1)
+    check("a master acts on it, but the U.S. dollar, which it is in already, and not under a base", [config(f"--na:ca,us --comm:wti --com:commodities {more}").compared_in_master for more in ("--master:CAD", "--master:USD", "--master:CAD --base:us", "--master:WTI")] == [True, False, False, False]
+          and config("--na:us --comm:gold,wti --com:commodities --master:gold").compared_in_master)
+    check("segments are fitted to it, but for changes", config("--comm:wti --com:commodities").compared_segments_refusal is None and config("--comm:wti --com:commodities --ttm").compared_segments_refusal is not None)
+    one, other = (config(f"--na:ca,us --comm:gold,wti --com:commodities {more}") for more in ("--treat", "--no-treat"))
+    check("“Also treat as currency” doesn't draw it again", redraw.basis(one, "compare") == redraw.basis(other, "compare"))
+
+
 def check_colours() -> None:
     print("-- the colours of a metal's own chart (54.44)")
 
@@ -472,7 +550,7 @@ def check_colours() -> None:
 
 
 def main() -> int:
-    for part in (check_readers, check_history, check_stand_ins, check_quotes, check_rates, check_rules, check_energy, check_older_energy, check_monthly, check_platinum, check_colours):
+    for part in (check_readers, check_history, check_stand_ins, check_quotes, check_rates, check_rules, check_energy, check_older_energy, check_monthly, check_platinum, check_compared, check_colours):
         part()
     print(f"[metals] {sum(RESULTS)} of {len(RESULTS)} checks passed")
     return 0 if all(RESULTS) else 1

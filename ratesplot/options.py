@@ -95,12 +95,15 @@ from .config import (
     COMMODITIES,
     COMMODITY_UNITS,
     COMPANIES,
+    COMMODITIES_MEASURE,
+    COMMODITY_BASED,
     COMPANIES_MEASURE,
     EQUITIES,
     REAL_COMPANIES_MEASURE,
     PRICED,
     PRICED_KEYS,
     PRIVATE_INDEXES,
+    REAL_COMMODITIES_MEASURE,
     REAL_SHARES_MEASURE,
     NATIONS,
     NOMINAL_YIELD_TERMS,
@@ -418,8 +421,11 @@ def parse_payments_items(spec: str) -> tuple[str, ...]:
 
 # The leading parts one measure alone began with until another was added, still that one's, so that a line written before
 # draws what it drew: the debt's until batch 54.6 added "density", the mortgage rates' and GDP's until batch 54.55 added
-# "market" and "gap".
-_COMPARE_PARTS_KEPT = {"d": "debt", "de": "debt", "m": "mortgage", "g": "gdp"}
+# "market" and "gap", the companies' until 56.3 added "commodities".
+_COMPARE_PARTS_KEPT = {
+    "d": "debt", "de": "debt", "m": "mortgage", "g": "gdp", "co": COMPANIES_MEASURE, "com": COMPANIES_MEASURE,
+    "rc": REAL_COMPANIES_MEASURE, "rco": REAL_COMPANIES_MEASURE, "rcom": REAL_COMPANIES_MEASURE,
+}
 
 
 def parse_compare_measure(spec: str) -> tuple[str, ...]:
@@ -1327,6 +1333,9 @@ _COMPARE_CHOICES = (
     # rates’ is more appropriate just for human friendliness"), one measure of ten boxes having no place for a box under it.
     ("Exchange rates", ()),
     ("", (("fx", "As quoted"), (REAL_FX_MEASURE, "Inflation adjusted"))),
+    # 56.3: the commodities' own prices, the same way.
+    ("Commodity prices", ()),
+    ("", ((COMMODITIES_MEASURE, "As quoted"), (REAL_COMMODITIES_MEASURE, "Inflation adjusted"))),
     # Batch 57: the share-price indexes, the same way.
     ("Share prices", ()),
     ("", (("shares", "As published"), (REAL_SHARES_MEASURE, "Inflation adjusted"))),
@@ -1369,7 +1378,7 @@ _BASE_CHOICES = tuple(
 )
 # The commodities', in a block of their own after the nations' (56.1; Terry, 2026-12-26), one choice with them still. Gold and
 # silver (54.13; Terry, 2026-12-17: "two additional ‘base nation’ options should be present: Gold and Silver (meaning one troy
-# oz in each case)"), greyed unless the measure is the exchange rates (``base_items_idle_reasons``). Each a row's cell, as many
+# oz in each case)"), greyed unless the measure is the exchange rates or the commodities' prices (``base_items_idle_reasons``). Each a row's cell, as many
 # to a row as fit.
 _BASE_COMMODITIES = (("", tuple((nation.codes[0], f"{nation.name} ({COMMODITY_UNITS[nation.currency].box})") for nation in COMMODITIES)),)
 
@@ -1744,7 +1753,7 @@ OPTIONS: tuple[Option, ...] = (
     Option(
         "commodities", Kind.VALUE, (), "commodities", "--commodities:LIST / --comm:LIST",
         textwrap.fill("the charts of these commodities, " + ", ".join(commodity_word(nation) for nation in COMMODITIES[:-1]) + f" or {commodity_word(COMMODITIES[-1])}, with those of the nations named:", 42, break_on_hyphens=False) + "\neach one's price in the nations'\n"
-        "currencies, else in U.S. dollars, with\n--fx or without; with --treat and\n--compare:fx, a curve on that chart too\n"
+        "currencies, else in U.S. dollars, with\n--fx or without; with --treat and\n--compare:fx, a curve on that chart too;\n--compare:commodities compares the prices\n"
         "(--nations:xau,xag names them as well)",
         names=("commodities",), shortest=4, parse=parse_commodities, in_gui=False,
     ),
@@ -1829,8 +1838,8 @@ OPTIONS: tuple[Option, ...] = (
         "compare-measure", Kind.VALUE, ("compare_measures",), "compare", "--compare:MEASURE / --com:MEASURE",
         "the measure compared, one at a time: a\nyield term (10y, the default; 2y, r10,\n"
         "t10, i10 ...), a spread (10y-2y ...),\npolicy, mortgage, inflation, cpi, debt,\n"
-        "market (debt at market value), gap (market\nover face value), gdp, interest, listed\n(the listed companies' value),\npopulation, density, fx, rfx (fx adjusted\nfor inflation), current or trade; -r, -p\n"
-        "and --constant act on the amounts, in the\nmaster currency (else the base nation's,\nelse USD); turns --compare on",
+        "market (debt at market value), gap (market\nover face value), gdp, interest, listed\n(the listed companies' value),\npopulation, density, fx, rfx (fx adjusted\nfor inflation), commodities (their prices),\nshares, companies, each with an r before it\nadjusted for inflation, current or trade;\n-r, -p "
+        "and --constant act on the amounts,\nin the master currency (else the base\nnation's, else USD); turns --compare on",
         names=("compare",), shortest=3, parse=parse_compare_measure, turns_on="compare", label="Measure compared",
         format=format_terms, editor="choices", choices=_COMPARE_CHOICES, topic="compare", one_at_a_time=True,
     ),
@@ -1849,7 +1858,7 @@ OPTIONS: tuple[Option, ...] = (
     ),
     Option(
         "base-nation", Kind.VALUE, ("base_nations",), "compare", "--base:NATION",
-        "the base nation, by its code as --nations\ntakes it (ca, us, gb, de, fr, pt, it, es,\nnl, jp, au), one at a time; turns --base on;\nwith --compare:fx also a commodity, by its\nname or code (gold, xau), a unit of it",
+        "the base nation, by its code as --nations\ntakes it (ca, us, gb, de, fr, pt, it, es,\nnl, jp, au), one at a time; turns --base on;\nwith --compare:fx or :commodities also a\ncommodity, by its name or code (gold, xau),\na unit of it",
         names=("base",), shortest=3, parse=parse_base_nation, turns_on="base", label="Base nation's box",
         format=format_base_nation, editor="choices", choices=_BASE_CHOICES, panel="base", topic="compare",
         one_at_a_time=True, choices_apart=_BASE_COMMODITIES, apart_in="base-commodities",
@@ -3362,13 +3371,14 @@ def base_items_idle_reasons(payloads: Mapping[str, str], flags: Mapping[str, boo
 
     Gold and silver are the exchange rates' alone (Terry, 2026-12-17: "If
     ‘Exchange rates’ is not selected, they would be greyed-out in the ‘Base
-    nation’ block"); one ticked keeps its tick. Empty with the comparison
+    nation’ block"), and since 56.3 the commodities' prices', which can be in
+    one of them; one ticked keeps its tick. Empty with the comparison
     off, where every box is greyed with the base's own.
     """
     measure = _compared_measure(payloads) if flags.get("compare", False) else None
-    if measure is None or compare_kind(measure) == "fx":
+    if measure is None or compare_kind(measure) in COMMODITY_BASED:
         return {}
-    why = "a commodity is a base of the exchange rates alone, and the measure compared is another"
+    why = "a commodity is a base of the exchange rates and of the commodities' prices alone, and the measure compared is another"
     return {nation.codes[0]: why for nation in COMMODITIES}
 
 

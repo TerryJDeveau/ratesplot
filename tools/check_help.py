@@ -664,10 +664,10 @@ def check_fx() -> None:
           and not none_drawn({**dict.fromkeys(boxes, False), "gold": True}) and not none_drawn({**dict.fromkeys(boxes, False), "cdn": True}))
     base = {**base_flags, "compare": True, "base": True}
     debt = {**base_payloads, "compare-measure": "debt"}
-    check("as a base, live while the exchange rates are compared alone", list(base_items_idle_reasons(debt, base)) == list(COMMODITY_KEYS)
-          and all(base_items_idle_reasons({**base_payloads, "compare-measure": measure}, base) == {} for measure in ("fx", "rfx")))
+    check("as a base, live while the exchange rates or the commodities' prices are compared alone", list(base_items_idle_reasons(debt, base)) == list(COMMODITY_KEYS)
+          and all(base_items_idle_reasons({**base_payloads, "compare-measure": measure}, base) == {} for measure in ("fx", "rfx", "commodities", "rcommodities")))
     reasons = [greyed_reason("base-commodities", payloads, flags) for payloads, flags in ((debt, {**base, "base": False}), (debt, base), ({**debt, "compare-measure": "fx"}, base))]
-    check("their block's ⓘ says why they are greyed, by the base's box or by the measure", reasons[0] == "“Base nation” is unticked" and "a base of the exchange rates alone" in reasons[1]
+    check("their block's ⓘ says why they are greyed, by the base's box or by the measure", reasons[0] == "“Base nation” is unticked" and "a base of the exchange rates and of the commodities' prices alone" in reasons[1]
           and reasons[2] == "", reasons)
     rows = {block: [value for _caption, row in choice_rows(by_name("base-nation"), "", block=block) for value, _box in row] for block in ("base", "base-commodities", None)}
     check("the base's boxes in two blocks, one list", rows["base-commodities"] == list(COMMODITY_KEYS) and not set(COMMODITY_KEYS) & set(rows["base"])

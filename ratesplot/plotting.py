@@ -22,7 +22,7 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass, replace
 from functools import partial, wraps
-from typing import Callable, Iterable, Mapping, NamedTuple, Sequence
+from typing import Callable, Hashable, Iterable, Mapping, NamedTuple, Sequence
 
 import matplotlib.dates as mdates
 import matplotlib.pyplot as plt
@@ -140,6 +140,7 @@ from .config import (
     FX_REAL_AXIS_LABEL,
     FX_REAL_AXIS_LABEL_EACH,
     FX_REAL_LABEL,
+    FX_REAL_LABEL_REBASED,
     FX_REAL_TITLE,
     FX_STYLE,
     FX_TITLE,
@@ -169,6 +170,7 @@ from .config import (
     Nation,
     unit_words,
     FIRST_CLOSE_BY,
+    COMMODITIES_AXIS_LABEL,
     SHARES_AXIS_LABEL,
     SHARES_AXIS_LABEL_IN,
     SHARES_LABEL,
@@ -2311,6 +2313,85 @@ def prepare_commodity(config: PlotConfig, *, key: str) -> tuple[pd.DataFrame, pd
     return yields, macro, []
 
 
+def _hundred_together(drawn: Mapping[Hashable, pd.Series], firsts: Mapping[Hashable, pd.Timestamp], by_day: set) -> tuple[pd.Timestamp | None, dict[Hashable, float]]:
+    """The date on which lines compared are all at 100, that of the one that begins last, and each one's value there; None with no line.
+
+    ``firsts``: each one's first date in the window. ``by_day``: those of daily figures. Beside lines of months'
+    averages, one of these stands at 100 on the average of its days in that month, as they do, and begins at its
+    first whole month; with none of months, on the day itself.
+    """
+    firsts = dict(firsts)
+    by_day = by_day if by_day != set(drawn) else set()
+    for key in by_day:
+        month = firsts[key].to_period("M").start_time
+        firsts[key] = month if firsts[key].day <= FIRST_CLOSE_BY else month + pd.DateOffset(months=1)
+    since = max(firsts.values(), default=None)
+    values = {}
+    for key, series in drawn.items():
+        days = series.loc[(series.index >= since) & (series.index < since + pd.DateOffset(months=1))] if key in by_day else series.iloc[:0]
+        values[key] = float(days.mean() if len(days) else series.asof(since))
+    return since, values
+
+
+def commodity_curves(wanted: Sequence[Nation], currency: str, config: PlotConfig, *, adjusted: bool) -> list[tuple[Nation, ExtraCurve]]:
+    """The curves of commodities' prices compared (56.3), each in ``currency``, every one at 100 on the first date in the window all of them have, on one axis.
+
+    Each is the price its own chart draws (``fx.units_per_unit``; "CAD per oz Gold" in an exported file), so a line
+    rises as the commodity gains, where among the exchange rates compared it falls. What the lines are at 100 on and
+    at which date: ``_hundred_together``; one priced by the day beside one by the month, on its average of that month.
+    ``adjusted``: over the consumer prices of ``currency`` first (``real_fx.adjusted_for_inflation``), as on its own
+    chart; in another commodity, or in a company, which have none, as it is. The log says what a price leaves out.
+    """
+    codes = tuple(each.currency for each in wanted)
+    fred_ahead_for((currency, *codes))  # FRED's asked together, then read in turn
+    quotes = metals_now((currency, *codes), config)
+    note_prices((currency, *codes), config)
+    prices: dict[str, pd.Series] = {}
+    real = False
+    for code in codes:
+        values = units_per_unit(currency, code, until=config.end, quotes=quotes)
+        if values.empty:
+            print(f"  Warning: no price of {COMMODITY_NAMES[code]} in {currency} by the End; it is not drawn.")
+            continue
+        prices[code] = values
+    if adjusted and prices:
+        priced = {code: adjusted_for_inflation({currency: values}, code, config.end) for code, values in prices.items()}
+        prices = {code: each.values[currency] for code, each in priced.items() if currency in each.values and not each.values[currency].empty}
+        real = any(each.adjusted for each in priced.values())
+    firsts = {code: _first_in_window(values, config) or values.index[0] for code, values in prices.items()}
+    latest = max(firsts.values(), default=None)
+    # By the day where the month they are at 100 in isn't whole among its months' averages; in a company's value, at its quarters' ends, none is.
+    by_day = set() if currency in COMPANY_NAMES else {code for code in prices if not by_the_month(code, latest + pd.offsets.MonthEnd(0))}
+    since, at_base = _hundred_together(prices, firsts, by_day)
+    base = "" if since is None else f"{since:%Y-%m-%d}"
+    axis_label = COMMODITIES_AXIS_LABEL.format(unit=currency_words(currency), base=base)
+    if real:
+        axis_label = f"Inf. Adj. {axis_label}"
+    curves = []
+    for nation in wanted:
+        code = nation.currency
+        if code not in prices:
+            continue
+        label = rate_label(currency, code)
+        label = FX_REAL_LABEL_REBASED.format(rate=label) if real else label
+        warn_series_coverage(config.start, {f"{label} (the comparison)": prices[code].index[0]})
+        curves.append((nation, ExtraCurve(
+            prices[code] / at_base[code] * 100.0,
+            label=named_for_wellhead(label, (code,), prices[code], config),
+            title=COMMODITY_NAMES[code],
+            axis_label=axis_label,
+            style=FX_STYLE | {"color": FX_COLOURS[code]},
+            value_format=format_index,
+            tick_format=format_index_tick,
+            export_axis=f"{FX_AXIS_PREFIX}index, {base} = 100",
+            kind="fx",
+            axis_group="fx",
+            currency=currency,
+            figures_alone=currency in COMPANY_NAMES,
+        )))
+    return curves
+
+
 def share_curves(wanted: Sequence[tuple[Nation, str]], config: PlotConfig, *, adjusted: bool, by_nation: bool, all_in_one: bool = False) -> list[tuple[Nation, ExtraCurve]]:
     """The curves of share-price indexes, each (``config.EQUITIES``) in a currency (batch 57): every one at 100 on the first date in the window all of them have, on one axis.
 
@@ -2364,11 +2445,7 @@ def share_curves(wanted: Sequence[tuple[Nation, str]], config: PlotConfig, *, ad
         drawn, real = adjusted_by_own_prices(values, config.end)
     drawn = {key: series for key, series in drawn.items() if not series.empty}
     firsts = {key: _first_in_window(series, config) or series.index[0] for key, series in drawn.items()}
-    by_day = {key for key in drawn if not values[key].monthly} if any(values[key].monthly for key in drawn) else set()
-    for key in by_day:  # beside months: from the first whole month
-        month = firsts[key].to_period("M").start_time
-        firsts[key] = month if firsts[key].day <= FIRST_CLOSE_BY else month + pd.DateOffset(months=1)
-    since = max(firsts.values(), default=None)
+    since, at_base = _hundred_together(drawn, firsts, {key for key in drawn if not values[key].monthly})
     base = "" if since is None else f"{since:%Y-%m-%d}"
     units = {currency for _key, currency in drawn}
     foreign = len(units) == 1 and any(index.currency not in units for index, _currency in wanted)
@@ -2376,12 +2453,6 @@ def share_curves(wanted: Sequence[tuple[Nation, str]], config: PlotConfig, *, ad
     if real:
         axis_label = f"Inf. Adj. {axis_label}"
     curves = []
-
-    def at_base(key: tuple[str, str]) -> float:
-        series = drawn[key]
-        days = series.loc[(series.index >= since) & (series.index < since + pd.DateOffset(months=1))] if key in by_day else series.iloc[:0]
-        return float(days.mean() if len(days) else series.asof(since))
-
     for index, currency in wanted:
         key = index.key, currency
         if key not in drawn:
@@ -2392,7 +2463,7 @@ def share_curves(wanted: Sequence[tuple[Nation, str]], config: PlotConfig, *, ad
         own_colour = PRIVATE_COLOURS[index.key] if index.private else COMPARE_COLOURS[index.shares_of]
         colour = own_colour if by_nation or len(drawn) == 1 else FX_COLOURS[currency]
         curves.append((index, ExtraCurve(
-            drawn[key] / at_base(key) * 100.0,
+            drawn[key] / at_base[key] * 100.0,
             label=label,
             title=SHARES_TITLE,
             axis_label=axis_label,

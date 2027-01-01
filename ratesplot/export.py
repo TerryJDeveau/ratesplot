@@ -615,7 +615,9 @@ def _said_worked_out(curves: Iterable[tuple[str, str]], config: PlotConfig, nati
     if nation_key == ZA.key and config.end >= PRIME_WORKED_OUT_FROM and any(name.startswith("Prime Lending Rate") for name, _axis in curves):
         said.append(f"the prime lending rate from {PRIME_WORKED_OUT_FROM:%Y-%m-%d} worked out as the policy rate plus {PRIME_ABOVE_POLICY:.2f} points")
     if any(_REAL_RATE.search(name) for name, _axis in curves):
-        said.append("the exchange rates adjusted for inflation worked out from the rates quoted and each currency's consumer prices")
+        prices = nation_key == COMPARE_KEY and compare_kind(config.compare_measure) == "commodities"  # 56.3
+        said.append("the commodities' prices adjusted for inflation worked out from the prices quoted and the currency's consumer prices" if prices
+                    else "the exchange rates adjusted for inflation worked out from the rates quoted and each currency's consumer prices")
     if any(name.startswith(LISTED_LABEL) for name, _axis in curves) or (nation_key == COMPARE_KEY and config.compare_measure == "listed"):
         if config.projections and config.quotes_can_reach:
             said.append("the listed companies' value after its last figure worked out from each nation's share prices, the OECD's")

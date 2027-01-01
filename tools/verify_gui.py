@@ -4646,10 +4646,10 @@ def check_batch512(check: Check) -> None:
             heads = [head.winfo_children()[0].cget("text") for head in editor.headings]
             # Batch 54.5: the yields less target and less later inflation, two groups after the real yields; (b) the
             # spreads after them. The share prices, 57.
-            check("its list in ten groups, each heading over a grid of its own",
+            check("its list in eleven groups, each heading over a grid of its own",
                   heads == ["Bond yields", "Real bond yields (inflation-linked)", "Bond yields less inflation target",
-                            "Bond yields less later inflation", "Bond yield spreads", "Other measures", "Exchange rates", "Share prices", "Companies' market values", "Balance of payments"]
-                  and len(editor.flows) == 10 and len({str(flow.frame) for flow in editor.flows}) == 10, heads)
+                            "Bond yields less later inflation", "Bond yield spreads", "Other measures", "Exchange rates", "Commodity prices", "Share prices", "Companies' market values", "Balance of payments"]
+                  and len(editor.flows) == 11 and len({str(flow.frame) for flow in editor.flows}) == 11, heads)
             terms = [widget.cget("text") for widget in editor.flows[0].frame.winfo_children()]
             check("the terms in their order", terms == ["1m", "3m", "6m", "1y", "2y", "3y", "5y", "7y", "10y", "20y", "30y"], terms)
             wide = [flow.columns for flow in editor.flows]
@@ -6667,6 +6667,20 @@ def check_metals(check: Check) -> None:
         w.settle()
         check("debt compared again: the ticks kept, no curve of theirs", app.flag_vars["gold"].get() and app.flag_vars["silver"].get()
               and not [name for name in shown(app, "compare") if "oz" in name], shown(app, "compare"))
+        # 56.3: their own prices compared, whether treated as currencies or not; in the base's currency; in gold, which then has no line.
+        measure.boxes["commodities"].set(True)
+        measure.box_changed("commodities")
+        w.settle()
+        words = lambda: export.as_plain(app.figures["compare"][0]._suptitle.get_text())  # noqa: E731
+        check("the commodity prices compared: gold's and silver's own, in U.S. dollars", (words(), shown(app, "compare")) == ("Gold & Silver Prices in USD", ["USD per oz Gold", "USD per oz Silver"]) and "--compare:commodities" in w.command_tokens(), (words(), shown(app, "compare")))
+        w.tick("base", True)
+        w.settle()
+        bases = app.choice_editors["base-nation"]
+        check("Base nation ticked: the metals' boxes live among the bases", enabled(bases.checks["xau"]) and words() == "Gold & Silver Prices in USD", words())
+        bases.boxes["xau"].set(True)
+        bases.box_changed("xau")
+        w.settle()
+        check("gold the base: silver in ounces of it, the written line draws the same", (words(), shown(app, "compare")) == ("Silver Prices in Gold", ["oz Gold per oz Silver"]) and w.written_draws_the_same(("compare",)), (words(), w.command_tokens()))
 
 
 def shown(app, key: str) -> list[str]:
@@ -6743,7 +6757,7 @@ def check_commodities(check: Check) -> None:
         measure.boxes["10y"].set(True)
         measure.box_changed("10y")
         w.settle()
-        check("a yield compared: both greyed, by the measure", not enabled(editor.checks["xau"]) and "a base of the exchange rates alone" in app._info_reason("base-commodities"), app._info_reason("base-commodities"))
+        check("a yield compared: both greyed, by the measure", not enabled(editor.checks["xau"]) and "a base of the exchange rates and of the commodities' prices alone" in app._info_reason("base-commodities"), app._info_reason("base-commodities"))
     # A line from before 11.0, and one naming the metals alone.
     with window(f"--na:us,xau,xag --fx -s:2015 {END}") as w:
         check("a line written before 11.0: the same boxes, each metal's price alone since 11.3", w.app.flag_vars["gold"].get() and w.app.flag_vars["silver"].get() and not w.app.flag_vars["treat-as-currency"].get()
