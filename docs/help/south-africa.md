@@ -38,6 +38,7 @@ At the start it draws the 10-year bond yield, the repo rate, the prime lending r
 - [Inflation adjusted](?help=constant-prices): at the consumer prices of one month, by the same index, from 1922-01.
 - [Price index (CPI)](?help=price-index): consumer prices, all items, 2010 = 100, monthly from 1922-01; unadjusted; no seasonally adjusted index is offered.
 - [Population](?help=population): the World Bank's midyear estimates on FRED ([POPTOTZAA647NWDB](https://fred.stlouisfed.org/series/POPTOTZAA647NWDB)), yearly from 1960, each year's drawn at its middle: 64.7 million in 2025. It has no step where four homelands left South Africa's own counts, from 1976 to 1981, nor where they came back in 1994, so it seems to count the whole territory throughout.
+- [Share prices](?help=share-prices), from 1960-01: the nation's index, by the month, from the OECD.
 - [Latest values](?help=latest-values): no quotes during the day for South Africa; its yields are monthly averages, so each line ends at the last month published.
 
 ## What this chart leaves out

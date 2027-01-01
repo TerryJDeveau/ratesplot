@@ -34,6 +34,7 @@ At the start it draws the 10-year bond yield, the policy rate, the 10-year mortg
 - [Inflation adjusted](?help=constant-prices): at the consumer prices of one month, by the same index, from 1955-01.
 - [Price index (CPI)](?help=price-index): all items, December 2025 = 100, monthly from 1955-01; unadjusted; no seasonally adjusted index is offered.
 - [Population](?help=population): the World Bank's midyear estimates on FRED ([POPTOTCHA647NWDB](https://fred.stlouisfed.org/series/POPTOTCHA647NWDB)), yearly from 1960, each year's drawn at its middle: 9.09 million in 2025. Its density is on [the Compare tab](?help=compare).
+- [Share prices](?help=share-prices), from 1955-01: the nation's index, by the month, from the OECD.
 - [Latest values](?help=latest-values): no quotes during the day for Switzerland.
 
 ## What this chart leaves out

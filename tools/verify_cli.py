@@ -454,6 +454,9 @@ CASES: list[list[str]] = [
     # 25.1: the listed companies' value, at least "lis"; its measures and limits; greyed for Iceland alone; compared.
     ["--listed"], ["--lis"], ["--li"], ["--listed:1"], ["--no-listed"], ["--listed", "--no-listed", "--debt"], ["--listed", "-r"], ["--listed", "-r", "--top:300%"],
     ["--listed", "--top:300%"], ["--listed", "--own"], ["--listed", "--debt", "--own"], ["--na:is", "--listed"], ["--listed", "--cpi", "--pop"],
+    # Batch 25: each nation's share prices, at least "sto"; beside one other kind of unit, refused beside two; its measures and the master.
+    ["--stocks"], ["--sto"], ["--st"], ["--stocks:1"], ["--no-stocks"], ["--stocks", "--no-stocks", "--debt"], ["--stocks", "--constant"], ["--stocks", "-p"], ["--na:ca,us", "--stocks", "--master:USD"],
+    ["--na:ca,us", "--stocks", "--debt", "-r", "--master:USD"], ["--stocks", "--cpi"], ["--stocks", "--fx", "--debt"], ["--stocks", "--fx", "--pop"], ["--stocks", "--fx", "--pop", "--cpi", "--debt"], ["--stocks", "--share"],
     ["--com:listed"], ["--com:lis"], ["--com:l"], ["--com:listed", "--compare-r"], ["--com:listed", "--compare-o"], ["--com:listed", "--base-total"],
     # Batch 58.1: debt and interest as % of each government's own revenue, from "own"; not with -r, -p or --constant; its limits
     # percentages; without debt or interest none; the comparison's own, from "compare-o", greyed but for debt and interest.

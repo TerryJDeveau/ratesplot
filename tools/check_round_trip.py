@@ -144,6 +144,7 @@ VALUES = (
     # The balance of payments (batch 23): each pair, beside the amounts or alone, under -r, -p and constant prices
     # (not idle with it alone on the right axis), with --reg and a limit; the pair kept while it is off; the "no" form.
     "--payments", "--pay:trade", "--pay:trade --yield --reg", "--pay --no-gdp --no-debt --no-interest -r", "--pay:tr -p --con",
+    "--stocks", "--stocks --con", "--sto --debt --gdp --reg:2", "--na:ca,us --stocks --master:usd", "--na:ca,us --stocks --debt -r --master:usd", "--stocks --cpi:sa", "--no-stocks", f"{FOUR} --stocks --fx",  # 25
     "--listed", "--listed -r --top:300%", "--lis --debt --no-daily", "--listed -p --con", "--no-listed", "--listed --own --debt",  # 25.1
     "--pay --top:5t", "--pay -r --top:30%", "--no-pay", "--pay:trade --no-pay", f"{FOUR} --pay:trade",
     # Daily values (batch 42.2): off, on, with the measures and the extra axis; greyed with no smooth series, kept.

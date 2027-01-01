@@ -48,6 +48,7 @@ At the start it draws the 10-year bond yield, the target for the Selic rate, the
 - [Inflation adjusted](?help=constant-prices): at the consumer prices of one month, by the same index, from 1994-12.
 - [Price index (CPI)](?help=price-index): the IPCA, all items, December 1993 = 100, monthly from 1994-12; unadjusted; no seasonally adjusted index is offered.
 - [Population](?help=population): the World Bank's midyear estimates on FRED ([POPTOTBRA647NWDB](https://fred.stlouisfed.org/series/POPTOTBRA647NWDB)), yearly from 1960, each year's drawn at its middle: 212.8 million in 2025. Its density is on [the Compare tab](?help=compare).
+- [Share prices](?help=share-prices), from 1993-01: the nation's index, by the month, from the OECD.
 - [Latest values](?help=latest-values): no quotes during the day for Brazil; its yields end at the last business day the program's daily job has read.
 
 ## What this chart leaves out

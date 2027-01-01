@@ -128,6 +128,8 @@ from .config import (
     PRICE_INDEX_LABEL,
     PRICE_INDEX_STYLE,
     PRICE_INDEX_TITLE,
+    EQUITIES,
+    NATION_SHARES_STYLE,
     POPULATION_AXIS_LABEL,
     POPULATION_LABEL,
     POPULATION_STYLE,
@@ -2071,7 +2073,7 @@ def _price_index(key: str, config: PlotConfig) -> ExtraCurve | None:
 def _extra_curves(
     key: str, config: PlotConfig, population: pd.Series | None, population_from: pd.Timestamp | None = None
 ) -> tuple[ExtraCurve, ...]:
-    """Nation ``key``'s curves on the extra axes, nearest the chart first: the price index (--cpi), then the population (--population, batch 13.5), which -p reads too, then the exchange rates (--fx, 14.2); empty without any.
+    """Nation ``key``'s curves on the extra axes, nearest the chart first: the price index (--cpi), then the population (--population, batch 13.5), which -p reads too, then the share prices (--stocks, 25), then the exchange rates (--fx, 14.2); empty without any.
 
     Two kinds of unit on the right at most (batch 14.1,
     ``options.check_right_axis_kinds``): where no amount is drawn, the first
@@ -2079,7 +2081,30 @@ def _extra_curves(
     """
     index = _price_index(key, config)
     count = _population_curve(config, population, population_from)
-    return tuple(curve for curve in (index, count) if curve is not None) + _fx_curves(key, config)
+    return tuple(curve for curve in (index, count) if curve is not None) + _nation_shares(key, config) + _fx_curves(key, config)
+
+
+def _nation_shares(key: str, config: PlotConfig) -> tuple[ExtraCurve, ...]:
+    """Nation ``key``'s share prices for --stocks (batch 25): its index as the block Equities' own chart draws it (``share_curves``), one line, at 100 on the first date in the window; none without --stocks.
+
+    In the nation's currency, or the master's while one has effect (``PlotConfig.shares_currency``), and over consumer
+    prices where the chart's amounts are (--constant), its name saying so. On the European Union's chart the euro area's
+    index, named so, as its policy rate is (``Nation.rates_area``). A market's price, so nothing fills it in or carries it on.
+    """
+    currency = config.shares_currency(key)
+    if not currency:
+        return ()
+    index = next(each for each in EQUITIES if each.shares_of == key)
+    area = nation_by_key(key).rates_area
+    curves = share_curves([(index, currency)], config, adjusted=config.constant_prices, by_nation=True)
+    return tuple(
+        replace(
+            curve,
+            title=" ".join(filter(None, ("Inflation Adjusted" if curve.label.endswith(SHARES_REAL_LABEL.format(label="")) else "", area.title(), SHARES_TITLE))),
+            style=curve.style | NATION_SHARES_STYLE,
+        )
+        for _index, curve in curves
+    )
 
 
 def _listed(names: Sequence[str]) -> str:

@@ -331,6 +331,8 @@ def check_together(check) -> None:
     check("… the factory settings' three rates among them (batch 54.19)", wait.options_of(parse_args([])) == {"policy", "mortgages", "inflation"}, wait.options_of(parse_args([])))
     check("… and the exchange rates adjusted for inflation, not as quoted (54.54)", wait.options_of(parse_args(["--fx:real"])) == {"real-rates"}
           and wait.options_of(parse_args(["--fx"])) == frozenset(), wait.options_of(parse_args(["--fx:real"])))
+    check("… and share prices in a master currency or over consumer prices, not as published (25)", wait.options_of(parse_args(["--stocks"])) == frozenset()
+          and all(wait.options_of(parse_args(["--na:ca,us", "--stocks", more])) == {"share-prices"} for more in ("--master:USD", "--constant")), wait.options_of(parse_args(["--stocks", "--constant"])))
     starting = wait.Figures()
     plain = starting.expected_requests(["us", "jp"])
     added = starting.expected_requests(["us", "jp"], options={"payments", "population"})

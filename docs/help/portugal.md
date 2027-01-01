@@ -21,6 +21,7 @@ At the start it draws the 10-year bond yield, the policy rate, inflation and the
 - [Inflation adjusted](?help=constant-prices): at the consumer prices of one month, by the same index, from 1955.
 - [Price index (CPI)](?help=price-index): Eurostat's harmonised index of consumer prices for Portugal from 1996-01, 2025 = 100, and before it, from 1955-01, the national index as the OECD published it, scaled to it; unadjusted; no seasonally adjusted index is offered.
 - [Population](?help=population): Eurostat's quarterly figures from 1995.
+- [Share prices](?help=share-prices), from 1988-01: the nation's index, by the month, from the OECD.
 - [Latest values](?help=latest-values): no quotes during the day for Portugal; its yields end at the last day BPstat has posted.
 
 ## Its own controls

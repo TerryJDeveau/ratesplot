@@ -21,6 +21,7 @@ At the start it draws the 10-year bond yield, the policy rate, inflation and the
 - [Inflation adjusted](?help=constant-prices): at the consumer prices of one month, by Statistics Canada's index from 1914-01.
 - [Price index (CPI)](?help=price-index): Statistics Canada's consumer price index from 1914-01, 2002 = 100; seasonally adjusted from 1992-01.
 - [Population](?help=population): Statistics Canada's estimates, yearly from 1867, quarterly from 1946.
+- [Share prices](?help=share-prices), from 1956-01: the nation's index, by the month, from the OECD.
 - [Latest values](?help=latest-values): the day's yields quoted by CNBC's feed (all but the 7-year), their time given in Toronto time.
 
 ## Its own controls

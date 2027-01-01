@@ -33,6 +33,7 @@ At the start it draws the 10-year bond yield, the policy rate, the mortgage rate
 - [Inflation adjusted](?help=constant-prices): at the consumer prices of one month, by the same index.
 - [Price index (CPI)](?help=price-index): the harmonised index from 1996-01, 2025 = 100, and before it, from 1990-01, the national index, scaled to it; unadjusted; no seasonally adjusted index is offered.
 - [Population](?help=population): Eurostat's quarterly figures from 1995: 10.91 million in 2026-Q3. Its density is on [the Compare tab](?help=compare).
+- [Share prices](?help=share-prices), from 1994-01: the nation's index, by the month, from the OECD.
 - [Latest values](?help=latest-values): no quotes during the day for Czechia; its yield is monthly, so the line ends at the last month published.
 
 ## What this chart leaves out

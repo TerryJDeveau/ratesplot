@@ -4323,6 +4323,46 @@ def check_listed_box(check: Check) -> None:
         check("... and live for the amounts", enabled(app.flag_boxes["base-total"]))
 
 
+def check_stocks(check: Check) -> None:
+    """Batch 25: “Share prices” among the nations' curves: its box, drawn and written, a third kind of unit unticked, the master and Inflation adjusted acting on it alone."""
+    with window(f"--na:ca,us -s:2000 --no-yields --debt {END}") as w:
+        app = w.app
+
+        def drawn(key: str = "cdn") -> list[str]:
+            return [line.get_label() for axis in app.figures[key][0].axes for line in axis.get_lines() if not line.get_label().startswith("_")]
+
+        width, boxes = app.column.winfo_reqwidth(), app.flag_boxes
+        check("its box, live and unticked, by its name, after the population's", boxes["stocks"].cget("text") == "Share prices" and enabled(boxes["stocks"]) and not app.flag_vars["stocks"].get()
+              and (boxes["stocks"].winfo_rooty(), boxes["stocks"].winfo_rootx()) > (boxes["population"].winfo_rooty(), boxes["population"].winfo_rootx()) and boxes["stocks"].winfo_rooty() < boxes["fx"].winfo_rooty(),
+              {name: (boxes[name].winfo_rootx(), boxes[name].winfo_rooty()) for name in ("cpi", "population", "stocks", "fx")})
+        app.info_marks["stocks"].event_generate("<Button-1>")
+        app.root.update()
+        next(widget for widget in all_widgets(app.info_panel) if widget.winfo_class() == "TButton" and widget.cget("text") == "More").invoke()
+        app.root.update()
+        check("More opens the share prices' page", "share-prices" in app.topic_windows, sorted(app.topic_windows))
+        w.tick("stocks", True)
+        w.settle()
+        check("ticked: written, and drawn beside the debt on each nation's chart", "--stocks" in w.command_tokens() and "Canadian shares in CAD" in drawn() and "U.S. shares in USD" in drawn("us") and any("Debt" in name for name in drawn()), drawn())
+        check("their charts the written line's", w.written_draws_the_same(("cdn", "us")))
+        w.tick("fx", True)
+        w.settle()
+        check("“Exchange rates” ticked beside the debt: “Share prices” unticked, not written", not app.flag_vars["stocks"].get() and "--stocks" not in w.command_tokens(), w.command_tokens())
+        w.tick("stocks", True)
+        w.settle()
+        check("... ticked again: the rates unticked", app.flag_vars["stocks"].get() and not app.flag_vars["fx"].get(), w.command_tokens())
+        w.tick("debt", False)
+        w.settle()
+        check("alone: “Inflation adjusted” and the segments live, “Per capita” greyed", enabled(boxes["constant"]) and enabled(boxes["regression"]) and not enabled(boxes["per-capita"]))
+        check("... and the master's boxes", not any(app.master_boxes[key].instate(["disabled"]) for key in ("cdn", "us")))
+        app.master_vars["us"].set(True)
+        app._master_ticked(next(nation for nation in NATIONS if nation.key == "us"))
+        w.tick("constant", True)
+        w.settle()
+        check("in U.S. dollars over consumer prices: written, and drawn so", {"--stocks", "--master:USD"} <= set(w.command_tokens()) and "Canadian shares in USD, inf. adj." in drawn(), (w.command_tokens(), drawn()))
+        check("their charts the written line's", w.written_draws_the_same(("cdn", "us")))
+        check("the column no wider for the box", app.column.winfo_reqwidth() == width, (width, app.column.winfo_reqwidth()))
+
+
 def check_batch541(check: Check) -> None:
     """Batch 54.1 (decision 216): “Exchange rates” among the comparison's other measures; a curve for each currency against USD, at 100 on the first date; a base nation their reference; their TTM changes."""
 
@@ -7126,6 +7166,7 @@ WINDOW_CHECKS: dict[str, Callable[[Check], None]] = {
     "batch512": check_batch512,
     "batch581": check_batch581,
     "listed": check_listed_box,
+    "stocks": check_stocks,
     "batch473": check_batch473,
     "batch141": check_batch141,
     "batch142": check_batch142,

@@ -21,6 +21,7 @@ At the start it draws the 10-year bond yield, the policy rate, inflation and the
 - [Inflation adjusted](?help=constant-prices): at the consumer prices of one month, by the CPI for all urban consumers from 1913-01.
 - [Price index (CPI)](?help=price-index): the CPI for all urban consumers from 1913-01, 1982–84 = 100, from FRED; seasonally adjusted from 1947-01.
 - [Population](?help=population): the Bureau of Economic Analysis' population, quarterly from 1947, from FRED.
+- [Share prices](?help=share-prices), from 1957-01: the nation's index, by the month, from the OECD.
 - [Latest values](?help=latest-values): for the days FRED doesn't have yet, the Treasury's own daily yields, and its daily Debt to the Penny for federal debt; then the day's yields quoted by CNBC's feed, their time given in New York time.
 
 ## FRED

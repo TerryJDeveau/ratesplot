@@ -33,6 +33,7 @@ At the start it draws the 10-year bond yield, the policy rate and inflation on t
 - [Inflation adjusted](?help=constant-prices): at the consumer prices of one quarter, by the same index.
 - [Price index (CPI)](?help=price-index): consumer prices, all items, quarterly from 1925-Q3, 2017-Q2 = 100; unadjusted; no seasonally adjusted index is offered.
 - [Population](?help=population): the World Bank's midyear estimates on FRED, yearly from 1960: 5.32 million in 2025. Its density is on [the Compare tab](?help=compare).
+- [Share prices](?help=share-prices), from 1967-01: the nation's index, by the month, from the OECD.
 - [Latest values](?help=latest-values): no quotes during the day for New Zealand; its yields are monthly averages, so each line ends at the last month published.
 
 ## What this chart leaves out

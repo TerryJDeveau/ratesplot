@@ -35,6 +35,7 @@ At the start it draws the 10-year bond yield, the target rate, the mortgage rate
 - [Inflation adjusted](?help=constant-prices): at the consumer prices of one month, by the same index, from 1957-01. ⚠ In the years of fast inflation GDP and interest come out too low; that page says by how much.
 - [Price index (CPI)](?help=price-index): the consumer price index, all items, the second half of July 2018 = 100, monthly from 1957-01; unadjusted; no seasonally adjusted index is offered.
 - [Population](?help=population): the World Bank's midyear estimates on FRED ([POPTOTMXA647NWDB](https://fred.stlouisfed.org/series/POPTOTMXA647NWDB)), yearly from 1960, each year's drawn at its middle: 131.9 million in 2025. Its density is on [the Compare tab](?help=compare).
+- [Share prices](?help=share-prices), from 1970-01: the nation's index, by the month, from the OECD.
 - [Latest values](?help=latest-values): no quotes during the day for Mexico.
 
 ## Beside other nations, before 1996

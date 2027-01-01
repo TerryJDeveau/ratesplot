@@ -1,6 +1,6 @@
 # Share prices of the nations
 
-An index of the prices of the shares traded in each nation, by the month: the Organisation for Economic Co-operation and Development's (OECD), for each of the thirty nations here, the euro area's in the European Union's place. Their boxes are in a block of their own, Equities, after the Commodities, shown once its Select button is pressed, and work as a commodity's do: each ticked gives the index a tab and a chart of its own, "Canadian shares", with or without a nation ticked. The chart holds the index alone, whatever the nations' charts draw.
+An index of the prices of the shares traded in each nation, by the month: the Organisation for Economic Co-operation and Development's (OECD), for each of the thirty nations here, the euro area's in the European Union's place. Their boxes are in a block of their own, Equities, after the Commodities, shown once its Select button is pressed, and work as a commodity's do: each ticked gives the index a tab and a chart of its own, "Canadian shares", with or without a nation ticked. The chart holds the index alone, whatever the nations' charts draw. **Share prices**, a box among each nation's curves, draws the same index on the nation's own chart, beside its yields, debt or GDP: On a nation's own chart, below.
 
 ## Foreign companies
 
@@ -62,6 +62,16 @@ The best-known U.S. indexes, the S&P 500, the Dow and the Nasdaq's, may not be p
 
 An index itself is no currency: it is never the master, never a base on the Compare tab, and never among the exchange rates.
 
+## On a nation's own chart
+
+Share prices, unticked at first, adds the nation's index to its chart as a green line and hides nothing. It is the line of the index's own chart: 100 on its first month in the window, each month's average a step across that month, on a log axis. The European Union's chart has the euro area's index, "Euro area shares in EUR".
+
+- **The currency** is the nation's. With a [master currency](?help=master-currency) in effect it is the master's, "Canadian shares in USD", each month converted at that month's average rate, as below, whatever rate the chart's amounts are converted at.
+- **Inflation adjusted**, the box for the chart's [amounts](?help=constant-prices), divides it by consumer prices too, "Canadian shares in CAD, inf. adj.": the nation's own, or the master currency's where it is converted. The box of the same name under Exchange rates doesn't act on it here. [Per capita](?help=per-capita) and [As % of GDP](?help=percent-of-gdp) leave it as it is, since an index is no amount.
+- **Its axis** is its own. It stands outside the right axis when GDP, debt, interest, the [listed companies' value](?help=listed-companies) or the [balance of payments](?help=payments) is drawn; with none of them it is the right axis. Top and Bottom are the amounts' limits, not the index's.
+- **Two kinds of unit at most** are drawn on the right: the amounts, the [price index](?help=price-index), the [population](?help=population), the share prices and the [exchange rates](?help=exchange-rates). So beside an amount the share prices are drawn without the other three. Ticking a box that would make three kinds unticks the outermost of the others (the exchange rates, then the share prices, then the population); on the command line three kinds together are refused.
+- [TTM % change](?help=general-options), the [regression segments](?help=regression) and the [line labels](?help=end-labels) act on it. Nothing is filled in between its months, and it isn't carried on to today.
+
 ## What it does and doesn't say
 
 - **Each month's figure is the average of its days**, dated by the month's first day, so a fall and a recovery within one month hardly show: in October 1987 the U.S. line falls by 12 %, where U.S. shares fell by about 20 % on the 19th alone.
@@ -96,3 +106,5 @@ A euro nation's shares were quoted in its own currency before 1999. So France's 
 ## On the command line
 
 `--equities:LIST`, at least `--eq`, names nations by their codes, as `--nations` does, and `ea` for the euro area: `--equities:ca,us,ea`. `--nations:ca,us --equities:ca` draws Canada's and the United States' charts and the Canadian index in both currencies; `--equities:ca` alone, the index alone. `--eqca:top:500` and `--eqca:bottom:50` set the Canadian index's axis, `--eqgb:` the United Kingdom's, and so on. `--fx:real` adjusts for inflation, `--master:USD` draws them in U.S. dollars. `--compare:shares` compares the indexes, `--compare:rshares` the same adjusted for inflation.
+
+`--stocks`, at least `--sto`, draws each nation's index on its own chart: `--nations:ca,us --stocks --debt`. As a series, `--stocks` alone draws the index alone: [Command line](?help=command-line). `--constant` adjusts it for inflation there, and `--master:USD` draws it in U.S. dollars. (`--share` is another option, the price of a share of each [company](?help=companies) ticked.)

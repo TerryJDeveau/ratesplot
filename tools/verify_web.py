@@ -1372,6 +1372,25 @@ def check_listed_box(check: Check) -> None:
     check("compared, from an address", not compared.exception and compared.checkbox(key="choice:compare-measure:listed").value and "--compare:listed" in address(compared).split(), address(compared))
 
 
+def check_stocks_box(check: Check) -> None:
+    """Batch 25: “Share prices” on the page: ticked, in the address; a third kind of unit unticked; alone, the master and Inflation adjusted live; three kinds in an address reported."""
+    at = new_page("--na:ca,us --debt --e:2026-09-01")
+    box = at.checkbox(key="flag:stocks")
+    check("its box, live and unticked", not at.exception and box.label.startswith("Share prices") and not box.value and not box.disabled, box.label)
+    box.check()
+    at.run()
+    check("ticked: in the address", not at.exception and "--stocks" in address(at).split(), address(at))
+    at.checkbox(key="flag:cpi").check().run()
+    check("“Price index (CPI)” ticked beside the debt: “Share prices” unticked", not at.exception and not at.checkbox(key="flag:stocks").value and "--stocks" not in address(at).split(), address(at))
+    at = new_page("--na:ca,us --stocks --e:2026-09-01")
+    check("alone: “Inflation adjusted” and the master's boxes live, “Per capita” greyed", not at.exception and not at.checkbox(key="flag:constant").disabled and not at.checkbox(key="master:us:").disabled
+          and at.checkbox(key="flag:per-capita").disabled)
+    at.checkbox(key="master:us:").check().run()
+    check("... USD the master: in the address", not at.exception and {"--stocks", "--master:USD"} <= set(address(at).split()), address(at))
+    at = new_page("--na:ca,us --stocks --cpi --debt --e:2019")
+    check("three kinds in an address: reported, and the defaults drawn", not at.exception and any("--cpi and --stocks cannot both be drawn" in block.value for block in at.warning), [block.value for block in at.warning])
+
+
 def check_batch473(check: Check) -> None:
     """Batch 47.3 (decision 159): “TTM % change” on the tab Compare; written. Since 54.12 in a block of its own, General options, on every tab since 54.17, as in the window."""
     at = new_page("--com --e:2026-09-01")
@@ -5124,7 +5143,7 @@ PAGE_CHECKS = (
     check_batch281, check_batch28s2, check_batch283, check_batch284, check_batch291, check_batch292, check_batch293,
     check_batch31, check_batch324, check_batch34, check_batch30, check_line_help, check_start_stopped, check_batch134,
     check_batch135, check_batch133, check_batch35, check_front_first, check_wait_colour, check_batch37, check_batch38, check_batch262,
-    check_batch263, check_batch512, check_batch581, check_listed_box, check_batch473, check_batch46, check_batch141, check_batch142, check_batch503,
+    check_batch263, check_batch512, check_batch581, check_listed_box, check_stocks_box, check_batch473, check_batch46, check_batch141, check_batch142, check_batch503,
     check_batch52, check_tab_rows, check_select_blocks, check_clear_all, check_open_blocks, check_batch514, check_batch516, check_refused_feed, check_batch541, check_batch545, check_batch545b,
     check_batch543, check_batch546, check_batch5417, check_batch5437, check_batch5455, check_batch5441, check_equities, check_companies, check_metals, check_commodities, check_real_fx, check_china, check_mexico, check_south_africa, check_brazil, check_switzerland, check_sweden, check_new_zealand, check_iceland, check_central_europe, check_european_union, check_settings,
 )

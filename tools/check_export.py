@@ -104,6 +104,7 @@ from ratesplot.version import asks_version_alone, version_line, version_text  # 
 DEFAULT_CASES = (
     "default", "c_reg1867", "u_reg_r", "c_lv_r", "c_p", "uk_rates", "de_rates", "policy_both", "all4", "constant_master",
     "cpi", "cpi_long", "population", "population_long", "real_alone",
+    "stocks", "stocks_master_real",  # batch 25: a nation's share prices beside its debt; in U.S. dollars over consumer prices
     # Batch 23: the balance of payments' pair, beside debt and GDP, with end labels; the UK's in U.S. dollars.
     "u_pay_mix", "uk_pay_master",
     # Germany's, a sum each month, in U.S. dollars beside the U.S.'s, fitted.

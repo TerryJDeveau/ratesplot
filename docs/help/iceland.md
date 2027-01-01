@@ -39,6 +39,7 @@ At the start it draws the index-linked 10-year yield, the policy rate and inflat
 - [Inflation adjusted](?help=constant-prices): at the consumer prices of one month, by the same index.
 - [Price index (CPI)](?help=price-index): consumer prices, all items, monthly from 1939-01, 2010 = 100; unadjusted; no seasonally adjusted index is offered.
 - [Population](?help=population): the World Bank's midyear estimates on FRED, yearly from 1960: 391,900 in 2025. Its density is on [the Compare tab](?help=compare).
+- [Share prices](?help=share-prices), from 1993-01: the nation's index, by the month, from the OECD.
 - [Latest values](?help=latest-values): no quotes during the day for Iceland; its yields are monthly, so each line ends at the last month published.
 
 ## What this chart leaves out
