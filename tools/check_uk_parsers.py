@@ -227,6 +227,9 @@ def check_curves() -> None:
     worth = [math.exp(-time * rate / 100) for time, rate in ((0.5, 2.0), (1.0, 3.0), (1.5, 3.5), (2.0, 4.0))]
     coupon = float(uk_curves.par_yields(rising, {"2-Year": 2}).iloc[0, 0])
     check("curves: a gilt paying the 2-year par yield in halves is worth 100 on a rising curve", abs(sum(coupon / 2 * each for each in worth) + 100 * worth[-1] - 100) < 1e-4, coupon)
+    coupon = float(uk_curves.par_yields(rising.assign(**{"0.5": math.nan}).drop(columns=[0.5]).rename(columns={"0.5": 0.5})[[0.5, 1.0, 1.5, 2.0]], {"2-Year": 2}).iloc[0, 0])
+    worth[0] = math.exp(-0.5 * 2.5 / 100)  # the line through 1 year's 3.0 and 1.5 years' 3.5
+    check("curves: ... and with its half-year blank, where the line through the next two points stands for it", abs(sum(coupon / 2 * each for each in worth) + 100 * worth[-1] - 100) < 1e-4, coupon)
     rates = uk_curves.parse_curve(zipped, uk_curves.SWAPS)
     check("curves: the swaps by months, from the short end's sheet, made simple yearly rates", [round(float(rates.iloc[0][name]), 4) for name in ("1-Month", "3-Month")] == [6.015, 6.0452], rates.to_dict())
     old = bundle(OIS=workbook({"1. fwd curve": swaps["1. fwds, short end"], "2. spot curve": swaps["3. spot, short end"]}))
@@ -248,7 +251,7 @@ def check_curves() -> None:
     check("a spread's other side by the month: its average beside an average; beside a month's end its last figure, on that day, and a term's average of the month where that is all there is",
           beside == {"20-Year": {"2-Year": {pd.Timestamp("2000-01-01"): two.loc["2000-01"].mean(), pd.Timestamp("2000-02-01"): two.loc["2000-02"].mean()}},
                      "3-Month": {"20-Year": {pd.Timestamp("2000-01-31"): 5.0, pd.Timestamp("2000-02-29"): 6.0}, "2-Year": {pd.Timestamp(day): two.loc[:day].iloc[-1] for day in ("2000-01-31", "2000-02-29", "2000-03-31")}}}, beside)
-    frame = pd.concat(columns.values(), axis=1, keys=columns).sort_index()
+    frame = pd.concat(columns.values(), axis=1, keys=columns, sort=True)
     both, mixed = (_difference(frame, *pair, beside).dropna() for pair in (("20-Year", "3-Month"), ("2-Year", "3-Month")))
     check("... and the spreads drawn of them, each on the month's last day", both.to_dict() == {pd.Timestamp("2000-01-31"): 4.0, pd.Timestamp("2000-02-29"): 4.0}
           and [str(day.date()) for day in mixed.index] == ["2000-01-31", "2000-02-29", "2000-03-31"], (both.to_dict(), mixed.to_dict()))
