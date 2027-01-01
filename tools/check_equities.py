@@ -29,7 +29,7 @@ sys.path.insert(0, str(ROOT))
 from ratesplot import compare, equities, fx, options, plotting, redraw  # noqa: E402
 from ratesplot.baked import read_series  # noqa: E402
 from ratesplot.cli import sort_tokens  # noqa: E402
-from ratesplot.config import COMPARE_COLOURS, EQUITIES, FX_COLOURS, NATIONS, SHARES_METADATA, TRUE_NATIONS, PlotConfig, nation_by_key  # noqa: E402
+from ratesplot.config import COMPARE_COLOURS, EQUITIES, FX_COLOURS, NATION_SHARES_STYLE, NATIONS, SHARES_METADATA, TRUE_NATIONS, PlotConfig, nation_by_key  # noqa: E402
 
 RESULTS: list[bool] = []
 DAY = pd.Timestamp
@@ -282,8 +282,89 @@ def check_comparison() -> None:
     check("a master acts where two currencies are compared and no base is chosen", list(acts.values()) == [True, False, False, True], acts)
 
 
+def on_nation(line: str, key: str) -> tuple[tuple, str]:
+    """The share curve of nation ``key``'s own chart (--stocks, batch 25) under ``line``, at the flat rates; and the log."""
+    drawn = config(line)
+    drawn = replace(drawn, start=drawn.start or DAY("2000-01-01"), end=DAY("2026-09-30")).for_nation(key)
+    with mock.patch.object(equities, "monthly_per_usd", side_effect=flat_months), mock.patch.object(plotting, "fred_ahead_for"):
+        return silently(lambda: plotting._nation_shares(key, drawn))
+
+
+def check_on_nations() -> None:
+    print("-- on a nation's own chart (batch 25)")
+    check("off by default; at least --sto; --share is a company's", not PlotConfig().share_prices and all(config(line).share_prices for line in ("--stocks", "--stock", "--sto"))
+          and not config("--share").share_prices and config("--share").company_price and "needs a value" in raised(lambda: config("--st")), raised(lambda: config("--st"))[:90])
+    alone = config("--na:ca,us --stocks")
+    check("a series: named alone, drawn alone, and a chart of something", not alone.has_left_axis_series and not alone.has_macro_series and alone.draws_a_curve)
+    for key, line, label in (("cdn", "--na:ca,us --stocks -s:2000", "Canadian shares in CAD"), ("fr", "--na:fr --stocks -s:1980", "French shares in EUR"), ("eu", "--na:eu --stocks -s:1990", "Euro area shares in EUR")):
+        (one,), _said = on_nation(line, key)
+        index = next(index for index in EQUITIES if index.shares_of == key)
+        (own,), _said = curves(f"--eq:{index.codes[0]} {line.split()[-1]}")
+        check(f"{label}: the line its own chart draws, at 100 on the window's first month, in the curve's own colour", one.label == label and one.values.equals(own.values)
+              and one.values.loc[one.values.index >= config(line).start].iloc[0] == 100.0 and one.style == own.style | NATION_SHARES_STYLE, (one.label, one.style))
+        check("... titled", one.title == ("Euro Area Share Price Index" if key == "eu" else "Share Price Index"), one.title)
+    check("none without it, nor on a share index's or a commodity's chart", on_nation("--na:ca --debt", "cdn")[0] == () and config("--na:ca --eq:ca --comm:gold --stocks").shares_currency("eqca") == ""
+          and config("--na:ca --eq:ca --comm:gold --stocks").shares_currency("xau") == "")
+    published = on_nation("--na:ca,us --stocks -s:2000", "cdn")[0][0].values
+    (master,), _said = on_nation("--na:ca,us --stocks --master:USD -s:2000", "cdn")
+    check("a master currency with the share prices alone: Canada's in it, the U.S.' as published", master.label == "Canadian shares in USD" and master.axis_label.startswith("Share Prices in ")
+          and on_nation("--na:ca,us --stocks --master:USD -s:2000", "us")[0][0].label == "U.S. shares in USD", master.axis_label)
+    check("... under % of GDP too, where it acts on them alone", on_nation("--na:ca,us --stocks --debt -r --master:USD -s:2000", "cdn")[0][0].label == "Canadian shares in USD"
+          and config("--na:ca,us --stocks --debt -r --master:USD").master_for("cdn") is None)
+    acts = {line: config(line).master_brings_nothing for line in ("--na:ca,us --stocks", "--na:ca --stocks", "--na:de,fr --stocks", "--na:ca,us --yield")}
+    check("... and brings nothing for one nation, for one currency, or with none drawn", [why is None for why in acts.values()] == [True, False, False, False] and "share prices" in acts["--na:ca,us --yield"], acts)
+    check("... with a master no chart drawn is in, its own", config("--na:ca,us --stocks --master:JPY").shares_currency("cdn") == "CAD")
+    for line in ("--na:ca --stocks --debt -r -s:2000", "--na:ca --stocks --debt -p -s:2000", "--na:ca --stocks --debt --own -s:2000"):
+        check(f"{line}: as published", on_nation(line, "cdn")[0][0].values.equals(published))
+    flat = pd.Series(1.0, index=pd.date_range("1950-01-01", "2026-09-01", freq="MS"))
+    double = pd.Series([1.0 if month < DAY("2010-01-01") else 2.0 for month in flat.index], index=flat.index)
+    with mock.patch("ratesplot.real_fx.consumer_prices", side_effect=lambda key, **_kind: double if key == "cdn" else flat):
+        (real,), _said = on_nation("--na:ca --stocks --constant -s:2000", "cdn")
+    check("Inflation adjusted with the share prices alone: over the nation's consumer prices, so named", real.label == "Canadian shares in CAD, inf. adj." and real.title == "Inflation Adjusted Share Price Index"
+          and abs(float(real.values.loc["2020-01-01"]) / float(published.loc["2020-01-01"]) - 0.5) < 1e-9 and real.values.loc["2000-01-01"] == 100.0, (real.label, real.title))
+    with mock.patch("ratesplot.real_fx.consumer_prices", side_effect=lambda key, **_kind: double if key == "cdn" else flat), \
+         mock.patch("ratesplot.real_fx.currency_prices", side_effect=lambda code, **_kind: double * double if code == "USD" else flat):
+        (converted,), _said = on_nation("--na:ca,us --stocks --master:USD --constant -s:2000", "cdn")
+    check("... in a master currency, over that currency's consumer prices, not its nation's", converted.label == "Canadian shares in USD, inf. adj."
+          and abs(float(converted.values.loc["2020-01-01"]) / float(master.values.loc["2020-01-01"]) - 0.25) < 1e-9, float(converted.values.loc["2020-01-01"]) / float(master.values.loc["2020-01-01"]))
+    (in_gold,), said = on_nation("--na:ca --stocks --comm:gold --master:XAU --constant -s:2000", "cdn")
+    check("... in gold, which has none: as it is, and the log says so", in_gold.label == "Canadian shares in oz Gold" and "has no consumer prices" in said
+          and in_gold.values.equals(on_nation("--na:ca --stocks --comm:gold --master:XAU -s:2000", "cdn")[0][0].values), said)
+    with mock.patch.object(plotting, "consumer_prices", return_value=flat) as read:
+        alone = plotting._consumer_prices("cdn", replace(config("--na:ca --stocks --constant -s:2000"), end=DAY("2026-09-30")))
+        check("... and no index read for the amounts where none is drawn, nor a word of them", alone == (None, None) and not read.called)
+        beside = silently(lambda: plotting._consumer_prices("cdn", replace(config("--na:ca --stocks --debt --constant -s:2000"), end=DAY("2026-09-30"))))[0]
+        check("... read beside an amount", beside[0] is not None and read.call_count == 1, read.call_count)
+    short = replace(config("--na:ca --stocks -s:2026-12-05"), end=DAY("2026-12-20")).for_nation("cdn")
+    (none,), said = silently(lambda: plotting._nation_shares("cdn", short))
+    titled = lambda chosen: plotting.CDN.title_for(yields_drawn=False, macro_keys_drawn=(), config=chosen)  # noqa: E731
+    check("a window with no month in it: the log says so, and the title doesn't say that nothing is ticked", "no figure in the window; not drawn" in said
+          and titled(short) == "Canada: no figure in the window" and titled(config("--na:ca --no-yields --no-debt")) == "Canada: no series selected", (said, titled(short)))
+    check("... the exchange rates' own box leaves it as published", on_nation("--na:ca,us --stocks --fx:real -s:2000", "cdn")[0][0].values.equals(published))
+    idle = {line: set(options.idle_options(False, False, False, shares=shares)) for line, shares in (("none", False), ("shares", True))}
+    check("with it alone: inflation adjusted and the segments live, the other measures, the limits, daily values and projections greyed",
+          idle["none"] - idle["shares"] == {"constant", "regression", "regression-tolerance"} and {"per-capita", "relative", "top", "bottom", "daily", "projections"} <= idle["shares"], idle["none"] - idle["shares"])
+    beside = "beside debt, GDP, interest, --listed or --payments"
+    refused = {"--stocks --cpi --debt": f"--cpi and --stocks cannot both be drawn {beside}", "--stocks --fx --pop": "--population, --stocks and --fx cannot all be drawn", "--stocks --fx --gdp": f"--stocks and --fx cannot both be drawn {beside}",
+               "--stocks --fx --pop --cpi": "leave two out", "--stocks --fx --pop --cpi --debt": "leave three out"}
+    said = {line: raised(lambda line=line: config(line)) for line in refused}
+    for line, words in refused.items():
+        check(f"{line}: refused, two kinds of unit at most", words in said[line], said[line][:160])
+    check("two kinds drawn, the share prices the inner or the outer", all(config(line).share_prices for line in ("--stocks --cpi", "--stocks --pop", "--stocks --fx", "--stocks --debt --gdp --listed")))
+    ticked = dict.fromkeys(("debt", "cpi", "population", "stocks", "fx"), True)
+    unticked = {(name, *off): options.excluded_curves(name, ticked | dict.fromkeys(off, False)) for name, *off in (
+        ("stocks", "cpi", "population"), ("stocks", "cpi", "fx"), ("fx", "cpi", "population"), ("debt", "cpi", "population"), ("population", "debt", "cpi"), ("cpi",))}
+    check("a third kind ticked unticks the outermost of the others: the rates, then the share prices, then the population", list(unticked.values()) == [("fx",), ("population",), ("stocks",), ("fx",), ("fx",), ("fx", "stocks", "population")], unticked)
+    dated = lambda line: replace(config(line), start=DAY("2000-01-01"), end=DAY("2026-09-30"))  # noqa: E731
+    bases = {line: [redraw.basis(dated(line), key) for key in ("cdn", "us", "eqca", "compare")] for line in (
+        "--na:ca,us --eq:ca --com:debt --debt -r", "--na:ca,us --eq:ca --com:debt --debt -r --stocks", "--na:ca,us,jp --eq:ca --com:debt --debt -r --stocks --master:USD")}
+    without, drawn_too, in_usd = bases.values()
+    check("ticked, the nations' charts drawn again and no other; a master, Canada's and not the U.S.'", [a == b for a, b in zip(without, drawn_too)] == [False, False, True, True]
+          and drawn_too[0] != in_usd[0] and drawn_too[1] == in_usd[1], [a == b for a, b in zip(without, drawn_too)])
+
+
 def main() -> int:
-    for part in (check_reader, check_figures, check_currencies, check_lines, check_rules, check_comparison):
+    for part in (check_reader, check_figures, check_currencies, check_lines, check_rules, check_comparison, check_on_nations):
         part()
     with mock.patch.object(equities, "monthly_per_usd", side_effect=flat_months), mock.patch.object(plotting, "fred_ahead_for"):
         check_reviewed()

@@ -1993,6 +1993,10 @@ SHARES_REAL_LABEL = "{label}, inf. adj."
 FIRST_CLOSE_BY = 4
 SHARES_AXIS_LABEL = "Share Prices ({base} = 100, Log Scale)"
 SHARES_AXIS_LABEL_IN = "Share Prices in {unit} ({base} = 100, Log Scale)"
+# On its nation's own chart (--stocks, batch 25): a spring green, of those tried one of the farthest (CIEDE2000) from
+# everything that chart can draw beside it, 20 from the 5-year yield's green, the nearest; a nation's colour on the Compare tab is a
+# yield's here. As thick as a monthly line wants to be beside the amounts' thick ones.
+NATION_SHARES_STYLE = {"color": "#00dc78", "linewidth": 2.0}
 # The companies' market values (14.0): worked out, price times shares, at each quarter's end. What a company was worth before its listing
 # is an estimate from what its shares were sold or valued at, dashed (Terry, 2026-12-29: "a way to estimate their enterprise value prior to
 # IPO as a dashed line"), and so named wherever it is written.
@@ -3647,7 +3651,8 @@ class CountryMetadata:
         index_parts = [title for title in extra_titles if title]
         parts = yield_parts + macro_parts + index_parts
         if not parts:
-            return f"{self.country_name}: no series selected"
+            chosen = config.draws_price_index or config.population or config.share_prices  # by the month: a short window can hold no figure of theirs
+            return f"{self.country_name}: no figure in the window" if chosen else f"{self.country_name}: no series selected"
         nation = "" if parts[0] in naming else f"{self.country_name}: "
         # The nation named once: the first phrase keeps it (when it names it,
         # nothing else does); every later phrase that names it drops it.
@@ -4484,7 +4489,7 @@ def macro_column_kind(column: str) -> SeriesKind:
 _COMMODITY_CURVES = dict(
     fx=True,
     include_yield=False, policy_rates=False, inflation=False, mortgages=False, spreads=False, include_debt=False, include_gdp=False,
-    include_interest=False, include_listed=False, payments=False, price_index=False, population=False, relative=False, own_revenue=False, per_capita=False, constant_prices=False,
+    include_interest=False, include_listed=False, payments=False, price_index=False, population=False, share_prices=False, relative=False, own_revenue=False, per_capita=False, constant_prices=False,
 )
 # Min, Max, Bottom and Top, and the currencies of the last two.
 # The axis limits', which a zoom or a pan of a chart sets with its dates.
@@ -4606,6 +4611,11 @@ class PlotConfig:
     # unit on the right at most (batch 14.1, ``options.check_right_axis_kinds``;
     # before it never with --cpi, decision 43); never divided either.
     population: bool = False
+    # --stocks (batch 25; Terry, 2026-12-26: "an independent feature of each national chart"): each nation's share-price
+    # index (``equities``) on an axis of its own, as its own chart in the block Equities draws it, at 100 on the first date in the
+    # window; in the master's currency where one has effect (``shares_currency``) and over consumer prices under
+    # --constant, as the amounts beside it are; never divided by GDP or a head.
+    share_prices: bool = False
     # --fx (batch 14.2): the other ticked nations' currencies against each
     # chart's own on an axis of their own (``fx_currencies``), a third kind of
     # unit on the right (``options.right_axis_kinds``); never divided either.
@@ -5053,7 +5063,8 @@ class PlotConfig:
         (``compared_in_master``, 9.55): the nations' charts draw no amount at
         first since 9.50, and the box was greyed, and the page's master left
         out, under a comparison the master names the currency of. One nation's
-        amounts compared are drawn in it too.
+        amounts compared are drawn in it too. Share prices (batch 25) are
+        drawn in it as the rates are, under % of GDP too (``shares_currency``).
 
         Gold or silver as the master (54.14) is in effect while its box is
         ticked, with the exchange rates drawn or not, and so with one nation's
@@ -5063,14 +5074,14 @@ class PlotConfig:
         shown = self.nations_drawn
         if len(shown) < 2 and not self.compared_in_master:
             return "only one nation's chart is drawn"
-        # The exchange rates drawn: a second currency ticked.
-        fx = (self.draws_rates and len({nation.currency for nation in shown}) > 1) or self.compared_in_master
+        # The exchange rates or the share prices drawn: a second currency ticked.
+        fx = ((self.draws_rates or self.share_prices) and len({nation.currency for nation in shown}) > 1) or self.compared_in_master
         if self.relative and not fx:
             return "% of GDP is in effect, and a share of GDP is in no currency"
         if self.own_revenue and not fx:
             return "% of own revenue is in effect, and a share of revenue is in no currency"
         if not self.has_macro_series and not fx:
-            return "no chart draws debt, GDP, interest, the listed companies' value or exchange rates, the amounts it converts and the rates it quotes"
+            return "no chart draws debt, GDP, interest, the listed companies' value, share prices or exchange rates, the amounts it converts and the rates it quotes"
         if not self.amounts_in_a_currency and not fx:
             return "a TTM % change is the same in any currency while every amount is converted at the End date's exchange rate"
         if self.master_currency is not None and not any(nation.currency == self.master_currency for nation in shown):
@@ -5211,6 +5222,18 @@ class PlotConfig:
         if not self.amounts_in_a_currency:
             return None
         return self.master_in_effect
+
+    @property
+    def adjusts_shares_alone(self) -> bool:
+        """True when --constant acts on the nations' share prices (batch 25) and on no amount: then no index is read for the amounts, nor anything said of them."""
+        return self.constant_prices and self.share_prices and not self.has_macro_series
+
+    def shares_currency(self, key: str) -> str:
+        """The currency nation ``key``'s share prices are drawn in on its own chart (--stocks, batch 25): the master's while it has effect, else the nation's; "" where they are not drawn."""
+        nation = nation_by_key(key)
+        if not self.share_prices or nation is None or nation.priced:
+            return ""
+        return self.master_in_effect or nation.currency
 
     @property
     def refresh_minutes(self) -> int:
@@ -5365,7 +5388,7 @@ class PlotConfig:
     @property
     def draws_a_curve(self) -> bool:
         """True when a curve is drawn on either axis of a chart: False for charts titled "no series selected", which neither front end remembers."""
-        return self.has_left_axis_series or self.has_macro_series or self.draws_price_index or self.population or self.draws_rates
+        return self.has_left_axis_series or self.has_macro_series or self.draws_price_index or self.population or self.share_prices or self.draws_rates
 
     def fx_currencies(self, key: str) -> tuple[str, ...]:
         """The currencies whose rates --fx draws on nation ``key``'s chart (batch 14.2): every other ticked nation's, once each, in the nations' order, the chart's own left out; none without --fx.

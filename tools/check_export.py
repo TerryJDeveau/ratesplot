@@ -104,6 +104,7 @@ from ratesplot.version import asks_version_alone, version_line, version_text  # 
 DEFAULT_CASES = (
     "default", "c_reg1867", "u_reg_r", "c_lv_r", "c_p", "uk_rates", "de_rates", "policy_both", "all4", "constant_master",
     "cpi", "cpi_long", "population", "population_long", "real_alone",
+    "stocks", "stocks_master_real",  # batch 25: a nation's share prices beside its debt; in U.S. dollars over consumer prices
     # Batch 23: the balance of payments' pair, beside debt and GDP, with end labels; the UK's in U.S. dollars.
     "u_pay_mix", "uk_pay_master",
     # Germany's, a sum each month, in U.S. dollars beside the U.S.'s, fitted.
@@ -149,7 +150,7 @@ DIGITS = 15  # the significant digits a CSV's numbers are written to (export._te
 # Whose figures the listed companies' value is on the charts of the cases drawing it (25.1), as a data file's subtitle says it.
 _LISTED_BANK = "the World Bank (the companies on each nation's exchanges, turned from U.S. dollars at each year's last rate)"
 _LISTED_SAID = {
-    "cdn": "the OECD (Financial balance sheets, listed shares)", "ie": "the OECD (Financial balance sheets, listed shares)", "eu": "Eurostat",
+    **dict.fromkeys(("cdn", "fr", "ie"), "the OECD (Financial balance sheets, listed shares)"), "eu": "Eurostat",
     "us": "the Federal Reserve Board (the shares of funds taken out of its total)", **dict.fromkeys(("ch", "in", "za", "au"), _LISTED_BANK),
     COMPARE_KEY: f"the OECD (Financial balance sheets, listed shares), the Federal Reserve Board (the shares of funds taken out of its total), the Bank of Japan and {_LISTED_BANK}",
 }
@@ -159,6 +160,15 @@ def _listed_said(key: str, names: Sequence[str]) -> str:
     """What a data file says of the listed companies' value among ``names``, "" where there is none: the sources, each once."""
     drawn = any(name.startswith("Listed Companies' Value") or name.endswith(("(by place of listing)", "(with multinationals seated there)")) for name in names)
     return f"; with figures of {_LISTED_SAID[key]}" if drawn else ""
+
+
+def _shares_said(said: str, names: Sequence[str]) -> str:
+    """``said``, a data file's sources, with the share prices' where ``names`` hold them (batch 25): the OECD's, named with the rest; and that those adjusted for inflation are worked out."""
+    shares = [name for name in names if " shares in " in name]
+    if not shares:
+        return said
+    return (f"{said} and " if said else "; with figures of ") + "the OECD (Financial market, share prices)" + (
+        "; the share prices adjusted for inflation worked out from the indexes published and consumer prices" if any(name.endswith(", inf. adj.") for name in shares) else "")
 
 
 def _drawn(tokens: list[str]) -> list[tuple[str, object, object]]:
@@ -233,7 +243,7 @@ def check_chart(check, label: str, figure, config, key: str) -> None:
     rows = list(csv.reader(io.StringIO(export.delimited_bytes(data, ",").decode("utf-8-sig"))))
     # Batch 37.2: the subtitle drawn, then the version; alone under --no-ver, the rest of the data as it is.
     subtitle = getattr(figure, export._SUBTITLE_ATTR).get_text()
-    subtitle += _listed_said(key, data.names) or {  # their cases here hold the figures (decisions 264, 271 and 272)
+    subtitle += _shares_said(_listed_said(key, data.names) or {  # their cases here hold the figures (decisions 264, 271 and 272)
         "in": "; with figures of the Reserve Bank of India, as it published them",
         "us": "; with figures of the Federal Reserve Bank of Dallas" if any("market value" in name for name in data.names) else "",  # batch 54.55
         COMPARE_KEY: "; with figures of the Federal Reserve Bank of Dallas" if any(name.startswith("United States") and "market value" in name for name in data.names) else "",
@@ -250,7 +260,7 @@ def check_chart(check, label: str, figure, config, key: str) -> None:
         "hu": "; with figures of the Government Debt Management Agency (ÁKK) and the Magyar Nemzeti Bank",
         "ro": "; with figures of the National Bank of Romania and LSEG (each yield the midpoint of their bid and ask) and the National Bank of Romania",
         "is": "; with figures of Statistics Iceland, whose figures of securities and loans are added up",
-    }.get(key, "")
+    }.get(key, ""), data.names)
     check(f"{label}: the second row: the subtitle drawn, then the version", rows[1] == [f"{subtitle}; {version_text()}"], rows[1])
     plain = export.chart_data(figure, replace(config, version=False), key)
     check(f"{label}: under --no-ver the subtitle alone, the rest the same", plain == replace(data, subtitle=subtitle), plain.subtitle)
@@ -275,6 +285,14 @@ def check_chart(check, label: str, figure, config, key: str) -> None:
         check(f"{label}: the population's unit 'persons' in the units row, and no other curve's",
               all((unit == "persons") == population for (_name, unit), population in zip(units, is_population))
               and rows[3] == ["(YYYY-MM-DD)", *(f"({unit})" for unit in data.units)], units)
+    shares = [column for column, name in enumerate(data.names) if " shares in " in name]  # batch 25: 100 on its first date in the window
+    if shares and key != COMPARE_KEY and not config.ttm:
+        (column,) = shares
+        first = next(date for date, values in zip(data.dates, data.values) if values[column] is not None)
+        value = next(values[column] for values in data.values if values[column] is not None)
+        check(f"{label}: the share prices 100 on {first:%Y-%m-%d}, their first date, so their unit, and no other curve's",
+              math.isclose(value, 100.0, rel_tol=1e-12) and [unit == f"index, {first:%Y-%m-%d} = 100" for unit in data.units] == [at == column for at in range(len(data.units))],
+              (value, list(zip(data.names, data.units))))
     body = rows[4:]
     read_back = all(
         (cell == "") == (value is None) and (cell == "" or _same(float(cell), value))

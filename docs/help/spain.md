@@ -21,6 +21,7 @@ At the start it draws the 10-year bond yield, the policy rate, inflation and the
 - [Inflation adjusted](?help=constant-prices): at the consumer prices of one month, by the same index, from 1954-03.
 - [Price index (CPI)](?help=price-index): Eurostat's harmonised index of consumer prices for Spain from 1996-01, 2025 = 100, and before it, from 1954-03, the national index as the OECD published it, scaled to it; unadjusted; no seasonally adjusted index is offered.
 - [Population](?help=population): Eurostat's quarterly figures from 1995.
+- [Share prices](?help=share-prices), from 1985-01: the nation's index, by the month, from the OECD.
 - [Latest values](?help=latest-values): no quotes during the day for Spain; its yields end at the Banco de España's last day, a business day or two back.
 
 ## Its own controls

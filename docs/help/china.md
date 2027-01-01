@@ -32,6 +32,7 @@ At the start it draws the 10-year bond yield, the lending rate and inflation on 
 - [Inflation adjusted](?help=constant-prices): at the consumer prices of one month, by the same index, from 1986-01.
 - [Price index (CPI)](?help=price-index): the IMF's consumer price index for China, all items, 2010 = 100, monthly from 1986-01; unadjusted; no seasonally adjusted index is offered.
 - [Population](?help=population): the World Bank's midyear estimates on FRED ([POPTOTCNA647NWDB](https://fred.stlouisfed.org/series/POPTOTCNA647NWDB)), yearly from 1960, each year's drawn at its middle: 1,406.6 million in 2025. Its density is on [the Compare tab](?help=compare).
+- [Share prices](?help=share-prices), from 1999-01: the nation's index, by the month, from the OECD.
 - [Latest values](?help=latest-values): no quotes during the day for China; its yields end at the last day the program holds.
 
 ## Its own controls

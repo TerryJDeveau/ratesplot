@@ -34,6 +34,7 @@ At the start it draws the 10-year yield, the euro area's policy rate and inflati
 - [Inflation adjusted](?help=constant-prices): at the consumer prices of one month, by the same index.
 - [Price index (CPI)](?help=price-index): the harmonised index, all items, monthly from 1999-12, 2025 = 100; unadjusted; no seasonally adjusted index is offered.
 - [Population](?help=population): by the quarter from 1995: 452.7 million in 2026-Q3. Its density is on [the Compare tab](?help=compare).
+- [Share prices](?help=share-prices), from 1986-12: the euro area's index, by the month, from the OECD; the 27 members as one have none.
 - [Latest values](?help=latest-values): no quotes during the day; its yield is monthly, so the line ends at the last month published.
 
 All of it is Eurostat's, but the debt of 1995 to 1999, the policy rate and the overnight rate, which are the European Central Bank's.

@@ -1347,6 +1347,21 @@ CASES: dict[str, list[str]] = {
     "cmp_shares_master": ["--na:ca,us,jp", "--com:shares", "--master:CAD", "-l", "-s:1980"],
     "cmp_rshares_reg": ["--na:ca,us,gb", "--com:rshares", "--reg", "-l", "-s:1960"],
     "cmp_shares_ttm": ["--na:ca,us", "--com:shares", "--ttm", "-l", "-s:2015"],
+    # Batch 25: each nation's share prices on its own chart: beside debt and GDP; beside yields, the start found; alone; converted to a master and over
+    # consumer prices, a franc before 1999 among them; beside the price index, both with segments; as TTM changes, the euro area's on the Union's; beside the
+    # exchange rates; under % of GDP, where the master acts on them alone; the three nations whose figures are left out in part; in ounces of gold; alone over
+    # consumer prices, in lire before 1999.
+    "stocks": ["--na:ca,us", "--stocks", "--debt", "--gdp", "-l", "-s:2000"],
+    "stocks_yields": ["--na:ca,us,jp", "--yields:10y", "--stocks", "-l", "--start:auto"],
+    "stocks_alone": ["--no-label", "--na:gb", "--stocks", "-s:1990"],
+    "stocks_master_real": ["--na:ca,us,fr", "--stocks", "--listed", "--master:USD", "--constant", "-l", "-s:1965"],
+    "stocks_cpi_reg": ["--na:us,de", "--stocks", "--cpi", "--reg", "-l", "-s:1960"],
+    "stocks_ttm": ["--na:ca,eu", "--stocks", "--debt", "--ttm", "-l", "-s:2000"],
+    "stocks_fx": ["--na:us,jp", "--stocks", "--fx", "-l", "-s:1971"],
+    "stocks_relative_master": ["--na:ca,us", "--stocks", "--debt", "-r", "--master:USD", "-l", "-s:1995"],
+    "stocks_faults": ["--na:br,in,za", "--stocks", "-l", "-s:1955"],
+    "stocks_gold": ["--na:us", "--stocks", "--comm:gold", "--master:XAU", "-l", "-s:1970"],
+    "stocks_real_alone": ["--na:it", "--stocks", "--constant", "-l", "-s:1960"],
     # Batch 57 (14.0): the largest companies' market values: one in two currencies; one alone; three from before their listings;
     # one with two estimates before its listing; the two listed in 2026, to a later End than the others'; in steps; one in another; with gold, segments, both boxes;
     # the U.S. debt in Nvidias; adjusted, with segments; as TTM changes, no estimate among them; its own limits; on a share index's chart.

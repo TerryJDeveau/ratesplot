@@ -49,6 +49,7 @@ At the start it draws the 10-year bond yield, the policy rate, the mortgage rate
 - [Inflation adjusted](?help=constant-prices): at the consumer prices of one month, by the same index, from 1990-10.
 - [Price index (CPI)](?help=price-index): the harmonised index from 1996-01, 2025 = 100, and before it, from 1990-10, the national index, scaled to it; unadjusted; no seasonally adjusted index is offered.
 - [Population](?help=population): Eurostat's quarterly figures from 1995: 19.04 million in 2026-Q3. Its density is on [the Compare tab](?help=compare).
+- [Share prices](?help=share-prices), from 1997-09: the nation's index, by the month, from the OECD.
 - [Latest values](?help=latest-values): no quotes during the day for Romania; its yields end with the last working day the daily job has read.
 
 ## What this chart leaves out

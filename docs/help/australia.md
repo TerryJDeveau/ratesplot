@@ -20,6 +20,7 @@ At the start it draws the 10-year bond yield, the policy rate and inflation on t
 - [Inflation adjusted](?help=constant-prices): at the consumer prices of one month, by the same index, from 1948-07.
 - [Price index (CPI)](?help=price-index): the ABS's monthly consumer price index, all groups, Sep 2025 = 100, from 2024-04; before it its quarterly index (all groups, the eight capital cities' weighted average) from 1948-Q3, scaled to the monthly one at 2024-Q2 and each quarter's figure held for its three months. Unadjusted; no seasonally adjusted index is offered.
 - [Population](?help=population): the ABS's estimated resident population at each quarter's end from 1981-Q3 ([ERP_Q](https://data.api.abs.gov.au/rest/data/ABS,ERP_Q,1.0.0/1.3.TOT.AUS.Q)), and before it the World Bank's figure each June 30 from 1960 on FRED ([POPTOTAUA647NWDB](https://fred.stlouisfed.org/series/POPTOTAUA647NWDB)), within 0.05 % of the ABS's June figure in each of the 44 years both have.
+- [Share prices](?help=share-prices), from 1958-01: the nation's index, by the month, from the OECD.
 - [Latest values](?help=latest-values): no quotes during the day for Australia; its yields end at the Reserve Bank's last day published, some days back.
 
 ## Its own controls

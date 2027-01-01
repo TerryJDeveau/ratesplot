@@ -79,15 +79,16 @@ def basis(config: PlotConfig, key: str) -> tuple:
     A nation's: its own choices over the shared ones (``PlotConfig.for_nation``),
     without those of the comparison alone, of the other nations and of what
     draws nothing, whatever of these reaches it put in their place: the
-    currency its amounts are converted to (``master_for``) and those its
-    exchange rates are of (``fx_reference``), each of which goes by the
-    nations ticked, and the master's by the comparison too.
+    currency its amounts are converted to (``master_for``), its share prices'
+    (``shares_currency``) and those its exchange rates are of
+    (``fx_reference``), each of which goes by the nations ticked, and the
+    master's by the comparison too.
     """
     if key == COMPARE_KEY:
         private = tuple(index.key for index in private_compared(config))
         return *drawn_from(replace(config, settings=config.drawn_settings, private_indexes=private, **_DRAW_NOTHING, **_COMPANY_CURVES, **({} if config.compares_rates else _AS_CURRENCIES))), private
     own = config.for_nation(key)
-    currencies = own.master_for(key), own.fx_reference(key) if own.fx else None
+    currencies = own.master_for(key), own.shares_currency(key), own.fx_reference(key) if own.fx else None
     return replace(own, nation_settings=(), master_currency=None, settings=own.drawn_settings, private_indexes=(), **_DRAW_NOTHING, **_COMPARISON_ALONE, **_NATIONS_TICKED,
                    **_AS_CURRENCIES, **({} if nation_by_key(key).company else _COMPANY_CURVES)), *currencies
 

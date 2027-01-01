@@ -1088,7 +1088,7 @@ def idle_control_reasons(flags: Mapping[str, bool], payloads: Mapping[str, str] 
     """
     reasons = idle_option_reasons(
         flags.get("debt", True), flags.get("gdp", True), flags.get("interest", True),
-        extra_curve=flags.get("cpi", False) or flags.get("population", False), listed=flags.get("listed", False), payments=flags.get("payments", False),
+        extra_curve=flags.get("cpi", False) or flags.get("population", False), shares=flags.get("stocks", False), listed=flags.get("listed", False), payments=flags.get("payments", False),
         inflation=flags.get("inflation", False), fx=rates_drawn(flags), compared=comparison_takes(payloads or {}, flags),
     )
     # The segments' two in the comparison's words where it is drawn and has no curve they fit (54.50).

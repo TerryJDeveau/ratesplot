@@ -128,6 +128,8 @@ from .config import (
     PRICE_INDEX_LABEL,
     PRICE_INDEX_STYLE,
     PRICE_INDEX_TITLE,
+    EQUITIES,
+    NATION_SHARES_STYLE,
     POPULATION_AXIS_LABEL,
     POPULATION_LABEL,
     POPULATION_STYLE,
@@ -2071,7 +2073,7 @@ def _price_index(key: str, config: PlotConfig) -> ExtraCurve | None:
 def _extra_curves(
     key: str, config: PlotConfig, population: pd.Series | None, population_from: pd.Timestamp | None = None
 ) -> tuple[ExtraCurve, ...]:
-    """Nation ``key``'s curves on the extra axes, nearest the chart first: the price index (--cpi), then the population (--population, batch 13.5), which -p reads too, then the exchange rates (--fx, 14.2); empty without any.
+    """Nation ``key``'s curves on the extra axes, nearest the chart first: the price index (--cpi), then the population (--population, batch 13.5), which -p reads too, then the share prices (--stocks, 25), then the exchange rates (--fx, 14.2); empty without any.
 
     Two kinds of unit on the right at most (batch 14.1,
     ``options.check_right_axis_kinds``): where no amount is drawn, the first
@@ -2079,7 +2081,35 @@ def _extra_curves(
     """
     index = _price_index(key, config)
     count = _population_curve(config, population, population_from)
-    return tuple(curve for curve in (index, count) if curve is not None) + _fx_curves(key, config)
+    return tuple(curve for curve in (index, count) if curve is not None) + _nation_shares(key, config) + _fx_curves(key, config)
+
+
+def _nation_shares(key: str, config: PlotConfig) -> tuple[ExtraCurve, ...]:
+    """Nation ``key``'s share prices for --stocks (batch 25): its index as the block Equities' own chart draws it (``share_curves``), one line, at 100 on the first date in the window; none without --stocks.
+
+    In the nation's currency, or the master's while one has effect (``PlotConfig.shares_currency``), and over consumer
+    prices where the chart's amounts are (--constant), its name saying so. On the European Union's chart the euro area's
+    index, named so, as its policy rate is (``Nation.rates_area``). A market's price, so nothing fills it in or carries it on.
+    """
+    currency = config.shares_currency(key)
+    if not currency:
+        return ()
+    index = next(each for each in EQUITIES if each.shares_of == key)
+    area = nation_by_key(key).rates_area
+    curves = share_curves([(index, currency)], config, adjusted=config.constant_prices, by_nation=True)
+    for _index, curve in curves:
+        if config.constant_prices and currency in ASSET_CODES:
+            print(f"  Note: {curve.label}: a commodity or a company has no consumer prices, so Inflation adjusted leaves the line as it is.")
+        if _first_in_window(curve.values, config) is None:
+            print(f"  Note: {curve.label}: no figure in the window; not drawn.")
+    return tuple(
+        replace(
+            curve,
+            title=" ".join(filter(None, ("Inflation Adjusted" if curve.label.endswith(SHARES_REAL_LABEL.format(label="")) else "", area.title(), SHARES_TITLE))),
+            style=curve.style | NATION_SHARES_STYLE,
+        )
+        for _index, curve in curves
+    )
 
 
 def _listed(names: Sequence[str]) -> str:
@@ -2681,13 +2711,14 @@ def _consumer_prices(key: str, config: PlotConfig) -> tuple[pd.Series | None, pd
     """Nation ``key``'s consumer price index for --constant (batch 13.2; ``prices.consumer_prices``), or None without it; and the date its figures end where it is carried on to today (batch 43.1), else None.
 
     Read only where the amounts are drawn at constant prices: --constant is
-    off when no right-axis curve is chosen (``options.config_from_choices``).
+    off when no right-axis curve is chosen (``options.config_from_choices``), and the
+    share prices (batch 25) read their own (``share_curves``).
     The coverage warning names it where the chart begins before it. Carried
     on as the price index drawn is (``latest.project_series``): the amounts
     projected past its last month are divided by the projected index, and
     stay in the prices of its last month published (``measures.in_constant_prices``).
     """
-    if not config.constant_prices:
+    if not config.constant_prices or config.adjusts_shares_alone:
         return None, None
     index = consumer_prices(key)
     warn_series_coverage(config.start, {"Consumer price index (for --constant)": index.index[0]})

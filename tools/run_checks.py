@@ -3,8 +3,9 @@
 
 A job starts when a slot is free and the job it waits for has ended: main's part of the regression set needs only the
 branch's same part (drawn first, so the shared cache holds the branch's answers), so nothing waits for a whole phase.
-Everything but the window's check runs below normal priority, so the computer stays usable; ``--slots`` is how many run
-at once (three fewer than the machine's threads). Logs, ``summary.txt`` and the charts go to ``OUT/TAG``.
+The run and all it starts keep to some of the machine's threads (``--leave``, how many are left to everything else: 6),
+and everything but the window's check runs below normal priority, so the computer stays usable; ``--slots`` is how many
+run at once (as many as the threads kept to). Logs, ``summary.txt`` and the charts go to ``OUT/TAG``.
 
 Usage (from the project root of the tree to check, a worktree of the branch, which must not change meanwhile)::
 
@@ -19,6 +20,7 @@ the command lines' last record (``--cli-before``, a file of it; none: recorded, 
 from __future__ import annotations
 
 import argparse
+import ctypes
 import os
 import re
 import subprocess
@@ -35,6 +37,23 @@ DRAWN, PAGE, PAGE_CHARTS, WINDOW, REAL, MADE_UP, TRIPS, LABELS, SETTINGS = 4, 6,
 # check reads every tab's controls (12.2; 5,400 from the start in 12.0), and all the programs of a desktop share 20 MB for theirs. From about 32,000 on, no program's new window is shown (2026-12-29: eight parts
 # side by side, and five groups failed on windows not on the screen).
 WINDOWS_AT_ONCE = 4
+# The machine's threads the run leaves alone. Terry, 2027-01-01: "When the tests are running, the CPU is saturated at 100% and
+# other sessions can't communicate with Buddug. They interpret it as a connection problem." A lower priority alone didn't
+# do: NordVPN, which carries the connection, runs below normal too, the window's check runs at the normal one, and a check can start
+# ten processes in its one place. With 4 left the whole machine still stood at 93 %, 2 of them taken by the VPN and a browser.
+THREADS_LEFT = 6
+
+
+def keep_to(threads: int) -> None:
+    """Keep this process, and every one it starts from now on, to the machine's first ``threads`` threads."""
+    if hasattr(os, "sched_setaffinity"):
+        os.sched_setaffinity(0, sorted(os.sched_getaffinity(0))[:threads])
+    elif os.name == "nt":
+        kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+        kernel.GetCurrentProcess.restype = ctypes.c_void_p
+        kernel.SetProcessAffinityMask.argtypes = ctypes.c_void_p, ctypes.c_size_t
+        if not kernel.SetProcessAffinityMask(kernel.GetCurrentProcess(), (1 << threads) - 1):
+            print(f"not kept to {threads} threads: Windows' error {ctypes.get_last_error()}")
 
 
 def jobs(log: Path, main: str, cli_before: Path | None, cache: Path, against: Path | None) -> list[tuple[str, int, str | None, list[str]]]:
@@ -93,9 +112,13 @@ def main() -> int:
     parser.add_argument("--cli-before", help="an earlier record of verify_cli.py, a file of --out")
     parser.add_argument("--against", help="an earlier run's tag: the charts compared with that run's own, main's not drawn "
                         "(a branch on top of one just checked with the same cache)")
-    parser.add_argument("--slots", type=int, default=max(2, (os.cpu_count() or 4) - 3))
+    parser.add_argument("--leave", type=int, default=THREADS_LEFT, help="the machine's threads left to everything else (default %(default)s)")
+    parser.add_argument("--slots", type=int, help="how many jobs run at once (default: as many as the threads kept to)")
     parser.add_argument("--only", help="job names, comma-separated (a job waited for is not added)")
     args = parser.parse_args()
+    threads = max(2, (os.cpu_count() or 4) - max(0, args.leave))
+    keep_to(threads)
+    args.slots = args.slots or threads
     out = args.out.resolve()
     log = out / args.tag
     log.mkdir(parents=True, exist_ok=True)
@@ -104,7 +127,8 @@ def main() -> int:
     if args.only:
         waiting = [job for job in waiting if job[0] in args.only.split(",")]
     names = {job[0] for job in waiting}
-    environment = os.environ | {"PYTHONIOENCODING": "utf-8", "OMP_NUM_THREADS": "1", "OPENBLAS_NUM_THREADS": "1"}
+    environment = os.environ | {"PYTHONIOENCODING": "utf-8", "OMP_NUM_THREADS": "1", "OPENBLAS_NUM_THREADS": "1",
+                                "PYTHON_CPU_COUNT": str(threads)}  # what os.cpu_count() says in a check that starts processes of its own
     running: dict[str, tuple[subprocess.Popen, int, float]] = {}
     ended: dict[str, int] = {}
     summary = (log / "summary.txt").open("a", encoding="utf-8")

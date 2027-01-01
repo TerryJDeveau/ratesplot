@@ -20,6 +20,7 @@ At the start it draws the 10-year bond yield, the policy rate and inflation on t
 - [Inflation adjusted](?help=constant-prices): at the consumer prices of one month, by the same index, from 1955-01.
 - [Price index (CPI)](?help=price-index): the IMF's consumer price index for Japan, all items, 2020 = 100, monthly from 1955-01; unadjusted; no seasonally adjusted index is offered.
 - [Population](?help=population): the World Bank's midyear estimates on FRED ([POPTOTJPA647NWDB](https://fred.stlouisfed.org/series/POPTOTJPA647NWDB)), yearly from 1960, each year's drawn at its middle.
+- [Share prices](?help=share-prices), from 1959-01: the nation's index, by the month, from the OECD.
 - [Latest values](?help=latest-values): no quotes during the day for Japan; its yields end at the Ministry's last day, the day before.
 
 ## Its own controls

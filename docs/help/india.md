@@ -28,6 +28,7 @@ At the start it draws the 10-year bond yield, the policy rate, inflation and the
 - [Inflation adjusted](?help=constant-prices): at the consumer prices of one month, by the same index, from 1957-01.
 - [Price index (CPI)](?help=price-index): the IMF's consumer price index for India, all items, 2024 = 100, monthly from 1957-01; unadjusted; no seasonally adjusted index is offered.
 - [Population](?help=population): the World Bank's midyear estimates on FRED ([POPTOTINA647NWDB](https://fred.stlouisfed.org/series/POPTOTINA647NWDB)), yearly from 1960, each year's drawn at its middle: 1,463.9 million in 2025. Its density, on [the Compare tab](?help=compare), is about 4 % low: the area it is divided by takes in land India claims and doesn't administer.
+- [Share prices](?help=share-prices), from 1973-04: the nation's index, by the month, from the OECD.
 - [Latest values](?help=latest-values): no quotes during the day for India; its yields are monthly, so each line ends at the last month published.
 
 ## Its own controls

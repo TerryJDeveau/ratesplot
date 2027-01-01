@@ -21,6 +21,7 @@ At the start it draws the 10-year gilt yield, the policy rate, inflation and the
 - [Inflation adjusted](?help=constant-prices): at the consumer prices of one month, by the Bank of England's spliced index from 1914-07, the ONS's CPI index from 1988-01.
 - [Price index (CPI)](?help=price-index): the Bank of England's spliced consumer price index from 1914-07, the ONS's CPI index from 1988-01, 2015 = 100; the ONS publishes no seasonally adjusted index.
 - [Population](?help=population): the Bank of England's yearly figures from 1707, the ONS's quarterly figures from 1955.
+- [Share prices](?help=share-prices), from 1957-12: the nation's index, by the month, from the OECD.
 - [Latest values](?help=latest-values): the day's 5-, 10- and 20-year yields quoted by CNBC's feed, their time given in London time.
 
 ## Its own controls
