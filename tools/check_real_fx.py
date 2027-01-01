@@ -161,11 +161,11 @@ def check_averages() -> None:
         check(f"{code}: the months it has one figure of, on the 1st, and no day besides", list(found) == list(wanted) and bool(len(found)) == (code in MONTHLY_RATES), (len(found), len(wanted)))
         # No average of the month the daily rates begin in, beside them; and a rate asked for before the first of them is the last average.
         begins, months_to = days[days.searchsorted(found[-1]) + 1] if len(found) and found[-1] < days[-1] else None, found[-1] if len(found) else None
-        if begins is not None:
+        if begins is not None:  # none of them began on a month's 1st: a date there is the month's average, beside its own days
             on = begins - pd.Timedelta(days=1)
             with chart_ending(END), contextlib.redirect_stdout(io.StringIO()):
                 asked = units_per_usd(code, on)
-            check(f"{code}: its months end {months_to:%Y-%m}, its days begin {begins:%Y-%m-%d}, and {on:%Y-%m-%d} goes by the month's", months_to == begins.replace(day=1) - pd.DateOffset(months=1)
+            check(f"{code}: its months end {months_to:%Y-%m}, its days begin {begins:%Y-%m-%d}, and {on:%Y-%m-%d} goes by the month's", begins.day > 1 and months_to == begins.replace(day=1) - pd.DateOffset(months=1)
                   and asked.dated == months_to, (str(asked),))
             quoted = pd.Series(1.0, index=days[days >= "1963-06"])
             check("... and adjusted for inflation it has no point between the two", not len(real_fx._with_months_middles(quoted).loc[months_to + pd.Timedelta(days=1) : on]))
