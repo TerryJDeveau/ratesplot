@@ -4666,8 +4666,8 @@ def check_batch512(check: Check) -> None:
             editor.fit(10_000)
             # The exchange rates a group of their own since 54.54; 54.5 (b), the spreads (twelve with Spain's 5y-3y, decision 227, and Mexico's 10y-1y);
             # the share prices, as quoted and adjusted (57); the listed companies' value, the twelfth of the other measures (25.1);
-            # the companies' market values, as traded and adjusted (14.0).
-            check("wider, every group's boxes in one row", [flow.columns for flow in editor.flows] == [11, 5, 5, 5, 12, 12, 2, 2, 2, 2],
+            # the companies' market values, as traded and adjusted (14.0); the commodities' prices, the same (56.3).
+            check("wider, every group's boxes in one row", [flow.columns for flow in editor.flows] == [11, 5, 5, 5, 12, 12, 2, 2, 2, 2, 2],
                   [flow.columns for flow in editor.flows])
             ones = {key: flow.width_for(1) + gui._block_overhead(flow.frame) for key, flow in app.flows}
             check("its block's least width, its groups one to a row, sets no width of the column's: another block needs more",
@@ -6703,7 +6703,7 @@ def check_commodities(check: Check) -> None:
         w.pump()
         check("the first alone on a nation's", [bool(frame.winfo_manager()) for frame in frames] == [True, True, False, False])
         box = app.flag_boxes["treat-as-currency"]
-        cells = {name: {key: app.flag_boxes[name].master.grid_info()[key] for key in ("row", "column")} for name in ("gold", "silver", "platinum", "palladium", "wti", "brent", "gasoline", "diesel", "henryhub", "copper", "wheat", "rice", "soybeans", "maize", "europegas", "japanlng", "treat-as-currency")}
+        cells = {name: {key: app.flag_boxes[name].master.grid_info()[key] for key in ("row", "column")} for name in (*(option.name for option in options.OPTIONS if option.panel == "commodities" and option.fields[0].removeprefix("show_") in COMMODITY_KEYS), "treat-as-currency")}
         last = max(cell["row"] for name, cell in cells.items() if name != "treat-as-currency")
         check("“Also treat as currency” under the commodities, on a row of its own", str(box.cget("text")) == "Also treat as currency" and cells["gold"]["row"] == cells["silver"]["row"] == 0
               and cells["treat-as-currency"] == {"row": last + 1, "column": 0}, cells)
