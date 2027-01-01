@@ -583,8 +583,17 @@ def commodity_word(nation: Nation) -> str:
     return nation.codes[-1]
 
 
+def _monthly_price(word: str, key: str, label: str, whose: str, unit: str = "tonne") -> Option:
+    """The switch of a commodity priced by the month (56.2 (d)): its ``--commodities`` word, its key in ``NATIONS``, its box's label, its name in a sentence and its unit."""
+    return Option(
+        word, Kind.SWITCH, (f"show_{key}",), "country", f"--commodities:{word}",
+        f"{whose}'s chart, its price a {unit} in each\ncurrency, by the month (only when named);\nwith --compare:fx, a curve on that chart too",
+        names=(word,), shortest=3, label=label, command_line=False, panel="commodities", topic="monthly-prices",
+    )
+
+
 def parse_commodities(spec: str) -> tuple[str, ...]:
-    """Parse ``--commodities:LIST`` (56.1): commodities by name (gold, silver, platinum, palladium, copper, wti, brent, gasoline, diesel, henryhub, europegas, japanlng, wheat, rice, soybeans, maize; corn is maize) or code (xau, xag, xpt, xpd, cpr, wti, brt, gsl, dsl, hhg, eug, lng, wht, ric, soy, maz), to their keys in ``NATIONS`` order."""
+    """Parse ``--commodities:LIST`` (56.1): commodities by name (gold, copper; corn is maize) or code (xau, cpr), any of ``COMMODITIES``' codes, to their keys in ``NATIONS`` order."""
     names = [item.strip().lower() for item in spec.split(",") if item.strip()]
     listed = ", ".join(commodity_word(nation) for nation in COMMODITIES)
     if not names:
@@ -701,14 +710,14 @@ def _currency_mark(spec: str) -> tuple[str | None, str]:
 
 
 def parse_master_currency(spec: str) -> str:
-    """Parse ``--master:CODE`` (batch 30): a currency's ISO code or its mark (``CURRENCY_MARKS``: CAD, USD, GBP, EUR, JPY, AUD, DKK, NOK, KRW, INR, CNY, MXN, ZAR, BRL, CHF, SEK, NZD, ISK, PLN, CZK, HUF, RON; C$, US$, £, €, ¥, A$, DKr, NKr, ₩, ₹, CN¥, MX$, R, R$, SKr, NZ$, IKr, zł, Kč, Ft, lei), or a commodity's (XAU or gold, XAG or silver, 54.14; XPT or platinum, XPD or palladium, WTI, BRT or brent, GSL or gasoline, DSL or diesel, HHG or henryhub, CPR or copper, WHT or wheat, RIC or rice, SOY or soybeans, MAZ, corn or maize, EUG or europegas, LNG or japanlng, 56.2), in either case; return its code."""
+    """Parse ``--master:CODE`` (batch 30): a currency's ISO code or its mark (``CURRENCY_MARKS``: CAD, USD, GBP, EUR, JPY, AUD, DKK, NOK, KRW, INR, CNY, MXN, ZAR, BRL, CHF, SEK, NZD, ISK, PLN, CZK, HUF, RON; C$, US$, £, €, ¥, A$, DKr, NKr, ₩, ₹, CN¥, MX$, R, R$, SKr, NZ$, IKr, zł, Kč, Ft, lei), or a commodity's code or name (XAU or gold, CPR or copper; 54.14, 56.2), in either case; return its code."""
     value = spec.strip()
     currency, rest = _currency_mark(value)
     if currency is not None and not rest:
         return currency
     if value.startswith("$"):
         raise ValueError(f"--master:{value}: say whose dollars, USD, CAD or AUD")
-    raise ValueError(f"--master:{value} names no currency: use CAD, USD, GBP, EUR, JPY, AUD, DKK, NOK, KRW, INR, CNY, MXN, ZAR, BRL, CHF, SEK, NZD, ISK, PLN, CZK, HUF or RON (or C$, US$, £, €, ¥, A$, DKr, NKr, ₩, ₹, CN¥, MX$, R, R$, SKr, NZ$, IKr, zł, Kč, Ft, lei), or a commodity: XAU, XAG, XPT, XPD, WTI, BRT, GSL, DSL, HHG, CPR, WHT, RIC, SOY, MAZ, EUG or LNG (gold, silver, platinum, palladium, wti, brent, gasoline, diesel, henryhub, copper, wheat, rice, soybeans, maize, europegas, japanlng), or a company: {', '.join(company.currency for company in COMPANIES)}")
+    raise ValueError(f"--master:{value} names no currency: use CAD, USD, GBP, EUR, JPY, AUD, DKK, NOK, KRW, INR, CNY, MXN, ZAR, BRL, CHF, SEK, NZD, ISK, PLN, CZK, HUF or RON (or C$, US$, £, €, ¥, A$, DKr, NKr, ₩, ₹, CN¥, MX$, R, R$, SKr, NZ$, IKr, zł, Kč, Ft, lei), or a commodity: {', '.join(nation.currency for nation in COMMODITIES)} ({', '.join(commodity_word(nation) for nation in COMMODITIES)}), or a company: {', '.join(company.currency for company in COMPANIES)}")
 
 
 # --cpi:sa (batch 13.4): the one value the price index's adjustment takes.
@@ -1641,6 +1650,15 @@ OPTIONS: tuple[Option, ...] = (
         "copper's chart, its price a tonne in each\ncurrency, by the month (only when named);\nwith --compare:fx, a curve on that chart too",
         names=("copper",), shortest=3, label="Copper", command_line=False, panel="commodities", topic="monthly-prices",
     ),
+    # 56.2 (d), 14.12: the other base metals and iron ore.
+    *(_monthly_price(*row) for row in (
+        ("aluminium", "alu", "Aluminium", "aluminium"),
+        ("nickel", "nkl", "Nickel", "nickel"),
+        ("zinc", "znc", "Zinc", "zinc"),
+        ("lead", "led", "Lead", "lead"),
+        ("tin", "tin", "Tin", "tin"),
+        ("ironore", "iro", "Iron ore", "iron ore"),
+    )),
     Option(
         "wti", Kind.SWITCH, ("show_wti",), "country", "--commodities:wti",
         "WTI crude oil's chart, its price a barrel\nin each currency (only when named); with\n--compare:fx, a curve on that chart too",
@@ -1676,6 +1694,7 @@ OPTIONS: tuple[Option, ...] = (
         "Japan's liquefied natural gas's chart, its\nimport price a million Btu in each\ncurrency, by the month (only when named);\nwith --compare:fx, a curve on that chart too",
         names=("japanlng",), shortest=3, label="Japan LNG", command_line=False, panel="commodities", topic="monthly-prices",
     ),
+    _monthly_price("coal", "coa", "Coal", "coal"),
     Option(
         "wheat", Kind.SWITCH, ("show_wht",), "country", "--commodities:wheat",
         "wheat's chart, its price a tonne in each\ncurrency, by the month (only when named);\nwith --compare:fx, a curve on that chart too",
@@ -1696,6 +1715,14 @@ OPTIONS: tuple[Option, ...] = (
         "maize's (corn's) chart, its price a tonne\nin each currency, by the month (only when\nnamed); with --compare:fx, a curve on\nthat chart too",
         names=("maize",), shortest=3, label="Maize", command_line=False, panel="commodities", topic="monthly-prices",
     ),
+    # By the kilogram (14.12).
+    *(_monthly_price(*row) for row in (
+        ("coffee", "cof", "Coffee", "coffee", "kilogram"),
+        ("cocoa", "coc", "Cocoa", "cocoa", "kilogram"),
+        ("sugar", "sug", "Sugar", "sugar", "kilogram"),
+        ("cotton", "ctn", "Cotton", "cotton", "kilogram"),
+        ("beef", "bee", "Beef", "beef", "kilogram"),
+    )),
     # Batch 57 (Terry, 2026-12-26: "Initially, it would just have the major indexes"; "start with the national indexes alone"):
     # the nations' share-price indexes, a block of their own after the commodities', chosen and reset with the nations as they are.
     *(Option(
@@ -1716,7 +1743,7 @@ OPTIONS: tuple[Option, ...] = (
     # alone. --nations takes their codes too, as it did before 11.0. At least "comm": --com is the comparison's.
     Option(
         "commodities", Kind.VALUE, (), "commodities", "--commodities:LIST / --comm:LIST",
-        "the charts of these commodities, gold,\nsilver, platinum, palladium, copper, wti,\nbrent, gasoline, diesel, henryhub,\neuropegas, japanlng, wheat, rice, soybeans\nor maize, with those of the nations named:\neach one's price in the nations'\n"
+        textwrap.fill("the charts of these commodities, " + ", ".join(commodity_word(nation) for nation in COMMODITIES[:-1]) + f" or {commodity_word(COMMODITIES[-1])}, with those of the nations named:", 42, break_on_hyphens=False) + "\neach one's price in the nations'\n"
         "currencies, else in U.S. dollars, with\n--fx or without; with --treat and\n--compare:fx, a curve on that chart too\n"
         "(--nations:xau,xag names them as well)",
         names=("commodities",), shortest=4, parse=parse_commodities, in_gui=False,
@@ -1822,7 +1849,7 @@ OPTIONS: tuple[Option, ...] = (
     ),
     Option(
         "base-nation", Kind.VALUE, ("base_nations",), "compare", "--base:NATION",
-        "the base nation, by its code as --nations\ntakes it (ca, us, gb, de, fr, pt, it, es,\nnl, jp, au), one at a time; turns --base on;\nwith --compare:fx also a commodity (xau,\nxag, xpt, xpd, wti, brt, gsl, dsl, hhg,\ncpr, wht, ric, soy, maz, eug, lng), a\nunit of it",
+        "the base nation, by its code as --nations\ntakes it (ca, us, gb, de, fr, pt, it, es,\nnl, jp, au), one at a time; turns --base on;\nwith --compare:fx also a commodity, by its\nname or code (gold, xau), a unit of it",
         names=("base",), shortest=3, parse=parse_base_nation, turns_on="base", label="Base nation's box",
         format=format_base_nation, editor="choices", choices=_BASE_CHOICES, panel="base", topic="compare",
         one_at_a_time=True, choices_apart=_BASE_COMMODITIES, apart_in="base-commodities",
@@ -2210,7 +2237,7 @@ OPTIONS: tuple[Option, ...] = (
     # ambiguous with --current. --fx's reference on every chart but its own (batch 54.2, ``PlotConfig.fx_reference``).
     Option(
         "master", Kind.VALUE, ("master_currency",), "units", "--master:CODE / --mas:CODE",
-        "every chart's amounts in this currency\n(CAD, USD, GBP, EUR, JPY, AUD, DKK,\nNOK, KRW, INR, CNY, MXN, ZAR, BRL, CHF,\nSEK, NZD, ISK, PLN, CZK, HUF, RON, or C$\nUS$ £ € ¥ A$ DKr NKr ₩ ₹ CN¥ MX$ R R$\nSKr NZ$ IKr zł Kč Ft lei), or in troy ounces of gold, silver,\nplatinum or palladium (XAU, XAG, XPT,\nXPD), barrels of oil (WTI, BRT),\ngallons of gasoline or diesel (GSL, DSL),\nMMBtu of gas (HHG, EUG, LNG) or tonnes of\ncopper, wheat, rice, soybeans or maize\n(CPR, WHT, RIC, SOY, MAZ), or in companies\nof one's market value (NVDA, AAPL, any of\n--companies'), converted at the\nrate of its "
+        "every chart's amounts in this currency\n(CAD, USD, GBP, EUR, JPY, AUD, DKK,\nNOK, KRW, INR, CNY, MXN, ZAR, BRL, CHF,\nSEK, NZD, ISK, PLN, CZK, HUF, RON, or C$\nUS$ £ € ¥ A$ DKr NKr ₩ ₹ CN¥ MX$ R R$\nSKr NZ$ IKr zł Kč Ft lei), or in units of a commodity,\nany of --commodities' by name or code:\ntroy ounces of gold (XAU), barrels of WTI,\ntonnes of wheat (WHT), or in companies\nof one's market value (NVDA, AAPL, any of\n--companies'), converted at the\nrate of its "
         "End date, while a chart in\nit is drawn with another; Top and Bottom keep their\nown; not with -r; --fx's rates quoted in\n"
         "it, even with -r: one line on each chart\nbut its own",
         names=("master",), shortest=3, parse=parse_master_currency, label="Master currency",
@@ -3975,7 +4002,7 @@ the settings remembered, with the options named laid over them.
 """
 _HELP_NATIONS = (
     "A nation's code in front sets a value for its chart only: --us:top:20t, --cdn:yields:2,10, "
-    "--us:no-y:30 (codes ca or cdn, us, gb or uk, ger or deu, fr or fra, pt or prt, it or ita, es or esp, nl or nld, jp or jpn, aus, fi or fin, ie or irl, dk or dnk, nor, kr or kor or rok, ind, cn or chn, mx or mex, za or zaf, br or bra, ch or che, swe, nz or nzl, is or isl, pl, cz or cze, hu or hun, ro or rou, eu or eu27, and for a commodity's limits xau or gold, xag or silver, xpt or platinum, xpd or palladium, wti, brt or brent, gsl or gasoline, dsl or diesel, hhg or henryhub, cpr or copper, wht or wheat, ric or rice, soy or soybeans, maz, corn or maize, eug or europegas, lng or japanlng, written in full, for a share index's its nation's after eq, and for a company's its share's symbol; Germany's de, Australia's au, "
+    "--us:no-y:30 (codes ca or cdn, us, gb or uk, ger or deu, fr or fra, pt or prt, it or ita, es or esp, nl or nld, jp or jpn, aus, fi or fin, ie or irl, dk or dnk, nor, kr or kor or rok, ind, cn or chn, mx or mex, za or zaf, br or bra, ch or che, swe, nz or nzl, is or isl, pl, cz or cze, hu or hun, ro or rou, eu or eu27, and for a commodity's limits its code or its name, xau or gold, cpr or copper, written in full, for a share index's its nation's after eq, and for a company's its share's symbol; Germany's de, Australia's au, "
     "Norway's no, India's in, Sweden's se and Poland's pol only in --nations, since --de is --debt, --au --auto-refresh, --no- the start of --no-yields, --in --interest, --se --settings and --pol the start of --policy). It goes on {names}; the nation's own value replaces the one for both charts. "
     "A nation's own list may be none (--cdn:yields:none). A list for every chart draws on each chart the items that "
     "nation has; a chart left none of them draws none, with a warning (-c --yields:7,20)."

@@ -4361,7 +4361,7 @@ def bake_worldbank_history(folder: Path | None = None, *, accept_withdrawn: bool
             "not edited by hand."
         )
 
-    units = {"($/troy oz)": "troy ounce", "($/mt)": "tonne", "($/mmbtu)": "million Btu"}
+    units = {"($/troy oz)": "troy ounce", "($/mt)": "tonne", "($/mmbtu)": "million Btu", "($/kg)": "kilogram", "($/dmtu)": "dry tonne"}
     titles = {code: f"nominal U.S. dollars per {units[unit]}, the month's average" for code, (_heading, unit) in WORLD_BANK_COLUMNS.items()}
     return _bake_live_series(WORLD_BANK_BAKED_SOURCE, titles, download, comment, folder, accept_withdrawn)
 

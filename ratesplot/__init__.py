@@ -75,7 +75,8 @@ metals            gold's, silver's, platinum's and palladium's prices, U.S. doll
 commodities       every commodity's price: those four from metals, the EIA's spot prices
                   of oil, gasoline, diesel and natural gas from FRED (WTI, BRT, GSL, DSL, HHG),
                   the World Bank's monthly averages of copper, wheat, rice, soybeans, maize and gas
-                  in Europe and Japan (CPR, WHT, RIC, SOY, MAZ, EUG, LNG)
+                  in Europe and Japan (CPR, WHT, RIC, SOY, MAZ, EUG, LNG), five metals more, iron ore, coal,
+                  coffee, cocoa, sugar, cotton and beef (ALU, NKL, ZNC, LED, TIN, IRO, COA, COF, COC, SUG, CTN, BEE)
 metal_quotes      their prices of the moment (CNBC, then gold-api.com)
 private_data      what may be drawn for its user alone, in the window: the password, four U.S. indexes (57.1)
 companies         the largest companies' market values by the quarter, worked out from filings with the SEC, and what

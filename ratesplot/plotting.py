@@ -229,18 +229,8 @@ from .config import (
     ttm_title,
     YEARS_TO_COME_STYLE,
     years_to_come_label,
-    BRT,
-    CPR,
-    DSL,
-    EUG,
-    GSL,
+    COMMODITY_METADATA,
     HHG,
-    LNG,
-    MAZ,
-    RIC,
-    SOY,
-    WHT,
-    WTI,
     XAG,
     XAU,
     XPD,
@@ -3482,7 +3472,7 @@ COUNTRIES: tuple[Country, ...] = (
     Country("xag", "show_xag", XAG, partial(prepare_commodity, key="xag"), add_commodity_yield_lines),
     *(Country(each.key, f"show_{each.key}", each, partial(prepare_commodity, key=each.key), add_commodity_yield_lines) for each in (XPT, XPD)),
     # The energy prices (56.2) and the monthly ones, as the two are.
-    *(Country(each.key, f"show_{each.key}", each, partial(prepare_commodity, key=each.key), add_commodity_yield_lines) for each in (CPR, WTI, BRT, GSL, DSL, HHG, EUG, LNG, WHT, RIC, SOY, MAZ)),
+    *(Country(each.key, f"show_{each.key}", each, partial(prepare_commodity, key=each.key), add_commodity_yield_lines) for each in COMMODITY_METADATA),
     # The nations' share-price indexes (batch 57), the same way.
     *(Country(key, f"show_{key}", metadata, partial(prepare_shares, key=key), add_commodity_yield_lines) for key, metadata in SHARES_METADATA.items()),
     # The largest companies (14.0), the same way.
@@ -4061,5 +4051,3 @@ run_xau = partial(run_euro_nation, "xau")  # gold's and silver's (54.14), the sa
 run_xag = partial(run_euro_nation, "xag")
 run_xpt = partial(run_euro_nation, "xpt")
 run_xpd = partial(run_euro_nation, "xpd")
-run_wti, run_brt, run_gsl, run_dsl, run_hhg = (partial(run_euro_nation, key) for key in ("wti", "brt", "gsl", "dsl", "hhg"))
-run_cpr, run_wht, run_ric, run_soy, run_maz, run_eug, run_lng = (partial(run_euro_nation, key) for key in ("cpr", "wht", "ric", "soy", "maz", "eug", "lng"))

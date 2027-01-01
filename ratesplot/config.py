@@ -945,13 +945,15 @@ METAL_CODES = ("XAU", "XAG", "XPT", "XPD")
 METAL_NAMES = {"XAU": "Gold", "XAG": "Silver", "XPT": "Platinum", "XPD": "Palladium"}
 METAL_QUOTE_SYMBOLS = {metal: f"{metal}=" for metal in METAL_CODES}
 # Every commodity with a chart of its price (56.2, 11.3), in the order of the boxes and tabs (56.6): the metals, copper the World
-# Bank's by the month; the energy prices, the EIA's by the day and the World Bank's gas in Europe and Japan; the World Bank's
-# grains and soybeans (``commodities``); each by a code of the program's own, none a currency's in
+# Bank's and the other base metals by the month; the energy prices, the EIA's by the day and the World Bank's gas in Europe and
+# Japan and coal; the World Bank's grains, soybeans, coffee, cocoa, sugar, cotton and beef (``commodities``); each by a code of the program's own, none a currency's in
 # ISO 4217, now or ever (BRE was Brazil's, so Brent is BRT; COP is Colombia's and MZE was Mozambique's, so copper is CPR and
-# maize MAZ). Its name on its box, its tab and its lines, and in full in its chart's title.
+# maize MAZ; NIC was Nicaragua's and BEF Belgium's, so nickel is NKL and beef BEE). Its name on its box, its tab and its lines, and in full in its chart's title.
 COMMODITY_NAMES = {
-    **METAL_NAMES, "CPR": "Copper", "WTI": "WTI crude oil", "BRT": "Brent crude oil", "GSL": "NYH gasoline", "DSL": "NYH diesel",
-    "HHG": "Henry Hub NG", "EUG": "Europe NG", "LNG": "Japan LNG", "WHT": "Wheat", "RIC": "Rice", "SOY": "Soybeans", "MAZ": "Maize",
+    **METAL_NAMES, "CPR": "Copper", "ALU": "Aluminium", "NKL": "Nickel", "ZNC": "Zinc", "LED": "Lead", "TIN": "Tin", "IRO": "Iron ore",
+    "WTI": "WTI crude oil", "BRT": "Brent crude oil", "GSL": "NYH gasoline", "DSL": "NYH diesel",
+    "HHG": "Henry Hub NG", "EUG": "Europe NG", "LNG": "Japan LNG", "COA": "Coal", "WHT": "Wheat", "RIC": "Rice", "SOY": "Soybeans", "MAZ": "Maize",
+    "COF": "Coffee", "COC": "Cocoa", "SUG": "Sugar", "CTN": "Cotton", "BEE": "Beef",
 }
 # Its name after its unit, and in a list of currencies: "CAD per bbl WTI", "Barrels of WTI" (56.6).
 COMMODITY_SHORT_NAMES = COMMODITY_NAMES | {"WTI": "WTI", "BRT": "Brent"}
@@ -959,7 +961,7 @@ COMMODITY_CODES = tuple(COMMODITY_NAMES)
 COMMODITY_TITLES = {
     "WTI": "WTI Crude Oil", "BRT": "Brent Crude Oil", "GSL": "New York Harbor Gasoline", "DSL": "New York Harbor Diesel", "HHG": "Henry Hub Natural Gas",
     "WHT": "U.S. Hard Red Winter Wheat", "RIC": "Thai Rice", "SOY": "U.S. Soybeans", "MAZ": "U.S. Maize", "EUG": "European Natural Gas",
-    "LNG": "Japan Liquefied Natural Gas",
+    "LNG": "Japan Liquefied Natural Gas", "IRO": "Iron Ore", "COA": "Australian Coal", "COF": "Arabica Coffee", "SUG": "World Sugar",
 }
 
 
@@ -978,9 +980,11 @@ _BARREL = CommodityUnit("bbl", "Barrel", "Barrels", "a", "barrel")
 _GALLON = CommodityUnit("gal", "U.S. Gallon", "U.S. Gallons", "a", "U.S. gallon")
 _MMBTU = CommodityUnit("MMBtu", "MMBtu", "MMBtu", "an", "MMBtu")
 _TONNE = CommodityUnit("tonne", "Tonne", "Tonnes", "a", "tonne")  # "t" is an amount's trillion
+_KILOGRAM = CommodityUnit("kg", "Kilogram", "Kilograms", "a", "kg")
 COMMODITY_UNITS = {
     **dict.fromkeys(METAL_CODES, _TROY_OUNCE), "WTI": _BARREL, "BRT": _BARREL, "GSL": _GALLON, "DSL": _GALLON, "HHG": _MMBTU,
     "CPR": _TONNE, "WHT": _TONNE, "RIC": _TONNE, "SOY": _TONNE, "MAZ": _TONNE, "EUG": _MMBTU, "LNG": _MMBTU,
+    "ALU": _TONNE, "NKL": _TONNE, "ZNC": _TONNE, "LED": _TONNE, "TIN": _TONNE, "IRO": _TONNE, "COA": _TONNE, "COF": _KILOGRAM, "COC": _KILOGRAM, "SUG": _KILOGRAM, "CTN": _KILOGRAM, "BEE": _KILOGRAM,
 }
 # A commodity's name in a text, the longest first, for what sets it in italics (decision 243; ``axes.in_italics``, the window, the page).
 COMMODITY_WORDS = "|".join(sorted({*COMMODITY_NAMES.values(), *COMMODITY_SHORT_NAMES.values(), *COMMODITY_TITLES.values()}, key=len, reverse=True))
@@ -1959,6 +1963,9 @@ FX_COLOURS = {
     "WTI": "#006048", "BRT": "#9000f0", "GSL": "#f09060", "DSL": "#18c000", "HHG": "#30c0d8",
     # The monthly ones (11.5), seven chosen together the same way: 13 from the nearest.
     "CPR": "#603048", "WHT": "#c0a878", "RIC": "#60c0a8", "SOY": "#006078", "MAZ": "#f03060", "EUG": "#0078d8", "LNG": "#9060c0",
+    # Twelve more (14.12), chosen together, far from the other commodities first, which the comparison draws side by side (56.3): 13 from the nearest.
+    "ALU": "#aabbbb", "NKL": "#668877", "ZNC": "#88bbff", "LED": "#dd99ff", "TIN": "#ccaabb", "IRO": "#aa4400",
+    "COA": "#663322", "COF": "#887744", "COC": "#996677", "SUG": "#bbbb00", "CTN": "#008844", "BEE": "#ff3322",
 } | COMPANY_COLOURS
 # FRED's first day of the peso's rate (DEXMXUS); before it Banco de México's own (``fx._older``).
 PESO_RATE_ON_FRED_FROM = pd.Timestamp("1993-11-08")
@@ -2981,6 +2988,13 @@ NATIONS: tuple[Nation, ...] = (
     Nation("xpt", "Platinum", ("xpt", "platinum"), (), "platinum", shown_by_default=False, currency="XPT", overnight_rate="none", commodity=True),
     Nation("xpd", "Palladium", ("xpd", "palladium"), (), "palladium", shown_by_default=False, currency="XPD", overnight_rate="none", commodity=True),
     Nation("cpr", "Copper", ("cpr", "copper"), (), "copper", shown_by_default=False, currency="CPR", overnight_rate="none", commodity=True),
+    # The other base metals and iron ore, by the month as copper is (56.2 (d), 14.12; Terry, 2027-01-01: "I also want to go ahead with more commodities").
+    Nation("alu", "Aluminium", ("alu", "aluminum", "aluminium"), (), "aluminium", shown_by_default=False, currency="ALU", overnight_rate="none", commodity=True),
+    Nation("nkl", "Nickel", ("nkl", "nickel"), (), "nickel", shown_by_default=False, currency="NKL", overnight_rate="none", commodity=True),
+    Nation("znc", "Zinc", ("znc", "zinc"), (), "zinc", shown_by_default=False, currency="ZNC", overnight_rate="none", commodity=True),
+    Nation("led", "Lead", ("led", "lead"), (), "lead", shown_by_default=False, currency="LED", overnight_rate="none", commodity=True),
+    Nation("tin", "Tin", ("tin",), (), "tin", shown_by_default=False, currency="TIN", overnight_rate="none", commodity=True),
+    Nation("iro", "Iron ore", ("iro", "ironore"), (), "iron ore", shown_by_default=False, currency="IRO", overnight_rate="none", commodity=True),
     # The EIA's daily spot prices of energy (56.2, 11.3; Terry, 2026-12-26: "Things like food, metals, and energy strike me as being the
     # most heavily followed and globally relevant"), each in the unit it is quoted in (``COMMODITY_UNITS``).
     # The World Bank's monthly averages (56.2 (b), 11.5): copper with the metals, gas in Europe and Japan with the Henry Hub's,
@@ -2992,10 +3006,16 @@ NATIONS: tuple[Nation, ...] = (
     Nation("hhg", "Henry Hub NG", ("hhg", "henryhub"), (), "Henry Hub NG", shown_by_default=False, currency="HHG", overnight_rate="none", commodity=True),
     Nation("eug", "Europe NG", ("eug", "europegas"), (), "Europe NG", shown_by_default=False, currency="EUG", overnight_rate="none", commodity=True),
     Nation("lng", "Japan LNG", ("lng", "japanlng"), (), "Japan LNG", shown_by_default=False, currency="LNG", overnight_rate="none", commodity=True),
+    Nation("coa", "Coal", ("coa", "coal"), (), "coal", shown_by_default=False, currency="COA", overnight_rate="none", commodity=True),
     Nation("wht", "Wheat", ("wht", "wheat"), (), "wheat", shown_by_default=False, currency="WHT", overnight_rate="none", commodity=True),
     Nation("ric", "Rice", ("ric", "rice"), (), "rice", shown_by_default=False, currency="RIC", overnight_rate="none", commodity=True),
     Nation("soy", "Soybeans", ("soy", "soybeans"), (), "soybeans", shown_by_default=False, currency="SOY", overnight_rate="none", commodity=True),
     Nation("maz", "Maize", ("maz", "corn", "maize"), (), "maize", shown_by_default=False, currency="MAZ", overnight_rate="none", commodity=True),
+    Nation("cof", "Coffee", ("cof", "coffee"), (), "coffee", shown_by_default=False, currency="COF", overnight_rate="none", commodity=True),
+    Nation("coc", "Cocoa", ("coc", "cocoa"), (), "cocoa", shown_by_default=False, currency="COC", overnight_rate="none", commodity=True),
+    Nation("sug", "Sugar", ("sug", "sugar"), (), "sugar", shown_by_default=False, currency="SUG", overnight_rate="none", commodity=True),
+    Nation("ctn", "Cotton", ("ctn", "cotton"), (), "cotton", shown_by_default=False, currency="CTN", overnight_rate="none", commodity=True),
+    Nation("bee", "Beef", ("bee", "beef"), (), "beef", shown_by_default=False, currency="BEE", overnight_rate="none", commodity=True),
 )
 
 
@@ -4423,7 +4443,9 @@ XAU = _commodity_metadata("xau", "XAU")
 XAG = _commodity_metadata("xag", "XAG")
 XPT = _commodity_metadata("xpt", "XPT")
 XPD = _commodity_metadata("xpd", "XPD")
-CPR, WTI, BRT, GSL, DSL, HHG, EUG, LNG, WHT, RIC, SOY, MAZ = (_commodity_metadata(code.lower(), code) for code in COMMODITY_CODES if code not in METAL_CODES)
+# Every other commodity's metadata, in the order of their boxes.
+COMMODITY_METADATA = tuple(_commodity_metadata(code.lower(), code) for code in COMMODITY_CODES if code not in METAL_CODES)
+HHG = next(each for each in COMMODITY_METADATA if each.key == "hhg")
 
 
 def _shares_metadata(nation: Nation) -> CountryMetadata:
@@ -4726,6 +4748,18 @@ class PlotConfig:
     show_maz: bool = False
     show_eug: bool = False
     show_lng: bool = False
+    show_alu: bool = False
+    show_nkl: bool = False
+    show_znc: bool = False
+    show_led: bool = False
+    show_tin: bool = False
+    show_iro: bool = False
+    show_coa: bool = False
+    show_cof: bool = False
+    show_coc: bool = False
+    show_sug: bool = False
+    show_ctn: bool = False
+    show_bee: bool = False
     # The share-price indexes' charts (batch 57), in the nations' order: only when asked for (--equities:ca,us).
     show_eqca: bool = False
     show_equs: bool = False

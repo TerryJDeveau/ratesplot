@@ -48,7 +48,17 @@ gold's are, and the newest is published early in the month after it. From
 * natural gas in Europe, dollars a million Btu: the Dutch TTF hub's from 2015-04,
   the average price at the border before (with some spot prices from 2010-04);
 * Japan's liquefied natural gas, its import price as landed, the last two months
-  estimates.
+  estimates;
+* aluminium, nickel, zinc, lead and tin (56.2 (d), 14.12): the London Metal Exchange's
+  settlement prices, dollars a tonne; aluminium's hardly moved in the 1960s, a producers' price;
+* iron ore: landed in China, dollars a dry tonne: a price agreed for each year to 2005, a
+  spot price by the month from 2006 (62 % iron from 2008-12, 63.5 % before). The workbook's
+  heading gives the unit as a hundredth of a tonne of iron, which its figures are not;
+* coal: Australia's for power stations, f.o.b. Newcastle, from 1970-01; the grade changed in
+  2002 and 2015, and from 2022-02 it is a future's price, with no step at any of them;
+* coffee (arabica), cocoa, sugar (the world price, raw), cotton (the A index) and beef (as the
+  U.S. imports it; the cut changed 1995, 2021-09 and 2024-01, by -4, +3 and +4 %), dollars a
+  kilogram.
 
 A month's average, theirs or an energy price's before its daily ones, is worth another
 currency's average of that month, not its rate of one day (``fx.units_per_unit``).

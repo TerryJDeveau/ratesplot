@@ -86,7 +86,7 @@ from typing import TYPE_CHECKING
 
 import pandas as pd
 
-from .config import BANXICO_HOST, COMPANY_KEYS, COMPARE_KEY, DEFAULT_CANVAS_PX, EQUITY_KEYS, GITHUB_RAW_HOST, PRIVATE_KEYS, PlotConfig
+from .config import BANXICO_HOST, COMMODITY_CODES, COMPANY_KEYS, COMPARE_KEY, DEFAULT_CANVAS_PX, EQUITY_KEYS, GITHUB_RAW_HOST, METAL_CODES, PRIVATE_KEYS, PlotConfig
 from .http import FRED_HOST, NEVER_ON_DISK, always_asked, banxico_token, answered_together, asking_for, download_is_kept, fred_asked_live, host_is_held, host_of, is_held
 
 if TYPE_CHECKING:
@@ -211,11 +211,11 @@ _STARTING_ASKED = {
     "xag": {"api.frankfurter.dev": 1, "fred.stlouisfed.org": 2, "www.bankofcanada.ca": 1},
     "xpt": {"api.frankfurter.dev": 1, "fred.stlouisfed.org": 2, "www.bankofcanada.ca": 1},
     "xpd": {"api.frankfurter.dev": 1, "fred.stlouisfed.org": 2, "www.bankofcanada.ca": 1},
+    # The monthly ones' are in the bake alone (56.2 (b)): the exchange rates.
+    **dict.fromkeys((code.lower() for code in COMMODITY_CODES if code not in METAL_CODES), {"fred.stlouisfed.org": 1, "www.bankofcanada.ca": 1}),
     # Each energy price's (56.2), asked of FRED together with the exchange rates (2026-12-28, the audit's cases ``wti`` and
     # ``commodities``, cold, warm and restarted: each estimate within the aim).
     **dict.fromkeys(("wti", "brt", "gsl", "dsl", "hhg"), {"fred.stlouisfed.org": 2, "www.bankofcanada.ca": 1}),
-    # The monthly ones' are in the bake alone (56.2 (b)): the exchange rates.
-    **dict.fromkeys(("cpr", "wht", "ric", "soy", "maz", "eug", "lng"), {"fred.stlouisfed.org": 1, "www.bankofcanada.ca": 1}),
     # The share-price indexes' too (batch 57).
     **dict.fromkeys(EQUITY_KEYS, {"fred.stlouisfed.org": 1, "www.bankofcanada.ca": 1}),
     # The companies' (14.0): the exchange rates alone.
