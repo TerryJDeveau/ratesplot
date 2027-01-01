@@ -6933,7 +6933,7 @@ def check_batch516(check: Check) -> None:
         made_up = {n: [value for value in editor(n).boxes if value.startswith("i")] for n in NATION_KEYS}
         every = ["i5", "i7", "i10", "i20", "i30"]
         check("each panel offers its nation's yields less later inflation", made_up == {
-            "cdn": ["i5", "i7", "i10", "i30"], "us": every, "uk": ["i5", "i10", "i20"], "de": every, "fr": every,
+            "cdn": ["i5", "i7", "i10", "i30"], "us": every, "uk": every, "de": every, "fr": every,
             "pt": ["i5", "i7", "i10"], "it": ["i10"], "es": ["i5", "i10"], "nl": ["i10"], "jp": every, "au": ["i5", "i10"],
             "fi": ["i10"], "ie": ["i10"], "dk": ["i10"], "no": ["i10"], "kr": ["i10"], "in": every, "cn": ["i5", "i7", "i10"],
             "mx": ["i5", "i10", "i20", "i30"], "za": ["i10"], "br": ["i5", "i10"], "ch": ["i5", "i7", "i10", "i20"], "se": ["i5", "i7", "i10"], "nz": ["i10"], "is": ["i5"],

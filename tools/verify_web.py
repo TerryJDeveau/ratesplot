@@ -881,18 +881,19 @@ def check_uk(check: Check) -> None:
     page = new_page("--nations:gb --e:2026-09-01 --uk:max:9")
     check("no exception", not page.exception, page.exception)
     f = flags(page)
+    uk_terms = ("1m", "3m", "1y", "2y", "3y", "5y", "7y", "10y", "20y", "30y")  # 50.4
     check("address: the UK only", f["uk"] and not f["cdn"] and not f["us"], f)
     check("one chart drawn", charts_shown(page) == 1, charts_shown(page))
     keys = {box.key for box in page.checkbox if box.key}
     check(
-        "the UK offers its three terms and its mortgage terms only",
-        {"choice:uk:yields:5y", "choice:uk:yields:20y", "choice:uk:mortgage-terms:2f", "choice:uk:mortgage-terms:svr"} <= keys
-        and "choice:uk:yields:2y" not in keys and "choice:uk:mortgage-terms:5" not in keys,
+        "the UK offers its ten terms, no 6-month, and its mortgage terms only",
+        {*(f"choice:uk:yields:{term}" for term in uk_terms), "choice:uk:mortgage-terms:2f", "choice:uk:mortgage-terms:svr"} <= keys
+        and "choice:uk:yields:6m" not in keys and "choice:uk:mortgage-terms:5" not in keys,
         sorted(key for key in keys if key.startswith("choice:uk:")),
     )
     check(
-        "its defaults ticked: the 10-year of its three terms, the 2-year fixed of its five mortgage terms (54.19)",
-        [term for term in ("5y", "10y", "20y") if page.checkbox(key=f"choice:uk:yields:{term}").value] == ["10y"]
+        "its defaults ticked: the 10-year of its ten terms, the 2-year fixed of its five mortgage terms (54.19)",
+        [term for term in uk_terms if page.checkbox(key=f"choice:uk:yields:{term}").value] == ["10y"]
         and [term for term in ("2f", "3f", "5f", "svr", "tracker") if page.checkbox(key=f"choice:uk:mortgage-terms:{term}").value] == ["2f"],
     )
     check("its value in its own field", page.text_input(key="value:uk:max").value == "9", page.text_input(key="value:uk:max").value)
@@ -4539,7 +4540,7 @@ def check_batch516(check: Check) -> None:
     }
     every = {"i5", "i7", "i10", "i20", "i30"}
     check("each nation offers its own yields less later inflation", offered == {
-        "cdn": {"i5", "i7", "i10", "i30"}, "us": every, "uk": {"i5", "i10", "i20"}, "de": every, "fr": every,
+        "cdn": {"i5", "i7", "i10", "i30"}, "us": every, "uk": every, "de": every, "fr": every,
         "pt": {"i5", "i7", "i10"}, "it": {"i10"}, "es": {"i5", "i10"}, "nl": {"i10"}, "jp": every, "au": {"i5", "i10"},
         "fi": {"i10"}, "ie": {"i10"}, "dk": {"i10"}, "no": {"i10"}, "kr": {"i10"}, "in": every, "cn": {"i5", "i7", "i10"},
         "mx": {"i5", "i10", "i20", "i30"}, "za": {"i10"}, "br": {"i5", "i10"}, "ch": {"i5", "i7", "i10", "i20"}, "se": {"i5", "i7", "i10"}, "nz": {"i10"}, "is": {"i5"},
