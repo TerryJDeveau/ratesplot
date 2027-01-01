@@ -60,7 +60,7 @@ gold's are, and the newest is published early in the month after it. From
   U.S. imports it; the cut changed 1995, 2021-09 and 2024-01, by -4, +3 and +4 %), dollars a
   kilogram.
 
-A month's average, theirs or an energy price's before its daily ones, is worth another
+A month's average, theirs, an energy price's or a metal's before its daily ones, is worth another
 currency's average of that month, not its rate of one day (``fx.units_per_unit``).
 
 Measured 2026-12-26 and 28 (``G:\\Research\\Claude\\ratesplot_b562\\DESIGN.md``):
@@ -112,8 +112,25 @@ HENRY_HUB_FROM = pd.Timestamp("1989-01-01")
 
 
 def by_the_month(code: str, day: pd.Timestamp) -> bool:
-    """Whether ``code``, a currency's or a commodity's, is priced by a month's average on ``day``; gold's and silver's old months are not counted (their rates are taken by the day)."""
-    return code in MONTHLY_CODES or (code in DAILY_FROM and day < DAILY_FROM[code])
+    """Whether ``code``, a currency's or a commodity's, is priced by a month's average on ``day``."""
+    span = month_span(code)
+    return span is not None and span[0] <= day < span[1]
+
+
+def month_span(code: str) -> tuple[pd.Timestamp, pd.Timestamp] | None:
+    """The days on which ``code`` is priced by a month's average: the first, and the day its daily prices begin; None for a currency, and for a commodity priced by the day alone.
+
+    A metal's (``metals.months_drawn``) since 14.12 (Terry, 2027-01-01): until then its old months were set
+    against each day's rate, which drew a saw in every currency but the dollar.
+    """
+    if code in MONTHLY_CODES:
+        return pd.Timestamp.min, pd.Timestamp.max
+    if code in DAILY_FROM:
+        return pd.Timestamp.min, DAILY_FROM[code]
+    if code in METAL_CODES:
+        first, last = metal_months_drawn(code)
+        return first, last + pd.Timedelta(days=1)
+    return None
 
 
 def months_drawn(code: str) -> tuple[pd.Timestamp, pd.Timestamp]:
