@@ -787,6 +787,11 @@ CASES: list[list[str]] = [
     ["--no-treat-as-currency"], ["--comm:gold,silver", "--no-tre"], ["--comm:gold,silver", "--treat"], ["--no-tr"], ["--treat:gold"], ["--na:ca,us", "--comm:gold,silver", "--fx", "--no-treat"],
     ["--na:ca,us", "--comm:gold,silver", "--com:fx", "--no-treat"], ["--na:ca,us", "--comm:gold", "--com:fx", "--base:gold", "--no-treat"], ["--na:ca,us", "--comm:gold", "--debt", "--master:gold", "--no-treat"],
     ["--comm:gold", "--xau:top:5000", "--reg:2"], ["--comm:gold", "--no-yield"], ["--comm:gold", "--com:debt"],
+    # 14.12: twelve more by the month (56.2 (d)), and the commodities' prices compared (56.3), its shorter words beside the companies'.
+    ["--comm:aluminium,nickel,zinc,lead,tin,ironore"], ["--comm:aluminum,COAL,coffee,cocoa,sugar,cotton,BEEF"], ["--comm:alu,nkl,znc,led,tin,iro,coa,cof,coc,sug,ctn,bee"], ["--na:ca,us", "--comm:tin", "--master:tin", "--debt"],
+    ["--comm:coffee", "--cof:top:12", "--bee:bottom:1"], ["--comm:iron"], ["--comm:co"], ["--coal"], ["--beef"], ["--coffee:top:5"], ["--na:ca,us", "--com:fx", "--base:cocoa"],
+    ["--comm:gold,wti", "--com:commodities"], ["--comm:gold,wti", "--com:comm"], ["--comm:gold,wti", "--com:rcomm"], ["--comm:gold,wti", "--com:com"], ["--comm:gold,wti", "--com:rc"], ["--com:co"], ["--com:comp"], ["--com:comx"],
+    ["--na:ca,us", "--comm:gold,wti", "--com:commodities", "--base:gold"], ["--na:ca,us", "--comm:gold,wti", "--com:rcommodities", "--master:CAD"], ["--comm:gold", "--com:commodities", "--base-total"], ["--comm:gold,wti", "--com:commodities", "--ttm", "--reg"],
     # 56.2: the energy prices, by name and by code; a base, a master, limits; what is no commodity's name, and theirs as options refused.
     ["--comm:wti"], ["--comm:henryhub,diesel,gasoline,brent,WTI"], ["--comm:brt,gsl,dsl,hhg"], ["--na:ca,us", "--comm:wti", "--fx", "--reg:2"],
     ["--na:ca,us", "--com:fx", "--base:brent"], ["--na:ca,us", "--comm:wti", "--com:fx", "--base:hhg", "--no-treat"], ["--na:ca", "--comm:wti", "--debt", "--master:wti"],

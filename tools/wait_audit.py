@@ -83,6 +83,7 @@ CASES: dict[str, list[str]] = {
     "wti": ["--commodities:wti"],
     "wheat": ["--nations:ca", "--commodities:wheat"],
     "commodities": ["--nations:ca,us,gb", "--commodities:gold,silver,platinum,palladium,wti,brent,gasoline,diesel,henryhub,copper,wheat,rice,soybeans,maize,europegas,japanlng"],
+    "commodities_compared": ["--nations:ca,us,gb", "--commodities:gold,silver,copper,wti,henryhub", "--compare:commodities", "--base:ca"],  # 56.3
     "shares": ["--nations:ca,us,gb", "--equities:ca,jp"],  # the share-price indexes, in the currencies ticked, and compared (batch 57)
     "shares_compared": ["--nations:ca,us,gb,de,jp", "--compare:shares"],
     "companies": ["--nations:ca,us,gb", "--companies:nvda,spcx"],  # the largest companies, in the currencies ticked, and compared in one of them (14.0)

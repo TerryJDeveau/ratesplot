@@ -4361,8 +4361,10 @@ def bake_worldbank_history(folder: Path | None = None, *, accept_withdrawn: bool
             "not edited by hand."
         )
 
-    units = {"($/troy oz)": "troy ounce", "($/mt)": "tonne", "($/mmbtu)": "million Btu"}
+    units = {"($/troy oz)": "troy ounce", "($/mt)": "tonne", "($/mmbtu)": "million Btu", "($/kg)": "kilogram", "($/dmtu)": "dry tonne"}
     titles = {code: f"nominal U.S. dollars per {units[unit]}, the month's average" for code, (_heading, unit) in WORLD_BANK_COLUMNS.items()}
+    titles["IRO"] = ("from 2006 nominal U.S. dollars per dry tonne of ore, the month's average, landed in China; before it U.S. cents per 1 % of iron in a dry tonne\n"
+                     "(dmtu), Brazil's contract price for the year, f.o.b. Brazil, as the workbook's Description sheet says; the program draws those for a tonne (ratesplot.commodities)")
     return _bake_live_series(WORLD_BANK_BAKED_SOURCE, titles, download, comment, folder, accept_withdrawn)
 
 

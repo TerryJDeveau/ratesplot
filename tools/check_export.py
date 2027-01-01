@@ -131,6 +131,8 @@ DEFAULT_CASES = (
     "cmp_cpi_nl",  # the price indexes compared, rebased where the Netherlands' begins, after Start
     "u_own_lv", "own_left_out",  # % of each government's own revenue (batch 58.1)
     "listed_r", "listed_yearly", "cmp_listed_r",  # the listed companies' value, its sources named (25.1)
+    "cmp_commodities", "cmp_rcommodities_reg",  # the commodities' prices compared (56.3), the World Bank named; adjusted, and how
+    "monthly_ore_held",  # iron ore's contract years, worked out for a tonne, and said (56.2 (d))
 )
 # The comparison chart under its own -r, -p and --constant (batch 51.2), and the unit its amounts are exported in.
 COMPARED_UNITS = {
@@ -169,6 +171,15 @@ def _shares_said(said: str, names: Sequence[str]) -> str:
         return said
     return (f"{said} and " if said else "; with figures of ") + "the OECD (Financial market, share prices)" + (
         "; the share prices adjusted for inflation worked out from the indexes published and consumer prices" if any(name.endswith(", inf. adj.") for name in shares) else "")
+
+
+def _prices_said(key: str, names: Sequence[str], start: pd.Timestamp) -> str:
+    """What is said of the commodities' prices, compared (56.3) or on a chart of one, where the cases here hold some by the month: the World Bank named, and how those compared are adjusted for inflation."""
+    by_the_month = key in (COMPARE_KEY, "xag", "cpr", "wht", "iro") or (key == "xau" and start.year < 1979)
+    if not by_the_month or not names or not all(" per " in name for name in names):
+        return ""
+    return "; with figures of the World Bank" + ("; the commodities' prices adjusted for inflation worked out from the prices quoted and the currency's consumer prices" if names[0].endswith(", inf. adj.") else "") + (
+        "; iron ore's price before 2006 worked out for a tonne of ore 63.5 % iron, from Brazil's contract price per 1 % of iron" if key == "iro" and start.year < 2006 else "")
 
 
 def _drawn(tokens: list[str]) -> list[tuple[str, object, object]]:
@@ -243,7 +254,7 @@ def check_chart(check, label: str, figure, config, key: str) -> None:
     rows = list(csv.reader(io.StringIO(export.delimited_bytes(data, ",").decode("utf-8-sig"))))
     # Batch 37.2: the subtitle drawn, then the version; alone under --no-ver, the rest of the data as it is.
     subtitle = getattr(figure, export._SUBTITLE_ATTR).get_text()
-    subtitle += _shares_said(_listed_said(key, data.names) or {  # their cases here hold the figures (decisions 264, 271 and 272)
+    subtitle += _shares_said(_listed_said(key, data.names) or _prices_said(key, data.names, config.start) or {  # their cases here hold the figures (decisions 264, 271 and 272)
         "in": "; with figures of the Reserve Bank of India, as it published them",
         "us": "; with figures of the Federal Reserve Bank of Dallas" if any("market value" in name for name in data.names) else "",  # batch 54.55
         COMPARE_KEY: "; with figures of the Federal Reserve Bank of Dallas" if any(name.startswith("United States") and "market value" in name for name in data.names) else "",

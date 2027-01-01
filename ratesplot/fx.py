@@ -162,7 +162,8 @@ averages of a month, so each is set against the mean of the other currency's rat
 in that month (``_by_month``), a point a month: against each day's rate the price
 would stand still through a month while the rate moved, and step on every 1st. WTI's
 and the U.S. gas's months before their daily prices (56.5, ``commodities.DAILY_FROM``)
-are read so too, and joined to each day's rate from then on.
+are read so too, and joined to each day's rate from then on; and since 14.12 the metals',
+gold's of 1960 to 1978, silver's of 1960 to 2004, platinum's and palladium's to 2008-06.
 """
 
 from __future__ import annotations
@@ -176,7 +177,7 @@ import pandas as pd
 from .baked import read_series
 from .cdn_archive_data import EMBEDDED_CDN_PER_USD_HISTORY
 from .cdn_data import valet_group_download
-from .commodities import DAILY_FROM, MONTHLY_CODES, SPOT_SERIES, by_the_month, price_source, prices
+from .commodities import MONTHLY_CODES, SPOT_SERIES, by_the_month, month_span, price_source, prices
 from .config import ASSET_CODES, COMPANY_CODES, DATE_COLUMN, DEM_PER_EUR, EURO_FROM, nation_by_key
 from .de_data import ecb_exchange_rate
 from .http import downloads_of, warn_once
@@ -715,8 +716,8 @@ def units_per_unit(
     metals' prices of the moment, for a chart that draws them. A commodity
     priced by the month (``MONTHLY_CODES``) has a rate a month, dated by its
     first day, from both averages of the month (``_by_month``); one priced by
-    the month before a day (``DAILY_FROM``), such a rate for each month before
-    that day's, then each day's. A company (14.0) has one at each of its
+    the month over a span of its days (``commodities.month_span``), such a rate for each
+    whole month of the span, and each day's before and after it. A company (14.0) has one at each of its
     figures' dates alone, a quarter's end, the other's latest by then: no rate
     between two, whose own days would seem to move it; two companies, on the dates
     both have a figure, never one's over the other's of the quarter before.
@@ -743,9 +744,13 @@ def units_per_unit(
     dates = per_own.index.union(per_other.index)
     joined = pd.DataFrame({"own": per_own.reindex(dates).ffill(), "other": per_other.reindex(dates).ffill()}).dropna()
     daily = (joined["own"] / joined["other"]).rename(None)
-    daily_from = max((DAILY_FROM[currency] for currency in (own, other) if currency in DAILY_FROM), default=None)
-    if daily_from is None or daily.empty or daily.index[0] >= daily_from:
+    inside = pd.Series(False, index=daily.index)
+    whole = pd.Series(False, index=daily.index)  # in a month the span holds to its end, the one its daily prices begin in left out
+    for first, daily_from in filter(None, (month_span(own), month_span(other))):
+        inside |= (daily.index >= first) & (daily.index < daily_from)
+        whole |= (daily.index >= first) & (daily.index < daily_from.replace(day=1))
+    if not inside.any():
         return daily
-    months = pd.DatetimeIndex(daily.index[daily.index < daily_from.replace(day=1)].to_period("M").unique().to_timestamp())
+    months = pd.DatetimeIndex(daily.index[whole].to_period("M").unique().to_timestamp())
     older = (_by_month(own, per_own, months) / _by_month(other, per_other, months)).dropna().rename(None)
-    return pd.concat([older, daily.loc[daily.index >= daily_from]])
+    return pd.concat([older, daily.loc[~inside]]).sort_index()

@@ -672,7 +672,7 @@ FIXED: tuple[RuleGroup, ...] = (
             Rule("legend._TITLE_MAX_WIDTH_FRACTION", "The most of the width a title takes"),
             Rule("legend._TITLE_MIN_SHRINK", "A title still too wide is drawn at this share of its size, again and again"),
             Rule("legend._TITLE_ABBREVIATE_BELOW", "A nation's name is shortened (CDN) only where the title would be drawn under this share of its size"),
-            Rule("compare.COMPANIES_NAMED", "A comparison's title names up to this many companies one by one, more of them by their number", "companies"),
+            Rule("compare.COMPANIES_NAMED", "A comparison's title names up to this many companies, or commodities, one by one, more of them by their number", "names"),
             Rule("legend._SUBTITLE_FS_REDUCTION_PT", "The subtitle's type under the title's", "points"),
             Rule("config.PRIVATE_NOTICE_PT", "The type of the owners' notice under a chart of Private data", "points"),
             Rule("legend._AXES_GAP_BELOW_SUBTITLE_PX", "The gap under the subtitle", "pixels"),
@@ -874,7 +874,7 @@ FIXED: tuple[RuleGroup, ...] = (
 # The constants not shown, by reason: "module: CONSTANT CONSTANT". A new constant goes in one of the three lists.
 LEFT_OUT: Mapping[str, tuple[str, ...]] = {
     "Units and conversions, which are what they are": (
-        "au_data: _BILLION", "br_data: _BILLION _MILLION", "ch_data: _BILLION _MILLION", "changes: SAME_QUARTER_DAYS", "axes: NOTHING_LEFT _SHORTEST_MONTH_DAYS", "cn_data: _BILLION", "commodities: MMBTU_PER_MCF", "equities: SHARES_BASE_YEAR", "config: THOUSAND MILLION BILLION DEM_PER_EUR",
+        "au_data: _BILLION", "br_data: _BILLION _MILLION", "ch_data: _BILLION _MILLION", "changes: SAME_QUARTER_DAYS", "axes: NOTHING_LEFT _SHORTEST_MONTH_DAYS", "cn_data: _BILLION", "commodities: MMBTU_PER_MCF ORE_IRON_PERCENT", "equities: SHARES_BASE_YEAR", "config: THOUSAND MILLION BILLION DEM_PER_EUR",
         "de_data: _DAYS_IN_A_YEAR _QUARTER_MIDDLE_DAYS", "euro_data: _QUARTER_MIDDLE_MONTHS _QUARTER_MIDDLE_DAYS",
         "fx: CAD_PER_GBP_AT_PAR RAND_PER_POUND", "hover: DAYS_A_YEAR", "in_data: _BILLION _MILLION", "jp_data: _HUNDRED_MILLION _BILLION _MIDYEAR",
         "kr_data: _BILLION _MILLION", "metals: GRAMS_PER_OUNCE _GRAINS_PER_OUNCE POUNDS_PER_OUNCE DOLLARS_PER_POUND_AT_PAR",

@@ -3730,7 +3730,7 @@ def check_batch30(check: Check) -> None:
             "xau": "Use Gold as the master currency", "xag": "Use Silver as the master currency",
             "xpt": "Use Platinum as the master currency", "xpd": "Use Palladium as the master currency",
             "wti": "Use WTI crude oil as the master currency", "brt": "Use Brent crude oil as the master currency", "gsl": "Use NYH gasoline as the master currency", "dsl": "Use NYH diesel as the master currency", "hhg": "Use Henry Hub NG as the master currency",
-            "cpr": "Use Copper as the master currency", "wht": "Use Wheat as the master currency", "ric": "Use Rice as the master currency", "soy": "Use Soybeans as the master currency", "maz": "Use Maize as the master currency", "eug": "Use Europe NG as the master currency", "lng": "Use Japan LNG as the master currency",
+            "cpr": "Use Copper as the master currency", "wht": "Use Wheat as the master currency", "ric": "Use Rice as the master currency", "soy": "Use Soybeans as the master currency", "maz": "Use Maize as the master currency", "eug": "Use Europe NG as the master currency", "lng": "Use Japan LNG as the master currency", "alu": "Use Aluminium as the master currency", "nkl": "Use Nickel as the master currency", "znc": "Use Zinc as the master currency", "led": "Use Lead as the master currency", "tin": "Use Tin as the master currency", "iro": "Use Iron ore as the master currency", "coa": "Use Coal as the master currency", "cof": "Use Coffee as the master currency", "coc": "Use Cocoa as the master currency", "sug": "Use Sugar as the master currency", "ctn": "Use Cotton as the master currency", "bee": "Use Beef as the master currency",
             # A share index's tab has the box of the currency it is quoted in (batch 57, call 30).
             **{nation.key: f"Use {nation.currency} as the master currency" for nation in EQUITIES},
             **{company.key: f"Use {company.name} as the master currency" for company in COMPANIES}}, labels)
@@ -3755,7 +3755,7 @@ def check_batch30(check: Check) -> None:
                               "pt": (False, False), "it": (False, False), "es": (False, False),
                               "nl": (False, False), "jp": (False, False), "au": (False, False), "fi": (False, False),
                               "ie": (False, False), "dk": (False, False), "no": (False, False), "kr": (False, False), "in": (False, False), "cn": (False, False), "mx": (False, False), "za": (False, False), "br": (False, False), "ch": (False, False), "se": (False, False), "nz": (False, False), "is": (False, False), "pl": (False, False), "cz": (False, False), "hu": (False, False), "ro": (False, False), "eu": (False, False),
-                              "xau": (False, False), "xag": (False, False), **dict.fromkeys(("xpt", "xpd", "wti", "brt", "gsl", "dsl", "hhg", "cpr", "wht", "ric", "soy", "maz", "eug", "lng"), (False, False)),
+                              "xau": (False, False), "xag": (False, False), **dict.fromkeys(("xpt", "xpd", "wti", "brt", "gsl", "dsl", "hhg", "cpr", "wht", "ric", "soy", "maz", "eug", "lng", "alu", "nkl", "znc", "led", "tin", "iro", "coa", "cof", "coc", "sug", "ctn", "bee"), (False, False)),
                               # The U.S. index's box shows the one text too, as the euro nations' share EUR (batch 57, call 30).
                               **dict.fromkeys((*EQUITY_KEYS, *COMPANY_KEYS), (False, False)), "equs": (True, False)}, ticks())
         figure = app.figures["cdn"][0]
@@ -3975,8 +3975,8 @@ def check_batch263(check: Check) -> None:
         check("its nations' boxes, the U.S. ticked, greyed while “Base nation” is unticked",
               [widget.cget("text") for widget in editor.widgets] == ["Canada", "United States", "United Kingdom", "Germany", "France", "Portugal", "Italy",
                                                                  "Spain", "Netherlands", "Czechia", "Denmark", "Finland", "Hungary", "Iceland", "Ireland", "Norway", "Poland", "Romania", "Sweden", "Switzerland", "European Union", "Japan", "Australia", "South Korea", "India", "China", "Mexico", "South Africa", "Brazil", "New Zealand",
-                                                                 "Gold (troy oz)", "Silver (troy oz)", "Platinum (troy oz)", "Palladium (troy oz)", "Copper (tonne)", "WTI crude oil (barrel)", "Brent crude oil (barrel)", "NYH gasoline (U.S. gallon)", "NYH diesel (U.S. gallon)", "Henry Hub NG (MMBtu)",
-                                                                 "Europe NG (MMBtu)", "Japan LNG (MMBtu)", "Wheat (tonne)", "Rice (tonne)", "Soybeans (tonne)", "Maize (tonne)"]
+                                                                 "Gold (troy oz)", "Silver (troy oz)", "Platinum (troy oz)", "Palladium (troy oz)", "Copper (tonne)", "Aluminium (tonne)", "Nickel (tonne)", "Zinc (tonne)", "Lead (tonne)", "Tin (tonne)", "Iron ore (tonne)", "WTI crude oil (barrel)", "Brent crude oil (barrel)", "NYH gasoline (U.S. gallon)", "NYH diesel (U.S. gallon)", "Henry Hub NG (MMBtu)",
+                                                                 "Europe NG (MMBtu)", "Japan LNG (MMBtu)", "Coal (tonne)", "Wheat (tonne)", "Rice (tonne)", "Soybeans (tonne)", "Maize (tonne)", "Coffee (kg)", "Cocoa (kg)", "Sugar (kg)", "Cotton (kg)", "Beef (kg)"]
               and [value for value, variable in editor.boxes.items() if variable.get()] == ["us"]
               and not any(enabled(widget) for widget in editor.widgets))
         w.tick("base", True)
@@ -3984,8 +3984,8 @@ def check_batch263(check: Check) -> None:
         title = app.figures["compare"][0].axes[0].get_title() or " ".join(text.get_text() for text in app.figures["compare"][0].texts)
         greyed = [widget.cget("text") for widget in editor.widgets if not enabled(widget)]
         check("ticked: --base written, the nations' boxes live, the metals' greyed (54.13: the exchange rates' alone), the title naming the U.S.",
-              "--base" in w.command_tokens() and greyed == ["Gold (troy oz)", "Silver (troy oz)", "Platinum (troy oz)", "Palladium (troy oz)", "Copper (tonne)", "WTI crude oil (barrel)", "Brent crude oil (barrel)", "NYH gasoline (U.S. gallon)", "NYH diesel (U.S. gallon)", "Henry Hub NG (MMBtu)",
-                                                                 "Europe NG (MMBtu)", "Japan LNG (MMBtu)", "Wheat (tonne)", "Rice (tonne)", "Soybeans (tonne)", "Maize (tonne)"] and "(base: United States)" in title,
+              "--base" in w.command_tokens() and greyed == ["Gold (troy oz)", "Silver (troy oz)", "Platinum (troy oz)", "Palladium (troy oz)", "Copper (tonne)", "Aluminium (tonne)", "Nickel (tonne)", "Zinc (tonne)", "Lead (tonne)", "Tin (tonne)", "Iron ore (tonne)", "WTI crude oil (barrel)", "Brent crude oil (barrel)", "NYH gasoline (U.S. gallon)", "NYH diesel (U.S. gallon)", "Henry Hub NG (MMBtu)",
+                                                                 "Europe NG (MMBtu)", "Japan LNG (MMBtu)", "Coal (tonne)", "Wheat (tonne)", "Rice (tonne)", "Soybeans (tonne)", "Maize (tonne)", "Coffee (kg)", "Cocoa (kg)", "Sugar (kg)", "Cotton (kg)", "Beef (kg)"] and "(base: United States)" in title,
               (w.command_tokens(), greyed, title))
         editor.boxes["gb"].set(True)
         editor.box_changed("gb")
@@ -4646,10 +4646,10 @@ def check_batch512(check: Check) -> None:
             heads = [head.winfo_children()[0].cget("text") for head in editor.headings]
             # Batch 54.5: the yields less target and less later inflation, two groups after the real yields; (b) the
             # spreads after them. The share prices, 57.
-            check("its list in ten groups, each heading over a grid of its own",
+            check("its list in eleven groups, each heading over a grid of its own",
                   heads == ["Bond yields", "Real bond yields (inflation-linked)", "Bond yields less inflation target",
-                            "Bond yields less later inflation", "Bond yield spreads", "Other measures", "Exchange rates", "Share prices", "Companies' market values", "Balance of payments"]
-                  and len(editor.flows) == 10 and len({str(flow.frame) for flow in editor.flows}) == 10, heads)
+                            "Bond yields less later inflation", "Bond yield spreads", "Other measures", "Exchange rates", "Commodity prices", "Share prices", "Companies' market values", "Balance of payments"]
+                  and len(editor.flows) == 11 and len({str(flow.frame) for flow in editor.flows}) == 11, heads)
             terms = [widget.cget("text") for widget in editor.flows[0].frame.winfo_children()]
             check("the terms in their order", terms == ["1m", "3m", "6m", "1y", "2y", "3y", "5y", "7y", "10y", "20y", "30y"], terms)
             wide = [flow.columns for flow in editor.flows]
@@ -4666,8 +4666,8 @@ def check_batch512(check: Check) -> None:
             editor.fit(10_000)
             # The exchange rates a group of their own since 54.54; 54.5 (b), the spreads (twelve with Spain's 5y-3y, decision 227, and Mexico's 10y-1y);
             # the share prices, as quoted and adjusted (57); the listed companies' value, the twelfth of the other measures (25.1);
-            # the companies' market values, as traded and adjusted (14.0).
-            check("wider, every group's boxes in one row", [flow.columns for flow in editor.flows] == [11, 5, 5, 5, 12, 12, 2, 2, 2, 2],
+            # the companies' market values, as traded and adjusted (14.0); the commodities' prices, the same (56.3).
+            check("wider, every group's boxes in one row", [flow.columns for flow in editor.flows] == [11, 5, 5, 5, 12, 12, 2, 2, 2, 2, 2],
                   [flow.columns for flow in editor.flows])
             ones = {key: flow.width_for(1) + gui._block_overhead(flow.frame) for key, flow in app.flows}
             check("its block's least width, its groups one to a row, sets no width of the column's: another block needs more",
@@ -6667,6 +6667,20 @@ def check_metals(check: Check) -> None:
         w.settle()
         check("debt compared again: the ticks kept, no curve of theirs", app.flag_vars["gold"].get() and app.flag_vars["silver"].get()
               and not [name for name in shown(app, "compare") if "oz" in name], shown(app, "compare"))
+        # 56.3: their own prices compared, whether treated as currencies or not; in the base's currency; in gold, which then has no line.
+        measure.boxes["commodities"].set(True)
+        measure.box_changed("commodities")
+        w.settle()
+        words = lambda: export.as_plain(app.figures["compare"][0]._suptitle.get_text())  # noqa: E731
+        check("the commodity prices compared: gold's and silver's own, in U.S. dollars", (words(), shown(app, "compare")) == ("Gold & Silver Prices in USD", ["USD per oz Gold", "USD per oz Silver"]) and "--compare:commodities" in w.command_tokens(), (words(), shown(app, "compare")))
+        w.tick("base", True)
+        w.settle()
+        bases = app.choice_editors["base-nation"]
+        check("Base nation ticked: the metals' boxes live among the bases", enabled(bases.checks["xau"]) and words() == "Gold & Silver Prices in USD", words())
+        bases.boxes["xau"].set(True)
+        bases.box_changed("xau")
+        w.settle()
+        check("gold the base: silver in ounces of it, the written line draws the same", (words(), shown(app, "compare")) == ("Silver Prices in Gold", ["oz Gold per oz Silver"]) and w.written_draws_the_same(("compare",)), (words(), w.command_tokens()))
 
 
 def shown(app, key: str) -> list[str]:
@@ -6689,7 +6703,7 @@ def check_commodities(check: Check) -> None:
         w.pump()
         check("the first alone on a nation's", [bool(frame.winfo_manager()) for frame in frames] == [True, True, False, False])
         box = app.flag_boxes["treat-as-currency"]
-        cells = {name: {key: app.flag_boxes[name].master.grid_info()[key] for key in ("row", "column")} for name in ("gold", "silver", "platinum", "palladium", "wti", "brent", "gasoline", "diesel", "henryhub", "copper", "wheat", "rice", "soybeans", "maize", "europegas", "japanlng", "treat-as-currency")}
+        cells = {name: {key: app.flag_boxes[name].master.grid_info()[key] for key in ("row", "column")} for name in (*(option.name for option in options.OPTIONS if option.panel == "commodities" and option.fields[0].removeprefix("show_") in COMMODITY_KEYS), "treat-as-currency")}
         last = max(cell["row"] for name, cell in cells.items() if name != "treat-as-currency")
         check("“Also treat as currency” under the commodities, on a row of its own", str(box.cget("text")) == "Also treat as currency" and cells["gold"]["row"] == cells["silver"]["row"] == 0
               and cells["treat-as-currency"] == {"row": last + 1, "column": 0}, cells)
@@ -6743,7 +6757,7 @@ def check_commodities(check: Check) -> None:
         measure.boxes["10y"].set(True)
         measure.box_changed("10y")
         w.settle()
-        check("a yield compared: both greyed, by the measure", not enabled(editor.checks["xau"]) and "a base of the exchange rates alone" in app._info_reason("base-commodities"), app._info_reason("base-commodities"))
+        check("a yield compared: both greyed, by the measure", not enabled(editor.checks["xau"]) and "a base of the exchange rates and of the commodities' prices alone" in app._info_reason("base-commodities"), app._info_reason("base-commodities"))
     # A line from before 11.0, and one naming the metals alone.
     with window(f"--na:us,xau,xag --fx -s:2015 {END}") as w:
         check("a line written before 11.0: the same boxes, each metal's price alone since 11.3", w.app.flag_vars["gold"].get() and w.app.flag_vars["silver"].get() and not w.app.flag_vars["treat-as-currency"].get()

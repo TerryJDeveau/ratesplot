@@ -117,6 +117,35 @@ def at_newest_prices(amounts: Mapping[Hashable, tuple[str, pd.Series]], end: pd.
     return RealRates(values, frozenset(adjusted), month)
 
 
+def over_consumer_prices(prices: Mapping[str, pd.Series], currency: str, end: pd.Timestamp, month_span: Callable[[str], tuple[pd.Timestamp, pd.Timestamp] | None]) -> dict[str, pd.Series]:
+    """Return the prices of commodities by date, each in ``currency``, over its consumer prices, at those of the last month published by ``end`` (56.3); from the first date the consumer prices are known. None at all, with a warning, where those cannot be read.
+
+    Each of its dates has its own index: a month's average (``month_span``, the days a commodity is priced so), dated by
+    its first day, goes by that month's, which stands at the month's middle, a day's price by the day's. So two
+    commodities stand to one another as they do unadjusted: with each at its date's, one by the month beside one by the
+    day was up to 1.5 % off in U.S. dollars, and 6 % in Mexican pesos in 1987 (the review of 2027-01-01). One that
+    stood for longer than a month is given its months' middles too (``_with_months_middles``).
+    """
+    index = _price_indexes([currency], end).get(currency)
+    if index is None:
+        print(f"  Warning: no consumer prices for {currency}: the commodities' prices cannot be adjusted for inflation; not drawn.")
+        return {}
+    real = {}
+    for code, quoted in prices.items():
+        quoted = quoted.dropna().sort_index()
+        values = _with_months_middles(quoted)
+        days = pd.Series(values.index)
+        if (span := month_span(code)) is not None:
+            averages = values.index.isin(quoted.index) & (values.index >= span[0]) & (values.index < span[1])
+            days = days.where(~averages, pd.Series(at_middle_of_month(values.index)))
+        on = index_on(days, index, filled=True).to_numpy(dtype=float)
+        adjusted = (values * float(index.iloc[-1]) / on).dropna()
+        if not adjusted.empty:
+            real[code] = adjusted
+    print(f"  The commodities' prices adjusted for inflation by the consumer prices of {currency}, at {index.index[-1]:%Y-%m} prices.")
+    return real
+
+
 class Priced(NamedTuple):
     """What something costs by date in ``currency``: ``nation``, whose own consumer prices it goes by ("": the currency's); ``monthly``, months' averages dated by their first day."""
 

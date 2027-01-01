@@ -2145,7 +2145,9 @@ def synth(key: tuple):
 # answers, so that their joins are the program's own.
 _METAL_ENDS = {"XAU": (60.0, 3900.0), "XAG": (2.5, 44.0), "XPT": (84.0, 1450.0), "XPD": (24.0, 980.0)}
 # The other commodities the World Bank prices by the month (56.2 (b)), the same way: dollars a tonne, a million Btu.
-_MONTHLY_ENDS = {"CPR": (700.0, 13000.0), "WHT": (60.0, 280.0), "RIC": (105.0, 510.0), "SOY": (92.0, 520.0), "MAZ": (45.0, 215.0), "EUG": (0.4, 27.0), "LNG": (0.9, 16.5), "HHG": (0.14, 3.1)}
+_MONTHLY_ENDS = {"CPR": (700.0, 13000.0), "WHT": (60.0, 280.0), "RIC": (105.0, 510.0), "SOY": (92.0, 520.0), "MAZ": (45.0, 215.0), "EUG": (0.4, 27.0), "LNG": (0.9, 16.5), "HHG": (0.14, 3.1),
+                 "ALU": (520.0, 3000.0), "NKL": (1600.0, 15500.0), "ZNC": (250.0, 2900.0), "LED": (200.0, 2000.0), "TIN": (2200.0, 35000.0), "IRO": (11.0, 95.0), "COA": (8.0, 140.0),
+                 "COF": (0.95, 8.0), "COC": (0.6, 6.0), "SUG": (0.07, 0.35), "CTN": (0.65, 1.7), "BEE": (0.7, 7.0)}
 # Governments' revenue over twelve months (batch 58.1), read from its files alone: each nation's general government's first figure
 # and last, in its currency, the day of the first, and how its figures are dated (by the quarter, or the year ending then); the
 # levels' as shares of it.
@@ -3291,7 +3293,7 @@ def install_synthetic_bake(folder: Path) -> bool:
                 continue
             bake(metals.WORLD_BANK_BAKED_SOURCE, metal, metal_prices(metal, pd.date_range("1960-01-01", "2026-09-01", freq="MS")))
         for code in _MONTHLY_ENDS:
-            bake(metals.WORLD_BANK_BAKED_SOURCE, code, metal_prices(code, pd.date_range("1977-01-01" if code == "LNG" else "1960-01-01", "2026-09-01", freq="MS")))
+            bake(metals.WORLD_BANK_BAKED_SOURCE, code, metal_prices(code, pd.date_range({"LNG": "1977-01-01", "COA": "1970-01-01"}.get(code, "1960-01-01"), "2026-09-01", freq="MS")))
         # WTI's before its daily spot price (56.5; a tree before it reads neither).
         months, days = pd.date_range("1946-01-01", "1983-03-01", freq="MS"), pd.bdate_range("1983-04-04", "1985-12-31")
         bake("oil", "WTISPLC", pd.Series(np.round(np.linspace(1.2, 29.0, len(months)), 2), index=months))

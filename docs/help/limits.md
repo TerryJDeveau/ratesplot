@@ -207,6 +207,30 @@ Top and Bottom are the numbers of its price's axis, each currency's price of a t
 
 Top and Bottom are the numbers of its price's axis, each currency's price of a tonne, as `15000`: `--cpr:top:15000` (or `--copper:top:15000`). They take no currency, and "All" passes them by. Max and Min are greyed: the chart has no yields.
 
+### Aluminium
+
+Top and Bottom are the numbers of its price's axis, each currency's price of a tonne, as `5000`: `--alu:top:5000` (or `--aluminium:top:5000`). They take no currency, and "All" passes them by. Max and Min are greyed: the chart has no yields.
+
+### Nickel
+
+Top and Bottom are the numbers of its price's axis, each currency's price of a tonne, as `50000`: `--nkl:top:50000` (or `--nickel:top:50000`). They take no currency, and "All" passes them by. Max and Min are greyed: the chart has no yields.
+
+### Zinc
+
+Top and Bottom are the numbers of its price's axis, each currency's price of a tonne, as `5000`: `--znc:top:5000` (or `--zinc:top:5000`). They take no currency, and "All" passes them by. Max and Min are greyed: the chart has no yields.
+
+### Lead
+
+Top and Bottom are the numbers of its price's axis, each currency's price of a tonne, as `4000`: `--led:top:4000` (or `--lead:top:4000`). They take no currency, and "All" passes them by. Max and Min are greyed: the chart has no yields.
+
+### Tin
+
+Top and Bottom are the numbers of its price's axis, each currency's price of a tonne, as `60000`: `--tin:top:60000`. They take no currency, and "All" passes them by. Max and Min are greyed: the chart has no yields.
+
+### Iron ore
+
+Top and Bottom are the numbers of its price's axis, each currency's price of a tonne, as `300`: `--iro:top:300` (or `--ironore:top:300`). They take no currency, and "All" passes them by. Max and Min are greyed: the chart has no yields.
+
 ### WTI crude oil
 
 Top and Bottom are the numbers of its price's axis, each currency's price of a barrel, as `150`: `--wti:top:150`. They take no currency, and "All" passes them by. Max and Min are greyed: the chart has no yields.
@@ -235,6 +259,10 @@ Top and Bottom are the numbers of its price's axis, each currency's price of a m
 
 Top and Bottom are the numbers of its price's axis, each currency's price of a million Btu, as `25`: `--lng:top:25` (or `--japanlng:top:25`). They take no currency, and "All" passes them by. Max and Min are greyed: the chart has no yields.
 
+### Coal
+
+Top and Bottom are the numbers of its price's axis, each currency's price of a tonne, as `600`: `--coa:top:600` (or `--coal:top:600`). They take no currency, and "All" passes them by. Max and Min are greyed: the chart has no yields.
+
 ### Wheat
 
 Top and Bottom are the numbers of its price's axis, each currency's price of a tonne, as `500`: `--wht:top:500` (or `--wheat:top:500`). They take no currency, and "All" passes them by. Max and Min are greyed: the chart has no yields.
@@ -250,6 +278,26 @@ Top and Bottom are the numbers of its price's axis, each currency's price of a t
 ### Maize
 
 Top and Bottom are the numbers of its price's axis, each currency's price of a tonne, as `350`: `--maz:top:350` (or `--maize:top:350`). They take no currency, and "All" passes them by. Max and Min are greyed: the chart has no yields.
+
+### Coffee
+
+Top and Bottom are the numbers of its price's axis, each currency's price of a kilogram, as `15`: `--cof:top:15` (or `--coffee:top:15`). They take no currency, and "All" passes them by. Max and Min are greyed: the chart has no yields.
+
+### Cocoa
+
+Top and Bottom are the numbers of its price's axis, each currency's price of a kilogram, as `20`: `--coc:top:20` (or `--cocoa:top:20`). They take no currency, and "All" passes them by. Max and Min are greyed: the chart has no yields.
+
+### Sugar
+
+Top and Bottom are the numbers of its price's axis, each currency's price of a kilogram, as `2`: `--sug:top:2` (or `--sugar:top:2`). They take no currency, and "All" passes them by. Max and Min are greyed: the chart has no yields.
+
+### Cotton
+
+Top and Bottom are the numbers of its price's axis, each currency's price of a kilogram, as `5`: `--ctn:top:5` (or `--cotton:top:5`). They take no currency, and "All" passes them by. Max and Min are greyed: the chart has no yields.
+
+### Beef
+
+Top and Bottom are the numbers of its price's axis, each currency's price of a kilogram, as `15`: `--bee:top:15` (or `--beef:top:15`). They take no currency, and "All" passes them by. Max and Min are greyed: the chart has no yields.
 
 ### Share-price indexes
 

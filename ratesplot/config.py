@@ -945,13 +945,15 @@ METAL_CODES = ("XAU", "XAG", "XPT", "XPD")
 METAL_NAMES = {"XAU": "Gold", "XAG": "Silver", "XPT": "Platinum", "XPD": "Palladium"}
 METAL_QUOTE_SYMBOLS = {metal: f"{metal}=" for metal in METAL_CODES}
 # Every commodity with a chart of its price (56.2, 11.3), in the order of the boxes and tabs (56.6): the metals, copper the World
-# Bank's by the month; the energy prices, the EIA's by the day and the World Bank's gas in Europe and Japan; the World Bank's
-# grains and soybeans (``commodities``); each by a code of the program's own, none a currency's in
+# Bank's and the other base metals by the month; the energy prices, the EIA's by the day and the World Bank's gas in Europe and
+# Japan and coal; the World Bank's grains, soybeans, coffee, cocoa, sugar, cotton and beef (``commodities``); each by a code of the program's own, none a currency's in
 # ISO 4217, now or ever (BRE was Brazil's, so Brent is BRT; COP is Colombia's and MZE was Mozambique's, so copper is CPR and
-# maize MAZ). Its name on its box, its tab and its lines, and in full in its chart's title.
+# maize MAZ; NIC was Nicaragua's and BEF Belgium's, so nickel is NKL and beef BEE). Its name on its box, its tab and its lines, and in full in its chart's title.
 COMMODITY_NAMES = {
-    **METAL_NAMES, "CPR": "Copper", "WTI": "WTI crude oil", "BRT": "Brent crude oil", "GSL": "NYH gasoline", "DSL": "NYH diesel",
-    "HHG": "Henry Hub NG", "EUG": "Europe NG", "LNG": "Japan LNG", "WHT": "Wheat", "RIC": "Rice", "SOY": "Soybeans", "MAZ": "Maize",
+    **METAL_NAMES, "CPR": "Copper", "ALU": "Aluminium", "NKL": "Nickel", "ZNC": "Zinc", "LED": "Lead", "TIN": "Tin", "IRO": "Iron ore",
+    "WTI": "WTI crude oil", "BRT": "Brent crude oil", "GSL": "NYH gasoline", "DSL": "NYH diesel",
+    "HHG": "Henry Hub NG", "EUG": "Europe NG", "LNG": "Japan LNG", "COA": "Coal", "WHT": "Wheat", "RIC": "Rice", "SOY": "Soybeans", "MAZ": "Maize",
+    "COF": "Coffee", "COC": "Cocoa", "SUG": "Sugar", "CTN": "Cotton", "BEE": "Beef",
 }
 # Its name after its unit, and in a list of currencies: "CAD per bbl WTI", "Barrels of WTI" (56.6).
 COMMODITY_SHORT_NAMES = COMMODITY_NAMES | {"WTI": "WTI", "BRT": "Brent"}
@@ -959,7 +961,7 @@ COMMODITY_CODES = tuple(COMMODITY_NAMES)
 COMMODITY_TITLES = {
     "WTI": "WTI Crude Oil", "BRT": "Brent Crude Oil", "GSL": "New York Harbor Gasoline", "DSL": "New York Harbor Diesel", "HHG": "Henry Hub Natural Gas",
     "WHT": "U.S. Hard Red Winter Wheat", "RIC": "Thai Rice", "SOY": "U.S. Soybeans", "MAZ": "U.S. Maize", "EUG": "European Natural Gas",
-    "LNG": "Japan Liquefied Natural Gas",
+    "LNG": "Japan Liquefied Natural Gas", "IRO": "Iron Ore", "COA": "Australian Coal", "COF": "Arabica Coffee", "SUG": "World Sugar",
 }
 
 
@@ -978,9 +980,11 @@ _BARREL = CommodityUnit("bbl", "Barrel", "Barrels", "a", "barrel")
 _GALLON = CommodityUnit("gal", "U.S. Gallon", "U.S. Gallons", "a", "U.S. gallon")
 _MMBTU = CommodityUnit("MMBtu", "MMBtu", "MMBtu", "an", "MMBtu")
 _TONNE = CommodityUnit("tonne", "Tonne", "Tonnes", "a", "tonne")  # "t" is an amount's trillion
+_KILOGRAM = CommodityUnit("kg", "Kilogram", "Kilograms", "a", "kg")
 COMMODITY_UNITS = {
     **dict.fromkeys(METAL_CODES, _TROY_OUNCE), "WTI": _BARREL, "BRT": _BARREL, "GSL": _GALLON, "DSL": _GALLON, "HHG": _MMBTU,
     "CPR": _TONNE, "WHT": _TONNE, "RIC": _TONNE, "SOY": _TONNE, "MAZ": _TONNE, "EUG": _MMBTU, "LNG": _MMBTU,
+    "ALU": _TONNE, "NKL": _TONNE, "ZNC": _TONNE, "LED": _TONNE, "TIN": _TONNE, "IRO": _TONNE, "COA": _TONNE, "COF": _KILOGRAM, "COC": _KILOGRAM, "SUG": _KILOGRAM, "CTN": _KILOGRAM, "BEE": _KILOGRAM,
 }
 # A commodity's name in a text, the longest first, for what sets it in italics (decision 243; ``axes.in_italics``, the window, the page).
 COMMODITY_WORDS = "|".join(sorted({*COMMODITY_NAMES.values(), *COMMODITY_SHORT_NAMES.values(), *COMMODITY_TITLES.values()}, key=len, reverse=True))
@@ -1328,6 +1332,8 @@ DEFAULT_PAYMENTS_ITEMS = ("current",)
 COMPARE_KEY = "compare"
 COMPARE_TAB_TITLE = "Compare"
 REAL_FX_MEASURE = "rfx"  # the exchange rates adjusted for inflation, compared (54.54)
+COMMODITIES_MEASURE = "commodities"  # the commodities' prices compared (56.3)
+REAL_COMMODITIES_MEASURE = "rcommodities"  # the same adjusted for inflation
 SHARES_MEASURE = "shares"  # the share prices compared (batch 57)
 REAL_SHARES_MEASURE = "rshares"  # the same adjusted for inflation
 COMPANIES_MEASURE = "companies"  # the companies' market values compared (14.0)
@@ -1362,6 +1368,10 @@ COMPARE_OTHER_MEASURES = {
     "fx": ("fx", "Exchange Rates"),
     # 54.54: the same, each adjusted for the consumer prices of both its currencies (``real_fx``); "r" as in r10.
     REAL_FX_MEASURE: ("fx", "Inflation Adjusted Exchange Rates"),
+    # 56.3 (14.12): the price of each commodity ticked, all in one currency, each at 100 on the first date in the window they all
+    # have, on a log axis ("commodities", ``compare._draw_commodities``), and the same adjusted for consumer prices.
+    COMMODITIES_MEASURE: ("commodities", "Commodity Prices"),
+    REAL_COMMODITIES_MEASURE: ("commodities", "Inflation Adjusted Commodity Prices"),
     # Batch 57: the share-price index of each nation ticked and of each index ticked in the block Equities, each at 100 on the first
     # date in the window they all have, on a log axis ("shares", ``compare._draw_shares``), and the same adjusted for consumer prices.
     "shares": ("shares", "Share Prices"),
@@ -1387,6 +1397,8 @@ COMPARE_MEASURES = (*MARKET_YIELD_TERMS, *MADE_UP_TERMS, *COMPARE_OTHER_MEASURES
 # command line any other (--compare:7y-1m). Kind "spread": each nation's drawn as its chart draws it, broken at gaps, on
 # the yield axis, with a 0 line in place of the shading of its inverted stretches (``compare._draw_spread``).
 DEFAULT_COMPARE_MEASURES = ("10y",)
+# The kinds of measure a commodity can be the base of (54.13, 56.3): each currency's price of an ounce of gold, each commodity's.
+COMMODITY_BASED = ("fx", "commodities")
 # The comparison's own measure of amounts (batch 51.2, decision 199), in the order of the nations' fields: the
 # PlotConfig fields of its three, and the nations' fields each stands in for.
 COMPARE_UNIT_FIELDS = ("compare_relative", "compare_per_capita", "compare_constant", "compare_own_revenue")
@@ -1547,7 +1559,7 @@ def compare_spread(measure: str) -> tuple[str, str] | None:
 
 
 def compare_kind(measure: str) -> str:
-    """The kind of curve a comparison measure is (``COMPARE_OTHER_MEASURES``): "yield", "spread", "rate", "amount", "count", "index", "balance", "gap", "fx", "shares" or "companies"."""
+    """The kind of curve a comparison measure is (``COMPARE_OTHER_MEASURES``): "yield", "spread", "rate", "amount", "count", "index", "balance", "gap", "fx", "commodities", "shares" or "companies"."""
     if compare_spread(measure) is not None:
         return "spread"
     return "yield" if measure in YIELD_TERMS else COMPARE_OTHER_MEASURES[measure][0]
@@ -1959,6 +1971,9 @@ FX_COLOURS = {
     "WTI": "#006048", "BRT": "#9000f0", "GSL": "#f09060", "DSL": "#18c000", "HHG": "#30c0d8",
     # The monthly ones (11.5), seven chosen together the same way: 13 from the nearest.
     "CPR": "#603048", "WHT": "#c0a878", "RIC": "#60c0a8", "SOY": "#006078", "MAZ": "#f03060", "EUG": "#0078d8", "LNG": "#9060c0",
+    # Twelve more (14.12), chosen together, far from the other commodities first, which the comparison draws side by side (56.3): 13 from the nearest.
+    "ALU": "#aabbbb", "NKL": "#668877", "ZNC": "#88bbff", "LED": "#dd99ff", "TIN": "#ccaabb", "IRO": "#aa4400",
+    "COA": "#663322", "COF": "#887744", "COC": "#996677", "SUG": "#bbbb00", "CTN": "#008844", "BEE": "#ff3322",
 } | COMPANY_COLOURS
 # FRED's first day of the peso's rate (DEXMXUS); before it Banco de México's own (``fx._older``).
 PESO_RATE_ON_FRED_FROM = pd.Timestamp("1993-11-08")
@@ -1984,6 +1999,8 @@ FX_REAL_AXIS_LABEL_EACH = "Inf. Adj. Units of Each Currency per {reference} at {
 FX_REAL_AXIS_LABEL_REBASED = f"Inf. Adj. {FX_AXIS_LABEL_REBASED}"
 FX_REAL_LABEL = "{rate} at {month} prices"
 FX_REAL_LABEL_REBASED = "{rate}, inf. adj."
+# The commodities' prices compared (56.3), each line at 100 on the first date drawn that all of them have: "in USD", "in Troy Ounces of Gold".
+COMMODITIES_AXIS_LABEL = "Commodity Prices in {unit} ({base} = 100, Log Scale)"
 # The share-price indexes (batch 57), each line at 100 on the first date drawn that all of them have.
 SHARES_STYLE = {"linewidth": 1.5} | SERIES_KINDS["shares"].drawstyle
 SHARES_TITLE = "Share Price Index"
@@ -2981,6 +2998,13 @@ NATIONS: tuple[Nation, ...] = (
     Nation("xpt", "Platinum", ("xpt", "platinum"), (), "platinum", shown_by_default=False, currency="XPT", overnight_rate="none", commodity=True),
     Nation("xpd", "Palladium", ("xpd", "palladium"), (), "palladium", shown_by_default=False, currency="XPD", overnight_rate="none", commodity=True),
     Nation("cpr", "Copper", ("cpr", "copper"), (), "copper", shown_by_default=False, currency="CPR", overnight_rate="none", commodity=True),
+    # The other base metals and iron ore, by the month as copper is (56.2 (d), 14.12; Terry, 2027-01-01: "I also want to go ahead with more commodities").
+    Nation("alu", "Aluminium", ("alu", "aluminum", "aluminium"), (), "aluminium", shown_by_default=False, currency="ALU", overnight_rate="none", commodity=True),
+    Nation("nkl", "Nickel", ("nkl", "nickel"), (), "nickel", shown_by_default=False, currency="NKL", overnight_rate="none", commodity=True),
+    Nation("znc", "Zinc", ("znc", "zinc"), (), "zinc", shown_by_default=False, currency="ZNC", overnight_rate="none", commodity=True),
+    Nation("led", "Lead", ("led", "lead"), (), "lead", shown_by_default=False, currency="LED", overnight_rate="none", commodity=True),
+    Nation("tin", "Tin", ("tin",), (), "tin", shown_by_default=False, currency="TIN", overnight_rate="none", commodity=True),
+    Nation("iro", "Iron ore", ("iro", "ironore"), (), "iron ore", shown_by_default=False, currency="IRO", overnight_rate="none", commodity=True),
     # The EIA's daily spot prices of energy (56.2, 11.3; Terry, 2026-12-26: "Things like food, metals, and energy strike me as being the
     # most heavily followed and globally relevant"), each in the unit it is quoted in (``COMMODITY_UNITS``).
     # The World Bank's monthly averages (56.2 (b), 11.5): copper with the metals, gas in Europe and Japan with the Henry Hub's,
@@ -2992,10 +3016,16 @@ NATIONS: tuple[Nation, ...] = (
     Nation("hhg", "Henry Hub NG", ("hhg", "henryhub"), (), "Henry Hub NG", shown_by_default=False, currency="HHG", overnight_rate="none", commodity=True),
     Nation("eug", "Europe NG", ("eug", "europegas"), (), "Europe NG", shown_by_default=False, currency="EUG", overnight_rate="none", commodity=True),
     Nation("lng", "Japan LNG", ("lng", "japanlng"), (), "Japan LNG", shown_by_default=False, currency="LNG", overnight_rate="none", commodity=True),
+    Nation("coa", "Coal", ("coa", "coal"), (), "coal", shown_by_default=False, currency="COA", overnight_rate="none", commodity=True),
     Nation("wht", "Wheat", ("wht", "wheat"), (), "wheat", shown_by_default=False, currency="WHT", overnight_rate="none", commodity=True),
     Nation("ric", "Rice", ("ric", "rice"), (), "rice", shown_by_default=False, currency="RIC", overnight_rate="none", commodity=True),
     Nation("soy", "Soybeans", ("soy", "soybeans"), (), "soybeans", shown_by_default=False, currency="SOY", overnight_rate="none", commodity=True),
     Nation("maz", "Maize", ("maz", "corn", "maize"), (), "maize", shown_by_default=False, currency="MAZ", overnight_rate="none", commodity=True),
+    Nation("cof", "Coffee", ("cof", "coffee"), (), "coffee", shown_by_default=False, currency="COF", overnight_rate="none", commodity=True),
+    Nation("coc", "Cocoa", ("coc", "cocoa"), (), "cocoa", shown_by_default=False, currency="COC", overnight_rate="none", commodity=True),
+    Nation("sug", "Sugar", ("sug", "sugar"), (), "sugar", shown_by_default=False, currency="SUG", overnight_rate="none", commodity=True),
+    Nation("ctn", "Cotton", ("ctn", "cotton"), (), "cotton", shown_by_default=False, currency="CTN", overnight_rate="none", commodity=True),
+    Nation("bee", "Beef", ("bee", "beef"), (), "beef", shown_by_default=False, currency="BEE", overnight_rate="none", commodity=True),
 )
 
 
@@ -4423,7 +4453,9 @@ XAU = _commodity_metadata("xau", "XAU")
 XAG = _commodity_metadata("xag", "XAG")
 XPT = _commodity_metadata("xpt", "XPT")
 XPD = _commodity_metadata("xpd", "XPD")
-CPR, WTI, BRT, GSL, DSL, HHG, EUG, LNG, WHT, RIC, SOY, MAZ = (_commodity_metadata(code.lower(), code) for code in COMMODITY_CODES if code not in METAL_CODES)
+# Every other commodity's metadata, in the order of their boxes.
+COMMODITY_METADATA = tuple(_commodity_metadata(code.lower(), code) for code in COMMODITY_CODES if code not in METAL_CODES)
+HHG = next(each for each in COMMODITY_METADATA if each.key == "hhg")
 
 
 def _shares_metadata(nation: Nation) -> CountryMetadata:
@@ -4726,6 +4758,18 @@ class PlotConfig:
     show_maz: bool = False
     show_eug: bool = False
     show_lng: bool = False
+    show_alu: bool = False
+    show_nkl: bool = False
+    show_znc: bool = False
+    show_led: bool = False
+    show_tin: bool = False
+    show_iro: bool = False
+    show_coa: bool = False
+    show_cof: bool = False
+    show_coc: bool = False
+    show_sug: bool = False
+    show_ctn: bool = False
+    show_bee: bool = False
     # The share-price indexes' charts (batch 57), in the nations' order: only when asked for (--equities:ca,us).
     show_eqca: bool = False
     show_equs: bool = False
@@ -5003,8 +5047,9 @@ class PlotConfig:
         """The nation the comparison chart is drawn against, by key (--base:NATION, batch 26.3); None without a base or a comparison.
 
         Gold or silver (54.13) is the reference of the exchange rates compared
-        alone: with another measure, no base (Terry, 2026-12-17: "If ‘Exchange
-        rates’ is not selected, they would be greyed-out").
+        alone, and since 56.3 what the commodities' prices compared are in: with
+        another measure, no base (Terry, 2026-12-17: "If ‘Exchange rates’ is not
+        selected, they would be greyed-out").
         """
         if not (self.compare and self.base) or self.commodity_base_idle:
             return None
@@ -5012,8 +5057,8 @@ class PlotConfig:
 
     @property
     def commodity_base_idle(self) -> bool:
-        """Whether the base chosen is a commodity and the measure compared is not the exchange rates, the only one a commodity is a base of (54.13)."""
-        return self.compare and self.base and self.base_nations[0] in COMMODITY_KEYS and compare_kind(self.compare_measure) != "fx"
+        """Whether the base chosen is a commodity and the measure compared is neither of the two a commodity is a base of, the exchange rates (54.13) and the commodities' prices (56.3)."""
+        return self.compare and self.base and self.base_nations[0] in COMMODITY_KEYS and compare_kind(self.compare_measure) not in COMMODITY_BASED
 
     @property
     def shares_of_total(self) -> bool:
@@ -5152,6 +5197,9 @@ class PlotConfig:
             if self.master_currency in {nation.currency for nation in self.nations_drawn}:  # gold's own, though it is no curve (56.1)
                 currencies.add(self.master_currency)
             return self.base_nation is None and len(currencies) > 1
+        if kind == "commodities":  # each price in U.S. dollars, or all in the master's currency (56.3)
+            return self.base_nation is None and self.master_currency != COMPARE_DEFAULT_CURRENCY and any(
+                nation.commodity and nation.currency != self.master_currency for nation in self.nations_drawn)
         if kind == "shares":  # each index in its own currency, or all in the master's (batch 57)
             return self.base_nation is None and len({nation.currency for nation in self.nations_drawn if not nation.asset}) > 1
         if kind == "companies":  # each value in U.S. dollars, or all in the master's currency (14.0); as shares of their total the same in any
@@ -5184,7 +5232,7 @@ class PlotConfig:
         kind = compare_kind(measure)
         if self.ttm_change:
             return "the comparison's TTM changes"
-        if kind in ("fx", "shares") or (kind == "companies" and not self.shares_of_total):
+        if kind in ("fx", "commodities", "shares") or (kind == "companies" and not self.shares_of_total):
             return None
         if kind == "companies":
             return "shares of the companies' total"

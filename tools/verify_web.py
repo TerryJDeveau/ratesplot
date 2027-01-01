@@ -1215,7 +1215,7 @@ def check_batch263(check: Check) -> None:
     check("on the tab Compare, “Base nation” after the measure, its nations under it",
           "flag:base" in keys and keys.index("flag:base") > keys.index("choice:compare-measure:population")
           and nations == [f"choice:base-nation:{code}" for code in (
-              "ca", "us", "gb", "de", "fr", "pt", "it", "es", "nl", "cz", "dk", "fi", "hu", "is", "ie", "no", "pl", "ro", "se", "ch", "eu", "jp", "au", "kr", "in", "cn", "mx", "za", "br", "nz", "xau", "xag", "xpt", "xpd", "cpr", "wti", "brt", "gsl", "dsl", "hhg", "eug", "lng", "wht", "ric", "soy", "maz")], nations)
+              "ca", "us", "gb", "de", "fr", "pt", "it", "es", "nl", "cz", "dk", "fi", "hu", "is", "ie", "no", "pl", "ro", "se", "ch", "eu", "jp", "au", "kr", "in", "cn", "mx", "za", "br", "nz", "xau", "xag", "xpt", "xpd", "cpr", "alu", "nkl", "znc", "led", "tin", "iro", "wti", "brt", "gsl", "dsl", "hhg", "eug", "lng", "coa", "wht", "ric", "soy", "maz", "cof", "coc", "sug", "ctn", "bee")], nations)
     check("the U.S. ticked by default, the boxes greyed while “Base nation” is unticked",
           at.checkbox(key="choice:base-nation:us").value and all(at.checkbox(key=key).disabled for key in nations))
     at.checkbox(key="flag:base").check()
@@ -1291,8 +1291,8 @@ def check_batch512(check: Check) -> None:
     # The exchange rates, the tenth of the other measures from 54.1 (54.6), a group of two of their own since 54.54.
     # Batch 54.5: the yields less target and less later inflation, two groups after the real yields; (b) the spreads, twelve with Spain's 5y-3y (decision 227) and Mexico's 10y-1y;
     # the share prices, as quoted and adjusted, after the exchange rates (57); the listed companies' value, the twelfth of the other measures (25.1);
-    # the companies' market values, as traded and adjusted (14.0).
-    check("its list: each heading's boxes in one row, which wraps on its own", rows == [0, 11, 0, 5, 0, 5, 0, 5, 0, 12, 0, 12, 0, 2, 0, 2, 0, 2, 0, 2], rows)
+    # the companies' market values, as traded and adjusted (14.0); the commodities' prices, as quoted and adjusted (56.3).
+    check("its list: each heading's boxes in one row, which wraps on its own", rows == [0, 11, 0, 5, 0, 5, 0, 5, 0, 12, 0, 12, 0, 2, 0, 2, 0, 2, 0, 2, 0, 2], rows)
     check("the tab in front on NG_analysis's light blue", f'[data-testid="stTab"][aria-selected="true"] {{ background-color: {frontend.SELECTED_GROUND};'
           in web._INFO_ICON_STYLE and frontend.SELECTED_GROUND == "#cce8ff")
 
@@ -1312,7 +1312,7 @@ def check_batch52(check: Check) -> None:
     helped = [box.key for box in boxes if box.help]
     check("52.2: no box of the base nation's list with a help of its own, but the last of the commodities' block (56.1)",
           # A share index is never a base (57, call 10), nor a company (14.0): no box of its own here.
-          len(boxes) == sum(not nation.shares_of and not nation.company for nation in options.NATIONS) == 46 and helped == [f"choice:base-nation:{COMMODITY_KEYS[-1]}"]
+          len(boxes) == sum(not nation.shares_of and not nation.company for nation in options.NATIONS) == 58 and helped == [f"choice:base-nation:{COMMODITY_KEYS[-1]}"]
           and frontend.HELP_ON_ITS_FLAG == {"base-nation"}, (len(boxes), helped))
     check("52.6: a live unticked box's outline darker than a greyed one's (0.65 of the text's colour; Streamlit's 0.2)",
           '[data-testid="stCheckbox"] label:has(input:enabled:not(:checked)) > div:not([data-testid]) {' in web._INFO_ICON_STYLE
@@ -1998,6 +1998,16 @@ def check_equities(check: Check) -> None:
     at.checkbox(key="choice:compare-measure:rshares").check()
     at.run()
     check("adjusted for inflation: one measure at a time, in the address", not at.checkbox(key="choice:compare-measure:shares").value and "--compare:rshares" in address(at).split() and title() == "Canadian, US & Japanese Inflation Adjusted Share Prices", (title(), address(at)))
+    # 56.3: the commodities' prices, under a heading of their own before the share prices'.
+    at = new_page("--na:ca,us --comm:gold,wti --com:commodities --base:ca -s:2015 --e:2026-09-01")
+    at.session_state["tab"] = "Compare"  # as a click on its tab leaves it
+    at.run()
+    heads = [block.value for block in at.markdown if block.value in ("Exchange rates", "Commodity prices", "Share prices", "Companies' market values")]
+    check("the commodity prices compared, from the address, in the base's currency; their heading after the exchange rates'", not at.exception and title() == "Gold & WTI Crude Oil Prices in CAD" and heads == ["Exchange rates", "Commodity prices", "Share prices", "Companies' market values"]
+          and at.checkbox(key="choice:compare-measure:commodities").value and not at.checkbox(key="choice:base-nation:xau").disabled, (title(), heads))
+    at.checkbox(key="choice:compare-measure:rcommodities").check()
+    at.run()
+    check("... adjusted for inflation, and written", title() == "Inflation Adjusted Gold & WTI Crude Oil Prices in CAD" and "--compare:rcommodities" in address(at).split(), (title(), address(at)))
 
 
 def check_metals(check: Check) -> None:

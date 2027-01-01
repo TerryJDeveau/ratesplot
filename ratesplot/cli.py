@@ -23,7 +23,7 @@ from typing import Callable
 import pandas as pd
 
 from . import export
-from .config import COMPANIES, COMPARE_KEY, COMPARE_TAB_TITLE, EQUITIES, NATIONS, Nation, PlotConfig, nation_by_code, nation_by_key
+from .config import COMMODITIES, COMPANIES, COMPARE_KEY, COMPARE_TAB_TITLE, EQUITIES, METAL_CODES, NATIONS, Nation, PlotConfig, nation_by_code, nation_by_key
 from .console import tolerant_output
 from .options import (
     commodity_word,
@@ -44,7 +44,7 @@ from .http import drawing_downloads, enable_download_cache, enable_last_good_cop
 from .http import not_drawn as why_not_drawn
 from .compare import CHARTS, build_chart, run_compare
 from .plotting import (
-    end_to_resolve, resolve_end, resolve_start, run_au, run_cdn, run_cn, run_de, run_dk, run_es, run_fi, run_fr, run_ie, run_in, run_it, run_xag, run_xau, run_xpd, run_xpt, run_wti, run_brt, run_gsl, run_dsl, run_hhg, run_cpr, run_wht, run_ric, run_soy, run_maz, run_eug, run_lng, run_euro_nation, run_jp, run_kr, run_mx, run_nl, run_no, run_pt,
+    end_to_resolve, resolve_end, resolve_start, run_au, run_cdn, run_cn, run_de, run_dk, run_es, run_fi, run_fr, run_ie, run_in, run_it, run_xag, run_xau, run_xpd, run_xpt, run_euro_nation, run_jp, run_kr, run_mx, run_nl, run_no, run_pt,
     run_uk, run_us, run_za, run_br, run_ch, run_cz, run_eu, run_hu, run_is, run_nz, run_pl, run_ro, run_se,
 )
 from .refresh import Ticker, forget_old_downloads
@@ -493,18 +493,7 @@ def main(argv: list[str] | None = None) -> None:
             (config.show_xag, run_xag, "Silver"),
             (config.show_xpt, run_xpt, "Platinum"),
             (config.show_xpd, run_xpd, "Palladium"),
-            (config.show_cpr, run_cpr, "Copper"),
-            (config.show_wti, run_wti, "WTI crude oil"),
-            (config.show_brt, run_brt, "Brent crude oil"),
-            (config.show_gsl, run_gsl, "NYH gasoline"),
-            (config.show_dsl, run_dsl, "NYH diesel"),
-            (config.show_hhg, run_hhg, "Henry Hub NG"),
-            (config.show_eug, run_eug, "Europe NG"),
-            (config.show_lng, run_lng, "Japan LNG"),
-            (config.show_wht, run_wht, "Wheat"),
-            (config.show_ric, run_ric, "Rice"),
-            (config.show_soy, run_soy, "Soybeans"),
-            (config.show_maz, run_maz, "Maize"),
+            *((getattr(config, nation.show_field), partial(run_euro_nation, nation.key), nation.name) for nation in COMMODITIES if nation.currency not in METAL_CODES),  # 56.2
             *((getattr(config, index.show_field), partial(run_euro_nation, index.key), index.name) for index in EQUITIES),  # batch 57
             *((getattr(config, company.show_field), partial(run_euro_nation, company.key), company.name) for company in COMPANIES),  # 14.0
             # The comparison chart (batch 26), after the nations', drawn once (no automatic refresh in the prototype).

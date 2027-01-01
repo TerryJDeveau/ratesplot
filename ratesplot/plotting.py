@@ -22,7 +22,7 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass, replace
 from functools import partial, wraps
-from typing import Callable, Iterable, Mapping, NamedTuple, Sequence
+from typing import Callable, Hashable, Iterable, Mapping, NamedTuple, Sequence
 
 import matplotlib.dates as mdates
 import matplotlib.pyplot as plt
@@ -85,7 +85,7 @@ from .cdn_data import (
     fetch_cdn_yields,
 )
 from . import companies, equities, http, private_data
-from .commodities import DAILY_FROM, GAS_MONTHS_FROM, HENRY_HUB_FROM, MMBTU_PER_MCF, OLD_WTI_SERIES, WTI_SPOT_FROM, left_out, wellhead_words
+from .commodities import DAILY_FROM, GAS_MONTHS_FROM, HENRY_HUB_FROM, MMBTU_PER_MCF, OLDER_PRICES, OLD_WTI_SERIES, ORE_IRON_PERCENT, ORE_SPOT_FROM, WTI_SPOT_FROM, by_the_month, left_out, month_span, older_price_words
 from .config import (
     AU,
     CANADIAN_YIELD_HIST_END,
@@ -140,6 +140,7 @@ from .config import (
     FX_REAL_AXIS_LABEL,
     FX_REAL_AXIS_LABEL_EACH,
     FX_REAL_LABEL,
+    FX_REAL_LABEL_REBASED,
     FX_REAL_TITLE,
     FX_STYLE,
     FX_TITLE,
@@ -169,6 +170,7 @@ from .config import (
     Nation,
     unit_words,
     FIRST_CLOSE_BY,
+    COMMODITIES_AXIS_LABEL,
     SHARES_AXIS_LABEL,
     SHARES_AXIS_LABEL_IN,
     SHARES_LABEL,
@@ -229,18 +231,7 @@ from .config import (
     ttm_title,
     YEARS_TO_COME_STYLE,
     years_to_come_label,
-    BRT,
-    CPR,
-    DSL,
-    EUG,
-    GSL,
-    HHG,
-    LNG,
-    MAZ,
-    RIC,
-    SOY,
-    WHT,
-    WTI,
+    COMMODITY_METADATA,
     XAG,
     XAU,
     XPD,
@@ -311,7 +302,7 @@ from .rates import (
     us_rate_series,
     warn_none_drawn,
 )
-from .real_fx import Priced, adjusted_by_own_prices, adjusted_for_inflation, at_newest_prices
+from .real_fx import Priced, adjusted_by_own_prices, adjusted_for_inflation, at_newest_prices, over_consumer_prices
 from .refresh import Ended as RefreshEnded
 from .refresh import Ticker, forget_old_downloads
 from .refresh import attach as attach_refresh
@@ -1451,7 +1442,7 @@ def draw_country(
             title = short_title = shares_title(metadata, currencies, any(drawn.curve.label.endswith(SHARES_REAL_LABEL.format(label="")) for drawn in drawn_extras))
         else:
             title = short_title = commodity_title(metadata, currencies, next((drawn.curve.price_base for drawn in drawn_extras), None),
-                                                  next(filter(None, (wellhead_drawn(drawn.curve.values, from_a_year_before(config)) for drawn in drawn_extras)), "") if metadata.key == HHG.key else "")
+                                                  next(filter(None, (older_price_drawn(nation_by_key(metadata.key).currency, drawn.curve.values, from_a_year_before(config)) for drawn in drawn_extras)), ""))
         if changed is not None and changed.any:
             title = short_title = ttm_title(title, in_percent=changed.in_percent, in_points=changed.in_points)
         mark_dates_only(ax_yield.figure)  # a zoom moves the dates alone
@@ -2145,15 +2136,15 @@ def company_title(name: str, curves: Sequence[ExtraCurve], config: PlotConfig) -
     return title if price_base is None else FX_REAL_TITLE.format(title=title, month=f"{price_base:%Y-%m}")
 
 
-def commodity_title(metadata: CountryMetadata, currencies: Sequence[str], price_base: pd.Timestamp | None = None, wellhead: str = "") -> str:
-    """A commodity's chart's title (54.14): "Gold Price per Troy Ounce in CAD, USD & Silver"; adjusted for inflation (54.54) "Inflation Adjusted Gold Price per Troy Ounce in CAD & USD at 2026-11 Prices"; the Henry Hub's (56.5) with ``wellhead``, ``commodities.wellhead_words``, in brackets after it."""
+def commodity_title(metadata: CountryMetadata, currencies: Sequence[str], price_base: pd.Timestamp | None = None, older: str = "") -> str:
+    """A commodity's chart's title (54.14): "Gold Price per Troy Ounce in CAD, USD & Silver"; adjusted for inflation (54.54) "Inflation Adjusted Gold Price per Troy Ounce in CAD & USD at 2026-11 Prices"; the Henry Hub's (56.5) and iron ore's with ``older``, ``commodities.older_price_words``, in brackets after it."""
     name = metadata.title_nation
     if not currencies:
         return f"{name}: no price in the window"
     names = [ASSET_SHORT_NAMES.get(currency, currency) for currency in currencies]
     title = f"{name} Price per {COMMODITY_UNITS[nation_by_key(metadata.key).currency].one} in {_listed(names)}"
     title = title if price_base is None else FX_REAL_TITLE.format(title=title, month=f"{price_base:%Y-%m}")
-    return f"{title} ({wellhead})" if wellhead else title
+    return f"{title} ({older})" if older else title
 
 
 def reference_words(currency: str) -> str:
@@ -2169,25 +2160,25 @@ def metals_now(currencies: Iterable[str], config: PlotConfig) -> dict[str, Metal
     return quotes_of_the_moment(wanted) if wanted and config.current and config.quotes_can_reach else {}
 
 
-def wellhead_drawn(values: pd.Series, config: PlotConfig) -> str:
-    """What is said of ``values``, a line's rates with the Henry Hub's gas on either side, where one it is drawn from is of the wellhead price (56.5, ``commodities.wellhead_words``), "" where none is.
+def older_price_drawn(code: str, values: pd.Series, config: PlotConfig) -> str:
+    """What is said of ``values``, a line's rates with the commodity ``code`` on either side, where one it is drawn from is of its older price, another than its name says (the gas's wellhead price, 56.5; ``commodities.older_price_words``), "" where none is.
 
     By the first rate used, not by Start: the line's own first where that is
     later (gas in New York diesel begins in 2006). ``config`` reads from a year
     before Start under --ttm (``from_a_year_before``), whose first changes are
     from that year's prices.
     """
-    return "" if values.empty else wellhead_words(max(config.start, values.index[0]), config.end)
+    return "" if values.empty else older_price_words(code, max(config.start, values.index[0]), config.end)
 
 
-def named_for_wellhead(label: str, pair: tuple[str, ...], values: pd.Series, config: PlotConfig) -> str:
-    """``label``, of the line ``values``, and where the Henry Hub's gas is one of ``pair``, the rate's two currencies, and its wellhead price is in it, that (56.5): "MMBtu Henry Hub NG per bbl WTI (U.S. Wellhead Price before 1989)"; ``config`` as in ``wellhead_drawn``."""
-    words = wellhead_drawn(values, config) if "HHG" in pair else ""
+def named_for_older_price(label: str, pair: tuple[str, ...], values: pd.Series, config: PlotConfig) -> str:
+    """``label``, of the line ``values``, and where a commodity of ``commodities.OLDER_PRICES`` is one of ``pair``, the rate's two currencies, and its older price is in it, that (56.5): "MMBtu Henry Hub NG per bbl WTI (U.S. Wellhead Price before 1989)"; ``config`` as in ``older_price_drawn``."""
+    words = "; ".join(filter(None, (older_price_drawn(code, values, config) for code in pair if code in OLDER_PRICES)))
     return f"{label} ({words})" if words else label
 
 
 def note_prices(currencies: Iterable[str], config: PlotConfig) -> None:
-    """Say in the log what the chart's prices of commodities are where they are not what their names say: those left out (``note_left_out``), and the older ones of WTI and the Henry Hub's gas (56.5)."""
+    """Say in the log what the chart's prices of commodities are where they are not what their names say: those left out (``note_left_out``), and the older ones of WTI, the Henry Hub's gas (56.5) and iron ore."""
     currencies = tuple(currencies)
     note_left_out(currencies, config)
     if "WTI" in currencies and config.start < WTI_SPOT_FROM:
@@ -2197,14 +2188,18 @@ def note_prices(currencies: Iterable[str], config: PlotConfig) -> None:
         years = "by the year to 1959, from the EIA; " if config.start < GAS_MONTHS_FROM else ""
         before = f"the average U.S. wellhead price before 1989 ({years}over {MMBTU_PER_MCF}, a thousand cubic feet to a million Btu), then the Henry Hub's, " if config.start < HENRY_HUB_FROM else ""
         print(f"  Note: {COMMODITY_NAMES['HHG']}'s price is {before}by the month to 1996-12 (World Bank), and the daily spot price from 1997-01-07.")
+    if "IRO" in currencies and config.start < ORE_SPOT_FROM:
+        print(f"  Note: {COMMODITY_NAMES['IRO']}'s price is the yearly contract price of Brazilian ore, f.o.b. Brazil, before 2006 (given in U.S. cents per 1 % of iron, here times {ORE_IRON_PERCENT}, "
+              "for a tonne of the ore priced next), then the spot price by the month, landed in China.")
 
 
 def note_left_out(currencies: Iterable[str], config: PlotConfig) -> None:
-    """Say in the log which prices of the commodities among ``currencies`` the window holds but the chart does not draw (56.2, ``commodities.left_out``), and why: WTI's of 2020-04-20, platinum's and palladium's of 2009-04-09."""
+    """Say in the log which prices of the commodities among ``currencies`` the window holds but the chart does not draw (56.2, ``commodities.left_out``), and why: WTI's of 2020-04-20, platinum's and palladium's of 2009-04-09, iron ore's of 1965-05."""
     for currency in currencies:
         for day, price in left_out(currency, config.start, config.end).items():
-            why = "a log axis shows nothing at or below zero" if price <= 0 else "a misprint of its source's, far from the days before and after it"
-            print(f"  Note: {COMMODITY_NAMES[currency]}'s price of {day:%Y-%m-%d}, {price:,.2f} dollars, is left out: {why}.")
+            monthly = by_the_month(currency, day)
+            why = "a log axis shows nothing at or below zero" if price <= 0 else f"a misprint of its source's, far from the {'months' if monthly else 'days'} before and after it"
+            print(f"  Note: {COMMODITY_NAMES[currency]}'s price of {day:{'%Y-%m' if monthly else '%Y-%m-%d'}}, {price:,.2f} dollars, is left out: {why}.")
 
 
 def _fx_curves(key: str, config: PlotConfig, quotes: Mapping[str, MetalQuote] | None = None) -> tuple[ExtraCurve, ...]:
@@ -2283,8 +2278,8 @@ def _fx_curves(key: str, config: PlotConfig, quotes: Mapping[str, MetalQuote] | 
         if other in adjusted:
             label = FX_REAL_LABEL.format(rate=label, month=month)
         group = "fx_firms" if other in COMPANY_NAMES else "fx"
-        if key != HHG.key:  # its own chart's title says it
-            label = named_for_wellhead(label, (other, reference), values, config)
+        # On a commodity's own chart the title says its own.
+        label = named_for_older_price(label, tuple(code for code in (other, reference) if not (nation.commodity and code == nation.currency)), values, config)
         curves.append(
             ExtraCurve(
                 values,
@@ -2318,6 +2313,112 @@ def prepare_commodity(config: PlotConfig, *, key: str) -> tuple[pd.DataFrame, pd
     macro = pd.DataFrame({DATE_COLUMN: pd.DatetimeIndex([])})
     macro.attrs[EXTRA_CURVES_ATTR] = curves
     return yields, macro, []
+
+
+def _firsts_drawn(drawn: Mapping[Hashable, pd.Series], config: PlotConfig) -> dict[Hashable, pd.Timestamp]:
+    """Each line's first date in the window, those with none left out, which set no date for the others: a price by the month in a window of some days that holds no 1st. Every line's first date where none has one."""
+    inside = {key: first for key, series in drawn.items() if (first := _first_in_window(series, config)) is not None}
+    return inside or {key: series.index[0] for key, series in drawn.items()}
+
+
+def _hundred_together(drawn: Mapping[Hashable, pd.Series], firsts: Mapping[Hashable, pd.Timestamp], by_day: set, end: pd.Timestamp) -> tuple[pd.Timestamp | None, dict[Hashable, float]]:
+    """The date on which lines compared are all at 100, that of the one that begins last, and each one's value there; None with no line.
+
+    ``firsts``: each one's first date in the window (``_firsts_drawn``). ``by_day``: those of daily figures. Beside lines of months'
+    averages, one of these stands at 100 on the average of its days in that month, as they do, and begins at its
+    first whole month; with none of months, or no whole month of them all by ``end``, on the day itself.
+    """
+    since = max(firsts.values(), default=None)
+    by_day = by_day if set(firsts) - by_day else set()
+    if by_day:
+        whole = dict(firsts)
+        for key in by_day & set(firsts):
+            month = firsts[key].to_period("M").start_time
+            whole[key] = month if firsts[key].day <= FIRST_CLOSE_BY else month + pd.DateOffset(months=1)
+        latest = max(whole.values())
+        since, by_day = (latest, by_day) if latest <= end else (since, set())
+    values = {}
+    for key, series in drawn.items():
+        days = series.loc[(series.index >= since) & (series.index < since + pd.DateOffset(months=1))] if key in by_day else series.iloc[:0]
+        values[key] = float(days.mean() if len(days) else series.asof(since))
+    return since, values
+
+
+def _standing(code: str, values: pd.Series, config: PlotConfig) -> pd.Series:
+    """``values``, prices of the metal ``code``, with its price at the window's two ends too where one then stood for more than a month with no date of its own inside: gold's by law, 35 dollars from 1934-01-31 to 1959, silver's by the year; any other commodity's as they are."""
+    if code not in METAL_CODES or values.empty or month_span(code)[0] <= values.index[0]:  # no price before its months: platinum, palladium
+        return values
+    last_old = month_span(code)[0] - pd.Timedelta(days=1)
+    held = {}
+    for day in (config.start, min(config.end, last_old)):
+        stood = values.loc[:day]
+        if stood.empty or day > last_old or stood.index[-1] == day:
+            continue
+        following = values.index[values.index > day]
+        if not len(following) or following[0] - stood.index[-1] > pd.Timedelta(days=31):
+            held[day] = float(stood.iloc[-1])
+    return pd.concat([values, pd.Series(held, dtype=float)]).sort_index() if held else values
+
+
+def commodity_curves(wanted: Sequence[Nation], currency: str, config: PlotConfig, *, adjusted: bool) -> list[tuple[Nation, ExtraCurve]]:
+    """The curves of commodities' prices compared (56.3), each in ``currency``, every one at 100 on the first date in the window all of them have, on one axis.
+
+    Each is a price as its own chart has it (``fx.units_per_unit``; "CAD per oz Gold" in an exported file), so a line
+    rises as the commodity gains, where among the exchange rates compared it falls. What the lines are at 100 on and
+    at which date: ``_hundred_together``; one priced by the day beside one by the month, on its average of that month.
+    The month of the End is read whole, as every month's average is, and the lines then cut at the End. A price that
+    stood for years is in the window all the while (``_standing``). ``adjusted``: over the consumer prices of
+    ``currency`` first (``real_fx.over_consumer_prices``), a month's average over that month's; in another commodity, or
+    in a company, which have none, as it is. The log says what a price leaves out.
+    """
+    codes = tuple(each.currency for each in wanted)
+    whole = config.end + pd.offsets.MonthEnd(0)
+    fred_ahead_for((currency, *codes))  # FRED's asked together, then read in turn
+    quotes = metals_now((currency, *codes), config)
+    note_prices((currency, *codes), config)
+    prices: dict[str, pd.Series] = {}
+    real = False
+    for code in codes:
+        values = _standing(code, units_per_unit(currency, code, until=whole, quotes=quotes), config)
+        if values.loc[:config.end].empty:
+            print(f"  Warning: no price of {COMMODITY_NAMES[code]} in {currency} by the End; it is not drawn.")
+            continue
+        prices[code] = values
+    if adjusted and prices and currency not in ASSET_CODES:
+        prices, real = over_consumer_prices(prices, currency, config.end, month_span), True
+    firsts = _firsts_drawn(prices, config)
+    latest = max(firsts.values(), default=None)
+    # By the day where the month they are at 100 in isn't whole among its months' averages; in a company's value, at its quarters' ends, none is.
+    by_day = set() if currency in COMPANY_NAMES else {code for code in prices if not by_the_month(code, latest + pd.offsets.MonthEnd(0))}
+    since, at_base = _hundred_together(prices, firsts, by_day, config.end)
+    prices = {code: values.loc[:config.end] for code, values in prices.items()}
+    base = "" if since is None else f"{since:%Y-%m-%d}"
+    axis_label = COMMODITIES_AXIS_LABEL.format(unit=currency_words(currency), base=base)
+    if real:
+        axis_label = f"Inf. Adj. {axis_label}"
+    curves = []
+    for nation in wanted:
+        code = nation.currency
+        if code not in prices:
+            continue
+        label = rate_label(currency, code)
+        label = FX_REAL_LABEL_REBASED.format(rate=label) if real else label
+        warn_series_coverage(config.start, {f"{label} (the comparison)": prices[code].index[0]})
+        curves.append((nation, ExtraCurve(
+            prices[code] / at_base[code] * 100.0,
+            label=named_for_older_price(label, (code,), prices[code], config),
+            title=COMMODITY_NAMES[code],
+            axis_label=axis_label,
+            style=FX_STYLE | {"color": FX_COLOURS[code]},
+            value_format=format_index,
+            tick_format=format_index_tick,
+            export_axis=f"{FX_AXIS_PREFIX}index, {base} = 100",
+            kind="fx",
+            axis_group="fx",
+            currency=currency,
+            figures_alone=currency in COMPANY_NAMES,
+        )))
+    return curves
 
 
 def share_curves(wanted: Sequence[tuple[Nation, str]], config: PlotConfig, *, adjusted: bool, by_nation: bool, all_in_one: bool = False) -> list[tuple[Nation, ExtraCurve]]:
@@ -2372,12 +2473,7 @@ def share_curves(wanted: Sequence[tuple[Nation, str]], config: PlotConfig, *, ad
     if adjusted:
         drawn, real = adjusted_by_own_prices(values, config.end)
     drawn = {key: series for key, series in drawn.items() if not series.empty}
-    firsts = {key: _first_in_window(series, config) or series.index[0] for key, series in drawn.items()}
-    by_day = {key for key in drawn if not values[key].monthly} if any(values[key].monthly for key in drawn) else set()
-    for key in by_day:  # beside months: from the first whole month
-        month = firsts[key].to_period("M").start_time
-        firsts[key] = month if firsts[key].day <= FIRST_CLOSE_BY else month + pd.DateOffset(months=1)
-    since = max(firsts.values(), default=None)
+    since, at_base = _hundred_together(drawn, _firsts_drawn(drawn, config), {key for key in drawn if not values[key].monthly}, config.end)
     base = "" if since is None else f"{since:%Y-%m-%d}"
     units = {currency for _key, currency in drawn}
     foreign = len(units) == 1 and any(index.currency not in units for index, _currency in wanted)
@@ -2385,12 +2481,6 @@ def share_curves(wanted: Sequence[tuple[Nation, str]], config: PlotConfig, *, ad
     if real:
         axis_label = f"Inf. Adj. {axis_label}"
     curves = []
-
-    def at_base(key: tuple[str, str]) -> float:
-        series = drawn[key]
-        days = series.loc[(series.index >= since) & (series.index < since + pd.DateOffset(months=1))] if key in by_day else series.iloc[:0]
-        return float(days.mean() if len(days) else series.asof(since))
-
     for index, currency in wanted:
         key = index.key, currency
         if key not in drawn:
@@ -2401,7 +2491,7 @@ def share_curves(wanted: Sequence[tuple[Nation, str]], config: PlotConfig, *, ad
         own_colour = PRIVATE_COLOURS[index.key] if index.private else COMPARE_COLOURS[index.shares_of]
         colour = own_colour if by_nation or len(drawn) == 1 else FX_COLOURS[currency]
         curves.append((index, ExtraCurve(
-            drawn[key] / at_base(key) * 100.0,
+            drawn[key] / at_base[key] * 100.0,
             label=label,
             title=SHARES_TITLE,
             axis_label=axis_label,
@@ -3482,7 +3572,7 @@ COUNTRIES: tuple[Country, ...] = (
     Country("xag", "show_xag", XAG, partial(prepare_commodity, key="xag"), add_commodity_yield_lines),
     *(Country(each.key, f"show_{each.key}", each, partial(prepare_commodity, key=each.key), add_commodity_yield_lines) for each in (XPT, XPD)),
     # The energy prices (56.2) and the monthly ones, as the two are.
-    *(Country(each.key, f"show_{each.key}", each, partial(prepare_commodity, key=each.key), add_commodity_yield_lines) for each in (CPR, WTI, BRT, GSL, DSL, HHG, EUG, LNG, WHT, RIC, SOY, MAZ)),
+    *(Country(each.key, f"show_{each.key}", each, partial(prepare_commodity, key=each.key), add_commodity_yield_lines) for each in COMMODITY_METADATA),
     # The nations' share-price indexes (batch 57), the same way.
     *(Country(key, f"show_{key}", metadata, partial(prepare_shares, key=key), add_commodity_yield_lines) for key, metadata in SHARES_METADATA.items()),
     # The largest companies (14.0), the same way.
@@ -4061,5 +4151,3 @@ run_xau = partial(run_euro_nation, "xau")  # gold's and silver's (54.14), the sa
 run_xag = partial(run_euro_nation, "xag")
 run_xpt = partial(run_euro_nation, "xpt")
 run_xpd = partial(run_euro_nation, "xpd")
-run_wti, run_brt, run_gsl, run_dsl, run_hhg = (partial(run_euro_nation, key) for key in ("wti", "brt", "gsl", "dsl", "hhg"))
-run_cpr, run_wht, run_ric, run_soy, run_maz, run_eug, run_lng = (partial(run_euro_nation, key) for key in ("cpr", "wht", "ric", "soy", "maz", "eug", "lng"))
