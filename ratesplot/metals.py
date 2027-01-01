@@ -346,11 +346,15 @@ def _by_law(changes: Iterable[tuple[pd.Timestamp, float]]) -> pd.Series:
     return pd.Series([value for _day, value in changes], index=pd.DatetimeIndex([day for day, _value in changes]), dtype=float)
 
 
+# A month of M15 that is twice what it can have been: 8.92 dollars a pound between 4.88 and 4.84 (``fx.RATE_MISPRINTS`` too).
+POUND_MISPRINT = pd.Timestamp("1857-10-01")
+
+
 @functools.cache
 def _dollars_per_pound() -> pd.Series:
-    """The Bank of England's M15, monthly from 1791."""
+    """The Bank of England's M15, monthly from 1791, without its misprint."""
     return pd.Series([value for _date, value in EMBEDDED_UK_USD_PER_GBP_HISTORY],
-                     index=pd.DatetimeIndex([date for date, _value in EMBEDDED_UK_USD_PER_GBP_HISTORY]), dtype=float)
+                     index=pd.DatetimeIndex([date for date, _value in EMBEDDED_UK_USD_PER_GBP_HISTORY]), dtype=float).drop(POUND_MISPRINT)
 
 
 def _old_gold() -> pd.Series:

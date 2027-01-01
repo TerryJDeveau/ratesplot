@@ -184,6 +184,7 @@ from .de_data import ecb_exchange_rate
 from .http import downloads_of, warn_once
 from .imf_data import IMF_BAKED_SOURCE
 from .metal_quotes import MetalQuote
+from .metals import POUND_MISPRINT
 from .uk_archive_data import (
     EMBEDDED_UK_CAD_PER_GBP_HISTORY,
     EMBEDDED_UK_DEM_PER_GBP_HISTORY,
@@ -277,10 +278,18 @@ ECB_CURRENCIES = ("PLN", "CZK", "HUF", "RON")
 ECB_RATES_READ = {currency: f"D.{currency}.EUR.SP00.A" for currency in (*ECB_CURRENCIES, "USD")}
 IMF_RATES_READ = {currency: f"{nation}.XDC_USD.PA_RT.M" for currency, nation in zip(ECB_CURRENCIES, ("POL", "CZE", "HUN", "ROU"))}
 IMF_RATES_TO = pd.Timestamp("1998-12-31")
-# One of those months is a misprint at the IMF, the zloty's of 1998-11: 3.2191 between 3.4955 and 3.4858. The OECD's average of
-# it (FRED CCUSMA02PLM618N), within 0.5 % of the IMF's in the months beside it, is drawn in its place while the IMF gives it
-# so (2027-01-01): the month, what is given and what is drawn.
-IMF_RATE_MISPRINTS = {"PLN": (pd.Timestamp("1998-11-01"), 3.2191, 3.4462)}
+# The months of the older rates that are misprints, found by holding each from 1957 on against the OECD's average of it
+# (2027-01-01; FRED CCUSMA02DEM618N, CCUSMA02CAM618N, CCUSMA02PLM618N; the others are within 0.05 % at the median): units per
+# U.S. dollar as the source gives them, and the OECD's average, drawn in their place while it does; None, left out. The
+# zloty's at the IMF. In the Bank of England's millennium dataset the mark's of 1965-08, 11.95 a pound between 11.178 and
+# 11.213, and of 1970-12, 8.61 for 8.71, and the mark's and the Canadian dollar's of 1967-11, when sterling was devalued and
+# M14's month is not M15's; and the pound's of 1857-10, 8.92 dollars between 4.88 and 4.84, which no source at hand gives.
+RATE_MISPRINTS: dict[str, dict[pd.Timestamp, tuple[float, float | None]]] = {
+    "PLN": {pd.Timestamp("1998-11-01"): (3.2191, 3.4462)},
+    "EUR": {pd.Timestamp("1965-08-01"): (2.18916, 2.05149), pd.Timestamp("1967-11-01"): (2.13218, 2.03929), pd.Timestamp("1970-12-01"): (1.84193, 1.86351)},
+    "CAD": {pd.Timestamp("1967-11-01"): (1.12258, 1.07522)},
+    "GBP": {POUND_MISPRINT: (0.11206, None)},
+}
 _EURO_PRICE_DAYS = 10
 # The days on which a currency's rate is a month's average, dated by the month's first day: the first, and the first day of the
 # month its daily rates begin in, whose own average is left out, since it would stand on its 1st beside them (the króna has none). The Canadian dollar's of 1913 to 1962 are a year's, each year's held through its months.
@@ -393,14 +402,20 @@ def _older(currency: str) -> tuple[_Older, ...]:
             return ()
         months = months.dropna()  # each dated by its last day in the bake, as the IMF's other series are, by its first here
         months = months.set_axis(months.index.to_period("M").start_time)
-        month, given, drawn = IMF_RATE_MISPRINTS.get(currency, (None, 0.0, 0.0))
-        if month in months.index and abs(months[month] - given) < 5e-4:
-            months[month] = drawn
-        return (_Older(months, f"IMF {IMF_RATES_READ[currency]}"),)
+        return (_Older(_mended(currency, months), f"IMF {IMF_RATES_READ[currency]}"),)
     if currency != "MXN":
         return _older_lists(currency)
     pesos = read_series(_BANXICO, _BANXICO_PESOS_PER_DOLLAR)
     return () if pesos is None else (_Older(pesos.dropna(), f"Banco de México {_BANXICO_PESOS_PER_DOLLAR}"),)
+
+
+def _mended(currency: str, months: pd.Series) -> pd.Series:
+    """``months``, units of ``currency`` per U.S. dollar, with the misprints among them (``RATE_MISPRINTS``) put right, or left out, where the source still has them."""
+    months = months.copy()
+    for month, (given, right) in RATE_MISPRINTS.get(currency, {}).items():
+        if month in months.index and abs(months[month] - given) < 5e-4:
+            months[month] = float("nan") if right is None else right
+    return months.dropna()
 
 
 @functools.cache
@@ -412,10 +427,10 @@ def _older_lists(currency: str) -> tuple[_Older, ...]:
     """
     dollars_per_pound = _listed(EMBEDDED_UK_USD_PER_GBP_HISTORY)
     if currency == "GBP":
-        return (_Older(1.0 / dollars_per_pound, "BoE millennium M15"),)
+        return (_Older(_mended(currency, 1.0 / dollars_per_pound), "BoE millennium M15"),)
     if currency == "CAD":
         return (
-            _Older(_listed(EMBEDDED_UK_CAD_PER_GBP_HISTORY).div(dollars_per_pound).dropna(), "BoE millennium M14 over M15"),
+            _Older(_mended(currency, _listed(EMBEDDED_UK_CAD_PER_GBP_HISTORY).div(dollars_per_pound).dropna()), "BoE millennium M14 over M15"),
             _Older(_listed(EMBEDDED_CDN_PER_USD_HISTORY), "HSC J562, the year's average"),
             _Older(CAD_PER_GBP_AT_PAR / dollars_per_pound.loc[CAD_BEGAN:], "the gold par, $4.86 2/3 per pound, over BoE millennium M15"),
         )
@@ -423,7 +438,7 @@ def _older_lists(currency: str) -> tuple[_Older, ...]:
         marks = _listed(EMBEDDED_UK_DEM_PER_GBP_HISTORY).div(dollars_per_pound).dropna()
         parities = pd.Series([value for _day, value in DEM_PER_USD_PARITIES], index=pd.DatetimeIndex([day for day, _value in DEM_PER_USD_PARITIES]))
         return (
-            _Older(marks / DEM_PER_EUR, f"BoE millennium M14 over M15 at {DEM_PER_EUR} marks per euro"),
+            _Older(_mended(currency, marks / DEM_PER_EUR), f"BoE millennium M14 over M15 at {DEM_PER_EUR} marks per euro"),
             _Older(parities / DEM_PER_EUR, f"the mark's parity at {DEM_PER_EUR} marks per euro"),
         )
     # None before FRED's: Japan's amounts begin in 1981, Australia's GDP in 1960, Denmark's in 1995, Norway's in 1978,
@@ -578,7 +593,7 @@ def units_per_usd(currency: str, on: pd.Timestamp) -> Rate | None:
     code, _colon, key = currency.partition(":")
     if key:
         euro = units_per_usd(code, on)
-        if euro is not None and euro.dated >= EURO_FROM:
+        if euro is not None and on >= EURO_FROM:  # the euro itself, before its first quoted day too, 1999-01-04
             return euro
         own = own_before_euro(key)
         return _latest_value(own.values, on, own.source)

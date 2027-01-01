@@ -146,6 +146,13 @@ def check_averages() -> None:
     given = read_series("imf", "POL.XDC_USD.PA_RT.M")
     check("the zloty's month that is a misprint at the IMF drawn as the OECD has it, the bake left as the IMF gives it, the other months as they are", zloty[DAY("1998-11-01")] == 3.4462 and abs(float(given["1998-11"].iloc[0]) - 3.2191) < 5e-4
           and np.allclose(zloty.loc["1990":"1998-10"], given.loc["1990":"1998-10"]), (zloty[DAY("1998-11-01")], float(given["1998-11"].iloc[0])))
+    # The mark was held within 1 % of 4 to the dollar to 1969-09, the Canadian dollar of 1.08108 from 1962-05 to 1970-05.
+    with chart_ending(END), contextlib.redirect_stdout(io.StringIO()):
+        mark, canadian, pound = (units_per_usd_history(code, END) for code in ("EUR", "CAD", "GBP"))
+    held, pegged = mark.loc["1963":"1969-08"] * 1.95583 / 4.0, canadian.loc["1963":"1970-05"] / 1.08108
+    check("every month of the mark and the Canadian dollar at a parity within what it was held to, 1965-08 and 1967-11 among them", len(held) == 80 and len(pegged) == 89 and held.between(0.985, 1.015).all() and pegged.between(0.985, 1.015).all(),
+          (held.min(), held.max(), pegged.min(), pegged.max()))
+    check("the mark's 1970-12 as the OECD has it; the pound's 1857-10 left out, its neighbours there", mark[DAY("1970-12-01")] == 1.86351 and DAY("1857-10-01") not in pound.index and {DAY("1857-09-01"), DAY("1857-11-01")} <= set(pound.index))
     for code in (each for each in CURRENCY_SYMBOLS if each not in ASSET_CODES and each != "USD"):
         with chart_ending(END), contextlib.redirect_stdout(io.StringIO()):
             days = units_per_usd_history(code, END).loc[:END].index

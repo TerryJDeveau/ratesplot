@@ -354,6 +354,8 @@ check("... on a chart ended in the euro's first days too, where the other's rate
 marks = converted("it", "EUR", "--no-end-rates", "-s:1995", "--e:2026-11-20")
 check("into the euro itself: by the mark to 1998-12, one from then, no rate after its first day", abs(marks.by_date["1995-12-01"] - (2.0 / 1.95583) / (lire["1995-12-01"] / 1936.27)) < 1e-12
       and (marks.by_date.loc["1999":] == 1.0).all() and len(marks.by_date.loc["1999":]) == 1 and marks.rate == 1.0, marks.by_date.tail(3))
+first = converted("it", "EUR", "--no-end-rates", "-s:1995", "--e:1999-01-02")
+check("... on a chart ended before the euro's first quoted day too", first.by_date["1999-01-01"] == 1.0 and first.rate == 1.0 and first.by_date.index[-1] == pd.Timestamp("1999-01-01"), first)
 ended = converted("it", "USD", "-s:1995", "--e:1996-06-30")
 check("a chart ended before the euro: every amount at the lira's rate then", ended.by_date is None and abs(ended.rate - 1936.27 / lire["1996-06-01"]) < 1e-12, ended)
 

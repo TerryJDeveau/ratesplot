@@ -3957,7 +3957,8 @@ def conversion_to(currency: str, own: str, config: PlotConfig, *, by_date: bool)
     if rates is None or rates.empty:
         return None if found is None else MasterConversion(currency, code, found.value, found.dated, found.source)
     if currency == code:
-        rates = pd.concat([rates.loc[: EURO_FROM - pd.Timedelta(days=1)], rates.loc[EURO_FROM:].iloc[:1]])
+        before = rates.loc[: EURO_FROM - pd.Timedelta(days=1)]
+        rates = pd.concat([before, pd.Series([1.0], index=pd.DatetimeIndex([EURO_FROM]))]) if end >= EURO_FROM else before
     if found is None:
         found = Rate(float(rates.iloc[0]), rates.index[0], "the first there is")
     source = "the euro itself" if currency == code and end >= EURO_FROM else found.source
