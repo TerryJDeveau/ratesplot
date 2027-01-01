@@ -300,6 +300,7 @@ from .plotting import (
     draw_join,
     show_alone,
     share_curves,
+    standing,
     last_piece,
     mark_quote_time,
     rate_said,
@@ -1213,7 +1214,7 @@ def _draw_fx(ax: Axes, config: PlotConfig, own: PlotConfig, reference: str, ttm:
     for other, nation in currencies.items():
         label = rate_label(other, reference)
         with chart_ending(own.end):
-            values = units_per_unit(other, reference, until=own.end, quotes=quotes)
+            values = standing(units_per_unit(other, reference, until=own.end, quotes=quotes), own, other, reference)
         if values.empty:
             print(f"  Warning: no exchange rate of {label}; it is left off the comparison.")
             continue

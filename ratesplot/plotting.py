@@ -2245,7 +2245,7 @@ def _fx_curves(key: str, config: PlotConfig, quotes: Mapping[str, MetalQuote] | 
     rates: dict[str, pd.Series] = {}
     for other in others:
         # Valet's days after FRED's last, to the End (batch 51.1), and a commodity's price of the moment.
-        values = units_per_unit(other, reference, until=config.end, quotes=quotes)
+        values = standing(units_per_unit(other, reference, until=config.end, quotes=quotes), config, other, reference)
         label = rate_label(other, reference)
         if values.empty:
             print(f"  Warning: no exchange rate of {label}; it is not drawn.")
@@ -2344,18 +2344,29 @@ def _hundred_together(drawn: Mapping[Hashable, pd.Series], firsts: Mapping[Hasha
     return since, values
 
 
-def _standing(code: str, values: pd.Series, config: PlotConfig) -> pd.Series:
-    """``values``, prices of the metal ``code``, with its price at the window's two ends too where one then stood for more than a month with no date of its own inside: gold's by law, 35 dollars from 1934-01-31 to 1959, silver's by the year; any other commodity's as they are."""
-    if code not in METAL_CODES or values.empty or month_span(code)[0] <= values.index[0]:  # no price before its months: platinum, palladium
+# A rate stood where its next date is further on than this (``standing``).
+_STOOD = pd.Timedelta(days=62)
+
+
+def standing(values: pd.Series, config: PlotConfig, *codes: str) -> pd.Series:
+    """``values``, a rate between ``codes`` by date, with its value at the window's two ends too where it then stood for more than two months with no date of its own inside (56.3, 56.9): gold's price by law, 35 dollars from 1934-01-31 to 1959, silver's by the year, the mark's parities, the Canadian dollar's years.
+
+    Gold's and silver's last is held to the day before their months begin. A company's value, known at its quarters'
+    ends alone, and a month's average stand for nothing but their date; an average whose next price is a day's comes
+    up to five weeks before it.
+    """
+    if values.empty or config.start is None or any(code in COMPANY_NAMES or by_the_month(code, config.end) and code not in METAL_CODES for code in codes):
         return values
-    last_old = month_span(code)[0] - pd.Timedelta(days=1)
+    begun = [month_span(code)[0] for code in codes if code in METAL_CODES]
+    last_old = max(begun) - pd.Timedelta(days=1) if begun and max(begun) > values.index[0] else None
     held = {}
-    for day in (config.start, min(config.end, last_old)):
-        stood = values.loc[:day]
-        if stood.empty or day > last_old or stood.index[-1] == day:
+    for day in (config.start, config.end, last_old):
+        if day is None or not config.start <= day <= config.end:
             continue
-        following = values.index[values.index > day]
-        if not len(following) or following[0] - stood.index[-1] > pd.Timedelta(days=31):
+        stood, following = values.loc[:day], values.index[values.index > day]
+        if stood.empty or stood.index[-1] == day:
+            continue
+        if following[0] - stood.index[-1] > _STOOD if len(following) else last_old is not None and day <= last_old:
             held[day] = float(stood.iloc[-1])
     return pd.concat([values, pd.Series(held, dtype=float)]).sort_index() if held else values
 
@@ -2367,7 +2378,7 @@ def commodity_curves(wanted: Sequence[Nation], currency: str, config: PlotConfig
     rises as the commodity gains, where among the exchange rates compared it falls. What the lines are at 100 on and
     at which date: ``_hundred_together``; one priced by the day beside one by the month, on its average of that month.
     The month of the End is read whole, as every month's average is, and the lines then cut at the End. A price that
-    stood for years is in the window all the while (``_standing``). ``adjusted``: over the consumer prices of
+    stood for years is in the window all the while (``standing``). ``adjusted``: over the consumer prices of
     ``currency`` first (``real_fx.over_consumer_prices``), a month's average over that month's; in another commodity, or
     in a company, which have none, as it is. The log says what a price leaves out.
     """
@@ -2379,7 +2390,7 @@ def commodity_curves(wanted: Sequence[Nation], currency: str, config: PlotConfig
     prices: dict[str, pd.Series] = {}
     real = False
     for code in codes:
-        values = _standing(code, units_per_unit(currency, code, until=whole, quotes=quotes), config)
+        values = standing(units_per_unit(currency, code, until=whole, quotes=quotes), config, currency, code)
         if values.loc[:config.end].empty:
             print(f"  Warning: no price of {COMMODITY_NAMES[code]} in {currency} by the End; it is not drawn.")
             continue
