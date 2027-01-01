@@ -118,7 +118,7 @@ WORLD_BANK_COLUMNS = {
     "XAU": ("Gold", "($/troy oz)"), "XAG": ("Silver", "($/troy oz)"), "XPT": ("Platinum", "($/troy oz)"), "CPR": ("Copper", "($/mt)"), "WHT": ("Wheat, US HRW", "($/mt)"),
     "RIC": ("Rice, Thai 5%", "($/mt)"), "SOY": ("Soybeans", "($/mt)"), "MAZ": ("Maize", "($/mt)"), "EUG": ("Natural gas, Europe", "($/mmbtu)"),
     "LNG": ("Liquefied natural gas, Japan", "($/mmbtu)"), "HHG": ("Natural gas, US", "($/mmbtu)"),  # the last read to 1996-12 alone (56.5)
-    # 56.2 (d). Iron ore's heading says dmtu, a hundredth of a tonne of iron; its figures are dollars a dry tonne (65 in 2005, 90.6 in 2026-11).
+    # 56.2 (d). Iron ore's heading says dmtu, a hundredth of a tonne of iron; its figures are from 2006 dollars a dry tonne, before it U.S. cents per 1 % of iron in one (65 in 2005, 90.6 in 2026-11).
     "ALU": ("Aluminum", "($/mt)"), "NKL": ("Nickel", "($/mt)"), "ZNC": ("Zinc", "($/mt)"), "LED": ("Lead", "($/mt)"), "TIN": ("Tin", "($/mt)"),
     "IRO": ("Iron ore, cfr spot", "($/dmtu)"), "COA": ("Coal, Australian", "($/mt)"), "COF": ("Coffee, Arabica", "($/kg)"), "COC": ("Cocoa", "($/kg)"),
     "SUG": ("Sugar, world", "($/kg)"), "CTN": ("Cotton, A Index", "($/kg)"), "BEE": ("Beef **", "($/kg)"),

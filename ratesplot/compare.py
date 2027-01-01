@@ -710,6 +710,7 @@ def draw_compare(ax_yield: Axes, config: PlotConfig) -> None:
     # The exchange rates (batch 54.1): a curve for each currency, not each nation, by a drawer of their own; a base
     # nation their reference alone, drawn neither flat nor against.
     fx_reference = compared_fx_reference(config) if kind == "fx" else None
+    older = ""
     if fx_reference is not None:
         drawn, extra_axis, older = _draw_fx(ax_yield if ttm else ax_macro, config, solo, fx_reference, ttm)
         base_key = None
@@ -717,6 +718,8 @@ def draw_compare(ax_yield: Axes, config: PlotConfig) -> None:
     in_one = ""
     if kind == "commodities":
         drawn, extra_axis, in_one = _draw_commodities(ax_yield if ttm else ax_macro, config, solo)
+        # What the title says of the commodity they are in, where it is another price at first (the gas's, iron ore's).
+        older = next(filter(None, (older_price_drawn(in_one, curve.frame.set_index(DATE_COLUMN).iloc[:, 0], solo) for curve in drawn)), "")
         base_key = None
     if kind == "shares":
         drawn, extra_axis, in_one = _draw_shares(ax_yield if ttm else ax_macro, config, solo)
@@ -877,6 +880,8 @@ def draw_compare(ax_yield: Axes, config: PlotConfig) -> None:
     else:
         title, short_title = _titles(drawn, measure, measured, drawn[0].nation if base_key else None,
                                      (points or balance_format is not None) if ttm else None, shares, in_one)
+        if older:
+            title, short_title = (f"{each} ({older})" for each in (title, short_title))
     finish_legend_and_title(
         ax_yield,
         [handles, []] if on_left else [[], handles],

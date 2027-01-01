@@ -25,7 +25,7 @@ The [World Bank's commodity prices](https://www.worldbank.org/en/research/commod
 - **Coffee:** arabica. **Cocoa:** the bean. **Sugar:** raw, the world price, which is not the price inside the United States or the European Union. **Cotton:** the A index, of the kinds most traded.
 - **Beef:** as the United States imports it. The cut priced changed in 1995, 2021-09 and 2024-01, by -4, +3 and +4 %.
 
-⚠ **Prices given to the cent.** The five by the kilogram are given to a cent: sugar at 3 to 7 cents in the later 1960s moves by a quarter or a third at each cent, and a comparison that begins then can stand a sixth too high or too low throughout.
+⚠ **Prices given to the cent.** The five by the kilogram are given to a cent: sugar at 3 to 8 cents from 1965 to 1969 moves by an eighth to a third at each cent, and a comparison that begins at 3 cents can stand a sixth too high or too low throughout.
 
 ⚠ **Prices that hardly move.** For some years in the 1960s and early 1970s several of these stand still for months on end: posted, contract or supported prices, not those of an open market.
 

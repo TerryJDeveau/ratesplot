@@ -2278,8 +2278,8 @@ def _fx_curves(key: str, config: PlotConfig, quotes: Mapping[str, MetalQuote] | 
         if other in adjusted:
             label = FX_REAL_LABEL.format(rate=label, month=month)
         group = "fx_firms" if other in COMPANY_NAMES else "fx"
-        if reference not in OLDER_PRICES:  # its own chart's title says it
-            label = named_for_older_price(label, (other, reference), values, config)
+        # On a commodity's own chart the title says its own.
+        label = named_for_older_price(label, tuple(code for code in (other, reference) if not (nation.commodity and code == nation.currency)), values, config)
         curves.append(
             ExtraCurve(
                 values,
@@ -2321,19 +2321,22 @@ def _firsts_drawn(drawn: Mapping[Hashable, pd.Series], config: PlotConfig) -> di
     return inside or {key: series.index[0] for key, series in drawn.items()}
 
 
-def _hundred_together(drawn: Mapping[Hashable, pd.Series], firsts: Mapping[Hashable, pd.Timestamp], by_day: set) -> tuple[pd.Timestamp | None, dict[Hashable, float]]:
+def _hundred_together(drawn: Mapping[Hashable, pd.Series], firsts: Mapping[Hashable, pd.Timestamp], by_day: set, end: pd.Timestamp) -> tuple[pd.Timestamp | None, dict[Hashable, float]]:
     """The date on which lines compared are all at 100, that of the one that begins last, and each one's value there; None with no line.
 
     ``firsts``: each one's first date in the window (``_firsts_drawn``). ``by_day``: those of daily figures. Beside lines of months'
     averages, one of these stands at 100 on the average of its days in that month, as they do, and begins at its
-    first whole month; with none of months, on the day itself.
+    first whole month; with none of months, or no whole month of them all by ``end``, on the day itself.
     """
-    firsts = dict(firsts)
-    by_day = by_day if set(firsts) - by_day else set()
-    for key in by_day & set(firsts):
-        month = firsts[key].to_period("M").start_time
-        firsts[key] = month if firsts[key].day <= FIRST_CLOSE_BY else month + pd.DateOffset(months=1)
     since = max(firsts.values(), default=None)
+    by_day = by_day if set(firsts) - by_day else set()
+    if by_day:
+        whole = dict(firsts)
+        for key in by_day & set(firsts):
+            month = firsts[key].to_period("M").start_time
+            whole[key] = month if firsts[key].day <= FIRST_CLOSE_BY else month + pd.DateOffset(months=1)
+        latest = max(whole.values())
+        since, by_day = (latest, by_day) if latest <= end else (since, set())
     values = {}
     for key, series in drawn.items():
         days = series.loc[(series.index >= since) & (series.index < since + pd.DateOffset(months=1))] if key in by_day else series.iloc[:0]
@@ -2346,20 +2349,21 @@ def _standing(code: str, values: pd.Series, config: PlotConfig) -> pd.Series:
     if code not in METAL_CODES or values.empty or month_span(code)[0] <= values.index[0]:  # no price before its months: platinum, palladium
         return values
     last_old = month_span(code)[0] - pd.Timedelta(days=1)
-    for day in {config.start, min(config.end, last_old)}:
+    held = {}
+    for day in (config.start, min(config.end, last_old)):
         stood = values.loc[:day]
         if stood.empty or day > last_old or stood.index[-1] == day:
             continue
         following = values.index[values.index > day]
         if not len(following) or following[0] - stood.index[-1] > pd.Timedelta(days=31):
-            values = pd.concat([values, pd.Series([stood.iloc[-1]], index=pd.DatetimeIndex([day]))]).sort_index()
-    return values
+            held[day] = float(stood.iloc[-1])
+    return pd.concat([values, pd.Series(held, dtype=float)]).sort_index() if held else values
 
 
 def commodity_curves(wanted: Sequence[Nation], currency: str, config: PlotConfig, *, adjusted: bool) -> list[tuple[Nation, ExtraCurve]]:
     """The curves of commodities' prices compared (56.3), each in ``currency``, every one at 100 on the first date in the window all of them have, on one axis.
 
-    Each is the price its own chart draws (``fx.units_per_unit``; "CAD per oz Gold" in an exported file), so a line
+    Each is a price as its own chart has it (``fx.units_per_unit``; "CAD per oz Gold" in an exported file), so a line
     rises as the commodity gains, where among the exchange rates compared it falls. What the lines are at 100 on and
     at which date: ``_hundred_together``; one priced by the day beside one by the month, on its average of that month.
     The month of the End is read whole, as every month's average is, and the lines then cut at the End. A price that
@@ -2386,7 +2390,7 @@ def commodity_curves(wanted: Sequence[Nation], currency: str, config: PlotConfig
     latest = max(firsts.values(), default=None)
     # By the day where the month they are at 100 in isn't whole among its months' averages; in a company's value, at its quarters' ends, none is.
     by_day = set() if currency in COMPANY_NAMES else {code for code in prices if not by_the_month(code, latest + pd.offsets.MonthEnd(0))}
-    since, at_base = _hundred_together(prices, firsts, by_day)
+    since, at_base = _hundred_together(prices, firsts, by_day, config.end)
     prices = {code: values.loc[:config.end] for code, values in prices.items()}
     base = "" if since is None else f"{since:%Y-%m-%d}"
     axis_label = COMMODITIES_AXIS_LABEL.format(unit=currency_words(currency), base=base)
@@ -2469,7 +2473,7 @@ def share_curves(wanted: Sequence[tuple[Nation, str]], config: PlotConfig, *, ad
     if adjusted:
         drawn, real = adjusted_by_own_prices(values, config.end)
     drawn = {key: series for key, series in drawn.items() if not series.empty}
-    since, at_base = _hundred_together(drawn, _firsts_drawn(drawn, config), {key for key in drawn if not values[key].monthly})
+    since, at_base = _hundred_together(drawn, _firsts_drawn(drawn, config), {key for key in drawn if not values[key].monthly}, config.end)
     base = "" if since is None else f"{since:%Y-%m-%d}"
     units = {currency for _key, currency in drawn}
     foreign = len(units) == 1 and any(index.currency not in units for index, _currency in wanted)
