@@ -283,11 +283,13 @@ IMF_RATES_TO = pd.Timestamp("1998-12-31")
 IMF_RATE_MISPRINTS = {"PLN": (pd.Timestamp("1998-11-01"), 3.2191, 3.4462)}
 _EURO_PRICE_DAYS = 10
 # The days on which a currency's rate is a month's average, dated by the month's first day: the first, and the first day of the
-# month its daily rates begin in (the króna has none). The Canadian dollar's of 1913 to 1962 are a year's, each year's held through its months.
+# month its daily rates begin in, whose own average is left out, since it would stand on its 1st beside them (the króna has none). The Canadian dollar's of 1913 to 1962 are a year's, each year's held through its months.
 MONTHLY_RATES = {
     "GBP": (pd.Timestamp.min, pd.Timestamp("1971-01-01")), "CAD": (pd.Timestamp.min, pd.Timestamp("1971-01-01")), "EUR": (pd.Timestamp("1963-01-01"), EURO_FROM),
     "ZAR": (pd.Timestamp.min, pd.Timestamp("1980-01-01")), "ISK": (pd.Timestamp.min, pd.Timestamp.max), **{currency: (pd.Timestamp.min, EURO_FROM) for currency in ECB_CURRENCIES},
 }
+# The days to which a currency stood at a parity: beside another's average of a month, its own of that month.
+AT_PARITY_TO = {"EUR": MONTHLY_RATES["EUR"][0]}
 VALET_FX_LABEL = "Bank of Canada daily exchange rates"
 ECB_FX_LABEL = "ECB daily exchange rates"
 
@@ -432,6 +434,11 @@ def _older_lists(currency: str) -> tuple[_Older, ...]:
     raise ValueError(f"no exchange rate for {currency!r}")
 
 
+def _averages_to(currency: str) -> pd.Timestamp:
+    """The last day a month's average of ``currency``'s may be dated: before the month its daily rates begin in (``MONTHLY_RATES``)."""
+    return MONTHLY_RATES.get(currency, (None, pd.Timestamp.max))[1] - pd.Timedelta(days=1)
+
+
 def _latest_value(values: pd.Series, on: pd.Timestamp, source: str) -> Rate | None:
     """``values``' last value dated on or before ``on``, or None if it has none by then."""
     values = values[values.index <= on]
@@ -466,7 +473,7 @@ def _from_fred(currency: str, on: pd.Timestamp) -> Rate | None:
         per_euro = _latest(FX_USD_PER_EUR, on)
         if per_euro is not None:
             return Rate(1.0 / per_euro.value, per_euro.dated, per_euro.source)
-        marks = _latest(FX_DEM_PER_USD, on, stopped=FX_DEM_ENDED)
+        marks = _latest(FX_DEM_PER_USD, min(on, _averages_to(currency)), stopped=FX_DEM_ENDED)
         if marks is None:
             return None
         return Rate(marks.value / DEM_PER_EUR, marks.dated, f"{marks.source} at {DEM_PER_EUR} marks per euro")
@@ -585,7 +592,7 @@ def units_per_usd(currency: str, on: pd.Timestamp) -> Rate | None:
         # asks nothing more than before batch 51.1.
         return (_after_fred(currency, on) if found.dated < on else None) or found
     for older in _older(currency):
-        found = _latest_value(older.values, on, older.source)
+        found = _latest_value(older.values, min(on, _averages_to(currency)), older.source)
         if found is not None:
             return found
     return None
@@ -671,7 +678,8 @@ def units_per_usd_history(
     ``units_per_usd``'s sources joined, newest first: each is read only
     before the first date of the ones after it, so a date's value is the one
     ``units_per_usd`` gives on it. A monthly or yearly average is dated by its
-    period's first day, as the older sources are. With ``until`` past FRED's
+    period's first day, as the older sources are; that of the month the daily
+    rates begin in is left out (``_averages_to``). With ``until`` past FRED's
     last day, Valet's days after it are added, to ``until`` (batch 51.1); no
     ``until``, or one FRED reaches, asks Valet nothing. A metal's ounces per
     dollar are its prices' inverse, its price of the moment among them where
@@ -689,7 +697,7 @@ def units_per_usd_history(
         part = part.dropna().sort_index()
         if part.empty:
             continue
-        joined = part if joined is None else pd.concat([part.loc[part.index < joined.index[0]], joined])
+        joined = part if joined is None else pd.concat([part.loc[(part.index < joined.index[0]) & (part.index <= _averages_to(currency))], joined])
     if joined is None:
         return pd.Series(dtype=float)
     last = joined.index[-1]
@@ -726,8 +734,9 @@ def averages_on(own: str, other: str, dates: pd.DatetimeIndex) -> tuple[np.ndarr
     """On which of ``dates`` the rate of each of the two currencies behind ``units_per_unit(own, other)`` is its month's average, and so is worth what that month's consumer prices say, not its first day's (56.9).
 
     Both are where a commodity is priced by the month, its average being set against the other's. Else each by its own
-    (``MONTHLY_RATES``): the króna's of a month beside a day's euro. The U.S. dollar's is as the other's, the rate
-    between the two being that one's.
+    (``MONTHLY_RATES``): the króna's of a month beside a day's euro; but one that stood at a parity (``AT_PARITY_TO``)
+    beside another's average, that month's too, as the mark beside the pound to 1962. The U.S. dollar's is as the
+    other's, the rate between the two being that one's.
     """
     def within(*spans: tuple[pd.Timestamp, pd.Timestamp] | None) -> np.ndarray:
         found = np.zeros(len(dates), dtype=bool)
@@ -737,6 +746,8 @@ def averages_on(own: str, other: str, dates: pd.DatetimeIndex) -> tuple[np.ndarr
 
     goods = within(month_span(own), month_span(other))
     of_own, of_other = (goods | within(MONTHLY_RATES.get(currency)) for currency in (own, other))
+    stood_own, stood_other = (within((pd.Timestamp.min, AT_PARITY_TO[currency])) if currency in AT_PARITY_TO else within() for currency in (own, other))
+    of_own, of_other = of_own | of_other & stood_own, of_other | of_own & stood_other
     return of_other if own == "USD" else of_own, of_own if other == "USD" else of_other
 
 

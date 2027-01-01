@@ -34,7 +34,7 @@ from ratesplot.baked import chart_ending, read_series  # noqa: E402
 from ratesplot.cli import parse_args  # noqa: E402
 from ratesplot.config import ASSET_CODES, COMPARE_KEY, CURRENCY_SYMBOLS, TRUE_NATIONS, compare_kind  # noqa: E402
 from ratesplot.frontend import idle_control_reasons, greyed_reasons  # noqa: E402
-from ratesplot.fx import MONTHLY_RATES, averages_on, units_per_unit, units_per_usd_history  # noqa: E402
+from ratesplot.fx import MONTHLY_RATES, averages_on, units_per_unit, units_per_usd, units_per_usd_history  # noqa: E402
 from ratesplot.options import choices_from_config, command_line_tokens  # noqa: E402
 
 RESULTS: list[bool] = []
@@ -69,6 +69,8 @@ def averaged(code: str) -> pd.DatetimeIndex:
 def goes_by(day: pd.Timestamp, code: str, other: str) -> pd.Timestamp:
     """The day whose consumer prices a currency's rate against another goes by: the middle of the month for a month's average, its own, the other's where that is the U.S. dollar's only one, or a commodity's."""
     codes = {code if code != "USD" else other} | ({other} & set(ASSET_CODES))
+    if code == "EUR" and day < DAY("1963-01-01"):  # the mark at its parity: any day's, so the other's average's month
+        codes.add(other)
     if any(day.replace(day=1) in AVERAGED.setdefault(each, averaged(each)) for each in codes if each != "USD"):
         return day.replace(day=1) + pd.Timedelta(days=day.days_in_month // 2)
     return day
@@ -150,7 +152,20 @@ def check_averages() -> None:
         found = days[averages_on(code, "USD", days)[0]]
         wanted = averaged(code)
         check(f"{code}: the months it has one figure of, on the 1st, and no day besides", list(found) == list(wanted) and bool(len(found)) == (code in MONTHLY_RATES), (len(found), len(wanted)))
+        # No average of the month the daily rates begin in, beside them; and a rate asked for before the first of them is the last average.
+        begins, months_to = days[days.searchsorted(found[-1]) + 1] if len(found) and found[-1] < days[-1] else None, found[-1] if len(found) else None
+        if begins is not None:
+            on = begins - pd.Timedelta(days=1)
+            with chart_ending(END), contextlib.redirect_stdout(io.StringIO()):
+                asked = units_per_usd(code, on)
+            check(f"{code}: its months end {months_to:%Y-%m}, its days begin {begins:%Y-%m-%d}, and {on:%Y-%m-%d} goes by the month's", months_to == begins.replace(day=1) - pd.DateOffset(months=1)
+                  and asked.dated == months_to, (str(asked),))
+            quoted = pd.Series(1.0, index=days[days >= "1963-06"])
+            check("... and adjusted for inflation it has no point between the two", not len(real_fx._with_months_middles(quoted).loc[months_to + pd.Timedelta(days=1) : on]))
     days = pd.DatetimeIndex(["1970-06-01", "1985-03-01", "2013-04-01"])
+    old = pd.DatetimeIndex(["1955-03-01", "1961-03-06", "1970-06-01"])
+    check("the mark at its parity: its month's beside the pound's average, its day's beside the dollar", all(each.all() for each in (*averages_on("EUR", "GBP", old), *averages_on("GBP", "EUR", old)))
+          and [list(map(bool, each)) for each in averages_on("EUR", "USD", old)] == [[False, False, True]] * 2, [list(map(list, averages_on(*pair, old))) for pair in (("EUR", "GBP"), ("EUR", "USD"))])
     check("the U.S. dollar's with the other's; both with a commodity's by the month; the krona's beside a day's euro alone",
           [tuple(map(bool, each)) for each in averages_on("USD", "GBP", days)] == [(True, False, False)] * 2 and all(each.all() for each in averages_on("CAD", "CPR", days))
           and [tuple(map(bool, each)) for each in averages_on("ISK", "EUR", days[2:])] == [(True,), (False,)], [list(map(list, averages_on(*pair, days))) for pair in (("USD", "GBP"), ("CAD", "CPR"), ("ISK", "EUR"))])
@@ -243,7 +258,7 @@ def check_charts() -> None:
     print("-- the charts, from the baked files alone")
     with chart_ending(END), contextlib.redirect_stdout(io.StringIO()):
         index = {code: prices.currency_prices(code).loc[:END] for code in ("USD", "CAD", "GBP", "EUR", "CNY", "MXN")}
-        quoted = {pair: units_per_unit(*pair, until=END).loc[:END] for pair in (("CAD", "USD"), ("EUR", "USD"), ("CNY", "USD"), ("USD", "XAU"), ("GBP", "MXN"), ("PLN", "USD"), ("PLN", "ISK"))}
+        quoted = {pair: units_per_unit(*pair, until=END).loc[:END] for pair in (("CAD", "USD"), ("EUR", "USD"), ("CNY", "USD"), ("USD", "XAU"), ("GBP", "MXN"), ("PLN", "USD"), ("PLN", "ISK"), ("EUR", "GBP"))}
         index |= {code: prices.currency_prices(code).loc[:END] for code in ("PLN", "ISK")}
 
     def as_worked_out(line, own: str, reference: str) -> tuple[bool, object]:
@@ -273,6 +288,10 @@ def check_charts() -> None:
 
     figure, config, _said, lines = drawn("us", "--na:us,mx", "--fx:real", "-s:2015")
     data = export.chart_data(figure, config, "us")
+    _figure, _config, _said, lines = drawn("uk", "--na:gb,de", "--fx:real", "-s:1950")
+    line = lines["EUR per GBP at 2022-12 prices"]
+    worst = max(abs(value / by_hand(float(quoted["EUR", "GBP"].asof(day)), day, quoted["EUR", "GBP"].index[-1], index["EUR"], index["GBP"], ("EUR", "GBP")) - 1) for day, value in points(line).loc[:"1963-01"].items())
+    check("EUR per GBP: every month of the mark's parity by both nations' prices of that month", worst < 1e-9 and len(points(line).loc[:"1962"]) > 150, (len(points(line).loc[:"1962"]), worst))
     for key, code, reference in (("us", "PLN", "USD"), ("is", "PLN", "ISK")):
         _figure, _config, _said, lines = drawn(key, "--na:us,pl,is", "--fx:real", "-s:1989")
         line = lines[f"{code} per {reference} at 2022-12 prices"]

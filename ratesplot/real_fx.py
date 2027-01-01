@@ -53,8 +53,9 @@ from .http import in_parallel
 from .measures import index_on
 from .prices import consumer_prices, currency_prices
 
-# The longest a rate stands before its line is given the months' middles between: a monthly average's month.
-_LONGEST_MONTH = pd.Timedelta(days=31)
+# The longest a rate stands before its line is given the months' middles between: a monthly average's month, and the days
+# from the next one's 1st to its first daily rate (gold's 1979-01-02, the euro's 1999-01-04).
+_LONGEST_MONTH = pd.Timedelta(days=35)
 
 
 @dataclass(frozen=True)
