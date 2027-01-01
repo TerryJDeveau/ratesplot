@@ -699,7 +699,12 @@ def monthly_per_usd(currency: str, months: pd.DatetimeIndex, until: pd.Timestamp
     """``currency``'s units per U.S. dollar, the average of each of ``months`` (their first days), for a price that is a month's average itself (the share prices, batch 57); none before its first rate."""
     if currency == "USD":
         return pd.Series(1.0, index=months)
-    return _by_month(currency, units_per_usd_history(currency, until), months)
+    return _by_month(currency, units_per_usd_history(currency, _whole_month(until)), months)
+
+
+def _whole_month(until: pd.Timestamp | None) -> pd.Timestamp | None:
+    """The last day of ``until``'s month: a month's average is of all its days, a chart that ends within it too (56.9)."""
+    return None if until is None else until + pd.offsets.MonthEnd(0)
 
 
 def units_per_unit(
@@ -715,7 +720,8 @@ def units_per_unit(
     added to it (``units_per_usd_history``, batch 51.1). ``quotes``: the
     metals' prices of the moment, for a chart that draws them. A commodity
     priced by the month (``MONTHLY_CODES``) has a rate a month, dated by its
-    first day, from both averages of the month (``_by_month``); one priced by
+    first day, from both averages of the month (``_by_month``), the whole month's where the
+    End falls within it; one priced by
     the month over a span of its days (``commodities.month_span``), such a rate for each
     whole month of the span, and each day's before and after it. A company (14.0) has one at each of its
     figures' dates alone, a quarter's end, the other's latest by then: no rate
@@ -726,10 +732,10 @@ def units_per_unit(
         raise ValueError(f"no exchange rate of {own!r} with itself")
     if other == "USD":
         return units_per_usd_history(own, until, quotes)
-    per_other = units_per_usd_history(other, until, quotes)
     if own == "USD":
-        return (1.0 / per_other).rename(None)
-    per_own = units_per_usd_history(own, until, quotes)
+        return (1.0 / units_per_usd_history(other, until, quotes)).rename(None)
+    averaged = until is not None and (by_the_month(own, until) or by_the_month(other, until))
+    per_own, per_other = (units_per_usd_history(currency, _whole_month(until) if averaged else until, quotes) for currency in (own, other))
     if per_own.empty or per_other.empty:
         return pd.Series(dtype=float)
     quarterly = [values.index for currency, values in ((own, per_own), (other, per_other)) if currency in COMPANY_CODES]
@@ -753,4 +759,5 @@ def units_per_unit(
         return daily
     months = pd.DatetimeIndex(daily.index[whole].to_period("M").unique().to_timestamp())
     older = (_by_month(own, per_own, months) / _by_month(other, per_other, months)).dropna().rename(None)
-    return pd.concat([older, daily.loc[~inside]]).sort_index()
+    joined_up = pd.concat([older, daily.loc[~inside]]).sort_index()
+    return joined_up.loc[:until] if averaged else joined_up
