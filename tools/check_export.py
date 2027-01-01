@@ -132,6 +132,7 @@ DEFAULT_CASES = (
     "u_own_lv", "own_left_out",  # % of each government's own revenue (batch 58.1)
     "listed_r", "listed_yearly", "cmp_listed_r",  # the listed companies' value, its sources named (25.1)
     "cmp_commodities", "cmp_rcommodities_reg",  # the commodities' prices compared (56.3), the World Bank named; adjusted, and how
+    "monthly_ore_held",  # iron ore's contract years, worked out for a tonne, and said (56.2 (d))
 )
 # The comparison chart under its own -r, -p and --constant (batch 51.2), and the unit its amounts are exported in.
 COMPARED_UNITS = {
@@ -174,10 +175,11 @@ def _shares_said(said: str, names: Sequence[str]) -> str:
 
 def _prices_said(key: str, names: Sequence[str], start: pd.Timestamp) -> str:
     """What is said of the commodities' prices, compared (56.3) or on a chart of one, where the cases here hold some by the month: the World Bank named, and how those compared are adjusted for inflation."""
-    by_the_month = key in (COMPARE_KEY, "xag", "cpr", "wht") or (key == "xau" and start.year < 1979)
+    by_the_month = key in (COMPARE_KEY, "xag", "cpr", "wht", "iro") or (key == "xau" and start.year < 1979)
     if not by_the_month or not names or not all(" per " in name for name in names):
         return ""
-    return "; with figures of the World Bank" + ("; the commodities' prices adjusted for inflation worked out from the prices quoted and the currency's consumer prices" if names[0].endswith(", inf. adj.") else "")
+    return "; with figures of the World Bank" + ("; the commodities' prices adjusted for inflation worked out from the prices quoted and the currency's consumer prices" if names[0].endswith(", inf. adj.") else "") + (
+        "; iron ore's price before 2006 worked out for a tonne of ore 63.5 % iron, from Brazil's contract price per 1 % of iron" if key == "iro" and start.year < 2006 else "")
 
 
 def _drawn(tokens: list[str]) -> list[tuple[str, object, object]]:
