@@ -263,7 +263,7 @@ def check_words() -> None:
         ("2-Year", "uk", "1990-01-01", "2026-12-31", "2-Year Yield (worked out)"), ("30-Year", "uk", "2020-01-01", "2026-12-31", "30-Year Yield (worked out)"),
         ("1-Month", "uk", "1990-01-01", "2026-12-31", "1-Month Yield (OIS)"), ("10-Year", "uk", "1990-01-01", "2026-12-31", "10-Year Yield"),
         ("3-Month", "uk", "1990-01-01", "2026-12-31", "3-Month Yield (Treasury Bills, OIS from 2009)"), ("3-Month", "uk", None, None, "3-Month Yield (Treasury Bills, OIS from 2009)"),
-        ("3-Month", "uk", "1990-01-01", "2008-12-31", "3-Month Yield (Treasury Bills)"), ("3-Month", "uk", "1990-01-01", "2009-01-01", "3-Month Yield (Treasury Bills, OIS from 2009)"),
+        ("3-Month", "uk", "1990-01-01", "2008-12-31", "3-Month Yield (Treasury Bills)"), ("3-Month", "uk", "1990-01-01", "2009-01-01", "3-Month Yield (Treasury Bills)"), ("3-Month", "uk", "1990-01-01", "2009-01-02", "3-Month Yield (Treasury Bills, OIS from 2009)"),
         ("3-Month", "uk", "2008-12-31", "2026-12-31", "3-Month Yield (Treasury Bills, OIS from 2009)"), ("3-Month", "uk", "2009-01-01", "2026-12-31", "3-Month Yield (OIS)"),
         ("7-Year Yield Less Later Inflation", "uk", "1990-01-01", "2026-12-31", "7-Year Yield Less Later Inflation"), ("2-Year", "us", "1990-01-01", "2026-12-31", "2-Year Yield"),
     ):
@@ -287,6 +287,8 @@ def check_words() -> None:
         ("its 10-year less the target", "uk", "", "1990", [one("10-Year Yield Less Target")], ""),
         ("its spread 10y-2y", "uk", "", "1990", [spread_label(("10y", "2y"))], par("2-year yield")), ("its spread 20y-10y", "uk", "", "1990", [spread_label(("20y", "10y"))], ""),
         ("its 3-month from 1990", "uk", "", "1990", [one("3-Month")], f"{bills}; {three}"), ("its 3-month from 2009", "uk", "", "2009", [one("3-Month", "2009-01-01")], three),
+        ("the change over twelve months of its 3-month from 2009-06, which 2008's bills are taken from", "uk", "--ttm", "2009-06", [f"{one('3-Month', '2009-06-01')}, TTM change"], f"{bills}; {three}"),
+        ("its 3-month from 1990 to the 1st of 2009", "uk", "--e:2009-01-01", "1990", [one("3-Month")], bills),
         ("its 3-month from 1990 to 2000", "uk", "--e:2000-12-31", "1990", [one("3-Month")], bills), ("its 1- and 3-month from 2009", "uk", "", "2009", [one("3-Month", "2009-01-01"), one("1-Month")], swaps("1- and 3-month yields")),
         ("its change over twelve months of 10y-2y", "uk", "--ttm", "1990", [f"{spread_label(('10y', '2y'))}, TTM change"], par("2-year yield")),
         ("... and of its 2-year", "uk", "--ttm", "1990", [f"{one('2-Year')}, TTM change"], par("2-year yield")),

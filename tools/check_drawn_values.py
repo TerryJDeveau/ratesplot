@@ -252,6 +252,7 @@ CASES: dict[str, list[str]] = {
     "ttm_daily_r": ["--no-label", "--debt", "--interest", "-r", "--yields:10y", "--pop", "--na:ca,de", "-s:2005", "--ttm", "--daily"],
     "ttm_own": ["--no-label", "--debt:fn", "--interest", "--own", "--yields:10y", "--pop", "--na:ca,us", "-s:2005", "--ttm"],  # batch 58.1
     "listed": ["--no-label", "--listed", "--debt", "--yields:10y", "--na:ca,us,ch", "-s:2005"],  # 25.1: by the quarter, by the year, carried on by share prices
+    "ttm_month_ends": ["--no-label", "--yields:3m,10y", "--sp:10y-3m", "--debt", "--na:gb,hu", "-s:1976", "--e:2010-06", "--ttm"],  # 50.4's second reader
     "ttm_listed": ["--no-label", "--listed", "--yields:10y", "--na:ca,ch", "-s:2005", "--ttm"],
     # Batch 13.4: the consumer price index, each point its month's index read
     # here: alone on the right axis from 1910 (each nation's index beginning
@@ -2807,17 +2808,16 @@ def check_each_rate(key: str, figure, config) -> bool:
 
     Canada's chart in USD, from 1971 on, where that series has every rate; the U.S.' own, unchanged. France's (13.1): the francs a dollar
     was worth in each month to 1998-12 (FRED EXFRUS, the program's file), 6.55957 a euro, then FRED's U.S. dollars per euro, and on the
-    three days before its first, 1999-01-04, the mark's average of that month, fixed to the euro by then (FRED EXGEUS).
+    three days before its first, 1999-01-04, the franc's of 1998-12, the last.
     """
     with this_thread_output_to(None):
         plain = build_figure(next(country for country in COUNTRIES if country.key == key), replace(config, master_currency=None))
         published = us_data.fred_series("DEXCAUS", revised=False).set_index("DATE")["DEXCAUS"].dropna()
         euro = us_data.fred_series("DEXUSEU", revised=False).set_index("DATE")["DEXUSEU"].dropna() if key == "fr" else None
-        marks = us_data.fred_series("EXGEUS", revised=False, stopped=pd.Timestamp("2001-12-01")).set_index("DATE")["EXGEUS"]
     per_dollar = 1.0 / published  # the whole of the End's month, as its price index is
     if euro is not None:
         francs = pd.read_csv(ROOT / "ratesplot" / "data" / "g5" / "EXFRUS.csv", comment="#", index_col="date", parse_dates=True)["value"].dropna()
-        per_dollar = pd.concat([6.55957 / francs, 1.95583 / marks.loc["1999-01-01":"1999-01-01"], euro])  # U.S. dollars per euro
+        per_dollar = pd.concat([6.55957 / francs, euro])  # U.S. dollars per euro
     passed = True
     plain_curves = {line.label: line.values for line in drawn_curves(plain.axes[1])}
     for line in drawn_curves(figure.axes[1]):
@@ -2850,7 +2850,7 @@ def check_each_rate(key: str, figure, config) -> bool:
 def check_ttm(key: str, figure, config) -> bool:
     """A nation's chart of TTM changes (--ttm, batch 54.17): each point worked out again from the same chart drawn without it, from a year before; True if every point is.
 
-    Now against the same calendar day a year before (29 February's, the 28th): in points on the yield axis, under -r and --own-revenue,
+    Now against the same calendar day a year before (29 February's, the 28th; a month-end figure's, that month's end): in points on the yield axis, under -r and --own-revenue,
     in per cent otherwise, the price index's, the population's and the exchange rates' always, on whichever axis (54.41: the
     left one where another kind is drawn as multiples, itself still in per cent). The value of a curve's part in steps (Canada's
     yields to 2000) is the one in force; of another, on the straight line between the points either side; of the U.S.
@@ -2898,7 +2898,11 @@ def check_ttm(key: str, figure, config) -> bool:
             passed = False
             continue
         dates = points.index
-        now, then = (value_on(on, curves[line.label]) for on in (dates, dates - pd.DateOffset(years=1)))
+        before = dates - pd.DateOffset(years=1)
+        for values, stepped, _upper in curves[line.label]:
+            if stepped and len(values) > 2 and values.index[1:-1].is_month_end.all():
+                before = before.where(~(dates.is_month_end & (dates >= values.index[0]) & (dates <= values.index[-1])), before + pd.offsets.MonthEnd(0))
+        now, then = (value_on(on, curves[line.label]) for on in (dates, before))
         never_points = line.label in (PRICE_INDEX_LABEL, PRICE_INDEX_ADJUSTED_LABEL, POPULATION_LABEL) or " per " in line.label
         in_points = line.label in on_the_yield_axis or (config.in_percent and not never_points)
         expected = now - then if in_points else (now / then - 1.0) * 100.0

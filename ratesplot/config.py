@@ -1169,7 +1169,7 @@ def yield_label(column: str, key: str, start: pd.Timestamp | None = None, end: p
         return column.replace("Less Target", less_target_words(key))
     parts = YIELD_WORDS.get(key, {}).get(column, ())
     nexts = [since for _words, since in parts[1:]] + [None]
-    held = [(words, since) for (words, since), until in zip(parts, nexts) if (until is None or start is None or start < until) and (since is None or end is None or end >= since)]
+    held = [(words, since) for (words, since), until in zip(parts, nexts) if (until is None or start is None or start < until) and (since is None or end is None or end > since)]  # the day itself a holiday
     said = ", ".join(words if not place else f"{words} from {since:%Y}" for place, (words, since) in enumerate(held))
     return f"{column} Yield ({said})" if said else f"{column} Yield"
 

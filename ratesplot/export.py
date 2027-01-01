@@ -635,10 +635,11 @@ def _said_worked_out(curves: Iterable[tuple[str, str]], config: PlotConfig, nati
         said.append(f"the prime lending rate from {PRIME_WORKED_OUT_FROM:%Y-%m-%d} worked out as the policy rate plus {PRIME_ABOVE_POLICY:.2f} points")
     if (years := _uk_par_years(curves, config, nation_key)):
         said.append(f"the UK's {years} worked out, as par yields, from the Bank of England's spot curve")
-    if _holds_uk_term(curves, config, nation_key, "3m") and config.start < UK_SWAPS_FROM:
+    # A change over twelve months holds the year before the Start too.
+    if _holds_uk_term(curves, config, nation_key, "3m") and config.start - pd.DateOffset(years=int(config.ttm)) < UK_SWAPS_FROM:
         said.append("the UK's 3-month yield before 2009 worked out from its Treasury bills' rate of discount")
     swaps = [months for months in ("1", "3") if _holds_uk_term(curves, config, nation_key, f"{months}m")]
-    if swaps and config.end >= UK_SWAPS_FROM:
+    if swaps and config.end > UK_SWAPS_FROM:
         said.append(f"the UK's {'- and '.join(swaps)}-month yield{'s' if len(swaps) > 1 else ''} from 2009 worked out from the Bank of England's curve of overnight index swaps, no government's yield")
     if any(_REAL_RATE.search(name) for name, _axis in curves):
         prices = nation_key == COMPARE_KEY and compare_kind(config.compare_measure) == "commodities"  # 56.3

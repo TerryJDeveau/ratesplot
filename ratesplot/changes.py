@@ -103,8 +103,14 @@ def first_with_a_year_before(dates: pd.DatetimeIndex) -> pd.Timestamp | None:
     return next((day for day in dates if (abs((dates - (day - pd.DateOffset(years=1))).days) <= SAME_QUARTER_DAYS).any()), None)
 
 
-def years_on(x: np.ndarray, years: int) -> np.ndarray:
-    """Each date ``x`` (matplotlib day numbers) moved ``years`` years on (back where negative), to the same calendar day and time: 29 February to 28 February.
+def of_month_ends(xs: np.ndarray) -> bool:
+    """Whether the dates ``xs`` (matplotlib day numbers) are months' last days, as month-end figures' are; but the first and the last, which a chart's Start and End can add."""
+    days = np.datetime64(get_epoch(), "D") + np.floor(xs[np.isfinite(xs)][1:-1]).astype(np.int64).astype("timedelta64[D]")
+    return len(days) > 0 and bool(((days + np.timedelta64(1, "D")).astype("datetime64[M]") != days.astype("datetime64[M]")).all())
+
+
+def years_on(x: np.ndarray, years: int, month_ends: bool = False) -> np.ndarray:
+    """Each date ``x`` (matplotlib day numbers) moved ``years`` years on (back where negative), to the same calendar day and time: 29 February to 28 February. ``month_ends``: a month's last day to that month's last day, 28 February to a 29th too.
 
     In numpy's datetimes, in seconds, which reach before 1677 (the UK's Bank
     Rate starts in 1694), where pandas' nanosecond timestamps do not.
@@ -120,6 +126,8 @@ def years_on(x: np.ndarray, years: int) -> np.ndarray:
     moved = month + np.timedelta64(12 * years, "M")
     length = ((moved + np.timedelta64(1, "M")).astype("datetime64[D]") - moved.astype("datetime64[D]")).astype(np.int64)
     within = np.minimum((day - month.astype("datetime64[D]")).astype(np.int64), length - 1)
+    if month_ends:
+        within = np.where((day + np.timedelta64(1, "D")).astype("datetime64[M]") != month, length - 1, within)
     new_day = moved.astype("datetime64[D]") + within.astype("timedelta64[D]")
     seconds = (new_day.astype("datetime64[s]") - epoch).astype(np.int64) + (when - day.astype("datetime64[s]")).astype(np.int64)
     out[finite] = seconds / 86400.0
@@ -245,7 +253,9 @@ def to_ttm_change(lines: list[Line2D], bands: Iterable[Artist], change: Change, 
     In per cent, (now ÷ then − 1) × 100, nothing where the year-ago value is
     not above zero (as the read-out's Δ%, decision 145). The year-ago value is
     the curve's on the same calendar day a year before (29 February's on 28
-    February), from any of its pieces, a stepped one's the value then in force.
+    February), from any of its pieces, a stepped one's the value then in force;
+    a month-end figure's on that month's last day, or 28 February 1977 would be
+    set against January 1976, whose figure stood until the 29th.
     Each piece keeps its steps and its faintness: it is given the dates a year
     after the curve's own within its span, so a change a year ago shows where
     it falls, and is cut at ``start`` (the curve was drawn from a year before
@@ -266,8 +276,7 @@ def to_ttm_change(lines: list[Line2D], bands: Iterable[Artist], change: Change, 
     lowers = [line for line in lines if not is_upper(line)]
     # The curve's values copied before any line is changed: a piece's year-ago value may be another's.
     low, high = pieces_of(lowers), pieces_of(uppers)
-    dates = np.unique(np.concatenate([xs for xs, _ys, _stepped in low + high]))
-    year_on = years_on(dates[np.isfinite(dates)], 1)
+    year_on = np.unique(np.concatenate([years_on(xs[np.isfinite(xs)], 1, stepped and of_month_ends(xs)) for xs, _ys, stepped in low + high]))
 
     def curve_at(x: np.ndarray, own: np.ndarray | None = None) -> np.ndarray:
         """The curve's value at ``x`` (``own``, a piece's, where given); a range's midpoint."""
@@ -287,7 +296,7 @@ def to_ttm_change(lines: list[Line2D], bands: Iterable[Artist], change: Change, 
         x = np.union1d(xs, year_on[(year_on >= first) & (year_on <= last)])
         if first < start_x <= last:
             x = np.union1d(x, [start_x])  # the value in force at Start, where the piece runs across it
-        year_ago = years_on(x, -1)
+        year_ago = years_on(x, -1, line.get_drawstyle().startswith("steps") and of_month_ends(xs))
         if figures_alone(line):
             x = np.unique(xs)
             year_ago = years_on(x, -1)
