@@ -114,6 +114,7 @@ from matplotlib.lines import Line2D
 from matplotlib.ticker import FuncFormatter
 
 from . import companies, http
+from .commodities import OLDER_PRICES
 from .axes import (
     ExtraAxis,
     apply_axes_formatting,
@@ -305,10 +306,10 @@ from .plotting import (
     warn_series_coverage,
     yield_axis_legend,
     metals_now,
-    named_for_wellhead,
+    named_for_older_price,
     note_prices,
     reference_words,
-    wellhead_drawn,
+    older_price_drawn,
 )
 from .plotting import build_figure as build_nation_figure
 # The nations' charts' own helpers, shared rather than copied: how a rate's end
@@ -710,7 +711,7 @@ def draw_compare(ax_yield: Axes, config: PlotConfig) -> None:
     # nation their reference alone, drawn neither flat nor against.
     fx_reference = compared_fx_reference(config) if kind == "fx" else None
     if fx_reference is not None:
-        drawn, extra_axis, wellhead = _draw_fx(ax_yield if ttm else ax_macro, config, solo, fx_reference, ttm)
+        drawn, extra_axis, older = _draw_fx(ax_yield if ttm else ax_macro, config, solo, fx_reference, ttm)
         base_key = None
     # The commodities' prices (56.3) and the share prices (batch 57), the same way: a curve for each, none of a nation's own chart's.
     in_one = ""
@@ -872,7 +873,7 @@ def draw_compare(ax_yield: Axes, config: PlotConfig) -> None:
     if fx_reference is not None:
         # One commodity in the other has no prices to be adjusted by (54.54).
         adjusted = measure == REAL_FX_MEASURE and (not drawn or fx_reference not in ASSET_CODES or any(not curve.nation.asset for curve in drawn))
-        title = short_title = _fx_title(drawn, fx_reference, ttm, adjusted) + (f" ({wellhead})" if wellhead else "")
+        title = short_title = _fx_title(drawn, fx_reference, ttm, adjusted) + (f" ({older})" if older else "")
     else:
         title, short_title = _titles(drawn, measure, measured, drawn[0].nation if base_key else None,
                                      (points or balance_format is not None) if ttm else None, shares, in_one)
@@ -1194,7 +1195,7 @@ def _draw_fx(ax: Axes, config: PlotConfig, own: PlotConfig, reference: str, ttm:
     or as a change, a line is the same at any month's.
 
     Third, what the title says of the reference where that is the Henry Hub's
-    gas and a line drawn holds its wellhead price (56.5, ``plotting.wellhead_drawn``).
+    gas, or iron ore, and a line drawn holds its older price (56.5, ``plotting.older_price_drawn``).
     """
     rates: dict[str, tuple[Nation, pd.Series]] = {}
     currencies = _fx_currencies(config, reference)
@@ -1229,13 +1230,13 @@ def _draw_fx(ax: Axes, config: PlotConfig, own: PlotConfig, reference: str, ttm:
         axis_label = axis_label.replace(FX_TITLE_MANY, f"Price of {COMMODITY_UNITS[reference].article} {reference_words(reference)}")
     drawn: list[_Drawn] = []
     axis: ExtraAxis | None = None
-    wellhead = ""
+    older = ""
     for other, (nation, values) in rates.items():
         label = unit = rate_label(other, reference)
         if other in adjusted:
             label = FX_REAL_LABEL_REBASED.format(rate=label)
-        label = named_for_wellhead(label, (other,), values, own)
-        said = wellhead_drawn(values, own) if reference == "HHG" else ""  # by its title, for every line
+        label = named_for_older_price(label, (other,), values, own)
+        said = older_price_drawn(reference, values, own) if reference in OLDER_PRICES else ""  # by its title, for every line
         if not ttm:
             first = firsts[other] if firsts[other] is not None else values.index[0]
             values = values / float(values.loc[first]) * 100.0
@@ -1266,13 +1267,13 @@ def _draw_fx(ax: Axes, config: PlotConfig, own: PlotConfig, reference: str, ttm:
             continue
         if extra.figures_alone:
             mark_figures_alone(line)
-        wellhead = wellhead or said
+        older = older or said
         if axis is None:
             axis = ExtraAxis(ax, axis_label, format_index_tick, COMPARED_FX_MIN_PAD_DECADES)
         # Its lines kept, as ``draw_compare`` keeps a nation's: ``_ttm_change`` reads them there.
         drawn.append(_Drawn(nation, [line], [(line, extra.value_format)], own, fitted=[(line, label)], frame=frame,
                             artists=_artists(ax) - before))
-    return drawn, axis, wellhead
+    return drawn, axis, older
 
 
 def private_compared(config: PlotConfig) -> list[Nation]:

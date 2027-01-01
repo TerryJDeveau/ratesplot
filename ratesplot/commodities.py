@@ -25,7 +25,7 @@ longer change, read from the program's files alone; measured in
   The Henry Hub's spot price from 1989-01 alone (``HENRY_HUB_FROM``): every month
   from 1976 to 1988 is the EIA's average price at the wellhead, figure for figure,
   and the years before agree with that to a cent. The chart says so
-  (``wellhead_words``). It is dollars a thousand cubic feet, which the World Bank gives as
+  (``older_price_words``). It is dollars a thousand cubic feet, which the World Bank gives as
   dollars a million Btu; it is drawn over ``MMBTU_PER_MCF`` (Terry, 2026-12-28: "Yes, divide
   by 1.03 for units conversion").
 * Gas, by the year from 1922 to 1959, the EIA's average wellhead price (N9190US3), over the same
@@ -51,10 +51,13 @@ gold's are, and the newest is published early in the month after it. From
   estimates;
 * aluminium, nickel, zinc, lead and tin (56.2 (d), 14.12): the London Metal Exchange's
   settlement prices, dollars a tonne; aluminium's hardly moved in the 1960s, a producers' price;
-* iron ore: landed in China, dollars a dry tonne: a price agreed for each year to 2005, a
-  spot price by the month from 2006 (62 % iron from 2008-12, 63.5 % before). The workbook's
-  heading gives the unit as a hundredth of a tonne of iron, which its figures are not. Its
-  1965-05 is a misprint, left out (``MISPRINTS``): 15.3 between two months of 10.2, the price
+* iron ore: from 2006 a spot price landed in China, dollars a dry tonne (62 % iron from
+  2008-12, 63.5 % before); to 2005 the yearly contract price of Brazilian ore for Europe, f.o.b.
+  Brazil, which the workbook gives in U.S. cents per 1 % of iron in a dry tonne (its Description
+  sheet; its heading says neither). Those are drawn for a tonne of the 63.5 % ore priced next
+  (``ORE_IRON_PERCENT``): 65 cents in 2005 are 41.3 dollars. The chart says so
+  (``older_price_words``): the two are not one price, freight alone lying between them. Its
+  1965-05 is a misprint, left out (``MISPRINTS``): 15.3 cents between two months of 10.2, the price
   of the whole year then. No other month of the nineteen series is one (looked at 2027-01-01,
   every month over 15 % from both its neighbours);
 * coal: Australia's for power stations, f.o.b. Newcastle, from 1970-01; the grade changed in
@@ -112,6 +115,11 @@ DAILY_FROM = {"WTI": pd.Timestamp("1983-04-04"), "HHG": pd.Timestamp("1997-01-07
 WTI_SPOT_FROM = pd.Timestamp("1986-01-02")
 # The first month of the World Bank's U.S. gas that is the Henry Hub's price; before it, the average U.S. wellhead price.
 HENRY_HUB_FROM = pd.Timestamp("1989-01-01")
+# Iron ore's first spot month, and the iron in the ore it prices, in percent: what a contract's cents per 1 % of iron are multiplied by to be cents a tonne.
+ORE_SPOT_FROM = pd.Timestamp("2006-01-01")
+ORE_IRON_PERCENT = 63.5
+# The commodities whose older prices are another price, named on the chart: what it is, and the first month that is none.
+OLDER_PRICES = {"HHG": ("U.S. Wellhead Price", HENRY_HUB_FROM), "IRO": ("Brazilian Contract Price", ORE_SPOT_FROM)}
 # The World Bank's months that are misprints, left out (the module's docstring).
 MISPRINTS = {"IRO": (pd.Timestamp("1965-05-01"),)}
 
@@ -143,19 +151,21 @@ def months_drawn(code: str) -> tuple[pd.Timestamp, pd.Timestamp]:
     return (GAS_MONTHS_FROM, DAILY_FROM[code] - pd.Timedelta(days=1)) if code == "HHG" else metal_months_drawn(code)
 
 
-def wellhead_words(first: pd.Timestamp, end: pd.Timestamp) -> str:
-    """What a chart that ends at ``end`` says of the gas's prices, the first it uses ``first``'s, where they are the U.S. wellhead price (56.5): "U.S. Wellhead Price before 1989", without the year where the chart ends before it; "" where they are not."""
-    if first >= HENRY_HUB_FROM:
+def older_price_words(code: str, first: pd.Timestamp, end: pd.Timestamp) -> str:
+    """What a chart that ends at ``end`` says of ``code``'s prices, the first it uses ``first``'s, where they are another price than its name says (``OLDER_PRICES``; the gas's, 56.5, iron ore's, 14.12): "U.S. Wellhead Price before 1989", without the year where the chart ends before it; "" where they are not."""
+    what, until = OLDER_PRICES.get(code, ("", pd.Timestamp.min))
+    if first >= until:
         return ""
-    return "U.S. Wellhead Price" + (f" before {HENRY_HUB_FROM:%Y}" if end >= HENRY_HUB_FROM else "")
+    return what + (f" before {until:%Y}" if end >= until else "")
 
 
 def _by_the_month(code: str) -> pd.Series:
-    """The World Bank's monthly averages of ``code``, from the bake, its misprints among them; raises where it has none."""
+    """The World Bank's monthly averages of ``code``, from the bake, its misprints among them, iron ore's contract years in dollars a tonne (``ORE_IRON_PERCENT``); raises where it has none."""
     values = read_series(WORLD_BANK_BAKED_SOURCE, code)
     if values is None:
         raise ValueError(f"{COMMODITY_NAMES[code]}'s prices are not in the program's history, and no drawing asks the World Bank for them")
-    return values.dropna()
+    values = values.dropna()
+    return values.where(values.index >= ORE_SPOT_FROM, values * ORE_IRON_PERCENT / 100.0) if code == "IRO" else values
 
 
 def _before_the_spot_price(code: str) -> pd.Series:
@@ -223,6 +233,8 @@ def price_source(code: str, day: pd.Timestamp) -> str:
         return f"EIA {OLD_GAS_SERIES.removesuffix('_A')}, the year's average U.S. wellhead price, over {MMBTU_PER_MCF}"
     if code == "HHG" and day < HENRY_HUB_FROM:
         return f"World Bank, the month's average U.S. wellhead price, over {MMBTU_PER_MCF}"
+    if code == "IRO" and day < ORE_SPOT_FROM:
+        return f"World Bank, the year's contract price of Brazilian ore per 1 % of iron, times {ORE_IRON_PERCENT}"
     return "World Bank, the month's average" if by_the_month(code, day) else f"EIA, FRED {SPOT_SERIES[code]}"
 
 

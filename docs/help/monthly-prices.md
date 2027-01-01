@@ -13,8 +13,8 @@ Each price is the average of a month, dated by the month's first day and drawn a
 The [World Bank's commodity prices](https://www.worldbank.org/en/research/commodity-markets) (the Pink Sheet, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)), in U.S. dollars, each from 1960 but coal, from 1970, and Japan's LNG, from 1977:
 
 - **Copper:** grade A, the settlement price of the London Metal Exchange.
-- **Aluminium, nickel, zinc, lead and tin:** the settlement prices of the London Metal Exchange. Aluminium's stands still for up to 42 months in the 1960s, when its producers set it.
-- **Iron ore:** landed in China, for a dry tonne of ore, not of the iron in it: to 2005 a price agreed for each year, from 2006 a market's, by the month (ore of 63.5 % iron to 2008-11, 62 % since). ⚠ A misprint left out: for 1965-05 the source gives 15.3 dollars, between months of 10.2 in a year of one price. The month before holds across it, and a chart whose dates reach it says so in the message log.
+- **Aluminium, nickel, zinc, lead and tin:** the settlement prices of the London Metal Exchange, before 2005 its cash prices for aluminium and nickel, and before 1990-04 for zinc. Aluminium's stands still for up to 42 months in the 1960s, when its producers set it.
+- **Iron ore:** from 2006 the spot price, by the month, landed in China, for a dry tonne of ore (63.5 % iron to 2008-11, 62 % since). Before 2006 it is another price, and the chart says so, "Brazilian Contract Price before 2006": what was agreed for each year for Brazilian ore sold to Europe, as shipped from Brazil. The source gives that one in U.S. cents for each 1 % of iron in a tonne; the program draws it for a tonne of ore with 63.5 % iron, as the spot price after it is, so 65 cents in 2005 are 41.28 dollars. Part of the step into 2006 is the freight to China and the change from a contract to a market. ⚠ A misprint left out: for 1965-05 the source gives 15.3 cents, between months of 10.2 in a year of one price. The month before holds across it, and a chart whose dates reach it says so in the message log.
 - **Wheat:** U.S. hard red winter wheat, the price for export at the Gulf of Mexico: No. 1 to 2020-06, No. 2 since.
 - **Rice:** Thai white rice, 5 % broken, for export at Bangkok.
 - **Soybeans:** U.S. soybeans, as delivered at Rotterdam to 2024, and for export at the Gulf from 2025-01.
@@ -23,7 +23,9 @@ The [World Bank's commodity prices](https://www.worldbank.org/en/research/commod
 - **Japan LNG:** the average price of what Japan imports, as landed. The last two months are the World Bank's estimates.
 - **Coal:** Australian, for power stations, for export at Newcastle. Its grade changed in 2002 and 2015, and from 2022-02 it is the price of a future; no step shows at any of them.
 - **Coffee:** arabica. **Cocoa:** the bean. **Sugar:** raw, the world price, which is not the price inside the United States or the European Union. **Cotton:** the A index, of the kinds most traded.
-- **Beef:** as the United States imports it, frozen. The cut priced changed in 1995, 2021-09 and 2024-01, by -4, +3 and +4 %.
+- **Beef:** as the United States imports it. The cut priced changed in 1995, 2021-09 and 2024-01, by -4, +3 and +4 %.
+
+⚠ **Prices given to the cent.** The five by the kilogram are given to a cent: sugar at 3 to 7 cents in the later 1960s moves by a quarter or a third at each cent, and a comparison that begins then can stand a sixth too high or too low throughout.
 
 ⚠ **Prices that hardly move.** For some years in the 1960s and early 1970s several of these stand still for months on end: posted, contract or supported prices, not those of an open market.
 

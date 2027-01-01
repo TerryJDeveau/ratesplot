@@ -63,7 +63,7 @@ from matplotlib.text import Text
 from .axes import MULTIPLE_SCALE, NOTHING_LEFT, as_plain
 from .br_data import BANKS_GDP_TO
 from .ce_data import AKK_FROM, BNR_YIELDS_FROM, OVERNIGHT_FROM, polonia_named
-from .commodities import MONTHLY_CODES, months_drawn
+from .commodities import MONTHLY_CODES, ORE_IRON_PERCENT, ORE_SPOT_FROM, months_drawn
 from .companies import FUND_PRICED, holders_named
 from .config import AKK_NAMED, ASSET_CODES, COMPANY_NAMES, COMPANY_SHARE_CURVES, BANXICO_NAMED, BNR_NAMED, BNR_YIELDS_NAMED, BR, BR_BANK_NAMED, BR_BANK_NAMED_ALONE, BR_TREASURY_NAMED, CH, CN, CNB_NAMED, CN_LENDING_RATES, COMPARE_KEY, CZ, HU, IN, IS, LISTED_BY_LISTING, LISTED_LABEL, MASTER_SYMBOLS, METAL_CODES, MNB_NAMED, MX, NBP_NAMED, PAYMENTS_BALANCE_LABELS, PAYMENTS_LABELS, PESO_RATE_ON_FRED_FROM, PL, RIKSBANK_NAMED, RO, SE, SNB_NAMED, STATICE_NAMED, TRUE_NATIONS, US, ZA, ZA_TREASURY_NAMED, PlotConfig, compare_kind, nation_by_key, unit_words, with_compared_units
 from . import private_data
@@ -618,6 +618,8 @@ def _said_worked_out(curves: Iterable[tuple[str, str]], config: PlotConfig, nati
         prices = nation_key == COMPARE_KEY and compare_kind(config.compare_measure) == "commodities"  # 56.3
         said.append("the commodities' prices adjusted for inflation worked out from the prices quoted and the currency's consumer prices" if prices
                     else "the exchange rates adjusted for inflation worked out from the rates quoted and each currency's consumer prices")
+    if (config.start - pd.DateOffset(years=1) if config.ttm else config.start) < ORE_SPOT_FROM and any(unit_words("IRO") in name for name, _axis in curves):
+        said.append(f"iron ore's price before {ORE_SPOT_FROM:%Y} worked out for a tonne of ore {ORE_IRON_PERCENT} % iron, from Brazil's contract price per 1 % of iron")
     if any(name.startswith(LISTED_LABEL) for name, _axis in curves) or (nation_key == COMPARE_KEY and config.compare_measure == "listed"):
         if config.projections and config.quotes_can_reach:
             said.append("the listed companies' value after its last figure worked out from each nation's share prices, the OECD's")

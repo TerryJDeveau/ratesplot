@@ -29,8 +29,8 @@ sys.path.insert(0, str(ROOT))
 
 from ratesplot import axes, commodities, compare, export, fx, metal_quotes, metals, options, plotting, redraw, us_data  # noqa: E402
 from ratesplot.baked import chart_ending  # noqa: E402
-from ratesplot.config import FX_COLOURS, METAL_CODES, NATIONS, TRUE_NATIONS, PlotConfig, nation_by_key, rate_label  # noqa: E402
-from ratesplot.frames import at_middle_of_month  # noqa: E402
+from ratesplot.baked import read_series as baked_series  # noqa: E402
+from ratesplot.config import HHG, FX_COLOURS, METAL_CODES, NATIONS, TRUE_NATIONS, PlotConfig, nation_by_key, rate_label  # noqa: E402
 from ratesplot.prices import currency_prices  # noqa: E402
 
 RESULTS: list[bool] = []
@@ -263,7 +263,7 @@ def check_energy() -> None:
     check("gallons of gasoline a barrel buys", ratio.index[-1] == DAY("2026-12-22") and abs(float(ratio.iloc[-1]) - float(found["WTI"].loc["2026-12-22"]) / float(found["GSL"].loc["2026-12-22"])) < 1e-9, (ratio.index[-1], float(ratio.iloc[-1])))
     check("each in its unit", [rate_label("CAD", code) for code in found] == ["CAD per bbl WTI", "CAD per bbl Brent", "CAD per gal NYH gasoline", "CAD per gal NYH diesel", "CAD per MMBtu Henry Hub NG"])
     check("its amounts too, after the figure", [axes.format_currency(2e9, nation_by_key(key).currency_symbol) for key in ("wti", "gsl", "hhg")] == ["2B bbl", "2B gal", "2B MMBtu"])
-    title = plotting.commodity_title(plotting.HHG, ["CAD", "WTI"])
+    title = plotting.commodity_title(HHG, ["CAD", "WTI"])
     check("its title in full, names of several words in italics and back", title == "Henry Hub Natural Gas Price per MMBtu in CAD & WTI"
           and axes.in_italics(title, bold=True) == r"$\mathbfit{Henry\ Hub\ Natural\ Gas}$ Price per MMBtu in CAD & $\mathbfit{WTI}$" and axes.as_plain(axes.in_italics(title)) == title, axes.in_italics(title, bold=True))
     check("no price of the moment for one, so nothing for a refresh to bring", config("--comm:wti").quoted_columns("wti") == () and config("--comm:wti").refresh_brings_nothing is not None
@@ -307,17 +307,17 @@ def check_older_energy() -> None:
     check("the log says so where the window holds them, and not after", "nearest future" in notes["WTI", "1980-01-01"] and "Note" not in notes["WTI", "1986-01-02"] and "wellhead" in notes["HHG", "1980-01-01"]
           and "by the year to 1959" in notes["HHG", "1950-01-01"] and "by the year" not in notes["HHG", "1980-01-01"]
           and "wellhead" not in notes["HHG", "1990-01-01"] and "to 1996-12" in notes["HHG", "1990-01-01"] and "Note" not in notes["HHG", "1997-01-07"], notes)
-    words = [commodities.wellhead_words(DAY(start), DAY(end)) for start, end in (("1970-01-01", "2026-01-01"), ("1970-01-01", "1988-12-31"), ("1989-01-01", "2026-01-01"))]
+    words = [commodities.older_price_words("HHG", DAY(start), DAY(end)) for start, end in (("1970-01-01", "2026-01-01"), ("1970-01-01", "1988-12-31"), ("1989-01-01", "2026-01-01"))]
     check("the wellhead price named on the chart", words == ["U.S. Wellhead Price before 1989", "U.S. Wellhead Price", ""], words)
     older = replace(config("--comm:wti,henryhub"), start=DAY("1970-01-01"), end=DAY("2026-01-01"))
-    title = plotting.commodity_title(plotting.HHG, ["CAD", "WTI"], None, words[0])
+    title = plotting.commodity_title(HHG, ["CAD", "WTI"], None, words[0])
     check("... in its own title, and in its line's name on another's chart, no other's", title == "Henry Hub Natural Gas Price per MMBtu in CAD & WTI (U.S. Wellhead Price before 1989)" and axes.as_plain(axes.in_italics(title, bold=True)) == title
-          and plotting.named_for_wellhead("MMBtu Henry Hub NG per bbl WTI", ("HHG", "WTI"), gas, older) == "MMBtu Henry Hub NG per bbl WTI (U.S. Wellhead Price before 1989)"
-          and plotting.named_for_wellhead("CAD per bbl WTI", ("CAD", "WTI"), gas, older) == "CAD per bbl WTI", title)
+          and plotting.named_for_older_price("MMBtu Henry Hub NG per bbl WTI", ("HHG", "WTI"), gas, older) == "MMBtu Henry Hub NG per bbl WTI (U.S. Wellhead Price before 1989)"
+          and plotting.named_for_older_price("CAD per bbl WTI", ("CAD", "WTI"), gas, older) == "CAD per bbl WTI", title)
     # By the prices drawn, not by Start (the review of 2026-12-28): gas on either side of a rate, a line that begins after 1988, a change from the year before.
-    in_gas = plotting.named_for_wellhead("CAD per MMBtu Henry Hub NG", ("CAD", "HHG"), gas, older)
-    later = plotting.named_for_wellhead("MMBtu Henry Hub NG per gal NYH diesel", ("HHG", "DSL"), gas.loc["2006-06-14":], older)
-    changes = [plotting.wellhead_drawn(gas, plotting.from_a_year_before(config(line))) for line in ("--comm:henryhub --ttm -s:1989-06", "--comm:henryhub --ttm -s:1990-01-01", "--comm:henryhub -s:1989-06")]
+    in_gas = plotting.named_for_older_price("CAD per MMBtu Henry Hub NG", ("CAD", "HHG"), gas, older)
+    later = plotting.named_for_older_price("MMBtu Henry Hub NG per gal NYH diesel", ("HHG", "DSL"), gas.loc["2006-06-14":], older)
+    changes = [plotting.older_price_drawn("HHG", gas, plotting.from_a_year_before(config(line))) for line in ("--comm:henryhub --ttm -s:1989-06", "--comm:henryhub --ttm -s:1990-01-01", "--comm:henryhub -s:1989-06")]
     check("... on a line in gas too, not on one that begins after 1988, and on changes from 1988's prices", in_gas == "CAD per MMBtu Henry Hub NG (U.S. Wellhead Price before 1989)" and later == "MMBtu Henry Hub NG per gal NYH diesel"
           and changes == ["U.S. Wellhead Price before 1989", "", ""], (in_gas, later, changes))
 
@@ -395,11 +395,24 @@ def check_monthly() -> None:
     check("whose price it is, for the log", commodities.price_source("RIC", DAY("2020-04-01")) == "World Bank, the month's average")
     check("no price of the moment for one", config("--comm:wheat").quoted_columns("wht") == () and config("--comm:wheat").refresh_brings_nothing is not None)
     left = {code: commodities.left_out(code, None, DAY("2026-12-31")) for code in commodities.MONTHLY_CODES}
-    check("iron ore's misprint of 1965-05 left out, 15.3 dollars between months of 10.2, and no other month", {code: dict(each) for code, each in left.items() if len(each)} == {"IRO": {DAY("1965-05-01"): 15.3}}
-          and float(found["IRO"].loc["1965-04-01"]) == float(found["IRO"].loc["1965-06-01"]) == 10.2, left["IRO"].to_dict())
+    check("iron ore's misprint of 1965-05 left out, 15.3 cents per 1 % of iron between months of 10.2, and no other month", [code for code, each in left.items() if len(each)] == ["IRO"] and list(left["IRO"].index) == [DAY("1965-05-01")]
+          and abs(float(left["IRO"].iloc[0]) - 15.3 * 0.635) < 1e-9 and abs(float(found["IRO"].loc["1965-04-01"]) - 10.2 * 0.635) < 1e-9 and float(found["IRO"].loc["1965-04-01"]) == float(found["IRO"].loc["1965-06-01"]), left["IRO"].to_dict())
+    given = baked_series("worldbank", "IRO").dropna()
+    check("... its contract years, in cents per 1 % of iron, for a tonne of 63.5 % ore, 2005's 65 as 41.275 dollars; the spot price from 2006 as given", abs(float(found["IRO"].loc["2005-12-01"]) - 41.275) < 1e-9
+          and bool(((found["IRO"].loc[:"2005"] / given.drop(DAY("1965-05-01")).loc[:"2005"] - 0.635).abs() < 1e-12).all()) and found["IRO"].loc["2006":].tolist() == given.loc["2006":].tolist() and float(found["IRO"].loc["2006-01-01"]) == 67.2)
+    ore = plotting.resolve_start(config("--comm:iro,copper --com:commodities -s:2000 --e:2026-09-30"))
+    with mock.patch.object(us_data, "fetch_fred_csv", side_effect=ConnectionError("down")):
+        own_chart, said = silently(lambda: plotting.build_figure(next(each for each in compare.CHARTS if each.key == "iro"), ore))
+        beside, _said = silently(lambda: compare.build_figure(ore))
+    check("... said on its chart, in its line's name beside another's, in the log and in a saved file, and not after 2005", export.title_of(own_chart) == "Iron Ore Price per Tonne in USD (Brazilian Contract Price before 2006)" and "contract price of Brazilian ore" in said
+          and "Iron ore (Brazilian Contract Price before 2006)" in [axes.as_plain(text.get_text()) for legend in (*beside.legends, *(ax.get_legend() for ax in beside.axes)) if legend for text in legend.get_texts()]
+          and "iron ore's price before 2006 worked out for a tonne of ore 63.5 % iron" in export.chart_data(beside, ore, "compare").subtitle and commodities.older_price_words("IRO", DAY("2006-01-01"), DAY("2026-01-01")) == ""
+          and commodities.price_source("IRO", DAY("2005-12-01")).startswith("World Bank, the year's contract price") and commodities.price_source("IRO", DAY("2006-01-01")) == "World Bank, the month's average", (export.title_of(own_chart), said[-400:]))
+    check("... each of the twelve under its own heading in the workbook", {code: metals.WORLD_BANK_COLUMNS[code][0].split(",")[0].split(" *")[0].strip().lower() for code in ("ALU", "NKL", "ZNC", "LED", "TIN", "IRO", "COA", "COF", "COC", "SUG", "CTN", "BEE")}
+          == {"ALU": "aluminum", "NKL": "nickel", "ZNC": "zinc", "LED": "lead", "TIN": "tin", "IRO": "iron ore", "COA": "coal", "COF": "coffee", "COC": "cocoa", "SUG": "sugar", "CTN": "cotton", "BEE": "beef"}, metals.WORLD_BANK_COLUMNS)
     _curves, noted = silently(lambda: plotting.note_left_out(("IRO", "USD"), replace(config("--comm:iro"), start=DAY("1960-01-01"), end=DAY("1970-01-01"))))
     _curves, after = silently(lambda: plotting.note_left_out(("IRO", "USD"), replace(config("--comm:iro"), start=DAY("1965-06-01"), end=DAY("1970-01-01"))))
-    check("the log says so, by its month, where the window holds it", noted.strip() == "Note: Iron ore's price of 1965-05, 15.30 dollars, is left out: a misprint of its source's, far from the months before and after it." and after == "", (noted, after))
+    check("the log says so, by its month, where the window holds it", noted.strip().split("\n")[0] == "Note: Iron ore's price of 1965-05, 9.72 dollars, is left out: a misprint of its source's, far from the months before and after it." and after == "", (noted, after))
     with mock.patch.object(commodities, "read_series", return_value=None):
         check("a copy that is missing said in words", "Wheat's prices are not in the program's history" in raised(lambda: commodities.prices("WHT")))
     check("corn is maize", config("--comm:corn") == config("--comm:maize") == config("--comm:maz"))
@@ -462,9 +475,13 @@ def check_compared() -> None:
     print("-- the commodities' prices compared (56.3), from the baked files")
     end = DAY("2026-09-30")
 
-    def drawn(line: str):
+    def silver_free(values: pd.Series, month: str) -> float:
+        """Copper's price of a month in pesos, at the month's average rate."""
+        return float(values.loc[f"{month}-01"]) * float(per_dollar.loc[month].mean())
+
+    def drawn(line: str, until: str = "2026-09-30"):
         """The comparison of a command line, its configuration, the log, its curves by their names in a saved file, and the legend's words."""
-        settings = plotting.resolve_start(config(f"{line} --e:{end:%Y-%m-%d}"))
+        settings = plotting.resolve_start(config(f"{line} --e:{until}"))
         figure, said = silently(lambda: compare.build_figure(settings))
         lines = {export.series_of(each)[0]: each for ax in figure.axes for each in ax.get_lines() if export.series_of(each)}
         data = {name: pd.Series(np.asarray(each.get_xydata(), dtype=float)[:, 1], index=pd.DatetimeIndex(mdates.num2date(np.asarray(each.get_xydata(), dtype=float)[:, 0])).tz_localize(None).normalize()) for name, each in lines.items()}
@@ -474,6 +491,7 @@ def check_compared() -> None:
         price, _said = silently(lambda: {code: commodities.prices(code).loc[:end] for code in ("XAU", "XAG", "WTI", "CPR", "WHT")})
         rate, _said = silently(lambda: fx.units_per_usd_history("CAD", end).loc[:end])
         consumer, _said = silently(lambda: currency_prices("CAD").loc[:end])
+        per_dollar, _said = silently(lambda: fx.units_per_usd_history("MXN", DAY("1990-12-31")))
         plain, base, gold, real, both, join, ttm, none = (drawn(line) for line in (
             "--na:us --comm:gold,copper,wti --com:commodities -s:1990", "--na:ca,us --comm:copper,wheat --com:commodities --base:ca -s:1985", "--na:us --comm:gold,silver,copper --com:commodities --base:gold -s:2010",
             "--na:ca,us --comm:copper,gold --com:rcommodities --master:CAD -s:2000", "--na:us --comm:gold,wti --com:commodities -s:2000", "--na:us --comm:wti,copper --com:commodities -s:1983-04-01",
@@ -496,12 +514,11 @@ def check_compared() -> None:
     ounces = price["CPR"] / months.reindex(price["CPR"].index.to_period("M")).to_numpy()
     check("with gold the base: in ounces of it, and it has no line", list(gold[3]) == ["oz Gold per oz Silver", "oz Gold per tonne Copper"] and same(gold[3]["oz Gold per tonne Copper"], ounces / float(ounces.loc["2010-01-01"]) * 100.0)
           and "Gold is what the prices compared are in; it has no line." in gold[2] and export.title_of(gold[0]) == "Silver & Copper Prices in Gold", (list(gold[3]), export.title_of(gold[0])))
-    middles = at_middle_of_month(consumer.index)
     dated = price["CPR"].loc["2000":] * monthly.reindex(price["CPR"].loc["2000":].index.to_period("M")).to_numpy()
-    deflated = dated / np.interp(mdates.date2num(dated.index), mdates.date2num(middles), consumer.to_numpy())
+    deflated = dated / consumer.reindex(dated.index).ffill()  # a month's average over that month's own prices
     found = real[3]["CAD per tonne Copper, inf. adj."]
     gap = float((found / (deflated / float(deflated.iloc[0]) * 100.0).reindex(found.index) - 1).abs().max())
-    check("adjusted for inflation under Canada's dollar as the master: over its consumer prices", gap < 2e-4 and export.title_of(real[0]) == "Inflation Adjusted Gold & Copper Prices in CAD" and real[4] == ["Gold, inf. adj.", "Copper, inf. adj."], (gap, export.title_of(real[0]), real[4]))
+    check("adjusted for inflation under Canada's dollar as the master: each month's average over that month's consumer prices", gap < 1e-9 and export.title_of(real[0]) == "Inflation Adjusted Gold & Copper Prices in CAD" and real[4] == ["Gold, inf. adj.", "Copper, inf. adj."], (gap, export.title_of(real[0]), real[4]))
     said = export.chart_data(real[0], real[1], "compare").subtitle
     check("... a saved file says how, and names the World Bank", "the commodities' prices adjusted for inflation worked out from the prices quoted and the currency's consumer prices" in said and "exchange rates adjusted" not in said and "World Bank" in said, said)
     first = max(price[code].loc["2000":].index[0] for code in ("XAU", "WTI"))
@@ -512,6 +529,27 @@ def check_compared() -> None:
     changes = next((values for name, values in ttm[3].items() if "Copper" in name), pd.Series(dtype=float))
     change = float(changes.loc[:"2026-08-20"].iloc[-1]) if len(changes) else float("nan")
     check("as changes over twelve months: copper's of 2026-08, whether in % or as a multiple", any(abs(change - each) < 1e-6 for each in (wanted, (wanted - 1) * 100.0)) and export.title_of(ttm[0]).endswith(", TTM % Change"), (change, wanted, list(ttm[3]), export.title_of(ttm[0])))
+    # The independent reader's (2027-01-01), each of which the checks had let pass.
+    with mock.patch.object(us_data, "fetch_fred_csv", side_effect=ConnectionError("down")), mock.patch.object(metals, "metals_get", side_effect=ConnectionError("down")), mock.patch.object(fx, "valet_group_download", side_effect=ConnectionError("down")), chart_ending(end):
+        few, late, held, mixed, middle = (drawn(line, until) for line, until in (
+            ("--na:us --comm:gold,copper --com:commodities -s:2020-04-10", "2020-04-28"), ("--na:us --comm:copper,coal,japanlng,diesel --com:commodities -s:1965", "2026-09-30"), ("--na:us --comm:gold,wti,henryhub --com:commodities -s:1925", "1958-06-15"),
+            ("--na:us,mx --comm:copper,gold --com:rcommodities --base:mx -s:1987-12-01", "1990-12-31"), ("--na:us --comm:copper,gold --com:commodities --base:silver -s:2013-03-06", "2013-06-12")))
+        gold, _said = silently(lambda: {code: commodities.prices(code) for code in ("XAU", "XAG", "CPR", "DSL", "COA", "LNG")})
+        pesos, _said = silently(lambda: fx.units_per_unit("MXN", "XAU", DAY("1990-12-31")))
+    label = lambda each: axes.as_plain(each[0].axes[1].get_ylabel() or each[0].axes[0].get_ylabel())  # noqa: E731
+    check("a monthly price with no 1st in the window sets no date: gold at 100 on its own first day", "(2020-04-10 = 100" in label(few) and abs(float(few[3]["USD per oz Gold"].iloc[0]) - 100.0) < 1e-9 and "Copper has no figure in the window" in few[2], label(few))
+    june = {"USD per tonne Copper": gold["CPR"].loc["2006-07-01"], "USD per tonne Coal": gold["COA"].loc["2006-07-01"], "USD per MMBtu Japan LNG": gold["LNG"].loc["2006-07-01"], "USD per gal NYH diesel": gold["DSL"].loc["2006-07"].mean()}
+    codes = {"USD per tonne Copper": "CPR", "USD per tonne Coal": "COA", "USD per MMBtu Japan LNG": "LNG", "USD per gal NYH diesel": "DSL"}
+    check("four that begin on different dates: all at 100 in the first whole month of the last, diesel's 2006-07, and drawn from their own first", "(2006-07-01 = 100" in label(late) and all(same(late[3][name], gold[codes[name]] / float(value) * 100.0) for name, value in june.items())
+          and [f"{late[3][name].index[0]:%Y-%m}" for name in june] == ["1965-01", "1970-01", "1977-01", "2006-06"], label(late))
+    check("gold's legal price, which stood from 1934 to 1959, in the window all the while", "(1946-01-01 = 100" in label(held) and [f"{held[3]['USD per oz Gold'].index[0]:%Y-%m-%d}", f"{held[3]['USD per oz Gold'].index[-1]:%Y-%m-%d}"] == ["1925-01-01", "1958-06-15"]
+          and abs(float(held[3]["USD per oz Gold"].iloc[0]) - 20.67 / 35.0 * 100.0) < 0.02 and abs(float(held[3]["USD per oz Gold"].iloc[-1]) - 100.0) < 1e-9, (label(held), held[3]["USD per oz Gold"].to_dict()))
+    both_ways = mixed[3]["MXN per oz Gold, inf. adj."].loc["1990-12"].mean() / mixed[3]["MXN per tonne Copper, inf. adj."].loc["1990-12-01"]
+    quoted = (pesos.loc["1990-12"].mean() / pesos.loc["1987-12"].mean()) / (silver_free(gold["CPR"], "1990-12") / silver_free(gold["CPR"], "1987-12"))
+    check("in pesos adjusted for inflation, gold stands to copper as it does unadjusted, within 1 %", abs(both_ways / quoted - 1) < 0.01, (both_ways, quoted))
+    silver = lambda month: float(gold["XAG"].loc[month].mean())  # noqa: E731
+    wanted = (gold["CPR"].loc["2013-06-01"] / silver("2013-06")) / (gold["CPR"].loc["2013-04-01"] / silver("2013-04")) * 100.0
+    check("a Start and an End in mid-month, one commodity in another: each month's average whole, at 100 on the first whole month", "(2013-04-01 = 100" in label(middle) and abs(float(middle[3]["oz Silver per tonne Copper"].loc["2013-06-01"]) - wanted) < 1e-6, (label(middle), float(middle[3]["oz Silver per tonne Copper"].iloc[-1]), wanted))
     check("no commodity ticked: said, and nothing drawn", "no commodity is ticked" in none[2] and not none[3] and "none of the commodities ticked" in export.title_of(none[0]), export.title_of(none[0]))
     many = ",".join(options.commodity_word(nation) for nation in NATIONS if nation.commodity)
     figure = drawn(f"--na:us --comm:{many} --com:commodities -s:2015")
