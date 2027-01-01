@@ -279,16 +279,16 @@ ECB_RATES_READ = {currency: f"D.{currency}.EUR.SP00.A" for currency in (*ECB_CUR
 IMF_RATES_READ = {currency: f"{nation}.XDC_USD.PA_RT.M" for currency, nation in zip(ECB_CURRENCIES, ("POL", "CZE", "HUN", "ROU"))}
 IMF_RATES_TO = pd.Timestamp("1998-12-31")
 # The months of the older rates that are misprints, found by holding each from 1957 on against the OECD's average of it
-# (2027-01-01; FRED CCUSMA02DEM618N, CCUSMA02CAM618N, CCUSMA02PLM618N; the others are within 0.05 % at the median): units per
+# (2027-01-01; FRED CCUSMA02DEM618N, CCUSMA02CAM618N, CCUSMA02GBM618N, CCUSMA02PLM618N; the others are within 0.05 % at the median): units per
 # U.S. dollar as the source gives them, and the OECD's average, drawn in their place while it does; None, left out. The
 # zloty's at the IMF. In the Bank of England's millennium dataset the mark's of 1965-08, 11.95 a pound between 11.178 and
-# 11.213, and of 1970-12, 8.61 for 8.71, and the mark's and the Canadian dollar's of 1967-11, when sterling was devalued and
-# M14's month is not M15's; and the pound's of 1857-10, 8.92 dollars between 4.88 and 4.84, which no source at hand gives.
+# 11.213, and of 1970-12, 8.61 for 8.71, and all three of 1967-11, when sterling was devalued and M14's month is not M15's,
+# whose own is 0.7 % off; and the pound's of 1857-10, 8.92 dollars between 4.88 and 4.84, which no source at hand gives.
 RATE_MISPRINTS: dict[str, dict[pd.Timestamp, tuple[float, float | None]]] = {
     "PLN": {pd.Timestamp("1998-11-01"): (3.2191, 3.4462)},
     "EUR": {pd.Timestamp("1965-08-01"): (2.18916, 2.05149), pd.Timestamp("1967-11-01"): (2.13218, 2.03929), pd.Timestamp("1970-12-01"): (1.84193, 1.86351)},
     "CAD": {pd.Timestamp("1967-11-01"): (1.12258, 1.07522)},
-    "GBP": {POUND_MISPRINT: (0.11206, None)},
+    "GBP": {POUND_MISPRINT: (0.11206, None), pd.Timestamp("1967-11-01"): (0.37566, 0.37813)},
 }
 _EURO_PRICE_DAYS = 10
 # The days on which a currency's rate is a month's average, dated by the month's first day: the first, and the first day of the
@@ -620,6 +620,10 @@ def rate(source: str, target: str, on: pd.Timestamp) -> Rate | None:
     to_source, to_target = units_per_usd(source, on), units_per_usd(target, on)
     if to_source is None or to_target is None:
         return None
+    # Between the last average of one and its first day, both as they stood by that average: no month's over another's.
+    ended = [last for code, found in ((source, to_source), (target, to_target)) if found.dated <= (last := _averages_to(code_of(code))) < on]
+    if ended and code_of(source) != code_of(target):
+        return rate(source, target, min(ended))
     sources = " and ".join(name for name in (to_source.source, to_target.source) if name)
     if by_the_month(source, on) or by_the_month(target, on):  # the rate as drawn, its month's
         return _latest_value(units_per_unit(target, source, until=on), on, sources)
@@ -807,6 +811,10 @@ def units_per_unit(
         months = monthly[0] if len(monthly) == 1 else monthly[0].intersection(monthly[1])
         return (_by_month(own, per_own, months) / _by_month(other, per_other, months)).dropna().rename(None)
     dates = per_own.index.union(per_other.index)
+    for currency, values in ((own, per_own), (other, per_other)):  # from the last average of one to its first day, no month's of the other
+        last = _averages_to(code_of(currency))
+        if len(later := values.index[values.index > last]):
+            dates = dates[(dates <= last) | (dates >= later[0])]
     joined = pd.DataFrame({"own": per_own.reindex(dates).ffill(), "other": per_other.reindex(dates).ffill()}).dropna()
     daily = (joined["own"] / joined["other"]).rename(None)
     inside = pd.Series(False, index=daily.index)

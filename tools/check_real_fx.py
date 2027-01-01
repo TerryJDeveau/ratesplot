@@ -34,7 +34,7 @@ from ratesplot.baked import chart_ending, read_series  # noqa: E402
 from ratesplot.cli import parse_args  # noqa: E402
 from ratesplot.config import ASSET_CODES, COMPARE_KEY, CURRENCY_SYMBOLS, TRUE_NATIONS, compare_kind  # noqa: E402
 from ratesplot.frontend import idle_control_reasons, greyed_reasons  # noqa: E402
-from ratesplot.fx import MONTHLY_RATES, averages_on, units_per_unit, units_per_usd, units_per_usd_history  # noqa: E402
+from ratesplot.fx import MONTHLY_RATES, averages_on, rate as fx_rate, units_per_unit, units_per_usd, units_per_usd_history  # noqa: E402
 from ratesplot.options import choices_from_config, command_line_tokens  # noqa: E402
 
 RESULTS: list[bool] = []
@@ -152,6 +152,20 @@ def check_averages() -> None:
     held, pegged = mark.loc["1963":"1969-08"] * 1.95583 / 4.0, canadian.loc["1963":"1970-05"] / 1.08108
     check("every month of the mark and the Canadian dollar at a parity within what it was held to, 1965-08 and 1967-11 among them", len(held) == 80 and len(pegged) == 89 and held.between(0.985, 1.015).all() and pegged.between(0.985, 1.015).all(),
           (held.min(), held.max(), pegged.min(), pegged.max()))
+    # Each month mended lies with the months beside it, in the mark's, the pound's and the Canadian dollar's rates to one another too.
+    for pair in (("EUR", "USD"), ("CAD", "USD"), ("EUR", "CAD")):
+        with chart_ending(END), contextlib.redirect_stdout(io.StringIO()):
+            rates = units_per_unit(*pair, until=END)
+        gaps = {month: max(abs(float(rates[DAY(month)]) / float(rates.asof(DAY(month) + pd.DateOffset(months=step, days=9))) - 1) for step in (-1, 1)) for month in ("1965-08-01", "1967-11-01", "1970-12-01")}
+        check(f"{' per '.join(pair)}: the months mended within 1 % of those beside them", max(gaps.values()) < 0.01, gaps)
+    with chart_ending(END), contextlib.redirect_stdout(io.StringIO()):
+        sterling = [float(units_per_unit(code, "GBP", until=END)[DAY("1967-11-01")]) for code in ("CAD", "EUR")]
+    check("1967-11 by the OECD's three: 2.8435 Canadian dollars and 5.3931 euros a pound", [round(each, 4) for each in sterling] == [2.8435, 5.3931], sterling)
+    # Between one's last average and its first day, no month's of the other over it: the rate stands, and is the one asked for.
+    for pair, last, first in ((("EUR", "GBP"), "1970-12-01", "1971-01-04"), (("ZAR", "GBP"), "1970-12-01", "1971-01-04"), (("ISK", "GBP"), "1970-12-01", "1971-01-04"), (("ZAR", "ISK"), "1979-12-01", "1980-01-02"), (("EUR", "ISK"), "1998-12-01", "1999-01-04")):
+        with chart_ending(END), contextlib.redirect_stdout(io.StringIO()):
+            line, asked = units_per_unit(*pair, until=END), fx_rate(pair[1], pair[0], DAY(first) - pd.Timedelta(days=1))
+        check(f"{' per '.join(pair)}: no rate between {last} and {first}, and {asked.value:.5g} asked for the day before is its last", list(line.loc[last:first].index) == [DAY(last), DAY(first)] and abs(asked.value / line[DAY(last)] - 1) < 1e-12, line.loc[last:first].to_dict())
     check("the mark's 1970-12 as the OECD has it; the pound's 1857-10 left out, its neighbours there", mark[DAY("1970-12-01")] == 1.86351 and DAY("1857-10-01") not in pound.index and {DAY("1857-09-01"), DAY("1857-11-01")} <= set(pound.index))
     for code in (each for each in CURRENCY_SYMBOLS if each not in ASSET_CODES and each != "USD"):
         with chart_ending(END), contextlib.redirect_stdout(io.StringIO()):
