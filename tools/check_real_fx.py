@@ -32,9 +32,9 @@ sys.path.insert(0, str(ROOT))
 from ratesplot import compare, export, http, prices, real_fx, redraw, wait  # noqa: E402
 from ratesplot.baked import chart_ending, read_series  # noqa: E402
 from ratesplot.cli import parse_args  # noqa: E402
-from ratesplot.config import COMPARE_KEY, TRUE_NATIONS, compare_kind  # noqa: E402
+from ratesplot.config import ASSET_CODES, COMPARE_KEY, CURRENCY_SYMBOLS, TRUE_NATIONS, compare_kind  # noqa: E402
 from ratesplot.frontend import idle_control_reasons, greyed_reasons  # noqa: E402
-from ratesplot.fx import units_per_unit  # noqa: E402
+from ratesplot.fx import MONTHLY_RATES, averages_on, units_per_unit, units_per_usd_history  # noqa: E402
 from ratesplot.options import choices_from_config, command_line_tokens  # noqa: E402
 
 RESULTS: list[bool] = []
@@ -58,8 +58,27 @@ def months(first: str, values: list[float]) -> pd.Series:
     return pd.Series(values, index=pd.date_range(first, periods=len(values), freq="MS"), dtype=float)
 
 
-def by_hand(rate: float, day: pd.Timestamp, last: pd.Timestamp, own: pd.Series | None, reference: pd.Series | None) -> float:
-    """A rate adjusted the long way: each index found between its two months' middles, on the day and on the line's last."""
+def averaged(code: str) -> pd.DatetimeIndex:
+    """The months of a currency's rate, or of a commodity's price, that hold one figure alone, on their 1st: months' averages, told from the figures themselves."""
+    with chart_ending(END), contextlib.redirect_stdout(io.StringIO()):
+        days = units_per_usd_history(code, END).loc[:END].index
+    by_month = pd.Series(days, index=days.to_period("M")).groupby(level=0)
+    return pd.DatetimeIndex([first for first, count in zip(by_month.first(), by_month.size()) if count == 1 and first.day == 1])
+
+
+def goes_by(day: pd.Timestamp, code: str, other: str) -> pd.Timestamp:
+    """The day whose consumer prices a currency's rate against another goes by: the middle of the month for a month's average, its own, the other's where that is the U.S. dollar's only one, or a commodity's."""
+    codes = {code if code != "USD" else other} | ({other} & set(ASSET_CODES))
+    if any(day.replace(day=1) in AVERAGED.setdefault(each, averaged(each)) for each in codes if each != "USD"):
+        return day.replace(day=1) + pd.Timedelta(days=day.days_in_month // 2)
+    return day
+
+
+AVERAGED: dict[str, pd.DatetimeIndex] = {}
+
+
+def by_hand(rate: float, day: pd.Timestamp, last: pd.Timestamp, own: pd.Series | None, reference: pd.Series | None, codes: tuple[str, str] | None = None) -> float:
+    """A rate adjusted the long way: each index found between its two months' middles, on the day and on the line's last; ``codes``, the two currencies', where a day may be a month's average (``goes_by``)."""
 
     def at(index: pd.Series, when: pd.Timestamp) -> float:
         middles = [month + pd.Timedelta(days=month.days_in_month // 2) for month in index.index]
@@ -73,7 +92,8 @@ def by_hand(rate: float, day: pd.Timestamp, last: pd.Timestamp, own: pd.Series |
 
     for index, up in ((reference, True), (own, False)):
         if index is not None:
-            moved = at(index, day) / at(index, last)
+            on, end = (day, last) if codes is None else (goes_by(each, *(codes[::-1] if up else codes)) for each in (day, last))
+            moved = at(index, on) / at(index, end)
             rate = rate * moved if up else rate / moved
     return rate
 
@@ -111,6 +131,24 @@ def check_sum() -> None:
         np.isclose(value, by_hand(float(yearly.asof(day)), day, days[-1], own, reference), rtol=1e-12) for day, value in real.items()), len(real))
     monthly = pd.Series(1.0, index=pd.date_range("2020-01-01", "2021-12-01", freq="MS"))
     check("a monthly average: no value more than its own", len(real_fx.real_rate(monthly, own, reference)) == 24)
+    moving = pd.Series(2.0 * own / reference)
+    both = lambda dates: (np.ones(len(dates), dtype=bool),) * 2  # noqa: E731
+    check("months' averages that move with the two price levels alone: flat, by each month's own prices (56.9)", np.allclose(real_fx.real_rate(moving, own, reference, both), moving.iloc[-1], rtol=1e-12)
+          and not np.allclose(real_fx.real_rate(moving, own, reference), moving.iloc[-1], rtol=1e-4))
+
+
+def check_averages() -> None:
+    print("-- which rates are months' averages (56.9), against the baked figures")
+    for code in (each for each in CURRENCY_SYMBOLS if each not in ASSET_CODES and each != "USD"):
+        with chart_ending(END), contextlib.redirect_stdout(io.StringIO()):
+            days = units_per_usd_history(code, END).loc[:END].index
+        found = days[averages_on(code, "USD", days)[0]]
+        wanted = averaged(code)
+        check(f"{code}: the months it has one figure of, on the 1st, and no day besides", list(found) == list(wanted) and bool(len(found)) == (code in MONTHLY_RATES), (len(found), len(wanted)))
+    days = pd.DatetimeIndex(["1970-06-01", "1985-03-01", "2013-04-01"])
+    check("the U.S. dollar's with the other's; both with a commodity's by the month; the krona's beside a day's euro alone",
+          [tuple(map(bool, each)) for each in averages_on("USD", "GBP", days)] == [(True, False, False)] * 2 and all(each.all() for each in averages_on("CAD", "CPR", days))
+          and [tuple(map(bool, each)) for each in averages_on("ISK", "EUR", days[2:])] == [(True,), (False,)], [list(map(list, averages_on(*pair, days))) for pair in (("USD", "GBP"), ("CAD", "CPR"), ("ISK", "EUR"))])
 
 
 def check_adjusting() -> None:
@@ -200,13 +238,14 @@ def check_charts() -> None:
     print("-- the charts, from the baked files alone")
     with chart_ending(END), contextlib.redirect_stdout(io.StringIO()):
         index = {code: prices.currency_prices(code).loc[:END] for code in ("USD", "CAD", "GBP", "EUR", "CNY", "MXN")}
-        quoted = {pair: units_per_unit(*pair, until=END).loc[:END] for pair in (("CAD", "USD"), ("EUR", "USD"), ("CNY", "USD"), ("USD", "XAU"), ("GBP", "MXN"))}
+        quoted = {pair: units_per_unit(*pair, until=END).loc[:END] for pair in (("CAD", "USD"), ("EUR", "USD"), ("CNY", "USD"), ("USD", "XAU"), ("GBP", "MXN"), ("PLN", "USD"), ("PLN", "ISK"))}
+        index |= {code: prices.currency_prices(code).loc[:END] for code in ("PLN", "ISK")}
 
     def as_worked_out(line, own: str, reference: str) -> tuple[bool, object]:
         """Whether each point of ``line`` (every 97th, and the last) is the rate quoted, adjusted by hand."""
         found, rate = points(line), quoted[own, reference]
         some = [*found.index[::97], found.index[-1]]
-        gaps = [abs(found[day] / by_hand(float(rate.asof(day)), day, rate.index[-1], index.get(own), index.get(reference)) - 1) for day in some]
+        gaps = [abs(found[day] / by_hand(float(rate.asof(day)), day, rate.index[-1], index.get(own), index.get(reference), (own, reference)) - 1) for day in some]
         return max(gaps) < 1e-9, (len(some), max(gaps))
 
     figure, _config, said, lines = drawn("us", "--na:ca,us,de,cn", "--fx:real", "-s:1960", "-l")
@@ -229,6 +268,13 @@ def check_charts() -> None:
 
     figure, config, _said, lines = drawn("us", "--na:us,mx", "--fx:real", "-s:2015")
     data = export.chart_data(figure, config, "us")
+    for key, code, reference in (("us", "PLN", "USD"), ("is", "PLN", "ISK")):
+        _figure, _config, _said, lines = drawn(key, "--na:us,pl,is", "--fx:real", "-s:1989")
+        line = lines[f"{code} per {reference} at 2022-12 prices"]
+        rate, day, last = quoted[code, reference], DAY("1990-01-01"), quoted[code, reference].index[-1]
+        alone = by_hand(float(rate.asof(day)), day, last, index[code], index[reference])  # by the prices of the 1st
+        check(f"{code} per {reference}: its months of the 1990s by each month's own prices, 1990-01 a fifth from those of its 1st (56.9)", as_worked_out(line, code, reference)[0]
+              and 0.75 < float(points(line)[day]) / alone < 0.82, (as_worked_out(line, code, reference), float(points(line)[day]) / alone))
     check("Export chart: the column's name and unit", "MXN per USD at 2022-12 prices" in str(data.names) and "MXN per USD at 2022-12 prices" in str(data.units), (data.names, data.units))
     told = export._said_worked_out(export._pieces(figure), config, "us")
     check("… says the rates are worked out, and from what", "worked out from the rates quoted and each currency's consumer prices" in told, told)
@@ -264,7 +310,7 @@ def check_charts() -> None:
     whole = {code: points(lines[f"{code} per USD, inf. adj."]) for code in ("CAD", "EUR", "CNY")}
     for code, line in whole.items():
         rate, at = quoted[code, "USD"], line.index[0]
-        end, start = by_hand(float(rate.iloc[-1]), rate.index[-1], rate.index[-1], index[code], index["USD"]), by_hand(float(rate.asof(at)), at, rate.index[-1], index[code], index["USD"])
+        end, start = by_hand(float(rate.iloc[-1]), rate.index[-1], rate.index[-1], index[code], index["USD"]), by_hand(float(rate.asof(at)), at, rate.index[-1], index[code], index["USD"], (code, "USD"))
         check(f"{code}: its last against its first, by hand", abs(line.iloc[-1] - end / start * 100) < 1e-6, (round(line.iloc[-1], 4), round(end / start * 100, 4)))
     check("the title and the axis", "CAD, EUR & CNY Inflation Adjusted Exchange Rates against USD" in heading(figure)
           and "Inflation Adjusted Exchange Rates (First Date = 100, Log Scale)" in [ax.get_ylabel() for ax in figure.axes], (heading(figure), [ax.get_ylabel() for ax in figure.axes]))
@@ -298,7 +344,7 @@ def check_choices() -> None:
 
 def main() -> int:
     http.requests.Session.request = refuse  # nothing here may ask a source
-    for part in (check_sum, check_adjusting, check_euro_prices, check_charts, check_choices):
+    for part in (check_sum, check_averages, check_adjusting, check_euro_prices, check_charts, check_choices):
         part()
     check("no source was asked anything", not ASKED, ASKED[:5])
     failed = RESULTS.count(False)

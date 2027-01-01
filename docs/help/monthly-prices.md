@@ -6,7 +6,7 @@ The price of nineteen commodities more, by the month: copper, aluminium, nickel,
 
 One line for each currency of the nations ticked, "CAD per tonne Copper"; with none, the price in U.S. dollars. With Also treat as currency ticked (it is unticked at first), one line more for each other commodity ticked, "bbl Brent per tonne Copper": how many barrels of oil a tonne of copper buys. The master currency, the axis limits, the Compare tab and Inflation adjusted act on these charts as on gold's and silver's: [Gold and silver](?help=gold-and-silver).
 
-Each price is the average of a month, dated by the month's first day and drawn as a step to the next. In another currency, or in another commodity, it is set against the average of that one over the same month: 5,058 dollars a tonne of copper in 2020-04, at that month's average of 1.4048 Canadian dollars to the U.S. dollar, is 7,105 Canadian dollars. A line ends at the last month published, which comes out early in the month after it.
+Each price is the average of a month, dated by the month's first day and drawn as a step to the next. In another currency, or in another commodity, it is set against the average of that one over the same month: 5,058 dollars a tonne of copper in 2020-04, at that month's average of 1.4048 Canadian dollars to the U.S. dollar, is 7,105 Canadian dollars. Where the End date falls within a month, that month's average is still the whole month's. A line ends at the last month published, which comes out early in the month after it.
 
 ## Where the prices come from
 

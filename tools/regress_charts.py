@@ -1841,6 +1841,13 @@ CASES: dict[str, list[str]] = {
     "cmp_total_four": ["--na:us,eu,pl,cz,hu,ro", "--com:gdp", "--base-total", "-l", "-s:1996"],
     "cmp_fx_base_four": ["--na:us,de,cz,hu,ro", "--com:fx", "--base:pl", "-l", "-s:1995"],
     "cmp_rfx_four": ["--na:us,de,pl,cz,hu,ro", "--com:rfx", "-l", "-s:1995"],
+    # 56.9 (14.13): a month's average whole at an End in mid-month; gold by law and silver by the year in a window with no change of the first; months' averages over their
+    # own months' prices, in pesos and for the zloty and the krona; the mark's parity and the Canadian dollar's years, held at both ends.
+    "metals_mid_month": ["--na:ca,us", "--comm:gold,copper", "--treat", "-l", "-s:2010", "--e:2013-04-15"],
+    "metals_by_law": ["--na:us", "--comm:gold,silver", "--treat", "-l", "-s:1936", "--e:1958-06-15"],
+    "copper_real_mx": ["--na:us,mx", "--comm:copper", "--fx:real", "-l", "-s:1987-12", "--e:1995-12-31"],
+    "cmp_rfx_1989": ["--na:us,pl,is", "--com:rfx", "-l", "-s:1989", "--e:2000-12-31"],
+    "cmp_fx_parities": ["--na:ca,us,de", "--com:fx", "-l", "-s:1950-02", "--e:1960-06-30"],
 }
 
 
