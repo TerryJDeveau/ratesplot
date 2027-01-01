@@ -12,7 +12,7 @@ last day; the bake for the first at each month's first run (``bake``).
   half-year would stand at 100, so it follows from the spot curve
   (``par_yields``). Measured 2027-01-01 against the Bank's own, over every day
   both have: 0.00 points apart at the median at 5 and 10 years, 0.02 (rms);
-  to 2004 within 0.0015 on 97 days in 100. Since then the Bank's par yields
+  to 2004 within 0.0015 on 997 days in 1,000. Since then the Bank's par yields
   have left its own curve, the 20-year's 0.17 points under it in 2023 and 2024,
   though the spot yields its database publishes equal the curve's files every
   day. The spot yields themselves are 0.03 to 0.13 points from the par ones at

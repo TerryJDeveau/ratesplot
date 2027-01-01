@@ -872,12 +872,12 @@ def uk_curve_term(column: str) -> Source:
 
 
 def uk_bills() -> Source:
-    """The UK's 3-month before 2009: what 100 less the discount of 91 days earns on its cost in a year, by the month's first day."""
+    """The UK's 3-month before 2009: what 100 less the discount of 91 days earns on its cost in a year, by the month's last day."""
 
     def read() -> pd.Series:
         discount = _clean(uk_data.iadb_download(uk_data.UK_BILLS_SERIES)).loc[:"2008-12-31"]
         costs = 100 - discount * 91 / 365
-        return ((100 / costs - 1) * 100 * 365 / 91).round(4).set_axis(discount.index.to_period("M").start_time)
+        return ((100 / costs - 1) * 100 * 365 / 91).round(4).set_axis(discount.index + pd.offsets.MonthEnd(0))
 
     return Source(f"Bank of England {uk_data.UK_BILLS_SERIES}, as a yield", read, carry_days=MONTHLY_CARRY_DAYS)
 
@@ -901,7 +901,7 @@ def uk_par_published(column: str) -> Source:
 
 
 def uk_spread_by_months(first: str, second: str) -> pd.Series:
-    """Two of the UK's yields, one less the other, in the months either is monthly (50.4): each month's average less its average, or its end less its end where the 3-month's bills are one of them; from the sources whole."""
+    """Two of the UK's yields, one less the other, in the months either is monthly (50.4): each month's average less its average, or its end less its end, on its last day, where the 3-month's bills are one of them, the other's average where the month has no more; from the sources whole."""
     histories = {column: _clean(embedded_frame(rows, "value")["value"]) for column, rows in uk_data._YIELD_HISTORY.items()} | {"3-Month": uk_bills().read()}
     monthly, days = {}, {}
     for column in (first, second):
@@ -917,7 +917,7 @@ def uk_spread_by_months(first: str, second: str) -> pd.Series:
             alone = month in monthly[first] and month in monthly[second]
             sides.append(None if not inside else inside[-1] if by_ends and not alone and month in monthly.get("3-Month", {}) else sum(inside) / len(inside))
         if None not in sides:
-            found[month.start_time] = sides[0] - sides[1]
+            found[month.end_time.normalize() if by_ends else month.start_time] = sides[0] - sides[1]
     return pd.Series(found, index=pd.DatetimeIndex(list(found)), dtype=float)
 
 

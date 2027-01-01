@@ -1707,7 +1707,7 @@ def yield_spreads(country: str, yields: pd.DataFrame, config: PlotConfig) -> lis
 
 
 def _difference(frame: pd.DataFrame, first: str, second: str, beside: Mapping[str, Mapping[str, Mapping[pd.Timestamp, float]]]) -> pd.Series:
-    """The yields ``first`` less ``second``, by date; in the months one of them is monthly and the other daily, a figure a month, of the same month (``uk_data.BESIDE_MONTHS_ATTR``; 50.4): an average less an average, a month's end less a month's end."""
+    """The yields ``first`` less ``second``, by date; in the months one of them is monthly and the other daily, a figure a month, of the same month (``uk_data.BESIDE_MONTHS_ATTR``; 50.4): an average less an average, a month's end less a month's end, on that day; less an average, where the month has no more."""
     values = frame[first] - frame[second]
     for monthly, daily, sign in ((first, second, 1.0), (second, first, -1.0)):
         figures = pd.Series(beside.get(monthly, {}).get(daily, {}), dtype=float)

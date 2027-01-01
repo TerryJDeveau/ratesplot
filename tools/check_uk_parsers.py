@@ -27,7 +27,9 @@ parser and compares a value read off the response by eye.
 * the bake's reading of the millennium workbook's period cells;
 * the Bank's yield-curve files (50.4), on made-up curves: the par yields and
   the swaps' rates worked out, the bills' yield, the Bank's misprints mended
-  and the months a spread is taken by.
+  and the months a spread is taken by;
+* what is said of those yields (50.4): the legend's words by the window, and
+  a saved file's sentences, on the UK's chart and on a comparison.
 
 The live check of the same sources is ``tools/check_sources.py``.
 
@@ -57,20 +59,23 @@ import requests
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from ratesplot import bake, baked, latest, uk_curves, uk_data  # noqa: E402
+from ratesplot import bake, baked, cli, export, latest, uk_curves, uk_data  # noqa: E402
 from ratesplot.config import (  # noqa: E402
     CNBC_QUOTE_URL,
     DEBT_AGGREGATES,
     GDP_COLUMN,
     ONS_TIMESERIES_URL,
     RECENT_PART_REVISED,
+    UK,
     UK_DEBT_COLUMN,
     UK_INTEREST_COLUMN,
     UK_NATIONAL_DEBT_COLUMN,
     UK_NET_DEBT_COLUMN,
     PlotConfig,
     component_column,
+    yield_label,
 )
+from ratesplot.rates import _difference, spread_label  # noqa: E402
 
 FIXTURES = ROOT / "tools" / "uk_fixtures"
 RESULTS: list[bool] = []
@@ -233,15 +238,69 @@ def check_curves() -> None:
     corrected = uk_data._mended("10-Year", published.replace(4.9666, 4.6251))
     check("the Bank's misprint of 2003-09-12 drawn as its curve's, 4.6254; once it is corrected there, as published", list(mended) == [4.738, 4.6254, 4.653] and corrected.iloc[1] == 4.6251 and published.iloc[1] == 4.9666, list(mended))
     bills = uk_data.bill_yields()
-    check("the bills' yield from their discount: 16.2838 in 1980-03 is 16.9729, by the month's first day, to 2008-12", bills["1980-03-01"] == 16.9729 and len(bills) == 408 and bills.index[-1] == pd.Timestamp("2008-12-01"), (bills["1980-03-01"], len(bills)))
+    check("the bills' yield from their discount: 16.2838 in 1980-03 is 16.9729, by the month's last day, to 2008-12", bills.get(pd.Timestamp("1980-03-31")) == 16.9729 and len(bills) == 408
+          and bills.index[-1] == pd.Timestamp("2008-12-31") and bills.index.is_month_end.all(), (bills["1980-03"].to_dict(), len(bills)))
     days = pd.bdate_range("2000-01-03", "2000-04-28")
-    columns = {"20-Year": pd.Series([5.0, 6.0], index=pd.DatetimeIndex(["2000-01-01", "2000-02-01"])), "3-Month": pd.Series([1.0, 2.0, 3.0], index=pd.DatetimeIndex(["2000-01-01", "2000-02-01", "2000-03-01"])),
+    columns = {"20-Year": pd.Series([5.0, 6.0], index=pd.DatetimeIndex(["2000-01-01", "2000-02-01"])), "3-Month": pd.Series([1.0, 2.0, 3.0], index=pd.DatetimeIndex(["2000-01-31", "2000-02-29", "2000-03-31"])),
                "2-Year": pd.Series(range(len(days)), index=days, dtype=float)}
-    beside = uk_data._beside_months(columns, {"20-Year": pd.Timestamp("2000-02-01"), "3-Month": pd.Timestamp("2000-03-01")})
+    beside = uk_data._beside_months(columns, {"20-Year": pd.Timestamp("2000-02-01"), "3-Month": pd.Timestamp("2000-03-31")})
     two = columns["2-Year"]
-    check("a spread's other side by the month: its average beside an average, its last figure beside a month's end, none of two monthly terms",
+    check("a spread's other side by the month: its average beside an average; beside a month's end its last figure, on that day, and a term's average of the month where that is all there is",
           beside == {"20-Year": {"2-Year": {pd.Timestamp("2000-01-01"): two.loc["2000-01"].mean(), pd.Timestamp("2000-02-01"): two.loc["2000-02"].mean()}},
-                     "3-Month": {"2-Year": {pd.Timestamp(f"2000-0{month}-01"): two.loc[f"2000-0{month}"].iloc[-1] for month in (1, 2, 3)}}}, beside)
+                     "3-Month": {"20-Year": {pd.Timestamp("2000-01-31"): 5.0, pd.Timestamp("2000-02-29"): 6.0}, "2-Year": {pd.Timestamp(day): two.loc[:day].iloc[-1] for day in ("2000-01-31", "2000-02-29", "2000-03-31")}}}, beside)
+    frame = pd.concat(columns.values(), axis=1, keys=columns).sort_index()
+    both, mixed = (_difference(frame, *pair, beside).dropna() for pair in (("20-Year", "3-Month"), ("2-Year", "3-Month")))
+    check("... and the spreads drawn of them, each on the month's last day", both.to_dict() == {pd.Timestamp("2000-01-31"): 4.0, pd.Timestamp("2000-02-29"): 4.0}
+          and [str(day.date()) for day in mixed.index] == ["2000-01-31", "2000-02-29", "2000-03-31"], (both.to_dict(), mixed.to_dict()))
+
+
+def check_words() -> None:
+    """What is said of the UK's yields worked out (50.4): the legend's names by the window (``config.yield_label``), a saved file's sentences (``export._said_worked_out``)."""
+    for column, key, start, end, wanted in (
+        ("2-Year", "uk", "1990-01-01", "2026-12-31", "2-Year Yield (worked out)"), ("30-Year", "uk", "2020-01-01", "2026-12-31", "30-Year Yield (worked out)"),
+        ("1-Month", "uk", "1990-01-01", "2026-12-31", "1-Month Yield (OIS)"), ("10-Year", "uk", "1990-01-01", "2026-12-31", "10-Year Yield"),
+        ("3-Month", "uk", "1990-01-01", "2026-12-31", "3-Month Yield (Treasury Bills, OIS from 2009)"), ("3-Month", "uk", None, None, "3-Month Yield (Treasury Bills, OIS from 2009)"),
+        ("3-Month", "uk", "1990-01-01", "2008-12-31", "3-Month Yield (Treasury Bills)"), ("3-Month", "uk", "1990-01-01", "2009-01-01", "3-Month Yield (Treasury Bills, OIS from 2009)"),
+        ("3-Month", "uk", "2008-12-31", "2026-12-31", "3-Month Yield (Treasury Bills, OIS from 2009)"), ("3-Month", "uk", "2009-01-01", "2026-12-31", "3-Month Yield (OIS)"),
+        ("7-Year Yield Less Later Inflation", "uk", "1990-01-01", "2026-12-31", "7-Year Yield Less Later Inflation"), ("2-Year", "us", "1990-01-01", "2026-12-31", "2-Year Yield"),
+    ):
+        found = yield_label(column, key, *(None if day is None else pd.Timestamp(day) for day in (start, end)))
+        check(f"the legend: {key}'s {column} from {start} to {end}: {wanted}", found == wanted, "" if found == wanted else found)
+
+    def par(years: str) -> str:
+        return f"the UK's {years} worked out, as par yields, from the Bank of England's spot curve"
+
+    bills = "the UK's 3-month yield before 2009 worked out from its Treasury bills' rate of discount"
+
+    def swaps(months: str) -> str:
+        return f"the UK's {months} from 2009 worked out from the Bank of England's curve of overnight index swaps, no government's yield"
+
+    three = swaps("3-month yield")
+    one = lambda column, start="1990-01-01": yield_label(column, "uk", pd.Timestamp(start), pd.Timestamp("2026-12-31"))  # noqa: E731
+    charts = [
+        ("its 10-year alone", "uk", "", "1990", [one("10-Year")], ""), ("its 2-year", "uk", "", "1990", [one("10-Year"), one("2-Year")], par("2-year yield")),
+        ("its 1-, 2- and 30-year", "uk", "", "1990", [one(name) for name in ("30-Year", "10-Year", "2-Year", "1-Year")], par("1-, 2- and 30-year yields")),
+        ("its 7-year less later inflation", "uk", "", "1990", [one("7-Year Yield Less Later Inflation")], par("7-year yield")),
+        ("its 10-year less the target", "uk", "", "1990", [one("10-Year Yield Less Target")], ""),
+        ("its spread 10y-2y", "uk", "", "1990", [spread_label(("10y", "2y"))], par("2-year yield")), ("its spread 20y-10y", "uk", "", "1990", [spread_label(("20y", "10y"))], ""),
+        ("its 3-month from 1990", "uk", "", "1990", [one("3-Month")], f"{bills}; {three}"), ("its 3-month from 2009", "uk", "", "2009", [one("3-Month", "2009-01-01")], three),
+        ("its 3-month from 1990 to 2000", "uk", "--e:2000-12-31", "1990", [one("3-Month")], bills), ("its 1- and 3-month from 2009", "uk", "", "2009", [one("3-Month", "2009-01-01"), one("1-Month")], swaps("1- and 3-month yields")),
+        ("its change over twelve months of 10y-2y", "uk", "--ttm", "1990", [f"{spread_label(('10y', '2y'))}, TTM change"], par("2-year yield")),
+        ("... and of its 2-year", "uk", "--ttm", "1990", [f"{one('2-Year')}, TTM change"], par("2-year yield")),
+        ("its spread 30y-3m from 1990", "uk", "", "1990", [spread_label(("30y", "3m"))], f"{par('30-year yield')}; {bills}; {three}"), ("its 1-month", "uk", "", "1990", [one("1-Month")], swaps("1-month yield")),
+        ("the U.S. 2-year", "us", "", "1990", [yield_label("2-Year", "us")], ""),
+    ]
+    both, without = ["United Kingdom", "United States"], ["Canada", "United States"]
+    for measure, start, wanted in (("2y", "1990", par("2-year yield")), ("10y", "1990", ""), ("10y-2y", "1990", par("2-year yield")), ("i30", "1990", par("30-year yield")),
+                                   ("3m", "1990", f"{bills}; {three}"), ("3m", "2009", three), ("10y-3m", "1990", f"{bills}; {three}")):
+        charts += [(f"the comparison of {measure} from {start}, the UK in it", export.COMPARE_KEY, measure, start, both, wanted), (f"the comparison of {measure} from {start}, the UK not in it", export.COMPARE_KEY, measure, start, without, "")]
+    for what, key, measure, start, names, wanted in charts:
+        config = cli.parse_args(["--no-gui", "--na:gb,ca,us", f"-s:{start}", "--e:2026-12-31", *([measure if measure.startswith("--") else f"--compare:{measure}"] if measure else [])])
+        found = export._said_worked_out([(name, export.YIELD_AXIS) for name in names], config, key)
+        check(f"a saved file of {what}: {wanted or 'nothing said'}", found == wanted, "" if found == wanted else found)
+    for terms, wanted in (("3m", "UK Short-Term Yields"), ("1m,3m", "UK Short-Term Yields"), ("3m,10y", "UK Gilt Yields (fitted par)"), ("2y", "UK Gilt Yields (fitted par)"), ("3m,r10", "UK Gilt Yields"), ("r10", "UK Gilt Real Yields")):
+        found = UK.title_for(yields_drawn=True, macro_keys_drawn=(), config=cli.parse_args(["--no-gui", "--na:gb", f"--yields:{terms}"]))
+        check(f"the title over the UK's {terms}: {wanted}", found == wanted, "" if found == wanted else found)
 
 
 def check_fetchers() -> None:
@@ -356,7 +415,7 @@ def check_bake_periods() -> None:
 
 
 def main() -> int:
-    for group in (check_iadb, check_ons, check_curves, check_fetchers, check_ons_bake, check_cnbc, check_bake_periods):
+    for group in (check_iadb, check_ons, check_curves, check_words, check_fetchers, check_ons_bake, check_cnbc, check_bake_periods):
         group()
     passed = sum(RESULTS)
     print(f"[uk parsers] {passed} of {len(RESULTS)} checks passed")

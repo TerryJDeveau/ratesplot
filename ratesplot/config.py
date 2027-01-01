@@ -1154,6 +1154,10 @@ YIELD_WORDS = {
 }
 
 
+# A nation's terms that are no yield of its bonds: with these alone drawn, the title doesn't name its bonds (``metadata``'s ``yield_title``).
+SHORT_TERMS_ALONE = {"uk": (("1m", "3m"), "UK Short-Term Yields")}
+
+
 def yield_label(column: str, key: str, start: pd.Timestamp | None = None, end: pd.Timestamp | None = None) -> str:
     """The legend's name of a yield column on nation ``key``'s chart: "10-Year Yield", "10-Year Real Yield"; a made-up real rate's its column, "10-Year Yield Less Target", or "10-Year Yield Less Euro Area Target" where the target is that of an area the nation is not (``Nation.rates_area``).
 
@@ -3642,10 +3646,16 @@ class CountryMetadata:
         draws Germany's 10-year alone, and its title keeps "(Svensson fitted)"
         (batch 54.19: with no nation keeping a yield list of its own, a list for
         every chart naming a real term reached nations that lack it).
+
+        The UK's 1- and 3-month, bills' and swaps' (50.4), are no gilt's: with
+        only those drawn, "UK Short-Term Yields" (``SHORT_TERMS_ALONE``).
         """
         yield_phrase = self.yield_title
         nation = nation_by_key(self.key)
         terms = tuple(nation.view("yield_terms", config.yield_terms)) if nation is not None else tuple(config.yield_terms)
+        short_terms, short_title = SHORT_TERMS_ALONE.get(self.key, ((), ""))
+        if terms and all(term in short_terms for term in terms):
+            yield_phrase = short_title
         real_drawn = [term for term in terms if term in REAL_YIELD_TERMS]
         if real_drawn:
             yield_phrase = yield_phrase.split(" (")[0]

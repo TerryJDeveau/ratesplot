@@ -126,7 +126,7 @@ _YIELD_HISTORY = {"10-Year": EMBEDDED_UK_10Y_HISTORY, "20-Year": EMBEDDED_UK_20Y
 # bills, from 1975-01; it stopped with 2017-06. A discount is a part of the sum repaid, so the yield, on what the bill
 # costs, is higher (``bill_yields``): 16.97 for the 16.28 of 1980-03.
 UK_BILLS_SERIES = "IUMAJNB"
-UK_BILLS_EARLIEST = pd.Timestamp("1975-01-01")
+UK_BILLS_EARLIEST = pd.Timestamp("1975-01-31")
 _BILL_DAYS = 91
 _YEAR_DAYS = 365
 # Two days on which the Bank's par yields are misprints at all three terms: 0.15 to 0.43 points from the par yields of its
@@ -141,8 +141,9 @@ _PAR_MISPRINTS = {
 # of each column's monthly history ({column: date}), which is drawn as steps.
 YIELD_HISTORY_ATTR = "monthly_history_through"
 # Where it records what a spread sets against a term's monthly figure while the other term is daily (50.4): the other's
-# average of that month, or its last figure in it where the monthly ones are month ends' (the bills'). {monthly column:
-# {daily column: {month: figure}}}, plain figures: pandas compares attrs by value.
+# average of that month, or its last figure in it where the monthly ones are month ends' (the bills'); beside these, the
+# other's average of the month too, where it has no more. {monthly column: {other column: {the monthly figure's date:
+# figure}}}, plain figures: pandas compares attrs by value.
 BESIDE_MONTHS_ATTR = "beside_months"
 MONTH_ENDS = ("3-Month",)
 _NO_VALUES = pd.Series(dtype=float, index=pd.DatetimeIndex([], name=DATE_COLUMN))
@@ -336,13 +337,12 @@ def iadb_series(code: str, *, revised: bool = False) -> pd.Series:
 
 
 def bill_yields() -> pd.Series:
-    """The yields of the UK's 3-month Treasury bills at each month's end, worked out from the Bank's rate of discount (``UK_BILLS_SERIES``), dated by the month's first day, to the last month before the swaps' curve; from the bake alone, a series that has stopped."""
+    """The yields of the UK's 3-month Treasury bills at each month's end, worked out from the Bank's rate of discount (``UK_BILLS_SERIES``), dated by the month's last day, as Hungary's month ends are, to the last month before the swaps' curve; from the bake alone, a series that has stopped."""
     discount = read_series(BOE_BAKED_SOURCE, UK_BILLS_SERIES)
     if discount is None:
         raise ValueError(f"{UK_BILLS_SERIES} is not in the program's history")
     discount = discount.dropna().loc[lambda values: values.index < UK_SWAPS_FROM]
-    yields = (discount / (1.0 - discount / 100.0 * _BILL_DAYS / _YEAR_DAYS)).round(4)
-    return yields.set_axis(pd.DatetimeIndex(yields.index.to_period("M").start_time, name=DATE_COLUMN).as_unit(discount.index.unit))
+    return (discount / (1.0 - discount / 100.0 * _BILL_DAYS / _YEAR_DAYS)).round(4).rename_axis(DATE_COLUMN)
 
 
 def _mended(column: str, daily: pd.Series) -> pd.Series:
@@ -555,19 +555,29 @@ def fetch_uk_yields(config: PlotConfig) -> pd.DataFrame:
 
 
 def _beside_months(columns: dict[str, pd.Series], through: dict[str, pd.Timestamp]) -> dict[str, dict[str, dict[pd.Timestamp, float]]]:
-    """What ``BESIDE_MONTHS_ATTR`` holds: for each term with a monthly history, each other term's figure of those months from its own daily ones, from whole series, before the window cuts them."""
+    """What ``BESIDE_MONTHS_ATTR`` holds: for each term with a monthly history, each other term's figure of those months from its own daily ones, from whole series, before the window cuts them.
+
+    Beside a month's end (``MONTH_ENDS``), a term that is itself an average
+    of the month gives that average: the two are dated by different days of
+    the month, so the frame alone has no day that holds both.
+    """
     found: dict[str, dict[str, dict[pd.Timestamp, float]]] = {}
     for monthly, last in through.items():
-        months = columns[monthly].loc[:last].index
+        dated = {month.to_period("M"): month for month in columns[monthly].loc[:last].index}
         for other, values in columns.items():
-            days = values.loc[values.index > through.get(other, pd.Timestamp.min)].dropna()
-            if other == monthly or days.empty:
+            if other == monthly:
                 continue
-            by_month = days.groupby(days.index.to_period("M").start_time)
+            values = values.dropna()
+            by_days = values.index > through.get(other, pd.Timestamp.min)
+            by_month = values.loc[by_days].groupby(values.index[by_days].to_period("M"))
             figures = (by_month.last() if monthly in MONTH_ENDS else by_month.mean())
-            figures = figures.loc[figures.index.isin(months)]
-            if not figures.empty:
-                found.setdefault(monthly, {})[other] = {month: float(value) for month, value in figures.items()}
+            if monthly in MONTH_ENDS and not by_days.all():
+                averages = values.loc[~by_days]
+                averages = averages.set_axis(averages.index.to_period("M"))
+                figures = pd.concat([averages.loc[~averages.index.isin(figures.index)], figures])
+            figures = {dated[month]: float(value) for month, value in figures.items() if month in dated}
+            if figures:
+                found.setdefault(monthly, {})[other] = figures
     return found
 
 

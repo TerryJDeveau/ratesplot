@@ -619,7 +619,7 @@ def _holds_uk_term(curves: Iterable[tuple[str, str]], config: PlotConfig, nation
         return any(name.startswith(nation_by_key("uk").name) for name in names) and term in (pair or (MADE_UP_NOMINAL.get(measure, measure),))
     if nation_key != "uk":
         return False
-    return any(name.startswith(f"{YIELD_TERMS[term]} Yield") or term.upper() in name.removesuffix(" Spread").split("–") for name in names)
+    return any(name.startswith(f"{YIELD_TERMS[term]} Yield") or term.upper() in name.partition(" Spread")[0].split("–") for name in names)
 
 
 def _uk_par_years(curves: Iterable[tuple[str, str]], config: PlotConfig, nation_key: str) -> str:
@@ -637,6 +637,9 @@ def _said_worked_out(curves: Iterable[tuple[str, str]], config: PlotConfig, nati
         said.append(f"the UK's {years} worked out, as par yields, from the Bank of England's spot curve")
     if _holds_uk_term(curves, config, nation_key, "3m") and config.start < UK_SWAPS_FROM:
         said.append("the UK's 3-month yield before 2009 worked out from its Treasury bills' rate of discount")
+    swaps = [months for months in ("1", "3") if _holds_uk_term(curves, config, nation_key, f"{months}m")]
+    if swaps and config.end >= UK_SWAPS_FROM:
+        said.append(f"the UK's {'- and '.join(swaps)}-month yield{'s' if len(swaps) > 1 else ''} from 2009 worked out from the Bank of England's curve of overnight index swaps, no government's yield")
     if any(_REAL_RATE.search(name) for name, _axis in curves):
         prices = nation_key == COMPARE_KEY and compare_kind(config.compare_measure) == "commodities"  # 56.3
         said.append("the commodities' prices adjusted for inflation worked out from the prices quoted and the currency's consumer prices" if prices
