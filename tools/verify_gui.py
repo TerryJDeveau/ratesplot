@@ -4057,7 +4057,7 @@ def check_batch545b(check: Check) -> None:
         zeros = [line for line in ax.get_lines() if not export.series_of(line) and [float(y) for y in line.get_ydata()] == [0.0, 0.0]]
         return title, names, len(ax.collections), len(zeros), ax.get_ylabel()
 
-    with window(f"--na:ca,us,gb,de -s:2015 --com {END}") as w:
+    with window(f"--na:ca,us,es,de -s:2015 --com {END}") as w:
         app = w.app
         app.notebook.select(app.tabs["compare"])
         w.pump(5)
@@ -4072,11 +4072,11 @@ def check_batch545b(check: Check) -> None:
         editor.box_changed("10y-2y")
         w.settle()
         title, names, shaded, zeros, label = drawn(app)
-        check("10y-2y ticked: --compare:10y-2y written; Canada, the U.S. and Germany drawn, the UK left off; no shading, a 0 line",
+        check("10y-2y ticked: --compare:10y-2y written; Canada, the U.S. and Germany drawn, Spain left off; no shading, a 0 line",
               "--compare:10y-2y" in w.command_tokens() and title.startswith("Canadian, US & German 10Y–2Y Spreads ")
               and names == ["Canada", "United States", "Germany"] and shaded == 0 and zeros == 1 and label == "Yield Spread (%)",
               (w.command_tokens(), title, names, shaded, zeros, label))
-    with window(f"--na:ca,us,gb,de -s:2015 --com:7y-1m {END}") as w:
+    with window(f"--na:ca,us,es,de -s:2015 --com:7y-1m {END}") as w:
         app = w.app
         app.notebook.select(app.tabs["compare"])
         w.pump(5)

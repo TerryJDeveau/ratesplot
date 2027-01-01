@@ -901,7 +901,7 @@ CASES: dict[str, list[str]] = {
     "cmp_i30_one": ["--gdp", "--debt", "--interest", "--yield", "--yields:1m,3m,1y,3y,10y,30y,r30", "--na:ca,us", "--com:i30", "-l", "-s:1990"],
     "cmp_t5_base": ["--no-label", "--gdp", "--debt", "--interest", "--yield", "--yields:1m,3m,1y,3y,10y,30y,r30", "--pt:yields:2y,3y,10y", "--na:ca,us,fr,pt", "--com:t5", "--base:us", "-s:2005"],
     "cmp_i10_ttm": ["--no-label", "--gdp", "--debt", "--interest", "--yield", "--yields:1m,3m,1y,3y,10y,30y,r30", "--na:ca,de,jp", "--com:i10", "--ttm", "-s:2010"],
-    # Batch 54.5 (b): the spreads compared, a 0 line in place of the shading; the UK and Spain left off 10y-2y; Canada's
+    # Batch 54.5 (b): the spreads compared, a 0 line in place of the shading; Spain left off 10y-2y; Canada's
     # monthly steps before 2001; Spain's 5y-3y broken at its gaps; a base, the TTM change; a typed pair of a real term.
     "cmp_sp_10y2y": ["--gdp", "--debt", "--interest", "--yield", "--yields:1m,3m,1y,3y,10y,30y,r30", "--uk:yields:5y,10y,20y,r30", "--pt:yields:2y,3y,10y", "--aus:yields:2y,3y,10y", "--na:ca,us,gb,de,fr,pt,es,jp,au", "--com:10y-2y", "-l", "-s:2000"],
     "cmp_sp_10y3m": ["--gdp", "--debt", "--interest", "--yield", "--yields:1m,3m,1y,3y,10y,30y,r30", "--na:ca,us", "--com:10y-3m", "-l", "-s:1990"],
