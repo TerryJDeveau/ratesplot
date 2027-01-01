@@ -348,8 +348,9 @@ def check_all_ticks() -> None:
 
 
 def _workers() -> int:
-    """How many processes the long parts are shared among."""
-    return max(1, min(10, (os.cpu_count() or 2) - 4))
+    """How many processes the long parts are shared among: as many threads as it is given (``PYTHON_CPU_COUNT``, which ``run_checks`` sets, some left to the machine already), else all of the machine's but four."""
+    given = os.environ.get("PYTHON_CPU_COUNT", "")
+    return max(1, min(10, int(given) if given.isdigit() else (os.cpu_count() or 2) - 4))
 
 
 def _master_of(share: list[tuple[bool, ...]]) -> tuple[int, int, int, tuple | None]:
