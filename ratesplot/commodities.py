@@ -53,7 +53,10 @@ gold's are, and the newest is published early in the month after it. From
   settlement prices, dollars a tonne; aluminium's hardly moved in the 1960s, a producers' price;
 * iron ore: landed in China, dollars a dry tonne: a price agreed for each year to 2005, a
   spot price by the month from 2006 (62 % iron from 2008-12, 63.5 % before). The workbook's
-  heading gives the unit as a hundredth of a tonne of iron, which its figures are not;
+  heading gives the unit as a hundredth of a tonne of iron, which its figures are not. Its
+  1965-05 is a misprint, left out (``MISPRINTS``): 15.3 between two months of 10.2, the price
+  of the whole year then. No other month of the nineteen series is one (looked at 2027-01-01,
+  every month over 15 % from both its neighbours);
 * coal: Australia's for power stations, f.o.b. Newcastle, from 1970-01; the grade changed in
   2002 and 2015, and from 2022-02 it is a future's price, with no step at any of them;
 * coffee (arabica), cocoa, sugar (the world price, raw), cotton (the A index) and beef (as the
@@ -109,6 +112,8 @@ DAILY_FROM = {"WTI": pd.Timestamp("1983-04-04"), "HHG": pd.Timestamp("1997-01-07
 WTI_SPOT_FROM = pd.Timestamp("1986-01-02")
 # The first month of the World Bank's U.S. gas that is the Henry Hub's price; before it, the average U.S. wellhead price.
 HENRY_HUB_FROM = pd.Timestamp("1989-01-01")
+# The World Bank's months that are misprints, left out (the module's docstring).
+MISPRINTS = {"IRO": (pd.Timestamp("1965-05-01"),)}
 
 
 def by_the_month(code: str, day: pd.Timestamp) -> bool:
@@ -146,7 +151,7 @@ def wellhead_words(first: pd.Timestamp, end: pd.Timestamp) -> str:
 
 
 def _by_the_month(code: str) -> pd.Series:
-    """The World Bank's monthly averages of ``code``, from the bake; raises where it has none."""
+    """The World Bank's monthly averages of ``code``, from the bake, its misprints among them; raises where it has none."""
     values = read_series(WORLD_BANK_BAKED_SOURCE, code)
     if values is None:
         raise ValueError(f"{COMMODITY_NAMES[code]}'s prices are not in the program's history, and no drawing asks the World Bank for them")
@@ -184,16 +189,19 @@ def prices(code: str, until: pd.Timestamp | None = None, quote: MetalQuote | Non
     if code in COMPANY_CODES:
         return market_value(code, until)
     values = _by_the_month(code) if code in MONTHLY_CODES else _energy(code)
-    values = values.loc[values > 0]
+    values = values.loc[(values > 0) & ~values.index.isin(MISPRINTS.get(code, ()))]
     if until is not None:
         values = values.loc[values.index <= until]
     return values.rename(None).rename_axis(None)
 
 
 def left_out(code: str, start: pd.Timestamp | None, end: pd.Timestamp) -> pd.Series:
-    """The prices of ``code`` from ``start`` to ``end`` that ``prices`` leaves out: those not above zero, and a metal's misprints (``metals.misprints``)."""
+    """The prices of ``code`` from ``start`` to ``end`` that ``prices`` leaves out: those not above zero, and the misprints, a metal's (``metals.misprints``) and the World Bank's (``MISPRINTS``)."""
     if code in METAL_CODES:
         return misprints(code).loc[start:end]
+    if code in MISPRINTS:
+        months = _by_the_month(code)
+        return months.loc[months.index.isin(MISPRINTS[code])].loc[start:end]
     if code not in SPOT_SERIES:
         return pd.Series(dtype=float)
     values = fred_rates(SPOT_SERIES[code])

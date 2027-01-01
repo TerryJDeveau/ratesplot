@@ -359,9 +359,14 @@ def check_monthly() -> None:
         gold_dollars, _said = silently(lambda: commodities.prices("XAU"))
         june, _said = silently(lambda: fx.rate("XAU", "CAD", DAY("1975-06-20")))
         ounces, _said = silently(lambda: fx.units_per_unit("XAG", "XAU", DAY("2026-09-30")))
-    check("each from its first month, one a month, none missing", all(len(values) == len(pd.date_range(values.index[0], values.index[-1], freq="MS")) and (values > 0).all() for values in found.values())
+    check("each from its first month, one a month, none missing but the one misprint", all(list(pd.date_range(values.index[0], values.index[-1], freq="MS").difference(values.index)) == ([DAY("1965-05-01")] if code == "IRO" else [])
+                                                                                          and (values > 0).all() for code, values in found.items())
           and {code: f"{values.index[0]:%Y-%m}" for code, values in found.items()} == {**dict.fromkeys(found, "1960-01"), "LNG": "1977-01", "COA": "1970-01"})
-    known = {"CPR": ("2020-04", 5058.0), "WHT": ("1973-08", 192.5), "RIC": ("2008-04", 907.0), "SOY": ("2012-08", 684.0), "MAZ": ("2012-07", 333.1), "EUG": ("2022-08", 70.04), "LNG": ("2022-09", 23.73)}
+    # The last twelve (14.12) held against the IMF's own (IMF.RES,PCPS, 2009 to 2026-10, asked 2027-01-01): the median month within 0.5 %, but sugar's (2 %, London's
+    # contract and New York's), beef's (3 %) and coal's (6 %, another grade). The IMF's of the months here: 1481.1, 33924.2, 3962.2, 1646.2, 43949.7, 179.26, 353.44, 6.62, 2.95, 0.42, 3.11, 6.07.
+    known = {"ALU": ("2016-01", 1481.0), "NKL": ("2022-03", 33924.0), "ZNC": ("2022-03", 3962.0), "LED": ("2016-01", 1646.0), "TIN": ("2022-03", 43950.0), "IRO": ("2011-04", 179.3),
+             "COA": ("2022-03", 314.0), "COF": ("2011-04", 6.62), "COC": ("2016-01", 2.95), "SUG": ("2022-03", 0.42), "CTN": ("2022-03", 3.11), "BEE": ("2022-03", 6.07),
+             "CPR": ("2020-04", 5058.0), "WHT": ("1973-08", 192.5), "RIC": ("2008-04", 907.0), "SOY": ("2012-08", 684.0), "MAZ": ("2012-07", 333.1), "EUG": ("2022-08", 70.04), "LNG": ("2022-09", 23.73)}
     said = {code: round(float(found[code].loc[f"{month}-01"]), 2) for code, (month, _price) in known.items()}
     check("known prices", said == {code: price for code, (_month, price) in known.items()}, said)
     april = float(dollars.loc["2020-04"].mean())
@@ -384,6 +389,12 @@ def check_monthly() -> None:
     check("a title with a period in italics and back", title == "U.S. Maize Price per Tonne in CAD & Copper" and axes.as_plain(axes.in_italics(title, bold=True)) == title, axes.in_italics(title, bold=True))
     check("whose price it is, for the log", commodities.price_source("RIC", DAY("2020-04-01")) == "World Bank, the month's average")
     check("no price of the moment for one", config("--comm:wheat").quoted_columns("wht") == () and config("--comm:wheat").refresh_brings_nothing is not None)
+    left = {code: commodities.left_out(code, None, DAY("2026-12-31")) for code in commodities.MONTHLY_CODES}
+    check("iron ore's misprint of 1965-05 left out, 15.3 dollars between months of 10.2, and no other month", {code: dict(each) for code, each in left.items() if len(each)} == {"IRO": {DAY("1965-05-01"): 15.3}}
+          and float(found["IRO"].loc["1965-04-01"]) == float(found["IRO"].loc["1965-06-01"]) == 10.2, left["IRO"].to_dict())
+    _curves, noted = silently(lambda: plotting.note_left_out(("IRO", "USD"), replace(config("--comm:iro"), start=DAY("1960-01-01"), end=DAY("1970-01-01"))))
+    _curves, after = silently(lambda: plotting.note_left_out(("IRO", "USD"), replace(config("--comm:iro"), start=DAY("1965-06-01"), end=DAY("1970-01-01"))))
+    check("the log says so, by its month, where the window holds it", noted.strip() == "Note: Iron ore's price of 1965-05, 15.30 dollars, is left out: a misprint of its source's, far from the months before and after it." and after == "", (noted, after))
     with mock.patch.object(commodities, "read_series", return_value=None):
         check("a copy that is missing said in words", "Wheat's prices are not in the program's history" in raised(lambda: commodities.prices("WHT")))
     check("corn is maize", config("--comm:corn") == config("--comm:maize") == config("--comm:maz"))

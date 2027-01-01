@@ -85,7 +85,7 @@ from .cdn_data import (
     fetch_cdn_yields,
 )
 from . import companies, equities, http, private_data
-from .commodities import DAILY_FROM, GAS_MONTHS_FROM, HENRY_HUB_FROM, MMBTU_PER_MCF, OLD_WTI_SERIES, WTI_SPOT_FROM, left_out, wellhead_words
+from .commodities import DAILY_FROM, GAS_MONTHS_FROM, HENRY_HUB_FROM, MMBTU_PER_MCF, OLD_WTI_SERIES, WTI_SPOT_FROM, by_the_month, left_out, wellhead_words
 from .config import (
     AU,
     CANADIAN_YIELD_HIST_END,
@@ -2190,11 +2190,12 @@ def note_prices(currencies: Iterable[str], config: PlotConfig) -> None:
 
 
 def note_left_out(currencies: Iterable[str], config: PlotConfig) -> None:
-    """Say in the log which prices of the commodities among ``currencies`` the window holds but the chart does not draw (56.2, ``commodities.left_out``), and why: WTI's of 2020-04-20, platinum's and palladium's of 2009-04-09."""
+    """Say in the log which prices of the commodities among ``currencies`` the window holds but the chart does not draw (56.2, ``commodities.left_out``), and why: WTI's of 2020-04-20, platinum's and palladium's of 2009-04-09, iron ore's of 1965-05."""
     for currency in currencies:
         for day, price in left_out(currency, config.start, config.end).items():
-            why = "a log axis shows nothing at or below zero" if price <= 0 else "a misprint of its source's, far from the days before and after it"
-            print(f"  Note: {COMMODITY_NAMES[currency]}'s price of {day:%Y-%m-%d}, {price:,.2f} dollars, is left out: {why}.")
+            monthly = by_the_month(currency, day)
+            why = "a log axis shows nothing at or below zero" if price <= 0 else f"a misprint of its source's, far from the {'months' if monthly else 'days'} before and after it"
+            print(f"  Note: {COMMODITY_NAMES[currency]}'s price of {day:{'%Y-%m' if monthly else '%Y-%m-%d'}}, {price:,.2f} dollars, is left out: {why}.")
 
 
 def _fx_curves(key: str, config: PlotConfig, quotes: Mapping[str, MetalQuote] | None = None) -> tuple[ExtraCurve, ...]:

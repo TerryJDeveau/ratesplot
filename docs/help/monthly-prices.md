@@ -14,7 +14,7 @@ The [World Bank's commodity prices](https://www.worldbank.org/en/research/commod
 
 - **Copper:** grade A, the settlement price of the London Metal Exchange.
 - **Aluminium, nickel, zinc, lead and tin:** the settlement prices of the London Metal Exchange. Aluminium's stands still for up to 42 months in the 1960s, when its producers set it.
-- **Iron ore:** landed in China, for a dry tonne of ore, not of the iron in it: to 2005 a price agreed for each year, from 2006 a market's, by the month (ore of 63.5 % iron to 2008-11, 62 % since).
+- **Iron ore:** landed in China, for a dry tonne of ore, not of the iron in it: to 2005 a price agreed for each year, from 2006 a market's, by the month (ore of 63.5 % iron to 2008-11, 62 % since). ⚠ A misprint left out: for 1965-05 the source gives 15.3 dollars, between months of 10.2 in a year of one price. The month before holds across it, and a chart whose dates reach it says so in the message log.
 - **Wheat:** U.S. hard red winter wheat, the price for export at the Gulf of Mexico: No. 1 to 2020-06, No. 2 since.
 - **Rice:** Thai white rice, 5 % broken, for export at Bangkok.
 - **Soybeans:** U.S. soybeans, as delivered at Rotterdam to 2024, and for export at the Gulf from 2025-01.
