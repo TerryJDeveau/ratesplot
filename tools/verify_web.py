@@ -1291,8 +1291,8 @@ def check_batch512(check: Check) -> None:
     # The exchange rates, the tenth of the other measures from 54.1 (54.6), a group of two of their own since 54.54.
     # Batch 54.5: the yields less target and less later inflation, two groups after the real yields; (b) the spreads, twelve with Spain's 5y-3y (decision 227) and Mexico's 10y-1y;
     # the share prices, as quoted and adjusted, after the exchange rates (57); the listed companies' value, the twelfth of the other measures (25.1);
-    # the companies' market values, as traded and adjusted (14.0).
-    check("its list: each heading's boxes in one row, which wraps on its own", rows == [0, 11, 0, 5, 0, 5, 0, 5, 0, 12, 0, 12, 0, 2, 0, 2, 0, 2, 0, 2], rows)
+    # the companies' market values, as traded and adjusted (14.0); the commodities' prices, as quoted and adjusted (56.3).
+    check("its list: each heading's boxes in one row, which wraps on its own", rows == [0, 11, 0, 5, 0, 5, 0, 5, 0, 12, 0, 12, 0, 2, 0, 2, 0, 2, 0, 2, 0, 2], rows)
     check("the tab in front on NG_analysis's light blue", f'[data-testid="stTab"][aria-selected="true"] {{ background-color: {frontend.SELECTED_GROUND};'
           in web._INFO_ICON_STYLE and frontend.SELECTED_GROUND == "#cce8ff")
 
@@ -1312,7 +1312,7 @@ def check_batch52(check: Check) -> None:
     helped = [box.key for box in boxes if box.help]
     check("52.2: no box of the base nation's list with a help of its own, but the last of the commodities' block (56.1)",
           # A share index is never a base (57, call 10), nor a company (14.0): no box of its own here.
-          len(boxes) == sum(not nation.shares_of and not nation.company for nation in options.NATIONS) == 46 and helped == [f"choice:base-nation:{COMMODITY_KEYS[-1]}"]
+          len(boxes) == sum(not nation.shares_of and not nation.company for nation in options.NATIONS) == 58 and helped == [f"choice:base-nation:{COMMODITY_KEYS[-1]}"]
           and frontend.HELP_ON_ITS_FLAG == {"base-nation"}, (len(boxes), helped))
     check("52.6: a live unticked box's outline darker than a greyed one's (0.65 of the text's colour; Streamlit's 0.2)",
           '[data-testid="stCheckbox"] label:has(input:enabled:not(:checked)) > div:not([data-testid]) {' in web._INFO_ICON_STYLE
