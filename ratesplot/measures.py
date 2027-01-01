@@ -85,7 +85,7 @@ def express(
     if config.own_revenue:
         return as_percent_of_own_revenue(macro, metadata)
     measured = per_person(macro, metadata, population, own_populations) if config.per_capita else macro
-    if config.constant_prices:
+    if config.constant_prices and not config.adjusts_shares_alone:
         measured = in_constant_prices(measured, metadata, prices, config.end, filled=config.daily, published=prices_through)
     return in_master_currency(measured, config, metadata)
 

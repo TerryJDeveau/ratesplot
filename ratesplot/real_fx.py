@@ -41,7 +41,7 @@ import numpy as np
 import pandas as pd
 
 from .baked import chart_ending
-from .config import ASSET_CODES, COMPANY_CODES
+from .config import ASSET_CODES, COMPANY_CODES, nation_by_key
 from .frames import at_middle_of_month
 from .http import in_parallel
 from .measures import index_on
@@ -143,7 +143,7 @@ def adjusted_by_own_prices(values: Mapping[Hashable, Priced], end: pd.Timestamp)
         if each.currency in ASSET_CODES:
             done[key] = each.values
         elif own is None:
-            print(f"  Warning: no consumer prices for {each.nation or each.currency}: the share prices in {each.currency} cannot be adjusted for inflation; not drawn.")
+            print(f"  Warning: no consumer prices for {nation_by_key(each.nation).name if each.nation else each.currency}: the share prices in {each.currency} cannot be adjusted for inflation; not drawn.")
         else:
             quoted = each.values.loc[each.values.index <= end]
             if each.monthly and not quoted.empty:

@@ -3651,7 +3651,8 @@ class CountryMetadata:
         index_parts = [title for title in extra_titles if title]
         parts = yield_parts + macro_parts + index_parts
         if not parts:
-            return f"{self.country_name}: no series selected"
+            chosen = config.draws_price_index or config.population or config.share_prices  # by the month: a short window can hold no figure of theirs
+            return f"{self.country_name}: no figure in the window" if chosen else f"{self.country_name}: no series selected"
         nation = "" if parts[0] in naming else f"{self.country_name}: "
         # The nation named once: the first phrase keeps it (when it names it,
         # nothing else does); every later phrase that names it drops it.
@@ -5221,6 +5222,11 @@ class PlotConfig:
         if not self.amounts_in_a_currency:
             return None
         return self.master_in_effect
+
+    @property
+    def adjusts_shares_alone(self) -> bool:
+        """True when --constant acts on the nations' share prices (batch 25) and on no amount: then no index is read for the amounts, nor anything said of them."""
+        return self.constant_prices and self.share_prices and not self.has_macro_series
 
     def shares_currency(self, key: str) -> str:
         """The currency nation ``key``'s share prices are drawn in on its own chart (--stocks, batch 25): the master's while it has effect, else the nation's; "" where they are not drawn."""

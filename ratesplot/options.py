@@ -2199,7 +2199,7 @@ OPTIONS: tuple[Option, ...] = (
     Option(
         "constant", Kind.FLAG, ("constant_prices",), "units", "--con / --constant / --no-con",
         "GDP, debt, interest, the listed\ncompanies' value, the balance of payments\nand share prices (--stocks) at constant\nprices: each amount "
-        "divided by its nation's\nconsumer price index on its date, at the\nindex of the End's month (or the latest\npublished); with -p, per person; not with\n-r",
+        "divided by its nation's\nconsumer price index on its date, at the\nindex of the End's month (or the latest\npublished); share prices in a master\ncurrency by that currency's index; with -p,\nper person; not with -r",
         names=("constant",), shortest=3, label="Inflation adjusted", topic="constant-prices",
     ),
     # The master currency (batch 30, decisions 77 and 78): one value for

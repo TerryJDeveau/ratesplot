@@ -2097,6 +2097,11 @@ def _nation_shares(key: str, config: PlotConfig) -> tuple[ExtraCurve, ...]:
     index = next(each for each in EQUITIES if each.shares_of == key)
     area = nation_by_key(key).rates_area
     curves = share_curves([(index, currency)], config, adjusted=config.constant_prices, by_nation=True)
+    for _index, curve in curves:
+        if config.constant_prices and currency in ASSET_CODES:
+            print(f"  Note: {curve.label}: a commodity or a company has no consumer prices, so Inflation adjusted leaves the line as it is.")
+        if _first_in_window(curve.values, config) is None:
+            print(f"  Note: {curve.label}: no figure in the window; not drawn.")
     return tuple(
         replace(
             curve,
@@ -2706,13 +2711,14 @@ def _consumer_prices(key: str, config: PlotConfig) -> tuple[pd.Series | None, pd
     """Nation ``key``'s consumer price index for --constant (batch 13.2; ``prices.consumer_prices``), or None without it; and the date its figures end where it is carried on to today (batch 43.1), else None.
 
     Read only where the amounts are drawn at constant prices: --constant is
-    off when no right-axis curve is chosen (``options.config_from_choices``).
+    off when no right-axis curve is chosen (``options.config_from_choices``), and the
+    share prices (batch 25) read their own (``share_curves``).
     The coverage warning names it where the chart begins before it. Carried
     on as the price index drawn is (``latest.project_series``): the amounts
     projected past its last month are divided by the projected index, and
     stay in the prices of its last month published (``measures.in_constant_prices``).
     """
-    if not config.constant_prices:
+    if not config.constant_prices or config.adjusts_shares_alone:
         return None, None
     index = consumer_prices(key)
     warn_series_coverage(config.start, {"Consumer price index (for --constant)": index.index[0]})

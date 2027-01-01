@@ -322,6 +322,24 @@ def check_on_nations() -> None:
         (real,), _said = on_nation("--na:ca --stocks --constant -s:2000", "cdn")
     check("Inflation adjusted with the share prices alone: over the nation's consumer prices, so named", real.label == "Canadian shares in CAD, inf. adj." and real.title == "Inflation Adjusted Share Price Index"
           and abs(float(real.values.loc["2020-01-01"]) / float(published.loc["2020-01-01"]) - 0.5) < 1e-9 and real.values.loc["2000-01-01"] == 100.0, (real.label, real.title))
+    with mock.patch("ratesplot.real_fx.consumer_prices", side_effect=lambda key, **_kind: double if key == "cdn" else flat), \
+         mock.patch("ratesplot.real_fx.currency_prices", side_effect=lambda code, **_kind: double * double if code == "USD" else flat):
+        (converted,), _said = on_nation("--na:ca,us --stocks --master:USD --constant -s:2000", "cdn")
+    check("... in a master currency, over that currency's consumer prices, not its nation's", converted.label == "Canadian shares in USD, inf. adj."
+          and abs(float(converted.values.loc["2020-01-01"]) / float(master.values.loc["2020-01-01"]) - 0.25) < 1e-9, float(converted.values.loc["2020-01-01"]) / float(master.values.loc["2020-01-01"]))
+    (in_gold,), said = on_nation("--na:ca --stocks --comm:gold --master:XAU --constant -s:2000", "cdn")
+    check("... in gold, which has none: as it is, and the log says so", in_gold.label == "Canadian shares in oz Gold" and "has no consumer prices" in said
+          and in_gold.values.equals(on_nation("--na:ca --stocks --comm:gold --master:XAU -s:2000", "cdn")[0][0].values), said)
+    with mock.patch.object(plotting, "consumer_prices", return_value=flat) as read:
+        alone = plotting._consumer_prices("cdn", replace(config("--na:ca --stocks --constant -s:2000"), end=DAY("2026-09-30")))
+        check("... and no index read for the amounts where none is drawn, nor a word of them", alone == (None, None) and not read.called)
+        beside = silently(lambda: plotting._consumer_prices("cdn", replace(config("--na:ca --stocks --debt --constant -s:2000"), end=DAY("2026-09-30"))))[0]
+        check("... read beside an amount", beside[0] is not None and read.call_count == 1, read.call_count)
+    short = replace(config("--na:ca --stocks -s:2026-12-05"), end=DAY("2026-12-20")).for_nation("cdn")
+    (none,), said = silently(lambda: plotting._nation_shares("cdn", short))
+    titled = lambda chosen: plotting.CDN.title_for(yields_drawn=False, macro_keys_drawn=(), config=chosen)  # noqa: E731
+    check("a window with no month in it: the log says so, and the title doesn't say that nothing is ticked", "no figure in the window; not drawn" in said
+          and titled(short) == "Canada: no figure in the window" and titled(config("--na:ca --no-yields --no-debt")) == "Canada: no series selected", (said, titled(short)))
     check("... the exchange rates' own box leaves it as published", on_nation("--na:ca,us --stocks --fx:real -s:2000", "cdn")[0][0].values.equals(published))
     idle = {line: set(options.idle_options(False, False, False, shares=shares)) for line, shares in (("none", False), ("shares", True))}
     check("with it alone: inflation adjusted and the segments live, the other measures, the limits, daily values and projections greyed",
