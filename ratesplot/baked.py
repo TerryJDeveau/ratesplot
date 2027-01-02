@@ -237,7 +237,7 @@ def recent_start(source: str, code: str, recent: pd.DateOffset, *, stopped: pd.T
 _published_read: dict[tuple[str, str], tuple[bytes, pd.Series]] = {}
 
 
-def newer_published(source: str, code: str, label: str, baked: pd.Series, group: str = PUBLISHED_BAKE_LABEL) -> pd.Series:
+def newer_published(source: str, code: str, label: str, baked: pd.Series, group: str = PUBLISHED_BAKE_LABEL, drawn_to: pd.Timestamp | None = None) -> pd.Series:
     """``baked``, or the series as the daily job last baked it, read from the repository on GitHub, where that reaches further (54.20's page part, 9.48).
 
     For a series whose source is not asked (FRED's on the web page; those no
@@ -252,7 +252,8 @@ def newer_published(source: str, code: str, label: str, baked: pd.Series, group:
     further (a revision alone, which a person merges and the cloud then
     pulls) leaves ``baked``. If GitHub fails, ``baked``, with a warning
     naming GitHub, ``label`` ("FRED DGS10") and the last date drawn
-    (``http.baked_alone``), its last good copy before that, as any source's.
+    (``http.baked_alone``; ``drawn_to`` where the caller has later values from
+    elsewhere), its last good copy before that, as any source's.
     """
     try:
         body = published_bake(source, code, group)
@@ -261,21 +262,21 @@ def newer_published(source: str, code: str, label: str, baked: pd.Series, group:
             known = _published_read[(source, code)] = (body, parse_series(body.decode("utf-8"), code))
         published = known[1]
     except Exception as exc:
-        baked_alone(f"{source_name(GITHUB_RAW_HOST)} {label}", exc, baked.last_valid_index())
+        baked_alone(f"{source_name(GITHUB_RAW_HOST)} {label}", exc, drawn_to or baked.last_valid_index())
         return baked
     if published.count() and published.last_valid_index() > baked.last_valid_index():
         return published.copy()
     return baked
 
 
-def newest_bake(source: str, code: str, label: str, group: str, *, newer_after: pd.DateOffset) -> pd.Series | None:
+def newest_bake(source: str, code: str, label: str, group: str, *, newer_after: pd.DateOffset, drawn_to: pd.Timestamp | None = None) -> pd.Series | None:
     """Series ``code`` of a source no drawing asks (the Reserve Bank of India's, China's Ministry of Finance's; Brazil's Treasury's, slow on some days; the Swiss National Bank's, which asks not to be polled), as baked, or as the daily job has baked it since, read from GitHub (``newer_published``); None if it is not baked.
 
     Without it such a series would stand still in every copy of the program
     between two pulls, and on the page between two Reboots (decision 271).
     GitHub is asked only where it can hold a value the chart draws: not for a
     chart that ends by the bake's last value, and not before ``newer_after`` of
-    it, the soonest the job can have baked another.
+    it, the soonest the job can have baked another. ``drawn_to`` as ``newer_published`` takes it.
     """
     baked = read_series(source, code)
     if baked is None or baked.count() == 0:
@@ -283,7 +284,7 @@ def newest_bake(source: str, code: str, label: str, group: str, *, newer_after: 
     last, end = baked.last_valid_index(), getattr(_chart, "end", None)
     if (end is not None and end <= last) or pd.Timestamp.now(tz="UTC").tz_localize(None).normalize() < last + newer_after:
         return baked
-    return newer_published(source, code, label, baked, group)
+    return newer_published(source, code, label, baked, group, drawn_to)
 
 
 def with_recent_part(

@@ -1147,12 +1147,13 @@ MARKET_YIELD_TERMS = (*NOMINAL_YIELD_TERMS, *REAL_YIELD_TERMS)
 # (50.4): par yields from the Bank of England's spot curve, and its short rates, the bills' to 2008 and then the overnight
 # index swaps'.
 UK_SWAPS_FROM = pd.Timestamp("2009-01-01")
-# The UK's terms that are published monthly averages at first: the day before their own days begin, which are worked out (50.6; ``uk_curves.UK_CURVE_EARLIEST``).
-UK_MONTHS_TO = {"10-Year": pd.Timestamp("1979-01-01"), "20-Year": pd.Timestamp("1992-02-10")}
+# The UK's terms that are published monthly averages at first: the last of these, by its month's first day, and the first of their own days, which are worked out (50.6).
+UK_MONTHS_TO = {"10-Year": pd.Timestamp("1978-12-01"), "20-Year": pd.Timestamp("1992-01-01")}
+UK_DAYS_FROM = {"10-Year": pd.Timestamp("1979-01-02"), "20-Year": pd.Timestamp("1992-02-11")}
 YIELD_WORDS = {
     "uk": {
         **dict.fromkeys(("1-Year", "2-Year", "3-Year", "5-Year", "7-Year", "30-Year"), (("worked out", None),)),
-        "10-Year": (("", None), ("worked out", UK_MONTHS_TO["10-Year"])), "20-Year": (("", None), ("worked out", UK_MONTHS_TO["20-Year"])),
+        **{column: (("", None, UK_MONTHS_TO[column] + pd.Timedelta(days=1)), ("worked out", UK_DAYS_FROM[column] - pd.Timedelta(days=1))) for column in UK_MONTHS_TO},
         "1-Month": (("OIS", None),), "3-Month": (("Treasury Bills", None), ("OIS", UK_SWAPS_FROM)),
     },
 }
@@ -1169,12 +1170,14 @@ def yield_label(column: str, key: str, start: pd.Timestamp | None = None, end: p
     two parts, those a chart from ``start`` to ``end`` holds: "3-Month Yield
     (Treasury Bills, OIS from 2009)", or "3-Month Yield (OIS)" from 2010. A
     part with no words is as published: "10-Year Yield (worked out from 1979)".
+    A part is (its words, the day before its first, and the day after its last
+    where that isn't the next one's).
     """
     if column in MADE_UP_COLUMNS:
         return column.replace("Less Target", less_target_words(key))
     parts = YIELD_WORDS.get(key, {}).get(column, ())
-    nexts = [since for _words, since in parts[1:]] + [None]
-    held = [(words, since) for (words, since), until in zip(parts, nexts) if (until is None or start is None or start < until) and (since is None or end is None or end > since)]  # the day itself a holiday
+    ends = [part[2] if len(part) > 2 else following[1] for part, following in zip(parts, (*parts[1:], ("", None)))]
+    held = [(words, since) for (words, since, *_end), until in zip(parts, ends) if (until is None or start is None or start < until) and (since is None or end is None or end > since)]  # the day itself a holiday
     said = ", ".join(words if not place else f"{words} from {since:%Y}" for place, (words, since) in enumerate(held) if words)
     return f"{column} Yield ({said})" if said else f"{column} Yield"
 
@@ -3674,7 +3677,9 @@ class CountryMetadata:
         short_terms, short_title = SHORT_TERMS_ALONE.get(self.key, ((), ""))
         if terms and all(term in short_terms for term in terms):
             yield_phrase = short_title
-        elif self.key == "uk" and config.end is not None and all(config.end <= UK_MONTHS_TO.get(YIELD_TERMS[MADE_UP_NOMINAL.get(term, term)], UK_MONTHS_TO["10-Year"]) for term in terms):
+        elif self.key == "uk" and config.end is not None and all(
+            config.end < UK_DAYS_FROM.get(YIELD_TERMS[MADE_UP_NOMINAL.get(term, term)], UK_DAYS_FROM["10-Year"]) for term in terms if term not in short_terms
+        ):
             yield_phrase = yield_phrase.split(" (")[0]
         real_drawn = [term for term in terms if term in REAL_YIELD_TERMS]
         if real_drawn:

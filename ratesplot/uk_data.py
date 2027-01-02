@@ -97,7 +97,7 @@ from .baked import read_series, with_recent_part
 from .http import downloads_of, uk_get
 from .joins import CARRIED_ATTR, chain, embedded_frame, ttm_sum
 from .market_value import with_market_value
-from .uk_curves import BOE_BAKED_SOURCE, UK_CURVE_EARLIEST, UK_PAR_TERMS, UK_REAL_EARLIEST, UK_REAL_TERMS, UK_SWAP_TERMS, curve_of, curve_series, par_yields_named, two_sources_named
+from .uk_curves import BOE_BAKED_SOURCE, UK_CURVE_EARLIEST, UK_PAR_TERMS, UK_REAL_EARLIEST, UK_REAL_TERMS, UK_SWAP_TERMS, DAYS_MISSING_ATTR, curve_of, curve_series, par_yields_named, two_sources_named
 from .uk_archive_data import (
     EMBEDDED_UK_10Y_HISTORY,
     EMBEDDED_UK_20Y_HISTORY,
@@ -492,10 +492,14 @@ def fetch_uk_yields(config: PlotConfig) -> pd.DataFrame:
 
     columns: dict[str, pd.Series] = {}
     history_through: dict[str, pd.Timestamp] = {}
+    missing: dict[tuple[pd.Timestamp, pd.Timestamp], list[str]] = {}
     for column in chosen:
         history = bill_yields().to_frame(column) if column == "3-Month" else embedded_frame(_YIELD_HISTORY.get(column, []), column)
         try:
-            daily = curve_series(column).loc[UK_CURVE_EARLIEST.get(column) :]
+            daily = curve_series(column)
+            if DAYS_MISSING_ATTR in daily.attrs:
+                missing.setdefault(daily.attrs[DAYS_MISSING_ATTR], []).append(column)
+            daily = daily.loc[UK_CURVE_EARLIEST.get(column) :]
         except Exception as exc:
             print(f"  Warning: Bank of England {column} yield unavailable ({exc}); "
                   + ("drawn from its monthly history alone." if history is not None else "drawn without it."))
@@ -519,6 +523,8 @@ def fetch_uk_yields(config: PlotConfig) -> pd.DataFrame:
     frame = frame.rename_axis(DATE_COLUMN).loc[config.start : config.end]
     frame.attrs[YIELD_HISTORY_ATTR] = history_through
     frame.attrs[BESIDE_MONTHS_ATTR] = beside
+    for (before, after), terms in missing.items():
+        print(f"  Note: no figure of the Bank of England's curves after {before:%Y-%m-%d} and before {after:%Y-%m-%d} ({', '.join(terms)}): the program's history ends with the one, the Bank's file of the month begins with the other.")
     _note_worked_out(frame.columns, config)
     return frame
 

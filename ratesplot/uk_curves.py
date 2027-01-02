@@ -50,6 +50,7 @@ from .config import (
     BOE_REAL_CURVE_ARCHIVE_URL,
     BOE_SWAP_CURVE_ARCHIVE_URL,
     DATE_COLUMN,
+    UK_DAYS_FROM,
     UK_MONTHS_TO,
 )
 from .http import PUBLISHED_BAKE_OF, uk_get
@@ -74,10 +75,11 @@ UK_REAL_EARLIEST = {
 UK_PAR_TERMS = {"1-Year": 1, "2-Year": 2, "3-Year": 3, "5-Year": 5, "7-Year": 7, "10-Year": 10, "20-Year": 20, "30-Year": 30}
 UK_SWAP_TERMS = {"1-Month": 1, "3-Month": 3}
 UK_CURVE_EARLIEST = {
-    **dict.fromkeys(("1-Year", "2-Year", "3-Year", "5-Year", "7-Year", "10-Year"), pd.Timestamp("1979-01-02")),
-    "20-Year": pd.Timestamp("1992-02-11"), "30-Year": pd.Timestamp("2016-01-04"),
+    **dict.fromkeys(("1-Year", "2-Year", "3-Year", "5-Year", "7-Year"), pd.Timestamp("1979-01-02")), **UK_DAYS_FROM, "30-Year": pd.Timestamp("2016-01-04"),
     **dict.fromkeys(UK_SWAP_TERMS, pd.Timestamp("2009-01-02")),
 }
+# Where ``curve_series`` records the days it could not find, by the day before them and the day after.
+DAYS_MISSING_ATTR = "days_missing"
 # A gilt pays its coupon in halves: the spot curve is read at each half-year, as the Bank gives it.
 _COUPONS_A_YEAR = 2
 # The current month's file is all a drawing asks the Bank for, so it can only
@@ -85,10 +87,8 @@ _COUPONS_A_YEAR = 2
 # fitted curve's day is not revised there. Days of the months between the two,
 # where this copy's bake is older, are the daily job's (``curve_series``).
 _CURVE_RECENT = pd.DateOffset(days=-1)
-# The longest ordinary break between two days of the curve, over Easter and Christmas (measured 2027-01-02, from 1992-03 on).
-LONGEST_BREAK = pd.Timedelta(days=5)
-# How many of the newest days the bake looks for a longer one among: some five weeks, in which the Bank's archive takes in the month before.
-_DAYS_LOOKED_AT = 25
+# How far into a month the bake waits for the month before's last days (``trading_days_between``): the Bank's archive may take them in after the month's turn.
+ARCHIVE_AWAITED = pd.Timedelta(days=21)
 
 
 def par_yields(spot: pd.DataFrame, terms: dict[str, int]) -> pd.DataFrame:
@@ -157,7 +157,7 @@ def par_yields_named(columns: Iterable[str], start: pd.Timestamp, end: pd.Timest
     """
     columns = set(columns)
     held = [column for column in UK_PAR_TERMS if column in columns and end >= UK_CURVE_EARLIEST[column]]
-    later = {column: f" from {UK_MONTHS_TO[column].year}" for column in held if column in UK_MONTHS_TO and start < UK_MONTHS_TO[column]}
+    later = {column: f" from {UK_DAYS_FROM[column].year}" for column in held if column in UK_MONTHS_TO and start <= UK_MONTHS_TO[column]}
     years = [str(UK_PAR_TERMS[column]) for column in held]
     if len(held) < 2:
         return "".join(f"{UK_PAR_TERMS[column]}-year yield{later.get(column, '')}" for column in held)
@@ -171,12 +171,10 @@ def two_sources_named(pairs: Iterable[tuple[str, str]], start: pd.Timestamp, end
     The 20-year's with a term whose own days begin in 1979, to the month
     before its own begin: each month's average less the other's of that month.
     """
-    terms = {f"{years}y": column for column, years in UK_PAR_TERMS.items()}
-    later, until = terms["20y"], UK_CURVE_EARLIEST["20-Year"].to_period("M").to_timestamp()
-    others = {term for term, column in terms.items() if UK_CURVE_EARLIEST[column] < UK_CURVE_EARLIEST[later]}
-    if start >= until:
+    begin = {f"{years}y": UK_CURVE_EARLIEST[column].replace(day=1) for column, years in UK_PAR_TERMS.items()}  # a month's figure is dated by its first day
+    if start > UK_MONTHS_TO["20-Year"]:
         return ""
-    return " and ".join("–".join(pair) for pair in pairs if "20y" in pair and any(term in others and end >= UK_CURVE_EARLIEST[terms[term]] for term in pair))
+    return " and ".join("–".join(pair) for pair in pairs if "20y" in pair and any(begin.get(term, begin["20y"]) < begin["20y"] and end >= begin[term] for term in pair))
 
 
 def curve_code(column: str) -> str:
@@ -244,10 +242,22 @@ def curve_archive(curve: Curve) -> pd.DataFrame:
     return parse_curve(uk_get(curve.archive).content, curve).copy()
 
 
-def days_missing(days: pd.DatetimeIndex) -> bool:
-    """Whether the newest of the curve's ``days`` have a longer break than holidays make (``LONGEST_BREAK``): a month's end that the Bank's archive had not taken in when the next month's file replaced it."""
-    newest = days.sort_values()[-_DAYS_LOOKED_AT:]
-    return bool((newest[1:] - newest[:-1] > LONGEST_BREAK).any())
+def _bank_holiday(day: pd.Timestamp) -> bool:
+    """Whether ``day`` is one of England's holidays that can be a month's last weekday: Good Friday, Easter Monday, the last Mondays of May and August.
+
+    With the weekends they give the last day of the curve in 573 of the 575
+    months from 1979-01 to 2026-11; the other two ended with a holiday of one
+    year alone (1999-12-31, 2011-04-29).
+    """
+    easter = pd.Timestamp(day.year, 1, 1) + pd.offsets.Easter()
+    return day in (easter - pd.Timedelta(days=2), easter + pd.Timedelta(days=1)) or (
+        day.month in (5, 8) and day.dayofweek == 0 and (day + pd.Timedelta(days=7)).month != day.month)
+
+
+def trading_days_between(last: pd.Timestamp, month: pd.Timestamp) -> pd.DatetimeIndex:
+    """The days after ``last`` and before ``month``'s first that the curve must have: the end of a month that the file of the next one does not hold."""
+    days = pd.bdate_range(last + pd.Timedelta(days=1), month.replace(day=1) - pd.Timedelta(days=1))
+    return days[[not _bank_holiday(day) for day in days]]
 
 
 def curve_series(column: str) -> pd.Series:
@@ -255,10 +265,11 @@ def curve_series(column: str) -> pd.Series:
 
     As ``uk_data.iadb_series`` (batch 19.2), but for what the recent part can
     be (``_CURVE_RECENT``). If the Bank fails, the baked history alone, to
-    its last date, with a warning. Where the bake ends before the month the
-    file begins with (a copy not updated since, the page long after its last
-    Reboot), the days between are the daily job's newest bake's, from GitHub
-    (``baked.newest_bake``); those it lacks too are said to be missing.
+    its last date, with a warning. Where the bake lacks days of the months
+    before the file's (``trading_days_between``: a copy not updated since, the
+    page long after its last Reboot), they are the daily job's newest bake's,
+    from GitHub (``baked.newest_bake``); where that lacks some too, the last
+    day before them and the first after are in ``attrs[DAYS_MISSING_ATTR]``.
     """
     curve, code = curve_of(column), curve_code(column)
     label = f"Bank of England {code}"
@@ -270,13 +281,19 @@ def curve_series(column: str) -> pd.Series:
             return whole.loc[~whole.index.duplicated(keep="last"), column].sort_index().dropna()
         days = latest[column].dropna()
         last = start + _CURVE_RECENT
-        if days.empty or days.index[0] - last <= LONGEST_BREAK or not chart_reaches(start):
+        month = days.index[0] if len(days) else pd.Timestamp.now(tz="Europe/London").tz_localize(None).normalize()
+        if not len(trading_days_between(last, month)) or not chart_reaches(start):
             return days
-        newest = newest_bake(BOE_BAKED_SOURCE, code, label, PUBLISHED_BAKE_OF.format(what="the Bank of England's curves"), newer_after=pd.DateOffset(days=LONGEST_BREAK.days))
-        between = newest.loc[(newest.index >= start) & (newest.index < days.index[0])].dropna()
+        newest = newest_bake(BOE_BAKED_SOURCE, code, label, PUBLISHED_BAKE_OF.format(what="the Bank of England's curves"), newer_after=pd.DateOffset(days=1),
+                             drawn_to=days.index[-1] if len(days) else None)
+        between = newest.loc[(newest.index >= start) & (newest.index < month.replace(day=1))].dropna()
         last = between.index[-1] if len(between) else last
-        if days.index[0] - last > LONGEST_BREAK:
-            print(f"  Note: no {column} yield of the Bank of England's curve after {last:%Y-%m-%d} and before {days.index[0]:%Y-%m-%d}: the program's history ends with the one, the Bank's file of this month begins with the other.")
+        if len(days) and len(trading_days_between(last, month)):
+            missing.append((last, days.index[0]))
         return pd.concat([between, days])
 
-    return with_recent_part(BOE_BAKED_SOURCE, code, label, answer, _CURVE_RECENT)
+    missing: list[tuple[pd.Timestamp, pd.Timestamp]] = []
+    series = with_recent_part(BOE_BAKED_SOURCE, code, label, answer, _CURVE_RECENT)
+    if missing:
+        series.attrs[DAYS_MISSING_ATTR] = missing[0]
+    return series

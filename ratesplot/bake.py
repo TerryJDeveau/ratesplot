@@ -3034,21 +3034,27 @@ def _curve_for_the_bake(curve: uk_curves.Curve) -> pd.DataFrame:
 
     The current month's file, which the Bank adds to each day, is read at
     every bake. The archive, 12 to 39 MB, holds the months finished, and is read
-    only at the first bake of a month, with a term not baked yet, or while
-    days are missing among the newest (``uk_curves.days_missing``: the month
-    before's last, where the archive lagged at that first bake; Terry, 2026-10-28,
+    only at the first bake of a month, or with a term not baked yet (Terry, 2026-10-28,
     decision 89: "We only poll for data we need"); it may lag the month's
-    turn, so the days baked after its last are kept.
+    turn, so the days baked after its last are kept. Where it lags with days
+    the bake has not either, the bake waits for them, the new month's days
+    left out (``uk_curves.ARCHIVE_AWAITED`` at most): put in after later days,
+    they would be a change of history, which a person has to merge.
     """
     latest = uk_curves.curve_latest(curve)
     bakes = {column: baked.read_series(BOE_BAKED_SOURCE, curve_code(column)) for column in curve.terms}
     known = {column: series for column, series in bakes.items() if series is not None}
     held = pd.DataFrame(known, columns=list(curve.terms), dtype=float) if known else latest.iloc[:0]
     this_month = latest.index.min() if not latest.empty else pd.Timestamp.now().normalize()
-    if len(known) < len(curve.terms) or held.index.max().to_period("M") != this_month.to_period("M") or uk_curves.days_missing(held.index.union(latest.index)):
+    if len(known) < len(curve.terms) or held.index.max().to_period("M") != this_month.to_period("M"):
         archive = uk_curves.curve_archive(curve)
         held = pd.concat([archive, held.loc[held.index > archive.index.max()]])
-    return pd.concat([held.loc[held.index < this_month], latest]).sort_index()
+    held = held.loc[held.index < this_month]
+    absent = uk_curves.trading_days_between(held.index.max(), this_month) if len(held) else ()
+    if len(absent) and not latest.empty and latest.index.max() - this_month.replace(day=1) < uk_curves.ARCHIVE_AWAITED:
+        print(f"      the Bank's archive has not yet its {curve.called}'s days from {absent[0]:%Y-%m-%d} to {absent[-1]:%Y-%m-%d}: baked to {held.index.max():%Y-%m-%d} until it has")
+        return held.sort_index()
+    return pd.concat([held, latest]).sort_index()
 
 
 def bake_boe_history(folder: Path | None = None, *, accept_withdrawn: bool = False) -> list[SeriesBake]:

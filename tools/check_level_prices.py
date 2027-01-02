@@ -35,6 +35,7 @@ from ratesplot.config import CDN, DATE_COLUMN, GENERAL_LEVEL, US, component_colu
 from ratesplot.options import choices_from_config, command_line_tokens, own_prices_idle_reason  # noqa: E402
 
 results: list[bool] = []
+_EIGHTEEN_YEARS = {GENERAL_LEVEL: 12.444, "f": 12.466, "n": 11.673}  # 1929 to 1946 added up, over 1947
 # The yearly indexes before the quarters begin, each year's over its 1947 (the same whatever the base): FRED's own files of 2027-01-02.
 _BEFORE_1947 = {
     GENERAL_LEVEL: {1929: 0.6999, 1933: 0.6009, 1939: 0.6808, 1942: 0.7253, 1945: 0.7230, 1946: 0.9168},
@@ -93,7 +94,8 @@ def check_files() -> None:
     for level, shares in _BEFORE_1947.items():
         years = baked.read_series("fred", level_prices.LEVEL_PRICE_SERIES[level][1])
         found = {year: float(years[f"{year}-01-01"] / years["1947-01-01"]) for year in shares}
-        check(f"{level}: the years before 1947 as the Bureau gives them, beside its 1947", all(abs(found[year] / share - 1) < 0.01 for year, share in shares.items()), found)
+        total = float(years.loc[:"1946"].sum() / years["1947-01-01"])
+        check(f"{level}: the years before 1947 as the Bureau gives them, beside its 1947, and the eighteen of them together", all(abs(found[year] / share - 1) < 0.01 for year, share in shares.items()) and abs(total / _EIGHTEEN_YEARS[level] - 1) < 0.002, (found, total))
     rise = {level: float(baked.read_series("fred", codes[0])["2026-07-01"] / baked.read_series("fred", codes[0])["1947-01-01"]) for level, codes in level_prices.LEVEL_PRICE_SERIES.items()}
     check("since 1947 state and local prices rose most, federal least, all government's between", rise["f"] < rise[GENERAL_LEVEL] < rise["n"], rise)
 
@@ -139,23 +141,24 @@ def check_who() -> None:
     kept = http._cached, http.requests.Session.get
     http._cached, http.requests.Session.get = refuse, refuse
     try:
-        line = ("--na:ca,us", "--debt:fpmn", "--interest", "--gdp", "--constant:own", "-s:1990", "--e:2020-12-31")
-        own = {key: quietly(level_prices.own_prices, config_of(*line).for_nation(key), key)[0] for key in ("us", "cdn")}
-        check("the United States alone; the levels chosen, federal and state and local", own["cdn"] is None and {id(series) for series in own["us"].by_column.values()} == {id(own["us"].by_column[component_column("debt", letter)]) for letter in "fn"}, sorted(own["us"].by_column))
-        check("... state and local apart by the two together's", all(own["us"].by_column[component_column(kind, letter)] is own["us"].by_column[component_column("debt", "n")] for kind in ("debt", "interest") for letter in "pm"))
-        aggregates = quietly(level_prices.own_prices, config_of("--na:us", "--debt", "--interest", "--constant:own", "--e:2020-12-31").for_nation("us"), "us")[0]
-        check("the aggregates by all government's, debt at market value too", {US.debt_column, US.market_debt_column, US.interest_column} <= set(aggregates.by_column) and component_column("debt", "f") not in aggregates.by_column, sorted(aggregates.by_column))
-        check("not without the box", level_prices.own_prices(config_of("--na:us", "--debt", "--constant").for_nation("us"), "us") is None)
-        check("no request made", not asked, asked[:2])
-        real = level_prices.read_series, level_prices.newest_bake
-        for missing in ("B829RG3Q086SBEA", "B829RG3A086NBEA"):
-            level_prices.read_series = lambda source, code, gone=missing: None if code == gone else baked.read_series(source, code)
-            level_prices.newest_bake = lambda source, code, *_args, gone=missing, **_kwargs: None if code == gone else baked.read_series(source, code)
-            try:
-                found, said = quietly(level_prices.own_prices, config_of(*line).for_nation("us"), "us")
-            finally:
-                level_prices.read_series, level_prices.newest_bake = real
-            check(f"{missing} not there: every level's debt and interest at consumer prices, since the names say one thing of all, with a warning", found is None and "what state and local governments buy is not in the program's history; the chart's debt and interest are at consumer prices" in said, said)
+        with baked.chart_ending(DAY("2020-12-31")):  # as a chart is drawn: GitHub isn't asked for a quarter after its End
+            line = ("--na:ca,us", "--debt:fpmn", "--interest", "--gdp", "--constant:own", "-s:1990", "--e:2020-12-31")
+            own = {key: quietly(level_prices.own_prices, config_of(*line).for_nation(key), key)[0] for key in ("us", "cdn")}
+            check("the United States alone; the levels chosen, federal and state and local", own["cdn"] is None and {id(series) for series in own["us"].by_column.values()} == {id(own["us"].by_column[component_column("debt", letter)]) for letter in "fn"}, sorted(own["us"].by_column))
+            check("... state and local apart by the two together's", all(own["us"].by_column[component_column(kind, letter)] is own["us"].by_column[component_column("debt", "n")] for kind in ("debt", "interest") for letter in "pm"))
+            aggregates = quietly(level_prices.own_prices, config_of("--na:us", "--debt", "--interest", "--constant:own", "--e:2020-12-31").for_nation("us"), "us")[0]
+            check("the aggregates by all government's, debt at market value too", {US.debt_column, US.market_debt_column, US.interest_column} <= set(aggregates.by_column) and component_column("debt", "f") not in aggregates.by_column, sorted(aggregates.by_column))
+            check("not without the box", level_prices.own_prices(config_of("--na:us", "--debt", "--constant").for_nation("us"), "us") is None)
+            check("no request made", not asked, asked[:2])
+            real = level_prices.read_series, level_prices.newest_bake
+            for missing in ("B829RG3Q086SBEA", "B829RG3A086NBEA"):
+                level_prices.read_series = lambda source, code, gone=missing: None if code == gone else baked.read_series(source, code)
+                level_prices.newest_bake = lambda source, code, *_args, gone=missing, **_kwargs: None if code == gone else baked.read_series(source, code)
+                try:
+                    found, said = quietly(level_prices.own_prices, config_of(*line).for_nation("us"), "us")
+                finally:
+                    level_prices.read_series, level_prices.newest_bake = real
+                check(f"{missing} not there: every level's debt and interest at consumer prices, since the names say one thing of all, with a warning", found is None and "what state and local governments buy is not in the program's history; the chart's debt and interest are at consumer prices" in said, said)
     finally:
         http._cached, http.requests.Session.get = kept
     today = replace(config_of("--na:us", "--debt:fn", "--constant:own", "-s:2000"), end=pd.Timestamp.now().normalize())
@@ -170,7 +173,7 @@ def check_who() -> None:
     check("on a chart reaching today carried on at the year's pace, each index said by its name, the prices' month the last published", "Projecting the price index of what state and local governments buy" in said and "what the federal government buys" in said
           and series.index[-1] > today.end and carried.middles[-1] == newest + pd.DateOffset(months=1) and f"{year:+.1%} a year" in said, said)
     asked_of: list[str] = []
-    kept_published, baked.newer_published = baked.newer_published, lambda _source, code, _label, held, _group: (asked_of.append(code), held)[1]
+    kept_published, baked.newer_published = baked.newer_published, lambda _source, code, _label, held, *_rest: (asked_of.append(code), held)[1]
     kept_now, real_chart = pd.Timestamp.now, baked.chart_ending
     try:
         for months, wanted in ((3, []), (8, ["B823RG3Q086SBEA", "B829RG3Q086SBEA"])):
