@@ -1124,7 +1124,7 @@ def _alberta_oil(_config: PlotConfig) -> tuple[pd.Timestamp | None, str]:
     year, address = max((title, address) for title, address in alberta_data.files_listed(ask(alberta_data.COMPONENTS_PAGE)).items())
     found = alberta_data.parse_components(alberta_data.pdf_lines(ask(address)), int(year[-4:]))
     there = alberta_data.parse_table(ask(alberta_data.dashboard_address(commodities.WCS_SERIES)), commodities.WCS_SERIES)
-    apart = pd.concat([held, found.rename("file"), there.rename("dashboard")], axis=1)
+    apart = pd.concat([held, found.rename("file"), there.rename("dashboard")], axis=1, sort=True)
     other = [f"{month:%Y-%m}" for month, row in apart.iterrows() if row.dropna().nunique() > 1]
     return found.index[-1], f"{found.iloc[-1]:,.2f}; baked to {held.index[-1]:%Y-%m}; the dashboard's {len(there)} months, to {there.index[-1]:%Y-%m}; " + (f"not the same: {other}" if other else "all the same")
 
