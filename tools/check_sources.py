@@ -600,26 +600,27 @@ def _cmhc_history(_config: PlotConfig) -> tuple[pd.Timestamp | None, str]:
 # ---------------------------------------------------------------------------
 
 
-def _uk_yields(config: PlotConfig) -> tuple[pd.Timestamp | None, str]:
-    chosen = replace(config, yield_terms=uk_data.UK_YIELD_TERMS)
-    frame = uk_data.fetch_uk_yields(chosen)
-    columns = tuple(uk_data.UK_YIELD_SERIES)
-    return _last(_all_yields(frame, columns)), ", ".join(f"{column} {frame[column].dropna().iloc[-1]:.4f}" for column in columns)
+# The par yields the Bank of England publishes, drawn until 50.6: the check of those worked out from its curve.
+UK_PUBLISHED_PAR = {"5-Year": "IUDSNPY", "10-Year": "IUDMNPY", "20-Year": "IUDLNPY"}
 
 
-def _uk_curves(config: PlotConfig) -> tuple[pd.Timestamp | None, str]:
-    """The Bank's current month's file (50.4): the nominal curve's terms and the swaps', and its par yields worked out at 5 and 10 years against those its database publishes; raises where they are 0.3 points apart."""
-    terms = uk_curves.UK_PAR_TERMS | {"5-Year": 5, "10-Year": 10}
-    par = uk_curves.curve_latest(replace(uk_curves.NOMINAL, made=lambda spot, _terms: uk_curves.par_yields(spot, terms)))
-    swaps = uk_curves.curve_latest(uk_curves.SWAPS)
-    notes = []
-    for column in ("5-Year", "10-Year"):
-        gap = (par[column] - uk_data.iadb_series(uk_data.UK_YIELD_SERIES[column])).dropna()
-        if not gap.empty and gap.abs().max() > 0.3:
-            raise ValueError(f"the {column} par yield worked out is {gap.abs().max():.2f} points from the published")
-        notes.append(f"{column} worked out less published {gap.median():+.3f}" if not gap.empty else f"{column}: no day of both")
-    both = pd.concat([par.drop(columns=["5-Year", "10-Year"]), swaps], axis=1)
-    return _last(_all_yields(both, tuple(both.columns))), "; ".join([", ".join(f"{column} {both[column].dropna().iloc[-1]:.2f}" for column in both), *notes])
+def _uk_yields(_config: PlotConfig) -> tuple[pd.Timestamp | None, str]:
+    """The par yields the Bank publishes, which no chart draws since 50.6, and how far those worked out from its curve and baked stand from them over the last year; raises where a day's are 0.4 points apart."""
+    notes, last = [], []
+    for column, code in UK_PUBLISHED_PAR.items():
+        published = uk_data.iadb_download(code, uk_data.iadb_date(pd.Timestamp.now().normalize() - pd.DateOffset(years=1))).dropna()
+        gap = (baked.read_series(uk_data.BOE_BAKED_SOURCE, uk_curves.curve_code(column)) - published).dropna()
+        if not gap.empty and gap.abs().max() > 0.4:
+            raise ValueError(f"the {column} par yield worked out is {gap.abs().max():.2f} points from the published on {gap.abs().idxmax():%Y-%m-%d}")
+        last.append(_last(published))
+        notes.append(f"{column} {published.iloc[-1]:.4f}, worked out less published {gap.median():+.3f}" if not gap.empty else f"{column}: no day of both")
+    return min(last), "; ".join(notes)
+
+
+def _uk_curves(_config: PlotConfig) -> tuple[pd.Timestamp | None, str]:
+    """The Bank's current month's file (50.4): the nominal curve's terms, worked out, and the swaps'."""
+    both = pd.concat([uk_curves.curve_latest(uk_curves.NOMINAL), uk_curves.curve_latest(uk_curves.SWAPS)], axis=1)
+    return _last(_all_yields(both, tuple(both.columns))), "; ".join([", ".join(f"{column} {both[column].dropna().iloc[-1]:.2f}" for column in both)])
 
 
 def _uk_ons(fetch: Callable[[PlotConfig], pd.DataFrame | None], column: str, *, components: str = "") -> Callable[[PlotConfig], tuple[pd.Timestamp | None, str]]:
@@ -660,7 +661,7 @@ def _uk_joins(_config: PlotConfig) -> tuple[pd.Timestamp | None, str]:
     """Where the baked UK history meets the live series: measured, for the PR's open questions (batch 3).
 
     The 10- and 20-year: the baked monthly averages against the monthly
-    averages of the daily par yields over the months both have. Debt: the
+    averages of the daily par yields drawn over the months both have. Debt: the
     national debt and general government debt at 31 March 1975. GDP: the
     ratio of ONS's four-quarter sums to the annual history at each year end
     1955-1994 (what joins.chain scales the history by). A note, not a pass
@@ -669,7 +670,7 @@ def _uk_joins(_config: PlotConfig) -> tuple[pd.Timestamp | None, str]:
     notes = []
     for column, rows in (("10-Year", uk_archive_data.EMBEDDED_UK_10Y_HISTORY), ("20-Year", uk_archive_data.EMBEDDED_UK_20Y_HISTORY)):
         baked = pd.Series({pd.Timestamp(date): value for date, value in rows})
-        daily = uk_data.iadb_series(uk_data.UK_YIELD_SERIES[column])
+        daily = uk_curves.curve_series(column).loc[uk_curves.UK_CURVE_EARLIEST[column] :]
         monthly = daily.groupby(daily.index.to_period("M")).mean()
         monthly.index = monthly.index.start_time
         gap = (baked - monthly).dropna()
@@ -2649,8 +2650,8 @@ CHECKS: tuple[Check, ...] = (
     Check("cnbc_us_more", "CNBC quote feed, U.S. 1m 6m 1y 3y 7y 20y (unofficial)", QUOTES, _quotes("us", EXTRA_US_COLUMNS)),
     Check("census", "U.S. Census state and local finances: a year newer than baked?", None, _census),
     # The UK (batch 3).
-    Check("boe_yields", "Bank of England par yields IUDSNPY, IUDMNPY, IUDLNPY (5, 10, 20 years)", DAILY, _uk_yields),
-    Check("boe_curves", "Bank of England nominal curve (1 2 3 7 30 years, worked out) and swaps (1 3 months), the current month's file", DAILY, _uk_curves),
+    Check("boe_yields", "Bank of England par yields IUDSNPY, IUDMNPY, IUDLNPY (5, 10, 20 years), the check of those worked out", DAILY, _uk_yields),
+    Check("boe_curves", "Bank of England nominal curve (1 to 30 years, worked out) and swaps (1 3 months), the current month's file", DAILY, _uk_curves),
     Check("boe_bank_rate", "Bank of England Bank Rate IUDBEDR (--policy)", DAILY, _rate(rates.uk_policy_target)),
     Check("boe_sonia", "Bank of England SONIA IUDSOIA (--policy:market)", DAILY, _rate(rates.uk_policy_market)),
     Check("boe_announced", "Bank of England news: Bank Rate as announced (--policy)", ANNOUNCED,

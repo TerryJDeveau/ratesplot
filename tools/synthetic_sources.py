@@ -1100,9 +1100,6 @@ def statcan_wds(params: tuple) -> bytes:
 # end, term in years (0: the short rate, Bank Rate), margin above it).
 _UK_OFFSET = 0.6
 _IADB_SERIES = {
-    "IUDSNPY": ("1993-12-01", "B", 5, 0.0),
-    "IUDMNPY": ("1993-11-01", "B", 10, 0.0),
-    "IUDLNPY": ("2000-01-04", "B", 20, 0.0),
     "IUDBEDR": ("1975-01-02", "B", 0, 0.25),
     "IUDSOIA": ("1997-01-02", "B", 0, 0.2),  # SONIA (batch 9.1), just under Bank Rate
     "IUMBV34": ("1995-01-31", "ME", 2, 1.2),

@@ -372,7 +372,6 @@ from .uk_data import (
     ONS_SERIES,
     ONS_SERIES_READ,
     UK_BILLS_SERIES,
-    UK_YIELD_SERIES,
     iadb_download,
     ons_download,
 )
@@ -2865,9 +2864,6 @@ def bake_german_archives(
 # Each Bank of England database series the program reads, for its file's
 # first line. A series read but not named here stops the bake (KeyError).
 _BOE_SERIES_TITLES = {
-    "IUDSNPY": "nominal par yield, 5 years, from the Bank's fitted curve; daily",
-    "IUDMNPY": "nominal par yield, 10 years, from the Bank's fitted curve; daily",
-    "IUDLNPY": "nominal par yield, 20 years, from the Bank's fitted curve; daily",
     "IUDBEDR": "Official Bank Rate; daily",
     "IUDSOIA": "SONIA, the Sterling Overnight Index Average; daily",
     "IUMBV34": "quoted rate on a 2-year fixed-rate mortgage at 75% loan to value; monthly",
@@ -2889,9 +2885,9 @@ _NO_DATES = pd.DatetimeIndex([])
 
 
 def boe_baked_codes() -> list[str]:
-    """Every Bank of England series the program reads: the yields (``uk_data``), Bank Rate, SONIA and the mortgage rates (``rates``) of its database, the Treasury bills' discount to 2017, gold's price to 2017 (``metals``); the terms of its curves, from its Yield curves page (batch 13.3, 50.4; ``uk_curves``)."""
+    """Every Bank of England series the program reads: Bank Rate, SONIA and the mortgage rates (``rates``) of its database, the Treasury bills' discount to 2017 (``uk_data``), gold's price to 2017 (``metals``); the yields, terms of its curves, from its Yield curves page (batch 13.3, 50.4, 50.6; ``uk_curves``)."""
     return sorted({
-        *UK_YIELD_SERIES.values(), UK_BILLS_SERIES, UK_POLICY_SERIES, UK_MARKET_SERIES, *UK_MORTGAGE_SERIES.values(), BOE_GOLD_SERIES,
+        UK_BILLS_SERIES, UK_POLICY_SERIES, UK_MARKET_SERIES, *UK_MORTGAGE_SERIES.values(), BOE_GOLD_SERIES,
         *(curve_code(column) for curve in uk_curves.CURVES for column in curve.terms),
     })
 

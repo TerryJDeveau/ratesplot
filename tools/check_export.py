@@ -161,11 +161,14 @@ _LISTED_SAID = {
 
 _UK_CURVE = "worked out, as par yields, from the Bank of England's spot curve"
 _UK_SWAPS = "from 2009 worked out from the Bank of England's curve of overnight index swaps, no government's yield"
-# What the second row says of the UK's yields in each case that holds worked-out ones, in full (50.4); uk_rates has its 2-year in the spread alone.
+# What the second row says of the UK's yields in each case that holds worked-out ones, in full (50.4, 50.6); uk_rates has its 2-year in the spread alone.
 UK_SAID = {
-    "uk_rates": f"; the UK's 2-year yield {_UK_CURVE}",
+    "uk_rates": f"; the UK's 2-, 5-, 10- and 20-year yields {_UK_CURVE}",
+    "all4": f"; the UK's 5-, 10- and 20-year yields {_UK_CURVE}",
+    **dict.fromkeys(("cpi", "population"), f"; the UK's 5-, 10- and 20-year yields (the 20-year from 1992) {_UK_CURVE}"),
+    **dict.fromkeys(("cmp_market", "cmp_gap", "cmp_listed_r"), f"; the UK's 10-year yield {_UK_CURVE}"),
     "uk_short_2012": f"; the UK's 2-year yield {_UK_CURVE}; the UK's 1- and 3-month yields {_UK_SWAPS}",
-    "uk_spreads_months": f"; the UK's 2- and 30-year yields {_UK_CURVE}; the UK's 3-month yield before 2009 worked out from its Treasury bills' rate of discount; the UK's 3-month yield {_UK_SWAPS}",
+    "uk_spreads_months": f"; the UK's 2-, 10-, 20- and 30-year yields (the 10-year from 1979, the 20-year from 1992) {_UK_CURVE}; the UK's 3-month yield before 2009 worked out from its Treasury bills' rate of discount; the UK's 3-month yield {_UK_SWAPS}",
 }
 
 

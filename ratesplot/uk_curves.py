@@ -6,18 +6,22 @@ file for every curve. A drawing asks for the second alone, after the bake's
 last day; the bake for the first at each month's first run (``bake``).
 
 * Real yields: the spot curve fitted to index-linked gilts, as published.
-* 1, 2, 3, 7 and 30 years: **worked out here**. The Bank publishes its nominal
-  curve as spot yields, and as par yields at 5, 10 and 20 years alone
-  (``uk_data``). A par yield is the coupon at which a gilt paying it each
-  half-year would stand at 100, so it follows from the spot curve
-  (``par_yields``). Measured 2027-01-01 against the Bank's own, over every day
-  both have: 0.00 points apart at the median at 5 and 10 years, 0.02 (rms);
-  to 2004 within 0.0015 on 997 days in 1,000. Since then the Bank's par yields
-  have left its own curve, the 20-year's 0.17 points under it in 2023 and 2024,
-  though the spot yields its database publishes equal the curve's files every
-  day. The spot yields themselves are 0.03 to 0.13 points from the par ones at
-  the median of each term. By the day from 1979-01-02; 30 years from
-  2016-01-04, the curve having ended at 25 before.
+* The nominal terms, 1 to 30 years: **worked out here**. The Bank publishes its
+  nominal curve as spot yields, and as par yields at 5, 10 and 20 years alone
+  (its database's IUDSNPY, IUDMNPY and IUDLNPY, drawn until 14.13). A par yield
+  is the coupon at which a gilt paying it each half-year would stand at 100, so
+  it follows from the spot curve (``par_yields``). Measured 2027-01-02 against
+  the Bank's own, over every day both have: 0.00 points apart at the median at 5
+  and 10 years, 0.02 (rms); to 2004 within 0.0015 on 997 days in 1,000. Since
+  then the Bank's par yields have left its own curve, the 20-year's 0.17 points
+  under it in 2023 and 2024, though the spot yields its database publishes equal
+  the curve's files every day. So every term is the curve's (Terry, 2027-01-02,
+  decision 331), which comes out as early as the database or a day sooner. The
+  spot yields themselves are 0.03 to 0.13 points from the par ones at the median
+  of each term. By the day from 1979-01-02; 20 years from 1992-02-11, four long
+  stretches before it having none (1979-05 to 1980-06, 1980-07 to 1985-01,
+  1985-09 to 1986-06, 1991-07 to then); 30 years from 2016-01-04, the curve
+  having ended at 25 before.
 * 1 and 3 months: the Bank's curve of overnight index swaps, each what a
   market expects the overnight rate (SONIA) to average over the term: no
   yield of a government, whose bills have no series that still goes on. By
@@ -32,7 +36,7 @@ from __future__ import annotations
 import functools
 import io
 import zipfile
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from datetime import datetime
 
@@ -46,6 +50,7 @@ from .config import (
     BOE_REAL_CURVE_ARCHIVE_URL,
     BOE_SWAP_CURVE_ARCHIVE_URL,
     DATE_COLUMN,
+    UK_MONTHS_TO,
 )
 from .http import uk_get
 
@@ -64,11 +69,13 @@ UK_REAL_EARLIEST = {
     "20-Year Real": pd.Timestamp("1986-06-09"),
     "30-Year Real": pd.Timestamp("2016-01-04"),
 }
-# The par yields worked out, by their years, and the swaps' rates, by their months, each from its first day (measured 2027-01-01).
-UK_PAR_TERMS = {"1-Year": 1, "2-Year": 2, "3-Year": 3, "7-Year": 7, "30-Year": 30}
+# The par yields worked out, by their years, and the swaps' rates, by their months, each from its first day (measured
+# 2027-01-01 and 02); the 20-year's from the day since which it has no long break, the bake holding its days before it too.
+UK_PAR_TERMS = {"1-Year": 1, "2-Year": 2, "3-Year": 3, "5-Year": 5, "7-Year": 7, "10-Year": 10, "20-Year": 20, "30-Year": 30}
 UK_SWAP_TERMS = {"1-Month": 1, "3-Month": 3}
 UK_CURVE_EARLIEST = {
-    **dict.fromkeys(("1-Year", "2-Year", "3-Year", "7-Year"), pd.Timestamp("1979-01-02")), "30-Year": pd.Timestamp("2016-01-04"),
+    **dict.fromkeys(("1-Year", "2-Year", "3-Year", "5-Year", "7-Year", "10-Year"), pd.Timestamp("1979-01-02")),
+    "20-Year": pd.Timestamp("1992-02-11"), "30-Year": pd.Timestamp("2016-01-04"),
     **dict.fromkeys(UK_SWAP_TERMS, pd.Timestamp("2009-01-02")),
 }
 # A gilt pays its coupon in halves: the spot curve is read at each half-year, as the Bank gives it.
@@ -132,8 +139,25 @@ CURVES = (REAL, NOMINAL, SWAPS)
 
 
 def curve_of(column: str) -> Curve | None:
-    """The curve a chart column of the UK's yields is of; None for the database's."""
+    """The curve a chart column of the UK's yields is of; None for a column of none, which the UK does not have."""
     return next((curve for curve in CURVES if column in curve.terms), None)
+
+
+def par_yields_named(columns: Iterable[str], start: pd.Timestamp, end: pd.Timestamp) -> str:
+    """Which of ``columns`` are par yields worked out in the dates from ``start`` to ``end``: "2- and 30-year yields", "2-year yield"; "" for none.
+
+    One that is a published average before (``UK_MONTHS_TO``) is named from its
+    year where the dates hold those months, and not at all where they hold
+    nothing else: "10-year yield from 1979", "2- and 10-year yields (the 10-year from 1979)".
+    """
+    columns = set(columns)
+    held = [column for column in UK_PAR_TERMS if column in columns and end > UK_MONTHS_TO.get(column, pd.Timestamp.min)]
+    later = {column: f" from {UK_MONTHS_TO[column].year}" for column in held if column in UK_MONTHS_TO and start < UK_MONTHS_TO[column]}
+    years = [str(UK_PAR_TERMS[column]) for column in held]
+    if len(held) < 2:
+        return "".join(f"{UK_PAR_TERMS[column]}-year yield{later.get(column, '')}" for column in held)
+    said = f"{'-, '.join(years[:-1])}- and {years[-1]}-year yields"
+    return said + (f" ({', '.join(f'the {UK_PAR_TERMS[column]}-year{since}' for column, since in later.items())})" if later else "")
 
 
 def curve_code(column: str) -> str:

@@ -859,6 +859,10 @@ def uk_par_yield(years: int) -> pd.Series:
     return pd.Series(found, dtype=float)
 
 
+# The UK's terms that are monthly averages before the curve's days (50.6), each from the day its own are drawn.
+UK_DAYS_FROM = {"10-Year": "1979-01-02", "20-Year": "1992-02-11"}
+
+
 def uk_curve_term(column: str) -> Source:
     """A yield of the Bank of England's curves: a real one as published, a nominal one or a swap's rate worked out here again (50.4)."""
     if column in uk_curves.UK_REAL_TERMS:
@@ -866,7 +870,7 @@ def uk_curve_term(column: str) -> Source:
         return Source(f"Bank of England real spot curve, {years} years", lambda: _clean(uk_curve_points("REAL")[years]))
     if column in uk_curves.UK_PAR_TERMS:
         years = uk_curves.UK_PAR_TERMS[column]
-        return Source(f"Bank of England nominal spot curve, the par yield of {years} years", lambda: _clean(uk_par_yield(years)))
+        return Source(f"Bank of England nominal spot curve, the par yield of {years} years", lambda: _clean(uk_par_yield(years)).loc[UK_DAYS_FROM.get(column) :])
     months = uk_curves.UK_SWAP_TERMS[column]
     return Source(f"Bank of England curve of overnight index swaps, {months} months",
                   lambda: _clean(uk_curve_points("SWAPS")[months].map(lambda rate: round((math.exp(rate / 100 * months / 12) - 1) * 1200 / months, 4))))
@@ -883,32 +887,19 @@ def uk_bills() -> Source:
     return Source(f"Bank of England {uk_data.UK_BILLS_SERIES}, as a yield", read, carry_days=MONTHLY_CARRY_DAYS)
 
 
-# The two days the Bank's par yields are misprints at every term (50.4): the curve's own are drawn.
-UK_MISPRINTED = ("2003-09-12", "2006-12-18")
-
-
-def uk_par_published(column: str) -> Source:
-    """A par yield of the Bank of England's database, its two misprints replaced with the curve's, worked out here."""
-    source = iadb(uk_data.UK_YIELD_SERIES[column])
-
-    def read() -> pd.Series:
-        values, curve = source.read(), uk_par_yield(int(column.split("-")[0]))
-        for day in map(pd.Timestamp, UK_MISPRINTED):
-            if day in values.index and abs(values[day] - curve[day]) > 0.1:
-                values[day] = curve[day]
-        return values
-
-    return Source(source.name, read)
+def uk_months(column: str) -> pd.Series:
+    """The published monthly averages of a term before its days are drawn, to the month before the one they begin in (50.6)."""
+    values = _clean(embedded_frame(uk_data._YIELD_HISTORY[column], "value")["value"])
+    return values.loc[values.index < pd.Timestamp(UK_DAYS_FROM[column]).replace(day=1)]
 
 
 def uk_spread_by_months(first: str, second: str) -> pd.Series:
     """Two of the UK's yields, one less the other, in the months either is monthly (50.4): each month's average less its average, or its end less its end, on its last day, where the 3-month's bills are one of them, the other's average where the month has no more; from the sources whole."""
-    histories = {column: _clean(embedded_frame(rows, "value")["value"]) for column, rows in uk_data._YIELD_HISTORY.items()} | {"3-Month": uk_bills().read()}
+    histories = {column: uk_months(column) for column in UK_DAYS_FROM} | {"3-Month": uk_bills().read()}
     monthly, days = {}, {}
     for column in (first, second):
-        days[column] = (uk_par_published if column in uk_data.UK_YIELD_SERIES else uk_curve_term)(column).read()
-        history = histories.get(column, pd.Series(dtype=float))
-        monthly[column] = {day.to_period("M"): value for day, value in history.items() if day < days[column].index[0]}
+        days[column] = uk_curve_term(column).read()
+        monthly[column] = {day.to_period("M"): value for day, value in histories.get(column, pd.Series(dtype=float)).items()}
     by_ends = "3-Month" in (first, second)
     found = {}
     for month in sorted(set(monthly[first]) | set(monthly[second])):
@@ -2020,11 +2011,9 @@ def yield_sources(nation: str, column: str) -> list[Source]:
             sources.append(built_in(f"{column} stand-in (term-band average)", cdn_data._YIELD_STAND_INS[column], carry_days=MONTHLY_CARRY_DAYS))
         return sources
     if nation == "uk":
-        if column not in uk_data.UK_YIELD_SERIES:
-            return [uk_curve_term(column)] + ([uk_bills()] if column == "3-Month" else [])
-        sources = [uk_par_published(column)]
-        if column in uk_data._YIELD_HISTORY:
-            sources.append(built_in(f"{column} monthly history", uk_data._YIELD_HISTORY[column], carry_days=MONTHLY_CARRY_DAYS))
+        sources = [uk_curve_term(column)] + ([uk_bills()] if column == "3-Month" else [])
+        if column in UK_DAYS_FROM:
+            sources.append(Source(f"{column} monthly history", lambda: uk_months(column), carry_days=MONTHLY_CARRY_DAYS))
         return sources
     if column in de_data.DE_REAL_TERMS:
         return [de_real_term(column)]

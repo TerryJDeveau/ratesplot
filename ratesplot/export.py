@@ -69,7 +69,7 @@ from .config import AKK_NAMED, ASSET_CODES, COMPANY_NAMES, COMPANY_SHARE_CURVES,
 from . import private_data
 from .config import PRIVATE_INDEXES
 from .metals import IMF_MONTHS
-from .uk_curves import UK_PAR_TERMS
+from .uk_curves import UK_PAR_TERMS, par_yields_named
 from .version import version_text
 from .za_data import PRIME_ABOVE_POLICY, PRIME_WORKED_OUT_FROM, ZA_TREASURY_FROM
 
@@ -623,9 +623,9 @@ def _holds_uk_term(curves: Iterable[tuple[str, str]], config: PlotConfig, nation
 
 
 def _uk_par_years(curves: Iterable[tuple[str, str]], config: PlotConfig, nation_key: str) -> str:
-    """Which of the UK's yields a file holds are par yields worked out (50.4, ``uk_curves``): "2- and 30-year yields", "2-year yield"; "" for none."""
-    years = [str(years) for column, years in UK_PAR_TERMS.items() if _holds_uk_term(curves, config, nation_key, f"{years}y")]
-    return "" if not years else f"{years[0]}-year yield" if len(years) == 1 else f"{'-, '.join(years[:-1])}- and {years[-1]}-year yields"
+    """Which of the UK's yields a file holds are par yields worked out (50.4, 50.6, ``uk_curves``): "2- and 30-year yields", "2-year yield", "10-year yield from 1979"; "" for none (``uk_curves.par_yields_named``)."""
+    held = [column for column, years in UK_PAR_TERMS.items() if _holds_uk_term(curves, config, nation_key, f"{years}y")]
+    return par_yields_named(held, config.start - pd.DateOffset(years=int(config.ttm)), config.end)  # a change over twelve months holds the year before the Start too
 
 
 def _said_worked_out(curves: Iterable[tuple[str, str]], config: PlotConfig, nation_key: str, amounts_in: str | None = None, title: str = "") -> str:

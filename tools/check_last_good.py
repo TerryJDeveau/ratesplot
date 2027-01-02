@@ -731,7 +731,7 @@ def main() -> int:
             # Every Bank of England series the case draws (not SONIA, the market rate), each with its bake's last date;
             # the real 30-year a default since batch 50.2.
             ends = {code: baked.read_series("boe", code).index[-1]
-                    for code in ("IUDSNPY", "IUDMNPY", "IUDLNPY", "IUDBEDR", "IUMBV34", "IUMBV37", "IUMBV42", "IUMTLMV",
+                    for code in ("GLC.NOMINAL.PAR.5", "GLC.NOMINAL.PAR.10", "GLC.NOMINAL.PAR.20", "IUDBEDR", "IUMBV34", "IUMBV37", "IUMBV42", "IUMTLMV",
                                  "GLC.REAL.SPOT.30", "GLC.NOMINAL.PAR.2")}  # the 2-year for the default spread, 10y-2y since 50.4
             check_reach("the Bank of England's series", warned, "Bank of England", ends)
             # The Bank of Canada's the case draws: the benchmark group (named once), the 1-month, 3-month and 1-year

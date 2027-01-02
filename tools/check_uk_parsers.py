@@ -69,6 +69,7 @@ from ratesplot.config import (  # noqa: E402
     UK,
     UK_DEBT_COLUMN,
     UK_INTEREST_COLUMN,
+    UK_MONTHS_TO,
     UK_NATIONAL_DEBT_COLUMN,
     UK_NET_DEBT_COLUMN,
     PlotConfig,
@@ -111,7 +112,7 @@ def check_iadb() -> None:
     check("IADB daily: Bank Rate on 2026-10-05, the yields blank that day",
           daily.loc["2026-10-05", "IUDBEDR"] == 3.75 and daily.loc["2026-10-05", "IUDMNPY"] != daily.loc["2026-10-05", "IUDMNPY"])
     check("IADB daily: every series the chart reads is a column",
-          set(uk_data.UK_YIELD_SERIES.values()) | {"IUDBEDR"} <= set(daily.columns), list(daily.columns))
+          {"IUDBEDR"} <= set(daily.columns), list(daily.columns))
     monthly = uk_data.parse_iadb_csv(text("boe_iadb_monthly.csv"))
     check("IADB monthly: dated by the month's last day; the 2-year fixed for August 2026",
           monthly.loc["2026-08-31", "IUMBV34"] == 4.92 and monthly.index[0] == pd.Timestamp("2025-01-31"))
@@ -128,16 +129,16 @@ def check_iadb() -> None:
     real_get, uk_data.uk_get = uk_data.uk_get, redirected
     printed = io.StringIO()
     try:
-        message = raises(uk_data.iadb_download, "IUDMNPY")
+        message = raises(uk_data.iadb_download, "IUDBEDR")
         with contextlib.redirect_stdout(printed):
-            series = uk_data.iadb_series("IUDMNPY")
+            series = uk_data.iadb_series("IUDBEDR")
     finally:
         uk_data.uk_get = real_get
     check("IADB: a redirect raises, naming the page", message is not None and "ErrorPage" in message, message)
-    bake_ = baked.read_series(uk_data.BOE_BAKED_SOURCE, "IUDMNPY")
+    bake_ = baked.read_series(uk_data.BOE_BAKED_SOURCE, "IUDBEDR")
     said = printed.getvalue()
-    check("IADB (19.2): the recent part redirected, the 10-year is its bake alone, with a warning naming it and its last date",
-          bake_ is not None and series.equals(bake_) and "Bank of England IUDMNPY: its recent values unavailable" in said
+    check("IADB (19.2): the recent part redirected, Bank Rate is its bake alone, with a warning naming it and its last date",
+          bake_ is not None and series.equals(bake_) and "Bank of England IUDBEDR: its recent values unavailable" in said
           and f"drawn from its baked history, to {bake_.index[-1]:%Y-%m-%d}." in said, said.strip())
 
 
@@ -222,7 +223,7 @@ def check_curves() -> None:
     par = uk_curves.parse_curve(zipped, uk_curves.NOMINAL)
     level = round(200 * (math.exp(0.02) - 1), 4)
     check("curves: on a flat curve of 4% every par yield is the same coupon paid in halves, 4.0403%", level == 4.0403 and (par.loc["2020-01-02"] == level).all() and list(par) == list(uk_curves.UK_PAR_TERMS), par.to_dict())
-    check("curves: a day blank at the half-year has its par yields, and none past the curve's end", (par.loc["2020-01-03", ["1-Year", "2-Year", "3-Year", "7-Year"]] == level).all() and math.isnan(par.loc["2020-01-03", "30-Year"]), par.loc["2020-01-03"].to_dict())
+    check("curves: a day blank at the half-year has its par yields, and none past the curve's end", (par.loc["2020-01-03", ["1-Year", "2-Year", "3-Year", "5-Year", "7-Year", "10-Year", "20-Year"]] == level).all() and math.isnan(par.loc["2020-01-03", "30-Year"]), par.loc["2020-01-03"].to_dict())
     rising = pd.DataFrame([[2.0, 3.0, 3.5, 4.0]], columns=[0.5, 1.0, 1.5, 2.0])
     worth = [math.exp(-time * rate / 100) for time, rate in ((0.5, 2.0), (1.0, 3.0), (1.5, 3.5), (2.0, 4.0))]
     coupon = float(uk_curves.par_yields(rising, {"2-Year": 2}).iloc[0, 0])
@@ -236,10 +237,7 @@ def check_curves() -> None:
     check("curves: ... and from the only spot sheet of 2009 to 2015", uk_curves.parse_curve(old, uk_curves.SWAPS).equals(rates))
     for what, content in (("no workbook of the curve", bundle(OIS=workbook(swaps))), ("no sheet of spot yields", bundle(GLC_Nominal=workbook({"2. fwd curve": flat}))), ("no row of maturities", bundle(GLC_Nominal=workbook({"4. spot curve": flat[2:]})))):
         check(f"curves: {what}: refused", bool(raises(uk_curves.parse_curve, content, uk_curves.NOMINAL)))
-    published = pd.Series([4.738, 4.9666, 4.653], index=pd.DatetimeIndex(["2003-09-11", "2003-09-12", "2003-09-15"]))
-    mended = uk_data._mended("10-Year", published)
-    corrected = uk_data._mended("10-Year", published.replace(4.9666, 4.6251))
-    check("the Bank's misprint of 2003-09-12 drawn as its curve's, 4.6254; once it is corrected there, as published", list(mended) == [4.738, 4.6254, 4.653] and corrected.iloc[1] == 4.6251 and published.iloc[1] == 4.9666, list(mended))
+    check_days_and_months()
     bills = uk_data.bill_yields()
     check("the bills' yield from their discount: 16.2838 in 1980-03 is 16.9729, by the month's last day, to 2008-12", bills.get(pd.Timestamp("1980-03-31")) == 16.9729 and len(bills) == 408
           and bills.index[-1] == pd.Timestamp("2008-12-31") and bills.index.is_month_end.all(), (bills["1980-03"].to_dict(), len(bills)))
@@ -257,11 +255,45 @@ def check_curves() -> None:
           and [str(day.date()) for day in mixed.index] == ["2000-01-31", "2000-02-29", "2000-03-31"], (both.to_dict(), mixed.to_dict()))
 
 
+def check_days_and_months() -> None:
+    """The 5-, 10- and 20-year from the curve, the last two after their published monthly averages (50.6), from the baked files alone, no request made."""
+    def no_answer(*_args, **_kwargs):
+        raise requests.ConnectionError("refused by check_uk_parsers")
+
+    real_get, uk_curves.uk_get = uk_curves.uk_get, no_answer
+    try:
+        with contextlib.redirect_stdout(io.StringIO()):
+            config = cli.parse_args(["--no-gui", "--na:gb", "-s:1970", "--e:2026-09-30", "--yields:5,10,20", "--spreads:20y-10y"])
+            frame = uk_data.fetch_uk_yields(config)
+    finally:
+        uk_curves.uk_get = real_get
+    ten, twenty, five = (frame[f"{years}-Year"].dropna() for years in (10, 20, 5))
+    through = frame.attrs[uk_data.YIELD_HISTORY_ATTR]
+    day = pd.Timestamp
+    check("the 10-year: its monthly averages to 1978-12 (13.11), its own days from 1979-01-02 (12.953), nothing on the 1st between",
+          ten[day("1978-12-01")] == 13.11 and ten[day("1979-01-02")] == 12.953 and day("1979-01-01") not in ten.index and through["10-Year"] == day("1978-12-01"), ten["1978-11":"1979-01-05"].to_dict())
+    check("the 20-year: its monthly averages to 1992-01 (9.33), its own days from 1992-02-11 (9.0922), none of the curve's before",
+          twenty[day("1992-01-01")] == 9.33 and twenty["1992-02"].index[0] == day("1992-02-11") and twenty[day("1992-02-11")] == 9.0922 and through["20-Year"] == day("1992-01-01")
+          and twenty[:"1992-01"].index.is_month_start.all(), twenty["1991-12":"1992-02-13"].to_dict())
+    check("the 5-year from 1979-01-02, with no months before it", five.index[0] == day("1979-01-02") and "5-Year" not in through, five.index[0])
+    # The coupon of a gilt at 100 by the spot yields the Bank's file of 2003-09-12 gives (its published 10-year that day, 4.9666, is a misprint).
+    check("2003-09-12: the curve's 4.6254, not the misprint published", ten[day("2003-09-12")] == 4.6254, ten[day("2003-09-12")])
+    check("the words' years are the months' in which the days begin", all(uk_curves.UK_CURVE_EARLIEST[column].to_period("M").to_timestamp() == first for column, first in UK_MONTHS_TO.items()), UK_MONTHS_TO)
+    spread = _difference(frame, "20-Year", "10-Year", frame.attrs[uk_data.BESIDE_MONTHS_ATTR]).dropna()
+    beside = 13.68 - ten["1979-01"].mean()
+    check("20y-10y: the averages' difference to 1978-12; in 1979-01 the 20-year's average less the 10-year's own of the month; by the day from 1992-02-11",
+          abs(spread[day("1978-12-01")] - 0.11) < 1e-9 and abs(spread[day("1979-01-01")] - beside) < 1e-9 and day("1979-01-02") not in spread.index
+          and spread["1992-02"].index[0] == day("1992-02-11") and abs(spread[day("1992-02-11")] - (9.0922 - 9.3675)) < 1e-9, spread["1978-12":"1979-02"].to_dict())
+
+
 def check_words() -> None:
     """What is said of the UK's yields worked out (50.4): the legend's names by the window (``config.yield_label``), a saved file's sentences (``export._said_worked_out``)."""
     for column, key, start, end, wanted in (
         ("2-Year", "uk", "1990-01-01", "2026-12-31", "2-Year Yield (worked out)"), ("30-Year", "uk", "2020-01-01", "2026-12-31", "30-Year Yield (worked out)"),
-        ("1-Month", "uk", "1990-01-01", "2026-12-31", "1-Month Yield (OIS)"), ("10-Year", "uk", "1990-01-01", "2026-12-31", "10-Year Yield"),
+        ("1-Month", "uk", "1990-01-01", "2026-12-31", "1-Month Yield (OIS)"), ("10-Year", "uk", "1990-01-01", "2026-12-31", "10-Year Yield (worked out)"),
+        ("10-Year", "uk", "1970-01-01", "2026-12-31", "10-Year Yield (worked out from 1979)"), ("10-Year", "uk", "1970-01-01", "1979-01-01", "10-Year Yield"), ("10-Year", "uk", None, None, "10-Year Yield (worked out from 1979)"),
+        ("20-Year", "uk", "1979-01-02", "1992-01-31", "20-Year Yield"), ("20-Year", "uk", "1992-01-31", "2026-12-31", "20-Year Yield (worked out from 1992)"), ("20-Year", "uk", "1992-02-01", "2026-12-31", "20-Year Yield (worked out)"),
+        ("5-Year", "uk", "1970-01-01", "2026-12-31", "5-Year Yield (worked out)"), ("10-Year", "us", "1990-01-01", "2026-12-31", "10-Year Yield"),
         ("3-Month", "uk", "1990-01-01", "2026-12-31", "3-Month Yield (Treasury Bills, OIS from 2009)"), ("3-Month", "uk", None, None, "3-Month Yield (Treasury Bills, OIS from 2009)"),
         ("3-Month", "uk", "1990-01-01", "2008-12-31", "3-Month Yield (Treasury Bills)"), ("3-Month", "uk", "1990-01-01", "2009-01-01", "3-Month Yield (Treasury Bills)"), ("3-Month", "uk", "1990-01-01", "2009-01-02", "3-Month Yield (Treasury Bills, OIS from 2009)"),
         ("3-Month", "uk", "2008-12-31", "2026-12-31", "3-Month Yield (Treasury Bills, OIS from 2009)"), ("3-Month", "uk", "2009-01-01", "2026-12-31", "3-Month Yield (OIS)"),
@@ -281,23 +313,27 @@ def check_words() -> None:
     three = swaps("3-month yield")
     one = lambda column, start="1990-01-01": yield_label(column, "uk", pd.Timestamp(start), pd.Timestamp("2026-12-31"))  # noqa: E731
     charts = [
-        ("its 10-year alone", "uk", "", "1990", [one("10-Year")], ""), ("its 2-year", "uk", "", "1990", [one("10-Year"), one("2-Year")], par("2-year yield")),
-        ("its 1-, 2- and 30-year", "uk", "", "1990", [one(name) for name in ("30-Year", "10-Year", "2-Year", "1-Year")], par("1-, 2- and 30-year yields")),
+        ("its 10-year alone", "uk", "", "1990", [one("10-Year")], par("10-year yield")), ("its 2-year", "uk", "", "1990", [one("2-Year")], par("2-year yield")),
+        ("its 10-year from 1970", "uk", "", "1970", [one("10-Year", "1970-01-01")], par("10-year yield from 1979")), ("its 10-year to 1978", "uk", "--e:1978-12-31", "1970", ["10-Year Yield"], ""),
+        ("its 20-year to 1991", "uk", "--e:1991-12-31", "1970", ["20-Year Yield"], ""), ("the change over twelve months of its 10-year from 1979-06", "uk", "--ttm", "1979-06", ["10-Year Yield (worked out), TTM change"], par("10-year yield from 1979")),
+        ("its 1-, 2-, 10- and 30-year", "uk", "", "1990", [one(name) for name in ("30-Year", "10-Year", "2-Year", "1-Year")], par("1-, 2-, 10- and 30-year yields")),
+        ("its 2-, 10- and 20-year from 1970", "uk", "", "1970", [one(name, "1970-01-01") for name in ("20-Year", "10-Year", "2-Year")], par("2-, 10- and 20-year yields (the 10-year from 1979, the 20-year from 1992)")),
+        ("its 10- and 20-year from 1985", "uk", "", "1985", [one(name, "1985-01-01") for name in ("20-Year", "10-Year")], par("10- and 20-year yields (the 20-year from 1992)")),
         ("its 7-year less later inflation", "uk", "", "1990", [one("7-Year Yield Less Later Inflation")], par("7-year yield")),
-        ("its 10-year less the target", "uk", "", "1990", [one("10-Year Yield Less Target")], ""),
-        ("its spread 10y-2y", "uk", "", "1990", [spread_label(("10y", "2y"))], par("2-year yield")), ("its spread 20y-10y", "uk", "", "1990", [spread_label(("20y", "10y"))], ""),
+        ("its 10-year less the target", "uk", "", "1990", [one("10-Year Yield Less Target")], par("10-year yield")),
+        ("its spread 10y-2y", "uk", "", "1990", [spread_label(("10y", "2y"))], par("2- and 10-year yields")), ("its spread 20y-10y", "uk", "", "1993", [spread_label(("20y", "10y"))], par("10- and 20-year yields")),
         ("its 3-month from 1990", "uk", "", "1990", [one("3-Month")], f"{bills}; {three}"), ("its 3-month from 2009", "uk", "", "2009", [one("3-Month", "2009-01-01")], three),
         ("the change over twelve months of its 3-month from 2009-06, which 2008's bills are taken from", "uk", "--ttm", "2009-06", [f"{one('3-Month', '2009-06-01')}, TTM change"], f"{bills}; {three}"),
         ("its 3-month from 1990 to the 1st of 2009", "uk", "--e:2009-01-01", "1990", [one("3-Month")], bills),
         ("its 3-month from 1990 to 2000", "uk", "--e:2000-12-31", "1990", [one("3-Month")], bills), ("its 1- and 3-month from 2009", "uk", "", "2009", [one("3-Month", "2009-01-01"), one("1-Month")], swaps("1- and 3-month yields")),
-        ("its change over twelve months of 10y-2y", "uk", "--ttm", "1990", [f"{spread_label(('10y', '2y'))}, TTM change"], par("2-year yield")),
+        ("its change over twelve months of 10y-2y", "uk", "--ttm", "1990", [f"{spread_label(('10y', '2y'))}, TTM change"], par("2- and 10-year yields")),
         ("... and of its 2-year", "uk", "--ttm", "1990", [f"{one('2-Year')}, TTM change"], par("2-year yield")),
         ("its spread 30y-3m from 1990", "uk", "", "1990", [spread_label(("30y", "3m"))], f"{par('30-year yield')}; {bills}; {three}"), ("its 1-month", "uk", "", "1990", [one("1-Month")], swaps("1-month yield")),
         ("the U.S. 2-year", "us", "", "1990", [yield_label("2-Year", "us")], ""),
     ]
     both, without = ["United Kingdom", "United States"], ["Canada", "United States"]
-    for measure, start, wanted in (("2y", "1990", par("2-year yield")), ("10y", "1990", ""), ("10y-2y", "1990", par("2-year yield")), ("i30", "1990", par("30-year yield")),
-                                   ("3m", "1990", f"{bills}; {three}"), ("3m", "2009", three), ("10y-3m", "1990", f"{bills}; {three}")):
+    for measure, start, wanted in (("2y", "1990", par("2-year yield")), ("10y", "1990", par("10-year yield")), ("10y", "1970", par("10-year yield from 1979")), ("10y-2y", "1990", par("2- and 10-year yields")), ("i30", "1990", par("30-year yield")),
+                                   ("3m", "1990", f"{bills}; {three}"), ("3m", "2009", three), ("10y-3m", "1990", f"{par('10-year yield')}; {bills}; {three}")):
         charts += [(f"the comparison of {measure} from {start}, the UK in it", export.COMPARE_KEY, measure, start, both, wanted), (f"the comparison of {measure} from {start}, the UK not in it", export.COMPARE_KEY, measure, start, without, "")]
     for what, key, measure, start, names, wanted in charts:
         config = cli.parse_args(["--no-gui", "--na:gb,ca,us", f"-s:{start}", "--e:2026-12-31", *([measure if measure.startswith("--") else f"--compare:{measure}"] if measure else [])])
@@ -381,7 +417,7 @@ def check_ons_bake() -> None:
 
 def check_cnbc() -> None:
     quotes = {quote["symbol"]: quote for quote in json.loads(text("cnbc_gb_quotes.json"))["FormattedQuoteResult"]["FormattedQuote"]}
-    asked = latest._quote_symbols("uk", list(uk_data.UK_YIELD_SERIES))
+    asked = latest._quote_symbols("uk", ["5-Year", "10-Year", "20-Year"])
     check("CNBC: every UK symbol asked for is in the feed", set(asked.values()) <= set(quotes), sorted(quotes))
     check("CNBC: the 3-month repo rate is not asked for", "GB3M-GB" not in asked.values())
     readable = []

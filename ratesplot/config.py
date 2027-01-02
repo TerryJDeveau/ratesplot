@@ -1146,9 +1146,12 @@ MARKET_YIELD_TERMS = (*NOMINAL_YIELD_TERMS, *REAL_YIELD_TERMS)
 # (50.4): par yields from the Bank of England's spot curve, and its short rates, the bills' to 2008 and then the overnight
 # index swaps'.
 UK_SWAPS_FROM = pd.Timestamp("2009-01-01")
+# The UK's terms that are published monthly averages before this day, and worked out from it (50.6).
+UK_MONTHS_TO = {"10-Year": pd.Timestamp("1979-01-01"), "20-Year": pd.Timestamp("1992-02-01")}
 YIELD_WORDS = {
     "uk": {
-        **dict.fromkeys(("1-Year", "2-Year", "3-Year", "7-Year", "30-Year"), (("worked out", None),)),
+        **dict.fromkeys(("1-Year", "2-Year", "3-Year", "5-Year", "7-Year", "30-Year"), (("worked out", None),)),
+        "10-Year": (("", None), ("worked out", UK_MONTHS_TO["10-Year"])), "20-Year": (("", None), ("worked out", UK_MONTHS_TO["20-Year"])),
         "1-Month": (("OIS", None),), "3-Month": (("Treasury Bills", None), ("OIS", UK_SWAPS_FROM)),
     },
 }
@@ -1163,14 +1166,15 @@ def yield_label(column: str, key: str, start: pd.Timestamp | None = None, end: p
 
     One of ``YIELD_WORDS`` says what it is: "2-Year Yield (worked out)"; of
     two parts, those a chart from ``start`` to ``end`` holds: "3-Month Yield
-    (Treasury Bills, OIS from 2009)", or "3-Month Yield (OIS)" from 2010.
+    (Treasury Bills, OIS from 2009)", or "3-Month Yield (OIS)" from 2010. A
+    part with no words is as published: "10-Year Yield (worked out from 1979)".
     """
     if column in MADE_UP_COLUMNS:
         return column.replace("Less Target", less_target_words(key))
     parts = YIELD_WORDS.get(key, {}).get(column, ())
     nexts = [since for _words, since in parts[1:]] + [None]
     held = [(words, since) for (words, since), until in zip(parts, nexts) if (until is None or start is None or start < until) and (since is None or end is None or end > since)]  # the day itself a holiday
-    said = ", ".join(words if not place else f"{words} from {since:%Y}" for place, (words, since) in enumerate(held))
+    said = ", ".join(words if not place else f"{words} from {since:%Y}" for place, (words, since) in enumerate(held) if words)
     return f"{column} Yield ({said})" if said else f"{column} Yield"
 
 
