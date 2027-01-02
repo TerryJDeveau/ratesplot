@@ -3034,7 +3034,9 @@ def _curve_for_the_bake(curve: uk_curves.Curve) -> pd.DataFrame:
 
     The current month's file, which the Bank adds to each day, is read at
     every bake. The archive, 12 to 39 MB, holds the months finished, and is read
-    only at the first bake of a month, or with a term not baked yet (Terry, 2026-10-28,
+    only at the first bake of a month, with a term not baked yet, or while
+    days are missing among the newest (``uk_curves.days_missing``: the month
+    before's last, where the archive lagged at that first bake; Terry, 2026-10-28,
     decision 89: "We only poll for data we need"); it may lag the month's
     turn, so the days baked after its last are kept.
     """
@@ -3043,7 +3045,7 @@ def _curve_for_the_bake(curve: uk_curves.Curve) -> pd.DataFrame:
     known = {column: series for column, series in bakes.items() if series is not None}
     held = pd.DataFrame(known, columns=list(curve.terms), dtype=float) if known else latest.iloc[:0]
     this_month = latest.index.min() if not latest.empty else pd.Timestamp.now().normalize()
-    if len(known) < len(curve.terms) or held.index.max().to_period("M") != this_month.to_period("M"):
+    if len(known) < len(curve.terms) or held.index.max().to_period("M") != this_month.to_period("M") or uk_curves.days_missing(held.index.union(latest.index)):
         archive = uk_curves.curve_archive(curve)
         held = pd.concat([archive, held.loc[held.index > archive.index.max()]])
     return pd.concat([held.loc[held.index < this_month], latest]).sort_index()

@@ -205,6 +205,12 @@ def _before_the_chart_ends(start: pd.Timestamp) -> bool:
     return end is None or start <= end + CHART_READS_PAST_END
 
 
+def chart_reaches(day: pd.Timestamp) -> bool:
+    """Whether the chart being prepared ends on ``day`` or after it (always, outside a chart)."""
+    end = getattr(_chart, "end", None)
+    return end is None or end >= day
+
+
 def _recent_start(baked: pd.Series, recent: pd.DateOffset, stopped: pd.Timestamp | None) -> pd.Timestamp | None:
     """The day a baked series' recent part is asked from (``with_recent_part``); None where it is not asked: the series stopped, or the chart ending a year before that day."""
     if stopped is not None:

@@ -784,7 +784,8 @@ US_ARCHIVE_BEGIN_MARKER = "# BEGIN AUTO-GENERATED U.S. ARCHIVE DATA"
 US_ARCHIVE_END_MARKER = "# END AUTO-GENERATED U.S. ARCHIVE DATA"
 
 # The UK (batch 3, 2026-10-06): the Bank of England's statistical database
-# (IADB: gilt yields, Bank Rate, quoted mortgage rates) and the Office for
+# (IADB: Bank Rate, quoted mortgage rates), its curves of gilt yields (50.6,
+# ``uk_curves``) and the Office for
 # National Statistics (debt, interest, GDP, population), both read live; the
 # Bank's "A millennium of macroeconomic data" (no longer updated) baked into
 # ``ratesplot/uk_archive_data.py``. Spans measured from Terry's laptop
@@ -1146,8 +1147,8 @@ MARKET_YIELD_TERMS = (*NOMINAL_YIELD_TERMS, *REAL_YIELD_TERMS)
 # (50.4): par yields from the Bank of England's spot curve, and its short rates, the bills' to 2008 and then the overnight
 # index swaps'.
 UK_SWAPS_FROM = pd.Timestamp("2009-01-01")
-# The UK's terms that are published monthly averages before this day, and worked out from it (50.6).
-UK_MONTHS_TO = {"10-Year": pd.Timestamp("1979-01-01"), "20-Year": pd.Timestamp("1992-02-01")}
+# The UK's terms that are published monthly averages at first: the day before their own days begin, which are worked out (50.6; ``uk_curves.UK_CURVE_EARLIEST``).
+UK_MONTHS_TO = {"10-Year": pd.Timestamp("1979-01-01"), "20-Year": pd.Timestamp("1992-02-10")}
 YIELD_WORDS = {
     "uk": {
         **dict.fromkeys(("1-Year", "2-Year", "3-Year", "5-Year", "7-Year", "30-Year"), (("worked out", None),)),
@@ -3663,7 +3664,9 @@ class CountryMetadata:
         every chart naming a real term reached nations that lack it).
 
         The UK's 1- and 3-month, bills' and swaps' (50.4), are no gilt's: with
-        only those drawn, "UK Short-Term Yields" (``SHORT_TERMS_ALONE``).
+        only those drawn, "UK Short-Term Yields" (``SHORT_TERMS_ALONE``). Its
+        monthly averages are of actual gilts, not of the fitted curve: a chart
+        that ends before any chosen term's own days keeps "UK Gilt Yields" alone.
         """
         yield_phrase = self.yield_title
         nation = nation_by_key(self.key)
@@ -3671,6 +3674,8 @@ class CountryMetadata:
         short_terms, short_title = SHORT_TERMS_ALONE.get(self.key, ((), ""))
         if terms and all(term in short_terms for term in terms):
             yield_phrase = short_title
+        elif self.key == "uk" and config.end is not None and all(config.end <= UK_MONTHS_TO.get(YIELD_TERMS[MADE_UP_NOMINAL.get(term, term)], UK_MONTHS_TO["10-Year"]) for term in terms):
+            yield_phrase = yield_phrase.split(" (")[0]
         real_drawn = [term for term in terms if term in REAL_YIELD_TERMS]
         if real_drawn:
             yield_phrase = yield_phrase.split(" (")[0]

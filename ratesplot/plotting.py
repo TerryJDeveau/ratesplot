@@ -665,7 +665,7 @@ def add_canadian_yield_lines(ax: Axes, yields: pd.DataFrame, config: PlotConfig)
 
 
 def add_uk_yield_lines(ax: Axes, yields: pd.DataFrame, config: PlotConfig) -> list[Line2D]:
-    """Plot the UK's yields: each term's monthly history as steps, then its daily par yield (``uk_data.fetch_uk_yields``)."""
+    """Plot the UK's yields: each term's monthly history as steps, then its own days (``uk_data.fetch_uk_yields``)."""
     through = dict(yields.attrs.get(YIELD_HISTORY_ATTR, {}))
     return add_stepped_yield_lines(ax, yields, config, "uk", through.get)
 

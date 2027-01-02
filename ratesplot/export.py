@@ -69,7 +69,7 @@ from .config import AKK_NAMED, ASSET_CODES, COMPANY_NAMES, COMPANY_SHARE_CURVES,
 from . import private_data
 from .config import PRIVATE_INDEXES
 from .metals import IMF_MONTHS
-from .uk_curves import UK_PAR_TERMS, par_yields_named
+from .uk_curves import UK_PAR_TERMS, par_yields_named, two_sources_named
 from .version import version_text
 from .za_data import PRIME_ABOVE_POLICY, PRIME_WORKED_OUT_FROM, ZA_TREASURY_FROM
 
@@ -519,6 +519,8 @@ OECD_SHARES_NAMED = "the OECD (Financial market, share prices)"
 _COMPANY_WORDS = "|".join(re.escape(name) for name in sorted(COMPANY_NAMES.values(), key=len, reverse=True))
 _COMPANY_FIGURES = re.compile(rf" market value in \S|\b(?:{_COMPANY_WORDS}) per |(?: per | in )(?:{_COMPANY_WORDS})\b")
 _ESTIMATED = re.compile(r"before listing, estimated")
+# The debt or interest of the U.S. states alone, or of the local governments alone (58.2): "State US Public Debt at Own Prices".
+_STATE_OR_LOCAL = re.compile(r"(?:State|Local) (?!&)")
 SEC_NAMED = "companies' and money managers' reports to the U.S. Securities and Exchange Commission"
 
 
@@ -622,6 +624,13 @@ def _holds_uk_term(curves: Iterable[tuple[str, str]], config: PlotConfig, nation
     return any(name.startswith(f"{YIELD_TERMS[term]} Yield") or term.upper() in name.partition(" Spread")[0].split("–") for name in names)
 
 
+def _holds_uk_spread(curves: Iterable[tuple[str, str]], config: PlotConfig, nation_key: str, pair: tuple[str, str]) -> bool:
+    """Whether a file holds the UK's spread ``pair`` (terms), on its chart or among the nations compared by it."""
+    if nation_key == COMPARE_KEY:
+        return compare_spread(config.compare_measure) == pair and _holds_uk_term(curves, config, nation_key, pair[0])
+    return nation_key == "uk" and any(name.startswith("–".join(pair).upper() + " Spread") for name, axis in curves if axis == YIELD_AXIS)
+
+
 def _uk_par_years(curves: Iterable[tuple[str, str]], config: PlotConfig, nation_key: str) -> str:
     """Which of the UK's yields a file holds are par yields worked out (50.4, 50.6, ``uk_curves``): "2- and 30-year yields", "2-year yield", "10-year yield from 1979"; "" for none (``uk_curves.par_yields_named``)."""
     held = [column for column, years in UK_PAR_TERMS.items() if _holds_uk_term(curves, config, nation_key, f"{years}y")]
@@ -635,6 +644,9 @@ def _said_worked_out(curves: Iterable[tuple[str, str]], config: PlotConfig, nati
         said.append(f"the prime lending rate from {PRIME_WORKED_OUT_FROM:%Y-%m-%d} worked out as the policy rate plus {PRIME_ABOVE_POLICY:.2f} points")
     if (years := _uk_par_years(curves, config, nation_key)):
         said.append(f"the UK's {years} worked out, as par yields, from the Bank of England's spot curve")
+    pairs = [pair for pair in (("20y", "10y"), ("20y", "5y")) if _holds_uk_spread(curves, config, nation_key, pair)]
+    if (spreads := two_sources_named(pairs, config.start - pd.DateOffset(years=int(config.ttm)), config.end)):
+        said.append(f"the UK's {spreads} from 1979 to 1992-01 of two sources: the 20-year's published average of each month less the curve's average of the other term")
     # A change over twelve months holds the year before the Start too.
     if _holds_uk_term(curves, config, nation_key, "3m") and config.start - pd.DateOffset(years=int(config.ttm)) < UK_SWAPS_FROM:
         said.append("the UK's 3-month yield before 2009 worked out from its Treasury bills' rate of discount")
@@ -642,7 +654,8 @@ def _said_worked_out(curves: Iterable[tuple[str, str]], config: PlotConfig, nati
     if swaps and config.end > UK_SWAPS_FROM:
         said.append(f"the UK's {'- and '.join(swaps)}-month yield{'s' if len(swaps) > 1 else ''} from 2009 worked out from the Bank of England's curve of overnight index swaps, no government's yield")
     if any(OWN_PRICES_SUFFIX in name for name, _axis in curves):  # 58.2
-        said.append("debt and interest at own prices: each level's adjusted for inflation with the U.S. Bureau of Economic Analysis' price index of what that level of government buys, not consumer prices")
+        together = " (the states' and the local governments', taken apart, with that of the two together)" if any(OWN_PRICES_SUFFIX in name and _STATE_OR_LOCAL.match(name) for name, _axis in curves) else ""
+        said.append(f"debt and interest at own prices: each level's adjusted for inflation with the U.S. Bureau of Economic Analysis' price index of what that level of government buys{together}, not consumer prices")
     if any(_REAL_RATE.search(name) for name, _axis in curves):
         prices = nation_key == COMPARE_KEY and compare_kind(config.compare_measure) == "commodities"  # 56.3
         said.append("the commodities' prices adjusted for inflation worked out from the prices quoted and the currency's consumer prices" if prices

@@ -111,7 +111,7 @@ were worth before their listing, estimated, the filing behind each named in `bef
 index funds' reports there and the shares and results from the companies' own reports, each named in `counts.csv` and `results.csv`; and a share's price, earnings and revenue,
 the last two over twelve months and from the companies' own reports there; which no drawing asks for), `ratesplot/data/g5/` (the euro nations' own currencies before 1999, the Federal Reserve Board's monthly averages, from FRED, and Eurostat's of the ECU; no longer changes),
 one file per series): of each, a drawing asks the source only for the last
-two months, or the last 24 for a series that may be revised (the Bank of England's quoted mortgage
+two months (the current month of the Bank of England's yield curves), or the last 24 for a series that may be revised (the Bank of England's quoted mortgage
 rates, the Bank of Canada's brokers' variable rate, FRED's GDP, debt, interest, population and
 mortgage rates, the ECB's mortgage rates, and every Eurostat, ONS and Statistics
 Canada series: Germany's, the UK's and Canada's debt, interest, GDP and population). Of two sources that the

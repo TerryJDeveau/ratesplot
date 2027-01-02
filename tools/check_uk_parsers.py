@@ -26,8 +26,8 @@ parser and compares a value read off the response by eye.
   and the 3-month symbol (a repo rate, not a yield) is not asked for;
 * the bake's reading of the millennium workbook's period cells;
 * the Bank's yield-curve files (50.4), on made-up curves: the par yields and
-  the swaps' rates worked out, the bills' yield, the Bank's misprints mended
-  and the months a spread is taken by;
+  the swaps' rates worked out, the bills' yield and the months a spread is
+  taken by; the days between this copy's bake and the current month's file;
 * what is said of those yields (50.4): the legend's words by the window, and
   a saved file's sentences, on the UK's chart and on a comparison.
 
@@ -238,6 +238,8 @@ def check_curves() -> None:
     for what, content in (("no workbook of the curve", bundle(OIS=workbook(swaps))), ("no sheet of spot yields", bundle(GLC_Nominal=workbook({"2. fwd curve": flat}))), ("no row of maturities", bundle(GLC_Nominal=workbook({"4. spot curve": flat[2:]})))):
         check(f"curves: {what}: refused", bool(raises(uk_curves.parse_curve, content, uk_curves.NOMINAL)))
     check_days_and_months()
+    check_newest_days()
+    check_one_term_apart()
     bills = uk_data.bill_yields()
     check("the bills' yield from their discount: 16.2838 in 1980-03 is 16.9729, by the month's last day, to 2008-12", bills.get(pd.Timestamp("1980-03-31")) == 16.9729 and len(bills) == 408
           and bills.index[-1] == pd.Timestamp("2008-12-31") and bills.index.is_month_end.all(), (bills["1980-03"].to_dict(), len(bills)))
@@ -278,12 +280,89 @@ def check_days_and_months() -> None:
     check("the 5-year from 1979-01-02, with no months before it", five.index[0] == day("1979-01-02") and "5-Year" not in through, five.index[0])
     # The coupon of a gilt at 100 by the spot yields the Bank's file of 2003-09-12 gives (its published 10-year that day, 4.9666, is a misprint).
     check("2003-09-12: the curve's 4.6254, not the misprint published", ten[day("2003-09-12")] == 4.6254, ten[day("2003-09-12")])
-    check("the words' years are the months' in which the days begin", all(uk_curves.UK_CURVE_EARLIEST[column].to_period("M").to_timestamp() == first for column, first in UK_MONTHS_TO.items()), UK_MONTHS_TO)
+    check("the words change on the day the days begin", all(uk_curves.UK_CURVE_EARLIEST[column] == last + pd.Timedelta(days=1) for column, last in UK_MONTHS_TO.items()), UK_MONTHS_TO)
     spread = _difference(frame, "20-Year", "10-Year", frame.attrs[uk_data.BESIDE_MONTHS_ATTR]).dropna()
     beside = 13.68 - ten["1979-01"].mean()
     check("20y-10y: the averages' difference to 1978-12; in 1979-01 the 20-year's average less the 10-year's own of the month; by the day from 1992-02-11",
           abs(spread[day("1978-12-01")] - 0.11) < 1e-9 and abs(spread[day("1979-01-01")] - beside) < 1e-9 and day("1979-01-02") not in spread.index
           and spread["1992-02"].index[0] == day("1992-02-11") and abs(spread[day("1992-02-11")] - (9.0922 - 9.3675)) < 1e-9, spread["1978-12":"1979-02"].to_dict())
+
+
+def check_newest_days() -> None:
+    """The curve's newest days, from made-up files of the current month on the baked history cut short: they are drawn; the days between are GitHub's; those nobody has are said to be missing; the bake's reading of the archive."""
+    day, column, code = pd.Timestamp, "10-Year", "GLC.NOMINAL.PAR.10"
+    whole = baked.read_series(uk_curves.BOE_BAKED_SOURCE, code)
+    every = pd.concat({name: baked.read_series(uk_curves.BOE_BAKED_SOURCE, uk_curves.curve_code(name)) for name in uk_curves.UK_PAR_TERMS}, axis=1, sort=True)
+    month = every.loc["2026-09"] + 0.5  # no figure of the bake's: what is drawn of it can only be the file's
+    asked: list[str] = []
+    kept = uk_curves.curve_latest, uk_curves.curve_archive, baked.read_series, baked.newer_published
+
+    def drawn(bake_to: str, github_to: str | None = None, *, latest: pd.DataFrame = month, end: str | None = None) -> tuple[pd.Series, str]:
+        """The 10-year where this copy's bake ends on ``bake_to`` and GitHub's on ``github_to`` (None: it doesn't answer)."""
+        asked.clear()
+
+        def github(_source, _code, _label, held, _group):
+            asked.append("GitHub")
+            return held if github_to is None else whole.loc[:github_to]
+
+        uk_curves.curve_latest = lambda _curve: latest.copy()
+        baked.read_series = lambda source, name: whole.loc[:bake_to].copy() if name == code else kept[2](source, name)
+        baked.newer_published = github
+        said = io.StringIO()
+        try:
+            with contextlib.redirect_stdout(said), baked.chart_ending(day(end)) if end else contextlib.nullcontext():
+                return uk_curves.curve_series(column), said.getvalue()
+        finally:
+            uk_curves.curve_latest, uk_curves.curve_archive, baked.read_series, baked.newer_published = kept
+
+    same_month, said = drawn("2026-09-10")
+    check("the newest days: the current month's file after the bake's last day, GitHub not asked", same_month[:"2026-09-10"].equals(whole[:"2026-09-10"]) and same_month["2026-09-11":].equals(month.loc["2026-09-11":, column]) and not asked and not said, (said, same_month.tail(3).to_dict()))
+    after_holidays, said = drawn("2026-08-28")
+    check("... a bake that ends with the month before, over a holiday: neither", after_holidays.index[-1] == month.index[-1] and not asked and not said, (asked, said))
+    filled, said = drawn("2026-07-10", "2026-08-31")
+    check("... one that ends in an earlier month: the days between from GitHub, every one", filled[:"2026-08-31"].equals(whole[:"2026-08-31"]) and filled["2026-09"].equals(month[column]) and asked == ["GitHub"] and not said, (asked, said))
+    torn, said = drawn("2026-07-10")
+    check("... GitHub not answering: the days missing are said", not len(torn["2026-07-11":"2026-08-31"]) and torn.index[-1] == month.index[-1] and "no 10-Year yield of the Bank of England's curve after 2026-07-10 and before 2026-09-01" in said, said)
+    part, said = drawn("2026-07-10", "2026-08-10")
+    check("... GitHub's ending early too: what it has, the rest said", part.index[part.index < "2026-09"][-1] == day("2026-08-10") and "after 2026-08-10 and before 2026-09-01" in said, said)
+    _before, said = drawn("2026-07-10", end="2026-07-01")
+    check("... a chart that ends by the bake's last day: GitHub not asked, nothing said", not asked and not said, (asked, said))
+    uk_curves.curve_latest, uk_curves.curve_archive = (lambda _curve: every.loc["2026-08-26":"2026-09-10"] + 0.5), (lambda _curve: every.loc[:"2026-08-31"])
+    baked.read_series = lambda _source, _code: None
+    try:
+        new = uk_curves.curve_series(column)
+    finally:
+        uk_curves.curve_latest, uk_curves.curve_archive, baked.read_series, baked.newer_published = kept
+    check("... with no bake, the archive and the month's file sharing days: each once, the file's", new.index.is_unique and new.index.is_monotonic_increasing and new[day("2026-08-26")] == round(whole[day("2026-08-26")] + 0.5, 10) and new[day("2026-08-25")] == whole[day("2026-08-25")], new["2026-08-24":"2026-08-28"].to_dict())
+
+    def baked_now(held: pd.DataFrame, latest: pd.DataFrame, archive: pd.DataFrame) -> tuple[pd.DataFrame, bool]:
+        """What the bake writes of the gilts' curve, and whether it read the archive."""
+        read: list[bool] = []
+        uk_curves.curve_latest, uk_curves.curve_archive = (lambda _curve: latest.copy()), (lambda _curve: (read.append(True), archive.copy())[1])
+        baked.read_series = lambda _source, name: held[next(each for each in held if uk_curves.curve_code(each) == name)].dropna()
+        try:
+            return bake._curve_for_the_bake(uk_curves.NOMINAL), bool(read)
+        finally:
+            uk_curves.curve_latest, uk_curves.curve_archive, baked.read_series, baked.newer_published = kept
+
+    through = lambda first, last: every.loc[first:last]  # noqa: E731
+    found, read = baked_now(through("2026", "2026-09-10"), through("2026-09-01", "2026-09-11"), through("2026", "2026-08-31"))
+    check("the bake: no day missing, the archive is not read", not read and found.index[-1] == day("2026-09-11"), found.tail(2).to_dict())
+    late = pd.concat([through("2026", "2026-08-14"), through("2026-09-01", "2026-09-10")])
+    found, read = baked_now(late, through("2026-09-01", "2026-09-11"), through("2026", "2026-08-31"))
+    check("... days of the month before missing: it is read again, and they are there", read and found.index.equals(through("2026", "2026-09-11").index), found.loc["2026-08-10":"2026-09-02"].index.tolist())
+    check("... Easter and Christmas are no such break, in any year since 1993", not [year for year in range(1993, 2027) for first, last in (("03-20", "04-28"), ("12-10", "12-31"))
+                                                                                       if uk_curves.days_missing(through(f"{year}-{first}", f"{year}-{last}").index)])
+
+
+def check_one_term_apart() -> None:
+    """A term of the bake that moves apart from its neighbours from one day to the next: a fitted curve's terms move together, so a figure put in wrong shows (by 0.117 points at most, on 1992-09-17, since 1992-03)."""
+    terms = {years: baked.read_series(uk_curves.BOE_BAKED_SOURCE, uk_curves.curve_code(column)) for column, years in uk_curves.UK_PAR_TERMS.items()}
+    moves = pd.concat(terms, axis=1, sort=True).loc["1992-03":].diff()
+    for years, (shorter, longer) in {2: (1, 3), 3: (2, 5), 5: (3, 7), 7: (5, 10), 10: (7, 20), 20: (10, 30)}.items():
+        place = (years - shorter) / (longer - shorter)
+        apart = (moves[years] - (moves[shorter] * (1 - place) + moves[longer] * place)).abs()
+        check(f"the bake: on no day does the {years}-year move 0.15 points apart from the {shorter}- and {longer}-year", apart.count() > 2700 and apart.max() < 0.15 and apart.last_valid_index() == moves.index[-1], (apart.idxmax(), apart.max()))
 
 
 def check_words() -> None:
@@ -292,7 +371,8 @@ def check_words() -> None:
         ("2-Year", "uk", "1990-01-01", "2026-12-31", "2-Year Yield (worked out)"), ("30-Year", "uk", "2020-01-01", "2026-12-31", "30-Year Yield (worked out)"),
         ("1-Month", "uk", "1990-01-01", "2026-12-31", "1-Month Yield (OIS)"), ("10-Year", "uk", "1990-01-01", "2026-12-31", "10-Year Yield (worked out)"),
         ("10-Year", "uk", "1970-01-01", "2026-12-31", "10-Year Yield (worked out from 1979)"), ("10-Year", "uk", "1970-01-01", "1979-01-01", "10-Year Yield"), ("10-Year", "uk", None, None, "10-Year Yield (worked out from 1979)"),
-        ("20-Year", "uk", "1979-01-02", "1992-01-31", "20-Year Yield"), ("20-Year", "uk", "1992-01-31", "2026-12-31", "20-Year Yield (worked out from 1992)"), ("20-Year", "uk", "1992-02-01", "2026-12-31", "20-Year Yield (worked out)"),
+        ("20-Year", "uk", "1979-01-02", "1992-01-31", "20-Year Yield"), ("20-Year", "uk", "1992-01-31", "2026-12-31", "20-Year Yield (worked out from 1992)"), ("20-Year", "uk", "1992-02-10", "2026-12-31", "20-Year Yield (worked out)"),
+        ("20-Year", "uk", "1990-01-01", "1992-02-10", "20-Year Yield"), ("20-Year", "uk", "1990-01-01", "1992-02-11", "20-Year Yield (worked out from 1992)"),
         ("5-Year", "uk", "1970-01-01", "2026-12-31", "5-Year Yield (worked out)"), ("10-Year", "us", "1990-01-01", "2026-12-31", "10-Year Yield"),
         ("3-Month", "uk", "1990-01-01", "2026-12-31", "3-Month Yield (Treasury Bills, OIS from 2009)"), ("3-Month", "uk", None, None, "3-Month Yield (Treasury Bills, OIS from 2009)"),
         ("3-Month", "uk", "1990-01-01", "2008-12-31", "3-Month Yield (Treasury Bills)"), ("3-Month", "uk", "1990-01-01", "2009-01-01", "3-Month Yield (Treasury Bills)"), ("3-Month", "uk", "1990-01-01", "2009-01-02", "3-Month Yield (Treasury Bills, OIS from 2009)"),
@@ -319,6 +399,10 @@ def check_words() -> None:
         ("its 1-, 2-, 10- and 30-year", "uk", "", "1990", [one(name) for name in ("30-Year", "10-Year", "2-Year", "1-Year")], par("1-, 2-, 10- and 30-year yields")),
         ("its 2-, 10- and 20-year from 1970", "uk", "", "1970", [one(name, "1970-01-01") for name in ("20-Year", "10-Year", "2-Year")], par("2-, 10- and 20-year yields (the 10-year from 1979, the 20-year from 1992)")),
         ("its 10- and 20-year from 1985", "uk", "", "1985", [one(name, "1985-01-01") for name in ("20-Year", "10-Year")], par("10- and 20-year yields (the 20-year from 1992)")),
+        ("its 2- and 10-year to 1978, the 2-year not drawn", "uk", "--e:1978-12-31", "1970", [one("10-Year", "1970-01-01"), one("2-Year", "1970-01-01")], ""),
+        ("its 20y-10y from 1985", "uk", "", "1985", [spread_label(("20y", "10y"))], f"{par('10- and 20-year yields (the 20-year from 1992)')}; the UK's 20y–10y from 1979 to 1992-01 of two sources: the 20-year's published average of each month less the curve's average of the other term"),
+        ("the U.S. 20y-10y from 1985", "us", "", "1985", [spread_label(("20y", "10y"))], ""),
+        ("its 20y-10y to 1978", "uk", "--e:1978-12-31", "1970", [spread_label(("20y", "10y"))], ""),
         ("its 7-year less later inflation", "uk", "", "1990", [one("7-Year Yield Less Later Inflation")], par("7-year yield")),
         ("its 10-year less the target", "uk", "", "1990", [one("10-Year Yield Less Target")], par("10-year yield")),
         ("its spread 10y-2y", "uk", "", "1990", [spread_label(("10y", "2y"))], par("2- and 10-year yields")), ("its spread 20y-10y", "uk", "", "1993", [spread_label(("20y", "10y"))], par("10- and 20-year yields")),
@@ -342,6 +426,9 @@ def check_words() -> None:
     for terms, wanted in (("3m", "UK Short-Term Yields"), ("1m,3m", "UK Short-Term Yields"), ("3m,10y", "UK Gilt Yields (fitted par)"), ("2y", "UK Gilt Yields (fitted par)"), ("3m,r10", "UK Gilt Yields"), ("r10", "UK Gilt Real Yields")):
         found = UK.title_for(yields_drawn=True, macro_keys_drawn=(), config=cli.parse_args(["--no-gui", "--na:gb", f"--yields:{terms}"]))
         check(f"the title over the UK's {terms}: {wanted}", found == wanted, "" if found == wanted else found)
+    for terms, end, wanted in (("10y,20y", "1978-12-31", "UK Gilt Yields"), ("2y,10y", "1979-01-02", "UK Gilt Yields (fitted par)"), ("20y", "1992-02-10", "UK Gilt Yields"), ("10y,20y", "1992-02-10", "UK Gilt Yields (fitted par)")):
+        found = UK.title_for(yields_drawn=True, macro_keys_drawn=(), config=cli.parse_args(["--no-gui", "--na:gb", f"--yields:{terms}", f"--e:{end}"]))
+        check(f"... over its {terms} to {end}: {wanted}", found == wanted, "" if found == wanted else found)
 
 
 def check_fetchers() -> None:

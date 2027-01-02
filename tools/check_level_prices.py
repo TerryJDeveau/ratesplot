@@ -35,6 +35,12 @@ from ratesplot.config import CDN, DATE_COLUMN, GENERAL_LEVEL, US, component_colu
 from ratesplot.options import choices_from_config, command_line_tokens, own_prices_idle_reason  # noqa: E402
 
 results: list[bool] = []
+# The yearly indexes before the quarters begin, each year's over its 1947 (the same whatever the base): FRED's own files of 2027-01-02.
+_BEFORE_1947 = {
+    GENERAL_LEVEL: {1929: 0.6999, 1933: 0.6009, 1939: 0.6808, 1942: 0.7253, 1945: 0.7230, 1946: 0.9168},
+    "f": {1929: 0.6632, 1933: 0.6027, 1939: 0.7100, 1942: 0.7230, 1945: 0.7098, 1946: 0.9293},
+    "n": {1929: 0.6387, 1933: 0.5409, 1939: 0.5975, 1942: 0.7034, 1945: 0.8119, 1946: 0.8891},
+}
 DAY = pd.Timestamp
 
 
@@ -84,6 +90,10 @@ def check_files() -> None:
         mean = quarters.groupby(quarters.index.year).agg(["mean", "count"])
         apart = (mean.loc[mean["count"] == 4, "mean"] / years.set_axis(years.index.year) - 1).dropna().abs()
         check(f"{level}: each year's four quarters average to its yearly figure within 0.05 %", len(apart) >= 78 and apart.max() < 5e-4, float(apart.max()))
+    for level, shares in _BEFORE_1947.items():
+        years = baked.read_series("fred", level_prices.LEVEL_PRICE_SERIES[level][1])
+        found = {year: float(years[f"{year}-01-01"] / years["1947-01-01"]) for year in shares}
+        check(f"{level}: the years before 1947 as the Bureau gives them, beside its 1947", all(abs(found[year] / share - 1) < 0.01 for year, share in shares.items()), found)
     rise = {level: float(baked.read_series("fred", codes[0])["2026-07-01"] / baked.read_series("fred", codes[0])["1947-01-01"]) for level, codes in level_prices.LEVEL_PRICE_SERIES.items()}
     check("since 1947 state and local prices rose most, federal least, all government's between", rise["f"] < rise[GENERAL_LEVEL] < rise["n"], rise)
 
@@ -112,6 +122,8 @@ def check_sum() -> None:
           and np.allclose(plain[US.debt_column], macro[US.debt_column] * consumers["2020-02-01"] / at))
     early, _said = quietly(measures.in_constant_prices, macro.iloc[:4], US, consumers, DAY("2020-01-31"), own=own)
     check("an End in a quarter's first month: the quarter before's middle month, GDP's too", early.attrs[measures.PRICE_BASE_ATTR] == DAY("2019-11-01") and np.allclose(early[US.gdp_column], macro[US.gdp_column][:4] * consumers["2019-11-01"] / at[:4]))
+    lag, _said = quietly(measures.in_constant_prices, macro, US, consumers.loc[:"2020-01-01"], end, own=own, published=DAY("2020-01-01"))
+    check("consumer prices not out yet for a quarter's middle month: the quarter before's, for both", lag.attrs[measures.PRICE_BASE_ATTR] == DAY("2019-11-01") and np.allclose(lag[US.gdp_column].iloc[:4], macro[US.gdp_column][:4] * consumers["2019-11-01"] / at[:4]), lag.attrs)
     before, said = quietly(measures.in_constant_prices, macro.iloc[:1], US, consumers, DAY("2019-01-20"), own=level_prices.OwnPrices(own.by_column, pd.DatetimeIndex(["2019-02-01"])))
     check("an End before the first of them: consumer prices, with a warning", not before.attrs[measures.OWN_PRICES_ATTR] and "at consumer prices" in said, said)
 
@@ -135,6 +147,15 @@ def check_who() -> None:
         check("the aggregates by all government's, debt at market value too", {US.debt_column, US.market_debt_column, US.interest_column} <= set(aggregates.by_column) and component_column("debt", "f") not in aggregates.by_column, sorted(aggregates.by_column))
         check("not without the box", level_prices.own_prices(config_of("--na:us", "--debt", "--constant").for_nation("us"), "us") is None)
         check("no request made", not asked, asked[:2])
+        real = level_prices.read_series, level_prices.newest_bake
+        for missing in ("B829RG3Q086SBEA", "B829RG3A086NBEA"):
+            level_prices.read_series = lambda source, code, gone=missing: None if code == gone else baked.read_series(source, code)
+            level_prices.newest_bake = lambda source, code, *_args, gone=missing, **_kwargs: None if code == gone else baked.read_series(source, code)
+            try:
+                found, said = quietly(level_prices.own_prices, config_of(*line).for_nation("us"), "us")
+            finally:
+                level_prices.read_series, level_prices.newest_bake = real
+            check(f"{missing} not there: every level's debt and interest at consumer prices, since the names say one thing of all, with a warning", found is None and "what state and local governments buy is not in the program's history; the chart's debt and interest are at consumer prices" in said, said)
     finally:
         http._cached, http.requests.Session.get = kept
     today = replace(config_of("--na:us", "--debt:fn", "--constant:own", "-s:2000"), end=pd.Timestamp.now().normalize())
@@ -148,6 +169,18 @@ def check_who() -> None:
     year = 1 - float(series[newest - pd.DateOffset(months=11)] / series[newest + pd.DateOffset(months=1)])  # of the last figure, as the log gives a pace
     check("on a chart reaching today carried on at the year's pace, each index said by its name, the prices' month the last published", "Projecting the price index of what state and local governments buy" in said and "what the federal government buys" in said
           and series.index[-1] > today.end and carried.middles[-1] == newest + pd.DateOffset(months=1) and f"{year:+.1%} a year" in said, said)
+    asked_of: list[str] = []
+    kept_published, baked.newer_published = baked.newer_published, lambda _source, code, _label, held, _group: (asked_of.append(code), held)[1]
+    kept_now, real_chart = pd.Timestamp.now, baked.chart_ending
+    try:
+        for months, wanted in ((3, []), (8, ["B823RG3Q086SBEA", "B829RG3Q086SBEA"])):
+            asked_of.clear()
+            pd.Timestamp.now = classmethod(lambda _cls, tz=None, months=months: (newest + pd.DateOffset(months=months)).tz_localize(tz))
+            with real_chart(newest + pd.DateOffset(months=months)):
+                quietly(level_prices.own_prices, replace(today, end=newest + pd.DateOffset(months=months)), "us")
+            check(f"{months} months after the newest quarter's first day: GitHub's newer copy of the quarters {'asked for' if wanted else 'not asked for'}", sorted(asked_of) == wanted, asked_of)
+    finally:
+        baked.newer_published, pd.Timestamp.now = kept_published, kept_now
     with_it, without = (config_of("--na:ca,us", "--com:debt", "--compare-con", "--debt", tokens) for tokens in ("--constant:own", "--constant"))
     dated = [replace(config, start=DAY("1990-01-01"), end=DAY("2020-12-31")) for config in (with_it, without)]
     check("the comparison is drawn from the same, and so are the other nations; the United States' chart is not",

@@ -6,7 +6,7 @@ prices; here a government's debt and interest by the price index of what that
 government buys: federal debt by the federal government's, state and local debt
 by state and local governments', the aggregates by all government's together.
 Prices to 2026 Q3 rose 14.2 times since 1947 for the federal government, 26.8
-times for state and local governments, 19.6 for all government and 15.1 for
+times for state and local governments, 19.6 for all government and 15.0 for
 consumers (measured 2027-01-02).
 
 **The indexes** are the Bureau of Economic Analysis', of government consumption
@@ -109,7 +109,9 @@ def own_prices(config: PlotConfig, key: str) -> OwnPrices | None:
     """What nation ``key``'s debt and interest are divided by under --constant:own, or None where they go by consumer prices: every nation's but the United States', and without the option.
 
     Each of the curves drawn: the levels chosen, else the aggregates. Raises
-    nothing: an index not baked leaves its curves at consumer prices, with a warning.
+    nothing: one of their indexes not baked leaves them all at consumer prices,
+    with a warning, since the chart's names say of all its debt and interest
+    alike by which prices they go (``config.OWN_PRICES_SUFFIX``).
     """
     if key != US.key or not config.own_prices or not (config.include_debt or config.include_interest):
         return None
@@ -122,11 +124,10 @@ def own_prices(config: PlotConfig, key: str) -> OwnPrices | None:
         quarters = newest_bake(FRED_BAKED_SOURCE, by_quarter, f"FRED {by_quarter}", PUBLISHED_BAKE_OF.format(what="the prices governments pay"), newer_after=_NEXT_AFTER)
         years = read_series(FRED_BAKED_SOURCE, by_year)  # read to 1947 alone, so never newer
         if quarters is None or years is None:
-            print(f"  Warning: the price index of what {_WHOSE[level]} is not in the program's history; its curves are at consumer prices.")
-            continue
+            print(f"  Warning: the price index of what {_WHOSE[level]} is not in the program's history; the chart's debt and interest are at consumer prices.")
+            return None
         index = by_month(years, quarters, filled=config.daily)
         own_middles = _middles(years, quarters)
         middles = own_middles if middles.empty else middles.intersection(own_middles)
         indexes[level] = project_series(index, config, "price_index", f"the price index of what {_WHOSE[level]} (for --constant:own)", adjusted=True)[0]
-    by_column = {column: indexes[own] for column, level in levels_of(US).items() if (own := _SAME_PRICES.get(level, level)) in indexes}
-    return OwnPrices(by_column, middles) if by_column else None
+    return OwnPrices({column: indexes[own] for column, level in levels_of(US).items() if (own := _SAME_PRICES.get(level, level)) in indexes}, middles)

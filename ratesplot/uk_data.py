@@ -97,7 +97,7 @@ from .baked import read_series, with_recent_part
 from .http import downloads_of, uk_get
 from .joins import CARRIED_ATTR, chain, embedded_frame, ttm_sum
 from .market_value import with_market_value
-from .uk_curves import BOE_BAKED_SOURCE, UK_CURVE_EARLIEST, UK_PAR_TERMS, UK_REAL_EARLIEST, UK_REAL_TERMS, UK_SWAP_TERMS, curve_of, curve_series, par_yields_named
+from .uk_curves import BOE_BAKED_SOURCE, UK_CURVE_EARLIEST, UK_PAR_TERMS, UK_REAL_EARLIEST, UK_REAL_TERMS, UK_SWAP_TERMS, curve_of, curve_series, par_yields_named, two_sources_named
 from .uk_archive_data import (
     EMBEDDED_UK_10Y_HISTORY,
     EMBEDDED_UK_20Y_HISTORY,
@@ -555,6 +555,8 @@ def _note_worked_out(columns: Iterable[str], config: PlotConfig) -> None:
     named = par_yields_named(columns, config.start, config.end)
     if named:
         print(f"  Note: the UK's {named} {'are' if ' and ' in named else 'is'} worked out, as par yields, from the Bank of England's spot curve.")
+    if config.spreads and (pairs := two_sources_named(config.spread_pairs, config.start, config.end)):
+        print(f"  Note: the UK's {pairs} from 1979 to 1992-01 {'are' if ' and ' in pairs else 'is'} of two sources: the 20-year's published average of each month less the curve's average of the other term.")
     if "3-Month" in columns:
         print("  Note: the UK's 3-month yield is its Treasury bills' at each month's end to 2008-12, worked out from their rate of discount, and from 2009 the rate of overnight index swaps, no government's yield.")
     if "1-Month" in columns:
