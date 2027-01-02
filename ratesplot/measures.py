@@ -30,6 +30,7 @@ from .config import (
 from .frames import at_middle_of_month
 from .joins import REPEATS_ATTR
 from .latest import LEVEL_ATTR, PROJECTION_ATTR
+from .level_prices import OwnPrices
 from .revenue import levels_of
 
 
@@ -55,6 +56,8 @@ def microseconds(dates) -> np.ndarray:
 # recorded on the frame ``express`` returns; None where they are in current
 # prices (no index on or before the End). ``plotting.draw_country`` reads it.
 PRICE_BASE_ATTR = "price_base"
+# Whether its debt and interest are at the prices each level of government pays (--constant:own, 58.2), recorded beside it.
+OWN_PRICES_ATTR = "own_prices"
 
 
 def express(
@@ -66,13 +69,15 @@ def express(
     own_populations: Mapping[str, pd.Series] | None = None,
     *,
     prices_through: pd.Timestamp | None = None,
+    own_prices: OwnPrices | None = None,
 ) -> pd.DataFrame:
     """Return ``macro`` in the measure ``config`` asks for (unchanged for plain dollars), in the master currency if its chart is converted.
 
     ``population`` (date-indexed, persons) and ``own_populations`` are needed only for -p, ``prices``
     (the nation's consumer price index by month, ``prices.consumer_prices``)
     only for --constant, ``prices_through`` the month its figures end where it
-    is carried on past them (batch 43.1). Per person, then at constant prices (the order is
+    is carried on past them (batch 43.1), ``own_prices`` for --constant:own
+    (58.2, the United States'). Per person, then at constant prices (the order is
     immaterial: each divides each amount on its date), then in the master
     currency: the conversion comes after the measure (plan 30.1), so per
     capita it divides amounts already in the master currency by people, and
@@ -86,7 +91,7 @@ def express(
         return as_percent_of_own_revenue(macro, metadata)
     measured = per_person(macro, metadata, population, own_populations) if config.per_capita else macro
     if config.constant_prices and not config.adjusts_shares_alone:
-        measured = in_constant_prices(measured, metadata, prices, config.end, filled=config.daily, published=prices_through)
+        measured = in_constant_prices(measured, metadata, prices, config.end, filled=config.daily, published=prices_through, own=own_prices)
     return in_master_currency(measured, config, metadata)
 
 
@@ -98,6 +103,7 @@ def in_constant_prices(
     *,
     filled: bool = False,
     published: pd.Timestamp | None = None,
+    own: OwnPrices | None = None,
 ) -> pd.DataFrame:
     """Return ``macro``'s amounts at the consumer prices of one month (--constant, batch 13.2), that month in ``attrs[PRICE_BASE_ATTR]``.
 
@@ -130,6 +136,14 @@ def in_constant_prices(
     month's held, so its stretch ends a little lower than in current prices.
     The projected months run past the End (``project_series``): with Daily
     values they place the index on its line up to the End.
+
+    ``own`` (--constant:own, 58.2): the columns it names, debt and interest, are
+    divided by its indexes, what each level of government pays, and the rest
+    by consumer prices, all of them at the prices of one month: the middle
+    month of the last quarter its indexes are published for on or before the
+    End, so that one month's name is true of every curve. Recorded in
+    ``attrs[OWN_PRICES_ATTR]``. On a chart that ends before the first of them,
+    every amount is at consumer prices, with a warning.
     """
     columns = _debt_and_interest_columns(macro, metadata)
     if metadata.gdp_column in macro.columns:
@@ -137,7 +151,15 @@ def in_constant_prices(
     known = pd.Series(dtype=float) if prices is None else prices.dropna().sort_index()
     if published is None:
         known = known.loc[known.index <= end]
-    base_months = known.loc[known.index <= (end if published is None else min(end, published))]
+    last = end if published is None else min(end, published)
+    if own is not None:
+        middles = own.middles[own.middles <= last]
+        if middles.empty:
+            print(f"  Warning: no price index of what each level of government buys on or before {end:%Y-%m-%d}; its debt and interest are at consumer prices.")
+            own = None
+        else:
+            last = middles[-1]
+    base_months = known.loc[known.index <= last]
     if base_months.empty:
         nation = nation_by_key(metadata.key)
         print(
@@ -150,11 +172,16 @@ def in_constant_prices(
     base_month, base_index = base_months.index[-1], float(base_months.iloc[-1])
     result = macro.copy()
     result.attrs[PRICE_BASE_ATTR] = base_month
+    result.attrs[OWN_PRICES_ATTR] = own is not None
     if macro.empty or not columns:
         return result
     index = index_on(result[DATE_COLUMN], known, filled=filled)
     for column in columns:
-        result[column] = ratio_at_observations(result[column], index, _repeated_on(result, column)) * base_index
+        divisor, base = index, base_index
+        if own is not None and column in own.by_column:
+            paid = own.by_column[column]
+            divisor, base = index_on(result[DATE_COLUMN], paid, filled=filled), float(paid.loc[:base_month].iloc[-1])
+        result[column] = ratio_at_observations(result[column], divisor, _repeated_on(result, column)) * base
     return result
 
 

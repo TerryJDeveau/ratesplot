@@ -4276,6 +4276,35 @@ def check_batch581(check: Check) -> None:
         check("the debt compared as % of own revenue: “Base = total of tab nations” greyed, saying why", not enabled(app.flag_boxes["base-total"]) and "revenue" in reason, reason)
 
 
+def check_own_prices_box(check: Check) -> None:
+    """58.2: “Each level's own prices (U.S.)”: under “Inflation adjusted”, indented, the column no wider; greyed until that is ticked and where no U.S. debt or interest is drawn; written; the United States' chart alone changed."""
+    with window(f"--na:ca,us --debt:fn --gdp --no-yield --constant --com:debt --compare-con -s:1990 {END}") as w:
+        app = w.app
+        editor = app.choice_editors["constant-own"]
+        box, over = editor.widgets[0], app.flag_boxes["constant"]
+        check("its one box, live, under “Inflation adjusted” and indented", editor.widgets[0].cget("text") == "Each level's own prices (U.S.)" and enabled(box)
+              and 0 < box.winfo_rooty() - over.winfo_rooty() < 60 and box.winfo_rooty() > app.flag_boxes["relative"].winfo_rooty(), (box.winfo_rooty(), over.winfo_rooty(), box.winfo_rootx(), over.winfo_rootx()))
+        check("its words whole in the column", box.winfo_rootx() + box.winfo_reqwidth() <= app.column.winfo_rootx() + app.column.winfo_width(), (box.winfo_reqwidth(), app.column.winfo_width()))
+        before = {key: app.pngs[key] for key in ("cdn", "us", "compare")}
+        editor.boxes["own"].set(True)
+        editor.box_changed("own")
+        w.settle()
+        names = [line.get_label() for axis in app.figures["us"][0].axes for line in axis.get_lines() if not line.get_label().startswith("_")]
+        check("ticked: written as one option; the two levels' debt at own prices, GDP not", "--constant:own" in w.command_tokens() and "--constant" not in w.command_tokens()
+              and [name for name in names if "Own Prices" in name] == ["Federal US Public Debt at Own Prices", "State & Local US Public Debt at Own Prices"] and "TTM GDP" in names, (w.command_tokens(), names))
+        check("Canada's chart and the comparison the same byte for byte, the United States' not", [app.pngs[key] == before[key] for key in before] == [True, False, True])
+        check("the written line draws the charts shown", w.written_draws_the_same(("cdn", "us")), w.command_tokens())
+        w.tick("us", False)
+        w.settle()
+        reason = frontend.greyed_reason("constant-own", *app._snapshot())
+        check("the United States unticked: greyed, saying why, its tick kept, “Inflation adjusted” written alone", not enabled(box) and "United States' chart alone" in reason and editor.boxes["own"].get()
+              and "--constant" in w.command_tokens() and "--constant:own" not in w.command_tokens(), (reason, w.command_tokens()))
+        w.tick("us", True)
+        w.tick("relative", True)
+        w.settle()
+        check("“As % of GDP” ticked: greyed with “Inflation adjusted”", not enabled(box) and not app.flag_vars["constant"].get() and "“Inflation adjusted” is unticked" in frontend.greyed_reason("constant-own", *app._snapshot()))
+
+
 def check_listed_box(check: Check) -> None:
     """25.1: “Listed companies' value”: its box beside the others', drawn and written, measured; greyed under own revenue and for Iceland alone, saying why; a measure of the comparison."""
     with window(f"-u -s:2000 --no-yields --debt {END}") as w:
@@ -7179,6 +7208,7 @@ WINDOW_CHECKS: dict[str, Callable[[Check], None]] = {
     "batch263": check_batch263,
     "batch512": check_batch512,
     "batch581": check_batch581,
+    "own_prices": check_own_prices_box,
     "listed": check_listed_box,
     "stocks": check_stocks,
     "batch473": check_batch473,

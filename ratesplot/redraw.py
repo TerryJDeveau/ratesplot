@@ -73,6 +73,10 @@ _AS_CURRENCIES: dict[str, object] = {name: PlotConfig.__dataclass_fields__[name]
 _COMPANY_CURVES: dict[str, object] = {name: PlotConfig.__dataclass_fields__[name].default for name in ("company_value", "company_price", "company_earnings", "company_revenue")}
 
 
+# The prices each level of government pays (58.2): the United States' chart's concern alone.
+_LEVELS_PRICES: dict[str, object] = {"own_prices": PlotConfig.__dataclass_fields__["own_prices"].default}
+
+
 def basis(config: PlotConfig, key: str) -> tuple:
     """All that chart ``key`` of ``config``, its dates found, is drawn from: two drawings with an equal one draw the same chart from the same data.
 
@@ -86,11 +90,11 @@ def basis(config: PlotConfig, key: str) -> tuple:
     """
     if key == COMPARE_KEY:
         private = tuple(index.key for index in private_compared(config))
-        return *drawn_from(replace(config, settings=config.drawn_settings, private_indexes=private, **_DRAW_NOTHING, **_COMPANY_CURVES, **({} if config.compares_rates else _AS_CURRENCIES))), private
+        return *drawn_from(replace(config, settings=config.drawn_settings, private_indexes=private, **_DRAW_NOTHING, **_COMPANY_CURVES, **_LEVELS_PRICES, **({} if config.compares_rates else _AS_CURRENCIES))), private
     own = config.for_nation(key)
     currencies = own.master_for(key), own.shares_currency(key), own.fx_reference(key) if own.fx else None
     return replace(own, nation_settings=(), master_currency=None, settings=own.drawn_settings, private_indexes=(), **_DRAW_NOTHING, **_COMPARISON_ALONE, **_NATIONS_TICKED,
-                   **_AS_CURRENCIES, **({} if nation_by_key(key).company else _COMPANY_CURVES)), *currencies
+                   **_AS_CURRENCIES, **({} if nation_by_key(key).company else _COMPANY_CURVES), **({} if key == "us" else _LEVELS_PRICES)), *currencies
 
 
 @dataclass(frozen=True)

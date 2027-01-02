@@ -347,6 +347,14 @@ CASES: dict[str, list[str]] = {
     "constant": ["--gdp", "--debt", "--interest", "--yield", "--yields:1m,3m,1y,3y,10y,30y,r30", "--uk:yields:5y,10y,20y,r30", "--na:ca,us,gb,de", "--constant", "-l", "--reg", "-s:1990"],
     "constant_pc": ["--gdp", "--debt", "--interest", "--yield", "--yields:1m,3m,1y,3y,10y,30y,r30", "--uk:yields:5y,10y,20y,r30", "--na:ca,us,gb,de", "--constant", "-p", "-l", "-s:1950"],
     "constant_master": ["--gdp", "--debt", "--interest", "--yield", "--yields:1m,3m,1y,3y,10y,30y,r30", "--na:ca,us", "--constant", "--master:USD", "-l", "-s:2000"],
+    # 58.2: U.S. debt and interest at the prices each level of government pays: by level from the first year beside GDP; the
+    # aggregates per person, fitted; the states' and the local governments' in steps to a past End; their changes over a year;
+    # beside Canada's, which stays at consumer prices, and the two compared, in Canadian dollars at each month's rate.
+    "own_prices_levels": ["--na:us", "--debt:fn", "--interest", "--gdp", "--constant:own", "--no-yield", "-l", "-s:1945"],
+    "own_prices_pc_reg": ["--no-label", "--na:us", "--debt", "--agg:gross,market", "--interest", "--gdp", "-p", "--constant:own", "--reg", "--no-yield", "-s:1980"],
+    "own_prices_states": ["--na:us", "--debt:pm", "--interest", "--constant:own", "--no-daily", "--no-yield", "-l", "-s:1950", "--e:2010-02-15"],
+    "own_prices_ttm": ["--na:us", "--debt:fn", "--constant:own", "--ttm", "--no-yield", "-l", "-s:1990"],
+    "own_prices_master": ["--na:ca,us", "--debt", "--gdp", "--constant:own", "--master:CAD", "--no-end-rates", "--com:debt", "--compare-con", "--no-yield", "-l", "-s:1995"],
     "constant_long": ["--no-label", "--gdp", "--debt", "--interest", "-c", "--constant", "--no-yield", "-s:1900"],
     # Batch 13.4: the consumer price index on an axis of its own beside the
     # amounts, with the regression and the end labels; seasonally adjusted,

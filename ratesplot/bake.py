@@ -375,6 +375,7 @@ from .uk_data import (
     iadb_download,
     ons_download,
 )
+from .level_prices import LEVEL_PRICE_CODES, LEVEL_PRICE_SERIES
 from .market_value import MARKET_VALUE_FRED_SERIES
 from .us_data import (
     FRED_BAKED_SOURCE,
@@ -3174,6 +3175,9 @@ def bake_boc_history(folder: Path | None = None, *, accept_withdrawn: bool = Fal
 # title and frequency, read from each series' page 2026-10-22. A series read
 # but not named here stops the bake (KeyError).
 _FRED_SERIES_TITLES = {
+    **{code: f"{whose} consumption expenditures and gross investment, chain-type price index, 2017 = 100; {often}"
+       for whose, codes in (("Government", LEVEL_PRICE_SERIES[GENERAL_LEVEL]), ("Federal government", LEVEL_PRICE_SERIES["f"]), ("State and local government", LEVEL_PRICE_SERIES["n"]))
+       for code, often in zip(codes, ("quarterly, seasonally adjusted", "yearly"))},  # what each level of government pays (58.2)
     "DGS1MO": "Market Yield on U.S. Treasury Securities at 1-Month Constant Maturity, Quoted on an Investment Basis; daily",
     "DGS3MO": "Market Yield on U.S. Treasury Securities at 3-Month Constant Maturity, Quoted on an Investment Basis; daily",
     "DGS6MO": "Market Yield on U.S. Treasury Securities at 6-Month Constant Maturity, Quoted on an Investment Basis; daily",
@@ -3356,7 +3360,7 @@ def fred_baked_codes() -> list[str]:
         *US_YIELD_SERIES.values(), US_DEBT_SERIES_ID, US_STATE_LOCAL_DEBT_SERIES_ID, US_INTEREST_SERIES_ID,
         US_FEDERAL_INTEREST_SERIES_ID, US_STATE_LOCAL_INTEREST_SERIES_ID, US_STATE_INTEREST_SERIES_ID,
         US_LOCAL_INTEREST_SERIES_ID, US_GDP_SERIES_ID, US_POPULATION_SERIES_ID, US_CPI_SERIES_ID, US_CPI_SA_SERIES_ID,
-        US_MONTHLY_EFFECTIVE_SERIES, US_TARGET_SERIES, *US_TARGET_RANGE_SERIES, US_MARKET_SERIES, *US_MORTGAGE_SERIES.values(),
+        *LEVEL_PRICE_CODES, US_MONTHLY_EFFECTIVE_SERIES, US_TARGET_SERIES, *US_TARGET_RANGE_SERIES, US_MARKET_SERIES, *US_MORTGAGE_SERIES.values(),
         FRED_CDN_GDP_SERIES, *FX_SERIES, *SPOT_SERIES.values(),
         *(code for pair in (*US_PAYMENTS_SERIES.values(), *US_OLD_PAYMENTS_SERIES.values()) for code in pair), US_OLD_BALANCE_SERIES,
         *US_MONTHLY_TRADE_SERIES,

@@ -745,6 +745,25 @@ def format_cpi_adjustment(values: tuple, _config: PlotConfig) -> str:
     return CPI_ADJUSTED if values[0] else ""
 
 
+# --constant:own (58.2): the one value the amounts' adjustment takes.
+OWN_PRICES = "own"
+
+
+def parse_own_prices(spec: str) -> bool:
+    """Parse ``--constant:own``, U.S. debt and interest at the prices each level of government pays (58.2): True; any other value is refused."""
+    if spec.strip().lower() != OWN_PRICES:
+        raise ValueError(
+            f"--constant:{spec.strip()}: the only value is {OWN_PRICES}, U.S. debt and interest at the prices each level of government pays; "
+            "--constant alone puts every amount at consumer prices"
+        )
+    return True
+
+
+def format_own_prices(values: tuple, _config: PlotConfig) -> str:
+    """Format the amounts' adjustment as ``parse_own_prices`` takes it: "own", or blank at consumer prices."""
+    return OWN_PRICES if values[0] else ""
+
+
 # --fx:real (54.54): the one value the exchange rates' adjustment takes.
 FX_ADJUSTED = "real"
 
@@ -2238,6 +2257,17 @@ OPTIONS: tuple[Option, ...] = (
         "divided by its nation's\nconsumer price index on its date, at the\nindex of the End's month (or the latest\npublished); share prices in a master\ncurrency by that currency's index; with -p,\nper person; not with -r",
         names=("constant",), shortest=3, label="Inflation adjusted", topic="constant-prices",
     ),
+    # 58.2 (Terry, 2027-01-01: "U.S. federal, state and local debt adjusted by each level's own prices"): a value that turns
+    # --constant on, as --cpi:sa turns on --cpi; in the window and on the page a box under it, greyed while it is unticked and
+    # where no U.S. debt or interest is drawn (``own_prices_idle_reason``).
+    Option(
+        "constant-own", Kind.VALUE, ("own_prices",), "units", "--constant:own",
+        "U.S. debt and interest at the prices of\nwhat each level of government buys, in\nplace of consumer prices: federal by the\nfederal government's, state and local by\n"
+        "theirs, the aggregates by all\ngovernment's, from 1929; GDP and the rest\nstay at consumer prices, as do the other\nnations and the comparison; turns\n--constant on",
+        names=("constant",), shortest=3, parse=parse_own_prices, turns_on="constant", label="Each level's own prices (U.S.)",
+        format=format_own_prices, editor="choices", choices=((("", ((OWN_PRICES, "Each level's own prices (U.S.)"),)),)),
+        topic="constant-prices",
+    ),
     # The master currency (batch 30, decisions 77 and 78): one value for
     # every chart, shown as a tick box in each nation's panel ("Use CAD as
     # the master currency", ``editor`` "master"), not in the column
@@ -3108,6 +3138,9 @@ def config_from_choices(payloads: Mapping[str, str], flags: Mapping[str, bool]) 
     # (``idle_options``); off, no drawing reads a price index it does not use.
     if values["constant_prices"] and "constant" in idle:
         values["constant_prices"] = False
+    # --constant:own where no U.S. debt or interest is drawn at constant prices changes nothing (58.2).
+    if values["own_prices"] and not (values["constant_prices"] and values["show_us"] and (values["include_debt"] or values["include_interest"])):
+        values["own_prices"] = False
     # --cpi:sa without --cpi, or with no nation drawn whose index is adjusted
     # (the UK alone), changes nothing and is greyed (frontend.idle_control_reasons).
     if values["price_index_adjusted"] and not (
@@ -3352,6 +3385,20 @@ def companies_as_currency_idle_reason(payloads: Mapping[str, str], flags: Mappin
         return config_from_choices(read, flags).companies_as_currency_bring_nothing
     except ValueError:
         return None
+
+
+def own_prices_idle_reason(flags: Mapping[str, bool]) -> str | None:
+    """Why "Each level's own prices (U.S.)" (--constant:own, 58.2) changes no chart of these choices, a clause to follow "Greyed because", or None when it does.
+
+    Greyed then (``frontend.idle_control_reasons``) and left off the written command line, as ``config_from_choices`` clears it.
+    """
+    if not flags.get("constant", False):
+        return unticked("constant")
+    if not flags.get(switch_of(nation_by_key("us")), False):
+        return "it acts on the United States' chart alone, and that nation is not ticked"
+    if not (flags.get("debt", True) or flags.get("interest", True)):
+        return "it acts on U.S. debt and interest, and neither is ticked"
+    return None
 
 
 def adjusted_index_drawn(flags: Mapping[str, bool]) -> bool:
@@ -3696,6 +3743,9 @@ def command_line_tokens(payloads: Mapping[str, str], flags: Mapping[str, bool]) 
     # 13.4): greyed with the UK the only nation ticked, its tick kept.
     if payloads.get("cpi-adjustment", "").strip() and not adjusted_index_drawn(flags):
         del payloads["cpi-adjustment"]
+    # U.S. debt and interest at each level's own prices (58.2), where none is drawn at constant prices.
+    if payloads.get("constant-own", "").strip() and own_prices_idle_reason(flags) is not None:
+        del payloads["constant-own"]
 
     # The nations' switches, unless the ones chosen are those drawn by default; the commodities by name after them (56.1), which
     # stand alone where no nation is chosen.

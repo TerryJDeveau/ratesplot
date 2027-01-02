@@ -3364,6 +3364,8 @@ REVENUE_AXIS_LABEL = "Percent of Own TTM Revenue (Log Scale)"
 REVENUE_LABEL_SUFFIX = " / Own TTM Revenue"
 REVENUE_TITLE_SUFFIX = " as % of Own TTM Revenue"
 PER_CAPITA_SUFFIX = " per Capita"
+# Ends the name of a government's debt or interest at the prices of what it buys itself (--constant:own, 58.2); the title and the axis name the month.
+OWN_PRICES_SUFFIX = " at Own Prices"
 # Ends the title when debt or interest is drawn for more than one level of
 # government; the legend names the levels (Terry, 2026-09-27: the title need
 # not repeat the legend where that makes it awkward).
@@ -3402,6 +3404,15 @@ def _with_suffix(label: str, suffix: str) -> str:
         head, _, tail = label.rpartition(" (")
         return f"{head}{suffix} ({tail}"
     return label + suffix
+
+
+def _with_suffixes(specs: Iterable[tuple[str, bool, str, str]], suffix: str, config: PlotConfig) -> tuple[tuple[str, bool, str, str], ...]:
+    """``specs`` (``CountryMetadata.macro_specs``), each label with the measure's ``suffix``; a government's debt or interest at its own prices says so too (``OWN_PRICES_SUFFIX``)."""
+    own = OWN_PRICES_SUFFIX if config.own_prices else ""
+    return tuple(
+        (key, enabled, column, _with_suffix(label, suffix + (own if key.startswith(("debt", "market_debt", "interest")) else "")))
+        for key, enabled, column, label in specs
+    )
 
 
 def _without_years(label: str) -> str:
@@ -3555,7 +3566,7 @@ class CountryMetadata:
                 for letter in letters
             ]
             specs += _listed_specs(self.key, config) + _payments_specs(config)
-            return tuple((key, enabled, column, _with_suffix(label, suffix)) for key, enabled, column, label in specs)
+            return _with_suffixes(specs, suffix, config)
         aggregates = nation_by_key(self.key).view("debt_aggregates", config.debt_aggregates)
         gross = config.include_debt and "gross" in aggregates
         specs = [
@@ -3586,7 +3597,7 @@ class CountryMetadata:
             label = self.federal_debt_label if aggregate_debt else _without_years(self.federal_debt_label)
             specs.insert(1, ("federal_debt", gross, self.federal_debt_column, label))
         specs += _listed_specs(self.key, config) + _payments_specs(config)
-        return tuple((key, enabled, column, _with_suffix(label, suffix)) for key, enabled, column, label in specs)
+        return _with_suffixes(specs, suffix, config)
 
     def title_for(
         self,
@@ -4566,7 +4577,7 @@ def macro_column_kind(column: str) -> SeriesKind:
 _COMMODITY_CURVES = dict(
     fx=True,
     include_yield=False, policy_rates=False, inflation=False, mortgages=False, spreads=False, include_debt=False, include_gdp=False,
-    include_interest=False, include_listed=False, payments=False, price_index=False, population=False, share_prices=False, relative=False, own_revenue=False, per_capita=False, constant_prices=False,
+    include_interest=False, include_listed=False, payments=False, price_index=False, population=False, share_prices=False, relative=False, own_revenue=False, per_capita=False, constant_prices=False, own_prices=False,
 )
 # Min, Max, Bottom and Top, and the currencies of the last two.
 # The axis limits', which a zoom or a pan of a chart sets with its dates.
@@ -4911,6 +4922,11 @@ class PlotConfig:
     # has (ratesplot.measures, in_constant_prices); with -p or without, never
     # with -r (a share of GDP is free of inflation already).
     constant_prices: bool = False
+    # --constant:own (58.2; Terry, 2027-01-01: "U.S. federal, state and local debt adjusted by each level's own prices"): the
+    # United States' debt and interest at the prices of what the government that owes them buys (``level_prices``), in place of
+    # consumer prices; no effect without constant_prices, nor on another nation's chart or the comparison's. On a chart's own
+    # config, whether its amounts are so (plotting.draw_country).
+    own_prices: bool = False
     # That month, set on a chart's config by plotting.draw_country once its
     # index is read (prepare_*), never by an option; None on the choices'
     # config, and on a chart in current prices. It words the axis label and

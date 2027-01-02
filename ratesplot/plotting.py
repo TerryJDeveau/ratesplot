@@ -281,7 +281,8 @@ from .latest import (
 )
 from .legend import finish_legend_and_title, note_entry, quote_time_text
 from .market_value import market_value_earliest
-from .measures import PRICE_BASE_ATTR, express
+from .level_prices import LEVEL_PRICES_FROM, own_prices
+from .measures import OWN_PRICES_ATTR, PRICE_BASE_ATTR, express
 from .listed import fetch_listed, listed_earliest, share_prices
 from .payments import fetch_payments, payments_earliest, trade_for_projection, us_payments_series
 from .prices import consumer_prices, no_index_note
@@ -1166,7 +1167,7 @@ def draw_country(
     # once the index is read (``measures.in_constant_prices``): it words the
     # axis label and the title, and the figure says it for Export chart.
     if config.constant_prices:
-        config = replace(config, price_base=macro.attrs.get(PRICE_BASE_ATTR))
+        config = replace(config, price_base=macro.attrs.get(PRICE_BASE_ATTR), own_prices=macro.attrs.get(OWN_PRICES_ATTR, False))
     mark_price_base(ax_yield.figure, config.price_base)
     # Under --ttm (batch 54.17) every line is drawn from a year before Start, then made its change (``_as_ttm_changes``).
     window, config = config, from_a_year_before(config)
@@ -2984,7 +2985,10 @@ def prepare_us(config: PlotConfig) -> tuple[pd.DataFrame, pd.DataFrame, list[Rat
     population, population_from = _population(fetch_us_population() if config.per_capita or config.population else None, config)
     yields.attrs[QUOTE_TIME_ATTR] = quote_time
     prices, prices_from = _consumer_prices("us", config)
-    expressed = express(macro, config, US, population, prices, prices_through=prices_from)
+    at_own = own_prices(config, "us") if prices is not None else None
+    if at_own is not None:
+        warn_series_coverage(config.start, {"Price index of what each level of government buys (for --constant:own)": LEVEL_PRICES_FROM})
+    expressed = express(macro, config, US, population, prices, prices_through=prices_from, own_prices=at_own)
     expressed.attrs.update(projection)
     expressed.attrs[EXTRA_CURVES_ATTR] = _extra_curves("us", config, population, population_from)
     return yields, expressed, rates

@@ -254,6 +254,10 @@ CASES: dict[str, list[str]] = {
     "listed": ["--no-label", "--listed", "--debt", "--yields:10y", "--na:ca,us,ch", "-s:2005"],  # 25.1: by the quarter, by the year, carried on by share prices
     "ttm_month_ends": ["--no-label", "--yields:3m,10y", "--sp:10y-3m", "--debt", "--na:gb,hu", "-s:1976", "--e:2010-06", "--ttm"],  # 50.4's second reader
     "ttm_listed": ["--no-label", "--listed", "--yields:10y", "--na:ca,ch", "-s:2005", "--ttm"],
+    # 58.2: U.S. debt and interest at the prices each level of government pays, GDP at consumer prices, by steps and filled in.
+    "us_own_prices": ["--no-label", "--na:us", "--debt:fpmn", "--interest", "--gdp", "--constant:own", "--no-yield", "--no-daily", "-s:1950"],
+    "us_own_prices_pc": ["--no-label", "--na:us", "--debt", "--agg:gross,market", "--interest", "--gdp", "-p", "--constant:own", "--no-yield", "--daily", "-s:1950"],
+    "us_own_prices_1990": ["--no-label", "--na:us", "--debt:fn", "--gdp", "--constant:own", "--no-yield", "--daily", "-s:1970", "--e:1990-04-10"],
     # Batch 13.4: the consumer price index, each point its month's index read
     # here: alone on the right axis from 1910 (each nation's index beginning
     # inside the window, the UK's join in 1988, France's in 1996), and seasonally adjusted on its
@@ -3027,6 +3031,36 @@ def observed_anew(key: str, label: str, values: pd.Series, *, daily: bool) -> pd
     return changed
 
 
+# What each level of U.S. government pays (58.2): FRED's price indexes by the quarter and by the year, written out here, not
+# taken from ``level_prices``, by the first word of a curve's name; the states' and the local governments' is one.
+PAID_BY = {"Federal": ("B823RG3Q086SBEA", "B823RG3A086NBEA"), **dict.fromkeys(("State", "Local"), ("B829RG3Q086SBEA", "B829RG3A086NBEA")),
+           **dict.fromkeys(("Aggregate", "TTM"), ("B822RG3Q086SBEA", "B822RG3A086NBEA"))}
+
+
+def paid_index(label: str, *, filled: bool) -> pd.Series:
+    """The price index a U.S. curve of debt or interest is divided by under --constant:own, by month (a ``Period`` index): each quarter's for its three months, or a third of the way from one quarter's middle month to the next; a year's before 1947, or a twelfth."""
+    quarters, years = (_clean(us_data.fetch_fred_csv(code).set_index("DATE")[code]) for code in PAID_BY[label.split()[0]])
+    found: dict[pd.Period, float] = {}
+    for year in range(1929, 1947):  # a year's middle is the end of June
+        here, before, after = (years.get(pd.Timestamp(year + step, 1, 1), np.nan) for step in (0, -1, 1))
+        for month in range(1, 13):
+            past = month - 6.5  # months from the year's middle to the month's
+            to = after if past > 0 else before
+            found[pd.Period(year=year, month=month, freq="M")] = here + (to - here) * abs(past) / 12 if filled and to == to else here
+    values = quarters.to_numpy()
+    for place, first in enumerate(quarters.index):
+        month = pd.Period(first, "M")
+        earlier, here, later = values[max(place - 1, 0)], values[place], values[min(place + 1, len(values) - 1)]
+        found |= {month: (earlier + 2 * here) / 3, month + 1: here, month + 2: (2 * here + later) / 3} if filled else dict.fromkeys((month, month + 1, month + 2), here)
+    return pd.Series(found).sort_index()
+
+
+def own_base(end: pd.Timestamp) -> pd.Period:
+    """The month a chart's amounts are in under --constant:own: the middle one of the last quarter published, on or before the End."""
+    quarters = _clean(us_data.fetch_fred_csv("B822RG3Q086SBEA").set_index("DATE")["B822RG3Q086SBEA"])
+    return max(month for month in (pd.Period(first, "M") + 1 for first in quarters.index) if month.to_timestamp() <= end)
+
+
 def check_daily_constant(key: str, figure, config) -> bool:
     """A chart at constant prices with Daily values on (2026-11-22): each right-axis curve against the same chart's in current prices, drawn with Daily values too; True if every point is explained.
 
@@ -3046,21 +3080,28 @@ def check_daily_constant(key: str, figure, config) -> bool:
     looked for at constant prices, so a line drawn blank fails (9.3's France).
     """
     with this_thread_output_to(None):
-        plain = build_figure(next(country for country in COUNTRIES if country.key == key), replace(config, constant_prices=False))
+        plain = build_figure(next(country for country in COUNTRIES if country.key == key), replace(config, constant_prices=False, own_prices=False))
         index = price_index(key)
     index = index.loc[index.index <= pd.Period(config.end, "M")]
     if index.empty:
         print(f"  {key:4} no index on or before the End {config.end:%Y-%m-%d}: drawn in current prices")
         return True
-    base_month, base_value = index.index[-1], float(index.iloc[-1])
+    base_month = own_base(config.end) if config.own_prices else index.index[-1]
+    consumers, base_value = index, float(index[base_month])
     first_day = index.index[0].to_timestamp()
-    drawn = {line.label: line.values.dropna() for line in drawn_curves(figure.axes[1])}
+    drawn = {line.label.replace(" at Own Prices", ""): line.values.dropna() for line in drawn_curves(figure.axes[1])}
+    named = sorted(line.label for line in drawn_curves(figure.axes[1]))
     passed = True
     for line in drawn_curves(plain.axes[1]):
         before = line.values.dropna()
         if before.empty:
             continue
         label = line.label.replace("TTM Nominal GDP", "TTM GDP")
+        index = consumers
+        if config.own_prices and "GDP" not in label:
+            index = paid_index(label, filled=True)
+        base_value = float(index[base_month])
+        first_day = index.index[0].to_timestamp()
         values = drawn.pop(label, pd.Series(dtype=float))
         changed = observed_anew(key, line.label, before, daily=True)  # the first point counts as observed on its own day
         observed = pd.Series(before.index.where(changed), index=before.index).ffill()
@@ -3096,7 +3137,15 @@ def check_daily_constant(key: str, figure, config) -> bool:
         if not values.empty:
             print(f"  {key:4} {label[:44]:44} FAIL  not drawn in current prices")
             passed = False
-    return passed
+    return passed and _named_own(named, config)
+
+
+def _named_own(named: list[str], config) -> bool:
+    """Whether the right axis's curves, but GDP, say that they are at own prices, and only under --constant:own (58.2)."""
+    wrong = [label for label in named if (" at Own Prices" in label) != (config.own_prices and "GDP" not in label)]
+    for label in wrong:
+        print(f"  {label[:60]} FAIL  its name is wrong about own prices")
+    return not wrong
 
 
 def check_constant(key: str, figure, config) -> bool:
@@ -3112,13 +3161,14 @@ def check_constant(key: str, figure, config) -> bool:
     observed before the index begins.
     """
     with this_thread_output_to(None):
-        plain = build_figure(next(country for country in COUNTRIES if country.key == key), replace(config, constant_prices=False))
+        plain = build_figure(next(country for country in COUNTRIES if country.key == key), replace(config, constant_prices=False, own_prices=False))
         index = price_index(key)
     base = index.loc[index.index <= pd.Period(config.end, "M")]
     if base.empty:
         print(f"  {key:4} no index on or before the End {config.end:%Y-%m-%d}: drawn in current prices")
         return True
-    base_month, base_value = base.index[-1], float(base.iloc[-1])
+    base_month = own_base(config.end) if config.own_prices else base.index[-1]
+    consumers, base_value = index, float(index[base_month])
 
     def at(month: pd.Period) -> float:
         known = index.loc[index.index <= month]
@@ -3129,7 +3179,9 @@ def check_constant(key: str, figure, config) -> bool:
     for line in drawn_curves(figure.axes[1]):
         if line.values.empty:
             continue
-        before = plain_curves.get(line.label)
+        before = plain_curves.get(line.label.replace(" at Own Prices", ""))
+        index = paid_index(line.label, filled=False) if config.own_prices and "GDP" not in line.label else consumers
+        base_value = float(index[base_month])
         if before is None:
             print(f"  {key:4} {line.label[:44]:44} FAIL  not drawn in current prices")
             passed = False
@@ -3169,7 +3221,7 @@ def check_constant(key: str, figure, config) -> bool:
         )
         for failure in failures[:5]:
             print(f"         {failure}")
-    return passed
+    return passed and _named_own([line.label for line in drawn_curves(figure.axes[1]) if not line.values.empty], config)
 
 
 def adjusted_price_index(nation: str) -> tuple[str, pd.Series]:

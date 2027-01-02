@@ -65,7 +65,7 @@ from .br_data import BANKS_GDP_TO
 from .ce_data import AKK_FROM, BNR_YIELDS_FROM, OVERNIGHT_FROM, polonia_named
 from .commodities import MONTHLY_CODES, OLDER_PRICES, ORE_IRON_PERCENT, ORE_SPOT_FROM, months_drawn
 from .companies import FUND_PRICED, holders_named
-from .config import AKK_NAMED, ASSET_CODES, COMPANY_NAMES, COMPANY_SHARE_CURVES, BANXICO_NAMED, BNR_NAMED, BNR_YIELDS_NAMED, BR, BR_BANK_NAMED, BR_BANK_NAMED_ALONE, BR_TREASURY_NAMED, CH, CN, CNB_NAMED, CN_LENDING_RATES, COMPARE_KEY, CZ, HU, IN, IS, LISTED_BY_LISTING, LISTED_LABEL, MASTER_SYMBOLS, METAL_CODES, MNB_NAMED, MX, NBP_NAMED, PAYMENTS_BALANCE_LABELS, PAYMENTS_LABELS, PESO_RATE_ON_FRED_FROM, PL, RIKSBANK_NAMED, RO, SE, SNB_NAMED, STATICE_NAMED, MADE_UP_NOMINAL, TRUE_NATIONS, UK_SWAPS_FROM, US, YIELD_TERMS, ZA, ZA_TREASURY_NAMED, PlotConfig, compare_kind, compare_spread, nation_by_key, unit_words, with_compared_units
+from .config import AKK_NAMED, ASSET_CODES, COMPANY_NAMES, COMPANY_SHARE_CURVES, BANXICO_NAMED, BNR_NAMED, BNR_YIELDS_NAMED, BR, BR_BANK_NAMED, BR_BANK_NAMED_ALONE, BR_TREASURY_NAMED, CH, CN, CNB_NAMED, CN_LENDING_RATES, COMPARE_KEY, CZ, HU, IN, IS, LISTED_BY_LISTING, LISTED_LABEL, MASTER_SYMBOLS, METAL_CODES, MNB_NAMED, MX, NBP_NAMED, OWN_PRICES_SUFFIX, PAYMENTS_BALANCE_LABELS, PAYMENTS_LABELS, PESO_RATE_ON_FRED_FROM, PL, RIKSBANK_NAMED, RO, SE, SNB_NAMED, STATICE_NAMED, MADE_UP_NOMINAL, TRUE_NATIONS, UK_SWAPS_FROM, US, YIELD_TERMS, ZA, ZA_TREASURY_NAMED, PlotConfig, compare_kind, compare_spread, nation_by_key, unit_words, with_compared_units
 from . import private_data
 from .config import PRIVATE_INDEXES
 from .metals import IMF_MONTHS
@@ -641,6 +641,8 @@ def _said_worked_out(curves: Iterable[tuple[str, str]], config: PlotConfig, nati
     swaps = [months for months in ("1", "3") if _holds_uk_term(curves, config, nation_key, f"{months}m")]
     if swaps and config.end > UK_SWAPS_FROM:
         said.append(f"the UK's {'- and '.join(swaps)}-month yield{'s' if len(swaps) > 1 else ''} from 2009 worked out from the Bank of England's curve of overnight index swaps, no government's yield")
+    if any(OWN_PRICES_SUFFIX in name for name, _axis in curves):  # 58.2
+        said.append("debt and interest at own prices: each level's adjusted for inflation with the U.S. Bureau of Economic Analysis' price index of what that level of government buys, not consumer prices")
     if any(_REAL_RATE.search(name) for name, _axis in curves):
         prices = nation_key == COMPARE_KEY and compare_kind(config.compare_measure) == "commodities"  # 56.3
         said.append("the commodities' prices adjusted for inflation worked out from the prices quoted and the currency's consumer prices" if prices
