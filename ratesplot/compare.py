@@ -43,7 +43,7 @@ converted at the rate of the End date (``fx.rate``, as batch 30 converts a
 chart), or under --no-end-rates each amount at its own date's (54.18), each
 rate said in the message log. GDP under -r, which divides by it,
 is compared as an amount. The population is a count, the same under every
-measure. A nation that lacks the measure (the UK has no 2-year yield), or
+measure. A nation that lacks the measure (Spain has no 2-year yield), or
 whose source fails, is left off with a line in the log saying why.
 
 The front ends draw this chart after the nations' as one more of ``CHARTS``,
@@ -300,6 +300,7 @@ from .plotting import (
     draw_join,
     show_alone,
     share_curves,
+    standing,
     last_piece,
     mark_quote_time,
     rate_said,
@@ -1213,7 +1214,7 @@ def _draw_fx(ax: Axes, config: PlotConfig, own: PlotConfig, reference: str, ttm:
     for other, nation in currencies.items():
         label = rate_label(other, reference)
         with chart_ending(own.end):
-            values = units_per_unit(other, reference, until=own.end, quotes=quotes)
+            values = standing(units_per_unit(other, reference, until=own.end, quotes=quotes), own, other, reference)
         if values.empty:
             print(f"  Warning: no exchange rate of {label}; it is left off the comparison.")
             continue

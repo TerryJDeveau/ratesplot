@@ -587,7 +587,7 @@ def _draw_yield_pieces(
     """
     target, firsts = yields.attrs.get(YEARS_TO_COME_ATTR, (None, {}))
     first_to_come = firsts.get(column)
-    label = yield_label(column, nation_key)
+    label = yield_label(column, nation_key, config.start, config.end)
     legend_line: Line2D | None = None
     for values, form in pieces:
         parts = [(values, False)] if first_to_come is None else _apart_to_come(values, first_to_come, steps=bool(form))
@@ -1090,8 +1090,10 @@ def yield_axis_legend(yield_lines: list[Line2D], rate_lines: list[tuple[Line2D, 
     terms = (
         *reversed(NOMINAL_YIELD_TERMS), *reversed(REAL_YIELD_TERMS), *reversed(LESS_TARGET_TERMS), *reversed(LESS_LATER_TERMS)
     )
-    longest_first = {yield_label(YIELD_TERMS[term], key): rank for rank, term in enumerate(terms)}
-    yields = sorted(yield_lines, key=lambda line: longest_first.get(line.get_label(), len(longest_first)))
+    # By the name without what it says in brackets, which goes by the window (``config.YIELD_WORDS``).
+    plain = lambda name: name.partition(" (")[0]  # noqa: E731
+    longest_first = {plain(yield_label(YIELD_TERMS[term], key)): rank for rank, term in enumerate(terms)}
+    yields = sorted(yield_lines, key=lambda line: longest_first.get(plain(line.get_label()), len(longest_first)))
 
     def place(item: tuple[Line2D, RateCurve]) -> tuple[int, int]:
         key = item[1].key
@@ -2245,7 +2247,7 @@ def _fx_curves(key: str, config: PlotConfig, quotes: Mapping[str, MetalQuote] | 
     rates: dict[str, pd.Series] = {}
     for other in others:
         # Valet's days after FRED's last, to the End (batch 51.1), and a commodity's price of the moment.
-        values = units_per_unit(other, reference, until=config.end, quotes=quotes)
+        values = standing(units_per_unit(other, reference, until=config.end, quotes=quotes), config, other, reference)
         label = rate_label(other, reference)
         if values.empty:
             print(f"  Warning: no exchange rate of {label}; it is not drawn.")
@@ -2344,18 +2346,29 @@ def _hundred_together(drawn: Mapping[Hashable, pd.Series], firsts: Mapping[Hasha
     return since, values
 
 
-def _standing(code: str, values: pd.Series, config: PlotConfig) -> pd.Series:
-    """``values``, prices of the metal ``code``, with its price at the window's two ends too where one then stood for more than a month with no date of its own inside: gold's by law, 35 dollars from 1934-01-31 to 1959, silver's by the year; any other commodity's as they are."""
-    if code not in METAL_CODES or values.empty or month_span(code)[0] <= values.index[0]:  # no price before its months: platinum, palladium
+# A rate stood where its next date is further on than this (``standing``).
+_STOOD = pd.Timedelta(days=62)
+
+
+def standing(values: pd.Series, config: PlotConfig, *codes: str) -> pd.Series:
+    """``values``, a rate between ``codes`` by date, with its value at the window's two ends too where it then stood for more than two months with no date of its own inside (56.3, 56.9): gold's price by law, 35 dollars from 1934-01-31 to 1959, silver's by the year, the mark's parities, the Canadian dollar's years.
+
+    Gold's and silver's last is held to the day before their months begin. A company's value, known at its quarters'
+    ends alone, and a month's average stand for nothing but their date; an average whose next price is a day's comes
+    up to five weeks before it.
+    """
+    if values.empty or config.start is None or any(code in COMPANY_NAMES or by_the_month(code, config.end) and code not in METAL_CODES for code in codes):
         return values
-    last_old = month_span(code)[0] - pd.Timedelta(days=1)
+    begun = [month_span(code)[0] for code in codes if code in METAL_CODES]
+    last_old = max(begun) - pd.Timedelta(days=1) if begun and max(begun) > values.index[0] else None
     held = {}
-    for day in (config.start, min(config.end, last_old)):
-        stood = values.loc[:day]
-        if stood.empty or day > last_old or stood.index[-1] == day:
+    for day in (config.start, config.end, last_old):
+        if day is None or not config.start <= day <= config.end:
             continue
-        following = values.index[values.index > day]
-        if not len(following) or following[0] - stood.index[-1] > pd.Timedelta(days=31):
+        stood, following = values.loc[:day], values.index[values.index > day]
+        if stood.empty or stood.index[-1] == day:
+            continue
+        if following[0] - stood.index[-1] > _STOOD if len(following) else last_old is not None and day <= last_old:
             held[day] = float(stood.iloc[-1])
     return pd.concat([values, pd.Series(held, dtype=float)]).sort_index() if held else values
 
@@ -2367,7 +2380,7 @@ def commodity_curves(wanted: Sequence[Nation], currency: str, config: PlotConfig
     rises as the commodity gains, where among the exchange rates compared it falls. What the lines are at 100 on and
     at which date: ``_hundred_together``; one priced by the day beside one by the month, on its average of that month.
     The month of the End is read whole, as every month's average is, and the lines then cut at the End. A price that
-    stood for years is in the window all the while (``_standing``). ``adjusted``: over the consumer prices of
+    stood for years is in the window all the while (``standing``). ``adjusted``: over the consumer prices of
     ``currency`` first (``real_fx.over_consumer_prices``), a month's average over that month's; in another commodity, or
     in a company, which have none, as it is. The log says what a price leaves out.
     """
@@ -2379,13 +2392,13 @@ def commodity_curves(wanted: Sequence[Nation], currency: str, config: PlotConfig
     prices: dict[str, pd.Series] = {}
     real = False
     for code in codes:
-        values = _standing(code, units_per_unit(currency, code, until=whole, quotes=quotes), config)
+        values = standing(units_per_unit(currency, code, until=whole, quotes=quotes), config, currency, code)
         if values.loc[:config.end].empty:
             print(f"  Warning: no price of {COMMODITY_NAMES[code]} in {currency} by the End; it is not drawn.")
             continue
         prices[code] = values
     if adjusted and prices and currency not in ASSET_CODES:
-        prices, real = over_consumer_prices(prices, currency, config.end, month_span), True
+        prices, real = over_consumer_prices(prices, currency, config.end), True
     firsts = _firsts_drawn(prices, config)
     latest = max(firsts.values(), default=None)
     # By the day where the month they are at 100 in isn't whole among its months' averages; in a company's value, at its quarters' ends, none is.
@@ -3660,7 +3673,7 @@ def curve_first_dates(
     if config.yield_columns and not yields.empty:
         dates = pd.DatetimeIndex(yields[DATE_COLUMN] if DATE_COLUMN in yields.columns else yields.index)
         for column in config.yield_columns:
-            note(yields, dates, column, yield_label(column, metadata.key))
+            note(yields, dates, column, yield_label(column, metadata.key, config.start, config.end))
     if not macro.empty:
         dates = pd.DatetimeIndex(macro[DATE_COLUMN])
         for _key, enabled, column, label in metadata.macro_specs(config):
@@ -3944,7 +3957,8 @@ def conversion_to(currency: str, own: str, config: PlotConfig, *, by_date: bool)
     if rates is None or rates.empty:
         return None if found is None else MasterConversion(currency, code, found.value, found.dated, found.source)
     if currency == code:
-        rates = pd.concat([rates.loc[: EURO_FROM - pd.Timedelta(days=1)], rates.loc[EURO_FROM:].iloc[:1]])
+        before = rates.loc[: EURO_FROM - pd.Timedelta(days=1)]
+        rates = pd.concat([before, pd.Series([1.0], index=pd.DatetimeIndex([EURO_FROM]))]) if end >= EURO_FROM else before
     if found is None:
         found = Rate(float(rates.iloc[0]), rates.index[0], "the first there is")
     source = "the euro itself" if currency == code and end >= EURO_FROM else found.source

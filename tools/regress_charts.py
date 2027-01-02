@@ -901,7 +901,7 @@ CASES: dict[str, list[str]] = {
     "cmp_i30_one": ["--gdp", "--debt", "--interest", "--yield", "--yields:1m,3m,1y,3y,10y,30y,r30", "--na:ca,us", "--com:i30", "-l", "-s:1990"],
     "cmp_t5_base": ["--no-label", "--gdp", "--debt", "--interest", "--yield", "--yields:1m,3m,1y,3y,10y,30y,r30", "--pt:yields:2y,3y,10y", "--na:ca,us,fr,pt", "--com:t5", "--base:us", "-s:2005"],
     "cmp_i10_ttm": ["--no-label", "--gdp", "--debt", "--interest", "--yield", "--yields:1m,3m,1y,3y,10y,30y,r30", "--na:ca,de,jp", "--com:i10", "--ttm", "-s:2010"],
-    # Batch 54.5 (b): the spreads compared, a 0 line in place of the shading; the UK and Spain left off 10y-2y; Canada's
+    # Batch 54.5 (b): the spreads compared, a 0 line in place of the shading; Spain left off 10y-2y; Canada's
     # monthly steps before 2001; Spain's 5y-3y broken at its gaps; a base, the TTM change; a typed pair of a real term.
     "cmp_sp_10y2y": ["--gdp", "--debt", "--interest", "--yield", "--yields:1m,3m,1y,3y,10y,30y,r30", "--uk:yields:5y,10y,20y,r30", "--pt:yields:2y,3y,10y", "--aus:yields:2y,3y,10y", "--na:ca,us,gb,de,fr,pt,es,jp,au", "--com:10y-2y", "-l", "-s:2000"],
     "cmp_sp_10y3m": ["--gdp", "--debt", "--interest", "--yield", "--yields:1m,3m,1y,3y,10y,30y,r30", "--na:ca,us", "--com:10y-3m", "-l", "-s:1990"],
@@ -1841,6 +1841,21 @@ CASES: dict[str, list[str]] = {
     "cmp_total_four": ["--na:us,eu,pl,cz,hu,ro", "--com:gdp", "--base-total", "-l", "-s:1996"],
     "cmp_fx_base_four": ["--na:us,de,cz,hu,ro", "--com:fx", "--base:pl", "-l", "-s:1995"],
     "cmp_rfx_four": ["--na:us,de,pl,cz,hu,ro", "--com:rfx", "-l", "-s:1995"],
+    # 56.9 (14.13): a month's average whole at an End in mid-month; gold by law and silver by the year in a window with no change of the first; months' averages over their
+    # own months' prices, in pesos and for the zloty and the krona; the mark's parity and the Canadian dollar's years, held at both ends.
+    "metals_mid_month": ["--na:ca,us", "--comm:gold,copper", "--treat", "-l", "-s:2010", "--e:2013-04-15"],
+    "metals_by_law": ["--na:us", "--comm:gold,silver", "--treat", "-l", "-s:1936", "--e:1958-06-15"],
+    "copper_real_mx": ["--na:us,mx", "--comm:copper", "--fx:real", "-l", "-s:1987-12", "--e:1995-12-31"],
+    "cmp_rfx_1989": ["--na:us,pl,is", "--com:rfx", "-l", "-s:1989", "--e:2000-12-31"],
+    "cmp_fx_parities": ["--na:ca,us,de", "--com:fx", "-l", "-s:1950-02", "--e:1960-06-30"],
+    # 50.4 (14.13): the UK's ten nominal terms, those worked out from its curve, the bills' and the swaps'; spreads by the month while either term is, then by the day;
+    # the swaps alone; two terms less later inflation; and a term and a spread of it compared.
+    "uk_curve_terms": ["--na:gb", "--y:1m,3m,1,2,3,5,7,10,20,30", "-l", "-s:1974"],
+    "uk_spreads_months": ["--na:gb", "--y:2,10", "--sp:10-2,10-3m,20-10,30-10", "-l", "-s:1978"],
+    "uk_short_2012": ["--no-label", "--na:gb", "--y:1m,3m,2", "--sp:2-3m", "-s:2012"],
+    "uk_less_later7": ["--na:gb", "--y:7,i7,i30", "-l", "-s:1979"],
+    "cmp_2y_uk": ["--na:ca,us,gb,de", "--com:2y", "-l", "-s:1979"],
+    "cmp_10y3m_uk": ["--na:ca,us,gb", "--com:10y-3m", "-l", "-s:1975"],
 }
 
 

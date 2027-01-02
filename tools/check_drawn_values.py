@@ -89,6 +89,7 @@ import argparse
 import csv
 import datetime
 import functools
+import math
 import re
 import sys
 from dataclasses import dataclass, replace
@@ -105,7 +106,7 @@ sys.path.insert(0, str(ROOT / "tools"))
 import side_by_side  # noqa: E402
 from regress_charts import PINNED_END, install_disk_cache  # noqa: E402
 
-from ratesplot import au_data, banxico_data, baked, bcb_data, bis_data, cdn_data, cli, de_data, dk_data, euro_data, http, imf_data, jp_data, no_data, rates, uk_data, us_data  # noqa: E402
+from ratesplot import au_data, banxico_data, baked, bcb_data, bis_data, cdn_data, cli, de_data, dk_data, euro_data, http, imf_data, jp_data, no_data, rates, uk_curves, uk_data, us_data  # noqa: E402
 from ratesplot.bake import ecb_baked_series  # noqa: E402
 from ratesplot.cdn_hist_yields import build_cdn_hist_yields  # noqa: E402
 from ratesplot.compare import build_figure as build_comparison  # noqa: E402
@@ -206,7 +207,11 @@ CASES: dict[str, list[str]] = {
     # from FRED DPRIME, daily from 1955-08; Canada's below its prime).
     "prime_margin": ["--nations:ca,us", "--no-label", "--yields:1m,3m,1y,3y,10y,30y,r30", "--gdp", "--debt", "--interest", "--yield", "-s:2005", "--mo:5v,30,prime", "--us:prime:0.5", "--cdn:prime:-0.25"],
     "uk_1970": ["--no-label", "--yields:1m,3m,1y,3y,10y,30y,r30", "--uk:yields:5y,10y,20y,r30", "--gdp", "--debt", "--interest", "--yield", "--na:gb", "-s:1970", "--e:1990", "--policy", "--mo:svr"],
-    "uk_2015": ["--no-label", "--yields:1m,3m,1y,3y,10y,30y,r30", "--uk:yields:5y,10y,20y,r30", "--gdp", "--debt", "--interest", "--yield", "--na:gb", "-s:2015", "--po:target,market", "--mo:2f,3f,5f,svr", "--sp"],
+    "uk_2015": ["--no-label", "--yields:1m,3m,1y,3y,10y,30y,r30", "--uk:yields:5y,10y,20y,r30", "--gdp", "--debt", "--interest", "--yield", "--na:gb", "-s:2015", "--po:target,market", "--mo:2f,3f,5f,svr", "--sp:10-5"],
+    # 50.4 (14.13): the yields of the Bank's curves, the bills before the swaps, the two misprinted days; and spreads of them, by the month while either term is.
+    "uk_curves": ["--no-label", "--na:gb", "-s:1974", "--y:1m,3m,1,2,3,5,7,10,20,30,i7,i30", "--no-gdp", "--no-debt", "--no-interest"],
+    "uk_spreads": ["--no-label", "--na:gb", "-s:1974-06-15", "--y:3m,2,5,10,20,30", "--sp:10-2,10-3m,2-3m,20-10,10-5,30-10", "--no-gdp", "--no-debt", "--no-interest"],
+    "uk_spreads_cut": ["--no-label", "--na:gb", "-s:1985-03-20", "--e:1992-08-10", "--y:3m,2,10", "--sp:10-2,2-3m", "--no-gdp", "--no-debt", "--no-interest"],
     # Batch 9.5: the UK tracker, Bank Rate plus its margin, from where it begins (1997-01).
     "uk_tracker": ["--no-label", "--yields:1m,3m,1y,3y,10y,30y,r30", "--uk:yields:5y,10y,20y,r30", "--gdp", "--debt", "--interest", "--yield", "--na:gb", "-s:1996-06-01", "--policy", "--mo:svr,tracker", "--uk:tracker:1.25"],
     "de_1965": ["--no-label", "--gdp", "--debt", "--interest", "--yield", "--yields:1m,3m,1y,3y,10y,30y,r30", "--na:de", "-s:1965", "--e:1980"],
@@ -247,6 +252,7 @@ CASES: dict[str, list[str]] = {
     "ttm_daily_r": ["--no-label", "--debt", "--interest", "-r", "--yields:10y", "--pop", "--na:ca,de", "-s:2005", "--ttm", "--daily"],
     "ttm_own": ["--no-label", "--debt:fn", "--interest", "--own", "--yields:10y", "--pop", "--na:ca,us", "-s:2005", "--ttm"],  # batch 58.1
     "listed": ["--no-label", "--listed", "--debt", "--yields:10y", "--na:ca,us,ch", "-s:2005"],  # 25.1: by the quarter, by the year, carried on by share prices
+    "ttm_month_ends": ["--no-label", "--yields:3m,10y", "--sp:10y-3m", "--debt", "--na:gb,hu", "-s:1976", "--e:2010-06", "--ttm"],  # 50.4's second reader
     "ttm_listed": ["--no-label", "--listed", "--yields:10y", "--na:ca,ch", "-s:2005", "--ttm"],
     # Batch 13.4: the consumer price index, each point its month's index read
     # here: alone on the right axis from 1910 (each nation's index beginning
@@ -829,13 +835,91 @@ def built_in_cdn_yield(column: str) -> Source:
     )
 
 
-def uk_real_curve(column: str) -> Source:
-    """A real yield of the Bank of England's spot curve, from its two files whole, not its bake and recent part (``uk_data.real_spot_series``)."""
+@functools.cache
+def uk_curve_points(name: str) -> pd.DataFrame:
+    """One of the Bank of England's spot curves ("REAL", "NOMINAL", "SWAPS") as its two files give it, whole, a column a maturity: not the bake and recent part (``uk_curves.curve_series``), and nothing made of it."""
+    curve = replace(getattr(uk_curves, name), made=lambda spot, _terms: spot)
+    whole = pd.concat([uk_curves.curve_archive(curve), uk_curves.curve_latest(curve)]).sort_index()
+    return whole.loc[~whole.index.duplicated()]  # kept answers of two days may share a month
+
+
+def uk_par_yield(years: int) -> pd.Series:
+    """The coupon, paid in halves, at which a gilt of ``years`` years is worth 100 on the nominal curve (50.4), found here a day at a time by pricing two gilts and the line between: not by ``uk_curves.par_yields``' sum."""
+    found = {}
+    for day, row in uk_curve_points("NOMINAL").iterrows():
+        points = {float(time): value for time, value in row.items() if value == value}
+        if float(years) not in points:
+            continue
+        if 0.5 not in points:  # the line through the next two; with no 1-year either, the next point's for both
+            points[0.5] = 2 * points[1.0] - points[1.5] if 1.0 in points else points[1.5]
+        points.setdefault(1.0, points[1.5])
+        today = [math.exp(-half / 2 * points[half / 2] / 100) for half in range(1, 2 * years + 1)]
+        price = [sum(coupon / 2 * worth for worth in today) + 100 * today[-1] for coupon in (0.0, 10.0)]
+        found[day] = round(10.0 * (100 - price[0]) / (price[1] - price[0]), 4)
+    return pd.Series(found, dtype=float)
+
+
+def uk_curve_term(column: str) -> Source:
+    """A yield of the Bank of England's curves: a real one as published, a nominal one or a swap's rate worked out here again (50.4)."""
+    if column in uk_curves.UK_REAL_TERMS:
+        years = uk_curves.UK_REAL_TERMS[column]
+        return Source(f"Bank of England real spot curve, {years} years", lambda: _clean(uk_curve_points("REAL")[years]))
+    if column in uk_curves.UK_PAR_TERMS:
+        years = uk_curves.UK_PAR_TERMS[column]
+        return Source(f"Bank of England nominal spot curve, the par yield of {years} years", lambda: _clean(uk_par_yield(years)))
+    months = uk_curves.UK_SWAP_TERMS[column]
+    return Source(f"Bank of England curve of overnight index swaps, {months} months",
+                  lambda: _clean(uk_curve_points("SWAPS")[months].map(lambda rate: round((math.exp(rate / 100 * months / 12) - 1) * 1200 / months, 4))))
+
+
+def uk_bills() -> Source:
+    """The UK's 3-month before 2009: what 100 less the discount of 91 days earns on its cost in a year, by the month's last day."""
 
     def read() -> pd.Series:
-        return _clean(pd.concat([uk_data.real_curve_archive(), uk_data.real_curve_latest()]).sort_index()[column])
+        discount = _clean(uk_data.iadb_download(uk_data.UK_BILLS_SERIES)).loc[:"2008-12-31"]
+        costs = 100 - discount * 91 / 365
+        return ((100 / costs - 1) * 100 * 365 / 91).round(4).set_axis(discount.index + pd.offsets.MonthEnd(0))
 
-    return Source(f"Bank of England real spot curve, {uk_data.UK_REAL_TERMS[column]} years", read)
+    return Source(f"Bank of England {uk_data.UK_BILLS_SERIES}, as a yield", read, carry_days=MONTHLY_CARRY_DAYS)
+
+
+# The two days the Bank's par yields are misprints at every term (50.4): the curve's own are drawn.
+UK_MISPRINTED = ("2003-09-12", "2006-12-18")
+
+
+def uk_par_published(column: str) -> Source:
+    """A par yield of the Bank of England's database, its two misprints replaced with the curve's, worked out here."""
+    source = iadb(uk_data.UK_YIELD_SERIES[column])
+
+    def read() -> pd.Series:
+        values, curve = source.read(), uk_par_yield(int(column.split("-")[0]))
+        for day in map(pd.Timestamp, UK_MISPRINTED):
+            if day in values.index and abs(values[day] - curve[day]) > 0.1:
+                values[day] = curve[day]
+        return values
+
+    return Source(source.name, read)
+
+
+def uk_spread_by_months(first: str, second: str) -> pd.Series:
+    """Two of the UK's yields, one less the other, in the months either is monthly (50.4): each month's average less its average, or its end less its end, on its last day, where the 3-month's bills are one of them, the other's average where the month has no more; from the sources whole."""
+    histories = {column: _clean(embedded_frame(rows, "value")["value"]) for column, rows in uk_data._YIELD_HISTORY.items()} | {"3-Month": uk_bills().read()}
+    monthly, days = {}, {}
+    for column in (first, second):
+        days[column] = (uk_par_published if column in uk_data.UK_YIELD_SERIES else uk_curve_term)(column).read()
+        history = histories.get(column, pd.Series(dtype=float))
+        monthly[column] = {day.to_period("M"): value for day, value in history.items() if day < days[column].index[0]}
+    by_ends = "3-Month" in (first, second)
+    found = {}
+    for month in sorted(set(monthly[first]) | set(monthly[second])):
+        sides = []
+        for column in (first, second):
+            inside = [value for day, value in days[column].loc[month.start_time : month.end_time].items()] if month not in monthly[column] else [monthly[column][month]]
+            alone = month in monthly[first] and month in monthly[second]
+            sides.append(None if not inside else inside[-1] if by_ends and not alone and month in monthly.get("3-Month", {}) else sum(inside) / len(inside))
+        if None not in sides:
+            found[month.end_time.normalize() if by_ends else month.start_time] = sides[0] - sides[1]
+    return pd.Series(found, index=pd.DatetimeIndex(list(found)), dtype=float)
 
 
 def de_real_term(column: str) -> Source:
@@ -1936,9 +2020,9 @@ def yield_sources(nation: str, column: str) -> list[Source]:
             sources.append(built_in(f"{column} stand-in (term-band average)", cdn_data._YIELD_STAND_INS[column], carry_days=MONTHLY_CARRY_DAYS))
         return sources
     if nation == "uk":
-        if column in uk_data.UK_REAL_TERMS:
-            return [uk_real_curve(column)]
-        sources = [iadb(uk_data.UK_YIELD_SERIES[column])]
+        if column not in uk_data.UK_YIELD_SERIES:
+            return [uk_curve_term(column)] + ([uk_bills()] if column == "3-Month" else [])
+        sources = [uk_par_published(column)]
         if column in uk_data._YIELD_HISTORY:
             sources.append(built_in(f"{column} monthly history", uk_data._YIELD_HISTORY[column], carry_days=MONTHLY_CARRY_DAYS))
         return sources
@@ -2462,6 +2546,11 @@ def less_later_failures(nation: str, axes, label: str, drawn: pd.Series, nominal
     return failures
 
 
+def plain_yield(label: str) -> str:
+    """A yield's name in the legend without what it says in brackets ("2-Year Yield (worked out)", 50.4)."""
+    return label.partition(" (")[0] if " Yield (" in label else label
+
+
 def runs_across_gaps(axes, label: str) -> list[str]:
     """Where the curve ``label``'s lines drawn straight (not its monthly steps) join two points more than ``DAILY_YIELD_GAP`` apart with no break between them.
 
@@ -2513,8 +2602,8 @@ def check_case(name: str, tokens: list[str]) -> bool:
         yields = {}
         drawn_lines = drawn_curves(figure.axes[0])
         for line in drawn_lines:
-            if line.label.endswith(" Yield"):
-                yields[line.label.removesuffix(" Yield")] = line.values
+            if plain_yield(line.label).endswith(" Yield"):
+                yields[plain_yield(line.label).removesuffix(" Yield")] = line.values
         for line in drawn_lines:
             curve = curves.get(line.label)
             if curve is not None and curve.spread:
@@ -2524,7 +2613,19 @@ def check_case(name: str, tokens: list[str]) -> bool:
                     print(f"  {key:4} {line.label[:44]:44} FAIL  a yield it is taken from is not drawn ({', '.join(columns)})")
                     passed = False
                     continue
-                failures = spread_failures(line.values, yields[columns[0]], yields[columns[1]], months_broken=key in ("in", "mx", "za", "nz", "is"))
+                months = uk_spread_by_months(*columns) if key == "uk" else pd.Series(dtype=float)
+                months = months.loc[max(config.start, months.index[0]) : config.end] if not months.empty else months
+                ends = months.index[-1] + pd.Timedelta(days=1) if not months.empty else pd.Timestamp.min
+                by_day = line.values.loc[line.values.index >= ends]
+                failures = spread_failures(by_day, yields[columns[0]], yields[columns[1]], months_broken=key in ("in", "mx", "za", "nz", "is"))
+                if key == "uk":  # every day after the months on which both yields are drawn has its point
+                    days = yields[columns[0]].index.intersection(yields[columns[1]].index)
+                    missing = days[days >= ends].difference(by_day.index)
+                    failures += [f"{len(missing)} days of both yields without a point, from {missing[0]:%Y-%m-%d}"] if len(missing) else []
+                by_month = line.values.loc[line.values.index < ends]
+                if key == "uk" and (list(by_month.index) != list(months.index) or not np.allclose(by_month, months, rtol=0, atol=1e-6)):
+                    wrong = (by_month - months).abs().sort_values(ascending=False)
+                    failures.append(f"its {len(by_month)} monthly figures are not the {len(months)} worked out, each month against the same month: {wrong.head(3).to_dict()}")
                 failures += runs_across_gaps(figure.axes[0], line.label)
                 status = "FAIL" if failures else "OK"
                 print(f"  {key:4} {line.label[:44]:44} {status:5} {len(line.values):,} points, each {columns[0]} less {columns[1]} as drawn,"
@@ -2566,8 +2667,8 @@ def check_case(name: str, tokens: list[str]) -> bool:
                     print(f"         {failure}")
                 passed &= not failures
                 continue
-            if line.label.endswith(" Yield"):
-                sources = yield_sources(key, line.label.removesuffix(" Yield"))
+            if plain_yield(line.label).endswith(" Yield"):
+                sources = yield_sources(key, plain_yield(line.label).removesuffix(" Yield"))
             elif curve is not None and curve.key in ("policy", "policy_market"):
                 sources = policy_sources(key, curve.key)
             elif curve is not None and curve.key == rates.INFLATION_KEY and config.daily:
@@ -2707,17 +2808,16 @@ def check_each_rate(key: str, figure, config) -> bool:
 
     Canada's chart in USD, from 1971 on, where that series has every rate; the U.S.' own, unchanged. France's (13.1): the francs a dollar
     was worth in each month to 1998-12 (FRED EXFRUS, the program's file), 6.55957 a euro, then FRED's U.S. dollars per euro, and on the
-    three days before its first, 1999-01-04, the mark's average of that month, fixed to the euro by then (FRED EXGEUS).
+    three days before its first, 1999-01-04, the franc's of 1998-12, the last.
     """
     with this_thread_output_to(None):
         plain = build_figure(next(country for country in COUNTRIES if country.key == key), replace(config, master_currency=None))
         published = us_data.fred_series("DEXCAUS", revised=False).set_index("DATE")["DEXCAUS"].dropna()
         euro = us_data.fred_series("DEXUSEU", revised=False).set_index("DATE")["DEXUSEU"].dropna() if key == "fr" else None
-        marks = us_data.fred_series("EXGEUS", revised=False, stopped=pd.Timestamp("2001-12-01")).set_index("DATE")["EXGEUS"]
     per_dollar = 1.0 / published  # the whole of the End's month, as its price index is
     if euro is not None:
         francs = pd.read_csv(ROOT / "ratesplot" / "data" / "g5" / "EXFRUS.csv", comment="#", index_col="date", parse_dates=True)["value"].dropna()
-        per_dollar = pd.concat([6.55957 / francs, 1.95583 / marks.loc["1999-01-01":"1999-01-01"], euro])  # U.S. dollars per euro
+        per_dollar = pd.concat([6.55957 / francs, euro])  # U.S. dollars per euro
     passed = True
     plain_curves = {line.label: line.values for line in drawn_curves(plain.axes[1])}
     for line in drawn_curves(figure.axes[1]):
@@ -2750,7 +2850,7 @@ def check_each_rate(key: str, figure, config) -> bool:
 def check_ttm(key: str, figure, config) -> bool:
     """A nation's chart of TTM changes (--ttm, batch 54.17): each point worked out again from the same chart drawn without it, from a year before; True if every point is.
 
-    Now against the same calendar day a year before (29 February's, the 28th): in points on the yield axis, under -r and --own-revenue,
+    Now against the same calendar day a year before (29 February's, the 28th; a month-end figure's, that month's end): in points on the yield axis, under -r and --own-revenue,
     in per cent otherwise, the price index's, the population's and the exchange rates' always, on whichever axis (54.41: the
     left one where another kind is drawn as multiples, itself still in per cent). The value of a curve's part in steps (Canada's
     yields to 2000) is the one in force; of another, on the straight line between the points either side; of the U.S.
@@ -2798,7 +2898,11 @@ def check_ttm(key: str, figure, config) -> bool:
             passed = False
             continue
         dates = points.index
-        now, then = (value_on(on, curves[line.label]) for on in (dates, dates - pd.DateOffset(years=1)))
+        before = dates - pd.DateOffset(years=1)
+        for values, stepped, _upper in curves[line.label]:
+            if stepped and len(values) > 2 and values.index[1:-1].is_month_end.all():
+                before = before.where(~(dates.is_month_end & (dates >= values.index[0]) & (dates <= values.index[-1])), before + pd.offsets.MonthEnd(0))
+        now, then = (value_on(on, curves[line.label]) for on in (dates, before))
         never_points = line.label in (PRICE_INDEX_LABEL, PRICE_INDEX_ADJUSTED_LABEL, POPULATION_LABEL) or " per " in line.label
         in_points = line.label in on_the_yield_axis or (config.in_percent and not never_points)
         expected = now - then if in_points else (now / then - 1.0) * 100.0

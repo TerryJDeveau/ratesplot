@@ -732,7 +732,7 @@ def main() -> int:
             # the real 30-year a default since batch 50.2.
             ends = {code: baked.read_series("boe", code).index[-1]
                     for code in ("IUDSNPY", "IUDMNPY", "IUDLNPY", "IUDBEDR", "IUMBV34", "IUMBV37", "IUMBV42", "IUMTLMV",
-                                 "GLC.REAL.SPOT.30")}
+                                 "GLC.REAL.SPOT.30", "GLC.NOMINAL.PAR.2")}  # the 2-year for the default spread, 10y-2y since 50.4
             check_reach("the Bank of England's series", warned, "Bank of England", ends)
             # The Bank of Canada's the case draws: the benchmark group (named once), the 1-month, 3-month and 1-year
             # bills (the 1-month and 1-year defaults since batch 50.2), the policy rate's three parts and the 5-year

@@ -365,17 +365,15 @@ from .rates import (
     US_TARGET_RANGE_SERIES,
     US_TARGET_SERIES,
 )
+from . import uk_curves
+from .uk_curves import BOE_BAKED_SOURCE, curve_code
 from .uk_data import (
-    BOE_BAKED_SOURCE,
     ONS_BAKED_SOURCE,
     ONS_SERIES,
     ONS_SERIES_READ,
-    UK_REAL_TERMS,
+    UK_BILLS_SERIES,
     UK_YIELD_SERIES,
     iadb_download,
-    real_curve_archive,
-    real_curve_code,
-    real_curve_latest,
     ons_download,
 )
 from .market_value import MARKET_VALUE_FRED_SERIES
@@ -2877,8 +2875,13 @@ _BOE_SERIES_TITLES = {
     "IUMBV42": "quoted rate on a 5-year fixed-rate mortgage at 75% loan to value; monthly",
     "IUMTLMV": "quoted standard variable mortgage rate; monthly",
     BOE_GOLD_SERIES: "gold, the London afternoon price, U.S. dollars per troy ounce; daily, ended 2017-05-26",
-    **{real_curve_code(column): f"real spot yield, {years} years, from the Bank's fitted curve of index-linked gilts; daily"
-       for column, years in UK_REAL_TERMS.items()},
+    UK_BILLS_SERIES: "rate of discount of 3-month Treasury bills, sterling, at the month's end, ended 2017-06; ratesplot works its yield out of it",
+    **{curve_code(column): f"real spot yield, {years} years, from the Bank's fitted curve of index-linked gilts; daily"
+       for column, years in uk_curves.REAL.terms.items()},
+    **{curve_code(column): f"nominal par yield, {years} year{'s' if years > 1 else ''}, WORKED OUT by ratesplot from the Bank's fitted spot curve of gilts; daily"
+       for column, years in uk_curves.NOMINAL.terms.items()},
+    **{curve_code(column): f"overnight index swap rate, {months} month{'s' if months > 1 else ''}, the Bank's spot curve made a simple yearly rate by ratesplot; daily"
+       for column, months in uk_curves.SWAPS.terms.items()},
 }
 # How many revised values a re-bake lists one by one before giving only their count.
 _REVISIONS_LISTED = 20
@@ -2886,10 +2889,10 @@ _NO_DATES = pd.DatetimeIndex([])
 
 
 def boe_baked_codes() -> list[str]:
-    """Every Bank of England series the program reads: the yields (``uk_data``), Bank Rate, SONIA and the mortgage rates (``rates``) of its database, gold's price to 2017 (``metals``); its real spot curve's yields, from its Yield curves page (batch 13.3)."""
+    """Every Bank of England series the program reads: the yields (``uk_data``), Bank Rate, SONIA and the mortgage rates (``rates``) of its database, the Treasury bills' discount to 2017, gold's price to 2017 (``metals``); the terms of its curves, from its Yield curves page (batch 13.3, 50.4; ``uk_curves``)."""
     return sorted({
-        *UK_YIELD_SERIES.values(), UK_POLICY_SERIES, UK_MARKET_SERIES, *UK_MORTGAGE_SERIES.values(), BOE_GOLD_SERIES,
-        *map(real_curve_code, UK_REAL_TERMS),
+        *UK_YIELD_SERIES.values(), UK_BILLS_SERIES, UK_POLICY_SERIES, UK_MARKET_SERIES, *UK_MORTGAGE_SERIES.values(), BOE_GOLD_SERIES,
+        *(curve_code(column) for curve in uk_curves.CURVES for column in curve.terms),
     })
 
 
@@ -3029,22 +3032,22 @@ def _bake_live_series(
     return results
 
 
-def _real_curve_for_the_bake() -> pd.DataFrame:
-    """Every day of the Bank's real spot curve that it publishes or the bake holds: a column per chart column.
+def _curve_for_the_bake(curve: uk_curves.Curve) -> pd.DataFrame:
+    """Every day of one of the Bank's curves that it publishes or the bake holds: a column per chart column.
 
     The current month's file, which the Bank adds to each day, is read at
-    every bake. The archive, 25 MB, holds the months finished, and is read
-    only at the first bake of a month, or with no bake yet (Terry, 2026-10-28,
+    every bake. The archive, 12 to 39 MB, holds the months finished, and is read
+    only at the first bake of a month, or with a term not baked yet (Terry, 2026-10-28,
     decision 89: "We only poll for data we need"); it may lag the month's
     turn, so the days baked after its last are kept.
     """
-    latest = real_curve_latest()
-    bakes = {column: baked.read_series(BOE_BAKED_SOURCE, real_curve_code(column)) for column in UK_REAL_TERMS}
+    latest = uk_curves.curve_latest(curve)
+    bakes = {column: baked.read_series(BOE_BAKED_SOURCE, curve_code(column)) for column in curve.terms}
     known = {column: series for column, series in bakes.items() if series is not None}
-    held = pd.DataFrame(known, columns=list(UK_REAL_TERMS), dtype=float) if known else latest.iloc[:0]
+    held = pd.DataFrame(known, columns=list(curve.terms), dtype=float) if known else latest.iloc[:0]
     this_month = latest.index.min() if not latest.empty else pd.Timestamp.now().normalize()
-    if held.empty or held.index.max().to_period("M") != this_month.to_period("M"):
-        archive = real_curve_archive()
+    if len(known) < len(curve.terms) or held.index.max().to_period("M") != this_month.to_period("M"):
+        archive = uk_curves.curve_archive(curve)
         held = pd.concat([archive, held.loc[held.index > archive.index.max()]])
     return pd.concat([held.loc[held.index < this_month], latest]).sort_index()
 
@@ -3053,30 +3056,38 @@ def bake_boe_history(folder: Path | None = None, *, accept_withdrawn: bool = Fal
     """Bake every Bank of England series the program reads, whole, into ``ratesplot/data/boe/`` (batch 19.2).
 
     As every live source is baked (``_bake_live_series``: ``folder``,
-    ``accept_withdrawn``, what is printed and returned). The real spot
-    curve's yields (batch 13.3) come from the Bank's Excel files, read once
-    for all of them (``_real_curve_for_the_bake``), the others from its
-    database. A failure of the files keeps their yields' files as they were.
+    ``accept_withdrawn``, what is printed and returned). The terms of its
+    curves (batch 13.3, 50.4) come from the Bank's Excel files, each curve's read once
+    for all of them (``_curve_for_the_bake``), the others from its
+    database. A failure of a curve's files keeps its terms' files as they were.
     """
     print("Baking the Bank of England's series …")
-    real_codes = {real_curve_code(column): column for column in UK_REAL_TERMS}
-    try:
-        real_curve: pd.DataFrame | Exception = _real_curve_for_the_bake()
-    except Exception as exc:
-        real_curve = exc
+    of_a_curve = {curve_code(column): (curve, column) for curve in uk_curves.CURVES for column in curve.terms}
+    read: dict[str, pd.DataFrame | Exception] = {}
+    for curve in uk_curves.CURVES:
+        try:
+            read[curve.code] = _curve_for_the_bake(curve)
+        except Exception as exc:
+            read[curve.code] = exc
 
     def download(code: str) -> pd.Series:
-        if code not in real_codes:
+        if code not in of_a_curve:
             return iadb_download(code)
-        if isinstance(real_curve, Exception):
-            raise real_curve
-        return real_curve[real_codes[code]].dropna().rename(code)
+        curve, column = of_a_curve[code]
+        if isinstance(found := read[curve.code], Exception):
+            raise found
+        return found[column].dropna().rename(code)
 
     def comment(code: str, title: str) -> str:
-        if code in real_codes:
+        if code in of_a_curve:
+            curve, _column = of_a_curve[code]
+            how = {
+                uk_curves.NOMINAL.code: "Worked out, not published: 200 (1 - D_n) / (D_0.5 + D_1 + ... + D_n), D_t = exp(-t z_t / 100), z_t the curve's spot yield at t years.\n",
+                uk_curves.SWAPS.code: "Worked out, not published: 100 (exp(t z_t / 100) - 1) / t, z_t the curve's spot rate at t years.\n",
+            }.get(curve.code, "")
             return (
                 f"Bank of England yield curves, {code}: {title}.\n"
-                "Every day the Bank's real curve files give a value for that term, as they date it.\n"
+                f"{how}Every day the files of the Bank's {curve.called} give a value for that term, as they date it.\n"
                 "Written by tools/bake_archives.py --only boe (ratesplot.bake), read by ratesplot.baked;\n"
                 "not edited by hand."
             )

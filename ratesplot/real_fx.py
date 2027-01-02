@@ -25,6 +25,11 @@ filled), whatever Daily values says: held across its month it would step a
 daily rate on every 1st, by the whole month's inflation. A month not yet
 published is taken at the last one's.
 
+A rate that is a month's average (56.9: ``fx.averages_on``), a commodity's by the
+month, a currency's before its daily rates, goes by that month's own prices, which
+stand at its middle, not by those of the 1st it is dated by: half a month's rise
+short, 27 % for the zloty of 1990-01.
+
 A rate held for longer than a month (a year's average, a legal parity, gold's
 official price) is held in money, not in what it buys: it is given a value at
 each month's middle too, so that its line follows the prices.
@@ -43,12 +48,14 @@ import pandas as pd
 from .baked import chart_ending
 from .config import ASSET_CODES, COMPANY_CODES, nation_by_key
 from .frames import at_middle_of_month
+from .fx import averages_on
 from .http import in_parallel
 from .measures import index_on
 from .prices import consumer_prices, currency_prices
 
-# The longest a rate stands before its line is given the months' middles between: a monthly average's month.
-_LONGEST_MONTH = pd.Timedelta(days=31)
+# The longest a rate stands before its line is given the months' middles between: a monthly average's month, and the days
+# from the next one's 1st to its first daily rate (gold's 1979-01-02, the euro's 1999-01-04).
+_LONGEST_MONTH = pd.Timedelta(days=35)
 
 
 @dataclass(frozen=True)
@@ -79,7 +86,7 @@ def adjusted_for_inflation(rates: Mapping[str, pd.Series], reference: str, end: 
             print(f"  Warning: no consumer prices for {' or '.join(missing)}: {currency} against {reference} cannot be adjusted for inflation; it is not drawn.")
             continue
         quoted = quoted.loc[quoted.index <= end]
-        real = real_rate(quoted, indexes.get(currency), indexes.get(reference))
+        real = real_rate(quoted, indexes.get(currency), indexes.get(reference), partial(averages_on, currency, reference))
         # A company's rate has its quarters' ends alone (14.0): none at the months' middles between, where its value isn't known.
         values[currency] = real.loc[real.index.isin(quoted.index)] if {currency, reference} & set(COMPANY_CODES) else real
         if needed:
@@ -117,10 +124,10 @@ def at_newest_prices(amounts: Mapping[Hashable, tuple[str, pd.Series]], end: pd.
     return RealRates(values, frozenset(adjusted), month)
 
 
-def over_consumer_prices(prices: Mapping[str, pd.Series], currency: str, end: pd.Timestamp, month_span: Callable[[str], tuple[pd.Timestamp, pd.Timestamp] | None]) -> dict[str, pd.Series]:
+def over_consumer_prices(prices: Mapping[str, pd.Series], currency: str, end: pd.Timestamp) -> dict[str, pd.Series]:
     """Return the prices of commodities by date, each in ``currency``, over its consumer prices, at those of the last month published by ``end`` (56.3); from the first date the consumer prices are known. None at all, with a warning, where those cannot be read.
 
-    Each of its dates has its own index: a month's average (``month_span``, the days a commodity is priced so), dated by
+    Each of its dates has its own index: a month's average (``fx.averages_on``), dated by
     its first day, goes by that month's, which stands at the month's middle, a day's price by the day's. So two
     commodities stand to one another as they do unadjusted: with each at its date's, one by the month beside one by the
     day was up to 1.5 % off in U.S. dollars, and 6 % in Mexican pesos in 1987 (the review of 2027-01-01). One that
@@ -134,11 +141,7 @@ def over_consumer_prices(prices: Mapping[str, pd.Series], currency: str, end: pd
     for code, quoted in prices.items():
         quoted = quoted.dropna().sort_index()
         values = _with_months_middles(quoted)
-        days = pd.Series(values.index)
-        if (span := month_span(code)) is not None:
-            averages = values.index.isin(quoted.index) & (values.index >= span[0]) & (values.index < span[1])
-            days = days.where(~averages, pd.Series(at_middle_of_month(values.index)))
-        on = index_on(days, index, filled=True).to_numpy(dtype=float)
+        on = _prices_on(values.index, index, averages_on(currency, code, values.index)[0])
         adjusted = (values * float(index.iloc[-1]) / on).dropna()
         if not adjusted.empty:
             real[code] = adjusted
@@ -185,22 +188,31 @@ def adjusted_by_own_prices(values: Mapping[Hashable, Priced], end: pd.Timestamp)
     return done, frozenset(adjusted)
 
 
-def real_rate(quoted: pd.Series, own_prices: pd.Series | None, reference_prices: pd.Series | None) -> pd.Series:
+def real_rate(quoted: pd.Series, own_prices: pd.Series | None, reference_prices: pd.Series | None, averages: Callable[[pd.DatetimeIndex], tuple[np.ndarray, np.ndarray]] | None = None) -> pd.Series:
     """Return a rate by date, units of a currency per unit of the reference, times the reference's prices over the currency's own, each against its value on the rate's last date; from the first date both are known.
 
-    None for a commodity, which has no consumer prices; with both None, ``quoted``.
+    None for a commodity, which has no consumer prices; with both None, ``quoted``. ``averages``: on which dates each
+    side's rate is its month's average (``fx.averages_on``), and goes by that month's prices; None, on none.
     """
     quoted = quoted.dropna().sort_index()
     if quoted.empty or (own_prices is None and reference_prices is None):
         return quoted
     values = _with_months_middles(quoted)
-    dates = pd.Series(values.index)
     ratio = np.ones(len(values))
-    for prices, power in ((reference_prices, 1), (own_prices, -1)):
+    of_own, of_reference = averages(values.index) if averages is not None else (None, None)
+    for prices, averaged, power in ((reference_prices, of_reference, 1), (own_prices, of_own, -1)):
         if prices is not None:
-            on = index_on(dates, prices, filled=True).to_numpy(dtype=float)
+            on = _prices_on(values.index, prices, averaged)
             ratio = ratio * (on / on[-1]) ** power
     return (values * ratio).dropna()
+
+
+def _prices_on(dates: pd.DatetimeIndex, index: pd.Series, averaged: np.ndarray | None) -> np.ndarray:
+    """A price index on each of ``dates``, filled in between its months' middles; on those that are ``averaged``, a month's average, their month's own, at its middle."""
+    days = pd.Series(dates)
+    if averaged is not None and averaged.any():
+        days = days.where(~averaged, pd.Series(at_middle_of_month(dates.to_period("M").start_time.as_unit(dates.unit))))
+    return index_on(days, index, filled=True).to_numpy(dtype=float)
 
 
 def _with_months_middles(quoted: pd.Series) -> pd.Series:

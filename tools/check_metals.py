@@ -27,7 +27,7 @@ import pandas as pd
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from ratesplot import axes, commodities, compare, export, fx, metal_quotes, metals, options, plotting, redraw, us_data  # noqa: E402
+from ratesplot import axes, commodities, compare, equities, export, fx, metal_quotes, metals, options, plotting, redraw, us_data  # noqa: E402
 from ratesplot.baked import chart_ending  # noqa: E402
 from ratesplot.baked import read_series as baked_series  # noqa: E402
 from ratesplot.config import HHG, FX_COLOURS, METAL_CODES, NATIONS, TRUE_NATIONS, PlotConfig, nation_by_key, rate_label  # noqa: E402
@@ -596,6 +596,50 @@ def check_compared() -> None:
     check("“Also treat as currency” doesn't draw it again", redraw.basis(one, "compare") == redraw.basis(other, "compare"))
 
 
+def check_whole_months() -> None:
+    """A commodity's own chart and the exchange rates compared by the comparison's rules (56.9): the End's month whole, each month by its own prices, a price that stood for years, and no month beside its days."""
+    print("-- a commodity's own chart by whole months (56.9)")
+
+    def drawn(line: str, key: str, until: str) -> dict[str, pd.Series]:
+        """One chart's lines of a command line, by their names in a saved file."""
+        settings = plotting.resolve_start(config(f"{line} --e:{until}"))
+        figure, _said = silently(lambda: compare.build_chart(next(each for each in compare.CHARTS if each.key == key), settings))
+        found = {}
+        for each in (each for ax in figure.axes for each in ax.get_lines() if export.series_of(each)):
+            xy = np.asarray(each.get_xydata(), dtype=float)
+            found[export.series_of(each)[0]] = pd.Series(xy[:, 1], index=pd.DatetimeIndex(mdates.num2date(xy[:, 0])).tz_localize(None).normalize())
+        return found
+
+    with mock.patch.object(us_data, "fetch_fred_csv", side_effect=ConnectionError("down")), mock.patch.object(metals, "metals_get", side_effect=ConnectionError("down")), mock.patch.object(fx, "valet_group_download", side_effect=ConnectionError("down")), chart_ending(DAY("2026-09-01")):
+        gold, silver, copper, index = (silently(call)[0] for call in (lambda: commodities.prices("XAU"), lambda: commodities.prices("XAG"), lambda: commodities.prices("CPR"), lambda: equities.share_index("us")))
+        pesos, dollars = (silently(lambda code=code: currency_prices(code))[0] for code in ("MXN", "USD"))
+        peso = silently(lambda: fx.units_per_usd_history("MXN", DAY("1990-12-31")))[0]
+        short = drawn("--na:us --comm:copper,gold --treat -s:2010", "cpr", "2013-04-15")["oz Gold per tonne Copper"]
+        real = drawn("--na:us,mx --comm:copper --fx:real -s:1987-12-01", "cpr", "1990-12-31")
+        law = [drawn(f"--na:us --comm:gold,silver --treat -s:{start}", key, until) for start, key, until in (("1936", "xau", "1950-06-15"), ("1950-06-15", "xag", "1958-06-15"), ("1950", "xau", "1965"))]
+        stood = drawn("--na:ca,us,de --com:fx -s:1950-02-01", "compare", "1960-06-01")
+        days = [drawn("--na:us,pl --com:fx -s:1999", "compare", "1999-06-30"), drawn("--na:us --comm:wti --fx -s:1983-04-01", "wti", "1983-12-31")]
+        shares = silently(lambda: equities.in_currency("us", "XAU", DAY("2013-04-15")))[0]
+        rate = silently(lambda: fx.rate("CPR", "XAU", DAY("2013-04-15")))[0]
+    april = float(copper["2013-04-01"] / gold.loc["2013-04"].mean())
+    check("copper in gold, an End in mid-month: the month's average is the whole month's, and the line ends with it", abs(short.iloc[-1] / april - 1) < 1e-12 and short.index[-1] == DAY("2013-04-01") and round(april, 3) == 4.871, (short.iloc[-1], april))
+    check("... an amount is converted at the rate drawn; U.S. shares in gold by the whole month too", abs(rate.value / april - 1) < 1e-12 and abs(float(shares.iloc[-1]) / float(index["2013-04-01"] / gold.loc["2013-04"].mean()) - 1) < 1e-12, (rate.value, float(shares.iloc[-1])))
+    for name, values, per_usd in (("MXN", pesos, peso.groupby(peso.index.to_period("M")).mean()), ("USD", dollars, None)):
+        line = real[f"{name} per tonne Copper at 1990-12 prices"]
+        months = line.index.to_period("M")
+        wanted = copper.reindex(line.index).to_numpy() * (1.0 if per_usd is None else per_usd.reindex(months).to_numpy()) * float(values["1990-12-01"]) / values.reindex(line.index).to_numpy()
+        check(f"copper in {name} adjusted for inflation: each month over its own consumer prices", len(line) == 37 and np.allclose(line, wanted, rtol=1e-12), float(np.abs(line / wanted - 1).max()))
+    ends = lambda values: [(f"{day:%Y-%m-%d}", round(float(value), 4)) for day, value in (*values.iloc[:1].items(), *values.iloc[-1:].items())]  # noqa: E731
+    check("gold by law: drawn from Start to End where no change of it falls within", ends(law[0]["USD per oz Gold"]) == [("1936-01-01", 35.0), ("1950-06-15", 35.0)], ends(law[0]["USD per oz Gold"]))
+    check("silver's years, in dollars and in gold: held at both ends", all(len(line) == 10 and [f"{line.index[0]:%Y-%m-%d}", f"{line.index[-1]:%Y-%m-%d}"] == ["1950-06-15", "1958-06-15"] and line.iloc[0] == line.loc[:"1951-01-01"].iloc[0] for line in law[1].values()) and len(law[1]) == 2
+          and abs(float(law[1]["USD per oz Silver"].iloc[0]) - float(silver.asof(DAY("1950-06-15")))) < 1e-9, {name: ends(line) for name, line in law[1].items()})
+    check("... and its legal price to the day before its months begin", float(law[2]["USD per oz Gold"]["1959-12-31"]) == 35.0 and DAY("1960-01-01") in law[2]["USD per oz Gold"].index)
+    check("the mark's parity, which stood from 1949 to 1961, and the Canadian dollar's year: at 100 on Start", ends(stood["EUR per USD"]) == [("1950-02-01", 100.0), ("1960-06-01", 100.0)] and stood["CAD per USD"].index[0] == DAY("1950-02-01"), ends(stood["EUR per USD"]))
+    check("a month's average before a day's price isn't held: each line from its own first date", days[0]["PLN per USD"].index[0] == DAY("1999-01-04") and days[1]["USD per bbl WTI"].index[0] == DAY("1983-04-04"), [days[0]["PLN per USD"].index[0], days[1]["USD per bbl WTI"].index[0]])
+    check("no month's average beside its own days: gold's of 1979-01, silver's of 2005-01", all(DAY(day) not in values.index and values.index[values.index.searchsorted(DAY(day))].month == DAY(day).month and DAY(before) in values.index
+          for values, day, before in ((gold, "1979-01-01", "1978-12-01"), (silver, "2005-01-01", "2004-12-01"))))
+
+
 def check_colours() -> None:
     print("-- the colours of a metal's own chart (54.44)")
 
@@ -616,7 +660,7 @@ def check_colours() -> None:
 
 
 def main() -> int:
-    for part in (check_readers, check_history, check_stand_ins, check_quotes, check_rates, check_rules, check_energy, check_older_energy, check_monthly, check_platinum, check_compared, check_colours):
+    for part in (check_readers, check_history, check_stand_ins, check_quotes, check_rates, check_rules, check_energy, check_older_energy, check_monthly, check_platinum, check_compared, check_whole_months, check_colours):
         part()
     print(f"[metals] {sum(RESULTS)} of {len(RESULTS)} checks passed")
     return 0 if all(RESULTS) else 1

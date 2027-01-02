@@ -15,7 +15,7 @@ left out; nothing is substituted silently.
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field, replace
 from typing import NamedTuple
 
@@ -89,7 +89,7 @@ from .ce_data import overnight_rates as ce_overnight_rates, policy_rates as ce_p
 from .prices import consumer_prices, inflation, twelve_month_rise
 from .za_data import ZA_PRIME_KEY, money_market_rate as za_money_market_rate, policy_rates as za_policy_rates, prime_rates as za_prime_rates
 from .uk_archive_data import EMBEDDED_UK_BANK_RATE_HISTORY, EMBEDDED_UK_MORTGAGE_HISTORY
-from .uk_data import YIELD_HISTORY_ATTR, iadb_series
+from .uk_data import BESIDE_MONTHS_ATTR, YIELD_HISTORY_ATTR, iadb_series
 from .us_data import US_CPI_SERIES_ID, fred_ahead, fred_series
 
 # Policy rates (--policy:LIST; batch 9.1, Terry's decision 27, 2026-10-13):
@@ -1694,7 +1694,7 @@ def yield_spreads(country: str, yields: pd.DataFrame, config: PlotConfig) -> lis
             name = nation_by_key(country).adjective
             print(f"  Note: no {name} {first if first not in frame.columns else second} yield; no {spread_label(pair)} on this chart.")
             continue
-        values = _clean(frame[first] - frame[second])
+        values = _clean(_difference(frame, first, second, yields.attrs.get(BESIDE_MONTHS_ATTR, {})))
         # Coloured by its place among the spreads drawn, so a pair left off
         # takes no colour: Canada's chart of 7y-1m,10y-2y draws its 10y-2y
         # as its chart of 10y-2y alone does (options.nation_view).
@@ -1704,6 +1704,22 @@ def yield_spreads(country: str, yields: pd.DataFrame, config: PlotConfig) -> lis
         curves.append(RateCurve(key, spread_label(pair), values, style, steps_until, spread=True, title="Spreads",
                                 months_broken=bool(yields.attrs.get(MONTHS_BROKEN_ATTR))))
     return curves
+
+
+def _difference(frame: pd.DataFrame, first: str, second: str, beside: Mapping[str, Mapping[str, Mapping[pd.Timestamp, float]]]) -> pd.Series:
+    """The yields ``first`` less ``second``, by date; in the months one of them is monthly and the other daily, a figure a month, of the same month (``uk_data.BESIDE_MONTHS_ATTR``; 50.4): an average less an average, a month's end less a month's end, on that day; less an average, where the month has no more."""
+    values = frame[first] - frame[second]
+    for monthly, daily, sign in ((first, second, 1.0), (second, first, -1.0)):
+        figures = pd.Series(beside.get(monthly, {}).get(daily, {}), dtype=float)
+        if figures.empty:
+            continue
+        # To the day its own daily figures begin: that may be within its last month (the UK's 20-year's, 2000-01-04).
+        daily_from = frame.loc[frame.index > figures.index[-1], monthly].first_valid_index()
+        until = figures.index[-1] + pd.offsets.MonthBegin(1) if daily_from is None else daily_from
+        inside = (values.index >= figures.index[0]) & (values.index < until)
+        months = frame.index.intersection(figures.index)
+        values = pd.concat([values.loc[~inside], sign * (frame[monthly].reindex(months) - figures.reindex(months))]).sort_index()
+    return values
 
 
 def _steps_until(yields: pd.DataFrame, columns: tuple[str, str]) -> pd.Timestamp | None:
