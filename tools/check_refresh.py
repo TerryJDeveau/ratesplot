@@ -56,13 +56,14 @@ import verify_charts  # noqa: E402,F401  (unused but first: it sets the Agg back
 
 del verify_charts
 import temp_folders  # noqa: E402
+import numpy as np  # noqa: E402
 import pandas as pd  # noqa: E402
 from matplotlib.backends.backend_agg import FigureCanvasAgg  # noqa: E402
 from matplotlib.figure import Figure  # noqa: E402
 
 import ratesplot  # noqa: E402
-from ratesplot import cli, export, hover, latest, plotting, refresh  # noqa: E402
-from ratesplot.config import MARKET_TIMEZONE, PlotConfig  # noqa: E402
+from ratesplot import cli, compare, export, hover, latest, plotting, rates, refresh  # noqa: E402
+from ratesplot.config import DAILY_YIELD_GAP, DATE_COLUMN, MARKET_TIMEZONE, PlotConfig, nation_by_key  # noqa: E402
 from ratesplot.version import version_text  # noqa: E402
 
 TODAY = pd.Timestamp.today().normalize()
@@ -149,6 +150,46 @@ def check_quote_state(check) -> None:
         check("only the nations shown with quoted yields asked", asked == ["us", "uk"], asked)
     finally:
         latest.fetch_quotes = original
+
+
+def check_joined_to_quotes(check) -> None:
+    """A yield's line, and a spread's, run on to the quote of the moment however late the source is (2027-01-02, the UK's yields a fortnight late); every other long gap a break."""
+    days = pd.bdate_range(TODAY - pd.Timedelta(days=400), TODAY - pd.Timedelta(days=15))  # published to 15 days ago or a little before
+    days = days[(days < days[100]) | (days > days[115])]  # and three weeks without a figure, long ago
+    frame = pd.DataFrame({"2-Year": 4.0, "10-Year": 4.5, "20-Year": 5.0}, index=days.rename(DATE_COLUMN))
+    frame.loc[days[-60]:, "20-Year"] = float("nan")  # a term that ended three months before the others
+    now = pd.Timestamp(f"{TODAY:%Y-%m-%d} 10:00", tz=MARKET_TIMEZONE).isoformat()
+    line = config("--na:gb", "--yields:2,10,20", "--spreads:10y-2y", f"-s:{TODAY - pd.Timedelta(days=420):%Y-%m-%d}", f"-e:{TODAY:%Y-%m-%d}")
+    original = latest.fetch_quotes, latest.treasury_yields_after
+    latest.fetch_quotes = lambda _country, columns=None: {column: quote("4.200%", now) for column in columns}
+    latest.treasury_yields_after = lambda *_asked: pd.DataFrame()  # the Treasury late too
+    try:
+        extended, _when = latest.extend_cdn_yields(frame, line, "uk", "UK")
+        american, _when = latest.extend_us_yields(frame.reset_index(), line)
+    finally:
+        latest.fetch_quotes, latest.treasury_yields_after = original
+    check("the quote stands after a gap of more than ten days", extended.index[-1] == TODAY and TODAY - days[-1] > DAILY_YIELD_GAP and extended["10-Year"].iloc[-1] == 4.2, extended.tail(2))
+
+    def breaks(axes) -> dict[str, list[str]]:
+        """Where each line is broken, by its name's first word: before the quote, or in the weeks without a figure long ago."""
+        found = {}
+        for drawn in axes.get_lines():
+            values = pd.Series(np.asarray(drawn.get_ydata(), dtype=float), index=pd.DatetimeIndex(drawn.get_xdata()))
+            found[drawn.get_label().split()[0]] = ["the quote" if day >= TODAY - pd.Timedelta(days=1) else "long ago" for day in values.index[values.isna()]]
+        return found
+
+    on_its_chart, compared, spreads = Figure().add_subplot(), Figure().add_subplot(), Figure().add_subplot()
+    plotting.add_uk_yield_lines(on_its_chart, extended, line)
+    lines = breaks(on_its_chart)
+    check("a yield's line runs on to it, broken over the three weeks long ago alone", lines["2-Year"] == lines["10-Year"] == ["long ago"], lines)
+    check("... but not one that had ended three months before: its gap is its own", lines["20-Year"] == ["long ago", "the quote"], lines)
+    country = next(each for each in plotting.COUNTRIES if each.key == "uk")
+    compare._draw_yield(country, compared, extended, replace(line, yield_terms=("10y",)), nation_by_key("uk"))
+    check("... so on the comparison", list(breaks(compared).values()) == [["long ago"]], breaks(compared))
+    for what, yields, key in (("the UK's", extended, "uk"), ("the U.S.'", american, "us")):
+        spreads.clear()
+        plotting.add_rate_lines(spreads, rates.yield_spreads(key, yields, line), line)
+        check(f"... and {what} spread", list(breaks(spreads).values()) == [["long ago"]], breaks(spreads))
 
 
 def check_ticker(check) -> None:
@@ -430,7 +471,7 @@ def main() -> int:
 
     temp_folders.begin(temp_folders.keep_asked())
     os.chdir(temp_folders.make("check_refresh_cwd"))  # cli.main's stand-in writes nothing, but just in case
-    for group in (check_rule, check_hours, check_quote_state, check_ticker, check_saved_files, check_command_line, check_plain_window):
+    for group in (check_rule, check_hours, check_quote_state, check_joined_to_quotes, check_ticker, check_saved_files, check_command_line, check_plain_window):
         print(f"-- {group.__doc__.splitlines()[0]}")
         try:
             group(check)

@@ -1700,7 +1700,7 @@ YIELD_LINE_STYLE = {"linewidth": 1.2, "alpha": 0.9}
 # A longer gap than this between a daily yield's values is drawn as a break in
 # its line, and in a spread taken from it (plotting._broken_at_gaps, decision
 # 203): longer than any weekend with holidays
-# (FRED's and Valet's largest are 4 and 5 days, measured 2026-11-04).
+# (FRED's and Valet's largest are 4 and 5 days, measured 2026-11-04). None is made before the quote of the moment, however late the source.
 DAILY_YIELD_GAP = pd.Timedelta(days=10)
 # A real yield (batch 13.3): its nominal term's colour (TERM_COLORS), so the
 # real 10-year reads beside the nominal one, in long dashes; shorter dashes

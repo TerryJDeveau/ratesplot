@@ -269,6 +269,7 @@ from .joins import align_macro
 from .latest import (
     LEVEL_ATTR,
     PROJECTION_ATTR,
+    QUOTED_AFTER_ATTR,
     QUOTE_TIME_ATTR,
     STEERED_ATTR,
     extend_cdn_yields,
@@ -627,7 +628,7 @@ def _years_to_come_reading(value: float, *, target: str, area: str = "") -> str:
     return f"{format_yield(value)} (years to come at {whose}{target})"
 
 
-def _broken_at_gaps(series: pd.Series) -> pd.Series:
+def _broken_at_gaps(series: pd.Series, quoted_after: pd.Timestamp | None = None) -> pd.Series:
     """Return a daily yield with a blank value in each gap longer than ``DAILY_YIELD_GAP``: a break in its line, not a straight line across.
 
     The U.S.' yields have their gaps' rows, without a value; the others have
@@ -636,8 +637,17 @@ def _broken_at_gaps(series: pd.Series) -> pd.Series:
     batch 13.3). A spread's daily values too (``add_rate_lines``, decision
     203): it has a value only where both its yields do, so it breaks wherever
     either of them does (Spain's 5y–3y over the 5-year's gap of 1990).
+
+    The line runs on to the quote of the moment however late its source is (the page, 2027-01-02: the Bank of
+    England had published no yield since 2026-12-17, and the quote of 12-31 stood alone with its label, far from the
+    line): ``quoted_after``, the last day published before the quotes (``latest.QUOTED_AFTER_ATTR``). Not where this
+    yield itself had ended long before that day, others going on: that gap is its own.
     """
     gaps = series.index.to_series().diff() > DAILY_YIELD_GAP
+    if quoted_after is not None:
+        published = series.index[series.index <= quoted_after]
+        if len(published) and quoted_after - published[-1] <= DAILY_YIELD_GAP:
+            gaps &= series.index <= quoted_after
     if not gaps.any():
         return series
     blanks = pd.Series(float("nan"), index=series.index[gaps] - pd.Timedelta(days=1), dtype=float)
@@ -777,7 +787,7 @@ def add_stepped_yield_lines(
         current = series.loc[series.index > through] if through is not None else series
         if yields.attrs.get(MONTHS_BROKEN_ATTR):
             historical = _broken_at_missing_months(historical)
-        line = _draw_yield_pieces(ax, column, [(_held_to_the_days(historical, current), _MONTHLY_YIELD), (_broken_at_gaps(current), {})], yields, config, nation_key)
+        line = _draw_yield_pieces(ax, column, [(_held_to_the_days(historical, current), _MONTHLY_YIELD), (_broken_at_gaps(current, yields.attrs.get(QUOTED_AFTER_ATTR)), {})], yields, config, nation_key)
         if line is not None:
             legend_lines.append(line)
 
@@ -870,14 +880,14 @@ def add_rate_lines(
             faint = {key: value for key, value in style.items() if key != "drawstyle"} | {"alpha": config.setting("projection-strength")}
             parts = [(projection[0], style, reading, False), (projection[1], faint, _projected_reading(reading), True)]
         elif curve.steps_until is None:
-            parts = [(_broken_at_gaps(values) if curve.spread else values, style, reading, False)]
+            parts = [(_broken_at_gaps(values, curve.quoted_after) if curve.spread else values, style, reading, False)]
         else:
             monthly = values.loc[values.index <= curve.steps_until]
             if curve.months_broken:
                 monthly = _broken_at_missing_months(monthly)
             daily = values.loc[values.index > curve.steps_until]
             parts = [(_held_to_the_days(monthly, daily), style | _MONTHLY_YIELD, reading, False),
-                     (_broken_at_gaps(daily) if curve.spread else daily, style, reading, False)]
+                     (_broken_at_gaps(daily, curve.quoted_after) if curve.spread else daily, style, reading, False)]
         name = legend_label(curve, config)
         exported = f"{name}, lower limit" if curve.upper is not None else name
         first: Line2D | None = None

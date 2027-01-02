@@ -119,6 +119,9 @@ from .metal_quotes import quotes_of_the_moment
 # Where ``plotting.prepare_us`` / ``prepare_cdn`` record, in the yields frame's
 # ``attrs``, the time of the newest quote added (for the subtitle).
 QUOTE_TIME_ATTR = "latest_quote_time"
+# Where ``extend_us_yields`` and ``extend_cdn_yields`` record, in the same, the last day published before the quotes: every row after it
+# is one of them, so a long gap there is a source that is late, not days without a yield (``plotting._broken_at_gaps``).
+QUOTED_AFTER_ATTR = "quoted_after"
 
 # Chart column -> CNBC symbol, per country: ``config.QUOTE_SYMBOLS`` (here
 # until batch 11.3).
@@ -1126,7 +1129,10 @@ def extend_us_yields(yields: pd.DataFrame, config: PlotConfig) -> tuple[pd.DataF
         else:
             if not quotes.empty:
                 parts.append(quotes.rename_axis(DATE_COLUMN).reset_index())
-    return pd.concat(parts, ignore_index=True), quote_time
+    extended = pd.concat(parts, ignore_index=True)
+    if quote_time is not None:
+        extended.attrs[QUOTED_AFTER_ATTR] = last
+    return extended, quote_time
 
 
 def extend_cdn_yields(
@@ -1151,7 +1157,7 @@ def extend_cdn_yields(
     if quotes.empty:
         return yields, None
     extended = pd.concat([yields, quotes.rename_axis(yields.index.name)])
-    extended.attrs = dict(yields.attrs)
+    extended.attrs = dict(yields.attrs) | {QUOTED_AFTER_ATTR: last}
     return extended, quote_time
 
 
