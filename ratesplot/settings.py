@@ -904,7 +904,7 @@ LEFT_OUT: Mapping[str, tuple[str, ...]] = {
         "uk_curves: _CURVE_RECENT ARCHIVE_AWAITED", "level_prices: _NEXT_AFTER", "bcb_data: SGS_LONGEST_SPAN",
         "tesouro_data: NO_RATE_TO _RATE_DECIMALS FIRST_BYTES _BYTES_A_DAY TESOURO_RECENT", "snb_data: FEED_NEXT_AFTER",
         "se_data: ASKED_AGAIN NEXT_AFTER", "is_data: NEXT_AFTER",
-        "ce_data: INTERBANK_TABLE FIXING_TABLE ASKED_AGAIN NEXT_AFTER CZEONIA_FROM_YEAR POLONIA_MOST AKK_LONGEST_GAP",
+        "ce_data: INTERBANK_TABLE FIXING_TABLE ASKED_AGAIN NEXT_AFTER CZEONIA_FROM_YEAR _CNB_YEAR_BEGINS_WITHIN POLONIA_MOST AKK_LONGEST_GAP",
         "nz_data: JUNE_YEARS_FROM",
     ),
     "What keeps the program running, and changes nothing seen: how often it looks, how much it keeps, how it rounds": (

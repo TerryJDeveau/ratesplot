@@ -48,6 +48,7 @@ import os
 import sys
 from dataclasses import replace
 from pathlib import Path
+from types import SimpleNamespace
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT), str(ROOT / "tools")]
@@ -58,6 +59,7 @@ del verify_charts
 import temp_folders  # noqa: E402
 import numpy as np  # noqa: E402
 import pandas as pd  # noqa: E402
+import requests  # noqa: E402
 from matplotlib.backends.backend_agg import FigureCanvasAgg  # noqa: E402
 from matplotlib.figure import Figure  # noqa: E402
 
@@ -150,6 +152,34 @@ def check_quote_state(check) -> None:
         check("only the nations shown with quoted yields asked", asked == ["us", "uk"], asked)
     finally:
         latest.fetch_quotes = original
+
+
+def check_treasury_at_new_year(check) -> None:
+    """The Treasury's yields in the first days of a year, its file not there yet (404 on 2027-01-02): the last days of the year before all the same."""
+    original, asked = latest.latest_get, []
+
+    def get(url, params=None, *, missing_ok=False, **_rest):
+        year = params["field_tdr_date_value"]
+        asked.append(year)
+        if year == 2027:
+            if missing_ok:
+                return None
+            raise requests.HTTPError("404 Client Error: Not Found")
+        return SimpleNamespace(text='Date,"10 Yr"\n12/31/2026,4.50\n12/30/2026,4.40\n12/29/2026,4.30\n')
+
+    latest.latest_get = get
+    try:
+        line = config("-u", "--yields:10", "-s:2026-06-01", "-e:2027-01-02")
+        days = latest.treasury_yields_after(pd.Timestamp("2026-12-29"), line, ["10-Year"])
+        check("both years asked for, the old year's last days kept", asked == [2026, 2027] and list(days["10-Year"]) == [4.4, 4.5], (asked, days))
+        try:
+            latest.treasury_yields_after(pd.Timestamp("2027-01-01"), line, ["10-Year"])
+            refused = False
+        except requests.HTTPError:
+            refused = True
+        check("the file of a year FRED has days of must be there", refused)
+    finally:
+        latest.latest_get = original
 
 
 def check_joined_to_quotes(check) -> None:
@@ -471,7 +501,7 @@ def main() -> int:
 
     temp_folders.begin(temp_folders.keep_asked())
     os.chdir(temp_folders.make("check_refresh_cwd"))  # cli.main's stand-in writes nothing, but just in case
-    for group in (check_rule, check_hours, check_quote_state, check_joined_to_quotes, check_ticker, check_saved_files, check_command_line, check_plain_window):
+    for group in (check_rule, check_hours, check_quote_state, check_treasury_at_new_year, check_joined_to_quotes, check_ticker, check_saved_files, check_command_line, check_plain_window):
         print(f"-- {group.__doc__.splitlines()[0]}")
         try:
             group(check)

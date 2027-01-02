@@ -2029,6 +2029,13 @@ def check_central_europe(folder: Path) -> None:
         ce_data.newest_czeonia = partial(kept[2], pd.Timestamp("2027-01-15"))
         run("cnb")
         check("... in January the year before too, the new one only begun: nothing changed", asked == [config.CNB_CZEONIA_URL.format(year=year) for year in (2026, 2027)] and files() == before, asked)
+        answers["calendarYear=2027"] = b"\n"
+        late = run("cnb")
+        ce_data.newest_czeonia = partial(kept[2], pd.Timestamp("2027-01-02"))
+        made = run("cnb")
+        check("... the new year's file with nothing in it at all, as on 2027-01-02: no fault then, one on the 15th", not any(result.error for result in made.values()) and files() == before
+              and all("its columns" in (result.error or "") for result in late.values()), ([result.error for result in made.values()], [result.error for result in late.values()]))
+        del answers["calendarYear=2027"]
         ce_data.newest_czeonia = partial(kept[2], pd.Timestamp("2026-09-30"))
         answers["cid=606"] = office(renewed[4]).replace(b'"2026-09-28";"500.0";"5.56"', b'"2026-09-28";"500.0";"9.99"')
         fails[:] = ["hufonia.xls", "cid=1026"]
