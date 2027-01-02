@@ -14,6 +14,7 @@ Usage (from the project root)::
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import io
 import sys
 from dataclasses import replace
@@ -27,12 +28,13 @@ import pandas as pd
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from ratesplot import axes, commodities, compare, equities, export, fx, metal_quotes, metals, options, plotting, redraw, us_data  # noqa: E402
+from ratesplot import alberta_data, axes, commodities, compare, equities, export, fx, metal_quotes, metals, options, plotting, redraw, us_data  # noqa: E402
 from ratesplot.baked import chart_ending  # noqa: E402
 from ratesplot.baked import read_series as baked_series  # noqa: E402
 from ratesplot.level_groups import level_groups  # noqa: E402
 from ratesplot.config import HHG, FX_COLOURS, METAL_CODES, NATIONS, TRUE_NATIONS, PlotConfig, nation_by_key, rate_label  # noqa: E402
 from ratesplot.prices import currency_prices  # noqa: E402
+import check_sources  # noqa: E402 - beside this file
 
 RESULTS: list[bool] = []
 DAY = pd.Timestamp
@@ -374,6 +376,16 @@ WORLD_BANK_MONTHLY = tuple(code for code in commodities.MONTHLY_CODES if code no
 
 
 
+# Alberta's five files to 2026-10, each month held against its source on 2027-01-02 (an independent reader's every figure too): how many months, and a sum of them.
+_ALBERTA_SUMS = {"WCS": (262, "58e82234d2537abd"), "AECO": (190, "03ef92d3fdc923bb"), "AVG": (181, "7f618452f0cec70e"), "AVGW": (23, "e7b469d4b2811167"), "MKT": (72, "9d8b18353cd99d64")}
+
+
+def _sum_of(values: pd.Series) -> tuple[int, str]:
+    """How many months to 2026-10 ``values`` has, and a sum of them, in which any figure changed shows."""
+    months = values.dropna().loc[:"2026-10-31"]
+    return len(months), hashlib.sha256("".join(f"{month:%Y-%m},{value!r}\n" for month, value in months.items()).encode()).hexdigest()[:16]
+
+
 def check_alberta() -> None:
     print("-- Alberta's oil and gas by the month (56.10): the baked files, and what is drawn of them")
     as_baked = mock.patch.object(commodities, "newest_bake", side_effect=lambda source, code, *_said, **_when: baked_series(source, code))  # whatever day it is
@@ -385,6 +397,17 @@ def check_alberta() -> None:
         canadian, american, oil_in_canada = (silently(lambda pair=pair: fx.units_per_unit(*pair, until))[0] for pair in (("CAD", "AEC"), ("USD", "AEC"), ("CAD", "WCS")))
         in_the_month, _said = silently(lambda: fx.rate("AEC", "CAD", DAY("2024-09-20")))
         cut, _said = silently(lambda: fx.units_per_unit("USD", "AEC", DAY("2024-09-10")))
+    changed = {code: _sum_of(given[code]) for code, wanted in _ALBERTA_SUMS.items() if _sum_of(given[code]) != wanted}
+    check("the five files as they were read, every month to 2026-10", not changed, f"{changed}: not the figures held against Alberta's files on 2027-01-02. If the daily job's pull request says that Alberta revised a month, read the month's own file "
+          "(alberta_data names the pages); if it has the new figure, put the sum here in _ALBERTA_SUMS, and if not, the file in ratesplot/data/alberta is wrong")
+    check("... a figure changed shows in its sum, a month added after 2026-10 doesn't", _sum_of(given["AVG"].where(given["AVG"].index != DAY("1997-03-01"), 3.245)) != _ALBERTA_SUMS["AVG"]
+          and _sum_of(pd.concat([given["AECO"].loc[:"2026-10"], pd.Series([2.0], index=[DAY("2026-11-01")])])) == _ALBERTA_SUMS["AECO"])
+    with mock.patch.multiple(alberta_data, Asker=lambda: lambda _address: b"", files_listed=lambda _page: {"WCS 2026": ""}, pdf_lines=lambda _file: [], parse_components=lambda _lines, year: given["WCS"].loc[str(year)]):
+        said = {}
+        for what, there in (("as baked", given["WCS"]), ("another price in 2012-03", given["WCS"].where(given["WCS"].index != DAY("2012-03-01"), 71.0))):
+            with mock.patch.object(alberta_data, "parse_table", return_value=there):
+                said[what] = raised(lambda: check_sources._alberta_oil(config("--na:ca")))
+    check("the live check of the sources fails where a month of the barrel's is another at Alberta than baked, naming it", said["as baked"] == "" and "not the same in 2012-03" in said["another price in 2012-03"], said)
     quoted = pd.concat([given["MKT"], given["AVG"], given["AVGW"], given["AECO"]]).sort_index()
     check("each from its first month, one a month, none missing", all(values.index.equals(pd.date_range(first, values.index[-1], freq="MS")) for values, first in ((oil, "2005-01-01"), (gas, "1988-01-01"), (given["AECO"], "2011-01-01")))
           and oil.index[-1] >= DAY("2026-11-01") and gas.index[-1] >= DAY("2026-10-01"), {"WCS": str(oil.index[-1]), "AEC": str(gas.index[-1])})

@@ -1126,7 +1126,9 @@ def _alberta_oil(_config: PlotConfig) -> tuple[pd.Timestamp | None, str]:
     there = alberta_data.parse_table(ask(alberta_data.dashboard_address(commodities.WCS_SERIES)), commodities.WCS_SERIES)
     apart = pd.concat([held, found.rename("file"), there.rename("dashboard")], axis=1, sort=True)
     other = [f"{month:%Y-%m}" for month, row in apart.iterrows() if row.dropna().nunique() > 1]
-    return found.index[-1], f"{found.iloc[-1]:,.2f}; baked to {held.index[-1]:%Y-%m}; the dashboard's {len(there)} months, to {there.index[-1]:%Y-%m}; " + (f"not the same: {other}" if other else "all the same")
+    if other:
+        raise ValueError(f"the baked price, the yearly file's and the dashboard's are not the same in {', '.join(other)}")
+    return found.index[-1], f"{found.iloc[-1]:,.2f}; baked to {held.index[-1]:%Y-%m}; the dashboard's {len(there)} months, to {there.index[-1]:%Y-%m}; all the same"
 
 
 def _alberta_gas(_config: PlotConfig) -> tuple[pd.Timestamp | None, str]:
