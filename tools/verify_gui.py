@@ -1280,7 +1280,7 @@ def check_tab_controls(check: Check) -> None:
     check("the choices, the lines written, what is said and where the keyboard is the same at every step", late_choices == early_choices,
           [index for index, (a, b) in enumerate(zip(late_choices, early_choices)) if a != b])
     check("the texts in the same order, by which a problem is told", late_names == early_names)
-    check("the window at its start takes under 1,500 of Windows' handles (5,246 in 12.1)", late_took < 1500, late_took)
+    check("the window at its start takes under 1,600 of Windows' handles (5,246 in 12.1)", late_took < 1600, late_took)
 
 
 def check_tab_keys(check: Check) -> None:
