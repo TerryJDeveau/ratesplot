@@ -126,6 +126,7 @@ DEFAULT_CASES = (
     "eu_lv",  # the European Union's three levels, nobody to name (batch 14.3)
     "is_lv",  # worked out from Statistics Iceland's figures, said and named (batch 14.3)
     "us_face_market",  # the Dallas Fed's federal debt at market value, named (batch 54.55)
+    "uk_short_2012", "uk_spreads_months",  # the UK's worked-out terms, its month ends and its spreads month against month (50.4)
     "cmp_market",  # the same among the nations' compared
     "cmp_gap",  # the BIS's market value over its face value, in %, nobody to name
     "cmp_cpi_nl",  # the price indexes compared, rebased where the Netherlands' begins, after Start
@@ -155,6 +156,16 @@ _LISTED_SAID = {
     **dict.fromkeys(("cdn", "fr", "ie"), "the OECD (Financial balance sheets, listed shares)"), "eu": "Eurostat",
     "us": "the Federal Reserve Board (the shares of funds taken out of its total)", **dict.fromkeys(("ch", "in", "za", "au"), _LISTED_BANK),
     COMPARE_KEY: f"the OECD (Financial balance sheets, listed shares), the Federal Reserve Board (the shares of funds taken out of its total), the Bank of Japan and {_LISTED_BANK}",
+}
+
+
+_UK_CURVE = "worked out, as par yields, from the Bank of England's spot curve"
+_UK_SWAPS = "from 2009 worked out from the Bank of England's curve of overnight index swaps, no government's yield"
+# What the second row says of the UK's yields in each case that holds worked-out ones, in full (50.4); uk_rates has its 2-year in the spread alone.
+UK_SAID = {
+    "uk_rates": f"; the UK's 2-year yield {_UK_CURVE}",
+    "uk_short_2012": f"; the UK's 2-year yield {_UK_CURVE}; the UK's 1- and 3-month yields {_UK_SWAPS}",
+    "uk_spreads_months": f"; the UK's 2- and 30-year yields {_UK_CURVE}; the UK's 3-month yield before 2009 worked out from its Treasury bills' rate of discount; the UK's 3-month yield {_UK_SWAPS}",
 }
 
 
@@ -256,6 +267,7 @@ def check_chart(check, label: str, figure, config, key: str) -> None:
     subtitle = getattr(figure, export._SUBTITLE_ATTR).get_text()
     subtitle += _shares_said(_listed_said(key, data.names) or _prices_said(key, data.names, config.start) or {  # their cases here hold the figures (decisions 264, 271 and 272)
         "in": "; with figures of the Reserve Bank of India, as it published them",
+        "uk": UK_SAID.get(label.partition(" ")[0], ""),
         "us": "; with figures of the Federal Reserve Bank of Dallas" if any("market value" in name for name in data.names) else "",  # batch 54.55
         COMPARE_KEY: "; with figures of the Federal Reserve Bank of Dallas" if any(name.startswith("United States") and "market value" in name for name in data.names) else "",
         "cn": "; with figures of China's Ministry of Finance, the World Bank, China's National Bureau of Statistics and the IMF",
