@@ -1162,7 +1162,7 @@ class _Alberta:
     def components(self, year: int) -> bytes:
         months = pd.date_range(f"{year}-01-01", min(pd.Timestamp(f"{year}-12-01"), self.oil_to), freq="MS")
         return "\n".join(["Bitumen Valuation Methodology (BVM) Components", "WCS WCS Dilbit WCS Bitumen Condensate", "Production Settlement Volume Synbit WCS Blend", f"{year} ($CDN/$US) ($US/bbl) ($US/bbl) (Kg/m3@15oC)",
-                          *(f"{month:%b} 1.37780 {self.oil(month):.2f} 1.00 2.03 921.1 522.51 753.4 195.03" for month in months), f"{year} ($CDN/tonne) Threshold", "Jan 24.45 40.00% 0.00000"]).encode()
+                          *(f"{month:%b} 1.37780 {self.oil(month):.2f} 1.00 2.03 921.1 522.51 753.4" + (" 195.03" if year > 2012 else "") for month in months), f"{year} ($CDN/tonne) Threshold", "Jan 24.45 40.00% 0.00000"]).encode()
 
     def get(self, url: str) -> bytes:
         self.asked.append(url)
@@ -1264,7 +1264,9 @@ def check_alberta(folder: Path) -> None:
           and "to be read by eye" in raised(lambda: parse(["Monthly Reference Price Calculations", "September 2025", "Page 1"], month)))
     oil = site.components(2024).decode().splitlines()
     check("a year's file of oil, the first table alone; another year's refused, and a table without the price", len(alberta_data.parse_components(oil, 2024)) == 12 and "file of 2023 has no table" in raised(lambda: alberta_data.parse_components(oil, 2023))
-          and "no table of WCS settlement prices" in raised(lambda: alberta_data.parse_components([line.replace("Settlement", "Posted") for line in oil], 2024)))
+          and len(alberta_data.parse_components(site.components(2012).decode().splitlines(), 2012)) == 12 and "no table of WCS settlement prices" in raised(lambda: alberta_data.parse_components([line.replace("Settlement", "Posted") for line in oil], 2024)))
+    blank = [line.replace(f" {site.oil(pd.Timestamp('2024-11-01')):.2f} ", " ") if line.startswith("Nov ") else line for line in oil]
+    check("... and a row with its price blank, whose next figure is not taken for it", "a row of other than 8 figures" in raised(lambda: alberta_data.parse_components(blank, 2024)), raised(lambda: alberta_data.parse_components(blank, 2024)))
     table = json.loads(site.get("table=NaturalGasPrices"))
     check("the dashboard's table refused with a month gone, or in another unit", "lacks a month of MKT" in raised(lambda: alberta_data.parse_dashboard(json.dumps(table[1:]).encode(), "MKT"))
           and "in $US/GJ, not $CDN/GJ" in raised(lambda: alberta_data.parse_dashboard(json.dumps([row | {"Unit": "$US/GJ"} for row in table]).encode(), "MKT")))

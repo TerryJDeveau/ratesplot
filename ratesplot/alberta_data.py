@@ -206,10 +206,16 @@ def parse_dashboard(content: bytes, series: str) -> pd.Series:
     return values
 
 
+def _components_columns(year: int) -> int:
+    """How many figures a month's row has in the first table of ``year``'s file: eight since 2013, when the floor price of bitumen joined it, seven before."""
+    return 8 if year >= 2013 else 7
+
+
 def parse_components(lines: Sequence[str], year: int) -> pd.Series:
     """The price of Western Canadian Select in ``year``'s file, U.S. dollars a barrel, by each month's first day; raises where the table isn't as the files since 2009 have it.
 
-    Its first table has a row a month from January: the exchange rate, the price, and seven figures not read.
+    Its first table has a row a month from January: the exchange rate, the price, and the figures not read, which are
+    counted, so that a blank price is never taken for the figure after it.
     """
     heads = [place for place, line in enumerate(lines) if re.match(rf"{year} \(?\$CDN/\$US\)? \(?\$US/bbl\)? ", line, re.IGNORECASE)]
     above = " ".join(lines[:heads[0]]) if heads else ""
@@ -217,10 +223,12 @@ def parse_components(lines: Sequence[str], year: int) -> pd.Series:
         raise ValueError(f"Alberta's file of {year} has no table of WCS settlement prices as the program knows it")
     values: dict[pd.Timestamp, float] = {}
     for name, line in zip(_MONTHS, lines[heads[0] + 1:], strict=False):
-        row = re.match(rf"{name[:3]} \d\.\d+ (-?\d+\.\d+) ", line)
-        if row is None:
+        cells = line.split()
+        if cells[:1] != [name[:3]] or len(cells) < 2:
             break
-        values[pd.Timestamp(year, len(values) + 1, 1)] = float(row.group(1))
+        if len(cells) - 1 != _components_columns(year) or not all(re.fullmatch(r"-?\d+\.\d+", cell) for cell in cells[1:3]):
+            raise ValueError(f"Alberta's file of {year} has a row of other than {_components_columns(year)} figures, or no price in it: {line[:80]!r}")
+        values[pd.Timestamp(year, len(values) + 1, 1)] = float(cells[2])
     if not values:
         raise ValueError(f"Alberta's file of {year} has no month under its table's heading")
     return pd.Series(values, dtype=float).rename(WCS_SERIES)
