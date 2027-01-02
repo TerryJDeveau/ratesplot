@@ -85,7 +85,7 @@ from .cdn_data import (
     fetch_cdn_yields,
 )
 from . import companies, equities, http, private_data, quote_stretch
-from .commodities import AECO_FROM, AVERAGE_PRICE_FROM, DAILY_FROM, GAS_MONTHS_FROM, HENRY_HUB_FROM, MMBTU_PER_MCF, OLDER_PRICES, OLD_WTI_SERIES, ORE_IRON_PERCENT, ORE_SPOT_FROM, QUOTED_IN, WORKED_OUT_WITHIN, WTI_SPOT_FROM, by_the_month, grouped, left_out, month_span, older_price_words, worked_out_months
+from .commodities import AECO_FROM, AVERAGE_PRICE_FROM, DAILY_FROM, GAS_MONTHS_FROM, HENRY_HUB_FROM, MMBTU_PER_MCF, OLDER_PRICES, OLD_WTI_SERIES, ORE_IRON_PERCENT, ORE_SPOT_FROM, QUOTED_IN, WORKED_OUT_WITHIN, WTI_SPOT_FROM, by_the_month, grouped, left_out, month_span, older_price_words
 from .config import (
     AU,
     CANADIAN_YIELD_HIST_END,
@@ -251,6 +251,8 @@ from .export import (
     mark_amounts_currency,
     figures_alone,
     mark_dates_only,
+    gas_worked_out_months,
+    mark_converted,
     mark_figures_alone,
     mark_held_end,
     mark_price_base,
@@ -1337,6 +1339,9 @@ def draw_country(
     # --ttm (batch 54.17): every curve made its change, cut at Start; what is left of each, on the axes of the changes'
     # units, takes the place of what was drawn.
     config = window
+    for line in (line for axis in ax_yield.figure.axes for line in axis.get_lines()):
+        if (series_of(line) or ("", ""))[1] == MACRO_AXIS:
+            mark_converted(line, config.master_conversion)
     axes_config = config
     changed: _Changed | None = None
     if right_changes is not None:
@@ -1505,6 +1510,7 @@ def draw_country(
         short_title,
         (lambda: _place_outside(outer_axes, ax_macro, config)) if outer_axes else None,
     )
+    note_worked_out(ax_yield.figure, config)
 
 
 def _with_limits_that_hold(drawn_extras: list[_DrawnExtra], right: Axes) -> list[_DrawnExtra]:
@@ -2239,10 +2245,14 @@ def note_prices(currencies: Iterable[str], config: PlotConfig) -> None:
         before = "the average market price of Alberta's gas to 1993-12, " if config.start < AVERAGE_PRICE_FROM else ""
         print(f"  Note: {COMMODITY_NAMES['AEC']}'s price is {before}the average price of all Alberta's gas, by volume, before 2011, then AECO's own (AB-NIT), "
               "each the month's average, from the Government of Alberta.")
-        if months := worked_out_months(config.start, config.end):
-            rms, worst = WORKED_OUT_WITHIN
-            print(f"  Note: {COMMODITY_NAMES['AEC']}'s price of {months} is worked out, no figure of theirs being published: the month's reference price with the transport, marketing and fuel "
-                  f"taken off it put back as in the months on either side; in trials within C${rms:.2f} a gigajoule (RMS), C${worst:.2f} at worst.")
+
+
+def note_worked_out(figure: Figure, config: PlotConfig) -> None:
+    """Say in the log which months of AECO's gas, whose price the figures drawn on ``figure`` are at, no figure is published for (56.10, ``export.gas_worked_out_months``); nothing where there are none."""
+    if months := gas_worked_out_months(figure, config):
+        rms, worst = WORKED_OUT_WITHIN
+        print(f"  Note: {COMMODITY_NAMES['AEC']}'s price of {months} is worked out, no figure of theirs being published: the month's reference price with the transport, marketing and fuel "
+              f"taken off it put back as in the months on either side; in trials within C${rms:.2f} a gigajoule (RMS), C${worst:.2f} at worst.")
 
 
 def note_left_out(currencies: Iterable[str], config: PlotConfig) -> None:

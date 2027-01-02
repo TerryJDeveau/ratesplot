@@ -16,6 +16,7 @@ from __future__ import annotations
 import contextlib
 import hashlib
 import io
+import re
 import sys
 from dataclasses import replace
 from pathlib import Path
@@ -421,8 +422,8 @@ def check_alberta() -> None:
     with mock.patch.object(commodities, "read_series", side_effect=lambda source, code: baked_series(source, code).where(lambda values: values != wrong[first], 3.372)), as_baked:
         check("... while the source gives them: a figure it puts right stays as it gives it", abs(float(commodities.prices("AEC")[first]) / 1.055056 - 3.372) < 1e-12)
     check("23 months worked out, in a file of their own, none among the published ones, and named in runs", len(given["AVGW"]) == 23 and not set(given["AVGW"].index) & set(given["AVG"].index)
-          and commodities.worked_out_months(DAY("1988-01-01"), until) == "1995-01 to 1995-12, 1996-11, 2002-01 to 2002-09, 2010-09" and commodities.worked_out_months(DAY("1996-01-01"), DAY("2002-03-31")) == "1996-11, 2002-01 to 2002-03"
-          and commodities.worked_out_months(DAY("2003-01-01"), DAY("2009-12-31")) == "", commodities.worked_out_months(DAY("1988-01-01"), until))
+          and commodities.worked_out_months(pd.date_range("1988-01-01", until)) == "1995-01 to 1995-12, 1996-11, 2002-01 to 2002-09, 2010-09" and commodities.worked_out_months(pd.date_range("1996-01-01", "2002-03-31")) == "1996-11, 2002-01 to 2002-03"
+          and commodities.worked_out_months(pd.date_range("2003-01-01", "2009-12-31")) == "" and commodities.worked_out_months(pd.DatetimeIndex(["2002-03-31", "2002-06-30"])) == "2002-03, 2002-06", commodities.worked_out_months(pd.date_range("1988-01-01", until)))
 
     def published_since(source: str, code: str) -> pd.Series:
         """As baked, with a figure published for 1995-03 after all."""
@@ -431,7 +432,7 @@ def check_alberta() -> None:
 
     with mock.patch.object(commodities, "read_series", side_effect=published_since), as_baked:
         check("... a figure published for one of them takes its place by itself", abs(float(commodities.prices("AEC")["1995-03-01"]) / 1.055056 - 1.111) < 1e-12 and len(commodities.prices("AEC")) == len(gas)
-              and commodities.worked_out_months(DAY("1995-01-01"), DAY("1995-12-31")) == "1995-01 to 1995-02, 1995-04 to 1995-12")
+              and commodities.worked_out_months(pd.date_range("1995-01-01", "1995-12-31")) == "1995-01 to 1995-02, 1995-04 to 1995-12")
     earlier = {2002: 3.95, 2003: 6.16, 2004: 6.31, 2005: 8.23, 2006: 6.43, 2007: 6.19, 2008: 7.80, 2009: 4.01, 2010: 3.90}
     yearly = (gas / 1.055056).groupby(gas.index.year).mean()
     apart = pd.Series({year: float(yearly[year]) - price for year, price in earlier.items()})
@@ -464,7 +465,11 @@ def check_alberta() -> None:
 
     saved = [export.chart_data(drawn, chart, "aec").subtitle, export.chart_data(compared, beside, "compare").subtitle]
     check("... and the months worked out, how, and within what, those of the window alone", "AECO NG's price of 1995-01 to 1995-12, 1996-11, 2002-01 to 2002-09, 2010-09 worked out from Alberta's reference price" in saved[0] and "AECO NG's price of 2002-01 to 2002-09, 2010-09 worked out" in saved[1]
-          and f"within C${commodities.WORKED_OUT_WITHIN[0]:.2f} a gigajoule (RMS), C${commodities.WORKED_OUT_WITHIN[1]:.2f} at worst" in saved[0], saved)
+          and "within C$0.06 a gigajoule (RMS), C$0.20 at worst" in saved[0] and "within C$0.06 a gigajoule (RMS), C$0.20 at worst" in said, saved)
+    baked_with = (ROOT / "ratesplot/data/alberta/AVGW.csv").read_text(encoding="utf-8")
+    help_says = (ROOT / "docs/help/monthly-prices.md").read_text(encoding="utf-8")
+    check("the error stated of them is the one the trials gave, in the program, in the header their file was baked with, and in the help", commodities.WORKED_OUT_WITHIN == (0.057, 0.204) and "RMS C$0.057, worst C$0.204 a gigajoule" in baked_with
+          and "off by 0.06 Canadian dollars per GJ as a root mean square, 0.20 at worst" in help_says, commodities.WORKED_OUT_WITHIN)
 
     windows = {("1988-01-01", "2026-12-31"): "Alberta Average Price before 2011, in part worked out", ("1995-01-01", "1995-12-31"): "Alberta Average Price, worked out", ("1994-06-01", "1996-06-01"): "Alberta Average Price, in part worked out",
                ("2003-01-01", "2009-12-31"): "Alberta Average Price", ("2003-01-01", "2010-08-31"): "Alberta Average Price", ("2011-01-01", "2026-12-31"): ""}
@@ -477,15 +482,26 @@ def check_alberta() -> None:
             debt, _said = silently(lambda: plotting.build_figure(next(each for each in compare.CHARTS if each.key == "cdn"), line))
         found = export.chart_data(debt, line.for_nation("cdn"), "cdn").subtitle
         check(f"amounts in units of AECO's gas to {end}: {'the worked-out price named' if months else 'nothing said'}, on any day of its month", (f"AECO NG's price of {months} worked out" in found) if months else "worked out from Alberta" not in found, found)
-    line = plotting.resolve_start(config("--na:ca --comm:aeco --master:aeco --debt --no-yield --no-end-rates -s:1995-12-10 --e:1996-06-15"))
-    with as_baked, mock.patch.object(us_data, "fetch_fred_csv", side_effect=ConnectionError("down")):
-        debt, _said = silently(lambda: plotting.build_figure(next(each for each in compare.CHARTS if each.key == "cdn"), line))
-        price, _said = silently(lambda: plotting.build_figure(next(each for each in compare.CHARTS if each.key == "aec"), line))
-    check("... and each at its own date's rate from the month a Start falls in, whose price it is", "AECO NG's price of 1995-12 worked out" in export.sources_of(debt, line, "cdn"), export.sources_of(debt, line, "cdn"))
-    check("... but the price itself, drawn from the first month that begins in the window, says nothing of the one before, as its title", "worked out" not in export.sources_of(price, line, "aec") + export.title_of(price), (export.sources_of(price, line, "aec"), export.title_of(price)))
-    mid = replace(chart, start=DAY("1995-12-10"), end=DAY("1996-06-15"))
-    _none, said = silently(lambda: plotting.note_prices(("AEC",), mid))
-    check("... and the month a Start falls in, in the log", "AECO NG's price of 1995-12 is worked out" in said, said)
+    # The months named are those whose price the figures drawn are at, on any chart, in the log, a data file and the Sources field alike. Each was found
+    # by changing one month's price at a time and drawing again (2027-01-02, some sixty charts): a price begins with the first month that begins in the window,
+    # an amount or a company's value is at the price of its own date, and a change in per cent between two amounts at the End's rate holds no price.
+    in_gas = "--comm:aeco --master:aeco --no-yield"
+    for what, tokens, key, months in (("a price, Start in mid-month", "--na:ca --comm:aeco -s:1995-12-10 --e:1996-06-15", "aec", ""), ("... with nothing in the window", "--na:ca --comm:aeco -s:1996-11-05 --e:1996-11-25", "aec", ""),
+                                      ("debt at each date's rate, Start in mid-month", f"--na:ca {in_gas} --debt --no-end-rates -s:1995-12-10 --e:1996-06-15", "cdn", "1995-12"),
+                                      ("... its changes, from the year before too", f"--na:ca {in_gas} --debt --no-end-rates --ttm -s:1996-02-10 --e:1996-06-15", "cdn", "1995-02 to 1995-06"),
+                                      ("... at the End's rate, which a change in per cent hasn't", f"--na:ca {in_gas} --debt --ttm -s:1995-02-10 --e:1995-06-15", "cdn", ""),
+                                      ("the balance of payments' changes, in gas at the End's rate, a published month's", f"--na:ca {in_gas} --pay --ttm -s:1995-12-10 --e:1996-06-15", "cdn", ""), ("... a worked-out month's", f"--na:ca {in_gas} --pay --ttm -s:1995-12-10 --e:1996-11-15", "cdn", "1996-11"),
+                                      ("a company's value, Start in mid-month", f"--na:us {in_gas} --companies:msft -s:1995-12-10 --e:1996-06-15", "msft", "1995-12"), ("... at the quarters' ends alone", f"--na:us {in_gas} --companies:msft -s:2002-03-15 --e:2002-08-20", "msft", "2002-03, 2002-06"),
+                                      ("debts compared, each at its date's rate", f"--na:ca,us {in_gas} --com:debt --no-end-rates -s:1995-12-10 --e:1996-06-15", "compare", "1995-12"), ("... less a base nation's in per cent, where the rate cancels", f"--na:ca,us {in_gas} --com:debt --base:us --no-end-rates -s:1995-12-10 --e:1996-06-15", "compare", ""),
+                                      ("... but not where the one's points are in the month after the other's", f"--na:ca,us {in_gas} --com:debt --base:us --no-end-rates -s:2002-07-20 --e:2003-02-10", "compare", "2002-07 to 2002-09"),
+                                      ("at constant prices, the months' averages filled in between", f"--na:ca {in_gas} --debt --constant --no-end-rates -s:1995-12-10 --e:1996-06-15", "cdn", "1995-11 to 1995-12"),
+                                      ("changes read off a straight line from one month's point to the next", f"--na:us {in_gas} --pay --ttm --no-end-rates -s:2002-07-20 --e:2003-02-10", "us", "2002-01 to 2002-03, 2002-07 to 2002-09")):
+        line = plotting.resolve_start(config(tokens))
+        with as_baked, mock.patch.object(us_data, "fetch_fred_csv", side_effect=ConnectionError("down")):
+            figure, log = silently(lambda: compare.build_figure(line) if key == "compare" else plotting.build_figure(next(each for each in compare.CHARTS if each.key == key), line))
+        own = line if key == "compare" else line.for_nation(key)
+        told = [found.group(1) if (found := re.search(r"AECO NG's price of ([0-9, to-]+?) (?:is )?worked out", text)) else "" for text in (log, export.chart_data(figure, own, key).subtitle, export.sources_of(figure, own, key))]
+        check(f"{what}: {months or 'nothing'} said to be worked out, in the log, a data file and the Sources field", told == [months] * 3, told)
 
     def below_zero(source: str, code: str, *_said: object, **_when: object) -> pd.Series:
         values = baked_series(source, code)

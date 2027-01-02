@@ -143,6 +143,7 @@ from .changes import (
     in_its_unit,
     in_place_of,
     is_upper,
+    mark_rates_left,
     pieces_of,
     read_as_multiples,
     says_projected,
@@ -271,7 +272,7 @@ from .config import (
     rate_label,
     with_compared_units,
 )
-from .export import DENSITY_AXIS, FX_AXIS_PREFIX, INDEX_AXIS_PREFIX, YIELD_AXIS, mark_amounts_currency, mark_dates_only, mark_figures_alone, mark_price_base, mark_series, series_of
+from .export import DENSITY_AXIS, FX_AXIS_PREFIX, INDEX_AXIS_PREFIX, YIELD_AXIS, mark_amounts_currency, mark_converted, mark_dates_only, mark_figures_alone, mark_price_base, mark_series, series_of
 from .frames import filter_to_date_range
 from .fx import EURO_FROM, fred_ahead_for, money_of, units_per_unit
 from .hover import attach as attach_hover
@@ -310,6 +311,7 @@ from .plotting import (
     metals_now,
     named_for_older_price,
     note_prices,
+    note_worked_out,
     reference_words,
     older_price_drawn,
 )
@@ -780,6 +782,9 @@ def draw_compare(ax_yield: Axes, config: PlotConfig) -> None:
     change = IN_POINTS if points else IN_PERCENT
     if written is not None:
         change = in_its_unit(written, amount=balance_format is not None)
+    for curve in drawn:
+        for line in _drawn_lines(curve):
+            mark_converted(line, curve.config.master_conversion)
     rebased_on = None
     if kind == "index" and not ttm and drawn:
         rebased_on = _rebased(drawn)  # each index 100 at the first date every nation has one
@@ -905,6 +910,7 @@ def draw_compare(ax_yield: Axes, config: PlotConfig) -> None:
         # inverted stretches, or market value over face value (54.55), 0 where the two are one; drawn last, since a line across the axes in their own fractions would count as data from
         # 1970 in the dates the subtitle gives (``drawn_date_span``).
         ax_yield.axhline(0.0, color="black", linewidth=0.8 * measured.line_scale, zorder=1, label="_nolegend_")
+    note_worked_out(figure, config)
 
 
 def _artists(*axes: Axes) -> set[Artist]:
@@ -1573,6 +1579,8 @@ def _against_base(ax: Axes, drawn: list[_Drawn], points: bool, amount_format=Non
                 own, at_base = value_at([line], x), base_at(x)
                 with np.errstate(invalid="ignore", divide="ignore"):
                     y = own - at_base if differs else np.where(at_base > 0, (own / at_base - 1.0) * 100.0, np.nan)
+            if not differs:
+                mark_rates_left(line, x, None if curve is base else lower, filled=curve.config.daily)
             line.set_data(x, with_held_end(line, y))
             quote_stretch.against(line, base_lines)
             remark_reading(line, writer, amount=amount)

@@ -233,9 +233,10 @@ def _worked_out() -> pd.Series:
     return estimated.loc[~estimated.index.isin(published.index)]
 
 
-def worked_out_months(start: pd.Timestamp, end: pd.Timestamp) -> str:
-    """The months from the one ``start`` is in to the one ``end`` is in, in which AECO's price is worked out, no figure of theirs being published, as a text: "1995-01 to 1995-12, 1996-11"; "" for none."""
-    months = _worked_out().loc[start.to_period("M").start_time:end].index
+def worked_out_months(days: pd.DatetimeIndex) -> str:
+    """Those months, of the ones ``days`` fall in, in which AECO's price is worked out, no figure of theirs being published, as a text: "1995-01 to 1995-12, 1996-11"; "" for none."""
+    worked_out = _worked_out().index
+    months = worked_out[worked_out.isin(days.to_period("M").to_timestamp())]
     runs = months.to_series().groupby((months.to_period("M").astype("int64") - range(len(months)))) if len(months) else ()
     return ", ".join(f"{run.iloc[0]:%Y-%m}" + (f" to {run.iloc[-1]:%Y-%m}" if len(run) > 1 else "") for _place, run in runs)
 

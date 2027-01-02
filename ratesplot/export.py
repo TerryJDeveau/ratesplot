@@ -51,6 +51,7 @@ import os
 import re
 import time
 from collections.abc import Callable, Iterable, Sequence
+from functools import reduce
 from typing import NamedTuple
 
 import matplotlib.dates as mdates
@@ -65,9 +66,10 @@ from .br_data import BANKS_GDP_TO
 from .ce_data import AKK_FROM, BNR_YIELDS_FROM, OVERNIGHT_FROM, polonia_named
 from .commodities import ALBERTA_CODES, MONTHLY_CODES, OLDER_PRICES, ORE_IRON_PERCENT, ORE_SPOT_FROM, WORKED_OUT_WITHIN, months_drawn, worked_out_months
 from .companies import FUND_PRICED, holders_named
-from .config import AKK_NAMED, ASSET_CODES, COMPANY_NAMES, COMPANY_SHARE_CURVES, BANXICO_NAMED, BNR_NAMED, BNR_YIELDS_NAMED, BR, BR_BANK_NAMED, BR_BANK_NAMED_ALONE, BR_TREASURY_NAMED, CH, CN, CNB_NAMED, CN_LENDING_RATES, COMPARE_KEY, CZ, HU, IN, IS, LISTED_BY_LISTING, LISTED_LABEL, MASTER_SYMBOLS, METAL_CODES, MNB_NAMED, MX, NBP_NAMED, OWN_PRICES_SUFFIX, PAYMENTS_BALANCE_LABELS, PAYMENTS_LABELS, PESO_RATE_ON_FRED_FROM, PL, RIKSBANK_NAMED, RO, SE, SNB_NAMED, STATICE_NAMED, MADE_UP_NOMINAL, TRUE_NATIONS, UK_SWAPS_FROM, US, YIELD_TERMS, ZA, ZA_TREASURY_NAMED, PlotConfig, compare_kind, compare_spread, nation_by_key, unit_words, with_compared_units
+from .config import AKK_NAMED, ASSET_CODES, COMPANY_NAMES, COMPANY_SHARE_CURVES, BANXICO_NAMED, BNR_NAMED, BNR_YIELDS_NAMED, BR, BR_BANK_NAMED, BR_BANK_NAMED_ALONE, BR_TREASURY_NAMED, CH, CN, CNB_NAMED, CN_LENDING_RATES, COMPARE_KEY, CZ, HU, IN, IS, LISTED_BY_LISTING, LISTED_LABEL, MASTER_SYMBOLS, METAL_CODES, MNB_NAMED, MX, NBP_NAMED, OWN_PRICES_SUFFIX, PAYMENTS_BALANCE_LABELS, PAYMENTS_LABELS, PESO_RATE_ON_FRED_FROM, PL, RIKSBANK_NAMED, RO, SE, SNB_NAMED, STATICE_NAMED, MADE_UP_NOMINAL, TRUE_NATIONS, UK_SWAPS_FROM, US, YIELD_TERMS, ZA, ZA_TREASURY_NAMED, MasterConversion, PlotConfig, compare_kind, compare_spread, nation_by_key, unit_words, with_compared_units
 from . import private_data
 from .config import PRIVATE_INDEXES
+from .measures import months_read
 from .metals import IMF_MONTHS
 from .uk_curves import UK_PAR_TERMS, par_yields_named, two_sources_named
 from .version import version_text
@@ -111,6 +113,8 @@ _PRICE_BASE_ATTR = "_ratesplot_price_base"
 # On a line whose points are its figures, nothing known between them (a company's market value at each quarter's end, 14.0).
 _FIGURES_ALONE_ATTR = "_ratesplot_figures_alone"
 _HELD_END_ATTR = "_ratesplot_held_end"
+_CONVERTED_ATTR = "_ratesplot_converted"
+_TAKEN_FROM_ATTR = "_ratesplot_taken_from"
 # The comparison chart's (batch 26): a zoom or a pan on it moves the dates alone.
 _DATES_ONLY_ATTR = "_ratesplot_dates_only"
 YIELD_AXIS = "yield"
@@ -164,6 +168,23 @@ def mark_held_end(line: Line2D) -> Line2D:
 def held_end(line: Line2D) -> bool:
     """Whether ``mark_held_end`` marked ``line``."""
     return getattr(line, _HELD_END_ATTR, False)
+
+
+def mark_converted(line: Line2D, conversion: MasterConversion | None) -> Line2D:
+    """Record the ``conversion`` of the amounts ``line`` draws, at the End's rate or each at its own date's (batch 30, 54.18); None where none is left in its figures: a change or a difference in per cent between two amounts at the End's rate."""
+    setattr(line, _CONVERTED_ATTR, conversion)
+    return line
+
+
+def converted(line: Line2D) -> MasterConversion | None:
+    """The conversion ``mark_converted`` recorded for ``line``."""
+    return getattr(line, _CONVERTED_ATTR, None)
+
+
+def mark_taken_from(line: Line2D, days: np.ndarray) -> Line2D:
+    """Record the dates (matplotlib's day numbers) of the figures that ``line``'s are taken from: its changes', now and a year before (``changes.to_ttm_change``), or those of two amounts whose rates its differences in per cent still hold (``changes.mark_rates_left``)."""
+    setattr(line, _TAKEN_FROM_ATTR, days)
+    return line
 
 
 def mark_subtitle(figure: Figure, text: Text) -> None:
@@ -654,26 +675,43 @@ def _uk_par_years(curves: Iterable[tuple[str, str]], config: PlotConfig, nation_
     return par_yields_named(held, config.start - pd.DateOffset(years=int(config.ttm)), config.end)  # a change over twelve months holds the year before the Start too
 
 
-def _gas_worked_out(curves: Iterable[tuple[str, str]], config: PlotConfig, amounts_in: str | None) -> str:
-    """What is said of the months in which the price of AECO's gas is worked out (56.10), where ``curves`` hold one: drawn, or what their amounts are priced in (``amounts_in``), on the End or on each date; "" for none.
+def gas_worked_out_months(figure: Figure, config: PlotConfig) -> str:
+    """The months whose worked-out price of AECO's gas (56.10) the figures ``figure`` shows in ``config``'s window hold, as a text ("1995-12, 2002-03"); "" for none. What the log, a data file and a picture's Sources field say.
 
-    An amount early in the window is at the price of the month Start falls in; a price drawn begins with the first month that begins in the window.
+    A price or a rate of the gas, a share index or a company in it (by the curve's name), and an amount at its own
+    date's rate, is at the price of the month each of its points falls in, and under --ttm, or in per cent of a base
+    nation's, of the months of the figures it is taken from (at constant prices, ``measures.months_read``). An amount
+    at the End's rate is at that rate's.
     """
-    curves = list(curves)
-    drawn = any(_BY_THE_MONTH["AEC"].search(name) for name, _axis in curves)
-    priced = amounts_in == "AEC" and any(axis == MACRO_AXIS for _name, axis in curves)
-    if not drawn and not priced:
-        return ""
-    begins = (config.start if drawn or not config.end_rates else config.end) - pd.DateOffset(years=int(config.ttm))
-    if not priced:
-        begins += pd.offsets.MonthBegin(0)
-    months, (rms, worst) = worked_out_months(begins, config.end), WORKED_OUT_WITHIN
+    first, last = (mdates.date2num(pd.Timestamp(day).to_pydatetime()) for day in (config.start, config.end))
+    months: list[pd.DatetimeIndex] = []
+    for line in (line for axes in figure.axes for line in axes.get_lines()):
+        mark, conversion = series_of(line), converted(line)
+        in_gas = conversion is not None and conversion.currency == "AEC"
+        if mark is None or not (in_gas or _BY_THE_MONTH["AEC"].search(mark[0])):
+            continue
+        x, y = np.asarray(line.get_xydata(), dtype=float).T
+        known = x[np.isfinite(y) & (x >= first) & (x <= last)]
+        if not len(known):
+            continue
+        if in_gas and conversion.by_date is None:
+            months.append(pd.DatetimeIndex([conversion.dated]))
+            continue
+        days = np.unique(getattr(line, _TAKEN_FROM_ATTR, known))
+        days = pd.DatetimeIndex(mdates.num2date(days[np.isfinite(days)])).tz_localize(None)
+        months.append(months_read(days, conversion.by_date, monthly=conversion.monthly, filled=config.daily) if in_gas else days)
+    return worked_out_months(reduce(pd.DatetimeIndex.append, months)) if months else ""
+
+
+def _gas_worked_out(figure: Figure, config: PlotConfig) -> str:
+    """What a data file and a picture's Sources field say of those months (``gas_worked_out_months``), "" for none."""
+    months, (rms, worst) = gas_worked_out_months(figure, config), WORKED_OUT_WITHIN
     return (f"AECO NG's price of {months} worked out from Alberta's reference price, the transport, marketing and fuel taken off it put back as in the months on either side: "
             f"in trials within C${rms:.2f} a gigajoule (RMS), C${worst:.2f} at worst") if months else ""
 
 
-def _said_worked_out(curves: Iterable[tuple[str, str]], config: PlotConfig, nation_key: str, amounts_in: str | None = None, title: str = "") -> str:
-    """What a data file's subtitle says of a curve whose values no source publishes, "" for none: the UK's yields of its curve (50.4, ``uk_curves``), the companies' market values (14.0), South Africa's prime lending rate from the day it is worked out from its policy rate (batch 14.3, ``za_data.prime_rates``), and the exchange rates adjusted for inflation (54.54, ``real_fx``)."""
+def _said_worked_out(curves: Iterable[tuple[str, str]], config: PlotConfig, nation_key: str, amounts_in: str | None = None, title: str = "", gas: str = "") -> str:
+    """What a data file's subtitle says of a curve whose values no source publishes, "" for none: the months of AECO's gas worked out (``gas``, ``_gas_worked_out``), the UK's yields of its curve (50.4, ``uk_curves``), the companies' market values (14.0), South Africa's prime lending rate from the day it is worked out from its policy rate (batch 14.3, ``za_data.prime_rates``), and the exchange rates adjusted for inflation (54.54, ``real_fx``)."""
     curves, said = list(curves), []
     if nation_key == ZA.key and config.end >= PRIME_WORKED_OUT_FROM and any(name.startswith("Prime Lending Rate") for name, _axis in curves):
         said.append(f"the prime lending rate from {PRIME_WORKED_OUT_FROM:%Y-%m-%d} worked out as the policy rate plus {PRIME_ABOVE_POLICY:.2f} points")
@@ -697,7 +735,7 @@ def _said_worked_out(curves: Iterable[tuple[str, str]], config: PlotConfig, nati
                     else "the exchange rates adjusted for inflation worked out from the rates quoted and each currency's consumer prices")
     if any(OLDER_PRICES["IRO"][0] in said_there for said_there in (title, *(name for name, _axis in curves))):  # as the chart's own words say it
         said.append(f"iron ore's price before {ORE_SPOT_FROM:%Y} worked out for a tonne of ore {ORE_IRON_PERCENT} % iron, from Brazil's contract price per 1 % of iron")
-    if gas := _gas_worked_out(curves, config, amounts_in):
+    if gas:
         said.append(gas)
     if any(name.startswith(LISTED_LABEL) for name, _axis in curves) or (nation_key == COMPARE_KEY and config.compare_measure == "listed"):
         if config.projections and config.quotes_can_reach:
@@ -729,7 +767,7 @@ def title_of(figure: Figure) -> str:
 def sources_of(figure: Figure, config: PlotConfig, nation_key: str) -> str:
     """The sources that ask to be named whose figures ``figure`` shows, as ``_acknowledged`` says it, and which months of AECO's gas are no source's (``_gas_worked_out``), "" for none: a saved picture's (``file_properties``)."""
     curves, own, amounts_in = _pieces(figure), config.for_nation(nation_key), marked_amounts_currency(figure)
-    return "; ".join(filter(None, (_acknowledged(curves, own, nation_key, amounts_in), _gas_worked_out(curves, own, amounts_in))))
+    return "; ".join(filter(None, (_acknowledged(curves, own, nation_key, amounts_in), _gas_worked_out(figure, own))))
 
 
 def chart_data(figure: Figure, config: PlotConfig, nation_key: str) -> ChartData:
@@ -745,7 +783,7 @@ def chart_data(figure: Figure, config: PlotConfig, nation_key: str) -> ChartData
     title = title_of(figure)
     subtitle_text = getattr(figure, _SUBTITLE_ATTR, None)
     subtitle = "; ".join(part for part in (subtitle_text.get_text() if subtitle_text is not None else "", _acknowledged(curves, config, nation_key, marked_amounts_currency(figure)),
-                                          _said_worked_out(curves, config, nation_key, marked_amounts_currency(figure), title)) if part)
+                                          _said_worked_out(curves, config, nation_key, marked_amounts_currency(figure), title, _gas_worked_out(figure, config))) if part)
     rows = tuple(
         tuple(None if np.isnan(column[row]) else float(column[row]) for column in columns) for row in range(len(days))
     )

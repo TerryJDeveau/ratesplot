@@ -266,6 +266,16 @@ def rates_on(dates: pd.Series, rates: pd.Series, *, monthly: bool = False, fille
     return index_on(dates, averages, filled=filled).fillna(float(averages.iloc[0]))
 
 
+def months_read(dates: pd.DatetimeIndex, rates: pd.Series, *, monthly: bool, filled: bool) -> pd.DatetimeIndex:
+    """The months, by their first days, whose rates an amount on each of ``dates`` is converted at (``rates_on``, the rates a month each): the date's own, and where the months' averages are pinned at their middles and filled in between, the month whose middle is on its other side too."""
+    own = dates.to_period("M")
+    if not (monthly and filled):
+        return own.to_timestamp()
+    middles = at_middle_of_month(own.to_timestamp())
+    beside = own.where(dates >= middles, own - 1).where(dates <= middles, own + 1)
+    return own.append(beside[beside <= rates.index[-1].to_period("M")]).to_timestamp()
+
+
 def _rows_on(macro: pd.DataFrame, columns: list[str], dates: pd.DatetimeIndex, config: PlotConfig) -> pd.DataFrame:
     """Return ``macro`` with a row on each of ``dates`` within its span, each of ``columns`` carried onto it as it is drawn (batch 54.18).
 
