@@ -518,8 +518,8 @@ def check_month_held(check) -> None:
     points, _saved = drawn("1992-02-03", spread=False, monthly=months.set_axis(pd.DatetimeIndex(["1991-12-31", "1992-01-31"])))
     check("... of month-end figures too", points[-1] == ("1992-02-03", 9.33), points)
     # A chart that ends on the first of the days: its label is that day's figure, as the data file's last row has it, never the month's (2027-01-02).
-    for nation, end, term, month, day in (("ca", "2001-01-02", "10", 5.35, 5.28), ("gb", "1992-02-11", "20", 9.33, 9.092), ("ro", "2011-01-10", "10", 6.66, 7.205), ("mx", "2003-05-18", "10", 8.49, 8.965), ("de", "1997-08-07", "10", 5.76, 5.95)):
-        line = [f"--na:{nation},us", f"--yields:{term}", "--no-policy", "--no-inflation", "--no-mortgages", f"-s:{pd.Timestamp(end) - pd.DateOffset(months=6):%Y-%m-%d}", f"--e:{end}", f"--com:{term}y"]
+    for nation, end, term, month, day in (("ca", "2001-01-02", "10", 5.35, 5.28), ("gb", "1992-02-11", "20", 9.33, 9.092), ("ro", "2011-01-10", "10", 6.66, 7.205), ("mx", "2003-05-18", "10", 8.49, 8.965), ("de", "1997-08-07", "10", 5.76, 5.95), ("ca", "2001-01-02", "i30", 3.447, 3.355)):
+        line = [f"--na:{nation},us", f"--yields:{term}", "--no-policy", "--no-inflation", "--no-mortgages", f"-s:{pd.Timestamp(end) - pd.DateOffset(years=15):%Y-%m-%d}", f"--e:{end}", f"--com:{term}y"]
         for key, figure, drawn_as in _drawn(line):
             if key == "us":
                 continue

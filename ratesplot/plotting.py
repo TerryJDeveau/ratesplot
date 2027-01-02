@@ -594,9 +594,8 @@ def _draw_yield_pieces(
     legend_line: Line2D | None = None
     for values, form in pieces:
         parts = [(values, False)] if first_to_come is None else _apart_to_come(values, first_to_come, steps=bool(form))
-        for part, to_come in parts:
-            if part.empty:
-                continue
+        parts = [(part, to_come) for part, to_come in parts if not part.empty]
+        for place, (part, to_come) in enumerate(parts, start=1):
             style = _yield_style(column, config, nation_key) | form | (YEARS_TO_COME_STYLE if to_come else {})
             if legend_line is not None:
                 style |= {"color": legend_line.get_color()}
@@ -604,7 +603,7 @@ def _draw_yield_pieces(
             mark_series(line, label, YIELD_AXIS)
             area = nation_by_key(nation_key).rates_area
             mark_reading(line, partial(_years_to_come_reading, target=target, area=area) if to_come else format_yield, quoted=True)
-            if part.attrs.get(_HELD_ATTR):
+            if values.attrs.get(_HELD_ATTR) and place == len(parts):  # of the stretches the later alone ends at the point held
                 mark_held_end(line)
             if not form:
                 quote_stretch.mark(line, yields.attrs.get(QUOTED_AFTER_ATTR))
