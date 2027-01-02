@@ -603,7 +603,7 @@ def check_acknowledged(check) -> None:
         check(f"{line}: {', '.join(names) or 'an amount in ' + str(amounts_in)}: {found or 'nothing to say'}", found == wanted, (found, wanted))
     # Alberta's two (56.10), on any chart that holds one: in another currency, in another commodity, and amounts drawn in one.
     alberta = "with figures of the Government of Alberta (Open Government Licence - Alberta)"
-    for names, amounts_in, wanted in ((["CAD per MMBtu AECO NG (Alberta Average Price before 2011)"], None, alberta), (["USD per bbl WCS at 2026-11 prices"], None, alberta), (["bbl WTI per bbl WCS"], None, alberta),
+    for names, amounts_in, wanted in ((["CAD per MMBtu AECO NG (Alberta Average Price before 2011, in part worked out)"], None, alberta), (["USD per bbl WCS at 2026-11 prices"], None, alberta), (["bbl WTI per bbl WCS"], None, alberta),
                                       (["CAD per bbl WTI"], None, ""), ([], "WCS", alberta), (["MMBtu AECO NG per MMBtu Europe NG"], None, "with figures of the World Bank and the Government of Alberta (Open Government Licence - Alberta)")):
         found = export._acknowledged([*((name, "fx:") for name in names), ("Aggregate CDN Public Debt", export.MACRO_AXIS)], cli.parse_args(["--no-gui", "--na:ca", "-s:2012"]), "cdn", amounts_in)
         check(f"{', '.join(names) or 'an amount in ' + str(amounts_in)}: {found or 'nothing to say'}", found == wanted, (found, wanted))

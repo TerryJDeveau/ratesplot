@@ -139,7 +139,7 @@ ALBERTA_OUT = {WCS_SERIES: pd.DateOffset(months=1, days=17), AECO_SERIES: pd.Dat
 AECO_FROM = pd.Timestamp("2011-01-01")
 AVERAGE_PRICE_FROM = pd.Timestamp("1994-01-01")
 # What the trials of the worked-out months gave, Canadian dollars a gigajoule: for a year taken out at once, as 1995 is missing,
-# the RMS and the worst; for a single month a little less (``alberta_data.worked_out``).
+# the RMS and the worst; for a single month a little less (``alberta_data.worked_out``, which says how they were made).
 WORKED_OUT_WITHIN = (0.057, 0.204)
 # The currency a price is published in where it isn't the U.S. dollar; and the gigajoules in a million Btu, the gas market's own figure.
 QUOTED_IN = {"AEC": "CAD"}
@@ -203,11 +203,16 @@ def months_drawn(code: str) -> tuple[pd.Timestamp, pd.Timestamp]:
 
 
 def older_price_words(code: str, first: pd.Timestamp, end: pd.Timestamp) -> str:
-    """What a chart that ends at ``end`` says of ``code``'s prices, the first it uses ``first``'s, where they are another price than its name says (``OLDER_PRICES``; the gas's, 56.5, iron ore's, 14.12): "U.S. Wellhead Price before 1989", without the year where the chart ends before it; "" where they are not."""
+    """What a chart that ends at ``end`` says of ``code``'s prices, the first it uses ``first``'s, where they are another price than its name says (``OLDER_PRICES``; the gas's, 56.5, iron ore's, 14.12, AECO's, 56.10): "U.S. Wellhead Price before 1989", without the year where the chart ends before it; AECO's with ", in part worked out", or ", worked out" where every month shown is; "" where they are not."""
     what, until = OLDER_PRICES.get(code, ("", pd.Timestamp.min))
     if first >= until:
         return ""
-    return what + (f" before {until:%Y}" if end >= until else "")
+    said = what + (f" before {until:%Y}" if end >= until else "")
+    if code != "AEC":
+        return said
+    shown = _aeco_as_quoted().loc[first:end].index
+    estimated = shown.isin(_worked_out().index)
+    return said + (", worked out" if len(shown) and estimated.all() else ", in part worked out" if estimated.any() else "")
 
 
 def _alberta(series: str) -> pd.Series:
@@ -229,8 +234,8 @@ def _worked_out() -> pd.Series:
 
 
 def worked_out_months(start: pd.Timestamp, end: pd.Timestamp) -> str:
-    """The months from ``start`` to ``end`` in which AECO's price is worked out, no figure of theirs being published, as a text: "1995-01 to 1995-12, 1996-11"; "" for none."""
-    months = _worked_out().loc[start:end].index
+    """The months from the one ``start`` is in to the one ``end`` is in, in which AECO's price is worked out, no figure of theirs being published, as a text: "1995-01 to 1995-12, 1996-11"; "" for none."""
+    months = _worked_out().loc[start.to_period("M").start_time:end].index
     runs = months.to_series().groupby((months.to_period("M").astype("int64") - range(len(months)))) if len(months) else ()
     return ", ".join(f"{run.iloc[0]:%Y-%m}" + (f" to {run.iloc[-1]:%Y-%m}" if len(run) > 1 else "") for _place, run in runs)
 

@@ -653,6 +653,24 @@ def _uk_par_years(curves: Iterable[tuple[str, str]], config: PlotConfig, nation_
     return par_yields_named(held, config.start - pd.DateOffset(years=int(config.ttm)), config.end)  # a change over twelve months holds the year before the Start too
 
 
+def _gas_worked_out(curves: Iterable[tuple[str, str]], config: PlotConfig, amounts_in: str | None) -> str:
+    """What is said of the months in which the price of AECO's gas is worked out (56.10), where ``curves`` hold one: drawn, or what their amounts are priced in (``amounts_in``), on the End or on each date; "" for none.
+
+    An amount early in the window is at the price of the month Start falls in; a price drawn begins with the first month that begins in the window.
+    """
+    curves = list(curves)
+    drawn = any(_BY_THE_MONTH["AEC"].search(name) for name, _axis in curves)
+    priced = amounts_in == "AEC" and any(axis == MACRO_AXIS for _name, axis in curves)
+    if not drawn and not priced:
+        return ""
+    begins = (config.start if drawn or not config.end_rates else config.end) - pd.DateOffset(years=int(config.ttm))
+    if not priced:
+        begins += pd.offsets.MonthBegin(0)
+    months, (rms, worst) = worked_out_months(begins, config.end), WORKED_OUT_WITHIN
+    return (f"AECO NG's price of {months} worked out from Alberta's reference price, the transport, marketing and fuel taken off it put back as in the months on either side: "
+            f"in trials within C${rms:.2f} a gigajoule (RMS), C${worst:.2f} at worst") if months else ""
+
+
 def _said_worked_out(curves: Iterable[tuple[str, str]], config: PlotConfig, nation_key: str, amounts_in: str | None = None, title: str = "") -> str:
     """What a data file's subtitle says of a curve whose values no source publishes, "" for none: the UK's yields of its curve (50.4, ``uk_curves``), the companies' market values (14.0), South Africa's prime lending rate from the day it is worked out from its policy rate (batch 14.3, ``za_data.prime_rates``), and the exchange rates adjusted for inflation (54.54, ``real_fx``)."""
     curves, said = list(curves), []
@@ -678,13 +696,8 @@ def _said_worked_out(curves: Iterable[tuple[str, str]], config: PlotConfig, nati
                     else "the exchange rates adjusted for inflation worked out from the rates quoted and each currency's consumer prices")
     if any(OLDER_PRICES["IRO"][0] in said_there for said_there in (title, *(name for name, _axis in curves))):  # as the chart's own words say it
         said.append(f"iron ore's price before {ORE_SPOT_FROM:%Y} worked out for a tonne of ore {ORE_IRON_PERCENT} % iron, from Brazil's contract price per 1 % of iron")
-    drawn_in_gas = any(_BY_THE_MONTH["AEC"].search(name) for name, _axis in curves)
-    if drawn_in_gas or amounts_in == "AEC" and any(axis == MACRO_AXIS for _name, axis in curves):
-        begins = (config.start if drawn_in_gas or not config.end_rates else config.end) - pd.DateOffset(years=int(config.ttm))
-        if months := worked_out_months(begins, config.end):
-            rms, worst = WORKED_OUT_WITHIN
-            said.append(f"AECO NG's price of {months} worked out from Alberta's reference price, the transport, marketing and fuel taken off it put back as in the months on either side: "
-                        f"in trials within C${rms:.2f} a gigajoule (RMS), C${worst:.2f} at worst")
+    if gas := _gas_worked_out(curves, config, amounts_in):
+        said.append(gas)
     if any(name.startswith(LISTED_LABEL) for name, _axis in curves) or (nation_key == COMPARE_KEY and config.compare_measure == "listed"):
         if config.projections and config.quotes_can_reach:
             said.append("the listed companies' value after its last figure worked out from each nation's share prices, the OECD's")
@@ -713,8 +726,9 @@ def title_of(figure: Figure) -> str:
 
 
 def sources_of(figure: Figure, config: PlotConfig, nation_key: str) -> str:
-    """The sources that ask to be named whose figures ``figure`` shows, as ``_acknowledged`` says it, "" for none: a saved picture's (``file_properties``)."""
-    return _acknowledged(_pieces(figure), config.for_nation(nation_key), nation_key, marked_amounts_currency(figure))
+    """The sources that ask to be named whose figures ``figure`` shows, as ``_acknowledged`` says it, and which months of AECO's gas are no source's (``_gas_worked_out``), "" for none: a saved picture's (``file_properties``)."""
+    curves, own, amounts_in = _pieces(figure), config.for_nation(nation_key), marked_amounts_currency(figure)
+    return "; ".join(filter(None, (_acknowledged(curves, own, nation_key, amounts_in), _gas_worked_out(curves, own, amounts_in))))
 
 
 def chart_data(figure: Figure, config: PlotConfig, nation_key: str) -> ChartData:

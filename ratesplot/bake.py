@@ -4399,7 +4399,8 @@ _ALBERTA_TITLES = {
     ALBERTA_WORKED_OUT_SERIES: ("WORKED OUT by ratesplot, no published figure: the Weighted Average Price of Alberta Gas, Canadian dollars per gigajoule, in the 23 months of 1994 to 2010 without a calculation.\n"
                                 "Method: the month's published Natural Gas Reference Price (the Alberta Economic Dashboard's) over the pipeline's fuel factor, plus what is taken off for transport and marketing, both\n"
                                 "drawn straight between the published months on either side (ratesplot.alberta_data.worked_out). In trials on known months, a year taken out at once:\n"
-                                f"RMS C${WORKED_OUT_WITHIN[0]:.3f}, worst C${WORKED_OUT_WITHIN[1]:.3f} a gigajoule. A figure published for one of these months takes its place", "See LICENCE.txt"),
+                                f"RMS C${WORKED_OUT_WITHIN[0]:.3f}, worst C${WORKED_OUT_WITHIN[1]:.3f} a gigajoule, made, as these are, with the dashboard's misprints of 2007-10 and 2008-06 put right first. 2002-01 is from its 3.17; the\n"
+                                "province's web page has 3.71. A figure published for one of these months, once it is in AVG.csv, is drawn in its place", "See LICENCE.txt"),
     ALBERTA_MARKET_SERIES: ("the average market price of Alberta's natural gas, 1988-01 to 1993-12, Canadian dollars per gigajoule, from the Alberta Economic Dashboard\n"
                             "(https://economicdashboard.alberta.ca), whose table goes on with the Natural Gas Reference Price, not kept", "See LICENCE.txt"),
 }
@@ -4478,7 +4479,7 @@ def bake_alberta_history(
             if address is None:
                 raise ValueError(f"Alberta's page of {month.year}'s gas prices has nothing for {month:%Y-%m}")
             found[month] = alberta_data.parse_older_calculation(alberta_data.pdf_lines(ask(address)), month)
-        reference = alberta_data.parse_table(table(ALBERTA_MARKET_SERIES), ALBERTA_MARKET_SERIES)  # the reference price from 1994 on
+        reference = alberta_data.reference_price(table(ALBERTA_MARKET_SERIES))
         run.take({ALBERTA_AVERAGE_SERIES: pd.Series({month: each.average for month, each in found.items()}, name=ALBERTA_AVERAGE_SERIES),
                   ALBERTA_WORKED_OUT_SERIES: alberta_data.worked_out(found, reference).rename(ALBERTA_WORKED_OUT_SERIES)}, over=True)
 

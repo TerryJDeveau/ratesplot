@@ -70,6 +70,11 @@ DASHBOARD_KEPT = {
 # (read 2027-01-02): no page of 1995, a page of 2002 from its October on, none of 2010-09, and 1996-11's link opens 1997-11's file.
 OLDER_FROM, OLDER_TO = pd.Timestamp("1994-01-01"), pd.Timestamp("2010-12-01")
 NO_CALCULATION = (*pd.date_range("1995-01-01", "1995-12-01", freq="MS"), pd.Timestamp("1996-11-01"), *pd.date_range("2002-01-01", "2002-09-01", freq="MS"), pd.Timestamp("2010-09-01"))
+# The dashboard's reference price where the month's own calculation has another (read 2027-01-02): what it gives, and what is right. None is among the
+# months worked out from it; the trials of the method (``worked_out``) were made with them right. For 2002-01, one of those months, the province's web page
+# has 3.71 and the dashboard 3.17, which is taken: the month before is 3.20, and gas exported at Kingsgate and Monchy hardly changed in price from that month
+# (3.73 and 3.48 Canadian dollars a gigajoule) to this (3.76 and 3.60; the Canada Energy Regulator's).
+REFERENCE_MISPRINTS = {pd.Timestamp("1996-07-01"): (1.38, 1.37), pd.Timestamp("2007-10-01"): (6.96, 4.96), pd.Timestamp("2008-06-01"): (9.87, 9.81)}
 # The page that lists the yearly files of oil prices, and a year's page of the months' calculations of the gas price.
 COMPONENTS_PAGE = ALBERTA_PUBLICATIONS_URL + "bvm-components"
 CALCULATIONS_PAGE = ALBERTA_PUBLICATIONS_URL + "monthly-reference-price-calculations-{year}"
@@ -197,6 +202,14 @@ def parse_table(content: bytes, series: str) -> pd.Series:
     return values.sort_index().rename(series)
 
 
+def reference_price(content: bytes) -> pd.Series:
+    """The Natural Gas Reference Price by the month, 1994 on, from the dashboard's table, its slips put right (``REFERENCE_MISPRINTS``): what the months without a calculation are worked out from."""
+    values = parse_table(content, ALBERTA_MARKET_SERIES).loc[OLDER_FROM:]
+    for month, (given, right) in REFERENCE_MISPRINTS.items():
+        values = values.mask((values.index == month) & (values == given), right)
+    return values
+
+
 def parse_dashboard(content: bytes, series: str) -> pd.Series:
     """What is kept of ``series`` from the dashboard's table (``DASHBOARD_KEPT``); raises where a month is missing."""
     first, last = DASHBOARD_KEPT[series]
@@ -269,13 +282,15 @@ def parse_older_calculation(lines: Sequence[str], month: pd.Timestamp) -> OlderC
 
 
 def worked_out(calculations: Mapping[pd.Timestamp, OlderCalculation], reference: pd.Series) -> pd.Series:
-    """The average price of Alberta's gas in the months between ``calculations`` that have none, Canadian dollars a gigajoule to three decimals, from the month's published reference price (``reference``).
+    """The average price of Alberta's gas in the months between ``calculations`` that have none, Canadian dollars a gigajoule to three decimals, from the month's published reference price (``reference``, ``reference_price``).
 
     The reference price is the average less transport and marketing, times the pipeline's fuel factor. So it is put back: over
     the factor, plus what was taken off, both drawn straight between the published months on either side; the small
     amendments of a month, unknown, are left out. Tried on the known
     months, each stretch taken out as the real ones are missing (2027-01-02): for 12 months at once, as 1995 is, RMS C$0.057, 0.204 at
-    worst (130 stretches); for 9, 0.056 and 0.190 (138); for one, 0.053 and 0.161 (171); no lean, 0.004 at most.
+    worst (130 stretches); for 9, 0.056 and 0.190 (138); for one, 0.054 and 0.161 (171); over all the years no lean,
+    0.004 at most, though the months of 1996 come out 0.06 low. The dashboard's slips were put right first (``REFERENCE_MISPRINTS``), as
+    they are here: with them in, the first would be 0.187 and 2.05.
     """
     months = pd.date_range(min(calculations), max(calculations), freq="MS")
     known = pd.DataFrame({month: (each.taken_off, each.factor) for month, each in calculations.items()}, index=["taken_off", "factor"]).T.reindex(months)

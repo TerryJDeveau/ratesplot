@@ -1,7 +1,8 @@
 # WORKED OUT by ratesplot, no published figure: the Weighted Average Price of Alberta Gas, Canadian dollars per gigajoule, in the 23 months of 1994 to 2010 without a calculation.
 # Method: the month's published Natural Gas Reference Price (the Alberta Economic Dashboard's) over the pipeline's fuel factor, plus what is taken off for transport and marketing, both
 # drawn straight between the published months on either side (ratesplot.alberta_data.worked_out). In trials on known months, a year taken out at once:
-# RMS C$0.057, worst C$0.204 a gigajoule. A figure published for one of these months takes its place.
+# RMS C$0.057, worst C$0.204 a gigajoule, made, as these are, with the dashboard's misprints of 2007-10 and 2008-06 put right first. 2002-01 is from its 3.17; the
+# province's web page has 3.71. A figure published for one of these months, once it is in AVG.csv, is drawn in its place.
 # See LICENCE.txt.
 # Each month by its first day.
 # Written by tools/bake_archives.py --only alberta (ratesplot.bake), read by ratesplot.baked;

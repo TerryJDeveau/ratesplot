@@ -432,8 +432,8 @@ def check_alberta() -> None:
         drawn, said = silently(lambda: plotting.build_figure(next(each for each in compare.CHARTS if each.key == "aec"), chart))
         compared, _said = silently(lambda: compare.build_figure(beside))
         _none, later = silently(lambda: plotting.note_prices(("AEC",), replace(chart, start=DAY("2011-01-01"))))
-    check("its older price said in its title, in its line's name beside the Henry Hub's, and in the log, and not from 2011 on", export.title_of(drawn) == "AECO Natural Gas Price per MMBtu in CAD (Alberta Average Price before 2011)"
-          and "AECO NG (Alberta Average Price before 2011)" in [axes.as_plain(text.get_text()) for legend in (*compared.legends, *(ax.get_legend() for ax in compared.axes)) if legend for text in legend.get_texts()]
+    check("its older price said in its title, in its line's name beside the Henry Hub's, and in the log, and not from 2011 on", export.title_of(drawn) == "AECO Natural Gas Price per MMBtu in CAD (Alberta Average Price before 2011, in part worked out)"
+          and "AECO NG (Alberta Average Price before 2011, in part worked out)" in [axes.as_plain(text.get_text()) for legend in (*compared.legends, *(ax.get_legend() for ax in compared.axes)) if legend for text in legend.get_texts()]
           and "Note: AECO NG's price is the average market price of Alberta's gas to 1993-12, the average price of all Alberta's gas, by volume, before 2011" in said
           and "AECO NG's price of 1995-01 to 1995-12, 1996-11, 2002-01 to 2002-09, 2010-09 is worked out" in said and later == "", (export.title_of(drawn), said[-500:], later))
     check("the province and its licence named in a saved file", "with figures of the Government of Alberta (Open Government Licence - Alberta)" in export.chart_data(drawn, chart, "aec").subtitle
@@ -442,6 +442,27 @@ def check_alberta() -> None:
     saved = [export.chart_data(drawn, chart, "aec").subtitle, export.chart_data(compared, beside, "compare").subtitle]
     check("... and the months worked out, how, and within what, those of the window alone", "AECO NG's price of 1995-01 to 1995-12, 1996-11, 2002-01 to 2002-09, 2010-09 worked out from Alberta's reference price" in saved[0] and "AECO NG's price of 2002-01 to 2002-09, 2010-09 worked out" in saved[1]
           and f"within C${commodities.WORKED_OUT_WITHIN[0]:.2f} a gigajoule (RMS), C${commodities.WORKED_OUT_WITHIN[1]:.2f} at worst" in saved[0], saved)
+
+    windows = {("1988-01-01", "2026-12-31"): "Alberta Average Price before 2011, in part worked out", ("1995-01-01", "1995-12-31"): "Alberta Average Price, worked out", ("1994-06-01", "1996-06-01"): "Alberta Average Price, in part worked out",
+               ("2003-01-01", "2009-12-31"): "Alberta Average Price", ("2003-01-01", "2010-08-31"): "Alberta Average Price", ("2011-01-01", "2026-12-31"): ""}
+    words = {window: commodities.older_price_words("AEC", *map(DAY, window)) for window in windows}
+    check("what the title and a line's name say: that months are worked out where the window holds some, and where it holds no other", words == windows, words)
+    check("a picture's Sources say it too", "AECO NG's price of 1995-01 to 1995-12, 1996-11, 2002-01 to 2002-09, 2010-09 worked out" in export.sources_of(drawn, chart, "aec"), export.sources_of(drawn, chart, "aec"))
+    for end, months in (("1995-06-30", "1995-06"), ("1995-06-01", "1995-06"), ("2002-05-20", "2002-05"), ("2003-05-20", "")):
+        line = plotting.resolve_start(config(f"--na:ca --comm:aeco --master:aeco --debt --no-yield -s:1994 --e:{end}"))
+        with as_baked, mock.patch.object(us_data, "fetch_fred_csv", side_effect=ConnectionError("down")):
+            debt, _said = silently(lambda: plotting.build_figure(next(each for each in compare.CHARTS if each.key == "cdn"), line))
+        found = export.chart_data(debt, line.for_nation("cdn"), "cdn").subtitle
+        check(f"amounts in units of AECO's gas to {end}: {'the worked-out price named' if months else 'nothing said'}, on any day of its month", (f"AECO NG's price of {months} worked out" in found) if months else "worked out from Alberta" not in found, found)
+    line = plotting.resolve_start(config("--na:ca --comm:aeco --master:aeco --debt --no-yield --no-end-rates -s:1995-12-10 --e:1996-06-15"))
+    with as_baked, mock.patch.object(us_data, "fetch_fred_csv", side_effect=ConnectionError("down")):
+        debt, _said = silently(lambda: plotting.build_figure(next(each for each in compare.CHARTS if each.key == "cdn"), line))
+        price, _said = silently(lambda: plotting.build_figure(next(each for each in compare.CHARTS if each.key == "aec"), line))
+    check("... and each at its own date's rate from the month a Start falls in, whose price it is", "AECO NG's price of 1995-12 worked out" in export.sources_of(debt, line, "cdn"), export.sources_of(debt, line, "cdn"))
+    check("... but the price itself, drawn from the first month that begins in the window, says nothing of the one before, as its title", "worked out" not in export.sources_of(price, line, "aec") + export.title_of(price), (export.sources_of(price, line, "aec"), export.title_of(price)))
+    mid = replace(chart, start=DAY("1995-12-10"), end=DAY("1996-06-15"))
+    _none, said = silently(lambda: plotting.note_prices(("AEC",), mid))
+    check("... and the month a Start falls in, in the log", "AECO NG's price of 1995-12 is worked out" in said, said)
 
     def below_zero(source: str, code: str, *_said: object, **_when: object) -> pd.Series:
         values = baked_series(source, code)

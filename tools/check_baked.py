@@ -1275,6 +1275,9 @@ def check_alberta(folder: Path) -> None:
     check("an older calculation's average price, what is taken off it and its factor; another month's file refused, as the link of 1996-11 opens 1997-11's, and one that doesn't add up", older(lines, pd.Timestamp("2001-11-01")) == (site.gas(pd.Timestamp("2001-11-01")), 0.3, 0.985)
           and "is not November 1996's" in raised(lambda: older(site.older(pd.Timestamp("1997-11-01")).decode().splitlines(), pd.Timestamp("1996-11-01")))
           and "doesn't add up" in raised(lambda: older([line.replace("0.285", "0.385") for line in lines], pd.Timestamp("2001-11-01"))))
+    slipped = [row | {"Value": 6.96} if row["Date"].startswith("2007-10") else row for row in table]
+    check("the reference price the months without a calculation are worked out from: the dashboard's slip of 2007-10 put right, while it gives it, and nothing else changed",
+          alberta_data.reference_price(json.dumps(slipped).encode())["2007-10-01"] == 4.96 and alberta_data.reference_price(json.dumps(table).encode()).equals(alberta_data.parse_table(json.dumps(table).encode(), "MKT").loc["1994":]))
     each = alberta_data.OlderCalculation
     known = {pd.Timestamp("1994-12-01"): each(2.0, 0.20, 0.98), pd.Timestamp("1995-03-01"): each(2.0, 0.26, 0.99)}
     made = alberta_data.worked_out(known, pd.Series(1.5, index=pd.date_range("1994-12-01", "1995-03-01", freq="MS")))
