@@ -655,6 +655,26 @@ def _broken_at_missing_months(series: pd.Series) -> pd.Series:
     return pd.concat([series, held, pd.Series(float("nan"), index=ends, dtype=float)]).sort_index()
 
 
+# The longest from the first day of the last month a yield is known by alone to the first of its own days across which that month's level is drawn on: the
+# month, and at most half of the next (the UK's 20-year: January 1992's average, then its days from 1992-02-11). A longer gap stays one.
+_LEVEL_HELD_FOR = pd.Timedelta(days=45)
+
+
+def _held_to_the_days(monthly: pd.Series, daily: pd.Series) -> pd.Series:
+    """``monthly``, drawn as steps, with its last level held on to the first day of ``daily``, the line drawn after it, where that day comes within ``_LEVEL_HELD_FOR`` of the month's first.
+
+    A month's figure stands for its whole month. Until 2027-01-02 its step ended at its own date, mostly the month's
+    first day, and nothing was drawn from there to the first of the days; a saved file had the level all along
+    (``export._values_on``).
+    """
+    if monthly.empty or daily.empty or pd.isna(monthly.iloc[-1]):
+        return monthly
+    last, first = monthly.index[-1], daily.index[0]
+    if first <= last or first - last.to_period("M").start_time > _LEVEL_HELD_FOR:
+        return monthly
+    return pd.concat([monthly, pd.Series([monthly.iloc[-1]], index=pd.DatetimeIndex([first]))])
+
+
 def add_canadian_yield_lines(ax: Axes, yields: pd.DataFrame, config: PlotConfig) -> list[Line2D]:
     """Plot Canadian yield curves: monthly history as steps, daily live data as lines.
 
@@ -737,7 +757,8 @@ def add_stepped_yield_lines(
     ``history_through(column)`` is the last date of that column's monthly
     history (None: it has none). The daily segment reuses the history
     segment's colour and is hidden from the legend so each tenor appears once
-    (``_draw_yield_pieces``).
+    (``_draw_yield_pieces``). The last month's level reaches the first day
+    (``_held_to_the_days``).
     """
     if not config.yield_columns or yields.empty:
         return []
@@ -756,7 +777,7 @@ def add_stepped_yield_lines(
         current = series.loc[series.index > through] if through is not None else series
         if yields.attrs.get(MONTHS_BROKEN_ATTR):
             historical = _broken_at_missing_months(historical)
-        line = _draw_yield_pieces(ax, column, [(historical, _MONTHLY_YIELD), (_broken_at_gaps(current), {})], yields, config, nation_key)
+        line = _draw_yield_pieces(ax, column, [(_held_to_the_days(historical, current), _MONTHLY_YIELD), (_broken_at_gaps(current), {})], yields, config, nation_key)
         if line is not None:
             legend_lines.append(line)
 
@@ -791,7 +812,8 @@ def add_rate_lines(
     rate with no value applying in the window is left off with a note. A
     spread is drawn from the value in effect at the window's start
     (``rates.in_window``). Where ``steps_until`` is set, the part up to it is
-    drawn as steps and the rest as a line in the same colour, as the Canadian
+    drawn as steps and the rest as a line in the same colour, the last month's
+    level held on to the rest's first day (``_held_to_the_days``), as the Canadian
     yields are. A spread's daily line (the rest, or the whole without
     ``steps_until``) is broken where either of its yields has a gap, as the
     yields' own lines are (``_broken_at_gaps``). A spread's stretches below zero (an inverted curve) are
@@ -854,7 +876,7 @@ def add_rate_lines(
             if curve.months_broken:
                 monthly = _broken_at_missing_months(monthly)
             daily = values.loc[values.index > curve.steps_until]
-            parts = [(monthly, style | _MONTHLY_YIELD, reading, False),
+            parts = [(_held_to_the_days(monthly, daily), style | _MONTHLY_YIELD, reading, False),
                      (_broken_at_gaps(daily) if curve.spread else daily, style, reading, False)]
         name = legend_label(curve, config)
         exported = f"{name}, lower limit" if curve.upper is not None else name

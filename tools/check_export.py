@@ -80,18 +80,20 @@ import verify_charts  # noqa: E402  (first: it sets the Agg backend before pyplo
 import matplotlib.dates as mdates  # noqa: E402
 import numpy as np  # noqa: E402
 import pandas as pd  # noqa: E402
+from matplotlib.figure import Figure  # noqa: E402
 from PIL import ExifTags, Image, ImageFilter  # noqa: E402
 
 import synthetic_sources  # noqa: E402
 from regress_charts import CASES, PINNED_END, install_disk_cache  # noqa: E402
 
-from ratesplot import baked, cli, export, file_properties, file_reader, http, pdf_files, saved_files, settings  # noqa: E402
+from ratesplot import baked, cli, export, file_properties, file_reader, http, pdf_files, plotting, saved_files, settings  # noqa: E402
 from ratesplot.compare import CHART, CHARTS, build_chart  # noqa: E402
-from ratesplot.config import COMPARE_KEY, COMPARE_TAB_TITLE, POPULATION_LABEL, PRICE_INDEX_ADJUSTED_LABEL, PRICE_INDEX_BASES, PRICE_INDEX_LABEL, WEB_PAGE_ADDRESS, nation_by_key  # noqa: E402
+from ratesplot.config import COMPARE_KEY, COMPARE_TAB_TITLE, DATE_COLUMN, POPULATION_LABEL, PRICE_INDEX_ADJUSTED_LABEL, PRICE_INDEX_BASES, PRICE_INDEX_LABEL, WEB_PAGE_ADDRESS, nation_by_key  # noqa: E402
 from ratesplot.console import this_thread_output_to  # noqa: E402
 from ratesplot.frontend import TAB_TITLES, png_bytes  # noqa: E402
 from ratesplot.options import OPTIONS  # noqa: E402
 from ratesplot.plotting import resolve_start  # noqa: E402
+from ratesplot.rates import RateCurve  # noqa: E402
 from ratesplot.version import asks_version_alone, version_line, version_text  # noqa: E402
 
 # The defaults; Canada from 1867 (its monthly yields, then its daily ones) with
@@ -483,6 +485,38 @@ def check_compared_units(check, name: str) -> None:
         figure = build_chart(CHART, config)
     data = export.chart_data(figure, config.for_nation(COMPARE_KEY), COMPARE_KEY)
     check(f"{name}: each of its {len(data.names)} curves in {COMPARED_UNITS[name]!r}", set(data.units) == {COMPARED_UNITS[name]}, data.units)
+
+
+def check_month_held(check) -> None:
+    """A yield, and a spread, known by the month and then by the day (2027-01-02): the last month's level drawn on to the first day where that comes within 45 days of the month's first, which a data file has had all along; a longer gap left open, and a month without a figure."""
+    months = pd.Series([9.56, 9.33], index=pd.DatetimeIndex(["1991-12-01", "1992-01-01"]))
+    config = cli.parse_args(["--no-gui", "--na:gb", "-s:1991-06", "--e:1992-12-31", "--yields:20"])
+
+    def drawn(first_day: str, *, spread: bool, monthly: pd.Series = months) -> tuple[list[tuple[str, float]], list[float]]:
+        """The points of the steps drawn, and what a data file says on a day before the first and on that day."""
+        days = pd.Series([9.09, 9.07, 9.11], index=pd.bdate_range(first_day, periods=3))
+        both = pd.concat([monthly, days]).rename_axis(DATE_COLUMN)
+        figure = Figure()
+        axes = figure.add_subplot()
+        if spread:
+            curve = RateCurve("spread_20y-10y", "20Y\u201310Y Spread", both, {"color": "indigo"}, monthly.index[-1], spread=True, months_broken=True)
+            plotting.add_rate_lines(axes, [curve], config)
+        else:
+            plotting.add_stepped_yield_lines(axes, both.to_frame("20-Year"), config, "uk", {"20-Year": monthly.index[-1]}.get)
+        steps = axes.get_lines()[0]
+        on = mdates.date2num([days.index[0] - pd.Timedelta(days=1), days.index[0]])
+        (pieces,) = export._pieces(figure).values()
+        return [(f"{when:%Y-%m-%d}", float(value)) for when, value in zip(pd.DatetimeIndex(steps.get_xdata()), steps.get_ydata())], export._values_on(pieces, np.asarray(on)).tolist()
+
+    for spread in (False, True):
+        what = "a spread" if spread else "a yield"
+        points, saved = drawn("1992-02-11", spread=spread)
+        check(f"{what} by the month reaches the day its own days begin, as a data file has it", points == [("1991-12-01", 9.56), ("1992-01-01", 9.33), ("1992-02-11", 9.33)] and saved == [9.33, 9.09], (points, saved))
+        points, _saved = drawn("1992-02-17", spread=spread)
+        check(f"... {what} whose days begin 47 days after the month did: the gap left", points == [("1991-12-01", 9.56), ("1992-01-01", 9.33)], points)
+    # Month-end figures: the level from the month's last day to the next working day.
+    points, _saved = drawn("1992-02-03", spread=False, monthly=months.set_axis(pd.DatetimeIndex(["1991-12-31", "1992-01-31"])))
+    check("... of month-end figures too", points[-1] == ("1992-02-03", 9.33), points)
 
 
 def check_own_revenue_units(check, name: str) -> None:
@@ -1050,6 +1084,9 @@ def main(argv: list[str]) -> int:
         shown = f"  [{detail}]" if not condition and detail != "" else ""
         print(f"{'ok  ' if condition else 'FAIL'} {label}{shown}", flush=True)
 
+    if not args.cases and not args.only_files:
+        print("-- a yield's last month, and its days after it")
+        check_month_held(check)
     for name in cases:
         print(f"-- {name}: {' '.join(CASES[name]) or '(the defaults)'}")
         for key, figure, config in _drawn([PINNED_END, *CASES[name]]):
