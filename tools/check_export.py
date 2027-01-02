@@ -86,7 +86,7 @@ from PIL import ExifTags, Image, ImageFilter  # noqa: E402
 import synthetic_sources  # noqa: E402
 from regress_charts import CASES, PINNED_END, install_disk_cache  # noqa: E402
 
-from ratesplot import baked, cli, export, file_properties, file_reader, http, pdf_files, plotting, saved_files, settings  # noqa: E402
+from ratesplot import baked, cli, endlabels, export, file_properties, file_reader, http, pdf_files, plotting, saved_files, settings  # noqa: E402
 from ratesplot.compare import CHART, CHARTS, build_chart  # noqa: E402
 from ratesplot.config import COMPARE_KEY, COMPARE_TAB_TITLE, DATE_COLUMN, POPULATION_LABEL, PRICE_INDEX_ADJUSTED_LABEL, PRICE_INDEX_BASES, PRICE_INDEX_LABEL, WEB_PAGE_ADDRESS, nation_by_key  # noqa: E402
 from ratesplot.console import this_thread_output_to  # noqa: E402
@@ -517,6 +517,17 @@ def check_month_held(check) -> None:
     # Month-end figures: the level from the month's last day to the next working day.
     points, _saved = drawn("1992-02-03", spread=False, monthly=months.set_axis(pd.DatetimeIndex(["1991-12-31", "1992-01-31"])))
     check("... of month-end figures too", points[-1] == ("1992-02-03", 9.33), points)
+    # A chart that ends on the first of the days: its label is that day's figure, as the data file's last row has it, never the month's (2027-01-02).
+    for nation, end, term, month, day in (("ca", "2001-01-02", "10", 5.35, 5.28), ("gb", "1992-02-11", "20", 9.33, 9.092), ("ro", "2011-01-10", "10", 6.66, 7.205), ("mx", "2003-05-18", "10", 8.49, 8.965), ("de", "1997-08-07", "10", 5.76, 5.95)):
+        line = [f"--na:{nation},us", f"--yields:{term}", "--no-policy", "--no-inflation", "--no-mortgages", f"-s:{pd.Timestamp(end) - pd.DateOffset(months=6):%Y-%m-%d}", f"--e:{end}", f"--com:{term}y"]
+        for key, figure, drawn_as in _drawn(line):
+            if key == "us":
+                continue
+            own = next(each for axes in figure.axes for each in axes.get_lines() if export.series_of(each) is not None and (key != "compare" or not export.series_of(each)[0].startswith("United States")))
+            label = endlabels._curve_end(own)[1]
+            data = export.chart_data(figure, drawn_as, key)
+            saved = next(value for row in reversed(data.values) if (value := row[data.names.index(export.series_of(own)[0])]) is not None)
+            check(f"{nation} to {end}, {'compared' if key == 'compare' else 'its chart'}: labelled by the day's figure, {day}, not the month's {month}", abs(label - day) < 0.001 and abs(saved - day) < 0.001, (label, saved))
 
 
 def check_own_revenue_units(check, name: str) -> None:

@@ -20,7 +20,7 @@ from matplotlib.lines import Line2D
 
 from .axes import NOTHING_LEFT, format_multiple
 from .config import PROJECTION_LABEL_PREFIX, PlotConfig
-from .export import YIELD_AXIS, figures_alone, mark_series, series_of
+from .export import YIELD_AXIS, figures_alone, held_end, mark_series, series_of
 from .hover import remark as remark_reading
 from .hover import rounded
 
@@ -63,6 +63,11 @@ def value_at(lines: list[Line2D] | list[tuple[np.ndarray, np.ndarray, bool]], x:
             values = np.interp(x[inside], xs, ys)  # NaN beside a break, as drawn
         out[inside] = np.where(np.isfinite(values), values, out[inside])
     return out
+
+
+def with_held_end(line: Line2D, y: np.ndarray) -> np.ndarray:
+    """``y``, what ``line``'s heights become, its last level held on to the end where the line's own was (``export.held_end``): no figure of that day's."""
+    return np.concatenate([y[:-1], y[-2:-1]]) if held_end(line) and len(y) > 1 else y
 
 
 def signed_percent(value: float, places: int) -> str:
@@ -309,6 +314,7 @@ def to_ttm_change(lines: list[Line2D], bands: Iterable[Artist], change: Change, 
         then = curve_at(year_ago)
         with np.errstate(invalid="ignore", divide="ignore"):
             y = now - then if change.differs else np.where(then > 0, (now / then - 1.0) * 100.0, np.nan)
+        y = with_held_end(line, y)
         if not np.isfinite(y).any():
             line.remove()  # a piece wholly before Start, or with no year before it
             continue

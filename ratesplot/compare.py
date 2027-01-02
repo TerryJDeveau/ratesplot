@@ -113,7 +113,7 @@ from matplotlib.figure import Figure
 from matplotlib.lines import Line2D
 from matplotlib.ticker import FuncFormatter
 
-from . import companies, http
+from . import companies, http, quote_stretch
 from .commodities import OLDER_PRICES
 from .axes import (
     ExtraAxis,
@@ -152,6 +152,7 @@ from .changes import (
     value_at,
     values_in_window,
     wants_multiples,
+    with_held_end,
 )
 from .console import this_thread_output_to
 from .endlabels import ValueFormatter
@@ -795,6 +796,7 @@ def draw_compare(ax_yield: Axes, config: PlotConfig) -> None:
     for curve in drawn:
         for line in _drawn_lines(curve):
             show_alone(line)
+        quote_stretch.join(_drawn_lines(curve))
     if rebased_on is not None and extra_axis is not None:
         extra_axis = extra_axis._replace(label=f"Consumer price index ({rebased_on} = 100)")
 
@@ -1570,7 +1572,8 @@ def _against_base(ax: Axes, drawn: list[_Drawn], points: bool, amount_format=Non
                 own, at_base = value_at([line], x), base_at(x)
                 with np.errstate(invalid="ignore", divide="ignore"):
                     y = own - at_base if differs else np.where(at_base > 0, (own / at_base - 1.0) * 100.0, np.nan)
-            line.set_data(x, y)
+            line.set_data(x, with_held_end(line, y))
+            quote_stretch.against(line, base_lines)
             remark_reading(line, writer, amount=amount)
             marked = series_of(line)
             if marked is not None:

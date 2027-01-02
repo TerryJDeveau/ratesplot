@@ -110,6 +110,7 @@ _CURRENCY_ATTR = "_ratesplot_amounts_currency"
 _PRICE_BASE_ATTR = "_ratesplot_price_base"
 # On a line whose points are its figures, nothing known between them (a company's market value at each quarter's end, 14.0).
 _FIGURES_ALONE_ATTR = "_ratesplot_figures_alone"
+_HELD_END_ATTR = "_ratesplot_held_end"
 # The comparison chart's (batch 26): a zoom or a pan on it moves the dates alone.
 _DATES_ONLY_ATTR = "_ratesplot_dates_only"
 YIELD_AXIS = "yield"
@@ -152,6 +153,17 @@ def mark_figures_alone(line: Line2D) -> Line2D:
 def figures_alone(line: Line2D) -> bool:
     """Whether ``mark_figures_alone`` marked ``line``."""
     return getattr(line, _FIGURES_ALONE_ATTR, False)
+
+
+def mark_held_end(line: Line2D) -> Line2D:
+    """Record that the last point of ``line``, drawn in steps, is no reading: its last level held on to the day the curve's own days begin (``plotting._held_to_the_days``)."""
+    setattr(line, _HELD_END_ATTR, True)
+    return line
+
+
+def held_end(line: Line2D) -> bool:
+    """Whether ``mark_held_end`` marked ``line``."""
+    return getattr(line, _HELD_END_ATTR, False)
 
 
 def mark_subtitle(figure: Figure, text: Text) -> None:

@@ -228,7 +228,7 @@ title, the dates and the version that wrote them (`--no-ver` leaves the version 
 for each curve as its legend names it, with its unit, and a row
 for each date in the window on which any curve has a point, holding the value each line shows on
 that date (a rate in force, or the straight line between two points, as drawn; blank where the
-chart has no line). The regression segments are fits, not data, and are not written. "XLSX-global"
+chart has no line, and on the days a line crosses from a source more than ten days late to the quote of the moment). The regression segments are fits, not data, and are not written. "XLSX-global"
 is one workbook with a sheet for each chart. `--save:rates.png` writes a file for each chart,
 named with its country's code (`rates_ca.png`, `rates_us.png`), and opens no window;
 `--save:rates.xlsx` writes one workbook, a sheet for each chart.
