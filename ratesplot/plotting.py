@@ -85,7 +85,7 @@ from .cdn_data import (
     fetch_cdn_yields,
 )
 from . import companies, equities, http, private_data
-from .commodities import AECO_FROM, DAILY_FROM, GAS_MONTHS_FROM, HENRY_HUB_FROM, MMBTU_PER_MCF, OLDER_PRICES, OLD_WTI_SERIES, ORE_IRON_PERCENT, ORE_SPOT_FROM, QUOTED_IN, REFERENCE_PRICE_FROM, WTI_SPOT_FROM, by_the_month, grouped, left_out, month_span, older_price_words
+from .commodities import AECO_FROM, AVERAGE_PRICE_FROM, DAILY_FROM, GAS_MONTHS_FROM, HENRY_HUB_FROM, MMBTU_PER_MCF, OLDER_PRICES, OLD_WTI_SERIES, ORE_IRON_PERCENT, ORE_SPOT_FROM, QUOTED_IN, WORKED_OUT_WITHIN, WTI_SPOT_FROM, by_the_month, grouped, left_out, month_span, older_price_words, worked_out_months
 from .config import (
     AU,
     CANADIAN_YIELD_HIST_END,
@@ -2228,9 +2228,13 @@ def note_prices(currencies: Iterable[str], config: PlotConfig) -> None:
         print(f"  Note: {COMMODITY_NAMES['IRO']}'s price is the yearly contract price of Brazilian ore, f.o.b. Brazil, before 2006 (given in U.S. cents per 1 % of iron, here times {ORE_IRON_PERCENT}, "
               "for a tonne of the ore priced next), then the spot price by the month, landed in China.")
     if "AEC" in currencies and config.start < AECO_FROM:
-        before = "the average market price of Alberta's gas to 1993-12, " if config.start < REFERENCE_PRICE_FROM else ""
-        print(f"  Note: {COMMODITY_NAMES['AEC']}'s price is {before}Alberta's Natural Gas Reference Price before 2011 (at the plant gate, its transport taken off), then AECO's own (AB-NIT), "
+        before = "the average market price of Alberta's gas to 1993-12, " if config.start < AVERAGE_PRICE_FROM else ""
+        print(f"  Note: {COMMODITY_NAMES['AEC']}'s price is {before}the average price of all Alberta's gas, by volume, before 2011, then AECO's own (AB-NIT), "
               "each the month's average, from the Government of Alberta.")
+        if months := worked_out_months(config.start, config.end):
+            rms, worst = WORKED_OUT_WITHIN
+            print(f"  Note: {COMMODITY_NAMES['AEC']}'s price of {months} is worked out, no figure of theirs being published: the month's reference price with the transport, marketing and fuel "
+                  f"taken off it put back as in the months on either side; in trials within C${rms:.2f} a gigajoule (RMS), C${worst:.2f} at worst.")
 
 
 def note_left_out(currencies: Iterable[str], config: PlotConfig) -> None:

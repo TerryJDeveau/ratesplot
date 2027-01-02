@@ -18,10 +18,16 @@ What is read, each under the name of its baked file (``ratesplot/data/alberta/``
   agreed the month before: ICE NGX averages every sale of gas delivered there in the month, whether struck by
   the day or for the month, each counted by its volume (its "Business Rules for Calculating the Alberta
   Market Price", 2018-02-23).
-* ``ARP``: the Alberta Natural Gas Reference Price, 1994-01 to 2010-12, and the average market price before it,
-  from 1988-01, Canadian dollars a gigajoule to the cent, from the dashboard: history, asked for once. Until
-  2010 it was the average of what all Alberta's gas sold for less its transport; since 2011 it is the price above
-  less transport and the pipeline's fuel; the calculations of 2010 and before hold no AB-NIT price.
+* ``AVG``: the same calculations of 1994-01 to 2010-12 hold no AB-NIT price, but the "Weighted Average Price of Alberta
+  Gas" (``parse_older_calculation``): what all of Alberta's gas sold for, by volume, to three decimals, before its
+  transport, a marketing allowance and the pipeline's fuel are taken off to make the reference price. By the year
+  it is the Alberta Energy Regulator's own AECO-C (ST98, the nine years 2002 to 2010) to C$0.048 RMS and 0.017 on average, 0.114 at
+  worst (2006), where the reference price is 0.321 off and 0.318 under; against the producers' association's AECO-C of 1994 to 2001, 0.34
+  RMS, the reference price's 0.41. In 2010-12 it was 3.751, AECO in 2011-01 3.685, the reference price 3.34.
+* ``AVGW``: that price in the 23 months without a calculation (``NO_CALCULATION``), worked out from the month's published
+  reference price (``worked_out``), in a file of its own, never among the published ones.
+* ``MKT``: the average market price of Alberta's gas, 1988-01 to 1993-12, Canadian dollars a gigajoule to the cent, from the
+  dashboard, whose table goes on with the reference price: history, asked for once, as the two above.
 
 How it is asked (``bake_asker.Asker``): python-requests' own headers, one request at a time, 11 seconds between two,
 since open.alberta.ca's robots.txt asks for 10 (read 2027-01-02; it keeps programs off ``/api/``, so a file is
@@ -40,7 +46,7 @@ import html
 import io
 import json
 import re
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import NamedTuple
 
@@ -48,18 +54,22 @@ import pandas as pd
 
 from . import bake_asker
 from .bake_asker import NotYet
-from .commodities import ALBERTA_OUT, ALBERTA_REFERENCE_SERIES, WCS_SERIES
+from .commodities import ALBERTA_MARKET_SERIES, ALBERTA_MISPRINTS, ALBERTA_OUT, WCS_SERIES
 from .config import ALBERTA_DASHBOARD_URL, ALBERTA_PUBLICATIONS_URL
 from .http import alberta_get
 
 # The dashboard's tables, and what each calls the series read.
-DASHBOARD_TABLES = {WCS_SERIES: ("OilPrices", "WCS", "$US/bbl"), ALBERTA_REFERENCE_SERIES: ("NaturalGasPrices", "NatGas", "$CDN/GJ")}
+DASHBOARD_TABLES = {WCS_SERIES: ("OilPrices", "WCS", "$US/bbl"), ALBERTA_MARKET_SERIES: ("NaturalGasPrices", "NatGas", "$CDN/GJ")}
 # The first month of the yearly files, before which the dashboard's are read, and the first and the last of what is kept of each.
 COMPONENTS_FROM = pd.Timestamp("2009-01-01")
 DASHBOARD_KEPT = {
     WCS_SERIES: (pd.Timestamp("2005-01-01"), pd.Timestamp("2008-12-01")),
-    ALBERTA_REFERENCE_SERIES: (pd.Timestamp("1988-01-01"), pd.Timestamp("2010-12-01")),
+    ALBERTA_MARKET_SERIES: (pd.Timestamp("1988-01-01"), pd.Timestamp("1993-12-01")),
 }
+# The calculations before those with an AB-NIT price: the first month and the last, and the months among them that the province's site has none of
+# (read 2027-01-02): no page of 1995, a page of 2002 from its October on, none of 2010-09, and 1996-11's link opens 1997-11's file.
+OLDER_FROM, OLDER_TO = pd.Timestamp("1994-01-01"), pd.Timestamp("2010-12-01")
+NO_CALCULATION = (*pd.date_range("1995-01-01", "1995-12-01", freq="MS"), pd.Timestamp("1996-11-01"), *pd.date_range("2002-01-01", "2002-09-01", freq="MS"), pd.Timestamp("2010-09-01"))
 # The page that lists the yearly files of oil prices, and a year's page of the months' calculations of the gas price.
 COMPONENTS_PAGE = ALBERTA_PUBLICATIONS_URL + "bvm-components"
 CALCULATIONS_PAGE = ALBERTA_PUBLICATIONS_URL + "monthly-reference-price-calculations-{year}"
@@ -67,12 +77,12 @@ CALCULATIONS_PAGE = ALBERTA_PUBLICATIONS_URL + "monthly-reference-price-calculat
 LATE = pd.Timedelta(days=21)
 SPACING_SECONDS = 11
 REQUESTS_A_RUN = 6
-# The whole history at once, where a file is missing: by hand alone, 40 minutes of it on 2027-01-02.
-HISTORY_REQUESTS = 400
+# The whole history at once, where a file is missing: by hand alone, 80 minutes of it on 2027-01-02.
+HISTORY_REQUESTS = 600
 
 _MONTHS = ("January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December")
 # An amount as the calculations write one, below zero too: "$3.685", "-$0.002", "$-0.002", "($0.002)".
-_AMOUNT = r"(\(?-?\$?-?\d[\d,]*\.\d+\)?)"
+_AMOUNT = r"(\(?-?\$?-?\d[\d,]*\.\d+\)?|-?\$?-?\.\d+)"
 # What is read of a calculation, from its text without blanks: the gas price's part is its first.
 _CALCULATION_LINES = {
     "market price": rf"AlbertaMarketPrice(?:\(AMP\))?fromNGX{_AMOUNT}",
@@ -80,6 +90,14 @@ _CALCULATION_LINES = {
     "fuel factor": r"PipelineFuel/LossFactor(\d\.\d+)",
     "price before amendments": rf"PriceBefore(?:SpecialAdjustment|Amendments){_AMOUNT}",
     "reference price": rf"(?m)^ReferencePrice{_AMOUNT}",
+}
+# The same of a calculation of 1994 to 2010, each label with or without a colon.
+_OLDER_LINES = {
+    "average price": rf"WeightedAveragePriceofAlbertaGas:?{_AMOUNT}",
+    "transport": rf"Intra-AlbertaTransportation:?{_AMOUNT}",
+    "marketing allowance": rf"MarketingAllowance:?{_AMOUNT}",
+    "price before the fuel factor": rf"(?i:PriceBeforePipelineFactor):?{_AMOUNT}",
+    "fuel factor": r"PipelineFuel/LossFactor:?(\d?\.\d+)",
 }
 # The months whose file draws its words as shapes, with no text in it but its title: their figures read by eye from the page, 2027-01-02, and held to
 # the same sum. Another such month stops the bake, and its line is added here.
@@ -104,6 +122,14 @@ class Calculation(NamedTuple):
 
     market: float
     reference: float
+
+
+class OlderCalculation(NamedTuple):
+    """A month's gas prices of 1994 to 2010, Canadian dollars a gigajoule: the average of all Alberta's gas by volume, what is taken off it for transport and marketing, and the pipeline's fuel factor the rest is multiplied by to be the reference price."""
+
+    average: float
+    taken_off: float
+    factor: float
 
 
 # ---------------------------------------------------------------------------
@@ -206,19 +232,13 @@ def _amount(text: str) -> float:
     return -figure if "-" in text or "(" in text else figure
 
 
-def parse_calculation(lines: Sequence[str], month: pd.Timestamp) -> Calculation:
-    """``month``'s gas prices from its calculation; raises where it is another month's, lacks a figure, or its own sum doesn't hold.
-
-    The sum, from 2011-01 on: the market price less the deduction for transport, times the pipeline's fuel factor. It is
-    worked out again to within the rounding of its figures, so that a misprint of any of them stops the bake (the province's two
-    copies of the reference price hold six, ``commodities.ALBERTA_MISPRINTS``). Four months' figures, whose files hold no text,
-    were read by eye (``READ_BY_EYE``).
-    """
-    text = "\n".join(re.sub(r"\s", "", line) for line in lines)  # without blanks: the files' spacing splits words, "Mo nthly", "a nd"
+def _figures(lines: Sequence[str], month: pd.Timestamp, wanted: Mapping[str, str]) -> dict[str, float]:
+    """The figures ``wanted`` (each a name and where it stands) of ``month``'s calculation; raises where the file is another month's or lacks one."""
+    text = "\n".join(re.sub(r"\s", "", line) for line in lines).replace("\u2010", "-")  # without blanks: the files' spacing splits words, "Mo nthly", "a nd"
     if re.sub(r"\s", "", month_title(month)) not in "".join(text.splitlines()[:3]):
         raise ValueError(f"Alberta's calculation is not {month_title(month)}'s: {' '.join(lines[:3])[:90]!r}")
     found = dict(READ_BY_EYE.get(month, {}))
-    for name, words in _CALCULATION_LINES.items():
+    for name, words in wanted.items():
         if name in found:
             continue
         figure = re.search(words, text)
@@ -226,6 +246,45 @@ def parse_calculation(lines: Sequence[str], month: pd.Timestamp) -> Calculation:
             drawn = "; it has no text but its title, so its figures are to be read by eye (alberta_data.READ_BY_EYE)" if len(lines) < 6 else ""
             raise ValueError(f"Alberta's calculation of {month:%Y-%m} has no {name} as the program knows it{drawn}")
         found[name] = _amount(figure.group(1))
+    return found
+
+
+def parse_older_calculation(lines: Sequence[str], month: pd.Timestamp) -> OlderCalculation:
+    """``month``'s prices of 1994 to 2010 from its calculation, the average as published; raises as ``parse_calculation`` does, its sum the average less transport and marketing, held with a misprint known (``commodities.ALBERTA_MISPRINTS``) put right."""
+    found = _figures(lines, month, _OLDER_LINES)
+    taken_off = found["transport"] + found["marketing allowance"]
+    given, right = ALBERTA_MISPRINTS.get(month, (None, None))
+    average = right if found["average price"] == given else found["average price"]
+    if abs(average - taken_off - found["price before the fuel factor"]) > 0.0021:
+        raise ValueError(f"Alberta's calculation of {month:%Y-%m} doesn't add up: {average} less {taken_off:.3f} is {average - taken_off:.3f}, not {found['price before the fuel factor']}")
+    return OlderCalculation(found["average price"], taken_off, found["fuel factor"])
+
+
+def worked_out(calculations: Mapping[pd.Timestamp, OlderCalculation], reference: pd.Series) -> pd.Series:
+    """The average price of Alberta's gas in the months between ``calculations`` that have none, Canadian dollars a gigajoule to three decimals, from the month's published reference price (``reference``).
+
+    The reference price is the average less transport and marketing, times the pipeline's fuel factor. So it is put back: over
+    the factor, plus what was taken off, both drawn straight between the published months on either side; the small
+    amendments of a month, unknown, are left out. Tried on the known
+    months, each stretch taken out as the real ones are missing (2027-01-02): for 12 months at once, as 1995 is, RMS C$0.057, 0.204 at
+    worst (130 stretches); for 9, 0.056 and 0.190 (138); for one, 0.053 and 0.161 (171); no lean, 0.004 at most.
+    """
+    months = pd.date_range(min(calculations), max(calculations), freq="MS")
+    known = pd.DataFrame({month: (each.taken_off, each.factor) for month, each in calculations.items()}, index=["taken_off", "factor"]).T.reindex(months)
+    between = known.interpolate()  # from the published months alone, one on either side of every gap: the first and the last month have a calculation
+    lacking_one = months.difference(pd.DatetimeIndex(list(calculations)))
+    return (reference[lacking_one] / between["factor"][lacking_one] + between["taken_off"][lacking_one]).round(3)
+
+
+def parse_calculation(lines: Sequence[str], month: pd.Timestamp) -> Calculation:
+    """``month``'s gas prices from its calculation; raises where it is another month's, lacks a figure, or its own sum doesn't hold.
+
+    The sum, from 2011-01 on: the market price less the deduction for transport, times the pipeline's fuel factor. It is
+    worked out again to within the rounding of its figures, so that a misprint of any of them stops the bake (the older
+    calculations hold some, ``commodities.ALBERTA_MISPRINTS``). Four months' figures, whose files hold no text,
+    were read by eye (``READ_BY_EYE``).
+    """
+    found = _figures(lines, month, _CALCULATION_LINES)
     worked = (found["market price"] - abs(found["deduction"])) * found["fuel factor"]  # written below zero to 2011-05
     if abs(worked - found["price before amendments"]) > 0.002 + 0.0005 * abs(found["market price"]):
         raise ValueError(f"Alberta's calculation of {month:%Y-%m} doesn't add up: ({found['market price']} - {found['deduction']}) x {found['fuel factor']} is {worked:.3f}, not {found['price before amendments']}")

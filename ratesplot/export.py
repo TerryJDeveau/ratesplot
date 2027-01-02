@@ -63,7 +63,7 @@ from matplotlib.text import Text
 from .axes import MULTIPLE_SCALE, NOTHING_LEFT, as_plain
 from .br_data import BANKS_GDP_TO
 from .ce_data import AKK_FROM, BNR_YIELDS_FROM, OVERNIGHT_FROM, polonia_named
-from .commodities import ALBERTA_CODES, MONTHLY_CODES, OLDER_PRICES, ORE_IRON_PERCENT, ORE_SPOT_FROM, months_drawn
+from .commodities import ALBERTA_CODES, MONTHLY_CODES, OLDER_PRICES, ORE_IRON_PERCENT, ORE_SPOT_FROM, WORKED_OUT_WITHIN, months_drawn, worked_out_months
 from .companies import FUND_PRICED, holders_named
 from .config import AKK_NAMED, ASSET_CODES, COMPANY_NAMES, COMPANY_SHARE_CURVES, BANXICO_NAMED, BNR_NAMED, BNR_YIELDS_NAMED, BR, BR_BANK_NAMED, BR_BANK_NAMED_ALONE, BR_TREASURY_NAMED, CH, CN, CNB_NAMED, CN_LENDING_RATES, COMPARE_KEY, CZ, HU, IN, IS, LISTED_BY_LISTING, LISTED_LABEL, MASTER_SYMBOLS, METAL_CODES, MNB_NAMED, MX, NBP_NAMED, OWN_PRICES_SUFFIX, PAYMENTS_BALANCE_LABELS, PAYMENTS_LABELS, PESO_RATE_ON_FRED_FROM, PL, RIKSBANK_NAMED, RO, SE, SNB_NAMED, STATICE_NAMED, MADE_UP_NOMINAL, TRUE_NATIONS, UK_SWAPS_FROM, US, YIELD_TERMS, ZA, ZA_TREASURY_NAMED, PlotConfig, compare_kind, compare_spread, nation_by_key, unit_words, with_compared_units
 from . import private_data
@@ -666,6 +666,13 @@ def _said_worked_out(curves: Iterable[tuple[str, str]], config: PlotConfig, nati
                     else "the exchange rates adjusted for inflation worked out from the rates quoted and each currency's consumer prices")
     if any(OLDER_PRICES["IRO"][0] in said_there for said_there in (title, *(name for name, _axis in curves))):  # as the chart's own words say it
         said.append(f"iron ore's price before {ORE_SPOT_FROM:%Y} worked out for a tonne of ore {ORE_IRON_PERCENT} % iron, from Brazil's contract price per 1 % of iron")
+    drawn_in_gas = any(_BY_THE_MONTH["AEC"].search(name) for name, _axis in curves)
+    if drawn_in_gas or amounts_in == "AEC" and any(axis == MACRO_AXIS for _name, axis in curves):
+        begins = (config.start if drawn_in_gas or not config.end_rates else config.end) - pd.DateOffset(years=int(config.ttm))
+        if months := worked_out_months(begins, config.end):
+            rms, worst = WORKED_OUT_WITHIN
+            said.append(f"AECO NG's price of {months} worked out from Alberta's reference price, the transport, marketing and fuel taken off it put back as in the months on either side: "
+                        f"in trials within C${rms:.2f} a gigajoule (RMS), C${worst:.2f} at worst")
     if any(name.startswith(LISTED_LABEL) for name, _axis in curves) or (nation_key == COMPARE_KEY and config.compare_measure == "listed"):
         if config.projections and config.quotes_can_reach:
             said.append("the listed companies' value after its last figure worked out from each nation's share prices, the OECD's")

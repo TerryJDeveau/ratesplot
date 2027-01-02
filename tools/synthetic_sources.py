@@ -2184,7 +2184,8 @@ _MONTHLY_ENDS = {"CPR": (700.0, 13000.0), "WHT": (60.0, 280.0), "RIC": (105.0, 5
                  "ALU": (520.0, 3000.0), "NKL": (1600.0, 15500.0), "ZNC": (250.0, 2900.0), "LED": (200.0, 2000.0), "TIN": (2200.0, 35000.0), "IRO": (11.0, 95.0), "COA": (8.0, 140.0),
                  "COF": (0.95, 8.0), "COC": (0.6, 6.0), "SUG": (0.07, 0.35), "CTN": (0.65, 1.7), "BEE": (0.7, 7.0)}
 # Alberta's two (56.10), read from its files alone: U.S. dollars a barrel, Canadian dollars a gigajoule, each file's first month and last.
-_ALBERTA_ENDS = {"WCS": (33.0, 62.0, "2005-01-01", "2026-09-01"), "AECO": (3.7, 1.7, "2011-01-01", "2026-08-01"), "ARP": (1.56, 3.34, "1988-01-01", "2010-12-01")}
+_ALBERTA_ENDS = {"WCS": (33.0, 62.0, "2005-01-01", "2026-09-01"), "AECO": (3.7, 1.7, "2011-01-01", "2026-08-01"), "MKT": (1.56, 1.9, "1988-01-01", "1993-12-01"),
+                 "AVG": (1.9, 3.75, "1994-01-01", "2010-12-01"), "AVGW": (1.8, 3.7, "1994-01-01", "2010-12-01")}
 # A month of AECO's at less than zero, which no real one has been, so that the made-up charts draw its group at its average (``level_groups``).
 _ALBERTA_BELOW_ZERO = {pd.Timestamp("2024-09-01"): -0.35}
 # Governments' revenue over twelve months (batch 58.1), read from its files alone: each nation's general government's first figure
@@ -2216,6 +2217,9 @@ def alberta_prices(code: str) -> pd.Series:
     values = pd.Series(np.round(_growth(months, first, last, "alberta" + code), 2), index=months)
     if code == "AECO":
         values.update(pd.Series(_ALBERTA_BELOW_ZERO))
+    if code in ("AVG", "AVGW"):  # the months without a figure, worked out, in the one file, and the others in the other
+        without = values.index.isin(pd.DatetimeIndex(importlib.import_module("ratesplot.alberta_data").NO_CALCULATION))
+        values = values.loc[without if code == "AVGW" else ~without]
     return values
 
 
@@ -3352,8 +3356,9 @@ def install_synthetic_bake(folder: Path) -> bool:
             bake(metals.WORLD_BANK_BAKED_SOURCE, metal, metal_prices(metal, pd.date_range("1960-01-01", "2026-09-01", freq="MS")))
         for code in _MONTHLY_ENDS:
             bake(metals.WORLD_BANK_BAKED_SOURCE, code, metal_prices(code, pd.date_range({"LNG": "1977-01-01", "COA": "1970-01-01"}.get(code, "1960-01-01"), "2026-09-01", freq="MS")))
-        for code in _ALBERTA_ENDS:  # a tree before 56.10 reads none of them
-            bake("alberta", code, alberta_prices(code))
+        with contextlib.suppress(ModuleNotFoundError):  # a tree before 56.10 reads none of them
+            for code in _ALBERTA_ENDS:
+                bake("alberta", code, alberta_prices(code))
         # WTI's before its daily spot price (56.5; a tree before it reads neither).
         months, days = pd.date_range("1946-01-01", "1983-03-01", freq="MS"), pd.bdate_range("1983-04-04", "1985-12-31")
         bake("oil", "WTISPLC", pd.Series(np.round(np.linspace(1.2, 29.0, len(months)), 2), index=months))

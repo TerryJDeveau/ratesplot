@@ -385,16 +385,34 @@ def check_alberta() -> None:
         canadian, american, oil_in_canada = (silently(lambda pair=pair: fx.units_per_unit(*pair, until))[0] for pair in (("CAD", "AEC"), ("USD", "AEC"), ("CAD", "WCS")))
         in_the_month, _said = silently(lambda: fx.rate("AEC", "CAD", DAY("2024-09-20")))
         cut, _said = silently(lambda: fx.units_per_unit("USD", "AEC", DAY("2024-09-10")))
-    quoted = pd.concat([given["ARP"].loc[:"2010"], given["AECO"]])
+    quoted = pd.concat([given["MKT"], given["AVG"], given["AVGW"], given["AECO"]]).sort_index()
     check("each from its first month, one a month, none missing", all(values.index.equals(pd.date_range(first, values.index[-1], freq="MS")) for values, first in ((oil, "2005-01-01"), (gas, "1988-01-01"), (given["AECO"], "2011-01-01")))
           and oil.index[-1] >= DAY("2026-11-01") and gas.index[-1] >= DAY("2026-10-01"), {"WCS": str(oil.index[-1]), "AEC": str(gas.index[-1])})
     known = {"2005-01": 29.42, "2008-07": 114.95, "2008-12": 23.18, "2009-01": 29.97, "2018-12": 5.97, "2020-04": 3.5, "2026-11": 61.62}
     check("the barrel's known prices, over the join of 2009", {month: float(oil.loc[f"{month}-01"]) for month in known} == known, {month: float(oil.loc[f"{month}-01"]) for month in known})
-    mended = {DAY("2007-10-01"): 4.96, DAY("2008-06-01"): 9.81}
-    check("the gas as published, but the two misprints, by the month's own calculation", (given["ARP"]["2007-10-01"], given["ARP"]["2008-06-01"]) == (6.96, 9.87)
-          and bool(np.allclose(gas / 1.055056, quoted.mask(quoted.index == DAY("2007-10-01"), 4.96).mask(quoted.index == DAY("2008-06-01"), 9.81), rtol=1e-12, atol=0)), {f"{month:%Y-%m}": float(gas[month]) / 1.055056 for month in mended})
-    with mock.patch.object(commodities, "read_series", side_effect=lambda source, code: baked_series(source, code).where(lambda values: values != 6.96, 4.97)), as_baked:
-        check("... while the source gives them: a figure it puts right stays as it gives it", abs(float(commodities.prices("AEC")["2007-10-01"]) / 1.055056 - 4.97) < 1e-12)
+    mended = {DAY("1999-11-01"): 3.371}
+    wrong = {month: float(given["AVG"][month]) for month in mended}
+    check("the gas as published or worked out, but the misprints, each by the month's own sum", all(right != wrong[month] for month, right in mended.items())
+          and bool(np.allclose(gas / 1.055056, quoted.where(~quoted.index.isin(list(mended)), quoted.index.map(mended)), rtol=1e-12, atol=0)), {f"{month:%Y-%m}": float(gas[month]) / 1.055056 for month in mended})
+    first = next(iter(mended))
+    with mock.patch.object(commodities, "read_series", side_effect=lambda source, code: baked_series(source, code).where(lambda values: values != wrong[first], 3.372)), as_baked:
+        check("... while the source gives them: a figure it puts right stays as it gives it", abs(float(commodities.prices("AEC")[first]) / 1.055056 - 3.372) < 1e-12)
+    check("23 months worked out, in a file of their own, none among the published ones, and named in runs", len(given["AVGW"]) == 23 and not set(given["AVGW"].index) & set(given["AVG"].index)
+          and commodities.worked_out_months(DAY("1988-01-01"), until) == "1995-01 to 1995-12, 1996-11, 2002-01 to 2002-09, 2010-09" and commodities.worked_out_months(DAY("1996-01-01"), DAY("2002-03-31")) == "1996-11, 2002-01 to 2002-03"
+          and commodities.worked_out_months(DAY("2003-01-01"), DAY("2009-12-31")) == "", commodities.worked_out_months(DAY("1988-01-01"), until))
+
+    def published_since(source: str, code: str) -> pd.Series:
+        """As baked, with a figure published for 1995-03 after all."""
+        values = baked_series(source, code)
+        return pd.concat([values, pd.Series([1.111], index=[DAY("1995-03-01")])]).sort_index() if code == "AVG" else values
+
+    with mock.patch.object(commodities, "read_series", side_effect=published_since), as_baked:
+        check("... a figure published for one of them takes its place by itself", abs(float(commodities.prices("AEC")["1995-03-01"]) / 1.055056 - 1.111) < 1e-12 and len(commodities.prices("AEC")) == len(gas)
+              and commodities.worked_out_months(DAY("1995-01-01"), DAY("1995-12-31")) == "1995-01 to 1995-02, 1995-04 to 1995-12")
+    earlier = {2002: 3.95, 2003: 6.16, 2004: 6.31, 2005: 8.23, 2006: 6.43, 2007: 6.19, 2008: 7.80, 2009: 4.01, 2010: 3.90}
+    yearly = (gas / 1.055056).groupby(gas.index.year).mean()
+    apart = pd.Series({year: float(yearly[year]) - price for year, price in earlier.items()})
+    check("the average price by the year the Regulator's AECO-C of 2002 to 2010, nine years: within 0.05 Canadian dollars RMS, 0.12 at worst", float((apart ** 2).mean()) ** 0.5 < 0.05 and float(apart.abs().max()) < 0.12, apart.round(3).to_dict())
     check("in Canadian dollars the published price again, a million Btu being 1.055056 GJ", canadian.index.equals(gas.index) and bool(np.allclose(canadian, gas, rtol=1e-12, atol=0)), float((canadian / gas - 1).abs().max()))
     september = float(dollar.loc["2024-09"].mean())
     check("in U.S. dollars at the month's average rate, the whole month's where the End falls within it; a limit's rate the one drawn",
@@ -405,19 +423,25 @@ def check_alberta() -> None:
     years = given["AECO"].groupby(given["AECO"].index.year).mean()
     check("AECO's yearly means the Alberta Energy Regulator's own (ST98's AECO-C, read 2027-01-02), to 0.015 Canadian dollars", all(abs(years[year] - price) < 0.015 for year, price in regulator.items()), {year: round(years[year] - price, 3) for year, price in regulator.items()})
     check("each in its unit", (rate_label("CAD", "WCS"), rate_label("USD", "AEC")) == ("CAD per bbl WCS", "USD per MMBtu AECO NG"))
-    check("whose price it is, for the log", [commodities.price_source(code, DAY(day)) for code, day in (("WCS", "2020-04-01"), ("AEC", "1990-01-01"), ("AEC", "2010-12-01"), ("AEC", "2011-01-01"))] == [
+    check("whose price it is, for the log", [commodities.price_source(code, DAY(day)) for code, day in (("WCS", "2020-04-01"), ("AEC", "1990-01-01"), ("AEC", "2010-12-01"), ("AEC", "1995-06-01"), ("AEC", "2011-01-01"))] == [
         "Government of Alberta, the month's settlement price", "Government of Alberta, average market price of gas, the month's average",
-        "Government of Alberta, Natural Gas Reference Price, the month's average", "Government of Alberta, AECO (AB-NIT), the month's average"])
+        "Government of Alberta, average price of all Alberta's gas, the month's average", "the month's average price of Alberta's gas, worked out from the Government of Alberta's reference price",
+        "Government of Alberta, AECO (AB-NIT), the month's average"])
     chart, beside = (plotting.resolve_start(config(line)) for line in ("--na:ca --comm:aeco -s:1990 --e:2026-09-30", "--na:ca --comm:henryhub,aeco --com:commodities -s:2000 --e:2026-09-30"))
     with as_baked, mock.patch.object(us_data, "fetch_fred_csv", side_effect=ConnectionError("down")):
         drawn, said = silently(lambda: plotting.build_figure(next(each for each in compare.CHARTS if each.key == "aec"), chart))
         compared, _said = silently(lambda: compare.build_figure(beside))
         _none, later = silently(lambda: plotting.note_prices(("AEC",), replace(chart, start=DAY("2011-01-01"))))
-    check("its older price said in its title, in its line's name beside the Henry Hub's, and in the log, and not from 2011 on", export.title_of(drawn) == "AECO Natural Gas Price per MMBtu in CAD (Alberta Reference Price before 2011)"
-          and "AECO NG (Alberta Reference Price before 2011)" in [axes.as_plain(text.get_text()) for legend in (*compared.legends, *(ax.get_legend() for ax in compared.axes)) if legend for text in legend.get_texts()]
-          and "Note: AECO NG's price is the average market price of Alberta's gas to 1993-12, Alberta's Natural Gas Reference Price before 2011" in said and later == "", (export.title_of(drawn), said[-500:], later))
+    check("its older price said in its title, in its line's name beside the Henry Hub's, and in the log, and not from 2011 on", export.title_of(drawn) == "AECO Natural Gas Price per MMBtu in CAD (Alberta Average Price before 2011)"
+          and "AECO NG (Alberta Average Price before 2011)" in [axes.as_plain(text.get_text()) for legend in (*compared.legends, *(ax.get_legend() for ax in compared.axes)) if legend for text in legend.get_texts()]
+          and "Note: AECO NG's price is the average market price of Alberta's gas to 1993-12, the average price of all Alberta's gas, by volume, before 2011" in said
+          and "AECO NG's price of 1995-01 to 1995-12, 1996-11, 2002-01 to 2002-09, 2010-09 is worked out" in said and later == "", (export.title_of(drawn), said[-500:], later))
     check("the province and its licence named in a saved file", "with figures of the Government of Alberta (Open Government Licence - Alberta)" in export.chart_data(drawn, chart, "aec").subtitle
           and "the Government of Alberta (Open Government Licence - Alberta)" in export.chart_data(compared, beside, "compare").subtitle, export.chart_data(drawn, chart, "aec").subtitle)
+
+    saved = [export.chart_data(drawn, chart, "aec").subtitle, export.chart_data(compared, beside, "compare").subtitle]
+    check("... and the months worked out, how, and within what, those of the window alone", "AECO NG's price of 1995-01 to 1995-12, 1996-11, 2002-01 to 2002-09, 2010-09 worked out from Alberta's reference price" in saved[0] and "AECO NG's price of 2002-01 to 2002-09, 2010-09 worked out" in saved[1]
+          and f"within C${commodities.WORKED_OUT_WITHIN[0]:.2f} a gigajoule (RMS), C${commodities.WORKED_OUT_WITHIN[1]:.2f} at worst" in saved[0], saved)
 
     def below_zero(source: str, code: str, *_said: object, **_when: object) -> pd.Series:
         values = baked_series(source, code)

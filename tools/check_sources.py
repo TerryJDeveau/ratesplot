@@ -1130,17 +1130,17 @@ def _alberta_oil(_config: PlotConfig) -> tuple[pd.Timestamp | None, str]:
 
 
 def _alberta_gas(_config: PlotConfig) -> tuple[pd.Timestamp | None, str]:
-    """Alberta's newest calculation of its gas price as the daily job reads it, beside what is baked and the dashboard's reference price of the month; and the reference price baked, against the dashboard's."""
+    """Alberta's newest calculation of its gas price as the daily job reads it, beside what is baked and the dashboard's reference price of the month; and the market price baked, to 1993, against the dashboard's."""
     ask, held = alberta_data.Asker(), baked.read_series(commodities.ALBERTA_BAKED_SOURCE, commodities.AECO_SERIES)
     month = held.index[-1]
     address = alberta_data.files_listed(ask(alberta_data.CALCULATIONS_PAGE.format(year=month.year)))[alberta_data.month_title(month)]
     found = alberta_data.parse_calculation(alberta_data.pdf_lines(ask(address)), month)
-    there = alberta_data.parse_table(ask(alberta_data.dashboard_address(commodities.ALBERTA_REFERENCE_SERIES)), commodities.ALBERTA_REFERENCE_SERIES)
-    older = baked.read_series(commodities.ALBERTA_BAKED_SOURCE, commodities.ALBERTA_REFERENCE_SERIES)
+    there = alberta_data.parse_table(ask(alberta_data.dashboard_address(commodities.ALBERTA_MARKET_SERIES)), commodities.ALBERTA_MARKET_SERIES)  # its reference price from 1994 on
+    older = baked.read_series(commodities.ALBERTA_BAKED_SOURCE, commodities.ALBERTA_MARKET_SERIES)
     changed = int((older != there.reindex(older.index)).sum())
     if found.market != held.iloc[-1] or changed:
-        raise ValueError(f"{month:%Y-%m} is {found.market}, baked {held.iloc[-1]}; {changed} months of the reference price not as baked")
-    return month, f"{found.market:.3f}, as baked; the reference price {found.reference:.2f}, the dashboard's {there.get(month, float('nan')):.2f}; its months to 2010 as baked"
+        raise ValueError(f"{month:%Y-%m} is {found.market}, baked {held.iloc[-1]}; {changed} months of the market price not as baked")
+    return month, f"{found.market:.3f}, as baked; the reference price {found.reference:.2f}, the dashboard's {there.get(month, float('nan')):.2f}; its market price to 1993 as baked"
 
 
 def _metal_quotes(_config: PlotConfig) -> tuple[pd.Timestamp | None, str]:

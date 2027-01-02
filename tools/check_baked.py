@@ -1153,6 +1153,12 @@ class _Alberta:
                           f"Nova Inventory Transfer Purchase Price-Alberta Market Price from NGX ${self.gas(month):.3f} /GJ", "Intra-Alberta Transportation Deduction (IATD) $0.275 /GJ",
                           f"Price Before Pipeline Factor ${self.gas(month) - 0.275:.3f} /GJ", "Pipeline Fuel/Loss Factor 0.981", f"Price Before Amendments ${before:.3f} /GJ", f"Reference Price ${before:.2f} /GJ"]).encode()
 
+    def older(self, month: pd.Timestamp) -> bytes:
+        """A calculation of 1994 to 2010: the average price, what is taken off it and the fuel factor; the site's own form of the year, 0.300 taken off in all and a factor of 0.985."""
+        average = self.gas(month)
+        return "\n".join(["Monthly Reference Price Calculations", f"{month:%B %Y}", f"Natural Gas Reference Price: {month:%B %Y}", f"Weighted Average Price of Alberta Gas: {average:.3f} $/GJ", "Deductions:",
+                          "Intra\u2010Alberta Transportation: 0.285 $/GJ", "Marketing Allowance: 0.015 $/GJ", f"Price before Pipeline Factor: {average - 0.3:.3f} $/GJ", "Pipeline Fuel/Loss Factor: .985"]).encode()
+
     def components(self, year: int) -> bytes:
         months = pd.date_range(f"{year}-01-01", min(pd.Timestamp(f"{year}-12-01"), self.oil_to), freq="MS")
         return "\n".join(["Bitumen Valuation Methodology (BVM) Components", "WCS WCS Dilbit WCS Bitumen Condensate", "Production Settlement Volume Synbit WCS Blend", f"{year} ($CDN/$US) ($US/bbl) ($US/bbl) (Kg/m3@15oC)",
@@ -1169,14 +1175,16 @@ class _Alberta:
             months = pd.date_range("1986-01-01", "2026-10-01", freq="MS")
             return json.dumps([{"Date": f"{month:%Y-%m-%d}T00:00:00", "Type ": kind, "Unit": "$US/bbl", "Value": None if kind == "WCS" and month.year < 2005 else self.oil(month)} for month in months for kind in ("WCS", "WTI")]).encode()
         if url.endswith("table=NaturalGasPrices"):
-            return json.dumps([{"Date": f"{month:%Y-%m-%d}T00:00:00", "Type ": "NatGas", "Unit": "$CDN/GJ", "Value": 1.5} for month in pd.date_range("1988-01-01", "2026-10-01", freq="MS")]).encode()
+            return json.dumps([{"Date": f"{month:%Y-%m-%d}T00:00:00", "Type ": "NatGas", "Unit": "$CDN/GJ", "Value": 1.5 if month.year < 1994 else round((self.gas(month) - 0.3) * 0.985, 2)}
+                               for month in pd.date_range("1988-01-01", "2026-10-01", freq="MS")]).encode()
         if url.endswith("/bvm-components"):
             return self.page({f"BVM components : {year}": f"bvm-{year}" for year in range(2026, 2008, -1)})
         if (year := re.search(r"/monthly-reference-price-calculations-(\d{4})$", url)) is not None:
             return self.page({f"{month:%B %Y}": f"rp-{month:%Y-%m}" for month in pd.date_range(f"{year[1]}-01-01", min(pd.Timestamp(f"{year[1]}-12-01"), self.gas_to), freq="MS")})
         if (year := re.search(r"/bvm-(\d{4})\.pdf$", url)) is not None:
             return self.components(int(year[1]))
-        return self.calculation(pd.Timestamp(re.search(r"/rp-(\d{4}-\d\d)\.pdf$", url)[1]))
+        month = pd.Timestamp(re.search(r"/rp-(\d{4}-\d\d)\.pdf$", url)[1])
+        return self.calculation(month) if month.year > 2010 else self.older(month)
 
 
 def check_alberta(folder: Path) -> None:
@@ -1211,11 +1219,15 @@ def check_alberta(folder: Path) -> None:
         alberta_data.pdf_lines = lambda content: content.decode().splitlines()
         bake_asker.time = type("Clock", (), {"monotonic": staticmethod(lambda: clock[0]), "sleep": staticmethod(lambda _seconds: None)})
         made, asked, said = run("2027-01-02")
-        check("Alberta's first bake: the dashboard's two tables, the yearly files of oil from 2009 and a file a month of gas from 2011, eleven seconds between two requests",
-              (asked, set(waits)) == (2 + 1 + 18 + 16 + 190, {11.0}) and not any(each.error for each in made.values()), (asked, set(waits), {code: each.error for code, each in made.items()}))
+        check("Alberta's first bake: the dashboard's two tables, the yearly files of oil from 2009, and a file a month of gas, 181 before 2011 on 16 pages and 190 from 2011, eleven seconds between two requests",
+              (asked, set(waits)) == (2 + 1 + 18 + 16 + 181 + 16 + 190, {11.0}) and not any(each.error for each in made.values()), (asked, set(waits), {code: each.error for code, each in made.items()}))
         spans = {code: (f"{held(code).index[0]:%Y-%m}", f"{held(code).index[-1]:%Y-%m}", len(held(code))) for code in commodities.ALBERTA_SERIES_READ}
-        check("... each from its first month to its last, none missing", spans == {"WCS": ("2005-01", "2026-11", 263), "AECO": ("2011-01", "2026-10", 190), "ARP": ("1988-01", "2010-12", 276)}, spans)
-        check("... every figure as its file has it", all(price == site.oil(month) for month, price in held("WCS").items()) and all(price == (alberta_data.READ_BY_EYE[month]["market price"] if month in alberta_data.READ_BY_EYE else site.gas(month)) for month, price in held("AECO").items()) and set(held("ARP")) == {1.5})
+        check("... each from its first month to its last, none missing", spans == {"WCS": ("2005-01", "2026-11", 263), "AECO": ("2011-01", "2026-10", 190), "MKT": ("1988-01", "1993-12", 72),
+                                                                             "AVG": ("1994-01", "2010-12", 181), "AVGW": ("1995-01", "2010-09", 23)}, spans)
+        check("... every figure as its file has it", all(price == site.oil(month) for month, price in held("WCS").items()) and all(price == (alberta_data.READ_BY_EYE[month]["market price"] if month in alberta_data.READ_BY_EYE else site.gas(month)) for month, price in held("AECO").items()) and set(held("MKT")) == {1.5}
+              and all(price == site.gas(month) for month, price in held("AVG").items()))
+        check("the months without a calculation worked out from the reference price, to its rounding, in a file apart that says so, none asked for and none among the published ones", bool(((held("AVGW") - pd.Series({month: site.gas(month) for month in held("AVGW").index})).abs() < 0.0062).all())
+              and not set(held("AVGW").index) & set(held("AVG").index) and (baked.DATA_FOLDER / "alberta" / "AVGW.csv").read_text(encoding="utf-8").startswith("# WORKED OUT by ratesplot, no published figure"))
         check("nothing asked before a month can be out", [run(day)[1] for day in ("2027-01-02", "2027-01-14")] == [0, 0] and "nothing due" in run("2027-01-14")[2])
         made, asked, said = run("2027-01-18")
         check("on the days it can be, its page and its file asked; not there yet, no failure and nothing written", (made, asked) == ({}, 3) and "nothing for 2026-12 yet" in said and "nothing for 2026-11 yet" in said, (list(made), asked, said))
@@ -1254,8 +1266,17 @@ def check_alberta(folder: Path) -> None:
     check("a year's file of oil, the first table alone; another year's refused, and a table without the price", len(alberta_data.parse_components(oil, 2024)) == 12 and "file of 2023 has no table" in raised(lambda: alberta_data.parse_components(oil, 2023))
           and "no table of WCS settlement prices" in raised(lambda: alberta_data.parse_components([line.replace("Settlement", "Posted") for line in oil], 2024)))
     table = json.loads(site.get("table=NaturalGasPrices"))
-    check("the dashboard's table refused with a month gone, or in another unit", "lacks a month of ARP" in raised(lambda: alberta_data.parse_dashboard(json.dumps(table[1:]).encode(), "ARP"))
-          and "in $US/GJ, not $CDN/GJ" in raised(lambda: alberta_data.parse_dashboard(json.dumps([row | {"Unit": "$US/GJ"} for row in table]).encode(), "ARP")))
+    check("the dashboard's table refused with a month gone, or in another unit", "lacks a month of MKT" in raised(lambda: alberta_data.parse_dashboard(json.dumps(table[1:]).encode(), "MKT"))
+          and "in $US/GJ, not $CDN/GJ" in raised(lambda: alberta_data.parse_dashboard(json.dumps([row | {"Unit": "$US/GJ"} for row in table]).encode(), "MKT")))
+    lines = site.older(pd.Timestamp("2001-11-01")).decode().splitlines()
+    older = alberta_data.parse_older_calculation
+    check("an older calculation's average price, what is taken off it and its factor; another month's file refused, as the link of 1996-11 opens 1997-11's, and one that doesn't add up", older(lines, pd.Timestamp("2001-11-01")) == (site.gas(pd.Timestamp("2001-11-01")), 0.3, 0.985)
+          and "is not November 1996's" in raised(lambda: older(site.older(pd.Timestamp("1997-11-01")).decode().splitlines(), pd.Timestamp("1996-11-01")))
+          and "doesn't add up" in raised(lambda: older([line.replace("0.285", "0.385") for line in lines], pd.Timestamp("2001-11-01"))))
+    each = alberta_data.OlderCalculation
+    known = {pd.Timestamp("1994-12-01"): each(2.0, 0.20, 0.98), pd.Timestamp("1995-03-01"): each(2.0, 0.26, 0.99)}
+    made = alberta_data.worked_out(known, pd.Series(1.5, index=pd.date_range("1994-12-01", "1995-03-01", freq="MS")))
+    check("worked out between two published months: over the factor and with what is taken off, both on a straight line", made.index.equals(pd.date_range("1995-01-01", "1995-02-01", freq="MS")) and made.tolist() == [round(1.5 / (0.98 + 0.01 / 3) + 0.22, 3), round(1.5 / (0.98 + 0.02 / 3) + 0.24, 3)], made.to_dict())
 
 
 def check_mofcn(folder: Path) -> None:
