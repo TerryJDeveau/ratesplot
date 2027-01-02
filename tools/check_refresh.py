@@ -184,69 +184,108 @@ def check_treasury_at_new_year(check) -> None:
 
 
 def check_joined_to_quotes(check) -> None:
-    """A yield's line, and a spread's, run on to the quote of the moment however late the source is (2027-01-02, the UK's yields a fortnight late), by a line that gives no figure for the days between; every other long gap a break."""
+    """A yield's line, and a spread's, run on to the quote of the moment however late the source is (2027-01-02, the UK's yields a fortnight late), by a line that gives no figure for the days between, the quote itself read by the hover read-out; every other long gap a break.
+
+    Every source is this many days late whatever weekday today is: the last day published is the last working day
+    before, up to two days sooner.
+    """
     days = pd.bdate_range(TODAY - pd.Timedelta(days=800), TODAY - pd.Timedelta(days=1))
     days = days[(days < days[330]) | (days > days[345])].rename(DATE_COLUMN)  # three weeks without a figure, long ago
     steps = np.arange(len(days))
     whole = pd.DataFrame({"2-Year": 4.0 + np.sin(steps / 9), "10-Year": 4.5 + np.sin(steps / 7), "20-Year": 5.0 + np.sin(steps / 5)}, index=days)
-    now = pd.Timestamp(f"{TODAY:%Y-%m-%d} 10:00", tz=MARKET_TIMEZONE).isoformat()
 
-    def published(late: int) -> pd.DataFrame:
+    def british(late: int) -> pd.DataFrame:
         """The UK's yields to ``late`` days ago at the latest, the 20-year's to three months before the others'."""
         frame = whole.loc[:TODAY - pd.Timedelta(days=late)].copy()
         frame.loc[frame.index[-60]:, "20-Year"] = float("nan")
         return frame
 
-    def drawn(late: int, *tokens: str, compared: bool = False) -> tuple[Figure, PlotConfig]:
-        """A chart of made-up yields, the UK's ``late`` days late, the U.S.' a day; nothing asked of any source."""
+    def drawn(key: str, *tokens: str, uk: int = 1, us: int = 1, quoted: dict[str, int] | None = None) -> tuple[Figure, PlotConfig]:
+        """The chart ``key`` of made-up yields, the UK's ``uk`` days late and the U.S.' ``us`` (0: with a figure for today, so no quote), each quoted today or the days of ``quoted`` ago; nothing asked of any source."""
         wanted = config("--na:gb,us", "--yields:2,10,20", "--spreads:10y-2y", f"-s:{TODAY - pd.Timedelta(days=420):%Y-%m-%d}", f"-e:{TODAY:%Y-%m-%d}", *tokens)
+        american = whole.loc[:TODAY - pd.Timedelta(days=max(us, 1))] if us else pd.concat([whole, whole.iloc[[-1]].set_axis([TODAY]) + 0.2]).rename_axis(DATE_COLUMN)
+
+        def quotes(country: str, columns=None) -> dict:
+            when = pd.Timestamp(f"{TODAY - pd.Timedelta(days=(quoted or {}).get(country, 0)):%Y-%m-%d} 10:00", tz=MARKET_TIMEZONE).isoformat()
+            return {column: quote("4.200%" if column != "2-Year" else "3.900%", when) for column in columns}
+
         original = latest.fetch_quotes, latest.treasury_yields_after, plotting.fetch_uk_yields, plotting.fetch_us_yields, http.log_download
-        latest.fetch_quotes = lambda _country, columns=None: {column: quote("4.200%" if column != "2-Year" else "3.900%", now) for column in columns}
-        latest.treasury_yields_after = lambda *_asked: pd.DataFrame()
-        plotting.fetch_uk_yields, plotting.fetch_us_yields = lambda _config: published(late), lambda _config: whole.reset_index()
+        latest.fetch_quotes, latest.treasury_yields_after = quotes, lambda *_asked: pd.DataFrame()
+        plotting.fetch_uk_yields, plotting.fetch_us_yields = lambda _config: british(uk), lambda _config: american.reset_index()
         http.log_download = lambda *_asked, **_how: (_ for _ in ()).throw(ConnectionError("no network in this check"))
         try:
             with contextlib.redirect_stdout(io.StringIO()):
-                return (compare.build_figure(wanted) if compared else plotting.build_figure(next(each for each in plotting.COUNTRIES if each.key == "uk"), wanted)), wanted
+                return (compare.build_figure(wanted) if key == "compare" else plotting.build_figure(next(each for each in plotting.COUNTRIES if each.key == key), wanted)), wanted
         finally:
             latest.fetch_quotes, latest.treasury_yields_after, plotting.fetch_uk_yields, plotting.fetch_us_yields, http.log_download = original
 
-    last = published(15).index[-1]
+    def published(late: int) -> pd.Timestamp:
+        """The last day a source that many days late has."""
+        return whole.loc[:TODAY - pd.Timedelta(days=late)].index[-1]
 
-    def stretch(figure: Figure, name: str) -> tuple[int, list[list[float]], list[float]]:
-        """Of the curve exported as ``name``: how many figures it has between the last day published and the quote, its figures on those two days, and the heights of the line drawn across in its colour (none: [])."""
-        lines = [line for axes in figure.axes for line in axes.get_lines()]
-        line = next(line for line in lines if (export.series_of(line) or ("",))[0].startswith(name))
-        values = pd.Series(np.asarray(line.get_ydata(), dtype=float), index=pd.DatetimeIndex(mdates.num2date(np.asarray(line.get_xydata())[:, 0])).tz_localize(None).normalize()).dropna()
-        across = [np.asarray(other.get_ydata(), dtype=float).tolist() for other in lines if other.get_label() == "_quote" and other.get_color() == line.get_color() and other.get_linewidth() == line.get_linewidth()]
-        return int(((values.index > last) & (values.index < TODAY)).sum()), [round(float(values.get(day, float("nan"))), 9) for day in (last, TODAY)], [round(each, 9) for each in sum(across, [])]
+    def curve_of(figure: Figure, name: str):
+        """The line of the curve exported as ``name``, and its points by their days."""
+        line = next(line for axes in figure.axes for line in axes.get_lines() if (export.series_of(line) or ("",))[0].startswith(name))
+        x, y = np.asarray(line.get_xydata(), dtype=float).T
+        return line, pd.Series(y, index=pd.DatetimeIndex(mdates.num2date(x)).tz_localize(None))
 
-    def joined(figure: Figure, name: str) -> bool:
-        between, ends, across = stretch(figure, name)
-        return between == 0 and np.isfinite(ends).all() and across == ends
+    def stretch(figure: Figure, name: str, late: int, to: pd.Timestamp = TODAY) -> tuple[int, list[float], list[float], str, str, int]:
+        """Of the curve ``name``, its source ``late`` days late and its next figure at ``to``: how many figures it has between the two days; its figures on them; the heights of the line drawn across in its look (none: []); what the read-out says with the pointer on ``to``, and halfway across; and the points the page's script has of that last figure's run."""
+        line, points = curve_of(figure, name)
+        known, last = points.dropna(), published(late)
+        ends = [round(float(known[day].iloc[0]) if isinstance(known.get(day), pd.Series) else float(known.get(day, float("nan"))), 9) for day in (last, to)]
+        across = [np.round(np.asarray(other.get_ydata(), dtype=float), 9).tolist() for axes in figure.axes for other in axes.get_lines()
+                  if other.get_label() == "_quote" and other.get_color() == line.get_color() and other.get_linewidth() == line.get_linewidth()]
+        figure.canvas.draw()
+        lines = hover.chart_lines(figure)
 
-    def saved_between(figure: Figure, wanted: PlotConfig, key: str, name: str) -> list[float | None]:
+        def read(day: float, height: float) -> str:
+            x, y = line.axes.transData.transform((day, height))
+            found = lines.reading(float(x), float(figure.bbox.height - y), hover.REACH_PX)
+            return next((f"{each.value}, {each.when}" for each in (found.each if found else ()) if each.name.startswith(name)), "")
+
+        first, second = mdates.date2num(last), mdates.date2num(to)
+        sent = next(curve for curve in hover.payload(lines)["curves"] if curve["name"].startswith(name))["runs"][-1]
+        return (int(((known.index > last) & (known.index < to)).sum()), ends, sum(across, []), read(second, ends[1]) if np.isfinite(ends[1]) else "", read((first + second) / 2, sum(ends) / 2) if np.isfinite(ends).all() else "",
+                len(sent["d"]) if sum(sent["d"]) == (to - pd.Timestamp("1970-01-01")).days else 0)
+
+    def joined(figure: Figure, name: str, late: int, to: pd.Timestamp = TODAY, *, quoted: bool = True) -> bool:
+        """Whether the curve runs on to ``to`` by a line across and no figure between, its last figure alone read, on the day, with the quote's time where that is a quote's."""
+        between, ends, across, said, halfway, sent = stretch(figure, name, late, to)
+        return between == 0 and bool(np.isfinite(ends).all()) and across == ends and f", {to:%Y-%m-%d}" in said and ("intraday" in said) == quoted and halfway == "" and sent >= 2
+
+    def saved_between(figure: Figure, wanted: PlotConfig, key: str, name: str, late: int) -> list[float | None]:
         """What a data file has for the curve ``name`` on the days between."""
         data = export.chart_data(figure, wanted, key)
         place = next(place for place, each in enumerate(data.names) if each.startswith(name))
-        return [row[place] for day, row in zip(data.dates, data.values) if last < day < TODAY]
+        return [row[place] for day, row in zip(data.dates, data.values) if published(late) < day < TODAY]
 
-    chart, wanted = drawn(15)
-    check("fifteen days late: a yield's line, and the spread's, joined to the quote by a line of their own look, with no figure on the days between", all(joined(chart, name) for name in ("2-Year", "10-Year", "10Y")), [stretch(chart, name) for name in ("2-Year", "10-Year", "10Y")])
-    check("... not one that had ended three months before: that gap is its own", stretch(chart, "20-Year")[2] == [] and stretch(chart, "20-Year")[0] == 0, stretch(chart, "20-Year"))
-    line = next(line for line in chart.axes[0].get_lines() if (export.series_of(line) or ("",))[0].startswith("10-Year"))
-    blank = pd.DatetimeIndex(line.get_xdata())[np.isnan(np.asarray(line.get_ydata(), dtype=float))]
-    check("... the weeks without a figure long ago still a break", len(blank) == 2 and blank[0] < last - pd.Timedelta(days=200), blank)
-    chart, wanted = drawn(15, "--ttm")
-    check("under --ttm its changes the same: no value between, the line across from the last day's change to the quote's own", joined(chart, "10-Year") and joined(chart, "10Y"), [stretch(chart, name) for name in ("10-Year", "10Y")])
-    figure, wanted = drawn(15, "--com:10y", compared=True)
-    saved = saved_between(figure, wanted, "compare", "United Kingdom")
-    check("compared with the U.S., published to yesterday: joined, and blank in a data file on each of the days between", joined(figure, "United Kingdom") and len(saved) >= 9 and set(saved) == {None} and None not in saved_between(figure, wanted, "compare", "United States"), (stretch(figure, "United Kingdom"), saved))
-    figure, wanted = drawn(15, "--com:10y", "--base:gb", compared=True)
-    check("... and the U.S. less the UK, unknown on those days for the UK's sake: joined, and blank", joined(figure, "United States") and set(saved_between(figure, wanted, "compare", "United States")) == {None}, stretch(figure, "United States"))
-    figure, wanted = drawn(9)
-    points = stretch(figure, "10-Year")
-    check("nine days late: the line's next point, as any day's", points[2] == [] and not np.isnan(np.asarray(next(line for line in figure.axes[0].get_lines() if (export.series_of(line) or ("",))[0].startswith("10-Year")).get_ydata(), dtype=float)[-3:]).any(), points)
+    chart, wanted = drawn("uk", uk=15)
+    names = ("2-Year", "10-Year", "10Y")
+    check("fifteen days late: a yield's line, and the spread's, joined to the quote by a line of their own look, no figure on the days between, the read-out giving the quote and its time at the end", all(joined(chart, name, 15) for name in names), [stretch(chart, name, 15) for name in names])
+    check("... not one that had ended three months before: that gap is its own", stretch(chart, "20-Year", 15)[2] == [] and stretch(chart, "20-Year", 15)[0] == 0, stretch(chart, "20-Year", 15))
+    blank = curve_of(chart, "10-Year")[1]
+    blank = blank.index[blank.isna()]
+    check("... the weeks without a figure long ago still a break", len(blank) == 2 and blank[0] < published(15) - pd.Timedelta(days=200), blank)
+    american, wanted = drawn("us", us=15)
+    saved = [saved_between(american, wanted, "us", name, 15) for name in names]
+    check("the U.S. yields the same, whose rows are FRED's: joined, read at the quote, and nothing on the days between in a data file", all(joined(american, name, 15) for name in names) and all(set(each) <= {None} for each in saved), ([stretch(american, name, 15) for name in names], saved))
+    chart, wanted = drawn("uk", "--ttm", uk=15)
+    check("under --ttm its changes the same: no value between, the line across from the last day's change to the quote's own", joined(chart, "10-Year", 15) and joined(chart, "10Y", 15), [stretch(chart, name, 15) for name in ("10-Year", "10Y")])
+    figure, wanted = drawn("compare", "--com:10y", uk=15)
+    saved = saved_between(figure, wanted, "compare", "United Kingdom", 15)
+    check("compared with the U.S., published to yesterday: joined, and blank in a data file on each of the days between", joined(figure, "United Kingdom", 15) and len(saved) >= 9 and set(saved) == {None} and None not in saved_between(figure, wanted, "compare", "United States", 15), (stretch(figure, "United Kingdom", 15), saved))
+    for what, tokens, late in (("the U.S. less the UK, unknown on those days for the UK's sake", ("--com:10y", "--base:gb"), {}), ("... where the U.S. has its own figure for today, and no quote", ("--com:10y", "--base:gb"), {"us": 0}),
+                               ("... so under --ttm", ("--com:10y", "--base:gb", "--ttm"), {"us": 0}), ("... and the spreads", ("--com:10y-2y", "--base:gb"), {"us": 0})):
+        figure, wanted = drawn("compare", *tokens, uk=15, **late)
+        check(f"{what}: joined, and blank", joined(figure, "United States", 15) and set(saved_between(figure, wanted, "compare", "United States", 15)) == {None}, stretch(figure, "United States", 15))
+    before = TODAY - pd.Timedelta(days=3)
+    for base, name in (("us", "United Kingdom"), ("gb", "United States")):
+        figure, wanted = drawn("compare", "--com:10y", f"--base:{base}", uk=20, quoted={"uk": 3})
+        check(f"the UK's quote three days older than the U.S.', {base} the base: joined to the last day both have", joined(figure, name, 20, before, quoted=False), stretch(figure, name, 20, before))
+    figure, wanted = drawn("uk", uk=8)
+    points = curve_of(figure, "10-Year")[1]
+    check("eight days late, ten at most over a weekend: the line's next point, as any day's", stretch(figure, "10-Year", 8)[2] == [] and not points.iloc[-3:].isna().any() and points.index[-1] == TODAY, points.iloc[-3:])
 
 
 def check_ticker(check) -> None:

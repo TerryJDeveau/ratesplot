@@ -248,6 +248,7 @@ def _pieces(figure: Figure) -> dict[tuple[str, str], list[_Piece]]:
             if mark is None:
                 continue
             xy = np.asarray(line.get_xydata(), dtype=float)  # dates already as day numbers
+            xy = xy[:-1] if held_end(line) else xy  # the day it is held to is the next piece's
             if not len(xy):
                 continue
             steps = line.get_drawstyle().startswith("steps")

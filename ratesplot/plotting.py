@@ -1359,6 +1359,7 @@ def draw_country(
             axes_config = replace(axes_config, include_yield=True, yield_terms=("10y",))  # the left axis has curves of its own, whatever is chosen on it
         mark_dates_only(ax_yield.figure)  # a zoom moves the dates alone: Min, Max, Top and Bottom are the curves' own
     quote_stretch.join(ax_yield.get_lines())  # now that each line is what the chart shows
+    quote_stretch.readable_ends(ax_yield.get_lines())
     outer_axes = [axis.axes for axis in extra_axes if axis.axes not in (ax_macro, ax_yield)]
     extra_lines = [drawn.line for drawn in drawn_extras]
     for line in extra_lines:

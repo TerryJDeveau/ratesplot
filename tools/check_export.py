@@ -86,7 +86,7 @@ from PIL import ExifTags, Image, ImageFilter  # noqa: E402
 import synthetic_sources  # noqa: E402
 from regress_charts import CASES, PINNED_END, install_disk_cache  # noqa: E402
 
-from ratesplot import baked, cli, endlabels, export, file_properties, file_reader, http, pdf_files, plotting, saved_files, settings  # noqa: E402
+from ratesplot import baked, cli, endlabels, export, file_properties, file_reader, hover, http, pdf_files, plotting, saved_files, settings  # noqa: E402
 from ratesplot.compare import CHART, CHARTS, build_chart  # noqa: E402
 from ratesplot.config import COMPARE_KEY, COMPARE_TAB_TITLE, DATE_COLUMN, POPULATION_LABEL, PRICE_INDEX_ADJUSTED_LABEL, PRICE_INDEX_BASES, PRICE_INDEX_LABEL, WEB_PAGE_ADDRESS, nation_by_key  # noqa: E402
 from ratesplot.console import this_thread_output_to  # noqa: E402
@@ -524,10 +524,20 @@ def check_month_held(check) -> None:
             if key == "us":
                 continue
             own = next(each for axes in figure.axes for each in axes.get_lines() if export.series_of(each) is not None and (key != "compare" or not export.series_of(each)[0].startswith("United States")))
-            label = endlabels._curve_end(own)[1]
+            at, label = endlabels._curve_end(own)
             data = export.chart_data(figure, drawn_as, key)
             saved = next(value for row in reversed(data.values) if (value := row[data.names.index(export.series_of(own)[0])]) is not None)
             check(f"{nation} to {end}, {'compared' if key == 'compare' else 'its chart'}: labelled by the day's figure, {day}, not the month's {month}", abs(label - day) < 0.001 and abs(saved - day) < 0.001, (label, saved))
+            # So the hover read-out, with the pointer where either ends; the month's level is the day's before.
+            figure.canvas.draw()
+            held = next(each for each in own.axes.get_lines() if export.held_end(each) and export.series_of(each) == export.series_of(own))
+            lines, said = hover.chart_lines(figure), []
+            for height in (label, float(held.get_ydata()[-1])):
+                x, y = own.axes.transData.transform((at, height))
+                found = lines.reading(float(x), float(figure.bbox.height - y), hover.REACH_PX)
+                said.append(next(((each.value, each.when) for each in (found.each if found else ()) if each.name == export.series_of(own)[0]), ("", "")))
+            first_day = pd.Timestamp(mdates.num2date(at)).tz_localize(None)
+            check("... and read so, no reading of that day being the month's", said[0][1] == f"{first_day:%Y-%m-%d}" and abs(float(said[0][0].partition("%")[0] or "nan") - day) < 0.006 and (said[1] == said[0] or said[1][1].startswith(f"{first_day - pd.Timedelta(days=1):%Y-%m-%d} (observed ")), said)
 
 
 def check_own_revenue_units(check, name: str) -> None:

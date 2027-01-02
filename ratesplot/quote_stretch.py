@@ -5,10 +5,11 @@ so that no figure is read off it for the days between, which nobody published: n
 file, a change over twelve months or a comparison. What is drawn across is a line of its own, marked as no curve
 (``export.mark_series``), as the stretch between a company's last estimate and its listing is (``plotting.draw_join``).
 It is drawn once the curves are what the chart shows (``join``): changes, or differences from a base nation, from
-the last day's to the quote's own, if it has one.
+the last day's to the next the curve has, which is the quote's or, against a base nation whose source alone is late,
+the curve's own figure of that day.
 
-Each line that holds a quote carries the two days (``mark``). Not one that had itself ended long before the last day
-its nation's other yields were published: that gap is its own, and stays open.
+Each line that holds a quote carries the last day it was published (``mark``). Not one that had itself ended long
+before the last day its nation's other yields were published: that gap is its own, and stays open.
 """
 from __future__ import annotations
 
@@ -20,8 +21,9 @@ from matplotlib.dates import date2num
 from matplotlib.lines import Line2D
 
 from .config import DAILY_YIELD_GAP
+from .export import held_end, series_of
 
-_STRETCH_ATTR = "_ratesplot_quote_stretch"  # the last day published and the quote's, as matplotlib numbers days
+_PUBLISHED_ATTR = "_ratesplot_published_to"  # the last day published before a quote, as matplotlib numbers days
 
 
 def _known(line: Line2D) -> np.ndarray:
@@ -30,35 +32,65 @@ def _known(line: Line2D) -> np.ndarray:
     return xy[np.isfinite(xy).all(axis=1)]
 
 
+def _near(day: float, last: float) -> bool:
+    """Whether a line whose last figure to ``last`` is ``day``'s was published to that day, and had not ended long before it."""
+    return last - day <= DAILY_YIELD_GAP.days
+
+
 def mark(line: Line2D, quoted_after: pd.Timestamp | None) -> None:
-    """Record on ``line``, as it is drawn, the last day it was published and the quote after it; ``quoted_after``, the last day any yield of the nation was (``latest.QUOTED_AFTER_ATTR``), None where no quote is drawn."""
+    """Record on ``line``, as it is drawn, the last day it was published, where a quote follows it; ``quoted_after``, the last day any yield of the nation was (``latest.QUOTED_AFTER_ATTR``), None where no quote is drawn."""
     if quoted_after is None:
         return
     days, last = _known(line)[:, 0], date2num(quoted_after)
-    published, quotes = days[days <= last], days[days > last]
-    if len(published) and len(quotes) and last - published[-1] <= DAILY_YIELD_GAP.days:
-        setattr(line, _STRETCH_ATTR, (float(published[-1]), float(quotes[0])))
+    published = days[days <= last]
+    if len(published) and len(published) < len(days) and _near(published[-1], last):
+        setattr(line, _PUBLISHED_ATTR, float(published[-1]))
 
 
 def against(line: Line2D, base: Iterable[Line2D]) -> None:
-    """Record that ``line`` is now a difference from ``base``'s curve: it is known to the last day both were published, and again on the day both have a quote."""
-    own = getattr(line, _STRETCH_ATTR, None)
-    of_base = next((stretch for each in base if (stretch := getattr(each, _STRETCH_ATTR, None)) is not None), None)
-    if own is not None and of_base is not None:
-        setattr(line, _STRETCH_ATTR, (min(own[0], of_base[0]), max(own[1], of_base[1])))
+    """Record that ``line`` is now a difference from ``base``'s curve: where either has a quote, it is known to the last day both were published."""
+    marked = [last for each in (line, *base) if (last := getattr(each, _PUBLISHED_ATTR, None)) is not None]
+    if marked:
+        setattr(line, _PUBLISHED_ATTR, min(marked))
 
 
 def join(lines: Iterable[Line2D]) -> None:
-    """Draw the stretch of each of ``lines`` that is broken before its quote, in the line's own look, under a name that is in no legend."""
+    """Draw the stretch of each of ``lines`` that is broken after its last day published, to the next figure it has, straight and in the line's own look, under a name that is in no legend."""
     for line in list(lines):
-        stretch = getattr(line, _STRETCH_ATTR, None)
-        if stretch is None:
+        last = getattr(line, _PUBLISHED_ATTR, None)
+        if last is None:
             continue
-        points, (last, quote) = _known(line), stretch
-        before, after = points[points[:, 0] <= last], points[points[:, 0] >= quote]
-        if not len(before) or not len(after) or before[-1, 0] < last or after[0, 0] - last <= DAILY_YIELD_GAP.days:
+        points = _known(line)
+        before, after = points[points[:, 0] <= last], points[points[:, 0] > last]
+        if not len(before) or not len(after) or not _near(before[-1, 0], last) or _near(before[-1, 0], after[0, 0]):
             continue
         joining = Line2D([before[-1, 0], after[0, 0]], [before[-1, 1], after[0, 1]])
         joining.update_from(line)
+        joining.set_drawstyle("default")
         joining.set_label("_quote")
         line.axes.add_line(joining)
+
+
+def readable_ends(lines: Iterable[Line2D]) -> None:
+    """Make the ends of each of ``lines`` what the hover read-out reads there, the window's and the page's, once they are what the chart shows.
+
+    A last figure that stands alone (a quote after such a stretch; the first of a yield's own days, where the chart
+    ends on it) has its point twice over, as ``plotting.show_alone`` gives a company's one figure: the read-out reads
+    the stretches between points, and would say nothing where the end label stands. A month's level held on to the
+    first of the days (``export.held_end``) ends a second before that day, whose figure is its own.
+    """
+    for line in lines:
+        if series_of(line) is None:
+            continue
+        x, y = np.array(line.get_xydata(), dtype=float).T
+        known = np.flatnonzero(np.isfinite(x) & np.isfinite(y))
+        if not len(known):
+            continue
+        last = int(known[-1])
+        if held_end(line):
+            x[-1] -= 1.0 / 86400.0
+        elif last == 0 or not np.isfinite(y[last - 1]):
+            x, y = np.insert(x, last, x[last]), np.insert(y, last, y[last])
+        else:
+            continue
+        line.set_data(x, y)

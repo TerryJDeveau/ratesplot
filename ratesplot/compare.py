@@ -797,6 +797,7 @@ def draw_compare(ax_yield: Axes, config: PlotConfig) -> None:
         for line in _drawn_lines(curve):
             show_alone(line)
         quote_stretch.join(_drawn_lines(curve))
+        quote_stretch.readable_ends(_drawn_lines(curve))
     if rebased_on is not None and extra_axis is not None:
         extra_axis = extra_axis._replace(label=f"Consumer price index ({rebased_on} = 100)")
 

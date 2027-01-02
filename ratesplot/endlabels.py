@@ -62,7 +62,7 @@ from matplotlib.lines import Line2D
 from matplotlib.transforms import Bbox
 
 from .config import PlotConfig
-from .export import held_end, series_of
+from .export import series_of
 
 # Turns a curve's last value into its label text (see plotting.draw_country).
 ValueFormatter = Callable[[float], str]
@@ -167,7 +167,8 @@ def _curve_end(line: Line2D) -> tuple[float, float] | None:
     pattern of dashes of one's own the one name "--", so Canada's r30 and a
     made-up real rate of the 30-year were each other's pieces. A line not
     marked (a check's own) still goes by them. A level held on to the day another
-    piece begins (``export.held_end``) is no figure of that day's: the piece's own is.
+    piece begins ends a second before it (``quote_stretch.readable_ends``), so that
+    the day's own figure is the later.
     """
     curve = series_of(line)
 
@@ -182,7 +183,6 @@ def _curve_end(line: Line2D) -> tuple[float, float] | None:
     end: tuple[float, float] | None = None
     for piece in pieces:
         xy = np.asarray(piece.get_xydata(), dtype=float)  # dates already converted to numbers
-        xy = xy[:-1] if held_end(piece) else xy
         xy = xy[np.isfinite(xy).all(axis=1)]
         if not len(xy):
             continue
