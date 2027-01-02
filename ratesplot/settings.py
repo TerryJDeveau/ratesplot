@@ -545,6 +545,7 @@ FIXED: tuple[RuleGroup, ...] = (
         "They bridge a holiday or a figure not printed, and no more: a longer gap is shown as a gap, not made up.",
         (
             Rule("config.DAILY_YIELD_GAP", "A longer gap in a daily yield is a break in its line"),
+            Rule("plotting._LEVEL_HELD_FOR", "A yield's last month is drawn on to the first of its days where that day comes no later than this after the month begins"),
             Rule("us_data._US_YIELD_FILL_ROWS", "The most business days a U.S. yield is held over", "days"),
             Rule("uk_data._DAILY_FILL_LIMIT", "The same for the UK's", "days"),
             Rule("de_data._DAILY_FILL_LIMIT", "The same for Germany's", "days"),
@@ -874,7 +875,7 @@ FIXED: tuple[RuleGroup, ...] = (
 # The constants not shown, by reason: "module: CONSTANT CONSTANT". A new constant goes in one of the three lists.
 LEFT_OUT: Mapping[str, tuple[str, ...]] = {
     "Units and conversions, which are what they are": (
-        "au_data: _BILLION", "br_data: _BILLION _MILLION", "ch_data: _BILLION _MILLION", "changes: SAME_QUARTER_DAYS", "axes: NOTHING_LEFT _SHORTEST_MONTH_DAYS", "cn_data: _BILLION", "commodities: MMBTU_PER_MCF ORE_IRON_PERCENT", "equities: SHARES_BASE_YEAR", "config: THOUSAND MILLION BILLION DEM_PER_EUR",
+        "au_data: _BILLION", "br_data: _BILLION _MILLION", "ch_data: _BILLION _MILLION", "changes: SAME_QUARTER_DAYS", "axes: NOTHING_LEFT _SHORTEST_MONTH_DAYS", "cn_data: _BILLION", "commodities: MMBTU_PER_MCF GJ_PER_MMBTU ORE_IRON_PERCENT", "equities: SHARES_BASE_YEAR", "config: THOUSAND MILLION BILLION DEM_PER_EUR",
         "de_data: _DAYS_IN_A_YEAR _QUARTER_MIDDLE_DAYS", "euro_data: _QUARTER_MIDDLE_MONTHS _QUARTER_MIDDLE_DAYS",
         "fx: CAD_PER_GBP_AT_PAR RAND_PER_POUND", "hover: DAYS_A_YEAR", "in_data: _BILLION _MILLION", "jp_data: _HUNDRED_MILLION _BILLION _MIDYEAR",
         "kr_data: _BILLION _MILLION", "metals: GRAMS_PER_OUNCE _GRAINS_PER_OUNCE POUNDS_PER_OUNCE DOLLARS_PER_POUND_AT_PAR",
@@ -906,6 +907,7 @@ LEFT_OUT: Mapping[str, tuple[str, ...]] = {
         "se_data: ASKED_AGAIN NEXT_AFTER", "is_data: NEXT_AFTER",
         "ce_data: INTERBANK_TABLE FIXING_TABLE ASKED_AGAIN NEXT_AFTER CZEONIA_FROM_YEAR _CNB_YEAR_BEGINS_WITHIN POLONIA_MOST AKK_LONGEST_GAP",
         "nz_data: JUNE_YEARS_FROM",
+        "alberta_data: HISTORY_REQUESTS REQUESTS_A_RUN SPACING_SECONDS LATE", "commodities: WORKED_OUT_WITHIN",
     ),
     "What keeps the program running, and changes nothing seen: how often it looks, how much it keeps, how it rounds": (
         "announced: BROWSER_FEED_MOST_CHARACTERS", "axes: _SPACED_CHOICES_KEPT", "changes: _REACH_NOISE",
