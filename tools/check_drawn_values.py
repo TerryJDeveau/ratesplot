@@ -2289,18 +2289,29 @@ class Drawn:
 
 
 def drawn_curves(axes) -> list[Drawn]:
-    """The labelled curves on ``axes``, each with the unlabelled parts drawn after it in its colour."""
+    """The labelled curves on ``axes``, each with the unlabelled parts drawn after it in its colour.
+
+    Where a part in steps is held on to the first day of the straight one after it (a yield's last month, and its days:
+    ``plotting._held_to_the_days``), the day's own figure is the curve's there, and the level's end no point of its own.
+    """
     curves: list[Drawn] = []
+    steps = False  # whether the part before was drawn in steps
     for line in axes.get_lines():
         x = line.get_xdata()
         if np.issubdtype(np.asarray(x).dtype, np.floating):  # a TTM change's (54.17), matplotlib's day numbers
             x = pd.Timestamp("1970-01-01") + pd.to_timedelta(x, unit="D")
         x = pd.DatetimeIndex(x).normalize()
         values = pd.Series(np.asarray(line.get_ydata(), dtype=float), index=x).dropna()
+        straight = not line.get_drawstyle().startswith("steps")
         if line.get_label() == "_nolegend_" and curves:
-            curves[-1].values = pd.concat([curves[-1].values, values]).sort_index()
+            before = curves[-1].values
+            if steps and straight and len(before) > 1 and len(values) and before.index[-1] == values.index[0] and before.iloc[-1] == before.iloc[-2]:
+                before = before.iloc[:-1]
+            curves[-1].values = pd.concat([before, values]).sort_index()
+            steps = not straight
         elif not line.get_label().startswith("_"):
             curves.append(Drawn(line.get_label(), values))
+            steps = not straight
     return curves
 
 
