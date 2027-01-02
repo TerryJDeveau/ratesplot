@@ -52,6 +52,7 @@ from .config import (
     JP_SESSION,
     MOFCN_SESSION,
     QPSD_SESSION,
+    ALBERTA_SESSION,
     RBI_SESSION,
     SEC_SESSION,
     CANADIAN_SESSION,
@@ -2121,6 +2122,11 @@ def sec_get_start(url: str, size: int, *, timeout: int = HTTP_TIMEOUT_SECONDS) -
 def qpsd_get(url: str, *, timeout: int = HTTP_TIMEOUT_SECONDS) -> requests.Response:
     """GET the World Bank's data API, for the bake alone (``qpsd_data``; ``_get_for_the_bake``)."""
     return _get_for_the_bake(QPSD_SESSION, "the World Bank", url, timeout)
+
+
+def alberta_get(url: str, *, timeout: int = HTTP_TIMEOUT_SECONDS) -> requests.Response:
+    """GET one of the Government of Alberta's pages, files or tables, for the bake alone (``alberta_data``, whose ``Asker`` spaces them; ``_get_for_the_bake``)."""
+    return _get_for_the_bake(ALBERTA_SESSION, "the Government of Alberta", url, timeout)
 
 
 def snb_get(url: str, *, timeout: int = HTTP_TIMEOUT_SECONDS) -> requests.Response:

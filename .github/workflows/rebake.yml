@@ -97,13 +97,14 @@ jobs:
         with:
           python-version: "3.14"
 
-      - name: Install what the bake needs (the versions in requirements.txt, and xlrd)
+      - name: Install what the bake needs (the versions in requirements.txt, xlrd and pdfplumber)
         # openpyxl: the Bank of England's real curve comes in Excel files (batch 13.3). xlrd: the
         # Census's summary table for fiscal 2011 is an old .xls, which the U.S. bake reads (23.3);
         # the program does not, so it is not in requirements.txt (the version tested on Buddug).
+        # pdfplumber: Alberta's oil and gas prices come in PDFs (56.10); the same.
         run: |
           grep -E '^(numpy|openpyxl|pandas|requests)==' requirements.txt | xargs python -m pip install --quiet
-          python -m pip install --quiet xlrd==2.0.2
+          python -m pip install --quiet xlrd==2.0.2 pdfplumber==0.11.10
 
       - name: Re-bake
         id: bake

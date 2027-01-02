@@ -85,7 +85,7 @@ from .cdn_data import (
     fetch_cdn_yields,
 )
 from . import companies, equities, http, private_data
-from .commodities import DAILY_FROM, GAS_MONTHS_FROM, HENRY_HUB_FROM, MMBTU_PER_MCF, OLDER_PRICES, OLD_WTI_SERIES, ORE_IRON_PERCENT, ORE_SPOT_FROM, WTI_SPOT_FROM, by_the_month, left_out, month_span, older_price_words
+from .commodities import AECO_FROM, DAILY_FROM, GAS_MONTHS_FROM, HENRY_HUB_FROM, MMBTU_PER_MCF, OLDER_PRICES, OLD_WTI_SERIES, ORE_IRON_PERCENT, ORE_SPOT_FROM, QUOTED_IN, REFERENCE_PRICE_FROM, WTI_SPOT_FROM, by_the_month, grouped, left_out, month_span, older_price_words
 from .config import (
     AU,
     CANADIAN_YIELD_HIST_END,
@@ -2181,9 +2181,10 @@ def named_for_older_price(label: str, pair: tuple[str, ...], values: pd.Series, 
 
 
 def note_prices(currencies: Iterable[str], config: PlotConfig) -> None:
-    """Say in the log what the chart's prices of commodities are where they are not what their names say: those left out (``note_left_out``), and the older ones of WTI, the Henry Hub's gas (56.5) and iron ore."""
+    """Say in the log what the chart's prices of commodities are where they are not what their names say: those left out (``note_left_out``), or drawn at a group's average (``note_grouped``), and the older ones of WTI, the Henry Hub's gas (56.5), iron ore and AECO's gas (56.10)."""
     currencies = tuple(currencies)
     note_left_out(currencies, config)
+    note_grouped(currencies, config)
     if "WTI" in currencies and config.start < WTI_SPOT_FROM:
         print(f"  Note: {COMMODITY_NAMES['WTI']}'s price is the month's average to 1983-03 (FRED {OLD_WTI_SERIES}; posted prices to 1973), "
               "the nearest future of the New York Mercantile Exchange from 1983-04-04, and the daily spot price from 1986-01-02.")
@@ -2194,6 +2195,10 @@ def note_prices(currencies: Iterable[str], config: PlotConfig) -> None:
     if "IRO" in currencies and config.start < ORE_SPOT_FROM:
         print(f"  Note: {COMMODITY_NAMES['IRO']}'s price is the yearly contract price of Brazilian ore, f.o.b. Brazil, before 2006 (given in U.S. cents per 1 % of iron, here times {ORE_IRON_PERCENT}, "
               "for a tonne of the ore priced next), then the spot price by the month, landed in China.")
+    if "AEC" in currencies and config.start < AECO_FROM:
+        before = "the average market price of Alberta's gas to 1993-12, " if config.start < REFERENCE_PRICE_FROM else ""
+        print(f"  Note: {COMMODITY_NAMES['AEC']}'s price is {before}Alberta's Natural Gas Reference Price before 2011 (at the plant gate, its transport taken off), then AECO's own (AB-NIT), "
+              "each the month's average, from the Government of Alberta.")
 
 
 def note_left_out(currencies: Iterable[str], config: PlotConfig) -> None:
@@ -2202,7 +2207,19 @@ def note_left_out(currencies: Iterable[str], config: PlotConfig) -> None:
         for day, price in left_out(currency, config.start, config.end).items():
             monthly = by_the_month(currency, day)
             why = "a log axis shows nothing at or below zero" if price <= 0 else f"a misprint of its source's, far from the {'months' if monthly else 'days'} before and after it"
-            print(f"  Note: {COMMODITY_NAMES[currency]}'s price of {day:{'%Y-%m' if monthly else '%Y-%m-%d'}}, {price:,.2f} dollars, is left out: {why}.")
+            dollars = "Canadian dollars" if QUOTED_IN.get(currency) == "CAD" else "dollars"
+            print(f"  Note: {COMMODITY_NAMES[currency]}'s price of {day:{'%Y-%m' if monthly else '%Y-%m-%d'}}, {price:,.2f} {dollars}, is left out: {why}.")
+
+
+def note_grouped(currencies: Iterable[str], config: PlotConfig) -> None:
+    """Say in the log which months' prices of the commodities among ``currencies`` the window draws at their average, one of them being at or below zero (56.10, ``commodities.grouped``), and what each was."""
+    for currency in currencies:
+        for group in grouped(currency):
+            first, last = group.index[0], group.index[-1]
+            if last < config.start or first > config.end:
+                continue
+            each = ", ".join(f"{month:%Y-%m} {price:.3f}" for month, price in group.items())
+            print(f"  Note: {COMMODITY_NAMES[currency]}'s prices of {first:%Y-%m} to {last:%Y-%m} are drawn at their average, C${group.mean():.3f} a gigajoule, since a log axis shows nothing at or below zero: {each}.")
 
 
 def _fx_curves(key: str, config: PlotConfig, quotes: Mapping[str, MetalQuote] | None = None) -> tuple[ExtraCurve, ...]:

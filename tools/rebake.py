@@ -111,6 +111,7 @@ from ratesplot.bake import (  # noqa: E402
     bake_treasury_history,
     bake_webstat_history,
     bake_worldbank_history,
+    bake_alberta_history,
     bake_companies_history,
     bake_oecd_history,
     bake_revenue_history,
@@ -179,6 +180,9 @@ LIVE_BAKES = {
     # Survey's old silver (usgs) and WTI's older prices (oil) no longer change and are not baked here.
     "frankfurter": ("Frankfurter", bake_frankfurter_history),
     "worldbank": ("World Bank", bake_worldbank_history),
+    # Alberta's oil and gas by the month (56.10): two PDFs and the pages that list them, asked only once a month's figure can be out, eleven
+    # seconds apart; no drawing asks for them. If it refuses, the run is marked failed: take this line out, since a refusal is a no.
+    "alberta": ("Government of Alberta", bake_alberta_history),
     # The nations' share prices (batch 57), one request; no drawing asks for them.
     "oecd": ("OECD", bake_oecd_history),
     "companies": ("SEC, the companies' values", bake_companies_history),

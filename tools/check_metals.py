@@ -30,6 +30,7 @@ sys.path.insert(0, str(ROOT))
 from ratesplot import axes, commodities, compare, equities, export, fx, metal_quotes, metals, options, plotting, redraw, us_data  # noqa: E402
 from ratesplot.baked import chart_ending  # noqa: E402
 from ratesplot.baked import read_series as baked_series  # noqa: E402
+from ratesplot.level_groups import level_groups  # noqa: E402
 from ratesplot.config import HHG, FX_COLOURS, METAL_CODES, NATIONS, TRUE_NATIONS, PlotConfig, nation_by_key, rate_label  # noqa: E402
 from ratesplot.prices import currency_prices  # noqa: E402
 
@@ -188,7 +189,7 @@ def config(line: str) -> PlotConfig:
 
 def check_rules() -> None:
     print("-- when each is drawn, converted and a base")
-    check("the commodities after the nations, the four metals first", [nation.key for nation in NATIONS if nation.commodity] == ["xau", "xag", "xpt", "xpd", "cpr", "alu", "nkl", "znc", "led", "tin", "iro", "wti", "brt", "gsl", "dsl", "hhg", "eug", "lng", "coa", "wht", "ric", "soy", "maz", "cof", "coc", "sug", "ctn", "bee"] and NATIONS[: len(TRUE_NATIONS)] == TRUE_NATIONS)
+    check("the commodities after the nations, the four metals first", [nation.key for nation in NATIONS if nation.commodity] == ["xau", "xag", "xpt", "xpd", "cpr", "alu", "nkl", "znc", "led", "tin", "iro", "wti", "brt", "wcs", "gsl", "dsl", "hhg", "aec", "eug", "lng", "coa", "wht", "ric", "soy", "maz", "cof", "coc", "sug", "ctn", "bee"] and NATIONS[: len(TRUE_NATIONS)] == TRUE_NATIONS)
     drawn = {line: [nation.key for nation in config(line).nations_drawn] for line in (
         "--na:ca,xau --fx", "--na:ca,xau --debt", "--na:gold --fx", "--na:silver --debt")}
     check("drawn with --fx or without (56.1), alone too", list(drawn.values()) == [["cdn", "xau"], ["cdn", "xau"], ["xau"], ["xag"]], drawn)
@@ -214,7 +215,7 @@ def check_rules() -> None:
         ("--comm:gold,silver", "--na:xag,xau"), ("--na:ca --commodities:xau", "--na:ca,gold"), ("--C --comm:silver --fx", "--na:ca,xag --fx"))))
     from ratesplot.cli import sort_tokens
     refused = {line: sort_tokens([line])[3] for line in ("--comm:barley", "--comm:ca", "--comm:", "--gold", "--commodities")}
-    check("a wrong one refused in words", refused["--comm:barley"] == ["--commodities:barley: barley is not one of the commodities (gold, silver, platinum, palladium, copper, aluminium, nickel, zinc, lead, tin, ironore, wti, brent, gasoline, diesel, henryhub, europegas, japanlng, coal, wheat, rice, soybeans, maize, coffee, cocoa, sugar, cotton, beef)"]
+    check("a wrong one refused in words", refused["--comm:barley"] == ["--commodities:barley: barley is not one of the commodities (gold, silver, platinum, palladium, copper, aluminium, nickel, zinc, lead, tin, ironore, wti, brent, wcs, gasoline, diesel, henryhub, aeco, europegas, japanlng, coal, wheat, rice, soybeans, maize, coffee, cocoa, sugar, cotton, beef)"]
           and "--nations:ca" in refused["--comm:ca"][0] and "--commodities:gold" in refused["--gold"][0] and all(refused.values()), refused)
     check("the exchange rates drawn or not, gold's chart made from the same", redraw.basis(config("--na:ca,xau"), "xau") == redraw.basis(config("--na:ca,xau --fx"), "xau"))
     both = [config("--na:ca,us,xau,xag --com:debt" + treated) for treated in (" --treat", "")]
@@ -339,6 +340,105 @@ def workbook(change=None) -> bytes:
     return held.getvalue()
 
 
+def check_level_groups() -> None:
+    print("-- prices at or below zero drawn at a group's average (56.10, Terry's rule)")
+
+    def grouped(*prices: float, every: str = "MS", floor: float = 1.0) -> tuple[list[float], list[list[float]]]:
+        level, groups = level_groups(pd.Series(prices, index=pd.date_range("2030-01-01", periods=len(prices), freq=every), dtype=float), floor)
+        return level.round(6).tolist(), [group.tolist() for group in groups]
+
+    check("none at or below zero: every price its own, a low one too", grouped(2, 0.4, 3) == ([2, 0.4, 3], []))
+    check("the fewest that hold it and average above the floor: the next month where the one before is too low", grouped(2, 3, -1, 4, 5) == ([2, 3, 1.5, 1.5, 5], [[-1, 4]]), grouped(2, 3, -1, 4, 5))
+    check("... an average of the floor itself not enough", grouped(3, -1, 2.5) == ([1.5] * 3, [[3, -1, 2.5]]), grouped(3, -1, 2.5))
+    check("of two as short, the one that ends sooner", grouped(2, 4, -1, 9, 5) == ([2, 1.5, 1.5, 9, 5], [[4, -1]]))
+    check("at least as many above zero as not, a zero counting with the negatives", grouped(9, 30, 0, -1, 9) == ([9.5] * 4 + [9], [[9, 30, 0, -1]]), grouped(9, 30, 0, -1, 9))
+    check("the newest month's with those before it", grouped(3, 3, 4, -2) == ([3, 1.666667, 1.666667, 1.666667], [[3, 4, -2]]), grouped(3, 3, 4, -2))
+    check("groups that touch are one", grouped(5, 10, -5, 10, -6, 9, 2) == ([5] + [2.25] * 4 + [9, 2], [[10, -5, 10, -6]]))
+    check("... and two that share the price which lifted them widened until the whole keeps the rule", grouped(1.2, -5, 12, -6, 2, 9) == ([1.2] + [2.4] * 5, [[-5, 12, -6, 2, 9]]), grouped(1.2, -5, 12, -6, 2, 9))
+    check("none there is to lift them: as they were", grouped(0.5, -0.1, 0.5) == ([0.5, -0.1, 0.5], []) and grouped(-1, -1) == ([-1, -1], []) and grouped(-0.5) == ([-0.5], []))
+    check("by the day as by the month", grouped(2, 3, -1, 4, 5, every="B") == grouped(2, 3, -1, 4, 5))
+    random, broken = np.random.default_rng(56), []
+    for _each in range(1500):
+        values = np.round(random.normal(2.0, 2.2, int(random.integers(1, 30))), 1)
+        prices = pd.Series(values, index=pd.date_range("2030-01-01", periods=len(values), freq="D"))
+        level, groups = level_groups(prices, 1.0)
+        inside = prices.index.isin(pd.DatetimeIndex([day for group in groups for day in group.index]))
+        kept = all(group.mean() > 1.0 and 2 * int((group > 0).sum()) >= len(group) and np.allclose(level[group.index], group.mean()) for group in groups)
+        if not kept or not level[~inside].equals(prices[~inside]) or (groups and not (level > 0).all()) or abs(level.sum() - prices.sum()) > 1e-9:
+            broken.append(values.tolist())
+    check("1,500 made-up series: every group by the rule, every other price its own, the sum the same", not broken, broken[:2])
+
+
+# The commodities priced by the month alone by the World Bank.
+WORLD_BANK_MONTHLY = tuple(code for code in commodities.MONTHLY_CODES if code not in commodities.ALBERTA_CODES)
+
+
+
+def check_alberta() -> None:
+    print("-- Alberta's oil and gas by the month (56.10): the baked files, and what is drawn of them")
+    as_baked = mock.patch.object(commodities, "newest_bake", side_effect=lambda source, code, *_said, **_when: baked_series(source, code))  # whatever day it is
+    until = DAY("2026-12-31")
+    given = {code: baked_series("alberta", code).dropna() for code in commodities.ALBERTA_SERIES_READ}
+    with as_baked, mock.patch.object(us_data, "fetch_fred_csv", side_effect=ConnectionError("down")):
+        oil, gas = commodities.prices("WCS"), commodities.prices("AEC")
+        dollar, _said = silently(lambda: fx.units_per_usd_history("CAD", until))
+        canadian, american, oil_in_canada = (silently(lambda pair=pair: fx.units_per_unit(*pair, until))[0] for pair in (("CAD", "AEC"), ("USD", "AEC"), ("CAD", "WCS")))
+        in_the_month, _said = silently(lambda: fx.rate("AEC", "CAD", DAY("2024-09-20")))
+        cut, _said = silently(lambda: fx.units_per_unit("USD", "AEC", DAY("2024-09-10")))
+    quoted = pd.concat([given["ARP"].loc[:"2010"], given["AECO"]])
+    check("each from its first month, one a month, none missing", all(values.index.equals(pd.date_range(first, values.index[-1], freq="MS")) for values, first in ((oil, "2005-01-01"), (gas, "1988-01-01"), (given["AECO"], "2011-01-01")))
+          and oil.index[-1] >= DAY("2026-11-01") and gas.index[-1] >= DAY("2026-10-01"), {"WCS": str(oil.index[-1]), "AEC": str(gas.index[-1])})
+    known = {"2005-01": 29.42, "2008-07": 114.95, "2008-12": 23.18, "2009-01": 29.97, "2018-12": 5.97, "2020-04": 3.5, "2026-11": 61.62}
+    check("the barrel's known prices, over the join of 2009", {month: float(oil.loc[f"{month}-01"]) for month in known} == known, {month: float(oil.loc[f"{month}-01"]) for month in known})
+    mended = {DAY("2007-10-01"): 4.96, DAY("2008-06-01"): 9.81}
+    check("the gas as published, but the two misprints, by the month's own calculation", (given["ARP"]["2007-10-01"], given["ARP"]["2008-06-01"]) == (6.96, 9.87)
+          and bool(np.allclose(gas / 1.055056, quoted.mask(quoted.index == DAY("2007-10-01"), 4.96).mask(quoted.index == DAY("2008-06-01"), 9.81), rtol=1e-12, atol=0)), {f"{month:%Y-%m}": float(gas[month]) / 1.055056 for month in mended})
+    with mock.patch.object(commodities, "read_series", side_effect=lambda source, code: baked_series(source, code).where(lambda values: values != 6.96, 4.97)), as_baked:
+        check("... while the source gives them: a figure it puts right stays as it gives it", abs(float(commodities.prices("AEC")["2007-10-01"]) / 1.055056 - 4.97) < 1e-12)
+    check("in Canadian dollars the published price again, a million Btu being 1.055056 GJ", canadian.index.equals(gas.index) and bool(np.allclose(canadian, gas, rtol=1e-12, atol=0)), float((canadian / gas - 1).abs().max()))
+    september = float(dollar.loc["2024-09"].mean())
+    check("in U.S. dollars at the month's average rate, the whole month's where the End falls within it; a limit's rate the one drawn",
+          abs(float(american["2024-09-01"]) * september / (0.695 * 1.055056) - 1) < 1e-12 and abs(float(cut.iloc[-1]) / float(american["2024-09-01"]) - 1) < 1e-12 and cut.index[-1] == DAY("2024-09-01")
+          and abs(in_the_month.value / float(canadian["2024-09-01"]) - 1) < 1e-12 and in_the_month.dated == DAY("2024-09-01"), (float(american["2024-09-01"]), in_the_month))
+    check("a barrel in Canadian dollars at the month's average rate", abs(float(oil_in_canada["2020-04-01"]) / (3.5 * float(dollar.loc["2020-04"].mean())) - 1) < 1e-12)
+    regulator = {2011: 3.47, 2012: 2.31, 2013: 3.03, 2014: 4.23, 2015: 2.63, 2016: 2.05, 2017: 2.25, 2018: 1.48, 2019: 1.60, 2020: 2.10, 2021: 3.37, 2022: 5.10, 2023: 2.74, 2024: 1.45, 2025: 1.74}
+    years = given["AECO"].groupby(given["AECO"].index.year).mean()
+    check("AECO's yearly means the Alberta Energy Regulator's own (ST98's AECO-C, read 2027-01-02), to 0.015 Canadian dollars", all(abs(years[year] - price) < 0.015 for year, price in regulator.items()), {year: round(years[year] - price, 3) for year, price in regulator.items()})
+    check("each in its unit", (rate_label("CAD", "WCS"), rate_label("USD", "AEC")) == ("CAD per bbl WCS", "USD per MMBtu AECO NG"))
+    check("whose price it is, for the log", [commodities.price_source(code, DAY(day)) for code, day in (("WCS", "2020-04-01"), ("AEC", "1990-01-01"), ("AEC", "2010-12-01"), ("AEC", "2011-01-01"))] == [
+        "Government of Alberta, the month's settlement price", "Government of Alberta, average market price of gas, the month's average",
+        "Government of Alberta, Natural Gas Reference Price, the month's average", "Government of Alberta, AECO (AB-NIT), the month's average"])
+    chart, beside = (plotting.resolve_start(config(line)) for line in ("--na:ca --comm:aeco -s:1990 --e:2026-09-30", "--na:ca --comm:henryhub,aeco --com:commodities -s:2000 --e:2026-09-30"))
+    with as_baked, mock.patch.object(us_data, "fetch_fred_csv", side_effect=ConnectionError("down")):
+        drawn, said = silently(lambda: plotting.build_figure(next(each for each in compare.CHARTS if each.key == "aec"), chart))
+        compared, _said = silently(lambda: compare.build_figure(beside))
+        _none, later = silently(lambda: plotting.note_prices(("AEC",), replace(chart, start=DAY("2011-01-01"))))
+    check("its older price said in its title, in its line's name beside the Henry Hub's, and in the log, and not from 2011 on", export.title_of(drawn) == "AECO Natural Gas Price per MMBtu in CAD (Alberta Reference Price before 2011)"
+          and "AECO NG (Alberta Reference Price before 2011)" in [axes.as_plain(text.get_text()) for legend in (*compared.legends, *(ax.get_legend() for ax in compared.axes)) if legend for text in legend.get_texts()]
+          and "Note: AECO NG's price is the average market price of Alberta's gas to 1993-12, Alberta's Natural Gas Reference Price before 2011" in said and later == "", (export.title_of(drawn), said[-500:], later))
+    check("the province and its licence named in a saved file", "with figures of the Government of Alberta (Open Government Licence - Alberta)" in export.chart_data(drawn, chart, "aec").subtitle
+          and "the Government of Alberta (Open Government Licence - Alberta)" in export.chart_data(compared, beside, "compare").subtitle, export.chart_data(drawn, chart, "aec").subtitle)
+
+    def below_zero(source: str, code: str, *_said: object, **_when: object) -> pd.Series:
+        values = baked_series(source, code)
+        return values.mask(values.index == DAY("2024-09-01"), -0.35) if code == "AECO" else values.mask(values.index == DAY("2015-01-01"), -2.0) if code == "WCS" else values
+
+    with mock.patch.object(commodities, "newest_bake", side_effect=below_zero):
+        level = commodities.prices("AEC") / 1.055056
+        group = commodities.grouped("AEC")
+        _none, said = silently(lambda: plotting.note_prices(("AEC", "WCS"), replace(chart, start=DAY("2012-01-01"))))
+        _none, earlier = silently(lambda: plotting.note_prices(("AEC",), replace(chart, start=DAY("2012-01-01"), end=DAY("2023-12-31"))))
+        oil = commodities.prices("WCS")
+    together = pd.date_range("2024-09-01", "2024-12-01", freq="MS")
+    others = ~level.index.isin(together)
+    check("a month below zero, were there one: it and the three after it at their average, 1.028 Canadian dollars a gigajoule, the fewest over 1.00; every other month its own", len(group) == 1 and group[0].index.equals(together)
+          and bool(np.allclose(level[together], (-0.35 + 0.928 + 1.619 + 1.915) / 4, rtol=1e-12)) and bool(np.allclose(level[others], (gas / 1.055056)[others], rtol=1e-12)), (group, level[together].tolist()))
+    check("... said in the log, each month with its price, where the window holds them", "AECO NG's prices of 2024-09 to 2024-12 are drawn at their average, C$1.028 a gigajoule" in said and "2024-09 -0.350, 2024-10 0.928" in said and "drawn at their average" not in earlier, said)
+    check("a barrel's month at or below zero left out, and said", DAY("2015-01-01") not in oil.index and "WCS crude oil's price of 2015-01, -2.00 dollars, is left out" in said, said)
+    with mock.patch.object(commodities, "newest_bake", return_value=None):
+        check("a copy that is missing said in words", "Alberta's prices (AECO) are not in the program's history" in raised(lambda: commodities.prices("AEC")))
+
+
 def check_monthly() -> None:
     print("-- the World Bank's monthly prices (56.2 (b)): its workbook, then the baked files")
     read = metals.parse_world_bank(workbook())
@@ -349,7 +449,7 @@ def check_monthly() -> None:
         lambda rows: rows[1].__setitem__(6, "Wheat, HRW"), lambda rows: rows[2].__setitem__(5, "($/lb)")))
     check("a heading gone, or a unit changed, refused by its name", "no column Wheat, US HRW" in gone and "Copper in ($/lb), not ($/mt)" in other, (gone, other))
     with mock.patch.object(us_data, "fetch_fred_csv", side_effect=ConnectionError("down")), mock.patch.object(metals, "metals_get", side_effect=AssertionError("asked")):
-        found = {code: commodities.prices(code) for code in commodities.MONTHLY_CODES}
+        found = {code: commodities.prices(code) for code in WORLD_BANK_MONTHLY}
         dollars, _said = silently(lambda: fx.units_per_usd_history("CAD", DAY("2026-09-30")))
         canadian, _said = silently(lambda: fx.units_per_unit("CAD", "CPR", DAY("2026-09-30")))
         inverse, _said = silently(lambda: fx.units_per_unit("CPR", "CAD", DAY("2026-09-30")))
@@ -394,7 +494,7 @@ def check_monthly() -> None:
     check("a title with a period in italics and back", title == "U.S. Maize Price per Tonne in CAD & Copper" and axes.as_plain(axes.in_italics(title, bold=True)) == title, axes.in_italics(title, bold=True))
     check("whose price it is, for the log", commodities.price_source("RIC", DAY("2020-04-01")) == "World Bank, the month's average")
     check("no price of the moment for one", config("--comm:wheat").quoted_columns("wht") == () and config("--comm:wheat").refresh_brings_nothing is not None)
-    left = {code: commodities.left_out(code, None, DAY("2026-12-31")) for code in commodities.MONTHLY_CODES}
+    left = {code: commodities.left_out(code, None, DAY("2026-12-31")) for code in WORLD_BANK_MONTHLY}
     check("iron ore's misprint of 1965-05 left out, 15.3 cents per 1 % of iron between months of 10.2, and no other month", [code for code, each in left.items() if len(each)] == ["IRO"] and list(left["IRO"].index) == [DAY("1965-05-01")]
           and abs(float(left["IRO"].iloc[0]) - 15.3 * 0.635) < 1e-9 and abs(float(found["IRO"].loc["1965-04-01"]) - 10.2 * 0.635) < 1e-9 and float(found["IRO"].loc["1965-04-01"]) == float(found["IRO"].loc["1965-06-01"]), left["IRO"].to_dict())
     given = baked_series("worldbank", "IRO").dropna()
@@ -660,7 +760,7 @@ def check_colours() -> None:
 
 
 def main() -> int:
-    for part in (check_readers, check_history, check_stand_ins, check_quotes, check_rates, check_rules, check_energy, check_older_energy, check_monthly, check_platinum, check_compared, check_whole_months, check_colours):
+    for part in (check_readers, check_history, check_stand_ins, check_quotes, check_rates, check_rules, check_energy, check_older_energy, check_level_groups, check_alberta, check_monthly, check_platinum, check_compared, check_whole_months, check_colours):
         part()
     print(f"[metals] {sum(RESULTS)} of {len(RESULTS)} checks passed")
     return 0 if all(RESULTS) else 1

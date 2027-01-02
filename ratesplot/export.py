@@ -63,7 +63,7 @@ from matplotlib.text import Text
 from .axes import MULTIPLE_SCALE, NOTHING_LEFT, as_plain
 from .br_data import BANKS_GDP_TO
 from .ce_data import AKK_FROM, BNR_YIELDS_FROM, OVERNIGHT_FROM, polonia_named
-from .commodities import MONTHLY_CODES, OLDER_PRICES, ORE_IRON_PERCENT, ORE_SPOT_FROM, months_drawn
+from .commodities import ALBERTA_CODES, MONTHLY_CODES, OLDER_PRICES, ORE_IRON_PERCENT, ORE_SPOT_FROM, months_drawn
 from .companies import FUND_PRICED, holders_named
 from .config import AKK_NAMED, ASSET_CODES, COMPANY_NAMES, COMPANY_SHARE_CURVES, BANXICO_NAMED, BNR_NAMED, BNR_YIELDS_NAMED, BR, BR_BANK_NAMED, BR_BANK_NAMED_ALONE, BR_TREASURY_NAMED, CH, CN, CNB_NAMED, CN_LENDING_RATES, COMPARE_KEY, CZ, HU, IN, IS, LISTED_BY_LISTING, LISTED_LABEL, MASTER_SYMBOLS, METAL_CODES, MNB_NAMED, MX, NBP_NAMED, OWN_PRICES_SUFFIX, PAYMENTS_BALANCE_LABELS, PAYMENTS_LABELS, PESO_RATE_ON_FRED_FROM, PL, RIKSBANK_NAMED, RO, SE, SNB_NAMED, STATICE_NAMED, MADE_UP_NOMINAL, TRUE_NATIONS, UK_SWAPS_FROM, US, YIELD_TERMS, ZA, ZA_TREASURY_NAMED, PlotConfig, compare_kind, compare_spread, nation_by_key, unit_words, with_compared_units
 from . import private_data
@@ -495,7 +495,7 @@ def _listed_named(names: Iterable[str], config: PlotConfig, nation_key: str) -> 
 # An exchange rate's curve that is of the peso ("MXN per USD", "CAD per MXN").
 _PESO_RATE = re.compile(r"\bMXN per |per MXN\b")
 # One that holds the price of a commodity drawn by the month, in whole ("CAD per tonne Copper", "MMBtu Japan LNG per bbl Brent"; 56.2 (b)) or before its daily
-# prices (gold, silver, platinum, palladium; Terry, 2026-12-28; the Henry Hub's, 56.5), by its code: the World Bank's, whose licence, CC BY 4.0, asks that it be named, or the IMF's.
+# prices (gold, silver, platinum, palladium; Terry, 2026-12-28; the Henry Hub's, 56.5), by its code: the World Bank's, whose licence, CC BY 4.0, asks that it be named, the IMF's, or the Government of Alberta's, whose licence asks it too (56.10).
 _BY_THE_MONTH = {code: re.compile(rf"\b{re.escape(unit_words(code))}\b") for code in (*METAL_CODES, "HHG", *MONTHLY_CODES)}
 # One adjusted for inflation, on a nation's chart or the comparison (54.54; ``config.FX_REAL_LABEL``, ``FX_REAL_LABEL_REBASED``),
 # or its change ("..., TTM % change").
@@ -524,8 +524,12 @@ _STATE_OR_LOCAL = re.compile(r"(?:State|Local) (?!&)")
 SEC_NAMED = "companies' and money managers' reports to the U.S. Securities and Exchange Commission"
 
 
+# The source of Alberta's two prices, as its licence asks it to be said.
+ALBERTA_NAMED = "the Government of Alberta (Open Government Licence - Alberta)"
+
+
 def _monthly_prices_named(curves: Iterable[tuple[str, str]], config: PlotConfig, amounts_in: str | None) -> list[str]:
-    """Whose monthly averages of commodities' prices ``curves`` hold: "the World Bank", "the IMF" (palladium's), each once.
+    """Whose monthly averages of commodities' prices ``curves`` hold: "the World Bank", "the IMF" (palladium's), the Government of Alberta (WCS's and AECO's), each once.
 
     A monthly commodity's are wherever it is drawn; a metal's and the U.S. gas's where the window
     holds a day its price is a month's average (``commodities.months_drawn``), a year
@@ -543,7 +547,7 @@ def _monthly_prices_named(curves: Iterable[tuple[str, str]], config: PlotConfig,
             begins = config.start if priced or not config.end_rates else config.end
             if (begins - pd.DateOffset(years=1) if config.ttm else begins) > last or config.end < first:
                 continue
-        named.append("the IMF" if code in IMF_MONTHS else "the World Bank")
+        named.append("the IMF" if code in IMF_MONTHS else ALBERTA_NAMED if code in ALBERTA_CODES else "the World Bank")
     return sorted(set(named), reverse=True)
 
 

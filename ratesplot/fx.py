@@ -157,7 +157,7 @@ their day; a rate asked for a conversion takes the last daily price, as it
 takes the last daily rate of a currency. The energy prices (56.2) are read so too,
 a unit a barrel, a gallon or an MMBtu, with no price of the moment.
 
-The World Bank's monthly prices (56.2 (b), ``commodities.MONTHLY_CODES``) are
+The World Bank's and Alberta's monthly prices (56.2 (b), 56.10, ``commodities.MONTHLY_CODES``) are
 averages of a month, so each is set against the mean of the other currency's rates
 in that month (``_by_month``), a point a month: against each day's rate the price
 would stand still through a month while the rate moved, and step on every 1st. WTI's
@@ -178,7 +178,7 @@ import pandas as pd
 from .baked import read_series
 from .cdn_archive_data import EMBEDDED_CDN_PER_USD_HISTORY
 from .cdn_data import valet_group_download
-from .commodities import MONTHLY_CODES, SPOT_SERIES, by_the_month, month_span, price_source, prices
+from .commodities import MONTHLY_CODES, QUOTED_IN, SPOT_SERIES, by_the_month, month_span, price_source, prices
 from .config import ASSET_CODES, COMPANY_CODES, DATE_COLUMN, DEM_PER_EUR, EURO_FROM, nation_by_key
 from .de_data import ecb_exchange_rate
 from .http import downloads_of, warn_once
@@ -253,6 +253,7 @@ _FRED_SERIES_OF = {
     "NZD": ((FX_USD_PER_NZD, False, None),),
     "ISK": ((FX_ISK_PER_USD, False, None),),
     **{code: ((series, False, None),) for code, series in SPOT_SERIES.items()},  # the energy prices (56.2)
+    "AEC": ((FX_CAD_PER_USD, False, None),),  # priced in Canadian dollars (56.10)
 }
 FX_FRED_TOGETHER = "FRED exchange rates, asked together"
 # After FRED's last day (batch 51.1): Valet's group of daily rates, each currency's column (Canadian dollars per unit;
@@ -579,6 +580,13 @@ def _after_fred(currency: str, on: pd.Timestamp) -> Rate | None:
     return _latest_value(_valet_after(currency, last), on, _valet_source(currency))
 
 
+def _in_dollars(code: str, until: pd.Timestamp | None = None, quote: MetalQuote | None = None) -> pd.Series:
+    """The price of ``code`` in U.S. dollars (``commodities.prices``): one published in another currency, AECO's gas in Canadian dollars (``commodities.QUOTED_IN``, 56.10), over that currency's average of the same month, so that in that currency a chart gives the published price again."""
+    values = prices(code, until, quote)
+    quoted = QUOTED_IN.get(code)
+    return values if quoted is None or values.empty else values / monthly_per_usd(quoted, pd.DatetimeIndex(values.index), until)
+
+
 def units_per_usd(currency: str, on: pd.Timestamp) -> Rate | None:
     """Return how many units of ``currency`` a U.S. dollar was worth on ``on`` (the latest rate by then), or None if none is known.
 
@@ -598,7 +606,7 @@ def units_per_usd(currency: str, on: pd.Timestamp) -> Rate | None:
         own = own_before_euro(key)
         return _latest_value(own.values, on, own.source)
     if currency in ASSET_CODES:
-        price = _latest_value(prices(currency, on), on, "")
+        price = _latest_value(_in_dollars(currency, on), on, "")
         return None if price is None else Rate(1.0 / price.value, price.dated, price_source(currency, price.dated))
     found = _from_fred(currency, on)
     if found is not None:
@@ -710,7 +718,7 @@ def units_per_usd_history(
         euro = units_per_usd_history(code, until)
         return pd.concat([own_before_euro(key).values, euro.loc[euro.index >= EURO_FROM]])
     if currency in ASSET_CODES:
-        return 1.0 / prices(currency, until, (quotes or {}).get(currency))
+        return 1.0 / _in_dollars(currency, until, (quotes or {}).get(currency))
     joined: pd.Series | None = None
     for part in [*_from_fred_history(currency), *(older.values for older in _older(currency))]:
         part = part.dropna().sort_index()

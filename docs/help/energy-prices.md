@@ -1,6 +1,6 @@
 # Oil, gasoline, diesel and natural gas
 
-The daily price of five sources of energy, each in the unit it is quoted in: WTI and Brent crude oil by the barrel (bbl, 42 U.S. gallons), gasoline and diesel at New York Harbor by the U.S. gallon (gal, 3.785 litres), and natural gas at the Henry Hub by the million British thermal units (MMBtu). Their boxes are in the block Commodities, after the [metals'](?help=gold-and-silver), and work as theirs do: each ticked gives a tab and a chart of its own, with or without a nation ticked, whether or not [Exchange rates](?help=exchange-rates) is ticked under Curve selection. Seven more, by the month alone, natural gas in Europe and Japan among them, stand beside them there: [Copper, grains, soybeans, and gas in Europe and Japan](?help=monthly-prices).
+The daily price of five sources of energy, each in the unit it is quoted in: WTI and Brent crude oil by the barrel (bbl, 42 U.S. gallons), gasoline and diesel at New York Harbor by the U.S. gallon (gal, 3.785 litres), and natural gas at the Henry Hub by the million British thermal units (MMBtu). Their boxes are in the block Commodities, after the [metals'](?help=gold-and-silver), and work as theirs do: each ticked gives a tab and a chart of its own, with or without a nation ticked, whether or not [Exchange rates](?help=exchange-rates) is ticked under Curve selection. Others, by the month alone, stand among them there: Alberta's crude oil (WCS) and natural gas (AECO), and gas in Europe and Japan: [Commodities by the month](?help=monthly-prices).
 
 ## The chart
 

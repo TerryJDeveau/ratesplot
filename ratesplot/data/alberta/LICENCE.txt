@@ -1,0 +1,7 @@
+The figures in this folder are the Government of Alberta's, each as published.
+AECO.csv, and WCS.csv from 2009-01: contains information licensed under the Open Government Licence - Alberta (https://open.alberta.ca/licence),
+from the "Monthly reference price calculations" and the "BVM components" of https://open.alberta.ca.
+ARP.csv, and WCS.csv to 2008-12: from the Alberta Economic Dashboard (https://economicdashboard.alberta.ca), under alberta.ca's terms,
+https://www.alberta.ca/disclaimer, read 2027-01-02: copied for non-commercial use, the figures not modified, the Government of Alberta named as their
+source; this copy is no official version of them, nor made in affiliation with the Government of Alberta or with its endorsement.
+A figure ratesplot works out from these is its own, not the Government of Alberta's.

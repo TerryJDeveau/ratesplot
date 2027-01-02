@@ -1,16 +1,16 @@
-# Commodities by the month: metals, iron ore, coal, gas and food
+# Commodities by the month: metals, iron ore, coal, oil, gas and food
 
-The price of nineteen commodities more, by the month: copper, aluminium, nickel, zinc, lead, tin, iron ore, coal, wheat, rice, soybeans and maize (corn) by the tonne (1,000 kilograms); coffee, cocoa, sugar, cotton and beef by the kilogram (kg); and natural gas in Europe and liquefied natural gas (LNG) in Japan by the million British thermal units (MMBtu). Their boxes are in the block Commodities, copper and the other metals after the [four priced by the ounce](?help=gold-and-silver), the two gases and coal after the [energy prices](?help=energy-prices), the rest last, and work as theirs do: each ticked gives a tab and a chart of its own, with or without a nation ticked, whether or not [Exchange rates](?help=exchange-rates) is ticked under Curve selection.
+The price of twenty-one commodities more, by the month: copper, aluminium, nickel, zinc, lead, tin, iron ore, coal, wheat, rice, soybeans and maize (corn) by the tonne (1,000 kilograms); coffee, cocoa, sugar, cotton and beef by the kilogram (kg); Western Canadian Select (WCS), Alberta's heavy crude oil, by the barrel (bbl); and natural gas in Alberta (AECO) and in Europe, and liquefied natural gas (LNG) in Japan, by the million British thermal units (MMBtu). Their boxes are in the block Commodities, copper and the other metals after the [four priced by the ounce](?help=gold-and-silver), WCS after Brent and the three gases after the Henry Hub's among the [energy prices](?help=energy-prices), coal after them, the rest last, and work as theirs do: each ticked gives a tab and a chart of its own, with or without a nation ticked, whether or not [Exchange rates](?help=exchange-rates) is ticked under Curve selection.
 
 ## The chart
 
 One line for each currency of the nations ticked, "CAD per tonne Copper"; with none, the price in U.S. dollars. With Also treat as currency ticked (it is unticked at first), one line more for each other commodity ticked, "bbl Brent per tonne Copper": how many barrels of oil a tonne of copper buys. The master currency, the axis limits, the Compare tab and Inflation adjusted act on these charts as on gold's and silver's: [Gold and silver](?help=gold-and-silver).
 
-Each price is the average of a month, dated by the month's first day and drawn as a step to the next. In another currency, or in another commodity, it is set against the average of that one over the same month: 5,058 dollars a tonne of copper in 2020-04, at that month's average of 1.4048 Canadian dollars to the U.S. dollar, is 7,105 Canadian dollars. Where the End date falls within a month, that month's average is still the whole month's. A line ends at the last month published, which comes out early in the month after it.
+Each price is the average of a month (WCS's, its settlement price), dated by the month's first day and drawn as a step to the next. In another currency, or in another commodity, it is set against the average of that one over the same month: 5,058 dollars a tonne of copper in 2020-04, at that month's average of 1.4048 Canadian dollars to the U.S. dollar, is 7,105 Canadian dollars. Where the End date falls within a month, that month's average is still the whole month's. A line ends at the last month published, which comes out early in the month after it; WCS's about the 20th of the month after, AECO's in the middle of the month after that.
 
 ## Where the prices come from
 
-The [World Bank's commodity prices](https://www.worldbank.org/en/research/commodity-markets) (the Pink Sheet, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)), in U.S. dollars, each from 1960 but coal, from 1970, and Japan's LNG, from 1977:
+All but Alberta's two: the [World Bank's commodity prices](https://www.worldbank.org/en/research/commodity-markets) (the Pink Sheet, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)), in U.S. dollars, each from 1960 but coal, from 1970, and Japan's LNG, from 1977:
 
 - **Copper:** grade A, the settlement price of the London Metal Exchange.
 - **Aluminium, nickel, zinc, lead and tin:** the settlement prices of the London Metal Exchange, before 2005 its cash prices for aluminium and nickel, and before 1990-04 for zinc. Aluminium's stands still for up to 42 months in the 1960s, when its producers set it.
@@ -29,8 +29,26 @@ The [World Bank's commodity prices](https://www.worldbank.org/en/research/commod
 
 ⚠ **Prices that hardly move.** For some years in the 1960s and early 1970s several of these stand still for months on end: posted, contract or supported prices, not those of an open market.
 
-The program keeps a copy of each series, renewed by a daily job, and reads that copy alone.
+## Alberta's oil and gas
+
+Both are the Government of Alberta's own monthly figures. No daily price of either is published that a program may read and keep.
+
+- **WCS crude oil:** Western Canadian Select, a blend of heavy oils, at Hardisty, Alberta, in U.S. dollars, from 2005-01: the settlement price of each month of production, which is not the average of that month's days. From 2009 it is read from the province's yearly files ([BVM components](https://open.alberta.ca/publications/bvm-components)), and before that from its [Economic Dashboard](https://economicdashboard.alberta.ca/dashboard/wcs-oil-price/), which has the same figures for every month they share. Its lowest month is 3.50 dollars, 2020-04.
+- **AECO NG, from 2011:** natural gas at Alberta's trading hub, AB-NIT, also called AECO. Each month's figure is the average of every sale of gas delivered there in that month on the exchange ICE NGX, whether agreed by the day or for the whole month, each sale counted by its volume. It is published in Canadian dollars per gigajoule (GJ), to three decimals, in the province's [monthly calculations](https://open.alberta.ca/publications/monthly-reference-price-calculations-2026).
+- **AECO NG, 1988 to 2010:** another price, and the chart says so, "Alberta Reference Price before 2011": the [Natural Gas Reference Price](https://economicdashboard.alberta.ca/dashboard/natural-gas-price/) on which the province's royalties are worked out, from 1994-01, and its average market price of gas before that. The reference price is what gas was worth where it leaves the gas plant, with the cost of moving it to the hub taken off. From 2011 to 2026 it stood 0.16 to 0.35 Canadian dollars per GJ below AECO's price, 0.22 in the middle month, so a step of that size where the two join is the change of price, not of the market.
+
+A million Btu is 1.055056 GJ, so a price of 2.00 Canadian dollars per GJ is drawn as 2.11 per MMBtu. In Canadian dollars the chart gives the price published, times that; in U.S. dollars, that price at the month's average exchange rate.
+
+⚠ **Two misprints mended.** For 2007-10 and 2008-06 the province's dashboard has 6.96 and 9.87 Canadian dollars per GJ; its own calculations for those months say 4.96 and 9.81, and those are drawn.
+
+⚠ **Gas at or below zero.** Gas in Alberta has sold for less than nothing on some days, but no month's average has: the lowest is 0.695 Canadian dollars per GJ, 2024-09. A log axis shows nothing at or below zero, so if a month's average ever is, that month and as few of its neighbours as will do are drawn as one level line, at their average: enough of them that the average is above 1.00 Canadian dollar per GJ and that at least as many of the months are above zero as not. The message log then names the months and the price of each.
+
+Contains information licensed under the [Open Government Licence - Alberta](https://open.alberta.ca/licence). The figures from the dashboard are copied unchanged, for non-commercial use, under [alberta.ca's terms](https://www.alberta.ca/disclaimer). A data file or a saved picture that holds either price names the Government of Alberta.
+
+## The program's copies
+
+The program keeps a copy of each series, renewed by a daily job, and reads that copy alone; for WCS and AECO, once a newer month can be out, the newest copy that the job has made, from GitHub. Alberta's site is asked for a month only once it is due.
 
 ## On the command line
 
-`--nations:ca,us --commodities:copper,aluminium,nickel,zinc,lead,tin,ironore,europegas,japanlng,coal,wheat,rice,soybeans,maize,coffee,cocoa,sugar,cotton,beef` (at least `--comm`), or by their codes, `cpr`, `alu`, `nkl`, `znc`, `led`, `tin`, `iro`, `eug`, `lng`, `coa`, `wht`, `ric`, `soy`, `maz` (or `corn`), `cof`, `coc`, `sug`, `ctn` and `bee`; `--commodities:wheat` alone draws wheat's chart alone. `--wht:top:500` and `--wht:bottom:100` set its price axis. `--master:WHT` draws every amount in tonnes of wheat while wheat is among the commodities named, `--compare:fx --base:copper` compares the currencies against a tonne of copper, and `--compare:commodities` the prices of the commodities named, each at 100 on the first date they all have.
+`--nations:ca,us --commodities:copper,aluminium,nickel,zinc,lead,tin,ironore,wcs,aeco,europegas,japanlng,coal,wheat,rice,soybeans,maize,coffee,cocoa,sugar,cotton,beef` (at least `--comm`), or by their codes, `cpr`, `alu`, `nkl`, `znc`, `led`, `tin`, `iro`, `wcs`, `aec`, `eug`, `lng`, `coa`, `wht`, `ric`, `soy`, `maz` (or `corn`), `cof`, `coc`, `sug`, `ctn` and `bee`; `--commodities:wheat` alone draws wheat's chart alone. `--wht:top:500` and `--wht:bottom:100` set its price axis. `--master:WHT` draws every amount in tonnes of wheat while wheat is among the commodities named, `--compare:fx --base:copper` compares the currencies against a tonne of copper, and `--compare:commodities` the prices of the commodities named, each at 100 on the first date they all have.

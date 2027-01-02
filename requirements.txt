@@ -4,7 +4,7 @@
 # only (streamlit run streamlit_app.py); pillow comes with it and serves the
 # window's preview. openpyxl writes Export chart's XLSX workbooks (batch
 # 11.1), and is read by the UK's bake; re-baking the historical data
-# (tools/bake_archives.py) also needs pyodbc and xlrd, the program does not.
+# (tools/bake_archives.py) also needs pyodbc, xlrd and pdfplumber, the program does not.
 matplotlib==3.11.2
 numpy==2.5.3
 openpyxl==3.1.5

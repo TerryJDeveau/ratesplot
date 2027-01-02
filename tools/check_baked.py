@@ -147,7 +147,7 @@ sys.path.insert(0, str(ROOT))
 
 import add_south_african_interest  # noqa: E402
 import synthetic_sources  # noqa: E402  (Banco de México's answers made up; no matplotlib, which the daily job has not)
-from ratesplot import au_data, banxico_data, companies, companies_abroad, bcb_data, bake, tesouro_data, bake_asker, baked, bis_data, cdn_data, ce_data, ch_data, cn_data, commodities, config, de_data, dk_data, equities, euro_data, fx, http, imf_data, in_data, is_data, jp_data, listed, latest, metals, mofcn_data, mx_data, no_data, nz_data, payments, qpsd_data, revenue, rates, rbi_data, se_data, snb_data, uk_data, us_data, za_data  # noqa: E402
+from ratesplot import alberta_data, au_data, banxico_data, companies, companies_abroad, bcb_data, bake, tesouro_data, bake_asker, baked, bis_data, cdn_data, ce_data, ch_data, cn_data, commodities, config, de_data, dk_data, equities, euro_data, fx, http, imf_data, in_data, is_data, jp_data, listed, latest, metals, mofcn_data, mx_data, no_data, nz_data, payments, qpsd_data, revenue, rates, rbi_data, se_data, snb_data, uk_data, us_data, za_data  # noqa: E402
 from ratesplot.config import DATE_COLUMN  # noqa: E402
 
 RESULTS: list[bool] = []
@@ -226,6 +226,7 @@ def check_files() -> None:
         ("ABS spreadsheets", au_data.ABS_SHEETS_SOURCE, bake.absxl_baked_codes()),
         ("Frankfurter", metals.FRANKFURTER_BAKED_SOURCE, bake.frankfurter_baked_codes()),
         ("World Bank", metals.WORLD_BANK_BAKED_SOURCE, bake.worldbank_baked_codes()),
+        ("Government of Alberta", commodities.ALBERTA_BAKED_SOURCE, bake.alberta_baked_codes()),
         ("OECD", equities.OECD_BAKED_SOURCE, bake.oecd_baked_codes()),
         ("the companies' values", companies.COMPANIES_BAKED_SOURCE, [*bake.companies_baked_codes(), *by_hand]),
         ("the euro nations' own currencies", fx.G5_BAKED_SOURCE, bake.g5_baked_codes()),
@@ -1124,6 +1125,137 @@ class _ChinasMinistry:
             **{config.MOFCN_RELEASES_URL + address: partial(self.release, quarter) for quarter, address in self.listed.items()},
         }
         return by_url[url]()
+
+
+class _Alberta:
+    """The Government of Alberta's site made up: its pages in their own form, and as its PDFs the lines they hold, each month's figures there from the day given."""
+
+    def __init__(self) -> None:
+        self.asked: list[str] = []
+        self.oil_to, self.gas_to = pd.Timestamp("2026-11-01"), pd.Timestamp("2026-10-01")
+        self.instead: dict[str, object] = {}  # an address's end -> the bytes, or the error, answered in its place
+
+    @staticmethod
+    def page(titles: dict[str, str]) -> bytes:
+        return "".join(f'<h3>\r\n <a class="heading" href="https://open.alberta.ca/dataset/1/download/{name}.pdf" title="{title}"><i></i> {title} </a></h3>' for title, name in titles.items()).encode()
+
+    @staticmethod
+    def oil(month: pd.Timestamp) -> float:
+        return round(40 + month.year % 10 + month.month / 100, 2)
+
+    @staticmethod
+    def gas(month: pd.Timestamp) -> float:
+        return round(2 + month.year % 10 / 10 + month.month / 1000, 3)
+
+    def calculation(self, month: pd.Timestamp) -> bytes:
+        before = (self.gas(month) - 0.275) * 0.981
+        return "\n".join([f"Mo nthly Reference Price Calculations - {month:%B %Y}", "Gas a nd In-Stream Component Reference Prices", f"Gas Reference Price ${before:.2f} /GJ", "Breakdown:",
+                          f"Nova Inventory Transfer Purchase Price-Alberta Market Price from NGX ${self.gas(month):.3f} /GJ", "Intra-Alberta Transportation Deduction (IATD) $0.275 /GJ",
+                          f"Price Before Pipeline Factor ${self.gas(month) - 0.275:.3f} /GJ", "Pipeline Fuel/Loss Factor 0.981", f"Price Before Amendments ${before:.3f} /GJ", f"Reference Price ${before:.2f} /GJ"]).encode()
+
+    def components(self, year: int) -> bytes:
+        months = pd.date_range(f"{year}-01-01", min(pd.Timestamp(f"{year}-12-01"), self.oil_to), freq="MS")
+        return "\n".join(["Bitumen Valuation Methodology (BVM) Components", "WCS WCS Dilbit WCS Bitumen Condensate", "Production Settlement Volume Synbit WCS Blend", f"{year} ($CDN/$US) ($US/bbl) ($US/bbl) (Kg/m3@15oC)",
+                          *(f"{month:%b} 1.37780 {self.oil(month):.2f} 1.00 2.03 921.1 522.51 753.4 195.03" for month in months), f"{year} ($CDN/tonne) Threshold", "Jan 24.45 40.00% 0.00000"]).encode()
+
+    def get(self, url: str) -> bytes:
+        self.asked.append(url)
+        for ending, answer in self.instead.items():
+            if url.endswith(ending):
+                if isinstance(answer, Exception):
+                    raise answer
+                return answer
+        if url.endswith("table=OilPrices"):
+            months = pd.date_range("1986-01-01", "2026-10-01", freq="MS")
+            return json.dumps([{"Date": f"{month:%Y-%m-%d}T00:00:00", "Type ": kind, "Unit": "$US/bbl", "Value": None if kind == "WCS" and month.year < 2005 else self.oil(month)} for month in months for kind in ("WCS", "WTI")]).encode()
+        if url.endswith("table=NaturalGasPrices"):
+            return json.dumps([{"Date": f"{month:%Y-%m-%d}T00:00:00", "Type ": "NatGas", "Unit": "$CDN/GJ", "Value": 1.5} for month in pd.date_range("1988-01-01", "2026-10-01", freq="MS")]).encode()
+        if url.endswith("/bvm-components"):
+            return self.page({f"BVM components : {year}": f"bvm-{year}" for year in range(2026, 2008, -1)})
+        if (year := re.search(r"/monthly-reference-price-calculations-(\d{4})$", url)) is not None:
+            return self.page({f"{month:%B %Y}": f"rp-{month:%Y-%m}" for month in pd.date_range(f"{year[1]}-01-01", min(pd.Timestamp(f"{year[1]}-12-01"), self.gas_to), freq="MS")})
+        if (year := re.search(r"/bvm-(\d{4})\.pdf$", url)) is not None:
+            return self.components(int(year[1]))
+        return self.calculation(pd.Timestamp(re.search(r"/rp-(\d{4}-\d\d)\.pdf$", url)[1]))
+
+
+def check_alberta(folder: Path) -> None:
+    """56.10: Alberta's oil and gas prices, read and baked from made-up pages and files in their own forms: asked only once a month can be out, a fault told from a month not out yet."""
+    site, waits, clock = _Alberta(), [], [0.0]
+
+    def raised(run) -> str:
+        try:
+            run()
+        except Exception as exc:
+            return str(exc)
+        return ""
+
+    def run(on: str) -> tuple[dict[str, bake.SeriesBake], int, str]:
+        """One run of the bake on ``on``, its clock moved by its own waits alone: its results, how many requests it made, what it said."""
+        site.asked.clear()
+        baked.forget_read_files()
+        said = io.StringIO()
+        ask = alberta_data.Asker(get=site.get, requests_a_run=alberta_data.HISTORY_REQUESTS, pause=lambda seconds: (waits.append(seconds), clock.__setitem__(0, clock[0] + seconds)))
+        with contextlib.redirect_stdout(said):
+            made = {result.code: result for result in bake.bake_alberta_history(ask=ask, today=pd.Timestamp(on))}
+        baked.forget_read_files()
+        return made, len(site.asked), said.getvalue()
+
+    def held(code: str) -> pd.Series:
+        baked.forget_read_files()
+        return baked.read_series("alberta", code)
+
+    kept = baked.DATA_FOLDER, alberta_data.pdf_lines
+    try:
+        baked.DATA_FOLDER = folder / "alberta_made_up"
+        alberta_data.pdf_lines = lambda content: content.decode().splitlines()
+        bake_asker.time = type("Clock", (), {"monotonic": staticmethod(lambda: clock[0]), "sleep": staticmethod(lambda _seconds: None)})
+        made, asked, said = run("2027-01-02")
+        check("Alberta's first bake: the dashboard's two tables, the yearly files of oil from 2009 and a file a month of gas from 2011, eleven seconds between two requests",
+              (asked, set(waits)) == (2 + 1 + 18 + 16 + 190, {11.0}) and not any(each.error for each in made.values()), (asked, set(waits), {code: each.error for code, each in made.items()}))
+        spans = {code: (f"{held(code).index[0]:%Y-%m}", f"{held(code).index[-1]:%Y-%m}", len(held(code))) for code in commodities.ALBERTA_SERIES_READ}
+        check("... each from its first month to its last, none missing", spans == {"WCS": ("2005-01", "2026-11", 263), "AECO": ("2011-01", "2026-10", 190), "ARP": ("1988-01", "2010-12", 276)}, spans)
+        check("... every figure as its file has it", all(price == site.oil(month) for month, price in held("WCS").items()) and all(price == (alberta_data.READ_BY_EYE[month]["market price"] if month in alberta_data.READ_BY_EYE else site.gas(month)) for month, price in held("AECO").items()) and set(held("ARP")) == {1.5})
+        check("nothing asked before a month can be out", [run(day)[1] for day in ("2027-01-02", "2027-01-14")] == [0, 0] and "nothing due" in run("2027-01-14")[2])
+        made, asked, said = run("2027-01-18")
+        check("on the days it can be, its page and its file asked; not there yet, no failure and nothing written", (made, asked) == ({}, 3) and "nothing for 2026-12 yet" in said and "nothing for 2026-11 yet" in said, (list(made), asked, said))
+        site.oil_to, site.gas_to = pd.Timestamp("2026-12-01"), pd.Timestamp("2026-11-01")
+        made, asked, _said = run("2027-01-20")
+        check("... and once there, added", asked == 4 and (held("WCS").index[-1], held("AECO").index[-1]) == (pd.Timestamp("2026-12-01"), pd.Timestamp("2026-11-01")) and held("AECO").iloc[-1] == site.gas(pd.Timestamp("2026-11-01"))
+              and not any(each.error for each in made.values()), asked)
+        before = {code: held(code) for code in commodities.ALBERTA_SERIES_READ}
+        made, _asked, said = run("2027-03-12")
+        check("a month three weeks overdue a fault, its file as it was", "due 2027-02-18: has the page changed" in (made["WCS"].error or "") and "AECO" in made and held("WCS").equals(before["WCS"]), {code: each.error for code, each in made.items()})
+        site.gas_to = pd.Timestamp("2026-12-01")
+        gone = requests.HTTPError("404", response=type("Answer", (), {"status_code": 404})())
+        site.instead = {"calculations-2027": gone, "bvm-components": site.page({f"BVM components : {year}": f"bvm-{year}" for year in range(2026, 2008, -1)})}
+        made, _asked, said = run("2027-02-20")
+        check("a new year's page not there yet, no fault", made["AECO"].error is None and held("AECO").index[-1] == pd.Timestamp("2026-12-01") and "Alberta's page of the yearly files has nothing for 2027-01 yet" in said, said)
+        _made, _asked, said = run("2027-03-20")
+        check("... nor for the gas", "no page of 2027's gas prices, has nothing for 2027-01 yet" in said, said)
+        site.instead = {"bvm-components": b"<html>Moved</html>", "calculations-2027": http.SourceRefused("the Government of Alberta refused the request (403)")}
+        made, asked, said = run("2027-03-20")
+        check("a page that lists no file, and a refusal, each a fault of its own", "lists no PDF" in made["WCS"].error and "taken as no; take 'alberta' out" in made["AECO"].error, {code: each.error for code, each in made.items()})
+    finally:
+        baked.DATA_FOLDER, alberta_data.pdf_lines = kept
+        bake_asker.time = time
+        baked.forget_read_files()
+
+    month = pd.Timestamp("2025-09-01")
+    lines = site.calculation(month).decode().splitlines()
+    parse = alberta_data.parse_calculation
+    check("a calculation's price, below zero too", parse(lines, month) == (2.509, 2.19) and alberta_data._amount("-$0.120") == alberta_data._amount("($0.120)") == alberta_data._amount("$-0.120") == -0.12)
+    wrong = [line.replace("$2.509", "$5.209") for line in lines]
+    check("one that doesn't add up refused, another month's, and one without its price", "doesn't add up: (5.209 - 0.275) x 0.981" in raised(lambda: parse(wrong, month)) and "is not October 2025's" in raised(lambda: parse(lines, pd.Timestamp("2025-10-01")))
+          and "has no market price" in raised(lambda: parse([line for line in lines if "NGX" not in line], month)))
+    check("one whose words are drawn as shapes: the figures read by eye, where they have been, else a fault that says so", parse(["Monthly Reference Price Calculations", "October 2021", "Page 1"], pd.Timestamp("2021-10-01")) == (4.298, 4.01)
+          and "to be read by eye" in raised(lambda: parse(["Monthly Reference Price Calculations", "September 2025", "Page 1"], month)))
+    oil = site.components(2024).decode().splitlines()
+    check("a year's file of oil, the first table alone; another year's refused, and a table without the price", len(alberta_data.parse_components(oil, 2024)) == 12 and "file of 2023 has no table" in raised(lambda: alberta_data.parse_components(oil, 2023))
+          and "no table of WCS settlement prices" in raised(lambda: alberta_data.parse_components([line.replace("Settlement", "Posted") for line in oil], 2024)))
+    table = json.loads(site.get("table=NaturalGasPrices"))
+    check("the dashboard's table refused with a month gone, or in another unit", "lacks a month of ARP" in raised(lambda: alberta_data.parse_dashboard(json.dumps(table[1:]).encode(), "ARP"))
+          and "in $US/GJ, not $CDN/GJ" in raised(lambda: alberta_data.parse_dashboard(json.dumps([row | {"Unit": "$US/GJ"} for row in table]).encode(), "ARP")))
 
 
 def check_mofcn(folder: Path) -> None:
@@ -2094,6 +2226,7 @@ def main() -> int:
         check_prime_by_days()
         check_treasury_statements(Path(temporary))
         check_rbi(Path(temporary))
+        check_alberta(Path(temporary))
         check_mofcn(Path(temporary))
         check_banxico(Path(temporary))
         check_brazil(Path(temporary))

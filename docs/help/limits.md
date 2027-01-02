@@ -239,6 +239,10 @@ Top and Bottom are the numbers of its price's axis, each currency's price of a b
 
 Top and Bottom are the numbers of its price's axis, each currency's price of a barrel, as `150`: `--brt:top:150` (or `--brent:top:150`). They take no currency, and "All" passes them by. Max and Min are greyed: the chart has no yields.
 
+### WCS crude oil
+
+Top and Bottom are the numbers of its price's axis, each currency's price of a barrel, as `120`: `--wcs:top:120`. They take no currency, and "All" passes them by. Max and Min are greyed: the chart has no yields.
+
 ### NYH gasoline
 
 Top and Bottom are the numbers of its price's axis, each currency's price of a U.S. gallon, as `5`: `--gsl:top:5` (or `--gasoline:top:5`). They take no currency, and "All" passes them by. Max and Min are greyed: the chart has no yields.
@@ -250,6 +254,10 @@ Top and Bottom are the numbers of its price's axis, each currency's price of a U
 ### Henry Hub NG
 
 Top and Bottom are the numbers of its price's axis, each currency's price of a million Btu, as `15`: `--hhg:top:15` (or `--henryhub:top:15`). They take no currency, and "All" passes them by. Max and Min are greyed: the chart has no yields.
+
+### AECO NG
+
+Top and Bottom are the numbers of its price's axis, each currency's price of a million Btu, as `15`: `--aec:top:15` (or `--aeco:top:15`). They take no currency, and "All" passes them by. Max and Min are greyed: the chart has no yields.
 
 ### Europe NG
 

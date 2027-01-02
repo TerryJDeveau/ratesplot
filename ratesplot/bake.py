@@ -58,7 +58,7 @@ import numpy as np
 import pandas as pd
 import requests
 
-from . import bake_asker, baked, http
+from . import alberta_data, bake_asker, baked, http
 from .cdn_data import (
     ARCHIVED_PAYMENTS_READ,
     BOC_3M_AUCTION_SERIES,
@@ -232,7 +232,7 @@ from .euro_data import (
     webstat_download,
 )
 from .ecb_stand_ins import stand_ins
-from .commodities import DAILY_FROM, OIL_BAKED_SOURCE, OLD_GAS_SERIES, OLD_WTI_SERIES, SPOT_SERIES, WTI_FUTURE_SERIES, WTI_SPOT_FROM, parse_eia_future, parse_wellhead_years
+from .commodities import AECO_FROM, AECO_SERIES, ALBERTA_BAKED_SOURCE, ALBERTA_REFERENCE_SERIES, ALBERTA_SERIES_READ, DAILY_FROM, OIL_BAKED_SOURCE, OLD_GAS_SERIES, OLD_WTI_SERIES, SPOT_SERIES, WCS_SERIES, WTI_FUTURE_SERIES, WTI_SPOT_FROM, parse_eia_future, parse_wellhead_years
 from .fx import ECB_RATES_READ, ECU_SERIES, FX_SERIES, G5_BAKED_SOURCE, IMF_RATES_READ, IMF_RATES_TO, OWN_CURRENCY
 from .au_data import (
     ABS_BAKED_SOURCE,
@@ -4385,6 +4385,106 @@ def bake_worldbank_history(folder: Path | None = None, *, accept_withdrawn: bool
     titles["IRO"] = ("from 2006 nominal U.S. dollars per dry tonne of ore, the month's average, landed in China; before it U.S. cents per 1 % of iron in a dry tonne\n"
                      "(dmtu), Brazil's contract price for the year, f.o.b. Brazil, as the workbook's Description sheet says; the program draws those for a tonne (ratesplot.commodities)")
     return _bake_live_series(WORLD_BANK_BAKED_SOURCE, titles, download, comment, folder, accept_withdrawn)
+
+
+# Alberta's files (56.10; ``alberta_data``): each one's title, and the licence of its figures.
+_OGL_ALBERTA = "Contains information licensed under the Open Government Licence - Alberta (https://open.alberta.ca/licence)"
+_ALBERTA_TITLES = {
+    WCS_SERIES: ("Western Canadian Select at Hardisty, U.S. dollars per barrel, the settlement price of each month of production: from 2009-01 the files \"BVM components\" "
+                 "(https://open.alberta.ca/publications/bvm-components),\nto 2008-12 the Alberta Economic Dashboard (https://economicdashboard.alberta.ca)", _OGL_ALBERTA + "; to 2008-12, see LICENCE.txt"),
+    AECO_SERIES: ("the Alberta Market Price of natural gas at AB-NIT (AECO), from NGX, Canadian dollars per gigajoule, the month's average by volume,\n"
+                  "from the \"Monthly reference price calculations\" (https://open.alberta.ca/publications/monthly-reference-price-calculations-2026 and the years before)", _OGL_ALBERTA),
+    ALBERTA_REFERENCE_SERIES: ("the Alberta Natural Gas Reference Price, and before 1994-01 the average market price, Canadian dollars per gigajoule, from the Alberta Economic Dashboard\n"
+                               "(https://economicdashboard.alberta.ca); to 2010-12, its later months not kept", "See LICENCE.txt"),
+}
+assert tuple(_ALBERTA_TITLES) == ALBERTA_SERIES_READ
+
+
+def alberta_baked_codes() -> list[str]:
+    """The names of the Government of Alberta's baked files (``commodities.ALBERTA_SERIES_READ``)."""
+    return list(ALBERTA_SERIES_READ)
+
+
+def bake_alberta_history(
+    folder: Path | None = None, *, accept_withdrawn: bool = False, ask: alberta_data.Asker | None = None, today: pd.Timestamp | None = None
+) -> list[SeriesBake]:
+    """Bake the months of Alberta's oil and gas prices that are due, into ``ratesplot/data/alberta/`` (56.10): the one reader of its files (``alberta_data.Asker``).
+
+    Terry: "We only poll for data we need". So, until a month's figure can be out
+    (``commodities.ALBERTA_OUT``), nothing is asked; from then on, each run until it is there:
+
+    * oil: the page that lists the yearly files, then the year's, whose months go over those baked;
+    * gas: the year's page, then the month's calculation, read once.
+
+    A file missing here is read from its first month on, what the dashboard alone has in one
+    request, and the run then makes as many requests as that takes (``alberta_data.HISTORY_REQUESTS``:
+    by hand, once). A month overdue, a page or a file changed, and a refusal each fail the series
+    asked for, whose file stays as it was. ``folder`` and ``accept_withdrawn`` as every live
+    source's; ``ask`` and ``today`` for the harnesses.
+    """
+    print("Baking the Government of Alberta's prices of crude oil and natural gas …")
+    today = today or pd.Timestamp.now(tz="UTC").tz_localize(None).normalize()
+    whole = any(baked.read_series(ALBERTA_BAKED_SOURCE, code) is None for code in ALBERTA_SERIES_READ)
+    ask = ask or (alberta_data.Asker(requests_a_run=alberta_data.HISTORY_REQUESTS) if whole else alberta_data.Asker())
+    run = _AskedInRuns(ALBERTA_BAKED_SOURCE, ALBERTA_SERIES_READ, ask)
+    month_on = pd.DateOffset(months=1)
+
+    def older(code: str) -> None:
+        if run.held[code] is None:
+            run.take({code: alberta_data.parse_dashboard(ask(alberta_data.dashboard_address(code)), code)}, over=False)
+
+    def next_month(code: str, first: pd.Timestamp) -> pd.Timestamp:
+        had = run.held[code]
+        return first if had is None else max(first, had.index[-1] + month_on)
+
+    def oil() -> None:
+        month, listed = next_month(WCS_SERIES, alberta_data.COMPONENTS_FROM), None
+        while alberta_data.is_due(WCS_SERIES, month, today):
+            listed = listed or alberta_data.files_listed(ask(alberta_data.COMPONENTS_PAGE))
+            address = listed.get(alberta_data.components_title(month.year))
+            if address is None:
+                raise alberta_data.lacking(WCS_SERIES, month, today, "Alberta's page of the yearly files")
+            values = alberta_data.parse_components(alberta_data.pdf_lines(ask(address)), month.year)
+            if month not in values.index:
+                raise alberta_data.lacking(WCS_SERIES, month, today, f"Alberta's file of {month.year}")
+            run.take({WCS_SERIES: values}, over=True)
+            month = values.index[-1] + month_on
+
+    def year_of_gas(month: pd.Timestamp) -> dict[str, str]:
+        try:
+            return alberta_data.files_listed(ask(alberta_data.CALCULATIONS_PAGE.format(year=month.year)))
+        except requests.HTTPError as exc:
+            if exc.response is None or exc.response.status_code != 404:
+                raise
+            raise alberta_data.lacking(AECO_SERIES, month, today, f"Alberta's site, with no page of {month.year}'s gas prices,") from None
+
+    def gas() -> None:
+        month, listed = next_month(AECO_SERIES, AECO_FROM), {}
+        while alberta_data.is_due(AECO_SERIES, month, today):
+            if month.year not in listed:
+                listed[month.year] = year_of_gas(month)
+            address = listed[month.year].get(alberta_data.month_title(month))
+            if address is None:
+                raise alberta_data.lacking(AECO_SERIES, month, today, f"Alberta's page of {month.year}'s gas prices")
+            found = alberta_data.parse_calculation(alberta_data.pdf_lines(ask(address)), month)
+            run.take({AECO_SERIES: pd.Series([found.market], index=[month], name=AECO_SERIES)}, over=False)
+            month += month_on
+
+    for code in alberta_data.DASHBOARD_TABLES:
+        run.step((code,), partial(older, code))
+    run.step((WCS_SERIES,), oil)
+    run.step((AECO_SERIES,), gas)
+
+    def comment(code: str, title: str) -> str:
+        return (
+            f"Source: Government of Alberta: {title}.\n"
+            f"{_ALBERTA_TITLES[code][1]}.\n"
+            f"Each month by its first day, as published{', two misprints among them (ratesplot.commodities mends them)' if code == ALBERTA_REFERENCE_SERIES else ''}.\n"
+            "Written by tools/bake_archives.py --only alberta (ratesplot.bake), read by ratesplot.baked;\n"
+            "not edited by hand."
+        )
+
+    return run.bake({code: title for code, (title, _licence) in _ALBERTA_TITLES.items()}, comment, folder, accept_withdrawn)
 
 
 def oecd_baked_codes() -> list[str]:

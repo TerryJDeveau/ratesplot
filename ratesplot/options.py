@@ -1672,7 +1672,7 @@ OPTIONS: tuple[Option, ...] = (
         "palladium's chart, its price in each\ncurrency (only when named); with\n--compare:fx, a curve on that chart too",
         names=("palladium",), shortest=3, label="Palladium", command_line=False, panel="commodities", topic="gold-and-silver",
     ),
-    # 56.2 (11.3, 11.5), in Terry's order (56.6): copper, energy (the EIA's by the day, two gases of the World Bank's by the month), the grains and soybeans.
+    # 56.2 (11.3, 11.5), in Terry's order (56.6): copper, energy (the EIA's by the day, Alberta's two and the World Bank's two gases by the month), the grains and soybeans.
     Option(
         "copper", Kind.SWITCH, ("show_cpr",), "country", "--commodities:copper",
         "copper's chart, its price a tonne in each\ncurrency, by the month (only when named);\nwith --compare:fx, a curve on that chart too",
@@ -1697,6 +1697,12 @@ OPTIONS: tuple[Option, ...] = (
         "Brent crude oil's chart, its price a\nbarrel in each currency (only when\nnamed); with --compare:fx, a curve on\nthat chart too",
         names=("brent",), shortest=3, label="Brent crude oil", command_line=False, panel="commodities", topic="energy-prices",
     ),
+    # Alberta's oil and gas (56.10), by the month.
+    Option(
+        "wcs", Kind.SWITCH, ("show_wcs",), "country", "--commodities:wcs",
+        "WCS crude oil's chart, its price a barrel\nin each currency, by the month (only when\nnamed); with --compare:fx, a curve on that\nchart too",
+        names=("wcs",), shortest=3, label="WCS crude oil", command_line=False, panel="commodities", topic="monthly-prices",
+    ),
     Option(
         "gasoline", Kind.SWITCH, ("show_gsl",), "country", "--commodities:gasoline",
         "New York Harbor gasoline's chart, its\nprice a U.S. gallon in each currency\n(only when named); with --compare:fx, a\ncurve on that chart too",
@@ -1711,6 +1717,11 @@ OPTIONS: tuple[Option, ...] = (
         "henryhub", Kind.SWITCH, ("show_hhg",), "country", "--commodities:henryhub",
         "the Henry Hub's natural gas's chart, its\nprice a million Btu in each currency (only\nwhen named); with --compare:fx, a curve on\nthat chart too",
         names=("henryhub",), shortest=3, label="Henry Hub NG", command_line=False, panel="commodities", topic="energy-prices",
+    ),
+    Option(
+        "aeco", Kind.SWITCH, ("show_aec",), "country", "--commodities:aeco",
+        "AECO natural gas's chart, its price a\nmillion Btu in each currency, by the month\n(only when named); with --compare:fx, a\ncurve on that chart too",
+        names=("aeco",), shortest=3, label="AECO NG", command_line=False, panel="commodities", topic="monthly-prices",
     ),
     Option(
         "europegas", Kind.SWITCH, ("show_eug",), "country", "--commodities:europegas",
