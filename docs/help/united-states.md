@@ -18,7 +18,7 @@ At the start it draws the 10-year bond yield, the policy rate, inflation and the
 - [Inflation](?help=inflation), from 1914: the 12-month rise of the CPI for all urban consumers, from FRED; none for 2025-10 or 2026-10, as the index has no October 2025.
 - [Mortgage rates](?help=mortgages): Freddie Mac's survey, the 30-year fixed rate from 1971-04-02 and the 15-year from 1991-08-30; and the bank prime loan rate from 1955-08-04, drawn plus a margin with Prime margin. The 30-year is ticked at the start.
 - [Per capita](?help=per-capita): divided by the Bureau of Economic Analysis' population, quarterly from 1947.
-- [Inflation adjusted](?help=constant-prices): at the consumer prices of one month, by the CPI for all urban consumers from 1913-01.
+- [Inflation adjusted](?help=constant-prices): at the consumer prices of one month, by the CPI for all urban consumers from 1913-01; or, with "Each level's own prices (U.S.)" ticked under it, debt and interest by the prices of what each level of government buys, from 1929.
 - [Price index (CPI)](?help=price-index): the CPI for all urban consumers from 1913-01, 1982–84 = 100, from FRED; seasonally adjusted from 1947-01.
 - [Population](?help=population): the Bureau of Economic Analysis' population, quarterly from 1947, from FRED.
 - [Share prices](?help=share-prices), from 1957-01: the nation's index, by the month, from the OECD.

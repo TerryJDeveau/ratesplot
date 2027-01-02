@@ -254,6 +254,10 @@ CASES: dict[str, list[str]] = {
     "listed": ["--no-label", "--listed", "--debt", "--yields:10y", "--na:ca,us,ch", "-s:2005"],  # 25.1: by the quarter, by the year, carried on by share prices
     "ttm_month_ends": ["--no-label", "--yields:3m,10y", "--sp:10y-3m", "--debt", "--na:gb,hu", "-s:1976", "--e:2010-06", "--ttm"],  # 50.4's second reader
     "ttm_listed": ["--no-label", "--listed", "--yields:10y", "--na:ca,ch", "-s:2005", "--ttm"],
+    # 58.2: U.S. debt and interest at the prices each level of government pays, GDP at consumer prices, by steps and filled in.
+    "us_own_prices": ["--no-label", "--na:us", "--debt:fpmn", "--interest", "--gdp", "--constant:own", "--no-yield", "--no-daily", "-s:1950"],
+    "us_own_prices_pc": ["--no-label", "--na:us", "--debt", "--agg:gross,market", "--interest", "--gdp", "-p", "--constant:own", "--no-yield", "--daily", "-s:1950"],
+    "us_own_prices_1990": ["--no-label", "--na:us", "--debt:fn", "--gdp", "--constant:own", "--no-yield", "--daily", "-s:1970", "--e:1990-04-10"],
     # Batch 13.4: the consumer price index, each point its month's index read
     # here: alone on the right axis from 1910 (each nation's index beginning
     # inside the window, the UK's join in 1988, France's in 1996), and seasonally adjusted on its
@@ -859,6 +863,10 @@ def uk_par_yield(years: int) -> pd.Series:
     return pd.Series(found, dtype=float)
 
 
+# The UK's terms that are monthly averages before the curve's days (50.6), each from the day its own are drawn.
+UK_DAYS_FROM = {"10-Year": "1979-01-02", "20-Year": "1992-02-11"}
+
+
 def uk_curve_term(column: str) -> Source:
     """A yield of the Bank of England's curves: a real one as published, a nominal one or a swap's rate worked out here again (50.4)."""
     if column in uk_curves.UK_REAL_TERMS:
@@ -866,7 +874,7 @@ def uk_curve_term(column: str) -> Source:
         return Source(f"Bank of England real spot curve, {years} years", lambda: _clean(uk_curve_points("REAL")[years]))
     if column in uk_curves.UK_PAR_TERMS:
         years = uk_curves.UK_PAR_TERMS[column]
-        return Source(f"Bank of England nominal spot curve, the par yield of {years} years", lambda: _clean(uk_par_yield(years)))
+        return Source(f"Bank of England nominal spot curve, the par yield of {years} years", lambda: _clean(uk_par_yield(years)).loc[UK_DAYS_FROM.get(column) :])
     months = uk_curves.UK_SWAP_TERMS[column]
     return Source(f"Bank of England curve of overnight index swaps, {months} months",
                   lambda: _clean(uk_curve_points("SWAPS")[months].map(lambda rate: round((math.exp(rate / 100 * months / 12) - 1) * 1200 / months, 4))))
@@ -883,32 +891,19 @@ def uk_bills() -> Source:
     return Source(f"Bank of England {uk_data.UK_BILLS_SERIES}, as a yield", read, carry_days=MONTHLY_CARRY_DAYS)
 
 
-# The two days the Bank's par yields are misprints at every term (50.4): the curve's own are drawn.
-UK_MISPRINTED = ("2003-09-12", "2006-12-18")
-
-
-def uk_par_published(column: str) -> Source:
-    """A par yield of the Bank of England's database, its two misprints replaced with the curve's, worked out here."""
-    source = iadb(uk_data.UK_YIELD_SERIES[column])
-
-    def read() -> pd.Series:
-        values, curve = source.read(), uk_par_yield(int(column.split("-")[0]))
-        for day in map(pd.Timestamp, UK_MISPRINTED):
-            if day in values.index and abs(values[day] - curve[day]) > 0.1:
-                values[day] = curve[day]
-        return values
-
-    return Source(source.name, read)
+def uk_months(column: str) -> pd.Series:
+    """The published monthly averages of a term before its days are drawn, to the month before the one they begin in (50.6)."""
+    values = _clean(embedded_frame(uk_data._YIELD_HISTORY[column], "value")["value"])
+    return values.loc[values.index < pd.Timestamp(UK_DAYS_FROM[column]).replace(day=1)]
 
 
 def uk_spread_by_months(first: str, second: str) -> pd.Series:
     """Two of the UK's yields, one less the other, in the months either is monthly (50.4): each month's average less its average, or its end less its end, on its last day, where the 3-month's bills are one of them, the other's average where the month has no more; from the sources whole."""
-    histories = {column: _clean(embedded_frame(rows, "value")["value"]) for column, rows in uk_data._YIELD_HISTORY.items()} | {"3-Month": uk_bills().read()}
+    histories = {column: uk_months(column) for column in UK_DAYS_FROM} | {"3-Month": uk_bills().read()}
     monthly, days = {}, {}
     for column in (first, second):
-        days[column] = (uk_par_published if column in uk_data.UK_YIELD_SERIES else uk_curve_term)(column).read()
-        history = histories.get(column, pd.Series(dtype=float))
-        monthly[column] = {day.to_period("M"): value for day, value in history.items() if day < days[column].index[0]}
+        days[column] = uk_curve_term(column).read()
+        monthly[column] = {day.to_period("M"): value for day, value in histories.get(column, pd.Series(dtype=float)).items()}
     by_ends = "3-Month" in (first, second)
     found = {}
     for month in sorted(set(monthly[first]) | set(monthly[second])):
@@ -2020,11 +2015,9 @@ def yield_sources(nation: str, column: str) -> list[Source]:
             sources.append(built_in(f"{column} stand-in (term-band average)", cdn_data._YIELD_STAND_INS[column], carry_days=MONTHLY_CARRY_DAYS))
         return sources
     if nation == "uk":
-        if column not in uk_data.UK_YIELD_SERIES:
-            return [uk_curve_term(column)] + ([uk_bills()] if column == "3-Month" else [])
-        sources = [uk_par_published(column)]
-        if column in uk_data._YIELD_HISTORY:
-            sources.append(built_in(f"{column} monthly history", uk_data._YIELD_HISTORY[column], carry_days=MONTHLY_CARRY_DAYS))
+        sources = [uk_curve_term(column)] + ([uk_bills()] if column == "3-Month" else [])
+        if column in UK_DAYS_FROM:
+            sources.append(Source(f"{column} monthly history", lambda: uk_months(column), carry_days=MONTHLY_CARRY_DAYS))
         return sources
     if column in de_data.DE_REAL_TERMS:
         return [de_real_term(column)]
@@ -3038,6 +3031,36 @@ def observed_anew(key: str, label: str, values: pd.Series, *, daily: bool) -> pd
     return changed
 
 
+# What each level of U.S. government pays (58.2): FRED's price indexes by the quarter and by the year, written out here, not
+# taken from ``level_prices``, by the first word of a curve's name; the states' and the local governments' is one.
+PAID_BY = {"Federal": ("B823RG3Q086SBEA", "B823RG3A086NBEA"), **dict.fromkeys(("State", "Local"), ("B829RG3Q086SBEA", "B829RG3A086NBEA")),
+           **dict.fromkeys(("Aggregate", "TTM"), ("B822RG3Q086SBEA", "B822RG3A086NBEA"))}
+
+
+def paid_index(label: str, *, filled: bool) -> pd.Series:
+    """The price index a U.S. curve of debt or interest is divided by under --constant:own, by month (a ``Period`` index): each quarter's for its three months, or a third of the way from one quarter's middle month to the next; a year's before 1947, or a twelfth."""
+    quarters, years = (_clean(us_data.fetch_fred_csv(code).set_index("DATE")[code]) for code in PAID_BY[label.split()[0]])
+    found: dict[pd.Period, float] = {}
+    for year in range(1929, 1947):  # a year's middle is the end of June
+        here, before, after = (years.get(pd.Timestamp(year + step, 1, 1), np.nan) for step in (0, -1, 1))
+        for month in range(1, 13):
+            past = month - 6.5  # months from the year's middle to the month's
+            to = after if past > 0 else before
+            found[pd.Period(year=year, month=month, freq="M")] = here + (to - here) * abs(past) / 12 if filled and to == to else here
+    values = quarters.to_numpy()
+    for place, first in enumerate(quarters.index):
+        month = pd.Period(first, "M")
+        earlier, here, later = values[max(place - 1, 0)], values[place], values[min(place + 1, len(values) - 1)]
+        found |= {month: (earlier + 2 * here) / 3, month + 1: here, month + 2: (2 * here + later) / 3} if filled else dict.fromkeys((month, month + 1, month + 2), here)
+    return pd.Series(found).sort_index()
+
+
+def own_base(end: pd.Timestamp) -> pd.Period:
+    """The month a chart's amounts are in under --constant:own: the middle one of the last quarter published, on or before the End."""
+    quarters = _clean(us_data.fetch_fred_csv("B822RG3Q086SBEA").set_index("DATE")["B822RG3Q086SBEA"])
+    return max(month for month in (pd.Period(first, "M") + 1 for first in quarters.index) if month.to_timestamp() <= end)
+
+
 def check_daily_constant(key: str, figure, config) -> bool:
     """A chart at constant prices with Daily values on (2026-11-22): each right-axis curve against the same chart's in current prices, drawn with Daily values too; True if every point is explained.
 
@@ -3057,21 +3080,28 @@ def check_daily_constant(key: str, figure, config) -> bool:
     looked for at constant prices, so a line drawn blank fails (9.3's France).
     """
     with this_thread_output_to(None):
-        plain = build_figure(next(country for country in COUNTRIES if country.key == key), replace(config, constant_prices=False))
+        plain = build_figure(next(country for country in COUNTRIES if country.key == key), replace(config, constant_prices=False, own_prices=False))
         index = price_index(key)
     index = index.loc[index.index <= pd.Period(config.end, "M")]
     if index.empty:
         print(f"  {key:4} no index on or before the End {config.end:%Y-%m-%d}: drawn in current prices")
         return True
-    base_month, base_value = index.index[-1], float(index.iloc[-1])
+    base_month = own_base(config.end) if config.own_prices else index.index[-1]
+    consumers, base_value = index, float(index[base_month])
     first_day = index.index[0].to_timestamp()
-    drawn = {line.label: line.values.dropna() for line in drawn_curves(figure.axes[1])}
+    drawn = {line.label.replace(" at Own Prices", ""): line.values.dropna() for line in drawn_curves(figure.axes[1])}
+    named = sorted(line.label for line in drawn_curves(figure.axes[1]))
     passed = True
     for line in drawn_curves(plain.axes[1]):
         before = line.values.dropna()
         if before.empty:
             continue
         label = line.label.replace("TTM Nominal GDP", "TTM GDP")
+        index = consumers
+        if config.own_prices and "GDP" not in label:
+            index = paid_index(label, filled=True)
+        base_value = float(index[base_month])
+        first_day = index.index[0].to_timestamp()
         values = drawn.pop(label, pd.Series(dtype=float))
         changed = observed_anew(key, line.label, before, daily=True)  # the first point counts as observed on its own day
         observed = pd.Series(before.index.where(changed), index=before.index).ffill()
@@ -3107,7 +3137,15 @@ def check_daily_constant(key: str, figure, config) -> bool:
         if not values.empty:
             print(f"  {key:4} {label[:44]:44} FAIL  not drawn in current prices")
             passed = False
-    return passed
+    return passed and _named_own(named, config)
+
+
+def _named_own(named: list[str], config) -> bool:
+    """Whether the right axis's curves, but GDP, say that they are at own prices, and only under --constant:own (58.2)."""
+    wrong = [label for label in named if (" at Own Prices" in label) != (config.own_prices and "GDP" not in label)]
+    for label in wrong:
+        print(f"  {label[:60]} FAIL  its name is wrong about own prices")
+    return not wrong
 
 
 def check_constant(key: str, figure, config) -> bool:
@@ -3123,13 +3161,14 @@ def check_constant(key: str, figure, config) -> bool:
     observed before the index begins.
     """
     with this_thread_output_to(None):
-        plain = build_figure(next(country for country in COUNTRIES if country.key == key), replace(config, constant_prices=False))
+        plain = build_figure(next(country for country in COUNTRIES if country.key == key), replace(config, constant_prices=False, own_prices=False))
         index = price_index(key)
     base = index.loc[index.index <= pd.Period(config.end, "M")]
     if base.empty:
         print(f"  {key:4} no index on or before the End {config.end:%Y-%m-%d}: drawn in current prices")
         return True
-    base_month, base_value = base.index[-1], float(base.iloc[-1])
+    base_month = own_base(config.end) if config.own_prices else base.index[-1]
+    consumers, base_value = index, float(index[base_month])
 
     def at(month: pd.Period) -> float:
         known = index.loc[index.index <= month]
@@ -3140,7 +3179,9 @@ def check_constant(key: str, figure, config) -> bool:
     for line in drawn_curves(figure.axes[1]):
         if line.values.empty:
             continue
-        before = plain_curves.get(line.label)
+        before = plain_curves.get(line.label.replace(" at Own Prices", ""))
+        index = paid_index(line.label, filled=False) if config.own_prices and "GDP" not in line.label else consumers
+        base_value = float(index[base_month])
         if before is None:
             print(f"  {key:4} {line.label[:44]:44} FAIL  not drawn in current prices")
             passed = False
@@ -3180,7 +3221,7 @@ def check_constant(key: str, figure, config) -> bool:
         )
         for failure in failures[:5]:
             print(f"         {failure}")
-    return passed
+    return passed and _named_own([line.label for line in drawn_curves(figure.axes[1]) if not line.values.empty], config)
 
 
 def adjusted_price_index(nation: str) -> tuple[str, pd.Series]:

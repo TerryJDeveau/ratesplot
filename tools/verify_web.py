@@ -1162,8 +1162,8 @@ def check_layout(check: Check) -> None:
     # 26.2, on its first row of boxes' last, "30y" (``check_batch262``).
     helped = [box.key for box in at.checkbox if box.key and box.key.startswith("choice:") and box.help]
     check("a list's tick boxes carry no help of their own (it is on the list's label), but those under their flag with none: "
-          "“trade” of the balance of payments' pair, “Seas. adj.” and the exchange rates' “Inflation adjusted”",
-          helped == ["choice:payments-items:trade", "choice:cpi-adjustment:sa", "choice:fx-adjustment:real"], helped[:4])
+          "“trade” of the balance of payments' pair, “Seas. adj.”, the exchange rates' “Inflation adjusted” and “Each level's own prices (U.S.)”",
+          helped == ["choice:payments-items:trade", "choice:cpi-adjustment:sa", "choice:fx-adjustment:real", "choice:constant-own:own"], helped[:5])
 
 
 def check_batch262(check: Check) -> None:
@@ -1354,6 +1354,31 @@ def check_batch581(check: Check) -> None:
     back = new_page("-c -u --com:debt --compare-o --e:2026-09-01")
     check("the comparison's own from an address: ticked, the shares of a total greyed", not back.exception and back.checkbox(key="flag:compare-own-revenue").value
           and back.checkbox(key="flag:base-total").disabled, address(back))
+
+
+def check_own_prices_box(check: Check) -> None:
+    """58.2: “Each level's own prices (U.S.)” under “Inflation adjusted” on the page: greyed until that is ticked and where no U.S. debt or interest is drawn, in the address, and what each chart says."""
+
+    def names(page: AppTest, key: str) -> list[str]:
+        return [line.get_label() for ax in page.session_state[web._DRAWING].figures[key].axes for line in ax.get_lines() if not line.get_label().startswith("_")]
+
+    at = new_page("--na:ca,us --debt:fn --gdp --no-yield -s:1990 --e:2026-09-01")
+    keys, box = [each.key for each in at.checkbox if each.key], "choice:constant-own:own"
+    first = at.checkbox(key=box)
+    check("right after “Inflation adjusted”, greyed while it is unticked, its help saying so", not at.exception and keys.index(box) == keys.index("flag:constant") + 1
+          and (first.label, first.value, first.disabled) == ("Each level's own prices (U.S.)", False, True) and "“Inflation adjusted” is unticked" in (first.help or ""), first.help)
+    at.checkbox(key="flag:constant").check()
+    at.run()
+    at.checkbox(key=box).check()
+    at.run()
+    check("ticked: --constant:own in the address; U.S. debt at own prices, its GDP and Canada's amounts not", not at.exception and [token for token in address(at).split() if "con" in token] == ["--constant:own"]
+          and [name for name in names(at, "us") if "Own Prices" in name] == ["Federal US Public Debt at Own Prices", "State & Local US Public Debt at Own Prices"] and "TTM GDP" in names(at, "us") and not any("Own" in name for name in names(at, "cdn")), (address(at), names(at, "us"), names(at, "cdn")))
+    back = new_page(address(at))
+    check("the address opens the same", not back.exception and back.checkbox(key=box).value and back.checkbox(key="flag:constant").value and address(back) == address(at), address(back))
+    at.checkbox(key="flag:debt").uncheck()
+    at.run()
+    check("debt unticked too: greyed, its tick kept, “Inflation adjusted” written alone", not at.exception and at.checkbox(key=box).disabled and at.checkbox(key=box).value
+          and "neither is ticked" in (at.checkbox(key=box).help or "") and [token for token in address(at).split() if "con" in token] == ["--constant"], (address(at), at.checkbox(key=box).help))
 
 
 def check_listed_box(check: Check) -> None:
@@ -5154,7 +5179,7 @@ PAGE_CHECKS = (
     check_batch281, check_batch28s2, check_batch283, check_batch284, check_batch291, check_batch292, check_batch293,
     check_batch31, check_batch324, check_batch34, check_batch30, check_line_help, check_start_stopped, check_batch134,
     check_batch135, check_batch133, check_batch35, check_front_first, check_wait_colour, check_batch37, check_batch38, check_batch262,
-    check_batch263, check_batch512, check_batch581, check_listed_box, check_stocks_box, check_batch473, check_batch46, check_batch141, check_batch142, check_batch503,
+    check_batch263, check_batch512, check_batch581, check_own_prices_box, check_listed_box, check_stocks_box, check_batch473, check_batch46, check_batch141, check_batch142, check_batch503,
     check_batch52, check_tab_rows, check_select_blocks, check_clear_all, check_open_blocks, check_batch514, check_batch516, check_refused_feed, check_batch541, check_batch545, check_batch545b,
     check_batch543, check_batch546, check_batch5417, check_batch5437, check_batch5455, check_batch5441, check_equities, check_companies, check_metals, check_commodities, check_real_fx, check_china, check_mexico, check_south_africa, check_brazil, check_switzerland, check_sweden, check_new_zealand, check_iceland, check_central_europe, check_european_union, check_settings,
 )

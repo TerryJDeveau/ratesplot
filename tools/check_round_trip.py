@@ -109,6 +109,7 @@ VALUES = (
     "--inf", "--inf --no-y", "--inf --po:target,market --mo --sp", "--no-inf --po",
     # Constant prices (batch 13.2): alone, with -p, with the master currency and a limit, greyed with no
     # right-axis curve, and its "no" form.
+    f"{FOUR} --constant:own", "--na:us --debt:fn --con:own -p", "--constant:own --no-constant", "--na:ca --debt --constant:own", "--gdp --no-debt --no-interest --constant:own", "--na:us --debt --constant:own --com:debt --compare-con",  # 58.2
     f"{FOUR} --constant", f"{FOUR} --con -p", f"{FOUR} --con --master:usd --top:USD20t", "--con --no-gdp --no-debt --no-interest", "--no-con",
     # The price index (batch 13.4): unadjusted and adjusted, beside the amounts or alone, with --reg, and the
     # "no" forms; adjusted with the UK alone, which publishes none (then left off the written line), and beside it.

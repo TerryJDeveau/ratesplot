@@ -372,10 +372,10 @@ from .uk_data import (
     ONS_SERIES,
     ONS_SERIES_READ,
     UK_BILLS_SERIES,
-    UK_YIELD_SERIES,
     iadb_download,
     ons_download,
 )
+from .level_prices import LEVEL_PRICE_CODES, LEVEL_PRICE_SERIES
 from .market_value import MARKET_VALUE_FRED_SERIES
 from .us_data import (
     FRED_BAKED_SOURCE,
@@ -2865,9 +2865,6 @@ def bake_german_archives(
 # Each Bank of England database series the program reads, for its file's
 # first line. A series read but not named here stops the bake (KeyError).
 _BOE_SERIES_TITLES = {
-    "IUDSNPY": "nominal par yield, 5 years, from the Bank's fitted curve; daily",
-    "IUDMNPY": "nominal par yield, 10 years, from the Bank's fitted curve; daily",
-    "IUDLNPY": "nominal par yield, 20 years, from the Bank's fitted curve; daily",
     "IUDBEDR": "Official Bank Rate; daily",
     "IUDSOIA": "SONIA, the Sterling Overnight Index Average; daily",
     "IUMBV34": "quoted rate on a 2-year fixed-rate mortgage at 75% loan to value; monthly",
@@ -2889,9 +2886,9 @@ _NO_DATES = pd.DatetimeIndex([])
 
 
 def boe_baked_codes() -> list[str]:
-    """Every Bank of England series the program reads: the yields (``uk_data``), Bank Rate, SONIA and the mortgage rates (``rates``) of its database, the Treasury bills' discount to 2017, gold's price to 2017 (``metals``); the terms of its curves, from its Yield curves page (batch 13.3, 50.4; ``uk_curves``)."""
+    """Every Bank of England series the program reads: Bank Rate, SONIA and the mortgage rates (``rates``) of its database, the Treasury bills' discount to 2017 (``uk_data``), gold's price to 2017 (``metals``); the yields, terms of its curves, from its Yield curves page (batch 13.3, 50.4, 50.6; ``uk_curves``)."""
     return sorted({
-        *UK_YIELD_SERIES.values(), UK_BILLS_SERIES, UK_POLICY_SERIES, UK_MARKET_SERIES, *UK_MORTGAGE_SERIES.values(), BOE_GOLD_SERIES,
+        UK_BILLS_SERIES, UK_POLICY_SERIES, UK_MARKET_SERIES, *UK_MORTGAGE_SERIES.values(), BOE_GOLD_SERIES,
         *(curve_code(column) for curve in uk_curves.CURVES for column in curve.terms),
     })
 
@@ -3039,7 +3036,10 @@ def _curve_for_the_bake(curve: uk_curves.Curve) -> pd.DataFrame:
     every bake. The archive, 12 to 39 MB, holds the months finished, and is read
     only at the first bake of a month, or with a term not baked yet (Terry, 2026-10-28,
     decision 89: "We only poll for data we need"); it may lag the month's
-    turn, so the days baked after its last are kept.
+    turn, so the days baked after its last are kept. Where it lags with days
+    the bake has not either, the bake waits for them, the new month's days
+    left out (``uk_curves.ARCHIVE_AWAITED`` at most): put in after later days,
+    they would be a change of history, which a person has to merge.
     """
     latest = uk_curves.curve_latest(curve)
     bakes = {column: baked.read_series(BOE_BAKED_SOURCE, curve_code(column)) for column in curve.terms}
@@ -3049,7 +3049,12 @@ def _curve_for_the_bake(curve: uk_curves.Curve) -> pd.DataFrame:
     if len(known) < len(curve.terms) or held.index.max().to_period("M") != this_month.to_period("M"):
         archive = uk_curves.curve_archive(curve)
         held = pd.concat([archive, held.loc[held.index > archive.index.max()]])
-    return pd.concat([held.loc[held.index < this_month], latest]).sort_index()
+    held = held.loc[held.index < this_month]
+    absent = uk_curves.trading_days_between(held.index.max(), this_month) if len(held) else ()
+    if len(absent) and not latest.empty and latest.index.max() - this_month.replace(day=1) < uk_curves.ARCHIVE_AWAITED:
+        print(f"      the Bank's archive has not yet its {curve.called}'s days from {absent[0]:%Y-%m-%d} to {absent[-1]:%Y-%m-%d}: baked to {held.index.max():%Y-%m-%d} until it has")
+        return held.sort_index()
+    return pd.concat([held, latest]).sort_index()
 
 
 def bake_boe_history(folder: Path | None = None, *, accept_withdrawn: bool = False) -> list[SeriesBake]:
@@ -3178,6 +3183,9 @@ def bake_boc_history(folder: Path | None = None, *, accept_withdrawn: bool = Fal
 # title and frequency, read from each series' page 2026-10-22. A series read
 # but not named here stops the bake (KeyError).
 _FRED_SERIES_TITLES = {
+    **{code: f"{whose} consumption expenditures and gross investment, chain-type price index, 2017 = 100; {often}"
+       for whose, codes in (("Government", LEVEL_PRICE_SERIES[GENERAL_LEVEL]), ("Federal government", LEVEL_PRICE_SERIES["f"]), ("State and local government", LEVEL_PRICE_SERIES["n"]))
+       for code, often in zip(codes, ("quarterly, seasonally adjusted", "yearly"))},  # what each level of government pays (58.2)
     "DGS1MO": "Market Yield on U.S. Treasury Securities at 1-Month Constant Maturity, Quoted on an Investment Basis; daily",
     "DGS3MO": "Market Yield on U.S. Treasury Securities at 3-Month Constant Maturity, Quoted on an Investment Basis; daily",
     "DGS6MO": "Market Yield on U.S. Treasury Securities at 6-Month Constant Maturity, Quoted on an Investment Basis; daily",
@@ -3360,7 +3368,7 @@ def fred_baked_codes() -> list[str]:
         *US_YIELD_SERIES.values(), US_DEBT_SERIES_ID, US_STATE_LOCAL_DEBT_SERIES_ID, US_INTEREST_SERIES_ID,
         US_FEDERAL_INTEREST_SERIES_ID, US_STATE_LOCAL_INTEREST_SERIES_ID, US_STATE_INTEREST_SERIES_ID,
         US_LOCAL_INTEREST_SERIES_ID, US_GDP_SERIES_ID, US_POPULATION_SERIES_ID, US_CPI_SERIES_ID, US_CPI_SA_SERIES_ID,
-        US_MONTHLY_EFFECTIVE_SERIES, US_TARGET_SERIES, *US_TARGET_RANGE_SERIES, US_MARKET_SERIES, *US_MORTGAGE_SERIES.values(),
+        *LEVEL_PRICE_CODES, US_MONTHLY_EFFECTIVE_SERIES, US_TARGET_SERIES, *US_TARGET_RANGE_SERIES, US_MARKET_SERIES, *US_MORTGAGE_SERIES.values(),
         FRED_CDN_GDP_SERIES, *FX_SERIES, *SPOT_SERIES.values(),
         *(code for pair in (*US_PAYMENTS_SERIES.values(), *US_OLD_PAYMENTS_SERIES.values()) for code in pair), US_OLD_BALANCE_SERIES,
         *US_MONTHLY_TRADE_SERIES,

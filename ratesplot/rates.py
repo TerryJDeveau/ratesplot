@@ -1713,7 +1713,7 @@ def _difference(frame: pd.DataFrame, first: str, second: str, beside: Mapping[st
         figures = pd.Series(beside.get(monthly, {}).get(daily, {}), dtype=float)
         if figures.empty:
             continue
-        # To the day its own daily figures begin: that may be within its last month (the UK's 20-year's, 2000-01-04).
+        # To the day its own daily figures begin, which need not be a month's first (the UK's 20-year's, 1992-02-11).
         daily_from = frame.loc[frame.index > figures.index[-1], monthly].first_valid_index()
         until = figures.index[-1] + pd.offsets.MonthBegin(1) if daily_from is None else daily_from
         inside = (values.index >= figures.index[0]) & (values.index < until)

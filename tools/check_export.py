@@ -131,6 +131,7 @@ DEFAULT_CASES = (
     "cmp_gap",  # the BIS's market value over its face value, in %, nobody to name
     "cmp_cpi_nl",  # the price indexes compared, rebased where the Netherlands' begins, after Start
     "u_own_lv", "own_left_out",  # % of each government's own revenue (batch 58.1)
+    "own_prices_levels", "own_prices_states",  # at the prices each level of government pays; the states and the local governments apart (58.2)
     "listed_r", "listed_yearly", "cmp_listed_r",  # the listed companies' value, its sources named (25.1)
     "cmp_commodities", "cmp_rcommodities_reg",  # the commodities' prices compared (56.3), the World Bank named; adjusted, and how
     "monthly_ore_held",  # iron ore's contract years, worked out for a tonne, and said (56.2 (d))
@@ -161,12 +162,24 @@ _LISTED_SAID = {
 
 _UK_CURVE = "worked out, as par yields, from the Bank of England's spot curve"
 _UK_SWAPS = "from 2009 worked out from the Bank of England's curve of overnight index swaps, no government's yield"
-# What the second row says of the UK's yields in each case that holds worked-out ones, in full (50.4); uk_rates has its 2-year in the spread alone.
+# What the second row says of the UK's yields in each case that holds worked-out ones, in full (50.4, 50.6); uk_rates has its 2-year in the spread alone.
 UK_SAID = {
-    "uk_rates": f"; the UK's 2-year yield {_UK_CURVE}",
+    "uk_rates": f"; the UK's 2-, 5-, 10- and 20-year yields {_UK_CURVE}",
+    "all4": f"; the UK's 5-, 10- and 20-year yields {_UK_CURVE}",
+    **dict.fromkeys(("cpi", "population"), f"; the UK's 5-, 10- and 20-year yields (the 20-year from 1992) {_UK_CURVE}"),
+    **dict.fromkeys(("cmp_market", "cmp_gap", "cmp_listed_r"), f"; the UK's 10-year yield {_UK_CURVE}"),
     "uk_short_2012": f"; the UK's 2-year yield {_UK_CURVE}; the UK's 1- and 3-month yields {_UK_SWAPS}",
-    "uk_spreads_months": f"; the UK's 2- and 30-year yields {_UK_CURVE}; the UK's 3-month yield before 2009 worked out from its Treasury bills' rate of discount; the UK's 3-month yield {_UK_SWAPS}",
+    "uk_spreads_months": f"; the UK's 2-, 10-, 20- and 30-year yields (the 10-year from 1979, the 20-year from 1992) {_UK_CURVE}; the UK's 20y–10y from 1979 to 1992-01 of two sources: the 20-year's published average of each month less the curve's average of the other term; the UK's 3-month yield before 2009 worked out from its Treasury bills' rate of discount; the UK's 3-month yield {_UK_SWAPS}",
 }
+
+
+def _own_prices_said(names: Sequence[str]) -> str:
+    """What a data file says of U.S. debt and interest at the prices each level of government pays (58.2), "" where there are none."""
+    if not any("at Own Prices" in name for name in names):
+        return ""
+    apart = any(name.startswith(("State US", "State TTM", "Local US", "Local TTM")) for name in names)
+    return ("; debt and interest at own prices: each level's adjusted for inflation with the U.S. Bureau of Economic Analysis' price index of what that level of government buys"
+            + (" (the states' and the local governments', taken apart, with that of the two together)" if apart else "") + ", not consumer prices")
 
 
 def _listed_said(key: str, names: Sequence[str]) -> str:
@@ -268,7 +281,7 @@ def check_chart(check, label: str, figure, config, key: str) -> None:
     subtitle += _shares_said(_listed_said(key, data.names) or _prices_said(key, data.names, config.start) or {  # their cases here hold the figures (decisions 264, 271 and 272)
         "in": "; with figures of the Reserve Bank of India, as it published them",
         "uk": UK_SAID.get(label.partition(" ")[0], ""),
-        "us": "; with figures of the Federal Reserve Bank of Dallas" if any("market value" in name for name in data.names) else "",  # batch 54.55
+        "us": "; with figures of the Federal Reserve Bank of Dallas" if any("market value" in name for name in data.names) else _own_prices_said(data.names),  # batch 54.55
         COMPARE_KEY: "; with figures of the Federal Reserve Bank of Dallas" if any(name.startswith("United States") and "market value" in name for name in data.names) else "",
         "cn": "; with figures of China's Ministry of Finance, the World Bank, China's National Bureau of Statistics and the IMF",
         "mx": "; with figures of Banco de México (www.banxico.org.mx) and the World Bank",

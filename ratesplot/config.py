@@ -784,7 +784,8 @@ US_ARCHIVE_BEGIN_MARKER = "# BEGIN AUTO-GENERATED U.S. ARCHIVE DATA"
 US_ARCHIVE_END_MARKER = "# END AUTO-GENERATED U.S. ARCHIVE DATA"
 
 # The UK (batch 3, 2026-10-06): the Bank of England's statistical database
-# (IADB: gilt yields, Bank Rate, quoted mortgage rates) and the Office for
+# (IADB: Bank Rate, quoted mortgage rates), its curves of gilt yields (50.6,
+# ``uk_curves``) and the Office for
 # National Statistics (debt, interest, GDP, population), both read live; the
 # Bank's "A millennium of macroeconomic data" (no longer updated) baked into
 # ``ratesplot/uk_archive_data.py``. Spans measured from Terry's laptop
@@ -1146,9 +1147,13 @@ MARKET_YIELD_TERMS = (*NOMINAL_YIELD_TERMS, *REAL_YIELD_TERMS)
 # (50.4): par yields from the Bank of England's spot curve, and its short rates, the bills' to 2008 and then the overnight
 # index swaps'.
 UK_SWAPS_FROM = pd.Timestamp("2009-01-01")
+# The UK's terms that are published monthly averages at first: the last of these, by its month's first day, and the first of their own days, which are worked out (50.6).
+UK_MONTHS_TO = {"10-Year": pd.Timestamp("1978-12-01"), "20-Year": pd.Timestamp("1992-01-01")}
+UK_DAYS_FROM = {"10-Year": pd.Timestamp("1979-01-02"), "20-Year": pd.Timestamp("1992-02-11")}
 YIELD_WORDS = {
     "uk": {
-        **dict.fromkeys(("1-Year", "2-Year", "3-Year", "7-Year", "30-Year"), (("worked out", None),)),
+        **dict.fromkeys(("1-Year", "2-Year", "3-Year", "5-Year", "7-Year", "30-Year"), (("worked out", None),)),
+        **{column: (("", None, UK_MONTHS_TO[column] + pd.Timedelta(days=1)), ("worked out", UK_DAYS_FROM[column] - pd.Timedelta(days=1))) for column in UK_MONTHS_TO},
         "1-Month": (("OIS", None),), "3-Month": (("Treasury Bills", None), ("OIS", UK_SWAPS_FROM)),
     },
 }
@@ -1163,14 +1168,17 @@ def yield_label(column: str, key: str, start: pd.Timestamp | None = None, end: p
 
     One of ``YIELD_WORDS`` says what it is: "2-Year Yield (worked out)"; of
     two parts, those a chart from ``start`` to ``end`` holds: "3-Month Yield
-    (Treasury Bills, OIS from 2009)", or "3-Month Yield (OIS)" from 2010.
+    (Treasury Bills, OIS from 2009)", or "3-Month Yield (OIS)" from 2010. A
+    part with no words is as published: "10-Year Yield (worked out from 1979)".
+    A part is (its words, the day before its first, and the day after its last
+    where that isn't the next one's).
     """
     if column in MADE_UP_COLUMNS:
         return column.replace("Less Target", less_target_words(key))
     parts = YIELD_WORDS.get(key, {}).get(column, ())
-    nexts = [since for _words, since in parts[1:]] + [None]
-    held = [(words, since) for (words, since), until in zip(parts, nexts) if (until is None or start is None or start < until) and (since is None or end is None or end > since)]  # the day itself a holiday
-    said = ", ".join(words if not place else f"{words} from {since:%Y}" for place, (words, since) in enumerate(held))
+    ends = [part[2] if len(part) > 2 else following[1] for part, following in zip(parts, (*parts[1:], ("", None)))]
+    held = [(words, since) for (words, since, *_end), until in zip(parts, ends) if (until is None or start is None or start < until) and (since is None or end is None or end > since)]  # the day itself a holiday
+    said = ", ".join(words if not place else f"{words} from {since:%Y}" for place, (words, since) in enumerate(held) if words)
     return f"{column} Yield ({said})" if said else f"{column} Yield"
 
 
@@ -3360,6 +3368,8 @@ REVENUE_AXIS_LABEL = "Percent of Own TTM Revenue (Log Scale)"
 REVENUE_LABEL_SUFFIX = " / Own TTM Revenue"
 REVENUE_TITLE_SUFFIX = " as % of Own TTM Revenue"
 PER_CAPITA_SUFFIX = " per Capita"
+# Ends the name of a government's debt or interest at the prices of what it buys itself (--constant:own, 58.2); the title and the axis name the month.
+OWN_PRICES_SUFFIX = " at Own Prices"
 # Ends the title when debt or interest is drawn for more than one level of
 # government; the legend names the levels (Terry, 2026-09-27: the title need
 # not repeat the legend where that makes it awkward).
@@ -3398,6 +3408,15 @@ def _with_suffix(label: str, suffix: str) -> str:
         head, _, tail = label.rpartition(" (")
         return f"{head}{suffix} ({tail}"
     return label + suffix
+
+
+def _with_suffixes(specs: Iterable[tuple[str, bool, str, str]], suffix: str, config: PlotConfig) -> tuple[tuple[str, bool, str, str], ...]:
+    """``specs`` (``CountryMetadata.macro_specs``), each label with the measure's ``suffix``; a government's debt or interest at its own prices says so too (``OWN_PRICES_SUFFIX``)."""
+    own = OWN_PRICES_SUFFIX if config.own_prices else ""
+    return tuple(
+        (key, enabled, column, _with_suffix(label, suffix + (own if key.startswith(("debt", "market_debt", "interest")) else "")))
+        for key, enabled, column, label in specs
+    )
 
 
 def _without_years(label: str) -> str:
@@ -3551,7 +3570,7 @@ class CountryMetadata:
                 for letter in letters
             ]
             specs += _listed_specs(self.key, config) + _payments_specs(config)
-            return tuple((key, enabled, column, _with_suffix(label, suffix)) for key, enabled, column, label in specs)
+            return _with_suffixes(specs, suffix, config)
         aggregates = nation_by_key(self.key).view("debt_aggregates", config.debt_aggregates)
         gross = config.include_debt and "gross" in aggregates
         specs = [
@@ -3582,7 +3601,7 @@ class CountryMetadata:
             label = self.federal_debt_label if aggregate_debt else _without_years(self.federal_debt_label)
             specs.insert(1, ("federal_debt", gross, self.federal_debt_column, label))
         specs += _listed_specs(self.key, config) + _payments_specs(config)
-        return tuple((key, enabled, column, _with_suffix(label, suffix)) for key, enabled, column, label in specs)
+        return _with_suffixes(specs, suffix, config)
 
     def title_for(
         self,
@@ -3648,7 +3667,9 @@ class CountryMetadata:
         every chart naming a real term reached nations that lack it).
 
         The UK's 1- and 3-month, bills' and swaps' (50.4), are no gilt's: with
-        only those drawn, "UK Short-Term Yields" (``SHORT_TERMS_ALONE``).
+        only those drawn, "UK Short-Term Yields" (``SHORT_TERMS_ALONE``). Its
+        monthly averages are of actual gilts, not of the fitted curve: a chart
+        that ends before any chosen term's own days keeps "UK Gilt Yields" alone.
         """
         yield_phrase = self.yield_title
         nation = nation_by_key(self.key)
@@ -3656,6 +3677,10 @@ class CountryMetadata:
         short_terms, short_title = SHORT_TERMS_ALONE.get(self.key, ((), ""))
         if terms and all(term in short_terms for term in terms):
             yield_phrase = short_title
+        elif self.key == "uk" and config.end is not None and all(
+            config.end < UK_DAYS_FROM.get(YIELD_TERMS[MADE_UP_NOMINAL.get(term, term)], UK_DAYS_FROM["10-Year"]) for term in terms if term not in short_terms
+        ):
+            yield_phrase = yield_phrase.split(" (")[0]
         real_drawn = [term for term in terms if term in REAL_YIELD_TERMS]
         if real_drawn:
             yield_phrase = yield_phrase.split(" (")[0]
@@ -4562,7 +4587,7 @@ def macro_column_kind(column: str) -> SeriesKind:
 _COMMODITY_CURVES = dict(
     fx=True,
     include_yield=False, policy_rates=False, inflation=False, mortgages=False, spreads=False, include_debt=False, include_gdp=False,
-    include_interest=False, include_listed=False, payments=False, price_index=False, population=False, share_prices=False, relative=False, own_revenue=False, per_capita=False, constant_prices=False,
+    include_interest=False, include_listed=False, payments=False, price_index=False, population=False, share_prices=False, relative=False, own_revenue=False, per_capita=False, constant_prices=False, own_prices=False,
 )
 # Min, Max, Bottom and Top, and the currencies of the last two.
 # The axis limits', which a zoom or a pan of a chart sets with its dates.
@@ -4907,6 +4932,11 @@ class PlotConfig:
     # has (ratesplot.measures, in_constant_prices); with -p or without, never
     # with -r (a share of GDP is free of inflation already).
     constant_prices: bool = False
+    # --constant:own (58.2; Terry, 2027-01-01: "U.S. federal, state and local debt adjusted by each level's own prices"): the
+    # United States' debt and interest at the prices of what the government that owes them buys (``level_prices``), in place of
+    # consumer prices; no effect without constant_prices, nor on another nation's chart or the comparison's. On a chart's own
+    # config, whether its amounts are so (plotting.draw_country).
+    own_prices: bool = False
     # That month, set on a chart's config by plotting.draw_country once its
     # index is read (prepare_*), never by an option; None on the choices'
     # config, and on a chart in current prices. It words the axis label and

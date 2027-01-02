@@ -288,6 +288,10 @@ CASES: list[list[str]] = [
     ["--constant"], ["--con"], ["--cons"], ["--CON"], ["--co"], ["--no-constant"], ["--no-con"], ["--constant:1"],
     ["--us:constant"], ["--con", "-p"], ["--con", "-r"], ["-r", "--con"], ["--con", "--no-gdp", "--no-debt", "--no-interest"],
     ["--con", "--master:usd"], ["--constantx"],
+    # 58.2: U.S. debt and interest at each level's own prices, a value that turns --constant on
+    ["--constant:own"], ["--con:own", "--debt"], ["--con:OWN", "--debt:fn"], ["--co:own", "--debt"], ["--constant:"], ["--constant:cpi"], ["--no-constant:own"], ["--us:constant:own"],
+    ["--constant:own", "--debt", "-p"], ["--constant:own", "--debt", "-r"], ["--constant:own", "--debt", "--own"], ["--constant:own", "--debt", "--no-constant"], ["--na:ca", "--constant:own", "--debt"],
+    ["--constant:own", "--gdp"], ["--constant:own", "--com:debt", "--compare-con"], ["--na:us", "--constant:own", "--interest", "--master:CAD"],
     # Batch 13.4: --cpi, at least "cp" ("--c" is Canada), a flag; --cpi:sa its one value, which turns it on
     # (and --no-cpi off); no nation's own; beside the amounts or alone; --reg not idle with the index alone on
     # the right axis; the same under -r and -p.

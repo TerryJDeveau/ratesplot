@@ -3,20 +3,20 @@
 Sources, measured from Terry's laptop on 2026-10-06 (the cloud copy cannot
 reach them; ``tools/uk_fixtures/README.md`` holds the measurements):
 
-* Yields: the Bank of England's fitted **par** gilt yields, daily, from its
-  statistical database (IADB): 5-year from 1993-12, 10-year from 1993-11,
-  20-year from 2000-01. Before them, the monthly average gilt yields of the
+* Yields: **par** gilt yields of 1 to 30 years, daily, worked out from the Bank
+  of England's fitted spot curve (``uk_curves``; 50.4, and the 5-, 10- and
+  20-year since 50.6, which were the Bank's published par yields before): from
+  1979, the 20-year from 1992-02, the 30-year from 2016. Before them, the
+  monthly average gilt yields of the
   Bank's "A millennium of macroeconomic data", baked (``uk_archive_data``):
   the 10-year from 1935 and the 20-year from 1963, drawn as steps, as
   Canada's monthly history is. Par rather than zero-coupon yields: the
   millennium's are redemption yields of real gilts, which the par curve
   follows (a par yield is the coupon a gilt priced at par would pay) and the
   zero-coupon curve does not, by up to 0.9 points in 1979-1981; and the
-  market quotes the 10-year as a gilt's yield. The 1-, 2-, 3-, 7- and
-  30-year, which the database lacks, are par yields worked out from the
-  Bank's spot curve, and the 1- and 3-month its curve of overnight index
-  swaps (50.4, ``uk_curves``); before that curve the 3-month is the yield of
-  Treasury bills (``bill_yields``).
+  market quotes the 10-year as a gilt's yield. The 1- and 3-month are the
+  Bank's curve of overnight index swaps (50.4); before that curve the 3-month
+  is the yield of Treasury bills (``bill_yields``).
 * Debt: general government consolidated gross debt (ONS BKPX, the
   Maastricht measure, the counterpart of Canada's general government gross
   debt), monthly from 1975-03. Before it the millennium's national debt
@@ -97,7 +97,7 @@ from .baked import read_series, with_recent_part
 from .http import downloads_of, uk_get
 from .joins import CARRIED_ATTR, chain, embedded_frame, ttm_sum
 from .market_value import with_market_value
-from .uk_curves import BOE_BAKED_SOURCE, UK_CURVE_EARLIEST, UK_PAR_TERMS, UK_REAL_EARLIEST, UK_REAL_TERMS, UK_SWAP_TERMS, curve_of, curve_series
+from .uk_curves import BOE_BAKED_SOURCE, UK_CURVE_EARLIEST, UK_PAR_TERMS, UK_REAL_EARLIEST, UK_REAL_TERMS, UK_SWAP_TERMS, DAYS_MISSING_ATTR, curve_of, curve_series, par_yields_named, two_sources_named
 from .uk_archive_data import (
     EMBEDDED_UK_10Y_HISTORY,
     EMBEDDED_UK_20Y_HISTORY,
@@ -110,17 +110,7 @@ from .uk_archive_data import (
 # would follow the machine's locale.
 _ENGLISH_MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
 
-# Chart column -> IADB code of the Bank of England's daily nominal par yield,
-# and its first day (measured 2026-10-06).
-UK_YIELD_SERIES = {"5-Year": "IUDSNPY", "10-Year": "IUDMNPY", "20-Year": "IUDLNPY"}
-UK_YIELD_EARLIEST = {
-    "5-Year": pd.Timestamp("1993-12-01"),
-    "10-Year": pd.Timestamp("1993-11-01"),
-    "20-Year": pd.Timestamp("2000-01-04"),
-}
-# The terms of the database's par yields (config.YIELD_TERMS keys), in their order.
-UK_YIELD_TERMS = tuple(term for term, column in YIELD_TERMS.items() if column in UK_YIELD_SERIES)
-# The baked monthly history of a term, drawn as steps before its daily series begins.
+# The baked monthly history of a term, drawn as steps to the month before its daily yields begin.
 _YIELD_HISTORY = {"10-Year": EMBEDDED_UK_10Y_HISTORY, "20-Year": EMBEDDED_UK_20Y_HISTORY}
 # The 3-month before the swaps' curve (``uk_curves``) begins: the Bank's month-end rate of discount of 3-month Treasury
 # bills, from 1975-01; it stopped with 2017-06. A discount is a part of the sum repaid, so the yield, on what the bill
@@ -129,14 +119,6 @@ UK_BILLS_SERIES = "IUMAJNB"
 UK_BILLS_EARLIEST = pd.Timestamp("1975-01-31")
 _BILL_DAYS = 91
 _YEAR_DAYS = 365
-# Two days on which the Bank's par yields are misprints at all three terms: 0.15 to 0.43 points from the par yields of its
-# own curve, which runs on smoothly from the day before to the day after, and equals them to 0.01 on both of those. Each
-# by what is published and what is drawn, the curve's (``uk_curves.par_yields``; 2027-01-01).
-_PAR_MISPRINTS = {
-    "5-Year": {"2003-09-12": (4.8220, 4.3911), "2006-12-18": (4.7861, 4.9404)},
-    "10-Year": {"2003-09-12": (4.9666, 4.6254), "2006-12-18": (4.5190, 4.6860)},
-    "20-Year": {"2003-09-12": (4.9011, 4.7110), "2006-12-18": (4.2278, 4.3975)},
-}
 # Where ``fetch_uk_yields`` records, in the frame's ``attrs``, the last date
 # of each column's monthly history ({column: date}), which is drawn as steps.
 YIELD_HISTORY_ATTR = "monthly_history_through"
@@ -345,15 +327,6 @@ def bill_yields() -> pd.Series:
     return (discount / (1.0 - discount / 100.0 * _BILL_DAYS / _YEAR_DAYS)).round(4).rename_axis(DATE_COLUMN)
 
 
-def _mended(column: str, daily: pd.Series) -> pd.Series:
-    """A daily par yield with its misprints (``_PAR_MISPRINTS``) put right, where the Bank still publishes them."""
-    for day, (published, right) in _PAR_MISPRINTS.get(column, {}).items():
-        if abs(daily.get(pd.Timestamp(day), 0.0) - published) < 5e-5:
-            daily = daily.copy()
-            daily[pd.Timestamp(day)] = right
-    return daily
-
-
 def _ons_date(row: dict, frequency: str) -> pd.Timestamp:
     """Return the last day of the period an ONS row describes: ``1975 Q1`` -> 1975-03-31, ``1975 MAR`` -> 1975-03-31."""
     text = str(row["date"]).strip()
@@ -477,10 +450,8 @@ def uk_series_earliest(config: PlotConfig) -> dict[str, pd.Timestamp]:
     terms = set(config.yield_terms) | ({term for pair in config.spread_pairs for term in pair} if config.spreads else set())
     earliest: dict[str, pd.Timestamp] = {}
     for term, column in YIELD_TERMS.items():
-        if term in terms and column in UK_YIELD_SERIES:
-            history = _YIELD_HISTORY.get(column)
-            source = "monthly average before the par yield" if history else UK_YIELD_SERIES[column]
-            earliest[f"{column} Yield ({source})"] = pd.Timestamp(history[0][0]) if history else UK_YIELD_EARLIEST[column]
+        if term in terms and column in _YIELD_HISTORY:
+            earliest[f"{column} Yield (monthly average before the Bank of England's curve)"] = pd.Timestamp(_YIELD_HISTORY[column][0][0])
         elif term in terms and column in UK_REAL_TERMS:
             earliest[f"{column} Yield (the Bank of England's real spot curve)"] = UK_REAL_EARLIEST[column]
         elif term in terms and column in UK_PAR_TERMS:
@@ -498,22 +469,22 @@ def uk_series_earliest(config: PlotConfig) -> dict[str, pd.Timestamp]:
 
 @downloads_of("Bank of England gilt yields")
 def fetch_uk_yields(config: PlotConfig) -> pd.DataFrame:
-    """Return the UK's gilt yields: each term's monthly history, then its daily par yield, date-indexed.
+    """Return the UK's gilt yields: each term's monthly history, then its daily yields of the Bank's curves (``uk_curves``), date-indexed.
 
     The columns are the chosen ones the UK has (``config.fetched_yield_columns``),
     trimmed to the window. ``attrs[YIELD_HISTORY_ATTR]`` gives each column's
-    last month of history (drawn as steps). A daily series whose recent part
-    fails is drawn from its bake (batch 19.2, ``iadb_series``); one neither
+    last month of history (drawn as steps): the 10- and 20-year's monthly
+    averages, to the month before the one their days begin in, since that
+    month's average would stand on its 1st beside its own days (13.61 on
+    1979-01-01, 12.95 on the 2nd); the 3-month's Treasury bills
+    (``bill_yields``). A daily series whose recent part
+    fails is drawn from its bake (batch 19.2, ``uk_curves.curve_series``); one neither
     baked nor answered leaves the term drawn from its monthly history alone,
     or left out where it has none, with a warning. A chosen term the UK does
-    not have is named. A yield of the Bank's curves (``uk_curves``: the real
-    ones, batch 13.3; those the database lacks and the short rates, 50.4) is
-    daily, with no history before it but the 3-month's, the Treasury bills'
-    (``bill_yields``).
+    not have is named.
     """
-    offered = lambda column: column in UK_YIELD_SERIES or curve_of(column) is not None  # noqa: E731
-    chosen = [column for column in config.fetched_yield_columns if offered(column)]
-    absent = [column for column in config.yield_columns if not offered(column)]
+    chosen = [column for column in config.fetched_yield_columns if curve_of(column) is not None]
+    absent = [column for column in config.yield_columns if curve_of(column) is None]
     if absent and len(absent) < len(config.yield_columns):  # none left: plotting._warn_no_yields
         print(f"  Note: no UK {', '.join(absent)} yield; the UK chart is drawn without it.")
     if not chosen:
@@ -521,19 +492,21 @@ def fetch_uk_yields(config: PlotConfig) -> pd.DataFrame:
 
     columns: dict[str, pd.Series] = {}
     history_through: dict[str, pd.Timestamp] = {}
+    missing: dict[tuple[pd.Timestamp, pd.Timestamp], list[str]] = {}
     for column in chosen:
-        of_a_curve = curve_of(column) is not None
-        code = "" if of_a_curve else UK_YIELD_SERIES[column]
         history = bill_yields().to_frame(column) if column == "3-Month" else embedded_frame(_YIELD_HISTORY.get(column, []), column)
         try:
-            daily = curve_series(column) if of_a_curve else _mended(column, iadb_series(code))
+            daily = curve_series(column)
+            if DAYS_MISSING_ATTR in daily.attrs:
+                missing.setdefault(daily.attrs[DAYS_MISSING_ATTR], []).append(column)
+            daily = daily.loc[UK_CURVE_EARLIEST.get(column) :]
         except Exception as exc:
-            print(f"  Warning: Bank of England {column} {'yield' if of_a_curve else f'par yield ({code})'} unavailable ({exc}); "
+            print(f"  Warning: Bank of England {column} yield unavailable ({exc}); "
                   + ("drawn from its monthly history alone." if history is not None else "drawn without it."))
             daily = _NO_VALUES
         monthly = history[column] if history is not None else _NO_VALUES
         if not daily.empty:
-            monthly = monthly.loc[monthly.index < daily.index[0]]
+            monthly = monthly.loc[monthly.index < daily.index[0].to_period("M").to_timestamp()]
         if monthly.empty and daily.empty:
             continue
         if not monthly.empty:
@@ -550,7 +523,9 @@ def fetch_uk_yields(config: PlotConfig) -> pd.DataFrame:
     frame = frame.rename_axis(DATE_COLUMN).loc[config.start : config.end]
     frame.attrs[YIELD_HISTORY_ATTR] = history_through
     frame.attrs[BESIDE_MONTHS_ATTR] = beside
-    _note_worked_out(frame.columns)
+    for (before, after), terms in missing.items():
+        print(f"  Note: no figure of the Bank of England's curves after {before:%Y-%m-%d} and before {after:%Y-%m-%d} ({', '.join(terms)}): the program's history ends with the one, the Bank's file of the month begins with the other.")
+    _note_worked_out(frame.columns, config)
     return frame
 
 
@@ -581,12 +556,13 @@ def _beside_months(columns: dict[str, pd.Series], through: dict[str, pd.Timestam
     return found
 
 
-def _note_worked_out(columns: Iterable[str]) -> None:
+def _note_worked_out(columns: Iterable[str], config: PlotConfig) -> None:
     """Say in the log which of the yields the Bank of England does not publish as they are drawn (50.4): a comparison's and a spread's legend have no room for it."""
-    years = [str(UK_PAR_TERMS[column]) for column in UK_PAR_TERMS if column in columns]
-    if years:
-        listed = f"{'-, '.join(years[:-1])}- and {years[-1]}-year yields are" if len(years) > 1 else f"{years[0]}-year yield is"
-        print(f"  Note: the UK's {listed} worked out, as par yields, from the Bank of England's spot curve.")
+    named = par_yields_named(columns, config.start, config.end)
+    if named:
+        print(f"  Note: the UK's {named} {'are' if ' and ' in named else 'is'} worked out, as par yields, from the Bank of England's spot curve.")
+    if config.spreads and (pairs := two_sources_named(config.spread_pairs, config.start, config.end)):
+        print(f"  Note: the UK's {pairs} from 1979 to 1992-01 {'are' if ' and ' in pairs else 'is'} of two sources: the 20-year's published average of each month less the curve's average of the other term.")
     if "3-Month" in columns:
         print("  Note: the UK's 3-month yield is its Treasury bills' at each month's end to 2008-12, worked out from their rate of discount, and from 2009 the rate of overnight index swaps, no government's yield.")
     if "1-Month" in columns:

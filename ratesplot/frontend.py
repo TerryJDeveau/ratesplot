@@ -98,6 +98,7 @@ from .options import (
     NONE_ITEM,
     Option,
     adjusted_index_drawn,
+    own_prices_idle_reason,
     as_currency_idle_reason,
     companies_as_currency_idle_reason,
     auto_refresh_idle,
@@ -1106,6 +1107,8 @@ def idle_control_reasons(flags: Mapping[str, bool], payloads: Mapping[str, str] 
             else f"the seasonally adjusted price index is drawn on the {', '.join(others)} and {last} charts only, "
             "and none of those nations is ticked"
         )
+    if (why := own_prices_idle_reason(flags)) is not None:  # each level's own prices (58.2)
+        reasons["constant-own"] = why
     if flags.get("relative", False) and "relative" not in reasons:
         reasons["gdp"] = "under % of GDP, GDP is the divisor and is not drawn"
     if flags.get("own-revenue", False) and "own-revenue" not in reasons:
@@ -1170,7 +1173,7 @@ def idle_choice_reasons(payloads: Mapping[str, str], flags: Mapping[str, bool]) 
 # aggregate debts, by its key (``idle_nation_keys``).
 GREYABLE_OPTIONS = (
     frozenset(idle_option_reasons(False, False, False))
-    | {"gdp", "aggregate", "yields", "min", "max", "current", "master", "cpi-adjustment", "base", "base-nation", "base-total",
+    | {"gdp", "aggregate", "yields", "min", "max", "current", "master", "cpi-adjustment", "constant-own", "base", "base-nation", "base-total",
        "end-rates", "treat-as-currency", "treat-companies-as-currency", "listed", "payments", "payments-items"}  # the last three under % of own revenue (batch 58.1, 25.1)
     | AUTO_REFRESH_OPTIONS
     | set(COMPARE_UNITS)  # the comparison's own measure of amounts (batch 51.2)
