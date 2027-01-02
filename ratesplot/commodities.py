@@ -66,6 +66,27 @@ gold's are, and the newest is published early in the month after it. From
   U.S. imports it; the cut changed 1995, 2021-09 and 2024-01, by -4, +3 and +4 %), dollars a
   kilogram.
 
+Alberta's two are by the month too (56.10; Terry, 2027-01-02: "whether we can add two new commodities:
+Canadian/Alberta crude oil and NG"), from the files the daily job bakes of the Government of
+Alberta's figures, no drawing asking it anything (``alberta_data``, which says what each is and
+where it comes from; the survey: ``G:\\Research\\Claude\\ratesplot_b5610\\SURVEY.md``):
+
+* WCS, Western Canadian Select at Hardisty, heavy oil, from 2005-01, U.S. dollars a barrel: each
+  month's settlement price. Its lowest is 3.50, 2020-04;
+* AECO's gas, from 2011-01 what gas delivered at the AB-NIT hub in the month sold for, each sale
+  by its volume; before it another price, what all of Alberta's gas sold for, by volume, from 1994-01, and
+  the province's average market price of its gas from 1988-01. The chart says so (``older_price_words``).
+  Chosen by measurement over the province's Natural Gas Reference Price, which has its transport taken off (``alberta_data``). The market
+  price to 1993 seems to have it off too: 1.94 in 1993-12, where the reference price begins at 1.93 and the average at 2.20, so the
+  line rises by C$0.26 at that join for another reason than the market.
+  AECO's yearly means are the Alberta Energy Regulator's (ST98, 2011 to 2025) to 0.014 at worst, 0.005 RMS. All are
+  published in Canadian dollars a gigajoule (``QUOTED_IN``, ``GJ_PER_MMBTU``): ``fx`` turns a month's into U.S.
+  dollars at the month's average rate, so in Canadian dollars the chart gives the published price
+  again. 23 of the months of 1994 to 2010 have no published figure and are worked out (``worked_out_months``), which the log, the
+  help and a saved file say; one of the published ones is a misprint, mended
+  (``ALBERTA_MISPRINTS``). A month at or below zero, none so far (the lowest AECO's 0.695, 2024-09),
+  would be drawn at its group's average (``level_groups``).
+
 A month's average, theirs, an energy price's or a metal's before its daily ones, is worth another
 currency's average of that month, not its rate of one day (``fx.units_per_unit``).
 
@@ -87,9 +108,11 @@ from __future__ import annotations
 
 import pandas as pd
 
-from .baked import read_series
+from .baked import newest_bake, read_series
 from .companies import FUND_PRICED, market_value
 from .config import COMMODITY_NAMES, COMPANY_CODES, METAL_CODES
+from .http import PUBLISHED_BAKE_OF
+from .level_groups import level_groups
 from .metal_quotes import MetalQuote
 from .metals import WORLD_BANK_BAKED_SOURCE, WORLD_BANK_COLUMNS, misprints
 from .metals import months_drawn as metal_months_drawn
@@ -99,8 +122,32 @@ from .us_data import fred_rates
 
 # Each energy price's FRED series, by its commodity's code.
 SPOT_SERIES = {"WTI": "DCOILWTICO", "BRT": "DCOILBRENTEU", "GSL": "DGASNYH", "DSL": "DDFUELNYH", "HHG": "DHHNGSP"}
-# Those priced by the month alone, the World Bank's (``metals.WORLD_BANK_COLUMNS``).
-MONTHLY_CODES = tuple(code for code in WORLD_BANK_COLUMNS if code not in METAL_CODES and code not in SPOT_SERIES)
+# Alberta's (56.10): the files of ``ratesplot/data/alberta/``, the barrel of WCS, AECO's gas and, before it, the average price of all
+# Alberta's gas, as published and, in a file of its own, as worked out for the months without a figure, and its average market price.
+ALBERTA_BAKED_SOURCE = "alberta"
+WCS_SERIES = "WCS"
+AECO_SERIES = "AECO"
+ALBERTA_AVERAGE_SERIES = "AVG"
+ALBERTA_WORKED_OUT_SERIES = "AVGW"
+ALBERTA_MARKET_SERIES = "MKT"
+ALBERTA_SERIES_READ = (WCS_SERIES, AECO_SERIES, ALBERTA_AVERAGE_SERIES, ALBERTA_WORKED_OUT_SERIES, ALBERTA_MARKET_SERIES)
+ALBERTA_CODES = ("WCS", "AEC")
+# How long after a month's first day its figure can be out: the oil's from the 20th of the next month (its yearly files of 2013 to 2025 were
+# written on the 20th to the 25th of January, 2026-11's on 2026-12-21), the gas's on the 15th of the one after, or the next working day.
+ALBERTA_OUT = {WCS_SERIES: pd.DateOffset(months=1, days=17), AECO_SERIES: pd.DateOffset(months=2, days=14)}
+# AECO's first month; before it the average price of all Alberta's gas, from this month on; before that its average market price.
+AECO_FROM = pd.Timestamp("2011-01-01")
+AVERAGE_PRICE_FROM = pd.Timestamp("1994-01-01")
+# What the trials of the worked-out months gave, Canadian dollars a gigajoule: for a year taken out at once, as 1995 is missing,
+# the RMS and the worst; for a single month a little less (``alberta_data.worked_out``, which says how they were made).
+WORKED_OUT_WITHIN = (0.057, 0.204)
+# The currency a price is published in where it isn't the U.S. dollar; and the gigajoules in a million Btu, the gas market's own figure.
+QUOTED_IN = {"AEC": "CAD"}
+GJ_PER_MMBTU = 1.055056
+# The average a group of prices must be above to be drawn in place of one at or below zero, as quoted: Canadian dollars a gigajoule (``level_groups``).
+GROUPED_ABOVE = {"AEC": 1.0}
+# Those priced by the month alone, the World Bank's (``metals.WORLD_BANK_COLUMNS``) and Alberta's.
+MONTHLY_CODES = (*(code for code in WORLD_BANK_COLUMNS if code not in METAL_CODES and code not in SPOT_SERIES), *ALBERTA_CODES)
 # WTI before its daily spot price (56.5): the files of ``ratesplot/data/oil/``, FRED's months and the EIA's future by the day.
 OIL_BAKED_SOURCE = "oil"
 OLD_WTI_SERIES = "WTISPLC"
@@ -119,9 +166,13 @@ HENRY_HUB_FROM = pd.Timestamp("1989-01-01")
 ORE_SPOT_FROM = pd.Timestamp("2006-01-01")
 ORE_IRON_PERCENT = 63.5
 # The commodities whose older prices are another price, named on the chart: what it is, and the first month that is none.
-OLDER_PRICES = {"HHG": ("U.S. Wellhead Price", HENRY_HUB_FROM), "IRO": ("Brazilian Contract Price", ORE_SPOT_FROM)}
+OLDER_PRICES = {"HHG": ("U.S. Wellhead Price", HENRY_HUB_FROM), "IRO": ("Brazilian Contract Price", ORE_SPOT_FROM),
+                "AEC": ("Alberta Average Price", AECO_FROM)}
 # The World Bank's months that are misprints, left out (the module's docstring).
 MISPRINTS = {"IRO": (pd.Timestamp("1965-05-01"),)}
+# The one misprint among the 181 published averages of Alberta's gas: what the calculation gives, and what its own sum says, drawn in its place while it
+# does: 3.271 less 0.244 and 0.015 is not the 3.112 the calculation goes on with, to a reference price of 3.06; 3.371 is.
+ALBERTA_MISPRINTS = {pd.Timestamp("1999-11-01"): (3.271, 3.371)}
 
 
 def by_the_month(code: str, day: pd.Timestamp) -> bool:
@@ -152,11 +203,63 @@ def months_drawn(code: str) -> tuple[pd.Timestamp, pd.Timestamp]:
 
 
 def older_price_words(code: str, first: pd.Timestamp, end: pd.Timestamp) -> str:
-    """What a chart that ends at ``end`` says of ``code``'s prices, the first it uses ``first``'s, where they are another price than its name says (``OLDER_PRICES``; the gas's, 56.5, iron ore's, 14.12): "U.S. Wellhead Price before 1989", without the year where the chart ends before it; "" where they are not."""
+    """What a chart that ends at ``end`` says of ``code``'s prices, the first it uses ``first``'s, where they are another price than its name says (``OLDER_PRICES``; the gas's, 56.5, iron ore's, 14.12, AECO's, 56.10): "U.S. Wellhead Price before 1989", without the year where the chart ends before it; AECO's with ", in part worked out", or ", worked out" where every month shown is; "" where they are not."""
     what, until = OLDER_PRICES.get(code, ("", pd.Timestamp.min))
     if first >= until:
         return ""
-    return what + (f" before {until:%Y}" if end >= until else "")
+    said = what + (f" before {until:%Y}" if end >= until else "")
+    if code != "AEC":
+        return said
+    shown = _aeco_as_quoted().loc[first:end].index
+    estimated = shown.isin(_worked_out().index)
+    return said + (", worked out" if len(shown) and estimated.all() else ", in part worked out" if estimated.any() else "")
+
+
+def _alberta(series: str) -> pd.Series:
+    """One of Alberta's series as baked, or as the daily job has baked it since (``baked.newest_bake``); raises where there is none."""
+    if series in ALBERTA_OUT:
+        values = newest_bake(ALBERTA_BAKED_SOURCE, series, f"Government of Alberta {series}", PUBLISHED_BAKE_OF.format(what="Alberta's oil and gas prices"),
+                             newer_after=pd.DateOffset(months=ALBERTA_OUT[series].months + 1, days=ALBERTA_OUT[series].days))
+    else:
+        values = read_series(ALBERTA_BAKED_SOURCE, series)
+    if values is None or values.dropna().empty:
+        raise ValueError(f"Alberta's prices ({series}) are not in the program's history, and no drawing asks Alberta for them")
+    return values.dropna()
+
+
+def _worked_out() -> pd.Series:
+    """The average price of Alberta's gas in the months it is worked out for, those of them without a published figure alone."""
+    estimated, published = _alberta(ALBERTA_WORKED_OUT_SERIES), _alberta(ALBERTA_AVERAGE_SERIES)
+    return estimated.loc[~estimated.index.isin(published.index)]
+
+
+def worked_out_months(days: pd.DatetimeIndex) -> str:
+    """Those months, of the ones ``days`` fall in, in which AECO's price is worked out, no figure of theirs being published, as a text: "1995-01 to 1995-12, 1996-11"; "" for none."""
+    worked_out = _worked_out().index
+    months = worked_out[worked_out.isin(days.to_period("M").to_timestamp())]
+    runs = months.to_series().groupby((months.to_period("M").astype("int64") - range(len(months)))) if len(months) else ()
+    return ", ".join(f"{run.iloc[0]:%Y-%m}" + (f" to {run.iloc[-1]:%Y-%m}" if len(run) > 1 else "") for _place, run in runs)
+
+
+def _aeco_as_quoted() -> pd.Series:
+    """AECO's gas by the month, Canadian dollars a gigajoule: to the month before ``AECO_FROM`` the average price of all Alberta's gas, as published, its misprints mended (``ALBERTA_MISPRINTS``), or worked out where nothing is; to the month before ``AVERAGE_PRICE_FROM`` its average market price."""
+    average = pd.concat([_alberta(ALBERTA_AVERAGE_SERIES), _worked_out()]).sort_index()
+    for month, (given, right) in ALBERTA_MISPRINTS.items():
+        average = average.mask((average.index == month) & (average == given), right)
+    market = _alberta(ALBERTA_MARKET_SERIES)
+    return pd.concat([market.loc[market.index < AVERAGE_PRICE_FROM], average.loc[average.index < AECO_FROM], _alberta(AECO_SERIES)])
+
+
+def grouped(code: str) -> list[pd.Series]:
+    """The months' prices of ``code``, as published, that are drawn at their average since one of them is not above zero (``level_groups``), a series a group; none but for those of ``GROUPED_ABOVE``."""
+    return level_groups(_aeco_as_quoted(), GROUPED_ABOVE[code])[1] if code in GROUPED_ABOVE else []
+
+
+def _of_alberta(code: str) -> pd.Series:
+    """The price of Alberta's ``code`` by the month, per unit of ``COMMODITY_UNITS``: WCS's in U.S. dollars, AECO's in Canadian, one at or below zero at its group's average."""
+    if code == "WCS":
+        return _alberta(WCS_SERIES)
+    return level_groups(_aeco_as_quoted(), GROUPED_ABOVE[code])[0] * GJ_PER_MMBTU
 
 
 def _by_the_month(code: str) -> pd.Series:
@@ -193,12 +296,12 @@ def _energy(code: str) -> pd.Series:
 
 
 def prices(code: str, until: pd.Timestamp | None = None, quote: MetalQuote | None = None) -> pd.Series:
-    """U.S. dollars per unit of the commodity ``code`` (``config.COMMODITY_CODES``), or for a whole company (``COMPANY_CODES``, 14.0; its listed figures alone), on every date its sources give one, oldest first; ``until`` and ``quote`` as ``metals.prices`` takes them, the second the metals' alone."""
+    """U.S. dollars, or for one of ``QUOTED_IN`` that currency's units, per unit of the commodity ``code`` (``config.COMMODITY_CODES``), or for a whole company (``COMPANY_CODES``, 14.0; its listed figures alone), on every date its sources give one, oldest first; ``until`` and ``quote`` as ``metals.prices`` takes them, the second the metals' alone."""
     if code in METAL_CODES:
         return metal_prices(code, until, quote)
     if code in COMPANY_CODES:
         return market_value(code, until)
-    values = _by_the_month(code) if code in MONTHLY_CODES else _energy(code)
+    values = _of_alberta(code) if code in ALBERTA_CODES else _by_the_month(code) if code in MONTHLY_CODES else _energy(code)
     values = values.loc[(values > 0) & ~values.index.isin(MISPRINTS.get(code, ()))]
     if until is not None:
         values = values.loc[values.index <= until]
@@ -212,9 +315,9 @@ def left_out(code: str, start: pd.Timestamp | None, end: pd.Timestamp) -> pd.Ser
     if code in MISPRINTS:
         months = _by_the_month(code)
         return months.loc[months.index.isin(MISPRINTS[code])].loc[start:end]
-    if code not in SPOT_SERIES:
+    if code not in SPOT_SERIES and code not in ALBERTA_CODES:
         return pd.Series(dtype=float)
-    values = fred_rates(SPOT_SERIES[code])
+    values = _of_alberta(code) if code in ALBERTA_CODES else fred_rates(SPOT_SERIES[code])
     return values.loc[values <= 0].loc[start:end]
 
 
@@ -225,6 +328,13 @@ def price_source(code: str, day: pd.Timestamp) -> str:
     if code in COMPANY_CODES:
         filings = "index funds' filings with the SEC and its own reports" if code in FUND_PRICED else "filings with the SEC"
         return f"its market value then, a quarter's end or the day it was listed, worked out from {filings}"
+    if code == "WCS":
+        return "Government of Alberta, the month's settlement price"
+    if code == "AEC":
+        if day.to_period("M").start_time in _worked_out().index:
+            return "the month's average price of Alberta's gas, worked out from the Government of Alberta's reference price"
+        what = "AECO (AB-NIT)" if day >= AECO_FROM else "average price of all Alberta's gas" if day >= AVERAGE_PRICE_FROM else "average market price of gas"
+        return f"Government of Alberta, {what}, the month's average"
     if code == "WTI" and DAILY_FROM[code] <= day < WTI_SPOT_FROM:
         return f"New York Mercantile Exchange's nearest future, EIA {WTI_FUTURE_SERIES}"
     if code == "WTI" and day < DAILY_FROM[code]:

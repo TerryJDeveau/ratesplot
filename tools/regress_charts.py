@@ -1293,6 +1293,16 @@ CASES: dict[str, list[str]] = {
     "older_energy_real_reg": ["--na:us", "--comm:wti", "--fx:real", "--reg", "-l", "-s:1946"],
     "cmp_older_energy": ["--na:ca,us,jp", "--comm:wti,henryhub", "--treat", "--com:fx", "-l", "-s:1950"],
     "cmp_older_energy_base": ["--na:ca,us,jp", "--com:fx", "--base:henryhub", "-l", "-s:1920"],
+    # 56.10: Alberta's oil and gas by the month: each in two currencies from before either begins; gas alone over the joins of 1994 and 2011; the two oils and the two gases in
+    # one another; a barrel the master at each date's rate; adjusted, with segments; gas beside the Henry Hub's and oil beside WTI compared; against a unit of the gas.
+    "alberta": ["--na:ca,us", "--comm:wcs,aeco", "-l", "-s:1986"],
+    "alberta_gas_joins": ["--na:ca", "--comm:aeco", "-l", "-s:1992", "--e:2012-12"],
+    "alberta_in_one_another": ["--na:ca", "--comm:wti,wcs,henryhub,aeco", "--treat", "-l", "-s:2005"],
+    "alberta_master": ["--na:ca,us", "--comm:wcs", "--master:wcs", "--debt", "--no-end-rates", "-l", "-s:2000"],
+    "alberta_real_reg": ["--na:ca", "--comm:aeco", "--fx:real", "--reg", "-l", "-s:1988"],
+    "cmp_alberta_gas": ["--na:ca", "--comm:henryhub,aeco", "--com:commodities", "-l", "-s:2000"],
+    "cmp_alberta_oil": ["--na:us", "--comm:wti,wcs", "--com:commodities", "-l", "-s:2005"],
+    "cmp_alberta_base": ["--na:ca,us,jp", "--comm:wti", "--treat", "--com:fx", "--base:aeco", "-l", "-s:2005"],
     # 58.1: debt and interest as % of each government's own revenue: every level of the U.S. and Canada, the U.S.' from the
     # yearly figures of 1929 on; the UK's from 1946; the aggregates of nations read from five sources, India's and South Africa's
     # yearly; New Zealand's levels across its gaps; Japan's by fiscal years; Germany's held; TTM changes; segments and limits; the

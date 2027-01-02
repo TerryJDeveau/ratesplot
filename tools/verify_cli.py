@@ -802,6 +802,9 @@ CASES: list[list[str]] = [
     ["--na:ca", "--comm:brent", "--debt", "--master:brent"], ["--comm:brent", "--brent:top:200", "--brt:bottom:10"], ["--comm:gasoline", "--gsl:max:5"], ["--na:ca,wti"],
     ["--comm:wti,brent", "--treat"], ["--na:ca,us", "--comm:gold,wti", "--com:fx", "--treat-as-currency"],
     ["--comm:oil"], ["--comm:wti,ca"], ["--wti"], ["--brent"], ["--gasoline"], ["--diesel"], ["--henryhub"], ["--master:oil", "--debt"], ["--base:oil"],
+    # 56.10: Alberta's oil and gas, the same.
+    ["--comm:wcs"], ["--comm:AECO,wcs"], ["--comm:aec"], ["--na:ca,us", "--comm:wcs,aeco", "--fx"], ["--na:ca", "--comm:aeco", "--debt", "--master:aec"], ["--na:ca,us", "--com:fx", "--base:wcs"],
+    ["--comm:wcs,aeco", "--wcs:top:120", "--aeco:top:15", "--aec:bottom:1"], ["--comm:aeco", "--aec:max:5"], ["--wcs"], ["--aeco"], ["--comm:nit"],
     # 56.2 (c): platinum and palladium, the same.
     ["--comm:platinum"], ["--comm:PALLADIUM,xpt"], ["--na:ca,us,xpt", "--fx"], ["--na:ca", "--comm:palladium", "--debt", "--master:xpd"], ["--na:ca,us", "--com:fx", "--base:platinum"],
     ["--comm:platinum", "--xpt:top:2k", "--platinum:bottom:500"], ["--comm:palladium", "--xpd:max:5"], ["--platinum"], ["--palladium"], ["--pla"], ["--pal"], ["--xpt"],

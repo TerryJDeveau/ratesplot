@@ -1216,7 +1216,7 @@ def check_batch263(check: Check) -> None:
     check("on the tab Compare, “Base nation” after the measure, its nations under it",
           "flag:base" in keys and keys.index("flag:base") > keys.index("choice:compare-measure:population")
           and nations == [f"choice:base-nation:{code}" for code in (
-              "ca", "us", "gb", "de", "fr", "pt", "it", "es", "nl", "cz", "dk", "fi", "hu", "is", "ie", "no", "pl", "ro", "se", "ch", "eu", "jp", "au", "kr", "in", "cn", "mx", "za", "br", "nz", "xau", "xag", "xpt", "xpd", "cpr", "alu", "nkl", "znc", "led", "tin", "iro", "wti", "brt", "gsl", "dsl", "hhg", "eug", "lng", "coa", "wht", "ric", "soy", "maz", "cof", "coc", "sug", "ctn", "bee")], nations)
+              "ca", "us", "gb", "de", "fr", "pt", "it", "es", "nl", "cz", "dk", "fi", "hu", "is", "ie", "no", "pl", "ro", "se", "ch", "eu", "jp", "au", "kr", "in", "cn", "mx", "za", "br", "nz", "xau", "xag", "xpt", "xpd", "cpr", "alu", "nkl", "znc", "led", "tin", "iro", "wti", "brt", "wcs", "gsl", "dsl", "hhg", "aec", "eug", "lng", "coa", "wht", "ric", "soy", "maz", "cof", "coc", "sug", "ctn", "bee")], nations)
     check("the U.S. ticked by default, the boxes greyed while “Base nation” is unticked",
           at.checkbox(key="choice:base-nation:us").value and all(at.checkbox(key=key).disabled for key in nations))
     at.checkbox(key="flag:base").check()
@@ -1313,7 +1313,7 @@ def check_batch52(check: Check) -> None:
     helped = [box.key for box in boxes if box.help]
     check("52.2: no box of the base nation's list with a help of its own, but the last of the commodities' block (56.1)",
           # A share index is never a base (57, call 10), nor a company (14.0): no box of its own here.
-          len(boxes) == sum(not nation.shares_of and not nation.company for nation in options.NATIONS) == 58 and helped == [f"choice:base-nation:{COMMODITY_KEYS[-1]}"]
+          len(boxes) == sum(not nation.shares_of and not nation.company for nation in options.NATIONS) == 60 and helped == [f"choice:base-nation:{COMMODITY_KEYS[-1]}"]
           and frontend.HELP_ON_ITS_FLAG == {"base-nation"}, (len(boxes), helped))
     check("52.6: a live unticked box's outline darker than a greyed one's (0.65 of the text's colour; Streamlit's 0.2)",
           '[data-testid="stCheckbox"] label:has(input:enabled:not(:checked)) > div:not([data-testid]) {' in web._INFO_ICON_STYLE

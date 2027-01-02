@@ -395,6 +395,11 @@ SSB_TABLE_URL = "https://data.ssb.no/api/v0/en/table/{table}"
 RBI_PAGES_URL = "https://www.rbi.org.in/Scripts/"
 RBI_DOCUMENTS_URL = "https://rbidocs.rbi.org.in/"
 
+# The Government of Alberta's (56.10): its publications, whose pages list the files of its oil and gas prices, and the tables of its
+# Economic Dashboard. Asked by the bake alone (``alberta_data``), once a month's figure is due; no drawing asks either host anything.
+ALBERTA_PUBLICATIONS_URL = "https://open.alberta.ca/publications/"
+ALBERTA_DASHBOARD_URL = "https://api.economicdata.alberta.ca/data?table={table}"
+
 # China's (batch 14.3, decision 271; Terry, 2026-12-24): the Ministry of Finance's government bond yield curve, the days
 # from one to another, a year at most, as the workbook its history page's own Download button gives
 # (http://zwgls.mof.gov.cn/zt/gzsylqs/ is a frame around these pages, which the central depository, ChinaBond, runs for
@@ -547,6 +552,8 @@ SOURCE_NAMES = {
     "www.worldbank.org": "World Bank",
     "thedocs.worldbank.org": "World Bank",
     "d9-wret.s3.us-west-2.amazonaws.com": "U.S. Geological Survey",
+    "open.alberta.ca": "Government of Alberta",
+    "api.economicdata.alberta.ca": "Government of Alberta",
     "www.federalreserve.gov": "Federal Reserve",
     GITHUB_RAW_HOST: "GitHub",
 }
@@ -598,6 +605,8 @@ RBI_SESSION = requests.Session()
 MOFCN_SESSION = requests.Session()
 # The World Bank's data API, for the bake alone (``qpsd_data``): the same.
 QPSD_SESSION = requests.Session()
+# The Government of Alberta's files, for the bake alone (``alberta_data``): the same.
+ALBERTA_SESSION = requests.Session()
 # Banco de México's data service (``banxico_data``): the same; its token goes in each request's header, never in the
 # session's (``http.banxico_get``).
 BANXICO_SESSION = requests.Session()
@@ -953,21 +962,22 @@ METAL_CODES = ("XAU", "XAG", "XPT", "XPD")
 METAL_NAMES = {"XAU": "Gold", "XAG": "Silver", "XPT": "Platinum", "XPD": "Palladium"}
 METAL_QUOTE_SYMBOLS = {metal: f"{metal}=" for metal in METAL_CODES}
 # Every commodity with a chart of its price (56.2, 11.3), in the order of the boxes and tabs (56.6): the metals, copper the World
-# Bank's and the other base metals by the month; the energy prices, the EIA's by the day and the World Bank's gas in Europe and
-# Japan and coal; the World Bank's grains, soybeans, coffee, cocoa, sugar, cotton and beef (``commodities``); each by a code of the program's own, none a currency's in
+# Bank's and the other base metals by the month; the energy prices, the EIA's by the day, Alberta's oil and gas
+# by the month (56.10) and the World Bank's gas in Europe and Japan and coal; the World Bank's grains, soybeans, coffee, cocoa, sugar, cotton and beef (``commodities``); each by a code of the program's own, none a currency's in
 # ISO 4217, now or ever (BRE was Brazil's, so Brent is BRT; COP is Colombia's and MZE was Mozambique's, so copper is CPR and
 # maize MAZ; NIC was Nicaragua's and BEF Belgium's, so nickel is NKL and beef BEE). Its name on its box, its tab and its lines, and in full in its chart's title.
 COMMODITY_NAMES = {
     **METAL_NAMES, "CPR": "Copper", "ALU": "Aluminium", "NKL": "Nickel", "ZNC": "Zinc", "LED": "Lead", "TIN": "Tin", "IRO": "Iron ore",
-    "WTI": "WTI crude oil", "BRT": "Brent crude oil", "GSL": "NYH gasoline", "DSL": "NYH diesel",
-    "HHG": "Henry Hub NG", "EUG": "Europe NG", "LNG": "Japan LNG", "COA": "Coal", "WHT": "Wheat", "RIC": "Rice", "SOY": "Soybeans", "MAZ": "Maize",
+    "WTI": "WTI crude oil", "BRT": "Brent crude oil", "WCS": "WCS crude oil", "GSL": "NYH gasoline", "DSL": "NYH diesel",
+    "HHG": "Henry Hub NG", "AEC": "AECO NG", "EUG": "Europe NG", "LNG": "Japan LNG", "COA": "Coal", "WHT": "Wheat", "RIC": "Rice", "SOY": "Soybeans", "MAZ": "Maize",
     "COF": "Coffee", "COC": "Cocoa", "SUG": "Sugar", "CTN": "Cotton", "BEE": "Beef",
 }
 # Its name after its unit, and in a list of currencies: "CAD per bbl WTI", "Barrels of WTI" (56.6).
-COMMODITY_SHORT_NAMES = COMMODITY_NAMES | {"WTI": "WTI", "BRT": "Brent"}
+COMMODITY_SHORT_NAMES = COMMODITY_NAMES | {"WTI": "WTI", "BRT": "Brent", "WCS": "WCS"}
 COMMODITY_CODES = tuple(COMMODITY_NAMES)
 COMMODITY_TITLES = {
-    "WTI": "WTI Crude Oil", "BRT": "Brent Crude Oil", "GSL": "New York Harbor Gasoline", "DSL": "New York Harbor Diesel", "HHG": "Henry Hub Natural Gas",
+    "WTI": "WTI Crude Oil", "BRT": "Brent Crude Oil", "WCS": "WCS Crude Oil", "GSL": "New York Harbor Gasoline", "DSL": "New York Harbor Diesel", "HHG": "Henry Hub Natural Gas",
+    "AEC": "AECO Natural Gas",
     "WHT": "U.S. Hard Red Winter Wheat", "RIC": "Thai Rice", "SOY": "U.S. Soybeans", "MAZ": "U.S. Maize", "EUG": "European Natural Gas",
     "LNG": "Japan Liquefied Natural Gas", "IRO": "Iron Ore", "COA": "Australian Coal", "COF": "Arabica Coffee", "SUG": "World Sugar",
 }
@@ -990,7 +1000,7 @@ _MMBTU = CommodityUnit("MMBtu", "MMBtu", "MMBtu", "an", "MMBtu")
 _TONNE = CommodityUnit("tonne", "Tonne", "Tonnes", "a", "tonne")  # "t" is an amount's trillion
 _KILOGRAM = CommodityUnit("kg", "Kilogram", "Kilograms", "a", "kg")
 COMMODITY_UNITS = {
-    **dict.fromkeys(METAL_CODES, _TROY_OUNCE), "WTI": _BARREL, "BRT": _BARREL, "GSL": _GALLON, "DSL": _GALLON, "HHG": _MMBTU,
+    **dict.fromkeys(METAL_CODES, _TROY_OUNCE), "WTI": _BARREL, "BRT": _BARREL, "WCS": _BARREL, "GSL": _GALLON, "DSL": _GALLON, "HHG": _MMBTU, "AEC": _MMBTU,
     "CPR": _TONNE, "WHT": _TONNE, "RIC": _TONNE, "SOY": _TONNE, "MAZ": _TONNE, "EUG": _MMBTU, "LNG": _MMBTU,
     "ALU": _TONNE, "NKL": _TONNE, "ZNC": _TONNE, "LED": _TONNE, "TIN": _TONNE, "IRO": _TONNE, "COA": _TONNE, "COF": _KILOGRAM, "COC": _KILOGRAM, "SUG": _KILOGRAM, "CTN": _KILOGRAM, "BEE": _KILOGRAM,
 }
@@ -1690,7 +1700,7 @@ YIELD_LINE_STYLE = {"linewidth": 1.2, "alpha": 0.9}
 # A longer gap than this between a daily yield's values is drawn as a break in
 # its line, and in a spread taken from it (plotting._broken_at_gaps, decision
 # 203): longer than any weekend with holidays
-# (FRED's and Valet's largest are 4 and 5 days, measured 2026-11-04).
+# (FRED's and Valet's largest are 4 and 5 days, measured 2026-11-04). None is made before the quote of the moment, however late the source.
 DAILY_YIELD_GAP = pd.Timedelta(days=10)
 # A real yield (batch 13.3): its nominal term's colour (TERM_COLORS), so the
 # real 10-year reads beside the nominal one, in long dashes; shorter dashes
@@ -2017,6 +2027,8 @@ FX_COLOURS = {
     # Twelve more (14.12), chosen together, far from the other commodities first, which the comparison draws side by side (56.3): 13 from the nearest.
     "ALU": "#aabbbb", "NKL": "#668877", "ZNC": "#88bbff", "LED": "#dd99ff", "TIN": "#ccaabb", "IRO": "#aa4400",
     "COA": "#663322", "COF": "#887744", "COC": "#996677", "SUG": "#bbbb00", "CTN": "#008844", "BEE": "#ff3322",
+    # Alberta's two (56.10), chosen the same way, 14 from the nearest, and 18 or more from the other oils and gases, beside which they are compared.
+    "WCS": "#993344", "AEC": "#dd3399",
 } | COMPANY_COLOURS
 # FRED's first day of the peso's rate (DEXMXUS); before it Banco de México's own (``fx._older``).
 PESO_RATE_ON_FRED_FROM = pd.Timestamp("1993-11-08")
@@ -3054,9 +3066,12 @@ NATIONS: tuple[Nation, ...] = (
     # the grains and soybeans last (56.6; Terry, 2026-12-28).
     Nation("wti", "WTI crude oil", ("wti",), (), "WTI crude oil", shown_by_default=False, currency="WTI", overnight_rate="none", commodity=True),
     Nation("brt", "Brent crude oil", ("brt", "brent"), (), "Brent crude oil", shown_by_default=False, currency="BRT", overnight_rate="none", commodity=True),
+    # Alberta's, by the month (56.10; Terry, 2027-01-02: "two new commodities: Canadian/Alberta crude oil and NG"), each with its kind.
+    Nation("wcs", "WCS crude oil", ("wcs",), (), "WCS crude oil", shown_by_default=False, currency="WCS", overnight_rate="none", commodity=True),
     Nation("gsl", "NYH gasoline", ("gsl", "gasoline"), (), "NYH gasoline", shown_by_default=False, currency="GSL", overnight_rate="none", commodity=True),
     Nation("dsl", "NYH diesel", ("dsl", "diesel"), (), "NYH diesel", shown_by_default=False, currency="DSL", overnight_rate="none", commodity=True),
     Nation("hhg", "Henry Hub NG", ("hhg", "henryhub"), (), "Henry Hub NG", shown_by_default=False, currency="HHG", overnight_rate="none", commodity=True),
+    Nation("aec", "AECO NG", ("aec", "aeco"), (), "AECO NG", shown_by_default=False, currency="AEC", overnight_rate="none", commodity=True),
     Nation("eug", "Europe NG", ("eug", "europegas"), (), "Europe NG", shown_by_default=False, currency="EUG", overnight_rate="none", commodity=True),
     Nation("lng", "Japan LNG", ("lng", "japanlng"), (), "Japan LNG", shown_by_default=False, currency="LNG", overnight_rate="none", commodity=True),
     Nation("coa", "Coal", ("coa", "coal"), (), "coal", shown_by_default=False, currency="COA", overnight_rate="none", commodity=True),
@@ -4822,6 +4837,8 @@ class PlotConfig:
     show_ric: bool = False
     show_soy: bool = False
     show_maz: bool = False
+    show_wcs: bool = False
+    show_aec: bool = False
     show_eug: bool = False
     show_lng: bool = False
     show_alu: bool = False

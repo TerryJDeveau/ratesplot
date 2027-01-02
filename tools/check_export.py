@@ -80,18 +80,20 @@ import verify_charts  # noqa: E402  (first: it sets the Agg backend before pyplo
 import matplotlib.dates as mdates  # noqa: E402
 import numpy as np  # noqa: E402
 import pandas as pd  # noqa: E402
+from matplotlib.figure import Figure  # noqa: E402
 from PIL import ExifTags, Image, ImageFilter  # noqa: E402
 
 import synthetic_sources  # noqa: E402
 from regress_charts import CASES, PINNED_END, install_disk_cache  # noqa: E402
 
-from ratesplot import baked, cli, export, file_properties, file_reader, http, pdf_files, saved_files, settings  # noqa: E402
+from ratesplot import baked, cli, endlabels, export, file_properties, file_reader, hover, http, pdf_files, plotting, saved_files, settings  # noqa: E402
 from ratesplot.compare import CHART, CHARTS, build_chart  # noqa: E402
-from ratesplot.config import COMPARE_KEY, COMPARE_TAB_TITLE, POPULATION_LABEL, PRICE_INDEX_ADJUSTED_LABEL, PRICE_INDEX_BASES, PRICE_INDEX_LABEL, WEB_PAGE_ADDRESS, nation_by_key  # noqa: E402
+from ratesplot.config import COMPARE_KEY, COMPARE_TAB_TITLE, DATE_COLUMN, POPULATION_LABEL, PRICE_INDEX_ADJUSTED_LABEL, PRICE_INDEX_BASES, PRICE_INDEX_LABEL, WEB_PAGE_ADDRESS, nation_by_key  # noqa: E402
 from ratesplot.console import this_thread_output_to  # noqa: E402
 from ratesplot.frontend import TAB_TITLES, png_bytes  # noqa: E402
 from ratesplot.options import OPTIONS  # noqa: E402
 from ratesplot.plotting import resolve_start  # noqa: E402
+from ratesplot.rates import RateCurve  # noqa: E402
 from ratesplot.version import asks_version_alone, version_line, version_text  # noqa: E402
 
 # The defaults; Canada from 1867 (its monthly yields, then its daily ones) with
@@ -485,6 +487,59 @@ def check_compared_units(check, name: str) -> None:
     check(f"{name}: each of its {len(data.names)} curves in {COMPARED_UNITS[name]!r}", set(data.units) == {COMPARED_UNITS[name]}, data.units)
 
 
+def check_month_held(check) -> None:
+    """A yield, and a spread, known by the month and then by the day (2027-01-02): the last month's level drawn on to the first day where that comes within 45 days of the month's first, which a data file has had all along; a longer gap left open, and a month without a figure."""
+    months = pd.Series([9.56, 9.33], index=pd.DatetimeIndex(["1991-12-01", "1992-01-01"]))
+    config = cli.parse_args(["--no-gui", "--na:gb", "-s:1991-06", "--e:1992-12-31", "--yields:20"])
+
+    def drawn(first_day: str, *, spread: bool, monthly: pd.Series = months) -> tuple[list[tuple[str, float]], list[float]]:
+        """The points of the steps drawn, and what a data file says on a day before the first and on that day."""
+        days = pd.Series([9.09, 9.07, 9.11], index=pd.bdate_range(first_day, periods=3))
+        both = pd.concat([monthly, days]).rename_axis(DATE_COLUMN)
+        figure = Figure()
+        axes = figure.add_subplot()
+        if spread:
+            curve = RateCurve("spread_20y-10y", "20Y\u201310Y Spread", both, {"color": "indigo"}, monthly.index[-1], spread=True, months_broken=True)
+            plotting.add_rate_lines(axes, [curve], config)
+        else:
+            plotting.add_stepped_yield_lines(axes, both.to_frame("20-Year"), config, "uk", {"20-Year": monthly.index[-1]}.get)
+        steps = axes.get_lines()[0]
+        on = mdates.date2num([days.index[0] - pd.Timedelta(days=1), days.index[0]])
+        (pieces,) = export._pieces(figure).values()
+        return [(f"{when:%Y-%m-%d}", float(value)) for when, value in zip(pd.DatetimeIndex(steps.get_xdata()), steps.get_ydata())], export._values_on(pieces, np.asarray(on)).tolist()
+
+    for spread in (False, True):
+        what = "a spread" if spread else "a yield"
+        points, saved = drawn("1992-02-11", spread=spread)
+        check(f"{what} by the month reaches the day its own days begin, as a data file has it", points == [("1991-12-01", 9.56), ("1992-01-01", 9.33), ("1992-02-11", 9.33)] and saved == [9.33, 9.09], (points, saved))
+        points, _saved = drawn("1992-02-17", spread=spread)
+        check(f"... {what} whose days begin 47 days after the month did: the gap left", points == [("1991-12-01", 9.56), ("1992-01-01", 9.33)], points)
+    # Month-end figures: the level from the month's last day to the next working day.
+    points, _saved = drawn("1992-02-03", spread=False, monthly=months.set_axis(pd.DatetimeIndex(["1991-12-31", "1992-01-31"])))
+    check("... of month-end figures too", points[-1] == ("1992-02-03", 9.33), points)
+    # A chart that ends on the first of the days: its label is that day's figure, as the data file's last row has it, never the month's (2027-01-02).
+    for nation, end, term, month, day in (("ca", "2001-01-02", "10", 5.35, 5.28), ("gb", "1992-02-11", "20", 9.33, 9.092), ("ro", "2011-01-10", "10", 6.66, 7.205), ("mx", "2003-05-18", "10", 8.49, 8.965), ("de", "1997-08-07", "10", 5.76, 5.95), ("ca", "2001-01-02", "i30", 3.447, 3.355)):
+        line = [f"--na:{nation},us", f"--yields:{term}", "--no-policy", "--no-inflation", "--no-mortgages", f"-s:{pd.Timestamp(end) - pd.DateOffset(years=15):%Y-%m-%d}", f"--e:{end}", f"--com:{term}y"]
+        for key, figure, drawn_as in _drawn(line):
+            if key == "us":
+                continue
+            own = next(each for axes in figure.axes for each in axes.get_lines() if export.series_of(each) is not None and (key != "compare" or not export.series_of(each)[0].startswith("United States")))
+            at, label = endlabels._curve_end(own)
+            data = export.chart_data(figure, drawn_as, key)
+            saved = next(value for row in reversed(data.values) if (value := row[data.names.index(export.series_of(own)[0])]) is not None)
+            check(f"{nation} to {end}, {'compared' if key == 'compare' else 'its chart'}: labelled by the day's figure, {day}, not the month's {month}", abs(label - day) < 0.001 and abs(saved - day) < 0.001, (label, saved))
+            # So the hover read-out, with the pointer where either ends; the month's level is the day's before.
+            figure.canvas.draw()
+            held = next(each for each in own.axes.get_lines() if export.held_end(each) and export.series_of(each) == export.series_of(own))
+            lines, said = hover.chart_lines(figure), []
+            for height in (label, float(held.get_ydata()[-1])):
+                x, y = own.axes.transData.transform((at, height))
+                found = lines.reading(float(x), float(figure.bbox.height - y), hover.REACH_PX)
+                said.append(next(((each.value, each.when) for each in (found.each if found else ()) if each.name == export.series_of(own)[0]), ("", "")))
+            first_day = pd.Timestamp(mdates.num2date(at)).tz_localize(None)
+            check("... and read so, no reading of that day being the month's", said[0][1] == f"{first_day:%Y-%m-%d}" and abs(float(said[0][0].partition("%")[0] or "nan") - day) < 0.006 and (said[1] == said[0] or said[1][1].startswith(f"{first_day - pd.Timedelta(days=1):%Y-%m-%d} (observed ")), said)
+
+
 def check_own_revenue_units(check, name: str) -> None:
     """The U.S. chart of case ``name`` under --own-revenue (batch 58.1): its amounts in % of own TTM revenue, its yields in %, and neither GDP nor the balance of payments among them."""
     for key, figure, config in _drawn([PINNED_END, *CASES[name]]):
@@ -556,6 +611,12 @@ def check_acknowledged(check) -> None:
                                             ("-s:1970 --no-end-rates", [], "HHG", world_bank), ("-s:1970", [], "HHG", ""), ("-s:1950", ["CAD per bbl WTI"], None, "")):
         found = export._acknowledged([*((name, "fx:") for name in names), ("Aggregate CDN Public Debt", export.MACRO_AXIS)], cli.parse_args(["--no-gui", "--na:ca", *line.split()]), "cdn", amounts_in)
         check(f"{line}: {', '.join(names) or 'an amount in ' + str(amounts_in)}: {found or 'nothing to say'}", found == wanted, (found, wanted))
+    # Alberta's two (56.10), on any chart that holds one: in another currency, in another commodity, and amounts drawn in one.
+    alberta = "with figures of the Government of Alberta (Open Government Licence - Alberta)"
+    for names, amounts_in, wanted in ((["CAD per MMBtu AECO NG (Alberta Average Price before 2011, in part worked out)"], None, alberta), (["USD per bbl WCS at 2026-11 prices"], None, alberta), (["bbl WTI per bbl WCS"], None, alberta),
+                                      (["CAD per bbl WTI"], None, ""), ([], "WCS", alberta), (["MMBtu AECO NG per MMBtu Europe NG"], None, "with figures of the World Bank and the Government of Alberta (Open Government Licence - Alberta)")):
+        found = export._acknowledged([*((name, "fx:") for name in names), ("Aggregate CDN Public Debt", export.MACRO_AXIS)], cli.parse_args(["--no-gui", "--na:ca", "-s:2012"]), "cdn", amounts_in)
+        check(f"{', '.join(names) or 'an amount in ' + str(amounts_in)}: {found or 'nothing to say'}", found == wanted, (found, wanted))
     # South Africa's (batch 14.3): the World Bank where its general government's debt is drawn, which a comparison never is; its
     # National Treasury where its interest is, on a chart that reaches the Treasury's first month.
     treasury = "with figures of the National Treasury, Republic of South Africa"
@@ -1044,6 +1105,9 @@ def main(argv: list[str]) -> int:
         shown = f"  [{detail}]" if not condition and detail != "" else ""
         print(f"{'ok  ' if condition else 'FAIL'} {label}{shown}", flush=True)
 
+    if not args.cases and not args.only_files:
+        print("-- a yield's last month, and its days after it")
+        check_month_held(check)
     for name in cases:
         print(f"-- {name}: {' '.join(CASES[name]) or '(the defaults)'}")
         for key, figure, config in _drawn([PINNED_END, *CASES[name]]):

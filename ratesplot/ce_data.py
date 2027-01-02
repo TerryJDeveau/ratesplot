@@ -193,6 +193,7 @@ def polonia_download() -> pd.Series:
 
 _CNB_MONTHS = {name: number for number, name in enumerate(("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"), start=1)}
 _CNB_HEADING = "Date|Volume (CZK mio)|Rate"
+_CNB_YEAR_BEGINS_WITHIN = 10  # days of January in which a new year's file may still hold nothing at all
 
 
 def parse_czeonia(content: bytes, year: int) -> pd.Series:
@@ -214,9 +215,10 @@ def parse_czeonia(content: bytes, year: int) -> pd.Series:
     return _by_day(days, values, CZEONIA, f"CZEONIA's file of {year}")
 
 
-def czeonia_download(year: int) -> pd.Series:
-    """Ask the Czech National Bank for one year of CZEONIA (``parse_czeonia``)."""
-    return parse_czeonia(ce_get(CNB_CZEONIA_URL.format(year=year), CNB_NAMED).content, year)
+def czeonia_download(year: int, *, begun: bool = True) -> pd.Series:
+    """Ask the Czech National Bank for one year of CZEONIA (``parse_czeonia``); none where the answer is empty and the year has not ``begun``, its first day not yet published (2027's on 2027-01-02)."""
+    content = ce_get(CNB_CZEONIA_URL.format(year=year), CNB_NAMED).content
+    return parse_czeonia(content if content.strip() or begun else _CNB_HEADING.encode(), year)
 
 
 def newest_czeonia(today: pd.Timestamp | None = None) -> pd.Series:
@@ -228,7 +230,7 @@ def newest_czeonia(today: pd.Timestamp | None = None) -> pd.Series:
     else:
         held = held.dropna()
         first = min(held.index[-1].year, (today - pd.DateOffset(months=1)).year)
-    asked = [czeonia_download(year) for year in range(first, today.year + 1)]
+    asked = [czeonia_download(year, begun=year < today.year or today.dayofyear > _CNB_YEAR_BEGINS_WITHIN) for year in range(first, today.year + 1)]
     kept = [] if held is None else [held.loc[held.index.year < first]]
     return pd.concat([part for part in (*kept, *asked) if len(part)]).rename(CZEONIA)
 

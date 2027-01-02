@@ -117,7 +117,7 @@ import pandas as pd  # noqa: E402
 
 import synthetic_sources  # noqa: E402
 import temp_folders  # noqa: E402
-from ratesplot import banxico_data, baked, cdn_data, ce_data, cli, cn_data, config, de_data, http, in_data, is_data, latest, mx_data, plotting, rates, se_data, snb_data, tesouro_data, us_data, wait  # noqa: E402
+from ratesplot import banxico_data, baked, cdn_data, ce_data, cli, cn_data, commodities, config, de_data, http, in_data, is_data, latest, mx_data, plotting, rates, se_data, snb_data, tesouro_data, us_data, wait  # noqa: E402
 
 RESULTS: list[bool] = []
 API_TEST_KEY = "test-key-5420"
@@ -810,6 +810,8 @@ def check_newest_bake(server: Server) -> None:
         ("nbp", "POLONIA"): (lambda: ce_data.overnight_rates("pl")[1], pd.Timedelta(days=2)),
         ("akk", "BENCHMARK.10Y"): (lambda: ce_data.akk_series("BENCHMARK.10Y"), pd.Timedelta(days=2)),
         ("bnr", "TSFZ_10Y"): (lambda: ce_data.bnr_yield_series("TSFZ_10Y"), pd.Timedelta(days=2)),
+        ("alberta", "WCS"): (lambda: commodities.prices("WCS"), pd.Timedelta(days=79)),  # two months and 17 days, three and 14 (56.10)
+        ("alberta", "AECO"): (lambda: commodities._alberta("AECO"), pd.Timedelta(days=106)),
     }
     # The sources named wherever their figures are drawn (14.3): no word on the bake.
     named = (" are from Sveriges Riksbank.", "worked out from Statistics Iceland's figures", "Poland's overnight rate is from Narodowy Bank Polski (nbp.pl), data updated as at",
@@ -839,7 +841,7 @@ def check_newest_bake(server: Server) -> None:
                 values, said = drawn(read, own.index[-1])
                 aside = [line for line in said.splitlines() if not any(naming in line for naming in named)]
                 check("... a chart that ends by the bake's last value: its own file, nothing asked", values.equals(own) and not server.asked and not aside, (dict(server.asked), said))
-                fresh = own.set_axis(own.index + pd.Timedelta(days=20 if behind.days > 400 else 5 if behind.days > 90 else 1))  # three months are 89 to 92 days
+                fresh = own.set_axis(own.index + pd.Timedelta(days=20 if behind.days > 400 else 5 if behind.days > 60 else 1))  # two months are 59 to 62 days, three 89 to 92
                 baked.write_series(baked.data_file(source, code), fresh.rename_axis("DATE"), "a little younger")
                 baked.forget_read_files()
                 values, said = drawn(read)
@@ -1075,14 +1077,25 @@ def _asked_keys() -> dict[str, tuple[tuple, bool, bool]]:
     }
 
 
-def _left_alone(whose: str, names: set[str], modules: set[str], hosts: tuple[str, ...], nation: str, everything: list[str], levels: str,
-                folders: tuple[str, ...], refusals: str, missing: tuple[str, ...]) -> None:
-    """A source the bake alone may ask, and the drawings: no module that draws names its reader (``names``, by ``modules`` alone), and the ``nation``'s whole chart, prepared with none of its files (``folders``), asks its ``hosts`` nothing and says what it lacks (``refusals``, each of ``missing``)."""
+def _named_by(whose: str, names: set[str], modules: set[str]) -> None:
+    """Check that ``whose`` reader (``names``, of modules, functions and addresses) is named by ``modules`` of the package alone: none that draws."""
     naming = {path.name for path in (ROOT / "ratesplot").glob("*.py")
               for node in ast.walk(ast.parse(path.read_text(encoding="utf-8")))
               if (isinstance(node, ast.alias) and node.name in names) or (isinstance(node, ast.Name) and node.id in names)
               or (isinstance(node, ast.ImportFrom) and node.module in names)}
     check(f"{whose}'s reader: named by {', '.join(sorted(modules))} alone", naming == modules, sorted(naming))
+
+
+def check_alberta_left_alone() -> None:
+    """The Government of Alberta is asked by the bake alone (56.10); that no chart asks it anything, ``check_log_names`` checks over every case."""
+    _named_by("the Government of Alberta", {"alberta_data", "alberta_get", "ALBERTA_SESSION", "ALBERTA_PUBLICATIONS_URL", "ALBERTA_DASHBOARD_URL"},
+              {"alberta_data.py", "bake.py", "config.py", "http.py"})
+
+
+def _left_alone(whose: str, names: set[str], modules: set[str], hosts: tuple[str, ...], nation: str, everything: list[str], levels: str,
+                folders: tuple[str, ...], refusals: str, missing: tuple[str, ...]) -> None:
+    """A source the bake alone may ask, and the drawings: no module that draws names its reader (``names``, by ``modules`` alone), and the ``nation``'s whole chart, prepared with none of its files (``folders``), asks its ``hosts`` nothing and says what it lacks (``refusals``, each of ``missing``)."""
+    _named_by(whose, names, modules)
 
     tried: list[str] = []
 
@@ -1575,7 +1588,7 @@ def main() -> int:
         "bake": lambda: check_published_bake(server), "newest": lambda: check_newest_bake(server), "treasury": lambda: check_treasury(server),
         "challenged": lambda: check_challenged_apart(server), "spans": check_spans,
         "left": lambda: check_left_behind(server), "held": lambda: check_held(server),
-        "rbi": check_rbi_left_alone, "mofcn": check_mofcn_left_alone, "oecd": check_oecd_left_alone, "sec": check_sec_left_alone, "tesouro": check_tesouro_left_alone, "south_africa": check_south_africa_together,
+        "alberta": check_alberta_left_alone, "rbi": check_rbi_left_alone, "mofcn": check_mofcn_left_alone, "oecd": check_oecd_left_alone, "sec": check_sec_left_alone, "tesouro": check_tesouro_left_alone, "south_africa": check_south_africa_together,
         "first_bytes": lambda: check_first_bytes(server), "brazil": check_brazil_together, "snb": check_snb_left_alone, "switzerland": check_switzerland_together,
         "riksbank": check_riksbank_left_alone, "sweden": check_sweden_together, "new_zealand": check_new_zealand_together, "statice": check_statice_left_alone, "iceland": check_iceland_together, "european_union": check_european_union_together,
         "central_europe": check_central_europe_left_alone, "central_europe_together": check_central_europe_together, "named": check_named_in_the_log,

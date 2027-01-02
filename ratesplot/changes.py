@@ -20,7 +20,7 @@ from matplotlib.lines import Line2D
 
 from .axes import NOTHING_LEFT, format_multiple
 from .config import PROJECTION_LABEL_PREFIX, PlotConfig
-from .export import YIELD_AXIS, figures_alone, mark_series, series_of
+from .export import YIELD_AXIS, converted, figures_alone, held_end, mark_converted, mark_series, mark_taken_from, series_of
 from .hover import remark as remark_reading
 from .hover import rounded
 
@@ -63,6 +63,41 @@ def value_at(lines: list[Line2D] | list[tuple[np.ndarray, np.ndarray, bool]], x:
             values = np.interp(x[inside], xs, ys)  # NaN beside a break, as drawn
         out[inside] = np.where(np.isfinite(values), values, out[inside])
     return out
+
+
+def points_read(pieces: list[tuple[np.ndarray, np.ndarray, bool]], x: np.ndarray) -> np.ndarray:
+    """The dates of the two points of ``pieces`` (``pieces_of``) whose figures ``value_at`` reads at each date ``x``, in two rows: those on either side of it on a straight piece; on a point, and in steps, the one point twice; NaN where there is no figure."""
+    read = np.full((2, len(x)), np.nan)
+    for xs, ys, stepped in pieces:
+        inside = np.flatnonzero((x >= xs[0]) & (x <= xs[-1]))
+        at = np.searchsorted(xs, x[inside], side="right") - 1
+        after = at if stepped else np.where(xs[at] == x[inside], at, np.minimum(at + 1, len(xs) - 1))
+        there = np.isfinite(ys[at]) & np.isfinite(ys[after])
+        read[:, inside[there]] = xs[at[there]], xs[after[there]]
+    return read
+
+
+def mark_rates_left(line: Line2D, x: np.ndarray, base: list[tuple[np.ndarray, np.ndarray, bool]] | None, *, filled: bool) -> None:
+    """Record what is left of the rates ``line``'s amounts were converted at in their difference in per cent from ``base``'s (``pieces_of``) at the dates ``x``, ``line`` still drawing the amounts (``export.mark_taken_from``).
+
+    Two amounts at one rate lose it. So every one does at the End's rate, and the base from itself (``base`` None); at each
+    date's rate, those whose points are in one month, or at constant prices, the months' averages ``filled`` in between
+    (Daily values), on one day. Not where a straight line of one runs from a month to the next on a day the other has a point.
+    """
+    conversion = converted(line)
+    if conversion is None or conversion.by_date is None or base is None:
+        mark_converted(line, None)
+        return
+    read = np.concatenate([points_read(pieces_of([line]), x), points_read(base, x)])
+    read = read[:, np.isfinite(read).all(axis=0)]
+    days = np.datetime64(get_epoch(), "D") + np.floor(read).astype(np.int64).astype("timedelta64[D]")
+    rate = days if conversion.monthly and filled else days.astype("datetime64[M]")
+    mark_taken_from(line, read[:, (rate != rate[0]).any(axis=0)])
+
+
+def with_held_end(line: Line2D, y: np.ndarray) -> np.ndarray:
+    """``y``, what ``line``'s heights become, its last level held on to the end where the line's own was (``export.held_end``): no figure of that day's."""
+    return np.concatenate([y[:-1], y[-2:-1]]) if held_end(line) and len(y) > 1 else y
 
 
 def signed_percent(value: float, places: int) -> str:
@@ -309,10 +344,15 @@ def to_ttm_change(lines: list[Line2D], bands: Iterable[Artist], change: Change, 
         then = curve_at(year_ago)
         with np.errstate(invalid="ignore", divide="ignore"):
             y = now - then if change.differs else np.where(then > 0, (now / then - 1.0) * 100.0, np.nan)
+        y = with_held_end(line, y)
         if not np.isfinite(y).any():
             line.remove()  # a piece wholly before Start, or with no year before it
             continue
         line.set_data(x, y)
+        there = np.isfinite(y)
+        mark_taken_from(line, points_read(low + high, np.concatenate([x[there], year_ago[there]])))
+        if not change.differs and converted(line) is not None and converted(line).by_date is None:
+            mark_converted(line, None)  # both figures at the End's rate, which a change in per cent hasn't
         remark_reading(line, change.writer, amount=change.amount)
         marked = series_of(line)
         if marked is not None:

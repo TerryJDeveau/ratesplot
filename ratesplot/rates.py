@@ -79,7 +79,7 @@ from .cn_data import lending_rates as cn_lending_rates
 from .in_data import RBI_HOUSING_LOANS, call_rate as in_call_rate, mortgage_rates as in_mortgage_rates, policy_rates as in_policy_rates
 from .kr_data import call_rate as kr_call_rate, policy_rates as kr_policy_rates
 from .mx_data import MORTGAGE_RATE as MX_MORTGAGE_RATE, mortgage_rates as mx_mortgage_rates, overnight_rates as mx_overnight_rates, policy_rates as mx_policy_rates
-from .latest import project_series
+from .latest import QUOTED_AFTER_ATTR, project_series
 from .ch_data import CH_MORTGAGE_SERIES, mortgage_rates as ch_mortgage_rates, policy_rates as ch_policy_rates
 from .br_data import HOME_LOAN_RATE as BR_HOME_LOAN_RATE, home_loan_rates as br_home_loan_rates, overnight_rates as br_overnight_rates, policy_rates as br_policy_rates
 from .se_data import overnight_rates as se_overnight_rates, policy_rates as se_policy_rates
@@ -429,6 +429,8 @@ class RateCurve:
     holds: pd.Series | None = None
     # A spread whose monthly steps (``steps_until``) break where a month is missing, as its two yields do (India's).
     months_broken: bool = False
+    # A spread that runs on to the quotes of the moment: the last day its yields were published before them (``latest.QUOTED_AFTER_ATTR``).
+    quoted_after: pd.Timestamp | None = None
     # A band (batch 9.1, the U.S. target range): its upper limits, one per
     # value, ``values`` being its lower; equal to ``values`` where the rate
     # is a single one. Drawn as two step lines, shaded between them.
@@ -1702,7 +1704,7 @@ def yield_spreads(country: str, yields: pd.DataFrame, config: PlotConfig) -> lis
         steps_until = CANADIAN_YIELD_HIST_END if country == "cdn" else _steps_until(yields, (first, second))
         key = f"spread_{pair[0]}-{pair[1]}"
         curves.append(RateCurve(key, spread_label(pair), values, style, steps_until, spread=True, title="Spreads",
-                                months_broken=bool(yields.attrs.get(MONTHS_BROKEN_ATTR))))
+                                months_broken=bool(yields.attrs.get(MONTHS_BROKEN_ATTR)), quoted_after=yields.attrs.get(QUOTED_AFTER_ATTR)))
     return curves
 
 

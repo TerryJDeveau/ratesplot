@@ -61,7 +61,7 @@ import pandas as pd
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from ratesplot import announced, au_data, bake, banxico_data, baked, bcb_data, bis_data, br_data, cdn_data, ce_data, ch_data, cli, cn_data, commodities, companies, companies_abroad, companies_sources, de_archive_data, de_data, dk_data, equities, euro_data, fx, http, imf_data, in_data, is_data, jp_data, listed, listed_sources, kr_data, latest, market_value, metal_quotes, metals, mx_data, no_data, nz_data, payments, plotting, prices, qpsd_data, rates, revenue, revenue_sources, se_data, snb_data, tesouro_data, uk_archive_data, uk_curves, uk_data, us_data, za_data  # noqa: E402
+from ratesplot import alberta_data, announced, au_data, bake, banxico_data, baked, bcb_data, bis_data, br_data, cdn_data, ce_data, ch_data, cli, cn_data, commodities, companies, companies_abroad, companies_sources, de_archive_data, de_data, dk_data, equities, euro_data, fx, http, imf_data, in_data, is_data, jp_data, listed, listed_sources, kr_data, latest, market_value, metal_quotes, metals, mx_data, no_data, nz_data, payments, plotting, prices, qpsd_data, rates, revenue, revenue_sources, se_data, snb_data, tesouro_data, uk_archive_data, uk_curves, uk_data, us_data, za_data  # noqa: E402
 from ratesplot.cli import parse_args  # noqa: E402
 from ratesplot.config import (  # noqa: E402
     COMMODITY_NAMES,
@@ -144,6 +144,9 @@ _SPREAD_MISMATCH_LIMIT = 0.001
 # The Bank of England's monthly quoted mortgage rates, dated here by the
 # month's first day: a month is published early in the month after next.
 MONTHLY = 100
+# Alberta's gas (56.10): a month, by its first day, out on the 15th of the second month after it and the newest until the next one's 15th: 107 days, and a
+# weekend.
+ALBERTA_GAS = 112
 # The consumer prices (batch 13.1), each month's rise dated by its first day:
 # a month's figures come two or three weeks after it ends (measured
 # 2026-11-03), so the newest is about 50 days old when it comes and 80 when
@@ -1113,6 +1116,33 @@ def _oecd_shares(_config: PlotConfig) -> tuple[pd.Timestamp | None, str]:
 def _world_bank_metals(_config: PlotConfig) -> tuple[pd.Timestamp | None, str]:
     found = metals.world_bank_download()
     return _last(found), "; ".join(f"{metals.WORLD_BANK_COLUMNS[metal][0]} {found[metal].dropna().iloc[-1]:,.2f}" for metal in found)
+
+
+def _alberta_oil(_config: PlotConfig) -> tuple[pd.Timestamp | None, str]:
+    """Alberta's yearly file of oil prices as the daily job reads it, beside what is baked; and its dashboard's, which the bake has to 2008, held against the whole of it."""
+    ask, held = alberta_data.Asker(), baked.read_series(commodities.ALBERTA_BAKED_SOURCE, commodities.WCS_SERIES)
+    year, address = max((title, address) for title, address in alberta_data.files_listed(ask(alberta_data.COMPONENTS_PAGE)).items())
+    found = alberta_data.parse_components(alberta_data.pdf_lines(ask(address)), int(year[-4:]))
+    there = alberta_data.parse_table(ask(alberta_data.dashboard_address(commodities.WCS_SERIES)), commodities.WCS_SERIES)
+    apart = pd.concat([held, found.rename("file"), there.rename("dashboard")], axis=1, sort=True)
+    other = [f"{month:%Y-%m}" for month, row in apart.iterrows() if row.dropna().nunique() > 1]
+    if other:
+        raise ValueError(f"the baked price, the yearly file's and the dashboard's are not the same in {', '.join(other)}")
+    return found.index[-1], f"{found.iloc[-1]:,.2f}; baked to {held.index[-1]:%Y-%m}; the dashboard's {len(there)} months, to {there.index[-1]:%Y-%m}; all the same"
+
+
+def _alberta_gas(_config: PlotConfig) -> tuple[pd.Timestamp | None, str]:
+    """Alberta's newest calculation of its gas price as the daily job reads it, beside what is baked and the dashboard's reference price of the month; and the market price baked, to 1993, against the dashboard's."""
+    ask, held = alberta_data.Asker(), baked.read_series(commodities.ALBERTA_BAKED_SOURCE, commodities.AECO_SERIES)
+    month = held.index[-1]
+    address = alberta_data.files_listed(ask(alberta_data.CALCULATIONS_PAGE.format(year=month.year)))[alberta_data.month_title(month)]
+    found = alberta_data.parse_calculation(alberta_data.pdf_lines(ask(address)), month)
+    there = alberta_data.parse_table(ask(alberta_data.dashboard_address(commodities.ALBERTA_MARKET_SERIES)), commodities.ALBERTA_MARKET_SERIES)  # its reference price from 1994 on
+    older = baked.read_series(commodities.ALBERTA_BAKED_SOURCE, commodities.ALBERTA_MARKET_SERIES)
+    changed = int((older != there.reindex(older.index)).sum())
+    if found.market != held.iloc[-1] or changed:
+        raise ValueError(f"{month:%Y-%m} is {found.market}, baked {held.iloc[-1]}; {changed} months of the market price not as baked")
+    return month, f"{found.market:.3f}, as baked; the reference price {found.reference:.2f}, the dashboard's {there.get(month, float('nan')):.2f}; its market price to 1993 as baked"
 
 
 def _metal_quotes(_config: PlotConfig) -> tuple[pd.Timestamp | None, str]:
@@ -2722,6 +2752,9 @@ CHECKS: tuple[Check, ...] = (
             partial(_metal_days, metal)) for metal in METAL_CODES),
     Check("nbp_gold", "Poland's central bank, gold in dollars per troy ounce (daily; gold's second source)", DAILY, _second_gold),
     Check("worldbank_metals", "World Bank Pink Sheet, gold, silver, platinum and eight other commodities (monthly)", MONTHLY, _world_bank_metals),
+    # Alberta's oil and gas (56.10), three requests each, eleven seconds apart: the files the daily job alone asks for, and its dashboard.
+    Check("alberta_oil", "Government of Alberta, Western Canadian Select, U.S. dollars per barrel (monthly): its yearly file and its dashboard", MONTHLY, _alberta_oil),
+    Check("alberta_gas", "Government of Alberta, gas at AB-NIT (AECO), Canadian dollars per gigajoule (monthly): its newest calculation, and its dashboard's reference price", ALBERTA_GAS, _alberta_gas),
     *(Check(f"russia_{metal.lower()}", f"Russia's central bank, {metal} in dollars per troy ounce (daily; its second source)", DAILY, partial(_second_metal, metal)) for metal in metals.BANK_OF_RUSSIA_CODES),
     *(Check(f"imf_{metal.lower()}", f"IMF primary commodity prices, {metal} (monthly)", MONTHLY, partial(_imf_metal, metal)) for metal in metals.IMF_MONTHS),
     Check("cnbc_metals", "CNBC quote feed, the four metals (unofficial), and gold-api.com's", QUOTES, _metal_quotes),

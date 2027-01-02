@@ -166,7 +166,9 @@ def _curve_end(line: Line2D) -> tuple[float, float] | None:
     by their colour and dashes, as before batch 51.6: matplotlib gives every
     pattern of dashes of one's own the one name "--", so Canada's r30 and a
     made-up real rate of the 30-year were each other's pieces. A line not
-    marked (a check's own) still goes by them.
+    marked (a check's own) still goes by them. A level held on to the day another
+    piece begins ends a second before it (``quote_stretch.readable_ends``), so that
+    the day's own figure is the later.
     """
     curve = series_of(line)
 

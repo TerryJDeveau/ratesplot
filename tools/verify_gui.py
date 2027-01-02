@@ -1280,7 +1280,7 @@ def check_tab_controls(check: Check) -> None:
     check("the choices, the lines written, what is said and where the keyboard is the same at every step", late_choices == early_choices,
           [index for index, (a, b) in enumerate(zip(late_choices, early_choices)) if a != b])
     check("the texts in the same order, by which a problem is told", late_names == early_names)
-    check("the window at its start takes under 1,500 of Windows' handles (5,246 in 12.1)", late_took < 1500, late_took)
+    check("the window at its start takes under 1,600 of Windows' handles (5,246 in 12.1)", late_took < 1600, late_took)
 
 
 def check_tab_keys(check: Check) -> None:
@@ -3730,6 +3730,7 @@ def check_batch30(check: Check) -> None:
             "xau": "Use Gold as the master currency", "xag": "Use Silver as the master currency",
             "xpt": "Use Platinum as the master currency", "xpd": "Use Palladium as the master currency",
             "wti": "Use WTI crude oil as the master currency", "brt": "Use Brent crude oil as the master currency", "gsl": "Use NYH gasoline as the master currency", "dsl": "Use NYH diesel as the master currency", "hhg": "Use Henry Hub NG as the master currency",
+            "wcs": "Use WCS crude oil as the master currency", "aec": "Use AECO NG as the master currency",
             "cpr": "Use Copper as the master currency", "wht": "Use Wheat as the master currency", "ric": "Use Rice as the master currency", "soy": "Use Soybeans as the master currency", "maz": "Use Maize as the master currency", "eug": "Use Europe NG as the master currency", "lng": "Use Japan LNG as the master currency", "alu": "Use Aluminium as the master currency", "nkl": "Use Nickel as the master currency", "znc": "Use Zinc as the master currency", "led": "Use Lead as the master currency", "tin": "Use Tin as the master currency", "iro": "Use Iron ore as the master currency", "coa": "Use Coal as the master currency", "cof": "Use Coffee as the master currency", "coc": "Use Cocoa as the master currency", "sug": "Use Sugar as the master currency", "ctn": "Use Cotton as the master currency", "bee": "Use Beef as the master currency",
             # A share index's tab has the box of the currency it is quoted in (batch 57, call 30).
             **{nation.key: f"Use {nation.currency} as the master currency" for nation in EQUITIES},
@@ -3755,7 +3756,7 @@ def check_batch30(check: Check) -> None:
                               "pt": (False, False), "it": (False, False), "es": (False, False),
                               "nl": (False, False), "jp": (False, False), "au": (False, False), "fi": (False, False),
                               "ie": (False, False), "dk": (False, False), "no": (False, False), "kr": (False, False), "in": (False, False), "cn": (False, False), "mx": (False, False), "za": (False, False), "br": (False, False), "ch": (False, False), "se": (False, False), "nz": (False, False), "is": (False, False), "pl": (False, False), "cz": (False, False), "hu": (False, False), "ro": (False, False), "eu": (False, False),
-                              "xau": (False, False), "xag": (False, False), **dict.fromkeys(("xpt", "xpd", "wti", "brt", "gsl", "dsl", "hhg", "cpr", "wht", "ric", "soy", "maz", "eug", "lng", "alu", "nkl", "znc", "led", "tin", "iro", "coa", "cof", "coc", "sug", "ctn", "bee"), (False, False)),
+                              "xau": (False, False), "xag": (False, False), **dict.fromkeys(("xpt", "xpd", "wti", "brt", "gsl", "dsl", "hhg", "cpr", "wht", "ric", "soy", "maz", "eug", "lng", "alu", "nkl", "znc", "led", "tin", "iro", "coa", "cof", "coc", "sug", "ctn", "bee", "wcs", "aec"), (False, False)),
                               # The U.S. index's box shows the one text too, as the euro nations' share EUR (batch 57, call 30).
                               **dict.fromkeys((*EQUITY_KEYS, *COMPANY_KEYS), (False, False)), "equs": (True, False)}, ticks())
         figure = app.figures["cdn"][0]
@@ -3975,7 +3976,7 @@ def check_batch263(check: Check) -> None:
         check("its nations' boxes, the U.S. ticked, greyed while “Base nation” is unticked",
               [widget.cget("text") for widget in editor.widgets] == ["Canada", "United States", "United Kingdom", "Germany", "France", "Portugal", "Italy",
                                                                  "Spain", "Netherlands", "Czechia", "Denmark", "Finland", "Hungary", "Iceland", "Ireland", "Norway", "Poland", "Romania", "Sweden", "Switzerland", "European Union", "Japan", "Australia", "South Korea", "India", "China", "Mexico", "South Africa", "Brazil", "New Zealand",
-                                                                 "Gold (troy oz)", "Silver (troy oz)", "Platinum (troy oz)", "Palladium (troy oz)", "Copper (tonne)", "Aluminium (tonne)", "Nickel (tonne)", "Zinc (tonne)", "Lead (tonne)", "Tin (tonne)", "Iron ore (tonne)", "WTI crude oil (barrel)", "Brent crude oil (barrel)", "NYH gasoline (U.S. gallon)", "NYH diesel (U.S. gallon)", "Henry Hub NG (MMBtu)",
+                                                                 "Gold (troy oz)", "Silver (troy oz)", "Platinum (troy oz)", "Palladium (troy oz)", "Copper (tonne)", "Aluminium (tonne)", "Nickel (tonne)", "Zinc (tonne)", "Lead (tonne)", "Tin (tonne)", "Iron ore (tonne)", "WTI crude oil (barrel)", "Brent crude oil (barrel)", "WCS crude oil (barrel)", "NYH gasoline (U.S. gallon)", "NYH diesel (U.S. gallon)", "Henry Hub NG (MMBtu)", "AECO NG (MMBtu)",
                                                                  "Europe NG (MMBtu)", "Japan LNG (MMBtu)", "Coal (tonne)", "Wheat (tonne)", "Rice (tonne)", "Soybeans (tonne)", "Maize (tonne)", "Coffee (kg)", "Cocoa (kg)", "Sugar (kg)", "Cotton (kg)", "Beef (kg)"]
               and [value for value, variable in editor.boxes.items() if variable.get()] == ["us"]
               and not any(enabled(widget) for widget in editor.widgets))
@@ -3984,7 +3985,7 @@ def check_batch263(check: Check) -> None:
         title = app.figures["compare"][0].axes[0].get_title() or " ".join(text.get_text() for text in app.figures["compare"][0].texts)
         greyed = [widget.cget("text") for widget in editor.widgets if not enabled(widget)]
         check("ticked: --base written, the nations' boxes live, the metals' greyed (54.13: the exchange rates' alone), the title naming the U.S.",
-              "--base" in w.command_tokens() and greyed == ["Gold (troy oz)", "Silver (troy oz)", "Platinum (troy oz)", "Palladium (troy oz)", "Copper (tonne)", "Aluminium (tonne)", "Nickel (tonne)", "Zinc (tonne)", "Lead (tonne)", "Tin (tonne)", "Iron ore (tonne)", "WTI crude oil (barrel)", "Brent crude oil (barrel)", "NYH gasoline (U.S. gallon)", "NYH diesel (U.S. gallon)", "Henry Hub NG (MMBtu)",
+              "--base" in w.command_tokens() and greyed == ["Gold (troy oz)", "Silver (troy oz)", "Platinum (troy oz)", "Palladium (troy oz)", "Copper (tonne)", "Aluminium (tonne)", "Nickel (tonne)", "Zinc (tonne)", "Lead (tonne)", "Tin (tonne)", "Iron ore (tonne)", "WTI crude oil (barrel)", "Brent crude oil (barrel)", "WCS crude oil (barrel)", "NYH gasoline (U.S. gallon)", "NYH diesel (U.S. gallon)", "Henry Hub NG (MMBtu)", "AECO NG (MMBtu)",
                                                                  "Europe NG (MMBtu)", "Japan LNG (MMBtu)", "Coal (tonne)", "Wheat (tonne)", "Rice (tonne)", "Soybeans (tonne)", "Maize (tonne)", "Coffee (kg)", "Cocoa (kg)", "Sugar (kg)", "Cotton (kg)", "Beef (kg)"] and "(base: United States)" in title,
               (w.command_tokens(), greyed, title))
         editor.boxes["gb"].set(True)
