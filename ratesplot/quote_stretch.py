@@ -82,13 +82,14 @@ def readable_ends(lines: Iterable[Line2D]) -> None:
     for line in lines:
         if series_of(line) is None:
             continue
-        x, y = np.array(line.get_xydata(), dtype=float).T
-        known = np.flatnonzero(np.isfinite(x) & np.isfinite(y))
+        x, y = np.asarray(line.get_xdata()), np.asarray(line.get_ydata(), dtype=float)  # its dates, or matplotlib's day numbers
+        known = np.flatnonzero(np.isfinite(y))
         if not len(known):
             continue
         last = int(known[-1])
         if held_end(line):
-            x[-1] -= 1.0 / 86400.0
+            second = np.timedelta64(1, "s") if np.issubdtype(x.dtype, np.datetime64) else 1.0 / 86400.0
+            x = np.append(x[:-1], x[-1] - second)
         elif last == 0 or not np.isfinite(y[last - 1]):
             x, y = np.insert(x, last, x[last]), np.insert(y, last, y[last])
         else:
